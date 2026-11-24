@@ -115,6 +115,7 @@ fn start<'a>(
         headwear: None,
         stood_on: Some((Vec3::ZERO, Vec3::Y)),
         hits: &[],
+        pin: None,
         load: [0.0; PARTS],
         velocity: Vec3::ZERO,
     }
@@ -1588,5 +1589,34 @@ fn the_fingers_let_go_once_and_never_swing() {
             assert!(now.iter().all(|&n| n > 0.9999), "frame {frame}");
         }
         last = now;
+    }
+}
+
+#[test]
+fn instagib_pins_the_hit_part_to_a_near_wall_only() {
+    let pose = standing(Quat::IDENTITY, Vec3::ZERO);
+    let bones = driver_bones(&pose);
+    for (wall, direction) in [
+        (Some(2.0), Vec3::Z),
+        (Some(5.0), Vec3::Z),
+        (None, Vec3::Z),
+        (None, Vec3::Y * -1.0),
+    ] {
+        let shot = Shot::new(pose[HEAD.index()].position, direction, 4.0).unwrap();
+        let mut start = start(&pose, &bones, Cause::Unknown, None);
+        start.pin = Some(shot);
+        let mut rag = Ragdoll::new(&start).unwrap();
+        let mut level = Ground { wall, ..Ground::flat() };
+        for _ in 0..90 {
+            rag.step(1.0 / 60.0, None, &mut level);
+        }
+        if wall == Some(2.0) {
+            let WallPin::Attached { part, anchor } = rag.pin else { panic!("missing wall pin") };
+            assert_eq!(part, Part::Head);
+            assert!((rag.bodies[part.index()].pose.position - anchor).length() < 0.01);
+            assert!(rag.bodies[Part::Pelvis.index()].pose.position.y < anchor.y - 0.2);
+        } else {
+            assert_eq!(rag.pin, WallPin::Free);
+        }
     }
 }

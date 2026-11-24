@@ -2737,6 +2737,9 @@ st_srp_hud_voice_muted	Голос заглушён
 st_srp_hud_voice_not_muted	Голосовой чат недоступен
 st_srp_hud_voice_unmute	Включить голос
 st_srp_hud_voice_unmuted	Голос включён
+st_srp_instagib_desc	Все начинают с лазерной винтовкой Barrett и четырьмя Пружинами. Стрельба от бедра. Одно попадание убивает и может пригвоздить цель к стене.
+st_srp_instagib_rifle	Barrett M82 Instagib
+st_srp_instagib_rounds	Лазерные заряды
 st_srp_inv_ammo_range	Дальность
 st_srp_inv_bullet_speed	Скорость пули
 st_srp_inv_defuse_time	Время обезвреживания
@@ -2897,6 +2900,7 @@ st_srp_mode_cowboy	FFA: Салун
 st_srp_mode_cowboy_winchester	FFA: Салун (Винчестер)
 st_srp_mode_free_for_all	Все против всех
 st_srp_mode_freeze_tag	Заморозка
+st_srp_mode_instagib	FFA: Instagib
 st_srp_mode_protective_device	Защитное устройство
 st_srp_mode_racket	FFA: Движ
 st_srp_mode_research	Исследование

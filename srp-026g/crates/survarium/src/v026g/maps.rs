@@ -337,6 +337,8 @@ pub struct MapMode {
     /// draws a twist ([`super::twist::draw`]), a private room's pool, whose free-for-all is plain,
     /// leaves it out.
     pub twists_only: bool,
+    /// The ordinary FFA map whose Instagib card loads this separate Spring pool.
+    pub instagib_of: Option<MapId>,
     /// Artifact Hunt: its rule's parameters, as the game's rule reads them
     /// from the same config ([`artefact_hunt_params`]). Some exactly when
     /// `mode` is [`GameMode::ArtefactHunt`].
@@ -943,6 +945,11 @@ impl MapMode {
                 "`srp_twists_only` is a free-for-all's, and it is mode {rule_mode}"
             )));
         }
+        let instagib_of = mode.get("srp_instagib_of").map(|value| {
+            value.as_i32().and_then(|n| u16::try_from(n).ok()).map(MapId::new)
+                .filter(|base| game_mode == GameMode::FreeForAll && *base != id)
+                .ok_or_else(|| ConfigError("srp_instagib_of must name another FFA map".into()))
+        }).transpose()?;
         let artefact_hunt = match rule_mode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
@@ -992,6 +999,7 @@ impl MapMode {
             resources_count: int(p, "resources_count")?,
             kills_to_win: int(p, "kills_to_win")?,
             twists_only,
+            instagib_of,
             artefact_hunt,
             respawn_points: objects.respawn_points,
             solo_respawn_points: objects.solo_respawn_points,
@@ -1102,7 +1110,7 @@ pub fn map_mode(id: MapId) -> Option<&'static MapMode> {
 
 /// Every id a match may use, by id.
 pub fn playable() -> impl Iterator<Item = &'static MapMode> {
-    all().iter().filter(|map| map.is_playable())
+    all().iter().filter(|map| map.is_playable() && map.instagib_of.is_none())
 }
 
 /// The ids a match of `mode` may use.

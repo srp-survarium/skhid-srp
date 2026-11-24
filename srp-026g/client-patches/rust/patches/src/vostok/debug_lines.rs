@@ -215,6 +215,15 @@ impl<'t> DebugLines<'t> {
         Some(DebugLines { renderer, _thread: ctx.thread() })
     }
 
+    /// One short-lived world-space effect in this render pass.
+    pub fn segment(&self, vertices: [LineVertex; 2]) {
+        let indices = [0u16, 1];
+        let v = vertices.as_ptr_range();
+        let i = indices.as_ptr_range();
+        // SAFETY: this render callback owns the renderer. draw_lines copies both slices before returning.
+        unsafe { raw::engine_draw_lines(v.end.cast(), Some(self.renderer), v.start.cast(), i.start, i.end, DEPTH_TESTED) };
+    }
+
     /// The buffer's filled triangles, then its lines over them, CHUNK
     /// vertices a call.
     pub fn draw(&self, lines: &LineBuffer) {

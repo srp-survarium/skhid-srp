@@ -94,15 +94,15 @@ impl Skills {
     const CASCADE: u16 = 1 << 8;
     const SIGHT: u16 = 1 << 12;
     const LATE: u16 = 1 << 13;
-    const COURIER: u16 = 1 << 14;
+    const COURIER: u16 = artefact_carry::keeper::COURIER;
 
     /// Bits: 0..2 Resistance, 3 Keeper, 4 Resonance, 5 Spring II, 6 Onyx II, 7 Larkspur II,
     /// 8 Cascade, 9..11 the match's Keeper draw 1..6 (0 none; with the skill or not), 12 Artifact
-    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier.
-    /// Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 14) is no skill
+    /// Sight, 13 a late joiner's kit (srp's mark, survarium::v026g::keeper::LATE), 14 Courier, 15 an Instagib loadout.
+    /// Anything else (a fraction, a negative, a rank past 5, a draw of 7, a bit past 15) is no skill
     /// at all.
     pub fn parse(value: f32) -> Option<Self> {
-        if !(0.0..32768.0).contains(&value) || value != (value as u32) as f32 {
+        if !(0.0..65536.0).contains(&value) || value != (value as u32) as f32 {
             return None;
         }
         let bits = value as u16;
@@ -112,6 +112,10 @@ impl Skills {
 
     fn has(self, skill: u16) -> bool {
         self.0 & skill != 0
+    }
+
+    pub fn instagib(self) -> bool {
+        self.has(artefact_carry::keeper::INSTAGIB)
     }
 
     fn resistance(self) -> Resistance {
@@ -598,7 +602,7 @@ mod tests {
 
     #[test]
     fn parses_the_packed_ranks_only_exactly() {
-        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 32768.0, 32768.0 + 508.0, f32::INFINITY, f32::NAN] {
+        for bad in [-1.0, 0.5, 6.0, 7.0, 510.0, 7.0 * 512.0, 8.0 + 7.0 * 512.0, 65536.0, 65536.0 + 508.0, f32::INFINITY, f32::NAN] {
             assert_eq!(Skills::parse(bad), None, "{bad}");
         }
         assert_eq!(Skills::parse(0.0), Some(Skills::default()));
@@ -633,12 +637,13 @@ mod tests {
     #[test]
     fn every_valid_payload_keeps_each_bit_and_every_other_is_none() {
         // Kept packed: each skill as its own decode of the payload's bits.
-        for bits in 0..32768u32 {
+        for bits in 0..65536u32 {
             let parsed = Skills::parse(bits as f32);
             let valid = bits & 7 <= 5 && (bits >> 9) & 7 <= 6;
             assert_eq!(parsed.is_some(), valid, "{bits}");
             let Some(skills) = parsed else { continue };
             let bit = |n: u32| bits & (1 << n) != 0;
+            assert_eq!(skills.instagib(), bit(15));
             assert_eq!(skills.resistance(), Resistance((bits & 7) as u8));
             assert_eq!(skills.draw().map(Draw::get), Some((bits >> 9) & 7).filter(|&draw| draw != 0).map(|draw| draw as u8));
             assert_eq!([skills.keeper(), skills.onyx(), skills.larkspur(), skills.sight(), skills.late(), skills.courier()],

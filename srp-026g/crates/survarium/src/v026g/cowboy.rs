@@ -39,10 +39,10 @@ pub enum Variation {
 
 /// A gun Saloon gives and its ammunition, read from the game data ([`Gun::of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Gun {
-    gun: u16,
+pub(super) struct Gun {
+    pub(super) gun: u16,
     /// The first ammunition of the dictionary the gun takes that fits its ammo slots.
-    ammo: u16,
+    pub(super) ammo: u16,
     /// A clip of that ammo: its rounds (`clip_size`) and the ammo bags it takes (`required_bags`).
     clip: u16,
     clip_bags: u32,
@@ -52,7 +52,7 @@ impl Gun {
     /// The gun `name` of `dictionary`, to go in each of `slots` (a weapon slot and its ammo slot),
     /// or what the data lacks for it: the item, its states, its slots, an ammunition it takes that
     /// fits the ammo slots, that ammunition's clip.
-    fn of(dictionary: &Dictionary, name: &str, slots: &[(u8, u8)]) -> Result<Self, String> {
+    pub(super) fn of(dictionary: &Dictionary, name: &str, slots: &[(u8, u8)]) -> Result<Self, String> {
         let gun = dictionary
             .item_named(name)
             .ok_or_else(|| format!("no item `{name}`"))?;
@@ -96,7 +96,7 @@ impl Gun {
     }
 
     /// Its rounds for `bags` ammo bags: a clip for each clip's bags.
-    fn rounds(&self, bags: u32) -> u16 {
+    pub(super) fn rounds(&self, bags: u32) -> u16 {
         u16::try_from(bags / self.clip_bags)
             .unwrap_or(u16::MAX)
             .saturating_mul(self.clip)

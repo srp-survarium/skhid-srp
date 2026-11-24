@@ -370,9 +370,9 @@ fn parse_maps(value: &str) -> Option<Vec<maps::MapId>> {
 /// The playable ids of `modes`; with `only` not empty, those of them it
 /// names.
 fn map_pool(modes: &[maps::GameMode], only: &[maps::MapId]) -> Vec<maps::MapId> {
-    maps::playable()
-        .filter(|map| modes.contains(&map.mode))
-        .filter(|map| only.is_empty() || only.contains(&map.id))
+    maps::all().iter()
+        .filter(|map| map.is_playable() && modes.contains(&map.mode))
+        .filter(|map| if only.is_empty() { map.instagib_of.is_none() } else { only.contains(&map.id) })
         .map(|map| map.id)
         .collect()
 }

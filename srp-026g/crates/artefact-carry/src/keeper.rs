@@ -28,6 +28,11 @@ pub const SHARES: [(Kind, u32); 3] = [(Kind::Larkspur, 48), (Kind::Onyx, 4), (Ki
 /// match; once given it is an artefact as any found one, kept through a death, never given again).
 pub const POOL: u8 = 20;
 
+/// Instagib's kit marker in modifier 40, shared by the server and the simulation.
+pub const INSTAGIB: u16 = 1 << 15;
+pub const COURIER: u16 = 1 << 14;
+pub const SPRINGS_PER_PLACE: usize = 4;
+
 impl Kind {
     /// The kind of a draw (modifier 40 bits 9..11); none for 0 or a draw past [`KINDS`].
     pub fn of_draw(draw: u8) -> Option<Kind> {

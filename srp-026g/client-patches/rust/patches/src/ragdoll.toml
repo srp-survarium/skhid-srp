@@ -55,3 +55,7 @@ site = "player.killed_event"
 handler = "on_killed"
 # before Scavenger (patch 180, order 2)
 order = 1
+
+[[hook]]
+site = "player.fatal_hit"
+handler = "on_fatal_hit"

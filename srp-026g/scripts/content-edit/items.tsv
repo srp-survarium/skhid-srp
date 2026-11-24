@@ -925,3 +925,5 @@ items	name	base_cost	premium	like	start
 2666	srp_grip_mauser_m712_foregrip	6000	false		
 2668	srp_grip_pkp_pecheneg_foregrip	6000	false		
 2671	srp_grip_troy_modular_foregrip	6000	false		
+4800	barrett_instagib	0	false		
+4801	ammo_instagib	0	false		

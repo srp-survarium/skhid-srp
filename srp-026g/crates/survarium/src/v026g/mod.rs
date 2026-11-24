@@ -5,6 +5,7 @@ pub mod armour;
 pub mod artefacts;
 pub mod awards;
 pub mod cowboy;
+pub mod instagib;
 pub mod dictionary;
 pub mod faces;
 pub mod drops;

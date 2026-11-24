@@ -1,0 +1,16 @@
+name = "instagib"
+patch = 203
+
+[[hook]]
+site = "gun.can_aim"
+handler = "on_aim"
+
+[[hook]]
+site = "bullet.ray_traced"
+handler = "on_ray"
+order = 2
+
+[[hook]]
+site = "render.debug_lines"
+handler = "on_render"
+order = 1

@@ -156,7 +156,7 @@ pub fn used(
     twist: Option<Armed>,
 ) -> Vec<(u16, u32)> {
     // Roulette's kits held nothing of the account's (`survarium::v026g::roulette`).
-    if matches!(twist, Some(Armed::Roulette(_))) {
+    if matches!(twist, Some(Armed::Roulette(_) | Armed::Instagib(_))) {
         return Vec::new();
     }
     let dictionary = Dictionary::shared();

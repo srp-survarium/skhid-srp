@@ -2385,7 +2385,7 @@ impl<'a> Shared<'a> {
             // three bytes are the percents.]
             // None in Roulette: its kits were not the account's.
             let gear = match self.result.twist {
-                Some(Armed::Roulette(_)) => survarium::v026g::modifications::Bonuses::default(),
+                Some(Armed::Roulette(_) | Armed::Instagib(_)) => survarium::v026g::modifications::Bonuses::default(),
                 _ => items_rules::kit_bonuses(account, kit),
             };
             let gear_reputation = match faction {

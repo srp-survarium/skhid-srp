@@ -666,16 +666,14 @@ A free-for-all card of the rooms' vote may be a twist of the mode (the owner, 20
 FFA variation, which replaces all sniper rifles and all silent weapons with ak-12"): the same map,
 rules, spawns, pay and results, every kit's guns changed by the server.
 
-- **No maps of their own.** The match options' map id is one byte (`static_info.md`) and the owner
-  keeps the free ids for maps ("there should be enough map slots", "we will add more maps in the
-  future"): a twist is no `maps_dict` row, no config, no content. `survarium::v026g::twist::Played`
-  is what a match plays: a map, and on a free-for-all's a twist or none (no other mode's map can
-  hold one).
+- Racket, Roulette and Saloon reuse the FFA project. Instagib needs a larger
+  Spring pool, so its cards load paired projects using extended map IDs above
+  255. Those layouts use the same geometry and respawn points as their FFA maps.
 - **Where:** in the server's rooms (Play's, the open ones) alone, each free-for-all card of a
   vote (any card; all three in a pool of free-for-alls alone) draws its twist after its map,
   by its share (`twist::SHARES`, `twist::draw`, armed for the room):
-  - plain Free for all 30 % (the owner, 2026-11-22: plain 30, Racket 30, Roulette 30; 50 and 40
-    before Roulette), **Racket** 30 %;
+  - plain Free for all 25 % and **Instagib** 5 % on eligible maps, plain 30 % elsewhere;
+    **Racket** 30 %;
   - **Roulette** 30 % (`ffa-roulette.md`): a level band the room allows and one hand of three kits
     of it, every player's;
   - **Cowboy**, "Saloon" in the lobby, 10 % since 2026-11-22 (20 % from 2026-11-15, the owner: "let's make saloon 20% with
@@ -699,12 +697,8 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   which the server reads as `maps::MapMode::twists_only` (refused on a config of another mode); the
   game does not read it. Another map takes it by the same key.
   - A card draws its map first, as any (`rooms.md`, "Each card is drawn from pools"), then its
-    twist: on such a map the plain share is taken out and the twists keep theirs, so Racket 42.9 %,
-    Roulette 42.9 % (its band one the room allows), each Saloon 7.1 % (`twist::draw`; Racket 80 % and
-    each Saloon 10 % before Roulette). My pick of the two orders: the map comes as often as any
-    free-for-all map, always twisted; drawing the twist first would have left it out of half the
-    free-for-all cards (the plain ones), and every other map's twist shares stay as they are. Of
-    all free-for-all cards, plain falls from 30 % to about 29.1 % (one map in 33).
+    twist. Military Warehouses draws from 75 shares once Instagib is installed:
+    30 each for Racket and Roulette, five for Instagib, and five for each Saloon.
   - A private room's free-for-all is plain (below), so its pool never holds such a map: the
     create window does not list it (`Core::private_entries`), and a private room's pool leaves it
     out whatever it was made with (`Rooms::create_with_pool`: a saved window with it, the default
@@ -1248,3 +1242,28 @@ validator, altering the archive, or deleting a test.
 The final combined arena also passes both registered native suites:
 `executable-report-native` (99.0 s, `b72e22547cd3`) and `ffa-native`
 (243.1 s, `6fc5c9897ae6`), including FFA, late joining and world round trips.
+
+### Barrett Instagib
+
+An Instagib vote shows lobby mode 17 and plays free-for-all scoring. Five of
+the plain card's original thirty shares go to Instagib where the game data
+defines a paired layout. Every kit gets the same hip-fired Barrett, three
+ten-round magazines and four native Springs, including a late joiner's kit.
+The laser uses a short cyan beam and an electrical firing sound. A fatal
+shot anchors the struck part of the ragdoll when its path meets a static
+wall within four metres. Open space and floors leave the ragdoll free.
+
+The selectable FFA projects keep their existing object tables. An Instagib
+card loads the paired project named in the game data, with four distinct
+Spring objects reserved for each of twenty places. The native world stores
+inventory ownership and artifact activation history. The same history
+prevents a restored world from issuing the artifacts a second time.
+
+A local Fire Station replay started with two players. The native client
+reported Spring IDs 40–43 for place 0 and 44–47 for place 1. A diagnostic
+build of the same hooks observed a Barrett firing ray and a segment submitted
+to the renderer. The ragdoll solver test covers the near wall, distant wall,
+floor, and open-space cases. A separate local room delivered the same
+Fire Station project and three roster places to its clients. Across the 215
+recordings in the local corpus, every recording retained its previous counts
+of accepted, refused and unchecked worlds.

@@ -1,9 +1,7 @@
 //! A free-for-all's twists (`docs/notes/ffa.md`, "Twists"): a match of a free-for-all map played
-//! with every kit's guns changed by the server, the map and its rules as they are. A twist is no
-//! map of its own (the owner, 2026-11-14: "we will add more maps in the future": the match
-//! options' map id is one byte, and a mode's own copies of the 33 free-for-all maps would take a
-//! third of what is left); the rooms' vote draws one for its free-for-all cards
-//! (`session::v026g::rooms`), and the lobby names it by its own mode number.
+//! with the kits dealt by the server. Instagib loads a separate project for its Spring
+//! pool. The other twists use the ordinary FFA project. The rooms' vote draws the cards
+//! (`session::v026g::rooms`) and the lobby names each twist by its mode number.
 
 use super::cowboy::Variation;
 use super::maps::{GameMode, MapMode, MatchMap};
@@ -16,19 +14,21 @@ use super::roulette::{Band, Hand};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pick {
     Plain,
+    Instagib,
     Racket,
     Cowboy(Variation),
     Roulette,
 }
 
-/// The shares of a free-for-all card's draw ([`draw`]), in hundredths (the owner, 2026-11-22):
-/// plain 30, Racket 30, Roulette 30, Saloon (Winchester) 5, Saloon 5 (the Colt alone). Before:
+/// The shares of a free-for-all card's draw ([`draw`]), in hundredths:
+/// plain 25, Instagib 5 (plain until its content is installed), Racket 30, Roulette 30, Saloon (Winchester) 5, Saloon 5 (the Colt alone). Before:
 /// plain 40, Racket 40, Roulette 10 (my pick, the same day); plain 50 and Racket 40 without
 /// Roulette; the Winchester 15 from 2026-11-15 ("winchester should become 5% again on FFA"), Saloon
 /// 10 at first ("cowboy version should be rare with only 10% chance"). Racket's gun is its room's
 /// (`racket`, `Gun::of_room`), Roulette's band one its room allows (`roulette::Band::draw`).
-pub const SHARES: [(Pick, u32); 5] = [
-    (Pick::Plain, 30),
+pub const SHARES: [(Pick, u32); 6] = [
+    (Pick::Plain, 25),
+    (Pick::Instagib, 5),
     (Pick::Racket, 30),
     (Pick::Roulette, 30),
     (Pick::Cowboy(Variation::WinchesterAndColt), 5),
@@ -44,9 +44,14 @@ pub const SHARES: [(Pick, u32); 5] = [
 /// A private room's never draws: its free-for-all is plain, and its pool has no such map
 /// (`session::v026g::rooms`).
 pub fn draw(map: MatchMap, max_level: u8, below: &mut impl FnMut(usize) -> usize) -> Played {
+    if map.map().instagib_of.is_some() {
+        return Played::plain(map);
+    }
     let banded = Band::allowed(max_level).next().is_some();
+    let rifle = super::instagib::Arms::for_match(map);
     let drawn = SHARES.iter().filter(|&&(pick, _)| match pick {
         Pick::Plain => !map.map().twists_only,
+        Pick::Instagib => rifle.is_some() || !map.map().twists_only,
         Pick::Roulette => banded,
         Pick::Racket | Pick::Cowboy(_) => true,
     });
@@ -62,6 +67,7 @@ pub fn draw(map: MatchMap, max_level: u8, below: &mut impl FnMut(usize) -> usize
     }
     let armed = match picked {
         Pick::Plain => None,
+        Pick::Instagib => rifle.map(|(_, arms)| Armed::Instagib(arms)),
         Pick::Racket => Some(Armed::Racket(Gun::of_room(max_level))),
         Pick::Cowboy(variation) => Some(Armed::Cowboy(variation)),
         Pick::Roulette => {
@@ -83,6 +89,7 @@ pub const STORE_LIVES: u32 = 1_000;
 /// [`Armed`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Twist {
+    Instagib,
     /// Every sniper rifle and silenced gun an AK-12, or an AK-74N in a level-10 room
     /// ([`super::racket`]).
     Racket,
@@ -98,6 +105,7 @@ pub enum Twist {
 /// drawn with the card ([`deal`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Armed {
+    Instagib(super::instagib::Arms),
     /// [`Twist::Racket`] with its room's gun.
     Racket(Gun),
     /// [`Twist::Cowboy`] in one of its variations.
@@ -111,6 +119,7 @@ impl Armed {
     pub const fn twist(self) -> Twist {
         match self {
             Self::Racket(_) => Twist::Racket,
+            Self::Instagib(_) => Twist::Instagib,
             Self::Cowboy(_) => Twist::Cowboy,
             Self::Roulette(_) => Twist::Roulette,
         }
@@ -128,6 +137,7 @@ impl Armed {
             Self::Racket(gun) => vec![super::racket::Arms::shared(gun).ammo],
             Self::Cowboy(variation) => super::cowboy::Guns::shared().ammo(variation),
             Self::Roulette(hand) => hand.stacks(),
+            Self::Instagib(arms) => vec![arms.ammo],
         }
     }
 
@@ -139,6 +149,7 @@ impl Armed {
                 super::cowboy::arm(profile, &super::cowboy::Guns::shared(), variation)
             }
             Self::Roulette(hand) => super::roulette::arm(profile, &hand),
+            Self::Instagib(arms) => arms.arm(profile),
         }
     }
 }
@@ -147,6 +158,7 @@ impl Armed {
 /// (the rooms' cards, rows and banners, the matches' list, the history).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LobbyMode {
+    Instagib,
     Plain(GameMode),
     Racket,
     Cowboy(Variation),
@@ -155,7 +167,7 @@ pub enum LobbyMode {
 
 impl LobbyMode {
     /// Every one.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Plain(GameMode::Batteries),
         Self::Plain(GameMode::TimedBatteries),
         Self::Plain(GameMode::TeamDeathmatch),
@@ -170,12 +182,14 @@ impl LobbyMode {
         Self::Roulette(Band::Low),
         Self::Roulette(Band::Mid),
         Self::Roulette(Band::High),
+        Self::Instagib,
     ];
 
     /// A match of `mode` with `twist`.
     pub const fn of(mode: GameMode, twist: Option<Armed>) -> Self {
         match twist {
             None => Self::Plain(mode),
+            Some(Armed::Instagib(_)) => Self::Instagib,
             Some(Armed::Racket(_)) => Self::Racket,
             Some(Armed::Cowboy(variation)) => Self::Cowboy(variation),
             Some(Armed::Roulette(hand)) => Self::Roulette(hand.band()),
@@ -195,6 +209,7 @@ impl LobbyMode {
             Self::Roulette(Band::Low) => 14,
             Self::Roulette(Band::Mid) => 15,
             Self::Roulette(Band::High) => 16,
+            Self::Instagib => 17,
         }
     }
 
@@ -207,7 +222,7 @@ impl LobbyMode {
     pub const fn mode(self) -> GameMode {
         match self {
             Self::Plain(mode) => mode,
-            Self::Racket | Self::Cowboy(_) | Self::Roulette(_) => GameMode::FreeForAll,
+            Self::Instagib | Self::Racket | Self::Cowboy(_) | Self::Roulette(_) => GameMode::FreeForAll,
         }
     }
 
@@ -224,6 +239,7 @@ impl LobbyMode {
             Self::Plain(GameMode::FreezeTag) => "st_srp_mode_freeze_tag",
             Self::Plain(GameMode::ArtefactHunt) => "st_srp_mode_artefact_hunt",
             Self::Racket => "st_srp_mode_racket",
+            Self::Instagib => "st_srp_mode_instagib",
             Self::Cowboy(Variation::Colt) => "st_srp_mode_cowboy",
             Self::Cowboy(Variation::WinchesterAndColt) => "st_srp_mode_cowboy_winchester",
             Self::Roulette(Band::Low) => "st_srp_mode_roulette_low",
@@ -242,13 +258,21 @@ pub struct Played {
 }
 
 impl Played {
-    /// `map` as it is.
+    /// The mode intrinsic to this project, including a dedicated Instagib layout.
     pub fn plain(map: MatchMap) -> Self {
-        Self { map, twist: None }
+        let twist = map.map().instagib_of.and_then(|_| {
+            super::instagib::Arms::for_match(map).map(|(_, arms)| Armed::Instagib(arms))
+        });
+        Self { map, twist }
     }
 
     /// `map` with `twist`, if it is a free-for-all's.
     pub fn twisted(map: MatchMap, twist: Armed) -> Option<Self> {
+        let map = match twist {
+            Armed::Instagib(_) => super::instagib::Arms::for_match(map)?.0,
+            _ if map.map().instagib_of.is_some() => return None,
+            _ => map,
+        };
         (map.mode() == GameMode::FreeForAll).then_some(Self {
             map,
             twist: Some(twist),
@@ -355,7 +379,9 @@ mod tests {
         let count = |map, max_level, number| rolls(map, max_level).filter(|&n| n == number).count();
         // 30 / 30 / 30 / 5 / 5, Roulette's band the room's first (`below` 0), Racket by the gun.
         assert_eq!(rolls(plain, 15).count(), 100);
-        assert_eq!((count(plain, 15, 8), count(plain, 15, 9)), (30, 30));
+        let instagib = if super::super::instagib::Arms::for_match(plain).is_some() { 5 } else { 0 };
+        assert_eq!(count(plain, 15, 17), instagib);
+        assert_eq!((count(plain, 15, 8), count(plain, 15, 9)), (30 - instagib, 30));
         assert_eq!((count(plain, 15, 14), count(plain, 15, 11), count(plain, 15, 10)), (30, 5, 5));
         // A room that allows no band: no Roulette, the rest as before.
         assert_eq!((rolls(plain, 4).count(), count(plain, 4, 14)), (70, 0));
@@ -365,11 +391,11 @@ mod tests {
         // A map played with a twist only: the twists alone, Roulette's too.
         for map in playable_in(GameMode::FreeForAll).filter(|map| map.twists_only) {
             let map = MatchMap::of(map.id).unwrap();
-            assert_eq!(rolls(map, 15).count(), 70);
+            assert_eq!(rolls(map, 15).count(), 70 + if super::super::instagib::Arms::for_match(map).is_some() { 5 } else { 0 });
             assert_eq!((count(map, 15, 8), count(map, 15, 14)), (0, 30));
         }
         // Each twist as it arms its own number; none a mode's (nor Scarcity's 7, not on main).
-        for number in [9, 10, 11, 14, 15, 16] {
+        for number in [9, 10, 11, 14, 15, 16, 17] {
             let mode = LobbyMode::of_number(number).unwrap();
             assert_eq!(mode.mode(), GameMode::FreeForAll, "{number}");
             assert_eq!(GameMode::of_lobby_number(number), None);

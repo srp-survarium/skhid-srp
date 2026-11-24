@@ -204,6 +204,11 @@ pub enum Sweep {
 /// `from` to `to`, the first surface it meets. Read-only.
 pub trait Level {
     fn sweep(&mut self, from: Vec3, to: Vec3, radius: f32) -> Sweep;
+
+    /// The first static surface behind a fatal Instagib impact.
+    fn wall(&mut self, shot: &crate::shot::Shot) -> Sweep {
+        self.sweep(shot.from, shot.end(), 0.0)
+    }
 }
 
 /// What one end's query found.
@@ -424,6 +429,7 @@ pub struct Start<'a> {
     /// killing one last: they push the body as it starts (an empty list: no
     /// push but the motion it had).
     pub hits: &'a [crate::shot::Hit],
+    pub pin: Option<crate::shot::Shot>,
     /// What the player wore and carried, kg on each part (its equipment).
     pub load: [f32; PARTS],
     /// How fast the player moved just before the death (its transform's
@@ -498,7 +504,15 @@ pub enum Motion {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+enum WallPin {
+    Free,
+    Seeking { part: Part, shot: crate::shot::Shot },
+    Attached { part: Part, anchor: Vec3 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ragdoll {
+    pin: WallPin,
     bodies: [Body; PARTS],
     gun: Option<Body>,
     headwear: Headwear,
@@ -701,6 +715,10 @@ impl Ragdoll {
                 )
                 .0
         };
+        let pin = start.pin.map_or(WallPin::Free, |shot| WallPin::Seeking {
+            part: part_of(shot.from),
+            shot,
+        });
         let cause = match (start.cause, hits.last()) {
             (Cause::Unknown, Some(hit)) if hit.impulse.is_finite() && hit.point.is_finite() => {
                 let direction = hit.impulse.direction_or(forward * -1.0);
@@ -741,6 +759,7 @@ impl Ragdoll {
             }
         }
         let mut ragdoll = Ragdoll {
+            pin,
             bodies,
             gun,
             headwear: match start.headwear {
@@ -994,6 +1013,17 @@ impl Ragdoll {
             None => Some(self.at_death),
         };
         let gravity = self.up * -GRAVITY;
+        if let WallPin::Seeking { part, shot } = self.pin {
+            self.pin = match level.wall(&shot) {
+                Sweep::Deferred => self.pin,
+                Sweep::Hit { point, normal }
+                    if point.is_finite() && crate::math::abs(normal.dot(self.up)) < 0.6
+                        && normal.dot(shot.direction) < -0.15 => {
+                    WallPin::Attached { part, anchor: point + normal * part.radius() }
+                }
+                _ => WallPin::Free,
+            };
+        }
         self.query(dt, gravity, level);
         let h = SUBSTEP;
         let alpha_h = JOINT_COMPLIANCE / (h * h);
@@ -1023,6 +1053,13 @@ impl Ragdoll {
                 .enumerate()
             {
                 contacts[i] = solve_contact(body);
+            }
+            // Drive only the struck capsule to the wall. The other bodies
+            // continue to fall and swing on their ordinary joints.
+            if let WallPin::Attached { part, anchor } = self.pin {
+                let body = &mut self.bodies[part.index()];
+                body.pose.position = body.previous.position
+                    + limit_length(anchor - body.previous.position, 18.0 * h);
             }
             for body in self
                 .bodies

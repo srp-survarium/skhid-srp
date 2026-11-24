@@ -286,6 +286,7 @@ struct State {
     rounds: [Option<Round>; MAX_PLACES],
     /// Native killing-hit classification, scoped to each place's current life.
     deaths: [Option<(DeathKey, headwear::FatalHit)>; MAX_PLACES],
+    pins: [Option<(DeathKey, Shot)>; MAX_PLACES],
     trace: TraceState,
     shots: Shots,
 }
@@ -305,6 +306,7 @@ static STATE: Lock<State> = Lock::new(State {
     moving: [Moving { at: Vec3::ZERO, velocity: Vec3::ZERO, known: false }; MAX_PLACES],
     rounds: [None; MAX_PLACES],
     deaths: [None; MAX_PLACES],
+    pins: [None; MAX_PLACES],
     trace: TraceState::Closed,
     shots: Shots { log: ShotLog::new(), pushes: [None; PUSHES], living: [None; LIVING_HITS] },
 });
@@ -339,7 +341,17 @@ struct GameLevel<'t> {
 }
 
 impl Level for GameLevel<'_> {
+    fn wall(&mut self, shot: &Shot) -> Sweep {
+        self.trace(shot.from, shot.end(), 0.0, 0x14, 0x0a)
+    }
+
     fn sweep(&mut self, from: Vec3, to: Vec3, radius: f32) -> Sweep {
+        self.trace(from, to, radius, LEVEL_GROUP, LEVEL_MASK)
+    }
+}
+
+impl GameLevel<'_> {
+    fn trace(&mut self, from: Vec3, to: Vec3, radius: f32, group: u32, mask: u32) -> Sweep {
         let Some(world) = &self.world else { return Sweep::Deferred };
         if self.rays == 0 {
             return Sweep::Deferred;
@@ -349,7 +361,7 @@ impl Level for GameLevel<'_> {
         let Some(direction) = along.direction() else { return Sweep::Clear };
         let origin = [from.x, from.y, from.z];
         let direction = [direction.x, direction.y, direction.z];
-        match world.ray_test(origin, direction, along.length() + radius, LEVEL_GROUP, LEVEL_MASK) {
+        match world.ray_test(origin, direction, along.length() + radius, group, mask) {
             None => Sweep::Clear,
             Some(hit) => Sweep::Hit { point: vec3(hit.point), normal: vec3(hit.normal) },
         }
@@ -454,6 +466,17 @@ fn pushed(living: &Living, client: &NetworkClient<'_>) -> Hit {
 }
 
 /// Record the native death event without changing simulation state.
+pub fn on_fatal_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some((place, life, shot)) = crate::vostok::instagib::fatal_hit(ctx) {
+        STATE.with(ctx.thread(), |state| {
+            if let Some(pin) = state.pins.get_mut(usize::from(place)) {
+                *pin = shot.map(|shot| (life, shot));
+            }
+        });
+    }
+    Flow::Continue
+}
+
 pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some((place, life, hit)) = headwear::killed(ctx) {
         STATE.with(ctx.thread(), |state| {
@@ -528,10 +551,12 @@ fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) 
         for place in 0..count {
             let Some(player) = client.player(place as u32) else {
                 state.deaths[place] = None;
+                state.pins[place] = None;
                 continue;
             };
             if !player.inserted() || player.alive() {
                 state.deaths[place] = None;
+                state.pins[place] = None;
             }
             physics = physics.or(player.physics_world());
             // this frame's bullets in this player (its hit model's body)
@@ -564,8 +589,11 @@ fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) 
                 m.at = at;
                 m.known = at.is_finite();
             }
-            let (s, index) = seen(&player, thread, &mut state.mappings, &state.recent[place], &state.moving[place],
+            let (mut s, index) = seen(&player, thread, &mut state.mappings, &state.recent[place], &state.moving[place],
                                   state.deaths[place], state.time);
+            if let Seen::Dead(ref mut death) = s {
+                death.pin = state.pins[place].filter(|(life, _)| *life == death.key).map(|(_, shot)| shot);
+            }
             seen_places[place] = s;
             players[place] = Some((player, index));
             if local_place == Some(place) {
@@ -574,6 +602,7 @@ fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) 
         }
     }
     state.deaths[count..].fill(None);
+    state.pins[count..].fill(None);
     let frame = Frame { dt, up: UP, places: &seen_places[..count], local: local.map(|(p, _)| p) };
     let mut level = GameLevel { world: physics, rays: RAYS_A_FRAME };
     state.corpses.step(&frame, &mut level);
