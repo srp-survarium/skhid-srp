@@ -1262,7 +1262,11 @@ prevents a restored world from issuing the artifacts a second time.
 A local Fire Station replay started with two players. The native client
 reported Spring IDs 40–43 for place 0 and 44–47 for place 1. A diagnostic
 build of the same hooks observed a Barrett firing ray and a segment submitted
-to the renderer. The ragdoll solver test covers the near wall, distant wall,
+to the renderer. In a controlled native replay, two players spawned in front
+of a Fire Station wall. The first shot killed its target and the ragdoll
+found the vertical wall behind the impact. With the SVD hip-fire multiplier,
+sway and recoil removed from the laser, repeat shots followed the same line.
+The ragdoll solver test covers the near wall, distant wall,
 floor, and open-space cases. A separate local room delivered the same
 Fire Station project and three roster places to its clients. Across the 215
 recordings in the local corpus, every recording retained its previous counts
