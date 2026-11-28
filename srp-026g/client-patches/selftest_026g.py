@@ -1080,8 +1080,10 @@ def test_rust_code(original, image, before):
                   and x["field"] in ("postprocess",)}
     # patch 70's records of kept files pushed onto the baker's list as its push_back does (0x132640):
     # the list's end and bytes, the records' ages' counter (baked-textures.md)
+    # patch 225's console bool of the game's own parallel player draw (mt_player_draw, set once at
+    # on_configs_loaded; client_patch.md 3.117)
     for x in engine_026g.fields():
-        if x["module"] == "image" and x["field"] in ("baker", "baker_ages"):
+        if x["module"] == "image" and x["field"] in ("baker", "baker_ages", "task_switches"):
             game_flags.update({x["offset"] + f["offset"]: f'{x["field"]}.{f["field"]}' for f in engine_026g.fields()
                                if f["kind"] == x["target"] and f["of"] != "size"})
     inside = lambda a: any(d.va <= a < d.va + d.size for d in data) or a in shared_fields or a in game_flags

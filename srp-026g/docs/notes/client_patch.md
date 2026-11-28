@@ -5210,3 +5210,56 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
   three runs (the original revision, the patch, the original again): the patch's frames differ from
   the original's as two runs of the original differ from each other (mean 1.3 to 2.7 of 255, grass
   and water move between runs), no frame is pixel-identical run to run.
+
+### 3.117 The places drawn on the task threads (written 2026-11-28, README patch 225) — PROVEN in the code; measured headless on a live match's replay
+
+The game's thread (the logic thread, engine_world::logic 0x1A390) steps the match and then draws
+every place: player::mt_draw (0x2474A0), the animation's bones of the body and of the held item,
+the hands' IK, the camera of the viewed player and the render commands of the frame. In the
+replay of live match 4424 (16 players) that is 22 % of the game thread's work (about 1 ms of its
+4.5 ms a frame). The exe has a path that hands each place to its task pool instead, behind a
+console bool of its own that the image leaves off.
+
+- **The path** (PROVEN). game_world::tick tests the cc_bool `mt_player_draw` (0x1F1D9D2;
+  cc_bool 0xA9DA88, not saved in user.cfg) at 0x1F7C6C. Set: for each place
+  (`[[world+9Ch]+53ACh]` vtable+50h, 0x1F7CAB) it binds mt_draw to the player (0x1FB610) and
+  spawns it (task_manager::spawn_task 0xFE810, type `[world+4E24h]`, the current task the parent),
+  then waits for all of them (wait_for_all_children 0x10D4E0, at 0x1F7D7F) before the tick goes
+  on. Clear: the same calls in turn on the game's thread (0x1F7DCE). The pool is the engine's
+  (2 x min(16, cores) threads made at the start, `tasks::initialize`); the waiting thread runs
+  its own children too (execute_while_wait_for_children), never another thread's tasks. No thread
+  is added.
+- **Why the frame is the same** (PROVEN in the code). Each draw reads and writes its own place:
+  its animation player and skeleton, its held item, its render model. What leaves a draw goes
+  through state made for several producers: the render commands' allocator is
+  single_size_fixed_allocator<10340, 128, multi_threading_policy> (0xA7CAEC, call_malloc 0x25DE0,
+  locked) and the logic channel to the render thread is an MPSC queue (one_way_threads_channel of
+  intrusive_mpsc_queue); the commands of two places touch different render objects, so their
+  order between places does not matter. Every engine thread runs in the same floating-point mode
+  (the thread start's 0xFE5E0: 53-bit x87 precision, round to nearest, denormals flushed, as the
+  game's thread), so a place's bones are the same numbers on any thread. The draw writes nothing
+  the step reads: the step's own head transform (+44Ch) is recomputed by the simulation
+  (computed_head_transform 0x2DA4B0), and the view update_camera writes is the camera's player's
+  alone, made by that place's own draw.
+- **The patches in the draw** (PROVEN, each hook's state): ragdoll (`player_draw.cull`, `.bones`,
+  `.post_bones`, `.held_item`, `camera.eye`), artefact_carry (`carry.weapon`), attachments
+  (`attachments.draw`, `weapon_view.*`, `sights.zoom`, `hands_ik.aim_alignment`), aim_pose and
+  weapon_view_options (`hands_ik.*`), console_where and collision_view (`camera.viewed`) keep what
+  several places share in a `vostok::Lock` (vostok/sync.rs was written for this path); camera_walls'
+  and head_clearance's cells are read and written only for the camera's player, one task a frame,
+  and the join orders one frame's task before the next's.
+- **The patch** (`rust/patches/src/engine_tasks.rs`, `engine_tasks.toml`, `src/vostok/tasks.rs`):
+  one lohook at on_configs_loaded's start (`configs.start`, order 11) sets the bool
+  (fields_026g.tsv `task_switches.mt_player_draw`, `vostok::tasks::draw_places_as_tasks`), before startup.cfg and user.cfg run, so
+  `mt_player_draw off` in the console turns it off again. Nothing a match computes changes; no row
+  in `../../crates/session/src/v026g/simulation_changes.tsv`.
+- **Not taken.** The exe has two more task paths, both off:
+  - `r_async_shadow_culling` (0x1F1D9A9, stage_shadow_direct::execute 0x1730F6): a task a sun
+    cascade (prepare_visibile_objects 0x1750C0). Not safe as it is: each cascade's sort_models
+    (0x13C160) takes and drops references with plain inc/add (0x13C053, 0x13C05D) on resources
+    the cascades share, and get_surfaces writes the model's +10Ch and its surfaces' +40h and +61h,
+    which every cascade writes: the last writer would change from frame to frame.
+  - `r_screen_factors_calculation_with_tasks` (0x1F1D98F, scene::calculate_screen_factors
+    0x150296): 16 models a task (0x150240). Not the same frame: the task path computes every
+    model every frame, the serial one each model every fifth frame (its counter +25Ch,
+    0x150412..0x15042B), so it does five times the work and gives other screen factors.

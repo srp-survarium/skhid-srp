@@ -100,6 +100,7 @@ pub mod profile_kit;
 pub mod use_prompt;
 pub mod use_scan;
 pub mod streaming;
+pub mod tasks;
 pub mod texture_pool;
 pub mod occlusion;
 pub mod motion_vectors;

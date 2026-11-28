@@ -188,6 +188,8 @@ pub mod console_paste;
 pub mod head_clearance;
 // patch 172: the aimed view is aligned to the gun's idle pose
 pub mod aim_pose;
+// patch 225: the stock game's own parallel player draw on
+pub mod engine_tasks;
 // patch 174: the engine's log without the lines that tell nothing
 pub mod quiet_log;
 
