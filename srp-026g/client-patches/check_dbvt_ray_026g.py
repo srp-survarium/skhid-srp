@@ -16,9 +16,12 @@ trees with btDbvt::rayTestInternal (0xB5CA0, the patch's):
   direction with an axis of 0 (BT_LARGE_FLOAT's inverse), infinite and NaN
   inverses, lambda_max in and out of [0, 1], 0 and NaN; cast boxes of 0
   (a ray test), of a sphere's and inverted ones;
-- 40 deep trees (a chain of 200 to 1200 internal nodes over the ray): the
-  original grows its stack on the heap, the patch walks a subtree in a call
-  of its own;
+- deep trees, where the original grows its stack on the heap and the patch
+  walks a subtree in a call of its own: 40 chains of 200 to 1200 internal
+  nodes whose boxes are the whole space, and 300 chains of 260 to 1500 whose
+  boxes are their children's union (as btDbvt keeps them) over small leaf
+  boxes, so the ray leaves the chain at some depth; the patch must have
+  recursed in both sets;
 - the callback's process (vtable +4, thiscall, `ret 4`) a stub that records
   its ECX and proxy and leaves random EAX, ECX, EDX and XMM0..7.
 
@@ -84,6 +87,11 @@ class Machine:
         self.word(CALLBACK, VTABLE)
         self.word(VTABLE + 4, PROCESS)
         self.rng = random.Random(0)
+        self.entries = 0
+        jump = bytes(emu.mem_read(INTERNAL, 5))
+        if jump[0] == 0xE9:                         # the build's: count the patch's own calls (its recursion)
+            target = (INTERNAL + 5 + struct.unpack("<i", jump[1:])[0]) & 0xFFFFFFFF
+            emu.hook_add(UC_HOOK_CODE, self.entered, begin=target, end=target)
         emu.hook_add(UC_HOOK_CODE, self.model, begin=PROCESS, end=MFREE)
         emu.hook_add(UC_HOOK_CODE, self.count)
 
@@ -92,6 +100,9 @@ class Machine:
 
     def read(self, at):
         return struct.unpack("<I", self.emu.mem_read(at, 4))[0]
+
+    def entered(self, _emu, _address, _size, _data):
+        self.entries += 1
 
     def count(self, _emu, _address, _size, _data):
         self.steps += 1
@@ -134,25 +145,31 @@ class Machine:
         emu.reg_write(UC_X86_REG_ECX, BROADPHASE)
         emu.reg_write(UC_X86_REG_ESP, sp)
         self.leaves, self.steps, self.heap, self.live, self.allocations = [], 0, HEAP, set(), 0
+        self.entries = 0
         emu.emu_start(RAY_TEST, RETURN, count=50_000_000)
         assert emu.reg_read(UC_X86_REG_EIP) == RETURN, "did not return"
         assert not self.live, f"{len(self.live)} blocks not freed"
-        return self.leaves, tuple(emu.reg_read(r) for r in KEPT), self.allocations
+        recursed = max(0, self.entries - sum(1 for root in case.roots if root))
+        return self.leaves, tuple(emu.reg_read(r) for r in KEPT), self.allocations, recursed
 
 
 SPECIAL = (0.0, -0.0, float("inf"), float("-inf"), float("nan"), 1e-40, -1e-40, 1e30, -1e30)
 
 
 class Case:
-    def __init__(self, rng, deep=False):
+    def __init__(self, rng, kind):
         self.rng = rng
         self.nodes = bytearray()
         self.leaf = 0
-        if deep:
+        if kind == "chain":
             self.roots = (self.chain(rng.randrange(200, 1200)), 0)
+        elif kind == "union chain":
+            self.roots = (self.union_chain(rng.randrange(260, 1500)), 0)
         else:
             self.roots = (self.tree(rng.randrange(1, 300)), self.tree(rng.randrange(1, 40)) if rng.random() < .7 else 0)
         self.ray()
+        if kind == "union chain" and rng.random() < .8:
+            self.lambda_max = 1.0
 
     def coordinate(self):
         rng = self.rng
@@ -203,6 +220,25 @@ class Case:
             node = self.node(lo, hi, (leaf, node) if self.rng.random() < .5 else (node, leaf))
         return node
 
+    def union_chain(self, depth):
+        """Internal nodes each over a small leaf and the next, mostly the next as childs[1] (popped first, so
+        the stack grows a level each): each box its children's union, as btDbvt keeps them."""
+        lo, hi = self.small_box()
+        node = self.node(lo, hi)
+        for _ in range(depth):
+            llo, lhi = self.small_box()
+            leaf = self.node(llo, lhi)
+            lo = [f32(min(a, b)) for a, b in zip(lo, llo)]
+            hi = [f32(max(a, b)) for a, b in zip(hi, lhi)]
+            node = self.node(lo, hi, (leaf, node) if self.rng.random() < .9 else (node, leaf))
+        return node
+
+    def small_box(self):
+        rng = self.rng
+        centre = [rng.uniform(-20, 20) for _ in range(3)]
+        extent = [abs(rng.gauss(0, 4)) for _ in range(3)]
+        return [f32(c - e) for c, e in zip(centre, extent)], [f32(c + e) for c, e in zip(centre, extent)]
+
     def ray(self):
         rng = self.rng
         self.origin = [self.coordinate() for _ in range(3)]
@@ -238,22 +274,25 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     rng = random.Random(225)
     failed = 0
-    for what, count, deep in (("trees", 3000, False), ("deep trees", 40, True)):
-        bad, steps, leaves, allocations = [], [0, 0], 0, [0, 0]
+    for what, count, kind in (("trees", 3000, "tree"), ("deep chains", 40, "chain"),
+                              ("deep union chains", 300, "union chain")):
+        bad, steps, leaves, allocations, recursed = [], [0, 0], 0, [0, 0], 0
         for n in range(count):
-            case = Case(rng, deep)
+            case = Case(rng, kind)
             a, b = stock.run(case), patched.run(case)
             steps[0] += stock.steps
             steps[1] += patched.steps
             leaves += len(a[0])
             allocations[0] += a[2]
             allocations[1] += b[2]
+            recursed += b[3]
             if a[:2] != b[:2] or b[2]:
                 bad.append((n, a, b))
-        failed += bool(bad)
-        print(f"  {'ok' if not bad else 'FAIL'}  {what}: {count} cases, {leaves} leaves given, {len(bad)} differ; "
-              f"allocations {allocations[0]} original, {allocations[1]} patched; instructions {steps[0]} "
-              f"original, {steps[1]} patched")
+        unrecursed = kind != "tree" and not recursed     # the deep sets are there to run the patch's own call
+        failed += bool(bad) or unrecursed
+        print(f"  {'ok' if not bad and not unrecursed else 'FAIL'}  {what}: {count} cases, {leaves} leaves given, "
+              f"{len(bad)} differ; allocations {allocations[0]} original, {allocations[1]} patched; the patch's "
+              f"own calls {recursed}; instructions {steps[0]} original, {steps[1]} patched")
         for n, a, b in bad[:5]:
             print(f"        case {n}: original {a[0][:8]} {a[1]}, patched {b[0][:8]} {b[1]}")
     sys.exit(1 if failed else 0)

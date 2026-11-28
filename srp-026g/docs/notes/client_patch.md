@@ -5263,8 +5263,14 @@ btDbvtBroadphase::rayTest whole in both exes, the allocator's pointers a model t
 blocks and checks each free: 3000 seeded cases (trees of 1 to 300 leaves and a second of up to 40,
 boxes that hold their children and 15 % that need not, 2 % of coordinates 0, -0, infinities, NaN,
 denormals or 1e30; rays of every direction, an axis of 0, 1 % of inverses special; lambda_max 1,
-in [0, 1], in [-1, 3], 0, NaN, 1e30; cast boxes of 0, of up to 5 and 5 % inverted) and 40 chains
-of 200 to 1200 internal nodes. The callback's process is a stub that records ECX and the proxy and
-leaves random EAX, ECX, EDX and XMM0..7. 0 cases differ (18594 and 22973 leaves); the original
-made 5219 allocations, all freed, the patch none; instructions 22.5 M -> 11.5 M and 5.0 M -> 3.1 M
-(the allocator a stub). The check fails when the last compare's `jbe` is made a `jb`.
+in [0, 1], in [-1, 3], 0, NaN, 1e30; cast boxes of 0, of up to 5 and 5 % inverted), 40 chains
+of 200 to 1200 internal nodes whose boxes are the whole space, and 300 chains of 260 to 1500 whose
+boxes are their children's union over small leaf boxes (the ray leaves the chain at some depth, so
+the patch's own call is given the arguments that decide its subtree's leaves). The callback's process
+is a stub that records ECX and the proxy and leaves random EAX, ECX, EDX and XMM0..7. 0 cases differ
+(18594, 22973 and 7028 leaves); the patch called itself 27 and 634 times in the two deep sets (the
+check fails if it never does); the original made 6236 allocations, all freed, the patch none;
+instructions 22.5 M -> 11.5 M, 5.0 M -> 3.1 M and 40.5 M -> 21.7 M (the allocator a stub). The check
+fails when the last compare's `jbe` is made a `jb`, and on each of four mutants of the recursive call
+(aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
+passed for the signs).
