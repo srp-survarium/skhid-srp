@@ -12,17 +12,39 @@ use core::ptr::NonNull;
 use super::context::Context;
 use crate::raw;
 
+/// A texture's ImageUse flags (+26h; the values are the 0.21d PDB's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ImageUse(u16);
+
+impl ImageUse {
+    /// Update, PartialUpdate, MapSimThread, MapRenderThread
+    /// (ImageUse_ReadOnly_Mask): the CPU may write the texture again.
+    const WRITTEN_AGAIN: u16 = 0xF0;
+
+    /// Whether the staging copy may go once Unmap has copied it: a texture
+    /// the CPU never writes again. A texture written again (glyphs, a
+    /// drawable image) keeps it: a later Map writes only part of it and
+    /// Unmap copies the whole of it back.
+    fn staging_can_go(self) -> bool {
+        self.0 & Self::WRITTEN_AGAIN == 0
+    }
+}
+
 /// At `scaleform.texture_unmapped` (Unmap past its copies): the staging
-/// textures of the texture just unmapped let go, their slots emptied. A later
-/// Map of the texture makes them again (its slot is 0), as it did the first
-/// time. Returns how many were let go.
+/// textures of a texture the CPU never writes again ([`ImageUse`]) let go,
+/// their slots emptied. A later Map of the texture makes them again (its
+/// slot is 0), as it did the first time. Returns how many were let go.
 pub fn release_staging(ctx: &Context<'_>) -> u32 {
     use raw::site::scaleform_texture_unmapped as site;
     // SAFETY: at the site ESI is the mapped texture Unmap was called on; its
     // +4 is the texture it unmapped (set by Map, cleared after the site).
     let Some(texture) = (unsafe { site::mapped(ctx).and_then(|mapped| mapped.texture()) }) else { return 0 };
     // SAFETY: the texture is alive while it is mapped; its records are its own.
-    let (Some(first), count) = (unsafe { (texture.textures(), *texture.texture_count()) }) else { return 0 };
+    let (Some(first), count, use_flags) = (unsafe { (texture.textures(), *texture.texture_count(), ImageUse(*texture.image_use())) })
+    else { return 0 };
+    if !use_flags.staging_can_go() {
+        return 0;
+    }
     let mut released = 0;
     for index in 0..usize::from(count) {
         // SAFETY: record `index` of the texture's `count`; its staging slot

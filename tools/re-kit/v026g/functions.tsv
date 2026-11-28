@@ -2553,3 +2553,6 @@ va	status	ref_021d	name
 0x0030f4f0	reviewed		survarium::double_barreled_weapon_core_reload_state::get_hands_lexeme [descriptive]
 0x0030fdf0	reviewed	0x001f314e	survarium::pistol_weapon_core_reload_state::weapon_and_hands_expression
 0x00244d40	verified		survarium::weapon::calculate_aim_alignment
+0x002bd2f0	reviewed	0x001bf801	Scaleform::Render::D3D1x::MappedTexture::Map
+0x002bd720	reviewed	0x001bfb17	Scaleform::Render::D3D1x::MappedTexture::Unmap
+0x002bcd70	reviewed	0x001bf44c	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures
