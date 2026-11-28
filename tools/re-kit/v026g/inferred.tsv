@@ -3729,3 +3729,4 @@ va	status	ref_021d	name
 0x0075d4b0	inferred-high		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::currentFrameGet
 0x0075d630	inferred-high		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::totalFramesGet
 0x00760120	inferred-high		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndPlay
+0x0015c2e0	inferred-high		vostok::render::statistics::render
