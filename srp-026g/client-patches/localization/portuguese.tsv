@@ -2767,8 +2767,10 @@ st_level_13_name	Estação de Radar Vostok (v0.11)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	Escola (v0.21)
 st_level_26_name	Forte Tarakanovsky (v0.21)
+st_level_27_name	Escola (v0.69)
 st_level_28_name	Estação de Radar Vostok (v0.69)
 st_level_29_name	Rudnya (v0.21)
+st_level_30_name	Ponte da Colônia (v0.69)
 st_level_31_name	Planta Química (v0.21)
 st_level_32_name	Londres (v0.42)
 st_lifebone_activation_hint	Espora ativada! Todos os ferimentos críticos curados! Vida restaurada!
@@ -4110,6 +4112,7 @@ st_srp_map_chemical_plant	Planta Química
 st_srp_map_chemical_plant_v011	Planta Química (v0.11)
 st_srp_map_chemical_plant_v021	Planta Química (v0.21)
 st_srp_map_cologne	Colônia
+st_srp_map_cologne_v069	Colônia (v0.69)
 st_srp_map_cs_mp_atp	Estação de Veículos
 st_srp_map_cs_mp_bath	Piscina Experimental
 st_srp_map_cs_mp_darkvalley	Vale Sombrio
@@ -4128,6 +4131,7 @@ st_srp_map_rudnya_v021	Rudnya (v0.21)
 st_srp_map_rudnya_v069	Rudnya (v0.69)
 st_srp_map_school	Escola
 st_srp_map_school_v021	Escola (v0.21)
+st_srp_map_school_v069	Escola (v0.69)
 st_srp_map_soc_ug_depository	Depósito
 st_srp_map_soc_ug_station	Estação
 st_srp_map_tarakanovsky_fort	Forte Tarakanovsky
