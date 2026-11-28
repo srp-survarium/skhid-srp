@@ -5211,7 +5211,7 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
   the original's as two runs of the original differ from each other (mean 1.3 to 2.7 of 255, grass
   and water move between runs), no frame is pixel-identical run to run.
 
-### 3.117 The IK solver's locator names without vsnprintf (written 2026-11-28, README patch 226) — PROVEN in the code and under Unicorn; measured in a replay; not played
+### 3.118 The IK solver's locator names without vsnprintf (written 2026-11-28, README patch 226) — PROVEN in the code and under Unicorn; measured in a replay; not played
 
 **The names** (PROVEN, read in the exe). hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0,
 `ret 8`: the solver, the weapon's model instance; from weapon::activate 0x244644, 0x246AB5 and

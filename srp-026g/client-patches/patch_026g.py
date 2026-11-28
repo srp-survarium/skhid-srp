@@ -3194,7 +3194,7 @@ INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdca
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
 
-# Patch 226 (the Rust patch locator_names, client_patch.md section 3.117): the IK solver's locator names
+# Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
 INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
                              "any other format the original's", None, None)
 

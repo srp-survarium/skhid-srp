@@ -7275,4 +7275,4 @@ string's begin, end and capacity as the original leaves them. Any other call goe
 Nothing a match computes changes: no row in `simulation_changes.tsv`. Checked with
 `check_locator_names_026g.py` (Unicorn, the CRT's _vsnprintf_s a model of "%s" and "%%"): createf on
 the game's sixteen names and 3000 made-up formats, set_weapon_locators whole on 200 made-up models;
-the same strings, names asked, records and registers. Measured: `../docs/notes/client_patch.md` 3.117.
+the same strings, names asked, records and registers. Measured: `../docs/notes/client_patch.md` 3.118.
