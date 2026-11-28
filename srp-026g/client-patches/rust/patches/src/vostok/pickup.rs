@@ -1890,7 +1890,7 @@ const CFG_STRING: u16 = 5;
 const NAME_KEY: usize = 64;
 
 /// A gun's name key (its config's ui_desc/text_descriptions/name), copied.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct NameKey([u8; NAME_KEY]);
 
 impl NameKey {

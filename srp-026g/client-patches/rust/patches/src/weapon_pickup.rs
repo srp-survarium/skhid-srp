@@ -1748,7 +1748,7 @@ pub fn aim(ctx: &Context<'_>, viewer: Option<&Player<'_>>) -> Option<Prompt> {
 }
 
 /// What the prompt shows for the gun aimed at (in reach and in sight).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Prompt {
     /// "Pick up <gun> (E)": Use takes it (its name once its cook is made
     /// here; until then the pickup waits for it).
