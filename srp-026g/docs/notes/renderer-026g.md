@@ -974,6 +974,11 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
 
 - Forward sky (slot 13, forward mode 1, opt+117h): `forward_sky.ps` multiplies the background
   (section 8). Atmosphere slot 10: tables + dome (section 8); slot 12 in 6.2.
+- The scene copies: `stage_forward::execute` (0x1AB900) copies generic0 into generic1
+  (CopyResource 0x1ABAAD) for both forward stages, slot 13 and 15, whether or not they list a
+  model; the SSR stage copies (0x1AD574) only when it has water to draw (its empty list jumps to
+  0x1AD660 first). So slot 13's copy with no model is read by nothing: patch 224 skips it. PROVEN
+  (code).
 - SSR (slot 14): `ssr_*` shaders, also draws water (section 7); local reflections only for
   water materials.
 - Rain (slot 17, opt+118h; pre_rain slot 4 modifies normals/wetness before lighting): `rain.ps`,
