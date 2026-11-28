@@ -368,19 +368,47 @@ impl BridgeWalk {
 /// crossings (`never-62`) the bridge pass never linked, 0.5-0.71 m bridges 0.5-0.8 m down, walked by the client's body on the
 /// ground 0.05 m down a 0.175 m step, arrive 1-3 ticks after the leg's 5-7 (the exe on rig_real_v3, 15 lines x 30 steps:
 /// every step equal to the port's, no air step); with the spare ticks 44 of the 50 arrive on all three lines, with none 0.
+///
+/// A line arrives only with the body's feet in [`walk_on`]'s at band at most [`BRIDGE_PAST_M`] past `to` ([`bridge_arrived`]):
+/// with spare ticks [`walk_on`] also walks on ([`walks_on_to_level`]), whose level test has no limit across or past `to`.
 fn bridge_lines(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, to: Vec3) -> BridgeWalk {
     let side = link_side(from, to);
     let mut in_spare = false;
     for off in STARTS {
         let (f, t) = (from + side * off, to + side * off);
         let mut b = walking_at(world, start, f, yaw_toward(f, t));
-        if !matches!(walk_on(world, s, &mut b, Stance::Standing, f, t, SPARE_TICKS, AT_HEIGHT_M), Walked::At | Walked::AtEnd(_)) {
+        let walked = walk_on(world, s, &mut b, Stance::Standing, f, t, SPARE_TICKS, AT_HEIGHT_M);
+        if !matches!(walked, Walked::At | Walked::AtEnd(_)) || !bridge_arrived(f, t, b.feet()) {
             return BridgeWalk::Not;
         }
         // The debug count only: whether the line arrives without the spare ticks too.
         in_spare |= !walk_share(world, s, start, f, t).1;
     }
     if in_spare { BridgeWalk::InSpare } else { BridgeWalk::InLeg }
+}
+
+/// [bridge spare ticks] How far past a bridge's `to` along its way a body that arrived can stand, m: one standing walk step
+/// (0.175 m, [`stance_mps`] over a 0.05 s tick: a body first in the band after the tick that took it over `to`'s line) and
+/// [`AT_FLAT_M`]. Two seeded samples of the bridges walked only in the spare ticks on level_03 day 2 (24 bridges, 72 lines, the
+/// exe on rig_real_v3): 21 arrive this near; 3 were taken by [`walks_on_to_level`] 1.2-1.75 m past `to`, a body that went over a
+/// hump 0.38 m above `to` and came down its far side, never at `to` on the port.
+const BRIDGE_PAST_M: f32 = 0.175 + AT_FLAT_M;
+
+/// [bridge spare ticks] Whether `feet` are at the end of the walk `from` -> `to` as [`walk_on`]'s at band has it (within
+/// [`AT_HEIGHT_M`] of `to`'s height, within [`AT_FLAT_M`] of it flat or across its line past it), and no more than
+/// [`BRIDGE_PAST_M`] past it along the way.
+fn bridge_arrived(from: Vec3, to: Vec3, feet: Vec3) -> bool {
+    let flat = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
+    let length = flat.length();
+    if length < 1e-4 {
+        return true;
+    }
+    let dir = flat * (1.0 / length);
+    let rel = Vec3::new(feet.x - to.x, 0.0, feet.z - to.z);
+    let along = rel.dot(dir);
+    let across = (rel - dir * along).length();
+    let level = (feet.y - to.y).abs() <= AT_HEIGHT_M;
+    level && along <= BRIDGE_PAST_M && (rel.length() <= AT_FLAT_M || (along >= 0.0 && across <= AT_FLAT_M))
 }
 
 /// A floor's feet moved flat out of the faces the client's body would overlap there: the grid keeps floors 0.3175 m from a wall,
@@ -1706,6 +1734,19 @@ mod tests {
         quad(&mut walled, Vec3::new(1.25, 0.0, 0.0), Vec3::new(1.25, 2.5, 0.0), Vec3::new(1.25, 2.5, 6.0), Vec3::new(1.25, 0.0, 6.0));
         let walled = Collision::build(&walled);
         assert_eq!(bridge_lines(&walled, &s, start, level.0, level.1), BridgeWalk::Not);
+    }
+
+    /// A bridge's line arrives only with the feet in the at band near `to`: a body [`walks_on_to_level`] takes 1.2 m past it
+    /// (level_03 day 2's b476, past a hump) has not walked the bridge.
+    #[test]
+    fn a_bridge_arrives_only_near_its_end() {
+        let (from, to) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+        assert!(bridge_arrived(from, to, Vec3::new(0.9, 0.1, 0.05)), "short of `to`, within the band");
+        assert!(bridge_arrived(from, to, Vec3::new(1.3, -0.15, 0.1)), "past `to` by a step and the band");
+        assert!(!bridge_arrived(from, to, Vec3::new(2.2, 0.176, 0.02)), "b476's line: 1.2 m past");
+        assert!(!bridge_arrived(from, to, Vec3::new(1.2, 0.0, 0.2)), "off the line across");
+        assert!(!bridge_arrived(from, to, Vec3::new(1.0, 0.25, 0.0)), "over the height band");
+        assert!(!bridge_arrived(from, to, Vec3::new(0.8, 0.0, 0.0)), "short by more than the band");
     }
 
     /// A floor at 0 and a top 0.6 m up past one 0.25 m cell (x 5.0-5.25), 6 m wide. With `strip`, that cell holds a 0.3 m
