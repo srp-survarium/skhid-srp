@@ -2166,7 +2166,9 @@ impl WalkGrid {
         // [later bridges] A crack the bridge pass skipped for the link it had across it, which a pass since cut, is bridged now
         // where the body walks over it.
         if let Some(before) = side_links {
-            (stats.controlled.bridges_later_tried, stats.controlled.bridges_later) = grid.later_bridges(&mut wide, triangles, shapes, &before);
+            let later = grid.later_bridges(&mut wide, triangles, shapes, &before);
+            (stats.controlled.bridges_later_tried, stats.controlled.bridges_later) = (later.tried, later.added);
+            stats.controlled.bridges_by_spare += later.by_spare;
         }
         clock.lap("later bridges");
         // [body physics S5b] R1: each stored press's P on the take-off's side, before the reach flood (it drops and re-presses links).
