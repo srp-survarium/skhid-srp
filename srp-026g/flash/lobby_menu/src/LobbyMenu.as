@@ -4506,78 +4506,26 @@ package
       
       private function parseSpriteSheets() : void
       {
-
-         var CamoIcons:Class = LobbyMenu_CamoIcons;
-         var bitmapData:BitmapData = get_bitmap(CamoIcons);
-         var _camo_i:IconContainer = new IconContainer("camo",72,72,bitmapData,true);
-         bitmapData.dispose();
-         var AmmoIcons:Class = LobbyMenu_AmmoIcons;
-         bitmapData = get_bitmap(AmmoIcons);
-         _ammo_i = new IconContainer("consumables",171,83,bitmapData,true,0,0,8,false);
-         bitmapData.dispose();
-         var DecalsIcons:Class = LobbyMenu_DecalsIcons;
-         bitmapData = get_bitmap(DecalsIcons);
-         _ammo_i = new IconContainer("decals",82,82,bitmapData,true,0,0,0,false);
-         bitmapData.dispose();
-         var BundleIcons:Class = LobbyMenu_BundleIcons;
-         bitmapData = get_bitmap(BundleIcons);
-         var _bundle_i:IconContainer = new IconContainer("bundles",171,92,bitmapData,true,0,0,0,false);
-         bitmapData.dispose();
-         var VoucherIcons:Class = LobbyMenu_VoucherIcons;
-         bitmapData = get_bitmap(VoucherIcons);
-         var _voucher_i:IconContainer = new IconContainer("vouchers",171,83,bitmapData,true,0,0,8,false);
-         bitmapData.dispose();
-         var CamoIconsBig:Class = LobbyMenu_CamoIconsBig;
-         bitmapData = get_bitmap(CamoIconsBig);
-         var _camo_big_i:IconContainer = new IconContainer("camo_big",140,140,bitmapData,true);
-         bitmapData.dispose();
-         var WeaponIcons:Class = LobbyMenu_WeaponIcons;
-         bitmapData = get_bitmap(WeaponIcons);
-         _weapons_i = new IconContainer("weapons",171,83,bitmapData,true,0,0,8,false);
-         bitmapData.dispose();
-         var EquipmentIcons:Class = LobbyMenu_EquipmentIcons;
-         bitmapData = get_bitmap(EquipmentIcons);
-         _equipment_i = new IconContainer("equipment",171,83,bitmapData,true,0,0,8,false);
-         bitmapData.dispose();
-         var ModifierIcons:Class = LobbyMenu_ModifierIcons;
-         bitmapData = get_bitmap(ModifierIcons);
-         _modifiers_i = new IconContainer("modifiers",38,38,bitmapData,true,0,0,0,false);
-         bitmapData.dispose();
-         var ProfileIcons:Class = LobbyMenu_ProfileIcons;
-         bitmapData = get_bitmap(ProfileIcons);
-         _iconContainer_profile = new IconContainer("profileIcons",64,58,bitmapData,true,5);
-         bitmapData.dispose();
-         var TopPanelIcons:Class = LobbyMenu_TopPanelIcons;
-         bitmapData = get_bitmap(TopPanelIcons);
-         new IconContainer("topIcons",91,91,bitmapData,false,0,2,2);
-         bitmapData.dispose();
-         var FactionIcons:Class = LobbyMenu_FactionIcons;
-         bitmapData = get_bitmap(FactionIcons);
-         new IconContainer("factionIcons",42,42,bitmapData,false,0,1,1);
-         bitmapData.dispose();
-         var FactionIconsBig:Class = LobbyMenu_FactionIconsBig;
-         bitmapData = get_bitmap(FactionIconsBig);
-         new IconContainer("factionIconsBig",66,66,bitmapData,false,0,2,2);
-         bitmapData.dispose();
-         var FactionItemIcons:Class = LobbyMenu_FactionItemIcons;
-         bitmapData = get_bitmap(FactionItemIcons);
-         new IconContainer("factionItemIcons",20,20,bitmapData,true);
-         bitmapData.dispose();
-         var FilersIcons:Class = LobbyMenu_FilersIcons;
-         bitmapData = get_bitmap(FilersIcons);
-         new IconContainer("filter_icons",26,26,bitmapData);
-         bitmapData.dispose();
-         var FilersOverIcons:Class = LobbyMenu_FilersOverIcons;
-         bitmapData = get_bitmap(FilersOverIcons);
-         new IconContainer("filter_over_icons",26,26,bitmapData);
-         bitmapData.dispose();
-         function get_bitmap(className:Class):BitmapData
+         new IconContainer("camo",72,72,sheet(LobbyMenu_CamoIcons),true);
+         _ammo_i = new IconContainer("consumables",171,83,sheet(LobbyMenu_AmmoIcons),true,0,0,8,false);
+         _ammo_i = new IconContainer("decals",82,82,sheet(LobbyMenu_DecalsIcons),true,0,0,0,false);
+         new IconContainer("bundles",171,92,sheet(LobbyMenu_BundleIcons),true,0,0,0,false);
+         new IconContainer("vouchers",171,83,sheet(LobbyMenu_VoucherIcons),true,0,0,8,false);
+         new IconContainer("camo_big",140,140,sheet(LobbyMenu_CamoIconsBig),true);
+         _weapons_i = new IconContainer("weapons",171,83,sheet(LobbyMenu_WeaponIcons),true,0,0,8,false);
+         _equipment_i = new IconContainer("equipment",171,83,sheet(LobbyMenu_EquipmentIcons),true,0,0,8,false);
+         _modifiers_i = new IconContainer("modifiers",38,38,sheet(LobbyMenu_ModifierIcons),true,0,0,0,false);
+         _iconContainer_profile = new IconContainer("profileIcons",64,58,sheet(LobbyMenu_ProfileIcons),true,5);
+         new IconContainer("topIcons",91,91,sheet(LobbyMenu_TopPanelIcons),false,0,2,2);
+         new IconContainer("factionIcons",42,42,sheet(LobbyMenu_FactionIcons),false,0,1,1);
+         new IconContainer("factionIconsBig",66,66,sheet(LobbyMenu_FactionIconsBig),false,0,2,2);
+         new IconContainer("factionItemIcons",20,20,sheet(LobbyMenu_FactionItemIcons),true);
+         new IconContainer("filter_icons",26,26,sheet(LobbyMenu_FilersIcons));
+         new IconContainer("filter_over_icons",26,26,sheet(LobbyMenu_FilersOverIcons));
+         // The movie's own picture of a sheet: icons are cut from it, never from a copy.
+         function sheet(className:Class):BitmapData
          {
-            var tempBitmap:Bitmap = new className();
-            var tempBitmapData:BitmapData = new BitmapData(tempBitmap.width,tempBitmap.height,true,0);
-            tempBitmapData.draw(tempBitmap);
-            tempBitmap = null;
-            return tempBitmapData;
+            return Bitmap(new className()).bitmapData;
          }
       }
       
