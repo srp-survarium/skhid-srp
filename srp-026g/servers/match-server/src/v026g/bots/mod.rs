@@ -2159,6 +2159,15 @@ impl Bots {
         self.tracker.world_tube_reload(place, at, under_way);
     }
 
+    /// TEST ONLY: the bot at `place`'s turn cap now, radians a second: its motor's `max_turn_speed` raised by its skill
+    /// toward `max_turn_speed_top` (A416d, as `Motor::turn_fed` caps it).
+    #[cfg(test)]
+    pub(crate) fn turn_cap_of(&self, place: Place) -> Option<f32> {
+        let motor = &self.bots.get(place)?.as_ref()?.motor;
+        let feel = &motor.feel;
+        Some(feel.max_turn_speed + motor.skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0))
+    }
+
     /// What the bot at `place` counts of its drugs, for the tests.
     #[cfg(test)]
     pub(crate) fn pantry_of(&self, place: Place) -> Option<&stock::Pantry> {
@@ -2920,6 +2929,24 @@ impl Bots {
         let (steps_reused, steps_made) = plays::memo::entry_steps_counts::take();
         lines.push(format!(
             "{}crossing entry searches since the last match end (every match on this server): on kept steps {steps_reused}, steps made {steps_made}",
+            nav_log::PREFIX
+        ));
+        // [bot CPU] The lip guard forecasts' sweeps remembered (`body::stays_up`; the table emptied here, with the match).
+        let memo = mapdata::controller::sweep_memo::take_counts();
+        lines.push(format!(
+            "{}sweep memo since the last match end (every match on this server): asked {}, remembered {}, generations turned {}, most entries {} ({:.1} MB at {} bytes an entry)",
+            nav_log::PREFIX,
+            memo.asked,
+            memo.remembered,
+            memo.turned,
+            memo.most,
+            memo.most as f64 * mapdata::controller::sweep_memo::entry_bytes() as f64 * 8.0 / 7.0 / 1e6,
+            mapdata::controller::sweep_memo::entry_bytes()
+        ));
+        // [bot CPU] The sweeps' casts not run under a kept contact at fraction 0 their contact could not replace.
+        let (tri_skips, prim_skips) = mapdata::controller::take_zero_tie_skips();
+        lines.push(format!(
+            "{}sweep casts skipped under a kept contact at fraction 0 since the last match end (every sweep on this server, grid builds too): triangles {tri_skips}, primitives {prim_skips}",
             nav_log::PREFIX
         ));
         // [A388 (e) gap 16] The reckoning's steps the client's legs crouched (both broken, the key up).
