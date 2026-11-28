@@ -196,8 +196,8 @@ enum History {
     Fresh,
     /// Was registered as `holder`'s pending object.
     Registered { holder: PlayerId },
-    /// Was in `holder`'s hands (installed): a loaded record re-installing it
-    /// makes no weapon call of ours. Kept until its holder is destroyed.
+    /// Was in `holder`'s hands (installed). Kept until its holder is
+    /// destroyed.
     Used { holder: PlayerId },
 }
 
