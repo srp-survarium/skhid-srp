@@ -3738,6 +3738,7 @@ st_srp_artefact_points	 poena
 st_srp_artefact_wear	Trošenje artefakta po aktivaciji
 st_srp_attach_unfit	Ne ide uz nastavak cevi ili rukohvat oružja.
 st_srp_attachments	Dodaci
+st_srp_backpedal_speed	Brzina kretanja unazad
 st_srp_ban_reason_account_trading	Prodaja ili pokušaj prodaje naloga.
 st_srp_ban_reason_administration	Odluka administracije.
 st_srp_ban_reason_advertising	Reklamiranje.
@@ -3752,6 +3753,7 @@ st_srp_ban_reason_politics	Rasprave o politici.
 st_srp_ban_reason_racism	Rasizam ili nacizam.
 st_srp_ban_reason_teamkilling	Ubijanje saveznika.
 st_srp_ban_reason_threats	Pretnje u stvarnom životu.
+st_srp_blast_protection	Šteta od eksplozija
 st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriven nišan
 st_srp_crosshair_static	Statični nišan
@@ -4273,6 +4275,7 @@ st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Taster brzog mesta
+st_srp_quiet_steps	Tihi koraci
 st_srp_regeneration_health	Regeneracija zdravlja
 st_srp_regeneration_label	Regeneracija
 st_srp_regeneration_stamina	Obnova izdržljivosti

@@ -1,10 +1,10 @@
 //! Patch 229's hooks and the one owner of srp's modifiers (crate::srp_modifiers): the items' rows
 //! and the kits they count for. Reached on whatever thread the game makes, links or destroys an
 //! item (a cook may make one off the match thread), so the table is behind a lock.
-use super::{Context, Thread, config::ConfigValue, sync::Lock};
+use super::{Context, Thread, config::ConfigValue, drug::HitType, melee::DealingHit, sync::Lock};
 use crate::{
     raw,
-    srp_modifiers::{Event, SrpModifier, Table, Values},
+    srp_modifiers::{Event, SrpModifier, Table, Values, blast_damage},
 };
 
 /// An armour piece or a booster, by its address: a row's key between its constructor and its
@@ -163,4 +163,17 @@ pub fn kit_copied(ctx: &Context<'_>) {
     // SAFETY: EAX the destination record.
     let record = unsafe { raw::site::srp_kit_copied::record(ctx) };
     emptied(ctx.thread(), record_kit(record));
+}
+
+/// `medical.hit` (after Blast Drill): a blast's damage to a player, before armour, times what his
+/// kit's blast protection leaves of it.
+pub fn blast_hit(ctx: &Context<'_>) {
+    let Some(mut hit) = DealingHit::at(ctx) else { return };
+    if hit.kind() != Some(HitType::Explosive) {
+        return;
+    }
+    let sum = of(ctx.thread(), hit.victim(), SrpModifier::BlastDamage);
+    if sum != 0.0 {
+        hit.set_damage(blast_damage(hit.damage(), sum));
+    }
 }

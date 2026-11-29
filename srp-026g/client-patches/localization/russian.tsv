@@ -3738,6 +3738,7 @@ st_srp_artefact_points	 ед.
 st_srp_artefact_wear	Износ артефакта за активацию
 st_srp_attach_unfit	Не сочетается с дульным устройством или рукояткой оружия.
 st_srp_attachments	Обвес
+st_srp_backpedal_speed	Скорость движения назад
 st_srp_ban_reason_account_trading	Продажа или попытка продажи учётной записи.
 st_srp_ban_reason_administration	Решение администрации.
 st_srp_ban_reason_advertising	Реклама.
@@ -3752,6 +3753,7 @@ st_srp_ban_reason_politics	Обсуждение политики.
 st_srp_ban_reason_racism	Расизм или нацизм.
 st_srp_ban_reason_teamkilling	Убийство союзников.
 st_srp_ban_reason_threats	Угрозы в реальной жизни.
+st_srp_blast_protection	Урон от взрывов
 st_srp_crosshair_dynamic	Динамический прицел
 st_srp_crosshair_hidden	Скрытый прицел
 st_srp_crosshair_static	Статический прицел
@@ -4273,6 +4275,7 @@ st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Клавиша быстрого слота
+st_srp_quiet_steps	Тихие шаги
 st_srp_regeneration_health	Регенерация здоровья
 st_srp_regeneration_label	Регенерация
 st_srp_regeneration_stamina	Восстановление энергии
