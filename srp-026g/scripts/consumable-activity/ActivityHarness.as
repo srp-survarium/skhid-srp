@@ -189,6 +189,10 @@ package {
      check("",true); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,4,9); break;
     case 350:
      if(slots.slots_list.getRendererAt(0).count.text != "41%") failures.push("replacement artifact power");
+     slots.setActivity(1,6,4,9); break;
+    // Phase 6: its holder carries the Artifact-master, 90% kept per use.
+    case 352:
+     if(slots.slots_list.getRendererAt(0).count.text != "66%") failures.push("Artifact-master power");
      slots.setActivity(1,5,21,8); break;
     case 355:
      if(slots.slots_list.getRendererAt(0).count.text != "<1%") failures.push("low artifact power");

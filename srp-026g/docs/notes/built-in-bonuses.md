@@ -10,7 +10,7 @@ The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once 
   boots; premium copies too). Weapons keep their presets.
 - Each built-in bonus of a kind that rolls (a row of it has a drop weight and changes more than
   wear) is raised to that kind's second-strongest strength (the rows by drop weight, commonest
-  first): e.g. movement +4 %, energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
+  first): e.g. movement +2.4 % (+4 % until 2026-11-29, when the rolls went to +0.6..+3 % and everyone +6 %), energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
   It only raises: a stronger one keeps its value (Pilgrim's regeneration +15 %, Nomad's movement
   +5 % and aiming -10 %).
 - Why: a built-in +1 % lost to any roll's +5 %, and a kind the piece comes with cannot roll, so
@@ -44,3 +44,49 @@ regeneration), the gun (accuracy, aim, reload, recoil), the rest.
 - 2026-11-23 (the owner: "oxygen tanks arti slot is now inconsistent"): Tank Container's line was
   added to the tank's card after the data's sorted list and the other tank skills' lines, so it went
   last; since then the card orders its lines itself.
+
+## Rolled kinds of srp's
+
+The owner, 2026-11-29: three new kinds on armour, each rolled only on its slot, five strengths at the
+stock kinds' drop weights (10, 8, 6.4, 5.12, 4.096), each with its own icon (cells 22-24 of the lobby's
+modifiers atlas, `flash/lobby_menu/cells.tsv`). Content-edit `armour-bonuses-1.json` adds the rows,
+their card properties and each piece's key at 0 (the item cook skips a modifier whose key the config
+lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls them.
+
+| Slot | Kind (type) | Ids | Strengths | Player modifier | Card |
+|---|---|---|---|---|---|
+| Body armour | Slow from bullets (45) | 1360-1364 | -5, -8, -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
+| Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
+| Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | 37 `use_artefact` (its fraction) | 181 `st_srp_crouch_speed` |
+
+- **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
+  all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
+  theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
+  masks end `00001`, the boots' `000001`, the trousers' `0000001`. Types 42 to 44 are others' (44 the
+  Artifact-master's mark, 42 and 43 #2129's).
+- **How an armour piece's modifier reaches the kit.** The cooked config's 68 `_modifier` floats become a
+  node each (armor::armor 0x33EAA0, all 0x44 indices) that armor::add_modifiers (0x33F3A0) links into
+  the kit's list of that index (kit +204h + index x 14h), where the getter (0x2D5AE0) sums them with
+  the kit's float, as a Spring's nodes are.
+- **Slow from bullets.** Patch 54's stagger (0x2DBCD0) scales the recent hits' stopping power by the
+  getter on list 42, max(0, 1 + S): -15 % is 0.85 of the slow; an active Spring's -1 still takes it
+  away. Unflinching (patch 94, `medical_skills.rs` `stopping_power`) multiplies after it.
+- **Movement while aiming.** base_player::movement_speed (0x2DBB50) took, aiming, the lower of
+  v x (1 + S4) and v x (1 + S4 + S20): a bonus on 20 never counted (Battle stance's +4 % a rank did
+  nothing). Patch 228 keeps the second (`movement.aimed` 0x2DBC42): the boots' roll and Battle stance
+  speed aiming up, a slow on 20 slows as before.
+- **Crouch-walk speed.** No modifier is per state, so patch 228 carries it on modifier 37
+  (`use_artefact`): none of the 93 calls of the getter, nor its wrapper 0x2D5B80 or the weighted
+  0x2D5BC0 (its pairs {4, 20} and {24, 56}), passes 37; `use_artefact_modifier` is named only by the
+  two name tables (0x9284DC, 0x9C9C7C); no stock config or skill sets it. The Artifact-master's mark
+  (1350, +1 from a booster in a pocket, `artefacts.md`) is on it too, so the kit's sum carries both:
+  its whole units the mark, its fraction the trousers' (one pair, at most +0.12), one parser for both
+  readers (`rust/patches/src/kit_marks.rs`). At `movement.ratios`
+  (0x2DBB93, after both of 0x2F0980's picks) the six crouch states' desired and minimal ratios
+  (`player/movement_speed/*/crouch_*`: a crouched posture, a direction that moves, not the sprint)
+  are times 1 + that fraction (37 is additive in table 0x927E08); standing still, walking and the
+  sprint keep theirs.
+- **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-181 (its test reads the stock
+  archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
+- Checked: `tools/check movement-bonuses` (Unicorn, both exes), the content edit over rev 75's
+  configs. Not played.

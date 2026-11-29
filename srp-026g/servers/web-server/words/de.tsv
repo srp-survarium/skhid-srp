@@ -954,8 +954,8 @@ Power	Stärke	artefact
 Next activation	Nächste Aktivierung
 Regeneration limit	Regenerationsgrenze
 Missing health restored	Wiederhergestellte fehlende Gesundheit
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Jede Aktivierung lässt einem Artefakt 80% seiner Stärke: 100 → 80 → 64 → 51%… Es verbraucht sich nie, und die Stärke bleibt bei dieser Kopie, bis du eine neue bekommst.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Jede Zeile: nach so vielen Aktivierungen das Passiv jetzt und die nächste Aktivierung. Nur Kopien, die ein Tastendruck aktiviert, werden schwächer.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Jede Aktivierung lässt einem Artefakt 80% seiner Stärke: 100 → 80 → 64 → 51%…, und 90%, solange sein Träger den {booster} in einer Tasche hat: 100 → 90 → 81 → 73%… Es verbraucht sich nie, und die Aktivierungen bleiben bei dieser Kopie, bis du eine neue bekommst.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Jede Zeile: nach so vielen Aktivierungen zu je 80% das Passiv jetzt und die nächste Aktivierung. Nur Kopien, die ein Tastendruck aktiviert, werden schwächer.
 It still cures injuries on every activation.	Er heilt weiterhin bei jeder Aktivierung Verletzungen.
 Its skills work at its power: {skills}.	Seine Fertigkeiten wirken mit seiner Stärke: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Die Regenerationsgrenze kommt zur eigenen Grenze jedes Körperteils hinzu, nie über voll hinaus.
@@ -1039,3 +1039,15 @@ Sold for silver: a faction's badge by that faction at the rank it names, the oth
 Sold for silver by every trader.	Bei jedem Händler für Silber erhältlich.
 Found in drops, never one you already have.	Kommen aus Drops, nie eines, das du schon hast.
 Each is given to one account.	Jedes wird einem Konto gegeben.
+In players' kits	In den Ausrüstungen der Spieler
+A user name: 1 to 99 bytes, no control or invisible characters.	Ein Anmeldename: 1 bis 99 Bytes, keine Steuer- oder unsichtbaren Zeichen.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Konto #{account_id} angelegt: Anmeldename {login}, angezeigt als {name}. Die erste Anmeldung legt das Passwort fest; ungenutzt verfällt es am {at} UTC.
+An account signs in with that user name already.	Mit diesem Anmeldenamen meldet sich schon ein Konto an.
+Create	Anlegen
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Legt das Konto auch bei geschlossener Registrierung an. Es hat kein Passwort: die erste Anmeldung des Spielers mit diesem Anmeldenamen legt es fest. Bleibt es {hours} Stunden ungenutzt, verfällt es und niemand kann sich mehr damit anmelden.
+New account	Neues Konto
+Not signed in yet	Noch nicht angemeldet
+Shown name (empty: from the user name)	Angezeigter Name (leer: aus dem Anmeldenamen)
+User name the player will sign in with	Anmeldename, mit dem sich der Spieler anmeldet
+expired {0} UTC	verfallen {0} UTC
+until {0} UTC	bis {0} UTC

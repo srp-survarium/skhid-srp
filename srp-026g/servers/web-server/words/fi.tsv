@@ -954,8 +954,8 @@ Power	Voima	artefact
 Next activation	Seuraava aktivointi
 Regeneration limit	Palautumisraja
 Missing health restored	Palautettu puuttuva terveys
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Jokainen aktivointi jättää artefaktille 80% sen voimasta: 100 → 80 → 64 → 51%… Se ei koskaan lopu, ja voima pysyy siinä kappaleessa, kunnes saat uuden.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Jokainen rivi: niin monen aktivoinnin jälkeen passiivi nyt ja seuraava aktivointi. Vain näppäimellä aktivoidut kappaleet heikkenevät.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Jokainen aktivointi jättää artefaktille 80% sen voimasta: 100 → 80 → 64 → 51%…, ja 90%, kun sen kantajalla on taskussa {booster}: 100 → 90 → 81 → 73%… Se ei koskaan lopu, ja aktivoinnit pysyvät siinä kappaleessa, kunnes saat uuden.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Jokainen rivi: niin monen 80%:n aktivoinnin jälkeen passiivi nyt ja seuraava aktivointi. Vain näppäimellä aktivoidut kappaleet heikkenevät.
 It still cures injuries on every activation.	Se parantaa yhä vammat jokaisella aktivoinnilla.
 Its skills work at its power: {skills}.	Sen taidot toimivat sen voimalla: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Palautumisraja lisätään kunkin ruumiinosan omaan rajaan, kuitenkin enintään täyteen.
@@ -1039,3 +1039,15 @@ Sold for silver: a faction's badge by that faction at the rank it names, the oth
 Sold for silver by every trader.	Jokainen kauppias myy hopealla.
 Found in drops, never one you already have.	Saadaan pudotuksista, ei koskaan jo omistettua.
 Each is given to one account.	Kukin annetaan yhdelle tilille.
+In players' kits	Pelaajien varustuksissa
+A user name: 1 to 99 bytes, no control or invisible characters.	Kirjautumisnimi: 1–99 tavua, ei ohjaus- eikä näkymättömiä merkkejä.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Tili #{account_id} luotu: kirjautumisnimi {login}, näkyy nimellä {name}. Ensimmäinen kirjautuminen asettaa salasanan; käyttämättömänä se vanhenee {at} UTC.
+An account signs in with that user name already.	Tällä kirjautumisnimellä on jo tili.
+Create	Luo
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Luo tilin, vaikka rekisteröityminen on suljettu. Sillä ei ole salasanaa: pelaajan ensimmäinen kirjautuminen tällä nimellä asettaa sen. Jos kukaan ei kirjaudu {hours} tunnin aikana, se vanhenee eikä siihen voi enää kirjautua.
+New account	Uusi tili
+Not signed in yet	Ei vielä kirjautunut
+Shown name (empty: from the user name)	Näkyvä nimi (tyhjä: kirjautumisnimestä)
+User name the player will sign in with	Kirjautumisnimi, jolla pelaaja kirjautuu
+expired {0} UTC	vanhentunut {0} UTC
+until {0} UTC	{0} UTC asti

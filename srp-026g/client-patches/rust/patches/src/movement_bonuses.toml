@@ -1,0 +1,13 @@
+# Patch 228: the armour rolls of movement (docs/notes/built-in-bonuses.md): the crouch states'
+# speeds times the kit's crouch-walk speed; the aimed speed with movement while aiming counted.
+# The sites are sites_026g.tsv's; the logic is movement_bonuses.rs.
+name = "movement_bonuses"
+patch = 228
+
+[[hook]]
+site = "movement.ratios"
+handler = "on_ratios"
+
+[[hook]]
+site = "movement.aimed"
+handler = "on_aimed"

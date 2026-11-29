@@ -954,8 +954,8 @@ Power	Сила	artefact
 Next activation	Следующая активация
 Regeneration limit	Предел регенерации
 Missing health restored	Восстановление недостающего здоровья
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Каждая активация оставляет артефакту 80% силы: 100 → 80 → 64 → 51%… Он не истощается, а сила остаётся с этой копией, пока вы не получите новую.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Каждая строка: после стольких активаций — пассив сейчас и следующая активация. Слабеют только копии, которые активировала клавиша.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Каждая активация оставляет артефакту 80% силы: 100 → 80 → 64 → 51%…, и 90%, пока в кармане его владельца {booster}: 100 → 90 → 81 → 73%… Он не истощается, а активации остаются с этой копией, пока вы не получите новую.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Каждая строка: после стольких активаций по 80% — пассив сейчас и следующая активация. Слабеют только копии, которые активировала клавиша.
 It still cures injuries on every activation.	Он по-прежнему лечит травмы при каждой активации.
 Its skills work at its power: {skills}.	Его навыки действуют с его силой: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Предел регенерации прибавляется к собственному пределу каждой части тела, но не выше полного.
@@ -1039,3 +1039,15 @@ Sold for silver: a faction's badge by that faction at the rank it names, the oth
 Sold for silver by every trader.	Продаются за серебро у всех торговцев.
 Found in drops, never one you already have.	Выпадают в дропе; повторы не выпадают.
 Each is given to one account.	Каждый предмет выдаётся одному аккаунту.
+In players' kits	В комплектах игроков
+A user name: 1 to 99 bytes, no control or invisible characters.	Имя для входа: от 1 до 99 байт, без управляющих и невидимых символов.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Аккаунт #{account_id} создан: имя для входа {login}, отображается как {name}. Первый вход задаёт пароль; если им не воспользоваться, аккаунт истекает {at} UTC.
+An account signs in with that user name already.	С этим именем для входа уже есть аккаунт.
+Create	Создать
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Создаёт аккаунт, даже когда регистрация закрыта. Пароля у него нет: первый вход игрока с этим именем задаёт его. Если за {hours} часов никто не войдёт, аккаунт истекает и войти в него уже нельзя.
+New account	Новый аккаунт
+Not signed in yet	Ещё не входили
+Shown name (empty: from the user name)	Отображаемое имя (пусто: из имени для входа)
+User name the player will sign in with	Имя, с которым игрок будет входить
+expired {0} UTC	истёк {0} UTC
+until {0} UTC	до {0} UTC

@@ -83,8 +83,7 @@ fn result(players: Vec<PlayerResult>) -> MatchResult {
         trusted_snapshot_ms: Some(690_000),
         trusted_by: 2,
         players,
-        vs_bots: false,
-        private: false,
+        paid_as: PaidAs::Normal,
     }
 }
 
@@ -1168,10 +1167,10 @@ fn what_a_match_gives_counts_only_finished_paid_matches_against_players() {
     let store = accounts(&players);
     let results = Results::new();
     let mut room = result(players.clone());
-    room.private = true;
+    room.paid_as = PaidAs::PrivateRoom;
     results.settle(&room, &store, &terms(), &mut Rng::new(1));
     let mut bots = result(players.clone());
-    (bots.match_id, bots.vs_bots) = (MATCH + 1, true);
+    (bots.match_id, bots.paid_as) = (MATCH + 1, PaidAs::WithBots);
     results.settle(&bots, &store, &terms(), &mut Rng::new(1));
     assert_eq!(results.per_match(), None);
 
@@ -2363,7 +2362,7 @@ fn a_match_against_bots_pays_half_and_counts_no_quest() {
     assert!(plain.daily_bonus && plain.quest_money >= quest.money);
 
     // Against bots: no daily bonus, the quest held as it was.
-    outcome.vs_bots = true;
+    outcome.paid_as = PaidAs::WithBots;
     let store = fresh();
     let report = Results::new()
         .settle(&outcome, &store, &terms(), &mut Rng::new(1))
@@ -2397,7 +2396,7 @@ fn a_match_against_bots_pays_half_and_counts_no_quest() {
         ..terms()
     };
     let mut reference = outcome.clone();
-    reference.vs_bots = false;
+    reference.paid_as = PaidAs::Normal;
     let reference = Results::new()
         .settle(&reference, &store, &half, &mut Rng::new(1))
         .unwrap();
@@ -2474,7 +2473,7 @@ fn a_private_rooms_match_pays_nobody_anything() {
     let plain = Results::new()
         .settle(&result(players.clone()), &store, &terms(), &mut Rng::new(1))
         .unwrap();
-    assert!(!plain.private);
+    assert_eq!(plain.paid_as, PaidAs::Normal);
     for player in &plain.players {
         let reward = &player.reward;
         assert!(reward.experience > 0 && reward.money > 0, "{reward:?}");
@@ -2485,13 +2484,13 @@ fn a_private_rooms_match_pays_nobody_anything() {
     assert!(plain.players[0].reward.daily_bonus);
 
     let mut private = result(players);
-    private.private = true;
+    private.paid_as = PaidAs::PrivateRoom;
     let store = fresh();
     let before: Vec<Account> = (10..=12).map(|id| account(&store, id)).collect();
     let report = Results::new()
         .settle(&private, &store, &terms(), &mut Rng::new(1))
         .unwrap();
-    assert!(report.private);
+    assert_eq!(report.paid_as, PaidAs::PrivateRoom);
     assert_eq!(report.players.len(), 3);
     for (player, before) in report.players.iter().zip(&before) {
         let reward = &player.reward;
@@ -2541,7 +2540,7 @@ fn a_private_rooms_match_takes_no_drop_card() {
     let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
     let cards = store.get(10).unwrap().locked().add_item(card, 3);
     let mut private = result(players.clone());
-    private.private = true;
+    private.paid_as = PaidAs::PrivateRoom;
     results
         .settle(&private, &store, &terms(), &mut Rng::new(3))
         .unwrap();
@@ -2569,29 +2568,37 @@ fn a_private_rooms_match_takes_no_drop_card() {
     );
 }
 
-/// A report kept before rooms with a PIN paid nothing has no `private`:
-/// it is read as a match that paid. One kept before matches against bots
-/// were marked has no `vs_bots`: it is read as PvP.
+/// A report is kept with the two marks `private` and `vs_bots`, and read back
+/// as it was paid. One kept before rooms with a PIN paid nothing has no
+/// `private`: it is read as a match that paid. One kept before matches against
+/// bots were marked has no `vs_bots`: it is read as PvP.
 #[test]
 fn a_report_kept_without_the_private_mark_is_not_private() {
-    let players = alice_and_bob();
-    let store = accounts(&players);
-    let mut private = result(players);
-    private.private = true;
-    private.vs_bots = true;
-    let report = Results::new()
-        .settle(&private, &store, &terms(), &mut Rng::new(3))
-        .unwrap();
-    let mut body = serde_json::to_value(&*report).unwrap();
-    body.as_object_mut().unwrap().remove("private").unwrap();
-    body.as_object_mut().unwrap().remove("vs_bots").unwrap();
-    let rows = vec![(report_key(MATCH), body.to_string())];
-    let [kept] = &kept_reports(&rows)[..] else {
-        panic!("one report kept");
-    };
-    assert!(!kept.private);
-    assert!(!kept.vs_bots);
-    assert_eq!(kept.match_id, MATCH);
+    for (paid_as, marks) in [
+        (PaidAs::Normal, (false, false)),
+        (PaidAs::PrivateRoom, (true, false)),
+        (PaidAs::WithBots, (false, true)),
+    ] {
+        let players = alice_and_bob();
+        let store = accounts(&players);
+        let mut outcome = result(players);
+        outcome.paid_as = paid_as;
+        let report = Results::new()
+            .settle(&outcome, &store, &terms(), &mut Rng::new(3))
+            .unwrap();
+        let mut body = serde_json::to_value(&*report).unwrap();
+        let kept_marks = (body["private"].as_bool(), body["vs_bots"].as_bool());
+        assert_eq!(kept_marks, (Some(marks.0), Some(marks.1)));
+        let kept = kept_reports(&[(report_key(MATCH), body.to_string())]);
+        assert_eq!(kept[0].paid_as, paid_as);
+        body.as_object_mut().unwrap().remove("private").unwrap();
+        body.as_object_mut().unwrap().remove("vs_bots").unwrap();
+        let [kept] = &kept_reports(&[(report_key(MATCH), body.to_string())])[..] else {
+            panic!("one report kept");
+        };
+        assert_eq!(kept.paid_as, PaidAs::Normal);
+        assert_eq!(kept.match_id, MATCH);
+    }
 }
 
 #[test]
@@ -3421,7 +3428,7 @@ fn pve_rewards_stop_at_level_seven_including_the_money_rate() {
     let settle = |level, vs_bots| {
         let mut outcome = result(players.clone());
         outcome.match_level = level;
-        outcome.vs_bots = vs_bots;
+        outcome.paid_as = if vs_bots { PaidAs::WithBots } else { PaidAs::Normal };
         let store = accounts(&players);
         Results::new()
             .settle(&outcome, &store, &terms, &mut Rng::new(1))
@@ -3446,7 +3453,7 @@ fn pve_drops_stop_at_level_seven() {
     let settle = |level, vs_bots, seed| {
         let mut outcome = result(players.clone());
         outcome.match_level = level;
-        outcome.vs_bots = vs_bots;
+        outcome.paid_as = if vs_bots { PaidAs::WithBots } else { PaidAs::Normal };
         Results::new()
             .settle(&outcome, &accounts(&players), &terms(), &mut Rng::new(seed))
             .unwrap()
@@ -3489,7 +3496,7 @@ fn a_drop_card_on_a_pve_match_rolls_at_level_seven() {
         let item_id = store.get(10).unwrap().locked().add_item(card, 3);
         let mut outcome = result(players.clone());
         outcome.match_level = level;
-        outcome.vs_bots = vs_bots;
+        outcome.paid_as = if vs_bots { PaidAs::WithBots } else { PaidAs::Normal };
         let results = Results::new();
         results
             .settle(&outcome, &store, &terms(), &mut Rng::new(1))
@@ -3799,7 +3806,7 @@ fn ffa_rating_does_not_reward_leavers_absentees_solo_private_or_bot_matches() {
     let mut solo = base.clone();
     solo.players.truncate(1);
     let mut private = base.clone();
-    private.private = true;
+    private.paid_as = PaidAs::PrivateRoom;
     let mut bots = base.clone();
     bots.players[1].driven = true;
     for result in [left, absent, solo, private, bots] {
@@ -3945,17 +3952,15 @@ fn a_settled_match_is_kept_for_the_history_without_its_bots() {
 
 #[test]
 fn a_private_room_and_a_match_against_bots_are_kept_by_their_kind() {
-    for (private, vs_bots, kind) in [
-        (true, false, MatchKind::Private),
-        (false, true, MatchKind::VsBots),
-        (true, true, MatchKind::Private),
+    for (paid_as, kind) in [
+        (PaidAs::PrivateRoom, MatchKind::Private),
+        (PaidAs::WithBots, MatchKind::VsBots),
     ] {
         let players = alice_and_bob();
         let store = accounts(&players);
         let results = Results::new();
         let mut result = result(players);
-        result.private = private;
-        result.vs_bots = vs_bots;
+        result.paid_as = paid_as;
         results.settle(&result, &store, &terms(), &mut Rng::new(1));
         let records = history_of(&results);
         assert_eq!(records.len(), 1);

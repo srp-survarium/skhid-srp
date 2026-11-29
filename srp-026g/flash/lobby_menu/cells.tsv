@@ -1,0 +1,8 @@
+# Icons drawn into empty cells of the original's atlases at build (tools/actionscript/README.md):
+# class	side	cell	png
+# The modifiers atlas (IconContainer("modifiers", 38, 38, .., true): 7 columns of 13, column-major),
+# a modification's ui_desc.icon; srp's armour rolls (content-edit armour-bonuses-1.json, the owner's
+# icons of 2026-11-29).
+LobbyMenu_ModifierIcons	38	22	cells/stopping.png	# body armour: slow from bullets (179)
+LobbyMenu_ModifierIcons	38	23	cells/aim_move.png	# boots: movement while aiming (180)
+LobbyMenu_ModifierIcons	38	24	cells/crouch_speed.png	# trousers: crouch-walk speed (181)

@@ -954,8 +954,8 @@ Power	Síla	artefact
 Next activation	Další aktivace
 Regeneration limit	Mez regenerace
 Missing health restored	Obnovené chybějící zdraví
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Každá aktivace nechá artefaktu 80% síly: 100 → 80 → 64 → 51%… Nikdy se nevyčerpá a síla zůstává u té kopie, dokud nezískáte novou.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Každý řádek: po tolika aktivacích — pasiv teď a další aktivace. Slábnou jen kopie, které klávesa aktivuje.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Každá aktivace nechá artefaktu 80% síly: 100 → 80 → 64 → 51%…, a 90%, když má jeho držitel v kapse {booster}: 100 → 90 → 81 → 73%… Nikdy se nevyčerpá a aktivace zůstávají u té kopie, dokud nezískáte novou.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Každý řádek: po tolika aktivacích po 80% — pasiv teď a další aktivace. Slábnou jen kopie, které klávesa aktivuje.
 It still cures injuries on every activation.	Dál léčí zranění při každé aktivaci.
 Its skills work at its power: {skills}.	Jeho dovednosti působí jeho silou: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Mez regenerace se přičítá k vlastní mezi každé části těla, nikdy nad plnou.
@@ -1039,3 +1039,15 @@ Sold for silver: a faction's badge by that faction at the rank it names, the oth
 Sold for silver by every trader.	Prodává je za stříbro každý obchodník.
 Found in drops, never one you already have.	Padají v dropech, nikdy ty, které už máš.
 Each is given to one account.	Každý předmět dostane jeden účet.
+In players' kits	V sadách hráčů
+A user name: 1 to 99 bytes, no control or invisible characters.	Přihlašovací jméno: 1 až 99 bajtů, bez řídicích a neviditelných znaků.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Účet #{account_id} vytvořen: přihlašovací jméno {login}, zobrazuje se jako {name}. První přihlášení nastaví heslo; nevyužitý vyprší {at} UTC.
+An account signs in with that user name already.	Účet s tímto přihlašovacím jménem už existuje.
+Create	Vytvořit
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Vytvoří účet, i když jsou registrace zavřené. Nemá heslo: nastaví ho první přihlášení hráče tímto jménem. Nevyužitý {hours} hodin vyprší a nikdo se do něj už nepřihlásí.
+New account	Nový účet
+Not signed in yet	Ještě se nepřihlásili
+Shown name (empty: from the user name)	Zobrazované jméno (prázdné: z přihlašovacího jména)
+User name the player will sign in with	Přihlašovací jméno, kterým se hráč bude přihlašovat
+expired {0} UTC	vypršel {0} UTC
+until {0} UTC	do {0} UTC
