@@ -390,6 +390,13 @@ mod tests {
             kept.put(Key { stand, ..key }, None);
         }
         assert_eq!(kept.get(key), None);
-        assert_eq!(kept.0.len(), KEPT);
+        assert_eq!(kept.asked.len(), KEPT);
+        // [carrier ahead] A way made ahead is not put out by the asked ones.
+        kept.put_ahead(key, None);
+        for stand in 100..100 + KEPT as NodeId {
+            kept.put(Key { stand, ..key }, None);
+        }
+        assert_eq!(kept.get(key), Some(None));
+        assert!(kept.has(key));
     }
 }
