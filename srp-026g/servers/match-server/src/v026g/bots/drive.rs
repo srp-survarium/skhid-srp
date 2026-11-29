@@ -2956,6 +2956,8 @@ fn drive_tick_inner(
     }
     // [keys] The tick's keys as the motor made them (`key_sources`).
     bot.key_tick.begin(if bot.motor.picked() { super::key_sources::Stage::MotorPick } else { super::key_sources::Stage::MotorOther }, decision.keys);
+    // [F5] With the motor's steering of the tick, for the key-chatter records (decides nothing).
+    bot.key_tick.steered(bot.motor.steer());
     // A lift at its face asks sprint and forward held: where those keys go (`lifts::keys`).
     let lift_face = bot.motor.lift_at_face();
     let lift_wants = key::SPRINT | key::FORWARD;
