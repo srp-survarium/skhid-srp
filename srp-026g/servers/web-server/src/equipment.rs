@@ -1,8 +1,9 @@
 //! The wiki's equipment, `/wiki/equipment` on the 0.26g site: every armour
 //! piece with its lobby icon, protection per body part and hit type, weight,
 //! the slots it takes, an oxygen tank's time and gas filter, whether a helmet
-//! flies off on a fatal headshot, and what it can roll and comes with (the
-//! modifiers page's lists, [`crate::modifiers::item_lists`]). What it shows
+//! flies off on a fatal headshot, what it comes with (item slots, pockets:
+//! in its row, [`crate::modifiers::comes_with`]) and what it can roll (in
+//! its card, [`crate::modifiers::rolls_list`]). What it shows
 //! is what changes play (docs/notes/armour-params.md). Made from the server's
 //! own game data ([`survarium::v026g::armour`], `item_params`), so it is the
 //! release's equipment, the newest pieces included. On each icon's corner,
@@ -382,16 +383,33 @@ fn piece_html(
     } else {
         String::new()
     };
-    let lists = modifiers::item_lists(
+    let lists = modifiers::rolls_list(
         lang,
         item.dict_id,
         &format!("/wiki/modifiers?lang={}", lang.code()),
     );
+    // What it comes with (item slots, pockets, regeneration): what players
+    // choose it by, in its row, without opening the card.
+    let bonuses: String = modifiers::comes_with(lang, item.dict_id)
+        .into_iter()
+        .map(|(glyph, name, strength)| {
+            format!(
+                "<li>{glyph}<span>{}</span> <b>{}</b></li>",
+                escape(&name),
+                escape(&strength)
+            )
+        })
+        .collect();
+    let bonuses = if bonuses.is_empty() {
+        bonuses
+    } else {
+        format!("<ul class=gear-bonuses>{bonuses}</ul>")
+    };
     format!(
         "<details class=\"weapon gear\" id=\"{key}\" data-slot={slot_word} data-faction={faction_id} \
          data-level={level} data-name=\"{lower}\" data-weight={weight} data-armour={bullets} \
          data-isolation={anomalies} data-set=\"{set}\"><summary>{picture}\
-         <span class=weapon-title><strong>{name_html}</strong><span>{slot_html} · {level_word} {level} · {faction_html}{premium}</span></span>\
+         <span class=weapon-title><strong>{name_html}</strong><span>{slot_html} · {level_word} {level} · {faction_html}{premium}</span>{bonuses}</span>\
          <dl class=quick-stats>{q1}{q2}{q3}</dl>\
          <span class=expand-label>{details} <span aria-hidden=true>+</span></span></summary>\
          <div class=weapon-details>{protection}{about}<section class=gear-modifiers>{lists}\
@@ -596,6 +614,13 @@ mod tests {
         assert!(page.contains("data-slot=helmet"));
         // Each card links to its kinds on the modifiers page.
         assert!(page.contains("href=\"/wiki/modifiers?lang=en#kind-"));
+        // What a piece comes with is in its row, not in its card.
+        let rows_with = page.matches("<ul class=gear-bonuses>").count();
+        assert!(rows_with > 20, "{rows_with}");
+        assert!(page.contains("<span>Item slots</span> <b>+2</b>"));
+        for card in page.split("<div class=weapon-details>").skip(1) {
+            assert!(!card[..card.find("</details>").unwrap()].contains("Comes with"));
+        }
     }
 
     #[test]

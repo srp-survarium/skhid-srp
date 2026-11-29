@@ -201,6 +201,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/scaleform_staging.rs`, `src/scaleform_staging.toml`, `src/vostok/scaleform_staging.rs` | Patch 229: a Flash texture's staging copy is let go once MappedTexture::Unmap (0x2BD720) has copied it into the texture (`scaleform.texture_unmapped` 0x2BD82B); MappedTexture::Map makes it again the next time (its slot 0), as it does the first time. The copies held system memory for every image the Flash UI uploads |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
+| `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
 | `rust/patches/src/profile_kit.rs`, `src/profile_kit.toml`, `src/vostok/profile_kit.rs`, `check_profile_kit_026g.py` | Patch 199: the lobby is given the kit it shows whole, in one call (`../docs/notes/client_patch.md` 3.104): lobby_menu::on_profile_changed's root.fill_player_profile_items (`lobby_menu.profile_items`, 0x222A07) is not made, and at its root.update_profile_slots_count (`lobby_menu.profile_counts`, 0x222CA1) the items value gets `item_slots` and `artifact_slots` and is given in its place; the lobby alone; its check runs both sites in both exes (needs Unicorn) |
@@ -7319,3 +7320,27 @@ opaque stage keeps its copy. The picture is the one the game drew.
 
 Rendering only: nothing a match computes.
 
+## The armour rolls of movement (patch 228, unreleased)
+
+Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes/built-in-bonuses.md`,
+"Rolled kinds of srp's"; the third, the body armour's slow from bullets, is patch 54's list 42 as it is).
+
+- **Crouch-walk speed** (trousers, 1380-1384, +4..+12 %). The speeds are per state
+  (`player/movement_speed/{desired,minimal,default}/<state>`, ratios to default kept by the loader
+  0x2F0B00 at the player's +15Ch and +190h) and no player modifier is per state. The kit carries it
+  on modifier 37 (`use_artefact`), which no 0.26g code reads: no call of apply_modifier 0x2D5AE0, its
+  wrapper 0x2D5B80 or apply_modifiers 0x2D5BC0 resolves to 37, and only the two name tables name it.
+  The Artifact-master's mark is its whole units (1350, +1): the trousers' roll its fraction
+  (`kit_marks.rs`, the one parser of both).
+  `movement.ratios` (0x2DBB93, `add esp,10h / cmp byte [ebp+14h],0`, after both picks of 0x2F0980)
+  multiplies the desired ratio (XMM0) and the minimal one ([ebp+8]) by 1 + that fraction when
+  0x2F0980 took a crouch state: a crouched posture ([ebp+0Ch] not 0), a direction that moves (EDI;
+  0 and 1 are none), not the sprint ([ebp+10h] 3).
+- **Movement while aiming** (boots, 1370-1374, +2..+6 %; Battle stance). Aiming, movement_speed took
+  the lower of v x (1 + S4) and v x (1 + S4 + S20) (0x2DBC47): a bonus on 20 never counted.
+  `movement.aimed` (0x2DBC42, `movss xmm1,[ebp+14h]`) sets XMM0 to the second, which the replayed
+  compare then keeps: aiming moves at v x (1 + S4 + S20), a slow on 20 as before.
+
+A match computes it (every game moves every player alike): the `next` row of
+`simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
+movement-bonuses`). Not run in a game.

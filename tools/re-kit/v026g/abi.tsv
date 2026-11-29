@@ -2870,3 +2870,5 @@ va	name	source	ret_cleanup	result
 0x002bd2f0	Scaleform::Render::D3D1x::MappedTexture::Map	manual	12	AL: mapped
 0x002bd720	Scaleform::Render::D3D1x::MappedTexture::Unmap	manual	4	
 0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	manual	4	
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	manual	0	XMM0: the state's ratio of the table ESI: sprint_fwd (+30h) for the mode 3; 1.0 for a direction of no move; else walk (+0..+14h) or, the posture not 0, crouch (+18h..+2Ch) fwd/side/back, aimed (+0Ch / +24h on) with AL
+0x002f0b00	survarium::player_movement_speeds::load [descriptive]	manual	4	EAX: the out table: per state of 0xA122CC (walk_fwd .. sprint_fwd, 13), +i x 4 desired / default and +34h + i x 4 minimal / default of player/movement_speed; +6Ch.. and +8Ch..+98h raw values

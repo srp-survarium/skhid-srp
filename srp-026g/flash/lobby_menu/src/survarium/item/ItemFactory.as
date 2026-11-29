@@ -545,7 +545,7 @@ package survarium.item
                postfix = propDesc.modifier_type == ModifierType.ADD ? propDesc.postfix : "%";
                sign = prop.prop_value >= 0 ? "+" : "";
                color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
+               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
                line = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + (postfix ? postfix : ""),color);
                modifier.textValue += line + "\n";
             }
@@ -602,7 +602,7 @@ package survarium.item
                   postfix = propDesc.modifier_type == ModifierType.ADD ? propDesc.postfix : "%";
                   sign = prop.prop_value >= 0 ? "+" : "";
                   color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-                  propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
+                  propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
                   line = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + (postfix ? postfix : ""),color);
                   modifiers[i].textValue += line + "\n";
                }
@@ -625,7 +625,7 @@ package survarium.item
                   propDesc.modifier_type = ModifierType.INVALID;
                   propDesc.modifier_type = prop.modifier_type;
                }
-               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
+               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
                propValue = Math.round(propValue / 0.01) * 0.01;
                color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
                totalLine = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + postfix,color);

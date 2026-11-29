@@ -300,9 +300,6 @@ pub struct RoomSpec {
     pub max_level: u8,
     /// Seconds from the second player to the match, one of [`RoomRules::waits`].
     pub wait: u8,
-    /// Joining asks for a PIN: the one the creator gave with its PIN
-    /// request just before ([`ROOM_PIN_BASE`]).
-    pub pin: bool,
     /// The players a side it needs before its vote begins, one of
     /// [`RoomRules::min_sides`].
     pub min_side: u8,
@@ -364,7 +361,10 @@ pub enum RoomRequest {
         chunk: u8,
         bits: u32,
     },
-    Create(RoomSpec),
+    /// `kind` [`RoomKind::Private`] when joining asks for a PIN: the one the creator gave with
+    /// its PIN request just before ([`ROOM_PIN_BASE`]); else [`RoomKind::Open`] (a room with bots
+    /// is [`Self::CreateWithBots`]).
+    Create { spec: RoomSpec, kind: RoomKind },
     /// [`ROOM_CREATE_BOTS`].
     CreateWithBots,
 }
@@ -373,8 +373,9 @@ pub enum RoomRequest {
 /// × 2 + PIN) × 3 + (min side − 1)`, PIN 1 when joining asks for one (the lobby movies before
 /// the create in one request, [`RoomCreate`], sent one code, RoomsWire.CREATE_PIN: a private room
 /// has no size, level, wait or minimum of its own). A room has no level of its own to make: the
-/// server works it out from its players.
-pub fn create_start(spec: RoomSpec) -> u32 {
+/// server works it out from its players. A room with bots has a request of its own
+/// ([`ROOM_CREATE_BOTS`]): `kind` is PIN or not.
+pub fn create_start(spec: RoomSpec, kind: RoomKind) -> u32 {
     let rules = rules();
     let wait = rules
         .waits
@@ -389,7 +390,7 @@ pub fn create_start(spec: RoomSpec) -> u32 {
             .clamp(*rules.min_sides.start(), *rules.min_sides.end())
             - rules.min_sides.start(),
     );
-    let code = (((size * 16 + max_level) * 10 + wait) * 2 + u32::from(spec.pin)) * 3 + min_side;
+    let code = (((size * 16 + max_level) * 10 + wait) * 2 + u32::from(kind.has_pin())) * 3 + min_side;
     ROOM_CREATE_BASE + code
 }
 
@@ -500,7 +501,7 @@ pub fn room_request(start: u32, count: u8) -> Option<RoomRequest> {
             let code = start - ROOM_CREATE_BASE;
             let min_side = rules.min_sides.start() + (code % 3) as u8;
             let code = code / 3;
-            let pin = code % 2 == 1;
+            let kind = if code % 2 == 1 { RoomKind::Private } else { RoomKind::Open };
             let rest = code / 2;
             let wait = rules.waits.get((rest % 10) as usize).copied()?;
             let max_level = rest / 10 % 16;
@@ -508,13 +509,15 @@ pub fn room_request(start: u32, count: u8) -> Option<RoomRequest> {
             if size > u32::from(rules.sizes.end() - rules.sizes.start()) {
                 return None;
             }
-            R::Create(RoomSpec {
-                size: rules.sizes.start() + size as u8,
-                max_level: max_level as u8,
-                wait,
-                pin,
-                min_side,
-            })
+            R::Create {
+                spec: RoomSpec {
+                    size: rules.sizes.start() + size as u8,
+                    max_level: max_level as u8,
+                    wait,
+                    min_side,
+                },
+                kind,
+            }
         }
         _ => return None,
     };
@@ -732,20 +735,31 @@ pub struct RoomRow {
     pub secs: u32,
     /// The map being played, or the one ahead in the vote (the row's 0: none).
     pub map_id: Option<MapId>,
-    pub door: ListDoor,
+    pub kind: RoomKind,
     /// The owner's name: the room's.
     pub name: String,
 }
 
-/// Who a room in [`room_list`] lets in: the `pin` field of its row.
+/// What a room is: the `pin` field of its row in [`room_list`], and in [`room_state`] its
+/// head's `pin` (0 or 1) and the `B` row of a room with bots.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListDoor {
+pub enum RoomKind {
     Open = 0,
     /// Its PIN.
-    Pin = 1,
+    Private = 1,
     /// Its PIN, a room with bots (since 2026-11-05: the list says "BOT").
-    PinWithBots = 2,
+    WithBots = 2,
+}
+
+impl RoomKind {
+    /// Joining asks for its PIN.
+    pub fn has_pin(self) -> bool {
+        match self {
+            RoomKind::Open => false,
+            RoomKind::Private | RoomKind::WithBots => true,
+        }
+    }
 }
 
 /// A friend of the asker who is a member of a room, in [`friend_rooms`]:
@@ -861,7 +875,7 @@ pub struct RoomView {
     /// Changes whenever a member comes or goes: a kick names a place of the
     /// list it was made from.
     pub serial: u32,
-    pub pin: bool,
+    pub kind: RoomKind,
     pub cards: Vec<Card>,
     pub members: Vec<Member>,
     /// What its last match played; none yet.
@@ -886,9 +900,6 @@ pub struct RoomView {
     /// side (0, 1), in the order of [`Self::members`]; none for an open
     /// room (its sides are drawn at the start).
     pub teams: Option<Vec<u8>>,
-    /// A private room made with bots: its matches are filled with the
-    /// server's bots.
-    pub bots: bool,
 }
 
 /// Why a member waiting in its room cannot go into the room's match being
@@ -1016,7 +1027,7 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 /// - row 0, the header, always there, `place = ROOMS_LIST`: `S1;L;<total>;
 ///   <my key>`, `my key` the asker's room's (0: none);
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
-///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`ListDoor`]).
+///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`RoomKind`]).
 ///
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
@@ -1038,7 +1049,7 @@ pub fn room_list(
             room.phase as u8,
             room.secs,
             room.map_id.map_or(0, MapId::get),
-            room.door as u8,
+            room.kind as u8,
             row_name(&room.name)
         )
     }));
@@ -1097,7 +1108,7 @@ pub fn room_state(
         room.pool,
         room.members.len(),
         room.serial,
-        u8::from(room.pin),
+        u8::from(room.kind.has_pin()),
         room.next_map,
         room.min_players,
         code as u8
@@ -1130,8 +1141,9 @@ pub fn room_state(
             .collect();
         names.push(format!("A;{sides}"));
     }
-    if room.bots {
-        names.push("B".to_owned());
+    match room.kind {
+        RoomKind::WithBots => names.push("B".to_owned()),
+        RoomKind::Open | RoomKind::Private => {}
     }
     if room.members.iter().any(|member| member.squad.is_some()) {
         let marks: String = room
@@ -1633,18 +1645,18 @@ mod tests {
         for size in rules.sizes.clone() {
             for max_level in [0, 5, rules.level_most] {
                 for wait in rules.waits.iter().copied() {
-                    for pin in [false, true] {
+                    for kind in [RoomKind::Open, RoomKind::Private] {
                         for min_side in rules.min_sides.clone() {
                             let spec = RoomSpec {
                                 size,
                                 max_level,
                                 wait,
-                                pin,
                                 min_side,
                             };
-                            let start = create_start(spec);
+                            let start = create_start(spec, kind);
                             assert!(start <= ROOMS_LAST);
-                            assert_eq!(room_request(start, 1), Some(RoomRequest::Create(spec)));
+                            let request = RoomRequest::Create { spec, kind };
+                            assert_eq!(room_request(start, 1), Some(request));
                         }
                     }
                 }
@@ -1656,11 +1668,10 @@ mod tests {
             size: 8,
             max_level: 0,
             wait: 30,
-            pin: true,
             min_side: 1,
         };
         assert_eq!(
-            create_start(spec),
+            create_start(spec, RoomKind::Private),
             ROOM_CREATE_BASE + ((2 * 16 * 10 + 3) * 2 + 1) * 3
         );
     }

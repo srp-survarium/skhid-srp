@@ -40,6 +40,8 @@ package
    // - a squad's soldier (in a squad, not its leader): the list's Join and New room greyed, its
    //   commander's not (it goes into no room on its own; the server refuses it too); the top bar's
    //   Play says "IN SQUAD" for the soldier, whole in every language, and PLAY for its leader.
+   // - a drop card (`matchTakesDropCard`): a private room's match takes none, a room with bots'
+   //   (its `B` row) and an open room's do (docs/notes/drop_cards.md).
    // Prints "ROOMS ..." lines (trace) and ends with "ROOMS RESULT pass" or "ROOMS RESULT fail: ...".
    public class RoomsHarness extends Sprite
    {
@@ -141,6 +143,9 @@ package
          // A private room with bots (`pin` 2, the owner's of 2026-11-05): BOT, not PIN.
          checkList("list, bots room chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;2;Carol","1002;2;5;6;1;0;0;0;0;Bob"],
             "BOT · Carol", false, "Bob", true, false);
+         // A `pin` field of no kind known: a PIN room's, never joined without its PIN.
+         checkList("list, unknown kind chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;7;Dave","1002;2;5;6;1;0;0;0;0;Bob"],
+            "PIN · Dave", false, "Bob", true, false);
          checkSideStable();
          checkRoomView();
          checkShownOnly();
@@ -154,6 +159,7 @@ package
          checkPistols();
          checkFit();
          checkBigPool();
+         checkDropCardRooms();
          finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
       }
 
@@ -587,6 +593,20 @@ package
                failures.push(what + ": " + who + "'s tag is not " + (expected[1] ? "ours (green)" : "another's (tan)"));
          }
          trace("ROOMS " + what + ": " + said.join(", "));
+      }
+
+      // Which rooms' matches take a drop card (LobbyMenu.fill_victory_screen greys the slot of
+      // the others): a room with bots pays as Play vs Bots, its PIN notwithstanding.
+      private function checkDropCardRooms() : void
+      {
+         var cases:Array = [["private", true, [], false], ["private with bots", true, ["B"], true],
+            ["open", false, [], true]];
+         for each(var c:Array in cases)
+         {
+            tellRoom(1001, c[1], true, 0, c[1] ? "00110" : null, 0, c[2]);
+            if(Win.me.matchTakesDropCard != c[3])
+               failures.push("drop card: " + c[0] + " room's match " + (c[3] ? "would take none" : "would take a card"));
+         }
       }
 
       private function checkSquads() : void
