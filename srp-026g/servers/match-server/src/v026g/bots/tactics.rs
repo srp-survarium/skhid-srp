@@ -943,20 +943,34 @@ impl WalkCache {
 #[cfg(test)]
 pub(crate) mod route_repeats {
     use std::cell::RefCell;
-    use std::collections::HashSet;
+    use std::collections::HashMap;
     use std::hash::{Hash, Hasher};
+
+    /// The probe's entries kept at most (the oldest out first): each holds its key, the rules' `Arc`s, and how its search
+    /// ended.
+    const KEPT: usize = 4096;
+
+    struct Entry {
+        key: String,
+        _held: Vec<std::sync::Arc<dyn std::any::Any + Send + Sync>>,
+        /// The floors the search took in its first slice, and whether it ended there.
+        floors: u64,
+        ended: bool,
+    }
 
     #[derive(Default)]
     struct Counts {
         asks: u64,
         switching: u64,
-        strict: u64,
-        loose: u64,
         floors: u64,
-        strict_floors: u64,
-        loose_floors: u64,
-        seen_strict: HashSet<u64>,
-        seen_loose: HashSet<u64>,
+        ended_first: u64,
+        again: u64,
+        again_floors: u64,
+        cacheable: u64,
+        cacheable_floors: u64,
+        collisions: u64,
+        kept: HashMap<u64, Entry>,
+        order: std::collections::VecDeque<u64>,
     }
 
     thread_local! {
@@ -969,20 +983,43 @@ pub(crate) mod route_repeats {
         h.finish()
     }
 
-    pub(crate) fn ask(strict: &str, loose: &str, switching: bool, floors: u64) {
-        let (s, l) = (hash(strict), hash(loose));
+    /// An ask with the key `key` (its rules' `Arc`s `held`), on a map with zones that switch or not, its budget `budget`, the
+    /// floors its first slice took, and whether it ended there.
+    pub(crate) fn ask(
+        key: String,
+        held: Vec<std::sync::Arc<dyn std::any::Any + Send + Sync>>,
+        switching: bool,
+        budget: usize,
+        floors: u64,
+        ended: bool,
+    ) {
+        let h = hash(&key);
         COUNTS.with(|c| {
             let mut c = c.borrow_mut();
             c.asks += 1;
             c.switching += u64::from(switching);
             c.floors += floors;
-            if !c.seen_strict.insert(s) {
-                c.strict += 1;
-                c.strict_floors += floors;
+            c.ended_first += u64::from(ended);
+            match c.kept.get(&h) {
+                Some(entry) if entry.key == key => {
+                    let (was_ended, was_floors) = (entry.ended, entry.floors);
+                    c.again += 1;
+                    c.again_floors += floors;
+                    if was_ended && budget as u64 >= was_floors {
+                        c.cacheable += 1;
+                        c.cacheable_floors += floors;
+                    }
+                }
+                Some(_) => c.collisions += 1,
+                None => {}
             }
-            if !c.seen_loose.insert(l) {
-                c.loose += 1;
-                c.loose_floors += floors;
+            if c.kept.len() >= KEPT
+                && let Some(old) = c.order.pop_front()
+            {
+                c.kept.remove(&old);
+            }
+            if c.kept.insert(h, Entry { key, _held: held, floors, ended }).is_none() {
+                c.order.push_back(h);
             }
         });
     }
@@ -991,8 +1028,8 @@ pub(crate) mod route_repeats {
         COUNTS.with(|c| {
             let c = std::mem::take(&mut *c.borrow_mut());
             format!(
-                "route repeats probe: the ticks' searches started {} (on a map with zones that switch {}), their first slices' floors {}; asked again with the same time {} ({} floors), with the same board any time {} ({} floors)",
-                c.asks, c.switching, c.floors, c.strict, c.strict_floors, c.loose, c.loose_floors
+                "route repeats probe (exact key): the ticks' searches started {} (on a map with zones that switch {}; ended in their first slice {}), their first slices' floors {}; asked again {} ({} floors), of them cacheable (the earlier ended in its first slice, this budget covers its floors) {} ({} floors); key hash collisions {}",
+                c.asks, c.switching, c.ended_first, c.floors, c.again, c.again_floors, c.cacheable, c.cacheable_floors, c.collisions
             )
         })
     }
@@ -2822,13 +2859,19 @@ impl Tactics {
     ) -> Result<Option<Route>, path::Planning> {
         #[cfg(test)]
         let probe = {
-            let loose = format!("{start}|{goal}|{side:?}|{objective}|{filter:?}|{}", self.hazards.version());
             let switching = self.hazards.fixed_zones().iter().any(|fixed| !fixed);
-            (format!("{loose}|{time}"), loose, switching, *iters)
+            let (filter_key, held) = filter.probe_key();
+            // With a zone that switches the floor test reads the time (`Hazards::allowed_arriving`): the key holds it then.
+            let time_key = if switching { Some(time) } else { None };
+            let key = format!("{start}|{goal}|{side:?}|{objective}|{}|{time_key:?}|{filter_key}", self.hazards.version());
+            (key, held, switching, *iters)
         };
         let started = self.start_route_body(start, goal, time, side, objective, filter, iters);
         #[cfg(test)]
-        route_repeats::ask(&probe.0, &probe.1, probe.2, probe.3.saturating_sub(*iters) as u64);
+        {
+            let (key, held, switching, before) = probe;
+            route_repeats::ask(key, held, switching, before, before.saturating_sub(*iters) as u64, started.is_ok());
+        }
         started
     }
 

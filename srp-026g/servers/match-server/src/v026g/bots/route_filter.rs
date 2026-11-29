@@ -133,6 +133,43 @@ impl std::fmt::Debug for RouteFilter {
 }
 
 impl RouteFilter {
+    /// [route repeats probe] The filter as an exact key (TEST ONLY): its contents bit for bit, its rules by identity, and the
+    /// `Arc`s behind those identities (held by whoever keeps the key, so no other rule takes their address meanwhile).
+    #[cfg(test)]
+    pub(crate) fn probe_key(&self) -> (String, Vec<Arc<dyn std::any::Any + Send + Sync>>) {
+        let RouteFilter { landings, walks, spots, floors, soft_floors, regions, reach, threat, soft, open_sides } = self;
+        let mut held: Vec<Arc<dyn std::any::Any + Send + Sync>> = Vec::new();
+        let rule_ptr = |r: &Option<FloorRule>| r.as_ref().map(|r| Arc::as_ptr(r) as *const () as usize);
+        let region_ptr = regions.as_ref().map(|r| Arc::as_ptr(r) as *const () as usize);
+        for r in [floors, soft_floors].into_iter().flatten() {
+            held.push(Arc::new(r.clone()));
+        }
+        if let Some(r) = regions {
+            held.push(Arc::new(r.clone()));
+        }
+        let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
+        let threat_key = threat.as_ref().map(|t| {
+            held.push(t.covered.clone());
+            (Arc::as_ptr(&t.covered) as usize, t.ends.map(bits), t.free_regions.clone())
+        });
+        let soft_key = match soft {
+            Soft::Shut => None,
+            Soft::Costed(w) => {
+                held.push(w.clone());
+                Some(Arc::as_ptr(w) as usize)
+            }
+        };
+        let key = format!(
+            "{landings:?}|{:?}|{:?}|{:?}|{:?}|{region_ptr:?}|{reach:?}|{threat_key:?}|{soft_key:?}|{:?}",
+            walks.as_ref().map(|w| w.shut_walk_pairs().to_vec()),
+            spots.iter().map(|&v| bits(v)).collect::<Vec<_>>(),
+            rule_ptr(floors),
+            rule_ptr(soft_floors),
+            open_sides.map(f32::to_bits)
+        );
+        (key, held)
+    }
+
     /// Keeps nothing out.
     pub fn open() -> Self {
         Self::default()
