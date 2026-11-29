@@ -205,6 +205,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
+| `rust/patches/src/model_culling.rs`, `src/model_culling.toml`, `src/vostok/models_tree.rs`, `check_model_culling_026g.py` | Patch 234: render::scene's model tree (+9B7664h) answers its frusta from a mirror of its objects' boxes, four objects to a block of flat arrays and 32 to a group's box, tested four at a time in SSE; a copy of loose_oct_tree's vtable on the tree from its birth (insert, erase, move keep the mirror; the two object queries, unmove_all and the destructor are the mirror's). The same objects found (each by the game's own box test, lane for lane), in the mirror's order; rendering only. The check runs the scene's add, update, remove, select_models, unmove_all and destructor in both exes (needs Unicorn) |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
 | `rust/patches/src/profile_kit.rs`, `src/profile_kit.toml`, `src/vostok/profile_kit.rs`, `check_profile_kit_026g.py` | Patch 199: the lobby is given the kit it shows whole, in one call (`../docs/notes/client_patch.md` 3.104): lobby_menu::on_profile_changed's root.fill_player_profile_items (`lobby_menu.profile_items`, 0x222A07) is not made, and at its root.update_profile_slots_count (`lobby_menu.profile_counts`, 0x222CA1) the items value gets `item_slots` and `artifact_slots` and is given in its place; the lobby alone; its check runs both sites in both exes (needs Unicorn) |
@@ -7424,3 +7425,45 @@ Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes
 A match computes it (every game moves every player alike): the `next` row of
 `simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
 movement-bonuses`). Not run in a game.
+
+## The model tree's frusta from flat arrays (patch 234, unreleased)
+
+render::scene keeps its models' collision objects (model +118h) in a loose_oct_tree of 400h nodes
+(+9B7664h). Every frame the view (select_models, and its moved-only query), the sun's cascades and
+the other stages ask it for the objects in their frusta: cuboid_object::query walks the nodes,
+testing each node's box and then each object's (cuboid::test_inexact, six aabb_plane::test), the
+objects scattered in memory; renderer::render then walks every node once more to clear the moved
+bytes (unmove_all).
+
+The patch keeps a mirror of the tree's objects (`vostok/models_tree.rs`): each object's box as the
+query tests it (centre +- extents of its own, 0x3C92C), four objects to a block of six float rows
+(the boxes' min x, y, z and max x, y, z lane by lane), the type bits and the objects; 32 objects to
+a group with the box around them; the objects' places by an open-addressed index of their
+addresses. A copy of loose_oct_tree's vtable goes on the tree as the scene's constructor stores it
+(`scene.models_tree_made` 0x14F95E, the tree still empty), so every change goes through it: insert
+and move (the box after the game's own), erase, and move's own erase and insert when a box leaves
+the tree's bounds. The two object queries (+14h a callback, +18h a vector) are the mirror's: a
+group whose box is outside every plane's far corner is passed over, the rest tested a block at a
+time, the distance ((nx x + nz z) + ny y) + d summed as aabb_plane::test sums it, packed (mulps,
+addps, cmpltps: each lane rounds as the scalar instruction does). An object is found when no plane
+has it outside, as the game decides for it; the octree also takes objects in a node it found
+inside without testing them, and a box inside another never has its far corner farther out, so
+the set is the same. Its order is the mirror's (space order, by the boxes' centres on a Morton
+curve, made again when a quarter of the objects are new): the stages sort what they draw. A
+callback query gathers 256 objects at a time and hands them out with the mirror's lock let go.
+unmove_all clears the moved bytes from the mirror's list, the destructor lets the mirror go. The
+triangle, box and ray queries stay the game's own walks of its nodes, which it keeps as before.
+
+A frustum whose far corners are not the box's min and max by the normal's signs (normalize never
+writes one), a tree whose room for objects ran out, or an object that is not a render model's
+(whose cuboid_test is always true) gives the tree back to the game's methods, with a line in the
+patches' log (as a tree the patch cannot take at its birth: four mirrored already, no room).
+
+`SKHID_CULLING_CHECK=1` answers every objects query with the game's walk and compares the mirror's
+answer, gathered in a list of its own, with it, a line per 2000 queries (and at once for a
+difference) in the patches' log.
+
+Rendering only: nothing a match computes. Checked with `check_model_culling_026g.py` (Unicorn, the
+scene's own calls in both exes: 486 queries of three made-up scenes, 0 differ) and in a replay of
+live match 4424 with the check on: 38000 queries over 6333 frames (about 740 objects in the tree,
+six queries a frame), 7959004 objects found by both, none by one alone.

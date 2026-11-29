@@ -2873,6 +2873,15 @@ va	name	source	ret_cleanup	result
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	manual	0	EAX 1 unless r_csm_intermittent_update skips the cascade this frame
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	manual	0	XMM0: the state's ratio of the table ESI: sprint_fwd (+30h) for the mode 3; 1.0 for a direction of no move; else walk (+0..+14h) or, the posture not 0, crouch (+18h..+2Ch) fwd/side/back, aimed (+0Ch / +24h on) with AL
 0x002f0b00	survarium::player_movement_speeds::load [descriptive]	manual	4	EAX: the out table: per state of 0xA122CC (walk_fwd .. sprint_fwd, 13), +i x 4 desired / default and +34h + i x 4 minimal / default of player/movement_speed; +6Ch.. and +8Ch..+98h raw values
+0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	manual	4	EAX the tree
+0x00039e30	vostok::collision::loose_oct_tree::insert	manual	8	void
+0x0003a1b0	vostok::collision::loose_oct_tree::erase	manual	4	void
+0x0003a1c0	vostok::collision::loose_oct_tree::move	manual	8	void
+0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: the results grew (0 when the tree is empty)
+0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: 0 (cuboid_object::process counts no vector)
+0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	void
+0x0003c4e0	vostok::buffer_vector<vostok::collision::object const *>::push_back	manual	4	void
+0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	manual	4	void
 0x00058b70	vostok::math::transpose	manual	0	EAX = the result (the source transposed, built a row at a time through the stack); only XMM0 changed (the last 8 bytes written, upper half 0)
 0x000eea10	vostok::math::mul4x4	manual	0	EAX = the out matrix = EDX * ECX (4x4; each element ((l0 r0 + l1 r1) + l2 r2) + l3 r3); caller pops; XMM0..7 changed
 0x000ee040	vostok::math::float4x4::try_invert	manual	4	AL 1 with the inverse written to ESP+4 (4x3 invert, through a stack copy), else 0 with it left as it was; the source may be the result (set_w 0x149D8F)
