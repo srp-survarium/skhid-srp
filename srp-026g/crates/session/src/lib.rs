@@ -1407,6 +1407,16 @@ impl SessionStore {
         let _ = self.squad(SquadEvent::MatchEnded { match_id });
     }
 
+    /// The account's player left its match by its own word
+    /// ([`Matchmaking::leave_match`]): its seat is given up, and it leaves
+    /// its squad ([`SquadEvent::LeftMatch`]: a rejoin is a new place, maybe
+    /// in other gear, the owner's of 2026-11-29). Returns the match.
+    pub fn leave_match(&self, account_id: u32) -> Option<u32> {
+        let match_id = self.matchmaking.leave_match(account_id)?;
+        let _ = self.squad(SquadEvent::LeftMatch { account_id });
+        Some(match_id)
+    }
+
     /// End the sessions unseen for longer than `idle` at `now` which no
     /// connection holds and which aren't in a match or the queue (the
     /// original login server's collector, `query_processor.cpp`). Their kept
@@ -2940,6 +2950,49 @@ mod tests {
         store.end_match(match_id);
         assert_eq!(store.squads().of(c).unwrap().members(), [a, c]);
         assert_eq!(store.squads().of(b), None);
+    }
+
+    /// The owner's of 2026-11-29: leaving the match by its own word ends
+    /// the squad; back in, it is a new place, in no squad or its new one.
+    #[test]
+    fn leaving_the_match_by_its_word_ends_the_squad() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let c = store.get_or_create_account(ip(127, 0, 0, 1), "charlie");
+        store.create_session(c);
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        let squad_in_match = |account_id: u32| {
+            let seats = store.matchmaking().formed_match(match_id).unwrap().seats;
+            let seat = seats
+                .iter()
+                .rev()
+                .find(|seat| seat.player.account_id == account_id);
+            seat.unwrap().squad
+        };
+        store.squads().take_to_tell();
+        assert_eq!(store.leave_match(a), Some(match_id));
+        assert_eq!(store.squads().of(b), None);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+        // Back in alone, in no squad: none in the match.
+        let late = [(player(sa, a), 0)];
+        let mate = store.squads().mate_of(a);
+        assert!(
+            store
+                .matchmaking()
+                .append_players(match_id, &late, mate, |_, _| true)
+        );
+        assert_eq!(squad_in_match(a), 0);
+        // Out again, in a squad with Charlie now: one of its own.
+        assert_eq!(store.leave_match(a), Some(match_id));
+        pair(&store, a, c);
+        let mate = store.squads().mate_of(a);
+        assert!(
+            store
+                .matchmaking()
+                .append_players(match_id, &late, mate, |_, _| true)
+        );
+        assert_ne!(squad_in_match(a), 0);
+        assert_ne!(squad_in_match(a), squad_in_match(b));
     }
 
     #[test]

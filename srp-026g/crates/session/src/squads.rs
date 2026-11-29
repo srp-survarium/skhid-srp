@@ -147,6 +147,11 @@ pub enum Event {
     /// The account's game signed out by its own word, or an operator ended
     /// its session (a kick, a ban), and no other game of it is there.
     SignedOut { account_id: u32 },
+    /// The player left its match by its own word (its game's 0xE0, or
+    /// removed as idle: `Matchmaking::leave_match`): its seat given up, it
+    /// would come back as a new place, so it leaves its squad too (the
+    /// owner's of 2026-11-29).
+    LeftMatch { account_id: u32 },
     /// Nothing was heard of the account's games for a while
     /// (`SessionStore::drop_gone_players`); `seat`: the match being played
     /// whose seat it keeps, if any. With none the squad ends (the owner's of
@@ -214,7 +219,9 @@ impl Inner {
                 Ok(Vec::new())
             }
             Event::Add { commander, member } => self.add(commander, member),
-            Event::Leave { account_id } | Event::SignedOut { account_id } => {
+            Event::Leave { account_id }
+            | Event::SignedOut { account_id }
+            | Event::LeftMatch { account_id } => {
                 let id = *self
                     .squad_of
                     .get(&account_id)
@@ -590,6 +597,7 @@ mod tests {
             Event::Leave { account_id: B },
             Event::Leave { account_id: A },
             Event::SignedOut { account_id: B },
+            Event::LeftMatch { account_id: B },
             Event::Drop {
                 commander: A,
                 member: B,
@@ -622,6 +630,7 @@ mod tests {
         let events = [
             Event::Leave { account_id: C },
             Event::SignedOut { account_id: C },
+            Event::LeftMatch { account_id: C },
             Event::Disband { commander: C },
             Event::Drop {
                 commander: C,

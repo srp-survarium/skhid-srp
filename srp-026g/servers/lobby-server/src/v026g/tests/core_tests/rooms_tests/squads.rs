@@ -224,12 +224,7 @@ fn a_soldier_goes_into_no_room_on_its_own() {
     refused(&mut world, ROOM_PRESET_BASE + 100_000 + open);
     assert_eq!(world.account(bob).active_preset, preset);
     rows(&mut world, bob, ROOM_PIN_BASE + 4321, 1);
-    let made = rows(
-        &mut world,
-        bob,
-        create_start(spec(6), RoomKind::Private),
-        1,
-    );
+    let made = rows(&mut world, bob, create_start(spec(6), RoomKind::Private), 1);
     assert_eq!(code(&made), "17", "{made:?}");
     assert_eq!(room_of(&world, bob), None);
 }
@@ -432,10 +427,7 @@ fn without(world: &mut World, ticket: u32, id: u32, out: &[usize]) {
 
 /// The player leaves the match by its own word: its place is given up.
 fn quits(world: &mut World, id: u32, player: usize) {
-    assert_eq!(
-        world.store.matchmaking().leave_match(world.ids[player].0),
-        Some(id)
-    );
+    assert_eq!(world.store.leave_match(world.ids[player].0), Some(id));
     world.ask(player, request::leave(1, true));
     world.advance(Duration::from_secs(1));
 }

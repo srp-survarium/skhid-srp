@@ -495,7 +495,7 @@ fn one_who_leaves_by_the_menu_is_out_of_the_room_and_never_taken_back() {
     // Back in the lobby first, a tick, then the match server's 0xE0.
     world.ask(bob, request::leave(1, true));
     world.advance(Duration::from_secs(1));
-    assert_eq!(world.store.matchmaking().leave_match(account), Some(id));
+    assert_eq!(world.store.leave_match(account), Some(id));
     world.advance(Duration::from_secs(20));
     assert!(sent_to_match(&world.take(bob)).is_none(), "not taken back");
     assert_eq!(world.core.rooms.key_of(account), None);
@@ -1439,7 +1439,7 @@ fn one_who_leaves_the_match_by_its_own_word_is_out_of_the_room_and_may_come_agai
 
     // His game leaves the match: the match server gives his seat up, and
     // his client is back in the lobby.
-    assert_eq!(world.store.matchmaking().leave_match(bob_account), Some(id));
+    assert_eq!(world.store.leave_match(bob_account), Some(id));
     world.ask(bob, request::leave(1, true));
     world.advance(Duration::from_secs(1));
     assert_eq!(world.core.rooms.key_of(bob_account), None);
@@ -1529,7 +1529,7 @@ fn leave_and_come_back(
     present: u32,
 ) -> u8 {
     let account = world.ids[player].0;
-    assert_eq!(world.store.matchmaking().leave_match(account), Some(id));
+    assert_eq!(world.store.leave_match(account), Some(id));
     world.ask(player, request::leave(1, true));
     world.advance(Duration::from_secs(1));
     world.host.live.locked().insert(
@@ -2977,7 +2977,7 @@ fn a_leave_that_ends_the_match_still_takes_the_member_out_of_the_room() {
     let (ticket, _) = sent_to_match(&world.take(alice)).expect("a match");
     assert!(sent_to_match(&world.take(bob)).is_some());
     let alice_account = world.ids[alice].0;
-    assert!(world.store.matchmaking().leave_match(alice_account).is_some());
+    assert!(world.store.leave_match(alice_account).is_some());
     // The match ends at once, before any tick reads the leave.
     world.end_match(ticket, 0);
     world.settle();
