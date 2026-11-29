@@ -248,11 +248,12 @@ package survarium.rooms
             return _room != null;
         }
 
-        // In a room with a PIN, whose matches take no drop card
-        // (LobbyMenu.fill_victory_screen; a PIN is the room's for life).
-        public function get inPinRoom():Boolean
+        // In a room with a PIN and no bots, whose matches pay nothing and take no drop card
+        // (LobbyMenu.fill_victory_screen; a PIN is the room's for life). A room with bots pays as
+        // Play vs Bots, its cards too.
+        public function get inUnpaidRoom():Boolean
         {
-            return _room != null && _room.pin;
+            return _room != null && _room.pin && !_room.bots;
         }
 
         // LobbyMenu.set_equipment_level: the player's own level.

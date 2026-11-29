@@ -299,8 +299,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots (the owner's of 2026-11-05: "this should still give bot
       rewards"), not as a PIN room: `SRP_PVB_PAY` of silver and experience, rewards at level 7
-      at most, no quest, daily bonus or rating (`MatchSetup::vs_bots`). No kill caps, as against
-      bots. With more than one player, the match server's stall rule of Play vs Bots (its one
+      at most, no quest, daily bonus or rating (`MatchSetup::vs_bots`); its results screen takes a
+      drop card (`drop_cards.md`). No kill caps, as against bots. With more than one player, the match server's stall rule of Play vs Bots (its one
       player uploads no world) does not apply: the others upload.
     - Its settings are not kept for the next create window (its pool is the bots' maps only).
   - Open rooms and Play keep their size, players to start, max level and countdown.
