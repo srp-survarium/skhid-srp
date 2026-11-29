@@ -2015,6 +2015,7 @@ vostok::render::backend	render_target0_changed	0x71	u8	1: slot 0 changed since t
 vostok::render::backend	render_target1_changed	0x72	u8	slot 1's
 vostok::render::backend	render_target2_changed	0x73	u8	slot 2's
 vostok::render::backend	render_target3_changed	0x74	u8	slot 3's
+vostok::render::backend	viewport	0x78	f32	the viewport set, 6 f32 as D3D11_VIEWPORT has them: left, top, width, height, the least and the greatest depth (set_viewports 0x11C080 compares its argument with them, 0x11C096..0x11C0E4; foreground_begin copies them, 0x13E040)
 vostok::render::effect_compiler	blend	0x503A0	obj<vostok::render::blend_record>	the pass's blend: the state descriptor's (+5033Ch) eight render-target records from +64h (state_descriptor::set_alpha_blend 0x3E2EA0 writes all eight)
 vostok::render::blend_record	enable	0x0	u32	blending on (set_alpha_blend's ESP+8)
 vostok::render::blend_record	source	0x4	u32	the colour's source factor, D3D11_BLEND (1 zero, 2 one, 5 source alpha, 6 its inverse)
