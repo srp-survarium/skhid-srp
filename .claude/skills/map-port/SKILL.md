@@ -23,6 +23,12 @@ built from its own branch of a stack).
   never into a map's own branch (`feat/rudnya-069d`, `port/vostok-v069`, `port/school-v069`,
   `port/cologne-v069` are history now). After it merges, the maps it changes are rebuilt from
   `port/069d`: every map gets the rule, none is left on an older one.
+- Build the 0.69d maps in `release/content.tsv` order (Rudnya, Vostok, School, Cologne), each with
+  the packs built before it as `--shared-pack <pack folder>` (resource-porter #126): a texture an
+  earlier pack ships with the same bytes and options is drawn from it, not copied, and the
+  bundle's `shared-packs.json` lists the packs it then `requires` (put them in pack.json's
+  `requires`; from-bundle does not). A rebuild of an earlier map means rebuilding the later ones
+  against it.
 - Before a pack ships, rebuild it from `port/069d`'s tip and diff it against the listed version:
   every differing file is explained by a rule (a commit), as the 2026-11-29 one-pipeline
   comparison did.
