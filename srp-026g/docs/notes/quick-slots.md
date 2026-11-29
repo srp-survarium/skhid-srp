@@ -80,7 +80,37 @@ the worn tank and its containers, six at most, and every one has its key:
 
 ## Numbers and order (part 2)
 
-To be designed (below, once the code is read).
+- **Each quick place shows its key**, in its top left corner, as the match gives it: the key bound
+  to quick use `n` (Options, Controls; 3..8 by default), `n` counted as the match counts: the
+  pockets that hold an item, then the tank, then every container. An empty pocket has none (in the
+  match it takes no key); an empty container has one. Rebound keys show their own name (exe patch
+  212's `{QUICK_USE_n}`, `st_srp_quick_key_1..6`, every language; "unbound" for none).
+- **Reorder: by moving.** A pocket's item dragged onto another pocket moves there (or the two swap):
+  the lobby already does it and srp keeps it, and the match's keys follow the pockets' order
+  (srp packs the held pockets in their order, `MatchKit::new`). The numbers change with it at once.
+- What can be moved: the pockets among themselves. The tank and the containers always come after
+  the pockets (the exe's walk, above), so their keys are the next ones.
+- The swap fixed (the parked bug, `AmmoShareLite.swapElements`): it exchanged the two pockets'
+  elements' indices, so the list was no longer in pocket order and a later kit with fewer pockets
+  cut the wrong element by position. Now the two items change places and every element keeps its
+  pocket.
+- Nothing of the match changes, no exe, no server.
+
+### The counter, not built (for the owner)
+
+A number on each place that the player clicks to pick its key, any place any key (the tank or a
+container first too), would need:
+
+- an exe patch at the input builder that maps the six keys to the quick ordinals by the kit's
+  order before the input is made (as patch 149 does for the item keys): client only, the relayed
+  input bits unchanged, so nothing of the match changes;
+- the match's hud's quick slots relabelled by that order (patch 77's site, or the hud movie);
+- the order stored per kit: srp's account (a kit row), the lobby's packets to show and change it,
+  and the exe told the kit's order before a match (it does not read the lobby's kit rows now);
+- a rule for what a key does when its place empties (an item used up moves no key in the game).
+
+Moving does what the owner asked for the pockets with what exists. The counter is the way to put
+the tank or a container on any key; it is a pick for the owner.
 
 ## Tap and hold (part 3)
 
@@ -97,3 +127,5 @@ To be designed; nothing built before the owner's pick.
 
 - Part 1: the lobby movie (the release's resources patch), the exe (patch 253) and the server
   (`KitLayout`), all three at once: an old exe would open the keyless container again.
+- Part 2: the lobby movie and six dictionary texts (the release's resources patch and its exe's
+  dictionaries). The keys' names are exe patch 212's (keys in texts).

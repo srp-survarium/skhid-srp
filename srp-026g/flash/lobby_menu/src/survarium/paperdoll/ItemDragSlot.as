@@ -1,8 +1,11 @@
 package survarium.paperdoll
 {
+   import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.text.TextField;
+   import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
    import scaleform.clik.constants.InvalidationType;
    import scaleform.clik.events.DragEvent;
    import scaleform.clik.managers.DragManager;
@@ -56,6 +59,54 @@ package survarium.paperdoll
       public function get label() : String
       {
          return this._label;
+      }
+
+      // The key the match's quick key of this place is bound to (docs/notes/quick-slots.md), in the
+      // slot's top left corner; null or empty: none (no quick key reaches the place).
+      private static const KEY_SIZE:int = 13;
+
+      private static const KEY_PAD:int = 3;
+
+      private var _keyBadge:Sprite;
+
+      private var _keyText:TextField;
+
+      public function set keyLabel(value:String) : void
+      {
+         if(value == null || value == "")
+         {
+            if(this._keyBadge)
+            {
+               this._keyBadge.visible = false;
+            }
+            return;
+         }
+         if(!this._keyBadge)
+         {
+            this._keyText = new TextField();
+            this._keyText.defaultTextFormat = new TextFormat("Calibri",KEY_SIZE,0xE6E6E6,true);
+            this._keyText.embedFonts = true;
+            this._keyText.selectable = false;
+            this._keyText.mouseEnabled = false;
+            this._keyText.autoSize = TextFieldAutoSize.LEFT;
+            this._keyBadge = new Sprite();
+            this._keyBadge.mouseEnabled = false;
+            this._keyBadge.mouseChildren = false;
+            this._keyBadge.addChild(this._keyText);
+            addChild(this._keyBadge);
+         }
+         this._keyText.text = value;
+         var w:Number = Math.ceil(this._keyText.textWidth) + 2 * KEY_PAD + 2;
+         var h:Number = Math.ceil(this._keyText.textHeight) + 2;
+         this._keyText.x = KEY_PAD - 1;
+         this._keyText.y = -1;
+         this._keyBadge.graphics.clear();
+         this._keyBadge.graphics.beginFill(0,0.6);
+         this._keyBadge.graphics.drawRect(0,0,w,h);
+         this._keyBadge.graphics.endFill();
+         this._keyBadge.x = this._keyBadge.y = KEY_PAD;
+         this._keyBadge.visible = true;
+         addChild(this._keyBadge);
       }
       
       public function get artifact() : Boolean
@@ -315,6 +366,11 @@ package survarium.paperdoll
       override protected function draw() : void
       {
          super.draw();
+         if(this._keyBadge)
+         {
+            // over what the state's frame put on the slot
+            addChild(this._keyBadge);
+         }
          if(!_data && isInvalid(InvalidationType.STATE) && this.textFieldLabel)
          {
             this.textFieldLabel.text = this.label;

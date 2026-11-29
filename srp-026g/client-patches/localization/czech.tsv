@@ -4262,6 +4262,12 @@ st_srp_pvb_searching	Nejdřív zruš hledání
 st_srp_pvb_team_size	%1$s proti %2$s
 st_srp_pvb_title	Hráč proti botům
 st_srp_pvb_unknown_choice	Tato mapa nebo velikost týmu teď není dostupná
+st_srp_quick_key_1	{QUICK_USE_1}
+st_srp_quick_key_2	{QUICK_USE_2}
+st_srp_quick_key_3	{QUICK_USE_3}
+st_srp_quick_key_4	{QUICK_USE_4}
+st_srp_quick_key_5	{QUICK_USE_5}
+st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_regeneration_health	Regenerace zdraví
 st_srp_regeneration_label	Regenerace
 st_srp_regeneration_stamina	Obnova výdrže

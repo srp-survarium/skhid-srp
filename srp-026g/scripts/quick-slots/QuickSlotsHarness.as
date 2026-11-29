@@ -23,7 +23,7 @@ package {
   private static const W:int=1900, H:int=330;
   private static const MEDKIT:int=219, TANK:int=230, PACK:int=231;
   private static const MEDKIT_ID:int=50, TANK_ID:int=60, PACK_ID:int=61;
-  private static const BACK:int=3, QUICK_4:int=16;
+  private static const BACK:int=3, QUICK_1:int=13, QUICK_4:int=16;
   private static const SHOTS:Array=["no tank: 3 pockets, 1 container","a tank: 3 pockets, 1 container","a medkit, a tank: 4 pockets, 2 containers","a tank: 6 pockets (one closed)"];
   private var loader:Loader=new Loader();
   private var domain:ApplicationDomain;
@@ -49,6 +49,8 @@ package {
    loader.contentLoaderInfo.addEventListener(Event.INIT,loaded);
    loader.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,function(e:UncaughtErrorEvent):void{e.preventDefault();});
   }
+  // The stock texts and srp's (HarnessText: each {QUICK_USE_n} the default key's text, 3..8).
+  private function texts():Object {var t:Object={};for(var k:String in stock)t[k]=stock[k];for(k in HarnessText.DATA["english"])t[k]=HarnessText.DATA["english"][k];return t;}
   private function C(name:String):Class {return domain.getDefinition(name) as Class;}
   private function check(ok:Boolean,why:String):void {if(!ok)failures.push(why);}
   // A 171 x 83 icon sheet of one cell: a coloured plate with its text.
@@ -66,7 +68,7 @@ package {
     lobby=loader.content;
     addChild(loader);
     domain.getDefinition("MainScene").stage=lobby;
-    domain.getDefinition("survarium.data.LocalizationData").setData(stock);
+    domain.getDefinition("survarium.data.LocalizationData").setData(texts());
     C("scaleform.clik.controls.ToolTip")["tipContainer"]=new Sprite();
     var Container:Class=C("survarium.data.IconContainer");
     new Container("equipment",171,83,plate(0x3A6EA5,"O2"),true,0,0,0,false);
@@ -119,11 +121,11 @@ package {
   private function slot(quick:int):Object {return doll.getSlotAt(12+quick);}
   private function back():Object {return doll.getSlotAt(BACK);}
   // Kit `id` as patch 199's exe gives it: its pockets and containers, and its items: `worn` on the
-  // back (none: 0), a medkit in the fourth pocket when `medkit`.
-  private function kit(id:int,pockets:int,containers:int,worn:int=0,medkit:Boolean=false):void {
+  // back (none: 0), a medkit in the pocket `medkit` (none: 0).
+  private function kit(id:int,pockets:int,containers:int,worn:int=0,medkit:int=0):void {
    var items:Array=[];
    if(worn!=0) items.push({itemId:worn,slotId:BACK,condition_or_stack:100});
-   if(medkit) items.push({itemId:MEDKIT_ID,slotId:QUICK_4,condition_or_stack:4});
+   if(medkit!=0) items.push({itemId:MEDKIT_ID,slotId:medkit,condition_or_stack:4});
    profile.fillProfileItems({profileId:id,items:items,item_slots:pockets,artifact_slots:containers});
   }
   // srp's `K` row of the presets list (kit:container:weapon perk, 0 none, 1 taken, 2 declined).
@@ -158,10 +160,26 @@ package {
    }
    return out.join(" ");
   }
-  private function expect(want:String,what:String):void {
-   var got:String=layout();
-   trace("QUICK "+what+": "+got);
+  // Each quick place's key, as drawn in its corner (- none).
+  private function keys():String {
+   var out:Array=[];
+   for(var p:int=1;p<=6;p++) {
+    var s:Object=atPlace(p);
+    if(s==null) continue;
+    var key:String="-";
+    for(var i:int=0;i<s.numChildren;i++) {
+     var c:Object=s.getChildAt(i);
+     if(c is Sprite && c.visible && c.numChildren==1 && c.getChildAt(0) is TextField) key=c.getChildAt(0).text;
+    }
+    out.push(key);
+   }
+   return out.join(" ");
+  }
+  private function expect(want:String,what:String,wantKeys:String):void {
+   var got:String=layout(), gotKeys:String=keys();
+   trace("QUICK "+what+": "+got+" / keys "+gotKeys);
    check(got==want,what+": "+want+" wanted, "+got+" drawn");
+   check(gotKeys==wantKeys,what+": keys "+wantKeys+" wanted, "+gotKeys+" drawn");
    check(relocated.length==0,what+": nothing sent back: "+relocated);
   }
   private function wornTank(what:String):void {
@@ -194,24 +212,31 @@ package {
       kit(1,3,1);
       break;
      case 1:
-      expect("p p p c","no tank");
+      expect("p p p c","no tank","- - - 3");
       cell(0);
       kit(1,3,1,TANK_ID);
       break;
      case 2:
-      expect("p p p t c","a tank: after the pockets, before the container");
+      expect("p p p t c","a tank: after the pockets, before the container","- - - 3 4");
       wornTank("a tank");
       check(!slot(4).enabled && slot(4).data!=null && slot(4).data.itemId==TANK_ID,"the tank's place: locked, the tank drawn");
       cell(1);
-      kit(1,4,2,TANK_ID,true);
+      kit(1,4,2,TANK_ID,QUICK_4);
       break;
      case 3:
-      expect("p p p m t c","a medkit in the fourth pocket, a tank: the second container has no place");
+      expect("p p p m t c","a medkit in the fourth pocket, a tank: the second container has no place","- - - 3 4 5");
       cell(2);
+      // The medkit in the first pocket: its key the first; the empty pockets none.
+      kit(1,4,1,TANK_ID,QUICK_1);
+      step=40;
+      break;
+     case 40:
+      expect("m p p p t c","a medkit in the first pocket, a tank","3 - - - 4 5");
       kit(1,6,1,TANK_ID);
+      step=4;
       break;
      case 4:
-      expect("p p p p p t","six pockets: the tank takes the sixth place, no container");
+      expect("p p p p p t","six pockets: the tank takes the sixth place, no container","- - - - - 3");
       wornTank("six pockets");
       check(slot(6).data!=null && int(slot(6).data.dictId)==TANK,"six pockets: the tank drawn in the sixth place");
       cell(3);
@@ -221,41 +246,41 @@ package {
       step=41;
       break;
      case 41:
-      expect("p p p p p t","six pockets, a medkit in the sixth: the tank's place, the medkit not drawn");
+      expect("p p p p p t","six pockets, a medkit in the sixth: the tank's place, the medkit not drawn","- - - - - 3");
       kit(1,4,2,PACK_ID);
       step=5;
       break;
      case 5:
-      expect("p p p p c c","a backpack takes no place");
+      expect("p p p p c c","a backpack takes no place","- - - - 3 4");
       kit(1,5,0,TANK_ID);
       break;
      case 6:
-      expect("p p p p p t","five pockets and a tank, no container");
+      expect("p p p p p t","five pockets and a tank, no container","- - - - - 3");
       kit(1,2,2,TANK_ID);
       break;
      case 7:
-      expect("p p t c c","Tank Container's and the gear's containers after the tank");
+      expect("p p t c c","Tank Container's and the gear's containers after the tank","- - 3 4 5");
       kit(1,3,1);
       break;
      case 8:
-      expect("p p p c","the tank taken off: its place gone");
+      expect("p p p c","the tank taken off: its place gone","- - - 3");
       check(slot(4).data==null && slot(5).data==null,"the tank taken off: no tank drawn");
       // Artifact Container's container after the tank.
       kit(2,3,1,TANK_ID);list("K;1:0:0,2:1:0,3:0:0");
       break;
      case 9:
-      expect("p p p t c*","Artifact Container's container after the tank");
+      expect("p p p t c*","Artifact Container's container after the tank","- - - 3 4");
       // The weapon perk declined: its pocket's red lock before Artifact Container's slot.
       profile.enableSecondWeapon(false);
       kit(2,2,1,TANK_ID);list("K;1:0:0,2:1:2,3:0:0");
       break;
      case 10:
-      expect("p p t r c*","the weapon perk declined: its red lock before Artifact Container's container");
+      expect("p p t r c*","the weapon perk declined: its red lock before Artifact Container's container","- - 3 - 4");
       // Artifact Container's slot a pocket: the red lock before it, the tank after the pockets.
       kit(2,2,0,TANK_ID);list("K;1:0:0,2:2:2,3:0:0");
       break;
      case 11:
-      expect("p r p* t","Artifact Container's pocket: the red lock before it, then the tank");
+      expect("p r p* t","Artifact Container's pocket: the red lock before it, then the tank","- - - 3");
       addChild(shot);
       trace("QUICK shot tank");
       wait=300;

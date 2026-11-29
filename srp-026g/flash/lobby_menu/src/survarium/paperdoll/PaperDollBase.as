@@ -35,6 +35,9 @@ package survarium.paperdoll
       
       protected var _slotLabels:Array = ["filter_helmet","filter_mask","filter_body_armor","filter_rig","filter_pants","filter_gloves","filter_boots","pd_weapon","pd_ammo","pd_ammo","pd_weapon","pd_ammo","pd_ammo","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_ammo","pd_ammo","pd_ammo","pd_ammo"];
       
+      // The six quick keys' texts: each the key bound to its quick use ({QUICK_USE_n}, exe patch 212).
+      private static const QUICK_KEYS:Array = ["st_srp_quick_key_1","st_srp_quick_key_2","st_srp_quick_key_3","st_srp_quick_key_4","st_srp_quick_key_5","st_srp_quick_key_6"];
+
       // The pockets shown: the exe's (_pocketsGiven, the gear's and the skills'), one fewer when a
       // worn oxygen tank takes the sixth place.
       protected var _slotsN:int = 0;
@@ -135,6 +138,8 @@ package survarium.paperdoll
             }
             slot.label = LocalizationData.getName(this._slotLabels[i]);
          }
+         // The quick places' labels and keys (the keys' texts come again when the bindings change).
+         invalidateData();
       }
       
       protected function configSlot(slot:IPaperDollSlot) : void
@@ -275,10 +280,15 @@ package survarium.paperdoll
          var i:uint = 1;
          var slotRenderer:IPaperDollSlot;
          var shown:ItemData;
+         // The match's quick keys go in this order to the pockets that hold an item, the tank and
+         // every container (quick_slot_to_inventory_slot): each place's key, the one before it.
+         var keys:int = 0;
+         var keyed:Boolean;
          while(i < 7)
          {
             slotRenderer = this._slots[i + 12];
             trace("handleQuickSlots",slotRenderer);
+            keyed = false;
             if(i > slots)
             {
                if(slotRenderer.data)
@@ -305,6 +315,7 @@ package survarium.paperdoll
                   slotRenderer.artifact = false;
                   slotRenderer.setData(shown);
                   slotRenderer.enabled = false;
+                  keyed = true;
                }
                else if(i > this._slotsN)
                {
@@ -315,14 +326,17 @@ package survarium.paperdoll
                      this.closeQuickSlot(slotRenderer);
                   }
                   slotRenderer.enabled = false;
+                  keyed = true;
                }
                else
                {
                   slotRenderer.label = LocalizationData.getName("filter_items");
                   slotRenderer.artifact = false;
                   slotRenderer.enabled = true;
+                  keyed = slotRenderer.data != null;
                }
             }
+            slotRenderer.keyLabel = keyed ? LocalizationData.getName(QUICK_KEYS[keys++]) : null;
             i++;
          }
       }
