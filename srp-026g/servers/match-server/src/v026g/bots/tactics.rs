@@ -950,6 +950,14 @@ struct UpProbe {
     asks: [u64; 6],
     floors: [u64; 6],
     capped_sets: u64,
+    /// [option 2] Sets made, distinct starts, sets with a start seen before, sets whose prefix is inside their disc, both, and
+    /// prefixes cut at the cap.
+    made: u64,
+    starts: Vec<NodeId>,
+    repeat_start: u64,
+    contained: u64,
+    shared: u64,
+    capped_prefix: u64,
 }
 
 #[cfg(test)]
@@ -1886,8 +1894,8 @@ impl Tactics {
         ) + &UP_PROBE.with(|c| {
             let c = c.borrow();
             format!(
-                "; walk-up probe: asks by no start, in the set, another part, found by growing, searched out, cut at the cap {:?}; floors grown by them {:?}; sets that reached the cap {}",
-                c.asks, c.floors, c.capped_sets
+                "; walk-up probe: asks by no start, in the set, another part, found by growing, searched out, cut at the cap {:?}; floors grown by them {:?}; sets that reached the cap {}; option 2: sets made {}, distinct starts {}, with a start seen before {}, prefix inside the disc {} (prefixes at the cap {}), both {}",
+                c.asks, c.floors, c.capped_sets, c.made, c.starts.len(), c.repeat_start, c.contained, c.capped_prefix, c.shared
             )
         })
     }
@@ -4289,12 +4297,51 @@ impl Tactics {
             if kept.len() >= WALK_UP_KEPT {
                 t.up_evicted += 1;
             }
+            drop(t);
+            self.prefix_probe(around, radius);
         }
         if kept.len() >= WALK_UP_KEPT {
             kept.remove(0);
         }
         kept.push((key, set.clone()));
         set
+    }
+
+    /// [walk-up probe] Option 2's measurement for a set made round `around` of `radius` (TEST ONLY).
+    #[cfg(test)]
+    fn prefix_probe(&self, around: Vec3, radius: f32) {
+        use mapdata::LinkKind;
+        let grid = &self.world.grid;
+        let Some(start) = grid.locate(around, LOCATE_M) else {
+            return;
+        };
+        let mut seen = FloorBits::new(grid.len());
+        seen.insert(start);
+        let (mut queue, mut head) = (vec![start], 0usize);
+        while WalkUpSearch::open(&queue, head) {
+            let u = queue[head];
+            head += 1;
+            for (v, kind) in self.base.hot.hot_links(grid, u) {
+                if kind == LinkKind::Walk && !seen.contains(v) {
+                    seen.insert(v);
+                    queue.push(v);
+                }
+            }
+        }
+        let far = queue.iter().map(|&n| grid.position(n).distance_xz(around)).fold(0.0f32, f32::max);
+        let contained = far <= radius;
+        UP_PROBE.with(|c| {
+            let mut c = c.borrow_mut();
+            let again = c.starts.contains(&start);
+            if !again {
+                c.starts.push(start);
+            }
+            c.made += 1;
+            c.repeat_start += u64::from(again);
+            c.contained += u64::from(contained);
+            c.shared += u64::from(again && contained);
+            c.capped_prefix += u64::from(queue.len() >= WALK_UP_MAX_FLOORS);
+        });
     }
 
     /// The search [`Self::walk_up_set`] keeps, begun: nothing searched past the start floor ([`Self::walk_up_has`] goes on).
