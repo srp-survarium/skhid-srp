@@ -741,10 +741,11 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     bot.nav_log.push(super::nav_log::Kind::Held, hold.since, line);
 }
 
-/// [held fail-fast] A waypoint this near across, m, and ...
-pub(super) const HELD_ARRIVED_M: f32 = 0.5;
-/// ... this near up or down, m, is the one the body is at: a hold there is an arrival against a face, not a walk the face stops
-/// (the f3 table's dead walk links lie 0.15-0.35 m across but 0.2-0.6 m up or down of the feet, so they are not arrivals).
+/// [held fail-fast] A route's end this near up or down, m (and within `motor::ARRIVE_M` across, the motor's own arrival) is the
+/// one the body is at: a hold there is an arrival against a face, not a walk the face stops. The f3 table's dead walk links lie
+/// 0.15-0.35 m across but 0.2-0.6 m up or down of the feet, so they are not arrivals. A waypoint before the end is not arrived at
+/// this near: the route goes on from it only once the body is past it (`Route::progress`), and a body held 0.39 m short of one
+/// with a wall between (REPORT 8d place 6, Vector Laboratory's base_a wall) pushes into the wall.
 pub(super) const HELD_ARRIVED_UP_M: f32 = 0.15;
 
 /// [held fail-fast] A walk step out of a floor under the held body heads within this of the way to the leg's next point (cos 45
@@ -754,7 +755,7 @@ pub(super) const CROSSING_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
 /// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route's walk leg (its next point reached by no jump, no lip's drop under
 /// the feet), the body free to walk (no pocket escape's try, legs not held, no carried jump, the motor not letting go at a walk-off)
 /// and on no jump's approach (`Motor::lining_up`, `Motor::on_jump_line`, `Motor::at_takeoff_rest`: the cast's taps at a take-off
-/// move a held body centimetres by design), and not at its next point ([`HELD_ARRIVED_M`] across, [`HELD_ARRIVED_UP_M`] up or down):
+/// move a held body centimetres by design), and not at its route's end (`motor::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
 /// the leg is failed at once, where the world's watch took 3 s and more to its first back-off (owner-20261128 REPORT 8f). The walk
 /// steps that cross the face ([`crossing_steps`]) are shut to this body one way (`Stuck::held_walk`), the leg's step is told to the
 /// match as failed, the keys are let go for a tick and the route dropped: the next search goes round them, the way back stays open,
@@ -777,13 +778,14 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     }
     let walk_leg = bot.route.as_ref().is_some_and(|(route, _)| route.points().get(route.segment() + 1).is_some_and(|p| p.jump.is_none()))
         && next.y > hold.at.y - mapdata::grid::LIP_DROP_M;
+    let at_end = bot.route.as_ref().is_some_and(|(route, _)| route.segment() + 2 == route.points().len());
     let jump_approach = bot.motor.lining_up() || bot.motor.on_jump_line() || bot.motor.at_takeoff_rest();
     let free = bot.control.reacts()
         && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
         && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
         && !bot.motor.letting_go()
         && !bot.carry.holds(time);
-    let arrived = hold.at.distance_xz(next) < HELD_ARRIVED_M && (next.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
+    let arrived = at_end && hold.at.distance_xz(next) < motor::ARRIVE_M && (next.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
     if !walk_leg || jump_approach || !free || arrived {
         return;
     }
