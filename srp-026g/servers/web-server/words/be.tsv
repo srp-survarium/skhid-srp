@@ -1040,3 +1040,14 @@ Sold for silver by every trader.	Прадаюцца за срэбра ва ўс�
 Found in drops, never one you already have.	Выпадаюць у дропе; паўторы не выпадаюць.
 Each is given to one account.	Кожны прадмет выдаецца аднаму акаўнту.
 In players' kits	У камплектах гульцоў
+A user name: 1 to 99 bytes, no control or invisible characters.	Імя для ўваходу: ад 1 да 99 байтаў, без кіравальных і нябачных знакаў.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Акаўнт #{account_id} створаны: імя для ўваходу {login}, паказваецца як {name}. Першы ўваход задае пароль; калі ім не скарыстацца, акаўнт сыходзіць {at} UTC.
+An account signs in with that user name already.	З гэтым імем для ўваходу ўжо ёсць акаўнт.
+Create	Стварыць
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Стварае акаўнт, нават калі рэгістрацыя закрытая. Пароля ў яго няма: першы ўваход гульца з гэтым імем задае яго. Калі за {hours} гадзін ніхто не ўвойдзе, акаўнт сыходзіць і ўвайсці ў яго ўжо нельга.
+New account	Новы акаўнт
+Not signed in yet	Яшчэ не ўваходзілі
+Shown name (empty: from the user name)	Паказанае імя (пуста: з імя для ўваходу)
+User name the player will sign in with	Імя, з якім гулец будзе ўваходзіць
+expired {0} UTC	сышоў {0} UTC
+until {0} UTC	да {0} UTC

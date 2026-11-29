@@ -65,7 +65,7 @@ impl Target {
     fn holds(self, item: QuickItem) -> bool {
         match self {
             Target::Item(id) => item.id == id,
-            Target::OxygenTank => item.class == ItemClass::OxygenTank,
+            Target::OxygenTank => matches!(item.class, ItemClass::OxygenTank(_)),
             Target::ReadyArtefact => item.class == ItemClass::Artefact(Readiness::Ready),
             Target::ReadyMedkit => {
                 item.class == ItemClass::Medicine(Readiness::Ready)
@@ -177,7 +177,7 @@ mod tests {
     fn kit(items: &[Option<u16>]) -> impl Fn(QuickSlot) -> Option<QuickItem> + '_ {
         |slot| {
             let id = items.get(usize::from(slot.get())).copied().flatten()?;
-            let class = if id == OXYGEN { ItemClass::OxygenTank } else { ItemClass::Other };
+            let class = if id == OXYGEN { ItemClass::OxygenTank(Readiness::Ready) } else { ItemClass::Other };
             Some(QuickItem { id: DictId(id), class })
         }
     }

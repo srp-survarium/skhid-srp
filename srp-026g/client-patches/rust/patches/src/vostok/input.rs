@@ -187,6 +187,13 @@ impl<'t> InputHandler<'t> {
         let world = unsafe { self.this.game_world() }?;
         GameWorld::of(world, self.thread).network_client()?.local_player()?.inventory()
     }
+
+    /// The game world it builds the input for (+334h).
+    pub fn game_world(&self) -> Option<GameWorld<'t>> {
+        // SAFETY: as local_inventory.
+        let world = unsafe { self.this.game_world() }?;
+        Some(GameWorld::of(world, self.thread))
+    }
 }
 
 impl InputHandler<'_> {
