@@ -347,10 +347,11 @@ pub struct GridTuning {
     /// A grid is the map's (see `gap_links`).
     pub jump_window_cut: bool,
     /// [nav-pocket (b)] Whether a narrow jump link (`jump_window_cut`'s) is given the best press with a 0.2 m window onto its
-    /// own top where one is found, with the walk-on (`landing_walk_on`) where only it lands, though the cut is off: every other
-    /// narrow link is left as it is (`mapdata::Body::jump_window_taught`). Vector Laboratory's 1.57 m ledge
-    /// (-57.74, 17.80, -4.04): its let-go presses land on knife edges only, and the exe lands the slow press of 2 steps 0.9 m out
-    /// with the forward key held on. A grid is the map's (see `gap_links`).
+    /// own top where one is found, though the cut is off: every other narrow link is left as it is
+    /// (`mapdata::Body::jump_window_taught`). Its presses are let go at the landing, as the motor plays them (with
+    /// `landing_walk_on` OFF). Vector Laboratory's 1.57 m ledge (-57.74, 17.80, -4.04) stays as it is: its let-go presses land
+    /// on knife edges only, and the exe lands it only with the slow press of 2 steps 0.9 m out and the forward key held on.
+    /// A grid is the map's (see `gap_links`).
     pub jump_window_taught: bool,
     /// [window leads] Whether the maps' walk grids keep each flown jump link's lead window to the leads that land: the leads
     /// between its press and each landing lead neighbour flown every 2 cm, a neighbour cleared at the first that does not land
@@ -371,7 +372,8 @@ pub struct GridTuning {
     /// press lands (the pocket exits, the drop landings, the narrow jumps): the move keys toward a way on from the landing that
     /// runs on as floor for 1 m (forward, a diagonal, or left or right), held from the touchdown for the stay steps with no turn,
     /// the motor's second pass (#2880) (`mapdata::Body::landing_walk_on`). Off: such a link is judged by its let-go flights
-    /// alone and cut where the motor's walk-on lands it. A grid is the map's (see `gap_links`).
+    /// alone. OFF: the motor does not walk on after a landing (#2880's walk-on failed its bench, its presses not up 42 %), so a
+    /// link taught a press only the walk-on lands would be pressed let go and missed. A grid is the map's (see `gap_links`).
     pub landing_walk_on: bool,
 }
 
@@ -436,7 +438,7 @@ impl Default for GridTuning {
             jump_window_taught: true,
             window_leads_flown: true,
             drop_landings_flown: true,
-            landing_walk_on: true,
+            landing_walk_on: false,
         }
     }
 }

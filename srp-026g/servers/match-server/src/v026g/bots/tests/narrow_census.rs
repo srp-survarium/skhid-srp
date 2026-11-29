@@ -65,7 +65,7 @@ fn narrow_feed() {
     };
     use mapdata::controller::jump::{self, Kind, Kits, Neighbour};
     let body = Tuning::default().grid_body();
-    let (caster, s) = body.controller();
+    let (_, s) = body.controller();
     let kits = Kits { body: jump::WALK_CAP_MS, fastest: body.fastest_walk_cap };
     // SRP_NARROW_GROUND=<n>: that many ground steps after the landing instead of the builder's FallOn.
     let ground = match std::env::var("SRP_NARROW_GROUND").ok().and_then(|n| n.parse().ok()) {
@@ -75,7 +75,9 @@ fn narrow_feed() {
     for feed in feeds.split(';').map(str::trim).filter(|f| !f.is_empty()) {
         let w: Vec<&str> = feed.split_whitespace().collect();
         let map = mapdata::MapData::from_bytes(&std::fs::read(w[0]).expect("the map file")).expect("a map");
-        let world = mapdata::controller::Collision::build_exe(&map).expect("the game's shapes").with_caster(caster);
+        // The game's shapes as the build flies them (`MapData::grid_*`: `Collision::build_exe` alone; `with_caster` would put the
+        // walker triangles back in their place).
+        let world = mapdata::controller::Collision::build_exe(&map).expect("the game's shapes");
         let v = |i: usize| w[i].parse::<f32>().expect("a number");
         let (a, b) = (mapdata::Vec3::new(v(1), v(2), v(3)), mapdata::Vec3::new(v(4), v(5), v(6)));
         let len = a.distance_xz(b).max(1e-4);
@@ -159,8 +161,10 @@ fn narrow_census() {
         if std::env::var("SRP_NARROW_PROBES_ONLY").is_ok() {
             continue;
         }
-        let (caster, s) = body.controller();
-        let world = mapdata::controller::Collision::build_exe(&map).expect("the game's shapes").with_caster(caster);
+        let (_, s) = body.controller();
+        // The game's shapes as the build flies them (`MapData::grid_*`: `Collision::build_exe` alone; `with_caster` would put the
+        // walker triangles back in their place).
+        let world = mapdata::controller::Collision::build_exe(&map).expect("the game's shapes");
         // The exits to fly by hand (`SRP_NARROW_EXITS`, `<project> fx fy fz tx ty tz` split by `;`): each pair's floors, whether the
         // take-off is in a pocket and links to the landing, and the flights' verdict as a pocket exit.
         for spec in std::env::var("SRP_NARROW_EXITS").unwrap_or_default().split(';').filter(|s| s.trim().starts_with(project)) {

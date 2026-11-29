@@ -456,10 +456,9 @@ pub struct Body {
     /// the exe, 5 cm either way none; the bots spent 28 tries on its six links and pressed none). A build input: in the key when
     /// set.
     pub jump_window_cut: bool,
-    /// [nav-pocket (b)] [landing walk-on] Whether a narrow jump link ([`Self::jump_window_cut`]'s) is given the best usable press
-    /// onto its own top where one is found (with [`Self::landing_walk_on`], one its walk-on lands), though the cut is off: the
-    /// teaching half of (b), every other narrow link left as it is. Vector Laboratory's 1.57 m ledge, whose let-go presses land
-    /// only on knife edges. A build input: in the key when set.
+    /// [nav-pocket (b)] Whether a narrow jump link ([`Self::jump_window_cut`]'s) is given the best usable press onto its own top
+    /// where one is found (with [`Self::landing_walk_on`], one its walk-on lands), though the cut is off: the teaching half of
+    /// (b), every other narrow link left as it is. A build input: in the key when set.
     pub jump_window_taught: bool,
     /// [window leads] Whether each flown jump link's lead window is kept to the leads that land: the leads between its press and
     /// each landing lead neighbour flown every [`narrow::WINDOW_SCAN_M`], a neighbour cleared from the mask at the first that does
