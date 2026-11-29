@@ -20,7 +20,7 @@
 
 use super::gap::{GapStats, GridWay, OffLink, SPRINT_REACH_M};
 use super::memo::{Codec, Memo, MemoCodec, MemoInput, Mode, Site, StableIds, Windows};
-use super::rim::{gap_leads, Made, AIMED_LEADS, AIMS};
+use super::rim::{aimed_aims, aimed_of, aimed_presses, finish_press, gap_leads, presses, AimedSweep, FastOut, FastReq, Made, PressScan, RimPress, AIMED_LEADS, AIMS};
 use super::gap::Aim;
 use crate::digest::Digest128;
 use super::*;
@@ -349,8 +349,8 @@ impl WalkGrid {
         // off (the default), `parallel` over the same job. Each end's gap bottom ([`Self::clip_gap_bottom`]) and links are
         // read here, into the job's item.
         let on = memo.mode() != Mode::Off;
-        let reach_m = self.flight_reach_m();
-        let window_cells = ((reach_m + self.body.radius + self.cell) / self.cell).ceil() as i64;
+        // [incremental grids (a)] The scans' window: their flights' reach at the body's cap.
+        let window_cells = self.gap_window_cells(self.flight_reach_at(kits.body));
         let windows = on.then(|| Windows::of_floors(self));
         let items: Vec<GapFlownItem> = groups
             .iter()
@@ -370,15 +370,11 @@ impl WalkGrid {
                     .collect(),
             })
             .collect();
-        if on {
-            assert_presses_within(&leads, reach_m, "gap.clip");
-        }
-        let ctx = GapFlownCtx { leads: leads.clone(), kits, reach_m, window_cells, grid: self, world, s };
-        let site = Site { id: "gap.clip", source: crate::source::site("gap.clip") };
-        let ran = memo.run(site, self, &ctx, &items, gap_clip_key, gap_clip_job);
-        if on {
-            report_reach("gap.clip", ran.iter().map(|o| o.reach_m), ran.len(), reach_m, window_cells);
-        }
+        let ran: Vec<GapClipOut> = self
+            .gap_flow_memo(world, s, ("gap.clip", "gap.clip.fast"), &items, &leads, kits, gap_clip_key, gap_clip_job, gap_clip_flow, memo)
+            .into_iter()
+            .map(|(out, reach_m)| GapClipOut { reach_m, ..out })
+            .collect();
         let proven: Vec<(Vec<(OffLink, usize)>, usize)> = groups
             .iter()
             .zip(ran)
@@ -545,10 +541,188 @@ pub(super) struct GapFlownItem {
 }
 
 crate::memo_ctx! {
-    /// [incremental grids PR 7] The flown gaps' site's context: the leads, the walk caps, the reach and the window (hashed),
-    /// and the grid, the world and the tick's settings, read through the items' windows and the memo's global inputs.
+    /// [incremental grids PR 7] The flown gaps' site's context: the leads, [incremental grids (a)] the grid body's walk cap (the
+    /// fastest kit's flights are the gap fast sites'), the reach and the window (hashed), and the grid, the world and the tick's
+    /// settings, read through the items' windows and the memo's global inputs.
     pub(super) struct GapFlownCtx<'a> {
         leads: Vec<f32>,
+        body_cap: f32,
+        reach_m: f32,
+        window_cells: i64,
+    } through {
+        grid: &'a WalkGrid,
+        world: &'a Collision,
+        s: &'a Settings,
+    }
+}
+
+/// [incremental grids (a)] The press calls of a gap group's flow ([`gap_flown_flow`], [`gap_clip_flow`]): an end's line presses
+/// ([`WalkGrid::best_press`] at the gap leads) and its aimed sweep ([`WalkGrid::best_aimed`]). The scan site answers them with
+/// the flights at the body's cap and the fastest kit's bits assumed ([`GapScanCalls`]), the combine with the real ones
+/// ([`GapCombineCalls`]).
+trait GapCalls {
+    fn line(&mut self, end: usize) -> RimPress;
+    fn aimed(&mut self, end: usize) -> AimedSweep;
+}
+
+/// [incremental grids (a)] A gap job's scans: each end's line presses and aimed sweep (an aim each, [`aimed_aims`]) where its flow
+/// asked for them with the fastest kit's flights all landing or none landing, and how far from the take-offs their flights went.
+#[derive(Clone, Debug, Default)]
+pub(super) struct GapScanOut {
+    line: Vec<Option<PressScan>>,
+    aimed: Vec<Option<Vec<PressScan>>>,
+    reach_m: f32,
+}
+
+/// [incremental grids (a)] [`GapCalls`] for a scan job: the flights at the body's walk cap, once a call; each call's result with
+/// every fastest kit's flight landing (`assume`) or none.
+struct GapScanCalls<'a> {
+    ctx: &'a GapFlownCtx<'a>,
+    item: &'a GapFlownItem,
+    reach: &'a std::cell::Cell<f32>,
+    assume: bool,
+    out: GapScanOut,
+}
+
+impl GapScanCalls<'_> {
+    fn scan(&self, end: usize, presses: &[(jump::Kind, Vec<f32>)], aim: Aim) -> PressScan {
+        let (grid, e) = (self.ctx.grid, &self.item.ends[end]);
+        let takeoff = grid.position(e.a);
+        let lands = |st: &[FlightStep]| {
+            for f in st {
+                self.reach.set(self.reach.get().max(f.feet.distance_xz(takeoff)));
+            }
+            grid.gap_lands_on(st, e.a, DIRS[e.d], &e.linked, e.over, e.past)
+        };
+        grid.scan_press_with(self.ctx.world, self.ctx.s, e.a, e.b, gap_way(e), presses, aim, &lands, self.ctx.body_cap, grid.fall_ground())
+    }
+
+    fn assumed(&self, s: &PressScan) -> RimPress {
+        finish_press(s, &vec![FastOut { lands: self.assume, flights: 0 }; s.fast.len()])
+    }
+}
+
+impl GapCalls for GapScanCalls<'_> {
+    fn line(&mut self, end: usize) -> RimPress {
+        if self.out.line[end].is_none() {
+            self.out.line[end] = Some(self.scan(end, &presses(&self.ctx.leads), Aim::STRAIGHT));
+        }
+        self.assumed(self.out.line[end].as_ref().expect("scanned"))
+    }
+
+    fn aimed(&mut self, end: usize) -> AimedSweep {
+        if self.out.aimed[end].is_none() {
+            let p = aimed_presses();
+            self.out.aimed[end] = Some(aimed_aims().into_iter().map(|aim| self.scan(end, &p, aim)).collect());
+        }
+        aimed_of(self.out.aimed[end].as_ref().expect("scanned").iter().map(|s| self.assumed(s)).collect())
+    }
+}
+
+/// [incremental grids (a)] A gap scan job: the group's flow run with every fastest kit's flight landing and with none, every
+/// call either asked for scanned once. A call the real flow asks for that neither run did is flown in the combine
+/// ([`GapCombineCalls`]): the result is the full build's either way.
+fn gap_scan<R>(ctx: &GapFlownCtx<'_>, item: &GapFlownItem, flow: fn(&GapFlownItem, &mut dyn GapCalls) -> R) -> GapScanOut {
+    let reach = std::cell::Cell::new(0.0f32);
+    let n = item.ends.len();
+    let mut calls = GapScanCalls { ctx, item, reach: &reach, assume: false, out: GapScanOut { line: vec![None; n], aimed: vec![None; n], reach_m: 0.0 } };
+    flow(item, &mut calls);
+    calls.assume = true;
+    flow(item, &mut calls);
+    let mut out = calls.out;
+    out.reach_m = reach.get();
+    out
+}
+
+/// [incremental grids (a)] The fastest kit's flights a [`GapScanOut`] leaves, in order: each end's line presses, then its aimed
+/// sweep's aims; each with its end and aim.
+fn gap_fast_scans(scan: &GapScanOut) -> Vec<(u8, Aim, Vec<FastReq>)> {
+    let mut out = Vec::new();
+    for (e, (line, aimed)) in scan.line.iter().zip(&scan.aimed).enumerate() {
+        let e = u8::try_from(e).expect("a group's ends fit a byte");
+        for s in line.iter().chain(aimed.iter().flatten()) {
+            out.push((e, s.aim, s.fast.clone()));
+        }
+    }
+    out
+}
+
+/// [incremental grids (a)] [`GapCalls`] for the combine: a scanned call finished with its fastest kit's flights; one no scan run
+/// asked for flown here at both caps ([`WalkGrid::best_press`], [`WalkGrid::best_aimed`]), and counted.
+struct GapCombineCalls<'a> {
+    grid: &'a WalkGrid,
+    world: &'a Collision,
+    s: &'a Settings,
+    leads: &'a [f32],
+    kits: Kits,
+    item: &'a GapFlownItem,
+    scan: &'a GapScanOut,
+    /// Each end's line and aimed fastest kit's flights, as [`gap_fast_scans`] ordered them.
+    line_fast: Vec<Option<&'a [FastOut]>>,
+    aimed_fast: Vec<Vec<&'a [FastOut]>>,
+    unscanned: usize,
+}
+
+impl<'a> GapCombineCalls<'a> {
+    #[allow(clippy::too_many_arguments)]
+    fn new(grid: &'a WalkGrid, world: &'a Collision, s: &'a Settings, leads: &'a [f32], kits: Kits, item: &'a GapFlownItem, scan: &'a GapScanOut, fast: &'a GapFastOut) -> Self {
+        let n = item.ends.len();
+        let mut at = fast.fast.iter();
+        let (mut line_fast, mut aimed_fast) = (vec![None; n], vec![Vec::new(); n]);
+        for e in 0..n {
+            if scan.line[e].is_some() {
+                line_fast[e] = Some(at.next().expect("a fast result for each scan").as_slice());
+            }
+            for _ in scan.aimed[e].iter().flatten() {
+                aimed_fast[e].push(at.next().expect("a fast result for each scan").as_slice());
+            }
+        }
+        assert!(at.next().is_none(), "a fast result for each scan, no more");
+        Self { grid, world, s, leads, kits, item, scan, line_fast, aimed_fast, unscanned: 0 }
+    }
+
+    fn lands(&self, end: usize) -> impl Fn(&[FlightStep]) -> Option<NodeId> + '_ {
+        let e = &self.item.ends[end];
+        move |st: &[FlightStep]| self.grid.gap_lands_on(st, e.a, DIRS[e.d], &e.linked, e.over, e.past)
+    }
+}
+
+impl GapCalls for GapCombineCalls<'_> {
+    fn line(&mut self, end: usize) -> RimPress {
+        match (&self.scan.line[end], self.line_fast[end]) {
+            (Some(s), Some(f)) => finish_press(s, f),
+            _ => {
+                self.unscanned += 1;
+                let e = &self.item.ends[end];
+                self.grid.best_press(self.world, self.s, e.a, e.b, gap_way(e), self.leads, self.lands(end), self.kits, self.grid.fall_ground())
+            }
+        }
+    }
+
+    fn aimed(&mut self, end: usize) -> AimedSweep {
+        match &self.scan.aimed[end] {
+            Some(scans) => aimed_of(scans.iter().zip(&self.aimed_fast[end]).map(|(s, f)| finish_press(s, f)).collect()),
+            None => {
+                self.unscanned += 1;
+                let e = &self.item.ends[end];
+                self.grid.best_aimed(self.world, self.s, e.a, e.b, gap_way(e), &self.lands(end), self.kits, self.grid.fall_ground())
+            }
+        }
+    }
+}
+
+/// [incremental grids (a)] One job of a gap fast site (`gap.flown.fast`, `gap.clip.fast`): the group's ends, each with its
+/// window at the fastest kit's reach, and the fastest kit's flights its scan left, each with its end and aim.
+#[derive(Clone, Debug)]
+pub(super) struct GapFastItem {
+    ends: Vec<GapEnd>,
+    scans: Vec<(u8, Aim, Vec<FastReq>)>,
+}
+
+crate::memo_ctx! {
+    /// [incremental grids (a)] A gap fast site's context: the walk caps (the fastest kit's with them), the reach and the window
+    /// (hashed), and the grid, the world and the tick's settings, read through the items' windows and the memo's global inputs.
+    pub(super) struct GapFastCtx<'a> {
         kits: Kits,
         reach_m: f32,
         window_cells: i64,
@@ -556,6 +730,179 @@ crate::memo_ctx! {
         grid: &'a WalkGrid,
         world: &'a Collision,
         s: &'a Settings,
+    }
+}
+
+/// [incremental grids (a)] A gap fast job's result: each scan's fastest kit's flights, in the item's order, and how far from
+/// the take-offs they went.
+#[derive(Clone, Debug, Default)]
+pub(super) struct GapFastOut {
+    fast: Vec<Vec<FastOut>>,
+    reach_m: f32,
+}
+
+/// [incremental grids (a)] A gap fast site's key of a job: its ends as [`gap_flown_key`] has them (the fastest kit's windows),
+/// and each scan's end, aim and fastest kit's flights (gait, lead, top).
+fn gap_fast_key(_: &GapFastCtx<'_>, ids: &StableIds, item: &GapFastItem) -> u128 {
+    let mut d = Digest128::default();
+    d.u64(item.ends.len() as u64);
+    for end in &item.ends {
+        ids.id(end.a).feed(&mut d);
+        ids.id(end.b).feed(&mut d);
+        d.u64(end.d as u64);
+        end.over.feed(&mut d);
+        end.past.feed(&mut d);
+        d.u64(end.linked.len() as u64);
+        for &n in &end.linked {
+            ids.id(n).feed(&mut d);
+        }
+        d.u128(end.window);
+    }
+    d.u64(item.scans.len() as u64);
+    for (e, aim, reqs) in &item.scans {
+        d.u32(u32::from(*e));
+        d.u32(aim.side_m().to_bits());
+        d.u32(aim.turn_rad().to_bits());
+        d.u64(reqs.len() as u64);
+        for r in reqs {
+            fast_req_feed(r, ids, &mut d);
+        }
+    }
+    d.finish()
+}
+
+/// [incremental grids (a)] A gap fast site's job: each scan's fastest kit's flights, landing by the gap pass's rule
+/// ([`WalkGrid::gap_lands_on`]), and the farthest any step of them went from its take-off.
+fn gap_fast_job(ctx: &GapFastCtx<'_>, item: &GapFastItem) -> GapFastOut {
+    let grid = ctx.grid;
+    let reach = std::cell::Cell::new(0.0f32);
+    let fast = item
+        .scans
+        .iter()
+        .map(|(end, aim, reqs)| {
+            let e = &item.ends[usize::from(*end)];
+            let takeoff = grid.position(e.a);
+            let lands = |st: &[FlightStep]| {
+                for f in st {
+                    reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
+                }
+                grid.gap_lands_on(st, e.a, DIRS[e.d], &e.linked, e.over, e.past)
+            };
+            reqs.iter().map(|&r| grid.fly_fast(ctx.world, ctx.s, e.a, gap_way(e), *aim, r, &lands, ctx.kits, grid.fall_ground())).collect()
+        })
+        .collect();
+    GapFastOut { fast, reach_m: reach.get() }
+}
+
+/// The unit vector of an end's direction on the ground.
+fn gap_way(e: &GapEnd) -> (f32, f32) {
+    let (di, dk) = DIRS[e.d];
+    let l = ((di * di + dk * dk) as f32).sqrt();
+    (di as f32 / l, dk as f32 / l)
+}
+
+impl WalkGrid {
+    /// [incremental grids (a)] A gap site's flow over the memo: its scan site `id` ([`gap_flown_job`] or [`gap_clip_job`]) at the
+    /// body's reach, its fast site `<id>.fast` ([`gap_fast_job`]) at the fastest kit's, and the combine ([`GapCombineCalls`]) of
+    /// each group: the flow's result as the full build has it, with the scans' and the fast flights' reach.
+    #[allow(clippy::too_many_arguments)]
+    fn gap_flow_memo<R>(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        ids: (&'static str, &'static str),
+        items: &[GapFlownItem],
+        leads: &[f32],
+        kits: Kits,
+        scan_key: fn(&GapFlownCtx<'_>, &StableIds, &GapFlownItem) -> u128,
+        scan_job: fn(&GapFlownCtx<'_>, &GapFlownItem) -> GapScanOut,
+        flow: fn(&GapFlownItem, &mut dyn GapCalls) -> R,
+        memo: &mut Memo,
+    ) -> Vec<(R, f32)> {
+        let on = memo.mode() != Mode::Off;
+        let (reach_m, window_cells) = (self.flight_reach_at(kits.body), self.gap_window_cells(self.flight_reach_at(kits.body)));
+        if on {
+            assert_presses_within(leads, reach_m, ids.0);
+        }
+        let ctx = GapFlownCtx { leads: leads.to_vec(), body_cap: kits.body, reach_m, window_cells, grid: self, world, s };
+        let site = Site { id: ids.0, source: crate::source::site(ids.0) };
+        let scans = memo.run(site, self, &ctx, items, scan_key, scan_job);
+        if on {
+            report_reach(ids.0, scans.iter().map(|o| o.reach_m), scans.len(), reach_m, window_cells);
+        }
+        let (fast_reach, fast_cells) = (self.flight_reach_m(), self.gap_window_cells(self.flight_reach_m()));
+        let windows = on.then(|| Windows::of_floors(self));
+        let fast_items: Vec<GapFastItem> = items
+            .iter()
+            .zip(&scans)
+            .map(|(i, o)| GapFastItem {
+                ends: i
+                    .ends
+                    .iter()
+                    .map(|e| GapEnd { window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[e.a as usize] as usize, fast_cells)), ..e.clone() })
+                    .collect(),
+                scans: gap_fast_scans(o),
+            })
+            .collect();
+        let fctx = GapFastCtx { kits, reach_m: fast_reach, window_cells: fast_cells, grid: self, world, s };
+        let site = Site { id: ids.1, source: crate::source::site(ids.1) };
+        let fast = memo.run(site, self, &fctx, &fast_items, gap_fast_key, gap_fast_job);
+        if on {
+            report_reach(ids.1, fast.iter().map(|o| o.reach_m), fast.len(), fast_reach, fast_cells);
+        }
+        let mut unscanned = 0usize;
+        let out = items
+            .iter()
+            .zip(scans.iter().zip(&fast))
+            .map(|(i, (o, f))| {
+                let mut calls = GapCombineCalls::new(self, world, s, leads, kits, i, o, f);
+                let r = flow(i, &mut calls);
+                unscanned += calls.unscanned;
+                (r, o.reach_m.max(f.reach_m))
+            })
+            .collect();
+        if on {
+            eprintln!("memo: {}: {unscanned} press calls no scan run asked for, flown in the combine", ids.0);
+        }
+        out
+    }
+
+    /// [incremental grids (a)] A gap site's window for flights that go at most `reach_m` from their take-off: the reach, a
+    /// landing's floor (the body's radius about the feet) and a cell for the feet's place in theirs.
+    fn gap_window_cells(&self, reach_m: f32) -> i64 {
+        ((reach_m + self.body.radius + self.cell) / self.cell).ceil() as i64
+    }
+}
+
+use super::rim::fast_req_feed;
+
+/// [incremental grids (a)] A gap scan job's results: every field, the floors by their stable ids (an aimed sweep's aims in
+/// [`aimed_aims`]' count, or no result).
+impl MemoCodec for GapScanOut {
+    const TAG: u32 = 0x4753_4f01;
+    fn encode(&self, out: &mut Codec<'_>) {
+        self.line.encode(out);
+        self.aimed.encode(out);
+        out.put_f32(self.reach_m);
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        let line = Vec::<Option<PressScan>>::decode(input)?;
+        let aimed = Vec::<Option<Vec<PressScan>>>::decode(input)?;
+        let counts = line.len() == aimed.len() && aimed.iter().flatten().all(|a| a.len() == aimed_aims().len());
+        counts.then_some(())?;
+        Some(GapScanOut { line, aimed, reach_m: input.f32()? })
+    }
+}
+
+/// [incremental grids (a)] A gap fast job's results: every field.
+impl MemoCodec for GapFastOut {
+    const TAG: u32 = 0x4746_5401;
+    fn encode(&self, out: &mut Codec<'_>) {
+        self.fast.encode(out);
+        out.put_f32(self.reach_m);
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        Some(GapFastOut { fast: Vec::<Vec<FastOut>>::decode(input)?, reach_m: input.f32()? })
     }
 }
 
@@ -594,21 +941,15 @@ fn gap_flown_key(_: &GapFlownCtx<'_>, ids: &StableIds, item: &GapFlownItem) -> u
 /// presses until one makes it (every press it makes: a jump's, and [S1] a sprint climb's onto its own floor, as the rim pass
 /// keeps them); else [R83], where a flight came near the landing, the aimed presses from the first such end
 /// (`R83-FORMAT.md`; Mamayev Kurgan day_2's box from the rock pile is a gap made only aimed).
-fn gap_flown_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapFlownOut {
-    let grid = ctx.grid;
-    let reach = std::cell::Cell::new(0.0f32);
-    let way = |e: &GapEnd| {
-        let (di, dk) = DIRS[e.d];
-        let l = ((di * di + dk * dk) as f32).sqrt();
-        (di as f32 / l, dk as f32 / l)
-    };
-    let lands = |e: &GapEnd, st: &[FlightStep]| {
-        let takeoff = grid.position(e.a);
-        for f in st {
-            reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
-        }
-        grid.gap_lands_on(st, e.a, DIRS[e.d], &e.linked, e.over, e.past)
-    };
+fn gap_flown_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapScanOut {
+    gap_scan(ctx, item, gap_flown_flow)
+}
+
+/// [incremental grids (a)] The flown gaps' flow over a group's press calls ([`GapCalls`]), as [`gap_flown_job`] flew it: the ends
+/// in order over the line's presses until one makes the group in every variant ([`lands_whole`], with its other tops); else the
+/// aimed sweep from the first end a flight came near or, with only partial line presses, the first such end, the better share
+/// kept ([`better`]). The reach is the caller's.
+fn gap_flown_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapFlownOut {
     let mut out = GapFlownOut::default();
     let mut near: Option<u8> = None;
     // [body physics S5a fix] The first end whose line presses landed only partly (no press in every variant), and those presses.
@@ -616,16 +957,14 @@ fn gap_flown_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapFlownOut {
     // [body physics S5b] L1: each end's links to its other tops ([`super::rim::RimPress::others`]), linked with the end that makes
     // the group, after the whole-press test and [`better`] judged step 2's floors.
     let mut others_of: Vec<Vec<Made>> = Vec::new();
-    for (i, e) in item.ends.iter().enumerate() {
+    for i in 0..item.ends.len() {
         out.tried += 1;
-        let super::rim::RimPress { mut made, others, flights, near: close, .. } =
-            grid.best_press(ctx.world, ctx.s, e.a, e.b, way(e), &ctx.leads, |st| lands(e, st), ctx.kits, grid.fall_ground());
+        let RimPress { mut made, others, flights, near: close, .. } = c.line(i);
         out.flights += flights;
         let i = u8::try_from(i).expect("a group's ends fit a byte");
         if made.iter().any(lands_whole) {
             made.extend(others);
             out.made = Some((i, made));
-            out.reach_m = reach.get();
             return out;
         }
         others_of.push(others);
@@ -639,8 +978,7 @@ fn gap_flown_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapFlownOut {
     // [R83] The aimed presses from the first end a flight came near; [body physics S5a fix] or, with only partial line presses,
     // from the first such end; the better share kept ([`better`]).
     if let Some(i) = near.or(partial.as_ref().map(|&(i, _)| i)) {
-        let e = &item.ends[usize::from(i)];
-        let sweep = grid.best_aimed(ctx.world, ctx.s, e.a, e.b, way(e), &|st| lands(e, st), ctx.kits, grid.fall_ground());
+        let sweep = c.aimed(usize::from(i));
         out.flights += sweep.flights;
         out.aimed = Some(sweep.flights);
         out.made = better(partial, sweep.made.map(|m| (i, vec![m])));
@@ -650,7 +988,6 @@ fn gap_flown_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapFlownOut {
     if let Some((i, made)) = out.made.as_mut() {
         made.extend(others_of[usize::from(*i)].iter().copied());
     }
-    out.reach_m = reach.get();
     out
 }
 
@@ -692,8 +1029,8 @@ impl WalkGrid {
         memo: &mut Memo,
     ) -> Vec<GapFlownOut> {
         let on = memo.mode() != Mode::Off;
-        let reach_m = self.flight_reach_m();
-        let window_cells = ((reach_m + self.body.radius + self.cell) / self.cell).ceil() as i64;
+        // [incremental grids (a)] The scans' window: their flights' reach at the body's cap.
+        let window_cells = self.gap_window_cells(self.flight_reach_at(kits.body));
         let windows = on.then(|| Windows::of_floors(self));
         let items: Vec<GapFlownItem> = groups
             .iter()
@@ -713,16 +1050,10 @@ impl WalkGrid {
                     .collect(),
             })
             .collect();
-        if on {
-            assert_presses_within(leads, reach_m, "gap.flown");
-        }
-        let ctx = GapFlownCtx { leads: leads.to_vec(), kits, reach_m, window_cells, grid: self, world, s };
-        let site = Site { id: "gap.flown", source: crate::source::site("gap.flown") };
-        let out = memo.run(site, self, &ctx, &items, gap_flown_key, gap_flown_job);
-        if on {
-            report_reach("gap.flown", out.iter().map(|o| o.reach_m), out.len(), reach_m, window_cells);
-        }
-        out
+        self.gap_flow_memo(world, s, ("gap.flown", "gap.flown.fast"), &items, leads, kits, gap_flown_key, gap_flown_job, gap_flown_flow, memo)
+            .into_iter()
+            .map(|(out, reach_m)| GapFlownOut { reach_m, ..out })
+            .collect()
     }
 }
 
@@ -767,35 +1098,30 @@ fn gap_clip_key(ctx: &GapFlownCtx<'_>, ids: &StableIds, item: &GapFlownItem) -> 
 
 /// [incremental grids PR 8] The clip site's job, as `prove_clip_presses` flew a group: its ends in order, each over the line's
 /// presses and, where none made it and a flight came near, the aimed presses ([R83]), until one end makes it.
-fn gap_clip_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapClipOut {
-    let grid = ctx.grid;
-    let reach = std::cell::Cell::new(0.0f32);
+fn gap_clip_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapScanOut {
+    gap_scan(ctx, item, gap_clip_flow)
+}
+
+/// [incremental grids (a)] The clip's flow over a group's press calls ([`GapCalls`]), as [`gap_clip_job`] flew it: the ends in
+/// order, each over the line's presses and, where none made it in every variant and a flight came near or a line press landed
+/// partly, the aimed presses too, the better share kept ([`better`]); until one end makes it. The reach is the caller's.
+fn gap_clip_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapClipOut {
     let mut out = GapClipOut::default();
-    for (i, e) in item.ends.iter().enumerate() {
-        let (di, dk) = DIRS[e.d];
-        let len = ((di * di + dk * dk) as f32).sqrt();
-        let way = (di as f32 / len, dk as f32 / len);
-        let takeoff = grid.position(e.a);
-        let lands = |st: &[FlightStep]| {
-            for f in st {
-                reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
-            }
-            grid.gap_lands_on(st, e.a, DIRS[e.d], &e.linked, e.over, e.past)
-        };
-        let p = grid.best_press(ctx.world, ctx.s, e.a, e.b, way, &ctx.leads, lands, ctx.kits, grid.fall_ground());
+    for i in 0..item.ends.len() {
+        let p = c.line(i);
         out.flights += p.flights;
-        let i = u8::try_from(i).expect("a group's ends fit a byte");
-        // [body physics S5b] L1: this end's other tops, linked when this end makes the group ([`gap_flown_job`]).
+        let end = u8::try_from(i).expect("a group's ends fit a byte");
+        // [body physics S5b] L1: this end's other tops, linked when this end makes the group ([`gap_flown_flow`]).
         let others = p.others;
-        // [body physics S5a fix] As the flown gaps ([`gap_flown_job`]): the line's presses make the end only when one lands in
+        // [body physics S5a fix] As the flown gaps ([`gap_flown_flow`]): the line's presses make the end only when one lands in
         // every variant ([`lands_whole`]); else, where a flight came near or a line press landed partly, the aimed presses too,
         // the better share kept ([`better`]).
         let made = if p.made.iter().any(lands_whole) {
-            Some((i, p.made))
+            Some((end, p.made))
         } else if p.near || !p.made.is_empty() {
-            let sweep = grid.best_aimed(ctx.world, ctx.s, e.a, e.b, way, &lands, ctx.kits, grid.fall_ground());
+            let sweep = c.aimed(i);
             out.flights += sweep.flights;
-            better((!p.made.is_empty()).then_some((i, p.made)), sweep.made.map(|m| (i, vec![m])))
+            better((!p.made.is_empty()).then_some((end, p.made)), sweep.made.map(|m| (end, vec![m])))
         } else {
             None
         };
@@ -805,7 +1131,6 @@ fn gap_clip_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapClipOut {
             break;
         }
     }
-    out.reach_m = reach.get();
     out
 }
 
@@ -954,6 +1279,52 @@ mod tests {
     #[test]
     fn a_flown_gap_memo_build_is_the_full_build() {
         memo_build_is_the_full_build(&blocks(2.0, 2.0, 1.0, 0.0), &[Vec3::new(3.0, 2.0, 5.0)], &["gap.flown"], "gap-flown");
+    }
+
+    /// [incremental grids (a)] A change of the bots' fastest kit flies only the gap fast sites again: every scan job of the flown
+    /// gaps is a hit, every fast job a miss, and the grid is the full build's at the new cap, byte for byte and in memory.
+    #[test]
+    fn a_fastest_kit_change_flies_only_the_gap_fast_sites_again() {
+        use crate::grid::memo::{Memo, Mode};
+        let (t, start) = (blocks(2.0, 2.0, 1.0, 0.0), [Vec3::new(3.0, 2.0, 5.0)]);
+        let at = |level: f32| Body {
+            gap_flights: true,
+            exe_collision: true,
+            start_witness: true,
+            max_jump: STANDING_JUMP_M,
+            fastest_walk_cap: jump::WALK_CAP_MS * level,
+            ..Body::client()
+        };
+        let dir = std::env::temp_dir().join(format!("srp-memo-gap-fastest-{}", std::process::id()));
+        let build = |b: Body, memo: &mut Memo| WalkGrid::build_kept_memo(&t, None, AREA, 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0;
+        let (old, new) = (at(1.166), at(1.164_666_7));
+        let full = build(new, &mut Memo::off());
+        assert!(!full.off_links().is_empty(), "off links to compare");
+        let mut written = Memo::new(Mode::WriteOnly, dir.clone(), 12);
+        build(old, &mut written);
+        let mut used = Memo::new(Mode::Use, dir.clone(), 12);
+        let g = build(new, &mut used);
+        assert_eq!(g.digest_full(), full.digest_full(), "the grid at the new cap");
+        assert_eq!(g.off_links(), full.off_links(), "the off links in memory, every field");
+        let of = |id: &str| used.stats.iter().filter(|s| s.site == id).cloned().collect::<Vec<_>>();
+        let s = of("gap.flown");
+        assert!(!s.is_empty() && s.iter().all(|s| s.items > 0 && s.hits == s.items && s.errors == 0), "gap.flown: every scan job a hit: {s:?}");
+        let s = of("gap.flown.fast");
+        assert!(!s.is_empty() && s.iter().all(|s| s.hits == 0 && s.misses == s.items), "gap.flown.fast: every fast job flown again: {s:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [incremental grids (a)] The memo's global part is the same for two fastest kits ([`crate::World::memo_global`]): the
+    /// sites that read the fastest kit's cap hash it in their own contexts. Another body field moves it.
+    #[test]
+    fn the_memo_global_leaves_the_fastest_kit_to_its_sites() {
+        let map = crate::MapData::default();
+        let body = Body { gap_flights: true, ..Body::client() };
+        let g = |b: Body| crate::World::memo_global(&map, &[], 7, 0.25, b, OffMeshLinks::Gaps);
+        let cap = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body };
+        assert_eq!(g(cap(1.166)), g(cap(1.164_666_7)));
+        assert_eq!(g(cap(1.166)), g(body));
+        assert_ne!(g(body), g(Body { max_jump: body.max_jump - 0.1, ..body }));
     }
 
     /// [incremental grids PR 8] The clip presses' proof through the memo builds the full build's grid, over the worlds of

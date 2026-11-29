@@ -456,7 +456,7 @@ pub(super) fn drive_tick(
     drop(mapdata::take_falls_closed());
     bot.key_tick = super::key_sources::Tick::default();
     // [held watch] Its reckoning held with a walk key down: the line and count of a hold that ended (decides nothing).
-    held_watch(bot, time);
+    held_watch(bot, &tactics.world.grid, time);
     #[cfg(test)]
     {
         use super::intent_counts::{MOVING, TICKS, count, set_stale};
@@ -642,8 +642,8 @@ pub(super) struct Hold {
     pub at: Vec3,
     /// The keys it held.
     pub keys: u32,
-    /// The route's leg then: its point before and the next one.
-    pub leg: Option<(Vec3, Vec3)>,
+    /// The route's leg then: its corner before and the next one (their floors and the next's jump, for the line's link).
+    pub leg: Option<(super::path::Waypoint, super::path::Waypoint)>,
 }
 
 /// [held watch] How a hold ended.
@@ -667,7 +667,13 @@ pub(super) struct HeldDone {
 impl Held {
     /// The watch at decided tick `time`: `run` the reckoning's held ticks up to the tick before, `keys` that tick's keys, `leg`
     /// the route's leg. Gives the next state, and a hold of [`HELD_NOTE_TICKS`]+ ticks that ended.
-    pub(super) fn next(self, time: u32, run: body::HeldRun, keys: u32, leg: Option<(Vec3, Vec3)>) -> (Held, Option<HeldDone>) {
+    pub(super) fn next(
+        self,
+        time: u32,
+        run: body::HeldRun,
+        keys: u32,
+        leg: Option<(super::path::Waypoint, super::path::Waypoint)>,
+    ) -> (Held, Option<HeldDone>) {
         let noted = |hold: Hold, end| (hold.ticks >= HELD_NOTE_TICKS).then_some(HeldDone { hold, end });
         let (state, done) = match self {
             Held::Holding(hold) if time > hold.last + HELD_BREAK_MS => (Held::Free, noted(hold, HeldEnd::Break)),
@@ -690,10 +696,10 @@ impl Held {
 
 /// [held watch] The log line of a hold of [`HELD_NOTE_TICKS`]+ ticks (`nav: held ...`) and the bench's count ([`held_counts`]).
 /// Decides nothing.
-pub(super) fn held_watch(bot: &mut Bot, time: u32) {
+pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let leg = bot.route.as_ref().and_then(|(route, _)| {
         let leg = route.segment();
-        Some((route.points().get(leg)?.at, route.points().get(leg + 1)?.at))
+        Some((*route.points().get(leg)?, *route.points().get(leg + 1)?))
     });
     let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg);
     bot.held = held;
@@ -707,10 +713,11 @@ pub(super) fn held_watch(bot: &mut Bot, time: u32) {
         || ", no route".to_owned(),
         |(from, next)| {
             format!(
-                ", the route's next point {} {:.1} m off (leg from {})",
-                super::nav_log::at(next),
-                hold.at.distance_xz(next),
-                super::nav_log::at(from)
+                ", the route's next point {} {:.1} m off (leg from {}, {})",
+                super::nav_log::at(next.at),
+                hold.at.distance_xz(next.at),
+                super::nav_log::at(from.at),
+                held_leg_text(grid, &from, &next)
             )
         },
     );
@@ -727,6 +734,28 @@ pub(super) fn held_watch(bot: &mut Bot, time: u32) {
         hold.keys
     );
     bot.nav_log.push(super::nav_log::Kind::Held, hold.since, line);
+}
+
+/// [held watch] The leg a hold was on, for its line: the floors at its ends and how it is taken. A route jump by the press the route
+/// stores (`path::Leap`: a gap press from rest `Slow(k)` or at the walk cap, its lead; a sprint gap; a ledge); a single grid link
+/// by its kind (an off-mesh one with the grid's press, a sprint climb's `Climb` among them); a walk over several floors as such.
+fn held_leg_text(grid: &mapdata::WalkGrid, from: &super::path::Waypoint, next: &super::path::Waypoint) -> String {
+    use super::path::{GapPress, Leap, WalkPress};
+    let (a, b) = (from.node, next.node);
+    match next.jump {
+        Some(Leap::Gap(GapPress { lead, walk: WalkPress::Slow(k), .. })) => format!("jump {a}->{b} gap Slow({k}) lead {:.2}", lead.metres()),
+        Some(Leap::Gap(GapPress { lead, walk: WalkPress::Cap, .. })) => format!("jump {a}->{b} gap Cap lead {:.2}", lead.metres()),
+        Some(Leap::SprintGap(_)) => format!("jump {a}->{b} sprint gap"),
+        Some(Leap::Ledge) => format!("jump {a}->{b} ledge"),
+        Some(Leap::SprintLedge) => format!("jump {a}->{b} sprint ledge"),
+        None => match grid.links(a).find(|&(to, _)| to == b).map(|(_, kind)| kind) {
+            Some(kind) if kind.is_off_mesh() => {
+                format!("link {a}->{b} {kind:?} press {:?}", grid.off_link(a, b).map(|link| link.press))
+            }
+            Some(kind) => format!("link {a}->{b} {kind:?}"),
+            None => format!("walk leg {a}->{b}"),
+        },
+    }
 }
 
 /// [held watch] The bench's counts of the holds of [`HELD_NOTE_TICKS`]+ ticks: by length (4-5, 6-7, 8-11, 12-19, 20-39, 40+ ticks)
@@ -766,12 +795,31 @@ mod held_tests {
         body::HeldRun { ticks, feet: (ticks > 0).then_some(at) }
     }
 
+    /// [held watch] The line names the leg's link: a route jump by its stored press, a single grid link by its kind, a walk over
+    /// several floors as such.
+    #[test]
+    fn the_held_line_names_the_legs_link() {
+        use super::super::path::{GapPress, Leap, PressAim, WalkPress, Waypoint};
+        use crate::v026g::bots::body::tests::floor;
+        let triangles: Vec<mapdata::Triangle> = floor(0.0, 0.0, 4.0, 4.0, 0.0).to_vec();
+        let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 4.0, 4.0], 0.25, mapdata::Body::default());
+        let a = grid.locate(Vec3::new(1.0, 0.0, 1.0), 0.5).unwrap();
+        let (b, kind) = grid.links(a).next().unwrap();
+        let far = grid.locate(Vec3::new(3.0, 0.0, 3.0), 0.5).unwrap();
+        let p = |node, jump| Waypoint { at: grid.position(node), node, jump, low: false };
+        let slow = Leap::Gap(GapPress { lead: mapdata::PressLead::from_metres(0.3), walk: WalkPress::Slow(2), share: mapdata::Share::UNFLOWN, aim: PressAim::STRAIGHT, way: None });
+        assert_eq!(held_leg_text(&grid, &p(a, None), &p(b, Some(slow))), format!("jump {a}->{b} gap Slow(2) lead 0.30"));
+        assert_eq!(held_leg_text(&grid, &p(a, None), &p(b, None)), format!("link {a}->{b} {kind:?}"));
+        assert_eq!(held_leg_text(&grid, &p(a, None), &p(far, None)), format!("walk leg {a}->{far}"));
+    }
+
     /// [held watch] A hold of 4+ ticks is noted when it ends: moved on with the same keys, the keys changed, or a break; one of
     /// 3 ticks is not; its first tick and its length are the reckoning's.
     #[test]
     fn a_hold_is_noted_when_it_ends() {
         let at = Vec3::new(-65.9, 19.7, -0.2);
-        let leg = Some((Vec3::new(-64.0, 19.7, 1.0), Vec3::new(-66.0, 19.4, -0.5)));
+        let corner = |at: Vec3| super::super::path::Waypoint { at, node: 0, jump: None, low: false };
+        let leg = Some((corner(Vec3::new(-64.0, 19.7, 1.0)), corner(Vec3::new(-66.0, 19.4, -0.5))));
         let (fw, side) = (key::FORWARD, key::FORWARD | key::LEFT);
         let mut held = Held::Free;
         for (k, t) in (1_000..).step_by(50).take(6).enumerate() {

@@ -328,6 +328,24 @@ pub struct GridTuning {
     /// step equals the exe's on 265 of 276 rim steps there, against 83 of 276 on the walker triangles with the Bullet caster), not
     /// the walker triangles. Not a build input: the grids and their key are the same either way. On (a correctness fix, `KEPT_RIGHT`).
     pub walker_shapes: bool,
+    /// [nav-pocket (a)] Whether the maps' walk grids count a pocket's exit toward its way out only where a client press flown from
+    /// its take-off (every press the rim jumps fly, on the game's shapes) comes to rest on a floor out of the pocket with 0.2 m
+    /// of landing leads through it (`mapdata::Body::exits_flown`, `mapdata::grid::narrow`). A pocket with none is shut, and no
+    /// route is planned into it. Mamayev Kurgan day 2's pocket (93.0, 32.3, 144.2): its one exit, a 0.59 m standing jump, is
+    /// VERIFIED impossible in the exe's tick (rig_real_v3 on the game's capture: rock over the take-off stops the jump after
+    /// 9 cm), and four bots of the owner's 2026-11-28 test were routed down its 2.1 m drop and stood 70-112 s before the
+    /// self-kill. Client-proven: ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's (see `gap_links`).
+    pub exits_flown: bool,
+    /// [nav-pocket (b)] Whether the maps' walk grids fly again each jump link whose stored press lands with a lead window
+    /// under 0.2 m (the motor presses only inside a run of three landing steps, `press_plan::MIN_RUN`), give it the best press
+    /// that has one, and cut it where none has (`mapdata::Body::jump_window_cut`); on the owner's 2026-11-28 grids the
+    /// forecast's tries on such links landed 2 of 57 times, on the others 100 of 308. OFF until the builder's flyer finds the
+    /// exe's window where the exe lands such a link (level_06 day 2 (89.90, 42.70, 66.88) and (120.15, 30.53, 95.38): the exe lands
+    /// standing presses from 0.1 to 0.3 m, the flyer only at 0.2 m) and no cut link is one humans cross (65 of 13,645 on the
+    /// owner's 2026-11-28 grids). Vector Laboratory's 1.57 m ledge:
+    /// 1 press of 41 lands in the exe's tick, 5 cm either way none; the bots spent 28 tries on its six links and pressed none.
+    /// A grid is the map's (see `gap_links`).
+    pub jump_window_cut: bool,
 }
 
 /// [A333] How near a wall the client's body stands, metres: its standing cylinder's radius 0.38 (the stand capsule's 0.76 m
@@ -386,6 +404,8 @@ impl Default for GridTuning {
             wall_clear_pull: false,
             pull_walk: true,
             walker_shapes: true,
+            exits_flown: true,
+            jump_window_cut: false,
         }
     }
 }
@@ -449,6 +469,8 @@ impl GridTuning {
             share0_drop: self.share0_drop,
             rim_walk_on: self.rim_walk_on,
             walk_gait: self.walk_gait,
+            exits_flown: self.exits_flown,
+            jump_window_cut: self.jump_window_cut,
             ..body
         }
     }
