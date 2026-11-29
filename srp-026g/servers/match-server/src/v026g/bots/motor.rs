@@ -1270,6 +1270,9 @@ pub trait PressFlyer {
     fn chain(&mut self, from: &Estimate, keys: u32, ticks: u32) -> Option<Vec<Estimate>>;
     /// The press `plan` from `from` (`body::press_forecast`); none when the poll's forecast is taken.
     fn fly(&mut self, from: &Estimate, plan: &super::body::PressPlan) -> Option<PressOutcome>;
+    /// [take-off rest] `keys` held with no turn for `held` ticks from `from`, then none until the body is at rest
+    /// (`body::press_tap`): the rest; none when the poll's forecast is taken.
+    fn tap(&mut self, from: &Estimate, keys: u32, held: u32) -> Option<Estimate>;
     /// What the match learned of the link from `take_off` to `landing` at the walk cap `cap` m/s (`body::PressLearned`).
     fn learned(&self, take_off: Vec3, landing: Vec3, cap: f32) -> LinkLearned;
     /// Learns of it.
@@ -1291,6 +1294,8 @@ enum CastKeys {
     Stand,
     /// No key and no turn: at rest, facing the way, while its rest is asked (the ask's chain starts from this very body).
     Hold,
+    /// [take-off rest] These move keys and no turn: a tap from rest toward the link's take-off rest ([`CastState::Placing`]).
+    Tap(u32),
 }
 
 /// [press forecast] Why a forecast press did not press ([`Motor::cast_tick`]), for the nav line and the counts.
@@ -1336,6 +1341,11 @@ enum CastState {
     Planned(Plan),
     /// No press from the moving pass: no key until the body is at rest.
     Stopping,
+    /// [take-off rest] At rest off a take-off rest ([`CastLink::rest_at`]): `keys` held up to the motor's tick `until`, then
+    /// no key to the next rest ([`Self::Stopping`]), which is asked or tapped again.
+    Placing { keys: u32, until: u32 },
+    /// [take-off rest] At rest off the take-off rest: a tap's length forecast, one a poll ([`Sizing`]).
+    Sizing(Sizing),
     /// At rest: its steps flown ([`Ask::Rest`]), no key meanwhile.
     Asking(Plan),
     /// [S108] At "rest" on a floor the client's walker slides the body along with no key and no speed (the level_05 gap at
@@ -1384,6 +1394,115 @@ impl Hold {
 /// bot takes: 14 ticks, 0.7 s, within the try's [`PLAN_DEADLINE_S`].
 const CREEP_HOLD_TICKS: u32 = 2 * (super::press_plan::REST_STEPS_MAX + 2);
 
+/// [take-off rest] Where a rest is asked from against its link's take-off rest ([`CastLink::rest_place`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RestPlace {
+    /// The link has none, or the try's first rest: asked where the body came to rest, as before.
+    Unplaced,
+    /// Within [`TAKEOFF_REST_WINDOW_M`] of it along the line and [`TAKEOFF_SIDE_M`] of the line.
+    OnTakeOff,
+    /// Off it: no tap brought it nearer, or the try's taps are spent.
+    Off,
+}
+
+/// [take-off rest] What a rest needs before its ask ([`takeoff_need`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TakeOffNeed {
+    /// Asked here.
+    Ask(RestPlace),
+    /// Moved by a tap of `keys` (one move key) toward the take-off rest `at`, its length sized first ([`Sizing`]).
+    Move { keys: u32, at: f32 },
+}
+
+/// [take-off rest] The rest at `feet` against the take-off rest `at` (m before the take-off; none: the link has no more): asked
+/// where it is when it is on it, when there is none, or after [`TAKEOFF_TAPS_MAX`] taps; else moved by a tap: a side key onto
+/// the line first (the walk-up is flown along it), then forward or back along it.
+fn takeoff_need(link: &CastLink, feet: Vec3, taps: u32, at: Option<f32>) -> TakeOffNeed {
+    let Some(at) = at else {
+        return TakeOffNeed::Ask(RestPlace::Unplaced);
+    };
+    match link.rest_place(feet, Some(at)) {
+        RestPlace::OnTakeOff => return TakeOffNeed::Ask(RestPlace::OnTakeOff),
+        _ if taps >= TAKEOFF_TAPS_MAX => return TakeOffNeed::Ask(RestPlace::Off),
+        _ => {}
+    }
+    let side = link.side_of(feet);
+    let keys = if side.abs() > TAKEOFF_SIDE_M {
+        if side > 0.0 { key::RIGHT } else { key::LEFT }
+    } else if link.before(feet) > at {
+        key::FORWARD
+    } else {
+        key::BACK
+    };
+    TakeOffNeed::Move { keys, at }
+}
+
+/// [take-off rest] A tap's length sized by the reckoning's own forecast ([`PressFlyer::tap`]: `keys` held `held` ticks from the
+/// rest, then let go to its next rest), one length a poll from 1 tick up: the client's walker carries the body on after the key
+/// goes farther than [`let_go_travel_m`] says (the rev-75 Vector Laboratory climb on the port: a 5-tick tap the formula put
+/// 0.48 m on went 0.87 m), so the length is the forecast's. `best`: the length so far whose rest is nearest the take-off rest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Sizing {
+    keys: u32,
+    /// The take-off rest it sizes for, m before the take-off.
+    at: f32,
+    held: u32,
+    best: Option<(u32, Vec3)>,
+}
+
+/// [take-off rest] What a length's forecast rest says ([`Sizing::step`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SizeStep {
+    /// A longer tap to forecast next.
+    Longer(Sizing),
+    /// The tap: held this many ticks, its forecast rest `to`.
+    Tap { held: u32, to: Vec3 },
+    /// No length brings the rest nearer: the nearest forecast, `held` ticks and its rest.
+    None { held: u32, to: Vec3 },
+}
+
+impl Sizing {
+    fn new(keys: u32, at: f32) -> Self {
+        Self { keys, at, held: 1, best: None }
+    }
+
+    /// The rest `rest` of this length, from the rest `feet`: a longer length is forecast while the rests come nearer and none has
+    /// passed the take-off rest (a longer tap goes farther), up to [`TAKEOFF_TAP_TICKS_MAX`]; then the nearest, if nearer than
+    /// `feet`.
+    fn step(self, link: &CastLink, feet: Vec3, rest: Vec3) -> SizeStep {
+        let off = |p: Vec3| link.takeoff_off(self.keys, p, self.at);
+        let worse = self.best.is_some_and(|(_, best)| off(rest).abs() > off(best).abs());
+        let best = match self.best {
+            Some(best) if worse => best,
+            _ => (self.held, rest),
+        };
+        let passed = off(rest) == 0.0 || off(rest).signum() != off(feet).signum();
+        if !passed && !worse && self.held < TAKEOFF_TAP_TICKS_MAX {
+            return SizeStep::Longer(Self { held: self.held + 1, best: Some(best), ..self });
+        }
+        if off(best.1).abs() < off(feet).abs() { SizeStep::Tap { held: best.0, to: best.1 } } else { SizeStep::None { held: best.0, to: best.1 } }
+    }
+}
+
+/// [take-off rest] A try's first rest, asked where the body came to it: counted as on the take-off rest when it is on the first.
+fn first_ask(link: &CastLink, feet: Vec3) -> TakeOffNeed {
+    TakeOffNeed::Ask(match link.rest_place(feet, link.rest_at(1)) {
+        RestPlace::OnTakeOff => RestPlace::OnTakeOff,
+        RestPlace::Off | RestPlace::Unplaced => RestPlace::Unplaced,
+    })
+}
+
+/// [take-off rest] A move key's name for the nav line.
+fn key_name(keys: u32) -> &'static str {
+    match keys {
+        key::FORWARD => "forward",
+        key::BACK => "back",
+        key::LEFT => "left",
+        key::RIGHT => "right",
+        _ => "keys",
+    }
+}
+
 /// [press forecast, S108] Whether the body left `expected` (the ask's first body) by creeping: no key held, no speed and the same
 /// yaw on both, on the ground; only the feet moved.
 fn creeps(now: &Estimate, expected: &Estimate) -> bool {
@@ -1408,6 +1527,10 @@ struct PressCast {
     why: Option<CastWhy>,
     /// The rests asked at this link (a rest asked is not asked again: [`CastWhy::RestAgain`]).
     rests: Vec<Vec3>,
+    /// [take-off rest] This try's taps toward the take-off rest ([`TAKEOFF_TAPS_MAX`]).
+    taps: u32,
+    /// [take-off rest] This try's rests asked: the first where the body came to rest, a later one on the take-off rest.
+    asks: u32,
     /// This try's plans so far, for its nav line ([`Self::note`]).
     notes: String,
 }
@@ -1518,6 +1641,27 @@ struct CastLink {
     may_press: bool,
     /// What the keys do after the landing step: let go where the landing is held ([`Ahead::let_go`]).
     after: super::body::AfterLanding,
+    /// [take-off rest] The take-off rests a try's later rests are brought to before they are asked (the first found no press where
+    /// the body came to rest), m before the take-off along the line, in their order ([`Self::rest_at`]); none for a link the
+    /// forecast does not press from rest.
+    takeoff: Option<TakeOffRests>,
+}
+
+/// [take-off rest] A link's take-off rests ([`CastLink::takeoff`]): the link's own first (a rest of this match that got up, else
+/// a slow press's own rest, its run-up point: the plain ledge's stand at [`LEDGE_STAND_LEAD_M`], else [`TAKEOFF_REST_M`] for a
+/// press flown at the cap), then the take-off itself ([`TAKEOFF_REST_M`]) when that is off the first. The rev-75 Vector
+/// Laboratory 1.12 m climb: its standing press is flown at 0.40 m and lands there in the builder, while the forecast lands it
+/// only from 0.00 m and the exe from 0 and 0.2 m (the exe check of its jump links).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TakeOffRests {
+    first: f32,
+    then: Option<f32>,
+}
+
+impl TakeOffRests {
+    fn of(first: f32) -> Self {
+        Self { first, then: ((first - TAKEOFF_REST_M).abs() > TAKEOFF_REST_WINDOW_M).then_some(TAKEOFF_REST_M) }
+    }
 }
 
 impl CastLink {
@@ -1541,6 +1685,39 @@ impl CastLink {
         } else {
             (CastGait::Walk, walk_zone, cap)
         }
+    }
+
+    /// [take-off rest] The take-off rest the try's ask after its `asks`-th is brought to: the first after the first ask, the second
+    /// after the second; none past them (or for a link with none).
+    fn rest_at(&self, asks: u32) -> Option<f32> {
+        match (self.takeoff, asks) {
+            (Some(rests), 1) => Some(rests.first),
+            (Some(rests), 2) => rests.then,
+            _ => None,
+        }
+    }
+
+    /// [take-off rest] Where the feet `p` are against the take-off rest `at` ([`Self::rest_at`]).
+    fn rest_place(&self, p: Vec3, at: Option<f32>) -> RestPlace {
+        match at {
+            None => RestPlace::Unplaced,
+            Some(at) if (self.before(p) - at).abs() <= TAKEOFF_REST_WINDOW_M && self.side_of(p).abs() <= TAKEOFF_SIDE_M => {
+                RestPlace::OnTakeOff
+            }
+            Some(_) => RestPlace::Off,
+        }
+    }
+
+    /// [take-off rest] How far `p` is off the take-off rest on the axis a tap of `keys` moves it on, signed: to the left of the
+    /// line for a side key, before the rest along it for forward or back.
+    fn takeoff_off(&self, keys: u32, p: Vec3, at: f32) -> f32 {
+        if keys & (key::LEFT | key::RIGHT) != 0 { self.side_of(p) } else { self.before(p) - at }
+    }
+
+    /// [take-off rest] How far `p` is to the left of the press's line (facing its way), m; negative to the right.
+    fn side_of(&self, p: Vec3) -> f32 {
+        let left = super::kin::to_world([0.0, 1.0], yaw_of(self.way));
+        (p.x - self.line_from.x) * left[0] + (p.z - self.line_from.z) * left[1]
     }
 
     /// The ticks a moving chain from `before` m out plays: to the zone's near end at the pass's pace, and the 6-step blend's more for
@@ -1587,6 +1764,22 @@ const CHAIN_TICKS_MAX: u32 = 24;
 const PLAN_DEADLINE_S: f32 = 2.0;
 /// [press forecast] A rest within this of one asked, m, is that rest again.
 const SAME_REST_M: f32 = 0.05;
+/// [take-off rest] A gap or rim link flown at the walk cap ([`WalkPress::Cap`]): a try's rest that found no press is brought to
+/// this far before its take-off along the press's line and asked again, m: the middle of the exe's standing presses that land.
+/// The rev-75 local test of 2026-11-28 (rig_real_v3 on the game's own collision capture, exe = port on 74 of 75 presses): the
+/// standing press lands at both 0 and 0.2 m before the take-off on 5 of the 9 climbs and at one of the two on 3 more (0.2 m only
+/// on 2, 0 m only on 1); the bots had asked from rests 0.22-0.60 m before it, 0.07-0.13 m past it, or beside its line.
+const TAKEOFF_REST_M: f32 = 0.1;
+/// [take-off rest] A rest within this of its take-off rest along the line, m, is on it: 0-0.2 m before the take-off of a link
+/// flown at the cap, the exe's standing window above.
+const TAKEOFF_REST_WINDOW_M: f32 = 0.1;
+/// [take-off rest] … and within this of the line to a side, m (the exe's presses are flown on the line; the rev-75 rest 0.46 m
+/// beside Vector Laboratory's 1.12 m ledge flew `SLLSLL`).
+const TAKEOFF_SIDE_M: f32 = 0.1;
+/// [take-off rest] The most taps a try makes to bring its rest there; then it is asked where it is.
+const TAKEOFF_TAPS_MAX: u32 = 4;
+/// [take-off rest] The most ticks a tap holds its key: the longest length [`Sizing`] forecasts.
+const TAKEOFF_TAP_TICKS_MAX: u32 = 6;
 
 /// [spot suite] TEST ONLY: what held a route jump's press at the last tick [`Motor::jump_key`] did not press (the first of its
 /// tests that refused, in its order), for the suite's notes ([`Motor::bench_link_text`]). Decides nothing.
@@ -2906,7 +3099,7 @@ impl Motor {
         };
         // [press forecast] Turning to the line's way, then held: a locked plan's chain has no turn.
         let heading = match jump.and_then(|jump| jump.cast.map(|cast| (cast, jump.way))) {
-            Some((CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold, _)) => pose.yaw,
+            Some((CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold | CastKeys::Tap(_), _)) => pose.yaw,
             // On the line (within [`LOCK_SIDE_M`]) the view turns to its way for the lock; off it the walk steers onto it (the aim).
             Some((CastKeys::Line(_), way)) if jump.is_some_and(|jump| jump.side <= LOCK_SIDE_M) => yaw_of(way),
             Some((CastKeys::Stand, way)) => yaw_of(way),
@@ -3022,6 +3215,11 @@ impl Motor {
                 Some(CastKeys::Stand | CastKeys::Hold) => {
                     self.sprinting = false;
                     keys = 0;
+                }
+                // [take-off rest] A tap's move key alone: no jump, no sprint ([`CastState::Placing`]).
+                Some(CastKeys::Tap(tap)) => {
+                    self.sprinting = false;
+                    keys = tap;
                 }
                 Some(CastKeys::Line(CastGait::Sprint)) if keys & key::FORWARD != 0 => {
                     self.sprinting = true;
@@ -4021,6 +4219,15 @@ impl Motor {
                     in_the_air,
                     may_press: !pose.no_jump && !self.carrying && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S)),
                     after: if let_go { super::body::AfterLanding::Hold } else { super::body::AfterLanding::WalkOn },
+                    takeoff: match leap {
+                        Leap::Gap(GapPress { walk: WalkPress::Cap, .. }) => Some(TAKEOFF_REST_M),
+                        Leap::Gap(GapPress { lead, walk: WalkPress::Slow(steps), .. }) => {
+                            Some(lead.metres() + mapdata::controller::jump::blend_steps_m(cap, steps))
+                        }
+                        // Not pressed by the forecast (`flyer` above: gap and rim links alone, not sprinting).
+                        Leap::Ledge | Leap::SprintLedge | Leap::SprintGap(_) => None,
+                    }
+                    .map(|own| TakeOffRests::of(learned.rest_lead.unwrap_or(own))),
                 };
                 Some(self.cast_tick(&mut jump, &link, pose, flyer))
             }
@@ -4290,6 +4497,8 @@ impl Motor {
                 state: CastState::Approach,
                 why: None,
                 rests: Vec::new(),
+                taps: 0,
+                asks: 0,
                 notes: String::new(),
             },
         };
@@ -4298,6 +4507,8 @@ impl Motor {
             cast.since = None;
             cast.state = CastState::Approach;
             cast.why = None;
+            cast.taps = 0;
+            cast.asks = 0;
             cast.notes.clear();
         }
         let keys = self.cast_step(&mut cast, jump, link, pose, &body, flyer);
@@ -4381,23 +4592,75 @@ impl Motor {
             CastState::Planned(plan) => self.cast_planned(cast, link, body, plan, flyer, bail),
             // At rest: the stop blend's last step leaves no speed (a body still creeping would leave the chain's first place).
             CastState::Stopping if speed > super::press_plan::SAME_VELOCITY_MS => (CastState::Stopping, CastKeys::Stand),
-            CastState::Stopping if cast.rests.iter().any(|rest| rest.distance_xz(body.feet) < SAME_REST_M) => {
-                self.cast_spend(cast, jump, link, body, CastWhy::RestAgain);
-                (CastState::Approach, CastKeys::Approach)
-            }
             // At rest: turned to the way first, so the walk-up goes along the line (the ask flies the body as it faces).
             CastState::Stopping if wrap(yaw_of(link.way) - pose.yaw).abs() > LOCK_YAW_RAD => (CastState::Stopping, CastKeys::Stand),
-            CastState::Stopping => match flyer.chain(body, key::FORWARD, super::press_plan::REST_STEPS_MAX) {
-                None => (CastState::Stopping, CastKeys::Stand),
-                Some(chain) => match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)) {
-                    Some(plan) => {
-                        press_casts::count(press_casts::Slot::RestAsk);
-                        press_casts::chained();
-                        (CastState::Asking(plan), CastKeys::Hold)
-                    }
+            // [take-off rest] The try's first rest is asked where the body came to it, as before; a later one (the first found no
+            // press, [`Self::rest_found_none`]) is tapped onto the link's take-off rest first, and asked there.
+            CastState::Stopping => match if cast.asks == 0 { first_ask(link, body.feet) } else { takeoff_need(link, body.feet, cast.taps, link.rest_at(cast.asks)) } {
+                TakeOffNeed::Ask(_) if cast.rests.iter().any(|rest| rest.distance_xz(body.feet) < SAME_REST_M) => {
+                    self.cast_spend(cast, jump, link, body, CastWhy::RestAgain);
+                    (CastState::Approach, CastKeys::Approach)
+                }
+                TakeOffNeed::Move { keys, at } => (CastState::Sizing(Sizing::new(keys, at)), CastKeys::Stand),
+                TakeOffNeed::Ask(place) => match flyer.chain(body, key::FORWARD, super::press_plan::REST_STEPS_MAX) {
                     None => (CastState::Stopping, CastKeys::Stand),
+                    Some(chain) => match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)) {
+                        Some(plan) => {
+                            press_casts::count(press_casts::Slot::RestAsk);
+                            press_casts::chained();
+                            cast.asks += 1;
+                            match place {
+                                RestPlace::OnTakeOff => takeoff_rests::count(takeoff_rests::Slot::AskedOn),
+                                RestPlace::Off => takeoff_rests::count(takeoff_rests::Slot::AskedOff),
+                                RestPlace::Unplaced => {}
+                            }
+                            (CastState::Asking(plan), CastKeys::Hold)
+                        }
+                        None => (CastState::Stopping, CastKeys::Stand),
+                    },
                 },
             },
+            // [take-off rest] A tap's length sized at rest, one forecast a poll; a body that moves meanwhile comes to rest again.
+            CastState::Sizing(_) if speed > super::press_plan::SAME_VELOCITY_MS => (CastState::Stopping, CastKeys::Stand),
+            CastState::Sizing(sizing) => match flyer.tap(body, sizing.keys, sizing.held) {
+                None => (CastState::Sizing(sizing), CastKeys::Stand),
+                Some(rest) => {
+                    press_casts::chained();
+                    match sizing.step(link, body.feet, rest.feet) {
+                        SizeStep::Longer(next) => (CastState::Sizing(next), CastKeys::Stand),
+                        SizeStep::Tap { held, to } => {
+                            cast.taps += 1;
+                            takeoff_rests::count(takeoff_rests::Slot::Taps);
+                            cast.note(&format!(
+                                "take-off rest: tap {} of {} {} for {held} ticks from {before:.2} m out, {:.2} m beside the line, to {:.2} m out, {:.2} m beside (the rest at {:.2} m)",
+                                cast.taps,
+                                TAKEOFF_TAPS_MAX,
+                                key_name(sizing.keys),
+                                link.side_of(body.feet),
+                                link.before(to),
+                                link.side_of(to),
+                                sizing.at
+                            ));
+                            // [try deadline] A tap starts it again, as an arrival at the lock: the taps are bounded ([`TAKEOFF_TAPS_MAX`]).
+                            cast.since = Some(self.clock);
+                            (CastState::Placing { keys: sizing.keys, until: self.clock + held }, CastKeys::Tap(sizing.keys))
+                        }
+                        SizeStep::None { held, to } => {
+                            cast.note(&format!(
+                                "take-off rest: no {} tap brings the rest at {before:.2} m out, {:.2} m beside the line nearer (the nearest: {held} ticks to {:.2} m out, {:.2} m beside)",
+                                key_name(sizing.keys),
+                                link.side_of(body.feet),
+                                link.before(to),
+                                link.side_of(to)
+                            ));
+                            cast.taps = TAKEOFF_TAPS_MAX;
+                            (CastState::Stopping, CastKeys::Stand)
+                        }
+                    }
+                }
+            },
+            CastState::Placing { keys, until } if self.clock < until => (CastState::Placing { keys, until }, CastKeys::Tap(keys)),
+            CastState::Placing { .. } => (CastState::Stopping, CastKeys::Stand),
             CastState::Asking(plan) if !same_body(body, plan.at(0)) && creeps(body, plan.at(0)) => {
                 press_casts::count(press_casts::Slot::Creeps);
                 cast.note(&format!(
@@ -4429,8 +4692,12 @@ impl Motor {
                             }
                             cast.note(&format!("rest at ({:.2}, {:.2}, {:.2}), {:.2} m out: steps {}", body.feet.x, body.feet.y, body.feet.z, before, plan.text()));
                             cast.rests.push(body.feet);
-                            self.cast_spend(cast, jump, link, body, CastWhy::NoPressFromRest { flown, longest });
-                            (CastState::Approach, CastKeys::Approach)
+                            if Self::rest_found_none(cast, link, body.feet) {
+                                (CastState::Stopping, CastKeys::Stand)
+                            } else {
+                                self.cast_spend(cast, jump, link, body, CastWhy::NoPressFromRest { flown, longest });
+                                (CastState::Approach, CastKeys::Approach)
+                            }
                         }
                     }
                 }
@@ -4438,6 +4705,22 @@ impl Motor {
         };
         cast.state = state;
         keys
+    }
+
+    /// [take-off rest] The try's rest ask at `feet` found no press: whether the try goes on to the link's next take-off rest
+    /// ([`CastLink::rest_at`]) instead of being spent: there is one, the rest is off it, and the try has taps left. The rest
+    /// asked is kept ([`CastWhy::RestAgain`] if a tap brings it nowhere).
+    fn rest_found_none(cast: &mut PressCast, link: &CastLink, feet: Vec3) -> bool {
+        let next = link.rest_at(cast.asks);
+        let on = cast.taps < TAKEOFF_TAPS_MAX && next.is_some() && link.rest_place(feet, next) == RestPlace::Off;
+        if let Some(at) = next.filter(|_| on) {
+            takeoff_rests::count(takeoff_rests::Slot::ToTakeOff);
+            cast.note(&format!(
+                "take-off rest: no press where it came to rest, {:.2} m out: to the take-off rest at {at:.2} m",
+                link.before(feet)
+            ));
+        }
+        on
     }
 
     /// [press forecast, S108] A creeping rest's tick ([`Creep`]): the hold chained, the walk-up from its end chained and flown while
@@ -4469,6 +4752,7 @@ impl Motor {
                 Some(chain) => match Plan::new(hold.end_tick(), Ask::Rest, press_casts::chained_with(chain), |p| link.before(p)) {
                     Some(plan) => {
                         press_casts::count(press_casts::Slot::RestAsk);
+                        cast.asks += 1;
                         held(Creep::Asking(hold, plan))
                     }
                     None => (CastState::Stopping, CastKeys::Stand),
@@ -4504,8 +4788,12 @@ impl Motor {
                         }
                         cast.note(&rest(&plan));
                         cast.rests.push(end.feet);
-                        self.cast_spend(cast, jump, link, body, CastWhy::NoPressFromRest { flown, longest });
-                        (CastState::Approach, CastKeys::Approach)
+                        if Self::rest_found_none(cast, link, end.feet) {
+                            (CastState::Stopping, CastKeys::Stand)
+                        } else {
+                            self.cast_spend(cast, jump, link, body, CastWhy::NoPressFromRest { flown, longest });
+                            (CastState::Approach, CastKeys::Approach)
+                        }
                     }
                 }
             }
@@ -4545,6 +4833,17 @@ impl Motor {
                 press_casts::count(press_casts::Slot::Pressed);
                 if gait == CastGait::Sprint {
                     press_casts::count(press_casts::Slot::SprintPressed);
+                }
+                if rest {
+                    if cast.asks >= 2 && link.rest_place(plan.at(0).feet, link.rest_at(cast.asks - 1)) == RestPlace::OnTakeOff {
+                        takeoff_rests::count(takeoff_rests::Slot::PressedOn);
+                        if cast.taps > 0 {
+                            takeoff_rests::count(takeoff_rests::Slot::PressedAfterTaps);
+                        }
+                    }
+                    if j == 0 {
+                        takeoff_rests::count(takeoff_rests::Slot::Standing);
+                    }
                 }
                 let forecast = match plan.outcome(j) {
                     Some(PressOutcome::Lands { rest }) => Some(rest),
@@ -6235,6 +6534,55 @@ pub mod press_waits {
 }
 
 /// [press forecast] The forecast presses' events ([`Feel::press_forecast`], `Motor::cast_tick`): decide nothing.
+/// [take-off rest] The rests brought onto a jump link's take-off before their ask ([`super::CastLink::takeoff`]), since the last
+/// match end: the match-end nav line ([`take_match_line`]) and the bench's.
+pub mod takeoff_rests {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Slot {
+        /// A try's first rest (off the take-off rest) found no press: on to the take-off rest.
+        ToTakeOff,
+        /// A tap toward the take-off rest.
+        Taps,
+        /// A rest asked on the take-off rest.
+        AskedOn,
+        /// A later rest asked off it (no tap brought it nearer, or the taps spent).
+        AskedOff,
+        /// A press from a rest on the take-off rest.
+        PressedOn,
+        /// … of them, from a rest that taps brought there.
+        PressedAfterTaps,
+        /// A press from rest by the standing rule (step 0, [`super::super::press_plan::Plan::decide`]).
+        Standing,
+    }
+
+    pub const SLOTS: [Slot; 7] =
+        [Slot::ToTakeOff, Slot::Taps, Slot::AskedOn, Slot::AskedOff, Slot::PressedOn, Slot::PressedAfterTaps, Slot::Standing];
+
+    static MATCH: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+    static ALL: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+
+    pub fn count(slot: Slot) {
+        MATCH[slot as usize].fetch_add(1, Ordering::Relaxed);
+        ALL[slot as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Since the process started (the bench's lines).
+    pub fn get(slot: Slot) -> u64 {
+        ALL[slot as usize].load(Ordering::Relaxed)
+    }
+
+    /// The match-end nav line's text, and the counts since the last match end set to zero.
+    pub fn take_match_line() -> String {
+        let n: Vec<u64> = SLOTS.iter().map(|&slot| MATCH[slot as usize].swap(0, Ordering::Relaxed)).collect();
+        format!(
+            "take-off rests since the last match end (every match on this server): first rests with no press sent on to the take-off rest {}, taps {}, rests asked on the take-off {} and off it {}, presses from rest on the take-off {} ({} after taps: tries the first rest would have spent), standing presses from rest {}",
+            n[0], n[1], n[2], n[3], n[4], n[5], n[6]
+        )
+    }
+}
+
 pub mod press_casts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10227,6 +10575,8 @@ mod tests {
         sprints: bool,
         /// [sprint pass] The client's sprint refusal on the walk's pose ([`Pose::sprint_block`]).
         block: Option<SprintBlock>,
+        /// [take-off rest] Whether the back key is played (the blend's sixth a step backwards along the yaw); else it is dropped.
+        back: bool,
     }
 
     fn stub_step(at: &Estimate, keys: u32, turn: f32) -> Estimate {
@@ -10257,12 +10607,12 @@ mod tests {
             let yaw = yaw_of([1.0, 0.0]);
             let [fx, fz] = super::super::kin::forward(yaw);
             let body = Estimate { velocity: [fx * speed, fz * speed], keys: if speed > 0.0 { key::FORWARD } else { 0 }, ..Estimate::at_rest(Vec3::new(x, 0.0, 0.0), yaw) };
-            Self { body, lands, free: true, busy: |_| false, poll: 0, chains: 0, flights: 0, learned: Default::default(), creep: 0.0, sprints: false, block: None }
+            Self { body, lands, free: true, busy: |_| false, poll: 0, chains: 0, flights: 0, learned: Default::default(), creep: 0.0, sprints: false, block: None, back: false }
         }
 
         /// [`stub_step`] and the creep of a body at rest with no key.
         fn step(&self, at: &Estimate, keys: u32, turn: f32) -> Estimate {
-            let mut next = stub_step(at, keys, turn);
+            let mut next = if self.back { stub_back_step(at, keys, turn) } else { stub_step(at, keys, turn) };
             if keys & key::FORWARD == 0 && next.velocity == [0.0, 0.0] {
                 next.feet.x += self.creep;
             }
@@ -10304,6 +10654,24 @@ mod tests {
             self.learned.learn(take_off, landing, cap, learn);
         }
 
+        fn tap(&mut self, from: &Estimate, keys: u32, held: u32) -> Option<Estimate> {
+            if !self.take() {
+                return None;
+            }
+            self.chains += 1;
+            let mut at = *from;
+            for _ in 0..held {
+                at = self.step(&at, keys, 0.0);
+            }
+            for _ in 0..super::super::body::TAP_STOP_TICKS {
+                if at.velocity[0].hypot(at.velocity[1]) < super::super::press_plan::SAME_VELOCITY_MS {
+                    break;
+                }
+                at = self.step(&at, 0, 0.0);
+            }
+            Some(at)
+        }
+
         fn fly(&mut self, from: &Estimate, _plan: &super::super::body::PressPlan) -> Option<PressOutcome> {
             if !self.take() {
                 return None;
@@ -10331,6 +10699,27 @@ mod tests {
 
     /// [press forecast] Walks the motor on `route` with the stub's body for at most `ticks` ticks: the press's body (feet, speed),
     /// if any, and the walk's ends. `push` moves the body on the tick it names.
+    /// [take-off rest] [`stub_step`] with the speed signed along the yaw: forward and back blend toward the walk cap either way by a
+    /// sixth of it a step; with no key the speed falls to rest over six steps from the speed it was let go at (the client's blend,
+    /// [`let_go_travel_m`]'s), a sixth of that a step (kept in the stub body's `kick`, which nothing else reads here).
+    fn stub_back_step(at: &Estimate, keys: u32, turn: f32) -> Estimate {
+        let yaw = wrap(at.yaw + turn);
+        let cap = mapdata::controller::jump::WALK_CAP_MS;
+        let [fx, fz] = super::super::kin::forward(yaw);
+        let along = at.velocity[0] * fx + at.velocity[1] * fz;
+        let (along, fall) = match keys & (key::FORWARD | key::BACK) {
+            key::FORWARD => ((along + cap / 6.0).min(cap), 0.0),
+            key::BACK => ((along - cap / 6.0).max(-cap), 0.0),
+            _ => {
+                let fall = if at.kick > 0.0 { at.kick } else { along.abs() / 6.0 };
+                let next = along - along.signum() * fall.min(along.abs());
+                (next, if next.abs() < 1e-6 { 0.0 } else { fall })
+            }
+        };
+        let velocity = [fx * along, fz * along];
+        Estimate { time: at.time + 50, feet: at.feet + Vec3::new(velocity[0] * TICK_S, 0.0, velocity[1] * TICK_S), velocity, yaw, keys, kick: fall, ..*at }
+    }
+
     fn cast_walk<F: Fn(&Estimate) -> bool>(motor: &mut Motor, route: &mut Route, stub: &mut Stub<F>, ticks: u32, push: Option<(u32, Vec3)>) -> (Option<(Vec3, f32)>, Vec<Walked>) {
         let mut ends = Vec::new();
         for tick in 0..ticks {
@@ -10351,7 +10740,7 @@ mod tests {
             if decision.keys & key::JUMP != 0 {
                 return (Some((b.feet, speed)), ends);
             }
-            let played = if stub.sprints { key::FORWARD | key::SPRINT } else { key::FORWARD };
+            let played = if stub.sprints { key::FORWARD | key::SPRINT } else { key::FORWARD } | if stub.back { key::BACK } else { 0 };
             // The drive's lining rule after the motor (`drive_tick_inner`): the body plays what it lets through.
             stub.body = stub.step(&stub.body, motor.lined_keys(decision.keys) & played, decision.turn.0);
         }
@@ -10483,6 +10872,84 @@ mod tests {
         assert!((speed - 3.5 / 6.0).abs() < 1e-3 && (-2.0..=-0.4).contains(&feet.x), "pressed at {feet:?} {speed}");
         assert!(line.contains("pressed from rest at plan tick 1") && line.contains("with no key: asked from the end of a hold"), "{line}");
         assert!(line.contains("rest at the hold's end"), "{line}");
+    }
+
+    /// [take-off rest] [`cast_walk`] with the motor's nav lines of every tick (each try's line) kept.
+    fn cast_walk_lines<F: Fn(&Estimate) -> bool>(motor: &mut Motor, route: &mut Route, stub: &mut Stub<F>, ticks: u32) -> (Option<(Vec3, f32)>, Vec<Walked>, Vec<String>) {
+        let (mut ends, mut lines) = (Vec::new(), Vec::new());
+        for tick in 0..ticks {
+            stub.poll = tick;
+            stub.free = !(stub.busy)(tick);
+            let b = stub.body;
+            let speed = b.velocity[0].hypot(b.velocity[1]);
+            let pose = Pose { feet: b.feet, yaw: b.yaw, speed, velocity: b.velocity, sprint_block: stub.block, ..Default::default() };
+            let (decision, walked) = motor.walk_with(route, &pose, 5.0, |_| true, None, Some(stub));
+            lines.extend(motor.take_cast_line());
+            if walked != Walked::OnTheWay {
+                ends.push(walked);
+            }
+            if decision.keys & key::JUMP != 0 {
+                return (Some((b.feet, speed)), ends, lines);
+            }
+            let played = key::FORWARD | if stub.back { key::BACK } else { 0 };
+            stub.body = stub.step(&stub.body, motor.lined_keys(decision.keys) & played, decision.turn.0);
+        }
+        (None, ends, lines)
+    }
+
+    /// [take-off rest] Only a press from a stand or a step's walk-up 0-0.2 m before the take-off lands (the rev-75 climbs, the exe's
+    /// standing window): a body there slower than 0.7 m/s.
+    fn on_the_take_off(at: &Estimate) -> bool {
+        at.velocity[0].hypot(at.velocity[1]) < 0.7 && (-0.2..=0.0).contains(&at.feet.x)
+    }
+
+    /// [take-off rest] A gap link flown at the cap ([`cast_route`]) whose presses land only from a stand on its take-off: no walk-in
+    /// lands, the first rest (where the stop left the body) finds none, and the try is not spent: the body taps forward onto the
+    /// take-off rest ([`TAKEOFF_REST_M`]), asks there and presses from a stand (steps 0 and 1 land, step 2 not: no run of three).
+    /// Before, the first rest's ask spent the try, each try alike, and the link failed.
+    #[test]
+    fn a_first_rest_with_no_press_is_tapped_onto_the_take_off_and_pressed_from_a_stand() {
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(-4.4, 3.5, on_the_take_off);
+        stub.back = true;
+        let (to_take_off, pressed_on) = (takeoff_rests::get(takeoff_rests::Slot::ToTakeOff), takeoff_rests::get(takeoff_rests::Slot::PressedOn));
+        let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 300);
+        let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
+        let (feet, speed) = pressed.unwrap_or_else(|| panic!("no press: {:?} {line} {lines:#?}", ends.first()));
+        assert!((-0.2..=0.0).contains(&feet.x) && speed < 1e-3, "pressed at {feet:?} {speed}: {line}");
+        assert!(line.contains("try 1 pressed from rest at plan tick 0"), "{line}");
+        assert!(line.contains("take-off rest: no press where it came to rest") && line.contains("take-off rest: tap 1 of 4 forward"), "{line}");
+        assert!(takeoff_rests::get(takeoff_rests::Slot::ToTakeOff) > to_take_off && takeoff_rests::get(takeoff_rests::Slot::PressedOn) > pressed_on);
+    }
+
+    /// [take-off rest] A first rest 0.12 m past the take-off (the rev-75 rests 0.07-0.13 m past Vector Laboratory's 1.12 m climb
+    /// flew `SSSSSS`) taps back onto the take-off rest and presses from a stand.
+    #[test]
+    fn a_first_rest_past_the_take_off_is_tapped_back_onto_it() {
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(0.12, 0.0, on_the_take_off);
+        stub.back = true;
+        let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 300);
+        let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
+        let (feet, speed) = pressed.unwrap_or_else(|| panic!("no press: {:?} {line} {lines:#?}", ends.first()));
+        assert!((-0.2..=0.0).contains(&feet.x) && speed < 1e-3, "pressed at {feet:?} {speed}: {line}");
+        assert!(line.contains("take-off rest: tap 1 of 4 back"), "{line}");
+    }
+
+    /// [take-off rest] A first rest that presses is pressed there, as before: no tap (the creeping and slow-press tests above are
+    /// the same rests; here the count of taps does not move).
+    #[test]
+    fn a_first_rest_that_presses_is_not_moved() {
+        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.2 && (-2.0..=-0.4).contains(&at.feet.x);
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(-4.4, 3.5, slow);
+        let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 80);
+        assert!(pressed.is_some(), "{ends:?} {lines:#?}");
+        let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
+        assert!(line.contains("try 1 pressed from rest at plan tick 1") && !line.contains("take-off rest"), "{line}");
     }
 
     /// [sprint pass] A gap link up 1.1 m (over the standing jump's top) with a walking press stored, its landing 1 m on.

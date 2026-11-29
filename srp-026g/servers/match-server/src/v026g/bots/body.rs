@@ -1059,6 +1059,22 @@ pub fn press_chain(at: &Estimate, keys: u32, ticks: u32, world: &PressWorld) -> 
     out
 }
 
+/// [take-off rest] The most ticks a tap's let-go is followed to its rest ([`press_tap`]): 0.8 s, past the walk's 6-step blend.
+pub const TAP_STOP_TICKS: u32 = 16;
+
+/// [take-off rest] The body `at` holding `keys` (no turn) for `held` ticks, then no key until it is at rest (its speed under
+/// `press_plan::SAME_VELOCITY_MS`, or [`TAP_STOP_TICKS`] ticks), by the reckoning's own steps ([`press_chain`]): where a tap from
+/// rest leaves it (`motor::Sizing`).
+pub fn press_tap(at: &Estimate, keys: u32, held: u32, world: &PressWorld) -> Estimate {
+    let end = *press_chain(at, keys, held, world).last().expect("the chain holds its start");
+    let stop = press_chain(&end, 0, TAP_STOP_TICKS, world);
+    stop.iter()
+        .skip(1)
+        .find(|e| e.velocity[0].hypot(e.velocity[1]) < super::press_plan::SAME_VELOCITY_MS)
+        .copied()
+        .unwrap_or_else(|| *stop.last().expect("the chain holds its start"))
+}
+
 /// [press forecast] What the press `plan` does from the body `at`, played by the reckoning's own steps ([`Role::Press`]): the
 /// ground chain to the press ([`press_chain`]), the press tick's ground step (the client's one-input lag), the client's own flight
 /// to its landing step, then [`mapdata::controller::jump::STAY_STEPS`] steps on the ground (the builder's "lands and stays",

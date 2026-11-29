@@ -229,6 +229,18 @@ impl Plan {
         self.outcomes.iter().filter(|v| v.is_some()).count() as u32
     }
 
+    /// [take-off rest] From rest: the standing press (step 0) when it and the step after it land, with the run of landing steps
+    /// from step 0; [`Self::decide`] takes it only when no run of [`MIN_RUN`] steps lands. A standing body has no input before its press, so the press one input early is
+    /// itself; the one input late is the 1-step walk-up, the run's second step ([`MIN_RUN`]'s rule 2 for the first step). The
+    /// rev-75 local test of 2026-11-28: a bot at rest 0.00 m before Vector Laboratory's 1.12 m ledge flew `LLSSSS` and pressed nothing; the
+    /// exe (rig_real_v3) lands the standing press there at 0 and 0.2 m before the take-off (the exe check of its jump links).
+    fn standing_run(&self) -> Option<u32> {
+        let lands = |j: u32| self.verdict(j) == Some(Verdict::Lands);
+        let last = self.first + self.outcomes.len() as u32 - 1;
+        (self.ask == Ask::Rest && self.first == 0 && last >= 1 && lands(0) && lands(1))
+            .then(|| (0..=last).take_while(|&k| lands(k)).count() as u32)
+    }
+
     /// What the plan says on the motor's tick `now`. A candidate not flown counts as a miss once no flight is left to fly
     /// from `now` on: nothing is pressed that was not flown.
     pub(super) fn decide(&self, now: u32) -> Choice {
@@ -289,7 +301,12 @@ impl Plan {
         // Every flight flown: from rest the first run of [`MIN_RUN`] (pressed one step into it, its first step's neighbours both
         // landing); walking in the longest, at its middle (the earlier of two), not past.
         let chosen = match self.ask {
-            Ask::Rest => runs.iter().find(|&&(_, len)| len >= MIN_RUN).map(|&(start, len)| (start + 1, len)),
+            // [take-off rest] With no such run, the standing press ([`Self::standing_run`]).
+            Ask::Rest => runs
+                .iter()
+                .find(|&&(_, len)| len >= MIN_RUN)
+                .map(|&(start, len)| (start + 1, len))
+                .or_else(|| self.standing_run().map(|run| (0, run))),
             Ask::Moving { .. } => runs
                 .iter()
                 .map(|&(start, len)| (start + (len - 1) / 2, len))
@@ -450,6 +467,23 @@ mod tests {
         assert_eq!(choice, Choice::Press { j: 2, run: 3 });
         assert_eq!(flown, 4, "decided at the third landing step in a row: steps 4-5 are not flown");
         let (choice, _) = run(plan, |j| j == 2);
+        assert_eq!(choice, Choice::NoLanding { flown: 6, unflown: 0, longest: 1 });
+    }
+
+    /// [take-off rest] From rest with no run of three landing steps, the standing press (step 0) is pressed when the 1-step
+    /// walk-up lands too (the rev-75 ledge's `LLSSSS`), once every step is flown; a run of three is still pressed at its middle,
+    /// and a standing press alone, or with step 1 short, is not.
+    #[test]
+    fn a_rest_plan_presses_a_standing_press_whose_late_neighbour_lands() {
+        let plan = Plan::new(100, Ask::Rest, vec![body(9.9); 7], before).unwrap();
+        let (choice, flown) = run(plan.clone(), |j| j <= 1);
+        assert_eq!(choice, Choice::Press { j: 0, run: 2 });
+        assert_eq!(flown, 6, "decided once every step is flown");
+        let (choice, _) = run(plan.clone(), |j| j <= 2);
+        assert_eq!(choice, Choice::Press { j: 1, run: 3 }, "a run of three: its middle, as before");
+        let (choice, _) = run(plan.clone(), |j| j == 0 || (2..=4).contains(&j));
+        assert_eq!(choice, Choice::Press { j: 3, run: 3 }, "step 1 short: the walk-up rule");
+        let (choice, _) = run(plan, |j| j == 0);
         assert_eq!(choice, Choice::NoLanding { flown: 6, unflown: 0, longest: 1 });
     }
 
