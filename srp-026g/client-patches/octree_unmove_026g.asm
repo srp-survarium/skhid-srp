@@ -1,4 +1,4 @@
-; Patch 222: loose_oct_tree::unmove_all as one loop, the same bytes written
+; Patch 236: loose_oct_tree::unmove_all as one loop, the same bytes written
 ; (rust/patches/src/octree_unmove.toml's `code` hook).
 ;
 ; loose_oct_tree::unmove_all (0x396C0, slot +34h of the tree's vtable

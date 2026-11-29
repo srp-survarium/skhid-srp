@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 222 (octree_unmove_026g.asm, a code hook at
+"""Run patch 236 (octree_unmove_026g.asm, a code hook at
 loose_oct_tree::unmove_all) in the default build and the original exe, on
 the same trees, and require the same bytes.
 

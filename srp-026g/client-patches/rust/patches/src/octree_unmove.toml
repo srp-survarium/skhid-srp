@@ -1,7 +1,7 @@
-# Patch 222: a loose octree's moved flags cleared by one loop, the same bytes
+# Patch 236: a loose octree's moved flags cleared by one loop, the same bytes
 # (octree_unmove_026g.asm). Only the decision: the site and the code.
 name = "octree_unmove"
-patch = 222
+patch = 236
 
 # loose_oct_tree::unmove_all 0x396C0, whole
 [[hook]]
