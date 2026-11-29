@@ -99,7 +99,7 @@ fn admin_rename_targets_an_id_is_free_and_keeps_an_audit() {
             .web
             .store
             .sign_in_with_digest_from(
-                "Mamoru",
+                &"Mamoru".parse().unwrap(),
                 &sha1_hex(b"pw"),
                 "127.0.0.1".parse().unwrap(),
                 Instant::now()
@@ -173,6 +173,96 @@ fn admin_rename_refuses_bad_auth_names_ids_and_lookalikes() {
     );
 }
 
+#[test]
+fn the_admin_makes_an_account_while_sign_ups_are_closed_and_audits_it() {
+    let repository = session::v026g::persist::MemoryGameRepository::default();
+    let world = world_with(GameAccounts::with_repository(Box::new(repository.clone())).unwrap());
+    world.player("Existing", "pw");
+    world.web.store.set_registrations_open(false);
+    let make = |login: &str, name: &str, reason: &str| {
+        world.admin(&[
+            ("tab", "new"),
+            ("new_login", login),
+            ("new_name", name),
+            ("new_reason", reason),
+        ])
+    };
+    let made = make("Newcomer@Mail.example", "", "asked on the forum");
+    let id = world
+        .web
+        .store
+        .account_id_by_name("newcomer@mail.example")
+        .unwrap();
+    assert!(
+        made.contains(&format!(
+            "Account #{id} made: user name newcomer@mail.example, shown as Newcomer."
+        )),
+        "{made}"
+    );
+    // Listed as waiting for its first sign-in.
+    assert!(made.contains("Not signed in yet"), "{made}");
+    assert!(made.contains(&format!("<tr><td>{id}</td><td>newcomer@mail.example</td><td>Newcomer</td><td>until ")));
+    let actions = repository.all_admin_actions();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(
+        (
+            actions[0].account_id,
+            actions[0].kind.as_str(),
+            actions[0].reason.as_str(),
+            actions[0].account.as_str()
+        ),
+        (id, "account", "asked on the forum", "Newcomer")
+    );
+    assert!(actions[0].after.starts_with("newcomer@mail.example, unclaimed until "));
+
+    // Refused: a taken user name, a bad one, a taken shown name, no reason,
+    // a wrong token. Nothing made, nothing audited.
+    for (login, name, reason, answer) in [
+        ("EXISTING", "", "x", "An account signs in with that user name already."),
+        ("", "", "x", "A user name: 1 to 99 bytes"),
+        (&"y".repeat(100), "", "x", "A user name: 1 to 99 bytes"),
+        ("fresh", "existing", "x", "lookalike is already taken"),
+        ("fresh", "a b", "x", "Invalid nickname"),
+        ("fresh", "", " ", "A reason is required."),
+    ] {
+        let refused = make(login, name, reason);
+        assert!(refused.contains(answer), "{login:?}: {refused}");
+    }
+    let wrong = world.web.route(
+        &post(
+            "/hidden",
+            &[("tab", "new"), ("new_login", "fresh"), ("new_reason", "x"), ("token", "bad")],
+        ),
+        "t",
+    );
+    assert!(!wrong.body.contains(" made: "));
+    assert_eq!(world.web.store.account_id_by_name("fresh"), None);
+    assert_eq!(repository.all_admin_actions().len(), 1);
+
+    // Its first sign-in sets the password; it is listed no more.
+    let first = world
+        .web
+        .store
+        .sign_in_with_digest_from(
+            &"newcomer@mail.example".parse().unwrap(),
+            &sha1_hex(b"chosen"),
+            "127.0.0.1".parse().unwrap(),
+            Instant::now(),
+        )
+        .unwrap();
+    assert_eq!(first.account_id(), id);
+    assert_eq!(
+        world.web.store.sign_in_with_digest_from(
+            &"newcomer@mail.example".parse().unwrap(),
+            &sha1_hex(b"other"),
+            "127.0.0.1".parse().unwrap(),
+            Instant::now(),
+        ),
+        Err(SignInError::WrongPassword)
+    );
+    assert!(!world.admin(&[("tab", "new")]).contains("Not signed in yet"));
+}
+
 /// The world with these 0.26g accounts (one kept in a repository: what is
 /// written, and the audit trail).
 fn world_with(accounts: GameAccounts) -> World {
@@ -218,7 +308,7 @@ impl World {
             .web
             .store
             .sign_in_with_digest_from(
-                name,
+                &name.parse().unwrap(),
                 &sha1_hex(password.as_bytes()),
                 "127.0.0.1".parse().unwrap(),
                 Instant::now(),
@@ -518,7 +608,7 @@ fn bans_maintenance_and_registration_are_the_stores() {
     // on the lobby's next pass), and the 0.26g sign-in is refused.
     assert!(world.web.store.has_ended(session));
     let again = world.web.store.sign_in_with_digest_from(
-        "cheater",
+        &"cheater".parse().unwrap(),
         &sha1_hex(b"secret"),
         "127.0.0.1".parse().unwrap(),
         Instant::now(),
@@ -531,7 +621,7 @@ fn bans_maintenance_and_registration_are_the_stores() {
     assert_eq!(world.web.store.minutes_to_maintenance(), Some(45));
     world.admin(&[("tab", "signups"), ("signups", "closed")]);
     let refused = world.web.store.sign_in_with_digest_from(
-        "late",
+        &"late".parse().unwrap(),
         &sha1_hex(b"secret"),
         "127.0.0.1".parse().unwrap(),
         Instant::now(),
@@ -678,6 +768,7 @@ fn public_stats_say_when_the_last_match_ends_at_the_latest() {
 #[test]
 fn public_stats_say_the_normal_matches_apart() {
     use crate::{LiveKind, LivePhase};
+    use session::v026g::match_kind::BotsFrom;
     use std::time::Duration;
     let world = world();
     let stats = || world.web.route(&get("/api/stats"), "t").body;
@@ -695,7 +786,7 @@ fn public_stats_say_the_normal_matches_apart() {
         .matches
         .store(5, std::sync::atomic::Ordering::Relaxed);
     *world.told.live.locked() = vec![
-        live(LiveKind::VsBots, LivePhase::Playing, 840),
+        live(LiveKind::WithBots(BotsFrom::Play), LivePhase::Playing, 840),
         live(LiveKind::Normal, LivePhase::Playing, 300),
         live(LiveKind::PrivateRoom, LivePhase::Countdown, 900),
         live(LiveKind::Normal, LivePhase::Over, 0),
@@ -706,7 +797,7 @@ fn public_stats_say_the_normal_matches_apart() {
     ));
     // Only matches against bots and of private rooms: none to wait for.
     *world.told.live.locked() = vec![
-        live(LiveKind::VsBots, LivePhase::Playing, 840),
+        live(LiveKind::WithBots(BotsFrom::Play), LivePhase::Playing, 840),
         live(LiveKind::PrivateRoom, LivePhase::Playing, 600),
     ];
     assert!(stats().ends_with(
@@ -937,6 +1028,47 @@ fn the_patches_are_listed_for_the_updater_as_json() {
         "{head}"
     );
     assert!(head.contains(&format!("\r\nContent-Length: {}\r\n", body.len())));
+    assert_eq!(body, expected);
+}
+
+/// The patches' sizes at `/patch-sizes`, apart from the list (whose
+/// entries the updaters already installed take only as exactly `sha256`
+/// and `urls`): each one by its name, with its SHA-256, wherever
+/// `/patches` is answered.
+#[test]
+fn the_patches_sizes_are_offered_apart_from_the_list() {
+    let empty = world();
+    assert_eq!(empty.web.route(&get("/patch-sizes"), "t").body, "{}");
+    let mut world = world();
+    world.web.token = None;
+    world.web.admin_path = None;
+    let mut big = offered(14, 'a', &["http://203.0.113.5/p14"]);
+    big.size = 3_700_000_000;
+    let mut small = offered(16, '0', &["https://files.example/p16"]);
+    small.size = 40_387_410;
+    world.web.game.downloads = Arc::new(crate::Downloads::new(vec![big, small], None, None));
+    let expected = format!(
+        "{{\"patch_14\":{{\"sha256\":\"{}\",\"size\":3700000000}},\
+         \"patch_16\":{{\"sha256\":\"{}\",\"size\":40387410}}}}",
+        "a".repeat(64),
+        "0".repeat(64)
+    );
+    let sizes = world.web.route(&get("/patch-sizes"), "t");
+    assert_eq!((sizes.status, sizes.body.as_str()), ("200 OK", expected.as_str()));
+    // The list is as before: no size in it.
+    let list = world.web.route(&get("/patches"), "t").body;
+    assert!(!list.contains("size"), "{list}");
+    assert!(list.contains("\"patch_14\":{\"sha256\":"), "{list}");
+    assert_eq!(
+        world.web.route(&post("/patch-sizes", &[]), "t").status,
+        "404 Not Found"
+    );
+    let (head, body) = patches_over_http(world.web, b"GET /patch-sizes HTTP/1.0\r\n\r\n");
+    assert!(
+        head.contains("\r\nContent-Type: application/json\r\n"),
+        "{head}"
+    );
+    assert!(head.contains("\r\nCache-Control: no-store\r\n"), "{head}");
     assert_eq!(body, expected);
 }
 
@@ -1928,7 +2060,7 @@ fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
         .web
         .store
         .sign_in_with_digest_from(
-            "4242",
+            &"4242".parse().unwrap(),
             &sha1_hex(b"secret"),
             "127.0.0.1".parse().unwrap(),
             Instant::now(),

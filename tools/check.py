@@ -299,13 +299,38 @@ def cache_dir():
     return Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'skhid-checks'
 
 
+def prune_work(slug, keep):
+    """Removes this check's earlier work folders that no live run owns: a failed run's folder stays
+    until the check runs again, so each check keeps at most its newest failure's."""
+    for folder in Path(tempfile.gettempdir()).glob(f'check-{slug}-*'):
+        if folder == keep or not folder.is_dir():
+            continue
+        try:
+            pid = int((folder / '.check-pid').read_text())
+        except (OSError, ValueError):
+            pid = None
+        if pid is None and time.time() - folder.stat().st_mtime < 6 * 3600:
+            continue  # a folder of a tools/check before this rule: removed once it is 6 h old
+        if pid is not None:
+            try:
+                os.kill(pid, 0)
+                continue
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                continue
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def run_check(check, key, root, verbose):
-    """Runs the command from the repo root; $CHECK_WORK is a new folder, removed after a pass."""
+    """Runs the command from the repo root; $CHECK_WORK is a new folder, removed after a pass. A
+    failure's folder is kept for its log's reader until the same check runs again."""
     logs = cache_dir() / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r'[^A-Za-z0-9_.-]', '_', check.name)
     log = logs / f'{slug}-{key[:12]}.log'
     work = Path(tempfile.mkdtemp(prefix=f'check-{slug}-'))
+    (work / '.check-pid').write_text(str(os.getpid()))
     env = dict(os.environ, CHECK_WORK=str(work), PYTHON=sys.executable,
                PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))
     start = time.monotonic()
@@ -323,6 +348,7 @@ def run_check(check, key, root, verbose):
                                     stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
     if status == 0:
         shutil.rmtree(work, ignore_errors=True)
+    prune_work(slug, work)
     return status, time.monotonic() - start, log, work
 
 

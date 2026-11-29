@@ -1,0 +1,11 @@
+# Patch 254: six quick places in all, the oxygen tank's among them (tank_place_026g.asm;
+# docs/notes/quick-slots.md). Only the decisions: the site and the code.
+name = "tank_place"
+patch = 254
+
+# setup_from_profile's store of the containers' count: one place fewer with a tank worn
+[[hook]]
+site = "inventory.containers_count"
+source = "tank_place_026g.asm"
+symbol = "tank_place_containers"
+limit = 48

@@ -428,6 +428,7 @@ Draw	Döntetlen
 Left	Kilépett
 won	nyert
 More players	További játékosok
+More matches	További meccsek
 Older matches	Régebbi meccsek
 Hours played	Játszott órák
 Replay	Visszajátszás
@@ -953,8 +954,8 @@ Power	Erő	artefact
 Next activation	Következő aktiválás
 Regeneration limit	Regenerációs határ
 Missing health restored	Visszaadott hiányzó életerő
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Minden aktiválás után az artefaktum megtartja ereje 80%-át: 100 → 80 → 64 → 51%… Sosem merül ki, és az erő annál a példánynál marad, amíg újat nem szerzel.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Minden sor: ennyi aktiválás után a passzív most és a következő aktiválás. Csak a gombnyomással aktivált példányok gyengülnek.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Minden aktiválás után az artefaktum megtartja ereje 80%-át: 100 → 80 → 64 → 51%…, és 90%-át, amíg a viselője zsebében ott a(z) {booster}: 100 → 90 → 81 → 73%… Sosem merül ki, és az aktiválások annál a példánynál maradnak, amíg újat nem szerzel.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Minden sor: ennyi, egyenként 80%-os aktiválás után a passzív most és a következő aktiválás. Csak a gombnyomással aktivált példányok gyengülnek.
 It still cures injuries on every activation.	Továbbra is minden aktiváláskor gyógyítja a sérüléseket.
 Its skills work at its power: {skills}.	A képességei az erejével hatnak: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	A regenerációs határ hozzáadódik minden testrész saját határához, de sosem több a teljesnél.
@@ -1038,3 +1039,15 @@ Sold for silver: a faction's badge by that faction at the rank it names, the oth
 Sold for silver by every trader.	Minden kereskedő árulja ezüstért.
 Found in drops, never one you already have.	Dropokból jönnek, soha nem olyan, ami már megvan.
 Each is given to one account.	Mindegyiket egy fiók kapja.
+In players' kits	Játékosok felszereléseiben
+A user name: 1 to 99 bytes, no control or invisible characters.	Bejelentkezési név: 1–99 bájt, vezérlő- és láthatatlan karakterek nélkül.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	A(z) #{account_id} fiók elkészült: bejelentkezési név {login}, megjelenített név {name}. Az első bejelentkezés állítja be a jelszót; ha nem használják, {at} UTC-kor lejár.
+An account signs in with that user name already.	Ezzel a bejelentkezési névvel már van fiók.
+Create	Létrehozás
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Akkor is létrehozza a fiókot, ha a regisztráció zárva van. Nincs jelszava: a játékos első bejelentkezése ezzel a névvel állítja be. Ha {hours} óráig senki sem lép be, lejár, és többé senki sem léphet be vele.
+New account	Új fiók
+Not signed in yet	Még nem léptek be
+Shown name (empty: from the user name)	Megjelenített név (üres: a bejelentkezési névből)
+User name the player will sign in with	A bejelentkezési név, amellyel a játékos belép
+expired {0} UTC	lejárt {0} UTC
+until {0} UTC	eddig: {0} UTC

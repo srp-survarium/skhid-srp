@@ -295,12 +295,20 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .slot-filter .glyph { width:34px; height:18px }
 .gear-tools { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)) }
 .gear .quick-stats { grid-template-columns:repeat(3,minmax(0,1fr)) }
+/* How many kits of the players' active presets hold the piece, on its icon's corner. */
+.gear-picture { position:relative; display:block }
+.gear-wearers { position:absolute; right:0; bottom:0; padding:2px 5px; font:700 .7rem/1 var(--data); color:var(--panel); background:var(--ink-2); border-radius:2px }
 .gear-group { margin:22px 0 8px; font-size:1.1rem; border-bottom:1px solid var(--rule); padding-bottom:4px }
 .table-scroll { overflow-x:auto }
 .protection { border-collapse:collapse; font:.82rem var(--data); width:100% }
 .protection th,.protection td { padding:5px 8px; border-bottom:1px solid var(--rule); text-align:right; white-space:nowrap }
 .protection thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3) }
 .protection tbody th { text-align:left; font:400 .82rem var(--body); color:var(--ink-2) }
+/* What a piece comes with (item slots, pockets), in its row under its name. */
+.gear-bonuses { list-style:none; margin:2px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:.8rem; color:var(--ink-2) }
+.gear-bonuses li { display:inline-flex; align-items:center; gap:5px; margin:0 }
+.gear-bonuses .glyph { width:16px; height:16px; color:var(--accent) }
+.gear-bonuses b { color:var(--ink); font:700 .8rem var(--data) }
 .gear-modifiers { grid-column:1 / -1 }
 .gear-modifiers h3 { font-size:.85rem; margin:8px 0 6px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.08em }
 /* Quests (src/quests.rs): laid out as the modifiers, a section a faction and a row a goal;

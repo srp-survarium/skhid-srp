@@ -50,4 +50,4 @@ handler = "on_angle_atan2"
 site = "animation.domain"
 source = "animation_math_026g.asm"
 symbol = "animation_math_domain"
-limit = 128
+limit = 256

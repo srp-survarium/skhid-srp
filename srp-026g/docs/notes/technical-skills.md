@@ -147,14 +147,16 @@ booster's modifications; 29 the hand-kill marker.
   the account), so a tank put on or taken off brings or takes the container at once; the match
   takes the same block (`MatchProfile` from the account body).
 - Where it sits: the six quick positions (13..18) are the pockets first, then the containers
-  (the lobby: `ProfileSlot.artifactCount`, at most 6 - pockets; the match:
+  (the lobby: `ProfileSlot.artifactCount`, at most 6 - pockets - the tank's place; the match:
   `inventory::setup_from_profile` 0x2FD1C3, from the first quick slot with no object, at most to
   slot 18, none when all six hold one). So it is a real slot more, in the first place the pockets
   leave, drawn as any artefact container; it never takes a pocket. A kit whose pockets already
   take all six positions has no room for it (the owner's rule, medical-skills.md: six supply
-  pockets leave no artifact slot), as for any container its gear gives. With the tank worn a kit
-  has no backpack, so it has room unless its pockets are six (a torso of two pockets, Tank
-  Pocket 2, Deep Pockets or Supply Pocket).
+  pockets leave no artifact slot), as for any container its gear gives. The tank itself takes the
+  quick key after the pockets (`quick-slots.md`), so a kit with the tank has a key for the
+  container while its pockets are four at most; the lobby draws the pockets, the tank, then the
+  containers (2026-11-29). Six places in all (the owner, 2026-11-29): with the tank the match opens
+  no container past them (exe patch 254) and srp fills five pockets at most.
 - Nothing is ever lost: srp never puts a lobby item in a container, and a container never takes a
   pocket, so taking the tank off, refunding the skill or putting on a preset changes no pocket
   (`keep_to_layout` holds as before). Artifact Container's click (pocket or container) is its own

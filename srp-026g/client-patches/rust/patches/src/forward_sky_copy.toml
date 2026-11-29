@@ -1,0 +1,9 @@
+# Patch 224: the sky's forward stage copies the scene for its models only when
+# it has models to draw (renderer-026g.md 9.2). The site is sites_026g.tsv's;
+# the logic is forward_sky_copy.rs.
+name = "forward_sky_copy"
+patch = 224
+
+[[hook]]
+site = "forward.copy"
+handler = "on_copy"

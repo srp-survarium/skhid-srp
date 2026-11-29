@@ -554,10 +554,28 @@ pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiP
         .collect()
 }
 
-/// What `dict_id` can roll (each kind linked to its row of this page,
-/// `page` before the `#`: "" here, the page's address elsewhere) and what
-/// it comes with: the "By item" view's lists, also the equipment's cards'.
-pub(crate) fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
+/// What `dict_id` comes with, each its icon, name and strength
+/// (Item slots, +2), in the game's order.
+pub(crate) fn comes_with(lang: Lang, dict_id: u16) -> Vec<(String, String, String)> {
+    if item_params::item_params(dict_id).is_none() {
+        return Vec::new();
+    }
+    built_in(dict_id)
+        .into_iter()
+        .map(|(modification, property)| {
+            (
+                glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
+                property_name(lang, property),
+                strength(lang, property, modification.shown.value),
+            )
+        })
+        .collect()
+}
+
+/// What `dict_id` can roll, each kind linked to its row of this page
+/// (`page` before the `#`: "" here, the page's address elsewhere): the
+/// equipment's cards' list.
+pub(crate) fn rolls_list(lang: Lang, dict_id: u16, page: &str) -> String {
     if item_params::item_params(dict_id).is_none() {
         return String::new();
     }
@@ -571,32 +589,41 @@ pub(crate) fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
             )
         })
         .collect();
-    let built_in: Vec<String> = built_in(dict_id)
+    titled_list(lang.t("Can roll"), rolls)
+}
+
+fn titled_list(title: String, rows: Vec<String>) -> String {
+    if rows.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<h3>{}</h3><ul class=item-kinds>{}</ul>",
+            escape(&title),
+            rows.concat()
+        )
+    }
+}
+
+/// What `dict_id` can roll and what it comes with: the "By item" view's
+/// lists.
+fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
+    if item_params::item_params(dict_id).is_none() {
+        return String::new();
+    }
+    let built_in: Vec<String> = comes_with(lang, dict_id)
         .into_iter()
-        .map(|(modification, property)| {
+        .map(|(glyph, name, strength)| {
             format!(
-                "<li><span class=kind>{}<span>{}</span></span><ol class=strengths><li>{}</li></ol></li>",
-                glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
-                escape(&property_name(lang, property)),
-                escape(&strength(lang, property, modification.shown.value)),
+                "<li><span class=kind>{glyph}<span>{}</span></span><ol class=strengths><li>{}</li></ol></li>",
+                escape(&name),
+                escape(&strength),
             )
         })
         .collect();
-    let list = |title: String, rows: Vec<String>| {
-        if rows.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "<h3>{}</h3><ul class=item-kinds>{}</ul>",
-                escape(&title),
-                rows.concat()
-            )
-        }
-    };
     format!(
         "{}{}",
-        list(lang.t("Can roll"), rolls),
-        list(lang.t("Comes with"), built_in),
+        rolls_list(lang, dict_id, page),
+        titled_list(lang.t("Comes with"), built_in),
     )
 }
 

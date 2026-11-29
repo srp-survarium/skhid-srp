@@ -18,5 +18,5 @@ comparison. The builder is resource-porter's
 (`weather_fog_021/vertex_blend/consider_off.rs`); it derives the set from the blend
 catalog and skips whatever stock, a published patch or another listed pack has.
 
-`check_consider_off.py` (in `tools/check v021d-weather`) requires each path absent from
+`check_consider_off.py` (in `tools/checks/v021d_weather.sh`) requires each path absent from
 stock, composed unchanged, and exactly that one instruction away from its source.

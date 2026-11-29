@@ -190,7 +190,7 @@ impl Watch {
     /// The watch of a match of `kind` under the setting.
     pub fn new(setting: Setting, kind: MatchKind) -> Self {
         match (setting, kind) {
-            (Setting::Off, _) | (_, MatchKind::PrivateRoom | MatchKind::PrivateRoomWithBots | MatchKind::VsBots) => {
+            (Setting::Off, _) | (_, MatchKind::PrivateRoom | MatchKind::WithBots(_)) => {
                 Self::Exempt
             }
             (Setting::After(limit), MatchKind::Normal) => Self::Watched {
@@ -247,6 +247,7 @@ fn player(players: &mut Vec<Player>, index: usize) -> &mut Player {
 mod tests {
     use super::*;
     use survarium::v026g::match_msgs::WireTime;
+    use session::v026g::match_kind::BotsFrom;
 
     const LIMIT: Duration = DEFAULT_LIMIT;
 
@@ -426,8 +427,8 @@ mod tests {
         let start = Instant::now();
         for mut watch in [
             Watch::new(Setting::default(), MatchKind::PrivateRoom),
-            Watch::new(Setting::default(), MatchKind::VsBots),
-            Watch::new(Setting::default(), MatchKind::PrivateRoomWithBots),
+            Watch::new(Setting::default(), MatchKind::WithBots(BotsFrom::Play)),
+            Watch::new(Setting::default(), MatchKind::WithBots(BotsFrom::Room)),
             Watch::new(Setting::Off, MatchKind::Normal),
             Watch::new(Setting::Off, MatchKind::PrivateRoom),
         ] {

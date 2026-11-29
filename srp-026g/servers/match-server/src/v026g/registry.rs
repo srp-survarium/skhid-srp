@@ -105,9 +105,8 @@ pub struct MatchSetup {
     /// bots): its teams are fixed and it takes no late joiner (the lobby's
     /// rule), it ends when its only player stops uploading worlds it is
     /// asked for (`Timing::pvb_stall`), and its result says so
-    /// ([`MatchResult::vs_bots`]: the rewards pay less). A room's with a
-    /// PIN: its result says so ([`MatchResult::private`]: the rewards pay
-    /// nothing). Anti-AFK removes nobody from either.
+    /// ([`MatchResult::kind`]: the rewards pay less). A room's with a
+    /// PIN: its result says so (the rewards pay nothing). Anti-AFK removes nobody from either.
     pub kind: MatchKind,
     /// A room's match: the room's own minimum of players to start (2 for
     /// 1 v 1, 4, 6; 1 for a private room, which its owner starts with whoever
@@ -1166,10 +1165,8 @@ pub struct MatchResult {
     pub trusted_by: u8,
     /// By roster place.
     pub players: Vec<PlayerResult>,
-    /// [`MatchKind::vs_bots`] of [`MatchSetup::kind`].
-    pub vs_bots: bool,
-    /// [`MatchKind::private`] of [`MatchSetup::kind`].
-    pub private: bool,
+    /// [`MatchSetup::kind`].
+    pub kind: MatchKind,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.
@@ -1214,6 +1211,7 @@ impl<F: FnMut(MatchResult) + Send> ResultsSink for F {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use session::v026g::match_kind::BotsFrom;
 
     /// The draws of matches made one after another, from the registry's own random numbers:
     /// each kind near its share (Onyx 4 %: now and then, not every match).
@@ -1236,9 +1234,9 @@ mod tests {
     fn a_pin_rooms_match_with_bots_or_without_is_private_to_its_games() {
         for (kind, privacy) in [
             (MatchKind::Normal, Privacy::Public),
-            (MatchKind::VsBots, Privacy::Public),
+            (MatchKind::WithBots(BotsFrom::Play), Privacy::Public),
             (MatchKind::PrivateRoom, Privacy::PrivateRoom),
-            (MatchKind::PrivateRoomWithBots, Privacy::PrivateRoom),
+            (MatchKind::WithBots(BotsFrom::Room), Privacy::PrivateRoom),
         ] {
             assert_eq!(super::privacy(kind), privacy, "{kind:?}");
         }

@@ -121,6 +121,10 @@ OWN_CHECKS = {
                    "it never writes; check_artefact_keeper_026g.py runs it after the game's own "
                    "inventory::deserialize and asserts a mended current kit keeps its loaded +180h/+184h",
     (0x38CD22, 7): "FSM null-state guard owns no serialized bytes; check_deserialize_guards_026g.py",
+    (0x2DB753, 7): "srp.load_emptied (patch 229): before base_player::deserialize empties the current kit's "
+                   "lists, the srp modifiers' table unlinks its rows from that kit (patch state, never in the "
+                   "world); reads the player's profile and kit byte, writes no byte of the game's; "
+                   "check_srp_modifiers_026g.py runs the load's emptying and relinking",
     (0x2D2770, 8): "sync.world_load (patch 210, the sync log): game_world_core::deserialize's entry reads its "
                    "caller and the loaded state's time for the log's lines, writes nothing of the game's; "
                    "check_sync_log_026g.py runs the site beside the original (registers and memory the same, "
@@ -135,12 +139,25 @@ OWN_CHECKS = {
                    "read when 0 or 1, any other byte as 0; the world check refuses any other byte (srp-validate's "
                    "FireAnimation), so a world a game loads is stored as read; check_deserialize_guards_026g.py",
     (0x310224, 6): "deserialize.fire_animation: as 0x252B48, in the bare fire classes' deserialize (never called)",
+    (0x2E3513, 6): "deserialize.ammo_current (patch 115): a weapon's m_current_ammo_id stored as read when 0 or under its "
+                   "ammo slots' count (+5B0h), any other byte as 0; a world a game wrote holds its own (each game's "
+                   "list of a kit's gun, or of a pick, the same); check_deserialize_guards_026g.py",
+    (0x2E35ED, 6): "deserialize.ammo_next (patch 115): m_next_ammo_id, as 0x2E3513; check_deserialize_guards_026g.py",
+    (0x2E34F5, 6): "deserialize.magazine (patch 115): m_ammo_in_magazine stored as read when at most the magazine "
+                   "capacity (+5E4h), any more as the capacity; a world a game wrote holds at most the capacity "
+                   "(the game never loads more than it holds); check_deserialize_guards_026g.py",
+    (0x2E3504, 6): "deserialize.fire_queue (patch 115): m_fire_queue_type stored as read when under the fire-queue "
+                   "array's count (+5E7h), any more as 0; a world a game wrote holds one of its own queue's types; "
+                   "check_deserialize_guards_026g.py",
     (0x33A51B, 12): "deserialize.grenade_serialize (patch 115): the throw state's serialize writes its set's slot as "
                     "the stock when the set is a grenade set, no slot (17h) for another item or none, a throw the "
                     "server refuses (TailGrenadeSet); check_deserialize_guards_026g.py",
     (0x2AC8A6, 8): "effect_presenter.particle_read_room (patch 122): particle_game_effect_presenter::deserialize's "
                    "local list given the presenter's room (32 entries, not six), a capacity, no bytes of the world; "
                    "check_particle_room_026g.py",
+    (0x2AC92B, 6): "effect_presenter.particle_read_entry (patch 117): an entry whose link resolved to no effect its "
+                   "player plays (the original reads 0+30h) has its two floats read over and is dropped; an entry "
+                   "with its effect as the original's; check_effect_presenters_026g.py",
     (0x27C0FF, 6): "world_load.raw: the same preparation as world_load.unpacked (world_check.rs `check`), for a "
                    "world sent raw; check_world_check_026g.py",
     (0x27C059, 5): "WORLD_UNPACK (patch 98): the 0xE8 handler's stack buffer for a packed world, 0x8000 -> 0xF000 "

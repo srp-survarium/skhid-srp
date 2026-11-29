@@ -20,10 +20,10 @@ game's own functions run whole, from their entry to a sentinel return:
   ones and near-identity ones, AL, the axis and the angle compared;
 - time_channel::domain (0x3B3340; EAX the channel, XMM2 the time, the
   current domain's place on the stack, `ret 4`): 30000 made-up channels
-  (1 to 40 knots, sorted, with equal knots, unsorted; whatever lies after
-  the knots), times inside, outside, on a knot and NaN, current domains
-  inside, past the count and near 2^32 (where current + i wraps): EAX, EDX,
-  ECX, XMM0, XMM1, XMM2, the stored domain, EBX ESI EDI EBP and ESP compared;
+  (1 to 300 knots, sorted, with equal knots, a NaN knot, unsorted; whatever
+  lies after the knots), times inside, outside, on a knot and NaN, current
+  domains inside, past the count and near 2^32 (where current + i wraps):
+  EAX, EDX, ECX, XMM0, XMM1, XMM2..5, the stored domain, EBX ESI EDI EBP and ESP compared;
   a search that never ends (an unsorted channel can have no domain) must
   not end in either;
 - evaluate_frame (0x3B3180, the only caller of domain; EAX the values, ECX
@@ -47,7 +47,7 @@ import sys
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_XMM0, \
-    UC_X86_REG_XMM1, UC_X86_REG_XMM2
+    UC_X86_REG_XMM1, UC_X86_REG_XMM2, UC_X86_REG_XMM3, UC_X86_REG_XMM4, UC_X86_REG_XMM5
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
@@ -158,6 +158,8 @@ def domain_case(run, knots, after, offset, t, current):
     emu.reg_write(UC_X86_REG_XMM2, bits(t) | (0x0BADF00D << 32))
     emu.reg_write(UC_X86_REG_XMM0, 0x1234)
     emu.reg_write(UC_X86_REG_XMM1, 0x5678)
+    for k, reg in enumerate((UC_X86_REG_XMM3, UC_X86_REG_XMM4, UC_X86_REG_XMM5)):
+        emu.reg_write(reg, 0x0123456789ABCDEF_FEDCBA9876543210 + k)
     run.steps = 0
     done, moved, kept = run.call(DOMAIN, {UC_X86_REG_EAX: CHANNEL}, [CURRENT])
     steps = run.steps
@@ -166,6 +168,7 @@ def domain_case(run, knots, after, offset, t, current):
     return (moved, kept, emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_EDX),
             emu.reg_read(UC_X86_REG_ECX), emu.reg_read(UC_X86_REG_XMM0) & 0xFFFFFFFF,
             emu.reg_read(UC_X86_REG_XMM1) & 0xFFFFFFFF, emu.reg_read(UC_X86_REG_XMM2),
+            emu.reg_read(UC_X86_REG_XMM3), emu.reg_read(UC_X86_REG_XMM4), emu.reg_read(UC_X86_REG_XMM5),
             run.read(CURRENT)), steps
 
 
@@ -248,7 +251,7 @@ def main():
     # time_channel::domain, alone
     bad, steps, ended = [], [0, 0], 0
     for i in range(30000):
-        n = rng.choice([1, 2, 2, 3, 4, 5, 8, 13, 21, 40])
+        n = rng.choice([1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 13, 21, 40, 100, 300])
         kind = rng.random()
         knots = sorted(f32(rng.uniform(0, 100)) for _ in range(n))
         if kind < 0.15 and n > 2:
@@ -256,6 +259,8 @@ def main():
             knots[k + 1] = knots[k]                      # equal knots
         elif kind < 0.25:
             rng.shuffle(knots)                           # unsorted (bad data)
+        elif kind < 0.3:
+            knots[rng.randrange(n)] = float("nan")     # a NaN knot (bad data)
         after = [rng.choice([f32(rng.uniform(-10, 110)), float("nan"), 1e30, -1e30])]
         offset = 8 + 4 * rng.randrange(0, 8)
         t = rng.choice([f32(rng.uniform(-5, 105)), rng.choice(knots), float("nan"), -1e30, 1e30,
@@ -282,8 +287,8 @@ def main():
     def frame():
         channels = []
         for i in range(9):
-            n = rng.choice([2, 2, 3, 5, 9, 30])
-            channels.append((sorted(f32(rng.uniform(0, 60)) for _ in range(n)), 0x400 + 0x400 * i))
+            n = rng.choice([2, 2, 3, 5, 9, 30, 120])
+            channels.append((sorted(f32(rng.uniform(0, 60)) for _ in range(n)), 0x1000 + 0x1000 * i))
         t = f32(rng.uniform(-2, 62))
         currents = [rng.choice([0, rng.randrange(len(k)), rng.randrange(len(k) + 3)]) for k, _ in channels]
         return channels, t, currents
