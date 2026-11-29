@@ -1,0 +1,19 @@
+# Patch 237: a draw's matrices cost the render thread less, the same bytes
+# (matrix_setup_026g.asm; README "A draw's matrices without stalls"). Only
+# the decisions: the sites and the code.
+name = "matrix_setup"
+patch = 237
+
+# transpose, the whole function: a row at a time through registers
+[[hook]]
+site = "math.transpose"
+source = "matrix_setup_026g.asm"
+symbol = "matrix_setup_transpose"
+limit = 128
+
+# set_w: the products into the context, no stack copies, the transposes inline
+[[hook]]
+site = "renderer_context.set_w"
+source = "matrix_setup_026g.asm"
+symbol = "matrix_setup_set_w"
+limit = 512

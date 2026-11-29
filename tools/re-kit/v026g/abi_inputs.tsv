@@ -6889,3 +6889,10 @@ va	name	location	role	basis
 0x002dbb50	survarium::base_player::movement_speed	EAX	the direction, passed to 0x2F0980 as EDX (EDI until 0x2DBBC2; patch 228's movement.ratios reads it)	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+8	the posture (0x2F0980's first argument): 0 standing, else crouched	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+0Ch	the mode (0x2F0980's second): 3 the sprint; its slot takes the desired ratio at 0x2DBB9A	observed
+0x00058b70	vostok::math::transpose	ECX	the source matrix (lea ecx,[ebx+4F18h] / call, set_w 0x149D9A)	observed
+0x00058b70	vostok::math::transpose	EAX	the result matrix, may be the source (lea eax,[esp+50h], set_w 0x149D9C)	observed
+0x000eea10	vostok::math::mul4x4	EDX	the left matrix (lea edx,[ebx+5018h], m_wv of mul4x4(m_wv, m_p), set_w 0x149D43)	observed
+0x000eea10	vostok::math::mul4x4	ECX	the right matrix (lea ecx,[ebx+4F58h], m_p, set_w 0x149D5D)	observed
+0x000eea10	vostok::math::mul4x4	entry ESP+4	the out matrix, apart from both (push eax, set_w 0x149D63)	observed
+0x000ee040	vostok::math::float4x4::try_invert	EAX	the source matrix, inverted (mov esi,eax, 0xEE044)	observed
+0x000ee040	vostok::math::float4x4::try_invert	entry ESP+4	the result matrix, this (mov edi,[esp+78h] / rep movs, 0xEE348)	observed
