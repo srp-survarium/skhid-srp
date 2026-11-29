@@ -519,6 +519,7 @@ st_camo_atlas_black_thicket	Чорны гушчар
 st_camo_atlas_blue_brush	Сінія мазкі
 st_camo_atlas_blue_shingle	Сіняя чарапіца
 st_camo_atlas_blue_tiger_stripe	Сінія тыгровыя палосы
+st_camo_atlas_bracken	Арляк
 st_camo_atlas_bruise	Сіняк
 st_camo_atlas_brushstroke	Мазок пэндзля
 st_camo_atlas_buntfarben_1918	Бунтфарбен 1918
@@ -578,6 +579,7 @@ st_camo_atlas_erdl_highland	Горны ERDL
 st_camo_atlas_erdl_lowland	Нізінны ERDL
 st_camo_atlas_fab_lizard	Яшчарка FAB
 st_camo_atlas_fired_clay	Абпаленая гліна
+st_camo_atlas_folk_cut	Выцінанка
 st_camo_atlas_frogskin	Жаб'ячая скура
 st_camo_atlas_frost_splinter	Марозныя асколкі
 st_camo_atlas_garnet_broken_grid	Гранатавая ламаная сетка
@@ -616,8 +618,10 @@ st_camo_atlas_lapis_cloud	Лазурытавае воблака
 st_camo_atlas_lapis_netting	Лазурытавая сець
 st_camo_atlas_lapis_tiger_stripe	Лазурытавая тыгравая паласа
 st_camo_atlas_lapis_woodgrain	Лазурытавы драўляны ўзор
+st_camo_atlas_leadlight	Вітраж
 st_camo_atlas_lichen_pixel	Лішайнікавы піксель
 st_camo_atlas_lime_spots	Лаймавыя плямы
+st_camo_atlas_linocut_pines	Сасновая лінагравюра
 st_camo_atlas_lizard	Яшчарка
 st_camo_atlas_lozenge	Ромбы
 st_camo_atlas_lozenge_night	Начныя ромбы
@@ -645,7 +649,9 @@ st_camo_atlas_mauve_static	Бэзавыя перашкоды
 st_camo_atlas_mm_14	ММ-14
 st_camo_atlas_mm_25	ММ-25
 st_camo_atlas_moro	Моро
+st_camo_atlas_moth_hour	Гадзіна матылькоў
 st_camo_atlas_mulberry_cloud	Тутавае воблака
+st_camo_atlas_mutagen	Мутаген
 st_camo_atlas_nfp_blue	Сіні NFP
 st_camo_atlas_nfp_cloth	Тканіна NFP
 st_camo_atlas_nfp_green	Зялёны NFP

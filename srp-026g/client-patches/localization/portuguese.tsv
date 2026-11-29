@@ -519,6 +519,7 @@ st_camo_atlas_black_thicket	Matagal negro
 st_camo_atlas_blue_brush	Pinceladas azuis
 st_camo_atlas_blue_shingle	Telha azul
 st_camo_atlas_blue_tiger_stripe	Listras de tigre azuis
+st_camo_atlas_bracken	Samambaia
 st_camo_atlas_bruise	Hematoma
 st_camo_atlas_brushstroke	Pincelada
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +579,7 @@ st_camo_atlas_erdl_highland	ERDL de planalto
 st_camo_atlas_erdl_lowland	ERDL de planície
 st_camo_atlas_fab_lizard	Lagarto FAB
 st_camo_atlas_fired_clay	Barro cozido
+st_camo_atlas_folk_cut	Recorte folclórico
 st_camo_atlas_frogskin	Pele de sapo
 st_camo_atlas_frost_splinter	Estilhaços de geada
 st_camo_atlas_garnet_broken_grid	Grade quebrada granada
@@ -616,8 +618,10 @@ st_camo_atlas_lapis_cloud	Nuvem lápis-lazúli
 st_camo_atlas_lapis_netting	Rede lápis-lazúli
 st_camo_atlas_lapis_tiger_stripe	Tigrado lápis-lazúli
 st_camo_atlas_lapis_woodgrain	Veio de madeira lápis-lazúli
+st_camo_atlas_leadlight	Vitral
 st_camo_atlas_lichen_pixel	Pixel líquen
 st_camo_atlas_lime_spots	Manchas de lima
+st_camo_atlas_linocut_pines	Pinheiros em linogravura
 st_camo_atlas_lizard	Lagarto
 st_camo_atlas_lozenge	Losangos
 st_camo_atlas_lozenge_night	Losangos noturnos
@@ -645,7 +649,9 @@ st_camo_atlas_mauve_static	Estática malva
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Hora das mariposas
 st_camo_atlas_mulberry_cloud	Nuvem amora
+st_camo_atlas_mutagen	Mutagênico
 st_camo_atlas_nfp_blue	NFP azul
 st_camo_atlas_nfp_cloth	Tecido NFP
 st_camo_atlas_nfp_green	NFP verde

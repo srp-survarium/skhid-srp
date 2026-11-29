@@ -519,6 +519,7 @@ st_camo_atlas_black_thicket	Černá houština
 st_camo_atlas_blue_brush	Modré tahy
 st_camo_atlas_blue_shingle	Modrý šindel
 st_camo_atlas_blue_tiger_stripe	Modré tygří pruhy
+st_camo_atlas_bracken	Hasivka
 st_camo_atlas_bruise	Modřina
 st_camo_atlas_brushstroke	Tah štětcem
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +579,7 @@ st_camo_atlas_erdl_highland	Horský ERDL
 st_camo_atlas_erdl_lowland	Nížinný ERDL
 st_camo_atlas_fab_lizard	Ještěrka FAB
 st_camo_atlas_fired_clay	Pálená hlína
+st_camo_atlas_folk_cut	Lidový výstřižek
 st_camo_atlas_frogskin	Žabí kůže
 st_camo_atlas_frost_splinter	Mrazivé střepy
 st_camo_atlas_garnet_broken_grid	Granátová lomená mřížka
@@ -616,8 +618,10 @@ st_camo_atlas_lapis_cloud	Lazuritový mrak
 st_camo_atlas_lapis_netting	Lazuritová síť
 st_camo_atlas_lapis_tiger_stripe	Lazuritový tygří pruh
 st_camo_atlas_lapis_woodgrain	Lazuritová dřevěná kresba
+st_camo_atlas_leadlight	Vitráž
 st_camo_atlas_lichen_pixel	Lišejníkový pixel
 st_camo_atlas_lime_spots	Limetkové skvrny
+st_camo_atlas_linocut_pines	Borový linoryt
 st_camo_atlas_lizard	Ještěrka
 st_camo_atlas_lozenge	Kosočtverce
 st_camo_atlas_lozenge_night	Noční kosočtverce
@@ -645,7 +649,9 @@ st_camo_atlas_mauve_static	Lila šum
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Hodina můr
 st_camo_atlas_mulberry_cloud	Morušový mrak
+st_camo_atlas_mutagen	Mutagen
 st_camo_atlas_nfp_blue	Modrý NFP
 st_camo_atlas_nfp_cloth	Látka NFP
 st_camo_atlas_nfp_green	Zelený NFP

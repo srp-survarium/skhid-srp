@@ -519,6 +519,7 @@ st_camo_atlas_black_thicket	Black Thicket
 st_camo_atlas_blue_brush	Blue Brush
 st_camo_atlas_blue_shingle	Blue Shingle
 st_camo_atlas_blue_tiger_stripe	Blue Tiger Stripe
+st_camo_atlas_bracken	Bracken
 st_camo_atlas_bruise	Bruise
 st_camo_atlas_brushstroke	Brushstroke
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +579,7 @@ st_camo_atlas_erdl_highland	ERDL Highland
 st_camo_atlas_erdl_lowland	ERDL Lowland
 st_camo_atlas_fab_lizard	FAB Lizard
 st_camo_atlas_fired_clay	Fired Clay
+st_camo_atlas_folk_cut	Folk Cut
 st_camo_atlas_frogskin	Frogskin
 st_camo_atlas_frost_splinter	Frost Splinter
 st_camo_atlas_garnet_broken_grid	Garnet Broken Grid
@@ -616,8 +618,10 @@ st_camo_atlas_lapis_cloud	Lapis Cloud
 st_camo_atlas_lapis_netting	Lapis Netting
 st_camo_atlas_lapis_tiger_stripe	Lapis Tiger Stripe
 st_camo_atlas_lapis_woodgrain	Lapis Woodgrain
+st_camo_atlas_leadlight	Leadlight
 st_camo_atlas_lichen_pixel	Lichen Pixel
 st_camo_atlas_lime_spots	Lime Spots
+st_camo_atlas_linocut_pines	Linocut Pines
 st_camo_atlas_lizard	Lizard
 st_camo_atlas_lozenge	Lozenge
 st_camo_atlas_lozenge_night	Lozenge Night
@@ -645,7 +649,9 @@ st_camo_atlas_mauve_static	Mauve Static
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Moth Hour
 st_camo_atlas_mulberry_cloud	Mulberry Cloud
+st_camo_atlas_mutagen	Mutagen
 st_camo_atlas_nfp_blue	NFP Blue
 st_camo_atlas_nfp_cloth	NFP Cloth
 st_camo_atlas_nfp_green	NFP Green

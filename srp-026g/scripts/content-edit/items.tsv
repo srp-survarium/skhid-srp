@@ -1229,6 +1229,12 @@ items	name	base_cost	premium	like	start
 3182	camo_atlas_urban_woodland	1	false		
 3183	camo_atlas_hazard_pixel	1	false		
 3184	camo_atlas_teal_pixel	1	false		
+3185	camo_atlas_moth_hour	1	false		
+3186	camo_atlas_bracken	1	false		
+3187	camo_atlas_linocut_pines	1	false		
+3188	camo_atlas_folk_cut	1	false		
+3189	camo_atlas_leadlight	1	false		
+3190	camo_atlas_mutagen	1	false		
 5001	decals_num_0001	0	true		
 5002	decals_num_0002	0	true		
 5003	decals_num_0003	0	true		

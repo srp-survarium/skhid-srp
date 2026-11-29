@@ -519,6 +519,7 @@ st_camo_atlas_black_thicket	Musta tiheikkö
 st_camo_atlas_blue_brush	Siniset vedot
 st_camo_atlas_blue_shingle	Sininen paanu
 st_camo_atlas_blue_tiger_stripe	Siniset tiikeriraidat
+st_camo_atlas_bracken	Sananjalka
 st_camo_atlas_bruise	Mustelma
 st_camo_atlas_brushstroke	Siveltimenveto
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +579,7 @@ st_camo_atlas_erdl_highland	ERDL-ylänkö
 st_camo_atlas_erdl_lowland	ERDL-alanko
 st_camo_atlas_fab_lizard	FAB-lisko
 st_camo_atlas_fired_clay	Poltettu savi
+st_camo_atlas_folk_cut	Paperileikkaus
 st_camo_atlas_frogskin	Sammakonnahka
 st_camo_atlas_frost_splinter	Hallasirpaleet
 st_camo_atlas_garnet_broken_grid	Granaattimurtoruudukko
@@ -616,8 +618,10 @@ st_camo_atlas_lapis_cloud	Lapispilvi
 st_camo_atlas_lapis_netting	Lapisverkko
 st_camo_atlas_lapis_tiger_stripe	Lapistiikeriraita
 st_camo_atlas_lapis_woodgrain	Lapispuunsyy
+st_camo_atlas_leadlight	Lyijylasi
 st_camo_atlas_lichen_pixel	Jäkäläpikseli
 st_camo_atlas_lime_spots	Limettipilkut
+st_camo_atlas_linocut_pines	Mäntylinoleikkaus
 st_camo_atlas_lizard	Lisko
 st_camo_atlas_lozenge	Vinoneliöt
 st_camo_atlas_lozenge_night	Yön vinoneliöt
@@ -645,7 +649,9 @@ st_camo_atlas_mauve_static	Malvakohina
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Koiden hetki
 st_camo_atlas_mulberry_cloud	Mulperipilvi
+st_camo_atlas_mutagen	Mutageeni
 st_camo_atlas_nfp_blue	Sininen NFP
 st_camo_atlas_nfp_cloth	NFP-kangas
 st_camo_atlas_nfp_green	Vihreä NFP
