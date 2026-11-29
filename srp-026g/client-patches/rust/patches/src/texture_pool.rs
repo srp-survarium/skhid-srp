@@ -1,6 +1,7 @@
 //! Patch 182: a streamed texture that wants a size whose pool slots are all taken gets a new
-//! slot of that size, while the slots made so stay within [`GROWN_BUDGET`]; past it, it takes
-//! the largest smaller size that has a free slot (client_patch.md 3.99).
+//! slot of that size, while the slots made so stay within [`GROWN_BUDGET`] and the pool and the
+//! device can take one (`NoSlot::grow`); otherwise it takes the largest smaller size that has a
+//! free slot (client_patch.md 3.99).
 //!
 //! The pools are a fixed table of slots per size (60 of 2048x2048 BC1, 30 of BC3, 120 of
 //! 1024x1024, ...; `vostok::texture_pool`), whatever the video memory. Stock, a request for a
@@ -9,8 +10,8 @@
 //! surface stays blurred while other textures hold every slot of its size. Some sizes have few:
 //! 30 of 2048x2048 BC3, which a map such as Cologne fills with its own, 10 of 512x256 BC1, which
 //! the players' boots, helmets and torsos fill. A request now makes its slot as a load with no
-//! slot left does (texture_pool::take), and asks again at the next batch when the budget is
-//! spent and it took a smaller one. A texture that wants fewer mips goes on as stock.
+//! slot left does (texture_pool::take), and asks again at the next batch when it took a smaller
+//! one. A texture that wants fewer mips goes on as stock.
 //!
 //! With `SKHID_TEXTURE_STREAMING_LOG=on` (read once) each such request is logged, once a texture
 //! while what it wants and gets stays the same: the texture, the sizes, its pool's slots and
@@ -56,9 +57,10 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
 }
 
 /// The video memory the slots made for requests may take in all, for the game's life (they
-/// stay in their pools for any texture of their size, as the table's do). The table's own
-/// slots are 932 MB.
-const GROWN_BUDGET: u64 = 512 << 20;
+/// stay in their pools for any texture of their size, as the table's do), and only while the
+/// table is at full size: a card that holds it and 60 MB more (vostok::texture_pool). 3 % of
+/// the table's 932 MB; a live Cologne match made 6 MB of them.
+const GROWN_BUDGET: u64 = 32 << 20;
 
 /// The bytes the slots made so far take.
 static GROWN: GameCell<u64> = GameCell::new(0);

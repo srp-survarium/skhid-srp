@@ -2503,13 +2503,22 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   does: add_texture (engine_026g.tsv `engine_texture_pool_add`: EAX the pool's key, pool+4Ch;
   then the pool, occupied 0, a texture made; `ret 0Ch`) pushes a free slot with its texture, the
   patch reserves it as the game reserves one (+19h), and the request goes on at the size it
-  wants (exit `next`, 0x1543C4); the load takes that reserved slot (0x3D3220). The slots made so
-  stay in their pools for any texture of their size, as the table's do, and stay within 512 MiB
-  of video memory for the game's life (`GROWN_BUDGET`; each slot its blocks of every mip, BC1 8
-  bytes a 4x4 block, BC3 16). Past it, or when the device makes no texture, it takes, largest
-  first, the first smaller size above what the texture has whose pool has a free slot (the
-  slot reserved, the request's mips and size made that size), and the next batch asks the full
-  size again. A request with no such size, or for fewer mips, goes on as stock.
+  wants (exit `next`, 0x1543C4); the load takes that reserved slot (0x3D3220). add_texture has
+  no soft failure: a CreateTexture2D that fails asserts (0x3D30D8) and then AddRefs the texture
+  it did not get (0x3D30F2), and its push past the slots' room (a buffer_vector of 1024 inside
+  the pool, +64h/+68h/+6Ch; the pool is 7070h bytes, 0x3D3362) asserts (0x3D35C2). So a slot is
+  made only when all of these hold: the engine made its table at full size (the quality offset,
+  resource_manager+88190h, is 0: the video memory held the table and its 60 MB of
+  non-streamable textures, allocate_texture_pool 0x11A5C0); the pool's room has a slot; the
+  slots made so far and this one stay within 32 MiB of video memory for the game's life
+  (`GROWN_BUDGET`; each slot its blocks of every mip, BC1 8 bytes a 4x4 block, BC3 16; they stay
+  in their pools for any texture of their size, as the table's do, and are never let go); and
+  the render device makes a texture of add_texture's desc (0x3D3029..0x3D307D) right then, let
+  go at once, so that add_texture's own, just after on the same thread, takes that memory.
+  Otherwise it takes, largest first, the first smaller size above what the texture has whose
+  pool has a free slot (the slot reserved, the request's mips and size made that size), and the
+  next batch asks the full size again. A request with no such size, or for fewer mips, goes on
+  as stock.
 - **`SKHID_TEXTURE_STREAMING_LOG=on`** (read once): each such request in `srp_patches.log`, once a
   texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
   (format) from WxH/mips: its pool N slots, N reserved, occupied by N of the scene's, N baked and

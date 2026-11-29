@@ -2083,3 +2083,6 @@ vostok::math::corner_indices	y	0x4	u32	its y's index
 vostok::math::corner_indices	z	0x8	u32	its z's index
 vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes
 vostok::render::texture_pool	key	0x4C	u32	its key {width, height, array size, format, mips, usage}, the first word (texture_pool::take passes pool+4Ch to add_texture, 0x3D325D)
+vostok::render::texture_pool	slots_capacity	0x6C	ptr<vostok::render::texture_pool_slot>	the end of its slots' room: a buffer_vector inside the pool (0x7070 bytes, 1024 slots from +70h; the constructor 0x3D3362), whose push_back asserts when end reaches it (0x3D35B4)
+vostok::render::device	d3d	0x17C	ptr<u8>	the ID3D11Device: CreateTexture2D +14h (texture_pool::add_texture 0x3D3062..0x3D3076)
+vostok::render::resource_manager	texture_quality_offset	0x88190	u32	the streamed textures' quality offset: the mips every size is halved by, 0 when allocate_texture_pool (0x11A5C0) found the video memory holds the whole table and its 60 MB of non-streamable textures (logged "streamable texture quality offset"; copied from 0x1CFC0C0 at 0x1167EA; process_streaming reads it, 0x1541AE)
