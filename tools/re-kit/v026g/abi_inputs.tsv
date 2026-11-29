@@ -6938,3 +6938,7 @@ va	name	location	role	basis
 0x000eea10	vostok::math::mul4x4	entry ESP+4	the out matrix, apart from both (push eax, set_w 0x149D63)	observed
 0x000ee040	vostok::math::float4x4::try_invert	EAX	the source matrix, inverted (mov esi,eax, 0xEE044)	observed
 0x000ee040	vostok::math::float4x4::try_invert	entry ESP+4	the result matrix, this (mov edi,[esp+78h] / rep movs, 0xEE348)	observed
+0x003d3010	vostok::render::texture_pool::add_texture	EAX	the pool key it makes a texture of {width, height, array size, format, mips, usage}: the pool+4Ch key (texture_pool::take 0x3D325D lea eax,[esi+4Ch]; read 0x3D3029..0x3D3049)	observed
+0x003d3010	vostok::render::texture_pool::add_texture	stack+4	the pool whose slots vector (+64h) the new slot is pushed to (0x3D31A0 push_back 0x3D35B0)	observed
+0x003d3010	vostok::render::texture_pool::add_texture	stack+8	the new slot occupied byte, slot+18h (0x3D30FE; take passes 1)	observed
+0x003d3010	vostok::render::texture_pool::add_texture	stack+12	nonzero: the slot with no texture made (the CreateTexture2D 0x3D3076 and the views 0x3D3165 skipped); take passes 0	observed

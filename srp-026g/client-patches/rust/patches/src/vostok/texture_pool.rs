@@ -185,6 +185,26 @@ impl NoSlot {
         true
     }
 
+    /// Makes the pool of the texture's key at `level` one slot more, as a load with no slot
+    /// left does (texture_pool::take 0x3D325D: add_texture with its key), and reserves it for
+    /// the request, which keeps the size it wants. False, and nothing reserved, when there is
+    /// no such pool or the device made no texture.
+    pub fn grow(&mut self, level: Level) -> bool {
+        let Some(pool) = self.find(level) else { return false };
+        // SAFETY: add_texture with the pool's own key (pool+4Ch) and the pool, on the render
+        // thread that owns them (module doc), as the game's take calls it; 0 for occupied, so
+        // the new slot is free, and its texture made (no_texture 0). It pushes the slot last.
+        unsafe {
+            let made = raw::engine_texture_pool_add(pool.key().cast_const().cast(), Some(pool), 0, 0);
+            if made.is_null() {
+                return false;
+            }
+            let slot = slots(pool).last().expect("the slot add_texture pushed");
+            slot.reserved().write_volatile(1);
+        }
+        true
+    }
+
     /// The pool of the texture's key at `level` (usage 0, as every pool's).
     fn find(&self, level: Level) -> Option<raw::TexturePool> {
         // SAFETY: the map's nodes, live while the pools are (the render's, for the game).

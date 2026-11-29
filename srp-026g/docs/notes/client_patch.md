@@ -2439,7 +2439,7 @@ through in the deferred composition pass, which 0.26g's programs do not.
 - **Not done.** Not run in a game: no headless load of a ported London with the patch yet. Not
   checked with Unicorn.
 
-### 3.99 A streamed texture whose size has no free slot takes a smaller one (written 2026-11-22, README patch 182, the next release's revision) — PROVEN in the code; RUN in a game (capture, below)
+### 3.99 A streamed texture whose size has no free slot gets one (written 2026-11-22, README patch 182, revision 69; the slot made 2026-11-29, the next release's revision) — PROVEN in the code; RUN in a game (the live replay, below)
 
 The owner, 2026-11-22: some textures stay blurred ("мыльные") and never sharpen, on any map, now
 and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's underside a flat grey.
@@ -2475,16 +2475,41 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   either way (0.10b's on_texture_loaded did not). The ported textures have whole mip chains (all
   1933 of london-v032-1 and london-v042-1 checked). The "out of pool" lines are textures of a key
   the table lacks (8:1, B8G8R8A8, one mip), made whole at their load.
+- **Who holds the slots** (2026-11-29; the owner, of live revision 75: "sometimes on certain
+  maps textures don't load completely, often happens on cologne", "and only some textures"). Some
+  sizes have few slots: the 2:1 rows are 20, 30, 10, 64, 128 of BC1 from 2048x1024 down (512x256
+  BC1: 10), 20, 40, 32, 64, 128 of BC3; the 1:2 rows 5, 10, 16, 32, 64. A live Cologne match
+  (4424, Team Deathmatch, 16 players, replayed headless at 2560x1440 with the owner's settings,
+  revision 75's exe and `SKHID_TEXTURE_STREAMING_LOG=on`) fills two: 512x256 BC1 with the scene's
+  own players' hands, helmets, torsos and boots (10 of 10, none baked, none foreign), and 2048x2048
+  BC3 with Cologne's own textures (30 of 30: 26 occupied, 4 reserved). Following the replay's
+  camera for 7 minutes, 23 textures (`scavengers_02_boot`, `renesanse_tank_hand`,
+  `edge_assault_05_helmet`, ... each with its `_fmap`, `_smap`) wanted 512x256 and kept 256x128,
+  with no size between to step down to; at eight fixed places, `level/level_08/2_floor_wall_nmap`
+  wanted 2048x2048 and stepped down to 1024x1024. Which and how many depends on the players'
+  kits and where the camera goes: "sometimes", "some textures". The baked camouflage is not in
+  these pools (0 baked in every line); nothing outside the scene holds a slot.
 - **The patch** (`texture_pool`, Rust, the lohook `streaming.no_slot` at 0x15433E;
-  `vostok::texture_pool`). At a request with no free slot of its size it takes, largest first,
-  the first smaller size above what the texture has whose pool has a free slot: the slot reserved
-  as the game reserves one, the request's mips and size made that size, then the loop's next
-  request (exit `next`, 0x1543C4). The next batch asks the full size again and gets it when a
-  slot frees. A request with no such size, or for fewer mips, goes on as stock. No memory: the
-  slots are the table's.
+  `vostok::texture_pool`). At a request with no free slot of its size it makes one, as a load
+  does: add_texture (engine_026g.tsv `engine_texture_pool_add`: EAX the pool's key, pool+4Ch;
+  then the pool, occupied 0, a texture made; `ret 0Ch`) pushes a free slot with its texture, the
+  patch reserves it as the game reserves one (+19h), and the request goes on at the size it
+  wants (exit `next`, 0x1543C4); the load takes that reserved slot (0x3D3220). The slots made so
+  stay in their pools for any texture of their size, as the table's do, and stay within 512 MiB
+  of video memory for the game's life (`GROWN_BUDGET`; each slot its blocks of every mip, BC1 8
+  bytes a 4x4 block, BC3 16). Past it, or when the device makes no texture, it takes, largest
+  first, the first smaller size above what the texture has whose pool has a free slot (the
+  slot reserved, the request's mips and size made that size), and the next batch asks the full
+  size again. A request with no such size, or for fewer mips, goes on as stock.
 - **`SKHID_TEXTURE_STREAMING_LOG=on`** (read once): each such request in `srp_patches.log`, once a
-  texture while what it wants and takes stays the same: `texture_pool: <path> wants WxH/mips
-  (format) from WxH/mips: its pool N slots, N occupied, N reserved; takes WxH/mips` (or `stays`).
+  texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
+  (format) from WxH/mips: its pool N slots, N reserved, occupied by N of the scene's, N baked and
+  N other textures it does not stream; grows it (N MB grown)` (or `takes WxH/mips`, `stays`).
+- **Measured** (the same match and settings, the fix's exe against revision 75's): following the
+  camera 7 minutes, 23 textures kept below the size they wanted on revision 75, none with the
+  fix (9 slots made, under 1 MB); at the eight places, 1 (the floor's normal map) and none (11
+  slots made, 6 MB). The pictures at the eight places (`private/renders/cologne-textures`) show
+  no difference the eye finds there: the floor's place was not among them.
 - Textures only: nothing a match computes changes.
 
 ### 3.100 The g-buffer's parallax constants are 0.44a5's (written 2026-11-22, README patch 183, the next release's revision) — PROVEN in the code of 0.26g, 0.44a5 and 0.32a4

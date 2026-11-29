@@ -2060,3 +2060,4 @@ vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's 
 vostok::math::corner_indices	y	0x4	u32	its y's index
 vostok::math::corner_indices	z	0x8	u32	its z's index
 vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes
+vostok::render::texture_pool	key	0x4C	u32	its key {width, height, array size, format, mips, usage}, the first word (texture_pool::take passes pool+4Ch to add_texture, 0x3D325D)
