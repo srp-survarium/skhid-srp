@@ -867,6 +867,11 @@ impl motor::PressFlyer for PressFlyer<'_> {
         let world = self.world?;
         self.press.token.take().then(|| body::press_forecast(from, plan, &world))
     }
+
+    fn tap(&mut self, from: &body::Estimate, keys: u32, held: u32) -> Option<body::Estimate> {
+        let world = self.world?;
+        self.press.token.take().then(|| body::press_tap(from, keys, held, &world))
+    }
 }
 
 /// [Go::To arrival] Whether a body still walks for a play's [`Go`], the one rule every reader of it in the drive asks. A goal

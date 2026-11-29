@@ -3153,6 +3153,8 @@ impl Bots {
             forecast.anew,
             press.anew,
         ));
+        // [take-off rest] The rests brought onto a jump link's take-off before their ask, and the presses from there.
+        lines.push(format!("{}{}", nav_log::PREFIX, motor::takeoff_rests::take_match_line()));
         // [CPU] In the bench: the same steps on the thread's CPU (`cpu_time`: without the time the thread waited for a core, which
         // the wall time above counts on a loaded machine).
         #[cfg(test)]

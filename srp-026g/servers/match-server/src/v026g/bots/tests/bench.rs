@@ -3085,6 +3085,9 @@ pub(crate) fn real_bot_cost() {
                 use crate::v026g::bots::motor::press_casts;
                 let slots: Vec<String> = press_casts::SLOTS.iter().map(|&slot| format!("{slot:?} {}", press_casts::get(slot))).collect();
                 eprintln!("press forecasts so far: {}", slots.join(", "));
+                use crate::v026g::bots::motor::takeoff_rests;
+                let rests: Vec<String> = takeoff_rests::SLOTS.iter().map(|&slot| format!("{slot:?} {}", takeoff_rests::get(slot))).collect();
+                eprintln!("take-off rests so far: {}", rests.join(", "));
             }
             // [drop give-ups] Ticks the lip guard left to the route's own walk-off.
             eprintln!("walk-off guard so far: ticks left to the route's walk-off {}", crate::v026g::bots::drive::walk_off_guards::count());
