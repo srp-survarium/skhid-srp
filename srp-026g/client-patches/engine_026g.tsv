@@ -404,3 +404,4 @@ engine_tree_callback_call	0x10e2a0	EAX:function ESP+4:object	void engine_tree_ca
 engine_multiply_affine	0x0ee700	EDX:first ECX:second ESP+4:out	float *engine_multiply_affine(const float *first, const float *second, float *out)	thunk	
 engine_mul4x4	0x0eea10	EDX:left ECX:right ESP+4:out	float *engine_mul4x4(const float *left, const float *right, float *out)	thunk	
 engine_try_invert	0x0ee040	EAX:source ESP+4:result	unsigned char engine_try_invert(const float *source, float *result)	thunk	
+engine_texture_pool_add	0x3d3010	EAX:key ESP+4:pool ESP+8:occupied ESP+12:texture	void *engine_texture_pool_add(const void *key, struct texture_pool *pool, unsigned int occupied, unsigned int no_texture)	thunk	
