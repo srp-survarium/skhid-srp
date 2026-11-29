@@ -232,3 +232,5 @@ pub mod attachments;
 pub mod model_culling;
 // patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
 pub mod tank_autostart;
+// patch 257: a replay's controls advanced only while they are shown
+pub mod replay_controls;
