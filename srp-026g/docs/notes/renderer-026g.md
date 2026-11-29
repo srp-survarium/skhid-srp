@@ -782,6 +782,37 @@ RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition 
 and by the point and spot light shaders (4.4). Only with `r_ambient_occlusion_quality` = 3 and
 `r_ssdo`. Both options are user graphics settings (`st_options_ssao`, `st_options_ssdo` strings).
 
+**The SSAO programs** (fxc `/dumpbin` of the stock blobs, 2026-11-29). `ao_parameters` (cb0) is
+(`ao_saturation`, `ao_radius`, -, -) of the environment. PROVEN (bytecode).
+
+```
+ssao_hemisphere_optimized.ps (quality 1), per half-resolution pixel:
+  N    = G-buffer normal, through m_P's rows (y negated): the hemisphere in (uv, depth ratio) space
+  rnd  = textures/engine/ssao_rotate.dds (4 x 4 RGBA8) at uv * screen_res / 8: one tile per 8 pixels
+  for 32 fixed kernel vectors k (|k| up to 0.054, mean 0.023):
+    k'   = reflect(ao_radius * k, 3 (rnd - 0.5));  s = sign(dot(N', k'))
+    z_s  = frame_depth_downsampled(uv + s k'.xy)        an offset in SCREEN space
+    x    = 25 ((1 + 2 s k'.z) - z_s / z)               a depth RATIO test
+    occ += saturate(x) * saturate(1.5 / x)
+  out  = (1 - occ / 32)^(2 ao_saturation) * 1.1
+ssao_hemisphere_stable_radius.ps (2, 3): 32 directions fixed in the world (m_V), each at three
+  screen distances (0.005, 0.01, 0.02 x 20 ao_radius x (0.5 + rnd.x / 2)), 96 samples, the same
+  ratio test (x 58.3); out = (1 - sum / 96)^(3 ao_saturation) * 1.2
+ssao_filter_upsample.ps: 3 x 3 taps at half resolution, depth-weighted (1 - saturate((z - z_s) /
+  (0.01 z_s))), bilinear to full resolution
+```
+
+What follows from it, for every map: the kernel's reach is a share of the screen, 0.108 x
+`ao_radius` x the depth in metres at its longest (90 degree field of view), so a far object casts a
+wide ring; a flat surface seen at a slant changes depth across any screen offset, so it occludes
+itself, in the rotation texture's 4 x 4 pattern (period 8 screen pixels); a 3 x 3 box over a period-4
+signal keeps a third of it (the frequency response (1 + 2 cos(pi/2)) / 3 at its fundamental, -1/3
+at its half period): the stripes of `stalker-maps.md`, "Ambient occlusion", at any strength (a
+smaller `ao_radius` or `ao_saturation` only lowers their contrast). Nothing fades it with distance.
+0.69d's program (`ssao_generate.ps`, resource-porter `docs/survarium-069d-to-026.md`, "Ambient
+occlusion") is another kind: samples within about 0.3 x `ssao_radius` metres, counted by their angle
+to the normal less 0.25 (a flat surface occludes nothing), faded out from 20 to 50 m.
+
 ### 5.7 The hi-Z occlusion answers (`stage_visibility::execute_stage` 0x1B6A10)
 
 With the hi-Z option on (render options +12Dh), each frame first asks for the last query's
