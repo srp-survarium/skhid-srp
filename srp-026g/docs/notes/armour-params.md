@@ -30,8 +30,12 @@ Damage types (7; 0.26g dropped `blunt`): `ranged` bullets (PROVEN: the
 gunshot path the calculator uses), `slash` melee and traps, `explosive`
 grenades and explosions, `fire`, `radiation`, `shock`, `toxic` anomalies and
 gas (LIKELY, by name and the configs that deal them). Penetration P is the
-bullet's for `ranged`; for the other types, what P is was not traced
-(LIKELY 0, so armour stops that fraction outright).
+bullet's for `ranged`. A blast's (`explosive`, grenades and explosive traps) is
+1: bullet_manager::explode hits each bone with `fld1` as its piercing
+(0x339853; hit_info +38h, read by hit_body_part 0x2E5099), so no armour of 1
+or less stops any of it (PROVEN by the code; srp's blast protection is a
+modifier instead, built-in-bonuses.md). For the anomalous types, what P is
+was not traced.
 
 ## Weight
 

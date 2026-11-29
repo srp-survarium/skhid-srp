@@ -3752,6 +3752,7 @@ st_srp_ban_reason_politics	Обсуждение политики.
 st_srp_ban_reason_racism	Расизм или нацизм.
 st_srp_ban_reason_teamkilling	Убийство союзников.
 st_srp_ban_reason_threats	Угрозы в реальной жизни.
+st_srp_blast_protection	Урон от взрывов
 st_srp_crosshair_dynamic	Динамический прицел
 st_srp_crosshair_hidden	Скрытый прицел
 st_srp_crosshair_static	Статический прицел

@@ -5301,6 +5301,7 @@ va	name	location	role	basis
 0x00339630	survarium::bullet_manager::explode	entry ESP+4	the bullet manager (game_world_core +18F58h; +98h its physics world)	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+8	the blast's centre (float3*: a grenade's transform +30h, a trap's +1D0h)	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+12	the hit initiator (the thrower's +324h)	observed
+0x00339630	survarium::bullet_manager::explode	at 0x339853	each bone's hit (vtable+24h, base_player::hit 0x2D9A60): the damage, then the piercing fld1, 1.0 (hit_info +38h, which hit_body_part 0x2E5099 hands hit_by_type as P): a blast passes every armour of 1 or less (D x (1 - clamp(A - 1, 0, 1)))	observed
 0x003393f0		EAX	the ray (float3*): from the blast to the point it reaches for, its length the trace's	observed
 0x003393f0		entry ESP+4	the bullet manager (+98h the physics world it traces, +94h the materials)	observed
 0x003393f0		entry ESP+8	the blast's centre (float3*), where the trace starts	observed
