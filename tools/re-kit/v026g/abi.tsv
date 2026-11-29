@@ -2891,3 +2891,4 @@ va	name	source	ret_cleanup	result
 0x00058b70	vostok::math::transpose	manual	0	EAX = the result (the source transposed, built a row at a time through the stack); only XMM0 changed (the last 8 bytes written, upper half 0)
 0x000eea10	vostok::math::mul4x4	manual	0	EAX = the out matrix = EDX * ECX (4x4; each element ((l0 r0 + l1 r1) + l2 r2) + l3 r3); caller pops; XMM0..7 changed
 0x000ee040	vostok::math::float4x4::try_invert	manual	4	AL 1 with the inverse written to ESP+4 (4x3 invert, through a stack copy), else 0 with it left as it was; the source may be the result (set_w 0x149D8F)
+0x002e41d0	survarium::weapon_core::set_ammo_slots	manual	20	
