@@ -4292,7 +4292,7 @@ impl WalkGrid {
         {
             return Err("bad side-line walks".into());
         }
-        if self.riser.iter().any(|&(a, b, _)| a as usize >= n || b as usize >= n || a == b)
+        if self.riser.iter().any(|&(a, b, r)| a as usize >= n || b as usize >= n || a == b || !r.riser_round_trips())
             || self.riser.windows(2).any(|w| (w[0].0, w[0].1) >= (w[1].0, w[1].1))
         {
             return Err("bad riser presses".into());
@@ -8588,5 +8588,42 @@ pub(crate) mod tests {
         let foot = grid.locate(Vec3::new(1.0, 0.0, 5.0), 0.3).unwrap();
         let top = grid.locate(Vec3::new(7.0, 0.45, 5.0), 0.3).unwrap();
         assert!(grid.distances_from(&[foot]).reaches(top));
+    }
+
+    #[test]
+    fn check_rejects_riser_presses_that_from_bytes_would_refuse() {
+        let tris = floor(0.0, 0.0, 4.0, 4.0, 0.0);
+        let mut g = WalkGrid::build(&tris, [0.0, 0.0, 4.0, 4.0], 0.25, Body::default());
+        assert!(g.len() >= 2);
+        let bad_cases = [
+            rim::Riser::Pressed {
+                press: gap::Takeoff::SprintHeld(gap::PressLead::from_metres(0.8)),
+                share: gap::Share::landed(1),
+            },
+            rim::Riser::Pressed {
+                press: gap::Takeoff::Press(gap::PressLead::from_metres(0.2)),
+                share: gap::Share::landed(1),
+            },
+            rim::Riser::Pressed {
+                press: gap::Takeoff::Press(gap::PressLead::from_metres(0.8)),
+                share: gap::Share::UNFLOWN,
+            },
+        ];
+        for bad in bad_cases {
+            g.riser = vec![(0, 1, bad)];
+            assert!(g.check().is_err(), "check() should refuse invalid riser {bad:?}");
+        }
+        g.riser = vec![
+            (0, 1, rim::Riser::NoPress),
+            (
+                1,
+                0,
+                rim::Riser::Pressed {
+                    press: gap::Takeoff::Press(gap::PressLead::from_metres(0.8)),
+                    share: gap::Share::landed(1),
+                },
+            ),
+        ];
+        assert!(g.check().is_ok());
     }
 }
