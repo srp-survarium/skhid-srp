@@ -17,6 +17,7 @@ lines	105	Movement speed
 lines	180	Movement while aiming
 lines	181	Crouch-walk speed
 lines	182	Backpedal speed
+lines	184	Quiet steps
 lines	116	Energy costs
 lines	104	Stamina regeneration
 lines	103	Regeneration

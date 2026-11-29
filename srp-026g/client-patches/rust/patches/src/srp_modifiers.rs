@@ -29,15 +29,19 @@ pub enum SrpModifier {
     /// Body armour's blast protection (1400-1404): a blast's damage to its wearer times 1 + it
     /// ([`blast_damage`]).
     BlastDamage,
+    /// The boots' quiet steps (1410-1414): the wearer's steps are heard 1 - it as far, by every
+    /// listener (patch 259).
+    QuietSteps,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 5] = [
+    pub const ALL: [SrpModifier; 6] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
         SrpModifier::MeleeKnockback,
         SrpModifier::BlastDamage,
+        SrpModifier::QuietSteps,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -48,6 +52,7 @@ impl SrpModifier {
             SrpModifier::ArtefactWear => c"srp_artefact_wear_modifier",
             SrpModifier::MeleeKnockback => c"srp_melee_knockback_modifier",
             SrpModifier::BlastDamage => c"srp_blast_damage_modifier",
+            SrpModifier::QuietSteps => c"srp_quiet_steps_modifier",
         }
     }
 
@@ -238,6 +243,7 @@ mod tests {
             ArtefactWear => wear,
             MeleeKnockback => knockback,
             BlastDamage => 0.0,
+            QuietSteps => 0.0,
         })
     }
 
@@ -332,6 +338,7 @@ mod tests {
                 "srp_artefact_wear_modifier",
                 "srp_melee_knockback_modifier",
                 "srp_blast_damage_modifier",
+                "srp_quiet_steps_modifier",
             ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
@@ -341,6 +348,7 @@ mod tests {
             (1350..=1350, names[2]),
             (1330..=1330, names[3]),
             (1400..=1404, names[4]),
+            (1410..=1414, names[5]),
         ] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();

@@ -452,3 +452,49 @@ fixed slots. The states are made with 0..4 only (0x2FABB0..0x2FADCC, stand_jump 
 patch makes or writes a logic state. on_step's callers: on_foot_step 0x2A6572, the landing
 0x23FC2C, patch 153's `step::play`; on_foot_step's: 0x2A64B6 and 0x2A64D2 only (direct calls; no
 other reference to either).
+
+## Quiet steps (patch 259)
+
+The owner (2026-11-29): a rolled bonus of boots, "your footsteps are heard 5/10/15 % less far away";
+five strengths, 5, 7.5, 10, 12.5 and 15 % (1410-1414, `srp_quiet_steps_modifier`, srp's own modifier:
+`srp-modifiers.md`; the rows: `built-in-bonuses.md`, "Rolled kinds of srp's").
+
+### How far a step is heard (PROVEN, the original exe)
+
+- `on_step` plays the pair's sound with `sound_emitter::emit_and_play_once` (0x657C0, called at
+  0x248BF7): a hud sound for the player's own step in first person (the view flag 0, `sete` at
+  0x248BDF), else a point sound at the ground ray's point (EDX at 0x248BE8, the result's +0), which
+  it copies into the new proxy (set_position, vtable +10h, 0x658DE) and plays once with no producer
+  and no receiver: nothing of the game hears it.
+- The sound thread takes everything distance-dependent from the proxy's place, every tick:
+  `notify_listener2` (0x5C280) writes each propagator's distance (+38h) as |place - listener|, at
+  least 1 m (0x5C438..0x5C4CA). `calculate_hdr_audio_frame` (0x5C7A0) turns it into the HDR loudness
+  (the emitter options' curve +108h, 0x5C87F) and the gain, the spl preset's curve +128h evaluated
+  at the distance (curve_line_points::evaluate 0x25F30, at 0x5C9F2; 2 / d without a curve), clamped
+  to 0..1 (+4Ch, 0x5CA37); `calculate_3d_pan` (0x57D70, at 0x5C3CC) the pan and low-pass from the
+  same place and distance. The voice's volume is `volume_k` x that gain (0x5C73E). The curve's last
+  key is where the sound falls silent (17 m for the stock `steps` preset).
+- No per-sound distance factor exists: the curve is the emitter's (its spl preset), one per sound
+  resource, shared by every walker.
+
+### The patch
+
+So the distance is scaled where it is made, at its one input: the place. One lohook in `on_step`
+(`step.sound` 0x248BEC, `push edx / mov edx,[eax+8] / call edx`, replayed), Rust `quiet_steps` over
+`vostok::step::StepSound`: for a point sound of a walker (the foot's or the landing's player, as
+patch 153 finds him) whose current kit's `QuietSteps` sum q is above 0, EDX becomes a place of ours
+on the line from this game's listener (the sound scene's, `get_listenet_position` 0x57560) through the
+step, 1 / (1 - q) times as far. So at any distance d the step is as loud as a stock one at
+d / (1 - q), from the same direction, and silent from 1 - q of the curve's end (17 m: 14.45 m at
+15 %); a step closer than 1 - q metres stays as it was (the engine's 1 m minimum). The decal and particles
+keep the ray's point.
+
+- **Every listener:** each game plays every other player's steps from that player's kit (every game
+  has every kit's modifiers, patch 229), each from its own listener.
+- **The place is fixed when the step starts:** a listener who moves while the step plays (half a
+  second) hears it from a place off by his move x q / (1 - q) (13 cm for 0.75 m at 15 %); the
+  propagation delay grows by the added distance over the speed of sound (9 ms at 17 m, 15 %).
+- **Unchanged:** the player's own steps in first person (hud sounds), the rustles (domains 2..4, not
+  on_step), a step `vostok::step::play` plays (no walker passed; nothing calls it yet), what a match
+  computes (no `simulation_changes.tsv` row: a sound nobody's code hears).
+- Not checked, not played.
