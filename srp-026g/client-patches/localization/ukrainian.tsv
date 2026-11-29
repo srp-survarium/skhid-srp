@@ -4410,6 +4410,7 @@ st_srp_skills	Навички
 st_srp_speed_label	Швидкість
 st_srp_speed_title	Швидкість руху: %1$s
 st_srp_static_minimap_option	Статична мінімапа
+st_srp_tank_autostart_option	Вмикати балон при відродженні
 st_srp_technical_401_description	Швидкість підбирання батареї та поповнення біля ящика з боєприпасами:
 st_srp_technical_401_name	Спритні руки
 st_srp_technical_402_description	Тривалість димової хмари:

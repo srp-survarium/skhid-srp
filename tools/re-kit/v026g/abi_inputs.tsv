@@ -6951,6 +6951,8 @@ va	name	location	role	basis
 0x000eea10	vostok::math::mul4x4	entry ESP+4	the out matrix, apart from both (push eax, set_w 0x149D63)	observed
 0x000ee040	vostok::math::float4x4::try_invert	EAX	the source matrix, inverted (mov esi,eax, 0xEE044)	observed
 0x000ee040	vostok::math::float4x4::try_invert	entry ESP+4	the result matrix, this (mov edi,[esp+78h] / rep movs, 0xEE348)	observed
+0x001eede0	survarium::game_world::change_local_input [descriptive]	ECX	the input built by game_world::tick (0x1F78F6..0x1F791B): its 16 bytes copied as change_input's (the turn +338h and actions mask +33Ch of the local player's input handler, then its time and place)	observed
+0x001f77e0	survarium::game_world::tick	at 0x1F7868..0x1F7944	the local input sent: input_changed 0x1F64C0 on the local player's handler (+F470h); changed, a living player (+33Ch) whose handler builds (+35Dh): change_local_input 0x1EEDE0 at this tick's time; then the last sent +340h/+344h := +338h/+33Ch, also when not sent. The one place a built mask enters the simulation; the core never calls the builder (process_first_person_mode 0x241250: its callers on_after_processing 0x2411CE and process_third_person_mode 0x2421D6/0x2421E3 alone, both of the input handler's frame)	observed
 0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+4	the weapon: +5B0h the count (end - begin) / 4 (0x2E41E5); +5ACh a new array of the count copied from begin, left as it was for none (0x2E4240)	observed
 0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+8	begin of the inventory slot indices (u32 each), freed after the copy	observed
 0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+0Ch	their end	observed
