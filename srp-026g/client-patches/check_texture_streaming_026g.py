@@ -47,6 +47,8 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 import patch_026g as base
 
 UPDATE, UPDATE_RET = 0x155980, 0x1559FE
+REMOVE = 0x155A00                              # process_pending_remove_texture_instances, [esp+4] the scene
+SCENE_POOL, SCENE_REMOVALS, SCENE_PROXIES, SCENE_WORKER = 0x138, 0x2AA194, 0x2A2188, 0x9B765C
 TEXTURE_MEMORY, TEXTURE_MEMORY_RET = 0x3BE280, 0x3BE2C7
 SURFACE_VTABLE, GRASS_VTABLE, DECAL_VTABLE = 0x9F7060, 0x9F7080, 0x9F70A0
 SCENE_STREAMABLE, REGISTRY = 0x126158, 0x8809C
@@ -109,13 +111,15 @@ def a_float(rng, special, loaded=False):
     return fbits(rng.uniform(-50.0, 50.0) * rng.choice((1.0, 0.01, 100.0)))
 
 
-def scene(memory, textures, records, special, share=0.3, waiting=None):
+def scene(memory, textures, records, special, share=0.3, waiting=None, whole=False):
     """A scene of `textures` streamable textures and about `records` records, proxies of the
     three classes (one in `share` taken again from an earlier record), its in-flight and loaded
-    vectors empty but the one `waiting` names; returns its address."""
+    vectors empty but the one `waiting` names (`whole`: room for every field of the scene the
+    removal reads, none of them over the made-up objects); returns its address."""
     rng = memory.rng
     table = memory.alloc(0x148 * textures + 16)
     proxies = []
+    memory.owners = []
     for t in range(textures):
         head = 0
         for _ in range(rng.choice((0, 1, 2)) if records == 0 else max(0, int(rng.gauss(records / textures, 3)))):
@@ -124,7 +128,9 @@ def scene(memory, textures, records, special, share=0.3, waiting=None):
             else:
                 proxy = memory.alloc(0x20)
                 kind = rng.choices(("surface", "grass", "decal"), (8, 1, 1))[0]
-                memory.word(proxy + 4, rng.getrandbits(32))       # its owner
+                owner = rng.getrandbits(32) if rng.random() < 0.5 or not memory.owners else rng.choice(memory.owners)
+                memory.word(proxy + 4, owner)                     # its owner, some shared
+                memory.owners.append(owner)
                 if kind == "surface":
                     instance, surface, matrix = memory.alloc(0x60), memory.alloc(0x50), memory.alloc(0x40, 4)
                     memory.word(proxy, SURFACE_VTABLE)
@@ -147,8 +153,11 @@ def scene(memory, textures, records, special, share=0.3, waiting=None):
             node = memory.alloc(0x24, 4)
             memory.word(node, proxy)
             memory.word(node + 4, head)
+            memory.word(node + 8, struct.unpack_from("<I", memory.data, proxy + 4 - DATA)[0])   # the owner's copy
             head = node
         memory.word(table + 0x148 * t + 0x110, head)
+    if whole:
+        memory.alloc(SCENE_STREAMABLE)
     holder = memory.alloc(0x10)
     memory.word(holder, table)
     memory.word(holder + 4, table + 0x148 * textures)
@@ -158,6 +167,10 @@ def scene(memory, textures, records, special, share=0.3, waiting=None):
         assert at + offset + 8 <= DATA + DATA_SIZE
         memory.word(at + offset, begin)
         memory.word(at + offset + 4, begin + size if waiting == name else begin)
+    if whole:
+        memory.next = at + SCENE_WORKER + 16
+        assert memory.next <= DATA + DATA_SIZE
+        memory.put(at + SCENE_WORKER, b"\0")             # no worker job in flight
     return at
 
 
@@ -257,10 +270,10 @@ class Machine:
             self.emu.hook_del(self.counting)
             self.counting = None
 
-    def call(self, entry, eax, control=0x27F, shown=True):
+    def call(self, entry, eax, control=0x27F, shown=True, argument=None):
         emu = self.emu
         emu.mem_write(STATISTICS_SHOWN, bytes([shown]))
-        emu.mem_write(STACK, struct.pack("<I", STOP))
+        emu.mem_write(STACK, struct.pack("<I", STOP) + (b"" if argument is None else struct.pack("<I", argument)))
         emu.reg_write(UC_X86_REG_ESP, STACK)
         emu.reg_write(UC_X86_REG_EAX, eax)
         emu.reg_write(UC_X86_REG_FPCW, control)
@@ -269,7 +282,7 @@ class Machine:
         self.counted = 0
         emu.emu_start(entry, STOP, count=200_000_000)
         assert emu.reg_read(UC_X86_REG_EIP) == STOP
-        assert emu.reg_read(UC_X86_REG_ESP) == STACK + 4, hex(emu.reg_read(UC_X86_REG_ESP))
+        assert emu.reg_read(UC_X86_REG_ESP) == STACK + (4 if argument is None else 8), hex(emu.reg_read(UC_X86_REG_ESP))
         assert all(emu.reg_read(register) == 0x51510000 + n for n, register in enumerate(SAVED)), "callee-saved"
         assert emu.reg_read(UC_X86_REG_FPSW) & 0x3800 == 0, "the x87 stack left non-empty"
         assert emu.reg_read(UC_X86_REG_FPCW) == control
@@ -332,6 +345,29 @@ def main():
         assert states[1] == (bytes(memory.data), bytes(memory.edge)), (waiting, "the build writes nothing")
     print("update_streaming_data: 4 scenes with a texture in flight or loaded, the build writes nothing")
 
+    # The pending removals: every record of the owners to remove leaves every list, onto the pool.
+    for seed in range(8):
+        memory = Memory(300 + seed)
+        at = scene(memory, textures=30, records=150, special=0.1, share=0.5, whole=True)
+        keys = memory.alloc(4 * 8)
+        owners = memory.rng.sample(memory.owners, min(seed, len(memory.owners))) + [0x5A5A5A5A]
+        for n, owner in enumerate(owners):
+            memory.word(keys + 4 * n, owner)
+        memory.word(at + SCENE_REMOVALS, keys)
+        memory.word(at + SCENE_REMOVALS + 4, keys + 4 * len(owners))
+        empty = memory.alloc(4)
+        memory.word(at + SCENE_PROXIES, empty)            # no proxy to free: the second loop finds none
+        memory.word(at + SCENE_PROXIES + 4, empty)
+        states = []
+        for exe in (original, patched):
+            machine = Machine(exe, memory)
+            machine.call(REMOVE, 0, argument=at)
+            states.append(machine.memory())
+        assert states[0] == states[1], (seed, differences(states[0][0], states[1][0]))
+        used = lambda state: struct.unpack_from("<I", state[0], at + SCENE_POOL + 4 - DATA)[0]
+        assert seed == 0 or used(states[0]) != used((bytes(memory.data),)), "records removed"
+    print("process_pending_remove_texture_instances: 8 scenes, every byte the same in the original and the build")
+
     # The registry's texture memory.
     sums = 0
     for seed in range(12):
@@ -359,7 +395,12 @@ def main():
 
     # A match's size, counted.
     memory = Memory(4242)
-    at = scene(memory, textures=1000, records=9000, special=0.0)
+    at = scene(memory, textures=1000, records=9000, special=0.0, whole=True)
+    keys, empty = memory.alloc(4), memory.alloc(4)
+    memory.word(keys, memory.owners[len(memory.owners) // 2])
+    for offset, begin, end in ((SCENE_REMOVALS, keys, keys + 4), (SCENE_PROXIES, empty, empty)):
+        memory.word(at + offset, begin)
+        memory.word(at + offset + 4, end)
     manager, total = registry(memory, count=3000, game=True)
     counts = {}
     for name, exe in (("original", original), ("build", patched)):
@@ -368,10 +409,14 @@ def main():
         machine.call(UPDATE, at)
         update = machine.counted
         assert machine.call(TEXTURE_MEMORY, manager) == total
-        counts[name] = (update, machine.counted)
-    (u0, t0), (u1, t1) = counts["original"], counts["build"]
+        memory_counted = machine.counted
+        machine.call(REMOVE, 0, argument=at)
+        counts[name] = (update, memory_counted, machine.counted)
+    (u0, t0, r0), (u1, t1, r1) = counts["original"], counts["build"]
     print(f"a frame of 1000 streamable textures, 9000 records: update_streaming_data {u0} instructions in the "
           f"original, {u1} in the build ({u1 / u0:.0%})")
+    print(f"one owner removed from them: process_pending_remove_texture_instances {r0} instructions in the "
+          f"original, {r1} in the build ({r1 / r0:.0%})")
     print(f"a registry of 3000 textures: get_texture_video_memory_size {t0} instructions in the original, "
           f"{t1} in the build ({t1 / t0:.0%})")
 
