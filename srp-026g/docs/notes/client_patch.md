@@ -5438,3 +5438,26 @@ The owner, 2026-11-29: a tick in Settings that starts the oxygen tank at a respa
 - **The patch** (`rust/patches/src/tank_autostart.rs`, `tank_autostart.toml`): at `input_builder.end` (0x2421B0), order -2 of the chain (patch 206's second sight -1, patch 149's keys 0, patch 78's chord 1: the bit is a quick key's to them), it reads the handler's game world's network client's local player (none, not alive, or a replay's client: no life) and the first of the six quick slots holding an oxygen pack, and steps one machine (`step`: `Waiting`, `Pressing(life)`, `Done(life)`): a new life with `srp_tank_autostart` on and its tank off with air is `Pressing`, its quick-use bit (14 + n) set at each input until the tank reads on (then `Done`); a death while pressing is `Done`; the same life again is nothing. `game_world.deactivate` (0x1F9520, order 5) puts it back to `Waiting`: the next match's lives are new whatever their times. The setting is patch 83's (`hud_options::TANK_AUTOSTART`, user.cfg, the Settings' `root.srp_check_option`); the tick is the Gameplay tab's left column's last row (`Settings.as`).
 - **What changes:** only the bit a key makes. No new bit, no simulation change: no row in `simulation_changes.tsv`; the other games, the server, bots (the server's inputs) and replays play the relayed input.
 - **Checked:** `check_tank_autostart_026g.py` (Unicorn; `tools/check tank-autostart`): `srp_tank_autostart` registered by configs.start (0x1EA210) and set as its byte; `process_first_person_mode` whole in both exes over a made-up local player and kit (bandages, the tank on the back: quick slot 2): off, nothing; on, a new life's first input is the original's mask for the slot's quick key down (alone and over forward), held while the tank reads off, released once on, nothing when off again in that life, dead, the same life again, dead while pressing; a new spawn time presses again; a tank on or empty, no tank, a replay's client: nothing; `on_deactivate` run to past its lohook (its first instructions done) forgets the match. `check_hud_options_026g.py` (the eighth setting), `check_item_hotkeys_026g.py` (the keys' masks with this hook in the chain), the crate's tests and Clippy, `scripts/hud-options/check.sh` (the tick in Ruffle). **Not run:** a game.
+
+### 3.123 The "engine" arena is 512 KiB (written 2026-11-29, README patch 260) — PROVEN in the code and one crash; built, no check run, not played
+
+A local test game ended a second after its start, before the login screen, the first time its
+folder held 63 `resources.db.patch_<n>` files (`private/local-clients-quick-keys`, 2026-11-29): `not
+enough memory for arena [engine]` (`memory_doug_lea_allocator.cpp` line 53, out_of_memory_with_crash,
+`int3` at 0xE4EA5), the arena 65 536 bytes with 64 344 used, called from patch 27's mount code
+through `vostok::resources::query_mount_archive`. The exe with 62 files beside it started.
+
+- **The arena** (PROVEN). `engine_world`'s constructor (0x13660) registers it right before
+  "render": the allocator 0xA7B688 (0x13A4D), its size `mov dword [esp+0D8h],10000h` (0x13A58,
+  bytes C7 84 24 D8 00 00 00 00 00 01 00), its name 0x9DB588 "engine" (0x13A71),
+  `register_allocator` (0xE21C0) at 0x13A7C. No option is read for it.
+- **What fills it** (PROVEN). `query_mount_archive` (0xE7EF0) takes 3E0h bytes from the allocator
+  it is given (`push 3E0h` 0xE7F11, the allocator's vtable +10h at 0xE7F18) for each archive, kept
+  for the run: 3E8h with the allocator's header. resources.db and 63 patches are 64 000 bytes; the
+  64th block does not fit the 64 KiB. Patch 27 mounts up to 255 patches, so the stock arena ends
+  the game at the 63rd patch file, whatever is in it.
+- **The patch** (`ENGINE_ARENA`, `patch_026g.py`): the size 80000h, 512 KiB: twice what 255
+  patches and resources.db take (250 KiB). A number, no relocation under it.
+- **Players:** the release's list (`release/patches.tsv`) has 56 patches; the 63rd would have ended every
+  game at its start. Nothing a match computes changes.
+- **Checked:** the exe builds with the eleven bytes changed. **Not run:** `selftest`, a game.
