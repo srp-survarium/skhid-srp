@@ -2473,7 +2473,8 @@ mod tests {
             grid.flags[a as usize] |= OFF_OUT;
             grid.flags[b as usize] |= OFF_IN;
             let path = std::env::temp_dir().join(format!("srp-flown-way-{}-{tag}.bin", std::process::id()));
-            grid.write(&path, 7).unwrap();
+            // A link the build's own check refuses (`WalkGrid::off_links_problem`) is not written: refused as the reader would.
+            grid.write(&path, 7)?;
             let back = WalkGrid::read(&path, 7, Body::default());
             std::fs::remove_file(&path).ok();
             back.map(|g| g.off_links().to_vec())
