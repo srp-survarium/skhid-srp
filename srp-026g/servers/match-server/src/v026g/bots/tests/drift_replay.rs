@@ -378,6 +378,37 @@ fn drift_on_a_real_match() {
         let mut it = v.split(',').map(|s| s.trim().parse::<u32>().ok());
         Some((it.next()?? as usize, it.next()??, it.next()??))
     });
+    // `SRP_A_ROUTE=x,y,z;x,y,z;...` [MK A, the gave-up rule]: a route planned on the grid through these points (`path::plan` leg by
+    // leg), the bot's route then; the `SRP_A_GUARD` lines add the forecast's end of the asked keys and whether it is on its way.
+    let a_route: Option<super::super::path::Route> = var("SRP_A_ROUTE").and_then(|v| {
+        let g = grid?;
+        let at: Vec<Vec3> = v
+            .split(';')
+            .filter_map(|p| {
+                let c: Vec<f32> = p.split(',').map(|c| c.trim().parse().unwrap_or(f32::NAN)).collect();
+                (c.len() == 3).then(|| Vec3::new(c[0], c[1], c[2]))
+            })
+            .collect();
+        let mut points: Vec<super::super::path::Waypoint> = Vec::new();
+        for w in at.windows(2) {
+            // A point with no height (y "-") takes the floor nearest it flat (the higher on a tie).
+            let floor = |p: Vec3| {
+                if p.y.is_finite() {
+                    return g.locate(p, 3.0);
+                }
+                (0..g.len() as NodeId).min_by(|&m, &n| {
+                    let (pm, pn) = (g.position(m), g.position(n));
+                    (pm.distance_xz(p) - pm.y * 1e-3).total_cmp(&(pn.distance_xz(p) - pn.y * 1e-3))
+                })
+            };
+            let (a, b) = (floor(w[0])?, floor(w[1])?);
+            let leg = super::super::path::plan(g, a, b)?;
+            let skip = usize::from(!points.is_empty());
+            points.extend(leg.points().iter().skip(skip).cloned());
+        }
+        eprintln!("MKA route {} points: {}", points.len(), points.iter().take(40).map(|p| format!("({:.1},{:.1},{:.1})", p.at.x, p.at.y, p.at.z)).collect::<Vec<_>>().join(" "));
+        Some(super::super::path::Route::new(points))
+    });
     let a_guard: Option<(usize, u32, u32)> = var("SRP_A_GUARD").and_then(|v| {
         let mut it = v.split(',').map(|s| s.trim().parse::<u32>().ok());
         Some((it.next()?? as usize, it.next()??, it.next()??))
@@ -530,6 +561,25 @@ fn drift_on_a_real_match() {
                 let margin = body::RECKONING_M;
                 let ask = |k: u32| super::super::drive::lip_guard_with(g, &kin, &me, rel, k, &[], 2, true, e.kept.clone(), margin, client.clone());
                 let node = g.locate(e.feet, 1.5);
+                if let Some(route) = &a_route {
+                    let mut r = route.clone();
+                    r.progress(e.feet);
+                    let view = body::Estimate { kept: e.kept.clone(), ..body::Estimate::of_view(&me, node) };
+                    let (at, level) = client.clone().unwrap_or((view, 1.0));
+                    let stop = body::Stop { kin: &kin, level, grid: g, planned: &[], hold: 2, margin };
+                    for k in [keys, 0x201] {
+                        let end = super::super::drive::gave_up_landing(g, *body::stop_path(&at, k, rel, &stop).last().unwrap());
+                        let way = r.ends_on_way(r.segment(), end, super::super::drive::GAVE_UP_WAY_LEGS, super::super::drive::GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M);
+                        let next = r.points().get(r.segment() + 1).map(|p| p.at);
+                        eprintln!(
+                            "MKA {time} way keys {k:#x}: end ({:.2},{:.2},{:.2}) on the way {way}; route leg {} next {next:?}",
+                            end.x,
+                            end.y,
+                            end.z,
+                            r.segment()
+                        );
+                    }
+                }
                 let lip = |n: Option<NodeId>| n.is_some_and(|n| g.near_lip(n) || g.is_lip(n) || g.near_open_side(n));
                 let ahead = Vec3::new(e.feet.x + e.velocity[0] * 0.4, e.feet.y, e.feet.z + e.velocity[1] * 0.4);
                 eprintln!(

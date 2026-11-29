@@ -138,8 +138,8 @@ pub(super) fn lip_gaps() -> Box<dyn RouteTopic> {
         || super::super::motor::counts::lip_gaps().to_vec(),
         |d, line| {
             line.ends.push(format!(
-                "lip_glide_asked {} lip_glide_changed {} lip_about_asked {} lip_about_changed {} lip_side_held {} lip_gave_up {} lip_watched_again {} lip_given_up_glide_changed {} lip_given_up_fall_changed {}",
-                d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8]
+                "lip_glide_asked {} lip_glide_changed {} lip_about_asked {} lip_about_changed {} lip_side_held {} lip_gave_up {} lip_watched_again {} lip_given_up_glide_changed {} lip_given_up_fall_changed {} lip_given_up_fall_on_way {}",
+                d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9]
             ));
         },
     )
