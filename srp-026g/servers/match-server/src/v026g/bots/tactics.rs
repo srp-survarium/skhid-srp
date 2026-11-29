@@ -939,6 +939,65 @@ impl WalkCache {
     }
 }
 
+/// [route repeats probe] The ticks' route searches asked again (TEST ONLY).
+#[cfg(test)]
+pub(crate) mod route_repeats {
+    use std::cell::RefCell;
+    use std::collections::HashSet;
+    use std::hash::{Hash, Hasher};
+
+    #[derive(Default)]
+    struct Counts {
+        asks: u64,
+        switching: u64,
+        strict: u64,
+        loose: u64,
+        floors: u64,
+        strict_floors: u64,
+        loose_floors: u64,
+        seen_strict: HashSet<u64>,
+        seen_loose: HashSet<u64>,
+    }
+
+    thread_local! {
+        static COUNTS: RefCell<Counts> = RefCell::new(Counts::default());
+    }
+
+    fn hash(s: &str) -> u64 {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        s.hash(&mut h);
+        h.finish()
+    }
+
+    pub(crate) fn ask(strict: &str, loose: &str, switching: bool, floors: u64) {
+        let (s, l) = (hash(strict), hash(loose));
+        COUNTS.with(|c| {
+            let mut c = c.borrow_mut();
+            c.asks += 1;
+            c.switching += u64::from(switching);
+            c.floors += floors;
+            if !c.seen_strict.insert(s) {
+                c.strict += 1;
+                c.strict_floors += floors;
+            }
+            if !c.seen_loose.insert(l) {
+                c.loose += 1;
+                c.loose_floors += floors;
+            }
+        });
+    }
+
+    pub(crate) fn take_line() -> String {
+        COUNTS.with(|c| {
+            let c = std::mem::take(&mut *c.borrow_mut());
+            format!(
+                "route repeats probe: the ticks' searches started {} (on a map with zones that switch {}), their first slices' floors {}; asked again with the same time {} ({} floors), with the same board any time {} ({} floors)",
+                c.asks, c.switching, c.floors, c.strict, c.strict_floors, c.loose, c.loose_floors
+            )
+        })
+    }
+}
+
 /// [map tables] How many goals and anchors the trace lists.
 #[cfg(test)]
 const TRACED: usize = 16;
@@ -2752,6 +2811,32 @@ impl Tactics {
     #[allow(clippy::result_large_err)]
     #[cfg_attr(test, track_caller)]
     pub fn start_route(
+        &self,
+        start: NodeId,
+        goal: NodeId,
+        time: u32,
+        side: Option<i32>,
+        objective: bool,
+        filter: &RouteFilter,
+        iters: &mut usize,
+    ) -> Result<Option<Route>, path::Planning> {
+        #[cfg(test)]
+        let probe = {
+            let loose = format!("{start}|{goal}|{side:?}|{objective}|{filter:?}|{}", self.hazards.version());
+            let switching = self.hazards.fixed_zones().iter().any(|fixed| !fixed);
+            (format!("{loose}|{time}"), loose, switching, *iters)
+        };
+        let started = self.start_route_body(start, goal, time, side, objective, filter, iters);
+        #[cfg(test)]
+        route_repeats::ask(&probe.0, &probe.1, probe.2, probe.3.saturating_sub(*iters) as u64);
+        started
+    }
+
+    /// [route repeats probe] [`Self::start_route`]'s own body.
+    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::result_large_err)]
+    #[cfg_attr(test, track_caller)]
+    fn start_route_body(
         &self,
         start: NodeId,
         goal: NodeId,

@@ -2441,6 +2441,8 @@ pub(crate) fn real_bot_cost() {
                     let (same, differ) = super::body::lip_fixpoint::take_dual();
                     eprintln!("  lip fixpoint dual run: {same} the same, {differ} not");
                 }
+                // [route repeats probe] The ticks' route searches asked again.
+                eprintln!("  {}", super::tactics::route_repeats::take_line());
                 // [carrier ahead] The carriers' static ways home: the queue made ahead, the asks, their searches' thread CPU.
                 if let Some(line) = bots.carrier_ways_lines() {
                     let (thinks, ahead) = super::carrier_home::cpu::ns();
