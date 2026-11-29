@@ -57,7 +57,7 @@ mod fire_gate;
 mod first_shot;
 mod gang_up;
 mod golden;
-mod grenades;
+pub(crate) mod grenades;
 mod grid;
 mod group;
 mod gun_shots;

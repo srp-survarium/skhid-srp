@@ -7,6 +7,39 @@ use crate::v026g::bots::tests::standin_grenade;
 
 use super::*;
 
+/// [held fail-fast, debug] A blast's mate walk-in (a mate not inside at the launch, hurt or inside at the blast) or the thrower's
+/// own damage, for the bench events' lines (`BenchEvents::blasts`): kind, the thrower, the body, the press, the blast, where it
+/// went off, the body's feet at the blast, the damage. Filled by `grenades_off` (at the tally's end), drained by the bench.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BlastDebug {
+    pub(crate) kind: &'static str,
+    pub(crate) thrower: Place,
+    pub(crate) place: Place,
+    pub(crate) press: u32,
+    pub(crate) blast: u32,
+    pub(crate) at: Vec3,
+    pub(crate) feet: Option<Vec3>,
+    pub(crate) dmg: f32,
+}
+
+thread_local! {
+    /// [held fail-fast, debug] This thread's match's [`BlastDebug`]s since the bench last took them ([`take_blast_debug`]).
+    static BLAST_DEBUG: std::cell::RefCell<Vec<BlastDebug>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// [held fail-fast, debug] The [`BlastDebug`]s since the last call (the bench events' lines; cleared at each match's open).
+pub(crate) fn take_blast_debug() -> Vec<BlastDebug> {
+    BLAST_DEBUG.with(|list| std::mem::take(&mut *list.borrow_mut()))
+}
+
+fn blast_debug(run: &Run, blast: &Blast, place: Place, kind: &'static str, dmg: f32) {
+    let k = run.index(blast.time);
+    let feet = run.recs.get(place).and_then(|r| r.get(k).or(r.last())).map(|r| r.feet);
+    let press = blast.time.saturating_sub(fuse_ms());
+    let entry = BlastDebug { kind, thrower: blast.thrower, place, press, blast: blast.time, at: blast.at, feet, dmg };
+    BLAST_DEBUG.with(|list| list.borrow_mut().push(entry));
+}
+
 /// A throw leaves the hand at the client's launch, `arc::launch_at(press, release)`: S + 500 ms with S = max(press +
 /// 400, release) on the 50 ms grid (a tap at press + 900 in 88 throws; the `shoot` knot at frame 16, 533 ms, the flight
 /// starting at S + 500 by the tick's lists, 0x2D1E20; `docs/notes/thrown_and_placed.md`), from the measured release
@@ -966,9 +999,15 @@ impl GrenadeCounts {
                         2
                     };
                     self.blast_in[who] += 1;
-                    self.walked_in[who] +=
-                        u32::from(!blast.inside.get(hurt.place).copied().unwrap_or(false));
+                    let walked = !blast.inside.get(hurt.place).copied().unwrap_or(false);
+                    self.walked_in[who] += u32::from(walked);
                     self.blast_dmg[who] += hurt.body;
+                    if who == 1 && walked {
+                        blast_debug(run, &blast, hurt.place, "walk_in", hurt.body);
+                    }
+                    if who == 0 && hurt.body > 0.0 {
+                        blast_debug(run, &blast, hurt.place, "self", hurt.body);
+                    }
                     self.blast_kills[who] += u32::from(hurt.killed);
                 }
                 self.close_blast(game, &blast, before);
@@ -987,13 +1026,20 @@ impl GrenadeCounts {
                     2
                 };
                 self.blast_in[who] += 1;
-                self.walked_in[who] += u32::from(!blast.inside.get(place).copied().unwrap_or(false));
+                let walked = !blast.inside.get(place).copied().unwrap_or(false);
+                self.walked_in[who] += u32::from(walked);
+                if who == 1 && walked {
+                    blast_debug(run, &blast, place, "walk_in", 0.0);
+                }
                 *rays += 1;
                 if !sight.visible(blast.at + Vec3::new(0.0, 0.3, 0.0), Game::chest(body)) {
                     continue;
                 }
                 let dmg = blast_damage(d);
                 self.blast_dmg[who] += dmg;
+                if who == 0 && dmg > 0.0 {
+                    blast_debug(run, &blast, place, "self", dmg);
+                }
                 self.blast_kills[who] += u32::from(dmg >= body.health);
             }
             self.close_blast(game, &blast, before);
