@@ -190,7 +190,7 @@ fn job_spot_stages() {
             pull_walk: t.grid.pull_walk,
             walker_shapes: t.grid.walker_shapes,
         };
-        let world: World = super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras);
+        let world: World = super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras);
         let tactics = Tactics::new(std::sync::Arc::new(world), t.hazard.margin_m.get());
         let mut sides: Vec<i32> = tactics.world.map.spawns.iter().map(|s| s.team).collect();
         sides.sort_unstable();

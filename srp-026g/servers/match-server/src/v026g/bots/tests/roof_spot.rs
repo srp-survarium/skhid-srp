@@ -121,7 +121,7 @@ fn school() -> Option<Arc<World>> {
         pull_walk: t.grid.pull_walk,
         walker_shapes: t.grid.walker_shapes,
     };
-    Some(Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras)))
+    Some(Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras)))
 }
 
 /// Checks the crouched walk under the beam is marked and each start's planned way to the drop's landing ([`LANDING`]) does not
