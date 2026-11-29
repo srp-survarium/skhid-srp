@@ -2717,7 +2717,7 @@ def stage2b(patched):
     r.setup()
     assert r.draw(), "an open drop's gun is drawn"
     assert r.hud() == [("st_weapon_pick_up", NAME)], r.invokes()
-    assert r.hud() == [("st_weapon_pick_up", NAME)]
+    assert r.hud() == [], "the same prompt is not sent again"
     assert sights(r) == ["offered"], "once per drop and reason"
     # The picker turning away and back, again and again: each sight once a body.
     for _ in range(3):
@@ -2817,7 +2817,7 @@ def stage2b(patched):
     assert g.draw() and g.hud() == [("st_weapon_pick_up", NAME)], "60 s after the death, the body still there"
     g.remove(PLAYER, DIED + 61_000)
     g.word(PLAYER + 0x33C, 1)                           # alive again: no ragdoll draws the gun now
-    assert g.hud() == [("st_weapon_pick_up", NAME)], "its respawn leaves the gun where it lay, at its last pose"
+    assert g.hud() == [], "its respawn leaves the gun where it lay, at its last pose (the prompt as it was)"
     left_match(g, PLACE, PLAYER, KIT, DIED + 600_000)
     assert g.hud() == [("",)] and g.hud() == [] and g.build(USE) == USE, "its player left the match: no prompt"
     assert sights(g) == ["offered"], sights(g)
