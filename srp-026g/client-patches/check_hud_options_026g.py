@@ -14,7 +14,8 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
 - on_configs_loaded's start (0x1EA210 to 0x1EA216, the chain: patch 79's
   hook, then this one): the console variables
   `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`, `srp_dxvk` and the Vulkan options'
-  `srp_dxvk_low_latency`, `srp_dxvk_tear_free` and `srp_dxvk_dedicated_gpu` registered once, after patch 79's `localization`, with
+  `srp_dxvk_low_latency`, `srp_dxvk_tear_free` and `srp_dxvk_dedicated_gpu`, and patch 252's
+  `srp_tank_autostart`, registered once, after patch 79's `localization`, with
   the game's own cc_value<bool>::cc_value (a cc_bool, saved, kind 2: user.cfg's
   lines set them), off (`srp_dxvk_dedicated_gpu` on); the game's own cc_bool::execute sets each from a
   user.cfg line's value; then the three lists `srp_dxvk_frame_limit`, `srp_dxvk_overlay` and
@@ -75,7 +76,10 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
   "0" sets that variable alone and writes user.cfg once, with another value
   or none sets nothing, and each answers root.srp_check_option(name, label,
   "1" or "0") and returns as the function does (ret 10h); srp_language still
-  reaches patch 79; the original answers nothing;
+  reaches patch 79; the original answers nothing; the Bindings window's
+  srp_keys answers the binder's keys and the controls' rows, srp_bind_key
+  gives no key while a wait runs, without a scene or for a bad argument
+  (key_bindings);
 - each frame's player icons update (update_ui's `push edi / call 0x23AA10`
   at 0x23B206 to update_player_icons' prologue's end 0x23AA16, through patch
   65's hook): the hud movie told root.srp_hud_options(hit markers 0 all, 1
@@ -103,7 +107,8 @@ EXECUTE_BOOL, CC_BOOL_VTABLE = 0xECA30, 0x9E7C4C
 SETTINGS = {"srp_hide_scores": "Hide player scores",
             "srp_map_names": "Names on map", "srp_hide_crosshair": "Hidden crosshair",
             "srp_dxvk": "Renderer", "srp_dxvk_low_latency": "Reduce input lag",
-            "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU"}
+            "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU",
+            "srp_tank_autostart": "Start oxygen tank on respawn"}
 # the checkboxes on until user.cfg says otherwise
 ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu"}
 # the Renderer and the Vulkan options answer the value this process runs after the saved one
@@ -124,18 +129,21 @@ TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests
          "st_srp_vulkan_overlay_hint": "Shows the game's speed on screen.",
          "st_srp_vulkan_low_latency_hint": "Makes the game react sooner to your mouse.\n+ Aim reacts faster\n- May feel less smooth on some PCs",
          "st_srp_vulkan_tear_free_hint": "Keeps the picture whole when vertical sync is off.\n+ No torn lines when turning fast\n- A bit more input delay than plain vsync off",
-         "st_srp_vulkan_dedicated_gpu_hint": "Picks the stronger graphics card on laptops.\n+ Better performance on laptops\n- Uses more battery"}
+         "st_srp_vulkan_dedicated_gpu_hint": "Picks the stronger graphics card on laptops.\n+ Better performance on laptops\n- Uses more battery",
+         "st_srp_key_bindings": "Bindings", "st_srp_keys_movement": "Movement", "st_srp_keys_combat": "Combat",
+         "st_srp_keys_items": "Items", "st_srp_keys_talk": "Communication", "st_srp_keys_interface": "Interface"}
 language.ENGLISH.update({key: text.encode() for key, text in TEXTS.items()})
 language.ENGLISH.update({"st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_hit_markers_hidden": b"Hidden hit markers", "st_srp_hide_scores_option": b"Hide player scores",
                          "st_srp_map_names_option": b"Names on map",
+                         "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
                          "st_srp_vulkan_tear_free": b"Tear-free with vsync off",
                          "st_srp_vulkan_dedicated_gpu": b"Prefer the dedicated GPU",
                          "st_srp_vulkan_frame_limit": b"Frame rate limit", "st_srp_vulkan_overlay": b"Performance overlay",
                          "st_srp_vulkan_off": b"Off", "st_srp_vulkan_overlay_fps": b"FPS",
                          "st_srp_vulkan_overlay_frametimes": b"FPS+graph", "st_srp_vulkan_overlay_full": b"Full",
-                         "st_fov_option": b"FOV"})
+                         "st_srp_world_fov_option": b"World FOV"})
 OTHER_HUD = 0x20076800                  # another hud movie (a new game world's)
 # a match's options and the message they are read from (check_blackout_026g.py's OPTIONS and WORK
 # lie in check_language_026g.py's DATA: these are their own)
@@ -682,6 +690,65 @@ def console_bool(r, node):
     return r.text(r.read(node + 0x10)).decode(), r.read(node + 0x14), r.read(node + 0x1C, 2)[1], r.read(node + 0x40)
 
 
+def key_bindings(stock, ours, expect):
+    """The Bindings window's calls (key_bindings.rs): srp_keys answers the binder's keys (its table at
+    0xA74FA0: name, code, the dictionary's text) and the controls' rows (action, key; `controls` as
+    assign_binding's code points at it); srp_bind_key gives nothing while a key wait runs, without a
+    scene, for a row or code the tables lack or Esc's code, and answers the table again; srp_unbind_key
+    likewise takes nothing while a wait runs or for a code the binder lacks. (A key given runs the game's
+    own process_key_input and finish_binding, as a press does, a key taken its assign_binding: not run
+    here.)"""
+    long_text = lambda r: lambda at: bytes(r.emu.mem_read(at, 0x2000)).split(b"\0")[0]
+    ours.text = long_text(ours)
+    keys, at = [], 0xA74FA0
+    while ours.read(at):
+        name = ours.text(ours.read(at)).decode()
+        keys.append(f"K\t{name}\t{ours.read(at + 4)}\t{name}")
+        at += 0x88
+    table, count = ours.read(0x2013C0), ours.read(0x20140D) & 0xFF
+    rows = [f"A\t{ours.read(table + 0x68 * i)}\t{ours.text(ours.read(table + 0x68 * i + 0x10)).decode()}"
+            for i in range(count)]
+    # patch 258's holds in the same table (key_bindings.rs): the hold rows' three texts (the harness's
+    # dictionary has neither: the keys themselves), then each action a hold may fire, none with a key,
+    # each a press a hold key can have as its own action but use (35h)
+    holds = list(range(0x39, 0x3F)) + list(range(0x4A, 0x5A)) + [0x20, 0x22, 0x1D, 0x1E, 0x27, 0x35]
+    texts = ["T\thold\tst_srp_hold_row", "T\tmove\tst_srp_hold_move", "T\tkey\tst_srp_key_hold"]
+    answer = "\n".join(keys + rows + texts + [f"H\t{action}\t\t{int(action != 0x35)}" for action in holds]) + "\n"
+    menu = language.GAME + 0x57F4
+    waiting = lambda: (ours.read(menu + 0x3C), ours.read(menu + 0x30))
+    invokes, count = ours.callback("srp_keys")
+    expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
+           and len(rows) == 62,
+           f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
+           f"{len(rows)} rows, their keys none yet, the hold rows' texts and the {len(holds)} holds, none bound, "
+           "one string")
+    for argument, state, why in (("4 57", (0, 0), "a key wait running (the menu's +3Ch not 48h)"),
+                                 ("4 57", (0x48, 0), "no scene for the menu's cursor movie"),
+                                 ("4 1", (0x48, 0x31313131), "Esc's code"),
+                                 ("999 57", (0x48, 0x31313131), "an action without a row"),
+                                 ("4 9999", (0x48, 0x31313131), "a code the binder lacks"),
+                                 ("4", (0x48, 0x31313131), "no code"), ("x 57", (0x48, 0x31313131), "no number")):
+        ours.word(menu + 0x3C, state[0])
+        ours.word(menu + 0x30, state[1])
+        invokes, count = ours.callback("srp_bind_key", argument)
+        expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and waiting() == state,
+               f"srp_bind_key {argument!r} with {why}: nothing given, the wait and the cursor as they were, "
+               f"the table answered")
+    for argument, state, why in (("57", (0, 0), "a key wait running"), ("9999", (0x48, 0), "a code the binder lacks"),
+                                 ("x", (0x48, 0), "no number")):
+        ours.word(menu + 0x3C, state[0])
+        ours.word(menu + 0x30, state[1])
+        invokes, count = ours.callback("srp_unbind_key", argument)
+        expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and waiting() == state,
+               f"srp_unbind_key {argument!r} with {why}: nothing taken, the table answered")
+    ours.word(menu + 0x3C, 0)
+    ours.word(menu + 0x30, 0)
+    for name, argument in (("srp_keys", None), ("srp_bind_key", "4 57"), ("srp_unbind_key", "57")):
+        stock_invokes, _ = stock.callback(name, argument)
+        expect(stock_invokes == [], f"the original ignores {name}")
+    del ours.text
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     patched, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
@@ -695,19 +762,20 @@ def main():
     b_regs, b_sp, b_head = ours.start()
     # patch 81's `srp_lobby`, a later member of the site's chain, registers after these; patch
     # 133's command `where` (order 6), then patch 66's voice variables (order 7), the game volume's and patch 156's
-    # `collision` last, at the head
+    # `collision`, then patch 219's five (order 10), then patch 258's `srp_hold_binds` and `srp_hold_time` (order 11) last, at the head
     nodes = [node for node in registered(ours, b_head, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}
     expect(a_regs == b_regs and a_sp == b_sp and a_head == head_before
-           and names == ["collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
+           and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
+                         "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_dxvk_dedicated_gpu",
+                         "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
                    for name, (_, kind, saved, value) in variables.items()),
-           "configs.start: registers and stack as the original's; the seven settings, "
+           "configs.start: registers and stack as the original's; the eight settings, "
            "saved bools of kind 2, off (Prefer the dedicated GPU on), registered after patch 79's `localization`, "
            "then the Vulkan options' two lists and the hit marker list (the original registers nothing)")
     lists = {name: language.console_variable(ours, node) for name, node in zip(names, nodes) if name in LISTS}
@@ -787,6 +855,7 @@ def main():
            "nothing set or saved")
     stock_invokes, _ = stock.callback("srp_hud_texts")
     expect(stock_invokes == [], "the original ignores srp_hud_texts")
+    key_bindings(stock, ours, expect)
     invokes, count = ours.callback("srp_language")
     expect([m for _, m, _ in invokes] == ["root.srp_language"] and count == 0,
            "srp_language still reaches patch 79 (its hook before this one)")
@@ -1248,7 +1317,7 @@ def field_of_view(original, patched, expect):
         ("\"80\"", "80", 80.0, 1),
     ]:
         invokes, count = r.callback("uro_fov", argument)
-        answer = ("uro_fov", "FOV", str(int(want)), "50", "100")
+        answer = ("uro_fov", "World FOV", str(int(want)), "50", "100")
         expect(invokes == [(language.MOVIE, "root.srp_slider_option", answer)] and count == saves and value() == want,
                f"uro_fov with {case}: {want:g} degrees, user.cfg written {saves} time(s), the answer its degrees and range"
                + ("" if invokes == [(language.MOVIE, "root.srp_slider_option", answer)] else f": {invokes}"))

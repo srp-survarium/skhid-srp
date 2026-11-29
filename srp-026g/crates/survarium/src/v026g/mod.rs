@@ -2,6 +2,7 @@
 
 // The game data (`data.md`, `modes_maps.md`).
 pub mod armour;
+pub mod artefacts;
 pub mod awards;
 pub mod cowboy;
 pub mod dictionary;
@@ -18,6 +19,7 @@ pub mod modifications;
 pub mod new_account;
 pub mod prices;
 pub mod quests;
+pub mod pistols;
 pub mod racket;
 pub mod roulette;
 pub mod scopes;

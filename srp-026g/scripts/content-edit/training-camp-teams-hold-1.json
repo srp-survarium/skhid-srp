@@ -1,0 +1,7 @@
+{
+  "_about": "Training Camp in Free for All only for now (the owner, 2026-11-29: Team Deathmatch's and Freeze Tag's respawns put enemies behind a player and two players on one point; the fix, PR #2891, is on hold, board ticket T208): the two rows training-camp-teams-1 gives the dictionary, Team Deathmatch's 212 and Freeze Tag's 450, are taken out of it, so neither srp nor a game has them as a map and nothing can offer or start one (a room's pool and create window, a vote, Play, a clan match, the bots, the site's Maps tab all list the dictionary's playable rows), as stalker-tdm-hold-1 does for the STALKER maps' Team Deathmatch. Only the rows go: both configs, the team project day_tdm (training-camp-project-1) with its 47 + 47 points, and Free for All's 44 stay as they are. Ids 212 and 450 stay these configs' and are never given to another row. To offer them again: delete this list and its row of release/content.tsv, nothing else.",
+  "remove_entry": [
+    {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"id": 212, "cfg_mode_name": "v010b_cs_training_camp_level_03_day_4.options"}},
+    {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"id": 450, "cfg_mode_name": "freeze/v010b_cs_training_camp_level_03_day_4.options"}}
+  ]
+}

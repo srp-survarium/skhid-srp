@@ -1,13 +1,17 @@
-//! Patch 182: a streamed texture that wants a size whose pool slots are all taken takes the
-//! largest smaller size that has a free slot (client_patch.md 3.99).
+//! Patch 182: a streamed texture that wants a size whose pool slots are all taken gets a new
+//! slot of that size, while the slots made so stay within [`GROWN_BUDGET`] and the pool and the
+//! device can take one (`NoSlot::grow`); otherwise it takes the largest smaller size that has a
+//! free slot (client_patch.md 3.99).
 //!
 //! The pools are a fixed table of slots per size (60 of 2048x2048 BC1, 30 of BC3, 120 of
-//! 1024x1024, ...; `vostok::texture_pool`). Stock, a request for a size whose slots are all
-//! taken is cancelled, so the texture keeps the mips it has, however few (often the small ones
-//! it was loaded with), until a slot of exactly that size frees: a surface stays blurred while
-//! the textures nearer the camera hold every slot of its size. Now it takes the largest size
-//! between the two that has a free slot, and asks for the full size again at the next batch.
-//! A texture that has no smaller size free, or wants fewer mips, goes on as stock.
+//! 1024x1024, ...; `vostok::texture_pool`), whatever the video memory. Stock, a request for a
+//! size whose slots are all taken is cancelled, so the texture keeps the mips it has, however
+//! few (often the small ones it was loaded with), until a slot of exactly that size frees: a
+//! surface stays blurred while other textures hold every slot of its size. Some sizes have few:
+//! 30 of 2048x2048 BC3, which a map such as Cologne fills with its own, 10 of 512x256 BC1, which
+//! the players' boots, helmets and torsos fill. A request now makes its slot as a load with no
+//! slot left does (texture_pool::take), and asks again at the next batch when it took a smaller
+//! one. A texture that wants fewer mips goes on as stock.
 //!
 //! With `SKHID_TEXTURE_STREAMING_LOG=on` (read once) each such request is logged, once a texture
 //! while what it wants and gets stays the same: the texture, the sizes, its pool's slots and
@@ -29,15 +33,63 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
     let Some(mut request) = NoSlot::at_site(ctx) else {
         return Flow::Continue;
     };
+    let thread = ctx.thread();
     let want = request.want();
-    let took = smaller_levels(want.resident, want.wanted).find(|&level| request.take(level));
-    if log_on(ctx.thread()) {
-        report(ctx.thread(), &request, want, took);
+    let grown = GROWN.get(thread);
+    let more = want.wanted.mips > want.resident.mips;
+    let outcome = match slot_bytes(want.wanted, want.format) {
+        Some(bytes) if more && grown + bytes <= GROWN_BUDGET && request.grow(want.wanted) => {
+            GROWN.set(thread, grown + bytes);
+            Outcome::Grew
+        }
+        _ => match smaller_levels(want.resident, want.wanted).find(|&level| request.take(level)) {
+            Some(level) => Outcome::Took(level),
+            None => Outcome::Stays,
+        },
+    };
+    if log_on(thread) {
+        report(thread, &request, want, outcome, GROWN.get(thread));
     }
-    match took {
-        Some(_) => Flow::Exit(TexturePoolOnNoSlotExit::Next),
-        None => Flow::Continue,
+    match outcome {
+        Outcome::Grew | Outcome::Took(_) => Flow::Exit(TexturePoolOnNoSlotExit::Next),
+        Outcome::Stays => Flow::Continue,
     }
+}
+
+/// The video memory the slots made for requests may take in all, for the game's life (they
+/// stay in their pools for any texture of their size, as the table's do), and only while the
+/// table is at full size: a card that holds it and 60 MB more (vostok::texture_pool). The
+/// camouflage a game bakes holds big slots of the table at full size, outside the streaming
+/// (none when patch 70 had the bakes on disk): on a live Cologne match with an empty bake
+/// folder, 39 of 2048x2048 BC1, 43 of 1024x1024, 10 of 2048x2048 BC3, about 200 MB. As much
+/// as patch 70 keeps of them (KEPT_BYTES).
+const GROWN_BUDGET: u64 = 256 << 20;
+
+/// The bytes the slots made so far take.
+static GROWN: GameCell<u64> = GameCell::new(0);
+
+/// What a request with no slot of its size got.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    /// A new slot of the size it wants.
+    Grew,
+    /// A free slot of a smaller size.
+    Took(Level),
+    /// Nothing: it keeps the mips it has (stock).
+    Stays,
+}
+
+/// A slot's video memory: the BC1 (46h) or BC3 (4Ch) blocks of each of its mips; none for
+/// another format (the table has none).
+fn slot_bytes(level: Level, format: u32) -> Option<u64> {
+    let block = match format {
+        0x46 => 8,
+        0x4C => 16,
+        _ => return None,
+    };
+    let blocks = |side: u32| u64::from(side.max(1).div_ceil(4));
+    let mip_bytes = |mip: u32| blocks(level.width >> mip) * blocks(level.height >> mip) * block;
+    Some((0..level.mips.min(32)).map(mip_bytes).sum())
 }
 
 /// The textures logged, by their index in the scene, with what they wanted and got then.
@@ -46,14 +98,14 @@ const LOGGED: usize = 4096;
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Logged {
     wanted: u8,
-    took: Option<u8>,
+    outcome: Outcome,
 }
 
 static LAST: Lock<[Option<Logged>; LOGGED]> = Lock::new([None; LOGGED]);
 
-fn report(thread: &Thread, request: &NoSlot, want: Want, took: Option<Level>) {
-    let now = Logged { wanted: want.wanted.mips as u8, took: took.map(|level| level.mips as u8) };
-    let fresh = match LAST.with(thread, |last| last.get_mut(want.texture as usize).map(|at| core::mem::replace(at, Some(now)))) {
+fn report(thread: &Thread, request: &NoSlot, want: Want, outcome: Outcome, grown: u64) {
+    let now = Logged { wanted: want.wanted.mips as u8, outcome };
+    let fresh = match LAST.with(thread, |last| last.get_mut(want.texture as usize).map(|at| at.replace(now))) {
         Some(before) => before != Some(now),
         None => true,
     };
@@ -81,10 +133,15 @@ fn report(thread: &Thread, request: &NoSlot, want: Want, took: Option<Level>) {
             &slots
         }
     };
-    let took = took.map(size);
-    let outcome: [&[Piece]; 2] = match &took {
-        Some(level) => [&[Text("; takes ")], level],
-        None => [&[Text("; stays")], &[]],
+    let grown_mb = [Text("; grows it ("), Dec((grown >> 20) as u32), Text(" MB grown)")];
+    let took;
+    let outcome: [&[Piece]; 2] = match outcome {
+        Outcome::Grew => [&grown_mb, &[]],
+        Outcome::Took(level) => {
+            took = size(level);
+            [&[Text("; takes ")], &took]
+        }
+        Outcome::Stays => [&[Text("; stays")], &[]],
     };
     parts(&[
         &[Text("texture_pool: "), Text(path), Text(" wants ")],
@@ -140,6 +197,14 @@ mod tests {
         assert_eq!(got, [level(1024, 1024, 9), level(512, 512, 8), level(256, 256, 7), level(128, 128, 6)]);
         let got: Vec<Level> = smaller_levels(level(256, 128, 6), level(2048, 1024, 9)).collect();
         assert_eq!(got, [level(1024, 512, 8), level(512, 256, 7)]);
+    }
+
+    #[test]
+    fn slot_bytes_of_bc1_and_bc3() {
+        assert_eq!(slot_bytes(level(2048, 2048, 1), 0x46), Some(2 << 20));
+        assert_eq!(slot_bytes(level(2048, 2048, 12), 0x46), Some(2_796_216));
+        assert_eq!(slot_bytes(level(1024, 512, 2), 0x4C), Some(512 << 10 | 128 << 10));
+        assert_eq!(slot_bytes(level(64, 64, 1), 0x1C), None);
     }
 
     #[test]

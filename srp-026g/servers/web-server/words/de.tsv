@@ -95,8 +95,6 @@ Not found.	Nicht gefunden.
 Too many wrong tokens; wait a minute.	Zu viele falsche Tokens; warte eine Minute.
 Wrong token.	Falsches Token.
 No such user.	Diesen Benutzer gibt es nicht.
-Silver and gold are whole numbers, + or -, or empty.	Silber und Gold sind ganze Zahlen, + oder -, oder leer.
-{user}: now {silver_now} silver and {gold_now} gold.	{user}: jetzt {silver_now} Silber und {gold_now} Gold.
 New accounts are taken again.	Neue Konten werden wieder angenommen.
 New accounts are refused; existing players sign in as before.	Neue Konten werden abgelehnt; bestehende Spieler melden sich wie bisher an.
 Maintenance cancelled.	Wartung abgesagt.
@@ -138,9 +136,8 @@ Q:	F:
 A:	A:
 If something goes wrong	Wenn etwas schiefgeht
 Download the files	Dateien herunterladen
-Download the game	Spiel herunterladen
 The download link is coming soon.	Der Download-Link kommt bald.
-Can't download? Run {script}: it downloads the whole game into a Survarium folder beside it.	Download klappt nicht? Starte {script}: Es lädt das ganze Spiel in einen Survarium-Ordner daneben herunter.
+Chrome or your antivirus refuses the download? Try this script: {script}. It downloads the whole game into a Survarium folder beside it.	Chrome oder dein Virenschutz blockiert den Download? Probiere dieses Skript: {script}. Es lädt das ganze Spiel in einen Survarium-Ordner daneben herunter.
 Get the game	Spiel besorgen
 The link is coming soon.	Der Link kommt bald.
 Get the original Survarium 0.26g (build 2777) and unpack it.	Besorge das originale Survarium 0.26g (Build 2777) und entpacke es.
@@ -155,10 +152,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Starte <code>Skhid.bat</code> 
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows warnt vor einem unbekannten Herausgeber? Lass es trotzdem laufen.<br>Linux: <code>bash Skhid.sh launcher</code>, siehe <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows warnt vor einem unbekannten Herausgeber? Lass es trotzdem laufen.<br>Linux: <code>bash Skhid.sh</code>, siehe <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Starte <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.
-Start it with this command line:	Starte es mit dieser Befehlszeile:
-english	german
-server address	Serveradresse
-language: english, russian, ukrainian	Sprache: english, german, russian, ukrainian
 Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (ukrainisch für „Osten“) ist ein Community-Server, auf dem sich der Client von Survarium {version} wieder anmelden, handeln, Trupps bilden und Matches spielen kann.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord des Projekts: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Früher Testserver.
@@ -167,7 +160,6 @@ How to play	So spielst du
 Download our files and unpack them into an empty folder (e.g. D:\\Survarium). <b>You do this only once.</b>	Lade unsere Dateien herunter und entpacke sie in einen leeren Ordner (z. B. D:\\Survarium). <b>Das machst du nur einmal.</b>
 Download our files and unpack them into the game's folder, the one with the <code>game</code> folder, replacing files. <b>You do this only once.</b>	Lade unsere Dateien herunter und entpacke sie in den Ordner des Spiels, den mit dem Ordner <code>game</code>, und ersetze dabei die Dateien. <b>Das machst du nur einmal.</b>
 Download our files and unpack them over the game's <code>game</code> folder.	Lade unsere Dateien herunter und entpacke sie über den Ordner <code>game</code> des Spiels.
-Download the patched game and unpack it.	Lade das gepatchte Spiel herunter und entpacke es.
 Sign in with any name and password: a new name registers itself. Remember the password.	Melde dich mit beliebigem Namen und Passwort an: Ein neuer Name registriert sich selbst. Merk dir das Passwort.
 New accounts are taken.	Neue Konten werden angenommen.
 Stop new registrations	Neue Registrierungen stoppen
@@ -177,7 +169,6 @@ Shown once the token is right.	Wird angezeigt, sobald das Token stimmt.
 Password	Passwort
 User name	Benutzername
 Silver, + or -	Silber, + oder -
-Gold, + or -	Gold, + oder -
 Change	Ändern
 Admin	Admin
 Token	Token
@@ -408,6 +399,7 @@ Kills	Kills
 Deaths	Tode
 K/D	K/D
 Kills/min	Kills/Min.
+Experience/min	Erfahrung/Min.
 Assists	Assists
 Score	Punkte	stats
 Avg score	Ø Punkte
@@ -436,6 +428,7 @@ Draw	Unentschieden
 Left	Verlassen
 won	siegt
 More players	Mehr Spieler
+More matches	Mehr Matches
 Older matches	Ältere Matches
 Hours played	Gespielte Stunden
 Replay	Replay
@@ -470,7 +463,6 @@ Nobody yet.	Noch niemand.
 Modes	Modi
 Every mode: its rules, numbers and maps.	Jeder Modus: Regeln, Zahlen und Karten.
 Versions	Varianten
-Public rooms only	Nur öffentliche Räume
 Private rooms only	Nur private Räume
 Not offered now	Derzeit nicht angeboten
 Respawn after {0} s.	Respawn nach {0} s.
@@ -511,10 +503,10 @@ Bring it to your own base: 1 point, and the round ends.	Bring es zur eigenen Bas
 The carrier is slower and seen by everyone.	Der Träger ist langsamer und für alle sichtbar.
 Respawn in waves every {0} s.	Respawn in Wellen alle {0} s.
 Time limit {0}: the higher score wins; a tie plays {1} of sudden death without respawns.	Zeitlimit {0}: der höhere Stand gewinnt; bei Gleichstand {1} Sudden Death ohne Respawn.
-Sniper rifles, silenced guns and guns without automatic fire are replaced.	Scharfschützengewehre, schallgedämpfte Waffen und Waffen ohne Dauerfeuer werden ersetzt.
-Rooms up to level {0}: {1}.	Räume bis Stufe {0}: {1}.
-Other rooms: {0}.	Andere Räume: {0}.
-Sight: {0}.	Visier: {0}.
+Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).	Alle kämpfen mit Sturmgewehren: Scharfschützengewehre, schallgedämpfte Waffen und Waffen ohne Dauerfeuer werden durch ein {0} (Räume bis Stufe {1}) oder ein {2} (höhere Räume) ersetzt.
+Each comes with an {0}.	Jedes hat ein {0}.
+a revolver	ein Revolver
+a lever-action rifle	ein Unterhebelrepetierer
 Every kit: {0} only.	Jedes Kit: nur {0}.
 Every kit: {0} and {1}.	Jedes Kit: {0} und {1}.
 Everyone plays the same {0} random kits.	Alle spielen dieselben {0} zufälligen Kits.
@@ -522,6 +514,540 @@ Level bands: {0}.	Stufenbereiche: {0}.
 A room draws bands up to its level.	Ein Raum zieht Bereiche bis zu seiner Stufe.
 Each kit a gun of another class, with random bonuses and attachments.	Jedes Kit eine Waffe einer anderen Klasse, mit zufälligen Boni und Anbauteilen.
 {0} % of deals: pistols only.	{0} % der Ausgaben: nur Pistolen.
-Plain FFA: {0} % of FFA cards.	Normales FFA: {0} % der FFA-Karten.
+Everyone plays his own kits.	Jeder spielt seine eigenen Kits.
+Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Alle spielen dieselben {0} zufälligen Kits, jedes mit einer Pistole; das dritte Kit bleibt leer.
+Pistols of levels {0}: {1}.	Pistolen der Stufen {0}: {1}.
+A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Ein Raum zieht Bereiche bis zu seiner Stufe; ein Raum über Stufe 10 spielt 0–5 oder 6–10.
+Two different pistols of the band, with random armour, bonuses and attachments.	Zwei verschiedene Pistolen des Bereichs, mit zufälliger Rüstung, Boni und Anbauteilen.
 {0} % of FFA cards.	{0} % der FFA-Karten.
 FFA: Roulette	FFA: Roulette
+FFA: Pistols	FFA: Pistolen
+
+# The wiki's weapons and simulators (pages built at a release: scripts/site-texts)
+Search weapons	Waffen suchen
+No weapons match.	Keine passenden Waffen.
+lvl {n}	Stufe {n}
+Search…	Suchen…
+Search items	Gegenstände suchen
+No items match.	Keine passenden Gegenstände.
+s	s	unit
+Search rounds	Patronen suchen
+No rounds match.	Keine passenden Patronen.
+shots	Schüsse
+up	hoch
+side	seitlich
+spread	Streuung
+Play	Abspielen
+Pause	Pause
+Recoil and spread	Rückstoß und Streuung
+Weapon {side}	Waffe {side}
+Choose a weapon…	Waffe wählen…
+Round	Patrone
+Clear	Leeren	list
+Choose a weapon; a second one to compare.	Wähle eine Waffe, eine zweite zum Vergleich.
+Aim	Zielen
+From the hip	Aus der Hüfte
+Aiming in	Anvisieren
+Fully aimed	Voll anvisiert
+Stance	Haltung
+Standing	Stehen
+Walking	Gehen
+Crouching	Hocken
+Crouch-walking	In der Hocke gehen
+Sprinting	Sprinten
+Jumping	Springen
+Broken arms	Gebrochene Arme
+Spread from the hip {v} per rank, sprinting and jumping included. Not while aiming.	Streuung aus der Hüfte {v} pro Rang, auch beim Sprinten und Springen. Nicht beim Zielen.
+No effect fully aimed.	Keine Wirkung, wenn voll anvisiert.
+Spread while walking {v} per rank, from the hip or aiming in. Not crouch-walking.	Streuung beim Gehen {v} pro Rang, aus der Hüfte oder beim Anvisieren. Nicht beim Gehen in der Hocke.
+Spread from broken arms {v} per rank.	Streuung durch gebrochene Arme {v} pro Rang.
+This weapon's kick ranges, up and sideways. Not the camera shake.	Rückstoßbereiche dieser Waffe, nach oben und zur Seite. Nicht das Kamerawackeln.
+This weapon's base spread, in every shot: all of the spread fully aimed, little of it from the hip. Not the stance's spread or a shot's.	Die Basisstreuung dieser Waffe, in jedem Schuss: voll anvisiert die ganze Streuung, aus der Hüfte ein kleiner Teil davon. Nicht die Streuung der Haltung oder eines Schusses.
+The stance's spread and each shot's. No effect sprinting, jumping or fully aimed.	Die Streuung der Haltung und die jedes Schusses. Keine Wirkung beim Sprinten, Springen oder voll anvisiert.
+Each shot's kick with any weapon: up, sideways and the camera shake.	Rückstoß jedes Schusses mit jeder Waffe: nach oben, zur Seite und das Kamerawackeln.
+Base	Basis
+A shot	Pro Schuss
+At most	Höchstens
+Vertical kick	Vertikaler Rückstoß
+game units	Spieleinheiten
+Horizontal kick	Horizontaler Rückstoß
+Trigger	Abzug
+Hold	Halten
+Click, {n} a second	Klicken, {n} pro Sekunde
+Sample seed	Seed der Stichprobe
+Spread	Streuung
+degrees	Grad
+Last shot	Letzter Schuss
+Reset	Zurücksetzen
+Timeline	Zeitleiste
+Crosshair	Fadenkreuz
+degrees of view	Grad Sichtfeld
+Target	Ziel
+None	Keins
+Enemy at {m} m	Gegner auf {m} m
+Recoil parameters are unavailable for this selection.	Für diese Auswahl sind keine Rückstoßparameter verfügbar.
+Rounds	Patronen
+Sniper rifle	Scharfschützengewehr
+Submachine gun	Maschinenpistole
+Pistol	Pistole
+Shotgun	Schrotflinte
+Assault rifle	Sturmgewehr
+Machine gun	Maschinengewehr
+Skhid revision {revision}	Skhid, Revision {revision}
+Stat	Wert
+Better	Besser
+Worse	Schlechter
+weapons	Waffen	count
+Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Vergleiche Waffen oder klappe eine Zeile auf für Schaden, Handhabung, Genauigkeit, Rückstoß und Zielverwackeln.
+Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Werte mit der gewählten Patrone, zuerst mit der Standardpatrone der Waffe. Upgrades und Charakterboni sind nicht enthalten. Die Karte im Spiel zeigt den höchsten Schaden und den höchsten Rüstungsdurchschlag aller Patronen der Waffe.
+Find a weapon	Waffe finden
+Weapon class	Waffenklasse
+All classes	Alle Klassen
+Damage: high to low	Schaden: absteigend
+Fire rate: high to low	Feuerrate: absteigend
+Compare weapons	Waffen vergleichen
+Only differences	Nur Unterschiede
+Color better / worse values	Bessere / schlechtere Werte einfärben
+Recoil and spread →	Rückstoß und Streuung →
+Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Wähle zwei Waffen zum Vergleich. Gleiche Werte und neutrale Eigenschaften behalten ihre normale Farbe.
+No differences in the displayed stats.	Keine Unterschiede bei den angezeigten Werten.
+m	m	unit
+kg	kg	unit
+Single shot	Einzelfeuer
+Damage & range	Schaden und Reichweite
+Damage	Schaden
+Armor penetration	Rüstungsdurchschlag
+Full damage up to	Voller Schaden bis
+Minimum damage from	Minimalschaden ab
+Minimum damage retained	Verbleibender Minimalschaden
+Stopping power	Stoppwirkung
+Stamina damage	Ausdauerschaden
+Firing & handling	Schießen und Handhabung
+rpm	Schuss/min	unit
+Fire rate	Feuerrate
+Magazine capacity	Magazinkapazität
+Reload time	Nachladezeit
+Aim time	Zielzeit
+Draw time	Ziehzeit
+Holster time	Wegsteckzeit
+Movement speed modifier	Modifikator der Bewegungsgeschwindigkeit
+Base aim zoom	Basis-Zielzoom
+Fire modes	Feuermodi
+Accuracy & spread	Genauigkeit und Streuung
+Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Streuungswerte sind in den Einheiten des Spiels. Parameter für Zunahme und Erholung werden ohne Wertung besser/schlechter gezeigt.
+Base dispersion	Basisstreuung
+Hip-fire spread multiplier	Multiplikator der Hüftfeuer-Streuung
+Spread added per shot	Streuung pro Schuss
+Spread limit	Streuungsgrenze
+Spread growth parameter	Parameter der Streuungszunahme
+Spread recovery parameter	Parameter der Präzisionserholung
+Recoil	Rückstoß
+Base kick in game units, not degrees. Horizontal kick is right minus left; variability is its standard deviation. These do not describe an entire burst.	Basisrückstoß in Spieleinheiten, nicht in Grad. Horizontaler Rückstoß ist rechts minus links; die Schwankung ist seine Standardabweichung. Diese Werte beschreiben keinen ganzen Feuerstoß.
+Base vertical kick range	Bereich des vertikalen Basisrückstoßes
+Horizontal kick range	Bereich des horizontalen Rückstoßes
+Horizontal kick variability	Schwankung des horizontalen Rückstoßes
+Horizontal bias (− left / + right)	Horizontale Tendenz (− links / + rechts)
+Recoil accumulation exponent	Exponent der Rückstoßakkumulation
+Recovery response (P)	Erholungsreaktion (P)
+Recovery accumulation (I)	Erholungsakkumulation (I)
+Recovery damping (D)	Erholungsdämpfung (D)
+Aim sway	Zielverwackeln
+Horizontal sway	Horizontales Verwackeln
+Vertical sway	Vertikales Verwackeln
+Aim sway period	Verwackelperiode
+Magazine	Magazin
+Set as weapon A	Als Waffe A wählen
+Set as weapon B	Als Waffe B wählen
+Automatic	Dauerfeuer
+{m}-round burst	{m}-Schuss-Feuerstoß
+pellets	Schrotkugeln
+No weapons match. Try another name or class.	Keine passenden Waffen. Versuche einen anderen Namen oder eine andere Klasse.
+
+# The wiki's simulators: the shot's motions and the custom gun (pages built at a release: scripts/site-texts)
+Left	Links	direction
+Right	Rechts	direction
+Back	Zurück	direction
+where it aims as the shot moves it	wohin sie unter dem Schuss zielt
+from the side, the bullet from the eye along the view	von der Seite: die Kugel vom Auge entlang der Sicht
+custom	eigene
+Up	Hoch
+Side	Seitlich
+Rate	Rate
+Power	Potenz
+Camera wobble	Kamerawackeln
+Gun kick	Waffenstoß
+Custom gun	Eigene Waffe
+Speed	Tempo
+bullet	Kugel
+sight	Visier
+hit	Treffer
+
+# The wiki's skills (a page built at a release: scripts/site-texts)
+Points	Punkte	skills
+matches	Matches	skills
+h	Std.	unit
+Tap a skill, then + or −.	Tippe auf eine Fähigkeit, dann auf + oder −.
+Click a skill to add a rank, right-click to take one back.	Klick fügt einen Rang hinzu, Rechtsklick nimmt einen zurück.
+{n} point	{n} Punkt	one
+{n} points	{n} Punkte	few
+{n} points	{n} Punkte	many
+Maximum:	Maximum:
+or	oder	skill
+
+# The Maps tab (a page built at a release: scripts/site-texts)
+Player spawns	Spawns der Spieler
+Battery spawns	Batterie-Spawns
+Chargers	Ladestationen
+Containers	Container
+Research units	Forschungseinheiten
+Ammo stashes	Munitionsnachschub
+Survarium maps	Survarium-Karten
+chargers	Ladestationen
+Minimap	Minikarte
+From above	Von oben
+{n} active	{n} aktiv
+{n} batteries to win.	{n} Batterien zum Sieg.
+team {n}	Team {n}
+any team	jedes Team
+Ammo stash	Munitionsnachschub
+Container	Container
+Battery spawn	Batterie-Spawn
+Charger	Ladestation
+Research unit	Forschungseinheit
+Spawn	Spawn
+Glow of the Forest	Schimmer des Waldes
+Bases	Basen
+Base	Basis	hunt
+
+# The damage calculator (a page built at a release: scripts/site-texts)
+Feet	Füße	parts
+m/s	m/s	unit
+HP/s	LP/s	unit
+active	aktiv
+passive	passiv
+Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Schaden ×{damage}, Rüstungsdurchschlag ×{pierce}, vor der Rüstung: Mit weniger Rüstungsdurchschlag hält die Rüstung mehr ab.
+{drug}: {pool} takes ×{k} for {s} s after use ({delay} s to kick in).	{drug}: {pool} nimmt ×{k} Schaden, {s} s lang nach der Einnahme (wirkt nach {delay} s).
+Inside an anomaly: damage ×{k}, before armour.	In einer Anomalie: Schaden ×{k}, vor der Rüstung.
+This weapon takes no damage bonuses.	Diese Waffe erhält keine Schadensboni.
+Comes with the weapon; cannot be changed.	Gehört zur Waffe; nicht änderbar.
+An item holds at most 3 modifications. Bonuses on one stat add up before they apply.	Ein Gegenstand hat höchstens 3 Modifikationen. Boni auf denselben Wert addieren sich, bevor sie wirken.
+This item takes no armour bonuses.	Dieser Gegenstand erhält keine Rüstungsboni.
+Nothing worn covers the {part}.	Keine angelegte Ausrüstung schützt: {part}.
+Drugs	Präparate
+Assault rifles	Sturmgewehre
+Submachine guns	Maschinenpistolen
+Shotguns	Schrotflinten
+Bolt-action & sniper rifles	Repetier- und Scharfschützengewehre
+Pistols & revolvers	Pistolen und Revolver
+Helmet	Helm
+Mask	Maske
+Jacket	Jacke
+Gloves	Handschuhe
+Trousers	Hose
+Boots	Stiefel
+Backpack	Rucksack
+Chest & neck	Brust und Hals
+Right arm	Rechter Arm
+Left arm	Linker Arm
+Right hand	Rechte Hand
+Left hand	Linke Hand
+Right leg	Rechtes Bein
+Left leg	Linkes Bein
+Right foot	Rechter Fuß
+Left foot	Linker Fuß
+Body	Körper
+Pain	Schmerz
+Infection	Infektion
+death	Tod
+bleeding	Blutung
+concussion	Gehirnerschütterung
+hand injury	Handverletzung
+leg injury	Beinverletzung
+infection	Infektion
+blindness	Blindheit
+Search	Suche
+— none —	— keine —
+nothing worn	nichts angelegt
+back	hinten
+front	vorne
+after shot	nach Schuss
+of	von
+dead	tot
+Glass	Glas
+Car	Auto
+Plywood	Sperrholz
+Tinplate	Blech
+Brick, steel	Ziegel, Stahl
+Concrete	Beton
+Stone	Stein
+<none>	<keine>
+armour	Rüstung
+{n} left	{n} übrig
+damage	Schaden
+penetration	Rüstungsdurchschlag
+full damage to	voller Schaden bis
+minimum from	Minimum ab
+minimum	Minimum
+muzzle	Mündungsgeschw.
+rate	Feuerrate
+magazine	Magazin
+Gets through: k {k}, D {D} · P {P}.	Dringt durch: k {k}, D {D} · P {P}.
+Does not get through: penetration {P}, armour {A}.	Dringt nicht durch: Rüstungsdurchschlag {P}, Rüstung {A}.
+here	hier
+not here	nicht hier
+taken by {item}	belegt durch {item}
+Covers the {part}.	Schützt: {part}.
+Does not cover the {part}.	Schützt nicht: {part}.
+Click to aim at the {part}.	Klicke zum Zielen: {part}.
+aim at the {part}	zielen: {part}
+Full damage at this range.	Voller Schaden auf diese Entfernung.
+Fully fallen off: minimum damage.	Ganz abgefallen: Minimalschaden.
+Falling off: {share} of the way from minimum to full.	Fällt ab: {share} des Wegs vom Minimal- zum vollen Schaden.
+Orange band: damage falls from {from} m to {to} m.	Orangefarbenes Band: Der Schaden fällt von {from} m bis {to} m ab.
+per shot (all pellets)	pro Schuss (alle Schrotkugeln)
+per hit	pro Treffer
+{pool} damage {per}	{pool}: Schaden {per}
+of {n} {pool} left	von {n} verbleibenden ({pool})
+of {n} {pool}	von {n} ({pool})
+Hits to kill	Treffer bis zum Kill
+dies when {pool} reaches 0	stirbt, wenn {pool} 0 erreicht
+this shot cannot kill	dieser Schuss kann nicht töten
+Time to kill	Zeit bis zum Kill
+every shot lands, no reload	jeder Schuss trifft, kein Nachladen
+Leaves the barrel	Verlässt den Lauf
+Weapon damage × ammo <code>k_damage</code>, weapon pierce × ammo <code>k_arp</code>.	Schaden der Waffe × <code>k_damage</code> der Patrone, Rüstungsdurchschlag der Waffe × <code>k_arp</code> der Patrone.
+Each of the {n} pellets carries this.	Das gilt für jede der {n} Schrotkugeln.
+Flies {m} m	Fliegt {m} m
+Speed {v0} → {v} m/s. Damage slides from full ({full}) to minimum ({min}) by speed between {from} and {to} m: here {share}. Penetration stays.	Geschwindigkeit {v0} → {v} m/s. Der Schaden sinkt je nach Geschwindigkeit zwischen {from} und {to} m von voll ({full}) bis minimal ({min}): hier {share}. Der Rüstungsdurchschlag bleibt.
+Through {wall}	Durch {wall}
+stopped	gestoppt
+Penetration {P}, armour {A}. Damage, penetration and speed × k; then damage no higher than at {v} m/s.	Rüstungsdurchschlag {P}, Rüstung {A}. Schaden, Rüstungsdurchschlag und Geschwindigkeit × k; danach Schaden nicht höher als bei {v} m/s.
+Penetration {P} is not above armour {A}: the bullet stops.	Rüstungsdurchschlag {P} liegt nicht über Rüstung {A}: Die Kugel bleibt stecken.
+No armour here, the full amount goes in.	Hier keine Rüstung: Alles geht durch.
+Armour {A} is not above penetration {P}: nothing is stopped.	Rüstung {A} liegt nicht über Rüstungsdurchschlag {P}: Nichts wird abgewehrt.
+Armour exceeds penetration by a full 100: the bullet does nothing.	Die Rüstung übersteigt den Rüstungsdurchschlag um volle 100: Die Kugel bewirkt nichts.
+Armour {A} − penetration {P} = {gap}% of the damage is stopped.	Rüstung {A} − Rüstungsdurchschlag {P} = {gap}% des Schadens abgewehrt.
+Hits {part}	Trifft: {part}
+Every hit anywhere also drains the shared pain pool. Pain at 0 kills.	Jeder Treffer, egal wo, zehrt auch am gemeinsamen Schmerz-Pool. Schmerz auf 0 tötet.
+Body at 0 kills.	Körper auf 0 tötet.
+Head holds only 40: at 0 it kills, below 20 it concusses.	Der Kopf hat nur 40: Auf 0 tötet er, unter 20 gibt es eine Gehirnerschütterung.
+Limbs do not kill by themselves: an empty limb injures, the pain it carries can kill.	Gliedmaßen töten nicht von selbst: Eine leere Gliedmaße bringt eine Verletzung, ihr Schmerz kann töten.
+Second chance	Zweite Chance
+The skill leaves the target alive once.	Die Fähigkeit lässt das Ziel einmal am Leben.
+× {n} pellets	× {n} Schrotkugeln
+Each pellet is its own bullet: when several land, their damage adds up.	Jede Schrotkugel ist eine eigene Kugel: Treffen mehrere, addiert sich ihr Schaden.
+kills	tötet
+breaks	bricht
+below	unter
+empty	leer
+movement	Bewegung
+shot	Schuss
+Damage over distance	Schaden nach Entfernung
+after armour	nach Rüstung
+Body part	Körperteil
+Stopped	Abgewehrt
+Limb	Gliedmaße
+Also	Auch
+injury	Verletzung
+best ammo	beste Patrone
+default ammo	Standardpatrone
+Ammo	Patrone
+Pen. here	Durchschl. hier
+Damage / hit	Schaden / Treffer
+RPM	Schuss/min
+Bullet	Kugel
+D, P = weapon × ammo, D falling with distance	D, P = Waffe × Patrone, D sinkt mit der Entfernung
+{n} pellets	{n} Schrotkugeln
+Wall	Wand
+P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: Die Kugel bleibt in der Wand · sonst D, P × (1 − (A / P)²)
+stays in the wall	bleibt in der Wand
+each	je
+rank	Rang
+inside an anomaly	in einer Anomalie
+D × (1 − (armour − P) / 100)	D × (1 − (Rüstung − P) / 100)
+{part}, armour {A} − P {P}	{part}, Rüstung {A} − P {P}
+Pools	Pools
+chest, back → body · head, face → head · leg, foot → leg · arm, hand → hand	Brust, Rücken → Körper · Kopf, Gesicht → Kopf · Bein, Fuß → Bein · Arm, Hand → Hand
+× 1 chest, head, arms · 0.9 legs · 0.8 hands, feet	× 1 Brust, Kopf, Arme · 0.9 Beine · 0.8 Hände, Füße
+Death	Tod
+body, head or pain at 0	Körper, Kopf oder Schmerz auf 0
+{n} hits	{n} Treffer
+at 0	bei 0
+does not kill	tötet nicht
+wall armour	Rüstung der Wand
+One bullet through several parts: each pool loses only its biggest hit, not the sum (hands 40 + 40, chest 35 → pain −40, not −115).	Eine Kugel durch mehrere Teile: Jeder Pool verliert nur seinen größten Treffer, nicht die Summe (Hände 40 + 40, Brust 35 → Schmerz −40, nicht −115).
+full	voll
+fixed	geheilt
+{s} s without hits	{s} s ohne Treffer
+By itself	Von selbst
+ends after {s} s without hits	endet nach {s} s ohne Treffer
+carried	getragen
+activated	aktiviert
+at once, every {s} s	sofort, alle {s} s
+{delay} s after use, for {s} s	{delay} s nach Einnahme, {s} s lang
+stops at {n}	bis {n}
+From empty to full	Von leer bis voll
+Leg or hand	Bein oder Hand
+No Larkspur	Ohne Lebknochen
+Starts	Beginnt
+Legs, hands	Beine, Hände
+Broken leg, hand	Gebrochenes Bein, gebrochene Hand
+Top-down view of	Draufsicht:
+<b>{m} m</b> ({across} across, {sign}{height} height). Click again to start over.	<b>{m} m</b> ({across} waagrecht, {sign}{height} Höhe). Klicke erneut, um neu zu beginnen.
+Now click the target.	Klicke jetzt auf das Ziel.
+Click the shooter, then the target.	Klicke auf den Schützen, dann auf das Ziel.
+Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Orangefarbener Ring: voller Schaden bis {from} m; gestrichelt: Minimum ab {to} m.
+health shown ×100 (body 100, head 40)	Gesundheit ×100 angezeigt (Körper 100, Kopf 40)
+Shooter	Schütze
+fires	schießt
+Distance to target	Entfernung zum Ziel
+Wall in front of the target	Wand vor dem Ziel
+Weapon bonuses	Waffenboni
+— — HIT — →	— — TREFFER — →
+takes the hit	wird getroffen
+Current pain	Aktueller Schmerz
+Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Schmerz, den das Ziel schon von früheren Treffern hat. Er sinkt um 10 pro Sekunde auf null, sobald 8 s ohne Treffer vergangen sind.
+Armour bonuses	Rüstungsboni
+Artefacts, drugs & skills	Artefakte, Präparate und Fähigkeiten
+Measure on a map	Auf einer Karte messen
+Clear points	Punkte löschen
+bullet before armour	Kugel vor der Rüstung
+after this armour	nach dieser Rüstung
+Every body part, this shot	Jedes Körperteil, dieser Schuss
+Every weapon against this target	Jede Waffe gegen dieses Ziel
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Gleiche Entfernung, Wand, Körperteil, Rüstung und Zieleffekte. Jede Waffe nutzt ihre beste Patrone für dieses Ziel, außer du wählst „Standardpatrone“. Klicke auf eine Zeile, um diese Waffe zu laden.
+Formula	Formel
+Healing	Heilung
+Previous shot	Vorheriger Schuss
+Next shot	Nächster Schuss
+Damage calculator	Survarium-Schadensrechner	title
+# The wiki's artefacts (src/artefacts.rs)
+Every artefact: what it gives carried and fired, how copies stack, where it is found.	Jedes Artefakt: was es getragen und aktiviert gibt, wie sich Kopien stapeln, wo es zu finden ist.
+Artefact	Artefakt
+Passive	Passiv
+Active	Aktiv
+Active time	Wirkdauer
+Cooldown	Abklingzeit
+Skill	Fähigkeit
+Rules	Regeln
+Movement speed	Laufgeschwindigkeit
+Stamina regeneration	Ausdauerregeneration
+Stamina use	Ausdauerverbrauch
+Slowdown from hits	Verlangsamung durch Treffer
+Against	Gegen
+Body parts	Körperteile
+Penetration	Durchschlag
+Health	Gesundheit
+Cures injuries	Heilt Verletzungen
+Regeneration	Regeneration
+Regeneration delay	Regenerationsverzögerung
+Regenerates up to	Regeneriert bis
+HP	LP	unit
+Carried in a container: passive. A death leaves them in that kit.	Im Behälter: Passiv. Nach dem Tod bleiben sie in diesem Kit.
+A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Eine Taste aktiviert jede bereite Kopie ihrer Art und startet die Abklingzeit der noch abklingenden neu.
+Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopien einer Art addieren sich (das Passiv von Onyx multipliziert sich); höchstens 4 zählen.
+Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Das Aktiv von Feder und Lebknochen kommt zum Passiv hinzu; das von Onyx ersetzt es.
+Onyx fired together: one reduction, 1 s longer per extra copy.	Zusammen aktivierte Onyx: eine Verringerung, je weitere Kopie 1 s länger.
+Power per activation	Stärke pro Aktivierung
+Activations	Aktivierungen
+Power	Stärke	artefact
+Next activation	Nächste Aktivierung
+Regeneration limit	Regenerationsgrenze
+Missing health restored	Wiederhergestellte fehlende Gesundheit
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Jede Aktivierung lässt einem Artefakt 80% seiner Stärke: 100 → 80 → 64 → 51%…, und 90%, solange sein Träger den {booster} in einer Tasche hat: 100 → 90 → 81 → 73%… Es verbraucht sich nie, und die Aktivierungen bleiben bei dieser Kopie, bis du eine neue bekommst.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Jede Zeile: nach so vielen Aktivierungen zu je 80% das Passiv jetzt und die nächste Aktivierung. Nur Kopien, die ein Tastendruck aktiviert, werden schwächer.
+It still cures injuries on every activation.	Er heilt weiterhin bei jeder Aktivierung Verletzungen.
+Its skills work at its power: {skills}.	Seine Fertigkeiten wirken mit seiner Stärke: {skills}.
+Regeneration limit adds to each body part's own limit, never past full.	Die Regenerationsgrenze kommt zur eigenen Grenze jedes Körperteils hinzu, nie über voll hinaus.
+
+# The maps' anomalies (scripts/maps-tab/ui.js)
+Anomalies	Anomalien
+Anomaly	Anomalie
+Artefacts come from the anomalies. Each anomaly puts one of its artefacts into one of its free containers, one per time window, until its maximum lies uncollected; a pickup starts the window again. It gives only those of its artefacts that no player is carrying. Point at an anomaly or an artefact (or tap it) for its numbers.	Artefakte kommen aus den Anomalien. Jede Anomalie legt eins ihrer Artefakte in einen ihrer freien Container, eins pro Zeitfenster, bis ihr Maximum ungesammelt daliegt; ein Aufheben startet das Fenster neu. Sie gibt nur die ihrer Artefakte, die kein Spieler trägt. Zeige auf eine Anomalie oder ein Artefakt (oder tippe darauf), um ihre Zahlen zu sehen.
+{s} s	{s} s
+{a}–{b} s	{a}–{b} s
+Holds	Enthält
+First one	Erstes
+Then every	Dann alle
+Chance	Chance
+Max uncollected	Max. ungesammelt
+Search	Suche	artefact
+Zones switch every	Zonen wechseln alle
+After a pickup the next one comes {next} later; that container stays empty for {cooldown}.	Nach dem Aufheben kommt das nächste nach {next}; dieser Container bleibt {cooldown} leer.
+Its own zone does no damage.	Ihre eigene Zone richtet keinen Schaden an.
+Searching a container takes {search}; after a pickup it stays empty for {cooldown}.	Das Durchsuchen eines Containers dauert {search}; nach dem Aufheben bleibt er {cooldown} leer.
+After a pickup the next one comes {next} later.	Nach dem Aufheben kommt das nächste nach {next}.
+whole body	ganzer Körper
+{n} % a hit, at most every {t}	{n} % pro Treffer, höchstens alle {t}
+deadly	tödlich
+{n} % a second	{n} % pro Sekunde
+Damage is a share of each body part's health, before armour.	Schaden ist ein Anteil der Gesundheit jedes Körperteils, vor der Rüstung.
+It gives no artefacts.	Sie gibt keine Artefakte.
+
+# The stats' Maps and Modes boards.
+Last 7 days	Letzte 7 Tage
+Last 24 hours	Letzte 24 Stunden
+Avg length	Ø Dauer
+Sides	Seiten
+No result	Kein Ergebnis
+Share	Anteil
+Trend	Verlauf
+by hour	nach Stunden
+by day	nach Tagen
+by week	nach Wochen
+Most played maps and modes	Meistgespielte Karten und Modi
+
+# The modes and weathers as the game names them (client-patches/localization: the stats' Maps and Modes boards, the match lists).
+Protective device	Schutzeinrichtung
+Protective device: chargers	Schutzeinrichtung: Ladestationen
+Team Deathmatch	Kommandokampf
+Research	Forschung
+Protective device: blackout	Schutzeinrichtung: Blackout
+Free for all	Jeder gegen jeden
+Freeze Tag	Fang den Frost
+Artifact Hunt	Artefaktsuche
+FFA: Racket	FFA: Radau
+FFA: Saloon	FFA: Saloon
+FFA: Saloon (Winchester)	FFA: Saloon (Winchester)
+Mode {0}	Modus {0}
+day	Tag	weather
+rain	Regen	weather
+evening	Abend	weather
+night	Nacht	weather
+before rain	vor dem Regen	weather
+Weathers	Wetter
+Variants	Varianten
+History since {0}.	Verlauf seit {0}.
+History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Verlauf seit {0}, dazu {1} frühere Spiele, aus ihren Aufzeichnungen wiederhergestellt, ab {2}; die Spiele vor dem {0} sind nicht vollständig.
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Tarnungen
+Decals	Aufnäher
+Every camouflage: how to get it.	Jede Tarnung: wie man sie bekommt.
+Every decal: how to get it.	Jeder Aufnäher: wie man ihn bekommt.
+Given to account {0}	Für das Konto {0}
+Premium	Premium
+Flags	Flaggen
+Coats of arms and emblems	Wappen und Embleme
+{count} items, each given to the account of the same id	{count} Stück, jedes für das Konto mit derselben ID
+Sold by the factions	Von den Fraktionen verkauft
+Badges	Abzeichen
+Drops	Drops
+Given	Vergeben
+Each faction sells its own for silver.	Jede Fraktion verkauft ihre eigenen für Silber.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Für Silber verkauft: das Abzeichen einer Fraktion von dieser Fraktion ab dem Rang, den es nennt, die übrigen von jedem Händler.
+Sold for silver by every trader.	Bei jedem Händler für Silber erhältlich.
+Found in drops, never one you already have.	Kommen aus Drops, nie eines, das du schon hast.
+Each is given to one account.	Jedes wird einem Konto gegeben.
+In players' kits	In den Ausrüstungen der Spieler
+A user name: 1 to 99 bytes, no control or invisible characters.	Ein Anmeldename: 1 bis 99 Bytes, keine Steuer- oder unsichtbaren Zeichen.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Konto #{account_id} angelegt: Anmeldename {login}, angezeigt als {name}. Die erste Anmeldung legt das Passwort fest; ungenutzt verfällt es am {at} UTC.
+An account signs in with that user name already.	Mit diesem Anmeldenamen meldet sich schon ein Konto an.
+Create	Anlegen
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Legt das Konto auch bei geschlossener Registrierung an. Es hat kein Passwort: die erste Anmeldung des Spielers mit diesem Anmeldenamen legt es fest. Bleibt es {hours} Stunden ungenutzt, verfällt es und niemand kann sich mehr damit anmelden.
+New account	Neues Konto
+Not signed in yet	Noch nicht angemeldet
+Shown name (empty: from the user name)	Angezeigter Name (leer: aus dem Anmeldenamen)
+User name the player will sign in with	Anmeldename, mit dem sich der Spieler anmeldet
+expired {0} UTC	verfallen {0} UTC
+until {0} UTC	bis {0} UTC

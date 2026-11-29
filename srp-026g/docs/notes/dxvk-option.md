@@ -99,7 +99,8 @@ window keeping its size.
   hints only (every other control of the movie sets no tip renderer).
 - **The five** (each kept in user.cfg, `st_srp_vulkan_*` texts in ten languages):
   - Frame rate limit: Off, 60, 120, 144, 165, 240 (`srp_dxvk_frame_limit 0|60|...`) ->
-    `dxvk.maxFrameRate = <n>`.
+    `dxvk.maxFrameRate = <n>`. Since 2026-11-29 a row of the column, not of the panel, and a limit of
+    either renderer ("Frame rate limit" below); the panel holds the other four.
   - Performance overlay: Off, FPS, FPS+graph, Full (`srp_dxvk_overlay off|fps|frametimes|full`) ->
     `dxvk.hud = fps`, `fps,frametimes`, `fps,frametimes,gpuload,compiler,memory`.
   - Reduce input lag, off by default (`srp_dxvk_low_latency`) -> `dxvk.latencySleep = True`.
@@ -126,6 +127,41 @@ window keeping its size.
 - `srp_patches.log` says what was given: `dxvk: DXVK_CONFIG "<value>"` (an option is written whole or
   not at all; one left out for want of room, none ever with these five, is counted on the line). Nothing changes in a running
   game; DirectX 11 runs ignore the five.
+
+## Frame rate limit
+
+Players' ask (the owner, 2026-11-29: "people asked for frame rate limit on dx render"): the limit of
+the Vulkan options with the default DirectX 11 too. One setting, `srp_dxvk_frame_limit` (its name kept,
+so a saved limit stays): with DXVK, DXVK's own limiter as before (given at the start); with DirectX 11,
+exe patch 255's.
+
+- **Where:** the Graphics tab's left column, a row under Vertical sync: "Frame rate limit" (its
+  `st_srp_vulkan_frame_limit` label, the Off/60/120/144/165/240 choices and its hint, unchanged), a
+  list built as Monitor's, enabled with either renderer (`flash/main_menu/src/SrpFrameLimit.as`).
+  Antialiasing is a list step under it, Texture filtering the quality rows' step (30, the same arrow
+  picker's) under Antialiasing, so the gamma slider moves 23 px and the preset panel stays where it
+  was. The Vulkan options' panel holds the overlay and the three checkboxes. Part of the Renderer's
+  change of the tab: pending until Apply, Cancel puts the saved one back; "Applies after restart."
+  shows for it only while DXVK runs another limit (the exe answers DXVK's of the start as the
+  running one; without DXVK the saved one, which runs at once).
+- **The limiter** (patch 255, `frame_limit.rs`; a lohook at `render_output.present` 0x3CF8FF, the
+  last of its chain, right before the swap chain's Present, on the window's thread that renders):
+  without DXVK, the saved limit at each Present (an Apply takes effect at the next frame). Each
+  Present is due one period (the counter's ticks a second / the limit) after the last one's due
+  moment, not after the last one: the rate holds without drift. A Present before its due moment
+  waits for it; one late by less than a period goes at once and keeps the schedule; one later (a
+  stall, a load) starts it again from itself. So with vsync or a GPU under the limit every frame is
+  late and nothing waits. The wait: a high-resolution waitable timer (CreateWaitableTimerExW with
+  CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, Windows 10 1803 and later) to about 1 ms before, else
+  Sleep with the process's timer at 1 ms (timeBeginPeriod, once) to about 2 ms before; the rest a
+  spin on QueryPerformanceCounter. Every Present of the swap chain is held, as DXVK's limiter holds
+  every one (the loading screen's too).
+- **What it touches:** the render's Present only. The logic thread runs at most one frame ahead of
+  the render (it did with vsync and DXVK's limit too), the match's simulation steps by its own clock,
+  so nothing a match computes changes. The wait is before the Present of a finished frame, as DXVK's:
+  a frame waits at most its share of the period, no queue grows.
+- `srp_patches.log`: `frame limit: <n> a second before each Present (a high-resolution timer)` (or
+  `(Sleep at 1 ms)`) when a limit starts, `frame limit: off` when it ends.
 
 ## Performance: what DXVK is given, and why
 
@@ -354,6 +390,43 @@ then, unless it has the focus at that check (0x3CF8A6), when it stays a borderle
 size; Settings to windowed writes the caption back itself (set_size). This holds for every GPU under
 DXVK (Wine too), not only AMD's. The renderer's state is a `Lock` now, by way of defence: no second
 thread reading it is shown (the start, the login screen and every Present are the main thread's).
+
+## The taskbar after Alt+Tab
+
+**The report** (2026-11-03, Linux, then the same on Windows): after Alt+Tab back into the game in
+fullscreen, the desktop's taskbar stays drawn over it.
+
+**What the game does at the focus's return** (PROVEN in the code, the behaviour of the shell not run
+here): the window procedure's WM_ACTIVATE (message_processor 0x1827A) calls the engine world's
+activate slot and nothing of the window; the window is made fullscreen again by the engine's tick,
+`goto_fullscreen` 0x3CFE20 (its only caller the game's vtable +30h 0x1ED430, at 0x13D63, each
+tick): while +EFh is 0 (minimize 0x3CFE94 clears it at every focus loss of a fullscreen output,
+present 0x3CF8BE when DXGI left fullscreen without the focus), the window has the focus (GetFocus)
+and is not minimized, `SetFullscreenState(TRUE, fullscreen_output)`, +EFh 1 when it succeeds.
+So the window is activated first, in whatever shape the focus loss left it (with DXVK: its saved
+rectangle and styles, not topmost, once DXVK left fullscreen 100 ms after the loss; with Windows'
+DXGI: windowed at the output's size, not topmost after a start in fullscreen, which set_size never
+makes topmost), and it covers the monitor again only in a later tick, with SWP_NOACTIVATE (DXVK's
+`enterFullscreenMode`). Windows' taskbar goes under a window that covers its monitor when it sees
+that window activated so (the shell's "rude" window), which it did not.
+
+**The fix** (patch 83, `render_output.fullscreen_back`, a lohook at 0x3CFE77 after that
+SetFullscreenState succeeded, with either renderer, a fullscreen output only, +EDh 0): the window
+is marked fullscreen for the taskbar, `ITaskbarList2::MarkFullscreenWindow(window, TRUE)`, the
+shell's own call for this ("the taskbar is moved to the bottom of the z-order when this window is
+active"). The list is made at the first return (`CoInitializeEx` apartment on the main thread, one
+already a multithreaded apartment used as it is; `CoCreateInstance(CLSID_TaskbarList)`, HrInit)
+and kept; a refusal is said once and never asked again. The window's z-order and styles are not
+touched, so nothing changes at the next focus loss. `srp_patches.log` says `fullscreen: back in
+front, the taskbar told the window is fullscreen` at each return. Paths that do not reach it: a
+windowed output (+EDh 1); the start's fullscreen entry (`show` 0x3CF600) and Settings' (set_size
+0x3CF980), entered while the window is already in front (Settings' makes it topmost too).
+
+**Not fixed by it:** under Wine the taskbar is the desktop's (KDE, GNOME and the like), which reads
+the X11 or Wayland window's states, not the shell's list (Wine's MarkFullscreenWindow does nothing).
+With DXVK, which Linux players always have (the prefix's), the window is topmost and covers the
+screen again after the return (`enterFullscreenMode`); why a desktop keeps its panel over it is not
+known here: it needs the player's desktop and a run.
 
 ## The address space (SRP-3)
 

@@ -24,7 +24,12 @@
     clans: ['matches', 'wins', 'kills'],
     best: ['day', 'hour'],
     latest: [],
+    // Their periods (`&period=`, PERIODS), all time first.
+    maps: ['all', 'month', 'week', 'day'],
+    modes: ['all', 'month', 'week', 'day'],
   };
+  // The boards whose keys are periods of the matches, said by `&period=` (all time: none).
+  const BY_PERIOD = ['maps', 'modes'];
   // What a list by a key leaves out, said beside the boards.
   const KEY_NOTE = {accuracy: 'accuracyNote', score_avg: 'averageNote', win_rate: 'averageNote', kd: 'averageNote',
     headshot_rate: 'averageNote'};
@@ -39,8 +44,8 @@
   const day = new Intl.DateTimeFormat(written, {dateStyle: 'medium'});
   const dayThisYear = new Intl.DateTimeFormat(written, {month: 'short', day: 'numeric'});
   const time = new Intl.DateTimeFormat(written, {timeStyle: 'short'});
-  const query = new URLSearchParams(location.search);
-  const asked = name => (query.get(name) || '').trim();
+  // What the address asks for now.
+  const asked = name => (new URL(location.href).searchParams.get(name) || '').trim();
 
   // DOM pieces: text only, never markup from the data.
   function el(tag, props = {}, ...children) {
@@ -230,11 +235,30 @@
     return [el('h2', {className: 'stats-heading'}, TEXT.favourites),
       el('div', {className: 'stats-favourites'}, list(TEXT.weapon, data && data.weapons, wikiWeapon), list(TEXT.armour, data && data.armour, wiki('equipment', '')))];
   }
+  // How a player's list is sorted: by the column whose heading was clicked
+  // (`?by=`; `keys[0]` without one), the largest first, or with
+  // `?order=asc` the smallest; a second click on the sorted heading turns
+  // it round, and back. A click puts it in the address and asks `load()`
+  // for the list anew.
+  function sorting(keys, load) {
+    const state = {by: keys.includes(asked('by')) ? asked('by') : keys[0], up: asked('order') === 'asc'};
+    state.sort = () => ({up: state.up, ask: key => {
+      state.up = key === state.by && !state.up;
+      state.by = key;
+      const url = new URL(location.href);
+      url.searchParams.set('by', state.by);
+      if (state.up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
+      history.replaceState(null, '', url);
+      keepLanguage();
+      load();
+    }});
+    state.params = () => ({by: state.by, ...(state.up ? {order: 'asc'} : {})});
+    return state;
+  }
   // A player's weapons (player/weapons): what its games counted of each in
-  // its counted matches, sorted by the column whose heading was clicked
-  // (`?by=`; most kills first at first); K/D by the deaths with it in the
-  // hands. WEAPONS empty rows while loading, and without an `id` yet; a
-  // list sorted anew stays until the new one is here.
+  // its counted matches, sorted (most kills first at first); K/D by the
+  // deaths with it in the hands. WEAPONS empty rows while loading, and
+  // without an `id` yet; a list sorted anew stays until the new one is here.
   const WEAPONS = 5;
   const WEAPON_KEYS = ['kills', 'kd', 'kills_per_minute', 'headshot_rate', 'accuracy', 'kill_distance', 'wall_kills', 'ricochet_kills', 'held'];
   function weaponList(id) {
@@ -245,26 +269,16 @@
       [TEXT.avgDistance, item => item.kill_distance_m === null ? '—' : metres.format(item.kill_distance_m), '', 'kill_distance'],
       [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'], [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
       [TEXT.hours, item => hours.format(item.held_s / 3600), '', 'held']];
-    let by = WEAPON_KEYS.includes(asked('by')) ? asked('by') : WEAPON_KEYS[0], up = asked('order') === 'asc', asking = 0;
     const box = el('div', {className: 'stats-weapons'});
-    // A second click on the sorted heading: the smallest first, and back.
-    const sort = () => ({up, ask: key => {
-      up = key === by && !up;
-      by = key;
-      const url = new URL(location.href);
-      url.searchParams.set('by', by);
-      if (up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
-      history.replaceState(null, '', url);
-      keepLanguage();
-      load();
-    }});
+    const order = sorting(WEAPON_KEYS, load);
+    let asking = 0;
     function load() {
       const mine = ++asking;
-      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, WEAPONS, by, null, sort()));
-      if (id !== null) api('player/weapons', {id, by, limit: TOP, ...(up ? {order: 'asc'} : {})}).then(data => {
+      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, WEAPONS, order.by, null, order.sort()));
+      if (id !== null) api('player/weapons', {id, ...order.params(), limit: TOP}).then(data => {
         if (mine !== asking) return;
         const rows = data ? data.weapons : [];
-        box.replaceChildren(rows.length ? table(columns, rows, 0, by, wikiWeapon, sort()) : notice(TEXT.noWeapons));
+        box.replaceChildren(rows.length ? table(columns, rows, 0, order.by, wikiWeapon, order.sort()) : notice(TEXT.noWeapons));
       }, error => { if (mine === asking) box.replaceChildren(notice(String(error))); });
     }
     load();
@@ -273,16 +287,20 @@
   const matchLink = row => link({match: row.id}, `${row.id}`);
   // A map's name, leading to it in the wiki's Maps page in the match's mode;
   // plain for a map the game data no longer has.
-  const mapAddress = row => `/wiki/maps?${new URLSearchParams({lang})}#${row.map_key}/${row.rules}`;
+  // (A mode srp no longer knows has no rules: the map in its first mode.)
+  const mapAddress = row => `/wiki/maps?${new URLSearchParams({lang})}#${row.map_key}${row.rules === null || row.rules === undefined ? '' : `/${row.rules}`}`;
   const mapLink = row => row.map_key ? el('a', {href: mapAddress(row)}, row.map) : name(row.map);
   // A mode's name, linked to its section on the wiki's Modes page.
   const modeLink = row => row.mode_url ? el('a', {href: row.mode_url}, name(row.mode)) : name(row.mode);
   // A map's picture as the rooms draw it, beside its name and mode; an
   // empty frame of its size while loading, and for a map without one.
   // The picture leads where the name does.
-  const mapPicture = row => {
-    if (!row || !row.map_icon) return el('span', {className: 'stats-map'});
-    const picture = el('img', {className: 'stats-map', src: row.map_icon, alt: '', width: 64, height: 36, loading: 'lazy'});
+  // `big`: the Maps board's, a map's own heading. Either is a box of the
+  // picture's 16:9 that it covers, never stretched.
+  const mapPicture = (row, big = false) => {
+    const kind = `stats-map${big ? ' stats-map-big' : ''}`;
+    if (!row || !row.map_icon) return el('span', {className: kind});
+    const picture = el('img', {className: kind, src: row.map_icon, alt: '', width: big ? 112 : 64, height: big ? 63 : 36, loading: 'lazy'});
     return row.map_key ? el('a', {className: 'stats-map-link', href: mapAddress(row), ariaLabel: row.map, tabIndex: -1}, picture) : picture;
   };
   const mapCell = row => el('span', {className: 'stats-map-cell'}, mapPicture(row),
@@ -293,11 +311,63 @@
   // The two teams' points; a free-for-all has none.
   const points = row => row.winner === 'free_for_all' ? '—' : row.team_points.map(n).join(' : ');
   // Two lines a match: the time under the day, the mode under the map.
+  // The keys: a player's list sorts by them.
   const MATCH_COLUMNS = [
-    [TEXT.ended, row => ended(row.ended_at), 'l', '', twoLines], [TEXT.match, matchLink],
+    [TEXT.ended, row => ended(row.ended_at), 'l', 'ended', twoLines], [TEXT.match, matchLink],
     [TEXT.map, mapCell, 'l', '', () => mapCell(null)],
-    [TEXT.level, row => n(row.level)],
+    [TEXT.level, row => n(row.level), '', 'level'],
   ];
+  // A player's matches (player/matches), PAGE more by a button: the newest
+  // first at first, else sorted as its weapons. A sort shows as many pages
+  // again; a list sorted anew stays until the new one is here. PAGE empty
+  // rows while loading, and without an `id` yet.
+  const MATCH_KEYS = ['ended', 'level', 'place', 'score', 'kills', 'deaths', 'kd', 'accuracy', 'assists', 'headshot_rate', 'rating'];
+  function matchList(id, columns) {
+    const box = el('div', {className: 'stats-paged'});
+    const order = sorting(MATCH_KEYS, load);
+    let pages = 1, asking = 0;
+    const ask = after => api('player/matches', {id, ...order.params(), limit: PAGE, ...(after ? {after} : {})});
+    async function load() {
+      const mine = ++asking;
+      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, PAGE, order.by, null, order.sort()));
+      if (id === null) return;
+      const rows = [];
+      let next = 0;
+      try {
+        for (let page = 0; page < pages && next !== null; page++) {
+          const data = await ask(next);
+          if (mine !== asking) return;
+          rows.push(...(data ? data.matches : []));
+          next = data ? data.next : null;
+        }
+      } catch (error) {
+        if (mine === asking) box.replaceChildren(notice(String(error)));
+        return;
+      }
+      if (!rows.length) return box.replaceChildren(notice(TEXT.noMatches));
+      const drawn = table(columns, rows, 0, order.by, openMatch, order.sort());
+      const more = el('button', {type: 'button', className: 'quiet', hidden: next === null}, TEXT.moreMatches);
+      more.addEventListener('click', async () => {
+        more.disabled = true;
+        let data;
+        try {
+          data = await ask(next);
+        } catch (error) {
+          if (mine === asking) more.replaceWith(notice(String(error)));
+          return;
+        }
+        if (mine !== asking) return;
+        drawn.add(data ? data.matches : []);
+        pages += 1;
+        next = data ? data.next : null;
+        more.hidden = next === null;
+        more.disabled = false;
+      });
+      box.replaceChildren(drawn, more);
+    }
+    load();
+    return box;
+  }
 
   // The day totals of the last 30 days, added up.
   function lastDays(days) {
@@ -310,7 +380,12 @@
   const blank = labels => labels.map(label => [label, null]);
   function combat(totals) {
     const v = key => totals ? n(totals[key]) : null;
+    // A minute is the player's own time in its matches (played_s), as the
+    // weapons' Kills/min is a weapon's time in the hands; experience's is
+    // that of the matches that kept their experience. '—' without one.
     return [[TEXT.kills, v('kills')], [TEXT.deaths, v('deaths')], [TEXT.kd, totals ? kd(totals.kd) : null],
+      [TEXT.killsPerMinute, totals ? kd(totals.kills_per_minute) : null],
+      [TEXT.experiencePerMinute, totals ? n(totals.experience_per_minute) : null],
       [TEXT.accuracy, totals ? aim(totals) : null], [TEXT.assists, v('assists')],
       [TEXT.headshotRate, totals ? headshotRate(totals) : null], [TEXT.grenadeKills, v('grenade_kills')], [TEXT.meleeKills, v('melee_kills')],
       [TEXT.batteries, v('batteries')], [TEXT.captures, v('captures')], [TEXT.artefacts, v('artefacts')]];
@@ -348,10 +423,10 @@
         [TEXT.clan, card ? (card.player.clan ? link({clan: card.player.clan.tag}, `[${card.player.clan.tag}]`) : '—') : null], ...record(card && card.totals)]],
       [TEXT.inMatches, combat(card && card.totals)],
       [TEXT.last30, days ? lastDays(days) : blank([TEXT.matches, TEXT.winRate, TEXT.kd, TEXT.scoreAvg])]);
-    const columns = [...MATCH_COLUMNS, [TEXT.weapons, row => kitWeapons(row), 'l kits'], [TEXT.result, result, 'l'], [TEXT.place, row => n(row.place)],
-      [TEXT.score, row => n(row.score)], [TEXT.kills, row => n(row.kills)], [TEXT.deaths, row => n(row.deaths)],
-      [TEXT.kd, row => kd(row.kd)], [TEXT.accuracy, aim], [TEXT.assists, row => n(row.assists)], [TEXT.headshotRate, headshotRate],
-      [TEXT.rating, row => n(row.rating)]];
+    const columns = [...MATCH_COLUMNS, [TEXT.weapons, row => kitWeapons(row), 'l kits'], [TEXT.result, result, 'l'], [TEXT.place, row => n(row.place), '', 'place'],
+      [TEXT.score, row => n(row.score), '', 'score'], [TEXT.kills, row => n(row.kills), '', 'kills'], [TEXT.deaths, row => n(row.deaths), '', 'deaths'],
+      [TEXT.kd, row => kd(row.kd), '', 'kd'], [TEXT.accuracy, aim, '', 'accuracy'], [TEXT.assists, row => n(row.assists), '', 'assists'],
+      [TEXT.headshotRate, headshotRate, '', 'headshot_rate'], [TEXT.rating, row => n(row.rating), '', 'rating']];
     // Its matches, its weapons or its skills, as ?tab= says; empty until
     // the player's card is here.
     const trees = document.getElementById('stats-skills');
@@ -379,24 +454,24 @@
         script = null;
       }
     }
-    function show() {
+    // `anew`: another tab asked, whose list starts in its own order.
+    function show(anew = false) {
       for (const button of tabs.children) button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
       const url = new URL(location.href);
       if (tab === 'matches') url.searchParams.delete('tab');
       else url.searchParams.set('tab', tab);
-      if (tab !== 'weapons') for (const gone of ['by', 'order']) url.searchParams.delete(gone);
+      if (anew) for (const gone of ['by', 'order']) url.searchParams.delete(gone);
       history.replaceState(null, '', url);
       keepLanguage();
       body.hidden = tab === 'skills';
       skills.hidden = !body.hidden;
       if (tab === 'skills') return drawSkills();
-      body.replaceChildren(tab === 'weapons' ? weaponList(id) : id === null ? table(columns, null)
-        : paged(columns, before => api('player/matches', {id, limit: PAGE, ...(before ? {before} : {})}), TEXT.noMatches, openMatch));
+      body.replaceChildren(tab === 'weapons' ? weaponList(id) : matchList(id, columns));
     }
     for (const [value, label] of TABS) {
       const button = el('button', {type: 'button'}, label);
       button.dataset.tab = value;
-      button.addEventListener('click', () => { tab = value; show(); });
+      button.addEventListener('click', () => { tab = value; show(true); });
       tabs.append(button);
     }
     root.replaceChildren(head(null, null), ...favourites(null), tabs, body, skills);
@@ -597,13 +672,170 @@
       [TEXT.assists, row => n(row.assists)], [TEXT.shots, row => n(row.shots)], [TEXT.accuracy, aim],
       [TEXT.hours, row => hours.format(row.played_s / 3600)]], data && [data], 1);
     box.classList.add('stats-all');
-    return [el('h2', {className: 'stats-heading'}, TEXT.allTime), box];
+    return [el('h2', {className: 'stats-heading'}, TEXT.allTime), box, ...historyNote(data)];
+  }
+  // When the history began, and what it has of before: the matches made again from their
+  // recordings, which are not all of them.
+  function historyNote(data) {
+    if (!data || !data.since) return [];
+    const on = at => day.format(new Date(at * 1000));
+    const text = data.recorded
+      ? TEXT.historySinceRecorded.replaceAll('{0}', on(data.since)).replace('{1}', numbers.format(data.recorded.matches))
+        .replace('{2}', on(data.recorded.since))
+      : TEXT.historySince.replace('{0}', on(data.since));
+    return [el('p', {className: 'stats-note'}, text)];
+  }
+
+  // The Maps and Modes boards (maps, modes): the counted public matches of a period (`&period=`,
+  // all time first), every version and weather of a map one map.
+  const PERIODS = {all: 'allTime', month: 'last30', week: 'last7', day: 'last24'};
+  const STEP_NOTE = {hour: 'perHour', day: 'perDay', week: 'perWeek'};
+  // A bar of shares, each part ([share 0..1, className, title]) as wide as its share; the rest is
+  // the track's. Its numbers are beside it, the parts' own on a hover.
+  function bar(parts) {
+    return el('span', {className: 'stats-bar'}, parts.filter(([share]) => share > 0).map(([share, kind, title]) => {
+      const part = el('span', {className: `stats-bar-part ${kind}`, title});
+      part.style.width = `${Math.min(share, 1) * 100}%`;
+      return part;
+    }));
+  }
+  // How the team matches of a map and mode ended: a bar (team 1's wins from the left, team 2's
+  // from the right, the draws and those of no known end between) over each side's share and
+  // count, in the teams' colours. A free-for-all has no sides.
+  function sides(row) {
+    const s = row.sides;
+    if (!s) return '—';
+    const teams = s.wins[0] + s.wins[1] + s.draws + s.unknown;
+    const said = (label, share, count) => `${label} ${rate(share)} (${n(count)})`;
+    const items = [[`${TEXT.team} 1`, s.win_rates[0], s.wins[0], 'stats-team0'], [TEXT.draw, s.draw_rate, s.draws, 'stats-draw'],
+      ...(s.unknown ? [[TEXT.noResult, s.unknown / teams, s.unknown, 'stats-unknown']] : []),
+      [`${TEXT.team} 2`, s.win_rates[1], s.wins[1], 'stats-team1']];
+    return el('span', {className: 'stats-sides'},
+      bar(items.map(([label, share, count, kind]) => [share, kind, said(label, share, count)])),
+      el('span', {className: 'stats-legend'}, items.map(([label, share, count, kind]) =>
+        el('span', {className: `stats-legend-item ${kind}`}, el('b', {}, `${label} ${rate(share)}`), ` (${n(count)})`))));
+  }
+  // A share of all the period's matches: its number over its bar.
+  const shareCell = row => el('span', {className: 'stats-share'}, rate(row.share), bar([[row.share, 'stats-fill', rate(row.share)]]));
+  const blankSides = () => el('span', {className: 'stats-sides'}, el('span', {className: 'stats-bar'}), el('span', {className: 'stats-legend'}, BLANK));
+  // A step of a trend as its hover says it: the hour's day and time, or the day (a week's Monday).
+  const stepName = (step, seconds) => step === 'hour' ? when(seconds) : day.format(new Date(seconds * 1000));
+  // A mode's matches in each step of the period, oldest first: columns as tall as their share of
+  // the mode's busiest step, each saying its own on a hover.
+  function trend(row, data) {
+    const most = Math.max(1, ...row.trend);
+    return el('span', {className: 'stats-trend', role: 'img',
+      ariaLabel: `${TEXT.trend}: ${row.trend.map(n).join(', ')}`}, row.trend.map((count, i) => {
+      const column = el('span', {className: `stats-trend-bar${count ? '' : ' zero'}`, title: `${stepName(data.step, data.steps[i])}: ${n(count)}`});
+      if (count) column.style.height = `${Math.max(8, 100 * count / most)}%`;
+      return column;
+    }));
+  }
+  // A map as the Maps page shows it: in its most played mode.
+  const placeRow = place => place && {...place, rules: place.modes.length ? place.modes[0].rules : 0, mode: null};
+  // The Maps board: one table, its columns fixed (what opens moves none). A map's row: its picture
+  // and name, its team matches (the free-for-alls left out: no side wins one), their average length
+  // and how its sides fared; the maps in the order of the rooms' create window (every ported
+  // version its own map). Under it, closed until its "Modes (n)" opens them, each mode played on
+  // it in the window's order with its own (a free-for-all's: no bar); under a mode, closed until
+  // its "Weathers (n)" opens them, its weathers (each its map id).
+  const MAP_COLUMNS = () => [[TEXT.map, 'l stats-mode-cell stats-col-map'], [TEXT.matches, 'stats-col-n'], [TEXT.avgLength, 'stats-col-n'],
+    [TEXT.sides, 'l stats-sides-cell stats-col-sides']];
+  // A button that opens and closes `rows` (each closing what it opened under it).
+  function opener(label, rows) {
+    const button = el('button', {type: 'button', className: 'stats-opener', ariaExpanded: 'false'}, label);
+    button.addEventListener('click', event => {
+      // Not the row's own click (a mode's row leads to its wiki section).
+      event.stopPropagation();
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(open));
+      for (const row of rows) {
+        row.hidden = !open;
+        if (!open) for (const inner of row.closes || []) inner();
+      }
+    });
+    button.close = () => { if (button.getAttribute('aria-expanded') === 'true') button.click(); };
+    return button;
+  }
+  function mapsTable(data) {
+    const head = el('thead', {}, el('tr', {}, MAP_COLUMNS().map(([label, kind]) => el('th', {className: kind, scope: 'col'}, label))));
+    const body = el('tbody');
+    const line = (kind, cells) => el('tr', {className: kind}, cells.map((cell, i) => el('td', {className: MAP_COLUMNS()[i][1]}, cell)));
+    if (!data) {
+      for (let i = 0; i < 5; i++) body.append(line('stats-map-row', [el('span', {className: 'stats-map-cell'}, mapPicture(null, true), twoLines()), BLANK, BLANK, blankSides()]));
+    } else {
+      for (const place of data.maps) {
+        const row = placeRow(place);
+        // A mode's (or a free-for-all version's) row, closed, with its weathers under it behind its button.
+        const withWeathers = (mode, kind) => {
+          const weathers = mode.weathers.map(weather => line('stats-weather', [
+            el('span', {className: 'stats-map-cell'}, mapPicture({...weather, map: place.map, rules: mode.rules}), weather.weather ?? '—'),
+            n(weather.matches), duration(weather.duration_s), sides(weather)]));
+          const button = opener(`${TEXT.weathers} (${n(mode.weathers.length)})`, weathers);
+          const row = line(kind, [[modeLink(mode), el('span', {className: 'stats-under'}, button)],
+            n(mode.matches), duration(mode.duration_s), sides(mode)]);
+          row.closes = [() => button.close()];
+          for (const each of [row, ...weathers]) each.hidden = true;
+          return [row, weathers];
+        };
+        // Every free-for-all is one mode: its versions under it (each with its weathers), not its weathers.
+        const modeRows = place.modes.map(mode => {
+          if (!mode.versions) return withWeathers(mode, 'stats-mode-row');
+          const versions = mode.versions.map(version => withWeathers(version, 'stats-version-row'));
+          const button = opener(`${TEXT.variants} (${n(mode.versions.length)})`, versions.map(([row]) => row));
+          const modeRow = line('stats-mode-row', [[modeLink(mode), el('span', {className: 'stats-under'}, button)],
+            n(mode.matches), duration(mode.duration_s), sides(mode)]);
+          modeRow.closes = [() => button.close()];
+          modeRow.hidden = true;
+          return [modeRow, versions];
+        });
+        const button = opener(`${TEXT.modes} (${n(place.modes.length)})`, modeRows.map(([modeRow]) => modeRow));
+        body.append(line('stats-map-row', [el('span', {className: 'stats-map-cell'}, mapPicture(row, true),
+          el('span', {}, el('b', {className: 'stats-place-name'}, mapLink(row)), el('span', {className: 'stats-under'}, button))),
+          n(place.matches), place.matches ? duration(place.duration_s) : '—', sides(place)]), ...modeRows.flat(Infinity));
+      }
+    }
+    return el('div', {className: 'table-scroll'}, el('table', {className: 'stats-table stats-maps-table'}, head, body));
+  }
+  function mapsBoard(data) {
+    if (data && !data.maps.length) return [notice(TEXT.noMatches)];
+    return [mapsTable(data)];
+  }
+  // The Modes board: each mode's matches, its share of them all and its trend, the most played
+  // first (the popularity's rank), the trend's steps said under it; then the most played map +
+  // mode pairs, each leading to its map in the Maps page.
+  const PAIRS = 10;
+  function modesBoard(data) {
+    if (data && !data.modes.length) return [notice(TEXT.noMatches)];
+    const ranked = list => list && list.map((row, rank) => ({...row, rank}));
+    // The modes in the create window's order; # is a mode's popularity (1: the most played).
+    const modeColumns = [[TEXT.rank, row => n(row.rank)], [TEXT.mode, modeLink, 'l stats-mode-cell'], [TEXT.matches, row => n(row.matches)],
+      [TEXT.share, shareCell, 'stats-share-cell'], [TEXT.trend, row => trend(row, data), 'stats-trend-cell']];
+    const pairColumns = [[TEXT.rank, row => n(row.rank + 1)], [TEXT.map, mapCell, 'l stats-mode-cell', '', () => mapCell(null)],
+      [TEXT.matches, row => n(row.matches)], [TEXT.share, shareCell, 'stats-share-cell']];
+    const steps = data && data.steps;
+    const note = el('p', {className: 'stats-note stats-trend-note'}, data
+      ? `${TEXT.trend}: ${TEXT[STEP_NOTE[data.step]]}, ${stepName(data.step, steps[0])} – ${stepName(data.step, steps[steps.length - 1])}` : BLANK);
+    const modes = table(modeColumns, data && data.modes, 8, '', row => row.mode_url || null);
+    // Every free-for-all is one mode: its versions under it (the Racket, the Saloon, the Roulette, the Pistols),
+    // each with its own numbers, closed until its button opens them.
+    if (data) data.modes.forEach((mode, i) => {
+      if (!mode.versions) return;
+      const versionColumns = modeColumns.map(([label, cell, kind], at) => [label, at === 0 ? () => '' : cell, kind]);
+      const rows = mode.versions.map(version => el('tr', {className: 'stats-version-row', hidden: true},
+        versionColumns.map(([, cell, kind]) => el('td', {className: kind || ''}, cell(version)))));
+      const line = modes.querySelectorAll('tbody tr')[i];
+      line.querySelector('.stats-mode-cell').append(el('span', {className: 'stats-under'}, opener(`${TEXT.variants} (${n(mode.versions.length)})`, rows)));
+      line.after(...rows);
+    });
+    const pairs = table(pairColumns, ranked(data && data.pairs), PAIRS, '', row => row.map_key ? mapAddress(row) : null);
+    return [modes, note, el('h2', {className: 'stats-heading'}, TEXT.mostPlayed), pairs];
   }
 
   function boardsView() {
     heading(TEXT.stats, document.getElementById('stats-eyebrow').textContent, '');
     let board = BOARDS[asked('board')] ? asked('board') : 'players';
-    let key = BOARDS[board].includes(asked('by')) ? asked('by') : BOARDS[board][0];
+    let key = BOARDS[board].includes(asked(BY_PERIOD.includes(board) ? 'period' : 'by')) ? asked(BY_PERIOD.includes(board) ? 'period' : 'by') : BOARDS[board][0];
     // Smallest first: a second click on the sorted heading, and back.
     let up = asked('order') === 'asc' && (board === 'players' || board === 'clans');
     // How many pages of the players are open ("More players"): a sort
@@ -636,22 +868,40 @@
     async function draw() {
       const drawing = ++shown;
       for (const button of tabs.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.board === board));
-      // The best scores' periods are buttons of a row of their own; a list
-      // of players or clans sorts by its columns' headings.
+      // The best scores' periods, and the maps' and modes', are buttons of a
+      // row of their own; a list of players or clans sorts by its columns' headings.
+      const periodic = BY_PERIOD.includes(board);
       note.textContent = KEY_NOTE[key] ? TEXT[KEY_NOTE[key]] : '';
-      keys.hidden = board !== 'best';
-      keys.replaceChildren(...(board === 'best' ? BOARDS.best : []).map(value => {
-        const button = el('button', {type: 'button'}, TEXT[value]);
+      keys.hidden = board !== 'best' && !periodic;
+      keys.replaceChildren(...(board === 'best' || periodic ? BOARDS[board] : []).map(value => {
+        const button = el('button', {type: 'button'}, TEXT[periodic ? PERIODS[value] : value]);
         button.setAttribute('aria-pressed', String(value === key));
         button.addEventListener('click', () => { key = value; draw(); });
         return button;
       }));
       const url = new URL(location.href);
       url.searchParams.set('board', board);
-      if (key) url.searchParams.set('by', key); else url.searchParams.delete('by');
+      if (key && !periodic) url.searchParams.set('by', key); else url.searchParams.delete('by');
+      if (periodic && key !== BOARDS[board][0]) url.searchParams.set('period', key); else url.searchParams.delete('period');
       if (up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
       history.replaceState(null, '', url);
       keepLanguage();
+      if (periodic) {
+        const view = board === 'maps' ? mapsBoard : modesBoard;
+        // A period asked anew: the board as it was until the new one is here.
+        if (!body.firstChild || body.dataset.board !== board) body.replaceChildren(el('div', {className: 'stats-plays'}, ...view(null)));
+        body.dataset.board = board;
+        let data;
+        try {
+          data = await api(board, {period: key});
+        } catch (error) {
+          if (drawing === shown) body.replaceChildren(notice(String(error)));
+          return;
+        }
+        if (drawing === shown) body.replaceChildren(el('div', {className: `stats-plays stats-${board}`}, ...view(data || {maps: [], modes: [], pairs: []})));
+        return;
+      }
+      body.dataset.board = board;
       if (board === 'latest') return body.replaceChildren(paged(latestColumns, before => api('matches', {limit: PAGE, ...(before ? {before} : {})}), TEXT.noMatches, openMatch));
       const [path, params, columns, list, size] = {
         players: ['top', {by: key, limit: TOP, ...(up ? {order: 'asc'} : {})}, playerColumns, data => data.players, TOP],

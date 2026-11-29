@@ -3,6 +3,7 @@ va	status	ref_021d	name
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
 0x000148b0	reviewed	0x000134bd	on_mounted_user_data
+0x0001c450	observed	0x0001772f	vostok::engine::scaleform_log_output
 0x0001ef10	reviewed	0x00019675	vostok::render::one_way_render_channel::one_way_render_channel
 0x0001f090	reviewed	0x000197ce	vostok::render::one_way_render_channel::~one_way_render_channel
 0x0001f2c0	reviewed	0x000199ef	vostok::render::one_way_render_channel::owner_push_back
@@ -175,12 +176,15 @@ va	status	ref_021d	name
 0x0007ac10	reviewed	0x00155ebe	vostok::network_core::buffer_writer::w
 0x000804e0	reviewed	0x00158d51	vostok::network_core::buffer_writer::w<float>
 0x00080fa0	reviewed	0x00159507	vostok::network_core::buffer_writer::w<bool>
+0x000b4fe0	reviewed		btDbvtBroadphase::rayTest
+0x000b5ca0	reviewed		btDbvt::rayTestInternal
 0x000e0420	reviewed	0x000ae01f	vostok::resources::resource_children::link_parent_resource
 0x000e0500	reviewed	0x000ae0ce	vostok::resources::resource_children::link_child_resource
 0x000e05f0	reviewed	0x000ae195	vostok::resources::resource_children::unlink_parent_resource
 0x000e06d0	reviewed	0x000ae250	vostok::resources::resource_children::unlink_child_resource
 0x000e07b0	reviewed	0x000ae30e	vostok::resources::resource_children::unlink_from_children
 0x000e07e0	reviewed	0x000ae337	vostok::resources::resource_children::unlink_from_parents
+0x000e45d0	reviewed	0x000affb7	vostok::buffer_string::appendf_va_list
 0x000e48e0	reviewed	0x000b01a5	__delayLoadHelper2
 0x000e4f40	reviewed	0x000b079e	vostok::memory::doug_lea_allocator::initialize_impl
 0x000e4f80	reviewed	0x000b07ce	vostok::memory::doug_lea_allocator::finalize_impl
@@ -903,6 +907,7 @@ va	status	ref_021d	name
 0x00209f60	reviewed	0x00163ddc	survarium::chat_handler::close_conversation
 0x00209ff0	reviewed	0x00163e47	survarium::chat_handler::add_squad_tab
 0x0020a070	reviewed	0x00163eb4	survarium::chat_handler::remove_squad_tab
+0x0020b410	reviewed	0x00164d05	vostok::fixed_string<32>::createf
 0x0021c970	reviewed	0x0016e8fa	survarium::lobby_menu::input_handler
 0x0021d2e0	reviewed	0x0016edfd	survarium::lobby_menu::on_activate
 0x0021d4a0	reviewed	0x0016eeb3	survarium::lobby_menu::on_deactivate
@@ -1071,6 +1076,7 @@ va	status	ref_021d	name
 0x002ca910	reviewed	0x001c6f53	survarium::items_dictionary::can_move_item_to_slot
 0x002cea30	reviewed	0x001d0b6f	survarium::animation_analysis_result_cook::translate_query
 0x002d09c0	reviewed	0x001ca899	survarium::game_world_core::new_game_state_history_item
+0x002d0b30	reviewed	0x001cab13	survarium::game_world_core::event_horizon_history_item
 0x002d0b70	reviewed	0x001cab3b	survarium::game_world_core::deserialize
 0x002d1100	reviewed	0x001cae58	survarium::game_world_core::insert_impl
 0x002d1470	reviewed	0x001cb9bd	survarium::game_world_core::enter_match
@@ -1461,6 +1467,7 @@ va	status	ref_021d	name
 0x0038caf0	reviewed	0x0024677b	vostok::ai::fsm::pop_state
 0x0038cc90	reviewed	0x0024679d	vostok::ai::fsm::serialize
 0x0038ccf0	reviewed	0x002467ef	vostok::ai::fsm::deserialize
+0x00392ae0	reviewed		vostok::animation::hand_to_weapon_ik_solver::set_weapon_locators
 0x00396120	verified	0x0024d48f	vostok::bit_index
 0x003b9f40	reviewed	0x00265dc7	vostok::render::device::device
 0x003b9fe0	reviewed	0x00265e60	vostok::render::device::on_device_removed
@@ -1565,6 +1572,7 @@ va	status	ref_021d	name
 0x003cd120	reviewed	0x002733af	vostok::render::render_cc_bool::render_cc_bool
 0x003cd180	reviewed		vostok::render::render_cc_bool::execute
 0x003cd460	reviewed	0x00273656	vostok::render::options::use_ssr
+0x003cd480	reviewed		vostok::render::options::motion_blur_scale [descriptive]
 0x003cd4d0	reviewed	0x0027368a	vostok::render::options::set_default_values
 0x003cd870	reviewed	0x00273a9c	vostok::render::options::register_console_commands
 0x003cf310	reviewed	0x0027496b	vostok::render::options::end_render_options_changing
@@ -1585,6 +1593,7 @@ va	status	ref_021d	name
 0x003d0a20	reviewed	0x00275852	vostok::render::res_texture::desc_update
 0x003d0b40	reviewed	0x00275931	vostok::render::res_texture::width
 0x003d0b60	reviewed	0x00275945	vostok::render::res_texture::height
+0x003d0b80	observed		vostok::render::res_texture::create_shader_resource_view
 0x003d0d70	reviewed	0x00275959	vostok::render::res_texture::set_hw_texture
 0x003d0f80	reviewed	0x00275b79	vostok::render::res_texture::map2D
 0x003d1000	reviewed	0x00275c02	vostok::render::res_texture::clone
@@ -2501,3 +2510,77 @@ va	status	ref_021d	name
 0x003cf260	reviewed		sun_shadow_map_size [descriptive]
 0x002f8570	observed		survarium::usable_object::use_initialize
 0x002f85b0	observed		survarium::usable_object::use_finalize
+0x003cfe20	reviewed		vostok::render::res_render_output::goto_fullscreen
+0x003cfe80	reviewed	0x00274fc2	vostok::render::res_render_output::minimize
+0x00222330	observed		survarium::lobby_menu::on_profile_changed
+0x00207540	observed		survarium::key_binder::key_binder
+0x002078a0	observed	0x00155843	survarium::key_binder::set_default_controls
+0x00207ff0	observed		survarium::key_binder::unbind_key
+0x00207450	observed		survarium::key_binder::bind_command_save
+0x0023b740	observed		survarium::game_world_ui::update_local_player_state
+0x002fe8b0	observed		survarium::inventory::first_grenade_set_slot
+0x003b9680	observed		vostok::input::platform::mouse::execute
+0x002013a0	reviewed	0x0015f50d	survarium::game_options::assign_binding
+0x00201f20	reviewed	0x0015fb1f	survarium::game_options::apply_key_bindings
+0x00020310	observed		vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::ctor
+0x00028460	observed		vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::execute
+0x00028620	observed		vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::on_defer_execution
+0x00310e40	reviewed	0x001f34e8	survarium::weapon_core_reload_state_base::on_animation_end_impl
+0x0030fdb0	reviewed	0x001f3135	survarium::weapon_core_reload_state::initialize
+0x0030e420	reviewed	0x001f1951	survarium::weapon_core_reload_state::finalize
+0x00250f30	reviewed	0x0018d0e8	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize
+0x00251030	reviewed	0x0018d143	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize
+0x00251070	reviewed	0x0018d19f	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize
+0x00252f90	reviewed		survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::initialize
+0x00253090	reviewed		survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::finalize
+0x002530d0	reviewed		survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::deserialize
+0x00297c50	reviewed		survarium::weapon_sound_effect::on_sound_event
+0x00252f90	reviewed		survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::initialize
+0x00253090	reviewed		survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::finalize
+0x002530d0	reviewed		survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::deserialize
+0x001f36d0	observed	0x001575e1	survarium::player::apply_new_input
+0x002d8ee0	observed	0x001d48b8	survarium::base_player::tick_animations
+0x001f3070	observed	0x001570a0	survarium::player::render_model
+0x00263950	reviewed		survarium::lobby_character::accept_decal_edit
+0x00270320	reviewed		survarium::lobby_client::copy_account_items
+0x00270950	reviewed		survarium::lobby_client::send_apply_decal
+0x002812e0	reviewed		survarium::lobby_menu_logic::call
+0x0028c2c0	reviewed		survarium::lobby_menu::scaleform_callback
+0x00331330	observed		survarium::dispersion_calculator::tick
+0x00331480	observed		survarium::character_dispersion_calculator::get_skill_influence
+0x00331560	observed		survarium::character_dispersion_calculator::get_target_koef
+0x002d8bb0	observed		survarium::base_player::process_quick_slots
+0x001fef90	reviewed		survarium::text_translator::expand_text
+0x00207bf0	reviewed		survarium::key_binder::keycode_to_ptr
+0x002346e0	reviewed		survarium::game_world_ui::set_localization_data
+0x00286260	reviewed		survarium::lobby_menu::set_localization_data
+0x00220a00	reviewed		survarium::lobby_menu::update_ui
+0x001b1840	reviewed		vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]
+0x0034d7d0	reviewed		vostok::render::vertex_input_type_index [descriptive]
+0x000396c0	reviewed	0x0002a30a	vostok::collision::loose_oct_tree::unmove_all
+0x0030f5a0	reviewed	0x001f2a4d	survarium::double_barreled_weapon_core_reload_state::get_weapon_lexeme
+0x0030f4f0	reviewed		survarium::double_barreled_weapon_core_reload_state::get_hands_lexeme [descriptive]
+0x0030fdf0	reviewed	0x001f314e	survarium::pistol_weapon_core_reload_state::weapon_and_hands_expression
+0x00244d40	verified		survarium::weapon::calculate_aim_alignment
+0x002bd2f0	reviewed	0x001bf801	Scaleform::Render::D3D1x::MappedTexture::Map
+0x002bd720	reviewed	0x001bfb17	Scaleform::Render::D3D1x::MappedTexture::Unmap
+0x002bcd70	reviewed	0x001bf44c	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures
+0x00039420	reviewed	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
+0x00039e30	reviewed	0x0002a947	vostok::collision::loose_oct_tree::insert
+0x0003a1b0	reviewed	0x0002ac50	vostok::collision::loose_oct_tree::erase
+0x0003a1c0	reviewed	0x0002ac60	vostok::collision::loose_oct_tree::move
+0x0003a360	reviewed	0x0002adc8	vostok::collision::loose_oct_tree::cuboid_query
+0x0003a400	reviewed	0x0002ae42	vostok::collision::loose_oct_tree::cuboid_query
+0x0003c4e0	reviewed	0x0002c646	vostok::buffer_vector<vostok::collision::object const *>::push_back
+0x0010e2a0	reviewed		boost::function1<void,vostok::collision::object const &>::operator() [descriptive]
+0x00058b70	reviewed		vostok::math::transpose
+0x000ee700	reviewed		vostok::math::float4x4::multiply_affine
+0x000eea10	reviewed	0x000b7e87	vostok::math::mul4x4
+0x000ee040	reviewed	0x000b758c	vostok::math::float4x4::try_invert
+0x002fe7f0	observed		survarium::inventory::quick_slot_to_inventory_slot
+0x0023a200	observed		survarium::game_world_ui::update_quick_slot
+0x0023a380	observed		survarium::game_world_ui::clear_quick_slot
+0x00242580	verified		survarium::player_input_handler::events_push_back
+0x00242640	verified		survarium::player_input_handler::events_find
+0x003b9af0	verified		vostok::input::platform::keyboard::process
+0x003b7bd0	verified		vostok::input::input_world::tick

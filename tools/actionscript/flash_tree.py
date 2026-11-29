@@ -19,8 +19,16 @@ movie, whose graphics, fonts, sounds and symbol bindings (everything but the
 code) the build keeps. A bitmap the original lacks is bitmaps/<class>.png
 (lossless) or bitmaps/<class>.jpg (a baseline JPEG, as the game's own renders are: a picture)
 beside src/: the build adds it, bound to <class> (a BitmapData of the
-tree, as the original's bitmaps are). A table is tables/<package path>/<Class>.tsv beside
-src/: the build makes it the class <Class> of src/ (table_class: one Array of rows a list). Data
+tree, as the original's bitmaps are). A bitmap is decoded when the movie loads and stays so for the
+movie's life; an icon drawn into an empty cell of one of the original's atlases is a row of cells.tsv
+(cells()); a picture shown only now and then goes in pictures/ instead, named as in bitmaps/: the
+build makes it the class <class> holding a movie of its own that shows it (picture_classes), which
+the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop); a picture of the name of
+one of the original's bitmaps takes its place (the build leaves that bitmap out). A font the original embeds
+with fewer glyphs than its texts need is a row of glyphs.tsv (glyphs.py: the glyphs of glyphs.TEXT it
+lacks, from another copy of the same font in the original or in another tree's original, found by its
+sha256 in --originals). A table is
+tables/<package path>/<Class>.tsv beside src/: the build makes it the class <Class> of src/ (table_class: one Array of rows a list). Data
 the movie shows that the game's data holds is not written in the tree: movie.json's `data`
 ({"<package path>/<Class>": "<a table of the repository>"}, e.g. scripts/content-edit's
 modifications.tsv) makes each such table the class <Class> (data_class: one Object a column, its
@@ -31,6 +39,7 @@ version), against the Flash Player API (playerglobal.swc) only: every class
 the movie uses is in the tree.
 """
 import argparse
+import base64
 from dataclasses import dataclass
 import fcntl
 import hashlib
@@ -42,7 +51,10 @@ import struct
 import subprocess
 import sys
 import tempfile
+import os
+import zlib
 
+import glyphs
 import swf
 
 HERE = Path(__file__).resolve().parent
@@ -51,6 +63,10 @@ REPO = HERE.parents[1]
 # every tree is compiled from one place: the same tree gives the same bytes
 # from any checkout.
 BUILD_ROOT = Path('/tmp/srp-flash-build')
+# Where the originals of other trees are found by their sha256 (<sha256>.swf), for a tree whose
+# glyphs.tsv takes a font's glyphs from another movie: as tools/checks/movie.sh keeps them.
+ORIGINALS = Path(os.environ.get('SKHID_CHECKS_CACHE')
+                 or Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'skhid-checks') / 'originals'
 
 
 def sha(data):
@@ -124,21 +140,75 @@ class Jpeg:
         return swf.DEFINE_BITS_JPEG2, swf.jpeg(cid, self.data)[0]
 
 
-def bitmaps(movie_dir):
-    """[Lossless | Jpeg] of the tree's bitmaps/<class>.png and <class>.jpg, by name."""
-    folder = movie_dir / 'bitmaps'
+@dataclass(frozen=True)
+class JpegAlpha:
+    """A bitmap of bitmaps/<name>.jpg with bitmaps/<name>.alpha.png: the JPEG whole, and its alpha (the
+    PNG's red, one byte a pixel)."""
+    name: str
+    data: bytes
+    alpha: bytes
+
+    def define(self, cid):
+        return swf.DEFINE_BITS_JPEG3, swf.jpeg_alpha(cid, self.data, self.alpha)
+
+
+# The version of a picture's own movie: the original movies' own.
+PICTURE_VERSION = 10
+
+
+def picture_classes(movie_dir):
+    """{path under src/: ActionScript} of the tree's pictures/ (named and read as bitmaps/ is): each the
+    class <Class> whose MOVIE is a movie of its own that shows the picture (swf.picture_movie), as
+    base64 text. The game's Scaleform reads no DefineBinaryData: the movie writes the text into a
+    ByteArray (writeUTFBytes), decodes it, and Loader.loadBytes the picture while it shows it."""
+    out = {}
+    for b in bitmaps(movie_dir, 'pictures'):
+        relative = Path(b.name + '.as')
+        if (movie_dir / 'src' / relative).exists():
+            raise ValueError(f'pictures/{b.name}: src/{relative} is a class of the tree already')
+        size = (b.width, b.height) if isinstance(b, Lossless) else swf.jpeg(0, b.data)[1]
+        text = base64.b64encode(swf.picture_movie(b.define(1)[1], *size, PICTURE_VERSION)).decode('ascii')
+        out[relative] = '\n'.join([
+            '// Made by the movie build (flash_tree.py picture_classes) from pictures/' + b.name + '.',
+            'package', '{', f'   public class {b.name}', '   {',
+            f'      public static const WIDTH:int = {size[0]};', f'      public static const HEIGHT:int = {size[1]};',
+            '      // a movie of its own that shows it, base64',
+            f'      public static const MOVIE:String = "{text}";', '   }', '}', ''])
+    return out
+
+
+def pictures(movie_dir):
+    """The names of the tree's pictures/."""
+    return [b.name for b in bitmaps(movie_dir, 'pictures')]
+
+
+def bitmaps(movie_dir, folder='bitmaps'):
+    """[Lossless | Jpeg | JpegAlpha] of the tree's bitmaps/ (or `folder`/) <class>.png, <class>.jpg and
+    <class>.jpg with <class>.alpha.png, by name."""
+    folder = movie_dir / folder
     if not folder.is_dir():
         return []
     out = []
     for path in sorted(folder.iterdir()):
+        if path.name.endswith('.alpha.png'):
+            if not path.with_name(path.name[:-len('.alpha.png')] + '.jpg').is_file():
+                raise ValueError(f'{path}: an alpha without its <class>.jpg')
+            continue
         if path.suffix not in ('.png', '.jpg') or not path.stem.isidentifier():
             raise ValueError(f'{path}: a bitmap is <class name>.png or <class name>.jpg')
         data = path.read_bytes()
         if path.suffix == '.png':
             out.append(Lossless(path.stem, *swf.png(data)))
         else:
-            swf.jpeg(0, data)
-            out.append(Jpeg(path.stem, data))
+            _, (width, height) = swf.jpeg(0, data)
+            alpha = path.with_name(path.stem + '.alpha.png')
+            if alpha.is_file():
+                w, h, rgba = swf.png(alpha.read_bytes())
+                if (w, h) != (width, height):
+                    raise ValueError(f'{alpha}: {w} x {h}, its JPEG {width} x {height}')
+                out.append(JpegAlpha(path.stem, data, rgba[0::4]))
+            else:
+                out.append(Jpeg(path.stem, data))
     if len({b.name for b in out}) != len(out):
         raise ValueError(f'{folder}: a class with both a .png and a .jpg')
     return out
@@ -316,14 +386,143 @@ def placed_right(tags, fixes):
     return out
 
 
-def assemble(original_data, code, added=(), fixes=()):
+@dataclass(frozen=True)
+class Cell:
+    """A row of cells.tsv: an icon (`side` x `side` RGBA) drawn into cell `cell` of the atlas the
+    original binds to the class `name`, cut as the movie's IconContainer(.., side, side, .., true)
+    cuts it: square cells, column-major (cell = column x rows + row)."""
+    name: str
+    side: int
+    cell: int
+    rgba: bytes
+
+
+def cells(movie_dir):
+    """[Cell] of the tree's cells.tsv (`class side cell png`, tab-separated, the PNG's path from the
+    tree; `#` lines and a trailing `# why` are comments)."""
+    path = movie_dir / 'cells.tsv'
+    if not path.is_file():
+        return []
+    out = []
+    for n, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        row = line.split('#', 1)[0].strip()
+        if not row:
+            continue
+        fields = [c.strip() for c in row.split('\t')]
+        if len(fields) != 4 or not fields[0].isidentifier() or not (fields[1].isdigit() and fields[2].isdigit()):
+            raise ValueError(f'{path}:{n}: a class, its cells\' side, the cell and a PNG')
+        name, side, cell, picture = fields
+        width, height, rgba = swf.png((movie_dir / picture).read_bytes())
+        if (width, height) != (int(side), int(side)):
+            raise ValueError(f'{path}:{n}: {picture} is {width} x {height}, a cell {side} x {side}')
+        out.append(Cell(name, int(side), int(cell), rgba))
+    if len({(c.name, c.cell) for c in out}) != len(out):
+        raise ValueError(f'{path}: a cell drawn twice')
+    return out
+
+
+def drawn(tags, icons):
+    """`tags` with each of `icons` (cells()) drawn into its atlas: the 32-bit DefineBitsLossless2 the
+    original binds to its class, re-made under its character id. The cell must be in the bitmap and
+    empty (transparent): an icon never covers one of the original's."""
+    bound = {name: cid for cid, name in swf.symbol_classes(tags)}
+    out = list(tags)
+    for name in sorted({icon.name for icon in icons}):
+        at = next((i for i, (kind, raw) in enumerate(out) if kind == swf.DEFINE_BITS_LOSSLESS2
+                   and name in bound and struct.unpack_from('<H', swf.payload(raw))[0] == bound[name]), None)
+        if at is None:
+            raise ValueError(f'cells.tsv: the movie binds no lossless bitmap to {name}')
+        body = swf.payload(out[at][1])
+        cid, kind, width, height = struct.unpack_from('<HBHH', body)
+        if kind != 5:
+            raise ValueError(f'cells.tsv: {name} is not a 32-bit bitmap')
+        argb = bytearray(zlib.decompress(body[7:]))
+        for icon in (icon for icon in icons if icon.name == name):
+            column, row = divmod(icon.cell, height // icon.side)
+            x, y, stride = column * icon.side, row * icon.side, 4 * icon.side
+            if x + icon.side > width:
+                raise ValueError(f'cells.tsv: {name} has no cell {icon.cell}')
+            lines = [((y + line) * width + x) * 4 for line in range(icon.side)]
+            if any(argb[at_:at_ + stride][0::4].strip(b'\0') for at_ in lines):
+                raise ValueError(f'cells.tsv: cell {icon.cell} of {name} is drawn already')
+            for line, at_ in enumerate(lines):
+                argb[at_:at_ + stride] = swf.premultiplied(icon.rgba[line * stride:(line + 1) * stride])
+        out[at] = (swf.DEFINE_BITS_LOSSLESS2, swf.tag(swf.DEFINE_BITS_LOSSLESS2, struct.pack(
+            '<HBHH', cid, 5, width, height) + zlib.compress(bytes(argb), 9)))
+    return out
+
+
+def replaced(tags, pictures):
+    """`tags` without the bitmaps the original binds to a class of `pictures` (names of pictures/,
+    whose classes take their place) and without those bindings. Each must be a bitmap that no
+    PlaceObject2 places."""
+    bound = {name: cid for cid, name in swf.symbol_classes(tags)}
+    gone = {bound[name] for name in pictures if name in bound}
+    if not gone:
+        return tags
+    out = []
+    for kind, raw in tags:
+        body = swf.payload(raw)
+        if kind in swf.DEFINES and struct.unpack_from('<H', body)[0] in gone:
+            if kind not in swf.BITMAPS:
+                raise ValueError(f'pictures/: character {struct.unpack_from("<H", body)[0]} of the original is not a bitmap')
+            continue
+        if kind == swf.SYMBOL_CLASS:
+            raw = swf.symbol_class([(cid, name) for cid, name in swf.symbol_classes([(kind, raw)]) if cid not in gone])
+        placing = [raw] if kind == swf.PLACE_OBJECT2 else \
+            [sub for sub_kind, sub in swf.tags_of(body[4:]) if sub_kind == swf.PLACE_OBJECT2] if kind == swf.DEFINE_SPRITE else []
+        if any(swf.placed(sub)[1] in gone for sub in placing):
+            raise ValueError('pictures/: a bitmap of the original it replaces is placed on a frame')
+        out.append((kind, raw))
+    return out
+
+
+TREES = REPO / 'srp-026g' / 'flash'
+
+
+def donor_trees(movie_dir):
+    """{movie tree: its original's sha256} of the other movies' originals glyphs.tsv takes glyphs from
+    (the trees of srp-026g/flash; a copy of a tree, as a check builds, names the same)."""
+    own = load(movie_dir)['movie_sha256']
+    out = {}
+    for row in glyphs.rows(movie_dir):
+        if not (TREES / row.donor / 'movie.json').is_file():
+            raise ValueError(f'glyphs.tsv: {row.donor} is not a movie tree of {TREES}')
+        digest = load(TREES / row.donor)['movie_sha256']
+        if digest != own:
+            out[row.donor] = digest
+    return out
+
+
+def donors(movie_dir, original_data, originals=None):
+    """{movie tree: its original's tags} of glyphs.tsv's donors: the tree's own original, the others'
+    from `originals` (ORIGINALS by default) by their sha256."""
+    others = donor_trees(movie_dir)
+    own = [row.donor for row in glyphs.rows(movie_dir) if row.donor not in others]
+    out = dict.fromkeys(own, swf.split(original_data)[1]) if own else {}
+    for tree, digest in others.items():
+        path = (originals or ORIGINALS) / f'{digest}.swf'
+        if not path.is_file():
+            raise ValueError(f'glyphs.tsv takes glyphs from {tree}: its original {path} is missing '
+                             f'(tools/checks/movie.sh {tree} keeps it)')
+        data = path.read_bytes()
+        if sha(data) != digest:
+            raise ValueError(f'{path} is not the original of {tree}')
+        out[tree] = swf.split(data)[1]
+    return out
+
+
+def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None, pictures=()):
     """The original movie with `code` (DoABC tags) in place of all of its code, where its code began.
 
     `added` (bitmaps()) are new bitmaps: each a DefineBitsLossless2 or a DefineBitsJPEG2 of a new
     character id before the code, bound to its class (a BitmapData of the tree) by one SymbolClass
-    after it. `fixes` (placements()) put right characters the original places wrongly."""
+    after it. `fixes` (placements()) put right characters the original places wrongly; `icons`
+    (cells()) are drawn into its atlases; `glyph_rows` (glyphs.rows()) give fonts the glyphs they lack,
+    from `donor_tags` (donors()); `pictures` (names of pictures/) leave out the original's bitmaps of
+    their names (replaced())."""
     header, tags = swf.split(original_data)
-    tags = placed_right(tags, fixes)
+    tags = replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures)
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:
@@ -358,8 +557,8 @@ def check(movie):
     return len(classes)
 
 
-def build(movie_dir, original_swf, tools, report=print):
-    """The tree's movie (bytes)."""
+def build(movie_dir, original_swf, tools, report=print, originals=None):
+    """The tree's movie (bytes); `originals` where other trees' originals are (ORIGINALS by default)."""
     spec = load(movie_dir)
     data = original_swf.read_bytes()
     if sha(data) != spec['movie_sha256']:
@@ -372,7 +571,7 @@ def build(movie_dir, original_swf, tools, report=print):
         if (place / 'src').exists():
             shutil.rmtree(place / 'src')
         shutil.copytree(movie_dir / 'src', place / 'src')
-        for relative, source in tables(movie_dir).items():
+        for relative, source in (tables(movie_dir) | picture_classes(movie_dir)).items():
             (place / 'src' / relative).write_text(source, encoding='utf-8')
         try:
             code = compile_tree(place / 'src', tools, swf.uncompressed(data)[3], Path(work))
@@ -380,9 +579,13 @@ def build(movie_dir, original_swf, tools, report=print):
             shutil.rmtree(place / 'src')
     added = bitmaps(movie_dir)
     fixes = placements(movie_dir)
-    movie = assemble(data, code, added, fixes)
+    icons = cells(movie_dir)
+    glyph_rows = glyphs.rows(movie_dir)
+    movie = assemble(data, code, added, fixes, icons, glyph_rows, donors(movie_dir, data, originals), pictures(movie_dir))
     report(f'{movie_dir.name}: {check(movie)} classes in {len(code)} ABC blocks over the original\'s graphics'
-           + (f', {len(added)} bitmaps added' if added else '') + (f', {len(fixes)} placements put right' if fixes else ''))
+           + (f', {len(added)} bitmaps added' if added else '') + (f', {len(fixes)} placements put right' if fixes else '')
+           + (f', {len(icons)} atlas cells drawn' if icons else '')
+           + (f', {len(glyph_rows)} glyphs.tsv rows' if glyph_rows else ''))
     return movie
 
 
@@ -390,7 +593,7 @@ def build(movie_dir, original_swf, tools, report=print):
 CODE_PLACE = swf.tag(swf.DO_ABC, struct.pack('<I', 0) + b"srp: the tree's code goes here\0")
 
 
-def graphics(movie_dir, original_swf):
+def graphics(movie_dir, original_swf, originals=None):
     """The tree's movie without its code (bytes): build()'s, with CODE_PLACE where its code is. What
     a content pack draws into (vostok-port's lobby icons), so that a change of the code alone leaves
     it as it was; with_code() of it and build()'s movie is build()'s movie."""
@@ -398,7 +601,8 @@ def graphics(movie_dir, original_swf):
     data = original_swf.read_bytes()
     if sha(data) != spec['movie_sha256']:
         raise ValueError(f"Not the original of {spec['movie']} (sha256 {sha(data)})")
-    return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir))
+    return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir),
+                    glyphs.rows(movie_dir), donors(movie_dir, data, originals), pictures(movie_dir))
 
 
 def with_code(drawn, built):
@@ -418,7 +622,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--tools', type=Path, default=REPO / 'private' / 'actionscript' / 'tools.json',
                         help='JSON naming java and flex (Apache Flex 4.16.1); default %(default)s')
+    parser.add_argument('--originals', type=Path, default=None,
+                        help=f'where other trees\' originals are, <sha256>.swf (glyphs.tsv); default {ORIGINALS}')
     commands = parser.add_subparsers(dest='command', required=True)
+    listed = commands.add_parser('donors', help="the originals (movie.json's sha256) glyphs.tsv needs, a line each")
+    listed.add_argument('movie_dir', type=Path)
     cut = commands.add_parser('original')
     cut.add_argument('movie_dir', type=Path)
     cut.add_argument('archive', type=Path)
@@ -436,11 +644,14 @@ def main():
     coded.add_argument('built', type=Path)
     coded.add_argument('output', type=Path)
     args = parser.parse_args()
-    if args.command == 'original':
+    if args.command == 'donors':
+        for tree, digest in donor_trees(args.movie_dir).items():
+            print(tree, digest)
+    elif args.command == 'original':
         original(args.movie_dir, args.archive, args.output)
         print(f'Wrote {args.output}')
     elif args.command in ('graphics', 'code'):
-        data = graphics(args.movie_dir, args.original) if args.command == 'graphics' else \
+        data = graphics(args.movie_dir, args.original, args.originals) if args.command == 'graphics' else \
             with_code(args.drawn.read_bytes(), args.built.read_bytes())
         with args.output.open('xb') as stream:
             stream.write(data)
@@ -448,7 +659,7 @@ def main():
     else:
         if args.output.exists():
             raise ValueError('Output already exists; choose a new path')
-        data = build(args.movie_dir, args.original, args.tools)
+        data = build(args.movie_dir, args.original, args.tools, originals=args.originals)
         with args.output.open('xb') as stream:
             stream.write(data)
         print(f'Created {args.output}: sha256 {sha(data)}')

@@ -254,15 +254,19 @@ package survarium.ammo
          if(fromElement && toElement)
          {
             trace("swapElements",fromElement.data ? fromElement.data.name : "null",toElement.data ? toElement.data.name : "null");
-            fromElement.index = toSlot;
+            // The two pockets' items change places; each element keeps its pocket (its index), so
+            // the list stays in pocket order, which _setData cuts to the kit's pockets by position
+            // (docs/notes/quick-slots.md: an exchange of indices left a pocket's element past the cut).
+            var moved:Object = fromElement.data;
+            fromElement.data = toElement.data;
             if(fromElement.data)
             {
-               fromElement.data.slotId = toSlot;
+               fromElement.data.slotId = fromSlot;
             }
-            toElement.index = fromSlot;
-            if(toElement.data)
+            toElement.data = moved;
+            if(moved)
             {
-               toElement.data.slotId = fromSlot;
+               moved.slotId = toSlot;
             }
          }
          this.setAmmo();

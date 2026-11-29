@@ -32,13 +32,14 @@ mod play;
 mod gate;
 mod http;
 mod install;
+mod leftover;
 mod libtorrent;
 mod log;
+mod old_restore;
 mod patches;
 mod pipe;
 mod replay;
 mod replay_association;
-mod resources;
 mod route;
 mod seed;
 mod signed;
@@ -60,6 +61,7 @@ use updater_logic::manifest::{
 use updater_logic::pipe::{FromLauncher, ToLauncher, Torrenting, state, step};
 use updater_logic::diagnosis::{Diagnosis, next_try};
 use updater_logic::problem::{Failed, Fault, Miss, Problem, Removal, Where};
+use updater_logic::progress::{Meter, seconds_left};
 use updater_logic::route::{self as routing, Event, Probed, Shown};
 use updater_logic::sha256::{digest, to_hex};
 use updater_logic::url::{self, Url};
@@ -129,10 +131,8 @@ struct Session {
     quiet: bool,
     run: Run,
     last_progress: u64,
-    started: u64,
-    /// The bytes done at the first report since [`Session::begin_progress`]
-    /// (those of a download gone on from): the speed counts from them.
-    counted_from: Option<u64>,
+    /// The speed of the request downloading now, for the progress messages.
+    meter: Meter,
     /// The launcher's line names a file ("Extracting file <name>") that the
     /// next state message must clear.
     named_file: bool,
@@ -348,10 +348,23 @@ impl Session {
         self.pump()
     }
 
+    /// Another kind of progress (checking, a download, an install): the bar
+    /// from 0, its speed measured from nothing.
     fn begin_progress(&mut self) {
-        self.started = win::ticks();
+        self.meter.reset();
+        self.empty_bar();
+    }
+
+    /// The next file of a download whose bar is each file's (the patches,
+    /// their sizes not known): the bar from 0, the speed measured of the
+    /// file before shown until this one's is (`progress::Meter`).
+    fn begin_file(&mut self) {
+        self.meter.restart();
+        self.empty_bar();
+    }
+
+    fn empty_bar(&mut self) {
         self.last_progress = 0;
-        self.counted_from = None;
         self.send(ToLauncher::Progress {
             done: 0,
             total: 0,
@@ -360,34 +373,29 @@ impl Session {
         });
     }
 
-    /// A new request of the same file (another address, a new try): its
-    /// speed is measured anew from its first report, the bar kept as it is.
+    /// A new request of the same download (another address, a new try, the
+    /// next patch of a bar over them all): its speed is measured anew from
+    /// its first report, the one before shown meanwhile, the bar kept as it
+    /// is.
     fn restart_speed(&mut self) {
-        self.counted_from = None;
+        self.meter.restart();
     }
 
     /// Reports bytes done of a total, four times a second at most (always
-    /// at the end). `false` when told to stop.
+    /// at the end). `false` when told to stop. The launcher shows the time
+    /// left of a download as `(total - done) / speed` (and the message's
+    /// own while it installs): a download of several patches reports over
+    /// them all for it to be their time (`patches.rs`, `progress::Step`).
     fn progress(&mut self, done: u64, total: u64) -> bool {
         let now = win::ticks();
-        // The first report, or a file started again from byte 0: the speed
-        // is of the bytes from here on.
-        if self.counted_from.is_none_or(|from| done < from) {
-            self.counted_from = Some(done);
-            self.started = now;
-        }
+        // Every report counts: the first one starts the measure (a file
+        // started again from byte 0 starts it anew).
+        let speed = self.meter.speed(now, done);
         if done < total && now < self.last_progress + 250 {
             return !self.stopped();
         }
         self.last_progress = now;
-        let elapsed = now.saturating_sub(self.started).max(1);
-        let counted = done.saturating_sub(self.counted_from.unwrap_or(done));
-        let speed = counted.saturating_mul(1000) / elapsed;
-        let eta = if speed == 0 || total < done {
-            u64::MAX
-        } else {
-            (total - done) / speed
-        };
+        let eta = seconds_left(done, total, speed);
         self.send(ToLauncher::Progress {
             done,
             total,
@@ -834,9 +842,8 @@ enum Done {
     Stop(Stop, String),
 }
 
-/// The update: the overlay, then the revision gate (`gate::behind`), the
-/// restore of resources.db and the patch step, all under the installation
-/// lock.
+/// The update: the overlay, then the revision gate (`gate::behind`) and the
+/// patch step, all under the installation lock.
 fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> Done {
     session.trouble = None;
     let _lock = match win::install_lock(&layout.exe_dir) {
@@ -861,10 +868,9 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
     if let Done::Installed { .. } = done {
         patches::overlay_changed(layout);
     }
-    // The restore and the patch step run at every start the game may be
-    // played after, with the server only when the server answered. When this
-    // updater or the launcher was replaced, the new ones start at once and
-    // do them.
+    // The patch step runs at every start the game may be played after, with
+    // the server only when the server answered. When this updater or the
+    // launcher was replaced, the new ones start at once and do it.
     match &done {
         Done::UpToDate | Done::Installed { restart: false, .. } | Done::Offline(_) => {}
         Done::Installed { restart: true, .. } => {
@@ -890,12 +896,9 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
         None => Ok(&server),
         Some(why) => Err(why.as_str()),
     };
-    // Best effort: what an earlier updater wrote into resources.db in place
-    // gets its stock bytes back, once.
-    match resources::run(session, layout, server.ok()) {
-        resources::Outcome::Done => {}
-        resources::Outcome::Stopped => return Done::Stopped,
-    }
+    // What the updaters of before the patches left beside this one goes;
+    // the game's resources.db is never changed.
+    old_restore::sweep(layout);
     // The patches of resources.db the server lists: required, every one of
     // them checked before the game is played.
     let installed = read_installed(layout);
@@ -1533,8 +1536,7 @@ fn run() -> u32 {
         quiet: options.quiet,
         run: Run::Going,
         last_progress: 0,
-        started: 0,
-        counted_from: None,
+        meter: Meter::new(),
         named_file: false,
         seen: None,
         trouble: None,
@@ -1740,8 +1742,8 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
     }
     let (code, watch) = match done {
         Done::UpToDate => {
-            // "Checking" clears a file name the restore or the patch step
-            // left in the launcher's line.
+            // "Checking" clears a file name the patch step left in the
+            // launcher's line.
             if session.named_file {
                 session.state(state::CHECKING);
             }
@@ -1751,8 +1753,7 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
         Done::Installed { restart: true, .. } => match product {
             // The launcher or this updater was replaced: the launcher
             // closes, and its new file is started, which starts the new
-            // updater: that one restores resources.db and does the patch
-            // step.
+            // updater: that one does the patch step.
             Some(product) if session.pipe.is_some() => {
                 restart_launcher(session, layout, product);
                 return exit::OK;
@@ -1839,8 +1840,8 @@ fn register_replays(arguments: &[String]) -> u32 {
 }
 
 /// `check` by hand (no launcher) replaced this updater: the new one is run,
-/// as it was started, to finish the update (the restore and the patch step,
-/// which this one leaves to it); its exit code is this one's.
+/// as it was started, to finish the update (the patch step, which this one
+/// leaves to it); its exit code is this one's.
 fn finish_by_new(session: &mut Session, layout: &Layout) -> u32 {
     let exe = format!("{}\\{}", layout.exe_dir, layout.exe_name);
     let command = format!(

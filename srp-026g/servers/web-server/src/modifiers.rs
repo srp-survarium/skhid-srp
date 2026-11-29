@@ -17,23 +17,25 @@ use survarium::v026g::modifications::{Modification, Modifications};
 use survarium::v026g::ui_properties::{Change, UiProperties, UiProperty};
 
 use crate::icons::{self, IconSet};
+use crate::built::Script;
 use crate::{Lang, escape};
 
 /// The page's script: the weapons page's chooser and the page's own part,
-/// built by `srp-026g/scripts/wiki/build.py`.
-const SCRIPT: &[u8] = include_bytes!("../wiki/modifiers.js");
+/// built by `srp-026g/scripts/wiki/build.py`. Its words are the page's
+/// `page-words` ([`Script::words`]).
+static SCRIPT: Script = Script::new(include_bytes!("../wiki/modifiers.js"));
 pub(crate) const SCRIPT_PATH: &str = "/wiki/modifiers.js";
 
 /// The page's script, by [`SCRIPT_PATH`].
 pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
-    (path == SCRIPT_PATH).then_some(("text/javascript; charset=utf-8", SCRIPT))
+    (path == SCRIPT_PATH).then_some(("text/javascript; charset=utf-8", SCRIPT.source()))
 }
 
 /// The script's address with its version, so it can be kept for good.
 fn script_url() -> &'static str {
     static URL: OnceLock<String> = OnceLock::new();
     URL.get_or_init(|| {
-        let digest: String = openssl::sha::sha256(SCRIPT)[..6]
+        let digest: String = openssl::sha::sha256(SCRIPT.source())[..6]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
@@ -552,10 +554,28 @@ pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiP
         .collect()
 }
 
-/// What `dict_id` can roll (each kind linked to its row of this page,
-/// `page` before the `#`: "" here, the page's address elsewhere) and what
-/// it comes with: the "By item" view's lists, also the equipment's cards'.
-pub(crate) fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
+/// What `dict_id` comes with, each its icon, name and strength
+/// (Item slots, +2), in the game's order.
+pub(crate) fn comes_with(lang: Lang, dict_id: u16) -> Vec<(String, String, String)> {
+    if item_params::item_params(dict_id).is_none() {
+        return Vec::new();
+    }
+    built_in(dict_id)
+        .into_iter()
+        .map(|(modification, property)| {
+            (
+                glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
+                property_name(lang, property),
+                strength(lang, property, modification.shown.value),
+            )
+        })
+        .collect()
+}
+
+/// What `dict_id` can roll, each kind linked to its row of this page
+/// (`page` before the `#`: "" here, the page's address elsewhere): the
+/// equipment's cards' list.
+pub(crate) fn rolls_list(lang: Lang, dict_id: u16, page: &str) -> String {
     if item_params::item_params(dict_id).is_none() {
         return String::new();
     }
@@ -569,32 +589,41 @@ pub(crate) fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
             )
         })
         .collect();
-    let built_in: Vec<String> = built_in(dict_id)
+    titled_list(lang.t("Can roll"), rolls)
+}
+
+fn titled_list(title: String, rows: Vec<String>) -> String {
+    if rows.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<h3>{}</h3><ul class=item-kinds>{}</ul>",
+            escape(&title),
+            rows.concat()
+        )
+    }
+}
+
+/// What `dict_id` can roll and what it comes with: the "By item" view's
+/// lists.
+fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
+    if item_params::item_params(dict_id).is_none() {
+        return String::new();
+    }
+    let built_in: Vec<String> = comes_with(lang, dict_id)
         .into_iter()
-        .map(|(modification, property)| {
+        .map(|(glyph, name, strength)| {
             format!(
-                "<li><span class=kind>{}<span>{}</span></span><ol class=strengths><li>{}</li></ol></li>",
-                glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
-                escape(&property_name(lang, property)),
-                escape(&strength(lang, property, modification.shown.value)),
+                "<li><span class=kind>{glyph}<span>{}</span></span><ol class=strengths><li>{}</li></ol></li>",
+                escape(&name),
+                escape(&strength),
             )
         })
         .collect();
-    let list = |title: String, rows: Vec<String>| {
-        if rows.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "<h3>{}</h3><ul class=item-kinds>{}</ul>",
-                escape(&title),
-                rows.concat()
-            )
-        }
-    };
     format!(
         "{}{}",
-        list(lang.t("Can roll"), rolls),
-        list(lang.t("Comes with"), built_in),
+        rolls_list(lang, dict_id, page),
+        titled_list(lang.t("Comes with"), built_in),
     )
 }
 
@@ -618,7 +647,8 @@ pub(crate) fn body(lang: Lang, item: Option<u16>) -> String {
     format!(
         "<p class=breadcrumb><a href=\"/wiki?lang={code}\">{}</a> / {}</p>\
          <div class=wiki-heading><div><p class=eyebrow>{}</p><h1>{}</h1></div></div>\
-         <p class=wiki-intro>{}</p>{}{}{}{}<script src=\"{}\"></script>",
+         <p class=wiki-intro>{}</p>{}{}{}{}\
+         <script type=application/json id=page-words>{}</script><script src=\"{}\"></script>",
         lang.t("Wiki"),
         lang.t("Modifiers"),
         lang.t("Equipment reference"),
@@ -640,6 +670,7 @@ pub(crate) fn body(lang: Lang, item: Option<u16>) -> String {
             lang.t("These never roll."),
             &|kind| kind.source == Source::BuiltIn,
         ),
+        SCRIPT.words(lang),
         script_url(),
     )
 }

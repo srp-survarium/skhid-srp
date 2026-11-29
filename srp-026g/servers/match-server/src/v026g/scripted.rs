@@ -11,7 +11,8 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use srp_validate::world::{Held, Item};
+use srp_validate::world::{Held, Item, own_gun_id};
+use weapon_pickup::WeaponSlot;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::maps::{self, RuleMode};
 use survarium::v026g::match_msgs::client_model::{ClientModel, Skip, Taken};
@@ -27,7 +28,7 @@ use survarium::v026g::match_msgs::snapshot::{
     WeaponCounts,
 };
 use survarium::v026g::match_msgs::{
-    PlayerInput, ServerMessage, TICK_MS, WireTime, id, tick_byte, upload,
+    PlayerInput, ServerMessage, TICK_MS, UploadWanted, WireTime, id, tick_byte, upload,
 };
 use udp_transport::seq::{Recorded, Window};
 use udp_transport::wire::{self, low_level};
@@ -35,6 +36,9 @@ use udp_transport::{Class, Direction, Table, ack};
 
 /// The client's event horizon: `max_ping_time_in_ms` + 250.
 pub const HORIZON_MS: u32 = 500;
+/// How far back patch 211's ring of hashed worlds reaches: 32 ticks
+/// (`client-patches/rust/patches/src/exact_world.rs`, `SLOTS`).
+pub const EXACT_RING_MS: u32 = 32 * TICK_MS;
 /// The initial world's time in the tests.
 pub const INITIAL_MS: u32 = 50;
 
@@ -409,7 +413,6 @@ impl Sim {
                 effects: 0,
             });
         }
-        let header = valid_empty_inventory();
         let mut effects = vec![0; 12];
         effects.extend([0, 0, 0x80, 0x3f, 0, 0, 0, 0]);
         // The player blocks: a state, and an animation state after it, of
@@ -421,13 +424,25 @@ impl Sim {
             let entered = rule.mask & 1u32.checked_shl(place as u32).unwrap_or(0) != 0;
             if let Some(head) = head.as_ref().filter(|_| entered) {
                 mask |= 1 << place;
-                let mut inventory = header.clone();
-                if let Some(items) = self
-                    .kits
-                    .get(place)
-                    .and_then(|kits| kits.get(usize::from(head.current_index)))
-                {
-                    inventory.extend(players::untouched_items(place as u8, head.current_index, items));
+                // The gun in its hands: its kit's first, as a game has it
+                // from the spawn on.
+                let kits = self.kits.get(place);
+                let items = kits.and_then(|kits| kits.get(usize::from(head.current_index)));
+                let held = kits.and_then(|[a, b, c]| {
+                    [WeaponSlot::First, WeaponSlot::Second].into_iter().find_map(|weapon| {
+                        let id = own_gun_id(&[&a[..], &b[..], &c[..]], place as u8, head.current_index, weapon)?;
+                        Some((weapon.slot(), id))
+                    })
+                });
+                let mut inventory = valid_empty_inventory(held);
+                if let Some(items) = items {
+                    inventory.extend(players::untouched_items(
+                        place as u8,
+                        head.current_index,
+                        items,
+                        held.map(|(slot, _)| slot),
+                        head.alive,
+                    ));
                 }
                 // The smallest tree a client decodes (`world_frame::
                 // animation_validate`): no node, so its 11 header bits, at
@@ -511,16 +526,19 @@ fn kits_of(profile: &MatchProfile) -> [Vec<Item<'static>>; 3] {
     [kit(0), kit(1), kit(2)]
 }
 
-/// Native state through its empty inventory header, before the motion tail.
-fn valid_empty_inventory() -> Vec<u8> {
+/// Native state through its inventory header, before the items and the
+/// motion tail: `held` the weapon slot and the registry id of the gun in the
+/// player's hands (its kit's first), none for a kit with no gun.
+fn valid_empty_inventory(held: Option<(u8, u8)>) -> Vec<u8> {
     let mut bytes = vec![0; 4]; // no hit effects
-    bytes.extend([0xff, 0xff]); // no active objects
+    let id = held.map_or(0xff, |(_, id)| id);
+    bytes.extend([id, id]); // the current and the next active object
     bytes.extend([0; 29]); // stamina
     bytes.extend([0; 5]); // weight and inventory bool
-    // No carried item, no artefacts, the active slot 0, no grenade selected
-    // (23, as the inventory's constructor 0x2FC53D: a grenade slot must hold
-    // a grenade set).
-    bytes.extend([0xff, 0, 0, 23]);
+    // No carried item, no artefacts, the active slot the held gun's, no
+    // grenade selected (23, as the inventory's constructor 0x2FC53D: a
+    // grenade slot must hold a grenade set).
+    bytes.extend([0xff, 0, held.map_or(0, |(slot, _)| slot), 23]);
     bytes
 }
 
@@ -591,6 +609,8 @@ pub struct Client {
     /// What a correct server never causes.
     pub faults: Vec<String>,
     pub executable_replies: Vec<srp_validate::executable::Reply>,
+    /// The resource checks' requests it was sent (`srp_validate::checks`).
+    pub check_requests: Vec<Vec<u8>>,
     /// Leaves the game drops (tick, player): sent before it played the
     /// player's entry (`leave_match` 0x2D18A0 reads the entered mask of the
     /// newest tick it played at or before the leave's, 0x2D1B4B..0x2D1B9D).
@@ -635,6 +655,11 @@ pub struct Client {
     pub uploads_hashed_tick: bool,
     /// Does not answer 0xF6 (as if its pool guard skipped every request).
     pub no_uploads: bool,
+    /// Patch 211: its 0xD8 says it answers 0xF6 for a tick, which it does
+    /// with its world of that tick while the tick is among the last
+    /// [`EXACT_RING_MS`] of the worlds it simulated (hashed), else with its
+    /// horizon's.
+    pub exact_worlds: bool,
     /// Its uploads (not the worlds it hashes) have this many stray bytes
     /// in front of their game objects ([`Sim::stray_objects_from`]): a
     /// forged or broken game whose worlds the check refuses.
@@ -691,6 +716,7 @@ impl Client {
             skipped: Vec::new(),
             faults: Vec::new(),
             executable_replies: Vec::new(),
+            check_requests: Vec::new(),
             dropped_leaves: Vec::new(),
             auto_prepare: true,
             prepares: Vec::new(),
@@ -708,6 +734,7 @@ impl Client {
             simulates: true,
             uploads_hashed_tick: false,
             no_uploads: false,
+            exact_worlds: false,
             forged_uploads: None,
             mute_acks: false,
             mute_time_replies: false,
@@ -784,6 +811,17 @@ impl Client {
 
     /// The time of its event-horizon world, if it has one it may upload or
     /// hash: none loaded from a snapshot, none younger than the horizon.
+    /// The time of the tick `tick` (its byte) among the worlds it simulated
+    /// in the last [`EXACT_RING_MS`] since its last resync: what patch 211
+    /// holds of the worlds it hashed.
+    fn held_tick(&self, tick: u8) -> Option<u32> {
+        let resync = self.model.last_resync?;
+        let newest = self.clock() / TICK_MS * TICK_MS;
+        (0..EXACT_RING_MS / TICK_MS)
+            .filter_map(|back| newest.checked_sub(back * TICK_MS))
+            .find(|time| *time > resync && WireTime::tick(*time).tick == tick)
+    }
+
     pub fn horizon(&self) -> Option<u32> {
         let resync = self.model.last_resync?;
         let time = self.clock().checked_sub(HORIZON_MS)? / TICK_MS * TICK_MS;
@@ -811,12 +849,18 @@ impl Client {
     /// 0xD8: the first message.
     pub fn connect(&mut self) {
         let mut payload = self.session.to_le_bytes().to_vec();
-        payload.push(if self.world_receipts != WorldReceiptMode::Legacy {
+        let dialect = if self.world_receipts != WorldReceiptMode::Legacy {
             srp_validate::recovery::CONNECT_CAPABILITY
         } else if self.model.growing_roster {
             CONNECT_CAPABILITY
         } else {
             0
+        };
+        // Patch 211's bit goes with the dialect's byte only, as the exe's.
+        payload.push(if self.exact_worlds && dialect != 0 {
+            dialect | srp_validate::messages::EXACT_WORLDS
+        } else {
+            dialect
         });
         self.send(id::CONNECT, &payload, true);
     }
@@ -1091,6 +1135,11 @@ impl Client {
     }
 
     fn deliver(&mut self, id: u8, payload: &[u8]) {
+        if id == id::STATIC_INFO && payload.starts_with(&srp_validate::checks::REQUEST_MAGIC) {
+            if srp_validate::checks::Request::parse(payload).is_some() { self.check_requests.push(payload.to_vec()); }
+            else { self.faults.push("invalid resource check request".into()); }
+            return;
+        }
         if id == id::STATIC_INFO && payload.starts_with(&srp_validate::executable::REPLY_MAGIC) {
             if let Some(reply) = srp_validate::executable::Reply::parse(payload) { self.executable_replies.push(reply); }
             else { self.faults.push("invalid executable reply".into()); }
@@ -1260,11 +1309,17 @@ impl Client {
                     self.sim.events.push(event);
                 }
             }
-            ServerMessage::UploadRequest => {
+            ServerMessage::UploadRequest(wanted) => {
                 self.upload_requests += 1;
                 // Silently not answered without an event-horizon world.
                 if let Some(horizon) = self.horizon().filter(|_| !self.no_uploads) {
-                    let time = if self.uploads_hashed_tick {
+                    let held = match wanted {
+                        UploadWanted::Tick(tick) if self.exact_worlds => self.held_tick(*tick),
+                        _ => None,
+                    };
+                    let time = if let Some(time) = held {
+                        time
+                    } else if self.uploads_hashed_tick {
                         self.last_hashed
                     } else {
                         horizon

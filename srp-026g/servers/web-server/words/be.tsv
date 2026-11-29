@@ -95,8 +95,6 @@ Not found.	Не знойдзена.
 Too many wrong tokens; wait a minute.	Занадта шмат няправільных токенаў; пачакайце хвіліну.
 Wrong token.	Няправільны токен.
 No such user.	Няма такога карыстальніка.
-Silver and gold are whole numbers, + or -, or empty.	Срэбра і золата — цэлыя лікі, + або -, або пуста.
-{user}: now {silver_now} silver and {gold_now} gold.	{user}: цяпер {silver_now} срэбра і {gold_now} золата.
 New accounts are taken again.	Новыя акаўнты зноў прымаюцца.
 New accounts are refused; existing players sign in as before.	Новыя акаўнты не прымаюцца; гульцы з акаўнтам уваходзяць як раней.
 Maintenance cancelled.	Тэхнічныя работы адменены.
@@ -138,9 +136,8 @@ Q:	П:
 A:	А:
 If something goes wrong	Калі нешта пайшло не так
 Download the files	Спампаваць файлы
-Download the game	Спампаваць гульню
 The download link is coming soon.	Спасылка на спампоўку хутка з'явіцца.
-Can't download? Run {script}: it downloads the whole game into a Survarium folder beside it.	Не спампоўваецца? Запусціце {script}: ён сам спампуе ўсю гульню ў тэчку Survarium побач з сабой.
+Chrome or your antivirus refuses the download? Try this script: {script}. It downloads the whole game into a Survarium folder beside it.	Chrome або антывірус не дае спампаваць? Паспрабуйце гэты скрыпт: {script}. Ён сам спампуе ўсю гульню ў тэчку Survarium побач з сабой.
 Get the game	Атрымаць гульню
 The link is coming soon.	Спасылка хутка з'явіцца.
 Get the original Survarium 0.26g (build 2777) and unpack it.	Знайдзіце арыгінальны Survarium 0.26g (зборка 2777) і распакуйце яго.
@@ -155,10 +152,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Запусціце <code>Skhid
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows папярэджвае пра невядомага выдаўца? Дазвольце запуск.<br>Linux: <code>bash Skhid.sh launcher</code>, гл. <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows папярэджвае пра невядомага выдаўца? Дазвольце запуск.<br>Linux: <code>bash Skhid.sh</code>, гл. <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Запусціце <code>play_skhid.bat</code> у тэчцы <code>game\\binaries\\x86</code>.
-Start it with this command line:	Запусціце гульню з такім камандным радком:
-english	russian
-server address	адрас сервера
-language: english, russian, ukrainian	мова: english, russian, ukrainian
 Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid («усход» па-ўкраінску) — сервер супольнасці, на якім кліент Survarium {version} зноў можа ўваходзіць, гандляваць, збіраць атрады і гуляць матчы.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord праекта: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Ранні тэставы сервер.
@@ -167,7 +160,6 @@ How to play	Як гуляць
 Download our files and unpack them into an empty folder (e.g. D:\\Survarium). <b>You do this only once.</b>	Спампуйце нашы файлы і распакуйце іх у пустую тэчку (напр. D:\\Survarium). <b>Гэта трэба зрабіць толькі адзін раз.</b>
 Download our files and unpack them into the game's folder, the one with the <code>game</code> folder, replacing files. <b>You do this only once.</b>	Спампуйце нашы файлы і распакуйце іх у тэчку гульні, тую, дзе ляжыць тэчка <code>game</code>, з заменай файлаў. <b>Гэта трэба зрабіць толькі адзін раз.</b>
 Download our files and unpack them over the game's <code>game</code> folder.	Спампуйце нашы файлы і распакуйце іх па-над тэчкай <code>game</code> гульні.
-Download the patched game and unpack it.	Спампуйце прапатчаную гульню і распакуйце яе.
 Sign in with any name and password: a new name registers itself. Remember the password.	Увайдзіце з любым імем і паролем: новае імя рэгіструецца само. Запомніце пароль.
 New accounts are taken.	Новыя акаўнты прымаюцца.
 Stop new registrations	Спыніць новыя рэгістрацыі
@@ -177,7 +169,6 @@ Shown once the token is right.	Паказваюцца пасля правіль�
 Password	Пароль
 User name	Імя карыстальніка
 Silver, + or -	Срэбра, + або -
-Gold, + or -	Золата, + або -
 Change	Змяніць
 Admin	Адміністратар
 Token	Токен
@@ -408,6 +399,7 @@ Kills	Забойствы
 Deaths	Смерці
 K/D	K/D
 Kills/min	Забойстваў/хв
+Experience/min	Досвед/хв
 Assists	Дапамога
 Score	Ачкі	stats
 Avg score	Сяр. ачкі
@@ -436,6 +428,7 @@ Draw	Нічыя
 Left	Выйшаў
 won	перамагла
 More players	Больш гульцоў
+More matches	Больш матчаў
 Older matches	Больш раннія матчы
 Hours played	Гадзін у гульні
 Replay	Паўтор
@@ -470,7 +463,6 @@ Nobody yet.	Пакуль нікога.
 Modes	Рэжымы
 Every mode: its rules, numbers and maps.	Усе рэжымы: правілы, лікі і карты.
 Versions	Версіі
-Public rooms only	Толькі публічныя пакоі
 Private rooms only	Толькі прыватныя пакоі
 Not offered now	Цяпер не прапануецца
 Respawn after {0} s.	Адраджэнне праз {0} с.
@@ -511,10 +503,10 @@ Bring it to your own base: 1 point, and the round ends.	Прынясіце яг�
 The carrier is slower and seen by everyone.	Носьбіт павольнейшы і бачны ўсім.
 Respawn in waves every {0} s.	Адраджэнне хвалямі кожныя {0} с.
 Time limit {0}: the higher score wins; a tie plays {1} of sudden death without respawns.	Ліміт часу {0}: перамагае большы лік; пры нічыі — {1} раптоўнай смерці без адраджэння.
-Sniper rifles, silenced guns and guns without automatic fire are replaced.	Снайперскія вінтоўкі, зброя з глушыцелем і зброя без аўтаматычнага агню замяняюцца.
-Rooms up to level {0}: {1}.	Пакоі да ўзроўню {0}: {1}.
-Other rooms: {0}.	Астатнія пакоі: {0}.
-Sight: {0}.	Прыцэл: {0}.
+Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).	Усе б'юцца штурмавымі вінтоўкамі: снайперскія вінтоўкі, зброя з глушыцелем і зброя без аўтаматычнага агню замяняюцца на {0} (пакоі да ўзроўню {1}) або {2} (вышэйшыя пакоі).
+Each comes with an {0}.	На кожнай — {0}.
+a revolver	рэвальвер
+a lever-action rifle	вінтоўка з рычажным затворам
 Every kit: {0} only.	Кожны камплект: толькі {0}.
 Every kit: {0} and {1}.	Кожны камплект: {0} і {1}.
 Everyone plays the same {0} random kits.	Усе гуляюць тымі ж {0} выпадковымі камплектамі.
@@ -522,6 +514,540 @@ Level bands: {0}.	Дыяпазоны ўзроўняў: {0}.
 A room draws bands up to its level.	Пакой атрымлівае дыяпазоны да свайго ўзроўню.
 Each kit a gun of another class, with random bonuses and attachments.	У кожным камплекце зброя іншага класа з выпадковымі бонусамі і абвесам.
 {0} % of deals: pistols only.	{0} % раздач: толькі пісталеты.
-Plain FFA: {0} % of FFA cards.	Звычайны FFA: {0} % картак FFA.
+Everyone plays his own kits.	Кожны гуляе сваімі камплектамі.
+Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Усе гуляюць тымі ж {0} выпадковымі камплектамі, у кожным адзін пісталет; трэці камплект пусты.
+Pistols of levels {0}: {1}.	Пісталеты ўзроўняў {0}: {1}.
+A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Пакой атрымлівае дыяпазоны да свайго ўзроўню; пакой вышэй за 10 узровень гуляе 0–5 або 6–10.
+Two different pistols of the band, with random armour, bonuses and attachments.	Два розныя пісталеты дыяпазону, з выпадковай бранёй, бонусамі і абвесам.
 {0} % of FFA cards.	{0} % картак FFA.
 FFA: Roulette	FFA: Рулетка
+FFA: Pistols	FFA: Пісталеты
+
+# The wiki's weapons and simulators (pages built at a release: scripts/site-texts)
+Search weapons	Пошук зброі
+No weapons match.	Зброя не знойдзена.
+lvl {n}	узр. {n}
+Search…	Пошук…
+Search items	Пошук прадметаў
+No items match.	Прадметы не знойдзены.
+s	с	unit
+Search rounds	Пошук патронаў
+No rounds match.	Патроны не знойдзены.
+shots	стрэлы
+up	уверх
+side	убок
+spread	раскід
+Play	Прайграць
+Pause	Паўза
+Recoil and spread	Аддача і раскід
+Weapon {side}	Зброя {side}
+Choose a weapon…	Выберыце зброю…
+Round	Патрон
+Clear	Ачысціць	list
+Choose a weapon; a second one to compare.	Выберыце зброю; другую — для параўнання.
+Aim	Прыцэл
+From the hip	Ад сцягна
+Aiming in	Прыцэльванне
+Fully aimed	Поўнае прыцэльванне
+Stance	Становішча
+Standing	Стоячы
+Walking	Хада
+Crouching	У прысядзе
+Crouch-walking	Хада ў прысядзе
+Sprinting	Спрынт
+Jumping	Скачок
+Broken arms	Зламаныя рукі
+Spread from the hip {v} per rank, sprinting and jumping included. Not while aiming.	Раскід ад сцягна {v} за ранг, у тым ліку падчас спрынту і скачка. Не пры прыцэльванні.
+No effect fully aimed.	Не дзейнічае пры поўным прыцэльванні.
+Spread while walking {v} per rank, from the hip or aiming in. Not crouch-walking.	Раскід пры хадзе {v} за ранг, ад сцягна і пры прыцэльванні. Не пры хадзе ў прысядзе.
+Spread from broken arms {v} per rank.	Раскід ад зламаных рук {v} за ранг.
+This weapon's kick ranges, up and sideways. Not the camera shake.	Межы аддачы гэтай зброі, уверх і ўбок. Не трасянне камеры.
+This weapon's base spread, in every shot: all of the spread fully aimed, little of it from the hip. Not the stance's spread or a shot's.	Базавы раскід гэтай зброі, у кожным стрэле: увесь раскід пры поўным прыцэльванні, малая яго частка ад сцягна. Не раскід ад становішча ці ад стрэлу.
+The stance's spread and each shot's. No effect sprinting, jumping or fully aimed.	Раскід ад становішча і ад кожнага стрэлу. Не дзейнічае падчас спрынту, скачка і пры поўным прыцэльванні.
+Each shot's kick with any weapon: up, sideways and the camera shake.	Аддача кожнага стрэлу з любой зброі: уверх, убок і трасянне камеры.
+Base	Базавы
+A shot	За стрэл
+At most	Найбольшы
+Vertical kick	Аддача ўверх
+game units	адзінкі гульні
+Horizontal kick	Аддача ўбок
+Trigger	Спуск
+Hold	Утрымліваць
+Click, {n} a second	Націскаць, {n} за секунду
+Sample seed	Зерне выбаркі
+Spread	Раскід
+degrees	градусы
+Last shot	Апошні стрэл
+Reset	Скінуць
+Timeline	Шкала часу
+Crosshair	Прыцэл
+degrees of view	градусы агляду
+Target	Мэта
+None	Няма
+Enemy at {m} m	Вораг на {m} м
+Recoil parameters are unavailable for this selection.	Параметры аддачы для выбранай зброі недаступныя.
+Rounds	Патроны
+Sniper rifle	Снайперская вінтоўка
+Submachine gun	Пісталет-кулямёт
+Pistol	Пісталет
+Shotgun	Драбавік
+Assault rifle	Штурмавая вінтоўка
+Machine gun	Кулямёт
+Skhid revision {revision}	Skhid, рэвізія {revision}
+Stat	Характарыстыка
+Better	Лепш
+Worse	Горш
+weapons	адз. зброі	count
+Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Параўноўвайце зброю або разгортвайце радок, каб убачыць шкоду, кіравальнасць, дакладнасць, аддачу і разгойдванне прыцэла.
+Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Значэнні з выбраным патронам, спачатку са стандартным для зброі. Мадыфікацыі і бонусы персанажа не ўлічаны. Картка ў гульні паказвае найбольшую шкоду і найбольшую бранябойнасць сярод усіх патронаў зброі.
+Find a weapon	Знайсці зброю
+Weapon class	Клас зброі
+All classes	Усе класы
+Damage: high to low	Шкода: па змяншэнні
+Fire rate: high to low	Хуткастрэльнасць: па змяншэнні
+Compare weapons	Параўнанне зброі
+Only differences	Толькі адрозненні
+Color better / worse values	Вылучаць лепшыя / горшыя значэнні
+Recoil and spread →	Аддача і раскід →
+Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Выберыце дзве адзінкі зброі для параўнання. Аднолькавыя значэнні і нейтральныя ўласцівасці захоўваюць звычайны колер.
+No differences in the displayed stats.	Адрозненняў у паказаных характарыстыках няма.
+m	м	unit
+kg	кг	unit
+Single shot	Адзіночны
+Damage & range	Шкода і далёкасць
+Damage	Шкода
+Armor penetration	Бранябойнасць
+Full damage up to	Поўная шкода да
+Minimum damage from	Мінімальная шкода ад
+Minimum damage retained	Рэшта шкоды
+Stopping power	Спыняльная сіла
+Stamina damage	Шкода вынослівасці
+Firing & handling	Стральба і кіравальнасць
+rpm	стрэл./хв	unit
+Fire rate	Хуткастрэльнасць
+Magazine capacity	Умяшчальнасць магазіна
+Reload time	Час перазарадкі
+Aim time	Час прыцэльвання
+Draw time	Час даставання
+Holster time	Час прыбірання
+Movement speed modifier	Мадыфікатар хуткасці перамяшчэння
+Base aim zoom	Базавае павелічэнне прыцэла
+Fire modes	Рэжымы стральбы
+Accuracy & spread	Дакладнасць і раскід
+Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Значэнні раскіду падаюцца ў адзінках гульні. Параметры росту і аднаўлення паказаны без ацэнкі «лепш/горш».
+Base dispersion	Базавы раскід
+Hip-fire spread multiplier	Множнік раскіду ад сцягна
+Spread added per shot	Раскід ад стрэлу
+Spread limit	Мяжа раскіду
+Spread growth parameter	Параметр росту раскіду
+Spread recovery parameter	Параметр аднаўлення дакладнасці
+Recoil	Аддача
+Base kick in game units, not degrees. Horizontal kick is right minus left; variability is its standard deviation. These do not describe an entire burst.	Базавая аддача ў адзінках гульні, не ў градусах. Аддача ўбок — управа мінус улева; зменлівасць — яе стандартнае адхіленне. Гэта не апісвае ўсю чаргу.
+Base vertical kick range	Дыяпазон базавай аддачы ўверх
+Horizontal kick range	Дыяпазон аддачы ўбок
+Horizontal kick variability	Ваганні аддачы ўбок
+Horizontal bias (− left / + right)	Зрух убок (− улева / + управа)
+Recoil accumulation exponent	Паказчык назапашвання аддачы
+Recovery response (P)	Рэакцыя аднаўлення (P)
+Recovery accumulation (I)	Назапашванне аднаўлення (I)
+Recovery damping (D)	Згасанне аднаўлення (D)
+Aim sway	Разгойдванне прыцэла
+Horizontal sway	Разгойдванне ў бакі
+Vertical sway	Разгойдванне ўверх-уніз
+Aim sway period	Перыяд разгойдвання прыцэла
+Magazine	Магазін
+Set as weapon A	Выбраць як зброю A
+Set as weapon B	Выбраць як зброю B
+Automatic	Аўтаматычны
+{m}-round burst	Чарга па {m}
+pellets	шрацін
+No weapons match. Try another name or class.	Зброя не знойдзена. Паспрабуйце іншую назву або клас.
+
+# The wiki's simulators: the shot's motions and the custom gun (pages built at a release: scripts/site-texts)
+Left	Улева	direction
+Right	Управа	direction
+Back	Назад	direction
+where it aims as the shot moves it	куды цэліцца пад дзеяннем стрэлу
+from the side, the bullet from the eye along the view	збоку: куля ад вока ўздоўж позірку
+custom	сваё
+Up	Уверх
+Side	Убок
+Rate	Тэмп
+Power	Ступень
+Camera wobble	Хістанне камеры
+Gun kick	Штуршок зброі
+Custom gun	Свая зброя
+Speed	Хуткасць
+bullet	куля
+sight	прыцэл
+hit	трапленне
+
+# The wiki's skills (a page built at a release: scripts/site-texts)
+Points	Ачкі	skills
+matches	матчаў	skills
+h	гадз	unit
+Tap a skill, then + or −.	Націсніце на навык, потым + або −.
+Click a skill to add a rank, right-click to take one back.	Клік дадае ранг, правы клік прыбірае.
+{n} point	{n} ачко	one
+{n} points	{n} ачкі	few
+{n} points	{n} ачкоў	many
+Maximum:	Максімум:
+or	або	skill
+
+# The Maps tab (a page built at a release: scripts/site-texts)
+Player spawns	Пункты адраджэння
+Battery spawns	З'яўленне батарэй
+Chargers	Зараднікі
+Containers	Кантэйнеры
+Research units	Даследчыя ўстаноўкі
+Ammo stashes	Папаўненне боепрыпасаў
+Survarium maps	Карты Survarium
+chargers	зараднікі
+Minimap	Мінікарта
+From above	Зверху
+{n} active	{n} актыўных
+{n} batteries to win.	{n} батарэй для перамогі.
+team {n}	каманда {n}
+any team	любая каманда
+Ammo stash	Папаўненне боепрыпасаў
+Container	Кантэйнер
+Battery spawn	З'яўленне батарэі
+Charger	Зараднік
+Research unit	Устаноўка
+Spawn	Адраджэнне
+Glow of the Forest	Ззянне Лесу
+Bases	Базы
+Base	База	hunt
+
+# The damage calculator (a page built at a release: scripts/site-texts)
+Feet	Ступні	parts
+m/s	м/с	unit
+HP/s	АЗ/с	unit
+active	актыўны
+passive	пасіўны
+Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Шкода ×{damage}, бранябойнасць ×{pierce}, да брані: з меншай бранябойнасцю браня спыняе больш.
+{drug}: {pool} takes ×{k} for {s} s after use ({delay} s to kick in).	{drug}: {pool} атрымлівае ×{k} на працягу {s} с пасля ўжывання (пачынае дзейнічаць праз {delay} с).
+Inside an anomaly: damage ×{k}, before armour.	У анамаліі: шкода ×{k}, да брані.
+This weapon takes no damage bonuses.	Гэта зброя не мае бонусаў шкоды.
+Comes with the weapon; cannot be changed.	Ідзе са зброяй; змяніць нельга.
+An item holds at most 3 modifications. Bonuses on one stat add up before they apply.	Прадмет мае не больш за 3 мадыфікацыі. Бонусы да адной характарыстыкі складваюцца, перш чым дзейнічаць.
+This item takes no armour bonuses.	Гэты прадмет не мае бонусаў брані.
+Nothing worn covers the {part}.	Нічога з надзетага не ахоўвае: {part}.
+Drugs	Прэпараты
+Assault rifles	Штурмавыя вінтоўкі
+Submachine guns	Пісталеты-кулямёты
+Shotguns	Драбавікі
+Bolt-action & sniper rifles	Вінтоўкі і снайперскія вінтоўкі
+Pistols & revolvers	Пісталеты і рэвальверы
+Helmet	Шлем
+Mask	Маска
+Jacket	Куртка
+Gloves	Пальчаткі
+Trousers	Штаны
+Boots	Боты
+Backpack	Заплечнік
+Chest & neck	Грудзі і шыя
+Right arm	Правая рука
+Left arm	Левая рука
+Right hand	Правая кісць
+Left hand	Левая кісць
+Right leg	Правая нага
+Left leg	Левая нага
+Right foot	Правая ступня
+Left foot	Левая ступня
+Body	Цела
+Pain	Боль
+Infection	Інфекцыя
+death	смерць
+bleeding	крывацёк
+concussion	кантузія
+hand injury	траўма рукі
+leg injury	траўма нагі
+infection	інфекцыя
+blindness	слепата
+Search	Пошук
+— none —	— няма —
+nothing worn	нічога не надзета
+back	ззаду
+front	спераду
+after shot	стрэл
+of	з
+dead	мёртвы
+Glass	Шкло
+Car	Аўтамабіль
+Plywood	Фанера
+Tinplate	Бляха
+Brick, steel	Цэгла, сталь
+Concrete	Бетон
+Stone	Камень
+<none>	<няма>
+armour	браня
+{n} left	засталося {n}
+damage	шкода
+penetration	бранябойнасць
+full damage to	поўная да
+minimum from	мінімум ад
+minimum	мінімум
+muzzle	хуткасць кулі
+rate	тэмп
+magazine	магазін
+Gets through: k {k}, D {D} · P {P}.	Прабівае: k {k}, D {D} · P {P}.
+Does not get through: penetration {P}, armour {A}.	Не прабівае: бранябойнасць {P}, браня {A}.
+here	тут
+not here	не тут
+taken by {item}	занята: {item}
+Covers the {part}.	Ахоўвае: {part}.
+Does not cover the {part}.	Не ахоўвае: {part}.
+Click to aim at the {part}.	Націсніце, каб цэліцца: {part}.
+aim at the {part}	цэліцца: {part}
+Full damage at this range.	На гэтай дыстанцыі шкода поўная.
+Fully fallen off: minimum damage.	Цалкам спала: мінімальная шкода.
+Falling off: {share} of the way from minimum to full.	Спадае: {share} шляху ад мінімуму да поўнай.
+Orange band: damage falls from {from} m to {to} m.	Аранжавая паласа: шкода спадае ад {from} м да {to} м.
+per shot (all pellets)	за стрэл (усе шраціны)
+per hit	за трапленне
+{pool} damage {per}	{pool}: шкода {per}
+of {n} {pool} left	з {n}, што засталіся ({pool})
+of {n} {pool}	з {n} ({pool})
+Hits to kill	Трапленняў да смерці
+dies when {pool} reaches 0	гіне, калі {pool} даходзіць да 0
+this shot cannot kill	гэты стрэл не забівае
+Time to kill	Час да смерці
+every shot lands, no reload	усе трапляюць, без перазарадкі
+Leaves the barrel	Вылет са ствала
+Weapon damage × ammo <code>k_damage</code>, weapon pierce × ammo <code>k_arp</code>.	Шкода зброі × <code>k_damage</code> патрона, бранябойнасць зброі × <code>k_arp</code> патрона.
+Each of the {n} pellets carries this.	Так у кожнай з {n} шрацін.
+Flies {m} m	Ляціць {m} м
+Speed {v0} → {v} m/s. Damage slides from full ({full}) to minimum ({min}) by speed between {from} and {to} m: here {share}. Penetration stays.	Хуткасць {v0} → {v} м/с. Шкода спадае ад поўнай ({full}) да мінімальнай ({min}) па хуткасці паміж {from} і {to} м: тут {share}. Бранябойнасць не змяняецца.
+Through {wall}	Праз: {wall}
+stopped	спынена
+Penetration {P}, armour {A}. Damage, penetration and speed × k; then damage no higher than at {v} m/s.	Бранябойнасць {P}, браня {A}. Шкода, бранябойнасць і хуткасць × k; потым шкода не вышэй, чым пры {v} м/с.
+Penetration {P} is not above armour {A}: the bullet stops.	Бранябойнасць {P} не вышэй за браню {A}: куля спыняецца.
+No armour here, the full amount goes in.	Брані тут няма: праходзіць усё.
+Armour {A} is not above penetration {P}: nothing is stopped.	Браня {A} не вышэй за бранябойнасць {P}: нічога не спынена.
+Armour exceeds penetration by a full 100: the bullet does nothing.	Браня вышэй за бранябойнасць на цэлыя 100: куля нічога не робіць.
+Armour {A} − penetration {P} = {gap}% of the damage is stopped.	Браня {A} − бранябойнасць {P} = спынена {gap}% шкоды.
+Hits {part}	Трапляе: {part}
+Every hit anywhere also drains the shared pain pool. Pain at 0 kills.	Кожнае трапленне таксама змяншае агульны пул болю. Боль на 0 забівае.
+Body at 0 kills.	Цела на 0 забівае.
+Head holds only 40: at 0 it kills, below 20 it concusses.	Галава мае толькі 40: на 0 забівае, ніжэй за 20 — кантузія.
+Limbs do not kill by themselves: an empty limb injures, the pain it carries can kill.	Канечнасці самі не забіваюць: канечнасць на нулі траўміруецца, а боль ад яе можа забіць.
+Second chance	Другі шанц
+The skill leaves the target alive once.	Навык адзін раз пакідае мэту жывой.
+× {n} pellets	× {n} шрацін
+Each pellet is its own bullet: when several land, their damage adds up.	Кожная шраціна — асобная куля: калі трапляюць некалькі, іх шкода складваецца.
+kills	забівае
+breaks	ламае
+below	ніжэй
+empty	на нулі
+movement	рух
+shot	стрэл
+Damage over distance	Шкода па дыстанцыі
+after armour	пасля брані
+Body part	Частка цела
+Stopped	Спынена
+Limb	Канечнасць
+Also	Таксама
+injury	траўма
+best ammo	лепшы патрон
+default ammo	стандартны патрон
+Ammo	Патрон
+Pen. here	Бранеб. тут
+Damage / hit	Шкода / трапл.
+RPM	Тэмп
+Bullet	Куля
+D, P = weapon × ammo, D falling with distance	D, P = зброя × патрон, D спадае з дыстанцыяй
+{n} pellets	{n} шрацін
+Wall	Сцяна
+P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: куля застравае ў сцяне · інакш D, P × (1 − (A / P)²)
+stays in the wall	застравае ў сцяне
+each	кожны
+rank	ранг
+inside an anomaly	у анамаліі
+D × (1 − (armour − P) / 100)	D × (1 − (браня − P) / 100)
+{part}, armour {A} − P {P}	{part}, браня {A} − P {P}
+Pools	Пулы
+chest, back → body · head, face → head · leg, foot → leg · arm, hand → hand	грудзі, спіна → цела · галава, твар → галава · нага, ступня → нага · рука, кісць → кісць
+× 1 chest, head, arms · 0.9 legs · 0.8 hands, feet	× 1 грудзі, галава, рукі · 0.9 ногі · 0.8 кісці, ступні
+Death	Смерць
+body, head or pain at 0	цела, галава або боль на 0
+{n} hits	трапленняў: {n}
+at 0	на 0
+does not kill	не забівае
+wall armour	браня сцяны
+One bullet through several parts: each pool loses only its biggest hit, not the sum (hands 40 + 40, chest 35 → pain −40, not −115).	Адна куля праз некалькі частак: кожны пул губляе толькі найбольшае трапленне, а не суму (кісці 40 + 40, грудзі 35 → боль −40, а не −115).
+full	цалкам
+fixed	лечыць
+{s} s without hits	{s} с без трапленняў
+By itself	Само па сабе
+ends after {s} s without hits	мінае праз {s} с без трапленняў
+carried	у слоце
+activated	актываваны
+at once, every {s} s	адразу, раз на {s} с
+{delay} s after use, for {s} s	праз {delay} с, на {s} с
+stops at {n}	да {n}
+From empty to full	Ад нуля да поўнага
+Leg or hand	Нага ці кісць
+No Larkspur	Без Жывакосту
+Starts	Пачынае
+Legs, hands	Ногі, кісці
+Broken leg, hand	Зламаная нага, кісць
+Top-down view of	Выгляд зверху:
+<b>{m} m</b> ({across} across, {sign}{height} height). Click again to start over.	<b>{m} м</b> ({across} па гарызанталі, {sign}{height} па вышыні). Націсніце яшчэ раз, каб пачаць нанова.
+Now click the target.	Цяпер націсніце на мэту.
+Click the shooter, then the target.	Націсніце на стралка, потым на мэту.
+Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Аранжавае кола: поўная шкода да {from} м; пункцірнае: мінімум ад {to} м.
+health shown ×100 (body 100, head 40)	здароўе ×100 (цела 100, галава 40)
+Shooter	Стралок
+fires	страляе
+Distance to target	Дыстанцыя да мэты
+Wall in front of the target	Сцяна перад мэтай
+Weapon bonuses	Бонусы зброі
+— — HIT — →	— — ТРАПЛЕННЕ — →
+takes the hit	атрымлівае трапленне
+Current pain	Бягучы боль
+Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Боль, які мэта ўжо мае ад ранейшых трапленняў. Спадае да нуля па 10 за секунду, калі 8 с няма трапленняў.
+Armour bonuses	Бонусы брані
+Artefacts, drugs & skills	Артэфакты, прэпараты і навыкі
+Measure on a map	Вымераць на карце
+Clear points	Ачысціць пункты
+bullet before armour	куля да брані
+after this armour	пасля гэтай брані
+Every body part, this shot	Кожная частка цела, гэты стрэл
+Every weapon against this target	Уся зброя супраць гэтай мэты
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Тая ж дыстанцыя, сцяна, частка цела, браня і эфекты мэты. Кожная зброя бярэ свой лепшы патрон для гэтай мэты, калі не выбраны «стандартны патрон». Націсніце на радок, каб выбраць гэту зброю.
+Formula	Формула
+Healing	Лячэнне
+Previous shot	Папярэдні стрэл
+Next shot	Наступны стрэл
+Damage calculator	Калькулятар шкоды Survarium	title
+# The wiki's artefacts (src/artefacts.rs)
+Every artefact: what it gives carried and fired, how copies stack, where it is found.	Кожны артэфакт: што ён дае пры сабе і пры актывацыі, як складваюцца копіі, дзе яго знайсці.
+Artefact	Артэфакт
+Passive	Пасіўны
+Active	Актыўны
+Active time	Час дзеяння
+Cooldown	Перазарадка
+Skill	Навык
+Rules	Правілы
+Movement speed	Хуткасць перамяшчэння
+Stamina regeneration	Рэгенерацыя энергіі
+Stamina use	Расход энергіі
+Slowdown from hits	Запаволенне ад пападанняў
+Against	Супраць
+Body parts	Часткі цела
+Penetration	Бранябойнасць
+Health	Здароўе
+Cures injuries	Лечыць траўмы
+Regeneration	Рэгенерацыя
+Regeneration delay	Затрымка рэгенерацыі
+Regenerates up to	Аднаўляецца да
+HP	АЗ	unit
+Carried in a container: passive. A death leaves them in that kit.	У кантэйнеры: пасіў. Пасля смерці яны застаюцца ў тым камплекце.
+A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Клавіша актывуе ўсе гатовыя копіі свайго віду і наноў запускае перазарадку тых, што яшчэ перазараджаюцца.
+Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Копіі аднаго віду складваюцца (пасіў Онікса памнажаецца); дзейнічаюць не больш за 4.
+Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Актывацыя Спружыны і Жывакосту дадаецца да пасіву; Онікса — замяняе яго.
+Onyx fired together: one reduction, 1 s longer per extra copy.	Оніксы, актываваныя разам: адно памяншэнне, на 1 с даўжэй за кожную дадатковую копію.
+Power per activation	Сіла пасля актывацый
+Activations	Актывацыі
+Power	Сіла	artefact
+Next activation	Наступная актывацыя
+Regeneration limit	Мяжа рэгенерацыі
+Missing health restored	Аднаўленне страчанага здароўя
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Кожная актывацыя пакідае артэфакту 80% сілы: 100 → 80 → 64 → 51%…, і 90%, пакуль у кішэні яго ўладальніка {booster}: 100 → 90 → 81 → 73%… Ён не вычэрпваецца, а актывацыі застаюцца з гэтай копіяй, пакуль вы не атрымаеце новую.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Кожны радок: пасля столькіх актывацый па 80% — пасіў цяпер і наступная актывацыя. Слабеюць толькі копіі, якія актывавала клавіша.
+It still cures injuries on every activation.	Ён па-ранейшаму лечыць траўмы пры кожнай актывацыі.
+Its skills work at its power: {skills}.	Яго навыкі дзейнічаюць з яго сілай: {skills}.
+Regeneration limit adds to each body part's own limit, never past full.	Мяжа рэгенерацыі дадаецца да ўласнай мяжы кожнай часткі цела, але не вышэй за поўную.
+
+# The maps' anomalies (scripts/maps-tab/ui.js)
+Anomalies	Анамаліі
+Anomaly	Анамалія
+Artefacts come from the anomalies. Each anomaly puts one of its artefacts into one of its free containers, one per time window, until its maximum lies uncollected; a pickup starts the window again. It gives only those of its artefacts that no player is carrying. Point at an anomaly or an artefact (or tap it) for its numbers.	Артэфакты даюць анамаліі. Кожная анамалія кладзе адзін са сваіх артэфактаў у адзін са сваіх вольных кантэйнераў, па адным за прамежак часу, пакуль яе максімум не будзе ляжаць нясабраным; падбор артэфакта пачынае прамежак нанава. Яна дае толькі тыя свае артэфакты, якіх не нясе ніводзін гулец. Навядзіце на анамалію ці артэфакт (або дакраніцеся), каб убачыць яе лікі.
+{s} s	{s} с
+{a}–{b} s	{a}–{b} с
+Holds	Утрымлівае
+First one	Першы
+Then every	Далей кожныя
+Chance	Шанец
+Max uncollected	Максімум нясабраных
+Search	Пошук	artefact
+Zones switch every	Зоны мяняюцца кожныя
+After a pickup the next one comes {next} later; that container stays empty for {cooldown}.	Пасля падбору наступны з'явіцца праз {next}; той кантэйнер застаецца пустым {cooldown}.
+Its own zone does no damage.	Яе ўласная зона не наносіць шкоды.
+Searching a container takes {search}; after a pickup it stays empty for {cooldown}.	Вобшук кантэйнера доўжыцца {search}; пасля падбору ён застаецца пустым {cooldown}.
+After a pickup the next one comes {next} later.	Пасля падбору наступны з'явіцца праз {next}.
+whole body	усё цела
+{n} % a hit, at most every {t}	{n} % за ўдар, не часцей за раз у {t}
+deadly	смяротна
+{n} % a second	{n} % у секунду
+Damage is a share of each body part's health, before armour.	Шкода — доля здароўя кожнай часткі цела, да броні.
+It gives no artefacts.	Яна не дае артэфактаў.
+
+# The stats' Maps and Modes boards.
+Last 7 days	Апошнія 7 дзён
+Last 24 hours	Апошнія 24 гадзіны
+Avg length	Сяр. працягласць
+Sides	Бакі
+No result	Без выніку
+Share	Доля
+Trend	Дынаміка
+by hour	па гадзінах
+by day	па днях
+by week	па тыднях
+Most played maps and modes	Самыя папулярныя карты і рэжымы
+
+# The modes and weathers as the game names them (client-patches/localization: the stats' Maps and Modes boards, the match lists).
+Protective device	Ахоўная прылада
+Protective device: chargers	Ахоўная прылада: зараднікі
+Team Deathmatch	Камандны бой
+Research	Даследаванне
+Protective device: blackout	Ахоўная прылада: блэкаўт
+Free for all	Усе супраць усіх
+Freeze Tag	Замарозка
+Artifact Hunt	Паляванне на артэфакт
+FFA: Racket	FFA: Двіж
+FFA: Saloon	FFA: Салун
+FFA: Saloon (Winchester)	FFA: Салун (Вінчэстар)
+Mode {0}	Рэжым {0}
+day	дзень	weather
+rain	дождж	weather
+evening	вечар	weather
+night	ноч	weather
+before rain	перад дажджом	weather
+Weathers	Надвор'е
+Variants	Варыянты
+History since {0}.	Гісторыя з {0}.
+History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Гісторыя з {0}, а таксама {1} ранейшых матчаў, адноўленых з іх запісаў, ад {2}; матчы да {0} ёсць не ўсе.
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Камуфляжы
+Decals	Нашыўкі
+Every camouflage: how to get it.	Усе камуфляжы: як іх атрымаць.
+Every decal: how to get it.	Усе нашыўкі: як іх атрымаць.
+Given to account {0}	Выдаецца акаўнту {0}
+Premium	Прэміум
+Flags	Сцягі
+Coats of arms and emblems	Гербы і эмблемы
+{count} items, each given to the account of the same id	Прадметаў: {count}; кожны выдаецца акаўнту з тым жа ID
+Sold by the factions	Прадаюць фракцыі
+Badges	Значкі
+Drops	Выпадаюць
+Given	Выдаюцца
+Each faction sells its own for silver.	Кожная фракцыя прадае свае за срэбра.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Прадаюцца за срэбра: значок фракцыі прадае гэтая фракцыя са звання, якое ён называе, астатнія — усе гандляры.
+Sold for silver by every trader.	Прадаюцца за срэбра ва ўсіх гандляроў.
+Found in drops, never one you already have.	Выпадаюць у дропе; паўторы не выпадаюць.
+Each is given to one account.	Кожны прадмет выдаецца аднаму акаўнту.
+In players' kits	У камплектах гульцоў
+A user name: 1 to 99 bytes, no control or invisible characters.	Імя для ўваходу: ад 1 да 99 байтаў, без кіравальных і нябачных знакаў.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Акаўнт #{account_id} створаны: імя для ўваходу {login}, паказваецца як {name}. Першы ўваход задае пароль; калі ім не скарыстацца, акаўнт сыходзіць {at} UTC.
+An account signs in with that user name already.	З гэтым імем для ўваходу ўжо ёсць акаўнт.
+Create	Стварыць
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Стварае акаўнт, нават калі рэгістрацыя закрытая. Пароля ў яго няма: першы ўваход гульца з гэтым імем задае яго. Калі за {hours} гадзін ніхто не ўвойдзе, акаўнт сыходзіць і ўвайсці ў яго ўжо нельга.
+New account	Новы акаўнт
+Not signed in yet	Яшчэ не ўваходзілі
+Shown name (empty: from the user name)	Паказанае імя (пуста: з імя для ўваходу)
+User name the player will sign in with	Імя, з якім гулец будзе ўваходзіць
+expired {0} UTC	сышоў {0} UTC
+until {0} UTC	да {0} UTC

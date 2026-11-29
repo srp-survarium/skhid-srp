@@ -259,6 +259,105 @@ pub(super) const NAMES_MIGRATION: &str = "
     END;
     ";
 
+/// The schema step that keeps the experience each match paid a player for
+/// its play ([`PlayerLine::experience`]), and its sums in the totals with the
+/// time of the matches that have it ([`Earned`]). New columns only, nullable
+/// or 0 by default: a line of before has none (NULL), and nothing can
+/// recompute it (the items' bonus, the rates and the daily bonus of then
+/// are not kept), so the totals of before count neither its experience nor
+/// its time.
+pub(super) const EXPERIENCE_MIGRATION: &str = "
+    ALTER TABLE g26_match_players ADD COLUMN experience INTEGER;
+    ALTER TABLE g26_player_totals ADD COLUMN experience INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE g26_player_totals ADD COLUMN experience_played_ms INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE g26_clan_totals ADD COLUMN experience INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE g26_clan_totals ADD COLUMN experience_played_ms INTEGER NOT NULL DEFAULT 0;
+    ";
+
+/// The schema step that lets the history hold matches of before it, made
+/// again from their recordings (`srp-history-backfill`,
+/// `docs/notes/match_history.md`, "Matches of before the history"):
+/// - a match says where it comes from ([`Source`]): `live`, as srp wrote it
+///   at its end, or `recording`, written later from its recording;
+/// - a line's rating may be unknown (NULL): a recording does not say it;
+/// - the matches are in the order they ended, not by their number, so a
+///   line keeps its match's end (`ended_at`) for the lists of a player and a
+///   clan, and the public matches are listed by their end (`id` breaks a
+///   tie). The numbers of the matches stay as they were.
+///
+/// A line's table is made anew (SQLite cannot drop a NOT NULL), the same
+/// columns with the match's end added.
+pub(super) const BACKFILL_MIGRATION: &str = "
+    CREATE TABLE g26_match_players_new (
+        match_id      INTEGER NOT NULL REFERENCES g26_matches(id) ON DELETE CASCADE,
+        account_id    INTEGER NOT NULL,
+        clan_id       INTEGER,
+        team          INTEGER NOT NULL,
+        place         INTEGER NOT NULL,
+        seat          INTEGER NOT NULL,
+        presence      TEXT NOT NULL CHECK (presence IN ('finished', 'left')),
+        outcome       TEXT NOT NULL CHECK (outcome IN ('won', 'lost', 'neither')),
+        -- The visible rating after the match; NULL: not known.
+        rating        INTEGER,
+        score         INTEGER NOT NULL,
+        kills         INTEGER NOT NULL,
+        deaths        INTEGER NOT NULL,
+        assists       INTEGER NOT NULL,
+        headshots     INTEGER NOT NULL,
+        grenade_kills INTEGER NOT NULL,
+        melee_kills   INTEGER NOT NULL,
+        batteries     INTEGER NOT NULL,
+        captures      INTEGER NOT NULL,
+        artefacts     INTEGER NOT NULL,
+        shots         INTEGER NOT NULL,
+        hits          INTEGER NOT NULL,
+        played_ms     INTEGER NOT NULL,
+        experience    INTEGER,
+        -- Its match's end (Unix seconds): the order of a player's matches.
+        ended_at      INTEGER NOT NULL,
+        PRIMARY KEY (match_id, account_id)
+    ) WITHOUT ROWID;
+    INSERT INTO g26_match_players_new (match_id, account_id, clan_id, team, place, seat, presence,
+        outcome, rating, score, kills, deaths, assists, headshots, grenade_kills, melee_kills,
+        batteries, captures, artefacts, shots, hits, played_ms, experience, ended_at)
+    SELECT p.match_id, p.account_id, p.clan_id, p.team, p.place, p.seat, p.presence, p.outcome,
+        p.rating, p.score, p.kills, p.deaths, p.assists, p.headshots, p.grenade_kills,
+        p.melee_kills, p.batteries, p.captures, p.artefacts, p.shots, p.hits, p.played_ms,
+        p.experience, m.ended_at
+    FROM g26_match_players p JOIN g26_matches m ON m.id = p.match_id;
+    DROP TABLE g26_match_players;
+    ALTER TABLE g26_match_players_new RENAME TO g26_match_players;
+    CREATE INDEX g26_match_players_by_account
+        ON g26_match_players (account_id, ended_at, match_id);
+    CREATE INDEX g26_match_players_by_clan ON g26_match_players (clan_id, ended_at, match_id)
+        WHERE clan_id IS NOT NULL;
+    ALTER TABLE g26_matches ADD COLUMN source TEXT NOT NULL DEFAULT 'live'
+        CHECK (source IN ('live', 'recording'));
+    DROP INDEX g26_matches_public;
+    CREATE INDEX g26_matches_public ON g26_matches (ended_at, id) WHERE kind = 'public';
+    -- Where the public matches come from, and since when (`MatchHistory::all_time`).
+    CREATE INDEX g26_matches_by_source ON g26_matches (source, ended_at) WHERE kind = 'public';
+    ";
+
+/// Where a match of the history comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// Written by srp when the match ended.
+    Live,
+    /// Made again from its recording after the fact (`srp-history-backfill`):
+    /// a match of before the history.
+    Recording,
+}
+
+impl Source {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Live => "live",
+            Self::Recording => "recording",
+        }
+    }
+}
+
 /// Who could join a match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MatchKind {
@@ -642,10 +741,11 @@ pub enum WeaponRanking {
     Kills,
     /// Kills by the deaths with it in the hands.
     Kd,
-    /// Kills by the time in the hands: a weapon never held comes last.
+    /// Kills by the time in the hands: a weapon never held comes last
+    /// either way.
     KillsPerMinute,
     /// Headshots by kills, hits by shots, the kills' average distance: a
-    /// weapon without a kill (a shot) comes last.
+    /// weapon without a kill (a shot) comes last either way.
     HeadshotRate,
     Accuracy,
     KillDistance,
@@ -672,6 +772,77 @@ impl WeaponRanking {
     }
 }
 
+/// What a player's matches sort by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchRanking {
+    /// The match's end: the newest first.
+    Ended,
+    Level,
+    Place,
+    Score,
+    Kills,
+    Deaths,
+    /// Kills by deaths.
+    Kd,
+    /// Hits by shots: a match without a shot comes last either way.
+    Accuracy,
+    Assists,
+    /// Headshots by kills: a match without a kill comes last either way.
+    HeadshotRate,
+    /// The visible rating after the match: one not known comes last either
+    /// way.
+    Rating,
+}
+
+impl MatchRanking {
+    /// The `ORDER BY` of a player's lines `p` of matches `m`, then the
+    /// newest first.
+    fn order(self, order: Order) -> String {
+        let number = match self {
+            Self::Ended => {
+                let order = order.sql();
+                return format!("p.ended_at {order}, p.match_id {order}");
+            }
+            Self::Level => "m.match_level",
+            Self::Place => "p.place",
+            Self::Score => "p.score",
+            Self::Kills => "p.kills",
+            Self::Deaths => "p.deaths",
+            Self::Kd => "CAST(p.kills AS REAL) / max(p.deaths, 1)",
+            Self::Accuracy => "CAST(p.hits AS REAL) / nullif(p.shots, 0)",
+            Self::Assists => "p.assists",
+            Self::HeadshotRate => "CAST(p.headshots AS REAL) / nullif(p.kills, 0)",
+            Self::Rating => "p.rating",
+        };
+        format!(
+            "{number} {} NULLS LAST, p.ended_at DESC, p.match_id DESC",
+            order.sql()
+        )
+    }
+}
+
+/// A page of a player's matches: `limit` after the first `after` by `by`
+/// in `order`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchesPage {
+    pub by: MatchRanking,
+    pub order: Order,
+    pub after: usize,
+    pub limit: usize,
+}
+
+impl MatchesPage {
+    /// The newest `limit`.
+    pub fn newest(limit: usize) -> Self {
+        Self {
+            by: MatchRanking::Ended,
+            order: Order::Descending,
+            after: 0,
+            limit,
+        }
+    }
+}
+
 /// A weapon of a player's counted public matches added up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WeaponTotals {
@@ -692,14 +863,29 @@ pub struct PlayerLine {
     pub seat: u8,
     pub presence: Presence,
     pub outcome: Outcome,
-    /// The visible rating after the match.
-    pub rating: u16,
+    /// The visible rating after the match; `None`: not known (a match
+    /// made again from its recording, [`Source::Recording`]).
+    pub rating: Option<u16>,
     pub score: u64,
     pub kills: u64,
     pub deaths: u64,
     pub counters: Counters,
     /// How long it was in the match.
     pub played_ms: u32,
+    /// The experience the match paid it for its play, the daily bonus
+    /// left out (`rewards::Reward::played_experience`); `None` in a line
+    /// written before the history kept it.
+    pub experience: Option<u32>,
+}
+
+/// What a match's settlement said of one of its players, for its line:
+/// `None` where it is not known (a match made again from its recording).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Paid {
+    /// The visible rating after the match.
+    pub rating: Option<u16>,
+    /// The experience the match paid for its play.
+    pub experience: Option<u32>,
 }
 
 /// One player of a [`MatchRecord`].
@@ -738,6 +924,7 @@ pub struct MatchRecord {
     pub kind: MatchKind,
     pub info: MatchInfo,
     pub players: Vec<PlayerRecord>,
+    pub source: Source,
 }
 
 /// Public matches added up.
@@ -753,6 +940,34 @@ pub struct Totals {
     pub counters: Counters,
     /// Time in the matches.
     pub played_ms: u64,
+    /// The experience of the matches whose lines have it.
+    pub earned: Earned,
+}
+
+/// The experience matches paid for their play, and the time in those
+/// matches alone: a rate of the two leaves out the matches written before
+/// the history kept experience ([`PlayerLine::experience`] `None`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Earned {
+    pub experience: u64,
+    pub played_ms: u64,
+}
+
+impl Earned {
+    /// A line's: none of a line without experience.
+    fn of_line(line: &PlayerLine) -> Self {
+        line.experience.map_or(Self::default(), |experience| Self {
+            experience: u64::from(experience),
+            played_ms: u64::from(line.played_ms),
+        })
+    }
+
+    fn plus(self, more: Self) -> Self {
+        Self {
+            experience: self.experience + more.experience,
+            played_ms: self.played_ms + more.played_ms,
+        }
+    }
 }
 
 /// A total the top lists sort by.
@@ -914,6 +1129,82 @@ pub struct AllTime {
     pub players: u64,
     pub matches: u64,
     pub totals: Totals,
+    /// The first public match srp wrote at its end (Unix seconds): when
+    /// the history began. `None` before one.
+    pub live_since: Option<u64>,
+    /// The public matches of before it made again from their recordings
+    /// ([`Source::Recording`]), and the first one's end.
+    pub recorded: u64,
+    pub recorded_since: Option<u64>,
+}
+
+/// The stretch of time the site's maps and modes views add up
+/// ([`MatchHistory::plays`]): the counted public matches that ended at
+/// `since` or later, and those that ended at `steps_from` or later counted
+/// again by mode in steps of `step` seconds (the modes' trend).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PlayWindow {
+    pub since: u64,
+    pub steps_from: u64,
+    /// Above 0.
+    pub step: u64,
+}
+
+/// A match's mode as the history keeps it ([`LobbyMode::number`]): one srp
+/// plays, or the number of one it no longer knows, so that a mode taken out
+/// of srp leaves its matches in the sums ([`MatchHistory::plays`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeptMode {
+    Known(LobbyMode),
+    Unknown(u8),
+}
+
+impl KeptMode {
+    pub fn of_number(number: u8) -> Self {
+        LobbyMode::of_number(number).map_or(Self::Unknown(number), Self::Known)
+    }
+
+    pub fn number(self) -> u8 {
+        match self {
+            Self::Known(mode) => mode.number(),
+            Self::Unknown(number) => number,
+        }
+    }
+}
+
+/// Counted public matches of one map id and mode that ended one way, added
+/// up: how many, and their lengths together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Played {
+    pub map_id: MapId,
+    pub mode: KeptMode,
+    pub winner: Winner,
+    pub matches: u64,
+    pub duration_ms: u64,
+}
+
+/// How many counted public matches of a mode ended in one step of a
+/// [`PlayWindow`] (`step`: its number, from `steps_from`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModeStep {
+    pub mode: KeptMode,
+    pub step: u64,
+    pub matches: u64,
+}
+
+/// What a [`PlayWindow`] adds up: by map id, mode and winner, and by mode
+/// and step. As many rows as such groups, not as matches.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Plays {
+    pub played: Vec<Played>,
+    pub steps: Vec<ModeStep>,
+}
+
+/// A [`Plays`] read, with the newest match the history had then: it holds
+/// until another match is written.
+struct KeptPlays {
+    newest: Option<u64>,
+    plays: std::sync::Arc<Plays>,
 }
 
 /// A registered clan with its totals.
@@ -977,8 +1268,9 @@ pub(super) fn record(
     let info = &record.info;
     transaction.execute(
         "INSERT INTO g26_matches (game_match_id, replay_id, ended_at, duration_ms, map_id,
-             game_mode, match_level, kind, eligibility, winner, team0_points, team1_points)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             game_mode, match_level, kind, eligibility, winner, team0_points, team1_points,
+             source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             record.replay_id.match_id(),
             record.replay_id.as_str(),
@@ -992,9 +1284,11 @@ pub(super) fn record(
             info.winner.as_str(),
             info.team_points[0],
             info.team_points[1],
+            record.source.as_str(),
         ],
     )?;
     let match_id = transaction.last_insert_rowid();
+    let ended_at = info.ended_at.min(i64::MAX as u64) as i64;
     // A public match that does not count still names its players (a row of
     // zeros): the site names whoever has a public match.
     let counted = record.kind.eligibility();
@@ -1006,9 +1300,10 @@ pub(super) fn record(
         transaction.execute(
             "INSERT INTO g26_match_players (match_id, account_id, clan_id, team, place, presence,
                  rating, score, kills, deaths, assists, headshots, grenade_kills, melee_kills,
-                 batteries, captures, artefacts, shots, hits, seat, outcome, played_ms)
+                 batteries, captures, artefacts, shots, hits, seat, outcome, played_ms, experience,
+                 ended_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
             params![
                 match_id,
                 player.account_id,
@@ -1032,6 +1327,8 @@ pub(super) fn record(
                 line.seat,
                 line.outcome.as_str(),
                 line.played_ms,
+                line.experience,
+                ended_at,
             ],
         )?;
         record_kits(&transaction, match_id, player)?;
@@ -1099,6 +1396,7 @@ impl Totals {
             deaths: line.deaths,
             counters: line.counters,
             played_ms: u64::from(line.played_ms),
+            earned: Earned::of_line(line),
         }
     }
 
@@ -1126,6 +1424,7 @@ impl Totals {
                 hits: own.hits + more.hits,
             },
             played_ms: self.played_ms + member.played_ms,
+            earned: self.earned.plus(member.earned),
         }
     }
 }
@@ -1265,8 +1564,9 @@ fn add_totals(
         &format!(
             "INSERT INTO {table} ({key}, matches, wins, losses, score, kills, deaths, assists,
                  headshots, grenade_kills, melee_kills, batteries, captures, artefacts, shots, hits,
-                 played_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                 played_ms, experience, experience_played_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+                 ?18, ?19)
              ON CONFLICT({key}) DO UPDATE SET
                  matches = matches + excluded.matches, wins = wins + excluded.wins,
                  losses = losses + excluded.losses,
@@ -1279,7 +1579,9 @@ fn add_totals(
                  captures = captures + excluded.captures,
                  artefacts = artefacts + excluded.artefacts,
                  shots = shots + excluded.shots, hits = hits + excluded.hits,
-                 played_ms = played_ms + excluded.played_ms"
+                 played_ms = played_ms + excluded.played_ms,
+                 experience = experience + excluded.experience,
+                 experience_played_ms = experience_played_ms + excluded.experience_played_ms"
         ),
         params![
             id,
@@ -1299,6 +1601,8 @@ fn add_totals(
             counters.shots as i64,
             counters.hits as i64,
             totals.played_ms as i64,
+            totals.earned.experience as i64,
+            totals.earned.played_ms as i64,
         ],
     )?;
     Ok(())
@@ -1320,15 +1624,21 @@ const SUMMARY: &str = "m.id, m.ended_at, m.duration_ms, m.map_id, m.game_mode, m
      (SELECT COUNT(*) FROM g26_match_players n WHERE n.match_id = m.id), m.eligibility,
      m.replay_id";
 const SUMMARY_COLUMNS: usize = 12;
-/// The columns of a [`PlayerLine`] of `p` (nineteen).
+/// The columns of a [`PlayerLine`] of `p` (twenty).
 const LINE: &str = "p.team, p.place, p.presence, p.rating, p.score, p.kills, p.deaths, p.assists,
      p.headshots, p.grenade_kills, p.melee_kills, p.batteries, p.captures, p.artefacts, p.shots,
-     p.hits, p.seat, p.outcome, p.played_ms";
+     p.hits, p.seat, p.outcome, p.played_ms, p.experience";
 /// The columns of [`Totals`] of `t` ([`TOTALS_COLUMNS`]).
-const TOTALS_COLUMNS: usize = 16;
+const TOTALS_COLUMNS: usize = 18;
 const TOTALS: &str = "t.matches, t.wins, t.losses, t.score, t.kills, t.deaths, t.assists, t.headshots,
      t.grenade_kills, t.melee_kills, t.batteries, t.captures, t.artefacts, t.shots, t.hits,
-     t.played_ms";
+     t.played_ms, t.experience, t.experience_played_ms";
+/// The [`Totals`] of the lines `p` added up, in [`TOTALS`]' order (the matches: their count).
+const LINE_SUMS: &str = "COUNT(*), SUM(p.outcome = 'won'), SUM(p.outcome = 'lost'), SUM(p.score),
+     SUM(p.kills), SUM(p.deaths), SUM(p.assists), SUM(p.headshots), SUM(p.grenade_kills),
+     SUM(p.melee_kills), SUM(p.batteries), SUM(p.captures), SUM(p.artefacts), SUM(p.shots),
+     SUM(p.hits), SUM(p.played_ms), SUM(p.experience),
+     SUM(CASE WHEN p.experience IS NULL THEN 0 ELSE p.played_ms END)";
 /// A match's kits and what they held, of `k` and `i`, by account and
 /// place, then slot (eight columns: account, kit, its four counters, slot,
 /// dict id); `{filter}` narrows `k` further.
@@ -1469,6 +1779,7 @@ fn line_at(row: &Row, at: usize) -> rusqlite::Result<PlayerLine> {
             hits: u64_at(row, at + 15)?,
         },
         played_ms: row.get(at + 18)?,
+        experience: row.get(at + 19)?,
     })
 }
 
@@ -1493,6 +1804,10 @@ fn totals_at(row: &Row, at: usize) -> rusqlite::Result<Totals> {
             hits: u64_at(row, at + 14)?,
         },
         played_ms: u64_at(row, at + 15)?,
+        earned: Earned {
+            experience: u64_at(row, at + 16)?,
+            played_ms: u64_at(row, at + 17)?,
+        },
     })
 }
 
@@ -1506,12 +1821,16 @@ fn level_of(experience: u32) -> u8 {
 /// writer nor the writer for a read. Every query is an indexed lookup of at
 /// most [`MatchHistory::MAX_ROWS`] rows (a clan card's members: up to
 /// `clans::MAX_MEMBERS`; a list a `keep` filters reads up to
-/// [`MatchHistory::MAX_READ`]).
+/// [`MatchHistory::MAX_READ`]; a player's matches by another number than
+/// their end sort all its lines).
 pub struct MatchHistory {
     /// A slow request holds one; when all are busy the next waits.
     connections: Vec<Mutex<Connection>>,
     /// The connection a read waits for when all are busy, in turn.
     next: AtomicUsize,
+    /// The maps and modes views' sums ([`Self::plays`]) by window, each
+    /// kept until a match is written.
+    plays: Mutex<BTreeMap<PlayWindow, KeptPlays>>,
 }
 
 impl MatchHistory {
@@ -1542,6 +1861,7 @@ impl MatchHistory {
         Ok(Self {
             connections,
             next: AtomicUsize::new(0),
+            plays: Mutex::new(BTreeMap::new()),
         })
     }
 
@@ -1653,28 +1973,21 @@ impl MatchHistory {
             .optional()?)
     }
 
-    /// The account's public matches before `before` (the newest with
-    /// `None`), newest first, at most `limit`, among its newest
-    /// [`MatchHistory::MAX_READ`] before it (its private ones and those
-    /// against bots are read past).
+    /// A page of the account's public matches (its private ones and those
+    /// against bots are read past); `page.after` at most
+    /// [`MatchHistory::MAX_AFTER`]. By their end, they are read off the
+    /// account's index; by another number, all its lines are sorted.
     pub fn player_matches(
         &self,
         account_id: u32,
-        before: Option<u64>,
-        limit: usize,
+        page: MatchesPage,
     ) -> Result<Vec<PlayerMatch>, PersistError> {
         let connection = self.reader();
-        let mut statement = connection.prepare_cached(&format!(
-            "SELECT {SUMMARY}, {LINE}
-             FROM (SELECT * FROM g26_match_players
-                   WHERE account_id = ?1 AND match_id < ?2
-                   ORDER BY match_id DESC LIMIT 500) p
-             JOIN g26_matches m ON m.id = p.match_id
-             WHERE m.kind = 'public'
-             ORDER BY p.match_id DESC LIMIT ?3"
-        ))?;
+        let mut statement =
+            connection.prepare_cached(&player_matches_query(page.by, page.order))?;
+        let after = page.after.min(MatchHistory::MAX_AFTER) as i64;
         let rows = statement
-            .query_map(params![account_id, upper(before), bounded(limit)], |row| {
+            .query_map(params![account_id, bounded(page.limit), after], |row| {
                 Ok((summary_at(row, 0)?, line_at(row, SUMMARY_COLUMNS)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1730,7 +2043,7 @@ impl MatchHistory {
         let mut statement = connection.prepare_cached(&format!(
             "SELECT dict_id, matches, {WEAPON} FROM g26_player_weapons
              WHERE account_id = ?1 AND dict_id != 0 AND (kills > 0 OR shots > 0)
-             ORDER BY {} {}, kills DESC, shots DESC, dict_id LIMIT ?2",
+             ORDER BY {} {} NULLS LAST, kills DESC, shots DESC, dict_id LIMIT ?2",
             by.order(),
             order.sql()
         ))?;
@@ -1758,18 +2071,12 @@ impl MatchHistory {
         since: u64,
     ) -> Result<Vec<(String, Totals)>, PersistError> {
         let connection = self.reader();
-        let mut statement = connection.prepare_cached(
-            "SELECT date(m.ended_at, 'unixepoch') AS day, COUNT(*),
-                 SUM(p.outcome = 'won'), SUM(p.outcome = 'lost'), SUM(p.score), SUM(p.kills),
-                 SUM(p.deaths), SUM(p.assists), SUM(p.headshots), SUM(p.grenade_kills),
-                 SUM(p.melee_kills), SUM(p.batteries), SUM(p.captures), SUM(p.artefacts),
-                 SUM(p.shots), SUM(p.hits), SUM(p.played_ms)
+        let mut statement = connection.prepare_cached(&format!(
+            "SELECT date(m.ended_at, 'unixepoch') AS day, {LINE_SUMS}
              FROM g26_match_players p JOIN g26_matches m ON m.id = p.match_id
-             WHERE p.account_id = ?1 AND m.eligibility = 'counted' AND m.ended_at >= ?2
-               AND p.match_id >= IFNULL((SELECT MIN(id) FROM g26_matches WHERE ended_at >= ?2),
-                   9223372036854775807)
-             GROUP BY day ORDER BY day",
-        )?;
+             WHERE p.account_id = ?1 AND p.ended_at >= ?2 AND m.eligibility = 'counted'
+             GROUP BY day ORDER BY day"
+        ))?;
         let rows = statement.query_map(
             params![account_id, since.min(i64::MAX as u64) as i64],
             |row| Ok((row.get(0)?, totals_at(row, 1)?)),
@@ -1786,26 +2093,31 @@ impl MatchHistory {
         clan: Option<u32>,
     ) -> Result<Vec<MatchSummary>, PersistError> {
         let connection = self.reader();
+        let Some((end, id)) = cursor(&connection, before)? else {
+            return Ok(Vec::new());
+        };
         let rows: Vec<MatchSummary> = match clan {
             None => {
                 let mut statement = connection.prepare_cached(&format!(
                     "SELECT {SUMMARY} FROM g26_matches m
-                     WHERE m.kind = 'public' AND m.id < ?1 ORDER BY m.id DESC LIMIT ?2"
+                     WHERE m.kind = 'public' AND (m.ended_at, m.id) < (?1, ?2)
+                     ORDER BY m.ended_at DESC, m.id DESC LIMIT ?3"
                 ))?;
-                let rows = statement.query_map(params![upper(before), bounded(limit)], |row| {
-                    summary_at(row, 0)
-                })?;
+                let rows = statement
+                    .query_map(params![end, id, bounded(limit)], |row| summary_at(row, 0))?;
                 rows.collect::<Result<_, _>>()?
             }
             Some(clan_id) => {
                 let mut statement = connection.prepare_cached(&format!(
                     "SELECT {SUMMARY}
                      FROM g26_match_players p JOIN g26_matches m ON m.id = p.match_id
-                     WHERE p.clan_id = ?1 AND p.match_id < ?2 AND m.kind = 'public'
-                     GROUP BY p.match_id ORDER BY p.match_id DESC LIMIT ?3"
+                     WHERE p.clan_id = ?1 AND (p.ended_at, p.match_id) < (?2, ?3)
+                       AND m.kind = 'public'
+                     GROUP BY p.ended_at, p.match_id
+                     ORDER BY p.ended_at DESC, p.match_id DESC LIMIT ?4"
                 ))?;
                 let rows = statement
-                    .query_map(params![clan_id, upper(before), bounded(limit)], |row| {
+                    .query_map(params![clan_id, end, id, bounded(limit)], |row| {
                         summary_at(row, 0)
                     })?;
                 rows.collect::<Result<_, _>>()?
@@ -1941,10 +2253,7 @@ impl MatchHistory {
     ) -> Result<Vec<(Named, Totals)>, PersistError> {
         let connection = self.reader();
         let mut statement = connection.prepare_cached(&format!(
-            "SELECT {NAMED}, COUNT(*), SUM(p.outcome = 'won'), SUM(p.outcome = 'lost'),
-                 SUM(p.score), SUM(p.kills), SUM(p.deaths), SUM(p.assists), SUM(p.headshots),
-                 SUM(p.grenade_kills), SUM(p.melee_kills), SUM(p.batteries), SUM(p.captures),
-                 SUM(p.artefacts), SUM(p.shots), SUM(p.hits), SUM(p.played_ms)
+            "SELECT {NAMED}, {LINE_SUMS}
              FROM g26_matches m CROSS JOIN g26_match_players p ON p.match_id = m.id
              JOIN g26_accounts a ON a.account_id = p.account_id
              {CLAN_JOIN}
@@ -1983,11 +2292,93 @@ impl MatchHistory {
             [],
             |row| u64_at(row, 0),
         )?;
+        let first = |source: Source| -> rusqlite::Result<Option<u64>> {
+            connection.query_row(
+                "SELECT MIN(ended_at) FROM g26_matches WHERE kind = 'public' AND source = ?1",
+                [source.as_str()],
+                |row| Ok(row.get::<_, Option<i64>>(0)?.map(|at| at.max(0) as u64)),
+            )
+        };
+        let recorded = connection.query_row(
+            "SELECT COUNT(*) FROM g26_matches WHERE kind = 'public' AND source = 'recording'",
+            [],
+            |row| u64_at(row, 0),
+        )?;
         Ok(AllTime {
             players,
             matches,
             totals,
+            live_since: first(Source::Live)?,
+            recorded,
+            recorded_since: first(Source::Recording)?,
         })
+    }
+
+    /// The counted public matches of `window` added up by map id, mode and
+    /// winner, and by mode and step ([`Plays`]): the site's maps and modes
+    /// views. Read once (the period's matches by `g26_matches_by_end`, or
+    /// every match for all time, as [`Self::all_time`] counts them) and
+    /// kept until a match is written: an ask while none was is the newest
+    /// match's id, read by the primary key, and the kept sums.
+    pub fn plays(&self, window: PlayWindow) -> Result<std::sync::Arc<Plays>, PersistError> {
+        // A window of before, as the time goes on: gone, so that a few at most are kept.
+        const KEPT: usize = 16;
+        let connection = self.reader();
+        let newest: Option<u64> = connection
+            .query_row("SELECT MAX(id) FROM g26_matches", [], |row| row.get::<_, Option<i64>>(0))?
+            .map(|id| id as u64);
+        if let Some(kept) = self.plays.locked().get(&window)
+            && kept.newest == newest
+        {
+            return Ok(kept.plays.clone());
+        }
+        let at = |time: u64| time.min(i64::MAX as u64) as i64;
+        let mode_at =
+            |row: &Row, index: usize| -> rusqlite::Result<KeptMode> { Ok(KeptMode::of_number(row.get(index)?)) };
+        let mut statement = connection.prepare_cached(
+            "SELECT map_id, game_mode, winner, COUNT(*), SUM(duration_ms) FROM g26_matches
+             WHERE ended_at >= ?1 AND eligibility = 'counted'
+             GROUP BY map_id, game_mode, winner",
+        )?;
+        let played = statement
+            .query_map([at(window.since)], |row| {
+                let winner: String = row.get(2)?;
+                Ok(Played {
+                    map_id: MapId::new(row.get(0)?),
+                    mode: mode_at(row, 1)?,
+                    winner: Winner::parse(&winner).ok_or_else(|| bad("winner", &winner))?,
+                    matches: u64_at(row, 3)?,
+                    duration_ms: u64_at(row, 4)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut statement = connection.prepare_cached(
+            "SELECT game_mode, (ended_at - ?1) / ?2, COUNT(*) FROM g26_matches
+             WHERE ended_at >= ?1 AND eligibility = 'counted'
+             GROUP BY 1, 2",
+        )?;
+        let steps = statement
+            .query_map(params![at(window.steps_from), at(window.step.max(1))], |row| {
+                Ok(ModeStep {
+                    mode: mode_at(row, 0)?,
+                    step: u64_at(row, 1)?,
+                    matches: u64_at(row, 2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let plays = std::sync::Arc::new(Plays { played, steps });
+        let mut kept = self.plays.locked();
+        if kept.len() >= KEPT {
+            kept.clear();
+        }
+        kept.insert(
+            window,
+            KeptPlays {
+                newest,
+                plays: plays.clone(),
+            },
+        );
+        Ok(plays)
     }
 
     /// The top `limit` registered clans by `by`.
@@ -2132,6 +2523,17 @@ fn top_query(by: PlayerRanking, order: Order) -> String {
     )
 }
 
+/// [`MatchHistory::player_matches`]' query.
+fn player_matches_query(by: MatchRanking, order: Order) -> String {
+    format!(
+        "SELECT {SUMMARY}, {LINE}
+         FROM g26_match_players p JOIN g26_matches m ON m.id = p.match_id
+         WHERE p.account_id = ?1 AND m.kind = 'public'
+         ORDER BY {} LIMIT ?2 OFFSET ?3",
+        by.order(order)
+    )
+}
+
 /// [`MatchHistory::best`]'s query: from the matches that ended in the
 /// period (`g26_matches_by_end`) to their players, never the other way
 /// round, which reads every player row (`CROSS JOIN` keeps the order).
@@ -2147,8 +2549,33 @@ fn best_query() -> String {
 }
 
 /// A page's upper bound: everything with `None`.
-fn upper(before: Option<u64>) -> i64 {
-    before.map_or(i64::MAX, |id| id.min(i64::MAX as u64) as i64)
+/// Where a list of matches "before `before`" starts: past the match
+/// numbered `before`, in the order the matches ended (`ended_at`, then the
+/// number). `None` for the newest first; a number that names no match is
+/// past the latest match numbered under it. `None` back: no match is before
+/// it.
+fn cursor(connection: &Connection, before: Option<u64>) -> rusqlite::Result<Option<(i64, i64)>> {
+    let Some(before) = before else {
+        return Ok(Some((i64::MAX, i64::MAX)));
+    };
+    let before = before.min(i64::MAX as u64) as i64;
+    if let Some(found) = connection
+        .query_row(
+            "SELECT ended_at, id FROM g26_matches WHERE id = ?1",
+            [before],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?
+    {
+        return Ok(Some(found));
+    }
+    connection
+        .query_row(
+            "SELECT ended_at, id + 1 FROM g26_matches WHERE id < ?1 ORDER BY id DESC LIMIT 1",
+            [before],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
 }
 
 /// A list's length, 1 to [`MatchHistory::MAX_ROWS`].
@@ -2203,7 +2630,7 @@ mod tests {
             } else {
                 Outcome::Lost
             },
-            rating: 100,
+            rating: Some(100),
             score,
             kills,
             deaths,
@@ -2219,6 +2646,7 @@ mod tests {
                 hits: 40,
             },
             played_ms: 600_000,
+            experience: Some(150),
         }
     }
 
@@ -2301,6 +2729,7 @@ mod tests {
     fn record(kind: MatchKind, ended_at: u64) -> MatchRecord {
         static MATCHES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
         MatchRecord {
+            source: Source::Live,
             replay_id: ReplayId::new(
                 MATCHES.fetch_add(1, Ordering::Relaxed),
                 std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at),
@@ -2367,6 +2796,114 @@ mod tests {
         (repository, history)
     }
 
+    /// The experience step adds columns only: a line of before has no
+    /// experience (`None`) and the totals of before none of its time, a
+    /// match after it adds both, and the writes of a server of before (no
+    /// experience columns named) still go in.
+    #[test]
+    fn the_experience_step_keeps_the_lines_of_before_without_experience() {
+        let dir = TempDir::new("experience-step");
+        let own = MIGRATIONS
+            .iter()
+            .position(|step| *step == EXPERIENCE_MIGRATION)
+            .expect("the step is in the list");
+        // The writes of the server of before, as it made them.
+        let old_match = |connection: &Connection, ended_at: u64, played_ms: u32| {
+            let replay_id = ReplayId::new(
+                9_000 + ended_at as u32,
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at),
+            );
+            connection
+                .execute(
+                    "INSERT INTO g26_matches (game_match_id, replay_id, ended_at, duration_ms,
+                         map_id, game_mode, match_level, kind, eligibility, winner, team0_points,
+                         team1_points)
+                     VALUES (?1, ?2, ?3, 900000, 3, ?4, 12, 'public', 'counted', 'team0', 5, 3)",
+                    params![
+                        replay_id.match_id(),
+                        replay_id.as_str(),
+                        ended_at as i64,
+                        LobbyMode::Plain(GameMode::Batteries).number(),
+                    ],
+                )
+                .unwrap();
+            let match_id = connection.last_insert_rowid();
+            connection
+                .execute(
+                    "INSERT INTO g26_match_players (match_id, account_id, clan_id, team, place,
+                         presence, rating, score, kills, deaths, assists, headshots,
+                         grenade_kills, melee_kills, batteries, captures, artefacts, shots, hits,
+                         seat, outcome, played_ms)
+                     VALUES (?1, 10, NULL, 0, 1, 'finished', 100, 200, 9, 3, 0, 0, 0, 0, 0, 0, 0,
+                         0, 0, 0, 'won', ?2)",
+                    params![match_id, played_ms],
+                )
+                .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO g26_player_totals (account_id, matches, wins, losses, score,
+                         kills, deaths, assists, headshots, grenade_kills, melee_kills,
+                         batteries, captures, artefacts, shots, hits, played_ms)
+                     VALUES (10, 1, 1, 0, 200, 9, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?1)
+                     ON CONFLICT(account_id) DO UPDATE SET
+                         matches = matches + excluded.matches, kills = kills + excluded.kills,
+                         played_ms = played_ms + excluded.played_ms",
+                    [played_ms],
+                )
+                .unwrap();
+        };
+        {
+            let connection = Connection::open(dir.db()).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE g26_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);",
+                )
+                .unwrap();
+            for earlier in &MIGRATIONS[..own] {
+                connection.execute_batch(earlier).unwrap();
+            }
+            connection
+                .execute(
+                    "INSERT INTO g26_meta (key, value) VALUES ('schema', ?1)",
+                    [own as i64],
+                )
+                .unwrap();
+            old_match(&connection, 500, 900_000);
+        }
+        let (mut repository, history) = repository(&dir);
+        assert_eq!(repository.version().unwrap(), MIGRATIONS.len() as i64);
+        let card = history.player(10).unwrap().unwrap();
+        assert_eq!((card.totals.matches, card.totals.played_ms), (1, 900_000));
+        assert_eq!(card.totals.earned, Earned::default());
+        assert_eq!(history.player_matches(10, MatchesPage::newest(1)).unwrap()[0].line.experience, None);
+
+        // A match after the step: its line says what it paid, and the totals
+        // count that with its time alone.
+        repository.record_match(&record(PUBLIC, 1000)).unwrap();
+        let card = history.player(10).unwrap().unwrap();
+        assert_eq!(card.totals.played_ms, 900_000 + 600_000);
+        let earned = Earned {
+            experience: 150,
+            played_ms: 600_000,
+        };
+        assert_eq!(card.totals.earned, earned);
+        let lines = history.player_matches(10, MatchesPage::newest(2)).unwrap();
+        let experience: Vec<Option<u32>> = lines.iter().map(|played| played.line.experience).collect();
+        assert_eq!(experience, [Some(150), None]);
+        // The day sums and the period's sums leave the old line out alike.
+        let days = history.player_days(10, 0).unwrap();
+        assert_eq!(days.len(), 1);
+        assert_eq!(days[0].1.earned, earned);
+        assert_eq!(days[0].1.played_ms, 1_500_000);
+        let since = history.totals_since(0, &|_| true).unwrap();
+        let alice = since.iter().find(|(player, _)| player.account_id == 10).unwrap();
+        assert_eq!(alice.1.earned, earned);
+        assert_eq!(history.all_time().unwrap().totals.earned.experience, 150 + 150);
+        // A server of before the step no longer writes into the tables: the
+        // backfill's step after it (26) gives a line its match's end, and a
+        // server of before refuses the newer schema (`NewerSchema`).
+    }
+
     #[test]
     fn a_database_of_before_gets_the_tables_and_keeps_its_accounts() {
         let dir = TempDir::new("upgrade");
@@ -2414,11 +2951,146 @@ mod tests {
             (100, 40)
         );
         assert_eq!(
-            history.player_matches(10, None, 1).unwrap()[0].kits.len(),
+            history.player_matches(10, MatchesPage::newest(1)).unwrap()[0].kits.len(),
             2
         );
         assert_eq!(history.favourites(10, 10).unwrap().weapons.len(), 2);
         assert_eq!(history.player_weapons(10, WeaponRanking::Kills, Order::Descending, 10).unwrap().len(), 2);
+    }
+
+    /// A match of before the history written after it (made again from its
+    /// recording) takes the next number, and is listed by its end: after
+    /// the newer ones in every list, pages and days alike. Its line may have
+    /// no rating; the matches of srp keep their numbers.
+    #[test]
+    fn matches_are_listed_by_their_end_whatever_their_number() {
+        let dir = TempDir::new("by-end");
+        let (mut repository, history) = repository(&dir);
+        repository.record_match(&record(PUBLIC, 5_000)).unwrap();
+        repository.record_match(&record(PUBLIC, 6_000)).unwrap();
+        let mut old = record(PUBLIC, 1_000);
+        old.source = Source::Recording;
+        for player in &mut old.players {
+            player.line.rating = None;
+        }
+        repository.record_match(&old).unwrap();
+        repository.record_match(&record(PUBLIC, 7_000)).unwrap();
+        // Numbers in the order of writing: 1 (5000), 2 (6000), 3 (1000), 4 (7000).
+        let ids = |list: Vec<MatchSummary>| list.iter().map(|m| m.id).collect::<Vec<_>>();
+        assert_eq!(ids(history.matches(None, 10, None).unwrap()), [4, 2, 1, 3]);
+        assert_eq!(ids(history.matches(Some(2), 10, None).unwrap()), [1, 3]);
+        assert_eq!(ids(history.matches(Some(1), 1, None).unwrap()), [3]);
+        assert_eq!(
+            ids(history.matches(Some(3), 10, None).unwrap()),
+            Vec::<u64>::new()
+        );
+        // A number of no match: past the latest one numbered under it.
+        assert_eq!(
+            ids(history.matches(Some(99), 10, None).unwrap()),
+            [4, 2, 1, 3]
+        );
+        assert_eq!(
+            ids(history.matches(None, 10, Some(7)).unwrap()),
+            [4, 2, 1, 3]
+        );
+        assert_eq!(ids(history.matches(Some(1), 10, Some(7)).unwrap()), [3]);
+        let played: Vec<(u64, Option<u16>)> = history
+            .player_matches(10, MatchesPage::newest(10))
+            .unwrap()
+            .iter()
+            .map(|played| (played.summary.id, played.line.rating))
+            .collect();
+        assert_eq!(
+            played,
+            [(4, Some(100)), (2, Some(100)), (1, Some(100)), (3, None)]
+        );
+        let paged: Vec<u64> = history
+            .player_matches(10, MatchesPage { after: 3, ..MatchesPage::newest(10) })
+            .unwrap()
+            .iter()
+            .map(|played| played.summary.id)
+            .collect();
+        assert_eq!(paged, [3]);
+        // The days of a period hold the old match by its end.
+        assert_eq!(history.player_days(10, 0).unwrap()[0].1.matches, 4);
+        assert_eq!(history.player_days(10, 2_000).unwrap()[0].1.matches, 3);
+        // When the history began, and what it holds of before.
+        let all = history.all_time().unwrap();
+        assert_eq!(
+            (all.live_since, all.recorded, all.recorded_since),
+            (Some(5_000), 1, Some(1_000))
+        );
+    }
+
+    /// The backfill's step (26) on a file of the step before: the lines keep
+    /// everything, with their match's end; the matches are srp's own.
+    #[test]
+    fn the_backfill_step_keeps_the_lines_and_gives_them_their_end() {
+        let dir = TempDir::new("backfill-step");
+        let own = MIGRATIONS
+            .iter()
+            .position(|step| *step == BACKFILL_MIGRATION)
+            .expect("the step is in the list");
+        {
+            let connection = Connection::open(dir.db()).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE g26_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);",
+                )
+                .unwrap();
+            for earlier in &MIGRATIONS[..own] {
+                connection.execute_batch(earlier).unwrap();
+            }
+            connection
+                .execute(
+                    "INSERT INTO g26_meta (key, value) VALUES ('schema', ?1)",
+                    [own as i64],
+                )
+                .unwrap();
+            connection
+                .execute_batch(
+                    "INSERT INTO g26_matches (game_match_id, replay_id, ended_at, duration_ms, map_id,
+                         game_mode, match_level, kind, eligibility, winner, team0_points, team1_points)
+                     VALUES (7, 'rec026g_20261121-000000_00000007', 4242, 900000, 3, 2, 12, 'public',
+                         'counted', 'team0', 5, 3);
+                     INSERT INTO g26_match_players (match_id, account_id, clan_id, team, place,
+                         presence, rating, score, kills, deaths, assists, headshots, grenade_kills,
+                         melee_kills, batteries, captures, artefacts, shots, hits, seat, outcome,
+                         played_ms, experience)
+                     VALUES (1, 10, NULL, 0, 1, 'finished', 123, 200, 9, 3, 1, 2, 0, 0, 0, 0, 0,
+                         50, 20, 0, 'won', 900000, 77);",
+                )
+                .unwrap();
+        }
+        let (_repository, history) = repository(&dir);
+        let connection = Connection::open(dir.db()).unwrap();
+        let (ended, rating, experience): (i64, Option<u16>, Option<u32>) = connection
+            .query_row(
+                "SELECT ended_at, rating, experience FROM g26_match_players WHERE match_id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((ended, rating, experience), (4242, Some(123), Some(77)));
+        let source: String = connection
+            .query_row("SELECT source FROM g26_matches WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(source, "live");
+        let played = history.player_matches(10, MatchesPage::newest(5)).unwrap();
+        assert_eq!((played.len(), played[0].line.kills), (1, 9));
+        // A line may now have no rating.
+        connection
+            .execute(
+                "UPDATE g26_match_players SET rating = NULL WHERE match_id = 1",
+                [],
+            )
+            .unwrap();
+        assert_eq!(
+            history.player_matches(10, MatchesPage::newest(5)).unwrap()[0].line.rating,
+            None
+        );
     }
 
     #[test]
@@ -2504,25 +3176,20 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        // By any of its numbers, the largest first.
-        let number = |by: WeaponRanking, counts: &WeaponCounts| -> f64 {
-            let ratio = |of: u64, by: u64| {
-                if by == 0 {
-                    -1.0
-                } else {
-                    of as f64 / by as f64
-                }
-            };
+        // By any of its numbers, either end first; one with nothing to
+        // divide last either way.
+        let number = |by: WeaponRanking, counts: &WeaponCounts| -> Option<f64> {
+            let ratio = |of: u64, by: u64| (by != 0).then(|| of as f64 / by as f64);
             match by {
-                WeaponRanking::Kills => counts.kills as f64,
+                WeaponRanking::Kills => Some(counts.kills as f64),
                 WeaponRanking::Kd => ratio(counts.kills, counts.deaths.max(1)),
                 WeaponRanking::KillsPerMinute => ratio(counts.kills, counts.held_ms),
                 WeaponRanking::HeadshotRate => ratio(counts.headshots, counts.kills),
                 WeaponRanking::Accuracy => ratio(counts.hits, counts.shots),
                 WeaponRanking::KillDistance => ratio(counts.kill_distance_dm, counts.kills),
-                WeaponRanking::WallKills => counts.wall_kills as f64,
-                WeaponRanking::RicochetKills => counts.ricochet_kills as f64,
-                WeaponRanking::Held => counts.held_ms as f64,
+                WeaponRanking::WallKills => Some(counts.wall_kills as f64),
+                WeaponRanking::RicochetKills => Some(counts.ricochet_kills as f64),
+                WeaponRanking::Held => Some(counts.held_ms as f64),
             }
         };
         for by in [
@@ -2536,26 +3203,19 @@ mod tests {
             WeaponRanking::RicochetKills,
             WeaponRanking::Held,
         ] {
-            let listed = history
-                .player_weapons(10, by, Order::Descending, 10)
-                .unwrap();
-            let turned = history
-                .player_weapons(10, by, Order::Ascending, 10)
-                .unwrap();
-            assert_eq!(turned.len(), listed.len());
-            assert!(
-                turned
-                    .windows(2)
-                    .all(|pair| number(by, &pair[0].counts) <= number(by, &pair[1].counts)),
-                "{by:?} from the other end: {turned:?}"
-            );
-            assert_eq!(listed.len(), 3, "{by:?}");
-            assert!(
-                listed
-                    .windows(2)
-                    .all(|pair| number(by, &pair[0].counts) >= number(by, &pair[1].counts)),
-                "{by:?}: {listed:?}"
-            );
+            let numbers = |order: Order| -> Vec<Option<f64>> {
+                history
+                    .player_weapons(10, by, order, 10)
+                    .unwrap()
+                    .iter()
+                    .map(|weapon| number(by, &weapon.counts))
+                    .collect()
+            };
+            for order in [Order::Descending, Order::Ascending] {
+                let listed = numbers(order);
+                assert_eq!(listed.len(), 3, "{by:?}");
+                assert!(in_order(&listed, order), "{by:?} {order:?}: {listed:?}");
+            }
         }
         let rows = |table: &str, account_id: u32| -> i64 {
             history
@@ -2602,7 +3262,7 @@ mod tests {
         let (summary, players) = history.game_match(1).unwrap().unwrap();
         assert_eq!(summary.eligibility, Eligibility::Short);
         assert_eq!(players.len(), 2);
-        assert_eq!(history.player_matches(10, None, 10).unwrap().len(), 1);
+        assert_eq!(history.player_matches(10, MatchesPage::newest(10)).unwrap().len(), 1);
         assert_eq!(history.account_by_name("Alice").unwrap(), Some(10));
         assert_eq!(
             history.player(10).unwrap().unwrap().totals,
@@ -2639,7 +3299,7 @@ mod tests {
             kit(0, 10, &[(0, HELMET), (7, AK), (10, PISTOL)]),
             kit(2, 4, &[(7, PISTOL)]),
         ];
-        let matches = history.player_matches(10, None, 10).unwrap();
+        let matches = history.player_matches(10, MatchesPage::newest(10)).unwrap();
         assert_eq!(matches[0].kits, alice_kits);
         assert_eq!(
             (
@@ -2754,6 +3414,7 @@ mod tests {
         for _ in 0..9 {
             repository
                 .record_match(&MatchRecord {
+                    source: Source::Live,
                     replay_id: record(PUBLIC, 100).replay_id,
                     ..played.clone()
                 })
@@ -2828,6 +3489,10 @@ mod tests {
                     hits: 80,
                 },
                 played_ms: 1_200_000,
+                earned: Earned {
+                    experience: 300,
+                    played_ms: 1_200_000,
+                },
             }
         );
         let bob = history.player(11).unwrap().unwrap();
@@ -2865,24 +3530,112 @@ mod tests {
         repository
             .record_match(&record(MatchKind::Private, 600))
             .unwrap();
-        let page: Vec<u64> = history.player_matches(10, None, 2)
+        let page: Vec<u64> = history.player_matches(10, MatchesPage::newest(2))
             .unwrap()
             .iter()
             .map(|played| played.summary.id)
             .collect();
         assert_eq!(page, [5, 4]);
-        let next: Vec<u64> = history.player_matches(10, Some(4), 2)
+        let next: Vec<u64> = history.player_matches(10, MatchesPage { after: 2, ..MatchesPage::newest(2) })
             .unwrap()
             .iter()
             .map(|played| played.summary.id)
             .collect();
         assert_eq!(next, [3, 2]);
         // A limit is 1 to 50.
-        assert_eq!(history.player_matches(10, None, 0).unwrap().len(), 1);
+        assert_eq!(history.player_matches(10, MatchesPage::newest(0)).unwrap().len(), 1);
         assert_eq!(history.matches(Some(3), 50, None).unwrap().len(), 2);
         // The clan's: Alice's matches, not Bob's alone.
         assert_eq!(history.matches(None, 50, Some(7)).unwrap().len(), 5);
         assert!(history.matches(None, 50, Some(8)).unwrap().is_empty());
+    }
+
+    /// Whether `numbers` come in `order`, the ones without a number last.
+    fn in_order(numbers: &[Option<f64>], order: Order) -> bool {
+        let known = numbers.iter().take_while(|number| number.is_some()).count();
+        numbers[known..].iter().all(Option::is_none)
+            && numbers[..known].windows(2).all(|pair| match order {
+                Order::Descending => pair[0] >= pair[1],
+                Order::Ascending => pair[0] <= pair[1],
+            })
+    }
+
+    #[test]
+    fn a_players_matches_sort_by_any_of_their_numbers() {
+        let dir = TempDir::new("match-sorts");
+        let (mut repository, history) = repository(&dir);
+        // (place, score, kills, deaths, assists, headshots, shots, hits, rating)
+        let lines = [
+            (1, 300, 14, 6, 1, 2, 100, 40, Some(100)),
+            (3, 120, 0, 9, 4, 0, 0, 0, None),
+            (2, 210, 5, 2, 0, 5, 60, 30, Some(120)),
+            (5, 80, 2, 0, 2, 1, 30, 3, Some(90)),
+        ];
+        for (at, (place, score, kills, deaths, assists, headshots, shots, hits, rating)) in
+            lines.into_iter().enumerate()
+        {
+            let mut record = record(PUBLIC, 100 * (at as u64 + 1));
+            record.info.match_level = 10 + (at as u16 * 7) % 4;
+            let line = &mut record.players[0].line;
+            (line.place, line.score, line.kills, line.deaths, line.rating) =
+                (place, score, kills, deaths, rating);
+            (line.counters.assists, line.counters.headshots) = (assists, headshots);
+            (line.counters.shots, line.counters.hits) = (shots, hits);
+            repository.record_match(&record).unwrap();
+        }
+        repository
+            .record_match(&record(MatchKind::Private, 900))
+            .unwrap();
+        let ratio = |of: u64, by: u64| (by != 0).then(|| of as f64 / by as f64);
+        let number = |by: MatchRanking, played: &PlayerMatch| -> Option<f64> {
+            let line = &played.line;
+            match by {
+                MatchRanking::Ended => Some(played.summary.info.ended_at as f64),
+                MatchRanking::Level => Some(played.summary.info.match_level as f64),
+                MatchRanking::Place => Some(line.place as f64),
+                MatchRanking::Score => Some(line.score as f64),
+                MatchRanking::Kills => Some(line.kills as f64),
+                MatchRanking::Deaths => Some(line.deaths as f64),
+                MatchRanking::Kd => ratio(line.kills, line.deaths.max(1)),
+                MatchRanking::Accuracy => ratio(line.counters.hits, line.counters.shots),
+                MatchRanking::Assists => Some(line.counters.assists as f64),
+                MatchRanking::HeadshotRate => ratio(line.counters.headshots, line.kills),
+                MatchRanking::Rating => line.rating.map(f64::from),
+            }
+        };
+        for by in [
+            MatchRanking::Ended,
+            MatchRanking::Level,
+            MatchRanking::Place,
+            MatchRanking::Score,
+            MatchRanking::Kills,
+            MatchRanking::Deaths,
+            MatchRanking::Kd,
+            MatchRanking::Accuracy,
+            MatchRanking::Assists,
+            MatchRanking::HeadshotRate,
+            MatchRanking::Rating,
+        ] {
+            for order in [Order::Descending, Order::Ascending] {
+                let page = |after, limit| {
+                    history
+                        .player_matches(10, MatchesPage { by, order, after, limit })
+                        .unwrap()
+                };
+                let all = page(0, 10);
+                let numbers: Vec<Option<f64>> = all.iter().map(|played| number(by, played)).collect();
+                assert_eq!(numbers.len(), 4, "{by:?}");
+                assert!(in_order(&numbers, order), "{by:?} {order:?}: {numbers:?}");
+                // Its pages follow one another in the same order.
+                let pages: Vec<u64> = [page(0, 3), page(3, 3)]
+                    .iter()
+                    .flatten()
+                    .map(|played| played.summary.id)
+                    .collect();
+                let ids: Vec<u64> = all.iter().map(|played| played.summary.id).collect();
+                assert_eq!(pages, ids, "{by:?} {order:?}");
+            }
+        }
     }
 
     #[test]
@@ -2983,6 +3736,90 @@ mod tests {
             (6, 60, 60)
         );
         assert_eq!(all.totals.played_ms, 6 * 600_000);
+    }
+
+    /// The maps and modes views' sums: the counted public matches of the
+    /// window by map, mode and winner, and by mode and step; kept until a
+    /// match is written, of any kind.
+    #[test]
+    fn plays_add_up_the_counted_matches_by_map_mode_winner_and_step() {
+        let dir = TempDir::new("plays");
+        let (mut repository, history) = repository(&dir);
+        let tdm = LobbyMode::Plain(GameMode::TeamDeathmatch);
+        let batteries = LobbyMode::Plain(GameMode::Batteries);
+        let played = |kind, at, map, mode, winner, minutes: u32| {
+            let mut record = record(kind, at);
+            record.info.map_id = MapId::new(map);
+            record.info.mode = mode;
+            record.info.winner = winner;
+            record.info.duration_ms = minutes * 60_000;
+            record
+        };
+        for record in [
+            played(PUBLIC, 100, 3, batteries, Winner::FirstTeam, 10),
+            played(PUBLIC, 1_000, 3, batteries, Winner::FirstTeam, 12),
+            played(PUBLIC, 1_100, 3, batteries, Winner::Draw, 15),
+            played(PUBLIC, 1_200, 7, tdm, Winner::SecondTeam, 9),
+            played(PUBLIC, 2_100, 7, tdm, Winner::FirstTeam, 11),
+            // None counts.
+            played(MatchKind::Public(Eligibility::Short), 1_300, 3, batteries, Winner::SecondTeam, 4),
+            played(MatchKind::Private, 1_400, 3, batteries, Winner::SecondTeam, 10),
+            played(MatchKind::VsBots, 1_500, 7, tdm, Winner::SecondTeam, 10),
+        ] {
+            repository.record_match(&record).unwrap();
+        }
+        let window = PlayWindow {
+            since: 1_000,
+            steps_from: 1_000,
+            step: 1_000,
+        };
+        let plays = history.plays(window).unwrap();
+        let mut sums: Vec<_> = plays
+            .played
+            .iter()
+            .map(|played| (played.map_id.get(), played.mode.number(), played.winner, played.matches, played.duration_ms))
+            .collect();
+        sums.sort_by_key(|&(map, mode, winner, ..)| (map, mode, winner.as_str()));
+        assert_eq!(
+            sums,
+            [
+                (3, batteries.number(), Winner::Draw, 1, 15 * 60_000),
+                (3, batteries.number(), Winner::FirstTeam, 1, 12 * 60_000),
+                (7, tdm.number(), Winner::FirstTeam, 1, 11 * 60_000),
+                (7, tdm.number(), Winner::SecondTeam, 1, 9 * 60_000),
+            ]
+        );
+        let mut steps: Vec<_> = plays
+            .steps
+            .iter()
+            .map(|step| (step.mode.number(), step.step, step.matches))
+            .collect();
+        steps.sort_unstable();
+        let mut expected = vec![(batteries.number(), 0, 2), (tdm.number(), 0, 1), (tdm.number(), 1, 1)];
+        expected.sort_unstable();
+        assert_eq!(steps, expected);
+        // All time: the first match too.
+        let all = history
+            .plays(PlayWindow { since: 0, ..window })
+            .unwrap();
+        assert_eq!(all.played.iter().map(|played| played.matches).sum::<u64>(), 5);
+        // Kept: the same sums until a match is written, then read again.
+        assert!(std::sync::Arc::ptr_eq(&plays, &history.plays(window).unwrap()));
+        repository
+            .record_match(&played(MatchKind::Private, 3_000, 3, batteries, Winner::FirstTeam, 10))
+            .unwrap();
+        let again = history.plays(window).unwrap();
+        assert!(!std::sync::Arc::ptr_eq(&plays, &again));
+        assert_eq!(*again, *plays, "a private match counts in none");
+        repository
+            .record_match(&played(PUBLIC, 3_100, 7, tdm, Winner::Draw, 10))
+            .unwrap();
+        let more = history.plays(window).unwrap();
+        assert_eq!(more.played.iter().map(|played| played.matches).sum::<u64>(), 5);
+        assert!(more.steps.contains(&ModeStep { mode: KeptMode::Known(tdm), step: 2, matches: 1 }));
+        assert_eq!(KeptMode::of_number(tdm.number()), KeptMode::Known(tdm));
+        assert_eq!(KeptMode::of_number(200), KeptMode::Unknown(200), "a mode srp no longer plays");
+        assert_eq!(KeptMode::Unknown(200).number(), 200);
     }
 
     #[test]
@@ -3165,6 +4002,7 @@ mod tests {
             ),
             // Not public: never counted.
             MatchRecord {
+                source: Source::Live,
                 kind: MatchKind::Private,
                 ..with(Winner::FirstTeam, vec![of_clan(10, line(0, 1, 999, 99, 0))])
             },
@@ -3194,6 +4032,10 @@ mod tests {
                     hits: 320,
                 },
                 played_ms: 4_800_000,
+                earned: Earned {
+                    experience: 8 * 150,
+                    played_ms: 4_800_000,
+                },
             }
         );
         // The list of clans and the clan's matches agree with the card.
@@ -3250,16 +4092,29 @@ mod tests {
                 .unwrap();
             rows.join("; ")
         };
+        // A player's matches by their end: off its index, unsorted; by
+        // another number: its own lines alone, sorted.
+        for order in [Order::Descending, Order::Ascending] {
+            let plan = plan_of(&dir, &player_matches_query(MatchRanking::Ended, order), params![1, 5, 0]);
+            assert!(plan.contains("g26_match_players_by_account (account_id=?)"), "{plan}");
+            assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+            let plan = plan_of(&dir, &player_matches_query(MatchRanking::HeadshotRate, order), params![1, 5, 0]);
+            assert!(plan.contains("g26_match_players_by_account (account_id=?)"), "{plan}");
+            assert!(plan.contains("SEARCH m USING INTEGER PRIMARY KEY"), "{plan}");
+        }
         for (sql, index) in [
             (
-                "SELECT * FROM g26_match_players p WHERE p.account_id = 1 AND p.match_id < 9
-                 ORDER BY p.match_id DESC LIMIT 5",
-                "g26_match_players_by_account",
+                "SELECT id FROM g26_matches m WHERE m.kind = 'public'
+                   AND (m.ended_at, m.id) < (9, 9)
+                 ORDER BY m.ended_at DESC, m.id DESC LIMIT 5",
+                "g26_matches_public",
             ),
             (
-                "SELECT id FROM g26_matches m WHERE m.kind = 'public' AND m.id < 9
-                 ORDER BY m.id DESC LIMIT 5",
-                "",
+                "SELECT p.match_id FROM g26_match_players p JOIN g26_matches m ON m.id = p.match_id
+                 WHERE p.clan_id = 7 AND (p.ended_at, p.match_id) < (9, 9) AND m.kind = 'public'
+                 GROUP BY p.ended_at, p.match_id
+                 ORDER BY p.ended_at DESC, p.match_id DESC LIMIT 5",
+                "g26_match_players_by_clan",
             ),
             (
                 "SELECT * FROM g26_player_totals t ORDER BY t.kills DESC LIMIT 5",
@@ -3284,6 +4139,18 @@ mod tests {
             assert!(!plan.contains("TEMP B-TREE"), "{sql}: {plan}");
             assert!(plan.contains(index), "{sql}: {plan}");
         }
+        // A player's days read its lines of the period alone, by their end
+        // (their sums by day need a sort: 90 days at most).
+        let days = plan(
+            "SELECT date(m.ended_at, 'unixepoch') AS day, COUNT(*)
+             FROM g26_match_players p JOIN g26_matches m ON m.id = p.match_id
+             WHERE p.account_id = 1 AND p.ended_at >= 5 AND m.eligibility = 'counted'
+             GROUP BY day",
+        );
+        assert!(
+            days.contains("g26_match_players_by_account (account_id=? AND ended_at>?)"),
+            "{days}"
+        );
     }
 
     #[test]

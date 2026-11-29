@@ -35,6 +35,8 @@ engine_unpack_decal_value	0x263d00	ESP+4:out ESP+8:low ESP+12:high	void *engine_
 engine_decal_value	0x264a10	ESI:lobby_character	unsigned long long engine_decal_value(void *character)	thunk	
 engine_mouse_ray	0x26d130	ESI:menu EDI:direction ESP+4:eye	void engine_mouse_ray(void *menu, float *direction, float *eye)	thunk	
 engine_accept_decal_edit	0x263950	ESI:lobby_character ESP+4:host ESP+8:decal	void engine_accept_decal_edit(void *character, unsigned int host, unsigned int decal)	thunk	
+engine_send_apply_decal	0x270950	ESP+4:lobby_client ESP+8:kit ESP+12:host ESP+16:cosmetic ESP+20:low ESP+24:high	void engine_send_apply_decal(struct lobby_client *client, unsigned int kit, unsigned int host, unsigned int cosmetic, unsigned int low, unsigned int high)	thunk	
+engine_copy_account_items	0x270320	ESI:lobby_client	void engine_copy_account_items(struct lobby_client *client)	thunk	
 engine_cc_bool	0x01ddb0	EAX:object ESP+4:name ESP+8:value ESP+12:saved ESP+16:kind	void engine_cc_bool(struct cc_bool *object, const char *name, unsigned char *value, unsigned int saved, unsigned int kind)	thunk	
 engine_binded_action	0x207d50	EAX:binder EDI:kinds ESI:key ESP+4:toggle	unsigned int engine_binded_action(const struct key_binder *binder, unsigned int kinds, unsigned int key, unsigned int *toggle)	thunk	
 engine_action_present	0x242460	ESP+4:receiver ESP+8:identifier ESP+12:state	unsigned char engine_action_present(struct player_input_handler *handler, unsigned int action, unsigned int *state)	stdcall	handler: InputHandler, action: Action, state: Out<u32> -> bool
@@ -161,6 +163,10 @@ engine_virtual_protect	0x870200	-	unsigned int engine_virtual_protect(void *addr
 engine_virtual_free	0x870160	-	unsigned int engine_virtual_free(void *address, unsigned int size, unsigned int type)	import	
 engine_switch_to_thread	0x870120	-	unsigned int engine_switch_to_thread(void)	import	
 engine_sleep	0x87011c	-	void engine_sleep(unsigned int milliseconds)	import	
+engine_wait_for_single_object	0x8700a8	-	unsigned int engine_wait_for_single_object(void *handle, unsigned int milliseconds)	import	
+engine_set_waitable_timer	0x8700c8	-	unsigned int engine_set_waitable_timer(void *timer, const unsigned int *due, unsigned int period, void *routine, void *argument, unsigned int resume)	import	
+engine_create_waitable_timer_ex_w	-	-	void *engine_create_waitable_timer_ex_w(const void *attributes, const unsigned short *name, unsigned int flags, unsigned int access)	dynamic	
+engine_time_begin_period	-	-	unsigned int engine_time_begin_period(unsigned int period)	dynamic	
 engine_flush_instruction_cache	-	-	unsigned int engine_flush_instruction_cache(void *process, const void *address, unsigned int size)	dynamic	
 engine_get_async_key_state	-	-	unsigned int engine_get_async_key_state(unsigned int key)	dynamic	
 engine_move_file_ex_a	-	-	unsigned int engine_move_file_ex_a(const char *from, const char *to, unsigned int flags)	dynamic	
@@ -228,6 +234,9 @@ engine_key_text	0x3b92d0	ECX:keyboard ESP+4:key ESP+8:WCHAR	unsigned char engine
 engine_activate_keyboard_layout	0xaeff20	-	unsigned int engine_activate_keyboard_layout(unsigned int layout, unsigned int flags)	import	
 engine_get_window_long_a	0xaefe8c	-	unsigned int engine_get_window_long_a(void *window, unsigned int index)	import	
 engine_set_window_long_a	0xaeff44	-	unsigned int engine_set_window_long_a(void *window, unsigned int index, unsigned int value)	import	
+engine_co_initialize_ex	0xaf0068	-	unsigned int engine_co_initialize_ex(void *reserved, unsigned int flags)	import	
+engine_taskbar_hr_init	ITaskbarList2+0xc	-	unsigned int engine_taskbar_hr_init(void *taskbar)	com	
+engine_taskbar_mark_fullscreen_window	ITaskbarList2+0x20	-	unsigned int engine_taskbar_mark_fullscreen_window(void *taskbar, void *window, unsigned int fullscreen)	com	
 engine_get_module_handle_a	0x87003c	-	void *engine_get_module_handle_a(const char *name)	import	
 engine_backend_reset	0x11b740	EDI:receiver	void engine_backend_reset(struct backend *backend)	thunk	
 engine_match_packet_begin	survarium::match_client+0x18	ECX:client ESP+4:id	struct match_packet *engine_match_packet_begin(struct match_options_holder *client, unsigned int id)	virtual
@@ -250,6 +259,8 @@ engine_usable_transform	survarium::usable_object+0x44	ECX:usable ESP+4:matrix	vo
 engine_mt_free	0x0eb5b0	ECX:allocator ESP+4:block ESP+8:function ESP+12:file ESP+16:line	void engine_mt_free(struct pthreads3_allocator *allocator, void *block, const char *function, const char *file, unsigned int line)	thiscall	
 engine_discard_playing_order	0x2717e0	ESP+4:lobby ESP+8:left	void engine_discard_playing_order(struct lobby_client *client, unsigned int left)	stdcall	
 engine_finish_key_binding	0x2015a0	EDI:options	void engine_finish_key_binding(struct game_options *options)	thunk	
+engine_process_key_input	0x2010e0	EDX:key ESP+4:menu	unsigned char engine_process_key_input(unsigned int key, struct game_options *menu)	thunk	
+engine_assign_binding	0x2013a0	EAX:name ESP+4:options ESP+8:action	unsigned char engine_assign_binding(const char *name, struct game_options *options, unsigned int action)	thunk	
 engine_sin	0x038ff0	ESP+4:angle	float engine_sin(float angle)	cdecl	angle: f32 -> f32
 engine_cos	0x039000	ESP+4:angle	float engine_cos(float angle)	cdecl	angle: f32 -> f32
 engine_atan2	0x079c40	ESP+4:y ESP+8:x	float engine_atan2(float y, float x)	cdecl	y: f32, x: f32 -> f32
@@ -351,3 +362,53 @@ engine_hunt_rule_base	0x313900	EAX:this ESP+4:game_match_rule_type	struct hunt_r
 engine_player_remove	0x1f2870	ECX:player ESP+4:flag	void engine_player_remove(struct player *player, unsigned int flag)	thiscall	
 engine_spawn_player	0x316da0	ECX:rule ESP+4:place ESP+8:point ESP+12:time	void engine_spawn_player(struct player_respawn_rule_base *rule, unsigned int place, const unsigned int *point, unsigned int time)	thiscall	
 engine_set_hud_icon_type	0x23bea0	ESP+4:ui ESP+8:id ESP+12:type	void engine_set_hud_icon_type(struct game_world_ui *ui, unsigned int id, unsigned int type)	thunk	
+engine_reload_event	0x30db60	ECX:state ESP+4:parameters	unsigned int engine_reload_event(struct animation_end_aware_state *state, struct animation_callback_params *params)	thiscall	state: ReloadEventState, params: AnimationEvent -> u32
+engine_reload_commit	0x310e40	ECX:state ESP+4:unused ESP+8:done	void engine_reload_commit(struct animation_end_aware_state *state, unsigned char *unused, unsigned char *done)	thiscall	
+engine_subscribe_event_channel	0x391c40	ESI:channels ESP+4:name ESP+8:functor ESP+12:subscriber ESP+16:resource ESP+20:flag	void engine_subscribe_event_channel(struct event_channels *channels, const char *name, const struct event_functor *functor, const void *subscriber, const unsigned int *resource, unsigned int flag)	thunk	
+engine_unsubscribe_event_channel	0x3921a0	EAX:name ESP+4:channels ESP+8:subscriber	void engine_unsubscribe_event_channel(const char *name, struct event_channels *channels, const void *subscriber)	thunk	
+engine_hud_texts	0x2346e0	ESP+4:hud	void engine_hud_texts(struct game_world_ui *ui)	stdcall	
+engine_lobby_texts	0x286260	ESP+4:lobby	void engine_lobby_texts(struct lobby_menu *menu)	stdcall	
+engine_context_om_set_depth_stencil_state	ID3D11DeviceContext+0x90	-	void engine_context_om_set_depth_stencil_state(struct immediate_context *context, struct depth_stencil_state *state, unsigned int reference)	com	
+engine_filter_set_cache_results	0x5298c0	ECX:primitive ESP+4:state ESP+8:results ESP+12:count	void engine_filter_set_cache_results(struct filter_primitive *primitive, unsigned int state, const void *results, unsigned int count)	thiscall	
+engine_ambient_clear_surfaces	0x180820	ECX:receiver	void engine_ambient_clear_surfaces(struct stage_ambient_lighting *stage)	thunk	
+engine_create_thread	-	-	void *engine_create_thread(void *security, unsigned int stack_size, const void *entry, void *param, unsigned int flags, unsigned int *id)	dynamic
+engine_set_windows_hook_ex_w	-	-	void *engine_set_windows_hook_ex_w(unsigned int kind, const void *entry, void *module, unsigned int thread)	dynamic
+engine_unhook_windows_hook_ex	-	-	unsigned int engine_unhook_windows_hook_ex(void *hook)	dynamic
+engine_call_next_hook_ex	-	-	unsigned int engine_call_next_hook_ex(void *hook, unsigned int code, unsigned int message, const void *data)	dynamic
+engine_msg_wait_for_multiple_objects_ex	-	-	unsigned int engine_msg_wait_for_multiple_objects_ex(unsigned int count, const void *handles, unsigned int timeout, unsigned int mask, unsigned int flags)	dynamic
+engine_peek_message_w	-	-	unsigned int engine_peek_message_w(void *msg, void *window, unsigned int first, unsigned int last, unsigned int remove)	dynamic
+engine_reg_open_key_ex_w	-	-	unsigned int engine_reg_open_key_ex_w(void *key, const unsigned short *path, unsigned int options, unsigned int access, void **result)	dynamic
+engine_reg_create_key_ex_w	-	-	unsigned int engine_reg_create_key_ex_w(void *key, const unsigned short *path, unsigned int reserved, unsigned short *kind, unsigned int options, unsigned int access, void *security, void **result, unsigned int *disposition)	dynamic
+engine_reg_query_value_ex_w	-	-	unsigned int engine_reg_query_value_ex_w(void *key, const unsigned short *name, unsigned int *reserved, unsigned int *kind, unsigned char *data, unsigned int *size)	dynamic
+engine_reg_set_value_ex_w	-	-	unsigned int engine_reg_set_value_ex_w(void *key, const unsigned short *name, unsigned int reserved, unsigned int kind, const unsigned char *data, unsigned int size)	dynamic
+engine_reg_close_key	-	-	unsigned int engine_reg_close_key(void *key)	dynamic
+engine_rtl_gen_random	-	-	unsigned char engine_rtl_gen_random(void *buffer, unsigned int size)	dynamic
+engine_get_system_firmware_table	-	-	unsigned int engine_get_system_firmware_table(unsigned int provider, unsigned int id, void *buffer, unsigned int size)	dynamic
+engine_get_volume_information_w	-	-	unsigned int engine_get_volume_information_w(const unsigned short *root, unsigned short *name, unsigned int name_size, unsigned int *serial, unsigned int *component, unsigned int *flags, unsigned short *system, unsigned int system_size)	dynamic
+engine_get_adapters_addresses	-	-	unsigned int engine_get_adapters_addresses(unsigned int family, unsigned int flags, void *reserved, void *addresses, unsigned int *size)	dynamic
+engine_get_active_processor_count	-	-	unsigned int engine_get_active_processor_count(unsigned int group)	dynamic
+engine_enum_display_devices_w	-	-	unsigned int engine_enum_display_devices_w(const unsigned short *device, unsigned int index, void *info, unsigned int flags)	dynamic
+engine_enum_display_settings_w	-	-	unsigned int engine_enum_display_settings_w(const unsigned short *device, unsigned int mode, void *settings)	dynamic
+engine_get_user_default_ui_language	-	-	unsigned short engine_get_user_default_ui_language(void)	dynamic
+engine_get_user_default_locale_name	-	-	unsigned int engine_get_user_default_locale_name(unsigned short *name, unsigned int size)	dynamic
+engine_get_keyboard_layout_list	-	-	unsigned int engine_get_keyboard_layout_list(unsigned int count, void **layouts)	dynamic
+engine_get_dynamic_time_zone_information	-	-	unsigned int engine_get_dynamic_time_zone_information(void *information)	dynamic
+engine_rtl_get_version	-	-	unsigned int engine_rtl_get_version(void *information)	dynamic
+engine_load_library_ex_w	-	-	void *engine_load_library_ex_w(const unsigned short *name, void *file, unsigned int flags)	dynamic
+engine_tree_insert	0x039e30	ECX:tree ESP+4:object ESP+8:transform	void engine_tree_insert(struct loose_oct_tree *tree, struct tree_object *object, const float *transform)	thiscall	tree: OctTree, object: TreeObject, transform: TreeTransform ->
+engine_tree_erase	0x03a1b0	ECX:tree ESP+4:object	void engine_tree_erase(struct loose_oct_tree *tree, struct tree_object *object)	thiscall	tree: OctTree, object: TreeObject ->
+engine_tree_move	0x03a1c0	ECX:tree ESP+4:object ESP+8:transform	void engine_tree_move(struct loose_oct_tree *tree, struct tree_object *object, const float *transform)	thiscall	tree: OctTree, object: TreeObject, transform: TreeTransform ->
+engine_tree_cuboid_objects	0x03a360	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:results	unsigned char engine_tree_cuboid_objects(struct loose_oct_tree *tree, unsigned int mask, struct cuboid *cuboid, struct tree_results *results)	thiscall	tree: OctTree, mask: u32, cuboid: TreeCuboid, results: TreeResults -> bool
+engine_tree_cuboid_callback	0x03a400	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:callback	unsigned char engine_tree_cuboid_callback(struct loose_oct_tree *tree, unsigned int mask, struct cuboid *cuboid, struct tree_callback *callback)	thiscall	tree: OctTree, mask: u32, cuboid: TreeCuboid, callback: TreeCallback -> bool
+engine_tree_unmove_all	0x0396c0	ECX:tree	void engine_tree_unmove_all(struct loose_oct_tree *tree)	thiscall	tree: OctTree ->
+engine_set_viewports	0x11c080	ESI:viewport ESP+4:backend	void engine_set_viewports(const float *viewport, struct backend *backend)	thunk	
+engine_tree_destroy	0x039420	ECX:tree ESP+4:flags	unsigned int engine_tree_destroy(struct loose_oct_tree *tree, unsigned int flags)	thiscall	tree: OctTree, flags: u32 -> u32
+engine_tree_results_push	0x03c4e0	ESI:vector ESP+4:value	void engine_tree_results_push(struct tree_results *vector, const unsigned int *value)	thunk	
+engine_tree_callback_call	0x10e2a0	EAX:function ESP+4:object	void engine_tree_callback_call(struct tree_callback *function, struct tree_object *object)	thunk	
+engine_multiply_affine	0x0ee700	EDX:first ECX:second ESP+4:out	float *engine_multiply_affine(const float *first, const float *second, float *out)	thunk	
+engine_mul4x4	0x0eea10	EDX:left ECX:right ESP+4:out	float *engine_mul4x4(const float *left, const float *right, float *out)	thunk	
+engine_try_invert	0x0ee040	EAX:source ESP+4:result	unsigned char engine_try_invert(const float *source, float *result)	thunk	
+engine_clear_quick_slot	0x23a380	ESI:ui ESP+4:cell	void engine_clear_quick_slot(struct game_world_ui *ui, unsigned int cell)	thunk
+engine_texture_pool_add	0x3d3010	EAX:key ESP+4:pool ESP+8:occupied ESP+12:texture	void *engine_texture_pool_add(const void *key, struct texture_pool *pool, unsigned int occupied, unsigned int no_texture)	thunk	
+engine_action_push	0x242580	ECX:ring EDX:event	void engine_action_push(struct action_ring *ring, const unsigned int *event)	thunk	
+engine_dependent_actions	0x240170	ESP+4:receiver ESP+8:mapped ESP+12:state	void engine_dependent_actions(struct player_input_handler *handler, unsigned int action, unsigned int state)	stdcall	

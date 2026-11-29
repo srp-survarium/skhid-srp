@@ -23,8 +23,9 @@ spec.loader.exec_module(probe_light)
 
 # The prefixes a fixture model has: stock, and the ports' own copies of the models (a port imports a
 # model under its namespace where its materials or settings differ from players'; the London ports'
-# lamps are such copies, the same meshes).
-PORT_PREFIXES = ('', 'ported/v011e/', 'ported/v021d/', 'ported/v032a/', 'ported/v044a/')
+# lamps are such copies, the same meshes, and the 0.69d ports' (v069d_<map>/)).
+PORT_PREFIXES = ('', 'ported/v011e/', 'ported/v021d/', 'ported/v032a/', 'ported/v044a/', 'v069d_rudnya/', 'v069d_vostok/',
+                 'v069d_cologne/')
 # The London ports' fixtures, beside the stock ones the older ports never had.
 LONDON_PREFIXES = ('ported/v032a/', 'ported/v044a/')
 BASE_REPLACEMENTS = {
@@ -74,6 +75,72 @@ GLASS = TUBE_GLASS | LANTERN_GLASS
 # with glass; on its own it is scenery.
 HOUSINGS = {prefix + 'props/light/lamp_midle_04' for prefix in ('',) + LONDON_PREFIXES} | {glass.removesuffix('_glass_emit') for glass in LANTERN_GLASS}
 PARTS = REPLACEMENTS.keys() | GLASS | HOUSINGS
+# Glass that is no lamp: School's vodka bottles, each a fixture of its own
+# with its one intact visual (make_bottles.py), outside the lamp rule above,
+# which would merge bottles lying side by side into one fixture.
+BOTTLES = {prefix + 'props/kitchen/bottle_vodka' for prefix in PORT_PREFIXES}
+# A broken bottle's shards (scripts/bottle-shards, pack bottle-shards@1): the
+# loose pieces of its row, kind 'shard', placed as the bottle but at each
+# one's centre. School's bottles (stock and the v0.21 port) have them.
+SHARDS = 8
+# The most loose pieces a project's table may have: the client's MAX_PIECES
+# and its registry's MAX_LOOSE (lamps/model.rs, vostok/project.rs), past
+# which it refuses the map at its load; and the most objects it binds
+# (MAX_BINDINGS: each visual, loose piece, light, ambient light, particle and
+# probe of every row).
+MAX_PIECES = 384
+MAX_BINDINGS = 1024
+BOTTLE_SHARDS = {prefix + 'props/kitchen/bottle_vodka':
+                 [prefix + f'props/kitchen/srp_bottle_vodka_shard{k}' for k in range(SHARDS)]
+                 for prefix in ('', 'ported/v021d/')}
+# Figures with a loose piece (scripts/skeleton-cap): the sitting skeleton and
+# its cap. A figure's row is its piece's (its bounds, what a shot or a blast
+# must reach); its broken model is the figure without the piece, placed as
+# it; the piece (the row's `loose`) is a model of its own, placed as the
+# figure but at the piece's centre, inside the row's bounds. Not in PARTS:
+# the lamp rule never makes a fixture of them. A table of figures says
+# leftover 'body' (the client marks the figure's collision once broken),
+# one of lamps leaves it out (their glass's stays: never marked).
+FIGURE_FOLDERS = ('character/human/static/remains/', 'ported/v021d/character/human/static/remains/',
+                  'v069d_rudnya/character/human/static/remains/', 'ported/v011e/character/human/remains/',
+                  'ported/v032a/character/human/static/remains/', 'ported/v044a/character/human/static/remains/')
+FIGURES = {folder + 'skeleton_sitting1': (folder + 'srp_skeleton_sitting1_bare', folder + 'srp_skeleton_sitting1_cap')
+           for folder in FIGURE_FOLDERS}
+
+
+def _pack(name, path):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# Later lists' fixtures (breakable-lamps/fixtures.py): the kitchen things a
+# shot throws whole (kitchen-ware-1: the loose copy, kind 'ware') or breaks
+# (its shards, kind 'shard'), Vector's capsules (lab-capsule-glass-1: the
+# frame without its glass while broken, the glass's shards, kind
+# 'pane_shard'), Vector's jars (lab-jars-1: each jar of a rack drawn alone,
+# its stump while broken, its shards, kind 'pane_shard'), Vector's windows (vector-windows-1: each
+# bay of its building's glass drawn alone, what its frame keeps while broken,
+# no pieces) and School's bells (school-bells-1: rows of reaction 'ring',
+# nothing drawn).
+_ware = _pack('kitchen_ware_pack', 'kitchen-ware/make_pack.py')
+_capsule = _pack('lab_capsule_pack', 'lab-capsule/make_pack.py')
+_jars = _pack('lab_jars_pack', 'lab-jars/make_pack.py')
+_windows = _pack('vector_windows_pack', 'vector-windows/make_pack.py')
+WARE_LOOSE = {name: _ware.loose_name(name) for name in _ware.WARE}
+CERAMIC_SHARDS = {name: _ware.shard_names(name) for name in _ware.CERAMIC}
+# a figure's scale its pieces are cut at (they are placed unscaled)
+PIECE_SCALE = dict(_ware.SCALE)
+CAPSULES = {g.model: (g.broken, g.shard_names) for g in _capsule.GLASSES}
+JARS = dict(zip(_jars.jar_names(), _jars.broken_names()))
+JAR_SHARDS = {jar: _jars.shard_names(k) for k, jar in enumerate(_jars.jar_names())}
+# the bays a building's glass has (Vector's 23), and more
+PANES = {_windows.pane_name(k): _windows.broken_name(k) for k in range(64)}
+BELLS = ('props/electric/bell_school', 'ported/v021d/props/electric/bell_school')
+# A bell's collision object: a port that merged the bell's visual into a cluster keeps it at the bell
+# (School (v0.69): three of its four; scripts/school-bells/make_edits.py bells_of).
+BELL_SOLIDS = tuple(f'resources/models/{name}.model/collision' for name in BELLS)
 # Fluorescent glass: a model's tubes are its glass, not its housing or frame.
 # The local height of the tubes' axis in the models that hold them (the
 # triangles make_pack.py drops: lamp_midle_0N y -0.099..-0.055, lamp_big_01
@@ -148,8 +215,23 @@ def glass_line(group, bounds):
     return tuple([sum(line[i][k] for line in same) / len(same) for k in range(3)] for i in (0, 1))
 
 
+def named(v):
+    """A render visual as the rules read it: by `visual_name`. A 0.69d port's entries name their
+    model by `lib_name` alone (the game draws it); they are read by it and selected by it."""
+    return v if 'visual_name' in v else dict(v, visual_name=v.get('lib_name'), by_lib_name=True)
+
+
+def name_key(v):
+    return 'lib_name' if v.get('by_lib_name') else 'visual_name'
+
+
+def as_model(v, model):
+    """`v` naming `model` the way its entry names one."""
+    return dict(v, visual_name=model, lib_name=model) if v.get('by_lib_name') else dict(v, visual_name=model)
+
+
 def selector(v):
-    return {key: v[key] for key in ('visual_name', 'position', 'rotation', 'scale')}
+    return {key: v[key] for key in (name_key(v), 'position', 'rotation', 'scale')}
 
 
 def is_red(colour):
@@ -201,7 +283,7 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
     level's day split for its other weathers (main authors a level's day projects first)."""
     root = tree(data)
     carried = root.get('srp_lamps')
-    visuals = root.get('render_visuals', [])
+    visuals = [named(v) for v in root.get('render_visuals', [])]
     components = [(i, v) for i, v in enumerate(visuals) if v.get('visual_name') in PARTS]
     # Overlapping bulb/cover meshes form one fixture (level_06). A shot
     # through its cover must extinguish the bulb inside it as well.
@@ -314,15 +396,17 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
             continue
         match = selector(v)
         replacement = REPLACEMENTS[v['visual_name']]
-        broken_key = json.dumps(dict(match, visual_name=replacement), sort_keys=True)
+        broken = selector(as_model(v, replacement))
+        broken_key = json.dumps(broken, sort_keys=True)
         if broken_key in added:
             continue
         added.add(broken_key)
         if carried is not None and any(all(k in f and c.same(f[k], val) for k, val in
-                                           dict(match, visual_name=replacement).items()) for f in visuals):
+                                           broken.items()) for f in visuals):
             continue
         edit = {'files': path, 'list': 'render_visuals', 'after': match, 'like': match,
-                'values': {'visual_name': replacement, 'lib_name': replacement}}
+                'values': {'lib_name': replacement} if v.get('by_lib_name') else
+                          {'visual_name': replacement, 'lib_name': replacement}}
         assert c.add_entry(result, edit['list'], match, match, edit['values']) is not None
         additions.append(edit)
     final_visuals = tree(result)['render_visuals']
@@ -343,7 +427,7 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
             vs[f'intact{j}'] = {'index': index(v), 'state': 0}
             if v['visual_name'] in GLASS:
                 continue
-            broken_index = index(dict(v, visual_name=REPLACEMENTS[v['visual_name']]))
+            broken_index = index(as_model(v, REPLACEMENTS[v['visual_name']]))
             if broken_index not in broken_indices:
                 vs[f'broken{j}'] = {'index': broken_index, 'state': 1}
                 broken_indices.add(broken_index)
@@ -374,11 +458,20 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
                                    'replaces': carried is not None}
 
 
+def model_name(v):
+    """A render visual's model: its visual_name, or (the v0.69 ports' maps
+    have none) its lib_name."""
+    return v.get('visual_name', v.get('lib_name', ''))
+
+
 def check_built(path, data):
     """Problems of a built client_project's srp_lamps against the file itself:
     each visual index names its role's model (intact: a breakable lamp inside
-    its row's bounds; broken: that lamp's broken model, placed as it; cone: a
-    light shaft), each light position is exactly one light of the map, each
+    its row's bounds, or a figure; broken: that lamp's broken model, or the
+    figure's bare one, placed as it; cone: a light shaft; loose: the figure's
+    piece or a bottle's shard, of its kind, turned as it, unscaled and inside
+    the row's bounds; at most MAX_PIECES in all), the table's leftover
+    'body' exactly when its fixtures are figures, each light position is exactly one light of the map, each
     ambient light position exactly one ambient light and each particle
     position exactly one particle object, each probe position exactly one
     environment probe (what the client binds; a later edit list or a
@@ -386,31 +479,65 @@ def check_built(path, data):
     root = tree(data)
     if 'srp_lamps' not in root:
         return []
-    visuals = root.get('render_visuals', [])
+    visuals = [named(v) for v in root.get('render_visuals', [])]
     placed = {kind: [o['position'] for o in root.get('client_objects', []) if o.get('game_object_type') == kind]
               for kind in ('light', 'ambient_light', 'particle', 'environment_probe')}
     problems = []
+    broken_of = REPLACEMENTS | {figure: models[0] for figure, models in FIGURES.items()} \
+        | {capsule: models[0] for capsule, models in CAPSULES.items()} | JARS | PANES
+    table_leftover = root['srp_lamps'].get('leftover', 'glass')
+    bindings = 0
     for name, row in root['srp_lamps']['lamps'].items():
-        def visual(key):
-            index = row['visuals'][key]['index']
+        bindings += sum(len(row.get(t, {})) for t in ('visuals', 'loose', 'lights', 'ambient_lights', 'particles',
+                                                       'probes'))
+        if row.get('reaction', 'break') == 'ring':
+            problems += ring_problems(path, name, row, visuals, root.get('collision_objects', []))
+            continue
+
+        def visual(key, table='visuals'):
+            index = row[table][key]['index']
             return visuals[index] if 0 <= index < len(visuals) else None
+
+        def inside(v):
+            return all(row['min_' + a] - 1e-3 <= p <= row['max_' + a] + 1e-3 for a, p in zip('xyz', v['position']))
         for key in row['visuals']:
             v, role = visual(key), key.rstrip('0123456789')
-            model = v.get('visual_name', '') if v else None
+            model = model_name(v) if v else None
             if v is None:
                 ok = False
             elif role == 'intact':
-                ok = (model in REPLACEMENTS or model in GLASS) and all(
-                    row['min_' + a] - 1e-3 <= p <= row['max_' + a] + 1e-3 for a, p in zip('xyz', v['position']))
+                ok = model in FIGURES or model in CAPSULES or (
+                    (model in REPLACEMENTS or model in GLASS or model in BOTTLES or model in WARE_LOOSE
+                     or model in CERAMIC_SHARDS or model in JARS or model in PANES) and inside(v))
             elif role == 'broken':
                 intact = visual('intact' + key[len(role):])
-                ok = intact is not None and intact.get('visual_name') in REPLACEMENTS and \
-                    model == REPLACEMENTS[intact['visual_name']] and \
+                ok = intact is not None and model_name(intact) in broken_of and \
+                    model == broken_of[model_name(intact)] and \
                     all(v[k] == intact[k] for k in ('position', 'rotation', 'scale'))
             else:
                 ok = role == 'cone' and (model == LEGACY_CONE or model.endswith('props/light/cone_light_volume'))
             if not ok:
                 problems.append(f'{path}: {name} {key}: render_visuals[{row["visuals"][key]["index"]}] is {model!r}')
+        pieces_of = {figure: ([models[1]], 'headwear') for figure, models in FIGURES.items()} \
+            | {bottle: (shards, 'shard') for bottle, shards in BOTTLE_SHARDS.items()} \
+            | {ware: ([loose], 'ware') for ware, loose in WARE_LOOSE.items()} \
+            | {jug: (shards, 'shard') for jug, shards in CERAMIC_SHARDS.items()} \
+            | {capsule: (models[1], 'pane_shard') for capsule, models in CAPSULES.items()} \
+            | {jar: (shards, 'pane_shard') for jar, shards in JAR_SHARDS.items()}
+        figures = [visual(key) for key in row['visuals'] if key.startswith('intact')]
+        figures = [v for v in figures if v is not None and model_name(v) in pieces_of]
+        for key, piece in row.get('loose', {}).items():
+            v = visual(key, 'loose')
+            ok = v is not None and len(figures) == 1 and model_name(v) in pieces_of[model_name(figures[0])][0] \
+                and piece.get('kind', 'headwear') == pieces_of[model_name(figures[0])][1] \
+                and v['rotation'] == figures[0]['rotation'] and inside(v) \
+                and all(abs(s - PIECE_SCALE.get(model_name(figures[0]), 1.0)) < 1e-3 for s in figures[0]['scale']) \
+                and all(abs(s - 1) < 0.01 for s in v['scale']) \
+                and (piece.get('kind') != 'ware' or ware_shape_ok(piece)) \
+                and (piece.get('kind') != 'pane_shard' or pane_frame_ok(piece))     # the client's seat is rigid (2 %)
+            if not ok:
+                model = model_name(v) if v else None
+                problems.append(f'{path}: {name} loose {key}: render_visuals[{row["loose"][key]["index"]}] is {model!r}')
         for end in ('from', 'to'):
             if not all(row['min_' + a] - 1e-3 <= row[f'glass_{end}_{a}'] <= row['max_' + a] + 1e-3 for a in 'xyz'):
                 problems.append(f'{path}: {name}: its glass line leaves its bounds')
@@ -421,6 +548,59 @@ def check_built(path, data):
                 found = sum(p == [light['x'], light['y'], light['z']] for p in placed[kind])
                 if found != 1:
                     problems.append(f'{path}: {name} {key}: {found} {what} of the map at its position')
+        # a figure's row marks its body once broken, every other its glass never
+        figure = any(model_name(visuals[v['index']]) in FIGURES for key, v in row['visuals'].items()
+                     if key.startswith('intact') and 0 <= v['index'] < len(visuals))
+        leftover = row.get('leftover', table_leftover)
+        if leftover != ('body' if figure else 'glass'):
+            problems.append(f'{path}: {name}: leftover {leftover!r} for a {"figure" if figure else "glass"} fixture')
+    pieces = sum(len(row.get('loose', {})) for row in root['srp_lamps']['lamps'].values())
+    if pieces > MAX_PIECES:
+        problems.append(f'{path}: {pieces} loose pieces, more than the client binds ({MAX_PIECES})')
+    if bindings > MAX_BINDINGS:
+        problems.append(f'{path}: {bindings} bound objects, more than the client binds ({MAX_BINDINGS})')
+    if all(row.get('reaction', 'break') == 'ring' for row in root['srp_lamps']['lamps'].values()):
+        problems.append(f'{path}: a lamp table of bells alone (the client keeps a history of breaking rows)')
+    return problems
+
+
+def ware_shape_ok(piece):
+    """A ware's capsule as the client parses it (WareShape::new, WareAxis)."""
+    half, radius = piece.get('half'), piece.get('radius')
+    return isinstance(half, (int, float)) and isinstance(radius, (int, float)) and 0 <= half <= 0.5 \
+        and 0 < radius <= 0.3 and piece.get('axis') in ('x', 'y', 'z')
+
+
+def pane_frame_ok(piece):
+    """A pane shard's frame as the client parses it (lamps::model::pane_frame):
+    its long side and its level outward normal, unit and across each other."""
+    out = [piece.get(f'out_{a}') for a in 'xyz']
+    along = [piece.get(f'along_{a}') for a in 'xyz']
+    if not all(isinstance(v, (int, float)) for v in out + along):
+        return False
+    dot = sum(a * b for a, b in zip(out, along))
+    return abs(math.hypot(*out) - 1) < 0.01 and abs(math.hypot(*along) - 1) < 0.01 and abs(dot) < 0.95 \
+        and abs(out[1]) < 1e-6
+
+
+def ring_problems(path, name, row, visuals, solids=()):
+    """A bell's row: no visual, no piece, no light of its own; its interval
+    the client's (over 0, to 600 s); a bell of the map inside its bounds (its
+    render visual, or its collision object where a port merged the visual into
+    a cluster); its glass line (where the ring plays) inside them too."""
+    problems = []
+    inside = lambda p: all(row['min_' + a] - 1e-3 <= c <= row['max_' + a] + 1e-3 for a, c in zip('xyz', p))
+    every = row.get('ring_every')
+    if not isinstance(every, (int, float)) or not 0 < every <= 600:
+        problems.append(f'{path}: {name}: ring_every {every!r}')
+    if any(row.get(t) for t in ('visuals', 'loose', 'lights', 'ambient_lights', 'particles', 'probes')):
+        problems.append(f'{path}: {name}: a bell binds nothing')
+    if not any(model_name(v) in BELLS and inside(v['position']) for v in visuals) \
+            and not any(o.get('lib_name') in BELL_SOLIDS and inside(o['position']) for o in solids):
+        problems.append(f'{path}: {name}: no bell of the map in its bounds')
+    for end in ('from', 'to'):
+        if not inside([row[f'glass_{end}_{a}'] for a in 'xyz']):
+            problems.append(f'{path}: {name}: its glass line leaves its bounds')
     return problems
 
 
@@ -434,7 +614,7 @@ def main():
     for p in sorted((args.projects / 'projects').glob('*/*/client_project')):
         if p.parts[-3] != 'lobby_scene' and p.parts[-2].endswith(('_2', '_3', '_4', '_5')):
             projects.append(p)
-    used = {v.get('visual_name') for p in projects
+    used = {named(v).get('visual_name') for p in projects
             for v in tree(p.read_bytes()).get('render_visuals', [])} & PARTS
     bounds = {}
     for name in sorted(used):

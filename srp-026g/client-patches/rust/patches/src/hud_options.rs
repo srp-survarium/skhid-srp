@@ -8,9 +8,11 @@
 //!
 //! - on_configs_loaded before user.cfg (`configs.start`, after patch 79):
 //!   the console variables `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`
-//!   and `srp_dxvk`, saved in user.cfg, off by default, the hit marker list's
+//!   and `srp_dxvk`, and the Gameplay tab's `srp_tank_autostart` (patch 252 reads
+//!   it), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
-//!   and the Vulkan options' `srp_dxvk_frame_limit`, `srp_dxvk_low_latency`,
+//!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
+//!   and the Vulkan options' `srp_dxvk_low_latency`,
 //!   `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
 //! - the Settings' call (`options.callback`, after patch 79): a setting's
 //!   name answers the main menu with `root.srp_check_option(name, label,
@@ -47,6 +49,13 @@
 //!   as DXVK's fullscreen and the game's set_size leave it) gets WS_POPUP, so
 //!   the Vulkan swap chain AMD's driver makes through DXGI on it is made
 //!   (docs/notes/dxvk-option.md, "The fullscreen window");
+//! - the game's fullscreen swap chain made fullscreen again when the focus
+//!   comes back (`render_output.fullscreen_back`, the engine's tick, with
+//!   either renderer): the shell's taskbar told the window is fullscreen
+//!   (ITaskbarList2::MarkFullscreenWindow), so it goes under the game
+//!   whenever the game is in front, also when Windows activated the window
+//!   before it covered the monitor again (Alt+Tab back,
+//!   docs/notes/dxvk-option.md "The taskbar after Alt+Tab");
 //! - the engine's DirectDraw probe of the video memory, its number read
 //!   (`video_memory.ddraw_probed`, with either renderer): the DirectDraw
 //!   object it made and never releases is released, so the GPU's own
@@ -71,10 +80,11 @@ use core::ffi::CStr;
 
 use crate::vostok::language::ConsoleString;
 use crate::vostok::log::{Piece, Piece::*, line, line_of};
-use crate::vostok::renderer::{DelayedImport, Gpu, GpuKind, Gpus, Manifests, OutputWindow, ProbeDirectDraw, Vulkan,
-                              VulkanVersion, WindowStyles, best_version, bind_delayed_import, clear_environment,
-                              dxvk_first, dxvk_pick, environment_set, exists_beside_exe, get_environment, is_loaded,
-                              load_beside_exe, look, look_drivers, set_environment, with_user_cfg};
+use crate::vostok::renderer::{DelayedImport, Gpu, GpuKind, Gpus, Manifests, OutputWindow, ProbeDirectDraw, Taskbar,
+                              Vulkan, VulkanVersion, WindowStyles, best_version, bind_delayed_import,
+                              clear_environment, dxvk_first, dxvk_pick, environment_set, exists_beside_exe,
+                              get_environment, is_loaded, load_beside_exe, look, look_drivers, set_environment,
+                              with_user_cfg};
 use crate::vostok::settings::{ConsoleBool, FieldOfView, OptionsCall, SliderSteps, create_file, delete_file, file_exists,
                               save_user_config};
 use crate::vostok::{Context, Flow, GameCell, GameWorldUi, HudOptionsOnOptionsCallExit, Lock, NoExit, Thread};
@@ -97,7 +107,7 @@ impl Setting {
         Setting { name, label, value: ConsoleBool::with(default) }
     }
 
-    fn on(&self, thread: &Thread) -> bool {
+    pub fn on(&self, thread: &Thread) -> bool {
         self.value.get(thread)
     }
 
@@ -129,6 +139,9 @@ pub static MAP_NAMES: Setting = Setting::new(c"srp_map_names", c"st_srp_map_name
 /// The crosshair list's third choice, "Hidden crosshair" (Dynamic and Static
 /// are the stock static crosshair setting's two states).
 pub static HIDE_CROSSHAIR: Setting = Setting::new(c"srp_hide_crosshair", c"st_srp_crosshair_hidden");
+/// The Gameplay tab's "Start oxygen tank on respawn": the oxygen tank switched on at each spawn (patch 252,
+/// tank_autostart.rs: the player's own game presses its key).
+pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_srp_tank_autostart_option");
 
 /// The Graphics tab's Renderer list, on Vulkan/DXVK: the next process start
 /// reads it from user.cfg itself (before the console exists), and turns it
@@ -181,7 +194,8 @@ pub trait ListChoice: Copy + Eq + 'static {
     }
 }
 
-/// The frame rate limit (`dxvk.maxFrameRate`).
+/// The frame rate limit: with DXVK its own limiter (`dxvk.maxFrameRate`, given
+/// at the start), with DirectX 11 patch 255's ([`own_frame_limit`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameLimit {
     Off,
@@ -212,6 +226,29 @@ impl ListChoice for FrameLimit {
             FrameLimit::Off => OFF,
             limit => ChoiceText::Plain(limit.word()),
         }
+    }
+}
+
+impl FrameLimit {
+    /// Its frames a second; None when off.
+    pub fn per_second(self) -> Option<u32> {
+        match self {
+            FrameLimit::Off => None,
+            FrameLimit::Fps60 => Some(60),
+            FrameLimit::Fps120 => Some(120),
+            FrameLimit::Fps144 => Some(144),
+            FrameLimit::Fps165 => Some(165),
+            FrameLimit::Fps240 => Some(240),
+        }
+    }
+}
+
+/// The limit patch 255 holds the presents to: the saved one, at once (the
+/// Settings' Apply), unless DXVK runs, whose own limiter has the one of the start.
+pub fn own_frame_limit(thread: &Thread) -> FrameLimit {
+    match renderer(thread) {
+        Renderer::Dxvk(_) => FrameLimit::Off,
+        _ => FrameLimit::of_word(Some(FRAME_LIMIT_SAVED.get(thread))),
     }
 }
 
@@ -355,10 +392,11 @@ impl VulkanList {
 const MAX_CHOICES: usize = 6;
 
 /// The Gameplay tab's field of view slider: the engine's `uro_fov` (patch
-/// 22), which the Settings name by it; its label the video options' own key
-/// (their option 7 names no variable: the original's dead "fov").
+/// 22), which the Settings name by it; its label "World FOV" (srp's key: the
+/// world's, beside patch 219's weapon view; the video options' own
+/// `st_fov_option` stays their dead option 7's).
 pub const FIELD_OF_VIEW: &CStr = c"uro_fov";
-const FIELD_OF_VIEW_LABEL: &CStr = c"st_fov_option";
+const FIELD_OF_VIEW_LABEL: &CStr = c"st_srp_world_fov_option";
 
 /// The nearest whole degrees to the variable's value (user.cfg may hold a
 /// fraction).
@@ -404,8 +442,8 @@ impl VulkanOptions {
     }
 
     /// What this process runs: the options DXVK was given at its start, or,
-    /// without DXVK, none but the saved ones (nothing to restart for but the
-    /// Renderer itself).
+    /// without DXVK, the saved ones (nothing to restart for but the Renderer
+    /// itself; the frame rate limit is patch 255's, at once).
     fn running(thread: &Thread) -> VulkanOptions {
         match renderer(thread) {
             Renderer::Dxvk(options) => options,
@@ -529,7 +567,7 @@ const VENDOR_INTEL: u32 = 0x8086;
 /// their file names (`VK_LOADER_DRIVERS_SELECT`'s globs): AMD's
 /// `amd-vulkan32.json` (and an older package's `amdvlk32.json`), NVIDIA's
 /// `nv-vk32.json`, Intel's `igvk32.json`. A name not matched is caught by the
-/// look that follows ([`limit_vulkan_drivers`]).
+/// look that follows ([`look_for_dxvk`]).
 pub fn drivers_of(vendor: u32) -> Option<&'static CStr> {
     match vendor {
         VENDOR_AMD => Some(c"amd*"),
@@ -1049,8 +1087,8 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 7] =
-    [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE, &DEDICATED_GPU];
+pub static SETTINGS: [&Setting; 8] =
+    [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1058,13 +1096,17 @@ pub static SETTINGS: [&Setting; 7] =
 /// three choices, the stock fixed minimap checkbox's label; then the
 /// Graphics tab's Renderer list's two choices, its note (the Language
 /// choice's "Applies after restart."), the Vulkan options' button and its
-/// five options' hints (in the panel's order).
-pub const TEXTS: [&CStr; 15] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+/// five options' hints (in the panel's order); then the Controls tab's "Key
+/// bindings" button and window (the main menu's SrpKeysWindow) and the
+/// window's five kinds of action.
+pub const TEXTS: [&CStr; 21] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
                                 c"st_srp_vulkan_low_latency_hint", c"st_srp_vulkan_tear_free_hint",
-                                c"st_srp_vulkan_dedicated_gpu_hint"];
+                                c"st_srp_vulkan_dedicated_gpu_hint", c"st_srp_key_bindings",
+                                c"st_srp_keys_movement", c"st_srp_keys_combat", c"st_srp_keys_items",
+                                c"st_srp_keys_talk", c"st_srp_keys_interface"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1149,6 +1191,12 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
     let Some(call) = OptionsCall::at(ctx) else { return Flow::Continue };
     let thread = ctx.thread();
     let method = call.method();
+    // Apply and Cancel, heard for the holds the Bindings window changed (the game then acts on them)
+    crate::hold_keys::on_settings(thread, method);
+    // the Bindings window's calls, then the hold time slider's
+    if crate::key_bindings::on_call(&call, method) || crate::hold_keys::on_time_call(&call, method) {
+        return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
+    }
     if method == c"srp_hud_texts" {
         let mut rooms = [[0; 0x200]; TEXTS.len()];
         let mut texts: [&CStr; TEXTS.len()] = [c""; TEXTS.len()];
@@ -1274,6 +1322,49 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
                Hex(before.extended), Text(") made a popup: style "), Hex(after.style),
                Text(if after.dxgi_takes() { ", DXGI takes it" } else { ", DXGI still refuses it" })]);
     }
+    Flow::Continue
+}
+
+/// The shell's taskbar list, made at the first return to a fullscreen game.
+enum TaskbarList {
+    Unasked,
+    Made(Taskbar),
+    /// COM or the shell refused it (said once): never asked again.
+    Refused,
+}
+
+static TASKBAR: Lock<TaskbarList> = Lock::new(TaskbarList::Unasked);
+
+/// res_render_output::goto_fullscreen after its SetFullscreenState succeeded
+/// (0x3CFE77): the focus is back on a fullscreen game (minimize cleared the
+/// state at the focus loss) and its swap chain is fullscreen again. Windows'
+/// taskbar goes under a window that covers its monitor only when it sees
+/// that window activated so; after Alt+Tab the game is activated first and
+/// made fullscreen in a later tick, so the taskbar stayed over it. The window
+/// is marked fullscreen for the taskbar (MarkFullscreenWindow), which puts
+/// the taskbar under it now and at every later activation; a windowed
+/// output is left alone.
+pub fn on_fullscreen_back(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some(window) = OutputWindow::at_fullscreen_back(ctx) else { return Flow::Continue };
+    TASKBAR.with(thread, |list| {
+        if matches!(list, TaskbarList::Unasked) {
+            *list = match Taskbar::make(thread) {
+                Ok(taskbar) => TaskbarList::Made(taskbar),
+                Err(code) => {
+                    line(&[Text("fullscreen: no taskbar list (HRESULT "), Hex(code), Text("): the taskbar is not told")]);
+                    TaskbarList::Refused
+                }
+            };
+        }
+        if let TaskbarList::Made(taskbar) = list {
+            match taskbar.mark_fullscreen(thread, window) {
+                Ok(()) => line(&[Text("fullscreen: back in front, the taskbar told the window is fullscreen")]),
+                Err(code) => line(&[Text("fullscreen: back in front, the taskbar refused the window (HRESULT "),
+                                    Hex(code), Text(")")]),
+            }
+        }
+    });
     Flow::Continue
 }
 

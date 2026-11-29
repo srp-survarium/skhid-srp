@@ -66,7 +66,18 @@ const EFFECTS: [LegEffect; 13] = [
     LegEffect::Quarter { kind: Kind::Onyx, nth: 3 },
     LegEffect::Quarter { kind: Kind::Onyx, nth: 4 },
 ];
-const NAMES: [&CStr; 13] = [
+// The glow is rendered at 8-bit intensity. Counts 21..23 round to 2/255,
+// 24..27 to 1/255 and all later uses to zero. Combat keeps its float power.
+const GLOW_LEVELS: usize = 23;
+const WORN_COUNT: usize = 3 * GLOW_LEVELS;
+const fn glow_name(bytes: &'static [u8]) -> &'static CStr {
+    match CStr::from_bytes_with_nul(bytes) {
+        Ok(name) => name,
+        Err(_) => panic!("invalid glow resource name"),
+    }
+}
+macro_rules! glow_names {
+    ($($level:literal),+) => { [
     c"forest_protection",
     c"artefact_leg_spring_1",
     c"artefact_leg_spring_2",
@@ -80,7 +91,50 @@ const NAMES: [&CStr; 13] = [
     c"artefact_leg_onyx_2",
     c"artefact_leg_onyx_3",
     c"artefact_leg_onyx_4",
-];
+        $(glow_name(concat!("artefact_spring_wear_", $level, "\0").as_bytes()),)+
+        $(glow_name(concat!("artefact_lifebone_wear_", $level, "\0").as_bytes()),)+
+        $(glow_name(concat!("artefact_onyx_wear_", $level, "\0").as_bytes()),)+
+    ] };
+}
+const NAMES: [&CStr; 13 + WORN_COUNT] = glow_names!(
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 28
+);
+static WORN: GameCell<[Option<KeptEffect>; WORN_COUNT]> = GameCell::new([None; WORN_COUNT]);
+
+/// A power's 8-bit intensity, rounded.
+const fn intensity(power: f64) -> i32 {
+    (255.0 * power + 0.5) as i32
+}
+
+/// The pooled glows' intensities: tier t's is round(255 x 0.8^t) (make_pack.py).
+const GLOW_INTENSITIES: [i32; GLOW_LEVELS] = {
+    let tiers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 28];
+    let mut out = [0; GLOW_LEVELS];
+    let mut level = 0;
+    while level < GLOW_LEVELS {
+        let (mut power, mut step) = (1.0, 0);
+        while step < tiers[level] {
+            power *= 0.8;
+            step += 1;
+        }
+        out[level] = intensity(power);
+        level += 1;
+    }
+    out
+};
+
+/// The pooled glow whose intensity is nearest `power`'s; none when the stock glow's (255) is.
+fn glow_level(power: f32) -> Option<usize> {
+    let shown = intensity(f64::from(power));
+    let (level, nearest) = GLOW_INTENSITIES.iter().map(|&glow| (glow - shown).abs()).enumerate().min_by_key(|&(_, d)| d)?;
+    (nearest < (255 - shown).abs()).then_some(level)
+}
+
+pub(crate) fn worn_glow(thread: &Thread, kind: Kind, power: f32) -> Option<KeptEffect> {
+    let level = glow_level(power)?;
+    let row = match kind { Kind::Spring => 0, Kind::Lifebone => 1, Kind::Onyx => 2 };
+    WORN.get(thread)[row * GLOW_LEVELS + level]
+}
 
 /// Whether this game shows the leg quarters (the owner, 2026-11-07): only to a local player whose
 /// current kit has Artifact Sight (513, its own quarters too), to everyone's game without a local
@@ -240,7 +294,7 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     LOAD.set(thread, load);
     match action {
         Action::Ask => {
-            log::line(&[Text("forest_glow: the glows' 13 game effects asked for (none plays until they arrive)")]);
+            log::line(&[Text("forest_glow: the glows' game effects asked for (none plays until they arrive)")]);
             resources::query_effects(thread, &NAMES, crate::vostok::forest_glow_on_loaded_entry());
         }
         Action::Show(kept) => {
@@ -260,7 +314,10 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let thread = results.thread();
     let arrived = match results.arrived(tag) {
-        Arrived::Effects(kept) => kept.all(),
+        Arrived::Effects(kept) => {
+            WORN.set(thread, core::array::from_fn(|index| kept.get(13 + index)));
+            kept.all()
+        },
         // this callback is only the glow's query's
         Arrived::Bus(_) | Arrived::Track(..) | Arrived::Particles(_) | Arrived::Assets(_) => return,
     };
@@ -270,7 +327,7 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
         Action::Report => {
             log::line(&[Text("forest_glow: a game effect of the glows did not load; no glow this session")]);
         }
-        Action::Arrived => log::line(&[Text("forest_glow: the glows' 13 game effects arrived")]),
+        Action::Arrived => log::line(&[Text("forest_glow: the glows' game effects arrived")]),
         _ => {}
     }
 }
@@ -310,6 +367,27 @@ mod tests {
         }
         // a sum past -1: the getter's max(0, ...) is 0, still protected
         assert_eq!(Glow::of(true, 1, 0.0), Glow::On);
+    }
+
+    #[test]
+    fn a_worn_glow_is_the_nearest_tier() {
+        use srp_validate::world::{ArtefactWear, WearRate};
+        let at = |uses, rate| glow_level(ArtefactWear::new(uses).power(rate));
+        for uses in 0..600 {
+            let by_uses = match uses {
+                0 => None,
+                1..=21 => Some(usize::from(uses) - 1),
+                22..=23 => Some(20),
+                24..=27 => Some(21),
+                _ => Some(22),
+            };
+            assert_eq!(at(uses, WearRate::Standard), by_uses, "{uses}");
+        }
+        // 90 % (229 of 255) is nearer the first tier's 204 than the stock 255; 81 % too.
+        assert_eq!(at(0, WearRate::Master), None);
+        assert_eq!(at(1, WearRate::Master), Some(0));
+        assert_eq!(at(2, WearRate::Master), Some(0));
+        assert_eq!(at(600, WearRate::Master), Some(GLOW_LEVELS - 1));
     }
 
     #[test]

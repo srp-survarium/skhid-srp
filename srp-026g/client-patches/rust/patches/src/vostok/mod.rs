@@ -24,6 +24,8 @@
 //! It grows with what the patches need, and no further.
 
 pub mod attachments;
+pub mod reload;
+pub mod weapon_view;
 pub mod back_buffer;
 pub mod baker;
 pub mod aim;
@@ -35,6 +37,7 @@ pub mod footstep;
 pub mod zone_guard;
 pub mod material;
 pub mod freeze;
+pub mod desync;
 pub mod camera;
 pub mod carry_runtime;
 pub mod carry_ground;
@@ -60,15 +63,20 @@ mod hook;
 mod hud_input;
 mod input;
 pub mod inventory;
+pub mod quick_keys;
 mod keyboard;
 pub mod keyboard_layout;
+pub mod key_text;
 pub mod language;
 pub mod lobby;
 pub mod lobby_camera;
 pub mod lobby_menu;
+mod lobby_call;
+pub use lobby_call::{LobbyCall, LobbyInventory, LobbyItem, NotGiven};
 pub mod login;
 pub mod openssl;
 pub mod mouse;
+pub mod mouse_device;
 pub mod game_log;
 pub mod log;
 pub mod run_log;
@@ -78,20 +86,32 @@ pub mod artefact_hunt;
 pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
+pub mod models_tree;
 mod options;
 pub mod parse;
 pub mod resources;
 pub mod skin_cook;
 pub mod renderer;
 pub mod render_stage;
+pub mod probe_tiers;
+pub mod ssao;
 pub mod effect_compile;
+pub mod scaleform_staging;
+pub mod material_effects;
+pub mod names;
 pub mod gun_cook;
 pub mod pickup;
+pub mod profile_kit;
 pub mod use_prompt;
 pub mod use_scan;
 pub mod streaming;
 pub mod texture_pool;
 pub mod occlusion;
+pub mod motion_vectors;
+pub mod sun_cascades;
+pub mod shadow_cache;
+pub mod movement;
+pub mod srp_modifiers;
 pub mod ray_test;
 mod rt;
 pub mod sound;
@@ -99,7 +119,10 @@ pub mod step;
 pub mod system;
 pub mod modules;
 pub mod executable;
+pub mod file_check;
 pub mod module_watch;
+pub(crate) mod input_report;
+pub(crate) mod system_report;
 pub mod voices;
 pub mod voice;
 pub mod settings;
@@ -142,6 +165,10 @@ mod generated {
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
     use super::attachments::FingerCorrector;
     #[allow(unused_imports)]
+    use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
+    #[allow(unused_imports)]
+    use super::reload::{AnimationEvent, ReloadEventState};
+    #[allow(unused_imports)]
     use core::ffi::c_void;
     include!("../../../../hooks_026g.rs");
 }
@@ -151,7 +178,7 @@ pub use sync::{Lock, ThreadBound, ThreadId, YieldingLock};
 pub use context::{Context, Exit, Flag, Flow, NoExit, Reg, Ret};
 pub use generated::*;
 pub use hook::{CallbackEntry, Handle, InstallRefused, OnDemand, Out, Regs, Thread};
-pub use input::{Action, ActionMask, ActionState, InputChange, InputHandler, KeyboardAction, Rotation, UnknownActionState};
+pub use input::{Action, ActionMask, ActionState, InputChange, InputHandler, KeyAction, KeyboardAction, Rotation, UnknownActionState};
 pub use keyboard::{Dik, GameWorldButton, GameWorldKey, GameWorldKeys, KeyEvents, KeyKind, KeyMoves, KeyName, TabTest};
 pub use hud_input::{CursorMovie, Hud, HudCall, HudView, MenuChange, MenuClose};
 pub use lobby::{Lobby, MuteChoice, Muted, NotConnected};
@@ -164,6 +191,7 @@ pub use match_rules::MatchClock;
 
 pub mod consumable;
 pub mod drawable_image;
+pub mod scaleform_filter;
 pub use consumable::QuickSlotActivity;
 
 pub mod config;
@@ -183,6 +211,8 @@ mod artefact;
 pub use artefact::{ArtefactPickup, Slots};
 pub mod statistics;
 pub mod weapon_stats;
+pub mod second_sight;
+pub mod sight_view;
 pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Progress, Saving, ScoreEvent, Team, BATTERIES};
 
 pub mod medical;
@@ -202,6 +232,7 @@ pub mod effect_presenter;
 
 pub mod match_message;
 pub mod packet_recovery;
+pub mod exact_world;
 pub mod match_close;
 pub mod seeding;
 

@@ -1,4 +1,4 @@
-//! Patch 196: a player drawn before his first spawn no longer crashes the game.
+//! Patch 261: a player drawn before his first spawn no longer crashes the game.
 //!
 //! `player::mt_draw` (0x2474A0) ticks a not alive player's (+33Ch 0) animation player up to the
 //! player's time (+324h) whenever its tree's time (`tree_actual_time` 0x392370, 0 without a tree)

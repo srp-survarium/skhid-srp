@@ -23,9 +23,10 @@ package
     // drop-down's arrow at its right end (the Renderer box's own art), whose press opens a panel under it
     // (the button held pressed, its arrow turned up), over the column (a popup, as a list's), its rows on
     // the column's grid,
-    // holding the five options exe patch 83 keeps in user.cfg and gives DXVK at the next start with
-    // Vulkan/DXVK: the frame rate limit and the performance overlay (lists, the exe's index), Reduce
-    // input lag, Tear-free with vsync off and Prefer the dedicated GPU (checkboxes, "1" or "0"). A press
+    // holding the four options exe patch 83 keeps in user.cfg and gives DXVK at the next start with
+    // Vulkan/DXVK: the performance overlay (a list, the exe's index), Reduce input lag, Tear-free with
+    // vsync off and Prefer the dedicated GPU (checkboxes, "1" or "0"); the frame rate limit, of either
+    // renderer, is a row of the column (SrpFrameLimit). A press
     // outside the panel (and outside a list of its own while that is open) or Esc closes it; the button
     // again too. SrpRendererChoice owns it: the button is disabled while the Renderer list shows
     // DirectX 11, and its options are the Renderer's pending
@@ -35,14 +36,13 @@ package
     // DXVK the saved one).
     public class SrpVulkanOptions
     {
-        public static const FRAME_LIMIT:String = "srp_dxvk_frame_limit";
         public static const OVERLAY:String = "srp_dxvk_overlay";
         public static const LOW_LATENCY:String = "srp_dxvk_low_latency";
         public static const TEAR_FREE:String = "srp_dxvk_tear_free";
         public static const DEDICATED_GPU:String = "srp_dxvk_dedicated_gpu";
-        // In the panel's order: the two lists, then the three checkboxes.
-        public static const NAMES:Array = [FRAME_LIMIT, OVERLAY, LOW_LATENCY, TEAR_FREE, DEDICATED_GPU];
-        private static const LISTS:int = 2;
+        // In the panel's order: the list, then the three checkboxes.
+        public static const NAMES:Array = [OVERLAY, LOW_LATENCY, TEAR_FREE, DEDICATED_GPU];
+        private static const LISTS:int = 1;
         // Over the panel's first row and under its last; out of the column on its left and right.
         private static const PADDING:Number = 8;
         private static const MARGIN:Number = 6;
@@ -171,7 +171,6 @@ package
             }
         }
 
-        // The button's text (the exe's root.srp_hud_texts).
         // The button's text and each option's hint (the exe's root.srp_hud_texts), in NAMES' order: the game's
         // tooltip on hover (CLIK's ToolTip, every control's base: its delay, kept on the stage).
         public function texts(label:String, hints:Array):void
@@ -473,7 +472,7 @@ package
         // The button at the column's left edge (the Renderer list's), `y` its row, at the tab's preset buttons'
         // width (`preset`: Optimal); the panel right under it, out by MARGIN on both sides of the column, its
         // rows on the column's grid: each list at the Renderer list's place and width (its label at the
-        // labels' x, its box at the boxes'), each checkbox at the column's (`rows[1]`, Fullscreen's) x. Its five
+        // labels' x, its box at the boxes'), each checkbox at the column's (`rows[1]`, Fullscreen's) x. Its four
         // rows on one step, the lists' (`step`, Monitor's), the padding the same over the first and under the
         // last. `rows`: the column's rows under it, which the open panel lies over: it ends in a gap between
         // two of them, none showing half below its edge; the step grows as much as that takes.

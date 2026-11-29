@@ -34,6 +34,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -129,19 +130,46 @@ def chosen(lines, laid_on):
     return packed, left
 
 
-def code_into(current, built, tree=None):
+def without_bitmaps(movie, names):
+    """`movie` without the bitmaps bound to `names`: their defining tags and their SymbolClass entries."""
+    import swf
+    header, tags = swf.split(movie)
+    gone = {cid for cid, name in swf.symbol_classes(tags) if name in names}
+    kept = []
+    for kind, raw in tags:
+        if kind in swf.BITMAPS and struct.unpack_from('<H', swf.payload(raw))[0] in gone:
+            continue
+        if kind == swf.SYMBOL_CLASS:
+            left = [(cid, name) for cid, name in swf.symbol_classes([(kind, raw)]) if name not in names]
+            if not left:
+                continue
+            raw = swf.symbol_class(left)
+        kept.append((kind, raw))
+    return swf.compressed(swf.join(header, kept), movie)
+
+
+def code_into(current, built, tree=None, donor_tags=None):
     """The setup's movie `current` with the code of `built`: its graphics (the packs' icons) kept,
-    and the bitmaps of `tree` (the movie tree built) it lacks added."""
+    and the bitmaps of `tree` (the movie tree built) put in: added where it lacks them, in place of
+    its own where it has them (a tree's bitmaps/ are its source: an earlier test's stay otherwise),
+    and those an earlier test added that the tree no longer binds left out; its fonts given the
+    glyphs the tree's glyphs.tsv gives them (from `donor_tags`, flash_tree.donors())."""
+    import glyphs
     import flash_tree
     import swf
     code_tags = [t for t in swf.split(built)[1] if t[0] in (swf.DO_ABC, swf.DO_ABC_OLD)]
     bound = lambda movie: {name for _, name in swf.symbol_classes(swf.split(movie)[1])}
+    if tree:
+        # the tree's bitmaps in place of the setup's, and the setup's that a tree built before added but
+        # this one no longer binds (bound there, not in this build) gone
+        gone = bound(current) - bound(built)
+        current = without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree)} | gone)
     new = bound(built) - bound(current)
     added = [b for b in flash_tree.bitmaps(tree) if b.name in new] if tree else []
     if new - {b.name for b in added}:
         raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new)[:5])}): "
                       'give its tree (srp-026g/flash/<movie>) instead')
-    movie = flash_tree.assemble(current, code_tags, added)
+    movie = flash_tree.assemble(current, code_tags, added, (), (), glyphs.rows(tree) if tree else (), donor_tags)
     flash_tree.check(movie)
     return movie
 
@@ -214,10 +242,21 @@ def gather(inputs, setup, bin, work):
             spec = flash_tree.load(tree)
             archive = [] if spec['archive'] == 'resources.db' else ['--patch', setup.game / spec['archive']]
             run([bin, 'get', '--db', setup.game / 'resources.db', *archive, '--out', work / f'original-{i}', spec['movie']])
+            # the originals glyphs.tsv takes fonts' glyphs from, by their sha256
+            originals = work / f'originals-{i}'
+            for j, (donor, digest) in enumerate(flash_tree.donor_trees(tree).items()):
+                donor_spec = flash_tree.load(tree.parent / donor)
+                donor_archive = [] if donor_spec['archive'] == 'resources.db' else ['--patch', setup.game / donor_spec['archive']]
+                run([bin, 'get', '--db', setup.game / 'resources.db', *donor_archive, '--out', work / f'donor-{i}-{j}',
+                     donor_spec['movie']])
+                originals.mkdir(exist_ok=True)
+                (work / f'donor-{i}-{j}' / donor_spec['movie']).rename(originals / f'{digest}.swf')
+            original = work / f'original-{i}' / spec['movie']
             tools = Path(os.environ.get('SKHID_FLASH_TOOLS') or main_checkout() / 'private' / 'actionscript' / 'tools.json')
-            built = flash_tree.build(tree, work / f'original-{i}' / spec['movie'], tools)
+            built = flash_tree.build(tree, original, tools, originals=originals)
             current = setup_file(bin, setup, spec['movie'], work / f'current-{i}')
-            files[spec['movie']] = code_into(current, built, tree) if current else built
+            donor_tags = flash_tree.donors(tree, original.read_bytes(), originals)
+            files[spec['movie']] = code_into(current, built, tree, donor_tags) if current else built
         else:
             raise Refused(f'{given}: neither a pack folder (pack.json), a movie tree (movie.json) nor <file>=<path>')
     return files, from_packs

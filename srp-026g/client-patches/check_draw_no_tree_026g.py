@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unicorn: patch 196, mt_draw's tick of a not alive player with no animation tree (draw_no_tree.rs),
+"""Unicorn: patch 261, mt_draw's tick of a not alive player with no animation tree (draw_no_tree.rs),
 with the original 0.26g executable. The game's own player::mt_draw from its alive test (0x24751C) to
 the tick's join (0x247548), on a made-up player:
 - never spawned (the state of the 2026-11-22 crash, as base_player::base_player leaves a player:

@@ -19,8 +19,9 @@ Integration is a separate review step.
 
 Compatibility changes from the old PR:
 
-- Input bit 29 is now the shipped artefact-carry/weapon-pickup marker. Only bit 30
-  remains unused; the native per-input flag in bit 31 remains allowed.
+- Input bit 29 is now the shipped artefact-carry/weapon-pickup marker, bit 30 client
+  patch 206's second-sight switch (`messages::SCOPE_NEXT`, 2026-11-26); the native
+  per-input flag in bit 31 remains allowed. Every action bit is one a client sends.
 - Static options can carry the shipped `SRPX` Blackout extension. Its layout is
   checked against the current server encoder, including malformed extensions and
   truncated native options.
@@ -328,6 +329,49 @@ single-byte mutations of those worlds 28,959 are refused, against 18,726
 without the objects and kits: most bytes of a state are free values
 (positions, times, health) that no layout bounds.
 
+## What a world's fields say of one another (from 2026-11-29)
+
+A game writes a world from one set of live objects, so its fields agree with
+one another, and the game's code after a load relies on that. The check holds
+a world to those relations where the match's kits are known (the server; the
+game's own check has no kits and is as it was, so the drift gate compares the
+same two verdicts as before). Each relation was counted over the whole corpus
+on 2026-11-29 (132 recordings, 27,034 worlds, 269,438 player states) and holds
+in every one; `world/player_tail.rs`, `world/inventory.rs`, `world/objects.rs`
+and `world::relations` have each one's reader in the exe.
+
+- **The registry of active objects** (`[core+18B4Ch]`, `weapon_pickup.md`): a
+  place's guns from six times the place (its usable kits in order, each kit's
+  weapon slots in order), the map's batteries from 120, patch 85's three ids
+  a place from 195. `m_current_active_object` and `m_target_active_object`
+  name the state's own: a gun of the kit it uses, the battery it carries (the
+  target also the picked gun waiting for its switch, or a battery it takes),
+  or none. A living player with a gun has both; a carrier holds its battery.
+- **The gun in the hands is the one saved with its hands' part**, and no
+  other: `weapon_core::deserialize` reads that part only when its own object
+  has a user (0x2E35B1), and a gun has one exactly while it is its player's
+  current active object. The item walk takes the shape from the state's own
+  `m_current_active_object`, so the bytes are read as the game reads them.
+- **`m_carried_item` is one of the map's batteries**, the one the gather rule
+  has carried, in one state; **`m_active_slot` is a weapon slot with a gun**;
+  **every item's owner is the state's own player and kit.**
+- **The held object's selector is dead exactly when the player is**; a weapon
+  state that waits for an animation names the handle it plays (0, 2, 4, 6; a
+  fire state 8, a second barrel 9).
+- **No player effect and no hit effect** in a state (both counts are 0 in
+  every state recorded).
+- **A usable object's users** (a trap's, a resupply zone's, an artefact
+  container's, a battery container's, a lying battery's) are each a place
+  named once, whose state has its usable data.
+- **An artefact has an owner exactly while taken, active or disabled.**
+
+The scripted games' states (`scripted.rs`, `players::untouched_items`) are
+written so: the kit's first gun in the hands, idle.
+
+Evidence: `tools/check world-check` passes every world of the corpus with the
+relations (27,034 passed, none refused); the relations' own tests are in
+`world/player_tail.rs` and `world/objects.rs`.
+
 ## Native deserialization bounds
 
 Patch 115 ports the FSM, anomaly and artefact guards to generated lohooks, typed
@@ -343,7 +387,12 @@ checks 0x310465 and 0x33A73F, the serialize 0x33A51B, can-throw 0x2E40BF,
 attach_grenade 0x33A7F5; the server refuses a throw or a selected grenade
 slot of no grenade set of the kit), and an animation to wait for
 by the state's own handles (its class's register_animations: 4, 5, 9 or 10;
-the callbacks 0x30DB7D, 0x310692, 0x310CF0). It is independent of runtime message
+the callbacks 0x30DB7D, 0x310692, 0x310CF0), and a weapon's current and next
+ammo ids by its own ammo slots' count (+5B0h, at the load 0x2E3513 and 0x2E35ED;
+a picked gun's list is the picking game's, which the stream does not say, so the
+world check bounds those ids by eight), a weapon's magazine by its capacity
+(+5E4h, at the store 0x2E34F5) and its fire-queue type by its fire queues' count
+(+5E7h, at 0x2E3504). It is independent of runtime message
 and semantic-world enforcement. The checked stock instructions confirm the FSM's
 ESI/EDI and two stack inputs; the re-kit records that stronger ABI evidence.
 
@@ -485,19 +534,22 @@ or of the data it is read with makes real worlds unreadable. On 2026-11-06 the
 check of 50,205 live uploads found two such layout faults (active artefact
 cores, the effects floats) that every local test had missed. Four guards:
 
-- **Before a release: real worlds, the server's own check.**
+- **Before a merge: real worlds, the server's own check.**
   `srp-world-check --data <server-game-data.db> <recordings, dumps or folders>`
   (`servers/match-server/src/bin/srp-world-check.rs`,
   `v026g::world_check`) checks every complete upload of match recordings with
   `world_validation::check`, the match server's own function, against each
   match's roster (its 0xE4s and header), and the kept dumps of a match whose
   recording is given with them. Exit 1 on any refusal, any world it could not
-  check, or none checked. `release/release.sh` runs it in step 2 on the new
-  server data with the target's newest 3 kept recordings (or `--worlds
-  <folder>`), and stops before the go on any refusal. A release that changes
-  what games write is checked with recordings of its own games (a match on the
-  test environment; one against bots is kept), as the live games' are refused
-  then. With rev 51's content data and the typed check (#1458), the 372
+  check, or none checked. `tools/check`'s `world-check` runs it over the
+  private corpus of live recordings and local test matches (below); a PR that
+  changes what games write plays a local test match first. The release does
+  not run it any more (the owner, 2026-11-27): `release/release.sh` checked
+  the target's newest 3 kept recordings in step 2, today's games' worlds and
+  never what the new exe sends, and old ones blocked rev74. A release smoke
+  match (a headless local match against bots with the release's own exe and
+  server, every uploaded world checked) is the planned replacement. With rev
+  51's content data and the typed check (#1458), the 372
   non-empty live recordings of 2026-11-05..07: 175,872 worlds, all pass;
   one world with its effects' last byte changed is refused at `effects at
   0x67e9: the closing part at 12 is not every world's`.
@@ -1047,11 +1099,14 @@ dispatches to. There are exactly three entry points, each enumerated above:
    phase `[+0x1F1C64]` (0->1->2), each case a per-id handler; its 128 KB stack
    buffer is the decompression target for 0xE4/0xE8, which `lzma2_bound`
    (`OPTIONS_CAP` 0x578A0 / `SNAPSHOT_STATE_CAP`) caps before the decoder runs.
+   0xF6 is one byte (srp's 0, the snapshot upload's, which reads none) or, since patch 211,
+   1 and a tick (`messages::UploadRequest`; `desync_capture.md`): anything else is refused, and an
+   earlier game refuses the two bytes, so srp sends them only to a game whose 0xD8 has 0x04.
    The input path reads fixed node fields (0x318400) and applies the rotation
    by ADDING its two IEEE halves to the player angle (0x2D86E0 -> 0x2D8AD0, and
    the merged node 0x2C6640) -- bounded by `rotation_is_sane` (each half finite
-   and < 1024) and the `UNUSED_ACTIONS` bit, so no NaN/Inf or stray action
-   reaches the angle. `enter_match` 0x2D1470 guards the place byte `< 0x14`
+   and < 1024), so no NaN/Inf reaches the angle (every action bit is a
+   client's since patch 206's bit 30). `enter_match` 0x2D1470 guards the place byte `< 0x14`
    before indexing the 20-place table (stride 0x45FC) and runs the resync/too-
    old time checks; `items_dictionary::item_by_id` 0x1F0090 is a lookup that
    returns NULL (not an array index) on an unknown id, null-checked by callers.

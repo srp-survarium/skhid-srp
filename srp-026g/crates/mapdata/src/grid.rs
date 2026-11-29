@@ -42,10 +42,17 @@ use crate::project::Triangle;
 use crate::resources::Error;
 
 /// The body and how it moves. Defaults: the 0.26g client's character
-/// (`gameplay/players/default.player`; step 0xa7ab08), except the jump.
+/// (`gameplay/players/default.player`) and its character controller as the
+/// game runs it, `resources/startup.cfg` applied (the exe's own defaults are
+/// other: below), except the jump.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Body {
-    /// `s_step_height`: the highest step taken by walking. PROVEN 0.6 m.
+    /// `cc_step_height`: the highest step taken by walking, the height
+    /// `bullet_character_controller::step_up` (0x7C900) lifts the body by
+    /// (0x7C995). PROVEN 0.8 m: startup.cfg's `cc_step_height 0.80` (the
+    /// stock db's and patch 69's), which `game::on_configs_loaded` runs at
+    /// every start; the exe's default, 0.6 (its variable 0xA7AB08), is
+    /// never what a game plays with.
     pub step: f32,
     /// `stand_capsule_height`. PROVEN 1.8 m.
     pub stand_height: f32,
@@ -54,7 +61,11 @@ pub struct Body {
     pub crouch_height: f32,
     /// Half of `stand_capsule_width` (0.76 m). PROVEN.
     pub radius: f32,
-    /// The cosine of the steepest ground (60°, LIKELY).
+    /// `cc_max_slope_angle_cos`: the cosine of the steepest ground, a face
+    /// whose normal's y is above it ground (the controller's test at
+    /// 0x7E4BD). PROVEN 0.57358 (55°): startup.cfg's
+    /// `cc_max_slope_angle_cos 0.57358`, as the step; the exe's default is
+    /// cos 50° (0x84D780, its variable 0x21E51D8).
     pub min_ground_normal_y: f32,
     /// The highest drop taken (`fall_params.harmless_height`, 5 m).
     pub max_drop: f32,
@@ -93,11 +104,11 @@ impl Body {
 impl Default for Body {
     fn default() -> Self {
         Self {
-            step: 0.6,
+            step: 0.8,
             stand_height: 1.8,
             crouch_height: 1.1,
             radius: 0.38,
-            min_ground_normal_y: 0.5,
+            min_ground_normal_y: 0.57358,
             max_drop: 5.0,
             max_jump: 1.3,
         }
@@ -1669,7 +1680,7 @@ pub(crate) mod tests {
         assert_eq!(unlinked.digest(), grid.digest());
     }
 
-    const PINNED_TWO_ROOMS: u64 = 11_945_545_835_143_266_436;
+    const PINNED_TWO_ROOMS: u64 = 10_399_673_042_914_013_563;
 
     /// A search in slices of a few floors ends with the one search's answer
     /// (the same path, cost and floors expanded), with other searches made

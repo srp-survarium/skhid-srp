@@ -1,5 +1,5 @@
-//! The 0.26g lobby (`resources/notes/v026g/lobby.md`, `lobby_requests.md`,
-//! `social.md`), beside the 0.21d one.
+//! The 0.26g lobby (`srp-026g/docs/notes/lobby.md`, `lobby_requests.md`,
+//! `social.md`).
 //!
 //! What 0.26g changed: the lobby is one UDP link on the match transport
 //! (`udp-transport`, `Table::Lobby`), whose connect payload is the sign-in
@@ -87,7 +87,7 @@
 //!   (0: it ends with the link);
 //! - `SRP_PACKET_LOG=<dir>`: the transport's raw datagram log (the sign-in's
 //!   session id is left out of it);
-//! - `SRP_PVB` (default off), `SRP_PVB_MAX_MATCHES` (5), `SRP_PVB_PAY` (0.5),
+//! - `SRP_PVB` (default off), `SRP_PVB_MAX_MATCHES` (5), `SRP_PVB_PAY` (0.35),
 //!   `SRP_PVB_STALL_S` (60): "Player vs Bots" (`pvb`, whose module says what
 //!   each does and which server reads it).
 //! - `SRP_ROOMS_EXTRA_MAPS` (none): rooms, the players' "servers" (`rooms`,

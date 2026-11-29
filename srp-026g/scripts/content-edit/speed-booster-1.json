@@ -1,0 +1,26 @@
+{
+  "_about": "The speed booster keeps its movement speed +5 % (the owner, 2026-11-29) while the movement rolls 1110-1114 go to +0.6 % .. +3 %: modification 1115, parameters/movement_speed_modifier +0.05, made like 1114 (its type mask, card property 105, whose name it takes, and icon) but never rolled (drop weight 0). boosters.tsv makes it the booster's built-in in place of 1114; modifications.tsv holds its row.",
+  "append_entry": [
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 163,
+      "unique_key": "id",
+      "value": {
+        "drop_weight": 0,
+        "lobby_info": {"movement_speed_modifier": 0.05},
+        "ui_desc": {
+          "name": "st_movement_speed_correction_perc_name",
+          "icon": 11,
+          "props_list": [{"prop_value": "0.05", "prop_id": 105}]
+        },
+        "type_mask": "00000000000000000000000100000000000000000",
+        "type_requirements_mask": "00000000000000000000000100000000000000000",
+        "id": 1115,
+        "modifiers": [
+          {"path": ["parameters", "movement_speed_modifier"], "value": 0.05, "type": 1}
+        ]
+      }
+    }
+  ]
+}

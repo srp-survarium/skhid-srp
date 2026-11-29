@@ -21,7 +21,9 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",
+ "quick-order",
  "ragdoll",
+ "second-sight",
  "sign-in-cipher",
  "srp-validate",
  "technical-skills",
@@ -33,8 +35,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick-order"
+version = "0.1.0"
+
+[[package]]
 name = "ragdoll"
 version = "0.1.0"
+
+[[package]]
+name = "second-sight"
+version = "0.1.0"
+dependencies = [
+ "weapon-pickup",
+]
 
 [[package]]
 name = "sign-in-cipher"
@@ -46,6 +59,8 @@ version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
+ "quick-order",
+ "second-sight",
  "technical-skills",
  "weapon-pickup",
  "world-frame",

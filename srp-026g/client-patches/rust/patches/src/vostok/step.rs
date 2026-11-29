@@ -297,22 +297,9 @@ impl OnStep {
         }
     }
 
-    /// The stepping player (a foot's or a landing's).
-    fn stepper(&self) -> Option<raw::Player> {
-        // SAFETY: as `caller`: the pushed registers read once the return
-        // address says which caller pushed them.
-        unsafe {
-            match read(self.arguments.return_address()) {
-                raw::image::FOOT_STEP_RETURN => self.frame.caller_effect().and_then(|effect| effect.player()),
-                raw::image::LANDING_STEP_RETURN => self.frame.caller_player(),
-                _ => None,
-            }
-        }
-    }
-
     /// The stepping body: its root and its controller.
     pub fn body(&self, thread: &Thread) -> Option<Body> {
-        let player = self.stepper()?;
+        let player = stepper(self.frame, self.arguments)?;
         // SAFETY: the live stepping player and its character controller.
         unsafe {
             let controller = player.controller()?.controller()?;
@@ -375,6 +362,83 @@ impl OnStep {
     fn world(&self, _: &Thread) -> Option<StepWorld> {
         // SAFETY: the manager's game world, alive while it steps.
         unsafe { self.manager.world() }.map(|this| StepWorld { this })
+    }
+}
+
+/// The stepping player of the on_step whose frame and arguments these are (a
+/// foot's or a landing's; none for [`play`]'s).
+fn stepper(frame: raw::OnStepFrame, arguments: raw::OnStepArguments) -> Option<raw::Player> {
+    // SAFETY: on_step's live frame and arguments: the pushed registers read
+    // as its caller's only once the return address says which caller.
+    unsafe {
+        match read(arguments.return_address()) {
+            raw::image::FOOT_STEP_RETURN => frame.caller_effect().and_then(|effect| effect.player()),
+            raw::image::LANDING_STEP_RETURN => frame.caller_player(),
+            _ => None,
+        }
+    }
+}
+
+/// Where the step's point sound plays for this game's listener
+/// (`step.sound`'s EDX): emit_and_play_once copies it into its proxy before
+/// it returns, so one place serves every step.
+static SOUND_AT: GameCell<[f32; 3]> = GameCell::new([0.0; 3]);
+
+/// on_step at `step.sound`: the pair's sound about to be emitted at the
+/// ground ray's point (EDX, pushed next), a hud sound for the player's own
+/// step in first person, a point sound for every other.
+pub struct StepSound {
+    manager: raw::StepManager,
+    frame: raw::OnStepFrame,
+    arguments: raw::OnStepArguments,
+}
+
+impl StepSound {
+    pub fn at(ctx: &Context<'_>) -> Option<StepSound> {
+        use raw::site::step_sound as site;
+        // SAFETY: the context is this site's: on_step's manager (ESI), its
+        // frame under the pushed view flag (ESP) and its arguments (EBP),
+        // alive while it runs.
+        unsafe {
+            let sound_frame = site::frame(ctx)?;
+            if read(sound_frame.hud()) != 0 {
+                return None;
+            }
+            Some(StepSound { manager: site::manager(ctx)?, frame: sound_frame.frame(), arguments: site::arguments(ctx)? })
+        }
+    }
+
+    /// The stepping player (none for [`play`]'s step).
+    pub fn walker<'t>(&self, thread: &'t Thread) -> Option<Player<'t>> {
+        stepper(self.frame, self.arguments).map(|this| Player { this, thread })
+    }
+
+    /// This game's listener (the sound scene's, which the world gives it
+    /// every tick) and the point the step sounds at, the game's frame.
+    pub fn listener_and_point(&self, _: &Thread) -> Option<([f32; 3], [f32; 3])> {
+        // SAFETY: the manager's live game world and its sound scene (it is
+        // there while the world ticks); get_listenet_position (0x57560) reads
+        // the scene's place (an atomic half3) with a locked cmpxchg8b that
+        // leaves it as it is, as the sound thread reads it. The point is
+        // on_step's own result, written by its ray or patch 153.
+        unsafe {
+            let scene = self.manager.world()?.sound_scene()?;
+            if scene.listener_set().read_volatile() == 0 {
+                return None;
+            }
+            let mut listener = [0.0_f32; 3];
+            raw::engine_listener_position(Some(scene), listener.as_mut_ptr());
+            Some((listener, floats(self.frame.result().point())))
+        }
+    }
+
+    /// The step's sound plays at `at` instead of the ray's point; the decal
+    /// and particles stay at the point.
+    pub fn sound_at(self, ctx: &mut Context<'_>, at: [f32; 3]) {
+        SOUND_AT.set(ctx.thread(), at);
+        // EDX is what the replayed push hands emit_and_play_once: our place,
+        // which it copies before it returns (the next step writes it again).
+        ctx.set_reg(Reg::Edx, SOUND_AT.as_ptr(ctx.thread()) as u32);
     }
 }
 

@@ -2,10 +2,13 @@
 //! keys' events into the input sent each tick, and the input as a world takes
 //! it (game_world_core::change_input<player_input>, [`InputChange`]).
 
-use core::marker::PhantomData;
+use artefact_carry::carry::QuickSlot;
 
 use super::context::{Context, Reg};
 use super::hook::{Handle, Thread};
+use super::inventory::Inventory;
+use super::ui::{Movie, movie_of};
+use super::world::GameWorld;
 use crate::raw;
 
 /// A game action (an entry of the action table). A newtype, not an enum:
@@ -36,6 +39,10 @@ impl Action {
     /// screenshot_no_ui: the entry 0xA74CD0, the game's `night_vision`, as
     /// unread; patch 152's F12.
     pub const SCREENSHOT_NO_UI: Action = Action(0x1B);
+    /// scope_next (patch 206's row of the moved action table,
+    /// item_hotkeys_026g.asm, default Y): the switch between a weapon's main
+    /// and second sight.
+    pub const SCOPE_NEXT: Action = Action(0x5A);
     /// The binder's answer for a key without an action (kNOTBINDED; the
     /// game's own test at 0x23FE39).
     pub const NONE: Action = Action(0x49);
@@ -56,6 +63,15 @@ pub enum ActionState {
 pub struct UnknownActionState(pub u32);
 
 impl ActionState {
+    /// The game's value of it, as on_keyboard_action pushes it.
+    const fn raw(self) -> u32 {
+        match self {
+            ActionState::Down => 0,
+            ActionState::Up => 1,
+            ActionState::Hold => 2,
+        }
+    }
+
     pub fn parse(raw: u32) -> Result<ActionState, UnknownActionState> {
         match raw {
             0 => Ok(ActionState::Down),
@@ -116,6 +132,15 @@ impl ActionMask {
     /// their own head.
     pub const SUICIDE: ActionMask = ActionMask(1 << 24);
     pub const MELEE: ActionMask = ActionMask(1 << 27);
+    /// Patch 206: the second sight's switch, on the key's press only (bit
+    /// 30, which the stock game neither sets nor reads;
+    /// srp_validate::messages::SCOPE_NEXT).
+    pub const SCOPE_NEXT: ActionMask = ActionMask(srp_validate::messages::SCOPE_NEXT);
+
+    /// The quick-use bit of `slot` (one of [`QUICK_USE`](Self::QUICK_USE)).
+    pub const fn quick_use(slot: QuickSlot) -> ActionMask {
+        ActionMask(1 << (14 + slot.get() as u32))
+    }
 
     pub const fn union(self, other: ActionMask) -> ActionMask {
         ActionMask(self.0 | other.0)
@@ -142,14 +167,14 @@ impl ActionMask {
 /// shim makes it from a hook's argument; a patch receives it.
 pub struct InputHandler<'t> {
     this: raw::PlayerInputHandler,
-    thread: PhantomData<&'t Thread>,
+    thread: &'t Thread,
 }
 
 impl<'t> Handle<'t> for InputHandler<'t> {
     type Raw = raw::PlayerInputHandler;
 
-    unsafe fn from_raw(_: &'t Thread, raw: Option<raw::PlayerInputHandler>) -> Option<Self> {
-        raw.map(|this| InputHandler { this, thread: PhantomData })
+    unsafe fn from_raw(thread: &'t Thread, raw: Option<raw::PlayerInputHandler>) -> Option<Self> {
+        raw.map(|this| InputHandler { this, thread })
     }
 }
 
@@ -159,13 +184,73 @@ impl<'t> InputHandler<'t> {
         // SAFETY: the context is this site's: the handler building the input,
         // alive until the epilogue returns, on the hook's thread.
         let this = unsafe { raw::site::input_builder_end::handler(ctx) }?;
-        Some(InputHandler { this, thread: PhantomData })
+        Some(InputHandler { this, thread: ctx.thread() })
+    }
+
+    /// The inventory whose quick slots the hud shows: its game world's
+    /// network client's local player's, as game_world_ui::update_local_player_state
+    /// (0x23B740) reads them. None without a local player (a spectator's game,
+    /// a replay).
+    pub fn local_inventory(&self) -> Option<Inventory<'t>> {
+        // SAFETY: the handler's game world (+334h), alive while the handler
+        // builds the input, on the hook's thread.
+        let world = unsafe { self.this.game_world() }?;
+        GameWorld::of(world, self.thread).network_client()?.local_player()?.inventory()
+    }
+
+    /// The player whose quick slots the hud shows ([`Self::local_inventory`]'s).
+    pub fn local_player(&self) -> Option<super::world::Player<'t>> {
+        // SAFETY: as local_inventory.
+        let world = unsafe { self.this.game_world() }?;
+        GameWorld::of(world, self.thread).network_client()?.local_player()
+    }
+
+    /// The game world it builds the input for (+334h).
+    pub fn game_world(&self) -> Option<GameWorld<'t>> {
+        // SAFETY: as local_inventory.
+        let world = unsafe { self.this.game_world() }?;
+        Some(GameWorld::of(world, self.thread))
+    }
+}
+
+impl<'t> InputHandler<'t> {
+    /// At `hold_keys.frame` (on_after_processing's start): once a frame, the
+    /// frame's keys handed out and its input not yet built.
+    pub fn at_frame_keys_done(ctx: &'t super::Context<'_>) -> Option<InputHandler<'t>> {
+        // SAFETY: the context is this site's: ECX the handler whose
+        // on_after_processing starts, alive for the call, on the hook's thread.
+        let this = unsafe { raw::site::hold_keys_frame::handler(ctx) }?;
+        Some(InputHandler { this, thread: ctx.thread() })
+    }
+
+    /// The hud movie of the handler's game world, when the hud has one.
+    pub fn hud_movie(&self) -> Option<Movie<'t>> {
+        // SAFETY: the handler's game world (+334h) and the hud inside it, alive
+        // while the handler runs, on the hook's thread.
+        unsafe { movie_of(self.this.game_world()?.ui().hud_movie()) }
     }
 }
 
 impl InputHandler<'_> {
     pub(in crate::vostok) fn raw(&self) -> raw::PlayerInputHandler {
         self.this
+    }
+
+    /// Puts an action's event among the frame's, as on_keyboard_action does
+    /// for a key's (0x23FE9A..0x23FEB5): into the ring the input builder
+    /// reads this frame (push_back 0x242580), then the actions that depend
+    /// on it (process_dependent_actions 0x240170).
+    pub fn push_event(&mut self, action: Action, state: ActionState) {
+        let event = [action.0, state.raw()];
+        // SAFETY: the handler is alive for the hook, on the game's thread;
+        // its ring is inside it, and push_back copies the two dwords it is
+        // given (a full ring loses its oldest event, never writes past its
+        // 41h pairs). process_dependent_actions reads the handler's held
+        // actions and its rules' static table alone.
+        unsafe {
+            raw::engine_action_push(Some(self.this.events()), event.as_ptr());
+            raw::engine_dependent_actions(Some(self.this), action.0, state.raw());
+        }
     }
 
     /// The state of `action`: `None` when the handler has none, or when it
@@ -179,6 +264,15 @@ impl InputHandler<'_> {
             return None;
         }
         ActionState::parse(state).ok()
+    }
+
+    /// Whether `action` has an event this tick or is held: the input builder's
+    /// own test for the bit of each action it sets (action_present 0x242460's
+    /// answer, the state whatever it is: down, held or up).
+    pub fn action_present(&self, action: Action) -> bool {
+        let mut state = 0;
+        // SAFETY: as action_state.
+        unsafe { raw::engine_action_present(Some(self.this), action.0, &mut state) != 0 }
     }
 
     /// The action mask of the input being built.
@@ -197,6 +291,52 @@ impl InputHandler<'_> {
         // SAFETY: as actions; the mask is the handler's own, which the input
         // builder goes on filling after the hook.
         unsafe { *self.this.actions() |= actions.0 }
+    }
+}
+
+/// A key's event at player_input_handler::on_keyboard_action once the key
+/// binder answered (`hold_keys.key`, 0x23FE37): the key, what happened to it,
+/// the action its binding gives it (`Action::NONE` for none), and the handler
+/// about to take the event.
+pub struct KeyAction<'t> {
+    handler: InputHandler<'t>,
+    key: u32,
+    kind: KeyboardAction,
+    action: Action,
+}
+
+impl<'t> KeyAction<'t> {
+    /// None for a kind the engine does not define (the game ignores it too).
+    pub fn at(ctx: &'t Context<'_>) -> Option<KeyAction<'t>> {
+        use raw::site::hold_keys_key as site;
+        // SAFETY: the context is this site's: EAX the binder's answer, EBX
+        // the handler and EBP on_keyboard_action's frame (its arguments the
+        // key at +0Ch and its kind at +10h), alive while it runs on the
+        // game's thread.
+        let (action, this, key, kind) = unsafe {
+            let frame = site::frame(ctx)?;
+            (site::action(ctx), site::handler(ctx)?, *frame.key(), *frame.state())
+        };
+        let handler = InputHandler { this, thread: ctx.thread() };
+        Some(KeyAction { handler, key, kind: KeyboardAction::parse(kind)?, action: Action(action) })
+    }
+
+    /// The key's code: a DirectInput key.
+    pub fn key(&self) -> u32 {
+        self.key
+    }
+
+    pub fn kind(&self) -> KeyboardAction {
+        self.kind
+    }
+
+    /// The action the key's own binding gives it, for the kinds the handler asks.
+    pub fn action(&self) -> Action {
+        self.action
+    }
+
+    pub fn handler(&mut self) -> &mut InputHandler<'t> {
+        &mut self.handler
     }
 }
 

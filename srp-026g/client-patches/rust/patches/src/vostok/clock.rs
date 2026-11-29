@@ -1,5 +1,9 @@
 //! The machine's clock, kernel32's QueryPerformanceCounter: a patch that
-//! steps something by the real time (the ragdolls, a frame each).
+//! steps something by the real time (the ragdolls, a frame each), and a
+//! wait for a moment of it (patch 255's frame rate limit).
+
+use core::ffi::c_void;
+use core::ptr::{NonNull, null, null_mut};
 
 use super::hook::Thread;
 use crate::raw;
@@ -24,6 +28,168 @@ pub fn frequency(_: &Thread) -> u64 {
 pub fn milliseconds(thread: &Thread) -> u32 {
     let frequency = frequency(thread).max(1);
     (u128::from(counter(thread)) * 1000 / u128::from(frequency)) as u32
+}
+
+/// A moment of the machine's clock, in milliseconds: what a key's hold is
+/// timed by (real time, whatever the game's clock does). It wraps (49 days),
+/// so only the time between two moments is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RealTime(u32);
+
+impl RealTime {
+    pub fn now(thread: &Thread) -> RealTime {
+        RealTime(milliseconds(thread))
+    }
+
+    /// The milliseconds from `earlier` to this moment, across a wrap of the clock.
+    pub const fn since(self, earlier: RealTime) -> u32 {
+        self.0.wrapping_sub(earlier.0)
+    }
+
+    /// A made-up moment for the patches' unit tests.
+    #[cfg(test)]
+    pub const fn at(ms: u32) -> RealTime {
+        RealTime(ms)
+    }
+}
+
+/// A frame clock: the real time from one frame's tick to the next.
+#[derive(Clone, Copy)]
+pub struct FrameClock(Ticking);
+#[derive(Clone, Copy)]
+enum Ticking {
+    Unstarted,
+    Running { ticks: u32, frequency: u32 },
+}
+
+impl FrameClock {
+    pub const UNSTARTED: FrameClock = FrameClock(Ticking::Unstarted);
+
+    /// The real time since the last tick, s (1/60 the first time).
+    pub fn tick(&mut self, thread: &Thread) -> f32 {
+        let ticks = counter(thread) as u32;
+        match self.0 {
+            Ticking::Running { ticks: last, frequency } => {
+                self.0 = Ticking::Running { ticks, frequency };
+                ticks.wrapping_sub(last) as f32 / frequency as f32
+            }
+            Ticking::Unstarted => {
+                let frequency = frequency(thread);
+                if frequency > 0 && frequency <= u64::from(u32::MAX) {
+                    self.0 = Ticking::Running { ticks, frequency: frequency as u32 };
+                }
+                1.0 / 60.0
+            }
+        }
+    }
+}
+
+
+/// How a [`Sleeper`] waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SleepKind {
+    /// A high-resolution waitable timer (Windows 10 1803 and later), woken
+    /// about 1 ms early.
+    Timer,
+    /// Sleep at a 1 ms timer resolution (timeBeginPeriod), woken about 2 ms early.
+    Coarse,
+}
+
+/// A wait for a moment of the performance counter, on one thread: the
+/// system's sleep for all but its last 1-2 ms, then a spin on the counter.
+#[derive(Clone, Copy)]
+pub struct Sleeper(Sleeping);
+
+#[derive(Clone, Copy)]
+enum Sleeping {
+    Unmade,
+    Timer(NonNull<c_void>),
+    Coarse,
+}
+
+/// CREATE_WAITABLE_TIMER_HIGH_RESOLUTION.
+const HIGH_RESOLUTION: u32 = 2;
+/// TIMER_ALL_ACCESS: STANDARD_RIGHTS_REQUIRED, SYNCHRONIZE and the timer's two.
+const TIMER_ACCESS: u32 = 0xF << 16 | 1 << 20 | 3;
+/// INFINITE.
+const FOREVER: u32 = u32::MAX;
+
+impl Sleeper {
+    pub const UNMADE: Sleeper = Sleeper(Sleeping::Unmade);
+
+    /// Its way of waiting, made the first time: the timer when Windows makes
+    /// one, else the system's timer resolution set to 1 ms for the process.
+    pub fn make(&mut self, _: &Thread) -> SleepKind {
+        match self.0 {
+            Sleeping::Timer(_) => return SleepKind::Timer,
+            Sleeping::Coarse => return SleepKind::Coarse,
+            Sleeping::Unmade => {}
+        }
+        // SAFETY: GetModuleHandleA, LoadLibraryA and GetProcAddress (the exe's
+        // imports) with NUL-terminated names; kernel32 and winmm stay loaded.
+        // CreateWaitableTimerExW's own export with no attributes and no name;
+        // timeBeginPeriod's with a period, no pointers.
+        unsafe {
+            let kernel32 = (raw::engine_get_module_handle_a)(c"kernel32.dll".as_ptr().cast());
+            let create = NonNull::new(if kernel32.is_null() {
+                null_mut()
+            } else {
+                (raw::engine_get_proc_address)(kernel32, c"CreateWaitableTimerExW".as_ptr().cast())
+            });
+            if let Some(timer) = create.and_then(|create| {
+                NonNull::new(raw::engine_create_waitable_timer_ex_w(create, null(), null(), HIGH_RESOLUTION, TIMER_ACCESS))
+            }) {
+                self.0 = Sleeping::Timer(timer);
+                return SleepKind::Timer;
+            }
+            let winmm = (raw::engine_load_library_a)(c"winmm.dll".as_ptr().cast());
+            if let Some(begin) = NonNull::new(if winmm.is_null() {
+                null_mut()
+            } else {
+                (raw::engine_get_proc_address)(winmm, c"timeBeginPeriod".as_ptr().cast())
+            }) {
+                raw::engine_time_begin_period(begin, 1);
+            }
+        }
+        self.0 = Sleeping::Coarse;
+        SleepKind::Coarse
+    }
+
+    /// Returns when the counter is at `due` or past it (at once when it is),
+    /// `frequency` the counter's ticks a second.
+    pub fn sleep_until(&mut self, thread: &Thread, due: u64, frequency: u64) {
+        let millisecond = divide(frequency, 1000).max(1);
+        let kind = self.make(thread);
+        let early = match kind {
+            SleepKind::Timer => millisecond,
+            SleepKind::Coarse => 2 * millisecond,
+        };
+        let now = counter(thread);
+        if let Some(sleep) = due.checked_sub(now).and_then(|left| left.checked_sub(early)).filter(|&t| t > 0) {
+            match self.0 {
+                Sleeping::Timer(timer) => {
+                    // relative, in 100 ns
+                    let after = -(divide(sleep * FILE_TIME_SECOND, frequency) as i64);
+                    let words = [after as u32, (after >> 32) as u32];
+                    // SAFETY: the exe's imports on the timer this Sleeper made and
+                    // keeps (never closed); SetWaitableTimer reads the 8 bytes given.
+                    unsafe {
+                        if (raw::engine_set_waitable_timer)(timer.as_ptr(), words.as_ptr(), 0, null_mut(), null_mut(), 0) != 0 {
+                            (raw::engine_wait_for_single_object)(timer.as_ptr(), FOREVER);
+                        }
+                    }
+                }
+                _ => {
+                    let whole = divide(sleep, millisecond) as u32;
+                    // SAFETY: the exe's import, no pointers.
+                    unsafe { (raw::engine_sleep)(whole) };
+                }
+            }
+        }
+        while counter(thread) < due {
+            core::hint::spin_loop();
+        }
+    }
 }
 
 /// A moment of the wall clock: kernel32's FILETIME, 100 ns since 1601 UTC.
@@ -92,7 +258,7 @@ pub struct LocalTime {
 }
 
 /// `n / d` by shifts and subtractions: the arena links no `__udivdi3`.
-fn divide(n: u64, d: u64) -> u64 {
+pub fn divide(n: u64, d: u64) -> u64 {
     let (mut quotient, mut rest) = (0u64, 0u64);
     for bit in (0..64).rev() {
         rest = rest << 1 | (n >> bit & 1);

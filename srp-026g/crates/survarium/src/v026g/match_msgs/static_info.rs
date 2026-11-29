@@ -19,8 +19,10 @@
 //! tag 2 is the Blackout flag (patch 65, `docs/notes/blackout.md`; its
 //! reader is at the two calls of `match_options::deserialize`, 0x27B928 and
 //! 0x1F096C), tag 3 a free-for-all's kill target, tag 4 a map id over a
-//! byte (patch 154), tag 5 the players' faces (`face-choice.md`); tag 1 is
-//! kept for team damage (#370).
+//! byte (patch 154), tag 5 the players' faces (`face-choice.md`), tag 6
+//! Freeze Tag (patch 160), tag 7 each place's mode notice (patch 214,
+//! `mode_introductions.md`), tag 8 a private room's match (patch 156,
+//! the collision view: `collision-view.md`); tag 1 is kept for team damage (#370).
 //!
 //! The client checks nothing of this: a string, a kit or an item too many
 //! writes over its memory, an item the dictionary lacks crashes it later.
@@ -40,6 +42,7 @@ use super::super::{lzma2, maps};
 use srp_validate::world::{AMMO_SLOTS, Ammo, Body, Gun, Held, Item, Measure, WEAPON_SLOTS};
 use super::snapshot::event;
 use super::{MAX_PLAYERS, ServerMessage};
+use quick_order::{Index, Order};
 
 /// A profile holds 3 kits.
 pub const MAX_KITS: usize = 3;
@@ -252,6 +255,10 @@ pub struct MatchKit {
     /// The 68 modifiers the kit's skills give
     /// (`skills::SkillsTree::modifiers`); zeros are not written.
     pub modifiers: [f32; MODIFIERS],
+    /// Which quick place each quick key uses, its pockets the match's (packed): srp's block entry
+    /// [`SRPX_QUICK_KEYS`], by which exe patch 256 maps the player's own keys and hud
+    /// (`quick-slots.md`); not a part of the kit on the wire.
+    pub quick_order: Order,
 }
 
 impl MatchKit {
@@ -275,9 +282,29 @@ impl MatchKit {
         state: u8,
         id: u32,
         name: String,
-        mut slots: [Option<(u16, u16)>; PROFILE_SLOTS],
+        slots: [Option<(u16, u16)>; PROFILE_SLOTS],
         modifiers: [f32; MODIFIERS],
     ) -> Self {
+        Self::ordered(state, id, name, slots, modifiers, Order::DEFAULT)
+    }
+
+    /// [`MatchKit::new`] with the kit's quick keys, `order` naming the kit's own pockets: a pocket
+    /// that holds an item is named by the match's pocket it is packed to, an empty one by none.
+    pub fn ordered(
+        state: u8,
+        id: u32,
+        name: String,
+        mut slots: [Option<(u16, u16)>; PROFILE_SLOTS],
+        modifiers: [f32; MODIFIERS],
+        order: Order,
+    ) -> Self {
+        let held_pockets: Vec<u8> = (0..POCKET_SLOTS.len() as u8)
+            .filter(|&at| slots.get(usize::from(POCKET_SLOTS[usize::from(at)])).is_some_and(Option::is_some))
+            .collect();
+        let quick_order = order.pockets_moved(|pocket| {
+            let rank = held_pockets.iter().position(|&at| at == pocket.get())?;
+            Index::parse(rank as u8)
+        });
         let mut held = POCKET_SLOTS
             .map(|pocket| slots.get_mut(usize::from(pocket)).and_then(Option::take))
             .into_iter()
@@ -293,6 +320,7 @@ impl MatchKit {
             name,
             slots,
             modifiers,
+            quick_order,
         }
     }
 
@@ -319,6 +347,7 @@ impl MatchKit {
             name: name.to_owned(),
             slots: [None; PROFILE_SLOTS],
             modifiers: [0.0; MODIFIERS],
+            quick_order: Order::DEFAULT,
         }
     }
 }
@@ -342,9 +371,49 @@ pub struct MatchProfile {
     /// The face it is drawn with (`face-choice.md`): srp's block's faces
     /// entry ([`SRPX_FACES`]), not a part of the profile on the wire.
     pub face: Face,
+    /// Whether the place's own hud shows its match's mode notice
+    /// (`mode_introductions.md`): srp's block's notices entry
+    /// ([`SRPX_NOTICES`]), written in a mode that has a notice
+    /// ([`maps::GameMode::notice`]) and only there; not a part of the
+    /// profile on the wire.
+    pub notice: Notice,
+}
+
+/// A place's mode notice ([`MatchProfile::notice`]): the lobby's word, by
+/// the account's matches of the mode before (its first three show it).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Notice {
+    /// Not shown: the account has had its three, or the match is no
+    /// account's (a server's bot, a recording converted).
+    #[default]
+    Skipped,
+    Shown,
+}
+
+impl Notice {
+    /// Its byte in the notices entry.
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Skipped => 0,
+            Self::Shown => 1,
+        }
+    }
+
+    fn of_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Skipped),
+            1 => Some(Self::Shown),
+            _ => None,
+        }
+    }
 }
 
 impl MatchProfile {
+    /// Its kits' quick keys, a kit it lacks the default ([`SRPX_QUICK_KEYS`]).
+    pub fn quick_keys(&self) -> [Order; MAX_KITS] {
+        core::array::from_fn(|at| self.kits.get(at).map_or(Order::DEFAULT, |kit| kit.quick_order))
+    }
+
     /// A player with one usable kit holding `loadout`, each item whole and
     /// with no modifications; the items' ids count up from
     /// `first_instance_id`.
@@ -413,6 +482,7 @@ impl MatchProfile {
             items,
             squad: 0,
             face: Face::DEFAULT,
+            notice: Notice::Skipped,
         }
     }
 
@@ -599,6 +669,21 @@ pub struct MatchOptions {
     pub match_id: u32,
     pub match_level: u16,
     pub score_weights: [f32; SCORE_EVENTS],
+    /// Whose room the match is: a room's with a PIN carries srp's private
+    /// room entry (tag 8; exe patch 156: the collision view).
+    pub privacy: Privacy,
+}
+
+/// Whose room a match is, as its games are told (`collision-view.md`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Privacy {
+    /// Any other: an open room's (Play's), a clan match, Player vs Bots, a
+    /// recording converted. No entry.
+    #[default]
+    Public,
+    /// A room's with a PIN, with bots or without (`rooms.md`): the entry
+    /// [`SRPX_PRIVATE_ROOM`].
+    PrivateRoom,
 }
 
 /// srp's block after the options: its magic, then tagged entries
@@ -622,6 +707,21 @@ pub const SRPX_FACES: u8 = 5;
 /// The entry of a Freeze Tag map's options ([`maps::GameMode::FreezeTag`]): one
 /// byte, 1 (exe patch 160, `freeze-tag.md`).
 pub const SRPX_FREEZE_TAG: u8 = 6;
+/// The notices entry (exe patch 214, `mode_introductions.md`): one byte a
+/// place, 1 when the place's own hud shows the mode's notice, else 0. Sent
+/// in every match of a mode that has a notice ([`maps::GameMode::notice`]),
+/// in no other: a game that finds none (an older server) shows it.
+pub const SRPX_NOTICES: u8 = 7;
+/// The entry of a private room's match ([`Privacy::PrivateRoom`]), its one
+/// byte 1: exe patch 156 draws the collision view only in such a match or
+/// in a replay; none: any other match, or an older server's.
+pub const SRPX_PRIVATE_ROOM: u8 = 8;
+/// The quick keys entry (exe patch 256, `quick-slots.md`): [`QUICK_KEYS_PLACE`] bytes a place,
+/// each of its three kits' [`Order`] ([`Order::nibbles`], a kit it lacks the default), the pockets
+/// the match's. Sent only when an order is not the default; none: every kit the game's own order.
+pub const SRPX_QUICK_KEYS: u8 = 9;
+/// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
+pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 
 /// Why options cannot go to a client, or why bytes are no options.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -890,12 +990,12 @@ pub(super) fn profile_bytes(
     check_sent(player, profile, dictionary)?;
     let mut bytes = Vec::new();
     write_profile(profile, dictionary, &mut bytes);
-    write_srp_block(None, SrpBlock::Plain, &[profile.face], &mut bytes);
+    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, &mut bytes);
     Ok(bytes)
 }
 
 /// [`profile_bytes`]' reader: a block with another entry than the faces
-/// one is refused.
+/// one (a notices or private room entry too) is refused.
 pub(super) fn parse_profile(
     bytes: &[u8],
     player: usize,
@@ -903,8 +1003,8 @@ pub(super) fn parse_profile(
 ) -> Result<MatchProfile, StaticInfoError> {
     let mut reader = Reader { bytes };
     let mut profile = read_profile(&mut reader, player, dictionary)?;
-    let SrpEntries { wide, mode, faces } = read_srp_block(&mut reader, 1)?;
-    if wide.is_some() || mode != SrpBlock::Plain {
+    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy } = read_srp_block(&mut reader, 1)?;
+    if wide.is_some() || mode != SrpBlock::Plain || notices.is_some() || quick_keys.is_some() || privacy != Privacy::Public {
         return Err(StaticInfoError::SrpBlock);
     }
     if let Some([face]) = faces.as_deref() {
@@ -948,7 +1048,13 @@ pub fn options_bytes(
     }
     out.extend(squads);
     let faces: Vec<Face> = options.players.iter().map(|profile| profile.face).collect();
-    write_srp_block(Some(map_id), SrpBlock::of(options.map), &faces, &mut out);
+    let notices: Option<Vec<Notice>> = options
+        .map
+        .mode()
+        .notice()
+        .map(|_| options.players.iter().map(|profile| profile.notice).collect());
+    let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
+    write_srp_block(Some(map_id), SrpBlock::of(options.map), &faces, notices.as_deref(), Some(&quick_keys), options.privacy, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
     }
@@ -1155,6 +1261,7 @@ fn read_profile(
         items,
         squad: 0,
         face: Face::DEFAULT,
+        notice: Notice::Skipped,
     })
 }
 
@@ -1182,7 +1289,7 @@ pub fn parse_options(
         *weight = reader.f32()?;
     }
     let squads = reader.take(MAX_PLAYERS)?;
-    let SrpEntries { wide, mode: block, faces } = read_srp_block(&mut reader, roster)?;
+    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy } = read_srp_block(&mut reader, roster)?;
     if !reader.bytes.is_empty() {
         return Err(StaticInfoError::Trailing(reader.bytes.len()));
     }
@@ -1201,11 +1308,28 @@ pub fn parse_options(
     let map = maps::MatchMap::of(map_id)
         .filter(|&map| SrpBlock::of(map) == block)
         .ok_or(StaticInfoError::Map(map_id))?;
+    // The notices: in every match of a mode with a notice, in no other.
+    if notices.is_some() != map.mode().notice().is_some() {
+        return Err(StaticInfoError::SrpBlock);
+    }
     players.truncate(roster);
     for (player, (profile, &squad)) in players.iter_mut().zip(squads).enumerate() {
         profile.squad = squad;
         if let Some(faces) = &faces {
             profile.face = faces[player];
+        }
+        if let Some(notices) = &notices {
+            profile.notice = notices[player];
+        }
+        if let Some(quick_keys) = &quick_keys {
+            // A kit the profile does not have keeps no order: none but the default.
+            for (at, &order) in quick_keys[player].iter().enumerate() {
+                match profile.kits.get_mut(at) {
+                    Some(kit) => kit.quick_order = order,
+                    None if order != Order::DEFAULT => return Err(StaticInfoError::SrpBlock),
+                    None => {}
+                }
+            }
         }
         check_profile(player, profile, dictionary)?;
         check_team(player, profile.team, Some(map.mode()))?;
@@ -1216,6 +1340,7 @@ pub fn parse_options(
         match_id,
         match_level,
         score_weights,
+        privacy,
     })
 }
 
@@ -1228,23 +1353,31 @@ struct SrpEntries {
     mode: SrpBlock,
     /// Each place's face, when the entry is there; none: every face 0.
     faces: Option<Vec<Face>>,
+    /// Each place's mode notice, when the entry is there ([`SRPX_NOTICES`]).
+    notices: Option<Vec<Notice>>,
+    /// Each place's kits' quick keys, when the entry is there ([`SRPX_QUICK_KEYS`]).
+    quick_keys: Option<Vec<[Order; MAX_KITS]>>,
+    /// A private room's match when the entry is there ([`SRPX_PRIVATE_ROOM`]).
+    privacy: Privacy,
 }
 
 /// srp's block after the options or a late joiner's profile, if any: as
-/// patches 65, 142, 154 and the faces patch read it, but strict (an unknown
-/// tag, a tag twice or a short entry is refused, so a test sees it; so is a
-/// faces entry of another length than the `roster` (1 for a late joiner) or
-/// of none but face 0). A face this data does not list is face 0
+/// patches 65, 142, 154, 214 and the faces patch read it, but strict (an
+/// unknown tag, a tag twice or a short entry is refused, so a test sees it;
+/// so is a faces or notices entry of another length than the `roster` (1
+/// for a late joiner), a faces entry of none but face 0, a notice byte
+/// other than 0 or 1). A face this data does not list is face 0
 /// ([`Faces::recorded`]): a recording may be older or newer than the data it
 /// is read with.
 fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, StaticInfoError> {
     if reader.bytes.is_empty() {
-        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None });
+        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public });
     }
     if reader.take(4).map_err(|_| StaticInfoError::SrpBlock)? != SRPX_MAGIC {
         return Err(StaticInfoError::SrpBlock);
     }
-    let (mut wide, mut block, mut faces) = (None, None, None);
+    let (mut wide, mut block, mut faces, mut notices, mut privacy) = (None, None, None, None, None);
+    let mut quick_keys = None;
     while !reader.bytes.is_empty() {
         let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
         let len = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
@@ -1268,6 +1401,26 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
                 let read: Vec<Face> = entry.iter().map(|&index| listed.recorded(index)).collect();
                 faces.replace(read).is_none()
             }
+            (SRPX_NOTICES, entry) if entry.len() == roster => {
+                let read: Option<Vec<Notice>> = entry.iter().map(|&byte| Notice::of_byte(byte)).collect();
+                read.is_some_and(|read| notices.replace(read).is_none())
+            }
+            (SRPX_PRIVATE_ROOM, [1]) => privacy.replace(Privacy::PrivateRoom).is_none(),
+            (SRPX_QUICK_KEYS, entry) if entry.len() == roster * QUICK_KEYS_PLACE => {
+                let read: Option<Vec<[Order; MAX_KITS]>> = entry
+                    .chunks_exact(QUICK_KEYS_PLACE)
+                    .map(|place| {
+                        let mut kits = [Order::DEFAULT; MAX_KITS];
+                        for (kit, bytes) in kits.iter_mut().zip(place.chunks_exact(3)) {
+                            *kit = Order::of_nibbles([bytes[0], bytes[1], bytes[2]])?;
+                        }
+                        Some(kits)
+                    })
+                    .collect();
+                // Sent only when an order is not the default.
+                read.filter(|read| read.iter().flatten().any(|&order| order != Order::DEFAULT))
+                    .is_some_and(|read| quick_keys.replace(read).is_none())
+            }
             _ => false,
         };
         if !fresh {
@@ -1275,17 +1428,28 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
         }
     }
     // A block of no entries: never sent.
-    if (wide, block) == (None, None) && faces.is_none() {
+    if (wide, block, privacy) == (None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
         return Err(StaticInfoError::SrpBlock);
     }
-    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces })
+    let privacy = privacy.unwrap_or(Privacy::Public);
+    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy })
 }
 
 /// srp's block after the options, or after a late joiner's profile (no
-/// map, no mode, the faces of its one place): the whole map id when it is
-/// over a byte, then the mode's entry, then the places' `faces` when one is
-/// not 0; nothing when it has none of them.
-fn write_srp_block(map_id: Option<MapId>, block: SrpBlock, faces: &[Face], out: &mut Vec<u8>) {
+/// map, no mode, the faces of its one place, no notices): the whole map id
+/// when it is over a byte, then the mode's entry, then the places' `faces`
+/// when one is not 0, then the places' `notices` when the mode has a notice
+/// (every place's, 0 or 1), then a private room's entry; nothing when it has
+/// none of them.
+fn write_srp_block(
+    map_id: Option<MapId>,
+    block: SrpBlock,
+    faces: &[Face],
+    notices: Option<&[Notice]>,
+    quick_keys: Option<&[[Order; MAX_KITS]]>,
+    privacy: Privacy,
+    out: &mut Vec<u8>,
+) {
     let mut entries = Vec::new();
     if let Some(map_id) = map_id.filter(|id| id.over_a_byte()) {
         entries.extend([SRPX_MAP_ID, 2]);
@@ -1303,6 +1467,18 @@ fn write_srp_block(map_id: Option<MapId>, block: SrpBlock, faces: &[Face], out: 
     if faces.iter().any(|&face| face != Face::DEFAULT) {
         entries.extend([SRPX_FACES, faces.len() as u8]);
         entries.extend(faces.iter().map(|face| face.index()));
+    }
+    if let Some(notices) = notices {
+        entries.extend([SRPX_NOTICES, notices.len() as u8]);
+        entries.extend(notices.iter().map(|notice| notice.byte()));
+    }
+    if let Some(quick_keys) = quick_keys.filter(|keys| keys.iter().flatten().any(|&order| order != Order::DEFAULT)) {
+        entries.extend([SRPX_QUICK_KEYS, (quick_keys.len() * QUICK_KEYS_PLACE) as u8]);
+        entries.extend(quick_keys.iter().flatten().flat_map(Order::nibbles));
+    }
+    match privacy {
+        Privacy::Public => {}
+        Privacy::PrivateRoom => entries.extend([SRPX_PRIVATE_ROOM, 1, 1]),
     }
     if !entries.is_empty() {
         out.extend(SRPX_MAGIC);
@@ -1418,6 +1594,7 @@ mod tests {
             }],
             squad: 0,
             face: Face::DEFAULT,
+            notice: Notice::Skipped,
         }
     }
 
@@ -1443,7 +1620,33 @@ mod tests {
             match_id: 0x1234_5678,
             match_level: 3,
             score_weights: SCORE_WEIGHTS,
+            privacy: Privacy::Public,
         }
+    }
+
+    /// A private room's match (tag 8, exe patch 156: the collision view): its entry last,
+    /// alone in a plain mode or after the others; read back. Twice, of another
+    /// value or length, or in a late joiner's profile: refused.
+    #[test]
+    fn a_private_rooms_options_end_with_its_entry_and_read_back() {
+        let plain = options(vec![alice()]);
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        let private = MatchOptions { privacy: Privacy::PrivateRoom, ..plain.clone() };
+        let bytes = options_bytes(&private, dictionary()).unwrap();
+        assert_eq!(bytes[without.len()..], b"SRPX\x08\x01\x01"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(private.clone()));
+        assert_eq!(parse_options(&without, dictionary()), Ok(plain.clone()), "no entry: public");
+        let blackout = MatchOptions { map: blackout_map(), ..private };
+        let bytes = options_bytes(&blackout, dictionary()).unwrap();
+        assert!(bytes.ends_with(b"SRPX\x02\x01\x01\x07\x01\x00\x08\x01\x01"), "after the mode's and the notices");
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(blackout));
+        for bad in [&b"SRPX\x08\x01\x00"[..], b"SRPX\x08\x01\x02", b"SRPX\x08\x02\x01\x01", b"SRPX\x08\x01\x01\x08\x01\x01", b"SRPX\x08\x01"] {
+            assert_eq!(parse_options(&[&without[..], bad].concat(), dictionary()), Err(StaticInfoError::SrpBlock), "{bad:?}");
+        }
+        let mut profile = Vec::new();
+        write_profile(&alice(), dictionary(), &mut profile);
+        profile.extend(b"SRPX\x08\x01\x01");
+        assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
     /// A Blackout map of the test data.
@@ -1458,9 +1661,9 @@ mod tests {
     fn freeze_tag_options_have_a_versioned_mode_entry() {
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(None, SrpBlock::FreezeTag, &[], &mut block);
+        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, &mut block);
         assert_eq!(block, b"SRPX\x06\x01\x01");
-        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None }));
+        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public }));
         for bytes in [b"SRPX\x06\x01\x00".as_slice(), b"SRPX\x06\x01", b"SRPX\x06\x02\x01\x01", b"SRPX\x06\x01\x01\x02\x01\x01"] {
             assert_eq!(read(bytes), Err(StaticInfoError::SrpBlock), "{bytes:?}");
         }
@@ -1475,8 +1678,9 @@ mod tests {
             ..plain
         };
         let bytes = options_bytes(&with, dictionary()).unwrap();
-        assert_eq!(bytes.len(), without.len() + 7);
-        assert_eq!(bytes[without.len()..], b"SRPX\x02\x01\x01"[..]);
+        // Its entry, then the notices (alice's not shown).
+        assert_eq!(bytes.len(), without.len() + 10);
+        assert_eq!(bytes[without.len()..], b"SRPX\x02\x01\x01\x07\x01\x00"[..]);
         assert_eq!(parse_options(&bytes, dictionary()), Ok(with.clone()));
         // The entry on another mode's map, or a Blackout map without it:
         // no map and mode the client plays.
@@ -1503,6 +1707,55 @@ mod tests {
         }
     }
 
+    /// Each place's mode notice (tag 7, exe patch 214): in every match of a
+    /// mode with a notice, a byte a place; in no other, whatever the
+    /// profiles say. A late joiner's profile never has the entry.
+    #[test]
+    fn a_notice_modes_options_carry_each_places_notice_and_read_back() {
+        let bob = MatchProfile {
+            name: "Bob".into(),
+            notice: Notice::Shown,
+            ..alice()
+        };
+        let plain = options(vec![alice(), bob.clone()]);
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        assert!(!without.windows(4).any(|window| window == SRPX_MAGIC), "no notices in a plain mode");
+        let blackout = MatchOptions {
+            map: blackout_map(),
+            ..plain.clone()
+        };
+        let bytes = options_bytes(&blackout, dictionary()).unwrap();
+        assert_eq!(bytes[without.len()..], b"SRPX\x02\x01\x01\x07\x02\x00\x01"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(blackout.clone()));
+        if let Some(freeze) = maps::playable()
+            .find(|map| map.mode == maps::GameMode::FreezeTag)
+            .and_then(|map| maps::MatchMap::of(map.id))
+        {
+            let freeze = MatchOptions { map: freeze, ..plain.clone() };
+            let bytes = options_bytes(&freeze, dictionary()).unwrap();
+            assert!(bytes.ends_with(b"\x06\x01\x01\x07\x02\x00\x01"), "{:?}", &bytes[without.len()..]);
+            assert_eq!(parse_options(&bytes, dictionary()), Ok(freeze));
+        }
+        // On a mode without a notice, missing on Blackout, another length
+        // than the roster's, a byte other than 0 and 1, twice: refused.
+        let blackout_plain = &bytes[..bytes.len() - 5];
+        for bad in [
+            [&without[..], b"SRPX\x07\x02\x00\x01"].concat(),
+            blackout_plain.to_vec(),
+            [blackout_plain, b"\x07\x01\x01"].concat(),
+            [blackout_plain, b"\x07\x02\x00\x02"].concat(),
+            [blackout_plain, b"\x07\x02\x00\x01\x07\x02\x00\x01"].concat(),
+        ] {
+            assert!(parse_options(&bad, dictionary()).is_err(), "{:?}", &bad[without.len()..]);
+        }
+        let mut profile = Vec::new();
+        write_profile(&bob, dictionary(), &mut profile);
+        let with_notice = [&profile[..], b"SRPX\x07\x01\x01"].concat();
+        assert_eq!(parse_profile(&with_notice, 1, dictionary()), Err(StaticInfoError::SrpBlock));
+        let joined = parse_profile(&profile_bytes(1, &bob, dictionary()).unwrap(), 1, dictionary()).unwrap();
+        assert_eq!(joined.notice, Notice::Skipped, "not sent with a late joiner's profile");
+    }
+
     #[test]
     fn faces_other_than_0_end_the_options_with_their_entry_and_read_back() {
         let bob = MatchProfile {
@@ -1526,7 +1779,7 @@ mod tests {
         let bytes = options_bytes(&with_blackout, dictionary()).unwrap();
         assert_eq!(
             bytes[without.len()..],
-            b"SRPX\x02\x01\x01\x05\x02\x00\x02"[..]
+            b"SRPX\x02\x01\x01\x05\x02\x00\x02\x07\x02\x00\x00"[..]
         );
         assert_eq!(parse_options(&bytes, dictionary()), Ok(with_blackout));
         // A face the data does not list (the test data has three; a
@@ -1560,16 +1813,16 @@ mod tests {
         let wide = MapId::new(300);
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::Plain, &[], &mut block);
+        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01");
-        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None });
+        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public });
         assert_eq!(read(&block), entries(SrpBlock::Plain));
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], &mut block);
+        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01\x03\x02\x1e\x00");
         assert_eq!(read(&block), entries(SrpBlock::FreeForAll { kills_to_win: 30 }));
         let mut block = Vec::new();
-        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], &mut block);
+        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, &mut block);
         assert!(block.is_empty());
         // The entry of an id of a byte, twice, short, or a block of none:
         // refused.
@@ -2088,6 +2341,7 @@ mod tests {
             items: vec![item(id("tt_33"), FULL_CONDITION), item(id("rgd-5"), 3), item(id("base_trap"), 1)],
             squad: 0,
             face: Face::DEFAULT,
+            notice: Notice::Skipped,
         };
         let held: Vec<Held> = profile.held().collect();
         assert_eq!(held, [Held::Grenade, Held::Grenade, Held::Trap, Held::Grenade]);
@@ -2144,6 +2398,7 @@ mod tests {
             ],
             squad: 0,
             face: Face::DEFAULT,
+            notice: Notice::Skipped,
         };
         let items = profile.inventory(0, dictionary).unwrap();
         let slots: Vec<u8> = items.iter().map(|item| item.slot).collect();
