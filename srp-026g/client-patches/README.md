@@ -6138,6 +6138,9 @@ of the cycles, get_texture_video_memory_size 48 % of the instructions and 34 to 
   value's one reader; else 0. While the statistics show, the same value; in the first 16 frames after
   they are turned on their average (and for 32 their least) still holds the zeros of before.
 
+In the rev75 replay of a 16-player match the worker launches on 79 to 85 % of the frames; the two functions
+took 11.9 % of the render thread before, 7.9 % after.
+
 ## Shader constants: a faster copy, no upload of unchanged bytes (patch 134, unreleased)
 
 The perf profile of a live rev54 game (the owner's, shooting) had shader_constant_buffer::set_memory
