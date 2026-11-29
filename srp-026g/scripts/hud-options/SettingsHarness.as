@@ -40,6 +40,9 @@ package
         private static const LABELS:Array = [1, 13];
         // The hit marker list's three choices in a row of check.sh's texts.
         private static const HIT_CHOICES:Array = [0, 35, 36];
+        // "Start oxygen tank on respawn" (patch 252): its setting and its label's row of check.sh's texts.
+        private static const TANK:String = "srp_tank_autostart";
+        private static const TANK_LABEL:int = 49;
 
         private static const STOCK_LABELS:Array = ["Invitations from friends only", "Notify when friends are online",
             "Enable message censorship", "Accept private messages from friends only", "Hide chat in match", "Hide spam",
@@ -714,6 +717,12 @@ package
             var left:Array = [c.s_friends, c._setter_invite, c._setter_message, c._set_censure, c._only_friends, c._no_in_batle,
                 c._hide_spam, language, menu];
             if (note.visible) left.push(note);
+            // the tank's checkbox (patch 252) last: two steps under the list (one for the note's row, shown or not)
+            var tank:* = content.getChildByName("_" + TANK);
+            left.push(tank);
+            require(near(tank.x, c._setter_invite.x)
+                && near(tank.y, menu.y + 2 * stock.step),
+                when + ": the tank's checkbox at Friends' edge under the note's row (" + tank.x + "," + tank.y + ")");
             // Names on map (the last box) with the map's rows, over Static minimap
             var right:Array = [heading, cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], c._setter_static_minimap,
                 c._setter_static_minimap_position, fov];
@@ -801,6 +810,15 @@ package
                 language.text = row[3];
                 require(language.x + language.textWidth < leftEnd, when + ": " + row[3] + " ends in the left column");
                 language.text = was;
+                was = tank.label;
+                tank.label = row[TANK_LABEL];
+                tank.validateNow();
+                var tankEnd:Number = tank.x + tank.textField.x + tank.textField.textWidth;
+                var tankBottom:Number = tank.y + tank.textField.y + tank.textField.textHeight;
+                tank.label = was;
+                tank.validateNow();
+                require(tankEnd < leftEnd && tankBottom <= bottom, when + ": " + row[TANK_LABEL] + " in the left column ("
+                    + tankEnd + " of " + leftEnd + "), above the window's bottom (" + tankBottom + " of " + bottom + ")");
                 was = fov.textField.text;
                 fov.textField.text = row[29] + ":";
                 require(fov.textField.textWidth + 4 <= fov.textField.width
@@ -818,7 +836,7 @@ package
                 }
             }
             trace("SETTINGS layout " + when + ": left Friends " + c.s_friends.y + ", Language " + language.y + " (list " + menu.y
-                + (note.visible ? ", note " + note.y : "") + ", to " + span(left[left.length - 1])[1]
+                + (note.visible ? ", note " + note.y : "") + ", tank " + tank.y + ", to " + span(left[left.length - 1])[1]
                 + "); right HUD " + heading.y
                 + " (crosshair " + cross.y + ", hit markers " + hits.y + ", " + boxes.map(function(b:*, ...rest):Number { return b.y; }).join(", ") + ", quests " + c._setter_static_show_quests.y
                 + ", minimap " + c._setter_static_minimap.y + ", position " + c._setter_static_minimap_position.y
@@ -840,6 +858,34 @@ package
         {
             var cross:* = content.getChildByName("_srp_crosshair");
             return [cross.selectedIndex, Object(content)._setter_static_cross.selected];
+        }
+
+        // "Start oxygen tank on respawn" (patch 252): a toggle pending until Apply, Cancel putting the saved state
+        // back, the exe's answer kept.
+        private function checkTankToggle(root:*, settings:*, content:MovieClip):void
+        {
+            var box:* = content.getChildByName("_" + TANK);
+            var toggle:Function = function():void {
+                box.selected = !box.selected;
+                box.dispatchEvent(new Event(Event.SELECT));
+            };
+            toggle();
+            require(box.selected && settings.btn_accept.enabled, TANK + ": a toggle is a change (Apply enabled)");
+            toggle();
+            require(!box.selected && !settings.btn_accept.enabled, TANK + ": toggled back, nothing pending");
+            toggle();
+            click(settings.btn_cancel);
+            require(!box.selected && !settings.btn_accept.enabled, TANK + ": Cancel puts the saved state (off) back");
+            toggle();
+            click(settings.btn_accept);
+            require(box.selected && !settings.btn_accept.enabled, TANK + ": Apply saves it on");
+            root.srp_check_option(TANK, texts[0][TANK_LABEL], "1");
+            require(box.selected && !settings.btn_accept.enabled, TANK + ": the exe's answer (on) kept");
+            toggle();
+            click(settings.btn_accept);
+            root.srp_check_option(TANK, texts[0][TANK_LABEL], "0");
+            require(!box.selected && !settings.btn_accept.enabled, TANK + ": off again by Apply");
+            trace("SETTINGS tank: " + TANK + " at " + box.x + "," + box.y + ", Apply and Cancel");
         }
 
         // root.srp_hud_texts as patch 83 answers it (its TEXTS), in the first dictionary.
@@ -1630,6 +1676,12 @@ package
             }
             root.srp_check_option("srp_hide_crosshair", texts[0][8], "0");
             require(!cross.visible, "the crosshair list waits for its texts");
+            // the tank's checkbox (patch 252) from its answer
+            var tankBox:* = content.getChildByName("_" + TANK);
+            require(tankBox != null && !tankBox.visible, TANK + ": the checkbox waits for the exe's answer");
+            root.srp_check_option(TANK, texts[0][TANK_LABEL], "0");
+            require(tankBox.visible && tankBox.alpha == 1 && tankBox.label == texts[0][TANK_LABEL] && !tankBox.selected
+                && !settings.btn_accept.enabled, TANK + ": shown with the exe's label, off, nothing pending");
             hudTexts(root);
             require(!settings.btn_accept.enabled, "nothing to apply after the answers");
             var heading:TextField = content.getChildByName("_srp_check_group") as TextField;
@@ -1651,6 +1703,7 @@ package
                 && !settings.btn_accept.enabled, "the field of view: the exe's label (a colon), range 50 to 100 and value 65, "
                 + "nothing pending (" + fovSlider.textField.text + ", " + fovSlider.selectedIndex + ")");
             checkLayout(content, boxes, texts, stockOf(content), "at rest");
+            checkTankToggle(root, settings, content);
             fovSlider.slider.value = 90;
             require(fovSlider.selectedIndex == 90 && settings.btn_accept.enabled, "the field of view moved to 90: a change");
             click(settings.btn_cancel);
