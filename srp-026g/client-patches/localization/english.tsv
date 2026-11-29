@@ -2770,6 +2770,7 @@ st_level_26_name	Tarakanovsky Fort (v0.21)
 st_level_27_name	School (v0.69)
 st_level_28_name	Vostok Radar Station (v0.69)
 st_level_29_name	Rudnya (v0.21)
+st_level_30_name	Cologne (v0.69)
 st_level_31_name	Chemical Plant (v0.21)
 st_level_32_name	London (v0.42)
 st_lifebone_activation_hint	Larkspur activated! All the critical wounds cured! Health restored!
@@ -3699,6 +3700,7 @@ st_sr3m_bundle_descr	<white>Contains the following items:\n- Improved CF-3M "Vik
 st_sr3m_bundle_name	SR-3M "Vikhr" bundle
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aim_movement	Movement while aiming
 st_srp_ammo069_23mm_r_desc	A 23 mm round stuffed with smallshot, for the KS-23M. Provides high damage against non-armoured targets.
 st_srp_ammo069_23mm_r_name	23x75R, smallshot
 st_srp_ammo_buckshot	Buckshot
@@ -3733,6 +3735,7 @@ st_srp_artefact_541_name	Resonance
 st_srp_artefact_542_description	Activated artifacts also work on living teammates within 6 m. "They glow, you shine"
 st_srp_artefact_542_name	Cascade
 st_srp_artefact_points	 points
+st_srp_artefact_wear	Artifact wear per activation
 st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.
@@ -3752,6 +3755,7 @@ st_srp_ban_reason_threats	Real-life threats.
 st_srp_crosshair_dynamic	Dynamic crosshair
 st_srp_crosshair_hidden	Hidden crosshair
 st_srp_crosshair_static	Static crosshair
+st_srp_crouch_speed	Crouch-walk speed
 st_srp_deep_pockets_name	Deep Pockets
 st_srp_equipment029_bm_back_6_desc	Description not available yet.
 st_srp_equipment029_bm_back_6_name	Watchman backpack
@@ -4014,6 +4018,7 @@ st_srp_hide_scores_option	Hide player scores
 st_srp_hit_markers_all	All hit markers
 st_srp_hit_markers_hidden	Hidden hit markers
 st_srp_hit_markers_kill	Kill marker only
+st_srp_hit_slow	Slow from bullets
 st_srp_hud_add_friend	Add to friends
 st_srp_hud_artefact_hunt_carrying	You carry the artifact
 st_srp_hud_artefact_hunt_sudden_death	Sudden death
@@ -4111,6 +4116,7 @@ st_srp_map_chemical_plant	Chemical Plant
 st_srp_map_chemical_plant_v011	Chemical Plant (v0.11)
 st_srp_map_chemical_plant_v021	Chemical Plant (v0.21)
 st_srp_map_cologne	Cologne
+st_srp_map_cologne_v069	Cologne (v0.69)
 st_srp_map_cs_mp_atp	Vehicle Station
 st_srp_map_cs_mp_bath	Experimental Pool
 st_srp_map_cs_mp_darkvalley	Dark Valley

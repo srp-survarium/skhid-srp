@@ -2770,6 +2770,7 @@ st_level_26_name	Fort Tarakanów (v0.21)
 st_level_27_name	Szkoła (v0.69)
 st_level_28_name	Stacja Radarowa "Vostok" (v0.69)
 st_level_29_name	Rudnia (v0.21)
+st_level_30_name	Most w Kolonii (v0.69)
 st_level_31_name	Zakłady chemiczne (v0.21)
 st_level_32_name	Londyn (v0.42)
 st_lifebone_activation_hint	Żywokost aktywowany! Wszystkie rany krytyczne zostały wyleczone! Zdrowie przywrócone!
@@ -3699,6 +3700,7 @@ st_sr3m_bundle_descr	<white>Zawiera następujące przedmioty:\n- Ulepszony WSS "
 st_sr3m_bundle_name	Zestaw SR-3M "Wichr"
 st_sr3m_description	OPIS NIE JEST GOTOWY
 st_sr3m_name	SR-3M "Wichr"
+st_srp_aim_movement	Ruch podczas celowania
 st_srp_ammo069_23mm_r_desc	Nabój kalibru 23 mm nabity śrutem, do KS-23M. Zadaje poważne obrażenia nieopancerzonym celom.
 st_srp_ammo069_23mm_r_name	23x75R, Śrutowa
 st_srp_ammo_buckshot	Śrut
@@ -3733,6 +3735,7 @@ st_srp_artefact_541_name	Rezonans
 st_srp_artefact_542_description	Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. "Oni lśnią, ty błyszczysz"
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 pkt
+st_srp_artefact_wear	Zużycie artefaktu na aktywację
 st_srp_attach_unfit	Nie pasuje do urządzenia wylotowego lub chwytu broni.
 st_srp_attachments	Dodatki
 st_srp_ban_reason_account_trading	Sprzedaż lub próba sprzedaży konta.
@@ -3752,6 +3755,7 @@ st_srp_ban_reason_threats	Groźby w prawdziwym życiu.
 st_srp_crosshair_dynamic	Celownik dynamiczny
 st_srp_crosshair_hidden	Celownik ukryty
 st_srp_crosshair_static	Celownik statyczny
+st_srp_crouch_speed	Szybkość w kucki
 st_srp_deep_pockets_name	Posłaniec
 st_srp_equipment029_bm_back_6_desc	Opis nie jest jeszcze dostępny.
 st_srp_equipment029_bm_back_6_name	Plecak wartownika
@@ -4014,6 +4018,7 @@ st_srp_hide_scores_option	Ukryj wyniki graczy
 st_srp_hit_markers_all	Znaczniki trafień
 st_srp_hit_markers_hidden	Znaczniki ukryte
 st_srp_hit_markers_kill	Tylko zabójstwa
+st_srp_hit_slow	Spowolnienie od kul
 st_srp_hud_add_friend	Dodaj do znajomych
 st_srp_hud_artefact_hunt_carrying	Niesiesz artefakt
 st_srp_hud_artefact_hunt_sudden_death	Nagła śmierć
@@ -4111,6 +4116,7 @@ st_srp_map_chemical_plant	Zakłady chemiczne
 st_srp_map_chemical_plant_v011	Zakłady chemiczne (v0.11)
 st_srp_map_chemical_plant_v021	Zakłady chemiczne (v0.21)
 st_srp_map_cologne	Most w Kolonii
+st_srp_map_cologne_v069	Most w Kolonii (v0.69)
 st_srp_map_cs_mp_atp	Dworzec autobusowy
 st_srp_map_cs_mp_bath	Basen
 st_srp_map_cs_mp_darkvalley	Dolina Mroku

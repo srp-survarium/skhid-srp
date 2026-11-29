@@ -141,6 +141,9 @@ OWN_CHECKS = {
     (0x2AC8A6, 8): "effect_presenter.particle_read_room (patch 122): particle_game_effect_presenter::deserialize's "
                    "local list given the presenter's room (32 entries, not six), a capacity, no bytes of the world; "
                    "check_particle_room_026g.py",
+    (0x2AC92B, 6): "effect_presenter.particle_read_entry (patch 117): an entry whose link resolved to no effect its "
+                   "player plays (the original reads 0+30h) has its two floats read over and is dropped; an entry "
+                   "with its effect as the original's; check_effect_presenters_026g.py",
     (0x27C0FF, 6): "world_load.raw: the same preparation as world_load.unpacked (world_check.rs `check`), for a "
                    "world sent raw; check_world_check_026g.py",
     (0x27C059, 5): "WORLD_UNPACK (patch 98): the 0xE8 handler's stack buffer for a packed world, 0x8000 -> 0xF000 "

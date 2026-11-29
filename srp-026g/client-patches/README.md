@@ -145,6 +145,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `read_order_026g.asm`, `read_order_026g.bin` | The source of patch 33 (the order of the archive reads is a strict weak ordering) and that code assembled at 0x10BCC0, the 0x1A0 bytes of `hdd_manager_sorting_predicate` it replaces, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `check_read_order_026g.py` | Runs the original's and patch 33's predicate, with the game's own path, string and offset helpers, and the game's own sort on made-up read queries over several archives (needs Unicorn) |
 | `rust/patches/` (`src/suicide_key.rs`, `src/suicide_key.toml`), `hooks_026g.py`, `port/equiv/suicide_key.py` | Patch 34 (the commit_suicide key kills one's own player), the Rust framework's example: the patch module and its hook TOML (a `[[hook]]` naming the site `input_builder.spot_query`), generated into the block `patches.code`; and its spec for the port-only equivalence gate. Until the framework, NASM at 0x980 of `.srp` |
+| `rust/patches/src/system_report.rs`, `src/system_report.toml`, `src/vostok/system_report.rs` | Patch 227, system info: which hardware and Windows builds our players run, for performance work (CPU, GPU, RAM, monitors, Windows build, Wine, language, time zone, and hashed hardware identifiers, a per-PC id; the raw values are not sent), read once a run on a thread of its own, client-report kind 5, logged with the match connection in the match server's `logs/system.log`. See [system info](../docs/notes/memory-report.md#system-info-client-patch-227). |
 | `rust/patches/src/file_check.rs`, `src/file_check.toml` | Patch 218 checks archive indexes, map vegetation and sampled character appearance files. The match server writes discrepancies to `logs/resources.log`. See [file checks](../docs/notes/file-check.md). |
 | `rust/patches/src/vostok/`, `engine_026g.tsv` + `fields_026g.tsv` + `sites_026g.tsv` -> `raw_026g.rs` (`engine_026g.py`, at every build) | The framework: `raw` (generated: a typed handle per kind with its fields, the functions typed by them, each site's typed registers), `vostok` (the safe API over those handles and the hook system), the patch modules. `docs/notes/rust_patches.md` |
 | `sites_026g.tsv` | The game sites the Rust patches hook, by name: each a VA, a kind (call/splice/...), the callee it uses and a short note. A patch names a site; the addresses live here, not in the patch (`docs/notes/rust_patches.md`, "The design principle") |
@@ -197,6 +198,9 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
 | `rust/patches/src/sun_shadow_cut.rs`, `src/sun_shadow_cut.toml`, `src/vostok/sun_cascades.rs`, `check_sun_shadow_cut_026g.py` | Patch 222: after a camera cut (the eye over 2 m from the frame before's: a respawn, the death camera, a spectator's switch) the sun's cached cascades are drawn again whole (`../docs/notes/renderer-026g.md` 4.5; School (v0.69)'s terrain_06 sunlit after a jump from the gym): a lohook after stage_shadow_direct::execute placed the cascades (`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own cache reset for that frame (+2Ch 1, its count +2Dh 101); rendering only; its check runs the step frame after frame in both exes (Unicorn; `tools/check sun-shadow-cut`) |
+| `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
+| `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
+| `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/engine_tasks.rs`, `src/engine_tasks.toml`, `src/vostok/tasks.rs` | Patch 225: the places of a match are drawn on the engine's task threads, a task a place (`../docs/notes/client_patch.md` 3.117): the stock game's own path behind its console bool `mt_player_draw` (game_world::tick 0x1F7C6C: player::mt_draw spawned a place each, joined before the tick goes on), off in the image, set by a lohook at on_configs_loaded's start (`configs.start`, order 11) before user.cfg, so `mt_player_draw off` in the console turns it off; the same frame on other threads, nothing a match computes changes; no thread added |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
@@ -7259,6 +7263,63 @@ Rendering only: nothing a match computes. Checked with `check_sun_shadow_cut_026
 `tools/check sun-shadow-cut`) and with captures: the gym's jump and the back-and-forth keep
 terrain_06 shaded with it, sunlit without it. Not run in a game.
 
+## The god rays once a frame (patch 223, unreleased)
+
+stage_atmosphere::execute ends with the god-rays pass (0x1A5520) in both of the renderer's
+atmosphere stages: the sky's (slot 10, before the composition) and the geometry's (slot 12,
+after it). Each draws the mask from the linear depth into target 5 (R8, half resolution), the rays
+from the mask and the sun into target 6 (R11G11B10F, half), and target 6 over generic0
+(`../docs/notes/renderer-026g.md` 8). The composition between them writes neither target, nor the
+depth, nor the constants the two shaders read, so the geometry stage's mask and rays are the sky
+stage's, byte for byte.
+
+Patch 223 hooks the pass past its gates and its marker (`atmosphere.god_rays_mask` 0x1A5562).
+After the sky stage drew them for a scene view, the geometry stage's pass for the same view goes
+to its apply (0x1A56EC) and draws only that; otherwise it draws all three as before. A frame whose
+sky stage did not draw them (a 0.21 map, patch 130; the stage off) draws them in the geometry
+stage as before. Both applies stay: the picture is the one the game drew.
+
+Rendering only: nothing a match computes.
+
+## The sky's forward stage copies the scene only for its models (patch 224, unreleased)
+
+stage_forward::execute copies generic0 into generic1 (CopyResource, 0x1ABAAD) before it draws
+its forward models, which read the copy. The sky's stage (slot 13) copies also when it lists no
+model, and then draws nothing: on a map without forward sky models, a full-screen copy of the
+scene each frame that nothing reads. The next reader copies first: the reflections' stage (slot
+14) copies before it draws and draws nothing without water, and the opaque forward stage (slot 15)
+always copies (`../docs/notes/renderer-026g.md` 9.2).
+
+Patch 224 hooks the stage before the copy (`forward.copy` 0x1ABA55) and, for the sky's stage with
+no model, goes past it to its marker (0x1ABADE) with ESI 0, as the copy's span leaves it. The
+opaque stage keeps its copy. The picture is the one the game drew.
+
+Rendering only: nothing a match computes.
+
+## The armour rolls of movement (patch 228, unreleased)
+
+Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes/built-in-bonuses.md`,
+"Rolled kinds of srp's"; the third, the body armour's slow from bullets, is patch 54's list 42 as it is).
+
+- **Crouch-walk speed** (trousers, 1380-1384, +4..+12 %). The speeds are per state
+  (`player/movement_speed/{desired,minimal,default}/<state>`, ratios to default kept by the loader
+  0x2F0B00 at the player's +15Ch and +190h) and no player modifier is per state. The kit carries it
+  on modifier 37 (`use_artefact`), which no 0.26g code reads: no call of apply_modifier 0x2D5AE0, its
+  wrapper 0x2D5B80 or apply_modifiers 0x2D5BC0 resolves to 37, and only the two name tables name it.
+  The Artifact-master's mark is its whole units (1350, +1): the trousers' roll its fraction
+  (`kit_marks.rs`, the one parser of both).
+  `movement.ratios` (0x2DBB93, `add esp,10h / cmp byte [ebp+14h],0`, after both picks of 0x2F0980)
+  multiplies the desired ratio (XMM0) and the minimal one ([ebp+8]) by 1 + that fraction when
+  0x2F0980 took a crouch state: a crouched posture ([ebp+0Ch] not 0), a direction that moves (EDI;
+  0 and 1 are none), not the sprint ([ebp+10h] 3).
+- **Movement while aiming** (boots, 1370-1374, +2..+6 %; Battle stance). Aiming, movement_speed took
+  the lower of v x (1 + S4) and v x (1 + S4 + S20) (0x2DBC47): a bonus on 20 never counted.
+  `movement.aimed` (0x2DBC42, `movss xmm1,[ebp+14h]`) sets XMM0 to the second, which the replayed
+  compare then keeps: aiming moves at v x (1 + S4 + S20), a slow on 20 as before.
+
+A match computes it (every game moves every player alike): the `next` row of
+`simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
+movement-bonuses`). Not run in a game.
 Patch 225 turns on the stock game's parallel draw of the places (`../docs/notes/client_patch.md`
 3.117). After the step, game_world::tick draws every place: player::mt_draw, the bones of the body
 and of the held item, the hands' IK, the viewed player's camera and the frame's render commands,

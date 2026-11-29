@@ -2,6 +2,24 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ArtefactWear(u16);
 
+/// The share of its power a copy keeps per activation: its holder's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WearRate {
+    /// 80 %.
+    Standard,
+    /// 90 %: a holder with the Artifact-master in a pocket.
+    Master,
+}
+
+impl WearRate {
+    fn kept(self) -> f64 {
+        match self {
+            Self::Standard => 0.8,
+            Self::Master => 0.9,
+        }
+    }
+}
+
 impl ArtefactWear {
     pub const FRESH: Self = Self(0);
     /// Reserved low state 7. Followed by the little-endian count and native state.
@@ -15,10 +33,10 @@ impl ArtefactWear {
     /// The activation in progress uses the power from before it was paid for.
     pub fn firing(self) -> Self { Self(self.0.saturating_sub(1)) }
 
-    pub fn power(self) -> f32 {
+    pub fn power(self, rate: WearRate) -> f32 {
         let mut exponent = self.0;
         let mut power = 1.0_f64;
-        let mut factor = 0.8_f64;
+        let mut factor = rate.kept();
         while exponent != 0 {
             if exponent & 1 != 0 { power *= factor; }
             exponent >>= 1;
@@ -45,11 +63,15 @@ mod tests {
         for uses in 0..512 {
             let next = wear.after_use();
             assert_eq!(next.firing(), wear);
-            let expected = (0.8_f64.powi(uses) as f32).max(f32::from_bits(1));
-            assert_eq!(wear.power(), expected);
+            for (rate, kept) in [(WearRate::Standard, 0.8_f64), (WearRate::Master, 0.9)] {
+                let expected = (kept.powi(uses) as f32).max(f32::from_bits(1));
+                assert_eq!(wear.power(rate), expected);
+            }
             assert_eq!(wear.inline(4).map(ArtefactWear::from_inline), (uses < 32).then_some((4, wear)));
             wear = next;
         }
-        assert!(ArtefactWear::new(u16::MAX).after_use().power() > 0.0);
+        for rate in [WearRate::Standard, WearRate::Master] {
+            assert!(ArtefactWear::new(u16::MAX).after_use().power(rate) > 0.0);
+        }
     }
 }
