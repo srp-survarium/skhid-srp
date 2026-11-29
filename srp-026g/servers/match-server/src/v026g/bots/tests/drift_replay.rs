@@ -116,7 +116,10 @@ fn drift_on_a_real_match() {
     // the sight tree, as live: a rule that read the walker triangles would find none here either), with or without built files. Only
     // `SRP_A304_WORLD=meshes` (and `SRP_A304_SLOPE`, which needs the walker triangles) builds the old test world that keeps them.
     let meshes = var("SRP_A304_WORLD").as_deref() == Some("meshes") || var("SRP_A304_SLOPE").is_some();
+    // `SRP_A304_WORLD=cache` [MK A]: the bench's world from its grid cache (`SRP_BENCH_GRID_CACHE`, the round's grids).
+    let cached = var("SRP_A304_WORLD").as_deref() == Some("cache");
     let world = match (meshes, var("SRP_A304_BUILT")) {
+        _ if cached => super::walked_start::world_of(&project),
         (false, built) => {
             let maps = super::super::maps::Maps::configured_for(
                 Some(std::path::PathBuf::from(&dir)),
@@ -350,6 +353,14 @@ fn drift_on_a_real_match() {
         Some((it.next()?? as usize, it.next()??, it.next()??))
     });
     let mut hold_kinds: HashMap<&str, u32> = HashMap::new();
+    let a_exe: Option<(usize, u32, u32)> = var("SRP_A_EXE").and_then(|v| {
+        let mut it = v.split(',').map(|s| s.trim().parse::<u32>().ok());
+        Some((it.next()?? as usize, it.next()??, it.next()??))
+    });
+    let a_guard: Option<(usize, u32, u32)> = var("SRP_A_GUARD").and_then(|v| {
+        let mut it = v.split(',').map(|s| s.trim().parse::<u32>().ok());
+        Some((it.next()?? as usize, it.next()??, it.next()??))
+    });
     // `SRP_A304_TICKS=<csv>` [A325, the first-divergence classifier]: the reckoning tick by tick over each interval of the windows of
     // `SRP_A304_ROWS` (lines `rec,place,t0,t1[,note]`, the rows of this recording `SRP_A304_REC`; every interval without it): the state
     // after each decided tick, joined with the reference body's (the client's movement code on the same keys) by (place, world_t, tick).
@@ -381,6 +392,140 @@ fn drift_on_a_real_match() {
                     track.note_reload(from, until);
                 }
                 track.set_aim_out_ms(aim_out_ms);
+            }
+            // `SRP_A_EXE=place,t0,n` [MK A, the exe pair]: at that place's tick t0, the body played on from a copy of its reckoning
+            // by two arms of n ticks: the recorded keys ("recorded"), and the same keys with the given-up guard's veto on each tick
+            // ("veto": the plain guard's swap or brake where the keys' own forecast falls). Each step's walk input (the client body's
+            // own `Tick::walk`, its sprint flag) and the port's feet, for the exe rig (`MKAEXE` lines).
+            if let Some((p, t0, n)) = a_exe
+                && place == p
+                && time == t0
+                && let Some(g) = grid
+            {
+                let arm_ticks: Vec<(u32, u32, (f32, f32))> =
+                    ticks[k..].iter().filter(|t| t.1 == place).take(n as usize).map(|t| (t.0, t.2, t.3)).collect();
+                for arm in ["recorded", "veto"] {
+                    let mut copy = track.clone();
+                    let Some(first) = copy.estimate().and_then(|e| e.client) else {
+                        eprintln!("MKAEXE {arm} no client body at {t0}");
+                        continue;
+                    };
+                    let put = first.feet();
+                    eprintln!("MKAEXE {arm} put {:.4} {:.4} {:.4}", put.x, put.y, put.z);
+                    for &(t, rec_keys, turn) in &arm_ticks {
+                        let Some(e) = copy.estimate().cloned() else { break };
+                        let keys = if arm == "veto" {
+                            let me = super::super::view::PlaceView {
+                                place,
+                                team: 1,
+                                bot: true,
+                                present: true,
+                                alive: true,
+                                feet: e.feet,
+                                yaw: e.yaw,
+                                pitch: e.pitch,
+                                velocity: e.velocity,
+                                keys: e.keys,
+                                health: 1.0,
+                                spawned: 0,
+                                kills: 0,
+                                deaths: 0,
+                                streak: 0,
+                                carrying: None,
+                                seen_at: 0,
+                                late_ms: 0,
+                                known_at: e.time,
+                            };
+                            let client = e.client.is_some().then(|| (e.clone(), copy.level()));
+                            let rel = super::super::kin::wrap(turn.0 - e.yaw);
+                            match super::super::drive::lip_guard_with(g, &kin, &me, rel, rec_keys, &[], 2, false, e.kept.clone(), body::RECKONING_M, client) {
+                                super::super::drive::LipGuard::Swapped(to) | super::super::drive::LipGuard::Braked(to) => to,
+                                _ => rec_keys,
+                            }
+                        } else {
+                            rec_keys
+                        };
+                        let before = e.client;
+                        copy.decided(t, keys, turn, 0.0, &kin, grid);
+                        let Some(after) = copy.estimate().cloned() else { break };
+                        // The step's input, replayed on the body before it: the same feet to the bit, or the line says so.
+                        let walker = super::super::client_walker::GridWalker(g);
+                        let ck = mapdata::motion::Kin { level: copy.level(), legs_broken: false };
+                        let (walk, same) = match (before, after.client) {
+                            (Some(mut b), Some(a)) => {
+                                let step = b.tick(&walker, ck, mapdata::motion::Input { keys: after.keys, yaw: after.yaw });
+                                (step.walk, step.feet == a.feet())
+                            }
+                            _ => ([0.0, 0.0], false),
+                        };
+                        let feet = after.client.map_or(after.feet, |c| c.feet());
+                        let on = after.client.map(|c| (c.controller().on_ground(&mapdata::motion::SETTINGS), c.controller().jumping));
+                        eprintln!(
+                            "MKAEXE {arm} {t} keys {keys:#x} walk {:.6} {:.6} sprint {} crouch {} feet {:.4} {:.4} {:.4} ground {} jumping {} same {same}",
+                            walk[0],
+                            walk[1],
+                            u8::from(mapdata::motion::sprints(keys)),
+                            u8::from(keys & crate::v026g::drive::key::CROUCH != 0),
+                            feet.x,
+                            feet.y,
+                            feet.z,
+                            u8::from(on.is_some_and(|o| o.0)),
+                            u8::from(on.is_some_and(|o| o.1)),
+                        );
+                    }
+                }
+            }
+            // `SRP_A_GUARD=place,from,to` [MK A]: the lip guard asked, before this tick's keys run, on the reckoned body the drive's
+            // `me` is built from (think.rs), with the recorded keys and with forward + sprint (0x201), as the drive asks it.
+            if let Some((p, from, to)) = a_guard
+                && place == p
+                && (from..=to).contains(&time)
+                && let (Some(g), Some(e)) = (grid, track.estimate())
+            {
+                let e = e.clone();
+                let me = super::super::view::PlaceView {
+                    place,
+                    team: 1,
+                    bot: true,
+                    present: true,
+                    alive: true,
+                    feet: e.feet,
+                    yaw: e.yaw,
+                    pitch: e.pitch,
+                    velocity: e.velocity,
+                    keys: e.keys,
+                    health: 1.0,
+                    spawned: 0,
+                    kills: 0,
+                    deaths: 0,
+                    streak: 0,
+                    carrying: None,
+                    seen_at: 0,
+                    late_ms: 0,
+                    known_at: e.time,
+                };
+                let client = e.client.is_some().then(|| (e.clone(), track.level()));
+                let rel = super::super::kin::wrap(turn.0 - e.yaw);
+                let margin = body::RECKONING_M;
+                let ask = |k: u32| super::super::drive::lip_guard_with(g, &kin, &me, rel, k, &[], 2, true, e.kept.clone(), margin, client.clone());
+                let node = g.locate(e.feet, 1.5);
+                let lip = |n: Option<NodeId>| n.is_some_and(|n| g.near_lip(n) || g.is_lip(n) || g.near_open_side(n));
+                let ahead = Vec3::new(e.feet.x + e.velocity[0] * 0.4, e.feet.y, e.feet.z + e.velocity[1] * 0.4);
+                eprintln!(
+                    "MKA {time} keys {keys:#x} feet ({:.2},{:.2},{:.2}) v ({:.2},{:.2}) node {node:?} lip {} ahead {} client {} kept {:?}: recorded {:?}, 0x201 {:?}, 0x1 {:?}",
+                    e.feet.x,
+                    e.feet.y,
+                    e.feet.z,
+                    e.velocity[0],
+                    e.velocity[1],
+                    lip(node),
+                    lip(g.locate(ahead, 1.0)),
+                    client.is_some(),
+                    e.kept.as_ref().map(|k| k.airborne()),
+                    ask(keys),
+                    ask(0x201),
+                    ask(0x1),
+                );
             }
             let rays_before = super::super::jump_arc::RAYS.load(std::sync::atomic::Ordering::Relaxed);
             let started = std::time::Instant::now();
@@ -455,6 +600,12 @@ fn drift_on_a_real_match() {
         }
         let feet = w.fix.feet;
         let speed = w.fix.speed;
+        if let Some((p, from, to)) = a_guard
+            && w.place == p
+            && (from..=to).contains(&w.time)
+        {
+            eprintln!("MKA {} WORLD feet {feet:?} speed {speed:?} reckoned then {reckoned:?}", w.time);
+        }
         let new_life = track.fixed(w.fix, &kin, grid);
         if let Some((p, from, to)) = trace
             && w.place == p

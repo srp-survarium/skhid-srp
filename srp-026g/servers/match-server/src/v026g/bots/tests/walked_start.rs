@@ -11,14 +11,15 @@ use super::*;
 use mapdata::grid::controlled::{StartWalk, set_pull_walk_budget};
 
 /// The stuck notes' feet: name, project, feet, the route's first floor then.
-const CASES: [(&str, &str, Vec3, Vec3); 4] = [
+const CASES: [(&str, &str, Vec3, Vec3); 5] = [
     ("VL generator perch", "level_07/day_2", Vec3::new(-65.92, 19.73, -0.41), Vec3::new(-66.0, 19.4, -0.5)),
     ("level_08 moss rock", "level_08/day_2", Vec3::new(3.26, 35.43, 32.26), Vec3::new(3.0, 35.7, 32.4)),
     ("Mamayev object_5", "level_06/day_2", Vec3::new(48.18, 37.26, 156.44), Vec3::new(48.4, 37.5, 156.6)),
     ("VL passage_02 step", "level_07/day_2", Vec3::new(26.97, 21.23, -4.02), Vec3::new(26.5, 21.9, -4.3)),
+    ("MK hold B (7e0eb5b0 bot 10)", "level_06/day_2", Vec3::new(69.22, 36.37, 139.09), Vec3::new(66.4, 37.2, 135.9)),
 ];
 
-fn world_of(project: &str) -> Arc<World> {
+pub(super) fn world_of(project: &str) -> Arc<World> {
     let dir = super::real_maps::dir().expect("SRP_MAPDATA_DIR");
     let t = Tuning::default();
     let bytes = std::fs::read(dir.join(mapdata::format::file_name(project))).unwrap();
@@ -47,13 +48,17 @@ fn walked_start_at_the_stuck_places() {
     }
     let _ = super::real_maps::game_data();
     let mut worlds: Vec<(&str, Arc<World>)> = Vec::new();
-    for (name, project, feet, first) in CASES {
+    // `SRP_WALKED_PROJECT=<level_07/day_2>`: that map's cases alone (each map's grid is built on a cache miss).
+    let only = std::env::var("SRP_WALKED_PROJECT").ok();
+    for (name, project, feet, first) in CASES.into_iter().filter(|case| only.as_deref().is_none_or(|p| p == case.1)) {
         if !worlds.iter().any(|(p, _)| *p == project) {
             worlds.push((project, world_of(project)));
         }
         let grid = &worlds.iter().find(|(p, _)| *p == project).unwrap().1.grid;
         set_pull_walk_budget(10_000);
         let nearest = grid.locate(feet, 1.5).map(|n| grid.position(n));
+        let one = grid.locate(feet, 1.0).map(|n| (n, grid.position(n)));
+        eprintln!("WALKED {name}: locate(feet, 1.0) {one:?}");
         eprintln!("WALKED {name} {project}: feet {feet:?}, the route's first floor then {first:?}, locate {nearest:?}");
         for (node, d) in grid.start_floors_near(feet, 1.5, 1.0, mapdata::grid::controlled::START_FLOORS) {
             let at = grid.position(node);
