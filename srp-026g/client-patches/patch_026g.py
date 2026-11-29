@@ -995,6 +995,21 @@ AI_ARENA_VA = 0x1E8CCB
 AI_ARENA_SIZE = 0x400000
 AI_ARENA = (AI_ARENA_VA, bytes.fromhex("c744241800000400"), bytes.fromhex("c744241800004000"))
 
+# Patch 259: the "engine" arena is 512 KiB, not 64. engine_world's constructor
+# (0x13660) registers it right before "render": the allocator 0xA7B688, its
+# size `mov dword [esp+0D8h],10000h` at 0x13A58, its name 0x9DB588 "engine"
+# (0x13A71), register_allocator at 0x13A7C. vostok::resources::
+# query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive
+# mounted (0xE7F11..0xE7F18, kept for the run), so resources.db and 63
+# patches fill the 64 KiB and the next mount ends the game at its start (`not
+# enough memory for arena [engine]`, out_of_memory_with_crash; met 2026-11-29
+# on a local setup with 63 patch files, 64 344 bytes used). 512 KiB holds the
+# 255 patches patch 27 mounts at most (256 x 3E8h bytes with the allocator's
+# header, 250 KiB) twice over. A number, no relocation under it.
+ENGINE_ARENA_SIZE = 0x80000
+ENGINE_ARENA = (0x13A58, bytes.fromhex("c78424d800000000000100"),
+                bytes.fromhex("c78424d8000000") + struct.pack("<I", ENGINE_ARENA_SIZE))
+
 # Patch 161: the arena an upgraded item's config is rebuilt in.
 # configs::create_binary_config_buffer (0x358AA0; its one caller the item
 # config cook, 0x2F1E1B) builds the config's items, with the upgrades'
@@ -4241,6 +4256,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         sites.append((BAKED_TEXTURE_MISSING[0], BAKED_TEXTURE_MISSING[0] + len(BAKED_TEXTURE_MISSING[1])))
         patch(data, *AI_ARENA)
         sites.append((AI_ARENA_VA, AI_ARENA_VA + len(AI_ARENA[1])))
+        patch(data, *ENGINE_ARENA)
+        sites.append((ENGINE_ARENA[0], ENGINE_ARENA[0] + len(ENGINE_ARENA[1])))
         for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + THREAD_STACKS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
@@ -4741,6 +4758,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      "a drag turns the warmup camera and the wheel moves it while the kits are shown, "
                      "the archive reads' order is a strict weak ordering, "
                      f"the ai arena is {AI_ARENA_SIZE >> 20} MiB, "
+                     f"the engine arena {ENGINE_ARENA_SIZE >> 10} KiB, "
                      f"the resources helper and render arenas {ARENA_HELPER_MIB} and {ARENA_RENDER_MIB} MiB by default, "
                      f"an engine thread's stack is {THREAD_STACK_MIB} MiB, "
                      f"the multithreaded arena at least {MT_ARENA_MIB} MiB, "
