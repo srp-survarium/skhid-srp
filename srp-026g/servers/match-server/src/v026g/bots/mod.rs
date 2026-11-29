@@ -527,6 +527,11 @@ pub struct Bot {
     reckoned_recent: [Option<(u32, Vec3)>; 3],
     /// [S7] The crouched climb under way, for its log line ([`drive::crouch_climb_watch`]): (take-off, top, crouched at).
     crouch_climb: Option<(Vec3, Vec3, u32)>,
+    /// [held watch] Its reckoning's held ticks in a row up to the last decided one (`body::BodyTrack::held_run`), as think read
+    /// them for this tick.
+    held_run: body::HeldRun,
+    /// [held watch] A hold of its walk under way ([`drive::held_watch`]).
+    held: drive::Held,
     /// [F42] A creep under way (both legs broken, the crouch key with move keys): where and when it began
     /// ([`drive::creep_watch`]).
     creep: Option<(Vec3, u32)>,
@@ -795,6 +800,8 @@ impl Bot {
             jump_watch: None,
             reckoned_recent: [None; 3],
             crouch_climb: None,
+            held_run: body::HeldRun::default(),
+            held: drive::Held::Free,
             creep: None,
             reckoned_kept: None,
             in_flight_since: None,

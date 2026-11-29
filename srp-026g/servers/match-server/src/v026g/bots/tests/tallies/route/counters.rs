@@ -984,6 +984,23 @@ pub(super) fn drop_shuts() -> Box<dyn RouteTopic> {
     )
 }
 
+/// [held watch] The holds of the bots' walks (the reckoning held by the walk grid with a walk key down, 4+ ticks): per length class
+/// (4-5, 6-7, 8-11, 12-19, 20-39, 40+ ticks) how many moved on, had their keys changed, or ended by a break; and their held seconds.
+pub(super) fn held() -> Box<dyn RouteTopic> {
+    Delta::of(
+        || super::super::drive::held_counts::counts().to_vec(),
+        |d, line| {
+            let mut text = String::from("held");
+            for (i, from) in super::super::drive::held_counts::FROM.iter().enumerate() {
+                text.push_str(&format!(" held_{from}t {}/{}/{}", d[i * 3], d[i * 3 + 1], d[i * 3 + 2]));
+            }
+            let ticks = d[super::super::drive::held_counts::TICKS];
+            text.push_str(&format!(" held_s {:.1}", ticks as f64 * 0.05));
+            line.ends.push(text);
+        },
+    )
+}
+
 /// [unstick.dead_links] The links the bots failed, told to the match, and the links shut for the match (failed twice,
 /// whichever bots; `dead_links::tally`); [unstick.link_made] the failing links a world showed made, and the shut ones opened;
 /// [ledge siblings] the parallel links shut with a shut one.

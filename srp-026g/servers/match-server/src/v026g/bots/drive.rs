@@ -455,6 +455,8 @@ pub(super) fn drive_tick(
     // [S6] The closed drops of this bot's searches only.
     drop(mapdata::take_falls_closed());
     bot.key_tick = super::key_sources::Tick::default();
+    // [held watch] Its reckoning held with a walk key down: the line and count of a hold that ended (decides nothing).
+    held_watch(bot, time);
     #[cfg(test)]
     {
         use super::intent_counts::{MOVING, TICKS, count, set_stale};
@@ -608,6 +610,201 @@ pub(super) fn creep_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
             bot.nav_log.push(super::nav_log::Kind::Creep, time, line);
         }
         _ => {}
+    }
+}
+
+/// [held watch] A hold this many decided ticks long (the reckoning held with a walk key down, `body::BodyTrack::held_run`) gets its
+/// log line and the bench's count: 200 ms (owner-20261128 REPORT §8f: "a note when the bot's own reckoning is held for 4 ticks with
+/// a walk key down").
+pub(super) const HELD_NOTE_TICKS: u32 = 4;
+
+/// [held watch] No decided tick for this long ends a hold (a death, a stall), ms.
+const HELD_BREAK_MS: u32 = 500;
+
+/// [held watch] A hold of the bot's walk ([`held_watch`]): its reckoning held by the walk grid with a walk key down, tick after tick.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) enum Held {
+    #[default]
+    Free,
+    Holding(Hold),
+}
+
+/// [held watch] A hold under way, or one ended ([`HeldDone`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Hold {
+    /// Its first held tick, ms.
+    pub since: u32,
+    /// The last tick that saw it, ms.
+    pub last: u32,
+    /// Its held ticks.
+    pub ticks: u32,
+    /// The reckoned feet on its last held tick.
+    pub at: Vec3,
+    /// The keys it held.
+    pub keys: u32,
+    /// The route's leg then: its point before and the next one.
+    pub leg: Option<(Vec3, Vec3)>,
+}
+
+/// [held watch] How a hold ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HeldEnd {
+    /// The reckoning moved again with the same keys: the body got by (a corner, a slide that took).
+    MovedOn,
+    /// The keys changed (the bot let go, turned its walk, or the stuck ladder took over).
+    KeysChanged,
+    /// No decided tick for [`HELD_BREAK_MS`] (a death, a stall).
+    Break,
+}
+
+/// [held watch] A hold of [`HELD_NOTE_TICKS`]+ ended, for its line and count.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct HeldDone {
+    pub hold: Hold,
+    pub end: HeldEnd,
+}
+
+impl Held {
+    /// The watch at decided tick `time`: `run` the reckoning's held ticks up to the tick before, `keys` that tick's keys, `leg`
+    /// the route's leg. Gives the next state, and a hold of [`HELD_NOTE_TICKS`]+ ticks that ended.
+    pub(super) fn next(self, time: u32, run: body::HeldRun, keys: u32, leg: Option<(Vec3, Vec3)>) -> (Held, Option<HeldDone>) {
+        let noted = |hold: Hold, end| (hold.ticks >= HELD_NOTE_TICKS).then_some(HeldDone { hold, end });
+        let (state, done) = match self {
+            Held::Holding(hold) if time > hold.last + HELD_BREAK_MS => (Held::Free, noted(hold, HeldEnd::Break)),
+            other => (other, None),
+        };
+        match (state, run.feet.filter(|_| run.ticks > 0)) {
+            (Held::Free, Some(at)) => {
+                let since = time.saturating_sub(run.ticks * survarium::v026g::match_msgs::TICK_MS);
+                (Held::Holding(Hold { since, last: time, ticks: run.ticks, at, keys, leg }), done)
+            }
+            (Held::Holding(hold), Some(at)) => (Held::Holding(Hold { last: time, ticks: hold.ticks.max(run.ticks), at, ..hold }), done),
+            (Held::Holding(hold), None) => {
+                let end = if keys == hold.keys { HeldEnd::MovedOn } else { HeldEnd::KeysChanged };
+                (Held::Free, done.or(noted(hold, end)))
+            }
+            (Held::Free, None) => (Held::Free, done),
+        }
+    }
+}
+
+/// [held watch] The log line of a hold of [`HELD_NOTE_TICKS`]+ ticks (`nav: held ...`) and the bench's count ([`held_counts`]).
+/// Decides nothing.
+pub(super) fn held_watch(bot: &mut Bot, time: u32) {
+    let leg = bot.route.as_ref().and_then(|(route, _)| {
+        let leg = route.segment();
+        Some((route.points().get(leg)?.at, route.points().get(leg + 1)?.at))
+    });
+    let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg);
+    bot.held = held;
+    let Some(HeldDone { hold, end }) = done else {
+        return;
+    };
+    #[cfg(test)]
+    held_counts::count(&hold, end);
+    let ms = hold.ticks * survarium::v026g::match_msgs::TICK_MS;
+    let route = hold.leg.map_or_else(
+        || ", no route".to_owned(),
+        |(from, next)| {
+            format!(
+                ", the route's next point {} {:.1} m off (leg from {})",
+                super::nav_log::at(next),
+                hold.at.distance_xz(next),
+                super::nav_log::at(from)
+            )
+        },
+    );
+    let then = match end {
+        HeldEnd::MovedOn => "moved on",
+        HeldEnd::KeysChanged => "the keys changed",
+        HeldEnd::Break => "a break",
+    };
+    let line = format!(
+        "{}held {ms} ms ({} ticks) at {}: walk keys {:#x}{route}; then {then}",
+        super::nav_log::PREFIX,
+        hold.ticks,
+        super::nav_log::at(hold.at),
+        hold.keys
+    );
+    bot.nav_log.push(super::nav_log::Kind::Held, hold.since, line);
+}
+
+/// [held watch] The bench's counts of the holds of [`HELD_NOTE_TICKS`]+ ticks: by length (4-5, 6-7, 8-11, 12-19, 20-39, 40+ ticks)
+/// and how they ended (moved on, the keys changed, a break), and their held ticks in all.
+#[cfg(test)]
+pub(crate) mod held_counts {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    /// The length classes' first ticks.
+    pub const FROM: [u32; 6] = [4, 6, 8, 12, 20, 40];
+    /// 6 classes x 3 ends, then the held ticks.
+    pub const TICKS: usize = 18;
+
+    static COUNTS: [AtomicU64; 19] = [const { AtomicU64::new(0) }; 19];
+
+    pub(in super::super) fn count(hold: &super::Hold, end: super::HeldEnd) {
+        let class = FROM.iter().rposition(|&from| hold.ticks >= from).unwrap_or(0);
+        let end = match end {
+            super::HeldEnd::MovedOn => 0,
+            super::HeldEnd::KeysChanged => 1,
+            super::HeldEnd::Break => 2,
+        };
+        COUNTS[class * 3 + end].fetch_add(1, Ordering::Relaxed);
+        COUNTS[TICKS].fetch_add(u64::from(hold.ticks), Ordering::Relaxed);
+    }
+
+    pub fn counts() -> [u64; 19] {
+        std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
+    }
+}
+
+#[cfg(test)]
+mod held_tests {
+    use super::*;
+
+    fn run(ticks: u32, at: Vec3) -> body::HeldRun {
+        body::HeldRun { ticks, feet: (ticks > 0).then_some(at) }
+    }
+
+    /// [held watch] A hold of 4+ ticks is noted when it ends: moved on with the same keys, the keys changed, or a break; one of
+    /// 3 ticks is not; its first tick and its length are the reckoning's.
+    #[test]
+    fn a_hold_is_noted_when_it_ends() {
+        let at = Vec3::new(-65.9, 19.7, -0.2);
+        let leg = Some((Vec3::new(-64.0, 19.7, 1.0), Vec3::new(-66.0, 19.4, -0.5)));
+        let (fw, side) = (key::FORWARD, key::FORWARD | key::LEFT);
+        let mut held = Held::Free;
+        for (k, t) in (1_000..).step_by(50).take(6).enumerate() {
+            let done;
+            (held, done) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            assert!(done.is_none());
+        }
+        let Held::Holding(hold) = held else { panic!("holding") };
+        assert_eq!((hold.since, hold.ticks, hold.keys, hold.leg), (950, 6, fw, leg));
+        let (mut held, mut done) = held.next(1_300, run(0, at), fw, leg);
+        assert_eq!(held, Held::Free);
+        assert_eq!(done.map(|d| (d.end, d.hold.ticks)), Some((HeldEnd::MovedOn, 6)));
+        // Three ticks: no note.
+        for (k, t) in (2_000..).step_by(50).take(3).enumerate() {
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+        }
+        (_, done) = held.next(2_150, run(0, at), side, leg);
+        assert!(done.is_none(), "under the note's ticks");
+        // Keys changed.
+        held = Held::Free;
+        for (k, t) in (3_000..).step_by(50).take(5).enumerate() {
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+        }
+        (_, done) = held.next(3_250, run(0, at), side, leg);
+        assert_eq!(done.map(|d| d.end), Some(HeldEnd::KeysChanged));
+        // A break (no decided tick for over HELD_BREAK_MS), then a new hold begins.
+        held = Held::Free;
+        for (k, t) in (4_000..).step_by(50).take(4).enumerate() {
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+        }
+        (held, done) = held.next(4_150 + HELD_BREAK_MS + 50, run(1, at), fw, None);
+        assert_eq!(done.map(|d| d.end), Some(HeldEnd::Break));
+        assert!(matches!(held, Held::Holding(Hold { ticks: 1, leg: None, .. })));
     }
 }
 
