@@ -36,6 +36,7 @@ pub mod artefact_know;
 pub mod body;
 pub mod breach;
 pub mod camp_flank;
+pub mod carrier_ahead;
 pub mod carrier_home;
 pub mod carrier_strike;
 pub mod cheats;
@@ -527,6 +528,11 @@ pub struct Bot {
     reckoned_recent: [Option<(u32, Vec3)>; 3],
     /// [S7] The crouched climb under way, for its log line ([`drive::crouch_climb_watch`]): (take-off, top, crouched at).
     crouch_climb: Option<(Vec3, Vec3, u32)>,
+    /// [held watch] Its reckoning's held ticks in a row up to the last decided one (`body::BodyTrack::held_run`), as think read
+    /// them for this tick.
+    held_run: body::HeldRun,
+    /// [held watch] A hold of its walk under way ([`drive::held_watch`]).
+    held: drive::Held,
     /// [F42] A creep under way (both legs broken, the crouch key with move keys): where and when it began
     /// ([`drive::creep_watch`]).
     creep: Option<(Vec3, u32)>,
@@ -795,6 +801,8 @@ impl Bot {
             jump_watch: None,
             reckoned_recent: [None; 3],
             crouch_climb: None,
+            held_run: body::HeldRun::default(),
+            held: drive::Held::Free,
             creep: None,
             reckoned_kept: None,
             in_flight_since: None,
@@ -1233,6 +1241,9 @@ pub struct Bots {
     /// [sliced load] The map's tactics while its load runs in the polls (`plays::memo::MapLoad`), before they are the bots'
     /// ([`Self::tactics`] is none until then, so nothing asks a memo half made); the clock and the worlds still reach them.
     loading: Option<Box<Loading>>,
+    /// [carrier ahead] The carriers' static ways home searched ahead of the ask, in the polls after the load
+    /// (`carrier_ahead.rs`): begun when the load ends.
+    carrier_ahead: Option<Box<carrier_ahead::CarrierAhead>>,
     /// [item 4] The map's team bases with their protection ([`protection::Base`]), from the map at `tactics_ready`.
     bases: Vec<protection::Base>,
     /// [item 4] The base rule's entries so far: added to a bot's list, and spawn-rule ends it moved later.
@@ -1337,6 +1348,7 @@ impl Bots {
             polls: Default::default(),
             tactics: None,
             loading: None,
+            carrier_ahead: None,
             bases: Vec::new(),
             base_counts: (0, 0),
             shot_ends: 0,
@@ -1666,6 +1678,7 @@ impl Bots {
     /// `timed_poll`).
     pub(super) fn load_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
         let Some(loading) = self.loading.as_mut() else {
+            self.carrier_ahead_poll();
             return;
         };
         if !loading.work.run(&self.memo, &mut loading.tactics, Some(plays::memo::LoadBudget::POLL), now) {
@@ -1677,6 +1690,51 @@ impl Bots {
         let text = loading.work.done_line(&loading.tactics);
         self.tactics = Some(loading.tactics);
         notes.push(Note { place: usize::MAX, time: now, text });
+    }
+
+    /// [carrier ahead] The queue of the carriers' ways home made ahead (`carrier_ahead.rs`), begun on the bots' tactics: the
+    /// map's containers and each team's bots' sides. Not before every bot has its side (`Bot::side`, from its first life): the
+    /// fetches ask with it. Whether it is begun.
+    fn begin_carrier_ahead(&mut self) -> bool {
+        if self.carrier_ahead.is_some() {
+            return true;
+        }
+        if self.tactics.is_none() {
+            return false;
+        }
+        let mut sides: Vec<(u8, Option<i32>)> = Vec::new();
+        for bot in self.bots.iter().flatten() {
+            if bot.side.is_none() {
+                return false;
+            }
+            if !sides.contains(&(bot.team, bot.side)) {
+                sides.push((bot.team, bot.side));
+            }
+        }
+        let ahead = carrier_ahead::CarrierAhead::begin(self.tracker.containers(), &sides);
+        self.carrier_ahead = Some(Box::new(ahead));
+        true
+    }
+
+    /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, then
+    /// [`carrier_ahead::POPS_A_POLL`] floors of its searches.
+    fn carrier_ahead_poll(&mut self) {
+        if !self.begin_carrier_ahead() {
+            return;
+        }
+        let (Some(tactics), Some(ahead)) = (self.tactics.as_ref(), self.carrier_ahead.as_mut()) else {
+            return;
+        };
+        ahead.watch(tactics, self.tracker.batteries());
+        ahead.run(tactics, carrier_ahead::POPS_A_POLL);
+    }
+
+    /// [carrier ahead] The queue's line and the ways' (the bench's).
+    #[cfg(test)]
+    pub(crate) fn carrier_ways_lines(&self) -> Option<String> {
+        let tactics = self.tactics.as_ref()?;
+        let ahead = self.carrier_ahead.as_ref().map_or_else(|| "no queue".to_owned(), |a| a.line());
+        Some(format!("{ahead}; {}", tactics.carrier_ways_line()))
     }
 
     /// [sliced load] The map's load as the server runs it: [`Self::tactics_ready`] and then polls `poll_ms` apart that run the
@@ -3095,6 +3153,8 @@ impl Bots {
             forecast.anew,
             press.anew,
         ));
+        // [take-off rest] The rests brought onto a jump link's take-off before their ask, and the presses from there.
+        lines.push(format!("{}{}", nav_log::PREFIX, motor::takeoff_rests::take_match_line()));
         // [CPU] In the bench: the same steps on the thread's CPU (`cpu_time`: without the time the thread waited for a core, which
         // the wall time above counts on a loaded machine).
         #[cfg(test)]

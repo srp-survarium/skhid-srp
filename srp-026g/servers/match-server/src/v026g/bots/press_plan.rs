@@ -93,6 +93,8 @@ pub(super) struct Plan {
     /// The first candidate tick; `outcomes[i]` is tick `first + i`'s flight (none: not flown).
     first: u32,
     outcomes: Vec<Option<PressOutcome>>,
+    /// [take-off rest] A rest plan of the link's stored press ([`Self::stored`]): only its own walk-up of this many steps is pressed.
+    stored: Option<u32>,
 }
 
 impl Plan {
@@ -112,7 +114,7 @@ impl Plan {
             }
             Ask::Rest => (0, REST_STEPS_MAX.min(ticks.checked_sub(1)?)),
         };
-        Some(Self { lock, ask, chain, first, outcomes: vec![None; (last - first + 1) as usize] })
+        Some(Self { lock, ask, chain, first, outcomes: vec![None; (last - first + 1) as usize], stored: None })
     }
 
     pub(super) fn lock(&self) -> u32 {
@@ -229,9 +231,43 @@ impl Plan {
         self.outcomes.iter().filter(|v| v.is_some()).count() as u32
     }
 
+    /// [take-off rest] A rest plan of the link's stored press (`jump::Kind::Slow(steps)`, the body on the stored press's own rest):
+    /// only the walk-up of `steps` is pressed, and only by the forecast's own rule from rest, its neighbours landing too: steps
+    /// `steps - 1` to `steps + 1`, and for the standing press (no input before it: the press one input early is itself) steps 0
+    /// and 1. Anything else is no press: the forecast's veto, the try spent ([`Choice::NoLanding`]). A walk-up of the plan's last
+    /// step has no late neighbour flown: never pressed. A plan of an ask that is not a rest's is as it was.
+    pub(super) fn stored(mut self, steps: u32) -> Self {
+        if self.ask == Ask::Rest {
+            self.stored = Some(steps);
+        }
+        self
+    }
+
+    /// [take-off rest] [`Self::decide`] for a plan of the stored press ([`Self::stored`]).
+    fn stored_choice(&self, steps: u32, now: u32) -> Choice {
+        let last = self.first + self.outcomes.len() as u32 - 1;
+        let need = if steps == 0 { 0..=1 } else { steps - 1..=steps + 1 };
+        let lands = |j: u32| self.verdict(j) == Some(Verdict::Lands);
+        if *need.end() <= last && need.clone().all(lands) {
+            return Choice::Press { j: steps, run: need.count() as u32 };
+        }
+        let refused = *need.end() > last || need.clone().any(|j| self.verdict(j) == Some(Verdict::Misses));
+        if !refused && self.next_flight(now).is_some() {
+            return Choice::Pending;
+        }
+        let flown = self.flown();
+        let longest = (self.first..=last)
+            .fold((0u32, 0u32), |(best, cur), j| if lands(j) { (best.max(cur + 1), cur + 1) } else { (best, 0) })
+            .0;
+        Choice::NoLanding { flown, unflown: self.outcomes.len() as u32 - flown, longest }
+    }
+
     /// What the plan says on the motor's tick `now`. A candidate not flown counts as a miss once no flight is left to fly
     /// from `now` on: nothing is pressed that was not flown.
     pub(super) fn decide(&self, now: u32) -> Choice {
+        if let Some(steps) = self.stored {
+            return self.stored_choice(steps, now);
+        }
         let from = match self.ask {
             Ask::Rest => 0,
             Ask::Moving { .. } => match self.tick(now) {
@@ -451,6 +487,24 @@ mod tests {
         assert_eq!(flown, 4, "decided at the third landing step in a row: steps 4-5 are not flown");
         let (choice, _) = run(plan, |j| j == 2);
         assert_eq!(choice, Choice::NoLanding { flown: 6, unflown: 0, longest: 1 });
+    }
+
+    /// [take-off rest] A plan of the stored press presses its own walk-up alone, with its neighbours landing: `Slow(2)` presses step
+    /// 2 when steps 1-3 land (not step 1 of a longer run), and nothing when step 1 or 3 misses or only other steps land; the
+    /// standing press (`Slow(0)`) when steps 0 and 1 land; a walk-up of the plan's last step has no late neighbour: never. A rest
+    /// plan without it keeps the first run of three, and no standing press.
+    #[test]
+    fn a_stored_press_plan_presses_its_own_walk_up_or_nothing() {
+        let plan = Plan::new(100, Ask::Rest, vec![body(9.9); 7], before).unwrap();
+        assert_eq!(run(plan.clone().stored(2), |j| j <= 4).0, Choice::Press { j: 2, run: 3 });
+        assert!(matches!(run(plan.clone(), |j| j <= 4).0, Choice::Press { j: 1, .. }), "the general rule: one step into the run");
+        assert!(matches!(run(plan.clone().stored(2), |j| j == 2 || j == 3).0, Choice::NoLanding { .. }), "step 1 misses: vetoed");
+        assert!(matches!(run(plan.clone().stored(2), |j| (1..=2).contains(&j)).0, Choice::NoLanding { .. }), "step 3 misses: vetoed");
+        assert!(matches!(run(plan.clone().stored(2), |j| j >= 3).0, Choice::NoLanding { .. }), "other steps land: not this press");
+        assert_eq!(run(plan.clone().stored(0), |j| j <= 1).0, Choice::Press { j: 0, run: 2 });
+        assert!(matches!(run(plan.clone().stored(0), |j| j == 0).0, Choice::NoLanding { .. }), "the standing press alone: vetoed");
+        assert!(matches!(run(plan.clone().stored(REST_STEPS_MAX), |_| true).0, Choice::NoLanding { .. }), "no late neighbour flown");
+        assert!(matches!(run(plan, |j| j <= 1).0, Choice::NoLanding { .. }), "no standing press without the stored press");
     }
 
     /// [press forecast] Rule 5: the body where the chain put it, to the millimetre, with the same keys; anything else is not.

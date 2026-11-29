@@ -1059,6 +1059,22 @@ pub fn press_chain(at: &Estimate, keys: u32, ticks: u32, world: &PressWorld) -> 
     out
 }
 
+/// [take-off rest] The most ticks a tap's let-go is followed to its rest ([`press_tap`]): 0.8 s, past the walk's 6-step blend.
+pub const TAP_STOP_TICKS: u32 = 16;
+
+/// [take-off rest] The body `at` holding `keys` (no turn) for `held` ticks, then no key until it is at rest (its speed under
+/// `press_plan::SAME_VELOCITY_MS`, or [`TAP_STOP_TICKS`] ticks), by the reckoning's own steps ([`press_chain`]): where a tap from
+/// rest leaves it (`motor::Sizing`).
+pub fn press_tap(at: &Estimate, keys: u32, held: u32, world: &PressWorld) -> Estimate {
+    let end = *press_chain(at, keys, held, world).last().expect("the chain holds its start");
+    let stop = press_chain(&end, 0, TAP_STOP_TICKS, world);
+    stop.iter()
+        .skip(1)
+        .find(|e| e.velocity[0].hypot(e.velocity[1]) < super::press_plan::SAME_VELOCITY_MS)
+        .copied()
+        .unwrap_or_else(|| *stop.last().expect("the chain holds its start"))
+}
+
 /// [press forecast] What the press `plan` does from the body `at`, played by the reckoning's own steps ([`Role::Press`]): the
 /// ground chain to the press ([`press_chain`]), the press tick's ground step (the client's one-input lag), the client's own flight
 /// to its landing step, then [`mapdata::controller::jump::STAY_STEPS`] steps on the ground (the builder's "lands and stays",
@@ -1492,6 +1508,14 @@ pub struct Interval {
     pub held_ticks: u32,
 }
 
+/// [held watch] The decided ticks in a row the walk grid held the body on, up to the last one ([`BodyTrack::held_run`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeldRun {
+    pub ticks: u32,
+    /// The reckoned feet on the last held tick; none when the last tick was not held.
+    pub feet: Option<Vec3>,
+}
+
 /// The walk keys, for [`Interval::walk_ticks`].
 const WALK_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 
@@ -1608,6 +1632,14 @@ impl BodyTrack {
     #[cfg(test)]
     pub fn trail_between(&self, after: u32, until: u32) -> Vec<(u32, Vec3, bool)> {
         self.trail.iter().filter(|r| r.time > after && r.time <= until).map(|r| (r.time, r.feet, r.held)).collect()
+    }
+
+    /// [held watch] The decided ticks at the end of the trail the walk grid held the body on, in a row ([`Reckoned::held`]: the keys
+    /// meant a move and the reckoning ended the tick at rest), and the reckoned feet on the last of them. A slide along a wall moves,
+    /// so it is no held tick.
+    pub fn held_run(&self) -> HeldRun {
+        let ticks = self.trail.iter().rev().take_while(|r| r.held).count() as u32;
+        HeldRun { ticks, feet: self.trail.back().filter(|r| r.held).map(|r| r.feet) }
     }
 
     /// The decided ticks between the last two worlds of this life ([`Interval`]); none where [`Self::last_meant`] is none.

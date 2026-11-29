@@ -208,6 +208,9 @@ pub struct TacticsBase {
     /// [bot CPU] M4: the parts of the grid the Walk links join ([`WalkParts`]), made with the base, once for the map, off the
     /// match loop, not stored with it: a walk-up set's floor in another part than its start is answered with no search.
     walk_parts: WalkParts,
+    /// [carrier ahead] The carriers' static ways home ([`Tactics::carrier_static_way`], `carrier_home::Ways`), kept for the map:
+    /// shared by its matches, the key holding all the search reads. At most `carrier_home::KEPT` ways (about 1 MB).
+    carrier_ways: std::sync::Mutex<super::carrier_home::Ways>,
 }
 
 /// [exit fields at load] [`Tactics::exit_of`]'s fields by spawn rule ([`Tactics::spawn_ok`]: the side whose others' spawn areas
@@ -270,8 +273,9 @@ pub struct Tactics {
     reached: std::sync::Mutex<Vec<(u32, Arc<Vec<u64>>)>>,
     /// [bot traps] [`Self::reach`]'s sets, by strongly joined part of the regions, side and objective.
     reaches: std::sync::Mutex<ReachKept>,
-    /// [bot traps] [`Self::carrier_static_way`]'s ways (`carrier_home.rs`).
-    carrier_ways: std::sync::Mutex<super::carrier_home::Ways>,
+    /// [carrier ahead] What this match's asks for a carrier's static way found (`carrier_home::Asks`; the ways themselves are the
+    /// map's, `TacticsBase::carrier_ways`).
+    carrier_asks: std::sync::Mutex<super::carrier_home::Asks>,
     /// [bot traps] The carrier forecasts' searches for a way round a shut floor (`carrier_home::Rounds`).
     carrier_rounds: std::sync::Mutex<super::carrier_home::Rounds>,
     /// [`Self::exit_of`]'s fields the base has none for (`TacticsBase::exit_fields`), each made once when first wanted: [zone exit clear] one per spawn rule (the side whose
@@ -1131,6 +1135,7 @@ impl TacticsBase {
             progress,
             exit_fields: ExitFields::default(),
             walk_parts: WalkParts::default(),
+            carrier_ways: Default::default(),
         };
         base.exit_fields = base.exit_fields();
         base.walk_parts = WalkParts::build(&base.world.grid);
@@ -1403,6 +1408,7 @@ impl TacticsBase {
                     progress,
                     exit_fields: ExitFields::default(),
                     walk_parts: WalkParts::default(),
+                    carrier_ways: Default::default(),
                 };
                 base.exit_fields = base.exit_fields();
                 base.walk_parts = WalkParts::build(&base.world.grid);
@@ -1595,7 +1601,7 @@ impl Tactics {
             soft_noways: Default::default(),
             reached: Default::default(),
             reaches: Default::default(),
-            carrier_ways: Default::default(),
+            carrier_asks: Default::default(),
             carrier_rounds: Default::default(),
             exit_field: Default::default(),
             escapes: Default::default(),
@@ -2312,25 +2318,126 @@ impl Tactics {
     /// the poll's other routes share). Kept per stand, home, side and the zones that never switch; searched when not kept and
     /// `search` (one whole search), else none; none too with no floor at either end. `Some(None)`: no such way.
     pub fn carrier_static_way(&self, stand: Vec3, home: Vec3, side: Option<i32>, search: bool) -> Option<super::carrier_home::Way> {
-        let grid = &self.world.grid;
-        let key = super::carrier_home::Key {
-            stand: grid.locate(stand, 1.5)?,
-            home: grid.locate(home, LOCATE_M)?,
-            side,
-            fixed: super::carrier_home::fixed_key(&self.hazards.fixed_zones()),
-        };
-        if let Some(way) = self.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).get(key) {
+        let key = self.carrier_key(stand, home, side)?;
+        let kept = self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).get(key);
+        self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).count(key, kept.as_ref().map(|(_, origin)| *origin));
+        if let Some((way, _)) = kept {
             return Some(way);
         }
         if !search {
             return None;
         }
-        let reach = RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M)).reach();
+        // [carrier ahead] Named in the bench (`bench_cpu::named_ns`): a whole search in a think.
+        #[cfg(test)]
+        let cpu = super::cpu_time::thread();
+        let grid = &self.world.grid;
         let way = grid
-            .path_where_reaching(key.stand, key.home, |node| self.spawn_ok(node, side, false) && !self.hazards.fixed_at(node), reach)
-            .map(|path| Arc::new(path.nodes.iter().map(|&n| grid.position(n)).collect::<Vec<_>>()));
-        self.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).put(key, way.clone());
+            .path_where_reaching(key.stand, key.home, |node| self.carrier_floor_ok(node, side), Self::carrier_reach())
+            .map(|path| Self::carrier_points(grid, &path));
+        #[cfg(test)]
+        super::carrier_home::cpu::add_think(super::cpu_time::thread().saturating_sub(cpu).as_nanos() as u64);
+        self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).put(key, way.clone(), super::carrier_home::Origin::Think);
+        self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).searched += 1;
         Some(way)
+    }
+
+    /// [carrier ahead] The key [`Self::carrier_static_way`] keeps the way from `stand` to `home` for side `side` by: the floors
+    /// under both ends, the side, the zones that never switch off. None with no floor at either end.
+    pub fn carrier_key(&self, stand: Vec3, home: Vec3, side: Option<i32>) -> Option<super::carrier_home::Key> {
+        let grid = &self.world.grid;
+        Some(super::carrier_home::Key {
+            stand: grid.locate(stand, 1.5)?,
+            home: grid.locate(home, LOCATE_M)?,
+            side,
+            fixed: super::carrier_home::fixed_key(&self.hazards.fixed_zones()),
+        })
+    }
+
+    /// The floors a carrier's static way may cross for side `side`: off the other sides' spawn areas, out of the zones that
+    /// never switch off.
+    fn carrier_floor_ok(&self, node: NodeId, side: Option<i32>) -> bool {
+        self.spawn_ok(node, side, false) && !self.hazards.fixed_at(node)
+    }
+
+    /// A carrier's reach: no sprint, no jump above the standing jump.
+    fn carrier_reach() -> mapdata::grid::Reach {
+        RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M)).reach()
+    }
+
+    /// A static way's points: its floors' positions, the stand first.
+    fn carrier_points(grid: &WalkGrid, path: &mapdata::grid::Path) -> Arc<Vec<Vec3>> {
+        Arc::new(path.nodes.iter().map(|&n| grid.position(n)).collect::<Vec<_>>())
+    }
+
+    /// [carrier ahead] Whether a way is kept for `key` (a think's or the queue's).
+    pub fn carrier_way_kept(&self, key: super::carrier_home::Key) -> bool {
+        self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).has(key)
+    }
+
+    /// [carrier ahead] [`Self::carrier_static_way`]'s search for `key` set up in slices ([`mapdata::grid::SlicedSearch`], as
+    /// [`WalkGrid::path_where_reaching`] sets it up): `Err` when it is answered at once.
+    pub fn carrier_search_begin(&self, key: super::carrier_home::Key) -> Result<mapdata::grid::SlicedSearch, mapdata::grid::Search> {
+        self.world.grid.start_search_reaching(key.stand, key.home, usize::MAX, Self::carrier_reach())
+    }
+
+    /// [carrier ahead] A slice of `key`'s search: at most `iters` floors popped (taken off it), its floors' test and weight
+    /// those of [`Self::carrier_static_way`]'s search. The answer once it ends.
+    pub fn carrier_search_step(
+        &self,
+        key: super::carrier_home::Key,
+        search: &mut mapdata::grid::SlicedSearch,
+        iters: &mut usize,
+    ) -> Option<mapdata::grid::Search> {
+        search.step(&self.world.grid, |node| self.carrier_floor_ok(node, key.side), |_| 1.0, iters)
+    }
+
+    /// [carrier ahead] Keeps the queue's answer for `key` as [`Self::carrier_static_way`] keeps its own: the path's points, or
+    /// no way. Not kept when the zones that never switch off are not those of the key now (the search read other floors).
+    pub fn keep_carrier_ahead(&self, key: super::carrier_home::Key, found: mapdata::grid::Search) {
+        if super::carrier_home::fixed_key(&self.hazards.fixed_zones()) != key.fixed {
+            return;
+        }
+        let way = match found {
+            mapdata::grid::Search::Found(path) => Some(Self::carrier_points(&self.world.grid, &path)),
+            mapdata::grid::Search::NoWay | mapdata::grid::Search::TooFar => None,
+        };
+        self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner()).put(key, way, super::carrier_home::Origin::Ahead);
+    }
+
+    /// [carrier ahead] What the ways' asks found (the tests').
+    #[cfg(test)]
+    pub fn carrier_way_counts(&self) -> super::carrier_home::Asks {
+        self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// [carrier ahead] The ways' line: the asks and what served them, the ways kept and their bytes.
+    pub fn carrier_ways_line(&self) -> String {
+        let c = self.carrier_asks.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let ways = self.base.carrier_ways.lock().unwrap_or_else(|e| e.into_inner());
+        let grid = &self.world.grid;
+        let misses: Vec<String> = c
+            .missed_keys
+            .iter()
+            .map(|key| {
+                format!(
+                    "stand {} home {} side {:?} (the nearest kept key differs in {})",
+                    super::nav_log::at(grid.position(key.stand)),
+                    super::nav_log::at(grid.position(key.home)),
+                    key.side,
+                    ways.nearest_differs(*key).join(", ")
+                )
+            })
+            .collect();
+        format!(
+            "carriers' ways home: asks served by a think's way {}, by one made ahead {}, not kept {} (searched in a think {}); the map's ways {} ({} KB); first misses: [{}]",
+            c.kept,
+            c.ahead,
+            c.missed,
+            c.searched,
+            ways.len(),
+            ways.bytes() / 1024,
+            misses.join("; ")
+        )
     }
 
     /// [bot traps] The forecast of a carry of side `side` from `stand`, the battery taken at `taken`, home to `home` at
@@ -5311,7 +5418,7 @@ pub(super) mod tests {
 
     /// A box zone on the flat field of [`field_with`] that always hits
     /// `per_s` of a body's health a second (a continuous hit on two parts).
-    fn box_zone(name: &str, centre: Vec3, half: Vec3, per_s: f32) -> mapdata::Zone {
+    pub fn box_zone(name: &str, centre: Vec3, half: Vec3, per_s: f32) -> mapdata::Zone {
         use mapdata::{Rotation, Shape, ShapeKind, Zone, ZoneKind};
         Zone {
             kind: ZoneKind::Damage,

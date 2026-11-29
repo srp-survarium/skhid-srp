@@ -18,8 +18,16 @@
 //! A387's judge) is a link the client makes. The match hears it as made ([`DeadLinks::made`]): a link it knew failed is
 //! made for the rest of the match: a shut one is opened again, and no later failure shuts it. The owner-14 review's 12 dead
 //! links held 2 the client makes (the model's wrong "short").
+//!
+//! [ledge siblings] A link shut for the match takes its ledge's parallel links with it ([`ledge_siblings`],
+//! [`DeadLinks::shut_siblings`]): the grid's links of the same kind off the same take-off edge (its floors joined by walks,
+//! each with such a link, within [`SIBLING_REACH_M`]), with the same rise within [`TAKE_OFF_UP_M`], the same way across within
+//! [`SIBLING_ACROSS_COS`], and landings on the landing's floor strip. The match's list is per link ([`FailedLink::same`]): the
+//! rev-75 owner test's Vector Laboratory ledge (-57.7, 17.8, -4.5..-3.3) -> (-58.2, 19.4), a 1.57 m rise, holds 6 parallel
+//! links, shut one by one in two matches (28 tries, 12 failures). A link a world shows a body up opens its ledge again
+//! ([`DeadLinks::made`]).
 
-use mapdata::Vec3;
+use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
 
 use super::stuck::{LANDING_SHUT_M, Shut, ShutKind};
 use super::tuning::DeadLinksTuning;
@@ -56,6 +64,23 @@ pub const TAKE_OFF_M: f32 = 1.0;
 /// Two take-offs or landings this near up or down are one link's, metres: under a step.
 pub const TAKE_OFF_UP_M: f32 = 0.3;
 
+/// [ledge siblings] A parallel link's take-off and landing this far across from the shut link's at most, metres: the
+/// owner-test analysis summed take-offs within 3 m of the same rise as one ledge (`owner-20261128-analysis/nav-findings.md` §3).
+pub const SIBLING_REACH_M: f32 = 3.0;
+
+/// [ledge siblings] A parallel link's way across (take-off to landing on the ground plane) is within 30 degrees of the shut
+/// link's: off the same edge, not round its corner.
+pub const SIBLING_ACROSS_COS: f32 = 0.866;
+
+/// [ledge siblings] A parallel link's length across is within this of the shut link's, metres: a ledge's links side by side are as
+/// long (the Vector Laboratory ledge's: 0.5 m each, off-mesh links up 1.6 m); the links of other lengths from one edge are other
+/// crossings (the 96-match bench of #2847, Batteries map 3: a gap's 0.71, 2.55 and 3.33 m jumps shut with its 1.41 m one, its
+/// searches up to 78 % more floors).
+pub const SIBLING_LENGTH_M: f32 = 0.5;
+
+/// [ledge siblings] The siblings one shut link takes with it, at most (the nearest first).
+pub const SIBLINGS_MAX: usize = 16;
+
 /// The links the match keeps, at most: the oldest live link is never dropped, a new one past this is not kept. The
 /// owner's 14 matches had 10 links with 3+ tries and none through over 8 maps (`owner-14/nav-findings.md` §2b).
 pub const DEAD_LINKS_MAX: usize = 64;
@@ -67,6 +92,8 @@ struct Link {
     /// The places of the bots that failed it, one entry a failure.
     by: Vec<usize>,
     state: LinkState,
+    /// [ledge siblings] The link whose shut shut this one too, its ledge's ([`DeadLinks::shut_siblings`]).
+    sibling_of: Option<FailedLink>,
 }
 
 /// What the match holds of a link it knew failed.
@@ -106,6 +133,9 @@ pub struct NewlyMade {
     pub failed_by: Vec<usize>,
     /// It was shut for the match since then, ms: opened now.
     pub was_shut: Option<u32>,
+    /// [ledge siblings] The links of its ledge shut with it (its siblings, or the link that shut it and that one's other
+    /// siblings), opened with it.
+    pub ledge_opened: Vec<FailedLink>,
 }
 
 impl DeadLinks {
@@ -125,7 +155,7 @@ impl DeadLinks {
                         }
                         None => LinkState::Failing,
                     };
-                    self.links.push(Link { link: *link, by: Vec::new(), state });
+                    self.links.push(Link { link: *link, by: Vec::new(), state, sibling_of: None });
                     self.links.last_mut().expect("just pushed")
                 }
                 None => continue,
@@ -171,9 +201,46 @@ impl DeadLinks {
             LinkState::Failing => None,
         };
         known.state = LinkState::Made { at: time, by: place };
+        let (made, failed_by, root) = (known.link, known.by.clone(), known.sibling_of.unwrap_or(known.link));
         #[cfg(test)]
         tally::count(if was_shut.is_some() { tally::OPENED } else { tally::MADE });
-        Some(NewlyMade { link: known.link, failed_by: known.by.clone(), was_shut })
+        // [ledge siblings] A body up one link of a ledge is the client making that ledge: the links shut with it are opened too.
+        let mut ledge_opened = Vec::new();
+        for other in &mut self.links {
+            let of_ledge = other.link.same(&root) || other.sibling_of.is_some_and(|of| of.same(&root));
+            if of_ledge && !other.link.same(&made) && matches!(other.state, LinkState::Shut { .. }) {
+                other.state = LinkState::Made { at: time, by: place };
+                ledge_opened.push(other.link);
+            }
+        }
+        Some(NewlyMade { link: made, failed_by, was_shut, ledge_opened })
+    }
+
+    /// [ledge siblings] `of` was just shut for the match at `time` ([`Self::learn`]): its ledge's parallel links on `grid`
+    /// ([`ledge_siblings`]) are shut with it, each marked with `of`, and returned for the log. A sibling made
+    /// (`unstick.link_made`) stays open, one shut already stays as it is; past [`DEAD_LINKS_MAX`] a new one is not kept.
+    pub fn shut_siblings(&mut self, time: u32, of: &FailedLink, grid: &WalkGrid) -> Vec<FailedLink> {
+        let mut shut = Vec::new();
+        for sibling in ledge_siblings(grid, of) {
+            match self.links.iter().position(|known| known.link.same(&sibling)) {
+                Some(i) if self.links[i].state == LinkState::Failing => {
+                    self.links[i].state = LinkState::Shut { at: time };
+                    self.links[i].sibling_of = Some(*of);
+                }
+                Some(_) => continue,
+                None if self.links.len() < DEAD_LINKS_MAX => {
+                    if self.made_first.iter().any(|(made, _, _)| made.same(&sibling)) {
+                        continue;
+                    }
+                    self.links.push(Link { link: sibling, by: Vec::new(), state: LinkState::Shut { at: time }, sibling_of: Some(*of) });
+                }
+                None => break,
+            }
+            #[cfg(test)]
+            tally::count(tally::SIBLINGS);
+            shut.push(sibling);
+        }
+        shut
     }
 
     /// The landings of the links shut for the match, for every search of a bot ([`super::stuck::Stuck::share_dead`]).
@@ -195,8 +262,9 @@ impl DeadLinks {
                     return None;
                 };
                 let (from, to) = (link.link.take_off, link.link.landing);
+                let sibling = link.sibling_of.map_or(String::new(), |of| format!(" (ledge of {})", ends(&of)));
                 Some(format!(
-                    "{:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}) shut at {at} ms, failed {} times",
+                    "{:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}) shut at {at} ms, failed {} times{sibling}",
                     link.link.kind,
                     from.x,
                     from.y,
@@ -217,6 +285,94 @@ impl DeadLinks {
     }
 }
 
+/// A link's kind and ends for the log: `Jump (x, y, z) -> (x, y, z)`.
+pub fn ends(link: &FailedLink) -> String {
+    let (a, b) = (link.take_off, link.landing);
+    format!("{:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1})", link.kind, a.x, a.y, a.z, b.x, b.y, b.z)
+}
+
+/// [ledge siblings] The grid's links parallel to `link` off the same ledge, nearest take-off first, at most [`SIBLINGS_MAX`]:
+/// - `link` is the grid's: the nearest link of `grid` [`FailedLink::same`] as it gives its kind (Jump, GapJump, Drop or
+///   GapDrop) and its two floors; with none, no siblings;
+/// - the take-off edge: the floors joined to its take-off floor by walk links, within [`TAKE_OFF_UP_M`] up or down and
+///   [`SIBLING_REACH_M`] across of the take-off, each with a sibling link (a run of the ledge's links, not the floor beyond);
+/// - a sibling: of that kind, its rise within [`TAKE_OFF_UP_M`] of `link`'s, its way across within [`SIBLING_ACROSS_COS`] of
+///   `link`'s and its length across within [`SIBLING_LENGTH_M`], its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
+///   [`TAKE_OFF_UP_M`] up or down and [`SIBLING_REACH_M`] across), and none [`FailedLink::same`] as `link` or as a sibling kept
+///   before it.
+pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
+    let wanted = |kind: LinkKind| match link.kind {
+        ShutKind::Jump | ShutKind::Refused => matches!(kind, LinkKind::Jump | LinkKind::GapJump),
+        ShutKind::Drop => matches!(kind, LinkKind::Drop | LinkKind::GapDrop),
+    };
+    let at_link = |a: NodeId, b: NodeId| FailedLink { kind: link.kind, take_off: grid.position(a), landing: grid.position(b) };
+    let off_by = |a: NodeId, b: NodeId| grid.position(a).distance_xz(link.take_off) + grid.position(b).distance_xz(link.landing);
+    let t = link.take_off;
+    let Some((from, to, kind)) = grid
+        .floors_in([t.x - TAKE_OFF_M, t.z - TAKE_OFF_M, t.x + TAKE_OFF_M, t.z + TAKE_OFF_M])
+        .flat_map(|a| grid.links(a).filter(|&(_, k)| wanted(k)).map(move |(b, k)| (a, b, k)))
+        .filter(|&(a, b, _)| link.same(&at_link(a, b)))
+        .min_by(|&(a, b, _), &(c, d, _)| off_by(a, b).total_cmp(&off_by(c, d)))
+    else {
+        return Vec::new();
+    };
+    let (top, bottom) = (grid.position(from), grid.position(to));
+    let rise = bottom.y - top.y;
+    let across = |p: Vec3, q: Vec3| {
+        let (x, z) = (q.x - p.x, q.z - p.z);
+        let len = (x * x + z * z).sqrt();
+        (len > 0.0).then(|| (x / len, z / len, len))
+    };
+    let Some(way) = across(top, bottom) else {
+        return Vec::new();
+    };
+    // The floors joined to `start` by walk links near `at`'s height and across, each `open`.
+    let strip = |start: NodeId, at: Vec3, open: &dyn Fn(NodeId) -> bool| {
+        let mut seen = vec![start];
+        let mut i = 0;
+        while i < seen.len() {
+            let n = seen[i];
+            i += 1;
+            for (m, k) in grid.links(n) {
+                let p = grid.position(m);
+                if k == LinkKind::Walk
+                    && p.distance_xz(at) <= SIBLING_REACH_M
+                    && (p.y - at.y).abs() < TAKE_OFF_UP_M
+                    && !seen.contains(&m)
+                    && open(m)
+                {
+                    seen.push(m);
+                }
+            }
+        }
+        seen
+    };
+    let landings = strip(to, bottom, &|_| true);
+    let parallel = |a: NodeId, b: NodeId, k: LinkKind| {
+        let (p, q) = (grid.position(a), grid.position(b));
+        k == kind
+            && ((q.y - p.y) - rise).abs() < TAKE_OFF_UP_M
+            && across(p, q).is_some_and(|(x, z, len)| x * way.0 + z * way.1 >= SIBLING_ACROSS_COS && (len - way.2).abs() <= SIBLING_LENGTH_M)
+            && landings.contains(&b)
+    };
+    let edge = strip(from, top, &|a| grid.links(a).any(|(b, k)| parallel(a, b, k)));
+    let mut found: Vec<FailedLink> = edge
+        .iter()
+        .flat_map(|&a| grid.links(a).filter(move |&(b, k)| parallel(a, b, k)).map(move |(b, _)| at_link(a, b)))
+        .collect();
+    found.sort_by(|x, y| x.take_off.distance_xz(top).total_cmp(&y.take_off.distance_xz(top)));
+    let mut kept: Vec<FailedLink> = Vec::new();
+    for sibling in found {
+        if kept.len() == SIBLINGS_MAX {
+            break;
+        }
+        if !link.same(&sibling) && !kept.iter().any(|k| k.same(&sibling)) {
+            kept.push(sibling);
+        }
+    }
+    kept
+}
+
 /// The bench's counts: the failed links told to the match, the links shut for it, and (`unstick.link_made`) the failing
 /// links a world showed made, and the shut ones opened so.
 #[cfg(test)]
@@ -231,14 +387,16 @@ pub mod tally {
     pub const KEPT_SPENT: usize = 4;
     /// [jump loop v2] A no-way taken as proof with a dead link shut over a jump the body's motor gave up (`Stuck::no_way_is_proof`).
     pub const PROOF_SPENT: usize = 5;
+    /// [ledge siblings] A parallel link shut with a link shut for the match (`DeadLinks::shut_siblings`).
+    pub const SIBLINGS: usize = 6;
 
-    static COUNTS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+    static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 
     pub fn count(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 6] {
+    pub fn counts() -> [u64; 7] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
@@ -304,7 +462,7 @@ mod tests {
         assert_eq!(links.learn(2_000, 4, &[link], &tuning).len(), 1);
         assert_eq!(links.count(), 1);
         let made = links.made(3_000, 5, &jump(ground + Vec3::new(0.3, 0.0, 0.0), top)).expect("made");
-        assert_eq!(made, NewlyMade { link, failed_by: vec![3, 4], was_shut: Some(2_000) });
+        assert_eq!(made, NewlyMade { link, failed_by: vec![3, 4], was_shut: Some(2_000), ledge_opened: Vec::new() });
         assert_eq!((links.count(), links.shut()), (0, Vec::new()), "opened");
         assert!(links.learn(4_000, 6, &[link, link], &tuning).is_empty(), "never shut again");
         assert_eq!(links.count(), 0);
@@ -321,6 +479,125 @@ mod tests {
         assert!(links.learn(11_000, 3, &[first], &tuning).is_empty(), "made first: never shut");
         assert!(links.made(12_000, 4, &first).is_none(), "made already");
         assert_eq!(links.count(), 0);
+    }
+
+    /// A ground at 0 (x 0-10, z 0-20), deck A 1.0 m up beside it (x 10-20, z 0-10), deck B 1.6 m up (x 10-20, z 10-20): the
+    /// ground's edge at x 10 holds a run of parallel jumps up to A, and others up to B.
+    fn two_decks() -> WalkGrid {
+        use crate::v026g::bots::body::tests::floor;
+        let mut tris = floor(0.0, 0.0, 10.0, 20.0, 0.0).to_vec();
+        tris.extend(floor(10.0, 0.0, 20.0, 10.0, 1.0));
+        tris.extend(floor(10.0, 10.0, 20.0, 20.0, 1.6));
+        WalkGrid::build(&tris, [0.0, 0.0, 20.0, 20.0], 0.25, mapdata::Body::client())
+    }
+
+    /// The grid's jump up to deck A nearest `at`, as a failed link.
+    fn jump_near(grid: &WalkGrid, at: Vec3) -> FailedLink {
+        grid.floors_in([at.x - 1.0, at.z - 1.0, at.x + 1.0, at.z + 1.0])
+            .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
+            .filter(|&(a, b, k)| k == LinkKind::Jump && (grid.position(b).y - grid.position(a).y - 1.0).abs() < 0.1)
+            .map(|(a, b, _)| FailedLink { kind: ShutKind::Jump, take_off: grid.position(a), landing: grid.position(b) })
+            .min_by(|x, y| x.take_off.distance_xz(at).total_cmp(&y.take_off.distance_xz(at)))
+            .expect("a jump up to deck A")
+    }
+
+    /// [ledge siblings] A jump of the ground's edge up to deck A has the edge's parallel jumps as siblings: the same rise, the
+    /// same way across, within the reach, each another link; the jumps up to deck B (another rise and floor) are none.
+    #[test]
+    fn a_ledge_has_its_parallel_links_as_siblings() {
+        let grid = two_decks();
+        let link = jump_near(&grid, Vec3::new(9.9, 0.0, 5.0));
+        let siblings = ledge_siblings(&grid, &link);
+        assert!(siblings.len() >= 6, "the edge's run: {siblings:?}");
+        assert!(siblings.len() <= SIBLINGS_MAX);
+        for s in &siblings {
+            assert!(!s.same(&link), "another link: {s:?}");
+            assert!(((s.landing.y - s.take_off.y) - (link.landing.y - link.take_off.y)).abs() < TAKE_OFF_UP_M, "{s:?}");
+            assert!(s.take_off.distance_xz(link.take_off) <= SIBLING_REACH_M + 0.01, "{s:?}");
+            assert!(s.landing.z < 10.0 && (s.landing.y - 1.0).abs() < 0.1, "deck A only: {s:?}");
+            assert!(s.landing.x > s.take_off.x, "the same way across: {s:?}");
+        }
+        for (i, a) in siblings.iter().enumerate() {
+            assert!(!siblings[i + 1..].iter().any(|b| b.same(a)), "each once: {a:?}");
+        }
+        // A link the grid does not have (no jump there): no siblings.
+        let none = FailedLink { kind: ShutKind::Jump, take_off: Vec3::new(3.0, 0.0, 3.0), landing: Vec3::new(4.0, 1.0, 3.0) };
+        assert!(ledge_siblings(&grid, &none).is_empty());
+        // A drop is not a jump's sibling.
+        assert!(ledge_siblings(&grid, &FailedLink { kind: ShutKind::Drop, ..link }).is_empty());
+        // Every sibling is as long across as the link (a ledge's jumps side by side).
+        let len = |l: &FailedLink| l.take_off.distance_xz(l.landing);
+        assert!(siblings.iter().all(|s| (len(s) - len(&link)).abs() <= SIBLING_LENGTH_M), "{siblings:?}");
+    }
+
+    /// [ledge siblings] A gap jump's siblings are its gap's jumps as long across ([`SIBLING_LENGTH_M`]): its gap's longer and shorter
+    /// jumps from the same edge are other crossings (#2847's bench, Batteries map 3). A floor across a 1.5 m gap at the same height.
+    #[test]
+    fn a_gap_links_siblings_are_as_long() {
+        use crate::v026g::bots::body::tests::floor;
+        let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
+        tris.extend(floor(11.5, 0.0, 20.0, 10.0, 0.0));
+        let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, mapdata::Body::client(), mapdata::OffMeshLinks::Gaps);
+        let gap = grid
+            .floors_in([9.0, 4.0, 10.0, 6.0])
+            .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
+            .find(|&(_, _, k)| k == LinkKind::GapJump);
+        let (a, b, _) = gap.expect("a gap jump across the 1.5 m gap");
+        let link = FailedLink { kind: ShutKind::Jump, take_off: grid.position(a), landing: grid.position(b) };
+        let len = |l: &FailedLink| l.take_off.distance_xz(l.landing);
+        let longer = grid
+            .links(a)
+            .filter(|&(_, k)| k == LinkKind::GapJump)
+            .any(|(c, _)| (grid.position(c).distance_xz(grid.position(a)) - len(&link)).abs() > SIBLING_LENGTH_M);
+        assert!(longer, "the gap's edge has jumps of other lengths");
+        let siblings = ledge_siblings(&grid, &link);
+        assert!(siblings.iter().all(|s| (len(s) - len(&link)).abs() <= SIBLING_LENGTH_M), "{siblings:?}");
+    }
+
+    /// [ledge siblings] A link shut for the match shuts its siblings, each marked with it in the list; a world showing a body
+    /// up one of them opens the whole ledge, the link that shut them too.
+    #[test]
+    fn a_shut_link_takes_its_ledge_and_a_made_sibling_opens_it() {
+        let grid = two_decks();
+        let tuning = DeadLinksTuning::default();
+        let mut links = DeadLinks::default();
+        let link = jump_near(&grid, Vec3::new(9.9, 0.0, 5.0));
+        links.learn(1_000, 3, &[link], &tuning);
+        let dead = links.learn(2_000, 4, &[link], &tuning);
+        assert_eq!(dead.len(), 1);
+        let before = tally::counts()[tally::SIBLINGS];
+        let siblings = links.shut_siblings(2_000, &link, &grid);
+        assert_eq!(siblings, ledge_siblings(&grid, &link));
+        assert!(tally::counts()[tally::SIBLINGS] - before >= siblings.len() as u64);
+        assert_eq!(links.count(), 1 + siblings.len());
+        assert_eq!(links.shut().len(), 1 + siblings.len());
+        assert!(links.list().contains(&format!(" (ledge of {})", ends(&link))), "{}", links.list());
+        // Shutting it again shuts nothing new.
+        assert!(links.shut_siblings(2_500, &link, &grid).is_empty());
+        // A sibling's own failures shut nothing new.
+        assert!(links.learn(3_000, 5, &[siblings[0], siblings[0]], &tuning).is_empty());
+        let made = links.made(4_000, 6, &siblings[0]).expect("made");
+        assert_eq!(made.was_shut, Some(2_000));
+        assert_eq!(made.ledge_opened.len(), siblings.len(), "the link that shut it and the other siblings");
+        assert!(made.ledge_opened.iter().any(|l| l.same(&link)));
+        assert_eq!(links.count(), 0, "the ledge open");
+        assert!(links.learn(5_000, 7, &[link, link], &tuning).is_empty(), "made: never shut again");
+    }
+
+    /// [ledge siblings] A sibling a world showed made first stays open when its ledge is shut.
+    #[test]
+    fn a_made_sibling_stays_open() {
+        let grid = two_decks();
+        let tuning = DeadLinksTuning::default();
+        let mut links = DeadLinks::default();
+        let link = jump_near(&grid, Vec3::new(9.9, 0.0, 5.0));
+        let all = ledge_siblings(&grid, &link);
+        let first = all[0];
+        assert!(links.made(500, 2, &first).is_none());
+        links.learn(1_000, 3, &[link, link], &tuning);
+        let siblings = links.shut_siblings(1_000, &link, &grid);
+        assert_eq!(siblings.len(), all.len() - 1);
+        assert!(!siblings.contains(&first), "made first: not shut");
     }
 
     /// Past [`DEAD_LINKS_MAX`] links a new one is not kept; the kept ones still count.

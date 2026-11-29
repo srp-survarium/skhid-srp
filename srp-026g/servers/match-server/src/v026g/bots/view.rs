@@ -701,6 +701,17 @@ impl Tracker {
     }
 
     /// The map's containers: by id, (team, place).
+    pub fn containers(&self) -> &[(u8, Vec3)] {
+        &self.containers
+    }
+
+    /// [carrier ahead] The batteries as the match has them (true places: what the carriers' ways made ahead are for, never what a
+    /// bot knows).
+    pub fn batteries(&self) -> &[BatteryState] {
+        &self.batteries
+    }
+
+    /// The map's containers: by id, (team, place).
     pub fn set_containers(&mut self, containers: Vec<(u8, Vec3)>) {
         self.container_counts.resize(containers.len(), 0);
         self.containers = containers;
