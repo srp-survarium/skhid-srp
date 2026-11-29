@@ -390,17 +390,16 @@ pub enum StartWalk {
 
 /// [F3] The walks [`WalkGrid::walked_start`] made (the CPU it adds: one walk test a start, more where the nearest is not walked to).
 pub mod walked_starts {
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static CHECKED: AtomicU64 = AtomicU64::new(0);
+    // Full paths, no `use`: a second `Ordering` name in this file moves the grid's source digest (`mapdata-srchash`, SRC_GRID).
+    static START_WALKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
     pub fn checked() {
-        CHECKED.fetch_add(1, Ordering::Relaxed);
+        START_WALKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// The walks since the last call.
     pub fn take() -> u64 {
-        CHECKED.swap(0, Ordering::Relaxed)
+        START_WALKS.swap(0, std::sync::atomic::Ordering::Relaxed)
     }
 }
 
