@@ -53,6 +53,66 @@ fn kept_death_animation(index: u32, count: u32) -> Option<u32> {
     (index != 0 && index >= count).then_some(0)
 }
 
+/// At `deserialize.ammo_current`: a weapon's `m_current_ammo_id` (CL, as
+/// read from the world) past its ammo slots becomes 0, before the load
+/// stores it and indexes the slots with it.
+pub fn keep_current_ammo_in_list(ctx: &mut Context<'_>) {
+    // SAFETY: the context is this site's: weapon_core::deserialize on the
+    // game's thread, EDI its live weapon. Only the list's count is read.
+    let count = unsafe { raw::site::deserialize_ammo_current::weapon(ctx).map(|w| read(w.ammo_count())) };
+    keep_ammo_in_list(ctx, Reg::Ecx, count);
+}
+
+/// At `deserialize.ammo_next`: as [`keep_current_ammo_in_list`], for
+/// `m_next_ammo_id` (AL) before it is stored.
+pub fn keep_next_ammo_in_list(ctx: &mut Context<'_>) {
+    // SAFETY: as keep_current_ammo_in_list, at this site (EDI the weapon).
+    let count = unsafe { raw::site::deserialize_ammo_next::weapon(ctx).map(|w| read(w.ammo_count())) };
+    keep_ammo_in_list(ctx, Reg::Eax, count);
+}
+
+fn keep_ammo_in_list(ctx: &mut Context<'_>, reg: Reg, count: Option<u8>) {
+    let Some(count) = count else { return };
+    if let Some(kept) = kept_ammo((ctx.reg(reg) & 0xff) as u8, count) {
+        ctx.set_reg8(reg, kept);
+    }
+}
+
+/// The ammo id to store instead of `index` for a list of `count` slots:
+/// `None` keeps it. Past the list it is 0, the id a spawn gives (0x2E421B);
+/// 0 is always kept (a list of none is not read: its slots are null).
+fn kept_ammo(index: u8, count: u8) -> Option<u8> {
+    (index != 0 && index >= count).then_some(0)
+}
+
+/// At `deserialize.magazine`: a weapon's `m_ammo_in_magazine` (CL, as read
+/// from the world) past its magazine capacity becomes the capacity, before
+/// the store, so the double-barrel's idle animation never picks a handle
+/// past the capacity+1 the state holds.
+pub fn keep_magazine_in_capacity(ctx: &mut Context<'_>) {
+    // SAFETY: the context is this site's: weapon_core::deserialize on the
+    // game's thread, EDI its live weapon, its config (capacity) cooked
+    // before the load. Only the capacity is read.
+    let capacity = unsafe { raw::site::deserialize_magazine::weapon(ctx).map(|w| read(w.capacity())) };
+    let Some(capacity) = capacity else { return };
+    if (ctx.reg(Reg::Ecx) & 0xff) as u8 > capacity {
+        ctx.set_reg8(Reg::Ecx, capacity);
+    }
+}
+
+/// At `deserialize.fire_queue`: a weapon's `m_fire_queue_type` (CL) past its
+/// fire-queue descriptor array becomes 0, its first entry, before the store,
+/// so the draw and the fire states never index the array past it.
+pub fn keep_fire_queue_in_list(ctx: &mut Context<'_>) {
+    // SAFETY: as keep_magazine_in_capacity, at this site; only the array's
+    // entry count is read.
+    let count = unsafe { raw::site::deserialize_fire_queue::weapon(ctx).map(|w| read(w.fire_queue_count())) };
+    let Some(count) = count else { return };
+    if let Some(kept) = kept_ammo((ctx.reg(Reg::Ecx) & 0xff) as u8, count) {
+        ctx.set_reg8(Reg::Ecx, kept);
+    }
+}
+
 /// A double-barrel's or a pistol's fire state holds exactly two fire
 /// animations, in the object at +164h (both constructors, 0x30F660 and
 /// 0x30FF40, make an array of 2 there): a layout, not content.
@@ -304,6 +364,16 @@ mod tests {
         for (begin, end, index) in [(100,112,3), (0,12,0), (100,100,0),
             (100,99,0), (100,111,0), (100,112,u32::MAX)] {
             assert!(!contains(begin, end, index));
+        }
+    }
+
+    #[test]
+    fn an_ammo_id_past_the_list_is_the_first() {
+        for (index, count) in [(0, 0), (0, 1), (0, 3), (2, 3), (7, 8)] {
+            assert_eq!(kept_ammo(index, count), None);
+        }
+        for (index, count) in [(1, 0), (255, 0), (1, 1), (7, 1), (3, 3), (8, 8), (255, 8)] {
+            assert_eq!(kept_ammo(index, count), Some(0));
         }
     }
 

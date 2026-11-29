@@ -162,3 +162,35 @@ pub fn on_grenade_attach(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Flow::Skip
     }
 }
+
+/// A weapon's `m_current_ammo_id` comes from the world as any byte; it
+/// indexes the weapon's ammo slots, which hold the list's count. One past
+/// them is stored as the first, so no reader indexes past the list.
+pub fn on_ammo_current(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    deserialize::keep_current_ammo_in_list(ctx);
+    Flow::Continue
+}
+
+/// As [`on_ammo_current`], for `m_next_ammo_id` (the ammo switch's end
+/// indexes the list with it).
+pub fn on_ammo_next(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    deserialize::keep_next_ammo_in_list(ctx);
+    Flow::Continue
+}
+
+/// A weapon's `m_ammo_in_magazine` comes from the world as any byte; the
+/// double-barrel's idle animation picks a handle by it, in an array its
+/// magazine capacity sizes. One past the capacity becomes it, so the pick
+/// stays in the handles.
+pub fn on_magazine(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    deserialize::keep_magazine_in_capacity(ctx);
+    Flow::Continue
+}
+
+/// A weapon's `m_fire_queue_type` comes from the world as any byte; the draw
+/// and the fire states index the fire-queue descriptor array with it. One
+/// past the array becomes 0, its first entry, so no reader indexes past it.
+pub fn on_fire_queue(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    deserialize::keep_fire_queue_in_list(ctx);
+    Flow::Continue
+}

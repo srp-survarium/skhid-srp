@@ -344,7 +344,10 @@ checks 0x310465 and 0x33A73F, the serialize 0x33A51B, can-throw 0x2E40BF,
 attach_grenade 0x33A7F5; the server refuses a throw or a selected grenade
 slot of no grenade set of the kit), and an animation to wait for
 by the state's own handles (its class's register_animations: 4, 5, 9 or 10;
-the callbacks 0x30DB7D, 0x310692, 0x310CF0). It is independent of runtime message
+the callbacks 0x30DB7D, 0x310692, 0x310CF0), and a weapon's current and next
+ammo ids by its own ammo slots' count (+5B0h, at the load 0x2E3513 and 0x2E35ED;
+a picked gun's list is the picking game's, which the stream does not say, so the
+world check bounds those ids by eight). It is independent of runtime message
 and semantic-world enforcement. The checked stock instructions confirm the FSM's
 ESI/EDI and two stack inputs; the re-kit records that stronger ABI evidence.
 
