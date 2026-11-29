@@ -244,7 +244,8 @@ fn answered(world: &mut World, index: usize, start: u32, count: u8) -> Vec<Vec<(
 #[test]
 fn a_reserved_start_the_server_does_not_know_gets_no_answer() {
     use survarium::v026g::lobby::rooms::ROOMS_LIST;
-    use survarium::v026g::lobby::{REPLAY_START, RESERVED_START};
+    use survarium::v026g::lobby::presets::{QUICK_KEYS_BASE, QUICK_KEYS_KIT};
+    use survarium::v026g::lobby::{REPLAY_START, RESERVED_START, limits};
 
     let mut world = World::new();
     let alice = world.connect("Alice");
@@ -252,8 +253,9 @@ fn a_reserved_start_the_server_does_not_know_gets_no_answer() {
     for start in [
         RESERVED_START,
         RESERVED_START + 1,
-        2_100_000_000,
-        2_100_000_001,
+        // the first starts past the kits' quick keys (`presets::preset_request`)
+        QUICK_KEYS_BASE + QUICK_KEYS_KIT * limits::KITS as u32,
+        QUICK_KEYS_BASE + QUICK_KEYS_KIT * limits::KITS as u32 + 1,
         REPLAY_START + 1,
         3_000_000_000,
         u32::MAX,
