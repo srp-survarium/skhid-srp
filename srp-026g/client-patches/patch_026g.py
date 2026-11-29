@@ -995,6 +995,21 @@ AI_ARENA_VA = 0x1E8CCB
 AI_ARENA_SIZE = 0x400000
 AI_ARENA = (AI_ARENA_VA, bytes.fromhex("c744241800000400"), bytes.fromhex("c744241800004000"))
 
+# Patch 260: the "engine" arena is 512 KiB, not 64. engine_world's constructor
+# (0x13660) registers it right before "render": the allocator 0xA7B688, its
+# size `mov dword [esp+0D8h],10000h` at 0x13A58, its name 0x9DB588 "engine"
+# (0x13A71), register_allocator at 0x13A7C. vostok::resources::
+# query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive
+# mounted (0xE7F11..0xE7F18, kept for the run), so resources.db and 63
+# patches fill the 64 KiB and the next mount ends the game at its start (`not
+# enough memory for arena [engine]`, out_of_memory_with_crash; met 2026-11-29
+# on a local setup with 63 patch files, 64 344 bytes used). 512 KiB holds the
+# 255 patches patch 27 mounts at most (256 x 3E8h bytes with the allocator's
+# header, 250 KiB) twice over. A number, no relocation under it.
+ENGINE_ARENA_SIZE = 0x80000
+ENGINE_ARENA = (0x13A58, bytes.fromhex("c78424d800000000000100"),
+                bytes.fromhex("c78424d8000000") + struct.pack("<I", ENGINE_ARENA_SIZE))
+
 # Patch 161: the arena an upgraded item's config is rebuilt in.
 # configs::create_binary_config_buffer (0x358AA0; its one caller the item
 # config cook, 0x2F1E1B) builds the config's items, with the upgrades'
@@ -2957,6 +2972,16 @@ INSTALLS = {
                      "0x3DDFB2", None, None),
     0x3DDFD0: (ENTRY, "shader_constant_buffer::update: constant_upload_update, its `ret` when nothing is to "
                       "upload, else the original's body at 0x3DDFDD", None, None),
+    # patch 237 (the Rust patch matrix_setup's two code hooks, matrix_setup_026g.asm)
+    0x58B70: (ENTRY, "transpose(float4x4 const&): matrix_setup_transpose, the whole function (ret)", None, None),
+    0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
+                      "sets and epilogue at 0x149E08 (ret 4)", None, None),
+    # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
+    0x2FD29F: (JUMP, "inventory::setup_from_profile's store of the containers' count: tank_place_containers "
+                     "counts one place fewer with an oxygen tank worn, stores it, back at 0x2FD2A5", None, None),
+    # patch 256 (the Rust patch quick_keys's code hook, quick_keys_026g.asm)
+    0x23B79B: (JUMP, "update_local_player_state's test of the walk's end: quick_keys_walk_end goes on to the "
+                     "cell hook at 0x23B7A0, which decides the loop's end", None, None),
     # the snapshot upload (every full build) and the default server's stub
     0x27AEA1: (JUMP, "on_match_ready: the snapshot upload (the late join's ready_hook first)", None, None),
     0x27A505: (JUMP, "the 0xF6 case: the snapshot upload", None, None),
@@ -3193,6 +3218,19 @@ INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdca
                               "then a grip's finger sets", None, None)
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
+
+# Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
+INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
+                     None, None)
+# Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
+INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
+                     None, None)
+# Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
+INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
+                             "any other format the original's", None, None)
+# Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
+INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
+                            "stack", None, None)
 
 # Distance detail: native bounded integer command owns Apply/Cancel/save.
 # Maximum also selects LOD0. Of textures it touches only the requests of records that are not
@@ -4218,6 +4256,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         sites.append((BAKED_TEXTURE_MISSING[0], BAKED_TEXTURE_MISSING[0] + len(BAKED_TEXTURE_MISSING[1])))
         patch(data, *AI_ARENA)
         sites.append((AI_ARENA_VA, AI_ARENA_VA + len(AI_ARENA[1])))
+        patch(data, *ENGINE_ARENA)
+        sites.append((ENGINE_ARENA[0], ENGINE_ARENA[0] + len(ENGINE_ARENA[1])))
         for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + THREAD_STACKS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
@@ -4718,6 +4758,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      "a drag turns the warmup camera and the wheel moves it while the kits are shown, "
                      "the archive reads' order is a strict weak ordering, "
                      f"the ai arena is {AI_ARENA_SIZE >> 20} MiB, "
+                     f"the engine arena {ENGINE_ARENA_SIZE >> 10} KiB, "
                      f"the resources helper and render arenas {ARENA_HELPER_MIB} and {ARENA_RENDER_MIB} MiB by default, "
                      f"an engine thread's stack is {THREAD_STACK_MIB} MiB, "
                      f"the multithreaded arena at least {MT_ARENA_MIB} MiB, "

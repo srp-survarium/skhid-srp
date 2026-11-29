@@ -23,10 +23,12 @@ The rules the code and the tests follow. Code: `crates/session/src/v026g/rewards
 - **The slot greys** (lobby movie, `VictoryScreen.as`; 2026-10-21): alpha 0.5, no search
   icon, after the card's item comes (`setDropItem`), after a refusal of the card asked (the
   exe's message box while it is asked), and from the start for a match of a room with a PIN
-  (`RoomsWindow.inPinRoom` when `97` comes). The movie keeps those matches for its session
-  (`_cardsDone`), so a reopened screen of the match stays grey. A player who left early is
-  not known to the movie: the first click is refused, then the slot greys. The server tells
-  the movie nothing for it: `97` has no field the exe hands it (see `allow_drop_card` below).
+  without bots (`RoomsWindow.matchTakesDropCard`, a switch on the room's `RoomKind`, when `97`
+  comes; a room with bots pays as Play vs Bots and takes a card). The movie keeps those
+  matches for its session (`_cardsDone`), so a reopened screen of the match stays grey. A
+  player who left early is not known to the movie: the first click is refused, then the slot
+  greys. The server tells the movie nothing for it: `97` has no field the exe hands it (see
+  `allow_drop_card` below).
 - **Messages over the results screen:** `show_victory_screen` keeps messages back till the
   screen closes (`Message.hideMessages`), and the exe's refusal box comes through
   `show_system_message`, so the refusal showed only after the screen closed, as if under it.
@@ -57,7 +59,7 @@ The rules the code and the tests follow. Code: `crates/session/src/v026g/rewards
   any screen shown in the last two hours); the account finished the match (its place in the
   report is `Standing::Finished`: in the match at its end); the account used no card for it
   yet; the item is a drop card of the account with a count above 0; the roll gives an item.
-  Then one roll of `drop_card_drop` at the match's level (at most 7 against bots: `pvb::drop_level`), at full condition, as before; a
+  Then one roll of `drop_card_drop` at the match's level (at most 11 against bots: `pvb::drop_level`), at full condition, as before; a
   camouflage or decal the account already has is never given; with every one owned
   the roll gives gear (`drops::COSMETIC_CATEGORIES`, the owner's of 2026-10-31 and 2026-11-04;
   match drops too).

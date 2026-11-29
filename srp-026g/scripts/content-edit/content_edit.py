@@ -1406,9 +1406,15 @@ STATS = {
             'artefact_slots': default_modification(104),
             'max_weight': default_modification(112),
             'movement': default_modification(111),
+            'aim_move': default_modification(137),
+            'crouch': default_modification(138),
+            'backpedal': default_modification(139),
+            'quiet_steps': default_modification(141),
             'stamina_spend': default_modification(116),
             'stamina_regen': default_modification(110),
             'health_regen': default_modification(109),
+            'hit_slow': default_modification(136),
+            'blast': default_modification(140),
             'accuracy': default_modification(107),
             'aim': default_modification(108),
             'reload_speed': default_modification(114),
@@ -1422,7 +1428,8 @@ STATS = {
         },
         'match': {'armor', 'ano', 'arms', 'back', 'weight', 'oxygen_s', 'pockets', 'artefact_slots', 'ammo_bags',
                   'accuracy', 'aim', 'max_weight', 'health_regen', 'stamina_regen', 'movement', 'artefact_search',
-                  'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway'},
+                  'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway', 'aim_move', 'crouch',
+                  'backpedal', 'quiet_steps', 'hit_slow', 'blast'},
         'cards': armour_card,
     },
     'medicines': {
@@ -1459,12 +1466,15 @@ STATS = {
             # after a hit (seconds) and to its limit (a fraction of the maximum, at most all of it)
             'regen_delay': default_modification(129),
             'regen_limit': default_modification(130),
-            # srp's player modifier 29, which the exe never reads (force-protein-knockback-1.json): the
+            # srp's own modifier srp_melee_knockback (exe patch 229; force-protein-knockback-1.json): the
             # ragdoll (patch 76, visual only) pushes a gun-stock kill's body 1 + it times as hard
             'knockback': default_modification(133),
+            # srp's own modifier srp_artefact_wear (exe patch 229; artefact-master-wear-1.json): above 0,
+            # its holder's artefacts keep 90 % per activation, not 80 % (exe patch 109)
+            'artefact_wear': default_modification(135),
         },
         'match': {'weight', 'artefact_cooldown', 'regen_delay', 'regen_limit', 'health_regen', 'stamina_regen', 'movement', 'max_weight',
-                  'artefact_search', 'sway', 'respawn'},
+                  'artefact_search', 'sway', 'respawn', 'artefact_wear'},
     },
     'character': {'configs': 'gameplay/players/default.player', 'match': {'player'}},
     'battery': {'configs': 'gameplay/victory_items/default.options', 'match': {'parameters', 'states'}},

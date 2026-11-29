@@ -5294,7 +5294,12 @@ impl Game {
                 played,
                 &self.kill_pairs,
                 super::reward_caps::Objectives::of(self.formed.played.map()),
-                self.formed.kind.vs_bots(),
+                super::reward_caps::Farming::of(
+                    self.formed.kind,
+                    (0..self.formed.places.len())
+                        .filter(|&index| !self.is_bot(index))
+                        .count(),
+                ),
             );
             for cut in &payment.objectives {
                 log::info!(
@@ -5409,8 +5414,7 @@ impl Game {
             trusted_snapshot_ms: state.map(|state| state.time),
             trusted_by: state.map_or(0, |state| state.vouchers),
             players,
-            vs_bots: self.formed.kind.vs_bots(),
-            private: self.formed.kind.private(),
+            kind: self.formed.kind,
         }
     }
 

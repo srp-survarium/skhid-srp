@@ -111,6 +111,18 @@ PATCHED = {
                            origin='0.69d port, pack vostok-069d@6 (patch 75)', name='Vostok Radar Station (v0.69)',
                            name_key='st_level_28_name', project_name='level_03', modes=(2, 4),
                            map_ids={258: 2, 259: 4}),
+    # 0.69d's School and Cologne (packs school-069d@9, cologne-069d@3, not yet in a released patch):
+    # project_name level_02 / level_08, so the HUD draws native School's and Cologne's minimaps in their
+    # frames; the layouts are the same (docs/notes/cologne-069d.md). Rendered from a quick build of
+    # the manifest over every listed patch.
+    'v069d_level_02': dict(size=110, posX=21.079, posY=105.098, bitmap='499_minimap_school_minimap_school.png',
+                           origin='0.69d port, pack school-069d@9 (a quick build of the manifest)', name='School (v0.69)',
+                           name_key='st_level_27_name', project_name='level_02', modes=(2, 3, 4),
+                           map_ids={256: 2, 299: 3, 257: 4}),
+    'v069d_level_08': dict(size=92, posX=0, posY=35, bitmap='972_Map_08_Map_08.png',
+                           origin='0.69d port, pack cologne-069d@3 (a quick build of the manifest)', name='Cologne (v0.69)',
+                           name_key='st_level_30_name', project_name='level_08', modes=(2, 3, 4),
+                           map_ids={544: 2, 545: 3, 543: 4}),
     # The STALKER ports played in Free for All (pack stalker-maps@6, patch 57; docs/notes/stalker-ffa.md):
     # their own minimaps and frames in hud.swf, by project_name. Rendered from Free for All's own
     # project (day_8), the one played.

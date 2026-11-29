@@ -17,6 +17,9 @@
 #   and note inside it, Apply, Cancel, Esc, the checkbox greying the angles; its preview (the slider moved picks
 #   its view, the tabs, the held and world scales, the distance's crossfade, every dictionary's tab names
 #   fitting); screenshots settings-weapon-view.png and settings-weapon-view-2x.png (the movie scaled 2, the red dot);
+# - SettingsHarness.as also: "Start oxygen tank on respawn" (exe patch 252, docs/notes/tank-autostart.md): the
+#   left column's last row under Language's note row, from the exe's answer, every dictionary's label inside
+#   the column above the window's bottom, a toggle pending until Apply, Cancel;
 # - HudHarness.as: the crosshair's hit marker: all, a kill's mark only, none (a kill through a wall,
 #   exe patch 167, as a kill's mark only); the Tab list off as today,
 #   on names only, each team by clan tag then name (clanless next, bots last; case-insensitive);
@@ -56,7 +59,8 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_hit_markers_hidden', 'st_srp_weapon_view_heading', 'st_srp_weapon_fov_option',
         'st_srp_weapon_fov_aimed_option', 'st_srp_weapon_fov_scope_option', 'st_srp_weapon_fov_world_option',
         'st_srp_sight_distance_option', 'st_srp_sight_distance_note', 'st_srp_unit_cm', 'st_srp_weapon_view_iron',
-        'st_srp_weapon_view_red_dot', 'st_srp_weapon_view_scope', 'st_srp_weapon_view_hip')
+        'st_srp_weapon_view_red_dot', 'st_srp_weapon_view_scope', 'st_srp_weapon_view_hip',
+        'st_srp_tank_autostart_option')
 print(json.dumps([[read_translations(CATALOG / f'{name}.tsv')[k] for k in keys] for name, *_ in LANGUAGES],
                  ensure_ascii=False, separators=(',', ':')))
 PY

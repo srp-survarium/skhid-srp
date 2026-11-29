@@ -139,12 +139,15 @@ pub mod weapon_camo;
 pub mod key_remap;
 pub mod deserialize_guards;
 pub mod effect_presenters;
+pub mod scaleform_staging;
+pub mod effect_ready;
 pub mod particle_room;
 
 pub mod message_check;
 pub mod packet_recovery;
 pub mod module_report;
 mod input_report;
+mod system_report;
 pub mod executable_report;
 pub mod file_check;
 pub mod memory_report;
@@ -170,6 +173,16 @@ pub mod first_person_occlusion;
 pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
 pub mod sun_shadow_cut;
+// patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
+pub mod shadow_cache_kept;
+// patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
+pub mod god_rays_once;
+// patch 224: the sky's forward stage copies the scene only when it draws something
+pub mod forward_sky_copy;
+// patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
+pub mod movement_bonuses;
+// patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are
+pub mod srp_modifiers;
 // patch 193: material_pair takes an id past its table as the default material
 pub mod material_bounds;
 pub mod animation_math;
@@ -208,6 +221,7 @@ pub mod v021d_render;
 // patch 178: the ported Londons' deferred composition is 0.44a5's
 pub mod composition_v044a;
 pub mod probe_tiers;
+pub mod ao_contact;
 pub mod faces;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;
@@ -216,3 +230,14 @@ pub mod weapon_view_options;
 pub mod geometry_share;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
+pub mod model_culling;
+// patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
+pub mod tank_autostart;
+// patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
+pub mod frame_limit;
+// patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
+pub mod quick_keys;
+// patch 257: a replay's controls advanced only while they are shown
+pub mod replay_controls;
+// patch 259: quiet steps, the boots' roll: a walker's step sounds farther from each listener
+pub mod quiet_steps;

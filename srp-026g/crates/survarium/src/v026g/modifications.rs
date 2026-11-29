@@ -38,7 +38,9 @@
 //! that data:
 //!
 //! - A modification's `type_mask` has one character set: its **type**
-//!   (1..=40 in the stock data; 41 srp's Artifact-master cooldown), five
+//!   (1..=40 in the stock data; 41 srp's Artifact-master cooldown, 45 to 50
+//!   srp's armour rolls, armour-bonuses-1.json, backpedal-speed-1.json,
+//!   blast-protection-1.json and quiet-steps-1.json), five
 //!   strengths of a type sharing it with `drop_weight` 10, 8, 6.4, 5.12,
 //!   4.096. An item may get the types its
 //!   `available_modifications_mask` names; the item's mask is one character
@@ -158,7 +160,7 @@ pub struct Modifier {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Modification {
     pub id: u32,
-    /// The character of `type_mask` that is set, 1..=41.
+    /// The character of `type_mask` that is set, 1..=63.
     pub kind: u8,
     pub drop_weight: f32,
     /// The localization key of its name (`ui_desc.name`).

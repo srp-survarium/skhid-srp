@@ -965,7 +965,7 @@ mod tests {
     }
 
     /// BAKE_CODE's hash (its bytes but '\r') as BAKE_FORMAT was set.
-    const BAKE_CODE_HASH: u64 = 0xc07c_989b_3d1f_6d3b;
+    const BAKE_CODE_HASH: u64 = 0x1f08_654c_9824_e86e;
 
     #[test]
     fn the_bake_code_is_this_format() {

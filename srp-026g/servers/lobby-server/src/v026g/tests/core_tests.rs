@@ -468,7 +468,7 @@ fn an_unknown_or_ended_session_is_refused() {
     assert!(world.client(unknown).decoded.is_empty());
 
     let ids = signed_in(world.store, "Alice");
-    assert!(world.store.end_session(ids.1));
+    assert!(world.store.end_session(ids.1, session::SessionEnd::SignedOut));
     let ended = world.connect_session(ids);
     assert!(world.client(ended).disconnected);
     assert!(world.client(ended).decoded.is_empty());
@@ -1712,7 +1712,7 @@ fn an_accepted_squad_invite_reaches_the_inviter_in_either_order() {
             .squads()
             .of(world.ids[alice].0)
             .expect("a squad");
-        assert_eq!(squad.members, [world.ids[alice].0, world.ids[bob].0]);
+        assert_eq!(squad.members(), [world.ids[alice].0, world.ids[bob].0]);
     }
 }
 
@@ -1760,7 +1760,7 @@ fn a_squad_invite_that_waits_is_sent_again() {
     assert_eq!(importants(&world.take(alice), 3, "Bob").len(), 1);
     world.ask(alice, request::add_squad_member("Bob"));
     let squad = world.store.squads().of(alice_id).expect("a squad");
-    assert_eq!(squad.members, [alice_id, bob_id]);
+    assert_eq!(squad.members(), [alice_id, bob_id]);
 }
 
 #[test]
@@ -1908,7 +1908,7 @@ fn a_squad_of_two_forms_shows_each_mate_and_plays_together() {
     assert_eq!(body.kits.len(), 1);
     assert_eq!(body.kits[0].id, bob_kit);
     let listed = world.store.squads().of(alice_id).unwrap();
-    assert_eq!(listed.members, [alice_id, bob_id]);
+    assert_eq!(listed.members(), [alice_id, bob_id]);
     // Somebody outside the squad is not shown.
     world.ask(carol, request::squad_member(bob_id, bob_kit));
     assert!(
@@ -2340,8 +2340,7 @@ impl World {
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
             players,
-            vs_bots: setup.kind.vs_bots(),
-            private: setup.kind.private(),
+            paid_as: setup.kind.paid_as(),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2414,8 +2413,7 @@ impl World {
             trusted_snapshot_ms: None,
             trusted_by: 0,
             players,
-            vs_bots: setup.kind.vs_bots(),
-            private: setup.kind.private(),
+            paid_as: setup.kind.paid_as(),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2975,7 +2973,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
     // The same account, the same day, again: the window is not opened a
     // second time.
     let ids = world.ids[alice];
-    world.store.end_session(ids.1);
+    world.store.end_session(ids.1, session::SessionEnd::SignedOut);
     world.advance(Duration::from_secs(2));
     let session = world.new_session(ids.0);
     let again = world.connect_session((ids.0, session));

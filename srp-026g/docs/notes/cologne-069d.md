@@ -44,9 +44,12 @@ tuning.
   `v011e-vostok-modes-1`, `v021d-school-fort-modes-1` (and `artefact-hunt/make_pack.py`'s
   `MAPS_DICT_COUNT`). School (v0.69) moves the same counts by its own four: the second to land adds
   the other's.
-- Not yet in Blackout, Free for All, Freeze Tag or Artifact Hunt (one `scripts/mode-maps/make.py`
-  run for the v0.69 maps), not in `water-steps` (wading in the river), no bots' `.mapdata`, no site
-  render.
+- Blackout (549, `blackout/v069d_level_08_day_2.options`) and Free for All (550, its own project
+  `v069d_level_08/day_8` at native Cologne's 46 Free for All spawns) since `v069d-school-cologne-modes-1`
+  (`ffa.md`, "Maps"). Freeze Tag (453) and Artifact Hunt (353: level 08's 7 spawn points and two
+  bases, every one fitting where it stands; no respawn point under a box) since one run of
+  `scripts/mode-maps/make.py` (pack `artefact-hunt-maps@5`), as School's and Vostok's. Not in
+  `water-steps` (wading in the river), no bots' `.mapdata`.
 
 ## What 0.69d changed against 0.26g's Cologne
 
@@ -253,6 +256,25 @@ a tree "moving like wind" ("we fixed that many times already").
     - `in_indoor_favela_day_m3_1_0_up` 63.8 / 63.8.
     - The frames are alike; only the water's ripples move.
 
+## @7 (2026-11-29): the one 0.69d pipeline
+
+Every 0.69d pack is now built from resource-porter `port/069d` only (#122). @7 is built from its
+tip (d316ebd, with #129, #127 and #139; @6, aba015f, was never listed; `release/pack-sources.tsv`) with the same manifest and inputs
+as @5, after rudnya-069d@14, vostok-069d@10 and school-069d@13 (content.tsv order, each an earlier
+pack as `--shared-pack`). What differs from @5, each by its rule:
+
+| files | rule (resource-porter) |
+|---|---|
+| the 4 projects' `ao_saturation` 1.29 -> 1 and `ao_radius` 1.25 -> 1 | #127 e0e5aac: 0.69d's own `ssao_radius` and `ssao_intensity` / 4 for exe patch 240's contact program |
+| the projects: every layer 1 and 2 probe's `radius` (63 in day_4) | #139: its tier, shape, `attenuation_power` and `gradient_attenuation` packed into its radius for patch 203 (skhid-srp #2914) and three-maps-021-lighting@28's falloff programs; the exe stops on a radius it cannot read, so the exe, @28 and this pack ship together |
+| 11 model settings (`level/08/moss/mossmoss_*`, `mossmoss_wood_*`): their walker faces `wood_tree_no_walk` -> `ground_not_walkable` | #124/#125: a donor game material lands on the 0.26g one that walks the same (0.69d's `wood_tree_no_walk` is never ground, 0.26g's is ground by slope) |
+| 65 textures (130 files, 76.6 MiB) gone; 37 materials name `v069d_rudnya/...` (40 textures) or `v069d_vostok/...` (25) for them | #126: a texture an earlier 0.69d pack ships byte for byte with the same options is drawn from its file; the pack `requires` rudnya-069d and vostok-069d (none is drawn from School) |
+
+Nothing else changes: no cluster, light, grading texture or water file differs, so @7 looks
+as @5 does but for the ambient occlusion and the probes' tiers (#129's composite particles and sounds: Cologne has none). One texture is still a copy of Rudnya's (`sky/sky_test`, 2.8 MB): it is named
+by a project's sky, not by a material, and only material-bound textures are shared. 364 MB of
+files (@5: 444).
+
 ## The dark rooms and the white grass (2026-11-29)
 
 The owner, map 545 in a test build (AO 1, shadows 1, SSDO on): "light transition to the point grass
@@ -287,10 +309,11 @@ room below (it becomes better if you go to it)" (pos -38.316 31.979 47.848, yaw 
   haze of the far views. Not cloud shadows: with the sun at 80 degrees the ray meets the panorama
   (`sky/sky_test`) by its clear zenith, 0.975 of the sun on average at opacity 1.2 (Rudnya's 30-degree
   ring gives 0.62). Open; the AO strength is #127's.
-- **A lead, unconfirmed:** 0.69d meters 64 x 64 points of a target sampled with its low-resolution
-  accumulator's sampler; if that is a downsampled frame, blocks are averaged before the logarithm,
-  which raises the metered mean of these frames by 1.1 to 1.3 (8 x 8 to 16 x 16 pixel blocks) where the
-  port takes 256 x 256 near-point samples. The exe's `hdr_downsample_stage` (0x20051CCBE) would say.
+- **Not block metering:** 0.69d's `sample_luminance.ps` takes one bilinear tap of the accumulator per
+  point and `ln(max(luminance, 0.01))` of it, and `downsample_luminance.ps` halves with one tap: at most
+  2 x 2 pixels are blended before the logarithm. What is left of the shade: the global probes (0.69d
+  averages its eleven, the port lerps them; averaged in a test, the darkest tenth 13.0 -> 14.0) and,
+  most likely, the vegetation's lighting (0.69d's wrapped translucency).
 - Captures, headless `capture.py`, the owner's tb-play build with patches of the changed programs,
   adaptation held fast (`eye_adaptation_speed` 0.05): `work-cologne-exposure/shots/reg-{before,24,25floor}`
   (58 poses), 0.69d `work-cologne-exposure/shots/ref-seq`, side by side

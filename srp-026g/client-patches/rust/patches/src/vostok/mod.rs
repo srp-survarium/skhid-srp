@@ -63,6 +63,7 @@ mod hook;
 mod hud_input;
 mod input;
 pub mod inventory;
+pub mod quick_keys;
 mod keyboard;
 pub mod keyboard_layout;
 pub mod key_text;
@@ -85,6 +86,7 @@ pub mod artefact_hunt;
 pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
+pub mod models_tree;
 mod options;
 pub mod parse;
 pub mod resources;
@@ -92,7 +94,10 @@ pub mod skin_cook;
 pub mod renderer;
 pub mod render_stage;
 pub mod probe_tiers;
+pub mod ssao;
 pub mod effect_compile;
+pub mod scaleform_staging;
+pub mod material_effects;
 pub mod names;
 pub mod gun_cook;
 pub mod pickup;
@@ -104,6 +109,9 @@ pub mod texture_pool;
 pub mod occlusion;
 pub mod motion_vectors;
 pub mod sun_cascades;
+pub mod shadow_cache;
+pub mod movement;
+pub mod srp_modifiers;
 pub mod ray_test;
 mod rt;
 pub mod sound;
@@ -114,6 +122,7 @@ pub mod executable;
 pub mod file_check;
 pub mod module_watch;
 pub(crate) mod input_report;
+pub(crate) mod system_report;
 pub mod voices;
 pub mod voice;
 pub mod settings;
@@ -155,6 +164,8 @@ mod generated {
     #[allow(unused_imports)]
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
     use super::attachments::FingerCorrector;
+    #[allow(unused_imports)]
+    use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]

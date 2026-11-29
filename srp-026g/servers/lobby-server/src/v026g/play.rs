@@ -31,7 +31,7 @@ use udp_transport::relay::Peer;
 use session::matchmaking_policy::{self as policy, LateRule, Worth};
 use session::v026g::bot_kits::{self, BotKit, BotKits};
 use session::v026g::level_stats;
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
 use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
 use survarium::v026g::faces::{Face, Faces};
@@ -212,8 +212,8 @@ fn server_bot_roles(teams: &[u8]) -> Vec<BotRole> {
 
 /// For each bot of `roles`, its place among the match's bots of its role
 /// (0 on, both teams together): the pick of its role's kits it takes
-/// (`BotKits::bot_kit`), so a match's bots of a role wear the top players'
-/// kits in turn.
+/// (`BotKits::bot_kit`), so a match's bots of a role carry different
+/// weapons as far as its kits have them.
 fn server_bot_picks(roles: &[BotRole]) -> Vec<usize> {
     let mut seen: Vec<BotRole> = Vec::with_capacity(roles.len());
     roles
@@ -453,8 +453,13 @@ pub fn match_profile(account: &Account, team: u8, squad: u8, now: u64) -> MatchP
                 slots[pocket] = Some((index, 1));
             }
             // An empty pocket before a held one is the lobby's to show,
-            // never the match's: its pockets go packed.
-            MatchKit::new(state, kit.id, kit.name, slots, kit.modifiers)
+            // never the match's: its pockets go packed, the quick keys naming them so.
+            let order = account
+                .kits
+                .iter()
+                .find(|own| own.id == kit.id)
+                .map_or(quick_order::Order::DEFAULT, |own| own.quick_order);
+            MatchKit::ordered(state, kit.id, kit.name, slots, kit.modifiers, order)
         })
         .collect();
     MatchProfile {
@@ -1117,7 +1122,15 @@ impl Core<'_> {
                 let level = matchmaking::level(&account, unix).min;
                 levels.push(level);
                 gear_levels.push(matchmaking::gear_level(&account, unix));
-                let strength = strength_in(&account, match_gear, seat.squad != 0);
+                // A squad of one (its mate not in) plays as anyone alone.
+                let together = seat.squad != 0
+                    && formed
+                        .seats
+                        .iter()
+                        .filter(|other| other.squad == seat.squad)
+                        .count()
+                        > 1;
+                let strength = strength_in(&account, match_gear, together);
                 strengths.push(strength);
                 names.push(account.name.clone());
                 let counts = weights.player + strength.as_kd();
@@ -1159,14 +1172,16 @@ impl Core<'_> {
         // with a PIN, with bots or without, says so to its games (the
         // collision view, `collision-view.md`).
         let kind = match (pvb, room.map(|room| room.kind)) {
-            (Some(_), _) => MatchKind::VsBots,
-            (None, Some(RoomKind::WithBots { .. })) => MatchKind::PrivateRoomWithBots,
+            (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
+            (None, Some(RoomKind::WithBots { .. })) => MatchKind::WithBots(BotsFrom::Room),
             (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
             (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
         };
         let bot_roles = server_bot_roles(&bot_teams);
-        // Their kits: of the players' equipment level, the top players'.
+        // Their kits: of the players' equipment level, the best players'
+        // and a few lower ones', drawn by a seed of this match (logged).
         let bot_level = bots_gear_level(&gear_levels);
+        let kit_seed = self.rng.below(u32::MAX);
         let bot_kits: Vec<BotKit> = if bot_roles.is_empty() {
             Vec::new()
         } else {
@@ -1174,7 +1189,7 @@ impl Core<'_> {
             server_bot_picks(&bot_roles)
                 .into_iter()
                 .zip(&bot_roles)
-                .map(|(k, &role)| table.bot_kit(bot_level, role, k))
+                .map(|(k, &role)| table.bot_kit(bot_level, role, k, kit_seed))
                 .collect()
         };
         // Their faces: fixed for the match, by the second it is made.
@@ -1292,6 +1307,12 @@ impl Core<'_> {
                 }
                 // What each bot wears, and whose kits those are (items
                 // only): the owner's check of the bots' kits.
+                if !bot_kits.is_empty() {
+                    log::info!(
+                        "Match {:#x} bots' kits drawn with seed {kit_seed:#010x}",
+                        ticket.match_id
+                    );
+                }
                 for (n, ((kit, &role), &team)) in
                     bot_kits.iter().zip(&bot_roles).zip(&bot_teams).enumerate()
                 {
@@ -1360,7 +1381,7 @@ impl Core<'_> {
                     "A match for {} players could not be made: {error}; they are back in the lobby",
                     formed.seats.len()
                 );
-                self.store.matchmaking().end_match(match_id);
+                self.store.end_match(match_id);
                 for seat in &formed.seats {
                     let account_id = seat.player.account_id;
                     if let Some(account) = self.store.account(account_id) {
@@ -1400,7 +1421,7 @@ impl Core<'_> {
                 && now.saturating_duration_since(formed_at) >= UNMADE_MATCH
             {
                 log::warn!("Match {id:#x} was seated but never made; its seats are freed");
-                self.store.matchmaking().end_match(id);
+                self.store.end_match(id);
             }
         }
     }
@@ -1445,7 +1466,7 @@ impl Core<'_> {
         // Its leaves first: `end_match` drops the ones no tick has read yet,
         // and a leave that ended the match would put its member back.
         self.room_left_matches();
-        self.store.matchmaking().end_match(match_id);
+        self.store.end_match(match_id);
         // A room's match: its players are back in the room.
         if made {
             self.room_match_over(match_id);
@@ -1622,7 +1643,7 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(n, &role)| {
-                server_bot(n + 1, (n % 2) as u8, &table.bot_kit(15, role, n), Face::DEFAULT)
+                server_bot(n + 1, (n % 2) as u8, &table.bot_kit(15, role, n, 0), Face::DEFAULT)
             })
             .collect();
         for (bot, role) in bots.iter().zip(BotRole::ALL) {

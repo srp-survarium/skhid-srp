@@ -72,16 +72,16 @@ package {
     if(prompt.contextText.text != "Take artifact (E)") throw new Error("the English default texts again");
     hud.show_artefact_offer("");
     if(prompt.visible) throw new Error("lost target left prompt visible");
+    // The exe tells an offer only when it changes: the chat and the kits hide and show it again.
     hud.show_artefact_offer("st_artefact_take_teammate");
     try { hud.focus_chat(true); } catch(nativeChat:Error) {}
-    hud.show_artefact_offer("st_artefact_take_teammate");
     if(prompt.visible) throw new Error("chat did not hide prompt");
     try { hud.focus_chat(false); } catch(nativeChatEnd:Error) {}
-    hud.show_artefact_offer("st_artefact_take_teammate");
-    if(!prompt.visible) throw new Error("chat close did not restore prompt");
+    if(!prompt.visible || prompt.contextText.text != "Take artifact (E)") throw new Error("chat close did not restore prompt");
     try { hud.show_profiles_selector(true); } catch(nativeKits:Error) {}
-    hud.show_artefact_offer("st_artefact_take_teammate");
     if(prompt.visible) throw new Error("kit selector did not hide prompt");
+    try { hud.show_profiles_selector(false); } catch(nativeKitsEnd:Error) {}
+    if(!prompt.visible || prompt.contextText.text != "Take artifact (E)") throw new Error("kit selector close did not restore prompt");
     finish(null);
    } catch(err:Error) { finish(String(err)); }
   }
