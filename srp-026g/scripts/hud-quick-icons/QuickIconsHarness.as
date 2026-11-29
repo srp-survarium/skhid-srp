@@ -45,7 +45,8 @@ package {
      ["ren_back_5", 2, 4, cell(sheet,8)],
      ["ren_back_3", 9, 4, cell(sheet,9)],
      ["duty_exo_026", 1, 6, cell(sheet,28)],
-     ["931 Double cylinder", 17, 14, srp(domain,"HudItemDoubleCylinder")]
+     ["931 Double cylinder", 17, 14, srp(domain,"HudItemDoubleCylinder")],
+     ["1358 Universal tank", 17, 9, srp(domain,"HudItemUniversalTank")]
     ];
     for each(var tank:Array in tanks) {
      slots.clean();

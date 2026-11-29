@@ -14,6 +14,9 @@
   the Snow-20 the level-11 Sniper's twin of equipment-046@9, its one bonus on
   the vest; `@6` (2026-11-26, a player's report: "the snow set cannot set camo
   at all") ships the vest's and pants' camouflage maps (below, "Camouflage").
+- `equipment-069@7` (the owner, 2026-11-29: "there was also the Leagues'
+  oxygen tank, let's add it") adds the Universal tank (`leagues_back_3`, below,
+  "The Universal tank"); every other file `@6`'s.
 
 Every number here is a proposal, but the Snow-20's (the owner's, 2026-11-06).
 Balance is the owner's call.
@@ -122,6 +125,58 @@ Balance is the owner's call.
 - The materials: gloss and Fresnel come from fitted ranges, not from 0.69d's
   lighting. The bag's fuzz should be checked too.
 - The two icons in the lobby.
+
+## The Universal tank (equipment-069@7)
+
+- 0.69d's "Universal Tank" (`leagues_back_3`, dict id 1358, a Leagues item
+  with no faction, tier 3): an oxygen tank (`arm_oxy`) of 30 s, 1 kg, slowdown
+  0.02, built-ins explosive protection +2 % (163) and isolation +7 % (139). Its
+  quirk among 0.69d's tanks: the lightest (the others 3 to 4 kg) with the least
+  air (the others 85 to 100 s).
+- **Universal tank** (1358): no faction (sold by every trader at no rank, as
+  the Delta mask), level 8 (0.69d tier 3, the backpacks' mapping), 2 kg, 30 s,
+  16,505 (the level-8 tanks' median), drop weight 80 (theirs), no built-ins
+  (a back piece has no protection in 0.26g, so 0.69d's two have nothing to
+  act on).
+  - The weight: 0.69d's 1 kg at the ratio of 0.69d's tanks to 0.26g's (3.2 kg
+    -> 6 kg, 3 kg -> 7 kg). The air: 0.69d's own 30 s.
+  - The live tanks: Oxygen tank (level 3, 6 kg, 30 s), Cylinder "Zarya 4N"
+    (8, 4 kg, 50 s), "Breeze" (8, 4.5 kg, 80 s), "UKV-1" (14, 6 kg, 120 s),
+    Double cylinder (14, 7 kg, 140 s). At level 8 it is the light, short
+    tank: half the Zarya's weight, three fifths of its air. No level-8 tank
+    is strictly better or worse (`balance_audit.py` now counts a tank's air).
+  - Config: the Zarya's (`native:127`): its parameters, masks, card layout,
+    sounds and data (type 1, gas protection on the face: threshold 100,
+    coefficient 0.01, as every live tank but the Breeze's 30), with the row's
+    air in the data, the parameter and the card.
+- Model: resource-porter `build-armour-069d` as the backpacks (branch
+  `feat/armour-069d-oxygen-tank`), the stock oxygen tank's model folder and
+  material (`scavenger_oxygen_bag`) as the templates. It sinks into the stock
+  torsos at most 18.2 % (the tank jacket; natives up to 48.5 %), above the
+  native median on 37 of 52.
+- **Its net is left out.** 0.69d draws a chain-link net over the green
+  cylinder (`league_oxygen_back_net_s`: 261 vertices, 8.6 x 20.7 x 11 cm, a
+  512 map three quarters clear), alpha-tested and two-sided, with no
+  smoothness or metalness map; 0.69d's own LOD1 and LOD2 draw the tank without
+  it. The builder has no conversion for such a material (it needs all four
+  maps and drops the colour map's alpha), so the manifest's new `left_out`
+  leaves the surface out. Drawing it needs: the alpha kept in the diffuse,
+  constant gloss and Fresnel maps, a template of a released alpha-tested
+  two-sided character material (`edge_stalker_02_back` draws that
+  combination), and a second part on an oxygen tank's data (whether the game
+  draws `additional_models` for a tank is not known).
+- Icon: 0.69d's `equipment_13_2`, equipment-atlas cell column 9, row 17. In a
+  match its quick slot shows the hud's `HudItemUniversalTank` (that icon;
+  `QuickSlots.SRP_HUD_ICONS`, icon id 192).
+- Texts: 0.69d's names in English ("Universal tank", cased as the stock
+  "Oxygen tank"), German, Polish, Russian and Ukrainian; the other seven in the
+  stock tanks' wording; "description not available yet" in each.
+
+### Needs a look in game (the tank)
+
+- The tank on the back from every side, without the net; its material
+  (gloss and Fresnel from the fitted ranges).
+- Its icon in the lobby, and its quick place and quick slot in a match.
 
 ## Not here
 

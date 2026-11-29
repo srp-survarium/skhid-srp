@@ -2,8 +2,8 @@
 """Compare the pack with published equipment (equipment-029 included, and the equipment-046
 pieces the Snow-20 copies) and with itself.
 
-As equipment-046's audit: armour and isolation where a piece has protection, weight and
-built-in bonuses; peers are pieces of the same level, kind, protected regions and occupied
+As equipment-046's audit: armour and isolation where a piece has protection, weight, an oxygen
+tank's seconds and built-in bonuses; peers are pieces of the same level, kind, protected regions and occupied
 slots. It rejects strict stat dominance either way. This checks stat trade-offs, not playtests.
 """
 import argparse
@@ -53,7 +53,7 @@ def audit(pack, inputs):
 
     def features(ident):
         params = configs[ident]['parameters']
-        result = {'weight': -params['weight']}
+        result = {'weight': -params['weight'], 'oxygen': configs[ident]['data'].get('amount_time_sec', 0)}
         if 'hit_params' in configs[ident]:
             result.update(armour=round(params.get('armor', 0), 6), isolation=round(params.get('ano_armor', 0), 6))
         result.update({k: -v if k in LOWER_IS_BETTER else v for k, v in bonuses(ident).items()})

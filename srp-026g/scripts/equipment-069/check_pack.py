@@ -53,10 +53,22 @@ def check_native(spec, item, template_item, row, by_id, fits):
     assert params['drop_weight'] == int(spec['drop_weight']) > 0
     assert math.isclose(params['weight'], float(spec['weight']), abs_tol=1e-5)
     assert item['default_modifications'] == built_ins(spec), ident
-    assert item['data']['type'] == 4 and 'srp_premium' not in item
+    assert 'srp_premium' not in item
     assert row['item_category'] == by_id[template(spec).ident]['item_category']
     props = [(p['prop_id'], p['prop_value']) for p in item['ui_desc']['props_list']]
     armour, isolation = float(spec['armour']) / 100, float(spec['isolation']) / 100
+    if params['type'] == 'arm_oxy':
+        # The template tank's data (type 1, its gas protection) with this model and the row's air.
+        seconds = int(spec['oxygen_s'])
+        assert (armour, isolation) == (0, 0) and 'hit_params' not in item, ident
+        expected = dict(template_item['data'], part_name=item['data']['part_name'], base_model=spec['model'],
+                        amount_time_sec=seconds)
+        assert item['data'] == expected and item['data']['type'] == 1, ident
+        assert params.get('oxygen_amount', seconds) == seconds, ident
+        assert props == [(11, str(seconds)), (15, f"{params['weight']:.1f}")], (ident, props)
+        assert fits[spec['model']]['fit']['kind'] == 'back', ident
+        return
+    assert item['data']['type'] == 4 and not spec['oxygen_s'], ident
     if params['type'] == 'arm_back':
         assert (armour, isolation) == (0, 0) and 'hit_params' not in item, ident
         assert props == [(15, f"{params['weight']:.1f}")], (ident, props)

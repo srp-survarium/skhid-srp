@@ -17,7 +17,7 @@ from pathlib import Path
 from common import (DICTIONARY, DONOR_ICONS, E046_MANIFEST, MODIFICATIONS, MOVIE, PACK, Inputs, bcw, e046_entries,
                     equipment046, model_parts, sha, specs, template, text_keys)
 
-VERSION = '6'
+VERSION = '7'
 DATA_TYPE = 4  # the native equipment data type
 
 
@@ -48,15 +48,23 @@ def protection(spec):
     return float(spec['armour']) / 100, float(spec['isolation']) / 100
 
 
+def oxygen(spec):
+    """items.tsv's oxygen seconds: an oxygen tank's, no other piece's."""
+    return int(spec['oxygen_s']) if spec['oxygen_s'] else None
+
+
 def convert(template, spec, part):
     """The template's config with this piece's model, level, faction, weight, drop weight,
     built-in bonuses, protection (a mask's on every hit type of the template's regions; a back
-    piece has none), card, icon and texts."""
+    piece and an oxygen tank have none), an oxygen tank's seconds, card, icon and texts."""
     e046 = equipment046()
     result = copy.deepcopy(template)
     params = result['parameters']
     armour, isolation = protection(spec)
-    if params['type'] == 'arm_back':
+    seconds = oxygen(spec)
+    if (params['type'] == 'arm_oxy') != (seconds is not None):
+        raise ValueError(f"{spec['id']}: oxygen seconds belong to an oxygen tank, and only to one")
+    if params['type'] in ('arm_back', 'arm_oxy'):
         if (armour, isolation) != (0, 0) or 'hit_params' in result:
             raise ValueError(f"{spec['id']}: a back piece has no protection")
     elif params['type'] == 'arm_mask':
@@ -66,13 +74,22 @@ def convert(template, spec, part):
                                    for kind in e046.HIT_TYPES}}
             for region in template['hit_params']}
     else:
-        raise ValueError(f"{spec['id']}: template {spec['template']} is neither a back piece nor a mask")
+        raise ValueError(f"{spec['id']}: template {spec['template']} is neither a back piece, a tank nor a mask")
     params.update(faction=int(spec['faction']), item_level=int(spec['level']),
                   match_making_level=int(spec['level']), base_rarity_level=0,
                   weight=float(spec['weight']), drop_weight=int(spec['drop_weight']))
     result['default_modifications'] = built_ins(spec)
-    result['data'] = {'part_name': part, 'base_model': spec['model'], 'type': DATA_TYPE}
-    result['ui_desc']['props_list'] = e046.card(params, params['type'])
+    if seconds is None:
+        result['data'] = {'part_name': part, 'base_model': spec['model'], 'type': DATA_TYPE}
+        result['ui_desc']['props_list'] = e046.card(params, params['type'])
+    else:
+        # The template tank's data (type 1, its gas protection on the face) with this model and air,
+        # and its parameter of the air where it has one (the Zarya's does, the stock tank's not).
+        result['data'].update(part_name=part, base_model=spec['model'], amount_time_sec=seconds)
+        if 'oxygen_amount' in params:
+            params['oxygen_amount'] = seconds
+        result['ui_desc']['props_list'] = [{'prop_id': 11, 'prop_value': str(seconds)},
+                                           {'prop_id': 15, 'prop_value': f"{params['weight']:.1f}"}]
     result['ui_desc']['icon'] = [int(spec['icon_row']), int(spec['icon_col'])]
     result['ui_desc']['text_descriptions'] = text_keys(spec)
     return result
@@ -202,7 +219,7 @@ def write_pack(inputs, out):
     operations.append({'op': 'atlas_icons_add', 'icons': icons})
     manifest = {'format_version': 1, 'id': PACK, 'version': VERSION, 'target_build': '0.26g',
                 'operations': operations,
-                'notes': ['0.69d armour (models by resource-porter build-armour-069d): two backpacks, the Snow-20 '
+                'notes': ['0.69d armour (models by resource-porter build-armour-069d): two backpacks, an oxygen tank, the Snow-20 '
                           'set and the Delta mask, adapted to 0.26g by scripts/equipment-069/items.tsv.']}
     files['pack.json'] = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
     files['balance.json'] = (json.dumps(report, ensure_ascii=False, indent=2) + '\n').encode()
