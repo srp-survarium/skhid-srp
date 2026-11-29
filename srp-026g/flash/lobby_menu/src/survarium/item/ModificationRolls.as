@@ -43,7 +43,13 @@ package survarium.item
          115:[1150,1], // recoil (2080..)
          116:[1160,1], // stamina spending
          119:[2050,1], // chamber a round
-         123:[1200,-1] // reliability (2090..)
+         123:[1200,-1], // reliability (2090..)
+         179:[1360,1], // slow from bullets (body armour)
+         180:[1370,1], // movement while aiming (boots)
+         181:[1380,1], // crouch-walk speed (trousers)
+         182:[1390,1], // backpedal speed (trousers)
+         183:[1400,1], // explosion damage (body armour)
+         184:[1410,1] // quiet steps (boots)
       };
 
       // The values a property rolls, weakest first (ROLLS); null for a property that does not roll.

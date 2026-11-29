@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """check.py <movie>=<built.swf>...: every font a text field of the built movies shows has every letter
 our texts may hold (tools/actionscript/glyphs.py TEXT: the dictionaries' and players' names'), and
-TEXT holds every letter of the twelve dictionaries (srp-026g/client-patches/localization).
+TEXT holds every letter of the twelve dictionaries (srp-026g/client-patches/localization) and of the
+strings of the movies' code (a letter beyond it only as LITERALS allows).
 
 A font a text field shows: the font of each DefineEditText (but in a font holder, a symbol that only
 keeps fonts in the movie and is never shown), and every font of a name an html text (`face=`) or the
@@ -28,6 +29,32 @@ ALLOWED = {
                     'the dictionaries\' texts (the match result), which have none')
     for movie in ('lobby_menu',) for font in ('Exo 2', 'Exo 2 Extra Bold', 'Exo 2 Black')
 }
+# (movie, letter): a letter outside glyphs.TEXT a string of the tree's code may hold, and why the
+# fields that show it have it. Any other is reported: TEXT is all the fonts are held to, so a letter
+# beyond it draws nothing in some font (the hud's quick cell "→", 2026-11-29: Open Sans Condensed
+# Bold has no arrow, nor does any copy in the game).
+LITERALS = {
+    ('lobby_menu', 0x2022): 'the weapon card\'s shotgun kind rows (WeaponDetails); every font of the lobby has it '
+                            'but two the text set is added to (glyphs.tsv: the settings tabs\', the warnings\')',
+    ('lobby_menu', 0x2116): 'the stock\'s placeholder titles of the profile (CharWindow, "Титул №"), in Russian',
+}
+# A string of ActionScript (its escapes as written), or a comment.
+TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def literal_letters(path):
+    """{letter: first line} of the letters outside glyphs.TEXT the strings of an ActionScript file hold."""
+    text = path.read_text(encoding='utf-8', errors='replace')
+    out = {}
+    for m in TOKEN.finditer(text):
+        token = m.group(0)
+        if token[0] not in '"\'':
+            continue
+        body = re.sub(r'\\u([0-9a-fA-F]{4})', lambda e: chr(int(e.group(1), 16)), token[1:-1])
+        for c in body:
+            if ord(c) not in glyphs.TEXT and unicodedata.category(c)[0] != 'C':
+                out.setdefault(ord(c), text.count('\n', 0, m.start()) + 1)
+    return out
 
 
 def ranges(codes):
@@ -108,8 +135,13 @@ def main(args):
         tags = swf.split(Path(built).read_bytes())[1]
         fonts = glyphs.fonts(tags)
         ids, faces = shown(tags)
-        code = '\n'.join(p.read_text(encoding='utf-8', errors='replace')
-                         for p in (REPO / 'srp-026g' / 'flash' / movie / 'src').rglob('*.as'))
+        sources = sorted((REPO / 'srp-026g' / 'flash' / movie / 'src').rglob('*.as'))
+        code = '\n'.join(p.read_text(encoding='utf-8', errors='replace') for p in sources)
+        for path in sources:
+            for letter, line in sorted(literal_letters(path).items()):
+                if (movie, letter) not in LITERALS:
+                    problems.append(f'{path.relative_to(REPO)}:{line}: a string holds U+{letter:04X} '
+                                    f'{chr(letter)}, which glyphs.TEXT has not (fonts lack it; LITERALS)')
         faces |= set(re.findall(r'new TextFormat\("([^"$][^"]*)"', code))
         named = {f.lower() for f in faces}
         for cid, font in sorted(fonts.items()):

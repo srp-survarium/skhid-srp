@@ -405,12 +405,43 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
     }
 }
 
+/// The modifications the live edit lists add (release/content.tsv's `edit`
+/// rows, content-edit's `append_entry` to `modifications.options`), with
+/// the list that adds each.
+fn appended_modifications() -> Vec<(String, serde_json::Value)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let manifest = std::fs::read_to_string(root.join("release/content.tsv")).unwrap();
+    let mut rows = Vec::new();
+    for line in manifest.lines().filter(|line| !line.starts_with('#')) {
+        let cells: Vec<&str> = line.split('\t').collect();
+        if cells.first() != Some(&"edit") || !cells[1].ends_with(".json") {
+            continue;
+        }
+        let path = root.join("srp-026g/scripts/content-edit").join(cells[1]);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let edits: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let Some(entries) = edits.get("append_entry").and_then(|value| value.as_array()) else {
+            continue;
+        };
+        for entry in entries {
+            if entry["file"] == "gameplay/items/modifications/modifications.options"
+                && entry["list"] == "modifications"
+            {
+                rows.push((cells[1].to_owned(), entry["value"].clone()));
+            }
+        }
+    }
+    rows
+}
+
 /// The lobby colours a bonus at the best value it rolls gold and shows its
 /// range in the reroll window (`ModificationRolls.ROLLS`,
 /// `docs/notes/max-bonus.md`): for each property the values the
 /// modifications that roll give it (a drop weight, a type some item takes),
 /// weakest first, as `ui_desc/props_list` has them once modifications.tsv's
-/// edit scaled them (the test archive is the stock data). The movie gets no
+/// edit scaled them (the test archive is the stock data; srp's own rows are
+/// the live edit lists', [`appended_modifications`]). The movie gets no
 /// modification id, only `{prop_id, prop_value}`, so the table is by property;
 /// the types that share one (weight, aim time, reliability, recoil, reload,
 /// anomaly armour) roll the same values.
@@ -481,6 +512,51 @@ fn the_lobby_knows_the_values_each_bonus_rolls() {
             .or_default()
             .push((drop_weight, value));
     }
+    // srp's own modifications (the armour kinds 1360.., #2867, #2935-#2937): rows the edit lists add,
+    // not in the test archive; they roll on the types armor.tsv's masks give.
+    let table_taken = table_masks()
+        .values()
+        .fold(0u64, |mask, item| mask | mask_bits(item, "mods").unwrap());
+    let mut appended = 0;
+    for (list, row) in appended_modifications() {
+        let id = u32::try_from(row["id"].as_u64().unwrap()).unwrap();
+        let type_mask = row["type_mask"].as_str().unwrap();
+        let mut set = type_mask.bytes().enumerate().filter(|&(_, byte)| byte == b'1');
+        let (Some((kind, _)), None) = (set.next(), set.next()) else {
+            panic!("{list}: modification {id}: type_mask `{type_mask}` is not one type")
+        };
+        let kind = u8::try_from(kind).unwrap();
+        let edit = edited.get(&id).copied();
+        let drop_weight = edit.map_or(row["drop_weight"].as_f64().unwrap() as f32, |(_, w)| w);
+        if drop_weight <= 0.0 || (taken | table_taken) & (1 << kind) == 0 {
+            continue;
+        }
+        let props = row["ui_desc"]["props_list"].as_array().unwrap();
+        assert_eq!(props.len(), 1, "{list}: modification {id} shows one property");
+        let prop_id = u32::try_from(props[0]["prop_id"].as_u64().unwrap()).unwrap();
+        let value = &props[0]["prop_value"];
+        let value = value
+            .as_str()
+            .and_then(|text| text.parse::<f64>().ok())
+            .or_else(|| value.as_f64())
+            .unwrap_or_else(|| panic!("{list}: modification {id}: a prop_value"));
+        let listed = row["modifiers"][0]["value"].as_f64().unwrap();
+        let value = match edit {
+            Some((edited, _)) if listed != 0.0 && edited as f32 != listed as f32 => {
+                (value * edited / listed * 1e6).round() / 1e6
+            }
+            _ => value,
+        };
+        by_type
+            .entry(prop_id)
+            .or_default()
+            .entry(kind)
+            .or_default()
+            .push((drop_weight, value));
+        appended += 1;
+    }
+    // The six kinds of five strengths.
+    assert!(appended >= 30, "{appended}");
     let mut expected: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
     for (prop_id, kinds) in by_type {
         for (kind, mut rows) in kinds {

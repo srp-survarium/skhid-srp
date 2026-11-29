@@ -291,15 +291,18 @@ package survarium.controls
                }
                if(_data.wearPower != undefined && _data.is_artefact)
                {
-                  this.count.text = _data.previousPower ? _data.previousPower + " → " + _data.wearPower : _data.wearPower;
+                  // "100% -> 80%": plain ASCII, as the lobby's MatchEffects.ARROW (the cell's Open Sans
+                  // Condensed Bold has no arrow, U+2192, nor does any copy in the game: it drew nothing),
+                  // on one line (oneLine: the field wrapped it at its blanks and showed "100%" alone)
+                  this.showCount(_data.previousPower ? _data.previousPower + " -> " + _data.wearPower : _data.wearPower);
                }
                else if(_data.count > 1 && _data.enabled)
                {
-                  this.count.text = "x" + _data.count;
+                  this.showCount("x" + _data.count);
                }
                else
                {
-                  this.count.text = "";
+                  this.showCount("");
                }
             }
             if(_data.timer != undefined || _data.activitySeconds > 0)
@@ -403,7 +406,7 @@ package survarium.controls
             }
             if(this.count)
             {
-               this.count.text = "";
+               this.showCount("");
             }
             if(this.count_timer)
             {
@@ -450,51 +453,66 @@ package survarium.controls
          target.graphics.lineTo(x,y);
       }
       
-      // The cell's key, on one line. One key's name sits in the field as the movie has it. A longer
-      // text (exe patch 258's "Hold G" for a quick key that is a key's hold alone; a long key name)
-      // would be wrapped at its blank and cut to its first word ("Hold"): the field is made as wide as
-      // the text, from its text's anchor (leftwards for a right-aligned field), kept inside the cell's
-      // own column, and the text a point smaller at a time (to MIN_KEY_SIZE) while it is wider than
-      // the column, so no neighbour is drawn over.
+      // The cell's key and its count, each on one line. A text that fits sits in its field as the
+      // movie has it. A longer one (exe patch 258's "Hold G" for a quick key that is a key's hold
+      // alone; a long key name; a combat artefact's change of power, "100% -> 80%") would be wrapped
+      // at its blanks and cut to its first word ("Hold", "100%"): the field is made as wide as the
+      // text, from its text's anchor (leftwards for a right-aligned field, as the count is), kept
+      // inside the cell's own column, and the text a point smaller at a time (to MIN_KEY_SIZE) while
+      // it is wider than the column, so no neighbour is drawn over.
       private static const MIN_KEY_SIZE:Number = 8;
 
+      // Each field's own place and size, as the movie has them ({x, width, size}; read at its first text).
       private var _keyBox:Object = null;
+      private var _countBox:Object = null;
 
       private function showKey(text:String) : void
       {
-         var field:TextField = this.keyBind;
-         if(_keyBox == null)
+         _keyBox = oneLine(this.keyBind,_keyBox,text);
+      }
+
+      private function showCount(text:String) : void
+      {
+         _countBox = oneLine(this.count,_countBox,text);
+      }
+
+      // `text` in `field` on one line (above); `box` the field's own place and size, null the first
+      // time: returned, to be handed back.
+      private function oneLine(field:TextField, box:Object, text:String) : Object
+      {
+         if(box == null)
          {
-            _keyBox = {x:field.x, width:field.width, size:Number(field.defaultTextFormat.size)};
+            box = {x:field.x, width:field.width, size:Number(field.defaultTextFormat.size)};
          }
          var format:TextFormat = field.defaultTextFormat;
-         format.size = _keyBox.size;
+         format.size = box.size;
          field.autoSize = TextFieldAutoSize.NONE;
          field.multiline = false;
          field.wordWrap = false;
-         field.x = _keyBox.x;
-         field.width = _keyBox.width;
+         field.x = box.x;
+         field.width = box.width;
          field.text = text;
          field.setTextFormat(format);
-         if(text == "" || field.textWidth + 4 <= _keyBox.width)
+         if(text == "" || field.textWidth + 4 <= box.width)
          {
-            return;
+            return box;
          }
-         var cell:Rectangle = this.background != null ? this.background.getBounds(this) : new Rectangle(_keyBox.x,0,_keyBox.width,0);
+         var cell:Rectangle = this.background != null ? this.background.getBounds(this) : new Rectangle(box.x,0,box.width,0);
          var column:Number = this._owner != null && Object(this._owner).columnWidth > 0 ? Object(this._owner).columnWidth : cell.width;
-         var left:Number = Math.min(cell.left,_keyBox.x);
-         var room:Number = Math.max(_keyBox.width,column - 2);
-         for(var size:Number = _keyBox.size; field.textWidth + 4 > room && size > MIN_KEY_SIZE; )
+         var left:Number = Math.min(cell.left,box.x);
+         var room:Number = Math.max(box.width,column - 2);
+         for(var size:Number = box.size; field.textWidth + 4 > room && size > MIN_KEY_SIZE; )
          {
             size--;
             format.size = size;
             field.setTextFormat(format);
          }
          var need:Number = Math.min(room,Math.ceil(field.textWidth) + 4);
-         var x:Number = format.align == TextFormatAlign.RIGHT ? _keyBox.x + _keyBox.width - need
-            : format.align == TextFormatAlign.CENTER ? _keyBox.x + (_keyBox.width - need) / 2 : _keyBox.x;
+         var x:Number = format.align == TextFormatAlign.RIGHT ? box.x + box.width - need
+            : format.align == TextFormatAlign.CENTER ? box.x + (box.width - need) / 2 : box.x;
          field.x = Math.max(left,Math.min(x,left + room - need));
          field.width = need;
+         return box;
       }
 
       override protected function configUI() : void

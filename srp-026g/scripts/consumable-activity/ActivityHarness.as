@@ -184,8 +184,10 @@ package {
      slots.setActivity(1,5,1,7); break;
     case 342:
      var label:Object = slots.slots_list.getRendererAt(0).count;
-     if(label.textWidth + 4 > label.width) failures.push("clipped wear label: " + label.textWidth + " / " + label.width);
-     if(label.text != "100% → 80%") failures.push("wear transition on cooldown");
+     if(label.textWidth + 4 > label.width || label.numLines != 1) failures.push("clipped wear label: " + label.textWidth + " / " + label.width + ", " + label.numLines + " lines");
+     // plain ASCII: the cell's Open Sans Condensed Bold has no U+2192
+     if(label.text != "100% -> 80%") failures.push("wear transition on cooldown");
+     if(label.x < 0 || label.x + label.width > 78) failures.push("wear label outside its cell: " + label.x + " + " + label.width);
      check("",true); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,4,9); break;
     case 350:
      if(slots.slots_list.getRendererAt(0).count.text != "41%") failures.push("replacement artifact power");
