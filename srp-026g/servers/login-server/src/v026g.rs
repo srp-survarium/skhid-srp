@@ -666,7 +666,9 @@ fn connection_info(session_id: u32, ip: Ipv4Addr, port: u16) -> [u8; 11] {
 /// can have gets, so a guesser learns nothing more.
 fn refusal(store: &SessionStore, user_name: &UserName, error: SignInError) -> Vec<u8> {
     let code = match error {
-        SignInError::WrongPassword | SignInError::TooManyAttempts => INVALID_USER_NAME_OR_PASSWORD,
+        SignInError::WrongPassword | SignInError::TooManyAttempts | SignInError::Expired => {
+            INVALID_USER_NAME_OR_PASSWORD
+        }
         SignInError::TooManyFromAddress | SignInError::RegistrationLimit => TOO_MANY_ATTEMPTS,
         SignInError::RegistrationsClosed => REGISTRATION_CLOSED,
         // A ban lifted this very moment has no reason left to tell.
@@ -827,6 +829,9 @@ fn handle_sign_in(
                     }
                     SignInError::RegistrationsClosed => log::info!(
                         "Sign-in of new user name {user_name} from {peer}: registration is closed"
+                    ),
+                    SignInError::Expired => log::info!(
+                        "Sign-in of {user_name} from {peer} refused: the account was not claimed in time"
                     ),
                     SignInError::Banned => {
                         log::warn!("Sign-in of banned account {user_name} from {peer} refused");
@@ -1285,9 +1290,10 @@ mod tests {
             .unwrap()
             .lock()
             .unwrap()
-            .password_hash
-            .clone()
-            .unwrap();
+            .password
+            .hash()
+            .unwrap()
+            .to_owned();
         assert!(hash.starts_with("$argon2id$"));
         assert!(!hash.contains(std::str::from_utf8(DIGEST_1).unwrap()));
     }

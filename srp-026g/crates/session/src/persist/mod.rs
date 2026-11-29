@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 
 use survarium::v021d;
 
-use crate::{Account, Ban, IpBan, LockExt};
+use crate::{Account, Ban, IpBan, LockExt, Password};
 
 mod sqlite;
 pub use sqlite::SqliteRepository;
@@ -67,9 +67,8 @@ pub struct AccountRecord {
     pub id: u32,
     /// What the account is found by at sign-in (see [`crate::UserName::key`]).
     pub login: String,
-    /// The argon2id PHC string of its password; `None` until its next
-    /// sign-in sets one (see `SessionStore::sign_in`).
-    pub password_hash: Option<String>,
+    /// What its sign-in is checked against (see `SessionStore::sign_in`).
+    pub password: Password,
     pub name: String,
     pub game: v021d::account::Account,
     pub friends: Vec<u32>,
@@ -90,7 +89,7 @@ impl AccountRecord {
         let Account {
             id,
             login,
-            password_hash,
+            password,
             name,
             game,
             friends,
@@ -111,7 +110,7 @@ impl AccountRecord {
         Self {
             id: *id,
             login: login.clone(),
-            password_hash: password_hash.clone(),
+            password: password.clone(),
             name: name.clone(),
             game: game.clone(),
             friends: friends.clone(),
@@ -129,7 +128,7 @@ impl AccountRecord {
         Account {
             id: self.id,
             login: self.login,
-            password_hash: self.password_hash,
+            password: self.password,
             name: self.name,
             game: self.game,
             friends: self.friends,

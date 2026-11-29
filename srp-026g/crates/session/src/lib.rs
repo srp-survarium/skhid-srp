@@ -50,6 +50,7 @@ pub use matchmaking::{
     QueuePool, QueueState, Seat, Strength, fill_from_env, quiet_from_env,
 };
 use persist::{AccountRecord, AccountRepository, PersistError, StoredSession};
+use v026g::names::Nickname;
 pub use squads::{MAX_SQUAD_MEMBERS, Squad, SquadError, Squads};
 
 /// The `on`/`off` setting `name` of the environment ([`switch_value`]).
@@ -114,6 +115,9 @@ pub const SIGN_IN_LOCKOUT: Duration = Duration::from_secs(60);
 /// wrong password costs a hash ([`password::MAX_HASHES_AT_ONCE`]), so far
 /// fewer can come in a [`SIGN_IN_LOCKOUT`].
 const MAX_FAILURE_KEYS: usize = 16_384;
+/// How long an account the admin made waits for its first sign-in
+/// ([`SessionStore::create_account`]): from then on nobody signs in to it.
+pub const UNCLAIMED_LIMIT: Duration = Duration::from_secs(24 * 3600);
 
 /// Why a sign-in was refused. The client is told the same for the first
 /// two as for a name no account can have (`invalid_user_name_or_password`),
@@ -132,6 +136,55 @@ pub enum SignInError {
     RegistrationLimit,
     /// New accounts are not taken now ([`SessionStore::set_registrations_open`]).
     RegistrationsClosed,
+    /// The admin made the account, and nobody signed in to it before its
+    /// deadline ([`Password::Unclaimed`]).
+    Expired,
+}
+
+/// What an account's sign-in is checked against.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Password {
+    /// The argon2id hash of its password ([`password`]).
+    Hash(String),
+    /// None (the admin reset it): its next sign-in sets it.
+    Unset,
+    /// The admin made the account and nobody signed in to it yet: its first
+    /// sign-in before `until` (Unix seconds) sets it; from `until` on, none
+    /// does ([`UNCLAIMED_LIMIT`]).
+    Unclaimed { until: u64 },
+}
+
+impl Password {
+    /// The hash, once a sign-in set one.
+    pub fn hash(&self) -> Option<&str> {
+        match self {
+            Self::Hash(hash) => Some(hash),
+            Self::Unset | Self::Unclaimed { .. } => None,
+        }
+    }
+}
+
+/// Why the admin's new account was refused ([`SessionStore::create_account`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreateAccountError {
+    /// An account signs in with that user name already.
+    UserNameTaken,
+    /// The shown name, or one like it, is another account's.
+    NameTaken,
+}
+
+/// The account the admin made ([`SessionStore::create_account`]).
+#[derive(Debug)]
+pub struct NewAccount {
+    pub id: u32,
+    /// The user name it signs in with, in lower case.
+    pub login: String,
+    /// The name other players see.
+    pub name: String,
+    /// Unix seconds: its first sign-in must come before.
+    pub until: u64,
+    /// Whether it is in the database.
+    pub written: ResetWrite,
 }
 
 /// What a player did in one match, for the lobby to reward and charge when
@@ -154,9 +207,8 @@ pub struct Account {
     /// The user name it signs in with, in lower case
     /// ([`UserName::key`]).
     pub login: String,
-    /// The argon2id hash of its password ([`password`]); `None` until a
-    /// sign-in sets one.
-    pub password_hash: Option<String>,
+    /// What its sign-in is checked against.
+    pub password: Password,
     name: String,
     /// Profiles, inventory, money and reputations, as 0.21d has them.
     pub game: v021d::account::Account,
@@ -255,7 +307,7 @@ impl Account {
         Self {
             id,
             login: String::new(),
-            password_hash: None,
+            password: Password::Unset,
             game: v021d::account::Account::new(&name, Dictionary::shared()),
             name,
             friends: Vec::new(),
@@ -725,7 +777,7 @@ impl SessionStore {
                     return Err(SignInError::RegistrationLimit);
                 }
                 let hash = password::hash(password).ok_or(SignInError::WrongPassword)?;
-                let (account_id, created) = self.find_or_create(user_name, Some(hash));
+                let (account_id, created) = self.find_or_create(user_name, Password::Hash(hash));
                 if let Some(password_epoch) = created {
                     if let Some(ip) = ip {
                         self.limits.registered(ip, now);
@@ -745,11 +797,16 @@ impl SessionStore {
         // with no lock held, and the admin may reset it meanwhile.
         let (stored, password_epoch) = {
             let account = account.locked();
-            (account.password_hash.clone(), account.password_epoch)
+            (account.password.clone(), account.password_epoch)
         };
         let checked = match stored {
-            Some(stored) => password::verify(&stored, password),
-            None => self.adopt_password(&account, password, password_epoch),
+            Password::Hash(stored) => password::verify(&stored, password),
+            Password::Unclaimed { until } if unix_now() >= until => {
+                return Err(SignInError::Expired);
+            }
+            Password::Unset | Password::Unclaimed { .. } => {
+                self.adopt_password(&account, password, password_epoch)
+            }
         };
         #[cfg(test)]
         self.hook(HookPoint::PasswordChecked);
@@ -791,8 +848,8 @@ impl SessionStore {
     }
 
     /// An account without a password takes `password`; `false` if another
-    /// sign-in set a different one meanwhile, or the admin reset it again
-    /// (its epoch is no longer `password_epoch`).
+    /// sign-in set a different one meanwhile, the admin reset it again (its
+    /// epoch is no longer `password_epoch`), or its deadline passed.
     fn adopt_password(
         &self,
         account: &Mutex<Account>,
@@ -806,11 +863,16 @@ impl SessionStore {
         if locked.password_epoch != password_epoch {
             return false;
         }
-        if let Some(stored) = locked.password_hash.clone() {
-            drop(locked);
-            return password::verify(&stored, password);
+        match &locked.password {
+            Password::Hash(stored) => {
+                let stored = stored.clone();
+                drop(locked);
+                return password::verify(&stored, password);
+            }
+            Password::Unclaimed { until } if unix_now() >= *until => return false,
+            Password::Unset | Password::Unclaimed { .. } => {}
         }
-        locked.password_hash = Some(new_hash);
+        locked.password = Password::Hash(new_hash);
         let (account_id, login) = (locked.id, locked.login.clone());
         drop(locked);
         log::info!("Account {login} takes the password it signed in with");
@@ -840,59 +902,151 @@ impl SessionStore {
     #[cfg(any(test, feature = "test-support"))]
     pub fn get_or_create_account(&self, ip: IpAddr, user_name: &str) -> u32 {
         match user_name.parse::<UserName>() {
-            Ok(user_name) => self.find_or_create(&user_name, None).0,
-            Err(_) => self.find_or_create_by(&format!("ip:{ip}"), "", None).0,
+            Ok(user_name) => self.find_or_create(&user_name, Password::Unset).0,
+            Err(_) => {
+                self.find_or_create_by(&format!("ip:{ip}"), "", Password::Unset)
+                    .0
+            }
         }
     }
 
     /// The account of `user_name` ([`Self::find_or_create_by`] its key,
     /// shown by the part of it before an `@`).
-    fn find_or_create(
-        &self,
-        user_name: &UserName,
-        password_hash: Option<String>,
-    ) -> (u32, Option<u64>) {
-        self.find_or_create_by(&user_name.key(), user_name.shown(), password_hash)
+    fn find_or_create(&self, user_name: &UserName, password: Password) -> (u32, Option<u64>) {
+        self.find_or_create_by(&user_name.key(), user_name.shown(), password)
     }
 
     /// The account of `key`, made if there is none: its id, and the password
     /// epoch it was made with if it was made here (read from the account as
     /// built, before anyone else can reach it, so a reset right after it is
-    /// not taken for the password it was made with). Ids are
-    /// handed out in order. Other players see the display name, `shown`;
-    /// with nothing there, the name falls back to a value derived from the
-    /// id. A name that is another account's gets the id after it
-    /// ([`Self::sign_up_name_locked`]), under the lock every claim of a name
-    /// holds.
+    /// not taken for the password it was made with). Ids are handed out in
+    /// order; the display name is [`Self::default_name_locked`]'s.
     fn find_or_create_by(
         &self,
         key: &str,
         shown: &str,
-        password_hash: Option<String>,
+        password: Password,
     ) -> (u32, Option<u64>) {
         let mut logins = self.logins.locked();
         if let Some(&account_id) = logins.get(key) {
             return (account_id, None);
         }
         let account_id = self.next_account_id.fetch_add(1, Ordering::Relaxed);
+        let name = self.default_name_locked(&logins, shown, account_id);
+        let password_epoch = self.insert_locked(&mut logins, account_id, key, name, password);
+        drop(logins);
+        self.mark_dirty(account_id);
+        self.save_soon();
+        (account_id, Some(password_epoch))
+    }
+
+    /// The display name a new account `account_id` gets: `shown`, what
+    /// other players are first shown of its user name ([`UserName::shown`]);
+    /// with nothing there, a name derived from the id. A name that is
+    /// another account's gets the id after it ([`Self::sign_up_name_locked`]),
+    /// under the lock every claim of a name holds.
+    fn default_name_locked(
+        &self,
+        logins: &HashMap<String, u32>,
+        shown: &str,
+        account_id: u32,
+    ) -> String {
         let name = if shown.is_empty() {
             format!("player_{account_id:08x}")
         } else {
             v021d::account::cap(shown)
         };
-        let name = self.sign_up_name_locked(&logins, name, account_id);
+        self.sign_up_name_locked(logins, name, account_id)
+    }
+
+    /// The new account `account_id`, in the store: its password epoch.
+    fn insert_locked(
+        &self,
+        logins: &mut HashMap<String, u32>,
+        account_id: u32,
+        key: &str,
+        name: String,
+        password: Password,
+    ) -> u64 {
         let mut account = Account::new(account_id, name);
         account.login = key.to_owned();
-        account.password_hash = password_hash;
+        account.password = password;
         let password_epoch = account.password_epoch;
         self.accounts
             .locked()
             .insert(account_id, Arc::new(Mutex::new(account)));
         logins.insert(key.to_owned(), account_id);
+        password_epoch
+    }
+
+    /// The admin makes an account signing in as `user_name`, whether new
+    /// accounts are taken or not, shown as `name` or, without one, as a
+    /// registration would show it. It has no password: its first sign-in
+    /// sets it, as after a reset, if it comes within [`UNCLAIMED_LIMIT`];
+    /// after that nobody signs in to it ([`Password::Unclaimed`]). It is
+    /// written at once, as a reset is ([`ResetWrite`]).
+    pub fn create_account(
+        &self,
+        user_name: &UserName,
+        name: Option<&Nickname>,
+    ) -> Result<NewAccount, CreateAccountError> {
+        self.create_account_at(user_name, name, unix_now())
+    }
+
+    /// [`Self::create_account`] at `now` (Unix seconds).
+    fn create_account_at(
+        &self,
+        user_name: &UserName,
+        name: Option<&Nickname>,
+        now: u64,
+    ) -> Result<NewAccount, CreateAccountError> {
+        let key = user_name.key();
+        let mut logins = self.logins.locked();
+        if logins.contains_key(&key) {
+            return Err(CreateAccountError::UserNameTaken);
+        }
+        if let Some(name) = name
+            && self.nickname_taken_locked(&logins, name.as_str(), None)
+        {
+            return Err(CreateAccountError::NameTaken);
+        }
+        let account_id = self.next_account_id.fetch_add(1, Ordering::Relaxed);
+        let name = match name {
+            Some(name) => name.as_str().to_owned(),
+            None => self.default_name_locked(&logins, user_name.shown(), account_id),
+        };
+        let until = now.saturating_add(UNCLAIMED_LIMIT.as_secs());
+        let password = Password::Unclaimed { until };
+        self.insert_locked(&mut logins, account_id, &key, name.clone(), password);
         drop(logins);
-        self.mark_dirty(account_id);
-        self.save_soon();
-        (account_id, Some(password_epoch))
+        log::info!("Made account {key} ({account_id:#x}) for the admin, unclaimed until {until}");
+        let written = self.write_now(account_id, &[]);
+        Ok(NewAccount {
+            id: account_id,
+            login: key,
+            name,
+            until,
+            written,
+        })
+    }
+
+    /// The accounts the admin made that nobody signed in to yet: id, user
+    /// name, shown name and deadline, by id. Those past their deadline sign
+    /// in no more.
+    pub fn unclaimed_accounts(&self) -> Vec<(u32, String, String, u64)> {
+        let accounts: Vec<_> = self.accounts.locked().values().cloned().collect();
+        let mut unclaimed: Vec<_> = accounts
+            .iter()
+            .filter_map(|account| {
+                let account = account.locked();
+                let Password::Unclaimed { until } = account.password else {
+                    return None;
+                };
+                Some((account.id, account.login.clone(), account.name.clone(), until))
+            })
+            .collect();
+        unclaimed.sort_by_key(|row| row.0);
+        unclaimed
     }
 
     /// The account changed: the saver writes it on its next pass. Never
@@ -1605,7 +1759,7 @@ impl SessionStore {
         let account = self.account(account_id)?;
         let (login, last_ip) = {
             let mut account = account.locked();
-            account.password_hash = None;
+            account.password = Password::Unset;
             account.password_epoch += 1;
             (account.login.clone(), account.last_ip)
         };
@@ -2002,7 +2156,7 @@ mod tests {
             (account.name.as_str(), account.login.as_str()),
             ("stepan", "stepan")
         );
-        let hash = account.password_hash.clone().unwrap();
+        let hash = account.password.hash().unwrap().to_owned();
         assert!(hash.starts_with("$argon2id$"));
         assert!(!hash.contains("test-password-1"));
     }
@@ -2185,7 +2339,7 @@ mod tests {
             "{:?}",
             reset.written
         );
-        assert_eq!(store.account(id).unwrap().locked().password_hash, None);
+        assert_eq!(store.account(id).unwrap().locked().password, Password::Unset);
         assert!(store.has_ended(session));
         assert!(store.hold(session).is_none());
         assert!(!store.has_ended(other_session));
@@ -2269,7 +2423,7 @@ mod tests {
         assert!(store.test_hook.locked().is_none(), "the hook ran");
         assert!(store.failures.locked().is_empty());
         // It did not take the cleared password either.
-        assert_eq!(store.account(id).unwrap().locked().password_hash, None);
+        assert_eq!(store.account(id).unwrap().locked().password, Password::Unset);
 
         // 2. The reset comes after the check, before the session: no
         //    session is made, and nothing is left of it.
@@ -2341,9 +2495,10 @@ mod tests {
             .account(id)
             .unwrap()
             .locked()
-            .password_hash
-            .clone()
-            .unwrap();
+            .password
+            .hash()
+            .unwrap()
+            .to_owned();
         assert!(hash.starts_with("$argon2id$"));
         assert!(!hash.contains(std::str::from_utf8(DIGEST).unwrap()));
         assert!(password::verify(&hash, DIGEST));
@@ -2398,6 +2553,93 @@ mod tests {
         );
         store.set_registrations_open(true);
         assert!(store.sign_in("newcomer", b"pw").is_ok());
+    }
+
+    #[test]
+    fn the_admin_makes_an_account_whose_first_sign_in_sets_the_password() {
+        let store = SessionStore::new();
+        store.set_registrations_open(false);
+        let made = store.create_account(&user(" Given@Mail.example "), None).unwrap();
+        assert_eq!(made.login, "given@mail.example");
+        assert_eq!(made.name, "Given");
+        assert!(matches!(made.written, ResetWrite::Written));
+        assert!(made.until >= unix_now() + UNCLAIMED_LIMIT.as_secs() - 5);
+        assert_eq!(
+            store.account(made.id).unwrap().locked().password,
+            Password::Unclaimed { until: made.until }
+        );
+        assert_eq!(
+            store.unclaimed_accounts(),
+            [(made.id, made.login.clone(), made.name.clone(), made.until)]
+        );
+        // Sign-ups closed: only a new name is refused.
+        assert_eq!(
+            store.sign_in("other", b"pw"),
+            Err(SignInError::RegistrationsClosed)
+        );
+        // The first sign-in sets the password; the next must give it.
+        let from: IpAddr = "203.0.113.4".parse().unwrap();
+        let signed_in = store
+            .sign_in_from(&user("GIVEN@mail.example"), b"chosen", from, Instant::now())
+            .unwrap();
+        assert_eq!(signed_in.account_id(), made.id);
+        assert!(store.create_signed_in_session(signed_in, 0).is_some());
+        assert!(
+            store.account(made.id).unwrap().locked().password.hash().is_some()
+        );
+        assert!(store.unclaimed_accounts().is_empty());
+        assert_eq!(
+            store.sign_in("given@mail.example", b"guess"),
+            Err(SignInError::WrongPassword)
+        );
+        assert_eq!(store.sign_in("given@mail.example", b"chosen"), Ok(made.id));
+    }
+
+    #[test]
+    fn an_unclaimed_account_expires_after_its_limit() {
+        let store = SessionStore::new();
+        let limit = UNCLAIMED_LIMIT.as_secs();
+        // Made a minute short of the limit ago: still open.
+        let open = store
+            .create_account_at(&user("early"), None, unix_now() - limit + 60)
+            .unwrap();
+        assert_eq!(store.sign_in("early", b"pw"), Ok(open.id));
+        // Made the limit ago: nobody signs in, with any password, and it
+        // stays unclaimed, a wrong password not counted.
+        let late = store
+            .create_account_at(&user("late"), None, unix_now() - limit)
+            .unwrap();
+        for _ in 0..=MAX_FAILED_SIGN_INS {
+            assert_eq!(store.sign_in("late", b"pw"), Err(SignInError::Expired));
+        }
+        assert_eq!(
+            store.account(late.id).unwrap().locked().password,
+            Password::Unclaimed { until: late.until }
+        );
+        assert_eq!(store.unclaimed_accounts().len(), 1);
+    }
+
+    #[test]
+    fn the_admin_is_refused_a_taken_user_or_shown_name() {
+        let store = SessionStore::new();
+        let id = store.sign_in("Taken", b"pw").unwrap();
+        assert_eq!(
+            store.create_account(&user("TAKEN"), None).unwrap_err(),
+            CreateAccountError::UserNameTaken
+        );
+        // A shown name of another account, or like it, is refused; without
+        // one the account gets a name of its own, as a registration does.
+        let taken = Nickname::parse("taken").unwrap();
+        assert_eq!(
+            store.create_account(&user("fresh"), Some(&taken)).unwrap_err(),
+            CreateAccountError::NameTaken
+        );
+        let given = Nickname::parse("Newcomer").unwrap();
+        let named = store.create_account(&user("fresh"), Some(&given)).unwrap();
+        assert_eq!(named.name, "Newcomer");
+        let unnamed = store.create_account(&user("taken@elsewhere"), None).unwrap();
+        assert_ne!(unnamed.name.to_lowercase(), "taken");
+        assert_eq!(store.account_id_by_name("taken"), Some(id));
     }
 
     #[test]

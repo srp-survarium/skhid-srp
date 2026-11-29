@@ -5,7 +5,7 @@ use crate::persist::MemoryRepository;
 use crate::{DEFAULT_GATHER_WINDOW, SignInError};
 
 fn register(store: &SessionStore, login: &str) -> u32 {
-    store.find_or_create(&login.parse().unwrap(), None).0
+    store.find_or_create(&login.parse().unwrap(), crate::Password::Unset).0
 }
 
 fn name(store: &SessionStore, id: u32) -> String {
