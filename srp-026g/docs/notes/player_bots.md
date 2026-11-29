@@ -518,9 +518,17 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
 - **Every equipment level (the owner's, 2026-10-26).** Any equipment
   level plays (`pvb/max_gear` of `rooms.tsv`, 15; 5 before), and the bots wear kits
   of the player's (`matchmaking::gear_level`; a match of several players:
-  their mean), the top players' (`session::v026g::bot_kits`):
+  their mean), the best players' and a few lower ones'
+  (`session::v026g::bot_kits`; the owner's, 2026-11-29: "not only take
+  best, also best different kits and sometimes a few other lower random
+  players", "so weapons are always different"):
   - whose: accounts put in a match 5 times or more, by rating; for each
-    level and role the 10 best with a kit of the role there;
+    level and role the best with a kit of the role there, taken until
+    their kits have 10 different weapons or the accounts run out (a kit:
+    what a bot takes, its weapon, ammo and armour; one kit of several
+    players is one, its weights summed; kits of one weapon each their
+    own under it); each account below them keeps its heaviest kit there, and
+    each match draws 2 of these at random beside the best's;
   - which: their three kits that can play and their presets' kits; a bot
     takes of one its weapon of the role's category (SMGs; assault rifles
     and machine guns; shotguns; sniper rifles), the ammo the kit holds
@@ -530,9 +538,14 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
     medkit (bandages under level 3), grenades, the radio, as far as the
     armour opens pockets and the kit's level lets in; the match server's
     heal and grenade plays use what is there;
-  - the pick: the kits weighted by use (the kit an account plays 2, any
-    other or a preset's 1), the `k`-th bot of a role in the match takes
-    the `k`-th of a smooth weighted round robin: no randomness;
+  - the pick, weapons first: the kits weighted by use (the kit an account
+    plays 2, any other or a preset's 1), a weapon by its kits' sum; the
+    match's weapons of a role in an order drawn by weight, its `k`-th bot
+    of the role takes the `k`-th weapon (from the first again once all
+    are taken: a weapon repeats only with more bots than weapons), and of
+    that weapon's kits the pick of a smooth weighted round robin; the
+    draws are of a seed of the match, in the log, so the same table and
+    seed give the same kits;
   - too few players: the nearest level with a kit of the role (the lower
     of two); none at all: the role's fixed kit (§6, stage 1);
   - the second kit: the backup role's pick, its weapon and ammo with the
@@ -543,8 +556,9 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
     the profile (`Bots::wear`), the weapon's facts from its config
     (`bots::guns::derived_guns`);
   - the log: the table's players by level and role at each gathering (at
-    most every 5 minutes), and a line per bot with its level, where its
-    kit is from and its items (no account of it);
+    most every 5 minutes; best+lower), the match's seed, and a line per
+    bot with its level, where its kit is from (the best players', a
+    random lower player's, or fixed) and its items (no account of it);
   - in the sides' counts a bot counts for its gear level, as a player of
     level 0 with no rating.
 - **One witness.** The player's game is the only one that simulates: its
