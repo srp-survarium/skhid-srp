@@ -4019,6 +4019,8 @@ st_srp_hit_markers_all	Alle Trefferanzeigen
 st_srp_hit_markers_hidden	Keine Trefferanzeigen
 st_srp_hit_markers_kill	Nur Abschussanzeige
 st_srp_hit_slow	Trefferverlangsamung
+st_srp_hold_move	Das Halten dieser Taste ist bereits belegt: "%s". Verschieben?
+st_srp_hold_row	(halten)
 st_srp_hud_add_friend	Freunden hinzufügen
 st_srp_hud_artefact_hunt_carrying	Du trägst das Artefakt
 st_srp_hud_artefact_hunt_sudden_death	Sudden Death

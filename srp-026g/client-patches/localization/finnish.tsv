@@ -4019,6 +4019,8 @@ st_srp_hit_markers_all	Kaikki osumamerkit
 st_srp_hit_markers_hidden	Piilotetut osumamerkit
 st_srp_hit_markers_kill	Vain tappomerkki
 st_srp_hit_slow	Hidastus luodeista
+st_srp_hold_move	Tämän näppäimen pitkä painallus on jo käytössä: "%s". Siirretäänkö?
+st_srp_hold_row	(pitkä painallus)
 st_srp_hud_add_friend	Lisää kaveriksi
 st_srp_hud_artefact_hunt_carrying	Kannat artefaktia
 st_srp_hud_artefact_hunt_sudden_death	Äkkikuolema

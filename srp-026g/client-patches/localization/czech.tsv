@@ -4019,6 +4019,8 @@ st_srp_hit_markers_all	Ukazatele zásahů
 st_srp_hit_markers_hidden	Bez ukazatelů zásahů
 st_srp_hit_markers_kill	Jen ukazatel zabití
 st_srp_hit_slow	Zpomalení od střel
+st_srp_hold_move	Podržení této klávesy je už přiřazeno: "%s". Přesunout?
+st_srp_hold_row	(podržení)
 st_srp_hud_add_friend	Přidat do přátel
 st_srp_hud_artefact_hunt_carrying	Neseš artefakt
 st_srp_hud_artefact_hunt_sudden_death	Náhlá smrt

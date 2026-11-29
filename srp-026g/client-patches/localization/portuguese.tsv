@@ -4019,6 +4019,8 @@ st_srp_hit_markers_all	Todos os indicadores
 st_srp_hit_markers_hidden	Indicadores de acerto ocultos
 st_srp_hit_markers_kill	Só o indicador de abate
 st_srp_hit_slow	Lentidão por tiros
+st_srp_hold_move	Segurar esta tecla já está atribuído: "%s". Mover?
+st_srp_hold_row	(segurar)
 st_srp_hud_add_friend	Adicionar amigo
 st_srp_hud_artefact_hunt_carrying	Você está com o artefato
 st_srp_hud_artefact_hunt_sudden_death	Morte súbita

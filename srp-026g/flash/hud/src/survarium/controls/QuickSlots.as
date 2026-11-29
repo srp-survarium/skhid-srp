@@ -1,6 +1,8 @@
 package survarium.controls
 {
+   import flash.display.DisplayObject;
    import flash.display.MovieClip;
+   import flash.geom.Rectangle;
    import flash.utils.Dictionary;
    import flash.utils.getTimer;
    import scaleform.clik.controls.TileList;
@@ -240,6 +242,26 @@ package survarium.controls
          return this._slots_items.length != len;
       }
       
+      // The drawn cell of quick slot `slot` (its renderer's background) in this clip's space; null
+      // for a slot that is not drawn (no item in it).
+      public function cellBounds(slot:uint) : Rectangle
+      {
+         for(var i:uint = 0; i < this._slots_items.length; i++)
+         {
+            if(this._slots_items[i].slot_id == slot)
+            {
+               var renderer:DisplayObject = this.slots_list.getRendererAt(i) as DisplayObject;
+               if(renderer == null)
+               {
+                  return null;
+               }
+               var ground:DisplayObject = Object(renderer).background as DisplayObject;
+               return (ground != null ? ground : renderer).getBounds(this);
+            }
+         }
+         return null;
+      }
+
       public function clean() : void
       {
          trace("QS::clean");

@@ -4019,6 +4019,8 @@ st_srp_hit_markers_all	Svi pokazatelji pogodaka
 st_srp_hit_markers_hidden	Skriveni pokazatelji pogodaka
 st_srp_hit_markers_kill	Samo pokazatelj ubojstva
 st_srp_hit_slow	Usporavanje metcima
+st_srp_hold_move	Držanje ove tipke već je dodijeljeno: "%s". Premjestiti?
+st_srp_hold_row	(držanje)
 st_srp_hud_add_friend	Dodaj u prijatelje
 st_srp_hud_artefact_hunt_carrying	Nosite artefakt
 st_srp_hud_artefact_hunt_sudden_death	Iznenadna smrt
