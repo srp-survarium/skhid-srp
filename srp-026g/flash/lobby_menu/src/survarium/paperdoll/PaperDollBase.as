@@ -15,6 +15,7 @@ package survarium.paperdoll
    import survarium.interfaces.IPaperDoll;
    import survarium.interfaces.IPaperDollSlot;
    import survarium.constants.SuperCategory;
+   import survarium.player.MatchEffects;
    
    public class PaperDollBase extends UIComponent implements IPaperDoll
    {
@@ -35,8 +36,18 @@ package survarium.paperdoll
       protected var _slotLabels:Array = ["filter_helmet","filter_mask","filter_body_armor","filter_rig","filter_pants","filter_gloves","filter_boots","pd_weapon","pd_ammo","pd_ammo","pd_weapon","pd_ammo","pd_ammo","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_ammo","pd_ammo","pd_ammo","pd_ammo"];
       
       protected var _slotsN:int = 0;
-      
+
+      // The kit's artifact slots, as the exe gives them; _containers of them are shown.
       protected var _slotsA:int = 0;
+
+      // The oxygen tank the kit wears (the back slot's item), or null.
+      protected var _tank:ItemData;
+
+      // The quick positions drawn (handleQuickSlots): the tank's (0 or 1, after the pockets) and
+      // the containers after it.
+      protected var _tankPlaces:int = 0;
+
+      protected var _containers:int = 0;
       
       public function PaperDollBase()
       {
@@ -97,7 +108,7 @@ package survarium.paperdoll
       public function openSlots(slotsN:int, slotsA:int) : void
       {
          _slotsN = ProfileSlot.pocketCount(slotsN);
-         _slotsA = ProfileSlot.artifactCount(_slotsN,slotsA);
+         _slotsA = Math.max(0,slotsA);
          invalidateData();
       }
       
@@ -233,6 +244,8 @@ package survarium.paperdoll
                   slot.validateNow();
                }
             }
+            slotData = newslots[ProfileSlot.BACK];
+            this._tank = slotData != null && MatchEffects.tank(slotData) ? slotData : null;
             this.handleQuickSlots();
             dispatchEvent(new Event(PAPERDOLL_UPDATED));
          }
@@ -245,11 +258,17 @@ package survarium.paperdoll
          slot.dropSlot();
       }
 
+      // The quick positions as the match's quick keys take them (docs/notes/quick-slots.md): the
+      // pockets, the worn oxygen tank's (its item drawn there, locked: it is worn on the back), then
+      // as many containers as the six leave.
       protected function handleQuickSlots() : void
       {
-         var slots:int = this._slotsN + this._slotsA;
+         this._tankPlaces = ProfileSlot.tankCount(this._slotsN,this._tank != null);
+         this._containers = ProfileSlot.artifactCount(this._slotsN + this._tankPlaces,this._slotsA);
+         var slots:int = this._slotsN + this._tankPlaces + this._containers;
          var i:uint = 1;
          var slotRenderer:IPaperDollSlot;
+         var shown:ItemData;
          while(i < 7)
          {
             slotRenderer = this._slots[i + 12];
@@ -267,7 +286,21 @@ package survarium.paperdoll
             else
             {
                slotRenderer.visible = true;
-               if(i > this._slotsN)
+               if(i == this._slotsN + this._tankPlaces && this._tankPlaces == 1)
+               {
+                  if(slotRenderer.data)
+                  {
+                     this.closeQuickSlot(slotRenderer);
+                  }
+                  shown = this._tank.clone();
+                  shown.additionalSlots = null;
+                  shown.enabled = false;
+                  slotRenderer.label = "";
+                  slotRenderer.artifact = false;
+                  slotRenderer.setData(shown);
+                  slotRenderer.enabled = false;
+               }
+               else if(i > this._slotsN)
                {
                   slotRenderer.label = LocalizationData.getName("pd_artifact");
                   slotRenderer.artifact = true;

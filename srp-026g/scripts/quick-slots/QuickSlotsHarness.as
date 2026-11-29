@@ -1,0 +1,264 @@
+package {
+ import flash.display.*;
+ import flash.events.*;
+ import flash.geom.*;
+ import flash.net.*;
+ import flash.system.*;
+ import flash.text.*;
+ import flash.utils.*;
+ // The kit's quick places (docs/notes/quick-slots.md) with the lobby movie's own player panel
+ // (SrvLocalPlayerProfile) and paper doll, kits given whole as patch 199's exe gives them:
+ // - the pockets, the worn oxygen tank (its item drawn in its place, locked), then the containers,
+ //   six places at most: a container the six leave no place for is not shown, six pockets leave
+ //   none for the tank; a backpack takes no place; the tank taken off gives its place back;
+ // - Artifact Container's container after the tank, a declined added pocket's red lock before
+ //   Artifact Container's slot (srp's `K` row of the presets list);
+ // - nothing sent back, the back slot keeps the tank.
+ // Then the look: tank.png, the quick row of four kits (no tank; a tank; a medkit and a tank; six
+ // pockets and a tank). Item icons are the harness's own (a blue "O2" for the tank, a red "+" for
+ // the medkit); the slot labels the stock English.
+ // Traces QUICK lines, `QUICK shot tank` when the capture is due, `QUICK RESULT pass|fail: ...`.
+ public class QuickSlotsHarness extends Sprite {
+  private static const W:int=1900, H:int=330;
+  private static const MEDKIT:int=219, TANK:int=230, PACK:int=231;
+  private static const MEDKIT_ID:int=50, TANK_ID:int=60, PACK_ID:int=61;
+  private static const BACK:int=3, QUICK_4:int=16;
+  private static const SHOTS:Array=["no tank: 3 pockets, 1 container","a tank: 3 pockets, 1 container","a medkit, a tank: 4 pockets, 2 containers","a tank: 6 pockets"];
+  private var loader:Loader=new Loader();
+  private var domain:ApplicationDomain;
+  private var lobby:Object, profile:Object, doll:Object, Profile:Object, Mark:Object;
+  private var stock:Object={};
+  private var relocated:Array=[];
+  private var descriptor:Object, inventory:Object;
+  private var failures:Array=[];
+  private var step:int=0, wait:int=0, frames:int=0;
+  private var places:Array;
+  private var shot:Bitmap;
+  public function QuickSlotsHarness() {
+   var tsv:URLLoader=new URLLoader();
+   tsv.addEventListener(Event.COMPLETE,function(e:Event):void {
+    for each(var line:String in String(tsv.data).split("\n")) {
+     var f:Array=line.split("\t");
+     if(f.length==2 && String(f[0]).indexOf("st_")==0) stock[String(f[0]).substr(3)]=f[1];
+    }
+    stock.pd_artifact=stock.pd_artefact;
+    loader.load(new URLRequest("lobby_menu.swf"),new LoaderContext(false,new ApplicationDomain()));
+   });
+   tsv.load(new URLRequest("english.tsv"));
+   loader.contentLoaderInfo.addEventListener(Event.INIT,loaded);
+   loader.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,function(e:UncaughtErrorEvent):void{e.preventDefault();});
+  }
+  private function C(name:String):Class {return domain.getDefinition(name) as Class;}
+  private function check(ok:Boolean,why:String):void {if(!ok)failures.push(why);}
+  // A 171 x 83 icon sheet of one cell: a coloured plate with its text.
+  private function plate(color:uint,text:String):BitmapData {
+   var b:BitmapData=new BitmapData(171,83,true,0);
+   b.fillRect(new Rectangle(50,12,71,59),0xFF000000|color);
+   var t:TextField=new TextField();t.defaultTextFormat=new TextFormat("_sans",30,0xFFFFFF,true);t.autoSize=TextFieldAutoSize.LEFT;t.text=text;
+   b.draw(t,new Matrix(1,0,0,1,85-t.width/2,41-t.height/2));
+   return b;
+  }
+  private function loaded(e:Event):void {
+   var at:String="the classes";
+   try {
+    domain=loader.contentLoaderInfo.applicationDomain;
+    lobby=loader.content;
+    addChild(loader);
+    domain.getDefinition("MainScene").stage=lobby;
+    domain.getDefinition("survarium.data.LocalizationData").setData(stock);
+    C("scaleform.clik.controls.ToolTip")["tipContainer"]=new Sprite();
+    var Container:Class=C("survarium.data.IconContainer");
+    new Container("equipment",171,83,plate(0x3A6EA5,"O2"),true,0,0,0,false);
+    new Container("consumables",171,83,plate(0xB0342C,"+"),true,0,0,0,false);
+    for each(var icons:String in ["camo","bundles","factionItemIcons"]) new Container(icons,1,1,new BitmapData(1,1,true,0),false,1,0,0,false);
+    at="the panel";
+    domain.getDefinition("survarium.controls.SrvContextMenu").registerStage(stage,lobby);
+    profile=new (C("SrvLocalPlayerProfile"))();
+    profile.setAmmoShare(domain.getDefinition("survarium.ammo.AmmoShareLite").getInstance());
+    lobby.player_profile=profile;
+    profile.perkSwitch.send=function(r:int):void {};
+    lobby.addChild(profile);
+    inventory=new (C("SrvInventoryReskin"))();
+    inventory.name="inventory_list";
+    lobby.inventory_list=inventory;
+    lobby.addChild(inventory);
+    inventory.x=W*3;
+    descriptor=new (C("survarium.data.ItemDescriptor"))("quick-slots-check");
+    inventory.registerItemDescriptor(descriptor);
+    profile._relocateFunction=function(moves:Array):void {for each(var r:Object in moves) relocated.push(r.id+":"+r.sourceSlot);};
+    profile.registerInventory(inventory);
+    var shop:*=new (C("survarium.controls.GangShop"))();
+    profile.paperDoll.ammoControl=new (C("survarium.ammo.AmmoShareControll"))();
+    profile.paperDoll.ammoControl.registerShop(shop);
+    profile.paperDoll.ammoControl.registerInventory(inventory);
+    doll=profile.paperDoll;
+    Profile=domain.getDefinition("survarium.player.LocalPlayerProfile");
+    Mark=domain.getDefinition("survarium.player.PerkSlotMark");
+    at="the items";
+    var Category:Object=C("survarium.constants.ItemCategory");
+    descriptor.setItemsDictionary([
+     {dictId:MEDKIT,category:Category.MEDKITS,name:"Medkit",level:1,icon_row:1,icon_column:1,is_stack:true,modifiers:[],item_properties:[]},
+     // an oxygen tank: a back piece with an oxygen capacity (prop 11)
+     {dictId:TANK,category:Category.RIGS,name:"Oxygen tank",level:1,icon_row:1,icon_column:1,is_stack:false,modifiers:[],item_properties:[{prop_id:11,value:60}]},
+     {dictId:PACK,category:Category.RIGS,name:"Backpack",level:1,icon_row:1,icon_column:1,is_stack:false,modifiers:[],item_properties:[{prop_id:10,value:1}]}]);
+    inventory.fillSellers([]);
+    inventory.sellersTabPage.selectedIndex=0;
+    inventory.toggleShopMode(false);
+    inventory.filterItems(null);
+    inventory.optionControl.checkbox_all_traders.selected=true;
+    inventory.setupShopItems([]);
+    inventory.setupBundleData([]);
+    inventory.setupInventoryData([
+     {id:MEDKIT_ID,dictId:MEDKIT,faction_id:0,condition_or_stack:20,modifiers:[],rarity_level:0,repair_time:0,reroll_time:0,is_attached_to:0},
+     {id:TANK_ID,dictId:TANK,faction_id:0,condition_or_stack:100,modifiers:[],rarity_level:0,repair_time:0,reroll_time:0,is_attached_to:0},
+     {id:PACK_ID,dictId:PACK,faction_id:0,condition_or_stack:100,modifiers:[],rarity_level:0,repair_time:0,reroll_time:0,is_attached_to:0}]);
+    addEventListener(Event.ENTER_FRAME,tick);
+   } catch(err:Error) {finish("setup at "+at+": "+err+" "+err.getStackTrace());}
+  }
+  private function slot(quick:int):Object {return doll.getSlotAt(12+quick);}
+  private function back():Object {return doll.getSlotAt(BACK);}
+  // Kit `id` as patch 199's exe gives it: its pockets and containers, and its items: `worn` on the
+  // back (none: 0), a medkit in the fourth pocket when `medkit`.
+  private function kit(id:int,pockets:int,containers:int,worn:int=0,medkit:Boolean=false):void {
+   var items:Array=[];
+   if(worn!=0) items.push({itemId:worn,slotId:BACK,condition_or_stack:100});
+   if(medkit) items.push({itemId:MEDKIT_ID,slotId:QUICK_4,condition_or_stack:4});
+   profile.fillProfileItems({profileId:id,items:items,item_slots:pockets,artifact_slots:containers});
+  }
+  // srp's `K` row of the presets list (kit:container:weapon perk, 0 none, 1 taken, 2 declined).
+  private function list(k:String):void {
+   var rows:Array=["P2;L;0;0;1;0;-1","1;1;0","2;0;-1","3;0;-1","4;0;-1","5;0;-1",k];
+   var out:Array=[];for(var i:int=0;i<rows.length;i++) out.push({place:2090000000+i,nickname:rows[i],rating:0,change:0});
+   check(Profile.presetsTake(out),"the presets' rows are taken");
+  }
+  private function marks():Array {
+   var d:DisplayObjectContainer=doll as DisplayObjectContainer, out:Array=[];
+   for(var i:int=0;i<d.numChildren;i++) if(d.getChildAt(i) is (Mark as Class)) out.push(d.getChildAt(i));
+   return out;
+  }
+  private function atPlace(p:int):Object {
+   for(var q:int=1;q<=6;q++) if(slot(q).visible && Math.abs(slot(q).x-places[p-1].x)<12 && slot(q).y==places[p-1].y) return slot(q);
+   return null;
+  }
+  // The quick places as drawn, in order: p a pocket (m holding the medkit), t the tank, c a
+  // container, r a closed pocket (locked, empty); * Artifact Container's mark on it.
+  private function layout():String {
+   var out:Array=[], cm:Object=marks()[0];
+   for(var p:int=1;p<=6;p++) {
+    var s:Object=atPlace(p);
+    if(s==null) continue;
+    var t:String;
+    if(s.data!=null && int(s.data.dictId)==TANK) t=s.enabled?"T!":"t";
+    else if(s.artifact) t="c";
+    else if(!s.enabled) t="r";
+    else t=s.data!=null && int(s.data.dictId)==MEDKIT?"m":"p";
+    if(cm.visible && cm.slot==s) t+="*";
+    out.push(t);
+   }
+   return out.join(" ");
+  }
+  private function expect(want:String,what:String):void {
+   var got:String=layout();
+   trace("QUICK "+what+": "+got);
+   check(got==want,what+": "+want+" wanted, "+got+" drawn");
+   check(relocated.length==0,what+": nothing sent back: "+relocated);
+  }
+  private function wornTank(what:String):void {
+   check(back().data!=null && int(back().data.itemId)==TANK_ID,what+": the back slot keeps the tank");
+  }
+  private function label(b:BitmapData,text:String,x:Number,y:Number):void {
+   var t:TextField=new TextField();t.defaultTextFormat=new TextFormat("_sans",14,0xC8D0D6);t.autoSize=TextFieldAutoSize.LEFT;t.text=text;
+   b.draw(t,new Matrix(1,0,0,1,x,y));
+  }
+  private function quickArea():Rectangle {
+   var a:Rectangle=DisplayObject(slot(1)).getBounds(doll as DisplayObject);
+   for(var q:int=2;q<=6;q++) a=a.union(DisplayObject(slot(q)).getBounds(doll as DisplayObject));
+   a.inflate(6,6);
+   return a;
+  }
+  private function cell(n:int):void {
+   var a:Rectangle=quickArea(), x:Number=20+n*(a.width+30), y:Number=40;
+   if(shot==null) shot=new Bitmap(new BitmapData(W,H,false,0x14181B));
+   label(shot.bitmapData,SHOTS[n],x,y-22);
+   shot.bitmapData.draw(doll as DisplayObject,new Matrix(1,0,0,1,x-a.x,y-a.y),null,null,new Rectangle(x,y,a.width,a.height),false);
+  }
+  private function tick(e:Event):void {
+   if(++frames<10 || --wait>0) return;
+   wait=5;
+   try {
+    switch(step++) {
+     case 0:
+      places=[];for(var q:int=1;q<=6;q++) places.push(new Point(slot(q).x,slot(q).y));
+      list("K;1:0:0,2:0:0,3:0:0");
+      kit(1,3,1);
+      break;
+     case 1:
+      expect("p p p c","no tank");
+      cell(0);
+      kit(1,3,1,TANK_ID);
+      break;
+     case 2:
+      expect("p p p t c","a tank: after the pockets, before the container");
+      wornTank("a tank");
+      check(!slot(4).enabled && slot(4).data!=null && slot(4).data.itemId==TANK_ID,"the tank's place: locked, the tank drawn");
+      cell(1);
+      kit(1,4,2,TANK_ID,true);
+      break;
+     case 3:
+      expect("p p p m t c","a medkit in the fourth pocket, a tank: the second container has no place");
+      cell(2);
+      kit(1,6,1,TANK_ID);
+      break;
+     case 4:
+      expect("p p p p p p","six pockets: no place for the tank or the container");
+      wornTank("six pockets");
+      cell(3);
+      kit(1,4,2,PACK_ID);
+      break;
+     case 5:
+      expect("p p p p c c","a backpack takes no place");
+      kit(1,5,0,TANK_ID);
+      break;
+     case 6:
+      expect("p p p p p t","five pockets and a tank, no container");
+      kit(1,2,2,TANK_ID);
+      break;
+     case 7:
+      expect("p p t c c","Tank Container's and the gear's containers after the tank");
+      kit(1,3,1);
+      break;
+     case 8:
+      expect("p p p c","the tank taken off: its place gone");
+      check(slot(4).data==null && slot(5).data==null,"the tank taken off: no tank drawn");
+      // Artifact Container's container after the tank.
+      kit(2,3,1,TANK_ID);list("K;1:0:0,2:1:0,3:0:0");
+      break;
+     case 9:
+      expect("p p p t c*","Artifact Container's container after the tank");
+      // The weapon perk declined: its pocket's red lock before Artifact Container's slot.
+      profile.enableSecondWeapon(false);
+      kit(2,2,1,TANK_ID);list("K;1:0:0,2:1:2,3:0:0");
+      break;
+     case 10:
+      expect("p p t r c*","the weapon perk declined: its red lock before Artifact Container's container");
+      // Artifact Container's slot a pocket: the red lock before it, the tank after the pockets.
+      kit(2,2,0,TANK_ID);list("K;1:0:0,2:2:2,3:0:0");
+      break;
+     case 11:
+      expect("p r p* t","Artifact Container's pocket: the red lock before it, then the tank");
+      addChild(shot);
+      trace("QUICK shot tank");
+      wait=300;
+      break;
+     case 12:
+      finish(failures.length==0?"pass":"fail: "+failures.join("; "));
+      break;
+    }
+   } catch(err:Error) {finish("fail at step "+(step-1)+": "+err+" "+err.getStackTrace()+"; before it: "+failures.join("; "));}
+  }
+  private function finish(result:String):void {
+   removeEventListener(Event.ENTER_FRAME,tick);
+   trace("QUICK RESULT "+result);
+  }
+ }
+}

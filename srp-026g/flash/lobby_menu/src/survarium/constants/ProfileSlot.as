@@ -64,7 +64,8 @@ package survarium.constants
       }
 
       // A pocket: quick slots 13..18.
-      // Supply pockets share six quick positions with artifact placeholders.
+      // The six quick positions are the match's six quick keys (docs/notes/quick-slots.md): the
+      // pockets, the oxygen tank worn on the back, then the artifact containers.
       public static const MAX_POCKETS:int = 6;
       public static const QUICK_POSITIONS:int = 6;
 
@@ -73,9 +74,16 @@ package survarium.constants
          return Math.max(0,Math.min(MAX_POCKETS,count));
       }
 
-      public static function artifactCount(pockets:int, artifacts:int) : int
+      // The tank's quick position: one when it is worn and the pockets leave one.
+      public static function tankCount(pockets:int, worn:Boolean) : int
       {
-         return Math.max(0,Math.min(QUICK_POSITIONS-pocketCount(pockets),artifacts));
+         return worn && pocketCount(pockets) < QUICK_POSITIONS ? 1 : 0;
+      }
+
+      // The containers shown after `before` positions (the pockets and the tank's).
+      public static function artifactCount(before:int, artifacts:int) : int
+      {
+         return Math.max(0,Math.min(QUICK_POSITIONS-Math.min(QUICK_POSITIONS,before),artifacts));
       }
 
       public static function isPocket(slot:int) : Boolean
