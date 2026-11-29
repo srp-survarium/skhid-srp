@@ -321,8 +321,8 @@ impl Maps {
     /// must hold for the store to read the map instead of building it (`srp-build-maps --files`, `release/release.sh`).
     pub fn built_file_names(&self, project: &str) -> Result<[String; 3], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
-        let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
-        let grid_key = grid_key(&map, &map.walker_triangles(), map_file, &self.grid);
+        let (map, map_file, kept) = read_map(&dir.join(mapdata::format::file_name(project)))?;
+        let grid_key = grid_key(&map, &map.walker_triangles(), map_file, &kept, &self.grid);
         let sight_key = map.bullet_mesh().key();
         let tactics_key = TacticsBase::key(map_file, grid_key, Self::marking());
         Ok([
@@ -704,8 +704,9 @@ fn read_or_build<T>(
     Ok((value, Source::Built))
 }
 
-/// A map file read: the map, and the digest of its bytes (the tactics' key has it).
-fn read_map(path: &Path) -> Result<(MapData, u64), String> {
+/// A map file read: the map, the digest of its bytes (the tactics' key has it), and [walk gate] its human-kept links (the file
+/// beside it, [`mapdata::grid::controlled::HumanKept`]; none without one).
+fn read_map(path: &Path) -> Result<(MapData, u64, mapdata::grid::controlled::HumanKept), String> {
     stage::set("reading the map file");
     let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
     stage::set("parsing the map file");
@@ -713,7 +714,8 @@ fn read_map(path: &Path) -> Result<(MapData, u64), String> {
     map_file.bytes(&bytes);
     let map_file = map_file.finish();
     let map = MapData::from_bytes(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok((map, map_file))
+    let kept = mapdata::grid::controlled::HumanKept::beside(path)?;
+    Ok((map, map_file, kept))
 }
 
 /// The key of `map`'s walk grid as `grid_tuning` builds it (`walker`: the map's walker triangles; `map_file`: the digest of
@@ -721,8 +723,8 @@ fn read_map(path: &Path) -> Result<(MapData, u64), String> {
 /// definition the build ([`build`]) and the pre-built files' names ([`Maps::built_file_names`]) share. Before, it held the
 /// walker triangles but not the game's shapes the rim jumps fly on, nor the spawns: a grid built for other objects or spawns
 /// on the same walker triangles was read back (a pre-built file) or shared (another project).
-fn grid_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, grid_tuning: &GridTuning) -> u64 {
-    World::map_grid_key(map, walker, map_file, mapdata::CELL, grid_tuning.body(), grid_tuning.off_mesh_links())
+fn grid_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, kept: &mapdata::grid::controlled::HumanKept, grid_tuning: &GridTuning) -> u64 {
+    World::map_grid_key(map, walker, map_file, mapdata::CELL, grid_tuning.body(), grid_tuning.off_mesh_links(), kept)
 }
 
 /// Reads one map, takes or builds its grid and tree, and builds its
@@ -784,14 +786,14 @@ fn build(
     open_sides: Option<f32>,
 ) -> Result<(TacticsBase, Built), BuildFail> {
     let started = Instant::now();
-    let (mut map, map_file) = read_map(path)?;
+    let (mut map, map_file, kept) = read_map(path)?;
     let built = catch_unwind(AssertUnwindSafe(|| {
         stage::set("the grid key");
         let (cell, body) = (mapdata::CELL, grid_tuning.body());
         let walker = map.walker_triangles();
         // With the gap links when the server's tuning has them (`GridTuning::gap_links`).
         let links = grid_tuning.off_mesh_links();
-        let grid_key = grid_key(&map, &walker, map_file, grid_tuning);
+        let grid_key = grid_key(&map, &walker, map_file, &kept, grid_tuning);
         stage::set("the grid");
         let shared = lock(cache).grids.get(&grid_key).and_then(Weak::upgrade);
         let (grid, grid_source) = match shared {
@@ -810,7 +812,7 @@ fn build(
                         let cull_before = mapdata::controller::sweep_cull();
                         let top_before = mapdata::controller::top_check_start();
                         let stands_before = mapdata::grid::give_back_stands();
-                        let (grid, stats) = World::map_grid_with_stats(&map, &walker, cell, body, links);
+                        let (grid, stats) = World::map_grid_with_stats(&map, &walker, cell, body, links, &kept);
                         // A grid its own file's read would refuse (the off-mesh links' rule): an error, naming the link; written, it
                         // would be built again at every start.
                         if let Some(problem) = grid.off_links_problem() {
@@ -989,6 +991,44 @@ fn build(
                             walked.given_back_kept,
                             walked.given_back_no_way_round
                         );
+                        // [walk arrival] The failed checks a line of which ended on a perch (a grid floor over the far floor).
+                        log::info!("Bot map {} walk arrival: {} failed checks ended on a perch", path.display(), walked.checks_perched);
+                        // [walk gate] The walk links only the walk on took (the walk check's gate): kept by an action of the
+                        // client (marked), or by none (cut, or kept as a floor's only way or for no walking way round).
+                        {
+                            use mapdata::grid::controlled::{GateAction, WalkGate};
+                            let gate = &stats.walk_gate;
+                            let by = |a: GateAction| gate.iter().filter(|g| g.gate == WalkGate::Kept(a)).count();
+                            let none = gate.iter().filter(|g| g.gate == WalkGate::NoAction);
+                            log::info!(
+                                "Bot map {} walk gate: {} only the walk on took, kept by crouched {} sprint {} run-up {} press {}, by the human-kept links {}, no action {} ({} cut, {} kept for the reach or no way round)",
+                                path.display(),
+                                gate.len(),
+                                by(GateAction::Crouched),
+                                by(GateAction::Sprint),
+                                by(GateAction::RunStart),
+                                by(GateAction::Press),
+                                gate.iter().filter(|g| g.gate == WalkGate::HumanKept).count(),
+                                none.clone().count(),
+                                none.clone().filter(|g| g.cut).count(),
+                                none.filter(|g| !g.cut).count()
+                            );
+                            if log::log_enabled!(log::Level::Debug) {
+                                for g in gate.iter().filter(|g| g.gate == WalkGate::NoAction) {
+                                    log::debug!(
+                                        "Bot map {} walk gate {} ({:.3}, {:.3}, {:.3}) -> ({:.3}, {:.3}, {:.3}): tried walk, crouched, sprint, run-up, press; none arrives in its ticks",
+                                        path.display(),
+                                        if g.cut { "cut" } else { "kept (the reach or no way round)" },
+                                        g.from.x,
+                                        g.from.y,
+                                        g.from.z,
+                                        g.to.x,
+                                        g.to.y,
+                                        g.to.z
+                                    );
+                                }
+                            }
+                        }
                         // [incremental grids] Where the build's time went: per pass and per `parallel` call (`mapdata::grid::timing`).
                         for line in stats.timing.table().lines() {
                             log::info!("Bot map {} build time: {line}", path.display());

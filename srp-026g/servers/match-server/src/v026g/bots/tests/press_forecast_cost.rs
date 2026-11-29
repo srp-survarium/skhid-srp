@@ -37,7 +37,7 @@ fn press_forecast_cost_on_a_real_map() {
         pull_walk: t.grid.pull_walk,
         walker_shapes: t.grid.walker_shapes,
     };
-    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let world = Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
     let grid = &world.grid;
     assert!(grid.has_client_walker(), "the map's client walker");
     let kin = t.kin.clone();

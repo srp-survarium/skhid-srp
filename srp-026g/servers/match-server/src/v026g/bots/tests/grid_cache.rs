@@ -89,6 +89,7 @@ enum Made {
 pub(super) fn world(
     map: MapData,
     map_file: u64,
+    kept: &mapdata::grid::controlled::HumanKept,
     cell: f32,
     body: Body,
     links: OffMeshLinks,
@@ -116,6 +117,11 @@ pub(super) fn world(
         if body.rim_jumps {
             digest.u64(map_file);
         }
+        // [walk gate] The map's human-kept links, as the server's key has them (none: the key it was).
+        if !kept.is_empty() {
+            digest.u32(0x484b_4c31);
+            kept.feed(&mut digest);
+        }
         digest.finish()
     };
     // [incremental grids PR 5] The job memo (`SRP_BENCH_GRID_MEMO`, off by default): its segments under the cache's `memo/`, a
@@ -135,7 +141,7 @@ pub(super) fn world(
             let global = World::memo_global(&map, &walker, map_file, cell, body, links);
             let memo_dir = cache.dir.join("memo").join(mapdata::source::short(global));
             let mut memo = Memo::new(memo_mode, memo_dir, global);
-            let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, links, &mut memo);
+            let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, links, kept, &mut memo);
             if memo_mode != Mode::Off {
                 eprintln!("  grid cache: memo {memo_mode:?} in {}", cache.dir.join("memo").join(mapdata::source::short(global)).display());
                 for line in memo.table().lines() {

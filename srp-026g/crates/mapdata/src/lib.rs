@@ -132,6 +132,8 @@ pub const AREA_MARGIN: f32 = 5.0;
 /// The walk grid's cell size to use, metres. 0.5 m cells shut 1 m doors
 /// (level_02 and level_04 fall apart); 0.25 m cells keep them.
 pub const CELL: f32 = 0.25;
+/// [walk gate] The mark before the human-kept links in the grid key ([`World::map_grid_key`]): a key with them is not one without.
+const HUMAN_KEPT_KEY: u32 = 0x484b_4c31;
 
 /// The version of what [`WalkGrid::build`] gives, in [`grid_key`]: raised
 /// with any change to the build that changes a grid (the pinned digest
@@ -477,12 +479,21 @@ impl World {
     /// bench's grid is the server's: the bench built its rim jumps on the walker triangles while the store flew them on the
     /// shapes.
     pub fn map_grid(map: &MapData, walker: &[Triangle], cell: f32, body: Body, links: OffMeshLinks) -> WalkGrid {
-        Self::map_grid_with_stats(map, walker, cell, body, links).0
+        Self::map_grid_with_stats(map, walker, cell, body, links, &grid::controlled::HumanKept::default()).0
     }
 
     /// [`Self::map_grid`] with the build's counts ([`BuildStats`]), for a log.
-    pub fn map_grid_with_stats(map: &MapData, walker: &[Triangle], cell: f32, body: Body, links: OffMeshLinks) -> (WalkGrid, BuildStats) {
-        Self::map_grid_memo(map, walker, cell, body, links, &mut grid::memo::Memo::off())
+    ///
+    /// [walk gate] `kept`: the map's human-kept links ([`grid::controlled::HumanKept`], the file beside the map file).
+    pub fn map_grid_with_stats(
+        map: &MapData,
+        walker: &[Triangle],
+        cell: f32,
+        body: Body,
+        links: OffMeshLinks,
+        kept: &grid::controlled::HumanKept,
+    ) -> (WalkGrid, BuildStats) {
+        Self::map_grid_memo(map, walker, cell, body, links, kept, &mut grid::memo::Memo::off())
     }
 
     /// [incremental grids PR 5] [`Self::map_grid_with_stats`] with the job memo `memo` ([`WalkGrid::build_kept_memo`]). Its
@@ -493,10 +504,11 @@ impl World {
         cell: f32,
         body: Body,
         links: OffMeshLinks,
+        kept: &grid::controlled::HumanKept,
         memo: &mut grid::memo::Memo,
     ) -> (WalkGrid, BuildStats) {
         // [srchash oracle] The grid's code, for the coverage check of its digest (`coverage`).
-        coverage::grid(|| Self::map_grid_memo_inner(map, walker, cell, body, links, memo))
+        coverage::grid(|| Self::map_grid_memo_inner(map, walker, cell, body, links, kept, memo))
     }
 
     fn map_grid_memo_inner(
@@ -505,6 +517,7 @@ impl World {
         cell: f32,
         body: Body,
         links: OffMeshLinks,
+        kept: &grid::controlled::HumanKept,
         memo: &mut grid::memo::Memo,
     ) -> (WalkGrid, BuildStats) {
         // [A389] Every pass that walks or flies the client's body takes the shapes: the rim jumps, the gap flights, the Drop links'
@@ -515,7 +528,7 @@ impl World {
         let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
         let area = map.play_area(AREA_MARGIN);
         let (grid, mut stats) =
-            WalkGrid::build_kept_memo(walker, shapes.as_ref(), area, cell, body, &map.grid_seeds(), &spawns, links, memo);
+            WalkGrid::build_kept_memo_with(walker, shapes.as_ref(), area, cell, body, &map.grid_seeds(), &spawns, links, kept, memo);
         // [incremental grids] The shapes' build is the grid's first pass in its timing.
         stats.timing.passes.insert(0, grid::timing::PassTime { pass: "shapes (build_exe)", wall_s: shapes_s });
         stats.timing.total_s += shapes_s;
@@ -528,7 +541,18 @@ impl World {
     /// (`body.rim_jumps` and a map with them), `map_file`, the digest of the map file's bytes
     /// (`digest::Digest::bytes`): the shapes are built from its objects, placements and library meshes
     /// ([`controller::Collision::build_exe`]), which the walker triangles do not hold.
-    pub fn map_grid_key(map: &MapData, walker: &[Triangle], map_file: u64, cell: f32, body: Body, links: OffMeshLinks) -> u64 {
+    ///
+    /// [walk gate] With `kept`, the map's human-kept links, when it lists any ([`grid::controlled::HumanKept`]): without the file
+    /// the key is the key it was.
+    pub fn map_grid_key(
+        map: &MapData,
+        walker: &[Triangle],
+        map_file: u64,
+        cell: f32,
+        body: Body,
+        links: OffMeshLinks,
+        kept: &grid::controlled::HumanKept,
+    ) -> u64 {
         let mut digest = digest::Digest::new();
         digest.u64(grid_key_with_links(walker, map.play_area(AREA_MARGIN), cell, body, &map.grid_seeds(), links));
         digest.u32(MAP_GRID_KEY_ALGO);
@@ -545,6 +569,10 @@ impl World {
         if Self::takes_shapes(body) && map.bullet.is_some() {
             digest.u64(map_file);
             digest.u32(SHAPES_TIE_ORDER_ALGO);
+        }
+        if !kept.is_empty() {
+            digest.u32(HUMAN_KEPT_KEY);
+            kept.feed(&mut digest);
         }
         digest.finish()
     }
