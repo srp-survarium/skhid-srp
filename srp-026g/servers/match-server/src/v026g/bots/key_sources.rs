@@ -16,6 +16,8 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
+use mapdata::Vec3;
+
 use crate::v026g::drive::key;
 
 /// The walk keys.
@@ -107,6 +109,45 @@ impl Stage {
     }
 }
 
+/// [F5] How the motor steered on a tick its walk keys came from (`Motor::steer`), for the chatter records: the way it wanted, the
+/// view, the point it steered at and the route there. A trace that decides nothing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Steer {
+    /// The heading the walk wanted (rad, the game's yaw), the view's yaw after the tick's turn, and the way off the view (rad).
+    pub heading: f32,
+    pub yaw: f32,
+    pub relative: f32,
+    /// The point steered at and its flat distance from the feet, m.
+    pub target: Vec3,
+    pub dist: f32,
+    /// The route's progress at the feet (m) and the leg it is on (`Route::segment`).
+    pub s: f32,
+    pub leg: usize,
+    /// Whether the motor walks (not stopped to turn on the spot, `Feel::stop_turn`), the walk aimed (the view the aim's, the keys
+    /// by the way), and the walk on a jump's line.
+    pub walking: bool,
+    pub aimed: bool,
+    pub lined: bool,
+}
+
+impl Steer {
+    fn json(&self) -> serde_json::Value {
+        let r2 = |v: f32| (v * 100.0).round() / 100.0;
+        serde_json::json!({
+            "heading": r2(self.heading),
+            "yaw": r2(self.yaw),
+            "rel": r2(self.relative),
+            "target": [r2(self.target.x), r2(self.target.y), r2(self.target.z)],
+            "dist": r2(self.dist),
+            "s": r2(self.s),
+            "leg": self.leg,
+            "walking": self.walking,
+            "aimed": self.aimed,
+            "lined": self.lined,
+        })
+    }
+}
+
 /// One tick's keys as the stages pass them on.
 #[derive(Clone, Copy, Debug)]
 pub struct Tick {
@@ -114,18 +155,25 @@ pub struct Tick {
     at: Option<(u32, Stage)>,
     walk_by: Stage,
     crouch_by: Stage,
+    /// [F5] The motor's steering this tick, if its walk made the keys ([`Self::steered`]).
+    steer: Option<Steer>,
 }
 
 impl Default for Tick {
     fn default() -> Self {
-        Self { at: None, walk_by: Stage::MotorOther, crouch_by: Stage::MotorOther }
+        Self { at: None, walk_by: Stage::MotorOther, crouch_by: Stage::MotorOther, steer: None }
     }
 }
 
 impl Tick {
     /// The tick's keys as their origin made them.
     pub fn begin(&mut self, origin: Stage, keys: u32) {
-        *self = Self { at: Some((keys, origin)), walk_by: origin, crouch_by: origin };
+        *self = Self { at: Some((keys, origin)), walk_by: origin, crouch_by: origin, steer: None };
+    }
+
+    /// [F5] The motor's steering of this tick (`Motor::steer`): kept on each walk-set change of a chatter record.
+    pub fn steered(&mut self, steer: Option<Steer>) {
+        self.steer = steer;
     }
 
     /// The keys after `stage`: it owns the walk set or the crouch key if it changed them.
@@ -155,8 +203,8 @@ impl Tick {
 pub struct Trail {
     sent: u32,
     walk_by: Stage,
-    /// The walk set's changes within [`CHATTER_MS`]: their time and their owners before and after.
-    recent: VecDeque<(u32, Stage, Stage)>,
+    /// The walk set's changes within [`CHATTER_MS`]: their time, their owners before and after, and the motor's steering then.
+    recent: VecDeque<(u32, Stage, Stage, Option<Steer>)>,
     /// The crouch key held since this tick, by this stage, for this many ticks.
     crouch: Option<(u32, Stage, u32)>,
     /// The last tick's time: a gap (dead, not driven) starts the trail again.
@@ -186,20 +234,22 @@ impl Trail {
         let mut records = Vec::new();
         if keys & WALK != self.sent & WALK {
             count_change(self.walk_by, tick.walk_by, firing);
-            self.recent.push_back((time, self.walk_by, tick.walk_by));
-            while self.recent.front().is_some_and(|&(at, _, _)| time.wrapping_sub(at) > CHATTER_MS) {
+            self.recent.push_back((time, self.walk_by, tick.walk_by, tick.steer));
+            while self.recent.front().is_some_and(|&(at, _, _, _)| time.wrapping_sub(at) > CHATTER_MS) {
                 self.recent.pop_front();
             }
             if self.recent.len() >= CHATTER_CHANGES {
                 let mut owners = [false; STAGES];
-                for &(_, before, after) in &self.recent {
+                for &(_, before, after, _) in &self.recent {
                     owners[before as usize] = true;
                     owners[after as usize] = true;
                 }
                 count_chatter(&owners, firing);
                 let words: Vec<&str> = Stage::ALL.iter().filter(|stage| owners[**stage as usize]).map(|stage| stage.word()).collect();
-                let changes: Vec<String> = self.recent.iter().map(|&(at, before, after)| format!("{at} {}>{}", before.word(), after.word())).collect();
-                records.push(serde_json::json!({ "t": time, "bot": place, "key_chatter": words, "changes": changes, "firing": firing }));
+                let changes: Vec<String> = self.recent.iter().map(|&(at, before, after, _)| format!("{at} {}>{}", before.word(), after.word())).collect();
+                // [F5] The motor's steering at each change (null where its walk did not make the keys), in the changes' order.
+                let steer: Vec<serde_json::Value> = self.recent.iter().map(|(_, _, _, steer)| steer.map_or(serde_json::Value::Null, |s| s.json())).collect();
+                records.push(serde_json::json!({ "t": time, "bot": place, "key_chatter": words, "changes": changes, "steer": steer, "firing": firing }));
                 self.recent.clear();
             }
         }
@@ -346,7 +396,7 @@ mod tests {
         trail.sent(&tick, key::FORWARD | key::LEFT, 200, false, 1, Some(&mut traced));
         assert_eq!(traced.len(), 1, "{traced:?}");
         assert_eq!(traced[0]["crouch_blip"], "lip guard");
-        assert_eq!(trail.recent.iter().map(|&(_, b, a)| (b, a)).collect::<Vec<_>>(), [(Stage::MotorPick, Stage::LipGuard), (Stage::LipGuard, Stage::MotorPick)]);
+        assert_eq!(trail.recent.iter().map(|&(_, b, a, _)| (b, a)).collect::<Vec<_>>(), [(Stage::MotorPick, Stage::LipGuard), (Stage::LipGuard, Stage::MotorPick)]);
     }
 
     #[test]
@@ -361,6 +411,7 @@ mod tests {
         }
         assert_eq!(traced.len(), 1, "{traced:?}");
         assert_eq!(traced[0]["key_chatter"], serde_json::json!(["motor pick"]));
+        assert_eq!(traced[0]["steer"].as_array().map(Vec::len), Some(6), "one steering entry a change (null: none noted)");
         // A gap: no change is counted across it.
         tick.begin(Stage::MotorPick, key::BACK);
         trail.sent(&tick, key::BACK, 10_000, false, 3, Some(&mut traced));

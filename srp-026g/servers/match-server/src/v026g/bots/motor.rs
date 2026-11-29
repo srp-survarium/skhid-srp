@@ -1182,6 +1182,8 @@ pub struct Motor {
     key_hold: Option<KeyHold>,
     /// [keys] The motor's tick of its last eight-way pick (the debug trace `key_sources`).
     picked_at: Option<u32>,
+    /// [F5] The last walk tick's steering and its motor tick, for the key trace ([`Self::steer`]).
+    steer: Option<(u32, super::key_sources::Steer)>,
     /// [spot suite] TEST ONLY: what held the route jump's press last, and the motor's tick ([`PressHeld`]).
     #[cfg(test)]
     bench_held: Option<(u32, PressHeld)>,
@@ -2315,6 +2317,7 @@ impl Motor {
             link_why: link_time::Why::Unknown,
             key_hold: None,
             picked_at: None,
+            steer: None,
             #[cfg(test)]
             bench_held: None,
         }
@@ -2324,6 +2327,12 @@ impl Motor {
     /// change comes from (`key_sources`).
     pub fn picked(&self) -> bool {
         self.picked_at == Some(self.clock)
+    }
+
+    /// [F5] How this tick's walk steered (its heading, the point and the route there, `walking`), if a walk decided this tick:
+    /// the key trace's (`key_sources::Steer`). Decides nothing.
+    pub fn steer(&self) -> Option<super::key_sources::Steer> {
+        self.steer.filter(|&(at, _)| at == self.clock).map(|(_, steer)| steer)
     }
 
     /// The walk keys for a way to go `relative` to the facing (positive to
@@ -2957,6 +2966,19 @@ impl Motor {
                 self.sprinting = true;
             }
         }
+        // [F5] The key trace's steering of this tick (decides nothing).
+        self.steer = Some((self.clock, super::key_sources::Steer {
+            heading,
+            yaw: wrap(pose.yaw + turn.0),
+            relative,
+            target,
+            dist: target.distance_xz(pose.feet),
+            s,
+            leg: route.segment(),
+            walking: self.walking,
+            aimed: false,
+            lined,
+        }));
         let mut keys = 0;
         if self.walking {
             // A jump's line is walked facing its way, forward only; any
@@ -3355,6 +3377,19 @@ impl Motor {
                 keys |= key::CROUCH;
             }
         }
+        // [F5] The key trace's steering of this tick (decides nothing).
+        self.steer = Some((self.clock, super::key_sources::Steer {
+            heading: yaw_of([dx, dz]),
+            yaw: wrap(pose.yaw + turn.0),
+            relative,
+            target,
+            dist: target.distance_xz(pose.feet),
+            s,
+            leg: route.segment(),
+            walking: self.walking,
+            aimed: true,
+            lined: lined.is_some(),
+        }));
         // [A416, human-steering part D] The sprint by the walk's own rules and the client's predicate on the key set (W, W+A, W+D:
         // the way within 67.5 degrees of the view), not by facing the way: a human runs with the view off the course. It was
         // `sprinting = false` whenever the view was held: 5.9 % of the bots' alive time sprinted against the humans' 36 %
