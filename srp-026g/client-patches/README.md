@@ -7572,9 +7572,9 @@ surface's normal less 0.25, faded out from 20 to 50 m.
 
 Patch 240 draws 0.69d's program instead, as new families of the pack `ao-contact`
 (`../shaders/sm_4_0/ssao_contact.ps`, built by `../shaders/ao.sh`; no stock blob is replaced):
-`ssao_contact` (8 samples, 211 instruction slots, 12 fetches) for quality 1, where 0.26g's takes 397
-and 35, and `ssao_contact_hq` (16 samples, 349 and 20) for quality 2 and 3, where 0.26g's takes 769 and
-99. Its turn and radial phase change over a 3 x 3 tile of the half-resolution target, which both of
+`ssao_contact` (8 samples, 301 instruction slots, 16 fetches; 211 and 12 at @1) for quality 1, where
+0.26g's takes 397 and 35, and `ssao_contact_hq` (16 samples, 455 and 24; @1 349 and 20) for quality 2
+and 3, where 0.26g's takes 769 and 99. Its turn and radial phase change over a 3 x 3 tile of the half-resolution target, which both of
 0.26g's filters (3 x 3 texels) take out whole: no tile is left on the screen. The environment's
 `ao_radius` is its radius in metres and `ao_saturation` x 4 its exponent: 0.69d's own `ssao_radius`
 and `ssao_intensity` for a 0.69d map (1 and 4; School 2 and 3), 1 to 1.5 m and 4 to 5.2 on native maps.
@@ -7590,7 +7590,30 @@ ports quality 1 is then the lighting pack's guarded copy, 0.21's own program; wi
 patch 240's technique runs and that copy does not). `r_ambient_occlusion_quality 0` runs no pass, as
 before.
 
-In the game (headless captures, AO quality 1): native School's corridor grid 8.51 -> 2.94 (2.84 with
+Its angle test takes the surface's shape, not its bumps (`ao-contact@2`, Chemical Plant (v0.11)'s
+tiled walls, 2026-11-29). @1 took the G-buffer's normal, which carries the normal maps and the meshes'
+smoothed vertex normals: a diagnostic build drawing where it is more than 25 degrees off the normal
+rebuilt from the depth target shows only edges and the tiles' grout, but drawn as 1 - 2 sin of the
+angle it shows every tile's groove and the pillars' triangles (10 to 25 degrees, past the test's 0.25,
+14.5 degrees), so a flat wall's neighbours in its own plane counted as occluders. The same build with
+the normal's x or y flipped, or turned by the view matrix, disagrees over most of the frame: the
+G-buffer's normal is in view space as the program reads it. @2 rebuilds the normal from the depth
+target (each axis the central difference of the texels beside the pixel where both lie in one plane
+within 0.003 z, the R16F depth's steps, else the side nearer in depth; the G-buffer's where the two
+disagree by more than about 70 degrees, a feature a texel thin) and reads every sample at the centre
+of the texel whose depth it takes (@1 put a sample's sub-texel offset with its texel's depth, a
+point off a slanted surface). Light lost to the occlusion on Chemical Plant (v0.11), stock -> @1 ->
+@2 (AO off 0): `central_upper_045` 0.036 -> 0.077 -> 0.065, `central_shadow` 0.048 -> 0.067 -> 0.048,
+`east_hall_000` 0.022 -> 0.030 -> 0.015, `east_hall_180` 0.046 -> 0.036 -> 0.022; Vostok (v0.21)
+`in_12_wall` 0.037 -> 0.071 -> 0.057; School (v0.69)'s corridor 0.148 -> 0.070 -> 0.054, its grid 3.14
+(3.07 off); native School's 0.082 -> 0.055 -> 0.038, grid 2.86 (2.84 off); Cologne (v0.69)'s shed
+grass, mean green 0.69d 28.9, stock 29.0, @1 26.3, @2 28.6, off 41.4. The east hall's 0.209 and 0.117
+of the first report are not the program's: in some runs of the same build (stock's too, and a build
+whose program draws a constant) the hall's lit share that the occlusion multiplies changes, run to
+run, and every program darkens it by about 0.2 and 0.11 (stock 0.202, @1 0.209, @2 0.197); the
+numbers above are of runs without it. Vostok's poses also move by up to 0.02 from run to run.
+
+In the game (headless captures, AO quality 1, @1): native School's corridor grid 8.51 -> 2.94 (2.84 with
 the occlusion off), its darkening 0.082 -> 0.055; School (v0.69) 8.87 -> 3.08 (3.07 off), 0.148 -> 0.070;
 School (v0.21) 3.43 (0.21's own program) -> 3.35 (3.20 off); Cologne (v0.69)'s floor 5.24 -> 0.91, the
 floors clean, contact shade at the beams. Native School with its

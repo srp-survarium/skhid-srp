@@ -15,6 +15,18 @@
 //   occludes nothing, a corner does;
 // - (1 - min(sum / (0.75 N), 1))^intensity, faded out from 20 to 50 m.
 //
+// The normal of that test is the surface's shape, taken from the depth target, not the
+// G-buffer's (ao-contact@2). The G-buffer's normal carries the normal maps and the meshes'
+// smoothed vertex normals: up to 25 degrees off the face on Chemical Plant (v0.11)'s tiles and
+// pillars, more than the test's 0.25 (14.5 degrees), so a flat wall's own neighbours in its plane
+// counted as occluders (@1). Each axis's tangent is the central difference of the texels beside
+// the pixel where both sides lie in one plane (within 0.003 z: the R16F depth's steps), else the
+// side nearer in depth (an edge); where that normal is more than about 70 degrees off the
+// G-buffer's (a feature a texel thin), the G-buffer's is taken. The samples are read at the
+// centres of the texels whose depth they take, so a sample within a texel of the pixel is the
+// pixel itself and not a point off the surface (on a slanted surface, the sub-texel offset with
+// the texel centre's depth put it in front of or behind the plane).
+//
 // The spiral's turn and its radial phase change from pixel to pixel over a 3 x 3 tile of the
 // half-resolution target. Both of 0.26g's filters after this pass (ssao_filter_upsample.ps and
 // ssao_filter_upsample_temporal.ps) average 3 x 3 half-resolution texels, and a 3 x 3 box takes
@@ -80,15 +92,43 @@ float depth_at(float2 tc)
     return t_frame_depth_downsampled.SampleLevel(s_accumulator, tc, 0).x;
 }
 
+// The view-space point at the texel `tc` is at the centre of.
+float3 point_at(float2 tc)
+{
+    return view_point(tc, depth_at(tc));
+}
+
+// One axis's tangent at p from the points a before it and b after it: the central difference
+// where both sides lie in one plane, else the side nearer in depth.
+float3 tangent(float3 p, float3 a, float3 b)
+{
+    float3 before = p - a, after = b - p;
+    float3 side = abs(before.z) < abs(after.z) ? before : after;
+    return abs(before.z - after.z) < 0.003 * p.z ? (b - a) * 0.5 : side;
+}
+
 float4 main(v2p i) : SV_Target
 {
-    float z = depth_at(i.tc);
+    // The depth target's texels: every point is taken at a texel's centre.
+    float2 size;
+    t_frame_depth_downsampled.GetDimensions(size.x, size.y);
+    float2 texel = 1 / size;
+    float2 centre = (floor(i.tc * size) + 0.5) * texel;
+
+    float z = depth_at(centre);
     float fade = saturate((z - 20) * (1.0 / 30));
     if (fade >= 0.95)
         return float4(1, 0, 0, 0);
 
-    float3 p = view_point(i.tc, z);
-    float3 n = view_normal(i.tc);
+    float3 p = view_point(centre, z);
+    // The surface's normal from its depth, facing the eye; the G-buffer's where they disagree
+    // by more than about 70 degrees (a thin feature, no plane on either side).
+    float3 across = tangent(p, point_at(centre - float2(texel.x, 0)), point_at(centre + float2(texel.x, 0)));
+    float3 up = tangent(p, point_at(centre + float2(0, texel.y)), point_at(centre - float2(0, texel.y)));
+    float3 shape = normalize(cross(across, up));
+    shape = dot(shape, p) > 0 ? -shape : shape;
+    float3 shading = view_normal(i.tc);
+    float3 n = normalize(lerp(shading, shape, saturate((dot(shading, shape) - 0.3) * (1 / 0.3))));
     float radius = lerp(0.3, ao_parameters.y, saturate((z - 0.25) * 2));
     float falloff = -3 / (radius * radius);
 
@@ -109,8 +149,7 @@ float4 main(v2p i) : SV_Target
         float t = (k + jitter) / SAMPLES;
         float a = turn + k * 2.3999632;   // the golden angle
         float2 way = float2(cos(a), -sin(a)) * (reach * t);
-        float2 tc = i.tc + way * per_metre;
-        float3 q = view_point(tc, depth_at(tc));
+        float3 q = point_at((floor((centre + way * per_metre) * size) + 0.5) * texel);
         float3 v = q - p;
         float d2 = dot(v, v);
         float facing = saturate(dot(v, n) * rsqrt(max(d2, 1e-8)) - 0.25);
