@@ -147,7 +147,7 @@ fn a_match_against_bots_whose_player_stops_uploading_is_over() {
     }
     let result = result.expect("the match is over");
     assert_eq!(result.end, MatchEnd::Deserted);
-    assert!(result.vs_bots);
+    assert!(result.kind.vs_bots());
     assert!(bench.until(10_000, |bench| bench.clients[0].told_to_leave));
 }
 

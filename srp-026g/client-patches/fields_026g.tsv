@@ -2027,3 +2027,7 @@ vostok::render::effect_ready_frame	variant_masks	0x40	u32	on_effect_ready 0x1363
 vostok::render::stage_forward	mode	0x94	u32	the constructor's argument: 0 the opaque forward stage (slot 15, emission), 1 the sky's (slot 13) (stage_forward::execute 0x1AB957, 0x1ABAFB, 0x1ABBE9)
 vostok::render::forward_execute_frame	models_begin	-0x2318	u32	stage_forward::execute's forward models of the frame, the first (a local array at ebp-230Ch, filled from scene view +C4B8h..+C4BCh at 0x1AB9F3 and sorted by distance at 0x1ABAF6); begin and end are equal for none (0x1ABB48)
 vostok::render::forward_execute_frame	models_end	-0x2314	u32	their end (0x1ABA15)
+survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by EBP: the minimal speed ratio (0x2F0980 on the player +190h, stored at 0x2DBB89 over the player argument)
+survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
+survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
+survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)

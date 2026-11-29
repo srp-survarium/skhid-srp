@@ -176,6 +176,10 @@ pub mod sun_shadow_cut;
 pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something
 pub mod forward_sky_copy;
+// patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
+pub mod movement_bonuses;
+// modifier 37's two marks: the Artifact-master's, the trousers' crouch-walk speed
+pub mod kit_marks;
 // patch 193: material_pair takes an id past its table as the default material
 pub mod material_bounds;
 pub mod animation_math;

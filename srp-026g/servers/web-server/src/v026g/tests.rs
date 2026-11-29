@@ -678,6 +678,7 @@ fn public_stats_say_when_the_last_match_ends_at_the_latest() {
 #[test]
 fn public_stats_say_the_normal_matches_apart() {
     use crate::{LiveKind, LivePhase};
+    use session::v026g::match_kind::BotsFrom;
     use std::time::Duration;
     let world = world();
     let stats = || world.web.route(&get("/api/stats"), "t").body;
@@ -695,7 +696,7 @@ fn public_stats_say_the_normal_matches_apart() {
         .matches
         .store(5, std::sync::atomic::Ordering::Relaxed);
     *world.told.live.locked() = vec![
-        live(LiveKind::VsBots, LivePhase::Playing, 840),
+        live(LiveKind::WithBots(BotsFrom::Play), LivePhase::Playing, 840),
         live(LiveKind::Normal, LivePhase::Playing, 300),
         live(LiveKind::PrivateRoom, LivePhase::Countdown, 900),
         live(LiveKind::Normal, LivePhase::Over, 0),
@@ -706,7 +707,7 @@ fn public_stats_say_the_normal_matches_apart() {
     ));
     // Only matches against bots and of private rooms: none to wait for.
     *world.told.live.locked() = vec![
-        live(LiveKind::VsBots, LivePhase::Playing, 840),
+        live(LiveKind::WithBots(BotsFrom::Play), LivePhase::Playing, 840),
         live(LiveKind::PrivateRoom, LivePhase::Playing, 600),
     ];
     assert!(stats().ends_with(

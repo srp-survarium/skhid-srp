@@ -31,7 +31,7 @@ use udp_transport::relay::Peer;
 use session::matchmaking_policy::{self as policy, LateRule, Worth};
 use session::v026g::bot_kits::{self, BotKit, BotKits};
 use session::v026g::level_stats;
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
 use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
 use survarium::v026g::faces::{Face, Faces};
@@ -1159,8 +1159,8 @@ impl Core<'_> {
         // with a PIN, with bots or without, says so to its games (the
         // collision view, `collision-view.md`).
         let kind = match (pvb, room.map(|room| room.kind)) {
-            (Some(_), _) => MatchKind::VsBots,
-            (None, Some(RoomKind::WithBots { .. })) => MatchKind::PrivateRoomWithBots,
+            (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
+            (None, Some(RoomKind::WithBots { .. })) => MatchKind::WithBots(BotsFrom::Room),
             (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
             (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
         };
