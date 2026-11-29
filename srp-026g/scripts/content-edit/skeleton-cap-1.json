@@ -3942,7 +3942,7 @@
             "lights": {},
             "loose": {
               "cap0": {
-                "index": 370
+                "index": 414
               }
             },
             "max_x": 39.0097375736361,
@@ -3953,11 +3953,11 @@
             "min_z": -32.10730014072506,
             "visuals": {
               "broken0": {
-                "index": 369,
+                "index": 413,
                 "state": 1
               },
               "intact0": {
-                "index": 368,
+                "index": 412,
                 "state": 0
               }
             }
@@ -3972,7 +3972,7 @@
             "lights": {},
             "loose": {
               "cap0": {
-                "index": 456
+                "index": 500
               }
             },
             "max_x": 12.235452419560715,
@@ -3983,11 +3983,11 @@
             "min_z": 38.350368222987626,
             "visuals": {
               "broken0": {
-                "index": 455,
+                "index": 499,
                 "state": 1
               },
               "intact0": {
-                "index": 454,
+                "index": 498,
                 "state": 0
               }
             }

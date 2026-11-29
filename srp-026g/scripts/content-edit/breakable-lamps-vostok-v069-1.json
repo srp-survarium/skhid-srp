@@ -506,11 +506,11 @@
             "glass_to_z": -20.629499711096287,
             "visuals": {
               "intact0": {
-                "index": 229,
+                "index": 233,
                 "state": 0
               },
               "broken0": {
-                "index": 230,
+                "index": 234,
                 "state": 1
               }
             },
@@ -531,11 +531,11 @@
             "glass_to_z": 28.358499251306057,
             "visuals": {
               "intact0": {
-                "index": 235,
+                "index": 239,
                 "state": 0
               },
               "broken0": {
-                "index": 236,
+                "index": 240,
                 "state": 1
               }
             },
@@ -563,11 +563,11 @@
             "glass_to_z": -65.40150097757578,
             "visuals": {
               "intact0": {
-                "index": 242,
+                "index": 246,
                 "state": 0
               },
               "broken0": {
-                "index": 243,
+                "index": 247,
                 "state": 1
               }
             },
@@ -595,11 +595,11 @@
             "glass_to_z": -53.77899932861328,
             "visuals": {
               "intact0": {
-                "index": 717,
+                "index": 881,
                 "state": 0
               },
               "broken0": {
-                "index": 718,
+                "index": 882,
                 "state": 1
               }
             },
@@ -620,11 +620,11 @@
             "glass_to_z": -76.85042911829082,
             "visuals": {
               "intact0": {
-                "index": 843,
+                "index": 998,
                 "state": 0
               },
               "broken0": {
-                "index": 844,
+                "index": 999,
                 "state": 1
               }
             },
@@ -652,11 +652,11 @@
             "glass_to_z": 13.074590516286868,
             "visuals": {
               "intact0": {
-                "index": 847,
+                "index": 1002,
                 "state": 0
               },
               "broken0": {
-                "index": 848,
+                "index": 1003,
                 "state": 1
               }
             },
@@ -684,11 +684,11 @@
             "glass_to_z": 7.135593507068803,
             "visuals": {
               "intact0": {
-                "index": 854,
+                "index": 1009,
                 "state": 0
               },
               "broken0": {
-                "index": 855,
+                "index": 1010,
                 "state": 1
               }
             },
@@ -730,11 +730,11 @@
             "glass_to_z": -20.629499711096287,
             "visuals": {
               "intact0": {
-                "index": 229,
+                "index": 233,
                 "state": 0
               },
               "broken0": {
-                "index": 230,
+                "index": 234,
                 "state": 1
               }
             },
@@ -755,11 +755,11 @@
             "glass_to_z": 28.358499251306057,
             "visuals": {
               "intact0": {
-                "index": 235,
+                "index": 239,
                 "state": 0
               },
               "broken0": {
-                "index": 236,
+                "index": 240,
                 "state": 1
               }
             },
@@ -787,11 +787,11 @@
             "glass_to_z": -65.40150097757578,
             "visuals": {
               "intact0": {
-                "index": 242,
+                "index": 246,
                 "state": 0
               },
               "broken0": {
-                "index": 243,
+                "index": 247,
                 "state": 1
               }
             },
@@ -819,11 +819,11 @@
             "glass_to_z": -53.77899932861328,
             "visuals": {
               "intact0": {
-                "index": 717,
+                "index": 881,
                 "state": 0
               },
               "broken0": {
-                "index": 718,
+                "index": 882,
                 "state": 1
               }
             },
