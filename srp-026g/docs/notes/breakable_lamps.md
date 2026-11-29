@@ -718,14 +718,19 @@ The native snapshot envelope, hashing and server forwarding already preserve
 the bullet blob. This keeps lamp state through rollback, late joins, resyncs
 and replay snapshots without a new server packet or server-side map table.
 The reader's `{begin, cursor, byte_count}` is bounded before reading the suffix;
-wrong magic/count or truncated data is rejected before changing any lamp.
+a world's history that is not this map's (none, another fixture count, wrong
+magic or truncated) changes no lamp: the load goes on with the lamps as they
+were and a line in `srp_patches.log`, and this game's next world, which differs
+from the others' by them, is resynced. The world check (the server's and patch
+87's) takes any history of 1 to 256 fixtures, or none: it does not have the map's
+lamps, so the bound is the game's own load.
 Invalid project metadata is rejected before any native vtable changes.
 Metadata naming objects the map does not have (a visual index past the
 map's visuals or of another kind, a light or ambient light position none or
 two of the map have, one object bound twice) leaves that project without lamps, with the
 game's own vtables, and logs the reason to `srp_patches.log`: every client
 loads the same content, so all agree. Malformed metadata still aborts.
-History errors are reported after releasing the registry lock.
+A history that is not this map's is logged after releasing the registry lock.
 
 `simulation_changes.tsv` has a `next` row: older recordings must be refused by
 the release that ships this. Release revision and minimum-client gating remain

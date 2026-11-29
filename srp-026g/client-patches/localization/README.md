@@ -184,6 +184,12 @@ review and an in-game layout pass remain useful. Nickname/clan character
 restrictions and numeric chat/tutorial language codes are separate from dictionary
 selection and are unchanged.
 
+Letters: every font a text field of the hud, lobby, login, main menu, replay or player icons movie
+shows has every letter of the dictionaries (`tools/actionscript/glyphs.py` `TEXT`; the movies'
+`glyphs.tsv` give a font what it lacks, the `font-glyphs` check proves it). A translation with a
+letter TEXT has not fails that check: add the letter to TEXT (the fonts take it from their donors),
+or write it with one TEXT has (the minus sign U+2212 is `-`).
+
 Text encoding: the dictionaries are UTF-8 (the stock Russian and Ukrainian ones
 too), read by the engine as bytes and drawn by Scaleform, so Belarusian ў/Ў
 (U+045E/U+040E) needs nothing special. Every embedded font of the lobby, login,

@@ -182,8 +182,8 @@ pub enum Blow {
     BatteryStrike,
 }
 
-/// The Anomalous Force Protein's MELEE_KNOCKBACK: its built-in modification
-/// 1330 (`scripts/content-edit/modifications.tsv`,
+/// The Anomalous Force Protein's melee knockback (srp's modifier, exe patch
+/// 229): its built-in modification 1330 (`scripts/content-edit/modifications.tsv`,
 /// docs/notes/force-protein-knockback.md).
 pub const FORCE_PROTEIN_KNOCKBACK: f32 = 15.0;
 
@@ -202,7 +202,7 @@ impl Blow {
     }
 }
 
-/// A melee hit's push by a shooter whose kit sums `kit` of MELEE_KNOCKBACK
+/// A melee hit's push by a shooter whose kit sums `kit` of srp's melee knockback
 /// (nothing when not above 0): 1 + the kit's and the blow's own knockback
 /// (at most 99) times `push`. A gun stock with the protein makes 16, a
 /// battery strike 8.5, both 23.5.

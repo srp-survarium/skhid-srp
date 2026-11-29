@@ -9,7 +9,8 @@ Requires Python `unicorn` (2.1.4) and the arena's tools (`nix develop ./srp-026g
 links the arena). The exe's sections are loaded as they are; each function runs from its
 entry, as its one caller calls it, to its `ret`:
 
-- scene::update_streaming_data (0x155980, EAX the scene): a scene's streamable textures (148h
+- scene::update_streaming_data (0x155980, EAX the scene) on a frame that launches the streaming
+  worker (no texture in flight, +1CA164h, and none loaded, +210170h): a scene's streamable textures (148h
   bytes each) with lists of records whose proxies are the exe's three classes (their own
   vtables: the original runs their methods, the math::sqrt 0x38960 among them), the values
   random and the special ones (zeros of both signs, infinities, quiet and signalling NaNs of
@@ -19,12 +20,15 @@ entry, as its one caller calls it, to its `ret`:
   MSVC runtime's) and 37Fh (64 bits). And an empty vector, of zeros or not. No signalling
   NaN where the native loads a float with `fld` (a surface's time and factor): Unicorn's x87
   keeps it signalling there, the CPU makes it quiet; the patch does as the CPU, which its host
-  tests prove against this CPU's x87 (`cargo test`, vostok::streaming).
+  tests prove against this CPU's x87 (`cargo test`, vostok::streaming). On a frame that does
+  not launch it (a texture in flight or one loaded), the build writes nothing (the original's
+  records are read by the worker alone, and rewritten before its next launch).
 - resource_manager::get_texture_video_memory_size (0x3BE280, EAX the manager): a registry map
   (an STLport red-black tree, its header at +8809Ch) of names with and without "$user$" at
   every place, at every alignment, inline in their node as the engine keeps them or elsewhere,
-  one ending on the last byte of a page with nothing mapped after it; the same EAX in both,
-  and no byte written. And an empty registry.
+  one ending on the last byte of a page with nothing mapped after it, with the render statistics
+  drawn (r_show_detailed_statistics, 0x1F1D9C9): the same EAX in both, and no byte written. And an
+  empty registry. With the statistics not drawn the build answers 0 (nothing else reads it).
 - the callee-saved registers, ESP and the x87 stack after each, as the original leaves them.
 
 Then both on a scene and a registry of a match's size (1000 streamable textures with 9000
@@ -46,6 +50,8 @@ UPDATE, UPDATE_RET = 0x155980, 0x1559FE
 TEXTURE_MEMORY, TEXTURE_MEMORY_RET = 0x3BE280, 0x3BE2C7
 SURFACE_VTABLE, GRASS_VTABLE, DECAL_VTABLE = 0x9F7060, 0x9F7080, 0x9F70A0
 SCENE_STREAMABLE, REGISTRY = 0x126158, 0x8809C
+SCENE_IN_FLIGHT, SCENE_LOADED = 0x1CA164, 0x210170      # vectors: begin, end
+STATISTICS_SHOWN = 0x1F1D9C9                           # r_show_detailed_statistics's byte
 DATA, DATA_SIZE = 0x30000000, 0x01000000      # the made-up objects
 EDGE = 0x33000000                              # one page, nothing mapped after it
 STACK, STOP = 0x2F000000, 0x2E000000
@@ -103,9 +109,10 @@ def a_float(rng, special, loaded=False):
     return fbits(rng.uniform(-50.0, 50.0) * rng.choice((1.0, 0.01, 100.0)))
 
 
-def scene(memory, textures, records, special, share=0.3):
+def scene(memory, textures, records, special, share=0.3, waiting=None):
     """A scene of `textures` streamable textures and about `records` records, proxies of the
-    three classes (one in `share` taken again from an earlier record); returns its address."""
+    three classes (one in `share` taken again from an earlier record), its in-flight and loaded
+    vectors empty but the one `waiting` names; returns its address."""
     rng = memory.rng
     table = memory.alloc(0x148 * textures + 16)
     proxies = []
@@ -145,7 +152,13 @@ def scene(memory, textures, records, special, share=0.3):
     holder = memory.alloc(0x10)
     memory.word(holder, table)
     memory.word(holder + 4, table + 0x148 * textures)
-    return holder - SCENE_STREAMABLE
+    at = holder - SCENE_STREAMABLE
+    for name, offset, size in (("in flight", SCENE_IN_FLIGHT, 0x118), ("loaded", SCENE_LOADED, 0x124)):
+        begin = rng.getrandbits(32) & ~3
+        assert at + offset + 8 <= DATA + DATA_SIZE
+        memory.word(at + offset, begin)
+        memory.word(at + offset + 4, begin + size if waiting == name else begin)
+    return at
 
 
 NAMES = ("textures/terrain/grass_01", "textures/weapons/ak74/ak74_d", "$user$rt_scene_0", "$user$/camo/baked_17",
@@ -244,8 +257,9 @@ class Machine:
             self.emu.hook_del(self.counting)
             self.counting = None
 
-    def call(self, entry, eax, control=0x27F):
+    def call(self, entry, eax, control=0x27F, shown=True):
         emu = self.emu
+        emu.mem_write(STATISTICS_SHOWN, bytes([shown]))
         emu.mem_write(STACK, struct.pack("<I", STOP))
         emu.reg_write(UC_X86_REG_ESP, STACK)
         emu.reg_write(UC_X86_REG_EAX, eax)
@@ -306,6 +320,17 @@ def main():
             assert machine.memory() == (bytes(memory.data), bytes(memory.edge)), empty
             checks += 1
     print(f"update_streaming_data: {checks} scenes, every byte the same in the original and the build")
+    for seed, waiting in enumerate(("in flight", "loaded", "in flight", "loaded")):
+        memory = Memory(200 + seed)
+        at = scene(memory, textures=40, records=160, special=0.15, waiting=waiting)
+        states = []
+        for exe in (original, patched):
+            machine = Machine(exe, memory)
+            machine.call(UPDATE, at)
+            states.append(machine.memory())
+        assert states[0][0] != bytes(memory.data), "the original writes the records"
+        assert states[1] == (bytes(memory.data), bytes(memory.edge)), (waiting, "the build writes nothing")
+    print("update_streaming_data: 4 scenes with a texture in flight or loaded, the build writes nothing")
 
     # The registry's texture memory.
     sums = 0
@@ -323,6 +348,14 @@ def main():
         assert Machine(exe, memory).call(TEXTURE_MEMORY, manager) == total == 0
         sums += 1
     print(f"get_texture_video_memory_size: {sums} registries, the same sum in the original and the build")
+    for seed in range(3):
+        memory = Memory(1100 + seed)
+        manager, total = registry(memory, count=rng_count(seed + 4))
+        assert Machine(original, memory).call(TEXTURE_MEMORY, manager, shown=False) == total
+        machine = Machine(patched, memory)
+        assert machine.call(TEXTURE_MEMORY, manager, shown=False) == 0, seed
+        assert machine.memory() == (bytes(memory.data), bytes(memory.edge)), "nothing written"
+    print("get_texture_video_memory_size: 3 registries, the statistics not drawn: 0 in the build")
 
     # A match's size, counted.
     memory = Memory(4242)

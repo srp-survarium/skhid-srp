@@ -234,18 +234,13 @@ should mix them just as retail does")
   next activation). Resonance and Cascade use the source copy's holder's. A copy in no inventory
   wears at 80 %. `srp_validate::world::WearRate` (Standard, Master) is the power's input.
 - The mark: built-in modification 1350 (`artefact-master-wear-1.json`, `modifications.tsv`):
-  `parameters/use_artefact_modifier` +1 (player modifier 37, additive), drop weight 0, a type of
-  its own (44: never rolled; 42 and 43 are #2129's), the booster's config carrying the key at 0.
-  Patch 109 (`vostok/artefact_skills.rs` `rate`) reads the holder's current kit through
-  apply_modifier (37, 0, weight 1): its whole units 1 or more is the Master rate (its fraction is
-  the trousers' crouch-walk speed, built-in-bonuses.md; one parser, `kit_marks.rs`). Every game has the same kits
-  (the static info) and pockets (the simulation), so every game wears the copy alike.
-- 37 is read by no 0.26g code (the exact exe, 2026-11-29): of the 95 calls and jumps to
-  apply_modifier 0x2D5AE0 and apply_modifiers 0x2D5BC0, no immediate index is 37; the computed
-  ones are 15 (0x2360B0), 14 (0x236151), apply_kit_parameter 0x2F7660's 5, 14..17 (its ten
-  callers' ECX), apply_modifiers' pairs {4, 20} and {24, 56}, the wrapper 0x2D5B80's one caller
-  29 (0x329840); `use_artefact_modifier` (0xA0090C) is referenced only by the two name tables
-  (0x9284DC, 0x9C9C7C); no config of the game data sets it.
+  `parameters/srp_artefact_wear_modifier` +1 (srp's own modifier, exe patch 229,
+  `srp-modifiers.md`; additive), drop weight 0, a type of its own (44: never rolled; 42 and 43 are
+  #2129's), the booster's config carrying the key at 0. Patch 109 (`vostok/artefact_skills.rs`
+  `rate`) reads the holder's current kit's value (`SrpModifier::ArtefactWear`): above 0 is the
+  Master rate. Every game has the same kits (the static info) and pockets (the simulation), so
+  every game wears the copy alike. (Until patch 229 the mark was on player modifier 37,
+  `use_artefact`, which no 0.26g code reads; 37 is unused again.)
 - The card: "Artifact wear per activation -50%" (property 178, made like 108: a percentage, lower
   is better; `st_srp_artefact_wear` in the twelve languages), icon 13.
 - The quick slot: phase 6 (90 %) of `set_quick_slot_activity` in place of 5 (80 %); the hud
