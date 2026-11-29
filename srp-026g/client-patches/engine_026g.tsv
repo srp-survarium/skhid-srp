@@ -373,3 +373,21 @@ engine_unhook_windows_hook_ex	-	-	unsigned int engine_unhook_windows_hook_ex(voi
 engine_call_next_hook_ex	-	-	unsigned int engine_call_next_hook_ex(void *hook, unsigned int code, unsigned int message, const void *data)	dynamic
 engine_msg_wait_for_multiple_objects_ex	-	-	unsigned int engine_msg_wait_for_multiple_objects_ex(unsigned int count, const void *handles, unsigned int timeout, unsigned int mask, unsigned int flags)	dynamic
 engine_peek_message_w	-	-	unsigned int engine_peek_message_w(void *msg, void *window, unsigned int first, unsigned int last, unsigned int remove)	dynamic
+engine_reg_open_key_ex_w	-	-	unsigned int engine_reg_open_key_ex_w(void *key, const unsigned short *path, unsigned int options, unsigned int access, void **result)	dynamic
+engine_reg_create_key_ex_w	-	-	unsigned int engine_reg_create_key_ex_w(void *key, const unsigned short *path, unsigned int reserved, unsigned short *kind, unsigned int options, unsigned int access, void *security, void **result, unsigned int *disposition)	dynamic
+engine_reg_query_value_ex_w	-	-	unsigned int engine_reg_query_value_ex_w(void *key, const unsigned short *name, unsigned int *reserved, unsigned int *kind, unsigned char *data, unsigned int *size)	dynamic
+engine_reg_set_value_ex_w	-	-	unsigned int engine_reg_set_value_ex_w(void *key, const unsigned short *name, unsigned int reserved, unsigned int kind, const unsigned char *data, unsigned int size)	dynamic
+engine_reg_close_key	-	-	unsigned int engine_reg_close_key(void *key)	dynamic
+engine_rtl_gen_random	-	-	unsigned char engine_rtl_gen_random(void *buffer, unsigned int size)	dynamic
+engine_get_system_firmware_table	-	-	unsigned int engine_get_system_firmware_table(unsigned int provider, unsigned int id, void *buffer, unsigned int size)	dynamic
+engine_get_volume_information_w	-	-	unsigned int engine_get_volume_information_w(const unsigned short *root, unsigned short *name, unsigned int name_size, unsigned int *serial, unsigned int *component, unsigned int *flags, unsigned short *system, unsigned int system_size)	dynamic
+engine_get_adapters_addresses	-	-	unsigned int engine_get_adapters_addresses(unsigned int family, unsigned int flags, void *reserved, void *addresses, unsigned int *size)	dynamic
+engine_get_active_processor_count	-	-	unsigned int engine_get_active_processor_count(unsigned int group)	dynamic
+engine_enum_display_devices_w	-	-	unsigned int engine_enum_display_devices_w(const unsigned short *device, unsigned int index, void *info, unsigned int flags)	dynamic
+engine_enum_display_settings_w	-	-	unsigned int engine_enum_display_settings_w(const unsigned short *device, unsigned int mode, void *settings)	dynamic
+engine_get_user_default_ui_language	-	-	unsigned short engine_get_user_default_ui_language(void)	dynamic
+engine_get_user_default_locale_name	-	-	unsigned int engine_get_user_default_locale_name(unsigned short *name, unsigned int size)	dynamic
+engine_get_keyboard_layout_list	-	-	unsigned int engine_get_keyboard_layout_list(unsigned int count, void **layouts)	dynamic
+engine_get_dynamic_time_zone_information	-	-	unsigned int engine_get_dynamic_time_zone_information(void *information)	dynamic
+engine_rtl_get_version	-	-	unsigned int engine_rtl_get_version(void *information)	dynamic
+engine_load_library_ex_w	-	-	void *engine_load_library_ex_w(const unsigned short *name, void *file, unsigned int flags)	dynamic

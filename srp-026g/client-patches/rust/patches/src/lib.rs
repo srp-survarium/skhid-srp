@@ -145,6 +145,7 @@ pub mod message_check;
 pub mod packet_recovery;
 pub mod module_report;
 mod input_report;
+mod system_report;
 pub mod executable_report;
 pub mod file_check;
 pub mod memory_report;
