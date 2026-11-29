@@ -276,7 +276,7 @@ fn a_refused_squad_action_is_answered_with_the_squad_and_no_text() {
     }
     // The squad stands as it was.
     let squad = world.store.squads().of(world.ids[alice].0).unwrap();
-    assert_eq!(squad.members, [world.ids[alice].0, world.ids[bob].0]);
+    assert_eq!(squad.members(), [world.ids[alice].0, world.ids[bob].0]);
     world.assert_clean();
 }
 

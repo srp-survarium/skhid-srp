@@ -2781,7 +2781,7 @@ st_login_default_text	Apelido
 st_login_eula_label	Acordo de Licença
 st_login_menu_accept	Aceitar
 st_login_menu_cancel	Cancelar
-st_login_menu_status_access_level_restriction	O nível de acesso é insuficiente para entrar.
+st_login_menu_status_access_level_restriction	O registro de novas contas está fechado por enquanto. Peça uma conta no Discord do Skhid.
 st_login_menu_status_connecting	Autorizando...
 st_login_menu_status_error_connection	Sem conexão com o servidor Skhid. Inicie o jogo pelo launcher: ele mostra o motivo.
 st_login_menu_status_invalid_user_or_password	Apelido ou senha inválidos

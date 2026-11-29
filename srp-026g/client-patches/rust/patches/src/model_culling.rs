@@ -1,0 +1,156 @@
+//! Patch 234: render::scene's model tree answers its frusta from flat
+//! arrays of its objects' boxes, four objects a test, and clears its moved
+//! bytes from them (vostok::models_tree has what and why). The same objects
+//! found, in the mirror's order: rendering only.
+
+#![forbid(unsafe_code)]
+
+use crate::vostok::log::{Piece::*, line};
+use crate::vostok::memory_profile::environment;
+use crate::vostok::models_tree::{self, Answer, Compared, Mirrors, OctTree, TreeCallback, TreeCuboid, TreeObject,
+                                 TreeResults, TreeTransform};
+use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, OrigTreeCuboidCallback, OrigTreeCuboidObjects,
+                    OrigTreeDestroy, OrigTreeErase, OrigTreeInsert, OrigTreeMove, OrigTreeUnmoveAll, Thread,
+                    model_culling_tree_vtable_handle};
+
+static MIRRORS: Lock<Mirrors> = Lock::new(Mirrors::new());
+
+/// The check (SKHID_CULLING_CHECK=1, read at a tree's birth): every objects
+/// query is the game's, the mirror's answer compared with it.
+static CHECK: GameCell<Check> = GameCell::new(Check::Off);
+
+#[derive(Clone, Copy)]
+enum Check {
+    Off,
+    On(Tally),
+}
+
+/// The check's sums since its last line.
+#[derive(Clone, Copy, Default)]
+struct Tally {
+    frames: u32,
+    queries: u32,
+    game: u32,
+    mirror: u32,
+    only_game: u32,
+    only_mirror: u32,
+    margin: f32,
+}
+
+/// The queries a check line sums.
+const TALLIED: u32 = 2000;
+
+impl Tally {
+    fn add(self, compared: Compared) -> Tally {
+        Tally {
+            frames: self.frames,
+            queries: self.queries + 1,
+            game: self.game + compared.game,
+            mirror: self.mirror + compared.mirror,
+            only_game: self.only_game + compared.differ[0],
+            only_mirror: self.only_mirror + compared.differ[1],
+            margin: self.margin.max(compared.margin),
+        }
+    }
+
+    fn say(self, held: u32) {
+        line(&[Text("model_culling: check: "), Dec(held), Text(" objects, "), Dec(self.frames), Text(" frames, "),
+               Dec(self.queries), Text(" queries, the game found "), Dec(self.game),
+               Text(", the mirror "), Dec(self.mirror), Text(", only the game "), Dec(self.only_game),
+               Text(", only the mirror "), Dec(self.only_mirror), Text(", largest margin of those (um) "),
+               Dec((self.margin * 1e6) as u32)]);
+    }
+}
+
+/// `scene.models_tree_made`: the new tree gets our methods and a mirror.
+pub fn on_tree_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(tree) = OctTree::made(ctx) {
+        MIRRORS.with(ctx.thread(), |mirrors| mirrors.adopt(&tree, model_culling_tree_vtable_handle()));
+        let mut value = [0; 4];
+        if matches!(CHECK.get(ctx.thread()), Check::Off)
+            && environment(ctx.thread(), b"SKHID_CULLING_CHECK\0", &mut value) == Some(b"1") {
+            CHECK.set(ctx.thread(), Check::On(Tally::default()));
+            line(&[Text("model_culling: the check is on")]);
+        }
+    }
+    Flow::Continue
+}
+
+fn tally(thread: &Thread, compared: Compared, held: u32) {
+    if let Check::On(tally) = CHECK.get(thread) {
+        let tally = tally.add(compared);
+        let tally = if tally.queries == TALLIED || compared.differ != [0, 0] {
+            tally.say(held);
+            Tally::default()
+        } else {
+            tally
+        };
+        CHECK.set(thread, Check::On(tally));
+    }
+}
+
+/// `models_tree.insert`: the object in the tree, then in the mirror.
+pub fn on_insert(orig: &OrigTreeInsert, tree: &mut OctTree<'_>, object: &TreeObject<'_>, transform: &TreeTransform<'_>) {
+    orig.call(tree, object, transform);
+    MIRRORS.with(tree.thread(), |mirrors| mirrors.placed(tree, object));
+}
+
+/// `models_tree.erase`.
+pub fn on_erase(orig: &OrigTreeErase, tree: &mut OctTree<'_>, object: &TreeObject<'_>) {
+    MIRRORS.with(tree.thread(), |mirrors| mirrors.erased(tree, object));
+    orig.call(tree, object);
+}
+
+/// `models_tree.move` (which may erase and insert it again through the
+/// methods): its new box after.
+pub fn on_move(orig: &OrigTreeMove, tree: &mut OctTree<'_>, object: &TreeObject<'_>, transform: &TreeTransform<'_>) {
+    orig.call(tree, object, transform);
+    MIRRORS.with(tree.thread(), |mirrors| mirrors.placed(tree, object));
+}
+
+/// `models_tree.cuboid_objects`: select_models', the shadows' and the
+/// stages' frusta.
+pub fn on_cuboid_objects(orig: &OrigTreeCuboidObjects, tree: &mut OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>,
+                         results: &mut TreeResults<'_>) -> bool {
+    if let Check::On(_) = CHECK.get(tree.thread()) {
+        let thread = tree.thread();
+        let (found, compared, held) = MIRRORS.with(thread, |mirrors| {
+            let (found, compared) =
+                mirrors.compare(tree, mask, cuboid, results, |tree, results| orig.call(tree, mask, cuboid, results));
+            (found, compared, mirrors.held(tree))
+        });
+        if let Some(compared) = compared {
+            tally(thread, compared, held);
+        }
+        return found;
+    }
+    match MIRRORS.with(tree.thread(), |mirrors| mirrors.fill(tree, mask, cuboid, results)) {
+        Answer::Mirrored(found) => found,
+        Answer::Game => orig.call(tree, mask, cuboid, results),
+    }
+}
+
+/// `models_tree.cuboid_callback`: select_models' moved-only query.
+pub fn on_cuboid_callback(orig: &OrigTreeCuboidCallback, tree: &mut OctTree<'_>, mask: u32, cuboid: &TreeCuboid<'_>,
+                          callback: &mut TreeCallback<'_>) -> bool {
+    match models_tree::hand_out(&MIRRORS, tree, mask, cuboid, callback) {
+        Answer::Mirrored(found) => found,
+        Answer::Game => orig.call(tree, mask, cuboid, callback),
+    }
+}
+
+/// `models_tree.unmove_all`: at the frame's end.
+pub fn on_unmove_all(orig: &OrigTreeUnmoveAll, tree: &mut OctTree<'_>) {
+    if let Check::On(tally) = CHECK.get(tree.thread()) {
+        CHECK.set(tree.thread(), Check::On(Tally { frames: tally.frames + 1, ..tally }));
+    }
+    if !MIRRORS.with(tree.thread(), |mirrors| mirrors.unmove(tree)) {
+        orig.call(tree);
+    }
+}
+
+/// `models_tree.destroy`: the mirror goes with the tree.
+pub fn on_destroy(orig: &OrigTreeDestroy, tree: &mut OctTree<'_>, flags: u32) -> u32 {
+    MIRRORS.with(tree.thread(), |mirrors| mirrors.release(tree));
+    orig.call(tree, flags)
+}

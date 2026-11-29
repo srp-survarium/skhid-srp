@@ -2781,7 +2781,7 @@ st_login_default_text	Никнейм
 st_login_eula_label	Лицензионное соглашение\n с конечным пользователем игры «Survarium»
 st_login_menu_accept	Принять
 st_login_menu_cancel	Отмена
-st_login_menu_status_access_level_restriction	Уровень доступа недостаточен для входа.
+st_login_menu_status_access_level_restriction	Регистрация новых аккаунтов временно закрыта. Попросите аккаунт в Discord Skhid.
 st_login_menu_status_connecting	Авторизация...
 st_login_menu_status_error_connection	Нет связи с сервером Skhid. Запустите игру через лаунчер: он покажет причину.
 st_login_menu_status_invalid_user_or_password	Неправильный никнейм или пароль

@@ -186,8 +186,11 @@ va	name	source	ret_cleanup	result
 0x0007a390	vostok::physics::create_primitive_shape	manual	0	EAX: the bt_collision_shape (118h bytes, vtable 0x9E31EC; +108h the btCollisionShape, +110h the u16 material, +0D0h reference count), from the physics allocator [0x1F1D384]
 0x0007ab30	vostok::network_core::mutable_buffer::resize	manual	4	
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	manual	0	
+0x000b4fe0	btDbvtBroadphase::rayTest	manual	20	none; rayTestInternal 0xB5CA0 over m_sets[0] (+4 its root) then m_sets[1] (+2Ch), each when its root is not null, with the callback's m_rayDirectionInverse (+10h), m_signs (+20h) and m_lambda_max (+2Ch, by value)
+0x000b5ca0	btDbvt::rayTestInternal	manual	32	none; depth first, childs[1] before childs[0], each leaf whose box grown by the cast box passes btRayAabb2 (lambda_min 0) to the tester's callback process (vtable +4, thiscall, its proxy node+24h); the stack a btAlignedAlloc of 128 pointers ([0xA7AAF0]), doubled when full, freed at the end ([0xA7AAF4])
 0x000e0ae0	vostok::shared_string::destroy	manual	4	
 0x000e0b50	vostok::shared_string::create	manual	4	EAX: the shared string of the text (its count at +0)
+0x000e45d0	vostok::buffer_string::appendf_va_list	manual	8	EAX the string; _vsnprintf_s (0x420EF7) into capacity - begin bytes of the stack (count the same), each byte written copied at the end, a NUL after them (a -1, an output that does not fit, copies towards the end of memory)
 0x000eb590	vostok::memory::mt_allocator::call_realloc	manual	24	EAX: the block, or 0
 0x000eb5b0	vostok::memory::mt_allocator::call_free	manual	16	
 0x0007ac10	vostok::network_core::buffer_writer::w	manual	8	
@@ -961,6 +964,7 @@ va	name	source	ret_cleanup	result
 0x00209f60	survarium::chat_handler::close_conversation	manual	0	
 0x00209ff0	survarium::chat_handler::add_squad_tab	manual	0	
 0x0020a070	survarium::chat_handler::remove_squad_tab	manual	0	
+0x0020b410	vostok::fixed_string<32>::createf	manual	0	EAX the string: {+0 begin = +0Ch, +4 end, +8 begin + 20h, +0Ch 32 bytes}, empty, then appendf_va_list of the format and its arguments
 0x00219990	survarium::network_client::match_options	manual	0	EAX = [client+1F1C48h]+0Ch, the match options (+577B5h the places' count, u8); the network client's vtable 0x9FFB14 +34h
 0x0021c970	survarium::lobby_menu::input_handler	manual	0	EAX: Null-preserving input-handler subobject pointer adjustment
 0x0021d2e0	survarium::lobby_menu::on_activate	manual	0	
@@ -2869,3 +2873,21 @@ va	name	source	ret_cleanup	result
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	manual	0	EAX 1 unless r_csm_intermittent_update skips the cascade this frame
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	manual	0	XMM0: the state's ratio of the table ESI: sprint_fwd (+30h) for the mode 3; 1.0 for a direction of no move; else walk (+0..+14h) or, the posture not 0, crouch (+18h..+2Ch) fwd/side/back, aimed (+0Ch / +24h on) with AL
 0x002f0b00	survarium::player_movement_speeds::load [descriptive]	manual	4	EAX: the out table: per state of 0xA122CC (walk_fwd .. sprint_fwd, 13), +i x 4 desired / default and +34h + i x 4 minimal / default of player/movement_speed; +6Ch.. and +8Ch..+98h raw values
+0x0033efe0	survarium::armor::~armor	manual	0	frees its nodes (+838h) without unlinking them; called only by its scalar deleting destructor 0x33EFC0
+0x0033f850	survarium::booster::~booster	manual	0	frees its nodes (+268h) without unlinking them; called only by its scalar deleting destructor 0x33F830
+0x0033f690	survarium::booster::booster	manual	0	EAX = the booster; its 68 floats' nonzero ones become nodes {prev, next, index, value} at +268h, their count +26Ch
+0x0033f990	survarium::booster::add_modifiers	manual	0	appends each node (+268h, +26Ch of them) to the list of its index of the holder's current kit (inventory +174h slot 0Ch the player; profile +6B8h, kit +115h): kit +204h + index x 14h
+0x002f7bb0	survarium::profile_kit_record::profile_kit_record	manual	0	EAX = the record; its 68 lists empty (0x2D59A0 each, +1ACh..), its 68 floats (+9Ch) zero
+0x002d59a0	survarium::modifier_list::modifier_list	manual	0	EAX = the list: count, first, last 0, sorted byte (+10h) 1
+0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	manual	4	EAX the tree
+0x00039e30	vostok::collision::loose_oct_tree::insert	manual	8	void
+0x0003a1b0	vostok::collision::loose_oct_tree::erase	manual	4	void
+0x0003a1c0	vostok::collision::loose_oct_tree::move	manual	8	void
+0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: the results grew (0 when the tree is empty)
+0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: 0 (cuboid_object::process counts no vector)
+0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	void
+0x0003c4e0	vostok::buffer_vector<vostok::collision::object const *>::push_back	manual	4	void
+0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	manual	4	void
+0x00058b70	vostok::math::transpose	manual	0	EAX = the result (the source transposed, built a row at a time through the stack); only XMM0 changed (the last 8 bytes written, upper half 0)
+0x000eea10	vostok::math::mul4x4	manual	0	EAX = the out matrix = EDX * ECX (4x4; each element ((l0 r0 + l1 r1) + l2 r2) + l3 r3); caller pops; XMM0..7 changed
+0x000ee040	vostok::math::float4x4::try_invert	manual	4	AL 1 with the inverse written to ESP+4 (4x3 invert, through a stack copy), else 0 with it left as it was; the source may be the result (set_w 0x149D8F)
