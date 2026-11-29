@@ -165,9 +165,8 @@ and one key can carry one of each. This is a general kind of binding, not only f
     start, so a slow frame never loses it): the hold action's down goes in, then its held state each
     frame, then its up at the release. The tap never fires.
   - There is no dead zone: every press is either a tap or a hold, unlike MCM's 220..300 ms gap.
-- **The hold time** is the player's own setting (Settings, Controls; `srp_hold_ms` in `user.cfg`).
-  The default and the range are the owner's pick: my proposal is 250 ms, from 150 to 600.
-  For comparison, MCM's default is 300 ms, and Unreal's stock Hold trigger is 1 s.
+- **The hold time:** 1.0 s, S.T.A.L.K.E.R. 2's (below; the owner's pick, 2026-11-29). A per-player
+  setting stays possible later, since the decision is local.
 - **Which actions may be held:** press actions only, the ones whose bit is a single use. Those are
   the six quick uses, patch 149's sixteen item keys, the grenade, spot, the two weapon slots,
   reload and use. The owner may trim or widen this list.
@@ -245,23 +244,49 @@ B1  the key badge fills              B2  the hold's icon beside the tap's   B3  
 - B2: shows what the hold will do before it fires, but takes room beside the slots.
 - B3: the plainest, but it is text in a fight and must fit every language.
 
-### Open for the owner
+### The owner's pick: S.T.A.L.K.E.R. 2's tuning (2026-11-29)
 
-1. The hold time's default and range.
-2. Which actions may be held.
-3. Which UI options: (a) A1, A2 or A3, and how a hold is set (hold to bind, or a switch); (b) B1,
-   B2 or B3.
-4. Whether a held tap action may also stay on a second key as a tap (the binder's second key):
-   yes by default.
+"I don't know how to feel it properly, something that stk2 already tuned is the best I think". The
+two settled parts stay: the decision is local, and keys without a hold action are not delayed. The
+rest copies S.T.A.L.K.E.R. 2 (UE 5 with Enhanced Input). Where S.T.A.L.K.E.R. 2's own value is not
+public, the engine default it most likely uses is taken and marked so.
 
-Building it means one exe patch:
+| What | Copied | Source | Confidence |
+|---|---|---|---|
+| Hold time | **1.0 s** | `UInputTriggerHold::HoldTimeThreshold = 1.0f` ([InputTriggers.h, UE 5.3 mirror](https://github.com/chenyong2github/UnrealEngine/blob/5.3/Engine/Plugins/EnhancedInput/Source/EnhancedInput/Public/InputTriggers.h)); S.T.A.L.K.E.R. 2's `IA_OpenPDA` has a tap and a 1 s hold ([a modder's Zone Kit read](https://github.com/noahsemus/stalker2-modding-harness/blob/main/harness/docs/game-facts.md)) | engine default; the quick slots' own value not public (a mod picks 400 ms, [Nexus 2812](https://www.nexusmods.com/stalker2heartofchornobyl/mods/2812), snippet only) |
+| The hold fires | once the time is reached, while the key is still down; then held to the release (`bIsOneShot = false`) | [InputTriggers.cpp](https://github.com/chenyong2github/UnrealEngine/blob/5.3/Engine/Plugins/EnhancedInput/Source/EnhancedInput/Private/InputTriggers.cpp) | engine default |
+| The tap | at the release, never at the press, on a key that also has a hold | `UInputTriggerTap` fires on release ([InputTriggers.cpp](https://github.com/chenyong2github/UnrealEngine/blob/5.3/Engine/Plugins/EnhancedInput/Source/EnhancedInput/Private/InputTriggers.cpp)); the quick slots' own state machine (`EKeyState`: InitialHoldInProgress, PressedEvent, HoldEventStarted, Holding, Released; [header dump](https://github.com/Kein/Stalker2/blob/main/Source/Stalker2/Public/EKeyState.h)) | inferred for the quick slots |
+| Between tap and hold | **no gap**: a release before the hold time is a tap | the quick slots' `EKeyState` (a press is a pressed event or a hold, nothing else); Enhanced Input's stock Tap (0.2 s, `TapReleaseTimeThreshold`) would leave 0.2..1.0 s firing nothing, which the quick slots' own machine does not use | inferred |
+| Which actions | the quick slots: four on two keys (tap Q slot 1, hold Q slot 2; tap E slot 3, hold E slot 4); the under-barrel launcher on hold B (tap B the fire mode); the PDA on hold | [GameRant](https://gamerant.com/stalker-2-how-use-quick-access-consumable-slots/), [Steam: hold B](https://steamcommunity.com/app/1643320/discussions/0/4626981776940645687), [Fextralife](https://stalker2.wiki.fextralife.com/Controls) | confirmed |
+| Ours | the press actions as above (quick uses, item keys, grenade, spot, weapon slots, reload, use) may take a hold; no default hold binding: our quick keys 3..8 stay. S.T.A.L.K.E.R. 2's pairing would be a default such as tap 3 quick use 1, hold 3 quick use 4, which changes every player's keys: the owner's word first | - | - |
+| The indicator | the quick panel's side brightens while held: `HoldProgressLeft/Right`, opacity 0.30 to 1.00 ([QuickPanel dump](https://github.com/Kein/Stalker2/blob/main/Source/Stalker2/Private/QuickPanel.cpp)); key hints have a `HoldProgress` bar ([HintKey.h](https://github.com/Kein/Stalker2/blob/main/Source/Stalker2/Public/HintKey.h)) | dump | the look not seen (no public screenshot) |
+| Ours | B1: the held key's quick slot on the hud fills with the hold's progress, its frame from 30 % to full brightness, in the hud's blue; a hold action with no quick slot shows the fill at the crosshair | - | - |
+| The settings | a hold is a row of its own beside its tap row ("Quick access slot 2" beside slot 1), linked to it; it is set by selecting the row and pressing a key, and it stays a hold | [Steam, 2024-11-20](https://steamcommunity.com/app/1643320/discussions/0/4626980689722536937/); `BindedPlayerMappableOption` ([dump](https://github.com/Kein/Stalker2/blob/main/Source/Stalker2/Public/InputMappingSettingsElementModels.h)); `CustomizeControls.cfg` keeps a trigger per row ([input.md](https://github.com/noahsemus/stalker2-modding-harness/blob/main/harness/docs/input.md)) | confirmed (the launch build) |
+| Ours | the Bindings window's lists get a "(hold)" row under each action that may be held; a press on it, then a key, binds that key as the action's hold; the keyboard picture writes both actions on the key (A1). Saved in `user.cfg` (`srp_hold_binds`, a console string, as `srp_voice_mutes`) | - | - |
+| Time dilation | none: real time | `bAffectedByTimeDilation = false` | engine default |
 
-- the key machine, at `on_keyboard_action`'s start and the input builder's start;
-- the hold table, with `bind_hold` and its save;
-- the hud call.
+Not pinned: S.T.A.L.K.E.R. 2's own quick-slot hold time (only a mod's 400 ms is public), and how
+its indicator looks. Pinning either takes its game files (Zone Kit's `dump_imc.py`), which this work
+does not use.
 
-Plus the main_menu Bindings window and the hud movie, with Unicorn and Ruffle checks. Nothing of the
-match or the server changes.
+### The build (part 3, its own PR)
+
+- **Exe** (one Rust patch):
+  - a hold table per action, saved in `user.cfg`;
+  - the key machine at `player_input_handler::on_keyboard_action` after the binder's answer (a new
+    site with an exit to its epilogue 0x23FF3E, so a hold key's own event is not pushed);
+  - the hold time checked at the input builder's start too;
+  - the tap's down and up, or the hold's down, held and up, pushed into the handler's ring as the
+    game does (`push_back` 0x242580, then `process_dependent_actions` 0x240170);
+  - `srp_bind_hold` and `srp_unbind_hold` at `options.callback`, with `H` lines in `root.srp_keys`;
+  - the hud's quick slot told the charge, a new phase of patch 77's `set_quick_slot_activity`.
+- **Movies:**
+  - main_menu's `SrpKeysWindow`: the hold rows and the key caps;
+  - the hud's `QuickSlots`: the fill.
+- **Checks:**
+  - Unicorn: the machine through `on_keyboard_action` and the input builder in both exes, covering
+    a tap, a hold, a key without a hold untouched, and a release at the threshold;
+  - Ruffle: the window's rows and the hud's fill.
 
 ## Late joiners, bots, replays
 
