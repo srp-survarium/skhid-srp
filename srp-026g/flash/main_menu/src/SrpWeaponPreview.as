@@ -4,6 +4,7 @@ package
     import flash.display.Loader;
     import flash.display.Shape;
     import flash.display.Sprite;
+    import flash.events.Event;
     import flash.utils.ByteArray;
     import flash.utils.Dictionary;
 
@@ -28,7 +29,9 @@ package
     // Scaleform at 1440p). Each is a movie of its own, compressed, in its class's MOVIE (pictures/; a bitmap
     // of the movie is decoded when the movie loads, and the main menu's stays loaded the whole game: 44 of
     // them were 243 MB), decoded only while shown (Loader.loadBytes; a 1600x900 layer is 5.8 MB decoded,
-    // the world 11.4 MB) and let go when it is not (unloadAndStop), all of them when the window closes.
+    // the world 11.4 MB) and let go when it is not (unloadAndStop), all of them when the window closes. A
+    // draw shows its pictures at the next frame, so the run of draws of one press (Default: up to five) loads
+    // only the last one's.
     public class SrpWeaponPreview extends Sprite
     {
         public static const HIP:int = 0;
@@ -73,11 +76,13 @@ package
         private static const PAD:int = 61;
 
         private var pane:Sprite = new Sprite();
-        // The world shown (the capture's, or the scope's closer one), loaded while shown.
-        private var world:Loader;
-        private var worldClass:Class;
-        // The gun's layers loaded, by class.
-        private var made:Dictionary = new Dictionary();
+        // The pictures shown (Loaders), by class.
+        private var pictures:Dictionary = new Dictionary();
+        // The pictures' movies decoded while the window is open, by class.
+        private var movies:Dictionary = new Dictionary();
+        // What the next frame shows: [class, width, height, scale, alpha] each, bottom first (the world
+        // first); null once shown.
+        private var next:Array;
         private var view:int = IRON;
         // The pane's edge: its bounds are the preview's (the pictures past it are masked).
         public var frame:Shape = new Shape();
@@ -162,21 +167,12 @@ package
                     }
                 }
             }
-            if (worldClass != Picture)
-            {
-                if (world != null)
-                {
-                    letGo(world);
-                }
-                world = loaded(Picture);
-                worldClass = Picture;
-                pane.addChildAt(world, 0);
-            }
+            next = [];
             for each (var size:Array in WORLD_SIZES)
             {
                 if (size[0] == Picture)
                 {
-                    place(world, size[1], size[2], scaleOf(worldFov, worldAt));
+                    next.push([Picture, size[1], size[2], scaleOf(worldFov, worldAt), 1]);
                 }
             }
             drawn.push({held: worldAt, made: worldFov, scale: scaleOf(worldFov, worldAt), alpha: 1});
@@ -212,66 +208,68 @@ package
                     }
                 }
             }
-            show(wanted, made, held);
+            var scale:Number = scaleOf(made, held);
+            for each (var w:Array in wanted)
+            {
+                next.push([w[0], LAYER_WIDTH, LAYER_HEIGHT, scale, w[1]]);
+                drawn.push({held: held, made: made, scale: scale, alpha: w[1]});
+            }
+            addEventListener(Event.ENTER_FRAME, show);
         }
 
-        // The layers `wanted` ([class, alpha], bottom first) shown, every other one let go.
-        private function show(wanted:Array, made:Number, held:Number):void
+        // The pictures of the last draw shown, every other one let go.
+        private function show(event:Event):void
         {
+            removeEventListener(Event.ENTER_FRAME, show);
             var keep:Dictionary = new Dictionary();
-            for each (var w:Array in wanted)
+            for each (var w:Array in next)
             {
                 keep[w[0]] = true;
             }
-            for each (var key:Object in made_())
+            letGoAll(keep);
+            for each (w in next)
             {
-                if (!keep[key])
+                var picture:Loader = pictures[w[0]];
+                if (picture == null)
                 {
-                    letGo(this.made[key]);
-                    delete this.made[key];
+                    picture = new Loader();
+                    picture.loadBytes(movie(w[0]));
+                    pictures[w[0]] = picture;
                 }
+                pane.addChild(picture);
+                place(picture, w[1], w[2], w[3]);
+                picture.alpha = w[4];
             }
-            var scale:Number = scaleOf(made, held);
-            for each (w in wanted)
-            {
-                var layer:Loader = this.made[w[0]];
-                if (layer == null)
-                {
-                    layer = loaded(w[0]);
-                    this.made[w[0]] = layer;
-                }
-                pane.addChild(layer);
-                place(layer, LAYER_WIDTH, LAYER_HEIGHT, scale);
-                layer.alpha = w[1];
-                drawn.push({held: held, made: made, scale: scale, alpha: w[1]});
-            }
+            next = null;
         }
 
         // Every picture let go (the window closed): the next draw loads what it shows again.
         public function release():void
         {
-            for each (var key:Object in made_())
-            {
-                letGo(made[key]);
-                delete made[key];
-            }
-            if (world != null)
-            {
-                letGo(world);
-                world = null;
-                worldClass = null;
-            }
+            removeEventListener(Event.ENTER_FRAME, show);
+            next = null;
+            letGoAll(new Dictionary());
+            movies = new Dictionary();
         }
 
-        // The layers loaded (a copy of the keys, so they can be let go while walked).
-        private function made_():Array
+        // Every picture not in `keep` taken out of the pane, its movie unloaded (its decoded pixels freed; one
+        // still loading is not loaded).
+        private function letGoAll(keep:Dictionary):void
         {
             var keys:Array = [];
-            for (var key:Object in made)
+            for (var key:Object in pictures)
             {
                 keys.push(key);
             }
-            return keys;
+            for each (key in keys)
+            {
+                if (!keep[key])
+                {
+                    pane.removeChild(pictures[key]);
+                    pictures[key].unloadAndStop();
+                    delete pictures[key];
+                }
+            }
         }
 
         private static function within(value:Number, least:Number, most:Number, otherwise:Number):Number
@@ -288,17 +286,19 @@ package
             picture.y = (HEIGHT - height * fit) / 2;
         }
 
-        // The picture of `Picture`, decoding: it shows once decoded.
-        private static function loaded(Picture:Class):Loader
+        // The movie of `Picture`, decoded once while the window is open.
+        private function movie(Picture:Class):ByteArray
         {
-            var loader:Loader = new Loader();
-            loader.loadBytes(movie(Object(Picture).MOVIE));
-            return loader;
+            if (movies[Picture] == null)
+            {
+                movies[Picture] = decoded(Object(Picture).MOVIE);
+            }
+            return movies[Picture];
         }
 
         // The bytes of base64 `text` (a picture's MOVIE). Written into a ByteArray first (natively) and
         // read from it: a String's characters are slow to index in Scaleform.
-        private static function movie(text:String):ByteArray
+        private static function decoded(text:String):ByteArray
         {
             var from:ByteArray = new ByteArray();
             from.writeUTFBytes(text);
@@ -327,13 +327,6 @@ package
                 }
             }
             return to;
-        }
-
-        // A picture taken out of the pane, its movie unloaded (its decoded pixels freed).
-        private function letGo(picture:Loader):void
-        {
-            pane.removeChild(picture);
-            picture.unloadAndStop();
         }
     }
 }
