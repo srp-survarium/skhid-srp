@@ -171,6 +171,10 @@ pub(super) fn world(
             for (at, judged) in &exits.shut {
                 eprintln!("  grid cache: pocket shut by the flights at {at:?}: exits {judged:?}");
             }
+            eprintln!("  grid cache: window leads judged {} trimmed {}", stats.windows.judged, stats.windows.trimmed);
+            for (from, to, press, before, after) in &stats.windows.trimmed_links {
+                eprintln!("  grid cache: window trimmed: {from:?} -> {to:?} {press:?} mask {before:#06x} -> {after:#06x}");
+            }
             for (from, to, press, bits) in &narrow.cut_links {
                 eprintln!("  grid cache: narrow jump cut: {from:?} -> {to:?} {press:?} mask {bits:#06x}");
             }

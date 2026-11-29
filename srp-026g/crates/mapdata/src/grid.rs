@@ -456,6 +456,11 @@ pub struct Body {
     /// the exe, 5 cm either way none; the bots spent 28 tries on its six links and pressed none). A build input: in the key when
     /// set.
     pub jump_window_cut: bool,
+    /// [window leads] Whether each flown jump link's lead window is kept to the leads that land: the leads between its press and
+    /// each landing lead neighbour flown every [`narrow::WINDOW_SCAN_M`], a neighbour cleared from the mask at the first that does
+    /// not land ([`WalkGrid::trim_window`]). Off: a neighbour 0.1 m out that lands makes the window reach it (level_03's twins:
+    /// slow=4 stored 0.00..0.20, the exe misses at 0.18). A build input: in the key when set.
+    pub window_leads_flown: bool,
 }
 
 /// How the floors a body's radius from walls are taken away.
@@ -555,6 +560,7 @@ impl Body {
             walk_gait: false,
             exits_flown: false,
             jump_window_cut: false,
+            window_leads_flown: false,
         }
     }
 }
@@ -678,6 +684,7 @@ impl Default for Body {
             walk_gait: false,
             exits_flown: false,
             jump_window_cut: false,
+            window_leads_flown: false,
         }
     }
 }
@@ -1684,6 +1691,8 @@ pub struct BuildStats {
     pub share0: share0::Share0Stats,
     /// [bot traps, ledge line-up] The low risers judged ([`Body::walk_gait`]).
     pub walk_gait: walk_gait::WalkGaitStats,
+    /// [window leads] The flown jump presses' windows trimmed to the leads that land ([`Body::window_leads_flown`]).
+    pub windows: narrow::WindowStats,
     /// [nav-pocket (b)] The narrow jump links flown again ([`Body::jump_window_cut`]).
     pub narrow: narrow::NarrowStats,
     /// [nav-pocket (a)] The pocket exits flown ([`Body::exits_flown`]).
@@ -2208,6 +2217,11 @@ impl WalkGrid {
             stats.share0 = grid.drop_unlanded_share0(&mut wide, world, &s);
         }
         clock.lap("share-0 drop");
+        // [window leads] Each flown jump press's window kept to the leads that land, before the narrow links are judged by it.
+        if let Some(world) = world.filter(|_| gaps && body.window_leads_flown && !wide.off.is_empty()) {
+            stats.windows = grid.trim_windows(&mut wide, world, &s);
+        }
+        clock.lap("window leads");
         // [nav-pocket (b)] The jump links whose press lands at its exact point only, flown again: taught a usable press, or cut.
         if let Some(world) = world.filter(|_| gaps && body.jump_window_cut && !wide.off.is_empty()) {
             stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s);

@@ -222,6 +222,21 @@ fn narrow_census() {
                 );
             }
         }
+        // [window leads] The windows trimmed to the leads that land (`SRP_NARROW_WINDOWS`), before the narrow links' rule.
+        if std::env::var("SRP_NARROW_WINDOWS").is_ok() {
+            let started = std::time::Instant::now();
+            let windows = grid.window_census(&world, &s);
+            let trimmed: Vec<_> = windows.iter().filter(|(_, t)| t.is_some()).collect();
+            println!("census {project}: windows judged {} trimmed {} [{:.0} s]", windows.len(), trimmed.len(), started.elapsed().as_secs_f32());
+            for (l, t) in &trimmed {
+                let (a, b) = (grid.position(l.from), grid.position(l.to));
+                let after = t.and_then(|t| t.mask()).map_or(0, |m| m.bits());
+                println!(
+                    "census {project}:   window ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}) {:?} {:?} mask {:#06x} -> {after:#06x}",
+                    a.x, a.y, a.z, b.x, b.y, b.z, l.kind, l.press, l.share.mask().map_or(0, |m| m.bits())
+                );
+            }
+        }
         let started = std::time::Instant::now();
         let links = grid.narrow_census(&world, &s);
         let judged: Vec<_> = links.iter().filter(|(_, v)| v.is_some()).collect();

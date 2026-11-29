@@ -346,6 +346,14 @@ pub struct GridTuning {
     /// 1 press of 41 lands in the exe's tick, 5 cm either way none; the bots spent 28 tries on its six links and pressed none.
     /// A grid is the map's (see `gap_links`).
     pub jump_window_cut: bool,
+    /// [window leads] Whether the maps' walk grids keep each flown jump link's lead window to the leads that land: the leads
+    /// between its press and each landing lead neighbour flown every 2 cm, a neighbour cleared at the first that does not land
+    /// (`mapdata::Body::window_leads_flown`). Off: the window reaches a landing neighbour whatever lands between; owner-14's exe
+    /// runs of 2026-11-29 (PR #2864's bench) found stored windows with leads the exe misses: level_03's twins (slow=4 stored
+    /// 0.00..0.20 misses at 0.18; slow=1 stored 0.30..0.60 misses at 0.60), Vector Laboratory's 2.05 m link (slow=3 stored
+    /// -0.10..0.30 misses at 0.00 and 0.30). Client-proven: ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's
+    /// (see `gap_links`).
+    pub window_leads_flown: bool,
 }
 
 /// [A333] How near a wall the client's body stands, metres: its standing cylinder's radius 0.38 (the stand capsule's 0.76 m
@@ -406,6 +414,7 @@ impl Default for GridTuning {
             walker_shapes: true,
             exits_flown: true,
             jump_window_cut: false,
+            window_leads_flown: true,
         }
     }
 }
@@ -471,6 +480,7 @@ impl GridTuning {
             walk_gait: self.walk_gait,
             exits_flown: self.exits_flown,
             jump_window_cut: self.jump_window_cut,
+            window_leads_flown: self.window_leads_flown,
             ..body
         }
     }

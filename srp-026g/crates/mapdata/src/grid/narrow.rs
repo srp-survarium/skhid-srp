@@ -96,6 +96,28 @@ pub struct NarrowStats {
 /// neighbours on the floor it rests on ([`WalkGrid::own_top`]).
 pub const RETARGET_M: f32 = 2.0;
 
+/// [window leads] The step the leads between a press and its landing lead neighbours are flown at, m ([`WalkGrid::trim_window`]):
+/// the exe misses a stored window's lead 2 cm inside its end (level_03's twin at 0.18 of 0.00..0.20, owner-14 2026-11-29).
+pub const WINDOW_SCAN_M: f32 = 0.02;
+
+/// The leads strictly between `from` and `to` (m of extra lead, either sign) every [`WINDOW_SCAN_M`].
+fn scan_leads(from: f32, to: f32) -> impl Iterator<Item = f32> {
+    let n = ((to - from).abs() / WINDOW_SCAN_M).round() as i32;
+    let step = (to - from).signum() * WINDOW_SCAN_M;
+    (1..n).map(move |k| from + step * k as f32)
+}
+
+/// What the window pass did ([`super::BuildStats::windows`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WindowStats {
+    /// Flown jump presses whose own flight lands …
+    pub judged: usize,
+    /// … of them with a lead window trimmed: a lead between the press and a landing neighbour does not land.
+    pub trimmed: usize,
+    /// The trimmed links (take-off, landing, press, the mask's bits before and after), for the build's log.
+    pub trimmed_links: Vec<(Vec3, Vec3, Takeoff, u16, u16)>,
+}
+
 /// What the pocket exits' pass did ([`super::BuildStats::exits`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ExitStats {
@@ -259,6 +281,13 @@ impl WalkGrid {
         self.exit_pass(&|e: &PocketExit| e.reach == super::ExitReach::Takes, Some((world, s))).0
     }
 
+    /// [census] The window pass on a grid read back: its off links' trimmed shares ([`Self::trim_window`]), in order. Changes
+    /// nothing.
+    pub fn window_census(&self, world: &Collision, s: &Settings) -> Vec<(OffLink, Option<gap::Share>)> {
+        let trimmed = super::controlled::parallel(&self.off, |l| self.trim_window(l, world, s));
+        self.off.iter().copied().zip(trimmed).collect()
+    }
+
     /// [census] (b) on a grid read back: its off links judged ([`Self::judge_narrow`]), in order. Changes nothing.
     pub fn narrow_census(&self, world: &Collision, s: &Settings) -> Vec<(OffLink, Option<Pressed>)> {
         let verdicts = super::controlled::parallel(&self.off, |l| self.judge_narrow(l, world, s));
@@ -312,6 +341,83 @@ impl WalkGrid {
             self.own_top(l.to, g) || (self.height[g as usize] >= b.y - self.body.step && self.position(g).distance_xz(b) <= RETARGET_M)
         };
         Some(self.usable_press(world, s, l.from, l.to, l.press_way(a, b), &aims, &top))
+    }
+
+    /// [window leads] The gait and lead of a stored jump press, None for a press with no lead row (a walk-off, a release, a climb).
+    fn press_kind(press: Takeoff) -> Option<(Kind, f32)> {
+        match press {
+            Takeoff::Press(lead) => Some((Kind::Walk, lead.metres())),
+            Takeoff::Slow { lead, steps } => Some((Kind::Slow(steps), lead.metres())),
+            Takeoff::Sprint(lead) => Some((Kind::Sprint, lead.metres())),
+            Takeoff::SprintHeld(lead) => Some((Kind::SprintHeld, lead.metres())),
+            Takeoff::WalkOff | Takeoff::WalkOffCrouched | Takeoff::Climb | Takeoff::Release { .. } => None,
+        }
+    }
+
+    /// [window leads] Whether the link `l`'s stored press, moved `extra` m earlier (negative: later) on its aimed line, lands: every
+    /// flight (every sprint variant) comes to rest on `l`'s own top ([`Self::narrow_rest`], [`Self::own_top`]). False where the
+    /// press point is over a floor only a crouched body fits or the run-up does not fit (no flight: no press there).
+    fn lead_lands(&self, l: &OffLink, kind: Kind, lead: f32, extra: f32, world: &Collision, s: &Settings) -> bool {
+        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
+        let (a, b) = (self.position(l.from), self.position(l.to));
+        let way = l.press_way(a, b);
+        let n = jump::Neighbour { lead: extra, side: l.aim.side_m(), turn: l.aim.turn_rad(), dy: 0.0, fastest: false };
+        let at = jump::press_point(a, way, lead, n);
+        if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
+            return false;
+        }
+        let onto = |g: NodeId| self.own_top(l.to, g);
+        crate::motion::flights::press_flights(world, s, a, way, kind, lead, n, kits, self.fall_ground())
+            .is_some_and(|fl| !fl.is_empty() && fl.iter().all(|st| self.narrow_rest(st, &onto).is_some()))
+    }
+
+    /// [window leads] The link `l`'s share with its lead window trimmed to the leads that land ([`Body::window_leads_flown`]):
+    /// between the press and each landing lead neighbour ([`jump::NEIGHBOUR_LEADS_M`], 0.1 and 0.2 m either way) the leads every
+    /// [`WINDOW_SCAN_M`] are flown, and at the first that does not land that neighbour and the ones past it are cleared from the
+    /// mask. None when nothing changes (no lead row, no landing lead neighbour, or every lead between lands). The level_03 twins
+    /// (8.47, 1.96, -25.29) -> (7.97, 3.81, -25.04): slow=4 stored 0.00..0.20, the exe misses at 0.18 (owner-14, 2026-11-29).
+    ///
+    /// [`Body::window_leads_flown`]: super::Body::window_leads_flown
+    pub fn trim_window(&self, l: &OffLink, world: &Collision, s: &Settings) -> Option<gap::Share> {
+        let (kind, lead) = Self::press_kind(l.press)?;
+        let mask = l.share.mask().filter(|m| m.lands(0))?;
+        let leads = jump::NEIGHBOUR_LEADS_M;
+        let mut bits = mask.bits();
+        // Each side: the neighbours 0.1 then 0.2 m out (bit indices), scanned from the press outward.
+        for side in [[3usize, 4], [2, 1]] {
+            let mut reach = 0.0f32;
+            for (k, &i) in side.iter().enumerate() {
+                if bits & (1 << i) == 0 {
+                    // A neighbour that does not land ends the run: the ones past it are no part of the window.
+                    side[k..].iter().for_each(|&j| bits &= !(1 << j));
+                    break;
+                }
+                let target = leads[i - 1];
+                let ok = scan_leads(reach, target).all(|extra| self.lead_lands(l, kind, lead, extra, world, s));
+                if !ok {
+                    side[k..].iter().for_each(|&j| bits &= !(1 << j));
+                    break;
+                }
+                reach = target;
+            }
+        }
+        (bits != mask.bits()).then(|| gap::Share::of_mask(Mask::of_bits(bits).expect("bits of the neighbourhood")))
+    }
+
+    /// [window leads] The pass over `wide`'s off links ([`Self::trim_window`]): each flown jump press's window kept to the leads
+    /// that land.
+    pub(super) fn trim_windows(&self, wide: &mut Wide, world: &Collision, s: &Settings) -> WindowStats {
+        let trimmed = super::controlled::parallel(&wide.off, |l| self.trim_window(l, world, s));
+        let mut stats = WindowStats::default();
+        for (l, share) in wide.off.iter_mut().zip(trimmed) {
+            stats.judged += usize::from(Self::press_kind(l.press).is_some() && l.share.mask().is_some_and(|m| m.lands(0)));
+            if let Some(share) = share {
+                stats.trimmed += 1;
+                stats.trimmed_links.push((self.position(l.from), self.position(l.to), l.press, l.share.mask().map_or(0, Mask::bits), share.mask().map_or(0, Mask::bits)));
+                l.share = share;
+            }
+        }
+        stats
     }
 
     /// (b) The pass over `wide`'s off links ([`Self::judge_narrow`]): a narrow link given its usable press, or cut.
@@ -382,6 +488,15 @@ mod tests {
         assert!((w.lead_m.1 - w.lead_m.0 - WINDOW_MIN_M).abs() < 1e-4, "{w:?}");
     }
 
+    /// The leads a window is scanned at: strictly between its two ends, every 2 cm, either way.
+    #[test]
+    fn a_window_is_scanned_every_two_centimetres_between_its_ends() {
+        let near = |v: Vec<f32>, want: &[f32]| v.len() == want.len() && v.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-5);
+        assert!(near(scan_leads(0.0, 0.1).collect(), &[0.02, 0.04, 0.06, 0.08]));
+        assert!(near(scan_leads(0.1, 0.2).collect(), &[0.12, 0.14, 0.16, 0.18]));
+        assert!(near(scan_leads(0.0, -0.1).collect(), &[-0.02, -0.04, -0.06, -0.08]));
+    }
+
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
         tris.push(Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope });
         tris.push(Triangle { v: [a, c, d], walker: WalkerBehaviour::BySlope });
@@ -424,5 +539,12 @@ mod tests {
         assert!(matches!(grid.judge_narrow(&past, &world, &s), Some(Pressed::Narrow | Pressed::NoPress)));
         assert_eq!(grid.judge_narrow(&OffLink { share: Share::landed(0), ..knife }, &world, &s), None);
         assert_eq!(grid.judge_narrow(&OffLink { press: Takeoff::WalkOff, ..knife }, &world, &s), None);
+        // [window leads] A press with no landing lead neighbour and a walk-off have nothing to trim; a trimmed window still
+        // holds its press.
+        assert_eq!(grid.trim_window(&knife, &world, &s), None);
+        assert_eq!(grid.trim_window(&OffLink { press: Takeoff::WalkOff, ..made }, &world, &s), None);
+        if let Some(share) = grid.trim_window(&made, &world, &s) {
+            assert!(share.mask().is_some_and(|m| m.lands(0) && m.bits() & !made.share.mask().unwrap().bits() == 0), "{share:?}");
+        }
     }
 }
