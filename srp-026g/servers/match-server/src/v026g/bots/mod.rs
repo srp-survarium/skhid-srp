@@ -3046,6 +3046,18 @@ impl Bots {
             "{}sweep casts skipped under a kept contact at fraction 0 since the last match end (every sweep on this server, grid builds too): triangles {tri_skips}, primitives {prim_skips}",
             nav_log::PREFIX
         ));
+        // [fine any] The plays' fine-spot checks that stopped at their first spot.
+        let [cut, hold, peek] = plays::goals::fine_any::take();
+        lines.push(format!(
+            "{}fine-spot checks stopped at their first spot since the last match end (every match on this server): Cut {} ({} found one), HoldExit {} ({}), Crossfire peek spots {} ({})",
+            nav_log::PREFIX,
+            cut.0,
+            cut.1,
+            hold.0,
+            hold.1,
+            peek.0,
+            peek.1
+        ));
         // [lip fixpoint] The lip guard's stop forecasts ended at their body's fixpoint, and the steps skipped.
         let (fixpoints, skipped) = body::lip_fixpoint::take();
         lines.push(format!(
