@@ -2352,6 +2352,10 @@ pub(crate) fn real_bot_cost() {
                         per_s((ahead - carrier_before.1) as f64 / 1e3),
                     );
                 }
+                // [map tables] The walk cache's and the walk-up sets' trace.
+                if let Some(tactics) = bots.tactics.as_ref() {
+                    eprintln!("  {}", tactics.map_tables_line());
+                }
             }
             if bench_settings().flag("SRP_BENCH_WHY") {
                 let tactics = bots.tactics.as_ref().unwrap();

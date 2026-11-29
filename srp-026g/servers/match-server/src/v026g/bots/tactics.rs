@@ -264,6 +264,9 @@ pub struct Tactics {
     /// [`Self::walk_up_set`]'s sets, the latest [`WALK_UP_KEPT`]: they depend
     /// on the map alone and the point asked.
     walk_ups: std::sync::Mutex<Vec<(WalkUpKey, Arc<WalkUp>)>>,
+    /// [map tables] What the walk cache and the walk-up sets did (TEST ONLY: the bench's line).
+    #[cfg(test)]
+    map_tables_trace: std::sync::Mutex<MapTablesTrace>,
     /// [bot CPU] The strongly connected parts of the floors no zone always on shuts ([`NeverOpenParts`]), by which zones are
     /// always on.
     never_open: std::sync::Mutex<Option<(Vec<bool>, Arc<NeverOpenParts>)>>,
@@ -929,6 +932,26 @@ impl WalkCache {
             }
         }
     }
+}
+
+/// [map tables] How many goals and anchors the trace lists.
+#[cfg(test)]
+const TRACED: usize = 16;
+
+/// [map tables] What the walk cache and the walk-up sets did ([`Tactics::map_tables_line`]; TEST ONLY).
+#[cfg(test)]
+#[derive(Default)]
+struct MapTablesTrace {
+    walk_goals: Vec<u32>,
+    walk_remade: u64,
+    walk_missed: Vec<u32>,
+    walk_cpu_ns: u64,
+    up_made: u64,
+    up_hits: u64,
+    up_evicted: u64,
+    up_remade: u64,
+    up_keys: Vec<WalkUpKey>,
+    up_floors: u64,
 }
 
 /// What the walk cache has done: hits and misses, goals kept now, and the
@@ -1597,6 +1620,8 @@ impl Tactics {
             walks: Default::default(),
             spot_lists: Default::default(),
             walk_ups: Default::default(),
+            #[cfg(test)]
+            map_tables_trace: Default::default(),
             never_open: Default::default(),
             soft_noways: Default::default(),
             reached: Default::default(),
@@ -1783,6 +1808,48 @@ impl Tactics {
         }
     }
 
+    /// [map tables] The walk cache's and the walk-up sets' trace (TEST ONLY: the bench's line): the goals missed, made again
+    /// after their eviction, their Dijkstras' thread CPU, the first goals missed (a floor of the goal region); the walk-up
+    /// sets made, served, evicted, made again after their eviction, floors grown, distinct keys and the first anchors.
+    #[cfg(test)]
+    pub fn map_tables_line(&self) -> String {
+        let t = self.map_tables_trace.lock().unwrap_or_else(|e| e.into_inner());
+        let grid = &self.world.grid;
+        let regions = &self.base.regions;
+        let goals: Vec<String> = t
+            .walk_missed
+            .iter()
+            .map(|&g| {
+                (0..grid.len() as NodeId)
+                    .find(|&n| regions.of(n) == g)
+                    .map_or("?".to_owned(), |n| super::nav_log::at(grid.position(n)))
+            })
+            .collect();
+        let anchors: Vec<String> = t
+            .up_keys
+            .iter()
+            .take(TRACED)
+            .map(|k| {
+                let at = Vec3::new(f32::from_bits(k[0]), f32::from_bits(k[1]), f32::from_bits(k[2]));
+                format!("{} r {:.1}", super::nav_log::at(at), f32::from_bits(k[3]))
+            })
+            .collect();
+        format!(
+            "map tables: walk goals {} distinct, {} made again after their eviction, {:.1} ms of the thread's CPU; first goals missed [{}]; walk-up sets made {}, served {}, evicted {}, made again {} ({} distinct keys), {} floors grown; first anchors [{}]",
+            t.walk_goals.len(),
+            t.walk_remade,
+            t.walk_cpu_ns as f64 / 1e6,
+            goals.join("; "),
+            t.up_made,
+            t.up_hits,
+            t.up_evicted,
+            t.up_remade,
+            t.up_keys.len(),
+            t.up_floors,
+            anchors.join("; ")
+        )
+    }
+
     /// What the walk cache has done so far.
     pub fn walk_stats(&self) -> WalkStats {
         let cache = self
@@ -1819,8 +1886,26 @@ impl Tactics {
             known
         };
         // Worked out with nothing locked, then kept.
+        #[cfg(test)]
+        let cpu_from = known.is_none().then(|| {
+            let mut t = self.map_tables_trace.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if t.walk_missed.len() < TRACED && !t.walk_missed.contains(&goal) {
+                t.walk_missed.push(goal);
+            }
+            if t.walk_goals.contains(&goal) {
+                t.walk_remade += 1;
+            } else {
+                t.walk_goals.push(goal);
+            }
+            super::cpu_time::thread()
+        });
         let walks = known.unwrap_or_else(|| {
             let made = Arc::new(region_walks_to(regions, goal));
+            #[cfg(test)]
+            if let Some(from) = cpu_from {
+                let mut t = self.map_tables_trace.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                t.walk_cpu_ns += super::cpu_time::thread().saturating_sub(from).as_nanos() as u64;
+            }
             let mut cache = self
                 .walks
                 .lock()
@@ -4159,9 +4244,26 @@ impl Tactics {
         let key = [around.x.to_bits(), around.y.to_bits(), around.z.to_bits(), radius.to_bits()];
         let mut kept = self.walk_ups.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, set)) = kept.iter().find(|(k, _)| *k == key) {
+            #[cfg(test)]
+            {
+                self.map_tables_trace.lock().unwrap_or_else(|e| e.into_inner()).up_hits += 1;
+            }
             return set.clone();
         }
         let set = Arc::new(self.walk_up_start(around, radius));
+        #[cfg(test)]
+        {
+            let mut t = self.map_tables_trace.lock().unwrap_or_else(|e| e.into_inner());
+            t.up_made += 1;
+            if t.up_keys.contains(&key) {
+                t.up_remade += 1;
+            } else {
+                t.up_keys.push(key);
+            }
+            if kept.len() >= WALK_UP_KEPT {
+                t.up_evicted += 1;
+            }
+        }
         if kept.len() >= WALK_UP_KEPT {
             kept.remove(0);
         }
@@ -4220,6 +4322,10 @@ impl Tactics {
                     seen.insert(v);
                     queue.push(v);
                 }
+            }
+            #[cfg(test)]
+            {
+                self.map_tables_trace.lock().unwrap_or_else(|e| e.into_inner()).up_floors += 1;
             }
             if until.is_some_and(|node| seen.contains(node)) {
                 return true;
