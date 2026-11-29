@@ -459,6 +459,12 @@ pub enum Reason {
         ammo: u8,
         count: u8,
     },
+    /// Two sections of a world say different things of `place`
+    /// (`world::relations`).
+    Relation {
+        what: &'static str,
+        place: u8,
+    },
     /// A field of a player's state holds a value its writer never
     /// produces (`world::PlayerState` and the views it hands out).
     TailField {
@@ -902,6 +908,7 @@ impl fmt::Display for Reason {
                     "a weapon's current ammo id {ammo}, past its {count} ammo"
                 )
             }
+            Reason::Relation { what, place } => write!(f, "{what} (place {place})"),
             Reason::TailField { at, field, value } => {
                 write!(f, "{field} at {at} is {value:#x}, no value its writer saves")
             }
