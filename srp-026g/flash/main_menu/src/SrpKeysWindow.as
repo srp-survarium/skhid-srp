@@ -61,7 +61,9 @@ package
     // the mouse's) are faded while it waits, and one pressed anyway is edged red (the table's R line). A
     // second press of the waiting row takes its key (srp_unbind_hold), Esc ends the wait. A key that is
     // another hold's is asked about first (the table's C line, the menu's own question box) and moved on
-    // a yes (srp_move_hold). A key shows its hold's action under its own, past a dashed line. A hold is
+    // a yes (srp_move_hold). A key shows its hold's action under its own, past a dashed line. A row with
+    // no key of its own whose hold has one is drawn dimmed (the owner, 2026-11-29: "grey out item 6
+    // considering (hold) was used"): bound by its hold, not unbound; a press still asks for its key. A hold is
     // set at once and kept in user.cfg by the exe: Apply and Cancel are the stock rows' alone.
     public class SrpKeysWindow extends Sprite
     {
@@ -139,6 +141,8 @@ package
         private static const HOLD_INK:uint = 0x9FA6AC;
         private static const HOLD_INDENT:Number = 10;
         private static const REFUSED:uint = 0xD0453A;
+        // A row with no key of its own whose hold has one: dimmed, as a key the binder does not name.
+        private static const HELD_ONLY:Number = 0.45;
 
         // The tab's button that opens the window.
         public var button:SetingsButton;
@@ -1024,7 +1028,7 @@ package
             }
             for each (var view:Object in rowViews)
             {
-                view.sprite.alpha = kind == -1 || view.kind == kind ? 1 : FADED;
+                view.sprite.alpha = kind == -1 || view.kind == kind ? view.strength : FADED;
             }
             for (var k:int = 0; k < chips.numChildren; k++)
             {
@@ -1082,7 +1086,12 @@ package
             sprite.mouseChildren = false;
             sprite.x = Math.round(x);
             sprite.y = Math.round(y);
-            var view:Object = {row: row, sprite: sprite, kind: kindOf(row.action_id), width: width};
+            // (its own row dimmed while the action has no key of its own and its hold has one)
+            var heldOnly:Boolean = !row.hold && (row.key == null || row.key == "") && holdKeys[row.action_id] != null
+                && holdKeys[row.action_id] != "";
+            var view:Object = {row: row, sprite: sprite, kind: kindOf(row.action_id), width: width,
+                strength: heldOnly ? HELD_ONLY : 1};
+            sprite.alpha = view.strength;
             var field:TextField = text(12, row.hold ? HOLD_INK : INK, true);
             field.text = label(row);
             field.x = row.hold ? HOLD_INDENT : 0;

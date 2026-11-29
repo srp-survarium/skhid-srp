@@ -39,3 +39,9 @@ handler = "on_menu_key"
 site = "options.deactivate"
 handler = "on_menu_close"
 order = 2
+
+# the match hud's quick cell's key label: a quick key that is a key's hold
+# alone shows that key
+[[hook]]
+site = "hud.cell_key"
+handler = "on_cell_key"

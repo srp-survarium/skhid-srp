@@ -6,25 +6,51 @@
 //! `{HIDE_INTERFACE}`) is the key bound to that action, named as the game's
 //! Settings name it ("E", "LMB", "Leertaste"), and an action without a key is
 //! `st_srp_key_unbound` ("unbound" in the player's language). Any other name
-//! is nothing, as before.
+//! is nothing, as before. An action with no key of its own that is a key's
+//! hold (patch 258) is `st_srp_key_hold` with that key ("Hold G"; the owner,
+//! 2026-11-29: "unbound is actually bound to hold").
 //!
 //! A movie is handed its texts once (the hud at each match's start, the lobby
 //! once loaded), so a key rebound in the Settings left the old key in them
 //! until the next match. Each scene keeps the bindings its texts were made
-//! with; a frame of it that finds other bindings has the game make its texts
-//! again (vostok::key_text). Only text: nothing a match computes.
+//! with, the holds among them; a frame of it that finds other bindings has
+//! the game make its texts again (vostok::key_text). Only text: nothing a
+//! match computes.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
-use crate::vostok::key_text::{Binding, BindingsStamp, LobbyFrame, Placeholder, hud_texts_at};
-use crate::vostok::{Context, Flow, GameCell, GameWorldUi, KeyPromptsOnPlaceholderExit, NoExit};
+use crate::hold_keys::{self, Holds};
+use crate::vostok::key_text::{Binding, BindingsStamp, LobbyFrame, Placeholder, TEXT_ROOM, hud_texts_at};
+use crate::vostok::{Context, Flow, GameCell, GameWorldUi, KeyPromptsOnPlaceholderExit, NoExit, Thread};
 
 /// What an action with no key is called.
 const UNBOUND: &CStr = c"st_srp_key_unbound";
 
-/// The movie a scene handed its texts to (its id) and the bindings they were made with.
-type Told = (usize, BindingsStamp);
+/// What an action that is a key's hold alone is called: its `%s` the key ("Hold %s").
+const HELD: &CStr = c"st_srp_key_hold";
+
+/// The movie a scene handed its texts to (its id) and the bindings they were made with: the
+/// binder's and the holds'.
+type Told = (usize, (BindingsStamp, Holds));
+
+/// The bindings a scene's texts are made with now: the binder's with the holds'.
+fn with_holds(thread: &Thread, told: Option<(usize, BindingsStamp)>) -> Option<Told> {
+    told.map(|(movie, stamp)| (movie, (stamp, hold_keys::holds(thread))))
+}
+
+/// `template` with its `%s` the key's text (the key's text alone for a template without one),
+/// into `out`: what fits; its length.
+fn held_text(template: &[u8], key: &[u8], out: &mut [u8; TEXT_ROOM]) -> usize {
+    let at = template.windows(2).position(|pair| pair == b"%s");
+    let (before, after) = at.map_or((&b""[..], &b""[..]), |at| (&template[..at], &template[at + 2..]));
+    let mut len = 0;
+    for &byte in before.iter().chain(key).chain(after).take(TEXT_ROOM - 1) {
+        out[len] = byte;
+        len += 1;
+    }
+    len
+}
 
 static HUD: GameCell<Option<Told>> = GameCell::new(None);
 static LOBBY: GameCell<Option<Told>> = GameCell::new(None);
@@ -49,22 +75,33 @@ fn texts_at_frame<S: PartialEq>(told: Option<(usize, S)>, now: Option<(usize, S)
     }
 }
 
-/// expand_text at a `{NAME}`: the action's key, "unbound", or (no action of that name) nothing.
+/// expand_text at a `{NAME}`: the action's key, the key it is the hold of ("Hold G"), "unbound",
+/// or (no action of that name) nothing.
 pub fn on_placeholder(ctx: &mut Context<'_>) -> Flow<KeyPromptsOnPlaceholderExit> {
     let Some(mut placeholder) = Placeholder::at(ctx) else { return Flow::Continue };
     let Some(binder) = placeholder.binder() else { return Flow::Continue };
-    let key = match binder.binding(placeholder.name()) {
+    match binder.binding(placeholder.name()) {
         None => return Flow::Continue,
-        Some(Binding::Bound(key)) => key.name,
-        Some(Binding::Unbound) => UNBOUND,
-    };
-    placeholder.becomes(key);
+        Some((_, Binding::Bound(key))) => placeholder.becomes(key.name),
+        Some((action, Binding::Unbound)) => {
+            match hold_keys::key_of(ctx.thread(), action).and_then(|key| binder.key(key.code())) {
+                Some(key) => {
+                    let (mut template, mut name, mut text) = ([0; TEXT_ROOM], [0; TEXT_ROOM], [0; TEXT_ROOM]);
+                    let template = placeholder.translate(HELD, &mut template);
+                    let name = placeholder.translate(key.name, &mut name);
+                    let len = held_text(template.to_bytes(), name.to_bytes(), &mut text);
+                    placeholder.becomes_text(&text[..len]);
+                }
+                None => placeholder.becomes(UNBOUND),
+            }
+        }
+    }
     Flow::Exit(KeyPromptsOnPlaceholderExit::Text)
 }
 
 /// The hud handed its texts: the bindings they are made with.
 pub fn on_hud_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let told = hud_texts_at(ctx);
+    let told = with_holds(ctx.thread(), hud_texts_at(ctx));
     HUD.set(ctx.thread(), told);
     Flow::Continue
 }
@@ -72,7 +109,8 @@ pub fn on_hud_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// A frame of a match: the hud's texts made again when the bindings changed.
 pub fn on_hud_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
-    if texts_at_frame(HUD.get(ctx.thread()), ui.texts_stamp()) == Texts::Remake {
+    let thread = ctx.thread();
+    if texts_at_frame(HUD.get(thread), with_holds(thread, ui.texts_stamp())) == Texts::Remake {
         ui.remake_texts();
     }
     Flow::Continue
@@ -80,7 +118,7 @@ pub fn on_hud_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The lobby handed its texts: the bindings they are made with.
 pub fn on_lobby_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let told = LobbyFrame::at_texts(ctx).and_then(|lobby| lobby.texts_stamp());
+    let told = with_holds(ctx.thread(), LobbyFrame::at_texts(ctx).and_then(|lobby| lobby.texts_stamp()));
     LOBBY.set(ctx.thread(), told);
     Flow::Continue
 }
@@ -88,7 +126,8 @@ pub fn on_lobby_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// A frame of the lobby: its texts made again when the bindings changed.
 pub fn on_lobby_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(lobby) = LobbyFrame::at_update(ctx) else { return Flow::Continue };
-    if texts_at_frame(LOBBY.get(ctx.thread()), lobby.texts_stamp()) == Texts::Remake {
+    let thread = ctx.thread();
+    if texts_at_frame(LOBBY.get(thread), with_holds(thread, lobby.texts_stamp())) == Texts::Remake {
         lobby.remake_texts();
     }
     Flow::Continue

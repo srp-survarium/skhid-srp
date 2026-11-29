@@ -5438,6 +5438,14 @@ by default.
 - **What does not change:** a key with no hold (the hook's first test fails: nothing is read but
   the table); the mask's bits and what a match computes; the binder (its bindings are the taps',
   untouched); replays (they play recorded masks).
+- **A hold alone is no "unbound"** (the owner, 2026-11-29): `game_world_ui::create_slot_value`
+  (0x239CC0) labels a quick cell with the key of binding 39h + cell (its first key 0x239DC3, else
+  its second 0x239DCF, else code 0), named by `keycode_to_ptr` at 0x239DDF from ECX at 0x239DDD.
+  `hud.cell_key`, a lohook at 0x239DB3 (`mov edx,[eax+5344h]`; EAX the game, EDI the cell), gives
+  a quick key with no key of its own its hold's key's code in ECX and leaves by `keyed`
+  (0x239DDD). Patch 212's expansion of a text's `{NAME}` (`key_prompts::on_placeholder`) makes an
+  action with no key that is a key's hold `st_srp_key_hold` with the key's text ("Hold G"), and the
+  stamp a scene's texts are compared by is the binder's bindings with the hold table.
 - **Limits:** keyboard keys only (a mouse button's events come through `on_mouse_key_action`
   0x23FF50); handlers before the player's (the game world's: Tab, the kit keys, patch 180's throw
   key on the death screen) see the key itself, at once.

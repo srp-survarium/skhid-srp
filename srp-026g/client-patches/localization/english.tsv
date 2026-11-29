@@ -4081,6 +4081,7 @@ st_srp_inventory_sell_duplicates	Sell duplicates
 st_srp_inventory_sell_duplicates_ask	Items to sell: %1$s
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Bindings
+st_srp_key_hold	Hold %s
 st_srp_key_unbound	unbound
 st_srp_keys_combat	Combat
 st_srp_keys_interface	Interface

@@ -46,11 +46,13 @@ use crate::item_hotkeys::{self, ItemKey};
 use crate::quick_keys;
 use crate::key_bindings::{parse_decimal, parse_pair};
 use crate::vostok::clock::RealTime;
+use crate::vostok::key_text::CellKey;
 use crate::vostok::language::ConsoleString;
 use crate::vostok::log::{self, Piece::*};
 use crate::vostok::settings::{ConsoleFloat, Menu, MenuKey, OptionsCall, SliderSteps, save_user_config};
 use crate::vostok::{
-    Action, ActionState, Context, Flow, HoldKeysOnKeyExit, HoldKeysOnMenuKeyExit, InputHandler, KeyAction, KeyboardAction,
+    Action, ActionState, Context, Flow, HoldKeysOnCellKeyExit, HoldKeysOnKeyExit, HoldKeysOnMenuKeyExit, InputHandler, KeyAction,
+    KeyboardAction,
     Lock, NoExit, Thread,
 };
 
@@ -750,6 +752,32 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         tell_hud(&handler, charge);
     }
     Flow::Continue
+}
+
+/// The hold table now: what a text's key names are made with (patch 212).
+pub fn holds(thread: &Thread) -> Holds {
+    KEYS.with(thread, |keys| keys.holds)
+}
+
+/// The key `action` is the hold of, when it is one's.
+pub fn key_of(thread: &Thread, action: Action) -> Option<Key> {
+    Hold::parse(action).and_then(|hold| holds(thread).key(hold))
+}
+
+/// The match hud's quick cell's key label (`hud.cell_key`): a quick key with
+/// no key of its own that is a key's hold is labelled with that key (the
+/// game writes a key's name there, and nothing for none).
+pub fn on_cell_key(ctx: &mut Context<'_>) -> Flow<HoldKeysOnCellKeyExit> {
+    let holds = holds(ctx.thread());
+    let Some(cell) = CellKey::at(ctx) else { return Flow::Continue };
+    let held = u8::try_from(cell.cell()).ok().and_then(QuickSlot::parse).and_then(|key| holds.key(Hold::Press(Press::Quick(key))));
+    match held {
+        Some(key) if !cell.bound() => {
+            cell.label(key.code());
+            Flow::Exit(HoldKeysOnCellKeyExit::Keyed)
+        }
+        _ => Flow::Continue,
+    }
 }
 
 /// The Bindings window's calls about the holds (`key_bindings.rs` answers

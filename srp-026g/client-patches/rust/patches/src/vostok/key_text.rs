@@ -27,8 +27,9 @@
 use core::ffi::CStr;
 use core::marker::PhantomData;
 
-use super::context::Context;
+use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::input::Action;
 use super::ui::{GameWorldUi, c_string, movie_of};
 use crate::raw;
 
@@ -45,6 +46,9 @@ const NAME_ROOM: usize = 0x108;
 
 /// An action's name or a key's: well under this.
 const NAME_LIMIT: usize = 0x80;
+
+/// expand_text's room for the text a name becomes (its frame's +118h to its end).
+pub const TEXT_ROOM: usize = 0x200;
 
 /// The bindings as they are: every binding's two keys' codes. Equal
 /// stamps, the same keys for every action.
@@ -96,9 +100,9 @@ impl<'t> KeyBinder<'t> {
         BindingsStamp(core::array::from_fn(|id| self.codes(id)))
     }
 
-    /// The binding of the action named `name`, ASCII case aside (a text's
-    /// `{USE}` is the action `use`); None when no action has that name.
-    pub fn binding(&self, name: &[u8]) -> Option<Binding<'t>> {
+    /// The action named `name`, ASCII case aside (a text's `{USE}` is the
+    /// action `use`), and its binding; None when no action has that name.
+    pub fn binding(&self, name: &[u8]) -> Option<(Action, Binding<'t>)> {
         let id = (0..BINDINGS).find(|&id| {
             // SAFETY: a binding of the live binder; its description a row of the action table
             // (patch 149's `actions`, static data), its name a C string there.
@@ -106,7 +110,57 @@ impl<'t> KeyBinder<'t> {
             row_name.is_some_and(|row_name| row_name.to_bytes().eq_ignore_ascii_case(name))
         })?;
         let code = self.codes(id).into_iter().flatten().next();
-        Some(code.and_then(key_named).map_or(Binding::Unbound, |name| Binding::Bound(BoundKey { name })))
+        let binding = code.and_then(key_named).map_or(Binding::Unbound, |name| Binding::Bound(BoundKey { name }));
+        Some((Action(id as u32), binding))
+    }
+
+    /// The key of this code, when the key names' table has one.
+    pub fn key(&self, code: u32) -> Option<BoundKey<'t>> {
+        key_named(code).map(|name| BoundKey { name })
+    }
+}
+
+/// quick_use_1's binding; quick_use_n's is the n - 1 after it (create_slot_value's 39h + cell).
+const QUICK_USE_1: usize = 0x39;
+
+/// The match hud's quick cell about to get its key label (`hud.cell_key`,
+/// create_slot_value 0x239DB3): the cell, and whether its quick key has a key
+/// of its own (the binding's first or second, which the game then names).
+pub struct CellKey<'c, 'm> {
+    ctx: &'c mut Context<'m>,
+    cell: u32,
+    bound: bool,
+}
+
+impl<'c, 'm> CellKey<'c, 'm> {
+    /// None for a cell past the six, or without the game's binder.
+    pub fn at(ctx: &'c mut Context<'m>) -> Option<CellKey<'c, 'm>> {
+        use raw::site::hud_cell_key as site;
+        // SAFETY: the context is this site's: EAX the hud's game, alive while the hud fills
+        // its cell on the game's thread, EDI the cell.
+        let (game, cell) = unsafe { (site::game(&*ctx)?, site::cell(&*ctx)) };
+        if cell >= 6 {
+            return None;
+        }
+        // SAFETY: the live game; its binder is made with it and freed with it.
+        let binder = unsafe { KeyBinder::of_game(game) }?;
+        let bound = binder.codes(QUICK_USE_1 + cell as usize).iter().any(Option::is_some);
+        Some(CellKey { ctx, cell, bound })
+    }
+
+    /// The cell: quick key 1's is 0.
+    pub fn cell(&self) -> u32 {
+        self.cell
+    }
+
+    pub fn bound(&self) -> bool {
+        self.bound
+    }
+
+    /// The cell is labelled with the key of `code` (the game names it, keycode_to_ptr). The
+    /// caller then leaves by the site's `keyed` exit.
+    pub fn label(self, code: u32) {
+        self.ctx.set_reg(Reg::Ecx, code);
     }
 }
 
@@ -155,6 +209,32 @@ impl<'c> Placeholder<'c> {
     pub fn binder(&self) -> Option<KeyBinder<'c>> {
         // SAFETY: the translator is in its game (+52A8h), alive while it translates.
         unsafe { KeyBinder::of_game(self.translator.game()?) }
+    }
+
+    /// A dictionary text of the running language into `out` (translate_text, the key itself
+    /// when the dictionary has none).
+    pub fn translate<'o>(&self, key: &CStr, out: &'o mut [u8; TEXT_ROOM]) -> &'o CStr {
+        out[0] = 0;
+        // SAFETY: the live translator; translate_text copies a text shorter than 200h bytes with
+        // its zero into `out` and leaves it alone otherwise.
+        unsafe {
+            raw::engine_translate_text(Some(self.translator), key.as_ptr().cast(), out.as_mut_ptr());
+        }
+        out[TEXT_ROOM - 1] = 0;
+        CStr::from_bytes_until_nul(out).unwrap_or(c"")
+    }
+
+    /// The placeholder becomes `text` itself (what fits the frame's room), which the site's
+    /// `text` exit appends.
+    pub fn becomes_text(&mut self, text: &[u8]) {
+        let len = text.iter().position(|&b| b == 0).unwrap_or(text.len()).min(TEXT_ROOM - 1);
+        // SAFETY: the frame's 200h bytes of room for the text: `len` bytes of ours and the zero,
+        // within it.
+        unsafe {
+            let room = self.frame.text();
+            core::ptr::copy_nonoverlapping(text.as_ptr(), room, len);
+            *room.add(len) = 0;
+        }
     }
 
     /// The placeholder becomes the dictionary text of `key` (translate_text of the translator into

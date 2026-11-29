@@ -397,6 +397,11 @@ player sets his own with the slider), and no default hold pairs (every hold star
     ("... Move it?"). A key of the keyboard shows its hold's action under its own, past a dashed
     line (A1). A hold is set at once and kept in `user.cfg` (`srp_hold_binds`): Apply and Cancel are
     the stock rows' alone.
+  - An action with no key of its own that is a key's hold is not "unbound" (the owner, 2026-11-29:
+    "unbound is actually bound to hold"; "maybe UI can somehow grey out item 6 considering (hold)
+    was used"): its own row of the window is dimmed (a press still asks for its key); a text's
+    key name for it (the lobby's quick place badges, `{QUICK_USE_n}`) reads "Hold G"
+    (`st_srp_key_hold`); the match hud's quick cell is labelled with the hold's key, "G".
   - Settings, Controls: a "Key hold time, s" slider over the Bindings button, 0.20 to 1.00 in steps
     of 0.05 (0.40 by default; a double click on the value puts it back), saved by Apply as the
     tab's other sliders and kept in `user.cfg` (`srp_hold_time`).
@@ -441,7 +446,12 @@ player sets his own with the slider), and no default hold pairs (every hold star
     pushed; what the machine decides is pushed as the game pushes a key's (`push_back` 0x242580,
     `process_dependent_actions` 0x240170);
   - `hold_keys.frame` 0x241170, the handler's frame;
-  - `options.key` 0x2015E3, the main menu's own key handler: the window's wait for a hold's key.
+  - `options.key` 0x2015E3, the main menu's own key handler: the window's wait for a hold's key;
+  - `hud.cell_key` 0x239DB3, `create_slot_value`'s pick of a quick cell's key label: a quick key
+    with no key of its own gets its hold's key (exit 0x239DDD, where the game names the key).
+  Patch 212's `{NAME}` expansion (`key_prompts.rs`) names a hold alone "Hold <key>", and the
+  bindings a scene's texts were made with now count the holds, so the lobby's and the hud's texts
+  are made again when a hold changes.
 - **The table and the hold time** have one owner (`HoldKeys`): read once from `user.cfg` after the
   file ran (`configs.texts`: `srp_hold_binds`, and `srp_hold_time` in seconds, taken to the
   slider's nearest position), changed only by the Settings' calls at `options.callback`: the
@@ -484,7 +494,7 @@ player sets his own with the slider), and no default hold pairs (every hold star
 - Part 2b: srp (the `Q` row and request, the options' entry 9, migration 28), the exe (patch 256)
   and the lobby movie (with `st_srp_quick_key_pick`), at once. An older exe steps over entry 9 and
   plays the game's own order; an older lobby movie reads no `Q` row and sends no order.
-- Part 3: the exe (patch 258), the main menu and hud movies and three dictionary texts
-  (`st_srp_hold_row`, `st_srp_hold_move`, `st_srp_hold_time_option`), together: an old exe ignores the window's hold calls and
+- Part 3: the exe (patch 258), the main menu and hud movies and four dictionary texts
+  (`st_srp_hold_row`, `st_srp_hold_move`, `st_srp_hold_time_option`, `st_srp_key_hold`), together: an old exe ignores the window's hold calls and
   gives no hold rows, a new exe with old movies has no way to set a hold. Nothing of a match, the
   server or a world changes: no `simulation_changes.tsv` row.
