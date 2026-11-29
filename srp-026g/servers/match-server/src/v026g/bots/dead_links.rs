@@ -72,6 +72,11 @@ pub const SIBLING_REACH_M: f32 = 3.0;
 /// link's: off the same edge, not round its corner.
 pub const SIBLING_ACROSS_COS: f32 = 0.866;
 
+/// [ledge siblings] A parallel link's length across is within this of the shut link's, metres: a ledge's links side by side are as
+/// long (the Vector Laboratory ledge's six: 1.66 m each); the links of other lengths across one gap are another crossing each
+/// (the 96-match bench of #2847, Batteries map 3: a gap's 0.7-3.4 m jumps shut as one ledge's, its searches 78 % more floors).
+pub const SIBLING_LENGTH_M: f32 = 0.5;
+
 /// [ledge siblings] The siblings one shut link takes with it, at most (the nearest first).
 pub const SIBLINGS_MAX: usize = 16;
 
@@ -287,11 +292,11 @@ pub fn ends(link: &FailedLink) -> String {
 
 /// [ledge siblings] The grid's links parallel to `link` off the same ledge, nearest take-off first, at most [`SIBLINGS_MAX`]:
 /// - `link` is the grid's: the nearest link of `grid` [`FailedLink::same`] as it gives its kind (Jump, GapJump, Drop or
-///   GapDrop) and its two floors; with none, no siblings;
+///   GapDrop) and its two floors; with none, or a gap link (`LinkKind::is_off_mesh`: one crossing of its own), no siblings;
 /// - the take-off edge: the floors joined to its take-off floor by walk links, within [`TAKE_OFF_UP_M`] up or down and
 ///   [`SIBLING_REACH_M`] across of the take-off, each with a sibling link (a run of the ledge's links, not the floor beyond);
 /// - a sibling: of that kind, its rise within [`TAKE_OFF_UP_M`] of `link`'s, its way across within [`SIBLING_ACROSS_COS`] of
-///   `link`'s, its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
+///   `link`'s and its length across within [`SIBLING_LENGTH_M`], its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
 ///   [`TAKE_OFF_UP_M`] up or down and [`SIBLING_REACH_M`] across), and none [`FailedLink::same`] as `link` or as a sibling kept
 ///   before it.
 pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
@@ -310,12 +315,15 @@ pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
     else {
         return Vec::new();
     };
+    if kind.is_off_mesh() {
+        return Vec::new();
+    }
     let (top, bottom) = (grid.position(from), grid.position(to));
     let rise = bottom.y - top.y;
     let across = |p: Vec3, q: Vec3| {
         let (x, z) = (q.x - p.x, q.z - p.z);
         let len = (x * x + z * z).sqrt();
-        (len > 0.0).then(|| (x / len, z / len))
+        (len > 0.0).then(|| (x / len, z / len, len))
     };
     let Some(way) = across(top, bottom) else {
         return Vec::new();
@@ -346,7 +354,7 @@ pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
         let (p, q) = (grid.position(a), grid.position(b));
         k == kind
             && ((q.y - p.y) - rise).abs() < TAKE_OFF_UP_M
-            && across(p, q).is_some_and(|(x, z)| x * way.0 + z * way.1 >= SIBLING_ACROSS_COS)
+            && across(p, q).is_some_and(|(x, z, len)| x * way.0 + z * way.1 >= SIBLING_ACROSS_COS && (len - way.2).abs() <= SIBLING_LENGTH_M)
             && landings.contains(&b)
     };
     let edge = strip(from, top, &|a| grid.links(a).any(|(b, k)| parallel(a, b, k)));
@@ -519,6 +527,26 @@ mod tests {
         assert!(ledge_siblings(&grid, &none).is_empty());
         // A drop is not a jump's sibling.
         assert!(ledge_siblings(&grid, &FailedLink { kind: ShutKind::Drop, ..link }).is_empty());
+        // Every sibling is as long across as the link (a ledge's jumps side by side).
+        let len = |l: &FailedLink| l.take_off.distance_xz(l.landing);
+        assert!(siblings.iter().all(|s| (len(s) - len(&link)).abs() <= SIBLING_LENGTH_M), "{siblings:?}");
+    }
+
+    /// [ledge siblings] A gap jump (an off-mesh link across a gap) has no siblings: its gap's other links of other lengths are other
+    /// crossings (#2847's bench, Batteries map 3). A floor across a 1.5 m gap at the same height.
+    #[test]
+    fn a_gap_link_has_no_siblings() {
+        use crate::v026g::bots::body::tests::floor;
+        let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
+        tris.extend(floor(11.5, 0.0, 20.0, 10.0, 0.0));
+        let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, mapdata::Body::client(), mapdata::OffMeshLinks::Gaps);
+        let gap = grid
+            .floors_in([9.0, 4.0, 10.0, 6.0])
+            .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
+            .find(|&(_, _, k)| k == LinkKind::GapJump);
+        let (a, b, _) = gap.expect("a gap jump across the 1.5 m gap");
+        let link = FailedLink { kind: ShutKind::Jump, take_off: grid.position(a), landing: grid.position(b) };
+        assert!(ledge_siblings(&grid, &link).is_empty(), "a gap crossing is a link of its own");
     }
 
     /// [ledge siblings] A link shut for the match shuts its siblings, each marked with it in the list; a world showing a body
