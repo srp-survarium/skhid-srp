@@ -19,7 +19,12 @@ fn registration_cannot_shadow_a_squad_friend() {
     }
     form_squad(&mut world, alice, bob);
     assert_eq!(
-        world.store.squads().of(world.ids[alice].0).unwrap().members,
+        world
+            .store
+            .squads()
+            .of(world.ids[alice].0)
+            .unwrap()
+            .members(),
         [world.ids[alice].0, world.ids[bob].0]
     );
     world.assert_clean();
@@ -52,7 +57,7 @@ fn admin_rename_refreshes_the_connected_player_and_squad_recipient_lookup() {
     assert_eq!(world.core.who_is(id).unwrap().name, "Alisa");
     assert_eq!(world.account(alice).generic_money, balance);
     form_squad(&mut world, bob, alice);
-    assert_eq!(world.store.squads().of(id).unwrap().members.len(), 2);
+    assert_eq!(world.store.squads().of(id).unwrap().members().len(), 2);
     world.assert_clean();
 }
 

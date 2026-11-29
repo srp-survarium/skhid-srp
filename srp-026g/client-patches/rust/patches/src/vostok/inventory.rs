@@ -176,7 +176,7 @@ impl<'t> Inventory<'t> {
         let item = self.item_in(index)?;
         super::artefact_skills::kind_of(item)?;
         // SAFETY: the live container holds this registered artefact.
-        Some((unsafe { *item.id() }, super::artefact_skills::wear(item), super::artefact_skills::rate(item)))
+        Some((unsafe { *item.id() }, super::artefact_skills::wear(item), super::artefact_skills::rate(self.thread, item)))
     }
 
     /// The item quick-use ordinal `quick` holds, as the hud shows it

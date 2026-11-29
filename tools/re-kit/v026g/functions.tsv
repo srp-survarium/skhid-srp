@@ -175,12 +175,15 @@ va	status	ref_021d	name
 0x0007ac10	reviewed	0x00155ebe	vostok::network_core::buffer_writer::w
 0x000804e0	reviewed	0x00158d51	vostok::network_core::buffer_writer::w<float>
 0x00080fa0	reviewed	0x00159507	vostok::network_core::buffer_writer::w<bool>
+0x000b4fe0	reviewed		btDbvtBroadphase::rayTest
+0x000b5ca0	reviewed		btDbvt::rayTestInternal
 0x000e0420	reviewed	0x000ae01f	vostok::resources::resource_children::link_parent_resource
 0x000e0500	reviewed	0x000ae0ce	vostok::resources::resource_children::link_child_resource
 0x000e05f0	reviewed	0x000ae195	vostok::resources::resource_children::unlink_parent_resource
 0x000e06d0	reviewed	0x000ae250	vostok::resources::resource_children::unlink_child_resource
 0x000e07b0	reviewed	0x000ae30e	vostok::resources::resource_children::unlink_from_children
 0x000e07e0	reviewed	0x000ae337	vostok::resources::resource_children::unlink_from_parents
+0x000e45d0	reviewed	0x000affb7	vostok::buffer_string::appendf_va_list
 0x000e48e0	reviewed	0x000b01a5	__delayLoadHelper2
 0x000e4f40	reviewed	0x000b079e	vostok::memory::doug_lea_allocator::initialize_impl
 0x000e4f80	reviewed	0x000b07ce	vostok::memory::doug_lea_allocator::finalize_impl
@@ -903,6 +906,7 @@ va	status	ref_021d	name
 0x00209f60	reviewed	0x00163ddc	survarium::chat_handler::close_conversation
 0x00209ff0	reviewed	0x00163e47	survarium::chat_handler::add_squad_tab
 0x0020a070	reviewed	0x00163eb4	survarium::chat_handler::remove_squad_tab
+0x0020b410	reviewed	0x00164d05	vostok::fixed_string<32>::createf
 0x0021c970	reviewed	0x0016e8fa	survarium::lobby_menu::input_handler
 0x0021d2e0	reviewed	0x0016edfd	survarium::lobby_menu::on_activate
 0x0021d4a0	reviewed	0x0016eeb3	survarium::lobby_menu::on_deactivate
@@ -1462,6 +1466,7 @@ va	status	ref_021d	name
 0x0038caf0	reviewed	0x0024677b	vostok::ai::fsm::pop_state
 0x0038cc90	reviewed	0x0024679d	vostok::ai::fsm::serialize
 0x0038ccf0	reviewed	0x002467ef	vostok::ai::fsm::deserialize
+0x00392ae0	reviewed		vostok::animation::hand_to_weapon_ik_solver::set_weapon_locators
 0x00396120	verified	0x0024d48f	vostok::bit_index
 0x003b9f40	reviewed	0x00265dc7	vostok::render::device::device
 0x003b9fe0	reviewed	0x00265e60	vostok::render::device::on_device_removed
@@ -2556,3 +2561,15 @@ va	status	ref_021d	name
 0x002bd2f0	reviewed	0x001bf801	Scaleform::Render::D3D1x::MappedTexture::Map
 0x002bd720	reviewed	0x001bfb17	Scaleform::Render::D3D1x::MappedTexture::Unmap
 0x002bcd70	reviewed	0x001bf44c	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures
+0x00039420	reviewed	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
+0x00039e30	reviewed	0x0002a947	vostok::collision::loose_oct_tree::insert
+0x0003a1b0	reviewed	0x0002ac50	vostok::collision::loose_oct_tree::erase
+0x0003a1c0	reviewed	0x0002ac60	vostok::collision::loose_oct_tree::move
+0x0003a360	reviewed	0x0002adc8	vostok::collision::loose_oct_tree::cuboid_query
+0x0003a400	reviewed	0x0002ae42	vostok::collision::loose_oct_tree::cuboid_query
+0x0003c4e0	reviewed	0x0002c646	vostok::buffer_vector<vostok::collision::object const *>::push_back
+0x0010e2a0	reviewed		boost::function1<void,vostok::collision::object const &>::operator() [descriptive]
+0x00058b70	reviewed		vostok::math::transpose
+0x000ee700	reviewed		vostok::math::float4x4::multiply_affine
+0x000eea10	reviewed	0x000b7e87	vostok::math::mul4x4
+0x000ee040	reviewed	0x000b758c	vostok::math::float4x4::try_invert

@@ -1459,10 +1459,10 @@ STATS = {
             # after a hit (seconds) and to its limit (a fraction of the maximum, at most all of it)
             'regen_delay': default_modification(129),
             'regen_limit': default_modification(130),
-            # srp's player modifier 29, which the exe never reads (force-protein-knockback-1.json): the
+            # srp's own modifier srp_melee_knockback (exe patch 229; force-protein-knockback-1.json): the
             # ragdoll (patch 76, visual only) pushes a gun-stock kill's body 1 + it times as hard
             'knockback': default_modification(133),
-            # srp's player modifier 37, which the exe never reads (artefact-master-wear-1.json): above 0,
+            # srp's own modifier srp_artefact_wear (exe patch 229; artefact-master-wear-1.json): above 0,
             # its holder's artefacts keep 90 % per activation, not 80 % (exe patch 109)
             'artefact_wear': default_modification(135),
         },

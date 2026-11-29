@@ -2781,7 +2781,7 @@ st_login_default_text	Přezdívka
 st_login_eula_label	Licenční smlouva
 st_login_menu_accept	Přijmout
 st_login_menu_cancel	Zrušit
-st_login_menu_status_access_level_restriction	Nemáš dostatečné oprávnění ke vstupu.
+st_login_menu_status_access_level_restriction	Registrace nových účtů je zatím uzavřená. Požádej o účet na Discordu Skhid.
 st_login_menu_status_connecting	Přihlašování…
 st_login_menu_status_error_connection	Server Skhid není dostupný. Spusť hru z launcheru: ukáže důvod.
 st_login_menu_status_invalid_user_or_password	Nesprávná přezdívka nebo heslo

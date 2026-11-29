@@ -99,7 +99,7 @@ fn admin_rename_targets_an_id_is_free_and_keeps_an_audit() {
             .web
             .store
             .sign_in_with_digest_from(
-                "Mamoru",
+                &"Mamoru".parse().unwrap(),
                 &sha1_hex(b"pw"),
                 "127.0.0.1".parse().unwrap(),
                 Instant::now()
@@ -173,6 +173,96 @@ fn admin_rename_refuses_bad_auth_names_ids_and_lookalikes() {
     );
 }
 
+#[test]
+fn the_admin_makes_an_account_while_sign_ups_are_closed_and_audits_it() {
+    let repository = session::v026g::persist::MemoryGameRepository::default();
+    let world = world_with(GameAccounts::with_repository(Box::new(repository.clone())).unwrap());
+    world.player("Existing", "pw");
+    world.web.store.set_registrations_open(false);
+    let make = |login: &str, name: &str, reason: &str| {
+        world.admin(&[
+            ("tab", "new"),
+            ("new_login", login),
+            ("new_name", name),
+            ("new_reason", reason),
+        ])
+    };
+    let made = make("Newcomer@Mail.example", "", "asked on the forum");
+    let id = world
+        .web
+        .store
+        .account_id_by_name("newcomer@mail.example")
+        .unwrap();
+    assert!(
+        made.contains(&format!(
+            "Account #{id} made: user name newcomer@mail.example, shown as Newcomer."
+        )),
+        "{made}"
+    );
+    // Listed as waiting for its first sign-in.
+    assert!(made.contains("Not signed in yet"), "{made}");
+    assert!(made.contains(&format!("<tr><td>{id}</td><td>newcomer@mail.example</td><td>Newcomer</td><td>until ")));
+    let actions = repository.all_admin_actions();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(
+        (
+            actions[0].account_id,
+            actions[0].kind.as_str(),
+            actions[0].reason.as_str(),
+            actions[0].account.as_str()
+        ),
+        (id, "account", "asked on the forum", "Newcomer")
+    );
+    assert!(actions[0].after.starts_with("newcomer@mail.example, unclaimed until "));
+
+    // Refused: a taken user name, a bad one, a taken shown name, no reason,
+    // a wrong token. Nothing made, nothing audited.
+    for (login, name, reason, answer) in [
+        ("EXISTING", "", "x", "An account signs in with that user name already."),
+        ("", "", "x", "A user name: 1 to 99 bytes"),
+        (&"y".repeat(100), "", "x", "A user name: 1 to 99 bytes"),
+        ("fresh", "existing", "x", "lookalike is already taken"),
+        ("fresh", "a b", "x", "Invalid nickname"),
+        ("fresh", "", " ", "A reason is required."),
+    ] {
+        let refused = make(login, name, reason);
+        assert!(refused.contains(answer), "{login:?}: {refused}");
+    }
+    let wrong = world.web.route(
+        &post(
+            "/hidden",
+            &[("tab", "new"), ("new_login", "fresh"), ("new_reason", "x"), ("token", "bad")],
+        ),
+        "t",
+    );
+    assert!(!wrong.body.contains(" made: "));
+    assert_eq!(world.web.store.account_id_by_name("fresh"), None);
+    assert_eq!(repository.all_admin_actions().len(), 1);
+
+    // Its first sign-in sets the password; it is listed no more.
+    let first = world
+        .web
+        .store
+        .sign_in_with_digest_from(
+            &"newcomer@mail.example".parse().unwrap(),
+            &sha1_hex(b"chosen"),
+            "127.0.0.1".parse().unwrap(),
+            Instant::now(),
+        )
+        .unwrap();
+    assert_eq!(first.account_id(), id);
+    assert_eq!(
+        world.web.store.sign_in_with_digest_from(
+            &"newcomer@mail.example".parse().unwrap(),
+            &sha1_hex(b"other"),
+            "127.0.0.1".parse().unwrap(),
+            Instant::now(),
+        ),
+        Err(SignInError::WrongPassword)
+    );
+    assert!(!world.admin(&[("tab", "new")]).contains("Not signed in yet"));
+}
+
 /// The world with these 0.26g accounts (one kept in a repository: what is
 /// written, and the audit trail).
 fn world_with(accounts: GameAccounts) -> World {
@@ -218,7 +308,7 @@ impl World {
             .web
             .store
             .sign_in_with_digest_from(
-                name,
+                &name.parse().unwrap(),
                 &sha1_hex(password.as_bytes()),
                 "127.0.0.1".parse().unwrap(),
                 Instant::now(),
@@ -518,7 +608,7 @@ fn bans_maintenance_and_registration_are_the_stores() {
     // on the lobby's next pass), and the 0.26g sign-in is refused.
     assert!(world.web.store.has_ended(session));
     let again = world.web.store.sign_in_with_digest_from(
-        "cheater",
+        &"cheater".parse().unwrap(),
         &sha1_hex(b"secret"),
         "127.0.0.1".parse().unwrap(),
         Instant::now(),
@@ -531,7 +621,7 @@ fn bans_maintenance_and_registration_are_the_stores() {
     assert_eq!(world.web.store.minutes_to_maintenance(), Some(45));
     world.admin(&[("tab", "signups"), ("signups", "closed")]);
     let refused = world.web.store.sign_in_with_digest_from(
-        "late",
+        &"late".parse().unwrap(),
         &sha1_hex(b"secret"),
         "127.0.0.1".parse().unwrap(),
         Instant::now(),
@@ -1970,7 +2060,7 @@ fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
         .web
         .store
         .sign_in_with_digest_from(
-            "4242",
+            &"4242".parse().unwrap(),
             &sha1_hex(b"secret"),
             "127.0.0.1".parse().unwrap(),
             Instant::now(),
