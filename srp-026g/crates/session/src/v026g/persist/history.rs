@@ -741,10 +741,11 @@ pub enum WeaponRanking {
     Kills,
     /// Kills by the deaths with it in the hands.
     Kd,
-    /// Kills by the time in the hands: a weapon never held comes last.
+    /// Kills by the time in the hands: a weapon never held comes last
+    /// either way.
     KillsPerMinute,
     /// Headshots by kills, hits by shots, the kills' average distance: a
-    /// weapon without a kill (a shot) comes last.
+    /// weapon without a kill (a shot) comes last either way.
     HeadshotRate,
     Accuracy,
     KillDistance,
@@ -767,6 +768,77 @@ impl WeaponRanking {
             Self::WallKills => "wall_kills",
             Self::RicochetKills => "ricochet_kills",
             Self::Held => "held_ms",
+        }
+    }
+}
+
+/// What a player's matches sort by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchRanking {
+    /// The match's end: the newest first.
+    Ended,
+    Level,
+    Place,
+    Score,
+    Kills,
+    Deaths,
+    /// Kills by deaths.
+    Kd,
+    /// Hits by shots: a match without a shot comes last either way.
+    Accuracy,
+    Assists,
+    /// Headshots by kills: a match without a kill comes last either way.
+    HeadshotRate,
+    /// The visible rating after the match: one not known comes last either
+    /// way.
+    Rating,
+}
+
+impl MatchRanking {
+    /// The `ORDER BY` of a player's lines `p` of matches `m`, then the
+    /// newest first.
+    fn order(self, order: Order) -> String {
+        let number = match self {
+            Self::Ended => {
+                let order = order.sql();
+                return format!("p.ended_at {order}, p.match_id {order}");
+            }
+            Self::Level => "m.match_level",
+            Self::Place => "p.place",
+            Self::Score => "p.score",
+            Self::Kills => "p.kills",
+            Self::Deaths => "p.deaths",
+            Self::Kd => "CAST(p.kills AS REAL) / max(p.deaths, 1)",
+            Self::Accuracy => "CAST(p.hits AS REAL) / nullif(p.shots, 0)",
+            Self::Assists => "p.assists",
+            Self::HeadshotRate => "CAST(p.headshots AS REAL) / nullif(p.kills, 0)",
+            Self::Rating => "p.rating",
+        };
+        format!(
+            "{number} {} NULLS LAST, p.ended_at DESC, p.match_id DESC",
+            order.sql()
+        )
+    }
+}
+
+/// A page of a player's matches: `limit` after the first `after` by `by`
+/// in `order`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchesPage {
+    pub by: MatchRanking,
+    pub order: Order,
+    pub after: usize,
+    pub limit: usize,
+}
+
+impl MatchesPage {
+    /// The newest `limit`.
+    pub fn newest(limit: usize) -> Self {
+        Self {
+            by: MatchRanking::Ended,
+            order: Order::Descending,
+            after: 0,
+            limit,
         }
     }
 }
@@ -1749,7 +1821,8 @@ fn level_of(experience: u32) -> u8 {
 /// writer nor the writer for a read. Every query is an indexed lookup of at
 /// most [`MatchHistory::MAX_ROWS`] rows (a clan card's members: up to
 /// `clans::MAX_MEMBERS`; a list a `keep` filters reads up to
-/// [`MatchHistory::MAX_READ`]).
+/// [`MatchHistory::MAX_READ`]; a player's matches by another number than
+/// their end sort all its lines).
 pub struct MatchHistory {
     /// A slow request holds one; when all are busy the next waits.
     connections: Vec<Mutex<Connection>>,
@@ -1900,31 +1973,21 @@ impl MatchHistory {
             .optional()?)
     }
 
-    /// The account's public matches before `before` (the newest with
-    /// `None`), newest first, at most `limit`, among its newest
-    /// [`MatchHistory::MAX_READ`] before it (its private ones and those
-    /// against bots are read past).
+    /// A page of the account's public matches (its private ones and those
+    /// against bots are read past); `page.after` at most
+    /// [`MatchHistory::MAX_AFTER`]. By their end, they are read off the
+    /// account's index; by another number, all its lines are sorted.
     pub fn player_matches(
         &self,
         account_id: u32,
-        before: Option<u64>,
-        limit: usize,
+        page: MatchesPage,
     ) -> Result<Vec<PlayerMatch>, PersistError> {
         let connection = self.reader();
-        let Some((end, id)) = cursor(&connection, before)? else {
-            return Ok(Vec::new());
-        };
-        let mut statement = connection.prepare_cached(&format!(
-            "SELECT {SUMMARY}, {LINE}
-             FROM (SELECT * FROM g26_match_players
-                   WHERE account_id = ?1 AND (ended_at, match_id) < (?2, ?3)
-                   ORDER BY ended_at DESC, match_id DESC LIMIT 500) p
-             JOIN g26_matches m ON m.id = p.match_id
-             WHERE m.kind = 'public'
-             ORDER BY p.ended_at DESC, p.match_id DESC LIMIT ?4"
-        ))?;
+        let mut statement =
+            connection.prepare_cached(&player_matches_query(page.by, page.order))?;
+        let after = page.after.min(MatchHistory::MAX_AFTER) as i64;
         let rows = statement
-            .query_map(params![account_id, end, id, bounded(limit)], |row| {
+            .query_map(params![account_id, bounded(page.limit), after], |row| {
                 Ok((summary_at(row, 0)?, line_at(row, SUMMARY_COLUMNS)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1980,7 +2043,7 @@ impl MatchHistory {
         let mut statement = connection.prepare_cached(&format!(
             "SELECT dict_id, matches, {WEAPON} FROM g26_player_weapons
              WHERE account_id = ?1 AND dict_id != 0 AND (kills > 0 OR shots > 0)
-             ORDER BY {} {}, kills DESC, shots DESC, dict_id LIMIT ?2",
+             ORDER BY {} {} NULLS LAST, kills DESC, shots DESC, dict_id LIMIT ?2",
             by.order(),
             order.sql()
         ))?;
@@ -2460,6 +2523,17 @@ fn top_query(by: PlayerRanking, order: Order) -> String {
     )
 }
 
+/// [`MatchHistory::player_matches`]' query.
+fn player_matches_query(by: MatchRanking, order: Order) -> String {
+    format!(
+        "SELECT {SUMMARY}, {LINE}
+         FROM g26_match_players p JOIN g26_matches m ON m.id = p.match_id
+         WHERE p.account_id = ?1 AND m.kind = 'public'
+         ORDER BY {} LIMIT ?2 OFFSET ?3",
+        by.order(order)
+    )
+}
+
 /// [`MatchHistory::best`]'s query: from the matches that ended in the
 /// period (`g26_matches_by_end`) to their players, never the other way
 /// round, which reads every player row (`CROSS JOIN` keeps the order).
@@ -2801,7 +2875,7 @@ mod tests {
         let card = history.player(10).unwrap().unwrap();
         assert_eq!((card.totals.matches, card.totals.played_ms), (1, 900_000));
         assert_eq!(card.totals.earned, Earned::default());
-        assert_eq!(history.player_matches(10, None, 1).unwrap()[0].line.experience, None);
+        assert_eq!(history.player_matches(10, MatchesPage::newest(1)).unwrap()[0].line.experience, None);
 
         // A match after the step: its line says what it paid, and the totals
         // count that with its time alone.
@@ -2813,7 +2887,7 @@ mod tests {
             played_ms: 600_000,
         };
         assert_eq!(card.totals.earned, earned);
-        let lines = history.player_matches(10, None, 2).unwrap();
+        let lines = history.player_matches(10, MatchesPage::newest(2)).unwrap();
         let experience: Vec<Option<u32>> = lines.iter().map(|played| played.line.experience).collect();
         assert_eq!(experience, [Some(150), None]);
         // The day sums and the period's sums leave the old line out alike.
@@ -2877,7 +2951,7 @@ mod tests {
             (100, 40)
         );
         assert_eq!(
-            history.player_matches(10, None, 1).unwrap()[0].kits.len(),
+            history.player_matches(10, MatchesPage::newest(1)).unwrap()[0].kits.len(),
             2
         );
         assert_eq!(history.favourites(10, 10).unwrap().weapons.len(), 2);
@@ -2921,7 +2995,7 @@ mod tests {
         );
         assert_eq!(ids(history.matches(Some(1), 10, Some(7)).unwrap()), [3]);
         let played: Vec<(u64, Option<u16>)> = history
-            .player_matches(10, None, 10)
+            .player_matches(10, MatchesPage::newest(10))
             .unwrap()
             .iter()
             .map(|played| (played.summary.id, played.line.rating))
@@ -2931,7 +3005,7 @@ mod tests {
             [(4, Some(100)), (2, Some(100)), (1, Some(100)), (3, None)]
         );
         let paged: Vec<u64> = history
-            .player_matches(10, Some(1), 10)
+            .player_matches(10, MatchesPage { after: 3, ..MatchesPage::newest(10) })
             .unwrap()
             .iter()
             .map(|played| played.summary.id)
@@ -3004,7 +3078,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(source, "live");
-        let played = history.player_matches(10, None, 5).unwrap();
+        let played = history.player_matches(10, MatchesPage::newest(5)).unwrap();
         assert_eq!((played.len(), played[0].line.kills), (1, 9));
         // A line may now have no rating.
         connection
@@ -3014,7 +3088,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            history.player_matches(10, None, 5).unwrap()[0].line.rating,
+            history.player_matches(10, MatchesPage::newest(5)).unwrap()[0].line.rating,
             None
         );
     }
@@ -3102,25 +3176,20 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        // By any of its numbers, the largest first.
-        let number = |by: WeaponRanking, counts: &WeaponCounts| -> f64 {
-            let ratio = |of: u64, by: u64| {
-                if by == 0 {
-                    -1.0
-                } else {
-                    of as f64 / by as f64
-                }
-            };
+        // By any of its numbers, either end first; one with nothing to
+        // divide last either way.
+        let number = |by: WeaponRanking, counts: &WeaponCounts| -> Option<f64> {
+            let ratio = |of: u64, by: u64| (by != 0).then(|| of as f64 / by as f64);
             match by {
-                WeaponRanking::Kills => counts.kills as f64,
+                WeaponRanking::Kills => Some(counts.kills as f64),
                 WeaponRanking::Kd => ratio(counts.kills, counts.deaths.max(1)),
                 WeaponRanking::KillsPerMinute => ratio(counts.kills, counts.held_ms),
                 WeaponRanking::HeadshotRate => ratio(counts.headshots, counts.kills),
                 WeaponRanking::Accuracy => ratio(counts.hits, counts.shots),
                 WeaponRanking::KillDistance => ratio(counts.kill_distance_dm, counts.kills),
-                WeaponRanking::WallKills => counts.wall_kills as f64,
-                WeaponRanking::RicochetKills => counts.ricochet_kills as f64,
-                WeaponRanking::Held => counts.held_ms as f64,
+                WeaponRanking::WallKills => Some(counts.wall_kills as f64),
+                WeaponRanking::RicochetKills => Some(counts.ricochet_kills as f64),
+                WeaponRanking::Held => Some(counts.held_ms as f64),
             }
         };
         for by in [
@@ -3134,26 +3203,19 @@ mod tests {
             WeaponRanking::RicochetKills,
             WeaponRanking::Held,
         ] {
-            let listed = history
-                .player_weapons(10, by, Order::Descending, 10)
-                .unwrap();
-            let turned = history
-                .player_weapons(10, by, Order::Ascending, 10)
-                .unwrap();
-            assert_eq!(turned.len(), listed.len());
-            assert!(
-                turned
-                    .windows(2)
-                    .all(|pair| number(by, &pair[0].counts) <= number(by, &pair[1].counts)),
-                "{by:?} from the other end: {turned:?}"
-            );
-            assert_eq!(listed.len(), 3, "{by:?}");
-            assert!(
-                listed
-                    .windows(2)
-                    .all(|pair| number(by, &pair[0].counts) >= number(by, &pair[1].counts)),
-                "{by:?}: {listed:?}"
-            );
+            let numbers = |order: Order| -> Vec<Option<f64>> {
+                history
+                    .player_weapons(10, by, order, 10)
+                    .unwrap()
+                    .iter()
+                    .map(|weapon| number(by, &weapon.counts))
+                    .collect()
+            };
+            for order in [Order::Descending, Order::Ascending] {
+                let listed = numbers(order);
+                assert_eq!(listed.len(), 3, "{by:?}");
+                assert!(in_order(&listed, order), "{by:?} {order:?}: {listed:?}");
+            }
         }
         let rows = |table: &str, account_id: u32| -> i64 {
             history
@@ -3200,7 +3262,7 @@ mod tests {
         let (summary, players) = history.game_match(1).unwrap().unwrap();
         assert_eq!(summary.eligibility, Eligibility::Short);
         assert_eq!(players.len(), 2);
-        assert_eq!(history.player_matches(10, None, 10).unwrap().len(), 1);
+        assert_eq!(history.player_matches(10, MatchesPage::newest(10)).unwrap().len(), 1);
         assert_eq!(history.account_by_name("Alice").unwrap(), Some(10));
         assert_eq!(
             history.player(10).unwrap().unwrap().totals,
@@ -3237,7 +3299,7 @@ mod tests {
             kit(0, 10, &[(0, HELMET), (7, AK), (10, PISTOL)]),
             kit(2, 4, &[(7, PISTOL)]),
         ];
-        let matches = history.player_matches(10, None, 10).unwrap();
+        let matches = history.player_matches(10, MatchesPage::newest(10)).unwrap();
         assert_eq!(matches[0].kits, alice_kits);
         assert_eq!(
             (
@@ -3468,24 +3530,112 @@ mod tests {
         repository
             .record_match(&record(MatchKind::Private, 600))
             .unwrap();
-        let page: Vec<u64> = history.player_matches(10, None, 2)
+        let page: Vec<u64> = history.player_matches(10, MatchesPage::newest(2))
             .unwrap()
             .iter()
             .map(|played| played.summary.id)
             .collect();
         assert_eq!(page, [5, 4]);
-        let next: Vec<u64> = history.player_matches(10, Some(4), 2)
+        let next: Vec<u64> = history.player_matches(10, MatchesPage { after: 2, ..MatchesPage::newest(2) })
             .unwrap()
             .iter()
             .map(|played| played.summary.id)
             .collect();
         assert_eq!(next, [3, 2]);
         // A limit is 1 to 50.
-        assert_eq!(history.player_matches(10, None, 0).unwrap().len(), 1);
+        assert_eq!(history.player_matches(10, MatchesPage::newest(0)).unwrap().len(), 1);
         assert_eq!(history.matches(Some(3), 50, None).unwrap().len(), 2);
         // The clan's: Alice's matches, not Bob's alone.
         assert_eq!(history.matches(None, 50, Some(7)).unwrap().len(), 5);
         assert!(history.matches(None, 50, Some(8)).unwrap().is_empty());
+    }
+
+    /// Whether `numbers` come in `order`, the ones without a number last.
+    fn in_order(numbers: &[Option<f64>], order: Order) -> bool {
+        let known = numbers.iter().take_while(|number| number.is_some()).count();
+        numbers[known..].iter().all(Option::is_none)
+            && numbers[..known].windows(2).all(|pair| match order {
+                Order::Descending => pair[0] >= pair[1],
+                Order::Ascending => pair[0] <= pair[1],
+            })
+    }
+
+    #[test]
+    fn a_players_matches_sort_by_any_of_their_numbers() {
+        let dir = TempDir::new("match-sorts");
+        let (mut repository, history) = repository(&dir);
+        // (place, score, kills, deaths, assists, headshots, shots, hits, rating)
+        let lines = [
+            (1, 300, 14, 6, 1, 2, 100, 40, Some(100)),
+            (3, 120, 0, 9, 4, 0, 0, 0, None),
+            (2, 210, 5, 2, 0, 5, 60, 30, Some(120)),
+            (5, 80, 2, 0, 2, 1, 30, 3, Some(90)),
+        ];
+        for (at, (place, score, kills, deaths, assists, headshots, shots, hits, rating)) in
+            lines.into_iter().enumerate()
+        {
+            let mut record = record(PUBLIC, 100 * (at as u64 + 1));
+            record.info.match_level = 10 + (at as u16 * 7) % 4;
+            let line = &mut record.players[0].line;
+            (line.place, line.score, line.kills, line.deaths, line.rating) =
+                (place, score, kills, deaths, rating);
+            (line.counters.assists, line.counters.headshots) = (assists, headshots);
+            (line.counters.shots, line.counters.hits) = (shots, hits);
+            repository.record_match(&record).unwrap();
+        }
+        repository
+            .record_match(&record(MatchKind::Private, 900))
+            .unwrap();
+        let ratio = |of: u64, by: u64| (by != 0).then(|| of as f64 / by as f64);
+        let number = |by: MatchRanking, played: &PlayerMatch| -> Option<f64> {
+            let line = &played.line;
+            match by {
+                MatchRanking::Ended => Some(played.summary.info.ended_at as f64),
+                MatchRanking::Level => Some(played.summary.info.match_level as f64),
+                MatchRanking::Place => Some(line.place as f64),
+                MatchRanking::Score => Some(line.score as f64),
+                MatchRanking::Kills => Some(line.kills as f64),
+                MatchRanking::Deaths => Some(line.deaths as f64),
+                MatchRanking::Kd => ratio(line.kills, line.deaths.max(1)),
+                MatchRanking::Accuracy => ratio(line.counters.hits, line.counters.shots),
+                MatchRanking::Assists => Some(line.counters.assists as f64),
+                MatchRanking::HeadshotRate => ratio(line.counters.headshots, line.kills),
+                MatchRanking::Rating => line.rating.map(f64::from),
+            }
+        };
+        for by in [
+            MatchRanking::Ended,
+            MatchRanking::Level,
+            MatchRanking::Place,
+            MatchRanking::Score,
+            MatchRanking::Kills,
+            MatchRanking::Deaths,
+            MatchRanking::Kd,
+            MatchRanking::Accuracy,
+            MatchRanking::Assists,
+            MatchRanking::HeadshotRate,
+            MatchRanking::Rating,
+        ] {
+            for order in [Order::Descending, Order::Ascending] {
+                let page = |after, limit| {
+                    history
+                        .player_matches(10, MatchesPage { by, order, after, limit })
+                        .unwrap()
+                };
+                let all = page(0, 10);
+                let numbers: Vec<Option<f64>> = all.iter().map(|played| number(by, played)).collect();
+                assert_eq!(numbers.len(), 4, "{by:?}");
+                assert!(in_order(&numbers, order), "{by:?} {order:?}: {numbers:?}");
+                // Its pages follow one another in the same order.
+                let pages: Vec<u64> = [page(0, 3), page(3, 3)]
+                    .iter()
+                    .flatten()
+                    .map(|played| played.summary.id)
+                    .collect();
+                let ids: Vec<u64> = all.iter().map(|played| played.summary.id).collect();
+                assert_eq!(pages, ids, "{by:?} {order:?}");
+            }
+        }
     }
 
     #[test]
@@ -3942,13 +4092,17 @@ mod tests {
                 .unwrap();
             rows.join("; ")
         };
+        // A player's matches by their end: off its index, unsorted; by
+        // another number: its own lines alone, sorted.
+        for order in [Order::Descending, Order::Ascending] {
+            let plan = plan_of(&dir, &player_matches_query(MatchRanking::Ended, order), params![1, 5, 0]);
+            assert!(plan.contains("g26_match_players_by_account (account_id=?)"), "{plan}");
+            assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+            let plan = plan_of(&dir, &player_matches_query(MatchRanking::HeadshotRate, order), params![1, 5, 0]);
+            assert!(plan.contains("g26_match_players_by_account (account_id=?)"), "{plan}");
+            assert!(plan.contains("SEARCH m USING INTEGER PRIMARY KEY"), "{plan}");
+        }
         for (sql, index) in [
-            (
-                "SELECT * FROM g26_match_players p WHERE p.account_id = 1
-                   AND (p.ended_at, p.match_id) < (9, 9)
-                 ORDER BY p.ended_at DESC, p.match_id DESC LIMIT 5",
-                "g26_match_players_by_account",
-            ),
             (
                 "SELECT id FROM g26_matches m WHERE m.kind = 'public'
                    AND (m.ended_at, m.id) < (9, 9)

@@ -461,8 +461,8 @@ fn a_level_15_player_plays_level_15_bots_in_the_top_players_kits() {
     let table = world.core.bot_kits.as_ref().unwrap().1.clone();
     for role in BotRole::ALL {
         assert_eq!(
-            table.bot_kit(15, role, 0).source,
-            KitSource::Players {
+            table.bot_kit(15, role, 0, 0).source,
+            KitSource::Best {
                 level: 15,
                 players: 1,
                 kits: 1

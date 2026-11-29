@@ -115,6 +115,7 @@ pub mod executable;
 pub mod file_check;
 pub mod module_watch;
 pub(crate) mod input_report;
+pub(crate) mod system_report;
 pub mod voices;
 pub mod voice;
 pub mod settings;

@@ -295,6 +295,9 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .slot-filter .glyph { width:34px; height:18px }
 .gear-tools { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)) }
 .gear .quick-stats { grid-template-columns:repeat(3,minmax(0,1fr)) }
+/* How many kits of the players' active presets hold the piece, on its icon's corner. */
+.gear-picture { position:relative; display:block }
+.gear-wearers { position:absolute; right:0; bottom:0; padding:2px 5px; font:700 .7rem/1 var(--data); color:var(--panel); background:var(--ink-2); border-radius:2px }
 .gear-group { margin:22px 0 8px; font-size:1.1rem; border-bottom:1px solid var(--rule); padding-bottom:4px }
 .table-scroll { overflow-x:auto }
 .protection { border-collapse:collapse; font:.82rem var(--data); width:100% }

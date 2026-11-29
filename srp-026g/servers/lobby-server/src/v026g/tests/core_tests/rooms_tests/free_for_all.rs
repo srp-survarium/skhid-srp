@@ -306,7 +306,8 @@ fn a_private_room_plays_a_map_played_with_a_twist_only_plain() {
     let pool = rows(&mut world, members[0], ROOM_POOL_BASE, 255);
     // Offered (the last field): the create window lists it.
     let row = format!("0;{twisted};{};{};8;0;0;1", map.level, map.weather);
-    assert_eq!(pool, ["S1;M;1;0", row.as_str()]);
+    assert!(pool[0].starts_with("S1;M;1;0;"), "{pool:?}");
+    assert_eq!((pool.len(), pool[1].as_str()), (2, row.as_str()), "{pool:?}");
     assert_eq!(world.core.rooms.get(key).unwrap().pool, [twisted]);
     sent_to_match(&press_start(&mut world, members[0])).expect("a match");
     let setup = last_setup(&world);
@@ -370,7 +371,8 @@ fn an_open_rooms_card_on_a_map_played_with_racket_alone_is_racket() {
         .collect();
     let pool = rows(&mut world, players[0], ROOM_POOL_BASE, 255);
     let row = format!("0;{racket};{};{};8;0;0;1", map.level, map.weather);
-    assert_eq!(pool, ["S1;M;1;0", row.as_str()]);
+    assert!(pool[0].starts_with("S1;M;1;0;"), "{pool:?}");
+    assert_eq!((pool.len(), pool[1].as_str()), (2, row.as_str()), "{pool:?}");
     let key = create(&mut world, players[0], spec(6), None);
     for &index in &players[1..] {
         rows(&mut world, index, ROOM_JOIN_BASE + key, 1);

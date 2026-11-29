@@ -12,9 +12,10 @@
 //!   kind 2 modules: crate::modules
 //!   kind 3 injected input counts: crate::input_report
 //!   kind 4 checks: crate::checks
+//!   kind 5 system: crate::system_report
 //! ```
 
-use crate::{checks, input_report, memory, modules};
+use crate::{checks, input_report, memory, modules, system_report};
 
 /// An E0 chunk can never start so (offset 0xFFFF is past any total), and
 /// the receipts' ([`crate::recovery::MAGIC`]) and the resource
@@ -26,6 +27,7 @@ pub const MAX_SIZE: usize = 480;
 const _: () = assert!(HEADER + memory::MAX_BODY <= MAX_SIZE);
 const _: () = assert!(HEADER + modules::MAX_BODY <= MAX_SIZE);
 const _: () = assert!(HEADER + checks::MAX_BODY <= MAX_SIZE);
+const _: () = assert!(HEADER + system_report::SIZE <= MAX_SIZE);
 
 /// When in a match a report was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -77,6 +79,7 @@ pub fn carrier_len(bytes: &[u8]) -> Option<usize> {
         2 => modules::body_len(body)?,
         3 => input_report::SIZE,
         4 => checks::body_len(body)?,
+        5 => system_report::SIZE,
         _ => return None,
     };
     let len = HEADER.checked_add(len)?;
@@ -89,6 +92,7 @@ pub enum Report {
     Modules(modules::Report),
     Input(input_report::Summary),
     Checks(checks::Report),
+    System(system_report::SystemInfo),
 }
 
 impl Report {
@@ -98,6 +102,7 @@ impl Report {
             Report::Modules(_) => 2,
             Report::Input(_) => 3,
             Report::Checks(_) => 4,
+            Report::System(_) => 5,
         }
     }
 
@@ -108,6 +113,7 @@ impl Report {
             Report::Modules(report) => report.parts(),
             Report::Input(_) => 1,
             Report::Checks(report) => report.parts(),
+            Report::System(_) => 1,
         }
     }
 
@@ -126,6 +132,8 @@ impl Report {
             Report::Input(summary) if part == 0 => summary.write(body)?,
             Report::Input(_) => return None,
             Report::Checks(report) => report.put_part(part, body)?,
+            Report::System(info) if part == 0 => info.write(body)?,
+            Report::System(_) => return None,
         };
         Some((bytes, HEADER.checked_add(len)?))
     }
@@ -138,6 +146,7 @@ pub enum Body {
     Modules(modules::Part),
     Input(input_report::Summary),
     Checks(checks::Part),
+    System(system_report::SystemInfo),
 }
 
 /// One carrier as the server reads it.
@@ -172,6 +181,7 @@ impl Carrier {
             2 if parts <= modules::MAX_PARTS => Body::Modules(modules::Part::parse(body, full)?),
             3 if parts == 1 => Body::Input(input_report::Summary::parse(body)?),
             4 if parts <= checks::MAX_PARTS => Body::Checks(checks::Part::parse(body, part)?),
+            5 if parts == 1 => Body::System(system_report::SystemInfo::parse(body)?),
             _ => return None,
         };
         Some(Carrier { match_id: u32::from_le_bytes(id.try_into().ok()?), part, parts, body })
@@ -187,6 +197,8 @@ impl Carrier {
             Body::Input(summary) => (3, summary.moment.wire().byte(), self.part),
             // The offer and the answer.
             Body::Checks(part) => (4, part.round(), self.part),
+            // Once a connection: no moment.
+            Body::System(_) => (5, 0, self.part),
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Patch 224: a Flash texture's staging copy is let go once Unmap has copied
+//! Patch 229: a Flash texture's staging copy is let go once Unmap has copied
 //! it into the texture (`vostok::scaleform_staging`); the next Map makes it
 //! again. What is drawn is the same; the copies no longer hold the process's
 //! memory for the textures' lifetime.
