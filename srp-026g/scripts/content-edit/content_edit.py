@@ -1408,6 +1408,7 @@ STATS = {
             'movement': default_modification(111),
             'aim_move': default_modification(137),
             'crouch': default_modification(138),
+            'backpedal': default_modification(139),
             'stamina_spend': default_modification(116),
             'stamina_regen': default_modification(110),
             'health_regen': default_modification(109),
@@ -1426,7 +1427,7 @@ STATS = {
         'match': {'armor', 'ano', 'arms', 'back', 'weight', 'oxygen_s', 'pockets', 'artefact_slots', 'ammo_bags',
                   'accuracy', 'aim', 'max_weight', 'health_regen', 'stamina_regen', 'movement', 'artefact_search',
                   'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway', 'aim_move', 'crouch',
-                  'hit_slow'},
+                  'backpedal', 'hit_slow'},
         'cards': armour_card,
     },
     'medicines': {
