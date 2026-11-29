@@ -9,9 +9,18 @@
 //!   crouched one takes both factors.
 //! - Movement while aiming (boots, 1370-1374; Battle stance): the aimed speed took the lower of
 //!   v x (1 + S4) and v x (1 + S4 + S20), so modifier 20 only ever slowed; it is the second.
+//!   Held off since revision 76 ([`AIMED_BONUS`]): the native's lower of the two again.
 #![forbid(unsafe_code)]
 
 use crate::vostok::{Context, Flow, NoExit, movement};
+
+/// Whether movement while aiming counts a bonus on modifier 20 (`movement.aimed`). Off since
+/// 2026-11-29: revision 76's live matches split on a moving player's `linear_horizontal_speed`
+/// (one game of a match, the player aiming), seen only since this rule counts a positive 20
+/// (Battle stance, which every account has, and the boots' roll); off, the aimed speed is the
+/// native's lower of v x (1 + S4) and v x (1 + S4 + S20), as through revision 75. The hook stays
+/// and leaves XMM0 as the native made it. `check_movement_bonuses_026g.py` reads this constant.
+pub const AIMED_BONUS: bool = false;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Posture {
@@ -82,9 +91,11 @@ pub fn on_ratios(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// `movement.aimed`: the aimed speed with modifier 20 counted both ways.
+/// `movement.aimed`: the aimed speed with modifier 20 counted both ways, while [`AIMED_BONUS`].
 pub fn on_aimed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    movement::aimed(ctx);
+    if AIMED_BONUS {
+        movement::aimed(ctx);
+    }
     Flow::Continue
 }
 
