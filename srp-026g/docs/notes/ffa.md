@@ -594,6 +594,7 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
 | v021d_level_04 Chemical Plant (v0.21) | day, rain, evening | the owner's 41 picks (ffa-chemical-plant-v021-1) |
 | v069d_level_02 School (v0.69) | day | the owner's 49 native School picks (v069d-school-cologne-modes-1) |
 | v069d_level_08 Cologne (v0.69) | day | native Cologne's 46 (v069d-school-cologne-modes-1) |
+| v069d_level_03 Vostok Radar Station (v0.69) | day | 73 of native Vostok's 75 (v069d-school-cologne-modes-1) |
 
 - `maps_dict` ids 46-60 and 154-163 retain their meanings; the five ports use
   164, 165, 167, 168 and 169 in table order. IDs 166/175 already belong to ports.
@@ -638,6 +639,14 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
     nudged, all 46 holding the spawn rule.
   - The team points stay: the free-for-all's choice is of the team-2 group alone (patch 142, the first
     128).
+- Vostok Radar Station (v0.69) (2026-11-29, the owner's yes the same day) by the same list and rule:
+  maps_dict 552 (Free for All, `v069d_level_03/day_8`) with its Blackout 551; native Vostok's live
+  Free for All points (level_03/day_8's 75 team-2 points: the owner's Vostok picks and its roof
+  spawns), `picks --add` with no `--shift` (the owner: a point with no floor is dropped, not moved;
+  `vostok-v069-ffa-picks.tsv`): 73 kept, 11 nudged onto the port's floor, 56 holding the spawn rule.
+  Dropped: 37 at (-18.46, 23.46, -16.83) (the ground 0.58 m below it on the port) and 75 at
+  (21.94, 5.64, 28.66) (4.41 m below: the checkpoint's roof slab, to which `ffa-vostok-roofs-1`
+  gives native Vostok a walker collision, has none on the port: no list adds one there).
 
 London also has six additional central spawns requested on 2026-11-12, recorded
 in `scripts/ffa-mode/london-center.tsv`. The `central` authoring binary checks
