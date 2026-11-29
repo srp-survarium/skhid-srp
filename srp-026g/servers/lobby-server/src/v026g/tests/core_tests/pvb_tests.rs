@@ -124,7 +124,8 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
     let made = world.host.made.locked();
     let (id, setup) = made.last().unwrap();
     assert_eq!(*id, ticket);
-    assert_eq!(setup.kind, session::v026g::match_kind::MatchKind::VsBots);
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Play));
     assert_eq!(setup.played.map().id, MapId::new(61));
     assert_eq!(setup.players.len(), 16);
     assert_eq!(setup.players[0].account_id, world.ids[alice].0);
@@ -461,8 +462,8 @@ fn a_level_15_player_plays_level_15_bots_in_the_top_players_kits() {
     let table = world.core.bot_kits.as_ref().unwrap().1.clone();
     for role in BotRole::ALL {
         assert_eq!(
-            table.bot_kit(15, role, 0).source,
-            KitSource::Players {
+            table.bot_kit(15, role, 0, 0).source,
+            KitSource::Best {
                 level: 15,
                 players: 1,
                 kits: 1

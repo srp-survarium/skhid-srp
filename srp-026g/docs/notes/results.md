@@ -466,7 +466,8 @@ capped base rewards; a sole human already earns their own median and gets no flo
 `min(actual match level, 7)` (`pvb::MAX_DROP_LEVEL`, `Shared::drop_level`): the generic table's row
 of match level 7, item levels 5 to 8 (10 / 50 / 30 / 10 %). PvP drops roll at the match's own level.
 A drop card used on a PvE match's results screen rolls at the same level (`pvb::drop_level`, the
-report's `vs_bots`; a report kept before it has none and is read as PvP).
+report's `PaidAs::WithBots`, kept as `vs_bots`; a report kept before it has none and is read as
+PvP). A room with bots' match is the same `WithBots` as Play vs Bots'.
 
 ## 17. 30,000 for staying to the end, and kills twice (the owner's, 2026-11-13)
 

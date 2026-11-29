@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 221 (box_transform_026g.asm, a code hook at aabb::modify) in the
+"""Run patch 235 (box_transform_026g.asm, a code hook at aabb::modify) in the
 default build and the original exe, on the same boxes and transforms, and
 require the same bytes.
 

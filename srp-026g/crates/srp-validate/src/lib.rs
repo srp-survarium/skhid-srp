@@ -29,6 +29,7 @@ pub mod recovery;
 pub mod reader;
 pub mod refusal;
 pub mod report;
+pub mod system_report;
 pub mod executable;
 pub mod transport;
 pub mod world;

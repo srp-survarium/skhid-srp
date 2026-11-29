@@ -36,7 +36,8 @@ run in the game's own code:
 - the scope view (the client weapon's tick after weapon_core::tick,
   0x244ABD to 0x244B2D / 0x244B5B, at the tick's time +5A4h): +181Eh the
   original's on the main sight, 0 while the second sight is shown, back on
-  the main;
+  the main once the switch's effective aim reaches the optic's
+  change_scope_factor (#2707);
 - the second sight's reticle (weapon::draw's end 0x245017): its aimed model,
   asked for at the cook after the parts, in the scene at the part's frame in
   place of its own while the second sight is shown in first person; its own
@@ -353,8 +354,12 @@ def main():
     stopped, byte = run.scope_view(weapon, optic, 1)
     report(stopped == VIEW_DONE and byte == 0, "the scope view at the tick's time, s 0.5 (the second still shown): 0")
     run.time(200_350, 60_100)
+    stopped, byte = run.scope_view(weapon, optic, 1)
+    report(stopped == VIEW_DONE and byte == 0,
+           "s 0.6, the main shown, the effective aim 0.6 short of change_scope_factor 0.82: 0")
+    run.time(200_500, 60_100)
     stopped, byte = run.scope_view(weapon, optic, 0)
-    report(stopped == VIEW_SET and byte == 1, "s 0.6, the main shown: the original's rule, set")
+    report(stopped == VIEW_SET and byte == 1, "s 0.9, the effective aim 0.9 past it: the original's rule, set")
     run.tick(weapon, 200_500)
     run.time(200_500, 60_500)
     for progress in (0.0, 0.4, 1.0):
