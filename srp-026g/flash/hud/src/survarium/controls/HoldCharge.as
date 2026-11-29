@@ -6,7 +6,7 @@ package survarium.controls
    import flash.geom.Rectangle;
    import survarium.constants.Colors;
 
-   // A key's hold charging (exe patch 256, docs/notes/quick-slots.md "Tap and hold"): while a key
+   // A key's hold charging (exe patch 258, docs/notes/quick-slots.md "Tap and hold"): while a key
    // with a hold binding is down the exe tells the hud how much of the hold time has gone
    // (root.srp_hold_charge(place, permille): 1..999 charging, 1000 the hold fired, 0 none), and this
    // draws it in the hud's blue, from 30 % to full strength: on a quick slot (the key's own, `cell`:

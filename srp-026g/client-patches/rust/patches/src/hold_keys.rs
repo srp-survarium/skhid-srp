@@ -1,4 +1,4 @@
-//! Patch 256: a key's tap and its hold are two bindings (the rules:
+//! Patch 258: a key's tap and its hold are two bindings (the rules:
 //! docs/notes/quick-slots.md, "Tap and hold"; client_patch.md section 3.120).
 //!
 //! A hold binding gives a key a second action, fired when the key stays down

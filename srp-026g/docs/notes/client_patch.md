@@ -5367,7 +5367,7 @@ fails when the last compare's `jbe` is made a `jb`, and on each of four mutants 
 (aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
 passed for the signs).
 
-### 3.120 A key's tap and its hold are two bindings (written 2026-11-29, README patch 256) — PROVEN in the code; built; no check run on the final code, not played
+### 3.122 A key's tap and its hold are two bindings (written 2026-11-29, README patch 258) — PROVEN in the code; built; no check run on the final code, not played
 
 The owner, 2026-11-29: "another way to bind a key, which is holding the pressed button like in new
 stk2", "this allows a single button to be reused for multiple things" (`quick-slots.md`, "Tap and

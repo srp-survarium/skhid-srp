@@ -708,7 +708,7 @@ def key_bindings(stock, ours, expect):
     table, count = ours.read(0x2013C0), ours.read(0x20140D) & 0xFF
     rows = [f"A\t{ours.read(table + 0x68 * i)}\t{ours.text(ours.read(table + 0x68 * i + 0x10)).decode()}"
             for i in range(count)]
-    # patch 256's holds in the same table (key_bindings.rs): the hold rows' two texts (the harness's
+    # patch 258's holds in the same table (key_bindings.rs): the hold rows' two texts (the harness's
     # dictionary has neither: the keys themselves), then each action a hold may fire, none with a key,
     # each a press a hold key can have as its own action but use (35h)
     holds = list(range(0x39, 0x3F)) + list(range(0x4A, 0x5A)) + [0x20, 0x22, 0x1D, 0x1E, 0x27, 0x35]
@@ -762,7 +762,7 @@ def main():
     b_regs, b_sp, b_head = ours.start()
     # patch 81's `srp_lobby`, a later member of the site's chain, registers after these; patch
     # 133's command `where` (order 6), then patch 66's voice variables (order 7), the game volume's and patch 156's
-    # `collision`, then patch 219's five (order 10), then patch 256's `srp_hold_binds` and `srp_hold_time` (order 11) last, at the head
+    # `collision`, then patch 219's five (order 10), then patch 258's `srp_hold_binds` and `srp_hold_time` (order 11) last, at the head
     nodes = [node for node in registered(ours, b_head, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}

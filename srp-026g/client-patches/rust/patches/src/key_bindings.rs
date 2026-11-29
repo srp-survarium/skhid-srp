@@ -17,7 +17,7 @@
 //!   as a conflict's accepted reassign does (`OptionsCall::clear_key`), and
 //!   answers `root.srp_keys` again.
 //!
-//! Patch 256's holds (`hold_keys.rs`: a key's hold is a second binding) are in
+//! Patch 258's holds (`hold_keys.rs`: a key's hold is a second binding) are in
 //! the same table and answered the same way: a line
 //! `H<TAB>action<TAB>name<TAB>tap` for each action a hold may fire (its key's
 //! name, "" none; tap 1 when a key with this action as its own can take a

@@ -51,7 +51,7 @@ package
     // 16th to 21st: the button shows once they are there. A script-added child of the Settings window, sized
     // to the screen as the menu scales it (1 at 1080p and below).
     //
-    // Holds (exe patch 256, docs/notes/quick-slots.md "Tap and hold"): a key's hold is a second binding,
+    // Holds (exe patch 258, docs/notes/quick-slots.md "Tap and hold"): a key's hold is a second binding,
     // fired when the key stays down. The exe's table names every action a hold may fire (its H lines: the
     // action, its key's name, whether a key with that action as its own can take a hold); each such row
     // has a hold row under it, the row's mark ("(hold)", the table's T line) and the hold's key. A press

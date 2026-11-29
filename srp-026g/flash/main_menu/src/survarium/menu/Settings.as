@@ -142,7 +142,7 @@ package survarium.menu
       // The controls tab's "Bindings" button and its window: the keyboard, the mouse and every key row (SrpKeysWindow).
       protected var _keysWindow:SrpKeysWindow;
 
-      // The controls tab's "Key hold time" slider (exe patch 256's srp_hold_time), in the left column
+      // The controls tab's "Key hold time" slider (exe patch 258's srp_hold_time), in the left column
       // over the Bindings button (layoutControls). A move is a change of the tab, saved by Apply.
       protected var _holdTime:SrpHoldTime;
       
@@ -1257,7 +1257,7 @@ package survarium.menu
       }
       
       // The controls tab's left column: the stock Mouse sensitivity slider, then patch 112's
-      // "Lock vertical sensitivity" and "Vertical sensitivity" under it, then Invert mouse, patch 256's
+      // "Lock vertical sensitivity" and "Vertical sensitivity" under it, then Invert mouse, patch 258's
       // "Key hold time" and the buttons, at the tab's own spacing (the timeline's, read once). The chat's keys go to the
       // right column under the game's, whose list (it scrolls) ends where they begin.
       protected static const GAME_LIST_GAP:Number = 4;
@@ -1328,7 +1328,7 @@ package survarium.menu
          c.keysLobby.focusable = false;
          var invert:Object = c._setter_inverse_mouse;
          var buttonsTop:Number = invert.y + Math.max(invert.textField.y + invert.textField.textHeight + 4,26);
-         // the key hold time's slider (patch 256) under Invert mouse as the vertical slider is under its
+         // the key hold time's slider (patch 258) under Invert mouse as the vertical slider is under its
          // box, the buttons under it
          if(this._holdTime.visible)
          {

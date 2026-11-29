@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 256 (a key's tap and its hold are two bindings: rust/patches/src/hold_keys.rs, the Bindings
+"""Run patch 258 (a key's tap and its hold are two bindings: rust/patches/src/hold_keys.rs, the Bindings
 window's calls in key_bindings.rs) in the default build on made-up game objects, beside the original.
 
     python check_hold_keys_026g.py <original survarium.exe>

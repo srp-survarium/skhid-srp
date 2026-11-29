@@ -3,7 +3,7 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
-## 2026-11-29 — tap and hold key bindings (patch 256)
+## 2026-11-29 — tap and hold key bindings (patch 258)
 
 On `feat/tap-hold-binds` (stacked on `feat/quick-slot-keys`), a key's hold is a second binding:
 `rust/patches/src/hold_keys.rs` with three new lohook sites (`hold_keys.key` 0x23FE37,

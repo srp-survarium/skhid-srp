@@ -2,7 +2,7 @@ package
 {
     import flash.display.MovieClip;
 
-    // The Controls tab's "Key hold time" slider (exe patch 256, docs/notes/quick-slots.md "Tap and
+    // The Controls tab's "Key hold time" slider (exe patch 258, docs/notes/quick-slots.md "Tap and
     // hold"; the owner, 2026-11-29: "a slider which tells how long held button takes"): how long a
     // key with a hold binding stays down before its hold fires, in seconds, in the left column
     // over the Bindings button (Settings.layoutControls). The exe owns the value and keeps it in

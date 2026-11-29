@@ -1,8 +1,8 @@
-# Patch 256: a key's tap and its hold are two bindings (hold_keys.rs;
+# Patch 258: a key's tap and its hold are two bindings (hold_keys.rs;
 # docs/notes/quick-slots.md, "Tap and hold"; client_patch.md section 3.120).
 # Only the decisions: the sites and the handlers.
 name = "hold_keys"
-patch = 256
+patch = 258
 uses = ["item_hotkeys"]
 
 # game::on_configs_loaded's start: srp_hold_binds in the console's list, so

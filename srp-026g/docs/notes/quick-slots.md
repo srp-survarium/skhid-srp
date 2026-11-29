@@ -217,7 +217,7 @@ pocket, the tank and a container, the tank taken off, srp's `Q` row, another kit
 recordings). Then a played match: keys moved in the lobby, the hud's cells and every key in it,
 a replay of it.
 
-## Tap and hold (part 3: exe patch 256; built, not played, no check run yet)
+## Tap and hold (part 3: exe patch 258; built, not played, no check run yet)
 
 The owner (2026-11-29): "another way to bind a key, which is holding the pressed button like in new
 stk2", "this allows a single button to be reused for multiple things", "don't stop there, we can make
@@ -383,7 +383,7 @@ Not pinned: S.T.A.L.K.E.R. 2's own quick-slot hold time (only a mod's 400 ms is 
 its indicator looks. Pinning either takes its game files (Zone Kit's `dump_imc.py`), which this work
 does not use.
 
-### What is built (exe patch 256, `hold_keys.rs`; client_patch.md 3.120)
+### What is built (exe patch 258, `hold_keys.rs`; client_patch.md 3.122)
 
 Two defaults are the owner's to change (2026-11-29): the hold time's, 0.4 s (`HOLD_TIME_MS`; each
 player sets his own with the slider), and no default hold pairs (every hold starts unbound).
@@ -480,7 +480,7 @@ player sets his own with the slider), and no default hold pairs (every hold star
 - Part 2b: srp (the `Q` row and request, the options' entry 9, migration 28), the exe (patch 256)
   and the lobby movie (with `st_srp_quick_key_pick`), at once. An older exe steps over entry 9 and
   plays the game's own order; an older lobby movie reads no `Q` row and sends no order.
-- Part 3: the exe (patch 256), the main menu and hud movies and three dictionary texts
+- Part 3: the exe (patch 258), the main menu and hud movies and three dictionary texts
   (`st_srp_hold_row`, `st_srp_hold_move`, `st_srp_hold_time_option`), together: an old exe ignores the window's hold calls and
   gives no hold rows, a new exe with old movies has no way to set a hold. Nothing of a match, the
   server or a world changes: no `simulation_changes.tsv` row.
