@@ -47,9 +47,10 @@ regeneration), the gun (accuracy, aim, reload, recoil), the rest.
 
 ## Rolled kinds of srp's
 
-The owner, 2026-11-29: three new kinds on armour, each rolled only on its slot, five strengths at the
-stock kinds' drop weights (10, 8, 6.4, 5.12, 4.096), each with its own icon (cells 22-24 of the lobby's
-modifiers atlas, `flash/lobby_menu/cells.tsv`). Content-edit `armour-bonuses-1.json` adds the rows,
+The owner, 2026-11-29: three new kinds on armour (and a fourth, the trousers' backpedal speed,
+below), each rolled only on its slot, five strengths at the stock kinds' drop weights (10, 8, 6.4,
+5.12, 4.096), each with its own icon (cells 22-25 of the lobby's modifiers atlas,
+`flash/lobby_menu/cells.tsv`). Content-edit `armour-bonuses-1.json` adds the rows,
 their card properties and each piece's key at 0 (the item cook skips a modifier whose key the config
 lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls them.
 
@@ -58,6 +59,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Body armour | Slow from bullets (45) | 1360-1364 | -5, -8, -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
 | Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
 | Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
+| Trousers | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
 | Body armour | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
@@ -84,6 +86,15 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   not the sprint) are times 1 + that value; standing still, walking and the sprint keep theirs.
   (The first version packed it into modifier 37's fraction beside the Artifact-master's mark; both
   are srp modifiers now.)
+- **Backpedal speed.** The owner, 2026-11-29: a fourth kind, the trousers' second, "for retreating
+  while shooting" (edit list `backpedal-speed-1.json`, icon cell 25; no item has it built in yet:
+  armor.tsv's `backpedal` column is empty). srp's modifier `srp_backpedal_speed_modifier`; at the
+  same `movement.ratios` the four backward states' ratios (`walk_back`, `walk_aim_back`,
+  `crouch_back`, `crouch_aim_back`: 0x2F0980's back heading, directions 24, 25, 30, 31, 36, 37 of
+  its table 0x2F0A34) are times 1 + that value, a crouch back times both factors. The sprint has one
+  state, `sprint_fwd`, which 0x2F0980 takes for the mode 3 whatever the direction: no sprint goes
+  back, so none takes it. The jumps' landing states (`jump_on_site_landing_back*`) are not this
+  function's and keep theirs.
 - **Explosion damage** (the owner, 2026-11-29: "blast protection", grenade and explosion damage
   -5..-15 %; content-edit `blast-protection-1.json`, icon cell 26). Armour cannot carry it: a blast hits
   each bone with piercing 1 (bullet_manager::explode pushes `fld1`, 0x339853, into hit_info +38h,
@@ -93,7 +104,8 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   damage, before armour, is times max(0, 1 + the victim's kit's sum), on every body part: grenades and
   explosive traps alike, anyone's, the wearer's own too. Every body armour rolls it (mask character
   48); no item has it built in (`armor.tsv`'s `blast` column).
-- **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-181 and 183 (its test reads the stock
+- **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-183 (its test reads the stock
   archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
 - Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
-  configs. Not played.
+  configs. Not played. The backpedal speed: not checked yet (none run, the owner's word: at the
+  release), not played.

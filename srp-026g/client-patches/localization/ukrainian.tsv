@@ -3738,6 +3738,7 @@ st_srp_artefact_points	 од.
 st_srp_artefact_wear	Знос артефакту за активацію
 st_srp_attach_unfit	Не поєднується з дульним пристроєм або рукояткою зброї.
 st_srp_attachments	Обвіс
+st_srp_backpedal_speed	Швидкість руху назад
 st_srp_ban_reason_account_trading	Продаж або спроба продажу облікового запису.
 st_srp_ban_reason_administration	Рішення адміністрації.
 st_srp_ban_reason_advertising	Реклама.
