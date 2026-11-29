@@ -2026,7 +2026,37 @@ vostok::render::renderer_context	eye	0x54A4	f32	the eye the frame draws from, 3 
 vostok::render::stage_forward	mode	0x94	u32	the constructor's argument: 0 the opaque forward stage (slot 15, emission), 1 the sky's (slot 13) (stage_forward::execute 0x1AB957, 0x1ABAFB, 0x1ABBE9)
 vostok::render::forward_execute_frame	models_begin	-0x2318	u32	stage_forward::execute's forward models of the frame, the first (a local array at ebp-230Ch, filled from scene view +C4B8h..+C4BCh at 0x1AB9F3 and sorted by distance at 0x1ABAF6); begin and end are equal for none (0x1ABB48)
 vostok::render::forward_execute_frame	models_end	-0x2314	u32	their end (0x1ABA15)
+vostok::render::device	feature_level	0x124	u32	the device's D3D feature level (0xA100 for 10_1): stage_shadow_direct::execute copies its cascades' caches back with CopyResource from 10_1 up (0x1739BD)
+survarium::image	csm_copy_back_by_copy	0xA71AFD	u8	r_csm_depth_stencil_copy, stage_shadow_direct's switch for that CopyResource copy-back (0x1739CD, on in the game); off: copy_shadow_map draws instead (0x173A76)
+vostok::render::shadow_slot	map	0x0	ptr<vostok::render::shadow_target>	a sun cascade's frame map (stage_shadow_direct +80BFCh + 4 x cascade): the scroll draws into it (0x173656), the static and dynamic casters after
+vostok::render::shadow_slot	cache	0x10	ptr<vostok::render::shadow_target>	its cache (+80C0Ch + 4 x cascade): the scroll draws the map from it (0x173536), the copy-back writes it (0x173A3C)
+vostok::render::shadow_cache_slot	cache	0x0	ptr<vostok::render::shadow_target>	a cascade's cache (stage_shadow_direct +80C0Ch + 4 x cascade), as the clear (0x1736C0) and copy-back (0x1739F4) loops walk them
+vostok::render::shadow_target	texture	0x1C	ptr<vostok::render::res_texture>	a cascade map's texture (D16; its hw_resource is what the copy-back copies, 0x173A15, 0x173A2E)
+vostok::render::shadow_target	view	0x18	u32	its depth-stencil view (the clear 0x1736F1, the static draw's binding 0x17389D)
+vostok::render::shadow_loop_frame	stage	0x20	ptr<vostok::render::stage_shadow_direct>	stage_shadow_direct::execute's [esp+20h] in its cascade loops (0x17351F, 0x1736AF, 0x173A6D): the stage
+vostok::render::shadow_loop_frame	scroll	0x34	f32	in the scroll's loop, the cascade's scroll this frame, 3 f32 (0x1735BA..0x1735C6: the last kept origin less this frame's, the copy's constant)
 survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by EBP: the minimal speed ratio (0x2F0980 on the player +190h, stored at 0x2DBB89 over the player argument)
 survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
 survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
 survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)
+vostok::collision::loose_oct_tree	vtable	0x0	u32	its vtable: loose_oct_tree's 0x9DE254 as the constructor (0x393B0) leaves it; patch 234's copy for render::scene's model tree, written as it is stored (0x14F95E)
+vostok::collision::loose_oct_tree_methods	rtti	-4	u32	native complete object locator
+vostok::collision::loose_oct_tree_methods	size	0x44	size	17 methods: insert +0, erase +4, move +8, aabb_query +0Ch/+10h, cuboid_query +14h (a callback), +18h (objects), +1Ch (triangles), ray_query +20h/+24h, unmove_all +34h, the scalar deleting destructor +40h
+vostok::collision::image	loose_oct_tree_methods	0x9DE254	obj<vostok::collision::loose_oct_tree_methods>	loose_oct_tree's vtable including RTTI at -4 (RTTI .?AVloose_oct_tree@collision@vostok@@)
+vostok::collision::image	model_object_vtable	0x9F0E6C	u32	render_collision_object<render_model_instance_impl>'s vtable (RTTI at 0xA40F3C): its cuboid_test (+10h) is 0x301CA0, mov al,1 / ret 4
+vostok::collision::tree_object	vtable	0x0	u32	its vtable (MODEL_OBJECT_VTABLE for a render model's, which render::scene's model tree holds: model +118h, 0x14FE90)
+vostok::collision::tree_object	aabb	0x4	f32	its box: min x, y, z, then max x, y, z (6 f32), written by insert (0x39E52) and move from its update_aabb (vtable +20h)
+vostok::collision::tree_object	kinds	0x28	u32	its type bits: a query takes it when they share one with the query's mask (cuboid_object::query 0x3C923)
+vostok::collision::tree_object	moved	0x2C	u8	m_moved: set when it moves, cleared by unmove_all (unmove_object 0x396B0); select_models' moved-only query keeps those set (0x150220)
+vostok::math::cuboid	planes	0x0	obj<vostok::math::aabb_plane>	its six planes (frustum::frustum 0xEF940 writes them, aabb_plane::normalize 0x1072E0 their bits)
+vostok::math::aabb_plane	normal	0x0	f32	the normal: x, y, z (3 f32)
+vostok::math::aabb_plane	d	0xC	f32	the distance term: a point p is outside when normal . p + d < 0
+vostok::math::aabb_plane	bits	0x10	u32	the corner bits: bits & 7 the far corner's index triple (aabb_plane::test 0x1073C8), bits >> 3 the near one's
+vostok::math::aabb_plane	size	0x14	size	a plane: 14h bytes, the next one after it (test_inexact 0xF2BF3)
+vostok::collision::tree_results	end	0x4	u32	a buffer_vector<object const*>'s end (begin +0, capacity end +8; push_back 0x3C4E0)
+vostok::collision::tree_callback	manager	0x0	u32	a boost::function<void (object const&)>'s manager word (0: empty); called by 0x10E2A0
+vostok::collision::image	corner_indices	0x9CC880	obj<vostok::math::corner_indices>	aabb_plane's 8 index triples of the far corner by a plane's bits & 7 (aabb_plane::test 0x1073C8)
+vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's float (min xyz 0..2, max xyz 3..5) the normal's x multiplies
+vostok::math::corner_indices	y	0x4	u32	its y's index
+vostok::math::corner_indices	z	0x8	u32	its z's index
+vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes

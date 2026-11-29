@@ -85,6 +85,7 @@ pub mod artefact_hunt;
 pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
+pub mod models_tree;
 mod options;
 pub mod parse;
 pub mod resources;
@@ -104,6 +105,7 @@ pub mod texture_pool;
 pub mod occlusion;
 pub mod motion_vectors;
 pub mod sun_cascades;
+pub mod shadow_cache;
 pub mod movement;
 pub mod ray_test;
 mod rt;
@@ -157,6 +159,8 @@ mod generated {
     #[allow(unused_imports)]
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
     use super::attachments::FingerCorrector;
+    #[allow(unused_imports)]
+    use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]

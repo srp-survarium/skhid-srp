@@ -16,6 +16,7 @@ rusqlite = { workspace = true, features = ["collation"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+unicode-general-category = { workspace = true }
 
 [dev-dependencies]
 # A map the game data adds (`survarium::v026g::maps::fixtures`).

@@ -163,7 +163,7 @@ mod tests {
             let store = std::sync::Arc::new(SessionStore::new());
             let signed_in = store
                 .sign_in_from(
-                    "idle",
+                    &"idle".parse().unwrap(),
                     b"pw",
                     "127.0.0.1".parse().unwrap(),
                     std::time::Instant::now(),
