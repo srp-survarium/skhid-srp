@@ -1663,7 +1663,6 @@ impl Bots {
         loading.work.run(&self.memo, &mut loading.tactics, None, 0);
         let parts = loading.work.parts_line(&loading.tactics);
         self.tactics = Some(loading.tactics);
-        self.begin_carrier_ahead();
         parts
     }
 
@@ -1684,28 +1683,38 @@ impl Bots {
         let text = loading.work.done_line(&loading.tactics);
         self.tactics = Some(loading.tactics);
         notes.push(Note { place: usize::MAX, time: now, text });
-        self.begin_carrier_ahead();
     }
 
     /// [carrier ahead] The queue of the carriers' ways home made ahead (`carrier_ahead.rs`), begun on the bots' tactics: the
-    /// map's containers and each team's bots' sides.
-    fn begin_carrier_ahead(&mut self) {
+    /// map's containers and each team's bots' sides. Not before every bot has its side (`Bot::side`, from its first life): the
+    /// fetches ask with it. Whether it is begun.
+    fn begin_carrier_ahead(&mut self) -> bool {
+        if self.carrier_ahead.is_some() {
+            return true;
+        }
         let Some(tactics) = self.tactics.as_ref() else {
-            return;
+            return false;
         };
         let mut sides: Vec<(u8, Option<i32>)> = Vec::new();
         for bot in self.bots.iter().flatten() {
+            if bot.side.is_none() {
+                return false;
+            }
             if !sides.contains(&(bot.team, bot.side)) {
                 sides.push((bot.team, bot.side));
             }
         }
         let ahead = carrier_ahead::CarrierAhead::begin(tactics, self.tracker.containers(), &sides);
         self.carrier_ahead = Some(Box::new(ahead));
+        true
     }
 
     /// [carrier ahead] A poll's part of the queue ([`carrier_ahead::POPS_A_POLL`]), after the load; its line a note once it
     /// is done.
     fn carrier_ahead_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
+        if !self.begin_carrier_ahead() {
+            return;
+        }
         let (Some(tactics), Some(ahead)) = (self.tactics.as_ref(), self.carrier_ahead.as_mut()) else {
             return;
         };
