@@ -954,8 +954,8 @@ Power	Erő	artefact
 Next activation	Következő aktiválás
 Regeneration limit	Regenerációs határ
 Missing health restored	Visszaadott hiányzó életerő
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Minden aktiválás után az artefaktum megtartja ereje 80%-át: 100 → 80 → 64 → 51%… Sosem merül ki, és az erő annál a példánynál marad, amíg újat nem szerzel.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Minden sor: ennyi aktiválás után a passzív most és a következő aktiválás. Csak a gombnyomással aktivált példányok gyengülnek.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Minden aktiválás után az artefaktum megtartja ereje 80%-át: 100 → 80 → 64 → 51%…, és 90%-át, amíg a viselője zsebében ott a(z) {booster}: 100 → 90 → 81 → 73%… Sosem merül ki, és az aktiválások annál a példánynál maradnak, amíg újat nem szerzel.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Minden sor: ennyi, egyenként 80%-os aktiválás után a passzív most és a következő aktiválás. Csak a gombnyomással aktivált példányok gyengülnek.
 It still cures injuries on every activation.	Továbbra is minden aktiváláskor gyógyítja a sérüléseket.
 Its skills work at its power: {skills}.	A képességei az erejével hatnak: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	A regenerációs határ hozzáadódik minden testrész saját határához, de sosem több a teljesnél.
