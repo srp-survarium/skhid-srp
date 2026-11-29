@@ -942,6 +942,12 @@ impl WalkCache {
 #[cfg(test)]
 const TRACED: usize = 16;
 
+#[cfg(test)]
+thread_local! {
+    /// [map tables] The walk-up sets' floors grown on this thread ([`Tactics::map_tables_line`]).
+    static UP_FLOORS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// [map tables] What the walk cache and the walk-up sets did ([`Tactics::map_tables_line`]; TEST ONLY).
 #[cfg(test)]
 #[derive(Default)]
@@ -955,7 +961,6 @@ struct MapTablesTrace {
     up_evicted: u64,
     up_remade: u64,
     up_keys: Vec<WalkUpKey>,
-    up_floors: u64,
 }
 
 /// What the walk cache has done: hits and misses, goals kept now, and the
@@ -1852,7 +1857,7 @@ impl Tactics {
             t.up_evicted,
             t.up_remade,
             t.up_keys.len(),
-            t.up_floors,
+            UP_FLOORS.with(std::cell::Cell::get),
             anchors.join("; ")
         )
     }
@@ -4299,12 +4304,9 @@ impl Tactics {
         #[cfg(test)]
         let before = queued(&search);
         let found = self.walk_up_grow(&mut search, Some(node));
-        // [map tables] The floors this grow added (one count a call: a lock a floor cost the bench's own time).
+        // [map tables] The floors this grow added, on the thread (no lock: a lock a floor cost the bench's own time).
         #[cfg(test)]
-        {
-            let grown = (queued(&search) - before) as u64;
-            self.map_tables_trace.lock().unwrap_or_else(|e| e.into_inner()).up_floors += grown;
-        }
+        UP_FLOORS.with(|c| c.set(c.get() + (queued(&search) - before) as u64));
         #[cfg(test)]
         walk_up_counts::count(if found { walk_up_counts::FOUND } else { walk_up_counts::SEARCHED_OUT });
         found
