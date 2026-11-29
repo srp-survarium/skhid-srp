@@ -103,6 +103,10 @@ pub struct NarrowStats {
 /// neighbours on the floor it rests on ([`WalkGrid::own_top`]).
 pub const RETARGET_M: f32 = 2.0;
 
+/// [drop landings] How far across a body at rest on the ground over no grid floor may be from the floor it rests on, m
+/// ([`WalkGrid::drop_rest`]): two of the grid's 0.25 m cells.
+pub const DROP_REST_ACROSS_M: f32 = 0.5;
+
 /// [landing walk-on] How far the floor must run on from a landing for its walk-on that way, m ([`WalkGrid::walk_on_keys`]).
 pub const WALK_ON_FLOOR_M: f32 = 1.0;
 
@@ -215,15 +219,46 @@ pub fn all_presses() -> Vec<(Kind, Vec<f32>)> {
 }
 
 impl WalkGrid {
-    /// The floor a flight's `steps` come to rest on, when it is one `onto` takes: after a jump, the first step out of it on the
-    /// ground over such a floor and the last step (the rest) over one (the rim jumps' landing rule); with no jump (a climb), the
-    /// last two steps on the ground and the last over one.
     /// [drop landings] The floor a flight's `steps` come to rest on down a gap, when it is one `onto` takes: its last two steps on
     /// the ground, the last over such a floor. A press down a gap first comes down on the edge it leaves and walks off it, which the
     /// rim jumps' rule ([`Self::narrow_rest`]: the first step down is the landing, and the body stays) reads as no landing.
+    ///
+    /// A body on the ground over no grid floor (on a slope, past the body's radius from the floors there) rests on the nearest
+    /// floor within [`DROP_REST_ACROSS_M`] across whose height band it is in ([`super::rim::LAND_HEIGHT_M`], as
+    /// [`Self::floor_under`]): level_07 day 2's (10.01, 20.32, -24.79) -> (12.51, 19.46, -27.79), a sprint variant at rest on
+    /// the slope at (12.78, 19.20, -27.78), 0.03 m over the floor (12.51, 19.23, -28.04) 0.38 m across; the exe lands both legs
+    /// there and stays (rig_real_v3, nav-pocket exe sample of census v9). A body under every floor near it is not on one:
+    /// level_06's (40.15, 38.26, 125.38) -> (42.15, 33.36, 125.62) comes to rest at 32.64, 0.72 m under its landing, as the exe's.
     fn drop_rest(&self, steps: &[FlightStep], onto: &impl Fn(NodeId) -> bool) -> Option<NodeId> {
         let [.., before, last] = steps else { return None };
-        (before.on_ground && last.on_ground).then(|| self.floor_under(last.feet).filter(|&g| onto(g))).flatten()
+        if !(before.on_ground && last.on_ground) {
+            return None;
+        }
+        self.floor_under(last.feet).or_else(|| self.floor_near(last.feet)).filter(|&g| onto(g))
+    }
+
+    /// [drop landings] The floor nearest `feet` across within [`DROP_REST_ACROSS_M`] whose height band holds them
+    /// ([`Self::stand_gap`] within [`super::rim::LAND_HEIGHT_M`]); the first found on a tie.
+    fn floor_near(&self, feet: Vec3) -> Option<NodeId> {
+        let i = ((feet.x - self.x0) / self.cell).floor() as i32;
+        let k = ((feet.z - self.z0) / self.cell).floor() as i32;
+        let reach = (DROP_REST_ACROSS_M / self.cell).ceil() as i32;
+        let mut best: Option<(NodeId, f32)> = None;
+        for dk in -reach..=reach {
+            for di in -reach..=reach {
+                let Some(c) = self.cell_index(i + di, k + dk) else { continue };
+                for g in self.start[c]..self.start[c + 1] {
+                    let across = self.position(g).distance_xz(feet);
+                    if across <= DROP_REST_ACROSS_M
+                        && self.stand_gap(g, feet.y) <= super::rim::LAND_HEIGHT_M
+                        && best.is_none_or(|(_, b)| across < b)
+                    {
+                        best = Some((g, across));
+                    }
+                }
+            }
+        }
+        best.map(|(g, _)| g)
     }
 
     /// The rest rule of a link of `kind`: [`Self::drop_rest`] down a gap, else [`Self::narrow_rest`].
@@ -231,6 +266,9 @@ impl WalkGrid {
         if drop { self.drop_rest(steps, onto) } else { self.narrow_rest(steps, onto) }
     }
 
+    /// The floor a flight's `steps` come to rest on, when it is one `onto` takes: after a jump, the first step out of it on the
+    /// ground over such a floor and the last step (the rest) over one (the rim jumps' landing rule); with no jump (a climb), the
+    /// last two steps on the ground and the last over one.
     fn narrow_rest(&self, steps: &[FlightStep], onto: &impl Fn(NodeId) -> bool) -> Option<NodeId> {
         let under = |feet: Vec3| self.floor_under(feet).filter(|&g| onto(g));
         if !steps.iter().any(|f| f.in_jump) {

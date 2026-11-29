@@ -12,6 +12,79 @@
 
 use crate::v026g::bots::tuning::Tuning;
 
+/// [notches, props] The map's placements and the grid's floors around points (`SRP_NARROW_OBJECTS`: `<project> x y z r`, `;`
+/// between points; `SRP_MAPDATA_DIR`; the grids of `SRP_NARROW_GRIDS`): each placement within `r` m flat of the point with its
+/// library's name, the library the walker meets in its place (`MapData::libraries_met`), whether the walker's filter meets it,
+/// its faces; then each grid floor within `r` with its links. Read only.
+#[test]
+#[ignore = "needs SRP_NARROW_OBJECTS, SRP_MAPDATA_DIR and SRP_NARROW_GRIDS"]
+fn narrow_objects() {
+    let (Some(dir), Ok(points)) = (super::real_maps::dir(), std::env::var("SRP_NARROW_OBJECTS")) else {
+        eprintln!("skipping: SRP_MAPDATA_DIR or SRP_NARROW_OBJECTS is not set");
+        return;
+    };
+    let grids: std::collections::HashMap<String, String> = std::env::var("SRP_NARROW_GRIDS")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|p| p.split_once('=').map(|(a, b)| (a.to_owned(), b.to_owned())))
+        .collect();
+    let body = Tuning::default().grid_body();
+    for spec in points.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        let w: Vec<&str> = spec.split_whitespace().collect();
+        let project = w[0];
+        let v = |i: usize| w[i].parse::<f32>().expect("a number");
+        let (p, r) = (mapdata::Vec3::new(v(1), v(2), v(3)), v(4));
+        let map = mapdata::MapData::from_bytes(&std::fs::read(dir.join(mapdata::format::file_name(project))).expect("the map file")).expect("a map");
+        let walker = mapdata::project::CollisionFilter::WALKER;
+        let met = map.libraries_met(walker);
+        println!("objects {project} ({:.2}, {:.2}, {:.2}) r {r}:", p.x, p.y, p.z);
+        for (i, pl) in map.placements.iter().enumerate() {
+            if pl.position.distance_xz(p) > r {
+                continue;
+            }
+            let lib = &map.libraries[pl.library as usize];
+            let m = &map.libraries[met[pl.library as usize] as usize];
+            println!(
+                "objects {project}   placement {i} at ({:.2}, {:.2}, {:.2}) cgroup {} cmask {} walker {} library {} ({} faces) met as {} ({} faces)",
+                pl.position.x,
+                pl.position.y,
+                pl.position.z,
+                pl.cgroup,
+                pl.cmask,
+                walker.meets(pl.cgroup, pl.cmask),
+                lib.name,
+                lib.faces.len(),
+                m.name,
+                m.faces.len()
+            );
+        }
+        let Some(path) = grids.get(project) else { continue };
+        let path = std::path::Path::new(path);
+        let name = path.file_stem().and_then(|n| n.to_str()).expect("a grid file name");
+        let key = u64::from_str_radix(&name[name.len() - 16..], 16).expect("the grid key at the name's end");
+        let grid = mapdata::WalkGrid::read(path, key, body).expect("the grid");
+        for n in (0..grid.len() as mapdata::NodeId).filter(|&n| grid.position(n).distance_xz(p) <= r && (grid.position(n).y - p.y).abs() <= 2.0) {
+            let at = grid.position(n);
+            let links: Vec<String> = grid
+                .links(n)
+                .map(|(t, k)| {
+                    let q = grid.position(t);
+                    format!("{k:?}->({:.2}, {:.2}, {:.2})", q.x, q.y, q.z)
+                })
+                .collect();
+            println!(
+                "objects {project}   floor {n} ({:.2}, {:.2}, {:.2}) reached {} pocket {} links {}",
+                at.x,
+                at.y,
+                at.z,
+                grid.reached(n),
+                grid.in_pocket(n),
+                links.join(" ")
+            );
+        }
+    }
+}
+
 /// The surfaces of the game's shapes in vertical columns (`SRP_NARROW_MAPFILES`: map files; `SRP_NARROW_COLUMNS`: `x0 z0 x1 z1
 /// step y_low y_high`): a 5 cm sphere swept down each column from `y_high` to `y_low`, each surface it meets (height, normal's
 /// y), for laying two map files' shapes side by side at one place.
