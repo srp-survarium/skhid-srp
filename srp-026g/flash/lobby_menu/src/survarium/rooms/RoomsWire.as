@@ -69,11 +69,12 @@ package survarium.rooms
         public static const KICK_CHECKS:int = 495;
 
         // A private room's create in one request (the server's RoomCreate; the owner's of
-        // 2026-11-20: "a single very fast request"): `S1C;<P or B><PIN>;<pool>`, B with bots, the
+        // 2026-11-20: "a single very fast request"): `S1C;<P or B><PIN>;<pool>`, B with bots (then
+        // `;<size>`, each team's players and bots, `botSize`), the
         // pool entries `picked` (their indexes) in hex, character k entries 4k to 4k + 3, entry
         // 4k + b by bit b. Until then a PIN, a bits request a 16 entries and the create, one after
         // another on the game's 500 ms lobby tick: 4 to 8 s.
-        public static function createText(pin:String, bots:Boolean, picked:Array):String
+        public static function createText(pin:String, bots:Boolean, botSize:int, picked:Array):String
         {
             var nibbles:Array = [];
             for each (var index:int in picked)
@@ -88,7 +89,7 @@ package survarium.rooms
             var pool:String = "";
             for (var n:int = 0; n < nibbles.length; n++)
                 pool += int(nibbles[n]).toString(16);
-            return "S1C;" + (bots ? "B" : "P") + pin + ";" + pool;
+            return "S1C;" + (bots ? "B" : "P") + pin + ";" + pool + (bots ? ";" + botSize : "");
         }
 
         // A create's text goes as the game's player search (`find_players`, sent as it is, the
