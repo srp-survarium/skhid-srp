@@ -256,9 +256,10 @@ pub fn artefact_hunt(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Ref
 ///   names into its list): a trap's, a resupply zone's and an artefact
 ///   container's of the game objects, a battery container's and a lying
 ///   battery's of the gather rule. A place named by two has its one node in
-///   two lists; a game names a place once, and that place's state has its
-///   usable data (`serialize_user_data`, written exactly when the node has
-///   an object, 0x32FCC1).
+///   two lists; a game names a place once. The place may have no block or
+///   no usable data: a player who leaves mid-use (`player::remove` 0x1F2870
+///   clears no use link) or is put in another kit stays named until the
+///   object's own tick lets him go.
 pub fn relations(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
     let (Some(profiles), Some(_)) = (context.profiles, context.inventory) else {
         return Ok(());
@@ -272,19 +273,13 @@ pub fn relations(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal
         let items = profiles.get(place.index())?.items;
         Some((block, PlayerState::read(block.state, items, context.artefacts).ok()?))
     };
-    // The places the usable objects name, each once, each with its usable data.
+    // The places the usable objects name, each once.
     let mut using = Places::EMPTY;
     let mut user = |part, at, place: Place| -> Result<(), Refusal> {
         if using.contains(place) {
             return relation(part, at, "a place using two objects", place);
         }
         using = using.with(place);
-        let usable = state_of(place).is_some_and(|(block, state)| {
-            matches!(state.items_and_rest(block.place, context), Ok(Some(rest)) if rest.rest().usable().is_some())
-        });
-        if !usable {
-            return relation(part, at, "an object's user whose state has no usable data", place);
-        }
         Ok(())
     };
     if let Some(list) = context.objects {
