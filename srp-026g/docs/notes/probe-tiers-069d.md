@@ -37,7 +37,7 @@ an average out of an ordered lerp.
   (shape 1 a box, 2 a cylinder about its local y in its circumscribed box; R the sort radius
   0.26g sorted it by before). A probe's radius is, for a box, only the sort key (PROVEN: the loader
   0x28F42C stores it as read, insert 0x28FFD0 makes the inner box from the transform, set_properties
-  0x1C36F0 adds the tie-breaker +380h, 0 for the first 4096 probes, and makes a box's collision and
+  0x1C36F0 adds the tie-breaker +380h, 0 to 0.1, below, and makes a box's collision and
   AABB from the transform; the culling query 0x1B8190 reads the AABB; the sorted list
   scene_view+16CF4h feeds only render_environment_probes). Elsewhere: render_forward_lighting
   (0x192D10) gives a forward model the containing probe with the smallest +324h (the fraction keeps
@@ -96,7 +96,8 @@ pixel is `1 - min(W, 1)`, in any order; all damps come before all lights. 0.69d'
 global one. The ambient volumes (drawn before the probes) and the ambient lights (after) act on it
 as they did on the lerp.
 
-**The programs** (three-maps-021-lighting@16, `environment_probe_tier_*`, the stock family's mask
+**The programs** (three-maps-021-lighting@16, `environment_probe_tier_*`; from @25 patch 203 draws
+with `environment_probe_tier_falloff_*`, below, the stock family's mask
 and its 8 box keys: GLOBAL_LIGHTING_QUALITY 0 and 3, affect_diffuse, blend). The stock box program
 is reconstructed as HLSL (`../../shaders/sm_4_0/environment_probe_lighting.ps`, `probes.sh check`:
 6 of the 8 byte-identical with the shipped DXBC, the other two the same instructions but one mul's
@@ -106,7 +107,8 @@ operands, the 0.25 of the specular taken after the SSAO factor). The tiers compi
   axis linear from the inner face `max(half - side width, 0.01)` to the outer one, a cylinder's
   distance from its axis for x and z; the side width and the shape decoded from `light_range`
   (0.98 radius) and `inner_radius` (radius - side width - 0.05), which the exe sends as for any
-  probe; out: `w / 4` subtracted from rt 32 (R8G8B8A8_UNORM, W up to 4 in 1/255 x 4 steps, 0.69d's
+  probe (the radius plus its tie-breaker, below: the side width exact, a cylinder's -radius above
+  2.26, a box's below 1.4 on Rudnya); out: `w / 4` subtracted from rt 32 (R8G8B8A8_UNORM, W up to 4 in 1/255 x 4 steps, 0.69d's
   own encoding).
 - damp: `W = 4 (1 - rt32)` (never below the probe's own w), out alpha `(1 - min(W, 1))^(w/W)`.
 - light: the stock program's diffuse and the probe's reflection as 0.69d draws it, both times
@@ -133,11 +135,112 @@ parallax-corrected permutations; 133 of School's 135 local boxes, 62 of Cologne'
 The G-buffer holds 0.26's roughness `r`; its GGX alpha `0.5 r^6 + 0.1 r` is 0.69d's `rho^2`, the
 alpha the converter gave every 0.69d material its gloss by (resource-porter
 `docs/survarium-069d-to-026.md`, "Gloss"). 0.26's own models in a 0.69d scene (weapons, hands)
-take the same rule. Global probes and the untiered ones (layer 2, a local one with a falloff power
-other than 1) keep the stock program.
+take the same rule. Global probes keep the stock program.
 
 Specular follows the same tier rule as the diffuse (INFERRED: 0.69d's local tier composes the SH
 light; its reflections' composition was not read).
+
+## The detail tier and the whole falloff (three-maps-021-lighting@25)
+
+The owner's report of 2026-11-29 at School's upper floor (37.85, 22.09, 125.77, looking down the
+room): "a shadow that pops in near the dark room". It is no shadow but the edge of the detail probe
+`insidefloor2_3(7)` (layer 2, a box turned 90 degrees about x, `gradient_attenuation`, power 1),
+which the tiers left to 0.26g's lerp: a hard-edged box, the floor across it 7 -> 30 (grey, the
+headless capture) where 0.69d ramps 9 -> 18. School has 16 detail probes (layer 2) and 21 probes the
+tier programs could not draw (the detail ones, 4 local ones of power 2 with the gradient, 1 of power
+6, a local sphere); Cologne a local one of power 0.1 and 2 of power 2; Rudnya and Vostok have no
+detail probe.
+
+0.69d (PROVEN, bytecode of its `environment_probe.ps` box 00111011, sphere 20000011 permutations,
+`compose_{detail,local,global}_probe_lighting.ps`):
+
+- a probe's weight is `(1 - t)^p` with `t` linear over the side width from the inner face
+  (`cb4[0]`) to the outer (`cb4[1].xyz`), `p` its `attenuation_power` (`cb4[1].w`): per axis for a
+  box, of the distance from the centre for a sphere (`cb4[2].xyz` its centre); with
+  `gradient_attenuation` (`cb4[2].w > 0.5`) times `saturate(0.5 - 0.5 y)^p`, `y` the local y in the
+  unit box (`cb2[5]`): full at the -y face, nothing at the +y one;
+- the detail tier is `sum(w L) / max(W_d, 1)`, the local tier is scaled by `saturate(1 - W_d)`, the
+  global by `saturate(1 - W_d - W_l)`.
+
+The converter now marks every layer 1 and 2 probe, its radius
+`-(1024 detail + 1 + floor(511 / (1 + R)) + (c + 0.5) / 1024)`, `c = shape + 4 gradient + 8 q`
+(shape 0 a box, 1 a cylinder, 2 a sphere, each on the box around it; `q` its power in 0.05 steps, 1
+to 127): the sort (largest first) keeps 0.26g's order in a tier and puts every detail probe after
+every local one. The new families `environment_probe_tier_falloff_{weight,damp,light}` (TIER_FALLOFF
+1; `probes.sh build`, 48 blobs, the first 24 unchanged) draw the weight above from the shape, the
+gradient and the power patch 203 sends them (@28, "What the programs receive"); the light pass keeps
+@24's reflection. Patch 203 compiles its three rounds with them, and its draw runs the local tier's three
+runs and then, from the first probe below -1024 on, the detail tier's: at the done site of a tier's
+last probe (the next probe of the other tier, or the list's end; `probe_tiers::done_at`) the runs
+rewind to the tier's first probe; after the local tier's light, rt 32 is cleared to 1 and bound alone
+for the detail tier's weights (`Action::NextGroup`), and the loop goes on. Its damp multiplies all the
+light so far by `1 - min(W_d, 1)`: the local tier by `saturate(1 - W_d)` as 0.69d, the global by
+`(1 - min(W_l, 1))(1 - min(W_d, 1))` where 0.69d takes `saturate(1 - W_d - W_l)` (they differ only
+where both tiers' weights are between 0 and 1).
+
+## What the programs receive (three-maps-021-lighting@28)
+
+@25's programs read the falloff from the fraction of `light_range / 0.98`. In the game (School,
+2026-11-29, headless) that made things worse: the edge 9 -> 25 -> 50 where 0.69d ramps 9 -> 18, and
+rooms without a detail probe washed out with rounded dark patches. PROVEN offline
+(`check_probe_tiers_026g.py`, the original exe's own code in Unicorn):
+
+- The constants reach the program. The stage's constructor (0x17F4F0) names its handles
+  (register_constant_host 0x3C8BC0, 0x17F8E0..0x18010E): +F0h s_eye_ray_corner, +100h light_range,
+  +104h probe_location, +108h inner_radius, +10Ch num_mips, +110h color_parameters, +134h / +138h
+  outer / inner_cube_side_sizes, +150h / +154h world_to_inner / outer_probe, +158h probe_index, +15Ch
+  probes_blend_factor. In the loop, after each pass's apply_pass (0x18110F), render_environment_probes
+  sets s_eye_ray_corner, light_range from [esp+58h] = 0.98 x probe+320h (0x180EEF), probe_location
+  (probe+314h, the program's 12 bytes: inner_radius at 316 is not touched), inner_radius from
+  [esp+5Ch] = probe+324h - 0.05 (0x180F0B), num_mips, color_parameters, probe_index, the side sizes
+  and the two transforms (0x18138E..0x181609), each through set_memory (0x11B5A0) at the offset and
+  size the bound program's constant table gave the handle (constants_handler<1>::assign 0x3D6830;
+  no global binding names light_range or inner_radius, register_constant_binding 0x3BCCC0's 20
+  callers). (The worker before read stage_lights::render_model_probe_lighting's 0x191466, the forward
+  models' probe, as this loop: that one sends max(radius, 0).)
+- The radius does not reach it as the converter wrote it. The render probe's constructor sets a
+  tie-breaker at +380h, `0.1 x ((this x 8088405h + 1) >> 12) / 2^20` (0x1C2F2E..0x1C2FA6): a hash of
+  the probe's address, 0 to 0.1, another every run. set_properties adds it to the radius (+320h) and
+  to the radius less the side width (+324h, 0x1C370F). 0.1 is 102 of the fraction's 1024ths: the code
+  `c` came out of @25's decoding as another shape, power or gradient for 9 of School's 9 probes in the
+  check (a box as a sphere or a cylinder: the rounded patches; a power of 0.4 to 0.9: the washed-out
+  rooms). The side width is exact (the tie is in both).
+
+So patch 203 sends them itself: at `env_probes.technique`, in a tier's run, it reads the probe's +320h,
++324h and +380h, takes the tie off the radius (exact to 1/8 of a 1024th), parses the converter's code
+(`Falloff::of_radius`: a shape 3 or a power 0 stops the game, as any probe the converter does not
+write) and writes the loop's two locals: [esp+58h] = `c` and [esp+5Ch] = the side width. The loop
+sets light_range and inner_radius from them after the pass's apply, so the program receives both
+exact; the next probe's head computes its own locals again, and a native probe (Native) is not
+touched. @28's `environment_probe_tier_falloff_*` read `c = light_range` and the side width
+`inner_radius`. The check runs the loop over School's probes in the original and the build: every
+tiered pass receives its probe's code and side width whatever its tie, the global's passes and a scene
+without the marker the original's bytes.
+
+In the game (headless captures, 1280x720, the setup of the earlier `det-before`/`det-after`: the
+live content, the test patches 76 to 79 of School's converted projects and @25, then @28's 24 blobs
+and this exe): the floor's band means (rows 560-640, 80 px columns) at the owner's spot
+`owner_4_shadow`, 0.69d / before (the detail probe lerped) / @25 / this:
+
+    0.69d    11 11 13 18 17 17 18 21 21 20 14  9
+    before    8  8  9 23 31 30 32 34 34 33 22 17
+    @25       8  8  9 27 34 43 46 49 49 47 33 27
+    this      8  8 11 16 16 15 17 19 20 19 13  9
+
+z -0.6 and +0.6 the same (0.69d 15 16 16 19 22 24 24 20, this 14 15 15 17 20 23 23 19; 0.69d 11 11
+13 12 15 17 14, this 8 9 10 10 13 16 13). Mean 8x8-tile distance to 0.69d: owner_4_shadow 5.53 /
+27.38 / 1.94, owner_3_fire 11.27 / 71.18 / 10.29, owner_1_floor 2.72 / 37.82 / 2.73; the three other
+detail edges (floor3_2(18), floor3_2(19), insidefloor2_3(23)) 1.62 / 32.60 / 1.74, 1.50 / 39.04 /
+1.59, 1.92 / 2.37 / 1.94. owner_1_floor and owner_3_fire against before: mean |change| 0.32 and 1.43
+levels. Rudnya's church (five views, one up into the belfry, church(8) the cylinder) and Cologne's
+lab table (two), each map reconverted by the converter that packs the code, against the live
+content with main's patch 203: mean |change| 2.1 to 3.9 levels, no edge or patch moved.
+
+Rudnya's cylinders as revision 75 draws them: its radii are the earlier `-(shape + 0.25 + 0.5 / (1 +
+R))` (church(8) -2.3632, church(9) -2.3739, boxes -1.278 to -1.395), read by `environment_probe_tier_*`
+as a cylinder where `-light_range / 0.98 >= 2`: with the tie at most 0.1 a cylinder stays above 2.26
+and a box below 1.4, so both churches are drawn as cylinders (the check, on the original's own
+constants).
 
 ## What every frame of every map runs
 
@@ -196,9 +299,15 @@ patch).
 
 ## Limits
 
+- The exe reads the converter's radius encoding of @25 and later (`-(1024 detail + 1 + K + (c + 0.5) /
+  1024)`): it ships with the content that converter makes and three-maps-021-lighting@28 (Rudnya's
+  revision 75 radii, the earlier encoding, would draw with wrong falloffs or stop the game).
+
 - rt 32 holds W/4 in 8 bits: W to 4 at 1/64 steps (0.69d's own).
-- A 0.69d scene's sphere or smart-attenuation local probe, or a local power other than 1, is refused by
-  the converter; the exe stops the game on one (no silent fallback).
+- A tiered probe's power outside 0.05 to 6.35 or off the 0.05 grid is refused by the converter, and a
+  radius whose code no converter writes stops the game at its pass; a
+  tiered probe on an effect without the rounds (smart attenuation, a sphere effect) stops the game
+  (no silent fallback). A detail probe before a local one in the sorted list stops it too.
 - The global tier stays 0.26g's lerp (0.69d averages its global probes too; not in this patch).
 - The lobby room (marker 33100): its builder places its probes as 0.26g draws them (no negative
   radius), so it draws as before.

@@ -120,6 +120,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_late_join_026g.py`, `test_late_join_runtime_026g.c` | Checks of the late-join code: the first runs the patched machine code on made-up objects (needs Unicorn 2.1.4), the second the C bookkeeping under the sanitizers |
 | `check_fov_026g.py` | Runs the original and patch 22's camera projection, the game's matrix builder included, and compares the matrices (needs Unicorn) |
 | `check_grass_sort_026g.py` | Patch 146: runs the grass sort's `__linear_insert` on a near tie in the original (it reads before the array) and the patched exe (it sorts) (needs Unicorn) |
+| `check_probe_tiers_026g.py` | Patch 203: runs render_environment_probes' loop over School's tiered probes, the probes made with the game's own tie-breaker, in the original (the constants @25's programs read the falloff from: scrambled by the tie; Rudnya's cylinders as revision 75 draws them) and the patched exe (the tiers' runs, each tiered pass's exact code and side width, the rest the original's bytes) (needs Unicorn; the `probe-tiers` check) |
 | `check_empty_shot_026g.py` | Patch 148: runs `on_shot_event` with a spent queue in the original (it reaches the assert's report) and the patched exe (it returns), and with a round queued in both (they fire it) (needs Unicorn) |
 | `check_fov_lod_026g.py` | Runs patch 40 (a model's LOD and screen factor at a wider field of view are the original's): the projection's k at several settings and zooms, the game's select_lod and screen factor of the original and the build on made-up models (needs Unicorn) |
 | `check_use_scan_026g.py` | Runs the original's use scan and the build's (patch 23, the Rust `use_scan`) on made-up ray hits; `--against <exe>` requires another build (the asm patch 23's) to answer every case the same (needs Unicorn) |
@@ -7177,6 +7178,22 @@ scene, and any probe of a radius at or above 0, draws as before (stock level_07 
 radius -0.4: it stays 0.26g's). The exe patch, the lighting pack and the map's pack ship together.
 Rendering only: nothing a match computes or a world holds changes
 (`../docs/notes/probe-tiers-069d.md`, `../docs/notes/client_patch.md` section 3.108).
+
+0.69d's detail tier (layer 2) is drawn over the local one (the owner's report at School, 2026-11-29:
+"a shadow that pops in near the dark room", the hard edge of a detail probe 0.26g lerped): the
+converter writes a detail probe's radius below -1024, which the sort puts after every local probe,
+and the draw runs the detail tier's three runs after the local tier's, from its first probe on,
+with `$user$accum_ambient_lights` cleared to 1 between them; its damp scales everything under it by
+what the detail weights cover, as 0.69d's `compose_local_probe_lighting.ps` scales the local tier.
+The techniques now compile with the lighting pack's `environment_probe_tier_falloff_*` families
+(three-maps-021-lighting@28), which draw 0.69d's whole falloff from each tiered probe's shape (box,
+cylinder, sphere), `attenuation_power` and `gradient_attenuation`; the converter marks every layer 1
+and 2 probe and packs them into its radius's fraction. The engine adds a tie-breaker of 0 to 0.1 (a
+hash of the probe's address) to every probe's radius before it sends `light_range`, which scrambled
+that fraction (@25's programs decoded it there: rounded patches, washed-out rooms), so at each tiered
+pass the patch reads the radius with the tie taken off and sends the code as `light_range` and the
+side width as `inner_radius` (`check_probe_tiers_026g.py`, the `probe-tiers` check). The exe needs
+@28's programs and the content of the converter that packs the code.
 
 ## An additional model takes its item's camouflage (patch 217, unreleased)
 
