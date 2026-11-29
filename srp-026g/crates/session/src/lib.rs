@@ -33,6 +33,8 @@ mod identity;
 pub use identity::AdminRename;
 mod nickname_key;
 pub mod chat_mutes;
+pub mod client_text;
+pub use client_text::{UserName, UserNameError};
 pub mod limits;
 mod matchmaking;
 pub mod matchmaking_policy;
@@ -107,13 +109,17 @@ pub const SAVE_INTERVAL: Duration = Duration::from_secs(2);
 pub const MAX_FAILED_SIGN_INS: u32 = 5;
 /// How long it waits, from its last wrong password.
 pub const SIGN_IN_LOCKOUT: Duration = Duration::from_secs(60);
+/// Names and addresses whose wrong passwords are counted, at most (about
+/// 250 bytes each); past it, those older than [`SIGN_IN_LOCKOUT`] go. Each
+/// wrong password costs a hash ([`password::MAX_HASHES_AT_ONCE`]), so far
+/// fewer can come in a [`SIGN_IN_LOCKOUT`].
+const MAX_FAILURE_KEYS: usize = 16_384;
 
-/// Why a sign-in was refused. The client is told the same for all three
-/// (`invalid_user_name_or_password`), so nothing tells a guesser which.
+/// Why a sign-in was refused. The client is told the same for the first
+/// two as for a name no account can have (`invalid_user_name_or_password`),
+/// so nothing tells a guesser which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInError {
-    /// Empty, or longer than the client sends.
-    InvalidUserName,
     WrongPassword,
     /// [`MAX_FAILED_SIGN_INS`] wrong passwords in a row, less than
     /// [`SIGN_IN_LOCKOUT`] ago.
@@ -146,7 +152,7 @@ pub struct MatchResult {
 pub struct Account {
     pub id: u32,
     /// The user name it signs in with, in lower case
-    /// ([`persist::user_name_key`]).
+    /// ([`UserName::key`]).
     pub login: String,
     /// The argon2id hash of its password ([`password`]); `None` until a
     /// sign-in sets one.
@@ -397,7 +403,7 @@ pub type BannedAccount = (u32, String, String, Ban, Option<IpAddr>);
 /// session is written; the saver's sets of sessions are taken alone.
 pub struct SessionStore {
     accounts: Mutex<HashMap<u32, Arc<Mutex<Account>>>>,
-    /// Account ids by [`persist::login_key`]; also the name-transaction lock.
+    /// Account ids by [`UserName::key`]; also the name-transaction lock.
     logins: Mutex<HashMap<String, u32>>,
     next_account_id: AtomicU32,
     failures: Mutex<HashMap<String, Failures>>,
@@ -617,18 +623,22 @@ impl SessionStore {
     /// 0.21d has no separate sign-up, so the first sign-in is it. An account
     /// without a password (one whose password was cleared) takes this one.
     /// Returns the account id. Hashing takes a while: no lock is held then.
+    /// For tests: `user_name` must be a [`UserName`].
+    #[cfg(any(test, feature = "test-support"))]
     pub fn sign_in(&self, user_name: &str, password: &[u8]) -> Result<u32, SignInError> {
         self.sign_in_at(user_name, password, Instant::now())
     }
 
     /// [`Self::sign_in`] at `now`, for the wrong-password lockout.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn sign_in_at(
         &self,
         user_name: &str,
         password: &[u8],
         now: Instant,
     ) -> Result<u32, SignInError> {
-        self.authenticate(user_name, password, None, now)
+        let user_name = user_name.parse().expect("a test's user name");
+        self.authenticate(&user_name, password, None, now)
             .map(|signed_in| signed_in.account_id)
     }
 
@@ -639,7 +649,7 @@ impl SessionStore {
     /// its session with [`Self::create_signed_in_session`].
     pub fn sign_in_from(
         &self,
-        user_name: &str,
+        user_name: &UserName,
         password: &[u8],
         ip: IpAddr,
         now: Instant,
@@ -654,7 +664,7 @@ impl SessionStore {
     /// that is not such a digest is a wrong password, and counts as none.
     pub fn sign_in_with_digest_from(
         &self,
-        user_name: &str,
+        user_name: &UserName,
         digest: &[u8],
         ip: IpAddr,
         now: Instant,
@@ -667,18 +677,22 @@ impl SessionStore {
 
     /// The id of the account signing in as `user_name`, if there is one.
     pub fn account_id_by_name(&self, user_name: &str) -> Option<u32> {
-        let key = persist::user_name_key(user_name)?;
-        self.logins.locked().get(&key).copied()
+        self.account_id_of(&user_name.parse().ok()?)
+    }
+
+    /// The id of the account of `user_name`, if there is one.
+    pub fn account_id_of(&self, user_name: &UserName) -> Option<u32> {
+        self.logins.locked().get(&user_name.key()).copied()
     }
 
     fn authenticate(
         &self,
-        user_name: &str,
+        user_name: &UserName,
         password: &[u8],
         ip: Option<IpAddr>,
         now: Instant,
     ) -> Result<SignedIn, SignInError> {
-        let key = persist::user_name_key(user_name).ok_or(SignInError::InvalidUserName)?;
+        let key = user_name.key();
         // Wrong passwords count per name and address: a guesser locks out
         // only itself.
         let failure_key = match ip {
@@ -705,22 +719,18 @@ impl SessionStore {
                 if !self.registrations_open() {
                     return Err(SignInError::RegistrationsClosed);
                 }
-                // A name others will see: no control characters.
-                if user_name.chars().any(char::is_control) {
-                    return Err(SignInError::InvalidUserName);
-                }
                 if let Some(ip) = ip
                     && !self.limits.may_register(ip, now)
                 {
                     return Err(SignInError::RegistrationLimit);
                 }
                 let hash = password::hash(password).ok_or(SignInError::WrongPassword)?;
-                let (account_id, created) = self.find_or_create(&key, user_name.trim(), Some(hash));
+                let (account_id, created) = self.find_or_create(user_name, Some(hash));
                 if let Some(password_epoch) = created {
                     if let Some(ip) = ip {
                         self.limits.registered(ip, now);
                     }
-                    log::info!("Registered new account {}", user_name.trim());
+                    log::info!("Registered new account {user_name}");
                     return Ok(SignedIn {
                         account_id,
                         password_epoch,
@@ -760,10 +770,15 @@ impl SessionStore {
             })
         } else {
             let mut failures = self.failures.locked();
-            if failures.len() >= 100_000 {
+            if failures.len() >= MAX_FAILURE_KEYS && !failures.contains_key(&failure_key) {
                 failures.retain(|_, failure| {
                     now.saturating_duration_since(failure.last) < SIGN_IN_LOCKOUT
                 });
+                // All recent: this one is not counted (its address's
+                // password checks still are, `limits`).
+                if failures.len() >= MAX_FAILURE_KEYS {
+                    return Err(SignInError::WrongPassword);
+                }
             }
             let failure = failures.entry(failure_key).or_insert(Failures {
                 count: 0,
@@ -820,27 +835,39 @@ impl SessionStore {
 
     /// Resolve the account for a client, creating a default one, with no
     /// password, if there is none. The account is found by its user name
-    /// ([`persist::login_key`]); an empty one falls back to the address.
+    /// ([`UserName::key`]); one no account can have (an empty one) falls
+    /// back to the address.
     #[cfg(any(test, feature = "test-support"))]
     pub fn get_or_create_account(&self, ip: IpAddr, user_name: &str) -> u32 {
-        let key = persist::login_key(ip, user_name);
-        self.find_or_create(&key, user_name.trim(), None).0
+        match user_name.parse::<UserName>() {
+            Ok(user_name) => self.find_or_create(&user_name, None).0,
+            Err(_) => self.find_or_create_by(&format!("ip:{ip}"), "", None).0,
+        }
+    }
+
+    /// The account of `user_name` ([`Self::find_or_create_by`] its key,
+    /// shown by the part of it before an `@`).
+    fn find_or_create(
+        &self,
+        user_name: &UserName,
+        password_hash: Option<String>,
+    ) -> (u32, Option<u64>) {
+        self.find_or_create_by(&user_name.key(), user_name.shown(), password_hash)
     }
 
     /// The account of `key`, made if there is none: its id, and the password
     /// epoch it was made with if it was made here (read from the account as
     /// built, before anyone else can reach it, so a reset right after it is
     /// not taken for the password it was made with). Ids are
-    /// handed out in order. Other players see the display name, so a user
-    /// name with an `@` shows only its part before it; with nothing there,
-    /// the name falls back to a value derived from the id. A name that is
-    /// another account's gets the id after it
+    /// handed out in order. Other players see the display name, `shown`;
+    /// with nothing there, the name falls back to a value derived from the
+    /// id. A name that is another account's gets the id after it
     /// ([`Self::sign_up_name_locked`]), under the lock every claim of a name
     /// holds.
-    fn find_or_create(
+    fn find_or_create_by(
         &self,
         key: &str,
-        user_name: &str,
+        shown: &str,
         password_hash: Option<String>,
     ) -> (u32, Option<u64>) {
         let mut logins = self.logins.locked();
@@ -848,7 +875,6 @@ impl SessionStore {
             return (account_id, None);
         }
         let account_id = self.next_account_id.fetch_add(1, Ordering::Relaxed);
-        let shown = user_name.split('@').next().unwrap_or_default();
         let name = if shown.is_empty() {
             format!("player_{account_id:08x}")
         } else {
@@ -1924,6 +1950,10 @@ mod tests {
         IpAddr::V4(Ipv4Addr::new(a, b, c, d))
     }
 
+    fn user(text: &str) -> UserName {
+        text.parse().unwrap()
+    }
+
     #[test]
     fn a_switch_takes_on_and_off_and_keeps_its_default_otherwise() {
         assert!(switch_value("X", None, true) && switch_value("X", Some(" ON "), false));
@@ -1994,15 +2024,10 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_or_over_long_user_name_is_refused() {
+    fn the_longest_name_signs_in_and_one_no_account_can_have_finds_none() {
         let store = SessionStore::new();
-        for refused in ["", "   ", &"x".repeat(persist::MAX_USER_NAME_LEN + 1)] {
-            assert_eq!(
-                store.sign_in(refused, b"test-password-1"),
-                Err(SignInError::InvalidUserName)
-            );
-        }
-        let longest = "x".repeat(persist::MAX_USER_NAME_LEN);
+        assert_eq!(store.account_id_by_name("a\nb"), None);
+        let longest = "x".repeat(client_text::MAX_USER_NAME_LEN);
         assert!(store.sign_in(&longest, b"test-password-1").is_ok());
         assert_eq!(store.account(1).unwrap().locked().name.len(), 63);
     }
@@ -2129,7 +2154,7 @@ mod tests {
         let from: IpAddr = "203.0.113.4".parse().unwrap();
         let start = Instant::now();
         let signed_in = store
-            .sign_in_from("Forgetful", b"old-password", from, start)
+            .sign_in_from(&user("Forgetful"), b"old-password", from, start)
             .unwrap();
         let id = signed_in.account_id;
         store.signed_in_from(id, from);
@@ -2145,10 +2170,10 @@ mod tests {
         let other_session = store.create_session(other);
         // The player tried the passwords they remembered and is locked out.
         for _ in 0..MAX_FAILED_SIGN_INS {
-            let _ = store.sign_in_from("forgetful", b"guess", from, start);
+            let _ = store.sign_in_from(&user("forgetful"), b"guess", from, start);
         }
         assert_eq!(
-            store.sign_in_from("forgetful", b"old-password", from, start),
+            store.sign_in_from(&user("forgetful"), b"old-password", from, start),
             Err(SignInError::TooManyAttempts)
         );
 
@@ -2167,12 +2192,12 @@ mod tests {
         drop((held, earlier_held));
         // Not locked out any more; any password is taken, then it alone.
         let again = store
-            .sign_in_from("FORGETFUL", b"new-password", from, start)
+            .sign_in_from(&user("FORGETFUL"), b"new-password", from, start)
             .unwrap();
         assert_eq!(again.account_id, id);
         assert!(store.create_signed_in_session(again, 0).is_some());
         assert_eq!(
-            store.sign_in_from("forgetful", b"old-password", from, start),
+            store.sign_in_from(&user("forgetful"), b"old-password", from, start),
             Err(SignInError::WrongPassword)
         );
         assert_eq!(store.sign_in("forgetful", b"new-password"), Ok(id));
@@ -2191,25 +2216,25 @@ mod tests {
         let from: IpAddr = "203.0.113.4".parse().unwrap();
         let start = Instant::now();
         let id = store
-            .sign_in_from("forgetful", b"old-password", from, start)
+            .sign_in_from(&user("forgetful"), b"old-password", from, start)
             .unwrap()
             .account_id;
         store.signed_in_from(id, from);
         // Another name from that address uses its other two checks.
-        assert!(store.sign_in_from("sibling", b"pw", from, start).is_ok());
+        assert!(store.sign_in_from(&user("sibling"), b"pw", from, start).is_ok());
         assert!(
             store
-                .sign_in_from("sibling", b"guess", from, start)
+                .sign_in_from(&user("sibling"), b"guess", from, start)
                 .is_err()
         );
         assert_eq!(
-            store.sign_in_from("forgetful", b"anything", from, start),
+            store.sign_in_from(&user("forgetful"), b"anything", from, start),
             Err(SignInError::TooManyFromAddress)
         );
         store.reset_password(id).unwrap();
         assert_eq!(
             store
-                .sign_in_from("forgetful", b"new-password", from, start)
+                .sign_in_from(&user("forgetful"), b"new-password", from, start)
                 .map(|signed_in| signed_in.account_id),
             Ok(id)
         );
@@ -2238,7 +2263,7 @@ mod tests {
         //    counting as a wrong password.
         hook(HookPoint::PasswordChecked);
         assert_eq!(
-            store.sign_in_from("victim", b"old-password", from, now),
+            store.sign_in_from(&user("victim"), b"old-password", from, now),
             Err(SignInError::WrongPassword)
         );
         assert!(store.test_hook.locked().is_none(), "the hook ran");
@@ -2249,7 +2274,7 @@ mod tests {
         // 2. The reset comes after the check, before the session: no
         //    session is made, and nothing is left of it.
         let stale = store
-            .sign_in_from("victim", b"new-password", from, now)
+            .sign_in_from(&user("victim"), b"new-password", from, now)
             .unwrap();
         store.reset_password(id).unwrap();
         let sessions = store.session_count();
@@ -2259,7 +2284,7 @@ mod tests {
         // 3. The reset comes once the session is in, before its check: the
         //    session is taken out again.
         let racing = store
-            .sign_in_from("victim", b"newer-password", from, now)
+            .sign_in_from(&user("victim"), b"newer-password", from, now)
             .unwrap();
         hook(HookPoint::SessionInserted);
         assert_eq!(store.create_signed_in_session(racing, 0), None);
@@ -2269,11 +2294,11 @@ mod tests {
         // A refused session leaves the account's squad and queue alone: the
         // player who signed in after the reset keeps them.
         let stale = store
-            .sign_in_from("victim", b"newest-password", from, now)
+            .sign_in_from(&user("victim"), b"newest-password", from, now)
             .unwrap();
         store.reset_password(id).unwrap();
         let player = store
-            .sign_in_from("victim", b"the-real-one", from, now)
+            .sign_in_from(&user("victim"), b"the-real-one", from, now)
             .unwrap();
         let session = store.create_signed_in_session(player, 0).unwrap();
         let mate = store.get_or_create_account(ip(127, 0, 0, 1), "mate");
@@ -2285,7 +2310,7 @@ mod tests {
         assert!(!store.has_ended(session));
 
         // A new account reset before its first session: refused too.
-        let newcomer = store.sign_in_from("newcomer", b"pw", from, now).unwrap();
+        let newcomer = store.sign_in_from(&user("newcomer"), b"pw", from, now).unwrap();
         store.reset_password(newcomer.account_id).unwrap();
         assert_eq!(store.create_signed_in_session(newcomer, 0), None);
     }
@@ -2298,17 +2323,17 @@ mod tests {
         let from = ip(127, 0, 0, 1);
         let now = Instant::now();
         let id = store
-            .sign_in_with_digest_from("stepan", DIGEST, from, now)
+            .sign_in_with_digest_from(&user("stepan"), DIGEST, from, now)
             .unwrap()
             .account_id;
         assert_eq!(
             store
-                .sign_in_with_digest_from("Stepan", DIGEST, from, now)
+                .sign_in_with_digest_from(&user("Stepan"), DIGEST, from, now)
                 .map(|signed_in| signed_in.account_id),
             Ok(id)
         );
         assert_eq!(
-            store.sign_in_with_digest_from("stepan", OTHER, from, now),
+            store.sign_in_with_digest_from(&user("stepan"), OTHER, from, now),
             Err(SignInError::WrongPassword)
         );
         // Kept as an argon2id hash of the digest, never the digest itself.
@@ -2326,14 +2351,14 @@ mod tests {
         // Not a digest: refused, nothing registered, no wrong password counted.
         for _ in 0..=MAX_FAILED_SIGN_INS {
             assert_eq!(
-                store.sign_in_with_digest_from("newcomer", b"test-password-1", from, now),
+                store.sign_in_with_digest_from(&user("newcomer"), b"test-password-1", from, now),
                 Err(SignInError::WrongPassword)
             );
         }
         assert_eq!(store.account_id_by_name("newcomer"), None);
         assert!(
             store
-                .sign_in_with_digest_from("newcomer", DIGEST, from, now)
+                .sign_in_with_digest_from(&user("newcomer"), DIGEST, from, now)
                 .is_ok()
         );
     }
@@ -2397,32 +2422,26 @@ mod tests {
         for n in 0..limits::DEFAULT_REGISTRATIONS {
             assert!(
                 store
-                    .sign_in_from(&format!("bot{n}"), b"pw", spammer, now)
+                    .sign_in_from(&user(&format!("bot{n}")), b"pw", spammer, now)
                     .is_ok()
             );
         }
         assert_eq!(
-            store.sign_in_from("bot_more", b"pw", spammer, now),
+            store.sign_in_from(&user("bot_more"), b"pw", spammer, now),
             Err(SignInError::RegistrationLimit)
         );
         assert_eq!(store.account_id_by_name("bot_more"), None);
         // Its accounts still sign in; others still register.
-        assert!(store.sign_in_from("bot0", b"pw", spammer, now).is_ok());
+        assert!(store.sign_in_from(&user("bot0"), b"pw", spammer, now).is_ok());
         assert!(
             store
-                .sign_in_from("friend", b"pw", ip(203, 0, 113, 6), now)
+                .sign_in_from(&user("friend"), b"pw", ip(203, 0, 113, 6), now)
                 .is_ok()
         );
         assert!(
             store
-                .sign_in_from("local", b"pw", ip(127, 0, 0, 1), now)
+                .sign_in_from(&user("local"), b"pw", ip(127, 0, 0, 1), now)
                 .is_ok()
-        );
-        // Names with control characters are not taken.
-        let bad = format!("bad{}name", char::from(7));
-        assert_eq!(
-            store.sign_in_from(&bad, b"pw", ip(198, 51, 100, 1), now),
-            Err(SignInError::InvalidUserName)
         );
     }
 
@@ -2432,22 +2451,22 @@ mod tests {
         let now = Instant::now();
         let owner = ip(198, 51, 100, 7);
         let guesser = ip(203, 0, 113, 9);
-        let id = store.sign_in_from("victim", b"right", owner, now).unwrap();
+        let id = store.sign_in_from(&user("victim"), b"right", owner, now).unwrap();
         for _ in 0..MAX_FAILED_SIGN_INS {
             assert_eq!(
-                store.sign_in_from("victim", b"guess", guesser, now),
+                store.sign_in_from(&user("victim"), b"guess", guesser, now),
                 Err(SignInError::WrongPassword)
             );
         }
         assert_eq!(
-            store.sign_in_from("victim", b"right", guesser, now),
+            store.sign_in_from(&user("victim"), b"right", guesser, now),
             Err(SignInError::TooManyAttempts)
         );
-        assert_eq!(store.sign_in_from("victim", b"right", owner, now), Ok(id));
+        assert_eq!(store.sign_in_from(&user("victim"), b"right", owner, now), Ok(id));
         // However many names it tries, an address gets so many checks.
         let mut refused = 0;
         for n in 0..limits::DEFAULT_ATTEMPTS + 5 {
-            if store.sign_in_from(&format!("victim{n}"), b"x", ip(192, 0, 2, 1), now)
+            if store.sign_in_from(&user(&format!("victim{n}")), b"x", ip(192, 0, 2, 1), now)
                 == Err(SignInError::TooManyFromAddress)
             {
                 refused += 1;

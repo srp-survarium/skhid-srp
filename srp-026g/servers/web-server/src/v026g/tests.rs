@@ -99,7 +99,7 @@ fn admin_rename_targets_an_id_is_free_and_keeps_an_audit() {
             .web
             .store
             .sign_in_with_digest_from(
-                "Mamoru",
+                &"Mamoru".parse().unwrap(),
                 &sha1_hex(b"pw"),
                 "127.0.0.1".parse().unwrap(),
                 Instant::now()
@@ -218,7 +218,7 @@ impl World {
             .web
             .store
             .sign_in_with_digest_from(
-                name,
+                &name.parse().unwrap(),
                 &sha1_hex(password.as_bytes()),
                 "127.0.0.1".parse().unwrap(),
                 Instant::now(),
@@ -518,7 +518,7 @@ fn bans_maintenance_and_registration_are_the_stores() {
     // on the lobby's next pass), and the 0.26g sign-in is refused.
     assert!(world.web.store.has_ended(session));
     let again = world.web.store.sign_in_with_digest_from(
-        "cheater",
+        &"cheater".parse().unwrap(),
         &sha1_hex(b"secret"),
         "127.0.0.1".parse().unwrap(),
         Instant::now(),
@@ -531,7 +531,7 @@ fn bans_maintenance_and_registration_are_the_stores() {
     assert_eq!(world.web.store.minutes_to_maintenance(), Some(45));
     world.admin(&[("tab", "signups"), ("signups", "closed")]);
     let refused = world.web.store.sign_in_with_digest_from(
-        "late",
+        &"late".parse().unwrap(),
         &sha1_hex(b"secret"),
         "127.0.0.1".parse().unwrap(),
         Instant::now(),
@@ -1970,7 +1970,7 @@ fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
         .web
         .store
         .sign_in_with_digest_from(
-            "4242",
+            &"4242".parse().unwrap(),
             &sha1_hex(b"secret"),
             "127.0.0.1".parse().unwrap(),
             Instant::now(),
