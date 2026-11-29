@@ -239,3 +239,16 @@ a tree "moving like wind" ("we fixed that many times already").
   - fade-out: the same single ambient light is left out, so nothing changes.
   - blend normal maps: no blend is noted, so nothing changes.
   - No material, texture, light or probe file differs. The pack has 3736 files (@4: 3790).
+- **Checked** with headless `capture.py` on map 545, using one exe for both runs (the @4 test tree's).
+  - Before: the @4 test content. After: `tools/test-build 76 --slow content` of this branch with @5.
+  - Six frames at the owner's pose and six zoomed on the tree (hfov 35), 1.5 s apart.
+  - Pixels that change by more than 24 levels from one frame to the next:
+    - the owner's view: 7.1-7.5% with @4, 4.1-4.9% with @5;
+    - zoomed: 3.8-4.0% with @4, 0.6-0.7% with @5.
+  - With @4 the trunks themselves move between frames. With @5 only the leaves' edges, the grass and
+    the shadows' dither change.
+  - Regression poses, mean grey @4 / @5:
+    - `ground_03` (the river) 79.8 / 79.8;
+    - `in_ambient_light_0_1_0_out` 55.3 / 55.2;
+    - `in_indoor_favela_day_m3_1_0_up` 63.8 / 63.8.
+    - The frames are alike; only the water's ripples move.
