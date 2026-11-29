@@ -215,15 +215,15 @@ fn world(name: &str) -> World {
     let ip = "127.0.0.1".parse().unwrap();
     let digest = b"da39a3ee5e6b4b0d3255bfef95601890afd80709";
     let alice = store
-        .sign_in_with_digest_from("alice_login", digest, ip, Instant::now())
+        .sign_in_with_digest_from(&"alice_login".parse().unwrap(), digest, ip, Instant::now())
         .unwrap()
         .account_id();
     let bob = store
-        .sign_in_with_digest_from("bob_login", digest, ip, Instant::now())
+        .sign_in_with_digest_from(&"bob_login".parse().unwrap(), digest, ip, Instant::now())
         .unwrap()
         .account_id();
     let carol = store
-        .sign_in_with_digest_from("carol_login", digest, ip, Instant::now())
+        .sign_in_with_digest_from(&"carol_login".parse().unwrap(), digest, ip, Instant::now())
         .unwrap()
         .account_id();
     let mut repository = SqliteGameRepository::open_in(&dir).unwrap();

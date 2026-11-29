@@ -1040,3 +1040,14 @@ Sold for silver by every trader.	Продаются за серебро у вс�
 Found in drops, never one you already have.	Выпадают в дропе; повторы не выпадают.
 Each is given to one account.	Каждый предмет выдаётся одному аккаунту.
 In players' kits	В комплектах игроков
+A user name: 1 to 99 bytes, no control or invisible characters.	Имя для входа: от 1 до 99 байт, без управляющих и невидимых символов.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Аккаунт #{account_id} создан: имя для входа {login}, отображается как {name}. Первый вход задаёт пароль; если им не воспользоваться, аккаунт истекает {at} UTC.
+An account signs in with that user name already.	С этим именем для входа уже есть аккаунт.
+Create	Создать
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Создаёт аккаунт, даже когда регистрация закрыта. Пароля у него нет: первый вход игрока с этим именем задаёт его. Если за {hours} часов никто не войдёт, аккаунт истекает и войти в него уже нельзя.
+New account	Новый аккаунт
+Not signed in yet	Ещё не входили
+Shown name (empty: from the user name)	Отображаемое имя (пусто: из имени для входа)
+User name the player will sign in with	Имя, с которым игрок будет входить
+expired {0} UTC	истёк {0} UTC
+until {0} UTC	до {0} UTC

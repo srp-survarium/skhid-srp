@@ -2781,7 +2781,7 @@ st_login_default_text	Нікнэйм
 st_login_eula_label	Ліцэнзійнае пагадненне\n з канчатковым карыстальнікам гульні «Survarium»
 st_login_menu_accept	Прыняць
 st_login_menu_cancel	Скасаваць
-st_login_menu_status_access_level_restriction	Недастатковы ўзровень доступу для ўваходу.
+st_login_menu_status_access_level_restriction	Рэгістрацыя новых акаўнтаў часова закрыта. Папрасіце акаўнт у Discord Skhid.
 st_login_menu_status_connecting	Аўтарызацыя...
 st_login_menu_status_error_connection	Няма сувязі з серверам Skhid. Запусціце гульню праз лаўнчар: ён пакажа прычыну.
 st_login_menu_status_invalid_user_or_password	Няправільны нікнэйм або пароль
@@ -4410,6 +4410,7 @@ st_srp_skills	Навыкі
 st_srp_speed_label	Хуткасць
 st_srp_speed_title	Хуткасць руху: %1$s
 st_srp_static_minimap_option	Статычная мінікарта
+st_srp_tank_autostart_option	Уключаць балон пры адраджэнні
 st_srp_technical_401_description	Хуткасць пад'ёму батарэі і папаўнення каля скрыні з боепрыпасамі:
 st_srp_technical_401_name	Спрытныя рукі
 st_srp_technical_402_description	Працягласць дымавога воблака:
