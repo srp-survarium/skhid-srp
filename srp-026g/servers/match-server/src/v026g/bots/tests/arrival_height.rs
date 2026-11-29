@@ -41,17 +41,26 @@ fn a_body_over_an_exact_spots_end_has_not_arrived() {
 
 #[test]
 fn a_body_over_any_other_routes_end_has_arrived_as_before() {
+    // 0.8 m over the end: over an exact spot's `ARRIVE_ABOVE_M` (0.6) and within any route's `ARRIVE_OVER_M` (1.0).
     let mut route = Route::new(vec![p(0.0, 0.0), p(1.0, 0.0)]);
-    assert_eq!(walked(&mut route, Vec3::new(1.0, 1.5, 0.0), false), Walked::Arrived);
+    assert_eq!(walked(&mut route, Vec3::new(1.0, 0.8, 0.0), false), Walked::Arrived);
+}
+
+#[test]
+fn a_body_more_than_a_metre_over_any_routes_end_has_not_arrived() {
+    // [T3] 1.5 m over the end (an overhang, the top of a drop down to it): past `ARRIVE_OVER_M`, any route walks on.
+    let mut route = Route::new(vec![p(0.0, 0.0), p(1.0, 0.0)]);
+    assert_ne!(walked(&mut route, Vec3::new(1.0, 1.5, 0.0), false), Walked::Arrived);
 }
 
 #[test]
 fn an_exact_walk_then_another_route_over_its_end_is_arrived() {
     // The tick an exact walk is over its end it walks on; the next tick
-    // (an escape's or a zone's route, the flag cleared) it is there.
+    // (an escape's or a zone's route, the flag cleared) it is there: 0.8 m over, past an exact spot's `ARRIVE_ABOVE_M`
+    // (0.6) and within any route's `ARRIVE_OVER_M` (1.0).
     let mut rng = Rng::new(17);
     let mut motor = Motor::new(Feel::default(), &mut rng);
-    let over = Vec3::new(1.0, 1.5, 0.0);
+    let over = Vec3::new(1.0, 0.8, 0.0);
     let mut route = Route::new(vec![p(0.0, 0.0), p(1.0, 0.0)]);
     assert_ne!(walked_on(&mut motor, &mut route, over, true), Walked::Arrived);
     let mut route = Route::new(vec![p(0.0, 0.0), p(1.0, 0.0)]);
