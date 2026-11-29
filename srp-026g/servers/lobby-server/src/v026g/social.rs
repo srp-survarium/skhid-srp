@@ -68,6 +68,7 @@ use udp_transport::relay::Peer;
 use std::time::{Duration, Instant};
 
 use session::v026g::{Account, quests, wire};
+use session::client_text::Escaped;
 use session::{LockExt, Squad, SquadError};
 use survarium::v026g::lobby::requests::{ClientMessage, FriendshipAction, id};
 use survarium::v026g::lobby::{
@@ -570,6 +571,8 @@ impl Core<'_> {
         text: &str,
         now: Instant,
     ) {
+        // The name as the client sent it, for the log.
+        let named = Escaped(target_name);
         let request = |to| Request {
             from: who.account_id,
             from_name: who.name.clone(),
@@ -584,12 +587,12 @@ impl Core<'_> {
                     return;
                 };
                 if !player.friend_requests.take(now) {
-                    log::info!("{}: too many friend requests; one to {target_name} dropped", who.name);
+                    log::info!("{}: too many friend requests; one to {named} dropped", who.name);
                     return;
                 }
                 let in_match = player.in_match.is_some();
                 let Some(target) = self.account_named(target_name, who.account_id) else {
-                    log::info!("{}: no player {target_name} to befriend", who.name);
+                    log::info!("{}: no player {named} to befriend", who.name);
                     // From a match (the Tab list's menu: a bot's place has no
                     // account) the lobby's message box would come up only
                     // back in the lobby, for a player long gone: none.
@@ -610,7 +613,7 @@ impl Core<'_> {
             important::SQUAD_INVITE | important::SQUAD_INVITE_ACCEPTED => {
                 let Some(target) = self.squad_player_named(target_name, who.account_id) else {
                     log::info!(
-                        "{}: squad message {kind} not sent: {target_name} is not a unique player in the lobby",
+                        "{}: squad message {kind} not sent: {named} is not a unique player in the lobby",
                         who.name
                     );
                     // The invite is the player's own act; the acceptance
@@ -622,7 +625,7 @@ impl Core<'_> {
                 };
                 if self.ignores(target, who.account_id) {
                     log::info!(
-                        "{}: squad message {kind} not sent: {target_name} ignores it",
+                        "{}: squad message {kind} not sent: {named} ignores it",
                         who.name
                     );
                     return;
@@ -632,7 +635,7 @@ impl Core<'_> {
                 // none then; the game has no text for it (§9.2).
                 if kind == important::SQUAD_INVITE && self.store.squads().is_full(who.account_id) {
                     log::info!(
-                        "{}: squad invite to {target_name} not sent: its squad is full",
+                        "{}: squad invite to {named} not sent: its squad is full",
                         who.name
                     );
                 } else if kind == important::SQUAD_INVITE {
@@ -654,7 +657,7 @@ impl Core<'_> {
                     invite.accepted_text = Some(text.to_owned());
                 } else {
                     log::info!(
-                        "{} said it joined {target_name}'s squad without an invite; not passed on",
+                        "{} said it joined {named}'s squad without an invite; not passed on",
                         who.name
                     );
                 }

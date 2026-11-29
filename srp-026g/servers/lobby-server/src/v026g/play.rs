@@ -31,7 +31,7 @@ use udp_transport::relay::Peer;
 use session::matchmaking_policy::{self as policy, LateRule, Worth};
 use session::v026g::bot_kits::{self, BotKit, BotKits};
 use session::v026g::level_stats;
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
 use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
 use survarium::v026g::faces::{Face, Faces};
@@ -212,8 +212,8 @@ fn server_bot_roles(teams: &[u8]) -> Vec<BotRole> {
 
 /// For each bot of `roles`, its place among the match's bots of its role
 /// (0 on, both teams together): the pick of its role's kits it takes
-/// (`BotKits::bot_kit`), so a match's bots of a role wear the top players'
-/// kits in turn.
+/// (`BotKits::bot_kit`), so a match's bots of a role carry different
+/// weapons as far as its kits have them.
 fn server_bot_picks(roles: &[BotRole]) -> Vec<usize> {
     let mut seen: Vec<BotRole> = Vec::with_capacity(roles.len());
     roles
@@ -1159,14 +1159,16 @@ impl Core<'_> {
         // with a PIN, with bots or without, says so to its games (the
         // collision view, `collision-view.md`).
         let kind = match (pvb, room.map(|room| room.kind)) {
-            (Some(_), _) => MatchKind::VsBots,
-            (None, Some(RoomKind::WithBots { .. })) => MatchKind::PrivateRoomWithBots,
+            (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
+            (None, Some(RoomKind::WithBots { .. })) => MatchKind::WithBots(BotsFrom::Room),
             (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
             (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
         };
         let bot_roles = server_bot_roles(&bot_teams);
-        // Their kits: of the players' equipment level, the top players'.
+        // Their kits: of the players' equipment level, the best players'
+        // and a few lower ones', drawn by a seed of this match (logged).
         let bot_level = bots_gear_level(&gear_levels);
+        let kit_seed = self.rng.below(u32::MAX);
         let bot_kits: Vec<BotKit> = if bot_roles.is_empty() {
             Vec::new()
         } else {
@@ -1174,7 +1176,7 @@ impl Core<'_> {
             server_bot_picks(&bot_roles)
                 .into_iter()
                 .zip(&bot_roles)
-                .map(|(k, &role)| table.bot_kit(bot_level, role, k))
+                .map(|(k, &role)| table.bot_kit(bot_level, role, k, kit_seed))
                 .collect()
         };
         // Their faces: fixed for the match, by the second it is made.
@@ -1292,6 +1294,12 @@ impl Core<'_> {
                 }
                 // What each bot wears, and whose kits those are (items
                 // only): the owner's check of the bots' kits.
+                if !bot_kits.is_empty() {
+                    log::info!(
+                        "Match {:#x} bots' kits drawn with seed {kit_seed:#010x}",
+                        ticket.match_id
+                    );
+                }
                 for (n, ((kit, &role), &team)) in
                     bot_kits.iter().zip(&bot_roles).zip(&bot_teams).enumerate()
                 {
@@ -1622,7 +1630,7 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(n, &role)| {
-                server_bot(n + 1, (n % 2) as u8, &table.bot_kit(15, role, n), Face::DEFAULT)
+                server_bot(n + 1, (n % 2) as u8, &table.bot_kit(15, role, n, 0), Face::DEFAULT)
             })
             .collect();
         for (bot, role) in bots.iter().zip(BotRole::ALL) {

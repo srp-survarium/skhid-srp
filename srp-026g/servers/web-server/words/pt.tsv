@@ -428,6 +428,7 @@ Draw	Empate
 Left	Saiu
 won	venceu
 More players	Mais jogadores
+More matches	Mais partidas
 Older matches	Partidas anteriores
 Hours played	Horas jogadas
 Replay	Replay
@@ -953,8 +954,8 @@ Power	Força	artefact
 Next activation	Próxima ativação
 Regeneration limit	Limite de regeneração
 Missing health restored	Vida perdida restaurada
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Cada ativação deixa ao artefato 80% da sua força: 100 → 80 → 64 → 51%… Nunca se esgota, e a força fica com essa cópia até você conseguir uma nova.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Cada linha: após tantas ativações, o passivo agora e a próxima ativação. Só enfraquecem as cópias que uma tecla ativa.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Cada ativação deixa ao artefato 80% da sua força: 100 → 80 → 64 → 51%…, e 90% enquanto quem o leva tem o {booster} num bolso: 100 → 90 → 81 → 73%… Nunca se esgota, e as ativações ficam com essa cópia até você conseguir uma nova.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Cada linha: após tantas ativações de 80% cada, o passivo agora e a próxima ativação. Só enfraquecem as cópias que uma tecla ativa.
 It still cures injuries on every activation.	Continua curando ferimentos a cada ativação.
 Its skills work at its power: {skills}.	As suas habilidades agem com a sua força: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	O limite de regeneração soma-se ao limite próprio de cada parte do corpo, nunca acima do total.
@@ -1038,3 +1039,15 @@ Sold for silver: a faction's badge by that faction at the rank it names, the oth
 Sold for silver by every trader.	Vendidas por prata por todo comerciante.
 Found in drops, never one you already have.	Vêm de drops, nunca um que você já tem.
 Each is given to one account.	Cada um é dado a uma conta.
+In players' kits	Nos kits dos jogadores
+A user name: 1 to 99 bytes, no control or invisible characters.	Nome de usuário: de 1 a 99 bytes, sem caracteres de controle ou invisíveis.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Conta #{account_id} criada: nome de usuário {login}, mostrada como {name}. O primeiro login define a senha; sem uso, ela expira em {at} UTC.
+An account signs in with that user name already.	Já existe uma conta com esse nome de usuário.
+Create	Criar
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Cria a conta mesmo com os cadastros fechados. Ela não tem senha: o primeiro login do jogador com esse nome de usuário a define. Sem uso por {hours} horas, ela expira e ninguém mais entra nela.
+New account	Nova conta
+Not signed in yet	Ainda não entraram
+Shown name (empty: from the user name)	Nome mostrado (vazio: do nome de usuário)
+User name the player will sign in with	Nome de usuário com que o jogador vai entrar
+expired {0} UTC	expirou {0} UTC
+until {0} UTC	até {0} UTC

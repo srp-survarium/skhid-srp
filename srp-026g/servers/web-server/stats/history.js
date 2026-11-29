@@ -44,8 +44,8 @@
   const day = new Intl.DateTimeFormat(written, {dateStyle: 'medium'});
   const dayThisYear = new Intl.DateTimeFormat(written, {month: 'short', day: 'numeric'});
   const time = new Intl.DateTimeFormat(written, {timeStyle: 'short'});
-  const query = new URLSearchParams(location.search);
-  const asked = name => (query.get(name) || '').trim();
+  // What the address asks for now.
+  const asked = name => (new URL(location.href).searchParams.get(name) || '').trim();
 
   // DOM pieces: text only, never markup from the data.
   function el(tag, props = {}, ...children) {
@@ -235,11 +235,30 @@
     return [el('h2', {className: 'stats-heading'}, TEXT.favourites),
       el('div', {className: 'stats-favourites'}, list(TEXT.weapon, data && data.weapons, wikiWeapon), list(TEXT.armour, data && data.armour, wiki('equipment', '')))];
   }
+  // How a player's list is sorted: by the column whose heading was clicked
+  // (`?by=`; `keys[0]` without one), the largest first, or with
+  // `?order=asc` the smallest; a second click on the sorted heading turns
+  // it round, and back. A click puts it in the address and asks `load()`
+  // for the list anew.
+  function sorting(keys, load) {
+    const state = {by: keys.includes(asked('by')) ? asked('by') : keys[0], up: asked('order') === 'asc'};
+    state.sort = () => ({up: state.up, ask: key => {
+      state.up = key === state.by && !state.up;
+      state.by = key;
+      const url = new URL(location.href);
+      url.searchParams.set('by', state.by);
+      if (state.up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
+      history.replaceState(null, '', url);
+      keepLanguage();
+      load();
+    }});
+    state.params = () => ({by: state.by, ...(state.up ? {order: 'asc'} : {})});
+    return state;
+  }
   // A player's weapons (player/weapons): what its games counted of each in
-  // its counted matches, sorted by the column whose heading was clicked
-  // (`?by=`; most kills first at first); K/D by the deaths with it in the
-  // hands. WEAPONS empty rows while loading, and without an `id` yet; a
-  // list sorted anew stays until the new one is here.
+  // its counted matches, sorted (most kills first at first); K/D by the
+  // deaths with it in the hands. WEAPONS empty rows while loading, and
+  // without an `id` yet; a list sorted anew stays until the new one is here.
   const WEAPONS = 5;
   const WEAPON_KEYS = ['kills', 'kd', 'kills_per_minute', 'headshot_rate', 'accuracy', 'kill_distance', 'wall_kills', 'ricochet_kills', 'held'];
   function weaponList(id) {
@@ -250,26 +269,16 @@
       [TEXT.avgDistance, item => item.kill_distance_m === null ? '—' : metres.format(item.kill_distance_m), '', 'kill_distance'],
       [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'], [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
       [TEXT.hours, item => hours.format(item.held_s / 3600), '', 'held']];
-    let by = WEAPON_KEYS.includes(asked('by')) ? asked('by') : WEAPON_KEYS[0], up = asked('order') === 'asc', asking = 0;
     const box = el('div', {className: 'stats-weapons'});
-    // A second click on the sorted heading: the smallest first, and back.
-    const sort = () => ({up, ask: key => {
-      up = key === by && !up;
-      by = key;
-      const url = new URL(location.href);
-      url.searchParams.set('by', by);
-      if (up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
-      history.replaceState(null, '', url);
-      keepLanguage();
-      load();
-    }});
+    const order = sorting(WEAPON_KEYS, load);
+    let asking = 0;
     function load() {
       const mine = ++asking;
-      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, WEAPONS, by, null, sort()));
-      if (id !== null) api('player/weapons', {id, by, limit: TOP, ...(up ? {order: 'asc'} : {})}).then(data => {
+      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, WEAPONS, order.by, null, order.sort()));
+      if (id !== null) api('player/weapons', {id, ...order.params(), limit: TOP}).then(data => {
         if (mine !== asking) return;
         const rows = data ? data.weapons : [];
-        box.replaceChildren(rows.length ? table(columns, rows, 0, by, wikiWeapon, sort()) : notice(TEXT.noWeapons));
+        box.replaceChildren(rows.length ? table(columns, rows, 0, order.by, wikiWeapon, order.sort()) : notice(TEXT.noWeapons));
       }, error => { if (mine === asking) box.replaceChildren(notice(String(error))); });
     }
     load();
@@ -302,11 +311,63 @@
   // The two teams' points; a free-for-all has none.
   const points = row => row.winner === 'free_for_all' ? '—' : row.team_points.map(n).join(' : ');
   // Two lines a match: the time under the day, the mode under the map.
+  // The keys: a player's list sorts by them.
   const MATCH_COLUMNS = [
-    [TEXT.ended, row => ended(row.ended_at), 'l', '', twoLines], [TEXT.match, matchLink],
+    [TEXT.ended, row => ended(row.ended_at), 'l', 'ended', twoLines], [TEXT.match, matchLink],
     [TEXT.map, mapCell, 'l', '', () => mapCell(null)],
-    [TEXT.level, row => n(row.level)],
+    [TEXT.level, row => n(row.level), '', 'level'],
   ];
+  // A player's matches (player/matches), PAGE more by a button: the newest
+  // first at first, else sorted as its weapons. A sort shows as many pages
+  // again; a list sorted anew stays until the new one is here. PAGE empty
+  // rows while loading, and without an `id` yet.
+  const MATCH_KEYS = ['ended', 'level', 'place', 'score', 'kills', 'deaths', 'kd', 'accuracy', 'assists', 'headshot_rate', 'rating'];
+  function matchList(id, columns) {
+    const box = el('div', {className: 'stats-paged'});
+    const order = sorting(MATCH_KEYS, load);
+    let pages = 1, asking = 0;
+    const ask = after => api('player/matches', {id, ...order.params(), limit: PAGE, ...(after ? {after} : {})});
+    async function load() {
+      const mine = ++asking;
+      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, PAGE, order.by, null, order.sort()));
+      if (id === null) return;
+      const rows = [];
+      let next = 0;
+      try {
+        for (let page = 0; page < pages && next !== null; page++) {
+          const data = await ask(next);
+          if (mine !== asking) return;
+          rows.push(...(data ? data.matches : []));
+          next = data ? data.next : null;
+        }
+      } catch (error) {
+        if (mine === asking) box.replaceChildren(notice(String(error)));
+        return;
+      }
+      if (!rows.length) return box.replaceChildren(notice(TEXT.noMatches));
+      const drawn = table(columns, rows, 0, order.by, openMatch, order.sort());
+      const more = el('button', {type: 'button', className: 'quiet', hidden: next === null}, TEXT.moreMatches);
+      more.addEventListener('click', async () => {
+        more.disabled = true;
+        let data;
+        try {
+          data = await ask(next);
+        } catch (error) {
+          if (mine === asking) more.replaceWith(notice(String(error)));
+          return;
+        }
+        if (mine !== asking) return;
+        drawn.add(data ? data.matches : []);
+        pages += 1;
+        next = data ? data.next : null;
+        more.hidden = next === null;
+        more.disabled = false;
+      });
+      box.replaceChildren(drawn, more);
+    }
+    load();
+    return box;
+  }
 
   // The day totals of the last 30 days, added up.
   function lastDays(days) {
@@ -362,10 +423,10 @@
         [TEXT.clan, card ? (card.player.clan ? link({clan: card.player.clan.tag}, `[${card.player.clan.tag}]`) : '—') : null], ...record(card && card.totals)]],
       [TEXT.inMatches, combat(card && card.totals)],
       [TEXT.last30, days ? lastDays(days) : blank([TEXT.matches, TEXT.winRate, TEXT.kd, TEXT.scoreAvg])]);
-    const columns = [...MATCH_COLUMNS, [TEXT.weapons, row => kitWeapons(row), 'l kits'], [TEXT.result, result, 'l'], [TEXT.place, row => n(row.place)],
-      [TEXT.score, row => n(row.score)], [TEXT.kills, row => n(row.kills)], [TEXT.deaths, row => n(row.deaths)],
-      [TEXT.kd, row => kd(row.kd)], [TEXT.accuracy, aim], [TEXT.assists, row => n(row.assists)], [TEXT.headshotRate, headshotRate],
-      [TEXT.rating, row => n(row.rating)]];
+    const columns = [...MATCH_COLUMNS, [TEXT.weapons, row => kitWeapons(row), 'l kits'], [TEXT.result, result, 'l'], [TEXT.place, row => n(row.place), '', 'place'],
+      [TEXT.score, row => n(row.score), '', 'score'], [TEXT.kills, row => n(row.kills), '', 'kills'], [TEXT.deaths, row => n(row.deaths), '', 'deaths'],
+      [TEXT.kd, row => kd(row.kd), '', 'kd'], [TEXT.accuracy, aim, '', 'accuracy'], [TEXT.assists, row => n(row.assists), '', 'assists'],
+      [TEXT.headshotRate, headshotRate, '', 'headshot_rate'], [TEXT.rating, row => n(row.rating), '', 'rating']];
     // Its matches, its weapons or its skills, as ?tab= says; empty until
     // the player's card is here.
     const trees = document.getElementById('stats-skills');
@@ -393,24 +454,24 @@
         script = null;
       }
     }
-    function show() {
+    // `anew`: another tab asked, whose list starts in its own order.
+    function show(anew = false) {
       for (const button of tabs.children) button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
       const url = new URL(location.href);
       if (tab === 'matches') url.searchParams.delete('tab');
       else url.searchParams.set('tab', tab);
-      if (tab !== 'weapons') for (const gone of ['by', 'order']) url.searchParams.delete(gone);
+      if (anew) for (const gone of ['by', 'order']) url.searchParams.delete(gone);
       history.replaceState(null, '', url);
       keepLanguage();
       body.hidden = tab === 'skills';
       skills.hidden = !body.hidden;
       if (tab === 'skills') return drawSkills();
-      body.replaceChildren(tab === 'weapons' ? weaponList(id) : id === null ? table(columns, null)
-        : paged(columns, before => api('player/matches', {id, limit: PAGE, ...(before ? {before} : {})}), TEXT.noMatches, openMatch));
+      body.replaceChildren(tab === 'weapons' ? weaponList(id) : matchList(id, columns));
     }
     for (const [value, label] of TABS) {
       const button = el('button', {type: 'button'}, label);
       button.dataset.tab = value;
-      button.addEventListener('click', () => { tab = value; show(); });
+      button.addEventListener('click', () => { tab = value; show(true); });
       tabs.append(button);
     }
     root.replaceChildren(head(null, null), ...favourites(null), tabs, body, skills);

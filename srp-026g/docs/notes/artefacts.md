@@ -49,7 +49,8 @@ Each activation retains 80% of the previous one's strength. Uses five through te
 40.96%, 32.77%, 26.21%, 20.97%, 16.78% and 13.42% of full power. The passive drops to the
 next tier immediately, including while the active runs. The copy stays usable whenever its
 normal cooldown ends. An anomaly spawning a new copy restores full power. Passing a copy to
-another kit or player preserves its wear.
+another kit or player preserves its wear. A holder with the Artifact-master in a pocket keeps
+90% per activation instead (below).
 
 Spring scales its bonuses, Onyx the damage and piercing it would prevent, and Larkspur the
 missing health it would restore. Larkspur II's energy is its power's share of the whole bar, capped at full. Larkspur still clears injuries on each successful activation.
@@ -222,28 +223,41 @@ should mix them just as retail does")
 - So nothing changes in the third person; the first-person glows overlap the same way (each
   kind its own additive effect).
 
-## Artifact-master (the owner, 2026-11-05: "should also make artefacts recharge 20% faster")
+## Artifact-master (the owner, 2026-11-29: "artefacts lose 10% per activation instead of 20%")
 
 - The booster (`artefact_booster`, item 344) in a pocket: artefact search time -25 % as before
   (built-in 1134, modifier 7: the container's `artefacts_search_time_sec` x max(0, 1 + S),
-  0x31C7EF; 6 s -> 4.5 s), and now every artefact's cooldown -20 % (Spring 40 -> 32 s, Lifebone
-  45 -> 36 s, Onyx 60 -> 48 s).
-- Data only, no exe change: a built-in bonus like 1134. Modification 1310
-  (`artefact-cooldown-bonus-1.json`, `modifications.tsv`): `parameters/artefact_cooldown_modifier`
-  -0.2, type 1, drop weight 0, a type of its own (41: never rolled), card property 173 "Artifact
-  recharge time" (made like 108, the search time: a percentage, lower is better), the search
-  time's icon (13). `boosters.tsv` makes it the booster's second built-in; the booster's config
-  carries the key at 0, as the other boosters carry theirs (the item cook skips a modifier whose
-  key the config lacks, weapon-rolls.md).
-- A booster (0x33F690) makes a player modifier of each of its 68 parameters that is not 0
-  (player_bots.md), and the active's end (0x313530) starts the cooldown at `cooldown_sec` x 1000 x
-  max(0, 1 + S38) (38 is multiplicative: not in the additive list 0x927E08). No skill, other item
-  or modification of the data gives it.
-- The card: "Artifact recharge time -20%" under the search time's line, green (no roll reaches
-  it, so not the gold of a best roll as 1134's -25 %). The lobby's Alt values leave boosters and
-  artefacts out (alt-weapon-stats.md): nothing to show.
-- The HUD slot's fill (0x313880) still divides the time left by the unmodified cooldown: with
-  the booster a cooling artefact's fill starts at 20 % instead of 0 and ends full on time.
+  0x31C7EF; 6 s -> 4.5 s), and its holder's combat artefacts keep 90 % of their power per
+  activation instead of 80 % (power 0.9^uses: 100, 90, 81, 72.9 ... 34.9 % after ten).
+- The rate is the copy's holder's now: the world still stores only the use count, so a copy
+  passed to or from a player with the booster takes the other rate at once (its passive and its
+  next activation). Resonance and Cascade use the source copy's holder's. A copy in no inventory
+  wears at 80 %. `srp_validate::world::WearRate` (Standard, Master) is the power's input.
+- The mark: built-in modification 1350 (`artefact-master-wear-1.json`, `modifications.tsv`):
+  `parameters/use_artefact_modifier` +1 (player modifier 37, additive), drop weight 0, a type of
+  its own (44: never rolled; 42 and 43 are #2129's), the booster's config carrying the key at 0.
+  Patch 109 (`vostok/artefact_skills.rs` `rate`) reads the holder's current kit through
+  apply_modifier (37, 0, weight 1): its whole units 1 or more is the Master rate (its fraction is
+  the trousers' crouch-walk speed, built-in-bonuses.md; one parser, `kit_marks.rs`). Every game has the same kits
+  (the static info) and pockets (the simulation), so every game wears the copy alike.
+- 37 is read by no 0.26g code (the exact exe, 2026-11-29): of the 95 calls and jumps to
+  apply_modifier 0x2D5AE0 and apply_modifiers 0x2D5BC0, no immediate index is 37; the computed
+  ones are 15 (0x2360B0), 14 (0x236151), apply_kit_parameter 0x2F7660's 5, 14..17 (its ten
+  callers' ECX), apply_modifiers' pairs {4, 20} and {24, 56}, the wrapper 0x2D5B80's one caller
+  29 (0x329840); `use_artefact_modifier` (0xA0090C) is referenced only by the two name tables
+  (0x9284DC, 0x9C9C7C); no config of the game data sets it.
+- The card: "Artifact wear per activation -50%" (property 178, made like 108: a percentage, lower
+  is better; `st_srp_artefact_wear` in the twelve languages), icon 13.
+- The quick slot: phase 6 (90 %) of `set_quick_slot_activity` in place of 5 (80 %); the hud
+  computes the percent from the count at the phase's rate (`100% → 90%`).
+- The worn glow: the nearest by 8-bit intensity of the 23 pooled glows (artefact-glow@17 has
+  0.8's tiers only); the 80 % rate picks the same glows as before.
+- Until 2026-11-29 the booster gave every artefact's cooldown -20 % instead (the owner,
+  2026-11-05): modification 1310 (`artefact-cooldown-bonus-1.json`:
+  `parameters/artefact_cooldown_modifier` -0.2, type 41, card property 173 "Artifact recharge
+  time"; the active's end 0x313530 starts the cooldown at `cooldown_sec` x 1000 x max(0, 1 + S38)).
+  Its row, edit list, the config's key and property stay; `boosters.tsv` no longer gives it, so
+  no item has it.
 
 ## Texts
 

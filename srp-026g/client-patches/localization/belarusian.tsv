@@ -2781,7 +2781,7 @@ st_login_default_text	Нікнэйм
 st_login_eula_label	Ліцэнзійнае пагадненне\n з канчатковым карыстальнікам гульні «Survarium»
 st_login_menu_accept	Прыняць
 st_login_menu_cancel	Скасаваць
-st_login_menu_status_access_level_restriction	Недастатковы ўзровень доступу для ўваходу.
+st_login_menu_status_access_level_restriction	Рэгістрацыя новых акаўнтаў часова закрыта. Папрасіце акаўнт у Discord Skhid.
 st_login_menu_status_connecting	Аўтарызацыя...
 st_login_menu_status_error_connection	Няма сувязі з серверам Skhid. Запусціце гульню праз лаўнчар: ён пакажа прычыну.
 st_login_menu_status_invalid_user_or_password	Няправільны нікнэйм або пароль
@@ -3700,6 +3700,7 @@ st_sr3m_bundle_descr	<white>Змяшчае наступныя прадметы:\
 st_sr3m_bundle_name	Набор СР-3М "Віхор"
 st_sr3m_description	Апісанне пакуль недаступнае.
 st_sr3m_name	СР-3М "Віхор"
+st_srp_aim_movement	Хуткасць пры прыцэльванні
 st_srp_ammo069_23mm_r_desc	Патрон калібру 23 мм, снараджаны шротам, для КС-23М. Наносіць высокую шкоду па небраніраваных мэтах.
 st_srp_ammo069_23mm_r_name	23x75R, шрот
 st_srp_ammo_buckshot	Картэч
@@ -3734,6 +3735,7 @@ st_srp_artefact_541_name	Рэзананс
 st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 адз.
+st_srp_artefact_wear	Знос артэфакта за актывацыю
 st_srp_attach_unfit	Не спалучаецца з дульнай прыладай або рукаяццю зброі.
 st_srp_attachments	Абвес
 st_srp_ban_reason_account_trading	Продаж або спроба продажу ўліковага запісу.
@@ -3753,6 +3755,7 @@ st_srp_ban_reason_threats	Пагрозы ў рэальным жыцці.
 st_srp_crosshair_dynamic	Дынамічны прыцэл
 st_srp_crosshair_hidden	Схаваны прыцэл
 st_srp_crosshair_static	Статычны прыцэл
+st_srp_crouch_speed	Хуткасць у прысядзе
 st_srp_deep_pockets_name	Збіральнік
 st_srp_equipment029_bm_back_6_desc	Апісанне пакуль недаступнае.
 st_srp_equipment029_bm_back_6_name	Заплечнік вартавога
@@ -4015,6 +4018,7 @@ st_srp_hide_scores_option	Схаваць ачкі гульцоў
 st_srp_hit_markers_all	Усе хітмаркеры
 st_srp_hit_markers_hidden	Схаваныя хітмаркеры
 st_srp_hit_markers_kill	Толькі пры забойстве
+st_srp_hit_slow	Запаволенне ад куль
 st_srp_hud_add_friend	Дадаць у сябры
 st_srp_hud_artefact_hunt_carrying	Вы несяце артэфакт
 st_srp_hud_artefact_hunt_sudden_death	Раптоўная смерць

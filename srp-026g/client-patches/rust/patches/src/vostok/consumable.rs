@@ -6,6 +6,7 @@
 use super::{Context, Reg};
 use super::ui::{Movie, movie_of};
 use crate::raw;
+use srp_validate::world::WearRate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Milliseconds(u32);
@@ -49,7 +50,7 @@ pub enum Observed {
     Stopped { drug: DrugId },
     /// The holder's oxygen tank while its Oxygen Rush runs (patch 180).
     Boosted,
-    Artefact { id: u8, wear: srp_validate::world::ArtefactWear },
+    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate },
 }
 
 impl Observed {
@@ -74,7 +75,7 @@ pub enum Shown {
     Interrupted,
     /// An oxygen tank whose Oxygen Rush runs: its native countdown in Spring's blue.
     Boosted,
-    Artefact { id: u8, wear: srp_validate::world::ArtefactWear },
+    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate },
 }
 
 impl Shown {
@@ -85,7 +86,11 @@ impl Shown {
             Self::InUse(Course::Active { remaining, duration }) => [2, remaining.0, duration.0],
             Self::Interrupted => [3, 0, 0],
             Self::Boosted => [4, 0, 0],
-            Self::Artefact { id, wear } => [5, u32::from(wear.uses()), u32::from(id)],
+            // The movie's wear phases: 5 keeps 80 % per use, 6 90 % (the Artifact-master).
+            Self::Artefact { id, wear, rate } => {
+                let phase = match rate { WearRate::Standard => 5, WearRate::Master => 6 };
+                [phase, u32::from(wear.uses()), u32::from(id)]
+            }
         }
     }
 }
@@ -144,7 +149,7 @@ impl<'t> QuickSlotActivity<'t> {
                 _ if *player.alive() != 0 => {
                     super::inventory::Inventory::of_player(player, ctx.thread())
                         .and_then(|inv| inv.slot_wear(index as u32))
-                        .map_or(Observed::Idle, |(id, wear)| Observed::Artefact { id, wear })
+                        .map_or(Observed::Idle, |(id, wear, rate)| Observed::Artefact { id, wear, rate })
                 }
                 _ => Observed::Idle,
             };

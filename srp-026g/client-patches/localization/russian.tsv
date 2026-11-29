@@ -2781,7 +2781,7 @@ st_login_default_text	Никнейм
 st_login_eula_label	Лицензионное соглашение\n с конечным пользователем игры «Survarium»
 st_login_menu_accept	Принять
 st_login_menu_cancel	Отмена
-st_login_menu_status_access_level_restriction	Уровень доступа недостаточен для входа.
+st_login_menu_status_access_level_restriction	Регистрация новых аккаунтов временно закрыта. Попросите аккаунт в Discord Skhid.
 st_login_menu_status_connecting	Авторизация...
 st_login_menu_status_error_connection	Нет связи с сервером Skhid. Запустите игру через лаунчер: он покажет причину.
 st_login_menu_status_invalid_user_or_password	Неправильный никнейм или пароль
@@ -3700,6 +3700,7 @@ st_sr3m_bundle_descr	<white>Содержит следующие предметы
 st_sr3m_bundle_name	Набор СР-3М "Вихрь"
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО
 st_sr3m_name	СР-3М "Вихрь"
+st_srp_aim_movement	Скорость в прицеливании
 st_srp_ammo069_23mm_r_desc	Патрон калибра 23 мм, снаряженный дробью, для КС-23М. Наносит высокий урон по небронированным целям.
 st_srp_ammo069_23mm_r_name	23x75R, дробь
 st_srp_ammo_buckshot	Картечь
@@ -3734,6 +3735,7 @@ st_srp_artefact_541_name	Резонанс
 st_srp_artefact_542_description	Активированные артефакты действуют и на живых союзников в радиусе 6 м. "Они сияют, а ты блистаешь"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 ед.
+st_srp_artefact_wear	Износ артефакта за активацию
 st_srp_attach_unfit	Не сочетается с дульным устройством или рукояткой оружия.
 st_srp_attachments	Обвес
 st_srp_ban_reason_account_trading	Продажа или попытка продажи учётной записи.
@@ -3753,6 +3755,7 @@ st_srp_ban_reason_threats	Угрозы в реальной жизни.
 st_srp_crosshair_dynamic	Динамический прицел
 st_srp_crosshair_hidden	Скрытый прицел
 st_srp_crosshair_static	Статический прицел
+st_srp_crouch_speed	Скорость в приседе
 st_srp_deep_pockets_name	Хабарщик
 st_srp_equipment029_bm_back_6_desc	Описание пока недоступно.
 st_srp_equipment029_bm_back_6_name	Рюкзак часового
@@ -4015,6 +4018,7 @@ st_srp_hide_scores_option	Скрыть очки игроков
 st_srp_hit_markers_all	Все хитмаркеры
 st_srp_hit_markers_hidden	Скрытые хитмаркеры
 st_srp_hit_markers_kill	Только при убийстве
+st_srp_hit_slow	Замедление от пуль
 st_srp_hud_add_friend	Добавить в друзья
 st_srp_hud_artefact_hunt_carrying	Вы несёте артефакт
 st_srp_hud_artefact_hunt_sudden_death	Внезапная смерть

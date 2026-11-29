@@ -20,8 +20,10 @@ pub const ATTEMPT_WINDOW: Duration = Duration::from_secs(60);
 /// `SRP_REGISTRATIONS_PER_DAY` (0: no limit).
 pub const DEFAULT_REGISTRATIONS: usize = 3;
 pub const REGISTRATION_WINDOW: Duration = Duration::from_secs(24 * 3600);
-/// Addresses remembered at most; past it, those with nothing recent go.
-const MAX_ADDRESSES: usize = 100_000;
+/// Addresses remembered at most by each limit (about 600 bytes each with
+/// [`DEFAULT_ATTEMPTS`]); past it, those with nothing recent go, and while
+/// every one is recent, the one whose last event is the oldest.
+const MAX_ADDRESSES: usize = 16_384;
 
 pub struct Limits {
     attempts: Window,
@@ -111,12 +113,8 @@ impl Window {
             return true;
         }
         let mut events = self.events.locked();
-        if events.len() >= MAX_ADDRESSES {
-            events.retain(|_, times| {
-                times
-                    .back()
-                    .is_some_and(|at| now.saturating_duration_since(*at) < self.span)
-            });
+        if !events.contains_key(&bucket(ip)) && events.len() >= MAX_ADDRESSES {
+            self.make_room(&mut events, now);
         }
         let times = events.entry(bucket(ip)).or_default();
         times.retain(|at| now.saturating_duration_since(*at) < self.span);
@@ -126,10 +124,31 @@ impl Window {
         times.push_back(now);
         true
     }
+
+    /// Room for another address: those with nothing in the span go, and if
+    /// none has, the one whose last event is the oldest.
+    fn make_room(&self, events: &mut HashMap<IpAddr, VecDeque<Instant>>, now: Instant) {
+        events.retain(|_, times| {
+            times
+                .back()
+                .is_some_and(|at| now.saturating_duration_since(*at) < self.span)
+        });
+        if events.len() < MAX_ADDRESSES {
+            return;
+        }
+        let stalest = events
+            .iter()
+            .min_by_key(|(_, times)| times.back().copied())
+            .map(|(ip, _)| *ip);
+        if let Some(ip) = stalest {
+            events.remove(&ip);
+        }
+    }
 }
 
-/// What an address counts as: itself, or its /64 for IPv6.
-fn bucket(ip: IpAddr) -> IpAddr {
+/// What an address counts as: itself, or its /64 for IPv6 (one home
+/// network).
+pub fn bucket(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
         IpAddr::V6(v6) => {
             let mut segments = v6.segments();
@@ -173,6 +192,23 @@ mod tests {
         assert!(!limits.may_register(ip("2001:db8:1:2:abcd::9"), now));
         assert!(limits.may_register(ip("2001:db8:1:3::1"), now));
         assert!(limits.may_register(ip("2001:db8:1:2::1"), now + REGISTRATION_WINDOW));
+        // So many addresses, all recent: a new one takes the place of the
+        // one seen longest ago; once they are old, they all go.
+        let full = Limits::new(1, 1);
+        let filler = |n: u32| IpAddr::from((0x0A00_0000 + n).to_be_bytes());
+        for n in 0..MAX_ADDRESSES as u32 {
+            let at = now + Duration::from_millis(u64::from(n));
+            assert!(full.attempt(filler(n), at));
+        }
+        let later = now + Duration::from_millis(MAX_ADDRESSES as u64);
+        assert!(full.attempt(ip("203.0.113.9"), later));
+        assert!(!full.attempt(ip("203.0.113.9"), later));
+        let events = full.attempts.events.locked();
+        assert_eq!(events.len(), MAX_ADDRESSES);
+        assert!(!events.contains_key(&filler(0)) && events.contains_key(&filler(1)));
+        drop(events);
+        assert!(full.attempt(ip("203.0.113.10"), later + ATTEMPT_WINDOW));
+        assert_eq!(full.attempts.events.locked().len(), 1);
         // 0: no limit.
         let open = Limits::new(0, 0);
         for _ in 0..100 {
