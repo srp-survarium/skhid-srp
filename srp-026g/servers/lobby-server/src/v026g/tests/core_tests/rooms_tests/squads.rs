@@ -278,6 +278,21 @@ fn a_pair_that_comes_while_the_match_is_played_goes_in_on_one_side() {
     let teams = late_teams(&mut world, ticket, id, &[alice, bob]);
     assert_eq!(teams.len(), 2);
     assert_eq!(teams[0], teams[1], "{teams:?}");
+    // A squad in the match too, of its own (live 2026-11-28: two who went
+    // in late together had no squad icon), as the match server is told.
+    let made = world.host.made.lock().unwrap().clone();
+    let (_, setup) = made.iter().find(|(made, _)| *made == ticket).unwrap();
+    let seats = world.store.matchmaking().formed_match(id).unwrap().seats;
+    let squad_of = |game: usize| {
+        let account_id = world.ids[game].0;
+        let told = setup.players.iter().find(|p| p.account_id == account_id);
+        let seat = seats.iter().find(|s| s.player.account_id == account_id);
+        assert_eq!(told.unwrap().profile.squad, seat.unwrap().squad);
+        seat.unwrap().squad
+    };
+    assert_ne!(squad_of(alice), 0);
+    assert_eq!(squad_of(alice), squad_of(bob));
+    assert_eq!(squad_of(owner), 0);
 }
 
 #[test]

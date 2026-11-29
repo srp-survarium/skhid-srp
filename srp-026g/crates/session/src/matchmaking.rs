@@ -329,16 +329,19 @@ impl Matchmaking {
         team: u8,
         reserve: impl FnOnce(usize, &[Seat]) -> bool,
     ) -> bool {
-        self.append_players(match_id, &[(player, team)], reserve)
+        self.append_players(match_id, &[(player, team)], None, reserve)
     }
 
     /// [`Self::append_player`] for players who go in together (a squad,
     /// each on its team): all seated, on places one after the other, or
-    /// none; `reserve` reserves them all at once.
+    /// none; `reserve` reserves them all at once. Two or more are a squad
+    /// of their own in the match; one alone beside `mate` (its squad
+    /// mate's account, seated in the match) plays in that seat's squad.
     pub fn append_players(
         &self,
         match_id: u32,
         players: &[(Player, u8)],
+        mate: Option<u32>,
         reserve: impl FnOnce(usize, &[Seat]) -> bool,
     ) -> bool {
         let mut inner = self.inner.locked();
@@ -353,7 +356,7 @@ impl Matchmaking {
         if queued {
             return false;
         }
-        let Some((first, seats)) = inner.late_seats(match_id, players) else {
+        let Some((first, seats)) = inner.late_seats(match_id, players, mate) else {
             return false;
         };
         if !reserve(first, &seats) {
@@ -711,8 +714,13 @@ impl Inner {
     /// of them: it is no match of growing rosters, its teams are fixed, a
     /// `team` is over 1, a player has a place in a match (one it gave up
     /// aside: it comes again as a new place) or comes twice, or there are
-    /// not places enough.
-    fn late_seats(&self, match_id: u32, players: &[(Player, u8)]) -> Option<(usize, Vec<Seat>)> {
+    /// not places enough. Their squad: [`Matchmaking::append_players`].
+    fn late_seats(
+        &self,
+        match_id: u32,
+        players: &[(Player, u8)],
+        mate: Option<u32>,
+    ) -> Option<(usize, Vec<Seat>)> {
         let accounts: HashSet<u32> = players
             .iter()
             .map(|(player, _)| player.account_id)
@@ -732,12 +740,23 @@ impl Inner {
         if first + players.len() > MAX_PLAYERS_PER_MATCH {
             return None;
         }
+        // Their own squad: the smallest id no place of the match has (a
+        // place given up keeps its own).
+        let squad = match players {
+            [_] => mate
+                .and_then(|mate| self.live_seat_of_account(mate))
+                .filter(|(id, _, _)| *id == match_id)
+                .map_or(0, |(_, _, seat)| seat.squad),
+            _ => (1..=u8::MAX)
+                .find(|id| roster.iter().all(|seat| seat.squad != *id))
+                .unwrap_or(0),
+        };
         let seats = players
             .iter()
             .map(|&(player, team)| Seat {
                 player,
                 team,
-                squad: 0,
+                squad,
             })
             .collect();
         Some((first, seats))
@@ -960,6 +979,32 @@ mod tests {
         assert_eq!(mm.match_count(), 1);
         mm.end_match(match_id);
         assert_eq!(mm.queued_players(), 0);
+    }
+
+    /// Live 2026-11-28: two squad mates who went in late together had no
+    /// squad in the match (no squad icon).
+    #[test]
+    fn late_joiners_play_in_a_squad_their_own_or_their_mates() {
+        let mm = Matchmaking::new(Duration::ZERO);
+        let now = Instant::now();
+        let pool = QueuePool::GrowingRoster;
+        let squad_of = |account_id: u32| u8::from(account_id == player(1).account_id);
+        let id = mm
+            .seat_sides_in_pool([&[player(1)], &[player(2)]], now, pool, &squad_of)
+            .expect("seated");
+        let squads = || -> Vec<u8> {
+            let seats = mm.formed_match(id).unwrap().seats;
+            seats.iter().map(|seat| seat.squad).collect()
+        };
+        // Two together: a squad of their own, the smallest id not taken.
+        let pair = [(player(3), 1), (player(4), 1)];
+        assert!(mm.append_players(id, &pair, None, |_, seats| seats[0].squad == 2));
+        // One beside its mate: the mate's squad, or none.
+        let mate = Some(player(3).account_id);
+        assert!(mm.append_players(id, &[(player(5), 1)], mate, |_, _| true));
+        let alone = Some(player(2).account_id);
+        assert!(mm.append_players(id, &[(player(6), 1)], alone, |_, _| true));
+        assert_eq!(squads(), [1, 0, 2, 2, 2, 0]);
     }
 
     /// A room's member who comes while its match is played is seated in

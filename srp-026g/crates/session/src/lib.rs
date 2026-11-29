@@ -1155,10 +1155,12 @@ impl SessionStore {
 
     /// Put a session in, then keep it only if `stands`. One refused is
     /// taken out again before it touched anything else: it is not saved,
-    /// and the account keeps its squad and its place in the queue. One
-    /// kept is a new game: a squad the account is in is one of the game
-    /// before, which quit or crashed without leaving it (Alt+F4 says
-    /// nothing), and a place in the queue is that game's too.
+    /// and the account keeps its place in the queue. One kept is a new
+    /// game: a place in the queue is the game before's, which quit or
+    /// crashed without leaving it (Alt+F4 says nothing). Its squad stays,
+    /// as its room and its seat in a match do (the new game is sent it); a
+    /// game closed for good leaves it when found gone
+    /// ([`Self::drop_gone_players`]).
     fn new_session(
         &self,
         account_id: u32,
@@ -1195,7 +1197,6 @@ impl SessionStore {
             self.sessions.locked().remove(&session_id);
             return None;
         }
-        self.leave_squad(account_id, "it signed in again");
         let before: Vec<u32> = self
             .sessions
             .locked()
@@ -2740,16 +2741,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_sign_in_leaves_the_squad_of_the_game_before() {
-        let store = SessionStore::new();
-        let ((a, _), (b, _)) = squad_of_two(&store);
-        // Alpha closed the game without a word and signs in again.
-        store.create_session(a);
-        assert_eq!(store.squads().of(a), None);
-        assert_eq!(store.squads().of(b), None);
-    }
-
-    #[test]
     fn signing_out_leaves_the_squad() {
         let store = SessionStore::new();
         let ((a, sa), (b, _)) = squad_of_two(&store);
@@ -2798,21 +2789,21 @@ mod tests {
         assert!(store.squads().of(a).is_some());
     }
 
+    /// Live 2026-11-28: a game started anew in its match came back with no
+    /// squad, and the next match put the two on two teams.
     #[test]
-    fn an_old_game_found_gone_leaves_the_new_ones_squad_alone() {
+    fn a_game_started_anew_keeps_its_squad() {
         let store = SessionStore::new();
-        let ((a, sa), _) = squad_of_two(&store);
-        // Alpha signs in again and forms a new squad with Charlie.
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let _bravo = store.hold(sb).unwrap();
+        // Alpha's game closed without a word; it signs in again, and the
+        // lobby signs the old one out (or finds it gone).
         let sa2 = store.create_session(a);
-        let c = store.get_or_create_account(ip(127, 0, 0, 1), "charlie");
-        let sc = store.create_session(c);
-        store.squads().invite_accepted(a, c);
-        store.squads().add(a, c).unwrap();
         let _hold = store.hold(sa2).unwrap();
-        let _charlie = store.hold(sc).unwrap();
+        assert!(store.end_session(sa));
         let later = Instant::now() + GONE_AFTER + Duration::from_secs(1);
-        assert!(store.drop_gone_players(later).contains(&sa));
-        assert_eq!(store.squads().of(a).unwrap().members, [a, c]);
+        assert!(store.drop_gone_players(later).is_empty());
+        assert_eq!(store.squads().of(a).unwrap().members, [a, b]);
     }
 
     #[test]
