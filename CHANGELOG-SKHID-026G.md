@@ -9,6 +9,122 @@ release that made it what it is now.
 
 ---
 
+## 29 Nov, 20:15 — TODO: the owner's words (update required)
+
+<!-- Revision 76 (026g-rev76), released 2026-11-29 20:15 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #2781 wiki: Modes tile's Protective device icon, Maps' battery back, Vostok (v0.69)'s render
+- TODO: #2785 wiki: camouflages and decals
+- TODO: #2791 wiki camouflages and decals: the shelves alone
+- TODO: #2795 Collision view: the whole command only in a private room's match or a replay (patch 156)
+- TODO: #2173 Crash reporter: players' dumps list the address space's regions and the threads' starts
+- TODO: #2807 Weapon view: its pictures decoded only while the window shows them
+- TODO: #2808 srp-069d 0.2.0: world host memory, map limit and room, bots_per_team, camouflage in the lobby
+- TODO: #2813 srp-069d setup: small machines also get the fit with max_matches = 2
+- TODO: #2815 Attachments: resolve a weapon config once while it is among the recent ones
+- TODO: #2810 Patch 222: the sun's shadows drawn again whole after a camera cut (School's terrain_06 sunlit after a jump)
+- TODO: #2809 Patch 221: a material's own shaders, constants and textures (0.69d's water program for Cologne (v0.69))
+- TODO: #2415 School (v0.69): maps 257, 256, 299 and 116 (pack school-069d@2), level 27
+- TODO: #2817 Updater: the launcher's time left is of every patch still to come
+- TODO: #2793 Cologne (v0.69): maps 543-546 (pack cologne-069d@3, lighting @20), level 30
+- TODO: #2820 Patch 85: a loaded record's gun gets no user of ours
+- TODO: #2840 Per-PC stats for performance: which hardware and Windows builds our players run
+- TODO: #2838 Patch 223: the god rays worked out once a frame
+- TODO: #2843 Patch 224: the sky's forward stage copies the scene only for its models
+- TODO: #2846 Portuguese: four lobby texts that did not fit
+- TODO: #2841 Stats: a player's matches sort by their headings, both ways
+- TODO: #2832 World round trip: name patch 117's read-entry site with its check
+- TODO: #2833 Head clearance check: stub CreateFileA for the patches' log
+- TODO: #2834 Breath hit check: leave patch 180's sway-store site out of the original-bytes range
+- TODO: #2835 Sight view check: the scope view comes back by the switch's effective aim (#2707)
+- TODO: #2844 Modification rolls test: expect the card values modifications.tsv's edit makes
+- TODO: #2848 Vostok layout check: Research's own entries where the edit list put them (#2751)
+- TODO: #2849 v021d-weather: leave the day-and-weather overlays out of the day source
+- TODO: #2850 PvB end-to-end test: no free-for-all rows in the status
+- TODO: #2842 Bots' kits: the best players' different kits and a few lower ones, weapons apart
+- TODO: #2836 Rooms with bots: the maker picks the team size (6, 8 or 10 a side)
+- TODO: #2854 Wiki equipment: how often each piece is worn
+- TODO: #2856 Wiki equipment: what a piece comes with, in its row
+- TODO: #2827 Voice chat: wall rays only to the players heard talking
+- TODO: #2857 Pilgrim set: pocket capacity on container and pants, ammo bags on the vest
+- TODO: #2828 Use prompt: the offer sent to the HUD only when it changes
+- TODO: #2858 Force Protein: weight limit +5 kg
+- TODO: #2859 Login server: an unknown request's line names the address it came from
+- TODO: #2862 Corpse shot: "колбаску" in 3% of the death sounds (death-sound-021d@7)
+- TODO: #2861 Movement speed +6 % for everyone; gear's movement rolls +0.6..+3 %
+- TODO: #2831 Lobby icons: cut from the movie's sheets when first shown
+- TODO: #2865 Squads: late joiners play in a squad; a game started anew keeps its squad
+- TODO: #2863 Artifact-master: its holder's artefacts keep 90% per activation, not 80%; cooldown bonus off
+- TODO: #2868 Movement and protein follow-ups: release types, dictionary keys, card rounding
+- TODO: #2855 Rooms and bot matches: one kind each; a room with bots' results screen takes a drop card
+- TODO: #2867 Armour: rolled slow from bullets (vests), movement while aiming (boots), crouch-walk speed (trousers); patch 228
+- TODO: #2874 Patch 237: a draw's matrices without stalls (transpose and set_w, the same bytes)
+- TODO: #2881 Admin-made accounts; sign-in user names as a type, connection limits
+- TODO: #2879 Patch 230: a sun cascade that did not move keeps its cache
+- TODO: #2825 Patch 225: btDbvt's ray walk with its stack on the stack (exact, sim thread -9 %)
+- TODO: #2826 Patch 226: the IK solver's locator names without vsnprintf (exact, sim thread -1 %)
+- TODO: #2870 Patch 136: the knot search four knots a try (exact, sim thread -1.5 %)
+- TODO: #2871 Patch 234: the model tree's frusta from flat arrays, four objects a test (same objects, main thread -3.5 %)
+- TODO: #2869 Squads: one state machine; a game gone from its match keeps its squad; a lone late joiner gets a squad id (T205, T206)
+- TODO: #2882 Checks: v021d-weather is run by hand, not on every change
+- TODO: #2873 Patch 229: srp's own player modifiers beside the game's 68 (37 free, 29 the game's)
+- TODO: #2888 World load: weapon ammo ids, magazine, fire-queue type and lamp history as the game holds them
+- TODO: #2889 re-kit: res_texture::create_shader_resource_view (0x3D0B80)
+- TODO: #2887 Patch 252: a tick that starts the oxygen tank at every respawn
+- TODO: #2821 Patch 220: the frustum test of a box, four planes at a time, the same verdicts
+- TODO: #2822 Patch 235: aabb::modify without a branch per term, the same floats
+- TODO: #2824 Patch 233: the material effects cook frees the second array query_effects made for it
+- TODO: #2830 Patch 253: a Flash image's staging copy is let go once it is in its texture
+- TODO: #2884 Six quick places in all, the oxygen tank's among them
+- TODO: #2898 Training Camp: Team Deathmatch and Freeze Tag held out for now
+- TODO: #2903 Perk slots harness: answer a switch as soon as its shake is over
+- TODO: #2904 Fonts: every letter of our texts and names; Scaleform's missing glyph logged once
+- TODO: #2896 tools/check: a check keeps only its newest failure's work folder
+- TODO: #2829 Patch 137: texture streaming's bookkeeping only on the frames that read it
+- TODO: #2907 Patch 137: the pending removal walks the records by their own copy of the owner
+- TODO: #2926 Patch 126: a heap's usage counted from its free lists, not every chunk (the report's close spike 18-20 ms to 3.5 ms)
+- TODO: #2917 Patch 182: a streamed texture with no free slot of its size gets a new one (blurred textures on Cologne)
+- TODO: #2920 Patch 215: the motion blur no longer smears a scope in a strafe (the first person's motion vectors written whole)
+- TODO: #2921 Patch 257: a replay's controls advanced only while they are shown
+- TODO: #2916 Patch 255: the frame rate limit with DirectX 11 too
+- TODO: #2927 A match with bots never moves rating; farm caps with two humans in it
+- TODO: #2908 File check: the lookups and hashes on a thread of their own
+- TODO: #2925 Bake completions: 1.5 ms a frame, 16 places, 256 saves pending
+- TODO: #2928 SCAR-H and G3SG/1 ammo: 30-round packs
+- TODO: #2894 Bots' body: the game's step (0.8 m) and steepest ground (55°)
+- TODO: #2877 renderer-026g: the SSAO programs, and why their stripes are the engine's at any strength
+- TODO: #2929 Masks: face armour closer to the full helmets'
+- TODO: #2932 Level 11-14 armour sets: more armour, one identity each from the new built-in kinds
+- TODO: #2930 More Onyx and Spring: 5 each on the Schools and Chemical Plant and Fort v0.21
+- TODO: #2886 Lobby and match: any quick place on any quick key
+- TODO: #2934 Player vs Bots: drops and rewards up to level 11, pay share 0.35
+- TODO: #2935 Trousers: backpedal speed, a rolled kind of every pair
+- TODO: #2936 Body armour: rolled blast protection, explosion damage -5..-15 %
+- TODO: #2937 Boots: quiet steps, a rolled kind of every pair
+- TODO: #2939 Level 11-14 sets: the new bonuses built in
+- TODO: #2941 Exe patch 260: the engine arena 512 KiB, so a 63rd patch file does not end the game
+- TODO: #2940 Weapon view: one preview draw a frame, each picture decoded once while open
+- TODO: #2885 0.69d maps, one pipeline: rudnya-069d@14, vostok-069d@10, school-069d@13, cologne-069d@7, lighting@28, with exe patches 203 (#2914) and 240 (#2906)
+- TODO: #2902 School (v0.69) and Cologne (v0.69): Blackout, Free for All and their site renders
+- TODO: #2911 Vostok (v0.69): Blackout and Free for All; Cologne (v0.69): Freeze Tag and Artifact Hunt
+- TODO: #2895 Cologne (v0.69) notes: the dark rooms and the white grass (stacked on #2853)
+- TODO: #2905 Tap and hold key bindings: a key's hold is a second action (exe patch 258)
+- TODO: #2938 Bindings: a key on two rows is greyed on both
+- TODO: #2943 srp-validate: a world's fields as a game writes them together
+- TODO: #2942 Lobby: the maps' loading pictures decoded only while the loading screen shows one (-105 MB of the Flash arena)
+- TODO: #2948 srp-validate: an object may still name a player who left mid-use
+- TODO: #2535 Patch 261: mt_draw does not tick a player with no animation tree
+- TODO: #2946 checks.tsv: one tank-place row
+- TODO: #2944 Weapons fall to 70 % of their damage, not 60 %; VHS-2 full damage to 22 m
+- TODO: #2947 Camouflage atlas: six drawn and printed motifs (camo-atlas@6, 307 items)
+- TODO: #2950 content_edit: an armour bonus cell makes a built-in list the piece lacks (build-content stops at armor.tsv)
+- TODO: #2945 checks.tsv: one tank-place row (tools/check refused the manifest)
+- TODO: #2951 Quick keys (#2886) follow-ups: srp-validate's clippy, the lobby and presets tests
+- TODO: #2952 hold_keys: clippy (patches-crate)
+- TODO: #2953 Stale tests: lamp-authoring's paths, wiki-browser's power steps
+- TODO: #2954 release-scripts: build-content's stand-in names its own compacted configs
+- TODO: #2949 Patch 167: a hit a re-simulation makes again keeps its mark
+
 ## 27 Nov, 23:34 — TODO: the owner's words (update required)
 
 <!-- Revision 75 (026g-rev75), released 2026-11-27 23:34 UTC. To be worded for players; what it shipped: -->
