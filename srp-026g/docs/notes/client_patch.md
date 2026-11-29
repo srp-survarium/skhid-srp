@@ -5249,9 +5249,12 @@ console bool of its own that the image leaves off.
   and head_clearance's cells are read and written only for the camera's player, one task a frame,
   and the join orders one frame's task before the next's.
 - **The patch** (`rust/patches/src/engine_tasks.rs`, `engine_tasks.toml`, `src/vostok/tasks.rs`):
-  one lohook at on_configs_loaded's start (`configs.start`, order 11) sets the bool
-  (fields_026g.tsv `task_switches.mt_player_draw`, `vostok::tasks::draw_places_as_tasks`), before startup.cfg and user.cfg run, so
-  `mt_player_draw off` in the console turns it off again. Nothing a match computes changes; no row
+  one lohook in on_configs_loaded after startup.cfg and before user.cfg (`configs.after_startup`,
+  0x1EA2C7) sets the bool (fields_026g.tsv `task_switches.mt_player_draw`,
+  `vostok::tasks::draw_places_as_tasks`). Not at the function's start: the stock startup.cfg
+  (resources.db and patch 69's) names every console variable with its value, `mt_player_draw off`
+  among them, and set first the bool was off again before the first match (the first A/B's draw
+  stayed on the game's thread). `mt_player_draw off` in user.cfg or the console turns it off. Nothing a match computes changes; no row
   in `../../crates/session/src/v026g/simulation_changes.tsv`.
 - **Not taken.** The exe has two more task paths, both off:
   - `r_async_shadow_culling` (0x1F1D9A9, stage_shadow_direct::execute 0x1730F6): a task a sun

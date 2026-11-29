@@ -6,16 +6,16 @@
 //! player::mt_draw, the animation's bones of each place and its render
 //! commands, which the game's thread does in turn otherwise. Each task writes
 //! only its own place's data and the tick joins them before it goes on, so the
-//! frame is the same; only the threads that compute it change. Turned on at
-//! on_configs_loaded's start, before user.cfg, so `mt_player_draw off` in the
-//! console still turns it off.
+//! frame is the same; only the threads that compute it change. Turned on in
+//! on_configs_loaded after startup.cfg, which names it off, and before
+//! user.cfg, so `mt_player_draw off` in the console still turns it off.
 
 #![forbid(unsafe_code)]
 
 use crate::vostok::tasks;
 use crate::vostok::{Context, Flow, NoExit};
 
-/// on_configs_loaded's start: the player draw's tasks on.
+/// on_configs_loaded after startup.cfg: the player draw's tasks on.
 pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     tasks::draw_places_as_tasks(ctx.thread());
     Flow::Continue
