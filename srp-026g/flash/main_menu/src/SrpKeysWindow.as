@@ -143,6 +143,9 @@ package
         private static const REFUSED:uint = 0xD0453A;
         // A row with no key of its own whose hold has one: dimmed, as a key the binder does not name.
         private static const HELD_ONLY:Number = 0.45;
+        // A row's key that another row has too (a hold on another action's key; Sprint and Breath hold on LShift):
+        // its text greyed, as a free key's name on the keyboard (the owner, 2026-11-29: "just be obvious that that key is taken").
+        private static const SHARED_INK:uint = 0x8A8D90;
 
         // The tab's button that opens the window.
         public var button:SetingsButton;
@@ -181,6 +184,8 @@ package
         private var keyViews:Array = [];
         private var rowViews:Array = [];
         private var unit:Number = MAX_UNIT;
+        // How many rows (own keys and holds) each key name is on: set by build.
+        private var keyUses:Object = {};
         // The lists' key box (as wide as the binder's widest key text at KEY_FONT), the keys' names' and actions'
         // one size each (the unit's): set by build.
         private var keyBox:Number = KEY_BOX;
@@ -640,6 +645,7 @@ package
             drawMouse(deskLeft + unit * (DESK_UNITS + MOUSE_GAP), deskTop);
             drawCaps(capsOf(deskLeft, deskTop));
             legend(left, chipsTop, width);
+            keyUses = usesOf();
             drawLists(columns, left, listTop, width);
             drawFrame(w, h);
             titleField.text = title;
@@ -1077,8 +1083,25 @@ package
             g.endFill();
         }
 
-        // A row: its label, its key in a small key box at its right; a press asks the exe for a key (the stock
-        // wait).
+        // How many rows each key is on: {name: count}, a row's own key and its hold's each once.
+        private function usesOf():Object
+        {
+            var out:Object = {};
+            for each (var row:Object in shownRows())
+            {
+                for each (var name:String in [keyName(row), holdKeys[row.action_id]])
+                {
+                    if (name != null && name != "")
+                    {
+                        out[name] = int(out[name]) + 1;
+                    }
+                }
+            }
+            return out;
+        }
+
+        // A row: its label, its key in a small key box at its right, greyed when another row has the key too (the
+        // pointer over it lights that row as well); a press asks the exe for a key (the stock wait).
         private function listRow(row:Object, x:Number, y:Number, width:Number):void
         {
             var sprite:Sprite = new Sprite();
@@ -1098,7 +1121,9 @@ package
             field.y = Math.round((LIST_ROW - field.height) / 2);
             fitLine(field, width - keyBox - 8 - field.x);
             sprite.addChild(field);
-            var keyField:TextField = text(KEY_FONT, 0xFFFFFF, true);
+            view.keyName = row.hold ? String(holdKeys[row.action_id]) : keyName(row);
+            view.shared = int(keyUses[view.keyName]) > 1;
+            var keyField:TextField = text(KEY_FONT, view.shared ? SHARED_INK : 0xFFFFFF, true);
             keyField.autoSize = TextFieldAutoSize.NONE;
             keyField.width = keyBox - 4;
             keyField.height = LIST_ROW - 4;
@@ -1111,8 +1136,8 @@ package
             sprite.addChild(keyField);
             view.keyField = keyField;
             paintRow(view, false);
-            sprite.addEventListener(MouseEvent.ROLL_OVER, function(e:MouseEvent):void { paintRow(view, true); });
-            sprite.addEventListener(MouseEvent.ROLL_OUT, function(e:MouseEvent):void { paintRow(view, false); });
+            sprite.addEventListener(MouseEvent.ROLL_OVER, function(e:MouseEvent):void { paintShared(view, true); });
+            sprite.addEventListener(MouseEvent.ROLL_OUT, function(e:MouseEvent):void { paintShared(view, false); });
             sprite.addEventListener(MouseEvent.CLICK, function(e:MouseEvent):void {
                 if (view.row.hold)
                 {
@@ -1125,6 +1150,18 @@ package
             });
             body.addChild(sprite);
             rowViews.push(view);
+        }
+
+        // A row under the pointer or not, and every other row with its key when it is shared.
+        private function paintShared(view:Object, over:Boolean):void
+        {
+            for each (var other:Object in rowViews)
+            {
+                if (other == view || view.shared && other.keyName == view.keyName)
+                {
+                    paintRow(other, over);
+                }
+            }
         }
 
         private function paintRow(view:Object, over:Boolean):void
