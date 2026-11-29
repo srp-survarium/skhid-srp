@@ -141,6 +141,10 @@ package survarium.menu
       
       // The controls tab's "Bindings" button and its window: the keyboard, the mouse and every key row (SrpKeysWindow).
       protected var _keysWindow:SrpKeysWindow;
+
+      // The controls tab's "Key hold time" slider (exe patch 258's srp_hold_time), in the left column
+      // over the Bindings button (layoutControls). A move is a change of the tab, saved by Apply.
+      protected var _holdTime:SrpHoldTime;
       
       public function Settings()
       {
@@ -278,6 +282,8 @@ package survarium.menu
       public function setBindingKeys(table:String) : void
       {
          this._keysWindow.answerKeys(table);
+         // the window's holds that wait for Apply: a change of the tab, as a row's key set
+         this.listChanged(this._keysWindow,this._keysWindow.holdsPending);
       }
       
       // The exe's answer to the Language choice (root.srp_language): the saved
@@ -353,6 +359,13 @@ package survarium.menu
             this._weaponView.answerSlider(values);
             this.weaponViewChanged(null);
             this.layoutGameplay();
+            return;
+         }
+         if(values.length > 0 && values[0] == SrpHoldTime.NAME)
+         {
+            this._holdTime.answer(values);
+            this.holdTimeChanged(null);
+            this.layoutControls();
             return;
          }
          this._mouse.answerVertical(values);
@@ -623,6 +636,10 @@ package survarium.menu
                {
                   this._fov.save();
                }
+               else if(control == this._holdTime.slider)
+               {
+                  this._holdTime.save();
+               }
                else if(this._weaponView.controls.indexOf(control) >= 0)
                {
                   this._weaponView.save();
@@ -695,6 +712,7 @@ package survarium.menu
          this._hitMarkers.revert();
          this._mouse.revert();
          this._fov.revert();
+         this._holdTime.revert();
          this._weaponView.revert();
          this._renderer.revert();
          this._microphone.revert();
@@ -752,6 +770,9 @@ package survarium.menu
          this._fov = new SrpFieldOfView(this.settings_content);
          this._changed[this._fov.slider] = 0;
          this._fov.slider.addEventListener(IndexEvent.INDEX_CHANGE,this.fovChanged);
+         this._holdTime = new SrpHoldTime(this.settings_content);
+         this._changed[this._holdTime.slider] = 0;
+         this._holdTime.slider.addEventListener(IndexEvent.INDEX_CHANGE,this.holdTimeChanged);
          this._weaponView = new SrpWeaponView(this.settings_content);
          addChild(this._weaponView);
          // its preview's world at the World FOV slider's value (pending too)
@@ -793,6 +814,7 @@ package survarium.menu
          this._language.menu.addEventListener(ListEvent.INDEX_CHANGE,this.languageChanged);
          this._keysWindow = new SrpKeysWindow(this.settings_content);
          addChild(this._keysWindow);
+         this._changed[this._keysWindow] = 0;
          this.tabs.addEventListener(IndexEvent.INDEX_CHANGE,this.takeAction);
       }
       
@@ -802,6 +824,13 @@ package survarium.menu
          this._tankAutostart.place();
          this._mouse.place();
          this._fov.place();
+         this._holdTime.place();
+         // Default settings (the tab's own button; the exe gives the rows their default keys and the holds
+         // none, for Apply): the hold time's default too
+         if(this.settings_content.currentFrame == KEYS_TAB + 1 && this.settings_content.button_default_controls)
+         {
+            this.settings_content.button_default_controls.addEventListener(ButtonEvent.CLICK,this.holdTimeDefault,false,0,true);
+         }
          this._weaponView.place();
          this._micTest.place();
          this._keysWindow.place();
@@ -1078,6 +1107,19 @@ package survarium.menu
          this._weaponView.refresh();
       }
 
+      // A move of the key hold time slider, the same way.
+      protected function holdTimeChanged(event:Event) : void
+      {
+         this.listChanged(this._holdTime.slider,this._holdTime.pending);
+      }
+
+      // The tab's Default settings pressed: the hold time's default, for Apply.
+      protected function holdTimeDefault(event:Event) : void
+      {
+         this._holdTime.toDefault();
+         this.holdTimeChanged(null);
+      }
+
       // A move or a toggle of the weapon view's, each control pending while it is not the saved value.
       protected function weaponViewChanged(event:Event) : void
       {
@@ -1231,8 +1273,8 @@ package survarium.menu
       }
       
       // The controls tab's left column: the stock Mouse sensitivity slider, then patch 112's
-      // "Lock vertical sensitivity" and "Vertical sensitivity" under it, then Invert mouse and the
-      // lobby's keys, at the tab's own spacing (the timeline's, read once). The chat's keys go to the
+      // "Lock vertical sensitivity" and "Vertical sensitivity" under it, then Invert mouse, patch 258's
+      // "Key hold time" and the buttons, at the tab's own spacing (the timeline's, read once). The chat's keys go to the
       // right column under the game's, whose list (it scrolls) ends where they begin.
       protected static const GAME_LIST_GAP:Number = 4;
 
@@ -1301,8 +1343,17 @@ package survarium.menu
          c.keysLobby.mouseEnabled = c.keysLobby.mouseChildren = false;
          c.keysLobby.focusable = false;
          var invert:Object = c._setter_inverse_mouse;
-         this._keysWindow.layout(c.button_default_controls,c._slider_mouse_sens.x,LEFT_COLUMN_END,
-            invert.y + Math.max(invert.textField.y + invert.textField.textHeight + 4,26) + BUTTONS_GAP);
+         var buttonsTop:Number = invert.y + Math.max(invert.textField.y + invert.textField.textHeight + 4,26);
+         // the key hold time's slider (patch 258) under Invert mouse as the vertical slider is under its
+         // box, the buttons under it
+         if(this._holdTime.visible)
+         {
+            var hold:Object = this._holdTime.slider;
+            hold.x = c._slider_mouse_sens.x;
+            hold.y = buttonsTop + space.gap + space.sliderTop;
+            buttonsTop = hold.getBounds(c).bottom;
+         }
+         this._keysWindow.layout(c.button_default_controls,c._slider_mouse_sens.x,LEFT_COLUMN_END,buttonsTop + BUTTONS_GAP);
       }
       
       // The gameplay tab's exe-kept checkboxes: the HUD group's, then the tank's.
@@ -1450,6 +1501,9 @@ package survarium.menu
          this._mouse.revert();
          this._changed[this._fov.slider] = 0;
          this._fov.revert();
+         this._changed[this._holdTime.slider] = 0;
+         this._holdTime.revert();
+         this._changed[this._keysWindow] = 0;
          for each(var weaponControl:Object in this._weaponView.controls)
          {
             this._changed[weaponControl] = 0;

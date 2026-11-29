@@ -7,6 +7,7 @@ use artefact_carry::carry::QuickSlot;
 use super::context::{Context, Reg};
 use super::hook::{Handle, Thread};
 use super::inventory::Inventory;
+use super::ui::{Movie, movie_of};
 use super::world::GameWorld;
 use crate::raw;
 
@@ -62,6 +63,15 @@ pub enum ActionState {
 pub struct UnknownActionState(pub u32);
 
 impl ActionState {
+    /// The game's value of it, as on_keyboard_action pushes it.
+    const fn raw(self) -> u32 {
+        match self {
+            ActionState::Down => 0,
+            ActionState::Up => 1,
+            ActionState::Hold => 2,
+        }
+    }
+
     pub fn parse(raw: u32) -> Result<ActionState, UnknownActionState> {
         match raw {
             0 => Ok(ActionState::Down),
@@ -203,9 +213,44 @@ impl<'t> InputHandler<'t> {
     }
 }
 
+impl<'t> InputHandler<'t> {
+    /// At `hold_keys.frame` (on_after_processing's start): once a frame, the
+    /// frame's keys handed out and its input not yet built.
+    pub fn at_frame_keys_done(ctx: &'t super::Context<'_>) -> Option<InputHandler<'t>> {
+        // SAFETY: the context is this site's: ECX the handler whose
+        // on_after_processing starts, alive for the call, on the hook's thread.
+        let this = unsafe { raw::site::hold_keys_frame::handler(ctx) }?;
+        Some(InputHandler { this, thread: ctx.thread() })
+    }
+
+    /// The hud movie of the handler's game world, when the hud has one.
+    pub fn hud_movie(&self) -> Option<Movie<'t>> {
+        // SAFETY: the handler's game world (+334h) and the hud inside it, alive
+        // while the handler runs, on the hook's thread.
+        unsafe { movie_of(self.this.game_world()?.ui().hud_movie()) }
+    }
+}
+
 impl InputHandler<'_> {
     pub(in crate::vostok) fn raw(&self) -> raw::PlayerInputHandler {
         self.this
+    }
+
+    /// Puts an action's event among the frame's, as on_keyboard_action does
+    /// for a key's (0x23FE9A..0x23FEB5): into the ring the input builder
+    /// reads this frame (push_back 0x242580), then the actions that depend
+    /// on it (process_dependent_actions 0x240170).
+    pub fn push_event(&mut self, action: Action, state: ActionState) {
+        let event = [action.0, state.raw()];
+        // SAFETY: the handler is alive for the hook, on the game's thread;
+        // its ring is inside it, and push_back copies the two dwords it is
+        // given (a full ring loses its oldest event, never writes past its
+        // 41h pairs). process_dependent_actions reads the handler's held
+        // actions and its rules' static table alone.
+        unsafe {
+            raw::engine_action_push(Some(self.this.events()), event.as_ptr());
+            raw::engine_dependent_actions(Some(self.this), action.0, state.raw());
+        }
     }
 
     /// The state of `action`: `None` when the handler has none, or when it
@@ -246,6 +291,52 @@ impl InputHandler<'_> {
         // SAFETY: as actions; the mask is the handler's own, which the input
         // builder goes on filling after the hook.
         unsafe { *self.this.actions() |= actions.0 }
+    }
+}
+
+/// A key's event at player_input_handler::on_keyboard_action once the key
+/// binder answered (`hold_keys.key`, 0x23FE37): the key, what happened to it,
+/// the action its binding gives it (`Action::NONE` for none), and the handler
+/// about to take the event.
+pub struct KeyAction<'t> {
+    handler: InputHandler<'t>,
+    key: u32,
+    kind: KeyboardAction,
+    action: Action,
+}
+
+impl<'t> KeyAction<'t> {
+    /// None for a kind the engine does not define (the game ignores it too).
+    pub fn at(ctx: &'t Context<'_>) -> Option<KeyAction<'t>> {
+        use raw::site::hold_keys_key as site;
+        // SAFETY: the context is this site's: EAX the binder's answer, EBX
+        // the handler and EBP on_keyboard_action's frame (its arguments the
+        // key at +0Ch and its kind at +10h), alive while it runs on the
+        // game's thread.
+        let (action, this, key, kind) = unsafe {
+            let frame = site::frame(ctx)?;
+            (site::action(ctx), site::handler(ctx)?, *frame.key(), *frame.state())
+        };
+        let handler = InputHandler { this, thread: ctx.thread() };
+        Some(KeyAction { handler, key, kind: KeyboardAction::parse(kind)?, action: Action(action) })
+    }
+
+    /// The key's code: a DirectInput key.
+    pub fn key(&self) -> u32 {
+        self.key
+    }
+
+    pub fn kind(&self) -> KeyboardAction {
+        self.kind
+    }
+
+    /// The action the key's own binding gives it, for the kinds the handler asks.
+    pub fn action(&self) -> Action {
+        self.action
+    }
+
+    pub fn handler(&mut self) -> &mut InputHandler<'t> {
+        &mut self.handler
     }
 }
 

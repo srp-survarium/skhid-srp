@@ -410,3 +410,5 @@ engine_mul4x4	0x0eea10	EDX:left ECX:right ESP+4:out	float *engine_mul4x4(const f
 engine_try_invert	0x0ee040	EAX:source ESP+4:result	unsigned char engine_try_invert(const float *source, float *result)	thunk	
 engine_clear_quick_slot	0x23a380	ESI:ui ESP+4:cell	void engine_clear_quick_slot(struct game_world_ui *ui, unsigned int cell)	thunk
 engine_texture_pool_add	0x3d3010	EAX:key ESP+4:pool ESP+8:occupied ESP+12:texture	void *engine_texture_pool_add(const void *key, struct texture_pool *pool, unsigned int occupied, unsigned int no_texture)	thunk	
+engine_action_push	0x242580	ECX:ring EDX:event	void engine_action_push(struct action_ring *ring, const unsigned int *event)	thunk	
+engine_dependent_actions	0x240170	ESP+4:receiver ESP+8:mapped ESP+12:state	void engine_dependent_actions(struct player_input_handler *handler, unsigned int action, unsigned int state)	stdcall	

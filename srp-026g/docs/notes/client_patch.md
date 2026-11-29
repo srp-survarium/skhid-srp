@@ -5367,6 +5367,101 @@ fails when the last compare's `jbe` is made a `jb`, and on each of four mutants 
 (aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
 passed for the signs).
 
+### 3.122 A key's tap and its hold are two bindings (written 2026-11-29, README patch 258) — PROVEN in the code; built; no check run on the final code, not played
+
+The owner, 2026-11-29: "another way to bind a key, which is holding the pressed button like in new
+stk2", "this allows a single button to be reused for multiple things" (`quick-slots.md`, "Tap and
+hold": the rules, the cited tuning, the UI); then "we can add setting with a slider which tells how
+long held button takes". Two defaults are his to change: the hold time's, 0.4 s, and no hold bound
+by default.
+
+- **A frame's keys** (PROVEN). `input_world::tick` (0x3B7BD0) polls the devices, calls each
+  handler's `on_before_processing` (vtable +14h; the player's 0x241090 empties its ring, 0x241094..
+  0x2410C1, and zeroes the mask), has each device hand out what it polled, then calls each handler's
+  `on_after_processing` (+18h; the player's 0x241170 builds the input, 0x2411CE).
+  `keyboard::process` (0x3B9AF0) gives every polled event to the handlers in order until one
+  answers 1 (kind 1 for a down, 2 for an up: 0x3B9B20..0x3B9B97), then kind 3 for every key whose
+  state is down (0x3B9B99..0x3B9BE9): a key down gets a held tick every frame, in its down's frame
+  too, and a key that went up gets none. `keyboard::execute` (0x3B8D20) reads the device's buffered
+  events (GetDeviceData, at most 40h); on a lost or unacquired device it acquires it again and
+  clears every key's state (0x3B9054..0x3B9066), with no up for a key that was down: such a key's
+  events just stop.
+- **A key's event** (PROVEN). `player_input_handler::on_keyboard_action` (0x23FE00; ECX the
+  handler, the key at EBP+0Ch, its kind at +10h) asks `get_binded_action` for the handler's kinds
+  (+360h, copied each frame from the local player's +F544h at 0x241140; the game writes 1 or 4
+  there, 0x1F1C36..0x243F52, and the 28 actions a hold may fire are all of kinds 5, so they are
+  answered for both) and, for an action that is no toggle, pushes `{action, state}` into its ring
+  (+98h: the end index, the begin index, 41h pairs; `push_back` 0x242580 with ECX the ring and EDX
+  the pair) and calls `process_dependent_actions` (0x240170). `action_present` (0x242460) finds an
+  action's oldest event of the frame (`find` 0x242640 from the ring's begin), so a down pushed
+  before an up reads as a down (spot's bit, which the builder sets for state 0 alone, 0x24219F).
+- **What leaves the game** (PROVEN, 3.32, 3.105): the mask the builder makes from the ring
+  (+33Ch), sent when it differs from the last sent (0x1F64C0). So where a key's events come from
+  is the local game's own matter.
+- **The patch** (the Rust patch `hold_keys`, `rust/patches/src/hold_keys.rs`):
+  - `hold_keys.key`, a lohook at 0x23FE37 (`mov edi,eax / cmp edi,49h`, where get_binded_action
+    returns; before the `jz` that leaves for a key with no action, so a key with a hold and no
+    action of its own is seen). A keyboard key (not Esc) that the hold table gives a hold, and
+    whose own action is a press or none (`Tap::of`), is stepped (`Machine::step`) and leaves by the
+    exit `taken` (0x23FF3E: the function's own epilogue, AL 0, `ret 0Ch`), so its event is not
+    pushed; what the step emits is pushed with `InputHandler::push_event` (the two engine calls
+    above). Any other key continues: the five bytes are replayed and the game's code runs.
+  - `hold_keys.frame`, a lohook at 0x241170 (`push ecx / push esi / mov esi,ecx / cmp byte
+    [esi+35Dh],0`): every machine gets the frame's end (a key not heard of in the frame is up, a
+    tap's up goes in), the frame counter steps, and the hud is told the press that charges when
+    that changed (`root.srp_hold_charge`).
+  - `options.key`, a lohook at 0x2015E3 in `game_options::on_keyboard_action` (`cmp dword
+    [ebx+3Ch],48h / push edi`; EBX the menu, the key at the site's ESP+0Ch, its kind at +10h): while
+    the Bindings window waits for a hold's key, a key's down is that key (Esc: none) and leaves by
+    `taken` (0x20160B: `mov al,1 / pop ebx / ret 0Ch`), so neither the menu nor its movie gets it.
+    `options.deactivate` ends the wait.
+  - `configs.start` registers `srp_hold_binds` (a cc_string, saved) and `srp_hold_time` (a
+    cc_float, saved: seconds, 0.2 to 1, 0.4 until the file says otherwise); `configs.texts`, after
+    user.cfg ran, reads both once: the table (records `AAKK|`: the action's id and the key's
+    DirectInput code in hex; a record of another form, of no hold's action, a hold's or a key's
+    second is left out and counted in the patches' log) and the hold time (`HoldTime`: the
+    slider's nearest position, 0.2 to 1.0 s in steps of 0.05 s, kept in milliseconds).
+  - The Settings' slider (`options.callback`, `hold_keys::on_time_call` from patch 83's handler):
+    `srp_hold_time` with a position in hundredths of a second sets the owner's value, the variable
+    and user.cfg; with or without one it answers `root.srp_slider_option(name, label, saved, least,
+    most, default)` in hundredths. The machine's step takes the owner's value; `HOLD_TIME_MS` is
+    the default alone.
+  - `options.callback` (patch 83's chain, `key_bindings.rs`): `srp_hold_wait`, `srp_bind_hold`,
+    `srp_move_hold`, `srp_unbind_hold`, each answered with `root.srp_keys` (its H, W, R, C and T
+    lines). A key is refused a hold when it is no keyboard key the binder names or when the
+    controls' rows, as the menu has them now, give it a match action that is no press
+    (`Menu::match_action`: the first row with that key whose action's kinds meet 1 or 4).
+- **The machine** is `quick-slots.md`'s table: Idle, Pressed (since when, the frame last heard
+  of, its tap), Holding, Tapped; down, held tick, up, the frame's end, rebound. The time is real
+  time (`RealTime`, QueryPerformanceCounter in milliseconds, its wrap handled), compared with the
+  player's hold time at a held tick alone; an up in Pressed is a tap however late its frame came.
+- **What does not change:** a key with no hold (the hook's first test fails: nothing is read but
+  the table); the mask's bits and what a match computes; the binder (its bindings are the taps',
+  untouched); replays (they play recorded masks).
+- **A hold alone is no "unbound"** (the owner, 2026-11-29): `game_world_ui::create_slot_value`
+  (0x239CC0) labels a quick cell with the key of binding 39h + cell (its first key 0x239DC3, else
+  its second 0x239DCF, else code 0): `keycode_to_ptr` (0x239DDF) gives its key names' row, whose
+  name ("kG"; 0 for none) is kept at [esp+2Ch] (0x239DEC, 0x239DF2) and translated into the
+  cell's `hotkey` (`translate_text` 0x23A135, which expands a text's `{NAME}`s).
+  `hud.cell_key`, a lohook at 0x239DB3 (`mov edx,[eax+5344h]`; EAX the game, EDI the cell, the
+  frame at ESP), writes that slot for a quick key with no key of its own that is a key's hold: the
+  dictionary key `st_srp_quick_key_n` (`{QUICK_USE_n}`), so the cell reads as the lobby's badge,
+  "Hold G"; it leaves by `named` (0x239DF6, past the lookup, ECX 0 as that code takes it). The hud
+  movie writes the label on one line, as wide as the text within the cell's column. A cell's
+  value is made only when its item's state differs from the cell's cache (`update_quick_slot`
+  0x23A280..0x23A2B3, ui +1B5Ch + cell x 8), so a rebinding in a match left the old label: patch
+  212's frame of the hud, when the bindings (the holds among them) changed, writes the six caches
+  with what no item gives (`GameWorldUi::redraw_quick_cells`) and the next update fills them. Patch 212's expansion of a text's `{NAME}` (`key_prompts::on_placeholder`) makes an
+  action with no key that is a key's hold `st_srp_key_hold` with the key's text ("Hold G"), and the
+  stamp a scene's texts are compared by is the binder's bindings with the hold table.
+- **Limits:** keyboard keys only (a mouse button's events come through `on_mouse_key_action`
+  0x23FF50); handlers before the player's (the game world's: Tab, the kit keys, patch 180's throw
+  key on the death screen) see the key itself, at once.
+- **Checked:** the exe and the two movies build. `hold_keys::tests` passed once on an early state
+  and were edited since (the hold time's parameter and its own test) without being compiled;
+  `check_hold_keys_026g.py` (Unicorn, the `hold-keys` row) is written and was never run (the
+  owner, 2026-11-29: checks at the release). **Not run:** a game, by this work.
+
 ### 3.121 Any quick place on any quick key (written 2026-11-29, README patch 256; the rules: `quick-slots.md`, "Any place on any key") — read in the code; built, not run (no Unicorn check yet), not played
 
 The owner, 2026-11-29: "the idea is to move them all around somehow". Each kit keeps an order of its

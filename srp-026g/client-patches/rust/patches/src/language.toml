@@ -11,9 +11,12 @@ site = "configs.start"
 handler = "on_configs_start"
 order = 1
 
+# after user.cfg ran: the saved language resolved first, then patch 258
+# reads its hold bindings (hold_keys.toml, order 1)
 [[hook]]
 site = "configs.texts"
 handler = "on_configs_texts"
+order = 0
 
 [[hook]]
 site = "options.callback"

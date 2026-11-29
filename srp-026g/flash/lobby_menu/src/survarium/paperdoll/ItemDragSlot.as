@@ -72,6 +72,13 @@ package survarium.paperdoll
 
       private static const KEY_PAD:int = 3;
 
+      // A text wider than the slot (a long key's name, "Hold Backspace" for a place whose quick key
+      // is a key's hold alone, exe patch 258) is a point smaller at a time, to this, so the badge
+      // stays inside its own slot.
+      private static const KEY_MIN_SIZE:int = 8;
+      // The slot's own width, read before the badge is in it.
+      private var _keyRoom:Number = 0;
+
       private var _keyBadge:Sprite;
 
       private var _keyText:TextField;
@@ -100,9 +107,17 @@ package survarium.paperdoll
             this._keyBadge.addEventListener(MouseEvent.MOUSE_DOWN,this.onKeyDown);
             this._keyBadge.addEventListener(MouseEvent.CLICK,this.onKeyClick);
             this._keyBadge.addChild(this._keyText);
+            _keyRoom = this.getBounds(this).width;
             addChild(this._keyBadge);
          }
          this._keyText.text = value;
+         var format:TextFormat = this._keyText.defaultTextFormat;
+         for(var size:int = KEY_SIZE - 1; _keyRoom > 0 && size >= KEY_MIN_SIZE
+            && this._keyText.textWidth + 4 * KEY_PAD + 2 > _keyRoom; size--)
+         {
+            format.size = size;
+            this._keyText.setTextFormat(format);
+         }
          var w:Number = Math.ceil(this._keyText.textWidth) + 2 * KEY_PAD + 2;
          var h:Number = Math.ceil(this._keyText.textHeight) + 2;
          this._keyText.x = KEY_PAD - 1;
