@@ -1039,6 +1039,7 @@ fn update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let key = if prompt == Prompt::None { c"" } else { prompt.key() };
         if movie.invoke_text(c"root.show_artefact_offer", key) {
             shown.prompt = Some((movie.id(), prompt));
+            crate::artefact_carry::forget_offer(thread);
         }
     }
     SHOWN.set(thread, shown);
