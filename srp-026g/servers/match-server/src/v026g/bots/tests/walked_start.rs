@@ -64,6 +64,18 @@ fn walked_start_at_the_stuck_places() {
         eprintln!("WALKED {name} -> {start:?} at {:?}", start.map(|s| grid.position(s.node)));
         if let Some(start) = start {
             assert!(!matches!(start.how, StartWalk::Unchecked), "{name}: walked (the walk test on, the budget set)");
+            // The start floor's links: where a route from it goes first, each link's kind and the walker from floor to floor.
+            let from = grid.position(start.node);
+            for (to, kind) in grid.links(start.node) {
+                let at = grid.position(to);
+                eprintln!(
+                    "WALKED {name}   link {} -> {to} {kind:?} to {at:?} ({:+.2} m, {:.2} m across): walk share {:?}",
+                    start.node,
+                    at.y - from.y,
+                    (at.x - from.x).hypot(at.z - from.z),
+                    grid.client_walk_share(from, at)
+                );
+            }
         }
     }
 }
