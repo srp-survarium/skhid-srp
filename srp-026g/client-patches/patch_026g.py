@@ -995,7 +995,7 @@ AI_ARENA_VA = 0x1E8CCB
 AI_ARENA_SIZE = 0x400000
 AI_ARENA = (AI_ARENA_VA, bytes.fromhex("c744241800000400"), bytes.fromhex("c744241800004000"))
 
-# Patch 259: the "engine" arena is 512 KiB, not 64. engine_world's constructor
+# Patch 260: the "engine" arena is 512 KiB, not 64. engine_world's constructor
 # (0x13660) registers it right before "render": the allocator 0xA7B688, its
 # size `mov dword [esp+0D8h],10000h` at 0x13A58, its name 0x9DB588 "engine"
 # (0x13A71), register_allocator at 0x13A7C. vostok::resources::
