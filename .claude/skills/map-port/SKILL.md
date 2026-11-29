@@ -12,6 +12,25 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
 - `srp-026g/docs/notes/rudnya-069d.md`: the map's ids, modes, names and what was checked;
 - `srp-026g/docs/notes/modes_maps.md`: the maps table.
 
+## One branch for the 0.69d maps
+
+Every 0.69d map pack (rudnya-069d, vostok-069d, school-069d, cologne-069d, and water-069d) is
+built **only from resource-porter `port/069d`**, the lighting pack three-maps-021-lighting only
+from **`port/069d-lighting`** (owner, 2026-11-29: fixes kept going missing when each map was
+built from its own branch of a stack).
+
+- A fix to a 0.69d rule is a resource-porter PR **into `port/069d`** (or `port/069d-lighting`),
+  never into a map's own branch (`feat/rudnya-069d`, `port/vostok-v069`, `port/school-v069`,
+  `port/cologne-v069` are history now). After it merges, the maps it changes are rebuilt from
+  `port/069d`: every map gets the rule, none is left on an older one.
+- Before a pack ships, rebuild it from `port/069d`'s tip and diff it against the listed version:
+  every differing file is explained by a rule (a commit), as the 2026-11-29 one-pipeline
+  comparison did.
+- A new or bumped pack row records the commit it was built from in `release/pack-sources.tsv`
+  (`built <id>@<v> <full sha>`) in the same skhid PR; the `pack-sources` check
+  (`tools/check pack-sources`) fails unless that commit is on the pipeline's branch. Versions
+  listed before 2026-11-29 are `pending` there.
+
 ## The pipeline
 
 1. **The manifest** (resource-porter `ports/<donor>-<map>-to-026g.json`): `map` (ids,
@@ -21,7 +40,7 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
    `lod1_shares_lod0`, `namespace`. No `lod_distances`, `terrain_simplify` or
    `decimate_terrain` for a 0.69d map (see the pitfalls).
 2. **The build** (donor volumes as a `.split` list, the stock db, published patches that
-   templates come from; checked by sha256):
+   templates come from; checked by sha256; for a 0.69d map, from a `port/069d` checkout):
    ```sh
    vostok-port build-survarium-069d-map --manifest ports/survarium-069d-rudnya-to-026g.json \
      --donor-db donor-069d.split --target-db <stock 0.26g resources.db> \
@@ -110,7 +129,7 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
     pack (`three-maps-021-lighting`, its `exposure_profiles` row with the numbers the
     build's "tone:" note prints; the scene's `mie_fog_base_height` is the marker) and the
     scene's own colour grading texture. A new 0.69d map needs its row in that pack's
-    manifest and a new version of that pack in the same skhid PR;
+    manifest (on `port/069d-lighting`) and a new version of that pack in the same skhid PR;
   - materials: gloss by the two builds' GGX alpha, Fresnel 0.04, a metalness map as the
     surface's own diffuse and Fresnel maps made texel by texel (never the metalness map as
     0.26g's Fresnel map: a dark pipe mirrored the sky); a constant metalness above 0.1 with no
