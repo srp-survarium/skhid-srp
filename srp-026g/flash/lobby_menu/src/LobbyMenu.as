@@ -4177,9 +4177,19 @@ package
          this.statusPanel.lobbyGameSearch.setPlace(value0,value1);
       }
       
+      // false when the lobby goes (lobby_menu::on_deactivate, the match begins): the map's picture
+      // is let go
       public function show_loading_screen(bool:Boolean) : void
       {
          this.lobbyGameLoad.visible = bool;
+         if(bool)
+         {
+            this.lobbyGameLoad.showBackground();
+         }
+         else
+         {
+            this.lobbyGameLoad.releaseBackground();
+         }
       }
       
       public function set_loading_level(level:uint) : void

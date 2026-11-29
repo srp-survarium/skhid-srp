@@ -137,8 +137,7 @@ def without_bitmaps(movie, names):
     gone = {cid for cid, name in swf.symbol_classes(tags) if name in names}
     kept = []
     for kind, raw in tags:
-        if kind in (swf.DEFINE_BITS_LOSSLESS2, swf.DEFINE_BITS_JPEG2, swf.DEFINE_BITS_JPEG3) \
-                and struct.unpack_from('<H', swf.payload(raw))[0] in gone:
+        if kind in swf.BITMAPS and struct.unpack_from('<H', swf.payload(raw))[0] in gone:
             continue
         if kind == swf.SYMBOL_CLASS:
             left = [(cid, name) for cid, name in swf.symbol_classes([(kind, raw)]) if name not in names]

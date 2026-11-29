@@ -23,7 +23,8 @@ tree, as the original's bitmaps are). A bitmap is decoded when the movie loads a
 movie's life; an icon drawn into an empty cell of one of the original's atlases is a row of cells.tsv
 (cells()); a picture shown only now and then goes in pictures/ instead, named as in bitmaps/: the
 build makes it the class <class> holding a movie of its own that shows it (picture_classes), which
-the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop). A table is
+the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop); a picture of the name of
+one of the original's bitmaps takes its place (the build leaves that bitmap out). A table is
 tables/<package path>/<Class>.tsv beside src/: the build makes it the class <Class> of src/ (table_class: one Array of rows a list). Data
 the movie shows that the game's data holds is not written in the tree: movie.json's `data`
 ({"<package path>/<Class>": "<a table of the repository>"}, e.g. scripts/content-edit's
@@ -161,9 +162,15 @@ def picture_classes(movie_dir):
         out[relative] = '\n'.join([
             '// Made by the movie build (flash_tree.py picture_classes) from pictures/' + b.name + '.',
             'package', '{', f'   public class {b.name}', '   {',
-            f'      // {size[0]} x {size[1]}: a movie of its own that shows it, base64',
+            f'      public static const WIDTH:int = {size[0]};', f'      public static const HEIGHT:int = {size[1]};',
+            '      // a movie of its own that shows it, base64',
             f'      public static const MOVIE:String = "{text}";', '   }', '}', ''])
     return out
+
+
+def pictures(movie_dir):
+    """The names of the tree's pictures/."""
+    return [b.name for b in bitmaps(movie_dir, 'pictures')]
 
 
 def bitmaps(movie_dir, folder='bitmaps'):
@@ -436,15 +443,41 @@ def drawn(tags, icons):
     return out
 
 
-def assemble(original_data, code, added=(), fixes=(), icons=()):
+def replaced(tags, pictures):
+    """`tags` without the bitmaps the original binds to a class of `pictures` (names of pictures/,
+    whose classes take their place) and without those bindings. Each must be a bitmap that no
+    PlaceObject2 places."""
+    bound = {name: cid for cid, name in swf.symbol_classes(tags)}
+    gone = {bound[name] for name in pictures if name in bound}
+    if not gone:
+        return tags
+    out = []
+    for kind, raw in tags:
+        body = swf.payload(raw)
+        if kind in swf.DEFINES and struct.unpack_from('<H', body)[0] in gone:
+            if kind not in swf.BITMAPS:
+                raise ValueError(f'pictures/: character {struct.unpack_from("<H", body)[0]} of the original is not a bitmap')
+            continue
+        if kind == swf.SYMBOL_CLASS:
+            raw = swf.symbol_class([(cid, name) for cid, name in swf.symbol_classes([(kind, raw)]) if cid not in gone])
+        placing = [raw] if kind == swf.PLACE_OBJECT2 else \
+            [sub for sub_kind, sub in swf.tags_of(body[4:]) if sub_kind == swf.PLACE_OBJECT2] if kind == swf.DEFINE_SPRITE else []
+        if any(swf.placed(sub)[1] in gone for sub in placing):
+            raise ValueError('pictures/: a bitmap of the original it replaces is placed on a frame')
+        out.append((kind, raw))
+    return out
+
+
+def assemble(original_data, code, added=(), fixes=(), icons=(), pictures=()):
     """The original movie with `code` (DoABC tags) in place of all of its code, where its code began.
 
     `added` (bitmaps()) are new bitmaps: each a DefineBitsLossless2 or a DefineBitsJPEG2 of a new
     character id before the code, bound to its class (a BitmapData of the tree) by one SymbolClass
     after it. `fixes` (placements()) put right characters the original places wrongly; `icons`
-    (cells()) are drawn into its atlases."""
+    (cells()) are drawn into its atlases; `pictures` (names of pictures/) leave out the original's
+    bitmaps of their names (replaced())."""
     header, tags = swf.split(original_data)
-    tags = drawn(placed_right(tags, fixes), icons)
+    tags = replaced(drawn(placed_right(tags, fixes), icons), pictures)
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:
@@ -502,7 +535,7 @@ def build(movie_dir, original_swf, tools, report=print):
     added = bitmaps(movie_dir)
     fixes = placements(movie_dir)
     icons = cells(movie_dir)
-    movie = assemble(data, code, added, fixes, icons)
+    movie = assemble(data, code, added, fixes, icons, pictures(movie_dir))
     report(f'{movie_dir.name}: {check(movie)} classes in {len(code)} ABC blocks over the original\'s graphics'
            + (f', {len(added)} bitmaps added' if added else '') + (f', {len(fixes)} placements put right' if fixes else '')
            + (f', {len(icons)} atlas cells drawn' if icons else ''))
@@ -521,7 +554,8 @@ def graphics(movie_dir, original_swf):
     data = original_swf.read_bytes()
     if sha(data) != spec['movie_sha256']:
         raise ValueError(f"Not the original of {spec['movie']} (sha256 {sha(data)})")
-    return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir))
+    return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir),
+                    pictures(movie_dir))
 
 
 def with_code(drawn, built):

@@ -29,7 +29,8 @@ release makes them again from its own patches. Writes <out>/ anew:
   data's icon to faction_id; ButtonIconCenter: icon.gotoAndStop(icon)), in
   its colours;
 - maps/<level>_<weather>.webp: the picture the rooms draw a map with, small (128x72): the
-  library bitmap the lobby's table tables/survarium/rooms/MapRenders.tsv names for the level
+  picture (the lobby's pictures/<name>.jpg or .png, its loading screen's) the lobby's table
+  tables/survarium/rooms/MapRenders.tsv names for the level
   (match_making_params.map_id) and weather (map_weather_id), by the rule of the rooms' own
   RoomsLook.renderClass, which reads the same table; one for every level and weather that has a
   picture, so the site's match lists and the rooms cannot part;
@@ -240,25 +241,18 @@ MAP_SIZE = (128, 72)
 MAP_LEVELS = range(1, 128)
 
 
-def map_pictures(lobby, images):
+def map_pictures(lobby):
     """{(level, weather): picture} by the rooms' rule (RoomsLook.renderClass) over the lobby's
     table MapRenders.tsv: ONE's picture whatever the weather; else LIKE's name, or `Level<level>`,
-    with the weather's word, its day one for a weather it has none of. `images`: FFDec's export of
-    the movie's bitmaps (`<character id>_<class name>.<type>`); a level with no picture is not
-    there."""
+    with the weather's word, its day one for a weather it has none of. The pictures are the lobby's
+    pictures/<name>.jpg or .png; a level with no picture is not there."""
     _, table = read_table(lobby / "tables" / "survarium" / "rooms" / "MapRenders.tsv")
     lists = {}
     for name, key, value in table:
         lists.setdefault(name, {})[int(key)] = value
     weathers, like, one = lists["WEATHERS"], lists.get("LIKE", {}), lists.get("ONE", {})
-    exported = {}
-    for path in images.iterdir():
-        match = re.fullmatch(r"\d+_(\w+)\.(?:png|jpg|jpeg)", path.name)
-        if match:
-            # The original movie's bitmaps are exported under their name twice (`Level1_day_Level1_day`).
-            name = match.group(1)
-            half = name[:len(name) // 2]
-            exported[half if name == f"{half}_{half}" else name] = path
+    exported = {path.stem: path for path in (lobby / "pictures").iterdir()
+                if path.suffix in (".jpg", ".png") and not path.name.endswith(".alpha.png")}
     found = {}
     for level in MAP_LEVELS:
         for weather, word in weathers.items():
@@ -272,7 +266,7 @@ def map_pictures(lobby, images):
                 found[level, weather] = picture
     missing = sorted(name for name in one.values() if name not in exported)
     if missing:
-        raise SystemExit(f"MapRenders.tsv names pictures the movie has not: {', '.join(missing)}")
+        raise SystemExit(f"MapRenders.tsv names pictures the lobby's pictures/ has not: {', '.join(missing)}")
     return found
 
 
@@ -408,7 +402,7 @@ def main():
             write(f"modes/twist-{number}.webp", webp(mode_square(pictures[frame])))
 
     small = {}
-    pictures = map_pictures(args.lobby, args.images)
+    pictures = map_pictures(args.lobby)
     for (level, weather), picture in sorted(pictures.items()):
         if picture not in small:
             data = io.BytesIO()
