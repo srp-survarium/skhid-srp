@@ -648,13 +648,14 @@ impl Core<'_> {
                 }
                 self.send_room_state(who, code, now);
             }
-            // A private room with bots (the owner's of 2026-11-05): none
-            // while the server's bots play no map. Its settings are not
-            // kept: its pool is the bots' maps only.
+            // A private room with bots (the owner's of 2026-11-05), from a movie
+            // of before the size chosen: Play vs Bots' first size. None while the
+            // server's bots play no map. Its settings are not kept: its pool is
+            // the bots' maps only.
             RoomRequest::CreateWithBots => {
                 let default = wire::rules().default;
                 let spec = RoomSpec {
-                    size: default.size,
+                    size: wire::rules().pvb.default_size,
                     max_level: 0,
                     wait: default.wait,
                     pin: true,
@@ -919,8 +920,14 @@ impl Core<'_> {
                 Err(code) => code,
                 Ok(()) => {
                     let default = wire::rules().default;
+                    // A room with bots its maker's size (the room refuses one
+                    // Play vs Bots does not offer); without, a private room's.
+                    let (bots, size) = match create.kind {
+                        wire::PrivateKind::Players => (false, default.size),
+                        wire::PrivateKind::WithBots { size } => (true, size),
+                    };
                     let spec = RoomSpec {
-                        size: default.size,
+                        size,
                         max_level: default.max_level,
                         wait: default.wait,
                         pin: true,
@@ -931,7 +938,6 @@ impl Core<'_> {
                         .iter()
                         .map(|entry| entry.map_id)
                         .collect();
-                    let bots = create.kind == wire::PrivateKind::WithBots;
                     let made = Made::InRequest {
                         door: Door::Pin {
                             pin: create.pin,
@@ -1587,7 +1593,7 @@ impl Core<'_> {
         if self.member_fit(who.account_id) != Fit::Yes {
             return Ok(None);
         }
-        // A room with bots plays 8 v 8 from its start (the owner's of
+        // A room with bots plays its size from its start (the owner's of
         // 2026-11-05): its newcomers take bots' places in the next match.
         if room.with_bots() {
             return Err(JoinHold::Full);
@@ -2502,7 +2508,7 @@ impl Core<'_> {
             }
             return;
         }
-        // A room with bots takes no late joiner: always 8 v 8 (`room_join_in`).
+        // A room with bots takes no late joiner: its teams are full (`room_join_in`).
         if room.with_bots() {
             return;
         }

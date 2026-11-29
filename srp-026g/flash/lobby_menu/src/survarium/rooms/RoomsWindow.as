@@ -101,6 +101,10 @@ package survarium.rooms
         internal var _onlyShown:Array = [];
         // Both lists' rows.
         internal var _poolTotal:int = -1;
+        // The team sizes a room with bots may have, and the one its create
+        // window shows first (the pool's header, `S1;M`).
+        internal var _botSizes:Array = [];
+        internal var _botSize:int = 0;
         // The create window's start (RoomsCreate.formOf): the player's last
         // room made by hand, or the defaults (`S1;F`), fitted by the server
         // to the pool and the gear. Asked as the lobby comes up (the pool
@@ -916,6 +920,15 @@ package survarium.rooms
             {
                 _poolTotal = int(head[2]);
                 var page:int = int(head[3]);
+                if (head.length > 5)
+                {
+                    _botSizes = [];
+                    var sizes:Array = String(head[4]).split(".");
+                    for (var bs:int = 0; bs < sizes.length; bs++)
+                        if (int(sizes[bs]) > 0)
+                            _botSizes.push(int(sizes[bs]));
+                    _botSize = int(head[5]);
+                }
                 if (page == 0)
                 {
                     _pool = [];
