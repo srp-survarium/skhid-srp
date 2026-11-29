@@ -171,6 +171,8 @@ pub mod first_person_occlusion;
 pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
 pub mod sun_shadow_cut;
+// patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
+pub mod god_rays_once;
 // patch 193: material_pair takes an id past its table as the default material
 pub mod material_bounds;
 pub mod animation_math;
