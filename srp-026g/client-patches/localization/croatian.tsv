@@ -2781,7 +2781,7 @@ st_login_default_text	Nadimak
 st_login_eula_label	Licencni ugovor
 st_login_menu_accept	Prihvati
 st_login_menu_cancel	Odustani
-st_login_menu_status_access_level_restriction	Razina pristupa nije dovoljna za ulazak.
+st_login_menu_status_access_level_restriction	Registracija novih računa zasad je zatvorena. Zatraži račun na Skhid Discordu.
 st_login_menu_status_connecting	Autorizacija…
 st_login_menu_status_error_connection	Nije moguće pristupiti poslužitelju Skhid. Pokrenite igru iz launchera: pokazat će razlog.
 st_login_menu_status_invalid_user_or_password	Neispravan nadimak ili lozinka

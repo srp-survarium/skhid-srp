@@ -537,8 +537,25 @@ va	name	location	role	basis
 0x0007ab30	vostok::network_core::mutable_buffer::resize	stack+4	requested_used_size	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	ESI	the mutable_buffer {allocator, begin, capacity, size}; a null allocator: the assert "mutable buffer overflow" (0x9E3398), then a read through the null allocator (0x7ABF1)	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	EDI	the new capacity (resize: the size asked, or the capacity doubled past it)	observed
+0x000b4fe0	btDbvtBroadphase::rayTest	ECX	the broadphase	observed
+0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+4	rayFrom (btVector3*)	observed
+0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+8	rayTo (unused)	observed
+0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+0Ch	the btBroadphaseRayCallback	observed
+0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+10h	aabbMin (btVector3*)	observed
+0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+14h	aabbMax (btVector3*)	observed
+0x000b5ca0	btDbvt::rayTestInternal	entry ESP+4	the root node (btDbvtNode: mi +0, mx +10h, childs[0]/data +24h, childs[1] +28h, 0 for a leaf; never null: the caller tests it)	observed
+0x000b5ca0	btDbvt::rayTestInternal	entry ESP+8	rayFrom (btVector3*)	observed
+0x000b5ca0	btDbvt::rayTestInternal	entry ESP+0Ch	rayDirectionInverse (btVector3*)	observed
+0x000b5ca0	btDbvt::rayTestInternal	entry ESP+10h	signs (u32[3], each 0 or 1)	observed
+0x000b5ca0	btDbvt::rayTestInternal	entry ESP+14h	lambda_max (float)	observed
+0x000b5ca0	btDbvt::rayTestInternal	entry ESP+18h	aabbMin (btVector3*: bounds[1] = mx - aabbMin)	observed
+0x000b5ca0	btDbvt::rayTestInternal	entry ESP+1Ch	aabbMax (btVector3*: bounds[0] = mi - aabbMax)	observed
+0x000b5ca0	btDbvt::rayTestInternal	entry ESP+20h	the BroadphaseRayTester ({+0 its btBroadphaseRayCallback})	observed
 0x000e0ae0	vostok::shared_string::destroy	entry ESP+4	the string to destroy, its count 0 (push / call 0E0AE0h after lock xadd [string],-1 at 0x190158)	observed
 0x000e0b50	vostok::shared_string::create	entry ESP+4	the text, a C string (push 9F38F4h / call 0E0B50h in stage_lights::stage_lights 0x18FF3C)	observed
+0x000e45d0	vostok::buffer_string::appendf_va_list	EDI	the string {begin, end, capacity's end}	observed
+0x000e45d0	vostok::buffer_string::appendf_va_list	entry ESP+4	the format	observed
+0x000e45d0	vostok::buffer_string::appendf_va_list	entry ESP+8	its va_list	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	ECX	the allocator (the global multithreaded one, 0xA8001C, vtable 0x9E6000 slot +0x14; mutable_buffer::reallocate calls it)	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+4	the block, or 0 for a new one	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+8	the new size	observed
@@ -2336,6 +2353,8 @@ va	name	location	role	basis
 0x00209ff0	survarium::chat_handler::add_squad_tab	EAX	chat handler	inferred
 0x00209ff0	survarium::chat_handler::add_squad_tab	EDI	channel selector	inferred
 0x0020a070	survarium::chat_handler::remove_squad_tab	EDX	chat handler	inferred
+0x0020b410	vostok::fixed_string<32>::createf	EAX	the string made (2Ch bytes)	observed
+0x0020b410	vostok::fixed_string<32>::createf	entry ESP+4	the format; its arguments after it (cdecl)	observed
 0x00219990	survarium::network_client::match_options	ECX	the network client	observed
 0x0021c970	survarium::lobby_menu::input_handler	ECX	lobby receiver	inferred
 0x0021d2e0	survarium::lobby_menu::on_activate	ECX	lobby receiver	inferred
@@ -6912,3 +6931,10 @@ va	name	location	role	basis
 0x0003c4e0	vostok::buffer_vector<vostok::collision::object const *>::push_back	entry ESP+4	the value's place (an object pointer's)	observed
 0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	EAX	the function (an empty one asserts)	observed
 0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	entry ESP+4	the object	observed
+0x00058b70	vostok::math::transpose	ECX	the source matrix (lea ecx,[ebx+4F18h] / call, set_w 0x149D9A)	observed
+0x00058b70	vostok::math::transpose	EAX	the result matrix; callers pass a matrix of their own (set_w 0x149D9C: lea eax,[esp+50h], a stack temporary)	observed
+0x000eea10	vostok::math::mul4x4	EDX	the left matrix (lea edx,[ebx+5018h], m_wv of mul4x4(m_wv, m_p), set_w 0x149D43)	observed
+0x000eea10	vostok::math::mul4x4	ECX	the right matrix (lea ecx,[ebx+4F58h], m_p, set_w 0x149D5D)	observed
+0x000eea10	vostok::math::mul4x4	entry ESP+4	the out matrix, apart from both (push eax, set_w 0x149D63)	observed
+0x000ee040	vostok::math::float4x4::try_invert	EAX	the source matrix, inverted (mov esi,eax, 0xEE044)	observed
+0x000ee040	vostok::math::float4x4::try_invert	entry ESP+4	the result matrix, this (mov edi,[esp+78h] / rep movs, 0xEE348)	observed
