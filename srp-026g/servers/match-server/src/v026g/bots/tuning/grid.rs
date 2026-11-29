@@ -339,9 +339,12 @@ pub struct GridTuning {
     /// [nav-pocket (b)] Whether the maps' walk grids fly again each jump link whose stored press lands with a lead window
     /// under 0.2 m (the motor presses only inside a run of three landing steps, `press_plan::MIN_RUN`), give it the best press
     /// that has one, and cut it where none has (`mapdata::Body::jump_window_cut`); on the owner's 2026-11-28 grids the
-    /// forecast's tries on such links landed 2 of 57 times, on the others 100 of 308. Vector Laboratory's 1.57 m ledge:
+    /// forecast's tries on such links landed 2 of 57 times, on the others 100 of 308. OFF until the builder's flyer finds the
+    /// exe's window where the exe lands such a link (level_06 day 2 (89.90, 42.70, 66.88) and (120.15, 30.53, 95.38): the exe lands
+    /// standing presses from 0.1 to 0.3 m, the flyer only at 0.2 m) and no cut link is one humans cross (65 of 13,645 on the
+    /// owner's 2026-11-28 grids). Vector Laboratory's 1.57 m ledge:
     /// 1 press of 41 lands in the exe's tick, 5 cm either way none; the bots spent 28 tries on its six links and pressed none.
-    /// On by default. A grid is the map's (see `gap_links`).
+    /// A grid is the map's (see `gap_links`).
     pub jump_window_cut: bool,
 }
 
@@ -402,7 +405,7 @@ impl Default for GridTuning {
             pull_walk: true,
             walker_shapes: true,
             exits_flown: true,
-            jump_window_cut: true,
+            jump_window_cut: false,
         }
     }
 }
