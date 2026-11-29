@@ -66,6 +66,7 @@ pub mod guns;
 pub mod hands;
 pub mod hazards;
 pub mod hit_kind;
+pub mod hit_share;
 pub mod jump_arc;
 pub mod jump_carry;
 #[cfg(feature = "jump-test")]
@@ -1260,6 +1261,8 @@ pub struct Bots {
     /// [Gap 9] By place, its statistics' enemy-hit count at the last world, and whether it rose in that world.
     hit_counts: Vec<u32>,
     hit_marked: Vec<bool>,
+    /// The match's bullets and hits by shooter: bot teams by skill band, and the humans ([`hit_share`]).
+    hit_share: hit_share::HitShare,
     /// [Gap 14] The last world's received damage from enemies by place ([`Bots::received_damage`]).
     received: Option<Vec<f32>>,
     /// Last, so a search left under way is dropped before it.
@@ -1362,6 +1365,7 @@ impl Bots {
             life_hits: Vec::new(),
             hit_counts: Vec::new(),
             hit_marked: Vec::new(),
+            hit_share: hit_share::HitShare::default(),
             received: None,
             _search_memory: SearchMemory::hold(),
         }
@@ -2239,6 +2243,23 @@ impl Bots {
             .map(|(place, &now)| now > self.hit_counts.get(place).copied().unwrap_or(now))
             .collect();
         self.hit_counts = hits.to_vec();
+    }
+
+    /// A trusted world's bullets fired and hits by place (statistics events 22 and 23, over the kits), for the match's hit share
+    /// by shooter ([`hit_share`]): a bot at its life's skill, any other place a human's.
+    pub fn shot_counts(&mut self, counts: &[(u32, u32)]) {
+        let bots = &self.bots;
+        self.hit_share.world(counts, |place| {
+            Some(match bots.get(place).and_then(Option::as_ref) {
+                Some(bot) => hit_share::Shooter::Bot { team: bot.team, skill: bot.skill },
+                None => hit_share::Shooter::Human,
+            })
+        });
+    }
+
+    /// The match-end line of the hit share by shooter ([`hit_share::HitShare::line`]).
+    pub fn hit_share_line(&self) -> String {
+        self.hit_share.line()
     }
 
     pub fn bullet_hit(&mut self, victim: Place, hit_ms: u32) {

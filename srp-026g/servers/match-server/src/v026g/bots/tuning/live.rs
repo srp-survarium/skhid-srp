@@ -1231,11 +1231,12 @@ mod tests {
         let shown = format!("{:.1}", rifles.at_skill_1(1.32).unwrap());
         assert_eq!((rifle.value.as_str(), rifle.default.as_str()), (shown.as_str(), shown.as_str()));
         // Usable: from the rate at the widest factor that keeps the line rising (the automatics' 0.5 factor 0.77 allows up
-        // to ~1.49) to the sweep's top (A267(a): 30.8 % at 0.40, put on the line), the owner's bar beside.
+        // to ~1.99 with the wander's skill-1 end 0.45 deg: the wander falls by 0.387 over the upper half) to the sweep's top
+        // (A267(a): 30.8 % at 0.40, put on the line), the owner's bar beside.
         let top = rifles.rates().unwrap().1;
         assert!(rifle.limits.ends_with(&format!("–{top:.1} % (default bar 18–20 %)")), "{}", rifle.limits);
         let span_low: f64 = rifle.limits.split('–').next().unwrap().parse().unwrap();
-        assert!((rifles.at_skill_1(1.6).unwrap().into()..rifles.at_skill_1(1.32).unwrap().into()).contains(&span_low), "{span_low}");
+        assert!((rifles.at_skill_1(2.0).unwrap().into()..rifles.at_skill_1(1.6).unwrap().into()).contains(&span_low), "{span_low}");
         assert!(rifle.beside.as_deref().unwrap().starts_with("factor at skill 1: 1.32 (skill 0 / 0.5: 0.4 / 0.77)"), "{rifle:?}");
         let shotgun = group.knobs.iter().find(|knob| knob.key == "aim.class_aim.shotgun").unwrap();
         assert!(shotgun.limits.ends_with("(default bar 20 %)") && !shotgun.beside.as_deref().unwrap().contains("pool"), "{shotgun:?}");
