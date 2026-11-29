@@ -310,7 +310,8 @@ mod tests {
     fn a_carriers_way_serves_the_next_match_on_the_map() {
         let base = Arc::new(crate::v026g::bots::tactics::TacticsBase::build(world(false), 1.0));
         let (first, second) = (Tactics::of(base.clone()), Tactics::of(base));
-        let stand = first.stand_to_take(BATTERIES[1]).unwrap();
+        // Battery 2 (in the field's middle) has a way to team 0's home.
+        let stand = first.stand_to_take(BATTERIES[2]).unwrap();
         let home = containers()[0].1;
         let searched = first.carrier_static_way(stand, home, Some(0), true);
         assert!(searched.as_ref().is_some_and(Option::is_some));
@@ -319,10 +320,10 @@ mod tests {
         assert_eq!((asks.kept, asks.ahead, asks.missed, asks.searched), (1, 0, 0, 0));
         assert_eq!(first.carrier_way_counts().searched, 1);
         let mut ahead = CarrierAhead::begin(&containers(), &[(1, Some(1))]);
-        ahead.watch(&first, &[BatteryState::Free(BATTERIES[2])]);
+        ahead.watch(&first, &[BatteryState::Free(BATTERIES[1])]);
         run_out(&mut ahead, &first, 5_000);
-        let stand2 = first.stand_to_take(BATTERIES[2]).unwrap();
-        assert!(second.carrier_static_way(stand2, containers()[1].1, Some(1), false).is_some());
+        let stand1 = first.stand_to_take(BATTERIES[1]).unwrap();
+        assert!(second.carrier_static_way(stand1, containers()[1].1, Some(1), false).is_some());
         assert_eq!(second.carrier_way_counts().ahead, 1);
     }
 }
