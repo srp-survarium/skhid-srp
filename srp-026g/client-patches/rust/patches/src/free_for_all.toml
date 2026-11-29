@@ -18,6 +18,7 @@ handler = "on_due_team"
 [[hook]]
 site = "respawn.select"
 handler = "on_select"
+order = 0
 
 # each place's last two spawn points, the world's: after the respawn rule's
 # own bytes, and empty again when a place enters

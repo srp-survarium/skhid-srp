@@ -361,26 +361,8 @@ pub(super) fn clear(core: raw::CoreWorld, from: Place, to: Place) -> bool {
         if squared > RADIUS * RADIUS {
             return false;
         }
-        if squared < 0.0001 {
-            return true;
-        }
         let physics = a.physics_world().expect("an inserted player's physics world");
-        let length = delta.length();
-        let direction = delta * (1.0 / length);
-        let mut room = raw::RayResultStorage::zeroed();
-        let hit = room.handle();
-        raw::engine_ray_test(
-            Some(physics),
-            Some(hit),
-            [x, y + 0.8, z].as_ptr(),
-            [direction.x, direction.y, direction.z].as_ptr(),
-            length,
-            0x24,
-            2,
-            core::ptr::null(),
-            0,
-        );
-        hit.object().is_none()
+        super::world::static_line_clear(physics, [x, y, z], [bx, by, bz], 0.8)
     }
 }
 

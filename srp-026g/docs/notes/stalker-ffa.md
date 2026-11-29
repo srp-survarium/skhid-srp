@@ -427,6 +427,10 @@ ports, `v010b_` projects, are Free for All's or this list's).
   the last two" (a free-for-all's alone, by its options' entry), not the 20 m exclusion or the
   0.5 s. A player can spawn 1.2 m from an enemy, and two players of a team can take places a metre
   apart: the owner's "spawns everywhere randomly".
+- **Since exe patch 245** (the owner, 2026-11-29: "enemies were always spawning behind me", "we
+  spawned on the same spawn point"; `team-spawns.md`) the choice is no longer the game's here: the
+  same points, but never two players on one place at a tick, 20 m from and out of the sight of
+  living enemies, near the team.
 - **Freeze Tag's restart** spawns everyone through the same tick and the same selection
   (`freeze-tag.md`, "State and native lifecycle": every place due at one step, the native tick
   takes each out and spawns it at its team's points), so its rounds start at these points too. Its

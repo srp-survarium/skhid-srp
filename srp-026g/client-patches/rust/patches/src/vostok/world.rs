@@ -47,6 +47,45 @@ pub(in crate::vostok) unsafe fn write_floats<const N: usize>(at: *mut f32, value
     unsafe { at.cast::<[f32; N]>().write_unaligned(value) }
 }
 
+/// Whether the static world leaves the line clear between the points `height` over `from` and
+/// over `to`: the physics world's ray test with Freeze Tag's group and mask, in the simulation
+/// (the same in every game). One spot has no direction to cast: clear.
+///
+/// # Safety
+/// `physics` is the match's live physics world, on the simulation's thread.
+pub(in crate::vostok) unsafe fn static_line_clear(
+    physics: raw::BulletPhysicsWorld,
+    from: [f32; 3],
+    to: [f32; 3],
+    height: f32,
+) -> bool {
+    let [x, y, z] = from;
+    let delta = ::ragdoll::math::Vec3::new(to[0] - x, to[1] - y, to[2] - z);
+    if delta.length_squared() < 0.0001 {
+        return true;
+    }
+    let length = delta.length();
+    let direction = delta * (1.0 / length);
+    let mut room = raw::RayResultStorage::zeroed();
+    let hit = room.handle();
+    // SAFETY: the caller's live physics world; origin and direction are
+    // three floats each on this stack, the result our own storage.
+    unsafe {
+        raw::engine_ray_test(
+            Some(physics),
+            Some(hit),
+            [x, y + height, z].as_ptr(),
+            [direction.x, direction.y, direction.z].as_ptr(),
+            length,
+            0x24,
+            2,
+            core::ptr::null(),
+            0,
+        );
+        hit.object().is_none()
+    }
+}
+
 /// The game world, at `game_world.after_move`.
 pub struct GameWorld<'t> {
     pub(in crate::vostok) this: raw::GameWorld,

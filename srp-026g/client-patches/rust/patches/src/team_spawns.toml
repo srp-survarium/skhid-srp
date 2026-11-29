@@ -1,0 +1,18 @@
+# Patch 245: team spawns on a map without sides (docs/notes/team-spawns.md).
+# The sites are sites_026g.tsv's; the rule is team_spawns.rs.
+name = "team_spawns"
+patch = 245
+
+# the respawn rule's tick starts: nothing given at it yet (after Freeze Tag's
+# and Artifact Hunt's, which make places due)
+[[hook]]
+site = "respawn.tick"
+handler = "on_tick"
+order = 2
+
+# a team's due players on a map without sides: after patch 142's (a
+# free-for-all's own sides)
+[[hook]]
+site = "respawn.select"
+handler = "on_select"
+order = 1

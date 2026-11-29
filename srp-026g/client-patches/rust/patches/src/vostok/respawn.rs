@@ -8,7 +8,8 @@
 //!   first (no player of team 0 is in such a match);
 //! - the tick's selection (`respawn.select`) of that vector: [`RespawnSelect`],
 //!   the team-2 group of points and the game's own clear test, one point at a
-//!   time.
+//!   time. Patch 245 chooses a team's on a map without sides there too
+//!   (team_spawns.rs), from the team's group, with the static world's sight.
 //!
 //! The maps a free-for-all is played on have no resupply zones (content
 //! edit no-ammo-crates-1): the zones' own code is the game's.
@@ -110,13 +111,42 @@ pub struct Point {
     pub enemy_radius: f32,
 }
 
-/// An index of the team-2 group.
+/// One of the rule's three groups of points: a team's, or the team-2 group a
+/// free-for-all spawns at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PointIndex(usize);
+pub enum Group {
+    Team(TwoTeams),
+    Solo,
+}
+
+/// A point of a group: the group and its index in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PointIndex {
+    group: Group,
+    index: usize,
+}
 
 impl PointIndex {
     pub fn get(self) -> usize {
-        self.0
+        self.index
+    }
+}
+
+/// The eyes' height over a body's or a point's feet, a sight line's ends.
+const EYES: f32 = 1.5;
+
+/// The static world's lines of sight during a selection.
+pub struct Sight<'s> {
+    physics: raw::BulletPhysicsWorld,
+    _select: core::marker::PhantomData<&'s ()>,
+}
+
+impl Sight<'_> {
+    /// Whether the static world leaves the line clear between eyes over `from` and over `to`.
+    pub fn clear(&self, from: [f32; 3], to: [f32; 3]) -> bool {
+        // SAFETY: the match's simulation physics world, alive while the
+        // selection runs on the game's thread (the Sight borrows it).
+        unsafe { super::world::static_line_clear(self.physics, from, to, EYES) }
     }
 }
 
@@ -200,32 +230,92 @@ impl<'t> RespawnSelect<'t> {
         unsafe { Some(Places(read(self.rule.core()?.active_places()))) }
     }
 
-    /// The team-2 group's size.
-    pub fn point_count(&self) -> usize {
-        // SAFETY: the rule's count, alive for the hook.
-        let count = unsafe { read(self.rule.team_2_count()) } as usize;
-        // SAFETY: as above, its array.
-        if unsafe { self.rule.team_2_points() }.is_some() { count } else { 0 }
+    /// The team whose due players these are (the frame's team, 0 or 1).
+    pub fn team(&self) -> Option<TwoTeams> {
+        // SAFETY: the frame's argument, alive for the hook.
+        match unsafe { read(self.frame.team()) } {
+            0 => Some(TwoTeams::Zero),
+            1 => Some(TwoTeams::One),
+            _ => None,
+        }
     }
 
-    fn native(&self, index: PointIndex) -> Option<raw::RespawnPointCore> {
-        (index.0 < self.point_count()).then_some(())?;
-        // SAFETY: the rule's inline array of point_count points; the index is under it.
-        unsafe { Some(self.rule.team_2_points()?.at(index.0)) }
+    /// A group's first point and size (none without its array).
+    fn group(&self, group: Group) -> Option<(raw::RespawnPointCore, usize)> {
+        // SAFETY: the rule's array pointer and count of the group, alive for the hook.
+        unsafe {
+            let (first, count) = match group {
+                Group::Team(TwoTeams::Zero) => (self.rule.team_0_points(), self.rule.team_0_count()),
+                Group::Team(TwoTeams::One) => (self.rule.team_1_points(), self.rule.team_1_count()),
+                Group::Solo => (self.rule.team_2_points(), self.rule.team_2_count()),
+            };
+            Some((first?, read(count) as usize))
+        }
     }
 
-    /// The `index`th point of the team-2 group (None past the group).
-    pub fn point(&self, index: usize) -> Option<(PointIndex, Point)> {
-        let at = PointIndex(index);
+    /// A group's size.
+    pub fn point_count(&self, group: Group) -> usize {
+        self.group(group).map_or(0, |(_, count)| count)
+    }
+
+    fn native(&self, at: PointIndex) -> Option<raw::RespawnPointCore> {
+        let (first, count) = self.group(at.group)?;
+        (at.index < count).then_some(())?;
+        // SAFETY: the rule's array of count points; the index is under it.
+        unsafe { Some(first.at(at.index)) }
+    }
+
+    /// The `index`th point of a group (None past the group).
+    pub fn point(&self, group: Group, index: usize) -> Option<(PointIndex, Point)> {
+        let at = PointIndex { group, index };
         let point = self.native(at)?;
         // SAFETY: a point of the rule's group, alive for the hook.
         let (position, enemy_radius) = unsafe { (floats::<3>(point.position()), read(point.enemy_radius())) };
         Some((at, Point { position, enemy_radius }))
     }
 
+    /// A group's points, in its order.
+    pub fn points(&self, group: Group) -> impl Iterator<Item = (PointIndex, Point)> + '_ {
+        (0..self.point_count(group)).map_while(move |index| self.point(group, index))
+    }
+
+    /// Each living player's side and where he stands (as [`Self::living`]),
+    /// in the vector's order; one without a match profile is left out.
+    pub fn living_sides(&self) -> impl Iterator<Item = (Side, [f32; 3])> + '_ {
+        // SAFETY: the frame's living vector, its begin..end players alive for
+        // the hook (the tick holds a reference on each).
+        let (first, count) = unsafe { self.frame.living().and_then(|living| Some((living.begin()?, living.end()?))) }
+            .map_or((None, 0), |(first, end)| (Some(first), end.index_from(first).unwrap_or(0)));
+        first.into_iter().flat_map(move |first| {
+            (0..count).filter_map(move |i| {
+                // SAFETY: i is under the vector's count; the player is alive.
+                unsafe {
+                    let player = first.at(i).player()?;
+                    Some((side_of(player)?, floats::<3>(player.feet())))
+                }
+            })
+        })
+    }
+
+    /// The static world's sight, through the physics world of a living or
+    /// due player (every player of a match has the match's); none when the
+    /// tick has neither.
+    pub fn sight(&self) -> Option<Sight<'_>> {
+        // SAFETY: the frame's two vectors, their players alive for the hook;
+        // a player's physics world pointer is a plain read.
+        let physics = unsafe {
+            [self.frame.living(), self.frame.due()].into_iter().flatten().find_map(|vector| {
+                let first = vector.begin()?;
+                (vector.end()?.index_from(first)? > 0).then_some(())?;
+                first.at(0).player()?.physics_world()
+            })
+        }?;
+        Some(Sight { physics, _select: core::marker::PhantomData })
+    }
+
     /// The game's own test (0x2F4800): no living player of `side` nearer than
     /// the point's ally radius and none of another side nearer than its enemy
-    /// radius.
+    /// radius (for a team's group, the team's side).
     pub fn is_clear(&self, index: PointIndex, side: Side) -> bool {
         let Some(point) = self.native(index) else { return false };
         // SAFETY: a point of the group and the frame's living players, alive

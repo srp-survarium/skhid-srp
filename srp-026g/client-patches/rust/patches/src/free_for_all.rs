@@ -51,7 +51,7 @@ use crate::vostok::parse::Reader;
 use crate::vostok::types::Place;
 use crate::vostok::world::Places;
 use crate::vostok::{
-    respawn, Context, Due, Flow, FreeForAllOnKillEventExit, FreeForAllOnSelectExit, GameCell, GameWorldUi,
+    respawn, Context, Due, Flow, FreeForAllOnKillEventExit, FreeForAllOnSelectExit, GameCell, GameWorldUi, Group,
     MatchClock, NoExit, OptionsRead, Point, RespawnSelect, Side, Thread,
 };
 
@@ -71,7 +71,7 @@ const FALLBACK_POINTS: usize = 5;
 /// The squared distance, summed x, y, z in this order. Single precision
 /// subtractions, products and sums only: each is rounded the same on every
 /// processor, so every game ranks the points alike.
-fn distance_squared(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn distance_squared(a: [f32; 3], b: [f32; 3]) -> f32 {
     let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
 }
@@ -89,7 +89,7 @@ fn nearest(from: [f32; 3], others: impl Iterator<Item = [f32; 3]>) -> f32 {
 /// milliseconds before reducing to the pool size: a simple tick modulo count
 /// locks regular respawns to a subset (e.g. 5 s = 100 ticks with 20 points).
 /// Explicit wrapping u32 arithmetic gives clients and replays identical choices.
-fn turn(time: u32, place: u8, count: usize) -> usize {
+pub(crate) fn turn(time: u32, place: u8, count: usize) -> usize {
     // Hash constants in halves, as in memory_profile: the layer check
     // reserves address-sized literals for generated engine bindings.
     const PLACE_MIX: u32 = 0x9e37 << 16 | 0x79b9;
@@ -254,8 +254,8 @@ pub fn on_select(ctx: &mut Context<'_>) -> Flow<FreeForAllOnSelectExit> {
     }
     let mut points = [Point { position: [0.0; 3], enemy_radius: 0.0 }; MAX_POINTS];
     let mut point_count = 0;
-    for (slot, index) in points.iter_mut().zip(0..select.point_count()) {
-        let Some((_, point)) = select.point(index) else { break };
+    for (slot, index) in points.iter_mut().zip(0..select.point_count(Group::Solo)) {
+        let Some((_, point)) = select.point(Group::Solo, index) else { break };
         *slot = point;
         point_count += 1;
     }
@@ -273,13 +273,13 @@ pub fn on_select(ctx: &mut Context<'_>) -> Flow<FreeForAllOnSelectExit> {
         // The match's players; the tick's own without a core (none in a match).
         select.places_in_match().map_or(due_count + living_count, Places::count),
         select.time(),
-        |j, side| select.point(j).is_some_and(|(at, _)| select.is_clear(at, side)),
+        |j, side| select.point(Group::Solo, j).is_some_and(|(at, _)| select.is_clear(at, side)),
         &mut game.spawns,
         &mut chosen,
     );
     // The tick spawns each due player at his chosen point, in order.
     for &j in &chosen[..count] {
-        if let Some((at, _)) = select.point(j) {
+        if let Some((at, _)) = select.point(Group::Solo, j) {
             select.choose(at);
         }
     }

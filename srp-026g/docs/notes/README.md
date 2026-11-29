@@ -148,6 +148,7 @@ given), LIKELY or GUESS.
 | [artefacts.md](artefacts.md) | Artefacts: patch 54 and the artefacts table |
 | [blackout.md](blackout.md) | Blackout: the mode with the UI off |
 | [ffa.md](ffa.md) | Free for all: the design (mode 7, each player their own side) and why 0.26g carries two sides only; not built, the options and sizes |
+| [team-spawns.md](team-spawns.md) | Team spawns on a map without sides (exe patch 245, Training Camp's Team Deathmatch and Freeze Tag): never two players on one place at a tick, away from and out of the sight of living enemies, near the team; the recorded evidence and the native rule |
 | [breakable_lamps.md](breakable_lamps.md) | Breakable lamps |
 | [buy-gold.md](buy-gold.md) | No "Get Gold": silver only |
 | [buy-modified.md](buy-modified.md) | Buy from a modified item's right-click menu |
