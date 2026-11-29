@@ -526,6 +526,9 @@ enum Stay {
     Held { walk: HeldWalk, left: u32 },
     /// Landed: the move keys let go until at rest.
     Settling,
+    /// [landing walk-on] Landed from a press the forecast landed only by the walk-on ([`StayLanding::WalkOn`]): its keys held
+    /// with no turn, `left` more ticks, then the route's walk.
+    WalkingOn { keys: u32, landing: Vec3, left: u32 },
 }
 
 /// [item 10] What a pressed link's landing does ([`Stay`]).
@@ -535,6 +538,9 @@ enum StayLanding {
     LetGo,
     /// The forward key held after the landing (`path::AfterLanding::Held`, [`HeldWalk`]).
     Held(HeldWalk),
+    /// [landing walk-on] The forecast's walk-on (`body::AfterLanding::WalkOn`): these move keys from the touchdown, no turn, for the
+    /// forecast's stay steps (`jump::STAY_STEPS`); `landing` the link's, for the log.
+    WalkOn { keys: u32, landing: Vec3 },
 }
 
 /// [item 10] A held sprint's walk after its landing, as pressed: `steps` ticks of the forward key alone along `heading` (the
@@ -1094,6 +1100,8 @@ pub struct Motor {
     over_end: Option<(Vec3, f32)>,
     /// [press forecast] The forecast press of the route jump under way ([`Feel::press_forecast`]).
     cast: Option<PressCast>,
+    /// [landing walk-on] The last walk-on landing's nav line, once ([`Self::take_walk_on_line`]).
+    walk_on_line: Option<String>,
     /// [press forecast] The log line of its last press or spent try ([`Self::take_cast_line`]).
     cast_line: Option<String>,
     /// [due hold] A flown gap or rim press that was due by its lead and held by another gate of the due test ([`DueHeld`]):
@@ -1288,8 +1296,9 @@ enum CastKeys {
     Line(CastGait),
     /// Locked on a plan: its gait's keys alone (forward, or forward and the sprint), no turn (the chain's own keys).
     Walk(CastGait),
-    /// The plan's press: its gait's keys and jump, no turn.
-    Press(CastGait),
+    /// The plan's press: its gait's keys and jump, no turn; then the keys after the landing (let go, or [landing walk-on] the
+    /// forecast's walk-on where only it lands).
+    Press(CastGait, super::body::AfterLanding),
     /// No key, turning to the line's way: coming to rest (the bail-out, design §3.4).
     Stand,
     /// No key and no turn: at rest, facing the way, while its rest is asked (the ask's chain starts from this very body).
@@ -1645,6 +1654,10 @@ struct CastLink {
     may_press: bool,
     /// What the keys do after the landing step: let go where the landing is held ([`Ahead::let_go`]).
     after: super::body::AfterLanding,
+    /// [landing walk-on] The move keys toward the route's next leg after the landing, on the press's yaw: a rest ask's walk-on pass
+    /// flies them from the touchdown where no let-go flight lands ([`Plan::with_walk_on`]); none where the route has no walked leg
+    /// on, or it turns back more than a right angle off the press's way.
+    walk_on: Option<u32>,
     /// [take-off rest] The link's stored press from rest, its rest and walk-up ([`StoredRest`]): a try's rest that found no press
     /// is brought onto that rest and asked for that press alone ([`Self::rest_at`]); none for a link whose stored press is not
     /// made from rest (flown at the walk cap, a sprint, a ledge).
@@ -1669,9 +1682,17 @@ impl CastLink {
         -((p.x - self.line_from.x) * self.way[0] + (p.z - self.line_from.z) * self.way[1])
     }
 
-    /// The press of a candidate of a plan walked with `gait`: its keys, pressed on its tick.
-    fn press(&self, gait: CastGait) -> super::body::PressPlan {
-        super::body::PressPlan { walk: gait.keys(), press_in: 0, take_off: self.take_off, landing: self.landing, after: self.after }
+    /// The press of a candidate of a plan walked with `gait`: its keys, pressed on its tick, and the keys `after` its landing.
+    fn press_then(&self, gait: CastGait, after: super::body::AfterLanding) -> super::body::PressPlan {
+        super::body::PressPlan { walk: gait.keys(), press_in: 0, take_off: self.take_off, landing: self.landing, after }
+    }
+
+    /// [landing walk-on] The keys after the landing of the plan's presses: the walk-on on its walk-on pass, else the link's own.
+    fn after_of(&self, plan: &Plan) -> super::body::AfterLanding {
+        match self.walk_on {
+            Some(keys) if plan.walking_on() => super::body::AfterLanding::WalkOn { keys },
+            _ => self.after,
+        }
     }
 
     /// [sprint pass] The walk-in's gait, its press zone and its pace for a link rising `rise` m: a sprint where the rise is over the
@@ -1693,6 +1714,13 @@ impl CastLink {
             (Some(stored), 1) => Some(stored.lead),
             _ => None,
         }
+    }
+
+    /// [landing walk-on] [`Self::stored_plan`], and its walk-on pass ([`Plan::with_walk_on`]) where the link has a walk-on: a rest
+    /// asked at the body's own rest, which holds while both passes are flown.
+    fn rest_plan(&self, plan: Plan, asks: u32) -> Plan {
+        let plan = self.stored_plan(plan, asks);
+        if self.walk_on.is_some() { plan.with_walk_on() } else { plan }
     }
 
     /// [take-off rest] A rest plan of a try's ask after its `asks`-th: from the second on (the one on the stored press's rest), the
@@ -2474,6 +2502,7 @@ impl Motor {
             hop_line: None,
             over_end: None,
             cast: None,
+            walk_on_line: None,
             cast_line: None,
             due_held: None,
             due_line: None,
@@ -3113,7 +3142,7 @@ impl Motor {
         };
         // [press forecast] Turning to the line's way, then held: a locked plan's chain has no turn.
         let heading = match jump.and_then(|jump| jump.cast.map(|cast| (cast, jump.way))) {
-            Some((CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold | CastKeys::Tap(_), _)) => pose.yaw,
+            Some((CastKeys::Walk(_) | CastKeys::Press(..) | CastKeys::Hold | CastKeys::Tap(_), _)) => pose.yaw,
             // On the line (within [`LOCK_SIDE_M`]) the view turns to its way for the lock; off it the walk steers onto it (the aim).
             Some((CastKeys::Line(_), way)) if jump.is_some_and(|jump| jump.side <= LOCK_SIDE_M) => yaw_of(way),
             Some((CastKeys::Stand, way)) => yaw_of(way),
@@ -3219,7 +3248,7 @@ impl Motor {
             // or none while it stops. [sprint pass] A sprint pass's walk-in onto the line sprints already: the plan's chain starts at
             // the sprint.
             match jump.cast {
-                Some(CastKeys::Walk(gait) | CastKeys::Press(gait)) => {
+                Some(CastKeys::Walk(gait) | CastKeys::Press(gait, _)) => {
                     self.sprinting = gait == CastGait::Sprint;
                     keys = gait.keys() | (keys & key::JUMP);
                     if gait == CastGait::Sprint {
@@ -3274,7 +3303,7 @@ impl Motor {
         keys |= self.hop_key(route, s, pose.feet, unit(dx, dz), may, pose.held_short_m);
         // [item 10] A held sprint's held steps keep the heading it flew (`jump::held_flight` walks along it).
         let turn = self.held_turn(pose, turn);
-        let keys = if self.holding_landing() { key::FORWARD } else { keys };
+        let keys = self.landing_keys().unwrap_or(keys);
         // [press forecast] Held for a world after a forecast press ([`Self::press_hold`]): no move key and no jump.
         let keys = if self.press_hold() { keys & !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT | key::JUMP) } else { keys };
         (Decision { keys, turn }, Walked::OnTheWay)
@@ -3643,7 +3672,7 @@ impl Motor {
         keys |= self.hop_key(route, s, pose.feet, unit(dx, dz), may, pose.held_short_m);
         // [item 10] A held sprint's held steps keep the heading it flew (`jump::held_flight` walks along it).
         let turn = self.held_turn(pose, turn);
-        let keys = if self.holding_landing() { key::FORWARD } else { keys };
+        let keys = self.landing_keys().unwrap_or(keys);
         (Decision { keys, turn }, Walked::OnTheWay)
     }
 
@@ -4232,7 +4261,8 @@ impl Motor {
                     level,
                     in_the_air,
                     may_press: !pose.no_jump && !self.carrying && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S)),
-                    after: if let_go { super::body::AfterLanding::Hold } else { super::body::AfterLanding::WalkOn },
+                    after: if let_go { super::body::AfterLanding::Hold } else { super::body::AfterLanding::WalkOn { keys: key::FORWARD } },
+                    walk_on: walk_on_keys(points, k, way),
                     takeoff: match leap {
                         Leap::Gap(GapPress { lead, walk: WalkPress::Slow(steps), .. }) => Some(StoredRest {
                             lead: lead.metres() + mapdata::controller::jump::blend_steps_m(cap, steps),
@@ -4266,7 +4296,7 @@ impl Motor {
                 Some(cast) => cast != CastKeys::Approach && on_line && !jump.back,
                 None => on_line && !jump.back && (!slow || jump.walk_up == WalkUp::Walking),
             };
-        let aim = if lined && matches!(cast, Some(CastKeys::Walk(_) | CastKeys::Press(_))) {
+        let aim = if lined && matches!(cast, Some(CastKeys::Walk(_) | CastKeys::Press(..))) {
             // [press forecast] Locked: along the way from where the feet are (the plan's chain runs parallel to the line).
             let past = 3.0f32.max(take_off.distance_xz(landing) + 1.0);
             Vec3::new(feet.x + way[0] * past, landing.y, feet.z + way[1] * past)
@@ -4624,7 +4654,7 @@ impl Motor {
                 }
                 TakeOffNeed::Ask(place) => match flyer.chain(body, key::FORWARD, super::press_plan::REST_STEPS_MAX) {
                     None => (CastState::Stopping, CastKeys::Stand),
-                    Some(chain) => match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)).map(|plan| link.stored_plan(plan, cast.asks)) {
+                    Some(chain) => match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)).map(|plan| link.rest_plan(plan, cast.asks)) {
                         Some(plan) => {
                             press_casts::count(press_casts::Slot::RestAsk);
                             press_casts::chained();
@@ -4699,7 +4729,14 @@ impl Motor {
                     (CastState::Stopping, CastKeys::Stand)
                 } else {
                     self.cast_fly(&mut plan, link, flyer);
-                    match plan.decide(self.clock) {
+                    let mut choice = plan.decide(self.clock);
+                    // [landing walk-on] No press with the keys let go at the landing: the same steps flown again with the walk-on.
+                    if matches!(choice, Choice::NoLanding { .. }) && plan.walk_on_pass() {
+                        walk_ons::pass();
+                        cast.note(&format!("rest: no let-go landing ({}): the walk-on toward the next leg flown", plan.text()));
+                        choice = Choice::Pending;
+                    }
+                    match choice {
                         Choice::Pending => (CastState::Asking(plan), CastKeys::Hold),
                         Choice::Press { .. } => {
                             cast.note(&format!("rest at ({:.2}, {:.2}, {:.2}), {:.2} m out: steps {}", body.feet.x, body.feet.y, body.feet.z, before, plan.text()));
@@ -4910,7 +4947,7 @@ impl Motor {
                 if let Some(old) = self.cast_watch.replace(watch) {
                     self.cast_line = Some(format!("{}; not followed to its rest", old.text));
                 }
-                (CastState::Approach, CastKeys::Press(gait))
+                (CastState::Approach, CastKeys::Press(gait, link.after_of(&plan)))
             }
             Choice::Press { .. } => (CastState::Planned(plan), CastKeys::Walk(gait)),
             Choice::Pending if bail && !rest => {
@@ -4946,11 +4983,16 @@ impl Motor {
 
     /// [press forecast] The plan's next flight, when the poll's forecast is free.
     fn cast_fly(&mut self, plan: &mut Plan, link: &CastLink, flyer: &mut dyn PressFlyer) {
+        // [landing walk-on] The plan's pass says the keys after the landing: let go, or on its walk-on pass the walk-on.
+        let after = link.after_of(plan);
         if let Some(j) = plan.next_flight(self.clock)
-            && let Some(outcome) = flyer.fly(plan.at(j), &link.press(plan.gait()))
+            && let Some(outcome) = flyer.fly(plan.at(j), &link.press_then(plan.gait(), after))
         {
             press_casts::count(press_casts::Slot::Flights);
             press_casts::flown();
+            if plan.walking_on() {
+                walk_ons::flown(matches!(outcome, PressOutcome::Lands { .. }));
+            }
             plan.record(j, outcome);
         }
     }
@@ -5131,7 +5173,7 @@ impl Motor {
         // [press forecast] The forecast decided this tick ([`Self::cast_tick`]): pressed on its plan's tick and on no other, and
         // none of the gates below (the due test, the flown window, the reach) is asked of it.
         let forecast = ahead.cast.is_some();
-        if forecast && !matches!(ahead.cast, Some(CastKeys::Press(_))) {
+        if forecast && !matches!(ahead.cast, Some(CastKeys::Press(..))) {
             return 0;
         }
         // The sprint lift is no press: the sprint into the face carries the body up.
@@ -5426,7 +5468,14 @@ impl Motor {
                 let then = if ahead.let_go { AfterHeld::Settle } else { AfterHeld::WalkOn };
                 Some(StayLanding::Held(HeldWalk { steps, heading: ahead.way, landing: jump.landing, then }))
             }
-            _ => ahead.let_go.then_some(StayLanding::LetGo),
+            // [landing walk-on] A forecast press landed only by the walk-on: its keys from the touchdown.
+            _ => match ahead.cast {
+                Some(CastKeys::Press(_, super::body::AfterLanding::WalkOn { keys })) => {
+                    walk_ons::pressed();
+                    Some(StayLanding::WalkOn { keys, landing: jump.landing })
+                }
+                _ => ahead.let_go.then_some(StayLanding::LetGo),
+            },
         };
         if let Some(landing) = landing {
             self.stay = Stay::Pressed { at: self.clock, landing };
@@ -5527,6 +5576,16 @@ impl Motor {
             (Stay::Pressed { landing, .. }, Footing::Air) => Stay::Flying { landing },
             (Stay::Pressed { at, .. }, Footing::Ground) if self.since(at) > CARRY_S => Stay::Idle,
             (Stay::Flying { landing: StayLanding::LetGo }, Footing::Ground) => Stay::Settling,
+            // [landing walk-on] The touchdown tick is the first walk-on step, as the forecast holds the keys from it.
+            (Stay::Flying { landing: StayLanding::WalkOn { keys, landing } }, Footing::Ground) => {
+                Stay::WalkingOn { keys, landing, left: mapdata::controller::jump::STAY_STEPS }
+            }
+            (Stay::WalkingOn { keys, landing, left }, Footing::Ground) if left > 1 => Stay::WalkingOn { keys, landing, left: left - 1 },
+            (Stay::WalkingOn { landing, left, .. }, footing) => {
+                let off_ground = footing == Footing::Air;
+                self.walk_on_line = Some(walk_ons::ended(pose.feet, landing, mapdata::controller::jump::STAY_STEPS - left + 1, off_ground));
+                if off_ground { Stay::Settling } else { Stay::Idle }
+            }
             // [item 10] The landing tick is the first held step. The walk ends after its steps, or when the body leaves the
             // ground (then let go, as a let-go landing).
             (Stay::Flying { landing: StayLanding::Held(walk) }, Footing::Ground) => Stay::Held { walk, left: walk.steps },
@@ -5555,9 +5614,25 @@ impl Motor {
         }
     }
 
-    /// [item 10] Whether the body is in a held sprint's held steps ([`Stay::Held`]).
+    /// [item 10] Whether the body is in a held sprint's held steps ([`Stay::Held`]), or [landing walk-on] a walk-on landing's steps
+    /// ([`Stay::WalkingOn`]).
     fn holding_landing(&self) -> bool {
-        matches!(self.stay, Stay::Held { .. })
+        matches!(self.stay, Stay::Held { .. } | Stay::WalkingOn { .. })
+    }
+
+    /// [item 10] The keys of a landing's held steps ([`Self::holding_landing`]): the forward key alone after a held sprint, the
+    /// forecast's walk-on keys after a walk-on press; none otherwise.
+    fn landing_keys(&self) -> Option<u32> {
+        match self.stay {
+            Stay::Held { .. } => Some(key::FORWARD),
+            Stay::WalkingOn { keys, .. } => Some(keys),
+            _ => None,
+        }
+    }
+
+    /// [landing walk-on] The log line of the last walk-on landing that ended, once (for the driver's nav log).
+    pub fn take_walk_on_line(&mut self) -> Option<String> {
+        self.walk_on_line.take()
     }
 
     /// [item 10] From a held sprint's press through its flight and its held steps, the yaw toward the press's heading (pitch as
@@ -5567,6 +5642,10 @@ impl Motor {
             Stay::Pressed { landing: StayLanding::Held(walk), .. }
             | Stay::Flying { landing: StayLanding::Held(walk) }
             | Stay::Held { walk, .. } => (wrap(yaw_of(walk.heading) - pose.yaw), turn.1),
+            // [landing walk-on] No turn from the press through the walk-on's steps: the forecast flew its keys on the press's yaw.
+            Stay::Pressed { landing: StayLanding::WalkOn { .. }, .. } | Stay::Flying { landing: StayLanding::WalkOn { .. } } | Stay::WalkingOn { .. } => {
+                (0.0, turn.1)
+            }
             _ => turn,
         }
     }
@@ -6008,6 +6087,24 @@ fn walk_joined(grid: &mapdata::WalkGrid, from: mapdata::NodeId, to: mapdata::Nod
     false
 }
 
+/// [landing walk-on] The move keys a body facing the press's `way` (unit, map x/z) holds to walk the route's next leg from the jump
+/// link's landing `points[k]` (`keys_toward` its way off the press's): none when the route has no walked leg after the landing
+/// (its end, or another jump), the leg is shorter than [`WALK_ON_LEG_M`], or it turns back more than a right angle (a back key:
+/// the walk toward the take-off the lip guard braked into, [utd]).
+fn walk_on_keys(points: &[super::path::Waypoint], k: usize, way: [f32; 2]) -> Option<u32> {
+    let next = points.get(k + 1).filter(|p| p.jump.is_none())?;
+    let landing = points[k].at;
+    let (dx, dz) = (next.at.x - landing.x, next.at.z - landing.z);
+    if dx.hypot(dz) < WALK_ON_LEG_M {
+        return None;
+    }
+    let relative = wrap(yaw_of([dx, dz]) - yaw_of(way));
+    (relative.abs() <= std::f32::consts::FRAC_PI_2).then(|| keys_toward(relative))
+}
+
+/// [landing walk-on] A next leg shorter than this, m, is not walked on after a landing ([`walk_on_keys`]).
+const WALK_ON_LEG_M: f32 = 0.3;
+
 pub fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
     // [body physics S4] The one verdict: the shared model's (`UP_NEAR_M` and `UP_M` are its `LANDS_FLAT_M` and `UP_UNDER_M`).
     client_body::verdict::up(feet, take_off, landing)
@@ -6376,6 +6473,69 @@ pub mod sprint_gaps {
 }
 
 /// [A386] The ticks the move keys were let go after a gap or rim link's reckoned landing ([`Stay`]).
+/// [landing walk-on] The forecast's walk-on flights (flown only where the let-go flight did not land) and their verdicts, the
+/// presses made with the walk-on, and their landings' ends ([`super::Stay::WalkingOn`]): the match-end nav line ([`line`]).
+pub mod walk_ons {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+    const PASSES: usize = 6;
+    const FLOWN: usize = 0;
+    const LANDED: usize = 1;
+    const PRESSED: usize = 2;
+    const UP: usize = 3;
+    const MISSED: usize = 4;
+    const OFF_GROUND: usize = 5;
+
+    pub fn flown(lands: bool) {
+        COUNTS[FLOWN].fetch_add(1, Relaxed);
+        if lands {
+            COUNTS[LANDED].fetch_add(1, Relaxed);
+        }
+    }
+
+    pub fn pressed() {
+        COUNTS[PRESSED].fetch_add(1, Relaxed);
+    }
+
+    /// A rest ask with no let-go landing, on to its walk-on pass.
+    pub fn pass() {
+        COUNTS[PASSES].fetch_add(1, Relaxed);
+    }
+
+    /// A walk-on landing's steps ended at `feet` after `steps` steps (`off_ground`: the body left the ground): counted, and its nav
+    /// line, the end against the link's `landing`.
+    pub fn ended(feet: mapdata::Vec3, landing: mapdata::Vec3, steps: u32, off_ground: bool) -> String {
+        let up = !off_ground && super::on_landing(feet, landing);
+        COUNTS[if off_ground { OFF_GROUND } else if up { UP } else { MISSED }].fetch_add(1, Relaxed);
+        format!(
+            "nav: walk-on landing {}: the forecast's keys held {steps} steps{}, ended at ({:.2}, {:.2}, {:.2}), {:.2} m across and {:+.2} m from the landing ({:.2}, {:.2}, {:.2})",
+            if up { "up" } else { "missed" },
+            if off_ground { " (left the ground)" } else { "" },
+            feet.x,
+            feet.y,
+            feet.z,
+            feet.distance_xz(landing),
+            feet.y - landing.y,
+            landing.x,
+            landing.y,
+            landing.z
+        )
+    }
+
+    pub fn get() -> [u64; 7] {
+        COUNTS.each_ref().map(|c| c.load(Relaxed))
+    }
+
+    /// The match-end line, the counts zero again.
+    pub fn line() -> String {
+        let [flown, landed, pressed, up, missed, off, passes] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
+        format!(
+            "landing walk-ons since the last match end (every match on this server): rest asks with no let-go landing flown again with the walk-on {passes}, its flights {flown}, of them landing {landed}; presses with the walk-on {pressed}, their landings up {up}, missed {missed}, off the ground {off}"
+        )
+    }
+}
+
 pub mod stays {
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10599,6 +10759,9 @@ mod tests {
         block: Option<SprintBlock>,
         /// [take-off rest] Whether the back key is played (the blend's sixth a step backwards along the yaw); else it is dropped.
         back: bool,
+        /// [landing walk-on] The walk-on flights asked (`body::AfterLanding::WalkOn`), and whether they land (wherever flown).
+        walk_ons: u32,
+        walk_on_lands: bool,
     }
 
     fn stub_step(at: &Estimate, keys: u32, turn: f32) -> Estimate {
@@ -10629,7 +10792,7 @@ mod tests {
             let yaw = yaw_of([1.0, 0.0]);
             let [fx, fz] = super::super::kin::forward(yaw);
             let body = Estimate { velocity: [fx * speed, fz * speed], keys: if speed > 0.0 { key::FORWARD } else { 0 }, ..Estimate::at_rest(Vec3::new(x, 0.0, 0.0), yaw) };
-            Self { body, lands, free: true, busy: |_| false, poll: 0, chains: 0, flights: 0, learned: Default::default(), creep: 0.0, sprints: false, block: None, back: false }
+            Self { body, lands, free: true, busy: |_| false, poll: 0, chains: 0, flights: 0, learned: Default::default(), creep: 0.0, sprints: false, block: None, back: false, walk_ons: 0, walk_on_lands: false }
         }
 
         /// [`stub_step`] and the creep of a body at rest with no key.
@@ -10694,11 +10857,19 @@ mod tests {
             Some(at)
         }
 
-        fn fly(&mut self, from: &Estimate, _plan: &super::super::body::PressPlan) -> Option<PressOutcome> {
+        fn fly(&mut self, from: &Estimate, plan: &super::super::body::PressPlan) -> Option<PressOutcome> {
             if !self.take() {
                 return None;
             }
             self.flights += 1;
+            if matches!(plan.after, super::super::body::AfterLanding::WalkOn { .. }) {
+                self.walk_ons += 1;
+                return Some(if self.walk_on_lands {
+                    PressOutcome::Lands { rest: Vec3::new(3.5, -1.7, 0.0) }
+                } else {
+                    PressOutcome::Short { rest: Vec3::new(1.0, -1.7, 0.0) }
+                });
+            }
             Some(if (self.lands)(from) {
                 PressOutcome::Lands { rest: Vec3::new(3.5, -1.7, 0.0) }
             } else {
@@ -10981,6 +11152,87 @@ mod tests {
         assert!(!all.contains("take-off rest: no press where it came to rest") && !all.contains("take-off rest: tap"), "{all}");
         let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
         assert!(pressed.is_none_or(|_| !line.contains("from rest at plan tick 0")), "no standing press: {line}");
+    }
+
+    /// [landing walk-on] Where the let-go flights press, no walk-on is flown and the press lets go at its landing, as before: the
+    /// UP_THEN_DOWN presses (v54: all 44 that got up stay with no keys from the landing on) are pressed and played as they were,
+    /// whatever a walk-on would do (here it would land too), from a walk-in or from rest.
+    #[test]
+    fn a_press_whose_let_go_lands_is_never_walked_on() {
+        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.2 && (-2.0..=-0.4).contains(&at.feet.x);
+        for (x, speed) in [(-4.4, 3.5), (-6.0, 3.5), (-1.0, 0.0)] {
+            let mut motor = cast_motor(true);
+            let mut route = cast_route();
+            let mut stub = Stub::new(x, speed, slow);
+            stub.walk_on_lands = true;
+            let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 120);
+            assert!(pressed.is_some(), "from {x}: {ends:?} {lines:#?}");
+            assert_eq!(stub.walk_ons, 0, "from {x}: no walk-on flown where the let-go lands");
+            assert!(matches!(motor.stay, Stay::Pressed { landing: StayLanding::LetGo, .. }), "from {x}: {:?}", motor.stay);
+        }
+    }
+
+    /// [landing walk-on] Where no let-go flight lands and the walk-on toward the next leg does (the route goes on straight past the
+    /// landing: the forward key), the rest's steps are flown again with the walk-on, the press is made on its run (`walk-on` in the
+    /// plan's line), and its landing holds the walk-on's keys; with walk-ons that miss too, nothing is pressed. A walk-in flies no
+    /// walk-on.
+    #[test]
+    fn a_press_landing_only_by_the_walk_on_is_pressed_with_it() {
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| false);
+        stub.walk_on_lands = true;
+        let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 160);
+        assert!(pressed.is_some(), "{ends:?} {lines:#?}");
+        assert!(stub.walk_ons > 0);
+        assert!(matches!(motor.stay, Stay::Pressed { landing: StayLanding::WalkOn { keys: key::FORWARD, .. }, .. }), "{:?}", motor.stay);
+        let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
+        assert!(line.contains("walk-on L"), "{line}");
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| false);
+        let (pressed, _, _) = cast_walk_lines(&mut motor, &mut route, &mut stub, 160);
+        assert_eq!(pressed, None, "walk-ons that miss: no press");
+        assert!(stub.walk_ons > 0);
+    }
+
+    /// [landing walk-on] A walk-on landing holds the forecast's keys with no turn from the touchdown for the forecast's stay steps,
+    /// then the route's walk goes on, its end in a nav line; the lip guard and the watches leave it be meanwhile.
+    #[test]
+    fn a_walk_on_landing_holds_its_keys_with_no_turn_for_the_stay_steps() {
+        let mut motor = cast_motor(true);
+        let landing = Vec3::new(3.0, -1.7, 0.0);
+        motor.stay = Stay::Flying { landing: StayLanding::WalkOn { keys: key::FORWARD | key::LEFT, landing } };
+        let ground = Pose { feet: landing, footing: Footing::Ground, ..Pose::default() };
+        let mut held = 0;
+        for _ in 0..mapdata::controller::jump::STAY_STEPS + 2 {
+            let _ = motor.stay_keys(&ground, key::BACK);
+            if motor.landing_keys() == Some(key::FORWARD | key::LEFT) {
+                held += 1;
+                assert!(motor.letting_go(), "the lip guard leaves it be");
+                assert_eq!(motor.held_turn(&ground, (0.4, 0.1)), (0.0, 0.1), "no turn");
+            }
+        }
+        assert_eq!(held, mapdata::controller::jump::STAY_STEPS);
+        assert!(matches!(motor.stay, Stay::Idle), "{:?}", motor.stay);
+        let line = motor.take_walk_on_line().expect("the walk-on's line");
+        assert!(line.contains("walk-on landing up"), "{line}");
+    }
+
+    /// [landing walk-on] The next leg's keys on the press's yaw: straight on forward, a right angle a side key, back past a right
+    /// angle none, nor after the route's end or before another jump.
+    #[test]
+    fn the_walk_on_keys_follow_the_next_leg_within_a_right_angle() {
+        let p = |x: f32, z: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump, low: false };
+        let leap = Some(Leap::Ledge);
+        let on = |next: Waypoint| walk_on_keys(&[p(-1.0, 0.0, None), p(0.0, 0.0, leap), next], 1, [1.0, 0.0]);
+        assert_eq!(on(p(3.0, 0.0, None)), Some(key::FORWARD));
+        assert_eq!(on(p(0.0, 3.0, None)), Some(keys_toward(wrap(yaw_of([0.0, 1.0]) - yaw_of([1.0, 0.0])))));
+        assert_ne!(on(p(0.0, 3.0, None)), Some(key::FORWARD), "a side leg is not walked forward");
+        assert_eq!(on(p(-3.0, 1.0, None)), None, "back toward the take-off");
+        assert_eq!(on(p(3.0, 0.0, leap)), None, "another jump");
+        assert_eq!(on(p(0.1, 0.0, None)), None, "a leg under 0.3 m");
+        assert_eq!(walk_on_keys(&[p(-1.0, 0.0, None), p(0.0, 0.0, leap)], 1, [1.0, 0.0]), None, "the route's end");
     }
 
     /// [take-off rest] A first rest that presses is pressed there, as before: no tap (the creeping and slow-press tests above are

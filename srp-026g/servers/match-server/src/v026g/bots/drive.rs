@@ -2792,6 +2792,10 @@ fn drive_tick_inner(
                     if let Some(line) = bot.motor.take_held_line() {
                         bot.nav_log.push(super::nav_log::Kind::Jump, time, line);
                     }
+                    // [landing walk-on] A walk-on landing's steps that ended: where they left the body (decision-neutral).
+                    if let Some(line) = bot.motor.take_walk_on_line() {
+                        bot.nav_log.push(super::nav_log::Kind::Jump, time, line);
+                    }
                     // [fix-lip] A hop kept off the route's drop.
                     if let Some(line) = bot.motor.take_hop_line() {
                         bot.nav_log.push(super::nav_log::Kind::Jump, time, line);

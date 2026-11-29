@@ -3155,6 +3155,8 @@ impl Bots {
         ));
         // [take-off rest] The rests brought onto a jump link's take-off before their ask, and the presses from there.
         lines.push(format!("{}{}", nav_log::PREFIX, motor::takeoff_rests::take_match_line()));
+        // [landing walk-on] The walk-on flights where the let-go did not land, the presses made with them, and their landings.
+        lines.push(format!("{}{}", nav_log::PREFIX, motor::walk_ons::line()));
         // [CPU] In the bench: the same steps on the thread's CPU (`cpu_time`: without the time the thread waited for a core, which
         // the wall time above counts on a loaded machine).
         #[cfg(test)]

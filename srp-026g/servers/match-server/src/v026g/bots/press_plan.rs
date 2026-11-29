@@ -95,6 +95,17 @@ pub(super) struct Plan {
     outcomes: Vec<Option<PressOutcome>>,
     /// [take-off rest] A rest plan of the link's stored press ([`Self::stored`]): only its own walk-up of this many steps is pressed.
     stored: Option<u32>,
+    /// [landing walk-on] Which flights the plan flies ([`Pass`]).
+    pass: Pass,
+}
+
+/// [landing walk-on] A rest plan's passes: its flights with the keys let go at the landing; then, only when no press lands so
+/// (`Choice::NoLanding`) and the link has a walk-on ([`Plan::with_walk_on`]), the same flights again with the walk-on toward the
+/// route's next leg from the touchdown, decided by the same rule. A plan that presses on its let-go flights is as it was.
+#[derive(Clone, Debug)]
+enum Pass {
+    LetGo { walk_on: bool },
+    WalkOn { let_go: Vec<Option<PressOutcome>> },
 }
 
 impl Plan {
@@ -114,7 +125,7 @@ impl Plan {
             }
             Ask::Rest => (0, REST_STEPS_MAX.min(ticks.checked_sub(1)?)),
         };
-        Some(Self { lock, ask, chain, first, outcomes: vec![None; (last - first + 1) as usize], stored: None })
+        Some(Self { lock, ask, chain, first, outcomes: vec![None; (last - first + 1) as usize], stored: None, pass: Pass::LetGo { walk_on: false } })
     }
 
     pub(super) fn lock(&self) -> u32 {
@@ -202,22 +213,53 @@ impl Plan {
         }
     }
 
+    /// [landing walk-on] A rest plan that may fly its walk-on pass ([`Pass`]); any other plan as it is.
+    pub(super) fn with_walk_on(mut self) -> Self {
+        if self.ask == Ask::Rest {
+            self.pass = Pass::LetGo { walk_on: true };
+        }
+        self
+    }
+
+    /// [landing walk-on] Its flights are the walk-on's ([`Pass::WalkOn`]).
+    pub(super) fn walking_on(&self) -> bool {
+        matches!(self.pass, Pass::WalkOn { .. })
+    }
+
+    /// [landing walk-on] On to the walk-on pass, once, after the let-go pass found no press: true when it starts (every candidate
+    /// to fly again), false for a plan with none or one already on it.
+    pub(super) fn walk_on_pass(&mut self) -> bool {
+        if !matches!(self.pass, Pass::LetGo { walk_on: true }) {
+            return false;
+        }
+        let fresh = vec![None; self.outcomes.len()];
+        let let_go = std::mem::replace(&mut self.outcomes, fresh);
+        self.pass = Pass::WalkOn { let_go };
+        true
+    }
+
     /// For the log: the candidate ticks and each flight's verdict (L lands, S short, O over, A still in the air, N no flight, .
-    /// not flown), e.g. `t8-16 S.L.LLL.S`.
+    /// not flown), e.g. `t8-16 S.L.LLL.S`; [landing walk-on] on the walk-on pass, the let-go pass's first, then `walk-on` and its
+    /// own.
     pub(super) fn text(&self) -> String {
-        let marks: String = self
-            .outcomes
-            .iter()
-            .map(|outcome| match outcome {
-                None => '.',
-                Some(PressOutcome::Lands { .. }) => 'L',
-                Some(PressOutcome::Short { .. }) => 'S',
-                Some(PressOutcome::Over { .. }) => 'O',
-                Some(PressOutcome::NotDown { .. }) => 'A',
-                Some(PressOutcome::NoFlight) => 'N',
-            })
-            .collect();
-        format!("t{}-{} {marks}", self.first, self.first + self.outcomes.len() as u32 - 1)
+        let marks = |outcomes: &[Option<PressOutcome>]| -> String {
+            outcomes
+                .iter()
+                .map(|outcome| match outcome {
+                    None => '.',
+                    Some(PressOutcome::Lands { .. }) => 'L',
+                    Some(PressOutcome::Short { .. }) => 'S',
+                    Some(PressOutcome::Over { .. }) => 'O',
+                    Some(PressOutcome::NotDown { .. }) => 'A',
+                    Some(PressOutcome::NoFlight) => 'N',
+                })
+                .collect()
+        };
+        let span = format!("t{}-{}", self.first, self.first + self.outcomes.len() as u32 - 1);
+        match &self.pass {
+            Pass::WalkOn { let_go } => format!("{span} {} walk-on {}", marks(let_go), marks(&self.outcomes)),
+            Pass::LetGo { .. } => format!("{span} {}", marks(&self.outcomes)),
+        }
     }
 
     /// Whether every candidate of a walk-in's coarse pass (every second tick from the first) was flown: its "no run" is then the
@@ -505,6 +547,31 @@ mod tests {
         assert!(matches!(run(plan.clone().stored(0), |j| j == 0).0, Choice::NoLanding { .. }), "the standing press alone: vetoed");
         assert!(matches!(run(plan.clone().stored(REST_STEPS_MAX), |_| true).0, Choice::NoLanding { .. }), "no late neighbour flown");
         assert!(matches!(run(plan, |j| j <= 1).0, Choice::NoLanding { .. }), "no standing press without the stored press");
+    }
+
+    /// [landing walk-on] A rest plan's walk-on pass starts only from a plan allowed one, once, with every candidate to fly again;
+    /// a plan that lands on its let-go flights presses as before, never on the walk-on.
+    #[test]
+    fn a_walk_on_pass_follows_only_a_let_go_pass_with_no_press() {
+        let plan = Plan::new(100, Ask::Rest, vec![body(9.9); 7], before).unwrap();
+        let (choice, _) = run(plan.clone().with_walk_on(), |j| j <= 4);
+        assert!(matches!(choice, Choice::Press { j: 1, .. }), "the let-go pass presses: {choice:?}");
+        let mut refused = plan.clone().with_walk_on();
+        let lock = refused.lock();
+        for j in 0..=REST_STEPS_MAX {
+            refused.record(j, flight(false));
+        }
+        assert!(matches!(refused.decide(lock), Choice::NoLanding { .. }));
+        assert!(refused.walk_on_pass(), "on to the walk-on pass");
+        assert!(refused.walking_on() && refused.flown() == 0, "every candidate to fly again");
+        assert!(!refused.walk_on_pass(), "once");
+        let (choice, _) = run(refused.clone(), |j| j <= 2);
+        assert!(matches!(choice, Choice::Press { j: 1, .. }), "the walk-on pass decided by the same rule: {choice:?}");
+        assert!(refused.text().contains("SSSSSS walk-on"), "{}", refused.text());
+        let mut plain = plan;
+        assert!(!plain.walk_on_pass(), "a plan with no walk-on");
+        let moving = Plan::new(100, Ask::Moving { zone: ZONE, gait: CastGait::Walk }, chain(24), before).unwrap();
+        assert!(!moving.with_walk_on().walk_on_pass(), "a walk-in has no walk-on pass");
     }
 
     /// [press forecast] Rule 5: the body where the chain put it, to the millimetre, with the same keys; anything else is not.

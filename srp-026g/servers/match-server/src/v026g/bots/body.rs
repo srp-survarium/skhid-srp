@@ -933,8 +933,9 @@ pub struct PressWorld<'a> {
 pub enum AfterLanding {
     /// Let go: the landing is held (the motor's `Ahead::let_go`).
     Hold,
-    /// The walk keys stay held: the route walks on along the top.
-    WalkOn,
+    /// [landing walk-on] These move keys held from the touchdown with no turn: the route walks on along its next leg
+    /// (`motor::StayLanding::WalkOn` plays them).
+    WalkOn { keys: u32 },
 }
 
 /// [press forecast] A press to forecast from a body: the walk keys `walk` held on the ground (constant, no turn) for `press_in`
@@ -1137,7 +1138,7 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
     let air = walk & key::FORWARD;
     let stay = match plan.after {
         AfterLanding::Hold => 0,
-        AfterLanding::WalkOn => walk,
+        AfterLanding::WalkOn { keys } => keys,
     };
     let mut steps = 0;
     while at.in_jump() && steps < PRESS_FLIGHT_STEPS {
@@ -5690,7 +5691,7 @@ pub(super) mod tests {
         let plan = |press_in, after| PressPlan { walk: key::FORWARD, press_in, take_off, landing, after };
         let mut short_walked_up = 0;
         for press_in in 0..2 {
-            let walk_on = press_forecast(&at, &plan(press_in, AfterLanding::WalkOn), &world);
+            let walk_on = press_forecast(&at, &plan(press_in, AfterLanding::WalkOn { keys: key::FORWARD }), &world);
             let hold = press_forecast(&at, &plan(press_in, AfterLanding::Hold), &world);
             let PressOutcome::Short { rest } = hold else { panic!("press {press_in}: down on the middle step: {hold:?}") };
             assert!((rest.y - 0.75).abs() < 0.1, "press {press_in}: on the middle step: {rest:?}");
