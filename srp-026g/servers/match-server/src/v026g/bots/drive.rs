@@ -618,6 +618,12 @@ pub(super) fn creep_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
 /// a walk key down").
 pub(super) const HELD_NOTE_TICKS: u32 = 4;
 
+/// [held fail-fast] A hold this many decided ticks long fails its leg at once ([`held_watch`], `Stuck::held_leg`): 400 ms. From the
+/// held watch's bench (16 matches, all 8 maps x Batteries/TDM, seed 7, b73f47759): of the holds that ended at 4-5 ticks 84 % moved
+/// on by themselves (a corner, a slide that took), at 6-7 ticks 60-67 %, at 8-11 ticks 27 %, at 8+ ticks 28 % (and 79 % of the held
+/// time); so 8 ticks is where a hold stops being one the walk gets out of by itself.
+pub(super) const HELD_FAIL_TICKS: u32 = 8;
+
 /// [held watch] No decided tick for this long ends a hold (a death, a stall), ms.
 const HELD_BREAK_MS: u32 = 500;
 
@@ -644,6 +650,8 @@ pub(super) struct Hold {
     pub keys: u32,
     /// The route's leg then: its point before and the next one.
     pub leg: Option<(Vec3, Vec3)>,
+    /// [held fail-fast] When its leg was failed (`Stuck::held_leg`), and the fast try at the spot it was.
+    pub failed: Option<(u32, u32)>,
 }
 
 /// [held watch] How a hold ended.
@@ -676,7 +684,7 @@ impl Held {
         match (state, run.feet.filter(|_| run.ticks > 0)) {
             (Held::Free, Some(at)) => {
                 let since = time.saturating_sub(run.ticks * survarium::v026g::match_msgs::TICK_MS);
-                (Held::Holding(Hold { since, last: time, ticks: run.ticks, at, keys, leg }), done)
+                (Held::Holding(Hold { since, last: time, ticks: run.ticks, at, keys, leg, failed: None }), done)
             }
             (Held::Holding(hold), Some(at)) => (Held::Holding(Hold { last: time, ticks: hold.ticks.max(run.ticks), at, ..hold }), done),
             (Held::Holding(hold), None) => {
@@ -697,6 +705,7 @@ pub(super) fn held_watch(bot: &mut Bot, time: u32) {
     });
     let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg);
     bot.held = held;
+    held_fail_fast(bot, time);
     let Some(HeldDone { hold, end }) = done else {
         return;
     };
@@ -714,10 +723,11 @@ pub(super) fn held_watch(bot: &mut Bot, time: u32) {
             )
         },
     );
-    let then = match end {
-        HeldEnd::MovedOn => "moved on",
-        HeldEnd::KeysChanged => "the keys changed",
-        HeldEnd::Break => "a break",
+    let then = match (end, hold.failed) {
+        (_, Some((at, try_k))) => format!("its leg failed fast at {} ms (try {try_k})", at.saturating_sub(hold.since)),
+        (HeldEnd::MovedOn, None) => "moved on".to_owned(),
+        (HeldEnd::KeysChanged, None) => "the keys changed".to_owned(),
+        (HeldEnd::Break, None) => "a break".to_owned(),
     };
     let line = format!(
         "{}held {ms} ms ({} ticks) at {}: walk keys {:#x}{route}; then {then}",
@@ -729,6 +739,41 @@ pub(super) fn held_watch(bot: &mut Bot, time: u32) {
     bot.nav_log.push(super::nav_log::Kind::Held, hold.since, line);
 }
 
+/// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route leg, the body free to walk (no pocket escape's try, legs not held,
+/// the motor not lining up a route jump nor letting go at a walk-off, no carried jump): its leg is failed at once
+/// (`Stuck::held_leg`): the keys let go for a tick, the route dropped (the next search keeps clear of the leg's next point), where
+/// the world's watch took 3 s and more to its first back-off (owner-20261128 REPORT §8f). Past `stuck::HELD_FAST_TRIES` at one spot
+/// the world's watch and its ladder take it, as before.
+fn held_fail_fast(bot: &mut Bot, time: u32) {
+    let Held::Holding(hold) = bot.held else {
+        return;
+    };
+    let Some((_, next)) = hold.leg else {
+        return;
+    };
+    let free = bot.control.reacts()
+        && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
+        && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
+        && !bot.motor.letting_go()
+        && !bot.motor.lining_up()
+        && !bot.carry.holds(time);
+    #[cfg(test)]
+    if held_counts::FAST_OFF.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    if hold.failed.is_some() || hold.ticks < HELD_FAIL_TICKS || !free {
+        return;
+    }
+    let Some(try_k) = bot.stuck.held_leg(time, hold.at, next) else {
+        return;
+    };
+    bot.held = Held::Holding(Hold { failed: Some((time, try_k)), ..hold });
+    bot.route = None;
+    bot.unstick = Some((0, 1));
+    #[cfg(test)]
+    held_counts::failed();
+}
+
 /// [held watch] The bench's counts of the holds of [`HELD_NOTE_TICKS`]+ ticks: by length (4-5, 6-7, 8-11, 12-19, 20-39, 40+ ticks)
 /// and how they ended (moved on, the keys changed, a break), and their held ticks in all.
 #[cfg(test)]
@@ -737,10 +782,18 @@ pub(crate) mod held_counts {
 
     /// The length classes' first ticks.
     pub const FROM: [u32; 6] = [4, 6, 8, 12, 20, 40];
-    /// 6 classes x 3 ends, then the held ticks.
+    /// 6 classes x 3 ends, then the held ticks, then the legs failed fast.
     pub const TICKS: usize = 18;
+    pub const FAILED: usize = 19;
 
-    static COUNTS: [AtomicU64; 19] = [const { AtomicU64::new(0) }; 19];
+    static COUNTS: [AtomicU64; 20] = [const { AtomicU64::new(0) }; 20];
+
+    /// The replays' own switch (`tests/held_spots.rs`): the fail-fast off, to compare the same place without it. No bench sets it.
+    pub static FAST_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    pub(in super::super) fn failed() {
+        COUNTS[FAILED].fetch_add(1, Ordering::Relaxed);
+    }
 
     pub(in super::super) fn count(hold: &super::Hold, end: super::HeldEnd) {
         let class = FROM.iter().rposition(|&from| hold.ticks >= from).unwrap_or(0);
@@ -753,7 +806,7 @@ pub(crate) mod held_counts {
         COUNTS[TICKS].fetch_add(u64::from(hold.ticks), Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 19] {
+    pub fn counts() -> [u64; 20] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
