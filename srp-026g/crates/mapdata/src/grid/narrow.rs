@@ -356,8 +356,11 @@ impl WalkGrid {
         let lands = |st: &[FlightStep]| self.rest_by(drop, st, onto);
         let presses = all_presses();
         let (mut landed, mut best) = (false, None::<Made>);
+        // [R83] An aimed press the file cannot hold (a slow press: [`gap::Aim::fits`]) is no press a link can be taught: the aimed
+        // sweep flies the walk and the sprint only, and a slow press aimed by a link's aim read back as no link (round b's grids,
+        // "off link 664: mask 0x1eef against Share(None)").
         let keep = |p: super::rim::RimPress, landed: &mut bool, best: &mut Option<Made>| {
-            for m in p.made.iter().chain(&p.others) {
+            for m in p.made.iter().chain(&p.others).filter(|m| m.aim.is_straight() || m.press.takes_aim()) {
                 *landed = true;
                 if m.share.mask().is_some_and(usable) && best.is_none_or(|b| m.share.rank() > b.share.rank()) {
                     *best = Some(*m);
@@ -875,5 +878,43 @@ mod tests {
         let made = grid.off_links().iter().find(|l| l.kind == LinkKind::GapJump).copied().expect("a rim link onto the top");
         let world = Collision::build(&tris).with_caster(caster);
         assert!(matches!(grid.judge_narrow(&made, &world, &s), Some(Pressed::Narrow)), "{made:?}");
+    }
+
+    /// [R83] A press taught along a link's aim is one the built file holds: no aimed slow press (the aimed sweep flies the walk
+    /// and the sprint only; [`gap::Aim::fits`]), so the grid with the taught link writes and reads back with the same links. Before
+    /// the fix the teach passes kept an aimed slow press, its record read back as no link and the masks table refused the file
+    /// (round b: "off link 664: mask 0x1eef against Share(None)"); the build's own check now refuses such a link too.
+    #[test]
+    fn a_taught_aimed_press_writes_and_reads_back() {
+        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let (caster, s) = body.controller();
+        let tris = block(1.0);
+        let (mut grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let world = Collision::build(&tris).with_caster(caster);
+        let i = grid.off.iter().position(|l| l.kind == LinkKind::GapJump).expect("a rim link onto the top");
+        let l = grid.off[i];
+        let (a, b) = (grid.position(l.from), grid.position(l.to));
+        let to = l.to;
+        for &(side, turn) in super::super::rim::AIMS.iter().take(6) {
+            let aim = Aim::new(side, turn).expect("an aim in range");
+            let pressed = grid.usable_press(&world, &s, l.from, l.to, l.press_way(a, b), &[aim], &|g| grid.own_top(to, g), false);
+            if let Pressed::Usable(p) = pressed {
+                assert!(p.aim.fits(l.kind, p.press), "an aimed press the file cannot hold: {p:?}");
+                grid.off[i] = OffLink { press: p.press, share: p.share, aim: p.aim, walk: p.walk, ..l };
+                assert_eq!(grid.off_links_problem(), None);
+                let path = std::env::temp_dir().join(format!("narrow-aimed-{}-{side}-{turn}.bin", std::process::id()));
+                grid.write(&path, 7).expect("written");
+                let back = WalkGrid::read(&path, 7, body).expect("read back");
+                let _ = std::fs::remove_file(&path);
+                assert_eq!(back.off_links(), grid.off_links(), "aim ({side}, {turn})");
+                grid.off[i] = l;
+            }
+        }
+        // The build's own check refuses an aimed slow press.
+        let slow = Takeoff::Slow { lead: gap::PressLead::from_metres(0.2), steps: 2 };
+        let (side, turn) = super::super::rim::AIMS[0];
+        grid.off[i] = OffLink { press: slow, share: Share::of_mask(Mask::of_bits(1).unwrap()), aim: Aim::new(side, turn).expect("an aim"), walk: None, ..l };
+        assert!(grid.off_links_problem().is_some(), "an aimed slow press passed the build's check");
     }
 }

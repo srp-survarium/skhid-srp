@@ -4066,11 +4066,7 @@ impl WalkGrid {
                             .filter(|way| way.is_none() || matches!(kind, LinkKind::GapJump | LinkKind::GapDrop));
                         // [R83] An aim only on a jump's press (a rim jump's or a gap link's: a GapJump or a GapDrop pressed at a walk
                         // or a sprint); any other is bad.
-                        let aim = gap::Aim::from_byte(bytes[9]).filter(|aim| {
-                            aim.is_straight()
-                                || (matches!(kind, LinkKind::GapJump | LinkKind::GapDrop)
-                                    && matches!(press, gap::Takeoff::Press(_) | gap::Takeoff::Sprint(_) | gap::Takeoff::SprintHeld(_)))
-                        });
+                        let aim = gap::Aim::from_byte(bytes[9]).filter(|aim| aim.fits(kind, press));
                         let share = gap::Share::from_byte(bytes[12]);
                         let walk = match (half(13), gap::Share::from_byte(bytes[15])) {
                             (0, Some(_)) if bytes[15] == 0 => Some(None),
@@ -4298,7 +4294,15 @@ impl WalkGrid {
         }
         self.off
             .iter()
-            .position(|l| l.from as usize >= n || l.to as usize >= n || l.from == l.to || !l.kind.is_off_mesh() || !l.press.is_valid())
+            .position(|l| {
+                l.from as usize >= n
+                    || l.to as usize >= n
+                    || l.from == l.to
+                    || !l.kind.is_off_mesh()
+                    || !l.press.is_valid()
+                    // [R83] The aim the reader keeps ([`gap::Aim::fits`]): one it does not reads back as no link.
+                    || !l.aim.fits(l.kind, l.press)
+            })
             .map(|i| format!("link {i} of {} ({n} floors): {:?}", self.off.len(), self.off[i]))
     }
 
@@ -6850,10 +6854,10 @@ pub(crate) mod tests {
         let read = WalkGrid::read(&path, 7, Body::default()).unwrap();
         assert_eq!(read.off, grid.off);
         assert_eq!((read.off[0].press, read.off[0].aim), (gap::Takeoff::WalkOff, gap::Aim::STRAIGHT));
-        // The walk-off as the pass left it before: refused.
+        // The walk-off as the pass left it before: refused, by the build's own check before it is written ([`gap::Aim::fits`]; its
+        // reader refuses it too).
         grid.off[0].aim = aimed.aim;
-        grid.write(&path, 7).unwrap();
-        assert!(WalkGrid::read(&path, 7, Body::default()).is_err());
+        assert!(grid.write(&path, 7).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 

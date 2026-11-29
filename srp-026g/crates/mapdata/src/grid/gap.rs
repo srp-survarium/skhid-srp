@@ -168,6 +168,11 @@ const HELD_BIT: u16 = 0x2000;
 const HELD_CODE_MASK: u16 = SPRINT_BIT | SLOW_BIT | HELD_BIT;
 
 impl Takeoff {
+    /// [R83] Whether a press of this kind may be aimed ([`Aim::fits`]): a walking, a sprint or a held sprint press.
+    pub fn takes_aim(self) -> bool {
+        matches!(self, Self::Press(_) | Self::Sprint(_) | Self::SprintHeld(_))
+    }
+
     /// In a built file: a press's centimetres, a walk-off 0 (no press is
     /// under [`GAP_PRESS_MIN_M`]), a sprint press's with [`SPRINT_BIT`].
     /// [A385] A slow press's: [`SLOW_BIT`], its steps and its centimetres (a standing press at lead 0 is [`SLOW_BIT`] alone, not 0).
@@ -856,6 +861,14 @@ impl Aim {
 
     pub fn is_straight(self) -> bool {
         self == Self::STRAIGHT
+    }
+
+    /// [R83] Whether a link of `kind` pressed with `press` may carry this aim: straight, or a jump's press (a rim jump's or a gap
+    /// link's: a GapJump or a GapDrop pressed at a walk or a sprint, the only presses the aimed sweep flies). The built file's
+    /// one rule: [`super::WalkGrid::read`] reads any other as no link, and the build checks it
+    /// ([`super::WalkGrid::off_links_problem`]).
+    pub fn fits(self, kind: super::LinkKind, press: Takeoff) -> bool {
+        self.is_straight() || (matches!(kind, super::LinkKind::GapJump | super::LinkKind::GapDrop) && press.takes_aim())
     }
 
     /// The record's byte.
