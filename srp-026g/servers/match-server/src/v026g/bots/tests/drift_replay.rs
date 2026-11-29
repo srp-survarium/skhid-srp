@@ -113,7 +113,7 @@ fn cached_world(project: &str) -> Arc<World> {
         pull_walk: t.grid.pull_walk,
         walker_shapes: t.grid.walker_shapes,
     };
-    Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras))
+    Arc::new(super::grid_cache::world(map, map_file, &mapdata::grid::controlled::HumanKept::default(), mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras))
 }
 
 #[test]
