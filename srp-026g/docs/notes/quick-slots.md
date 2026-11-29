@@ -35,10 +35,33 @@ One source of truth: what the match does decides; the lobby and the server follo
 - The containers: `inventory::setup_from_profile` opens `min(artefact_slots, 19 - first)` of them
   from the first quick slot with no object, `first` (0x2FD1C3..0x2FD2A5), so pockets that hold an
   item and containers share the six slots 13..18; the tank is in slot 3, outside them.
-- What follows: with the tank worn, the containers' keys move one on, and a seventh quick thing has
-  no key and no hud cell: the last container (pockets + 1 + containers > 6), or the tank itself
-  when six pockets hold items. That container still holds an artefact (its passive counts) but it
-  is never used, shown or counted by the item keys (patch 149 looks in the six alone).
+- What followed in the clean exe: with the tank worn, the containers' keys moved one on, and a
+  seventh quick thing had no key and no hud cell: the last container (pockets + 1 + containers > 6),
+  or the tank itself when six pockets held items. That container still held an artefact (its
+  passive counted) but it was never used, shown or counted by the item keys.
+
+## Six places in all (the owner, 2026-11-29)
+
+"the idea is to have total 6 slots including oxygen tanks". A kit's quick places are its pockets,
+the worn tank and its containers, six at most, and every one has its key:
+
+- **Containers:** `min(artefact slots, 6 - pockets holding an item - tank)` in the match (exe patch
+  253: `setup_from_profile`'s count at most 12h - `first` with an oxygen tank in the back slot). The
+  keyless container is gone, and with it its artefact's passive (the nerf).
+- **Pockets:** at most `6 - tank`. srp holds a kit wearing a tank to five pockets (`KitLayout::pockets`):
+  a sixth pocket's item goes back to the storage as any pocket a kit no longer opens (#1558's rule),
+  when the tank goes on and at the first load for stored kits (`repair` → `sync_kits`). The perks'
+  slots keep their places: the last plain pocket is the one closed (`KitPockets`), as a smaller
+  vest would close it. The game still opens six by its gear; srp never fills the sixth, so the tank
+  keeps its key.
+- **The lobby:** the tank takes the sixth place itself (no locked pocket is drawn: the six places
+  are full, and the tank in the last one is the reason).
+- **Live kits** (the rev74 copy of the database, 2026-11-26, read only): 298 of 2 898 kits wear a
+  tank (120 accounts) and 37 preset kits; none holds an item in the sixth pocket, so the load trims
+  nothing. Their held pockets: 17 none, 39 one, 237 two, 3 three, 2 four. A kit loses a container in
+  a match when held pockets + 1 + containers > 6 (two held pockets and four containers, three and
+  three, four and two).
+- A change of what a match computes: `simulation_changes.tsv`'s `next` row.
 
 ## The lobby (part 1)
 
@@ -46,25 +69,14 @@ One source of truth: what the match does decides; the lobby and the server follo
   six places at most.
 - The tank's place: drawn as a quick slot holding the tank (its icon), locked as a container is
   (no drop, no drag, no click: it is worn on the back, taken off there).
-- The containers: `min(the kit's artefact slots, 6 - pockets - tank)`, the tank 1 when worn and
-  a place is left after the pockets. A container that the match has but no key reaches is not
-  shown (it has no key and no hud cell there either).
-- Six pockets: no place left for the tank (in the match it has no key when all six hold items).
+- The pockets: those the exe gives, five at most with a tank (above). The containers:
+  `min(the kit's artefact slots, 6 - pockets - tank)`.
 - Every lobby count follows: Artifact Container's container comes after the tank, a declined
   added pocket's red lock before Artifact Container's slot as before, the containers Tank
   Container (445) and gear add after the tank.
-- Unchanged: the pockets (the tank never takes one), what fits a pocket, the kit srp keeps
-  (`KitLayout`, `keep_to_layout`), the match. No simulation change: the match already did this.
-- The lobby movie alone (`PaperDollBase.handleQuickSlots`, `ProfileSlot`); every doll that draws
-  a kit draws it so.
-
-### Picks for the owner (part 1)
-
-- A container past the six keys stays in the match (passive only, no key, no hud cell). srp could
-  give such a kit one container fewer (its block's `artefact_slots`), so the match has exactly what
-  the lobby shows: a change of what a match computes (`simulation_changes.tsv` row). Not done.
-- Six pockets and a tank: the tank has no key when all six hold an item. srp could close a pocket
-  for the tank (a change of the match too). Not done.
+- `PaperDollBase.handleQuickSlots`, `ProfileSlot`; every doll that draws a kit draws it so.
+- With empty pockets the match can open more containers than the lobby draws (it counts the
+  pockets that hold an item, the lobby the pockets open), as before the tank; each has its key.
 
 ## Numbers and order (part 2)
 
@@ -78,9 +90,10 @@ To be designed; nothing built before the owner's pick.
 
 - Late joiners: the same kit, the same keys (the order is the game's, from the kit).
 - Bots: their kit wears a backpack (`bm_back_1`), no tank; their medkit is quick use 1, as before.
-- Replays: nothing a match computes changes in part 1.
+- Replays: part 1 changes what a match computes (the `next` row): replays recorded before its
+  release are refused.
 
 ## Release impact
 
-- Part 1: the lobby movie only (a content change of `flash/lobby_menu`, shipped in the release's
-  resources patch). No exe, no server, no simulation change.
+- Part 1: the lobby movie (the release's resources patch), the exe (patch 253) and the server
+  (`KitLayout`), all three at once: an old exe would open the keyless container again.

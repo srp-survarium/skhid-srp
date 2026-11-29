@@ -9,8 +9,9 @@ package {
  // The kit's quick places (docs/notes/quick-slots.md) with the lobby movie's own player panel
  // (SrvLocalPlayerProfile) and paper doll, kits given whole as patch 199's exe gives them:
  // - the pockets, the worn oxygen tank (its item drawn in its place, locked), then the containers,
- //   six places at most: a container the six leave no place for is not shown, six pockets leave
- //   none for the tank; a backpack takes no place; the tank taken off gives its place back;
+ //   six places in all: a container the six leave no place for is not shown, a sixth pocket is
+ //   closed for the tank (its item not drawn, nothing sent back: srp empties it); a backpack takes
+ //   no place; the tank taken off gives its place back;
  // - Artifact Container's container after the tank, a declined added pocket's red lock before
  //   Artifact Container's slot (srp's `K` row of the presets list);
  // - nothing sent back, the back slot keeps the tank.
@@ -23,7 +24,7 @@ package {
   private static const MEDKIT:int=219, TANK:int=230, PACK:int=231;
   private static const MEDKIT_ID:int=50, TANK_ID:int=60, PACK_ID:int=61;
   private static const BACK:int=3, QUICK_4:int=16;
-  private static const SHOTS:Array=["no tank: 3 pockets, 1 container","a tank: 3 pockets, 1 container","a medkit, a tank: 4 pockets, 2 containers","a tank: 6 pockets"];
+  private static const SHOTS:Array=["no tank: 3 pockets, 1 container","a tank: 3 pockets, 1 container","a medkit, a tank: 4 pockets, 2 containers","a tank: 6 pockets (one closed)"];
   private var loader:Loader=new Loader();
   private var domain:ApplicationDomain;
   private var lobby:Object, profile:Object, doll:Object, Profile:Object, Mark:Object;
@@ -210,10 +211,19 @@ package {
       kit(1,6,1,TANK_ID);
       break;
      case 4:
-      expect("p p p p p p","six pockets: no place for the tank or the container");
+      expect("p p p p p t","six pockets: the tank takes the sixth place, no container");
       wornTank("six pockets");
+      check(slot(6).data!=null && int(slot(6).data.dictId)==TANK,"six pockets: the tank drawn in the sixth place");
       cell(3);
+      // A stored kit's medkit in the sixth pocket, before srp's answer: not drawn, not sent back.
+      profile.fillProfileItems({profileId:1,items:[{itemId:TANK_ID,slotId:BACK,condition_or_stack:100},
+       {itemId:MEDKIT_ID,slotId:18,condition_or_stack:4}],item_slots:6,artifact_slots:1});
+      step=41;
+      break;
+     case 41:
+      expect("p p p p p t","six pockets, a medkit in the sixth: the tank's place, the medkit not drawn");
       kit(1,4,2,PACK_ID);
+      step=5;
       break;
      case 5:
       expect("p p p p c c","a backpack takes no place");

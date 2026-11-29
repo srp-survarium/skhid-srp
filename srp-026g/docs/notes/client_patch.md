@@ -5310,3 +5310,32 @@ instructions 22.5 M -> 11.5 M, 5.0 M -> 3.1 M and 40.5 M -> 21.7 M (the allocato
 fails when the last compare's `jbe` is made a `jb`, and on each of four mutants of the recursive call
 (aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
 passed for the signs).
+
+### 3.119 Six quick places in all, the oxygen tank's among them (written 2026-11-29, README patch 253) — PROVEN in the code and under Unicorn; not played
+
+The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks" (`quick-slots.md`).
+
+- **The keys** (PROVEN). Quick key `n` (0..5) is `inventory::quick_slot_to_inventory_slot` (0x2FE7F0):
+  the table 0x925FD8's slots (the pockets 13..18, the back 3, the other armour) whose item's kind
+  (+24Ch, `inventory_item::inventory_item`'s second argument, stored at 0x2FFBCD: 1 for a medkit, a
+  grenade set, a trap set, an artefact and an oxygen tank, 0 for armour, a booster, a weapon) is set
+  and that is no artefact (vtable +58h), then every container. The hud's six are the same
+  (`update_local_player_state` 0x23B796).
+- **The containers** (PROVEN). `setup_from_profile` opens `min(artefact slots, 13h - first)` of them
+  from `first`, the first quick slot with no item (0x2FD1C3..0x2FD291), and stores the count at
+  0x2FD29F (`mov [edi+16Ch],al`; ECX `first`, EDX the range's pointer, stored next at 0x2FD2A5). The
+  tank (slot 3) is outside 13..18: with it, the container past six keys had no key and no hud cell.
+- **The patch** (`tank_place_026g.asm`, the Rust patch tank_place's one `code` hook at 0x2FD29F): with
+  an item of oxygen_tank's vtable (0xA1C874) in the back slot (+118h) the count is at most
+  12h - `first`; then the store and back at 0x2FD2A5. EDX is pushed and popped; every other register
+  but AL is the original's.
+- **srp's half:** `KitLayout::pockets` is at most five beside a worn tank, so a kit never holds six
+  pockets' items with it (the sixth's goes to the storage; `KitPockets` closes the last plain pocket,
+  the perks' slots keep theirs) and the tank always has its key.
+- **What changes:** what a match computes (one container fewer with a tank where the six are full):
+  `simulation_changes.tsv`'s `next` row. The world format is the same (a count the validator already
+  bounds by 19 - the range's start).
+- **Checked:** `check_tank_place_026g.py` (Unicorn): setup_from_profile's end in both exes for every
+  first slot 0Dh..12h and every count, the back empty, a backpack (armor's vtable 0xA1C944) and a
+  tank: the count the original's but with the tank, the pointer and the registers the original's.
+  **Not run:** a game.

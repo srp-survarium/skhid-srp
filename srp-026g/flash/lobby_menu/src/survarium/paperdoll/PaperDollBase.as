@@ -35,7 +35,11 @@ package survarium.paperdoll
       
       protected var _slotLabels:Array = ["filter_helmet","filter_mask","filter_body_armor","filter_rig","filter_pants","filter_gloves","filter_boots","pd_weapon","pd_ammo","pd_ammo","pd_weapon","pd_ammo","pd_ammo","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_artifact","pd_ammo","pd_ammo","pd_ammo","pd_ammo"];
       
+      // The pockets shown: the exe's (_pocketsGiven, the gear's and the skills'), one fewer when a
+      // worn oxygen tank takes the sixth place.
       protected var _slotsN:int = 0;
+
+      protected var _pocketsGiven:int = 0;
 
       // The kit's artifact slots, as the exe gives them; _containers of them are shown.
       protected var _slotsA:int = 0;
@@ -107,7 +111,8 @@ package survarium.paperdoll
       
       public function openSlots(slotsN:int, slotsA:int) : void
       {
-         _slotsN = ProfileSlot.pocketCount(slotsN);
+         _pocketsGiven = ProfileSlot.pocketCount(slotsN);
+         _slotsN = ProfileSlot.pocketCount(_pocketsGiven,this._tank != null);
          _slotsA = Math.max(0,slotsA);
          invalidateData();
       }
@@ -263,7 +268,8 @@ package survarium.paperdoll
       // as many containers as the six leave.
       protected function handleQuickSlots() : void
       {
-         this._tankPlaces = ProfileSlot.tankCount(this._slotsN,this._tank != null);
+         this._slotsN = ProfileSlot.pocketCount(this._pocketsGiven,this._tank != null);
+         this._tankPlaces = ProfileSlot.tankCount(this._tank != null);
          this._containers = ProfileSlot.artifactCount(this._slotsN + this._tankPlaces,this._slotsA);
          var slots:int = this._slotsN + this._tankPlaces + this._containers;
          var i:uint = 1;
