@@ -158,6 +158,17 @@ impl SideLinks {
     }
 }
 
+/// [later bridges] What [`WalkGrid::later_bridges`] did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct LaterBridges {
+    /// The new-bridge candidates tried again.
+    pub tried: usize,
+    /// The walked bridges added.
+    pub added: usize,
+    /// [bridge spare ticks] Of those added, the ones a line of which arrived only in the [`SPARE_TICKS`].
+    pub by_spare: usize,
+}
+
 /// What the controller pass did ([`BuildStats`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ControlledStats {
@@ -171,6 +182,9 @@ pub struct ControlledStats {
     pub bridges_later_tried: usize,
     /// [later bridges] Of those, the walked bridges added.
     pub bridges_later: usize,
+    /// [bridge spare ticks] Of the walked bridges kept (the bridge pass's and the later bridges'), those a line of which arrived
+    /// only in the [`SPARE_TICKS`] after its leg's own ticks ([`BridgeWalk::InSpare`]).
+    pub bridges_by_spare: usize,
     pub checks: usize,
     pub checks_dropped: usize,
     /// Failed checks kept as a floor's only way in or back (`WalkGrid::cut_keeping_reach`).
@@ -328,6 +342,51 @@ fn walk_lines(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, to:
         all &= at;
     }
     (best, all)
+}
+
+/// [bridge spare ticks] How a bridge's three lines ([`STARTS`]) walked ([`bridge_lines`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum BridgeWalk {
+    /// A line did not arrive at `to`.
+    #[default]
+    Not,
+    /// Every line arrived within its leg's own ticks (as [`walk_lines`] walks it).
+    InLeg,
+    /// Every line arrived, one or more only in the [`SPARE_TICKS`] after its leg's own ticks.
+    InSpare,
+}
+
+impl BridgeWalk {
+    fn walked(self) -> bool {
+        self != BridgeWalk::Not
+    }
+}
+
+/// [bridge spare ticks] A bridge's walk check: each of [`STARTS`]' lines walked as [`walk_share`] walks it (the body
+/// [`walking_at`] the line's start, standing, up to [`AT_HEIGHT_M`] over `to`), with [`SPARE_TICKS`] as every other walk check
+/// ([`Body::walk_every_link`]) gives. A bridge down a slope is reached after the flat leg's ticks: level_03 day 2's 50 human
+/// crossings (`never-62`) the bridge pass never linked, 0.5-0.71 m bridges 0.5-0.8 m down, walked by the client's body on the
+/// ground 0.05 m down a 0.175 m step, arrive 1-3 ticks after the leg's 5-7 (the exe on rig_real_v3, 15 lines x 30 steps:
+/// every step equal to the port's, no air step); with the spare ticks 44 of the 50 arrive on all three lines, with none 0.
+///
+/// A line arrives only by [`walk_in_ticks`], [`walk_on`]'s walk without its walk on ([`walks_on_to_level`]): that one's level
+/// test has no limit across or past `to`. On level_03 day 2 every line of the 50 human crossings and of the exe samples' real
+/// bridges arrives in the walk's own ticks (up to 0.9 m past `to`, where the body comes down into the at band); the false ones
+/// (b476, b321, b325) were all taken by the walk on, 1.2-1.76 m past `to` or 0.35-0.42 m across its line.
+fn bridge_lines(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, to: Vec3) -> BridgeWalk {
+    let side = link_side(from, to);
+    let mut in_spare = false;
+    for off in STARTS {
+        let (f, t) = (from + side * off, to + side * off);
+        let mut b = walking_at(world, start, f, yaw_toward(f, t));
+        let walked = walk_in_ticks(world, s, &mut b, Stance::Standing, f, t, SPARE_TICKS, AT_HEIGHT_M);
+        if !matches!(walked, Walked::At | Walked::AtEnd(_)) {
+            return BridgeWalk::Not;
+        }
+        // The debug count only: whether the line arrives without the spare ticks too.
+        in_spare |= !walk_share(world, s, start, f, t).1;
+    }
+    if in_spare { BridgeWalk::InSpare } else { BridgeWalk::InLeg }
 }
 
 /// A floor's feet moved flat out of the faces the client's body would overlap there: the grid keeps floors 0.3175 m from a wall,
@@ -620,8 +679,28 @@ pub fn walking_at(world: &Collision, start: WalkStart, feet: Vec3, yaw: f32) -> 
 /// under its height to `above` over it, or past its line along the way within those bands (a moving body walks through a
 /// floor). `b` is left where the walk left it, its blend and speed carried, so a next leg goes on from there as a body walking a
 /// route does.
+///
+/// With `spare` ticks, a body that ends short is walked on ([`walks_on_to_level`]) and is [`Walked::At`] if it comes onto
+/// `to`'s level; [`walk_in_ticks`] is the walk without it.
 #[allow(clippy::too_many_arguments)]
 pub fn walk_on(world: &Collision, s: &Settings, b: &mut ClientBody, stance: Stance, from: Vec3, to: Vec3, spare: usize, above: f32) -> Walked {
+    match walk_in_ticks(world, s, b, stance, from, to, spare, above) {
+        Walked::Short(share) => {
+            let flat = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
+            if spare > 0 && walks_on_to_level(world, s, b, stance, to, flat * (1.0 / flat.length())) {
+                Walked::At
+            } else {
+                Walked::Short(share)
+            }
+        }
+        walked => walked,
+    }
+}
+
+/// [bridge spare ticks] [`walk_on`]'s walk in its ticks alone, without the walk on ([`walks_on_to_level`]): a body that ends
+/// short is [`Walked::Short`].
+#[allow(clippy::too_many_arguments)]
+pub fn walk_in_ticks(world: &Collision, s: &Settings, b: &mut ClientBody, stance: Stance, from: Vec3, to: Vec3, spare: usize, above: f32) -> Walked {
     let flat = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
     let length = flat.length();
     if length < 1e-4 {
@@ -663,13 +742,7 @@ pub fn walk_on(world: &Collision, s: &Settings, b: &mut ClientBody, stance: Stan
     }
     let feet = b.feet();
     let share = best.max(along_on_level(feet));
-    if at(feet) {
-        Walked::AtEnd(share)
-    } else if spare > 0 && walks_on_to_level(world, s, b, stance, to, dir) {
-        Walked::At
-    } else {
-        Walked::Short(share)
-    }
+    if at(feet) { Walked::AtEnd(share) } else { Walked::Short(share) }
 }
 
 /// The yaw from `feet` toward `aim` on the ground.
@@ -983,33 +1056,35 @@ impl WalkGrid {
         stats.bridges_tried = bridges.len();
         let walked = parallel(&bridges, |&i| {
             let l: &OffLink = &wide.off[i];
-            walk_lines(world, s, start, self.position(l.from), self.position(l.to)).1
+            bridge_lines(world, s, start, self.position(l.from), self.position(l.to))
         });
-        let old: Vec<usize> = bridges.iter().zip(walked).filter(|&(_, ok)| ok).map(|(&i, _)| i).collect();
+        let old: Vec<(usize, BridgeWalk)> = bridges.iter().zip(walked).filter(|&(_, w)| w.walked()).map(|(&i, w)| (i, w)).collect();
         // Bridges with no link yet: two cells on, a floor within a step, the cell between with no floor near that height (a
         // crack no face covers, a cell holding only a riser), walked by the controller: a walked off-mesh link.
         wide.off.sort_by_key(|l| (l.from, l.to));
         let floors: Vec<usize> = (0..self.height.len()).collect();
         let (new, over_drop) = self.bridge_candidates(wide, &floors);
         stats.bridges_tried += new.len();
-        let walked = parallel(&new, |&(a, b)| walk_lines(world, s, start, self.position(a), self.position(b)).1);
-        let new: Vec<(u32, u32)> = new.iter().zip(walked).filter(|&(_, ok)| ok).map(|(&p, _)| p).collect();
+        let walked = parallel(&new, |&(a, b)| bridge_lines(world, s, start, self.position(a), self.position(b)));
+        let new: Vec<((u32, u32), BridgeWalk)> = new.iter().zip(walked).filter(|&(_, w)| w.walked()).map(|(&p, w)| (p, w)).collect();
         // Only the bridges in a run at least [`BRIDGE_MIN_RUN`] wide are walked: a narrower one is crossed only by a body
         // inside its columns, which a bot steering at a point ahead of it does not keep to.
-        let all = Bridges::of(old.iter().map(|&i| (wide.off[i].from, wide.off[i].to)).chain(new.iter().copied()));
-        for &i in &old {
+        let all = Bridges::of(old.iter().map(|&(i, _)| (wide.off[i].from, wide.off[i].to)).chain(new.iter().map(|&(p, _)| p)));
+        for &(i, w) in &old {
             if self.bridge_run(&all, wide.off[i].from, wide.off[i].to) >= BRIDGE_MIN_RUN {
                 wide.off[i] = walked_bridge(wide.off[i]);
                 stats.bridges_walked += 1;
+                stats.bridges_by_spare += usize::from(w == BridgeWalk::InSpare);
             } else {
                 stats.bridges_narrow += 1;
             }
         }
-        for &(a, b) in &new {
+        for &((a, b), w) in &new {
             if over_drop.contains(&(a, b)) || self.bridge_run(&all, a, b) >= BRIDGE_MIN_RUN {
                 wide.off.push(OffLink { from: a, to: b, kind: LinkKind::GapJump, press: Takeoff::WalkOff, share: Share::UNFLOWN, walk: None, aim: super::gap::Aim::STRAIGHT, way: None });
                 stats.bridges_walked += 1;
                 stats.bridges_added += 1;
+                stats.bridges_by_spare += usize::from(w == BridgeWalk::InSpare);
             } else {
                 stats.bridges_narrow += 1;
             }
@@ -1466,7 +1541,7 @@ impl WalkGrid {
         triangles: &[Triangle],
         shapes: Option<&Collision>,
         before: &SideLinks,
-    ) -> (usize, usize) {
+    ) -> LaterBridges {
         let n = self.height.len();
         assert_eq!(before.links.len(), n, "the snapshot is of this grid's floors");
         wide.off.sort_by_key(|l| (l.from, l.to));
@@ -1483,14 +1558,14 @@ impl WalkGrid {
         }
         let floors: Vec<usize> = (0..n).filter(|&a| changed[a]).collect();
         if floors.is_empty() {
-            return (0, 0);
+            return LaterBridges::default();
         }
         let (mut new, over_drop) = self.bridge_candidates(wide, &floors);
         // A pair that was an off link then and is gone now was taken away by a pass that tested it (the walk-off links' landing
         // test): not given back.
         new.retain(|p| before.off.binary_search(p).is_err());
         if new.is_empty() {
-            return (0, 0);
+            return LaterBridges::default();
         }
         let body = self.body;
         let (caster, s) = body.controller();
@@ -1498,9 +1573,9 @@ impl WalkGrid {
         let walker = shapes.is_none().then(|| Collision::build(triangles).with_caster(caster));
         let world: &Collision = shapes.or(walker.as_ref()).expect("a world");
         let s = &s;
-        let walked = parallel(&new, |&(a, b)| walk_lines(world, s, start, self.position(a), self.position(b)).1);
+        let walked = parallel(&new, |&(a, b)| bridge_lines(world, s, start, self.position(a), self.position(b)));
         let tried = new.len();
-        let new: Vec<(u32, u32)> = new.iter().zip(walked).filter(|&(_, ok)| ok).map(|(&p, _)| p).collect();
+        let new: Vec<((u32, u32), BridgeWalk)> = new.iter().zip(walked).filter(|&(_, w)| w.walked()).map(|(&p, w)| (p, w)).collect();
         let cells_apart = |a: u32, b: u32| {
             let (ia, ka) = self.cell_xz(self.cell_of[a as usize] as usize);
             let (ib, kb) = self.cell_xz(self.cell_of[b as usize] as usize);
@@ -1517,17 +1592,18 @@ impl WalkGrid {
                         && (2..=BRIDGE_MAX_CELLS as i32 + 1).contains(&cells_apart(l.from, l.to))
                 })
                 .map(|l| (l.from, l.to))
-                .chain(new.iter().copied()),
+                .chain(new.iter().map(|&(p, _)| p)),
         );
-        let mut added = 0;
-        for &(a, b) in &new {
+        let mut later = LaterBridges { tried, ..LaterBridges::default() };
+        for &((a, b), w) in &new {
             if over_drop.contains(&(a, b)) || self.bridge_run(&all, a, b) >= BRIDGE_MIN_RUN {
                 wide.off.push(OffLink { from: a, to: b, kind: LinkKind::GapJump, press: Takeoff::WalkOff, share: Share::UNFLOWN, walk: None, aim: super::gap::Aim::STRAIGHT, way: None });
-                added += 1;
+                later.added += 1;
+                later.by_spare += usize::from(w == BridgeWalk::InSpare);
             }
         }
         wide.off.sort_by_key(|l| (l.from, l.to));
-        (tried, added)
+        later
     }
 
     /// How many bridges of `all` are side by side with the bridge `a` -> `b`, it included, counted out to [`BRIDGE_MIN_RUN`]
@@ -1626,6 +1702,53 @@ mod tests {
         assert!(old, "the old start climbs it from inside the ledge");
         assert!(!clear && share < CHECK_SHARE, "from where a body stands it does not climb: share {share}");
         assert!(out_of_faces(&world, from).z < 2.0 - STAND_RADIUS_M + 0.01, "pushed out to the capsule's radius");
+    }
+
+    /// [bridge spare ticks] A 0.5 m bridge off a 0.62 m ledge (level_03 day 2's never-linked human crossings): the body rides
+    /// the ledge's edge down and is at `to` only after the leg's own ticks. The bridge's walk check, with [`SPARE_TICKS`],
+    /// walks it ([`BridgeWalk::InSpare`]); the walk with none ([`walk_share`]) does not. A level bridge walks in the leg's
+    /// ticks, and a wall across one does not walk at all.
+    #[test]
+    fn a_bridge_off_a_ledge_walks_in_the_spare_ticks() {
+        let mut tris = Vec::new();
+        floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
+        floor(&mut tris, 5.0, 0.0, 10.0, 6.0, -0.62);
+        quad(&mut tris, Vec3::new(5.0, -0.62, 0.0), Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, -0.62, 6.0));
+        let world = Collision::build(&tris);
+        let s = Settings::LIVE;
+        let start = WalkStart::Clear;
+        let (from, to) = (Vec3::new(4.875, 0.0, 3.0), Vec3::new(5.375, -0.62, 3.0));
+        assert!(!walk_share(&world, &s, start, from, to).1, "no line arrives in the leg's own ticks");
+        assert_eq!(bridge_lines(&world, &s, start, from, to), BridgeWalk::InSpare);
+        let level = (Vec3::new(1.0, 0.0, 3.0), Vec3::new(1.5, 0.0, 3.0));
+        assert_eq!(bridge_lines(&world, &s, start, level.0, level.1), BridgeWalk::InLeg);
+        let mut walled = tris.clone();
+        quad(&mut walled, Vec3::new(1.25, 0.0, 0.0), Vec3::new(1.25, 2.5, 0.0), Vec3::new(1.25, 2.5, 6.0), Vec3::new(1.25, 0.0, 6.0));
+        let walled = Collision::build(&walled);
+        assert_eq!(bridge_lines(&walled, &s, start, level.0, level.1), BridgeWalk::Not);
+    }
+
+    /// [bridge spare ticks] A bridge whose `to` is under a long hump (level_03 day 2's b476: the body goes over a hump above
+    /// `to` and comes down its far side): [`walk_on`] takes it by walking on ([`walks_on_to_level`]) past the hump's end, its own
+    /// ticks do not ([`walk_in_ticks`]), and the bridge does not walk.
+    #[test]
+    fn a_bridge_walked_on_past_a_hump_does_not_walk() {
+        let mut tris = Vec::new();
+        floor(&mut tris, -5.0, 0.0, 10.0, 6.0, 0.0);
+        floor(&mut tris, 0.6, 0.0, 2.4, 6.0, 0.3);
+        quad(&mut tris, Vec3::new(0.6, 0.0, 0.0), Vec3::new(0.6, 0.3, 0.0), Vec3::new(0.6, 0.3, 6.0), Vec3::new(0.6, 0.0, 6.0));
+        quad(&mut tris, Vec3::new(2.4, 0.0, 0.0), Vec3::new(2.4, 0.3, 0.0), Vec3::new(2.4, 0.3, 6.0), Vec3::new(2.4, 0.0, 6.0));
+        let world = Collision::build(&tris);
+        let s = Settings::LIVE;
+        let start = WalkStart::Clear;
+        let (from, to) = (Vec3::new(0.0, 0.0, 3.0), Vec3::new(1.0, 0.0, 3.0));
+        let walk = |f: fn(&Collision, &Settings, &mut ClientBody, Stance, Vec3, Vec3, usize, f32) -> Walked| {
+            let mut b = walking_at(&world, start, from, yaw_toward(from, to));
+            f(&world, &s, &mut b, Stance::Standing, from, to, SPARE_TICKS, AT_HEIGHT_M)
+        };
+        assert_eq!(walk(walk_on), Walked::At, "walked on past the hump");
+        assert!(matches!(walk(walk_in_ticks), Walked::Short(_)), "on the hump when its ticks run out");
+        assert_eq!(bridge_lines(&world, &s, start, from, to), BridgeWalk::Not);
     }
 
     /// A floor at 0 and a top 0.6 m up past one 0.25 m cell (x 5.0-5.25), 6 m wide. With `strip`, that cell holds a 0.3 m
@@ -1903,12 +2026,12 @@ mod tests {
         }
         let before = SideLinks::of(&wide);
         // Kept: nothing to bridge again.
-        assert_eq!(grid.later_bridges(&mut wide, &tris, None, &before), (0, 0));
+        assert_eq!(grid.later_bridges(&mut wide, &tris, None, &before), LaterBridges::default());
         // Cut by a later pass.
         for &(a, _) in &rows {
             wide.links[a as usize][0] = NONE;
         }
-        let (tried, added) = grid.later_bridges(&mut wide, &tris, None, &before);
+        let LaterBridges { tried, added, .. } = grid.later_bridges(&mut wide, &tris, None, &before);
         assert!(tried >= rows.len() && added >= rows.len() - 2, "tried {tried}, added {added}");
         for &(a, b) in &rows[2..rows.len() - 2] {
             let l = wide.off.iter().find(|l| (l.from, l.to) == (a, b));
@@ -1918,11 +2041,11 @@ mod tests {
         let bridged = SideLinks::of(&wide);
         let (a0, b0) = rows[5];
         wide.off.retain(|l| (l.from, l.to) != (a0, b0));
-        let (_, readded) = grid.later_bridges(&mut wide, &tris, None, &bridged);
+        let readded = grid.later_bridges(&mut wide, &tris, None, &bridged).added;
         assert_eq!(readded, 0, "the cut bridge {a0} -> {b0} stays cut");
         // Once bridged, the same snapshot adds nothing more.
         let again = SideLinks::of(&wide);
-        assert_eq!(grid.later_bridges(&mut wide, &tris, None, &again), (0, 0));
+        assert_eq!(grid.later_bridges(&mut wide, &tris, None, &again), LaterBridges::default());
     }
 
     /// [S7] The walk check's crouched retry ([`WalkGrid::walk_link`] with [`Body::walk_ceiling_stalls`]) over a 0.785 m vertical

@@ -966,6 +966,19 @@ fn build(
                             walked.checks_crouched,
                             walked.checks_no_way_round
                         );
+                        // [bridge spare ticks] The walked bridges: tried, kept (added new), too narrow, the later bridges' tried and
+                        // added, and of every kept one those a line of which arrived only in the spare ticks.
+                        log::info!(
+                            "Bot map {} bridges: {} tried, {} walked ({} new), {} narrow, later {} tried {} added, {} walked by the spare ticks",
+                            path.display(),
+                            walked.bridges_tried,
+                            walked.bridges_walked,
+                            walked.bridges_added,
+                            walked.bridges_narrow,
+                            walked.bridges_later_tried,
+                            walked.bridges_later,
+                            walked.bridges_by_spare
+                        );
                         // [given-back walks] The wall give-back's walks walked after it: checked, failed and cut, failed and kept as a
                         // floor's only way (marked), failed and kept for no walking way round (marked).
                         log::info!(
