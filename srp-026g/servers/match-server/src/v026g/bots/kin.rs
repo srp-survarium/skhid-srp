@@ -679,6 +679,16 @@ impl Default for Blend {
 }
 
 impl Blend {
+    /// [lip fixpoint] Whether `other` is this blend bit for bit. Every field is named (no `..`).
+    pub fn same_bits(&self, other: &Self) -> bool {
+        let Blend { layers, len } = self;
+        *len == other.len
+            && layers.iter().zip(other.layers.iter()).all(|(a, b)| {
+                let Layer { local, step } = a;
+                local[0].to_bits() == b.local[0].to_bits() && local[1].to_bits() == b.local[1].to_bits() && *step == b.step
+            })
+    }
+
     /// The velocity now: each layer from the top takes its ramp's share of what the layers above leave.
     pub fn now(&self, ticks: u32) -> Local {
         // Two layers: the blend from the first to the second, in the arithmetic the frozen blend always had (its numbers stay
