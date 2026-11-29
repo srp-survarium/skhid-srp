@@ -60,11 +60,12 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
 | Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
 | Trousers | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
+| Body armour | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
-  masks end `00001`, the boots' `000001`, the trousers' `0000001`. Types 42 to 44 are others' (44 the
+  masks end `100001` (45 and 49), the boots' `000001`, the trousers' `0000001`. Types 42 to 44 are others' (44 the
   Artifact-master's mark, 42 and 43 #2129's).
 - **How an armour piece's modifier reaches the kit.** The cooked config's 68 `_modifier` floats become a
   node each (armor::armor 0x33EAA0, all 0x44 indices) that armor::add_modifiers (0x33F3A0) links into
@@ -94,7 +95,16 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   state, `sprint_fwd`, which 0x2F0980 takes for the mode 3 whatever the direction: no sprint goes
   back, so none takes it. The jumps' landing states (`jump_on_site_landing_back*`) are not this
   function's and keep theirs.
-- **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-182 (its test reads the stock
+- **Explosion damage** (the owner, 2026-11-29: "blast protection", grenade and explosion damage
+  -5..-15 %; content-edit `blast-protection-1.json`, icon cell 26). Armour cannot carry it: a blast hits
+  each bone with piercing 1 (bullet_manager::explode pushes `fld1`, 0x339853, into hit_info +38h,
+  which hit_body_part hands hit_by_type as P), so D x (1 - clamp(A - 1, 0, 1)) is D for every armour
+  of 1 or less, explosive armour (and the stock armour roll's) included. So it is srp's modifier
+  `srp_blast_damage_modifier` (patch 229): at `medical.hit` (after Blast Drill) an explosive hit's
+  damage, before armour, is times max(0, 1 + the victim's kit's sum), on every body part: grenades and
+  explosive traps alike, anyone's, the wearer's own too. Every body armour rolls it (mask character
+  48); no item has it built in (`armor.tsv`'s `blast` column).
+- **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-183 (its test reads the stock
   archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
 - Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
   configs. Not played. The backpedal speed: not checked yet (none run, the owner's word: at the

@@ -38,8 +38,9 @@
 //! that data:
 //!
 //! - A modification's `type_mask` has one character set: its **type**
-//!   (1..=40 in the stock data; 41 srp's Artifact-master cooldown, 45 to 48
-//!   srp's armour rolls, armour-bonuses-1.json and backpedal-speed-1.json), five
+//!   (1..=40 in the stock data; 41 srp's Artifact-master cooldown, 45 to 49
+//!   srp's armour rolls, armour-bonuses-1.json, backpedal-speed-1.json and
+//!   blast-protection-1.json), five
 //!   strengths of a type sharing it with `drop_weight` 10, 8, 6.4, 5.12,
 //!   4.096. An item may get the types its
 //!   `available_modifications_mask` names; the item's mask is one character

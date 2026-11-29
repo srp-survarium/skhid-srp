@@ -26,14 +26,18 @@ pub enum SrpModifier {
     /// The Anomalous Force Protein's knockback (1330): a gun-stock kill's ragdoll is pushed
     /// 1 + it times as hard (patch 76, visual only).
     MeleeKnockback,
+    /// Body armour's blast protection (1400-1404): a blast's damage to its wearer times 1 + it
+    /// ([`blast_damage`]).
+    BlastDamage,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 4] = [
+    pub const ALL: [SrpModifier; 5] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
         SrpModifier::MeleeKnockback,
+        SrpModifier::BlastDamage,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -43,6 +47,7 @@ impl SrpModifier {
             SrpModifier::BackpedalSpeed => c"srp_backpedal_speed_modifier",
             SrpModifier::ArtefactWear => c"srp_artefact_wear_modifier",
             SrpModifier::MeleeKnockback => c"srp_melee_knockback_modifier",
+            SrpModifier::BlastDamage => c"srp_blast_damage_modifier",
         }
     }
 
@@ -67,6 +72,13 @@ impl Values {
     fn is_empty(self) -> bool {
         self.0.iter().all(|&value| value == 0.0)
     }
+}
+
+/// A blast's damage to a player whose kit's [`SrpModifier::BlastDamage`] is `sum`: times
+/// max(0, 1 + sum). A blast's piercing is 1 (bullet_manager::explode 0x339853), so no armour
+/// stops one; this is the only cut.
+pub fn blast_damage(damage: f32, sum: f32) -> f32 {
+    damage * (1.0 + sum).max(0.0)
 }
 
 /// What the game does to an item's nodes and a kit's lists, as the hooks see it.
@@ -208,6 +220,11 @@ pub fn on_kit_copied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    hooks::blast_hit(ctx);
+    Flow::Continue
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Event::*, SrpModifier::*, *};
@@ -220,6 +237,7 @@ mod tests {
             BackpedalSpeed => 0.0,
             ArtefactWear => wear,
             MeleeKnockback => knockback,
+            BlastDamage => 0.0,
         })
     }
 
@@ -297,14 +315,33 @@ mod tests {
     }
 
     #[test]
+    fn blast_protection_cuts_a_blast_and_never_heals() {
+        assert_eq!(blast_damage(80.0, 0.0), 80.0);
+        assert_eq!(blast_damage(80.0, -0.15), 80.0 * (1.0 - 0.15));
+        assert_eq!(blast_damage(80.0, -1.5), 0.0);
+    }
+
+    #[test]
     fn the_names_are_the_configs_keys() {
         let names = SrpModifier::ALL.map(|kind| kind.name().to_str().unwrap());
         assert_eq!(
             names,
-            ["srp_crouch_speed_modifier", "srp_backpedal_speed_modifier", "srp_artefact_wear_modifier", "srp_melee_knockback_modifier"]
+            [
+                "srp_crouch_speed_modifier",
+                "srp_backpedal_speed_modifier",
+                "srp_artefact_wear_modifier",
+                "srp_melee_knockback_modifier",
+                "srp_blast_damage_modifier",
+            ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
-        for (ids, name) in [(1380..=1384, names[0]), (1390..=1394, names[1]), (1350..=1350, names[2]), (1330..=1330, names[3])] {
+        for (ids, name) in [
+            (1380..=1384, names[0]),
+            (1390..=1394, names[1]),
+            (1350..=1350, names[2]),
+            (1330..=1330, names[3]),
+            (1400..=1404, names[4]),
+        ] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();
                 assert_eq!(row.split('\t').nth(1), Some(format!("parameters/{name}").as_str()), "{id}");
