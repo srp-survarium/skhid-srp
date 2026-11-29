@@ -56,14 +56,26 @@ Mode variants of one map place different props (level_01: 1157 / 1159 /
   `Resources::unresolved_links` (0 in the shipped archive). PROVEN.
 - **Walker behaviour** per face: `face_data` names a shading group, the
   model's `settings` give its game material, `game.materials` its
-  `physic.walker_behaviour`: 0 ground up to 60°, 1 (`walk`) always ground,
-  2 (`dont_walk`) never. Values and slope LIKELY (`player_bots.md` §5).
+  `physic.walker_behaviour`: 0 ground up to 55°, 1 (`walk`) always ground,
+  2 (`dont_walk`) never. Values LIKELY (`player_bots.md` §5); the slope
+  PROVEN (below, the body's).
 - **Primitives** (`exported_primitives`: box, sphere, cylinder, capsule)
   are turned into triangles (box exact, round shapes 12 sides × 6 rings),
   with the material of their `mtl`.
-- **Body** (`grid::Body`): radius 0.38, stand 1.8, crouch 1.1, step 0.6
-  (PROVEN); 60° (LIKELY); drop ≤ 5 m (`fall_params.harmless_height`);
-  jump ≤ 1.3 m (GUESS: the engine's numbers give about 1.7 m).
+- **Body** (`grid::Body`): radius 0.38, stand 1.8, crouch 1.1 (PROVEN);
+  step 0.8 m and ground up to 55° (cos 0.57358), PROVEN: the character
+  controller's console values as the game runs them, `cc_step_height 0.80`
+  and `cc_max_slope_angle_cos 0.57358` of `resources/startup.cfg` (the
+  stock db's and patch 69's), which `game::on_configs_loaded` runs at every
+  start (`startup-config-1.json`). The exe's own defaults, which the body
+  had until 2026-11-29 (0.6 m; and 60°, a guess: the exe's is 50°), are
+  never played with: `cc_step_height` 0.6 at 0xA7AB08, read by
+  `bullet_character_controller::step_up` (0x7C995);
+  `cc_max_slope_angle_cos` cos(0.8727) at 0x21E51D8 (0x84D780), the ground
+  test at 0x7E4BD. Drop ≤ 5 m (`fall_params.harmless_height`); jump ≤ 1.3 m
+  (GUESS: the engine's numbers give about 1.7 m). The game's values took
+  `GRID_ALGO` to 4; what they changed on the bots' grids is below
+  ("The game's step and slope").
 - **Play area.** The walker mesh reaches far off the map (to -666 m); the
   grid covers the `levelmap` x/z box, widened by 5 m and to hold every
   spawn and objective. level_03's box is 2 m and level_06, 07 and 08 have
@@ -212,6 +224,35 @@ battery map:
 
 Tests on the game data: `SRP_RESOURCES_DB=<resources.db> cargo test -p
 mapdata --release -- --nocapture` (skipped without the variable).
+
+### The game's step and slope (2026-11-29)
+
+The body's step 0.6 -> 0.8 m and its steepest ground 60° -> 55° (cos 0.5 -> 0.57358), the
+game's own values (§2), `GRID_ALGO` 3 -> 4. The kept floors of the Team Deathmatch projects at
+0.25 m cells (each floor by its cell and height; release build of `mapdata`, a throwaway
+comparison of the two bodies over the same `.mapdata`; the v0.69 maps from a quick build of
+main with school-069d@9 and cologne-069d@3):
+
+| project | kept before | slope alone | step alone | both: kept | gained | lost |
+|---|---:|---:|---:|---:|---:|---:|
+| level_01/day_4 | 431 505 | -1 844 | +79 | 429 734 | 75 | 1 846 |
+| level_02/day_4 | 472 895 | -1 471 | +57 / -1 | 471 477 | 55 | 1 473 |
+| level_08/day_4 | 130 397 | -691 | +194 / -1 | 129 898 | 193 | 692 |
+| v069d_level_02/day_4 (School v0.69) | 428 016 | -1 680 | +37 / -5 | 426 362 | 31 | 1 685 |
+| v069d_level_08/day_4 (Cologne v0.69) | 130 008 | -406 | +167 | 129 769 | 167 | 406 |
+
+- 0.3-0.4 % of the floors go: faces between 55° and 60° (steep banks, roof slopes, rubble) are
+  no ground any more, as for a player. The taller step adds floors a 0.6 m step did not reach
+  (ledges, crates and kerbs between 0.6 and 0.8 m), most on Cologne.
+- Every spawn still stands on a kept floor and both teams reach all of them on all five; A* finds
+  25 of 25 spawn-to-spawn paths, as before.
+- The `.mapdata` files are geometry and do not change; the grids built from them do (the body is in
+  `grid_key`, and `GRID_ALGO` is raised so the release's dry run warns that `mapdata/built` is
+  rebuilt on each map's first match). What the benches measured on the old body
+  (`release/bot-data.tsv`, `player_bots_behaviour.md`) was measured on grids of the old body.
+- check-points and the STALKER FFA points tool check spawns with `Body::default()` too: a spawn check
+  run from now on judges reachability with the game's step and slope; the committed picks stay as
+  they were checked.
 
 ## 6. On the match server
 

@@ -21,6 +21,7 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",
+ "quick-order",
  "ragdoll",
  "second-sight",
  "sign-in-cipher",
@@ -32,6 +33,10 @@ dependencies = [
  "weapon-pickup",
  "world-frame",
 ]
+
+[[package]]
+name = "quick-order"
+version = "0.1.0"
 
 [[package]]
 name = "ragdoll"
@@ -54,6 +59,7 @@ version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
+ "quick-order",
  "second-sight",
  "technical-skills",
  "weapon-pickup",

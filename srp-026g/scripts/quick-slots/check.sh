@@ -10,7 +10,8 @@ here=$(dirname "$(readlink -f "$0")")
 lobby=$(readlink -f "$1")
 . "$here/../ruffle_harness.sh"
 harness_work "${2:-}"
-harness_compile "$here/QuickSlotsHarness.as" 1900,330
+"${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work" english
+harness_compile "$here/QuickSlotsHarness.as" 1900,330 -source-path+="$work"
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$lobby" "$work/lobby_menu.swf" --slider-labels
 cp "$here/../../client-patches/localization/english.tsv" "$work/"
 harness_display 1900x330 imagemagick

@@ -9,6 +9,7 @@
 //! instance id and how many of it the kit takes; the item itself (its
 //! condition or count, modifications, upgrades) is kept once.
 
+use quick_order::Order as QuickOrder;
 use survarium::v021d;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::faces::Face;
@@ -118,6 +119,10 @@ pub struct Kit {
     pub slots: [Option<KitSlot>; KIT_SLOTS],
     /// What the kit makes of each perk's slot ([`Account::set_perk_slot`]).
     pub perks: KitPerks,
+    /// Which quick place each quick key uses (`quick-slots.md`): the lobby sets it whole, srp
+    /// keeps it, the match gets it (`MatchKit::ordered`). The kit's contents never rewrite it:
+    /// [`QuickOrder::keys`] is what it means for whatever the kit holds.
+    pub quick_order: QuickOrder,
 }
 
 impl Kit {
@@ -128,6 +133,7 @@ impl Kit {
             revision: 1,
             slots: [None; KIT_SLOTS],
             perks: KitPerks::default(),
+            quick_order: QuickOrder::DEFAULT,
         }
     }
 
@@ -866,6 +872,15 @@ impl Account {
         kit.slots = slots;
         kit.revision = kit.revision.wrapping_add(1);
         Ok(true)
+    }
+
+    /// The kit at `kit_index` gets the quick keys `order` (the lobby's pick, `quick-slots.md`): the
+    /// order whole, as the lobby made it for what the kit holds; nothing else of the kit changes
+    /// and no revision is made (the kit the client draws is the same). Whether it changed; none for
+    /// a kit the account lacks.
+    pub fn set_quick_order(&mut self, kit_index: usize, order: QuickOrder) -> Option<bool> {
+        let kit = self.kits.get_mut(kit_index)?;
+        Some(std::mem::replace(&mut kit.quick_order, order) != order)
     }
 
     /// The slots of the kit at `kit_index`, `slots`, held to its layout: what its worn items and

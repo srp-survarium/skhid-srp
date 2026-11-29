@@ -302,7 +302,10 @@ LZMA2 raw stream, to the end of the message, decoding to <= 0x578A0 bytes:
                                 not 0); tag 6 Freeze Tag, tag 7 the places' mode notices
                                 (mode_introductions.md); tag 8, one byte 1: a private room's
                                 match (patch 156 draws the collision view only there or in a
-                                replay; collision-view.md; last, sent only then);
+                                replay; collision-view.md; sent only then); tag 9,
+                                9 bytes a place: its three kits' quick keys (patch 256,
+                                quick-slots.md; quick_order::Order::nibbles, a kit's pockets
+                                the match's; sent only when an order is not the default);
                                 tag 1 is kept for team damage (#370); sent only with an entry
 ```
 
