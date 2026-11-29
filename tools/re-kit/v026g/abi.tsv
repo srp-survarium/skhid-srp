@@ -1711,6 +1711,7 @@ va	name	source	ret_cleanup	result
 0x003d0a20	vostok::render::res_texture::desc_update	manual	0	
 0x003d0b40	vostok::render::res_texture::width	manual	0	
 0x003d0b60	vostok::render::res_texture::height	manual	0	
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	manual	0	EAX: the new ID3D11ShaderResourceView (set_hw_texture stores it at res_texture+1B4h, 0x3D0E34); 0 when stack+8 is set or the resource is no 2D texture; a failed CreateShaderResourceView asserts (res_texture.cpp line 259, int3 0x3D0D2B)
 0x003d0d70	vostok::render::res_texture::set_hw_texture	manual	20	
 0x003d0f80	vostok::render::res_texture::map2D	manual	8	EAX: the mapped data; 0 when not mapped (no resource, not a staging, or still drawing with the no-wait byte)
 0x003d1000	vostok::render::res_texture::clone	manual	0	
