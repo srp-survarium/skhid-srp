@@ -2853,7 +2853,7 @@ impl Tactics {
             |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
             mapdata::Reach::FULL,
             None,
-            hard.walks(),
+            None,
             iters,
         )
     }

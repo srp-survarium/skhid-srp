@@ -456,7 +456,7 @@ pub(super) fn drive_tick(
     drop(mapdata::take_falls_closed());
     bot.key_tick = super::key_sources::Tick::default();
     // [held watch] Its reckoning held with a walk key down: the line and count of a hold that ended (decides nothing).
-    held_watch(bot, time);
+    held_watch(bot, &tactics.world.grid, time);
     #[cfg(test)]
     {
         use super::intent_counts::{MOVING, TICKS, count, set_stale};
@@ -618,7 +618,7 @@ pub(super) fn creep_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
 /// a walk key down").
 pub(super) const HELD_NOTE_TICKS: u32 = 4;
 
-/// [held fail-fast] A hold this many decided ticks long fails its leg at once ([`held_watch`], `Stuck::held_leg`): 400 ms. From the
+/// [held fail-fast] A hold this many decided ticks long fails its leg at once ([`held_watch`], `Stuck::held_walk`): 400 ms. From the
 /// held watch's bench (16 matches, all 8 maps x Batteries/TDM, seed 7, b73f47759): of the holds that ended at 4-5 ticks 84 % moved
 /// on by themselves (a corner, a slide that took), at 6-7 ticks 60-67 %, at 8-11 ticks 27 %, at 8+ ticks 28 % (and 79 % of the held
 /// time); so 8 ticks is where a hold stops being one the walk gets out of by itself.
@@ -650,8 +650,8 @@ pub(super) struct Hold {
     pub keys: u32,
     /// The route's leg then: its point before and the next one.
     pub leg: Option<(Vec3, Vec3)>,
-    /// [held fail-fast] When its leg was failed (`Stuck::held_leg`), and the fast try at the spot it was.
-    pub failed: Option<(u32, u32)>,
+    /// [held fail-fast] When its leg was failed (`Stuck::held_walk`), the fast try at the spot it was, and the walk steps shut.
+    pub failed: Option<(u32, u32, usize)>,
 }
 
 /// [held watch] How a hold ended.
@@ -698,14 +698,14 @@ impl Held {
 
 /// [held watch] The log line of a hold of [`HELD_NOTE_TICKS`]+ ticks (`nav: held ...`) and the bench's count ([`held_counts`]).
 /// Decides nothing.
-pub(super) fn held_watch(bot: &mut Bot, time: u32) {
+pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let leg = bot.route.as_ref().and_then(|(route, _)| {
         let leg = route.segment();
         Some((route.points().get(leg)?.at, route.points().get(leg + 1)?.at))
     });
     let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg);
     bot.held = held;
-    held_fail_fast(bot, time);
+    held_fail_fast(bot, grid, time);
     let Some(HeldDone { hold, end }) = done else {
         return;
     };
@@ -724,7 +724,9 @@ pub(super) fn held_watch(bot: &mut Bot, time: u32) {
         },
     );
     let then = match (end, hold.failed) {
-        (_, Some((at, try_k))) => format!("its leg failed fast at {} ms (try {try_k})", at.saturating_sub(hold.since)),
+        (_, Some((at, try_k, steps))) => {
+            format!("its leg failed fast at {} ms (try {try_k}), {steps} walk step(s) shut one way", at.saturating_sub(hold.since))
+        }
         (HeldEnd::MovedOn, None) => "moved on".to_owned(),
         (HeldEnd::KeysChanged, None) => "the keys changed".to_owned(),
         (HeldEnd::Break, None) => "a break".to_owned(),
@@ -739,39 +741,94 @@ pub(super) fn held_watch(bot: &mut Bot, time: u32) {
     bot.nav_log.push(super::nav_log::Kind::Held, hold.since, line);
 }
 
-/// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route leg, the body free to walk (no pocket escape's try, legs not held,
-/// the motor not lining up a route jump nor letting go at a walk-off, no carried jump): its leg is failed at once
-/// (`Stuck::held_leg`): the keys let go for a tick, the route dropped (the next search keeps clear of the leg's next point), where
-/// the world's watch took 3 s and more to its first back-off (owner-20261128 REPORT §8f). Past `stuck::HELD_FAST_TRIES` at one spot
-/// the world's watch and its ladder take it, as before.
-fn held_fail_fast(bot: &mut Bot, time: u32) {
+/// [held fail-fast] A waypoint this near across, m, and ...
+pub(super) const HELD_ARRIVED_M: f32 = 0.5;
+/// ... this near up or down, m, is the one the body is at: a hold there is an arrival against a face, not a walk the face stops
+/// (the f3 table's dead walk links lie 0.15-0.35 m across but 0.2-0.6 m up or down of the feet, so they are not arrivals).
+pub(super) const HELD_ARRIVED_UP_M: f32 = 0.15;
+
+/// [held fail-fast] A walk step out of a floor under the held body heads within this of the way to the leg's next point (cos 45
+/// deg): one that pushes into the face, not one along it.
+pub(super) const CROSSING_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+/// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route's walk leg (its next point reached by no jump, no lip's drop under
+/// the feet), the body free to walk (no pocket escape's try, legs not held, no carried jump, the motor not letting go at a walk-off)
+/// and on no jump's approach (`Motor::lining_up`, `Motor::on_jump_line`, `Motor::at_takeoff_rest`: the cast's taps at a take-off
+/// move a held body centimetres by design), and not at its next point ([`HELD_ARRIVED_M`] across, [`HELD_ARRIVED_UP_M`] up or down):
+/// the leg is failed at once, where the world's watch took 3 s and more to its first back-off (owner-20261128 REPORT 8f). The walk
+/// steps that cross the face ([`crossing_steps`]) are shut to this body one way (`Stuck::held_walk`), the leg's step is told to the
+/// match as failed, the keys are let go for a tick and the route dropped: the next search goes round them, the way back stays open,
+/// and no floor is kept out (a first version kept a 2 m spot clear round the next point: no way +100 % on its A/B). With no such
+/// step under the body nothing is shut and the leg is left to the world's watch. Past `stuck::HELD_FAST_TRIES` at one spot the
+/// world's watch and its ladder take it, as before.
+fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let Held::Holding(hold) = bot.held else {
         return;
     };
     let Some((_, next)) = hold.leg else {
         return;
     };
-    let free = bot.control.reacts()
-        && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
-        && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
-        && !bot.motor.letting_go()
-        && !bot.motor.lining_up()
-        && !bot.carry.holds(time);
     #[cfg(test)]
     if held_counts::FAST_OFF.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
-    if hold.failed.is_some() || hold.ticks < HELD_FAIL_TICKS || !free {
+    if hold.failed.is_some() || hold.ticks < HELD_FAIL_TICKS {
         return;
     }
-    let Some(try_k) = bot.stuck.held_leg(time, hold.at, next) else {
+    let walk_leg = bot.route.as_ref().is_some_and(|(route, _)| route.points().get(route.segment() + 1).is_some_and(|p| p.jump.is_none()))
+        && next.y > hold.at.y - mapdata::grid::LIP_DROP_M;
+    let jump_approach = bot.motor.lining_up() || bot.motor.on_jump_line() || bot.motor.at_takeoff_rest();
+    let free = bot.control.reacts()
+        && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
+        && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
+        && !bot.motor.letting_go()
+        && !bot.carry.holds(time);
+    let arrived = hold.at.distance_xz(next) < HELD_ARRIVED_M && (next.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
+    if !walk_leg || jump_approach || !free || arrived {
+        return;
+    }
+    let steps = crossing_steps(grid, hold.at, next);
+    let Some(&(a, b)) = steps.first() else {
         return;
     };
-    bot.held = Held::Holding(Hold { failed: Some((time, try_k)), ..hold });
+    let told = super::dead_links::FailedLink { kind: super::dead_links::FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) };
+    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps, told) else {
+        return;
+    };
+    bot.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
     bot.route = None;
     bot.unstick = Some((0, 1));
     #[cfg(test)]
     held_counts::failed();
+}
+
+/// [held fail-fast] The walk steps a body held at `feet` pushes across on its way to `next`: the grid's Walk links out of the floors
+/// under its capsule (within the grid body's radius across and [`super::stuck::LANDING_SHUT_UP_M`] up or down of the feet), each
+/// heading within [`CROSSING_COS`] of the way to `next`; the most aligned with that way first. None when the way has no length.
+pub(super) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -> Vec<(NodeId, NodeId)> {
+    let (wx, wz) = (next.x - feet.x, next.z - feet.z);
+    let wl = wx.hypot(wz);
+    if wl < 1e-3 {
+        return Vec::new();
+    }
+    let r = grid.body().radius;
+    let mut steps: Vec<(f32, NodeId, NodeId)> = grid
+        .floors_in([feet.x - r, feet.z - r, feet.x + r, feet.z + r])
+        .filter(|&n| {
+            let p = grid.position(n);
+            p.distance_xz(feet) <= r && (p.y - feet.y).abs() < super::stuck::LANDING_SHUT_UP_M
+        })
+        .flat_map(|a| grid.links(a).filter(|&(_, k)| k == mapdata::LinkKind::Walk).map(move |(b, _)| (a, b)))
+        .filter_map(|(a, b)| {
+            let (p, q) = (grid.position(a), grid.position(b));
+            let (dx, dz) = (q.x - p.x, q.z - p.z);
+            let dl = dx.hypot(dz);
+            let cos = (dx * wx + dz * wz) / (dl * wl);
+            (dl > 1e-3 && cos >= CROSSING_COS).then_some((cos, a, b))
+        })
+        .collect();
+    steps.sort_by(|x, y| y.0.total_cmp(&x.0));
+    steps.into_iter().map(|(_, a, b)| (a, b)).collect()
 }
 
 /// [held watch] The bench's counts of the holds of [`HELD_NOTE_TICKS`]+ ticks: by length (4-5, 6-7, 8-11, 12-19, 20-39, 40+ ticks)
@@ -814,6 +871,64 @@ pub(crate) mod held_counts {
 #[cfg(test)]
 mod held_tests {
     use super::*;
+
+    /// A ground at 0 (x 0-10) and a step 0.3 m up beside it (x 10-20): walk links up and down across x 10.
+    fn step_grid() -> mapdata::WalkGrid {
+        use crate::v026g::bots::body::tests::floor;
+        let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
+        tris.extend(floor(10.0, 0.0, 20.0, 10.0, 0.3));
+        mapdata::WalkGrid::build(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, mapdata::Body::client())
+    }
+
+    /// [held fail-fast] A body held at the step's foot on its way up: the steps it pushes across are walk links out of the floors
+    /// under its capsule heading up the step (within 45 degrees), the most aligned first; none heads back down, none comes from a
+    /// floor out of its reach; a way of no length has none.
+    #[test]
+    fn the_steps_a_held_body_crosses_head_its_way() {
+        let grid = step_grid();
+        let feet = Vec3::new(9.875, 0.0, 5.125);
+        let next = Vec3::new(10.375, 0.3, 5.125);
+        let steps = crossing_steps(&grid, feet, next);
+        assert!(!steps.is_empty(), "the walk links up the step");
+        let r = grid.body().radius;
+        for &(a, b) in &steps {
+            let (p, q) = (grid.position(a), grid.position(b));
+            assert!(p.distance_xz(feet) <= r, "from a floor under the capsule: {p:?}");
+            assert!(q.x > p.x, "up the step's way: {p:?} -> {q:?}");
+            let cos = (q.x - p.x) / p.distance_xz(q);
+            assert!(cos >= CROSSING_COS - 1e-4, "within 45 degrees: {p:?} -> {q:?}");
+        }
+        let first = steps[0];
+        let (p, q) = (grid.position(first.0), grid.position(first.1));
+        assert!((q.z - p.z).abs() < 1e-3, "the most aligned first: straight across");
+        assert!(crossing_steps(&grid, feet, feet).is_empty(), "no way, no step");
+        // The same body heading back west crosses none of them.
+        let back = crossing_steps(&grid, feet, Vec3::new(8.0, 0.0, 5.125));
+        assert!(back.iter().all(|&(a, b)| grid.position(b).x < grid.position(a).x));
+    }
+
+    /// [held fail-fast] A world after the body crossed a step shut to it (from its start floor's height to its end floor's) opens the
+    /// step and tells it made; a way that stayed on the start floor, or went past it elsewhere, opens nothing.
+    #[test]
+    fn a_world_past_a_shut_step_opens_it() {
+        let grid = step_grid();
+        let feet = Vec3::new(9.875, 0.0, 5.125);
+        let steps = crossing_steps(&grid, feet, Vec3::new(10.375, 0.3, 5.125));
+        let (a, b) = steps[0];
+        let told = super::super::dead_links::FailedLink {
+            kind: super::super::dead_links::FailedKind::Walk,
+            take_off: grid.position(a),
+            landing: grid.position(b),
+        };
+        let mut stuck = super::super::stuck::Stuck::default();
+        stuck.held_walk(1_000, feet, &[(a, b)], told);
+        assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
+        assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
+        let (p, q) = (grid.position(a), grid.position(b));
+        assert_eq!(stuck.walk_passed(&grid, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 1, "across it");
+        assert!(stuck.shut_walks(1_500).is_none(), "its shut lifted");
+        assert_eq!(stuck.tell_made_links().len(), 1);
+    }
 
     fn run(ticks: u32, at: Vec3) -> body::HeldRun {
         body::HeldRun { ticks, feet: (ticks > 0).then_some(at) }
@@ -1912,8 +2027,14 @@ fn drive_tick_inner(
                     hard
                 };
                 let hard_of = |landings| hard_with(landings, traps::filter);
-                let mut hard = hard_of(landings);
-                let unshut = unshut_landings.map(hard_of);
+                // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
+                // them with the dead links' landings, so a held walk that is the only way is taken again.
+                let walks = bot.stuck.shut_walks(time);
+                let mut hard = hard_of(landings).shutting_walks(walks.clone());
+                let unshut = match unshut_landings {
+                    Some(lifted) => Some(hard_of(lifted)),
+                    None => walks.is_some().then(|| hard.walks_opened()),
+                };
                 let filter = traps::soften(
                     bot,
                     hard.clone().avoiding(bot.stuck.avoided_for(time, at).collect()),
@@ -2158,7 +2279,7 @@ fn drive_tick_inner(
                 {
                     let narrow = traps::fallback_field(bot, grid);
                     let landings: Vec<stuck::Shut> = bot.stuck.shut_landings_from(time, me.feet, tuning.unstick.drop_shut_from_top).collect();
-                    let mut fb = traps::filter_within(bot, &narrow, landings, grid.locate(me.feet, 1.5)).with_reach(body_reach(bot, me, time));
+                    let mut fb = traps::filter_within(bot, &narrow, landings, grid.locate(me.feet, 1.5)).with_reach(body_reach(bot, me, time)).shutting_walks(bot.stuck.shut_walks(time));
                     if tuning.kin.open_edge_cost > 0.0 {
                         fb = fb.weighing_open_sides(1.0 + tuning.kin.open_edge_cost);
                     }

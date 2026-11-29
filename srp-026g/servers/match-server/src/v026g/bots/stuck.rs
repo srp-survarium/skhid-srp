@@ -57,6 +57,7 @@
 
 use mapdata::Vec3;
 
+use super::dead_links::FailedKind;
 use super::hazards::ZoneSet;
 use super::path::Route;
 use super::tuning::{StuckWindow, UnstickTuning};
@@ -112,9 +113,27 @@ pub const AGAIN_MS: u32 = 20_000;
 pub const SPOT_HEIGHT_M: f32 = 2.0;
 /// A spot is avoided this long, ms.
 pub const SPOT_KEPT_MS: u32 = 45_000;
-/// [held fail-fast] The fast failures of a held walk at one spot ([`Stuck::held_leg`]) before the world's watch and its ladder take
+/// [held fail-fast] The fast failures of a held walk at one spot ([`Stuck::held_walk`]) before the world's watch and its ladder take
 /// it (back off, side step, give up), unchanged: a spot the fast tries do not get the body out of gets the old ladder.
 pub const HELD_FAST_TRIES: u32 = 2;
+/// [held fail-fast] A body's way between two worlds passed a shut walk step within this of its middle, flat, m
+/// ([`Stuck::walk_passed`]): a step's length.
+pub const WALK_PASSED_M: f32 = 0.35;
+/// [held fail-fast] ... with the feet at its floors' heights within this, m: a held step's floors are 0.2-0.6 m apart in height
+/// (the f3 table of dead walk links).
+pub const WALK_PASSED_UP_M: f32 = 0.15;
+
+/// The flat distance from `point` to the segment `a` -> `b`, m.
+fn flat_to_segment(point: Vec3, a: Vec3, b: Vec3) -> f32 {
+    let (dx, dz) = (b.x - a.x, b.z - a.z);
+    let len2 = dx * dx + dz * dz;
+    let t = if len2 > 0.0 { (((point.x - a.x) * dx + (point.z - a.z) * dz) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    ((a.x + dx * t - point.x).powi(2) + (a.z + dz * t - point.z).powi(2)).sqrt()
+}
+
+/// [held fail-fast] A walk step the body was held at is shut to its searches this long, ms: a jump's landing's time
+/// ([`JUMP_SHUT_MS`]); the match's dead walks stay shut for the match.
+pub const WALK_SHUT_MS: u32 = JUMP_SHUT_MS;
 /// The landing of a jump the motor gave up shuts to the body's searches for
 /// this long, ms (`motor::TRY_KEPT_S`): a route over it would end on its first
 /// tick, every tick (the Rudnya probe: 146 times in 8 s). The motor refuses the
@@ -295,8 +314,12 @@ pub struct Stuck {
     /// The landings it gave up, and till when every search of this body keeps off them: of the jumps the motor gave up
     /// (`motor::JUMP_TRIES`, [`JUMP_SHUT_MS`]) and of the drops it was held at the top of ([`Self::failed_drop`]).
     shut_landings: Vec<Shut>,
-    /// [held fail-fast] The spots its walk was held at and failed fast ([`Self::held_leg`]): (where, last time, times).
+    /// [held fail-fast] The spots its walk was held at and failed fast ([`Self::held_walk`]): (where, last time, times).
     held_spots: Vec<(Vec3, u32, u32)>,
+    /// [held fail-fast] The walk steps it was held at, shut to its searches one way (from, to, till when, ms; [`Self::held_walk`]).
+    walk_shuts: Vec<(mapdata::NodeId, mapdata::NodeId, u32)>,
+    /// [held fail-fast] The match's dead walks' steps, as last shared ([`Self::share_dead_walks`]).
+    dead_walks: Vec<(mapdata::NodeId, mapdata::NodeId)>,
     /// The links it failed since the match last heard ([`Self::tell_failed_links`], `dead_links.rs`).
     failed_links: Vec<super::dead_links::FailedLink>,
     /// [unstick.link_made] The route jumps a world showed it up since the match last heard ([`Self::link_made`]).
@@ -710,13 +733,13 @@ impl Stuck {
         }
     }
 
-    /// [held fail-fast] Its walk held at `feet` (its reckoning held by the walk grid with a walk key down, `drive::held_watch`) on a
-    /// leg to `next`: the leg failed at once. Gives whether the fast failure is taken: at most [`HELD_FAST_TRIES`] at one spot
-    /// ([`near`]) within [`AGAIN_MS`] of the last; past them the world's watch and its ladder ([`Self::walking_in`]: back off, side
-    /// step, give up) are left to it, as before. Taken: the leg's `next` point is kept clear of from the first time, as the
-    /// progress watch's leg is ([`Self::no_progress`]: a soft spot, which a route takes anyway where every way passes it), and the
-    /// team is told.
-    pub fn held_leg(&mut self, time: u32, feet: Vec3, next: Vec3) -> Option<u32> {
+    /// [held fail-fast] Its walk held at `feet` (its reckoning held by the walk grid with a walk key down, `drive::held_watch`), the
+    /// grid's walk `steps` there crossing the face that holds it: the leg failed at once. Gives the fast try's number at this spot,
+    /// or none past [`HELD_FAST_TRIES`] at one spot ([`near`]) within [`AGAIN_MS`] of the last: the world's watch and its ladder
+    /// ([`Self::walking_in`]: back off, side step, give up) take it then, as before. Taken: each step is shut to this body's searches
+    /// one way for [`WALK_SHUT_MS`] (its way back stays open, and no floor is kept out), and `told` (the step its leg took) is told
+    /// to the match as a link it failed (`dead_links.rs`: two failures, whichever bots, shut it for the match with its siblings).
+    pub fn held_walk(&mut self, time: u32, feet: Vec3, steps: &[(mapdata::NodeId, mapdata::NodeId)], told: super::dead_links::FailedLink) -> Option<u32> {
         self.held_spots.retain(|&(_, last, _)| last + AGAIN_MS > time);
         let times = match self.held_spots.iter_mut().find(|(at, _, _)| near(*at, feet)) {
             Some((_, last, times)) => {
@@ -732,16 +755,62 @@ impl Stuck {
         if times > HELD_FAST_TRIES {
             return None;
         }
-        self.spots.retain(|spot| spot.last + SPOT_KEPT_MS > time);
-        match self.spots.iter_mut().find(|spot| near(spot.at, next)) {
-            Some(spot) => {
-                spot.last = time;
-                spot.times = spot.times.max(AVOID_AFTER);
+        self.walk_shuts.retain(|&(_, _, until)| until > time);
+        for &(from, to) in steps {
+            match self.walk_shuts.iter_mut().find(|(a, b, _)| (*a, *b) == (from, to)) {
+                Some(shut) => shut.2 = time + WALK_SHUT_MS,
+                None => self.walk_shuts.push((from, to, time + WALK_SHUT_MS)),
             }
-            None => self.spots.push(Spot { at: next, first: time, last: time, times: AVOID_AFTER, mark: Mark::Unmarked }),
         }
-        self.told.push((next, false));
+        self.failed_links.push(told);
         Some(times)
+    }
+
+    /// [held fail-fast] The match's dead walks' steps (`DeadLinks::shut_walks`; none while its team's `unstick.dead_links` is off):
+    /// every search of this body keeps off them, one way, as off its own ([`Self::shut_walks`]).
+    pub fn share_dead_walks(&mut self, steps: Vec<(mapdata::NodeId, mapdata::NodeId)>) {
+        self.dead_walks = steps;
+    }
+
+    /// [held fail-fast] The walk steps every search of this body keeps off at `time`, one way: its own ([`Self::held_walk`]) and the
+    /// match's dead walks ([`Self::share_dead_walks`]). None when none is: the search as it was.
+    pub fn shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
+        let own = self.walk_shuts.iter().filter(|&&(_, _, until)| until > time).map(|&(a, b, _)| (a, b));
+        let all: Vec<_> = own.chain(self.dead_walks.iter().copied()).collect();
+        (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
+    }
+
+    /// [held fail-fast] Two worlds of one life showed this body at `before`, then at `feet`: a walk step shut to it (its own or the
+    /// match's) that the way between them crossed is a walk the client makes. Crossed: the line `before` -> `feet` passes within
+    /// [`WALK_PASSED_M`] of the step's middle (flat), `before` at its start floor's height and `feet` at its end's (within
+    /// [`WALK_PASSED_UP_M`]). Its own shut of each is lifted, and each is told to the match as made ([`Self::tell_made_links`],
+    /// `DeadLinks::made`: a dead walk opened, its siblings with it). Gives how many were.
+    pub fn walk_passed(&mut self, grid: &mapdata::WalkGrid, before: Vec3, feet: Vec3) -> usize {
+        if self.walk_shuts.is_empty() && self.dead_walks.is_empty() {
+            return 0;
+        }
+        let crossed = |(a, b): (mapdata::NodeId, mapdata::NodeId)| {
+            let (p, q) = (grid.position(a), grid.position(b));
+            let middle = Vec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
+            (before.y - p.y).abs() < WALK_PASSED_UP_M
+                && (feet.y - q.y).abs() < WALK_PASSED_UP_M
+                && flat_to_segment(middle, before, feet) < WALK_PASSED_M
+        };
+        let passed: Vec<(mapdata::NodeId, mapdata::NodeId)> = self
+            .walk_shuts
+            .iter()
+            .map(|w| (w.0, w.1))
+            .chain(self.dead_walks.iter().copied())
+            .filter(|&step| crossed(step))
+            .collect();
+        for &(a, b) in &passed {
+            self.walk_shuts.retain(|w| (w.0, w.1) != (a, b));
+            let link = super::dead_links::FailedLink { kind: super::dead_links::FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) };
+            if !self.made_links.iter().any(|made| made.same(&link)) {
+                self.made_links.push(link);
+            }
+        }
+        passed.len()
     }
 
     /// A fall off its route from `at` (the route's floor it fell from,
@@ -934,7 +1003,9 @@ impl Stuck {
         if proof && self.shut_landings(time).any(|shut| shut.lasts == Lasts::Match && self.is_spent(&shut)) {
             super::dead_links::tally::count(super::dead_links::tally::PROOF_SPENT);
         }
-        proof
+        // [held fail-fast] Nor while walk steps are shut to it: the search failed for steps that may be its only way, and the last
+        // resort without them proves it.
+        proof && self.shut_walks(time).is_none()
     }
 
     /// [jump loop] Whether `shut` is a jump's landing this body's motor gave up ([`Self::spent`]): a route over it ends at once.
@@ -1993,22 +2064,33 @@ mod tests {
         assert_eq!(shut(Vec3::new(12.5, 11.0, -29.0), true), 1, "under it too");
     }
 
-    /// [held fail-fast] The rev-75 generator spot: the first two held walks there fail fast and keep the leg's next point clear
-    /// (told to the team); the third within `AGAIN_MS` is left to the world's watch; after `AGAIN_MS` the count starts again.
+    /// [held fail-fast] The rev-75 generator spot (the f3 table's walk links 185159 -> 183624 / 185156 / 186672, the grid's own
+    /// walker failing each): the first two held walks there fail fast, each shutting the steps one way for `WALK_SHUT_MS` (the way
+    /// back open, no spot kept clear) and telling the match the leg's step; the third within `AGAIN_MS` is left to the world's
+    /// watch; after `AGAIN_MS` the count starts again.
     #[test]
-    fn a_held_leg_fails_fast_twice_then_the_ladder_takes_it() {
+    fn a_held_walk_shuts_its_steps_one_way_twice_then_the_ladder_takes_it() {
+        use crate::v026g::bots::dead_links::{FailedKind, FailedLink};
         let feet = Vec3::new(-65.93, 19.73, -0.35);
-        let next = Vec3::new(-66.0, 19.4, -0.5);
+        let (top, down) = (Vec3::new(-65.739, 19.75, -0.295), Vec3::new(-65.989, 19.372, -0.545));
+        let told = FailedLink { kind: FailedKind::Walk, take_off: top, landing: down };
+        let steps = [(185_159, 183_624), (185_159, 185_156), (185_159, 186_672)];
         let mut stuck = Stuck::default();
-        assert_eq!(stuck.held_leg(608_000, feet, next), Some(1));
-        assert!(stuck.avoided(608_000).any(|spot| spot == next), "the leg's next point kept clear");
-        assert_eq!(stuck.tell(), [(next, false)]);
-        assert_eq!(stuck.held_leg(612_000, feet + Vec3::new(0.1, 0.0, 0.1), next), Some(2));
-        assert_eq!(stuck.held_leg(615_000, feet, next), None, "past the fast tries: the ladder's");
-        assert!(stuck.tell().len() == 1, "only the taken one told");
-        assert_eq!(stuck.held_leg(615_000 + AGAIN_MS + 1, feet, next), Some(1), "a new run of tries");
-        // Another spot counts apart.
-        assert_eq!(stuck.held_leg(616_000, Vec3::new(51.6, 20.9, -12.8), Vec3::new(51.3, 21.0, -13.0)), Some(1));
+        assert!(stuck.shut_walks(608_000).is_none(), "none shut: the search as it was");
+        assert_eq!(stuck.held_walk(608_000, feet, &steps, told), Some(1));
+        let shut = stuck.shut_walks(608_100).expect("shut");
+        assert!(steps.iter().all(|&(a, b)| shut.shut_walk_is(a, b) && !shut.shut_walk_is(b, a)), "one way: {shut:?}");
+        assert_eq!(stuck.avoided(608_100).count(), 0, "no spot kept clear");
+        assert_eq!(stuck.tell_failed_links(), vec![told]);
+        assert!(stuck.shut_walks(608_000 + WALK_SHUT_MS).is_none(), "for the shut's time");
+        assert_eq!(stuck.held_walk(612_000, feet + Vec3::new(0.1, 0.0, 0.1), &steps, told), Some(2));
+        assert_eq!(stuck.held_walk(615_000, feet, &steps, told), None, "past the fast tries: the ladder's");
+        assert_eq!(stuck.tell_failed_links().len(), 1, "only the taken one told");
+        assert_eq!(stuck.held_walk(615_000 + AGAIN_MS + 1, feet, &steps, told), Some(1), "a new run of tries");
+        // The match's dead walks are shut with its own; a step it shares is told once.
+        stuck.share_dead_walks(vec![(161_582, 160_036)]);
+        let shut = stuck.shut_walks(615_000 + AGAIN_MS + 2).expect("shut");
+        assert!(shut.shut_walk_is(161_582, 160_036) && shut.shut_walk_is(185_159, 183_624));
     }
 
     /// [dead drops kept] The rev-75 owner test's Vector Laboratory drop (31.4, 22.0, -14.1) -> (32.0, 21.0, -14.5), shut for the

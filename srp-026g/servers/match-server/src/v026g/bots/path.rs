@@ -3740,7 +3740,7 @@ mod tests {
         assert!(!grid.can_stand(under), "the slab's floor is low: {}", grid.headroom(under));
         // The search kept off the low floors; the pull may take any.
         let path = grid.path_where(at(5.0, 5.0), at(15.0, 5.0), |n| grid.can_stand(n)).unwrap();
-        let route = pull(&grid, path, |_| true);
+        let route = pull(&grid, path, |_| true, None);
         for k in 1..route.points.len() {
             let (from, to) = (route.points[k - 1], route.points[k]);
             let crossed = std::cell::RefCell::new(Vec::new());
