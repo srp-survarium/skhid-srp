@@ -223,6 +223,53 @@ pub fn no_way_failing(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
     })
 }
 
+/// [fine any] The plays' checks whether a fine-spot list has a spot, made by stopping at the first that passes (Cut's and
+/// HoldExit's offers, Crossfire's job pin's peek spots): their count and how many found one, and TEST ONLY with
+/// `SRP_BENCH_FINE_DUAL` each also answered by the whole list, the two compared.
+pub(crate) mod fine_any {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    /// Whose check.
+    #[derive(Clone, Copy)]
+    pub(crate) enum Play {
+        Cut,
+        HoldExit,
+        CrossfirePeek,
+    }
+
+    static CHECKS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+    static FOUND: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+    #[cfg(test)]
+    static SAME: AtomicU64 = AtomicU64::new(0);
+    #[cfg(test)]
+    static DIFFER: AtomicU64 = AtomicU64::new(0);
+
+    /// A check of `play` that answered `found`; TEST ONLY with `SRP_BENCH_FINE_DUAL`, `whole` (the whole list's answer) asked
+    /// and compared. `found`.
+    pub(crate) fn checked(play: Play, found: bool, whole: impl FnOnce() -> bool) -> bool {
+        CHECKS[play as usize].fetch_add(1, Relaxed);
+        FOUND[play as usize].fetch_add(u64::from(found), Relaxed);
+        #[cfg(test)]
+        if crate::v026g::bots::tests::bench_settings().flag("SRP_BENCH_FINE_DUAL") {
+            if whole() == found { &SAME } else { &DIFFER }.fetch_add(1, Relaxed);
+        }
+        #[cfg(not(test))]
+        let _ = whole;
+        found
+    }
+
+    /// (checks, found) by play (Cut, HoldExit, Crossfire's peek spots) since the last take, and zero again.
+    pub(crate) fn take() -> [(u64, u64); 3] {
+        [0, 1, 2].map(|i| (CHECKS[i].swap(0, Relaxed), FOUND[i].swap(0, Relaxed)))
+    }
+
+    /// TEST ONLY: the dual run's (same, differ) since the last take, and zero again.
+    #[cfg(test)]
+    pub(crate) fn take_dual() -> (u64, u64) {
+        (SAME.swap(0, Relaxed), DIFFER.swap(0, Relaxed))
+    }
+}
+
 /// A track of an enemy counts for the climb's exposure while its own sense
 /// (sight, hearing, a teammate's word) is this fresh, ms.
 pub const CLIMB_FRESH_MS: u32 = 5_000;

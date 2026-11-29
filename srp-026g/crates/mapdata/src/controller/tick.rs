@@ -149,6 +149,55 @@ pub struct Controller {
     pub air_control: Vec3,
 }
 
+impl Controller {
+    /// [lip fixpoint] Whether `other` is this controller bit for bit (every float by its bits: -0.0 is not 0.0). Every field is
+    /// named (no `..`): a field added later must be added here.
+    pub fn same_bits(&self, other: &Self) -> bool {
+        let Controller {
+            origin,
+            pos,
+            velocity,
+            contact_normal,
+            walk,
+            slide,
+            dims,
+            crouched,
+            standing,
+            crouching,
+            tick,
+            gravity,
+            jumping,
+            input_crouch,
+            want_crouch,
+            can_stand,
+            colliding_with_player,
+            ceiling_normal,
+            air_control,
+        } = self;
+        let f = |a: f32, b: f32| a.to_bits() == b.to_bits();
+        let pair = |a: (f32, f32), b: (f32, f32)| f(a.0, b.0) && f(a.1, b.1);
+        origin.same_bits(&other.origin)
+            && pos.same_bits(&other.pos)
+            && velocity.same_bits(&other.velocity)
+            && contact_normal.same_bits(&other.contact_normal)
+            && walk.same_bits(&other.walk)
+            && slide.same_bits(&other.slide)
+            && pair(*dims, other.dims)
+            && *crouched == other.crouched
+            && pair(*standing, other.standing)
+            && pair(*crouching, other.crouching)
+            && f(*tick, other.tick)
+            && f(*gravity, other.gravity)
+            && *jumping == other.jumping
+            && *input_crouch == other.input_crouch
+            && *want_crouch == other.want_crouch
+            && *can_stand == other.can_stand
+            && *colliding_with_player == other.colliding_with_player
+            && ceiling_normal.same_bits(&other.ceiling_normal)
+            && air_control.same_bits(&other.air_control)
+    }
+}
+
 /// A controller as a world saves it (`serialize` 0x7F7F0, 67 bytes) with the player's feet, in the map's frame:
 /// [`Controller::deserialized`]. The block's sprint flag (+204h) is not here: the port takes it each tick ([`TickInput::sprinting`]).
 #[derive(Clone, Copy, Debug, PartialEq)]

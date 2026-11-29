@@ -301,14 +301,85 @@ impl Cache {
             .dir
             .join(format!(".part-{}-{nanos}-{file_name}", std::process::id()));
         let written = write(&value, &own)
-            .map_err(|e| e.to_string())
+            .map_err(|e| format!("write failed: {e}"))
+            .and_then(|()| {
+                read(&own)
+                    .map(|_| ())
+                    .map_err(|e| format!("read-back refused ({e})"))
+            })
             .and_then(|()| {
                 std::fs::rename(&own, &path).map_err(|e| format!("{}: {e}", path.display()))
             });
         if let Err(why) = written {
             let _ = std::fs::remove_file(&own);
-            eprintln!("  grid cache: {file_name} not written ({why}); this run built it");
+            eprintln!("  grid cache: ERROR: {file_name} not written: {why}; this run built it");
         }
         (value, Made::Built)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!("srp-grid-cache-{tag}-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn read_or_build_does_not_rename_when_read_back_refuses() {
+        let dir = temp_dir("refuse");
+        let cache = Cache { dir: dir.clone() };
+        let (val, made) = cache.read_or_build(
+            "bad.bin".to_owned(),
+            |_| Err(mapdata::Error("bad off-mesh links".to_owned())),
+            || 42u32,
+            |_, p| std::fs::write(p, b"corrupt").map_err(|e| mapdata::Error(e.to_string())),
+        );
+        assert_eq!(val, 42);
+        assert!(matches!(made, Made::Built));
+        assert!(!dir.join("bad.bin").exists(), "bad file must not be renamed into cache");
+        let leftover: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with(".part-"))
+            .collect();
+        assert!(leftover.is_empty(), "temp part file must be cleaned up");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_or_build_renames_after_clean_read_back() {
+        let dir = temp_dir("ok");
+        let cache = Cache { dir: dir.clone() };
+        let (val, made) = cache.read_or_build(
+            "good.bin".to_owned(),
+            |p| {
+                let s = std::fs::read_to_string(p).map_err(|e| mapdata::Error(e.to_string()))?;
+                s.parse::<u32>().map_err(|e| mapdata::Error(e.to_string()))
+            },
+            || 7u32,
+            |v, p| std::fs::write(p, v.to_string()).map_err(|e| mapdata::Error(e.to_string())),
+        );
+        assert_eq!(val, 7);
+        assert!(matches!(made, Made::Built));
+        assert!(dir.join("good.bin").is_file());
+        let (val2, made2) = cache.read_or_build(
+            "good.bin".to_owned(),
+            |p| {
+                let s = std::fs::read_to_string(p).map_err(|e| mapdata::Error(e.to_string()))?;
+                s.parse::<u32>().map_err(|e| mapdata::Error(e.to_string()))
+            },
+            || panic!("should read cached file"),
+            |_, _| panic!("should not rewrite cached file"),
+        );
+        assert_eq!(val2, 7);
+        assert!(matches!(made2, Made::Read));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

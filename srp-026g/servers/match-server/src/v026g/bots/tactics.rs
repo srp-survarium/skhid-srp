@@ -622,7 +622,8 @@ struct SoftNoWayKey {
 impl SoftNoWays {
     /// The key of a search with `filter`: none for a filter with no soft part, or a weighed one (a weight may shut a floor).
     fn key(start: NodeId, goal: NodeId, filter: &RouteFilter) -> Option<SoftNoWayKey> {
-        (filter.has_soft() && !filter.weighs()).then(|| SoftNoWayKey { start, goal, reach: filter.reach() })
+        // [held fail-fast] Not with walk steps shut: a kept search's floor tests do not say what its shut steps took out.
+        (filter.has_soft() && !filter.weighs() && filter.walks().is_none()).then(|| SoftNoWayKey { start, goal, reach: filter.reach() })
     }
 
     /// The kept search of `key` whose every tested floor `allowed` answers the same; one that does not is dropped.
@@ -2582,6 +2583,7 @@ impl Tactics {
                     |node| tactics.route_floor_open(node, t, self.side, false, from, &self.filter, &legs),
                     |region| tactics.route_region_open(region, t, self.side, false, from, &self.filter, &legs),
                     self.filter.reach(),
+                    self.filter.walks().as_deref(),
                 );
                 tactics.carrier_rounds.lock().unwrap_or_else(|e| e.into_inner()).put(key, round, t);
                 round
@@ -2790,6 +2792,7 @@ impl Tactics {
             region_ok,
             filter.reach(),
             filter.weighs().then_some(&weight as &dyn Fn(NodeId) -> f32),
+            filter.walks(),
             iters,
         );
         if let (Some(key), Some(exhausted)) = (key, exhausted) {
@@ -2930,6 +2933,7 @@ impl Tactics {
             |node| self.crossing_allowed(node, time, side, objective, at, &hard, &crossable),
             |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
             mapdata::Reach::FULL,
+            None,
             None,
             iters,
         )

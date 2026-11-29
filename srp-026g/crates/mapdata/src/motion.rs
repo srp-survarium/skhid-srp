@@ -284,6 +284,25 @@ pub struct WalkBlend {
 }
 
 impl WalkBlend {
+    /// [lip fixpoint] Whether `other` is this blend bit for bit. Every field is named (no `..`).
+    fn same_bits(&self, other: &Self) -> bool {
+        let WalkBlend { base, ramping, len, sprint } = self;
+        let local = |a: Local, b: Local| a[0].to_bits() == b[0].to_bits() && a[1].to_bits() == b[1].to_bits();
+        let layer = |a: &Layer, b: &Layer| {
+            let Layer { local: l, clip, step } = a;
+            local(*l, b.local) && *clip == b.clip && *step == b.step
+        };
+        local(base.0, other.base.0)
+            && base.1 == other.base.1
+            && *len == other.len
+            && ramping.iter().zip(other.ramping.iter()).all(|(a, b)| layer(a, b))
+            && match (sprint, other.sprint) {
+                (None, None) => true,
+                (Some(SprintRamp { k }), Some(b)) => *k == b.k,
+                _ => false,
+            }
+    }
+
     /// Already at `local` in `clip`, nothing ramping.
     pub fn at(local: Local, clip: Clip) -> Self {
         Self { base: (local, clip), ramping: [Layer { local: [0.0, 0.0], clip: Clip::OnSite, step: 0 }; RAMPING], len: 0, sprint: None }
@@ -455,6 +474,19 @@ impl std::fmt::Debug for ClientBody {
 }
 
 impl ClientBody {
+    /// [lip fixpoint] Whether `other` is this body bit for bit, on the ground both (a flight or a landing is not compared: no
+    /// fixpoint there). Every field is named (no `..`).
+    pub fn same_bits_on_ground(&self, other: &Self) -> bool {
+        let ClientBody { controller, blend, moving, walk_yaw, phase } = self;
+        let Input { keys, yaw } = moving;
+        matches!((phase, other.phase), (Phase::Ground, Phase::Ground))
+            && controller.same_bits(&other.controller)
+            && blend.same_bits(&other.blend)
+            && *keys == other.moving.keys
+            && yaw.to_bits() == other.moving.yaw.to_bits()
+            && walk_yaw.to_bits() == other.walk_yaw.to_bits()
+    }
+
     /// A body whose controller is `controller`, at rest in its blend, with no input yet.
     pub fn of(controller: Controller, yaw: f32) -> Self {
         Self { controller, blend: WalkBlend::still(), moving: Input { keys: 0, yaw }, walk_yaw: yaw, phase: Phase::Ground }

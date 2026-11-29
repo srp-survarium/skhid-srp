@@ -25,6 +25,14 @@ pub struct Vec3 {
 }
 
 impl Vec3 {
+    /// [lip fixpoint] Whether `other` is this point bit for bit (-0.0 is not 0.0).
+    pub fn same_bits(&self, other: &Self) -> bool {
+        let Vec3 { x, y, z } = self;
+        x.to_bits() == other.x.to_bits() && y.to_bits() == other.y.to_bits() && z.to_bits() == other.z.to_bits()
+    }
+}
+
+impl Vec3 {
     pub const ZERO: Self = Self::new(0.0, 0.0, 0.0);
     pub const ONE: Self = Self::new(1.0, 1.0, 1.0);
     pub const Y: Self = Self::new(0.0, 1.0, 0.0);

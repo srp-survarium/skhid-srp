@@ -2501,6 +2501,24 @@ impl Bots {
                     );
                 }
             }
+            // [held fail-fast] A walk step shut to it (its own or the match's dead walk) that the way since the world before
+            // crossed: a walk the client makes, opened (`Stuck::walk_passed`; the match hears it made, `DeadLinks::made`).
+            if !new_life
+                && let Some(world) = world.as_deref()
+                && let Some((_, from)) = before
+                && self.tunings.of(bot.team).unstick.link_made
+            {
+                let passed = bot.stuck.walk_passed(&world.grid, from, feet);
+                if passed > 0 {
+                    let text = format!(
+                        "{}walk passed: the way from {} to {} crossed {passed} walk step(s) shut to it: opened",
+                        nav_log::PREFIX,
+                        nav_log::at(from),
+                        nav_log::at(feet)
+                    );
+                    bot.nav_log.push(nav_log::Kind::Held, time, text);
+                }
+            }
             if !new_life
                 && let Some(fall) = before.and_then(|before| nav_log::Fall::between(before, (time, feet), reckoned))
                 && fall.planned() != Some(true)
@@ -3026,6 +3044,24 @@ impl Bots {
         let (tri_skips, prim_skips) = mapdata::controller::take_zero_tie_skips();
         lines.push(format!(
             "{}sweep casts skipped under a kept contact at fraction 0 since the last match end (every sweep on this server, grid builds too): triangles {tri_skips}, primitives {prim_skips}",
+            nav_log::PREFIX
+        ));
+        // [fine any] The plays' fine-spot checks that stopped at their first spot.
+        let [cut, hold, peek] = plays::goals::fine_any::take();
+        lines.push(format!(
+            "{}fine-spot checks stopped at their first spot since the last match end (every match on this server): Cut {} ({} found one), HoldExit {} ({}), Crossfire peek spots {} ({})",
+            nav_log::PREFIX,
+            cut.0,
+            cut.1,
+            hold.0,
+            hold.1,
+            peek.0,
+            peek.1
+        ));
+        // [lip fixpoint] The lip guard's stop forecasts ended at their body's fixpoint, and the steps skipped.
+        let (fixpoints, skipped) = body::lip_fixpoint::take();
+        lines.push(format!(
+            "{}lip guard forecasts ended at their fixpoint since the last match end (every match on this server): {fixpoints}, {skipped} steps skipped",
             nav_log::PREFIX
         ));
         // [A388 (e) gap 16] The reckoning's steps the client's legs crouched (both broken, the key up).
