@@ -49,6 +49,13 @@ package survarium
          return color;
       }
       
+      // A fraction as a card's percentage, to two decimals: 0.018 -> 1.8 (0.018 * 100 alone is
+      // 1.7999999999999998).
+      public static function percent(fraction:Number) : Number
+      {
+         return Math.round(fraction * 10000) / 100;
+      }
+      
       public static function styledChar(value:String, style:String) : String
       {
          return "<" + style + ">" + value + "</" + style + ">";
