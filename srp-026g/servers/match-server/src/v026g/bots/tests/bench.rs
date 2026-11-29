@@ -2356,6 +2356,11 @@ pub(crate) fn real_bot_cost() {
                     per_s(search_us),
                     per_s(searches.pull_us - searches_before.pull_us),
                 );
+                // [lip fixpoint] The dual run's answers (`SRP_BENCH_LIP_DUAL`).
+                if bench_settings().flag("SRP_BENCH_LIP_DUAL") {
+                    let (same, differ) = super::body::lip_fixpoint::take_dual();
+                    eprintln!("  lip fixpoint dual run: {same} the same, {differ} not");
+                }
                 // [carrier ahead] The carriers' static ways home: the queue made ahead, the asks, their searches' thread CPU.
                 if let Some(line) = bots.carrier_ways_lines() {
                     let (thinks, ahead) = super::carrier_home::cpu::ns();

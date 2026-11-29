@@ -168,6 +168,8 @@ mod view_error;
 pub(crate) use view_error::{FixOf, ViewError};
 use settings::*;
 pub(crate) use settings::EnemyLanes;
+/// [lip fixpoint] The bench's settings, for the test-only parts outside `tests` (`body::stays_up`'s dual run).
+pub(crate) use settings::bench_settings;
 use soak::*;
 use standin::*;
 use standin_capsule::stand_in_corner;

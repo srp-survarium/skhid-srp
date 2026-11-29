@@ -154,6 +154,84 @@ impl ClientPress {
 }
 
 impl Estimate {
+    /// [lip fixpoint] Whether `other` is this body bit for bit, its time aside, with no jump under way in either (no arc, no
+    /// press due: no fixpoint there) and a client body on the ground where there is one. Every field is named (no `..`): a
+    /// field added later must be added here.
+    pub fn same_bits_but_time(&self, other: &Self) -> bool {
+        let Estimate {
+            time: _,
+            feet,
+            velocity,
+            blend,
+            yaw,
+            pitch,
+            kick,
+            keys,
+            node,
+            air_until,
+            air_cap,
+            arc,
+            scale,
+            fall,
+            step,
+            grid_extra,
+            kept,
+            creep,
+            step_creep,
+            landing_walk,
+            client,
+            client_due,
+        } = self;
+        let f = |a: f32, b: f32| a.to_bits() == b.to_bits();
+        let GridExtra { way_m, net, up_m } = grid_extra;
+        arc.is_none()
+            && other.arc.is_none()
+            && client_due.is_none()
+            && other.client_due.is_none()
+            && feet.same_bits(&other.feet)
+            && f(velocity[0], other.velocity[0])
+            && f(velocity[1], other.velocity[1])
+            && blend.same_bits(&other.blend)
+            && f(*yaw, other.yaw)
+            && f(*pitch, other.pitch)
+            && f(*kick, other.kick)
+            && *keys == other.keys
+            && *node == other.node
+            && *air_until == other.air_until
+            && f(*air_cap, other.air_cap)
+            && *scale == other.scale
+            && match (fall, other.fall) {
+                (Fall::Ground, Fall::Ground) => true,
+                (Fall::Falling { speed: a }, Fall::Falling { speed: b }) => f(*a, b),
+                _ => false,
+            }
+            && match (step, other.step) {
+                (None, None) => true,
+                (Some((k, y)), Some((k2, y2))) => *k == k2 && f(*y, y2),
+                _ => false,
+            }
+            && f(*way_m, other.grid_extra.way_m)
+            && net.same_bits(&other.grid_extra.net)
+            && f(*up_m, other.grid_extra.up_m)
+            && match (kept, other.kept) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_bits(&b),
+                _ => false,
+            }
+            && *creep == other.creep
+            && *step_creep == other.step_creep
+            && match (landing_walk, other.landing_walk) {
+                (None, None) => true,
+                (Some(a), Some(b)) => f(*a, b),
+                _ => false,
+            }
+            && match (client, other.client) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_bits_on_ground(&b),
+                _ => false,
+            }
+    }
+
     /// [body physics S3] Whether the body is in a jump: a clip under way, or the client's body flying a forward jump.
     pub fn in_jump(&self) -> bool {
         self.arc.is_some() || self.client.is_some_and(|c| c.flying()) || self.client_due.is_some()
@@ -170,6 +248,12 @@ pub struct KeptBody {
 }
 
 impl KeptBody {
+    /// [lip fixpoint] Whether `other` is this kept body bit for bit. Every field is named (no `..`).
+    pub fn same_bits(&self, other: &Self) -> bool {
+        let KeptBody { controller, feet, airborne } = self;
+        controller.same_bits(&other.controller) && feet.same_bits(&other.feet) && *airborne == other.airborne
+    }
+
     /// [A388] Whether its last step left the ground: the kept controller's verdict at the reckoned feet (the log's).
     pub fn airborne(&self) -> bool {
         self.airborne
@@ -836,16 +920,74 @@ pub struct Stop<'a> {
 /// the floor it stands on. A body does not stop at once (the blend of [`Kinematics::blend_ticks`]): a key
 /// pressed at a rim carries it a stride on, so the check plays the stop, not the step.
 pub fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
+    let up = stays_up_with(at, keys, turn, stop, Fixpoint::Ends);
+    // [lip fixpoint] TEST ONLY with `SRP_BENCH_LIP_DUAL`: the same forecast played whole, the answers compared.
+    #[cfg(test)]
+    if super::tests::bench_settings().flag("SRP_BENCH_LIP_DUAL") {
+        lip_fixpoint::dual(up == stays_up_with(at, keys, turn, stop, Fixpoint::PlayedOn));
+    }
+    up
+}
+
+/// [lip fixpoint] Whether [`stays_up`] ends at its body's fixpoint, or plays every step (the dual run's).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fixpoint {
+    Ends,
+    #[cfg_attr(not(test), allow(dead_code))]
+    PlayedOn,
+}
+
+/// [lip fixpoint] The steps [`stays_up`] skipped at its body's fixpoint, and TEST ONLY its dual run's answers, the same and
+/// not (`SRP_BENCH_LIP_DUAL`).
+pub(crate) mod lip_fixpoint {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    static ENDED: AtomicU64 = AtomicU64::new(0);
+    static SKIPPED: AtomicU64 = AtomicU64::new(0);
+    #[cfg(test)]
+    static SAME: AtomicU64 = AtomicU64::new(0);
+    #[cfg(test)]
+    static DIFFER: AtomicU64 = AtomicU64::new(0);
+
+    pub(super) fn ended(skipped: u32) {
+        ENDED.fetch_add(1, Relaxed);
+        SKIPPED.fetch_add(u64::from(skipped), Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(super) fn dual(same: bool) {
+        if same { &SAME } else { &DIFFER }.fetch_add(1, Relaxed);
+    }
+
+    /// (forecasts ended at a fixpoint, steps skipped) since the last take, and zero again.
+    pub(crate) fn take() -> (u64, u64) {
+        (ENDED.swap(0, Relaxed), SKIPPED.swap(0, Relaxed))
+    }
+
+    /// TEST ONLY: the dual run's (same, differ) since the last take, and zero again.
+    #[cfg(test)]
+    pub(crate) fn take_dual() -> (u64, u64) {
+        (SAME.swap(0, Relaxed), DIFFER.swap(0, Relaxed))
+    }
+}
+
+fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fixpoint) -> bool {
     // [bot CPU] The forecast's walk ticks remember their sweeps (`mapdata::controller::sweep_memo`, exact: each key holds every
     // bit its callback reads): a lip guard's bodies stand where the last poll's stood, and their sweeps come again bit for bit.
     let _sweep_memo = mapdata::controller::sweep_memo::On::new();
     let Stop { kin, level, grid, planned, hold, margin: margin_m } = *stop;
     let mut at = at.landed(grid);
     let top = at.feet.y;
-    for k in 0..kin.blend_ticks + hold + 2 {
+    let steps = kin.blend_ticks + hold + 2;
+    for k in 0..steps {
         // The keys count a tick more than the model's one-tick lag (the game may take them at once).
         let (held, turn) = if k < hold { (keys, if k == 0 { turn } else { 0.0 }) } else { (keys & !MOVE_KEYS, 0.0) };
+        let before = at;
         at = advance(at, Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, kin, level, Some(grid), None, Role::Forecast, false);
+        // [lip fixpoint] A step with the keys let go (the inputs every later step takes too: `held` and no turn) that left the
+        // body bit for bit as it was (its time aside, which `advance` reads only to count one step) is the body's fixpoint:
+        // every later step gives it again, and the checks below, which read the body alone, give what they give now.
+        let settled = fixpoint == Fixpoint::Ends && k >= hold && before.same_bits_but_time(&at);
         // A fall that lands where the route drops is the route's.
         let falls = |feet: Vec3| top - feet.y >= mapdata::grid::LIP_DROP_M && !planned.iter().any(|landing| landing.distance_xz(feet) <= PLANNED_LANDING_M);
         if falls(at.feet) {
@@ -899,6 +1041,11 @@ pub fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
                 margin_walk_offs::count(walks_off && !falls(margin) && !over_open);
                 return false;
             }
+        }
+        // [lip fixpoint] This step's checks passed at the fixpoint: so would every later step's.
+        if settled {
+            lip_fixpoint::ended(steps - k - 1);
+            return true;
         }
     }
     true
