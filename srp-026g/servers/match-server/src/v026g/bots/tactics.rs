@@ -942,6 +942,30 @@ impl WalkCache {
 #[cfg(test)]
 const TRACED: usize = 16;
 
+/// [walk-up probe] The walk-up asks by answer (no start, in the set, another part, found by growing, searched out, cut at the
+/// cap), the floors grown by each, and the sets that reached the cap (TEST ONLY).
+#[cfg(test)]
+#[derive(Default)]
+struct UpProbe {
+    asks: [u64; 6],
+    floors: [u64; 6],
+    capped_sets: u64,
+}
+
+#[cfg(test)]
+thread_local! {
+    static UP_PROBE: std::cell::RefCell<UpProbe> = std::cell::RefCell::new(UpProbe::default());
+}
+
+#[cfg(test)]
+fn up_probe(how: usize, grown: u64) {
+    UP_PROBE.with(|c| {
+        let mut c = c.borrow_mut();
+        c.asks[how] += 1;
+        c.floors[how] += grown;
+    });
+}
+
 #[cfg(test)]
 thread_local! {
     /// [map tables] The walk-up sets' floors grown on this thread ([`Tactics::map_tables_line`]).
@@ -1859,7 +1883,13 @@ impl Tactics {
             t.up_keys.len(),
             UP_FLOORS.with(std::cell::Cell::get),
             anchors.join("; ")
-        )
+        ) + &UP_PROBE.with(|c| {
+            let c = c.borrow();
+            format!(
+                "; walk-up probe: asks by no start, in the set, another part, found by growing, searched out, cut at the cap {:?}; floors grown by them {:?}; sets that reached the cap {}",
+                c.asks, c.floors, c.capped_sets
+            )
+        })
     }
 
     /// What the walk cache has done so far.
@@ -4287,11 +4317,21 @@ impl Tactics {
     pub(super) fn walk_up_has(&self, set: &WalkUp, node: NodeId) -> bool {
         let mut search = set.0.lock().unwrap_or_else(|e| e.into_inner());
         match &*search {
-            WalkUpSearch::NoStart => return false,
-            WalkUpSearch::From { seen, .. } if seen.contains(node) => return true,
+            WalkUpSearch::NoStart => {
+                #[cfg(test)]
+                up_probe(0, 0);
+                return false;
+            }
+            WalkUpSearch::From { seen, .. } if seen.contains(node) => {
+                #[cfg(test)]
+                up_probe(1, 0);
+                return true;
+            }
             WalkUpSearch::From { part, .. } if self.base.walk_parts.of(node) != *part => {
                 #[cfg(test)]
                 walk_up_counts::count(walk_up_counts::OTHER_PART);
+                #[cfg(test)]
+                up_probe(2, 0);
                 return false;
             }
             WalkUpSearch::From { .. } => {}
@@ -4307,6 +4347,17 @@ impl Tactics {
         // [map tables] The floors this grow added, on the thread (no lock: a lock a floor cost the bench's own time).
         #[cfg(test)]
         UP_FLOORS.with(|c| c.set(c.get() + (queued(&search) - before) as u64));
+        // [walk-up probe] How this ask was answered, and whether the set reached the cap now.
+        #[cfg(test)]
+        {
+            let after = queued(&search);
+            let grown = (after - before) as u64;
+            let how = if found { 3 } else if after >= WALK_UP_MAX_FLOORS { 5 } else { 4 };
+            up_probe(how, grown);
+            if before < WALK_UP_MAX_FLOORS && after >= WALK_UP_MAX_FLOORS {
+                UP_PROBE.with(|c| c.borrow_mut().capped_sets += 1);
+            }
+        }
         #[cfg(test)]
         walk_up_counts::count(if found { walk_up_counts::FOUND } else { walk_up_counts::SEARCHED_OUT });
         found
