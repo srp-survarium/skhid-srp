@@ -2961,7 +2961,7 @@ INSTALLS = {
     0x58B70: (ENTRY, "transpose(float4x4 const&): matrix_setup_transpose, the whole function (ret)", None, None),
     0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
                       "sets and epilogue at 0x149E08 (ret 4)", None, None),
-    # patch 253 (the Rust patch tank_place's code hook, tank_place_026g.asm)
+    # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
     0x2FD29F: (JUMP, "inventory::setup_from_profile's store of the containers' count: tank_place_containers "
                      "counts one place fewer with an oxygen tank worn, stores it, back at 0x2FD2A5", None, None),
     # the snapshot upload (every full build) and the default server's stub
@@ -3201,6 +3201,12 @@ INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdca
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
 
+# Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
+INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
+                     None, None)
+# Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
+INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
+                     None, None)
 # Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
 INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
                              "any other format the original's", None, None)

@@ -1591,6 +1591,7 @@ va	status	ref_021d	name
 0x003d0a20	reviewed	0x00275852	vostok::render::res_texture::desc_update
 0x003d0b40	reviewed	0x00275931	vostok::render::res_texture::width
 0x003d0b60	reviewed	0x00275945	vostok::render::res_texture::height
+0x003d0b80	observed		vostok::render::res_texture::create_shader_resource_view
 0x003d0d70	reviewed	0x00275959	vostok::render::res_texture::set_hw_texture
 0x003d0f80	reviewed	0x00275b79	vostok::render::res_texture::map2D
 0x003d1000	reviewed	0x00275c02	vostok::render::res_texture::clone
@@ -2558,6 +2559,9 @@ va	status	ref_021d	name
 0x0030f4f0	reviewed		survarium::double_barreled_weapon_core_reload_state::get_hands_lexeme [descriptive]
 0x0030fdf0	reviewed	0x001f314e	survarium::pistol_weapon_core_reload_state::weapon_and_hands_expression
 0x00244d40	verified		survarium::weapon::calculate_aim_alignment
+0x002bd2f0	reviewed	0x001bf801	Scaleform::Render::D3D1x::MappedTexture::Map
+0x002bd720	reviewed	0x001bfb17	Scaleform::Render::D3D1x::MappedTexture::Unmap
+0x002bcd70	reviewed	0x001bf44c	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures
 0x00039420	reviewed	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
 0x00039e30	reviewed	0x0002a947	vostok::collision::loose_oct_tree::insert
 0x0003a1b0	reviewed	0x0002ac50	vostok::collision::loose_oct_tree::erase

@@ -1007,8 +1007,8 @@ va	name	source	ret_cleanup	result
 0x00240050	survarium::player_input_handler::process_toggle_action	manual	4	
 0x00240170	survarium::player_input_handler::process_dependent_actions	manual	12	
 0x00240200	survarium::player_input_handler::on_mouse_move	manual	16	AL 0; mode +358h 4 (spectator) turns nothing; else s = +94h (the fov factor) * option sensitivity 0xA74AEC * 0.1 (journal playback, journal_usage 2: +94h * 0xA9F638 / 0xA9F63C), yaw +338h (half) -= x/180*pi (0xA2D7E8, 0x9CC970) * s radians; pitch +33Ah (half) -= y/180*pi * s * h/w * invert (+-1, mouse_invertion 0x1F1D9D3) * 3/pi (0xA2DAC4, as 0.10b's 0.95492965) look-pitch units, h/w the render window's (game+5348h vtable+1Ch, floats, 0x2402B0); +348h -= z * 0.001. A unit is 60 deg of view up, 67.5 down (0x2FBF90): pitch rad / yaw rad = h/w up, 1.125 h/w down (0.75 at 4:3, 0.5625 at 16:9); patch 112 puts 16:9's 0.5625 in place of h/w while "Lock vertical sensitivity" is ticked, and unticked 1 up, 60/67.5 down (by the local player's +48Ch look pitch), pi/3 in mode 3 (the warmup's orbit, radians): 1:1
-0x00241090	survarium::player_input_handler::on_before_processing	manual	4	
-0x00241170	survarium::player_input_handler::on_after_processing	manual	4	
+0x00241090	survarium::player_input_handler::on_before_processing	manual	4	no result; each frame before the key events: the actions mask +33Ch := 0 (0x2410D1), the turn +338h two halves of 0.0, the distance +348h 0.0: process_first_person_mode 0x241250 builds the mask anew (observed)
+0x00241170	survarium::player_input_handler::on_after_processing	manual	4	no result; with +35Dh set, mode +358h 0 builds the input (process_first_person_mode 0x241250 with 1, 0x2411CE), 2 process_third_person_mode 0x2421C0 (which builds it too), 3 process_warmup_mode 0x242200; with +35Dh clear the turn is zeroed (observed)
 0x00241200	survarium::player_input_handler::alt_is_held	manual	0	EAX: 1 when the left or the right Alt key is down
 0x00241250	survarium::player_input_handler::process_first_person_mode	manual	8	
 0x002421c0	survarium::player_input_handler::process_third_person_mode	manual	0	
@@ -1496,8 +1496,8 @@ va	name	source	ret_cleanup	result
 0x0033e010	survarium::oxygen_tank::oxygen_tank	manual	4	
 0x0033e2a0	survarium::oxygen_tank::`scalar deleting destructor'	manual	4	
 0x0033e2c0	survarium::oxygen_tank::~oxygen_tank	manual	0	
-0x0033e3a0	survarium::oxygen_tank::action	manual	8	
-0x0033e400	survarium::oxygen_tank::set_active	manual	0	
+0x0033e3a0	survarium::oxygen_tank::action	manual	8	no result; a press (the byte at ESP+4 set) with air left (+26Ch not 0) calls set_active 0x33E400 with AL = (+268h == 0): a toggle, on when off and off when on; a release or an empty tank does nothing (observed)
+0x0033e400	survarium::oxygen_tank::set_active	manual	0	no result; +268h := AL (m_active), then the tank registered in (on) or taken out of (off) its world's ticked objects (+248h the core world, +188A0h..+188A8h; off: 0x2D2DB0) and its influences linked or unlinked (observed)
 0x0033e5d0	survarium::oxygen_tank::tick	manual	12	
 0x0033e6f0	survarium::oxygen_tank::reduce_damage	manual	12	the damage at stack+8 in place: 0 below the matching influence's threshold (+88h), else (damage - threshold) x hit_coeff (+84h); unchanged without a match (observed)
 0x0033e740	survarium::oxygen_tank::get_item_props	manual	4	
@@ -1711,6 +1711,7 @@ va	name	source	ret_cleanup	result
 0x003d0a20	vostok::render::res_texture::desc_update	manual	0	
 0x003d0b40	vostok::render::res_texture::width	manual	0	
 0x003d0b60	vostok::render::res_texture::height	manual	0	
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	manual	0	EAX: the new ID3D11ShaderResourceView (set_hw_texture stores it at res_texture+1B4h, 0x3D0E34); 0 when stack+8 is set or the resource is no 2D texture; a failed CreateShaderResourceView asserts (res_texture.cpp line 259, int3 0x3D0D2B)
 0x003d0d70	vostok::render::res_texture::set_hw_texture	manual	20	
 0x003d0f80	vostok::render::res_texture::map2D	manual	8	EAX: the mapped data; 0 when not mapped (no resource, not a staging, or still drawing with the no-wait byte)
 0x003d1000	vostok::render::res_texture::clone	manual	0	
@@ -2871,8 +2872,21 @@ va	name	source	ret_cleanup	result
 0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	manual	4	AL 1: a static caster the cascade cache keeps; 0 a dynamic one (model +115h, material kind 8/10h/20h/40h, material +5 in cascade 0)
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	manual	0	AL 1: the cascade was flushed (+80C7Ch) or its scroll offset moved 0.001 or more in an axis
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	manual	0	EAX 1 unless r_csm_intermittent_update skips the cascade this frame
+0x002bd2f0	Scaleform::Render::D3D1x::MappedTexture::Map	manual	12	AL: mapped
+0x002bd720	Scaleform::Render::D3D1x::MappedTexture::Unmap	manual	4	
+0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	manual	4	
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	manual	0	XMM0: the state's ratio of the table ESI: sprint_fwd (+30h) for the mode 3; 1.0 for a direction of no move; else walk (+0..+14h) or, the posture not 0, crouch (+18h..+2Ch) fwd/side/back, aimed (+0Ch / +24h on) with AL
 0x002f0b00	survarium::player_movement_speeds::load [descriptive]	manual	4	EAX: the out table: per state of 0xA122CC (walk_fwd .. sprint_fwd, 13), +i x 4 desired / default and +34h + i x 4 minimal / default of player/movement_speed; +6Ch.. and +8Ch..+98h raw values
+0x000f1fd0	vostok::math::aabb::modify	manual	0	EAX: the box (modified in place); ECX, EDX the sign bits (0 or 1) of the last two terms k.z*size.z, k.y*size.z
+0x000f2bc0	vostok::math::cuboid::test_inexact	manual	4	EAX: 1 inside, 2 outside, 3 intersect
+0x001073b0	vostok::math::aabb_plane::test	manual	0	EAX: 1 inside, 2 outside, 3 intersect
+0x001072e0	vostok::math::aabb_plane::normalize [descriptive]	manual	0	none; the normal and d divided by the normal's length, +10h the corner bits: far | (far ^ 7) << 3, far's bit k set where the normal's k sign bit is clear
+0x0033efe0	survarium::armor::~armor	manual	0	frees its nodes (+838h) without unlinking them; called only by its scalar deleting destructor 0x33EFC0
+0x0033f850	survarium::booster::~booster	manual	0	frees its nodes (+268h) without unlinking them; called only by its scalar deleting destructor 0x33F830
+0x0033f690	survarium::booster::booster	manual	0	EAX = the booster; its 68 floats' nonzero ones become nodes {prev, next, index, value} at +268h, their count +26Ch
+0x0033f990	survarium::booster::add_modifiers	manual	0	appends each node (+268h, +26Ch of them) to the list of its index of the holder's current kit (inventory +174h slot 0Ch the player; profile +6B8h, kit +115h): kit +204h + index x 14h
+0x002f7bb0	survarium::profile_kit_record::profile_kit_record	manual	0	EAX = the record; its 68 lists empty (0x2D59A0 each, +1ACh..), its 68 floats (+9Ch) zero
+0x002d59a0	survarium::modifier_list::modifier_list	manual	0	EAX = the list: count, first, last 0, sorted byte (+10h) 1
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	manual	4	EAX the tree
 0x00039e30	vostok::collision::loose_oct_tree::insert	manual	8	void
 0x0003a1b0	vostok::collision::loose_oct_tree::erase	manual	4	void
@@ -2886,3 +2900,5 @@ va	name	source	ret_cleanup	result
 0x000eea10	vostok::math::mul4x4	manual	0	EAX = the out matrix = EDX * ECX (4x4; each element ((l0 r0 + l1 r1) + l2 r2) + l3 r3); caller pops; XMM0..7 changed
 0x000ee040	vostok::math::float4x4::try_invert	manual	4	AL 1 with the inverse written to ESP+4 (4x3 invert, through a stack copy), else 0 with it left as it was; the source may be the result (set_w 0x149D8F)
 0x0023a200	survarium::game_world_ui::update_quick_slot	manual	4	
+0x001eede0	survarium::game_world::change_local_input [descriptive]	manual	12	the local player's input given to game_world_core::change_input 0x1FAB50 (0x1EEE0F) of the world's core (its world +1F8h): the same path a relayed input takes; game_world::tick 0x1F7923 its one caller (observed)
+0x002e41d0	survarium::weapon_core::set_ammo_slots	manual	20	

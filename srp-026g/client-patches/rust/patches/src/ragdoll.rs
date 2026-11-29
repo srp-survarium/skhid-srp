@@ -41,10 +41,11 @@ use ::ragdoll::ragdoll::{Cause, GunShape, HeadwearShape, Knock, Level, Off, Skel
 use ::ragdoll::shot::{Hit, Recent, Shot, ShotKey, ShotLog, impulse, knocked_back};
 use ::ragdoll::skeleton::{BONE_COUNT, BONES, PARTS, Part};
 
+use crate::srp_modifiers::SrpModifier;
 use crate::vostok::bullet::BulletRay;
 use crate::vostok::draw::{self, DrawnBones};
 use crate::vostok::trace::{self, TraceFile};
-use crate::vostok::world::{BodyId, GameWorld, Held, ModifierIndex, NetworkClient, PhysicsWorld, Player, PlayerId, SkeletonId,
+use crate::vostok::world::{BodyId, GameWorld, Held, NetworkClient, PhysicsWorld, Player, PlayerId, SkeletonId,
                            WorldKey};
 use crate::vostok::clock::FrameClock;
 use crate::vostok::{Context, Flow, Lock, NoExit, RagdollOnCullExit, RagdollOnHeldItemExit, RagdollOnPostBonesExit, Thread, camera, headwear};
@@ -425,15 +426,15 @@ fn seen(
 }
 
 /// A living hit as its death takes it: a melee hit is knocked back by its
-/// shooter's kit (MELEE_KNOCKBACK: the Anomalous Force Protein in a pocket,
-/// its built-in modification 1330, +15) and, a battery strike, by its own
+/// shooter's kit (srp's melee knockback: the Anomalous Force Protein in a
+/// pocket, its built-in modification 1330, +15) and, a battery strike, by its own
 /// half of the protein's on top; every other hit as it came. Every client
 /// knows every kit and every carried battery, so each draws the same.
 fn pushed(living: &Living, client: &NetworkClient<'_>) -> Hit {
     let Living { hit, round, .. } = *living;
     let Some(blow) = hit.blow else { return hit };
     let shooter = (round.shooter != u8::MAX).then(|| client.player(u32::from(round.shooter))).flatten();
-    let kit = shooter.and_then(|p| p.kit_modifier(ModifierIndex::MELEE_KNOCKBACK)).unwrap_or(0.0);
+    let kit = shooter.map_or(0.0, |p| p.srp_modifier(SrpModifier::MeleeKnockback));
     Hit { impulse: knocked_back(hit.impulse, blow, kit), ..hit }
 }
 

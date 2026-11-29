@@ -47,7 +47,7 @@ One source of truth: what the match does decides; the lobby and the server follo
 the worn tank and its containers, six at most, and every one has its key:
 
 - **Containers:** `min(artefact slots, 6 - pockets holding an item - tank)` in the match (exe patch
-  253: `setup_from_profile`'s count at most 12h - `first` with an oxygen tank in the back slot). The
+  254: `setup_from_profile`'s count at most 12h - `first` with an oxygen tank in the back slot). The
   keyless container is gone, and with it its artefact's passive (the nerf).
 - **Pockets:** at most `6 - tank`. srp holds a kit wearing a tank to five pockets (`KitLayout::pockets`):
   a sixth pocket's item goes back to the storage as any pocket a kit no longer opens (#1558's rule),
@@ -297,7 +297,7 @@ does not use.
 
 ## Release impact
 
-- Part 1: the lobby movie (the release's resources patch), the exe (patch 253) and the server
+- Part 1: the lobby movie (the release's resources patch), the exe (patch 254) and the server
   (`KitLayout`), all three at once: an old exe would open the keyless container again.
 - Part 2: the lobby movie and six dictionary texts (the release's resources patch and its exe's
   dictionaries). The keys' names are exe patch 212's (keys in texts).

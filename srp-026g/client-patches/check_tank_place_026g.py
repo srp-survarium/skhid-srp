@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 253 (the Rust patch `tank_place`, tank_place_026g.asm) beside the original.
+"""Run patch 254 (the Rust patch `tank_place`, tank_place_026g.asm) beside the original.
 
     python check_tank_place_026g.py <original survarium.exe>
 

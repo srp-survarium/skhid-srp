@@ -588,6 +588,7 @@ survarium::weapon	ammo_count	0x5B0	u8	their count (2E41E5)
 survarium::weapon	ammo_selected	0x5B1	u8	the selected one's ordinal (2E2AA3; 2FDCFB)
 survarium::weapon	capacity	0x5E4	u8	magazine capacity (load_magazine 2E1830)
 survarium::weapon	loaded	0x5E5	u8	rounds in the magazine (serialize 2E31BD)
+survarium::weapon	fire_queue_count	0x5E7	u8	the fire-queue descriptor array's entry count (load_config_parameters 0x30ACEF; the array at +5E0h)
 survarium::weapon	double_handed	0x5E9	u8	two-handed, from its config (30AB8D..30ABC0)
 survarium::weapon	has_chamber	0x5F0	u8	uses a chamber (2E2858)
 survarium::weapon	chamber	0x5F1	u8	the chambered round (serialize 2E3226)
@@ -2023,6 +2024,17 @@ vostok::render::stage_shadow_direct	context	0x4	ptr<vostok::render::renderer_con
 vostok::render::stage_shadow_direct	cache_reset	0x2C	u8	1 while the sun's cached cascades (r_use_csm_scrolling) are rebuilt whole each frame: the constructor sets it (0x172356), execute sets it when the scene or the sun changed (renderer +18h/+19h, 0x1730BB) and then flushes every cascade (flush_cascade_cache 0x172CE0, 0x1730D5) every frame until cache_reset_frames passes 100 (0x1730E9); 0 the cache scrolls
 vostok::render::stage_shadow_direct	cache_reset_frames	0x2D	u8	the frames counted since cache_reset was set (0 then, 0x1730BF; one more each frame, 0x1730EF, wrapping): above 100, execute clears cache_reset after that frame's flush (0x1730E2..0x1730ED)
 vostok::render::renderer_context	eye	0x54A4	f32	the eye the frame draws from, 3 f32, world (set_v 0x14A59D; stage_shadow_direct::execute copies it at 0x172ED4 and places the sun's cascades around it)
+scaleform::d3d1x_mapped_texture	texture	0x4	ptr<scaleform::d3d1x_texture>	the texture mapped (MappedTexture::Map 0x2BD2F0 stores it at 0x2BD3DC; Unmap 0x2BD720 reads it and clears it at 0x2BD831)
+scaleform::d3d1x_texture	texture_count	0x25	u8	how many hardware textures it has (one, or a plane each of a YUV image; Map's and Unmap's loops, ReleaseHWTextures 0x2BCD70)
+scaleform::d3d1x_texture	textures	0x34	ptr<scaleform::d3d1x_texture_desc>	its hardware textures, 14h bytes each (Map 0x2BD435, Unmap 0x2BD768, ReleaseHWTextures 0x2BCDC8)
+scaleform::d3d1x_texture_desc	staging	0x10	u32	the staging texture (an ID3D11Texture2D*, usage STAGING, CPU write) Map makes when the slot is 0 (0x2BD4D3..0x2BD51D: CreateTexture2D, device +14h) and keeps; ReleaseHWTextures lets it go with the texture (0x2BCDDD, 0x2BCEF6)
+scaleform::d3d1x_texture_desc	size	0x14	size	a hardware texture's record: 14h bytes (width, height, texture, view, staging)
+scaleform::d3d1x_texture	image_use	0x26	u16	its ImageUse flags (0.21d PDB: Wrap 1, GenMipmaps 2, Update 10h, PartialUpdate 20h, MapSimThread 40h, MapRenderThread 80h, InitOnly 100h, RenderTarget 400h); Map reads them at 0x2BD312 and 0x2BD52A (MapRenderThread with RenderTarget: the texture copied into a new staging before it is written)
+scaleform::image	readback	0x2260B00	obj<scaleform::d3d1x_readback>	the dword (aligned) around MappedTexture::Map's (0x2BD2F0) once-worked-out answer to whether a texture it maps with MapRenderThread and RenderTarget is copied into its staging texture first (0x2BD53D..0x2BD5A0)
+scaleform::d3d1x_readback	known	0x3	u8	(0x2260B03) 1 once Map has asked the device (0x2BD562; the feature level, device +94h); 0 before
+scaleform::image	readback_supported	0xADD3C4	obj<scaleform::d3d1x_readback_answer>	the dword (aligned) around the answer (.data, 1 until Map sets it at 0x2BD55D)
+scaleform::d3d1x_readback_answer	supported	0x3	u8	(0xADD3C7) 1 the device's feature level is 10.0 or higher (0x2BD555): Map copies the texture into its staging texture (context CopyResource +0BCh, 0x2BD5A0) before it is written; 0 it does not
+vostok::render::effect_ready_frame	variant_masks	0x40	u32	on_effect_ready 0x1363C0's ESP+40h at its exit (its fourth argument): query_effects' second array, the variant masks (0x136175: new[] of the requests' count of u32 from the render's allocator, an 8-byte header before it: count, 4); read only at 0x13651A, by value
 vostok::render::stage_forward	mode	0x94	u32	the constructor's argument: 0 the opaque forward stage (slot 15, emission), 1 the sky's (slot 13) (stage_forward::execute 0x1AB957, 0x1ABAFB, 0x1ABBE9)
 vostok::render::forward_execute_frame	models_begin	-0x2318	u32	stage_forward::execute's forward models of the frame, the first (a local array at ebp-230Ch, filled from scene view +C4B8h..+C4BCh at 0x1AB9F3 and sorted by distance at 0x1ABAF6); begin and end are equal for none (0x1ABB48)
 vostok::render::forward_execute_frame	models_end	-0x2314	u32	their end (0x1ABA15)
@@ -2039,6 +2051,8 @@ survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by E
 survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
 survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
 survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)
+survarium::armor_made_frame	item	0x4	ptr<survarium::item>	armor::armor's first stdcall argument at its entry (ESP): the piece being made (0x33EAAC mov ebp,[esp+0B0h] after its 0ACh)
+survarium::armor_made_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the cooked config's root (create_from_config 0x31F78E, the query's +108h), the one inventory_item 0x2FFB80 reads the 68 floats from and the hit params come from
 vostok::collision::loose_oct_tree	vtable	0x0	u32	its vtable: loose_oct_tree's 0x9DE254 as the constructor (0x393B0) leaves it; patch 234's copy for render::scene's model tree, written as it is stored (0x14F95E)
 vostok::collision::loose_oct_tree_methods	rtti	-4	u32	native complete object locator
 vostok::collision::loose_oct_tree_methods	size	0x44	size	17 methods: insert +0, erase +4, move +8, aabb_query +0Ch/+10h, cuboid_query +14h (a callback), +18h (objects), +1Ch (triangles), ray_query +20h/+24h, unmove_all +34h, the scalar deleting destructor +40h
