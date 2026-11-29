@@ -82,7 +82,13 @@ table leaves its rows; an item is never linked twice without an empty between.
 
 ## Checked
 
-`tools/check srp-modifiers` (`check_srp_modifiers_026g.py`, Unicorn, both exes: items made at the
+`tools/check srp-modifiers` (`check_srp_modifiers_026g.py`): first a census of the original exe
+(objdump's `.text`, the image's dwords) holds every list link (`inc [..+204h]` / `[..+110h]`, calls of
+the link helper 0x2D5A90), every 68-header empty loop, every use of the list constructor 0x2D59A0, every
+reference to the two add_modifiers and their thunks, and every call through an item's slot +38h, +3Ch,
++40h or +6Ch in the inventory's code to a classified list (hooked, or why not: the player's, a weapon's,
+a medicine's, a battery's, a Spring's, the stamina's and the body parts' own nodes; resupply's +40h and
+reset_items' +3Ch), so a site a new exe adds fails it; then Unicorn, both exes: items made at the
 constructors' entries, linked by the game's add_modifiers, every emptying site run as the game's code;
 after each step the game's lists equal the original's and the build's kit value, read where patch 228
 reads it, equals what the items linked since the last empty carry), `movement-bonuses`, the patches

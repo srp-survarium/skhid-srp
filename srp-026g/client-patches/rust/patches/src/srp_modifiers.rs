@@ -9,7 +9,7 @@
 
 use core::ffi::CStr;
 
-use crate::vostok::{Context, Flow, NoExit, srp_modifiers as hooks};
+use crate::vostok::{Context, Flow, NoExit, collection::BoundedVec, srp_modifiers as hooks};
 
 /// srp's modifiers, additive: a kit's value is the sum of its items' (0 without one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +73,6 @@ pub enum Event<I, K> {
     Emptied(K),
 }
 
-#[derive(Clone, Copy)]
 struct Row<I, K> {
     item: I,
     values: Values,
@@ -82,34 +81,31 @@ struct Row<I, K> {
 
 /// The items that carry srp modifiers, and the kit each counts for.
 pub struct Table<I, K, const N: usize> {
-    rows: [Option<Row<I, K>>; N],
-    len: usize,
+    rows: BoundedVec<Row<I, K>, N>,
 }
 
 impl<I: Copy + PartialEq, K: Copy + PartialEq, const N: usize> Table<I, K, N> {
     pub const fn new() -> Self {
-        Table { rows: [None; N], len: 0 }
+        Table { rows: BoundedVec::new() }
     }
 
     pub fn apply(&mut self, event: Event<I, K>) {
         match event {
             Event::Made(item, values) => {
                 self.remove(item);
-                if values.is_empty() {
-                    return;
+                if !values.is_empty() {
+                    let row = Row { item, values, kit: None };
+                    assert!(self.rows.push(row).is_ok(), "srp modifiers: more than {N} items carry them");
                 }
-                assert!(self.len < N, "srp modifiers: more than {N} items carry them");
-                self.rows[self.len] = Some(Row { item, values, kit: None });
-                self.len += 1;
             }
             Event::Unmade(item) => self.remove(item),
             Event::Linked(item, kit) => {
-                if let Some(row) = self.rows_mut().find(|row| row.item == item) {
+                if let Some(row) = self.rows.iter_mut().find(|row| row.item == item) {
                     row.kit = Some(kit);
                 }
             }
             Event::Emptied(kit) => {
-                for row in self.rows_mut().filter(|row| row.kit == Some(kit)) {
+                for row in self.rows.iter_mut().filter(|row| row.kit == Some(kit)) {
                     row.kit = None;
                 }
             }
@@ -119,7 +115,7 @@ impl<I: Copy + PartialEq, K: Copy + PartialEq, const N: usize> Table<I, K, N> {
     /// Kit `kit`'s value of `kind`: its items' summed from the smallest up, so every game adds
     /// the same numbers in the same order whatever order the items were made in.
     pub fn sum(&self, kit: K, kind: SrpModifier) -> f32 {
-        let values = || self.rows().filter(move |row| row.kit == Some(kit)).map(move |row| row.values.get(kind));
+        let values = || self.rows.iter().filter(move |row| row.kit == Some(kit)).map(move |row| row.values.get(kind));
         let mut total = 0.0;
         let mut last: Option<f32> = None;
         while let Some(next) = values()
@@ -134,18 +130,11 @@ impl<I: Copy + PartialEq, K: Copy + PartialEq, const N: usize> Table<I, K, N> {
         total
     }
 
-    fn rows(&self) -> impl Iterator<Item = &Row<I, K>> {
-        self.rows[..self.len].iter().flatten()
-    }
-
-    fn rows_mut(&mut self) -> impl Iterator<Item = &mut Row<I, K>> {
-        self.rows[..self.len].iter_mut().flatten()
-    }
-
     fn remove(&mut self, item: I) {
-        let Some(at) = self.rows().position(|row| row.item == item) else { return };
-        self.len -= 1;
-        self.rows[at] = self.rows[self.len].take();
+        let at = self.rows.iter().position(|row| row.item == item);
+        if let Some(at) = at {
+            self.rows.swap_remove(at);
+        }
     }
 }
 

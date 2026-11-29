@@ -13,10 +13,26 @@ use core::{
 };
 
 /// The modifiers of `player`'s current kit (the match profile's, as the static info gave it).
+/// The player's current kit's modifiers: the kit the game links into, empties and reads (its +115h,
+/// one of the profile's three).
 pub(super) fn kit_modifiers(player: raw::Player) -> Option<raw::PlayerParamsModifiersContainer> {
-    // SAFETY: a hook's player owns its profile and current kit.
-    unsafe { Some(player.profile()?.kits().at(usize::from(*player.kit())).modifiers()) }
+    // SAFETY: a hook's live player: its kit byte.
+    let kit = usize::from(unsafe { *player.kit() });
+    if kit >= KITS {
+        return None;
+    }
+    // SAFETY: the live player's match profile.
+    let profile = unsafe { player.profile() }?;
+    // SAFETY: the live profile's first kit.
+    let first = unsafe { profile.kits() };
+    // SAFETY: the profile has three kits, and kit is below that.
+    let kit = unsafe { first.at(kit) };
+    // SAFETY: the profile's live kit holds its modifiers.
+    Some(unsafe { kit.modifiers() })
 }
+
+/// The kits a profile has (player_profile 0x2F7C50 makes three; late join's kit_count is at most 3).
+const KITS: usize = 3;
 
 /// A player a hook reads (the artefact tree's aura too, vostok::artefact_skills).
 #[derive(Clone, Copy)]

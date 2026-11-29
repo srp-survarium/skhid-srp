@@ -23,15 +23,7 @@ impl KitKey {
 
     /// The player's current kit, the one the game links into, empties and reads.
     fn current(player: raw::Player) -> Option<KitKey> {
-        // SAFETY: a hook's live player: its profile and its kit byte (+115h), below 3 for every
-        // player the game makes.
-        unsafe {
-            let kit = usize::from(*player.kit());
-            if kit >= 3 {
-                return None;
-            }
-            Some(KitKey::of(player.profile()?.kits().at(kit).modifiers()))
-        }
+        super::medical::kit_modifiers(player).map(KitKey::of)
     }
 }
 
