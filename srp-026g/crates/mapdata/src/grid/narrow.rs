@@ -636,6 +636,38 @@ impl WalkGrid {
     }
 
     /// [window leads] The gait and lead of a stored jump press, None for a press with no lead row (a walk-off, a release, a climb).
+    /// [press rest] [census] The link `l`'s stored press against the rest and centre rules ([`super::Body::press_rest_centre`]):
+    /// None when it is no jump or drop press, or when its press rests on the take-off's floor and has as many landing lead
+    /// neighbours on each side (`-0.1` and `+0.1` both or neither). Else whether its rest is off the floor, and the press the
+    /// line's scorer chooses now onto its own top ([`Self::best_press_with`] over the rim jumps' presses, with the link's aim),
+    /// if any lands there.
+    pub fn press_rest_census(&self, l: &OffLink, world: &Collision, s: &Settings) -> Option<(bool, Option<PressFound>)> {
+        if !matches!(l.kind, LinkKind::GapJump | LinkKind::GapDrop) {
+            return None;
+        }
+        let (kind, lead) = Self::press_kind(l.press)?;
+        let mask = l.share.mask().filter(|m| m.lands(0))?;
+        let (a, b) = (self.position(l.from), self.position(l.to));
+        let way = l.press_way(a, b);
+        let backs = super::rim::slow_backs(s, jump::WALK_CAP_MS);
+        let rest_off = !self.rest_on_takeoff(world, s, a, way, l.aim, kind, lead, &backs);
+        if !rest_off && mask.lands(2) == mask.lands(3) {
+            return None;
+        }
+        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
+        let drop = l.kind == LinkKind::GapDrop;
+        let lands = |st: &[FlightStep]| self.rest_by(drop, st, &|g| self.own_top(l.to, g));
+        let p = self.best_press_with(world, s, l.from, l.to, way, &super::rim::presses(&gap_leads()), l.aim, lands, kits, self.fall_ground());
+        let now = p.made.iter().chain(&p.others).find(|m| self.own_top(l.to, m.to)).map(PressFound::of);
+        Some((rest_off, now))
+    }
+
+    /// [press rest] [census] [`Self::press_rest_census`] over the off links, in order. Changes nothing.
+    pub fn press_rest_census_all(&self, world: &Collision, s: &Settings) -> Vec<(OffLink, Option<(bool, Option<PressFound>)>)> {
+        let found = super::controlled::parallel(&self.off, |l| self.press_rest_census(l, world, s));
+        self.off.iter().copied().zip(found).collect()
+    }
+
     fn press_kind(press: Takeoff) -> Option<(Kind, f32)> {
         match press {
             Takeoff::Press(lead) => Some((Kind::Walk, lead.metres())),

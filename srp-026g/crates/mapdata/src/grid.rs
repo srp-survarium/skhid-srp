@@ -109,7 +109,7 @@ pub mod memo;
 mod rest_floors;
 pub mod timing;
 pub use gap::{Aim, GapStats, GridWay, Mask, OffLink, OffMeshLinks, PressLead, Share, SpeedBand, TakeoffWindow};
-pub use rim::{Riser, LAND_HEIGHT_M};
+pub use rim::{press_choice, Riser, LAND_HEIGHT_M};
 pub use line_tops::{LineTop, TopFace, ACROSS_WAYS, MEASURE_STEP_M};
 
 /// [body physics S5b] A stored run-in's steps for no run-in ([`WalkGrid::run_in`]).
@@ -442,6 +442,12 @@ pub struct Body {
     /// where the bots held forward 4 s and more and the exe's tick gets up at neither the walk nor the sprint). A build input: in the
     /// key when set.
     pub walk_gait: bool,
+    /// [press rest] Whether the rim scorer's choice of a link's press (`rim::finish_scored`) passes over a slow press whose run-up
+    /// rests off the take-off's own floor while another lands, and takes first a usable press in the middle of the widest run of
+    /// landing leads of its gait. Off: the most landing neighbours first, the end of a run or a rest behind a step included
+    /// (level_03 day 2's 2.13 m climb (8.41, 1.68, -21.26): slow 4 steps 0.2 m out, the end of its run, resting 0.29 m under the
+    /// take-off; the exe lands it 0.0-0.1). Read by the memoized rim and gap scans: in the memo's key and the grid key when set.
+    pub press_rest_centre: bool,
     /// [nav-pocket (a)] Whether a pocket's exit counts toward its way out ([`WalkGrid::in_shut_pocket`]) only where a client
     /// press flown from its take-off ([`narrow`]: every press the rim jumps fly, on the game's shapes) lands on a floor out of the
     /// pocket with a usable press window ([`narrow::usable`]). Off: the exit's geometry alone counts (rise, across, ceiling, the
@@ -572,6 +578,7 @@ impl Body {
             share0_drop: false,
             rim_walk_on: false,
             walk_gait: false,
+            press_rest_centre: false,
             exits_flown: false,
             jump_window_cut: false,
             jump_window_taught: false,
@@ -699,6 +706,7 @@ impl Default for Body {
             share0_drop: false,
             rim_walk_on: false,
             walk_gait: false,
+            press_rest_centre: false,
             exits_flown: false,
             jump_window_cut: false,
             jump_window_taught: false,
@@ -1717,6 +1725,12 @@ pub struct BuildStats {
     pub windows: narrow::WindowStats,
     /// [nav-pocket (b)] The narrow jump links flown again ([`Body::jump_window_cut`]).
     pub narrow: narrow::NarrowStats,
+    /// [press rest] The scorer's choices the rest rule and the centre rule changed during the build (rest rejections, centre
+    /// picks; [`Body::press_rest_centre`]): process-wide counts, so two builds at once each count both.
+    pub press_choice: (u64, u64),
+    /// [press rest] The rest test's work during the build: rests settled, rests read from the cache, seconds settling (summed
+    /// over threads; process-wide, as [`Self::press_choice`]).
+    pub press_rests: (u64, u64, f64),
     /// [nav-pocket (a)] The pocket exits flown ([`Body::exits_flown`]).
     pub exits: narrow::ExitStats,
     /// [body physics S5b] The stored run-ins' replays ([`run_ins`]).
@@ -1881,6 +1895,8 @@ impl WalkGrid {
         let nx = (((area[2] - x0) / cell).max(0.0) as usize) + 1;
         let nz = (((area[3] - z0) / cell).max(0.0) as usize) + 1;
         let mut stats = BuildStats::default();
+        let _ = rim::press_choice::take();
+        let _ = rim::press_choice::take_rests();
         let mut clock = timing::Clock::start();
         let columns = rasterize(
             triangles,
@@ -2253,6 +2269,8 @@ impl WalkGrid {
         if let Some(world) = world.filter(|_| gaps && (body.jump_window_cut || body.jump_window_taught) && !wide.off.is_empty()) {
             stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s, body.jump_window_cut);
         }
+        stats.press_choice = rim::press_choice::take();
+        stats.press_rests = rim::press_choice::take_rests();
         clock.lap("narrow jumps");
         stats.floors_after_erosion = grid.len();
         grid.keep_reached(&mut wide, seeds);

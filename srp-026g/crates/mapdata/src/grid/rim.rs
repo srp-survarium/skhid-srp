@@ -556,9 +556,17 @@ impl WalkGrid {
         if let Some(c) = floor_of(&climbs).filter(|c| !floors.contains(c) && !climbs.iter().any(|l| floors.contains(&l.to))) {
             floors.push(c);
         }
+        // [press rest] Whether a press's run-up rest is on the take-off's own floor ([`WalkGrid::rest_on_takeoff`]); every press
+        // rests there with the switch off.
+        let backs = self.body.press_rest_centre.then(|| slow_backs(s, body_cap));
+        let rest_on = |kind: Kind, lead: f32| match &backs {
+            None => Rest::Unjudged,
+            Some(b) if self.rest_on_takeoff(world, s, takeoff, way, aim, kind, lead, b) => Rest::On,
+            Some(_) => Rest::Off,
+        };
         let made: Vec<OntoScan> = floors
             .iter()
-            .map(|&to| press_onto(&flown, &landings, to, &|g| self.own_top(to, g), lands, &fly, &mut flights, &mut fast))
+            .map(|&to| press_onto(&flown, &landings, to, &|g| self.own_top(to, g), lands, &fly, &rest_on, &mut flights, &mut fast))
             .collect();
         // [body physics S5b] L1: a link to every other top the jumps land and stay on, not one floor a group. Step 2 takes `b` when
         // any jump lands on it; with the flights flown on to the rest a few presses reach a far floor that a walk covers, and the
@@ -584,7 +592,7 @@ impl WalkGrid {
             let one = [*l];
             // Kept whether or not it makes a link: that is its best press's bit 0 ([`finish_press`]), and which press is best
             // turns on the fastest kit's bits.
-            other_made.push(press_onto(&flown, &one, l.to, &|g| self.own_top(l.to, g), lands, &fly, &mut flights, &mut fast));
+            other_made.push(press_onto(&flown, &one, l.to, &|g| self.own_top(l.to, g), lands, &fly, &rest_on, &mut flights, &mut fast));
         }
         PressScan { aim, made, others: other_made, flights, near, under, fast }
     }
@@ -599,6 +607,8 @@ pub(super) struct Scored {
     pub(super) lead: f32,
     pub(super) bits: u16,
     pub(super) fast: u32,
+    /// [press rest] Where its run-up rests ([`WalkGrid::rest_on_takeoff`]).
+    pub(super) rest: Rest,
 }
 
 /// [incremental grids (a)] A top's presses scored ([`press_onto`]), before the best is chosen ([`finish_onto`]).
@@ -788,6 +798,7 @@ fn press_onto(
     same: &impl Fn(NodeId) -> bool,
     lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
     fly: &impl Fn(Kind, f32, Neighbour) -> Option<Vec<Vec<FlightStep>>>,
+    rest_on: &impl Fn(Kind, f32) -> Rest,
     flights: &mut usize,
     fast: &mut Vec<FastReq>,
 ) -> OntoScan {
@@ -820,7 +831,8 @@ fn press_onto(
             };
             bits |= u16::from(lands) << i;
         }
-        scored.push(Scored { kind: l.kind, lead: l.lead, bits, fast: fast_at.expect("the neighbourhood has the fastest kit's flight") });
+        let fast = fast_at.expect("the neighbourhood has the fastest kit's flight");
+        scored.push(Scored { kind: l.kind, lead: l.lead, bits, fast, rest: rest_on(l.kind, l.lead) });
     }
     OntoScan { to, scored }
 }
@@ -831,42 +843,59 @@ fn press_onto(
 fn finish_onto(o: &OntoScan, fast: &[FastOut]) -> Made {
     let bit = fastest_bit();
     let to = o.to;
-    // [F1b] Each press with its landing neighbours' count and bits (the bits in `jump::neighbourhood`'s order).
-    let scored: Vec<(Kind, f32, u8, u16)> = o
+    // [F1b] Each press with its landing neighbours' count and bits (the bits in `jump::neighbourhood`'s order), [press rest] and
+    // whether its rest is on the take-off's floor.
+    let scored: Vec<Cand> = o
         .scored
         .iter()
         .map(|s| {
             let bits = s.bits | (u16::from(fast[s.fast as usize].lands) << bit);
-            (s.kind, s.lead, bits.count_ones() as u8, bits)
+            (s.kind, s.lead, bits.count_ones() as u8, bits, s.rest)
         })
         .collect();
     finish_scored(to, &scored)
 }
 
-/// [incremental grids (a)] The end of [`finish_onto`]: the best of `scored` (each press with its landing count and bits).
-fn finish_scored(to: NodeId, scored: &[(Kind, f32, u8, u16)]) -> Made {
-    let best_of = |kind: Option<Kind>| {
-        let of: Vec<&(Kind, f32, u8, u16)> = scored.iter().filter(|s| kind.is_none_or(|k| s.0 == k)).collect();
-        let mid = |k: Kind| {
-            let ls: Vec<f32> = scored.iter().filter(|s| s.0 == k).map(|s| s.1).collect();
-            ls.iter().sum::<f32>() / ls.len().max(1) as f32
-        };
-        // [knife edge] The priced count first ([`gap::Mask::priced`]): a press with width across the way before a knife edge.
-        let priced = |bits: u16| gap::Mask::of_bits(bits).map_or(0, gap::Mask::priced);
-        of.into_iter().copied().max_by(|p, q| {
-            priced(p.3)
-                .cmp(&priced(q.3))
-                .then(p.2.cmp(&q.2))
-                .then(rank(q.0).cmp(&rank(p.0)))
-                .then((q.1 - mid(q.0)).abs().total_cmp(&(p.1 - mid(p.0)).abs()))
-        })
-    };
-    let (kind, lead, _, bits) = best_of(None).expect("a scored press");
+/// [press rest] A scored press as the choice reads it: its gait, lead, landing count, landing bits, and where its run-up's rest
+/// is ([`Scored::rest`]).
+type Cand = (Kind, f32, u8, u16, Rest);
+
+/// [press rest] Where a scored press's run-up rests ([`WalkGrid::rest_on_takeoff`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Rest {
+    /// Not judged: [`super::Body::press_rest_centre`] is off, and the press is chosen as before.
+    Unjudged,
+    /// On the take-off's own floor, or no rest (a run-up walked in).
+    On,
+    /// Off the take-off's floor: a slow press whose walk-up starts on another floor.
+    Off,
+}
+
+/// [incremental grids (a)] The end of [`finish_onto`]: the best of `scored`.
+///
+/// [press rest] A press whose rest is not on the take-off's floor is not chosen while another is ([`WalkGrid::rest_on_takeoff`]),
+/// and a usable press ([`super::narrow::usable`]) in the middle of the widest run of landing leads of its gait comes first
+/// ([`centre_key`]): the motor presses from a rest, with the body's error around it. With no usable press the order is as
+/// before. level_03 day 2's 2.13 m climb (8.41, 1.68, -21.26) -> (7.91, 3.81, -21.01) stored the slow press of 4 steps 0.2 m
+/// out, at the end of its run of 0.0-0.2 (the exe lands it at 0.0-0.1; at 0.2 a take-off 3 mm over tips it either way), and
+/// its rest lay 0.29 m under the take-off, where the bots' rests ended (rig_real_v3, nav-pocket `l03-A-exe-v1.tsv`). With
+/// [`super::Body::press_rest_centre`] off every press rests on the floor and no press is centred: the choice before.
+fn finish_scored(to: NodeId, scored: &[Cand]) -> Made {
+    let on: Vec<Cand> = scored.iter().copied().filter(|s| s.4 != Rest::Off).collect();
+    let pool: &[Cand] = if on.is_empty() { scored } else { &on };
+    let centred = scored.iter().any(|s| s.4 != Rest::Unjudged);
+    let (kind, lead, _, bits, _) = best_scored(pool, None, centred).expect("a scored press");
+    if centred {
+        let old = best_scored(scored, None, false).expect("a scored press");
+        if (old.0, old.1.to_bits()) != (kind, lead.to_bits()) {
+            press_choice::note(if old.4 == Rest::Off { press_choice::REST } else { press_choice::CENTRE });
+        }
+    }
     // [S2] A sprint climb carries one too: a body with no sprint takes the link by it (S6's reach).
     let walk = matches!(kind, Kind::Sprint | Kind::SprintHeld | Kind::Climb)
-        .then(|| best_of(Some(Kind::Walk)))
+        .then(|| best_scored(pool, Some(Kind::Walk), centred))
         .flatten()
-        .map(|(_, l, _, b)| (PressLead::from_metres(l), share_of(b)));
+        .map(|(_, l, _, b, _)| (PressLead::from_metres(l), share_of(b)));
     let press = match kind {
         Kind::Walk => Takeoff::Press(PressLead::from_metres(lead)),
         Kind::Sprint => Takeoff::Sprint(PressLead::from_metres(lead)),
@@ -876,6 +905,172 @@ fn finish_scored(to: NodeId, scored: &[(Kind, f32, u8, u16)]) -> Made {
     };
     let walker_lands = scored.iter().any(|s| matches!(s.0, Kind::Walk | Kind::Slow(_)));
     Made { to, press, share: share_of(bits), walk, aim: Aim::STRAIGHT, walker_lands }
+}
+
+/// [press rest] The best of `scored` of `kind` (any with None): the priced count, the count, the gait, the lead nearest its
+/// gait's middle (the last on a tie); with `centred`, [`centre_key`] first.
+fn best_scored(scored: &[Cand], kind: Option<Kind>, centred: bool) -> Option<Cand> {
+    let of: Vec<&Cand> = scored.iter().filter(|s| kind.is_none_or(|k| s.0 == k)).collect();
+    let mid = |k: Kind| {
+        let ls: Vec<f32> = scored.iter().filter(|s| s.0 == k).map(|s| s.1).collect();
+        ls.iter().sum::<f32>() / ls.len().max(1) as f32
+    };
+    // [knife edge] The priced count first ([`gap::Mask::priced`]): a press with width across the way before a knife edge.
+    let priced = |bits: u16| gap::Mask::of_bits(bits).map_or(0, gap::Mask::priced);
+    let centre = |p: &Cand| if centred { centre_key(scored, p) } else { (false, 0, 0) };
+    of.into_iter().copied().max_by(|p, q| {
+        centre(p)
+            .cmp(&centre(q))
+            .then(priced(p.3).cmp(&priced(q.3)))
+            .then(p.2.cmp(&q.2))
+            .then(rank(q.0).cmp(&rank(p.0)))
+            .then((q.1 - mid(q.0)).abs().total_cmp(&(p.1 - mid(p.0)).abs()))
+    })
+}
+
+/// [press rest] A press's place in the centre rule, the higher first: usable ([`super::narrow::usable`]), then the width of the
+/// run of leads of its gait through it whose own flights land (bit 0; leads [`gap::GAP_PRESS_STEP_M`] apart), then its nearness
+/// to the run's middle; in centimetres. A press not usable has no place.
+fn centre_key(scored: &[Cand], p: &Cand) -> (bool, i32, i32) {
+    if !gap::Mask::of_bits(p.3).is_some_and(super::narrow::usable) {
+        return (false, 0, 0);
+    }
+    let mut leads: Vec<f32> = scored.iter().filter(|s| s.0 == p.0 && s.3 & 1 != 0).map(|s| s.1).collect();
+    leads.sort_by(f32::total_cmp);
+    let step = 1.5 * gap::GAP_PRESS_STEP_M;
+    let at = leads.iter().position(|&l| (l - p.1).abs() < 1e-4).unwrap_or(0);
+    let (mut lo, mut hi) = (at, at);
+    while lo > 0 && leads[lo] - leads[lo - 1] <= step {
+        lo -= 1;
+    }
+    while hi + 1 < leads.len() && leads[hi + 1] - leads[hi] <= step {
+        hi += 1;
+    }
+    let (a, b) = (leads.get(lo).copied().unwrap_or(p.1), leads.get(hi).copied().unwrap_or(p.1));
+    let cm = |m: f32| (m * 100.0).round() as i32;
+    (true, cm(b - a), -cm((p.1 - 0.5 * (a + b)).abs()))
+}
+
+/// [press rest] Counts of the scorer's choices the rest rule and the centre rule changed, process-wide since the last
+/// [`press_choice::take`] (the build log's line; decides nothing).
+pub mod press_choice {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+    /// The rest test's work: rests settled, rests read from the cache, nanoseconds settling.
+    static RESTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+    pub(super) fn rest_settled(took: std::time::Duration) {
+        RESTS[0].fetch_add(1, Relaxed);
+        RESTS[2].fetch_add(u64::try_from(took.as_nanos()).unwrap_or(u64::MAX), Relaxed);
+    }
+
+    pub(super) fn rest_hit() {
+        RESTS[1].fetch_add(1, Relaxed);
+    }
+
+    /// The rest test's work since the last take (rests settled, cache hits, seconds settling, summed over threads), zeroed.
+    pub fn take_rests() -> (u64, u64, f64) {
+        (RESTS[0].swap(0, Relaxed), RESTS[1].swap(0, Relaxed), RESTS[2].swap(0, Relaxed) as f64 * 1e-9)
+    }
+    /// The press the old order chose rests off the take-off's floor: another is chosen.
+    pub(super) const REST: usize = 0;
+    /// The press the old order chose rests on the floor: the centre rule chose another.
+    pub(super) const CENTRE: usize = 1;
+
+    pub(super) fn note(what: usize) {
+        COUNTS[what].fetch_add(1, Relaxed);
+    }
+
+    /// The counts (rest rejections, centre picks) since the last take, zeroed.
+    pub fn take() -> (u64, u64) {
+        (COUNTS[REST].swap(0, Relaxed), COUNTS[CENTRE].swap(0, Relaxed))
+    }
+}
+
+/// [press rest] A rest's key in [`REST_CACHE`]: the world's number, the take-off's and the rest point's bits, the yaw's bits.
+type RestKey = (u64, [u32; 3], [u32; 3], u32);
+
+thread_local! {
+    /// [press rest] The rests settled on this thread ([`WalkGrid::rest_on_takeoff`]): whether the body came to rest on the take-off's
+    /// floor, cleared at [`REST_CACHE_MAX`] entries.
+    static REST_CACHE: std::cell::RefCell<std::collections::HashMap<RestKey, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// [press rest] The most rests [`REST_CACHE`] keeps on a thread before it starts again.
+const REST_CACHE_MAX: usize = 1 << 20;
+
+/// [press rest] The run-up back from a slow press's press point to its rest, for each walk-up step count (`walk_up_length` on a
+/// flat floor at the walk cap `cap`), NaN where none rests.
+/// Kept per thread for each cap (the scans of a build share the build's settings; the walk-up is played on its own flat floor).
+pub(super) fn slow_backs(s: &Settings, cap: f32) -> [f32; jump::SLOW_STEPS_MAX as usize + 1] {
+    thread_local! {
+        static BACKS: std::cell::RefCell<Vec<(u32, [f32; jump::SLOW_STEPS_MAX as usize + 1])>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    BACKS.with(|b| {
+        if let Some(&(_, backs)) = b.borrow().iter().find(|(c, _)| *c == cap.to_bits()) {
+            return backs;
+        }
+        let backs = std::array::from_fn(|k| {
+            crate::motion::flights::walk_up_length(s, crate::motion::keys::FORWARD, k as u32, cap).unwrap_or(f32::NAN)
+        });
+        b.borrow_mut().push((cap.to_bits(), backs));
+        backs
+    })
+}
+
+impl WalkGrid {
+    /// [press rest] Whether a press of `kind` `lead` m before `takeoff` along `way`, aimed by `aim`, rests on the take-off's own
+    /// floor before its run-up: a slow press ([`Kind::Slow`]) is pressed from rest, its walk-up `backs[steps]` m back along its
+    /// heading from its press point, and the client's body put there at the take-off's height comes to rest
+    /// ([`crate::motion::ClientBody::at_rest`]) within [`LAND_HEIGHT_M`] of it; a press with a run-up walked in (walk, sprint,
+    /// climb) has no rest and does. The body, not the grid's floors: on level_03 day 2's slope under the 2.13 m climb the rest of
+    /// slow 4 steps 0.2 m out, (8.76, -21.61), lies in a cell whose floor is 0.18 m under the take-off and 0.38 m across from one
+    /// at its height, while the body comes to rest there 0.29 m under it (rig_real_v3, the run-up's settle steps).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn rest_on_takeoff(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        takeoff: Vec3,
+        way: (f32, f32),
+        aim: Aim,
+        kind: Kind,
+        lead: f32,
+        backs: &[f32],
+    ) -> bool {
+        let Kind::Slow(steps) = kind else { return true };
+        let n = Neighbour { side: aim.side_m(), turn: aim.turn_rad(), ..jump::neighbourhood()[0] };
+        let at = jump::press_point(takeoff, way, lead, n);
+        let (c, sn) = (n.turn.cos(), n.turn.sin());
+        let heading = (way.0 * c - way.1 * sn, way.0 * sn + way.1 * c);
+        let back = backs.get(usize::from(steps)).copied().unwrap_or(f32::NAN);
+        let rest = Vec3::new(at.x - heading.0 * back, takeoff.y, at.z - heading.1 * back);
+        if !rest.is_finite() {
+            return false;
+        }
+        let yaw = crate::motion::yaw_of(heading);
+        // Each distinct rest settled once on a thread: keyed by the world, the take-off, the rest point and the yaw, bit for bit
+        // (the same answer as settling again; the settings are the world's build's).
+        let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
+        let key = (world.id(), bits(takeoff), bits(rest), yaw.to_bits());
+        if let Some(on) = REST_CACHE.with(|c| c.borrow().get(&key).copied()) {
+            press_choice::rest_hit();
+            return on;
+        }
+        let pass = crate::motion::Pass { world, settings: s };
+        let started = std::time::Instant::now();
+        let on = crate::motion::ClientBody::at_rest(&pass, rest, yaw).is_some_and(|b| (b.feet().y - takeoff.y).abs() <= LAND_HEIGHT_M);
+        press_choice::rest_settled(started.elapsed());
+        REST_CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.len() >= REST_CACHE_MAX {
+                c.clear();
+            }
+            c.insert(key, on);
+        });
+        on
+    }
 }
 
 /// [F1b] The share of a neighbourhood's landing bits.
@@ -1962,15 +2157,31 @@ impl MemoCodec for Kind {
 
 /// [incremental grids (a)] The scans' results: every field, the floors by their stable ids.
 impl MemoCodec for Scored {
-    const TAG: u32 = 0x5343_4f01;
+    const TAG: u32 = 0x5343_4f02;
     fn encode(&self, out: &mut Codec<'_>) {
         self.kind.encode(out);
         out.put_f32(self.lead);
         out.put_u32(u32::from(self.bits));
         out.put_u32(self.fast);
+        out.put_u32(match self.rest {
+            Rest::Unjudged => 0,
+            Rest::On => 1,
+            Rest::Off => 2,
+        });
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
-        Some(Scored { kind: Kind::decode(input)?, lead: input.f32()?, bits: u16::try_from(input.u32()?).ok()?, fast: input.u32()? })
+        Some(Scored {
+            kind: Kind::decode(input)?,
+            lead: input.f32()?,
+            bits: u16::try_from(input.u32()?).ok()?,
+            fast: input.u32()?,
+            rest: match input.u32()? {
+                0 => Rest::Unjudged,
+                1 => Rest::On,
+                2 => Rest::Off,
+                _ => return None,
+            },
+        })
     }
 }
 
@@ -2083,6 +2294,25 @@ mod tests {
     use super::*;
     use crate::grid::{Body, OffMeshLinks, STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
+
+    /// [press rest] The choice with the rules judged: the usable press in the middle of a run of three landing leads is taken
+    /// over the run's end with more landing neighbours (with the rules unjudged, the end, as before); a slow press resting off
+    /// the take-off's floor is passed over for one resting on it, and taken when it is the only one.
+    #[test]
+    fn a_press_is_chosen_resting_on_the_take_off_and_in_the_middle_of_its_run() {
+        let slow = |steps: u8, lead: f32| Takeoff::Slow { lead: PressLead::from_metres(lead), steps };
+        let cand = |kind: Kind, lead: f32, bits: u16, rest: Rest| (kind, lead, bits.count_ones() as u8, bits, rest);
+        // Leads 0.0, 0.1, 0.2 of slow 4: each usable, the last with its sides too.
+        let run = |rest: Rest| {
+            vec![cand(Kind::Slow(4), 0.0, 0b1_1001, rest), cand(Kind::Slow(4), 0.1, 0b0_1101, rest), cand(Kind::Slow(4), 0.2, 0b110_0111, rest)]
+        };
+        assert_eq!(finish_scored(0, &run(Rest::Unjudged)).press, slow(4, 0.2), "unjudged: the most neighbours, as before");
+        assert_eq!(finish_scored(0, &run(Rest::On)).press, slow(4, 0.1), "judged: the middle of the run");
+        let behind = vec![cand(Kind::Slow(4), 0.2, 0b110_0111, Rest::Off), cand(Kind::Slow(1), 0.3, 0b0_0111, Rest::On)];
+        assert_eq!(finish_scored(0, &behind).press, slow(1, 0.3), "the rest behind the step is passed over");
+        let only = vec![cand(Kind::Slow(4), 0.2, 0b110_0111, Rest::Off)];
+        assert_eq!(finish_scored(0, &only).press, slow(4, 0.2), "no other press: the link keeps it");
+    }
 
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
         tris.push(Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope });
@@ -2684,7 +2914,7 @@ mod tests {
             scored: kinds
                 .iter()
                 .enumerate()
-                .map(|(k, &kind)| Scored { kind, lead: 0.1 * k as f32, bits: 0b1_0101_0011_0001 >> k, fast: ((i + k) % kinds.len()) as u32 })
+                .map(|(k, &kind)| Scored { kind, lead: 0.1 * k as f32, bits: 0b1_0101_0011_0001 >> k, fast: ((i + k) % kinds.len()) as u32, rest: [Rest::Unjudged, Rest::On, Rest::Off][k % 3] })
                 .collect(),
         };
         let scan = PressScan { aim: Aim::new(2, -1).expect("an aim in range"), made: vec![onto(0), onto(1)], others: vec![onto(2)], flights: 4321, near: false, under: true, fast };
@@ -2740,7 +2970,7 @@ mod tests {
         // [incremental grids (a)] The scans: an aim each, the held ones scanned or not.
         let scan = |i: usize| PressScan {
             aim: aimed_aims()[i % aimed_aims().len()],
-            made: vec![OntoScan { to: (i * 3 % grid.len()) as NodeId, scored: vec![Scored { kind: Kind::Sprint, lead: 1.2, bits: 0b11 << (i % 12), fast: 0 }] }],
+            made: vec![OntoScan { to: (i * 3 % grid.len()) as NodeId, scored: vec![Scored { kind: Kind::Sprint, lead: 1.2, bits: 0b11 << (i % 12), fast: 0, rest: Rest::On }] }],
             others: Vec::new(),
             flights: i * 11,
             near: i.is_multiple_of(2),
