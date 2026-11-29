@@ -201,6 +201,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
 | `rust/patches/src/sun_shadow_cut.rs`, `src/sun_shadow_cut.toml`, `src/vostok/sun_cascades.rs`, `check_sun_shadow_cut_026g.py` | Patch 222: after a camera cut (the eye over 2 m from the frame before's: a respawn, the death camera, a spectator's switch) the sun's cached cascades are drawn again whole (`../docs/notes/renderer-026g.md` 4.5; School (v0.69)'s terrain_06 sunlit after a jump from the gym): a lohook after stage_shadow_direct::execute placed the cascades (`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own cache reset for that frame (+2Ch 1, its count +2Dh 101); rendering only; its check runs the step frame after frame in both exes (Unicorn; `tools/check sun-shadow-cut`) |
+| `rust/patches/src/effect_ready.rs`, `src/effect_ready.toml`, `src/vostok/material_effects.rs` | Patch 233: material_effects_instance_cook::on_effect_ready (0x1363C0) gives back the second array query_effects made for it (the variant masks, 0x136175), which it never freed: a lohook at its exit's join (`material_effects.effect_ready_end` 0x136F7C) frees it to the render's allocator as the game frees the first; about 30 000 blocks a match no longer kept in the render arena |
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
@@ -7336,6 +7337,26 @@ centimetres a frame; the cost is one frame's static casters drawn again after a 
 Rendering only: nothing a match computes. Checked with `check_sun_shadow_cut_026g.py` (Unicorn;
 `tools/check sun-shadow-cut`) and with captures: the gym's jump and the back-and-forth keep
 terrain_06 shaded with it, sunlit without it. Not run in a game.
+
+## The material effects cook's second array (patch 233, unreleased)
+
+`material_effects_instance_cook::query_effects` (0x135C20) makes two arrays with `new[]` from
+the render's allocator, the stage indices (0x136133) and the variant masks (0x136175), each the
+requests' count of u32 after an 8-byte header, and binds both into its callback
+`on_effect_ready` (0x1363C0, `ret 14h`: the arrays its third and fourth arguments; the only
+reference to it is query_effects' bind at 0x136296). The callback reads the masks by value
+(0x13651A) and at its one exit frees the indices (0x136F3C..0x136F72) and cook_data, never the
+masks. Every material effects instance a load makes leaves one block in the render arena for the
+rest of the game: in the owner's memory profiles the site 0x13617A holds 31 678, 62 590, 90 280
+... 248 405 blocks after matches 1, 2, 3 ... 9 (4.2 MiB in blocks of 16 to 40 bytes, spread
+through the arena; its largest hole is what a 4 MiB texture level needs, the 2026-11-08 crashes).
+
+Patch 233 hooks the exit's join (`material_effects.effect_ready_end` 0x136F7C, after the first
+array's free and its null skip at 0x136F49; `mov esi,[esp+38h]` / `cmp byte [esi+0Ch],0`,
+replayed) and frees the masks there with the game's free (`engine_free` 0x1539D0, the render's
+allocator [1F1D960h], the block 8 bytes before the array).
+
+Memory only: nothing drawn or computed changes.
 
 ## The IK solver's locator names without vsnprintf (patch 226, unreleased)
 
