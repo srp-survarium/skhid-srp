@@ -2324,6 +2324,7 @@ pub(super) fn own_trap_route_within(
     let field = bot.features.traps.field.clone();
     let reach = within.unwrap_or(field.reach().max(FIELD_M));
     if field.is_empty() || route_keeps_clear(&route_points(&route, feet, f32::MAX), field.discs(), feet, Some(route.end()), reach) {
+        bot.features.traps.refusing.retain(|r| !r.is_to(route.end()));
         return Some(route);
     }
     #[cfg(test)]
@@ -2387,14 +2388,172 @@ pub(super) fn own_trap_route_within(
             ),
         );
         bot.features.traps.taken_at_contact = Some(now);
+        bot.features.traps.refusing.retain(|r| !r.is_to(route.end()));
+        return Some(route);
+    }
+    let out = step_out(&field, feet, |to| tactics.clear_step_for(feet, to, now, bot.side, objective), &tactics.world.grid);
+    // [bot traps] (a) A way ending where no way may ever end, inside an own trap's inside floor ([`goal_in_disc`]): cut short
+    // where it is [`CUT_SHORT_M`] from the trap ([`cut_short`]), as near the goal as the rule lets a way end (a carrier puts its
+    // battery in from 2 m, `plays/collect.rs`), if the cut way keeps the clearance; else the goal itself is refused, for the plays
+    // (`Bot::no_way_to`, read by the commander's shut-goal test and the carrier's wait for a way home), so the play picks another
+    // stand or way instead of the same goal at every retry. A body inside a disc still steps out first.
+    if let Some((disc, at)) = goal_in_disc(field.discs(), route.end()) {
+        let end = route.end();
+        if let Some(cut) = cut_short(&route, field.discs(), &tactics.world.grid)
+            && route_keeps_clear(&route_points(&cut, feet, f32::MAX), field.discs(), feet, Some(cut.end()), reach)
+        {
+            let off = cut.end().distance_xz(disc);
+            own_trap_decision_note(
+                bot,
+                now,
+                format!(
+                    "a goal {at:.2} m from an own trap at ({:.1}, {:.1}, {:.1}): its way cut {:.2} m short, ending {off:.2} m from the trap, {:+.2} m over it",
+                    disc.x,
+                    disc.y,
+                    disc.z,
+                    route.length() - cut.length(),
+                    cut.end().y - disc.y
+                ),
+            );
+            bot.features.traps.refusing.retain(|r| !r.is_to(end));
+            return Some(cut);
+        }
+        own_trap_decision_note(
+            bot,
+            now,
+            format!(
+                "a goal {at:.2} m from an own trap at ({:.1}, {:.1}, {:.1}) (inside its floor {INSIDE_FLOOR_M:.2} m): refused as a goal",
+                disc.x, disc.y, disc.z
+            ),
+        );
+        bot.no_way_to.retain(|&(old, until)| now < until && old.distance_xz(end) > super::drive::REPLAN_MOVED_M);
+        bot.no_way_to.push((end, now + super::search::NO_WAY_KEEP_MS));
+        bot.features.traps.refusing.retain(|r| !r.is_to(end));
+        return out;
+    }
+    // [bot traps] (b) The same way refused for [`REFUSED_HOLD_MS`] with no step out (the body is outside every disc, or no step
+    // leads out): taken at the guard's contact when it keeps that reach, as the floor crossing above is. Its legs on a trap's floor
+    // then pass at least `FALLBACK_REACH_M` - `CLEAR_SLACK_M` = 0.85 m from the trap (`clearance_for` at that reach; a body
+    // already nearer keeps its own distance), past the contact 0.67 m ([`OWN_TRAP_CONTACT_M`]) and the foot's trigger 0.6 m
+    // ([`TRIGGER_M`]); the motor's guard ([`own_trap_guard`]) holds every tick's keys off the contact as on any fallback route.
+    let run = refused_run(&mut bot.features.traps.refusing, route.end(), now);
+    let held_ms = now.saturating_sub(run.since);
+    if within.is_none()
+        && out.is_none()
+        && held_ms >= REFUSED_HOLD_MS
+        && route_keeps_clear(&points, field.discs(), feet, Some(route.end()), FALLBACK_REACH_M)
+    {
+        let pass = field.discs().iter().map(|d| off_route_m(&points, *d)).fold(f32::INFINITY, f32::min);
+        own_trap_decision_note(
+            bot,
+            now,
+            format!(
+                "a way refused for {held_ms} ms taken at the guard's contact ({FALLBACK_REACH_M:.2} m): a route of {:.1} m passing an own trap {pass:.2} m off, no step out",
+                route.length()
+            ),
+        );
+        bot.features.traps.taken_at_contact = Some(now);
+        bot.features.traps.refusing.retain(|r| !r.is_to(route.end()));
         return Some(route);
     }
     own_trap_note(bot, now, format!("a route of {:.1} m refused: it passes an own trap nearer than {reach:.2} m", route.length()));
-    let out = step_out(&field, feet, |to| tactics.clear_step_for(feet, to, now, bot.side, objective), &tactics.world.grid);
     if out.is_some() {
         own_trap_note(bot, now, "a step out of an own trap's disc instead".to_string());
     }
     out
+}
+
+/// [bot traps] A way the route check keeps refusing: its end, its first refusal and its last ([`BotState::refusing`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RefusedWay {
+    pub end: Vec3,
+    pub since: u32,
+    pub last: u32,
+}
+
+impl RefusedWay {
+    /// Whether this run is of the way to `end`: its end within a replan's move (`drive::REPLAN_MOVED_M`) and on its floor.
+    fn is_to(&self, end: Vec3) -> bool {
+        self.end.distance_xz(end) <= super::drive::REPLAN_MOVED_M && (self.end.y - end.y).abs() < OTHER_FLOOR_M
+    }
+}
+
+/// [bot traps] A run of refusals not refused again for this long is over, milliseconds: six searches at the no-way retry
+/// (`search::NO_WAY_RETRY_MS`). Each goal keeps its own run: the bench's v117 batt-m7-s8 fix arm had a bot's two goals' ways
+/// refused in turns, 50 ms apart, every 0.55 s.
+const REFUSED_GONE_MS: u32 = 3_000;
+
+/// [bot traps] The most runs of refusals a bot keeps (the oldest goes first).
+const REFUSED_RUNS: usize = 4;
+
+/// [bot traps] The run of refusals of the way to `end` at `now` in `runs` (a new one when none is), the stale ones gone.
+fn refused_run(runs: &mut Vec<RefusedWay>, end: Vec3, now: u32) -> RefusedWay {
+    runs.retain(|r| now.saturating_sub(r.last) < REFUSED_GONE_MS);
+    if let Some(r) = runs.iter_mut().find(|r| r.is_to(end)) {
+        r.last = now;
+        return *r;
+    }
+    if runs.len() >= REFUSED_RUNS {
+        runs.remove(0);
+    }
+    let run = RefusedWay { end, since: now, last: now };
+    runs.push(run);
+    run
+}
+
+/// [bot traps] How long the route check refuses one way, with no step out, before it takes the way at the guard's contact when
+/// the way keeps that ([`FALLBACK_REACH_M`]), milliseconds: three searches at the no-way retry (`search::NO_WAY_RETRY_MS`, 500 ms).
+/// The bench's v117 batt-m7-s8 (a7e1f5ba6): a bot 2.99 m from the trap it had just put down, its every way out passing it 1.35 m
+/// off (the clearance 1.42 m), refused 100 times and stood 50 s.
+pub const REFUSED_HOLD_MS: u32 = 1_500;
+
+/// [bot traps] The own trap on `end`'s floor that a way to `end` can never end clear of: `end` nearer to it than [`INSIDE_FLOOR_M`],
+/// the least [`clearance_for`] asks of a goal at any reach from the guard's contact ([`FALLBACK_REACH_M`]) to the clearance. Its
+/// distance with it. The bench's v117 batt-m7-s7 (a7e1f5ba6): a carrier's way home ending 0.61 m from a team trap, inside its
+/// contact ([`OWN_TRAP_CONTACT_M`]), refused 150 times over 76 s.
+fn goal_in_disc(discs: &[Vec3], end: Vec3) -> Option<(Vec3, f32)> {
+    discs
+        .iter()
+        .filter(|d| (d.y - end.y).abs() < OTHER_FLOOR_M)
+        .map(|d| (*d, d.distance_xz(end)))
+        .filter(|&(_, at)| at < INSIDE_FLOOR_M)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// [bot traps] Where a way to a goal inside an own trap's inside floor is cut, metres from the trap: the inside floor
+/// [`INSIDE_FLOOR_M`] and the clearance test's slack ([`CLEAR_SLACK_M`]), so the cut end itself passes [`clearance_for`].
+pub const CUT_SHORT_M: f32 = INSIDE_FLOOR_M + CLEAR_SLACK_M;
+
+/// [bot traps] The most a way is cut short of its goal ([`cut_short`]), metres: a carrier puts its battery in from within its
+/// reach and 0.5 m (2.0 m, `plays/collect.rs` `reach_m`), so a cut end no farther than this from the goal still lets it.
+const CUT_MAX_M: f32 = 1.5;
+
+/// [bot traps] The step along a way [`cut_short`] walks back from its end, metres.
+const CUT_STEP_M: f32 = 0.05;
+
+/// [bot traps] `route` cut at its last point within [`CUT_MAX_M`] of its end that is [`CUT_SHORT_M`] or more from every own
+/// trap of `discs` on that point's floor and where it may end ([`super::path::Route::cut_at`]: one of its waypoints, or a point
+/// of a flat leg on a floor of its height); none when there is none. The bench's v117 batt-m7-s7 fix arm: the way home's last
+/// leg a drop of 1.73 m onto the trap's floor, where a cut inside the leg ended in the air.
+fn cut_short(route: &super::path::Route, discs: &[Vec3], grid: &WalkGrid) -> Option<super::path::Route> {
+    let length = route.length();
+    let clear = |p: Vec3| discs.iter().all(|d| (d.y - p.y).abs() >= OTHER_FLOOR_M || d.distance_xz(p) >= CUT_SHORT_M);
+    let mut along = Vec::with_capacity(route.points().len());
+    let mut s = 0.0;
+    for (k, point) in route.points().iter().enumerate() {
+        if k > 0 {
+            s += route.points()[k - 1].at.distance_xz(point.at);
+        }
+        along.push(s);
+    }
+    let samples = (1..=(CUT_MAX_M / CUT_STEP_M) as usize).map(|k| length - k as f32 * CUT_STEP_M);
+    let mut at: Vec<f32> = samples.chain(along.into_iter().filter(|&a| a < length && a >= length - CUT_MAX_M)).filter(|&s| s > 0.0).collect();
+    at.sort_by(|a, b| b.total_cmp(a));
+    at.into_iter().filter(|&s| clear(route.point_at(s))).find_map(|s| {
+        let p = route.point_at(s);
+        let node = grid.locate(p, 1.5).filter(|&n| (grid.position(n).y - p.y).abs() < super::path::CUT_FLAT_M);
+        route.cut_at(s, node)
+    })
 }
 
 /// The ways a step out of a disc tries, degrees off straight away from the trap, in order.
@@ -2702,6 +2861,13 @@ pub(super) fn own_trap_note(bot: &mut Bot, now: u32, what: String) {
     bot.features.traps.notes.push((now, format!("{}own trap: {what}", tally::PREFIX)));
 }
 
+/// [bot traps] [`own_trap_note`] for a decision the trace must always show (a goal refused in a disc, a held refusal taken at the
+/// contact): never held back by the note a second; it starts that second's hold for the others.
+fn own_trap_decision_note(bot: &mut Bot, now: u32, what: String) {
+    bot.features.traps.own_trap_noted = None;
+    own_trap_note(bot, now, what);
+}
+
 /// [#2081 FIX 2] The bench's feet off the route within 3 m of a standing own trap, by mover, at the thinks.
 #[cfg(test)]
 pub mod tight {
@@ -2744,7 +2910,7 @@ pub mod tight {
 pub mod own_trap_counts {
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    pub const NAMES: [&str; 13] = [
+    pub const NAMES: [&str; 15] = [
         "route refused",
         "route dropped",
         "side step refused",
@@ -2758,6 +2924,8 @@ pub mod own_trap_counts {
         "held ticks on a fallback",
         "fallback holds waited",
         "tight ticks",
+        "goals in a disc (cut or refused)",
+        "held refusals taken at contact",
     ];
     pub const GUARDED_ON_FALLBACK: usize = 9;
     pub const HELD_ON_FALLBACK: usize = 10;
@@ -2766,14 +2934,18 @@ pub mod own_trap_counts {
     /// [`NAMES`]' indices counted by [`bump`] rather than by a note.
     pub const NOTICED_ROUTE_DROPPED: usize = 6;
     pub const HELD_WITHOUT_ROUTE: usize = 7;
-    static COUNTS: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
+    static COUNTS: [AtomicU64; 15] = [const { AtomicU64::new(0) }; 15];
 
     pub fn bump(k: usize) {
         COUNTS[k].fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn count(what: &str) {
-        let k = if what.starts_with("a route of") {
+        let k = if what.starts_with("a goal") {
+            13
+        } else if what.starts_with("a way refused") {
+            14
+        } else if what.starts_with("a route of") {
             0
         } else if what.starts_with("the route ahead") {
             1
@@ -4447,6 +4619,9 @@ pub struct BotState {
     /// [bot traps] When the route check last took a search's route at the guard's contact ([`own_trap_route_within`]): the route set
     /// next is marked as the fallback's (`Bot::set_route` takes it, set or not).
     pub taken_at_contact: Option<u32>,
+    /// [bot traps] The ways the route check has been refusing ([`own_trap_route_within`]), one run for each goal's way
+    /// ([`refused_run`]): a run ends when its way is kept or taken, or is not refused for [`REFUSED_GONE_MS`].
+    pub refusing: Vec<RefusedWay>,
     /// [#2081 v6 measure] The bench's: the look in hand ([`placing`]).
     #[cfg(test)]
     pub look_ctx: Option<placing::Ctx>,
@@ -5491,6 +5666,114 @@ mod tests {
         bot.features.traps.fallback = None;
         assert!(own_trap_route(&mut bot, feet, Some(route(0.0)), 2_000, &s.tactics, false).is_none(), "on the trap's floor: refused");
         assert_eq!(bot.features.traps.taken_at_contact, None);
+    }
+
+    /// The scenario of the two lockout tests: a team trap at (20, 0, 20) at the clearance, a bot, and a two-point way on the
+    /// trap's floor.
+    fn lockout_scenario() -> (Scenario, Bot, Vec3) {
+        use crate::v026g::bots::trap_know::TrapList;
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        let trap = Vec3::new(20.0, 0.0, 20.0);
+        s.bot(0, 0, Vec3::new(26.0, 0.0, 14.0));
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let keep = tuning.traps.keep_off.expect("keep_off is on by default");
+        let mut list = TrapList::default();
+        list.promise(0, trap, 500);
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.features.traps.field = Arc::new(TrapField::of_ringed_within(&list, &s.tactics.world.grid, 0.0, keep.hard_m));
+        (s, bot, trap)
+    }
+
+    fn straight_way(from: Vec3, to: Vec3) -> crate::v026g::bots::path::Route {
+        use crate::v026g::bots::path::{Route, Waypoint};
+        Route::new(vec![Waypoint { at: from, node: 0, jump: None, low: false }, Waypoint { at: to, node: 0, jump: None, low: false }])
+    }
+
+    /// [bot traps] (a) A way home ending 0.61 m from a team trap (the bench's v117 batt-m7-s7, refused 150 times over 76 s): no way
+    /// may end there at any reach, so it is cut short where it is [`CUT_SHORT_M`] from the trap, and kept; a way whose last
+    /// [`CUT_MAX_M`] all runs inside that is refused, and its goal with it for the plays (`no_way_to`), with a note.
+    #[test]
+    fn a_goal_inside_an_own_traps_floor_is_cut_short_or_refused_as_a_goal() {
+        use crate::v026g::bots::path::{Route, Waypoint};
+        let (s, mut bot, trap) = lockout_scenario();
+        let feet = Vec3::new(24.0, 0.0, 20.0);
+        let end = trap + Vec3::new(0.61, 0.0, 0.0);
+        assert_eq!(goal_in_disc(bot.features.traps.field.discs(), end).map(|(d, _)| d), Some(trap));
+        assert_eq!(goal_in_disc(bot.features.traps.field.discs(), trap + Vec3::new(0.9, 0.0, 0.0)), None, "past the inside floor: a goal");
+        assert_eq!(goal_in_disc(bot.features.traps.field.discs(), end + Vec3::new(0.0, 1.2, 0.0)), None, "on another floor: a goal");
+        let way = straight_way(feet, end);
+        let cut = own_trap_route(&mut bot, feet, Some(way.clone()), 1_000, &s.tactics, false).expect("cut short");
+        let off = cut.end().distance_xz(trap);
+        assert!((CUT_SHORT_M..CUT_SHORT_M + CUT_STEP_M + 0.01).contains(&off), "ends {off} m from the trap");
+        assert!(off > OWN_TRAP_CONTACT_M && OWN_TRAP_CONTACT_M > TRIGGER_M);
+        assert!((way.length() - cut.length() - (off - 0.61)).abs() < 0.01, "cut along the way: {} of {}", cut.length(), way.length());
+        assert!(off_route_m(&route_points(&cut, feet, f32::MAX), trap) >= INSIDE_FLOOR_M);
+        assert!(bot.no_way_to.is_empty(), "a cut way refuses no goal");
+        assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("its way cut")), "{:?}", bot.features.traps.notes);
+        // A last leg that drops 1.73 m onto the trap's floor (the fix arm's batt-m7-s7): never cut inside the drop (in the air);
+        // cut at the waypoint on top of it.
+        let (s, mut bot, _) = lockout_scenario();
+        let point = |x: f32, y: f32, z: f32| Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false };
+        let top = Vec3::new(20.5, 1.73, 20.9);
+        let drop = Route::new(vec![point(26.0, 1.73, 21.0), point(top.x, top.y, top.z), point(20.5, 0.0, 20.6)]);
+        let feet = Vec3::new(26.0, 1.73, 21.0);
+        let cut = own_trap_route(&mut bot, feet, Some(drop), 1_000, &s.tactics, false).expect("cut at the drop's top");
+        assert!(cut.end().distance_xz(top) < 0.01 && (cut.end().y - top.y).abs() < 0.01, "ends at {:?}", cut.end());
+        // Its last 1.5 m all within 0.9 m of the trap: no cut, the goal refused.
+        let (s, mut bot, trap) = lockout_scenario();
+        let feet = Vec3::new(26.0, 0.0, 20.0);
+        let point = |x: f32, z: f32| Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
+        let hook = Route::new(vec![point(26.0, 20.0), point(20.85, 19.55), point(19.9, 19.2), point(19.3, 19.8), point(19.6, 20.5)]);
+        let end = hook.end();
+        assert!(own_trap_route(&mut bot, feet, Some(hook), 1_000, &s.tactics, false).is_none());
+        assert!(bot.no_way_to.iter().any(|&(g, until)| g.distance_xz(end) < 0.01 && until == 1_000 + super::super::search::NO_WAY_KEEP_MS), "{:?}", bot.no_way_to);
+        assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("refused as a goal")), "{:?}", bot.features.traps.notes);
+        assert_eq!(bot.features.traps.taken_at_contact, None);
+        let _ = trap;
+    }
+
+    /// [bot traps] (b) A way on the trap's floor passing it 1.35 m off (the clearance 1.42 m), from 6 m away (the bench's v117
+    /// batt-m7-s8: refused 100 times, the bot stood 50 s): refused until its run reaches [`REFUSED_HOLD_MS`], another goal's way
+    /// refused in turns with it and a kept way to a third goal between (the fix arm's batt-m7-s8: two goals' ways in turns),
+    /// then taken at the guard's contact and marked as the fallback's; a way passing 0.70 m off is never taken; a run not
+    /// refused for [`REFUSED_GONE_MS`] starts again.
+    #[test]
+    fn a_way_refused_past_the_hold_is_taken_at_the_contact_only_when_it_keeps_it() {
+        let (s, mut bot, trap) = lockout_scenario();
+        let feet = Vec3::new(trap.x + 1.35, 0.0, 14.0);
+        let goal = Vec3::new(trap.x + 1.35, 0.0, 28.0);
+        let way = straight_way(feet, goal);
+        let turn = straight_way(feet, Vec3::new(trap.x + 1.35, 0.0, 40.0));
+        let kept = straight_way(feet, Vec3::new(trap.x + 8.0, 0.0, 14.0));
+        assert!(own_trap_route(&mut bot, feet, Some(way.clone()), 1_000, &s.tactics, false).is_none(), "refused at first");
+        assert!(own_trap_route(&mut bot, feet, Some(turn.clone()), 1_050, &s.tactics, false).is_none(), "the other goal's way");
+        assert!(own_trap_route(&mut bot, feet, Some(kept), 1_100, &s.tactics, false).is_some(), "a way clear of the trap is kept");
+        assert!(own_trap_route(&mut bot, feet, Some(way.clone()), 2_000, &s.tactics, false).is_none(), "held 1.0 s: refused");
+        assert!(own_trap_route(&mut bot, feet, Some(turn), 2_050, &s.tactics, false).is_none());
+        let run = |bot: &Bot, end: Vec3| bot.features.traps.refusing.iter().find(|r| r.is_to(end)).map(|r| r.since);
+        assert_eq!(run(&bot, goal), Some(1_000), "{:?}", bot.features.traps.refusing);
+        let taken = own_trap_route(&mut bot, feet, Some(way.clone()), 1_000 + REFUSED_HOLD_MS, &s.tactics, false).expect("taken after the hold");
+        assert_eq!(bot.features.traps.taken_at_contact, Some(1_000 + REFUSED_HOLD_MS));
+        assert_eq!(run(&bot, goal), None, "its run ends");
+        assert_eq!(bot.features.traps.refusing.len(), 1, "the other goal's run stays");
+        assert!(off_route_m(&route_points(&taken, feet, f32::MAX), trap) >= FALLBACK_REACH_M - CLEAR_SLACK_M);
+        assert!(off_route_m(&route_points(&taken, feet, f32::MAX), trap) > OWN_TRAP_CONTACT_M && OWN_TRAP_CONTACT_M > TRIGGER_M);
+        assert!(bot.features.traps.notes.iter().any(|n| n.1.contains("taken at the guard's contact") && n.1.starts_with(&format!("{}own trap: a way refused", tally::PREFIX))), "{:?}", bot.features.traps.notes);
+        bot.set_route(Some((taken, Vec3::new(trap.x + 1.35, 0.0, 28.0))), 1_000 + REFUSED_HOLD_MS);
+        assert!(on_fallback(&bot), "held as the fallback's");
+        // Nearer than the contact's reach: never taken, however long refused.
+        let (s, mut bot, trap) = lockout_scenario();
+        let feet = Vec3::new(trap.x + 0.7, 0.0, 14.0);
+        let near = straight_way(feet, Vec3::new(trap.x + 0.7, 0.0, 28.0));
+        for t in [1_000, 2_000, 3_000, 9_000] {
+            assert!(own_trap_route(&mut bot, feet, Some(near.clone()), t, &s.tactics, false).is_none(), "0.70 m off at {t}: refused");
+        }
+        assert_eq!(bot.features.traps.taken_at_contact, None);
+        assert_eq!(
+            bot.features.traps.refusing.iter().map(|r| r.since).collect::<Vec<_>>(),
+            vec![9_000],
+            "refused 6 s apart: a new run"
+        );
     }
 
     /// [#2081] A body standing 0.70 m from its own trap (nearer than the inside floor, 0.85 m) always finds a way out: the search

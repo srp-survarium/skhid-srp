@@ -42,6 +42,10 @@ pub const OFF_ROUTE_HEIGHT_M: f32 = 1.5;
 pub const OFF_WALK_BELOW_M: f32 = 0.9;
 /// A door gate ([`Route::gate_within`]) is reached when the body is within this many metres of it along the route.
 pub const GATE_REACHED_M: f32 = 0.25;
+/// [bot traps] A leg whose ends differ less than this in height counts as flat: [`Route::cut_at`] may end a route inside it.
+/// A chosen bound, well under the walker's step-up (`mapdata::grid::STEP_UP_M`), so a point inside such a leg stays near its
+/// floors' height; a climb, a drop or a ramp steeper than that is cut only at a waypoint.
+pub const CUT_FLAT_M: f32 = 0.3;
 
 /// A body above its route's floor by more than [`OFF_ROUTE_HEIGHT_M`] is
 /// still on it if the route was that high within this far back along it
@@ -2908,6 +2912,40 @@ impl Route {
         self.floors.retain(|&(along, _)| along <= end_m + 1e-4);
         self.unverified.retain(|leg| leg.to < keep);
         self.segment = self.segment.min(keep.saturating_sub(1));
+    }
+
+    /// [bot traps] This route cut at `s` metres along it. At one of its waypoints it ends there. Inside a leg it ends at its
+    /// point there on the floor `node` (none: no floor there), only on a leg between two waypoints within [`CUT_FLAT_M`] in height that no jump
+    /// reaches (a climb, a drop or a jump's leg would end in the air). None past its end, at its start or on such a leg. The
+    /// corners before `s`, their floors and the leg up to `s` are kept.
+    pub fn cut_at(&self, s: f32, node: Option<NodeId>) -> Option<Route> {
+        if s <= 0.0 || s >= self.length() {
+            return None;
+        }
+        if let Some(i) = self.along.iter().position(|&a| (a - s).abs() < 1e-4) {
+            let mut cut = self.clone();
+            cut.cut_before(i);
+            return Some(cut);
+        }
+        let keep = self.along.partition_point(|&a| a < s).max(1);
+        let next = *self.points.get(keep)?;
+        if next.jump.is_some() || (next.at.y - self.points[keep - 1].at.y).abs() >= CUT_FLAT_M {
+            return None;
+        }
+        let node = node?;
+        let at = self.point_at(s);
+        let mut cut = self.clone();
+        cut.points.truncate(keep);
+        cut.along.truncate(keep);
+        cut.floors.retain(|&(along, _)| along <= s + 1e-4);
+        cut.points.push(Waypoint { at, node, jump: None, low: next.low });
+        cut.along.push(s);
+        if cut.floors.last().is_none_or(|&(along, _)| along < s) {
+            cut.floors.push((s, at.y));
+        }
+        cut.unverified.retain(|leg| leg.to <= keep);
+        cut.segment = cut.segment.min(keep - 1);
+        Some(cut)
     }
 
     /// [pull unknown] Tests the unverified legs the body is on or is to walk next ([`VERIFY_LEGS_AHEAD`]) by `verdict`
