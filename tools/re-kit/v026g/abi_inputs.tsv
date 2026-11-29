@@ -6872,6 +6872,8 @@ va	name	location	role	basis
 0x00220a00	survarium::lobby_menu::update_ui	entry ESP+4	the time since its last frame, ms (the caller 0x21D65D: the game time less the last, fild at 0x220A06)	observed
 0x001b1840	vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]	EAX	a render_surface_instance of the list being sorted (its +38h render surface, whose material effects 0x158870 reads)	observed
 0x001b1840	vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]	entry ESP+4	a pointer to a byte: 1 for the G-buffer list (scene view +84ACh, 0x1B1D2E), which keeps the skinned; 0 for the moved models' list (+494h, 0x1B1D90), which keeps the rest	observed
+0x0034d7d0	vostok::render::vertex_input_type_index [descriptive]	EAX	a render surface's vertex key (+48h; render_models 0x1B1921, is_not_motion_vector_surface 0x1B1863)	observed
+0x003cd480	vostok::render::options::motion_blur_scale [descriptive]	EAX	the render options ([2260498h]; stage_postprocess::execute 0x1B2FE6)	observed
 0x000396c0	vostok::collision::loose_oct_tree::unmove_all	ECX	the tree (vtable 0x9DE254, slot +34h)	observed
 0x002d2180	survarium::game_world_core::process_events	entry ESP+4	the core (pushed to each entry and leave, 0x2D21A6 / 0x2D21BD)	observed
 0x002d2180	survarium::game_world_core::process_events	entry ESP+8	the tick's roster records, 20 x 14h (byte +0: bit 0 an entry, bit 1 a leave), the time at +1BCh; its stack slot then holds the place counter in its low byte alone (mov [esp+1Ch],bl 0x2D218B), and the whole dword is pushed as the place (0x2D2194): the upper three bytes are this pointer's	observed
