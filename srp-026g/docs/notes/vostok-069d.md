@@ -65,12 +65,13 @@ integer `decal_width`/`decal_height` (2) had stayed: the resupply cases' bullet 
 projected down the case's sides and onto the crates beside it. 6 decals in each mode; only the
 two projects change against @3.
 
-## @8 (2026-11-29): the one 0.69d pipeline
+## @9 (2026-11-29): the one 0.69d pipeline
 
 The owner, 2026-11-29: one pipeline for the 0.69d maps ("we rebuild and fix" Rudnya and Vostok).
-@8 is built from resource-porter `port/069d` (50b75fb, `release/pack-sources.tsv`) with the same
+@9 is built from resource-porter `port/069d` (aba015f, `release/pack-sources.tsv`) with the same
 manifest and inputs as @6, nothing tuned for Vostok; @7 is another build's test folder in
-`private/content-packs`, never listed, so it is skipped. What differs from @6, each by its rule:
+`private/content-packs` and 8 the AO test folder's number, neither listed, so they are skipped
+(@8, built from 50b75fb, was never listed; @9 differs from it only by the AO row below). What differs from @6, each by its rule:
 
 | files | rule (resource-porter) |
 |---|---|
@@ -81,14 +82,20 @@ manifest and inputs as @6, nothing tuned for Vostok; @7 is another build's test 
 | 2 grass materials (no translucency) and the grass layers' scales | #115 ded2a34: grass as large as 0.69d draws it, without 0.26g's unshadowed translucency |
 | the projects' `bloom_intensity` 1 -> 0.05 and `god_rays_intensity` 0.65 -> 0 | #118 a8aea09, 32e8105 |
 | `color_grading/day.dds` | #118/#120 a32d27d: 0.69d's white balance (6500 K, tint -0.09); and the exposure key for its white-clipped curve (a = d = 1.4), 0.3102 (was 0.1232: #113 84cc9b9's white at 0.96 of the top and #118 ab595bd's key whose texture draws 0.69d's grey nearest; three-maps-021-lighting@23's 33003 row) |
-| 125 textures (250 files, 144.6 MiB) gone; 110 materials name `v069d_rudnya/...` for them | #126: a texture rudnya-069d@12 ships byte for byte with the same options is drawn from its file; the pack `requires` rudnya-069d |
+| the projects' `ao_radius` 1.25 -> 0.5 | #127 5cdbbbd: 0.26g's ambient occlusion at the darkening 0.69d's draws (`ao_saturation` 1, `ao_radius` 0.5, not the template's) |
+| 125 textures (250 files, 144.6 MiB) gone; 110 materials name `v069d_rudnya/...` for them | #126: a texture rudnya-069d@13 ships byte for byte with the same options is drawn from its file; the pack `requires` rudnya-069d |
 
 Not changed on Vostok: 0.26's terrain effect and the second-layer normal map (#117, #113: no such
 material) and the donor water (#116: `water/water_l04_shallow` stays 0.26's material of that
 name). 361 MB of files (516).
 
-The breakable lamps (`breakable-lamps-vostok-v069-1.json`) bind render visuals by index, which the
-unmerged clusters move: generated again by `scripts/breakable-lamps/make_edits.py` over @8's projects.
+The breakable lamps (`breakable-lamps-vostok-v069-1.json`), and on Rudnya the skeleton's cap and
+the kitchen things (`skeleton-cap-1.json`, `kitchen-ware-1.json`), bind render visuals by index,
+which the unmerged clusters move. Their indices are rebound visual by visual: each bound index of
+the final projects a build of main makes (rudnya-069d@11, vostok-069d@6) names a visual (its model,
+position, rotation and scale), found exactly once in this build's final projects, whose index it
+takes (22 indices on Vostok; 36 and 78 on Rudnya); nothing else of a row changes, and
+build-content's lamp check passes.
 
 ## What 0.69d changed against 0.26g's Vostok
 
