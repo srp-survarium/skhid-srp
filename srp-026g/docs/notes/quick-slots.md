@@ -399,7 +399,9 @@ player sets his own with the slider), and no default hold pairs (every hold star
     the stock rows' alone.
   - An action with no key of its own that is a key's hold is not "unbound" (the owner, 2026-11-29:
     "unbound is actually bound to hold"; "maybe UI can somehow grey out item 6 considering (hold)
-    was used"): its own row of the window is dimmed (a press still asks for its key); a text's
+    was used", then of the row dimmed with its box empty "it looks like it is unbound"): its own
+    key box in the window says "Hold G" in the hold rows' dimmer ink (a press still asks for its
+    key, which then shows as any key); a text's
     key name for it (the lobby's quick place badges, `{QUICK_USE_n}`) reads "Hold G"
     (`st_srp_key_hold`), and so does the match hud's quick cell (first built as the hold's key
     alone; the owner: "it shows both as G, one should be hold G"), whose key field grows from its

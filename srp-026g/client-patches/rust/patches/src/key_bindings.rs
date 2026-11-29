@@ -25,8 +25,9 @@
 //! while the window waits for that hold's key, `R<TAB>code` for a key just
 //! refused, `C<TAB>action<TAB>code<TAB>other action` for a key that is another
 //! hold's (the window asks before it moves it), and `T<TAB>hold<TAB>text`,
-//! `T<TAB>move<TAB>text`: the hold rows' mark and that question, in the
-//! running language. `hold_keys::on_call` takes the calls about them.
+//! `T<TAB>move<TAB>text`, `T<TAB>key<TAB>text`: the hold rows' mark, that
+//! question and what an action bound by a hold alone is called ("Hold %s"),
+//! in the running language. `hold_keys::on_call` takes the calls about them.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -42,9 +43,11 @@ pub const UNBIND_KEY: &CStr = c"srp_unbind_key";
 /// The answer's room: 135 keys, 62 rows and 28 holds take some 5 KiB.
 const ROOM: usize = 0x2000;
 
-/// The hold rows' mark ("(hold)") and the question before a key is moved
-/// from another hold (its `%s` that hold's action).
-const HOLD_TEXTS: [(&[u8], &CStr); 2] = [(b"hold", c"st_srp_hold_row"), (b"move", c"st_srp_hold_move")];
+/// The hold rows' mark ("(hold)"), the question before a key is moved from
+/// another hold (its `%s` that hold's action) and what an action bound by a
+/// hold alone is called ("Hold %s", its `%s` the key).
+const HOLD_TEXTS: [(&[u8], &CStr); 3] =
+    [(b"hold", c"st_srp_hold_row"), (b"move", c"st_srp_hold_move"), (b"key", c"st_srp_key_hold")];
 
 /// Answers a call of the Bindings window's; whether it was one.
 pub fn on_call(call: &OptionsCall<'_>, method: &CStr) -> bool {

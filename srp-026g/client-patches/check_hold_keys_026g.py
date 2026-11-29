@@ -320,10 +320,10 @@ def main():
     table = ours.callback("srp_keys")
     report(table is not None and [(int(action), tap) for action, _, tap in table["H"]]
            == [(action, "0" if action == USE else "1") for action in HOLDS] and named(table) == {}
-           and table["T"] == [["hold", "st_srp_hold_row"], ["move", "st_srp_hold_move"]]
+           and table["T"] == [["hold", "st_srp_hold_row"], ["move", "st_srp_hold_move"], ["key", "st_srp_key_hold"]]
            and not table["W"] and not table["R"] and not table["C"],
            f"srp_keys: the {len(HOLDS)} holds, none bound (each a press a hold key can have as its own action, but "
-           "use), the two texts, no wait")
+           "use), the three texts, no wait")
     table = ours.callback("srp_bind_hold", f"{QUICK_4} {k3}")
     report(named(table) == {QUICK_4: "k3"} and ours.saves == 1 and not table["R"] and not table["C"],
            f"srp_bind_hold quick_use_4 on 3 (its own action quick_use_1, a press): bound, user.cfg saved once "

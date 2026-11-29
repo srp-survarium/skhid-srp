@@ -62,8 +62,9 @@ package
     // second press of the waiting row takes its key (srp_unbind_hold), Esc ends the wait. A key that is
     // another hold's is asked about first (the table's C line, the menu's own question box) and moved on
     // a yes (srp_move_hold). A key shows its hold's action under its own, past a dashed line. A row with
-    // no key of its own whose hold has one is drawn dimmed (the owner, 2026-11-29: "grey out item 6
-    // considering (hold) was used"): bound by its hold, not unbound; a press still asks for its key. A hold is
+    // no key of its own whose hold has one names that key in its own key box, in the hold rows' dimmer ink
+    // ("Hold G", the table's T line "key"; the owner, 2026-11-29, of the box left empty and the row
+    // dimmed: "it looks like it is unbound"): bound by its hold; a press still asks for its key. A hold is
     // set at once and kept in user.cfg by the exe: Apply and Cancel are the stock rows' alone.
     public class SrpKeysWindow extends Sprite
     {
@@ -141,8 +142,6 @@ package
         private static const HOLD_INK:uint = 0x9FA6AC;
         private static const HOLD_INDENT:Number = 10;
         private static const REFUSED:uint = 0xD0453A;
-        // A row with no key of its own whose hold has one: dimmed, as a key the binder does not name.
-        private static const HELD_ONLY:Number = 0.45;
 
         // The tab's button that opens the window.
         public var button:SetingsButton;
@@ -169,6 +168,8 @@ package
         private var refusedKey:String = "";
         private var holdMark:String = "";
         private var moveQuestion:String = "";
+        // What an action bound by a hold alone is called ("Hold %s", its %s the key's text).
+        private var keyHold:String = "";
         // The parts: the dimmed screen, the board (frame, title, close button), its body (keyboard, mouse, chips,
         // lists), each key's view {name, sprite, kinds} and each row's {row, sprite, kind}.
         private var backdrop:Sprite;
@@ -354,6 +355,10 @@ package
                     else if (fields[1] == "move")
                     {
                         moveQuestion = fields[2];
+                    }
+                    else if (fields[1] == "key")
+                    {
+                        keyHold = fields[2];
                     }
                 }
             }
@@ -548,6 +553,22 @@ package
             return true;
         }
 
+        // What the key box of `row` says of its hold: "Hold <key>" for a row with no key of its own whose hold
+        // has one, "" for any other.
+        private function heldBy(row:Object):String
+        {
+            if (row.hold || (row.key != null && row.key != ""))
+            {
+                return "";
+            }
+            var key:Object = binder[holdKeys[row.action_id]];
+            if (key == null)
+            {
+                return "";
+            }
+            return keyHold != "" ? keyHold.replace("%s", String(key.text)) : String(key.text) + " " + holdMark;
+        }
+
         // The columns for the sections at most `tall` high: each column's pieces, a heading ({section, top}; none at
         // a column's top where its rows go on) or a run of rows ({section, top, rows}).
         private static function flow(sections:Array, tall:Number):Array
@@ -619,6 +640,16 @@ package
             {
                 probe.text = String(key.text);
                 keyBox = Math.max(keyBox, Math.ceil(probe.textWidth) + 12);
+            }
+            // (and as wide as "Hold <key>" in the box of a row bound by its hold alone)
+            for each (var shown:Object in shownRows())
+            {
+                var hold:String = heldBy(shown);
+                if (hold != "")
+                {
+                    probe.text = hold;
+                    keyBox = Math.max(keyBox, Math.ceil(probe.textWidth) + 12);
+                }
             }
             var columns:Array = listColumns(parts, Math.max(1, Math.floor((width + LIST_GAP) / (LIST_COLUMN + keyBox - KEY_BOX + LIST_GAP))));
             var tallest:Number = 0;
@@ -1028,7 +1059,7 @@ package
             }
             for each (var view:Object in rowViews)
             {
-                view.sprite.alpha = kind == -1 || view.kind == kind ? view.strength : FADED;
+                view.sprite.alpha = kind == -1 || view.kind == kind ? 1 : FADED;
             }
             for (var k:int = 0; k < chips.numChildren; k++)
             {
@@ -1086,26 +1117,23 @@ package
             sprite.mouseChildren = false;
             sprite.x = Math.round(x);
             sprite.y = Math.round(y);
-            // (its own row dimmed while the action has no key of its own and its hold has one)
-            var heldOnly:Boolean = !row.hold && (row.key == null || row.key == "") && holdKeys[row.action_id] != null
-                && holdKeys[row.action_id] != "";
-            var view:Object = {row: row, sprite: sprite, kind: kindOf(row.action_id), width: width,
-                strength: heldOnly ? HELD_ONLY : 1};
-            sprite.alpha = view.strength;
+            var view:Object = {row: row, sprite: sprite, kind: kindOf(row.action_id), width: width};
+            // (a row bound by its hold alone: "Hold <key>" in its own box, dimmer than a key of its own)
+            var held:String = heldBy(row);
             var field:TextField = text(12, row.hold ? HOLD_INK : INK, true);
             field.text = label(row);
             field.x = row.hold ? HOLD_INDENT : 0;
             field.y = Math.round((LIST_ROW - field.height) / 2);
             fitLine(field, width - keyBox - 8 - field.x);
             sprite.addChild(field);
-            var keyField:TextField = text(KEY_FONT, 0xFFFFFF, true);
+            var keyField:TextField = text(KEY_FONT, held != "" ? HOLD_INK : 0xFFFFFF, true);
             keyField.autoSize = TextFieldAutoSize.NONE;
             keyField.width = keyBox - 4;
             keyField.height = LIST_ROW - 4;
             var centred:TextFormat = keyField.defaultTextFormat;
             centred.align = TextFormatAlign.CENTER;
             keyField.defaultTextFormat = centred;
-            keyField.text = row.key != null ? String(row.key) : "";
+            keyField.text = held != "" ? held : row.key != null ? String(row.key) : "";
             keyField.x = width - keyBox + 2;
             keyField.y = 1;
             sprite.addChild(keyField);
