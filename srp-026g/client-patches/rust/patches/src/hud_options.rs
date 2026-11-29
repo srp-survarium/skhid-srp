@@ -8,7 +8,8 @@
 //!
 //! - on_configs_loaded before user.cfg (`configs.start`, after patch 79):
 //!   the console variables `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`
-//!   and `srp_dxvk`, saved in user.cfg, off by default, the hit marker list's
+//!   and `srp_dxvk`, and the Gameplay tab's `srp_tank_autostart` (patch 252 reads
+//!   it), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
 //!   and the Vulkan options' `srp_dxvk_frame_limit`, `srp_dxvk_low_latency`,
 //!   `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
@@ -105,7 +106,7 @@ impl Setting {
         Setting { name, label, value: ConsoleBool::with(default) }
     }
 
-    fn on(&self, thread: &Thread) -> bool {
+    pub fn on(&self, thread: &Thread) -> bool {
         self.value.get(thread)
     }
 
@@ -137,6 +138,9 @@ pub static MAP_NAMES: Setting = Setting::new(c"srp_map_names", c"st_srp_map_name
 /// The crosshair list's third choice, "Hidden crosshair" (Dynamic and Static
 /// are the stock static crosshair setting's two states).
 pub static HIDE_CROSSHAIR: Setting = Setting::new(c"srp_hide_crosshair", c"st_srp_crosshair_hidden");
+/// The Gameplay tab's "Start oxygen tank on respawn": the oxygen tank switched on at each spawn (patch 252,
+/// tank_autostart.rs: the player's own game presses its key).
+pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_srp_tank_autostart_option");
 
 /// The Graphics tab's Renderer list, on Vulkan/DXVK: the next process start
 /// reads it from user.cfg itself (before the console exists), and turns it
@@ -1058,8 +1062,8 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 7] =
-    [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE, &DEDICATED_GPU];
+pub static SETTINGS: [&Setting; 8] =
+    [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress

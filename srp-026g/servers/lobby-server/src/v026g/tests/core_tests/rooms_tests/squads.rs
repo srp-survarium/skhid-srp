@@ -224,12 +224,7 @@ fn a_soldier_goes_into_no_room_on_its_own() {
     refused(&mut world, ROOM_PRESET_BASE + 100_000 + open);
     assert_eq!(world.account(bob).active_preset, preset);
     rows(&mut world, bob, ROOM_PIN_BASE + 4321, 1);
-    let made = rows(
-        &mut world,
-        bob,
-        create_start(spec(6), RoomKind::Private),
-        1,
-    );
+    let made = rows(&mut world, bob, create_start(spec(6), RoomKind::Private), 1);
     assert_eq!(code(&made), "17", "{made:?}");
     assert_eq!(room_of(&world, bob), None);
 }
@@ -292,6 +287,80 @@ fn a_pair_that_comes_while_the_match_is_played_goes_in_on_one_side() {
     assert_eq!(squad_of(owner), 0);
 }
 
+/// T205: one of a squad who goes into the match alone (its mate may not
+/// come: its gear) plays in a squad of its own, for its mate to take later.
+#[test]
+fn one_of_a_squad_who_goes_in_late_alone_has_a_squad_of_its_own() {
+    let mut world = World::new();
+    let owner = world.connect("Owner");
+    let other = world.connect("Other");
+    let room = RoomSpec {
+        max_level: 10,
+        ..spec(6)
+    };
+    let key = create(&mut world, owner, room, None);
+    rows(&mut world, other, ROOM_JOIN_BASE + key, 1);
+    world.advance(VOTE_AND_WAIT);
+    let (ticket, _) = sent_to_match(&world.take(owner)).expect("a match");
+    let (&id, _) = world
+        .core
+        .matches
+        .iter()
+        .find(|(_, running)| running.ticket.match_id == ticket)
+        .unwrap();
+    let (alice, bob) = pair(&mut world);
+    with_gear(&mut world, bob, 15);
+    rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    assert_eq!(room_of(&world, bob), None);
+    late_teams(&mut world, ticket, id, &[alice]);
+    let made = world.host.made.lock().unwrap().clone();
+    let (_, setup) = made.iter().find(|(made, _)| *made == ticket).unwrap();
+    let seats = world.store.matchmaking().formed_match(id).unwrap().seats;
+    let alice_id = world.ids[alice].0;
+    let told = setup.players.iter().find(|p| p.account_id == alice_id);
+    let seat = seats
+        .iter()
+        .find(|s| s.player.account_id == alice_id)
+        .unwrap();
+    assert_ne!(seat.squad, 0);
+    assert_eq!(told.unwrap().profile.squad, seat.squad);
+    assert!(
+        seats
+            .iter()
+            .all(|s| s.squad != seat.squad || s.player.account_id == alice_id)
+    );
+}
+
+/// A squad that ends outside the lobby's own handling (here a match's end
+/// with a member gone from it) is sent to both games at once: the lobby
+/// never shows a squad the server no longer has.
+#[test]
+fn a_squad_ended_by_the_store_is_sent_to_both_games() {
+    let mut world = World::new();
+    let (alice, bob) = pair(&mut world);
+    world.take(alice);
+    world.take(bob);
+    let bob_id = world.ids[bob].0;
+    world
+        .store
+        .squad(session::SquadEvent::Gone {
+            account_id: bob_id,
+            seat: Some(0x777),
+        })
+        .unwrap();
+    world.store.end_match(0x777);
+    world.advance(Duration::from_secs(1));
+    for client in [alice, bob] {
+        let decoded = world.take(client);
+        assert!(
+            decoded
+                .iter()
+                .any(|message| matches!(message, Decoded::SquadInfo { squad_id: 0, .. })),
+            "{decoded:?}"
+        );
+    }
+}
+
 #[test]
 fn a_squad_of_two_invites_nobody_more() {
     let mut world = World::new();
@@ -304,7 +373,12 @@ fn a_squad_of_two_invites_nobody_more() {
     }
     world.ask(alice, request::add_squad_member("Carol"));
     assert_eq!(
-        world.store.squads().of(world.ids[alice].0).unwrap().members,
+        world
+            .store
+            .squads()
+            .of(world.ids[alice].0)
+            .unwrap()
+            .members(),
         [world.ids[alice].0, world.ids[bob].0]
     );
 }
@@ -353,10 +427,7 @@ fn without(world: &mut World, ticket: u32, id: u32, out: &[usize]) {
 
 /// The player leaves the match by its own word: its place is given up.
 fn quits(world: &mut World, id: u32, player: usize) {
-    assert_eq!(
-        world.store.matchmaking().leave_match(world.ids[player].0),
-        Some(id)
-    );
+    assert_eq!(world.store.leave_match(world.ids[player].0), Some(id));
     world.ask(player, request::leave(1, true));
     world.advance(Duration::from_secs(1));
 }
@@ -866,8 +937,20 @@ fn a_queued_pair_follows_its_squad_and_nobody_loses_a_place() {
     assert_eq!(queued(&world, bob), Some((key, 1)));
     world.ask(bob, request::leave_squad());
     let (alice_id, bob_id) = (world.ids[alice].0, world.ids[bob].0);
-    world.store.squads().invite_accepted(bob_id, alice_id);
-    world.store.squads().add(bob_id, alice_id).unwrap();
+    world
+        .store
+        .squad(session::SquadEvent::InviteAccepted {
+            inviter: bob_id,
+            invited: alice_id,
+        })
+        .unwrap();
+    world
+        .store
+        .squad(session::SquadEvent::Add {
+            commander: bob_id,
+            member: alice_id,
+        })
+        .unwrap();
     world.advance(Duration::from_secs(1));
     assert_eq!(queued(&world, alice), Some((key, 1)));
     assert_eq!(queued(&world, bob), Some((key, 2)));

@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""Run patch 229, srp's own player modifiers (rust/patches/src/srp_modifiers.rs, vostok/srp_modifiers.rs;
+../docs/notes/srp-modifiers.md), through a kit's life in the default build beside the original exe.
+
+    python check_srp_modifiers_026g.py <original survarium.exe>
+
+Requires Python `unicorn`. A made-up player (check_movement_bonuses_026g.py's: two kits of 68 floats and
+node lists, its speed tables) and items made from configs at the constructors' entries (armor::armor
+0x33EAA0, booster::booster 0x33F690: patch 229's reads), destroyed at their destructors' entries
+(0x33EFE0, 0x33F850), linked by the game's own add_modifiers (0x33F3A0, 0x33F990), and every place the
+game empties a kit's lists run as the game's code: base_player::initialize's (0x2DACD7, a spawn and a
+respawn), base_player::deserialize's (0x2DB753, a world load: a rollback), base_player::reset_kit's
+(0x2DBEEE), profile_kit_record's constructor (0x2F7BB0) and player_profile::copy_kit (0x284EA0). After
+each step, in both exes:
+
+- the game's own lists give the original's sums (getter 0x2D5AE0 on list 4, an armour's native node);
+- the build's kit value is what the items linked into the current kit since its lists were last emptied
+  carry (read where patch 228 reads it: a crouch state's speed in base_player::movement_speed, 1 + the
+  crouch-walk speed), the original's speed without it: a respawn and a world load count each item once,
+  a kit change counts the new kit's, a destroyed item nothing, an item without srp modifiers nothing.
+
+The replay covers the sites the patch hooks. Before it, a census of the original exe (objdump's
+disassembly of .text, the image's dwords) lists every place that links a node into a kit's lists, empties
+them, or reaches the armour's and the booster's add_modifiers, and holds it to CENSUS: each is hooked or
+classified with why it does not matter. A site a new exe or patch adds, or one gone, fails the check.
+"""
+import re
+import struct
+import subprocess
+import sys
+
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI
+
+import check_movement_bonuses_026g as movement
+import patch_026g as base
+from check_movement_bonuses_026g import (CROUCH, DATA, END, INVENTORY, MOVEMENT, MOVEMENT_SPEED, PLAYER, PROFILE,
+                                         STUBS, Run, bits, config_bytes, expected)
+
+BOOSTER_MADE = (0x33F690, 0x33F696)
+ARMOUR_UNMADE, BOOSTER_UNMADE = (0x33EFE0, 0x33EFE5), (0x33F850, 0x33F855)
+BOOSTER_ADD = 0x33F990
+SPAWN, LOAD, RESET = (0x2DACD7, 0x2DAD16, UC_X86_REG_ESI), (0x2DB753, 0x2DB796, UC_X86_REG_EBX), \
+    (0x2DBEEE, 0x2DBF29, UC_X86_REG_ESI)
+KIT_RECORD, COPY_KIT = 0x2F7BB0, 0x284EA0
+CROUCHING = (movement.FORWARD, 1, 1, False, 6)                 # direction, posture, mode, aimed; the state
+ITEMS = DATA + 0x50000                                         # 1000h an item, its nodes at +900h, config +C00h
+# A kit change is another player object (the constructor 0x2D6A20 alone writes +115h), on the same
+# profile: the second kit's player, its inventory, its holder and the holder's getter of it.
+PLAYER_2, INVENTORY_2, HOLDER_2, GET_PLAYER_2 = DATA + 0x60000, DATA + 0x62000, DATA + 0x63000, STUBS + 0x40
+
+
+HOOKED, OTHER = "hooked", "other"
+CENSUS = {
+    # every `inc dword [..+204h]` (a profile's kit list) or `[..+110h]` (a container's list): a link
+    "link": {
+        0x2D5A96: (OTHER, "modifier_list link helper 0x2D5A90 itself: its callers are the census's \"helper\""),
+        0x2DAE98: (OTHER, "base_player::initialize links the player's own node (+2F4h): no item"),
+        0x2DB980: (OTHER, "base_player::deserialize links the player's own node again: no item"),
+        0x300C4C: (OTHER, "victory_item_core::initialize: the battery's node, not armour or a booster"),
+        0x311B0D: (OTHER, "artefact_spring_core::add_passive_modifiers: a Spring's nodes"),
+        0x311B71: (OTHER, "artefact_spring_core::add_passive_modifiers: a Spring's nodes"),
+        0x311BFD: (OTHER, "artefact_spring_core::add_active_modifiers: a Spring's nodes"),
+        0x311C61: (OTHER, "artefact_spring_core::add_active_modifiers: a Spring's nodes"),
+        0x311CC3: (OTHER, "artefact_spring_core::add_active_modifiers: patch 54's nodes"),
+        0x329479: (OTHER, "player_stamina::deserialize: the stamina's own nodes"),
+        0x32950C: (OTHER, "player_stamina::deserialize: the stamina's own nodes"),
+        0x3295CA: (OTHER, "player_stamina::reset: the stamina's own nodes"),
+        0x32964B: (OTHER, "player_stamina::reset: the stamina's own nodes"),
+        0x32AD06: (OTHER, "body_part::apply_threshold_affects: a body part's threshold node"),
+        0x32B19C: (OTHER, "body_part_parameters::deserialize: a body part's threshold node"),
+        0x33F3E7: (HOOKED, "armor::add_modifiers: srp.armour_linked 0x33F3B4 before its loop"),
+        0x33F9D7: (HOOKED, "booster::add_modifiers: srp.booster_linked 0x33F9A4 before its loop"),
+        0x525FC8: (OTHER, "Scaleform's MovieImpl code: no kit stride, not a modifier list"),
+        0x571AE6: (OTHER, "STLport stream code: no kit stride, not a modifier list"),
+    },
+    # every call or jump to the link helper 0x2D5A90
+    "helper": {
+        0x2E2C9C: (OTHER, "weapon_core::initialize: the weapon's own node (+610h)"),
+        0x2E37E4: (OTHER, "weapon_core::deserialize: the weapon's own node"),
+        0x30177D: (OTHER, "victory_item_core::deserialize: the battery's node"),
+        0x33D892: (OTHER, "medkit::tick: a medicine's node while active"),
+        0x33DDC1: (OTHER, "medkit::deserialize: a medicine's node while active"),
+    },
+    # every loop writing 68 empty list headers (count 44h, stride 14h, the sorted byte 1)
+    "empty": {
+        0x284ED6: (HOOKED, "player_profile::copy_kit: srp.kit_copied 0x284EF4 after it"),
+        0x2DACF6: (HOOKED, "base_player::initialize: srp.spawn_emptied 0x2DACD7 before it"),
+        0x2DB779: (HOOKED, "base_player::deserialize: srp.load_emptied 0x2DB753 before it"),
+        0x2DBF0D: (HOOKED, "base_player::reset_kit: srp.reset_emptied 0x2DBEEE before it"),
+    },
+    # every use of the list constructor 0x2D59A0
+    "list constructor": {
+        0x2F7BC6: (HOOKED, "profile_kit_record's constructor: srp.kit_made 0x2F7BE1 after its lists"),
+    },
+    # every code reference to the two add_modifiers and their thunks
+    "add_modifiers": {
+        0x33F373: (HOOKED, "armour slot +38h 0x33F370 calls armor::add_modifiers"),
+        0x33F397: (HOOKED, "armour slot +6Ch 0x33F380 calls armor::add_modifiers after deserialize"),
+        0x33F963: (HOOKED, "booster slot +38h 0x33F960 calls booster::add_modifiers"),
+        0x33F987: (HOOKED, "booster slot +6Ch 0x33F970 calls booster::add_modifiers after deserialize"),
+    },
+    # every dword of the image naming one of them: the two vtables' slots
+    "add_modifiers data": {
+        0xA1C944 + 0x38: (HOOKED, "armor's vtable slot +38h: 0x33F370"),
+        0xA1C944 + 0x6C: (HOOKED, "armor's vtable slot +6Ch: 0x33F380"),
+        0xA1CA34 + 0x38: (HOOKED, "booster's vtable slot +38h: 0x33F960"),
+        0xA1CA34 + 0x6C: (HOOKED, "booster's vtable slot +6Ch: 0x33F970"),
+    },
+    # every call through an item's slot +38h, +3Ch, +40h or +6Ch in the inventory's and its items' code
+    "item slots": {
+        0x2FD1B6: (HOOKED, "setup_from_profile calls every slot's +38h: armour and booster link (their hooks)"),
+        0x2FDEDB: (OTHER, "resupply_from_profile calls +40h: armour's and booster's 0x2FFCE0 refills a stack's count"),
+        0x2FE336: (OTHER, "reset_items calls +3Ch: armour's and booster's a bare ret (0x1AF330)"),
+        0x2FE7CE: (HOOKED, "inventory::deserialize calls every slot's +6Ch: armour and booster link (their hooks)"),
+    },
+}
+ADD_MODIFIERS = (0x33F3A0, 0x33F990, 0x33F370, 0x33F380, 0x33F960, 0x33F970)
+INVENTORY_CODE = (0x2FC4B0, 0x300100)                         # inventory:: and inventory_item:: functions
+
+
+def census(original, path):
+    """Every site of the census in the original exe, by kind."""
+    listing = subprocess.run(["objdump", "-d", "-M", "intel", "--no-show-raw-insn", "-j", ".text", path],
+                             capture_output=True, text=True, check=True).stdout
+    code = [(int(m.group(1), 16), m.group(2).strip())
+            for m in re.finditer(r"^\s+([0-9a-f]+):\s+(.*)$", listing, re.M)]
+    found = {kind: set() for kind in CENSUS}
+    names = "|".join(f"{va:#x}" for va in ADD_MODIFIERS)
+    for i, (va, text) in enumerate(code):
+        window = [t for _, t in code[i + 1:i + 12]]
+        if re.fullmatch(r"inc\s+DWORD PTR \[[^\]]*\+0x(204|110)\]", text):
+            found["link"].add(va)
+        if re.fullmatch(r"(call|jmp)\s+0x2d5a90", text):
+            found["helper"].add(va)
+        if re.fullmatch(r"mov\s+e[a-d]x,0x44", text) and any(re.fullmatch(r"add\s+e[a-z]{2},0x14", t) for t in window) \
+                and any(re.fullmatch(r"mov\s+BYTE PTR \[e[a-z]{2}\+0x8\],(0x1|dl)", t) for t in window):
+            found["empty"].add(va)
+        if "0x2d59a0" in text:
+            found["list constructor"].add(va)
+        if re.search(rf"(?:{names})\b", text):
+            found["add_modifiers"].add(va)
+        if INVENTORY_CODE[0] <= va < INVENTORY_CODE[1]:
+            slot = re.fullmatch(r"mov\s+(e[a-z]{2}),DWORD PTR \[e[a-z]{2}\+0x(38|3c|40|6c)\]", text)
+            if slot and any(re.fullmatch(rf"call\s+{slot.group(1)}", t) for t in window[:4]) \
+                    or re.fullmatch(r"call\s+DWORD PTR \[e[a-z]{2}\+0x(38|3c|40|6c)\]", text):
+                found["item slots"].add(va)
+    for _, rva, vsize, raw, rsize, _ in base.Headers(original).sections(original):
+        for offset in range(0, min(rsize, vsize or rsize) - 3, 4):
+            if struct.unpack_from("<I", original, raw + offset)[0] in ADD_MODIFIERS:
+                found["add_modifiers data"].add(base.IMAGE_BASE + rva + offset)
+    return found
+
+
+def kit_block(kit):
+    return PROFILE + 0xF4 + kit * 0x704
+
+
+class Life(Run):
+    def __init__(self, data):
+        super().__init__(data, (), {})
+        for index in range(68):
+            self.emu.mem_write(kit_block(1) + 0x120 + index * 0x14, b"\1")
+        self.emu.mem_write(PLAYER_2, bytes(self.emu.mem_read(PLAYER, 0x700)))
+        self.emu.mem_write(PLAYER_2 + 0x115, b"\1")
+        self.emu.mem_write(GET_PLAYER_2, b"\xb8" + struct.pack("<I", PLAYER_2) + b"\xc3")
+        self.word(INVENTORY_2 + 0x174, HOLDER_2)
+        self.word(HOLDER_2, HOLDER_2 + 0x10)
+        self.word(HOLDER_2 + 0x10 + 0xC, GET_PLAYER_2)
+        self.kind = {}
+        self.player, self.inventory = PLAYER, INVENTORY
+
+    def item(self, n, kind, parameters, nodes=()):
+        """Item n made from a config of `parameters`, held by the player's inventory, with its native nodes."""
+        at = ITEMS + n * 0x1000
+        self.emu.mem_write(at, bytes(0x1000))
+        self.word(at + 0x250, INVENTORY)
+        for i, (index, value) in enumerate(nodes):
+            self.emu.mem_write(at + 0x900 + 0x10 * i, struct.pack("<IIIf", 0, 0, index, value))
+        nodes_at, count_at = (0x838, 0x83C) if kind == "armour" else (0x268, 0x26C)
+        self.word(at + nodes_at, at + 0x900)
+        self.word(at + count_at, len(nodes))
+        if kind == "armour":
+            self.made(at, parameters, at + 0xC00)
+        else:
+            self.emu.mem_write(at + 0xC00, config_bytes({"parameters": parameters}, at + 0xC00))
+            self.call(BOOSTER_MADE[0], (), {UC_X86_REG_EDI: at, UC_X86_REG_EAX: at + 0xC00}, BOOSTER_MADE[1])
+        self.kind[n] = kind
+        return at
+
+    def unmade(self, n):
+        span = ARMOUR_UNMADE if self.kind[n] == "armour" else BOOSTER_UNMADE
+        self.call(span[0], (), {UC_X86_REG_ECX: ITEMS + n * 0x1000}, span[1])
+
+    def linked(self, n):
+        """The current player's inventory holds item n; the game's add_modifiers links it."""
+        add = movement.ADD_MODIFIERS if self.kind[n] == "armour" else BOOSTER_ADD
+        self.word(ITEMS + n * 0x1000 + 0x250, self.inventory)
+        self.call(add, (), {UC_X86_REG_EDI: ITEMS + n * 0x1000})
+
+    def emptied(self, place):
+        start, end, register = place
+        self.call(start, (), {register: self.player, UC_X86_REG_EDI: 0}, end)   # reset_kit's loop writes EDI's 0
+
+    def kit(self, kit):
+        """The player object of `kit` (0 the first, 1 the second) plays."""
+        self.player, self.inventory = (PLAYER, INVENTORY) if kit == 0 else (PLAYER_2, INVENTORY_2)
+
+    def record_made(self, kit):
+        self.call(KIT_RECORD, (), {UC_X86_REG_ECX: PROFILE + 0x58 + kit * 0x704})
+
+    def record_copied(self, kit, source):
+        self.call(COPY_KIT, (PROFILE + 0x58 + source * 0x704,), {UC_X86_REG_EAX: PROFILE + 0x58 + kit * 0x704})
+
+    def native(self, kit):
+        """The game's own sum of list 4 in `kit`: the getter's 1 x max(0, 1 + S4)."""
+        return self.call(movement.GETTER, (bits(1.0), bits(1.0)), {UC_X86_REG_EAX: kit_block(kit), UC_X86_REG_ESI: MOVEMENT})
+
+    def crouching(self):
+        direction, posture, mode, aimed, _ = CROUCHING
+        return self.call(MOVEMENT_SPEED, (self.player, posture, mode, int(aimed)), {UC_X86_REG_EAX: direction}, END)
+
+
+class Model:
+    """What the kits' items carry: every item's srp crouch speed and native movement node, and the kit
+    whose lists the game linked it into since they were last emptied."""
+
+    def __init__(self):
+        self.items, self.kit, self.current = {}, {}, 0
+
+    def made(self, n, crouch, movement_node):
+        self.items[n] = (crouch, movement_node)
+        self.kit.pop(n, None)
+
+    def linked(self, n):
+        self.kit[n] = self.current
+
+    def emptied(self, kit):
+        self.kit = {n: k for n, k in self.kit.items() if k != kit}
+
+    def unmade(self, n):
+        self.items.pop(n)
+        self.kit.pop(n, None)
+
+    def sums(self, kit):
+        linked = [self.items[n] for n, k in self.kit.items() if k == kit and n in self.items]
+        return sum(c for c, _ in linked), sum(m for _, m in linked)
+
+
+def main():
+    original = open(sys.argv[1], "rb").read()
+    code = open(base.default_bin("section"), "rb").read()
+    built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    stock, build, model = Life(original), Life(bytes(built)), Model()
+    failed = 0
+
+    for kind, sites in census(original, sys.argv[1]).items():
+        listed = set(CENSUS[kind])
+        ok = sites == listed
+        failed += not ok
+        hooked = sum(1 for how, _ in CENSUS[kind].values() if how == HOOKED)
+        print(f"  {'ok' if ok else 'FAIL'}  census, {kind}: {len(sites)} sites, {hooked} hooked, the rest classified"
+              + ("" if ok else f"\n      not listed {sorted(map(hex, sites - listed))}, gone {sorted(map(hex, listed - sites))}"))
+
+    def both(f):
+        f(stock)
+        f(build)
+
+    def check(step):
+        nonlocal failed
+        crouch, node = model.sums(model.current)
+        natives = (stock.native(model.current), build.native(model.current))
+        want_native = max(0.0, 1.0 + node)
+        _, _, _, aimed, state = CROUCHING
+        want = (expected(state, aimed, {MOVEMENT: node}, False), expected(state, aimed, {MOVEMENT: node, CROUCH: crouch}, True))
+        speeds = (stock.crouching(), build.crouching())
+        ok = all(abs(n - want_native) < 1e-5 for n in natives) and all(abs(s - w) < 1e-5 for s, w in zip(speeds, want))
+        failed += not ok
+        print(f"  {'ok' if ok else 'FAIL'}  {step}: kit {model.current}, crouch +{crouch:.2f}, list 4 {want_native:.2f}"
+              + ("" if ok else f"\n      natives {natives}, speeds {speeds}, want {want}"))
+
+    def made(n, kind, crouch, node=0.0, mark=0.0):
+        parameters = {CROUCH: crouch} if crouch else {}
+        if mark:
+            parameters["srp_artefact_wear_modifier"] = mark
+        nodes = ((MOVEMENT, node),) if node else ()
+        both(lambda life: life.item(n, kind, parameters, nodes))
+        model.made(n, crouch, node)
+
+    def linked(*items):
+        for n in items:
+            both(lambda life: life.linked(n))
+            model.linked(n)
+
+    def emptied(place):
+        both(lambda life: life.emptied(place))
+        model.emptied(model.current)
+
+    def switch(kit):
+        both(lambda life: life.kit(kit))
+        model.current = kit
+
+    made(1, "armour", 0.12, node=0.05)                        # trousers: crouch +12 %, a movement node
+    made(2, "booster", 0.04, mark=1.0)                        # a booster with two srp modifiers
+    made(3, "armour", 0.06)                                   # other trousers, for kit 1
+    made(4, "armour", 0.0, node=0.03)                         # a piece without srp modifiers
+    check("made, nothing linked")
+    emptied(SPAWN); linked(1, 2, 4)
+    check("the spawn links the kit's items")
+    emptied(SPAWN); linked(1, 2, 4)
+    check("a respawn counts each item once")
+    emptied(SPAWN); linked(1, 4)
+    check("a respawn without the booster")
+    emptied(LOAD); linked(1, 2, 4)
+    check("a world load (a rollback) counts each item once")
+    emptied(LOAD); linked(2, 4)
+    check("a world load to a moment without the trousers")
+    emptied(RESET)
+    check("reset_kit empties the kit")
+    emptied(SPAWN); linked(1, 2, 4)
+    switch(1); emptied(SPAWN); linked(3)
+    check("a kit change (the kit's own player object) counts the new kit's items, the old kit's links kept")
+    switch(0)
+    check("back on kit 0's player before its spawn: its lists as they were")
+    emptied(SPAWN); linked(1, 2)
+    check("kit 0 spawned again")
+    both(lambda life: life.unmade(2)); model.unmade(2)
+    check("a destroyed booster counts nowhere")
+    made(2, "booster", 0.0)
+    linked(2)
+    check("a new item at its address, without srp modifiers")
+    both(lambda life: life.record_made(0)); model.emptied(0)
+    check("a kit record made over kit 0")
+    linked(1)
+    check("linked into the new record")
+    both(lambda life: life.record_copied(0, 1)); model.emptied(0)
+    check("kit 1 copied over kit 0")
+    both(lambda life: life.unmade(1)); model.unmade(1)
+    made(1, "armour", 0.08)
+    emptied(LOAD); linked(1, 4)
+    check("a world load after the trousers were made again")
+    if failed:
+        raise SystemExit(f"patch 229: {failed} failed")
+    print("patch 229: a kit's srp modifiers are what the items linked into its lists carry, through spawns, respawns, "
+          "world loads, resets, kit changes, records made and copied and items destroyed; the game's own lists as the original's")
+
+
+if __name__ == "__main__":
+    main()

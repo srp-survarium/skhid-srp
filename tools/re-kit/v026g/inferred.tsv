@@ -3734,3 +3734,13 @@ va	status	ref_021d	name
 0x001741f0	inferred-medium		vostok::render::stage_shadow_direct::is_cascade_updated_this_frame [descriptive]
 0x002f0980	inferred-medium		survarium::player_movement_speeds::ratio [descriptive]
 0x002f0b00	inferred-medium		survarium::player_movement_speeds::load [descriptive]
+0x001072e0	inferred-medium		vostok::math::aabb_plane::normalize [descriptive]
+0x001eede0	inferred-high		survarium::game_world::change_local_input [descriptive]
+0x0033efe0	inferred-high		survarium::armor::~armor
+0x0033f370	inferred-high		survarium::armor::add_modifiers_slot [descriptive]
+0x0033f830	inferred-high		survarium::booster::`scalar deleting destructor'
+0x0033f850	inferred-high		survarium::booster::~booster
+0x0033f960	inferred-high		survarium::booster::add_modifiers_slot [descriptive]
+0x002f7bb0	inferred-high		survarium::profile_kit_record::profile_kit_record
+0x002d59a0	inferred-high		survarium::modifier_list::modifier_list [descriptive]
+0x002d59c0	inferred-medium		survarium::modifier_list::sort [descriptive]

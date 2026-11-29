@@ -5210,3 +5210,114 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
   three runs (the original revision, the patch, the original again): the patch's frames differ from
   the original's as two runs of the original differ from each other (mean 1.3 to 2.7 of 255, grass
   and water move between runs), no frame is pixel-identical run to run.
+
+### 3.118 The IK solver's locator names without vsnprintf (written 2026-11-28, README patch 226) — PROVEN in the code and under Unicorn; measured in a replay; not played
+
+**The names** (PROVEN, read in the exe). hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0,
+`ret 8`: the solver, the weapon's model instance; from weapon::activate 0x244644, 0x246AB5 and
+0x291F7F, each world restore activating every player's weapon again) makes for LeftHand and
+RightHand (0xA21108, 0xA210FC) the names "%s_idle", "%s_reload", "%s_reload_pivot", "%s_lobby"
+(0xA23544, 0xA2354C, 0xA23558, 0xA23568), twice each (the first-person and the third-person
+records), sixteen calls of fixed_string<32>::createf (0x20B410; EAX the string, the format and its
+argument on the stack, cdecl; these three its only callers in the exe). createf sets the string
+{+0 begin = +0Ch, +4 end, +8 begin + 20h, +0Ch 32 bytes} empty and calls
+buffer_string::appendf_va_list (0xE45D0): _alloca of capacity - begin bytes, _vsnprintf_s
+(0x420EF7) into them with that count, the bytes written copied at the end one by one, a NUL after
+them. An output that does not fit gives -1, and the copy then runs towards the end of memory (the
+game's own crash; no name here is longer than 22 bytes).
+
+**Where it costs** (the replay of match 4424, 16 players, revision 75): createf and the CRT under
+it about 1 % of the simulation thread's samples.
+
+**The patch** (`locator_names_026g.asm`, a `code` hook at 0x20B410: its six bytes `push edi / mov
+edi,eax / lea eax,[edi+0Ch]` a jump; nothing branches into them). A format "%s" followed by text with
+no '%' in it, a non-null argument and at most 31 bytes of output in all: the string's begin, end and
+capacity as the original sets them, the argument's bytes, the text's and a NUL written into its 32
+bytes (the bytes past the NUL untouched, as the original leaves them), EAX the string. That is what
+_vsnprintf_s writes for "%s" and plain text. Anything else: the original's three instructions, then
+0x20B416.
+
+**What changes:** the time. The same strings, so the same locators found; nothing a match computes
+changes, no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** `check_locator_names_026g.py` (Unicorn 2.1.4; `tools/check locator-names`), the CRT's
+_vsnprintf_s a model ("%s", "%%", -1 when the output does not fit): createf in both exes on the game's
+sixteen names and 3000 seeded formats and arguments (lengths around 32, empty ones, "%%" and "%s" in
+the text, formats not starting with "%s", a null argument): 0 differ (2115 written by the patch, 488
+past 31 bytes fault in both); set_weapon_locators whole on 200 made-up models whose get_locator
+(vtable +24h) finds some of the names: the same names asked in the same order, the same records.
+
+### 3.117 The broadphase's ray walk with its stack on the stack (written 2026-11-28, README patch 225) — PROVEN in the code and under Unicorn; measured in a replay; not played
+
+**The walk** (PROVEN, read in the exe; Bullet's btDbvt.h, DBVT_INLINE rayTestInternal).
+btDbvt::rayTestInternal (0xB5CA0) is stdcall with eight arguments (root, rayFrom,
+rayDirectionInverse, signs[3], lambda_max, aabbMin, aabbMax, the BroadphaseRayTester; `ret 20h`;
+ECX unused: `rayTo` is gone from the compiled code). Its only caller, btDbvtBroadphase::rayTest
+(0xB4FE0), walks m_sets[0] then m_sets[1], each when its root is not null, with the callback's
+m_rayDirectionInverse (+10h), m_signs (+20h) and m_lambda_max (+2Ch, by value). The walk pops a node,
+computes bounds[0] = mi - aabbMax and bounds[1] = mx - aabbMin (SSE subss) into the stack frame,
+reads them back as two 16-byte vectors (a store-forwarding stall each), runs btRayAabb2 on them
+(subss, mulss, comiss: tmin > tymax, tymin > tmax, the max and min, the same for z, then
+lambda_max > tmin and tmax > 0), pushes childs[0] (+24h) then childs[1] (+28h) of an internal node
+that passes and gives a leaf that passes (childs[1] 0) to the tester's callback: ECX = [tester],
+`push [node+24h]` (its proxy), `call [vtable+4]` (process, `ret 4`). Its stack is a
+btAlignedObjectArray: btAlignedAlloc (`[0xA7AAF0]`, through bullet_alloc into the multithreaded
+arena) of 128 pointers (200h bytes, 16-aligned), all 128 zeroed, doubled when two more do not fit,
+freed (`[0xA7AAF4]`) at the end. gNumAlignedAllocs/Free (0x1F1D38C/0x1F1D390) are only ever
+incremented in the exe.
+
+**Where it costs** (the replay of live match 4424 with 16 players, revision 75, 2026-11-28, the
+in-process sampler of `private/perf-2026-11-28`): of the simulation thread's samples, the walk's own
+code 6.7 %, the allocator under it 7.2 %, bullet_free 0.3 %. Its callers are the character
+controllers' sweeps (btCollisionWorld::convexSweepTest from step_down_sweep_test_impl,
+step_forward_impl and can_straighten) and the ray tests (bullets, srp's patches' engine_ray_test).
+
+**The patch** (`dbvt_ray_026g.asm`, a `code` hook at 0xB5CA0: its six bytes `push ebp / mov
+ebp,esp / and esp,-10h` a jump; nothing branches into them). The same walk:
+
+- the stack is 256 pointers of the patch's own frame; an internal node whose two children do not
+  fit walks its subtree in a call of the patch itself (the same arguments, that node as the root).
+  The stack is LIFO, so in the original too that subtree's leaves are the next ones given, in the
+  same order (the node's test is made again: a pure compare);
+- for each axis the offsets of bounds[signs[a]] and bounds[1 - signs[a]] in a node (mi or mx) and
+  their subtrahends (aabbMax or aabbMin) are chosen once a call; the ray's origin and inverse
+  direction are read once a call (const references in Bullet: the callbacks, btSingleRayCallback
+  and btSingleSweepCallback, do not write them);
+- each node: the six bounds (node - aabb, subss), then the x and y slabs ((bound - from) * inverse,
+  subss and mulss), their four compares, the z slabs and their compares, lambda_max > tmin and
+  tmax > 0: the original's operations on the same operands in the same order, comiss and the same
+  jumps (NaNs go where they went), no store and reload;
+- the callback as the original calls it (ECX = [tester], [vtable+4], the proxy pushed); nothing is
+  kept in XMM registers across it.
+
+**What changes:** the time, and gNumAlignedAllocs/Free no longer count these blocks. The same
+leaves reach the same callbacks in the same order with the same floats, so nothing a match
+computes changes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** `check_dbvt_ray_026g.py` (Unicorn 2.1.4; `tools/check dbvt-ray`) runs
+btDbvtBroadphase::rayTest whole in both exes, the allocator's pointers a model that hands out
+blocks and checks each free: 3000 seeded cases (trees of 1 to 300 leaves and a second of up to 40,
+boxes that hold their children and 15 % that need not, 2 % of coordinates 0, -0, infinities, NaN,
+denormals or 1e30; rays of every direction, an axis of 0, 1 % of inverses special; lambda_max 1,
+in [0, 1], in [-1, 3], 0, NaN, 1e30; cast boxes of 0, of up to 5 and 5 % inverted), 40 chains
+of 200 to 1200 internal nodes whose boxes are the whole space, and 300 chains of 260 to 1500 whose
+boxes are their children's union over small leaf boxes (the ray leaves the chain at some depth, so
+the patch's own call is given the arguments that decide its subtree's leaves). The callback's process
+is a stub that records ECX and the proxy and leaves random EAX, ECX, EDX and XMM0..7. 0 cases differ
+(18594, 22973 and 7028 leaves); the patch called itself 27 and 634 times in the two deep sets (the
+check fails if it never does); the original made 6236 allocations, all freed, the patch none;
+instructions 22.5 M -> 11.5 M, 5.0 M -> 3.1 M and 40.5 M -> 21.7 M (the allocator a stub). The check
+fails when the last compare's `jbe` is made a `jb`, and on each of four mutants of the recursive call
+(aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
+passed for the signs).
+
+### 3.119 The oxygen tank's key pressed for the player at a spawn (written 2026-11-29, README patch 252; the rules: `tank-autostart.md`) — PROVEN in the code, the builder and the match's end run with Unicorn in both exes; not run in a game
+
+The owner, 2026-11-29: a tick in Settings that starts the oxygen tank at a respawn. The player's own game presses the tank's quick key for him, through the input a key makes: nothing a match computes changes.
+
+- **The tank's key** (PROVEN). `oxygen_tank::action` (0x33E3A0, vtable 0xA1C874 slot +2Ch, `ret 8`): pressed (the byte at ESP+4) with air left (`cmp [ecx+26Ch],0`) it calls `set_active` 0x33E400 with AL = (+268h == 0): a toggle. A press on an on tank turns it off, so the patch presses only a tank that is off with air (`ItemClass::OxygenTank(Readiness)`, `inventory.rs`, the class the item keys of patch 149 read too). It reaches the tank as a quick key does (3.105: `process_quick_slots` on a changed bit, `inventory::action` 0x2FCAA0).
+- **The input** (PROVEN). `on_before_processing` (0x241090, the handler's vtable 0xA04048 +14h) sets the mask +33Ch to 0 every frame (0x2410D1); `on_after_processing` (0x241170, +18h) builds it with `process_first_person_mode` (0x241250) in mode 0 (0x2411CE) and in mode 2 through `process_third_person_mode` (0x2421C0: 0x2421D6, 0x2421E3), the builder's only callers (every rel32 call and pointer of the image). `game_world::tick` (0x1F77E0) sends it when it changed (`input_changed` 0x1F64C0, 0x1F7872), for a living player (+33Ch) whose handler builds (+35Dh): `change_local_input` (0x1EEDE0, 0x1F7923) → `game_world_core::change_input` 0x1FAB50, the relayed inputs' path; the last sent (+344h) is the mask, sent or not (0x1F7944). The simulation applies an input at its time through `player::apply_new_input` 0x1F36D0 (the world's events) → `base_player::apply_new_input` 0x2D86E0, which acts on the edges against the applied mask +330h (zeroed by a spawn, `base_player::initialize` 0x2DAC99).
+- **A life** (PROVEN). `base_player::initialize` (0x2DAC00) writes the spawn time to +328h (0x2DAC43, m_inserted_time_in_ms), which the player's serialize writes (0x2DB2FE): a re-simulation and a loaded world give a life the same value. `fields_026g.tsv`'s `player.spawned`, the key patches 76 and 196 already take for a death.
+- **The patch** (`rust/patches/src/tank_autostart.rs`, `tank_autostart.toml`): at `input_builder.end` (0x2421B0), order -2 of the chain (patch 206's second sight -1, patch 149's keys 0, patch 78's chord 1: the bit is a quick key's to them), it reads the handler's game world's network client's local player (none, not alive, or a replay's client: no life) and the first of the six quick slots holding an oxygen pack, and steps one machine (`step`: `Waiting`, `Pressing(life)`, `Done(life)`): a new life with `srp_tank_autostart` on and its tank off with air is `Pressing`, its quick-use bit (14 + n) set at each input until the tank reads on (then `Done`); a death while pressing is `Done`; the same life again is nothing. `game_world.deactivate` (0x1F9520, order 5) puts it back to `Waiting`: the next match's lives are new whatever their times. The setting is patch 83's (`hud_options::TANK_AUTOSTART`, user.cfg, the Settings' `root.srp_check_option`); the tick is the Gameplay tab's left column's last row (`Settings.as`).
+- **What changes:** only the bit a key makes. No new bit, no simulation change: no row in `simulation_changes.tsv`; the other games, the server, bots (the server's inputs) and replays play the relayed input.
+- **Checked:** `check_tank_autostart_026g.py` (Unicorn; `tools/check tank-autostart`): `srp_tank_autostart` registered by configs.start (0x1EA210) and set as its byte; `process_first_person_mode` whole in both exes over a made-up local player and kit (bandages, the tank on the back: quick slot 2): off, nothing; on, a new life's first input is the original's mask for the slot's quick key down (alone and over forward), held while the tank reads off, released once on, nothing when off again in that life, dead, the same life again, dead while pressing; a new spawn time presses again; a tank on or empty, no tank, a replay's client: nothing; `on_deactivate` run to past its lohook (its first instructions done) forgets the match. `check_hud_options_026g.py` (the eighth setting), `check_item_hotkeys_026g.py` (the keys' masks with this hook in the chain), the crate's tests and Clippy, `scripts/hud-options/check.sh` (the tick in Ruffle). **Not run:** a game.

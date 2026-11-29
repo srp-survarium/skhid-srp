@@ -65,8 +65,20 @@ fn a_muted_player_reaches_nobody_in_the_lobby_and_is_told_on_each_channel() {
         world.ask(client, request::ranking(ROOM_CHAT, 1));
     }
     let (alice_id, bob_id) = (world.ids[alice].0, world.ids[bob].0);
-    world.store.squads().invite_accepted(alice_id, bob_id);
-    world.store.squads().add(alice_id, bob_id).unwrap();
+    world
+        .store
+        .squad(session::SquadEvent::InviteAccepted {
+            inviter: alice_id,
+            invited: bob_id,
+        })
+        .unwrap();
+    world
+        .store
+        .squad(session::SquadEvent::Add {
+            commander: alice_id,
+            member: bob_id,
+        })
+        .unwrap();
     for client in [alice, bob, carol] {
         world.take(client);
     }
