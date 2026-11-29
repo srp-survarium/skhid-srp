@@ -532,7 +532,9 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                 [8, 1, 1, ..] => !core::mem::replace(&mut private, true),
                 [9, len, entry @ ..] if usize::from(*len) == QUICK_KEYS_PLACE * usize::from(roster) => {
                     entry.get(..usize::from(*len)).is_some_and(|entry| {
-                        let order = |kit: &[u8]| quick_order::Order::of_nibbles([kit[0], kit[1], kit[2]]);
+                        let order = |kit: &[u8]| {
+                            <[u8; 3]>::try_from(kit).ok().and_then(quick_order::Order::of_nibbles)
+                        };
                         entry.chunks_exact(3).all(|kit| order(kit).is_some())
                             && entry.chunks_exact(3).any(|kit| order(kit) != Some(quick_order::Order::DEFAULT))
                     }) && !core::mem::replace(&mut quick, true)
