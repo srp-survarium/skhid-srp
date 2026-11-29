@@ -2781,7 +2781,7 @@ st_login_default_text	Apelido
 st_login_eula_label	Acordo de Licença
 st_login_menu_accept	Aceitar
 st_login_menu_cancel	Cancelar
-st_login_menu_status_access_level_restriction	O nível de acesso é insuficiente para entrar.
+st_login_menu_status_access_level_restriction	O registro de novas contas está fechado por enquanto. Peça uma conta no Discord do Skhid.
 st_login_menu_status_connecting	Autorizando...
 st_login_menu_status_error_connection	Sem conexão com o servidor Skhid. Inicie o jogo pelo launcher: ele mostra o motivo.
 st_login_menu_status_invalid_user_or_password	Apelido ou senha inválidos
@@ -4410,6 +4410,7 @@ st_srp_skills	Habilidades
 st_srp_speed_label	Velocidade
 st_srp_speed_title	Velocidade: %1$s
 st_srp_static_minimap_option	Minimapa estático
+st_srp_tank_autostart_option	Ligar oxigênio ao renascer
 st_srp_technical_401_description	Velocidade de coleta de baterias e de reabastecimento na caixa de munição:
 st_srp_technical_401_name	Mãos Hábeis
 st_srp_technical_402_description	Duração da nuvem de fumaça:

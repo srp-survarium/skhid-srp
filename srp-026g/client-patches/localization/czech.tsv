@@ -2669,7 +2669,7 @@ st_item_craft_description_choose_donor	Vyber zdrojový předmět
 st_item_craft_description_choose_item	Vyber předmět k vylepšení.
 st_item_craft_description_no_items	Vyber předmět k vylepšení.
 st_item_craft_donor_slot	Zdrojový předmět
-st_item_craft_fail_label	Šance na zhoršení (−1 bonus)
+st_item_craft_fail_label	Šance na zhoršení (-1 bonus)
 st_item_craft_label	Vylepšit
 st_item_craft_main_slot	Vylepšovaný předmět
 st_item_craft_success_label	Šance na úspěch (+1 bonus)
@@ -2781,7 +2781,7 @@ st_login_default_text	Přezdívka
 st_login_eula_label	Licenční smlouva
 st_login_menu_accept	Přijmout
 st_login_menu_cancel	Zrušit
-st_login_menu_status_access_level_restriction	Nemáš dostatečné oprávnění ke vstupu.
+st_login_menu_status_access_level_restriction	Registrace nových účtů je zatím uzavřená. Požádej o účet na Discordu Skhid.
 st_login_menu_status_connecting	Přihlašování…
 st_login_menu_status_error_connection	Server Skhid není dostupný. Spusť hru z launcheru: ukáže důvod.
 st_login_menu_status_invalid_user_or_password	Nesprávná přezdívka nebo heslo
@@ -4410,6 +4410,7 @@ st_srp_skills	Dovednosti
 st_srp_speed_label	Rychlost
 st_srp_speed_title	Rychlost pohybu: %1$s
 st_srp_static_minimap_option	Pevná minimapa
+st_srp_tank_autostart_option	Zapnout kyslík při oživení
 st_srp_technical_401_description	Rychlost sebrání baterie a doplnění u bedny s municí:
 st_srp_technical_401_name	Šikovné ruce
 st_srp_technical_402_description	Doba trvání kouřového mraku:

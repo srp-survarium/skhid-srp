@@ -24,8 +24,9 @@
 //!    still runs. While the match of a player who was in one runs, the
 //!    wait does not count: it starts when the match is over, so the client
 //!    comes back to the lobby after the match without signing in again.
-//!    (The store takes a player nothing was heard of for 30 s out of its
-//!    squad: `SessionStore::drop_gone_players`.)
+//!    (A player nothing was heard of for 30 s stays in its squad while its
+//!    seat in a match is kept, and ends it otherwise:
+//!    `SessionStore::drop_gone_players`, `squads.md` "States".)
 //! 3. **The session ends** when the wait is over, or at once when the
 //!    account signs in anew.
 //!
@@ -34,6 +35,7 @@
 //! [`Settings::session_grace`]: super::Settings::session_grace
 
 use udp_transport::relay::Peer;
+use session::SessionEnd;
 use std::time::Instant;
 
 use super::core::{Core, Stage};
@@ -61,7 +63,8 @@ impl Core<'_> {
         let wait = !self.settings.session_grace.is_zero();
         let in_match =
             player.is_some_and(|(_, _, in_match)| in_match.is_some_and(|id| self.runs(id)));
-        self.retire(addr, "nothing came from its client", !(wait || in_match));
+        let end = (!(wait || in_match)).then_some(SessionEnd::Lapsed);
+        self.retire(addr, "nothing came from its client", end);
         self.links.remove(&addr);
         if let Some((session_id, account_id, in_match)) = player
             && !self.store.has_ended(session_id)
@@ -90,7 +93,7 @@ impl Core<'_> {
             .collect();
         for session in stale {
             self.away.remove(&session);
-            self.store.end_session(session);
+            self.store.end_session(session, SessionEnd::Replaced);
         }
         let away = self.away.remove(&session_id)?;
         away.in_match.filter(|id| self.runs(*id))
@@ -117,7 +120,7 @@ impl Core<'_> {
             {
                 self.room_gone(away.account_id);
             }
-            if self.store.end_session(session_id) {
+            if self.store.end_session(session_id, SessionEnd::Lapsed) {
                 log::info!(
                     "Session {session_id:#x} ended: its client did not connect again in {} s",
                     grace.as_secs()

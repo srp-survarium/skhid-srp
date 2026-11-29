@@ -532,6 +532,15 @@ cache  = map (CopyResource from D3D 10.1 with r_csm_depth_stencil_copy, else cop
 B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
 ```
 
+Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
+is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing
+depth (`copy_shadow_map.ps`: the cache at the pixel's place plus the scroll, less its depth
+change); with a scroll of 0 it writes every texel as it reads it: the map was byte for byte the
+cache after it in all 15 528 cascade-frames with a scroll of 0 (4000 frames of a 16-player replay) (a d3d11 proxy copied both
+after each scroll draw, 2026-11-29). OBSERVED. Patch 230 (`shadow_cache_kept`) makes such a
+cascade's map with CopyResource and, when no static caster is drawn into it that frame, neither
+clears nor copies back its cache, which already holds the map.
+
 `flush_cascade_cache` (0x172CE0, EDI the stage, ESI the cascade) clears both maps, the four lists
 and both offsets and marks the cascade flushed (+80C7Ch + i), so every caster of the next pass is
 new and drawn. The stage flushes every cascade each frame while its byte +2Ch is set (`cache_reset`):
@@ -1148,7 +1157,52 @@ motion is wrong for them was not found: the previous transform's formula holds f
 to the view. The patch gives a first-person surface's previous transform its world and view
 matrices of this frame (site `motion_vectors.previous`, 0x1B1A1D): a motion of 0 with the object
 flag, the gun's. A first-person thing that moves on the screen (the gun's bob in a strafe) then
-keeps half of its last frame's image in TAA, as the gun always has.
+keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
+parts of the first person without the flag; 10.2 has that and its fix.
+
+### 10.2 Motion blur
+
+**When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
+the game is not paused (dword 0x1F1DA3C, which `game::pause` 0x1ED5C0 sets and `resume` 0x1ED650
+clears; 0x1B2334), after the anti-aliasing: `motion_blur.ps` once into a target of its own, a second
+time at `r_post_process_quality` 2 and a third at 3, each over the one before (0x1B3074, 0x1B310F,
+0x1B31A7), then `motion_blur_apply.ps` over the frame, blended by the blur's alpha (0x1D6495). With
+it on, the object motion vectors are cleared (`clear_surfaces` 0x1B1E70) and drawn (10.1) without
+temporal anti-aliasing too, both only while `r_post_process_quality` is not 0. PROVEN (code).
+
+**The shader** (`motion_blur.ps`, keyed by GLOBAL_POST_PROCESS_QUALITY alone in `shaders/masks`; 0
+to 2 are one program). A pixel's motion is the camera's (its linear depth through the view of the
+frame before, less where it is) or, where the object motion vectors flag it (x² + y² + z above 0),
+the object's alone; both times 0.04. Nine taps of the frame along it, from -0.09 to +0.07 of its
+length (at most 0.1) over the frame's time, times `motion_blur_scale_parameter` (0x3CD480 by
+`r_motion_blur_quality`: 0.2, 0.6, 1.0); the alpha is 250 x (28.57 x the motion)², at most 1. So
+the blur's reach follows the speed on the screen, and its weight the square of one frame's motion.
+Quality 3's program does not take a tap whose depth is under 1 m and nearer than the pixel's own,
+where the pixel is no object: the world beside the gun keeps the gun's colour out. PROVEN
+(bytecode).
+
+**First person.** A flagged pixel with no motion is left as it is: the gun, the hands, and since
+patch 215 the static parts and optics. One without the flag is moved with the camera at its own
+depth, which for something 10 cm from the eye is most of the screen in a strafe. The pass that
+writes the flags (10.1) tests the frame's depth, less-or-equal, and writes none (the effect's
+states, 0x1D55C3..0x1D55E1), and its first-person draw did not pass everywhere: in a strafe whole
+triangles of an aimed optic's housing, and most of the black surround of a stock PSO-1, stayed
+unflagged, and the blur put the wall beside the scope in their place, in jagged patches (the
+owner, 2026-11-29: "on some maps motion blur still distorts weapon scopes"). Standing or turning
+on the spot they passed. OBSERVED (headless captures, Fire Station, an AK-12 with an ACOG TA01
+and an SVD with its PSO-1, the owner's settings: no anti-aliasing, motion blur 3, post-process 3;
+`private/renders/scope-motion-blur/`); why the first person's depth in that pass is behind its
+own in the frame was not found (its place on the screen agrees: without the test the flags end
+at the scope's own edges).
+
+Patch 215 now draws the pass's first-person surfaces at the front of the depth range
+(`motion_vectors.first_person`, 0x1B1DFB, after `foreground_begin`: the viewport's greatest depth
+set to its least through `backend::set_viewports` 0x11C080; `foreground_end`'s code puts the
+viewport back, 0x1B1E3A). Nothing of the world is in front of the first person, and every
+first-person surface writes the same vector (none, with the flag), so each is written whole and
+their order does not matter. What is seen through a lens is not flagged (the forward stages draw
+the glass): the picture in a scope is blurred as the world is; the housing is not, and the
+reticle stayed sharp in every capture.
 
 ## 11. The captured frame
 

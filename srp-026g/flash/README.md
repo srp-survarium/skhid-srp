@@ -29,6 +29,8 @@ bytes):
 - `tables/<package path>/<Class>.tsv` (the lobby's shop filters, `survarium/data/ShopFilters.tsv`):
   data the movie's code reads, which the build makes the class `<Class>` (`tools/actionscript/README.md`,
   "Tables"). Edit the table; other tools (the wiki's icons) read the same file.
+- `glyphs.tsv`: fonts the original embeds without every letter the texts and players' names need,
+  given them from the same font in a movie's original (`tools/actionscript/README.md`, "Fonts").
 - `bitmaps/<class>.png` (the hud's kill feed icons and srp's items' quick-slot icons): a bitmap the original lacks, which the build
   adds bound to `<class>`, a `BitmapData` class of `src/`.
 

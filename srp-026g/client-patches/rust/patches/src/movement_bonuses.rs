@@ -3,12 +3,11 @@
 //! every game alike.
 //!
 //! - Crouch-walk speed (trousers, 1380-1384): the six crouch states' speeds, desired and minimal,
-//!   times 1 + the fraction of the kit's sum of player modifier 37 (`kit_marks`).
+//!   times 1 + the kit's srp crouch-walk speed (patch 229, `srp_modifiers`).
 //! - Movement while aiming (boots, 1370-1374; Battle stance): the aimed speed took the lower of
 //!   v x (1 + S4) and v x (1 + S4 + S20), so modifier 20 only ever slowed; it is the second.
 #![forbid(unsafe_code)]
 
-use crate::kit_marks::UseArtefact;
 use crate::vostok::{Context, Flow, NoExit, movement};
 
 /// What 0x2F0980 picks a speed ratio by: the mode 3 is the sprint whatever the posture; a
@@ -38,10 +37,10 @@ impl Gait {
     }
 }
 
-/// The factor a crouch state's speeds take from the kit's marks: 1 + the crouch-walk speed.
-pub fn crouch_factor(gait: Option<Gait>, marks: UseArtefact) -> f32 {
+/// The factor a crouch state's speeds take from the kit's crouch-walk speed: 1 + it.
+pub fn crouch_factor(gait: Option<Gait>, crouch_speed: f32) -> f32 {
     match gait {
-        Some(Gait::Crouch) => 1.0 + marks.crouch_speed,
+        Some(Gait::Crouch) => 1.0 + crouch_speed,
         _ => 1.0,
     }
 }
@@ -71,10 +70,9 @@ mod tests {
         }
         assert_eq!(Gait::parse(0, 1, 0), Some(Gait::Still));
         assert_eq!(Gait::parse(2, 1, 0), None);
-        let trousers = UseArtefact::parse(0.12);
+        let trousers = 0.12;
         assert!((crouch_factor(Some(Gait::Crouch), trousers) - 1.12).abs() < 1e-6);
-        assert!((crouch_factor(Some(Gait::Crouch), UseArtefact::parse(1.12)) - 1.12).abs() < 1e-6);
-        assert_eq!(crouch_factor(Some(Gait::Crouch), UseArtefact::parse(1.0)), 1.0);
+        assert_eq!(crouch_factor(Some(Gait::Crouch), 0.0), 1.0);
         for gait in [None, Some(Gait::Still), Some(Gait::Walk), Some(Gait::Sprint)] {
             assert_eq!(crouch_factor(gait, trousers), 1.0);
         }

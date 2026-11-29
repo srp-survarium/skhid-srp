@@ -2669,7 +2669,7 @@ st_item_craft_description_choose_donor	Valitse luovuttajaesine
 st_item_craft_description_choose_item	Valitse parannettava esine.
 st_item_craft_description_no_items	Valitse parannettava esine.
 st_item_craft_donor_slot	Luovuttajaesine
-st_item_craft_fail_label	Heikentymisen mahdollisuus (−1 ominaisuus)
+st_item_craft_fail_label	Heikentymisen mahdollisuus (-1 ominaisuus)
 st_item_craft_label	Paranna
 st_item_craft_main_slot	Parannettava esine
 st_item_craft_success_label	Onnistumisen mahdollisuus (+1 ominaisuus)
@@ -2781,7 +2781,7 @@ st_login_default_text	Nimimerkki
 st_login_eula_label	Lisenssisopimus
 st_login_menu_accept	Hyväksy
 st_login_menu_cancel	Peruuta
-st_login_menu_status_access_level_restriction	Käyttöoikeutesi eivät riitä kirjautumiseen.
+st_login_menu_status_access_level_restriction	Uusien tilien luonti on toistaiseksi suljettu. Pyydä tiliä Skhidin Discordista.
 st_login_menu_status_connecting	Kirjaudutaan…
 st_login_menu_status_error_connection	Skhid-palvelimeen ei saada yhteyttä. Käynnistä peli launcherista: se kertoo syyn.
 st_login_menu_status_invalid_user_or_password	Virheellinen nimimerkki tai salasana
@@ -4410,6 +4410,7 @@ st_srp_skills	Taidot
 st_srp_speed_label	Nopeus
 st_srp_speed_title	Liikkumisnopeus: %1$s
 st_srp_static_minimap_option	Kiinteä pienoiskartta
+st_srp_tank_autostart_option	Happipullo päälle uudelleensyntyessä
 st_srp_technical_401_description	Akun poiminnan ja ammuslaatikolla täydentämisen nopeus:
 st_srp_technical_401_name	Näppärät kädet
 st_srp_technical_402_description	Savupilven kesto:

@@ -2048,6 +2048,7 @@ The rules are in `memory-report.md`. What the report reads, and why it calls not
 - **The engine's "used"** (PROVEN). `dump_statistics` calls each allocator's vtable +8h (total_size) and +0Ch (allocated_size) (0xE13AC, 0xE13B9), the figures of its "memory stats for arena" lines and of the out-of-memory dump (0.10b `out_of_memory_with_crash`). For `doug_lea_allocator` (vtable 0x9E68DC) both hand the mspace at +14h to `internal_mallinfo` 0xFF200: total_size is its +14h `usmblks` (max_footprint, 0xE5240), allocated_size its +1Ch `uordblks` less 1E0h (0xE5300..0xE5310), the mspace's own chunk. internal_mallinfo takes no lock. It walks every chunk from `align_as_chunk(seg.base)` while the chunk is in the segment, is not top and is not the fence post 7, adding each chunk without its in-use bit (2) to the free bytes, which start at topsize + 28h (0xFF239..0xFF2C0). The allocator also takes the arena's owner thread id for the call (0xE51B8..0xE51D3).
 - **Why not call it** (PROVEN in the code; the failure not seen). The arenas have no lock and are used from several threads: the render thread, the resources thread, sound. A chunk header read in the middle of a split or a merge can be any word inside a free chunk. Size 0 never moves the walk, so it loops for ever, and the swap of the owner thread races with the owner's own calls. `vostok::memory` walks the same way itself, reading only words inside the arena, after `VirtualQuery` says the arena is committed and readable. A walk that meets a size under 16, leaves the segment off a boundary or passes 2^20 chunks is unknown (`srp_validate::memory::Mspace::usage`). A walk that ends cleanly can still be slightly stale: top and topsize are read before the walk, and another thread may move the top or split a chunk while it runs.
 - **The mspace** (PROVEN, dlmalloc 2.8). `create_mspace_with_base` 0x101280 calls `init_user_mstate` 0x101190. The state sits 8 bytes into the base, its chunk 1E0h (head 1E3h, 0x1011C6). seg.base +1BCh is the base, and seg.size +1C0h, footprint +1B0h and max_footprint +1B4h are all the capacity (0x1011E2..0x1011F4). So **a fixed-base mspace keeps no high-water mark**. top +18h and topsize +0Ch are what follows the state, less the 28h foot (0x101251..0x10125D), and seg.next +1C4h is 0 (the memset of 1E0h, 0x1011B6). The out-of-memory callback is at +1D4h and its parameter at +1D8h (0x1012D4).
+- **The count from the free lists** (PROVEN in the code, 2026-11-29). Walking every chunk of the heaps took 18 to 20 ms of the game's thread at each report (a match's first world and its close; the render heap 16 ms of it), and 170 to 430 ms where the render heap's pages had been swapped out: the walk reads a word of every chunk. The count reads the free chunks only: the report took 3.5 to 4 ms in the same rig (the render heap 2.2 ms, the VirtualQuery pass over the address space 1.1 ms), and its figures were the walk's in all 16 arenas at both reports. The report now counts the same free chunks where dlmalloc keeps them (`Mspace::usage`), a word read a free chunk: the designated victim (dvsize +8h, compared with a small request at 0x101372), the 32 small bins at +28h (a bin's chunk 8 bytes a bin, its first chunk at +8h: `lea eax,[esi+ebx*8+28h]` and `mov edi,[esi+ebx*8+30h]` at 0x101411..0x101418) and the 32 tree bins' roots at +130h (`mov ecx,[ebx+eax*4+130h]` at 0x100394), each tree node's ring (fd +8h) and its children (+10h, +14h), of the bins whose bit smallmap (+0h) or treemap (+4h) sets. A small bin's list alone does not say it is empty: mspace_malloc takes a bin's last chunk by clearing its bit (0x10141F..0x10142E) and leaves the bin's fd at that chunk, which is then in use or merged into another (unlink_first_small_chunk; the first rig run of the count without the maps found such a stale list in 7 of the 10 heaps). Every free chunk but the top is in one of them (dlmalloc 2.8 has no fast bins), so the figures are the walk's. A list that leaves the heap below the top, meets a chunk in use or of another bin's size, or passes 2^20 chunks is unknown, as a torn walk is. Patch 127's profile keeps the walk: it wants the free blocks in address order.
 - **The other kinds** (PROVEN in the code). `managed_allocator` (vtable 0x9E602C): total_size is [+30h], allocated_size [+30h] - [+28h] (0xE0E40, 0xE0E50). These are two counter words; 0.10b says `total_size() - get_free_size()`, and it defragments, so there is no free block to report. The multithreaded arena ("global multithreaded", 0xA8001C, vtable 0x9E6000): total_size is [0A2B5254h], the region's size (0xEB5F0); allocated_size walks ptmalloc3's arenas from 0x1BFAC90 with internal_mallinfo and no lock (0x107260). Its region {base 0A2B5250h, size, free 0A2B5258h} gives ptmalloc3 pages from a first-fit free list (0x10F8C0, under the spin lock 0x1BFAEBC in 0x106A90) and takes them back (0x10F980). size - free is the bytes taken, two words. Every other kind (the process heap 0x9E6058, the resources links 0x9E6084, ...) is told as unknown.
 - **The video budget** (PROVEN). `platform::allocate_arenas` 0xE9580 writes the detected video memory (u64 0x1B3A1F0) and the budget (u64 0x1B3A1F8) at 0xE991D..0xE992E and 0xE9C4C..0xE9C5C (0xE9CF3 when it is set from a value). dump_statistics prints the budget as "video memory stats for engine" against the detected size (0xE195D..0xE198D).
 - **The address space**: `VirtualQuery` (the exe's import, IAT 0x870168) from 0 to the end, summing MEM_FREE regions.
@@ -2098,7 +2099,16 @@ The perf profiles of the owner's live revision-54 game (2026-11-09, the render t
 - **What changes:** the render thread's time in these two functions; every record, mark and sum the same. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
 - **Checked:** `check_texture_streaming_026g.py` (Unicorn 2.1.4): update_streaming_data on 12 made-up scenes (40 textures, about 160 records, proxies of the three classes shared between lists; the values random and special: signed zeros, infinities, quiet and signalling NaNs, denormals, squares that overflow or vanish), each under the control words 27Fh and 37Fh, and two empty vectors: every byte of the made-up memory the same in both exes (the records, the marks, nothing else written). Unicorn's x87 keeps a signalling NaN signalling through `fld m32`, unlike the CPU: the surface's time and factor get no signalling NaN there, and the host tests run the native's own instruction sequences (texel_factor with its inlined sqrt, `fld` / `fstp`) on this CPU's x87 against `record` on 200 000 random and special inputs under both control words (`cargo test`, `vostok::streaming`). get_texture_video_memory_size on 13 registries (0 to 500 names; "$user$" and its near misses at every place, every alignment, inline in the node or elsewhere, one ending on a page's last byte with nothing mapped after it): the same sum, nothing written. The name search's host tests: every place and alignment against strstr, matches across a block, nothing read past the NUL's block.
 - **Measured** (2026-11-09). Instructions (Unicorn, a match's size: 1000 streamable textures with 9000 records; 3000 textures named as the game's): update_streaming_data 1 038 066 -> 763 048 (74 %), get_texture_video_memory_size 750 965 -> 358 326 (48 %). Cycles on an AMD Ryzen 9 5900X (the exe's sections mapped at their addresses in an i686 Linux process, the function called with EAX, rdtsc, the median of 300 runs; of 30 with the caches flushed): update_streaming_data with its objects scattered over 24 MB 1.33 -> 0.83 million (-37 %), caches flushed 6.89 -> 5.18 million (-25 %), its objects in allocation order 0.91 -> 0.51 million (-44 %); get_texture_video_memory_size scattered 489 -> 234 thousand (-52 %), flushed 2.12 -> 1.45 million (-31 %), in order 266 -> 90 thousand (-66 %). What remains is mostly the walk's cache misses (record, proxy, surface instance, matrix, render surface; node, name, texture). **Expected:** about a quarter to two fifths of update_streaming_data's 5.8 % and a third to two thirds of the registry's 2.4 %: about 2 to 4 % of the render thread. **Not run in a game.**
-- **Not changed** (follow-ups). process_pending_remove_texture_instances (0x155A00, 1.68 %): remove_streamable_texture_instance (0x155C90, 0x155D00) pushes one key and runs it at once, a walk of every record of every texture for each removed object (a model, a decal, a grass patch), comparing the proxy's owner (+4, a dependent load). The record keeps a copy (+8, the constructor and every update_streaming_data); only the three constructors write a proxy's +4 as far as searched, which would let the walk compare the copy, but no proof that nothing else does. An index from owner to records would make a removal cost its own records, a change to gather_streamable_textures too. texture_storage::occupied_memory and total_allocated_memory (0x3D3420, 0x3D33E0; renderer::render's statistics, 0.2 % and their part of `_M_increment`) walk the texture pools each frame the same way.
+- **Only when read** (2026-11-28; PROVEN in the code, measured in a replay). The rev75 replay of match 4424 (16 players) still had update_streaming_data at 6 to 8 % of the render thread and get_texture_video_memory_size at 2.5 to 3.2 %, both every frame.
+  - *The records' readers.* A record is written by its constructor (0x153D90: slots 0, 4, 8 of the proxy) and by update_streaming_data; it is read by texture_streaming_async_worker::update_wanted_mips (0x1C2120: the sphere, last_render_time, texel_factor, and the proxy's slot 0Ch) and its links and proxy by the list's own upkeep (gather_streamable_textures' insert 0x1552C0, remove_texture_predicate 0x153EA0, process_pending_remove_texture_instances 0x155A70 by the proxy's +4, the vectors' moves). The owner's copy (+8) is read by nothing found. Every other +110h of a 148h element in the exe is another vector's texture pointer (0x1536F0, 0x153730, process_ready_streaming_textures 0x154B76).
+  - *When the worker reads them.* process_streaming (0x154020) erases the done in-flight textures (0x15409A), returns when the scene has no streamable texture, calls update_streaming_data (0x1540DE), then returns through process_ready_streaming_textures (0x1549DC) when a streamed texture is still in flight (+1CA164h, 118h bytes each, 0x1540FB) or a loaded one waits (+210170h, 124h bytes each, 0x154120); only else it goes on to texture_streaming_async_worker::start (0x154981), with no other way out. The worker runs from that start until the wait at the next process_streaming's start (0x15405B, or right after the start when the job is not asynchronous, 0x1549B2); gather and the pending removal wait for it too (0x1551E4, 0x155A09). So the records are read only between a launch frame's update and the next frame's wait, and update_streaming_data leaves both vectors as they are: the turn is known at its start.
+  - *The surface's streaming mark* (render_surface_instance +4Ch): set by the instance's constructor (0x158C83) and the proxy's slot 10h, cleared by slot 14h (the update), read by slot 18h (0x1C8CC0). No code calls slot 10h or 18h: a proxy is reached only through a record and the scene's vector of proxies to free (+2A2188h: gather's push 0x155000, the removal's free 0x155B03), and their users call slots 0, 4, 8, 0Ch and 14h; no other code in the render module reads byte +4Ch. Clearing it less often changes nothing read.
+  - *The statistic's reader.* renderer::render puts the sum, in MiB, in the debug group's "texture video memory" (statistics +9A08h, a statistics_value<double>, its value +98h = +9AA0h, 0x13D76B). statistics::start (0x15D860, every frame from renderer::render) pushes each value into its 16-frame history (+0C8h) and 32-frame least and most, and zeroes it (statistics_value<double>::start 0x15DAF0); the values are printed only by the statistics' render (0x15C2E0), from engine::world::draw_render_statistics (0x118F00), which game::tick queues only while r_show_detailed_statistics (0x1F1D9C9) is set (0x1ECCED). Nothing else reads +9AA0h.
+  - *The patch.* `streaming.update` reads the two vectors at its start (`vostok::streaming::turn`): with either non-empty it returns at once (`Turn::Finish`), else it runs the whole update as before (`Turn::Launch`). `streaming.texture_memory` sums the registry only while r_show_detailed_statistics is set, else answers 0: the overlay's average starts from zeros for 16 frames after it is turned on (the least for 32), and shows the same value after.
+  - *Checked:* `check_texture_streaming_026g.py`: the launch frame's update every byte the same as the original's (28 scenes, as before), 4 scenes with a texture in flight or loaded where the build writes nothing; the sum the same with the statistics drawn, 0 without.
+  - *Measured* (2026-11-29, the rev75 replay of match 4424, 16 players, headless, the in-process sampler over 180 s, two runs before and three after): the worker launched on 79 to 85 % of the updates (5919 and 5555 of 7000, 6725 of 8000 updating every frame), so most frames still update. The worker's requests (texture, resident and wanted mips) hashed at each launch: two runs of the lazy build share 86 of their 181 and 165 distinct request sets, a lazy and an every-frame run 101 and 114: the replay runs by the clock, so no two runs launch on the same frames: two runs of one build differ as much as the two ways do. Of the render thread's CPU, update_streaming_data 9.4 and 9.7 % before, 7.8, 7.2 and 8.7 % after; get_texture_video_memory_size 2.6 and 2.3 % before, 0 after: the two 11.9 % before, 7.9 % after. A table that read each shared proxy once an update (a surface's proxy serves a record per streamable texture) was tried on top and was slower (10.2 to 10.7 %): not taken.
+- **The pending removal by the record's copy** (2026-11-28; PROVEN in the code). process_pending_remove_texture_instances (0x155A00; 1.2 to 1.5 % of the render thread in the rev75 replay, 92 % of it its own walk) runs for each removed object (remove_streamable_texture_instance 0x155C90 pushes one owner and calls it at once): for each streamable texture and each owner, the texture's list walked once, comparing the owner with each record's proxy's +4 (0x155A82..0x155A86: a load of the record, then of its proxy). The record keeps a copy of that owner at +8, and it is always the proxy's: the record's constructor (0x153D9C) and update_streaming_data (0x1559DD) copy it, and a proxy's +4 is written only by its constructor, before any record of it exists (0x15591C, 0x154F65, 0x155385). Nothing else can write either: a record is reached only through a texture's list (+110h: update, gather's insert, this walk, remove_texture_predicate, the worker's read, the vector's moves of the head) and the pool's free list (scene +138h: the allocation 0x156F40, this walk, the predicate), a proxy only through the records and the scene's vector of proxies (+2A2188h: gather's push, this function's find and free). `streaming.pending_remove` (a lohook at 0x155A2C, after the wait for the worker) runs the first loop in Rust by the copy, in the native's order: the removed records pushed on the pool's free list in the same order (their +0 the next free one, their +4 left as it was), the pool's count less one each, the kept ones linked up again; it leaves at 0x155AE5, the native's second loop (the find of the owner's proxy in +2A2188h, its erase and free), which reads EBP alone. No proxy is read in the walk. Checked: `check_texture_streaming_026g.py` runs the whole function in both exes on 8 made-up scenes (owners shared between proxies, 0 to 7 removed and one no record has), every byte the same. Measured (2026-11-29, the replay above, 180 s of the sampler): 0.44, 0.54 and 0.58 % of the render thread before (0.07 to 0.09 ms a frame), 0.10 and 0.04 % after (0.016 and 0.006 ms).
+- **Not changed** (follow-ups). process_pending_remove_texture_instances still walks every record for each removed object (now without the proxy's load, above); an index from owner to records would make a removal cost its own records, a change to gather_streamable_textures, the predicate and the vector's moves too. texture_storage::occupied_memory and total_allocated_memory (0x3D3420, 0x3D33E0; renderer::render's statistics, 0.2 % and their part of `_M_increment`) walk the texture pools each frame the same way.
 ### 3.80 The animation's sines, cosines, atan2 and knot search, faster and the same (written 2026-11-09, README patch 136, the next release's revision) — PROVEN in the code (every float of sin and cos, 2.4 billion atan2 pairs, against this CPU's x87; each site run with Unicorn in both exes); not run in a game
 
 A perf profile of the live revision-54 game while shooting (the owner's, 2026-11-09): the simulation thread about 49 % of a core; of its samples `vostok::math::sin` (0x38FF0) 3.9 %, `cos` (0x39000) 1.3 %, `atan2` (0x79C40) 1.1 %, `time_channel::domain` (0x3B3340) 3.2 %. sin, cos and atan2 are `fld` / `fsin` (`fcos`, `fpatan`) / `ret`: about 100 cycles each (25 ns a call on a Ryzen 5900X; a double-precision polynomial 6 ns). Their callers on that thread are the animation's (the caller scan of the profile, E8 calls weighted by the callers' samples): `quaternion::quaternion(float3 angles)` (0xED2E0, from `mix_rotations` 0x3B1C10, the mixer 0x39F860 and `process_event`; a sine and a cosine of each half angle), `quaternion::quaternion(axis, angle)` (0x74290) and `get_axis_and_angle` (0x74300; 2 atan2(|xyz|, w)); Bullet's `integrateTransform` (0x8B2D0) a few.
@@ -2351,6 +2361,7 @@ The owner, 2026-11-21, after a local test whose console scrolled with repeats: "
 - **The lines** (the format's VA, its caller; `fields_026g.tsv`, `vostok::logging::image`): "Unknown Client status received. type = %d" 0x9FFBD0 (lobby_menu::on_client_status_received's default 0x21D87B, every 98 and 9B, lobby.md); "  %dx%d" 0xA25794 (0x3BA6CD, each display mode of each monitor); "atmosphere recalculated ( ... )" 0x9F4998 (0x1A43D3); "QOS_CONTROLLER ENABLED" 0xA2AAC0 (0x3F1E2E); "Console command [%s] not found for options_item [%d]" 0xA06370 (options_item_base::options_item_base, at 0x260F67; the dead stock options, patch 58's option above); "%s, new id = %u" 0x9EE3E4 (an error: check_loaded_baked_texture's good load, at 0x131E53, patch 70's cache hit); "cook of %s failed" 0x9E7FA4 (query_result_for_cook::finish_query_impl, at 0xF0DBD), its argument the query's log_string "'%s' [quid %d][class %d]" (0xF0620, 0x9E7F44): quiet only for `'' [quid N][class 107]`, the camouflage baker's nameless type query (the bake's table above: "cook of '' [quid n][class 107] failed").
 - **The patch** (the Rust patch `quiet_log`, `rust/patches/src/quiet_log.rs`; `vostok/game_log.rs` reads the line): a lohook `logging.message` at 0x111ED0 (span 9: `push ebp` / `mov ebp,esp` / `sub esp,250h`), on any thread. A format the patch quiets exits to `quiet`, the function's `ret` (0x111F73) with the stack as at the site; anything else goes on into the replayed bytes.
 - **Left as they were** (a fault fixed elsewhere, or a line that tells something): "old items dictionary format" and "Wrong map config" (content: `client-dictionary-1.json`), "unknown command [..]" at the start (content: `startup-config-1.json`; a command typed in the console still says it), "PlayBtn disabled reason is" (the lobby server sends no 0x9F in a match, social.md §4), "lag during polling" (the network thread polled 100 ms or more late, 0x110C62) and "eating time" (a frame over 2 s): a hitch's trace, rare in a normal match.
+- **Scaleform's missing glyph** (2026-11-29, PROVEN in the code). scaleform_log_output (0x1C450, cdecl (unsigned char kind, const char *text): its own __FUNCSIG__ 0x9DBF98) is the log callback initialize_system stores at 0x1F1DA0C (0x2AE59C); the GFx log (0x2AE640) vsnprintfs the message into 1000h on its stack and calls it with 2 (message id & F0000h = 20000h, an error), 3 (30000h, a warning) or 1 (dropped). For 2 and 3 it copies the text into a buffer_string of 800h and writes it through log_message with channel "scaleform", format "%s" (0x9DBF90, shared with some forty other callers) and file ".\engine_scaleform_initialize.cpp" (0x9DBF60, only its two calls 0x1C56D, 0x1C65C): log_message's first argument (+28h) is that buffer's text. A text field's layout (0x61B800..) logs "Missing \"%s\" glyph '%c' (0x%x) in \"%s\".\nFont has %u glyphs, ranges %s.\nSearch log: \n%s" (0x8C65C8, at 0x61B99D) after a search for another font of the name, guarded by its document's +107h bit 10h (tested 0x61B832, set 0x61B9AA), which a new layout does not keep: a player's name over his head (player_icons.swf's PlayerNameRenderer, Open Sans of 449 glyphs before `flash/player_icons/glyphs.tsv`) moves and scales every frame and so logged the five lines every frame. The patch (`vostok/game_log.rs` `Line::MissingGlyph`, `quiet_log.rs`) writes a missing glyph's first line (font, letter, field) the first time and quiets it while its CRC-32 is among the last 256 written (a `Lock`: any thread logs). Built; **not run** in a game; the frame time the stock loop cost (the search, the ranges' text, the vsnprintf and the log's file and console line, each frame) not measured.
 - **Checked:** read only; no Unicorn check. **Not run** in a game.
 
 ### 3.96 Every wall costs a bullet something (written 2026-11-21, README patch 175, the next release's revision) — PROVEN in the code, the site run through try_pierce with Unicorn in both exes; not run in a game
@@ -2439,7 +2450,7 @@ through in the deferred composition pass, which 0.26g's programs do not.
 - **Not done.** Not run in a game: no headless load of a ported London with the patch yet. Not
   checked with Unicorn.
 
-### 3.99 A streamed texture whose size has no free slot takes a smaller one (written 2026-11-22, README patch 182, the next release's revision) — PROVEN in the code; RUN in a game (capture, below)
+### 3.99 A streamed texture whose size has no free slot gets one (written 2026-11-22, README patch 182, revision 69; the slot made 2026-11-29, the next release's revision) — PROVEN in the code; RUN in a game (the live replay, below)
 
 The owner, 2026-11-22: some textures stay blurred ("мыльные") and never sharpen, on any map, now
 and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's underside a flat grey.
@@ -2475,16 +2486,61 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   either way (0.10b's on_texture_loaded did not). The ported textures have whole mip chains (all
   1933 of london-v032-1 and london-v042-1 checked). The "out of pool" lines are textures of a key
   the table lacks (8:1, B8G8R8A8, one mip), made whole at their load.
+- **Who holds the slots** (2026-11-29; the owner, of live revision 75: "sometimes on certain
+  maps textures don't load completely, often happens on cologne", "and only some textures"). Some
+  sizes have few slots: the 2:1 rows are 20, 30, 10, 64, 128 of BC1 from 2048x1024 down (512x256
+  BC1: 10), 20, 40, 32, 64, 128 of BC3; the 1:2 rows 5, 10, 16, 32, 64. A live Cologne match
+  (4424, Team Deathmatch, 16 players, replayed headless at 2560x1440 with the owner's settings,
+  revision 75's exe and `SKHID_TEXTURE_STREAMING_LOG=on`) fills two: 512x256 BC1 with the scene's
+  own players' hands, helmets, torsos and boots (10 of 10, none baked, none foreign), and 2048x2048
+  BC3 with Cologne's own textures (30 of 30: 26 occupied, 4 reserved). Following the replay's
+  camera for 7 minutes, 23 textures (`scavengers_02_boot`, `renesanse_tank_hand`,
+  `edge_assault_05_helmet`, ... each with its `_fmap`, `_smap`) wanted 512x256 and kept 256x128,
+  with no size between to step down to; at eight fixed places, `level/level_08/2_floor_wall_nmap`
+  wanted 2048x2048 and stepped down to 1024x1024. Which and how many depends on the players'
+  kits and where the camera goes: "sometimes", "some textures". Those runs had patch 70's bake
+  folder full (0 baked occupants in every line). With it empty, as after a release that changes
+  what a bake reads, the camouflage the game bakes holds big slots at full size outside the
+  streaming: at the end of the same 7 minutes on main (#2829, #2830 in), 2048x2048 BC1 77 slots
+  (39 baked, 38 the scene's), 1024x1024 BC1 120 (43 baked), 2048x2048 BC3 30 (10 baked), and 214
+  textures were kept below the size they wanted, Cologne's own among them
+  (`level/level_08/1_floor_wall` wanting 2048x2048 from 64x64, `ship_pleasure01` 1024x1024).
 - **The patch** (`texture_pool`, Rust, the lohook `streaming.no_slot` at 0x15433E;
-  `vostok::texture_pool`). At a request with no free slot of its size it takes, largest first,
-  the first smaller size above what the texture has whose pool has a free slot: the slot reserved
-  as the game reserves one, the request's mips and size made that size, then the loop's next
-  request (exit `next`, 0x1543C4). The next batch asks the full size again and gets it when a
-  slot frees. A request with no such size, or for fewer mips, goes on as stock. No memory: the
-  slots are the table's.
+  `vostok::texture_pool`). At a request with no free slot of its size it makes one, as a load
+  does: add_texture (engine_026g.tsv `engine_texture_pool_add`: EAX the pool's key, pool+4Ch;
+  then the pool, occupied 0, a texture made; `ret 0Ch`) pushes a free slot with its texture, the
+  patch reserves it as the game reserves one (+19h), and the request goes on at the size it
+  wants (exit `next`, 0x1543C4); the load takes that reserved slot (0x3D3220). add_texture has
+  no soft failure: a CreateTexture2D that fails asserts (0x3D30D8) and then AddRefs the texture
+  it did not get (0x3D30F2), and its push past the slots' room (a buffer_vector of 1024 inside
+  the pool, +64h/+68h/+6Ch; the pool is 7070h bytes, 0x3D3362) asserts (0x3D35C2). So a slot is
+  made only when all of these hold: the engine made its table at full size (the quality offset,
+  resource_manager+88190h, is 0: the video memory held the table and its 60 MB of
+  non-streamable textures, allocate_texture_pool 0x11A5C0); the pool's room has a slot; the
+  slots made so far and this one stay within 256 MiB of video memory for the game's life
+  (`GROWN_BUDGET`; each slot its blocks of every mip, BC1 8 bytes a 4x4 block, BC3 16; they stay
+  in their pools for any texture of their size, as the table's do, and are never let go); and
+  the render device makes a texture of add_texture's desc (0x3D3029..0x3D307D) right then, let
+  go at once, so that add_texture's own, just after on the same thread, takes that memory.
+  Otherwise it takes, largest first, the first smaller size above what the texture has whose
+  pool has a free slot (the slot reserved, the request's mips and size made that size), and the
+  next batch asks the full size again. A request with no such size, or for fewer mips, goes on
+  as stock.
 - **`SKHID_TEXTURE_STREAMING_LOG=on`** (read once): each such request in `srp_patches.log`, once a
-  texture while what it wants and takes stays the same: `texture_pool: <path> wants WxH/mips
-  (format) from WxH/mips: its pool N slots, N occupied, N reserved; takes WxH/mips` (or `stays`).
+  texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
+  (format) from WxH/mips: its pool N slots, N reserved, occupied by N of the scene's, N baked and
+  N other textures it does not stream; grows it (N MB grown)` (or `takes WxH/mips`, `stays`).
+- **Measured** (the same match and settings). Bake folder full, revision 75's exe against the
+  first version of the fix: following the camera 7 minutes, 23 textures kept below the size they
+  wanted against none (9 slots made, under 1 MB); at the eight places, 1 (the floor's normal
+  map) against none (11 slots, 6 MB). Bake folder emptied before each run, main against the fix
+  (both with #2829 and #2830), 7 minutes: 214 textures kept below their size against none (129
+  slots made, 204 MB of video memory); with a 32 MiB budget, 192 (21 slots). The address space
+  below 4 GiB (`/proc/<pid>/maps`, Wine and DXVK, 30 s in and at the end): main 1317 -> 1293 MiB
+  free, the fix 1326 -> 1269 MiB, the largest free block 853 MiB in all four; two runs of the
+  same exe differ by tens of MiB. Several matches in one game: not run (the replay rig plays one
+  match a game); the slots made stay within the budget across them. The pictures at the eight
+  places (`private/renders/cologne-textures`, bake folder full) show no difference the eye finds.
 - Textures only: nothing a match computes changes.
 
 ### 3.100 The g-buffer's parallax constants are 0.44a5's (written 2026-11-22, README patch 183, the next release's revision) — PROVEN in the code of 0.26g, 0.44a5 and 0.32a4
@@ -5210,3 +5266,142 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
   three runs (the original revision, the patch, the original again): the patch's frames differ from
   the original's as two runs of the original differ from each other (mean 1.3 to 2.7 of 255, grass
   and water move between runs), no frame is pixel-identical run to run.
+
+### 3.118 The IK solver's locator names without vsnprintf (written 2026-11-28, README patch 226) — PROVEN in the code and under Unicorn; measured in a replay; not played
+
+**The names** (PROVEN, read in the exe). hand_to_weapon_ik_solver::set_weapon_locators (0x392AE0,
+`ret 8`: the solver, the weapon's model instance; from weapon::activate 0x244644, 0x246AB5 and
+0x291F7F, each world restore activating every player's weapon again) makes for LeftHand and
+RightHand (0xA21108, 0xA210FC) the names "%s_idle", "%s_reload", "%s_reload_pivot", "%s_lobby"
+(0xA23544, 0xA2354C, 0xA23558, 0xA23568), twice each (the first-person and the third-person
+records), sixteen calls of fixed_string<32>::createf (0x20B410; EAX the string, the format and its
+argument on the stack, cdecl; these three its only callers in the exe). createf sets the string
+{+0 begin = +0Ch, +4 end, +8 begin + 20h, +0Ch 32 bytes} empty and calls
+buffer_string::appendf_va_list (0xE45D0): _alloca of capacity - begin bytes, _vsnprintf_s
+(0x420EF7) into them with that count, the bytes written copied at the end one by one, a NUL after
+them. An output that does not fit gives -1, and the copy then runs towards the end of memory (the
+game's own crash; no name here is longer than 22 bytes).
+
+**Where it costs** (the replay of match 4424, 16 players, revision 75): createf and the CRT under
+it about 1 % of the simulation thread's samples.
+
+**The patch** (`locator_names_026g.asm`, a `code` hook at 0x20B410: its six bytes `push edi / mov
+edi,eax / lea eax,[edi+0Ch]` a jump; nothing branches into them). A format "%s" followed by text with
+no '%' in it, a non-null argument and at most 31 bytes of output in all: the string's begin, end and
+capacity as the original sets them, the argument's bytes, the text's and a NUL written into its 32
+bytes (the bytes past the NUL untouched, as the original leaves them), EAX the string. That is what
+_vsnprintf_s writes for "%s" and plain text. Anything else: the original's three instructions, then
+0x20B416.
+
+**What changes:** the time. The same strings, so the same locators found; nothing a match computes
+changes, no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** `check_locator_names_026g.py` (Unicorn 2.1.4; `tools/check locator-names`), the CRT's
+_vsnprintf_s a model ("%s", "%%", -1 when the output does not fit): createf in both exes on the game's
+sixteen names and 3000 seeded formats and arguments (lengths around 32, empty ones, "%%" and "%s" in
+the text, formats not starting with "%s", a null argument): 0 differ (2115 written by the patch, 488
+past 31 bytes fault in both); set_weapon_locators whole on 200 made-up models whose get_locator
+(vtable +24h) finds some of the names: the same names asked in the same order, the same records.
+
+### 3.117 The broadphase's ray walk with its stack on the stack (written 2026-11-28, README patch 225) — PROVEN in the code and under Unicorn; measured in a replay; not played
+
+**The walk** (PROVEN, read in the exe; Bullet's btDbvt.h, DBVT_INLINE rayTestInternal).
+btDbvt::rayTestInternal (0xB5CA0) is stdcall with eight arguments (root, rayFrom,
+rayDirectionInverse, signs[3], lambda_max, aabbMin, aabbMax, the BroadphaseRayTester; `ret 20h`;
+ECX unused: `rayTo` is gone from the compiled code). Its only caller, btDbvtBroadphase::rayTest
+(0xB4FE0), walks m_sets[0] then m_sets[1], each when its root is not null, with the callback's
+m_rayDirectionInverse (+10h), m_signs (+20h) and m_lambda_max (+2Ch, by value). The walk pops a node,
+computes bounds[0] = mi - aabbMax and bounds[1] = mx - aabbMin (SSE subss) into the stack frame,
+reads them back as two 16-byte vectors (a store-forwarding stall each), runs btRayAabb2 on them
+(subss, mulss, comiss: tmin > tymax, tymin > tmax, the max and min, the same for z, then
+lambda_max > tmin and tmax > 0), pushes childs[0] (+24h) then childs[1] (+28h) of an internal node
+that passes and gives a leaf that passes (childs[1] 0) to the tester's callback: ECX = [tester],
+`push [node+24h]` (its proxy), `call [vtable+4]` (process, `ret 4`). Its stack is a
+btAlignedObjectArray: btAlignedAlloc (`[0xA7AAF0]`, through bullet_alloc into the multithreaded
+arena) of 128 pointers (200h bytes, 16-aligned), all 128 zeroed, doubled when two more do not fit,
+freed (`[0xA7AAF4]`) at the end. gNumAlignedAllocs/Free (0x1F1D38C/0x1F1D390) are only ever
+incremented in the exe.
+
+**Where it costs** (the replay of live match 4424 with 16 players, revision 75, 2026-11-28, the
+in-process sampler of `private/perf-2026-11-28`): of the simulation thread's samples, the walk's own
+code 6.7 %, the allocator under it 7.2 %, bullet_free 0.3 %. Its callers are the character
+controllers' sweeps (btCollisionWorld::convexSweepTest from step_down_sweep_test_impl,
+step_forward_impl and can_straighten) and the ray tests (bullets, srp's patches' engine_ray_test).
+
+**The patch** (`dbvt_ray_026g.asm`, a `code` hook at 0xB5CA0: its six bytes `push ebp / mov
+ebp,esp / and esp,-10h` a jump; nothing branches into them). The same walk:
+
+- the stack is 256 pointers of the patch's own frame; an internal node whose two children do not
+  fit walks its subtree in a call of the patch itself (the same arguments, that node as the root).
+  The stack is LIFO, so in the original too that subtree's leaves are the next ones given, in the
+  same order (the node's test is made again: a pure compare);
+- for each axis the offsets of bounds[signs[a]] and bounds[1 - signs[a]] in a node (mi or mx) and
+  their subtrahends (aabbMax or aabbMin) are chosen once a call; the ray's origin and inverse
+  direction are read once a call (const references in Bullet: the callbacks, btSingleRayCallback
+  and btSingleSweepCallback, do not write them);
+- each node: the six bounds (node - aabb, subss), then the x and y slabs ((bound - from) * inverse,
+  subss and mulss), their four compares, the z slabs and their compares, lambda_max > tmin and
+  tmax > 0: the original's operations on the same operands in the same order, comiss and the same
+  jumps (NaNs go where they went), no store and reload;
+- the callback as the original calls it (ECX = [tester], [vtable+4], the proxy pushed); nothing is
+  kept in XMM registers across it.
+
+**What changes:** the time, and gNumAlignedAllocs/Free no longer count these blocks. The same
+leaves reach the same callbacks in the same order with the same floats, so nothing a match
+computes changes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** `check_dbvt_ray_026g.py` (Unicorn 2.1.4; `tools/check dbvt-ray`) runs
+btDbvtBroadphase::rayTest whole in both exes, the allocator's pointers a model that hands out
+blocks and checks each free: 3000 seeded cases (trees of 1 to 300 leaves and a second of up to 40,
+boxes that hold their children and 15 % that need not, 2 % of coordinates 0, -0, infinities, NaN,
+denormals or 1e30; rays of every direction, an axis of 0, 1 % of inverses special; lambda_max 1,
+in [0, 1], in [-1, 3], 0, NaN, 1e30; cast boxes of 0, of up to 5 and 5 % inverted), 40 chains
+of 200 to 1200 internal nodes whose boxes are the whole space, and 300 chains of 260 to 1500 whose
+boxes are their children's union over small leaf boxes (the ray leaves the chain at some depth, so
+the patch's own call is given the arguments that decide its subtree's leaves). The callback's process
+is a stub that records ECX and the proxy and leaves random EAX, ECX, EDX and XMM0..7. 0 cases differ
+(18594, 22973 and 7028 leaves); the patch called itself 27 and 634 times in the two deep sets (the
+check fails if it never does); the original made 6236 allocations, all freed, the patch none;
+instructions 22.5 M -> 11.5 M, 5.0 M -> 3.1 M and 40.5 M -> 21.7 M (the allocator a stub). The check
+fails when the last compare's `jbe` is made a `jb`, and on each of four mutants of the recursive call
+(aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
+passed for the signs).
+
+### 3.120 Six quick places in all, the oxygen tank's among them (written 2026-11-29, README patch 254) — PROVEN in the code and under Unicorn; not played
+
+The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks" (`quick-slots.md`).
+
+- **The keys** (PROVEN). Quick key `n` (0..5) is `inventory::quick_slot_to_inventory_slot` (0x2FE7F0):
+  the table 0x925FD8's slots (the pockets 13..18, the back 3, the other armour) whose item's kind
+  (+24Ch, `inventory_item::inventory_item`'s second argument, stored at 0x2FFBCD: 1 for a medkit, a
+  grenade set, a trap set, an artefact and an oxygen tank, 0 for armour, a booster, a weapon) is set
+  and that is no artefact (vtable +58h), then every container. The hud's six are the same
+  (`update_local_player_state` 0x23B796).
+- **The containers** (PROVEN). `setup_from_profile` opens `min(artefact slots, 13h - first)` of them
+  from `first`, the first quick slot with no item (0x2FD1C3..0x2FD291), and stores the count at
+  0x2FD29F (`mov [edi+16Ch],al`; ECX `first`, EDX the range's pointer, stored next at 0x2FD2A5). The
+  tank (slot 3) is outside 13..18: with it, the container past six keys had no key and no hud cell.
+- **The patch** (`tank_place_026g.asm`, the Rust patch tank_place's one `code` hook at 0x2FD29F): with
+  an item of oxygen_tank's vtable (0xA1C874) in the back slot (+118h) the count is at most
+  12h - `first`; then the store and back at 0x2FD2A5. EDX is pushed and popped; every other register
+  but AL is the original's.
+- **srp's half:** `KitLayout::pockets` is at most five beside a worn tank, so a kit never holds six
+  pockets' items with it (the sixth's goes to the storage; `KitPockets` closes the last plain pocket,
+  the perks' slots keep theirs) and the tank always has its key.
+- **What changes:** what a match computes (one container fewer with a tank where the six are full):
+  `simulation_changes.tsv`'s `next` row. The world format is the same (a count the validator already
+  bounds by 19 - the range's start).
+- **Checked:** `check_tank_place_026g.py` (Unicorn): setup_from_profile's end in both exes for every
+  first slot 0Dh..12h and every count, the back empty, a backpack (armor's vtable 0xA1C944) and a
+  tank: the count the original's but with the tank, the pointer and the registers the original's.
+  **Not run:** a game.
+### 3.119 The oxygen tank's key pressed for the player at a spawn (written 2026-11-29, README patch 252; the rules: `tank-autostart.md`) — PROVEN in the code, the builder and the match's end run with Unicorn in both exes; not run in a game
+
+The owner, 2026-11-29: a tick in Settings that starts the oxygen tank at a respawn. The player's own game presses the tank's quick key for him, through the input a key makes: nothing a match computes changes.
+
+- **The tank's key** (PROVEN). `oxygen_tank::action` (0x33E3A0, vtable 0xA1C874 slot +2Ch, `ret 8`): pressed (the byte at ESP+4) with air left (`cmp [ecx+26Ch],0`) it calls `set_active` 0x33E400 with AL = (+268h == 0): a toggle. A press on an on tank turns it off, so the patch presses only a tank that is off with air (`ItemClass::OxygenTank(Readiness)`, `inventory.rs`, the class the item keys of patch 149 read too). It reaches the tank as a quick key does (3.105: `process_quick_slots` on a changed bit, `inventory::action` 0x2FCAA0).
+- **The input** (PROVEN). `on_before_processing` (0x241090, the handler's vtable 0xA04048 +14h) sets the mask +33Ch to 0 every frame (0x2410D1); `on_after_processing` (0x241170, +18h) builds it with `process_first_person_mode` (0x241250) in mode 0 (0x2411CE) and in mode 2 through `process_third_person_mode` (0x2421C0: 0x2421D6, 0x2421E3), the builder's only callers (every rel32 call and pointer of the image). `game_world::tick` (0x1F77E0) sends it when it changed (`input_changed` 0x1F64C0, 0x1F7872), for a living player (+33Ch) whose handler builds (+35Dh): `change_local_input` (0x1EEDE0, 0x1F7923) → `game_world_core::change_input` 0x1FAB50, the relayed inputs' path; the last sent (+344h) is the mask, sent or not (0x1F7944). The simulation applies an input at its time through `player::apply_new_input` 0x1F36D0 (the world's events) → `base_player::apply_new_input` 0x2D86E0, which acts on the edges against the applied mask +330h (zeroed by a spawn, `base_player::initialize` 0x2DAC99).
+- **A life** (PROVEN). `base_player::initialize` (0x2DAC00) writes the spawn time to +328h (0x2DAC43, m_inserted_time_in_ms), which the player's serialize writes (0x2DB2FE): a re-simulation and a loaded world give a life the same value. `fields_026g.tsv`'s `player.spawned`, the key patches 76 and 196 already take for a death.
+- **The patch** (`rust/patches/src/tank_autostart.rs`, `tank_autostart.toml`): at `input_builder.end` (0x2421B0), order -2 of the chain (patch 206's second sight -1, patch 149's keys 0, patch 78's chord 1: the bit is a quick key's to them), it reads the handler's game world's network client's local player (none, not alive, or a replay's client: no life) and the first of the six quick slots holding an oxygen pack, and steps one machine (`step`: `Waiting`, `Pressing(life)`, `Done(life)`): a new life with `srp_tank_autostart` on and its tank off with air is `Pressing`, its quick-use bit (14 + n) set at each input until the tank reads on (then `Done`); a death while pressing is `Done`; the same life again is nothing. `game_world.deactivate` (0x1F9520, order 5) puts it back to `Waiting`: the next match's lives are new whatever their times. The setting is patch 83's (`hud_options::TANK_AUTOSTART`, user.cfg, the Settings' `root.srp_check_option`); the tick is the Gameplay tab's left column's last row (`Settings.as`).
+- **What changes:** only the bit a key makes. No new bit, no simulation change: no row in `simulation_changes.tsv`; the other games, the server, bots (the server's inputs) and replays play the relayed input.
+- **Checked:** `check_tank_autostart_026g.py` (Unicorn; `tools/check tank-autostart`): `srp_tank_autostart` registered by configs.start (0x1EA210) and set as its byte; `process_first_person_mode` whole in both exes over a made-up local player and kit (bandages, the tank on the back: quick slot 2): off, nothing; on, a new life's first input is the original's mask for the slot's quick key down (alone and over forward), held while the tank reads off, released once on, nothing when off again in that life, dead, the same life again, dead while pressing; a new spawn time presses again; a tank on or empty, no tank, a replay's client: nothing; `on_deactivate` run to past its lohook (its first instructions done) forgets the match. `check_hud_options_026g.py` (the eighth setting), `check_item_hotkeys_026g.py` (the keys' masks with this hook in the chain), the crate's tests and Clippy, `scripts/hud-options/check.sh` (the tick in Ruffle). **Not run:** a game.
