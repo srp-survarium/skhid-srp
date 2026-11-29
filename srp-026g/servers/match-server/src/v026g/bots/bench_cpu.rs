@@ -31,10 +31,12 @@ thread_local! {
 
 /// The named costs' thread CPU on this thread so far, ns: the grid searches' slices and their pulls (`path::searches`, counted as
 /// each slice ends), the kept controllers' steps of the reckoning, the lip guard forecast and the press forecast
-/// (`body::kept_clock`).
+/// (`body::kept_clock`), and [carrier ahead] the carriers' static-way searches, a think's and the queue's
+/// (`carrier_home::cpu`).
 pub(crate) fn named_ns() -> u64 {
     let s = super::path::searches();
-    ((s.spent_cpu_us + s.pull_cpu_us) * 1e3) as u64 + super::body::kept_clock::bots_cpu_ns()
+    let (carrier_thinks, carrier_ahead) = super::carrier_home::cpu::ns();
+    ((s.spent_cpu_us + s.pull_cpu_us) * 1e3) as u64 + super::body::kept_clock::bots_cpu_ns() + carrier_thinks + carrier_ahead
 }
 
 /// A span begun: the thread's CPU and the named costs' at its start.

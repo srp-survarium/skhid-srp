@@ -1390,6 +1390,7 @@ pub(crate) fn real_bot_cost() {
             let mut lying_unknown = [0u32; 2];
             super::path::reset_worst();
             let searches_before = super::path::searches();
+            let carrier_before = super::carrier_home::cpu::ns();
             let crossings_before = super::crossing::counts();
             let rays_before = super::aimpoint::rays_cast();
             let limit_ms = limit_s * 1000;
@@ -2342,6 +2343,15 @@ pub(crate) fn real_bot_cost() {
                     per_s(search_us),
                     per_s(searches.pull_us - searches_before.pull_us),
                 );
+                // [carrier ahead] The carriers' static ways home: the queue made ahead, the asks, their searches' thread CPU.
+                if let Some(line) = bots.carrier_ways_lines() {
+                    let (thinks, ahead) = super::carrier_home::cpu::ns();
+                    eprintln!(
+                        "  {line}; thread CPU ms a second: the thinks' searches {:.2}, the queue {:.2}",
+                        per_s((thinks - carrier_before.0) as f64 / 1e3),
+                        per_s((ahead - carrier_before.1) as f64 / 1e3),
+                    );
+                }
             }
             if bench_settings().flag("SRP_BENCH_WHY") {
                 let tactics = bots.tactics.as_ref().unwrap();

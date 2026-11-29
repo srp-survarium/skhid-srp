@@ -701,6 +701,11 @@ impl Tracker {
     }
 
     /// The map's containers: by id, (team, place).
+    pub fn containers(&self) -> &[(u8, Vec3)] {
+        &self.containers
+    }
+
+    /// The map's containers: by id, (team, place).
     pub fn set_containers(&mut self, containers: Vec<(u8, Vec3)>) {
         self.container_counts.resize(containers.len(), 0);
         self.containers = containers;

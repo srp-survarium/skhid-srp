@@ -54,22 +54,103 @@ pub fn fixed_key(fixed: &[bool]) -> u64 {
 /// A carrier's way home over the floors open all match: its points, the stand first (none: no such way).
 pub type Way = Option<Arc<Vec<Vec3>>>;
 
-/// The carrier's ways home by [`Key`].
+/// The carrier's ways home by [`Key`]: those a think searched, the latest [`KEPT`], and [carrier ahead] those the queue made
+/// ahead of the ask (`carrier_ahead.rs`: one a key it lists, so as many as it lists; never put out), with what the asks found.
 #[derive(Clone, Debug, Default)]
-pub struct Ways(Vec<(Key, Way)>);
+pub struct Ways {
+    asked: Vec<(Key, Way)>,
+    ahead: Vec<(Key, Way)>,
+    counts: WayCounts,
+}
+
+/// [carrier ahead] What the ways' asks found, for the bench's line.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct WayCounts {
+    /// Asks served by a way a think searched, by one made ahead, and not kept (searched then when the ask may search).
+    pub kept: u64,
+    pub ahead: u64,
+    pub missed: u64,
+    /// The thinks' own searches.
+    pub searched: u64,
+}
 
 impl Ways {
-    /// The way kept for `key`, if one was searched.
-    pub fn get(&self, key: Key) -> Option<Way> {
-        self.0.iter().find(|(k, _)| *k == key).map(|(_, way)| way.clone())
+    /// The way kept for `key`, if one was searched (by a think or ahead), counted.
+    pub fn get(&mut self, key: Key) -> Option<Way> {
+        if let Some((_, way)) = self.asked.iter().find(|(k, _)| *k == key) {
+            self.counts.kept += 1;
+            return Some(way.clone());
+        }
+        if let Some((_, way)) = self.ahead.iter().find(|(k, _)| *k == key) {
+            self.counts.ahead += 1;
+            return Some(way.clone());
+        }
+        self.counts.missed += 1;
+        None
     }
 
+    /// Whether a way is kept for `key` (not counted as an ask).
+    pub fn has(&self, key: Key) -> bool {
+        self.asked.iter().chain(&self.ahead).any(|(k, _)| *k == key)
+    }
+
+    /// A think's search's way.
     pub fn put(&mut self, key: Key, way: Way) {
-        self.0.retain(|(k, _)| *k != key);
-        if self.0.len() >= KEPT {
-            self.0.remove(0);
+        self.counts.searched += 1;
+        self.asked.retain(|(k, _)| *k != key);
+        if self.asked.len() >= KEPT {
+            self.asked.remove(0);
         }
-        self.0.push((key, way));
+        self.asked.push((key, way));
+    }
+
+    /// [carrier ahead] The queue's way for `key`.
+    pub fn put_ahead(&mut self, key: Key, way: Way) {
+        self.ahead.retain(|(k, _)| *k != key);
+        self.ahead.push((key, way));
+    }
+
+    pub fn counts(&self) -> WayCounts {
+        self.counts
+    }
+
+    /// The bytes the ways hold (their points), for the line.
+    pub fn bytes(&self) -> usize {
+        self.asked
+            .iter()
+            .chain(&self.ahead)
+            .map(|(_, way)| way.as_ref().map_or(0, |w| w.len() * std::mem::size_of::<Vec3>()))
+            .sum()
+    }
+
+    /// How many ways were made ahead.
+    pub fn ahead_len(&self) -> usize {
+        self.ahead.len()
+    }
+}
+
+/// [carrier ahead] [CPU] The carriers' static-way searches' thread CPU on this thread so far, ns: the thinks' searches and the
+/// queue's slices (TEST ONLY: the bench's named costs, `bench_cpu::named_ns`, and its line).
+#[cfg(test)]
+pub mod cpu {
+    use std::cell::Cell;
+
+    thread_local! {
+        static THINKS_NS: Cell<u64> = const { Cell::new(0) };
+        static AHEAD_NS: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub fn add_think(ns: u64) {
+        THINKS_NS.with(|c| c.set(c.get() + ns));
+    }
+
+    pub fn add_ahead(ns: u64) {
+        AHEAD_NS.with(|c| c.set(c.get() + ns));
+    }
+
+    /// (the thinks' searches, the queue's slices), ns.
+    pub fn ns() -> (u64, u64) {
+        (THINKS_NS.with(Cell::get), AHEAD_NS.with(Cell::get))
     }
 }
 
