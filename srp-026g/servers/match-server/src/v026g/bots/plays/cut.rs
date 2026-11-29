@@ -236,7 +236,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     for (index, at, from, worth) in cuts(cx) {
         // Offered only where a spot is fine for it now.
         let runs = running.is_some_and(|p| p.distance_xz(at) < 1.0);
-        if !runs && fine_spots(cx, at, from).is_empty() {
+        if !runs && !super::goals::fine_any::checked(super::goals::fine_any::Play::Cut, has_fine_spot(cx, at, from), || !fine_spots(cx, at, from).is_empty()) {
             continue;
         }
         // A Cut the bot runs is not judged by the crowd that has come to its
@@ -325,20 +325,23 @@ fn spots_by(cx: &Ctx, at: Vec3, from: Vec3, try_: u32) -> std::sync::Arc<Vec<Vec
 /// gets onto, and a bot sent there stood with no way.
 fn fine_spots(cx: &Ctx, at: Vec3, from: Vec3) -> Vec<Vec3> {
     (0..3)
-        .map(|try_| {
-            spots_by(cx, at, from, try_)
-                .iter()
-                .copied()
-                .filter(|spot| {
-                    cx.tactics.fine_goal(*spot, cx.now, cx.bot.side)
-                        && !cx.spot_taken(*spot, super::goals::APART_M)
-                        && cx.can_go(*spot)
-                        && !cx.exposed_climb(*spot, at)
-                })
-                .collect::<Vec<_>>()
-        })
+        .map(|try_| spots_by(cx, at, from, try_).iter().copied().filter(|spot| fine(cx, *spot, at)).collect::<Vec<_>>())
         .find(|fine| !fine.is_empty())
         .unwrap_or_default()
+}
+
+/// Whether a spot of the ring round `at` is one this bot may take now ([`fine_spots`]' test).
+fn fine(cx: &Ctx, spot: Vec3, at: Vec3) -> bool {
+    cx.tactics.fine_goal(spot, cx.now, cx.bot.side)
+        && !cx.spot_taken(spot, super::goals::APART_M)
+        && cx.can_go(spot)
+        && !cx.exposed_climb(spot, at)
+}
+
+/// [fine any] Whether [`fine_spots`] has one: the same tries and spots in the same order, stopping at the first that passes
+/// (the offer asks only whether there is one).
+fn has_fine_spot(cx: &Ctx, at: Vec3, from: Vec3) -> bool {
+    (0..3).any(|try_| spots_by(cx, at, from, try_).iter().any(|spot| fine(cx, *spot, at)))
 }
 
 /// A spot to cut the way through `at` (coming from `from`).

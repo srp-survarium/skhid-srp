@@ -508,11 +508,17 @@ fn in_other_lines(cx: &Ctx, line: &HeldLine, at: Vec3) -> bool {
 
 /// Of a job pin's peek spots, those this bot may take now (as [`is_fine`], his own lanes allowed).
 fn fine_peek_spots(cx: &Ctx, choke: &Choke, line: &HeldLine, rule: crate::v026g::bots::tuning::PinRule) -> Vec<Vec3> {
-    peek_spots(cx, line, rule)
-        .iter()
-        .copied()
-        .filter(|&at| usable_peek(cx, choke, line, at) && cx.path_dist(at) <= rule.reach_m)
-        .collect()
+    peek_spots(cx, line, rule).iter().copied().filter(|&at| fine_peek(cx, choke, line, rule, at)).collect()
+}
+
+/// Whether a peek spot is one this bot may take now ([`fine_peek_spots`]' test).
+fn fine_peek(cx: &Ctx, choke: &Choke, line: &HeldLine, rule: crate::v026g::bots::tuning::PinRule, at: Vec3) -> bool {
+    usable_peek(cx, choke, line, at) && cx.path_dist(at) <= rule.reach_m
+}
+
+/// [fine any] Whether [`fine_peek_spots`] has one: the same spots in the same order, stopping at the first that passes.
+fn has_fine_peek_spot(cx: &Ctx, choke: &Choke, line: &HeldLine, rule: crate::v026g::bots::tuning::PinRule) -> bool {
+    peek_spots(cx, line, rule).iter().any(|&at| fine_peek(cx, choke, line, rule, at))
 }
 
 /// A peek spot's tests but the walk cap: a fine goal, in no other spot's lanes, not taken, a way to it, the climb to it
@@ -530,7 +536,9 @@ fn usable_peek(cx: &Ctx, choke: &Choke, line: &HeldLine, at: Vec3) -> bool {
 fn has_peek_spot(cx: &Ctx, choke: &Choke) -> bool {
     match (choke.job, pin_rule(cx)) {
         (Some(line), Some(rule)) => {
-            let any = !fine_peek_spots(cx, choke, line, rule).is_empty();
+            let any = super::goals::fine_any::checked(super::goals::fine_any::Play::CrossfirePeek, has_fine_peek_spot(cx, choke, line, rule), || {
+                !fine_peek_spots(cx, choke, line, rule).is_empty()
+            });
             #[cfg(test)]
             if !any && peek_spots(cx, line, rule).iter().any(|&at| usable_peek(cx, choke, line, at)) {
                 pin_tally::add(pin_tally::PAST_REACH);

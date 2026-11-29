@@ -100,7 +100,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         // Offered only where a spot is fine for it now: taking it to find
         // none ended it within the second (the audit's churn), and the
         // set-aside that followed let it be taken again 8 s later.
-        if running != Some(index) && fine_spots(cx, exit).is_empty() {
+        if running != Some(index) && !super::goals::fine_any::checked(super::goals::fine_any::Play::HoldExit, has_fine_spot(cx, exit), || !fine_spots(cx, exit).is_empty()) {
             continue;
         }
         out.extend(
@@ -184,17 +184,22 @@ fn spots_by(cx: &Ctx, exit: Vec3) -> std::sync::Arc<Vec<Vec3>> {
 /// `moved_min_m` from where it stands.
 fn fine_spots(cx: &Ctx, exit: Vec3) -> Vec<Vec3> {
     let moved = cx.num(PlayKind::HoldExit, "moved_min_m");
-    spots_by(cx, exit)
-        .iter()
-        .copied()
-        .filter(|at| {
-            cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
-                && at.distance_xz(cx.me.feet) >= moved
-                && !cx.spot_taken(*at, super::goals::APART_M)
-                && cx.can_go(*at)
-                && !cx.exposed_climb(*at, exit)
-        })
-        .collect()
+    spots_by(cx, exit).iter().copied().filter(|at| fine(cx, *at, exit, moved)).collect()
+}
+
+/// Whether a spot round `exit` is one this bot may take now, `moved` metres or more from its feet ([`fine_spots`]' test).
+fn fine(cx: &Ctx, at: Vec3, exit: Vec3, moved: f32) -> bool {
+    cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+        && at.distance_xz(cx.me.feet) >= moved
+        && !cx.spot_taken(at, super::goals::APART_M)
+        && cx.can_go(at)
+        && !cx.exposed_climb(at, exit)
+}
+
+/// [fine any] Whether [`fine_spots`] has one: the same spots in the same order, stopping at the first that passes.
+fn has_fine_spot(cx: &Ctx, exit: Vec3) -> bool {
+    let moved = cx.num(PlayKind::HoldExit, "moved_min_m");
+    spots_by(cx, exit).iter().any(|at| fine(cx, *at, exit, moved))
 }
 
 /// A spot to hold `exit` from: one of the best `pick_of` fine ones.

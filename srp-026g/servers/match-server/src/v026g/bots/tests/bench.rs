@@ -2356,6 +2356,11 @@ pub(crate) fn real_bot_cost() {
                     per_s(search_us),
                     per_s(searches.pull_us - searches_before.pull_us),
                 );
+                // [fine any] The dual run's answers (`SRP_BENCH_FINE_DUAL`).
+                if bench_settings().flag("SRP_BENCH_FINE_DUAL") {
+                    let (same, differ) = super::plays::goals::fine_any::take_dual();
+                    eprintln!("  fine any dual run: {same} the same, {differ} not");
+                }
                 // [lip fixpoint] The dual run's answers (`SRP_BENCH_LIP_DUAL`).
                 if bench_settings().flag("SRP_BENCH_LIP_DUAL") {
                     let (same, differ) = super::body::lip_fixpoint::take_dual();
