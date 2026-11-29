@@ -535,6 +535,105 @@ pub fn take_zero_tie_skips() -> (u64, u64) {
     (n(0), n(1))
 }
 
+/// [sweep casts] What became of the meshes' triangles in the sweeps (`Solids::sweep_within`) on this thread since the last
+/// [`take_sweep_casts`]: for the logs (proposal D's measurement), no decision reads them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SweepCasts {
+    /// Sweeps that offered a mesh, and the triangles its tree offered.
+    pub sweeps: u64,
+    pub offered: u64,
+    /// Not cast: out of the grown box's reach (`in_reach`), clear of the swept round, skipped under a tie at 0.
+    pub out_of_reach: u64,
+    pub clear_of_round: u64,
+    pub tie_skipped: u64,
+    /// Cast: hits reported, hits the callback refused (a short normal, or not under its fraction), misses by
+    /// [`exe_cast::Miss`] in its order.
+    pub cast: u64,
+    pub hits: u64,
+    pub refused: u64,
+    pub misses: [u64; 9],
+    /// Misses past the end or the bound at the first step whose first distance is over the cast's reach (the motion's
+    /// length times its bound), and over twice it: a lower bound on that distance would tell them without the cast.
+    pub far: u64,
+    pub far_twice: u64,
+    /// Rounds of the casts past their first closest points, in all.
+    pub rounds: u64,
+    /// Sweeps by their casts: 0, 1, 2-4, 5-9, 10-19, 20-49, 50 and more.
+    pub by_casts: [u64; 7],
+}
+
+impl SweepCasts {
+    fn add(&mut self, o: &SweepCasts) {
+        self.sweeps += o.sweeps;
+        self.offered += o.offered;
+        self.out_of_reach += o.out_of_reach;
+        self.clear_of_round += o.clear_of_round;
+        self.tie_skipped += o.tie_skipped;
+        self.cast += o.cast;
+        self.hits += o.hits;
+        self.refused += o.refused;
+        for i in 0..9 {
+            self.misses[i] += o.misses[i];
+        }
+        self.far += o.far;
+        self.far_twice += o.far_twice;
+        self.rounds += o.rounds;
+        for i in 0..7 {
+            self.by_casts[i] += o.by_casts[i];
+        }
+    }
+
+    /// One cast's end into the counts: `end` and its `trace`, at the bound `upto`.
+    pub(crate) fn cast_ended(&mut self, end: &exe_cast::CastEnd, trace: &exe_cast::TocTrace, upto: f32) {
+        self.cast += 1;
+        self.rounds += u64::from(trace.rounds);
+        match (end, trace.miss) {
+            (exe_cast::CastEnd::Hit { .. }, _) => self.hits += 1,
+            (exe_cast::CastEnd::Miss, None) => self.refused += 1,
+            (exe_cast::CastEnd::Miss, Some(why)) => {
+                self.misses[why as usize] += 1;
+                let past = matches!(why, exe_cast::Miss::PastTheEnd | exe_cast::Miss::PastTheBound);
+                let reach = trace.rel_len * upto.min(1.0);
+                if past && trace.rounds == 0 && trace.first_dist > reach {
+                    self.far += 1;
+                    if trace.first_dist > 2.0 * reach {
+                        self.far_twice += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The sweep's own counts, ended: its casts' bucket.
+    pub(crate) fn sweep_ended(&mut self, casts: u64) {
+        self.sweeps += 1;
+        let bucket = match casts {
+            0 => 0,
+            1 => 1,
+            2..=4 => 2,
+            5..=9 => 3,
+            10..=19 => 4,
+            20..=49 => 5,
+            _ => 6,
+        };
+        self.by_casts[bucket] += 1;
+    }
+}
+
+thread_local! {
+    static SWEEP_CASTS: std::cell::RefCell<SweepCasts> = std::cell::RefCell::new(SweepCasts::default());
+}
+
+/// [sweep casts] A sweep's counts into this thread's.
+pub(crate) fn add_sweep_casts(counts: &SweepCasts) {
+    SWEEP_CASTS.with(|c| c.borrow_mut().add(counts));
+}
+
+/// [sweep casts] This thread's counts since the last take, and zero again.
+pub fn take_sweep_casts() -> SweepCasts {
+    SWEEP_CASTS.with(|c| std::mem::take(&mut *c.borrow_mut()))
+}
+
 /// [bot CPU] Counts one cast skipped ([`take_zero_tie_skips`]).
 fn count_zero_tie_skip(primitive: bool) {
     ZERO_TIE_SKIPS[usize::from(primitive)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);

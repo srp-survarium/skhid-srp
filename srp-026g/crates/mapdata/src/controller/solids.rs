@@ -787,6 +787,9 @@ impl Solids {
         let round = SweptRound::of(shape, by);
         // [L36] Each compound's query volume, made once per sweep ([`cast_volume`]).
         let mut volumes: Vec<(u32, Box3)> = Vec::new();
+        // [sweep casts] This sweep's counts of its meshes' triangles (whether it met a mesh at all).
+        let mut counts = super::SweepCasts::default();
+        let mut met_mesh = false;
         self.tree.each_in(&swept, |i| {
             let leaf = &self.leaves[i];
             // [L36] A compound's child tree offers a child only where its box in the tree meets the cast's volume in the
@@ -839,17 +842,21 @@ impl Solids {
                     }
                 }
                 Part::Mesh(id) => {
+                    met_mesh = true;
                     let mesh = &self.meshes[id as usize];
                     let query = local_box(&leaf.transform, &swept);
                     let near_local = grown(&query, CLEAR_M);
                     let mut offered: Vec<usize> = Vec::new();
                     mesh.tree.each_in(&query, |k| {
+                        counts.offered += 1;
                         let triangle = &mesh.triangles[k];
                         let Some(corners) = in_reach(&leaf.transform, triangle, &near, &near_local) else {
+                            counts.out_of_reach += 1;
                             return;
                         };
                         // [lip tris] Over CLEAR_M from the swept volume: the cast is a miss (as outside the grown box).
                         if round.is_some_and(|round| round.clear_of(&corners)) {
+                            counts.clear_of_round += 1;
                             return;
                         }
                         offered.push(k);
@@ -865,11 +872,16 @@ impl Solids {
                         let rank = mesh.rank.as_ref().map(|r| r[k]);
                         if !bound.may_matter(&place(rank)) {
                             super::count_zero_tie_skip(false);
+                            counts.tie_skipped += 1;
                             continue;
                         }
                         let triangle = &mesh.triangles[k];
                         // A mesh's margin is 0 (the game's `btBvhTriangleMeshShape`), the callback's fraction 1.
-                        match exe_cast::cast_triangle_within(&cast, &exe_gjk::Triangle(triangle.v), 0.0, &leaf.transform, 0.0, 1.0, bound.t()) {
+                        let upto = bound.t();
+                        let mut trace = exe_cast::TocTrace::default();
+                        let end = exe_cast::cast_triangle_traced(&cast, &exe_gjk::Triangle(triangle.v), 0.0, &leaf.transform, 0.0, 1.0, upto, &mut trace);
+                        counts.cast_ended(&end, &trace, upto);
+                        match end {
                             CastEnd::Hit { fraction, normal, point } => {
                                 let face = placed(&leaf.transform, triangle);
                                 bound = each(out(fraction, normal, point, Surface::Face { walker: face.walker, normal: face.normal }, rank));
@@ -880,6 +892,11 @@ impl Solids {
                 }
             }
         });
+        if met_mesh {
+            let casts = counts.cast;
+            counts.sweep_ended(casts);
+            super::add_sweep_casts(&counts);
+        }
     }
 }
 

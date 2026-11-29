@@ -2970,6 +2970,25 @@ impl Bots {
             "{}sweep casts skipped under a kept contact at fraction 0 since the last match end (every sweep on this server, grid builds too): triangles {tri_skips}, primitives {prim_skips}",
             nav_log::PREFIX
         ));
+        // [sweep casts] What became of the sweeps' mesh triangles on this thread (proposal D's measurement).
+        let c = mapdata::controller::take_sweep_casts();
+        lines.push(format!(
+            "{}sweep mesh triangles since the last match end (this thread): {} sweeps met a mesh, {} triangles offered; not cast: out of reach {}, clear of the swept round {}, under a tie at 0 {}; cast {} (rounds past the first {}): hits {}, refused {}, misses by NoMotion, NoClosestPoints, Receding, PastTheEnd, PastTheBound, BeforeTheStart, NoProgress, LostContact, IterationLimit {:?}; first-step misses past the reach {} (twice {}); sweeps by casts 0, 1, 2-4, 5-9, 10-19, 20-49, 50+ {:?}",
+            nav_log::PREFIX,
+            c.sweeps,
+            c.offered,
+            c.out_of_reach,
+            c.clear_of_round,
+            c.tie_skipped,
+            c.cast,
+            c.rounds,
+            c.hits,
+            c.refused,
+            c.misses,
+            c.far,
+            c.far_twice,
+            c.by_casts
+        ));
         // [A388 (e) gap 16] The reckoning's steps the client's legs crouched (both broken, the key up).
         lines.push(format!(
             "{}kept controller steps crouched by both legs broken with the crouch key up since the last match end (every match on this server): {}",

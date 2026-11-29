@@ -356,6 +356,46 @@ pub fn time_of_impact_within<B: ShapeB>(
     allowed_penetration: f32,
     upto: f32,
 ) -> Toi {
+    time_of_impact_traced(cast, other, margin_b, transform_b, allowed_penetration, upto, &mut TocTrace::default())
+}
+
+/// [sweep casts] What a cast's loop did ([`time_of_impact_traced`]): its rounds past the first closest points, the first
+/// closest distance (the allowed penetration in), the relative motion's length, and why it missed. For the counts only.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TocTrace {
+    pub rounds: u32,
+    pub first_dist: f32,
+    pub rel_len: f32,
+    pub miss: Option<Miss>,
+}
+
+/// [sweep casts] [`time_of_impact_within`], its loop's trace written to `trace`: the same answer step for step.
+pub fn time_of_impact_traced<B: ShapeB>(
+    cast: &Cast,
+    other: &B,
+    margin_b: f32,
+    transform_b: &Transform,
+    allowed_penetration: f32,
+    upto: f32,
+    trace: &mut TocTrace,
+) -> Toi {
+    let toi = time_of_impact_steps(cast, other, margin_b, transform_b, allowed_penetration, upto, trace);
+    trace.miss = match toi {
+        Toi::Miss(why) => Some(why),
+        Toi::Hit { .. } => None,
+    };
+    toi
+}
+
+fn time_of_impact_steps<B: ShapeB>(
+    cast: &Cast,
+    other: &B,
+    margin_b: f32,
+    transform_b: &Transform,
+    allowed_penetration: f32,
+    upto: f32,
+    trace: &mut TocTrace,
+) -> Toi {
     // 0x72EB0 (0xB934D for A, 0xB9370 for B), timeStep 1; B's from and to are both `transform_b`.
     let lin_a = linear_velocity(cast.by, TIME_STEP);
     let lin_b = linear_velocity(way(transform_b.origin, transform_b.origin), TIME_STEP);
@@ -363,6 +403,7 @@ pub fn time_of_impact_within<B: ShapeB>(
     let max_angular = 0.0f32;
     // 0xB942D..0xB945E: relLinVel = linVelB - linVelA.
     let rel = [lin_b[0] - lin_a[0], lin_b[1] - lin_a[1], lin_b[2] - lin_a[2]];
+    trace.rel_len = ((rel[0] * rel[0] + rel[2] * rel[2]) + rel[1] * rel[1]).sqrt();
     // 0xB946B..0xB94B7: (relLinVel's length + the angular bound) == 0: nothing moves. ORDER (asm): (x*x + z*z) + y*y.
     if ((rel[0] * rel[0] + rel[2] * rel[2]) + rel[1] * rel[1]).sqrt() + max_angular == 0.0 {
         return Toi::Miss(Miss::NoMotion);
@@ -380,6 +421,7 @@ pub fn time_of_impact_within<B: ShapeB>(
         Collector::Point { normal, point, distance } => (normal, point, allowed_penetration + distance),
         Collector::Empty => return Toi::Miss(Miss::NoClosestPoints),
     };
+    trace.first_dist = dist;
     // 0xB9584: no report for a move away from the contact normal.
     if SIMD_EPSILON >= projected(n) {
         return Toi::Miss(Miss::Receding);
@@ -415,6 +457,7 @@ pub fn time_of_impact_within<B: ShapeB>(
             Collector::Empty => return Toi::Miss(Miss::LostContact),
         }
         iterations += 1;
+        trace.rounds = iterations;
         if iterations > MAX_ITERATIONS {
             return Toi::Miss(Miss::IterationLimit);
         }
@@ -449,7 +492,22 @@ pub fn cast_triangle_within(
     hit_fraction: f32,
     upto: f32,
 ) -> CastEnd {
-    let (fraction, n, point) = match time_of_impact_within(cast, triangle, margin, transform, allowed_penetration, upto) {
+    cast_triangle_traced(cast, triangle, margin, transform, allowed_penetration, hit_fraction, upto, &mut TocTrace::default())
+}
+
+/// [sweep casts] [`cast_triangle_within`], its cast's trace written to `trace` ([`time_of_impact_traced`]): the same answer.
+#[allow(clippy::too_many_arguments)]
+pub fn cast_triangle_traced(
+    cast: &Cast,
+    triangle: &Triangle,
+    margin: f32,
+    transform: &Transform,
+    allowed_penetration: f32,
+    hit_fraction: f32,
+    upto: f32,
+    trace: &mut TocTrace,
+) -> CastEnd {
+    let (fraction, n, point) = match time_of_impact_traced(cast, triangle, margin, transform, allowed_penetration, upto, trace) {
         Toi::Hit { fraction, normal, point } => (fraction, normal, point),
         Toi::Miss(_) => return CastEnd::Miss,
     };
