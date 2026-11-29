@@ -9,6 +9,11 @@
 //! - A changed collector drawn while it shows a walled hit gives no marker,
 //!   as "Kill marker only" treats a hit; the draw still takes its copy. The
 //!   kill's marker is another call.
+//! - A hit this game made before (the same bullet into the same collector,
+//!   victim and time) is a world load's re-simulation making it again: it
+//!   leaves the mark as it is. The hud drew it already and its copy does not
+//!   change, so a clear hit made again would stay pending and show the next
+//!   walled hit's marker.
 //!
 //! The notes are this game's alone: the collector and the bullets are the
 //! world's, as they were.
@@ -20,32 +25,37 @@ use crate::vostok::hit_marker::{self, BulletKey, Collected, CollectorId, Pierce,
 use crate::vostok::types::Place;
 use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, NoExit};
 
-/// The walled bullets kept: a bullet hits in the step it pierced or soon
-/// after, and a step fires far fewer.
+/// The walled bullets and the made hits kept: a bullet hits in the step it
+/// pierced or soon after, a re-simulation goes back a fraction of a second,
+/// and a step fires far fewer.
 const NOTED: usize = 128;
 
-/// The last walled bullets, the oldest overwritten.
+/// The last of something noted, each once, the oldest overwritten.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Walled {
-    bullets: [Option<BulletKey>; NOTED],
+struct Recent<T> {
+    items: [Option<T>; NOTED],
     next: usize,
 }
 
-impl Walled {
-    const NONE: Walled = Walled { bullets: [None; NOTED], next: 0 };
+impl<T: Copy + PartialEq> Recent<T> {
+    const NONE: Recent<T> = Recent { items: [None; NOTED], next: 0 };
 
-    fn holds(&self, bullet: BulletKey) -> bool {
-        self.bullets.contains(&Some(bullet))
+    fn holds(&self, item: T) -> bool {
+        self.items.contains(&Some(item))
     }
 
-    fn with(mut self, bullet: BulletKey) -> Walled {
-        if !self.holds(bullet) {
-            self.bullets[self.next] = Some(bullet);
+    fn with(mut self, item: T) -> Recent<T> {
+        if !self.holds(item) {
+            self.items[self.next] = Some(item);
             self.next = (self.next + 1) % NOTED;
         }
         self
     }
 }
+
+/// A bullet hit as this game made it: the bullet, and the collector with
+/// whom and when it shows. A re-simulation makes the same again.
+type Made = (BulletKey, Collected);
 
 /// A shooter's last bullet hit, until the draw shows it (None: nothing to
 /// show, or shown).
@@ -75,7 +85,8 @@ impl Mark {
     }
 }
 
-static WALLED: GameCell<Walled> = GameCell::new(Walled::NONE);
+static WALLED: GameCell<Recent<BulletKey>> = GameCell::new(Recent::NONE);
+static MADE: GameCell<Recent<Made>> = GameCell::new(Recent::NONE);
 static MARKS: GameCell<[Option<Mark>; Place::COUNT]> = GameCell::new([None; Place::COUNT]);
 
 fn through_wall(pierce: Pierce) -> bool {
@@ -93,9 +104,15 @@ pub fn on_pierced(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// A bullet's hit written into its shooter's collector (`damage_collector.hit`).
+/// One made before is a re-simulation's: the hud already drew it.
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(hit) = hit_marker::collector_hit(ctx) {
         let thread = ctx.thread();
+        let made = (hit.bullet, hit.collected);
+        if MADE.get(thread).holds(made) {
+            return Flow::Continue;
+        }
+        MADE.update(thread, |recent| recent.with(made));
         let walled = WALLED.get(thread).holds(hit.bullet);
         MARKS.update(thread, |mut marks| {
             let mark = &mut marks[hit.shooter.index()];
@@ -170,8 +187,18 @@ mod tests {
     }
 
     #[test]
+    fn made_hits_are_told_by_bullet_collector_victim_and_time() {
+        let bullet = BulletKey::for_test(1, 2);
+        let made = Recent::NONE.with((bullet, at(3, 100)));
+        assert!(made.holds((bullet, at(3, 100))));
+        assert!(!made.holds((BulletKey::for_test(2, 2), at(3, 100))));
+        assert!(!made.holds((bullet, at(4, 100))) && !made.holds((bullet, at(3, 101))));
+        assert!(!made.holds((bullet, Collected::for_test(MINE + 0x10000, 3, 100))));
+    }
+
+    #[test]
     fn walled_bullets_are_kept_once_the_oldest_going() {
-        let mut walled = Walled::NONE;
+        let mut walled = Recent::NONE;
         for id in 0..NOTED as u32 {
             walled = walled.with(BulletKey::for_test(id, 7)).with(BulletKey::for_test(id, 7));
         }

@@ -33,6 +33,11 @@ What a game shows, for a shooter at place 2 on the victim at place 7:
 - a clear hit not drawn yet, then a walled one in a later step: the marker;
 - pellets of one step: one clear among walled ones shows it, in either order;
   only walled ones: none;
+- a world load's re-simulation making a clear hit again after its draw (the
+  hud's copy unchanged), then a round through a wall: none in the build (it
+  showed before the fix: the clear hit made again stayed pending); a walled
+  hit made again with other damage, the copy changed: none; both made again,
+  then a round through a wall: none;
 - another shooter's (place 5) collector: its own hits only;
 - a bullet try_pierce stopped is not noted;
 - a lethal round through a wall: no white marker, then its kill event, run
@@ -115,6 +120,7 @@ class Game:
         self.u32(MOVIE_HOLDER + 4, STUBS + 0x400)
         emu.hook_add(UC_HOOK_CODE, self.invoke, begin=INVOKE, end=INVOKE)
         self.bullets = 0
+        self.kept = {}
         self.markers = []
 
     def u32(self, at, value=None):
@@ -298,6 +304,26 @@ def main():
     both("a walled pellet, then a clear one, one step", then(through(CONCRETE, 350, 0.82), clear(350, 0.84)), [0.84], [0.84])
     both("a clear pellet, then a walled one, one step", then(clear(400, 0.86), through(CONCRETE, 400, 0.88)), [0.88], [0.88])
     both("two walled pellets, one step", then(through(CONCRETE, 450, 0.9), through(CONCRETE, 450, 0.92)), [0.92], [])
+    def made(game, name, steps):
+        """Runs `steps`, keeping the bullet it fires as `name` (a re-simulation fires it again)."""
+        bullets = game.bullets
+        kept = steps(game)
+        game.kept[name] = BULLETS + 0x100 * (bullets + 1)
+        return kept
+
+    def again(name, time, fraction, victim=VICTIM):
+        """A world load's re-simulation making that bullet's hit again (its pierce was before the load)."""
+        return lambda game: game.hit(2, game.kept[name], time, fraction, victim)
+
+    both("a clear hit", lambda game: made(game, "clear", clear(470, 0.93)), [0.93], [0.93])
+    both("that clear hit again, a world load's re-simulation (the hud's copy unchanged)",
+         again("clear", 470, 0.93), [], [])
+    both("a round through a wall after the re-simulated clear hit",
+         lambda game: made(game, "walled", through(CONCRETE, 480, 0.95)), [0.95], [])
+    both("that walled hit again, the victim's late input changing its damage", again("walled", 480, 0.96), [0.96], [])
+    both("the clear hit and the walled one again, a longer re-simulation",
+         then(again("clear", 470, 0.93), again("walled", 480, 0.96)), [], [])
+    both("a round through a wall after them", through(CONCRETE, 490, 0.97), [0.97], [])
     both("a clear hit after them", clear(500, 1.0), [1.0], [1.0])
 
     def stopped(game):

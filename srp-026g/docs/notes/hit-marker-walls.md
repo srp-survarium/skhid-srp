@@ -61,8 +61,18 @@ leaves)", "red ones are still shown when killed"; then "Through a wall, kill sho
     took its copy): a walled mark of what the collector shows skips the marker's call; a pending
     clear hit is drawn and no longer pending. The copy is the game's, so the next change is seen
     as in the original.
-- **Rollback and re-simulation:** the marks are this game's alone, kept beside the world; a
-  re-simulated hit makes its mark again from the same bullet's key.
+- **Rollback and re-simulation:** the marks are this game's alone, kept beside the world. A hit
+  made again by a re-simulation (the same bullet into the same collector, victim and time; the
+  last 128 hits kept) leaves the mark as it is: the hud drew it already, and the draw's copy does
+  not change, so the hook's draw is not reached for it. A hit new to this game (one the
+  re-simulation makes for the first time) makes its mark from the bullet's key as before.
+- **Before 2026-11-29** (the owner, playing rev75: "walls shots still show white markers") every
+  hit made again took a new mark. A clear hit made again after its draw stayed pending (no draw
+  came to clear it), so the next hit through a wall, until the collector's reset 500 ms after the
+  last hit, showed the white marker; a re-simulation going back over a clear hit and a walled one
+  after it did the same. A world load re-simulates every hit after its time, and another player's
+  late input brings one, so a target hit in the open and then through his cover showed it. The
+  Unicorn check's re-simulation cases show the marker with the revision 75 code.
 - **Limits:**
   - a hit's mark follows the bullet only from the moment this game ran the pierce: a world
     received with the bullet already through the wall (a late join, a resync in its flight) shows
