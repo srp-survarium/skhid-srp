@@ -4236,7 +4236,7 @@ st_srp_pierce_plywood	Compensado
 st_srp_pierce_stone	Pedra
 st_srp_pierce_tinplate	Chapa fina
 st_srp_pierce_value	%1$s · %2$s
-st_srp_play_in_squad	Em esquadrão
+st_srp_play_in_squad	Esquadrão
 st_srp_pvb_at_limit	Já há o máximo de partidas com bots ao mesmo tempo, tente de novo em um minuto
 st_srp_pvb_at_limit_count	Já há o máximo de partidas com bots ao mesmo tempo (%1$s/%2$s), tente de novo em um minuto
 st_srp_pvb_busy	%1$s (ocupado)
@@ -4358,7 +4358,7 @@ st_srp_rooms_owner_tag	dono
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	O PIN tem 4 dígitos.
 st_srp_rooms_pin_hint	São necessários 4 dígitos
-st_srp_rooms_players	Jogadores
+st_srp_rooms_players	Membros
 st_srp_rooms_playing	Partida em andamento
 st_srp_rooms_pool	Pool
 st_srp_rooms_pool_hint	A votação sorteia 4 cartas entre estes.
@@ -4385,7 +4385,7 @@ st_srp_rooms_teams_owner	Mova jogadores entre as equipes com « e ».
 st_srp_rooms_unfit_gear	Seu equipamento está acima do nível máximo: reduza-o, ou você sairá da sala no início.
 st_srp_rooms_unfit_kit	Seu kit não é jogável (sem arma ou pouca munição): corrija-o, ou você sairá da sala no início.
 st_srp_rooms_vote	Vote no próximo mapa
-st_srp_rooms_voting	Votação de mapa
+st_srp_rooms_voting	Votação
 st_srp_rooms_waiting	Aguardando jogadores
 st_srp_rooms_waiting_owner	Aguardando o criador iniciar.
 st_srp_rooms_waiting_short	Aguardando
