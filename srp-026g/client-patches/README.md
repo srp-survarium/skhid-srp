@@ -217,6 +217,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
 | `rust/patches/src/constant_upload.toml`, `constant_upload_026g.asm`, `check_constant_upload_026g.py` | Patch 134: shader constants cost the render thread less, the same bytes on the GPU: shader_constant_buffer::set_memory (0x11B5A0) copies 16 bytes at a time, not one, and update (0x3DDFD0) maps a buffer only when its bytes differ from the ones it last uploaded (four `code` hooks); its check runs set_memory on 4000 made-up cases in both exes (every register, XMM0..7 and the memory alike), the constructor, and 150 draws over four buffers with a model of the device context (the GPU's bytes after every update alike) (needs Unicorn) |
+| `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
 | `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
 | `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -7450,6 +7451,29 @@ Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes
 A match computes it (every game moves every player alike): the `next` row of
 `simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
 movement-bonuses`). Not run in a game.
+
+## A box moved by a transform without a branch per term (patch 235, unreleased)
+
+aabb::modify (0xF1FD0) moves a bounding box by a 4x4 transform for every visible model (select_lod
+0x16EF55), particle system, light, decal and probe every frame: the moved min corner, then for each
+of the nine terms row.axis * size the sign picks whether it is added to the min or to the max,
+nine branches whose way changes from model to model. It was 1.6 to 1.75 % of the main thread
+(replay of live match 4424, 16 players, sampled in the game).
+
+The patch (`box_transform_026g.asm`, a `code` hook of the Rust patch box_transform) replaces the
+whole function with an axis a lane of SSE registers: the same products and sums in the same order
+(the corner's sums are not the same order on x as on y and z, and stay so), each row's sum taken
+for the min or the max by its sign bit, so every lane rounds as the scalar instruction does, also
+with FTZ or DAZ set. With no NaN anywhere the operands' order inside a sum or product does not
+change a bit; when an output is NaN (an input was: two NaN operands keep the first one's payload)
+the box is left as it was and the game's own code makes it. The box is read a float a load, as the
+game's: select_lod writes it with three 8-byte stores just before, and an 8-byte load across two
+of them could not take its bytes from the store buffer and would wait for both stores.
+
+Rendering only, the same bytes: no `simulation_changes.tsv` row. `check_box_transform_026g.py`
+(Unicorn, both exes): 40000 cases, 0 differ; the rotations 3.1 M -> 1.9 M instructions. Natively on this machine, the exe's code mapped at its
+addresses: 0 of 3 million cases differ; about 52 -> 19 cycles a call on rotated boxes copied as
+select_lod copies them.
 
 ## The frustum test, four planes at a time (patch 220, unreleased)
 
