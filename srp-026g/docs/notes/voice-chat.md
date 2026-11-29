@@ -832,8 +832,9 @@ sounded as 5 m away in the open.
   Never silent. The radio is not touched (it is not sound in the air).
 - **The test** (patch 66, each frame, for each player in the 10 m and in the world, as the
   listener is, that the DLL hears talking, and once for one who comes into the 10 m; the others
-  keep the part they were told: a voice is behind its wall from its first sound, and one who
-  walks into the 10 m talking is too. The DLL hears an utterance from its start message, sent as
+  keep the part they were told, and one of them is asked again each frame in turn, so what one
+  keeps is never older than a frame for each of them: a voice is behind its wall from its first
+  sound, and one who walks into the 10 m talking is too. The DLL hears an utterance from its start message, sent as
   the key goes down, before its first sound is captured: its playback waits for two packets of
   40 ms. Until 2026-11-28 everyone in the 10 m was asked each frame, talking or not): three lines from the listener's head (its eye matrix's
   place) to the speaker's head and 0.15 m to either side of it, level with the ground
@@ -848,7 +849,7 @@ sounded as 5 m away in the open.
   so the game's frames a second do not change it; the loudness the same number of dB for each
   part of the way (`through_a_wall`: 0.316 to the power of the part). An utterance that begins
   behind a wall is there from its first frame (the patch has asked the level since its start
-  message, or kept it since the speaker came into the 10 m), its filter at rest. (The first build stepped in the patch, 0.15 a
+  message, or kept it at most a frame for each other player in the 10 m old), its filter at rest. (The first build stepped in the patch, 0.15 a
   frame of the game, about a tenth of a second at 60 frames; the owner, of its sample: "the
   transition from 4s to 5s sounds not smooth".)
 - **The interface** (voice ABI 8): `sv_hear(place, left, right, muffle, radio)`; `voice_abi::Heard`
