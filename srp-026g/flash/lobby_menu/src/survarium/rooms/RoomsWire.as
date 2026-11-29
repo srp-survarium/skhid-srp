@@ -132,24 +132,26 @@ package survarium.rooms
             return !(place < FIRST || place > LAST);
         }
 
-        // A list row's `pin` field: RoomKind's own numbers.
+        // A list row's `pin` field: RoomKind's own numbers. Any other is a PIN room's (joining
+        // asks for its PIN, as the movie read anything but 0 before).
         public static function listKind(field:String):int
         {
-            switch (int(field))
+            switch (field)
             {
-                case RoomKind.PRIVATE:
-                    return RoomKind.PRIVATE;
-                case RoomKind.WITH_BOTS:
+                case String(RoomKind.OPEN):
+                    return RoomKind.OPEN;
+                case String(RoomKind.WITH_BOTS):
                     return RoomKind.WITH_BOTS;
                 default:
-                    return RoomKind.OPEN;
+                    return RoomKind.PRIVATE;
             }
         }
 
-        // A room state's kind: its head's `pin` field and a `B` row (`S1;R`, rows after the head).
+        // A room state's kind: its head's `pin` field (0: open, any other a PIN) and a `B` row
+        // (`S1;R`, rows after the head).
         public static function stateKind(pin:String, rows:Array):int
         {
-            if (pin != "1")
+            if (pin == "0")
                 return RoomKind.OPEN;
             for (var k:int = 1; k < rows.length; k++)
                 if (fields(rows[k])[0] == "B")

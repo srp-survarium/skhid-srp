@@ -300,9 +300,6 @@ pub struct RoomSpec {
     pub max_level: u8,
     /// Seconds from the second player to the match, one of [`RoomRules::waits`].
     pub wait: u8,
-    /// Joining asks for a PIN: the one the creator gave with its PIN
-    /// request just before ([`ROOM_PIN_BASE`]).
-    pub pin: bool,
     /// The players a side it needs before its vote begins, one of
     /// [`RoomRules::min_sides`].
     pub min_side: u8,
@@ -364,7 +361,10 @@ pub enum RoomRequest {
         chunk: u8,
         bits: u32,
     },
-    Create(RoomSpec),
+    /// `kind` [`RoomKind::Private`] when joining asks for a PIN: the one the creator gave with
+    /// its PIN request just before ([`ROOM_PIN_BASE`]); else [`RoomKind::Open`] (a room with bots
+    /// is [`Self::CreateWithBots`]).
+    Create { spec: RoomSpec, kind: RoomKind },
     /// [`ROOM_CREATE_BOTS`].
     CreateWithBots,
 }
@@ -373,8 +373,9 @@ pub enum RoomRequest {
 /// × 2 + PIN) × 3 + (min side − 1)`, PIN 1 when joining asks for one (the lobby movies before
 /// the create in one request, [`RoomCreate`], sent one code, RoomsWire.CREATE_PIN: a private room
 /// has no size, level, wait or minimum of its own). A room has no level of its own to make: the
-/// server works it out from its players.
-pub fn create_start(spec: RoomSpec) -> u32 {
+/// server works it out from its players. A room with bots has a request of its own
+/// ([`ROOM_CREATE_BOTS`]): `kind` is PIN or not.
+pub fn create_start(spec: RoomSpec, kind: RoomKind) -> u32 {
     let rules = rules();
     let wait = rules
         .waits
@@ -389,7 +390,7 @@ pub fn create_start(spec: RoomSpec) -> u32 {
             .clamp(*rules.min_sides.start(), *rules.min_sides.end())
             - rules.min_sides.start(),
     );
-    let code = (((size * 16 + max_level) * 10 + wait) * 2 + u32::from(spec.pin)) * 3 + min_side;
+    let code = (((size * 16 + max_level) * 10 + wait) * 2 + u32::from(kind.has_pin())) * 3 + min_side;
     ROOM_CREATE_BASE + code
 }
 
@@ -500,7 +501,7 @@ pub fn room_request(start: u32, count: u8) -> Option<RoomRequest> {
             let code = start - ROOM_CREATE_BASE;
             let min_side = rules.min_sides.start() + (code % 3) as u8;
             let code = code / 3;
-            let pin = code % 2 == 1;
+            let kind = if code % 2 == 1 { RoomKind::Private } else { RoomKind::Open };
             let rest = code / 2;
             let wait = rules.waits.get((rest % 10) as usize).copied()?;
             let max_level = rest / 10 % 16;
@@ -508,13 +509,15 @@ pub fn room_request(start: u32, count: u8) -> Option<RoomRequest> {
             if size > u32::from(rules.sizes.end() - rules.sizes.start()) {
                 return None;
             }
-            R::Create(RoomSpec {
-                size: rules.sizes.start() + size as u8,
-                max_level: max_level as u8,
-                wait,
-                pin,
-                min_side,
-            })
+            R::Create {
+                spec: RoomSpec {
+                    size: rules.sizes.start() + size as u8,
+                    max_level: max_level as u8,
+                    wait,
+                    min_side,
+                },
+                kind,
+            }
         }
         _ => return None,
     };
@@ -1642,18 +1645,18 @@ mod tests {
         for size in rules.sizes.clone() {
             for max_level in [0, 5, rules.level_most] {
                 for wait in rules.waits.iter().copied() {
-                    for pin in [false, true] {
+                    for kind in [RoomKind::Open, RoomKind::Private] {
                         for min_side in rules.min_sides.clone() {
                             let spec = RoomSpec {
                                 size,
                                 max_level,
                                 wait,
-                                pin,
                                 min_side,
                             };
-                            let start = create_start(spec);
+                            let start = create_start(spec, kind);
                             assert!(start <= ROOMS_LAST);
-                            assert_eq!(room_request(start, 1), Some(RoomRequest::Create(spec)));
+                            let request = RoomRequest::Create { spec, kind };
+                            assert_eq!(room_request(start, 1), Some(request));
                         }
                     }
                 }
@@ -1665,11 +1668,10 @@ mod tests {
             size: 8,
             max_level: 0,
             wait: 30,
-            pin: true,
             min_side: 1,
         };
         assert_eq!(
-            create_start(spec),
+            create_start(spec, RoomKind::Private),
             ROOM_CREATE_BASE + ((2 * 16 * 10 + 3) * 2 + 1) * 3
         );
     }

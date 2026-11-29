@@ -9,8 +9,8 @@ use session::v026g::{matchmaking, quests};
 use survarium::v026g::lobby::rooms::{
     CARDS, ROOM_FORM, ROOM_FRIENDS, ROOM_JOIN_BASE, ROOM_JOIN_MATCH, ROOM_LEAVE, ROOM_MEMBERS_BASE,
     ROOM_PIN_BASE, ROOM_PLAY, ROOM_POOL_BASE, ROOM_QUEUE_BASE, ROOM_START, ROOM_STATE,
-    ROOM_UNQUEUE, ROOM_VOTE_BASE, ROOMS_LIST, RoomSpec, bits_start, create_start, kick_start,
-    move_start,
+    ROOM_UNQUEUE, ROOM_VOTE_BASE, ROOMS_LIST, RoomKind, RoomSpec, bits_start, create_start,
+    kick_start, move_start,
 };
 
 use super::pvb_tests::with_gear;
@@ -65,7 +65,6 @@ pub(super) fn spec(size: u8) -> RoomSpec {
         min_side: 1,
         max_level: 0,
         wait: 15,
-        pin: false,
     }
 }
 
@@ -122,11 +121,8 @@ pub(super) fn create(world: &mut World, index: usize, spec: RoomSpec, pin: Optio
             ["S1;K;1"]
         );
     }
-    let spec = RoomSpec {
-        pin: pin.is_some(),
-        ..spec
-    };
-    let state = rows(world, index, create_start(spec), 1);
+    let kind = if pin.is_some() { RoomKind::Private } else { RoomKind::Open };
+    let state = rows(world, index, create_start(spec, kind), 1);
     let header = header(&state);
     assert_eq!(header[1], "R", "{state:?}");
     header[KEY].parse().unwrap()
@@ -627,10 +623,7 @@ fn a_pin_closes_a_room_and_a_kick_keeps_its_member_out() {
         rows(
             &mut world,
             alice,
-            create_start(RoomSpec {
-                pin: true,
-                ..spec(8)
-            }),
+            create_start(spec(8), RoomKind::Private),
             1
         ),
         ["S1;N;8;0;0"]
@@ -708,10 +701,13 @@ fn a_max_level_keeps_higher_equipment_out() {
         rows(
             &mut world,
             carol,
-            create_start(RoomSpec {
-                max_level: 4,
-                ..spec(8)
-            }),
+            create_start(
+                RoomSpec {
+                    max_level: 4,
+                    ..spec(8)
+                },
+                RoomKind::Open,
+            ),
             1
         ),
         ["S1;N;16;0;0"]
@@ -1293,7 +1289,6 @@ fn a_room_made_by_hand_starts_its_makers_next_create_window() {
             min_side: 2,
             max_level: 3,
             wait: 45,
-            pin: false,
         },
         Some(42),
     );
@@ -1359,7 +1354,6 @@ fn the_create_window_start_is_there_from_the_sign_in() {
         min_side: 3,
         max_level: 0,
         wait: 60,
-        pin: false,
     };
     let key = create(&mut world, alice, made_spec, Some(1234));
     let made = (

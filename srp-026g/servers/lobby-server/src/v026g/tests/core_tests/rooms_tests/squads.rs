@@ -227,10 +227,7 @@ fn a_soldier_goes_into_no_room_on_its_own() {
     let made = rows(
         &mut world,
         bob,
-        create_start(RoomSpec {
-            pin: true,
-            ..spec(6)
-        }),
+        create_start(spec(6), RoomKind::Private),
         1,
     );
     assert_eq!(code(&made), "17", "{made:?}");

@@ -143,6 +143,9 @@ package
          // A private room with bots (`pin` 2, the owner's of 2026-11-05): BOT, not PIN.
          checkList("list, bots room chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;2;Carol","1002;2;5;6;1;0;0;0;0;Bob"],
             "BOT · Carol", false, "Bob", true, false);
+         // A `pin` field of no kind known: a PIN room's, never joined without its PIN.
+         checkList("list, unknown kind chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;7;Dave","1002;2;5;6;1;0;0;0;0;Bob"],
+            "PIN · Dave", false, "Bob", true, false);
          checkSideStable();
          checkRoomView();
          checkShownOnly();

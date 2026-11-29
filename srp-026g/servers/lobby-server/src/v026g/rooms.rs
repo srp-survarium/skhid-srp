@@ -625,18 +625,17 @@ impl Core<'_> {
                 }
                 self.send_room_state(who, RoomCode::None, now);
             }
-            RoomRequest::Create(spec) => {
-                let code = match self.room_fit(who).and(if spec.pin {
-                    Ok(())
-                } else {
-                    Err(RoomCode::PublicCreate)
-                }) {
+            RoomRequest::Create { spec, kind } => {
+                // Players make only private rooms; one with bots has its own request.
+                let private = match kind {
+                    wire::RoomKind::Private => Ok(()),
+                    wire::RoomKind::Open => Err(RoomCode::PublicCreate),
+                    wire::RoomKind::WithBots => Err(RoomCode::Bad),
+                };
+                let code = match self.room_fit(who).and(private) {
                     Err(code) => code,
                     Ok(()) => {
-                        let made = Made::Before {
-                            kind: wire::RoomKind::Private,
-                        };
-                        match self.room_create(who, spec, made, now) {
+                        match self.room_create(who, spec, Made::Before { kind }, now) {
                             Ok(key) => {
                                 self.room_remember(who, key, spec);
                                 RoomCode::None
@@ -660,7 +659,6 @@ impl Core<'_> {
                     size: wire::rules().pvb.default_size,
                     max_level: 0,
                     wait: default.wait,
-                    pin: true,
                     min_side: default.min_side,
                 };
                 let code = match self
@@ -943,7 +941,6 @@ impl Core<'_> {
                         size,
                         max_level: default.max_level,
                         wait: default.wait,
-                        pin: true,
                         min_side: default.min_side,
                     };
                     let entries: Vec<maps::MapId> = self
@@ -1273,7 +1270,6 @@ impl Core<'_> {
                 size: wire::rules().default.size,
                 max_level: bracket.max_level(),
                 wait: wire::rules().default.wait,
-                pin: false,
                 min_side: wire::rules().default.min_side,
             },
             Made::Before { kind: wire::RoomKind::Open },
