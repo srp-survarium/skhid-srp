@@ -4247,6 +4247,32 @@ impl LipWatch {
     }
 }
 
+/// [gave-up fall] A given-up guard's answer (`LipWatch::GaveUp`) to a walk the full guard would change: the asked keys' own forecast
+/// alone, from the body the full guard starts from (the plain guard: no side bodies, no floors about the feet, no glide). Where it
+/// falls, its brake or the first slower or straighter keys that stay up ([`LipGuard::Swapped`], [`LipGuard::Braked`]); else, and
+/// where nothing keeps the body up, the walk is left alone ([`LipGuard::Clear`]): the give-up stops the guard steering a bot it
+/// keeps turning at a rim, not stopping a walk off it. Mamayev Kurgan (90.6, 31.6, 120.3), 7e0eb5b0 bot 10: given up at 248.55 s
+/// after holding the keys 9 ticks, the motor's forward + sprint went out 7 ticks the guard would have changed on 6 (the reckoning
+/// replayed on the recorded worlds and keys), and the body went over the rim.
+#[allow(clippy::too_many_arguments)]
+fn fall_after_give_up(
+    grid: &mapdata::WalkGrid,
+    kin: &kin::Kinematics,
+    me: &PlaceView,
+    turn: f32,
+    keys: u32,
+    planned: &[Vec3],
+    hold: u32,
+    kept: Option<body::KeptBody>,
+    margin: f32,
+    client: Option<(body::Estimate, f32)>,
+) -> LipGuard {
+    match lip_guard_with(grid, kin, me, turn, keys, planned, hold, false, kept, margin, client) {
+        changed @ (LipGuard::Swapped(_) | LipGuard::Braked(_)) => changed,
+        LipGuard::Clear | LipGuard::Safe | LipGuard::Doomed => LipGuard::Clear,
+    }
+}
+
 /// [lip client] The bot's client reckoned estimate and its speed level, where its reckoning keeps a client body (`Bot::reckoned`):
 /// what the lip guard's forecast starts from.
 fn client_estimate(bot: &Bot) -> Option<(body::Estimate, f32)> {
@@ -4890,14 +4916,16 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
     let full = bot.motor.feel.lip_guard_full;
     // [fix-lip] The stop forecast's margin: the reckoning's error the bot measured at its last worlds, at most `RECKONING_M`.
     let margin = bot.reckon_error.margin_m(me.speed());
+    let hold = bot.motor.feel.lip_guard_ticks;
+    let kept = bot.reckoned_kept;
     let guard = if matches!(bot.lip_watch, LipWatch::Off(until) if time < until) {
         LipGuard::Clear
     } else {
-        let hold = bot.motor.feel.lip_guard_ticks;
-        let kept = bot.reckoned_kept;
         let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, full, kept, margin, client);
         bot.lip_memo.answer(ask, &planned, || lip_guard_with(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, full, kept, margin, client))
     };
+    // [gave-up fall] The keys of a given-up guard changed because their own forecast falls (`fall_after_give_up`), for the note.
+    let mut gave_up_fall = false;
     let guard = if full {
         const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
         let (watch, may) = bot.lip_watch.after_full(guard, time, me.feet, decision.keys);
@@ -4909,6 +4937,16 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
                 #[cfg(test)]
                 motor::counts::lip_gap(7);
                 guard
+            }
+            // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.
+            LipMay::Glide if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+                let fall = fall_after_give_up(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client);
+                gave_up_fall = fall != LipGuard::Clear;
+                #[cfg(test)]
+                if gave_up_fall {
+                    motor::counts::lip_gap(8);
+                }
+                fall
             }
             LipMay::Glide | LipMay::No => LipGuard::Clear,
         }
@@ -4933,6 +4971,8 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
     // [A388] A change of the keys at an edge, with both bodies' word on it, for the log (decision-neutral; a line a kind per bot per
     // `nav_log::EVERY_MS`, `nav_log::MAX_PER_KIND` a match).
     let changed = match guard {
+        LipGuard::Swapped(to) if gave_up_fall => Some(("swapped (given up, the keys fall)", Some(to))),
+        LipGuard::Braked(to) if gave_up_fall => Some(("braked (given up, the keys fall)", Some(to))),
         LipGuard::Swapped(to) => Some(("swapped", Some(to))),
         LipGuard::Braked(to) => Some(("braked", Some(to))),
         LipGuard::Doomed => Some(("doomed", None)),
@@ -5624,6 +5664,23 @@ mod tests {
         assert_eq!(swapped(guard(&at_rim, &[Vec3::new(40.0, 0.0, 10.0)])), Some(key::BACK));
         // With no keys held there is nothing to let go of.
         assert_eq!(lip_guard(grid, &kin, &at_rim, 0.0, 0, &[], HOLD), LipGuard::Clear);
+    }
+
+    /// [gave-up fall] A given-up guard stops a walk whose own forecast goes over the rim, and leaves alone one that stays up: along
+    /// the rim, away from it, far from it.
+    #[test]
+    fn a_given_up_guard_still_stops_a_walk_over_the_rim() {
+        let world = slab();
+        let grid = &world.grid;
+        let kin = kin::Kinematics::default();
+        let toward = -std::f32::consts::FRAC_PI_2; // facing +x, the rim at x = 56
+        let fall = |me: &PlaceView, keys: u32| fall_after_give_up(grid, &kin, me, 0.0, keys, &[], HOLD, None, body::RECKONING_M, None);
+        let sprint = key::FORWARD | key::SPRINT;
+        assert!(matches!(fall(&on_the_slab(55.4, toward, 3.5), sprint), LipGuard::Swapped(_) | LipGuard::Braked(_)), "over the rim");
+        assert!(matches!(fall(&on_the_slab(55.4, toward, 0.5), sprint), LipGuard::Swapped(_) | LipGuard::Braked(_)), "from a walk, sprinting on");
+        assert_eq!(fall(&on_the_slab(55.4, -toward, 3.5), sprint), LipGuard::Clear, "away");
+        assert_eq!(fall(&on_the_slab(55.6, 0.0, 3.5), key::FORWARD), LipGuard::Clear, "along");
+        assert_eq!(fall(&on_the_slab(52.0, toward, 3.5), sprint), LipGuard::Clear, "far");
     }
 
     /// [#2081] A trap on one side, a drop on the other: a body at rest by a 2 m rim, facing it, walks the diagonal toward a known own

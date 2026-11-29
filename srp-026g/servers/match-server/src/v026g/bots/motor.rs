@@ -7245,17 +7245,17 @@ pub mod counts {
         add(12);
     }
 
-    static LIP_GAPS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+    static LIP_GAPS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
     /// The lip guard's gaps ([`Feel::lip_guard_full`]): 0 asked for a glide (no move key, speed), 1 of those a swap or brake, 2 asked
     /// only because of the floors about the reckoned feet, 3 of those a swap or brake, 4 a walk the shifted feet would have fallen from
     /// (held, the plain stop was safe), 5 given up (entered `GaveUp`), 6 watched again after moving or changing keys, 7 ticks
-    /// asked for a glide only while given up.
+    /// asked for a glide only while given up, 8 walks changed while given up because their own forecast falls (`fall_after_give_up`).
     pub fn lip_gap(k: usize) {
         LIP_GAPS[k].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn lip_gaps() -> [u64; 8] {
+    pub fn lip_gaps() -> [u64; 9] {
         std::array::from_fn(|k| LIP_GAPS[k].load(Ordering::Relaxed))
     }
 
