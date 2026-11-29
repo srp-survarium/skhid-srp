@@ -614,7 +614,7 @@ impl WalkGrid {
             }
         }
         wide.off = kept;
-        stats.finalized = self.finalize_off_links(wide);
+        stats.finalized = self.finalize_off_links(&mut wide.off);
         stats
     }
 
@@ -799,7 +799,7 @@ impl WalkGrid {
             }
         }
         wide.off = kept;
-        stats.finalized = self.finalize_off_links(wide);
+        stats.finalized = self.finalize_off_links(&mut wide.off);
         stats
     }
 }
@@ -977,26 +977,26 @@ mod tests {
             aim: Aim::STRAIGHT,
             way: None,
         };
-        let mut wide = super::super::Wide::new(grid.len());
+        let mut off = Vec::new();
         // Out of order + self-loop + duplicate pair + 36 incoming onto target (> GAP_LINKS_IN_MAX = 32).
-        wide.off.push(mk(target, target, Share::landed(3)));
-        wide.off.push(mk(5, target, Share::UNFLOWN));
-        wide.off.push(mk(5, target, Share::landed(4)));
+        off.push(mk(target, target, Share::landed(3)));
+        off.push(mk(5, target, Share::UNFLOWN));
+        off.push(mk(5, target, Share::landed(4)));
         for from in (1..=(gap::GAP_LINKS_IN_MAX as NodeId + 4)).rev() {
             if from != 5 {
-                wide.off.push(mk(from, target, Share::landed(2)));
+                off.push(mk(from, target, Share::landed(2)));
             }
         }
-        let fin = grid.finalize_off_links(&mut wide);
+        let fin = grid.finalize_off_links(&mut off);
         assert_eq!(fin.reordered, 1);
         assert_eq!(fin.self_loops, 1);
         assert_eq!(fin.duplicates, 1);
         assert_eq!(fin.in_cap_trimmed, 4);
-        assert_eq!(wide.off.len(), gap::GAP_LINKS_IN_MAX);
-        assert!(wide.off.iter().all(|l| l.from != l.to));
-        assert!(wide.off.windows(2).all(|w| (w[0].from, w[0].to) < (w[1].from, w[1].to)));
+        assert_eq!(off.len(), gap::GAP_LINKS_IN_MAX);
+        assert!(off.iter().all(|l| l.from != l.to));
+        assert!(off.windows(2).all(|w| (w[0].from, w[0].to) < (w[1].from, w[1].to)));
         // Flown duplicate was kept over UNFLOWN when both were for (5, target).
-        if let Some(l5) = wide.off.iter().find(|l| l.from == 5 && l.to == target) {
+        if let Some(l5) = off.iter().find(|l| l.from == 5 && l.to == target) {
             assert_eq!(l5.share, Share::landed(4));
         }
     }

@@ -390,7 +390,7 @@ mod tests {
                 l.kind == LinkKind::GapJump && a.x < 10.0 && b.x > 11.2 && (a.z - 4.0).abs() < 1.0 && press_run_in(l.press, &s).is_some()
             })
             .expect("a pressed gap link across");
-        let aim = Aim::new(0.2, 0.0).expect("aim");
+        let aim = Aim::new(2, 0).expect("aim");
         let walk_lead = PressLead::from_metres(0.2);
         let walk_share = Share::landed(3);
         let across = OffLink {

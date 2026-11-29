@@ -2180,7 +2180,7 @@ mod tests {
             press: Takeoff::Sprint(super::super::gap::PressLead::from_metres(0.8)),
             share: Share::landed(0),
             walk: Some((super::super::gap::PressLead::from_metres(0.4), Share::landed(2))),
-            aim: super::super::gap::Aim::new(0.2, 0.1).unwrap(),
+            aim: super::super::gap::Aim::new(2, 1).unwrap(),
             way: Some(super::super::gap::GridWay::of_dir(1)),
         };
         let bridged = walked_bridge(link);

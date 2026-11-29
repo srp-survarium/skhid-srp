@@ -2329,7 +2329,7 @@ impl WalkGrid {
         grid.mark_pockets(&wide, spawns);
         clock.lap("pieces, pockets");
         let fall = std::mem::take(&mut wide.fall);
-        stats.off_finalized.accumulate_off_finalize(grid.finalize_off_links(&mut wide));
+        stats.off_finalized.accumulate_off_finalize(grid.finalize_off_links(&mut wide.off));
         grid.pack(wide);
         grid.rim_unmade = rim_unmade;
         clock.lap("pack");
@@ -4982,26 +4982,26 @@ impl WalkGrid {
     /// drops self-loops (`from == to`), sorts by `(from, to)` and deduplicates (keeping flown share
     /// then lowest [`Self::off_cost`]), and caps incoming links onto each landing floor at
     /// [`gap::GAP_LINKS_IN_MAX`] (cheapest kept).
-    pub(super) fn finalize_off_links(&self, wide: &mut Wide) -> OffFinalizeStats {
+    pub(super) fn finalize_off_links(&self, off: &mut Vec<OffLink>) -> OffFinalizeStats {
         let mut stats = OffFinalizeStats::default();
-        if wide.off.windows(2).any(|w| (w[0].from, w[0].to) > (w[1].from, w[1].to)) {
+        if off.windows(2).any(|w| (w[0].from, w[0].to) > (w[1].from, w[1].to)) {
             stats.reordered = 1;
         }
-        let before_self = wide.off.len();
-        wide.off.retain(|l| l.from != l.to);
-        stats.self_loops = before_self - wide.off.len();
-        wide.off.sort_by(|a, b| {
+        let before_self = off.len();
+        off.retain(|l| l.from != l.to);
+        stats.self_loops = before_self - off.len();
+        off.sort_by(|a, b| {
             (a.from, a.to)
                 .cmp(&(b.from, b.to))
                 .then_with(|| b.share.flown().is_some().cmp(&a.share.flown().is_some()))
                 .then_with(|| self.off_cost(*a).total_cmp(&self.off_cost(*b)))
         });
-        let before_dup = wide.off.len();
-        wide.off.dedup_by_key(|l| (l.from, l.to));
-        stats.duplicates = before_dup - wide.off.len();
+        let before_dup = off.len();
+        off.dedup_by_key(|l| (l.from, l.to));
+        stats.duplicates = before_dup - off.len();
         let mut onto = vec![0usize; self.len()];
         let mut any_over = false;
-        for l in &wide.off {
+        for l in off.iter() {
             if let Some(c) = onto.get_mut(l.to as usize) {
                 *c += 1;
                 if *c > gap::GAP_LINKS_IN_MAX {
@@ -5010,7 +5010,7 @@ impl WalkGrid {
             }
         }
         if any_over {
-            let mut by_to: Vec<(OffLink, f32)> = wide.off.iter().map(|&l| (l, self.off_cost(l))).collect();
+            let mut by_to: Vec<(OffLink, f32)> = off.iter().map(|&l| (l, self.off_cost(l))).collect();
             by_to.sort_by(|a, b| a.0.to.cmp(&b.0.to).then_with(|| a.1.total_cmp(&b.1)).then_with(|| a.0.from.cmp(&b.0.from)));
             let mut trimmed = Vec::with_capacity(by_to.len());
             let mut run = 0usize;
@@ -5023,7 +5023,7 @@ impl WalkGrid {
                 }
             }
             trimmed.sort_by_key(|l| (l.from, l.to));
-            wide.off = trimmed;
+            *off = trimmed;
         }
         stats
     }

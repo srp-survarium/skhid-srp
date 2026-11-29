@@ -2259,7 +2259,7 @@ impl WalkGrid {
 
     /// An off-mesh link's cost while the grid is built (no lip or edge
     /// marks yet): [`gap_cost`].
-    fn off_cost(&self, link: OffLink) -> f32 {
+    pub(super) fn off_cost(&self, link: OffLink) -> f32 {
         let (p, q) = (self.position(link.from), self.position(link.to));
         gap_cost(link.kind, (q - p).length(), p.distance_xz(q), p.y - q.y) + link.press.penalty()
     }

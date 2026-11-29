@@ -624,11 +624,11 @@ mod tests {
         };
         let mut map = MapData::default();
         map.containers.push(Container { position: shape.center, team: 0, id: 0, use_shapes: vec![shape] });
-        let w = World { map, grid, sight };
+        let w = World { map, grid: grid.into(), sight: sight.into() };
         let stands = UseStands::build_ray(&w, EYE_STANDING, EYE_CROUCHED, USE_RAY_CLIENT_M);
         assert!(!stands.of(0u8).is_empty(), "crouched stands should still reach the container");
         assert!(
-            stands.of(0u8).iter().all(|s| s.crouched || w.grid.can_stand(s.node)),
+            stands.of(0u8).iter().all(|s| !s.standing && s.crouched),
             "standing stand emitted on a crouch-only floor: {:?}",
             stands.of(0u8)
         );
