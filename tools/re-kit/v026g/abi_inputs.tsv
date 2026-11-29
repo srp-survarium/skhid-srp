@@ -6908,6 +6908,16 @@ va	name	location	role	basis
 0x002dbb50	survarium::base_player::movement_speed	EAX	the direction, passed to 0x2F0980 as EDX (EDI until 0x2DBBC2; patch 228's movement.ratios reads it)	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+8	the posture (0x2F0980's first argument): 0 standing, else crouched	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+0Ch	the mode (0x2F0980's second): 3 the sprint; its slot takes the desired ratio at 0x2DBB9A	observed
+0x0033eaa0	survarium::armor::armor	entry ESP+4	the piece being made (create_from_config's allocation, 0x31F795)	observed
+0x0033eaa0	survarium::armor::armor	entry ESP+8	its cooked config's root (the query's +108h, 0x31F78E): inventory_item's 68 floats and the hit params	observed
+0x0033efe0	survarium::armor::~armor	ECX	the piece (0x33EFC3)	observed
+0x0033f690	survarium::booster::booster	EDI	the booster being made (create_from_config's allocation, 0x31F863)	observed
+0x0033f690	survarium::booster::booster	EAX	its cooked config's root (0x31F86C), pushed to inventory_item 0x2FFB80	observed
+0x0033f850	survarium::booster::~booster	ECX	the booster (0x33F833)	observed
+0x0033f990	survarium::booster::add_modifiers	EDI	the booster (its slots 0x33F960 and 0x33F970)	observed
+0x0033f3a0	survarium::armor::add_modifiers	EDI	the piece (its slots 0x33F370 and 0x33F380)	observed
+0x002f7bb0	survarium::profile_kit_record::profile_kit_record	ECX	the record (the array constructor 0x11100 from player_profile's 0x2F7C52)	observed
+0x00284ea0	survarium::player_profile::copy_kit	EAX	the destination record: its 68 lists emptied (0x284ED0..0x284EF2), then its floats copied	observed
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	ECX	the tree (its vtable set back to 0x9DE254, its nodes freed from +4)	observed
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	entry ESP+4	flags: bit 0 frees the object (render::scene's destructor passes 0, 0x14FB38)	observed
 0x00039e30	vostok::collision::loose_oct_tree::insert	ECX	the tree (vtable slot 0)	observed
@@ -6940,3 +6950,6 @@ va	name	location	role	basis
 0x000ee040	vostok::math::float4x4::try_invert	entry ESP+4	the result matrix, this (mov edi,[esp+78h] / rep movs, 0xEE348)	observed
 0x001eede0	survarium::game_world::change_local_input [descriptive]	ECX	the input built by game_world::tick (0x1F78F6..0x1F791B): its 16 bytes copied as change_input's (the turn +338h and actions mask +33Ch of the local player's input handler, then its time and place)	observed
 0x001f77e0	survarium::game_world::tick	at 0x1F7868..0x1F7944	the local input sent: input_changed 0x1F64C0 on the local player's handler (+F470h); changed, a living player (+33Ch) whose handler builds (+35Dh): change_local_input 0x1EEDE0 at this tick's time; then the last sent +340h/+344h := +338h/+33Ch, also when not sent. The one place a built mask enters the simulation; the core never calls the builder (process_first_person_mode 0x241250: its callers on_after_processing 0x2411CE and process_third_person_mode 0x2421D6/0x2421E3 alone, both of the input handler's frame)	observed
+0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+4	the weapon: +5B0h the count (end - begin) / 4 (0x2E41E5); +5ACh a new array of the count copied from begin, left as it was for none (0x2E4240)	observed
+0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+8	begin of the inventory slot indices (u32 each), freed after the copy	observed
+0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+0Ch	their end	observed

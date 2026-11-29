@@ -107,6 +107,7 @@ pub mod motion_vectors;
 pub mod sun_cascades;
 pub mod shadow_cache;
 pub mod movement;
+pub mod srp_modifiers;
 pub mod ray_test;
 mod rt;
 pub mod sound;
