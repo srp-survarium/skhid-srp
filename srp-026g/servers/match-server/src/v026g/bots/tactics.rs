@@ -211,6 +211,9 @@ pub struct TacticsBase {
     /// [carrier ahead] The carriers' static ways home ([`Tactics::carrier_static_way`], `carrier_home::Ways`), kept for the map:
     /// shared by its matches, the key holding all the search reads. At most `carrier_home::KEPT` ways (about 1 MB).
     carrier_ways: std::sync::Mutex<super::carrier_home::Ways>,
+    /// [map tables] [`Tactics::walk_estimate`]'s distances by goal region, kept for the map: they depend on its regions alone,
+    /// so every match on it reads the same table for a goal. The most recent [`WALKS_MOST`].
+    walks: std::sync::Mutex<WalkCache>,
 }
 
 /// [exit fields at load] [`Tactics::exit_of`]'s fields by spawn rule ([`Tactics::spawn_ok`]: the side whose others' spawn areas
@@ -256,9 +259,10 @@ pub struct Tactics {
     /// ([`Hazards::fixed_zones`]): made again only when they change (at
     /// the anomalies' attach).
     past_fixed: std::sync::Mutex<Option<PastFixed>>,
-    /// [`Self::walk_estimate`]'s distances by goal region: they depend on
-    /// the map alone; the most recent [`WALKS_MOST`] are kept.
-    walks: std::sync::Mutex<WalkCache>,
+    /// [map tables] [`Self::walk_estimate`]'s asks in this match: served by a table kept (the map's, `TacticsBase::walks`), and
+    /// made (the owner-test line, [`Self::walk_stats`]).
+    walk_hits: std::sync::atomic::AtomicU64,
+    walk_misses: std::sync::atomic::AtomicU64,
     /// [`Self::spots_kept`]'s lists.
     spot_lists: std::sync::Mutex<Vec<KeptSpots>>,
     /// [`Self::walk_up_set`]'s sets, the latest [`WALK_UP_KEPT`]: they depend
@@ -907,8 +911,10 @@ pub const TACTICS_ALGO: u32 = 5;
 
 /// How many goal regions' distances [`Tactics::walk_estimate`] keeps: each is
 /// one `f32` a region (823-4,477 on the offered maps, 3-18 KB), so at most
-/// 2.3 MB a match, against 80 MB for all of them.
-pub const WALKS_MOST: usize = 128;
+/// 9.2 MB a map, against 80 MB for all of them. [map tables] A map's, shared by its matches (128 a match before): a
+/// match asked 269-316 goals (batt-m3-s11, batt-m4-s14 of the rev-75 data, 2026-11-29), and 205-222 of them were made
+/// again after the 128 put them out.
+pub const WALKS_MOST: usize = 512;
 
 /// The kept distances to goal regions, oldest first out, and how often
 /// they served ([`Tactics::walk_stats`]).
@@ -916,8 +922,6 @@ pub const WALKS_MOST: usize = 128;
 struct WalkCache {
     kept: std::collections::HashMap<u32, Arc<Vec<f32>>>,
     order: std::collections::VecDeque<u32>,
-    hits: u64,
-    misses: u64,
 }
 
 impl WalkCache {
@@ -1159,6 +1163,7 @@ impl TacticsBase {
             exit_fields: ExitFields::default(),
             walk_parts: WalkParts::default(),
             carrier_ways: Default::default(),
+            walks: Default::default(),
         };
         base.exit_fields = base.exit_fields();
         base.walk_parts = WalkParts::build(&base.world.grid);
@@ -1432,6 +1437,7 @@ impl TacticsBase {
                     exit_fields: ExitFields::default(),
                     walk_parts: WalkParts::default(),
                     carrier_ways: Default::default(),
+                    walks: Default::default(),
                 };
                 base.exit_fields = base.exit_fields();
                 base.walk_parts = WalkParts::build(&base.world.grid);
@@ -1617,7 +1623,8 @@ impl Tactics {
             perch_share: None,
             camp_spots: Default::default(),
             past_fixed: Default::default(),
-            walks: Default::default(),
+            walk_hits: Default::default(),
+            walk_misses: Default::default(),
             spot_lists: Default::default(),
             walk_ups: Default::default(),
             #[cfg(test)]
@@ -1852,13 +1859,10 @@ impl Tactics {
 
     /// What the walk cache has done so far.
     pub fn walk_stats(&self) -> WalkStats {
-        let cache = self
-            .walks
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let cache = self.base.walks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         WalkStats {
-            hits: cache.hits,
-            misses: cache.misses,
+            hits: self.walk_hits.load(std::sync::atomic::Ordering::Relaxed),
+            misses: self.walk_misses.load(std::sync::atomic::Ordering::Relaxed),
             kept: cache.kept.len(),
             bytes: cache.kept.values().map(|w| w.len() * 4).sum(),
         }
@@ -1872,19 +1876,9 @@ impl Tactics {
     pub fn walk_estimate(&self, from: NodeId, to: NodeId) -> Option<f32> {
         let regions = &self.base.regions;
         let goal = regions.of(to);
-        let known = {
-            let mut cache = self
-                .walks
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let known = cache.kept.get(&goal).cloned();
-            if known.is_some() {
-                cache.hits += 1;
-            } else {
-                cache.misses += 1;
-            }
-            known
-        };
+        let known = self.base.walks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).kept.get(&goal).cloned();
+        let asks = if known.is_some() { &self.walk_hits } else { &self.walk_misses };
+        asks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // Worked out with nothing locked, then kept.
         #[cfg(test)]
         let cpu_from = known.is_none().then(|| {
@@ -1906,10 +1900,7 @@ impl Tactics {
                 let mut t = self.map_tables_trace.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 t.walk_cpu_ns += super::cpu_time::thread().saturating_sub(from).as_nanos() as u64;
             }
-            let mut cache = self
-                .walks
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut cache = self.base.walks.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             cache.keep(goal, made.clone(), WALKS_MOST);
             made
         });
@@ -5952,6 +5943,30 @@ pub(super) mod tests {
                 .route_nodes(end_node, to, 0, Some(0), false, &RouteFilter::open())
                 .is_some()
         );
+    }
+
+    /// [map tables] The region tables are the map's: a match's walk estimate is the one a match on its own base gives, and
+    /// the table its first ask made serves the next match on the same base without being made again (the match's own hits
+    /// and misses, the map's tables kept).
+    #[test]
+    fn the_region_tables_are_the_maps_and_serve_its_next_match() {
+        let world = field();
+        let base = Arc::new(TacticsBase::build(world.clone(), 1.0));
+        let (first, second) = (Tactics::of(base.clone()), Tactics::of(base));
+        let alone = Tactics::new(world.clone(), 1.0);
+        let grid = &world.grid;
+        let floor = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.5).unwrap();
+        // Across the wall at x = 40 (the way round is past z = 25), and along one side.
+        let asks = [(floor(10.0, 10.0), floor(70.0, 10.0)), (floor(70.0, 35.0), floor(10.0, 5.0)), (floor(20.0, 5.0), floor(30.0, 30.0))];
+        for &(from, to) in &asks {
+            let made = first.walk_estimate(from, to);
+            assert!(made.is_some());
+            assert_eq!(made, alone.walk_estimate(from, to), "the same as a match on its own base");
+            assert_eq!(second.walk_estimate(from, to), made, "the next match reads the same table");
+        }
+        let (a, b) = (first.walk_stats(), second.walk_stats());
+        assert_eq!((a.misses, b.hits, b.misses), (asks.len() as u64, asks.len() as u64, 0));
+        assert_eq!(a.kept, b.kept, "one table a goal, the map's");
     }
 
     /// A route for a body that cannot sprint (a battery carrier) takes no jump
