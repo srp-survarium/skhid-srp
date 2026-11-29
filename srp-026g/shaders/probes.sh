@@ -7,8 +7,10 @@
 # (GLOBAL_LIGHTING_QUALITY 0/3 x CONFIG_TDIFFUSE x CONFIG_TALPHABLENDED_DIFFUSE).
 #   check: compile the stock program (TIER 0) and compare with the shipped DXBC. Expected: 6 of 8
 #          byte-identical; A = 0, C = 0 (two) the same size, one mul's operands placed otherwise.
-#   build: the three tier families' DXBC under <out>/<family>/<permutation>.dxbc (what
-#          resource-porter's lighting pack takes as its environment_probe_tier_* programs).
+#   build: the six tier families' DXBC under <out>/<family>/<permutation>.dxbc (what
+#          resource-porter's lighting pack takes as its environment_probe_tier_* programs):
+#          environment_probe_tier_{weight,damp,light} and, with TIER_FALLOFF 1 (a tiered probe's
+#          whole 0.69d falloff and its tier, local or detail), environment_probe_tier_falloff_*.
 # Needs Wine, python3, dbgrab (DBGRAB) and fxc (fxc.sh), as lights.sh.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -36,17 +38,18 @@ for a in 0 3; do for b in 0 1; do for c in 0 1; do
     else r=DIFF; bad=$((bad + 1)); fi
     echo "$a$b$c $r"
   else
-    for t in 1:weight 2:damp 3:light; do
-      mkdir -p "$out/environment_probe_tier_${t#*:}"
-      "$here/fxc.sh" /nologo /Zpr /O3 /T ps_4_0 /E main "${defs[@]}" /D TIER=${t%%:*} \
-        /Fo "$(winpath "$out/environment_probe_tier_${t#*:}/$perm.dxbc")" \
+    for f in 0:tier 1:tier_falloff; do for t in 1:weight 2:damp 3:light; do
+      family="environment_probe_${f#*:}_${t#*:}"
+      mkdir -p "$out/$family"
+      "$here/fxc.sh" /nologo /Zpr /O3 /T ps_4_0 /E main "${defs[@]}" /D TIER=${t%%:*} /D TIER_FALLOFF=${f%%:*} \
+        /Fo "$(winpath "$out/$family/$perm.dxbc")" \
         "$(winpath "$here/sm_4_0/environment_probe_lighting.ps")" > "$tmp/log" 2>&1 || { cat "$tmp/log" >&2; exit 1; }
-    done
+    done; done
   fi
 done; done; done
 if [ "$mode" = check ]; then
   echo "$count of 8 byte-identical, $bad unexpected"
   [ $count = 6 ] && [ $bad = 0 ]
 else
-  echo "24 programs in $out"
+  echo "48 programs in $out"
 fi

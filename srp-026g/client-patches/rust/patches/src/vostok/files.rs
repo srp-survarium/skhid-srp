@@ -44,6 +44,10 @@ const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 /// An open file (CreateFileA's handle), closed (CloseHandle) when dropped.
 pub struct File(*mut c_void);
 
+// SAFETY: a kernel handle any thread of the process may use; the File owns
+// it alone, so it moves whole to the thread that has it.
+unsafe impl Send for File {}
+
 impl File {
     /// An existing file, for reading (others may read it too).
     pub fn open(path: Path) -> Option<File> {

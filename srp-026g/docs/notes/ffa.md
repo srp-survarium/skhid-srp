@@ -592,7 +592,7 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
 | v044a_level_09 London (v0.42) | day, rain, evening | the owner's 20 picks (ffa-london-v042-1) |
 | v021d_level_01 Rudnya (v0.21) | day, rain, evening | the owner's 40 picks (ffa-rudnya-v021-1) |
 | v021d_level_04 Chemical Plant (v0.21) | day, rain, evening | the owner's 41 picks (ffa-chemical-plant-v021-1) |
-| v069d_level_02 School (v0.69) | day | 45 of the owner's 49 native School picks (v069d-school-cologne-modes-1) |
+| v069d_level_02 School (v0.69) | day | the owner's 49 native School picks (v069d-school-cologne-modes-1) |
 | v069d_level_08 Cologne (v0.69) | day | native Cologne's 46 (v069d-school-cologne-modes-1) |
 | v069d_level_03 Vostok Radar Station (v0.69) | day | 73 of native Vostok's 75 (v069d-school-cologne-modes-1) |
 
@@ -631,10 +631,9 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
   own: School 377, Cologne 133 with ids 2-134), `picks --add --shift 1.5` on the Team Deathmatch
   project (`school-v069-ffa-picks.tsv`, `cologne-v069-ffa-picks.tsv`):
   - School: the owner's 49 picks of native School (`school-2026-11-14.tsv`, its `--harmful-ok` as
-    native School's); 45 kept, 12 nudged onto the port's floor, 17 0.25 m off his place, 44 holding
-    the spawn rule. 3, 7, 28 and 29 (x -5 to -13, z 78-82, the building at 16.3, 20.7 and 25.1 m) have
-    no floor the port's walk grid reaches within 1.5 m (with 3 m, 3 and 28 land 2.25 and 3 m off his
-    places, 7 and 29 nowhere): dropped, not moved.
+    native School's); all 49 kept on school-069d@13, 12 nudged onto the port's floor, 17 0.25 m off his
+    place, 48 holding the spawn rule. (On school-069d@9, 3, 7, 28 and 29, in the building at x -5 to
+    -13, z 78-82, had no floor the port's walk grid reached; on @13 they have.)
   - Cologne: native Cologne has no picks of the owner's; its live Free for All points (level_08/day_8's
     46 team-2 points as every row leaves them, `make_v069_modes.py --native-points`) all kept, 4
     nudged, all 46 holding the spawn rule.

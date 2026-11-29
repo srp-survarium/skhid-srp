@@ -67,13 +67,13 @@ integer `decal_width`/`decal_height` (2) had stayed: the resupply cases' bullet 
 projected down the case's sides and onto the crates beside it. 6 decals in each mode; only the
 two projects change against @3.
 
-## @9 (2026-11-29): the one 0.69d pipeline
+## @10 (2026-11-29): the one 0.69d pipeline
 
 The owner, 2026-11-29: one pipeline for the 0.69d maps ("we rebuild and fix" Rudnya and Vostok).
-@9 is built from resource-porter `port/069d` (aba015f, `release/pack-sources.tsv`) with the same
+@10 is built from resource-porter `port/069d` (d316ebd, `release/pack-sources.tsv`) with the same
 manifest and inputs as @6, nothing tuned for Vostok; @7 is another build's test folder in
 `private/content-packs` and 8 the AO test folder's number, neither listed, so they are skipped
-(@8, built from 50b75fb, was never listed; @9 differs from it only by the AO row below). What differs from @6, each by its rule:
+(@8 and @9, built from 50b75fb and aba015f, were never listed; @10 differs from them only by the AO row below; Vostok has no layer 1 or 2 probe, so #139 changes nothing). What differs from @6, each by its rule:
 
 | files | rule (resource-porter) |
 |---|---|
@@ -84,8 +84,8 @@ manifest and inputs as @6, nothing tuned for Vostok; @7 is another build's test 
 | 2 grass materials (no translucency) and the grass layers' scales | #115 ded2a34: grass as large as 0.69d draws it, without 0.26g's unshadowed translucency |
 | the projects' `bloom_intensity` 1 -> 0.05 and `god_rays_intensity` 0.65 -> 0 | #118 a8aea09, 32e8105 |
 | `color_grading/day.dds` | #118/#120 a32d27d: 0.69d's white balance (6500 K, tint -0.09); and the exposure key for its white-clipped curve (a = d = 1.4), 0.3102 (was 0.1232: #113 84cc9b9's white at 0.96 of the top and #118 ab595bd's key whose texture draws 0.69d's grey nearest; three-maps-021-lighting@23's 33003 row) |
-| the projects' `ao_radius` 1.25 -> 0.5 | #127 5cdbbbd: 0.26g's ambient occlusion at the darkening 0.69d's draws (`ao_saturation` 1, `ao_radius` 0.5, not the template's) |
-| 125 textures (250 files, 144.6 MiB) gone; 110 materials name `v069d_rudnya/...` for them | #126: a texture rudnya-069d@13 ships byte for byte with the same options is drawn from its file; the pack `requires` rudnya-069d |
+| the projects' `ao_radius` 1.25 -> 1 (`ao_saturation` 1) | #127 e0e5aac: 0.69d's own `ssao_radius` and `ssao_intensity` / 4, which exe patch 240's contact program draws in 0.69d's terms |
+| 125 textures (250 files, 144.6 MiB) gone; 110 materials name `v069d_rudnya/...` for them | #126: a texture rudnya-069d@14 ships byte for byte with the same options is drawn from its file; the pack `requires` rudnya-069d |
 
 Not changed on Vostok: 0.26's terrain effect and the second-layer normal map (#117, #113: no such
 material) and the donor water (#116: `water/water_l04_shallow` stays 0.26's material of that

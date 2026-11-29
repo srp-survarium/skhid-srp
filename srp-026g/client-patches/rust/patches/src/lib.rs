@@ -221,6 +221,7 @@ pub mod v021d_render;
 // patch 178: the ported Londons' deferred composition is 0.44a5's
 pub mod composition_v044a;
 pub mod probe_tiers;
+pub mod ao_contact;
 pub mod faces;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;
@@ -232,3 +233,7 @@ pub mod attachments;
 pub mod model_culling;
 // patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
 pub mod tank_autostart;
+// patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
+pub mod frame_limit;
+// patch 257: a replay's controls advanced only while they are shown
+pub mod replay_controls;

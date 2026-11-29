@@ -26,18 +26,19 @@ pipeline	three-maps-021-lighting	port/069d-lighting	examples/lighting-021-pack.r
 built	three-maps-021-lighting@22	8e9f97613600d0a2236f05aa241d517cd0564476	fix/069d-lighting-cologne (#109 with #114 and #119), port/069d-lighting's first tip; rebuilt from it on 2026-11-29 byte-identical to the listed folder (pack.json and every file)
 built	three-maps-021-lighting@23	2c6b9302c921f06947a168cce57859de0a2a0d3d	port/069d-lighting with #128 (fix/069d-lighting-23): Vostok's key 0.3102, Rudnya's 0.3368; against @22 only the 10 complex_post_process_blend.ps programs
 built	three-maps-021-lighting@24	c5f96ec5b74f694cbcec4629df134216060369ed	port/069d-lighting with #130 (c5f96ec, the tree of fix/069d-probe-reflection-mip dcac7d6): against @23 only the 8 environment_probe_tier_light.ps programs
+built	three-maps-021-lighting@28	adb0365992755c8dc221490e49f57bdeab2f9063	port/069d-lighting with #136 (@26) and #138 (@28) over @25, not the metering-floor draft #137 (@27); against @24: the 10 complex_post_process_blend.ps programs, and eye_adaptation.ps and the environment_probe_tier_falloff families new
 built	school-069d@10	fb9f6d093a6cb97b006b0b9e8fa209d8ccbb1f3e	fix/school-069d-white-balance (#120), as skhid-srp #2818 says (not listed yet)
 built	cologne-069d@4	67452f998135521ef1d4d4107ff41e3371778ded	port/cologne-v069 after #115, #116 and #118, as skhid-srp #2819 says (not listed yet)
 built	water-069d@1	67452f998135521ef1d4d4107ff41e3371778ded	the same tree as cologne-069d@4, as skhid-srp #2819 says (not listed yet)
-built	rudnya-069d@13	aba015f91ae1f48ac2e58bce9af29a4cebff2350	port/069d with #129 and #127 (the AO rule); @12 (23d13d2, never listed) rebuilt from e86ab5b was byte-identical, @13 differs from it only by the 4 projects' ao_radius
-built	vostok-069d@9	aba015f91ae1f48ac2e58bce9af29a4cebff2350	the same tree; --shared-pack rudnya-069d-13 (125 textures drawn from it); differs from @8 (50b75fb, never listed) only by the 2 projects' ao_radius
-built	school-069d@12	aba015f91ae1f48ac2e58bce9af29a4cebff2350	the same tree; --shared-pack rudnya-069d-13 vostok-069d-9 (197 textures drawn from them)
-built	cologne-069d@6	aba015f91ae1f48ac2e58bce9af29a4cebff2350	the same tree; --shared-pack rudnya-069d-13 vostok-069d-9 school-069d-12 (65 textures drawn from the first two, none from School)
-shares	vostok-069d@9	rudnya-069d@13	125 textures, 144.6 MiB
-shares	school-069d@12	rudnya-069d@13	135 textures
-shares	school-069d@12	vostok-069d@9	62 textures (197 in all, 243.3 MiB)
-shares	cologne-069d@6	rudnya-069d@13	40 textures
-shares	cologne-069d@6	vostok-069d@9	25 textures (65 in all, 76.6 MiB)
+built	rudnya-069d@14	d316ebd7e1d5dcde191b35a2ca4b372fba98e380	port/069d with #139 (every layer 1 and 2 probe tiered for patch 203) and #127's e0e5aac (the donor's ssao_radius and ssao_intensity / 4); against @13 (aba015f, never listed) only the 4 projects (62 probe radii, ao_radius)
+built	vostok-069d@10	d316ebd7e1d5dcde191b35a2ca4b372fba98e380	the same tree; --shared-pack rudnya-069d-14 (125 textures drawn from it); against @9 only the 2 projects' ao_radius
+built	school-069d@13	d316ebd7e1d5dcde191b35a2ca4b372fba98e380	the same tree; --shared-pack rudnya-069d-14 vostok-069d-10 (197 textures drawn from them); against @12 only the 4 projects (152 probe radii, a probe's scale, the AO)
+built	cologne-069d@7	d316ebd7e1d5dcde191b35a2ca4b372fba98e380	the same tree; --shared-pack rudnya-069d-14 vostok-069d-10 school-069d-13 (65 textures drawn from the first two, none from School); against @6 only the 4 projects (63 probe radii, ao_radius)
+shares	vostok-069d@10	rudnya-069d@14	125 textures, 144.6 MiB
+shares	school-069d@13	rudnya-069d@14	135 textures
+shares	school-069d@13	vostok-069d@10	62 textures (197 in all, 243.3 MiB)
+shares	cologne-069d@7	rudnya-069d@14	40 textures
+shares	cologne-069d@7	vostok-069d@10	25 textures (65 in all, 76.6 MiB)
 pending	rudnya-069d@11	-	built from feat/rudnya-069d after #104 (932a2a9 is on port/069d), the commit not recorded
 pending	vostok-069d@6	-	built for resource-porter #106 (fix/069d-probe-reflections, on port/069d), the commit not recorded
 pending	school-069d@9	-	built from port/school-v069 after #117 (on port/069d), the commit not recorded

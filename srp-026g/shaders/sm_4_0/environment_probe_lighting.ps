@@ -5,7 +5,9 @@
 // Compile: fxc /Zpr /O3 /T ps_4_0 /E main /D LIGHTING_QUALITY=A /D AFFECT_DIFFUSE=B /D BLEND=C [/D TIER=n]
 // TIER 0 (the stock program): 6 of the 8 byte-identical; A = 0, C = 0 multiply the specular's 0.25
 // after the SSAO factor where the shipped blob multiplies it before (one mul's operands, probes.sh).
-// TIER 1, 2, 3: environment_probe_tier_weight, _damp, _light (patch 203, docs/notes/probe-tiers-069d.md).
+// TIER 1, 2, 3: environment_probe_tier_weight, _damp, _light (patch 203, docs/notes/probe-tiers-069d.md);
+// with TIER_FALLOFF 1 environment_probe_tier_falloff_weight, _damp, _light: the same programs drawing a
+// tiered probe's whole 0.69d falloff (its power and gradient) and its tier, local or detail.
 #ifndef LIGHTING_QUALITY
 #define LIGHTING_QUALITY 3
 #endif
@@ -17,6 +19,9 @@
 #endif
 #ifndef TIER
 #define TIER 0
+#endif
+#ifndef TIER_FALLOFF
+#define TIER_FALLOFF 0
 #endif
 
 cbuffer static_globals
@@ -129,13 +134,52 @@ float3 specular_texel( float3 direction, float mip )
 // linear from its inner box (half extent - side width, 0.01 at least) to its outer face, per axis; a cylinder (about its
 // local y) takes the distance from its axis for x and z. The converter writes a local probe's radius
 // as -(shape + 0.25 + 0.5/(1 + R)), shape 1 a box, 2 a cylinder: the exe sets light_range = 0.98 radius
-// and inner_radius = radius - side width - 0.05.
+// and inner_radius = radius - side width - 0.05, the radius plus the engine's tie-breaker (0 to 0.1, a hash
+// of the probe's address): the side width comes out exact, -radius above 2.15 for a cylinder, below 1.75
+// for a box.
 float falloff( float distance, float outer, float side_width )
 {
 	float inner				= min( max( outer - side_width, 0.01f ), outer - 0.001f );
 	return					1.0f - saturate( ( distance - inner )/( outer - inner ) );
 }
 
+#if TIER_FALLOFF
+// The environment_probe_tier_falloff_* programs (TIER_FALLOFF 1): a tiered probe's whole falloff as
+// 0.69d's environment_probe.ps draws it, its local (layer 1) and detail (layer 2) tiers alike. The
+// converter writes the radius as -(1024 detail + 1 + K + (c + 0.5)/1024): K = floor(511/(1 + R)) of the
+// sort radius R (the sort, largest first, keeps 0.26's order in a tier and puts the detail tier after
+// the local one), c = shape + 4 gradient + 8 q, shape 0 a box, 1 a cylinder about its local y, 2 a sphere
+// (each drawn on the box around it), q = 20 attenuation_power (0.05 steps, 1 to 127). The engine adds a
+// tie-breaker of 0 to 0.1 to every probe's radius (a hash of its address), so the fraction does not
+// reach a program through the radius: patch 203 reads it with the tie taken off and sends c itself as
+// light_range and the side width as inner_radius, each exact.
+// 0.69d's weight (its box, cylinder and sphere permutations): (1 - t)^power, t linear over the side
+// width from the inner face to the outer, per axis for a box (cb4[0] the inner half extents, cb4[1].xyz
+// the outer, cb4[1].w the power), of the distance from the axis and of |y| for a cylinder, of the
+// distance from the centre for a sphere (cb4[0].x, cb4[1].x its radii); with gradient_attenuation
+// (cb4[2].w > 0.5) times saturate(0.5 - 0.5 y)^power, y the local y from -1 to 1 face to face: full at
+// the -y face, nothing at the +y one.
+float tier_weight( float3 position )
+{
+	float side_width		= inner_radius;
+	float code				= floor( light_range + 0.5f );
+	float shape				= fmod( code, 4.0f );
+	float gradient			= fmod( floor( code*0.25f ), 2.0f );
+	float power				= floor( code*0.125f )*0.05f;
+	float3 l				= mul( world_to_outer_probe, float4( position, 1.0f ) ).xyz;
+	float3 d				= abs( l )*outer_cube_side_sizes;
+	float w;
+	if ( shape >= 1.5f )
+		w					= falloff( length( d ), outer_cube_side_sizes.x, side_width );
+	else if ( shape >= 0.5f )
+		w					= falloff( length( d.xz ), outer_cube_side_sizes.x, side_width )*falloff( d.y, outer_cube_side_sizes.y, side_width );
+	else
+		w					= falloff( d.x, outer_cube_side_sizes.x, side_width )*falloff( d.y, outer_cube_side_sizes.y, side_width )*falloff( d.z, outer_cube_side_sizes.z, side_width );
+	if ( gradient >= 0.5f )
+		w					*= saturate( 0.5f - 0.5f*l.y );
+	return					w > 0.0f ? pow( w, power ) : 0.0f;
+}
+#else
 float tier_weight( float3 position )
 {
 	float radius			= light_range/0.98f;
@@ -145,6 +189,7 @@ float tier_weight( float3 position )
 		return				falloff( length( d.xz ), outer_cube_side_sizes.x, side_width )*falloff( d.y, outer_cube_side_sizes.y, side_width );
 	return					falloff( d.x, outer_cube_side_sizes.x, side_width )*falloff( d.y, outer_cube_side_sizes.y, side_width )*falloff( d.z, outer_cube_side_sizes.z, side_width );
 }
+#endif
 
 float3 tier_position( float2 tc )
 {

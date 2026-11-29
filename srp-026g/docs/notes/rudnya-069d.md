@@ -173,13 +173,13 @@ port imports (the probes aside), 415 have a 0.26g file at the same path:
   within 2 cm, and the ragdolls rest on that one (ragdoll.md section 17). East of the play area
   a mud field is drawn 30 cm above both, as in 0.69d and native Rudnya.
 
-## @13 (2026-11-29): the one 0.69d pipeline
+## @14 (2026-11-29): the one 0.69d pipeline
 
 The owner, 2026-11-29: one pipeline for the 0.69d maps ("we rebuild and fix" Rudnya and Vostok).
 Every 0.69d pack is built from resource-porter `port/069d` only, which holds every rule School
 (v0.69) and Cologne (v0.69) reached; @12 is built from it (23d13d2, `release/pack-sources.tsv`)
-with the same manifest and inputs as @11, nothing tuned for Rudnya. @13 is built from aba015f
-(#129 and #127 merged; @12, 23d13d2, was never listed: 12 is the AO test folder's number). What
+with the same manifest and inputs as @11, nothing tuned for Rudnya. @14 is built from d316ebd
+(#129, #127 and #139 merged; @12, 23d13d2, and @13, aba015f, were never listed: 12 is the AO test folder's number). What
 differs from @11, each by its rule:
 
 | files | rule (resource-porter) |
@@ -190,7 +190,8 @@ differs from @11, each by its rule:
 | the projects: 7 probes' `specular_multiplier` 0 -> 1, 8 darkening lights' `affect_specular` | #106 7cd0abe, af00956: a probe 0.69d reflects nothing from reflects its cube at 1, darkened by the darkening lights over it (as vostok-069d@6 and school-069d@4) |
 | the projects' `bloom_intensity` 0.3 -> 0.03 and `god_rays_intensity` 5 -> 0 | #118 a8aea09, 32e8105: the donor's bloom, no god rays |
 | `color_grading/day.dds` | #118/#120 a32d27d: 0.69d's white balance (6500 K, tint -0.07); exposure key 0.3368 (was 0.3367, the same rule rounded another way; three-maps-021-lighting@23's 33001 row) |
-| the projects' `ao_radius` 1.25 -> 0.5 | #127 5cdbbbd: 0.26g's ambient occlusion at the darkening 0.69d's draws (`ao_saturation` 1, `ao_radius` 0.5, not the template's) |
+| the projects' `ao_radius` 1.25 -> 1 (`ao_saturation` 1) | #127 e0e5aac: 0.69d's own `ssao_radius` and `ssao_intensity` / 4, which exe patch 240's contact program draws in 0.69d's terms |
+| the projects: every layer 1 and 2 probe's `radius` (62 in day_4) | #139: its tier, shape, `attenuation_power` and `gradient_attenuation` packed into its radius for patch 203 (skhid-srp #2914) and three-maps-021-lighting@28's falloff programs; the exe stops on a radius it cannot read, so the exe, @28 and this pack ship together |
 
 The rules that change nothing on Rudnya: the fade-out lights (#111: no light of Rudnya fades out
 in play), 0.26's terrain effect and a blend's second-layer normal map (#117, #113: no such

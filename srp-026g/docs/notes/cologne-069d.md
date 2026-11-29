@@ -256,20 +256,21 @@ a tree "moving like wind" ("we fixed that many times already").
     - `in_indoor_favela_day_m3_1_0_up` 63.8 / 63.8.
     - The frames are alike; only the water's ripples move.
 
-## @6 (2026-11-29): the one 0.69d pipeline
+## @7 (2026-11-29): the one 0.69d pipeline
 
-Every 0.69d pack is now built from resource-porter `port/069d` only (#122). @6 is built from its
-tip (aba015f, with #129 and #127; `release/pack-sources.tsv`) with the same manifest and inputs
-as @5, after rudnya-069d@13, vostok-069d@9 and school-069d@12 (content.tsv order, each an earlier
+Every 0.69d pack is now built from resource-porter `port/069d` only (#122). @7 is built from its
+tip (d316ebd, with #129, #127 and #139; @6, aba015f, was never listed; `release/pack-sources.tsv`) with the same manifest and inputs
+as @5, after rudnya-069d@14, vostok-069d@10 and school-069d@13 (content.tsv order, each an earlier
 pack as `--shared-pack`). What differs from @5, each by its rule:
 
 | files | rule (resource-porter) |
 |---|---|
-| the 4 projects' `ao_saturation` 1.29 -> 1 and `ao_radius` 1.25 -> 0.5 | #127 5cdbbbd: 0.26g's ambient occlusion at the darkening 0.69d's draws |
+| the 4 projects' `ao_saturation` 1.29 -> 1 and `ao_radius` 1.25 -> 1 | #127 e0e5aac: 0.69d's own `ssao_radius` and `ssao_intensity` / 4 for exe patch 240's contact program |
+| the projects: every layer 1 and 2 probe's `radius` (63 in day_4) | #139: its tier, shape, `attenuation_power` and `gradient_attenuation` packed into its radius for patch 203 (skhid-srp #2914) and three-maps-021-lighting@28's falloff programs; the exe stops on a radius it cannot read, so the exe, @28 and this pack ship together |
 | 11 model settings (`level/08/moss/mossmoss_*`, `mossmoss_wood_*`): their walker faces `wood_tree_no_walk` -> `ground_not_walkable` | #124/#125: a donor game material lands on the 0.26g one that walks the same (0.69d's `wood_tree_no_walk` is never ground, 0.26g's is ground by slope) |
 | 65 textures (130 files, 76.6 MiB) gone; 37 materials name `v069d_rudnya/...` (40 textures) or `v069d_vostok/...` (25) for them | #126: a texture an earlier 0.69d pack ships byte for byte with the same options is drawn from its file; the pack `requires` rudnya-069d and vostok-069d (none is drawn from School) |
 
-Nothing else changes: no cluster, light, probe, grading texture or water file differs, so @6 looks
-as @5 does but for the ambient occlusion (#129's composite particles and sounds: Cologne has none). One texture is still a copy of Rudnya's (`sky/sky_test`, 2.8 MB): it is named
+Nothing else changes: no cluster, light, grading texture or water file differs, so @7 looks
+as @5 does but for the ambient occlusion and the probes' tiers (#129's composite particles and sounds: Cologne has none). One texture is still a copy of Rudnya's (`sky/sky_test`, 2.8 MB): it is named
 by a project's sky, not by a material, and only material-bound textures are shared. 364 MB of
 files (@5: 444).
