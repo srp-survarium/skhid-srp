@@ -1,0 +1,16 @@
+# Patch 252: the oxygen tank switched on at a spawn (tank_autostart.rs). The
+# input builder's end is patches 206's (order -1), 149's (0) and 78's (1) too:
+# the tank's quick-use bit goes in first, as a press of its key would (patch
+# 78's chord reads it as one).
+name = "tank_autostart"
+patch = 252
+
+[[hook]]
+site = "input_builder.end"
+handler = "on_input_end"
+order = -2
+
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 5

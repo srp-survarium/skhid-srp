@@ -1591,6 +1591,7 @@ va	status	ref_021d	name
 0x003d0a20	reviewed	0x00275852	vostok::render::res_texture::desc_update
 0x003d0b40	reviewed	0x00275931	vostok::render::res_texture::width
 0x003d0b60	reviewed	0x00275945	vostok::render::res_texture::height
+0x003d0b80	observed		vostok::render::res_texture::create_shader_resource_view
 0x003d0d70	reviewed	0x00275959	vostok::render::res_texture::set_hw_texture
 0x003d0f80	reviewed	0x00275b79	vostok::render::res_texture::map2D
 0x003d1000	reviewed	0x00275c02	vostok::render::res_texture::clone
