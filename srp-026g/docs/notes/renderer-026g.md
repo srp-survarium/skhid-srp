@@ -952,6 +952,18 @@ fog `sky_fog_power` / `sky_fog_up_limit` default to 1 and 0.25 unless both keys 
 PROVEN (compiler Unicorn-run, 48 cases; shaders run on a GPU, 2160 draws). Clouds and the sun and
 moon textures were not read.
 
+**The god rays** (0x1A5520, marker `scattering_mask_pass`): `stage_atmosphere::execute` ends with
+it in both modes, the sky's (slot 10) and the geometry's (slot 12), when scene_view+154h is set and
+`r_post_process_quality` is at least 1. Three passes: `god_rays_mask.ps` (technique 0) marks the
+sky's pixels near the sun from the linear depth into target 5 (R8, half resolution);
+`god_rays.ps` (technique 1) draws the rays from that mask, the sun's screen place and scene view
++18Ch..+1B4h into target 6 (R11G11B10F, half); `god_rays_apply.ps` (technique 2) draws target 6
+over generic0. So the rays are applied twice a frame (patch 130's note: the sky gets them twice).
+Between the two passes only the composition runs, and it writes neither target, nor the depth,
+nor those constants, so the second mask and rays are the first's. PROVEN (code, bytecode; the
+draws of one frame listed by render target, 2026-11-28). Patch 223 draws only the apply for the
+geometry stage after the sky stage drew the rays for the same scene view.
+
 ## 9. Decals and the other passes
 
 ### 9.1 Decals (`stage_decals_accumulate::execute` 0x1789E0)
@@ -974,6 +986,11 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
 
 - Forward sky (slot 13, forward mode 1, opt+117h): `forward_sky.ps` multiplies the background
   (section 8). Atmosphere slot 10: tables + dome (section 8); slot 12 in 6.2.
+- The scene copies: `stage_forward::execute` (0x1AB900) copies generic0 into generic1
+  (CopyResource 0x1ABAAD) for both forward stages, slot 13 and 15, whether or not they list a
+  model; the SSR stage copies (0x1AD574) only when it has water to draw (its empty list jumps to
+  0x1AD660 first). So slot 13's copy with no model is read by nothing: patch 224 skips it. PROVEN
+  (code).
 - SSR (slot 14): `ssr_*` shaders, also draws water (section 7); local reflections only for
   water materials.
 - Rain (slot 17, opt+118h; pre_rain slot 4 modifies normals/wetness before lighting): `rain.ps`,
