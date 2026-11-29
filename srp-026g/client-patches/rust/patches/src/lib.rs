@@ -232,3 +232,5 @@ pub mod attachments;
 pub mod model_culling;
 // patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
 pub mod tank_autostart;
+// patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
+pub mod frame_limit;
