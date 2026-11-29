@@ -512,6 +512,7 @@ pub(super) fn share(
     percepts.extend(cheats::cheat_percepts(
         bot.team,
         view,
+        &state.knowledge.thefts,
         &tuning.cheats,
         &mut state.cheats,
         me.feet,

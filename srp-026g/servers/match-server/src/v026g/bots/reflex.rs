@@ -9182,12 +9182,19 @@ impl Reflex {
             (self.error.1 * fade + self.wander.1 + floor * 0.5 * (rng.unit() - 0.5)) * zoom,
         );
         // [A241] The aim sway taken back (`aim_sway_counter`), only where the client sways: left by the share of it its hand takes
-        // back of the kick.
+        // back of the kick. Uses `aim_from(since, c)` like the zoom factor above so pre-aim/re-acquire offsets match.
         let sway_deg = match aim_since {
             Some(since)
                 if c.aim_sway_counter && self.client_sway == super::recoil::ClientSway::Live && super::recoil::sways(gun) =>
             {
-                super::recoil::aim_sway_deg(now.saturating_sub(since)) * mix((c.recoil_pull_low, c.recoil_pull), skill)
+                let from = self.aim_from(since, c);
+                if from != since {
+                    log::trace!(
+                        "aim sway counter: using aim_from {from} ms (raw aim_since {since} ms, elapsed {} ms)",
+                        now.saturating_sub(from)
+                    );
+                }
+                super::recoil::aim_sway_deg(now.saturating_sub(from)) * mix((c.recoil_pull_low, c.recoil_pull), skill)
             }
             _ => 0.0,
         };

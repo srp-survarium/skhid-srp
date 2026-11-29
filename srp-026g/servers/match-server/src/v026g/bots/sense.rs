@@ -70,7 +70,7 @@ fn sound_range(ranges: HearingRanges, kind: SoundKind, base: f32, hearing: f32) 
     match (ranges, kind) {
         (HearingRanges::Flat, _) => range,
         (HearingRanges::Game { .. }, SoundKind::Sprint | SoundKind::Jump | SoundKind::Trap) => range.min(STEP_CULL_M),
-        (HearingRanges::Game { .. }, SoundKind::Reload) => range.min(RELOAD_CULL_M),
+        (HearingRanges::Game { .. }, SoundKind::Reload | SoundKind::Switch) => range.min(RELOAD_CULL_M),
         (HearingRanges::Game { .. }, _) => range,
     }
 }
@@ -426,6 +426,15 @@ pub fn sense_looks_through(
             && me.feet.distance_xz(sound.at) <= hearing * base
         {
             rays.heard_by_team[usize::from(me.team & 1)].sounds_refused += 1;
+            if sound.kind == SoundKind::Switch {
+                log::debug!(
+                    "switch sound from place {} refused for player {} at {:.1} m (cull {:.1} m)",
+                    sound.from,
+                    me.place,
+                    distance,
+                    range
+                );
+            }
         }
         if distance > range
             || out
@@ -1716,5 +1725,12 @@ mod tests {
         // With no rays in the poll the enemy in view is tested all the same.
         let (_, looks) = look(&wall(), 0);
         assert_eq!(looks[0], (1, LookOutcome::Failed(Miss::Blocked)));
+    }
+
+    #[test]
+    fn switch_sound_is_capped_by_reload_cull_under_game_ranges() {
+        let game = HearingRanges::Game { crouch_step_m: 10.0 };
+        let range = sound_range(game, SoundKind::Switch, 50.0, 2.0);
+        assert_eq!(range, RELOAD_CULL_M);
     }
 }

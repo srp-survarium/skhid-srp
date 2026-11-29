@@ -1375,7 +1375,24 @@ impl Bots {
                 let near = enemies.iter().filter(|e| e.distance_xz(at) < plays::ENEMIES_NEAR_M).count();
                 Some((super::push::Target::Battery { index: i, at }, near))
             }));
-            let enemy_carrier = view.places.iter().any(|p| p.team != team && p.alive && p.carrying.is_some());
+            let mut hidden_enemy_carrier = false;
+            let enemy_carrier = view.places.iter().any(|p| {
+                if p.team == team || !p.alive {
+                    return false;
+                }
+                let Some(battery) = p.carrying else {
+                    return false;
+                };
+                if tuning.cheats.batteries || self.teams[usize::from(team)].knowledge.knew_carrying(p.place, battery) {
+                    true
+                } else {
+                    hidden_enemy_carrier = true;
+                    false
+                }
+            });
+            if !enemy_carrier && hidden_enemy_carrier {
+                log::debug!("team {team} push: unseen enemy carrier withheld from push picture at {now} ms");
+            }
             let home = view.container_of(team).map(|c| c.at);
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
             let wanted = self.teams[usize::from(team)].knowledge.push.second_wanted(&targets, &rule);
