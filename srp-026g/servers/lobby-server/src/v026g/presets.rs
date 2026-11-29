@@ -42,6 +42,10 @@ impl Core<'_> {
                     false => (PresetDone::PerkRefused, named),
                 }
             }
+            PresetRequest::QuickKeys { kit, order } => match self.quick_keys(who, kit, order) {
+                true => (PresetDone::QuickKeysSet, kit + 1),
+                false => (PresetDone::QuickKeysRefused, kit + 1),
+            },
         };
         self.send_presets(who, done, preset);
     }
@@ -92,7 +96,7 @@ impl Core<'_> {
     pub(super) fn send_presets(&mut self, who: &Who, done: PresetDone, preset: u8) {
         let minutes = self.store.minutes_to_maintenance();
         let blocks = self.entry_blocks(who);
-        let (rows, active, uses, perks) = {
+        let (rows, active, uses, perks, quick_keys) = {
             let account = who.account.locked();
             let levels = presets::levels(&account, quests::now());
             let rows: Vec<PresetRow> = (1..=presets::PRESETS as u8)
@@ -112,7 +116,9 @@ impl Core<'_> {
                 })
                 .collect();
             let uses = presets::uses(&account);
-            (rows, account.active_preset, uses, perks)
+            let quick_keys: Vec<(u32, quick_order::Order)> =
+                account.kits.iter().map(|kit| (kit.id, kit.quick_order)).collect();
+            (rows, account.active_preset, uses, perks, quick_keys)
         };
         let list = PresetList {
             done,
@@ -122,9 +128,36 @@ impl Core<'_> {
             minutes,
             rows: &rows,
             perks: &perks,
+            quick_keys: &quick_keys,
             uses: &uses,
         };
         self.send_made(who.addr, wire::preset_list(&list));
+    }
+
+    /// The asker's kit at `kit` gets the quick keys `order` (`Account::set_quick_order`), not
+    /// while it is in a match or on its way to one (the match has the kit as it went). Nothing else
+    /// is sent: the list says it.
+    fn quick_keys(&mut self, who: &Who, kit: u8, order: quick_order::Order) -> bool {
+        let free = self
+            .player(who.addr)
+            .is_some_and(|player| player.in_match.is_none() && player.connect.is_none());
+        if !free {
+            log::info!("{}: kit {kit}'s quick keys: refused, busy", who.name);
+            return false;
+        }
+        match who.account.locked().set_quick_order(usize::from(kit), order) {
+            Some(changed) => {
+                if changed {
+                    log::info!("{}: kit {kit}'s quick keys {}", who.name, order.code());
+                    self.accounts.mark_dirty(who.account_id);
+                }
+                true
+            }
+            None => {
+                log::info!("{}: kit {kit}'s quick keys: refused, no such kit", who.name);
+                false
+            }
+        }
     }
 
     /// The asker's kit at `kit` takes or declines `perk`'s slot (`Account::set_perk_slot`),

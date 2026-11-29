@@ -6981,5 +6981,8 @@ va	name	location	role	basis
 0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+4	the weapon: +5B0h the count (end - begin) / 4 (0x2E41E5); +5ACh a new array of the count copied from begin, left as it was for none (0x2E4240)	observed
 0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+8	begin of the inventory slot indices (u32 each), freed after the copy	observed
 0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+0Ch	their end	observed
+0x0023a380	survarium::game_world_ui::clear_quick_slot	ESI	the ui (0x23A383 mov ecx,[esi+8]; 0x239CC0 gets it pushed)	observed
+0x0023a380	survarium::game_world_ui::clear_quick_slot	entry ESP+4	the cell, 0..5 ([esp+2Ch] after its 20h frame and three pushes, pushed to 0x239CC0 at 0x23A3D7)	observed
+0x0023b740	survarium::game_world_ui::update_local_player_state	at 0x23B79B	cmp eax,17h / jz 0x23B7B3: the loop's end at the walk's first 17h; patch 256 jumps to 0x23B7A0 instead (its cell hook decides the end, a cell drawn empty, or the slot)	observed
 0x0023a9d0	survarium::game_world_ui::show_replay_ui	EDI	the hud (game_world_ui: +14h the replay movie, +2DDh its shown flag, +18h the game world)	observed
 0x0023a9d0	survarium::game_world_ui::show_replay_ui	entry ESP+4	shown, a byte: unchanged does nothing (0x23A9D6), else base_game_scene::show_movie or hide_movie of +14h and the byte written (0x23A9E8, 0x23A9FE); the replay's toggle_replay_ui key calls it (0x25CEF5) with the flag at +2E0h inverted	observed

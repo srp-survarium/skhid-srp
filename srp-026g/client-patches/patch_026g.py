@@ -2964,6 +2964,9 @@ INSTALLS = {
     # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
     0x2FD29F: (JUMP, "inventory::setup_from_profile's store of the containers' count: tank_place_containers "
                      "counts one place fewer with an oxygen tank worn, stores it, back at 0x2FD2A5", None, None),
+    # patch 256 (the Rust patch quick_keys's code hook, quick_keys_026g.asm)
+    0x23B79B: (JUMP, "update_local_player_state's test of the walk's end: quick_keys_walk_end goes on to the "
+                     "cell hook at 0x23B7A0, which decides the loop's end", None, None),
     # the snapshot upload (every full build) and the default server's stub
     0x27AEA1: (JUMP, "on_match_ready: the snapshot upload (the late join's ready_hook first)", None, None),
     0x27A505: (JUMP, "the 0xF6 case: the snapshot upload", None, None),

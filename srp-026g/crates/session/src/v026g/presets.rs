@@ -17,6 +17,7 @@
 //! slot empty. A preset names owned items as a kit does; an item may be in
 //! several kits and several presets.
 
+use quick_order::Order as QuickOrder;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::POCKET_SLOTS;
 use survarium::v026g::lobby::requests::{INVENTORY_SLOT, Relocation};
@@ -51,6 +52,8 @@ pub struct PresetSlot {
 pub struct Preset {
     pub kits: [[Option<PresetSlot>; KIT_SLOTS]; KITS],
     pub perks: [KitPerks; KITS],
+    /// Each kit's quick keys, as [`Kit::quick_order`](super::account::Kit::quick_order).
+    pub quick_orders: [QuickOrder; KITS],
     /// Each kit's name, as [`Kit::name`](super::account::Kit::name): empty, the client's own.
     pub names: [String; KITS],
 }
@@ -63,6 +66,7 @@ impl Preset {
     pub const EMPTY: Preset = Preset {
         kits: [[None; KIT_SLOTS]; KITS],
         perks: [KitPerks::ALL_TAKEN; KITS],
+        quick_orders: [QuickOrder::DEFAULT; KITS],
         names: [NO_NAME; KITS],
     };
 
@@ -127,6 +131,9 @@ pub fn snapshot(account: &Account) -> Option<Preset> {
                 })
             });
         }
+    }
+    for (order, kit) in preset.quick_orders.iter_mut().zip(&account.kits) {
+        *order = kit.quick_order;
     }
     (!preset.is_empty()).then_some(preset)
 }
@@ -238,6 +245,7 @@ fn put_on(account: &mut Account, preset: &Preset, now: u64) -> Result<Applied, P
         let name = &preset.names[kit_index];
         let new_name = changed.kits[kit_index].name != *name;
         changed.kits[kit_index].name.clone_from(name);
+        changed.kits[kit_index].quick_order = preset.quick_orders[kit_index];
         if new_perks || new_name {
             let kit = &mut changed.kits[kit_index];
             kit.revision = kit.revision.wrapping_add(1);

@@ -453,8 +453,13 @@ pub fn match_profile(account: &Account, team: u8, squad: u8, now: u64) -> MatchP
                 slots[pocket] = Some((index, 1));
             }
             // An empty pocket before a held one is the lobby's to show,
-            // never the match's: its pockets go packed.
-            MatchKit::new(state, kit.id, kit.name, slots, kit.modifiers)
+            // never the match's: its pockets go packed, the quick keys naming them so.
+            let order = account
+                .kits
+                .iter()
+                .find(|own| own.id == kit.id)
+                .map_or(quick_order::Order::DEFAULT, |own| own.quick_order);
+            MatchKit::ordered(state, kit.id, kit.name, slots, kit.modifiers, order)
         })
         .collect();
     MatchProfile {
