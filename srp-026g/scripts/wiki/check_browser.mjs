@@ -622,7 +622,9 @@ try {
     for (const [lang, heading] of [['en', 'Power per activation'], ['uk', 'Сила після активацій']]) {
       await navigate(`/wiki/artefacts?lang=${lang}`);
       assert.equal(await evaluate("document.querySelector('#wear h2').textContent"), heading, `artefacts, ${lang}: the power section`);
-      assert.equal(await evaluate("[...document.querySelectorAll('.wear-steps b')].slice(1, 5).map(b => b.textContent).join()"), '100%,80%,64%,51.2%');
+      // A step an activation: its power at the standard rate, then with the Artifact-master (90%).
+      assert.equal(await evaluate("[...document.querySelectorAll('.wear-steps li:not(.wear-steps-head)')].slice(0, 4).map(li => [...li.querySelectorAll('b')].map(b => b.textContent).join('/')).join()"),
+        '100%/100%,80%/90%,64%/81%,51.2%/72.9%', `artefacts, ${lang}: the power steps, at both rates`);
       const marks = () => evaluate("[...document.querySelectorAll('.wear-kind > summary.stats-opener')].map(s => getComputedStyle(s, '::after').content).join()");
       assert.equal(await evaluate("document.querySelectorAll('.wear-kind > summary.stats-opener').length"), 3, `artefacts, ${lang}: a table a kind, each under an opener`);
       assert.equal(await evaluate("document.querySelectorAll('.wear-kind[open]').length"), 0, `artefacts, ${lang}: closed`);
