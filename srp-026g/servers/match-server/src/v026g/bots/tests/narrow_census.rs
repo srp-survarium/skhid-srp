@@ -52,6 +52,55 @@ fn narrow_columns() {
     }
 }
 
+/// The builder's flight of one press, step by step (`SRP_NARROW_FEED`: `<map file> fx fy fz tx ty tz <gait> <lead m>`, gait
+/// `walk`, `stand`, `slow=<n>`, `sprint`; `;` between presses): the flyer's own `press_flights` at the default tuning's body on
+/// the game's shapes, every variant, each step's feet, ground and jump flags, for laying against `jump-feed-tip`'s feed and the
+/// exe's steps.
+#[test]
+#[ignore = "needs SRP_NARROW_FEED"]
+fn narrow_feed() {
+    let Ok(feeds) = std::env::var("SRP_NARROW_FEED") else {
+        eprintln!("skipping: SRP_NARROW_FEED is not set");
+        return;
+    };
+    use mapdata::controller::jump::{self, Kind, Kits, Neighbour};
+    let body = Tuning::default().grid_body();
+    let (caster, s) = body.controller();
+    let kits = Kits { body: jump::WALK_CAP_MS, fastest: body.fastest_walk_cap };
+    let ground = jump::Ground::FallOn { drop: body.max_drop + body.max_jump };
+    for feed in feeds.split(';').map(str::trim).filter(|f| !f.is_empty()) {
+        let w: Vec<&str> = feed.split_whitespace().collect();
+        let map = mapdata::MapData::from_bytes(&std::fs::read(w[0]).expect("the map file")).expect("a map");
+        let world = mapdata::controller::Collision::build_exe(&map).expect("the game's shapes").with_caster(caster);
+        let v = |i: usize| w[i].parse::<f32>().expect("a number");
+        let (a, b) = (mapdata::Vec3::new(v(1), v(2), v(3)), mapdata::Vec3::new(v(4), v(5), v(6)));
+        let len = a.distance_xz(b).max(1e-4);
+        let way = ((b.x - a.x) / len, (b.z - a.z) / len);
+        let kind = match w[7] {
+            "walk" => Kind::Walk,
+            "stand" => Kind::Slow(0),
+            "sprint" => Kind::Sprint,
+            g => Kind::Slow(g.strip_prefix("slow=").expect("a gait").parse().expect("a step count")),
+        };
+        let n = Neighbour { lead: 0.0, side: 0.0, turn: 0.0, dy: 0.0, fastest: false };
+        let flights = mapdata::motion::flights::press_flights(&world, &s, a, way, kind, v(8), n, kits, ground);
+        println!("feed {feed}: {} flights", flights.as_ref().map_or(0, Vec::len));
+        for (k, steps) in flights.iter().flatten().enumerate() {
+            for st in steps {
+                println!(
+                    "feed {k} step {} feet {:.4} {:.4} {:.4} ground {} jumping {}",
+                    st.n,
+                    st.feet.x,
+                    st.feet.y,
+                    st.feet.z,
+                    u8::from(st.on_ground),
+                    u8::from(st.in_jump)
+                );
+            }
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs SRP_MAPDATA_DIR and SRP_NARROW_GRIDS"]
 fn narrow_census() {
