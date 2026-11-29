@@ -13,6 +13,7 @@ use crate::{
         Copies, HitKind, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Regeneration, Room, SPRING_LISTS,
         Skills, State,
     },
+    kit_marks::{USE_ARTEFACT, UseArtefact},
     raw,
 };
 
@@ -551,14 +552,12 @@ fn phase_wear(item: raw::Artefact, phase: Phase) -> ArtefactWear {
     }
 }
 
-/// srp's Artifact-master mark (`use_artefact`, additive; no 0.26g code reads it, no config sets
-/// it): the booster's built-in modification 1350 gives 1 while it is in a pocket.
-const ARTEFACT_MASTER: u32 = 37;
-
-/// The rate `player`'s copies wear at: its current kit's.
+/// The rate `player`'s copies wear at: its current kit's (the Artifact-master's mark, kit_marks).
 fn holder_rate(player: raw::Player) -> WearRate {
     // SAFETY: the live player's current kit's modifiers; 37 is one of its 68 indices.
-    let master = kit_modifiers(player).is_some_and(|m| unsafe { raw::engine_apply_modifier(Some(m), ARTEFACT_MASTER, 0.0, 1.0) } > 0.0);
+    let master = kit_modifiers(player).is_some_and(|m| {
+        UseArtefact::parse(unsafe { raw::engine_apply_modifier(Some(m), USE_ARTEFACT, 0.0, 1.0) }).artefact_master
+    });
     if master { WearRate::Master } else { WearRate::Standard }
 }
 

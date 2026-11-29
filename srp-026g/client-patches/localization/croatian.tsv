@@ -3700,6 +3700,7 @@ st_sr3m_bundle_descr	<white>Sadrži sljedeće predmete:\n- Poboljšani CF-3M „
 st_sr3m_bundle_name	Paket SR-3M „Vikhr”
 st_sr3m_description	Opis još nije dostupan.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aim_movement	Kretanje pri ciljanju
 st_srp_ammo069_23mm_r_desc	Metak 23 mm punjen sitnom sačmom za KS-23M. Nanosi veliku štetu neoklopljenim ciljevima.
 st_srp_ammo069_23mm_r_name	23x75R, sitna sačma
 st_srp_ammo_buckshot	Sačma
@@ -3754,6 +3755,7 @@ st_srp_ban_reason_threats	Prijetnje u stvarnom životu.
 st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriveni nišan
 st_srp_crosshair_static	Statični nišan
+st_srp_crouch_speed	Brzina u čučnju
 st_srp_deep_pockets_name	Duboki džepovi
 st_srp_equipment029_bm_back_6_desc	Opis još nije dostupan.
 st_srp_equipment029_bm_back_6_name	Stražarski ruksak
@@ -4016,6 +4018,7 @@ st_srp_hide_scores_option	Sakrij bodove igrača
 st_srp_hit_markers_all	Svi pokazatelji pogodaka
 st_srp_hit_markers_hidden	Skriveni pokazatelji pogodaka
 st_srp_hit_markers_kill	Samo pokazatelj ubojstva
+st_srp_hit_slow	Usporavanje metcima
 st_srp_hud_add_friend	Dodaj u prijatelje
 st_srp_hud_artefact_hunt_carrying	Nosite artefakt
 st_srp_hud_artefact_hunt_sudden_death	Iznenadna smrt

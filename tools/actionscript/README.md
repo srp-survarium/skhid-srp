@@ -32,6 +32,13 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   nothing (that PlaceObject2 is left out). A row that matches no such placement, or names a character
   the movie lacks, fails the build. The lobby's skills tabs: the selected icon's fifth frame placed a
   campfire, not the leaf; its item panel: the stock Fix button (srp has no repair) is placed nowhere.
+- An icon in an empty cell of one of the original's atlases is a row of `cells.tsv` beside `src/`
+  (`class side cell png`, tab-separated, `#` comments; the PNG 8-bit RGBA, `side` x `side`): the
+  build draws it into the 32-bit bitmap the original binds to `class`, cut as the movie's
+  `IconContainer(.., side, side, .., true)` cuts it (column-major), under the bitmap's own character
+  id. A cell outside the bitmap or not empty fails the build. The lobby's modifiers atlas
+  (`LobbyMenu_ModifierIcons`, a modification's `ui_desc.icon`) has srp's armour roll icons so; the
+  wiki's icons take them from the built movie.
 - **Tables.** Data the movie's code reads, which other tools read too (the
   lobby's shop filters, which the wiki's icons take), is a table
   `tables/<package path>/<Class>.tsv` beside `src/`: the build writes the

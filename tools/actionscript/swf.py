@@ -227,15 +227,19 @@ def png_pixels(data):
     return width, height, pixels
 
 
+def premultiplied(rgba):
+    """RGBA pixels as Flash keeps them: ARGB, the colour times the alpha."""
+    argb = bytearray()
+    for i in range(0, len(rgba), 4):
+        r, g, b, a = rgba[i:i + 4]
+        argb += bytes((a, r * a // 255, g * a // 255, b * a // 255))
+    return bytes(argb)
+
+
 def bitmap(cid, width, height, rgba):
     """A DefineBitsLossless2 tag (32-bit ARGB, premultiplied, as Flash keeps it) of RGBA pixels."""
-    def packed():
-        argb = bytearray()
-        for i in range(0, len(rgba), 4):
-            r, g, b, a = rgba[i:i + 4]
-            argb += bytes((a, r * a // 255, g * a // 255, b * a // 255))
-        return zlib.compress(bytes(argb), 9)
-    return tag(DEFINE_BITS_LOSSLESS2, struct.pack('<HBHH', cid, 5, width, height) + kept('argb', rgba, packed))
+    return tag(DEFINE_BITS_LOSSLESS2, struct.pack('<HBHH', cid, 5, width, height)
+               + kept('argb', rgba, lambda: zlib.compress(premultiplied(rgba), 9)))
 
 
 def jpeg(cid, data):
