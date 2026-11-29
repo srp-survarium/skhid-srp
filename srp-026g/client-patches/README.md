@@ -4047,11 +4047,11 @@ so a burst's last bakes stayed on the GPU until the next burst, up to ~65 s (202
   resource, the save, the CRC, the record, finish and the "camouflage/decal cook" line.
   `bake.save` 0x12F2D8 gives the save a descriptor of the game's that owns that DDS (no copy);
   with no memory for one, EAX 0 (no save, logged; the game's make_save_descriptor would write
-  through 0). At most 64 saves, 128 MB, wait to be written (`save.freed` 0x10A050, the descriptor's
+  through 0). At most 256 saves, 128 MB, wait to be written (`save.freed` 0x10A050, the descriptor's
   destructor, takes each off; 2026-11-09: MT at 99.3% after 458 bakes in 11 s, a crash); past
   either, the texture is used and not saved, its DDS freed at once (logged). `bake.free` 0x12F3F7
   keeps the DDS from the render allocator's free. Done bakes
-  complete while the frame's 6 ms last (one at least; a bake completed for its place counts too);
+  complete while the frame's 1.5 ms last (one at least; a bake completed for its place counts too);
   the rest in the next frames, oldest first. A bake the GPU has had 1 s is read back waiting
   (logged); one whose levels cannot be mapped, or that finds no MT memory for its DDS, fails its
   query (logged). That is on the thread that ticks frames. A thread that ticks none (or any,
@@ -4084,14 +4084,14 @@ levels, blocking; the build issues with no Map and no MT memory (backend::reset 
 make_mips, a Flush after the last copy), polls busy with one no-wait Map, then allocates the DDS,
 reads the levels into it, makes the texture from it, fills the slot and patch 70's waiter's,
 finishes both, the save descriptor owning that DDS; late after 1 s; the device lost, no MT memory,
-no save descriptor; a DDS too small and no level 0 (failed, no stock bake, not tried again); 8 on
-the GPU, a 9th completing the oldest first on the spot (read back waiting, patch 70's waiter given
-its texture) and issued in its place, a 10th completing the done oldest without waiting, the rest
+no save descriptor; a DDS too small and no level 0 (failed, no stock bake, not tried again); 16 on
+the GPU, a 17th completing the oldest first on the spot (read back waiting, patch 70's waiter given
+its texture) and issued in its place, an 18th completing the done oldest without waiting, the rest
 at a dispatch, oldest first; another thread's bake the stock one while the places are this
 thread's, then issued on its own thread once they are free; the bakes of a thread that ticks no
 frames untouched by the frame thread's dispatch (logged) and all completed at its own dispatch's
-end, waiting for the ones the GPU had not done (this case fails on c00b9fe6c); 64 saves not written
-yet, then the 65th bake used and not saved, its DDS freed (fails on 712dc41e5), and a place freed
+end, waiting for the ones the GPU had not done (this case fails on c00b9fe6c); 256 saves not written
+yet, then the 257th bake used and not saved, its DDS freed (fails on 712dc41e5), and a place freed
 by the game's ~save_descriptor for the next; one completion a frame past the
 budget, the frame ended after 100 ms with no tick; a done bake behind a busy one; game::exit
 through 0x1051E0's failing branch (every bake on the GPU completed), then the stock bake.
