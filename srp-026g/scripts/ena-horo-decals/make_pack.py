@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build E01 and H10 as cloth decals from their original gallery images."""
+"""Build E01 and H10 as cloth decals from the ENA portrait and Horo cutout."""
 import argparse
 import importlib.util
 from pathlib import Path
@@ -34,7 +34,7 @@ def main():
                           names={lang: table[key] for lang, table in catalogs.items()}))
         art[filename] = (HERE / 'art' / filename).read_bytes()
 
-    cloth.build(args.out, None, art, stock, items, 'ena-horo-decals', '1',
+    cloth.build(args.out, None, art, stock, items, 'ena-horo-decals', '2',
                 'ENA Talking portrait (2677) and Horo Red apple (2678), cloth decals',
                 ['E01: first frame of the ENA talking portrait, https://ena.wiki.gg/wiki/File:Ena_talking.gif',
                  'H10: Horo with a red apple by Tsuyadashi Shuuji, https://safebooru.org/index.php?page=post&s=view&id=2043592'])
