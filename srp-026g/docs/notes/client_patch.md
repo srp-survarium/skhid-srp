@@ -5311,6 +5311,39 @@ fails when the last compare's `jbe` is made a `jb`, and on each of four mutants 
 (aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
 passed for the signs).
 
+### 3.121 Any quick place on any quick key (written 2026-11-29, README patch 256; the rules: `quick-slots.md`, "Any place on any key") — read in the code; built, not run (no Unicorn check yet), not played
+
+The owner, 2026-11-29: "the idea is to move them all around somehow". Each kit keeps an order of its
+six quick places (`quick_order::Order`, srp's); the local game maps its player's keys by it.
+
+- **The input** (PROVEN in the code). process_first_person_mode sets bit 14 + n for quick use n + 1
+  whatever the action's state (0x242034..0x2420C7); its end (`input_builder.end`, 0x2421B0, the early
+  exit 0x241284 too) is patches 252's (-2), 206's (-1), 149's (0) and 78's (1). Patch 256's handler
+  runs first (-3): each pressed key's bit becomes the bit of its place's walk ordinal
+  (`Order::keys` over quick_slot_to_inventory_slot 0x2FE7F0 for ordinals 0..5, to its first 17h:
+  `vostok::quick_keys::Walk`); a key with no place sets none. The others add and read ordinals as
+  before. process_quick_slots (0x2D8D80) and everything after it are the game's.
+- **The hud** (PROVEN in the code). update_local_player_state's loop (0x23B792..0x23B7B1): cell n
+  (EDI) from ordinal n, `cmp eax,17h / jz 0x23B7B3` at 0x23B79B, `lea eax,[ebx+eax*4+10Ch]` and
+  update_quick_slot (0x23A200: the item's info against the cell's cache at ui+1B5Ch + n x 8, drawn
+  when it differs or when there is no item or an artefact) at 0x23B7A0..0x23B7A8. The `code` hook
+  `hud.quick_walk_end` (0x23B79B, five bytes) jumps on to 0x23B7A0 with EAX as the walk gave it. The
+  lohook there (`quick_slots.activity`, order -1, before patch 77's activity at 0) decides: the
+  cell's key's place: EAX that ordinal's slot, Continue (patch 77 and the `lea` follow); no place
+  while a later key has one: clear_quick_slot (0x23A380, ESI the ui, the cell pushed, ret 4: what the
+  hud's reset calls for all six at 0x23B5C1) and the cell's cache written 0 (the reset's memset at
+  0x23B5D7), only when it is not 0 already, then exit `next` (0x23B7AD); otherwise exit `end`
+  (0x23B7B3). Patch 77's handler now returns its generated exit type (the site has exits).
+- **The order** is srp's block's entry 9 (three bytes a kit, nine a place), read at both options
+  reads (orders 9, after patch 156's 8) and dropped at game_world::on_deactivate (order 6); none, or
+  an entry srp does not send (a nibble 14 or 15, a place twice): the game's own order, logged. The
+  player is the site's (EBP: the network client's local player) or the builder's local player, by
+  its place and kit (+115h).
+- **What changes:** nothing a match computes (the input's bits are the walk's ordinals). The
+  options carry a new entry (srp-validate's options check takes it; the game's own 0xE4 check bounds only the LZMA2, and other patches step over an unknown tag).
+- **Not run:** Unicorn (a check is to be written: the builder's end, the hud's loop with gaps and its
+  end, patch 77 after it), a game.
+
 ### 3.120 Six quick places in all, the oxygen tank's among them (written 2026-11-29, README patch 254) — PROVEN in the code and under Unicorn; not played
 
 The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks" (`quick-slots.md`).

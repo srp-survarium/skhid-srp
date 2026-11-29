@@ -2576,3 +2576,4 @@ va	status	ref_021d	name
 0x000ee040	reviewed	0x000b758c	vostok::math::float4x4::try_invert
 0x002fe7f0	observed		survarium::inventory::quick_slot_to_inventory_slot
 0x0023a200	observed		survarium::game_world_ui::update_quick_slot
+0x0023a380	observed		survarium::game_world_ui::clear_quick_slot

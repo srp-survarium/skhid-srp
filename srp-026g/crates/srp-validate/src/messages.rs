@@ -478,7 +478,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
     // faces when one is not face 0 (the faces patch), for a Freeze Tag match
     // (patch 160), for the places' mode notices (patch 214), for a
     // private room's match (patch 156: the collision view) and for the
-    // kits' quick keys (patch 255).
+    // kits' quick keys (patch 256).
     // Keep this in sync with static_info::read_srp_block on the server.
     let mut wide = None;
     if !reader.is_done() {

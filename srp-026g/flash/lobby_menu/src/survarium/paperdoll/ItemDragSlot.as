@@ -1,5 +1,6 @@
 package survarium.paperdoll
 {
+   import flash.display.DisplayObject;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
@@ -62,7 +63,11 @@ package survarium.paperdoll
       }
 
       // The key the match's quick key of this place is bound to (docs/notes/quick-slots.md), in the
-      // slot's top left corner; null or empty: none (no quick key reaches the place).
+      // slot's top left corner; null or empty: none (no quick key reaches the place). A click on it
+      // asks for another key (KEY_CLICK, bubbling: the paper doll opens its key picker); it starts
+      // no drag of the slot's item.
+      public static const KEY_CLICK:String = "quickKeyClick";
+
       private static const KEY_SIZE:int = 13;
 
       private static const KEY_PAD:int = 3;
@@ -90,8 +95,10 @@ package survarium.paperdoll
             this._keyText.mouseEnabled = false;
             this._keyText.autoSize = TextFieldAutoSize.LEFT;
             this._keyBadge = new Sprite();
-            this._keyBadge.mouseEnabled = false;
             this._keyBadge.mouseChildren = false;
+            this._keyBadge.buttonMode = true;
+            this._keyBadge.addEventListener(MouseEvent.MOUSE_DOWN,this.onKeyDown);
+            this._keyBadge.addEventListener(MouseEvent.CLICK,this.onKeyClick);
             this._keyBadge.addChild(this._keyText);
             addChild(this._keyBadge);
          }
@@ -109,6 +116,23 @@ package survarium.paperdoll
          addChild(this._keyBadge);
       }
       
+      private function onKeyDown(e:MouseEvent) : void
+      {
+         e.stopPropagation();
+      }
+
+      private function onKeyClick(e:MouseEvent) : void
+      {
+         e.stopPropagation();
+         dispatchEvent(new Event(KEY_CLICK,true));
+      }
+
+      // The badge's place in the slot (the key picker opens under it).
+      public function get keyBadge() : DisplayObject
+      {
+         return this._keyBadge != null && this._keyBadge.visible ? this._keyBadge : null;
+      }
+
       public function get artifact() : Boolean
       {
          return this._artifact;

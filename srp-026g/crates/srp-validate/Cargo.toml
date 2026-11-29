@@ -11,7 +11,7 @@ workspace = true
 world-frame = { workspace = true }
 weapon-pickup = { path = "../weapon-pickup" }
 technical-skills = { path = "../technical-skills" }
-# the options' quick keys entry (tag 9): each kit's order, as exe patch 255 reads it
+# the options' quick keys entry (tag 9): each kit's order, as exe patch 256 reads it
 quick-order = { path = "../quick-order" }
 # Client patch 78's carry snapshot: its size and version byte, as written.
 artefact-carry = { path = "../artefact-carry" }

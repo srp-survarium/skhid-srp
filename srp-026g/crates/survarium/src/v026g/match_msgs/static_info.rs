@@ -256,7 +256,7 @@ pub struct MatchKit {
     /// (`skills::SkillsTree::modifiers`); zeros are not written.
     pub modifiers: [f32; MODIFIERS],
     /// Which quick place each quick key uses, its pockets the match's (packed): srp's block entry
-    /// [`SRPX_QUICK_KEYS`], by which exe patch 255 maps the player's own keys and hud
+    /// [`SRPX_QUICK_KEYS`], by which exe patch 256 maps the player's own keys and hud
     /// (`quick-slots.md`); not a part of the kit on the wire.
     pub quick_order: Order,
 }
@@ -716,7 +716,7 @@ pub const SRPX_NOTICES: u8 = 7;
 /// byte 1: exe patch 156 draws the collision view only in such a match or
 /// in a replay; none: any other match, or an older server's.
 pub const SRPX_PRIVATE_ROOM: u8 = 8;
-/// The quick keys entry (exe patch 255, `quick-slots.md`): [`QUICK_KEYS_PLACE`] bytes a place,
+/// The quick keys entry (exe patch 256, `quick-slots.md`): [`QUICK_KEYS_PLACE`] bytes a place,
 /// each of its three kits' [`Order`] ([`Order::nibbles`], a kit it lacks the default), the pockets
 /// the match's. Sent only when an order is not the default; none: every kit the game's own order.
 pub const SRPX_QUICK_KEYS: u8 = 9;

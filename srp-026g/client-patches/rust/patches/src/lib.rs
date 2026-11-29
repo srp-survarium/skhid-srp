@@ -232,3 +232,5 @@ pub mod attachments;
 pub mod model_culling;
 // patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
 pub mod tank_autostart;
+// patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
+pub mod quick_keys;

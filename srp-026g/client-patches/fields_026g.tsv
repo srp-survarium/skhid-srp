@@ -2074,3 +2074,7 @@ vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's 
 vostok::math::corner_indices	y	0x4	u32	its y's index
 vostok::math::corner_indices	z	0x8	u32	its z's index
 vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes
+survarium::game_world_ui	quick_cells	0x1B5C	obj<survarium::hud_quick_cell>	the hud's six quick cells' caches, cell n at +1B5Ch + n x 8 (update_quick_slot 0x23A280..0x23A316 compares and writes [esi+edi*8+1B5Ch]; the hud's reset zeroes all six, 30h bytes, 0x23B5D7)
+survarium::hud_quick_cell	shown	0x0	u32	a quick cell's cache, its first four bytes: what the item's vtable+48h gave (two u16) when the cell was drawn; 0 for a cell drawn empty (an empty container's, update_quick_slot with no item) or reset
+survarium::hud_quick_cell	shown_rest	0x4	u32	the cache's last four bytes (a u16 and a byte, then a pad byte update_quick_slot never writes: 0 since the reset)
+survarium::hud_quick_cell	size	0x8	size	a quick cell's cache: 8 bytes (update_quick_slot's [esi+edi*8+...])

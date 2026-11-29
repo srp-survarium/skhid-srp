@@ -4268,6 +4268,7 @@ st_srp_quick_key_3	{QUICK_USE_3}
 st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
+st_srp_quick_key_pick	Клавіша хуткага слота
 st_srp_regeneration_health	Аднаўленне здароўя
 st_srp_regeneration_label	Рэгенерацыя
 st_srp_regeneration_stamina	Аднаўленне энергіі

@@ -1,5 +1,5 @@
 //! Which of a kit's quick places each of the six quick keys uses (`docs/notes/quick-slots.md`,
-//! "Any place on any key"). srp keeps a kit's [`Order`] and gives it to the match; exe patch 255
+//! "Any place on any key"). srp keeps a kit's [`Order`] and gives it to the match; exe patch 256
 //! reads it there and maps the player's own keys; the lobby movie draws the same keys (its
 //! `QuickOrder.as` is this crate's rule, line for line). Pure Rust, no game bindings.
 //!
