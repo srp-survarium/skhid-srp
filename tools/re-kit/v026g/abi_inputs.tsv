@@ -1097,6 +1097,12 @@ va	name	location	role	basis
 0x0013c160	vostok::render::renderer::sort_models	stack+4	model pointer vector	inferred
 0x0013c160	vostok::render::renderer::sort_models	stack+8	render pass index	inferred
 0x0013c160	vostok::render::renderer::sort_models	stack+12	variation-enable flag	inferred
+0x0034d7d0	vostok::render::vertex_input_type_index [descriptive]	EAX	the vertex input type, one bit (render_surface +48h, sort_surfaces_predicate_entry 0x13BFD5)	observed
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	EAX	last (mov esi,eax, 0x1477D7)	observed
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+4	first	observed
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+8	middle	observed
+0x003d8960	vostok::render::res_texture_list::compare	EDI	this list: +4 begin, +8 end of its texture pointers (the predicate 0x13C133, the right entry's)	observed
+0x003d8960	vostok::render::res_texture_list::compare	entry ESP+4	the other list (the left entry's)	observed
 0x0013c660	vostok::render::renderer::perform_surfaces_clearing	stack+4	renderer receiver	inferred
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	ESI	renderer receiver	inferred
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	EDI	scene pointer	inferred

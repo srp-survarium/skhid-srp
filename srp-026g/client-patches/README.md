@@ -209,6 +209,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/key_prompts.rs`, `src/key_prompts.toml`, `src/vostok/key_text.rs`, `check_key_prompts_026g.py` | Patch 212: a text names a key by its action: `{USE}`, `{SCOPE_NEXT}`, `{HIDE_INTERFACE}` are the keys bound to them in the player's language, "unbound" (`st_srp_key_unbound`) for an action without one, and the hud and the lobby are handed their texts again when the bindings change ("Keys in texts" below); expand_text's jne (`EXPAND_TEXT_NAMES`), five lohooks; its check runs translate_text and expand_text whole in both exes (needs Unicorn) |
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
+| `rust/patches/src/sort_surfaces.toml`, `sort_surfaces_026g.asm`, `sort_surfaces_026g.c`, `check_sort_surfaces_026g.py` | Patch 238: renderer::sort_models (0x13C160; the g-buffer's and each sun cascade's list) sorts plain entries in the original's order: each surface's keys read once (the material key as a 64-bit number, the pixel shader's key, its texture list and the factor; two lists compared item by item only when the shaders tie, as the original), no reference count raised or lowered, and STLport's std::sort step for step (one `code` hook and C); its check runs both exes on 1500 made-up render lists (the order, the reference counts and the registers alike) and the heap sort on 600 more (needs Unicorn) |
 | `rust/patches/src/constant_upload.toml`, `constant_upload_026g.asm`, `check_constant_upload_026g.py` | Patch 134: shader constants cost the render thread less, the same bytes on the GPU: shader_constant_buffer::set_memory (0x11B5A0) copies 16 bytes at a time, not one, and update (0x3DDFD0) maps a buffer only when its bytes differ from the ones it last uploaded (four `code` hooks); its check runs set_memory on 4000 made-up cases in both exes (every register, XMM0..7 and the memory alike), the constructor, and 150 draws over four buffers with a model of the device context (the GPU's bytes after every update alike) (needs Unicorn) |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
@@ -7236,6 +7237,45 @@ The look only: the camera, the shot, the recoil, the spread and what a world hol
 no `simulation_changes.tsv` row. Checked with Unicorn (`check_attachments_026g.py`,
 `check_weapon_view_options_026g.py`) and Ruffle (`../scripts/hud-options/check.sh`); not run in a
 game. The reasoning: `../docs/notes/weapon-view-settings.md`, `../docs/notes/client_patch.md` 3.115.
+
+## The render list's sort, the same order (patch 238, unreleased)
+
+renderer::sort_models (0x13C160) orders the g-buffer's surfaces (stage_gbuffer::execute 0x177B6F)
+and each sun cascade's casters (prepare_visibile_objects 0x175503) every frame. It builds one
+sort_surfaces_predicate_entry per surface (0x13BFA0: the pass's pixel shader by an intrusive pointer,
+the vertex and pixel hardware shaders, the instance's factor at +5Ch, the material effects' +4 and
++0Dh) and sorts them with STLport's std::sort (__introsort_loop 0x146E50, __final_insertion_sort
+0x146FA0). Every copy of an entry (the pivot, a swap, an insertion, the heap) raises and lowers the
+shader's count, and every tie on the pixel shader compares the two shaders' texture lists item by
+item (res_texture_list::compare 0x3D8960). In the replay of live match 4424 (16 players) the sort
+was 7.2 % of the render thread's CPU: the entries 2.4 %, the predicate and the lists 1.7 %, the
+copies 0.8 %.
+
+The patch (`sort_surfaces_026g.asm`, a `code` hook of the Rust patch sort_surfaces, and
+`sort_surfaces_026g.c`): sort_models whole. The room is taken off the stack as the original takes
+its entries (_alloca_probe_16), 24 bytes a surface. An entry is read once into plain values: with
+r_sort0 the material key (the kind ascending, the rank descending, the vertex shader ascending) as
+one 64-bit number, the pixel shader's key, its texture list, the factor, the instance. The
+predicate (0x13C090) is then integer compares and a float compare, after r_sort_by_distance's and
+r_sort2's tests on the factor as the original makes them; two different lists under the same
+shader key are compared by res_texture_list::compare's own rule (item by item, then the
+length). The sort is STLport's, step for step: the same median of three, unguarded partition,
+depth limit (2 log2 n), heap sort past it and insertion sorts, so a tie comes out in the
+original's order too. The instances are written back over the list.
+
+The same order: each comparison gives the predicate's answer (the keys are its keys, the lists
+compared by its rule; the same list is equal to itself), and the algorithm is the original's, so
+the same comparisons are made on the same values and the same moves follow. No count is touched:
+each shader is held by its pass while the sort runs (the entry's constructor reads through the pass
+to it), so the original's raises and lowers came back where they started and never released one.
+use_one_material, get_material_effects, vertex_input_type_index and get_shader_lod_index are the
+game's own (the engine library).
+
+Measured in `check_sort_surfaces_026g.py` (instructions in Unicorn, cache misses not counted): 0.60
+of the original's over 40 lists. In the replay: see the PR.
+
+Nothing a match computes (rendering only). Checked: `check_sort_surfaces_026g.py` (`tools/check
+sort-surfaces`).
 
 ## The sun's shadows after a camera cut (patch 222, unreleased)
 

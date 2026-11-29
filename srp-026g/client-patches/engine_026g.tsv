@@ -28,6 +28,9 @@ engine_string_assign	0x0127c0	EAX:destination ECX:text	void engine_string_assign
 engine_free	0x1539d0	ECX:allocator EAX:memory ESP+4:pointer	void engine_free(void *allocator, void *memory, void **pointer)	thunk	
 engine_camouflage_parameters	0x119760	ESP+4:P	void *engine_camouflage_parameters(void *parameters)	thunk	
 engine_get_all_surfaces	0x159700	ESP+4:instance ESP+8:surface	void engine_get_all_surfaces(void *instance, void *surfaces)	thunk	
+engine_material_effects	0x16b070	ESI:owner ESP+4:key	const void *engine_material_effects(unsigned int owner, unsigned int key)	thunk	
+engine_vertex_input_type_index	0x34d7d0	EAX:type	unsigned int engine_vertex_input_type_index(unsigned int type)	thunk	
+engine_shader_lod_index	0x158d20	ESP+4:surface	unsigned char engine_shader_lod_index(unsigned int surface)	thunk	
 engine_query_resources	0x0e5b60	EAX:requests ECX:count ESP+4:callback ESP+8:allocator ESP+12:user ESP+16:parent ESP+20:flag	void engine_query_resources(const void *requests, unsigned int count, void *callback, void *allocator, void *user_data, void *parent, unsigned int flag)	thunk	
 engine_model_instance_release	0x011540	ECX:pointer	void engine_model_instance_release(void *pointer)	thunk	
 engine_camouflage_parameters_type	0x119590	-	unsigned int engine_camouflage_parameters_type(void)	thunk	

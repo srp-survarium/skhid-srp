@@ -411,6 +411,9 @@ va	name	source	ret_cleanup	result
 0x0013bfa0	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry	manual	12	
 0x0013c090	vostok::render::sort_surfaces_predicate::operator()	manual	4	
 0x0013c160	vostok::render::renderer::sort_models	manual	12	
+0x0034d7d0	vostok::render::vertex_input_type_index [descriptive]	manual	0	EAX: the type's index among the default material effects (0x1E1B7BC): 0..0Eh for the 15 one-bit types 1..4000h, 4000h for any other value
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	none; [first, middle) a heap of the least, sorted (introsort_loop 0x146F8A calls it with middle = last)
+0x003d8960	vostok::render::res_texture_list::compare	manual	4	EAX -1, 0 or 1: the other list against this one, item by item (unsigned), then the shorter first
 0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	manual	0	
 0x0013c9e0	vostok::render::renderer::is_ready_for_render	manual	16	

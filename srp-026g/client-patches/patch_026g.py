@@ -2948,6 +2948,8 @@ INSTALLS = {
     0x59F8E: (JUMP, "create_sound_voice 0x59E70 after the constructor: sound_voices_built frees a voice with no "
                     "source and returns 0 by 0x59F9A, else replays push edi / add esi,2B0h and goes on at 0x59F95",
               None, None),
+    # patch 238 (the Rust patch sort_surfaces's code hook, sort_surfaces_026g.asm and .c)
+    0x13C160: (ENTRY, "renderer::sort_models: sort_surfaces_sort_models, the whole function (ret 0Ch)", None, None),
     # patch 134 (the Rust patch constant_upload's four code hooks, constant_upload_026g.asm)
     0x11B5A0: (ENTRY, "shader_constant_buffer::set_memory: constant_upload_set_memory, the whole function "
                       "(ret 4)", None, None),
@@ -3476,6 +3478,7 @@ ARENA = (
     ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm",)),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
+    ArenaBlock("sort_surfaces.code", "code", 0x10, ("sort_surfaces_026g.c",)),   # patch 238's sort
 )
 
 

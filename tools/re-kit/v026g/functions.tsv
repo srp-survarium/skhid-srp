@@ -360,6 +360,17 @@ va	status	ref_021d	name
 0x0013bfa0	reviewed	0x000e9d74	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry
 0x0013c090	reviewed	0x000e9e16	vostok::render::sort_surfaces_predicate::operator()
 0x0013c160	reviewed	0x000e9edb	vostok::render::renderer::sort_models
+0x00146e50	reviewed		stlp_std::priv::__introsort_loop<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,int,int,vostok::render::sort_surfaces_predicate>
+0x00146fa0	reviewed		stlp_std::priv::__final_insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>
+0x00147370	reviewed		stlp_std::priv::__unguarded_partition<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x001477d0	reviewed		stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x001478b0	reviewed		stlp_std::priv::__linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00147ee0	reviewed		stlp_std::priv::__make_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate,vostok::render::sort_surfaces_predicate_entry,int>
+0x00147f70	reviewed		stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00147be0	reviewed		stlp_std::sort_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>
+0x00147b30	reviewed		stlp_std::__pop_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate,int>
+0x00147400	reviewed		stlp_std::priv::__insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x003d8960	reviewed		vostok::render::res_texture_list::compare
 0x0013c660	reviewed	0x000ea35c	vostok::render::renderer::perform_surfaces_clearing
 0x0013c9a0	reviewed	0x000ea5b2	vostok::render::renderer::prepare_scene_to_render
 0x0013c9e0	reviewed	0x000ea5ef	vostok::render::renderer::is_ready_for_render

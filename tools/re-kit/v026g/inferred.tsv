@@ -3734,3 +3734,11 @@ va	status	ref_021d	name
 0x001741f0	inferred-medium		vostok::render::stage_shadow_direct::is_cascade_updated_this_frame [descriptive]
 0x002f0980	inferred-medium		survarium::player_movement_speeds::ratio [descriptive]
 0x002f0b00	inferred-medium		survarium::player_movement_speeds::load [descriptive]
+0x0034d7d0	inferred-medium		vostok::render::vertex_input_type_index [descriptive]
+0x00147960	inferred-high		stlp_std::priv::__unguarded_insertion_sort_aux<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00147c80	inferred-high		stlp_std::priv::__unguarded_linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x001482a0	inferred-high		stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00148410	inferred-high		stlp_std::copy_backward<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>
+0x001480c0	inferred-high		stlp_std::iter_swap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>
+0x00147a80	inferred-high		vostok::render::sort_surfaces_predicate_entry::operator=
+0x00143cc0	inferred-high		vostok::buffer_vector<vostok::render::sort_surfaces_predicate_entry>::push_back

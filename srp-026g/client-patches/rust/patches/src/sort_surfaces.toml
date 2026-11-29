@@ -1,0 +1,12 @@
+# Patch 238: the render list's sort in the same order, without its entries'
+# reference counts (sort_surfaces_026g.asm, sort_surfaces_026g.c; README "The
+# render list's sort, the same order"). Only the decisions: the site and the code.
+name = "sort_surfaces"
+patch = 238
+
+# sort_models, the whole function: the entries off the stack, then the C sort
+[[hook]]
+site = "renderer.sort_models"
+source = "sort_surfaces_026g.asm"
+symbol = "sort_surfaces_sort_models"
+limit = 64
