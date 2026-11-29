@@ -12,7 +12,11 @@ pub enum MatchKind {
     PrivateRoom,
     /// Against the server's bots, paid as against bots, however it was
     /// made (the owner's of 2026-11-05 for a room: "this should still give
-    /// bot rewards").
+    /// bot rewards"), and whoever fills its places: a room with bots its
+    /// members fill has no bot and moves no rating either (the owner's of
+    /// 2026-11-29: "play vs bots is always its enum"). With more than one
+    /// human in it the match server holds its pay to the farm caps
+    /// (`match-server` `reward_caps::Farming`).
     WithBots(BotsFrom),
 }
 
@@ -33,8 +37,8 @@ pub enum PaidAs {
     /// owner's of 2026-10-20; `docs/notes/rooms.md`).
     PrivateRoom,
     /// [`super::rewards::Terms::pvb_pay`] of its silver and experience,
-    /// rewards and drops at a capped level, no quest, daily bonus or rating;
-    /// its screen takes a drop card.
+    /// rewards and drops at a capped level, no quest, daily bonus or rating
+    /// (a bot in it or none); its screen takes a drop card.
     WithBots,
 }
 

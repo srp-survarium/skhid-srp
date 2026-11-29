@@ -11,7 +11,8 @@
 //!   and `srp_dxvk`, and the Gameplay tab's `srp_tank_autostart` (patch 252 reads
 //!   it), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
-//!   and the Vulkan options' `srp_dxvk_frame_limit`, `srp_dxvk_low_latency`,
+//!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
+//!   and the Vulkan options' `srp_dxvk_low_latency`,
 //!   `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
 //! - the Settings' call (`options.callback`, after patch 79): a setting's
 //!   name answers the main menu with `root.srp_check_option(name, label,
@@ -193,7 +194,8 @@ pub trait ListChoice: Copy + Eq + 'static {
     }
 }
 
-/// The frame rate limit (`dxvk.maxFrameRate`).
+/// The frame rate limit: with DXVK its own limiter (`dxvk.maxFrameRate`, given
+/// at the start), with DirectX 11 patch 255's ([`own_frame_limit`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameLimit {
     Off,
@@ -224,6 +226,29 @@ impl ListChoice for FrameLimit {
             FrameLimit::Off => OFF,
             limit => ChoiceText::Plain(limit.word()),
         }
+    }
+}
+
+impl FrameLimit {
+    /// Its frames a second; None when off.
+    pub fn per_second(self) -> Option<u32> {
+        match self {
+            FrameLimit::Off => None,
+            FrameLimit::Fps60 => Some(60),
+            FrameLimit::Fps120 => Some(120),
+            FrameLimit::Fps144 => Some(144),
+            FrameLimit::Fps165 => Some(165),
+            FrameLimit::Fps240 => Some(240),
+        }
+    }
+}
+
+/// The limit patch 255 holds the presents to: the saved one, at once (the
+/// Settings' Apply), unless DXVK runs, whose own limiter has the one of the start.
+pub fn own_frame_limit(thread: &Thread) -> FrameLimit {
+    match renderer(thread) {
+        Renderer::Dxvk(_) => FrameLimit::Off,
+        _ => FrameLimit::of_word(Some(FRAME_LIMIT_SAVED.get(thread))),
     }
 }
 
@@ -417,8 +442,8 @@ impl VulkanOptions {
     }
 
     /// What this process runs: the options DXVK was given at its start, or,
-    /// without DXVK, none but the saved ones (nothing to restart for but the
-    /// Renderer itself).
+    /// without DXVK, the saved ones (nothing to restart for but the Renderer
+    /// itself; the frame rate limit is patch 255's, at once).
     fn running(thread: &Thread) -> VulkanOptions {
         match renderer(thread) {
             Renderer::Dxvk(options) => options,

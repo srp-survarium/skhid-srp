@@ -2048,6 +2048,7 @@ The rules are in `memory-report.md`. What the report reads, and why it calls not
 - **The engine's "used"** (PROVEN). `dump_statistics` calls each allocator's vtable +8h (total_size) and +0Ch (allocated_size) (0xE13AC, 0xE13B9), the figures of its "memory stats for arena" lines and of the out-of-memory dump (0.10b `out_of_memory_with_crash`). For `doug_lea_allocator` (vtable 0x9E68DC) both hand the mspace at +14h to `internal_mallinfo` 0xFF200: total_size is its +14h `usmblks` (max_footprint, 0xE5240), allocated_size its +1Ch `uordblks` less 1E0h (0xE5300..0xE5310), the mspace's own chunk. internal_mallinfo takes no lock. It walks every chunk from `align_as_chunk(seg.base)` while the chunk is in the segment, is not top and is not the fence post 7, adding each chunk without its in-use bit (2) to the free bytes, which start at topsize + 28h (0xFF239..0xFF2C0). The allocator also takes the arena's owner thread id for the call (0xE51B8..0xE51D3).
 - **Why not call it** (PROVEN in the code; the failure not seen). The arenas have no lock and are used from several threads: the render thread, the resources thread, sound. A chunk header read in the middle of a split or a merge can be any word inside a free chunk. Size 0 never moves the walk, so it loops for ever, and the swap of the owner thread races with the owner's own calls. `vostok::memory` walks the same way itself, reading only words inside the arena, after `VirtualQuery` says the arena is committed and readable. A walk that meets a size under 16, leaves the segment off a boundary or passes 2^20 chunks is unknown (`srp_validate::memory::Mspace::usage`). A walk that ends cleanly can still be slightly stale: top and topsize are read before the walk, and another thread may move the top or split a chunk while it runs.
 - **The mspace** (PROVEN, dlmalloc 2.8). `create_mspace_with_base` 0x101280 calls `init_user_mstate` 0x101190. The state sits 8 bytes into the base, its chunk 1E0h (head 1E3h, 0x1011C6). seg.base +1BCh is the base, and seg.size +1C0h, footprint +1B0h and max_footprint +1B4h are all the capacity (0x1011E2..0x1011F4). So **a fixed-base mspace keeps no high-water mark**. top +18h and topsize +0Ch are what follows the state, less the 28h foot (0x101251..0x10125D), and seg.next +1C4h is 0 (the memset of 1E0h, 0x1011B6). The out-of-memory callback is at +1D4h and its parameter at +1D8h (0x1012D4).
+- **The count from the free lists** (PROVEN in the code, 2026-11-29). Walking every chunk of the heaps took 18 to 20 ms of the game's thread at each report (a match's first world and its close; the render heap 16 ms of it), and 170 to 430 ms where the render heap's pages had been swapped out: the walk reads a word of every chunk. The count reads the free chunks only: the report took 3.5 to 4 ms in the same rig (the render heap 2.2 ms, the VirtualQuery pass over the address space 1.1 ms), and its figures were the walk's in all 16 arenas at both reports. The report now counts the same free chunks where dlmalloc keeps them (`Mspace::usage`), a word read a free chunk: the designated victim (dvsize +8h, compared with a small request at 0x101372), the 32 small bins at +28h (a bin's chunk 8 bytes a bin, its first chunk at +8h: `lea eax,[esi+ebx*8+28h]` and `mov edi,[esi+ebx*8+30h]` at 0x101411..0x101418) and the 32 tree bins' roots at +130h (`mov ecx,[ebx+eax*4+130h]` at 0x100394), each tree node's ring (fd +8h) and its children (+10h, +14h), of the bins whose bit smallmap (+0h) or treemap (+4h) sets. A small bin's list alone does not say it is empty: mspace_malloc takes a bin's last chunk by clearing its bit (0x10141F..0x10142E) and leaves the bin's fd at that chunk, which is then in use or merged into another (unlink_first_small_chunk; the first rig run of the count without the maps found such a stale list in 7 of the 10 heaps). Every free chunk but the top is in one of them (dlmalloc 2.8 has no fast bins), so the figures are the walk's. A list that leaves the heap below the top, meets a chunk in use or of another bin's size, or passes 2^20 chunks is unknown, as a torn walk is. Patch 127's profile keeps the walk: it wants the free blocks in address order.
 - **The other kinds** (PROVEN in the code). `managed_allocator` (vtable 0x9E602C): total_size is [+30h], allocated_size [+30h] - [+28h] (0xE0E40, 0xE0E50). These are two counter words; 0.10b says `total_size() - get_free_size()`, and it defragments, so there is no free block to report. The multithreaded arena ("global multithreaded", 0xA8001C, vtable 0x9E6000): total_size is [0A2B5254h], the region's size (0xEB5F0); allocated_size walks ptmalloc3's arenas from 0x1BFAC90 with internal_mallinfo and no lock (0x107260). Its region {base 0A2B5250h, size, free 0A2B5258h} gives ptmalloc3 pages from a first-fit free list (0x10F8C0, under the spin lock 0x1BFAEBC in 0x106A90) and takes them back (0x10F980). size - free is the bytes taken, two words. Every other kind (the process heap 0x9E6058, the resources links 0x9E6084, ...) is told as unknown.
 - **The video budget** (PROVEN). `platform::allocate_arenas` 0xE9580 writes the detected video memory (u64 0x1B3A1F0) and the budget (u64 0x1B3A1F8) at 0xE991D..0xE992E and 0xE9C4C..0xE9C5C (0xE9CF3 when it is set from a value). dump_statistics prints the budget as "video memory stats for engine" against the detected size (0xE195D..0xE198D).
 - **The address space**: `VirtualQuery` (the exe's import, IAT 0x870168) from 0 to the end, summing MEM_FREE regions.
@@ -2106,7 +2107,8 @@ The perf profiles of the owner's live revision-54 game (2026-11-09, the render t
   - *The patch.* `streaming.update` reads the two vectors at its start (`vostok::streaming::turn`): with either non-empty it returns at once (`Turn::Finish`), else it runs the whole update as before (`Turn::Launch`). `streaming.texture_memory` sums the registry only while r_show_detailed_statistics is set, else answers 0: the overlay's average starts from zeros for 16 frames after it is turned on (the least for 32), and shows the same value after.
   - *Checked:* `check_texture_streaming_026g.py`: the launch frame's update every byte the same as the original's (28 scenes, as before), 4 scenes with a texture in flight or loaded where the build writes nothing; the sum the same with the statistics drawn, 0 without.
   - *Measured* (2026-11-29, the rev75 replay of match 4424, 16 players, headless, the in-process sampler over 180 s, two runs before and three after): the worker launched on 79 to 85 % of the updates (5919 and 5555 of 7000, 6725 of 8000 updating every frame), so most frames still update. The worker's requests (texture, resident and wanted mips) hashed at each launch: two runs of the lazy build share 86 of their 181 and 165 distinct request sets, a lazy and an every-frame run 101 and 114: the replay runs by the clock, so no two runs launch on the same frames: two runs of one build differ as much as the two ways do. Of the render thread's CPU, update_streaming_data 9.4 and 9.7 % before, 7.8, 7.2 and 8.7 % after; get_texture_video_memory_size 2.6 and 2.3 % before, 0 after: the two 11.9 % before, 7.9 % after. A table that read each shared proxy once an update (a surface's proxy serves a record per streamable texture) was tried on top and was slower (10.2 to 10.7 %): not taken.
-- **Not changed** (follow-ups). process_pending_remove_texture_instances (0x155A00, 1.68 %): remove_streamable_texture_instance (0x155C90, 0x155D00) pushes one key and runs it at once, a walk of every record of every texture for each removed object (a model, a decal, a grass patch), comparing the proxy's owner (+4, a dependent load). The record keeps a copy (+8, the constructor and every update_streaming_data); only the three constructors write a proxy's +4 as far as searched, which would let the walk compare the copy, but no proof that nothing else does. An index from owner to records would make a removal cost its own records, a change to gather_streamable_textures too. texture_storage::occupied_memory and total_allocated_memory (0x3D3420, 0x3D33E0; renderer::render's statistics, 0.2 % and their part of `_M_increment`) walk the texture pools each frame the same way.
+- **The pending removal by the record's copy** (2026-11-28; PROVEN in the code). process_pending_remove_texture_instances (0x155A00; 1.2 to 1.5 % of the render thread in the rev75 replay, 92 % of it its own walk) runs for each removed object (remove_streamable_texture_instance 0x155C90 pushes one owner and calls it at once): for each streamable texture and each owner, the texture's list walked once, comparing the owner with each record's proxy's +4 (0x155A82..0x155A86: a load of the record, then of its proxy). The record keeps a copy of that owner at +8, and it is always the proxy's: the record's constructor (0x153D9C) and update_streaming_data (0x1559DD) copy it, and a proxy's +4 is written only by its constructor, before any record of it exists (0x15591C, 0x154F65, 0x155385). Nothing else can write either: a record is reached only through a texture's list (+110h: update, gather's insert, this walk, remove_texture_predicate, the worker's read, the vector's moves of the head) and the pool's free list (scene +138h: the allocation 0x156F40, this walk, the predicate), a proxy only through the records and the scene's vector of proxies (+2A2188h: gather's push, this function's find and free). `streaming.pending_remove` (a lohook at 0x155A2C, after the wait for the worker) runs the first loop in Rust by the copy, in the native's order: the removed records pushed on the pool's free list in the same order (their +0 the next free one, their +4 left as it was), the pool's count less one each, the kept ones linked up again; it leaves at 0x155AE5, the native's second loop (the find of the owner's proxy in +2A2188h, its erase and free), which reads EBP alone. No proxy is read in the walk. Checked: `check_texture_streaming_026g.py` runs the whole function in both exes on 8 made-up scenes (owners shared between proxies, 0 to 7 removed and one no record has), every byte the same. Measured (2026-11-29, the replay above, 180 s of the sampler): 0.44, 0.54 and 0.58 % of the render thread before (0.07 to 0.09 ms a frame), 0.10 and 0.04 % after (0.016 and 0.006 ms).
+- **Not changed** (follow-ups). process_pending_remove_texture_instances still walks every record for each removed object (now without the proxy's load, above); an index from owner to records would make a removal cost its own records, a change to gather_streamable_textures, the predicate and the vector's moves too. texture_storage::occupied_memory and total_allocated_memory (0x3D3420, 0x3D33E0; renderer::render's statistics, 0.2 % and their part of `_M_increment`) walk the texture pools each frame the same way.
 ### 3.80 The animation's sines, cosines, atan2 and knot search, faster and the same (written 2026-11-09, README patch 136, the next release's revision) — PROVEN in the code (every float of sin and cos, 2.4 billion atan2 pairs, against this CPU's x87; each site run with Unicorn in both exes); not run in a game
 
 A perf profile of the live revision-54 game while shooting (the owner's, 2026-11-09): the simulation thread about 49 % of a core; of its samples `vostok::math::sin` (0x38FF0) 3.9 %, `cos` (0x39000) 1.3 %, `atan2` (0x79C40) 1.1 %, `time_channel::domain` (0x3B3340) 3.2 %. sin, cos and atan2 are `fld` / `fsin` (`fcos`, `fpatan`) / `ret`: about 100 cycles each (25 ns a call on a Ryzen 5900X; a double-precision polynomial 6 ns). Their callers on that thread are the animation's (the caller scan of the profile, E8 calls weighted by the callers' samples): `quaternion::quaternion(float3 angles)` (0xED2E0, from `mix_rotations` 0x3B1C10, the mixer 0x39F860 and `process_event`; a sine and a cosine of each half angle), `quaternion::quaternion(axis, angle)` (0x74290) and `get_axis_and_angle` (0x74300; 2 atan2(|xyz|, w)); Bullet's `integrateTransform` (0x8B2D0) a few.
@@ -2448,7 +2450,7 @@ through in the deferred composition pass, which 0.26g's programs do not.
 - **Not done.** Not run in a game: no headless load of a ported London with the patch yet. Not
   checked with Unicorn.
 
-### 3.99 A streamed texture whose size has no free slot takes a smaller one (written 2026-11-22, README patch 182, the next release's revision) — PROVEN in the code; RUN in a game (capture, below)
+### 3.99 A streamed texture whose size has no free slot gets one (written 2026-11-22, README patch 182, revision 69; the slot made 2026-11-29, the next release's revision) — PROVEN in the code; RUN in a game (the live replay, below)
 
 The owner, 2026-11-22: some textures stay blurred ("мыльные") and never sharpen, on any map, now
 and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's underside a flat grey.
@@ -2484,16 +2486,61 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   either way (0.10b's on_texture_loaded did not). The ported textures have whole mip chains (all
   1933 of london-v032-1 and london-v042-1 checked). The "out of pool" lines are textures of a key
   the table lacks (8:1, B8G8R8A8, one mip), made whole at their load.
+- **Who holds the slots** (2026-11-29; the owner, of live revision 75: "sometimes on certain
+  maps textures don't load completely, often happens on cologne", "and only some textures"). Some
+  sizes have few slots: the 2:1 rows are 20, 30, 10, 64, 128 of BC1 from 2048x1024 down (512x256
+  BC1: 10), 20, 40, 32, 64, 128 of BC3; the 1:2 rows 5, 10, 16, 32, 64. A live Cologne match
+  (4424, Team Deathmatch, 16 players, replayed headless at 2560x1440 with the owner's settings,
+  revision 75's exe and `SKHID_TEXTURE_STREAMING_LOG=on`) fills two: 512x256 BC1 with the scene's
+  own players' hands, helmets, torsos and boots (10 of 10, none baked, none foreign), and 2048x2048
+  BC3 with Cologne's own textures (30 of 30: 26 occupied, 4 reserved). Following the replay's
+  camera for 7 minutes, 23 textures (`scavengers_02_boot`, `renesanse_tank_hand`,
+  `edge_assault_05_helmet`, ... each with its `_fmap`, `_smap`) wanted 512x256 and kept 256x128,
+  with no size between to step down to; at eight fixed places, `level/level_08/2_floor_wall_nmap`
+  wanted 2048x2048 and stepped down to 1024x1024. Which and how many depends on the players'
+  kits and where the camera goes: "sometimes", "some textures". Those runs had patch 70's bake
+  folder full (0 baked occupants in every line). With it empty, as after a release that changes
+  what a bake reads, the camouflage the game bakes holds big slots at full size outside the
+  streaming: at the end of the same 7 minutes on main (#2829, #2830 in), 2048x2048 BC1 77 slots
+  (39 baked, 38 the scene's), 1024x1024 BC1 120 (43 baked), 2048x2048 BC3 30 (10 baked), and 214
+  textures were kept below the size they wanted, Cologne's own among them
+  (`level/level_08/1_floor_wall` wanting 2048x2048 from 64x64, `ship_pleasure01` 1024x1024).
 - **The patch** (`texture_pool`, Rust, the lohook `streaming.no_slot` at 0x15433E;
-  `vostok::texture_pool`). At a request with no free slot of its size it takes, largest first,
-  the first smaller size above what the texture has whose pool has a free slot: the slot reserved
-  as the game reserves one, the request's mips and size made that size, then the loop's next
-  request (exit `next`, 0x1543C4). The next batch asks the full size again and gets it when a
-  slot frees. A request with no such size, or for fewer mips, goes on as stock. No memory: the
-  slots are the table's.
+  `vostok::texture_pool`). At a request with no free slot of its size it makes one, as a load
+  does: add_texture (engine_026g.tsv `engine_texture_pool_add`: EAX the pool's key, pool+4Ch;
+  then the pool, occupied 0, a texture made; `ret 0Ch`) pushes a free slot with its texture, the
+  patch reserves it as the game reserves one (+19h), and the request goes on at the size it
+  wants (exit `next`, 0x1543C4); the load takes that reserved slot (0x3D3220). add_texture has
+  no soft failure: a CreateTexture2D that fails asserts (0x3D30D8) and then AddRefs the texture
+  it did not get (0x3D30F2), and its push past the slots' room (a buffer_vector of 1024 inside
+  the pool, +64h/+68h/+6Ch; the pool is 7070h bytes, 0x3D3362) asserts (0x3D35C2). So a slot is
+  made only when all of these hold: the engine made its table at full size (the quality offset,
+  resource_manager+88190h, is 0: the video memory held the table and its 60 MB of
+  non-streamable textures, allocate_texture_pool 0x11A5C0); the pool's room has a slot; the
+  slots made so far and this one stay within 256 MiB of video memory for the game's life
+  (`GROWN_BUDGET`; each slot its blocks of every mip, BC1 8 bytes a 4x4 block, BC3 16; they stay
+  in their pools for any texture of their size, as the table's do, and are never let go); and
+  the render device makes a texture of add_texture's desc (0x3D3029..0x3D307D) right then, let
+  go at once, so that add_texture's own, just after on the same thread, takes that memory.
+  Otherwise it takes, largest first, the first smaller size above what the texture has whose
+  pool has a free slot (the slot reserved, the request's mips and size made that size), and the
+  next batch asks the full size again. A request with no such size, or for fewer mips, goes on
+  as stock.
 - **`SKHID_TEXTURE_STREAMING_LOG=on`** (read once): each such request in `srp_patches.log`, once a
-  texture while what it wants and takes stays the same: `texture_pool: <path> wants WxH/mips
-  (format) from WxH/mips: its pool N slots, N occupied, N reserved; takes WxH/mips` (or `stays`).
+  texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
+  (format) from WxH/mips: its pool N slots, N reserved, occupied by N of the scene's, N baked and
+  N other textures it does not stream; grows it (N MB grown)` (or `takes WxH/mips`, `stays`).
+- **Measured** (the same match and settings). Bake folder full, revision 75's exe against the
+  first version of the fix: following the camera 7 minutes, 23 textures kept below the size they
+  wanted against none (9 slots made, under 1 MB); at the eight places, 1 (the floor's normal
+  map) against none (11 slots, 6 MB). Bake folder emptied before each run, main against the fix
+  (both with #2829 and #2830), 7 minutes: 214 textures kept below their size against none (129
+  slots made, 204 MB of video memory); with a 32 MiB budget, 192 (21 slots). The address space
+  below 4 GiB (`/proc/<pid>/maps`, Wine and DXVK, 30 s in and at the end): main 1317 -> 1293 MiB
+  free, the fix 1326 -> 1269 MiB, the largest free block 853 MiB in all four; two runs of the
+  same exe differ by tens of MiB. Several matches in one game: not run (the replay rig plays one
+  match a game); the slots made stay within the budget across them. The pictures at the eight
+  places (`private/renders/cologne-textures`, bake folder full) show no difference the eye finds.
 - Textures only: nothing a match computes changes.
 
 ### 3.100 The g-buffer's parallax constants are 0.44a5's (written 2026-11-22, README patch 183, the next release's revision) — PROVEN in the code of 0.26g, 0.44a5 and 0.32a4
