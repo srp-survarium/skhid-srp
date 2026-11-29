@@ -2,6 +2,7 @@ package survarium.data
 {
    import flash.display.Bitmap;
    import flash.display.BitmapData;
+   import flash.display.IBitmapDrawable;
    import flash.display.PixelSnapping;
    import flash.geom.Matrix;
    import flash.geom.Rectangle;
@@ -19,7 +20,7 @@ package survarium.data
       
       protected var _icons:Array = new Array();
       
-      private var _sheet:BitmapData;
+      private var _sheet:IBitmapDrawable;
       
       private var _iconW:uint;
       
@@ -37,7 +38,7 @@ package survarium.data
       
       // A sheet's icons are cut out when first asked for: a sheet holds hundreds (the camouflage
       // ones 495 each), a lobby shows a few of them, and each cut icon is a texture of its own.
-      public function IconContainer(name:String, iconW:uint, iconH:uint, sheet:BitmapData, vertical:Boolean = false, count:uint = 0, stepH:uint = 0, stepV:uint = 0, atStart:Boolean = true)
+      public function IconContainer(name:String, iconW:uint, iconH:uint, sheet:IBitmapDrawable, vertical:Boolean = false, count:uint = 0, stepH:uint = 0, stepV:uint = 0, atStart:Boolean = true)
       {
          _ids[name] = this;
          this._sheet = sheet;
@@ -47,8 +48,8 @@ package survarium.data
          this._stepV = stepV;
          this._vertical = vertical;
          this._atStart = atStart;
-         columns = Math.floor(sheet.width / (iconW + stepH));
-         rows = Math.floor(sheet.height / (iconH + stepV));
+         columns = Math.floor(Object(sheet).width / (iconW + stepH));
+         rows = Math.floor(Object(sheet).height / (iconH + stepV));
          this._count = count ? Math.min(count,rows * columns) : rows * columns;
       }
       

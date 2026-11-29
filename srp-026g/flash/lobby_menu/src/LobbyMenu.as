@@ -4522,10 +4522,11 @@ package
          new IconContainer("factionItemIcons",20,20,sheet(LobbyMenu_FactionItemIcons),true);
          new IconContainer("filter_icons",26,26,sheet(LobbyMenu_FilersIcons));
          new IconContainer("filter_over_icons",26,26,sheet(LobbyMenu_FilersOverIcons));
-         // The movie's own picture of a sheet: icons are cut from it, never from a copy.
-         function sheet(className:Class):BitmapData
+         // The movie's own picture of a sheet (its bitmapData is null in Scaleform): icons are cut
+         // from it, never from a copy.
+         function sheet(className:Class):Bitmap
          {
-            return Bitmap(new className()).bitmapData;
+            return new className();
          }
       }
       
