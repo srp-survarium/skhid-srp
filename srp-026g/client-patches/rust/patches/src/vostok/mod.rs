@@ -92,6 +92,7 @@ pub mod skin_cook;
 pub mod renderer;
 pub mod render_stage;
 pub mod probe_tiers;
+pub mod ssao;
 pub mod effect_compile;
 pub mod names;
 pub mod gun_cook;
