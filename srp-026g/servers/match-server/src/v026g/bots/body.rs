@@ -1492,6 +1492,14 @@ pub struct Interval {
     pub held_ticks: u32,
 }
 
+/// [held watch] The decided ticks in a row the walk grid held the body on, up to the last one ([`BodyTrack::held_run`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeldRun {
+    pub ticks: u32,
+    /// The reckoned feet on the last held tick; none when the last tick was not held.
+    pub feet: Option<Vec3>,
+}
+
 /// The walk keys, for [`Interval::walk_ticks`].
 const WALK_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 
@@ -1608,6 +1616,14 @@ impl BodyTrack {
     #[cfg(test)]
     pub fn trail_between(&self, after: u32, until: u32) -> Vec<(u32, Vec3, bool)> {
         self.trail.iter().filter(|r| r.time > after && r.time <= until).map(|r| (r.time, r.feet, r.held)).collect()
+    }
+
+    /// [held watch] The decided ticks at the end of the trail the walk grid held the body on, in a row ([`Reckoned::held`]: the keys
+    /// meant a move and the reckoning ended the tick at rest), and the reckoned feet on the last of them. A slide along a wall moves,
+    /// so it is no held tick.
+    pub fn held_run(&self) -> HeldRun {
+        let ticks = self.trail.iter().rev().take_while(|r| r.held).count() as u32;
+        HeldRun { ticks, feet: self.trail.back().filter(|r| r.held).map(|r| r.feet) }
     }
 
     /// The decided ticks between the last two worlds of this life ([`Interval`]); none where [`Self::last_meant`] is none.
