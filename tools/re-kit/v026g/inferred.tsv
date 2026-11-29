@@ -1834,7 +1834,6 @@ va	status	ref_021d	name
 0x002bd150	inferred-medium	0x001bf6ae	Scaleform::Render::D3D1x::DepthStencilSurface::DepthStencilSurface
 0x002bd1b0	inferred-medium	0x001bf6f6	Scaleform::Render::D3D1x::DepthStencilSurface::`scalar deleting destructor'
 0x002bd210	inferred-medium	0x001bf745	Scaleform::Render::D3D1x::DepthStencilSurface::Initialize
-0x002bd2f0	inferred-medium	0x001bf801	Scaleform::Render::D3D1x::MappedTexture::Map
 0x002bd850	inferred-medium	0x001bfc2a	Scaleform::Render::D3D1x::TextureManager::TextureManager
 0x002bd9c0	inferred-medium	0x001bfd6b	Scaleform::Render::D3D1x::TextureManager::~TextureManager
 0x002bda60	inferred-medium	0x001bfdd6	Scaleform::Render::D3D1x::TextureManager::Reset
@@ -3733,6 +3732,7 @@ va	status	ref_021d	name
 0x001741f0	inferred-medium		vostok::render::stage_shadow_direct::is_cascade_updated_this_frame [descriptive]
 0x002f0980	inferred-medium		survarium::player_movement_speeds::ratio [descriptive]
 0x002f0b00	inferred-medium		survarium::player_movement_speeds::load [descriptive]
+0x001072e0	inferred-medium		vostok::math::aabb_plane::normalize [descriptive]
 0x001eede0	inferred-high		survarium::game_world::change_local_input [descriptive]
 0x0033efe0	inferred-high		survarium::armor::~armor
 0x0033f370	inferred-high		survarium::armor::add_modifiers_slot [descriptive]

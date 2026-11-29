@@ -201,6 +201,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
 | `rust/patches/src/sun_shadow_cut.rs`, `src/sun_shadow_cut.toml`, `src/vostok/sun_cascades.rs`, `check_sun_shadow_cut_026g.py` | Patch 222: after a camera cut (the eye over 2 m from the frame before's: a respawn, the death camera, a spectator's switch) the sun's cached cascades are drawn again whole (`../docs/notes/renderer-026g.md` 4.5; School (v0.69)'s terrain_06 sunlit after a jump from the gym): a lohook after stage_shadow_direct::execute placed the cascades (`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own cache reset for that frame (+2Ch 1, its count +2Dh 101); rendering only; its check runs the step frame after frame in both exes (Unicorn; `tools/check sun-shadow-cut`) |
+| `rust/patches/src/scaleform_staging.rs`, `src/scaleform_staging.toml`, `src/vostok/scaleform_staging.rs` | Patch 253: a Flash texture's staging copy is let go once MappedTexture::Unmap (0x2BD720) has copied it into the texture (`scaleform.texture_unmapped` 0x2BD82B); MappedTexture::Map makes it again the next time (its slot 0), as it does the first time. The copies held system memory for every image the Flash UI uploads |
+| `rust/patches/src/effect_ready.rs`, `src/effect_ready.toml`, `src/vostok/material_effects.rs` | Patch 233: material_effects_instance_cook::on_effect_ready (0x1363C0) gives back the second array query_effects made for it (the variant masks, 0x136175), which it never freed: a lohook at its exit's join (`material_effects.effect_ready_end` 0x136F7C) frees it to the render's allocator as the game frees the first; about 30 000 blocks a match no longer kept in the render arena |
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
@@ -217,6 +219,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
 | `rust/patches/src/constant_upload.toml`, `constant_upload_026g.asm`, `check_constant_upload_026g.py` | Patch 134: shader constants cost the render thread less, the same bytes on the GPU: shader_constant_buffer::set_memory (0x11B5A0) copies 16 bytes at a time, not one, and update (0x3DDFD0) maps a buffer only when its bytes differ from the ones it last uploaded (four `code` hooks); its check runs set_memory on 4000 made-up cases in both exes (every register, XMM0..7 and the memory alike), the constructor, and 150 draws over four buffers with a model of the device context (the GPU's bytes after every update alike) (needs Unicorn) |
+| `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
+| `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
 | `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
 | `rust/patches/src/tank_place.toml`, `tank_place_026g.asm`, `check_tank_place_026g.py` | Patch 253: six quick places in all, the oxygen tank's among them (`../docs/notes/quick-slots.md`; the owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks"): inventory::setup_from_profile's count of the artefact containers (min(artefact slots, 13h - the first quick slot with no item)) is at most 12h - that slot with an oxygen tank in the back slot (its vtable 0xA1C874), so the tank and every container have a quick key; one `code` hook at the count's store (0x2FD29F, back at 0x2FD2A5); its check runs setup_from_profile's end in both exes for every first slot and count, the back empty, a backpack, a tank (needs Unicorn). srp fills five pockets at most beside a tank (`KitLayout`) |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -7336,6 +7340,50 @@ Rendering only: nothing a match computes. Checked with `check_sun_shadow_cut_026
 `tools/check sun-shadow-cut`) and with captures: the gym's jump and the back-and-forth keep
 terrain_06 shaded with it, sunlit without it. Not run in a game.
 
+## A Flash texture's staging copy (patch 253, unreleased)
+
+Scaleform's D3D1x renderer writes an image's pixels into its texture through a staging texture
+(usage STAGING, CPU write): `MappedTexture::Map` (0x2BD2F0) makes one for each of the texture's
+hardware textures the first time it is mapped (0x2BD4D3..0x2BD51D: CreateTexture2D when the
+record's +10h is 0) and `MappedTexture::Unmap` (0x2BD720) unmaps it and copies the whole of it into
+the texture (CopySubresourceRegion, no box). The staging texture stays in the record until the
+texture is destroyed (`Texture::ReleaseHWTextures` 0x2BCD70). Every image the Flash UI uploads this
+way, which is every image that needs a conversion on its way in (the embedded bitmaps of the lobby
+and the match movies, the icons the lobby slices from its sprite sheets), keeps a second copy of its
+pixels in memory the CPU maps: in a 32-bit process, its address space.
+
+Patch 253 hooks Unmap past its copies (`scaleform.texture_unmapped` 0x2BD82B, `mov eax,[esi+4]` /
+`mov [eax+2Ch],edi`, replayed) and releases the staging textures of a texture the CPU never writes
+again: one whose ImageUse (+26h; the values are the 0.21d PDB's) has none of Update (10h),
+PartialUpdate (20h), MapSimThread (40h) and MapRenderThread (80h). Such a texture is mapped once,
+for its upload; were it mapped again, Map makes the staging texture again as it did the first time.
+It also releases them for a texture with MapRenderThread and RenderTarget (480h: most of the
+lobby's images, written on the render thread), since Map copies such a texture
+into its staging texture before every write (0x2BD52A..0x2BD5A0, CopyResource) once it has found the
+device's feature level 10.0 or higher (its answer at 0xADD3C7, worked out once, 0x2260B03 set). Any
+other texture that is written again (the glyph cache's, Update; a drawable image's) keeps its copy,
+since a later partial write is copied back whole. Nothing drawn changes.
+
+## The material effects cook's second array (patch 233, unreleased)
+
+`material_effects_instance_cook::query_effects` (0x135C20) makes two arrays with `new[]` from
+the render's allocator, the stage indices (0x136133) and the variant masks (0x136175), each the
+requests' count of u32 after an 8-byte header, and binds both into its callback
+`on_effect_ready` (0x1363C0, `ret 14h`: the arrays its third and fourth arguments; the only
+reference to it is query_effects' bind at 0x136296). The callback reads the masks by value
+(0x13651A) and at its one exit frees the indices (0x136F3C..0x136F72) and cook_data, never the
+masks. Every material effects instance a load makes leaves one block in the render arena for the
+rest of the game: in the owner's memory profiles the site 0x13617A holds 31 678, 62 590, 90 280
+... 248 405 blocks after matches 1, 2, 3 ... 9 (4.2 MiB in blocks of 16 to 40 bytes, spread
+through the arena; its largest hole is what a 4 MiB texture level needs, the 2026-11-08 crashes).
+
+Patch 233 hooks the exit's join (`material_effects.effect_ready_end` 0x136F7C, after the first
+array's free and its null skip at 0x136F49; `mov esi,[esp+38h]` / `cmp byte [esi+0Ch],0`,
+replayed) and frees the masks there with the game's free (`engine_free` 0x1539D0, the render's
+allocator [1F1D960h], the block 8 bytes before the array).
+
+Memory only: nothing drawn or computed changes.
+
 ## The IK solver's locator names without vsnprintf (patch 226, unreleased)
 
 Every restore of a world activates each player's weapon again, and its
@@ -7450,6 +7498,50 @@ Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes
 A match computes it (every game moves every player alike): the `next` row of
 `simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
 movement-bonuses`). Not run in a game.
+
+## A box moved by a transform without a branch per term (patch 235, unreleased)
+
+aabb::modify (0xF1FD0) moves a bounding box by a 4x4 transform for every visible model (select_lod
+0x16EF55), particle system, light, decal and probe every frame: the moved min corner, then for each
+of the nine terms row.axis * size the sign picks whether it is added to the min or to the max,
+nine branches whose way changes from model to model. It was 1.6 to 1.75 % of the main thread
+(replay of live match 4424, 16 players, sampled in the game).
+
+The patch (`box_transform_026g.asm`, a `code` hook of the Rust patch box_transform) replaces the
+whole function with an axis a lane of SSE registers: the same products and sums in the same order
+(the corner's sums are not the same order on x as on y and z, and stay so), each row's sum taken
+for the min or the max by its sign bit, so every lane rounds as the scalar instruction does, also
+with FTZ or DAZ set. With no NaN anywhere the operands' order inside a sum or product does not
+change a bit; when an output is NaN (an input was: two NaN operands keep the first one's payload)
+the box is left as it was and the game's own code makes it. The box is read a float a load, as the
+game's: select_lod writes it with three 8-byte stores just before, and an 8-byte load across two
+of them could not take its bytes from the store buffer and would wait for both stores.
+
+Rendering only, the same bytes: no `simulation_changes.tsv` row. `check_box_transform_026g.py`
+(Unicorn, both exes): 40000 cases, 0 differ; the rotations 3.1 M -> 1.9 M instructions. Natively on this machine, the exe's code mapped at its
+addresses: 0 of 3 million cases differ; about 52 -> 19 cycles a call on rotated boxes copied as
+select_lod copies them.
+
+## The frustum test, four planes at a time (patch 220, unreleased)
+
+cuboid::test_inexact (0xF2BC0) tests a box against the six planes of a frustum for every octree
+node and model of the render's queries (select_models for the view, the shadow cascades, the rain
+map; the particles): it calls aabb_plane::test (0x1073B0) on each plane, which picks the plane's
+farthest and nearest box corners through a table of index triples (the plane's bits at +10h) and
+compares their distances with 0. Both together were about 4 % of the main thread (replay of live
+match 4424, 16 players, sampled in the game).
+
+The patch (`frustum_test_026g.asm`, a `code` hook of the Rust patch frustum_test) replaces the
+whole function: planes 0..3, then 4 and 5, in the lanes of SSE registers, each corner coordinate
+picked by its bit, each distance the same products added in the same order (a lane rounds as the
+scalar instruction does), the same ordered compare with 0. Outside when any far distance is below
+0, else intersect when any near one is, else inside: the loop's verdict. A plane whose bits are 40h
+or more (aabb_plane::normalize 0x1072E0 never writes one) goes to the game's own loop.
+
+Rendering only, the same verdicts: no `simulation_changes.tsv` row. `check_frustum_test_026g.py`
+(Unicorn, both exes): 25500 cases, 0 differ, 5.2 M -> 3.1 M instructions. Natively on this
+machine, the exe's code mapped at its addresses: 0 of 4 million cases differ; about 85 -> 45
+cycles a call on frusta and boxes around the eye.
 
 ## The oxygen tank on at respawn (patch 252, unreleased)
 
