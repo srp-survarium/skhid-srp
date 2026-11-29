@@ -387,6 +387,7 @@ survarium::game_world_mouse_frame	kind	0x18	u32	its third (cmp [esp+18h],0 at 0x
 survarium::game_world_input	ui	0x4	obj<survarium::game_world_ui>	the hud inside the game world's input handler (game_world+1F8h, on_keyboard_action's ECX): its +4 (lea esi,[edi+4] at 0x25CD30, show_player_list's ESI)
 survarium::game_world_ui	list_shown	0xBA	u8	the Tab list shown: show_player_list 0x2384C0 writes it (0x23850A), from on_keyboard_action's Tab test at every key (0x25CD34)
 survarium::game_world_ui	cursor_shown	0x2DC	u8	the hud's cursor shown: show_cursor 0x23A930 writes it (0x23A9BB); the game world's mouse handlers read it as handler+2E0h (0x25CFF3, 0x25D118): moves and buttons go to the hud's movies, not the player
+survarium::game_world_ui	replay_controls_shown	0x2DD	u8	the replay movie (+14h) shown: show_replay_ui 0x23A9D0 shows or hides the movie and writes it (0x23A9ED, 0x23AA03), its only writer after the constructor's 0 (0x233877); the toggle_replay_ui key (0x25CEF5) calls it
 survarium::game_world_ui	kits_shown	0x2DF	u8	the kits shown (show_profiles_selector 0x2383B0, which shows and hides the cursor with them)
 survarium::network_client	lobby	0x1E0	obj<survarium::lobby_client>	the lobby client inside the network client (0x219960: lea eax,[ecx+1E0h]; client_patch.md, the Tab list's own name)
 survarium::network_client	options_holder	0x1F1C48	ptr<survarium::match_options_holder>	the match's options' holder (match_options 0x219990: [+1F1C48h]+0Ch the options)
