@@ -70,6 +70,8 @@ serde_json = { version = "1.0.140", features = ["std"] }
 sha2 = "0.10"
 socket2 = { version = "0.5", features = ["all"] }
 thiserror = "2.0.12"
+# The Unicode categories a user name may not hold (`session::client_text`).
+unicode-general-category = "1.1.0"
 
 actix-web = "4.10.2"
 log = "0.4"

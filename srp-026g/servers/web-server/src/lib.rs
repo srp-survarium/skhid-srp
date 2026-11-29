@@ -10,7 +10,8 @@
 //! - `/torrent` and `/Skhid-get.bat`: the download file's torrent and the
 //!   bootstrap script, when there are ([`torrent`]).
 //! - `/patches` is the list of `resources.db`'s patches the updater keeps in
-//!   the game folder: those the server's game data was made of ([`patches`]).
+//!   the game folder: those the server's game data was made of ([`patches`]);
+//!   `/patch-sizes` their sizes, for the updater's bar over all it downloads.
 //! - `/replays/<token>` is the replay file of the match a token of the
 //!   lobby's "Watch replay" is for
 //!   (`session::v026g::replays`): `SRP_REPLAY_DIR/<id:08x>.sur`, named from
@@ -48,6 +49,7 @@ mod maps;
 mod moderation;
 mod modes;
 mod modifiers;
+mod new_account;
 mod password_reset;
 mod patches;
 mod quests;
@@ -317,6 +319,9 @@ struct AdminView {
     money: moderation::MoneyView,
     /// The Take items tab: the listing, the take previewed or made.
     items: moderation::ItemsView,
+    /// The accounts the admin made that nobody signed in to yet (after the
+    /// token only): id, user name, shown name, deadline.
+    unclaimed: Vec<(u32, String, String, u64)>,
 }
 
 /// Why the admin token was not taken.
@@ -1084,6 +1089,7 @@ impl Web {
                     );
                 }
                 "/patches" => return patches::response(&game.downloads),
+                "/patch-sizes" => return patches::sizes_response(&game.downloads),
                 "/game" => {
                     if let Some(response) = patches::game_response(&game.downloads) {
                         return response;
@@ -1147,7 +1153,7 @@ impl Web {
         // submits the form, whichever button that presses.
         let tab = match request.field("tab") {
             tab @ ("money" | "ban" | "unban" | "bans" | "maint" | "signups" | "password"
-            | "account" | "item" | "items" | "text" | "mute" | "rename") => tab,
+            | "account" | "item" | "items" | "text" | "mute" | "rename" | "new") => tab,
             _ => "money",
         };
         let refused = |message: String| {
@@ -1191,6 +1197,7 @@ impl Web {
             "text" => self.admin_text_026g(request, peer),
             "mute" => self.admin_chat_mute(request, peer),
             "rename" => self.admin_rename(request, peer),
+            "new" => self.admin_new_account(request, peer),
             _ => {
                 let (message, view) = self.admin_moderate_money(request, peer);
                 money = view;
@@ -1207,6 +1214,7 @@ impl Web {
             reset,
             money,
             items,
+            unclaimed: self.store.unclaimed_accounts(),
         };
         page(lang, Form::Admin(Box::new(view)), &message)
     }
@@ -1632,6 +1640,15 @@ fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
             &modes::body(lang, &game.pools),
         );
     }
+    if path == wiki::EQUIPMENT {
+        return wiki::framed(
+            lang,
+            &lang.t("Equipment"),
+            &lang.t("Skhid wiki"),
+            &format!("{header}{notice}"),
+            &equipment::body(lang, &game.accounts.wearers()),
+        );
+    }
     let query = target.split_once('?').map_or("", |(_, query)| query);
     let now = if path == skills::PATH {
         skills::Now {
@@ -1798,7 +1815,7 @@ label.check{display:flex;gap:.5rem;align-items:center;font:inherit;font-size:.85
 .tabs>label{display:inline-block;margin:0 .25rem 0 0;padding:.45rem .9rem;border:1px solid var(--rule);border-bottom:0;border-radius:2px 2px 0 0;cursor:pointer;color:var(--ink-2);background:var(--bg)}\
 .tabs>input:checked+label{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}\
 .panel{display:none;border:1px solid var(--rule);border-top:2px solid var(--accent);padding:.2rem 1rem 1rem;background:var(--panel)}\
-#tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
+#tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename,#tab-new:checked~.p-new{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
 button.quiet{background:0;color:var(--accent);border:1px solid var(--accent)}button.quiet:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}\
 table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
 th{font:700 .72rem var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}\
@@ -2085,13 +2102,14 @@ fn admin_extras_026g(
     tab: &dyn Fn(&str, String) -> String,
 ) -> (String, String) {
     let tabs = format!(
-        "{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}",
         tab("account", lang.t("Account")),
         tab("item", lang.t("Give item")),
         tab("items", lang.t("Take items")),
         tab("text", lang.t("Text")),
         tab("mute", lang.t("Mute chat")),
         tab("rename", lang.t("Rename")),
+        tab("new", lang.t("New account")),
     );
     let standing = match &view.admin_text {
         Some((first, second)) => format!(
@@ -2144,7 +2162,7 @@ fn admin_extras_026g(
         moderation::items_panel(lang, view),
         moderation::mute_panel(lang),
     );
-    (tabs, panels + &rename::panel(lang))
+    (tabs, panels + &rename::panel(lang) + &new_account::panel(lang, view))
 }
 
 /// What is planned, as a line for the admin and the home page.
@@ -2477,8 +2495,9 @@ mod tests {
             .account(id)
             .unwrap()
             .locked()
-            .password_hash
-            .clone()
+            .password
+            .hash()
+            .map(str::to_owned)
     }
 
     #[test]

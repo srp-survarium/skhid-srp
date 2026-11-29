@@ -139,12 +139,15 @@ pub mod weapon_camo;
 pub mod key_remap;
 pub mod deserialize_guards;
 pub mod effect_presenters;
+pub mod scaleform_staging;
+pub mod effect_ready;
 pub mod particle_room;
 
 pub mod message_check;
 pub mod packet_recovery;
 pub mod module_report;
 mod input_report;
+mod system_report;
 pub mod executable_report;
 pub mod file_check;
 pub mod memory_report;
@@ -168,6 +171,18 @@ pub mod light_occlusion;
 pub mod first_person_occlusion;
 // patch 215: everything held in first person moves with the view in TAA (optics, parts)
 pub mod first_person_motion;
+// patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
+pub mod sun_shadow_cut;
+// patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
+pub mod shadow_cache_kept;
+// patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
+pub mod god_rays_once;
+// patch 224: the sky's forward stage copies the scene only when it draws something
+pub mod forward_sky_copy;
+// patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
+pub mod movement_bonuses;
+// patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are
+pub mod srp_modifiers;
 // patch 193: material_pair takes an id past its table as the default material
 pub mod material_bounds;
 pub mod animation_math;
@@ -200,6 +215,8 @@ pub mod battery_hit;
 pub mod lobby_seeding;
 // patch 159: the console's output scrolls
 pub mod console_scroll;
+// patch 221: a material draws with the shaders, textures and constants its own config names
+pub mod material_shaders;
 pub mod v021d_render;
 // patch 178: the ported Londons' deferred composition is 0.44a5's
 pub mod composition_v044a;
@@ -212,3 +229,6 @@ pub mod weapon_view_options;
 pub mod geometry_share;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
+pub mod model_culling;
+// patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
+pub mod tank_autostart;

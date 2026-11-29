@@ -142,6 +142,26 @@ class MovieTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'already binds'):
             flash_tree.assemble(original, [], [flash_tree.Lossless('A', 1, 1, b'\0\0\0\0')])
 
+    def test_an_icon_is_drawn_into_an_empty_cell_of_an_atlas(self):
+        # A 2 x 4 atlas of 1 x 1 cells, column-major: cell 5 is column 1, row 1; cell 0 is drawn.
+        atlas = bytearray(32)
+        atlas[0:4] = b'\xff\x01\x02\x03'
+        bitmap = (36, tag(36, struct.pack('<HBHH', 7, 5, 2, 4) + zlib.compress(bytes(atlas))))
+        original = movie([bitmap, do_abc('a', 'A'), symbols((7, 'Atlas'))])
+        icon = flash_tree.Cell('Atlas', 1, 5, b'\x10\x20\x30\x80')
+        _, tags = swf.split(flash_tree.assemble(original, [do_abc('x', 'A')], icons=[icon]))
+        body = swf.payload(tags[0][1])
+        self.assertEqual(struct.unpack_from('<HBHH', body), (7, 5, 2, 4))
+        want = bytearray(atlas)
+        want[(1 * 2 + 1) * 4:(1 * 2 + 1) * 4 + 4] = bytes((0x80, 0x08, 0x10, 0x18))
+        self.assertEqual(zlib.decompress(body[7:]), bytes(want))
+        with self.assertRaisesRegex(ValueError, 'drawn already'):
+            flash_tree.assemble(original, [], icons=[flash_tree.Cell('Atlas', 1, 0, b'\0\0\0\x80')])
+        with self.assertRaisesRegex(ValueError, 'no cell 8'):
+            flash_tree.assemble(original, [], icons=[flash_tree.Cell('Atlas', 1, 8, b'\0\0\0\x80')])
+        with self.assertRaisesRegex(ValueError, 'no lossless bitmap'):
+            flash_tree.assemble(original, [], icons=[flash_tree.Cell('Other', 1, 1, b'\0\0\0\x80')])
+
     def test_a_jpeg_is_added_whole_and_must_be_baseline(self):
         # a 3 x 2 baseline JPEG, and the same progressive (ImageMagick)
         baseline = zlib.decompress(base64.b64decode(
@@ -326,6 +346,18 @@ class TreeTests(unittest.TestCase):
         path.write_text('m\tvalue\n1\t0.2\n1\t0.5\n')
         with self.assertRaisesRegex(ValueError, 'a key twice'):
             flash_tree.data_class(path, 'pkg.data', 'Values')
+
+    def test_the_cells_table_names_its_icons(self):
+        (self.tree / 'cells').mkdir()
+        (self.tree / 'cells' / 'a.png').write_bytes(png(2, 2, bytes(range(16))))
+        (self.tree / 'cells.tsv').write_text('# class\tside\tcell\tpng\nAtlas\t2\t22\tcells/a.png\t# why\n')
+        self.assertEqual(flash_tree.cells(self.tree), [flash_tree.Cell('Atlas', 2, 22, bytes(range(16)))])
+        (self.tree / 'cells.tsv').write_text('Atlas\t3\t22\tcells/a.png\n')
+        with self.assertRaisesRegex(ValueError, 'a cell 3 x 3'):
+            flash_tree.cells(self.tree)
+        (self.tree / 'cells.tsv').write_text('Atlas\t2\t22\tcells/a.png\nAtlas\t2\t22\tcells/a.png\n')
+        with self.assertRaisesRegex(ValueError, 'drawn twice'):
+            flash_tree.cells(self.tree)
 
     def test_a_build_needs_the_original_movie_json_names(self):
         self.spec(movie_sha256=sha(b'MOVIE'))

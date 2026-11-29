@@ -69,3 +69,19 @@ handler = "on_grenade_can_throw"
 [[hook]]
 site = "deserialize.grenade_attach"
 handler = "on_grenade_attach"
+
+[[hook]]
+site = "deserialize.ammo_current"
+handler = "on_ammo_current"
+
+[[hook]]
+site = "deserialize.ammo_next"
+handler = "on_ammo_next"
+
+[[hook]]
+site = "deserialize.magazine"
+handler = "on_magazine"
+
+[[hook]]
+site = "deserialize.fire_queue"
+handler = "on_fire_queue"

@@ -253,7 +253,7 @@ package survarium.player
       }
 
       // An oxygen tank: a piece with an oxygen capacity (prop 11).
-      private static function tank(item:Object) : Boolean
+      public static function tank(item:Object) : Boolean
       {
          return has(item,11);
       }

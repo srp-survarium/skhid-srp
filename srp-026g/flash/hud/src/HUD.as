@@ -873,6 +873,8 @@ package
       public function show_profiles_selector(value:Boolean) : void
       {
          this._profilePanel.visible = value;
+         // an offer waits under the kits (the exe tells it only when it changes)
+         this.refresh_context();
          // A death/respawn switches the Tab view even while Tab stays held.
          // The game's show_player_list only invokes the movie when Tab changes.
          this._forcedView.refresh();
@@ -1243,6 +1245,8 @@ package
       public function focus_chat(bool:Boolean) : void
       {
          this._chatTyping = bool;
+         // an offer waits while the chat is typed in (the exe tells it only when it changes)
+         this.refresh_context();
          if(this.chat)
          {
             this.chat.ignoreFocus = true;

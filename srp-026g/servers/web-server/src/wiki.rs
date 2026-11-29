@@ -288,8 +288,6 @@ pub(crate) fn page(
         (lang.t("Skills"), skills::body(lang, now))
     } else if path == quests::PATH {
         (lang.t("Quests"), quests::body(lang))
-    } else if path == EQUIPMENT {
-        (lang.t("Equipment"), equipment::body(lang))
     } else if path == artefacts::PATH {
         (lang.t("Artefacts"), artefacts::body(lang))
     } else if let Some(page) = Page::at(path) {
