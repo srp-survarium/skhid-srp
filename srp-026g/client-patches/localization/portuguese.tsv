@@ -3700,6 +3700,7 @@ st_sr3m_bundle_descr	<white>Contém os seguintes itens:\n- SR-3M "Vikhr" melhora
 st_sr3m_bundle_name	Pacote SR-3M "Vikhr"
 st_sr3m_description	Descrição ainda não disponível.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aim_movement	Movimento ao mirar
 st_srp_ammo069_23mm_r_desc	Cartucho de 23 mm carregado com chumbo, para a KS-23M. Causa alto dano contra alvos sem armadura.
 st_srp_ammo069_23mm_r_name	23x75R, chumbo
 st_srp_ammo_buckshot	Chumbo grosso
@@ -3754,6 +3755,7 @@ st_srp_ban_reason_threats	Ameaças na vida real.
 st_srp_crosshair_dynamic	Mira dinâmica
 st_srp_crosshair_hidden	Mira oculta
 st_srp_crosshair_static	Mira estática
+st_srp_crouch_speed	Velocidade agachado
 st_srp_deep_pockets_name	Bolsos Profundos
 st_srp_equipment029_bm_back_6_desc	Descrição ainda não disponível.
 st_srp_equipment029_bm_back_6_name	Mochila do Vigilante
@@ -4016,6 +4018,7 @@ st_srp_hide_scores_option	Ocultar pontuações
 st_srp_hit_markers_all	Todos os indicadores
 st_srp_hit_markers_hidden	Indicadores de acerto ocultos
 st_srp_hit_markers_kill	Só o indicador de abate
+st_srp_hit_slow	Lentidão por tiros
 st_srp_hud_add_friend	Adicionar amigo
 st_srp_hud_artefact_hunt_carrying	Você está com o artefato
 st_srp_hud_artefact_hunt_sudden_death	Morte súbita

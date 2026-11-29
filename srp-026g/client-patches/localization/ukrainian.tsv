@@ -3700,6 +3700,7 @@ st_sr3m_bundle_descr	<white>Містить наступні предмети:\n-
 st_sr3m_bundle_name	Набір СР-3М "Вихор"
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_sr3m_name	СР-3М "Вихор"
+st_srp_aim_movement	Швидкість при прицілюванні
 st_srp_ammo069_23mm_r_desc	Набій калібру 23 мм, споряджений дробом, для КС-23М. Завдає високе пошкодження неброньованим цілям.
 st_srp_ammo069_23mm_r_name	23x75R, дріб
 st_srp_ammo_buckshot	Картеч
@@ -3754,6 +3755,7 @@ st_srp_ban_reason_threats	Погрози в реальному житті.
 st_srp_crosshair_dynamic	Динамічний приціл
 st_srp_crosshair_hidden	Прихований приціл
 st_srp_crosshair_static	Статичний приціл
+st_srp_crouch_speed	Швидкість у присяді
 st_srp_deep_pockets_name	Хабарщик
 st_srp_equipment029_bm_back_6_desc	Опис поки недоступний.
 st_srp_equipment029_bm_back_6_name	Рюкзак Вартового
@@ -4016,6 +4018,7 @@ st_srp_hide_scores_option	Приховати очки гравців
 st_srp_hit_markers_all	Усі хітмаркери
 st_srp_hit_markers_hidden	Приховані хітмаркери
 st_srp_hit_markers_kill	Лише при вбивстві
+st_srp_hit_slow	Сповільнення кулями
 st_srp_hud_add_friend	Долучити до друзів
 st_srp_hud_artefact_hunt_carrying	Ви несете артефакт
 st_srp_hud_artefact_hunt_sudden_death	Раптова смерть

@@ -237,7 +237,8 @@ should mix them just as retail does")
   `parameters/use_artefact_modifier` +1 (player modifier 37, additive), drop weight 0, a type of
   its own (44: never rolled; 42 and 43 are #2129's), the booster's config carrying the key at 0.
   Patch 109 (`vostok/artefact_skills.rs` `rate`) reads the holder's current kit through
-  apply_modifier (37, 0, weight 1): above 0 is the Master rate. Every game has the same kits
+  apply_modifier (37, 0, weight 1): its whole units 1 or more is the Master rate (its fraction is
+  the trousers' crouch-walk speed, built-in-bonuses.md; one parser, `kit_marks.rs`). Every game has the same kits
   (the static info) and pockets (the simulation), so every game wears the copy alike.
 - 37 is read by no 0.26g code (the exact exe, 2026-11-29): of the 95 calls and jumps to
   apply_modifier 0x2D5AE0 and apply_modifiers 0x2D5BC0, no immediate index is 37; the computed
