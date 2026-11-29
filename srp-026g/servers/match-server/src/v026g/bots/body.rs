@@ -1217,7 +1217,12 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
         (None, Some(kept)) => Vec3::new(at.feet.x, kept.controller.feet().y, at.feet.z),
         (None, None) => at.feet,
     };
-    let touched_up = touchdown.is_none_or(|feet| super::motor::is_up(feet, plan.take_off, plan.landing));
+    // [landing walk-on] A walk-on flight (the motor's second pass, `motor::StayLanding::WalkOn`) is judged by its rest alone: the
+    // motor walks on from any touchdown then, so a body down short that the walk carries up onto the landing lands (Mamayev
+    // Kurgan link 7 on the exe, rig_real_v3: touchdowns 0.66-0.83 m under the landing, forward or forward-left held 7 steps from
+    // them stays 32 of 32, let go 0 of 8). The let-go flight keeps the touchdown's gate.
+    let touched_up = matches!(plan.after, AfterLanding::WalkOn { .. })
+        || touchdown.is_none_or(|feet| super::motor::is_up(feet, plan.take_off, plan.landing));
     if grounded && touched_up && super::motor::is_up(rest, plan.take_off, plan.landing) {
         return PressOutcome::Lands { rest };
     }
@@ -5667,11 +5672,13 @@ pub(super) mod tests {
         assert!(fast.x > slow.x + 0.5, "the sprint jump from the step before goes on past the short one: {fast:?} {slow:?}");
     }
 
-    /// [body physics S4] A press lands only if the client's body is up where it comes down: on a two-step riser a standing press comes
-    /// down on the middle step, and the stay steps of a route that walks on (`AfterLanding::WalkOn`) walk it up the next step onto the
-    /// landing; the forecast says short (the S4a gate's level_05 riser: down at 7.22 under the 7.90 landing).
+    /// [body physics S4] A let-go press lands only if the client's body is up where it comes down: on a two-step riser a standing
+    /// press comes down on the middle step, 0.70 m under the landing, and stays short (the S4a gate's level_05 riser: down at 7.22
+    /// under the 7.90 landing). [landing walk-on] Its walk-on flight is judged by its rest: the stay steps walk it up the next step
+    /// onto the landing, and it lands (Mamayev Kurgan link 7's shape: touchdowns 0.66-0.83 m under, the exe stays 32 of 32 with
+    /// forward or forward-left held 7 steps from the touchdown).
     #[test]
-    fn a_client_press_down_short_is_short_though_the_walk_on_goes_up() {
+    fn a_client_press_down_short_lands_only_by_a_walk_on_that_climbs_onto_the_landing() {
         let mut triangles: Vec<Triangle> = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
         triangles.extend(floor(10.0, 0.0, 11.6, 10.0, 0.75));
         triangles.extend(floor(11.6, 0.0, 20.0, 10.0, 1.45));
@@ -5689,17 +5696,15 @@ pub(super) mod tests {
         let world = PressWorld { kin: &kin, level: 1.0, grid: &grid };
         let (take_off, landing) = (Vec3::new(9.9, 0.0, 5.0), Vec3::new(12.1, 1.45, 5.0));
         let plan = |press_in, after| PressPlan { walk: key::FORWARD, press_in, take_off, landing, after };
-        let mut short_walked_up = 0;
         for press_in in 0..2 {
             let walk_on = press_forecast(&at, &plan(press_in, AfterLanding::WalkOn { keys: key::FORWARD }), &world);
             let hold = press_forecast(&at, &plan(press_in, AfterLanding::Hold), &world);
             let PressOutcome::Short { rest } = hold else { panic!("press {press_in}: down on the middle step: {hold:?}") };
             assert!((rest.y - 0.75).abs() < 0.1, "press {press_in}: on the middle step: {rest:?}");
             match walk_on {
-                PressOutcome::Short { rest } => short_walked_up += u32::from(rest.y > 1.3),
-                other => panic!("press {press_in}: down short is short, whatever the stay walk: {other:?}"),
+                PressOutcome::Lands { rest } => assert!(rest.y > 1.3, "press {press_in}: walked up onto the landing: {rest:?}"),
+                other => panic!("press {press_in}: the walk-on climbs onto the landing: {other:?}"),
             }
         }
-        assert_eq!(short_walked_up, 2, "the stay walk went up the step on both presses");
     }
 }

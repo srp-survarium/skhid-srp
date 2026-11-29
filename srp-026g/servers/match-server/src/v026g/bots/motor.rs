@@ -1654,10 +1654,9 @@ struct CastLink {
     may_press: bool,
     /// What the keys do after the landing step: let go where the landing is held ([`Ahead::let_go`]).
     after: super::body::AfterLanding,
-    /// [landing walk-on] The move keys toward the route's next leg after the landing, on the press's yaw: a rest ask's walk-on pass
-    /// flies them from the touchdown where no let-go flight lands ([`Plan::with_walk_on`]); none where the route has no walked leg
-    /// on, or it turns back more than a right angle off the press's way.
-    walk_on: Option<u32>,
+    /// [landing walk-on] The move keys a rest ask's walk-on pass holds from the touchdown where no let-go flight lands
+    /// ([`Plan::with_walk_on`]), on the press's yaw: toward the route's next leg ([`walk_on_keys`]), else forward.
+    walk_on: u32,
     /// [take-off rest] The link's stored press from rest, its rest and walk-up ([`StoredRest`]): a try's rest that found no press
     /// is brought onto that rest and asked for that press alone ([`Self::rest_at`]); none for a link whose stored press is not
     /// made from rest (flown at the walk cap, a sprint, a ledge).
@@ -1689,10 +1688,7 @@ impl CastLink {
 
     /// [landing walk-on] The keys after the landing of the plan's presses: the walk-on on its walk-on pass, else the link's own.
     fn after_of(&self, plan: &Plan) -> super::body::AfterLanding {
-        match self.walk_on {
-            Some(keys) if plan.walking_on() => super::body::AfterLanding::WalkOn { keys },
-            _ => self.after,
-        }
+        if plan.walking_on() { super::body::AfterLanding::WalkOn { keys: self.walk_on } } else { self.after }
     }
 
     /// [sprint pass] The walk-in's gait, its press zone and its pace for a link rising `rise` m: a sprint where the rise is over the
@@ -1716,11 +1712,10 @@ impl CastLink {
         }
     }
 
-    /// [landing walk-on] [`Self::stored_plan`], and its walk-on pass ([`Plan::with_walk_on`]) where the link has a walk-on: a rest
-    /// asked at the body's own rest, which holds while both passes are flown.
+    /// [landing walk-on] [`Self::stored_plan`], and its walk-on pass ([`Plan::with_walk_on`]): a rest asked at the body's own rest,
+    /// which holds while both passes are flown.
     fn rest_plan(&self, plan: Plan, asks: u32) -> Plan {
-        let plan = self.stored_plan(plan, asks);
-        if self.walk_on.is_some() { plan.with_walk_on() } else { plan }
+        self.stored_plan(plan, asks).with_walk_on()
     }
 
     /// [take-off rest] A rest plan of a try's ask after its `asks`-th: from the second on (the one on the stored press's rest), the
@@ -4262,7 +4257,7 @@ impl Motor {
                     in_the_air,
                     may_press: !pose.no_jump && !self.carrying && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S)),
                     after: if let_go { super::body::AfterLanding::Hold } else { super::body::AfterLanding::WalkOn { keys: key::FORWARD } },
-                    walk_on: walk_on_keys(points, k, way),
+                    walk_on: walk_on_keys(points, k, way).unwrap_or(key::FORWARD),
                     takeoff: match leap {
                         Leap::Gap(GapPress { lead, walk: WalkPress::Slow(steps), .. }) => Some(StoredRest {
                             lead: lead.metres() + mapdata::controller::jump::blend_steps_m(cap, steps),
@@ -6090,7 +6085,7 @@ fn walk_joined(grid: &mapdata::WalkGrid, from: mapdata::NodeId, to: mapdata::Nod
 /// [landing walk-on] The move keys a body facing the press's `way` (unit, map x/z) holds to walk the route's next leg from the jump
 /// link's landing `points[k]` (`keys_toward` its way off the press's): none when the route has no walked leg after the landing
 /// (its end, or another jump), the leg is shorter than [`WALK_ON_LEG_M`], or it turns back more than a right angle (a back key:
-/// the walk toward the take-off the lip guard braked into, [utd]).
+/// the walk toward the take-off the lip guard braked into, [utd]); the walk-on is forward then ([`CastLink::walk_on`]).
 fn walk_on_keys(points: &[super::path::Waypoint], k: usize, way: [f32; 2]) -> Option<u32> {
     let next = points.get(k + 1).filter(|p| p.jump.is_none())?;
     let landing = points[k].at;
