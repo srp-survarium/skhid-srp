@@ -356,6 +356,7 @@ mod tests {
                 "4;0;-1",
                 "5;0;-1",
                 "K;1:1:0,2:2:1,7:1:2",
+                "Q;",
                 "U;12:1,40:5"
             ]
         );
@@ -380,7 +381,7 @@ mod tests {
         ));
         assert!(names.len() <= (PRESETS_LAST - PRESETS_FIRST + 1) as usize);
         assert!(names.iter().all(|name| name.len() <= limits::NAME));
-        let listed: Vec<&str> = names[7..]
+        let listed: Vec<&str> = names[8..]
             .iter()
             .flat_map(|name| name.strip_prefix("U;").unwrap().split(','))
             .collect();
