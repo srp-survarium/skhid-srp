@@ -17,7 +17,9 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::streaming::{self, Aabb, Needle, Proxy, Record, Surface};
-use crate::vostok::{Context, Flow, TextureStreamingOnTextureMemoryExit, TextureStreamingOnUpdateExit};
+use crate::vostok::{
+    Context, Flow, TextureStreamingOnPendingRemoveExit, TextureStreamingOnTextureMemoryExit, TextureStreamingOnUpdateExit,
+};
 
 /// update_streaming_data's start: the whole function on a frame that launches the streaming
 /// worker, the records' one reader; on another frame nothing (the next launch's update rewrites
@@ -27,6 +29,13 @@ pub fn on_update(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnUpdateExit> {
         streaming::update_streaming_data(ctx, record);
     }
     Flow::Exit(TextureStreamingOnUpdateExit::Returned)
+}
+
+/// process_pending_remove_texture_instances after its wait: its walk of the records (the native's
+/// second loop, the proxies' freeing, as it is).
+pub fn on_pending_remove(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnPendingRemoveExit> {
+    streaming::remove_pending(ctx);
+    Flow::Exit(TextureStreamingOnPendingRemoveExit::Walked)
 }
 
 /// The names get_texture_video_memory_size leaves out (the image's "$user$", 0xA25DA4): the

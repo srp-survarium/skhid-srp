@@ -1198,16 +1198,20 @@ impl Results {
         let mut shared = Shared::of(result, terms);
         // Test bots (`super::bots`; none unless `SRP_BOT_ACCOUNTS` names
         // them) and the match server's own (in every match against bots):
-        // a match with one in it moves no rating, and
         // a bot is paid no daily bonus (nor is the player of a match
-        // against bots, `settle_player`). Nor does a room with a PIN's
-        // match move any.
+        // against bots, `settle_player`). Only a normal match moves
+        // rating, and not with a test bot in it; a match against bots
+        // moves none by its kind, whoever filled its places.
         let bots: Vec<bool> = result
             .players
             .iter()
             .map(|player| player.driven || accounts.is_bot(player.account_id))
             .collect();
-        shared.unrated = bots.contains(&true) || result.paid_as == PaidAs::PrivateRoom;
+        shared.unrated = result.paid_as != PaidAs::Normal
+            || result
+                .players
+                .iter()
+                .any(|player| accounts.is_bot(player.account_id));
         shared.money_floor = shared.money_floor(&bots);
 
         // What the screen's rows and the rating need of every account.
@@ -1914,7 +1918,7 @@ struct Shared<'a> {
     /// Drop-table level, capped at seven for PvE. The match's actual
     /// level and equipment remain unchanged.
     drop_level: u16,
-    /// A test bot was in the match, or it is a room with a PIN's
+    /// A test bot was in the match, or it is not a normal one
     /// ([`MatchResult::paid_as`]): nobody's rating moves.
     unrated: bool,
     /// The silver of the rows a player who takes the floor is paid at
@@ -2199,9 +2203,10 @@ impl<'a> Shared<'a> {
     /// How the match moves each balance rating ([`balance::changes`]), by
     /// roster place; `None` for a player it does not move. The players
     /// are the ranking's: those who were in the match, one who left with
-    /// its team's result and nothing more. A match with a test bot, a room
-    /// with a PIN's, one with no known winner, or one left by a whole side
-    /// ([`MatchEnd::Deserted`]: its winner is who stayed) moves none. Nor
+    /// its team's result and nothing more. A match with a test bot, one not
+    /// normal (a room with a PIN's, one against bots), one with no known
+    /// winner, or one left by a whole side ([`MatchEnd::Deserted`]: its
+    /// winner is who stayed) moves none. Nor
     /// does a match of few players ([`Terms::rated_players`], by default
     /// one against one and two against one): it is not one more match of anybody's either, so
     /// it adds nothing to how far a rating is trusted.
