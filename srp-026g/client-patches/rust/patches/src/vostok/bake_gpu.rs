@@ -1433,8 +1433,10 @@ fn tail(thread: &Thread) -> Option<(NonNull<u8>, Save)> {
 /// load's reads': in the 2026-11-09 match load (458 bakes in 11 s, 774 MB of
 /// DDS) MT went to 99.3% and the game crashed. Past either bound a bake's
 /// texture is made and used, not saved (its DDS freed at once) and not
-/// listed ([`free`]): baked again the next time it is asked for.
-pub const SAVES: usize = 64;
+/// listed ([`free`]): baked again the next time it is asked for. The bytes
+/// are the bound: the count only sizes the list (64 left a cold load's
+/// bakes unsaved at 66 MB, baked again at the next match).
+pub const SAVES: usize = 256;
 pub const SAVE_BYTES: u32 = 128 << 20;
 
 /// The saves not written yet: how many, and their bytes.

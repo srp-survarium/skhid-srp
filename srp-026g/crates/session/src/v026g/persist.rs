@@ -9,6 +9,7 @@
 //! which counts 0.21d's migrations: neither side has to know the other's
 //! steps. Lists keep their order in a `seq` column, as 0.21d's do.
 
+use quick_order::Order as QuickOrder;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -181,6 +182,8 @@ const MIGRATIONS: &[&str] = &[
     // 27: matches of before the history, their source, a line's unknown
     // rating, and the order by the matches' end (`history`).
     history::BACKFILL_MIGRATION,
+    // 28: each kit's and preset kit's quick keys (`presets`).
+    presets::QUICK_KEYS_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -743,7 +746,7 @@ impl GameRepository for SqliteGameRepository {
             }
             {
                 let mut statement = transaction.prepare_cached(
-                    "SELECT id, name, revision, declined FROM g26_kits
+                    "SELECT id, name, revision, declined, quick_keys FROM g26_kits
                      WHERE account_id = ?1 ORDER BY seq",
                 )?;
                 let rows = statement.query_map([account_id], |row| {
@@ -754,15 +757,18 @@ impl GameRepository for SqliteGameRepository {
                             revision: row.get(2)?,
                             slots: [None; KIT_SLOTS],
                             perks: KitPerks::ALL_TAKEN,
+                            quick_order: QuickOrder::DEFAULT,
                         },
                         row.get::<_, i64>(3)?,
+                        row.get::<_, i64>(4)?,
                     ))
                 })?;
                 for row in rows {
-                    let (mut kit, code) = row?;
+                    let (mut kit, code, keys) = row?;
                     kit.perks = KitPerks::from_declined_bits(code).ok_or_else(|| {
                         bad_row(account_id, "kit perks", &code.to_string())
                     })?;
+                    kit.quick_order = presets::quick_order(account_id, keys)?;
                     account.kits.push(kit);
                 }
             }
@@ -992,15 +998,16 @@ fn write_account(
     }
     for (seq, kit) in account.kits.iter().enumerate() {
         transaction.execute(
-            "INSERT INTO g26_kits (account_id, id, seq, name, revision, declined)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO g26_kits (account_id, id, seq, name, revision, declined, quick_keys)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 account_id,
                 kit.id,
                 seq as i64,
                 kit.name,
                 kit.revision,
-                kit.perks.declined_bits()
+                kit.perks.declined_bits(),
+                i64::from(kit.quick_order.code())
             ],
         )?;
         for (slot, held) in kit.slots.iter().enumerate() {

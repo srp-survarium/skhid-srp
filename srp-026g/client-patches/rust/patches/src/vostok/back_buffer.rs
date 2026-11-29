@@ -36,18 +36,18 @@ const MOST: u32 = 16384;
 /// A D3D11_TEXTURE2D_DESC.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-struct Desc {
-    width: u32,
-    height: u32,
-    mip_levels: u32,
-    array_size: u32,
-    format: u32,
-    samples: u32,
-    quality: u32,
-    usage: u32,
-    bind: u32,
-    cpu_access: u32,
-    misc: u32,
+pub(super) struct Desc {
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) mip_levels: u32,
+    pub(super) array_size: u32,
+    pub(super) format: u32,
+    pub(super) samples: u32,
+    pub(super) quality: u32,
+    pub(super) usage: u32,
+    pub(super) bind: u32,
+    pub(super) cpu_access: u32,
+    pub(super) misc: u32,
 }
 
 /// A D3D11_MAPPED_SUBRESOURCE.
@@ -229,7 +229,7 @@ impl<'t> Output<'t> {
 }
 
 /// Whether an HRESULT says the call succeeded.
-fn succeeded(result: u32) -> bool {
+pub(super) fn succeeded(result: u32) -> bool {
     result & 1 << 31 == 0
 }
 

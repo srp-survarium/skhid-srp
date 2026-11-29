@@ -515,6 +515,32 @@ class World:
         return held if held is not None else self.cache.blob(self.digests[path])
 
 
+def donor_trees(tree, movie_dir):
+    """{movie tree: its original's sha256} of the trees whose originals the movie's glyphs.tsv takes
+    fonts' glyphs from (flash_tree.py donors)."""
+    said = run([sys.executable, tree / 'tools' / 'actionscript' / 'flash_tree.py', 'donors', movie_dir],
+               f'the donors of movie {movie_dir.name}')
+    return dict(line.split() for line in said.splitlines() if line.strip())
+
+
+def donor_originals(movie_dir, donors, archive_of, game, folder):
+    """`--originals <folder>` with each of `donors` (donor_trees()) original written into `folder` as
+    <sha256>.swf; nothing without donors."""
+    if not donors:
+        return []
+    for name, digest in donors.items():
+        spec = json.loads((movie_dir.parent / name / 'movie.json').read_text())   # a tree beside it
+        if spec['archive'] not in archive_of:
+            raise Problem(f'movie {movie_dir.name}: glyphs.tsv takes glyphs from {name}, whose original is in '
+                          f'{spec["archive"]}, neither the stock resources.db nor a base row')
+        data = game.get([archive_of[spec['archive']]], [spec['movie']])[spec['movie']]
+        if sha256(data) != digest:
+            raise Problem(f'movie {movie_dir.name}: {spec["movie"]} of {spec["archive"]} is not the original of {name}')
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f'{digest}.swf').write_bytes(data)
+    return ['--originals', folder]
+
+
 class Drawn:
     """The movies a pack draws into (vostok-port's lobby icons) without their code: a pack composes
     over a movie's graphics (flash_tree.py graphics: the tree's movie, a tag where its code goes), so
@@ -522,13 +548,14 @@ class Drawn:
     the composed movie after them (flash_tree.py code): the movie the tree builds, with what the packs
     drew. Each cached by what it reads."""
 
-    def __init__(self, tree, programs, stand_in, work, game, cache, world):
+    def __init__(self, tree, programs, stand_in, work, game, cache, world, archive_of):
         self.tree, self.programs, self.stand_in = tree, programs, stand_in
         self.work, self.game, self.cache, self.world = work, game, cache, world
-        self.movies, self.made = {}, {}             # path: (name, movie dir, its original's archive, sha256)
+        self.archive_of = archive_of
+        self.movies, self.made = {}, {}             # path: (name, movie dir, its original's archive, sha256, donors)
 
-    def add(self, path, name, movie_dir, archive, archive_sha):
-        self.movies[path] = (name, movie_dir, archive, archive_sha)
+    def add(self, path, name, movie_dir, archive, archive_sha, donors):
+        self.movies[path] = (name, movie_dir, archive, archive_sha, donors)
 
     def program(self, *args):
         if self.stand_in:
@@ -539,11 +566,12 @@ class Drawn:
         """(sha256, bytes or None when in the cache) of the movie at `path` without its code."""
         if path in self.made:
             return self.made[path]
-        name, movie_dir, archive, archive_sha = self.movies[path]
+        name, movie_dir, archive, archive_sha, donors = self.movies[path]
         # Everything of the tree but its code (src/, tables/ and movie.json's data tables).
         drawing = sha256(json.dumps([(e.name, tree_digest(e) if e.is_dir() else sha256(e.read_bytes()))
                                      for e in sorted(movie_dir.iterdir()) if e.name not in ('src', 'tables')]).encode())
-        key = Cache.key('movie graphics', name, archive_sha, drawing, self.programs, self.stand_in, sys.version)
+        key = Cache.key('movie graphics', name, archive_sha, drawing, sorted(donors.values()), self.programs,
+                        self.stand_in, sys.version)
         made = self.cache.get(key)
         if made:
             self.made[path] = (made[0][path], None)
@@ -552,7 +580,8 @@ class Drawn:
         folder.mkdir(parents=True)
         (folder / 'original.swf').write_bytes(self.game.get([archive], [path])[path])
         out = folder / 'graphics.swf'
-        run(self.program('graphics', movie_dir, folder / 'original.swf', out), f'the graphics of movie {name}')
+        originals = donor_originals(movie_dir, donors, self.archive_of, self.game, folder / 'originals')
+        run(self.program(*originals, 'graphics', movie_dir, folder / 'original.swf', out), f'the graphics of movie {name}')
         data = out.read_bytes()
         shutil.rmtree(folder)
         self.cache.put(key, {path: data}, '')
@@ -591,7 +620,8 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
                             + [tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py']
                             + [Path(p) for p in (stand_in, tools) if p])
     drawn = Drawn(tree, files_digest(sorted((tree / 'tools' / 'actionscript').glob('*.py'))
-                                     + [Path(p) for p in (stand_in,) if p]), stand_in, work, game, cache, world)
+                                     + [Path(p) for p in (stand_in,) if p]), stand_in, work, game, cache, world,
+                  archive_of)
     for kind, name, _, _, at in rows:
         if kind != 'movie':
             continue
@@ -601,11 +631,13 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
         if archive not in archive_of:
             raise Problem(f'{at}: movie {name}: its original is in {archive} (movie.json), which is neither the '
                           'stock resources.db nor a base row')
-        drawn.add(spec['movie'], name, movie_dir, archive_of[archive], sha_of[archive])
+        # The trees whose originals glyphs.tsv takes fonts' glyphs from (their sha256s key the movie).
+        donors = {} if stand_in else donor_trees(tree, movie_dir)
+        drawn.add(spec['movie'], name, movie_dir, archive_of[archive], sha_of[archive], donors)
         # The repository's tables movie.json's `data` makes classes of (flash_tree.data_sources).
         sources = files_digest(sorted(tree / path for path in spec.get('data', {}).values()))
-        key = Cache.key('movie', name, sha_of[archive], tree_digest(movie_dir), sources, programs, stand_in,
-                        sys.version)
+        key = Cache.key('movie', name, sha_of[archive], tree_digest(movie_dir), sources, sorted(donors.values()),
+                        programs, stand_in, sys.version)
         made = cache.get(key)
         if made:
             digest = made[0][spec['movie']]
@@ -620,13 +652,14 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
         folder.mkdir(parents=True)
         (folder / 'original.swf').write_bytes(original)
         out = folder / 'built.swf'
+        originals = donor_originals(movie_dir, donors, archive_of, game, folder / 'originals')
         if stand_in:
             command = [stand_in, name, movie_dir, folder / 'original.swf', out]
         elif name == LOBBY:
             command = [sys.executable, '-I', tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py',
-                       folder / 'original.swf', out, '--tools', tools]
+                       folder / 'original.swf', out, '--tools', tools, *originals]
         else:
-            command = [sys.executable, tree / 'tools' / 'actionscript' / 'flash_tree.py', '--tools', tools,
+            command = [sys.executable, tree / 'tools' / 'actionscript' / 'flash_tree.py', '--tools', tools, *originals,
                        'build', movie_dir, folder / 'original.swf', out]
         with timed(f'movie {name}'):
             said = run(command, f'the build of movie {name}')

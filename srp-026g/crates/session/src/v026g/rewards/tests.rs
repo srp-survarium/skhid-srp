@@ -2530,6 +2530,28 @@ fn a_private_rooms_match_pays_nobody_anything() {
     }
 }
 
+/// A room with bots that humans filled has no bot left in it, and is still
+/// a match against bots by its kind: paid as one, and nobody's rating moves.
+#[test]
+fn a_room_with_bots_filled_by_humans_moves_no_rating() {
+    let (players, fresh) = private_room_players();
+    let mut with_bots = result(players);
+    with_bots.paid_as = PaidAs::WithBots;
+    let store = fresh();
+    let before = ratings(&store, &with_bots.players);
+    let report = Results::new()
+        .settle(&with_bots, &store, &terms(), &mut Rng::new(1))
+        .unwrap();
+    assert_eq!(report.paid_as, PaidAs::WithBots);
+    for player in &report.players {
+        let reward = &player.reward;
+        assert!(reward.experience > 0 && reward.money > 0, "{reward:?}");
+        assert_eq!(reward.rating_after, reward.rating_before);
+        assert_eq!(player.full.elo_before, player.full.elo_after);
+    }
+    assert_eq!(ratings(&store, &with_bots.players), before);
+}
+
 /// A room with a PIN's match takes no drop card ("private match"); a
 /// match of a room without one does.
 #[test]
@@ -2669,6 +2691,7 @@ fn a_match_with_a_server_bot_moves_no_rating_and_leaves_nothing_for_account_0() 
     players[1].statistics = None;
     players[1].score = 0;
     let mut outcome = result(players);
+    outcome.paid_as = PaidAs::WithBots;
     outcome.winner = Some(0);
     outcome.trusted_by = 1;
     let results = Results::new();
@@ -3421,7 +3444,7 @@ fn farming_limits_change_payment_without_changing_score_or_quests() {
 }
 
 #[test]
-fn pve_rewards_stop_at_level_seven_including_the_money_rate() {
+fn pve_rewards_stop_at_the_cap_including_the_money_rate() {
     let players = alice_and_bob();
     let mut terms = terms();
     terms.money_rate = pay::MoneyRate::ByLevel;
@@ -3434,7 +3457,8 @@ fn pve_rewards_stop_at_level_seven_including_the_money_rate() {
             .settle(&outcome, &store, &terms, &mut Rng::new(1))
             .unwrap()
     };
-    let seven = settle(7, true);
+    let cap = crate::v026g::pvb::MAX_REWARD_LEVEL;
+    let seven = settle(cap, true);
     let fifteen = settle(15, true);
     for (low, high) in seven.players.iter().zip(&fifteen.players) {
         assert_eq!(high.full.components, low.full.components);
@@ -3443,12 +3467,12 @@ fn pve_rewards_stop_at_level_seven_including_the_money_rate() {
         assert_eq!(high.reward.reputation, low.reward.reputation);
     }
     // PvP retains its normal level scaling; lower PvE levels stay lower.
-    assert!(settle(15, false).players[0].reward.money > settle(7, false).players[0].reward.money);
+    assert!(settle(15, false).players[0].reward.money > settle(cap, false).players[0].reward.money);
     assert!(settle(3, true).players[0].reward.money < seven.players[0].reward.money);
 }
 
 #[test]
-fn pve_drops_stop_at_level_seven() {
+fn pve_drops_stop_at_the_drop_cap() {
     let players = alice_and_bob();
     let settle = |level, vs_bots, seed| {
         let mut outcome = result(players.clone());
@@ -3461,7 +3485,7 @@ fn pve_drops_stop_at_level_seven() {
             .reward
             .drop
     };
-    // The highest item level the drop card table's row of match level 7 gives.
+    // The highest item level the drop card table's row of the capped level gives.
     let row = &Drops::shared().drop_card.levels[usize::from(crate::v026g::pvb::MAX_DROP_LEVEL)];
     let top = row.iter().rposition(|&weight| weight > 0).unwrap() as u8;
     let level_of = |drop: Option<Dropped>| {
@@ -3470,9 +3494,9 @@ fn pve_drops_stop_at_level_seven() {
     };
     let (mut pve_gear, mut pvp_above) = (0, 0);
     for seed in 1..=300 {
-        let at_seven = settle(7, true, seed);
-        assert_eq!(settle(15, true, seed), at_seven, "seed {seed}");
-        if let Some(level) = level_of(at_seven) {
+        let at_cap = settle(crate::v026g::pvb::MAX_DROP_LEVEL, true, seed);
+        assert_eq!(settle(15, true, seed), at_cap, "seed {seed}");
+        if let Some(level) = level_of(at_cap) {
             pve_gear += 1;
             assert!(level <= top, "seed {seed}: level {level} over {top}");
         }
@@ -3486,7 +3510,7 @@ fn pve_drops_stop_at_level_seven() {
 }
 
 #[test]
-fn a_drop_card_on_a_pve_match_rolls_at_level_seven() {
+fn a_drop_card_on_a_pve_match_rolls_at_the_drop_cap() {
     let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
     let players = alice_and_bob();
     // Alice's card on the screen of a match of `level`: the level it rolled
@@ -3515,11 +3539,12 @@ fn a_drop_card_on_a_pve_match_rolls_at_level_seven() {
     };
     let mut pvp_above = 0;
     for seed in 1..=100 {
-        let (at, at_seven) = use_card(7, true, seed);
-        assert_eq!(at, 7);
-        assert_eq!(use_card(15, true, seed), (7, at_seven), "seed {seed}");
+        let cap = crate::v026g::pvb::MAX_DROP_LEVEL;
+        let (at, at_cap) = use_card(cap, true, seed);
+        assert_eq!(at, cap);
+        assert_eq!(use_card(15, true, seed), (cap, at_cap), "seed {seed}");
         assert!(
-            level_of(at_seven).is_none_or(|level| level <= top),
+            level_of(at_cap).is_none_or(|level| level <= top),
             "seed {seed}"
         );
         // PvP rolls at its own level.
@@ -3809,6 +3834,7 @@ fn ffa_rating_does_not_reward_leavers_absentees_solo_private_or_bot_matches() {
     private.paid_as = PaidAs::PrivateRoom;
     let mut bots = base.clone();
     bots.players[1].driven = true;
+    bots.paid_as = PaidAs::WithBots;
     for result in [left, absent, solo, private, bots] {
         let store = accounts(&result.players);
         let before = ratings(&store, &result.players);

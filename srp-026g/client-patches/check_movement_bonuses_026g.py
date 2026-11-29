@@ -5,19 +5,21 @@ vostok/movement.rs; ../docs/notes/built-in-bonuses.md), in the default build bes
     python check_movement_bonuses_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. A made-up player (its kit's 68 floats and node lists, its two speed
-tables +15Ch and +190h) gets an armour piece's modifier nodes as the game links them
-(armor::add_modifiers 0x33F3A0: the trousers' crouch-walk speed on list 37, the boots' movement
-while aiming on 20, a body armour's slow from bullets on 42); then base_player::movement_speed
+tables +15Ch and +190h) gets an armour piece made from a config (armor::armor's entry, where patch
+229 reads its srp modifiers: the trousers' crouch-walk and backpedal speeds) and its modifier nodes as the game
+links them (armor::add_modifiers 0x33F3A0: the boots' movement while aiming on 20, a body armour's
+slow from bullets on 42); then base_player::movement_speed
 (0x2DBB50) runs from its entry to its end's medical.movement site (0x2DBC91) in both exes, for each
-gait 0x2F0980 picks (walk, crouch, still, sprint; aimed or not):
+gait 0x2F0980 picks (walk, crouch, forward, sideways and back, still, sprint; aimed or not):
 
 - the original gives max(m, v x (1 + S4)), and aimed the lower of that and v x (1 + S4 + S20):
   a bonus on 20 never counts;
-- the build gives the six crouch states' v and m times 1 + the fraction of S37 (the trousers';
-  its whole units are the Artifact-master's mark, kit_marks.rs), still, walking and the sprint as
-  the original, and aimed max(m, v x (1 + S4 + S20));
+- the build gives the six crouch states' v and m times 1 + the kit's srp crouch-walk speed (the
+  trousers'), the four backward states' (walk_back, walk_aim_back, crouch_back, crouch_aim_back)
+  times 1 + its srp backpedal speed (a crouch back both), still, walking forward and sideways and
+  the sprint as the original, and aimed max(m, v x (1 + S4 + S20));
 - the getter on list 42 (patch 54's stagger multiplier) takes the armour's node: x0.85;
-- without the armour's nodes, with the Artifact-master's mark alone, and with a slowing S20,
+- without the armour's nodes, with the Artifact-master's srp mark alone, and with a slowing S20,
   the build gives the original's speeds;
 - EBX, ESI, EDI, EBP and ESP at the end as the original's.
 """
@@ -29,30 +31,40 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0)
 
 import patch_026g as base
+from check_artefacts_026g import config_bytes
 
 MOVEMENT_SPEED, END = 0x2DBB50, 0x2DBC91
 ADD_MODIFIERS, GETTER = 0x33F3A0, 0x2D5AE0
+ARMOUR_MADE = (0x33EAA0, 0x33EAAA)                            # armor::armor's entry and patch 229's span
 THREAD_SLOT = 0x870118
 ENGINE_TSV = "engine_026g.tsv"
 DATA, STACK, STUBS = 0x30000000, 0x21000000, 0x31000000
 FORBIDDEN, THREAD, GET_PLAYER, STOP = STUBS, STUBS + 0x10, STUBS + 0x20, STUBS + 0x30
-PLAYER, PROFILE, ARMOUR, INVENTORY, HOLDER, NODES = (DATA + n * 0x1000 for n in (0, 0x10, 0x20, 0x21, 0x22, 0x23))
+PLAYER, PROFILE, ARMOUR, INVENTORY, HOLDER, NODES, CONFIG = (DATA + n * 0x1000 for n in (0, 0x10, 0x20, 0x21, 0x22, 0x23, 0x40))
 BLOCK = PROFILE + 0xF4                                        # kit 0's 68 floats; lists at +110h + i x 14h
 SP = STACK + 0x8000
-MOVEMENT, AIMED, STOPPING, CROUCH = 4, 20, 42, 37
+MOVEMENT, AIMED, STOPPING = 4, 20, 42
+CROUCH, BACKPEDAL, MASTER_MARK = "srp_crouch_speed_modifier", "srp_backpedal_speed_modifier", "srp_artefact_wear_modifier"
 SKILLS = {MOVEMENT: -0.1, AIMED: 0.04}                         # the kit's floats: the weight, Battle stance
-ARMOUR_NODES = ((CROUCH, 0.12), (AIMED, 0.06), (STOPPING, -0.15))
-MASTER = ((CROUCH, 1.0),)                                       # the Artifact-master's mark (1350)
+ARMOUR_NODES = ((AIMED, 0.06), (STOPPING, -0.15))
+TROUSERS = {CROUCH: 0.12, BACKPEDAL: 0.1}                       # the trousers' rolls (1384, 1393), patch 229's
+BACKPEDALING = {BACKPEDAL: 0.12}                                # the backpedal roll alone (1394)
+MASTER = {MASTER_MARK: 1.0}                                     # the Artifact-master's mark (1350)
 DESIRED = [0.5 + 0.05 * i for i in range(13)]                  # +15Ch: walk 0-5, crouch 6-11, sprint 12
+BACKWARD = (2, 5, 8, 11)                                        # walk_back, walk_aim_back, crouch_back, crouch_aim_back
 MINIMAL = [ratio / 4 for ratio in DESIRED]                     # +190h
-FORWARD, SIDEWAYS, BACK, STILL = 6, 18, 24, 0
+FORWARD, SIDEWAYS, BACK, BACK_SIDE, STILL = 6, 18, 24, 36, 0
 # (what, direction, posture, mode, aimed, the state's index or None (1.0))
 GAITS = (
     ("walking forward", FORWARD, 0, 1, False, 0),
     ("walking forward aimed", FORWARD, 0, 1, True, 3),
     ("crouching forward", FORWARD, 1, 1, False, 6),
     ("crouching sideways aimed", SIDEWAYS, 1, 1, True, 10),
+    ("walking back", BACK, 0, 1, False, 2),
+    ("walking back aside aimed", BACK_SIDE, 0, 1, True, 5),
+    ("walking sideways", SIDEWAYS, 0, 1, False, 1),
     ("crouching back", BACK, 1, 1, False, 8),
+    ("crouching back aimed", BACK, 1, 1, True, 11),
     ("crouched still", STILL, 1, 1, False, None),
     ("sprinting, the crouch flag set", FORWARD, 1, 3, False, 12),
 )
@@ -68,7 +80,7 @@ def f32(value):
 
 
 class Run:
-    def __init__(self, data, nodes, skills):
+    def __init__(self, data, nodes, skills, srp=None):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -101,7 +113,14 @@ class Run:
             emu.mem_write(NODES + 0x10 * i, struct.pack("<IIIf", 0, 0, index, value))
         self.word(ARMOUR + 0x838, NODES)
         self.word(ARMOUR + 0x83C, len(nodes))
+        self.made(ARMOUR, srp or {})
         self.call(ADD_MODIFIERS, (), {UC_X86_REG_EDI: ARMOUR})
+
+    def made(self, item, parameters, config=CONFIG):
+        """armor::armor's entry for `item` from a config of `parameters`, to the end of patch 229's
+        span (the original runs its two instructions)."""
+        self.emu.mem_write(config, config_bytes({"parameters": parameters}, config))
+        self.call(ARMOUR_MADE[0], (item, config), {}, ARMOUR_MADE[1])
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value & 0xFFFFFFFF))
@@ -136,7 +155,10 @@ def expected(state, aimed, sums, patched):
     else:
         v, m = f32(DESIRED[state]), f32(MINIMAL[state])
     if patched and state is not None and 6 <= state <= 11:
-        factor = 1.0 + sums.get(CROUCH, 0.0) % 1.0            # the fraction: the trousers' (kit_marks)
+        factor = 1.0 + sums.get(CROUCH, 0.0)                    # the kit's srp crouch-walk speed
+        v, m = v * factor, m * factor
+    if patched and state in BACKWARD:
+        factor = 1.0 + sums.get(BACKPEDAL, 0.0)                 # the kit's srp backpedal speed
         v, m = v * factor, m * factor
     walked = v * max(0.0, 1.0 + sums.get(MOVEMENT, 0.0))
     if aimed:
@@ -162,17 +184,18 @@ def main():
     for site in (0x2DBB93, 0x2DBC42):
         case(f"{site:#x} is hooked in the build", built[site - 0x11000 + 0x400] == 0xE9 != original[site - 0x11000 + 0x400])
     kits = (
-        ("the trousers' +12 % and the boots' +6 %", ARMOUR_NODES, SKILLS),
-        ("those and the Artifact-master's mark", ARMOUR_NODES + MASTER, SKILLS),
-        ("the Artifact-master's mark alone", MASTER, SKILLS),
-        ("no armour roll", (), SKILLS),
-        ("a slowing modifier 20", (), {MOVEMENT: -0.1, AIMED: -0.2}),
+        ("the trousers' +12 % and +10 % and the boots' +6 %", ARMOUR_NODES, SKILLS, TROUSERS),
+        ("the trousers' backpedal +12 % alone", (), SKILLS, BACKPEDALING),
+        ("those and the Artifact-master's mark", ARMOUR_NODES, SKILLS, TROUSERS | MASTER),
+        ("the Artifact-master's mark alone", (), SKILLS, MASTER),
+        ("no armour roll", (), SKILLS, {}),
+        ("a slowing modifier 20", (), {MOVEMENT: -0.1, AIMED: -0.2}, {}),
     )
-    for kit, nodes, skills in kits:
-        sums = dict(skills)
+    for kit, nodes, skills, srp in kits:
+        sums = dict(skills) | srp
         for index, value in nodes:
             sums[index] = sums.get(index, 0.0) + value
-        stock, build = Run(original, nodes, skills), Run(bytes(built), nodes, skills)
+        stock, build = Run(original, nodes, skills, srp), Run(bytes(built), nodes, skills, srp)
         if (STOPPING, -0.15) in nodes:
             case(f"{kit}: list 42 takes the body armour's node (x0.85)",
                  near(stock.getter(STOPPING), 0.85) and near(build.getter(STOPPING), 0.85))
@@ -186,8 +209,9 @@ def main():
                  f"{[hex(r) for r in was_kept]} / {[hex(r) for r in now_kept]}")
     if failed:
         raise SystemExit(f"patch 228: {failed} failed")
-    print("patch 228: the crouch states' speeds times 1 + the trousers' share of modifier 37 (an armour node), movement while "
-          "aiming counted; walking, standing still and the sprint as the original; registers the original's")
+    print("patch 228: the crouch states' speeds times 1 + the trousers' srp crouch-walk speed, the backward states' times "
+          "1 + their srp backpedal speed (patch 229), movement while aiming counted; walking forward and sideways, standing "
+          "still and the sprint as the original; registers the original's")
 
 
 if __name__ == "__main__":

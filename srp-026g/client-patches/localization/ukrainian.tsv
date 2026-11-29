@@ -226,8 +226,8 @@ st_ammo_762x39_description	7.62мм набій зразка 1943 року, вв�
 st_ammo_762x39_m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ammo_762x39_m_name	7.62х39 РПД
 st_ammo_762x39_name	7.62х39
-st_ammo_762x51_20_description	Гвинтівкові набої 7.62x51 у пачках по 20 набоїв для H&K G3SG/1.
-st_ammo_762x51_20_name	7.62x51, магазин на 20
+st_ammo_762x51_20_description	Гвинтівкові набої 7.62x51 у пачках по 30 набоїв для H&K G3SG/1.
+st_ammo_762x51_20_name	7.62x51, магазин на 30
 st_ammo_762x51_M59_description	Бронебійна модифікація військового гвинтівкового набою калібру 7.62. Куля обладнана сталевим сердечником.
 st_ammo_762x51_M59_name	7.62x51 M59
 st_ammo_762x51_belt_description	Гвинтівковий набій НАТО у стрічці на 100 набоїв для кулеметів.
@@ -3704,8 +3704,8 @@ st_srp_aim_movement	Швидкість при прицілюванні
 st_srp_ammo069_23mm_r_desc	Набій калібру 23 мм, споряджений дробом, для КС-23М. Завдає високе пошкодження неброньованим цілям.
 st_srp_ammo069_23mm_r_name	23x75R, дріб
 st_srp_ammo_buckshot	Картеч
-st_srp_ammo_scar_ap_desc	Бронебійні набої 7.62x51 для FN SCAR-H. Кожен підсумок вміщує 20 набоїв.
-st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H, 20 набоїв
+st_srp_ammo_scar_ap_desc	Бронебійні набої 7.62x51 для FN SCAR-H. Кожен підсумок вміщує 30 набоїв.
+st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H, 30 набоїв
 st_srp_ammo_slug	Куля
 st_srp_ammo_stats	Характеристики набоїв
 st_srp_artefact_501_description	Час збору артефакту:
@@ -3738,6 +3738,7 @@ st_srp_artefact_points	 од.
 st_srp_artefact_wear	Знос артефакту за активацію
 st_srp_attach_unfit	Не поєднується з дульним пристроєм або рукояткою зброї.
 st_srp_attachments	Обвіс
+st_srp_backpedal_speed	Швидкість руху назад
 st_srp_ban_reason_account_trading	Продаж або спроба продажу облікового запису.
 st_srp_ban_reason_administration	Рішення адміністрації.
 st_srp_ban_reason_advertising	Реклама.
@@ -3752,6 +3753,7 @@ st_srp_ban_reason_politics	Обговорення політики.
 st_srp_ban_reason_racism	Расизм або нацизм.
 st_srp_ban_reason_teamkilling	Вбивство союзників.
 st_srp_ban_reason_threats	Погрози в реальному житті.
+st_srp_blast_protection	Ушкодження від вибухів
 st_srp_crosshair_dynamic	Динамічний приціл
 st_srp_crosshair_hidden	Прихований приціл
 st_srp_crosshair_static	Статичний приціл
@@ -4262,6 +4264,14 @@ st_srp_pvb_searching	Спершу скасуйте пошук
 st_srp_pvb_team_size	%1$s на %2$s
 st_srp_pvb_title	Гравець проти ботів
 st_srp_pvb_unknown_choice	Ця карта чи розмір команд зараз недоступні
+st_srp_quick_key_1	{QUICK_USE_1}
+st_srp_quick_key_2	{QUICK_USE_2}
+st_srp_quick_key_3	{QUICK_USE_3}
+st_srp_quick_key_4	{QUICK_USE_4}
+st_srp_quick_key_5	{QUICK_USE_5}
+st_srp_quick_key_6	{QUICK_USE_6}
+st_srp_quick_key_pick	Клавіша швидкого слота
+st_srp_quiet_steps	Тихі кроки
 st_srp_regeneration_health	Регенерація здоров'я
 st_srp_regeneration_label	Регенерація
 st_srp_regeneration_stamina	Відновлення енергії
@@ -4410,6 +4420,7 @@ st_srp_skills	Навички
 st_srp_speed_label	Швидкість
 st_srp_speed_title	Швидкість руху: %1$s
 st_srp_static_minimap_option	Статична мінімапа
+st_srp_tank_autostart_option	Вмикати балон при відродженні
 st_srp_technical_401_description	Швидкість підбирання батареї та поповнення біля ящика з боєприпасами:
 st_srp_technical_401_name	Спритні руки
 st_srp_technical_402_description	Тривалість димової хмари:

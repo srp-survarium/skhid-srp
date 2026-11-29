@@ -1,6 +1,9 @@
+# The hud's quick cell is patch 256's too (quick_keys.toml, order -1): it picks the
+# slot each cell shows first, so this patch's activity is the cell's place's.
 name = "consumable_activity"
 patch = 77
 
 [[hook]]
 site = "quick_slots.activity"
 handler = "on_update"
+order = 0
