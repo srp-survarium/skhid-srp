@@ -6872,6 +6872,8 @@ va	name	location	role	basis
 0x00220a00	survarium::lobby_menu::update_ui	entry ESP+4	the time since its last frame, ms (the caller 0x21D65D: the game time less the last, fild at 0x220A06)	observed
 0x001b1840	vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]	EAX	a render_surface_instance of the list being sorted (its +38h render surface, whose material effects 0x158870 reads)	observed
 0x001b1840	vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]	entry ESP+4	a pointer to a byte: 1 for the G-buffer list (scene view +84ACh, 0x1B1D2E), which keeps the skinned; 0 for the moved models' list (+494h, 0x1B1D90), which keeps the rest	observed
+0x0034d7d0	vostok::render::vertex_input_type_index [descriptive]	EAX	a render surface's vertex key (+48h; render_models 0x1B1921, is_not_motion_vector_surface 0x1B1863)	observed
+0x003cd480	vostok::render::options::motion_blur_scale [descriptive]	EAX	the render options ([2260498h]; stage_postprocess::execute 0x1B2FE6)	observed
 0x000396c0	vostok::collision::loose_oct_tree::unmove_all	ECX	the tree (vtable 0x9DE254, slot +34h)	observed
 0x002d2180	survarium::game_world_core::process_events	entry ESP+4	the core (pushed to each entry and leave, 0x2D21A6 / 0x2D21BD)	observed
 0x002d2180	survarium::game_world_core::process_events	entry ESP+8	the tick's roster records, 20 x 14h (byte +0: bit 0 an entry, bit 1 a leave), the time at +1BCh; its stack slot then holds the place counter in its low byte alone (mov [esp+1Ch],bl 0x2D218B), and the whole dword is pushed as the place (0x2D2194): the upper three bytes are this pointer's	observed
@@ -6966,6 +6968,10 @@ va	name	location	role	basis
 0x000eea10	vostok::math::mul4x4	entry ESP+4	the out matrix, apart from both (push eax, set_w 0x149D63)	observed
 0x000ee040	vostok::math::float4x4::try_invert	EAX	the source matrix, inverted (mov esi,eax, 0xEE044)	observed
 0x000ee040	vostok::math::float4x4::try_invert	entry ESP+4	the result matrix, this (mov edi,[esp+78h] / rep movs, 0xEE348)	observed
+0x003d3010	vostok::render::texture_pool::add_texture	EAX	the pool key it makes a texture of {width, height, array size, format, mips, usage}: the pool+4Ch key (texture_pool::take 0x3D325D lea eax,[esi+4Ch]; read 0x3D3029..0x3D3049)	observed
+0x003d3010	vostok::render::texture_pool::add_texture	stack+4	the pool whose slots vector (+64h) the new slot is pushed to (0x3D31A0 push_back 0x3D35B0)	observed
+0x003d3010	vostok::render::texture_pool::add_texture	stack+8	the new slot occupied byte, slot+18h (0x3D30FE; take passes 1)	observed
+0x003d3010	vostok::render::texture_pool::add_texture	stack+12	nonzero: the slot with no texture made (the CreateTexture2D 0x3D3076 and the views 0x3D3165 skipped); take passes 0	observed
 0x002fe7f0	survarium::inventory::quick_slot_to_inventory_slot	at 0x2FE800..0x2FE8A4	the walk (docs/notes/quick-slots.md): the 13 slots of the table 0x925FD8 (13..18, 3, 0, 1, 2, 4, 5, 6) count when they hold an item whose kind +24Ch is set and whose vtable +58h is false (no artefact); then every artefact container of the range [+168h], count byte [+16Ch], empty or holding an item with +24Ch set; the n-th of them is the slot. So the pockets that hold an item, the worn oxygen tank (back slot 3), then the containers	observed
 0x002ffb80	survarium::inventory_item::inventory_item	entry ESP+8	the kind (+24Ch) 0 also for armour (armor::armor 0x33EAB5, a backpack among it) and a booster (booster::booster 0x33F69C): neither takes a quick key (quick_slot_to_inventory_slot)	observed
 0x0023a200	survarium::game_world_ui::update_quick_slot	entry ESP+4	the inventory slot pointer (inventory + slot*4 + 10Ch) of quick key EDI (0..5); ESI the ui, its cell at +1B5Ch + EDI*8: the hud draws the six quick keys quick_slot_to_inventory_slot gives (update_local_player_state 0x23B796)	observed

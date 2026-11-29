@@ -175,6 +175,55 @@ pub fn update_streaming_data(ctx: &Context<'_>, mut record: impl FnMut(Proxy) ->
     }
 }
 
+/// scene::process_pending_remove_texture_instances's first loop (`streaming.pending_remove`, after
+/// its wait for the worker): for each streamable texture in the vector's order and each owner
+/// to remove in the vector's order, the texture's list walked once, its records of that owner
+/// pushed on the pool's free list (the pool's count less one each) and the others linked up again
+/// in their order, as the native does; a removed record's own `next` is left as it was. The native
+/// compares the owner through each record's proxy (+4); this compares the record's copy of it
+/// (+8), which is always the same (fields_026g.tsv, `owner`), and so reads no proxy. The caller
+/// leaves by the site's `walked` exit, to the native's second loop.
+pub fn remove_pending(ctx: &Context<'_>) {
+    use raw::site::streaming_pending_remove as site;
+    // SAFETY: the site's EBP, the scene, on the render thread with the worker waited for; its
+    // vectors' bounds (an empty one may be two zeros), each element below its end, the records
+    // listed live, the pool's list and count the scene's: everything here is the native loop's.
+    unsafe {
+        let scene = site::scene(ctx).expect("process_pending_remove_texture_instances' scene");
+        let (Some(first), Some(end)) = (scene.streamable(), scene.streamable_end()) else { return };
+        let count = end.index_from(first).expect("the streamable textures' vector");
+        let (Some(first_removal), Some(removals_end)) = (scene.removals(), scene.removals_end()) else { return };
+        let removed = removals_end.index_from(first_removal).expect("the removals' vector");
+        for i in 0..count {
+            let texture = first.at(i);
+            for r in 0..removed {
+                let owner = read(first_removal.at(r).owner());
+                let mut at = texture.instances();
+                texture.set_instances(None);
+                let mut kept: Option<raw::StreamingTextureInstance> = None;
+                while let Some(record) = at {
+                    at = record.next();
+                    if read(record.owner()) == owner {
+                        record.set_free_next(scene.record_pool_free());
+                        scene.set_record_pool_free(Some(record));
+                        let used = scene.record_pool_used();
+                        used.write_volatile(read(used).wrapping_sub(1));
+                    } else {
+                        match kept {
+                            None => texture.set_instances(Some(record)),
+                            Some(before) => before.set_next(Some(record)),
+                        }
+                        kept = Some(record);
+                    }
+                }
+                if let Some(last) = kept {
+                    last.set_next(None);
+                }
+            }
+        }
+    }
+}
+
 /// The resource manager's texture registry at get_texture_video_memory_size's start
 /// (`streaming.texture_memory`), in the map's order (its in-order successor,
 /// _Rb_global::_M_increment 0x405490, from the header's first to the header).
