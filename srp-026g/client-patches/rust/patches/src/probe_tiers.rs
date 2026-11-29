@@ -30,8 +30,11 @@
 //! local probe, and the draw runs the detail tier's three runs after the local
 //! tier's light, from its first probe on, with rt 32 cleared to 1 between: its
 //! damp scales the light so far by 1 - min(W_detail, 1). The programs
-//! (`environment_probe_tier_falloff_*`) read each probe's shape, power and
-//! gradient from its radius and draw 0.69d's whole falloff.
+//! (`environment_probe_tier_falloff_*`) draw 0.69d's whole falloff: each
+//! tiered pass sends them the shape, power and gradient the converter packs
+//! into the radius's fraction as light_range, and the side width as
+//! inner_radius, read here from the probe with the engine's tie-breaker (0 to
+//! 0.1, added to the radius) taken off.
 //!
 //! Then the stage's clear puts rt 32 back to 1 for the ambient lights and the
 //! loop's targets are bound again. A scene with no local probe never leaves
@@ -42,7 +45,7 @@
 use core::ffi::CStr;
 
 use crate::vostok::effect_compile::CompilerId;
-use crate::vostok::probe_tiers::{self, Blend, CompileSite, LoopSite, ProbeEffect, Side, Targets};
+use crate::vostok::probe_tiers::{self, Blend, CompileSite, LoopSite, ProbeEffect, ProbeRadii, Side, Targets};
 use crate::vostok::{self, Context, Flow, Lock, NoExit};
 
 /// A 0.69d scene's marker: an exposure profile's, 33000 + the 0.69d level
@@ -81,6 +84,90 @@ impl Group {
     /// The group of a probe at the loop's head: None for one drawn natively.
     fn of_probe(marker: f32, radius: f32) -> Option<Group> {
         is_local(marker, radius).then(|| Group::of(radius))
+    }
+}
+
+/// A tiered probe's shape, each drawn on the box around it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    Box,
+    /// About its local y.
+    Cylinder,
+    Sphere,
+}
+
+/// A tiered probe's falloff as 0.69d draws it: `(1 - t)^power` over the side
+/// width (per axis for a box), with `gradient_attenuation` times
+/// `saturate(0.5 - 0.5 y)^power` along its local y.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Falloff {
+    shape: Shape,
+    gradient: bool,
+    /// attenuation_power in twentieths, 1 to 127.
+    twentieths: u8,
+}
+
+impl Falloff {
+    /// The falloff the 0.69d converter packs into a tiered probe's radius,
+    /// `-(1024 detail + 1 + K + (c + 0.5) / 1024)` with `c = shape + 4
+    /// gradient + 8 twentieths` (resource-porter `tiered_probe_radius`):
+    /// `radius` is the converter's own, the tie-breaker taken off. None for a
+    /// code no converter writes.
+    fn of_radius(radius: f64) -> Option<Falloff> {
+        let units = -radius * 1024.0;
+        if !(1024.0..4096.0 * 1024.0).contains(&units) {
+            return None;
+        }
+        // c + 0.5 in 1024ths: the whole 1024ths are c (the radius is within
+        // 1/8 of one of the converter's)
+        let code = (units as u32) % 1024;
+        let shape = match code & 3 {
+            0 => Shape::Box,
+            1 => Shape::Cylinder,
+            2 => Shape::Sphere,
+            _ => return None,
+        };
+        let twentieths = (code >> 3) as u8;
+        (twentieths > 0).then_some(Falloff { shape, gradient: code & 4 != 0, twentieths })
+    }
+
+    /// `shape + 4 gradient + 8 twentieths`, what the programs decode.
+    fn code(self) -> u32 {
+        let shape = match self.shape {
+            Shape::Box => 0,
+            Shape::Cylinder => 1,
+            Shape::Sphere => 2,
+        };
+        shape + 4 * u32::from(self.gradient) + 8 * u32::from(self.twentieths)
+    }
+}
+
+/// What a tiered probe's passes send its program
+/// (`environment_probe_tier_falloff_*`, three-maps-021-lighting@28): the
+/// falloff's code as light_range and the side width as inner_radius, each
+/// exact. The engine adds a tie-breaker of 0 to 0.1 to the radius (a hash of
+/// the probe's address, the constructor's +380h) and sends 0.98 x it as
+/// light_range: the fraction the converter packs is lost in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TierConstants {
+    falloff: Falloff,
+    side_width: f32,
+}
+
+impl TierConstants {
+    fn of(radii: ProbeRadii) -> Option<TierConstants> {
+        let falloff = Falloff::of_radius(f64::from(radii.radius) - f64::from(radii.tie))?;
+        // both radii carry the same tie
+        let side_width = (f64::from(radii.radius) - f64::from(radii.inner)) as f32;
+        (0.0..1000.0).contains(&side_width).then_some(TierConstants { falloff, side_width })
+    }
+
+    fn light_range(self) -> f32 {
+        self.falloff.code() as f32
+    }
+
+    fn inner_radius(self) -> f32 {
+        self.side_width
     }
 }
 
@@ -352,6 +439,18 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 probe.address, probe.index, probe.radius.to_bits(), index
             );
         }
+        let radii = probe_tiers::radii_at_technique(ctx);
+        let Some(constants) = TierConstants::of(radii) else {
+            panic!(
+                "probe_tiers: the tiered probe {:#x} (number {} of the sorted list) has radius bits {:#x} (tie-breaker {:#x}, inner {:#x}): no falloff the 0.69d converter writes",
+                probe.address,
+                probe.index,
+                radii.radius.to_bits(),
+                radii.tie.to_bits(),
+                radii.inner.to_bits()
+            );
+        };
+        probe_tiers::send_light_range_and_inner_radius(ctx, constants.light_range(), constants.inner_radius());
         let pass = probe_tiers::pass_at(ctx);
         probe_tiers::set_technique(ctx, draw.technique(pass));
     }
@@ -438,6 +537,61 @@ mod tests {
         DrawEvent::Done { index, next }
     }
 
+    /// A radius as the converter writes it (f32, `tiered_probe_radius`).
+    fn converter_radius(detail: bool, rank: u32, code: u32) -> f32 {
+        let base = if detail { 1024.0 } else { 0.0 };
+        -(base + 1.0 + rank as f32 + (code as f32 + 0.5) / 1024.0)
+    }
+
+    /// The render probe's radii as set_properties makes them (single precision).
+    fn radii(radius: f32, side_width: f32, tie: f32) -> ProbeRadii {
+        ProbeRadii { radius: radius + tie, inner: (radius - side_width) + tie, tie }
+    }
+
+    #[test]
+    fn every_code_the_converter_writes_reaches_the_programs_whatever_the_tie() {
+        for detail in [false, true] {
+            for rank in [0, 1, 17, 100, 255, 511] {
+                for shape in 0..3 {
+                    for gradient in 0..2 {
+                        for twentieths in 1..128 {
+                            let code = shape + 4 * gradient + 8 * twentieths;
+                            let radius = converter_radius(detail, rank, code);
+                            for tie in [0.0, 1e-7, 0.0189, 0.05, 0.0923, 0.099_999] {
+                                for side_width in [0.0, 0.2, 0.3, 0.5, 2.0] {
+                                    let constants = TierConstants::of(radii(radius, side_width, tie)).expect("a converter's falloff");
+                                    assert_eq!(constants.light_range(), code as f32, "{radius} {tie}");
+                                    assert!((constants.inner_radius() - side_width).abs() < 5e-4, "{radius} {tie} {side_width}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn school_s_probes_keep_their_falloff() {
+        // projects/v069d_level_02: insidefloor2_3(7) (detail, gradient, power 1), floor3_2(18)
+        // (detail, gradient, power 2), yard_podval_center (local sphere, power 6, side width 2)
+        let falloff = |radius: f32, tie: f32| TierConstants::of(radii(radius, 0.2, tie)).map(|c| c.falloff);
+        assert_eq!(falloff(-1_087.160_6, 0.0326), Some(Falloff { shape: Shape::Box, gradient: true, twentieths: 20 }));
+        assert_eq!(falloff(-1_102.316_9, 0.006), Some(Falloff { shape: Shape::Box, gradient: true, twentieths: 40 }));
+        assert_eq!(falloff(-72.939_94, 0.0858), Some(Falloff { shape: Shape::Sphere, gradient: false, twentieths: 120 }));
+    }
+
+    #[test]
+    fn a_radius_no_converter_writes_is_refused() {
+        // shape 3, power 0, above -1, the 0.69d lobby's way of rev 74 (-(shape + 0.25 + ...)) of a power 0
+        assert_eq!(TierConstants::of(radii(converter_radius(false, 3, 3 + 8 * 20), 0.2, 0.01)), None);
+        assert_eq!(TierConstants::of(radii(converter_radius(false, 3, 4), 0.2, 0.01)), None);
+        assert_eq!(TierConstants::of(radii(-0.4, 0.2, 0.01)), None);
+        assert_eq!(TierConstants::of(radii(-1.0 - 0.1 / 1024.0, 0.2, 0.0)), None);
+        // a side width below 0
+        assert_eq!(TierConstants::of(ProbeRadii { radius: -20.157, inner: -19.9, tie: 0.0 }), None);
+    }
+
     #[test]
     fn only_a_069d_scenes_probes_below_0_are_local() {
         assert!(is_local(33001.0, -1.4));
@@ -454,7 +608,7 @@ mod tests {
 
     #[test]
     fn a_radius_below_minus_1024_is_a_detail_probe() {
-        // the converter's: -(n + 0.25 + 0.5 / (1 + R)), n = 1024 detail + 1 + cylinder + 2 gradient + 4 q
+        // the converter's: -(1024 detail + 1 + K + (c + 0.5) / 1024), with the tie-breaker (0 to 0.1) added
         assert_eq!(Group::of_probe(33002.0, -(17.0 + 0.4)), LOCAL);
         assert_eq!(Group::of_probe(33002.0, -(1024.0 + 19.0 + 0.3)), DETAIL);
         assert_eq!(Group::of_probe(33002.0, -(1024.0 + 0.26)), DETAIL);
