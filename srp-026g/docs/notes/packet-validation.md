@@ -362,7 +362,9 @@ and `world::relations` have each one's reader in the exe.
   every state recorded).
 - **A usable object's users** (a trap's, a resupply zone's, an artefact
   container's, a battery container's, a lying battery's) are each a place
-  named once, whose state has its usable data.
+  named once. The place may have no state or no usable data: a player who
+  left mid-use, or was put in another kit, stays named until the object's
+  own tick lets him go.
 - **An artefact has an owner exactly while taken, active or disabled.**
 
 The scripted games' states (`scripted.rs`, `players::untouched_items`) are
