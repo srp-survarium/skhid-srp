@@ -222,6 +222,31 @@ fn narrow_census() {
                 );
             }
         }
+        // [drop landings] The pressed down-gap links flown (`SRP_NARROW_DROPS`).
+        if std::env::var("SRP_NARROW_DROPS").is_ok() {
+            use mapdata::grid::narrow::DropVerdict as D;
+            let started = std::time::Instant::now();
+            let drops: Vec<_> = grid.drop_census(&world, &s).into_iter().filter(|(_, v)| v.is_some()).collect();
+            let count = |f: fn(&D) -> bool| drops.iter().filter(|(_, v)| v.as_ref().is_some_and(f)).count();
+            println!(
+                "census {project}: drops off their landing {} re-pressed {} moved {} cut {} [{:.0} s]",
+                drops.len(),
+                count(|v| matches!(v, D::RePressed(_))),
+                count(|v| matches!(v, D::Moved(_))),
+                count(|v| matches!(v, D::Cut { .. })),
+                started.elapsed().as_secs_f32()
+            );
+            for (l, v) in &drops {
+                let (a, b) = (grid.position(l.from), grid.position(l.to));
+                let what = match v {
+                    Some(D::RePressed(p)) => format!("re-pressed {:?}", p.press),
+                    Some(D::Moved(m)) => format!("moved onto {:?}", grid.position(m.to)),
+                    Some(D::Cut { rest }) => format!("cut (rests on {rest:?})"),
+                    None => String::new(),
+                };
+                println!("census {project}:   drop ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}) {:?}: {what}", a.x, a.y, a.z, b.x, b.y, b.z, l.press);
+            }
+        }
         // [window leads] The windows trimmed to the leads that land (`SRP_NARROW_WINDOWS`), before the narrow links' rule.
         if std::env::var("SRP_NARROW_WINDOWS").is_ok() {
             let started = std::time::Instant::now();

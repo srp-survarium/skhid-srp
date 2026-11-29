@@ -171,6 +171,17 @@ pub(super) fn world(
             for (at, judged) in &exits.shut {
                 eprintln!("  grid cache: pocket shut by the flights at {at:?}: exits {judged:?}");
             }
+            let drops = &stats.drops;
+            eprintln!(
+                "  grid cache: drop landings judged {} re-pressed {} moved {} cut {}",
+                drops.judged, drops.re_pressed, drops.moved, drops.cut
+            );
+            for (from, to, moved, press) in &drops.moved_links {
+                eprintln!("  grid cache: drop landing moved: {from:?} -> {to:?} now {moved:?} {press:?}");
+            }
+            for (from, to, rest, press) in &drops.cut_links {
+                eprintln!("  grid cache: drop landing cut: {from:?} -> {to:?} {press:?} rests on {rest:?}");
+            }
             eprintln!("  grid cache: window leads judged {} trimmed {}", stats.windows.judged, stats.windows.trimmed);
             for (from, to, press, before, after) in &stats.windows.trimmed_links {
                 eprintln!("  grid cache: window trimmed: {from:?} -> {to:?} {press:?} mask {before:#06x} -> {after:#06x}");

@@ -241,6 +241,7 @@ impl MemoInput for super::Body {
             exits_flown: _,
             jump_window_cut: _,
             window_leads_flown: _,
+            drop_landings_flown: _,
         } = *self;
         digest.str(b"step");
         step.feed(digest);

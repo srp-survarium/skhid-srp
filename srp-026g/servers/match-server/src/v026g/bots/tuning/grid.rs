@@ -354,6 +354,13 @@ pub struct GridTuning {
     /// -0.10..0.30 misses at 0.00 and 0.30). Client-proven: ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's
     /// (see `gap_links`).
     pub window_leads_flown: bool,
+    /// [drop landings] Whether the maps' walk grids fly each pressed down-gap link's own press and land the link where it comes
+    /// down: taught a press with a usable window onto its own landing, else moved onto the floor its press rests on (within the
+    /// harmless drop, pressed on the line to it), else cut (`mapdata::Body::drop_landings_flown`). Off: a link onto a landing its
+    /// press flies past; owner-14's exe runs of 2026-11-29 (PR #2864's bench): 7 of 7 down-gap links checked came down
+    /// 1.2-4.5 m past the landing and 0.4-5 m off its height, and they held 58 of B's 148 failed route jumps. Client-proven:
+    /// ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's (see `gap_links`).
+    pub drop_landings_flown: bool,
 }
 
 /// [A333] How near a wall the client's body stands, metres: its standing cylinder's radius 0.38 (the stand capsule's 0.76 m
@@ -415,6 +422,7 @@ impl Default for GridTuning {
             exits_flown: true,
             jump_window_cut: false,
             window_leads_flown: true,
+            drop_landings_flown: true,
         }
     }
 }
@@ -481,6 +489,7 @@ impl GridTuning {
             exits_flown: self.exits_flown,
             jump_window_cut: self.jump_window_cut,
             window_leads_flown: self.window_leads_flown,
+            drop_landings_flown: self.drop_landings_flown,
             ..body
         }
     }

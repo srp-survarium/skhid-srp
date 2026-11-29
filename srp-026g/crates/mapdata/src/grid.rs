@@ -461,6 +461,11 @@ pub struct Body {
     /// not land ([`WalkGrid::trim_window`]). Off: a neighbour 0.1 m out that lands makes the window reach it (level_03's twins:
     /// slow=4 stored 0.00..0.20, the exe misses at 0.18). A build input: in the key when set.
     pub window_leads_flown: bool,
+    /// [drop landings] Whether each pressed down-gap link's own press is flown and the link lands where it comes down
+    /// ([`WalkGrid::judge_drop`]): taught a usable press onto its own landing, else moved onto the floor its press rests on
+    /// within the harmless drop, else cut. Off: kept onto a landing its press flies past (owner-14's exe runs: 7 of 7 down-gap
+    /// links checked came down 1.2-4.5 m past the landing). A build input: in the key when set.
+    pub drop_landings_flown: bool,
 }
 
 /// How the floors a body's radius from walls are taken away.
@@ -561,6 +566,7 @@ impl Body {
             exits_flown: false,
             jump_window_cut: false,
             window_leads_flown: false,
+            drop_landings_flown: false,
         }
     }
 }
@@ -685,6 +691,7 @@ impl Default for Body {
             exits_flown: false,
             jump_window_cut: false,
             window_leads_flown: false,
+            drop_landings_flown: false,
         }
     }
 }
@@ -1691,6 +1698,8 @@ pub struct BuildStats {
     pub share0: share0::Share0Stats,
     /// [bot traps, ledge line-up] The low risers judged ([`Body::walk_gait`]).
     pub walk_gait: walk_gait::WalkGaitStats,
+    /// [drop landings] The pressed down-gap links flown ([`Body::drop_landings_flown`]).
+    pub drops: narrow::DropStats,
     /// [window leads] The flown jump presses' windows trimmed to the leads that land ([`Body::window_leads_flown`]).
     pub windows: narrow::WindowStats,
     /// [nav-pocket (b)] The narrow jump links flown again ([`Body::jump_window_cut`]).
@@ -2217,6 +2226,11 @@ impl WalkGrid {
             stats.share0 = grid.drop_unlanded_share0(&mut wide, world, &s);
         }
         clock.lap("share-0 drop");
+        // [drop landings] Each pressed down-gap link landed where its own press comes down, before the windows are trimmed.
+        if let Some(world) = world.filter(|_| gaps && body.drop_landings_flown && !wide.off.is_empty()) {
+            stats.drops = grid.fly_drop_landings(&mut wide, world, &s);
+        }
+        clock.lap("drop landings");
         // [window leads] Each flown jump press's window kept to the leads that land, before the narrow links are judged by it.
         if let Some(world) = world.filter(|_| gaps && body.window_leads_flown && !wide.off.is_empty()) {
             stats.windows = grid.trim_windows(&mut wide, world, &s);
