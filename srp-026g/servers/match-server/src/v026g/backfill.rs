@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use session::v026g::match_kind::PaidAs;
 use session::v026g::persist::history::KitItem;
 use session::v026g::replays::ReplayId;
 use session::v026g::rewards::{MatchEnd, MatchResult, PlayerResult};
@@ -410,8 +411,7 @@ impl MatchFacts {
             trusted_snapshot_ms: self.result.trusted_snapshot_ms,
             trusted_by: self.result.trusted_by,
             players,
-            vs_bots: false,
-            private: false,
+            paid_as: PaidAs::Normal,
         })
     }
 

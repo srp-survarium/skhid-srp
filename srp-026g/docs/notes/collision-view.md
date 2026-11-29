@@ -47,7 +47,7 @@ matches and replays.
   of whatever match, since a replay is not live. **Nowhere else**: an open room's match (Play's), a
   clan match, Player vs Bots, a match of an older server, or before the game has had any match.
 - **The server says it**: the lobby knows a room's PIN when it makes the match
-  (`MatchKind::PrivateRoom`, `PrivateRoomWithBots`), and the match server writes it into the
+  (`MatchKind::PrivateRoom`, `MatchKind::WithBots(BotsFrom::Room)`), and the match server writes it into the
   match's options as srp's block's entry 8 (one byte, 1: `static_info::SRPX_PRIVATE_ROOM`;
   `static_info.md`), for its first players and for every late joiner. A game reads it where it reads
   the options (`static_info.options_read`). A replay's options (`replay.options_read`) allow the

@@ -1634,6 +1634,15 @@ fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
             &modes::body(lang, &game.pools),
         );
     }
+    if path == wiki::EQUIPMENT {
+        return wiki::framed(
+            lang,
+            &lang.t("Equipment"),
+            &lang.t("Skhid wiki"),
+            &format!("{header}{notice}"),
+            &equipment::body(lang, &game.accounts.wearers()),
+        );
+    }
     let query = target.split_once('?').map_or("", |(_, query)| query);
     let now = if path == skills::PATH {
         skills::Now {

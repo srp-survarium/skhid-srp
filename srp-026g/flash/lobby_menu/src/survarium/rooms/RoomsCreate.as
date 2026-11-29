@@ -12,6 +12,7 @@ package survarium.rooms
     import survarium.controls.PlayerInfo;
     import survarium.constants.GameMode;
     import survarium.constants.RoomCode;
+    import survarium.data.LocalizationData;
 
     // Making a private room: required PIN, modes, and the pool's map and
     // weather tiles. It opens as
@@ -43,6 +44,9 @@ package survarium.rooms
         // With bots (the owner's of 2026-11-05): only the maps and modes the
         // server's bots play are offered, the others greyed.
         private var _bots:Boolean = false;
+        // Its team size, one the server offers (RoomsWindow._botSizes; the
+        // owner's of 2026-11-29: 10 v 10 too); 0 until the pool came.
+        private var _botSize:int = 0;
         private var _createButton:Object;
 
         public function RoomsCreate(win:RoomsWindow)
@@ -206,6 +210,24 @@ package survarium.rooms
                 flipBots();
             });
             look._content.addChild(botsToggle);
+            // With bots, its team size under it: a box a size, on one line
+            // (the owner's of 2026-11-29: "they cannot choose to play 10vs10").
+            if (_bots)
+            {
+                if (win._botSizes.indexOf(_botSize) < 0)
+                    _botSize = win._botSizes.indexOf(win._botSize) >= 0 ? win._botSize : int(win._botSizes[0]);
+                y += 26;
+                for (var si:int = 0; si < win._botSizes.length; si++)
+                {
+                    var sizeBox:Sprite = sizeChoice(40 + si * 110, y, int(win._botSizes[si]));
+                    sizeBox.addEventListener(MouseEvent.CLICK, onSizeChoice, false, 0, true);
+                    look.route(sizeBox, function(control:DisplayObject, e:MouseEvent):void
+                    {
+                        chooseSize(int(control.name));
+                    });
+                    look._content.addChild(sizeBox);
+                }
+            }
             y += 38;
             // The modes the server's pool offers, in MODE_ORDER: the three kinds
             // of protective device apart (plain, chargers, blackout), team
@@ -241,7 +263,7 @@ package survarium.rooms
             var made:Array = look.footer([[win.say("st_srp_rooms_back"), onBack, null], [win.say("st_srp_rooms_create"), onCreate, null]]);
             // No map chosen: nothing to make, the button is off.
             _createButton = made[1];
-            _createButton.enabled = poolChosen() && _makePinText.length == RoomsWire.PIN_DIGITS;
+            _createButton.enabled = canMake();
             renderPool();
         }
 
@@ -252,7 +274,7 @@ package survarium.rooms
                 return;
             _makePinText = _makePin.text;
             if (_createButton != null)
-                _createButton.enabled = poolChosen() && _makePinText.length == RoomsWire.PIN_DIGITS;
+                _createButton.enabled = canMake();
         }
 
         private function myName():String
@@ -408,6 +430,38 @@ package survarium.rooms
             return toggle;
         }
 
+        // A team size's box at x, y and its "N vs N", the whole of it taking
+        // the click; checked when it is the one chosen.
+        private function sizeChoice(x:Number, y:Number, size:int):Sprite
+        {
+            var choice:Sprite = new Sprite();
+            choice.name = String(size);
+            choice.x = x;
+            choice.y = y - 14;
+            var area:Shape = new Shape();
+            area.graphics.beginFill(0x000000, 0.01);
+            area.graphics.drawRect(0, 10, 100, 22);
+            area.graphics.endFill();
+            choice.addChild(area);
+            choice.addChild(look.box(size == _botSize));
+            look.text(choice, LocalizationData.format("st_srp_pvb_team_size", size, size), 26, 12, 74, 16, RoomsLook.LIGHT);
+            choice.buttonMode = true;
+            choice.mouseChildren = false;
+            return choice;
+        }
+
+        private function onSizeChoice(e:Event):void
+        {
+            chooseSize(int(e.currentTarget.name));
+        }
+
+        private function chooseSize(size:int):void
+        {
+            RoomsLook.clickSound();
+            _botSize = size;
+            win.render();
+        }
+
         private function onBotsToggle(e:Event):void
         {
             flipBots();
@@ -524,6 +578,12 @@ package survarium.rooms
                     _off[win._pool[i].level + "_" + win._pool[i].weather] = true;
         }
 
+        // A map chosen, the PIN typed, and with bots a team size.
+        private function canMake():Boolean
+        {
+            return poolChosen() && _makePinText.length == RoomsWire.PIN_DIGITS && (!_bots || _botSize > 0);
+        }
+
         // Whether the pool as chosen has an entry a create can name.
         private function poolChosen():Boolean
         {
@@ -581,7 +641,7 @@ package survarium.rooms
                 if (chosen(p))
                     picked.push(p.index);
             }
-            if (picked.length == 0)
+            if (!canMake() || picked.length == 0)
             {
                 win.render();
                 return;
@@ -593,7 +653,7 @@ package survarium.rooms
             win._fastUntil = getTimer() + 5000;
             // One request with all of it, answered with the state; given up
             // after 6 s with no answer (RoomsWindow.onTimer, `_busyAt`).
-            RoomsWire.sendCreate(RoomsWire.createText(typedPin, _bots, picked));
+            RoomsWire.sendCreate(RoomsWire.createText(typedPin, _bots, _botSize, picked));
         }
     }
 }
