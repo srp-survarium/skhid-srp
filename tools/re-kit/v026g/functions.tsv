@@ -3,6 +3,7 @@ va	status	ref_021d	name
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
 0x000148b0	reviewed	0x000134bd	on_mounted_user_data
+0x0001c450	observed	0x0001772f	vostok::engine::scaleform_log_output
 0x0001ef10	reviewed	0x00019675	vostok::render::one_way_render_channel::one_way_render_channel
 0x0001f090	reviewed	0x000197ce	vostok::render::one_way_render_channel::~one_way_render_channel
 0x0001f2c0	reviewed	0x000199ef	vostok::render::one_way_render_channel::owner_push_back

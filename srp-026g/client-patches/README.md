@@ -6850,6 +6850,17 @@ other line is written as before; nothing a match computes changes. The engine's 
 (`logging_rule <channel> <verbosity>`, user.cfg) takes a whole channel at a level, and these share
 theirs with lines that matter. `../docs/notes/client_patch.md` section 3.95. Not run in a game.
 
+Scaleform's missing glyph (2026-11-29, a player's report: the console filled with it in a match) is
+written once: "Missing \"<font>\" glyph '<c>' (0x<code>) in \"<field>\"" (with the font's ranges and
+its search, five console lines) comes at every layout of a text whose font has not a letter of it, so
+every frame for a teammate's name over his head while the marker moves and scales (a name may hold
+any letter; Scaleform's own once-a-text flag, DocView +107h bit 10h at 0x61B832, does not outlast a
+layout). scaleform_log_output's lines are known by their file (".\engine_scaleform_initialize.cpp",
+0x9DBF60), the message is the first argument of their "%s"; a missing glyph's first line (the font,
+the letter and the field) is written the first time, then not while it is among the last 256 written
+(their CRC-32s). The fonts themselves have every letter our texts and names need
+(`../flash/*/glyphs.tsv`, `tools/actionscript/README.md` "Fonts"). Not run in a game.
+
 ## Armour penetration does not fall with distance (patch 173, unreleased)
 
 A bullet's damage falls with distance by its weapon's and round's own falloff (min_damage_amount x
