@@ -5311,7 +5311,7 @@ fails when the last compare's `jbe` is made a `jb`, and on each of four mutants 
 (aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
 passed for the signs).
 
-### 3.120 Six quick places in all, the oxygen tank's among them (written 2026-11-29, README patch 253) — PROVEN in the code and under Unicorn; not played
+### 3.120 Six quick places in all, the oxygen tank's among them (written 2026-11-29, README patch 254) — PROVEN in the code and under Unicorn; not played
 
 The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks" (`quick-slots.md`).
 

@@ -1,4 +1,4 @@
-; Patch 253 (build 2777): six quick places in all, the oxygen tank's among them
+; Patch 254 (build 2777): six quick places in all, the oxygen tank's among them
 ; (rust/patches/src/tank_place.toml's `code` hook; docs/notes/quick-slots.md).
 ;
 ; The match's six quick keys go to the pockets that hold an item, then the worn
