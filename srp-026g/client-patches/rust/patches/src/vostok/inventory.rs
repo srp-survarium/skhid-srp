@@ -40,7 +40,9 @@ pub enum ItemClass {
     /// Ready: not active (+2B0h) and, a stack, not empty: what medkit::action
     /// (0x33D700) uses.
     Medicine(Readiness),
-    OxygenTank,
+    /// Ready: off (+268h) with air left (+26Ch), what a press of its key
+    /// (oxygen_tank::action 0x33E3A0, a toggle) switches on.
+    OxygenTank(Readiness),
     Other,
 }
 
@@ -191,8 +193,8 @@ impl<'t> Inventory<'t> {
         };
         // SAFETY: a slot of this live inventory, its item alive while the slot
         // holds it, its vtable its own, its dictionary entry the game's (static
-        // data); a container's item is an artefact, a medkit's fields read only
-        // after its vtable says it is one.
+        // data); a container's item is an artefact, a medkit's or an oxygen
+        // tank's fields read only after its vtable says it is one.
         unsafe {
             let item = entry.item()?;
             let dictionary = item.entry()?;
@@ -204,7 +206,10 @@ impl<'t> Inventory<'t> {
                 match read(item.vtable()) {
                     raw::image::MEDKIT_VTABLE => ItemClass::Medicine(ready(
                         read(item.medkit().active()) == 0 && (read(dictionary.stack()) == 0 || read(item.count()) > 0))),
-                    raw::image::OXYGEN_TANK_VTABLE => ItemClass::OxygenTank,
+                    raw::image::OXYGEN_TANK_VTABLE => {
+                        let tank = item.oxygen_tank();
+                        ItemClass::OxygenTank(ready(read(tank.active()) == 0 && read(tank.amount()) > 0))
+                    }
                     _ => ItemClass::Other,
                 }
             };
