@@ -61,7 +61,12 @@ pub struct Ways {
     asked: Vec<(Key, Way)>,
     ahead: Vec<(Key, Way)>,
     counts: WayCounts,
+    /// [carrier ahead] The first [`MISSES_TRACED`] keys an ask found no way kept for (the bench's line).
+    missed: Vec<Key>,
 }
+
+/// [carrier ahead] Missed keys kept for the line.
+const MISSES_TRACED: usize = 8;
 
 /// [carrier ahead] What the ways' asks found, for the bench's line.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -86,7 +91,38 @@ impl Ways {
             return Some(way.clone());
         }
         self.counts.missed += 1;
+        if self.missed.len() < MISSES_TRACED {
+            self.missed.push(key);
+        }
         None
+    }
+
+    /// [carrier ahead] The keys missed first, each with how it differs from the key made ahead nearest it (the most fields
+    /// the same): the fields that differ, by name.
+    pub fn misses(&self) -> Vec<(Key, Vec<&'static str>)> {
+        self.missed
+            .iter()
+            .map(|&key| {
+                let differ = |k: &Key| {
+                    let mut d = Vec::new();
+                    if k.stand != key.stand {
+                        d.push("stand");
+                    }
+                    if k.home != key.home {
+                        d.push("home");
+                    }
+                    if k.side != key.side {
+                        d.push("side");
+                    }
+                    if k.fixed != key.fixed {
+                        d.push("fixed");
+                    }
+                    d
+                };
+                let nearest = self.ahead.iter().map(|(k, _)| differ(k)).min_by_key(Vec::len).unwrap_or_else(|| vec!["no way made ahead"]);
+                (key, nearest)
+            })
+            .collect()
     }
 
     /// Whether a way is kept for `key` (not counted as an ask).

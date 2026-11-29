@@ -2405,14 +2405,29 @@ impl Tactics {
     pub fn carrier_ways_line(&self) -> String {
         let ways = self.carrier_ways.lock().unwrap_or_else(|e| e.into_inner());
         let c = ways.counts();
+        let grid = &self.world.grid;
+        let misses: Vec<String> = ways
+            .misses()
+            .iter()
+            .map(|(key, differ)| {
+                format!(
+                    "stand {} home {} side {:?} (nearest made ahead differs in {})",
+                    super::nav_log::at(grid.position(key.stand)),
+                    super::nav_log::at(grid.position(key.home)),
+                    key.side,
+                    differ.join(", ")
+                )
+            })
+            .collect();
         format!(
-            "carriers' ways home: asks served by a think's way {}, by one made ahead {}, not kept {} (searched in a think {}); {} made ahead, {} KB kept",
+            "carriers' ways home: asks served by a think's way {}, by one made ahead {}, not kept {} (searched in a think {}); {} made ahead, {} KB kept; first misses: [{}]",
             c.kept,
             c.ahead,
             c.missed,
             c.searched,
             ways.ahead_len(),
-            ways.bytes() / 1024
+            ways.bytes() / 1024,
+            misses.join("; ")
         )
     }
 

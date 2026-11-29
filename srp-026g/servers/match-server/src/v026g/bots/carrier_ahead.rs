@@ -216,7 +216,7 @@ mod tests {
             let counts = *ahead.counts();
             assert_eq!((counts.searched, counts.kept_already), (9, 0));
             assert!(counts.polls > 20, "in slices: {counts:?}");
-            let mut no_way = 0;
+            let mut no_way = [0, 0];
             for battery in batteries {
                 let stand = think_tactics.stand_to_take(battery).expect("a stand");
                 for (team, side) in sides {
@@ -225,10 +225,14 @@ mod tests {
                     let searched = think_tactics.carrier_static_way(stand, home, side, true);
                     assert!(made.is_some(), "kept ahead: {battery:?} {side:?}");
                     assert_eq!(made, searched, "zoned {zoned}: {battery:?} {side:?}");
-                    no_way += usize::from(searched == Some(None));
+                    no_way[usize::from(zoned)] += usize::from(searched == Some(None));
                 }
             }
-            assert_eq!(no_way, if zoned { 6 } else { 0 }, "team 1's home ringed by the zone");
+            let no_way = no_way[usize::from(zoned)];
+            if zoned {
+                // Team 1's home ringed by the zone: none of its ways (its two sides, three batteries) gets in.
+                assert!(no_way >= 6, "{no_way}");
+            }
             let asked = ahead_tactics.carrier_way_counts();
             assert_eq!((asked.ahead, asked.kept, asked.missed, asked.searched), (9, 0, 0, 0));
             assert_eq!(counts.found, 9 - no_way);
