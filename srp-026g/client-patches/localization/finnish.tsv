@@ -4081,7 +4081,7 @@ st_srp_inventory_sell_duplicates	Myy kaksoiskappaleet
 st_srp_inventory_sell_duplicates_ask	Myytäviä esineitä: %1$s
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Näppäimet
-st_srp_key_hold	%s pitkään
+st_srp_key_hold	Pidä %s
 st_srp_key_unbound	ei näppäintä
 st_srp_keys_combat	Taistelu
 st_srp_keys_interface	Käyttöliittymä

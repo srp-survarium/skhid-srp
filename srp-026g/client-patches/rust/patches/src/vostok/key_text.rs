@@ -265,6 +265,23 @@ impl GameWorldUi<'_> {
         Some((movie, binder.stamp()))
     }
 
+    /// Has the hud fill its six quick cells again at its next update, their keys' labels with
+    /// them. The hud makes a cell's value (create_slot_value 0x239CC0: its item, its key's label)
+    /// only when what the item gives differs from the cell's cache (update_quick_slot
+    /// 0x23A280..0x23A2B3), so a key bound anew in a match left its old label in the cell until
+    /// the item changed. Each cache is written with what no item gives; its pad byte stays 0.
+    pub fn redraw_quick_cells(&self) {
+        for cell in 0..6 {
+            // SAFETY: the live ui's six cells' caches (+1B5Ch, 8 bytes a cell), on the game's
+            // thread in its update: plain words update_quick_slot compares and writes again.
+            unsafe {
+                let cache = self.raw().quick_cells().at(cell);
+                cache.shown().write_volatile(u32::MAX);
+                cache.shown_rest().write_volatile(u32::MAX >> 8);
+            }
+        }
+    }
+
     /// Hands the hud movie its texts again, with the bindings now (the game's own
     /// game_world_ui::set_localization_data, 0x2346E0, which `hud.texts` hears).
     pub fn remake_texts(&self) {

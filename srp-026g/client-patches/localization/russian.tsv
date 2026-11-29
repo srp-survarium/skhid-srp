@@ -4081,7 +4081,7 @@ st_srp_inventory_sell_duplicates	Продать дубли
 st_srp_inventory_sell_duplicates_ask	Предметов на продажу: %1$s
 st_srp_item_props_mps	м/с
 st_srp_key_bindings	Привязки
-st_srp_key_hold	Удержание %s
+st_srp_key_hold	Держать %s
 st_srp_key_unbound	клавиша не назначена
 st_srp_keys_combat	Бой
 st_srp_keys_interface	Интерфейс

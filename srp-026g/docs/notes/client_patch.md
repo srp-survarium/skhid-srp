@@ -5447,7 +5447,11 @@ by default.
   frame at ESP), writes that slot for a quick key with no key of its own that is a key's hold: the
   dictionary key `st_srp_quick_key_n` (`{QUICK_USE_n}`), so the cell reads as the lobby's badge,
   "Hold G"; it leaves by `named` (0x239DF6, past the lookup, ECX 0 as that code takes it). The hud
-  movie's key field grows from its text's anchor for a text wider than it. Patch 212's expansion of a text's `{NAME}` (`key_prompts::on_placeholder`) makes an
+  movie writes the label on one line, as wide as the text within the cell's column. A cell's
+  value is made only when its item's state differs from the cell's cache (`update_quick_slot`
+  0x23A280..0x23A2B3, ui +1B5Ch + cell x 8), so a rebinding in a match left the old label: patch
+  212's frame of the hud, when the bindings (the holds among them) changed, writes the six caches
+  with what no item gives (`GameWorldUi::redraw_quick_cells`) and the next update fills them. Patch 212's expansion of a text's `{NAME}` (`key_prompts::on_placeholder`) makes an
   action with no key that is a key's hold `st_srp_key_hold` with the key's text ("Hold G"), and the
   stamp a scene's texts are compared by is the binder's bindings with the hold table.
 - **Limits:** keyboard keys only (a mouse button's events come through `on_mouse_key_action`

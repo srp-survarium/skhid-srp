@@ -404,8 +404,18 @@ player sets his own with the slider), and no default hold pairs (every hold star
     key, which then shows as any key); a text's
     key name for it (the lobby's quick place badges, `{QUICK_USE_n}`) reads "Hold G"
     (`st_srp_key_hold`), and so does the match hud's quick cell (first built as the hold's key
-    alone; the owner: "it shows both as G, one should be hold G"), whose key field grows from its
-    text's anchor for a text longer than a key.
+    alone; the owner: "it shows both as G, one should be hold G").
+  - A long label fits (the owner: "make sure Hold X1MB can also fit in"). The text is short in
+    every language ("Hold %s", "Держать %s", "Trzymaj %s"; the longest key names are "Backspace",
+    "Shift Dir.", "NumKropka"). The hud's cell writes its key on one line (the stock field wrapped
+    "Hold G" at its blank and showed "Hold"), as wide as the text, inside the cell's own column,
+    a point smaller at a time (to 8) while it is wider than the column. The lobby's badge is a
+    point smaller at a time (to 8) while it is wider than its slot. The window's key boxes are as
+    wide as the widest "Hold <key>" shown.
+  - The hud's quick cells are filled again when a binding changes, a key's or a hold's (the owner:
+    "when changing settings in game, UI doesn't update"): the game makes a cell's value, its key's
+    label in it, only when its item's state changes (`update_quick_slot` 0x23A280), so the stock
+    game too kept an old key in a cell after a rebinding in a match.
   - Settings, Controls: a "Key hold time, s" slider over the Bindings button, 0.20 to 1.00 in steps
     of 0.05 (0.40 by default; a double click on the value puts it back), saved by Apply as the
     tab's other sliders and kept in `user.cfg` (`srp_hold_time`).
@@ -467,8 +477,14 @@ player sets his own with the slider), and no default hold pairs (every hold star
 - **The hud** is told `root.srp_hold_charge(place, permille)` (a call of its own, not a phase of
   patch 77's activity: a slot's item goes on showing its own state under the fill).
 - **Not built:**
-  - a hold on a mouse button (their events come through `on_mouse_key_action` 0x23FF50, which the
-    patch does not take): the window refuses one;
+  - a hold on a mouse button (the side buttons, the wheel's click): the window refuses one. It
+    is no small step from the keyboard's: the buttons come as messages of the input world's queue
+    (`dispatch_mouse_buttons` 0x3B9920) to `on_mouse_key_action` (0x23FF50), whose kinds are
+    other numbers (0 down, 1 up, 2 held) and which asks the binder for kinds 1, not the
+    handler's. It needs: whether a button down gets a held message every frame and what a lost
+    focus does to it (`mouse::execute` 0x3B9680, not read); a second site there with its own exit;
+    `Key` and `srp_hold_binds`' records wider than a byte (a button's code is 151h + n); the
+    window's rule for the mouse's keys (picked on its picture, as a click cannot be awaited).
   - the action selector's part (a key pressed with the pointer offers the stock actions alone);
   - the keys other handlers read before the player's (Tab, the kit keys, the Dead Man's Switch's
     throw key at the game world's handler) see the key itself, at once, whatever its hold.
