@@ -79,9 +79,9 @@
 //!   one of the day's doubled matches.
 //! - **A match against the server's bots** ("Player vs Bots",
 //!   [`MatchResult::paid_as`]; the owner's of 2026-10-16): its rows pay
-//!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default half) of their silver and
+//!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default 0.35) of their silver and
 //!   experience, and so does the items' bonus counted from them; reputation, the drop and the pay of a level reached are as
-//!   in any match, but at most at match level 7
+//!   in any match, but at most at match level 11
 //!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
 //!   [`super::pvb::MAX_DROP_LEVEL`] for the drop). It counts for no quest
 //!   and no daily bonus, and, as every match with a bot of the server's,
@@ -424,7 +424,7 @@ pub struct Terms {
     pub rated_players: u32,
     /// What a match against the server's bots ([`MatchResult::paid_as`])
     /// pays of the silver and the experience of its rows, 0 to 1
-    /// (`SRP_PVB_PAY`, default 0.5; [`super::pvb::pay`]).
+    /// (`SRP_PVB_PAY`, default 0.35; [`super::pvb::pay`]).
     pub pvb_pay: f64,
     /// What a kill pays before the rates and the match level: srp's
     /// [`pay::SRP_KILL`], or the original's [`pay::KILL`].
@@ -1910,12 +1910,12 @@ struct Shared<'a> {
     /// The weights its score was counted with: the terms', with Research's
     /// own in mode 5 ([`static_info::weights_of`]).
     weights: [f32; EVENTS],
-    /// Reward-table level, capped at seven for PvE. The match's actual
+    /// Reward-table level, capped at [`super::pvb::MAX_REWARD_LEVEL`] for PvE. The match's actual
     /// level and equipment remain unchanged.
     reward_level: u16,
     /// The reward level's multipliers: money, experience, reputation.
     multipliers: (f64, f64, f64),
-    /// Drop-table level, capped at seven for PvE. The match's actual
+    /// Drop-table level, capped at [`super::pvb::MAX_DROP_LEVEL`] for PvE. The match's actual
     /// level and equipment remain unchanged.
     drop_level: u16,
     /// A test bot was in the match, or it is not a normal one
