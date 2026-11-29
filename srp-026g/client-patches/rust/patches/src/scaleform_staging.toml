@@ -1,7 +1,7 @@
 # A Flash texture's staging copy let go once its pixels are in the texture
 # (README "A Flash texture's staging copy").
 name = "scaleform_staging"
-patch = 229
+patch = 253
 
 [[hook]]
 site = "scaleform.texture_unmapped"
