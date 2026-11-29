@@ -443,9 +443,15 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-/// [lip client rest cache] Empties this thread's cache of rests ([`client_rest_at`]).
-pub(crate) fn clear_rests() {
-    REST_CACHE.with_borrow_mut(std::collections::HashMap::clear);
+/// [lip client rest cache] Empties this thread's cache of rests ([`client_rest_at`]) and frees its buffer,
+/// returning how many entries were held. Called when the thread's last match with bots ends (`SearchMemory::drop`).
+pub(crate) fn clear_rests() -> usize {
+    REST_CACHE.with_borrow_mut(|c| std::mem::take(c).len())
+}
+
+#[cfg(test)]
+pub(crate) fn rest_cache_len() -> usize {
+    REST_CACHE.with_borrow(std::collections::HashMap::len)
 }
 
 /// [A388 step 2] What a ground step whose kept controller left the ground does ([`kept_off_ground`]).

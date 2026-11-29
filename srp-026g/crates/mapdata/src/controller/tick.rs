@@ -1598,6 +1598,7 @@ mod tests {
         };
         let (a, b) = (world_of(0.4, 0.9), world_of(0.25, 0.7));
         let (off_a, off_b) = (walks(&a), walks(&b));
+        let _ = sweep_memo::clear_table();
         let _ = sweep_memo::take_counts();
         {
             let _on = sweep_memo::On::new();
@@ -1611,6 +1612,8 @@ mod tests {
         }
         let counts = sweep_memo::take_counts();
         assert!(counts.asked > 0, "{counts:?}");
+        assert!(sweep_memo::held_entries() > 0, "take_counts keeps warm sweeps for concurrent matches on the same thread");
+        assert!(sweep_memo::clear_table() > 0 && sweep_memo::held_entries() == 0, "clear_table drops the table when no match remains");
         assert_eq!(walks(&a), off_a, "off again");
         assert_eq!(sweep_memo::take_counts().asked, 0, "nothing asked with the memo off");
     }

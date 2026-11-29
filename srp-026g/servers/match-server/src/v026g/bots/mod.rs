@@ -1311,8 +1311,6 @@ impl Bots {
         tunings: tuning::TeamTunings,
         trace: Trace,
     ) -> Self {
-        // [lip client rest cache] A new match: this thread's rests of grids since freed are dropped.
-        body::clear_rests();
         let team_state = |tuning: &Tuning| TeamState {
             knowledge: TeamKnowledge::default(),
             mods: Mods::default(),
@@ -3028,7 +3026,7 @@ impl Bots {
             "{}crossing entry searches since the last match end (every match on this server): on kept steps {steps_reused}, steps made {steps_made}",
             nav_log::PREFIX
         ));
-        // [bot CPU] The lip guard forecasts' sweeps remembered (`body::stays_up`; the table emptied here, with the match).
+        // [bot CPU] The lip guard forecasts' sweeps remembered (`body::stays_up`; cleared when the thread's last match with bots ends).
         let memo = mapdata::controller::sweep_memo::take_counts();
         lines.push(format!(
             "{}sweep memo since the last match end (every match on this server): asked {}, remembered {}, generations turned {}, most entries {} ({:.1} MB at {} bytes an entry)",

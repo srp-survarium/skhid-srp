@@ -392,13 +392,28 @@ pub mod sweep_memo {
         TABLE.with(|t| t.borrow().counts)
     }
 
-    /// The counts since the last take; the table is emptied too (a match's memo ends with it).
+    /// The counts since the last take; the table is kept so concurrent matches on the same thread keep warm hits
+    /// (emptied when the thread's last match with bots ends via [`clear_table`]).
     pub fn take_counts() -> Counts {
+        TABLE.with(|t| std::mem::take(&mut t.borrow_mut().counts))
+    }
+
+    /// Drops the thread's remembered sweeps and frees their heap buffers, returning how many entries were held.
+    pub fn clear_table() -> usize {
         TABLE.with(|t| {
             let mut t = t.borrow_mut();
+            let dropped = t.new.len() + t.old.len();
             t.new = Map::default();
             t.old = Map::default();
-            std::mem::take(&mut t.counts)
+            dropped
+        })
+    }
+
+    /// How many sweeps are held in this thread's table.
+    pub fn held_entries() -> usize {
+        TABLE.with(|t| {
+            let t = t.borrow();
+            t.new.len() + t.old.len()
         })
     }
 

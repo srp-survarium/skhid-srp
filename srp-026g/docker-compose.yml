@@ -148,15 +148,17 @@ services:
       - SRP_ANTI_AFK
       # "Player vs Bots" (the lobby's `pvb.rs`; on here, `off` in .env to
       # switch it off; the code's own default is off). Each match against
-      # bots may hold a bots' map of its own in memory (35-150 MB, up to
-      # SRP_PVB_MAX_MATCHES maps): raise SRP26_MEMORY with it.
+      # bots may hold a bots' map of its own in memory (84-145 MB, up to
+      # SRP_PVB_MAX_MATCHES maps): defaults to 1 here so the default 512m
+      # SRP26_MEMORY limit cannot OOM at 2-3 maps; raise SRP26_MEMORY
+      # alongside SRP_PVB_MAX_MATCHES on larger hosts (e.g. 1536m for 5).
       # SRP_PVB_MAX_GEAR: the highest equipment level let in, 15 (every
       # level) when unset; the bots wear the player's tier's equipment
       # (docs/notes/pvb-tiers.md). SRP_PVB_PAY (default 0.25): the share of
       # silver, experience and drop chance such a match gives, and only one
       # played to its own end (time or score) pays at all.
       - SRP_PVB=${SRP_PVB:-on}
-      - SRP_PVB_MAX_MATCHES
+      - SRP_PVB_MAX_MATCHES=${SRP_PVB_MAX_MATCHES:-1}
       - SRP_PVB_PAY
       - SRP_PVB_STALL_S
       # SRP_PVB_RUSHER_KIT: the kit of the rusher bots of the tiers 9-10 and
