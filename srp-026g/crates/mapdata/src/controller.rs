@@ -185,6 +185,228 @@ pub struct Collision {
     faces: Vec<Face>,
     nodes: Vec<Node>,
     sweeps: Sweeps,
+    /// [bot CPU] This world's own number in the process (a new one for every world built, [`next_world_id`]): a remembered
+    /// sweep is one of this world's only ([`sweep_memo`]). Nothing changes a world once built (no method takes it `&mut`).
+    id: u64,
+}
+
+/// [bot CPU] A number no other [`Collision`] of this process holds.
+fn next_world_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// [bot CPU] The walk tick's closest sweeps remembered on this thread ([`tick`]): a sweep asked again with every bit its
+/// callback reads the same, of the same world, answers with the contact it kept before. A world never changes once built,
+/// and a sweep's contacts are a function of the world, the shape and the way; its callback's answer a function of the
+/// contacts and of what the key holds besides. Off unless a [`sweep_memo::On`] is held on the thread (the bots' lip guard
+/// forecasts, whose bodies stand again and again where the last poll's stood); the grid build and the reckoning sweep without it.
+pub mod sweep_memo {
+    use super::Contact;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    /// The entries of one generation. The table keeps two (the one filling and the one before), so at most twice this many.
+    pub const GENERATION: usize = 16_384;
+
+    /// The walk tick's sweep that remembers: each reads a different set of values besides its shape and way.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub(crate) enum Site {
+        /// `air_sweep`: the start, the end, the radius, whether it sweeps along the axis.
+        Air,
+        /// `move_sweep`'s callback: the shape, its end, the main start, the shape's own start, the move's end.
+        Move,
+        /// `down_sweep`: the start, the end, the floor limit, the radius.
+        Down,
+        /// `up_sweep`: the start, the end, the floor limit, the radius.
+        Up,
+        /// The side slide's down sweep: the shape and its end (its callback takes every contact).
+        SlideDown,
+    }
+
+    /// Every bit a sweep's answer reads: its world, its site and the values the site names, as f32 bits in a fixed order.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub(crate) struct Key {
+        world: u64,
+        site: Site,
+        bits: [u32; Key::WORDS],
+    }
+
+    impl Key {
+        /// The words a key holds: up to 23 values (the move sweep's 20: its shape's 8, then 4 points) and the count of them.
+        const WORDS: usize = 24;
+
+        /// A key of `site` in `world` with no values yet ([`Self::f`], [`Self::v3`], [`Self::shape`]).
+        pub(crate) fn of(world: &super::Collision, site: Site) -> Key {
+            Key { world: world.id, site, bits: [0; Key::WORDS] }
+        }
+
+        /// The key with the bits of `x` next.
+        pub(crate) fn f(mut self, x: f32) -> Key {
+            let n = self.bits[Key::WORDS - 1] as usize;
+            // A site holds a fixed list of values: more than a key's words is a site's key made wrong.
+            assert!(n < Key::WORDS - 1, "a sweep key over {} words", Key::WORDS - 1);
+            self.bits[n] = x.to_bits();
+            self.bits[Key::WORDS - 1] = n as u32 + 1;
+            self
+        }
+
+        /// The key with the bits of `p` next (x, y, z).
+        pub(crate) fn v3(self, p: crate::math::Vec3) -> Key {
+            self.f(p.x).f(p.y).f(p.z)
+        }
+
+        /// The key with `shape` next: its kind, then each of its numbers (8 words whatever the kind).
+        pub(crate) fn shape(self, shape: &super::Shape) -> Key {
+            use super::Shape;
+            let kind = |k: u32| f32::from_bits(k);
+            match *shape {
+                Shape::Capsule(c) => self.f(kind(0)).v3(c.low).v3(c.high).f(c.radius),
+                Shape::Cylinder { centre, half, radius, margin } => self.f(kind(1)).v3(centre).f(half).f(radius).f(margin).f(0.0),
+                Shape::Sphere { centre, radius } => self.f(kind(2)).v3(centre).f(radius).f(0.0).f(0.0).f(0.0),
+                Shape::CapsuleAt { centre, radius, half_height } => self.f(kind(3)).v3(centre).f(radius).f(half_height).f(0.0).f(0.0),
+            }
+        }
+    }
+
+    /// A key's hash: each word folded in by a rotate, xor and multiply (the `FxHash` step). A key is whole words of a fixed
+    /// length, so the table needs no keyed hash; equal keys are told apart by `Eq`, never by the hash.
+    #[derive(Default)]
+    struct FoldHasher(u64);
+
+    impl std::hash::Hasher for FoldHasher {
+        fn finish(&self) -> u64 {
+            self.0
+        }
+
+        fn write(&mut self, bytes: &[u8]) {
+            let mut words = bytes.chunks_exact(8);
+            for w in &mut words {
+                self.write_u64(u64::from_le_bytes(w.try_into().expect("8 bytes")));
+            }
+            for b in words.remainder() {
+                self.write_u64(u64::from(*b));
+            }
+        }
+
+        fn write_u8(&mut self, i: u8) {
+            self.write_u64(u64::from(i));
+        }
+
+        fn write_u32(&mut self, i: u32) {
+            self.write_u64(u64::from(i));
+        }
+
+        fn write_u64(&mut self, i: u64) {
+            self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+        }
+
+        fn write_usize(&mut self, i: usize) {
+            self.write_u64(i as u64);
+        }
+    }
+
+    type Map = HashMap<Key, Option<Contact>, std::hash::BuildHasherDefault<FoldHasher>>;
+
+    #[derive(Default)]
+    struct Table {
+        on: u32,
+        new: Map,
+        old: Map,
+        counts: Counts,
+    }
+
+    /// What the memo did since the last [`take_counts`].
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct Counts {
+        /// Sweeps asked while on.
+        pub asked: u64,
+        /// Of them, answered from the table.
+        pub remembered: u64,
+        /// Generations turned over (the older dropped).
+        pub turned: u64,
+        /// The most entries held at once.
+        pub most: u64,
+    }
+
+    thread_local! {
+        static TABLE: RefCell<Table> = RefCell::new(Table::default());
+    }
+
+    /// Holds the memo on for this thread while it lives (nested holds count).
+    pub struct On(());
+
+    impl On {
+        pub fn new() -> On {
+            TABLE.with(|t| t.borrow_mut().on += 1);
+            On(())
+        }
+    }
+
+    impl Default for On {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    impl Drop for On {
+        fn drop(&mut self) {
+            TABLE.with(|t| t.borrow_mut().on -= 1);
+        }
+    }
+
+    /// The answer of the sweep `key` names: remembered, else `sweep`'s (then remembered). Without an [`On`] held, `sweep`'s.
+    pub(crate) fn closest(key: impl FnOnce() -> Key, sweep: impl FnOnce() -> Option<Contact>) -> Option<Contact> {
+        let key = match TABLE.with(|t| t.borrow().on > 0) {
+            true => key(),
+            false => return sweep(),
+        };
+        let found = TABLE.with(|t| {
+            let mut t = t.borrow_mut();
+            t.counts.asked += 1;
+            let found = t.new.get(&key).or_else(|| t.old.get(&key)).copied();
+            if found.is_some() {
+                t.counts.remembered += 1;
+            }
+            found
+        });
+        if let Some(answer) = found {
+            return answer;
+        }
+        let answer = sweep();
+        TABLE.with(|t| {
+            let mut t = t.borrow_mut();
+            if t.new.len() >= GENERATION {
+                t.old = std::mem::take(&mut t.new);
+                t.counts.turned += 1;
+            }
+            t.new.insert(key, answer);
+            let held = (t.new.len() + t.old.len()) as u64;
+            t.counts.most = t.counts.most.max(held);
+        });
+        answer
+    }
+
+    /// The counts since the last take, the table kept.
+    pub fn counts() -> Counts {
+        TABLE.with(|t| t.borrow().counts)
+    }
+
+    /// The counts since the last take; the table is emptied too (a match's memo ends with it).
+    pub fn take_counts() -> Counts {
+        TABLE.with(|t| {
+            let mut t = t.borrow_mut();
+            t.new = Map::default();
+            t.old = Map::default();
+            std::mem::take(&mut t.counts)
+        })
+    }
+
+    /// The heap one entry takes in the table, bytes: its key and answer, and the map's control byte (at the map's 7/8 load,
+    /// up to 8/7 of that).
+    pub fn entry_bytes() -> usize {
+        std::mem::size_of::<Key>() + std::mem::size_of::<Option<Contact>>() + 1
+    }
 }
 
 /// What a sweep is cast against.
@@ -233,10 +455,32 @@ impl Contact {
     ///
     /// By the places, not by the order the port hands the contacts over in.
     pub fn replaces(&self, kept: &Contact) -> bool {
-        self.t < kept.t || (self.t == kept.t && self.wins_tie(kept))
+        self.t < kept.t || (self.t == kept.t && self.place().wins_tie(&kept.place()))
     }
 
-    fn wins_tie(&self, kept: &Contact) -> bool {
+    /// [L36] What of the contact the tie rule of [`Self::replaces`] reads.
+    pub fn place(&self) -> Place {
+        Place { object: self.object, part: self.part, rank: self.rank, child: self.child }
+    }
+}
+
+/// [L36] Where a contact was met, as the tie rule of [`Contact::replaces`] reads it: known before the cast that would make the
+/// contact, so a cast whose contact could not win a tie need not run ([`Bound`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// [`Contact::object`].
+    pub object: Option<SolidId>,
+    /// [`Contact::part`].
+    pub part: Option<u32>,
+    /// [`Contact::rank`].
+    pub rank: Option<u32>,
+    /// [`Contact::child`].
+    pub child: Option<u32>,
+}
+
+impl Place {
+    /// Whether a contact here keeps the place of one at `kept` at an equal fraction ([`Contact::replaces`]).
+    pub fn wins_tie(&self, kept: &Place) -> bool {
         match (self.object, kept.object) {
             (Some(a), Some(b)) if a == b => {}
             _ => return false,
@@ -247,6 +491,53 @@ impl Contact {
             matches!((self.child, kept.child), (Some(r), Some(s)) if r < s)
         }
     }
+}
+
+/// [bot CPU] What a sweep's callback answers each contact with ([`Collision::sweep_each_to_within`]): no later contact past the
+/// fraction `t` matters to it, and at exactly `t`, where it names the contact it keeps there, only one that would take that
+/// one's place ([`Contact::replaces`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bound {
+    t: f32,
+    kept: Option<Place>,
+}
+
+impl Bound {
+    /// Every contact matters.
+    pub const ALL: Bound = Bound { t: 1.0, kept: None };
+
+    /// The callback keeps `kept` as its closest so far: a later contact matters only where it would replace it.
+    pub fn kept(kept: &Contact) -> Bound {
+        Bound { t: kept.t, kept: Some(kept.place()) }
+    }
+
+    /// The fraction past which no contact matters.
+    pub fn t(&self) -> f32 {
+        self.t
+    }
+
+    /// Whether a contact at `place`, not cast yet, may matter. A cast's fraction is 0 or more ([`exe_cast::time_of_impact`]
+    /// refuses a negative lambda), so under a bound at 0 a contact can only tie the kept one, and it matters only where it
+    /// wins that tie. Over 0 the cast must run (its fraction may come under the bound).
+    pub(crate) fn may_matter(&self, place: &Place) -> bool {
+        self.t > 0.0 || self.kept.is_none_or(|kept| place.wins_tie(&kept))
+    }
+}
+
+/// [bot CPU] Casts not run because the callback kept a contact at fraction 0 that their contact could not replace
+/// ([`Bound::may_matter`]): triangles, then primitives. Totals of this process, for the logs: no decision reads them.
+static ZERO_TIE_SKIPS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+/// [bot CPU] The casts skipped under a kept contact at fraction 0 ([`Bound::may_matter`]) since the last take: (triangles,
+/// primitives), every sweep of this process.
+pub fn take_zero_tie_skips() -> (u64, u64) {
+    let n = |i: usize| ZERO_TIE_SKIPS[i].swap(0, std::sync::atomic::Ordering::Relaxed);
+    (n(0), n(1))
+}
+
+/// [bot CPU] Counts one cast skipped ([`take_zero_tie_skips`]).
+fn count_zero_tie_skip(primitive: bool) {
+    ZERO_TIE_SKIPS[usize::from(primitive)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// [L36] How many contacts of the sweeps so far ([`Collision::sweep_each`], every sweep of the walk tick and the build's flights)
@@ -486,12 +777,12 @@ impl Collision {
             let n = faces.len();
             Self::split(&mut faces, 0, n, &mut nodes);
         }
-        Self { faces, nodes, sweeps: Sweeps::Faces(Caster::default()) }
+        Self { faces, nodes, sweeps: Sweeps::Faces(Caster::default()), id: next_world_id() }
     }
 
     /// The same faces, its sweeps against each face by `caster`.
     pub fn with_caster(self, caster: Caster) -> Self {
-        Self { sweeps: Sweeps::Faces(caster), ..self }
+        Self { sweeps: Sweeps::Faces(caster), id: next_world_id(), ..self }
     }
 
     /// The walking body's collision of `map` as the game holds it, for sweeps by the exe's own cast: the game's
@@ -595,22 +886,24 @@ impl Collision {
         self.sweep_closest(shape, Way::To(to), accept)
     }
 
-    /// [bot CPU] [`Self::sweep_each_to`] whose casts give up past a bound: `each` answers each contact with the fraction past
-    /// which no later contact matters to it ([`Solids::sweep_within`]); every contact at or under it is handed on, in order.
-    pub fn sweep_each_to_within(&self, shape: Shape, to: Vec3, each: impl FnMut(Contact) -> f32) {
+    /// [bot CPU] [`Self::sweep_each_to`] whose casts give up past a bound: `each` answers each contact with the [`Bound`] past
+    /// which no later contact matters to it ([`Solids::sweep_within`]); every contact that may matter under it is handed on,
+    /// in order.
+    pub fn sweep_each_to_within(&self, shape: Shape, to: Vec3, each: impl FnMut(Contact) -> Bound) {
         self.sweep_way_within(shape, Way::To(to), each);
     }
 
     /// [bot CPU] The closest accepted contact. A cast past the closest accepted so far gives up there ([`Solids::sweep_within`]):
     /// a contact past it would not replace it ([`Contact::replaces`] needs a fraction at or under the kept one's), so the
-    /// answer is the full sweep's; `accept` is not asked of the contacts past it.
+    /// answer is the full sweep's; `accept` is not asked of the contacts past it. Under a kept contact at 0, a cast whose
+    /// contact could not replace it does not run ([`Bound::may_matter`]), nor is `accept` asked of it.
     fn sweep_closest(&self, shape: Shape, way: Way, mut accept: impl FnMut(&Contact) -> bool) -> Option<Contact> {
         let mut best: Option<Contact> = None;
         self.sweep_way_within(shape, way, |c| {
             if accept(&c) && best.is_none_or(|b| c.replaces(&b)) {
                 best = Some(c);
             }
-            best.map_or(1.0, |b| b.t)
+            best.as_ref().map_or(Bound::ALL, Bound::kept)
         });
         best
     }
@@ -630,13 +923,13 @@ impl Collision {
     fn sweep_way(&self, shape: Shape, way: Way, mut each: impl FnMut(Contact)) {
         self.sweep_way_within(shape, way, |c| {
             each(c);
-            1.0
+            Bound::ALL
         });
     }
 
-    /// [`Self::sweep_way`] with the bound of [`Solids::sweep_within`] (`each` answers the fraction past which no later
+    /// [`Self::sweep_way`] with the bound of [`Solids::sweep_within`] (`each` answers the [`Bound`] past which no later
     /// contact matters to it). Faces are cast whole.
-    fn sweep_way_within(&self, shape: Shape, way: Way, mut each: impl FnMut(Contact) -> f32) {
+    fn sweep_way_within(&self, shape: Shape, way: Way, mut each: impl FnMut(Contact) -> Bound) {
         let by = way.by(shape);
         if let Way::To(to) = way
             && cast_origin(shape) + by != to
@@ -1134,5 +1427,139 @@ mod tests {
         assert_eq!(segment_triangle(Vec3::new(0.2, -1.0, 0.2), Vec3::new(0.2, 1.0, 0.2), &v).0, 0.0);
         assert!((segment_triangle(Vec3::new(0.2, 0.5, 0.2), Vec3::new(0.2, 2.0, 0.2), &v).0 - 0.5).abs() < 1e-6);
         assert!((segment_triangle(Vec3::new(0.5, -1.0, -0.3), Vec3::new(0.5, 1.0, -0.3), &v).0 - 0.3).abs() < 1e-6);
+    }
+}
+
+/// [bot CPU] Sweeps recorded on a real map by the controller before [`Bound::may_matter`] and the mesh's last-offered-first
+/// order (cast-record-patch-v1.py: each sweep of the walk tick's closest kind and its down sweep that took 0.5 ms or more, with the
+/// FULL sweep's contacts, the callback's verdict on each, and the answer), cast again here: the same contacts to the bit, and
+/// the same answer. `SRP_CAST_RECORDS` the file, `SRP_CAST_MAP` its map's `.mapdata`.
+#[cfg(test)]
+mod recorded_casts {
+    use super::*;
+
+    fn bits(s: &str) -> f32 {
+        f32::from_bits(u32::from_str_radix(s, 16).expect("hex bits"))
+    }
+
+    fn opt(s: &str) -> Option<u32> {
+        (s != "-").then(|| s.parse().expect("a number or -"))
+    }
+
+    fn vec3(t: &[&str]) -> Vec3 {
+        Vec3::new(bits(t[0]), bits(t[1]), bits(t[2]))
+    }
+
+    /// A contact's recorded fields: fraction, point, normal (bits), object, part, rank, child.
+    type Key = (u32, [u32; 3], [u32; 3], Option<u32>, Option<u32>, Option<u32>, Option<u32>);
+
+    fn key_of(c: &Contact) -> Key {
+        (c.t.to_bits(), c.point.to_array().map(f32::to_bits), c.normal.to_array().map(f32::to_bits), c.object.map(|s| s.0), c.part, c.rank, c.child)
+    }
+
+    fn parse_key(t: &[&str]) -> Key {
+        let v = |i: usize| [0, 1, 2].map(|k| u32::from_str_radix(t[i + k], 16).expect("hex bits"));
+        (u32::from_str_radix(t[0], 16).expect("hex bits"), v(1), v(4), opt(t[7]), opt(t[8]), opt(t[9]), opt(t[10]))
+    }
+
+    fn parse_shape(t: &[&str]) -> Shape {
+        match t[0] {
+            "cap" => Shape::Capsule(Capsule { low: vec3(&t[1..]), high: vec3(&t[4..]), radius: bits(t[7]) }),
+            "cyl" => Shape::Cylinder { centre: vec3(&t[1..]), half: bits(t[4]), radius: bits(t[5]), margin: bits(t[6]) },
+            "sph" => Shape::Sphere { centre: vec3(&t[1..]), radius: bits(t[4]) },
+            "capat" => Shape::CapsuleAt { centre: vec3(&t[1..]), radius: bits(t[4]), half_height: bits(t[5]) },
+            other => panic!("shape {other}"),
+        }
+    }
+
+    #[test]
+    #[ignore = "needs SRP_CAST_RECORDS and SRP_CAST_MAP"]
+    fn recorded_sweeps_keep_their_contacts_and_answers() {
+        let (Some(records), Some(map)) = (std::env::var_os("SRP_CAST_RECORDS"), std::env::var_os("SRP_CAST_MAP")) else {
+            return;
+        };
+        let map = crate::MapData::read(std::path::Path::new(&map)).expect("the map");
+        let world = Collision::build_exe(&map).expect("a map of the game's shapes");
+        let text = std::fs::read_to_string(records).expect("the records");
+        let _ = take_zero_tie_skips();
+        let (mut sweeps, mut contacts, mut at_zero, mut old_us, mut new_us) = (0usize, 0usize, 0usize, 0u128, 0u128);
+        let mut full_us = 0u128;
+        for line in text.lines() {
+            let parts: Vec<&str> = line.split(" | ").collect();
+            assert_eq!(parts.len(), 5, "a record of 5 parts: {}", &line[..line.len().min(120)]);
+            let head: Vec<&str> = parts[0].split(' ').collect();
+            let shape = parse_shape(&parts[1].split(' ').collect::<Vec<_>>());
+            let way: Vec<&str> = parts[2].split(' ').collect();
+            let way = match way[0] {
+                "by" => Way::By(vec3(&way[1..])),
+                "to" => Way::To(vec3(&way[1..])),
+                other => panic!("way {other}"),
+            };
+            let mut full: Vec<&str> = parts[3].split(" ; ").collect();
+            let n: usize = full.remove(0).parse().expect("the count");
+            assert_eq!(full.len(), n);
+            let verdicts: Vec<(Key, bool)> = full
+                .iter()
+                .map(|c| {
+                    let t: Vec<&str> = c.split(' ').collect();
+                    (parse_key(&t), t[11] == "1")
+                })
+                .collect();
+            let answer = (parts[4] != "none").then(|| parse_key(&parts[4].split(' ').collect::<Vec<_>>()));
+            // The full sweep's contacts, as a set: the casts' results are the old ones.
+            let mut now: Vec<Key> = Vec::new();
+            let full_started = std::time::Instant::now();
+            world.sweep_way(shape, way, |c| now.push(key_of(&c)));
+            full_us += full_started.elapsed().as_micros();
+            let mut was: Vec<Key> = verdicts.iter().map(|(k, _)| *k).collect();
+            now.sort_unstable();
+            was.sort_unstable();
+            assert_eq!(now, was, "the full sweep's contacts: {}", &line[..line.len().min(160)]);
+            let by_key: std::collections::HashMap<Key, bool> = verdicts.iter().copied().collect();
+            assert_eq!(by_key.len(), n, "two recorded contacts of one key");
+            let verdict = |c: &Contact| {
+                let k = key_of(c);
+                *by_key.get(&k).unwrap_or_else(|| panic!("a contact the full sweep did not make: {k:?}"))
+            };
+            let started = std::time::Instant::now();
+            let got = match head[0] {
+                "closest" => world.sweep_closest(shape, way, verdict),
+                "down" => {
+                    // The down sweep's way of keeping (tick.rs `down_sweep`).
+                    let mut hits: Vec<Contact> = Vec::new();
+                    let mut best: Option<Contact> = None;
+                    world.sweep_way_within(shape, way, |c| {
+                        if verdict(&c) && best.is_none_or(|b| c.replaces(&b)) {
+                            best = Some(c);
+                        }
+                        hits.push(c);
+                        best.as_ref().map_or(Bound::ALL, Bound::kept)
+                    });
+                    hits.sort_by(|a, b| a.t.total_cmp(&b.t));
+                    let mut kept: Option<Contact> = None;
+                    for c in hits {
+                        match kept {
+                            Some(k) if c.t > k.t => break,
+                            _ if !verdict(&c) => {}
+                            Some(k) if !c.replaces(&k) => {}
+                            _ => kept = Some(c),
+                        }
+                    }
+                    kept
+                }
+                other => panic!("kind {other}"),
+            };
+            new_us += started.elapsed().as_micros();
+            old_us += head[1].parse::<u128>().expect("the old us");
+            assert_eq!(got.as_ref().map(key_of), answer, "the answer: {}", &line[..line.len().min(160)]);
+            sweeps += 1;
+            contacts += n;
+            at_zero += usize::from(answer.is_some_and(|a| a.0 == 0));
+        }
+        let (tri, prim) = take_zero_tie_skips();
+        eprintln!(
+            "recorded sweeps {sweeps}: answers and full contacts equal; {contacts} contacts, {at_zero} answers at 0; casts skipped: triangles {tri}, primitives {prim}; recorded {old_us} us (the old sweep in its match), now {new_us} us, the full unbounded sweep here {full_us} us"
+        );
+        assert!(sweeps > 0, "no records");
     }
 }
