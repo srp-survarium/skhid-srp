@@ -1,6 +1,7 @@
 package survarium.rooms
 {
     import flash.external.ExternalInterface;
+    import survarium.constants.RoomKind;
 
     // The rooms' wire (srp's own; lobby.md 2.16.3, contract S1). A request
     // is the game's ranking request (`request_players_range`) at a start in
@@ -129,6 +130,33 @@ package survarium.rooms
                 return false;
             var place:Number = Number(rows[0].place);
             return !(place < FIRST || place > LAST);
+        }
+
+        // A list row's `pin` field: RoomKind's own numbers. Any other is a PIN room's (joining
+        // asks for its PIN, as the movie read anything but 0 before).
+        public static function listKind(field:String):int
+        {
+            switch (field)
+            {
+                case String(RoomKind.OPEN):
+                    return RoomKind.OPEN;
+                case String(RoomKind.WITH_BOTS):
+                    return RoomKind.WITH_BOTS;
+                default:
+                    return RoomKind.PRIVATE;
+            }
+        }
+
+        // A room state's kind: its head's `pin` field (0: open, any other a PIN) and a `B` row
+        // (`S1;R`, rows after the head).
+        public static function stateKind(pin:String, rows:Array):int
+        {
+            if (pin == "0")
+                return RoomKind.OPEN;
+            for (var k:int = 1; k < rows.length; k++)
+                if (fields(rows[k])[0] == "B")
+                    return RoomKind.WITH_BOTS;
+            return RoomKind.PRIVATE;
         }
 
         public static function fields(row:Object):Array

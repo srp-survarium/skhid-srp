@@ -514,7 +514,7 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
   10 a side, on one of 16 maps (the day of each level, batteries and Team
   Deathmatch). Its teams are fixed: no late joiner.
-  `MatchSetup::vs_bots` marks it for the match server and the rewards.
+  `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **Every equipment level (the owner's, 2026-10-26).** Any equipment
   level plays (`pvb/max_gear` of `rooms.tsv`, 15; 5 before), and the bots wear kits
   of the player's (`matchmaking::gear_level`; a match of several players:

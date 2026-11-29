@@ -14,6 +14,7 @@ package survarium.rooms
     import flash.ui.Keyboard;
     import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
+    import survarium.constants.RoomKind;
     import survarium.constants.RoomPhase;
     import survarium.player.LocalPlayerProfile;
 
@@ -118,10 +119,10 @@ package survarium.rooms
                 var mine:Boolean = win._room != null && room.key == win._room.key;
                 // A long name cut to its column, as the members' names are.
                 RoomsLook.fitName(look.text(row, "", 10, 10, columnW(0, tw) - 10, 17, mine ? RoomsLook.YELLOW : on ? 0xFFFFFF : RoomsLook.LIGHT),
-                    (room.bots ? "BOT · " : room.pin ? "PIN · " : "") + room.name, "");
+                    (room.kind == RoomKind.WITH_BOTS ? "BOT · " : room.kind == RoomKind.PRIVATE ? "PIN · " : "") + room.name, "");
                 look.text(row, String(room.level), columnX(1, tw), 10, columnW(1, tw), 17, RoomsLook.LIGHT);
                 // A private room has no max level: its cell empty.
-                look.text(row, room.pin ? "" : win.levelText(room.max), columnX(2, tw), 10, columnW(2, tw), 17, RoomsLook.LIGHT);
+                look.text(row, RoomKind.hasPin(room.kind) ? "" : win.levelText(room.max), columnX(2, tw), 10, columnW(2, tw), 17, RoomsLook.LIGHT);
                 var e:Object = win.entry(room.map);
                 // The next map, its weather under it; no card leads alone yet
                 // (a tie, no votes): the start draws one.
@@ -216,14 +217,14 @@ package survarium.rooms
             var e:Object = win.entry(room.map);
             // A private room has no max level (the owner's of 2026-10-26).
             var facts:Array = [[win.say("st_srp_rooms_level"), String(room.level)]];
-            if (!room.pin)
+            if (!RoomKind.hasPin(room.kind))
                 facts.push([win.say("st_srp_rooms_max"), win.levelText(room.max)]);
             facts.push([win.say("st_srp_rooms_players"), room.players + " / " + room.size * 2], [win.say("st_srp_rooms_state"), win.phaseText(room)]);
             // Its members below the facts (the owner's of 2026-10-20, "below
             // state"): the map's render made up to 60 lower when the panel is
             // short for the rows its players need at 18 each (two columns).
             var bottom:Number = look._h - RoomsLook.FOOT_H - 14;
-            var above:Number = 12 + 30 + 48 + facts.length * 26 + (room.pin ? 36 : 0) + 10;
+            var above:Number = 12 + 30 + 48 + facts.length * 26 + (RoomKind.hasPin(room.kind) ? 36 : 0) + 10;
             var need:int = memberRows(room) * 18;
             var picH:int = 150 - int(Math.max(0, Math.min(60, need - (bottom - 52 - 150 - above))));
             if (e != null)
@@ -276,7 +277,7 @@ package survarium.rooms
                     _stateCells["side"] = cell;
                 y += 26;
             }
-            if (room.pin)
+            if (RoomKind.hasPin(room.kind))
             {
                 y += 6;
                 look.text(look._content, win.say("st_srp_rooms_pin"), x + 16, y + 4, 60, 15, RoomsLook.DIM);
@@ -502,7 +503,7 @@ package survarium.rooms
             win._code = RoomCode.NONE;
             win._steps = [];
             var typed:String = _joinPin != null ? _joinPin.text : _pinText;
-            if (room.pin && typed.length != RoomsWire.PIN_DIGITS)
+            if (RoomKind.hasPin(room.kind) && typed.length != RoomsWire.PIN_DIGITS)
             {
                 win.pinRefused();
                 return;
@@ -515,7 +516,7 @@ package survarium.rooms
             var at:int = start + room.key;
             if (preset > 0)
                 at = RoomsWire.PRESET + (preset - 1) * RoomsWire.PRESET_STEP + room.key;
-            if (room.pin)
+            if (RoomKind.hasPin(room.kind))
             {
                 win._steps.push(at);
                 win.ask(RoomsWire.PIN + int(typed), 1);
@@ -540,7 +541,7 @@ package survarium.rooms
         {
             _selKey = int(room.key);
             look._scrollPx = 0;
-            if (room.pin)
+            if (RoomKind.hasPin(room.kind))
             {
                 _pinFor = _selKey;
                 _pinForAt = getTimer();

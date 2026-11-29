@@ -1730,7 +1730,7 @@ fn a_private_rooms_result_says_so_with_its_late_joiner() {
     }
     assert!(bench.until(12_000, |b| b.clients[..place].iter().all(|c| c.closed)));
     let result = bench.results.try_recv().unwrap();
-    assert!(result.private);
+    assert_eq!(result.kind, session::v026g::match_kind::MatchKind::PrivateRoom);
     assert_eq!(result.players.len(), 3);
     assert_eq!(result.players[place].account_id, 100 + place as u32);
 

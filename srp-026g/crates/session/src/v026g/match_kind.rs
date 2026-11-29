@@ -8,47 +8,71 @@ pub enum MatchKind {
     /// public rooms too, which have no PIN) or a clan match. The only kind
     /// a release waits for with `release.sh --end-bot-and-private-matches`.
     Normal,
-    /// Player vs Bots (the lobby's `pvb`): against the server's bots, paid as
-    /// against bots; its result says so (`MatchResult::vs_bots`).
-    VsBots,
-    /// A room with a PIN, made without bots: it pays nothing
-    /// (`MatchResult::private`).
+    /// A room with a PIN, made without bots: it pays nothing.
     PrivateRoom,
-    /// A room with a PIN made with bots (`rooms.md`): paid as against bots
-    /// (the owner's of 2026-11-05: "this should still give bot rewards"),
-    /// as [`MatchKind::VsBots`].
-    PrivateRoomWithBots,
+    /// Against the server's bots, paid as against bots, however it was
+    /// made (the owner's of 2026-11-05 for a room: "this should still give
+    /// bot rewards").
+    WithBots(BotsFrom),
+}
+
+/// Where a match against the server's bots was made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BotsFrom {
+    /// Play's Player vs Bots (the lobby's `pvb`).
+    Play,
+    /// A room with a PIN made with bots (`rooms.md`).
+    Room,
+}
+
+/// What a match pays ([`MatchKind::paid_as`]): all a result needs of its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaidAs {
+    Normal,
+    /// Nothing to anyone in it, and its screen takes no drop card (the
+    /// owner's of 2026-10-20; `docs/notes/rooms.md`).
+    PrivateRoom,
+    /// [`super::rewards::Terms::pvb_pay`] of its silver and experience,
+    /// rewards and drops at a capped level, no quest, daily bonus or rating;
+    /// its screen takes a drop card.
+    WithBots,
 }
 
 impl MatchKind {
-    /// Whether its result is paid as against bots.
-    pub fn vs_bots(self) -> bool {
-        matches!(self, Self::VsBots | Self::PrivateRoomWithBots)
+    pub fn paid_as(self) -> PaidAs {
+        match self {
+            Self::Normal => PaidAs::Normal,
+            Self::PrivateRoom => PaidAs::PrivateRoom,
+            Self::WithBots(_) => PaidAs::WithBots,
+        }
     }
 
-    /// Whether its result pays nothing.
-    pub fn private(self) -> bool {
-        self == Self::PrivateRoom
+    /// Whether it is against the server's bots.
+    pub fn vs_bots(self) -> bool {
+        self.paid_as() == PaidAs::WithBots
     }
 
     /// Whether it is a room's with a PIN, with bots or without: its players'
     /// games may show the collision view (`collision-view.md`; the static
     /// info's private room entry).
     pub fn pin_room(self) -> bool {
-        matches!(self, Self::PrivateRoom | Self::PrivateRoomWithBots)
+        match self {
+            Self::PrivateRoom | Self::WithBots(BotsFrom::Room) => true,
+            Self::Normal | Self::WithBots(BotsFrom::Play) => false,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::MatchKind;
+    use super::{BotsFrom, MatchKind, PaidAs};
 
     #[test]
-    fn paid_and_private_by_kind() {
-        let of = |kind: MatchKind| (kind.vs_bots(), kind.private(), kind.pin_room());
-        assert_eq!(of(MatchKind::Normal), (false, false, false));
-        assert_eq!(of(MatchKind::VsBots), (true, false, false));
-        assert_eq!(of(MatchKind::PrivateRoom), (false, true, true));
-        assert_eq!(of(MatchKind::PrivateRoomWithBots), (true, false, true), "paid as against bots, a PIN room");
+    fn a_match_with_bots_pays_alike_from_play_or_a_room() {
+        let of = |kind: MatchKind| (kind.paid_as(), kind.pin_room());
+        assert_eq!(of(MatchKind::Normal), (PaidAs::Normal, false));
+        assert_eq!(of(MatchKind::PrivateRoom), (PaidAs::PrivateRoom, true));
+        assert_eq!(of(MatchKind::WithBots(BotsFrom::Play)), (PaidAs::WithBots, false));
+        assert_eq!(of(MatchKind::WithBots(BotsFrom::Room)), (PaidAs::WithBots, true));
     }
 }

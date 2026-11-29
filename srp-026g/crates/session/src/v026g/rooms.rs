@@ -58,7 +58,7 @@
 //!   its match plays them as they are ([`Room::arranged`]). It has no max
 //!   level either (the owner's of 2026-10-26: "private room shouldn't have
 //!   max level too"): whoever has its PIN comes in with any equipment, and
-//!   nothing takes a member out of it for its equipment ([`Door::Pin`]).
+//!   nothing takes a member out of it for its equipment ([`Door::Private`]).
 //! - A private room may be made with bots (the owner's of 2026-11-05): its
 //!   pool holds only maps the server's bots play, the room shows no bots,
 //!   and its match fills each team with them up to the size its maker chose
@@ -73,7 +73,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use survarium::v026g::drops::Rng;
-use survarium::v026g::lobby::rooms::rules;
+use survarium::v026g::lobby::rooms::{RoomKind, rules};
 use survarium::v026g::maps::{self, MapId};
 use survarium::v026g::twist::{self, Played};
 
@@ -128,9 +128,11 @@ pub enum Door {
     /// (0: any).
     Open { max_level: u8 },
     /// A private room: whoever gives its PIN, with any equipment (the
-    /// owner's of 2026-10-26: no max level). `bots`: its matches are
-    /// filled with the server's bots ([`Room::bots_for`]).
-    Pin { pin: u16, bots: bool },
+    /// owner's of 2026-10-26: no max level).
+    Private { pin: u16 },
+    /// A private room made with bots: as [`Door::Private`], and its matches
+    /// are filled with the server's bots ([`Room::bots_for`]).
+    WithBots { pin: u16 },
 }
 
 impl Door {
@@ -138,7 +140,7 @@ impl Door {
     pub fn lets_in(self, gear: u8) -> bool {
         match self {
             Door::Open { max_level } => max_level == 0 || gear <= max_level,
-            Door::Pin { .. } => true,
+            Door::Private { .. } | Door::WithBots { .. } => true,
         }
     }
 
@@ -148,15 +150,29 @@ impl Door {
     pub fn max_level(self) -> u8 {
         match self {
             Door::Open { max_level } => max_level,
-            Door::Pin { .. } => 0,
+            Door::Private { .. } | Door::WithBots { .. } => 0,
         }
     }
 
     /// Whether the PIN given last (`given`) opens it: an open room's always.
     fn opens(self, given: Option<u16>) -> bool {
+        self.pin().is_none_or(|pin| given == Some(pin))
+    }
+
+    /// What the movie is told the room is.
+    pub fn kind(self) -> RoomKind {
         match self {
-            Door::Open { .. } => true,
-            Door::Pin { pin, .. } => given == Some(pin),
+            Door::Open { .. } => RoomKind::Open,
+            Door::Private { .. } => RoomKind::Private,
+            Door::WithBots { .. } => RoomKind::WithBots,
+        }
+    }
+
+    /// A private room's PIN, with bots or without; none for an open room.
+    pub fn pin(self) -> Option<u16> {
+        match self {
+            Door::Open { .. } => None,
+            Door::Private { pin } | Door::WithBots { pin } => Some(pin),
         }
     }
 }
@@ -372,9 +388,9 @@ impl Room {
         matches!(self.spec.door, Door::Open { .. })
     }
 
-    /// A private room made with bots ([`Door::Pin`]).
+    /// A private room made with bots ([`Door::WithBots`]).
     pub fn with_bots(&self) -> bool {
-        matches!(self.spec.door, Door::Pin { bots: true, .. })
+        matches!(self.spec.door, Door::WithBots { .. })
     }
 
     /// The server's bots each team of its match takes when `seated` play on
@@ -697,8 +713,8 @@ impl Rooms {
         most_rooms: usize,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Result<u32, Refused> {
-        if let Door::Pin { bots, .. } = spec.door {
-            if bots {
+        match spec.door {
+            Door::WithBots { .. } => {
                 // Its maker's size, one Play vs Bots offers (the owner's of
                 // 2026-11-29: "they cannot choose to play 10vs10"): bots fill
                 // each team to it, a team takes no more.
@@ -706,9 +722,9 @@ impl Rooms {
                     return Err(Refused::Bad);
                 }
                 pool.retain(|id| bot_maps.contains(id));
-            } else {
-                spec.size = PRIVATE_SIZE;
             }
+            Door::Private { .. } => spec.size = PRIVATE_SIZE,
+            Door::Open { .. } => {}
         }
         if pool.is_empty() || spec.size == 0 {
             return Err(Refused::Bad);
@@ -1370,7 +1386,9 @@ impl Rooms {
                 Door::Open { max_level } if map.mode() == maps::GameMode::FreeForAll => {
                     twist::draw(map, max_level, below)
                 }
-                Door::Open { .. } | Door::Pin { .. } => Played::plain(map),
+                Door::Open { .. } | Door::Private { .. } | Door::WithBots { .. } => {
+                    Played::plain(map)
+                }
             })
             .collect()
     }
@@ -1920,10 +1938,7 @@ mod tests {
         Spec {
             size,
             wait: 30,
-            door: pin.map_or(Door::Open { max_level: 0 }, |pin| Door::Pin {
-                pin,
-                bots: false,
-            }),
+            door: pin.map_or(Door::Open { max_level: 0 }, |pin| Door::Private { pin }),
             min_players: 2,
         }
     }
@@ -3491,10 +3506,7 @@ mod tests {
         let now = Instant::now();
         let mut rooms = Rooms::default();
         let with_bots = Spec {
-            door: Door::Pin {
-                pin: 42,
-                bots: true,
-            },
+            door: Door::WithBots { pin: 42 },
             ..spec(10, None)
         };
         let key = rooms
