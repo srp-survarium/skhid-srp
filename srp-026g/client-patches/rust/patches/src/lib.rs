@@ -234,3 +234,5 @@ pub mod model_culling;
 pub mod tank_autostart;
 // patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
 pub mod frame_limit;
+// patch 257: a replay's controls advanced only while they are shown
+pub mod replay_controls;

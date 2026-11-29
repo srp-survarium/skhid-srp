@@ -2669,7 +2669,7 @@ st_item_craft_description_choose_donor	Vyber zdrojový předmět
 st_item_craft_description_choose_item	Vyber předmět k vylepšení.
 st_item_craft_description_no_items	Vyber předmět k vylepšení.
 st_item_craft_donor_slot	Zdrojový předmět
-st_item_craft_fail_label	Šance na zhoršení (−1 bonus)
+st_item_craft_fail_label	Šance na zhoršení (-1 bonus)
 st_item_craft_label	Vylepšit
 st_item_craft_main_slot	Vylepšovaný předmět
 st_item_craft_success_label	Šance na úspěch (+1 bonus)

@@ -128,6 +128,27 @@ impl<'t> GameWorldUi<'t> {
         Some(GameWorldUi { this, thread: PhantomData })
     }
 
+    /// At `update_ui.between_ticks` (update_ui between its 25 Hz ticks: EDI the ui).
+    pub fn at_between_ticks(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
+        // SAFETY: the context is this site's: EDI update_ui's hud, alive
+        // while it runs on the game's thread.
+        let this = unsafe { raw::site::update_ui_between_ticks::ui(ctx) }?;
+        Some(GameWorldUi { this, thread: PhantomData })
+    }
+
+    /// At `update_ui.replay_advance` (its tick at the replay movie's advance: EDI the ui).
+    pub fn at_replay_advance(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
+        // SAFETY: as at_between_ticks.
+        let this = unsafe { raw::site::update_ui_replay_advance::ui(ctx) }?;
+        Some(GameWorldUi { this, thread: PhantomData })
+    }
+
+    /// Whether a replay's controls are shown (+2DDh, show_replay_ui's).
+    pub fn replay_controls_shown(&self) -> bool {
+        // SAFETY: the ui is alive for the hook; a byte of it.
+        unsafe { read(self.this.replay_controls_shown()) != 0 }
+    }
+
     /// The place the hud shows the match of (its state's first byte, which
     /// game_world::tick writes each frame from the network client's player,
     /// +4: the local player, in a replay the one the camera is on, as

@@ -2669,7 +2669,7 @@ st_item_craft_description_choose_donor	Valitse luovuttajaesine
 st_item_craft_description_choose_item	Valitse parannettava esine.
 st_item_craft_description_no_items	Valitse parannettava esine.
 st_item_craft_donor_slot	Luovuttajaesine
-st_item_craft_fail_label	Heikentymisen mahdollisuus (−1 ominaisuus)
+st_item_craft_fail_label	Heikentymisen mahdollisuus (-1 ominaisuus)
 st_item_craft_label	Paranna
 st_item_craft_main_slot	Parannettava esine
 st_item_craft_success_label	Onnistumisen mahdollisuus (+1 ominaisuus)
