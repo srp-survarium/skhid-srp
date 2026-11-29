@@ -73,8 +73,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     consumables used, no autobuy or auto-repair after it. The results screen still opens with
     the match's numbers (winner, rows, scores) and nothing paid. Its map still counts as
     played (feeds nothing now). The lobby knows it when it makes the match (a PIN is the
-    room's for its whole life) and tells the match server (`MatchSetup::private`); the result
-    carries it to the rewards (`rewards::MatchResult::private`), which log once
+    room's for its whole life) and tells the match server (`MatchKind::PrivateRoom`); the result
+    carries it to the rewards (`rewards::MatchResult::paid_as`), which log once
     "Match …: private room, no rewards". Rooms without a PIN, clan matches and Play vs Bots
     pay as before. The site's room rules say so; no in-game text (it needs the lobby movie,
     parked).
@@ -267,7 +267,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     out of it. The create window hides Max level with the other sliders (its value kept for
     the next open room); the room's info line, its list row and the facts beside the list
     show no max level (the server tells 0). On the server a private room's settings have no
-    max level at all (`rooms::Door::Pin`).
+    max level at all (`rooms::Door::Private`).
   - **With bots** (the owner's of 2026-11-05: "private room should receive a with bots
     toggle", "the room doesn't show bots", "when you enter the game, whoever is in which team
     replaces bots"):
@@ -299,9 +299,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots (the owner's of 2026-11-05: "this should still give bot
       rewards"), not as a PIN room: `SRP_PVB_PAY` of silver and experience, rewards at level 7
-      at most, no quest, daily bonus or rating (`MatchSetup::vs_bots`). No kill caps, as against
-      bots. With more than one player, the match server's stall rule of Play vs Bots (its one
-      player uploads no world) does not apply: the others upload.
+      at most, no quest, daily bonus or rating (`MatchKind::WithBots`, as Play vs Bots); its
+      results screen takes a drop card (`drop_cards.md`). No kill caps, as against bots. With
+      more than one player, the match server's stall rule of Play vs Bots (its one player
+      uploads no world) does not apply: the others upload.
     - Its settings are not kept for the next create window (its pool is the bots' maps only).
   - Open rooms and Play keep their size, players to start, max level and countdown.
 - **The chosen room beside the list** (the owner's of 2026-10-29: it flipped between two layouts):

@@ -2035,3 +2035,7 @@ vostok::render::shadow_target	texture	0x1C	ptr<vostok::render::res_texture>	a ca
 vostok::render::shadow_target	view	0x18	u32	its depth-stencil view (the clear 0x1736F1, the static draw's binding 0x17389D)
 vostok::render::shadow_loop_frame	stage	0x20	ptr<vostok::render::stage_shadow_direct>	stage_shadow_direct::execute's [esp+20h] in its cascade loops (0x17351F, 0x1736AF, 0x173A6D): the stage
 vostok::render::shadow_loop_frame	scroll	0x34	f32	in the scroll's loop, the cascade's scroll this frame, 3 f32 (0x1735BA..0x1735C6: the last kept origin less this frame's, the copy's constant)
+survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by EBP: the minimal speed ratio (0x2F0980 on the player +190h, stored at 0x2DBB89 over the player argument)
+survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
+survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
+survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)

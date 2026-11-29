@@ -954,8 +954,8 @@ Power	Snaga	artefact
 Next activation	Sljedeća aktivacija
 Regeneration limit	Granica regeneracije
 Missing health restored	Vraćeno izgubljeno zdravlje
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Svaka aktivacija ostavlja artefaktu 80% snage: 100 → 80 → 64 → 51%… Nikad se ne istroši, a snaga ostaje uz tu kopiju dok ne dobiješ novu.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Svaki redak: nakon toliko aktivacija — pasiv sada i sljedeća aktivacija. Slabe samo kopije koje tipka aktivira.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Svaka aktivacija ostavlja artefaktu 80% snage: 100 → 80 → 64 → 51%…, a 90% dok njegov nositelj ima {booster} u džepu: 100 → 90 → 81 → 73%… Nikad se ne istroši, a aktivacije ostaju uz tu kopiju dok ne dobiješ novu.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Svaki redak: nakon toliko aktivacija po 80% — pasiv sada i sljedeća aktivacija. Slabe samo kopije koje tipka aktivira.
 It still cures injuries on every activation.	I dalje liječi ozljede pri svakoj aktivaciji.
 Its skills work at its power: {skills}.	Njegove vještine djeluju njegovom snagom: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Granica regeneracije dodaje se vlastitoj granici svakog dijela tijela, nikad preko punog.
