@@ -6901,6 +6901,12 @@ va	name	location	role	basis
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	ESI	shadow stage receiver	observed
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	ECX	shadow stage receiver	observed
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	EAX	cascade index	observed
+0x002bd2f0	Scaleform::Render::D3D1x::MappedTexture::Map	ECX	the mapped texture (vtable 0xA0E2AC, slot +4)	observed
+0x002bd2f0	Scaleform::Render::D3D1x::MappedTexture::Map	entry ESP+4	the texture	observed
+0x002bd720	Scaleform::Render::D3D1x::MappedTexture::Unmap	ECX	the mapped texture (vtable slot +0Ch)	observed
+0x002bd720	Scaleform::Render::D3D1x::MappedTexture::Unmap	entry ESP+4	copy the staging textures into the texture (bool)	observed
+0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	ECX	the texture (vtable 0xA0E33C, slot +2Ch)	observed
+0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	entry ESP+4	also the staging textures (bool; ~Texture passes 1)	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	ESI	the table: the player +15Ch (desired / default) or +190h (minimal / default)	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	EDX	the direction: byte table 0x2F0A34 to 0 (none: 1.0), 1 forward, 2 sideways, 3 back (6, 7, 12, 13, 48, 49 forward; 18, 19, 42, 43 sideways; 24, 25, 30, 31, 36, 37 back)	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	AL	aimed: the *_aim_* states	observed

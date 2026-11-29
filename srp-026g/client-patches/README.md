@@ -201,6 +201,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
 | `rust/patches/src/sun_shadow_cut.rs`, `src/sun_shadow_cut.toml`, `src/vostok/sun_cascades.rs`, `check_sun_shadow_cut_026g.py` | Patch 222: after a camera cut (the eye over 2 m from the frame before's: a respawn, the death camera, a spectator's switch) the sun's cached cascades are drawn again whole (`../docs/notes/renderer-026g.md` 4.5; School (v0.69)'s terrain_06 sunlit after a jump from the gym): a lohook after stage_shadow_direct::execute placed the cascades (`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own cache reset for that frame (+2Ch 1, its count +2Dh 101); rendering only; its check runs the step frame after frame in both exes (Unicorn; `tools/check sun-shadow-cut`) |
+| `rust/patches/src/scaleform_staging.rs`, `src/scaleform_staging.toml`, `src/vostok/scaleform_staging.rs` | Patch 253: a Flash texture's staging copy is let go once MappedTexture::Unmap (0x2BD720) has copied it into the texture (`scaleform.texture_unmapped` 0x2BD82B); MappedTexture::Map makes it again the next time (its slot 0), as it does the first time. The copies held system memory for every image the Flash UI uploads |
 | `rust/patches/src/effect_ready.rs`, `src/effect_ready.toml`, `src/vostok/material_effects.rs` | Patch 233: material_effects_instance_cook::on_effect_ready (0x1363C0) gives back the second array query_effects made for it (the variant masks, 0x136175), which it never freed: a lohook at its exit's join (`material_effects.effect_ready_end` 0x136F7C) frees it to the render's allocator as the game frees the first; about 30 000 blocks a match no longer kept in the render arena |
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
@@ -7337,6 +7338,30 @@ centimetres a frame; the cost is one frame's static casters drawn again after a 
 Rendering only: nothing a match computes. Checked with `check_sun_shadow_cut_026g.py` (Unicorn;
 `tools/check sun-shadow-cut`) and with captures: the gym's jump and the back-and-forth keep
 terrain_06 shaded with it, sunlit without it. Not run in a game.
+
+## A Flash texture's staging copy (patch 253, unreleased)
+
+Scaleform's D3D1x renderer writes an image's pixels into its texture through a staging texture
+(usage STAGING, CPU write): `MappedTexture::Map` (0x2BD2F0) makes one for each of the texture's
+hardware textures the first time it is mapped (0x2BD4D3..0x2BD51D: CreateTexture2D when the
+record's +10h is 0) and `MappedTexture::Unmap` (0x2BD720) unmaps it and copies the whole of it into
+the texture (CopySubresourceRegion, no box). The staging texture stays in the record until the
+texture is destroyed (`Texture::ReleaseHWTextures` 0x2BCD70). Every image the Flash UI uploads this
+way, which is every image that needs a conversion on its way in (the embedded bitmaps of the lobby
+and the match movies, the icons the lobby slices from its sprite sheets), keeps a second copy of its
+pixels in memory the CPU maps: in a 32-bit process, its address space.
+
+Patch 253 hooks Unmap past its copies (`scaleform.texture_unmapped` 0x2BD82B, `mov eax,[esi+4]` /
+`mov [eax+2Ch],edi`, replayed) and releases the staging textures of a texture the CPU never writes
+again: one whose ImageUse (+26h; the values are the 0.21d PDB's) has none of Update (10h),
+PartialUpdate (20h), MapSimThread (40h) and MapRenderThread (80h). Such a texture is mapped once,
+for its upload; were it mapped again, Map makes the staging texture again as it did the first time.
+It also releases them for a texture with MapRenderThread and RenderTarget (480h: most of the
+lobby's images, written on the render thread), since Map copies such a texture
+into its staging texture before every write (0x2BD52A..0x2BD5A0, CopyResource) once it has found the
+device's feature level 10.0 or higher (its answer at 0xADD3C7, worked out once, 0x2260B03 set). Any
+other texture that is written again (the glyph cache's, Update; a drawable image's) keeps its copy,
+since a later partial write is copied back whole. Nothing drawn changes.
 
 ## The material effects cook's second array (patch 233, unreleased)
 

@@ -139,6 +139,7 @@ pub mod weapon_camo;
 pub mod key_remap;
 pub mod deserialize_guards;
 pub mod effect_presenters;
+pub mod scaleform_staging;
 pub mod effect_ready;
 pub mod particle_room;
 
