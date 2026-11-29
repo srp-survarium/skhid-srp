@@ -5301,6 +5301,7 @@ va	name	location	role	basis
 0x00339630	survarium::bullet_manager::explode	entry ESP+4	the bullet manager (game_world_core +18F58h; +98h its physics world)	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+8	the blast's centre (float3*: a grenade's transform +30h, a trap's +1D0h)	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+12	the hit initiator (the thrower's +324h)	observed
+0x00339630	survarium::bullet_manager::explode	at 0x339853	each bone's hit (vtable+24h, base_player::hit 0x2D9A60): the damage, then the piercing fld1, 1.0 (hit_info +38h, which hit_body_part 0x2E5099 hands hit_by_type as P): a blast passes every armour of 1 or less (D x (1 - clamp(A - 1, 0, 1)))	observed
 0x003393f0		EAX	the ray (float3*): from the blast to the point it reaches for, its length the trace's	observed
 0x003393f0		entry ESP+4	the bullet manager (+98h the physics world it traces, +94h the materials)	observed
 0x003393f0		entry ESP+8	the blast's centre (float3*), where the trace starts	observed
@@ -6912,10 +6913,10 @@ va	name	location	role	basis
 0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	ECX	the texture (vtable 0xA0E33C, slot +2Ch)	observed
 0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	entry ESP+4	also the staging textures (bool; ~Texture passes 1)	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	ESI	the table: the player +15Ch (desired / default) or +190h (minimal / default)	observed
-0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	EDX	the direction: byte table 0x2F0A34 to 0 (none: 1.0), 1 forward, 2 sideways, 3 back (6, 7, 12, 13, 48, 49 forward; 18, 19, 42, 43 sideways; 24, 25, 30, 31, 36, 37 back)	observed
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	EDX	the direction: byte table 0x2F0A34 to 0 (none: 1.0), 1 forward, 2 sideways, 3 back (6, 7, 12, 13, 48, 49 forward; 18, 19, 42, 43 sideways; 24, 25, 30, 31, 36, 37 back; the jump table 0x2F0A20: 0x2F09A9, 0x2F09B2, 0x2F09D5, 0x2F09F9; any other direction 4, a null fifth entry)	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	AL	aimed: the *_aim_* states	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	entry ESP+4	the posture: 0 standing, else crouched	observed
-0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	entry ESP+8	the mode: 3 the sprint, whatever the posture (caller cleans)	observed
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	entry ESP+8	the mode: 3 the sprint, whatever the posture and the direction (EDX not read: sprint_fwd is the one sprint state, none goes back or sideways; caller cleans)	observed
 0x002f0b00	survarium::player_movement_speeds::load [descriptive]	EAX	the player config's movement_speed table (0x2D6629, from 0xA104A4)	observed
 0x002f0b00	survarium::player_movement_speeds::load [descriptive]	entry ESP+4	the out table (returned in EAX; copied to the player's +15Ch, 0x27 dwords)	observed
 0x002dbb50	survarium::base_player::movement_speed	EAX	the direction, passed to 0x2F0980 as EDX (EDI until 0x2DBBC2; patch 228's movement.ratios reads it)	observed

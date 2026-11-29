@@ -3738,6 +3738,7 @@ st_srp_artefact_points	 pont
 st_srp_artefact_wear	Artefaktum kopása aktiválásonként
 st_srp_attach_unfit	Nem illik a fegyver csőszájeszközéhez vagy markolatához.
 st_srp_attachments	Szerelékek
+st_srp_backpedal_speed	Hátrálás sebessége
 st_srp_ban_reason_account_trading	Fiók eladása vagy eladásának kísérlete.
 st_srp_ban_reason_administration	Az adminisztrátorok döntése.
 st_srp_ban_reason_advertising	Reklámozás.
@@ -3752,6 +3753,7 @@ st_srp_ban_reason_politics	Politikai vita.
 st_srp_ban_reason_racism	Rasszizmus vagy nácizmus.
 st_srp_ban_reason_teamkilling	Csapattársak megölése.
 st_srp_ban_reason_threats	Valós életbeli fenyegetés.
+st_srp_blast_protection	Robbanássebzés
 st_srp_crosshair_dynamic	Dinamikus célkereszt
 st_srp_crosshair_hidden	Rejtett célkereszt
 st_srp_crosshair_static	Statikus célkereszt

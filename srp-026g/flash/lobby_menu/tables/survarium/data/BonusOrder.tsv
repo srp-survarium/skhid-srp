@@ -16,11 +16,13 @@ lines	106	Weight limit
 lines	105	Movement speed
 lines	180	Movement while aiming
 lines	181	Crouch-walk speed
+lines	182	Backpedal speed
 lines	184	Quiet steps
 lines	116	Energy costs
 lines	104	Stamina regeneration
 lines	103	Regeneration
 lines	179	Slow from bullets
+lines	183	Explosion damage
 lines	101	Dispersion off the hip
 lines	102	Aiming speed
 lines	114	Reload speed
