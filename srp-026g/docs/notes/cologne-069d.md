@@ -270,14 +270,14 @@ room below (it becomes better if you go to it)" (pos -38.316 31.979 47.848, yaw 
   `eye_adaptation_time_light` 0.2 s and `_darkness` 1 s. Out of a room into a view ten times
   brighter the port is still 1.49 times too bright after 1 s and 1.14 after 2 s (0.69d 1.06, 1.00);
   into a room ten times darker it is at 0.23 of the room's exposure after 1 s and 0.45 after 2 s
-  (0.69d 0.67, 0.88). Fixed by rule for every 0.69d exposure profile in three-maps-021-lighting@24
-  (resource-porter #134), with the exposure following `1 / Lc` as 0.69d's (the native power showed
+  (0.69d 0.67, 0.88). Fixed by rule for every 0.69d exposure profile in three-maps-021-lighting@26
+  (resource-porter #136), with the exposure following `1 / Lc` as 0.69d's (the native power showed
   15 % more light at the range's floor). Test pack (not listed):
-  `private/content-packs/three-maps-021-lighting-24-adaptation`.
+  `private/content-packs/three-maps-021-lighting-26-adaptation`.
 - **0.69d's metering floor** follows its exposure (0.01 of the pre-exposed frame); the port's is
   fixed at the longest exposure's, 64 times lower on Cologne, so views with deep shade were metered
-  darker (1.4 times brighter out of that room). Converted as @25 (resource-porter #135, test pack
-  `three-maps-021-lighting-25-floor`) but held: the port's shade is darker than 0.69d's, which the
+  darker (1.4 times brighter out of that room). Converted as @27 (resource-porter #137, test pack
+  `three-maps-021-lighting-27-floor`) but held: the port's shade is darker than 0.69d's, which the
   unfloored metering partly hid; with the floor the 57 kept poses go from a mean grey of 67.6 to 67.0
   (0.69d 76.9).
 - **The outdoor shade** (the "Still differs" above): over 57 kept poses the brightest twentieth
