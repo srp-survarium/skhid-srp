@@ -13,6 +13,8 @@ va	name	location	role	basis
 0x000148b0	on_mounted_user_data	entry ESP+8	pointer to the result mount_ptr	observed
 0x0001b7b0	vostok::timing::timer::elapsed_ticks	ESI	the timer, 14h bytes: +0 a 64-bit base added, +8 its start (a QueryPerformanceCounter), +10h an f32 scale (process_compression writes 1.0 at 0x12EC73: [esp+60h])	observed
 0x0001c410	vostok::memory::mt_free	entry ESP+4	the memory (0: nothing); freed by 0x106FC0 unless [1F1D61Bh] is set, untracked (0xFD500) when [[1F1D308h]+10h]	observed
+0x0001c450	vostok::engine::scaleform_log_output	entry ESP+4	the kind (its low byte): 2 an error, 3 a warning (the GFx log 0x2AE640: message id & F0000h 20000h, 30000h), else 1, not written	observed
+0x0001c450	vostok::engine::scaleform_log_output	entry ESP+8	the message, a C string (the GFx log's vsnprintf of 1000h on its stack); Scaleform's missing glyph "Missing \"%s\" glyph '%c' (0x%x) in \"%s\".\nFont has %u glyphs, ranges %s.\nSearch log: \n%s" (0x8C65C8, from 0x61B99D)	observed
 0x0001c6a0	vostok::memory::mt_allocate	ESI	the size	observed
 0x0001c6a0	vostok::memory::mt_allocate	entry ESP+4	the allocator object (0xA8001C, make_save_descriptor 0x109EF1): its +10h byte turns tracking (0xFD430) on	observed
 0x0001ef10	vostok::render::one_way_render_channel::one_way_render_channel	ESI	channel receiver	observed
@@ -4027,6 +4029,9 @@ va	name	location	role	basis
 0x003d0a20	vostok::render::res_texture::desc_update	ESI	res_texture receiver	inferred
 0x003d0b40	vostok::render::res_texture::width	EAX	res_texture receiver	inferred
 0x003d0b60	vostok::render::res_texture::height	EAX	res_texture receiver	inferred
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	ESI	the hardware resource (ID3D11Resource::GetType through [esi]+1Ch at 0x3D0BA7, ID3D11Texture2D::GetDesc +28h at 0x3D0BC3); set_hw_texture passes its new resource (mov esi,ebp 0x3D0E2A)	observed
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	stack+4	a byte given to 0x3D0A80 in DL with the texture format in EAX (0x3D0C3A): the view format's pick	observed
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	stack+8	a byte: nonzero makes no view, EAX 0 (0x3D0C85)	observed
 0x003d0d70	vostok::render::res_texture::set_hw_texture	EAX	res_texture receiver	inferred
 0x003d0d70	vostok::render::res_texture::set_hw_texture	stack+4	new COM hardware resource	inferred
 0x003d0f80	vostok::render::res_texture::map2D	ESI	res_texture receiver	inferred
@@ -6898,6 +6903,12 @@ va	name	location	role	basis
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	ESI	shadow stage receiver	observed
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	ECX	shadow stage receiver	observed
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	EAX	cascade index	observed
+0x002bd2f0	Scaleform::Render::D3D1x::MappedTexture::Map	ECX	the mapped texture (vtable 0xA0E2AC, slot +4)	observed
+0x002bd2f0	Scaleform::Render::D3D1x::MappedTexture::Map	entry ESP+4	the texture	observed
+0x002bd720	Scaleform::Render::D3D1x::MappedTexture::Unmap	ECX	the mapped texture (vtable slot +0Ch)	observed
+0x002bd720	Scaleform::Render::D3D1x::MappedTexture::Unmap	entry ESP+4	copy the staging textures into the texture (bool)	observed
+0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	ECX	the texture (vtable 0xA0E33C, slot +2Ch)	observed
+0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	entry ESP+4	also the staging textures (bool; ~Texture passes 1)	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	ESI	the table: the player +15Ch (desired / default) or +190h (minimal / default)	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	EDX	the direction: byte table 0x2F0A34 to 0 (none: 1.0), 1 forward, 2 sideways, 3 back (6, 7, 12, 13, 48, 49 forward; 18, 19, 42, 43 sideways; 24, 25, 30, 31, 36, 37 back)	observed
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	AL	aimed: the *_aim_* states	observed
@@ -6908,6 +6919,23 @@ va	name	location	role	basis
 0x002dbb50	survarium::base_player::movement_speed	EAX	the direction, passed to 0x2F0980 as EDX (EDI until 0x2DBBC2; patch 228's movement.ratios reads it)	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+8	the posture (0x2F0980's first argument): 0 standing, else crouched	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+0Ch	the mode (0x2F0980's second): 3 the sprint; its slot takes the desired ratio at 0x2DBB9A	observed
+0x000f1fd0	vostok::math::aabb::modify	EAX	the box, min then max (6 floats), read and written (select_lod 0x16EF55)	observed
+0x000f1fd0	vostok::math::aabb::modify	ECX	the 4x4 transform (rows i, j, k, c; c at +30h)	observed
+0x000f2bc0	vostok::math::cuboid::test_inexact	EAX	the cuboid: 6 aabb_planes of 14h bytes	observed
+0x000f2bc0	vostok::math::cuboid::test_inexact	entry ESP+4	the box as 6 floats	observed
+0x001073b0	vostok::math::aabb_plane::test	ECX	the plane: normal xyz, d, then at +10h the corner bits: the low 3 pick (through the index triples at 0x9CC880) the corner farthest along the normal, behind the plane: outside; the next 3 the nearest corner, behind: intersect	observed
+0x001073b0	vostok::math::aabb_plane::test	EAX	the box as 6 floats (min xyz, max xyz)	observed
+0x001072e0	vostok::math::aabb_plane::normalize [descriptive]	ECX	the plane (read and written; frustum::frustum 0xEFA92 for each of its six)	observed
+0x0033eaa0	survarium::armor::armor	entry ESP+4	the piece being made (create_from_config's allocation, 0x31F795)	observed
+0x0033eaa0	survarium::armor::armor	entry ESP+8	its cooked config's root (the query's +108h, 0x31F78E): inventory_item's 68 floats and the hit params	observed
+0x0033efe0	survarium::armor::~armor	ECX	the piece (0x33EFC3)	observed
+0x0033f690	survarium::booster::booster	EDI	the booster being made (create_from_config's allocation, 0x31F863)	observed
+0x0033f690	survarium::booster::booster	EAX	its cooked config's root (0x31F86C), pushed to inventory_item 0x2FFB80	observed
+0x0033f850	survarium::booster::~booster	ECX	the booster (0x33F833)	observed
+0x0033f990	survarium::booster::add_modifiers	EDI	the booster (its slots 0x33F960 and 0x33F970)	observed
+0x0033f3a0	survarium::armor::add_modifiers	EDI	the piece (its slots 0x33F370 and 0x33F380)	observed
+0x002f7bb0	survarium::profile_kit_record::profile_kit_record	ECX	the record (the array constructor 0x11100 from player_profile's 0x2F7C52)	observed
+0x00284ea0	survarium::player_profile::copy_kit	EAX	the destination record: its 68 lists emptied (0x284ED0..0x284EF2), then its floats copied	observed
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	ECX	the tree (its vtable set back to 0x9DE254, its nodes freed from +4)	observed
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	entry ESP+4	flags: bit 0 frees the object (render::scene's destructor passes 0, 0x14FB38)	observed
 0x00039e30	vostok::collision::loose_oct_tree::insert	ECX	the tree (vtable slot 0)	observed
@@ -6938,3 +6966,12 @@ va	name	location	role	basis
 0x000eea10	vostok::math::mul4x4	entry ESP+4	the out matrix, apart from both (push eax, set_w 0x149D63)	observed
 0x000ee040	vostok::math::float4x4::try_invert	EAX	the source matrix, inverted (mov esi,eax, 0xEE044)	observed
 0x000ee040	vostok::math::float4x4::try_invert	entry ESP+4	the result matrix, this (mov edi,[esp+78h] / rep movs, 0xEE348)	observed
+0x002fe7f0	survarium::inventory::quick_slot_to_inventory_slot	at 0x2FE800..0x2FE8A4	the walk (docs/notes/quick-slots.md): the 13 slots of the table 0x925FD8 (13..18, 3, 0, 1, 2, 4, 5, 6) count when they hold an item whose kind +24Ch is set and whose vtable +58h is false (no artefact); then every artefact container of the range [+168h], count byte [+16Ch], empty or holding an item with +24Ch set; the n-th of them is the slot. So the pockets that hold an item, the worn oxygen tank (back slot 3), then the containers	observed
+0x002ffb80	survarium::inventory_item::inventory_item	entry ESP+8	the kind (+24Ch) 0 also for armour (armor::armor 0x33EAB5, a backpack among it) and a booster (booster::booster 0x33F69C): neither takes a quick key (quick_slot_to_inventory_slot)	observed
+0x0023a200	survarium::game_world_ui::update_quick_slot	entry ESP+4	the inventory slot pointer (inventory + slot*4 + 10Ch) of quick key EDI (0..5); ESI the ui, its cell at +1B5Ch + EDI*8: the hud draws the six quick keys quick_slot_to_inventory_slot gives (update_local_player_state 0x23B796)	observed
+0x002fcb70	survarium::inventory::setup_from_profile	at 0x2FD29F	the containers' count's store (mov [edi+16Ch],al, 6 bytes): EDI the inventory, AL min(artefact slots, 13h - first), ECX first (movzx at 0x2FD293), EDX the range's pointer (0x2FD298); EBX, ESI, EBP free until the epilogue's pops; patch 254's site inventory.containers_count	observed
+0x001eede0	survarium::game_world::change_local_input [descriptive]	ECX	the input built by game_world::tick (0x1F78F6..0x1F791B): its 16 bytes copied as change_input's (the turn +338h and actions mask +33Ch of the local player's input handler, then its time and place)	observed
+0x001f77e0	survarium::game_world::tick	at 0x1F7868..0x1F7944	the local input sent: input_changed 0x1F64C0 on the local player's handler (+F470h); changed, a living player (+33Ch) whose handler builds (+35Dh): change_local_input 0x1EEDE0 at this tick's time; then the last sent +340h/+344h := +338h/+33Ch, also when not sent. The one place a built mask enters the simulation; the core never calls the builder (process_first_person_mode 0x241250: its callers on_after_processing 0x2411CE and process_third_person_mode 0x2421D6/0x2421E3 alone, both of the input handler's frame)	observed
+0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+4	the weapon: +5B0h the count (end - begin) / 4 (0x2E41E5); +5ACh a new array of the count copied from begin, left as it was for none (0x2E4240)	observed
+0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+8	begin of the inventory slot indices (u32 each), freed after the copy	observed
+0x002e41d0	survarium::weapon_core::set_ammo_slots	entry ESP+0Ch	their end	observed

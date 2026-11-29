@@ -251,6 +251,11 @@ pub const AMMO_SLOTS: [u8; 8] = [8, 9, 11, 12, 19, 20, 21, 22];
 /// Supply pockets and artefacts share six quick positions.
 pub const MAX_POCKETS: usize = POCKET_SLOTS.len();
 
+/// The match's quick keys: the pockets that hold an item, the worn oxygen tank and the artefact
+/// containers share them (`inventory::quick_slot_to_inventory_slot` 0x2FE7F0;
+/// `docs/notes/quick-slots.md`), so a kit has six quick places in all.
+pub const QUICK_PLACES: u32 = 6;
+
 /// Final units in one supply pocket, including medicine bonuses.
 pub const MAX_POCKET_UNITS: u32 = 5;
 
@@ -404,33 +409,47 @@ pub struct KitPockets {
     base: u8,
     weapon: Option<PerkSlot>,
     container: Option<PerkSlot>,
+    /// The places the pockets and the containers have: six, five with an oxygen tank worn.
+    places: u8,
 }
 
 impl KitPockets {
     /// `base` the pockets the kit opens without either perk's skill (its gear and the other
-    /// skills); each perk the kit's choice, none where the account lacks its skill.
-    pub fn new(base: u32, weapon: Option<PerkSlot>, container: Option<PerkSlot>) -> KitPockets {
+    /// skills, [`KitLayout::pockets_before_tank`]); each perk the kit's choice, none where the
+    /// account lacks its skill; `oxygen_tank` when the kit wears one, which takes one of the six
+    /// quick places ([`QUICK_PLACES`]).
+    pub fn new(
+        base: u32,
+        weapon: Option<PerkSlot>,
+        container: Option<PerkSlot>,
+        oxygen_tank: bool,
+    ) -> KitPockets {
         KitPockets {
             base: base.min(MAX_POCKETS as u32) as u8,
             weapon,
             container,
+            places: (QUICK_PLACES - u32::from(oxygen_tank)) as u8,
         }
     }
 
     /// The game's quick slots ([`POCKET_SLOTS`] in order) by role: a blocked added pocket takes
-    /// none; none past the kit's slots.
+    /// none; none past the kit's places. The tank's place closes the last plain pocket, so the
+    /// perks' slots keep theirs (as a smaller vest would).
     pub fn slots(&self) -> [Option<PocketRole>; MAX_POCKETS] {
         let plain = match self.container {
             Some(_) => self.base.saturating_sub(1),
             None => self.base,
         };
+        let perk_pockets = u8::from(self.weapon == Some(PerkSlot::Taken))
+            + u8::from(self.container == Some(PerkSlot::Declined));
+        let plain = plain.min(self.places.saturating_sub(perk_pockets));
         let mut order = (0..plain)
             .map(PocketRole::Base)
             .chain(
                 (self.weapon == Some(PerkSlot::Taken)).then_some(PocketRole::Added(PerkSlot::Taken)),
             )
             .chain(self.container.map(PocketRole::Switched));
-        std::array::from_fn(|_| order.next())
+        std::array::from_fn(|at| if at < usize::from(self.places) { order.next() } else { None })
     }
 
     /// The lobby's quick places by role: the game's slots, and a blocked added pocket before
@@ -441,7 +460,7 @@ impl KitPockets {
         let used = slots.iter().flatten().count();
         let mut order: Vec<(PocketRole, Option<usize>)> =
             slots.iter().enumerate().filter_map(|(at, role)| Some(((*role)?, Some(at)))).collect();
-        if self.weapon == Some(PerkSlot::Declined) && used < MAX_POCKETS {
+        if self.weapon == Some(PerkSlot::Declined) && used < usize::from(self.places) {
             let at = order
                 .iter()
                 .position(|(role, _)| matches!(role, PocketRole::Switched(_)))
@@ -496,7 +515,7 @@ impl KitPockets {
 /// The skills of the account's `skills` (`(id, points)`) a kit's modifier block carries: those of
 /// the perks the kit takes ([`KitPerks::skills_taken`]), and Tank Container's ([`TANK_CONTAINER`])
 /// only while the kit wears an `oxygen_tank` ([`is_oxygen_tank`]). Tank Container changes no
-/// [`KitLayout`]: a container takes a quick position the pockets leave (the lobby's
+/// [`KitLayout`]: a container takes a quick position the pockets and the tank leave (the lobby's
 /// `ProfileSlot.artifactCount`, the match's `inventory::setup_from_profile`), never a pocket.
 pub fn kit_skills(skills: &[(u16, u8)], perks: KitPerks, oxygen_tank: bool) -> Vec<(u16, u8)> {
     let mut taken = perks.skills_taken(skills);
@@ -982,7 +1001,10 @@ const SECOND_WEAPON_SLOT: u8 = 10;
 ///   bags added ([`KitLayout::followed`]), it takes none off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KitLayout {
+    /// The pockets the gear and the skills open, before the tank's place ([`Self::pockets`]).
     pockets: u32,
+    /// An oxygen tank worn: it takes one of the six quick places ([`QUICK_PLACES`]).
+    oxygen_tank: bool,
     pocket_size: u32,
     ammo_bags: u32,
     extra_medicine: bool,
@@ -997,8 +1019,22 @@ pub fn is_oxygen_tank(dict_id: u16) -> bool {
 }
 
 impl KitLayout {
-    /// The pockets the kit opens.
+    /// The pockets the kit opens: those its gear and skills open, but one place of the six for a
+    /// worn oxygen tank (the owner, 2026-11-29: "the idea is to have total 6 slots including
+    /// oxygen tanks"; `docs/notes/quick-slots.md`). The match opens the gear's (the exe counts
+    /// them), but srp never fills the one the tank closes, so the tank keeps its quick key.
     pub fn pockets(&self) -> u32 {
+        self.pockets.min(QUICK_PLACES - u32::from(self.oxygen_tank))
+    }
+
+    /// Whether the kit wears an oxygen tank, which takes one of its quick places.
+    pub fn oxygen_tank(&self) -> bool {
+        self.oxygen_tank
+    }
+
+    /// The pockets the gear and the skills open, the tank's place aside: what [`KitPockets`]
+    /// orders by role before it closes the one for the tank.
+    pub fn pockets_before_tank(&self) -> u32 {
         self.pockets
     }
 
@@ -1034,6 +1070,7 @@ impl KitLayout {
                 harness_pockets,
             )
             .min(MAX_POCKETS as u32),
+            oxygen_tank,
             pocket_size: total(
                 player.pocket_slot_size,
                 "pocket_slot_size_modifier",
@@ -1178,7 +1215,7 @@ impl KitLayout {
     /// pocket the layout does not open); `None` for a slot that is no pocket.
     fn pocket_units(&self, slot: u8, dict_id: u16) -> Option<u32> {
         let pocket = POCKET_SLOTS.iter().position(|&each| each == slot)?;
-        if pocket as u32 >= self.pockets {
+        if pocket as u32 >= self.pockets() {
             return Some(0);
         }
         let medicine = Dictionary::shared()
@@ -1280,19 +1317,19 @@ mod tests {
     fn a_kits_pockets_keep_their_roles() {
         use PocketRole::*;
         use PerkSlot::{Declined, Taken};
-        let both = KitPockets::new(3, Some(Taken), Some(Declined));
+        let both = KitPockets::new(3, Some(Taken), Some(Declined), false);
         assert_eq!(
             both.slots()[..5],
             [Some(Base(0)), Some(Base(1)), Some(Added(Taken)), Some(Switched(Declined)), None]
         );
         assert_eq!(both.places()[2], Some((Added(Taken), Some(2))));
         assert_eq!(both.pockets(), 4);
-        let container = KitPockets::new(3, Some(Taken), Some(Taken));
+        let container = KitPockets::new(3, Some(Taken), Some(Taken), false);
         assert_eq!(container.pockets(), 3);
         assert_eq!(container.slots()[3], Some(Switched(Taken)));
         // Declined: blocked in its place in the lobby, before the container's pocket, which is
         // the game's third slot.
-        let declined = KitPockets::new(3, Some(Declined), Some(Declined));
+        let declined = KitPockets::new(3, Some(Declined), Some(Declined), false);
         assert_eq!(declined.pockets(), 3);
         assert_eq!(declined.slots()[2], Some(Switched(Declined)));
         assert_eq!(
@@ -1320,8 +1357,8 @@ mod tests {
         assert_eq!(taken[13..17], [Some('a'), Some('b'), Some('w'), None]);
         // Full: the six places hold the base pockets and the added one, the container cut; the
         // blocked pocket shown while a place is free.
-        assert_eq!(KitPockets::new(6, Some(Taken), Some(Taken)).pockets(), 6);
-        let full = KitPockets::new(6, Some(Declined), None).places();
+        assert_eq!(KitPockets::new(6, Some(Taken), Some(Taken), false).pockets(), 6);
+        let full = KitPockets::new(6, Some(Declined), None, false).places();
         assert!(full.iter().flatten().all(|(_, at)| at.is_some()));
     }
 
@@ -1391,6 +1428,44 @@ mod tests {
         // The skill taken back, or no tank worn: the pocket goes.
         assert_eq!(kept(&none, true), None);
         assert_eq!(kept(&harness, false), None);
+    }
+
+    /// Six quick places with the tank among them (the owner, 2026-11-29): a kit wearing an oxygen
+    /// tank opens five pockets at most; its sixth pocket's item goes back to the storage, and the
+    /// perks' slots keep their places (the last plain pocket closes).
+    #[test]
+    fn an_oxygen_tank_closes_the_sixth_pocket() {
+        use PerkSlot::{Declined, Taken};
+        use PocketRole::{Added, Base, Switched};
+        let mut six = [0.0; skills::MODIFIERS];
+        six[skills::slot_modifier::POCKET_SLOTS] =
+            (MAX_POCKETS as u32 - item_params::player().pocket_slots_count) as f32;
+        let medicine = Dictionary::shared()
+            .items
+            .iter()
+            .find(|item| item.category == MEDICINE_CATEGORY && item_params::item_params(item.dict_id).is_some())
+            .unwrap()
+            .dict_id;
+        let mut slots: [Option<(u16, u32)>; 23] = [None; 23];
+        slots[18] = Some((medicine, 1));
+        let worn = KitLayout::new(&[], &six, true);
+        assert_eq!((worn.pockets(), worn.pockets_before_tank()), (5, 6));
+        assert_eq!(worn.kept(&slots)[18], None);
+        let bare = KitLayout::new(&[], &six, false);
+        assert_eq!(bare.pockets(), 6);
+        assert_eq!(bare.kept(&slots)[18], Some((medicine, 1)));
+        // By role: five places for the pockets and the containers, the perks' slots kept.
+        assert_eq!(
+            KitPockets::new(6, Some(Taken), Some(Declined), true).slots(),
+            [Some(Base(0)), Some(Base(1)), Some(Base(2)), Some(Added(Taken)), Some(Switched(Declined)), None]
+        );
+        assert_eq!(KitPockets::new(6, None, None, true).pockets(), 5);
+        // Artifact Container's container past the five places: none (the match opens none either).
+        assert!(!KitPockets::new(6, None, Some(Taken), true).slots().contains(&Some(Switched(Taken))));
+        assert_eq!(KitPockets::new(6, Some(Taken), Some(Taken), true).slots()[5], None);
+        assert_eq!(KitPockets::new(6, Some(Taken), Some(Taken), true).pockets(), 5);
+        // Below five, the tank closes nothing.
+        assert_eq!(KitPockets::new(4, None, None, true).pockets(), 4);
     }
 
     #[test]
