@@ -5440,10 +5440,14 @@ by default.
   untouched); replays (they play recorded masks).
 - **A hold alone is no "unbound"** (the owner, 2026-11-29): `game_world_ui::create_slot_value`
   (0x239CC0) labels a quick cell with the key of binding 39h + cell (its first key 0x239DC3, else
-  its second 0x239DCF, else code 0), named by `keycode_to_ptr` at 0x239DDF from ECX at 0x239DDD.
-  `hud.cell_key`, a lohook at 0x239DB3 (`mov edx,[eax+5344h]`; EAX the game, EDI the cell), gives
-  a quick key with no key of its own its hold's key's code in ECX and leaves by `keyed`
-  (0x239DDD). Patch 212's expansion of a text's `{NAME}` (`key_prompts::on_placeholder`) makes an
+  its second 0x239DCF, else code 0): `keycode_to_ptr` (0x239DDF) gives its key names' row, whose
+  name ("kG"; 0 for none) is kept at [esp+2Ch] (0x239DEC, 0x239DF2) and translated into the
+  cell's `hotkey` (`translate_text` 0x23A135, which expands a text's `{NAME}`s).
+  `hud.cell_key`, a lohook at 0x239DB3 (`mov edx,[eax+5344h]`; EAX the game, EDI the cell, the
+  frame at ESP), writes that slot for a quick key with no key of its own that is a key's hold: the
+  dictionary key `st_srp_quick_key_n` (`{QUICK_USE_n}`), so the cell reads as the lobby's badge,
+  "Hold G"; it leaves by `named` (0x239DF6, past the lookup, ECX 0 as that code takes it). The hud
+  movie's key field grows from its text's anchor for a text wider than it. Patch 212's expansion of a text's `{NAME}` (`key_prompts::on_placeholder`) makes an
   action with no key that is a key's hold `st_srp_key_hold` with the key's text ("Hold G"), and the
   stamp a scene's texts are compared by is the binder's bindings with the hold table.
 - **Limits:** keyboard keys only (a mouse button's events come through `on_mouse_key_action`

@@ -4,6 +4,8 @@ package survarium.controls
    import flash.display.Sprite;
    import flash.filters.GlowFilter;
    import flash.text.TextField;
+   import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormatAlign;
    import flash.geom.ColorTransform;
    import flash.utils.Timer;
    import scaleform.clik.constants.InvalidationType;
@@ -268,14 +270,7 @@ package survarium.controls
             }
             if(this.keyBind)
             {
-               if(_data.enabled && _data.hotkey)
-               {
-                  this.keyBind.text = _data.hotkey;
-               }
-               else
-               {
-                  this.keyBind.text = "";
-               }
+               this.showKey(_data.enabled && _data.hotkey ? _data.hotkey : "");
             }
             if(this.count)
             {
@@ -453,6 +448,31 @@ package survarium.controls
          target.graphics.lineTo(x,y);
       }
       
+      // The cell's key: one key's name in the field as the movie has it; a longer text (exe patch
+      // 258's "Hold G" for a quick key that is a key's hold alone) grows the field from its text's
+      // anchor, so it is not cut: leftwards for a right-aligned field, both ways for a centred one.
+      private var _keyBox:Object = null;
+
+      private function showKey(text:String) : void
+      {
+         if(_keyBox == null)
+         {
+            _keyBox = {x:this.keyBind.x, width:this.keyBind.width, wrap:this.keyBind.wordWrap};
+         }
+         this.keyBind.autoSize = TextFieldAutoSize.NONE;
+         this.keyBind.wordWrap = _keyBox.wrap;
+         this.keyBind.x = _keyBox.x;
+         this.keyBind.width = _keyBox.width;
+         this.keyBind.text = text;
+         if(this.keyBind.textWidth + 4 > _keyBox.width)
+         {
+            var align:String = this.keyBind.defaultTextFormat.align;
+            this.keyBind.wordWrap = false;
+            this.keyBind.autoSize = align == TextFormatAlign.RIGHT ? TextFieldAutoSize.RIGHT
+               : align == TextFormatAlign.CENTER ? TextFieldAutoSize.CENTER : TextFieldAutoSize.LEFT;
+         }
+      }
+
       override protected function configUI() : void
       {
          super.configUI();

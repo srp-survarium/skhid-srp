@@ -401,7 +401,9 @@ player sets his own with the slider), and no default hold pairs (every hold star
     "unbound is actually bound to hold"; "maybe UI can somehow grey out item 6 considering (hold)
     was used"): its own row of the window is dimmed (a press still asks for its key); a text's
     key name for it (the lobby's quick place badges, `{QUICK_USE_n}`) reads "Hold G"
-    (`st_srp_key_hold`); the match hud's quick cell is labelled with the hold's key, "G".
+    (`st_srp_key_hold`), and so does the match hud's quick cell (first built as the hold's key
+    alone; the owner: "it shows both as G, one should be hold G"), whose key field grows from its
+    text's anchor for a text longer than a key.
   - Settings, Controls: a "Key hold time, s" slider over the Bindings button, 0.20 to 1.00 in steps
     of 0.05 (0.40 by default; a double click on the value puts it back), saved by Apply as the
     tab's other sliders and kept in `user.cfg` (`srp_hold_time`).
@@ -447,8 +449,9 @@ player sets his own with the slider), and no default hold pairs (every hold star
     `process_dependent_actions` 0x240170);
   - `hold_keys.frame` 0x241170, the handler's frame;
   - `options.key` 0x2015E3, the main menu's own key handler: the window's wait for a hold's key;
-  - `hud.cell_key` 0x239DB3, `create_slot_value`'s pick of a quick cell's key label: a quick key
-    with no key of its own gets its hold's key (exit 0x239DDD, where the game names the key).
+  - `hud.cell_key` 0x239DB3, `create_slot_value`'s pick of a quick cell's key label: for a quick
+    key with no key of its own that is a key's hold, the name the game translates into the label
+    is `st_srp_quick_key_n` (`{QUICK_USE_n}`: "Hold G"), and the lookup is passed (exit 0x239DF6).
   Patch 212's `{NAME}` expansion (`key_prompts.rs`) names a hold alone "Hold <key>", and the
   bindings a scene's texts were made with now count the holds, so the lobby's and the hud's texts
   are made again when a hold changes.

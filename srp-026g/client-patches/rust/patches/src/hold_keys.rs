@@ -764,17 +764,29 @@ pub fn key_of(thread: &Thread, action: Action) -> Option<Key> {
     Hold::parse(action).and_then(|hold| holds(thread).key(hold))
 }
 
+/// The quick keys' names as a text has them: `st_srp_quick_key_n` is
+/// `{QUICK_USE_n}`, which patch 212 makes the key, "Hold G" for a hold alone.
+const QUICK_KEY_TEXTS: [&CStr; 6] = [
+    c"st_srp_quick_key_1",
+    c"st_srp_quick_key_2",
+    c"st_srp_quick_key_3",
+    c"st_srp_quick_key_4",
+    c"st_srp_quick_key_5",
+    c"st_srp_quick_key_6",
+];
+
 /// The match hud's quick cell's key label (`hud.cell_key`): a quick key with
-/// no key of its own that is a key's hold is labelled with that key (the
-/// game writes a key's name there, and nothing for none).
+/// no key of its own that is a key's hold reads as the lobby's badge does,
+/// "Hold G" (the game writes a key's name there, and nothing for none; the
+/// owner, 2026-11-29: "it shows both as G, one should be hold G").
 pub fn on_cell_key(ctx: &mut Context<'_>) -> Flow<HoldKeysOnCellKeyExit> {
     let holds = holds(ctx.thread());
     let Some(cell) = CellKey::at(ctx) else { return Flow::Continue };
-    let held = u8::try_from(cell.cell()).ok().and_then(QuickSlot::parse).and_then(|key| holds.key(Hold::Press(Press::Quick(key))));
-    match held {
-        Some(key) if !cell.bound() => {
-            cell.label(key.code());
-            Flow::Exit(HoldKeysOnCellKeyExit::Keyed)
+    let key = u8::try_from(cell.cell()).ok().and_then(QuickSlot::parse);
+    match key {
+        Some(key) if !cell.bound() && holds.key(Hold::Press(Press::Quick(key))).is_some() => {
+            cell.label(QUICK_KEY_TEXTS[usize::from(key.get())]);
+            Flow::Exit(HoldKeysOnCellKeyExit::Named)
         }
         _ => Flow::Continue,
     }
