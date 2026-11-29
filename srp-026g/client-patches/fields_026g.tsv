@@ -387,6 +387,7 @@ survarium::game_world_mouse_frame	kind	0x18	u32	its third (cmp [esp+18h],0 at 0x
 survarium::game_world_input	ui	0x4	obj<survarium::game_world_ui>	the hud inside the game world's input handler (game_world+1F8h, on_keyboard_action's ECX): its +4 (lea esi,[edi+4] at 0x25CD30, show_player_list's ESI)
 survarium::game_world_ui	list_shown	0xBA	u8	the Tab list shown: show_player_list 0x2384C0 writes it (0x23850A), from on_keyboard_action's Tab test at every key (0x25CD34)
 survarium::game_world_ui	cursor_shown	0x2DC	u8	the hud's cursor shown: show_cursor 0x23A930 writes it (0x23A9BB); the game world's mouse handlers read it as handler+2E0h (0x25CFF3, 0x25D118): moves and buttons go to the hud's movies, not the player
+survarium::game_world_ui	replay_controls_shown	0x2DD	u8	the replay movie (+14h) shown: show_replay_ui 0x23A9D0 shows or hides the movie and writes it (0x23A9ED, 0x23AA03), its only writer after the constructor's 0 (0x233877); the toggle_replay_ui key (0x25CEF5) calls it
 survarium::game_world_ui	kits_shown	0x2DF	u8	the kits shown (show_profiles_selector 0x2383B0, which shows and hides the cursor with them)
 survarium::network_client	lobby	0x1E0	obj<survarium::lobby_client>	the lobby client inside the network client (0x219960: lea eax,[ecx+1E0h]; client_patch.md, the Tab list's own name)
 survarium::network_client	options_holder	0x1F1C48	ptr<survarium::match_options_holder>	the match's options' holder (match_options 0x219990: [+1F1C48h]+0Ch the options)
@@ -588,6 +589,7 @@ survarium::weapon	ammo_count	0x5B0	u8	their count (2E41E5)
 survarium::weapon	ammo_selected	0x5B1	u8	the selected one's ordinal (2E2AA3; 2FDCFB)
 survarium::weapon	capacity	0x5E4	u8	magazine capacity (load_magazine 2E1830)
 survarium::weapon	loaded	0x5E5	u8	rounds in the magazine (serialize 2E31BD)
+survarium::weapon	fire_queue_count	0x5E7	u8	the fire-queue descriptor array's entry count (load_config_parameters 0x30ACEF; the array at +5E0h)
 survarium::weapon	double_handed	0x5E9	u8	two-handed, from its config (30AB8D..30ABC0)
 survarium::weapon	has_chamber	0x5F0	u8	uses a chamber (2E2858)
 survarium::weapon	chamber	0x5F1	u8	the chambered round (serialize 2E3226)
@@ -1201,6 +1203,9 @@ vostok::memory::image	video_memory	0x1B3A1F0	obj<vostok::memory::video_memory>	t
 vostok::memory::video_memory	detected_low	0x0	u32	the video memory detected (a u64: its low word; 0x106300's answer, 0xE9C52), the percentages' 100 %
 vostok::memory::video_memory	budget_low	0x8	u32	the engine's video memory budget (a u64: its low word; its "video memory stats for engine" size)
 vostok::memory::video_memory	budget_high	0xC	u32	the engine's video memory budget (a u64: its high word)
+vostok::memory::mspace	small_map	0x0	u32	malloc_state.smallmap: a bit a small bin that holds chunks (mspace_malloc 0x10135F reads it; 0x10142E clears a bin's bit as it takes its last chunk and leaves the bin's fd at that chunk)
+vostok::memory::mspace	tree_map	0x4	u32	malloc_state.treemap: a bit a tree bin that holds chunks (mspace_malloc 0x101383 tests it before tmalloc_small)
+vostok::memory::mspace	dv_size	0x8	u32	malloc_state.dvsize: the designated victim's bytes, a free chunk in no bin (mspace_malloc 0x101372 compares a small request with it)
 vostok::memory::mspace	top_size	0xC	u32	dlmalloc 2.8 malloc_state.topsize: the top chunk's bytes (init_user_mstate 0x101254; internal_mallinfo 0xFF239 counts it free with the top's foot, 28h)
 vostok::memory::mspace	top	0x18	u32	malloc_state.top: the top chunk, where internal_mallinfo's walk ends (0xFF286; set at 0x101251)
 vostok::memory::mspace	footprint	0x1B0	u32	malloc_state.footprint: a fixed-base mspace's capacity from its start, as max_footprint +1B4h (0x1011E8, 0x1011EE): no high-water mark
@@ -1244,6 +1249,7 @@ vostok::memory::profile_frame	call	0x4	ptr<vostok::memory::game_call>	memory_pro
 vostok::memory::profile_frame	memory	0x8	u32	their second: the memory mspace_malloc or mspace_realloc gave (0 for none), or the memory given back to mspace_free or mspace_realloc
 vostok::c_line_frame	text	0x4	ptr<u8>	log.c_line's first argument (by the site's ESP, the return address at +0): the line's text, a C string of the caller's (ASCII)
 vostok::c_line_frame	value	0x8	u32	its second: the value the line ends with (in hex)
+vostok::log_message_frame	file	0x10	ptr<u8>	logging.message's source file (by the site's ESP, the return address at +0): a C string, the exe's own at every caller
 vostok::log_message_frame	format	0x24	ptr<u8>	logging.message's format (by the site's ESP, the return address at +0): a C string, the exe's own at every caller
 vostok::log_message_frame	first	0x28	ptr<u8>	the format's first argument, a C string only for a format whose first conversion is %s ("cook of %s failed": the query's log_string)
 vostok::logging::image	client_status_format	0x9FFBD0	u32	"Unknown Client status received. type = %d" (game, error): lobby_menu::on_client_status_received's default (0x21D8D9), every 98 and 9B and their like (lobby.md, the client's own flaw)
@@ -1253,6 +1259,7 @@ vostok::logging::image	qos_controller_format	0xA2AAC0	u32	"QOS_CONTROLLER ENABLE
 vostok::logging::image	unbound_option_format	0xA06370	u32	"Console command [%s] not found for options_item [%d]" (game, warning): options_item_base::options_item_base (0x260E90, at 0x260F67), the stock options no variable backs (client_patch.md, patch 58's option), eight a start
 vostok::logging::image	baked_texture_loaded_format	0x9EE3E4	u32	"%s, new id = %u" (render_pc_dx11, error): check_loaded_baked_texture's good load (0x131B40, at 0x131E53), a cache hit (client_patch.md, patch 70)
 vostok::logging::image	cook_failed_format	0x9E7FA4	u32	"cook of %s failed" (resources, warning): query_result_for_cook::finish_query_impl (0xF0D00, at 0xF0DBD), its argument the query's log_string "'%s' [quid %d][class %d]" (0xF0620)
+vostok::logging::image	scaleform_file	0x9DBF60	u32	".\engine_scaleform_initialize.cpp": the file of scaleform_log_output's (0x1C450) two log_message calls (0x1C56D, 0x1C65C), Scaleform's errors and warnings, format "%s" (0x9DBF90, shared with other callers), its argument the message (the function's buffer_string of 800h)
 vostok::memory::out_of_memory_frame	return_address	0x0	u32	memory.out_of_memory's ESP: the callback's return (heap_out_of_memory_return from mspace_malloc)
 vostok::memory::out_of_memory_frame	space	0x4	u32	its first argument: the arena's mspace (create_mspace_with_base made it at the arena's start)
 vostok::memory::out_of_memory_frame	allocator	0x8	ptr<vostok::memory::base_allocator>	its second: the doug_lea_allocator the mspace was made with (initialize_impl 0xE4F60: push esi)
@@ -1271,11 +1278,24 @@ ntdll::unicode_string	length	0x0	u16	UNICODE_STRING.Length: the string's bytes (
 ntdll::unicode_string	buffer	0x4	ptr<u8>	UNICODE_STRING.Buffer: its UTF-16 units (MaximumLength +2)
 vostok::render::scene	streamable	0x126158	ptr<vostok::render::streamable_texture>	the streamable textures' vector begin, 148h bytes each (update_streaming_data 0x15598C; process_pending_remove_texture_instances 0x155A32)
 vostok::render::scene	streamable_end	0x12615C	ptr<vostok::render::streamable_texture>	its end (update_streaming_data 0x155984)
+vostok::render::scene	in_flight	0x1CA164	u32	the vector of streamed textures not yet done (118h bytes each), its begin; compared with its end only: process_streaming erases the done ones (0x15409A) and, while one is left, launches no streaming work that frame (0x1540FB)
+vostok::render::scene	in_flight_end	0x1CA168	u32	its end
+vostok::render::scene	loaded	0x210170	u32	the vector of textures whose mips are loaded (124h bytes each), its begin; compared with its end only: process_ready_streaming_textures (0x154A00) makes a few a frame and, while one waits, process_streaming launches no streaming work that frame (0x154120)
+vostok::render::scene	loaded_end	0x210174	u32	its end
+vostok::render::scene	record_pool_free	0x138	ptr<vostok::render::streaming_texture_instance>	the streaming records' pool's free list, each free record's +0 the next (free_next): process_pending_remove_texture_instances pushes a removed record (0x155AA6..0x155AB3), gather_streamable_textures' allocation takes one (0x156F40)
+vostok::render::scene	record_pool_used	0x13C	u32	the pool's records in use: gather +1 (0x1551C1), the removal -1 (0x155AB9)
+vostok::render::scene	removals	0x2AA194	ptr<vostok::render::removal>	the owners whose records are to go, begin (remove_streamable_texture_instance pushes one, 0x155CE3, and runs process_pending_remove_texture_instances at once; it empties the vector, 0x155BC8)
+vostok::render::scene	removals_end	0x2AA198	ptr<vostok::render::removal>	their end
+vostok::render::removal	owner	0x0	u32	the owner (a proxy's +4) whose records go
+vostok::render::removal	size	0x4	size	one owner
+vostok::render::image	console_flags	0x1F1D9C8	obj<vostok::render::console_flags>	four bytes of console variables' values (one byte each, 0 off, else on), as a dword for the image's alignment
+vostok::render::console_flags	detailed_statistics	0x1	u8	r_show_detailed_statistics's value, 0x1F1D9C9 (its cc_bool at 0xA9D2A0, made by 0x851720), set by the console on the main thread: while it is set game::tick has the render statistics drawn (0x1ECCED: scene_renderer::draw_render_statistics 0x25C50, engine::world::draw_render_statistics 0x118F00, statistics' render 0x15C2E0); nothing else reads the statistics
 vostok::render::streamable_texture	instances	0x110	ptr<vostok::render::streaming_texture_instance>	the first of the list of what is drawn with the texture, 0 for none (0x155996)
 vostok::render::streamable_texture	size	0x148	size	one streamable texture: the vector steps 148h (0x1559EE)
 vostok::render::streaming_texture_instance	proxy	0x0	ptr<vostok::render::texture_instance_proxy>	the drawn object's proxy (0x1559A0; never 0 there)
 vostok::render::streaming_texture_instance	next	0x4	ptr<vostok::render::streaming_texture_instance>	the list's next, 0 at its end (0x1559E7)
-vostok::render::streaming_texture_instance	owner	0x8	u32	the proxy's owner (its +4), copied each frame (0x1559DD)
+vostok::render::streaming_texture_instance	free_next	0x0	ptr<vostok::render::streaming_texture_instance>	a free record's next free one, in its proxy's place (the pool's free list, scene +138h)
+vostok::render::streaming_texture_instance	owner	0x8	u32	the proxy's owner (its +4), copied by the record's constructor (0x153D9C) and each update (0x1559DD); a proxy's +4 is written only by its constructor (0x15591C, 0x154F65, 0x155385), so the copy is always its proxy's
 vostok::render::streaming_texture_instance	sphere	0xC	f32	the proxy's bound sphere, 4 f32: centre x, y, z, radius (0x1559B3 / 0x1559BD; the async worker's update_wanted_mips reads it, 0x1C220F)
 vostok::render::streaming_texture_instance	last_render_time	0x1C	f32	the proxy's last_render_time (0x1559C9; update_wanted_mips 0x1C21E3)
 vostok::render::streaming_texture_instance	texel_factor	0x20	f32	the proxy's texel_factor (0x1559D5; update_wanted_mips 0x1C2231)
@@ -2006,6 +2026,7 @@ vostok::render::backend	render_target0_changed	0x71	u8	1: slot 0 changed since t
 vostok::render::backend	render_target1_changed	0x72	u8	slot 1's
 vostok::render::backend	render_target2_changed	0x73	u8	slot 2's
 vostok::render::backend	render_target3_changed	0x74	u8	slot 3's
+vostok::render::backend	viewport	0x78	f32	the viewport set, 6 f32 as D3D11_VIEWPORT has them: left, top, width, height, the least and the greatest depth (set_viewports 0x11C080 compares its argument with them, 0x11C096..0x11C0E4; foreground_begin copies them, 0x13E040)
 vostok::render::effect_compiler	blend	0x503A0	obj<vostok::render::blend_record>	the pass's blend: the state descriptor's (+5033Ch) eight render-target records from +64h (state_descriptor::set_alpha_blend 0x3E2EA0 writes all eight)
 vostok::render::blend_record	enable	0x0	u32	blending on (set_alpha_blend's ESP+8)
 vostok::render::blend_record	source	0x4	u32	the colour's source factor, D3D11_BLEND (1 zero, 2 one, 5 source alpha, 6 its inverse)
@@ -2023,6 +2044,17 @@ vostok::render::stage_shadow_direct	context	0x4	ptr<vostok::render::renderer_con
 vostok::render::stage_shadow_direct	cache_reset	0x2C	u8	1 while the sun's cached cascades (r_use_csm_scrolling) are rebuilt whole each frame: the constructor sets it (0x172356), execute sets it when the scene or the sun changed (renderer +18h/+19h, 0x1730BB) and then flushes every cascade (flush_cascade_cache 0x172CE0, 0x1730D5) every frame until cache_reset_frames passes 100 (0x1730E9); 0 the cache scrolls
 vostok::render::stage_shadow_direct	cache_reset_frames	0x2D	u8	the frames counted since cache_reset was set (0 then, 0x1730BF; one more each frame, 0x1730EF, wrapping): above 100, execute clears cache_reset after that frame's flush (0x1730E2..0x1730ED)
 vostok::render::renderer_context	eye	0x54A4	f32	the eye the frame draws from, 3 f32, world (set_v 0x14A59D; stage_shadow_direct::execute copies it at 0x172ED4 and places the sun's cascades around it)
+scaleform::d3d1x_mapped_texture	texture	0x4	ptr<scaleform::d3d1x_texture>	the texture mapped (MappedTexture::Map 0x2BD2F0 stores it at 0x2BD3DC; Unmap 0x2BD720 reads it and clears it at 0x2BD831)
+scaleform::d3d1x_texture	texture_count	0x25	u8	how many hardware textures it has (one, or a plane each of a YUV image; Map's and Unmap's loops, ReleaseHWTextures 0x2BCD70)
+scaleform::d3d1x_texture	textures	0x34	ptr<scaleform::d3d1x_texture_desc>	its hardware textures, 14h bytes each (Map 0x2BD435, Unmap 0x2BD768, ReleaseHWTextures 0x2BCDC8)
+scaleform::d3d1x_texture_desc	staging	0x10	u32	the staging texture (an ID3D11Texture2D*, usage STAGING, CPU write) Map makes when the slot is 0 (0x2BD4D3..0x2BD51D: CreateTexture2D, device +14h) and keeps; ReleaseHWTextures lets it go with the texture (0x2BCDDD, 0x2BCEF6)
+scaleform::d3d1x_texture_desc	size	0x14	size	a hardware texture's record: 14h bytes (width, height, texture, view, staging)
+scaleform::d3d1x_texture	image_use	0x26	u16	its ImageUse flags (0.21d PDB: Wrap 1, GenMipmaps 2, Update 10h, PartialUpdate 20h, MapSimThread 40h, MapRenderThread 80h, InitOnly 100h, RenderTarget 400h); Map reads them at 0x2BD312 and 0x2BD52A (MapRenderThread with RenderTarget: the texture copied into a new staging before it is written)
+scaleform::image	readback	0x2260B00	obj<scaleform::d3d1x_readback>	the dword (aligned) around MappedTexture::Map's (0x2BD2F0) once-worked-out answer to whether a texture it maps with MapRenderThread and RenderTarget is copied into its staging texture first (0x2BD53D..0x2BD5A0)
+scaleform::d3d1x_readback	known	0x3	u8	(0x2260B03) 1 once Map has asked the device (0x2BD562; the feature level, device +94h); 0 before
+scaleform::image	readback_supported	0xADD3C4	obj<scaleform::d3d1x_readback_answer>	the dword (aligned) around the answer (.data, 1 until Map sets it at 0x2BD55D)
+scaleform::d3d1x_readback_answer	supported	0x3	u8	(0xADD3C7) 1 the device's feature level is 10.0 or higher (0x2BD555): Map copies the texture into its staging texture (context CopyResource +0BCh, 0x2BD5A0) before it is written; 0 it does not
+vostok::render::effect_ready_frame	variant_masks	0x40	u32	on_effect_ready 0x1363C0's ESP+40h at its exit (its fourth argument): query_effects' second array, the variant masks (0x136175: new[] of the requests' count of u32 from the render's allocator, an 8-byte header before it: count, 4); read only at 0x13651A, by value
 vostok::render::stage_forward	mode	0x94	u32	the constructor's argument: 0 the opaque forward stage (slot 15, emission), 1 the sky's (slot 13) (stage_forward::execute 0x1AB957, 0x1ABAFB, 0x1ABBE9)
 vostok::render::forward_execute_frame	models_begin	-0x2318	u32	stage_forward::execute's forward models of the frame, the first (a local array at ebp-230Ch, filled from scene view +C4B8h..+C4BCh at 0x1AB9F3 and sorted by distance at 0x1ABAF6); begin and end are equal for none (0x1ABB48)
 vostok::render::forward_execute_frame	models_end	-0x2314	u32	their end (0x1ABA15)
@@ -2039,6 +2071,8 @@ survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by E
 survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
 survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
 survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)
+survarium::armor_made_frame	item	0x4	ptr<survarium::item>	armor::armor's first stdcall argument at its entry (ESP): the piece being made (0x33EAAC mov ebp,[esp+0B0h] after its 0ACh)
+survarium::armor_made_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the cooked config's root (create_from_config 0x31F78E, the query's +108h), the one inventory_item 0x2FFB80 reads the 68 floats from and the hit params come from
 vostok::collision::loose_oct_tree	vtable	0x0	u32	its vtable: loose_oct_tree's 0x9DE254 as the constructor (0x393B0) leaves it; patch 234's copy for render::scene's model tree, written as it is stored (0x14F95E)
 vostok::collision::loose_oct_tree_methods	rtti	-4	u32	native complete object locator
 vostok::collision::loose_oct_tree_methods	size	0x44	size	17 methods: insert +0, erase +4, move +8, aabb_query +0Ch/+10h, cuboid_query +14h (a callback), +18h (objects), +1Ch (triangles), ray_query +20h/+24h, unmove_all +34h, the scalar deleting destructor +40h
@@ -2060,6 +2094,14 @@ vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's 
 vostok::math::corner_indices	y	0x4	u32	its y's index
 vostok::math::corner_indices	z	0x8	u32	its z's index
 vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes
+survarium::game_world_ui	quick_cells	0x1B5C	obj<survarium::hud_quick_cell>	the hud's six quick cells' caches, cell n at +1B5Ch + n x 8 (update_quick_slot 0x23A280..0x23A316 compares and writes [esi+edi*8+1B5Ch]; the hud's reset zeroes all six, 30h bytes, 0x23B5D7)
+survarium::hud_quick_cell	shown	0x0	u32	a quick cell's cache, its first four bytes: what the item's vtable+48h gave (two u16) when the cell was drawn; 0 for a cell drawn empty (an empty container's, update_quick_slot with no item) or reset
+survarium::hud_quick_cell	shown_rest	0x4	u32	the cache's last four bytes (a u16 and a byte, then a pad byte update_quick_slot never writes: 0 since the reset)
+survarium::hud_quick_cell	size	0x8	size	a quick cell's cache: 8 bytes (update_quick_slot's [esi+edi*8+...])
+vostok::render::texture_pool	key	0x4C	u32	its key {width, height, array size, format, mips, usage}, the first word (texture_pool::take passes pool+4Ch to add_texture, 0x3D325D)
+vostok::render::texture_pool	slots_capacity	0x6C	ptr<vostok::render::texture_pool_slot>	the end of its slots' room: a buffer_vector inside the pool (0x7070 bytes, 1024 slots from +70h; the constructor 0x3D3362), whose push_back asserts when end reaches it (0x3D35B4)
+vostok::render::device	d3d	0x17C	ptr<u8>	the ID3D11Device: CreateTexture2D +14h (texture_pool::add_texture 0x3D3062..0x3D3076)
+vostok::render::resource_manager	texture_quality_offset	0x88190	u32	the streamed textures' quality offset: the mips every size is halved by, 0 when allocate_texture_pool (0x11A5C0) found the video memory holds the whole table and its 60 MB of non-streamable textures (logged "streamable texture quality offset"; copied from 0x1CFC0C0 at 0x1167EA; process_streaming reads it, 0x1541AE)
 survarium::keyboard_action_frame	key	0xC	u32	on_keyboard_action's second argument (ebp+0Ch): the key, a DirectInput code (mov esi,[ebp+0Ch] at 0x23FE19, get_binded_action's ESI)
 survarium::player_input_handler	events	0x98	obj<survarium::action_ring>	the frame's key events: a ring of 41h {action, state} pairs after its end and begin indexes (push_back 0x242580 with ECX the ring: lea ecx,[ebx+98h] at 0x23FE9A; on_before_processing 0x241094..0x2410C1 empties it; action_present 0x242460 searches it from the oldest)
 survarium::action_ring	end	0x0	u32	the index the next event is written at (push_back 0x242580: [ecx], then + 1 mod 41h)

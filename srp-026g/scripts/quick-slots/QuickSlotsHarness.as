@@ -15,6 +15,9 @@ package {
  // - Artifact Container's container after the tank, a declined added pocket's red lock before
  //   Artifact Container's slot (srp's `K` row of the presets list);
  // - nothing sent back, the back slot keeps the tank.
+ // - each place's key the kit's order: a key picked for the tank, a container, a pocket (the
+ //   place there taking the other's key), the tank taken off (no other key moves), srp's Q row,
+ //   another kit's own order.
  // Then the look: tank.png, the quick row of four kits (no tank; a tank; a medkit and a tank; six
  // pockets and a tank). Item icons are the harness's own (a blue "O2" for the tank, a red "+" for
  // the medkit); the slot labels the stock English.
@@ -129,8 +132,8 @@ package {
    profile.fillProfileItems({profileId:id,items:items,item_slots:pockets,artifact_slots:containers});
   }
   // srp's `K` row of the presets list (kit:container:weapon perk, 0 none, 1 taken, 2 declined).
-  private function list(k:String):void {
-   var rows:Array=["P2;L;0;0;1;0;-1","1;1;0","2;0;-1","3;0;-1","4;0;-1","5;0;-1",k];
+  private function list(k:String,q:String="Q;1:0,2:0,3:0"):void {
+   var rows:Array=["P2;L;0;0;1;0;-1","1;1;0","2;0;-1","3;0;-1","4;0;-1","5;0;-1",k,q];
    var out:Array=[];for(var i:int=0;i<rows.length;i++) out.push({place:2090000000+i,nickname:rows[i],rating:0,change:0});
    check(Profile.presetsTake(out),"the presets' rows are taken");
   }
@@ -286,6 +289,37 @@ package {
       wait=300;
       break;
      case 12:
+      // Any place on any key (quick-slots.md, "Any place on any key"): the kit's order, srp's Q row.
+      removeChild(shot);
+      profile.enableSecondWeapon(true);
+      kit(1,3,1,TANK_ID,QUICK_1);list("K;1:0:0,2:0:0,3:0:0");
+      break;
+     case 13:
+      expect("m p p t c","the game's own order","3 - - 4 5");
+      // the tank (place 1 of the three) onto key 1: the medkit takes the tank's key
+      doll.pickQuickKey(1,0);
+      check(keys()=="4 - - 3 5","the tank onto key 1: 4 - - 3 5 wanted, "+keys()+" drawn");
+      // the container onto key 6, its key left empty
+      doll.pickQuickKey(2,5);
+      check(keys()=="4 - - 3 8","the container onto key 6: 4 - - 3 8 wanted, "+keys()+" drawn");
+      // the medkit onto the tank's key: a swap of a pocket and the tank
+      doll.pickQuickKey(0,0);
+      check(keys()=="3 - - 4 8","the medkit back onto key 1: 3 - - 4 8 wanted, "+keys()+" drawn");
+      // the tank taken off: the others keep their keys
+      kit(1,3,1,0,QUICK_1);
+      break;
+     case 14:
+      expect("m p p c","the tank taken off: the medkit and the container keep their keys","3 - - 8");
+      // srp's order: the container on key 1 (code 8), the medkit the first free key
+      list("K;1:0:0,2:0:0,3:0:0","Q;1:8,2:0,3:0");
+      break;
+     case 15:
+      expect("m p p c","srp's order: the container on key 1","4 - - 3");
+      // another kit: its own order (the default)
+      kit(2,3,1,TANK_ID,QUICK_1);
+      break;
+     case 16:
+      expect("m p p t c","another kit: its own order","3 - - 4 5");
       finish(failures.length==0?"pass":"fail: "+failures.join("; "));
       break;
     }

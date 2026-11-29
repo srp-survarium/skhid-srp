@@ -86,6 +86,11 @@ package survarium.menu
       
       private static const HUD_OPTIONS:Array = ["srp_hide_scores","srp_map_names"];
 
+      // The gameplay tab's "Start oxygen tank on respawn" (exe patch 252, docs/notes/tank-autostart.md), the left
+      // column's last row, under Language (layoutGameplay): kept in user.cfg as the HUD group's checkboxes are
+      // (patch 83), a toggle a change of the tab saved by Apply.
+      protected var _tankAutostart:SrpCheckOption;
+
       // The HUD group's option that goes with the map's controls, over Static minimap (layoutGameplay).
       private static const MAP_OPTION:String = "srp_map_names";
       
@@ -325,7 +330,11 @@ package survarium.menu
             return;
          }
          this._hudGroup.answer(values);
-         var option:SrpCheckOption = values.length > 0 ? this._hudGroup.option(values[0]) : null;
+         if(values.length > 0 && values[0] == this._tankAutostart.name)
+         {
+            this._tankAutostart.answer(values.slice(1,3));
+         }
+         var option:SrpCheckOption = values.length > 0 ? this.checkNamed(values[0]) : null;
          if(option != null)
          {
             this.checkChanged(option);
@@ -693,7 +702,7 @@ package survarium.menu
             this._changed[control] = 0;
          }
          this._language.revert();
-         for each(var option:SrpCheckOption in this._hudGroup.options)
+         for each(var option:SrpCheckOption in this.checkOptions())
          {
             option.revert();
          }
@@ -741,7 +750,8 @@ package survarium.menu
          this._element_map[2] = ["_select_monitor","_fscr_resolution","_fullscreen","_vsync","_antialias","_filtering","gamma_option","","_overall_graphics","_texture_q","_geometry_q","_shadow_q","_lighting_q","_water_q","_decorations","_post_process","_ao_q","_particples_q","_motion_blur","_distance_detail"];
          this._element_map[3] = ["_total_volume","_game_volume","_sound_volume","_sound_сhat","_use_mik","_mic_sens","_ptt"];
          this._hudGroup = new SrpCheckGroup(this.settings_content,this.settings_content.s_friends,HUD_OPTIONS);
-         for each(var option:SrpCheckOption in this._hudGroup.options)
+         this._tankAutostart = new SrpCheckOption(this.settings_content,"srp_tank_autostart",0,0);
+         for each(var option:SrpCheckOption in this.checkOptions())
          {
             this._changed[option.box] = 0;
             option.box.addEventListener(Event.SELECT,this.onCheckSelect);
@@ -808,6 +818,7 @@ package survarium.menu
       protected function create_content(settings:Array) : void
       {
          this._hudGroup.place();
+         this._tankAutostart.place();
          this._mouse.place();
          this._fov.place();
          this._holdTime.place();
@@ -1156,9 +1167,14 @@ package survarium.menu
                "rightHeading":c.s_cross.x,"rightControl":c._setter_static_cross.x};
             _gameplaySpacing = space;
          }
-         // the left column: Friends (as the timeline has it), then Language
+         // the left column: Friends (as the timeline has it), then Language, then the tank's checkbox
          this._language.layout(c.s_friends,space.leftHeading,space.leftControl + space.dropdownX,
             c._hide_spam.y + space.gap,space.leftFirst);
+         // two steps under the list: one as a checkbox under a list (the HUD group's), one for the note's row,
+         // shown or not, so a pick does not move it
+         var tank:CheckBoxSkinned = this._tankAutostart.box;
+         tank.x = space.leftControl;
+         tank.y = this._language.menu.y + 2 * space.step;
          // the right column: the HUD group, each row a step under the last (a list under a checkbox
          // as the minimap's is), a list one further right as the timeline has them; the map's rows
          // (Names on map, Static minimap, the minimap position list) last
@@ -1324,10 +1340,23 @@ package survarium.menu
          this._keysWindow.layout(c.button_default_controls,c._slider_mouse_sens.x,LEFT_COLUMN_END,buttonsTop + BUTTONS_GAP);
       }
       
-      // The option of the HUD group whose checkbox `control` is, or null.
+      // The gameplay tab's exe-kept checkboxes: the HUD group's, then the tank's.
+      protected function checkOptions() : Array
+      {
+         return this._hudGroup.options.concat([this._tankAutostart]);
+      }
+
+      // The checkbox of the exe's setting `name`, or null.
+      protected function checkNamed(name:String) : SrpCheckOption
+      {
+         var option:SrpCheckOption = this._hudGroup.option(name);
+         return option != null || name != this._tankAutostart.name ? option : this._tankAutostart;
+      }
+
+      // The option of the gameplay tab whose checkbox `control` is, or null.
       protected function checkOf(control:Object) : SrpCheckOption
       {
-         for each(var option:SrpCheckOption in this._hudGroup.options)
+         for each(var option:SrpCheckOption in this.checkOptions())
          {
             if(option.box == control)
             {
@@ -1442,7 +1471,7 @@ package survarium.menu
          _changes = 0;
          this._changed[this._language.menu] = 0;
          this._language.revert();
-         for each(var option:SrpCheckOption in this._hudGroup.options)
+         for each(var option:SrpCheckOption in this.checkOptions())
          {
             this._changed[option.box] = 0;
             option.revert();

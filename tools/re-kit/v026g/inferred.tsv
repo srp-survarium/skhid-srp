@@ -38,7 +38,6 @@ va	status	ref_021d	name
 0x0001bb00	inferred-medium	0x0001739d	boost::detail::function::void_function_obj_invoker0<boost::_bi::bind_t<void,boost::_mfi::mf2<void,vostok::engine::engine_world,enum vostok::apc::threads_enum,vostok::engine::device_ticker const &>,boost::_bi::list3<boost::_bi::value<vostok::engine::engine_world *>,boost::_bi::value<enum vostok::apc::threads_enum>,boost::_bi::value<vostok::engine::device_ticker> > >,void>::invoke
 0x0001be60	inferred-medium	0x0001745f	vostok::engine::engine_world::cooker_thread
 0x0001c410	inferred-medium		vostok::memory::mt_free
-0x0001c450	inferred-medium	0x0001772f	vostok::engine::scaleform_log_output
 0x0001c6a0	inferred-medium		vostok::memory::mt_allocate
 0x0001c6f0	inferred-medium	0x000178a4	vostok::engine::console::`scalar deleting destructor'
 0x0001c870	inferred-medium	0x00017fec	vostok::console_impl::on_activate
@@ -1308,7 +1307,6 @@ va	status	ref_021d	name
 0x00239c60	inferred-high	0x00182f36	survarium::game_world_ui::show_quick_slots
 0x00239cc0	inferred-medium	0x00182f7c	survarium::game_world_ui::create_slot_value
 0x0023a1a0	inferred-high	0x0018313d	survarium::game_world_ui::show_stamina
-0x0023a380	inferred-high	0x00183183	survarium::game_world_ui::update_quick_slot
 0x0023a720	inferred-high	0x00183336	survarium::game_world_ui::set_broken_connection_message
 0x0023a7f0	inferred-high	0x001833ce	survarium::game_world_ui::set_player_online_status
 0x0023a930	inferred-medium		survarium::game_world_ui::show_cursor
@@ -1768,6 +1766,7 @@ va	status	ref_021d	name
 0x002aa270	inferred-medium		survarium::sound_game_effect_presenter::serialize
 0x002aa8f0	inferred-medium		vostok::network_core::buffer_writer::w<class boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647>>
 0x002ae150	inferred-medium	0x001b4201	survarium::hud_game_effect::hud_game_effect
+0x002ae640	inferred-medium		survarium::scaleform_engine::log::LogMessageVarg
 0x002ae6f0	inferred-medium	0x001b4512	survarium::text_clipboard::OnTextStore
 0x002ae750	inferred-medium	0x001b458e	survarium::flash_factory::flash_factory
 0x002aeab0	inferred-medium	0x001b48b0	survarium::flash_factory::build_movie
@@ -1834,7 +1833,6 @@ va	status	ref_021d	name
 0x002bd150	inferred-medium	0x001bf6ae	Scaleform::Render::D3D1x::DepthStencilSurface::DepthStencilSurface
 0x002bd1b0	inferred-medium	0x001bf6f6	Scaleform::Render::D3D1x::DepthStencilSurface::`scalar deleting destructor'
 0x002bd210	inferred-medium	0x001bf745	Scaleform::Render::D3D1x::DepthStencilSurface::Initialize
-0x002bd2f0	inferred-medium	0x001bf801	Scaleform::Render::D3D1x::MappedTexture::Map
 0x002bd850	inferred-medium	0x001bfc2a	Scaleform::Render::D3D1x::TextureManager::TextureManager
 0x002bd9c0	inferred-medium	0x001bfd6b	Scaleform::Render::D3D1x::TextureManager::~TextureManager
 0x002bda60	inferred-medium	0x001bfdd6	Scaleform::Render::D3D1x::TextureManager::Reset
@@ -3728,8 +3726,21 @@ va	status	ref_021d	name
 0x0075d4b0	inferred-high		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::currentFrameGet
 0x0075d630	inferred-high		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::totalFramesGet
 0x00760120	inferred-high		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndPlay
+0x0015c2e0	inferred-high		vostok::render::statistics::render
 0x00172bf0	inferred-medium		vostok::render::stage_shadow_direct::is_cached_caster [descriptive]
 0x00173f10	inferred-medium		vostok::render::stage_shadow_direct::cascade_needs_static_draw [descriptive]
 0x001741f0	inferred-medium		vostok::render::stage_shadow_direct::is_cascade_updated_this_frame [descriptive]
 0x002f0980	inferred-medium		survarium::player_movement_speeds::ratio [descriptive]
 0x002f0b00	inferred-medium		survarium::player_movement_speeds::load [descriptive]
+0x003d3220	inferred-medium		vostok::render::texture_pool::take [descriptive]
+0x001072e0	inferred-medium		vostok::math::aabb_plane::normalize [descriptive]
+0x001eede0	inferred-high		survarium::game_world::change_local_input [descriptive]
+0x0033efe0	inferred-high		survarium::armor::~armor
+0x0033f370	inferred-high		survarium::armor::add_modifiers_slot [descriptive]
+0x0033f830	inferred-high		survarium::booster::`scalar deleting destructor'
+0x0033f850	inferred-high		survarium::booster::~booster
+0x0033f960	inferred-high		survarium::booster::add_modifiers_slot [descriptive]
+0x002f7bb0	inferred-high		survarium::profile_kit_record::profile_kit_record
+0x002d59a0	inferred-high		survarium::modifier_list::modifier_list [descriptive]
+0x002d59c0	inferred-medium		survarium::modifier_list::sort [descriptive]
+0x0023a9d0	inferred-high		survarium::game_world_ui::show_replay_ui

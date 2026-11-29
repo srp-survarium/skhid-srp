@@ -4,6 +4,7 @@
 //! row in `g26_preset_active`, the active preset; a row in `g26_preset_declined` a preset kit's
 //! declined perk; and a row in `g26_preset_names` a preset kit's name.
 
+use quick_order::Order as QuickOrder;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::bad_row;
@@ -90,6 +91,28 @@ pub(super) const NAMES_MIGRATION: &str = "
             AND saved.preset BETWEEN 0 AND 4
             AND saved.preset + 1 <> COALESCE(active.preset, 1);
     ";
+/// The schema step that keeps each kit's quick keys (`quick-slots.md`): a column of the kits, the
+/// order's code (`quick_order::Order::code`; 0, every stored kit's, the game's own order), and a
+/// row a preset kit whose order is not the default.
+pub(super) const QUICK_KEYS_MIGRATION: &str = "
+    ALTER TABLE g26_kits ADD COLUMN quick_keys INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE g26_preset_quick_keys (
+        account_id INTEGER NOT NULL REFERENCES g26_accounts(account_id) ON DELETE CASCADE,
+        preset     INTEGER NOT NULL,
+        kit        INTEGER NOT NULL,
+        keys       INTEGER NOT NULL,
+        PRIMARY KEY (account_id, preset, kit)
+    );
+    ";
+
+/// The quick keys a row's code is (`QUICK_KEYS_MIGRATION`); another number is a bad row.
+pub(super) fn quick_order(account_id: u32, code: i64) -> Result<QuickOrder, PersistError> {
+    u32::try_from(code)
+        .ok()
+        .and_then(QuickOrder::of_code)
+        .ok_or_else(|| bad_row(account_id, "quick keys", &code.to_string()))
+}
+
 // The step's bounds are the kits' and the presets' counts as they were then.
 const _: () = assert!(KITS == 3 && PRESETS == 5);
 
@@ -190,6 +213,18 @@ pub(super) fn load(
         // Capped as the kits' names are at load (`Account::repair`).
         presets[preset].get_or_insert(Preset::EMPTY).names[kit] = cap_name(&name);
     }
+    let mut statement = connection
+        .prepare_cached("SELECT preset, kit, keys FROM g26_preset_quick_keys WHERE account_id = ?1")?;
+    let rows = statement.query_map([account_id], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?))
+    })?;
+    for row in rows {
+        let (preset, kit, keys) = row?;
+        let (Some(preset), Some(kit)) = (place(preset, PRESETS), place(kit, KITS)) else {
+            return Err(bad_row(account_id, "preset quick keys", &format!("{preset}/{kit}")));
+        };
+        presets[preset].get_or_insert(Preset::EMPTY).quick_orders[kit] = quick_order(account_id, keys)?;
+    }
     Ok(presets)
 }
 
@@ -211,6 +246,10 @@ pub(super) fn save(
         "DELETE FROM g26_preset_names WHERE account_id = ?1",
         [account_id],
     )?;
+    connection.execute(
+        "DELETE FROM g26_preset_quick_keys WHERE account_id = ?1",
+        [account_id],
+    )?;
     for (preset_index, preset) in presets.iter().enumerate() {
         let Some(preset) = preset else {
             continue;
@@ -220,6 +259,13 @@ pub(super) fn save(
                 "INSERT INTO g26_preset_names (account_id, preset, kit, name)
                  VALUES (?1, ?2, ?3, ?4)",
                 params![account_id, preset_index as i64, kit_index as i64, name],
+            )?;
+        }
+        for (kit_index, order) in preset.quick_orders.iter().enumerate().filter(|(_, order)| **order != QuickOrder::DEFAULT) {
+            connection.execute(
+                "INSERT INTO g26_preset_quick_keys (account_id, preset, kit, keys)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![account_id, preset_index as i64, kit_index as i64, i64::from(order.code())],
             )?;
         }
         for (kit_index, perks) in preset.perks.iter().enumerate() {

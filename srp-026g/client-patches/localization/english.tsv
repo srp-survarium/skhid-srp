@@ -226,8 +226,8 @@ st_ammo_762x39_description	7.62x39 cartridge designed in 1943, considered one of
 st_ammo_762x39_m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ammo_762x39_m_name	7.62х39 RPD
 st_ammo_762x39_name	7.62x39
-st_ammo_762x51_20_description	7.62x51 rifle cartridges in 20-round packs, for the H&K G3SG/1.
-st_ammo_762x51_20_name	7.62x51, 20-round magazine
+st_ammo_762x51_20_description	7.62x51 rifle cartridges in 30-round packs, for the H&K G3SG/1.
+st_ammo_762x51_20_name	7.62x51, 30-round magazine
 st_ammo_762x51_M59_description	An armor-piercing modification of the military 7.62x51 M61 rifle cartridge. The bullet is equipped with a jacketed steel core.
 st_ammo_762x51_M59_name	7.62x51 M59
 st_ammo_762x51_belt_description	NATO rifle cartridge in a belt of 100 for machine guns.
@@ -3704,8 +3704,8 @@ st_srp_aim_movement	Movement while aiming
 st_srp_ammo069_23mm_r_desc	A 23 mm round stuffed with smallshot, for the KS-23M. Provides high damage against non-armoured targets.
 st_srp_ammo069_23mm_r_name	23x75R, smallshot
 st_srp_ammo_buckshot	Buckshot
-st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H. Each ammunition bag holds 20 rounds.
-st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, 20-round pack
+st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H. Each ammunition bag holds 30 rounds.
+st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, 30-round pack
 st_srp_ammo_slug	Slug
 st_srp_ammo_stats	Ammo stats
 st_srp_artefact_501_description	Time to collect an artifact:
@@ -4271,6 +4271,7 @@ st_srp_quick_key_3	{QUICK_USE_3}
 st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
+st_srp_quick_key_pick	Quick key
 st_srp_regeneration_health	Health regeneration
 st_srp_regeneration_label	Regeneration
 st_srp_regeneration_stamina	Stamina regeneration
@@ -4419,6 +4420,7 @@ st_srp_skills	Skills
 st_srp_speed_label	Speed
 st_srp_speed_title	Movement speed: %1$s
 st_srp_static_minimap_option	Static minimap
+st_srp_tank_autostart_option	Start oxygen tank on respawn
 st_srp_technical_401_description	Battery pick-up and ammo crate resupply speed:
 st_srp_technical_401_name	Dexterous Hands
 st_srp_technical_402_description	Smoke cloud duration:

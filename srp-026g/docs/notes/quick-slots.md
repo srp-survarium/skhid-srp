@@ -5,7 +5,8 @@ The owner's asks (2026-11-29), in order:
 1. "oxygen tank nerf, it should take a slot in lobby ui same as artis/equipment", then "it actually
    already is internally taking a slot, it is just that it is not visible in the UI".
 2. "every slot needs to be numbered so that people could reorder slots", "either they should be
-   able to move slots around, or there should be a small rebindable counter".
+   able to move slots around, or there should be a small rebindable counter"; then, of moving
+   pocket items alone: "the idea is to move them all around somehow" (part 2b).
 3. A binding can be a key's tap or its hold, "which allows a single button to be reused for
    multiple things" (as S.T.A.L.K.E.R. 2), "don't stop there, we can make it better": see "Tap and
    hold" below.
@@ -47,7 +48,7 @@ One source of truth: what the match does decides; the lobby and the server follo
 the worn tank and its containers, six at most, and every one has its key:
 
 - **Containers:** `min(artefact slots, 6 - pockets holding an item - tank)` in the match (exe patch
-  253: `setup_from_profile`'s count at most 12h - `first` with an oxygen tank in the back slot). The
+  254: `setup_from_profile`'s count at most 12h - `first` with an oxygen tank in the back slot). The
   keyless container is gone, and with it its artefact's passive (the nerf).
 - **Pockets:** at most `6 - tank`. srp holds a kit wearing a tank to five pockets (`KitLayout::pockets`):
   a sixth pocket's item goes back to the storage as any pocket a kit no longer opens (#1558's rule),
@@ -81,37 +82,140 @@ the worn tank and its containers, six at most, and every one has its key:
 
 ## Numbers and order (part 2)
 
-- **Each quick place shows its key**, in its top left corner, as the match gives it: the key bound
-  to quick use `n` (Options, Controls; 3..8 by default), `n` counted as the match counts: the
-  pockets that hold an item, then the tank, then every container. An empty pocket has none (in the
-  match it takes no key); an empty container has one. Rebound keys show their own name (exe patch
-  212's `{QUICK_USE_n}`, `st_srp_quick_key_1..6`, every language; "unbound" for none).
-- **Reorder: by moving.** A pocket's item dragged onto another pocket moves there (or the two swap):
-  the lobby already does it and srp keeps it, and the match's keys follow the pockets' order
-  (srp packs the held pockets in their order, `MatchKit::new`). The numbers change with it at once.
-- What can be moved: the pockets among themselves. The tank and the containers always come after
-  the pockets (the exe's walk, above), so their keys are the next ones.
+- **Each quick place shows its key**, in its top left corner: the key bound to quick use `n`
+  (Options, Controls; 3..8 by default) that uses it in a match. Rebound keys show their own name
+  (exe patch 212's `{QUICK_USE_n}`, `st_srp_quick_key_1..6`, every language; "unbound" for none).
+  An empty pocket has none (in the match it is no place); an empty container has one.
 - The swap fixed (the parked bug, `AmmoShareLite.swapElements`): it exchanged the two pockets'
   elements' indices, so the list was no longer in pocket order and a later kit with fewer pockets
   cut the wrong element by position. Now the two items change places and every element keeps its
   pocket.
-- Nothing of the match changes, no exe, no server.
 
-### The counter, not built (for the owner)
+## Any place on any key (part 2b)
 
-A number on each place that the player clicks to pick its key, any place any key (the tank or a
-container first too), would need:
+The owner (2026-11-29), of moving pocket items alone: "Only pockets can be moved … yeah, this is
+not useful, the idea is to move them all around somehow". So every one of the six places (a
+pocket's item, the oxygen tank, each container) can be put on any of the six quick keys, and the
+match follows: the key shown is the key that uses it, the hud's cells in key order.
 
-- an exe patch at the input builder that maps the six keys to the quick ordinals by the kit's
-  order before the input is made (as patch 149 does for the item keys): client only, the relayed
-  input bits unchanged, so nothing of the match changes;
-- the match's hud's quick slots relabelled by that order (patch 77's site, or the hud movie);
-- the order stored per kit: srp's account (a kit row), the lobby's packets to show and change it,
-  and the exe told the kit's order before a match (it does not read the lobby's kit rows now);
-- a rule for what a key does when its place empties (an item used up moves no key in the game).
+### What the player sees
 
-Moving does what the owner asked for the pockets with what exists. The counter is the way to put
-the tank or a container on any key; it is a pick for the owner.
+```
+ Lobby, the kit's quick places              a click on a place's key: the picker under it
+ +------+------+------+------+------+       +--------------------------+
+ |3     |4     |      |5     |6     |       | Quick key                |
+ | [+]  | [*]  |      | O2   | (c)  |       | [3] [4] [5] [6] [7] [8]  |  its own key lit
+ |  x2  |  x1  |      |      |      |       +--------------------------+
+ +------+------+------+------+------+
+  medkit grenade empty  tank  container      a pick: the place that had the key takes this
+                                             place's (a swap); a key of no place: the place
+ Match hud, cells in key order (3 4 5 6 7 8): moves there, its old key left empty
+ [3 +][4 *][5 O2][6 c][    ][    ]
+```
+
+- **The key badge is a button** (the player's own kits; another player's gear shows the keys
+  only): a click opens the six keys under it, its own lit; a click on one picks it, a click
+  anywhere else closes. Drawn and sent at once; srp's answer (the presets list's `Q` row) is what
+  stays.
+- **Pocket items still move by dragging**, and a key belongs to its place: an item dragged onto
+  another pocket takes that pocket's key (so a swap of two pockets' items swaps their keys, as
+  before). The tank and the containers cannot be dragged (worn, locked); the picker is the one
+  way for every place, so no drag means two things on one panel. That is why the picker, not a
+  drag of places.
+- Text: `st_srp_quick_key_pick` ("Quick key"), every dictionary.
+
+### The order and its rules
+
+- **One owner: srp, per kit** (`Kit::quick_order`, three kits an account; each preset keeps its
+  kits' too). The lobby edits it and sends it whole; srp parses it and keeps it (refused in a
+  match or on the way to one, the kit's request 2 098 000 000 + kit × 7 529 536 + order, `lobby.md`
+  §2.16.4); the match gets it in srp's block of the options (entry 9, every game, a replay too).
+  No stored kit has one: the column's 0 (migration 28) is the default, the game's own order.
+- **A typed injection** (`srp-026g/crates/quick-order`, `quick_order::Order`): six keys, each a
+  `Place` or none, no place twice; `Place` = `Pocket(Index)` (the kit's pocket, profile slot 13 +
+  index), `Tank`, `Container(Index)`; codes 1..6, 7, 8..13 (0 none); its number the codes in base
+  14 (`code`), the match's bytes as nibbles (`nibbles`). Parsed once at each boundary (srp's
+  request, srp's rows, the options' entry in srp, srp-validate's check and the exe), never
+  checked again.
+- **What the keys use is one total rule over what the kit holds now** (`Order::keys(present)`,
+  `present` the places in the game's order: the pockets holding an item, the tank, the
+  containers): a key keeps the place it names while the kit has it; every other place, in that
+  order, takes the first key no place has. So:
+  - an item taken out, the tank taken off: its key is left empty, no other key moves; put back,
+    it has its key again (unless a new place took it meanwhile);
+  - a container more (Tank Container, gear), an item put in an empty pocket, the match's trophy
+    pocket, a container the match opens past the lobby's (empty pockets): the first free key;
+  - the default order (no place named) is the game's: the places in order on keys 1 to 6.
+  The stored order is never rewritten by a change of what the kit holds: only the pick does
+  (`Order::picked`: the keys as they are now, the two keys' places exchanged, every present
+  place named). So the events: **pick** the one transition; **item added or removed, tank on or
+  off, container count** the rule; **kit copy, preset load** the value copied with the kit
+  (`presets::snapshot`, `put_on`).
+- **The match's pockets**: srp packs a kit's pockets that hold an item to the first ones
+  (`MatchKit::new`); `MatchKit::ordered` renames each named pocket to the one it is packed to, an
+  empty one to none.
+- The lobby's copy of the rule is `QuickOrder.as` (line for line the crate's).
+
+### How the game applies it: route (a), the local key map (PROVEN from the exe)
+
+- **(a) the player's own game maps his keys** (chosen). The input builder (process_first_person_mode)
+  sets bit 14 + n for quick use n + 1 when its action is present (0x242034..0x2420C7). At its end
+  (`input_builder.end`, order -3, before patches 252 (-2), 206 (-1), 149 (0), 78 (1)) patch 256 turns
+  each pressed key's bit into the bit of its place's walk ordinal (`Order::keys` over
+  quick_slot_to_inventory_slot 0x2FE7F0's walk now; a key with no place: no bit). The input then
+  carries the game's own ordinals, so:
+  - process_quick_slots (0x2D8D80), every other game, the match server and a replay play it as
+    always: nothing of the match changes (no `simulation_changes.tsv` row, no world format);
+  - patch 149's item keys add the ordinal of the slot holding the type (the walk's), patch 252's
+    tank start the tank's ordinal, patch 78's chord reads ordinals as a quick key's: all after the
+    map, all still the walk's, all right with any order;
+  - **the hud** (update_local_player_state 0x23B740): its loop draws cell n from ordinal n and ends
+    at the walk's first 17h (0x23B79B). Patch 256's `code` hook there goes on to the cell's site
+    (`quick_slots.activity`, 0x23B7A0, its lohook at order -1, before patch 77's activity): cell n
+    is drawn from the place on key n (EAX set to that ordinal's slot), so patch 77's activity and
+    the cell's key text (the hud's own, by the cell) follow; a key with no place while a later key
+    has one: the cell cleared (game_world_ui::clear_quick_slot 0x23A380, as the hud's reset
+    0x23B5C1 does, and its cache +1B5Ch zeroed, so the next item is drawn) and the loop goes on
+    (exit 0x23B7AD); after the last key with a place the loop ends (exit 0x23B7B3, the jz's);
+  - **whose order**: the hud's player (the network client's local player; EBP at the site) and the
+    input builder's local player, by its place and kit (+115h) in the options' entry. A replay
+    shows its recorder's hud (the options are recorded: chunk 1, `replay.options_read`), so its
+    cells are his keys'. A spectator has no local player, no hud cells. A late joiner's own game
+    gets the options with its own place. The other games never need anyone's order.
+- **(b) the order in the simulation** (rejected): quick_slot_to_inventory_slot would use each
+  kit's order for every player in every game: a simulation change (the `next` row; replays
+  refused), every game needs every place's order kept per inventory through rollbacks, late joins
+  and kit switches (the inventory has no place or kit of its own at 0x2FE7F0's two callers), and
+  patches 149, 252 and 78 would have to change with it. (a) touches none of that and is complete:
+  input, hud, item keys, tank start, chord, replays.
+- With no entry (an older server, every kit default) the game's own order: the hook keeps EAX and
+  ends the loop at 17h as the jz did.
+
+### Where it is
+
+- srp: `quick-order` (the type and the rule), `session` (`Kit::quick_order`, `Preset::quick_orders`,
+  persist migration 28: `g26_kits.quick_keys`, `g26_preset_quick_keys`), `survarium`
+  (`lobby::presets` request and `Q` row, `static_info` `SRPX_QUICK_KEYS` = 9,
+  `MatchKit::ordered`), `lobby-server` (`presets.rs`, `play.rs`), `srp-validate` (the options'
+  entry 9, kept in step with srp's reader).
+- exe: patch 256 (`quick_keys.rs`, `.toml`, `quick_keys_026g.asm`, `vostok/quick_keys.rs`),
+  `client_patch.md` 3.121.
+- lobby: `QuickOrder.as`, `QuickKeyPicker.as`, `PaperDollBase` (keys from the order, the picker),
+  `ItemDragSlot` (the badge a button), `LocalPlayerProfile` (the `Q` row, the request).
+
+### Not checked, not played (2026-11-29: the owner, "we will do so on release")
+
+None of it was run: no cargo test, Unicorn or Ruffle. Built: the srp crates (with their tests),
+the exe (patch_026g.py on the original), the lobby movie. The release's checks to cover it:
+`cargo:quick-order`, `cargo:survarium`, `cargo:session`, `cargo:srp-validate`, `cargo:lobby-server`
+(the options' entry written and read, the presets wire, the rows), the patches crate's tests
+(`quick_keys`, `consumable_activity`), a Unicorn check of patch 256 (none written yet: the
+builder's end with the six keys and every kind of order, the hud's loop through 0x23B79B..0x23B7B3
+with gaps, the end, and patch 77 after it), `quick-slots` (Ruffle; extended with picks of a
+pocket, the tank and a container, the tank taken off, srp's `Q` row, another kit), `perk-slots`,
+`item-hotkeys`, `tank-autostart`, `localization`, `world-check` (the options' new entry in
+recordings). Then a played match: keys moved in the lobby, the hud's cells and every key in it,
+a replay of it.
 
 ## Tap and hold (part 3: exe patch 256; built, not played, no check run yet)
 
@@ -362,17 +466,20 @@ player sets his own with the slider), and no default hold pairs (every hold star
 
 ## Late joiners, bots, replays
 
-- Late joiners: the same kit, the same keys (the order is the game's, from the kit).
+- Late joiners: the same kit, the same keys (the kit's order, in the options its own game gets).
 - Bots: their kit wears a backpack (`bm_back_1`), no tank; their medkit is quick use 1, as before.
 - Replays: part 1 changes what a match computes (the `next` row): replays recorded before its
   release are refused.
 
 ## Release impact
 
-- Part 1: the lobby movie (the release's resources patch), the exe (patch 253) and the server
+- Part 1: the lobby movie (the release's resources patch), the exe (patch 254) and the server
   (`KitLayout`), all three at once: an old exe would open the keyless container again.
 - Part 2: the lobby movie and six dictionary texts (the release's resources patch and its exe's
   dictionaries). The keys' names are exe patch 212's (keys in texts).
+- Part 2b: srp (the `Q` row and request, the options' entry 9, migration 28), the exe (patch 256)
+  and the lobby movie (with `st_srp_quick_key_pick`), at once. An older exe steps over entry 9 and
+  plays the game's own order; an older lobby movie reads no `Q` row and sends no order.
 - Part 3: the exe (patch 256), the main menu and hud movies and three dictionary texts
   (`st_srp_hold_row`, `st_srp_hold_move`, `st_srp_hold_time_option`), together: an old exe ignores the window's hold calls and
   gives no hold rows, a new exe with old movies has no way to set a hold. Nothing of a match, the

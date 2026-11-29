@@ -770,13 +770,13 @@ items	name	base_cost	premium	like	start
 2251	izh_27_lancaster_premium_2	50000	true	izh_27_lancaster	1230
 2252	uzi_premium_2	50000	true	uzi	1230
 2253	ammo_23mm_r	10	false		
-2254	ammo_7.62x51_20	150	false		
+2254	ammo_7.62x51_20	225	false		
 2261	ots14	80000	false		
 2262	scar_h	125000	false		
 2263	vhs_2	115000	false		
 2264	fn_minimi	120000	false		
 2265	ammo_5.56x45_belt	100	false		
-2266	ammo_7.62x51_scar_ap	200	false		
+2266	ammo_7.62x51_scar_ap	300	false		
 2270	mp5a1	15000	false		
 2271	svu_a	75000	false		
 2272	l85a2	72000	false		

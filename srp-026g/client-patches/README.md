@@ -196,15 +196,22 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/v021d_render.rs`, `src/v021d_render.toml`, `src/vostok/render_stage.rs`, `src/vostok/effect_compile.rs`, `check_rain_v021d_026g.py` | Patch 130: the ported 0.21 maps render the 0.21 way: effect_wet_surface and effect_rain compile 0.21 twins of their techniques after their own (the wet pass with `wet_surface_v021d.ps`, the drops with `ported/v021d/engine/rain_drop`), and on the scene of a project whose config says `srp_renderer_v021d` the wet pass runs at any shading quality with its twin, the drops with theirs and 0.21d's half-float rain_drops_parameters1.zw; a material with `srp_grass_v021d` takes the 0.21 grass vertex shaders, one with `srp_water_v021d` the 0.21 wave normals; the sky stage's god-rays pass is skipped on that scene; fourteen lohooks; its check runs both compiles whole, the map's sites, the god-rays pass's entry, compile_begin and the water's compile in both exes, 0.21d's drop parameters in its own (needs Unicorn; `../docs/notes/client_patch.md` section 3.82) |
 | `rust/patches/src/material_shaders.rs`, `src/material_shaders.toml`, `src/vostok/names.rs`, `src/vostok/effect_compile.rs`, `check_material_shaders_026g.py` | Patch 221: a material draws with the shaders, textures and constants its own config names: `srp_pixel_shader = { from, to }` swaps the PS family at compile_begin's begin_pass (every material effect), `srp_constants` (float4s by name) are sent at compile_begin's end, `srp_textures` (`{ slot, texture_path }`) bound at an effect class's texture site (the forward water's t_normal_map, in a chain with patch 130's); names a config gives are kept in an arena pool; a material without the keys compiles as before. Ported 0.69d water draws with resource-porter's `forward_water_069d.ps` (pack `water-069d`). Three lohooks; its check runs compile_begin whole and the water's compile to its t_normal_map in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.116) |
 | `rust/patches/src/memory_profile.rs`, `src/memory_profile.toml`, `src/vostok/memory_profile.rs`, `memory_profile_026g.asm`, `check_memory_profile_026g.py`, `../scripts/memory-profile/analyze.py` | Patch 127: a memory profiler of the engine's arenas for the owner and for workers' local tests, never players: on with `SKHID_MEMORY_PROFILE=on` in the game's environment. Off, the exe keeps the game's allocator bytes: its five gates (dlmalloc's three entries, ptmalloc3's two frees of mapped blocks) and the out-of-memory hook are installed on demand (`install = "on_demand"`, written at the start only when on). On, each block is counted to its arena and the call site that asked; snapshots (each arena's use, holes and sites; the address space) go to `srp_memory_profile.txt` in the user data folder at a world in, a match closing, a full arena and Scroll Lock; `analyze.py` prints the report; its check runs dlmalloc on a made-up arena in both exes and reads the snapshot (needs Unicorn; `../docs/notes/memory-profile.md`) |
-| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
+| `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken gets a new slot of that size, as a load does (add_texture 0x3D3010), when the engine made its table at full size, the pool has room, the slots made stay within 256 MiB for the game and the device makes such a texture right then (add_texture has no soft failure), and otherwise takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...; few for some sizes: 30 of 2048x2048 BC3, which Cologne fills with its own, 10 of 512x256 BC1, which the players' boots, helmets and torsos fill; the camouflage a game bakes holds big slots at full size outside the streaming); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
+| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
+| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn, and a third over process_pending_remove_texture_instances' walk (by the record's copy of its owner); its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
 | `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
 | `rust/patches/src/sun_shadow_cut.rs`, `src/sun_shadow_cut.toml`, `src/vostok/sun_cascades.rs`, `check_sun_shadow_cut_026g.py` | Patch 222: after a camera cut (the eye over 2 m from the frame before's: a respawn, the death camera, a spectator's switch) the sun's cached cascades are drawn again whole (`../docs/notes/renderer-026g.md` 4.5; School (v0.69)'s terrain_06 sunlit after a jump from the gym): a lohook after stage_shadow_direct::execute placed the cascades (`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own cache reset for that frame (+2Ch 1, its count +2Dh 101); rendering only; its check runs the step frame after frame in both exes (Unicorn; `tools/check sun-shadow-cut`) |
+| `rust/patches/src/scaleform_staging.rs`, `src/scaleform_staging.toml`, `src/vostok/scaleform_staging.rs` | Patch 253: a Flash texture's staging copy is let go once MappedTexture::Unmap (0x2BD720) has copied it into the texture (`scaleform.texture_unmapped` 0x2BD82B); MappedTexture::Map makes it again the next time (its slot 0), as it does the first time. The copies held system memory for every image the Flash UI uploads |
+| `rust/patches/src/effect_ready.rs`, `src/effect_ready.toml`, `src/vostok/material_effects.rs` | Patch 233: material_effects_instance_cook::on_effect_ready (0x1363C0) gives back the second array query_effects made for it (the variant masks, 0x136175), which it never freed: a lohook at its exit's join (`material_effects.effect_ready_end` 0x136F7C) frees it to the render's allocator as the game frees the first; about 30 000 blocks a match no longer kept in the render arena |
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
+| `rust/patches/src/frame_limit.rs`, `src/frame_limit.toml`, `src/vostok/clock.rs` | Patch 255: the Graphics tab's frame rate limit with DirectX 11 (`../docs/notes/dxvk-option.md`, "Frame rate limit"): without DXVK, right before each Present of the game's swap chain (`render_output.present`, last of its chain), a wait until the frame is due on the limit's schedule (one period after the last frame's due moment: no drift; a late frame goes at once, one a period late starts the schedule again), by a high-resolution waitable timer (or Sleep at 1 ms) and a spin on QueryPerformanceCounter for the last 1-2 ms; the limit is patch 83's saved `srp_dxvk_frame_limit`, at once; with DXVK nothing (DXVK's own limiter); the render's Present only, no simulation change |
+| `rust/patches/src/tank_autostart.rs`, `src/tank_autostart.toml`, `check_tank_autostart_026g.py` | Patch 252: the oxygen tank on at respawn (`../docs/notes/tank-autostart.md`): with Settings, Gameplay, "Start oxygen tank on respawn" ticked (`srp_tank_autostart`, patch 83's settings), the player's own game presses the quick key of the oxygen tank's quick slot for him at the first input of each life (`input_builder.end`, before patches 206, 149 and 78) while the tank is off with air, held until his game shows it on; once a life (its spawn time), never on a rollback or a loaded world; only the input a key makes, no simulation change; its check runs the builder in both exes (needs Unicorn; `tools/check tank-autostart`) |
+| `rust/patches/src/srp_modifiers.rs`, `src/srp_modifiers.toml`, `src/vostok/srp_modifiers.rs`, `check_srp_modifiers_026g.py` | Patch 229: srp's own player modifiers beside the game's 68 (`../docs/notes/srp-modifiers.md`): eleven lohooks keep one table, an armour piece's or a booster's srp modifiers read from its cooked config at its constructor's entry (0x33EAA0, 0x33F690) and dropped at its destructor's (0x33EFE0, 0x33F850), counted for the kit armor/booster::add_modifiers links it into (0x33F3B4, 0x33F9A4) until the game empties that kit's lists (initialize 0x2DACD7, deserialize 0x2DB753, reset_kit 0x2DBEEE, the kit record's constructor 0x2F7BE1, copy_kit 0x284EF4); `vostok::srp_modifiers::of` the one getter (patches 228, 109, 76); its check runs a kit's life in both exes (Unicorn; `tools/check srp-modifiers`) |
 | `rust/patches/src/model_culling.rs`, `src/model_culling.toml`, `src/vostok/models_tree.rs`, `check_model_culling_026g.py` | Patch 234: render::scene's model tree (+9B7664h) answers its frusta from a mirror of its objects' boxes, four objects to a block of flat arrays and 32 to a group's box, tested four at a time in SSE; a copy of loose_oct_tree's vtable on the tree from its birth (insert, erase, move keep the mirror; the two object queries, unmove_all and the destructor are the mirror's). The same objects found (each by the game's own box test, lane for lane), in the mirror's order; rendering only. The check runs the scene's add, update, remove, select_models, unmove_all and destructor in both exes (needs Unicorn) |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
@@ -215,8 +222,12 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
 | `rust/patches/src/constant_upload.toml`, `constant_upload_026g.asm`, `check_constant_upload_026g.py` | Patch 134: shader constants cost the render thread less, the same bytes on the GPU: shader_constant_buffer::set_memory (0x11B5A0) copies 16 bytes at a time, not one, and update (0x3DDFD0) maps a buffer only when its bytes differ from the ones it last uploaded (four `code` hooks); its check runs set_memory on 4000 made-up cases in both exes (every register, XMM0..7 and the memory alike), the constructor, and 150 draws over four buffers with a model of the device context (the GPU's bytes after every update alike) (needs Unicorn) |
+| `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
+| `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
 | `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
-| `rust/patches/src/tank_place.toml`, `tank_place_026g.asm`, `check_tank_place_026g.py` | Patch 253: six quick places in all, the oxygen tank's among them (`../docs/notes/quick-slots.md`; the owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks"): inventory::setup_from_profile's count of the artefact containers (min(artefact slots, 13h - the first quick slot with no item)) is at most 12h - that slot with an oxygen tank in the back slot (its vtable 0xA1C874), so the tank and every container have a quick key; one `code` hook at the count's store (0x2FD29F, back at 0x2FD2A5); its check runs setup_from_profile's end in both exes for every first slot and count, the back empty, a backpack, a tank (needs Unicorn). srp fills five pockets at most beside a tank (`KitLayout`) |
+| `rust/patches/src/tank_place.toml`, `tank_place_026g.asm`, `check_tank_place_026g.py` | Patch 254: six quick places in all, the oxygen tank's among them (`../docs/notes/quick-slots.md`; the owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks"): inventory::setup_from_profile's count of the artefact containers (min(artefact slots, 13h - the first quick slot with no item)) is at most 12h - that slot with an oxygen tank in the back slot (its vtable 0xA1C874), so the tank and every container have a quick key; one `code` hook at the count's store (0x2FD29F, back at 0x2FD2A5); its check runs setup_from_profile's end in both exes for every first slot and count, the back empty, a backpack, a tank (needs Unicorn). srp fills five pockets at most beside a tank (`KitLayout`) |
+| `rust/patches/src/quick_keys.rs`, `src/quick_keys.toml`, `quick_keys_026g.asm`, `src/vostok/quick_keys.rs`, `../crates/quick-order` | Patch 256: any quick place on any quick key (`../docs/notes/quick-slots.md`, "Any place on any key"; the owner, 2026-11-29: "the idea is to move them all around somehow"): srp's options carry each kit's order (srp's block entry 9, `quick_order::Order`); the local game maps the six quick keys' bits to the walk ordinals of their places at the input builder's end (before patches 252, 206, 149, 78: the input stays the game's ordinals, nothing of the match changes) and draws hud cell n from the place on key n (quick_slots.activity before patch 77; a key without a place an empty cell, game_world_ui::clear_quick_slot 0x23A380; a `code` hook at 0x23B79B lets the loop pass the walk's end) |
+| `rust/patches/src/replay_controls.rs`, `src/replay_controls.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_replay_advance`, `at_between_ticks`, `replay_controls_shown`) | Patch 257: a replay's controls advanced only while they are shown: update_ui's 25 Hz tick passes the replay movie's advance while show_replay_ui has it hidden (`update_ui.replay_advance` 0x23B4E9, the hud's +2DDh), as the game does for its cursor (+2DCh); on the first frame they are shown behind the match the tick runs at once (`update_ui.between_ticks` 0x23B254); rendering only |
 | `rust/patches/src/hold_keys.rs`, `src/hold_keys.toml`, `src/key_bindings.rs`, `src/vostok/input.rs` (`KeyAction`, `InputHandler::push_event`), `src/vostok/settings.rs` (`MenuKey`, `Menu::match_action`), `check_hold_keys_026g.py` | Patch 256: a key's tap and its hold are two bindings (`../docs/notes/quick-slots.md`, "Tap and hold"; the owner, 2026-11-29: "holding the pressed button like in new stk2", "this allows a single button to be reused for multiple things"). A hold binding gives a keyboard key a second action, fired when the key stays down the player's hold time (the Settings' "Key hold time" slider, `srp_hold_time` in user.cfg: 0.2 to 1.0 s in steps of 0.05 s, 0.4 s by default, `HOLD_TIME_MS`, a default the owner can change; no hold is bound by default); released before that, the key's own action fires at the release. Decided in the local game at player_input_handler::on_keyboard_action once the binder answered (`hold_keys.key` 0x23FE37): a key with a hold whose own action is a press (a quick use, an item key, the grenade, spot, a weapon slot, reload) or none is its machine's (one enum, one transition function over down, held tick, up, the frame's end and a rebinding), its own event is not pushed (the function's exit 0x23FF3E) and the tap's or the hold's events go into the handler's ring as a key's do (push_back 0x242580, process_dependent_actions 0x240170); a key with no hold, or held down for its own action, runs the game's code untouched. `hold_keys.frame` (on_after_processing 0x241170) ends each frame: a key not heard of in it (the focus lost, the menu, the match's end) is up with nothing fired. The hold table is user.cfg's `srp_hold_binds`, read once after the file ran, set from the Bindings window (`srp_hold_wait`, `srp_bind_hold`, `srp_move_hold`, `srp_unbind_hold` at `options.callback`; the awaited key at `options.key` 0x2015E3) with the holds' lines in `root.srp_keys`; the hud is told `root.srp_hold_charge(place, permille)`. Only the input bits a key makes change: nothing of a match, the server or a world (no `simulation_changes.tsv` row). `client_patch.md` 3.120. Built; no check run on the final code and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
@@ -234,7 +245,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/tab_cursor.rs`, `src/tab_cursor.toml`, `src/vostok/hud_input.rs`, `src/vostok/keyboard.rs`, `src/vostok/lobby.rs`, `check_tab_cursor_026g.py` | Patch 86: Ctrl on the Tab list shows a cursor, and its rows' menu sends the lobby's friend request (`../docs/notes/tab-cursor-friends.md`): two lohooks (`sites_026g.tsv`); its check runs both from the game's code on made-up objects, the original beside (needs Unicorn); the menu's harness is `../scripts/tab-row-menu/check.sh` |
 | `rust/patches/src/music.rs`, `src/music.toml`, `src/vostok/sound.rs`, `src/vostok/resources.rs`, `check_music_026g.py` | Patch 88: the music (`../docs/notes/music.md`): the menus' and the maps' themes in a sound scene of its own, kept active and faded by the sound thread; its query callback the framework's first `callback` hook (handed to query_resources at run time, no site rewritten). The check runs its seven lohooks and the callback through the game's own boost invoker, bind, config lookups and add_scene_to_active (needs Unicorn) |
 | `rust/patches/src/game_volume.rs`, `src/game_volume.toml`, `src/vostok/sound.rs` (`GeneralPass`), `check_game_volume_026g.py` | Patch 144: the Settings' Game slider (`../docs/notes/game-volume.md`): `s_ingame_volume` registered, and the sound tick's general pass ours: every active scene at General x Game, the music's bus at General alone. The check runs the general pass of the original and of the build on made-up scenes and submix voices, and the variable through the game's lookup and setter (needs Unicorn) |
-| `rust/patches/src/hud_options.rs`, `src/hud_options.toml`, `src/vostok/settings.rs`, `src/vostok/renderer.rs`, `check_hud_options_026g.py`, `../scripts/dxvk-loader/` | Patch 83: the Settings' HUD group (the hit marker list: All hit markers, Kill marker only, Hidden hit markers; "Hide player scores", the crosshair list's Hidden), settings kept in user.cfg (Settings, Gameplay; `../docs/notes/hide-hit-markers-scores.md`), the Gameplay tab's field of view (`uro_fov`, patch 22's variable: `root.srp_slider_option`), and the Graphics tab's Renderer (`srp_dxvk`): at the process's start (`memory.allocate_arenas`) user.cfg read, the Vulkan look (one vendor's drivers at a time, `VK_LOADER_DRIVERS_SELECT` left set to the vendor of the GPU DXVK takes, so its instance loads no other driver into the 32-bit address space; a vendor without a driver has no say; the other vendors' implicit layers, which live in their driver DLLs, turned off by their own `DISABLE_LAYER_*` switches; DXVK's GPU given by two driver packages of its vendor: the one whose manifest alone gives it kept by `VK_DRIVER_FILES` after a last look, else as before) and DXVK loaded from `dxvk\` by full path (dxgi, d3d11, d3d10core, d3d9; not d3d8, which the game never imports) (the game's delayed dxgi, d3d11 and d3d9 bound to them by their module slots), and with it `DXVK_CONFIG` set from the Vulkan options (`srp_dxvk_frame_limit`, `_low_latency`, `_tear_free`, `_dedicated_gpu`, `_overlay`; on AMD's GPU also `dxvk.enableDescriptorHeap = False`), a failed DXVK start turned off at the login screen (`../docs/notes/dxvk-option.md`; the loader's proof under Wine `../scripts/dxvk-loader/run.sh`), and with DXVK, right before each Present of the game's swap chain (`render_output.present`), a window DXGI refuses (topmost, no frame style: DXVK's fullscreen, set_size's style 0) made a popup, so AMD's driver can make its swap chain (`dxvk-option.md`, "The fullscreen window"), and with either renderer the DirectDraw object the engine's video-memory probe makes and never releases released there (`video_memory.ddraw_probed`), so the GPU's own Direct3D driver it loads (`nvd3dum.dll`, `amdxn32.dll`) does not stay mapped (`dxvk-option.md`, "The address space (SRP-3)"), and with either renderer, each time a fullscreen game's swap chain is made fullscreen again with the focus back (`render_output.fullscreen_back`), the window marked fullscreen for Windows' taskbar (ITaskbarList2::MarkFullscreenWindow), so the taskbar goes under it after Alt+Tab (`dxvk-option.md`, "The taskbar after Alt+Tab"): lohooks, those at a site patch 79 or 65 hooks too after that patch's; `vostok::settings` is the Settings' call, the save of user.cfg and a saved bool, shared with patch 79; its check runs each hook from the game's code on made-up objects, the original beside (needs Unicorn); the movies' harness is `../scripts/hud-options/check.sh` |
+| `rust/patches/src/hud_options.rs`, `src/hud_options.toml`, `src/vostok/settings.rs`, `src/vostok/renderer.rs`, `check_hud_options_026g.py`, `../scripts/dxvk-loader/` | Patch 83: the Settings' HUD group (the hit marker list: All hit markers, Kill marker only, Hidden hit markers; "Hide player scores", the crosshair list's Hidden), settings kept in user.cfg (Settings, Gameplay; `../docs/notes/hide-hit-markers-scores.md`), the Gameplay tab's field of view (`uro_fov`, patch 22's variable: `root.srp_slider_option`), and the Graphics tab's Renderer (`srp_dxvk`): at the process's start (`memory.allocate_arenas`) user.cfg read, the Vulkan look (one vendor's drivers at a time, `VK_LOADER_DRIVERS_SELECT` left set to the vendor of the GPU DXVK takes, so its instance loads no other driver into the 32-bit address space; a vendor without a driver has no say; the other vendors' implicit layers, which live in their driver DLLs, turned off by their own `DISABLE_LAYER_*` switches; DXVK's GPU given by two driver packages of its vendor: the one whose manifest alone gives it kept by `VK_DRIVER_FILES` after a last look, else as before) and DXVK loaded from `dxvk\` by full path (dxgi, d3d11, d3d10core, d3d9; not d3d8, which the game never imports) (the game's delayed dxgi, d3d11 and d3d9 bound to them by their module slots), and with it `DXVK_CONFIG` set from the Vulkan options and the frame rate limit (`srp_dxvk_frame_limit`, its limit with DirectX 11 patch 255's; `_low_latency`, `_tear_free`, `_dedicated_gpu`, `_overlay`; on AMD's GPU also `dxvk.enableDescriptorHeap = False`), a failed DXVK start turned off at the login screen (`../docs/notes/dxvk-option.md`; the loader's proof under Wine `../scripts/dxvk-loader/run.sh`), and with DXVK, right before each Present of the game's swap chain (`render_output.present`), a window DXGI refuses (topmost, no frame style: DXVK's fullscreen, set_size's style 0) made a popup, so AMD's driver can make its swap chain (`dxvk-option.md`, "The fullscreen window"), and with either renderer the DirectDraw object the engine's video-memory probe makes and never releases released there (`video_memory.ddraw_probed`), so the GPU's own Direct3D driver it loads (`nvd3dum.dll`, `amdxn32.dll`) does not stay mapped (`dxvk-option.md`, "The address space (SRP-3)"), and with either renderer, each time a fullscreen game's swap chain is made fullscreen again with the focus back (`render_output.fullscreen_back`), the window marked fullscreen for Windows' taskbar (ITaskbarList2::MarkFullscreenWindow), so the taskbar goes under it after Alt+Tab (`dxvk-option.md`, "The taskbar after Alt+Tab"): lohooks, those at a site patch 79 or 65 hooks too after that patch's; `vostok::settings` is the Settings' call, the save of user.cfg and a saved bool, shared with patch 79; its check runs each hook from the game's code on made-up objects, the original beside (needs Unicorn); the movies' harness is `../scripts/hud-options/check.sh` |
 | `rust/patches/src/run_logs.rs`, `src/run_logs.toml`, `src/vostok/run_log.rs`, `src/vostok/log.rs`, `check_run_logs_026g.py` | Patch 147: every run's logs in files of their own (`../docs/notes/run-logs.md`): the run's stamp at the process's start (`memory.allocate_arenas`, order 1), the engine's log named `Survarium_<user>.<stamp>.log` (`logging.log_named`), the patches' log `srp_patches.<stamp>[_<n>].log`, both in `game\logs` (the engine's old logs in Documents deleted), the oldest of a kind deleted past 100 files or 500 MiB. The check runs the engine's site on a made-up disk (needs Unicorn) |
 | `rust/patches/src/tab_cursor.rs`, `src/tab_cursor.toml`, `src/vostok/hud_input.rs`, `src/vostok/keyboard.rs`, `src/vostok/lobby.rs`, `check_tab_cursor_026g.py` | Patch 86: Ctrl on the Tab list shows a cursor, and its rows' menu sends the lobby's friend request and chat mute (`../docs/notes/tab-cursor-friends.md`, `chat-mute.md`): two lohooks (`sites_026g.tsv`); its check runs both from the game's code on made-up objects, the original beside (needs Unicorn); the menu's harness is `../scripts/tab-row-menu/check.sh` |
 | `world_sections_026g.asm`, `check_world_sections_026g.py` | Patch 98: hash()'s world buffer and the upload's are 0xF000 bytes (two immediates), and the history item's six world sections grow on the heap (one jump at the end of its constructor, the arena's block `world_sections.code`); its check runs the constructor, the sections' writers, hash, deserialize and destroy of the game's own code on made-up items, the original beside (needs Unicorn) |
@@ -4042,11 +4053,11 @@ so a burst's last bakes stayed on the GPU until the next burst, up to ~65 s (202
   resource, the save, the CRC, the record, finish and the "camouflage/decal cook" line.
   `bake.save` 0x12F2D8 gives the save a descriptor of the game's that owns that DDS (no copy);
   with no memory for one, EAX 0 (no save, logged; the game's make_save_descriptor would write
-  through 0). At most 64 saves, 128 MB, wait to be written (`save.freed` 0x10A050, the descriptor's
+  through 0). At most 256 saves, 128 MB, wait to be written (`save.freed` 0x10A050, the descriptor's
   destructor, takes each off; 2026-11-09: MT at 99.3% after 458 bakes in 11 s, a crash); past
   either, the texture is used and not saved, its DDS freed at once (logged). `bake.free` 0x12F3F7
   keeps the DDS from the render allocator's free. Done bakes
-  complete while the frame's 6 ms last (one at least; a bake completed for its place counts too);
+  complete while the frame's 1.5 ms last (one at least; a bake completed for its place counts too);
   the rest in the next frames, oldest first. A bake the GPU has had 1 s is read back waiting
   (logged); one whose levels cannot be mapped, or that finds no MT memory for its DDS, fails its
   query (logged). That is on the thread that ticks frames. A thread that ticks none (or any,
@@ -4079,14 +4090,14 @@ levels, blocking; the build issues with no Map and no MT memory (backend::reset 
 make_mips, a Flush after the last copy), polls busy with one no-wait Map, then allocates the DDS,
 reads the levels into it, makes the texture from it, fills the slot and patch 70's waiter's,
 finishes both, the save descriptor owning that DDS; late after 1 s; the device lost, no MT memory,
-no save descriptor; a DDS too small and no level 0 (failed, no stock bake, not tried again); 8 on
-the GPU, a 9th completing the oldest first on the spot (read back waiting, patch 70's waiter given
-its texture) and issued in its place, a 10th completing the done oldest without waiting, the rest
+no save descriptor; a DDS too small and no level 0 (failed, no stock bake, not tried again); 16 on
+the GPU, a 17th completing the oldest first on the spot (read back waiting, patch 70's waiter given
+its texture) and issued in its place, an 18th completing the done oldest without waiting, the rest
 at a dispatch, oldest first; another thread's bake the stock one while the places are this
 thread's, then issued on its own thread once they are free; the bakes of a thread that ticks no
 frames untouched by the frame thread's dispatch (logged) and all completed at its own dispatch's
-end, waiting for the ones the GPU had not done (this case fails on c00b9fe6c); 64 saves not written
-yet, then the 65th bake used and not saved, its DDS freed (fails on 712dc41e5), and a place freed
+end, waiting for the ones the GPU had not done (this case fails on c00b9fe6c); 256 saves not written
+yet, then the 257th bake used and not saved, its DDS freed (fails on 712dc41e5), and a place freed
 by the game's ~save_descriptor for the next; one completion a frame past the
 budget, the frame ended after 100 ms with no tick; a done bake behind a busy one; game::exit
 through 0x1051E0's failing branch (every bake on the GPU completed), then the stock bake.
@@ -5283,8 +5294,31 @@ object, different in every game, and faults at a page's end. The guards
 take an index past the state's handles (or a state of no known layout) as no
 match, the compare's own failed path. An index in them runs as before.
 
+A weapon's ammo ids: `weapon_core::deserialize` 0x2E3490 reads
+`m_current_ammo_id` (+5B1h) and, for an ammo list of two or more, `m_next_ammo_id`
+(+5B2h) as any byte. Both index the weapon's ammo slots (+5ACh, an array of the
++5B0h inventory slot indices `set_ammo_slots` 0x2E41D0 makes), and the slot found
+indexes the inventory's slots (+10Ch), taking a reference on its stack, with no
+bound against +5B0h: the load itself (0x2E3528), the switch's end in
+`weapon_core::tick` (0x2E0A91) and the other readers (0x2E2AA3, 0x2FC77B, 0x2FDD02,
+0x2FE04B). The world check bounds a kit's gun's ids by its list
+(`TailWeaponAmmo`); a picked gun's list (patch 85) is the one the picking game made
+of its own slots (the stacks it placed, at most eight), which the stream does not
+say, so the check bounds those ids by eight. The guards at the load
+(`deserialize.ammo_current` 0x2E3513, `deserialize.ammo_next` 0x2E35ED) store an
+id of 1 or more that is not under the weapon's own +5B0h as 0, the id a spawn gives
+(0x2E421B); 0 and every id in the list are stored as read. A weapon's magazine
+(`m_ammo_in_magazine`, +5E5h) is read as any byte too, and the double-barrel's idle
+`get_weapon_lexeme` picks one of its state's three handles by it (0x30F274, a
+reference taken through the slot at 0x31ED1A): `deserialize.magazine` 0x2E34F5
+stores more than the capacity (+5E4h) as the capacity, what the game itself holds.
+Its fire-queue type (`m_fire_queue_type`, +5E6h) indexes the n-byte array of
+fire queues (+5E0h, n at +5E7h, both from `load_config_parameters` 0x30ACE9) in
+`weapon::draw` 0x2450C6 every frame and in the fire state (0x30E94C, 0x30EA6D,
+0x30ECE3): `deserialize.fire_queue` 0x2E3504 stores one not under n as 0.
+
 `check_deserialize_guards_026g.py <stock exe>` compares valid reads with stock and
-checks invalid/empty tables at all four stack alignments (1,340 cases; the death
+checks invalid/empty tables at all four stack alignments (1,596 cases; the death
 animation's: the stock faults past the lists, ours plays the first; the fire
 animation's, entered through each of the four vtables' deserialize: the stock
 stores the byte, ours stores 0 as the stock does with 0;
@@ -5298,7 +5332,9 @@ weapon, an empty slot and 17h as no set where the stock faults, calls the
 item or counts a reference into the inventory; the animation to
 wait for: every one of the 30 classes, its table ending at a page's end, at each
 callback that serves it: in its handles the stock's match and no match, past
-them the stock faults and ours is no match). The i686
+them the stock faults and ours is no match; the ammo ids: lists of 0, 1 and 3
+slots ending at a page's end, in them as the stock, past them the stock's load faults
+(the current id) or stores the byte (the next), ours stores 0 as the stock does with 0). The i686
 patch crate's i686 tests and Clippy pass. No release revision is reserved.
 
 ## A presenter ignores an effect it does not hold (patch 117, unreleased)
@@ -6138,6 +6174,32 @@ in both exes, every byte the same) and the patch crate's tests (the search again
 against this CPU's x87). In a match's size: update_streaming_data 74 % of the instructions and 56 to 75 %
 of the cycles, get_texture_video_memory_size 48 % of the instructions and 34 to 68 % of the cycles
 (`../docs/notes/client_patch.md` section 3.79): about 2 to 4 % of the render thread. Not run in a game.
+
+**Only when read** (2026-11-28). Both functions now do their work only on the frames that read it:
+
+- update_streaming_data only on a frame that launches the streaming worker, whose update_wanted_mips is
+  the records' one reader: process_streaming launches it only when no streamed texture is in flight
+  (scene +1CA164h) and none is loaded and waiting (+210170h), and else returns before any record is
+  read. A record is written from its proxy alone, so the launch frame's update writes what it wrote
+  before; the surface's streaming mark the update clears is read only by the proxy's slot 18h, which
+  nothing calls. The worker gets the same records at every launch: the same textures stream, at the
+  same frames.
+- get_texture_video_memory_size only while r_show_detailed_statistics draws the render statistics, its
+  value's one reader; else 0. While the statistics show, the same value; in the first 16 frames after
+  they are turned on their average (and for 32 their least) still holds the zeros of before.
+
+In the rev75 replay of a 16-player match the worker launches on 79 to 85 % of the frames; the two functions
+took 11.9 % of the render thread before, 7.9 % after.
+
+**The pending removal by the record's copy** (2026-11-28). process_pending_remove_texture_instances walks
+every record of every streamable texture for each removed object, loading each record's proxy for its
+owner; a third lohook (`streaming.pending_remove`, 0x155A2C) runs that walk in Rust by the record's own
+copy of the owner (+8, always the proxy's: only the proxy's constructor writes it, before its records
+exist), in the native's order, and leaves to the native's freeing of the proxy. The same records leave the
+same lists onto the pool in the same order; no proxy read. Checked with the same script (the whole
+function in both exes, every byte the same). In the replay the function took 0.44 to 0.58 % of the render
+thread before, 0.04 to 0.10 % after.
+
 ## Shader constants: a faster copy, no upload of unchanged bytes (patch 134, unreleased)
 
 The perf profile of a live rev54 game (the owner's, shooting) had shader_constant_buffer::set_memory
@@ -6821,6 +6883,17 @@ other line is written as before; nothing a match computes changes. The engine's 
 (`logging_rule <channel> <verbosity>`, user.cfg) takes a whole channel at a level, and these share
 theirs with lines that matter. `../docs/notes/client_patch.md` section 3.95. Not run in a game.
 
+Scaleform's missing glyph (2026-11-29, a player's report: the console filled with it in a match) is
+written once: "Missing \"<font>\" glyph '<c>' (0x<code>) in \"<field>\"" (with the font's ranges and
+its search, five console lines) comes at every layout of a text whose font has not a letter of it, so
+every frame for a teammate's name over his head while the marker moves and scales (a name may hold
+any letter; Scaleform's own once-a-text flag, DocView +107h bit 10h at 0x61B832, does not outlast a
+layout). scaleform_log_output's lines are known by their file (".\engine_scaleform_initialize.cpp",
+0x9DBF60), the message is the first argument of their "%s"; a missing glyph's first line (the font,
+the letter and the field) is written the first time, then not while it is among the last 256 written
+(their CRC-32s). The fonts themselves have every letter our texts and names need
+(`../flash/*/glyphs.tsv`, `tools/actionscript/README.md` "Fonts"). Not run in a game.
+
 ## Armour penetration does not fall with distance (patch 173, unreleased)
 
 A bullet's damage falls with distance by its weapon's and round's own falloff (min_damage_amount x
@@ -7310,6 +7383,50 @@ Rendering only: nothing a match computes. Checked with `check_sun_shadow_cut_026
 `tools/check sun-shadow-cut`) and with captures: the gym's jump and the back-and-forth keep
 terrain_06 shaded with it, sunlit without it. Not run in a game.
 
+## A Flash texture's staging copy (patch 253, unreleased)
+
+Scaleform's D3D1x renderer writes an image's pixels into its texture through a staging texture
+(usage STAGING, CPU write): `MappedTexture::Map` (0x2BD2F0) makes one for each of the texture's
+hardware textures the first time it is mapped (0x2BD4D3..0x2BD51D: CreateTexture2D when the
+record's +10h is 0) and `MappedTexture::Unmap` (0x2BD720) unmaps it and copies the whole of it into
+the texture (CopySubresourceRegion, no box). The staging texture stays in the record until the
+texture is destroyed (`Texture::ReleaseHWTextures` 0x2BCD70). Every image the Flash UI uploads this
+way, which is every image that needs a conversion on its way in (the embedded bitmaps of the lobby
+and the match movies, the icons the lobby slices from its sprite sheets), keeps a second copy of its
+pixels in memory the CPU maps: in a 32-bit process, its address space.
+
+Patch 253 hooks Unmap past its copies (`scaleform.texture_unmapped` 0x2BD82B, `mov eax,[esi+4]` /
+`mov [eax+2Ch],edi`, replayed) and releases the staging textures of a texture the CPU never writes
+again: one whose ImageUse (+26h; the values are the 0.21d PDB's) has none of Update (10h),
+PartialUpdate (20h), MapSimThread (40h) and MapRenderThread (80h). Such a texture is mapped once,
+for its upload; were it mapped again, Map makes the staging texture again as it did the first time.
+It also releases them for a texture with MapRenderThread and RenderTarget (480h: most of the
+lobby's images, written on the render thread), since Map copies such a texture
+into its staging texture before every write (0x2BD52A..0x2BD5A0, CopyResource) once it has found the
+device's feature level 10.0 or higher (its answer at 0xADD3C7, worked out once, 0x2260B03 set). Any
+other texture that is written again (the glyph cache's, Update; a drawable image's) keeps its copy,
+since a later partial write is copied back whole. Nothing drawn changes.
+
+## The material effects cook's second array (patch 233, unreleased)
+
+`material_effects_instance_cook::query_effects` (0x135C20) makes two arrays with `new[]` from
+the render's allocator, the stage indices (0x136133) and the variant masks (0x136175), each the
+requests' count of u32 after an 8-byte header, and binds both into its callback
+`on_effect_ready` (0x1363C0, `ret 14h`: the arrays its third and fourth arguments; the only
+reference to it is query_effects' bind at 0x136296). The callback reads the masks by value
+(0x13651A) and at its one exit frees the indices (0x136F3C..0x136F72) and cook_data, never the
+masks. Every material effects instance a load makes leaves one block in the render arena for the
+rest of the game: in the owner's memory profiles the site 0x13617A holds 31 678, 62 590, 90 280
+... 248 405 blocks after matches 1, 2, 3 ... 9 (4.2 MiB in blocks of 16 to 40 bytes, spread
+through the arena; its largest hole is what a 4 MiB texture level needs, the 2026-11-08 crashes).
+
+Patch 233 hooks the exit's join (`material_effects.effect_ready_end` 0x136F7C, after the first
+array's free and its null skip at 0x136F49; `mov esi,[esp+38h]` / `cmp byte [esi+0Ch],0`,
+replayed) and frees the masks there with the game's free (`engine_free` 0x1539D0, the render's
+allocator [1F1D960h], the block 8 bytes before the array).
+
+Memory only: nothing drawn or computed changes.
+
 ## The IK solver's locator names without vsnprintf (patch 226, unreleased)
 
 Every restore of a world activates each player's weapon again, and its
@@ -7411,12 +7528,9 @@ Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes
 - **Crouch-walk speed** (trousers, 1380-1384, +4..+12 %). The speeds are per state
   (`player/movement_speed/{desired,minimal,default}/<state>`, ratios to default kept by the loader
   0x2F0B00 at the player's +15Ch and +190h) and no player modifier is per state. The kit carries it
-  on modifier 37 (`use_artefact`), which no 0.26g code reads: no call of apply_modifier 0x2D5AE0, its
-  wrapper 0x2D5B80 or apply_modifiers 0x2D5BC0 resolves to 37, and only the two name tables name it.
-  The Artifact-master's mark is its whole units (1350, +1): the trousers' roll its fraction
-  (`kit_marks.rs`, the one parser of both).
+  on srp's own modifier `srp_crouch_speed_modifier` (patch 229).
   `movement.ratios` (0x2DBB93, `add esp,10h / cmp byte [ebp+14h],0`, after both picks of 0x2F0980)
-  multiplies the desired ratio (XMM0) and the minimal one ([ebp+8]) by 1 + that fraction when
+  multiplies the desired ratio (XMM0) and the minimal one ([ebp+8]) by 1 + that value when
   0x2F0980 took a crouch state: a crouched posture ([ebp+0Ch] not 0), a direction that moves (EDI;
   0 and 1 are none), not the sprint ([ebp+10h] 3).
 - **Movement while aiming** (boots, 1370-1374, +2..+6 %; Battle stance). Aiming, movement_speed took
@@ -7428,6 +7542,83 @@ A match computes it (every game moves every player alike): the `next` row of
 `simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
 movement-bonuses`). Not run in a game.
 
+## A box moved by a transform without a branch per term (patch 235, unreleased)
+
+aabb::modify (0xF1FD0) moves a bounding box by a 4x4 transform for every visible model (select_lod
+0x16EF55), particle system, light, decal and probe every frame: the moved min corner, then for each
+of the nine terms row.axis * size the sign picks whether it is added to the min or to the max,
+nine branches whose way changes from model to model. It was 1.6 to 1.75 % of the main thread
+(replay of live match 4424, 16 players, sampled in the game).
+
+The patch (`box_transform_026g.asm`, a `code` hook of the Rust patch box_transform) replaces the
+whole function with an axis a lane of SSE registers: the same products and sums in the same order
+(the corner's sums are not the same order on x as on y and z, and stay so), each row's sum taken
+for the min or the max by its sign bit, so every lane rounds as the scalar instruction does, also
+with FTZ or DAZ set. With no NaN anywhere the operands' order inside a sum or product does not
+change a bit; when an output is NaN (an input was: two NaN operands keep the first one's payload)
+the box is left as it was and the game's own code makes it. The box is read a float a load, as the
+game's: select_lod writes it with three 8-byte stores just before, and an 8-byte load across two
+of them could not take its bytes from the store buffer and would wait for both stores.
+
+Rendering only, the same bytes: no `simulation_changes.tsv` row. `check_box_transform_026g.py`
+(Unicorn, both exes): 40000 cases, 0 differ; the rotations 3.1 M -> 1.9 M instructions. Natively on this machine, the exe's code mapped at its
+addresses: 0 of 3 million cases differ; about 52 -> 19 cycles a call on rotated boxes copied as
+select_lod copies them.
+
+## The frustum test, four planes at a time (patch 220, unreleased)
+
+cuboid::test_inexact (0xF2BC0) tests a box against the six planes of a frustum for every octree
+node and model of the render's queries (select_models for the view, the shadow cascades, the rain
+map; the particles): it calls aabb_plane::test (0x1073B0) on each plane, which picks the plane's
+farthest and nearest box corners through a table of index triples (the plane's bits at +10h) and
+compares their distances with 0. Both together were about 4 % of the main thread (replay of live
+match 4424, 16 players, sampled in the game).
+
+The patch (`frustum_test_026g.asm`, a `code` hook of the Rust patch frustum_test) replaces the
+whole function: planes 0..3, then 4 and 5, in the lanes of SSE registers, each corner coordinate
+picked by its bit, each distance the same products added in the same order (a lane rounds as the
+scalar instruction does), the same ordered compare with 0. Outside when any far distance is below
+0, else intersect when any near one is, else inside: the loop's verdict. A plane whose bits are 40h
+or more (aabb_plane::normalize 0x1072E0 never writes one) goes to the game's own loop.
+
+Rendering only, the same verdicts: no `simulation_changes.tsv` row. `check_frustum_test_026g.py`
+(Unicorn, both exes): 25500 cases, 0 differ, 5.2 M -> 3.1 M instructions. Natively on this
+machine, the exe's code mapped at its addresses: 0 of 4 million cases differ; about 85 -> 45
+cycles a call on frusta and boxes around the eye.
+
+## The oxygen tank on at respawn (patch 252, unreleased)
+
+The owner's ask of 2026-11-29: a tick in Settings that starts the oxygen tank at a respawn
+(`../docs/notes/tank-autostart.md`, `../docs/notes/client_patch.md` 3.119).
+
+- **The tick:** Settings, Gameplay, the left column's last row: "Start oxygen tank on respawn", off by
+  default, `srp_tank_autostart on|off` in user.cfg (patch 83's settings).
+- **The press:** at the input builder's end (`input_builder.end` 0x2421B0, chain order -2), the first
+  input of each life of the local player (its spawn time, player+328h), with the tick on and an oxygen
+  pack in the six quick slots that is off with air left, sets that slot's quick-use bit, as its key
+  would, until his game shows the tank on. `game_world.deactivate` forgets the match.
+- **Lockstep:** only the player's own input changes (a bit his key sets): no simulation change, no
+  `simulation_changes.tsv` row; a rollback or a loaded world is the same life (the builder never runs in
+  the simulation). Bots, replays and spectators: nothing.
+
+Checked with `check_tank_autostart_026g.py` (Unicorn; `tools/check tank-autostart`) and the Settings'
+Ruffle harness (`../scripts/hud-options/check.sh`). Not run in a game.
+
+## srp's own player modifiers (patch 229, unreleased)
+
+A bonus of srp's no longer needs a free one of the game's 68 player modifiers, all taken (`../docs/notes/srp-modifiers.md`).
+`SrpModifier` names each (crouch-walk speed, the Artifact-master's artefact wear, the Force Protein's melee
+knockback), a key of an item config's `parameters` that modifications change as any bonus. One table owns
+them: a row per armour piece or booster that carries one, its values read from its cooked config at its
+constructor's entry (`srp.armour_made` 0x33EAA0, `srp.booster_made` 0x33F690), dropped at its destructor's
+(`srp.armour_unmade` 0x33EFE0, `srp.booster_unmade` 0x33F850), counted for the kit the game links its nodes
+into (`srp.armour_linked` 0x33F3B4, `srp.booster_linked` 0x33F9A4, in add_modifiers) until the game empties
+that kit's lists (`srp.spawn_emptied` 0x2DACD7, `srp.load_emptied` 0x2DB753, `srp.reset_emptied` 0x2DBEEE,
+`srp.kit_made` 0x2F7BE1, `srp.kit_copied` 0x284EF4: every writer of an empty list header). So a kit's value is
+what its items give where and when the native lists are, through spawns, deaths, kit changes and world
+loads, never stored in the world. Patches 228 (crouch), 109 (artefact wear) and 76 (knockback) read it; 37
+is unused again and 29 the game's (a `next` row: the stamina boost read the protein's 15 there). Checked
+with `check_srp_modifiers_026g.py` (Unicorn, both exes; `tools/check srp-modifiers`). Not run in a game.
 ## The model tree's frusta from flat arrays (patch 234, unreleased)
 
 render::scene keeps its models' collision objects (model +118h) in a loose_oct_tree of 400h nodes
@@ -7469,3 +7660,40 @@ Rendering only: nothing a match computes. Checked with `check_model_culling_026g
 scene's own calls in both exes: 486 queries of three made-up scenes, 0 differ) and in a replay of
 live match 4424 with the check on: 38000 queries over 6333 frames (about 740 objects in the tree,
 six queries a frame), 7959004 objects found by both, none by one alone.
+
+## The frame rate limit with DirectX 11 (patch 255, unreleased)
+
+Players' ask, relayed by the owner 2026-11-29: the Graphics tab's frame rate limit with the default
+DirectX 11 renderer too (`../docs/notes/dxvk-option.md`, "Frame rate limit").
+
+- **The setting:** the Vulkan options' list moved to a row of the column under Vertical sync, the same
+  `srp_dxvk_frame_limit` (Off, 60, 120, 144, 165, 240) in user.cfg: with DXVK given to DXVK at the start
+  as before; without, held by this patch from the next frame after Apply.
+- **The wait:** `render_output.present` (0x3CF8FF, chain order 4, after patches 83, 125 and 152), on the
+  render's thread: `frame_limit::step` keeps the schedule (the next Present due one period after the
+  last one's due moment; a Present late by under a period goes at once and keeps it, one later starts it
+  again), `vostok::clock::Sleeper` waits: CreateWaitableTimerExW (high resolution) to 1 ms before, or
+  Sleep after timeBeginPeriod(1) to 2 ms before, then QueryPerformanceCounter. The library rows: the
+  imports WaitForSingleObject 0x8700A8 and SetWaitableTimer 0x8700C8; CreateWaitableTimerExW and
+  timeBeginPeriod dynamic.
+- Rendering only: nothing a match computes. Unit tests of the schedule (`cargo test -p patches
+  frame_limit`). Not run on Windows.
+
+## A replay's hidden controls (patch 257, unreleased)
+
+update_ui (0x23B200) advances the replay movie (`replay_player.swf`, the hud's +14h, made only for
+`-match_replay`) at each of its 25 Hz ticks, whether it is shown or not. The controls are hidden
+until the hide-interface key shows them (`toggle_replay_ui`, show_replay_ui 0x23A9D0: the movie
+shown or hidden, +2DDh), so a replay ran their ActionScript and display walk
+for a picture nobody saw: 5.4 % of the simulation thread in a replay of live match 4424 (16
+players), more than any other movie.
+
+Patch 257 does for it what the game does for its cursor (+2DCh, advanced only while shown): at the
+movie's advance (`update_ui.replay_advance`) a hidden movie is passed, and it falls behind the
+match. Between two ticks (`update_ui.between_ticks`), controls shown while behind run the tick at
+once, so the first frame they show is the present picture rather than the one of their last
+advance (that tick is the hud's next one, come early). What the game tells the movie while it is
+hidden (the position, the play state, patch 140's keys and places) it runs at once as before:
+an Invoke does not wait for an advance.
+
+Rendering only: nothing a match computes. A live match has no replay movie: no change.
