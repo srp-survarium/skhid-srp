@@ -4197,7 +4197,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Tempo de mira
 st_srp_medicine_crouched_healing	Cura agachado
 st_srp_medicine_hit_slow	Lentidão por tiros
-st_srp_medicine_reload_speed	Velocidade de recarga
+st_srp_medicine_reload_speed	Recarga
 st_srp_medicine_sprint_stamina	Estamina na corrida
 st_srp_melee_knockback	Empurrão corpo a corpo
 st_srp_mic_test	Testar microfone
