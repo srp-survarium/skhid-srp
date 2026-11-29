@@ -5210,3 +5210,67 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
   three runs (the original revision, the patch, the original again): the patch's frames differ from
   the original's as two runs of the original differ from each other (mean 1.3 to 2.7 of 255, grass
   and water move between runs), no frame is pixel-identical run to run.
+
+### 3.117 The broadphase's ray walk with its stack on the stack (written 2026-11-28, README patch 225) — PROVEN in the code and under Unicorn; measured in a replay; not played
+
+**The walk** (PROVEN, read in the exe; Bullet's btDbvt.h, DBVT_INLINE rayTestInternal).
+btDbvt::rayTestInternal (0xB5CA0) is stdcall with eight arguments (root, rayFrom,
+rayDirectionInverse, signs[3], lambda_max, aabbMin, aabbMax, the BroadphaseRayTester; `ret 20h`;
+ECX unused: `rayTo` is gone from the compiled code). Its only caller, btDbvtBroadphase::rayTest
+(0xB4FE0), walks m_sets[0] then m_sets[1], each when its root is not null, with the callback's
+m_rayDirectionInverse (+10h), m_signs (+20h) and m_lambda_max (+2Ch, by value). The walk pops a node,
+computes bounds[0] = mi - aabbMax and bounds[1] = mx - aabbMin (SSE subss) into the stack frame,
+reads them back as two 16-byte vectors (a store-forwarding stall each), runs btRayAabb2 on them
+(subss, mulss, comiss: tmin > tymax, tymin > tmax, the max and min, the same for z, then
+lambda_max > tmin and tmax > 0), pushes childs[0] (+24h) then childs[1] (+28h) of an internal node
+that passes and gives a leaf that passes (childs[1] 0) to the tester's callback: ECX = [tester],
+`push [node+24h]` (its proxy), `call [vtable+4]` (process, `ret 4`). Its stack is a
+btAlignedObjectArray: btAlignedAlloc (`[0xA7AAF0]`, through bullet_alloc into the multithreaded
+arena) of 128 pointers (200h bytes, 16-aligned), all 128 zeroed, doubled when two more do not fit,
+freed (`[0xA7AAF4]`) at the end. gNumAlignedAllocs/Free (0x1F1D38C/0x1F1D390) are only ever
+incremented in the exe.
+
+**Where it costs** (the replay of live match 4424 with 16 players, revision 75, 2026-11-28, the
+in-process sampler of `private/perf-2026-11-28`): of the simulation thread's samples, the walk's own
+code 6.7 %, the allocator under it 7.2 %, bullet_free 0.3 %. Its callers are the character
+controllers' sweeps (btCollisionWorld::convexSweepTest from step_down_sweep_test_impl,
+step_forward_impl and can_straighten) and the ray tests (bullets, srp's patches' engine_ray_test).
+
+**The patch** (`dbvt_ray_026g.asm`, a `code` hook at 0xB5CA0: its six bytes `push ebp / mov
+ebp,esp / and esp,-10h` a jump; nothing branches into them). The same walk:
+
+- the stack is 256 pointers of the patch's own frame; an internal node whose two children do not
+  fit walks its subtree in a call of the patch itself (the same arguments, that node as the root).
+  The stack is LIFO, so in the original too that subtree's leaves are the next ones given, in the
+  same order (the node's test is made again: a pure compare);
+- for each axis the offsets of bounds[signs[a]] and bounds[1 - signs[a]] in a node (mi or mx) and
+  their subtrahends (aabbMax or aabbMin) are chosen once a call; the ray's origin and inverse
+  direction are read once a call (const references in Bullet: the callbacks, btSingleRayCallback
+  and btSingleSweepCallback, do not write them);
+- each node: the six bounds (node - aabb, subss), then the x and y slabs ((bound - from) * inverse,
+  subss and mulss), their four compares, the z slabs and their compares, lambda_max > tmin and
+  tmax > 0: the original's operations on the same operands in the same order, comiss and the same
+  jumps (NaNs go where they went), no store and reload;
+- the callback as the original calls it (ECX = [tester], [vtable+4], the proxy pushed); nothing is
+  kept in XMM registers across it.
+
+**What changes:** the time, and gNumAlignedAllocs/Free no longer count these blocks. The same
+leaves reach the same callbacks in the same order with the same floats, so nothing a match
+computes changes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+
+**Checked:** `check_dbvt_ray_026g.py` (Unicorn 2.1.4; `tools/check dbvt-ray`) runs
+btDbvtBroadphase::rayTest whole in both exes, the allocator's pointers a model that hands out
+blocks and checks each free: 3000 seeded cases (trees of 1 to 300 leaves and a second of up to 40,
+boxes that hold their children and 15 % that need not, 2 % of coordinates 0, -0, infinities, NaN,
+denormals or 1e30; rays of every direction, an axis of 0, 1 % of inverses special; lambda_max 1,
+in [0, 1], in [-1, 3], 0, NaN, 1e30; cast boxes of 0, of up to 5 and 5 % inverted), 40 chains
+of 200 to 1200 internal nodes whose boxes are the whole space, and 300 chains of 260 to 1500 whose
+boxes are their children's union over small leaf boxes (the ray leaves the chain at some depth, so
+the patch's own call is given the arguments that decide its subtree's leaves). The callback's process
+is a stub that records ECX and the proxy and leaves random EAX, ECX, EDX and XMM0..7. 0 cases differ
+(18594, 22973 and 7028 leaves); the patch called itself 27 and 634 times in the two deep sets (the
+check fails if it never does); the original made 6236 allocations, all freed, the patch none;
+instructions 22.5 M -> 11.5 M, 5.0 M -> 3.1 M and 40.5 M -> 21.7 M (the allocator a stub). The check
+fails when the last compare's `jbe` is made a `jb`, and on each of four mutants of the recursive call
+(aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
+passed for the signs).

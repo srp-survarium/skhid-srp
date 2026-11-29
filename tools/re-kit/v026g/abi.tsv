@@ -186,6 +186,8 @@ va	name	source	ret_cleanup	result
 0x0007a390	vostok::physics::create_primitive_shape	manual	0	EAX: the bt_collision_shape (118h bytes, vtable 0x9E31EC; +108h the btCollisionShape, +110h the u16 material, +0D0h reference count), from the physics allocator [0x1F1D384]
 0x0007ab30	vostok::network_core::mutable_buffer::resize	manual	4	
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	manual	0	
+0x000b4fe0	btDbvtBroadphase::rayTest	manual	20	none; rayTestInternal 0xB5CA0 over m_sets[0] (+4 its root) then m_sets[1] (+2Ch), each when its root is not null, with the callback's m_rayDirectionInverse (+10h), m_signs (+20h) and m_lambda_max (+2Ch, by value)
+0x000b5ca0	btDbvt::rayTestInternal	manual	32	none; depth first, childs[1] before childs[0], each leaf whose box grown by the cast box passes btRayAabb2 (lambda_min 0) to the tester's callback process (vtable +4, thiscall, its proxy node+24h); the stack a btAlignedAlloc of 128 pointers ([0xA7AAF0]), doubled when full, freed at the end ([0xA7AAF4])
 0x000e0ae0	vostok::shared_string::destroy	manual	4	
 0x000e0b50	vostok::shared_string::create	manual	4	EAX: the shared string of the text (its count at +0)
 0x000eb590	vostok::memory::mt_allocator::call_realloc	manual	24	EAX: the block, or 0
