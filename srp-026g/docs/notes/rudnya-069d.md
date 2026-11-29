@@ -173,9 +173,35 @@ port imports (the probes aside), 415 have a 0.26g file at the same path:
   within 2 cm, and the ragdolls rest on that one (ragdoll.md section 17). East of the play area
   a mud field is drawn 30 cm above both, as in 0.69d and native Rudnya.
 
+## @13 (2026-11-29): the one 0.69d pipeline
+
+The owner, 2026-11-29: one pipeline for the 0.69d maps ("we rebuild and fix" Rudnya and Vostok).
+Every 0.69d pack is built from resource-porter `port/069d` only, which holds every rule School
+(v0.69) and Cologne (v0.69) reached; @12 is built from it (23d13d2, `release/pack-sources.tsv`)
+with the same manifest and inputs as @11, nothing tuned for Rudnya. @13 is built from aba015f
+(#129 and #127 merged; @12, 23d13d2, was never listed: 12 is the AO test folder's number). What
+differs from @11, each by its rule:
+
+| files | rule (resource-porter) |
+|---|---|
+| 26 model settings: the 12 `level/01/terrain/terrain_game_*` walker meshes (6 415 faces) `ground_not_walkable` -> `ground`, the 14 fruit and grey trees (4 940 faces) `wood_tree_no_walk` -> `ground_not_walkable` | #124 a1c4305: a donor game material lands on the 0.26g one that walks the same (0.69d's `ground_not_walkable` is ground by slope, 0.26g's never ground; 0.69d's `wood_tree_no_walk` never ground, 0.26g's by slope). **A simulation change** (`simulation_changes.tsv`'s `next` row). |
+| the clusters (60 -> 42; 230 files added, 376 gone, 10 changed) and the four projects' `render_visuals` | #112 8f7a52b: the 18 clusters that swayed (the fruit trees, `bark_grey`: `wind_motion` 2, or 1 without vertex colour, swings a cluster about the world origin) are their models' own instances again; none sways now |
+| 3 grass materials (no `use_ttranslucency`), their 2 `*_trans` textures gone; the projects' grass layers' `model_def` scales and `random_scale` | #115 ded2a34: grass as large as 0.69d draws it (0.26g draws an instance at its scale squared: the scales as their square root, up to 1) and without 0.26g's unshadowed translucency |
+| the projects: 7 probes' `specular_multiplier` 0 -> 1, 8 darkening lights' `affect_specular` | #106 7cd0abe, af00956: a probe 0.69d reflects nothing from reflects its cube at 1, darkened by the darkening lights over it (as vostok-069d@6 and school-069d@4) |
+| the projects' `bloom_intensity` 0.3 -> 0.03 and `god_rays_intensity` 5 -> 0 | #118 a8aea09, 32e8105: the donor's bloom, no god rays |
+| `color_grading/day.dds` | #118/#120 a32d27d: 0.69d's white balance (6500 K, tint -0.07); exposure key 0.3368 (was 0.3367, the same rule rounded another way; three-maps-021-lighting@23's 33001 row) |
+| the projects' `ao_radius` 1.25 -> 0.5 | #127 5cdbbbd: 0.26g's ambient occlusion at the darkening 0.69d's draws (`ao_saturation` 1, `ao_radius` 0.5, not the template's) |
+
+The rules that change nothing on Rudnya: the fade-out lights (#111: no light of Rudnya fades out
+in play), 0.26's terrain effect and a blend's second-layer normal map (#117, #113: no such
+material), the donor water (#116: no namesake), the sound form (#79: no collection), and the
+shared textures (#126: Rudnya is the first 0.69d pack) and the composite objects' particles and
+sounds (#129: Rudnya has none; the build from e86ab5b was byte-identical to @12). Client objects are @11's (456 in day_4),
+so the Keeper's counts stay; 455 MB of files (458).
+
 ## Building the pack
 
-resource-porter (branch `feat/rudnya-069d`), the 0.69d volumes as a `.split` list:
+resource-porter `port/069d` (every 0.69d map; until @11 `feat/rudnya-069d`), the 0.69d volumes as a `.split` list:
 
 ```sh
 vostok-port build-survarium-069d-map --manifest ports/survarium-069d-rudnya-to-026g.json \
