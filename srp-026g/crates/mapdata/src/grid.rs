@@ -109,7 +109,7 @@ pub mod memo;
 mod rest_floors;
 pub mod timing;
 pub use gap::{Aim, GapStats, GridWay, Mask, OffLink, OffMeshLinks, PressLead, Share, SpeedBand, TakeoffWindow};
-pub use rim::{Riser, LAND_HEIGHT_M};
+pub use rim::{press_choice, Riser, LAND_HEIGHT_M};
 pub use line_tops::{LineTop, TopFace, ACROSS_WAYS, MEASURE_STEP_M};
 
 /// [body physics S5b] A stored run-in's steps for no run-in ([`WalkGrid::run_in`]).
@@ -1728,6 +1728,9 @@ pub struct BuildStats {
     /// [press rest] The scorer's choices the rest rule and the centre rule changed during the build (rest rejections, centre
     /// picks; [`Body::press_rest_centre`]): process-wide counts, so two builds at once each count both.
     pub press_choice: (u64, u64),
+    /// [press rest] The rest test's work during the build: rests settled, rests read from the cache, seconds settling (summed
+    /// over threads; process-wide, as [`Self::press_choice`]).
+    pub press_rests: (u64, u64, f64),
     /// [nav-pocket (a)] The pocket exits flown ([`Body::exits_flown`]).
     pub exits: narrow::ExitStats,
     /// [body physics S5b] The stored run-ins' replays ([`run_ins`]).
@@ -1893,6 +1896,7 @@ impl WalkGrid {
         let nz = (((area[3] - z0) / cell).max(0.0) as usize) + 1;
         let mut stats = BuildStats::default();
         let _ = rim::press_choice::take();
+        let _ = rim::press_choice::take_rests();
         let mut clock = timing::Clock::start();
         let columns = rasterize(
             triangles,
@@ -2266,6 +2270,7 @@ impl WalkGrid {
             stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s, body.jump_window_cut);
         }
         stats.press_choice = rim::press_choice::take();
+        stats.press_rests = rim::press_choice::take_rests();
         clock.lap("narrow jumps");
         stats.floors_after_erosion = grid.len();
         grid.keep_reached(&mut wide, seeds);

@@ -369,7 +369,13 @@ fn narrow_census() {
         // floor, or an end of its lead run), changed, and left with no usable press (the link keeps its press).
         if std::env::var("SRP_NARROW_RECOUNT").is_ok() {
             let started = std::time::Instant::now();
+            let _ = mapdata::grid::press_choice::take_rests();
             let all = grid.press_rest_census_all(&world, &s);
+            let (settled, hits, settling) = mapdata::grid::press_choice::take_rests();
+            println!(
+                "census {project}: recount rests settled {settled} from the cache {hits}, {settling:.0} s settling (summed over threads) of {:.0} s",
+                started.elapsed().as_secs_f32()
+            );
             let flagged: Vec<_> = all.iter().filter_map(|(l, v)| v.as_ref().map(|v| (l, v))).collect();
             let usable = |p: &mapdata::grid::narrow::PressFound| p.share.mask().is_some_and(mapdata::grid::narrow::usable);
             let changed = |v: &(bool, Option<mapdata::grid::narrow::PressFound>), l: &mapdata::OffLink| {

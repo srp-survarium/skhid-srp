@@ -957,6 +957,22 @@ pub mod press_choice {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
     static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+    /// The rest test's work: rests settled, rests read from the cache, nanoseconds settling.
+    static RESTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+    pub(super) fn rest_settled(took: std::time::Duration) {
+        RESTS[0].fetch_add(1, Relaxed);
+        RESTS[2].fetch_add(u64::try_from(took.as_nanos()).unwrap_or(u64::MAX), Relaxed);
+    }
+
+    pub(super) fn rest_hit() {
+        RESTS[1].fetch_add(1, Relaxed);
+    }
+
+    /// The rest test's work since the last take (rests settled, cache hits, seconds settling, summed over threads), zeroed.
+    pub fn take_rests() -> (u64, u64, f64) {
+        (RESTS[0].swap(0, Relaxed), RESTS[1].swap(0, Relaxed), RESTS[2].swap(0, Relaxed) as f64 * 1e-9)
+    }
     /// The press the old order chose rests off the take-off's floor: another is chosen.
     pub(super) const REST: usize = 0;
     /// The press the old order chose rests on the floor: the centre rule chose another.
@@ -971,6 +987,18 @@ pub mod press_choice {
         (COUNTS[REST].swap(0, Relaxed), COUNTS[CENTRE].swap(0, Relaxed))
     }
 }
+
+/// [press rest] A rest's key in [`REST_CACHE`]: the world's number, the take-off's and the rest point's bits, the yaw's bits.
+type RestKey = (u64, [u32; 3], [u32; 3], u32);
+
+thread_local! {
+    /// [press rest] The rests settled on this thread ([`WalkGrid::rest_on_takeoff`]): whether the body came to rest on the take-off's
+    /// floor, cleared at [`REST_CACHE_MAX`] entries.
+    static REST_CACHE: std::cell::RefCell<std::collections::HashMap<RestKey, bool>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// [press rest] The most rests [`REST_CACHE`] keeps on a thread before it starts again.
+const REST_CACHE_MAX: usize = 1 << 20;
 
 /// [press rest] The run-up back from a slow press's press point to its rest, for each walk-up step count (`walk_up_length` on a
 /// flat floor at the walk cap `cap`), NaN where none rests.
@@ -1018,10 +1046,30 @@ impl WalkGrid {
         let heading = (way.0 * c - way.1 * sn, way.0 * sn + way.1 * c);
         let back = backs.get(usize::from(steps)).copied().unwrap_or(f32::NAN);
         let rest = Vec3::new(at.x - heading.0 * back, takeoff.y, at.z - heading.1 * back);
+        if !rest.is_finite() {
+            return false;
+        }
+        let yaw = crate::motion::yaw_of(heading);
+        // Each distinct rest settled once on a thread: keyed by the world, the take-off, the rest point and the yaw, bit for bit
+        // (the same answer as settling again; the settings are the world's build's).
+        let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
+        let key = (world.id(), bits(takeoff), bits(rest), yaw.to_bits());
+        if let Some(on) = REST_CACHE.with(|c| c.borrow().get(&key).copied()) {
+            press_choice::rest_hit();
+            return on;
+        }
         let pass = crate::motion::Pass { world, settings: s };
-        rest.is_finite()
-            && crate::motion::ClientBody::at_rest(&pass, rest, crate::motion::yaw_of(heading))
-                .is_some_and(|b| (b.feet().y - takeoff.y).abs() <= LAND_HEIGHT_M)
+        let started = std::time::Instant::now();
+        let on = crate::motion::ClientBody::at_rest(&pass, rest, yaw).is_some_and(|b| (b.feet().y - takeoff.y).abs() <= LAND_HEIGHT_M);
+        press_choice::rest_settled(started.elapsed());
+        REST_CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.len() >= REST_CACHE_MAX {
+                c.clear();
+            }
+            c.insert(key, on);
+        });
+        on
     }
 }
 
