@@ -2,7 +2,8 @@
 //! docs/notes/quick-slots.md, "Tap and hold"; client_patch.md section 3.120).
 //!
 //! A hold binding gives a key a second action, fired when the key stays down
-//! [`HOLD_TIME_MS`]; a release before that is the key's own action (its tap).
+//! the player's hold time ([`HoldTime`], the Settings' slider; 0.4 s by
+//! default); a release before that is the key's own action (its tap).
 //! The decision is made in the local game, where the keys' events are, before
 //! the input builder reads them: a key with a hold is taken at
 //! player_input_handler::on_keyboard_action once the binder answered
@@ -27,11 +28,13 @@
 //!   taking the keys, the match's end. The game's own held key ends the same
 //!   way there: its action is just no longer in the ring.
 //!
-//! The hold table ([`Holds`]) has one owner, [`HoldKeys`], with the keys'
-//! machines beside it: user.cfg's `srp_hold_binds` is read into it once, after
-//! the file ran (`configs.texts`), and every change of it (the Bindings
-//! window's calls, `key_bindings.rs`) goes through it, resets the machines of
-//! the keys it moved and writes the file at once.
+//! The hold table ([`Holds`]) and the hold time have one owner, [`HoldKeys`],
+//! with the keys' machines beside them: user.cfg's `srp_hold_binds` and
+//! `srp_hold_time` are read into it once, after the file ran
+//! (`configs.texts`), and every change (the Bindings window's calls,
+//! `key_bindings.rs`; the Settings' slider, [`on_time_call`]) goes through it
+//! and writes the file at once; a change of the table resets the machines of
+//! the keys it moved.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -44,16 +47,77 @@ use crate::key_bindings::{parse_decimal, parse_pair};
 use crate::vostok::clock::RealTime;
 use crate::vostok::language::ConsoleString;
 use crate::vostok::log::{self, Piece::*};
-use crate::vostok::settings::{Menu, MenuKey, OptionsCall, save_user_config};
+use crate::vostok::settings::{ConsoleFloat, Menu, MenuKey, OptionsCall, SliderSteps, save_user_config};
 use crate::vostok::{
     Action, ActionState, Context, Flow, HoldKeysOnKeyExit, HoldKeysOnMenuKeyExit, InputHandler, KeyAction, KeyboardAction,
     Lock, NoExit, Thread,
 };
 
-/// How long a key stays down before its hold fires, in real time. A default
-/// the owner can change (2026-11-29: S.T.A.L.K.E.R. 2's own quick-slot hold is
-/// not public and Unreal's 1.0 s default is long for a medkit).
+/// How long a key stays down before its hold fires, in real time, until the
+/// player picks another ([`HoldTime`]). A default the owner can change
+/// (2026-11-29: S.T.A.L.K.E.R. 2's own quick-slot hold is not public and
+/// Unreal's 1.0 s default is long for a medkit).
 pub const HOLD_TIME_MS: u32 = 400;
+
+/// The player's hold time: 0.2 to 1.0 s in steps of 0.05 s, the Settings'
+/// slider's positions (the owner, 2026-11-29: "a slider which tells how long
+/// held button takes"), kept in milliseconds.
+///
+/// - 0.2 s at the least: a deliberate tap is a key down for some 0.1 s, and a
+///   slow frame adds to what the game sees of it; under 0.2 s taps would fire
+///   holds.
+/// - 1.0 s at the most: Unreal's own default hold (S.T.A.L.K.E.R. 2's PDA), the
+///   longest any game of the kind asks; past it a hold is no use in a fight.
+/// - 0.05 s a step: three frames at 60 a second, about the least difference a
+///   hand feels, and seventeen positions on the slider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HoldTime(u16);
+
+impl HoldTime {
+    pub const DEFAULT: HoldTime = HoldTime(HOLD_TIME_MS as u16);
+    const LEAST_MS: u32 = 200;
+    const MOST_MS: u32 = 1000;
+    const STEP_MS: u32 = 50;
+    /// The Settings' slider counts hundredths of a second.
+    const MS_A_HUNDREDTH: u32 = 10;
+
+    pub const fn ms(self) -> u32 {
+        self.0 as u32
+    }
+
+    const fn of_ms(ms: u32) -> Option<HoldTime> {
+        if ms >= HoldTime::LEAST_MS && ms <= HoldTime::MOST_MS && ms % HoldTime::STEP_MS == 0 {
+            Some(HoldTime(ms as u16))
+        } else {
+            None
+        }
+    }
+
+    /// The slider's position, in hundredths of a second: one of its own, or none.
+    pub fn of_hundredths(steps: SliderSteps) -> Option<HoldTime> {
+        HoldTime::of_ms(u32::from(steps.get()) * HoldTime::MS_A_HUNDREDTH)
+    }
+
+    pub fn hundredths(self) -> SliderSteps {
+        SliderSteps::new((self.ms() / HoldTime::MS_A_HUNDREDTH) as u16)
+    }
+
+    /// user.cfg's seconds as a hold time: the nearest position of the slider
+    /// (a hand-edited value between two, or out of the range).
+    pub fn of_seconds(seconds: f32) -> HoldTime {
+        let (least, most) = (HoldTime(HoldTime::LEAST_MS as u16).hundredths(), HoldTime(HoldTime::MOST_MS as u16).hundredths());
+        let ms = u32::from(SliderSteps::nearest(seconds, 100.0, least, most).get()) * HoldTime::MS_A_HUNDREDTH;
+        let stepped = (ms + HoldTime::STEP_MS / 2) / HoldTime::STEP_MS * HoldTime::STEP_MS;
+        HoldTime(stepped.clamp(HoldTime::LEAST_MS, HoldTime::MOST_MS) as u16)
+    }
+
+    /// Its seconds, as user.cfg keeps it.
+    pub fn seconds(self) -> f32 {
+        self.ms() as f32 / 1000.0
+    }
+}
+
+const _: () = assert!(HoldTime::of_ms(HOLD_TIME_MS).is_some());
 
 /// An action whose whole effect is its press: one frame of it does all it
 /// does, so it can be a tap fired at a key's release, or a hold.
@@ -284,7 +348,6 @@ impl Holds {
 }
 
 const _: () = assert!(Hold::COUNT * RECORD < SAVED_SIZE);
-const _: () = assert!(HOLD_TIME_MS > 0 && HOLD_TIME_MS <= u32::MAX / 1000);
 
 /// `AAKK`: a hold's action and a key's code, two hex digits each.
 fn parse_record(record: &[u8]) -> Option<(Hold, Key)> {
@@ -350,8 +413,9 @@ pub enum Emit {
 }
 
 impl Machine {
-    /// The one transition: total over the states and the events.
-    pub fn step(self, event: Event) -> (Machine, Emit) {
+    /// The one transition: total over the states and the events. `time`: the
+    /// player's hold time.
+    pub fn step(self, event: Event, time: HoldTime) -> (Machine, Emit) {
         use Machine::{Holding, Idle, Pressed, Tapped};
         match (self, event) {
             (_, Event::Rebound) => (Idle, Emit::Nothing),
@@ -365,7 +429,7 @@ impl Machine {
             }
 
             (Pressed { since, .. }, Event::Held { tap, now, frame }) => {
-                if now.since(since) >= HOLD_TIME_MS {
+                if now.since(since) >= time.ms() {
                     (Holding { seen: frame }, Emit::HoldDown)
                 } else {
                     (Pressed { since, seen: frame, tap }, Emit::Nothing)
@@ -413,9 +477,9 @@ impl Charge {
     /// The crosshair's place for the movie: the one after the six quick slots.
     const CROSSHAIR: u32 = 6;
 
-    fn filling(place: Place, held_ms: u32) -> Charge {
-        // (32-bit arithmetic: the arena has no 64-bit division)
-        let permille = (held_ms.min(HOLD_TIME_MS) * 1000 / HOLD_TIME_MS).clamp(1, 999);
+    fn filling(place: Place, held_ms: u32, time: HoldTime) -> Charge {
+        // (32-bit arithmetic: the arena has no 64-bit division; a hold time is 1000 ms at most)
+        let permille = (held_ms.min(time.ms()) * 1000 / time.ms()).clamp(1, 999);
         Charge::Filling { place, permille: permille as u16 }
     }
 
@@ -441,11 +505,12 @@ pub enum Wait {
     For(Hold),
 }
 
-/// The keys' holds: the table, each hold's key's machine, the handler's
-/// frame, the window's wait and what the hud was last told. The one owner of
-/// all of it.
+/// The keys' holds: the table, the hold time, each hold's key's machine, the
+/// handler's frame, the window's wait and what the hud was last told. The
+/// one owner of all of it.
 struct HoldKeys {
     holds: Holds,
+    time: HoldTime,
     machines: [Machine; Hold::COUNT],
     frame: Frame,
     wait: Wait,
@@ -455,6 +520,7 @@ struct HoldKeys {
 impl HoldKeys {
     const NEW: HoldKeys = HoldKeys {
         holds: Holds::NONE,
+        time: HoldTime::DEFAULT,
         machines: [Machine::Idle; Hold::COUNT],
         frame: Frame(0),
         wait: Wait::None,
@@ -462,14 +528,15 @@ impl HoldKeys {
     };
 
     fn step(&mut self, hold: Hold, event: Event) -> Emit {
-        let (next, emit) = self.machines[hold.index()].step(event);
+        let (next, emit) = self.machines[hold.index()].step(event, self.time);
         self.machines[hold.index()] = next;
         emit
     }
 
-    /// The table as user.cfg had it: every key up.
-    fn load(&mut self, holds: Holds) {
+    /// The table and the hold time as user.cfg had them: every key up.
+    fn load(&mut self, holds: Holds, time: HoldTime) {
         self.holds = holds;
+        self.time = time;
         self.machines = [Machine::Idle; Hold::COUNT];
     }
 
@@ -506,22 +573,68 @@ static KEYS: Lock<HoldKeys> = Lock::new(HoldKeys::NEW);
 /// The table as user.cfg keeps it (`srp_hold_binds <records>`).
 static SAVED: ConsoleString<SAVED_SIZE> = ConsoleString::new();
 
-/// game::on_configs_loaded's start: the variable in the engine's list, so
-/// user.cfg's line sets it and the game's save writes it.
+/// The hold time as user.cfg keeps it (`srp_hold_time <seconds>`, 0.2 to 1;
+/// the console stores the least for a value out of the range).
+static SAVED_TIME: ConsoleFloat = ConsoleFloat::new(
+    HOLD_TIME_MS as f32 / 1000.0,
+    HoldTime::LEAST_MS as f32 / 1000.0,
+    HoldTime::MOST_MS as f32 / 1000.0,
+);
+
+/// The Settings' slider's call, and the variable's name.
+pub const TIME_NAME: &CStr = c"srp_hold_time";
+const TIME_LABEL: &CStr = c"st_srp_hold_time_option";
+
+/// game::on_configs_loaded's start: the variables in the engine's list, so
+/// user.cfg's lines set them and the game's save writes them.
 pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     SAVED.register(ctx.thread(), c"srp_hold_binds");
+    SAVED_TIME.register(ctx.thread(), TIME_NAME);
     Flow::Continue
 }
 
-/// user.cfg ran: its text read into the table, once.
+/// user.cfg ran: its table and its hold time read, once.
 pub fn on_configs_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let (holds, dropped) = Holds::parse(SAVED.get(thread));
     if dropped != 0 {
         log::line(&[Text("hold_keys: srp_hold_binds: "), Dec(dropped), Text(" malformed or repeated records left out")]);
     }
-    KEYS.with(thread, |keys| keys.load(holds));
+    let time = HoldTime::of_seconds(SAVED_TIME.get(thread));
+    KEYS.with(thread, |keys| keys.load(holds, time));
     Flow::Continue
+}
+
+/// The Settings' call of the hold time's slider (the Controls tab's, with the
+/// Bindings button): `srp_hold_time` with a position in hundredths of a
+/// second sets it (the owner's value and user.cfg at once; a text that is no
+/// position of the slider sets nothing), and with or without one answers
+/// `root.srp_slider_option(name, label, saved, least, most, default)`, all in
+/// hundredths. Whether the call was it.
+pub fn on_time_call(call: &OptionsCall<'_>, method: &CStr) -> bool {
+    if method != TIME_NAME {
+        return false;
+    }
+    let thread = call.thread();
+    if let Some(time) = call.string_argument(0).and_then(SliderSteps::parse).and_then(HoldTime::of_hundredths) {
+        KEYS.with(thread, |keys| keys.time = time);
+        SAVED_TIME.set(thread, time.seconds());
+        save_user_config(thread);
+    }
+    let time = KEYS.with(thread, |keys| keys.time);
+    let mut label = [0; 0x200];
+    let label = call.translate(TIME_LABEL, &mut label);
+    let mut rooms = [[0; 8]; 4];
+    let [saved, least, most, default] = &mut rooms;
+    let times = [time, HoldTime(HoldTime::LEAST_MS as u16), HoldTime(HoldTime::MOST_MS as u16), HoldTime::DEFAULT];
+    let [saved, least, most, default] = [
+        times[0].hundredths().text(saved),
+        times[1].hundredths().text(least),
+        times[2].hundredths().text(most),
+        times[3].hundredths().text(default),
+    ];
+    call.answer(c"root.srp_slider_option", &[TIME_NAME, label, saved, least, most, default]);
+    true
 }
 
 /// Writes the table to user.cfg now.
@@ -620,7 +733,8 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     for (hold, emit) in emits {
         push(&mut handler, hold, emit);
     }
-    let charge = charging.map_or(Charge::None, |(tap, held_ms)| Charge::filling(place(tap, &handler), held_ms));
+    let time = KEYS.with(thread, |keys| keys.time);
+    let charge = charging.map_or(Charge::None, |(tap, held_ms)| Charge::filling(place(tap, &handler), held_ms, time));
     let changed = KEYS.with(thread, |keys| core::mem::replace(&mut keys.shown, charge) != charge);
     if changed {
         tell_hud(&handler, charge);
@@ -790,7 +904,7 @@ mod tests {
             let (now, frame) = (at(1000 + n as u32 * frame_ms), Frame(n as u32));
             let mut emits = std::vec::Vec::new();
             for event in frame_events.iter().map(|event| event(now, frame)).chain([Event::FrameEnd { frame }]) {
-                let (next, emit) = machine.step(event);
+                let (next, emit) = machine.step(event, HoldTime::DEFAULT);
                 machine = next;
                 if emit != Emit::Nothing {
                     emits.push(emit);
@@ -836,15 +950,24 @@ mod tests {
     #[test]
     fn the_time_is_the_hold_times_and_a_release_at_it_is_a_tap() {
         let pressed = Machine::Pressed { since: at(1000), seen: F, tap: TAP };
-        let tick = |ms| pressed.step(Event::Held { tap: TAP, now: at(ms), frame: F }).1;
+        let tick = |ms| pressed.step(Event::Held { tap: TAP, now: at(ms), frame: F }, HoldTime::DEFAULT).1;
         assert_eq!(tick(1000 + HOLD_TIME_MS - 1), Emit::Nothing);
         assert_eq!(tick(1000 + HOLD_TIME_MS), Emit::HoldDown);
         // no held tick saw the time: the up is a tap, however late it comes (a long frame)
-        assert_eq!(pressed.step(Event::Up { tap: TAP, frame: F }), (Machine::Tapped { tap: QUICK_1, at: F }, Emit::TapDown(QUICK_1)));
+        assert_eq!(
+            pressed.step(Event::Up { tap: TAP, frame: F }, HoldTime::DEFAULT),
+            (Machine::Tapped { tap: QUICK_1, at: F }, Emit::TapDown(QUICK_1))
+        );
         // the clock's wrap is no hold
         let late = Machine::Pressed { since: at(u32::MAX - 10), seen: F, tap: TAP };
-        assert_eq!(late.step(Event::Held { tap: TAP, now: at(20), frame: F }).1, Emit::Nothing);
-        assert_eq!(late.step(Event::Held { tap: TAP, now: at(HOLD_TIME_MS), frame: F }).1, Emit::HoldDown);
+        assert_eq!(late.step(Event::Held { tap: TAP, now: at(20), frame: F }, HoldTime::DEFAULT).1, Emit::Nothing);
+        assert_eq!(late.step(Event::Held { tap: TAP, now: at(HOLD_TIME_MS), frame: F }, HoldTime::DEFAULT).1, Emit::HoldDown);
+        // the player's own time: the same press fires at it
+        let long = HoldTime::of_ms(1000).unwrap();
+        let tick = |ms| pressed.step(Event::Held { tap: TAP, now: at(ms), frame: F }, long).1;
+        assert_eq!(tick(1000 + HOLD_TIME_MS), Emit::Nothing);
+        assert_eq!(tick(1999), Emit::Nothing);
+        assert_eq!(tick(2000), Emit::HoldDown);
     }
 
     #[test]
@@ -896,7 +1019,7 @@ mod tests {
         ];
         for state in states {
             for event in events {
-                let (next, emit) = state.step(event);
+                let (next, emit) = state.step(event, HoldTime::DEFAULT);
                 // a rebinding leaves nothing behind, and nothing of the old binding goes in
                 if event == Event::Rebound {
                     assert_eq!((next, emit), (Machine::Idle, Emit::Nothing));
@@ -928,6 +1051,23 @@ mod tests {
             assert_eq!(Tap::of(Action(held_down)), None, "{held_down:#x}");
             assert_eq!(Hold::parse(Action(held_down)), None, "{held_down:#x}");
         }
+    }
+
+    #[test]
+    fn the_hold_time_is_a_position_of_the_slider() {
+        assert_eq!(HoldTime::DEFAULT.ms(), HOLD_TIME_MS);
+        assert_eq!(HoldTime::DEFAULT.hundredths(), SliderSteps::new(40));
+        assert_eq!(HoldTime::of_hundredths(SliderSteps::new(20)).map(HoldTime::ms), Some(200));
+        assert_eq!(HoldTime::of_hundredths(SliderSteps::new(100)).map(HoldTime::ms), Some(1000));
+        assert_eq!(HoldTime::of_hundredths(SliderSteps::new(65)).map(HoldTime::ms), Some(650));
+        for no_position in [0, 15, 19, 42, 101, 105, 400] {
+            assert_eq!(HoldTime::of_hundredths(SliderSteps::new(no_position)), None, "{no_position}");
+        }
+        // user.cfg's seconds: the nearest position, within the range
+        for (seconds, ms) in [(0.4, 400), (0.2, 200), (1.0, 1000), (0.42, 400), (0.43, 450), (0.01, 200), (7.0, 1000)] {
+            assert_eq!(HoldTime::of_seconds(seconds).ms(), ms, "{seconds}");
+        }
+        assert_eq!(HoldTime::of_seconds(HoldTime::of_ms(650).unwrap().seconds()).ms(), 650);
     }
 
     #[test]
@@ -1000,9 +1140,11 @@ mod tests {
     fn the_hud_s_charge() {
         let slot = Place::Slot(QuickSlot::parse(2).unwrap());
         assert_eq!(Charge::None.arguments(), [6, 0]);
-        assert_eq!(Charge::filling(slot, 0).arguments(), [2, 1], "shown from the press");
-        assert_eq!(Charge::filling(slot, HOLD_TIME_MS / 2).arguments(), [2, 500]);
-        assert_eq!(Charge::filling(Place::Crosshair, HOLD_TIME_MS * 3).arguments(), [6, 999]);
+        let time = HoldTime::DEFAULT;
+        assert_eq!(Charge::filling(slot, 0, time).arguments(), [2, 1], "shown from the press");
+        assert_eq!(Charge::filling(slot, HOLD_TIME_MS / 2, time).arguments(), [2, 500]);
+        assert_eq!(Charge::filling(Place::Crosshair, HOLD_TIME_MS * 3, time).arguments(), [6, 999]);
+        assert_eq!(Charge::filling(slot, 500, HoldTime::of_ms(1000).unwrap()).arguments(), [2, 500]);
         assert_eq!(Charge::Fired { place: slot }.arguments(), [2, 1000]);
         // the press begun last is the one shown
         let mut keys = HoldKeys::NEW;

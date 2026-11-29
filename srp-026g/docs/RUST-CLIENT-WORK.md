@@ -21,7 +21,12 @@ addition does not move a migration gate.
   `tools/check`, no Unicorn, no Ruffle. `check_hold_keys_026g.py` (the `hold-keys` row) is written
   and has never run; `check_hud_options_026g.py`'s expected `root.srp_keys` and console variables
   were edited for the new lines and `srp_hold_binds`, unrun too.
-- Played: no. Released: no.
+- Added the same day: the hold time is each player's (`HoldTime`, the Settings' "Key hold time"
+  slider, `srp_hold_time` in user.cfg, 0.2 to 1.0 s in steps of 0.05 s); `HOLD_TIME_MS` is its
+  default. The exe and `main_menu` built again. The unit tests and both Unicorn checks were edited
+  for it and neither compiled nor run.
+- Played: the owner tests the first build (before the slider) locally; no result recorded here.
+  Released: no.
 - Handoff for the release: run `patches-crate`, `hold-keys`, `hud-options`, `item-hotkeys`,
   `localization`, `keys-window`, `quick-slot-activity-hud` and `selftest`; a first failure of
   `hold-keys` may be the check's own harness. In a game: a hold set in the Bindings window, a tap

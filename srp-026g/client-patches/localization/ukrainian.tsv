@@ -4021,6 +4021,7 @@ st_srp_hit_markers_kill	Лише при вбивстві
 st_srp_hit_slow	Сповільнення кулями
 st_srp_hold_move	Утримання цієї клавіші вже призначено: "%s". Перепризначити?
 st_srp_hold_row	(утримання)
+st_srp_hold_time_option	Час утримання клавіші, с
 st_srp_hud_add_friend	Долучити до друзів
 st_srp_hud_artefact_hunt_carrying	Ви несете артефакт
 st_srp_hud_artefact_hunt_sudden_death	Раптова смерть

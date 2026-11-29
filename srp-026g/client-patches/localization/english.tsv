@@ -4021,6 +4021,7 @@ st_srp_hit_markers_kill	Kill marker only
 st_srp_hit_slow	Slow from bullets
 st_srp_hold_move	This key is already the hold for "%s". Move it?
 st_srp_hold_row	(hold)
+st_srp_hold_time_option	Key hold time, s
 st_srp_hud_add_friend	Add to friends
 st_srp_hud_artefact_hunt_carrying	You carry the artifact
 st_srp_hud_artefact_hunt_sudden_death	Sudden death

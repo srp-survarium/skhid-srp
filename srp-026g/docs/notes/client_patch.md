@@ -5344,8 +5344,9 @@ The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks
 
 The owner, 2026-11-29: "another way to bind a key, which is holding the pressed button like in new
 stk2", "this allows a single button to be reused for multiple things" (`quick-slots.md`, "Tap and
-hold": the rules, the cited tuning, the UI). Two defaults are his to change: the hold time, 0.4 s,
-and no hold bound by default.
+hold": the rules, the cited tuning, the UI); then "we can add setting with a slider which tells how
+long held button takes". Two defaults are his to change: the hold time's, 0.4 s, and no hold bound
+by default.
 
 - **A frame's keys** (PROVEN). `input_world::tick` (0x3B7BD0) polls the devices, calls each
   handler's `on_before_processing` (vtable +14h; the player's 0x241090 empties its ring, 0x241094..
@@ -5387,10 +5388,17 @@ and no hold bound by default.
     the Bindings window waits for a hold's key, a key's down is that key (Esc: none) and leaves by
     `taken` (0x20160B: `mov al,1 / pop ebx / ret 0Ch`), so neither the menu nor its movie gets it.
     `options.deactivate` ends the wait.
-  - `configs.start` registers `srp_hold_binds` (a cc_string, saved); `configs.texts`, after
-    user.cfg ran, reads it into the table once (records `AAKK|`: the action's id and the key's
+  - `configs.start` registers `srp_hold_binds` (a cc_string, saved) and `srp_hold_time` (a
+    cc_float, saved: seconds, 0.2 to 1, 0.4 until the file says otherwise); `configs.texts`, after
+    user.cfg ran, reads both once: the table (records `AAKK|`: the action's id and the key's
     DirectInput code in hex; a record of another form, of no hold's action, a hold's or a key's
-    second is left out and counted in the patches' log).
+    second is left out and counted in the patches' log) and the hold time (`HoldTime`: the
+    slider's nearest position, 0.2 to 1.0 s in steps of 0.05 s, kept in milliseconds).
+  - The Settings' slider (`options.callback`, `hold_keys::on_time_call` from patch 83's handler):
+    `srp_hold_time` with a position in hundredths of a second sets the owner's value, the variable
+    and user.cfg; with or without one it answers `root.srp_slider_option(name, label, saved, least,
+    most, default)` in hundredths. The machine's step takes the owner's value; `HOLD_TIME_MS` is
+    the default alone.
   - `options.callback` (patch 83's chain, `key_bindings.rs`): `srp_hold_wait`, `srp_bind_hold`,
     `srp_move_hold`, `srp_unbind_hold`, each answered with `root.srp_keys` (its H, W, R, C and T
     lines). A key is refused a hold when it is no keyboard key the binder names or when the
@@ -5398,14 +5406,15 @@ and no hold bound by default.
     (`Menu::match_action`: the first row with that key whose action's kinds meet 1 or 4).
 - **The machine** is `quick-slots.md`'s table: Idle, Pressed (since when, the frame last heard
   of, its tap), Holding, Tapped; down, held tick, up, the frame's end, rebound. The time is real
-  time (`RealTime`, QueryPerformanceCounter in milliseconds, its wrap handled), compared at a held
-  tick alone; an up in Pressed is a tap however late its frame came.
+  time (`RealTime`, QueryPerformanceCounter in milliseconds, its wrap handled), compared with the
+  player's hold time at a held tick alone; an up in Pressed is a tap however late its frame came.
 - **What does not change:** a key with no hold (the hook's first test fails: nothing is read but
   the table); the mask's bits and what a match computes; the binder (its bindings are the taps',
   untouched); replays (they play recorded masks).
 - **Limits:** keyboard keys only (a mouse button's events come through `on_mouse_key_action`
   0x23FF50); handlers before the player's (the game world's: Tab, the kit keys, patch 180's throw
   key on the death screen) see the key itself, at once.
-- **Checked:** the exe and the two movies build. `hold_keys::tests` passed once before the last
-  edits; `check_hold_keys_026g.py` (Unicorn, the `hold-keys` row) is written and was never run
-  (the owner, 2026-11-29: checks at the release). **Not run:** a game.
+- **Checked:** the exe and the two movies build. `hold_keys::tests` passed once on an early state
+  and were edited since (the hold time's parameter and its own test) without being compiled;
+  `check_hold_keys_026g.py` (Unicorn, the `hold-keys` row) is written and was never run (the
+  owner, 2026-11-29: checks at the release). **Not run:** a game, by this work.

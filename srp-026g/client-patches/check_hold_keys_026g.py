@@ -46,6 +46,9 @@ runs:
     execute leaves them, 0x3B9054..0x3B9066): no bit then or after, before or past the time, pressed
     or holding; the key down again with no down event is a press from then;
   - an item key's tap (F6: tap use_medkit, hold reload): the quick bit of its item's slot;
+  - the Settings' slider (srp_hold_time: root.srp_slider_option with its label, the saved hundredths
+    of a second, 20 to 100 and the default 40; a position set and saved, a text that is no position
+    refused) and, at 0.2 s, the hold of 3 two frames in;
   - the hud told root.srp_hold_charge(place, permille): the tap's quick slot (the crosshair, 6, for
     a tap with none) from the press, its fill by the time, 1000 when the hold fires, 0 when a press
     ends without one; nothing for a key with no hold.
@@ -169,6 +172,11 @@ class Game(items.Game):
         _, popped = self.call_at(CALLBACK, (CALLER, TEXT, ARGS, count), {UC_X86_REG_ECX: OPTIONS + 4})
         assert popped == 4 + 0x10, popped
         return self.table()
+
+    def slider(self, argument=None):
+        """The hold time's slider's call (srp_hold_time[, hundredths]): each root.srp_slider_option told."""
+        self.callback("srp_hold_time", argument)
+        return [values for movie, method, values in self.invokes() if (movie, method) == (MOVIE, "root.srp_slider_option")]
 
     def menu_key(self, dik, kind=DOWN):
         """game_options::on_keyboard_action with a hold's wait on: AL, the bytes popped, the table told."""
@@ -376,6 +384,19 @@ def main():
                    ("srp_move_hold", f"{QUICK_4} {k3}"))]
     report(stock_told == [None] * 4, "the original ignores the four calls")
 
+    print("the hold time's slider (srp_hold_time; hold_keys.rs's on_time_call)")
+    slider_told = lambda saved: [("srp_hold_time", "st_srp_hold_time_option", str(saved), "20", "100", "40")]
+    ours.saves = 0
+    report(ours.slider() == slider_told(40) and ours.saves == 0,
+           "srp_hold_time: root.srp_slider_option with its label, 40 hundredths saved, 20 to 100, 40 the default")
+    refused = [ours.slider(bad) == slider_told(40) for bad in ("42", "15", "105", "x", "")]
+    report(all(refused) and ours.saves == 0,
+           f"srp_hold_time 42, 15, 105, x and no text (no position of the slider): nothing set or saved ({refused})")
+    report(ours.slider("20") == slider_told(20) and ours.saves == 1 and ours.slider() == slider_told(20),
+           "srp_hold_time 20: set, user.cfg saved once, answered again")
+    report(ours.slider("40") == slider_told(40), "srp_hold_time 40: the default again, for the keys' frames")
+    report(stock.slider() == [], "the original ignores the call")
+
     print("the keys, frame by frame (keyboard::process 0x3B9AF0, on_keyboard_action 0x23FE00, the frame's hook "
           "0x241170, process_first_person_mode 0x241250)")
     down, up = lambda dik: (dik, True), lambda dik: (dik, False)
@@ -484,6 +505,15 @@ def main():
            "F7, forward's key with a hold: the original's frames (forward at once, to the release), the hold never "
            "fires, the hud told nothing")
     ours.callback("srp_unbind_hold", str(GRENADE))
+    # the slider's 0.2 s: the same press of 3 fires two frames in
+    ours.slider("20")
+    script = [[down(k3)], [], [], [], [], [], [up(k3)], []]
+    masks, told_hud, kept = played(script, ms=100)
+    report(kept and masks == [0, 0] + [BIT[QUICK_4]] * 5 + [0]
+           and told_hud[:3] == [[(0, 1)], [(0, 500)], [(0, 1000)]],
+           f"the hold time 0.2 s: 3's hold fires at the held tick at 200 ms, the hud's fill by that time "
+           f"({[hex(m) for m in masks]}, {told_hud[:3]})")
+    ours.slider("40")
 
     if failed:
         sys.exit(f"{failed} case(s) failed")

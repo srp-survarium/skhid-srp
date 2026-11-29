@@ -168,10 +168,15 @@ and one key can carry one of each. This is a general kind of binding, not only f
     (`keyboard::process` 0x3B9B99..0x3B9BE9), so a slow frame loses nothing. A release always comes
     before that frame's held event: a key released in the frame the time is reached is a tap.
   - There is no dead zone: every press is either a tap or a hold, unlike MCM's 220..300 ms gap.
-- **The hold time:** 0.4 s, one constant (`HOLD_TIME_MS`, `hold_keys.rs`). A default the owner can
-  change (2026-11-29): S.T.A.L.K.E.R. 2's own quick-slot hold is not public (a mod picks 400 ms) and
-  Unreal's 1.0 s default, in the table below, is long for a medkit. A per-player setting stays
-  possible later, since the decision is local.
+- **The hold time:** each player's own, a slider of the Settings (the owner, 2026-11-29: "we can add
+  setting with a slider which tells how long held button takes"): 0.2 to 1.0 s in steps of 0.05 s,
+  0.4 s by default (`HOLD_TIME_MS`, `hold_keys.rs`; the default is the owner's to change:
+  S.T.A.L.K.E.R. 2's own quick-slot hold is not public, a mod picks 400 ms, and Unreal's 1.0 s
+  default, in the table below, is long for a medkit). The decision is local, so the value is too.
+  - 0.2 s at the least: a deliberate tap keeps a key down some 0.1 s and a slow frame adds to what
+    the game sees of it, so anything shorter would turn taps into holds.
+  - 1.0 s at the most: Unreal's default hold, the longest a game of the kind asks.
+  - 0.05 s a step: three frames at 60 a second, about the least a hand feels; 17 positions.
 - **Which actions may be held:** press actions only, the ones whose bit is a single use. Those are
   the six quick uses, patch 149's sixteen item keys, the grenade, spot, the two weapon slots,
   reload and use. The owner may trim or widen this list.
@@ -203,7 +208,7 @@ Sources:
 | A tap on a key with both | probably at release (Unreal's Tap trigger) | after the timer, and only if released by then | at release |
 | The hold | a progress bar while it charges | none; a frame hitch can reset its timer | fires at the time, whatever the frames; a fill on the slot (UI below) |
 | Between tap and hold | - | 220..300 ms fires nothing | no gap: released before the time is a tap |
-| Hold time | fixed, not in the menu | two sliders (window x factor) | one constant, 0.4 s (a per-player setting possible later) |
+| Hold time | fixed, not in the menu | two sliders (window x factor) | one slider, 0.2 to 1.0 s, 0.4 s by default |
 | Rebinding | hold binds missing from the menu at launch, edited in a file | per bind, one modifier | both in the Bindings window, saved in `user.cfg` |
 | Conflicts | hidden fixed binds (Y, V, the side button) | flagged by key alone (false alarms) | both actions on the key cap; a hold refused on a continuous tap |
 | Quick slots | paired by design (four on two keys) | none built in | any action pair the player makes; the six quick keys stay as they are |
@@ -276,8 +281,8 @@ does not use.
 
 ### What is built (exe patch 256, `hold_keys.rs`; client_patch.md 3.120)
 
-Two defaults are the owner's to change (2026-11-29): the hold time, 0.4 s (`HOLD_TIME_MS`), and no
-default hold pairs (every hold starts unbound).
+Two defaults are the owner's to change (2026-11-29): the hold time's, 0.4 s (`HOLD_TIME_MS`; each
+player sets his own with the slider), and no default hold pairs (every hold starts unbound).
 
 - **The player sees:**
   - Settings, Controls, Bindings: under each action a hold may fire, a "(hold)" row with the hold's
@@ -288,8 +293,11 @@ default hold pairs (every hold starts unbound).
     ("... Move it?"). A key of the keyboard shows its hold's action under its own, past a dashed
     line (A1). A hold is set at once and kept in `user.cfg` (`srp_hold_binds`): Apply and Cancel are
     the stock rows' alone.
-  - In a match, a key with a hold: a short press does its own action at the release; held 0.4 s it
-    does the hold's, for as long as it stays down. While it charges the hud fills the quick slot the
+  - Settings, Controls: a "Key hold time, s" slider over the Bindings button, 0.20 to 1.00 in steps
+    of 0.05 (0.40 by default; a double click on the value puts it back), saved by Apply as the
+    tab's other sliders and kept in `user.cfg` (`srp_hold_time`).
+  - In a match, a key with a hold: a short press does its own action at the release; held for the
+    hold time it does the hold's, for as long as it stays down. While it charges the hud fills the quick slot the
     key's own action uses, in the hud's blue from 30 % to full strength (B1), or a ring at the
     crosshair for a key whose own action uses no quick slot; a fired hold flashes once.
   - A key with no hold: exactly as before, at once.
@@ -326,18 +334,19 @@ default hold pairs (every hold starts unbound).
     `process_dependent_actions` 0x240170);
   - `hold_keys.frame` 0x241170, the handler's frame;
   - `options.key` 0x2015E3, the main menu's own key handler: the window's wait for a hold's key.
-- **The table** has one owner (`HoldKeys`): read once from `user.cfg` after the file ran
-  (`configs.texts`), changed only by the window's calls (`srp_hold_wait`, `srp_bind_hold`,
-  `srp_move_hold`, `srp_unbind_hold` at `options.callback`), each of which resets the machines of
-  the keys it moves and writes the file. A key is one hold's at most. A value typed in the console
-  later is read at the next start.
+- **The table and the hold time** have one owner (`HoldKeys`): read once from `user.cfg` after the
+  file ran (`configs.texts`: `srp_hold_binds`, and `srp_hold_time` in seconds, taken to the
+  slider's nearest position), changed only by the Settings' calls at `options.callback`: the
+  window's (`srp_hold_wait`, `srp_bind_hold`, `srp_move_hold`, `srp_unbind_hold`), each of which
+  resets the machines of the keys it moves, and the slider's (`srp_hold_time` with hundredths of a
+  second, answered with `root.srp_slider_option`). Each writes the file. A key is one hold's at
+  most. A value typed in the console later is read at the next start.
 - **The hud** is told `root.srp_hold_charge(place, permille)` (a call of its own, not a phase of
   patch 77's activity: a slot's item goes on showing its own state under the fill).
 - **Not built:**
   - a hold on a mouse button (their events come through `on_mouse_key_action` 0x23FF50, which the
     patch does not take): the window refuses one;
   - the action selector's part (a key pressed with the pointer offers the stock actions alone);
-  - a per-player hold time;
   - the keys other handlers read before the player's (Tab, the kit keys, the Dead Man's Switch's
     throw key at the game world's handler) see the key itself, at once, whatever its hold.
 - **Checks:** none run on the final code (the owner, 2026-11-29: at the release). The exe and both
@@ -346,9 +355,10 @@ default hold pairs (every hold starts unbound).
   `hold-keys` row: the window's calls, the menu's key, and the keys frame by frame through the
   game's own `keyboard::process`, `on_keyboard_action` and input builder in both exes: a key with no
   hold event for event as the original, a tap, a hold, a release at the time, the focus lost,
-  spot, use, a key with no tap, an item key, the hud's calls). Not written: Ruffle steps for the
-  hold rows and the hud's fill (the `keys-window` and hud harnesses pass no holds, so they see the
-  movies as before).
+  spot, use, a key with no tap, an item key, the hud's calls, the slider's call and a hold at
+  0.2 s). Not written: Ruffle steps for the hold rows, the slider and the hud's fill (the
+  `keys-window`, Settings and hud harnesses pass no holds and do not answer the slider, so they see
+  the movies as before).
 
 ## Late joiners, bots, replays
 
@@ -363,7 +373,7 @@ default hold pairs (every hold starts unbound).
   (`KitLayout`), all three at once: an old exe would open the keyless container again.
 - Part 2: the lobby movie and six dictionary texts (the release's resources patch and its exe's
   dictionaries). The keys' names are exe patch 212's (keys in texts).
-- Part 3: the exe (patch 256), the main menu and hud movies and two dictionary texts
-  (`st_srp_hold_row`, `st_srp_hold_move`), together: an old exe ignores the window's hold calls and
+- Part 3: the exe (patch 256), the main menu and hud movies and three dictionary texts
+  (`st_srp_hold_row`, `st_srp_hold_move`, `st_srp_hold_time_option`), together: an old exe ignores the window's hold calls and
   gives no hold rows, a new exe with old movies has no way to set a hold. Nothing of a match, the
   server or a world changes: no `simulation_changes.tsv` row.
