@@ -3753,6 +3753,7 @@ st_srp_ban_reason_politics	Discussão política.
 st_srp_ban_reason_racism	Racismo ou nazismo.
 st_srp_ban_reason_teamkilling	Matar aliados.
 st_srp_ban_reason_threats	Ameaças na vida real.
+st_srp_blast_protection	Dano de explosões
 st_srp_crosshair_dynamic	Mira dinâmica
 st_srp_crosshair_hidden	Mira oculta
 st_srp_crosshair_static	Mira estática
@@ -4270,6 +4271,7 @@ st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Tecla de atalho
+st_srp_quiet_steps	Passos silenciosos
 st_srp_regeneration_health	Regeneração de vida
 st_srp_regeneration_label	Regeneração
 st_srp_regeneration_stamina	Regeneração de estamina

@@ -201,6 +201,15 @@ shown); the checkbox draws it again. The World FOV slider's value, pending or no
   4.2 MiB, its MovieView 9.7 (the text); open, one small heap a picture shown; closed, none; 15 rounds of
   opening, every tab, the sliders and closing left the Flash heaps as they were. The pictures look as
   before (the default view: 49 of 377,000 pixels differ).
+- **One draw a frame, each movie decoded once while open.** Decoding a picture's text is AS3 run by
+  Scaleform's interpreter: up to 0.6 s for one, in one frame. Default moves the checkbox and four sliders,
+  each a draw of its own, and drew (and decoded) up to five views in a row. Now a draw shows its pictures at
+  the next frame (ENTER_FRAME), so the draws of one press load only the last one's, and the decoded bytes of
+  each picture are kept until the window closes. Measured in the game (Wine, 2026-11-29; three rounds of
+  every slider away from its value, the checkbox, Default, the sights' slider, Default: 46 draws): before,
+  64 loads (21 cancelled by `unloadAndStop` before they completed, none left a heap) and 64 decodes taking
+  11.8 s; now 40 loads and 10 decodes taking 1.3 s (the longest 0.5 s, a world's first decode). Closed, no
+  picture's heap is left either way.
 - The window has no bottom band (the Settings' button bar is not part of its frame).
 - **The buttons** (the owner: "default settings, new line, apply close"): "Default settings" on a line of
   its own under the controls (the tab's standard button; the game's own text, the Controls tab's

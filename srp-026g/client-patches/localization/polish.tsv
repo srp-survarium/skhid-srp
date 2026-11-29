@@ -3753,6 +3753,7 @@ st_srp_ban_reason_politics	Dyskusje o polityce.
 st_srp_ban_reason_racism	Rasizm lub nazizm.
 st_srp_ban_reason_teamkilling	Zabijanie sojuszników.
 st_srp_ban_reason_threats	Groźby w prawdziwym życiu.
+st_srp_blast_protection	Obrażenia od wybuchów
 st_srp_crosshair_dynamic	Celownik dynamiczny
 st_srp_crosshair_hidden	Celownik ukryty
 st_srp_crosshair_static	Celownik statyczny
@@ -4270,6 +4271,7 @@ st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Klawisz szybkiego slotu
+st_srp_quiet_steps	Ciche kroki
 st_srp_regeneration_health	Regeneracja zdrowia
 st_srp_regeneration_label	Regeneracja
 st_srp_regeneration_stamina	Regeneracja kondycji

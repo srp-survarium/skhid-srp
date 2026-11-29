@@ -3753,6 +3753,7 @@ st_srp_ban_reason_politics	Politička rasprava.
 st_srp_ban_reason_racism	Rasizam ili nacizam.
 st_srp_ban_reason_teamkilling	Ubijanje suigrača.
 st_srp_ban_reason_threats	Prijetnje u stvarnom životu.
+st_srp_blast_protection	Šteta od eksplozija
 st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriveni nišan
 st_srp_crosshair_static	Statični nišan
@@ -4270,6 +4271,7 @@ st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Tipka brzog mjesta
+st_srp_quiet_steps	Tihi koraci
 st_srp_regeneration_health	Obnova zdravlja
 st_srp_regeneration_label	Regeneracija
 st_srp_regeneration_stamina	Obnova izdržljivosti
