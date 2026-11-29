@@ -4291,7 +4291,20 @@ impl Tactics {
             }
             WalkUpSearch::From { .. } => {}
         }
+        #[cfg(test)]
+        let queued = |s: &WalkUpSearch| match s {
+            WalkUpSearch::From { queue, .. } => queue.len(),
+            WalkUpSearch::NoStart => 0,
+        };
+        #[cfg(test)]
+        let before = queued(&search);
         let found = self.walk_up_grow(&mut search, Some(node));
+        // [map tables] The floors this grow added (one count a call: a lock a floor cost the bench's own time).
+        #[cfg(test)]
+        {
+            let grown = (queued(&search) - before) as u64;
+            self.map_tables_trace.lock().unwrap_or_else(|e| e.into_inner()).up_floors += grown;
+        }
         #[cfg(test)]
         walk_up_counts::count(if found { walk_up_counts::FOUND } else { walk_up_counts::SEARCHED_OUT });
         found
@@ -4314,10 +4327,7 @@ impl Tactics {
                     queue.push(v);
                 }
             }
-            #[cfg(test)]
-            {
-                self.map_tables_trace.lock().unwrap_or_else(|e| e.into_inner()).up_floors += 1;
-            }
+
             if until.is_some_and(|node| seen.contains(node)) {
                 return true;
             }
