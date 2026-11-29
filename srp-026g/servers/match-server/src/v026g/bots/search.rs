@@ -465,6 +465,8 @@ impl Drop for SearchMemory {
             n.get()
         });
         if left == Ok(0) {
+            let rests = super::body::clear_rests();
+            let sweeps = mapdata::controller::sweep_memo::clear_table();
             let bytes = mapdata::search_memory_bytes();
             mapdata::free_search_memory();
             // [marked walk] A log's only, once the last match with bots ends: how often the marked walks' price (a link the
@@ -479,9 +481,9 @@ impl Drop for SearchMemory {
             if unknown > 0 {
                 log::info!("Bots' pulled legs held back unwalked (walk budget spent) since the last such line: {unknown}");
             }
-            if bytes > 0 {
+            if bytes > 0 || rests > 0 || sweeps > 0 {
                 log::info!(
-                    "No match with bots left: their search arrays given back ({:.1} MB)",
+                    "No match with bots left: search arrays given back ({:.1} MB), cleared {rests} client-rest and {sweeps} sweep-memo entries",
                     bytes as f64 / 1e6
                 );
             }
@@ -915,5 +917,32 @@ mod queue_tests {
         let mut s = Searching::default();
         s.new_poll(SearchQueue::Fair, 10_000, [2, 2]);
         assert!(s.own_under_way(0, 0).is_none() && s.may_start(0) && s.may_start(1));
+    }
+
+    /// Two concurrent matches on the same thread keep warm client-rest and sweep-memo entries when one starts or ends;
+    /// both thread caches clear only when the last match with bots drops.
+    #[test]
+    fn multi_match_search_memory_clears_thread_caches_only_on_last_drop() {
+        let _ = super::super::body::clear_rests();
+        let _ = mapdata::controller::sweep_memo::clear_table();
+        let first = SearchMemory::hold();
+        let mut tris = Vec::new();
+        let a = mapdata::Vec3::new(0.0, 0.0, 0.0);
+        let b = mapdata::Vec3::new(4.0, 0.0, 0.0);
+        let c = mapdata::Vec3::new(4.0, 0.0, 4.0);
+        let d = mapdata::Vec3::new(0.0, 0.0, 4.0);
+        tris.push(mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::Walk });
+        tris.push(mapdata::Triangle { v: [a, c, d], walker: mapdata::WalkerBehaviour::Walk });
+        let grid = mapdata::WalkGrid::build(&tris, [0.0, 0.0, 4.0, 4.0], 0.25, mapdata::Body::default());
+        let _ = super::super::body::client_rest_at(&grid, mapdata::Vec3::new(2.0, 0.0, 2.0), 0.0);
+        let second = SearchMemory::hold();
+        let _ = mapdata::controller::sweep_memo::take_counts();
+        drop(first);
+        // Second match is still live: client-rest cache stays populated if the grid had a client walker.
+        let kept_rests = super::super::body::rest_cache_len();
+        assert_eq!(kept_rests, usize::from(grid.has_client_walker()));
+        drop(second);
+        assert_eq!(super::super::body::rest_cache_len(), 0);
+        assert_eq!(mapdata::controller::sweep_memo::held_entries(), 0);
     }
 }
