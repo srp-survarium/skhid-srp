@@ -4027,6 +4027,9 @@ va	name	location	role	basis
 0x003d0a20	vostok::render::res_texture::desc_update	ESI	res_texture receiver	inferred
 0x003d0b40	vostok::render::res_texture::width	EAX	res_texture receiver	inferred
 0x003d0b60	vostok::render::res_texture::height	EAX	res_texture receiver	inferred
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	ESI	the hardware resource (ID3D11Resource::GetType through [esi]+1Ch at 0x3D0BA7, ID3D11Texture2D::GetDesc +28h at 0x3D0BC3); set_hw_texture passes its new resource (mov esi,ebp 0x3D0E2A)	observed
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	stack+4	a byte given to 0x3D0A80 in DL with the texture format in EAX (0x3D0C3A): the view format's pick	observed
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	stack+8	a byte: nonzero makes no view, EAX 0 (0x3D0C85)	observed
 0x003d0d70	vostok::render::res_texture::set_hw_texture	EAX	res_texture receiver	inferred
 0x003d0d70	vostok::render::res_texture::set_hw_texture	stack+4	new COM hardware resource	inferred
 0x003d0f80	vostok::render::res_texture::map2D	ESI	res_texture receiver	inferred
