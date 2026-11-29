@@ -424,6 +424,45 @@ pub enum PullWalk {
     Unknown,
 }
 
+/// [F3] The most floors near the feet [`WalkGrid::walked_start`] walks to, nearest first.
+pub const START_FLOORS: usize = 6;
+
+/// [F3] A route's start floor for a body's feet ([`WalkGrid::walked_start`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WalkedStart {
+    pub node: NodeId,
+    pub how: StartWalk,
+}
+
+/// [F3] How [`WalkedStart::node`] was chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartWalk {
+    /// The nearest floor, and the client's walk gets there from the feet.
+    Nearest,
+    /// The walk does not get to the `skipped` nearer ones; it gets to this one.
+    Further { skipped: u8 },
+    /// It gets to none of them: the nearest, as before.
+    NoneWalks,
+    /// Not walked (the walk test off, or this thread's budget spent): the nearest, as before.
+    Unchecked,
+}
+
+/// [F3] The walks [`WalkGrid::walked_start`] made (the CPU it adds: one walk test a start, more where the nearest is not walked to).
+pub mod walked_starts {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static CHECKED: AtomicU64 = AtomicU64::new(0);
+
+    pub fn checked() {
+        CHECKED.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The walks since the last call.
+    pub fn take() -> u64 {
+        CHECKED.swap(0, Ordering::Relaxed)
+    }
+}
+
 thread_local! {
     /// [A334] [`WalkGrid::pull_walk_verdict`]'s answers by (the grid's number, from, to): a pure function of that grid's floors,
     /// walker and body, so caching changes no answer. Cleared at [`PULL_WALKS_MAX`] entries.
@@ -934,6 +973,41 @@ impl WalkGrid {
             c.insert(key, fails);
         });
         if fails { PullWalk::Fails } else { PullWalk::Walks }
+    }
+
+    /// [F3] The floor a route from a body standing at `feet` starts on: the nearest floor [`Self::locate`] takes (within
+    /// `max_distance`) when the client's walk gets there from the feet ([`walk_share`], the controller pass's walk test from the
+    /// feet themselves, with the grid's walker), else the nearest of the next [`START_FLOORS`] that it gets to; with none, the
+    /// nearest still, as before ([`StartWalk::NoneWalks`]). Unchecked without [`Self::with_pull_walk`] or the walker, and past this
+    /// thread's walk budget ([`set_pull_walk_budget`]). The rev-75 local test: bots stood 0.1-0.8 m from a route's first floor
+    /// across a step 0.24-0.67 m up or a perch 0.33 m above it (15 stuck notes), every route planned from that floor again.
+    pub fn walked_start(&self, feet: Vec3, max_distance: f32) -> Option<WalkedStart> {
+        let floors = self.start_floors_near(feet, max_distance, 1.0, START_FLOORS);
+        let &(nearest, _) = floors.first()?;
+        let (Some(_), Some(world)) = (self.pull_walk, self.walker.as_deref()) else {
+            return Some(WalkedStart { node: nearest, how: StartWalk::Unchecked });
+        };
+        let (_, s) = self.body.controller();
+        for (k, &(node, _)) in floors.iter().enumerate() {
+            let at = self.position(node);
+            let ticks = (Vec3::new(at.x - feet.x, 0.0, at.z - feet.z).length() / (WALK_MPS * 0.05)).ceil() as u32 + 2;
+            if !take_pull_walk(ticks) {
+                return Some(WalkedStart { node: nearest, how: StartWalk::Unchecked });
+            }
+            walked_starts::checked();
+            if walk_share(world, &s, self.body.walk_start(), feet, at).1 {
+                return Some(WalkedStart { node, how: if k == 0 { StartWalk::Nearest } else { StartWalk::Further { skipped: k as u8 } } });
+            }
+        }
+        Some(WalkedStart { node: nearest, how: StartWalk::NoneWalks })
+    }
+
+    /// [F3] The controller pass's walk test ([`walk_share`]) of a standing body from `from` to `to` with the grid's walker: the
+    /// share of the flat way made and whether it ended at `to`. None without the walker.
+    pub fn client_walk_share(&self, from: Vec3, to: Vec3) -> Option<(f32, bool)> {
+        let world = self.walker.as_deref()?;
+        let (_, s) = self.body.controller();
+        Some(walk_share(world, &s, self.body.walk_start(), from, to))
     }
 
     /// [A318] The heap [`Self::with_client_walker`] keeps, bytes (0 without it).

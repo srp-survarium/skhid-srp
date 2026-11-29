@@ -100,6 +100,7 @@ mod press_forecast_cost;
 mod press_forecast_spots;
 mod press_reach;
 mod takeoff_rest;
+mod walked_start;
 pub(crate) mod real_maps;
 mod reference_replay;
 mod refused_sprint;
