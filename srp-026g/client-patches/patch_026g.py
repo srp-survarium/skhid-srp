@@ -2957,6 +2957,10 @@ INSTALLS = {
                      "0x3DDFB2", None, None),
     0x3DDFD0: (ENTRY, "shader_constant_buffer::update: constant_upload_update, its `ret` when nothing is to "
                       "upload, else the original's body at 0x3DDFDD", None, None),
+    # patch 237 (the Rust patch matrix_setup's two code hooks, matrix_setup_026g.asm)
+    0x58B70: (ENTRY, "transpose(float4x4 const&): matrix_setup_transpose, the whole function (ret)", None, None),
+    0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
+                      "sets and epilogue at 0x149E08 (ret 4)", None, None),
     # the snapshot upload (every full build) and the default server's stub
     0x27AEA1: (JUMP, "on_match_ready: the snapshot upload (the late join's ready_hook first)", None, None),
     0x27A505: (JUMP, "the 0xF6 case: the snapshot upload", None, None),

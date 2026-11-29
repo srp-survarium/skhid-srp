@@ -1,0 +1,125 @@
+// ssao_contact.ps: 0.69d's contact occlusion in 0.26g's SSAO pass (patch 240).
+//
+// 0.26g's own programs (ssao_hemisphere_optimized.ps at r_ambient_occlusion_quality 1,
+// ssao_hemisphere_stable_radius.ps at 2 and 3) offset their samples in screen space and test
+// them against the depth ratio: a flat surface seen at a slant occludes itself, a far object
+// rings everything behind it, nothing fades with distance, and quality 1 rotates its kernel by a
+// 4 x 4 texture tiled every 8 pixels, a third of which the 3 x 3 filters leave (the grid;
+// renderer-026g.md 5.6). This is 0.69d's ssao_generate.ps (its blur and apply are the 3 x 3
+// filters 0.26g runs after the pass):
+//
+// - samples on a spiral within a quarter of the radius, in metres (0.69d: about 0.25 x
+//   ssao_radius x z / (z + 1)), the radius 0.3 m in the first 25 cm and `radius` from 75 cm on;
+// - each counted by the angle between the way to it and the surface's normal, less 0.25
+//   (`saturate(cos - 0.25)`), and by a falloff `max(1 - 3 d^2 / r^2, 0)`: a flat surface
+//   occludes nothing, a corner does;
+// - (1 - min(sum / (0.75 N), 1))^intensity, faded out from 20 to 50 m.
+//
+// The spiral's turn and its radial phase change from pixel to pixel over a 3 x 3 tile of the
+// half-resolution target. Both of 0.26g's filters after this pass (ssao_filter_upsample.ps and
+// ssao_filter_upsample_temporal.ps) average 3 x 3 half-resolution texels, and a 3 x 3 box takes
+// a period-3 pattern out whole ((1 + 2 cos(2 pi / 3)) / 3 = 0): no tile is left on the screen.
+//
+// The environment's fields, as patch 240 reads them: `ao_saturation` x 4 the exponent (0.69d's
+// ssao_intensity: 4 on Rudnya, Vostok and Cologne, 3 on School), `ao_radius` the radius in metres
+// (0.69d's ssao_radius: 1, School 2). Native 0.26g maps have 1 to 1.29 and 1 to 1.5: exponents 4
+// to 5.2, radii 1 to 1.5 m.
+//
+// /D SAMPLES=8 (r_ambient_occlusion_quality 1) or 16 (2 and 3). Compile: fxc /Zpr /O3 /T ps_4_0
+// /E main. The bindings are ssao_hemisphere_optimized.ps's (the effect binds by name).
+
+#ifndef SAMPLES
+#define SAMPLES 8
+#endif
+
+float4 ao_parameters;   // x ao_saturation, y ao_radius
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+    float4 screen_res;
+};
+
+SamplerState s_base : register(s0);
+SamplerState s_position : register(s1);
+SamplerState s_normal : register(s2);
+SamplerState s_accumulator : register(s3);
+Texture2D t_normal : register(t0);
+Texture2D t_position : register(t1);
+Texture2D t_random_rotates : register(t2);
+Texture2D t_frame_depth_downsampled : register(t3);
+
+struct v2p
+{
+    float4 position : SV_Position;
+    float2 tc : TEXCOORD0;
+    float3 eye_ray : TEXCOORD1;
+};
+
+// The G-buffer's normal (Lambert azimuthal, view space, z negated), as the stock pass decodes it.
+float3 view_normal(float2 tc)
+{
+    float2 e = t_normal.SampleLevel(s_normal, tc, 0).xy * 4 - 2;
+    float f = dot(e, e);
+    float g = sqrt(abs(1 - f * 0.25));
+    return normalize(float3(e * g, -(1 - f * 0.5)));
+}
+
+// The view-space point at `tc` and linear depth `z` (x right, y up, z ahead).
+float3 view_point(float2 tc, float z)
+{
+    float2 ndc = float2(tc.x * 2 - 1, 1 - tc.y * 2);
+    return float3(ndc.x / m_P[0][0], ndc.y / m_P[1][1], 1) * z;
+}
+
+float depth_at(float2 tc)
+{
+    return t_frame_depth_downsampled.SampleLevel(s_accumulator, tc, 0).x;
+}
+
+float4 main(v2p i) : SV_Target
+{
+    float z = depth_at(i.tc);
+    float fade = saturate((z - 20) * (1.0 / 30));
+    if (fade >= 0.95)
+        return float4(1, 0, 0, 0);
+
+    float3 p = view_point(i.tc, z);
+    float3 n = view_normal(i.tc);
+    float radius = lerp(0.3, ao_parameters.y, saturate((z - 0.25) * 2));
+    float falloff = -3 / (radius * radius);
+
+    // The 3 x 3 tile: a turn and a radial phase a pixel, each of the nine its own.
+    uint2 pixel = uint2(i.position.xy);
+    uint cell = (pixel.x % 3) + 3 * (pixel.y % 3);
+    static const float phase[9] = { 0.0556, 0.6111, 0.3889, 0.8333, 0.1667, 0.7222, 0.5, 0.2778, 0.9444 };
+    float jitter = phase[cell];
+    float turn = 6.2831853 * frac(cell * 0.3819660);
+
+    // Metres to texture coordinates at depth z, and the spiral's reach (0.69d's quarter radius).
+    float2 per_metre = float2(m_P[0][0], m_P[1][1]) * 0.5 / z;
+    float reach = ao_parameters.y * 0.25 * z / (z + 1);
+
+    float sum = 0;
+    [unroll] for (int k = 0; k < SAMPLES; k++)
+    {
+        float t = (k + jitter) / SAMPLES;
+        float a = turn + k * 2.3999632;   // the golden angle
+        float2 way = float2(cos(a), -sin(a)) * (reach * t);
+        float2 tc = i.tc + way * per_metre;
+        float3 q = view_point(tc, depth_at(tc));
+        float3 v = q - p;
+        float d2 = dot(v, v);
+        float facing = saturate(dot(v, n) * rsqrt(max(d2, 1e-8)) - 0.25);
+        sum += max(1 + falloff * d2, 0) * facing;
+    }
+    // 0.69d: the sum of 8 over 6.
+    float ao = pow(1 - min(sum / (SAMPLES * 0.75), 1), 4 * ao_parameters.x);
+    // The bindings the effect makes stay the shader's (never true: a radius is finite).
+    if (ao_parameters.y > 1e30)
+        ao += t_random_rotates.SampleLevel(s_base, i.tc, 0).x + t_position.SampleLevel(s_position, i.tc, 0).x;
+    return float4(lerp(ao, 1, fade), 0, 0, 0);
+}
