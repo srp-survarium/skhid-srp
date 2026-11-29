@@ -4269,6 +4269,7 @@ st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Klávesa rychlého slotu
+st_srp_quiet_steps	Tiché kroky
 st_srp_regeneration_health	Regenerace zdraví
 st_srp_regeneration_label	Regenerace
 st_srp_regeneration_stamina	Obnova výdrže

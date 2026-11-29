@@ -6,3 +6,4 @@
 LobbyMenu_ModifierIcons	38	22	cells/stopping.png	# body armour: slow from bullets (179)
 LobbyMenu_ModifierIcons	38	23	cells/aim_move.png	# boots: movement while aiming (180)
 LobbyMenu_ModifierIcons	38	24	cells/crouch_speed.png	# trousers: crouch-walk speed (181)
+LobbyMenu_ModifierIcons	38	27	cells/quiet_steps.png	# boots: quiet steps (184, quiet-steps-1.json)

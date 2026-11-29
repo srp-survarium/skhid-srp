@@ -4269,6 +4269,7 @@ st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Tecla de atalho
+st_srp_quiet_steps	Passos silenciosos
 st_srp_regeneration_health	Regeneração de vida
 st_srp_regeneration_label	Regeneração
 st_srp_regeneration_stamina	Regeneração de estamina

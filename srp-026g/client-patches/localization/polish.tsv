@@ -4269,6 +4269,7 @@ st_srp_quick_key_4	{QUICK_USE_4}
 st_srp_quick_key_5	{QUICK_USE_5}
 st_srp_quick_key_6	{QUICK_USE_6}
 st_srp_quick_key_pick	Klawisz szybkiego slotu
+st_srp_quiet_steps	Ciche kroki
 st_srp_regeneration_health	Regeneracja zdrowia
 st_srp_regeneration_label	Regeneracja
 st_srp_regeneration_stamina	Regeneracja kondycji

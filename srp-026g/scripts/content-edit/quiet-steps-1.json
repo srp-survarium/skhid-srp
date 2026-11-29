@@ -1,0 +1,57 @@
+{
+  "_about": "The boots' quiet steps (the owner, 2026-11-29: \"your footsteps are heard 5/10/15 % less far away\"; docs/notes/built-in-bonuses.md \"Rolled kinds of srp's\", footsteps.md \"Quiet steps\"), a rolled kind of every pair of boots (armor.tsv's mods: the item mask's character type - 1), five strengths at the stock kinds' drop weights: 1410-1414, 5/7.5/10/12.5/15 % on parameters/srp_quiet_steps_modifier (srp's own modifier, exe patch 229: patch 259 plays the wearer's step sounds 1 / (1 - the kit's sum) times as far from each listener, so they are heard that much less far), type 50, card property 184. Icon: cell 27 of the lobby's modifiers atlas (flash/lobby_menu/cells.tsv). Each pair's config gets the key at 0: the item cook skips a modifier whose key the config lacks. modifications.tsv holds their rows.",
+  "add_entry": [
+    {"files": "gameplay/static_game_parameters.options", "list": "ui_properties", "after": {"prop_id": 181}, "like": {"prop_id": 105}, "values": {"prop_id": 184, "prop_name": "st_srp_quiet_steps"}}
+  ],
+  "add_value": [
+    {"table": "parameters", "key": "srp_quiet_steps_modifier", "value": 0.0, "files": [
+      "gameplay/items/armour/boots/blackmarket_boots_1.options",
+      "gameplay/items/armour/boots/blackmarket_boots_2.options",
+      "gameplay/items/armour/boots/blackmarket_boots_3.options",
+      "gameplay/items/armour/boots/blackmarket_boots_5.options",
+      "gameplay/items/armour/boots/blackmarket_boots_8.options",
+      "gameplay/items/armour/boots/blackmarket_boots_9.options",
+      "gameplay/items/armour/boots/duty_exo_026.options",
+      "gameplay/items/armour/boots/edge_boots_0.options",
+      "gameplay/items/armour/boots/edge_boots_1.options",
+      "gameplay/items/armour/boots/edge_boots_2.options",
+      "gameplay/items/armour/boots/edge_boots_3.options",
+      "gameplay/items/armour/boots/edge_boots_4.options",
+      "gameplay/items/armour/boots/edge_boots_5.options",
+      "gameplay/items/armour/boots/edge_boots_6.options",
+      "gameplay/items/armour/boots/eq046_blackmarket_boots_10.options",
+      "gameplay/items/armour/boots/eq046_blackmarket_boots_7.options",
+      "gameplay/items/armour/boots/eq046_edge_boots_6.options",
+      "gameplay/items/armour/boots/eq046_edge_boots_7.options",
+      "gameplay/items/armour/boots/eq046_renesanse_boots_3.options",
+      "gameplay/items/armour/boots/eq046_renesanse_boots_7.options",
+      "gameplay/items/armour/boots/eq046_scavenger_boots_5.options",
+      "gameplay/items/armour/boots/eq046_scavenger_boots_6.options",
+      "gameplay/items/armour/boots/eq046_scavenger_boots_7.options",
+      "gameplay/items/armour/boots/eq069_snow_20_boots_7.options",
+      "gameplay/items/armour/boots/freedom_exo_026.options",
+      "gameplay/items/armour/boots/renesanse_boots_0.options",
+      "gameplay/items/armour/boots/renesanse_boots_1.options",
+      "gameplay/items/armour/boots/renesanse_boots_3.options",
+      "gameplay/items/armour/boots/renesanse_boots_4.options",
+      "gameplay/items/armour/boots/renesanse_boots_5.options",
+      "gameplay/items/armour/boots/renesanse_boots_6.options",
+      "gameplay/items/armour/boots/scavenger_boots_1.options",
+      "gameplay/items/armour/boots/scavenger_boots_10.options",
+      "gameplay/items/armour/boots/scavenger_boots_2.options",
+      "gameplay/items/armour/boots/scavenger_boots_3.options",
+      "gameplay/items/armour/boots/scavenger_boots_8.options",
+      "gameplay/items/armour/boots/scavenger_boots_9.options",
+      "gameplay/items/armour/boots/stk2_bandit_026_boots.options",
+      "gameplay/items/armour/boots/stk2_loner_026_boots.options",
+      "gameplay/items/armour/boots/stk2_novice_026_boots.options"
+    ]}
+  ],
+  "append_entry": [
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 180, "unique_key": "id", "value": {"drop_weight": 10, "lobby_info": {"srp_quiet_steps_modifier": 0.05}, "ui_desc": {"name": "st_srp_quiet_steps", "icon": 27, "props_list": [{"prop_value": "0.05", "prop_id": 184}]}, "type_mask": "000000000000000000000000000000000000000000000000001", "type_requirements_mask": "000000000000000000000000000000000000000000000000001", "id": 1410, "modifiers": [{"path": ["parameters", "srp_quiet_steps_modifier"], "value": 0.05, "type": 1}]}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 181, "unique_key": "id", "value": {"drop_weight": 8, "lobby_info": {"srp_quiet_steps_modifier": 0.075}, "ui_desc": {"name": "st_srp_quiet_steps", "icon": 27, "props_list": [{"prop_value": "0.075", "prop_id": 184}]}, "type_mask": "000000000000000000000000000000000000000000000000001", "type_requirements_mask": "000000000000000000000000000000000000000000000000001", "id": 1411, "modifiers": [{"path": ["parameters", "srp_quiet_steps_modifier"], "value": 0.075, "type": 1}]}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 182, "unique_key": "id", "value": {"drop_weight": 6.4, "lobby_info": {"srp_quiet_steps_modifier": 0.1}, "ui_desc": {"name": "st_srp_quiet_steps", "icon": 27, "props_list": [{"prop_value": "0.10", "prop_id": 184}]}, "type_mask": "000000000000000000000000000000000000000000000000001", "type_requirements_mask": "000000000000000000000000000000000000000000000000001", "id": 1412, "modifiers": [{"path": ["parameters", "srp_quiet_steps_modifier"], "value": 0.1, "type": 1}]}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 183, "unique_key": "id", "value": {"drop_weight": 5.12, "lobby_info": {"srp_quiet_steps_modifier": 0.125}, "ui_desc": {"name": "st_srp_quiet_steps", "icon": 27, "props_list": [{"prop_value": "0.125", "prop_id": 184}]}, "type_mask": "000000000000000000000000000000000000000000000000001", "type_requirements_mask": "000000000000000000000000000000000000000000000000001", "id": 1413, "modifiers": [{"path": ["parameters", "srp_quiet_steps_modifier"], "value": 0.125, "type": 1}]}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 184, "unique_key": "id", "value": {"drop_weight": 4.096, "lobby_info": {"srp_quiet_steps_modifier": 0.15}, "ui_desc": {"name": "st_srp_quiet_steps", "icon": 27, "props_list": [{"prop_value": "0.15", "prop_id": 184}]}, "type_mask": "000000000000000000000000000000000000000000000000001", "type_requirements_mask": "000000000000000000000000000000000000000000000000001", "id": 1414, "modifiers": [{"path": ["parameters", "srp_quiet_steps_modifier"], "value": 0.15, "type": 1}]}}
+  ]
+}

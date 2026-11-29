@@ -23,10 +23,14 @@ pub enum SrpModifier {
     /// The Anomalous Force Protein's knockback (1330): a gun-stock kill's ragdoll is pushed
     /// 1 + it times as hard (patch 76, visual only).
     MeleeKnockback,
+    /// The boots' quiet steps (1410-1414): the wearer's steps are heard 1 - it as far, by every
+    /// listener (patch 259).
+    QuietSteps,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 3] = [SrpModifier::CrouchSpeed, SrpModifier::ArtefactWear, SrpModifier::MeleeKnockback];
+    pub const ALL: [SrpModifier; 4] =
+        [SrpModifier::CrouchSpeed, SrpModifier::ArtefactWear, SrpModifier::MeleeKnockback, SrpModifier::QuietSteps];
 
     /// Its key in an item config's `parameters` table.
     pub const fn name(self) -> &'static CStr {
@@ -34,6 +38,7 @@ impl SrpModifier {
             SrpModifier::CrouchSpeed => c"srp_crouch_speed_modifier",
             SrpModifier::ArtefactWear => c"srp_artefact_wear_modifier",
             SrpModifier::MeleeKnockback => c"srp_melee_knockback_modifier",
+            SrpModifier::QuietSteps => c"srp_quiet_steps_modifier",
         }
     }
 
@@ -210,6 +215,7 @@ mod tests {
             CrouchSpeed => crouch,
             ArtefactWear => wear,
             MeleeKnockback => knockback,
+            QuietSteps => 0.0,
         })
     }
 
@@ -284,9 +290,12 @@ mod tests {
     #[test]
     fn the_names_are_the_configs_keys() {
         let names = SrpModifier::ALL.map(|kind| kind.name().to_str().unwrap());
-        assert_eq!(names, ["srp_crouch_speed_modifier", "srp_artefact_wear_modifier", "srp_melee_knockback_modifier"]);
+        assert_eq!(
+            names,
+            ["srp_crouch_speed_modifier", "srp_artefact_wear_modifier", "srp_melee_knockback_modifier", "srp_quiet_steps_modifier"]
+        );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
-        for (ids, name) in [(1380..=1384, names[0]), (1350..=1350, names[1]), (1330..=1330, names[2])] {
+        for (ids, name) in [(1380..=1384, names[0]), (1350..=1350, names[1]), (1330..=1330, names[2]), (1410..=1414, names[3])] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();
                 assert_eq!(row.split('\t').nth(1), Some(format!("parameters/{name}").as_str()), "{id}");

@@ -58,6 +58,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Body armour | Slow from bullets (45) | 1360-1364 | -5, -8, -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
 | Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
 | Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
+| Boots | Quiet steps (50) | 1410-1414 | 5, 7.5, 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
@@ -83,6 +84,12 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   not the sprint) are times 1 + that value; standing still, walking and the sprint keep theirs.
   (The first version packed it into modifier 37's fraction beside the Artifact-master's mark; both
   are srp modifiers now.)
+- **Quiet steps** (the owner, 2026-11-29: "your footsteps are heard 5/10/15 % less far away"; five
+  strengths between his 5, 10 and 15 %). Its own edit list `quiet-steps-1.json` (the row, card
+  property 184, each pair of boots' key at 0), icon cell 27 (two prints and fading waves); every pair of
+  boots rolls it (the mask's character 49), and armor.tsv's `quiet_steps` column holds a built-in one
+  (no item has it yet). Patch 259 plays the wearer's step sounds 1 / (1 - q) times as far from each
+  game's listener, so they are heard 1 - q as far (`footsteps.md`, "Quiet steps").
 - **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-181 (its test reads the stock
   archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
 - Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
