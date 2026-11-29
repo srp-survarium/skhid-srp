@@ -6,18 +6,19 @@
 //! - `SRP_PVB_MAX_MATCHES` (default 5, 1 to 20): the most matches against
 //!   the server's bots at once; the match server keeps that many bots'
 //!   maps in memory at most when the mode is on;
-//! - `SRP_PVB_PAY` (default 0.5, 0 to 1): what a match against bots pays of
+//! - `SRP_PVB_PAY` (default 0.35, 0 to 1): what a match against bots pays of
 //!   a match's silver and experience;
-//! - PvE reward multipliers and silver rates use at most tier 7, and its
-//!   end-of-match drop at most match level 11.
+//! - PvE reward multipliers, silver rates and its end-of-match drop use at
+//!   most match level 11.
 
 use super::match_kind::PaidAs;
 
 /// `SRP_PVB_MAX_MATCHES` when unset.
 pub const DEFAULT_MAX_MATCHES: usize = 5;
 /// Highest reward-table level for PvE; equipment and bot difficulty still
-/// use their normal levels. Owner's choice, 2026-10-28.
-pub const MAX_REWARD_LEVEL: u16 = 7;
+/// use their normal levels. Owner's choice, 2026-10-28 (7); 2026-11-29: 11,
+/// with the drop's, and [`DEFAULT_PAY`] cut so the pay stays near level 7's.
+pub const MAX_REWARD_LEVEL: u16 = 11;
 /// Highest drop-table level for PvE; equipment and bot difficulty still
 /// use their normal levels. Owner's choice, 2026-11-01 (7); 2026-11-29: 11,
 /// so a match against bots can drop level 11 and 12 gear (the row of
@@ -33,8 +34,9 @@ pub fn drop_level(match_level: u16, paid_as: PaidAs) -> u16 {
         PaidAs::Normal | PaidAs::PrivateRoom => match_level,
     }
 }
-/// `SRP_PVB_PAY` when unset: half.
-pub const DEFAULT_PAY: f64 = 0.5;
+/// `SRP_PVB_PAY` when unset: 0.35 (half until 2026-11-29: at the level-11
+/// cap, experience about as at level 7 with half, silver a third more).
+pub const DEFAULT_PAY: f64 = 0.35;
 /// The most `SRP_PVB_MAX_MATCHES` may be.
 pub const MOST_MATCHES: usize = 20;
 
@@ -110,11 +112,11 @@ mod tests {
         assert_eq!(max_matches_from(Some("3")), 3);
         assert_eq!(max_matches_from(Some("0")), 5);
         assert_eq!(max_matches_from(Some("21")), 5);
-        assert_eq!(pay_from(None), 0.5);
+        assert_eq!(pay_from(None), DEFAULT_PAY);
         assert_eq!(pay_from(Some("0.25")), 0.25);
         assert_eq!(pay_from(Some("0")), 0.0);
-        assert_eq!(pay_from(Some("2")), 0.5);
-        assert_eq!(pay_from(Some("NaN")), 0.5);
+        assert_eq!(pay_from(Some("2")), DEFAULT_PAY);
+        assert_eq!(pay_from(Some("NaN")), DEFAULT_PAY);
         // The maps follow the cap only with the mode on.
         assert_eq!(maps_at_once(1, true, 5), 5);
         assert_eq!(maps_at_once(1, false, 5), 1);

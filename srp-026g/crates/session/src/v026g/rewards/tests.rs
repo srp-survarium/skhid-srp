@@ -3444,7 +3444,7 @@ fn farming_limits_change_payment_without_changing_score_or_quests() {
 }
 
 #[test]
-fn pve_rewards_stop_at_level_seven_including_the_money_rate() {
+fn pve_rewards_stop_at_the_cap_including_the_money_rate() {
     let players = alice_and_bob();
     let mut terms = terms();
     terms.money_rate = pay::MoneyRate::ByLevel;
@@ -3457,7 +3457,8 @@ fn pve_rewards_stop_at_level_seven_including_the_money_rate() {
             .settle(&outcome, &store, &terms, &mut Rng::new(1))
             .unwrap()
     };
-    let seven = settle(7, true);
+    let cap = crate::v026g::pvb::MAX_REWARD_LEVEL;
+    let seven = settle(cap, true);
     let fifteen = settle(15, true);
     for (low, high) in seven.players.iter().zip(&fifteen.players) {
         assert_eq!(high.full.components, low.full.components);
@@ -3466,7 +3467,7 @@ fn pve_rewards_stop_at_level_seven_including_the_money_rate() {
         assert_eq!(high.reward.reputation, low.reward.reputation);
     }
     // PvP retains its normal level scaling; lower PvE levels stay lower.
-    assert!(settle(15, false).players[0].reward.money > settle(7, false).players[0].reward.money);
+    assert!(settle(15, false).players[0].reward.money > settle(cap, false).players[0].reward.money);
     assert!(settle(3, true).players[0].reward.money < seven.players[0].reward.money);
 }
 

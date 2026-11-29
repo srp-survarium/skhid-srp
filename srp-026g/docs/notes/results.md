@@ -447,9 +447,14 @@ battery cap's handling of battery quests is unchanged. The silver floor still us
 median of human finishers' **post-cap** base pay; its score eligibility uses the ordinary score.
 See `kill_cap.md` and `research_mode.md` for thresholds.
 
-## 16. PvE reward ceiling (owner's choice, 2026-10-28)
+## 16. PvE reward ceiling (owner's choice, 2026-10-28; 11 since 2026-11-29)
 
-PvE settles match rewards at `min(actual match level, 7)` (`pvb::MAX_REWARD_LEVEL`). One effective
+Since 2026-11-29 PvE settles at `min(actual match level, 11)` with `SRP_PVB_PAY` 0.35 by default
+(the owner: level 11 "but make the multiplier cut a bit more"). At 11: 7.52 / 1.5 / 1.5 and 315 %
+silver, so against level 7 at half pay, experience is about the same (x1.01) and silver about a
+third more (x1.31); reputation, which the share does not touch, x1.15. Until then, as below.
+
+PvE settled match rewards at `min(actual match level, 7)` (`pvb::MAX_REWARD_LEVEL`). One effective
 level in `Shared` selects both the dictionary's money/experience/reputation multipliers and the
 silver rate. At seven these are 4.97 / 1.3 / 1.3 and 255% silver with the default by-level rates
 (170% until 2026-11-09, when premium's half went into them). The usual `SRP_PVB_PAY` share (default
