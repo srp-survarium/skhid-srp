@@ -320,6 +320,9 @@ pub struct Stuck {
     walk_shuts: Vec<(mapdata::NodeId, mapdata::NodeId, u32)>,
     /// [held fail-fast] The match's dead walks' steps, as last shared ([`Self::share_dead_walks`]).
     dead_walks: Vec<(mapdata::NodeId, mapdata::NodeId)>,
+    /// [bench, team hits] When its walk was last failed fast ([`Self::held_walk`]): the bench's team-hit lines only.
+    #[cfg(test)]
+    last_fast: Option<u32>,
     /// The links it failed since the match last heard ([`Self::tell_failed_links`], `dead_links.rs`).
     failed_links: Vec<super::dead_links::FailedLink>,
     /// [unstick.link_made] The route jumps a world showed it up since the match last heard ([`Self::link_made`]).
@@ -763,7 +766,19 @@ impl Stuck {
             }
         }
         self.failed_links.push(told);
+        #[cfg(test)]
+        {
+            self.last_fast = Some(time);
+        }
         Some(times)
+    }
+
+    /// [bench, team hits] When its walk was last failed fast ([`Self::held_walk`]; none: never), its own walk steps shut at
+    /// `time`, and the match's dead walks shared to it: the bench's team-hit lines only.
+    #[cfg(test)]
+    pub(crate) fn walk_fail_state(&self, time: u32) -> (Option<u32>, usize, usize) {
+        let own = self.walk_shuts.iter().filter(|&&(_, _, until)| until > time).count();
+        (self.last_fast, own, self.dead_walks.len())
     }
 
     /// [held fail-fast] The match's dead walks' steps (`DeadLinks::shut_walks`; none while its team's `unstick.dead_links` is off):
