@@ -7279,8 +7279,13 @@ Patch 229 hooks Unmap past its copies (`scaleform.texture_unmapped` 0x2BD82B, `m
 again: one whose ImageUse (+26h; the values are the 0.21d PDB's) has none of Update (10h),
 PartialUpdate (20h), MapSimThread (40h) and MapRenderThread (80h). Such a texture is mapped once,
 for its upload; were it mapped again, Map makes the staging texture again as it did the first time.
-A texture that is written again (the glyph cache's, Update; a drawable image's) keeps its copy,
+It also releases them for a texture with MapRenderThread and RenderTarget (480h: most of the
+lobby's images, written on the render thread), since Map copies such a texture
+into its staging texture before every write (0x2BD52A..0x2BD5A0, CopyResource) once it has found the
+device's feature level 10.0 or higher (its answer at 0xADD3C7, worked out once, 0x2260B03 set). Any
+other texture that is written again (the glyph cache's, Update; a drawable image's) keeps its copy,
 since a later partial write is copied back whole. Nothing drawn changes.
+
 ## The god rays once a frame (patch 223, unreleased)
 
 stage_atmosphere::execute ends with the god-rays pass (0x1A5520) in both of the renderer's

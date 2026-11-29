@@ -21,17 +21,33 @@ impl ImageUse {
     /// (ImageUse_ReadOnly_Mask): the CPU may write the texture again.
     const WRITTEN_AGAIN: u16 = 0xF0;
 
+    /// MapRenderThread with RenderTarget: Map copies the texture into its
+    /// staging texture before every write (0x2BD52A..0x2BD5A0) when the
+    /// device can ([`map_reads_back`]).
+    const READ_BACK: u16 = 0x480;
+
     /// Whether the staging copy may go once Unmap has copied it: a texture
-    /// the CPU never writes again. A texture written again (glyphs, a
-    /// drawable image) keeps it: a later Map writes only part of it and
-    /// Unmap copies the whole of it back.
-    fn staging_can_go(self) -> bool {
-        self.0 & Self::WRITTEN_AGAIN == 0
+    /// the CPU never writes again, or one Map fills from the texture before
+    /// each write. Any other texture written again (glyphs, a drawable image)
+    /// keeps it: a later Map writes only part of it and Unmap copies the
+    /// whole of it back.
+    fn staging_can_go(self, map_reads_back: bool) -> bool {
+        self.0 & Self::WRITTEN_AGAIN == 0 || (map_reads_back && self.0 & Self::READ_BACK == Self::READ_BACK)
     }
 }
 
+/// Whether Map copies a MapRenderThread render target into its staging
+/// texture before it is written: its answer, once it has worked it out.
+fn map_reads_back() -> bool {
+    // SAFETY: a byte of the image's data that Map writes on the render
+    // thread, the thread this runs on.
+    let known = unsafe { *raw::image::readback().known() } != 0;
+    // SAFETY: as above.
+    known && unsafe { *raw::image::readback_supported().supported() } != 0
+}
+
 /// At `scaleform.texture_unmapped` (Unmap past its copies): the staging
-/// textures of a texture the CPU never writes again ([`ImageUse`]) let go,
+/// textures of a texture whose next Map needs none of them ([`ImageUse`]) let go,
 /// their slots emptied. A later Map of the texture makes them again (its
 /// slot is 0), as it did the first time. Returns how many were let go.
 pub fn release_staging(ctx: &Context<'_>) -> u32 {
@@ -42,7 +58,7 @@ pub fn release_staging(ctx: &Context<'_>) -> u32 {
     // SAFETY: the texture is alive while it is mapped; its records are its own.
     let (Some(first), count, use_flags) = (unsafe { (texture.textures(), *texture.texture_count(), ImageUse(*texture.image_use())) })
     else { return 0 };
-    if !use_flags.staging_can_go() {
+    if !use_flags.staging_can_go(map_reads_back()) {
         return 0;
     }
     let mut released = 0;
