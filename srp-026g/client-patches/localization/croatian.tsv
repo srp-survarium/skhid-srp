@@ -226,8 +226,8 @@ st_ammo_762x39_description	Metak 7.62x39 razvijen 1943., koji se smatra jednim o
 st_ammo_762x39_m_description	Opis još nije dostupan.
 st_ammo_762x39_m_name	7.62x39 RPD
 st_ammo_762x39_name	7.62x39
-st_ammo_762x51_20_description	Puščano streljivo 7.62x51 u pakiranjima od 20 metaka za H&K G3SG/1.
-st_ammo_762x51_20_name	7.62x51, spremnik za 20 metaka
+st_ammo_762x51_20_description	Puščano streljivo 7.62x51 u pakiranjima od 30 metaka za H&K G3SG/1.
+st_ammo_762x51_20_name	7.62x51, spremnik za 30 metaka
 st_ammo_762x51_M59_description	Probojna inačica vojnog puščanog metka 7.62x51 M61. Zrno ima čeličnu jezgru s košuljicom.
 st_ammo_762x51_M59_name	7.62x51 M59
 st_ammo_762x51_belt_description	NATO-ovo puščano streljivo u redeniku sa 100 metaka za strojnice.
@@ -3704,8 +3704,8 @@ st_srp_aim_movement	Kretanje pri ciljanju
 st_srp_ammo069_23mm_r_desc	Metak 23 mm punjen sitnom sačmom za KS-23M. Nanosi veliku štetu neoklopljenim ciljevima.
 st_srp_ammo069_23mm_r_name	23x75R, sitna sačma
 st_srp_ammo_buckshot	Sačma
-st_srp_ammo_scar_ap_desc	Probojno streljivo 7.62x51 za FN SCAR-H. Svaka torbica za streljivo prima 20 metaka.
-st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, pakiranje od 20 metaka
+st_srp_ammo_scar_ap_desc	Probojno streljivo 7.62x51 za FN SCAR-H. Svaka torbica za streljivo prima 30 metaka.
+st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, pakiranje od 30 metaka
 st_srp_ammo_slug	Puno zrno
 st_srp_ammo_stats	Svojstva streljiva
 st_srp_artefact_501_description	Vrijeme prikupljanja artefakta:
