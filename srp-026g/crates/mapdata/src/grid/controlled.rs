@@ -197,6 +197,8 @@ pub struct ControlledStats {
     pub checks_failed_crouched: usize,
     /// [2c] Risers cut by the walk but kept, marked, for no walking way round them ([`ROUND_HOPS`]).
     pub checks_no_way_round: usize,
+    /// [walk arrival] Of the failed checks, those a line of which ended on a perch ([`WalkGrid::on_a_perch`]).
+    pub checks_perched: usize,
     /// [given-back walks] The wall give-back's Walk links the walk check walked ([`WalkGrid::walk_given_back`]).
     pub given_back_checks: usize,
     /// [given-back walks] Of those, the failing ones taken away.
@@ -237,6 +239,9 @@ struct LinkWalk {
     lane: Option<WalkLane>,
     /// [walk gate] What the gate said of a link that passes only through [`walks_on_to_level`] ([`WalkGrid::walk_gate`]).
     gate: WalkGate,
+    /// [walk arrival] How many of the lines' walks ended on a grid floor over the far floor ([`WalkGrid::on_a_perch`]): not
+    /// arrived.
+    perched: usize,
 }
 
 /// [walk gate] The client's actions the gate tries on a Walk link that passes only through [`walks_on_to_level`], in order: the
@@ -385,9 +390,9 @@ impl WalkGate {
 }
 
 /// [body physics S6c] The walk check's results as the memo stores them: every field. 02: [walk lane] the lane. 03: [walk gate]
-/// the gate.
+/// the gate. 04: [walk arrival] the perched lines.
 impl MemoCodec for LinkWalk {
-    const TAG: u32 = 0x574c_4b03;
+    const TAG: u32 = 0x574c_4b04;
     fn encode(&self, out: &mut Codec<'_>) {
         self.passes.encode(out);
         out.put_f32(self.share);
@@ -396,6 +401,7 @@ impl MemoCodec for LinkWalk {
         out.put_u32(u32::try_from(self.crouched).expect("a link's lines fit 32 bits"));
         out.put_u32(u32::from(self.lane.map_or(0, WalkLane::byte)));
         out.put_u32(u32::from(self.gate.byte()));
+        out.put_u32(u32::try_from(self.perched).expect("a link's lines fit 32 bits"));
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
         Some(LinkWalk {
@@ -409,6 +415,7 @@ impl MemoCodec for LinkWalk {
                 b => Some(WalkLane::from_byte(u8::try_from(b).ok()?)?),
             },
             gate: WalkGate::from_byte(u8::try_from(input.u32()?).ok()?)?,
+            perched: input.u32()? as usize,
         })
     }
 }
@@ -1433,6 +1440,7 @@ impl WalkGrid {
         // [walk lane] The links whose centre line the client's tick does not walk and a side line it does.
         let lanes: Lanes = checks.iter().zip(&walked).filter_map(|(&(a, d), w)| Some((a as u32, wide.links[a][d], w.lane?))).collect();
         stats.checks_chain_failed = walked.iter().filter(|w| w.chain_failed).count();
+        stats.checks_perched = walked.iter().filter(|w| !w.passes && w.perched > 0).count();
         stats.checks_failed_crouched = checks
             .iter()
             .zip(&walked)
@@ -1718,12 +1726,23 @@ impl WalkGrid {
         // [`Body::walk_ceiling_stalls`]: a refusal under a low ceiling is the client's own stall, not a pass.
         let stalls = self.body.walk_ceiling_stalls;
         let arrives = |w: Walked| matches!(w, Walked::At | Walked::AtEnd(_)) || (w == Walked::Ceiling && !stalls);
+        // [walk arrival] A walk that ended on a grid floor over the far floor (a perch) has not arrived ([`Self::on_a_perch`]).
+        let perched = std::cell::Cell::new(0usize);
+        let landed = |w: Walked, feet: Vec3, to: Vec3| {
+            if matches!(w, Walked::At | Walked::AtEnd(_)) && self.on_a_perch(a, to, feet) {
+                perched.set(perched.get() + 1);
+                Walked::Short(1.0)
+            } else {
+                w
+            }
+        };
         let (mut lines, mut share, mut chain_failed, mut refused, mut crouched) = (0, 0.0f32, false, 0, 0);
         for off in STARTS {
             let (from, to) = (pa + side * off, pb + side * off);
             let yaw = yaw_toward(from, to);
             let mut c = put_at(world, start, stance, from, yaw);
-            let (mut centre, mut by_walk_on) = line_walk(world, s, &mut c, stance, from, to, SPARE_TICKS, self.body.step);
+            let (centre_walk, mut by_walk_on) = line_walk(world, s, &mut c, stance, from, to, SPARE_TICKS, self.body.step);
+            let mut centre = landed(centre_walk, c.feet(), to);
             let mut only_crouched = false;
             // A standing body refused under a low ceiling is walked again crouched; and, [`Body::walk_ceiling_stalls`] (whose
             // crouched walks are recorded, so the route crouches there), one that stops short: a crouched body takes the simple
@@ -1738,7 +1757,8 @@ impl WalkGrid {
             };
             if retry && stance == Stance::Standing {
                 let mut c = put_at(world, start, Stance::Crouched, from, yaw);
-                let (low, low_on) = line_walk(world, s, &mut c, Stance::Crouched, from, to, SPARE_TICKS, self.body.step);
+                let (low_walk, low_on) = line_walk(world, s, &mut c, Stance::Crouched, from, to, SPARE_TICKS, self.body.step);
+                let low = landed(low_walk, c.feet(), to);
                 only_crouched = matches!(low, Walked::At | Walked::AtEnd(_));
                 // A crouched walk that does not arrive leaves the standing answer (its share prices a cut).
                 if only_crouched || centre == Walked::Ceiling {
@@ -1767,7 +1787,7 @@ impl WalkGrid {
                 }
                 let (w, on) = line_walk(world, s, &mut c, line, from, to, SPARE_TICKS, self.body.step);
                 chained_on = on;
-                arrives(w)
+                arrives(landed(w, c.feet(), to))
             });
             if chained {
                 on_level |= by_walk_on || chained_on;
@@ -1795,8 +1815,31 @@ impl WalkGrid {
             crouched,
             lane: lane.filter(|_| !centre_arrived),
             gate: WalkGate::NotRun,
+            perched: perched.get(),
         };
         (walk, on_level)
+    }
+
+    /// [walk arrival] Whether a walk of the walk check toward `to` that ended with the body's feet at `feet` ended on a perch: more
+    /// than [`AT_HEIGHT_M`] over `to`, with a grid floor under the body within [`AT_HEIGHT_M`] of its feet (in the cell under them,
+    /// the near floor `a`'s own included). The walk check's band counts a body up to a step over the far floor as arrived, for the
+    /// tops the cells keep no floor for (a prop, a curb: the client steps up on them and down off again); a body that stands on a
+    /// floor the grid has is on that floor, not at `to`. Vector Laboratory's generator: the walk (-65.74, 19.75, -0.30) ->
+    /// (-65.99, 19.37, -0.55) ends at (-65.92, 19.73, -0.42), 0.36 m over `to`, on the generator's own floor, and the exe's body put
+    /// there stays (walking-into-objects F4). Only a cell inside the walk.link memo window (`WALK_LINK_WINDOW_CELLS` about `a`'s cell)
+    /// is read, so the job reads the grid only where its key does; a cell outside it is no perch.
+    fn on_a_perch(&self, a: usize, to: Vec3, feet: Vec3) -> bool {
+        if feet.y - to.y <= AT_HEIGHT_M {
+            return false;
+        }
+        let i = ((feet.x - self.x0) / self.cell).floor() as i32;
+        let k = ((feet.z - self.z0) / self.cell).floor() as i32;
+        let (ia, ka) = self.cell_xz(self.cell_of[a] as usize);
+        if i64::from((i - ia).abs()) > WALK_LINK_WINDOW_CELLS || i64::from((k - ka).abs()) > WALK_LINK_WINDOW_CELLS {
+            return false;
+        }
+        let Some(c) = self.cell_index(i, k) else { return false };
+        (self.start[c]..self.start[c + 1]).any(|n| (self.height[n as usize] - feet.y).abs() <= AT_HEIGHT_M)
     }
 
     /// [walk gate] The links the gate ran on (`walked`: each checked link with the gate's answer), a no-action one the map's
@@ -2208,6 +2251,22 @@ mod tests {
             }
         }
         assert!(walked_on > 0, "the walk on takes some of these lines");
+    }
+
+    /// [walk arrival] A walk that ends on a grid floor more than [`AT_HEIGHT_M`] over `to` ended on a perch; within the band, over a
+    /// cell with no floor at the feet's height (a prop the cells keep no floor for), or outside the walk.link window, it did not.
+    #[test]
+    fn a_walk_ending_on_a_grid_floor_over_to_is_on_a_perch() {
+        let mut tris = Vec::new();
+        floor(&mut tris, 0.0, 0.0, 2.0, 4.0, 0.0);
+        floor(&mut tris, 2.0, 0.0, 4.0, 4.0, 0.38);
+        let g = WalkGrid::build(&tris, [0.0, 0.0, 4.0, 4.0], 0.25, Body::default());
+        let top = g.locate_within(Vec3::new(2.125, 0.38, 2.125), 0.2, 0.3).expect("the top's floor") as usize;
+        let low = g.position(g.locate_within(Vec3::new(1.875, 0.0, 2.125), 0.2, 0.3).expect("the low floor"));
+        assert!(g.on_a_perch(top, low, Vec3::new(2.1, 0.38, 2.1)), "on the top");
+        assert!(!g.on_a_perch(top, low, Vec3::new(1.9, 0.1, 2.1)), "within the band");
+        assert!(!g.on_a_perch(top, low, Vec3::new(2.3, 0.7, 2.1)), "over the top's cell with no floor at that height");
+        assert!(!g.on_a_perch(top, low, Vec3::new(3.6, 0.38, 2.1)), "outside the window");
     }
 
     /// [walk gate] The human-kept links' file: six numbers a line, a link listed one way only, its ends to a centimetre; a missing
@@ -2641,7 +2700,7 @@ mod tests {
         let g = WalkGrid::build(&tris, [0.0, 0.0, 4.0, 4.0], 0.25, Body::default());
         let ids = StableIds::of(&g).expect("stable floor names");
         for lane in [None, Some(WalkLane::Minus), Some(WalkLane::Plus)] {
-            let w = LinkWalk { passes: false, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane, gate: WalkGate::NotRun };
+            let w = LinkWalk { passes: false, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane, gate: WalkGate::NotRun, perched: 0 };
             let mut out = Codec::writer(&ids);
             w.encode(&mut out);
             let bytes = out.into_bytes();
@@ -2651,7 +2710,7 @@ mod tests {
         // [walk gate] The gate's answer too.
         let gates = [WalkGate::NotRun, WalkGate::NoAction].into_iter().chain(GateAction::ALL.into_iter().map(WalkGate::Kept));
         for gate in gates {
-            let w = LinkWalk { passes: true, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane: None, gate };
+            let w = LinkWalk { passes: true, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane: None, gate, perched: 0 };
             let mut out = Codec::writer(&ids);
             w.encode(&mut out);
             let bytes = out.into_bytes();
