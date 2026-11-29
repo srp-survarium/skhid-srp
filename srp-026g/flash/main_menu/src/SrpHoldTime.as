@@ -24,6 +24,8 @@ package
         private var content:MovieClip;
         // The saved hundredths of a second; -1 until the exe answers.
         private var saved:int = -1;
+        // The exe's default, in seconds.
+        private var byDefault:Number = 0;
 
         public function SrpHoldTime(content:MovieClip)
         {
@@ -56,7 +58,8 @@ package
             }
             slider.label = values[1];
             slider.dataProvider = {minimum: int(values[3]) / 100, maximum: int(values[4]) / 100, snapInterval: STEP};
-            slider.defaultValue = int(values[5]) / 100;
+            byDefault = int(values[5]) / 100;
+            slider.defaultValue = byDefault;
             saved = int(values[2]);
             revert();
             shown();
@@ -83,6 +86,15 @@ package
             }
             saved = hundredths();
             SrpExe.call(NAME, String(saved));
+        }
+
+        // The tab's Default settings: the exe's default shown, a change for Apply as any move is.
+        public function toDefault():void
+        {
+            if (saved > 0 && byDefault > 0)
+            {
+                slider.selectedIndex = byDefault;
+            }
         }
 
         // Cancel: the saved value.

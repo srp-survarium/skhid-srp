@@ -282,6 +282,8 @@ package survarium.menu
       public function setBindingKeys(table:String) : void
       {
          this._keysWindow.answerKeys(table);
+         // the window's holds that wait for Apply: a change of the tab, as a row's key set
+         this.listChanged(this._keysWindow,this._keysWindow.holdsPending);
       }
       
       // The exe's answer to the Language choice (root.srp_language): the saved
@@ -812,6 +814,7 @@ package survarium.menu
          this._language.menu.addEventListener(ListEvent.INDEX_CHANGE,this.languageChanged);
          this._keysWindow = new SrpKeysWindow(this.settings_content);
          addChild(this._keysWindow);
+         this._changed[this._keysWindow] = 0;
          this.tabs.addEventListener(IndexEvent.INDEX_CHANGE,this.takeAction);
       }
       
@@ -822,6 +825,12 @@ package survarium.menu
          this._mouse.place();
          this._fov.place();
          this._holdTime.place();
+         // Default settings (the tab's own button; the exe gives the rows their default keys and the holds
+         // none, for Apply): the hold time's default too
+         if(this.settings_content.currentFrame == KEYS_TAB + 1 && this.settings_content.button_default_controls)
+         {
+            this.settings_content.button_default_controls.addEventListener(ButtonEvent.CLICK,this.holdTimeDefault,false,0,true);
+         }
          this._weaponView.place();
          this._micTest.place();
          this._keysWindow.place();
@@ -1102,6 +1111,13 @@ package survarium.menu
       protected function holdTimeChanged(event:Event) : void
       {
          this.listChanged(this._holdTime.slider,this._holdTime.pending);
+      }
+
+      // The tab's Default settings pressed: the hold time's default, for Apply.
+      protected function holdTimeDefault(event:Event) : void
+      {
+         this._holdTime.toDefault();
+         this.holdTimeChanged(null);
       }
 
       // A move or a toggle of the weapon view's, each control pending while it is not the saved value.
@@ -1485,6 +1501,9 @@ package survarium.menu
          this._mouse.revert();
          this._changed[this._fov.slider] = 0;
          this._fov.revert();
+         this._changed[this._holdTime.slider] = 0;
+         this._holdTime.revert();
+         this._changed[this._keysWindow] = 0;
          for each(var weaponControl:Object in this._weaponView.controls)
          {
             this._changed[weaponControl] = 0;

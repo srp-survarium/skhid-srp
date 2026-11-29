@@ -61,11 +61,12 @@ package
     // the mouse's) are faded while it waits, and one pressed anyway is edged red (the table's R line). A
     // second press of the waiting row takes its key (srp_unbind_hold), Esc ends the wait. A key that is
     // another hold's is asked about first (the table's C line, the menu's own question box) and moved on
-    // a yes (srp_move_hold). A key shows its hold's action under its own, past a dashed line. A row with
+    // a yes (srp_move_hold). A hold set here is in effect at the Settings' Apply, as a row's key is, and
+    // Cancel throws it away (the table's P line while one waits). A key shows its hold's action under its own, past a dashed line. A row with
     // no key of its own whose hold has one names that key in its own key box, in the hold rows' dimmer ink
     // ("Hold G", the table's T line "key"; the owner, 2026-11-29, of the box left empty and the row
     // dimmed: "it looks like it is unbound"): bound by its hold; a press still asks for its key. A hold is
-    // set at once and kept in user.cfg by the exe: Apply and Cancel are the stock rows' alone.
+    // kept in user.cfg by the exe when the tab is applied.
     public class SrpKeysWindow extends Sprite
     {
         public static const NAME:String = "_srp_keys_window";
@@ -166,6 +167,9 @@ package
         private var tapActions:Object = {};
         private var awaitedHold:int = -1;
         private var refusedKey:String = "";
+        // The holds as the window has them are not the ones in effect yet (the table's P line): a change of
+        // the Controls tab, which Apply keeps and Cancel throws away as it does a row's key (Settings counts it).
+        public var holdsPending:Boolean = false;
         private var holdMark:String = "";
         private var moveQuestion:String = "";
         // What an action bound by a hold alone is called ("Hold %s", its %s the key's text).
@@ -311,6 +315,7 @@ package
             holdKeys = {};
             tapActions = {};
             awaitedHold = -1;
+            holdsPending = false;
             var refused:int = -1;
             var asked:Array = null;
             for each (var line:String in table.split("\n"))
@@ -337,6 +342,10 @@ package
                 else if (fields[0] == "W" && fields.length == 2)
                 {
                     awaitedHold = int(fields[1]);
+                }
+                else if (fields[0] == "P")
+                {
+                    holdsPending = true;
                 }
                 else if (fields[0] == "R" && fields.length == 2)
                 {

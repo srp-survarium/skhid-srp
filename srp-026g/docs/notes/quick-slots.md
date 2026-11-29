@@ -395,8 +395,13 @@ player sets his own with the slider), and no default hold pairs (every hold star
     waiting row takes the hold's key away. The keys that cannot take a hold are faded while it
     waits, and one pressed anyway is edged red. A key that is another hold's is asked about first
     ("... Move it?"). A key of the keyboard shows its hold's action under its own, past a dashed
-    line (A1). A hold is set at once and kept in `user.cfg` (`srp_hold_binds`): Apply and Cancel are
-    the stock rows' alone.
+    line (A1). A hold set here is in effect at the Settings' Apply, as a row's key is, and kept
+    in `user.cfg` then (`srp_hold_binds`); Cancel, or leaving without Apply, throws it away.
+  - Default settings (the Controls tab's button) fills the window: every row its default key, no
+    hold a key, the hold time 0.4 s; Apply keeps them, Cancel puts back what was there (the owner,
+    2026-11-29: "I press default settings, then cancel, but default settings are still set"). The
+    game's own button bound the default keys at once (`set_default_controls` 0x2078A0 on the
+    binder, then `apply_key_bindings`, 0x1FF864..0x1FF87E), which no Cancel took back.
   - An action with no key of its own that is a key's hold is not "unbound" (the owner, 2026-11-29:
     "unbound is actually bound to hold"; "maybe UI can somehow grey out item 6 considering (hold)
     was used", then of the row dimmed with its box empty "it looks like it is unbound"): its own
@@ -469,11 +474,14 @@ player sets his own with the slider), and no default hold pairs (every hold star
   are made again when a hold changes.
 - **The table and the hold time** have one owner (`HoldKeys`): read once from `user.cfg` after the
   file ran (`configs.texts`: `srp_hold_binds`, and `srp_hold_time` in seconds, taken to the
-  slider's nearest position), changed only by the Settings' calls at `options.callback`: the
-  window's (`srp_hold_wait`, `srp_bind_hold`, `srp_move_hold`, `srp_unbind_hold`), each of which
-  resets the machines of the keys it moves, and the slider's (`srp_hold_time` with hundredths of a
-  second, answered with `root.srp_slider_option`). Each writes the file. A key is one hold's at
-  most. A value typed in the console later is read at the next start.
+  slider's nearest position), changed only by the Settings' calls at `options.callback`. The
+  window's (`srp_hold_wait`, `srp_bind_hold`, `srp_move_hold`, `srp_unbind_hold`, and the tab's
+  `button_default_controls`) change the window's own copy of the table; the Settings'
+  `accept_changes` puts it in effect (the machines of the keys it moved reset, the file written)
+  and `cancel_changes`, or the menu closed, throws it away. The slider's (`srp_hold_time` with
+  hundredths of a second, answered with `root.srp_slider_option`) is sent by the tab's Apply and
+  writes the file. A key is one hold's at most. A value typed in the console later is read at the
+  next start.
 - **The hud** is told `root.srp_hold_charge(place, permille)` (a call of its own, not a phase of
   patch 77's activity: a slot's item goes on showing its own state under the fill).
 - **Not built:**

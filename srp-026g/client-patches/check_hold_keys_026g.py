@@ -14,7 +14,9 @@ runs:
 
 - the Bindings window's calls (game_options::scaleform_callback 0x1FF5D0 to its ret 10h) with a menu
   whose controls' rows have W for forward and 3 for quick_use_1: srp_bind_hold gives a key to a hold
-  and answers root.srp_keys (its H line the key's name; user.cfg saved once); a key whose action is
+  in the window's table and answers root.srp_keys (its H line the key's name, a P line while it
+  waits for Apply); the Settings' cancel_changes throws it away and accept_changes puts it in effect
+  (user.cfg saved once), each heard at the callback's site alone; a key whose action is
   held down (W), a mouse button and a code the binder lacks are refused (an R line, nothing bound); a
   key that is another hold's is asked about (a C line, nothing moved) and srp_move_hold moves it;
   srp_unbind_hold clears it; srp_hold_wait shows in the table (a W line) and the next key pressed in
@@ -160,7 +162,7 @@ class Game(items.Game):
         if not told:
             return None
         lines = [line.split("\t") for line in told[-1][0].split("\n") if line]
-        return {kind: [line[1:] for line in lines if line[0] == kind] for kind in "HWRCT"}
+        return {kind: [line[1:] for line in lines if line[0] == kind] for kind in "HWRCTP"}
 
     def callback(self, method, argument=None):
         """scaleform_callback(caller, method, arguments, count) on the menu's interface; the table told."""
@@ -173,6 +175,17 @@ class Game(items.Game):
         _, popped = self.call_at(CALLBACK, (CALLER, TEXT, ARGS, count), {UC_X86_REG_ECX: OPTIONS + 4})
         assert popped == 4 + 0x10, popped
         return self.table()
+
+    def settle(self, method):
+        """The Settings' Apply (accept_changes) or Cancel (cancel_changes) as the patch hears it: the callback's
+        site alone (its hook chain, to the six bytes' end; the game's own handling of the call is not run)."""
+        self.emu.mem_write(TEXT, method.encode() + b"\0")
+        self.emu.mem_write(ARGS, struct.pack("<IIIIII", 0, 3, 1, 0, 0, 0))
+        sp = hide.STACK + 0x8000
+        for i, value in enumerate((hide.SENTINEL, CALLER, TEXT, ARGS, 1)):
+            self.word(sp + 4 * i, value)
+        self.run(CALLBACK, (CALLBACK + 6,), sp, {**hide.GAME, UC_X86_REG_ECX: OPTIONS + 4})
+        assert self.stopped == CALLBACK + 6, method
 
     def slider(self, argument=None):
         """The hold time's slider's call (srp_hold_time[, hundredths]): each root.srp_slider_option told."""
@@ -325,9 +338,17 @@ def main():
            f"srp_keys: the {len(HOLDS)} holds, none bound (each a press a hold key can have as its own action, but "
            "use), the three texts, no wait")
     table = ours.callback("srp_bind_hold", f"{QUICK_4} {k3}")
-    report(named(table) == {QUICK_4: "k3"} and ours.saves == 1 and not table["R"] and not table["C"],
-           f"srp_bind_hold quick_use_4 on 3 (its own action quick_use_1, a press): bound, user.cfg saved once "
-           f"({named(table)}, {ours.saves})")
+    report(named(table) == {QUICK_4: "k3"} and ours.saves == 0 and table["P"] and not table["R"] and not table["C"],
+           f"srp_bind_hold quick_use_4 on 3 (its own action quick_use_1, a press): the window's, for Apply (a P "
+           f"line), nothing saved yet ({named(table)}, {ours.saves})")
+    ours.settle("cancel_changes")
+    table = ours.callback("srp_keys")
+    report(named(table) == {} and not table["P"] and ours.saves == 0, "Cancel (cancel_changes): the window's hold gone")
+    ours.callback("srp_bind_hold", f"{QUICK_4} {k3}")
+    ours.settle("accept_changes")
+    table = ours.callback("srp_keys")
+    report(named(table) == {QUICK_4: "k3"} and not table["P"] and ours.saves == 1,
+           "Apply (accept_changes): in effect, user.cfg saved once, nothing pending")
     refused = []
     for what, code in (("W, forward: held down for what it does", w), ("a mouse button", 0x151),
                        ("Esc", esc), ("a code the binder lacks", 0xFE)):
@@ -344,8 +365,8 @@ def main():
            and ours.saves == 0,
            "srp_bind_hold quick_use_1 on 3, quick_use_4's: asked (a C line), nothing moved or saved")
     table = ours.callback("srp_move_hold", f"{QUICK_1} {k3}")
-    report(named(table) == {QUICK_1: "k3", QUICK_2: "kF5"} and ours.saves == 1 and not table["C"],
-           "srp_move_hold quick_use_1 on 3: moved from quick_use_4, saved")
+    report(named(table) == {QUICK_1: "k3", QUICK_2: "kF5"} and ours.saves == 0 and not table["C"],
+           "srp_move_hold quick_use_1 on 3: moved from quick_use_4, for Apply")
     table = ours.callback("srp_unbind_hold", str(QUICK_1))
     report(named(table) == {QUICK_2: "kF5"}, "srp_unbind_hold quick_use_1: no key")
     for bad in ("", "x", f"{FORWARD} {k4}", f"{QUICK_1}", f"{QUICK_1}  {k4}"):
@@ -377,6 +398,7 @@ def main():
            "Esc while it waits: taken, the wait over, nothing bound")
     for action, dik in ((SPOT, r), (USE, g), (RELOAD, f6)):
         ours.callback("srp_bind_hold", f"{action} {dik}")
+    ours.settle("accept_changes")
     table = ours.callback("srp_keys")
     report(named(table) == {QUICK_4: "k3", QUICK_2: "kF5", SPOT: "kR", USE: "kG", RELOAD: "kF6"},
            f"the holds for the keys' frames: 3 quick_use_4, F5 quick_use_2, R spot, G use, F6 reload ({named(table)})")
@@ -499,6 +521,7 @@ def main():
     for run in (stock, ours):
         run.bind(FORWARD, b"kF7")
     ours.callback("srp_bind_hold", f"{GRENADE} {f7}")
+    ours.settle("accept_changes")
     report(named(ours.callback("srp_keys")).get(GRENADE) == "kF7",
            "a hold given to F7 while the menu's rows have no action for it")
     a, b, kept = both([[down(f7)], [], [], [], [], [], [up(f7)], []], ms=100)
@@ -507,6 +530,7 @@ def main():
            "F7, forward's key with a hold: the original's frames (forward at once, to the release), the hold never "
            "fires, the hud told nothing")
     ours.callback("srp_unbind_hold", str(GRENADE))
+    ours.settle("accept_changes")
     # the slider's 0.2 s: the same press of 3 fires two frames in
     ours.slider("20")
     script = [[down(k3)], [], [], [], [], [], [up(k3)], []]

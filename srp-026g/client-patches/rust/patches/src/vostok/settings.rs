@@ -423,6 +423,30 @@ impl<'c> OptionsCall<'c> {
         BindOutcome::Given
     }
 
+    /// Gives every row of the controls its action's default key (the action table's, "" for a row
+    /// with none), as a conflict's accepted reassign gives a row a key (assign_binding 0x2013A0): the
+    /// rows keep them for Apply and the movie hears `root.set_keybind` for each; the binder is
+    /// untouched until then, so Cancel takes them back as it does any key set here.
+    pub fn stage_default_keys(&self) -> BindOutcome {
+        // SAFETY: as bind_key: the menu inside the options' game and the game's binder, alive for the
+        // call on the game's thread; a row's action under the binder's 60h, its description a row of
+        // the action table (static data) whose default key's name is a C string of the image.
+        unsafe {
+            let Some(game) = self.options.game() else { return BindOutcome::NoMenu };
+            let menu = game.options();
+            if super::hud_input::AwaitedKey::of(*menu.awaited_action()).is_some() {
+                return BindOutcome::Waiting;
+            }
+            let Some(binder) = game.binder() else { return BindOutcome::NoMenu };
+            for row in self.control_rows().filter(|row| (row.action as usize) < super::key_text::BINDINGS) {
+                let default = binder.binding().at(row.action as usize).description().map(|action| action.default_key());
+                let name = default.filter(|name| !name.is_null()).map_or(c"".as_ptr().cast(), |name| name.cast_const());
+                raw::engine_assign_binding(name, Some(menu), row.action);
+            }
+        }
+        BindOutcome::Given
+    }
+
     /// Takes `key` from every row that has it, as a conflict's accepted reassign takes a key from the rows
     /// that had it (scaleform_callback's reassign_ok_clicked, 0x1FF8E0..0x1FF8E9: assign_binding of ""
     /// for each): the rows keep "" for Apply and the movie hears `root.set_keybind` for each.

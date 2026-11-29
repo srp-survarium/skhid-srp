@@ -1191,7 +1191,9 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
     let Some(call) = OptionsCall::at(ctx) else { return Flow::Continue };
     let thread = ctx.thread();
     let method = call.method();
-    // the Bindings window's calls, then patch 258's hold time slider's
+    // Apply and Cancel, heard for the holds the Bindings window changed (the game then acts on them)
+    crate::hold_keys::on_settings(thread, method);
+    // the Bindings window's calls, then the hold time slider's
     if crate::key_bindings::on_call(&call, method) || crate::hold_keys::on_time_call(&call, method) {
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }

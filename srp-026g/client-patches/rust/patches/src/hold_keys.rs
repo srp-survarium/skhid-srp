@@ -31,10 +31,14 @@
 //! The hold table ([`Holds`]) and the hold time have one owner, [`HoldKeys`],
 //! with the keys' machines beside them: user.cfg's `srp_hold_binds` and
 //! `srp_hold_time` are read into it once, after the file ran
-//! (`configs.texts`), and every change (the Bindings window's calls,
-//! `key_bindings.rs`; the Settings' slider, [`on_time_call`]) goes through it
-//! and writes the file at once; a change of the table resets the machines of
-//! the keys it moved.
+//! (`configs.texts`), and every change goes through it. The Bindings window
+//! changes its own copy of the table (`staged`: `key_bindings.rs`'s calls,
+//! the Controls tab's Default settings), which the Settings' Apply makes the
+//! table in effect (the machines of the keys it moved reset, user.cfg
+//! written) and Cancel, or the menu closed without either, throws away, as
+//! the tab's key rows are kept (the owner, 2026-11-29: "I press default
+//! settings, then cancel, but default settings are still set"). The slider
+//! ([`on_time_call`]) sets the hold time when the tab is applied.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -511,11 +515,13 @@ pub enum Wait {
     For(Hold),
 }
 
-/// The keys' holds: the table, the hold time, each hold's key's machine, the
-/// handler's frame, the window's wait and what the hud was last told. The
-/// one owner of all of it.
+/// The keys' holds: the table in effect (the machines', user.cfg's) and the
+/// Bindings window's own (what the Settings' Apply puts in effect), the hold
+/// time, each hold's key's machine, the handler's frame, the window's wait
+/// and what the hud was last told. The one owner of all of it.
 struct HoldKeys {
     holds: Holds,
+    staged: Holds,
     time: HoldTime,
     machines: [Machine; Hold::COUNT],
     frame: Frame,
@@ -526,6 +532,7 @@ struct HoldKeys {
 impl HoldKeys {
     const NEW: HoldKeys = HoldKeys {
         holds: Holds::NONE,
+        staged: Holds::NONE,
         time: HoldTime::DEFAULT,
         machines: [Machine::Idle; Hold::COUNT],
         frame: Frame(0),
@@ -542,23 +549,45 @@ impl HoldKeys {
     /// The table and the hold time as user.cfg had them: every key up.
     fn load(&mut self, holds: Holds, time: HoldTime) {
         self.holds = holds;
+        self.staged = holds;
         self.time = time;
         self.machines = [Machine::Idle; Hold::COUNT];
     }
 
-    /// Gives `key` to `hold`: its machine and the machine of the hold that
-    /// had the key start over, and the window's wait is over.
+    /// The window gives `key` to `hold` (the hold that had it loses it): its
+    /// own table's, in effect at the Settings' Apply. Its wait is over.
     fn bind(&mut self, hold: Hold, key: Key) {
-        if let Some(loser) = self.holds.bind(hold, key) {
-            self.step(loser, Event::Rebound);
-        }
-        self.step(hold, Event::Rebound);
+        self.staged.bind(hold, key);
         self.wait = Wait::None;
     }
 
     fn unbind(&mut self, hold: Hold) {
-        self.holds.unbind(hold);
-        self.step(hold, Event::Rebound);
+        self.staged.unbind(hold);
+        self.wait = Wait::None;
+    }
+
+    /// Whether the window's table is not the one in effect: a change for Apply.
+    fn pending(&self) -> bool {
+        self.staged != self.holds
+    }
+
+    /// The Settings' Apply: the window's table in effect, the machine of
+    /// every hold whose key it changed starting over. Whether it changed any.
+    fn apply(&mut self) -> bool {
+        let (staged, before) = (self.staged, self.holds);
+        let mut changed = false;
+        for hold in Hold::all().filter(|&hold| staged.key(hold) != before.key(hold)) {
+            self.step(hold, Event::Rebound);
+            changed = true;
+        }
+        self.holds = staged;
+        changed
+    }
+
+    /// The Settings' Cancel, or the menu closed: the window's table is the
+    /// one in effect again, its wait over.
+    fn revert(&mut self) {
+        self.staged = self.holds;
         self.wait = Wait::None;
     }
 
@@ -824,17 +853,40 @@ enum Other {
 fn give(thread: &Thread, menu: &Menu<'_>, hold: Hold, code: u32, other: Other) -> Outcome {
     let taps = Key::parse(code).zip(menu.binder_key(code)).and_then(|(key, named)| Some((key, Tap::of(menu.match_action(named))?)));
     let Some((key, _)) = taps else { return Outcome::Refused { code } };
-    KEYS.with(thread, |keys| match keys.holds.hold_of(key) {
+    KEYS.with(thread, |keys| match keys.staged.hold_of(key) {
         Some(by) if by != hold && other == Other::Ask => {
             keys.wait = Wait::None;
             Outcome::Taken { hold, key, by }
         }
         _ => {
             keys.bind(hold, key);
-            save(thread, &keys.holds);
             Outcome::Settled
         }
     })
+}
+
+/// The Controls tab's Default settings: no hold has a key, in the window's
+/// table (`key_bindings.rs` gives the tab's rows their default keys there).
+pub fn stage_defaults(thread: &Thread) {
+    KEYS.with(thread, |keys| {
+        keys.staged = Holds::NONE;
+        keys.wait = Wait::None;
+    });
+}
+
+/// The Settings' own calls that end a tab's changes, heard before the game
+/// acts on them: `accept_changes` (Apply, or the yes of "apply the changes?")
+/// puts the window's table in effect and writes user.cfg; `cancel_changes`
+/// throws it away. Any other call: nothing.
+pub fn on_settings(thread: &Thread, method: &CStr) {
+    if method == c"accept_changes" {
+        let (changed, holds) = KEYS.with(thread, |keys| (keys.apply(), keys.holds));
+        if changed {
+            save(thread, &holds);
+        }
+    } else if method == c"cancel_changes" {
+        KEYS.with(thread, HoldKeys::revert);
+    }
 }
 
 /// Answers a call of the Bindings window's about the holds; None for another call.
@@ -845,6 +897,8 @@ fn give(thread: &Thread, menu: &Menu<'_>, hold: Hold, code: u32, other: Other) -
 /// - `srp_move_hold` "action code": the same, taking the key from the hold
 ///   that has it (the window asked);
 /// - `srp_unbind_hold` "action": the hold has no key.
+///
+/// Each changes the window's own table: in effect at the Settings' Apply.
 ///
 /// A text not of the form, or an action no hold has, changes nothing.
 pub fn on_call(call: &OptionsCall<'_>, method: &CStr) -> Option<Outcome> {
@@ -859,10 +913,7 @@ pub fn on_call(call: &OptionsCall<'_>, method: &CStr) -> Option<Outcome> {
         KEYS.with(thread, |keys| keys.wait = wait);
     } else if method == UNBIND {
         if let Some(hold) = parse_decimal(text).and_then(hold) {
-            KEYS.with(thread, |keys| {
-                keys.unbind(hold);
-                save(thread, &keys.holds);
-            });
+            KEYS.with(thread, |keys| keys.unbind(hold));
         }
     } else if let Some((hold, code)) = parse_pair(text).and_then(|(action, code)| Some((hold(action)?, code)))
         && let Some(menu) = call.menu()
@@ -889,9 +940,10 @@ pub fn on_menu_key(ctx: &mut Context<'_>) -> Flow<HoldKeysOnMenuKeyExit> {
     Flow::Exit(HoldKeysOnMenuKeyExit::Taken)
 }
 
-/// The main menu closes: its window's wait is over.
+/// The main menu closes: its window's wait is over, and what it changed
+/// without the Settings' Apply is thrown away.
 pub fn on_menu_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    KEYS.with(ctx.thread(), |keys| keys.wait = Wait::None);
+    KEYS.with(ctx.thread(), HoldKeys::revert);
     Flow::Continue
 }
 
@@ -907,11 +959,17 @@ pub enum Line {
     Refused { code: u32 },
     /// The key asked for is another hold's.
     Taken { action: u32, code: u32, by: u32 },
+    /// The window's table is not the one in effect: a change for Apply.
+    Pending,
 }
 
-/// The holds' lines of the table: every hold, the wait, the request's outcome.
+/// The holds' lines of the table: every hold as the window has it, whether
+/// that waits for Apply, the wait, the request's outcome.
 pub fn lines(thread: &Thread, outcome: Outcome, mut line: impl FnMut(Line)) {
-    let (holds, wait) = KEYS.with(thread, |keys| (keys.holds, keys.wait));
+    let (holds, wait, pending) = KEYS.with(thread, |keys| (keys.staged, keys.wait, keys.pending()));
+    if pending {
+        line(Line::Pending);
+    }
     for hold in Hold::all() {
         line(Line::Hold {
             action: hold.action().0,
@@ -1175,15 +1233,25 @@ mod tests {
         let (quick_2, onyx) = (Hold::parse(Action(0x3A)).unwrap(), Hold::parse(Action(0x4A)).unwrap());
         let mut keys = HoldKeys::NEW;
         keys.bind(quick_2, key(4));
+        assert!(keys.pending() && keys.holds == Holds::NONE, "nothing in effect before Apply");
+        assert!(keys.apply() && !keys.pending());
+        assert_eq!(keys.holds.hold_of(key(4)), Some(quick_2));
+        // the key moved to another hold: both keys' machines start over at Apply, not before
         keys.machines[quick_2.index()] = Machine::Holding { seen: F };
         keys.wait = Wait::For(onyx);
         keys.bind(onyx, key(4));
-        assert_eq!(keys.machines[quick_2.index()], Machine::Idle);
         assert_eq!(keys.wait, Wait::None);
-        keys.machines[onyx.index()] = Machine::Pressed { since: at(0), seen: F };
+        assert_eq!(keys.machines[quick_2.index()], Machine::Holding { seen: F });
+        assert!(keys.apply());
+        assert_eq!(keys.machines[quick_2.index()], Machine::Idle);
+        assert_eq!(keys.holds.hold_of(key(4)), Some(onyx));
+        // Cancel: the window's table is the one in effect again
         keys.unbind(onyx);
-        assert_eq!(keys.machines[onyx.index()], Machine::Idle);
-        assert_eq!(keys.holds, Holds::NONE);
+        keys.wait = Wait::For(quick_2);
+        keys.revert();
+        assert!(!keys.pending() && keys.wait == Wait::None);
+        assert_eq!(keys.holds.hold_of(key(4)), Some(onyx));
+        assert!(!keys.apply(), "nothing to apply");
     }
 
     #[test]
