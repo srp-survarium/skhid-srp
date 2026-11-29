@@ -3,6 +3,7 @@ va	status	ref_021d	name
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
 0x000148b0	reviewed	0x000134bd	on_mounted_user_data
+0x0001c450	observed	0x0001772f	vostok::engine::scaleform_log_output
 0x0001ef10	reviewed	0x00019675	vostok::render::one_way_render_channel::one_way_render_channel
 0x0001f090	reviewed	0x000197ce	vostok::render::one_way_render_channel::~one_way_render_channel
 0x0001f2c0	reviewed	0x000199ef	vostok::render::one_way_render_channel::owner_push_back
@@ -1571,6 +1572,7 @@ va	status	ref_021d	name
 0x003cd120	reviewed	0x002733af	vostok::render::render_cc_bool::render_cc_bool
 0x003cd180	reviewed		vostok::render::render_cc_bool::execute
 0x003cd460	reviewed	0x00273656	vostok::render::options::use_ssr
+0x003cd480	reviewed		vostok::render::options::motion_blur_scale [descriptive]
 0x003cd4d0	reviewed	0x0027368a	vostok::render::options::set_default_values
 0x003cd870	reviewed	0x00273a9c	vostok::render::options::register_console_commands
 0x003cf310	reviewed	0x0027496b	vostok::render::options::end_render_options_changing
@@ -2554,6 +2556,7 @@ va	status	ref_021d	name
 0x00286260	reviewed		survarium::lobby_menu::set_localization_data
 0x00220a00	reviewed		survarium::lobby_menu::update_ui
 0x001b1840	reviewed		vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]
+0x0034d7d0	reviewed		vostok::render::vertex_input_type_index [descriptive]
 0x000396c0	reviewed	0x0002a30a	vostok::collision::loose_oct_tree::unmove_all
 0x0030f5a0	reviewed	0x001f2a4d	survarium::double_barreled_weapon_core_reload_state::get_weapon_lexeme
 0x0030f4f0	reviewed		survarium::double_barreled_weapon_core_reload_state::get_hands_lexeme [descriptive]

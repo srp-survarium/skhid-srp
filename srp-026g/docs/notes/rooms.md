@@ -300,9 +300,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     - It pays as Player vs Bots (the owner's of 2026-11-05: "this should still give bot
       rewards"), not as a PIN room: `SRP_PVB_PAY` of silver and experience, rewards at level 7
       at most, no quest, daily bonus or rating (`MatchKind::WithBots`, as Play vs Bots); its
-      results screen takes a drop card (`drop_cards.md`). No kill caps, as against bots. With
-      more than one player, the match server's stall rule of Play vs Bots (its one player
-      uploads no world) does not apply: the others upload.
+      results screen takes a drop card (`drop_cards.md`). The kind decides, not its bots: a
+      room its members fill has none and still moves no rating (the owner's of 2026-11-29:
+      "play vs bots is always its enum"). With more than one player in it, the match server
+      holds its pay to the farm caps of any match (repeated kills, objectives;
+      `reward_caps.rs`); Play vs Bots alone has none. The match server's stall rule of Play
+      vs Bots (its one player uploads no world) does not apply to it then either: the others
+      upload.
     - Its settings are not kept for the next create window (its pool is the bots' maps only).
   - Open rooms and Play keep their size, players to start, max level and countdown.
 - **The chosen room beside the list** (the owner's of 2026-10-29: it flipped between two layouts):

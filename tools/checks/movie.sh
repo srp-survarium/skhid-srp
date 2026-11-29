@@ -4,20 +4,23 @@
 # ~/.cache/skhid-checks/originals; the first time it is taken out of its patch in the release cache
 # ($SKHID_PATCHES, default ~/.cache/skhid-release/patches; release/build-content fills it), or of
 # the stock resources.db ($SKHID_STOCK_DB, else the main checkout's private/release/release.env
-# names it), with srp-game-data ($SRP_GAME_DATA_BIN, else built in the dev shell).
+# names it), with srp-game-data ($SRP_GAME_DATA_BIN, else built in the dev shell). So are the
+# originals of the trees its glyphs.tsv takes fonts' glyphs from (flash_tree.py donors).
 # Java and Flex from the main checkout's private/actionscript/tools.json, or $SRP_AS_TOOLS.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 main=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
 tools=${SRP_AS_TOOLS:-$main/private/actionscript/tools.json}
-tree=$root/srp-026g/flash/$1
-field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$tree/movie.json"; }
-sha=$(field movie_sha256)
 cache=${SKHID_CHECKS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/skhid-checks}/originals
-original=$cache/$sha.swf
-if [[ ! -f $original ]]; then
-    archive=${SKHID_PATCHES:-$HOME/.cache/skhid-release/patches}/$(field archive)
-    if [[ $(field archive) == resources.db ]]; then
+field() { sed -n "s/.*\"$2\": *\"\([^\"]*\)\".*/\1/p" "$root/srp-026g/flash/$1/movie.json"; }
+
+# kept <movie>: the original of srp-026g/flash/<movie> in the cache
+kept() {
+    local sha archive bin work got
+    sha=$(field "$1" movie_sha256)
+    [[ -f $cache/$sha.swf ]] && return
+    archive=${SKHID_PATCHES:-$HOME/.cache/skhid-release/patches}/$(field "$1" archive)
+    if [[ $(field "$1" archive) == resources.db ]]; then
         archive=${SKHID_STOCK_DB:-$(sed -n 's/^SKHID_STOCK_DB=//p' "$main/private/release/release.env" 2>/dev/null)}
     fi
     [[ -f $archive ]] || { echo "movie.sh: $archive: missing (release/build-content downloads the listed patches)" >&2; exit 1; }
@@ -28,12 +31,18 @@ if [[ ! -f $original ]]; then
         bin=$root/srp-026g/target/release/srp-game-data
     fi
     work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
-    field movie >"$work/paths"
+    field "$1" movie >"$work/paths"
     "$bin" get --db "$archive" --out "$work/out" --paths "$work/paths"
-    got=$work/out/$(field movie)
-    [[ $(sha256sum "$got" | cut -d' ' -f1) == "$sha" ]] || { echo "movie.sh: $(field movie) of $archive is not $sha" >&2; exit 1; }
+    got=$work/out/$(field "$1" movie)
+    [[ $(sha256sum "$got" | cut -d' ' -f1) == "$sha" ]] || { echo "movie.sh: $(field "$1" movie) of $archive is not $sha" >&2; exit 1; }
     mkdir -p "$cache"
-    cp "$got" "$original.$$" && mv "$original.$$" "$original"
-fi
-"${PYTHON:-python3}" "$root/tools/actionscript/flash_tree.py" --tools "$tools" build "$tree" "$original" "$2"
+    cp "$got" "$cache/$sha.swf.$$" && mv "$cache/$sha.swf.$$" "$cache/$sha.swf"
+    rm -rf "$work"
+}
+
+kept "$1"
+for donor in $("${PYTHON:-python3}" "$root/tools/actionscript/flash_tree.py" donors "$root/srp-026g/flash/$1" | cut -d' ' -f1); do
+    kept "$donor"
+done
+"${PYTHON:-python3}" "$root/tools/actionscript/flash_tree.py" --tools "$tools" --originals "$cache" \
+    build "$root/srp-026g/flash/$1" "$cache/$(field "$1" movie_sha256).swf" "$2"

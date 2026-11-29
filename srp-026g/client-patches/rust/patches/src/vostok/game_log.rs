@@ -28,20 +28,36 @@ pub enum Line<'a> {
     /// "cook of %s failed": a resource query failed; `query` its description,
     /// `'<name>' [quid Q][class C]`.
     CookFailed { query: &'a [u8] },
+    /// Scaleform's "Missing \"<font>\" glyph '<c>' (0x<code>) in \"<field>\"." (then the font's
+    /// ranges and its search), at every layout of a text with a letter its font has not: `glyph` that
+    /// first line, which names the font, the letter and the text field.
+    MissingGlyph { glyph: &'a [u8] },
     Other,
 }
 
 /// The longest query description read: a name of up to 260 and its numbers.
 const QUERY: usize = 0x200;
 
+/// Scaleform's message: scaleform_log_output's buffer_string holds 800h.
+const SCALEFORM_MESSAGE: usize = 0x800;
+
 /// The line log_message is about to write.
 pub fn line<'c>(ctx: &'c Context<'_>) -> Line<'c> {
     // SAFETY: the site's ESP, log_message's cdecl arguments while it runs:
     // the format a C string of the exe at every caller; for "cook of %s
     // failed" the first argument the query's log_string, a C string its
-    // caller (finish_query_impl 0xF0DBC) keeps until the call returns.
+    // caller (finish_query_impl 0xF0DBC) keeps until the call returns; the
+    // file a C string of the exe, for scaleform_log_output's lines (format
+    // "%s") the first argument its buffer_string's text, zero-terminated in
+    // its frame until the call returns.
     unsafe {
         let Some(frame) = raw::site::logging_message::frame(ctx) else { return Line::Other };
+        if frame.file() as usize as u32 == raw::image::SCALEFORM_FILE {
+            return match c_string(frame.first(), SCALEFORM_MESSAGE) {
+                Some(message) => scaleform(message.to_bytes()),
+                None => Line::Other,
+            };
+        }
         match frame.format() as usize as u32 {
             raw::image::CLIENT_STATUS_FORMAT => Line::UnknownClientStatus,
             raw::image::DISPLAY_MODE_FORMAT => Line::DisplayMode,
@@ -56,4 +72,13 @@ pub fn line<'c>(ctx: &'c Context<'_>) -> Line<'c> {
             _ => Line::Other,
         }
     }
+}
+
+/// A line of Scaleform's log (its message).
+fn scaleform(message: &[u8]) -> Line<'_> {
+    if !message.starts_with(b"Missing \"") {
+        return Line::Other;
+    }
+    let first = message.iter().position(|&b| b == b'\n').unwrap_or(message.len());
+    Line::MissingGlyph { glyph: &message[..first] }
 }

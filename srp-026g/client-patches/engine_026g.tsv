@@ -163,6 +163,10 @@ engine_virtual_protect	0x870200	-	unsigned int engine_virtual_protect(void *addr
 engine_virtual_free	0x870160	-	unsigned int engine_virtual_free(void *address, unsigned int size, unsigned int type)	import	
 engine_switch_to_thread	0x870120	-	unsigned int engine_switch_to_thread(void)	import	
 engine_sleep	0x87011c	-	void engine_sleep(unsigned int milliseconds)	import	
+engine_wait_for_single_object	0x8700a8	-	unsigned int engine_wait_for_single_object(void *handle, unsigned int milliseconds)	import	
+engine_set_waitable_timer	0x8700c8	-	unsigned int engine_set_waitable_timer(void *timer, const unsigned int *due, unsigned int period, void *routine, void *argument, unsigned int resume)	import	
+engine_create_waitable_timer_ex_w	-	-	void *engine_create_waitable_timer_ex_w(const void *attributes, const unsigned short *name, unsigned int flags, unsigned int access)	dynamic	
+engine_time_begin_period	-	-	unsigned int engine_time_begin_period(unsigned int period)	dynamic	
 engine_flush_instruction_cache	-	-	unsigned int engine_flush_instruction_cache(void *process, const void *address, unsigned int size)	dynamic	
 engine_get_async_key_state	-	-	unsigned int engine_get_async_key_state(unsigned int key)	dynamic	
 engine_move_file_ex_a	-	-	unsigned int engine_move_file_ex_a(const char *from, const char *to, unsigned int flags)	dynamic	
@@ -397,6 +401,7 @@ engine_tree_move	0x03a1c0	ECX:tree ESP+4:object ESP+8:transform	void engine_tree
 engine_tree_cuboid_objects	0x03a360	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:results	unsigned char engine_tree_cuboid_objects(struct loose_oct_tree *tree, unsigned int mask, struct cuboid *cuboid, struct tree_results *results)	thiscall	tree: OctTree, mask: u32, cuboid: TreeCuboid, results: TreeResults -> bool
 engine_tree_cuboid_callback	0x03a400	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:callback	unsigned char engine_tree_cuboid_callback(struct loose_oct_tree *tree, unsigned int mask, struct cuboid *cuboid, struct tree_callback *callback)	thiscall	tree: OctTree, mask: u32, cuboid: TreeCuboid, callback: TreeCallback -> bool
 engine_tree_unmove_all	0x0396c0	ECX:tree	void engine_tree_unmove_all(struct loose_oct_tree *tree)	thiscall	tree: OctTree ->
+engine_set_viewports	0x11c080	ESI:viewport ESP+4:backend	void engine_set_viewports(const float *viewport, struct backend *backend)	thunk	
 engine_tree_destroy	0x039420	ECX:tree ESP+4:flags	unsigned int engine_tree_destroy(struct loose_oct_tree *tree, unsigned int flags)	thiscall	tree: OctTree, flags: u32 -> u32
 engine_tree_results_push	0x03c4e0	ESI:vector ESP+4:value	void engine_tree_results_push(struct tree_results *vector, const unsigned int *value)	thunk	
 engine_tree_callback_call	0x10e2a0	EAX:function ESP+4:object	void engine_tree_callback_call(struct tree_callback *function, struct tree_object *object)	thunk	
@@ -404,3 +409,4 @@ engine_multiply_affine	0x0ee700	EDX:first ECX:second ESP+4:out	float *engine_mul
 engine_mul4x4	0x0eea10	EDX:left ECX:right ESP+4:out	float *engine_mul4x4(const float *left, const float *right, float *out)	thunk	
 engine_try_invert	0x0ee040	EAX:source ESP+4:result	unsigned char engine_try_invert(const float *source, float *result)	thunk	
 engine_clear_quick_slot	0x23a380	ESI:ui ESP+4:cell	void engine_clear_quick_slot(struct game_world_ui *ui, unsigned int cell)	thunk
+engine_texture_pool_add	0x3d3010	EAX:key ESP+4:pool ESP+8:occupied ESP+12:texture	void *engine_texture_pool_add(const void *key, struct texture_pool *pool, unsigned int occupied, unsigned int no_texture)	thunk	

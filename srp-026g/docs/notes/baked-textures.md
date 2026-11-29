@@ -166,7 +166,7 @@ asynchronous, the cost is the GPU work the game waited for.
   more is logged now, a line a second: "issued in N ms after a draw of M ms". Its "compress" is
   the ms of the readback.
 - **A frame's budget, on the thread that ticks frames:** done bakes are completed while the frame's
-  6 ms last (each makes its texture from its DDS, runs its CRC, saves it; a frame's first pass
+  1.5 ms last (each makes its texture from its DDS, runs its CRC, saves it; a frame's first pass
   completes one). The time of a bake completed for its place counts in it too. The rest wait in their
   places for the next frames, oldest first; a done bake behind one the GPU has not done waits for it.
   A frame is engine_world::tick (once a frame, the main loop's); a dispatch with no tick for 100 ms
@@ -248,8 +248,8 @@ asynchronous, the cost is the GPU work the game waited for.
 - Patch 121 with the drain is not measured in a game: the owner compares the frame times (over 100
   ms, the longest), the "camouflage/decal cook" lines (none long after its burst) and the
   `bake_async` lines (which thread the bakes are, how many each dispatch waited for) with
-  `streamed_textures` emptied, in the match load of 2026-11-08. The 6 ms budget and the 8 places are
-  the knobs. If the bakes' thread turns out to have a regular point of its own, its pass can move
+  `streamed_textures` emptied, in the match load of 2026-11-08. The budget (1.5 ms, 6 until 2026-11-29) and the 16
+  places (8 until then) are the knobs. If the bakes' thread turns out to have a regular point of its own, its pass can move
   there and wait less.
 - Which thread bakes, and why it dispatches only while its callbacks come, is not read from the code.
 - An issue's own cost (level 0's copy, the mips, the compress draws, and the oldest's completion when
