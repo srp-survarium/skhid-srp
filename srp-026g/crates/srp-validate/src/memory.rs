@@ -377,6 +377,29 @@ impl Tally {
     }
 }
 
+/// A tree bin's nodes still to count, depth first.
+struct Pending {
+    nodes: [u32; Pending::DEPTH],
+    len: usize,
+}
+
+impl Pending {
+    /// Nodes pending at most: a tree's depth is at most its sizes' bits,
+    /// and each level leaves one node pending.
+    const DEPTH: usize = 64;
+
+    fn push(&mut self, node: u32) -> Option<()> {
+        *self.nodes.get_mut(self.len)? = node;
+        self.len = self.len.checked_add(1)?;
+        Some(())
+    }
+
+    fn pop(&mut self) -> Option<u32> {
+        self.len = self.len.checked_sub(1)?;
+        self.nodes.get(self.len).copied()
+    }
+}
+
 impl Mspace {
     /// Chunks walked or counted at most (1 Mi).
     pub const MAX_CHUNKS: u32 = 1 << 20;
@@ -410,27 +433,24 @@ impl Mspace {
             tally.add(self.dv_size)?;
         }
         for bin in 0..BINS {
-            let head = self.state.checked_add(SMALL_BINS + 8 * bin)?;
-            let mut at = word(head + 8)?;
+            let size = bin.checked_mul(8)?;
+            let head = self.state.checked_add(SMALL_BINS)?.checked_add(size)?;
+            let mut at = word(head.checked_add(8)?)?;
             while at != head {
-                if self.free_chunk(at, &mut word)? != bin << 3 {
+                if self.free_chunk(at, &mut word)? != size {
                     return None;
                 }
-                tally.add(bin << 3)?;
+                tally.add(size)?;
                 at = word(at.checked_add(8)?)?;
             }
         }
         for bin in 0..BINS {
-            let mut nodes = [0u32; 2 * BINS as usize];
-            let mut len = 0;
-            let root = word(self.state.checked_add(TREE_BINS + 4 * bin)?)?;
+            let mut pending = Pending { nodes: [0; Pending::DEPTH], len: 0 };
+            let root = word(self.state.checked_add(TREE_BINS)?.checked_add(bin.checked_mul(4)?)?)?;
             if root != 0 {
-                nodes[0] = root;
-                len = 1;
+                pending.push(root)?;
             }
-            while len > 0 {
-                len -= 1;
-                let node = nodes[len];
+            while let Some(node) = pending.pop() {
                 let size = self.free_chunk(node, &mut word).filter(|&size| size >= MIN_LARGE)?;
                 let mut at = node;
                 loop {
@@ -445,8 +465,7 @@ impl Mspace {
                 }
                 for child in [word(node.checked_add(0x10)?)?, word(node.checked_add(0x14)?)?] {
                     if child != 0 {
-                        *nodes.get_mut(len)? = child;
-                        len += 1;
+                        pending.push(child)?;
                     }
                 }
             }
