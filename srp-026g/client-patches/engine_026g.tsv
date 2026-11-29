@@ -163,6 +163,10 @@ engine_virtual_protect	0x870200	-	unsigned int engine_virtual_protect(void *addr
 engine_virtual_free	0x870160	-	unsigned int engine_virtual_free(void *address, unsigned int size, unsigned int type)	import	
 engine_switch_to_thread	0x870120	-	unsigned int engine_switch_to_thread(void)	import	
 engine_sleep	0x87011c	-	void engine_sleep(unsigned int milliseconds)	import	
+engine_wait_for_single_object	0x8700a8	-	unsigned int engine_wait_for_single_object(void *handle, unsigned int milliseconds)	import	
+engine_set_waitable_timer	0x8700c8	-	unsigned int engine_set_waitable_timer(void *timer, const unsigned int *due, unsigned int period, void *routine, void *argument, unsigned int resume)	import	
+engine_create_waitable_timer_ex_w	-	-	void *engine_create_waitable_timer_ex_w(const void *attributes, const unsigned short *name, unsigned int flags, unsigned int access)	dynamic	
+engine_time_begin_period	-	-	unsigned int engine_time_begin_period(unsigned int period)	dynamic	
 engine_flush_instruction_cache	-	-	unsigned int engine_flush_instruction_cache(void *process, const void *address, unsigned int size)	dynamic	
 engine_get_async_key_state	-	-	unsigned int engine_get_async_key_state(unsigned int key)	dynamic	
 engine_move_file_ex_a	-	-	unsigned int engine_move_file_ex_a(const char *from, const char *to, unsigned int flags)	dynamic	
