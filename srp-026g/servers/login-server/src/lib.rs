@@ -6,7 +6,11 @@
 use std::io::{self, Read};
 use std::time::Duration;
 
+use session::{UserName, UserNameError};
+
+mod admission;
 pub mod sealed;
+mod timed;
 pub mod v026g;
 
 /// How often sessions unseen for [`session::SESSION_IDLE_LIMIT`] are ended: the
@@ -72,8 +76,8 @@ fn sign_in_length(buffer: &[u8]) -> Option<usize> {
 #[derive(Debug, PartialEq)]
 struct SignIn {
     /// What the player typed as the account (`m_account_email`): any user
-    /// name, an email or not.
-    user_name: String,
+    /// name, an email or not; refused if no account can have it.
+    user_name: Result<UserName, UserNameError>,
     version: String,
     /// 0.26g: what a patched client says of its patches, 0 from an exe
     /// that says nothing (`docs/notes/client_patch.md` §6).
@@ -108,7 +112,7 @@ fn parse_sign_in(message: &[u8]) -> SignIn {
         _ => (false, u32::MAX),
     };
     SignIn {
-        user_name: String::from_utf8_lossy(&message[1..name_end]).into_owned(),
+        user_name: UserName::parse(&message[1..name_end]),
         version: String::from_utf8_lossy(version).into_owned(),
         patch_revision,
         cheat_flags,
@@ -166,7 +170,7 @@ mod tests {
         assert_eq!(
             parse_sign_in(&sign_in),
             SignIn {
-                user_name: "player@e2e.invalid".into(),
+                user_name: "player@e2e.invalid".parse(),
                 version: "0.21d".into(),
                 patch_revision: 0,
                 cheat_flags: 0,
@@ -179,7 +183,7 @@ mod tests {
         assert_eq!(
             parse_sign_in(&old),
             SignIn {
-                user_name: "a@b".into(),
+                user_name: "a@b".parse(),
                 version: "0.100b".into(),
                 patch_revision: 0,
                 cheat_flags: 0,
@@ -187,6 +191,16 @@ mod tests {
                 queue_order_id: u32::MAX,
             }
         );
+        // A name no account can have is refused as it is read: no byte of
+        // it replaced.
+        for (name, refused) in [
+            (&b"a\nb"[..], UserNameError::Unprintable('\n')),
+            (b"a\xffb", UserNameError::NotUtf8),
+            (b"", UserNameError::Empty),
+        ] {
+            let sign_in = sign_in_0_21d(name, 0, u32::MAX);
+            assert_eq!(parse_sign_in(&sign_in).user_name, Err(refused));
+        }
     }
 
     #[test]

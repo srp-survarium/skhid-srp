@@ -1,5 +1,5 @@
-//! Patch 237: the stock game's own parallel player draw on (client_patch.md
-//! section 3.117).
+//! Patch 241: the stock game's own parallel player draw on (client_patch.md
+//! section 3.119).
 //!
 //! The exe can draw the places of a match on its task threads, a task a place
 //! (game_world::tick, the console bool `mt_player_draw`, off in the image):

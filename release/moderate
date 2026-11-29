@@ -17,6 +17,7 @@
   release/moderate signups [open | closed]                          no argument: the current state
   release/moderate reset-password <name>                            its next sign-in sets the new one
   release/moderate rename <account-id> <new-name> --reason R         live, free; use the exact ID, e.g. 777
+  release/moderate add-account <login> [--name <shown name>] --reason R   its first sign-in sets the password; unused 24 h, it expires
   release/moderate give <name> <item name | id> [count]
   release/moderate money <name> --silver=+N|-N --reason R             silver only: gold is gone
 
@@ -1028,6 +1029,21 @@ def rename(args):
         sys.exit(2)
 
 
+def add_account(args):
+    """An account made by the admin, while sign-ups are closed too: its first
+    sign-in with `login` sets the password; unused for 24 hours, nobody can
+    sign in to it (srp-026g/docs/notes/password-reset.md)."""
+    if not args.reason.strip():
+        sys.exit("moderate: add-account needs --reason (kept in the account's history)")
+    if not args.login.strip():
+        sys.exit("moderate: add-account needs the login the player will sign in with")
+    fields = [("tab", "new"), ("new_login", args.login), ("new_name", args.name), ("new_reason", args.reason)]
+    row = admin(args, fields, "add-account")
+    answered(args, row, r"^Account #\d+ made: ")
+    if row and (" Error: the change stands in memory only:" in row["answer"] or " The database was busy:" in row["answer"]):
+        sys.exit(2)
+
+
 def money(args):
     """The page's two steps: a preview hands out a plan, the confirm applies
     it only if neither the account nor the fields changed since."""
@@ -1126,6 +1142,11 @@ def main():
     p.add_argument("nickname")
     p.add_argument("--reason", required=True, help="kept in the account's history")
     p.set_defaults(run=rename)
+    p = change("add-account", "make an account; its first sign-in sets the password")
+    p.add_argument("login", help="the user name the player will sign in with")
+    p.add_argument("--name", default="", help="the shown name (default: from the login, as a registration makes it)")
+    p.add_argument("--reason", required=True, help="kept in the account's history")
+    p.set_defaults(run=add_account)
     p = change("signups", "close or open the registration of new accounts")
     p.add_argument("state", nargs="?", choices=("open", "closed"))
     p.set_defaults(run=signups)

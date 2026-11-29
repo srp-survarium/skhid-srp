@@ -171,6 +171,8 @@ pub mod first_person_occlusion;
 pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
 pub mod sun_shadow_cut;
+// patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
+pub mod shadow_cache_kept;
 // patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
 pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something
@@ -197,7 +199,7 @@ pub mod console_paste;
 pub mod head_clearance;
 // patch 172: the aimed view is aligned to the gun's idle pose
 pub mod aim_pose;
-// patch 237: the stock game's own parallel player draw on
+// patch 241: the stock game's own parallel player draw on
 pub mod engine_tasks;
 // patch 174: the engine's log without the lines that tell nothing
 pub mod quiet_log;
@@ -227,3 +229,4 @@ pub mod weapon_view_options;
 pub mod geometry_share;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
+pub mod model_culling;

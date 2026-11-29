@@ -1,8 +1,8 @@
-# Patch 237: the stock game's own parallel player draw on (engine_tasks.rs;
-# client_patch.md section 3.117). After startup.cfg, which sets it off, and
+# Patch 241: the stock game's own parallel player draw on (engine_tasks.rs;
+# client_patch.md section 3.119). After startup.cfg, which sets it off, and
 # before user.cfg, so the console still turns it off.
 name = "engine_tasks"
-patch = 237
+patch = 241
 
 [[hook]]
 site = "configs.after_startup"
