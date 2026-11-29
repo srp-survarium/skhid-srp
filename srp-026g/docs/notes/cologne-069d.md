@@ -44,9 +44,10 @@ tuning.
   `v011e-vostok-modes-1`, `v021d-school-fort-modes-1` (and `artefact-hunt/make_pack.py`'s
   `MAPS_DICT_COUNT`). School (v0.69) moves the same counts by its own four: the second to land adds
   the other's.
-- Not yet in Blackout, Free for All, Freeze Tag or Artifact Hunt (one `scripts/mode-maps/make.py`
-  run for the v0.69 maps), not in `water-steps` (wading in the river), no bots' `.mapdata`, no site
-  render.
+- Blackout (549, `blackout/v069d_level_08_day_2.options`) and Free for All (550, its own project
+  `v069d_level_08/day_8` at native Cologne's 46 Free for All spawns) since `v069d-school-cologne-modes-1`
+  (`ffa.md`, "Maps"). Not yet in Freeze Tag or Artifact Hunt (one `scripts/mode-maps/make.py` run for
+  the v0.69 maps), not in `water-steps` (wading in the river), no bots' `.mapdata`.
 
 ## What 0.69d changed against 0.26g's Cologne
 

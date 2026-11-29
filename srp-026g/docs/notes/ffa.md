@@ -592,6 +592,8 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
 | v044a_level_09 London (v0.42) | day, rain, evening | the owner's 20 picks (ffa-london-v042-1) |
 | v021d_level_01 Rudnya (v0.21) | day, rain, evening | the owner's 40 picks (ffa-rudnya-v021-1) |
 | v021d_level_04 Chemical Plant (v0.21) | day, rain, evening | the owner's 41 picks (ffa-chemical-plant-v021-1) |
+| v069d_level_02 School (v0.69) | day | 45 of the owner's 49 native School picks (v069d-school-cologne-modes-1) |
+| v069d_level_08 Cologne (v0.69) | day | native Cologne's 46 (v069d-school-cologne-modes-1) |
 
 - `maps_dict` ids 46-60 and 154-163 retain their meanings; the five ports use
   164, 165, 167, 168 and 169 in table order. IDs 166/175 already belong to ports.
@@ -617,6 +619,26 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
   - Chemical Plant: each on its ground (28 lowered 9 cm), body clear, 2 m from harmful zones; 19 hold
     the spawn rule, 2, 12 and 38 have no cover, 19 stand in the perimeter band, all kept; the nearest
     two 3.7 m apart.
+- School (v0.69) and Cologne (v0.69) (2026-11-29, `v069d-school-cologne-modes-1`, `make_v069_modes.py`,
+  with their Blackout), as London (v0.42) and by Rudnya (v0.69)'s rule (the owner, 2026-11-27: "can
+  rudnya 69 use the same ffa spots as 26?"; each port is in its native map's world frame): maps_dict
+  548 (School) and 550 (Cologne), the next past Cologne (v0.69)'s 543-546 with the two Blackouts 547
+  and 549, in no dictionary, list, branch or open PR; their own projects `v069d_level_0{2,8}/day_8`,
+  copies of the Team Deathmatch projects without their two base crates (Cologne's
+  `logic/resupply/ammo_decal`, on team 0's crate but outside its folder, goes with it), the configs
+  as London (v0.42)'s; the native map's Free for All spawns as team-2 points after the teams' (0.69d's
+  own: School 377, Cologne 133 with ids 2-134), `picks --add --shift 1.5` on the Team Deathmatch
+  project (`school-v069-ffa-picks.tsv`, `cologne-v069-ffa-picks.tsv`):
+  - School: the owner's 49 picks of native School (`school-2026-11-14.tsv`, its `--harmful-ok` as
+    native School's); 45 kept, 12 nudged onto the port's floor, 17 0.25 m off his place, 44 holding
+    the spawn rule. 3, 7, 28 and 29 (x -5 to -13, z 78-82, the building at 16.3, 20.7 and 25.1 m) have
+    no floor the port's walk grid reaches within 1.5 m (with 3 m, 3 and 28 land 2.25 and 3 m off his
+    places, 7 and 29 nowhere): dropped, not moved.
+  - Cologne: native Cologne has no picks of the owner's; its live Free for All points (level_08/day_8's
+    46 team-2 points as every row leaves them, `make_v069_modes.py --native-points`) all kept, 4
+    nudged, all 46 holding the spawn rule.
+  - The team points stay: the free-for-all's choice is of the team-2 group alone (patch 142, the first
+    128).
 
 London also has six additional central spawns requested on 2026-11-12, recorded
 in `scripts/ffa-mode/london-center.tsv`. The `central` authoring binary checks

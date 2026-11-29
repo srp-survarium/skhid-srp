@@ -26,6 +26,8 @@ elevation grid for every map.
 | v011e_level_04 | Chemical Plant (v0.11) | 0.1823 | 206, 207 (ported, patch 22) |
 | v069d_level_01 | Rudnya (v0.69) | 0.1693 | 204, 216, 217 (ported, patch 40) |
 | v069d_level_03 | Vostok Radar Station (v0.69) | 0.1302 | 258, 259 (ported, pack vostok-069d@6, patch 75) |
+| v069d_level_02 | School (v0.69) | 0.1432 | 256, 299, 257 (ported, pack school-069d@9) |
+| v069d_level_08 | Cologne (v0.69) | 0.1198 | 544, 545, 543 (ported, pack cologne-069d@3) |
 | v010b_cs_mp_bath | Experimental Pool | 0.0952 | 42 (STALKER port, patch 57; Free for All) |
 | v010b_cs_mp_military_1 | Military Warehouses | 0.1843 | 43 (STALKER port, patch 57; Free for All) |
 | v010b_cs_training_camp | Training Camp | 0.1038 | 44 (STALKER port, patch 57; Free for All) |
@@ -183,6 +185,13 @@ Always use `python3 -I`.
     # frame, minimap and play area; its day_2 and day_4 client_projects (the pack's) go to $W/db; then
     # build_all.py --only, make_json.py --only and play_area.py on it alone, merged into maps.json
     python3 -I extract_level.py $DBGRAB $DB v069d_level_03/day_2 $W/lv/v069d_level_03 $ALL
+    # School (v0.69) and Cologne (v0.69) (packs school-069d@9, cologne-069d@3, before their release): a quick
+    # build of the manifest (release/build-content <rev> --slow) as the patch after $ALL; native School's
+    # and Cologne's frames, minimaps and play areas; their day_2/3/4 client_projects to $W/db; then
+    # build_all.py --only, make_json.py --only and play_area.py on them alone, merged into maps.json.
+    # Overlay check: School 520 objects, 0 outside, 2 floating (controls 171 mirrored, 82 shifted);
+    # Cologne 229, 0 outside, 0 floating (controls 4, 13)
+    for k in v069d_level_02 v069d_level_08; do python3 -I extract_level.py $DBGRAB $DB $k/day_2 $W/lv/$k $ALL --patch "$CONTENT_PATCH"; done
     # the STALKER ports played in Free for All (patch 57): that mode's own project, every patch of
     # release/patches.tsv over the db; day_8's raw client_project of each goes to $W/db
     ALL=$(grep -v '^#' <skhid-srp>/release/patches.tsv | cut -f1 | while read n; do printf ' --patch %s' <patches>/$n; done)
