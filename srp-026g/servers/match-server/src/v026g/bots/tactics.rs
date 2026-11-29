@@ -938,6 +938,76 @@ impl WalkCache {
     }
 }
 
+/// [ray repeats probe] The shot tests' lines asked again (TEST ONLY): all, and while `Ctx::exposed_climb` asks.
+#[cfg(test)]
+pub(crate) mod ray_repeats {
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashSet;
+    use std::hash::{Hash, Hasher};
+
+    use mapdata::Vec3;
+
+    #[derive(Default)]
+    struct Counts {
+        asked: u64,
+        again: u64,
+        climb_asked: u64,
+        climb_again: u64,
+        seen: HashSet<u64>,
+    }
+
+    thread_local! {
+        static COUNTS: RefCell<Counts> = RefCell::new(Counts::default());
+        static IN_CLIMB: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// While `f` runs, the asks are `exposed_climb`'s.
+    pub(crate) fn in_climb<T>(f: impl FnOnce() -> T) -> T {
+        IN_CLIMB.with(|c| c.set(true));
+        let out = f();
+        IN_CLIMB.with(|c| c.set(false));
+        out
+    }
+
+    pub(crate) fn ask(cover: &str, a: Vec3, b: Vec3, exact: bool) {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        cover.hash(&mut h);
+        for v in [a.x, a.y, a.z, b.x, b.y, b.z] {
+            v.to_bits().hash(&mut h);
+        }
+        exact.hash(&mut h);
+        let key = h.finish();
+        let climb = IN_CLIMB.with(Cell::get);
+        COUNTS.with(|c| {
+            let mut c = c.borrow_mut();
+            let again = !c.seen.insert(key);
+            c.asked += 1;
+            c.again += u64::from(again);
+            if climb {
+                c.climb_asked += 1;
+                c.climb_again += u64::from(again);
+            }
+        });
+    }
+
+    /// The probe's line, and zero again.
+    pub(crate) fn take_line() -> String {
+        COUNTS.with(|c| {
+            let c = std::mem::take(&mut *c.borrow_mut());
+            format!(
+                "ray repeats probe: shot tests {} ({} distinct lines), asked again {} ({:.1} %); from exposed_climb {}, asked again {} ({:.1} %)",
+                c.asked,
+                c.seen.len(),
+                c.again,
+                100.0 * c.again as f64 / c.asked.max(1) as f64,
+                c.climb_asked,
+                c.climb_again,
+                100.0 * c.climb_again as f64 / c.climb_asked.max(1) as f64
+            )
+        })
+    }
+}
+
 /// [map tables] How many goals and anchors the trace lists.
 #[cfg(test)]
 const TRACED: usize = 16;
@@ -3880,6 +3950,8 @@ impl Tactics {
     }
 
     fn fire_line(&self, cover: Option<CoverRule>, a: Vec3, b: Vec3, exact: bool) -> Fire {
+        #[cfg(test)]
+        ray_repeats::ask(&format!("{cover:?}"), a, b, exact);
         use std::sync::atomic::Ordering::Relaxed;
         let tally = &self.cover_tally;
         let Some(CoverRule { pierce, max_share, .. }) = cover else {

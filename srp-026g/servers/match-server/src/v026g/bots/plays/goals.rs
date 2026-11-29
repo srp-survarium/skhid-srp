@@ -265,12 +265,18 @@ impl Ctx<'_> {
         seen.truncate(CLIMB_TRACKS);
         let length = self.me.feet.distance_xz(to);
         let steps = (length / CLIMB_STEP_M).ceil().max(1.0) as usize;
-        seen.iter().any(|&enemy| {
-            (1..=steps).any(|k| {
-                let p = self.me.feet + (to - self.me.feet) * (k as f32 / steps as f32);
-                self.tactics.shot_reaches(self.tuning.cover.rule(), still_eye(enemy, false), still_eye(p, false))
+        let rays = || {
+            seen.iter().any(|&enemy| {
+                (1..=steps).any(|k| {
+                    let p = self.me.feet + (to - self.me.feet) * (k as f32 / steps as f32);
+                    self.tactics.shot_reaches(self.tuning.cover.rule(), still_eye(enemy, false), still_eye(p, false))
+                })
             })
-        })
+        };
+        #[cfg(test)]
+        return crate::v026g::bots::tactics::ray_repeats::in_climb(rays);
+        #[cfg(not(test))]
+        rays()
     }
 
     /// Whether a teammate's claim lies within `apart_m` of `at`: a spot

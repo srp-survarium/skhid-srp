@@ -2356,6 +2356,8 @@ pub(crate) fn real_bot_cost() {
                     per_s(search_us),
                     per_s(searches.pull_us - searches_before.pull_us),
                 );
+                // [ray repeats probe] The shot tests' lines asked again.
+                eprintln!("  {}", super::tactics::ray_repeats::take_line());
                 // [carrier ahead] The carriers' static ways home: the queue made ahead, the asks, their searches' thread CPU.
                 if let Some(line) = bots.carrier_ways_lines() {
                     let (thinks, ahead) = super::carrier_home::cpu::ns();
