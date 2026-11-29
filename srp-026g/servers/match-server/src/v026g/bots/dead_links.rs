@@ -73,8 +73,9 @@ pub const SIBLING_REACH_M: f32 = 3.0;
 pub const SIBLING_ACROSS_COS: f32 = 0.866;
 
 /// [ledge siblings] A parallel link's length across is within this of the shut link's, metres: a ledge's links side by side are as
-/// long (the Vector Laboratory ledge's six: 1.66 m each); the links of other lengths across one gap are another crossing each
-/// (the 96-match bench of #2847, Batteries map 3: a gap's 0.7-3.4 m jumps shut as one ledge's, its searches 78 % more floors).
+/// long (the Vector Laboratory ledge's: 0.5 m each, off-mesh links up 1.6 m); the links of other lengths from one edge are other
+/// crossings (the 96-match bench of #2847, Batteries map 3: a gap's 0.71, 2.55 and 3.33 m jumps shut with its 1.41 m one, its
+/// searches up to 78 % more floors).
 pub const SIBLING_LENGTH_M: f32 = 0.5;
 
 /// [ledge siblings] The siblings one shut link takes with it, at most (the nearest first).
@@ -292,7 +293,7 @@ pub fn ends(link: &FailedLink) -> String {
 
 /// [ledge siblings] The grid's links parallel to `link` off the same ledge, nearest take-off first, at most [`SIBLINGS_MAX`]:
 /// - `link` is the grid's: the nearest link of `grid` [`FailedLink::same`] as it gives its kind (Jump, GapJump, Drop or
-///   GapDrop) and its two floors; with none, or a gap link (`LinkKind::is_off_mesh`: one crossing of its own), no siblings;
+///   GapDrop) and its two floors; with none, no siblings;
 /// - the take-off edge: the floors joined to its take-off floor by walk links, within [`TAKE_OFF_UP_M`] up or down and
 ///   [`SIBLING_REACH_M`] across of the take-off, each with a sibling link (a run of the ledge's links, not the floor beyond);
 /// - a sibling: of that kind, its rise within [`TAKE_OFF_UP_M`] of `link`'s, its way across within [`SIBLING_ACROSS_COS`] of
@@ -315,9 +316,6 @@ pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
     else {
         return Vec::new();
     };
-    if kind.is_off_mesh() {
-        return Vec::new();
-    }
     let (top, bottom) = (grid.position(from), grid.position(to));
     let rise = bottom.y - top.y;
     let across = |p: Vec3, q: Vec3| {
@@ -532,10 +530,10 @@ mod tests {
         assert!(siblings.iter().all(|s| (len(s) - len(&link)).abs() <= SIBLING_LENGTH_M), "{siblings:?}");
     }
 
-    /// [ledge siblings] A gap jump (an off-mesh link across a gap) has no siblings: its gap's other links of other lengths are other
-    /// crossings (#2847's bench, Batteries map 3). A floor across a 1.5 m gap at the same height.
+    /// [ledge siblings] A gap jump's siblings are its gap's jumps as long across ([`SIBLING_LENGTH_M`]): its gap's longer and shorter
+    /// jumps from the same edge are other crossings (#2847's bench, Batteries map 3). A floor across a 1.5 m gap at the same height.
     #[test]
-    fn a_gap_link_has_no_siblings() {
+    fn a_gap_links_siblings_are_as_long() {
         use crate::v026g::bots::body::tests::floor;
         let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
         tris.extend(floor(11.5, 0.0, 20.0, 10.0, 0.0));
@@ -546,7 +544,14 @@ mod tests {
             .find(|&(_, _, k)| k == LinkKind::GapJump);
         let (a, b, _) = gap.expect("a gap jump across the 1.5 m gap");
         let link = FailedLink { kind: ShutKind::Jump, take_off: grid.position(a), landing: grid.position(b) };
-        assert!(ledge_siblings(&grid, &link).is_empty(), "a gap crossing is a link of its own");
+        let len = |l: &FailedLink| l.take_off.distance_xz(l.landing);
+        let longer = grid
+            .links(a)
+            .filter(|&(_, k)| k == LinkKind::GapJump)
+            .any(|(c, _)| (grid.position(c).distance_xz(grid.position(a)) - len(&link)).abs() > SIBLING_LENGTH_M);
+        assert!(longer, "the gap's edge has jumps of other lengths");
+        let siblings = ledge_siblings(&grid, &link);
+        assert!(siblings.iter().all(|s| (len(s) - len(&link)).abs() <= SIBLING_LENGTH_M), "{siblings:?}");
     }
 
     /// [ledge siblings] A link shut for the match shuts its siblings, each marked with it in the list; a world showing a body
