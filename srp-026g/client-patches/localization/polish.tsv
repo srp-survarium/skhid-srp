@@ -2781,7 +2781,7 @@ st_login_default_text	Nick
 st_login_eula_label	Umowa licencyjna\n z użytkownikiem końcowym gry „Survarium”
 st_login_menu_accept	Akceptuj
 st_login_menu_cancel	Anuluj
-st_login_menu_status_access_level_restriction	Niewystarczający poziom dostępu, aby wejść.
+st_login_menu_status_access_level_restriction	Rejestracja nowych kont jest na razie zamknięta. Poproś o konto na Discordzie Skhid.
 st_login_menu_status_connecting	Autoryzacja…
 st_login_menu_status_error_connection	Brak połączenia z serwerem Skhid. Uruchom grę z launchera: pokaże przyczynę.
 st_login_menu_status_invalid_user_or_password	Nieprawidłowy nick lub hasło

@@ -52,7 +52,7 @@ fn item(dict_id: u16, item_id: u32, condition_or_stack: u16, amount: u32, mods: 
 fn full_account(id: u32) -> Account {
     let mut account = Account::new(id, "Full Name".into());
     account.login = format!("full{id}@test.invalid");
-    account.password_hash = crate::password::hash(b"test-password-1");
+    account.password = crate::Password::Hash(crate::password::hash(b"test-password-1").unwrap());
     account.friends = vec![9, 3];
     account
         .ignored
@@ -216,7 +216,7 @@ fn a_reset_password_stays_reset_across_a_restart() {
     assert!(rows[1].1.is_some());
 
     let store = open();
-    assert_eq!(store.account(id).unwrap().locked().password_hash, None);
+    assert_eq!(store.account(id).unwrap().locked().password, crate::Password::Unset);
     assert_eq!(store.sign_in("forgetful", b"test-password-3"), Ok(id));
     assert_eq!(store.sign_in("kept", b"test-password-2"), Ok(kept));
     store.flush();
@@ -228,6 +228,53 @@ fn a_reset_password_stays_reset_across_a_restart() {
         store.sign_in("forgetful", b"test-password-1"),
         Err(SignInError::WrongPassword)
     );
+}
+
+/// An account the admin made is in the database at once with its deadline,
+/// so a restart neither forgets it nor lets it be claimed later; its first
+/// sign-in's password is kept as any other.
+#[test]
+fn an_unclaimed_account_keeps_its_deadline_across_a_restart() {
+    let dir = TempDir::new("unclaimed");
+    let open = || {
+        let repository = SqliteRepository::open(&dir.db()).unwrap();
+        SessionStore::with_repository(GATHER, Box::new(repository)).unwrap()
+    };
+    let store = open();
+    let made = store.create_account(&"handed".parse().unwrap(), None).unwrap();
+    assert!(matches!(made.written, crate::ResetWrite::Written));
+    // An expired one, written as the store writes it.
+    let expired = store.create_account(&"expired".parse().unwrap(), None).unwrap();
+    store.account(expired.id).unwrap().locked().password = crate::Password::Unclaimed { until: 1 };
+    store.mark_dirty(expired.id);
+    store.flush();
+    drop(store);
+
+    let store = open();
+    assert_eq!(
+        store.account(made.id).unwrap().locked().password,
+        crate::Password::Unclaimed { until: made.until }
+    );
+    assert_eq!(store.sign_in("expired", b"pw"), Err(SignInError::Expired));
+    assert_eq!(store.sign_in("handed", b"test-password-1"), Ok(made.id));
+    store.flush();
+    drop(store);
+
+    let store = open();
+    assert_eq!(store.sign_in("handed", b"test-password-1"), Ok(made.id));
+    assert_eq!(
+        store.sign_in("handed", b"test-password-2"),
+        Err(SignInError::WrongPassword)
+    );
+    let connection = Connection::open(dir.db()).unwrap();
+    let both: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM accounts WHERE password_hash IS NOT NULL AND unclaimed_until IS NOT NULL",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(both, 0);
 }
 
 /// The reset writes only its own account, and says so when the write
@@ -251,10 +298,10 @@ fn a_reset_that_is_not_written_says_so_and_is_written_later() {
         "{:?}",
         reset.written
     );
-    assert!(repository.get(id).unwrap().password_hash.is_some());
+    assert!(repository.get(id).unwrap().password.hash().is_some());
     assert!(store.is_dirty(id));
     // Cleared in memory all the same: the next sign-in sets a password.
-    assert_eq!(store.account(id).unwrap().locked().password_hash, None);
+    assert_eq!(store.account(id).unwrap().locked().password, crate::Password::Unset);
     assert_eq!(store.sign_in("forgetful", b"test-password-3"), Ok(id));
 
     repository.fail_account_saves(false);
@@ -264,7 +311,7 @@ fn a_reset_that_is_not_written_says_so_and_is_written_later() {
         "{:?}",
         reset.written
     );
-    assert_eq!(repository.get(id).unwrap().password_hash, None);
+    assert_eq!(repository.get(id).unwrap().password, crate::Password::Unset);
     assert_eq!(repository.saves(), saves + 1, "only its own account");
     assert!(store.is_dirty(other));
 }
@@ -295,9 +342,9 @@ fn a_reset_while_the_saver_writes_is_left_to_the_saver() {
         reset.written
     );
     assert_eq!(reset.sessions_ended, 1);
-    assert!(repository.get(id).unwrap().password_hash.is_some());
+    assert!(repository.get(id).unwrap().password.hash().is_some());
     store.flush();
-    assert_eq!(repository.get(id).unwrap().password_hash, None);
+    assert_eq!(repository.get(id).unwrap().password, crate::Password::Unset);
     assert!(repository.session(session).is_none());
 }
 
@@ -386,7 +433,7 @@ fn an_older_database_loads_and_its_counters_are_repaired() {
         let slots = &game.profiles[0].slots;
         assert_eq!(slots[7].as_ref().map(|item| item.item_id), Some(7));
         assert_eq!(slots[8], None);
-        assert_eq!(account.password_hash, None);
+        assert_eq!(account.password, crate::Password::Unset);
         assert_eq!(
             account.ignored.mode(12),
             Some(crate::chat_mutes::ChatMuteMode::Hidden)
@@ -628,7 +675,8 @@ fn afk_migration_preserves_existing_accounts_and_starts_without_kicks() {
     let connection = Connection::open(dir.db()).unwrap();
     connection
         .execute_batch(
-            "DROP INDEX accounts_unique_nickname; DROP TABLE afk_kicks; PRAGMA user_version = 6;",
+            "DROP INDEX accounts_unique_nickname; DROP TABLE afk_kicks;
+             ALTER TABLE accounts DROP COLUMN unclaimed_until; PRAGMA user_version = 6;",
         )
         .unwrap();
     drop(connection);
