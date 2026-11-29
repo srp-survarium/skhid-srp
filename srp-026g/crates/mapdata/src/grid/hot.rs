@@ -341,7 +341,8 @@ impl SlicedSearch {
     /// `queue` ([`HotOpen`]): the same floors in the same order, the same costs, the same answer. `hot` must be `grid`'s
     /// ([`HotIndex::hot_fits`]); `queue` is this search's for its life (a fresh search's start entry is moved into it at its
     /// first step, and what it held before is dropped). copy-of: `SlicedSearch::step` (the copy guard: match-server
-    /// `hot_paths.rs`).
+    /// `hot_paths.rs`), but for `shut` ([`crate::regions::ShutWalks`]): with none the same search, step for step; with some, the steps it shuts
+    /// are not taken (one more test a link while any is shut).
     #[allow(clippy::too_many_arguments)]
     pub fn step_hot(
         &mut self,
@@ -350,6 +351,7 @@ impl SlicedSearch {
         queue: &mut HotOpen,
         allowed: impl Fn(NodeId) -> bool,
         weight: impl Fn(NodeId) -> f32,
+        shut: Option<&crate::regions::ShutWalks>,
         iters: &mut usize,
     ) -> Option<Search> {
         assert!(hot.hot_fits(grid), "a hot index of another grid");
@@ -416,6 +418,9 @@ impl SlicedSearch {
             for (v, kind, way_back) in grid.links_back_hot(hot, u) {
                 let m = mark[v as usize];
                 if m == closed || (v != to && !allowed(v)) {
+                    continue;
+                }
+                if shut.is_some_and(|shut| shut.shut_walk_is(u, v)) {
                     continue;
                 }
                 if kind == LinkKind::Jump
@@ -642,9 +647,9 @@ mod tests {
                 loop {
                     let (mut i1, mut i2) = (slice, slice);
                     let (r1, r2) = if round % 3 == 0 {
-                        (plain.step(&grid, allowed, |_| 1.0, &mut i1), fast.step_hot(&grid, &hot, &mut queue, allowed, |_| 1.0, &mut i2))
+                        (plain.step(&grid, allowed, |_| 1.0, &mut i1), fast.step_hot(&grid, &hot, &mut queue, allowed, |_| 1.0, None, &mut i2))
                     } else {
-                        (plain.step(&grid, allowed, weight, &mut i1), fast.step_hot(&grid, &hot, &mut queue, allowed, weight, &mut i2))
+                        (plain.step(&grid, allowed, weight, &mut i1), fast.step_hot(&grid, &hot, &mut queue, allowed, weight, None, &mut i2))
                     };
                     assert_eq!(r1, r2, "round {round}: {a} -> {b}");
                     queue.hot_open_check().unwrap();
@@ -690,7 +695,7 @@ mod tests {
                 loop {
                     let (mut i1, mut i2) = (slice, slice);
                     let r1 = plain.step(&regions, &grid, allowed, region_ok, |_| 1.0, &mut i1);
-                    let r2 = fast.step_hot(&regions, &grid, &hot, &mut queue, allowed, region_ok, |_| 1.0, &mut i2);
+                    let r2 = fast.step_hot(&regions, &grid, &hot, &mut queue, allowed, region_ok, |_| 1.0, None, &mut i2);
                     assert_eq!(r1, r2, "round {round}: {a} -> {b}");
                     queue.hot_open_check().unwrap();
                     assert_eq!((i1, plain.expanded()), (i2, fast.expanded()));
