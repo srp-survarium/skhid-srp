@@ -58,6 +58,10 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(rows["reload_time"]["text"], "2.5 s")
         self.assertEqual(weapon["bullet_damage"], .4)
 
+    def test_floor_above_full_damage_retains_all(self):
+        rows = self.rows({"bullet_damage": 1, "min_damage_amount": .7}, {**PLAIN, "k_min_damage_amount": 1.5})
+        self.assertEqual(rows["min_damage_amount"]["text"], "100 %")
+
     def test_pellets_compare_as_one_shot(self):
         rows = self.rows({"bullet_damage": 1, "bullet_pierce": .3}, {**PLAIN, "k_damage": .2, "buck_shot": 10})
         self.assertEqual(rows["bullet_damage"]["text"], "20 × 10 pellets")
