@@ -2060,3 +2060,9 @@ vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's 
 vostok::math::corner_indices	y	0x4	u32	its y's index
 vostok::math::corner_indices	z	0x8	u32	its z's index
 vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes
+survarium::keyboard_action_frame	key	0xC	u32	on_keyboard_action's second argument (ebp+0Ch): the key, a DirectInput code (mov esi,[ebp+0Ch] at 0x23FE19, get_binded_action's ESI)
+survarium::player_input_handler	events	0x98	obj<survarium::action_ring>	the frame's key events: a ring of 41h {action, state} pairs after its end and begin indexes (push_back 0x242580 with ECX the ring: lea ecx,[ebx+98h] at 0x23FE9A; on_before_processing 0x241094..0x2410C1 empties it; action_present 0x242460 searches it from the oldest)
+survarium::action_ring	end	0x0	u32	the index the next event is written at (push_back 0x242580: [ecx], then + 1 mod 41h)
+survarium::options_key_frame	key	0xC	u32	game_options::on_keyboard_action's second argument by the site's ESP at options.key (EBX pushed: the function's mov edx,[esp+10h] at 0x2015F1 after push edi): the key, a DirectInput code
+survarium::options_key_frame	kind	0x10	u32	its third: the key's kind, 1 down (cmp dword [esp+14h],1 at 0x2015EA after push edi)
+survarium::action_row	kinds	0x8	u32	the kinds of handler that ask for it, a mask get_binded_action 0x207D50 tests against its EDI (0x207D8F): 1 the game world, 4 the player (5 both: every match action but accel 1 and delay_breath 4), 2 the lobby, 8 the chat

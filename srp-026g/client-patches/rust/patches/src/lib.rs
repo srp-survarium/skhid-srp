@@ -68,6 +68,8 @@ pub mod key_prompts;
 
 pub mod hud_options;
 pub mod key_bindings;
+// patch 256: a key's tap and its hold are two bindings
+pub mod hold_keys;
 // patch 167: no white hit marker through walls
 pub mod hit_marker_walls;
 // patch 191: a kill made in a re-simulation keeps its kill marker

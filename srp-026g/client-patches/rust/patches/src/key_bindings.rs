@@ -16,18 +16,35 @@
 //! - `srp_unbind_key` with "code" takes that key from every row that has it,
 //!   as a conflict's accepted reassign does (`OptionsCall::clear_key`), and
 //!   answers `root.srp_keys` again.
+//!
+//! Patch 256's holds (`hold_keys.rs`: a key's hold is a second binding) are in
+//! the same table and answered the same way: a line
+//! `H<TAB>action<TAB>name<TAB>tap` for each action a hold may fire (its key's
+//! name, "" none; tap 1 when a key with this action as its own can take a
+//! hold, 0 for use, which is held down for what it does), `W<TAB>action`
+//! while the window waits for that hold's key, `R<TAB>code` for a key just
+//! refused, `C<TAB>action<TAB>code<TAB>other action` for a key that is another
+//! hold's (the window asks before it moves it), and `T<TAB>hold<TAB>text`,
+//! `T<TAB>move<TAB>text`: the hold rows' mark and that question, in the
+//! running language. `hold_keys::on_call` takes the calls about them.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
-use crate::vostok::settings::{BindOutcome, OptionsCall};
+use crate::hold_keys::{self, Line, Outcome};
+use crate::vostok::Thread;
+use crate::vostok::settings::{BindOutcome, Menu, OptionsCall};
 
 pub const KEYS: &CStr = c"srp_keys";
 pub const BIND_KEY: &CStr = c"srp_bind_key";
 pub const UNBIND_KEY: &CStr = c"srp_unbind_key";
 
-/// The answer's room: 135 keys and 62 rows take some 4 KiB.
+/// The answer's room: 135 keys, 62 rows and 28 holds take some 5 KiB.
 const ROOM: usize = 0x2000;
+
+/// The hold rows' mark ("(hold)") and the question before a key is moved
+/// from another hold (its `%s` that hold's action).
+const HOLD_TEXTS: [(&[u8], &CStr); 2] = [(b"hold", c"st_srp_hold_row"), (b"move", c"st_srp_hold_move")];
 
 /// Answers a call of the Bindings window's; whether it was one.
 pub fn on_call(call: &OptionsCall<'_>, method: &CStr) -> bool {
@@ -44,29 +61,56 @@ pub fn on_call(call: &OptionsCall<'_>, method: &CStr) -> bool {
         {
             let _: BindOutcome = call.clear_key(key);
         }
+    } else if let Some(outcome) = hold_keys::on_call(call, method) {
+        if let Some(menu) = call.menu() {
+            tell(&menu, call.thread(), outcome);
+        }
+        return true;
     } else if method != KEYS {
         return false;
     }
-    let mut table = Table::new();
-    let mut room = [0; 0x200];
-    for key in call.binder_keys() {
-        let text = call.translate(key.name, &mut room);
-        table.line(&[b"K", key.name.to_bytes(), Decimal::of(key.code).bytes(), text.to_bytes()]);
+    if let Some(menu) = call.menu() {
+        tell(&menu, call.thread(), Outcome::Settled);
     }
-    for row in call.control_rows() {
-        table.line(&[b"A", Decimal::of(row.action).bytes(), row.key.to_bytes()]);
-    }
-    call.answer(c"root.srp_keys", &[table.text()]);
     true
 }
 
+/// Tells the menu's movie the table (`root.srp_keys`): the binder's keys,
+/// the controls' rows, the holds and how the last request about one ended.
+pub fn tell(menu: &Menu<'_>, thread: &Thread, outcome: Outcome) {
+    let mut table = Table::new();
+    let mut room = [0; 0x200];
+    for key in menu.binder_keys() {
+        let text = menu.translate(key.name, &mut room);
+        table.line(&[b"K", key.name.to_bytes(), Decimal::of(key.code).bytes(), text.to_bytes()]);
+    }
+    for row in menu.control_rows() {
+        table.line(&[b"A", Decimal::of(row.action).bytes(), row.key.to_bytes()]);
+    }
+    for (name, key) in HOLD_TEXTS {
+        table.line(&[b"T", name, menu.translate(key, &mut room).to_bytes()]);
+    }
+    hold_keys::lines(thread, outcome, |line| match line {
+        Line::Hold { action, key, tap } => {
+            let name = key.and_then(|code| menu.binder_key(code)).map_or(c"", |key| key.name);
+            table.line(&[b"H", Decimal::of(action).bytes(), name.to_bytes(), if tap { b"1" } else { b"0" }]);
+        }
+        Line::Wait { action } => table.line(&[b"W", Decimal::of(action).bytes()]),
+        Line::Refused { code } => table.line(&[b"R", Decimal::of(code).bytes()]),
+        Line::Taken { action, code, by } => {
+            table.line(&[b"C", Decimal::of(action).bytes(), Decimal::of(code).bytes(), Decimal::of(by).bytes()]);
+        }
+    });
+    menu.tell(c"root.srp_keys", &[table.text()]);
+}
+
 /// "action code": two decimal numbers and one space.
-fn parse_pair(text: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn parse_pair(text: &[u8]) -> Option<(u32, u32)> {
     let space = text.iter().position(|&b| b == b' ')?;
     Some((parse_decimal(&text[..space])?, parse_decimal(&text[space + 1..])?))
 }
 
-fn parse_decimal(text: &[u8]) -> Option<u32> {
+pub(crate) fn parse_decimal(text: &[u8]) -> Option<u32> {
     if text.is_empty() || text.len() > 9 {
         return None;
     }

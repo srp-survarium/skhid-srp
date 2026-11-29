@@ -10,6 +10,7 @@ use core::marker::PhantomData;
 
 use super::context::Context;
 use super::hook::Thread;
+use super::input::Action;
 use super::ui::{Movie, TEXT_LIMIT, c_string, movie_of, string_argument};
 use crate::raw;
 
@@ -251,6 +252,11 @@ impl<'c> OptionsCall<'c> {
         self.method
     }
 
+    /// The game's thread, which makes the call.
+    pub fn thread(&self) -> &'c Thread {
+        self._thread
+    }
+
     /// The call's argument `index` when it is a string.
     pub fn string_argument(&self, index: u32) -> Option<&CStr> {
         // SAFETY: the callback's arguments and their count, alive for the call.
@@ -332,24 +338,50 @@ pub enum BindOutcome {
     NoMenu,
 }
 
+/// The key binder's keys, in its table's order (a name the table lists
+/// twice, twice).
+fn binder_keys<'t>() -> impl Iterator<Item = BinderKey<'t>> + 't {
+    let first = raw::image::key_names();
+    (0..BINDER_KEYS)
+        .map(move |index| {
+            // SAFETY: the binder's static table, its rows read up to the
+            // one whose name is 0 (map_while stops there), each name a C
+            // string of the image.
+            unsafe {
+                let row = first.at(index);
+                let name = row.name();
+                (!name.is_null()).then(|| (c_string(name, TEXT_LIMIT), *row.code()))
+            }
+        })
+        .map_while(|row| row)
+        .filter_map(|(name, code)| Some(BinderKey { name: name?, code }))
+}
+
+/// The options' controls, in their order.
+fn control_rows<'t>() -> impl Iterator<Item = ControlRow<'t>> + 't {
+    // SAFETY: the code of assign_binding, whose table and count patch 62
+    // points at `controls` (the game's own at 0xA9DB28 without it): a
+    // static table of that many rows of 68h bytes.
+    let (table, count) = unsafe {
+        let code = raw::image::assign_binding_code();
+        (code.table(), *code.count() as usize)
+    };
+    (0..if table.is_some() { count } else { 0 }).filter_map(move |index| {
+        // SAFETY: a row of the table (index under its count); its key a
+        // buffer_string of the row's own, its text zero-terminated.
+        unsafe {
+            let row = table?.at(index);
+            let key = c_string(row.key().begin(), TEXT_LIMIT).unwrap_or(c"");
+            Some(ControlRow { action: *row.action(), key })
+        }
+    })
+}
+
 impl<'c> OptionsCall<'c> {
     /// The key binder's keys, in its table's order (a name the table lists
     /// twice, twice).
     pub fn binder_keys(&self) -> impl Iterator<Item = BinderKey<'c>> + 'c {
-        let first = raw::image::key_names();
-        (0..BINDER_KEYS)
-            .map(move |index| {
-                // SAFETY: the binder's static table, its rows read up to the
-                // one whose name is 0 (map_while stops there), each name a C
-                // string of the image.
-                unsafe {
-                    let row = first.at(index);
-                    let name = row.name();
-                    (!name.is_null()).then(|| (c_string(name, TEXT_LIMIT), *row.code()))
-                }
-            })
-            .map_while(|row| row)
-            .filter_map(|(name, code)| Some(BinderKey { name: name?, code }))
+        binder_keys()
     }
 
     /// The binder's key of this code, when it has one: a code a key wait can be given.
@@ -359,22 +391,7 @@ impl<'c> OptionsCall<'c> {
 
     /// The options' controls, in their order.
     pub fn control_rows(&self) -> impl Iterator<Item = ControlRow<'c>> + 'c {
-        // SAFETY: the code of assign_binding, whose table and count patch 62
-        // points at `controls` (the game's own at 0xA9DB28 without it): a
-        // static table of that many rows of 68h bytes.
-        let (table, count) = unsafe {
-            let code = raw::image::assign_binding_code();
-            (code.table(), *code.count() as usize)
-        };
-        (0..if table.is_some() { count } else { 0 }).filter_map(move |index| {
-            // SAFETY: a row of the table (index under its count); its key a
-            // buffer_string of the row's own, its text zero-terminated.
-            unsafe {
-                let row = table?.at(index);
-                let key = c_string(row.key().begin(), TEXT_LIMIT).unwrap_or(c"");
-                Some(ControlRow { action: *row.action(), key })
-            }
-        })
+        control_rows()
     }
 
     /// Gives `key` to the row of `action` as a press of it gives it while the
@@ -471,6 +488,80 @@ impl<'t> Menu<'t> {
     /// movie took it.
     pub fn tell(&self, method: &CStr, values: &[&CStr]) -> bool {
         self.movie.invoke_strings(method, values)
+    }
+
+    /// The key binder's keys, as [`OptionsCall::binder_keys`].
+    pub fn binder_keys(&self) -> impl Iterator<Item = BinderKey<'t>> + 't {
+        binder_keys()
+    }
+
+    /// The binder's key of this code, as [`OptionsCall::binder_key`].
+    pub fn binder_key(&self, code: u32) -> Option<BinderKey<'t>> {
+        (code != ESCAPE).then(|| binder_keys().find(|key| key.code == code)).flatten()
+    }
+
+    /// The options' controls, as [`OptionsCall::control_rows`].
+    pub fn control_rows(&self) -> impl Iterator<Item = ControlRow<'t>> + 't {
+        control_rows()
+    }
+
+    /// The action `key` has in a match as the controls' rows have it now
+    /// (set, or not yet applied): the first row with that key whose action a
+    /// match's handlers ask for (its kinds meet the game world's 1 or the
+    /// player's 4: no lobby's or chat's row), `Action::NONE` for none.
+    pub fn match_action(&self, key: BinderKey<'_>) -> Action {
+        // SAFETY: the game's key binder, made with the game and alive with
+        // it, on the game's thread.
+        let Some(binder) = (unsafe { self.game.binder() }) else { return Action::NONE };
+        control_rows()
+            .filter(|row| row.key == key.name && (row.action as usize) < super::key_text::BINDINGS)
+            .find(|row| {
+                // SAFETY: a binding of the live binder (the row's action under
+                // its 60h); its description a row of the action table, static data.
+                let kinds = unsafe { binder.binding().at(row.action as usize).description().map_or(0, |action| *action.kinds()) };
+                kinds & MATCH_KINDS != 0
+            })
+            .map_or(Action::NONE, |row| Action(row.action))
+    }
+}
+
+/// The kinds of the handlers a match's key reaches: the game world's (1)
+/// and the player's (4), game+F544h's two values.
+const MATCH_KINDS: u32 = 1 | 4;
+
+/// A key's press at the main menu's own key handler (`options.key`,
+/// game_options::on_keyboard_action 0x2015E3), before the menu acts on it:
+/// the key's code and the menu, when its movie is there.
+pub struct MenuKey<'t> {
+    menu: Menu<'t>,
+    code: u32,
+}
+
+impl<'t> MenuKey<'t> {
+    /// None for a key's up or held event, or without the menu's movie.
+    pub fn at(ctx: &'t Context<'_>) -> Option<MenuKey<'t>> {
+        use raw::site::options_key as site;
+        const DOWN: u32 = 1;
+        // SAFETY: the context is this site's: EBX the main menu (inside the
+        // game, alive with it), the site's ESP on_keyboard_action's arguments,
+        // on the game's thread; the menu's movie holder is the one it shows.
+        unsafe {
+            let (options, frame) = (site::options(ctx)?, site::frame(ctx)?);
+            if *frame.kind() != DOWN {
+                return None;
+            }
+            let menu = Menu { movie: movie_of(options.menu())?, game: options.game()?, thread: PhantomData };
+            Some(MenuKey { menu, code: *frame.key() })
+        }
+    }
+
+    /// The key's code: a DirectInput key (1 Esc).
+    pub fn code(&self) -> u32 {
+        self.code
+    }
+
+    pub fn menu(&self) -> &Menu<'t> {
+        &self.menu
     }
 }
 

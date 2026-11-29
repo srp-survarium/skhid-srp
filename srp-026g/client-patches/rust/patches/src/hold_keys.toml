@@ -1,0 +1,41 @@
+# Patch 256: a key's tap and its hold are two bindings (hold_keys.rs;
+# docs/notes/quick-slots.md, "Tap and hold"; client_patch.md section 3.120).
+# Only the decisions: the sites and the handlers.
+name = "hold_keys"
+patch = 256
+uses = ["item_hotkeys"]
+
+# game::on_configs_loaded's start: srp_hold_binds in the console's list, so
+# user.cfg's line sets it (after the other patches' variables, orders 1 to 10)
+[[hook]]
+site = "configs.start"
+handler = "on_configs"
+order = 11
+
+# user.cfg ran: the hold table read from it, once (after patch 79's language)
+[[hook]]
+site = "configs.texts"
+handler = "on_configs_texts"
+order = 1
+
+# player_input_handler::on_keyboard_action with the binder's answer: a key with
+# a hold is its machine's, and its own event is not pushed
+[[hook]]
+site = "hold_keys.key"
+handler = "on_key"
+
+# on_after_processing's start: the frame's keys handed out, its input not built
+[[hook]]
+site = "hold_keys.frame"
+handler = "on_frame"
+
+# the main menu's own key handler: the Bindings window's wait for a hold's key
+[[hook]]
+site = "options.key"
+handler = "on_menu_key"
+
+# the main menu closes: that wait is over (after patches 86 and 66, orders 0 and 1)
+[[hook]]
+site = "options.deactivate"
+handler = "on_menu_close"
+order = 2

@@ -35,7 +35,7 @@ use crate::raw;
 /// The key binder's bindings: patch 149's 60h (patch_026g.py's
 /// ITEM_HOTKEYS_BINDINGS: the binder's allocation, its construction and
 /// get_binded_action's count), one per action id.
-const BINDINGS: usize = 0x60;
+pub(super) const BINDINGS: usize = 0x60;
 
 /// More rows than the key names' table has (135): a bound on its walk.
 const KEY_NAMES: usize = 0x200;
