@@ -235,5 +235,9 @@ pub mod model_culling;
 pub mod tank_autostart;
 // patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
 pub mod frame_limit;
+// patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
+pub mod quick_keys;
 // patch 257: a replay's controls advanced only while they are shown
 pub mod replay_controls;
+// patch 259: quiet steps, the boots' roll: a walker's step sounds farther from each listener
+pub mod quiet_steps;

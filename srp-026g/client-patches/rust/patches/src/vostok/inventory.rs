@@ -152,6 +152,34 @@ impl<'t> Inventory<'t> {
         self.place_of_slot(slot)
     }
 
+    /// Quick-use ordinal `quick` as a kit's quick keys name it (patch 256, `quick_order::Place`):
+    /// a pocket (13 + its index), the back (3: the oxygen tank, the one worn item the walk counts),
+    /// a container; `Some(None)` for another slot the walk counted; none past the walk.
+    pub fn walk_place(&self, quick: QuickSlot) -> Option<Option<quick_order::Place>> {
+        use quick_order::{Index, Place};
+        // SAFETY: native lookup, verified ABI; it only reads this inventory.
+        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
+        if slot == u32::from(SLOTS) {
+            return None;
+        }
+        Some(match self.place_of_slot(slot) {
+            Some(QuickPlace::Container(index)) => Index::parse(index.get()).map(Place::Container),
+            _ => match slot {
+                13..=18 => Index::parse((slot - 13) as u8).map(Place::Pocket),
+                3 => Some(Place::Tank),
+                _ => None,
+            },
+        })
+    }
+
+    /// The inventory slot the game's walk gives quick-use ordinal `quick` (what the hud's cell is
+    /// drawn from: `inventory + 10Ch + 4 x slot`), for the hud's cell alone (`quick_keys::show`).
+    pub(super) fn walk_slot(&self, quick: QuickSlot) -> Option<u32> {
+        // SAFETY: native lookup, verified ABI; it only reads this inventory.
+        let slot = unsafe { raw::engine_quick_inventory_slot(Some(self.this), u32::from(quick.get())) };
+        (slot != u32::from(SLOTS)).then_some(slot)
+    }
+
     fn place_of_slot(&self, slot: u32) -> Option<QuickPlace> {
         if slot == u32::from(SLOTS) {
             return None;

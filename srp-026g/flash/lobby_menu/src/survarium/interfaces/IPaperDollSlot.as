@@ -29,6 +29,8 @@ package survarium.interfaces
       
       function set label(value:String) : void;
       
+      function set keyLabel(value:String) : void;
+      
       function invalidateData() : void;
    }
 }

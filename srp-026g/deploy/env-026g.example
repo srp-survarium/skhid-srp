@@ -155,7 +155,7 @@ RUST_LOG=info
 # world it is asked for is over.
 # SRP_PVB=on
 # SRP_PVB_MAX_MATCHES=5
-# SRP_PVB_PAY=0.5
+# SRP_PVB_PAY=0.35
 # SRP_PVB_STALL_S=60
 
 # Rooms, the players' "servers": made, listed and joined in the changed

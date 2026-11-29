@@ -188,6 +188,13 @@ impl<'t> InputHandler<'t> {
         GameWorld::of(world, self.thread).network_client()?.local_player()?.inventory()
     }
 
+    /// The player whose quick slots the hud shows ([`Self::local_inventory`]'s).
+    pub fn local_player(&self) -> Option<super::world::Player<'t>> {
+        // SAFETY: as local_inventory.
+        let world = unsafe { self.this.game_world() }?;
+        GameWorld::of(world, self.thread).network_client()?.local_player()
+    }
+
     /// The game world it builds the input for (+334h).
     pub fn game_world(&self) -> Option<GameWorld<'t>> {
         // SAFETY: as local_inventory.
