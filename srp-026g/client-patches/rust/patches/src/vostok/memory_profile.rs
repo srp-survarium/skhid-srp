@@ -196,6 +196,11 @@ impl<T> Drop for Room<T> {
 /// `count` fresh `T`s, each `T::default()`; None when the room cannot be
 /// had (the address space has no such hole).
 pub fn reserve<T: Copy + Default>(_: &Thread, count: usize) -> Option<Room<T>> {
+    reserve_any(count)
+}
+
+/// As [`reserve`], on any thread of the process (VirtualAlloc is any's).
+pub(super) fn reserve_any<T: Copy + Default>(count: usize) -> Option<Room<T>> {
     const MEM_COMMIT: u32 = 0x1000;
     const MEM_RESERVE: u32 = 0x2000;
     const PAGE_READWRITE: u32 = 0x04;
