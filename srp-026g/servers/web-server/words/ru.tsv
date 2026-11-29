@@ -954,8 +954,8 @@ Power	Сила	artefact
 Next activation	Следующая активация
 Regeneration limit	Предел регенерации
 Missing health restored	Восстановление недостающего здоровья
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Каждая активация оставляет артефакту 80% силы: 100 → 80 → 64 → 51%… Он не истощается, а сила остаётся с этой копией, пока вы не получите новую.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Каждая строка: после стольких активаций — пассив сейчас и следующая активация. Слабеют только копии, которые активировала клавиша.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Каждая активация оставляет артефакту 80% силы: 100 → 80 → 64 → 51%…, и 90%, пока в кармане его владельца {booster}: 100 → 90 → 81 → 73%… Он не истощается, а активации остаются с этой копией, пока вы не получите новую.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Каждая строка: после стольких активаций по 80% — пассив сейчас и следующая активация. Слабеют только копии, которые активировала клавиша.
 It still cures injuries on every activation.	Он по-прежнему лечит травмы при каждой активации.
 Its skills work at its power: {skills}.	Его навыки действуют с его силой: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Предел регенерации прибавляется к собственному пределу каждой части тела, но не выше полного.
@@ -1039,3 +1039,4 @@ Sold for silver: a faction's badge by that faction at the rank it names, the oth
 Sold for silver by every trader.	Продаются за серебро у всех торговцев.
 Found in drops, never one you already have.	Выпадают в дропе; повторы не выпадают.
 Each is given to one account.	Каждый предмет выдаётся одному аккаунту.
+In players' kits	В комплектах игроков

@@ -39,7 +39,7 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// What the prompt shows: "Pick up <grenade> ({USE})" (`st_weapon_pick_up`, patch 85's line), its
 /// name key empty when the stack's config has none.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Prompt(pub NameKey);
 
 /// The local player's offer, set by the prompt every frame and read at the input builder's end.

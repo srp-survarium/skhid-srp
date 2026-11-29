@@ -3734,6 +3734,7 @@ st_srp_artefact_541_name	Rezonancia
 st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. "Ők ragyognak, te tündökölsz"
 st_srp_artefact_542_name	Kaszkád
 st_srp_artefact_points	 pont
+st_srp_artefact_wear	Artefaktum kopása aktiválásonként
 st_srp_attach_unfit	Nem illik a fegyver csőszájeszközéhez vagy markolatához.
 st_srp_attachments	Szerelékek
 st_srp_ban_reason_account_trading	Fiók eladása vagy eladásának kísérlete.
