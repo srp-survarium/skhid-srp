@@ -361,6 +361,12 @@ pub struct GridTuning {
     /// 1.2-4.5 m past the landing and 0.4-5 m off its height, and they held 58 of B's 148 failed route jumps. Client-proven:
     /// ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's (see `gap_links`).
     pub drop_landings_flown: bool,
+    /// [landing walk-on] Whether the maps' walk grids fly a link's presses again with the walk-on where no let-go flight of any
+    /// press lands (the pocket exits, the drop landings, the narrow jumps): the move keys toward a way on from the landing that
+    /// runs on as floor for 1 m (forward, a diagonal, or left or right), held from the touchdown for the stay steps with no turn,
+    /// the motor's second pass (#2880) (`mapdata::Body::landing_walk_on`). Off: such a link is judged by its let-go flights
+    /// alone and cut where the motor's walk-on lands it. A grid is the map's (see `gap_links`).
+    pub landing_walk_on: bool,
 }
 
 /// [A333] How near a wall the client's body stands, metres: its standing cylinder's radius 0.38 (the stand capsule's 0.76 m
@@ -423,6 +429,7 @@ impl Default for GridTuning {
             jump_window_cut: false,
             window_leads_flown: true,
             drop_landings_flown: true,
+            landing_walk_on: true,
         }
     }
 }
@@ -490,6 +497,7 @@ impl GridTuning {
             jump_window_cut: self.jump_window_cut,
             window_leads_flown: self.window_leads_flown,
             drop_landings_flown: self.drop_landings_flown,
+            landing_walk_on: self.landing_walk_on,
             ..body
         }
     }

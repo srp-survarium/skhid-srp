@@ -180,6 +180,19 @@ pub(super) fn world(
                 "  grid cache: drop landings judged {} re-pressed {} moved {} cut {}",
                 drops.judged, drops.re_pressed, drops.moved, drops.cut
             );
+            // [landing walk-on] What only the walk-on lands: exits, drop landings, narrow jumps.
+            eprintln!(
+                "  grid cache: walk-on exits {} drop landings {} narrow jumps {}",
+                exits.walked_on.len(),
+                drops.walked_on_links.len(),
+                narrow.walked_on
+            );
+            for (from, to, keys) in &exits.walked_on {
+                eprintln!("  grid cache: exit walked on: {from:?} -> {to:?} keys {keys:#x}");
+            }
+            for (from, to, press, keys) in &drops.walked_on_links {
+                eprintln!("  grid cache: drop landing walked on: {from:?} -> {to:?} {press:?} keys {keys:#x}");
+            }
             for (from, to, moved, press) in &drops.moved_links {
                 eprintln!("  grid cache: drop landing moved: {from:?} -> {to:?} now {moved:?} {press:?}");
             }

@@ -466,6 +466,11 @@ pub struct Body {
     /// within the harmless drop, else cut. Off: kept onto a landing its press flies past (owner-14's exe runs: 7 of 7 down-gap
     /// links checked came down 1.2-4.5 m past the landing). A build input: in the key when set.
     pub drop_landings_flown: bool,
+    /// [landing walk-on] Whether the passes that fly a link's presses (the pocket exits, the drop landings, the narrow jumps:
+    /// [`narrow`]) fly them again with the walk-on where no let-go flight of any press lands: the move keys toward a way on from
+    /// the landing held from the touchdown, no turn, the motor's second pass (#2880). Off: such a link is judged by its let-go
+    /// flights alone, and cut where the motor's walk-on lands it. A build input: in the key when set.
+    pub landing_walk_on: bool,
 }
 
 /// How the floors a body's radius from walls are taken away.
@@ -567,6 +572,7 @@ impl Body {
             jump_window_cut: false,
             window_leads_flown: false,
             drop_landings_flown: false,
+            landing_walk_on: false,
         }
     }
 }
@@ -692,6 +698,7 @@ impl Default for Body {
             jump_window_cut: false,
             window_leads_flown: false,
             drop_landings_flown: false,
+            landing_walk_on: false,
         }
     }
 }

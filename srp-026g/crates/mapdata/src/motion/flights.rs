@@ -314,12 +314,31 @@ pub enum Ground {
     /// [`neighbour_flights_for`]): a flight cut at [`STAY_STEPS`] while still falling reads as no landing. A flight down by then
     /// runs exactly [`STAY_STEPS`], as [`Ground::Steps`]`(STAY_STEPS)` does.
     FallOn { drop: f32 },
+    /// [landing walk-on] [`STAY_STEPS`] ground steps with the move keys `keys` held from the touchdown, no turn: the motor's
+    /// walk-on pass (#2880, `body::AfterLanding::WalkOn`), flown where no let-go flight of a press lands, the keys toward the
+    /// route's next leg on the press's yaw ([`crate::motion::keys`]).
+    WalkOn { keys: u32 },
 }
 
 /// [body physics S5a fix] The most ground steps a [`Ground::FallOn`] flight runs: [`STAY_STEPS`], the steps a fall of `drop` m from
 /// rest takes under `gravity` (the body's, [`Controller::gravity`]), and one.
 pub fn fall_on_steps(drop: f32, gravity: f32) -> u32 {
     STAY_STEPS + ((2.0 * drop.max(0.0) / gravity).sqrt() / DT).ceil() as u32 + 1
+}
+
+/// [landing walk-on] [`fly_as`] with the ground steps of [`Ground::WalkOn`]: the forward key in the air ([`STAY_KEYS`]), then
+/// `keys` held for [`STAY_STEPS`] steps from the landing step, as the motor's forecast holds its walk-on.
+fn fly_walking_on(world: &Collision, s: &Settings, c: &mut Controller, heading: (f32, f32), press: Press, keys: u32, flight: Flight) -> Vec<FlightStep> {
+    let cap = flight.cap;
+    let mut flying = Flying::new(press, flight);
+    let landing = press.landing_n();
+    let mut steps = Vec::with_capacity((landing + STAY_STEPS) as usize + 1);
+    let air = Flying::air_of(press, i8::from(STAY_KEYS.air_forward), 0);
+    while !flying.landed() {
+        steps.push(flying.step(world, s, c, heading, air));
+    }
+    landed_steps(world, s, c, heading, cap, flying.last_travel(), &[(keys, STAY_STEPS)], landing, &mut steps);
+    steps
 }
 
 /// [body physics S5a fix] [`fly_as`] with the ground steps of [`Ground::FallOn`], to `max` ([`landed_until`]).
@@ -856,6 +875,7 @@ fn neighbour_flights_for(
     let fly = |b: &mut Controller, heading: (f32, f32), press: Press, flight: Flight| match ground {
         Ground::Steps(n) => fly_as(world, s, b, heading, press, STAY_KEYS, n, flight),
         Ground::FallOn { drop } => fly_falling(world, s, b, heading, press, STAY_KEYS, flight, fall_on_steps(drop, b.gravity)),
+        Ground::WalkOn { keys } => fly_walking_on(world, s, b, heading, press, keys, flight),
     };
     let flight = Flight { cap: if n.fastest { kits.fastest } else { kits.body }, dy: n.dy };
     let (c, sn) = (n.turn.cos(), n.turn.sin());

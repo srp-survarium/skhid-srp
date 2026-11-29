@@ -225,6 +225,10 @@ fn narrow_census() {
             started.elapsed().as_secs_f32()
         );
         println!("census {project}: pockets shut with no exit to fly {} ({} floors)", exits.shut_unflown, exits.shut_unflown_floors);
+        println!("census {project}: exits counted by the walk-on {}", exits.walked_on.len());
+        for (a, b, keys) in &exits.walked_on {
+            println!("census {project}:   exit walked on ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}) keys {keys:#x}", a.x, a.y, a.z, b.x, b.y, b.z);
+        }
         for at in &exits.shut_unflown_at {
             println!("census {project}: shut pocket with no exit to fly at ({:.2}, {:.2}, {:.2})", at.x, at.y, at.z);
         }
@@ -250,9 +254,10 @@ fn narrow_census() {
             let drops: Vec<_> = grid.drop_census(&world, &s).into_iter().filter(|(_, v)| v.is_some()).collect();
             let count = |f: fn(&D) -> bool| drops.iter().filter(|(_, v)| v.as_ref().is_some_and(f)).count();
             println!(
-                "census {project}: drops off their landing {} re-pressed {} moved {} cut {} [{:.0} s]",
+                "census {project}: drops off their landing {} re-pressed {} (walk-on {}) moved {} cut {} [{:.0} s]",
                 drops.len(),
                 count(|v| matches!(v, D::RePressed(_))),
+                count(|v| matches!(v, D::RePressed(p) if p.walk_on.is_some())),
                 count(|v| matches!(v, D::Moved(_))),
                 count(|v| matches!(v, D::Cut { .. })),
                 started.elapsed().as_secs_f32()
@@ -260,7 +265,7 @@ fn narrow_census() {
             for (l, v) in &drops {
                 let (a, b) = (grid.position(l.from), grid.position(l.to));
                 let what = match v {
-                    Some(D::RePressed(p)) => format!("re-pressed {:?}", p.press),
+                    Some(D::RePressed(p)) => format!("re-pressed {:?} walk-on {:?}", p.press, p.walk_on),
                     Some(D::Moved(m)) => format!("moved onto {:?}", grid.position(m.to)),
                     Some(D::Cut { rest }) => format!("cut (rests on {rest:?})"),
                     None => String::new(),
