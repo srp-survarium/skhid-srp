@@ -2781,7 +2781,7 @@ st_login_default_text	Becenév
 st_login_eula_label	Licencszerződés
 st_login_menu_accept	Elfogadás
 st_login_menu_cancel	Mégse
-st_login_menu_status_access_level_restriction	Nincs megfelelő hozzáférésed a belépéshez.
+st_login_menu_status_access_level_restriction	Új fiókot most nem lehet létrehozni. Kérj fiókot a Skhid Discordján.
 st_login_menu_status_connecting	Bejelentkezés…
 st_login_menu_status_error_connection	A Skhid szerver nem érhető el. Indítsd a játékot a launcherből: megmutatja az okot.
 st_login_menu_status_invalid_user_or_password	Hibás becenév vagy jelszó

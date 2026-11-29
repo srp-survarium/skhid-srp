@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 
 use survarium::v021d;
 
-use crate::{Account, Ban, IpBan, LockExt};
+use crate::{Account, Ban, IpBan, LockExt, Password};
 
 mod sqlite;
 pub use sqlite::SqliteRepository;
@@ -65,11 +65,10 @@ pub enum PersistError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountRecord {
     pub id: u32,
-    /// What the account is found by at sign-in (see [`login_key`]).
+    /// What the account is found by at sign-in (see [`crate::UserName::key`]).
     pub login: String,
-    /// The argon2id PHC string of its password; `None` until its next
-    /// sign-in sets one (see `SessionStore::sign_in`).
-    pub password_hash: Option<String>,
+    /// What its sign-in is checked against (see `SessionStore::sign_in`).
+    pub password: Password,
     pub name: String,
     pub game: v021d::account::Account,
     pub friends: Vec<u32>,
@@ -90,7 +89,7 @@ impl AccountRecord {
         let Account {
             id,
             login,
-            password_hash,
+            password,
             name,
             game,
             friends,
@@ -111,7 +110,7 @@ impl AccountRecord {
         Self {
             id: *id,
             login: login.clone(),
-            password_hash: password_hash.clone(),
+            password: password.clone(),
             name: name.clone(),
             game: game.clone(),
             friends: friends.clone(),
@@ -129,7 +128,7 @@ impl AccountRecord {
         Account {
             id: self.id,
             login: self.login,
-            password_hash: self.password_hash,
+            password: self.password,
             name: self.name,
             game: self.game,
             friends: self.friends,
@@ -360,28 +359,6 @@ impl AccountRepository for MemoryRepository {
     fn describe(&self) -> String {
         "memory".to_owned()
     }
-}
-
-/// The longest user name the client sends: its `m_account_email` buffer is
-/// 100 bytes, zero-terminated (`../srp-021d/docs/notes/login.md`).
-pub const MAX_USER_NAME_LEN: usize = 99;
-
-/// What an account is found by at sign-in: the user name the client sent
-/// (an email or not; srp doesn't care), trimmed and in lower case, so
-/// `Stepan`, `stepan ` and `STEPAN` are one account wherever they sign in
-/// from. `None` for an empty or over-long name.
-pub fn user_name_key(user_name: &str) -> Option<String> {
-    let user_name = user_name.trim();
-    if user_name.is_empty() || user_name.len() > MAX_USER_NAME_LEN {
-        return None;
-    }
-    Some(user_name.to_lowercase())
-}
-
-/// [`user_name_key`], with an empty name falling back to the address it
-/// came from (an account made without signing in, as tests do).
-pub fn login_key(ip: std::net::IpAddr, user_name: &str) -> String {
-    user_name_key(user_name).unwrap_or_else(|| format!("ip:{ip}"))
 }
 
 /// The repository srp's environment asks for: `None` with `SRP_DB=off` (or

@@ -1040,3 +1040,14 @@ Sold for silver by every trader.	Bei jedem Händler für Silber erhältlich.
 Found in drops, never one you already have.	Kommen aus Drops, nie eines, das du schon hast.
 Each is given to one account.	Jedes wird einem Konto gegeben.
 In players' kits	In den Ausrüstungen der Spieler
+A user name: 1 to 99 bytes, no control or invisible characters.	Ein Anmeldename: 1 bis 99 Bytes, keine Steuer- oder unsichtbaren Zeichen.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Konto #{account_id} angelegt: Anmeldename {login}, angezeigt als {name}. Die erste Anmeldung legt das Passwort fest; ungenutzt verfällt es am {at} UTC.
+An account signs in with that user name already.	Mit diesem Anmeldenamen meldet sich schon ein Konto an.
+Create	Anlegen
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Legt das Konto auch bei geschlossener Registrierung an. Es hat kein Passwort: die erste Anmeldung des Spielers mit diesem Anmeldenamen legt es fest. Bleibt es {hours} Stunden ungenutzt, verfällt es und niemand kann sich mehr damit anmelden.
+New account	Neues Konto
+Not signed in yet	Noch nicht angemeldet
+Shown name (empty: from the user name)	Angezeigter Name (leer: aus dem Anmeldenamen)
+User name the player will sign in with	Anmeldename, mit dem sich der Spieler anmeldet
+expired {0} UTC	verfallen {0} UTC
+until {0} UTC	bis {0} UTC
