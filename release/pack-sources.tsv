@@ -19,9 +19,12 @@ pipeline	cologne-069d	port/069d
 pipeline	water-069d	port/069d	scripts/build_water_069d_shader.py of the same tree
 pipeline	three-maps-021-lighting	port/069d-lighting	examples/lighting-021-pack.rs; its stack does not merge cleanly with the map stack, so it is a branch of its own
 built	three-maps-021-lighting@22	8e9f97613600d0a2236f05aa241d517cd0564476	fix/069d-lighting-cologne (#109 with #114 and #119), port/069d-lighting's first tip; rebuilt from it on 2026-11-29 byte-identical to the listed folder (pack.json and every file)
+built	three-maps-021-lighting@23	2c6b9302c921f06947a168cce57859de0a2a0d3d	port/069d-lighting with #128 (fix/069d-lighting-23): Vostok's key 0.3102, Rudnya's 0.3368; against @22 only the 10 complex_post_process_blend.ps programs
 built	school-069d@10	fb9f6d093a6cb97b006b0b9e8fa209d8ccbb1f3e	fix/school-069d-white-balance (#120), as skhid-srp #2818 says (not listed yet)
 built	cologne-069d@4	67452f998135521ef1d4d4107ff41e3371778ded	port/cologne-v069 after #115, #116 and #118, as skhid-srp #2819 says (not listed yet)
 built	water-069d@1	67452f998135521ef1d4d4107ff41e3371778ded	the same tree as cologne-069d@4, as skhid-srp #2819 says (not listed yet)
+built	rudnya-069d@12	23d13d2958fc8304a620442a3c6517629699dc17	port/069d with #124, #125 and #126 (fix/069d-shared-textures, which draws nothing for the first 0.69d pack); built 2026-11-29 with the map's manifest, donor-069d.split, the stock db and published patch 30
+built	vostok-069d@8	50b75fb868dbfb6bbaea08c3cd075a1d4c54cde4	port/069d with #124, #125 and #126; --shared-pack rudnya-069d-12 (125 textures drawn from it: requires rudnya-069d)
 pending	rudnya-069d@11	-	built from feat/rudnya-069d after #104 (932a2a9 is on port/069d), the commit not recorded
 pending	vostok-069d@6	-	built for resource-porter #106 (fix/069d-probe-reflections, on port/069d), the commit not recorded
 pending	school-069d@9	-	built from port/school-v069 after #117 (on port/069d), the commit not recorded
