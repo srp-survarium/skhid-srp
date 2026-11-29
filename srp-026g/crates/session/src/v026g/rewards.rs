@@ -79,9 +79,9 @@
 //!   one of the day's doubled matches.
 //! - **A match against the server's bots** ("Player vs Bots",
 //!   [`MatchResult::paid_as`]; the owner's of 2026-10-16): its rows pay
-//!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default half) of their silver and
+//!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default 0.35) of their silver and
 //!   experience, and so does the items' bonus counted from them; reputation, the drop and the pay of a level reached are as
-//!   in any match, but at most at match level 7
+//!   in any match, but at most at match level 11
 //!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
 //!   [`super::pvb::MAX_DROP_LEVEL`] for the drop). It counts for no quest
 //!   and no daily bonus, and, as every match with a bot of the server's,
@@ -424,7 +424,7 @@ pub struct Terms {
     pub rated_players: u32,
     /// What a match against the server's bots ([`MatchResult::paid_as`])
     /// pays of the silver and the experience of its rows, 0 to 1
-    /// (`SRP_PVB_PAY`, default 0.5; [`super::pvb::pay`]).
+    /// (`SRP_PVB_PAY`, default 0.35; [`super::pvb::pay`]).
     pub pvb_pay: f64,
     /// What a kill pays before the rates and the match level: srp's
     /// [`pay::SRP_KILL`], or the original's [`pay::KILL`].
@@ -1198,16 +1198,20 @@ impl Results {
         let mut shared = Shared::of(result, terms);
         // Test bots (`super::bots`; none unless `SRP_BOT_ACCOUNTS` names
         // them) and the match server's own (in every match against bots):
-        // a match with one in it moves no rating, and
         // a bot is paid no daily bonus (nor is the player of a match
-        // against bots, `settle_player`). Nor does a room with a PIN's
-        // match move any.
+        // against bots, `settle_player`). Only a normal match moves
+        // rating, and not with a test bot in it; a match against bots
+        // moves none by its kind, whoever filled its places.
         let bots: Vec<bool> = result
             .players
             .iter()
             .map(|player| player.driven || accounts.is_bot(player.account_id))
             .collect();
-        shared.unrated = bots.contains(&true) || result.paid_as == PaidAs::PrivateRoom;
+        shared.unrated = result.paid_as != PaidAs::Normal
+            || result
+                .players
+                .iter()
+                .any(|player| accounts.is_bot(player.account_id));
         shared.money_floor = shared.money_floor(&bots);
 
         // What the screen's rows and the rating need of every account.
@@ -1906,15 +1910,15 @@ struct Shared<'a> {
     /// The weights its score was counted with: the terms', with Research's
     /// own in mode 5 ([`static_info::weights_of`]).
     weights: [f32; EVENTS],
-    /// Reward-table level, capped at seven for PvE. The match's actual
+    /// Reward-table level, capped at [`super::pvb::MAX_REWARD_LEVEL`] for PvE. The match's actual
     /// level and equipment remain unchanged.
     reward_level: u16,
     /// The reward level's multipliers: money, experience, reputation.
     multipliers: (f64, f64, f64),
-    /// Drop-table level, capped at seven for PvE. The match's actual
+    /// Drop-table level, capped at [`super::pvb::MAX_DROP_LEVEL`] for PvE. The match's actual
     /// level and equipment remain unchanged.
     drop_level: u16,
-    /// A test bot was in the match, or it is a room with a PIN's
+    /// A test bot was in the match, or it is not a normal one
     /// ([`MatchResult::paid_as`]): nobody's rating moves.
     unrated: bool,
     /// The silver of the rows a player who takes the floor is paid at
@@ -2199,9 +2203,10 @@ impl<'a> Shared<'a> {
     /// How the match moves each balance rating ([`balance::changes`]), by
     /// roster place; `None` for a player it does not move. The players
     /// are the ranking's: those who were in the match, one who left with
-    /// its team's result and nothing more. A match with a test bot, a room
-    /// with a PIN's, one with no known winner, or one left by a whole side
-    /// ([`MatchEnd::Deserted`]: its winner is who stayed) moves none. Nor
+    /// its team's result and nothing more. A match with a test bot, one not
+    /// normal (a room with a PIN's, one against bots), one with no known
+    /// winner, or one left by a whole side ([`MatchEnd::Deserted`]: its
+    /// winner is who stayed) moves none. Nor
     /// does a match of few players ([`Terms::rated_players`], by default
     /// one against one and two against one): it is not one more match of anybody's either, so
     /// it adds nothing to how far a rating is trusted.

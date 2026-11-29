@@ -35,6 +35,8 @@ package survarium.player
    import survarium.interfaces.IInventoryItemFactory;
    import survarium.interfaces.IItemFactory;
    import survarium.interfaces.ILocalPaperDoll;
+   import survarium.paperdoll.PaperDollBase;
+   import survarium.paperdoll.QuickOrder;
    import survarium.interfaces.ILocalPlayerProfile;
    import survarium.constants.AmmoView;
    import survarium.constants.ProfileSlot;
@@ -114,6 +116,14 @@ package survarium.player
       private static const PERK_BASE:int = PRESETS_FIRST + 20;
 
       private static const PERKS_ROW:String = "K;";
+
+      // A kit's quick keys set (+ kit x QUICK_KEYS_KIT + QuickOrder.code; quick-slots.md), and the
+      // list's row of them, `Q;<kit id>:<code>,...`.
+      private static const QUICK_KEYS_BASE:int = 2098000000;
+
+      private static const QUICK_KEYS_KIT:int = 7529536;
+
+      private static const QUICK_KEYS_ROW:String = "Q;";
 
       // What the list's header says of a perk switch it answers: set, refused.
       private static const PERK_SET:int = 3;
@@ -226,6 +236,9 @@ package survarium.player
 
       // The `K` row: [kit id, [PerkSlotMark state a perk]] a kit, the account's kits in order.
       private var _perks:Array = [];
+
+      // srp's `Q` row: [kit id, QuickOrder] the account's kits in order.
+      private var _quickKeys:Array = [];
 
       // A perk switch of the kit shown, while srp answers it: the kit's account held until its
       // answer, both drawn at once (PerkSwitch).
@@ -686,6 +699,7 @@ package survarium.player
             }
          }
          this._unresolvedItems.length = 0;
+         this.tellQuickKeys(uint(data.profileId));
          super.fillProfileItems(data);
          // The presets' levels follow the inventory: asked again.
          this.askPresets();
@@ -1681,6 +1695,65 @@ package survarium.player
          this.perkStep(PerkSwitch.LIST,answer);
       }
 
+      private function takeQuickKeys(row:String) : void
+      {
+         var kits:Array = [];
+         for each(var entry:String in row.split(","))
+         {
+            var fields:Array = entry.split(":");
+            var order:Array = fields.length == 2 ? QuickOrder.ofCode(Number(fields[1])) : null;
+            if(order != null)
+            {
+               kits.push([uint(fields[0]),order]);
+            }
+         }
+         this._quickKeys = kits;
+         this.tellQuickKeys(uint(_profileId));
+      }
+
+      // Kit `kit`'s quick keys to the paper doll, with how to set others (srp's place of the kit
+      // among the account's: its `Q` row's order).
+      private function tellQuickKeys(kit:uint) : void
+      {
+         var doll:PaperDollBase = profileItems as PaperDollBase;
+         if(doll == null)
+         {
+            return;
+         }
+         for(var at:int = 0; at < this._quickKeys.length; at++)
+         {
+            if(this._quickKeys[at][0] == kit)
+            {
+               doll.quickKeys(this._quickKeys[at][1],this.quickKeysAsker(at,kit));
+               return;
+            }
+         }
+         doll.quickKeys(null,null);
+      }
+
+      // Asks srp to keep `code` as the kit's quick keys (answered with the list, its `Q` row), and
+      // holds it as the kit's meanwhile.
+      private function quickKeysAsker(at:int, kit:uint) : Function
+      {
+         var self:LocalPlayerProfile = this;
+         return function(code:Number):void
+         {
+            var order:Array = QuickOrder.ofCode(code);
+            if(order == null)
+            {
+               return;
+            }
+            for each(var held:Array in self._quickKeys)
+            {
+               if(held[0] == kit)
+               {
+                  held[1] = order;
+               }
+            }
+            self.sendPresets(QUICK_KEYS_BASE + at * QUICK_KEYS_KIT + int(code));
+         };
+      }
+
       // The kit shown's perk slots to its paper doll, with how to ask for others.
       private function tellPerkSlots() : void
       {
@@ -1775,6 +1848,12 @@ package survarium.player
                   }
                   k++;
                }
+               i++;
+               continue;
+            }
+            if(name.indexOf(QUICK_KEYS_ROW) == 0)
+            {
+               this.takeQuickKeys(name.substr(QUICK_KEYS_ROW.length));
                i++;
                continue;
             }

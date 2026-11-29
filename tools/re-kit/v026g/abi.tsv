@@ -2867,6 +2867,8 @@ va	name	source	ret_cleanup	result
 0x00286260	survarium::lobby_menu::set_localization_data	manual	4	void; the lobby movie (+690h) gets root.set_localization_data of its lobby_menu_strings (0xA0A0A8) rows, translated as the hud's
 0x00220a00	survarium::lobby_menu::update_ui	manual	4	void
 0x001b1840	vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]	manual	4	AL: 1 leaves the surface out (accumulate_motion_vectors' remove_if 0x1B66B0 / 0x1B65D0): no G-buffer effect (effects +2Ch 0), or a skinned key (render surface +48h 8, 10h, 20h, 40h) that the list does not keep or a static one that it does not
+0x0034d7d0	vostok::render::vertex_input_type_index [descriptive]	manual	0	EAX: the bit number of a one-bit vertex key, 0 to 14 (1 to 4000h), which is the key's place in the default material's effects (0x1E1B7BC) and CONFIG_VERTEX_INPUT_TYPE of the shaders' permutations; 4000h for any other value
+0x003cd480	vostok::render::options::motion_blur_scale [descriptive]	manual	0	XMM0: motion_blur_scale_parameter of motion_blur.ps by r_motion_blur_quality (options +0E4h): 0 at 0, 0.2 at 1 (0xA2D768), 0.6 at 2 (0xA2D764), 1.0 at 3 and above
 0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	none; every item's moved flag (+2Ch) cleared through 0x396B0 (0x3A890 walks the tree); renderer::render calls it on the scene's tree (scene +9B7664h, vtable +34h) at the end of each frame (0x13DE6B)
 0x005298c0	Scaleform::Render::FilterPrimitive::SetCacheResults	manual	12	void; writes the state (+18h), takes up to two of the results (AddRef) into +1Ch/+20h and lets the old ones go (Release), 0 for the rest
 0x002ac6c0	survarium::particle_game_effect_presenter::effect_data::operator=	manual	0	EAX: the entry written (ESI)
@@ -2900,6 +2902,9 @@ va	name	source	ret_cleanup	result
 0x00058b70	vostok::math::transpose	manual	0	EAX = the result (the source transposed, built a row at a time through the stack); only XMM0 changed (the last 8 bytes written, upper half 0)
 0x000eea10	vostok::math::mul4x4	manual	0	EAX = the out matrix = EDX * ECX (4x4; each element ((l0 r0 + l1 r1) + l2 r2) + l3 r3); caller pops; XMM0..7 changed
 0x000ee040	vostok::math::float4x4::try_invert	manual	4	AL 1 with the inverse written to ESP+4 (4x3 invert, through a stack copy), else 0 with it left as it was; the source may be the result (set_w 0x149D8F)
+0x003d3010	vostok::render::texture_pool::add_texture	manual	12	EAX: the texture made; no soft failure: a failed CreateTexture2D asserts (0x3D30D8; int3 0x3D30F1 to break) and then AddRefs the texture it did not get (0x3D30F2), a push past the slots' room asserts (0x3D35C2)
 0x0023a200	survarium::game_world_ui::update_quick_slot	manual	4	
+0x0023a380	survarium::game_world_ui::clear_quick_slot	manual	4	none; draws quick cell [esp+4] empty: zero item info to 0x239CC0 (the movie's slot object) and root.<0xA038E0>, as update_quick_slot does for an empty slot, without writing the cell's cache (+1B5Ch + cell x 8); its one call: the hud's reset loop 0x23B5C1 (all six, then the caches zeroed at 0x23B5D7)
 0x001eede0	survarium::game_world::change_local_input [descriptive]	manual	12	the local player's input given to game_world_core::change_input 0x1FAB50 (0x1EEE0F) of the world's core (its world +1F8h): the same path a relayed input takes; game_world::tick 0x1F7923 its one caller (observed)
 0x002e41d0	survarium::weapon_core::set_ammo_slots	manual	20	
+0x0023a9d0	survarium::game_world_ui::show_replay_ui	manual	4	

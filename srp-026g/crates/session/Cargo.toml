@@ -8,6 +8,7 @@ workspace = true
 
 [dependencies]
 survarium = { workspace = true }
+quick-order = { path = "../quick-order" }
 argon2 = { workspace = true }
 log = { workspace = true }
 password-hash = { workspace = true }

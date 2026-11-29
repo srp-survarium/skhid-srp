@@ -782,6 +782,37 @@ RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition 
 and by the point and spot light shaders (4.4). Only with `r_ambient_occlusion_quality` = 3 and
 `r_ssdo`. Both options are user graphics settings (`st_options_ssao`, `st_options_ssdo` strings).
 
+**The SSAO programs** (fxc `/dumpbin` of the stock blobs, 2026-11-29). `ao_parameters` (cb0) is
+(`ao_saturation`, `ao_radius`, -, -) of the environment. PROVEN (bytecode).
+
+```
+ssao_hemisphere_optimized.ps (quality 1), per half-resolution pixel:
+  N    = G-buffer normal, through m_P's rows (y negated): the hemisphere in (uv, depth ratio) space
+  rnd  = textures/engine/ssao_rotate.dds (4 x 4 RGBA8) at uv * screen_res / 8: one tile per 8 pixels
+  for 32 fixed kernel vectors k (|k| up to 0.054, mean 0.023):
+    k'   = reflect(ao_radius * k, 3 (rnd - 0.5));  s = sign(dot(N', k'))
+    z_s  = frame_depth_downsampled(uv + s k'.xy)        an offset in SCREEN space
+    x    = 25 ((1 + 2 s k'.z) - z_s / z)               a depth RATIO test
+    occ += saturate(x) * saturate(1.5 / x)
+  out  = (1 - occ / 32)^(2 ao_saturation) * 1.1
+ssao_hemisphere_stable_radius.ps (2, 3): 32 directions fixed in the world (m_V), each at three
+  screen distances (0.005, 0.01, 0.02 x 20 ao_radius x (0.5 + rnd.x / 2)), 96 samples, the same
+  ratio test (x 58.3); out = (1 - sum / 96)^(3 ao_saturation) * 1.2
+ssao_filter_upsample.ps: 3 x 3 taps at half resolution, depth-weighted (1 - saturate((z - z_s) /
+  (0.01 z_s))), bilinear to full resolution
+```
+
+What follows from it, for every map: the kernel's reach is a share of the screen, 0.108 x
+`ao_radius` x the depth in metres at its longest (90 degree field of view), so a far object casts a
+wide ring; a flat surface seen at a slant changes depth across any screen offset, so it occludes
+itself, in the rotation texture's 4 x 4 pattern (period 8 screen pixels); a 3 x 3 box over a period-4
+signal keeps a third of it (the frequency response (1 + 2 cos(pi/2)) / 3 at its fundamental, -1/3
+at its half period): the stripes of `stalker-maps.md`, "Ambient occlusion", at any strength (a
+smaller `ao_radius` or `ao_saturation` only lowers their contrast). Nothing fades it with distance.
+0.69d's program (`ssao_generate.ps`, resource-porter `docs/survarium-069d-to-026.md`, "Ambient
+occlusion") is another kind: samples within about 0.3 x `ssao_radius` metres, counted by their angle
+to the normal less 0.25 (a flat surface occludes nothing), faded out from 20 to 50 m.
+
 ### 5.7 The hi-Z occlusion answers (`stage_visibility::execute_stage` 0x1B6A10)
 
 With the hi-Z option on (render options +12Dh), each frame first asks for the last query's
@@ -1157,7 +1188,52 @@ motion is wrong for them was not found: the previous transform's formula holds f
 to the view. The patch gives a first-person surface's previous transform its world and view
 matrices of this frame (site `motion_vectors.previous`, 0x1B1A1D): a motion of 0 with the object
 flag, the gun's. A first-person thing that moves on the screen (the gun's bob in a strafe) then
-keeps half of its last frame's image in TAA, as the gun always has.
+keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
+parts of the first person without the flag; 10.2 has that and its fix.
+
+### 10.2 Motion blur
+
+**When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
+the game is not paused (dword 0x1F1DA3C, which `game::pause` 0x1ED5C0 sets and `resume` 0x1ED650
+clears; 0x1B2334), after the anti-aliasing: `motion_blur.ps` once into a target of its own, a second
+time at `r_post_process_quality` 2 and a third at 3, each over the one before (0x1B3074, 0x1B310F,
+0x1B31A7), then `motion_blur_apply.ps` over the frame, blended by the blur's alpha (0x1D6495). With
+it on, the object motion vectors are cleared (`clear_surfaces` 0x1B1E70) and drawn (10.1) without
+temporal anti-aliasing too, both only while `r_post_process_quality` is not 0. PROVEN (code).
+
+**The shader** (`motion_blur.ps`, keyed by GLOBAL_POST_PROCESS_QUALITY alone in `shaders/masks`; 0
+to 2 are one program). A pixel's motion is the camera's (its linear depth through the view of the
+frame before, less where it is) or, where the object motion vectors flag it (x² + y² + z above 0),
+the object's alone; both times 0.04. Nine taps of the frame along it, from -0.09 to +0.07 of its
+length (at most 0.1) over the frame's time, times `motion_blur_scale_parameter` (0x3CD480 by
+`r_motion_blur_quality`: 0.2, 0.6, 1.0); the alpha is 250 x (28.57 x the motion)², at most 1. So
+the blur's reach follows the speed on the screen, and its weight the square of one frame's motion.
+Quality 3's program does not take a tap whose depth is under 1 m and nearer than the pixel's own,
+where the pixel is no object: the world beside the gun keeps the gun's colour out. PROVEN
+(bytecode).
+
+**First person.** A flagged pixel with no motion is left as it is: the gun, the hands, and since
+patch 215 the static parts and optics. One without the flag is moved with the camera at its own
+depth, which for something 10 cm from the eye is most of the screen in a strafe. The pass that
+writes the flags (10.1) tests the frame's depth, less-or-equal, and writes none (the effect's
+states, 0x1D55C3..0x1D55E1), and its first-person draw did not pass everywhere: in a strafe whole
+triangles of an aimed optic's housing, and most of the black surround of a stock PSO-1, stayed
+unflagged, and the blur put the wall beside the scope in their place, in jagged patches (the
+owner, 2026-11-29: "on some maps motion blur still distorts weapon scopes"). Standing or turning
+on the spot they passed. OBSERVED (headless captures, Fire Station, an AK-12 with an ACOG TA01
+and an SVD with its PSO-1, the owner's settings: no anti-aliasing, motion blur 3, post-process 3;
+`private/renders/scope-motion-blur/`); why the first person's depth in that pass is behind its
+own in the frame was not found (its place on the screen agrees: without the test the flags end
+at the scope's own edges).
+
+Patch 215 now draws the pass's first-person surfaces at the front of the depth range
+(`motion_vectors.first_person`, 0x1B1DFB, after `foreground_begin`: the viewport's greatest depth
+set to its least through `backend::set_viewports` 0x11C080; `foreground_end`'s code puts the
+viewport back, 0x1B1E3A). Nothing of the world is in front of the first person, and every
+first-person surface writes the same vector (none, with the flag), so each is written whole and
+their order does not matter. What is seen through a lens is not flagged (the forward stages draw
+the glass): the picture in a scope is blurred as the world is; the housing is not, and the
+reticle stayed sharp in every capture.
 
 ## 11. The captured frame
 

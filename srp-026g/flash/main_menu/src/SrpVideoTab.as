@@ -12,9 +12,12 @@ package
     //
     // To make room, the rows under Monitor move down two of its steps (the
     // Renderer's and the Vulkan options' button's rows) and the note's room (kept
-    // whether it shows or not: the rows never move with it). The preset panel
-    // stays where it was with the FOV slider under gamma (that row's room is
-    // the Vulkan options' now), its two buttons side by side in it.
+    // whether it shows or not: the rows never move with it). The Frame rate limit
+    // list (SrpFrameLimit) is a row under Vertical sync, at Antialiasing's place less
+    // the room a checkbox row leaves under its box; Antialiasing a list step under
+    // it, Texture filtering a step of the quality rows' (the same arrow picker's) under
+    // that. The preset panel stays where it was with the FOV slider under gamma (that
+    // row's room is the Vulkan options' now), its two buttons side by side in it.
     public class SrpVideoTab
     {
         public static const VIDEO_FRAME:int = 3;
@@ -23,12 +26,19 @@ package
         private static const ROW:Number = 50;
         // Between the two preset buttons, side by side.
         private static const GAP:Number = 8;
+        // The room under Vertical sync's box the frame rate limit takes (its row's 41 against its box's 26, less a
+        // list gap).
+        private static const LIMIT_UP:Number = 7;
+        // The quality rows' step (SrpDistanceDetail's), Texture filtering's under Antialiasing.
+        private static const PICKER_STEP:Number = 30;
 
         // The timeline recreates frame 3 children on each visit; move each
         // set once.
         private static var moved:DisplayObject;
         // Monitor's step to the row under it, read from the set before it moved.
         private static var step:Number = 0;
+        // The frame rate limit's row, in the tab's coordinates.
+        private static var limitY:Number = 0;
         // How far the rows under the Renderer list move: the Vulkan options'
         // row, its own and the note's room.
         private static function get shift():Number
@@ -56,14 +66,30 @@ package
             {
                 return;
             }
-            var rows:Array = [resolution, tabs._fullscreen, tabs._vsync, tabs._antialias, tabs._filtering, gamma];
+            var antialias:DisplayObject = tabs._antialias;
+            var filtering:DisplayObject = tabs._filtering;
+            if (antialias == null || filtering == null)
+            {
+                return;
+            }
+            var rows:Array = [resolution, tabs._fullscreen, tabs._vsync, antialias, filtering, gamma];
             if (optimal != moved)
             {
                 moved = optimal;
                 step = resolution.y - monitor.y;
+                var listStep:Number = filtering.y - antialias.y;
+                limitY = antialias.y + shift - LIMIT_UP;
                 for each (var row:DisplayObject in rows)
                 {
-                    if (row != null)
+                    if (row == antialias)
+                    {
+                        row.y = limitY + listStep;
+                    }
+                    else if (row == filtering || row == gamma)
+                    {
+                        row.y += shift + PICKER_STEP - LIMIT_UP;
+                    }
+                    else if (row != null)
                     {
                         row.y += shift;
                     }
@@ -76,7 +102,8 @@ package
                 standard.x = optimal.x + width + GAP;
                 optimal.y = standard.y = panel.y + (panel.height - optimal.height) / 2;
             }
-            renderer.layout(monitor, monitor.y + step, step, rows, optimal);
+            rows.splice(3, 0, renderer.limit.menu);
+            renderer.layout(monitor, monitor.y + step, step, rows, optimal, limitY);
         }
     }
 }
