@@ -1,0 +1,26 @@
+{
+  "_about": "The Anomalous Force Protein's weight limit +5 kg (the owner, 2026-11-29: +5 kg, not +3): modification 1125, parameters/max_carried_weight_modifier +5, made like 1124 (+3, the kind's strongest roll: its type mask, card property 106 and icon) but never rolled (drop weight 0). boosters.tsv makes it the booster's built-in in place of 1124; modifications.tsv holds its row.",
+  "append_entry": [
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 162,
+      "unique_key": "id",
+      "value": {
+        "drop_weight": 0,
+        "lobby_info": {"max_carried_weight": 5},
+        "ui_desc": {
+          "name": "st_modify_max_weight",
+          "icon": 12,
+          "props_list": [{"prop_value": "5.00", "prop_id": 106}]
+        },
+        "type_mask": "00000000000000000000000010000000000000000",
+        "type_requirements_mask": "00000000000000000000000010000000000000000",
+        "id": 1125,
+        "modifiers": [
+          {"path": ["parameters", "max_carried_weight_modifier"], "value": 5, "type": 1}
+        ]
+      }
+    }
+  ]
+}
