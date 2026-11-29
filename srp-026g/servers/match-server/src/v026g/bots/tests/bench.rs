@@ -1,6 +1,9 @@
 use super::*;
 use super::team_kit::CarrierDeaths;
 
+/// [held fail-fast, team hits; debug] A fast fail this near before a team hit, ms, marks the hit `near_3s` ([`BenchEvents::team_hits`]).
+const TEAM_HIT_NEAR_MS: u32 = 3_000;
+
 /// The real-map bench's events (`SRP_BENCH_EVENTS=<dir>`): the run's notes,
 /// its kills (shooter, killed) and each bot's place and play once a world,
 /// one JSON line each, in `<dir>/<level>-<mode>-<n>v<n>.jsonl`. What the
@@ -129,6 +132,35 @@ impl BenchEvents {
                 self.line(line("lost: died".into()));
             }
             self.1[bot.place] = LookTrack { looking, outcomes };
+        }
+    }
+
+    /// [held fail-fast, team hits; debug] Each team hit of the tick just played (`Game::team_hit_shots`), one line: the shooter and
+    /// the victim, the tick, both bodies' feet, and for each how long since its walk was last failed fast (`Stuck::held_walk`; null:
+    /// never or no bot), its own walk steps shut now and the match's dead walks shared to it; `near_3s`: a fast fail of either within
+    /// [`TEAM_HIT_NEAR_MS`] or an own walk step shut to either. Writes only; decides nothing.
+    pub(crate) fn team_hits(&mut self, game: &Game, bots: &Bots) {
+        if self.0.is_none() || game.team_hit_shots.is_empty() {
+            return;
+        }
+        let tick = game.tick;
+        let state = |place: Place| bots.bots.iter().flatten().find(|b| b.place == place).map(|b| b.stuck.walk_fail_state(tick));
+        let at = |v: Vec3| [v.x, v.y, v.z].map(|c| (f64::from(c) * 10.0).round() / 10.0);
+        let hits: Vec<(Place, Place)> = game.team_hit_shots.iter().map(|&(shooter, victim, ..)| (shooter, victim)).collect();
+        for (shooter, victim) in hits {
+            let (s, v) = (state(shooter), state(victim));
+            let ago = |st: Option<(Option<u32>, usize, usize)>| st.and_then(|(last, _, _)| last).map(|last| tick.saturating_sub(last));
+            let own = |st: Option<(Option<u32>, usize, usize)>| st.map_or(0, |(_, own, _)| own);
+            let dead = |st: Option<(Option<u32>, usize, usize)>| st.map_or(0, |(_, _, dead)| dead);
+            let near = [s, v].into_iter().any(|st| ago(st).is_some_and(|ms| ms <= TEAM_HIT_NEAR_MS) || own(st) > 0);
+            self.line(serde_json::json!({"t": tick, "team_hit": {
+                "shooter": shooter, "victim": victim,
+                "shooter_at": at(game.bodies[shooter].feet), "victim_at": at(game.bodies[victim].feet),
+                "shooter_fast_ms_ago": ago(s), "victim_fast_ms_ago": ago(v),
+                "shooter_walks_shut": own(s), "victim_walks_shut": own(v),
+                "dead_walks": dead(s).max(dead(v)),
+                "near_3s": near,
+            }}));
         }
     }
 
@@ -1642,6 +1674,7 @@ pub(crate) fn real_bot_cost() {
                         game.bodies[bot.place].mirror = bot.bench_mirror.iter().find(|m| m.0 == next).map(|m| m.1);
                     }
                     game.step();
+                    events.team_hits(&game, &bots);
                     // [#2081 v6] At the stand-in's catch itself: the victim bot's believed feet (the own-trap guard's last look) against
                     // its true feet, from the trap, for an own-team catch.
                     for event in &game.traps.events[catches_read.min(game.traps.events.len())..] {
