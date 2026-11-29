@@ -427,7 +427,7 @@ fn handle_client(
         handle_sign_in(store, key, lobby, gate, peer, stream);
     } else {
         log::warn!(
-            "Unknown login request type {}; dropped the connection",
+            "Unknown login request type {} from {peer}; dropped the connection",
             request_type[0]
         );
     }
