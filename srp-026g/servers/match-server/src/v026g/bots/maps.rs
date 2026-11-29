@@ -990,6 +990,17 @@ fn build(
                             walked.given_back_no_way_round
                         );
                         // [incremental grids] Where the build's time went: per pass and per `parallel` call (`mapdata::grid::timing`).
+                        let fin = stats.off_finalized;
+                        if fin.reordered > 0 || fin.self_loops > 0 || fin.duplicates > 0 || fin.in_cap_trimmed > 0 {
+                            log::info!(
+                                "Bot map {} off-links finalized: reordered {} self_loops {} duplicates {} in_cap_trimmed {}",
+                                path.display(),
+                                fin.reordered,
+                                fin.self_loops,
+                                fin.duplicates,
+                                fin.in_cap_trimmed
+                            );
+                        }
                         for line in stats.timing.table().lines() {
                             log::info!("Bot map {} build time: {line}", path.display());
                         }

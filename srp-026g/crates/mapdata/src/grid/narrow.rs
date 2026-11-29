@@ -96,6 +96,8 @@ pub struct NarrowStats {
     pub walked_on: usize,
     /// The cut links (take-off, landing, the stored press and its mask bits), for the build's log.
     pub cut_links: Vec<(Vec3, Vec3, Takeoff, u16)>,
+    /// Off-link invariant repairs performed at the end of this pass.
+    pub finalized: super::OffFinalizeStats,
 }
 
 /// How far from a narrow link's landing a usable press may rest and keep the link (moved onto the floor it rests on), m: the
@@ -150,6 +152,8 @@ pub struct DropStats {
     pub moved_links: Vec<(Vec3, Vec3, Vec3, Takeoff)>,
     /// The cut links (take-off, landing, where the press rests if on a floor, the press), for the build's log.
     pub cut_links: Vec<(Vec3, Vec3, Option<Vec3>, Takeoff)>,
+    /// Off-link invariant repairs performed at the end of this pass.
+    pub finalized: super::OffFinalizeStats,
 }
 
 /// What the window pass did ([`super::BuildStats::windows`]).
@@ -518,7 +522,9 @@ impl WalkGrid {
         // landing on a slope rest up it: Mamayev Kurgan day 2's (120.15, 30.53, 95.38) -> (119.40, 32.33, 96.38), all 12 of
         // the exe's presses rest 0.3-0.7 m higher, 0.6-1.6 m on).
         let top = |g: NodeId| {
-            self.own_top(l.to, g) || (self.height[g as usize] >= b.y - self.body.step && self.position(g).distance_xz(b) <= RETARGET_M)
+            g != l.from
+                && (self.own_top(l.to, g)
+                    || (self.height[g as usize] >= b.y - self.body.step && self.position(g).distance_xz(b) <= RETARGET_M))
         };
         Some(self.usable_press(world, s, l.from, l.to, l.press_way(a, b), &aims, &top, false))
     }
@@ -608,6 +614,7 @@ impl WalkGrid {
             }
         }
         wide.off = kept;
+        stats.finalized = self.finalize_off_links(wide);
         stats
     }
 
@@ -792,6 +799,7 @@ impl WalkGrid {
             }
         }
         wide.off = kept;
+        stats.finalized = self.finalize_off_links(wide);
         stats
     }
 }
@@ -948,5 +956,48 @@ mod tests {
         let (side, turn) = super::super::rim::AIMS[0];
         grid.off[i] = OffLink { press: slow, share: Share::of_mask(Mask::of_bits(1).unwrap()), aim: Aim::new(side, turn).expect("an aim"), walk: None, ..l };
         assert!(grid.off_links_problem().is_some(), "an aimed slow press passed the build's check");
+    }
+
+    #[test]
+    fn finalize_off_links_drops_self_loops_sorts_dedups_and_caps_incoming() {
+        let tris = [
+            Triangle { v: [Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0)], walker: WalkerBehaviour::Walk },
+            Triangle { v: [Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0), Vec3::new(0.0, 0.0, 10.0)], walker: WalkerBehaviour::Walk },
+        ];
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 10.0], 0.25, Body::default());
+        assert!(grid.len() > gap::GAP_LINKS_IN_MAX + 5);
+        let target: NodeId = 0;
+        let mk = |from: NodeId, to: NodeId, share: Share| OffLink {
+            from,
+            to,
+            kind: LinkKind::GapJump,
+            press: Takeoff::Press(gap::PressLead::from_metres(0.4)),
+            share,
+            walk: None,
+            aim: Aim::STRAIGHT,
+            way: None,
+        };
+        let mut wide = super::super::Wide::new(grid.len());
+        // Out of order + self-loop + duplicate pair + 36 incoming onto target (> GAP_LINKS_IN_MAX = 32).
+        wide.off.push(mk(target, target, Share::landed(3)));
+        wide.off.push(mk(5, target, Share::UNFLOWN));
+        wide.off.push(mk(5, target, Share::landed(4)));
+        for from in (1..=(gap::GAP_LINKS_IN_MAX as NodeId + 4)).rev() {
+            if from != 5 {
+                wide.off.push(mk(from, target, Share::landed(2)));
+            }
+        }
+        let fin = grid.finalize_off_links(&mut wide);
+        assert_eq!(fin.reordered, 1);
+        assert_eq!(fin.self_loops, 1);
+        assert_eq!(fin.duplicates, 1);
+        assert_eq!(fin.in_cap_trimmed, 4);
+        assert_eq!(wide.off.len(), gap::GAP_LINKS_IN_MAX);
+        assert!(wide.off.iter().all(|l| l.from != l.to));
+        assert!(wide.off.windows(2).all(|w| (w[0].from, w[0].to) < (w[1].from, w[1].to)));
+        // Flown duplicate was kept over UNFLOWN when both were for (5, target).
+        if let Some(l5) = wide.off.iter().find(|l| l.from == 5 && l.to == target) {
+            assert_eq!(l5.share, Share::landed(4));
+        }
     }
 }

@@ -446,8 +446,8 @@ fn link_judged(grid: &WalkGrid, a: NodeId, b: NodeId, kind: LinkKind, reach: Rea
         }
         LinkKind::Walk => match grid.riser(a, b) {
             None => Ok((None, false)),
-            Some(Riser::Pressed { press: Takeoff::Sprint(_) | Takeoff::SprintHeld(_), .. })
-                if matches!(reach.sprint, SprintReach::Cannot { .. }) =>
+            Some(Riser::Pressed { press, .. })
+                if matches!(reach.sprint, SprintReach::Cannot { .. }) && press.sprint_run_m().is_some() =>
             {
                 Err(WayFail::NoWalkingPress)
             }
@@ -756,5 +756,22 @@ mod tests {
         // One 3.5 m up is past every eye's use ray (2.04 m over the standing eye less the inner ball, 1.92 > 1.80): NoTakeStand.
         let rows = Contract::rows_for(&w, &stands, &INPUTS, Vec3::new(4.0, 3.5, 0.0));
         assert!(rows.iter().all(|r| r.verdict == Verdict::NoTakeStand && r.take.is_none()), "{rows:?}");
+    }
+
+    #[test]
+    fn climb_takeoff_is_rejected_for_non_sprinting_carrier() {
+        let link = crate::grid::OffLink {
+            from: 0,
+            to: 1,
+            kind: LinkKind::GapJump,
+            press: Takeoff::Climb,
+            share: crate::grid::Share::landed(4),
+            walk: None,
+            aim: Aim::STRAIGHT,
+            way: None,
+        };
+        assert!(played(&link, Reach::no_sprint(None)).is_none(), "Takeoff::Climb requires sprint");
+        assert!(played(&link, Reach::FULL).is_some());
+        assert!(Takeoff::Climb.sprint_run_m().is_some());
     }
 }

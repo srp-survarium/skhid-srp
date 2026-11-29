@@ -181,6 +181,11 @@ pub(super) fn world(
                 "  grid cache: drop landings judged {} re-pressed {} moved {} cut {}",
                 drops.judged, drops.re_pressed, drops.moved, drops.cut
             );
+            let fin = stats.off_finalized;
+            eprintln!(
+                "  grid cache: off-links finalized: reordered {} self_loops {} duplicates {} in_cap_trimmed {}",
+                fin.reordered, fin.self_loops, fin.duplicates, fin.in_cap_trimmed
+            );
             // [landing walk-on] What only the walk-on lands: exits, drop landings, narrow jumps.
             eprintln!(
                 "  grid cache: walk-on exits {} drop landings {} narrow jumps {}",
