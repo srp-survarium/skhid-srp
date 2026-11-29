@@ -270,6 +270,14 @@ impl Riser {
         }
     }
 
+    /// Whether the riser's press and share match what [`Self::from_bytes`] accepts on read.
+    pub(super) fn riser_round_trips(self) -> bool {
+        match self {
+            Riser::NoPress => true,
+            Riser::Pressed { press, share } => Self::flies(press) && share.flown().is_some(),
+        }
+    }
+
     /// Whether `press` is one [`WalkGrid::fly_risers`] flies: a walking or a sprint press at a lead of [`gap_leads`]
     /// ([`gap::GAP_PRESS_MIN_M`] to [`gap::GAP_PRESS_MAX_M`], straight: a riser has no aimed sweep, so not
     /// [`PressLead::is_valid`]'s floor, which is an aimed rim press's), a slow press, or a sprint climb ([`presses`]). Never a
