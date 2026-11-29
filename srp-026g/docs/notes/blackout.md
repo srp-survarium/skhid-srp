@@ -144,7 +144,7 @@ distinguish teams… this is the new battery mode". The owner's changes of 2026-
   `scripts/content-edit/blackout-mode-1.json`). The client loads one as the battery map it
   copies (the same rules and project). The maps that came later take theirs by the same rule in
   their own lists: School and Tarakanovsky Fort v0.21 9 and 10 (`v021d-school-fort-modes-1`),
-  School (v0.69) 547 and Cologne (v0.69) 549 (`v069d-school-cologne-modes-1`, after every list:
+  School (v0.69) 547, Cologne (v0.69) 549 and Vostok Radar Station (v0.69) 551 (`v069d-school-cologne-modes-1`, after every list:
   its rows `add_entry` after the dictionary's last, so no other list's row count moves).
 - **One mode a map (srp):** `maps::GameMode` is read from the config once
   (`GameMode::of_config`: the rules of `mode.mode` or a variant of srp's, `maps::VARIANTS`; an

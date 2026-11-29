@@ -17,7 +17,9 @@ the same 0.69d rules as Rudnya (v0.69) @4 (`rudnya-069d.md`), with no per-map tu
   the twelve languages. The lobby draws level 28 with native Vostok's pictures
   (`MapRenders.tsv`, `LIKE 28 Level3`) and its loading screen (2); the HUD draws native Vostok's
   minimap (the same layout). The loading theme is level_03's (`music-1`).
-- Not yet in Blackout or Free for All. Freeze Tag (map 452) and Artifact Hunt (352, level 03's
+- Blackout (551, `blackout/v069d_level_03_day_2.options`) and Free for All (552, its own project
+  `v069d_level_03/day_8` at 73 of native Vostok's 75 Free for All spawns; `ffa.md`, "Maps") since
+  `v069d-school-cologne-modes-1`. Freeze Tag (map 452) and Artifact Hunt (352, level 03's
   points and bases; the copy drops team2 respawn_point(147), which a box stands on) came with
   School (v0.69)'s (451, 351) in one run of `scripts/mode-maps/make.py` (pack
   `artefact-hunt-maps@4`).

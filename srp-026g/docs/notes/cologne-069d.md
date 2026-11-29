@@ -46,8 +46,10 @@ tuning.
   the other's.
 - Blackout (549, `blackout/v069d_level_08_day_2.options`) and Free for All (550, its own project
   `v069d_level_08/day_8` at native Cologne's 46 Free for All spawns) since `v069d-school-cologne-modes-1`
-  (`ffa.md`, "Maps"). Not yet in Freeze Tag or Artifact Hunt (one `scripts/mode-maps/make.py` run for
-  the v0.69 maps), not in `water-steps` (wading in the river), no bots' `.mapdata`.
+  (`ffa.md`, "Maps"). Freeze Tag (453) and Artifact Hunt (353: level 08's 7 spawn points and two
+  bases, every one fitting where it stands; no respawn point under a box) since one run of
+  `scripts/mode-maps/make.py` (pack `artefact-hunt-maps@5`), as School's and Vostok's. Not in
+  `water-steps` (wading in the river), no bots' `.mapdata`.
 
 ## What 0.69d changed against 0.26g's Cologne
 
