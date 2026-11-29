@@ -15,6 +15,19 @@ struct LookTrack {
     outcomes: crate::v026g::bots::traps::LookOutcomes,
 }
 
+/// [F5] The bots' decision trace in the events folder (`SRP_BENCH_TRACE` with `SRP_BENCH_EVENTS=<dir>`): one
+/// `bots_<id>.jsonl` a world, the id the level, mode, team size and seed, nothing cut. Tracing decides nothing (its lines and
+/// their own memos only); without it, no trace, as before.
+fn bench_trace(level: u8, mode: u8, per_team: usize, seed: u32) -> Trace {
+    match bench_settings().var_os("SRP_BENCH_EVENTS").filter(|_| bench_settings().flag("SRP_BENCH_TRACE")) {
+        Some(dir) => {
+            let id = u32::from(level) << 24 | u32::from(mode) << 16 | (per_team as u32 & 0xFF) << 8 | (seed & 0xFF);
+            Trace::open(std::path::Path::new(&dir), id, 0, u64::MAX)
+        }
+        None => Trace::none(0),
+    }
+}
+
 impl BenchEvents {
     pub(crate) fn open(level: u8, mode: u8, per_team: usize) -> Self {
         // Another match's last spot-memory changes on this thread are not this one's.
@@ -1154,7 +1167,7 @@ pub(crate) fn real_bot_cost() {
                 &driven,
                 roles,
                 tunings,
-                Trace::none(0),
+                bench_trace(level, mode.number(), per_team, seed),
             );
             // Every bot of one tier (`SRP_BENCH_TIER=4-5|9-10|13-15`): its
             // kits and its skill.
