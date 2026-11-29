@@ -109,9 +109,32 @@ operands, the 0.25 of the specular taken after the SSAO factor). The tiers compi
   probe; out: `w / 4` subtracted from rt 32 (R8G8B8A8_UNORM, W up to 4 in 1/255 x 4 steps, 0.69d's
   own encoding).
 - damp: `W = 4 (1 - rt32)` (never below the probe's own w), out alpha `(1 - min(W, 1))^(w/W)`.
-- light: the stock program's diffuse and specular outputs times `w / max(W, 1)`; nothing else
-  changes: the normal's decode, the diffuse by the normal, the specular by the reflection vector,
-  the BRDF, SSAO and the blend_to cubes are the stock program's instructions.
+- light: the stock program's diffuse and the probe's reflection as 0.69d draws it, both times
+  `w / max(W, 1)` (three-maps-021-lighting@24; until @23 the stock program's specular). The
+  normal's decode, the diffuse, SSAO and the blend_to cubes are the stock program's instructions.
+
+**The reflection (@24).** The cubes are 0.69d's own chains (the converter re-encodes every mip),
+but the stock program picks their mip as 0.26 does, `r sqrt(N.V) (n - 1)` of its roughness `r`:
+a rough floor seen at a grazing angle (N.V 0.1, the floor 8 m ahead) took mip 1.9 of 6, a mirror
+of the room's windows and doors, where 0.69d takes 5.9 at every angle (School's dark rooms "too
+glossy", Cologne's lab table, the owner 2026-11-29). 0.69d's `environment_probe.ps` (its box,
+parallax-corrected permutations; 133 of School's 135 local boxes, 62 of Cologne's 63, are such):
+
+- `rho = 1 - smoothness`; the chain's mip `k` is convolved at `rho_k = (2^(0.85 k) - 1) /
+  (2^(0.85 (M - 1)) - 1)`, `M` its mip count (the exe fills `m_material_parameters_3` with the
+  inverse's constants, 0x2004445c4: `1 / (1 - 2^(0.85 (M - 1)))`, `2^(0.85 (M + 1)) / (2^(0.85 M)
+  - 2^0.85)`, `M`), so `mip = log2(rho (2^(0.85 (M - 1)) - 1) + 1) / 0.85`, whatever the angle;
+- the direction: `N + (1 - rho^2)(sqrt(1 - rho^2) + rho^2)(R - N)`, then the point where it leaves
+  the probe's box, seen from the probe's centre;
+- Fresnel `F0 A + B`, A (alpha) and B (green) of `textures/engine/dfg_1` (128 x 128) looked up at
+  `(rho, N.V)`. The texture is a split-sum table with N.V across and roughness down; 0.69d reads
+  it the other way round, and the program draws what 0.69d draws (`dfg069.h`, 17 x 17 points).
+
+The G-buffer holds 0.26's roughness `r`; its GGX alpha `0.5 r^6 + 0.1 r` is 0.69d's `rho^2`, the
+alpha the converter gave every 0.69d material its gloss by (resource-porter
+`docs/survarium-069d-to-026.md`, "Gloss"). 0.26's own models in a 0.69d scene (weapons, hands)
+take the same rule. Global probes and the untiered ones (layer 2, a local one with a falloff power
+other than 1) keep the stock program.
 
 Specular follows the same tier rule as the diffuse (INFERRED: 0.69d's local tier composes the SH
 light; its reflections' composition was not read).
