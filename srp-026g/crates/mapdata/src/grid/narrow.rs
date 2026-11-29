@@ -88,8 +88,10 @@ pub struct NarrowStats {
     pub retargeted: usize,
     /// … or kept as it was: a usable press rests on another floor near it, but the link was flown along its own line …
     pub kept_off_top: usize,
-    /// … and cut: no press lands there with the window.
+    /// … and cut: no press lands there with the window …
     pub cut: usize,
+    /// … or, with the cut off ([`super::Body::jump_window_cut`]), kept as they are: not re-pressed onto their own top.
+    pub left: usize,
     /// [landing walk-on] The re-pressed, retargeted or kept links whose usable press lands only with the walk-on.
     pub walked_on: usize,
     /// The cut links (take-off, landing, the stored press and its mask bits), for the build's log.
@@ -244,10 +246,13 @@ impl WalkGrid {
     /// scorer keeps the most robust press by its count, which need not be a usable one: where the best of all presses is not, each
     /// press is scored alone.
     ///
-    /// [landing walk-on] Where no let-go flight of any press lands ([`Pressed::NoPress`]) and the body walks on
+    /// [landing walk-on] Where no let-go press is usable ([`Pressed::NoPress`], or [`Pressed::Narrow`]: a knife edge the motor's
+    /// forecast finds no run of landing steps on, its `Choice::NoLanding`) and the body walks on
     /// ([`super::Body::landing_walk_on`]), the presses are flown again with the walk-on ([`jump::Ground::WalkOn`]) toward each
     /// way on from the landing ([`Self::walk_on_keys`]), the first usable one kept: the motor's second pass (#2880), so a link
-    /// its walk-on lands is taught, not cut.
+    /// its walk-on lands is taught, not cut. With none, the let-go verdict stands. Vector Laboratory's 1.57 m ledge
+    /// (-57.74, 17.80, -4.04) -> (-58.24, 19.37, -4.04): its let-go presses land on knife edges only; in the exe the slow press
+    /// of 2 steps 0.9 m out lands and stays with the forward key held on (nav-pocket `exe-sample-v1`).
     #[allow(clippy::too_many_arguments)]
     fn usable_press(
         &self,
@@ -261,18 +266,15 @@ impl WalkGrid {
         drop: bool,
     ) -> Pressed {
         let let_go = self.usable_press_by(world, s, a, b, way, aims, onto, drop, self.fall_ground());
-        if let_go != Pressed::NoPress || !self.body.landing_walk_on {
+        if matches!(let_go, Pressed::Usable(_)) || !self.body.landing_walk_on {
             return let_go;
         }
-        let mut found = Pressed::NoPress;
         for keys in self.walk_on_keys(b, way, onto) {
-            match self.usable_press_by(world, s, a, b, way, aims, onto, drop, jump::Ground::WalkOn { keys }) {
-                Pressed::Usable(p) => return Pressed::Usable(PressFound { walk_on: Some(keys), ..p }),
-                Pressed::Narrow => found = Pressed::Narrow,
-                Pressed::NoPress => {}
+            if let Pressed::Usable(p) = self.usable_press_by(world, s, a, b, way, aims, onto, drop, jump::Ground::WalkOn { keys }) {
+                return Pressed::Usable(PressFound { walk_on: Some(keys), ..p });
             }
         }
-        found
+        let_go
     }
 
     /// [landing walk-on] The move keys of the walk-on from the landing `b` of a press along `way`, nearest first: forward, the
@@ -669,8 +671,10 @@ impl WalkGrid {
         stats
     }
 
-    /// (b) The pass over `wide`'s off links ([`Self::judge_narrow`]): a narrow link given its usable press, or cut.
-    pub(super) fn cut_narrow_jumps(&self, wide: &mut Wide, world: &Collision, s: &Settings) -> NarrowStats {
+    /// (b) The pass over `wide`'s off links ([`Self::judge_narrow`]): a narrow link given its usable press, or cut. With `cut`
+    /// false ([`super::Body::jump_window_taught`] alone) a link is only re-pressed onto its own top, and every other is left as
+    /// it is (no retarget, no cut).
+    pub(super) fn cut_narrow_jumps(&self, wide: &mut Wide, world: &Collision, s: &Settings, cut: bool) -> NarrowStats {
         let verdicts = super::controlled::parallel(&wide.off, |l| self.judge_narrow(l, world, s));
         let mut stats = NarrowStats::default();
         let mut kept = Vec::with_capacity(wide.off.len());
@@ -683,6 +687,11 @@ impl WalkGrid {
                     stats.narrow += 1;
                     stats.re_pressed += 1;
                     kept.push(OffLink { press: p.press, share: p.share, aim: p.aim, walk: p.walk, ..*l });
+                }
+                Some(_) if !cut => {
+                    stats.narrow += 1;
+                    stats.left += 1;
+                    kept.push(*l);
                 }
                 Some(Pressed::Usable(p)) if l.way.is_some() => {
                     stats.walked_on += usize::from(p.walk_on.is_some());

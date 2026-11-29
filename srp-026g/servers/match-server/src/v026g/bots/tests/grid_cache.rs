@@ -156,7 +156,7 @@ pub(super) fn world(
             // flights shut and each link cut.
             let (exits, narrow) = (&stats.exits, &stats.narrow);
             eprintln!(
-                "  grid cache: exits flown {} no press {} narrow {} pockets shut by the flights {} ({} floors); narrow jumps {} re-pressed {} retargeted {} kept {} cut {}",
+                "  grid cache: exits flown {} no press {} narrow {} pockets shut by the flights {} ({} floors); narrow jumps {} re-pressed {} retargeted {} kept {} cut {} left {}",
                 exits.flown,
                 exits.no_press,
                 exits.narrow,
@@ -166,7 +166,8 @@ pub(super) fn world(
                 narrow.re_pressed,
                 narrow.retargeted,
                 narrow.kept_off_top,
-                narrow.cut
+                narrow.cut,
+                narrow.left
             );
             eprintln!("  grid cache: pockets shut with no exit to fly {} ({} floors)", exits.shut_unflown, exits.shut_unflown_floors);
             for at in &exits.shut_unflown_at {

@@ -364,6 +364,9 @@ pub const DROP_LANDINGS_FLOWN_ALGO: u32 = 0x5c0d_0101;
 /// [landing walk-on] The same for the links' presses flown again with the walk-on where no let-go flight lands
 /// ([`Body::landing_walk_on`]), in [`grid_key_with_links`] only for a body that asks for it. A value of its own.
 pub const LANDING_WALK_ON_ALGO: u32 = 0x5c0e_0101;
+/// [nav-pocket (b)] The same for the narrow jump links re-pressed onto their own top with the cut off
+/// ([`Body::jump_window_taught`]), in [`grid_key_with_links`] only for a body that asks for it. A value of its own.
+pub const JUMP_WINDOW_TAUGHT_ALGO: u32 = 0x5c0f_0101;
 /// The same for the exact erosion pass ([`Erosion::Exact`], `grid::exact`), in [`grid_key_with_links`] only for a body
 /// that asks for it: the grids of the cells' erosion key, build and write as before. 2: floors keep a quarter cell of
 /// slack (the nearer-than-the-radius-less-a-quarter rule; 1 was the full radius). 3: the capsule's round top (a wall above the
@@ -840,6 +843,10 @@ pub fn grid_key_with_links(
     // And the down-gap links landed where their press comes down.
     if body.drop_landings_flown {
         digest.u32(DROP_LANDINGS_FLOWN_ALGO);
+    }
+    // And the narrow jump links taught with the cut off.
+    if body.jump_window_taught {
+        digest.u32(JUMP_WINDOW_TAUGHT_ALGO);
     }
     // And the walk-on pass of the links' presses.
     if body.landing_walk_on {

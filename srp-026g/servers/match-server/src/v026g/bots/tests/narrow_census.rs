@@ -309,7 +309,7 @@ fn narrow_census() {
             let what = match v {
                 Some(mapdata::grid::narrow::Pressed::Usable(p)) => {
                     let onto = if grid.own_top(l.to, p.to) { "its top".to_owned() } else { format!("{:?}", grid.position(p.to)) };
-                    format!("re-pressed {:?} mask {:#06x} onto {onto}", p.press, p.share.mask().map_or(0, |m| m.bits()))
+                    format!("re-pressed {:?} mask {:#06x} onto {onto} walk-on {:?}", p.press, p.share.mask().map_or(0, |m| m.bits()), p.walk_on)
                 }
                 Some(mapdata::grid::narrow::Pressed::Narrow) => "cut (narrow)".to_owned(),
                 _ => "cut (no press)".to_owned(),

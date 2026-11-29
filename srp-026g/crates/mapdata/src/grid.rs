@@ -456,6 +456,11 @@ pub struct Body {
     /// the exe, 5 cm either way none; the bots spent 28 tries on its six links and pressed none). A build input: in the key when
     /// set.
     pub jump_window_cut: bool,
+    /// [nav-pocket (b)] [landing walk-on] Whether a narrow jump link ([`Self::jump_window_cut`]'s) is given the best usable press
+    /// onto its own top where one is found (with [`Self::landing_walk_on`], one its walk-on lands), though the cut is off: the
+    /// teaching half of (b), every other narrow link left as it is. Vector Laboratory's 1.57 m ledge, whose let-go presses land
+    /// only on knife edges. A build input: in the key when set.
+    pub jump_window_taught: bool,
     /// [window leads] Whether each flown jump link's lead window is kept to the leads that land: the leads between its press and
     /// each landing lead neighbour flown every [`narrow::WINDOW_SCAN_M`], a neighbour cleared from the mask at the first that does
     /// not land ([`WalkGrid::trim_window`]). Off: a neighbour 0.1 m out that lands makes the window reach it (level_03's twins:
@@ -570,6 +575,7 @@ impl Body {
             walk_gait: false,
             exits_flown: false,
             jump_window_cut: false,
+            jump_window_taught: false,
             window_leads_flown: false,
             drop_landings_flown: false,
             landing_walk_on: false,
@@ -696,6 +702,7 @@ impl Default for Body {
             walk_gait: false,
             exits_flown: false,
             jump_window_cut: false,
+            jump_window_taught: false,
             window_leads_flown: false,
             drop_landings_flown: false,
             landing_walk_on: false,
@@ -2244,8 +2251,8 @@ impl WalkGrid {
         }
         clock.lap("window leads");
         // [nav-pocket (b)] The jump links whose press lands at its exact point only, flown again: taught a usable press, or cut.
-        if let Some(world) = world.filter(|_| gaps && body.jump_window_cut && !wide.off.is_empty()) {
-            stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s);
+        if let Some(world) = world.filter(|_| gaps && (body.jump_window_cut || body.jump_window_taught) && !wide.off.is_empty()) {
+            stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s, body.jump_window_cut);
         }
         clock.lap("narrow jumps");
         stats.floors_after_erosion = grid.len();
