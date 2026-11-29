@@ -1275,13 +1275,20 @@ vostok::render::scene	in_flight	0x1CA164	u32	the vector of streamed textures not
 vostok::render::scene	in_flight_end	0x1CA168	u32	its end
 vostok::render::scene	loaded	0x210170	u32	the vector of textures whose mips are loaded (124h bytes each), its begin; compared with its end only: process_ready_streaming_textures (0x154A00) makes a few a frame and, while one waits, process_streaming launches no streaming work that frame (0x154120)
 vostok::render::scene	loaded_end	0x210174	u32	its end
+vostok::render::scene	record_pool_free	0x138	ptr<vostok::render::streaming_texture_instance>	the streaming records' pool's free list, each free record's +0 the next (free_next): process_pending_remove_texture_instances pushes a removed record (0x155AA6..0x155AB3), gather_streamable_textures' allocation takes one (0x156F40)
+vostok::render::scene	record_pool_used	0x13C	u32	the pool's records in use: gather +1 (0x1551C1), the removal -1 (0x155AB9)
+vostok::render::scene	removals	0x2AA194	ptr<vostok::render::removal>	the owners whose records are to go, begin (remove_streamable_texture_instance pushes one, 0x155CE3, and runs process_pending_remove_texture_instances at once; it empties the vector, 0x155BC8)
+vostok::render::scene	removals_end	0x2AA198	ptr<vostok::render::removal>	their end
+vostok::render::removal	owner	0x0	u32	the owner (a proxy's +4) whose records go
+vostok::render::removal	size	0x4	size	one owner
 vostok::render::image	console_flags	0x1F1D9C8	obj<vostok::render::console_flags>	four bytes of console variables' values (one byte each, 0 off, else on), as a dword for the image's alignment
 vostok::render::console_flags	detailed_statistics	0x1	u8	r_show_detailed_statistics's value, 0x1F1D9C9 (its cc_bool at 0xA9D2A0, made by 0x851720), set by the console on the main thread: while it is set game::tick has the render statistics drawn (0x1ECCED: scene_renderer::draw_render_statistics 0x25C50, engine::world::draw_render_statistics 0x118F00, statistics' render 0x15C2E0); nothing else reads the statistics
 vostok::render::streamable_texture	instances	0x110	ptr<vostok::render::streaming_texture_instance>	the first of the list of what is drawn with the texture, 0 for none (0x155996)
 vostok::render::streamable_texture	size	0x148	size	one streamable texture: the vector steps 148h (0x1559EE)
 vostok::render::streaming_texture_instance	proxy	0x0	ptr<vostok::render::texture_instance_proxy>	the drawn object's proxy (0x1559A0; never 0 there)
 vostok::render::streaming_texture_instance	next	0x4	ptr<vostok::render::streaming_texture_instance>	the list's next, 0 at its end (0x1559E7)
-vostok::render::streaming_texture_instance	owner	0x8	u32	the proxy's owner (its +4), copied each frame (0x1559DD)
+vostok::render::streaming_texture_instance	free_next	0x0	ptr<vostok::render::streaming_texture_instance>	a free record's next free one, in its proxy's place (the pool's free list, scene +138h)
+vostok::render::streaming_texture_instance	owner	0x8	u32	the proxy's owner (its +4), copied by the record's constructor (0x153D9C) and each update (0x1559DD); a proxy's +4 is written only by its constructor (0x15591C, 0x154F65, 0x155385), so the copy is always its proxy's
 vostok::render::streaming_texture_instance	sphere	0xC	f32	the proxy's bound sphere, 4 f32: centre x, y, z, radius (0x1559B3 / 0x1559BD; the async worker's update_wanted_mips reads it, 0x1C220F)
 vostok::render::streaming_texture_instance	last_render_time	0x1C	f32	the proxy's last_render_time (0x1559C9; update_wanted_mips 0x1C21E3)
 vostok::render::streaming_texture_instance	texel_factor	0x20	f32	the proxy's texel_factor (0x1559D5; update_wanted_mips 0x1C2231)
