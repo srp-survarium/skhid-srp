@@ -66,11 +66,14 @@ pub struct PressFound {
     pub share: gap::Share,
     pub aim: Aim,
     pub walk: Option<(gap::PressLead, gap::Share)>,
+    /// [landing walk-on] The move keys of the walk-on its flights were flown with ([`jump::Ground::WalkOn`]), where no let-go
+    /// flight landed; None for a let-go press.
+    pub walk_on: Option<u32>,
 }
 
 impl PressFound {
     fn of(m: &Made) -> Self {
-        Self { to: m.to, press: m.press, share: m.share, aim: m.aim, walk: m.walk }
+        Self { to: m.to, press: m.press, share: m.share, aim: m.aim, walk: m.walk, walk_on: None }
     }
 }
 
@@ -85,8 +88,12 @@ pub struct NarrowStats {
     pub retargeted: usize,
     /// … or kept as it was: a usable press rests on another floor near it, but the link was flown along its own line …
     pub kept_off_top: usize,
-    /// … and cut: no press lands there with the window.
+    /// … and cut: no press lands there with the window …
     pub cut: usize,
+    /// … or, with the cut off ([`super::Body::jump_window_cut`]), kept as they are: not re-pressed onto their own top.
+    pub left: usize,
+    /// [landing walk-on] The re-pressed, retargeted or kept links whose usable press lands only with the walk-on.
+    pub walked_on: usize,
     /// The cut links (take-off, landing, the stored press and its mask bits), for the build's log.
     pub cut_links: Vec<(Vec3, Vec3, Takeoff, u16)>,
 }
@@ -95,6 +102,66 @@ pub struct NarrowStats {
 /// presses onto a slope's foot rest up it ([`WalkGrid::judge_narrow`]). A bound of the search; the press's share counts its
 /// neighbours on the floor it rests on ([`WalkGrid::own_top`]).
 pub const RETARGET_M: f32 = 2.0;
+
+/// [drop landings] How far across a body at rest on the ground over no grid floor may be from the floor it rests on, m
+/// ([`WalkGrid::drop_rest`]): two of the grid's 0.25 m cells.
+pub const DROP_REST_ACROSS_M: f32 = 0.5;
+
+/// [landing walk-on] How far the floor must run on from a landing for its walk-on that way, m ([`WalkGrid::walk_on_keys`]).
+pub const WALK_ON_FLOOR_M: f32 = 1.0;
+
+/// [window leads] The step the leads between a press and its landing lead neighbours are flown at, m ([`WalkGrid::trim_window`]):
+/// the exe misses a stored window's lead 2 cm inside its end (level_03's twin at 0.18 of 0.00..0.20, owner-14 2026-11-29).
+pub const WINDOW_SCAN_M: f32 = 0.02;
+
+/// The leads strictly between `from` and `to` (m of extra lead, either sign) every [`WINDOW_SCAN_M`].
+fn scan_leads(from: f32, to: f32) -> impl Iterator<Item = f32> {
+    let n = ((to - from).abs() / WINDOW_SCAN_M).round() as i32;
+    let step = (to - from).signum() * WINDOW_SCAN_M;
+    (1..n).map(move |k| from + step * k as f32)
+}
+
+/// [drop landings] What a down-gap link's own press does when it does not rest on its landing ([`WalkGrid::judge_drop`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DropVerdict {
+    /// A usable press onto its own landing.
+    RePressed(PressFound),
+    /// The link moved onto the floor its press comes down on (pressed on the line to it).
+    Moved(OffLink),
+    /// No press lands it, and its press comes down where no link may go: the floor it rests on, if any.
+    Cut { rest: Option<Vec3> },
+}
+
+/// What the drop pass did ([`super::BuildStats::drops`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DropStats {
+    /// Pressed, flown down-gap links …
+    pub judged: usize,
+    /// … of them taught a usable press onto their own landing …
+    pub re_pressed: usize,
+    /// … moved onto the floor their press comes down on …
+    pub moved: usize,
+    /// … or cut.
+    pub cut: usize,
+    /// [landing walk-on] The re-pressed links whose press lands only with the walk-on (take-off, landing, the press, the keys),
+    /// for the build's log.
+    pub walked_on_links: Vec<(Vec3, Vec3, Takeoff, u32)>,
+    /// The moved links (take-off, the old landing, the new one, the press), for the build's log.
+    pub moved_links: Vec<(Vec3, Vec3, Vec3, Takeoff)>,
+    /// The cut links (take-off, landing, where the press rests if on a floor, the press), for the build's log.
+    pub cut_links: Vec<(Vec3, Vec3, Option<Vec3>, Takeoff)>,
+}
+
+/// What the window pass did ([`super::BuildStats::windows`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WindowStats {
+    /// Flown jump presses whose own flight lands …
+    pub judged: usize,
+    /// … of them with a lead window trimmed: a lead between the press and a landing neighbour does not land.
+    pub trimmed: usize,
+    /// The trimmed links (take-off, landing, press, the mask's bits before and after), for the build's log.
+    pub trimmed_links: Vec<(Vec3, Vec3, Takeoff, u16, u16)>,
+}
 
 /// What the pocket exits' pass did ([`super::BuildStats::exits`]).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -107,12 +174,21 @@ pub struct ExitStats {
     pub no_press: usize,
     /// … or with landing presses, none usable …
     pub narrow: usize,
+    /// [landing walk-on] … exits that count only with the walk-on (take-off, landing, the keys) …
+    pub walked_on: Vec<(Vec3, Vec3, u32)>,
     /// … pockets shut by the flights: an exit got past the walls, but none flew …
     pub shut_by_flights: usize,
     /// … and their floors.
     pub shut_floors: usize,
     /// Each pocket shut by the flights: a floor of it, and its exits that got past the walls (take-off, landing, the verdict).
     pub shut: Vec<ShutPocket>,
+    /// Pockets shut with no exit to fly (none found, or every one refused by the walls), and their floors: Mamayev Kurgan day 2's
+    /// (93.15, 32.34, 144.38) once its jump no press lands is no longer kept as its way back (round 8db71202e: NO_EXIT, not
+    /// among the pockets shut by the flights).
+    pub shut_unflown: usize,
+    pub shut_unflown_floors: usize,
+    /// A floor of each, for the build's log.
+    pub shut_unflown_at: Vec<Vec3>,
 }
 
 /// A pocket the flights shut ([`ExitStats::shut`]): a floor of it, and its exits that got past the walls (take-off, landing, the
@@ -143,6 +219,53 @@ pub fn all_presses() -> Vec<(Kind, Vec<f32>)> {
 }
 
 impl WalkGrid {
+    /// [drop landings] The floor a flight's `steps` come to rest on down a gap, when it is one `onto` takes: its last two steps on
+    /// the ground, the last over such a floor. A press down a gap first comes down on the edge it leaves and walks off it, which the
+    /// rim jumps' rule ([`Self::narrow_rest`]: the first step down is the landing, and the body stays) reads as no landing.
+    ///
+    /// A body on the ground over no grid floor (on a slope, past the body's radius from the floors there) rests on the nearest
+    /// floor within [`DROP_REST_ACROSS_M`] across whose height band it is in ([`super::rim::LAND_HEIGHT_M`], as
+    /// [`Self::floor_under`]): level_07 day 2's (10.01, 20.32, -24.79) -> (12.51, 19.46, -27.79), a sprint variant at rest on
+    /// the slope at (12.78, 19.20, -27.78), 0.03 m over the floor (12.51, 19.23, -28.04) 0.38 m across; the exe lands both legs
+    /// there and stays (rig_real_v3, nav-pocket exe sample of census v9). A body under every floor near it is not on one:
+    /// level_06's (40.15, 38.26, 125.38) -> (42.15, 33.36, 125.62) comes to rest at 32.64, 0.72 m under its landing, as the exe's.
+    fn drop_rest(&self, steps: &[FlightStep], onto: &impl Fn(NodeId) -> bool) -> Option<NodeId> {
+        let [.., before, last] = steps else { return None };
+        if !(before.on_ground && last.on_ground) {
+            return None;
+        }
+        self.floor_under(last.feet).or_else(|| self.floor_near(last.feet)).filter(|&g| onto(g))
+    }
+
+    /// [drop landings] The floor nearest `feet` across within [`DROP_REST_ACROSS_M`] whose height band holds them
+    /// ([`Self::stand_gap`] within [`super::rim::LAND_HEIGHT_M`]); the first found on a tie.
+    fn floor_near(&self, feet: Vec3) -> Option<NodeId> {
+        let i = ((feet.x - self.x0) / self.cell).floor() as i32;
+        let k = ((feet.z - self.z0) / self.cell).floor() as i32;
+        let reach = (DROP_REST_ACROSS_M / self.cell).ceil() as i32;
+        let mut best: Option<(NodeId, f32)> = None;
+        for dk in -reach..=reach {
+            for di in -reach..=reach {
+                let Some(c) = self.cell_index(i + di, k + dk) else { continue };
+                for g in self.start[c]..self.start[c + 1] {
+                    let across = self.position(g).distance_xz(feet);
+                    if across <= DROP_REST_ACROSS_M
+                        && self.stand_gap(g, feet.y) <= super::rim::LAND_HEIGHT_M
+                        && best.is_none_or(|(_, b)| across < b)
+                    {
+                        best = Some((g, across));
+                    }
+                }
+            }
+        }
+        best.map(|(g, _)| g)
+    }
+
+    /// The rest rule of a link of `kind`: [`Self::drop_rest`] down a gap, else [`Self::narrow_rest`].
+    fn rest_by(&self, drop: bool, steps: &[FlightStep], onto: &impl Fn(NodeId) -> bool) -> Option<NodeId> {
+        if drop { self.drop_rest(steps, onto) } else { self.narrow_rest(steps, onto) }
+    }
+
     /// The floor a flight's `steps` come to rest on, when it is one `onto` takes: after a jump, the first step out of it on the
     /// ground over such a floor and the last step (the rest) over one (the rim jumps' landing rule); with no jump (a climb), the
     /// last two steps on the ground and the last over one.
@@ -160,10 +283,77 @@ impl WalkGrid {
     /// rest on floors `onto` takes ([`Self::narrow_rest`]); scored by the rim jumps' own scorer ([`Self::best_press_with`]). The
     /// scorer keeps the most robust press by its count, which need not be a usable one: where the best of all presses is not, each
     /// press is scored alone.
+    ///
+    /// [landing walk-on] Where no let-go press is usable ([`Pressed::NoPress`], or [`Pressed::Narrow`]: a knife edge the motor's
+    /// forecast finds no run of landing steps on, its `Choice::NoLanding`) and the body walks on
+    /// ([`super::Body::landing_walk_on`]), the presses are flown again with the walk-on ([`jump::Ground::WalkOn`]) toward each
+    /// way on from the landing ([`Self::walk_on_keys`]), the first usable one kept: the motor's second pass (#2880), so a link
+    /// its walk-on lands is taught, not cut. With none, the let-go verdict stands. Vector Laboratory's 1.57 m ledge
+    /// (-57.74, 17.80, -4.04) -> (-58.24, 19.37, -4.04): its let-go presses land on knife edges only; in the exe the slow press
+    /// of 2 steps 0.9 m out lands and stays with the forward key held on (nav-pocket `exe-sample-v1`).
     #[allow(clippy::too_many_arguments)]
-    fn usable_press(&self, world: &Collision, s: &Settings, a: NodeId, b: NodeId, way: (f32, f32), aims: &[Aim], onto: &impl Fn(NodeId) -> bool) -> Pressed {
+    fn usable_press(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        a: NodeId,
+        b: NodeId,
+        way: (f32, f32),
+        aims: &[Aim],
+        onto: &impl Fn(NodeId) -> bool,
+        drop: bool,
+    ) -> Pressed {
+        let let_go = self.usable_press_by(world, s, a, b, way, aims, onto, drop, self.fall_ground());
+        if matches!(let_go, Pressed::Usable(_)) || !self.body.landing_walk_on {
+            return let_go;
+        }
+        for keys in self.walk_on_keys(b, way, onto) {
+            if let Pressed::Usable(p) = self.usable_press_by(world, s, a, b, way, aims, onto, drop, jump::Ground::WalkOn { keys }) {
+                return Pressed::Usable(PressFound { walk_on: Some(keys), ..p });
+            }
+        }
+        let_go
+    }
+
+    /// [landing walk-on] The move keys of the walk-on from the landing `b` of a press along `way`, nearest first: forward, the
+    /// two diagonals, then left and right (the motor's eight-way `keys_toward`, none past 90 degrees off the press's way), each
+    /// only where the floor runs on that way from the landing for [`WALK_ON_FLOOR_M`] (a floor `onto` takes under each of its
+    /// quarter metres): the route's next leg on is walked, not jumped, and at least the motor's 0.3 m.
+    pub fn walk_on_keys(&self, b: NodeId, way: (f32, f32), onto: &impl Fn(NodeId) -> bool) -> Vec<u32> {
+        use crate::motion::keys::{FORWARD, LEFT, RIGHT};
+        use std::f32::consts::FRAC_PI_4;
+        let at = self.position(b);
+        let left = (-way.1, way.0);
+        let ways = [(FORWARD, 0.0), (FORWARD | LEFT, FRAC_PI_4), (FORWARD | RIGHT, -FRAC_PI_4), (LEFT, 2.0 * FRAC_PI_4), (RIGHT, -2.0 * FRAC_PI_4)];
+        ways.into_iter()
+            .filter(|&(_, angle): &(u32, f32)| {
+                let (c, sn) = (angle.cos(), angle.sin());
+                let dir = (way.0 * c + left.0 * sn, way.1 * c + left.1 * sn);
+                (1..=4).all(|k| {
+                    let d = WALK_ON_FLOOR_M * k as f32 / 4.0;
+                    self.floor_under(Vec3::new(at.x + dir.0 * d, at.y, at.z + dir.1 * d)).is_some_and(onto)
+                })
+            })
+            .map(|(keys, _)| keys)
+            .collect()
+    }
+
+    /// [`Self::usable_press`]'s one pass: its flights with `ground` after the landing.
+    #[allow(clippy::too_many_arguments)]
+    fn usable_press_by(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        a: NodeId,
+        b: NodeId,
+        way: (f32, f32),
+        aims: &[Aim],
+        onto: &impl Fn(NodeId) -> bool,
+        drop: bool,
+        ground: jump::Ground,
+    ) -> Pressed {
         let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
-        let lands = |st: &[FlightStep]| self.narrow_rest(st, onto);
+        let lands = |st: &[FlightStep]| self.rest_by(drop, st, onto);
         let presses = all_presses();
         let (mut landed, mut best) = (false, None::<Made>);
         let keep = |p: super::rim::RimPress, landed: &mut bool, best: &mut Option<Made>| {
@@ -175,13 +365,13 @@ impl WalkGrid {
             }
         };
         for &aim in aims {
-            keep(self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, self.fall_ground()), &mut landed, &mut best);
+            keep(self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground), &mut landed, &mut best);
         }
         if best.is_none() && landed {
             for &aim in aims {
                 for (kind, leads) in &presses {
                     for &lead in leads {
-                        let p = self.best_press_with(world, s, a, b, way, &[(*kind, vec![lead])], aim, lands, kits, self.fall_ground());
+                        let p = self.best_press_with(world, s, a, b, way, &[(*kind, vec![lead])], aim, lands, kits, ground);
                         keep(p, &mut landed, &mut best);
                     }
                 }
@@ -200,7 +390,7 @@ impl WalkGrid {
         let (p, q) = (self.position(exit.from), self.position(exit.to));
         let len = p.distance_xz(q).max(1e-4);
         let way = ((q.x - p.x) / len, (q.z - p.z) / len);
-        self.usable_press(world, s, exit.from, exit.to, way, &[Aim::STRAIGHT], &|g| self.returns(g))
+        self.usable_press(world, s, exit.from, exit.to, way, &[Aim::STRAIGHT], &|g| self.returns(g), false)
     }
 
     /// (a) The exits of `pocket` (all its floors looked at when it has more than [`super::POCKET_EXIT_FLOORS`]), surest first:
@@ -239,11 +429,20 @@ impl WalkGrid {
                 stats.no_press += usize::from(*pressed == Some(Pressed::NoPress));
                 stats.narrow += usize::from(*pressed == Some(Pressed::Narrow));
             }
+            for (exit, pressed) in &verdict.judged {
+                if let Some(Pressed::Usable(PressFound { walk_on: Some(keys), .. })) = pressed {
+                    stats.walked_on.push((self.position(exit.from), self.position(exit.to), *keys));
+                }
+            }
             if verdict.open {
                 continue;
             }
             shut.insert(p);
-            if !verdict.judged.is_empty() {
+            if verdict.judged.is_empty() {
+                stats.shut_unflown += 1;
+                stats.shut_unflown_floors += n;
+                stats.shut_unflown_at.push(self.position(p));
+            } else {
                 stats.shut_by_flights += 1;
                 stats.shut_floors += n;
                 let exits = verdict.judged.iter().map(|(e, pressed)| (self.position(e.from), self.position(e.to), pressed.unwrap_or_default())).collect();
@@ -257,6 +456,13 @@ impl WalkGrid {
     /// flown. Changes nothing.
     pub fn exit_census(&self, world: &Collision, s: &Settings) -> ExitStats {
         self.exit_pass(&|e: &PocketExit| e.reach == super::ExitReach::Takes, Some((world, s))).0
+    }
+
+    /// [census] The window pass on a grid read back: its off links' trimmed shares ([`Self::trim_window`]), in order. Changes
+    /// nothing.
+    pub fn window_census(&self, world: &Collision, s: &Settings) -> Vec<(OffLink, Option<gap::Share>)> {
+        let trimmed = super::controlled::parallel(&self.off, |l| self.trim_window(l, world, s));
+        self.off.iter().copied().zip(trimmed).collect()
     }
 
     /// [census] (b) on a grid read back: its off links judged ([`Self::judge_narrow`]), in order. Changes nothing.
@@ -311,11 +517,202 @@ impl WalkGrid {
         let top = |g: NodeId| {
             self.own_top(l.to, g) || (self.height[g as usize] >= b.y - self.body.step && self.position(g).distance_xz(b) <= RETARGET_M)
         };
-        Some(self.usable_press(world, s, l.from, l.to, l.press_way(a, b), &aims, &top))
+        Some(self.usable_press(world, s, l.from, l.to, l.press_way(a, b), &aims, &top, false))
     }
 
-    /// (b) The pass over `wide`'s off links ([`Self::judge_narrow`]): a narrow link given its usable press, or cut.
-    pub(super) fn cut_narrow_jumps(&self, wide: &mut Wide, world: &Collision, s: &Settings) -> NarrowStats {
+    /// [drop landings] A down-gap link's own press flown ([`Body::drop_landings_flown`]): None when it is not this pass's (no
+    /// GapDrop, no jump press, not flown, no flight from its take-off) or when every flight of its stored press comes to rest on
+    /// its own top. Else, in order: a usable press onto its top ([`Self::usable_press`]: the link taught it); the link moved onto
+    /// the floor most of its press's flights rest on, when that is within the harmless drop ([`super::Body::max_drop`]) under the
+    /// take-off and the press, flown again on the line to it, rests there ([`DropVerdict::Moved`]); else cut. Owner-14's exe runs
+    /// of 2026-11-29: on 7 of 7 down-gap links checked the link's own press came down 1.2-4.5 m past its landing and 0.4-5 m off
+    /// its height (Mamayev Kurgan (-25.6, 38.6, 139.1) -> (-21.4, 34.4, 139.1): 1.15-1.55 m on, 0.37-0.47 m higher).
+    ///
+    /// [`Body::drop_landings_flown`]: super::Body::drop_landings_flown
+    pub fn judge_drop(&self, l: &OffLink, world: &Collision, s: &Settings) -> Option<DropVerdict> {
+        let (kind, lead) = Self::press_kind(l.press)?;
+        l.share.mask()?;
+        if l.kind != LinkKind::GapDrop {
+            return None;
+        }
+        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
+        let (a, b) = (self.position(l.from), self.position(l.to));
+        let way = l.press_way(a, b);
+        let n = jump::Neighbour { lead: 0.0, side: l.aim.side_m(), turn: l.aim.turn_rad(), dy: 0.0, fastest: false };
+        let flights = crate::motion::flights::press_flights(world, s, a, way, kind, lead, n, kits, self.fall_ground()).filter(|f| !f.is_empty())?;
+        let any = |_: NodeId| true;
+        let rests: Vec<Option<NodeId>> = flights.iter().map(|st| self.drop_rest(st, &any)).collect();
+        if rests.iter().all(|r| r.is_some_and(|g| self.own_top(l.to, g))) {
+            return None;
+        }
+        let mut aims = vec![Aim::STRAIGHT];
+        if l.aim != Aim::STRAIGHT {
+            aims.push(l.aim);
+        }
+        if let Pressed::Usable(p) = self.usable_press(world, s, l.from, l.to, way, &aims, &|g| self.own_top(l.to, g), true) {
+            return Some(DropVerdict::RePressed(p));
+        }
+        // Where the stored press comes down: the floor most of its flights rest on, the lowest id on a tie.
+        let on = |f: NodeId| rests.iter().filter(|&&r| r == Some(f)).count();
+        let rest = rests.iter().flatten().copied().max_by_key(|&f| (on(f), std::cmp::Reverse(f)));
+        let harmless = |f: NodeId| {
+            let fall = self.height[l.from as usize] - self.height[f as usize];
+            fall > self.body.step && fall <= self.body.max_drop
+        };
+        if let Some(t) = rest.filter(|&t| harmless(t)) {
+            let q = self.position(t);
+            let len = a.distance_xz(q).max(1e-4);
+            let line = ((q.x - a.x) / len, (q.z - a.z) / len);
+            let lands = |st: &[FlightStep]| self.drop_rest(st, &|g| self.own_top(t, g));
+            let p = self.best_press_with(world, s, l.from, t, line, &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground());
+            if let Some(m) = p.made.iter().find(|m| self.own_top(t, m.to) && m.share.mask().is_some_and(|k| k.lands(0))) {
+                return Some(DropVerdict::Moved(OffLink { to: m.to, press: m.press, share: m.share, walk: m.walk, aim: m.aim, way: None, ..*l }));
+            }
+        }
+        Some(DropVerdict::Cut { rest: rest.map(|f| self.position(f)) })
+    }
+
+    /// [drop landings] The pass over `wide`'s off links ([`Self::judge_drop`]): each pressed down-gap link landed where its press
+    /// comes down, taught a press onto its own landing, or cut. A moved link already there (the same take-off and landing) goes.
+    pub(super) fn fly_drop_landings(&self, wide: &mut Wide, world: &Collision, s: &Settings) -> DropStats {
+        let verdicts = super::controlled::parallel(&wide.off, |l| self.judge_drop(l, world, s));
+        let mut stats = DropStats::default();
+        let mut there: std::collections::HashSet<(NodeId, NodeId)> = wide.off.iter().map(|l| (l.from, l.to)).collect();
+        let mut kept = Vec::with_capacity(wide.off.len());
+        for (l, verdict) in wide.off.iter().zip(verdicts) {
+            let (a, b) = (self.position(l.from), self.position(l.to));
+            stats.judged += usize::from(l.kind == LinkKind::GapDrop && Self::press_kind(l.press).is_some() && l.share.mask().is_some());
+            match verdict {
+                None => kept.push(*l),
+                Some(DropVerdict::RePressed(p)) => {
+                    stats.re_pressed += 1;
+                    if let Some(keys) = p.walk_on {
+                        stats.walked_on_links.push((a, b, p.press, keys));
+                    }
+                    kept.push(OffLink { press: p.press, share: p.share, aim: p.aim, walk: p.walk, ..*l });
+                }
+                Some(DropVerdict::Moved(m)) => {
+                    stats.moved += 1;
+                    stats.moved_links.push((a, b, self.position(m.to), l.press));
+                    if there.insert((m.from, m.to)) {
+                        kept.push(m);
+                    }
+                }
+                Some(DropVerdict::Cut { rest }) => {
+                    stats.cut += 1;
+                    stats.cut_links.push((a, b, rest, l.press));
+                }
+            }
+        }
+        wide.off = kept;
+        stats
+    }
+
+    /// [census] The stored press of the link `l` flown as [`Self::judge_drop`] flies it: each flight's last step (feet, on the
+    /// ground) and the floor [`Self::narrow_rest`] finds it resting on, any floor.
+    pub fn drop_rests(&self, l: &OffLink, world: &Collision, s: &Settings) -> Vec<(Vec3, bool, Option<Vec3>)> {
+        let Some((kind, lead)) = Self::press_kind(l.press) else { return Vec::new() };
+        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
+        let (a, b) = (self.position(l.from), self.position(l.to));
+        let n = jump::Neighbour { lead: 0.0, side: l.aim.side_m(), turn: l.aim.turn_rad(), dy: 0.0, fastest: false };
+        let flights = crate::motion::flights::press_flights(world, s, a, l.press_way(a, b), kind, lead, n, kits, self.fall_ground());
+        flights
+            .into_iter()
+            .flatten()
+            .map(|st| {
+                let last = st.last().copied();
+                (last.map_or(a, |f| f.feet), last.is_some_and(|f| f.on_ground), self.drop_rest(&st, &|_| true).map(|g| self.position(g)))
+            })
+            .collect()
+    }
+
+    /// [census] The drop pass on a grid read back: each off link's verdict ([`Self::judge_drop`]), in order. Changes nothing.
+    pub fn drop_census(&self, world: &Collision, s: &Settings) -> Vec<(OffLink, Option<DropVerdict>)> {
+        let verdicts = super::controlled::parallel(&self.off, |l| self.judge_drop(l, world, s));
+        self.off.iter().copied().zip(verdicts).collect()
+    }
+
+    /// [window leads] The gait and lead of a stored jump press, None for a press with no lead row (a walk-off, a release, a climb).
+    fn press_kind(press: Takeoff) -> Option<(Kind, f32)> {
+        match press {
+            Takeoff::Press(lead) => Some((Kind::Walk, lead.metres())),
+            Takeoff::Slow { lead, steps } => Some((Kind::Slow(steps), lead.metres())),
+            Takeoff::Sprint(lead) => Some((Kind::Sprint, lead.metres())),
+            Takeoff::SprintHeld(lead) => Some((Kind::SprintHeld, lead.metres())),
+            Takeoff::WalkOff | Takeoff::WalkOffCrouched | Takeoff::Climb | Takeoff::Release { .. } => None,
+        }
+    }
+
+    /// [window leads] Whether the link `l`'s stored press, moved `extra` m earlier (negative: later) on its aimed line, lands: every
+    /// flight (every sprint variant) comes to rest on `l`'s own top ([`Self::narrow_rest`], [`Self::own_top`]). False where the
+    /// press point is over a floor only a crouched body fits or the run-up does not fit (no flight: no press there).
+    fn lead_lands(&self, l: &OffLink, kind: Kind, lead: f32, extra: f32, world: &Collision, s: &Settings) -> bool {
+        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
+        let (a, b) = (self.position(l.from), self.position(l.to));
+        let way = l.press_way(a, b);
+        let n = jump::Neighbour { lead: extra, side: l.aim.side_m(), turn: l.aim.turn_rad(), dy: 0.0, fastest: false };
+        let at = jump::press_point(a, way, lead, n);
+        if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
+            return false;
+        }
+        let onto = |g: NodeId| self.own_top(l.to, g);
+        crate::motion::flights::press_flights(world, s, a, way, kind, lead, n, kits, self.fall_ground())
+            .is_some_and(|fl| !fl.is_empty() && fl.iter().all(|st| self.rest_by(l.kind == LinkKind::GapDrop, st, &onto).is_some()))
+    }
+
+    /// [window leads] The link `l`'s share with its lead window trimmed to the leads that land ([`Body::window_leads_flown`]):
+    /// between the press and each landing lead neighbour ([`jump::NEIGHBOUR_LEADS_M`], 0.1 and 0.2 m either way) the leads every
+    /// [`WINDOW_SCAN_M`] are flown, and at the first that does not land that neighbour and the ones past it are cleared from the
+    /// mask. None when nothing changes (no lead row, no landing lead neighbour, or every lead between lands). The level_03 twins
+    /// (8.47, 1.96, -25.29) -> (7.97, 3.81, -25.04): slow=4 stored 0.00..0.20, the exe misses at 0.18 (owner-14, 2026-11-29).
+    ///
+    /// [`Body::window_leads_flown`]: super::Body::window_leads_flown
+    pub fn trim_window(&self, l: &OffLink, world: &Collision, s: &Settings) -> Option<gap::Share> {
+        let (kind, lead) = Self::press_kind(l.press)?;
+        let mask = l.share.mask().filter(|m| m.lands(0))?;
+        let leads = jump::NEIGHBOUR_LEADS_M;
+        let mut bits = mask.bits();
+        // Each side: the neighbours 0.1 then 0.2 m out (bit indices), scanned from the press outward.
+        for side in [[3usize, 4], [2, 1]] {
+            let mut reach = 0.0f32;
+            for (k, &i) in side.iter().enumerate() {
+                if bits & (1 << i) == 0 {
+                    // A neighbour that does not land ends the run: the ones past it are no part of the window.
+                    side[k..].iter().for_each(|&j| bits &= !(1 << j));
+                    break;
+                }
+                let target = leads[i - 1];
+                let ok = scan_leads(reach, target).all(|extra| self.lead_lands(l, kind, lead, extra, world, s));
+                if !ok {
+                    side[k..].iter().for_each(|&j| bits &= !(1 << j));
+                    break;
+                }
+                reach = target;
+            }
+        }
+        (bits != mask.bits()).then(|| gap::Share::of_mask(Mask::of_bits(bits).expect("bits of the neighbourhood")))
+    }
+
+    /// [window leads] The pass over `wide`'s off links ([`Self::trim_window`]): each flown jump press's window kept to the leads
+    /// that land.
+    pub(super) fn trim_windows(&self, wide: &mut Wide, world: &Collision, s: &Settings) -> WindowStats {
+        let trimmed = super::controlled::parallel(&wide.off, |l| self.trim_window(l, world, s));
+        let mut stats = WindowStats::default();
+        for (l, share) in wide.off.iter_mut().zip(trimmed) {
+            stats.judged += usize::from(Self::press_kind(l.press).is_some() && l.share.mask().is_some_and(|m| m.lands(0)));
+            if let Some(share) = share {
+                stats.trimmed += 1;
+                stats.trimmed_links.push((self.position(l.from), self.position(l.to), l.press, l.share.mask().map_or(0, Mask::bits), share.mask().map_or(0, Mask::bits)));
+                l.share = share;
+            }
+        }
+        stats
+    }
+
+    /// (b) The pass over `wide`'s off links ([`Self::judge_narrow`]): a narrow link given its usable press, or cut. With `cut`
+    /// false ([`super::Body::jump_window_taught`] alone) a link is only re-pressed onto its own top, and every other is left as
+    /// it is (no retarget, no cut).
+    pub(super) fn cut_narrow_jumps(&self, wide: &mut Wide, world: &Collision, s: &Settings, cut: bool) -> NarrowStats {
         let verdicts = super::controlled::parallel(&wide.off, |l| self.judge_narrow(l, world, s));
         let mut stats = NarrowStats::default();
         let mut kept = Vec::with_capacity(wide.off.len());
@@ -324,11 +721,18 @@ impl WalkGrid {
             match verdict {
                 None => kept.push(*l),
                 Some(Pressed::Usable(p)) if self.own_top(l.to, p.to) => {
+                    stats.walked_on += usize::from(p.walk_on.is_some());
                     stats.narrow += 1;
                     stats.re_pressed += 1;
                     kept.push(OffLink { press: p.press, share: p.share, aim: p.aim, walk: p.walk, ..*l });
                 }
+                Some(_) if !cut => {
+                    stats.narrow += 1;
+                    stats.left += 1;
+                    kept.push(*l);
+                }
                 Some(Pressed::Usable(p)) if l.way.is_some() => {
+                    stats.walked_on += usize::from(p.walk_on.is_some());
                     stats.narrow += 1;
                     stats.retargeted += 1;
                     // Onto the floor its presses rest on, along the grid way flown; dropped where a link there is already.
@@ -336,7 +740,8 @@ impl WalkGrid {
                         kept.push(OffLink { to: p.to, press: p.press, share: p.share, aim: p.aim, walk: p.walk, ..*l });
                     }
                 }
-                Some(Pressed::Usable(_)) => {
+                Some(Pressed::Usable(p)) => {
+                    stats.walked_on += usize::from(p.walk_on.is_some());
                     // Flown along its own line (no grid way), which a link to another floor would not be pressed along: kept as
                     // it is (a usable press lands near it: teach, do not cut).
                     stats.narrow += 1;
@@ -382,6 +787,15 @@ mod tests {
         assert!((w.lead_m.1 - w.lead_m.0 - WINDOW_MIN_M).abs() < 1e-4, "{w:?}");
     }
 
+    /// The leads a window is scanned at: strictly between its two ends, every 2 cm, either way.
+    #[test]
+    fn a_window_is_scanned_every_two_centimetres_between_its_ends() {
+        let near = |v: Vec<f32>, want: &[f32]| v.len() == want.len() && v.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-5);
+        assert!(near(scan_leads(0.0, 0.1).collect(), &[0.02, 0.04, 0.06, 0.08]));
+        assert!(near(scan_leads(0.1, 0.2).collect(), &[0.12, 0.14, 0.16, 0.18]));
+        assert!(near(scan_leads(0.0, -0.1).collect(), &[-0.02, -0.04, -0.06, -0.08]));
+    }
+
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
         tris.push(Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope });
         tris.push(Triangle { v: [a, c, d], walker: WalkerBehaviour::BySlope });
@@ -424,5 +838,42 @@ mod tests {
         assert!(matches!(grid.judge_narrow(&past, &world, &s), Some(Pressed::Narrow | Pressed::NoPress)));
         assert_eq!(grid.judge_narrow(&OffLink { share: Share::landed(0), ..knife }, &world, &s), None);
         assert_eq!(grid.judge_narrow(&OffLink { press: Takeoff::WalkOff, ..knife }, &world, &s), None);
+        // [window leads] A press with no landing lead neighbour and a walk-off have nothing to trim; a trimmed window still
+        // holds its press.
+        assert_eq!(grid.trim_window(&knife, &world, &s), None);
+        // [drop landings] A GapJump, and a GapDrop walk-off, are not the drop pass's.
+        assert_eq!(grid.judge_drop(&made, &world, &s), None);
+        assert_eq!(grid.judge_drop(&OffLink { kind: LinkKind::GapDrop, press: Takeoff::WalkOff, ..made }, &world, &s), None);
+        assert_eq!(grid.trim_window(&OffLink { press: Takeoff::WalkOff, ..made }, &world, &s), None);
+        if let Some(share) = grid.trim_window(&made, &world, &s) {
+            assert!(share.mask().is_some_and(|m| m.lands(0) && m.bits() & !made.share.mask().unwrap().bits() == 0), "{share:?}");
+        }
+    }
+
+    /// [landing walk-on] The walk-on's keys from a landing are the ways (forward, the diagonals, left, right) the floor runs on
+    /// for a metre: all five in the middle of a block's top, none toward its far side's edge, and with the walk-on on, a press
+    /// its let-go flights land keeps its let-go verdict (the 1.40 m top's knife edge stays narrow).
+    #[test]
+    fn the_walk_on_goes_only_where_the_floor_runs_on() {
+        use crate::motion::keys::{FORWARD, LEFT, RIGHT};
+        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, landing_walk_on: true, ..Body::client() };
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let tris = block(1.0);
+        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let top = |g: NodeId| grid.height[g as usize] > 0.5;
+        let middle = grid.locate(Vec3::new(6.0, 1.0, 3.0), 0.3).expect("a floor in the top's middle");
+        assert_eq!(grid.walk_on_keys(middle, (1.0, 0.0), &top), vec![FORWARD, FORWARD | LEFT, FORWARD | RIGHT, LEFT, RIGHT]);
+        // Near the top's z = 6 side, heading +x: its left (+z) runs off the top within a metre, its right does not.
+        let side = grid.locate(Vec3::new(6.0, 1.0, 5.6), 0.3).expect("a floor near the top's side");
+        assert_eq!(grid.walk_on_keys(side, (1.0, 0.0), &top), vec![FORWARD, FORWARD | RIGHT, RIGHT]);
+        // Heading off the top's far end (x = 12): no way on.
+        let end = grid.locate(Vec3::new(11.6, 1.0, 3.0), 0.3).expect("a floor near the top's end");
+        assert_eq!(grid.walk_on_keys(end, (1.0, 0.0), &top), vec![LEFT, RIGHT]);
+        let (caster, s) = body.controller();
+        let tris = block(1.40);
+        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let made = grid.off_links().iter().find(|l| l.kind == LinkKind::GapJump).copied().expect("a rim link onto the top");
+        let world = Collision::build(&tris).with_caster(caster);
+        assert!(matches!(grid.judge_narrow(&made, &world, &s), Some(Pressed::Narrow)), "{made:?}");
     }
 }

@@ -346,6 +346,35 @@ pub struct GridTuning {
     /// 1 press of 41 lands in the exe's tick, 5 cm either way none; the bots spent 28 tries on its six links and pressed none.
     /// A grid is the map's (see `gap_links`).
     pub jump_window_cut: bool,
+    /// [nav-pocket (b)] Whether a narrow jump link (`jump_window_cut`'s) is given the best press with a 0.2 m window onto its
+    /// own top where one is found, though the cut is off: every other narrow link is left as it is
+    /// (`mapdata::Body::jump_window_taught`). Its presses are let go at the landing, as the motor plays them (with
+    /// `landing_walk_on` OFF). Vector Laboratory's 1.57 m ledge (-57.74, 17.80, -4.04) stays as it is: its let-go presses land
+    /// on knife edges only, and the exe lands it only with the slow press of 2 steps 0.9 m out and the forward key held on.
+    /// A grid is the map's (see `gap_links`).
+    pub jump_window_taught: bool,
+    /// [window leads] Whether the maps' walk grids keep each flown jump link's lead window to the leads that land: the leads
+    /// between its press and each landing lead neighbour flown every 2 cm, a neighbour cleared at the first that does not land
+    /// (`mapdata::Body::window_leads_flown`). Off: the window reaches a landing neighbour whatever lands between; owner-14's exe
+    /// runs of 2026-11-29 (PR #2864's bench) found stored windows with leads the exe misses: level_03's twins (slow=4 stored
+    /// 0.00..0.20 misses at 0.18; slow=1 stored 0.30..0.60 misses at 0.60), Vector Laboratory's 2.05 m link (slow=3 stored
+    /// -0.10..0.30 misses at 0.00 and 0.30). Client-proven: ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's
+    /// (see `gap_links`).
+    pub window_leads_flown: bool,
+    /// [drop landings] Whether the maps' walk grids fly each pressed down-gap link's own press and land the link where it comes
+    /// down: taught a press with a usable window onto its own landing, else moved onto the floor its press rests on (within the
+    /// harmless drop, pressed on the line to it), else cut (`mapdata::Body::drop_landings_flown`). Off: a link onto a landing its
+    /// press flies past; owner-14's exe runs of 2026-11-29 (PR #2864's bench): 7 of 7 down-gap links checked came down
+    /// 1.2-4.5 m past the landing and 0.4-5 m off its height, and they held 58 of B's 148 failed route jumps. Client-proven:
+    /// ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's (see `gap_links`).
+    pub drop_landings_flown: bool,
+    /// [landing walk-on] Whether the maps' walk grids fly a link's presses again with the walk-on where no let-go flight of any
+    /// press lands (the pocket exits, the drop landings, the narrow jumps): the move keys toward a way on from the landing that
+    /// runs on as floor for 1 m (forward, a diagonal, or left or right), held from the touchdown for the stay steps with no turn,
+    /// the motor's second pass (#2880) (`mapdata::Body::landing_walk_on`). Off: such a link is judged by its let-go flights
+    /// alone. OFF: the motor does not walk on after a landing (#2880's walk-on failed its bench, its presses not up 42 %), so a
+    /// link taught a press only the walk-on lands would be pressed let go and missed. A grid is the map's (see `gap_links`).
+    pub landing_walk_on: bool,
 }
 
 /// [A333] How near a wall the client's body stands, metres: its standing cylinder's radius 0.38 (the stand capsule's 0.76 m
@@ -406,6 +435,10 @@ impl Default for GridTuning {
             walker_shapes: true,
             exits_flown: true,
             jump_window_cut: false,
+            jump_window_taught: true,
+            window_leads_flown: true,
+            drop_landings_flown: true,
+            landing_walk_on: false,
         }
     }
 }
@@ -471,6 +504,10 @@ impl GridTuning {
             walk_gait: self.walk_gait,
             exits_flown: self.exits_flown,
             jump_window_cut: self.jump_window_cut,
+            jump_window_taught: self.jump_window_taught,
+            window_leads_flown: self.window_leads_flown,
+            drop_landings_flown: self.drop_landings_flown,
+            landing_walk_on: self.landing_walk_on,
             ..body
         }
     }
