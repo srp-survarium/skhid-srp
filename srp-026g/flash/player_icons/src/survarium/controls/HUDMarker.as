@@ -57,6 +57,12 @@ package survarium.controls
       protected var _artefactCarry:Boolean = false;
 
       protected var _artefactMark:ArtefactMark;
+
+      // The arrow and the name in the enemy's red as the layer last gave it (HUDIconLayer: an enemy
+      // shown, a replay). The layer is told an enemy's colour with each update of its marker, and
+      // giving it again coloured the arrow's parts and set the name's colour every frame for the
+      // same picture. Another colour, another frame of the arrow or another name: false, given again.
+      public var enemyColourShown:Boolean = false;
       
       public function HUDMarker()
       {
@@ -83,6 +89,7 @@ package survarium.controls
       public function set type(value:uint) : void
       {
          this.icon.gotoAndStop(value + 1);
+         this.enemyColourShown = false;
          // another frame's arrow: a frozen one stays blue
          if(this._frozen)
          {
@@ -93,6 +100,7 @@ package survarium.controls
       public function set iconColour(value:ColorTransform) : void
       {
          this._iconColour = value;
+         this.enemyColourShown = false;
          this.applyIconColour();
       }
       
@@ -122,6 +130,7 @@ package survarium.controls
       public function set nameColor(value:uint) : void
       {
          this._nameColor = value;
+         this.enemyColourShown = false;
          this.applyNameColor();
       }
 
@@ -130,6 +139,7 @@ package survarium.controls
          if(this.textField.text != value)
          {
             this.textField.text = value;
+            this.enemyColourShown = false;
          }
          if(this._frozen)
          {

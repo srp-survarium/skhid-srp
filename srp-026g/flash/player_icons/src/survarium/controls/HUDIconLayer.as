@@ -345,6 +345,7 @@ package survarium.controls
          var colorTransfor:ColorTransform;
          var color:uint;
          var filter:DropShadowFilter;
+         var enemy:Boolean;
          if(iconVisible)
          {
             canBeVisible = this.canShow(id,renderer);
@@ -390,11 +391,13 @@ package survarium.controls
                }
             }
             // an enemy shown (a replay) red whatever colour the game sends,
-            // so that white is the teammates' only
-            if(props.rgb != undefined || this.isEnemy(id))
+            // so that white is the teammates' only; once, not at every update
+            // (HUDMarker.enemyColourShown)
+            enemy = this.isEnemy(id);
+            if(props.rgb != undefined || enemy && !renderer.enemyColourShown)
             {
                colorTransfor = new ColorTransform();
-               color = this.isEnemy(id) ? ENEMY_RGB : uint(props.rgb);
+               color = enemy ? ENEMY_RGB : uint(props.rgb);
                colorTransfor.color = color;
                renderer.iconColour = colorTransfor;
                if(textField)
@@ -406,6 +409,7 @@ package survarium.controls
                      filter.color = color;
                   }
                }
+               renderer.enemyColourShown = enemy;
             }
             if(props.a != undefined)
             {
