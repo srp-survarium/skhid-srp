@@ -582,8 +582,10 @@ impl World {
             d.u32(SHAPES_TIE_ORDER_ALGO);
             d.u128(source::site("world"));
         }
+        // [incremental grids (a)] The body but its fastest kit's walk cap (the game data's fastest bot): the sites that read it
+        // hash it in their own contexts (the fast sites' `Kits`, walk.gait's), so a change of it misses those alone.
         d.str(b"body");
-        body.feed(&mut d);
+        Body { fastest_walk_cap: controller::jump::WALK_CAP_MS, ..body }.feed(&mut d);
         d.finish()
     }
 

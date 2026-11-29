@@ -184,7 +184,7 @@ pub(super) struct RimPress {
     pub(super) near: bool,
     /// [item 10] Whether a let-go sprint flight came to rest on the ground under the top: within the client's step
     /// ([`Settings::step_height`]: what held walk steps climb) under it and over [`LAND_HEIGHT_M`] under it, within
-    /// [`NEAR_FLAT_M`] of its centre across (the held sweep's bound, [`WalkGrid::best_held`]).
+    /// [`NEAR_FLAT_M`] of its centre across (the held sweep's bound, [`held_of`]).
     pub(super) under: bool,
 }
 
@@ -414,55 +414,17 @@ impl WalkGrid {
         kits: Kits,
         ground: jump::Ground,
     ) -> AimedSweep {
-        let presses = [(Kind::Walk, AIMED_LEADS.to_vec()), (Kind::Sprint, AIMED_LEADS.to_vec())];
-        let mut flights = 0;
-        let mut under = false;
-        let mut best: Option<Made> = None;
-        for (side, turn) in AIMS {
-            let aim = Aim::new(side, turn).expect("an aim in range");
-            let p = self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground);
-            flights += p.flights;
-            under |= p.under;
-            if let Some(m) = p.made.into_iter().next().filter(|m| best.is_none_or(|b| m.share.rank() > b.share.rank())) {
-                best = Some(m);
-            }
-        }
-        AimedSweep { made: best, flights, under }
-    }
-
-    /// [item 10] The best held sprint from `a` toward `b` along `way` ([`Kind::SprintHeld`]: the forward key held
-    /// [`jump::HELD_STEPS`] ground steps after the landing, then let go) at [`HELD_LEADS`], on the line and at each of [`AIMS`]
-    /// ([`Self::best_press_with`]), the best share, the first on a tie; with the flights flown. For the rim jumps neither the
-    /// line's presses nor the aimed ones make, where a let-go sprint of either came to rest under the top ([`RimPress::under`]).
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn best_held(
-        &self,
-        world: &Collision,
-        s: &Settings,
-        a: NodeId,
-        b: NodeId,
-        way: (f32, f32),
-        lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
-        kits: Kits,
-        ground: jump::Ground,
-    ) -> (Option<Made>, usize) {
-        let presses = [(Kind::SprintHeld, HELD_LEADS.to_vec())];
-        let mut flights = 0;
-        let mut best: Option<Made> = None;
-        let aims = std::iter::once(Aim::STRAIGHT).chain(AIMS.iter().map(|&(side, turn)| Aim::new(side, turn).expect("an aim in range")));
-        for aim in aims {
-            let p = self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground);
-            flights += p.flights;
-            if let Some(m) = p.made.into_iter().next().filter(|m| best.is_none_or(|b| m.share.rank() > b.share.rank())) {
-                best = Some(m);
-            }
-        }
-        (best, flights)
+        let presses = aimed_presses();
+        let ps: Vec<RimPress> = aimed_aims().into_iter().map(|aim| self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground)).collect();
+        aimed_of(ps)
     }
 
     /// [`Self::best_press`] over `presses` (each kind with its leads), every press and neighbour aimed by `aim` ([R83]: its
     /// press point moved `aim`'s side to the way's right and its heading turned by `aim`'s turn, [`jump::press_point`],
     /// [`crate::motion::flights::press_flights_stay`]).
+    /// [incremental grids (a)] It is [`Self::scan_press_with`] (every flight at the grid body's cap), the fastest kit's flight of
+    /// each scored press ([`Self::fly_fast`]) and [`Self::finish_press`] (the choices): the memo keeps the first apart from the
+    /// second, so a change of the bots' fastest kit flies only the second again.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn best_press_with(
         &self,
@@ -477,6 +439,60 @@ impl WalkGrid {
         kits: Kits,
         ground: jump::Ground,
     ) -> RimPress {
+        let scan = self.scan_press_with(world, s, a, b, way, presses, aim, &lands, kits.body, ground);
+        let fast: Vec<FastOut> = scan.fast.iter().map(|&r| self.fly_fast(world, s, a, way, aim, r, &lands, kits, ground)).collect();
+        finish_press(&scan, &fast)
+    }
+
+    /// [incremental grids (a)] The fastest kit's flight of one scored press ([`FastReq`]), as [`Self::scan_press_with`]'s step 3
+    /// would fly its neighbour [`Neighbour::fastest`]: aimed by `aim`, not flown from a crouch-only press point, landing when every
+    /// one of its flights rests on the press's top ([`Self::own_top`]).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn fly_fast(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        a: NodeId,
+        way: (f32, f32),
+        aim: Aim,
+        r: FastReq,
+        lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
+        kits: Kits,
+        ground: jump::Ground,
+    ) -> FastOut {
+        let takeoff = self.position(a);
+        let n = fastest_neighbour();
+        let n = Neighbour { side: n.side + aim.side_m(), turn: n.turn + aim.turn_rad(), ..n };
+        let at = jump::press_point(takeoff, way, r.lead, n);
+        if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
+            return FastOut::default();
+        }
+        match crate::motion::flights::press_flights(world, s, takeoff, way, r.kind, r.lead, n, kits, ground) {
+            None => FastOut::default(),
+            Some(fl) => FastOut { lands: fl.iter().all(|st| lands(st).is_some_and(|g| self.own_top(r.to, g))), flights: fl.len() },
+        }
+    }
+
+    /// [incremental grids (a)] [`Self::best_press_with`]'s flights at the grid body's walk cap `body_cap` (steps 1 and 2, and step
+    /// 3's every neighbour but the fastest kit's), the fastest kit's flight of each scored press left as a [`FastReq`]. Its
+    /// choices are [`finish_press`]'s. The kits it flies have no fastest cap (NaN): a flight of it that read one would land
+    /// nowhere and show in the tests.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn scan_press_with(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        a: NodeId,
+        b: NodeId,
+        way: (f32, f32),
+        presses: &[(Kind, Vec<f32>)],
+        aim: Aim,
+        lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
+        body_cap: f32,
+        ground: jump::Ground,
+    ) -> PressScan {
+        let kits = Kits { body: body_cap, fastest: f32::NAN };
+        let mut fast: Vec<FastReq> = Vec::new();
         let takeoff = self.position(a);
         let own = jump::neighbourhood()[0];
         let mut flights = 0;
@@ -540,9 +556,9 @@ impl WalkGrid {
         if let Some(c) = floor_of(&climbs).filter(|c| !floors.contains(c) && !climbs.iter().any(|l| floors.contains(&l.to))) {
             floors.push(c);
         }
-        let made: Vec<Made> = floors
+        let made: Vec<OntoScan> = floors
             .iter()
-            .map(|&to| Made { aim, ..press_onto(&flown, &landings, to, &|g| self.own_top(to, g), &lands, &fly, &mut flights) })
+            .map(|&to| press_onto(&flown, &landings, to, &|g| self.own_top(to, g), lands, &fly, &mut flights, &mut fast))
             .collect();
         // [body physics S5b] L1: a link to every other top the jumps land and stay on, not one floor a group. Step 2 takes `b` when
         // any jump lands on it; with the flights flown on to the rest a few presses reach a far floor that a walk covers, and the
@@ -559,20 +575,147 @@ impl WalkGrid {
             own_variants(q).cmp(&own_variants(p)).then(rank(p.kind).cmp(&rank(q.kind))).then(p.lead.total_cmp(&q.lead)).then(p.to.cmp(&q.to))
         });
         let mut tops: Vec<NodeId> = Vec::new();
-        let mut other_made: Vec<Made> = Vec::new();
+        let mut other_made: Vec<OntoScan> = Vec::new();
         for l in others {
             if tops.iter().any(|&t| self.own_top(t, l.to)) {
                 continue;
             }
             tops.push(l.to);
             let one = [*l];
-            let m = press_onto(&flown, &one, l.to, &|g| self.own_top(l.to, g), &lands, &fly, &mut flights);
-            if m.share.mask().is_some_and(|k| k.lands(0)) {
-                other_made.push(Made { aim, ..m });
-            }
+            // Kept whether or not it makes a link: that is its best press's bit 0 ([`finish_press`]), and which press is best
+            // turns on the fastest kit's bits.
+            other_made.push(press_onto(&flown, &one, l.to, &|g| self.own_top(l.to, g), lands, &fly, &mut flights, &mut fast));
         }
-        RimPress { made, others: other_made, flights, near, under }
+        PressScan { aim, made, others: other_made, flights, near, under, fast }
     }
+}
+
+/// [incremental grids (a)] One press of a top scored on its neighbourhood ([`press_onto`]): its gait and lead, the bits of the
+/// neighbours that land (in [`jump::neighbourhood`]'s order) save the fastest kit's, and the index of the fastest kit's flight
+/// in its [`PressScan::fast`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Scored {
+    pub(super) kind: Kind,
+    pub(super) lead: f32,
+    pub(super) bits: u16,
+    pub(super) fast: u32,
+}
+
+/// [incremental grids (a)] A top's presses scored ([`press_onto`]), before the best is chosen ([`finish_onto`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct OntoScan {
+    pub(super) to: NodeId,
+    pub(super) scored: Vec<Scored>,
+}
+
+/// [incremental grids (a)] The fastest kit's flight of a scored press not flown yet: the press, and the top it must rest on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct FastReq {
+    pub(super) kind: Kind,
+    pub(super) lead: f32,
+    pub(super) to: NodeId,
+}
+
+/// [incremental grids (a)] A [`FastReq`] flown ([`WalkGrid::fly_fast`]): whether it lands, and the flights it took.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct FastOut {
+    pub(super) lands: bool,
+    pub(super) flights: usize,
+}
+
+/// [incremental grids (a)] What [`WalkGrid::scan_press_with`] flew: step 2's floors and the other tops with their presses
+/// scored on the body's neighbours, the flights at the body's cap, [`RimPress::near`] and [`RimPress::under`] (step 1's, at the
+/// press itself), and the fastest kit's flights it leaves.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PressScan {
+    pub(super) aim: Aim,
+    pub(super) made: Vec<OntoScan>,
+    pub(super) others: Vec<OntoScan>,
+    pub(super) flights: usize,
+    pub(super) near: bool,
+    pub(super) under: bool,
+    pub(super) fast: Vec<FastReq>,
+}
+
+/// [incremental grids (a)] The index of the fastest kit's neighbour in [`jump::neighbourhood`] (its bit in a press's bits).
+fn fastest_bit() -> usize {
+    jump::neighbourhood().iter().position(|n| n.fastest).expect("the neighbourhood has the fastest kit's flight")
+}
+
+/// [incremental grids (a)] The neighbourhood's fastest kit's flight ([`Neighbour::fastest`]).
+fn fastest_neighbour() -> Neighbour {
+    jump::neighbourhood()[fastest_bit()]
+}
+
+/// [incremental grids (a)] [`WalkGrid::best_press_with`]'s choices over a [`PressScan`] and its fastest kit's flights `fast` (in
+/// [`PressScan::fast`]'s order): each of step 2's floors' best press ([`finish_onto`]), each other top's where its best
+/// press's own flights land (bit 0), the flights of both.
+pub(super) fn finish_press(scan: &PressScan, fast: &[FastOut]) -> RimPress {
+    assert_eq!(fast.len(), scan.fast.len(), "a fastest kit's flight for each of the scan's");
+    let aim = scan.aim;
+    let made = scan.made.iter().map(|o| Made { aim, ..finish_onto(o, fast) }).collect();
+    let others = scan
+        .others
+        .iter()
+        .map(|o| finish_onto(o, fast))
+        .filter(|m| m.share.mask().is_some_and(|k| k.lands(0)))
+        .map(|m| Made { aim, ..m })
+        .collect();
+    let flights = scan.flights + fast.iter().map(|f| f.flights).sum::<usize>();
+    RimPress { made, others, flights, near: scan.near, under: scan.under }
+}
+
+/// [incremental grids (a)] The aimed presses' gaits and leads ([`WalkGrid::best_aimed`]): the walk and the sprint at
+/// [`AIMED_LEADS`].
+pub(super) fn aimed_presses() -> Vec<(Kind, Vec<f32>)> {
+    vec![(Kind::Walk, AIMED_LEADS.to_vec()), (Kind::Sprint, AIMED_LEADS.to_vec())]
+}
+
+/// [incremental grids (a)] The aims of [`WalkGrid::best_aimed`]: each of [`AIMS`].
+pub(super) fn aimed_aims() -> Vec<Aim> {
+    AIMS.iter().map(|&(side, turn)| Aim::new(side, turn).expect("an aim in range")).collect()
+}
+
+/// [incremental grids (a)] The held sprints' gait and leads ([`held_of`]): [`Kind::SprintHeld`] at [`HELD_LEADS`].
+pub(super) fn held_presses() -> Vec<(Kind, Vec<f32>)> {
+    vec![(Kind::SprintHeld, HELD_LEADS.to_vec())]
+}
+
+/// [incremental grids (a)] The aims of the held sweep ([`held_of`]): on the line, then each of [`AIMS`].
+pub(super) fn held_aims() -> Vec<Aim> {
+    std::iter::once(Aim::STRAIGHT).chain(aimed_aims()).collect()
+}
+
+/// [incremental grids (a)] [`WalkGrid::best_aimed`]'s choice over its aims' presses (in [`aimed_aims`]' order): the best share,
+/// the first aim on a tie; every aim's flights, and whether any let-go sprint came to rest under the top.
+pub(super) fn aimed_of(ps: Vec<RimPress>) -> AimedSweep {
+    let mut flights = 0;
+    let mut under = false;
+    let mut best: Option<Made> = None;
+    for p in ps {
+        flights += p.flights;
+        under |= p.under;
+        if let Some(m) = p.made.into_iter().next().filter(|m| best.is_none_or(|b| m.share.rank() > b.share.rank())) {
+            best = Some(m);
+        }
+    }
+    AimedSweep { made: best, flights, under }
+}
+
+/// [item 10] The held sweep's choice over its aims' presses (in [`held_aims`]' order; [`Kind::SprintHeld`] at [`HELD_LEADS`]:
+/// the forward key held [`jump::HELD_STEPS`] ground steps after the landing, then let go): the best share, the first on a tie,
+/// and every aim's flights. Flown for the rim jumps neither the line's presses nor the aimed ones make, where a let-go sprint of
+/// either came to rest under the top ([`RimPress::under`]).
+pub(super) fn held_of(ps: Vec<RimPress>) -> (Option<Made>, usize) {
+    let mut flights = 0;
+    let mut best: Option<Made> = None;
+    for p in ps {
+        flights += p.flights;
+        if let Some(m) = p.made.into_iter().next().filter(|m| best.is_none_or(|b| m.share.rank() > b.share.rank())) {
+            best = Some(m);
+        }
+    }
+    (best, flights)
 }
 
 impl WalkGrid {
@@ -593,6 +736,12 @@ impl WalkGrid {
     /// and one). From the flights' own bounds, so a flight cannot pass it (was 10 m fixed, past which fly-to-ground's flights
     /// went).
     pub(super) fn flight_reach_m(&self) -> f32 {
+        self.flight_reach_at(self.body.fastest_walk_cap)
+    }
+
+    /// [incremental grids (a)] [`Self::flight_reach_m`] for flights whose fastest walk cap is `cap` (the grid body's for a scan
+    /// site's flights, which fly no fastest kit's).
+    pub(super) fn flight_reach_at(&self, cap: f32) -> f32 {
         let n = jump::neighbourhood();
         let aim_m = AIMS.iter().map(|&(side, turn)| Aim::new(side, turn).expect("an aim in range").side_m().abs()).fold(0.0f32, f32::max);
         let lead = gap_leads().into_iter().chain(AIMED_LEADS).chain(HELD_LEADS).fold(0.0f32, f32::max);
@@ -602,7 +751,7 @@ impl WalkGrid {
             jump::Ground::Steps(steps) => steps,
         };
         let steps = jump::SPRINT_LANDING_N + ground.max(jump::HELD_STEPS + jump::STAY_STEPS) + 1;
-        let cap = self.body.fastest_walk_cap.max(jump::WALK_CAP_MS);
+        let cap = cap.max(jump::WALK_CAP_MS);
         let speed = jump::SPRINT_MS * cap / jump::WALK_CAP_MS + jump::AIR_CONTROL_MS;
         press_m + speed * steps as f32 * jump::DT
     }
@@ -627,8 +776,10 @@ impl WalkGrid {
 }
 
 /// [`WalkGrid::best_press`] step 3: each press of `landings` onto `to`'s own top (`same`, [`WalkGrid::own_top`]) scored by its
-/// neighbourhood (`flown` is step 1's flights at the press itself, reused for the lead row), the best of them. [F1] A neighbour
-/// counts only when every one of its flights rests on that top, not on any top.
+/// neighbourhood (`flown` is step 1's flights at the press itself, reused for the lead row); [incremental grids (a)] the fastest
+/// kit's neighbour left to `fast` ([`FastReq`]), the best press chosen by [`finish_onto`]. [F1] A neighbour counts only when
+/// every one of its flights rests on that top, not on any top.
+#[allow(clippy::too_many_arguments)]
 fn press_onto(
     flown: &[(Kind, f32, Vec<Option<NodeId>>)],
     landings: &[Landing],
@@ -637,7 +788,8 @@ fn press_onto(
     lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
     fly: &impl Fn(Kind, f32, Neighbour) -> Option<Vec<Vec<FlightStep>>>,
     flights: &mut usize,
-) -> Made {
+    fast: &mut Vec<FastReq>,
+) -> OntoScan {
     let own = jump::neighbourhood()[0];
     let on_top = |f: Option<NodeId>| f.is_some_and(same);
     let reused = |kind: Kind, lead: f32| {
@@ -646,12 +798,17 @@ fn press_onto(
             .find(|(k, l, _)| *k == kind && (l - lead).abs() < 1e-3)
             .map(|(.., floors)| !floors.is_empty() && floors.iter().all(|&f| on_top(f)))
     };
-    // [F1b] Each press with its landing neighbours' count and bits (the bits in `jump::neighbourhood`'s order).
-    let mut scored: Vec<(Kind, f32, u8, u16)> = Vec::new();
+    let mut scored: Vec<Scored> = Vec::new();
     // [F1] A press resting on another floor of the same top lands this link too (teach, do not cut).
     for l in landings.iter().filter(|l| same(l.to)) {
         let mut bits = 0u16;
+        let mut fast_at = None;
         for (i, n) in jump::neighbourhood().into_iter().enumerate() {
+            if n.fastest {
+                fast_at = Some(u32::try_from(fast.len()).expect("a scan's fastest flights fit a u32"));
+                fast.push(FastReq { kind: l.kind, lead: l.lead, to });
+                continue;
+            }
             let lead_only = n == Neighbour { lead: n.lead, ..own };
             let lands = match lead_only.then(|| reused(l.kind, l.lead + n.lead)).flatten() {
                 Some(lands) => lands,
@@ -662,8 +819,31 @@ fn press_onto(
             };
             bits |= u16::from(lands) << i;
         }
-        scored.push((l.kind, l.lead, bits.count_ones() as u8, bits));
+        scored.push(Scored { kind: l.kind, lead: l.lead, bits, fast: fast_at.expect("the neighbourhood has the fastest kit's flight") });
     }
+    OntoScan { to, scored }
+}
+
+/// [incremental grids (a)] [`press_onto`]'s choice: each scored press with its fastest kit's bit from `fast`, the best of them
+/// (the priced count, the count, the gait, the lead nearest its gait's middle; the last on a tie), with a sprint's best walking
+/// press.
+fn finish_onto(o: &OntoScan, fast: &[FastOut]) -> Made {
+    let bit = fastest_bit();
+    let to = o.to;
+    // [F1b] Each press with its landing neighbours' count and bits (the bits in `jump::neighbourhood`'s order).
+    let scored: Vec<(Kind, f32, u8, u16)> = o
+        .scored
+        .iter()
+        .map(|s| {
+            let bits = s.bits | (u16::from(fast[s.fast as usize].lands) << bit);
+            (s.kind, s.lead, bits.count_ones() as u8, bits)
+        })
+        .collect();
+    finish_scored(to, &scored)
+}
+
+/// [incremental grids (a)] The end of [`finish_onto`]: the best of `scored` (each press with its landing count and bits).
+fn finish_scored(to: NodeId, scored: &[(Kind, f32, u8, u16)]) -> Made {
     let best_of = |kind: Option<Kind>| {
         let of: Vec<&(Kind, f32, u8, u16)> = scored.iter().filter(|s| kind.is_none_or(|k| s.0 == k)).collect();
         let mid = |k: Kind| {
@@ -706,7 +886,7 @@ fn share_of(bits: u16) -> Share {
 /// ([`Kind::Slow`], each walk-up step count) from the take-off floor's centre to the last of `leads` by
 /// [`gap::GAP_PRESS_STEP_M`] (a standing or slow press is pressed nearer the edge: Mamayev Kurgan R89, 0.1-0.4 m before the
 /// take-off, owner-5 `a385-lost-links-client-truth.md` §1).
-fn presses(leads: &[f32]) -> Vec<(Kind, Vec<f32>)> {
+pub(super) fn presses(leads: &[f32]) -> Vec<(Kind, Vec<f32>)> {
     let last = leads.last().copied().unwrap_or(gap::GAP_PRESS_MAX_M);
     let n = (last / gap::GAP_PRESS_STEP_M).round() as usize;
     let near: Vec<f32> = (0..=n).map(|i| gap::GAP_PRESS_STEP_M * i as f32).collect();
@@ -1185,10 +1365,54 @@ pub(super) struct RimLineItem {
 }
 
 crate::memo_ctx! {
-    /// [incremental grids PR 5] The rim line site's context: the leads, the walk caps, the reach and the window (hashed), and
-    /// the grid, the world and the tick's settings, read through the items' windows and the memo's global inputs.
+    /// [incremental grids PR 5] The rim line site's context: the leads, [incremental grids (a)] the grid body's walk cap (not the
+    /// fastest kit's: its flights are the rim line fast site's), the reach and the window (hashed), and the grid, the world and the
+    /// tick's settings, read through the items' windows and the memo's global inputs.
     pub(super) struct RimLineCtx<'a> {
         leads: Vec<f32>,
+        body_cap: f32,
+        reach_m: f32,
+        window_cells: i64,
+    } through {
+        grid: &'a WalkGrid,
+        world: &'a Collision,
+        s: &'a Settings,
+    }
+}
+
+/// [incremental grids PR 5] A rim line job's result: [incremental grids (a)] the press's scan ([`WalkGrid::scan_press_with`]: its
+/// flights at the body's cap) and how far from the take-off its flights went (the window's check).
+#[derive(Clone, Debug, Default)]
+pub(super) struct RimLineOut {
+    scan: PressScan,
+    reach_m: f32,
+}
+
+impl Default for PressScan {
+    fn default() -> Self {
+        PressScan { aim: Aim::STRAIGHT, made: Vec::new(), others: Vec::new(), flights: 0, near: false, under: false, fast: Vec::new() }
+    }
+}
+
+/// [incremental grids (a)] One job of a rim fast site (`rim.line.fast`, `rim.aimed.fast`): a rim job's jump as its scan site's
+/// item has it (take-off `a`, top `b`, way `d`, the base and the floors linked already, which its landings read), the digest of
+/// the floors in its window (the fastest kit's reach), and the fastest kit's flights its scans left ([`PressScan::fast`]), each
+/// scan with its aim.
+#[derive(Clone, Debug)]
+pub(super) struct RimFastItem {
+    a: NodeId,
+    b: NodeId,
+    d: usize,
+    base: f32,
+    linked: Vec<NodeId>,
+    window: u128,
+    scans: Vec<(Aim, Vec<FastReq>)>,
+}
+
+crate::memo_ctx! {
+    /// [incremental grids (a)] A rim fast site's context: the walk caps (the fastest kit's with them), the reach and the window
+    /// (hashed), and the grid, the world and the tick's settings, read through the items' windows and the memo's global inputs.
+    pub(super) struct RimFastCtx<'a> {
         kits: Kits,
         reach_m: f32,
         window_cells: i64,
@@ -1199,12 +1423,112 @@ crate::memo_ctx! {
     }
 }
 
-/// [incremental grids PR 5] A rim line job's result: the press ([`WalkGrid::best_press`]) and how far from the take-off its
-/// flights went (the window's check).
+/// [incremental grids (a)] A rim fast job's result: each scan's fastest kit's flights ([`WalkGrid::fly_fast`]), in the item's
+/// order, and how far from the take-off they went.
 #[derive(Clone, Debug, Default)]
-pub(super) struct RimLineOut {
-    press: RimPress,
+pub(super) struct RimFastOut {
+    fast: Vec<Vec<FastOut>>,
     reach_m: f32,
+}
+
+/// [incremental grids (a)] A rim fast site's key of a job: its floors by their stable ids, its way and base, the floors it has
+/// links to, its window, and each scan's aim and fastest kit's flights (gait, lead, top).
+fn rim_fast_key(_: &RimFastCtx<'_>, ids: &StableIds, item: &RimFastItem) -> u128 {
+    let mut d = Digest128::default();
+    ids.id(item.a).feed(&mut d);
+    ids.id(item.b).feed(&mut d);
+    d.u64(item.d as u64);
+    d.u32(item.base.to_bits());
+    d.u64(item.linked.len() as u64);
+    for &n in &item.linked {
+        ids.id(n).feed(&mut d);
+    }
+    d.u128(item.window);
+    d.u64(item.scans.len() as u64);
+    for (aim, reqs) in &item.scans {
+        d.u32(aim.side_m().to_bits());
+        d.u32(aim.turn_rad().to_bits());
+        d.u64(reqs.len() as u64);
+        for r in reqs {
+            fast_req_feed(r, ids, &mut d);
+        }
+    }
+    d.finish()
+}
+
+/// [incremental grids (a)] A fastest kit's flight in a key: its gait, lead and top (by its stable id).
+pub(super) fn fast_req_feed(r: &FastReq, ids: &StableIds, d: &mut Digest128) {
+    kind_feed(r.kind, d);
+    d.u32(r.lead.to_bits());
+    ids.id(r.to).feed(d);
+}
+
+/// [incremental grids (a)] A press's gait in a key.
+fn kind_feed(kind: Kind, d: &mut Digest128) {
+    match kind {
+        Kind::Walk => d.u32(0),
+        Kind::Slow(steps) => {
+            d.u32(1);
+            d.u32(u32::from(steps));
+        }
+        Kind::Climb => d.u32(2),
+        Kind::Sprint => d.u32(3),
+        Kind::SprintHeld => d.u32(4),
+    }
+}
+
+/// [incremental grids (a)] A rim fast site's job: the fastest kit's flight of each scored press its scans left, landing as the
+/// rim job's own flights do ([`WalkGrid::rim_lands_on`]), and the farthest any step of them went from the take-off.
+fn rim_fast_job(ctx: &RimFastCtx<'_>, item: &RimFastItem) -> RimFastOut {
+    let grid = ctx.grid;
+    let takeoff = grid.position(item.a);
+    let reach = std::cell::Cell::new(0.0f32);
+    let lands = |st: &[FlightStep]| {
+        for f in st {
+            reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
+        }
+        grid.rim_lands_on(st, item.base, &item.linked)
+    };
+    let way = rim_way(item.d);
+    let fast = item
+        .scans
+        .iter()
+        .map(|(aim, reqs)| reqs.iter().map(|&r| grid.fly_fast(ctx.world, ctx.s, item.a, way, *aim, r, &lands, ctx.kits, grid.fall_ground())).collect())
+        .collect();
+    RimFastOut { fast, reach_m: reach.get() }
+}
+
+impl WalkGrid {
+    /// [incremental grids (a)] The rim fast site `id` ([`rim_fast_job`]) over `items`, with the fastest kit's window: each item's
+    /// flights, in order. With the memo on, a flight past [`WalkGrid::flight_reach_m`] stops the build, as for the scans.
+    fn fly_rim_fast(&self, world: &Collision, s: &Settings, id: &'static str, items: &[RimFastItem], kits: Kits, memo: &mut Memo) -> Vec<RimFastOut> {
+        let on = memo.mode() != Mode::Off;
+        let (reach_m, window_cells) = (self.flight_reach_m(), self.rim_window_cells(self.flight_reach_m()));
+        let ctx = RimFastCtx { kits, reach_m, window_cells, grid: self, world, s };
+        let site = Site { id, source: crate::source::site(id) };
+        let out = memo.run(site, self, &ctx, items, rim_fast_key, rim_fast_job);
+        if on {
+            let farthest = out.iter().map(|o| o.reach_m).fold(0.0f32, f32::max);
+            eprintln!(
+                "memo: {id}: {} jumps, {} fastest kit's flights, the farthest {farthest:.2} m from its take-off (window {reach_m} m, \
+                 {window_cells} cells)",
+                out.len(),
+                items.iter().flat_map(|i| &i.scans).map(|(_, r)| r.len()).sum::<usize>()
+            );
+            assert!(
+                farthest <= reach_m,
+                "memo: ERROR site {id}: a flight went {farthest} m from its take-off, past the window's {reach_m} m (WalkGrid::flight_reach_m)"
+            );
+        }
+        out
+    }
+
+    /// [incremental grids (a)] A rim site's window for flights that go at most `reach_m` from their take-off: the reach, then a
+    /// landing's floor ([`Self::floor_under`]: the body's radius about the feet) and its own top ([`OWN_TOP_FLAT_M`] about it),
+    /// and a cell for the feet's place in theirs.
+    pub(super) fn rim_window_cells(&self, reach_m: f32) -> i64 {
+        ((reach_m + self.body.radius + OWN_TOP_FLAT_M + self.cell) / self.cell).ceil() as i64
+    }
 }
 
 /// [incremental grids PR 5] The rim line site's key of a job: its floors by their stable ids, its way, whether it is a plain
@@ -1236,8 +1560,8 @@ fn rim_line_job(ctx: &RimLineCtx<'_>, item: &RimLineItem) -> RimLineOut {
         }
         grid.rim_lands_on(st, item.base, &item.linked)
     };
-    let press = grid.best_press(ctx.world, ctx.s, item.a, item.b, rim_way(item.d), &ctx.leads, lands, ctx.kits, grid.fall_ground());
-    RimLineOut { press, reach_m: reach.get() }
+    let scan = grid.scan_press_with(ctx.world, ctx.s, item.a, item.b, rim_way(item.d), &presses(&ctx.leads), Aim::STRAIGHT, &lands, ctx.body_cap, grid.fall_ground());
+    RimLineOut { scan, reach_m: reach.get() }
 }
 
 /// The unit vector of direction `d` ([`DIRS`]) on the ground, as `fly_rim_todo`'s `way`.
@@ -1265,10 +1589,9 @@ impl WalkGrid {
         memo: &mut Memo,
     ) -> Vec<RimPress> {
         let on = memo.mode() != Mode::Off;
-        // The window: the reach, then a landing's floor ([`Self::floor_under`]: the body's radius about the feet) and its own
-        // top ([`OWN_TOP_FLAT_M`] about it), and a cell for the feet's place in theirs.
-        let reach_m = self.flight_reach_m();
-        let window_cells = ((reach_m + self.body.radius + OWN_TOP_FLAT_M + self.cell) / self.cell).ceil() as i64;
+        // [incremental grids (a)] The window of the scan: its flights' reach at the body's cap ([`Self::flight_reach_at`]).
+        let reach_m = self.flight_reach_at(kits.body);
+        let window_cells = self.rim_window_cells(reach_m);
         let windows = on.then(|| Windows::of_floors(self));
         let items: Vec<RimLineItem> = todo
             .iter()
@@ -1300,7 +1623,7 @@ impl WalkGrid {
                 "memo: ERROR site rim.line: a press point {press_m} m from its take-off, past the window's {reach_m} m"
             );
         }
-        let ctx = RimLineCtx { leads: leads.to_vec(), kits, reach_m, window_cells, grid: self, world, s };
+        let ctx = RimLineCtx { leads: leads.to_vec(), body_cap: kits.body, reach_m, window_cells, grid: self, world, s };
         let site = Site { id: "rim.line", source: crate::source::site("rim.line") };
         let out = memo.run(site, self, &ctx, &items, rim_line_key, rim_line_job);
         if on {
@@ -1313,10 +1636,26 @@ impl WalkGrid {
             assert!(
                 farthest <= reach_m,
                 "memo: ERROR site rim.line: a flight went {farthest} m from its take-off, past the window's {reach_m} m \
-                 (WalkGrid::flight_reach_m)"
+                 (WalkGrid::flight_reach_at)"
             );
         }
-        out.into_iter().map(|o| o.press).collect()
+        // [incremental grids (a)] The fastest kit's flights the scans left, in the fast site's window.
+        let fast_cells = self.rim_window_cells(self.flight_reach_m());
+        let fast_items: Vec<RimFastItem> = items
+            .iter()
+            .zip(&out)
+            .map(|(i, o)| RimFastItem {
+                a: i.a,
+                b: i.b,
+                d: i.d,
+                base: i.base,
+                linked: i.linked.clone(),
+                window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[i.a as usize] as usize, fast_cells)),
+                scans: vec![(o.scan.aim, o.scan.fast.clone())],
+            })
+            .collect();
+        let fast = self.fly_rim_fast(world, s, "rim.line.fast", &fast_items, kits, memo);
+        out.iter().zip(&fast).map(|(o, f)| finish_press(&o.scan, &f.fast[0])).collect()
     }
 }
 
@@ -1346,10 +1685,11 @@ pub(super) struct RimAimedItem {
 }
 
 crate::memo_ctx! {
-    /// [incremental grids PR 6] The rim aimed site's context: the walk caps, the reach and the window (hashed), and the grid,
-    /// the world and the tick's settings, read through the items' windows and the memo's global inputs.
+    /// [incremental grids PR 6] The rim aimed site's context: [incremental grids (a)] the grid body's walk cap (the fastest kit's
+    /// flights are the rim aimed fast site's), the reach and the window (hashed), and the grid, the world and the tick's
+    /// settings, read through the items' windows and the memo's global inputs.
     pub(super) struct RimAimedCtx<'a> {
-        kits: Kits,
+        body_cap: f32,
         reach_m: f32,
         window_cells: i64,
     } through {
@@ -1359,14 +1699,21 @@ crate::memo_ctx! {
     }
 }
 
-/// [incremental grids PR 6] A rim aimed job's result: the aimed sweep ([`WalkGrid::best_aimed`]), the held sweep where it was
-/// flown ([`WalkGrid::best_held`]: the press, the flights), and how far from the take-off their flights went (the window's
-/// check).
+/// [incremental grids PR 6] A rim aimed job's result: [incremental grids (a)] the aimed sweep's scans, one an aim
+/// ([`aimed_aims`]), the held sweep's where it may be flown ([`rim_aimed_job`]), and how far from the take-off their flights went
+/// (the window's check).
 #[derive(Clone, Debug, Default)]
 pub(super) struct RimAimedOut {
-    sweep: AimedSweep,
-    held: Option<(Option<Made>, usize)>,
+    aimed: Vec<PressScan>,
+    held: Option<Vec<PressScan>>,
     reach_m: f32,
+}
+
+/// [incremental grids (a)] Whether the rim aimed job flies the held sprints after the aimed `sweep` ([item 10], [item 10b]): no
+/// aimed press made the jump, or the best one made it at share 0, and a let-go sprint of the line or the sweep came to rest
+/// under the top.
+fn held_flown(sweep: &AimedSweep, line_under: bool) -> bool {
+    sweep.made.is_none_or(|m| m.share == Share::landed(0)) && (line_under || sweep.under)
 }
 
 /// [incremental grids PR 6] The rim aimed site's key of a job: its floors by their stable ids, its way, the plain-top and
@@ -1402,10 +1749,19 @@ fn rim_aimed_job(ctx: &RimAimedCtx<'_>, item: &RimAimedItem) -> RimAimedOut {
         grid.rim_lands_on(st, item.base, &item.linked)
     };
     let way = rim_way(item.d);
-    let sweep = grid.best_aimed(ctx.world, ctx.s, item.a, item.b, way, &lands, ctx.kits, grid.fall_ground());
-    let held = (sweep.made.is_none_or(|m| m.share == Share::landed(0)) && (item.line_under || sweep.under))
-        .then(|| grid.best_held(ctx.world, ctx.s, item.a, item.b, way, &lands, ctx.kits, grid.fall_ground()));
-    RimAimedOut { sweep, held, reach_m: reach.get() }
+    let scan = |presses: &[(Kind, Vec<f32>)], aim: Aim| {
+        grid.scan_press_with(ctx.world, ctx.s, item.a, item.b, way, presses, aim, &lands, ctx.body_cap, grid.fall_ground())
+    };
+    let aimed_p = aimed_presses();
+    let aimed: Vec<PressScan> = aimed_aims().into_iter().map(|aim| scan(&aimed_p, aim)).collect();
+    // [incremental grids (a)] The held sweep is flown when the aimed sweep with no fastest kit's flight landing would fly it:
+    // whenever the real sweep flies it, so does this one. Its best press's share is 0 only when every aim's best is, and a
+    // fastest kit's bit only raises a press over share 0; whether any aim made the jump and the rests under the top are the body
+    // flights' alone. [`WalkGrid::fly_rim_aimed`] keeps it only where the real sweep flies it.
+    let none = aimed_of(aimed.iter().map(|s| finish_press(s, &vec![FastOut::default(); s.fast.len()])).collect());
+    let held_p = held_presses();
+    let held = held_flown(&none, item.line_under).then(|| held_aims().into_iter().map(|aim| scan(&held_p, aim)).collect());
+    RimAimedOut { aimed, held, reach_m: reach.get() }
 }
 
 impl WalkGrid {
@@ -1422,8 +1778,9 @@ impl WalkGrid {
         memo: &mut Memo,
     ) -> Vec<AimedAndHeld> {
         let on = memo.mode() != Mode::Off;
-        let reach_m = self.flight_reach_m();
-        let window_cells = ((reach_m + self.body.radius + OWN_TOP_FLAT_M + self.cell) / self.cell).ceil() as i64;
+        // [incremental grids (a)] The window of the scan: its flights' reach at the body's cap.
+        let reach_m = self.flight_reach_at(kits.body);
+        let window_cells = self.rim_window_cells(reach_m);
         let windows = on.then(|| Windows::of_floors(self));
         let items: Vec<RimAimedItem> = near
             .iter()
@@ -1457,7 +1814,7 @@ impl WalkGrid {
                 "memo: ERROR site rim.aimed: a press point {press_m} m from its take-off, past the window's {reach_m} m"
             );
         }
-        let ctx = RimAimedCtx { kits, reach_m, window_cells, grid: self, world, s };
+        let ctx = RimAimedCtx { body_cap: kits.body, reach_m, window_cells, grid: self, world, s };
         let site = Site { id: "rim.aimed", source: crate::source::site("rim.aimed") };
         let out = memo.run(site, self, &ctx, &items, rim_aimed_key, rim_aimed_job);
         if on {
@@ -1470,10 +1827,44 @@ impl WalkGrid {
             assert!(
                 farthest <= reach_m,
                 "memo: ERROR site rim.aimed: a flight went {farthest} m from its take-off, past the window's {reach_m} m \
-                 (WalkGrid::flight_reach_m)"
+                 (WalkGrid::flight_reach_at)"
             );
         }
-        out.into_iter().map(|o| (o.sweep, o.held)).collect()
+        // [incremental grids (a)] The fastest kit's flights of every scan, the aimed sweep's then the held one's.
+        let fast_cells = self.rim_window_cells(self.flight_reach_m());
+        let fast_items: Vec<RimFastItem> = items
+            .iter()
+            .zip(&out)
+            .map(|(i, o)| RimFastItem {
+                a: i.a,
+                b: i.b,
+                d: i.d,
+                base: i.base,
+                linked: i.linked.clone(),
+                window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[i.a as usize] as usize, fast_cells)),
+                scans: o.aimed.iter().chain(o.held.iter().flatten()).map(|s| (s.aim, s.fast.clone())).collect(),
+            })
+            .collect();
+        let fast = self.fly_rim_fast(world, s, "rim.aimed.fast", &fast_items, kits, memo);
+        let mut extra_held = 0usize;
+        let result: Vec<AimedAndHeld> = items
+            .iter()
+            .zip(out.iter().zip(&fast))
+            .map(|(i, (o, f))| {
+                let (fa, fh) = f.fast.split_at(o.aimed.len());
+                let sweep = aimed_of(o.aimed.iter().zip(fa).map(|(s, b)| finish_press(s, b)).collect());
+                let held = held_flown(&sweep, i.line_under).then(|| {
+                    let scans = o.held.as_ref().expect("the held sweep is scanned wherever the aimed sweep flies it (rim_aimed_job)");
+                    held_of(scans.iter().zip(fh).map(|(s, b)| finish_press(s, b)).collect())
+                });
+                extra_held += usize::from(held.is_none() && o.held.is_some());
+                (sweep, held)
+            })
+            .collect();
+        if on {
+            eprintln!("memo: rim.aimed: {extra_held} held sweeps scanned that the fastest kit's flights then left unflown");
+        }
+        result
     }
 }
 
@@ -1531,13 +1922,127 @@ impl MemoCodec for RimPress {
 }
 
 impl MemoCodec for RimLineOut {
-    const TAG: u32 = 0x524c_4f01;
+    const TAG: u32 = 0x524c_4f02;
     fn encode(&self, out: &mut Codec<'_>) {
-        self.press.encode(out);
+        self.scan.encode(out);
         out.put_f32(self.reach_m);
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
-        Some(RimLineOut { press: RimPress::decode(input)?, reach_m: input.f32()? })
+        Some(RimLineOut { scan: PressScan::decode(input)?, reach_m: input.f32()? })
+    }
+}
+
+/// [incremental grids (a)] A press's gait.
+impl MemoCodec for Kind {
+    const TAG: u32 = 0x4b49_4e01;
+    fn encode(&self, out: &mut Codec<'_>) {
+        match *self {
+            Kind::Walk => out.put_u8(0),
+            Kind::Slow(steps) => {
+                out.put_u8(1);
+                out.put_u8(steps);
+            }
+            Kind::Climb => out.put_u8(2),
+            Kind::Sprint => out.put_u8(3),
+            Kind::SprintHeld => out.put_u8(4),
+        }
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        Some(match input.u8()? {
+            0 => Kind::Walk,
+            1 => Kind::Slow(input.u8()?),
+            2 => Kind::Climb,
+            3 => Kind::Sprint,
+            4 => Kind::SprintHeld,
+            _ => return None,
+        })
+    }
+}
+
+/// [incremental grids (a)] The scans' results: every field, the floors by their stable ids.
+impl MemoCodec for Scored {
+    const TAG: u32 = 0x5343_4f01;
+    fn encode(&self, out: &mut Codec<'_>) {
+        self.kind.encode(out);
+        out.put_f32(self.lead);
+        out.put_u32(u32::from(self.bits));
+        out.put_u32(self.fast);
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        Some(Scored { kind: Kind::decode(input)?, lead: input.f32()?, bits: u16::try_from(input.u32()?).ok()?, fast: input.u32()? })
+    }
+}
+
+impl MemoCodec for OntoScan {
+    const TAG: u32 = 0x4f4e_5401;
+    fn encode(&self, out: &mut Codec<'_>) {
+        out.put_node(self.to);
+        self.scored.encode(out);
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        Some(OntoScan { to: input.node()?, scored: Vec::<Scored>::decode(input)? })
+    }
+}
+
+impl MemoCodec for FastReq {
+    const TAG: u32 = 0x4652_5101;
+    fn encode(&self, out: &mut Codec<'_>) {
+        self.kind.encode(out);
+        out.put_f32(self.lead);
+        out.put_node(self.to);
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        Some(FastReq { kind: Kind::decode(input)?, lead: input.f32()?, to: input.node()? })
+    }
+}
+
+impl MemoCodec for PressScan {
+    const TAG: u32 = 0x5053_4301;
+    fn encode(&self, out: &mut Codec<'_>) {
+        self.aim.encode(out);
+        self.made.encode(out);
+        self.others.encode(out);
+        out.put_u32(u32::try_from(self.flights).expect("a scan's flights fit 32 bits"));
+        self.near.encode(out);
+        self.under.encode(out);
+        self.fast.encode(out);
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        let scan = PressScan {
+            aim: Aim::decode(input)?,
+            made: Vec::<OntoScan>::decode(input)?,
+            others: Vec::<OntoScan>::decode(input)?,
+            flights: input.u32()? as usize,
+            near: bool::decode(input)?,
+            under: bool::decode(input)?,
+            fast: Vec::<FastReq>::decode(input)?,
+        };
+        // Every scored press names a fastest kit's flight of its scan.
+        let n = scan.fast.len();
+        scan.made.iter().chain(&scan.others).flat_map(|o| &o.scored).all(|s| (s.fast as usize) < n).then_some(scan)
+    }
+}
+
+/// [incremental grids (a)] The fast sites' results: every field.
+impl MemoCodec for FastOut {
+    const TAG: u32 = 0x464f_5501;
+    fn encode(&self, out: &mut Codec<'_>) {
+        self.lands.encode(out);
+        out.put_u32(u32::try_from(self.flights).expect("a press's flights fit 32 bits"));
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        Some(FastOut { lands: bool::decode(input)?, flights: input.u32()? as usize })
+    }
+}
+
+impl MemoCodec for RimFastOut {
+    const TAG: u32 = 0x5246_4f01;
+    fn encode(&self, out: &mut Codec<'_>) {
+        self.fast.encode(out);
+        out.put_f32(self.reach_m);
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        Some(RimFastOut { fast: Vec::<Vec<FastOut>>::decode(input)?, reach_m: input.f32()? })
     }
 }
 
@@ -1554,28 +2059,21 @@ impl MemoCodec for AimedSweep {
     }
 }
 
+/// [incremental grids (a)] The scans of the aimed sweep and, where scanned, of the held one (an aim each, in [`aimed_aims`]' and
+/// [`held_aims`]' order: a count that is not theirs reads as no result).
 impl MemoCodec for RimAimedOut {
-    const TAG: u32 = 0x5241_4f01;
+    const TAG: u32 = 0x5241_4f02;
     fn encode(&self, out: &mut Codec<'_>) {
-        self.sweep.encode(out);
-        match self.held {
-            None => out.put_u8(0),
-            Some((made, flights)) => {
-                out.put_u8(1);
-                made.encode(out);
-                out.put_u32(u32::try_from(flights).expect("a sweep's flights fit 32 bits"));
-            }
-        }
+        self.aimed.encode(out);
+        self.held.encode(out);
         out.put_f32(self.reach_m);
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
-        let sweep = AimedSweep::decode(input)?;
-        let held = match input.u8()? {
-            0 => None,
-            1 => Some((Option::<Made>::decode(input)?, input.u32()? as usize)),
-            _ => return None,
-        };
-        Some(RimAimedOut { sweep, held, reach_m: input.f32()? })
+        let aimed = Vec::<PressScan>::decode(input)?;
+        let held = Option::<Vec<PressScan>>::decode(input)?;
+        let counts = aimed.len() == aimed_aims().len() && held.as_ref().is_none_or(|h| h.len() == held_aims().len());
+        counts.then_some(())?;
+        Some(RimAimedOut { aimed, held, reach_m: input.f32()? })
     }
 }
 
@@ -2101,6 +2599,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// [incremental grids (a)] A change of the bots' fastest kit (the game data's: rev 56's 1.166 to rev 75's 1.1647 of the walk
+    /// cap) flies only the rim fast sites again: every job of the scans (`rim.line`, `rim.aimed`) is a hit, every fast job a
+    /// miss, and the grid is the full build's at the new cap, byte for byte and every off link's field.
+    #[test]
+    fn a_fastest_kit_change_flies_only_the_rim_fast_sites_again() {
+        let top = 1.30;
+        let mut tris = Vec::new();
+        quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
+        quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
+        quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let dir = std::env::temp_dir().join(format!("srp-memo-rim-fastest-{}", std::process::id()));
+        let at = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body(true) };
+        let build = |b: Body, memo: &mut Memo| {
+            WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
+        };
+        let (old, new) = (at(1.166), at(1.164_666_7));
+        let full = build(new, &mut Memo::off());
+        let mut written = Memo::new(Mode::WriteOnly, dir.clone(), 9);
+        build(old, &mut written);
+        let mut used = Memo::new(Mode::Use, dir.clone(), 9);
+        let g = build(new, &mut used);
+        assert_eq!(g.digest_full(), full.digest_full(), "the grid at the new cap");
+        assert_eq!(g.off_links(), full.off_links(), "the off links in memory, every field");
+        let of = |id: &str| used.stats.iter().filter(|s| s.site == id).cloned().collect::<Vec<_>>();
+        for id in ["rim.line", "rim.aimed"] {
+            let s = of(id);
+            assert!(!s.is_empty() && s.iter().all(|s| s.items > 0 && s.hits == s.items && s.errors == 0), "{id}: every scan job a hit: {s:?}");
+        }
+        for id in ["rim.line.fast", "rim.aimed.fast"] {
+            let s = of(id);
+            assert!(!s.is_empty() && s.iter().all(|s| s.hits == 0 && s.misses == s.items), "{id}: every fast job flown again: {s:?}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// [incremental grids PR 5] A rim line result reads back as it was written: every press kind, a sprint link's walking
     /// press, an aim, the flags and the reach.
     #[test]
@@ -2131,12 +2665,42 @@ mod tests {
             })
             .collect();
         let others = made.iter().rev().take(2).copied().collect();
-        let out = RimLineOut { press: RimPress { made, others, flights: 123_456, near: true, under: false }, reach_m: 6.25 };
+        let out = RimPress { made, others, flights: 123_456, near: true, under: false };
+        let mut w = Codec::writer(&ids);
+        out.encode(&mut w);
+        let bytes = w.into_bytes();
+        let mut r = Codec::reader(&ids, &bytes);
+        let back = RimPress::decode(&mut r).expect("reads back");
+        assert!(r.done());
+        assert_eq!(format!("{back:?}"), format!("{out:?}"));
+        // [incremental grids (a)] A rim line job's result (its scan) and a fast job's: every gait, the scored bits and the
+        // fastest kit's flights they name, the flags, the reach.
+        let kinds = [Kind::Walk, Kind::Slow(3), Kind::Climb, Kind::Sprint, Kind::SprintHeld];
+        let node = |i: usize| (i * 5 % grid.len()) as NodeId;
+        let fast: Vec<FastReq> = kinds.iter().enumerate().map(|(i, &kind)| FastReq { kind, lead: 0.3 * i as f32, to: node(i) }).collect();
+        let onto = |i: usize| OntoScan {
+            to: node(i),
+            scored: kinds
+                .iter()
+                .enumerate()
+                .map(|(k, &kind)| Scored { kind, lead: 0.1 * k as f32, bits: 0b1_0101_0011_0001 >> k, fast: ((i + k) % kinds.len()) as u32 })
+                .collect(),
+        };
+        let scan = PressScan { aim: Aim::new(2, -1).expect("an aim in range"), made: vec![onto(0), onto(1)], others: vec![onto(2)], flights: 4321, near: false, under: true, fast };
+        let out = RimLineOut { scan, reach_m: 6.25 };
         let mut w = Codec::writer(&ids);
         out.encode(&mut w);
         let bytes = w.into_bytes();
         let mut r = Codec::reader(&ids, &bytes);
         let back = RimLineOut::decode(&mut r).expect("reads back");
+        assert!(r.done());
+        assert_eq!(format!("{back:?}"), format!("{out:?}"));
+        let out = RimFastOut { fast: vec![vec![FastOut { lands: true, flights: 6 }, FastOut::default()], vec![]], reach_m: 3.5 };
+        let mut w = Codec::writer(&ids);
+        out.encode(&mut w);
+        let bytes = w.into_bytes();
+        let mut r = Codec::reader(&ids, &bytes);
+        let back = RimFastOut::decode(&mut r).expect("reads back");
         assert!(r.done());
         assert_eq!(format!("{back:?}"), format!("{out:?}"));
     }
@@ -2158,14 +2722,33 @@ mod tests {
             aim: Aim::new(4, -2).expect("an aim in range"),
             walker_lands: i % 2 == 1,
         };
+        let sweeps = [
+            AimedSweep { made: Some(made(0, Takeoff::Sprint(lead))), flights: 4_321, under: true },
+            AimedSweep { made: None, flights: 17, under: false },
+            AimedSweep { made: Some(made(2, Takeoff::SprintHeld(lead))), flights: 0, under: false },
+        ];
+        for out in sweeps {
+            let mut w = Codec::writer(&ids);
+            out.encode(&mut w);
+            let bytes = w.into_bytes();
+            let mut r = Codec::reader(&ids, &bytes);
+            let back = AimedSweep::decode(&mut r).expect("reads back");
+            assert!(r.done());
+            assert_eq!(format!("{back:?}"), format!("{out:?}"));
+        }
+        // [incremental grids (a)] The scans: an aim each, the held ones scanned or not.
+        let scan = |i: usize| PressScan {
+            aim: aimed_aims()[i % aimed_aims().len()],
+            made: vec![OntoScan { to: (i * 3 % grid.len()) as NodeId, scored: vec![Scored { kind: Kind::Sprint, lead: 1.2, bits: 0b11 << (i % 12), fast: 0 }] }],
+            others: Vec::new(),
+            flights: i * 11,
+            near: i.is_multiple_of(2),
+            under: i.is_multiple_of(3),
+            fast: vec![FastReq { kind: Kind::Sprint, lead: 1.2, to: (i * 3 % grid.len()) as NodeId }],
+        };
         let outs = [
-            RimAimedOut { sweep: AimedSweep { made: Some(made(0, Takeoff::Sprint(lead))), flights: 4_321, under: true }, held: None, reach_m: 7.5 },
-            RimAimedOut {
-                sweep: AimedSweep { made: None, flights: 17, under: false },
-                held: Some((Some(made(1, Takeoff::SprintHeld(lead))), 99)),
-                reach_m: 3.25,
-            },
-            RimAimedOut { sweep: AimedSweep { made: Some(made(2, Takeoff::Press(lead))), flights: 0, under: false }, held: Some((None, 5)), reach_m: 0.0 },
+            RimAimedOut { aimed: (0..aimed_aims().len()).map(scan).collect(), held: None, reach_m: 7.5 },
+            RimAimedOut { aimed: (0..aimed_aims().len()).map(scan).collect(), held: Some((0..held_aims().len()).map(scan).collect()), reach_m: 3.25 },
         ];
         for out in outs {
             let mut w = Codec::writer(&ids);

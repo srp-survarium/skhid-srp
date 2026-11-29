@@ -55,9 +55,15 @@ pub const SIGHT_ROOTS: &[&str] = &["BulletMesh::build_tree", "RayTree::write", "
 pub const MEMO_SITES: &[(&str, &[&str])] = &[
     ("world", &["Collision::build_exe"]),
     ("rim.line", &["rim_line_job", "rim_line_key", "RimLineOut", "RimLineItem", "RimLineCtx", "Windows::of_floors", "Memo::run"]),
+    // [incremental grids (a)] The rim scans' fastest kit's flights (both rim sites' fast sites fly the same job).
+    ("rim.line.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Memo::run"]),
+    ("rim.aimed.fast", &["rim_fast_job", "rim_fast_key", "RimFastOut", "RimFastItem", "RimFastCtx", "Windows::of_floors", "Memo::run"]),
     ("rim.aimed", &["rim_aimed_job", "rim_aimed_key", "RimAimedOut", "RimAimedItem", "RimAimedCtx", "Windows::of_floors", "Memo::run"]),
-    ("gap.flown", &["gap_flown_job", "gap_flown_key", "GapFlownOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Memo::run"]),
-    ("gap.clip", &["gap_clip_job", "gap_clip_key", "GapClipOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Memo::run"]),
+    ("gap.flown", &["gap_flown_job", "gap_flown_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Memo::run"]),
+    ("gap.clip", &["gap_clip_job", "gap_clip_key", "GapScanOut", "GapFlownItem", "GapEnd", "GapFlownCtx", "Windows::of_floors", "Memo::run"]),
+    // [incremental grids (a)] The gap scans' fastest kit's flights (both gap sites' fast sites fly the same job).
+    ("gap.flown.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Memo::run"]),
+    ("gap.clip.fast", &["gap_fast_job", "gap_fast_key", "GapFastOut", "GapFastItem", "GapEnd", "GapFastCtx", "Windows::of_floors", "Memo::run"]),
     ("walk.link", &["walk_link_job", "walk_link_key", "LinkWalk", "WalkLinkItem", "WalkLinkCtx", "Windows::of_floors", "Memo::run"]),
     ("walk.gait", &["walk_gait_job", "walk_gait_key", "WalkGaitOut", "GaitVerdict", "WalkGaitItem", "WalkGaitCtx", "Windows::of_floors", "Memo::run"]),
 ];
