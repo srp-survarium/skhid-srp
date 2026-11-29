@@ -63,6 +63,7 @@ mod hook;
 mod hud_input;
 mod input;
 pub mod inventory;
+pub mod quick_keys;
 mod keyboard;
 pub mod keyboard_layout;
 pub mod key_text;

@@ -148,7 +148,8 @@ zones, and the placed collision objects (`collision_objects[]`: library
 name, position, rotation, scale, group and mask); the meshes are in the
 models' `collision` / `walker_collision` entries (vertices, triangles, a
 u16 per face whose top 2 bits are the walker behaviour: 0 ground up to
-60°, 1 always ground, 2 never ground). Many walker meshes are hard links in
+55° (`cc_max_slope_angle_cos 0.57358`, startup.cfg), 1 always ground, 2
+never ground). Many walker meshes are hard links in
 the archive's index: a loader must follow them.
 
 - The walking body (group 4, mask 2) meets objects with `cgroup & 2`;
@@ -160,8 +161,9 @@ the archive's index: a loader must follow them.
   level_01/day_4 land within -0.04..+0.12 m of a walking surface this way.
   (The 0.100b srp's `combat/collision.rs` applies the scale twice.)
 - Body: capsule 0.76 m wide, 1.8 m standing, 1.1 m crouched; walk 3.5,
-  sprint 5.5 m/s (`default.player`); step 0.6 m (PROVEN). Jump height:
-  GUESS.
+  sprint 5.5 m/s (`default.player`); step 0.8 m (startup.cfg's
+  `cc_step_height 0.80`; the exe's default is 0.6, `player_bots_mapdata.md`
+  §2). PROVEN. Jump height: GUESS.
 - A walk grid from the walker mesh (Recast-style, 0.25-0.5 m cells) builds
   in 0.2-1.4 s per map; a ray tree on the bullet mesh in 0.2 s, 1-2 µs a
   ray. On level_01/day_4 all 43 spawns connect with jumps; on

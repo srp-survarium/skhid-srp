@@ -12,6 +12,7 @@ members = [
   "crates/weapon-pickup",
   "crates/second-sight",
   "crates/technical-skills",
+  "crates/quick-order",
   "crates/ragdoll",
   "crates/voice-abi",
   "client-voice",

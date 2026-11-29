@@ -1526,6 +1526,8 @@ survarium::player	run_material_third	0xF2CE	u16	the boots' run_3rd_view_material
 survarium::image	foot_step_return	0x2A6577	u8	on_foot_step's return from on_step (call 0x2A6572)
 survarium::image	landing_step_return	0x23FC31	u8	the landing step's (0x23FBE0) return from on_step (call 0x23FC2C)
 survarium::on_step_frame	caller_player	0x0	ptr<survarium::player>	caller_edi as on_landing's player: only when the return address is landing_step_return
+survarium::on_step_sound_frame	hud	0x0	u32	the view flag pushed at 0x248BE5 for emit_and_play_once (sete: 1 the player's own step in first person, a hud sound; ESP at step.sound)
+survarium::on_step_sound_frame	frame	0x4	obj<survarium::on_step_frame>	on_step's frame (ESP at step.ground), under the one push
 vostok::physics::step_down_cache_entry	hit	0x24	u8	the step-down sweep's cached answer met something (0x8504A); a cached miss is a sweep that touched nothing
 vostok::console_impl	view	0x18	ptr<vostok::ui::ui_scroll_view>	its output's scroll view (m_ui_view, made by ui_world::create_scroll_view 0x3466A0 in console_impl::console_impl 0x1C930): console_impl::tick 0x1D179 asks it for its v scroll's position and its follow flag and fills it with the log's lines
 vostok::console_input	console	-0x268	obj<vostok::console_impl>	the game console whose input handler (its +268h, vtable 0x9DC030) this is: the handler's slots reach the console at ecx-268h (0x1C7FE, 0x1C840) and its dialog at ecx-254h (0x1C810)
@@ -2101,6 +2103,10 @@ vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's 
 vostok::math::corner_indices	y	0x4	u32	its y's index
 vostok::math::corner_indices	z	0x8	u32	its z's index
 vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes
+survarium::game_world_ui	quick_cells	0x1B5C	obj<survarium::hud_quick_cell>	the hud's six quick cells' caches, cell n at +1B5Ch + n x 8 (update_quick_slot 0x23A280..0x23A316 compares and writes [esi+edi*8+1B5Ch]; the hud's reset zeroes all six, 30h bytes, 0x23B5D7)
+survarium::hud_quick_cell	shown	0x0	u32	a quick cell's cache, its first four bytes: what the item's vtable+48h gave (two u16) when the cell was drawn; 0 for a cell drawn empty (an empty container's, update_quick_slot with no item) or reset
+survarium::hud_quick_cell	shown_rest	0x4	u32	the cache's last four bytes (a u16 and a byte, then a pad byte update_quick_slot never writes: 0 since the reset)
+survarium::hud_quick_cell	size	0x8	size	a quick cell's cache: 8 bytes (update_quick_slot's [esi+edi*8+...])
 vostok::render::texture_pool	key	0x4C	u32	its key {width, height, array size, format, mips, usage}, the first word (texture_pool::take passes pool+4Ch to add_texture, 0x3D325D)
 vostok::render::texture_pool	slots_capacity	0x6C	ptr<vostok::render::texture_pool_slot>	the end of its slots' room: a buffer_vector inside the pool (0x7070 bytes, 1024 slots from +70h; the constructor 0x3D3362), whose push_back asserts when end reaches it (0x3D35B4)
 vostok::render::device	d3d	0x17C	ptr<u8>	the ID3D11Device: CreateTexture2D +14h (texture_pool::add_texture 0x3D3062..0x3D3076)
