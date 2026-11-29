@@ -102,9 +102,13 @@ pub const SIBLING_LENGTH_M: f32 = 0.5;
 /// [ledge siblings] The siblings one shut link takes with it, at most (the nearest first).
 pub const SIBLINGS_MAX: usize = 16;
 
-/// The links the match keeps, at most: the oldest live link is never dropped, a new one past this is not kept. The
-/// owner's 14 matches had 10 links with 3+ tries and none through over 8 maps (`owner-14/nav-findings.md` §2b).
+/// The links the match keeps, at most: a live `Shut` or `Made` link is never evicted; when full, the oldest stale
+/// 1-failure `Failing` link (unfailed for at least [`FAILING_STALE_MS`]) is evicted to make room. If all slots hold
+/// live entries, the new link is dropped and counted (`cap_drops`).
 pub const DEAD_LINKS_MAX: usize = 64;
+
+/// A single-failure `Failing` entry older than this, ms, may be evicted when [`DEAD_LINKS_MAX`] is reached.
+pub const FAILING_STALE_MS: u32 = 60_000;
 
 /// A link failed in this match, and by whom.
 #[derive(Clone, Debug)]
@@ -112,6 +116,8 @@ struct Link {
     link: FailedLink,
     /// The places of the bots that failed it, one entry a failure.
     by: Vec<usize>,
+    /// Match time of the latest failure on this entry, ms (for stale `Failing` eviction when full).
+    last_at: u32,
     state: LinkState,
     /// [ledge siblings] The link whose shut shut this one too, its ledge's ([`DeadLinks::shut_siblings`]).
     sibling_of: Option<FailedLink>,
@@ -137,6 +143,10 @@ pub struct DeadLinks {
     /// model's word. Kept apart from the failed links (every route jump made would crowd them out), at most
     /// [`DEAD_LINKS_MAX`] (past it a new one is not kept: its later failures count as before).
     made_first: Vec<(FailedLink, u32, usize)>,
+    /// Stale 1-failure `Failing` entries evicted at [`DEAD_LINKS_MAX`] to make room for newer failures/siblings.
+    cap_evictions: u32,
+    /// Entries dropped because all [`DEAD_LINKS_MAX`] slots held `Shut`, `Made`, or fresh `Failing` entries.
+    cap_drops: u32,
 }
 
 /// A link just shut for the match, for the log ([`DeadLinks::learn`]).
@@ -160,6 +170,55 @@ pub struct NewlyMade {
 }
 
 impl DeadLinks {
+    /// Ensures room for one new entry below [`DEAD_LINKS_MAX`]. When full, evicts the oldest stale 1-failure `Failing`
+    /// entry (`time - last_at >= FAILING_STALE_MS`); never evicts `Shut`, `Made`, or fresh `Failing` entries.
+    fn make_room(&mut self, time: u32, incoming: &FailedLink, why: &str) -> bool {
+        if self.links.len() < DEAD_LINKS_MAX {
+            return true;
+        }
+        let stale = self
+            .links
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| {
+                l.state == LinkState::Failing
+                    && l.by.len() <= 1
+                    && time.saturating_sub(l.last_at) >= FAILING_STALE_MS
+            })
+            .min_by_key(|(_, l)| l.last_at)
+            .map(|(i, _)| i);
+        if let Some(i) = stale {
+            let evicted = self.links.remove(i);
+            self.cap_evictions += 1;
+            log::debug!(
+                "dead links cap ({DEAD_LINKS_MAX}) at {time} ms: evicted stale 1-failure {} (last at {} ms) for {why} {} (evictions {})",
+                ends(&evicted.link),
+                evicted.last_at,
+                ends(incoming),
+                self.cap_evictions
+            );
+            true
+        } else {
+            self.cap_drops += 1;
+            if self.cap_drops == 1 {
+                let shut = self.links.iter().filter(|l| matches!(l.state, LinkState::Shut { .. })).count();
+                let made = self.links.iter().filter(|l| matches!(l.state, LinkState::Made { .. })).count();
+                let failing = self.links.len() - shut - made;
+                log::warn!(
+                    "dead links cap ({DEAD_LINKS_MAX}) saturated at {time} ms (shut {shut}, made {made}, failing {failing}): dropped {why} {}",
+                    ends(incoming)
+                );
+            } else {
+                log::debug!(
+                    "dead links cap ({DEAD_LINKS_MAX}) saturated at {time} ms: dropped {why} {} (drops {})",
+                    ends(incoming),
+                    self.cap_drops
+                );
+            }
+            false
+        }
+    }
+
     /// The links bot `place` failed since it last told ([`super::stuck::Stuck::tell_failed_links`]) at `time`: the ones
     /// failed `tuning.after` times now are shut for the match, and returned.
     pub fn learn(&mut self, time: u32, place: usize, failed: &[FailedLink], tuning: &DeadLinksTuning) -> Vec<NewlyDead> {
@@ -167,7 +226,7 @@ impl DeadLinks {
         for link in failed {
             let known = match self.links.iter_mut().position(|known| known.link.same(link)) {
                 Some(i) => &mut self.links[i],
-                None if self.links.len() < DEAD_LINKS_MAX => {
+                None if self.make_room(time, link, "failed") => {
                     // A link a world showed made first enters made (`unstick.link_made`).
                     let state = match self.made_first.iter().position(|(made, _, _)| made.same(link)) {
                         Some(i) => {
@@ -176,12 +235,13 @@ impl DeadLinks {
                         }
                         None => LinkState::Failing,
                     };
-                    self.links.push(Link { link: *link, by: Vec::new(), state, sibling_of: None });
+                    self.links.push(Link { link: *link, by: Vec::new(), last_at: time, state, sibling_of: None });
                     self.links.last_mut().expect("just pushed")
                 }
                 None => continue,
             };
             known.by.push(place);
+            known.last_at = time;
             #[cfg(test)]
             tally::count(tally::TOLD);
             // A made link is never shut (`unstick.link_made`): its failures are the model's word.
@@ -246,14 +306,13 @@ impl DeadLinks {
             match self.links.iter().position(|known| known.link.same(&sibling)) {
                 Some(i) if self.links[i].state == LinkState::Failing => {
                     self.links[i].state = LinkState::Shut { at: time };
+                    self.links[i].last_at = time;
                     self.links[i].sibling_of = Some(*of);
                 }
                 Some(_) => continue,
-                None if self.links.len() < DEAD_LINKS_MAX => {
-                    if self.made_first.iter().any(|(made, _, _)| made.same(&sibling)) {
-                        continue;
-                    }
-                    self.links.push(Link { link: sibling, by: Vec::new(), state: LinkState::Shut { at: time }, sibling_of: Some(*of) });
+                None if self.made_first.iter().any(|(made, _, _)| made.same(&sibling)) => continue,
+                None if self.make_room(time, &sibling, "sibling") => {
+                    self.links.push(Link { link: sibling, by: Vec::new(), last_at: time, state: LinkState::Shut { at: time }, sibling_of: Some(*of) });
                 }
                 None => break,
             }
@@ -307,12 +366,21 @@ impl DeadLinks {
                 ))
             })
             .collect();
-        format!("{} [{}]", shut.len(), shut.join("; "))
+        if self.cap_evictions > 0 || self.cap_drops > 0 {
+            format!("{} [{}] (cap evictions {}, drops {})", shut.len(), shut.join("; "), self.cap_evictions, self.cap_drops)
+        } else {
+            format!("{} [{}]", shut.len(), shut.join("; "))
+        }
     }
 
     /// How many links are shut for the match.
     pub fn count(&self) -> usize {
         self.links.iter().filter(|link| matches!(link.state, LinkState::Shut { .. })).count()
+    }
+
+    /// How many stale 1-failure entries were evicted at the cap, and how many new entries were dropped at saturation.
+    pub fn cap_stats(&self) -> (u32, u32) {
+        (self.cap_evictions, self.cap_drops)
     }
 }
 
@@ -662,7 +730,9 @@ mod tests {
         assert!(!siblings.contains(&first), "made first: not shut");
     }
 
-    /// Past [`DEAD_LINKS_MAX`] links a new one is not kept; the kept ones still count.
+    /// Past [`DEAD_LINKS_MAX`] links a fresh entry is not evicted (new ones dropped and counted); once a 1-failure
+    /// `Failing` entry is stale (`FAILING_STALE_MS`), it is evicted to make room, while `Shut` and `Made` entries are
+    /// never evicted.
     #[test]
     fn the_list_is_bounded() {
         let tuning = DeadLinksTuning::default();
@@ -672,7 +742,15 @@ mod tests {
             links.learn(1_000, 1, &[link], &tuning);
         }
         assert_eq!(links.links.len(), DEAD_LINKS_MAX);
+        assert_eq!(links.cap_stats(), (0, 5));
         let first = drop(Vec3::new(0.0, 5.0, 0.0), Vec3::new(0.0, 2.0, 1.0));
         assert_eq!(links.learn(2_000, 2, &[first], &tuning).len(), 1);
+        // After FAILING_STALE_MS, stale 1-failure entries are evicted, never the Shut `first`.
+        let newer = drop(Vec3::new(500.0, 5.0, 0.0), Vec3::new(500.0, 2.0, 1.0));
+        links.learn(1_000 + FAILING_STALE_MS, 3, &[newer], &tuning);
+        assert_eq!(links.links.len(), DEAD_LINKS_MAX);
+        assert_eq!(links.cap_stats(), (1, 5));
+        assert!(links.links.iter().any(|l| l.link.same(&first) && matches!(l.state, LinkState::Shut { .. })), "Shut link must never be evicted");
+        assert!(links.links.iter().any(|l| l.link.same(&newer)), "new link kept after evicting stale Failing");
     }
 }
