@@ -4,6 +4,10 @@ package survarium.controls
    import flash.display.Sprite;
    import flash.filters.GlowFilter;
    import flash.text.TextField;
+   import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
+   import flash.text.TextFormatAlign;
+   import flash.geom.Rectangle;
    import flash.geom.ColorTransform;
    import flash.utils.Timer;
    import scaleform.clik.constants.InvalidationType;
@@ -268,14 +272,7 @@ package survarium.controls
             }
             if(this.keyBind)
             {
-               if(_data.enabled && _data.hotkey)
-               {
-                  this.keyBind.text = _data.hotkey;
-               }
-               else
-               {
-                  this.keyBind.text = "";
-               }
+               this.showKey(_data.enabled && _data.hotkey ? _data.hotkey : "");
             }
             if(this.count)
             {
@@ -453,6 +450,53 @@ package survarium.controls
          target.graphics.lineTo(x,y);
       }
       
+      // The cell's key, on one line. One key's name sits in the field as the movie has it. A longer
+      // text (exe patch 258's "Hold G" for a quick key that is a key's hold alone; a long key name)
+      // would be wrapped at its blank and cut to its first word ("Hold"): the field is made as wide as
+      // the text, from its text's anchor (leftwards for a right-aligned field), kept inside the cell's
+      // own column, and the text a point smaller at a time (to MIN_KEY_SIZE) while it is wider than
+      // the column, so no neighbour is drawn over.
+      private static const MIN_KEY_SIZE:Number = 8;
+
+      private var _keyBox:Object = null;
+
+      private function showKey(text:String) : void
+      {
+         var field:TextField = this.keyBind;
+         if(_keyBox == null)
+         {
+            _keyBox = {x:field.x, width:field.width, size:Number(field.defaultTextFormat.size)};
+         }
+         var format:TextFormat = field.defaultTextFormat;
+         format.size = _keyBox.size;
+         field.autoSize = TextFieldAutoSize.NONE;
+         field.multiline = false;
+         field.wordWrap = false;
+         field.x = _keyBox.x;
+         field.width = _keyBox.width;
+         field.text = text;
+         field.setTextFormat(format);
+         if(text == "" || field.textWidth + 4 <= _keyBox.width)
+         {
+            return;
+         }
+         var cell:Rectangle = this.background != null ? this.background.getBounds(this) : new Rectangle(_keyBox.x,0,_keyBox.width,0);
+         var column:Number = this._owner != null && Object(this._owner).columnWidth > 0 ? Object(this._owner).columnWidth : cell.width;
+         var left:Number = Math.min(cell.left,_keyBox.x);
+         var room:Number = Math.max(_keyBox.width,column - 2);
+         for(var size:Number = _keyBox.size; field.textWidth + 4 > room && size > MIN_KEY_SIZE; )
+         {
+            size--;
+            format.size = size;
+            field.setTextFormat(format);
+         }
+         var need:Number = Math.min(room,Math.ceil(field.textWidth) + 4);
+         var x:Number = format.align == TextFormatAlign.RIGHT ? _keyBox.x + _keyBox.width - need
+            : format.align == TextFormatAlign.CENTER ? _keyBox.x + (_keyBox.width - need) / 2 : _keyBox.x;
+         field.x = Math.max(left,Math.min(x,left + room - need));
+         field.width = need;
+      }
+
       override protected function configUI() : void
       {
          super.configUI();

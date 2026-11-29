@@ -5,7 +5,9 @@
 // Compile: fxc /Zpr /O3 /T ps_4_0 /E main /D LIGHTING_QUALITY=A /D AFFECT_DIFFUSE=B /D BLEND=C [/D TIER=n]
 // TIER 0 (the stock program): 6 of the 8 byte-identical; A = 0, C = 0 multiply the specular's 0.25
 // after the SSAO factor where the shipped blob multiplies it before (one mul's operands, probes.sh).
-// TIER 1, 2, 3: environment_probe_tier_weight, _damp, _light (patch 203, docs/notes/probe-tiers-069d.md).
+// TIER 1, 2, 3: environment_probe_tier_weight, _damp, _light (patch 203, docs/notes/probe-tiers-069d.md);
+// with TIER_FALLOFF 1 environment_probe_tier_falloff_weight, _damp, _light: the same programs drawing a
+// tiered probe's whole 0.69d falloff (its power and gradient) and its tier, local or detail.
 #ifndef LIGHTING_QUALITY
 #define LIGHTING_QUALITY 3
 #endif
@@ -17,6 +19,9 @@
 #endif
 #ifndef TIER
 #define TIER 0
+#endif
+#ifndef TIER_FALLOFF
+#define TIER_FALLOFF 0
 #endif
 
 cbuffer static_globals
@@ -129,13 +134,52 @@ float3 specular_texel( float3 direction, float mip )
 // linear from its inner box (half extent - side width, 0.01 at least) to its outer face, per axis; a cylinder (about its
 // local y) takes the distance from its axis for x and z. The converter writes a local probe's radius
 // as -(shape + 0.25 + 0.5/(1 + R)), shape 1 a box, 2 a cylinder: the exe sets light_range = 0.98 radius
-// and inner_radius = radius - side width - 0.05.
+// and inner_radius = radius - side width - 0.05, the radius plus the engine's tie-breaker (0 to 0.1, a hash
+// of the probe's address): the side width comes out exact, -radius above 2.15 for a cylinder, below 1.75
+// for a box.
 float falloff( float distance, float outer, float side_width )
 {
 	float inner				= min( max( outer - side_width, 0.01f ), outer - 0.001f );
 	return					1.0f - saturate( ( distance - inner )/( outer - inner ) );
 }
 
+#if TIER_FALLOFF
+// The environment_probe_tier_falloff_* programs (TIER_FALLOFF 1): a tiered probe's whole falloff as
+// 0.69d's environment_probe.ps draws it, its local (layer 1) and detail (layer 2) tiers alike. The
+// converter writes the radius as -(1024 detail + 1 + K + (c + 0.5)/1024): K = floor(511/(1 + R)) of the
+// sort radius R (the sort, largest first, keeps 0.26's order in a tier and puts the detail tier after
+// the local one), c = shape + 4 gradient + 8 q, shape 0 a box, 1 a cylinder about its local y, 2 a sphere
+// (each drawn on the box around it), q = 20 attenuation_power (0.05 steps, 1 to 127). The engine adds a
+// tie-breaker of 0 to 0.1 to every probe's radius (a hash of its address), so the fraction does not
+// reach a program through the radius: patch 203 reads it with the tie taken off and sends c itself as
+// light_range and the side width as inner_radius, each exact.
+// 0.69d's weight (its box, cylinder and sphere permutations): (1 - t)^power, t linear over the side
+// width from the inner face to the outer, per axis for a box (cb4[0] the inner half extents, cb4[1].xyz
+// the outer, cb4[1].w the power), of the distance from the axis and of |y| for a cylinder, of the
+// distance from the centre for a sphere (cb4[0].x, cb4[1].x its radii); with gradient_attenuation
+// (cb4[2].w > 0.5) times saturate(0.5 - 0.5 y)^power, y the local y from -1 to 1 face to face: full at
+// the -y face, nothing at the +y one.
+float tier_weight( float3 position )
+{
+	float side_width		= inner_radius;
+	float code				= floor( light_range + 0.5f );
+	float shape				= fmod( code, 4.0f );
+	float gradient			= fmod( floor( code*0.25f ), 2.0f );
+	float power				= floor( code*0.125f )*0.05f;
+	float3 l				= mul( world_to_outer_probe, float4( position, 1.0f ) ).xyz;
+	float3 d				= abs( l )*outer_cube_side_sizes;
+	float w;
+	if ( shape >= 1.5f )
+		w					= falloff( length( d ), outer_cube_side_sizes.x, side_width );
+	else if ( shape >= 0.5f )
+		w					= falloff( length( d.xz ), outer_cube_side_sizes.x, side_width )*falloff( d.y, outer_cube_side_sizes.y, side_width );
+	else
+		w					= falloff( d.x, outer_cube_side_sizes.x, side_width )*falloff( d.y, outer_cube_side_sizes.y, side_width )*falloff( d.z, outer_cube_side_sizes.z, side_width );
+	if ( gradient >= 0.5f )
+		w					*= saturate( 0.5f - 0.5f*l.y );
+	return					w > 0.0f ? pow( w, power ) : 0.0f;
+}
+#else
 float tier_weight( float3 position )
 {
 	float radius			= light_range/0.98f;
@@ -145,6 +189,7 @@ float tier_weight( float3 position )
 		return				falloff( length( d.xz ), outer_cube_side_sizes.x, side_width )*falloff( d.y, outer_cube_side_sizes.y, side_width );
 	return					falloff( d.x, outer_cube_side_sizes.x, side_width )*falloff( d.y, outer_cube_side_sizes.y, side_width )*falloff( d.z, outer_cube_side_sizes.z, side_width );
 }
+#endif
 
 float3 tier_position( float2 tc )
 {
@@ -161,6 +206,62 @@ float3 tier_position( float2 tc )
 float tier_sum( float2 tc, float w )
 {
 	return					max( ( 1.0f - t_probe_weights.SampleLevel( s_position, tc, 0 ).x )*4.0f, w );
+}
+#endif
+
+#if TIER == 3
+// 0.69d's reflection from a local probe (environment_probe.ps, its parallax-corrected box permutations,
+// docs/notes/probe-tiers-069d.md), for the light program: 0.26's own picks the cube's mip by its roughness
+// times sqrt(N.V) (a rough floor seen at a grazing angle took mip 2 of 6, a near mirror), 0.69d by the
+// roughness alone, and the cubes are 0.69d's own chains. With rho 0.69d's 1 - smoothness:
+// - mip: the chain's mip k is convolved at rho_k = (2^(0.85 k) - 1)/(2^(0.85 (M - 1)) - 1), M its mip
+//   count (the exe's constants, 0x2004445c4: m_material_parameters_3), so mip = log2(rho (2^(0.85 (M - 1))
+//   - 1) + 1)/0.85;
+// - direction: towards the normal by rho, N + (1 - rho^2)(sqrt(1 - rho^2) + rho^2)(R - N), then corrected
+//   for the probe's box (the reflected ray's exit from it, seen from the probe's centre);
+// - Fresnel: F0 A + B, A and B 0.69d's textures/engine/dfg_1 at (rho, N.V) as it samples it (dfg069.h).
+// rho from the G-buffer: 0.26's GGX alpha of its roughness r is 0.5 r^6 + 0.1 r, 0.69d's rho^2, and the
+// converter gave every 0.69d material the 0.26 gloss of its own alpha.
+#include "dfg069.h"
+
+float2 dfg( float rho, float n_dot_v )
+{
+	float2 g				= saturate( float2( rho, n_dot_v ) )*16.0f;
+	float2 i				= min( floor( g ), 15.0f );
+	float2 f				= g - i;
+	int k					= ( int )( i.y*17.0f + i.x );
+	int k1					= k + 17;
+	float4 c00				= dfg069[k >> 1];
+	float4 c10				= dfg069[( k + 1 ) >> 1];
+	float4 c01				= dfg069[k1 >> 1];
+	float4 c11				= dfg069[( k1 + 1 ) >> 1];
+	float2 a00				= ( k & 1 ) ? c00.zw : c00.xy;
+	float2 a10				= ( k & 1 ) ? c10.xy : c10.zw;
+	float2 a01				= ( k1 & 1 ) ? c01.zw : c01.xy;
+	float2 a11				= ( k1 & 1 ) ? c11.xy : c11.zw;
+	return					lerp( lerp( a00, a10, f.x ), lerp( a01, a11, f.x ), f.y );
+}
+
+float3 reflection_069d( float3 position, float3 normal, float3 reflected, float n_dot_v, float4 parameters )
+{
+	float r					= parameters.y;
+	float rho				= sqrt( 0.5f*pow( r, 6.0f ) + 0.1f*r );
+	float s					= 1.0f - rho*rho;
+	float3 dominant			= normal + s*( sqrt( s ) + rho*rho )*( reflected - normal );
+	float3 p				= mul( world_to_outer_probe, float4( position, 1.0f ) ).xyz;
+	float3 d				= mul( world_to_outer_probe, float4( dominant, 0.0f ) ).xyz;
+	float3 exits			= max( ( 1.0f - p )/d, ( -1.0f - p )/d );
+	float3 direction		= position + dominant*min( min( exits.x, exits.y ), exits.z ) - probe_location;
+	float top				= ( float )( num_mips - 1 );
+	float mip				= max( log2( rho*( exp2( 0.85f*top ) - 1.0f ) + 1.0f )/0.85f, 0.0f );
+	float2 ab				= dfg( rho, n_dot_v );
+	float fresnel			= parameters.x*ab.x + ab.y;
+#if LIGHTING_QUALITY >= 1
+	float level				= floor( mip );
+	return					lerp( specular_texel( direction, level ), specular_texel( direction, level + 1.0f ), frac( mip ) )*fresnel;
+#else
+	return					specular_texel( direction, round( mip ) )*fresnel;
+#endif
 }
 #endif
 
@@ -207,6 +308,10 @@ light_accumulator native( pixel_shader_input input )
 	float n_dot_v			= dot( normal, view );
 	float3 reflected		= -reflect( view, normal );
 	n_dot_v					= saturate( n_dot_v );
+#if TIER == 3
+	output.specular.rgb		= reflection_069d( position, normal, reflected, n_dot_v, parameters )*ssao;
+	return					output;
+#endif
 	float mip				= parameters.y*( 1.0f/rsqrt( n_dot_v ) )*( float )( num_mips - 1 );
 	float2 brdf				= t_probe_brdf.SampleLevel( s_material1, float2( n_dot_v, parameters.y ), 0 ).xy;
 	float fresnel			= brdf.x*brdf.x*( parameters.x - 0.04f ) + brdf.y*brdf.y;

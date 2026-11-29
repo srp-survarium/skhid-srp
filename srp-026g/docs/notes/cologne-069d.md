@@ -1,7 +1,7 @@
 # Cologne (v0.69)
 
 0.69d's Cologne (its `level_08`, day) as a map of its own beside 0.26g's Cologne, in content pack
-`cologne-069d@3`. The owner's asks: "let's do them" (2026-11-16, with School, Rudnya v0.21 and
+`cologne-069d@4` (with `water-069d@1`, the river's program for exe patch 221). The owner's asks: "let's do them" (2026-11-16, with School, Rudnya v0.21 and
 Cologne); on 2026-11-28: "start work porting the next map". Made by the same 0.69d rules as Rudnya
 (v0.69), Vostok (v0.69) and School (v0.69) (`rudnya-069d.md`, `vostok-069d.md`), with no per-map
 tuning.
@@ -44,9 +44,12 @@ tuning.
   `v011e-vostok-modes-1`, `v021d-school-fort-modes-1` (and `artefact-hunt/make_pack.py`'s
   `MAPS_DICT_COUNT`). School (v0.69) moves the same counts by its own four: the second to land adds
   the other's.
-- Not yet in Blackout, Free for All, Freeze Tag or Artifact Hunt (one `scripts/mode-maps/make.py`
-  run for the v0.69 maps), not in `water-steps` (wading in the river), no bots' `.mapdata`, no site
-  render.
+- Blackout (549, `blackout/v069d_level_08_day_2.options`) and Free for All (550, its own project
+  `v069d_level_08/day_8` at native Cologne's 46 Free for All spawns) since `v069d-school-cologne-modes-1`
+  (`ffa.md`, "Maps"). Freeze Tag (453) and Artifact Hunt (353: level 08's 7 spawn points and two
+  bases, every one fitting where it stands; no respawn point under a box) since one run of
+  `scripts/mode-maps/make.py` (pack `artefact-hunt-maps@5`), as School's and Vostok's. Not in
+  `water-steps` (wading in the river), no bots' `.mapdata`.
 
 ## What 0.69d changed against 0.26g's Cologne
 
@@ -192,3 +195,126 @@ eye adaptation held fast on both sides: Cologne (40 poses) 1.046 -> 1.014, b/g 0
 School (76 poses, school-069d@9 and lighting @21) 1.040 -> 0.987, b/g 1.043 -> 0.992. Luma is
 unchanged. The packs to compose: `cologne-069d-4-tone`, and for School its next version built with
 #118's white balance (`school-069d-10-wb` is @9 with only that texture, for tests).
+
+## @4 (2026-11-28)
+
+`cologne-069d@4` is built from `port/cologne-v069` with #115 (grass), #116 (water) and #118 (the shade,
+bloom, god rays and white balance) merged (67452f9). It uses the same manifest and inputs as @3. `water-069d@1`
+is built from the same tree by `scripts/build_water_069d_shader.py` and is byte-identical to the
+water test pack. Against the throwaway packs, each fix's files are that pack's own, byte for byte:
+
+- grass (`cologne-069d-4-grass`): the three flora materials. The two `*_trans` textures are gone, as in that pack;
+- water (`cologne-069d-4-water`): `water/water_l08_boloto.material`, `tiled/water/water_nmap` and
+  `back_niz1`'s settings;
+- tone (`cologne-069d-4-tone`): `color_grading/day.dds`;
+- the four projects' `client_project`: each is @3 with the grass pack's changes (the grass layers'
+  scales) and the tone pack's (`bloom_intensity` 0.02, `god_rays_intensity` 0), and nothing else.
+  A three-way merge of the two packs' leaf dumps over @3's equals @4's, in all four projects.
+
+The build's tone note matches three-maps-021-lighting@22's 33008 row: key 0.3346, floor 0.001628,
+ceiling 0.104167.
+
+## @5 (2026-11-29): the tree "moving like wind"
+
+The owner, on map 545 (`v069d_level_08/day_3`), eye -40.762 33.372 54.851, yaw 59.9, pitch -22.7:
+a tree "moving like wind" ("we fixed that many times already").
+
+- **Cause.** The tree in the middle of that view is 0.26g's `level/08/moss/tree_low_s_03_` at
+  (-11.3, 14.1, 71.9), 34 m away at yaw 60.0. In @4 it was merged with a `tree_low_01_` into the
+  cluster `v069d_cologne/srp_cluster/alike33_-1_2`. The cluster's materials are 0.26g's
+  `flora/bark_yabl_dark_wind_simple` and `flora/lvl8_bigtree_simple_wind`, both `wind_motion` 2.
+  `vertex_base.vs` draws that as an orbit of `|p| p.y wind` about the model's origin. A cluster's
+  origin is the world origin, so `p` is the world position and the tree swung by up to a metre.
+  This is resource-porter #112 (8f7a52b), which School's branch had and `port/cologne-v069` did
+  not. @4 had 9 such tree clusters holding 20 trees.
+- **Fix.** resource-porter #121 (`fix/cologne-069d-school-rules`, fc29426) merges `port/school-v069`
+  into `port/cologne-v069`, so every 0.69d map is built by one pipeline. Cologne also gets School's
+  terrain-effect rule (fb15c1a), the key toe and blend second-layer normal map rule (84cc9b9), and
+  the play-area light fade (9a2e6e5). The key conflict was resolved by keeping #118's rule, which
+  covers both maps: School stays at 1.107 and Cologne at 0.3346.
+- **@5 against @4**, built with the same manifest and inputs:
+  - sway: the build notes "11 models stay instanced". Clusters go from 66 to 57: the 9 tree
+    clusters are gone, and the other 57 are byte-identical to @4's (53 of them renamed because the
+    index shifted). In each of the 4 projects' `client_project`, the 9 tree-cluster instances become
+    20 tree instances (7 `tree_low_01_`, 9 `tree_low_s_03_`, 2 `tree_lowest_02_`,
+    2 `tree_lowest_s_02_`). No other leaf changes.
+  - terrain: Cologne has no `g_stage_terrain` material, so nothing changes.
+  - fade-out: the same single ambient light is left out, so nothing changes.
+  - blend normal maps: no blend is noted, so nothing changes.
+  - No material, texture, light or probe file differs. The pack has 3736 files (@4: 3790).
+- **Checked** with headless `capture.py` on map 545, using one exe for both runs (the @4 test tree's).
+  - Before: the @4 test content. After: `tools/test-build 76 --slow content` of this branch with @5.
+  - Six frames at the owner's pose and six zoomed on the tree (hfov 35), 1.5 s apart.
+  - Pixels that change by more than 24 levels from one frame to the next:
+    - the owner's view: 7.1-7.5% with @4, 4.1-4.9% with @5;
+    - zoomed: 3.8-4.0% with @4, 0.6-0.7% with @5.
+  - With @4 the trunks themselves move between frames. With @5 only the leaves' edges, the grass and
+    the shadows' dither change.
+  - Regression poses, mean grey @4 / @5:
+    - `ground_03` (the river) 79.8 / 79.8;
+    - `in_ambient_light_0_1_0_out` 55.3 / 55.2;
+    - `in_indoor_favela_day_m3_1_0_up` 63.8 / 63.8.
+    - The frames are alike; only the water's ripples move.
+
+## @7 (2026-11-29): the one 0.69d pipeline
+
+Every 0.69d pack is now built from resource-porter `port/069d` only (#122). @7 is built from its
+tip (d316ebd, with #129, #127 and #139; @6, aba015f, was never listed; `release/pack-sources.tsv`) with the same manifest and inputs
+as @5, after rudnya-069d@14, vostok-069d@10 and school-069d@13 (content.tsv order, each an earlier
+pack as `--shared-pack`). What differs from @5, each by its rule:
+
+| files | rule (resource-porter) |
+|---|---|
+| the 4 projects' `ao_saturation` 1.29 -> 1 and `ao_radius` 1.25 -> 1 | #127 e0e5aac: 0.69d's own `ssao_radius` and `ssao_intensity` / 4 for exe patch 240's contact program |
+| the projects: every layer 1 and 2 probe's `radius` (63 in day_4) | #139: its tier, shape, `attenuation_power` and `gradient_attenuation` packed into its radius for patch 203 (skhid-srp #2914) and three-maps-021-lighting@28's falloff programs; the exe stops on a radius it cannot read, so the exe, @28 and this pack ship together |
+| 11 model settings (`level/08/moss/mossmoss_*`, `mossmoss_wood_*`): their walker faces `wood_tree_no_walk` -> `ground_not_walkable` | #124/#125: a donor game material lands on the 0.26g one that walks the same (0.69d's `wood_tree_no_walk` is never ground, 0.26g's is ground by slope) |
+| 65 textures (130 files, 76.6 MiB) gone; 37 materials name `v069d_rudnya/...` (40 textures) or `v069d_vostok/...` (25) for them | #126: a texture an earlier 0.69d pack ships byte for byte with the same options is drawn from its file; the pack `requires` rudnya-069d and vostok-069d (none is drawn from School) |
+
+Nothing else changes: no cluster, light, grading texture or water file differs, so @7 looks
+as @5 does but for the ambient occlusion and the probes' tiers (#129's composite particles and sounds: Cologne has none). One texture is still a copy of Rudnya's (`sky/sky_test`, 2.8 MB): it is named
+by a project's sky, not by a material, and only material-bound textures are shared. 364 MB of
+files (@5: 444).
+
+## The dark rooms and the white grass (2026-11-29)
+
+The owner, map 545 in a test build (AO 1, shadows 1, SSDO on): "light transition to the point grass
+looks white" out of a room (pos -70.519 31.979 45.533, yaw 313.8, pitch -9.6; "it is fine when you
+are in the sun looking at that grass, this only looks broken inside dark rooms"), and "very dark
+room below (it becomes better if you go to it)" (pos -38.316 31.979 47.848, yaw 86.1, pitch -1.2).
+
+- **Settled, the port matches 0.69d at both** (0.69d's own level_08/day_tdm through the reference
+  rig, adaptation settled; mean grey 0.69d / port): out of the room 68.3 / 65.5, the room 37.6 / 38.6,
+  the room below from the street 61.3 / 57.9 (its doorway as dark in both). 0.69d's grass out of that
+  room is as bright as the port's, brighter by the stairs, and 0.69d too blows the view out for a
+  moment after turning from the room (117 in its first frame, settled by the next).
+- **Cause: the transition.** 0.26g's `eye_adaptation.ps` lerps the luminance (`L += (L_cur - L) dt`
+  at `eye_adaptation_speed` 1); 0.69d moves its exposure by `1 - e^(-dt / T)`, Cologne's
+  `eye_adaptation_time_light` 0.2 s and `_darkness` 1 s. Out of a room into a view ten times
+  brighter the port is still 1.49 times too bright after 1 s and 1.14 after 2 s (0.69d 1.06, 1.00);
+  into a room ten times darker it is at 0.23 of the room's exposure after 1 s and 0.45 after 2 s
+  (0.69d 0.67, 0.88). Fixed by rule for every 0.69d exposure profile in three-maps-021-lighting@26
+  (resource-porter #136), with the exposure following `1 / Lc` as 0.69d's (the native power showed
+  15 % more light at the range's floor). Test pack (not listed):
+  `private/content-packs/three-maps-021-lighting-26-adaptation`.
+- **0.69d's metering floor** follows its exposure (0.01 of the pre-exposed frame); the port's is
+  fixed at the longest exposure's, 64 times lower on Cologne, so views with deep shade were metered
+  darker (1.4 times brighter out of that room). Converted as @27 (resource-porter #137, test pack
+  `three-maps-021-lighting-27-floor`) but held: the port's shade is darker than 0.69d's, which the
+  unfloored metering partly hid; with the floor the 57 kept poses go from a mean grey of 67.6 to 67.0
+  (0.69d 76.9).
+- **The outdoor shade** (the "Still differs" above): over 57 kept poses the brightest twentieth
+  matches (184.2 / 186.0) and the darkest tenth does not (13.0 / 20.7). Not 0.69d's height fog for the
+  near shade: level_08's fog starts at `fog_start_distance` 10 m (`sun_lighting.ps`'s fog variant:
+  path `d - start`, extinction `fog_density 1.7e-3 exp((20 - y) / 45)`), about 1 % by 20 m; it is the
+  haze of the far views. Not cloud shadows: with the sun at 80 degrees the ray meets the panorama
+  (`sky/sky_test`) by its clear zenith, 0.975 of the sun on average at opacity 1.2 (Rudnya's 30-degree
+  ring gives 0.62). Open; the AO strength is #127's.
+- **Not block metering:** 0.69d's `sample_luminance.ps` takes one bilinear tap of the accumulator per
+  point and `ln(max(luminance, 0.01))` of it, and `downsample_luminance.ps` halves with one tap: at most
+  2 x 2 pixels are blended before the logarithm. What is left of the shade: the global probes (0.69d
+  averages its eleven, the port lerps them; averaged in a test, the darkest tenth 13.0 -> 14.0) and,
+  most likely, the vegetation's lighting (0.69d's wrapped translucency).
+- Captures, headless `capture.py`, the owner's tb-play build with patches of the changed programs,
+  adaptation held fast (`eye_adaptation_speed` 0.05): `work-cologne-exposure/shots/reg-{before,24,25floor}`
+  (58 poses), 0.69d `work-cologne-exposure/shots/ref-seq`, side by side
+  `work-cologne-exposure/cmp/*.jpg`.

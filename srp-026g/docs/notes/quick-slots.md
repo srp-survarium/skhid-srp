@@ -395,13 +395,32 @@ player sets his own with the slider), and no default hold pairs (every hold star
     waiting row takes the hold's key away. The keys that cannot take a hold are faded while it
     waits, and one pressed anyway is edged red. A key that is another hold's is asked about first
     ("... Move it?"). A key of the keyboard shows its hold's action under its own, past a dashed
-    line (A1). A hold is set at once and kept in `user.cfg` (`srp_hold_binds`): Apply and Cancel are
-    the stock rows' alone.
+    line (A1). A hold set here is in effect at the Settings' Apply, as a row's key is, and kept
+    in `user.cfg` then (`srp_hold_binds`); Cancel, or leaving without Apply, throws it away.
+  - Default settings (the Controls tab's button) fills the window: every row its default key, no
+    hold a key, the hold time 0.4 s; Apply keeps them, Cancel puts back what was there (the owner,
+    2026-11-29: "I press default settings, then cancel, but default settings are still set"). The
+    game's own button bound the default keys at once (`set_default_controls` 0x2078A0 on the
+    binder, then `apply_key_bindings`, 0x1FF864..0x1FF87E), which no Cancel took back.
   - An action with no key of its own that is a key's hold is not "unbound" (the owner, 2026-11-29:
     "unbound is actually bound to hold"; "maybe UI can somehow grey out item 6 considering (hold)
-    was used"): its own row of the window is dimmed (a press still asks for its key); a text's
+    was used", then of the row dimmed with its box empty "it looks like it is unbound"): its own
+    key box in the window says "Hold G" in the hold rows' dimmer ink (a press still asks for its
+    key, which then shows as any key); a text's
     key name for it (the lobby's quick place badges, `{QUICK_USE_n}`) reads "Hold G"
-    (`st_srp_key_hold`); the match hud's quick cell is labelled with the hold's key, "G".
+    (`st_srp_key_hold`), and so does the match hud's quick cell (first built as the hold's key
+    alone; the owner: "it shows both as G, one should be hold G").
+  - A long label fits (the owner: "make sure Hold X1MB can also fit in"). The text is short in
+    every language ("Hold %s", "Держать %s", "Trzymaj %s"; the longest key names are "Backspace",
+    "Shift Dir.", "NumKropka"). The hud's cell writes its key on one line (the stock field wrapped
+    "Hold G" at its blank and showed "Hold"), as wide as the text, inside the cell's own column,
+    a point smaller at a time (to 8) while it is wider than the column. The lobby's badge is a
+    point smaller at a time (to 8) while it is wider than its slot. The window's key boxes are as
+    wide as the widest "Hold <key>" shown.
+  - The hud's quick cells are filled again when a binding changes, a key's or a hold's (the owner:
+    "when changing settings in game, UI doesn't update"): the game makes a cell's value, its key's
+    label in it, only when its item's state changes (`update_quick_slot` 0x23A280), so the stock
+    game too kept an old key in a cell after a rebinding in a match.
   - Settings, Controls: a "Key hold time, s" slider over the Bindings button, 0.20 to 1.00 in steps
     of 0.05 (0.40 by default; a double click on the value puts it back), saved by Apply as the
     tab's other sliders and kept in `user.cfg` (`srp_hold_time`).
@@ -447,23 +466,33 @@ player sets his own with the slider), and no default hold pairs (every hold star
     `process_dependent_actions` 0x240170);
   - `hold_keys.frame` 0x241170, the handler's frame;
   - `options.key` 0x2015E3, the main menu's own key handler: the window's wait for a hold's key;
-  - `hud.cell_key` 0x239DB3, `create_slot_value`'s pick of a quick cell's key label: a quick key
-    with no key of its own gets its hold's key (exit 0x239DDD, where the game names the key).
+  - `hud.cell_key` 0x239DB3, `create_slot_value`'s pick of a quick cell's key label: for a quick
+    key with no key of its own that is a key's hold, the name the game translates into the label
+    is `st_srp_quick_key_n` (`{QUICK_USE_n}`: "Hold G"), and the lookup is passed (exit 0x239DF6).
   Patch 212's `{NAME}` expansion (`key_prompts.rs`) names a hold alone "Hold <key>", and the
   bindings a scene's texts were made with now count the holds, so the lobby's and the hud's texts
   are made again when a hold changes.
 - **The table and the hold time** have one owner (`HoldKeys`): read once from `user.cfg` after the
   file ran (`configs.texts`: `srp_hold_binds`, and `srp_hold_time` in seconds, taken to the
-  slider's nearest position), changed only by the Settings' calls at `options.callback`: the
-  window's (`srp_hold_wait`, `srp_bind_hold`, `srp_move_hold`, `srp_unbind_hold`), each of which
-  resets the machines of the keys it moves, and the slider's (`srp_hold_time` with hundredths of a
-  second, answered with `root.srp_slider_option`). Each writes the file. A key is one hold's at
-  most. A value typed in the console later is read at the next start.
+  slider's nearest position), changed only by the Settings' calls at `options.callback`. The
+  window's (`srp_hold_wait`, `srp_bind_hold`, `srp_move_hold`, `srp_unbind_hold`, and the tab's
+  `button_default_controls`) change the window's own copy of the table; the Settings'
+  `accept_changes` puts it in effect (the machines of the keys it moved reset, the file written)
+  and `cancel_changes`, or the menu closed, throws it away. The slider's (`srp_hold_time` with
+  hundredths of a second, answered with `root.srp_slider_option`) is sent by the tab's Apply and
+  writes the file. A key is one hold's at most. A value typed in the console later is read at the
+  next start.
 - **The hud** is told `root.srp_hold_charge(place, permille)` (a call of its own, not a phase of
   patch 77's activity: a slot's item goes on showing its own state under the fill).
 - **Not built:**
-  - a hold on a mouse button (their events come through `on_mouse_key_action` 0x23FF50, which the
-    patch does not take): the window refuses one;
+  - a hold on a mouse button (the side buttons, the wheel's click): the window refuses one. It
+    is no small step from the keyboard's: the buttons come as messages of the input world's queue
+    (`dispatch_mouse_buttons` 0x3B9920) to `on_mouse_key_action` (0x23FF50), whose kinds are
+    other numbers (0 down, 1 up, 2 held) and which asks the binder for kinds 1, not the
+    handler's. It needs: whether a button down gets a held message every frame and what a lost
+    focus does to it (`mouse::execute` 0x3B9680, not read); a second site there with its own exit;
+    `Key` and `srp_hold_binds`' records wider than a byte (a button's code is 151h + n); the
+    window's rule for the mouse's keys (picked on its picture, as a click cannot be awaited).
   - the action selector's part (a key pressed with the pointer offers the stock actions alone);
   - the keys other handlers read before the player's (Tab, the kit keys, the Dead Man's Switch's
     throw key at the game world's handler) see the key itself, at once, whatever its hold.

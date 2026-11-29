@@ -106,12 +106,15 @@ pub fn on_hud_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// A frame of a match: the hud's texts made again when the bindings changed.
+/// A frame of a match: the hud's texts made again when the bindings changed, and its quick
+/// cells filled again (a cell's key label is made with the cell, not with the texts; the owner,
+/// 2026-11-29: "when changing settings in game, UI doesn't update").
 pub fn on_hud_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
     let thread = ctx.thread();
     if texts_at_frame(HUD.get(thread), with_holds(thread, ui.texts_stamp())) == Texts::Remake {
         ui.remake_texts();
+        ui.redraw_quick_cells();
     }
     Flow::Continue
 }

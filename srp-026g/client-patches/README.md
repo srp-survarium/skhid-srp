@@ -120,6 +120,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_late_join_026g.py`, `test_late_join_runtime_026g.c` | Checks of the late-join code: the first runs the patched machine code on made-up objects (needs Unicorn 2.1.4), the second the C bookkeeping under the sanitizers |
 | `check_fov_026g.py` | Runs the original and patch 22's camera projection, the game's matrix builder included, and compares the matrices (needs Unicorn) |
 | `check_grass_sort_026g.py` | Patch 146: runs the grass sort's `__linear_insert` on a near tie in the original (it reads before the array) and the patched exe (it sorts) (needs Unicorn) |
+| `check_probe_tiers_026g.py` | Patch 203: runs render_environment_probes' loop over School's tiered probes, the probes made with the game's own tie-breaker, in the original (the constants @25's programs read the falloff from: scrambled by the tie; Rudnya's cylinders as revision 75 draws them) and the patched exe (the tiers' runs, each tiered pass's exact code and side width, the rest the original's bytes) (needs Unicorn; the `probe-tiers` check) |
 | `check_empty_shot_026g.py` | Patch 148: runs `on_shot_event` with a spent queue in the original (it reaches the assert's report) and the patched exe (it returns), and with a round queued in both (they fire it) (needs Unicorn) |
 | `check_fov_lod_026g.py` | Runs patch 40 (a model's LOD and screen factor at a wider field of view are the original's): the projection's k at several settings and zooms, the game's select_lod and screen factor of the original and the build on made-up models (needs Unicorn) |
 | `check_use_scan_026g.py` | Runs the original's use scan and the build's (patch 23, the Rust `use_scan`) on made-up ray hits; `--against <exe>` requires another build (the asm patch 23's) to answer every case the same (needs Unicorn) |
@@ -208,10 +209,12 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
+| `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
+| `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch); rendering only; its check runs both pass steps in both exes (Unicorn; `tools/check ao-contact`) |
 | `rust/patches/src/frame_limit.rs`, `src/frame_limit.toml`, `src/vostok/clock.rs` | Patch 255: the Graphics tab's frame rate limit with DirectX 11 (`../docs/notes/dxvk-option.md`, "Frame rate limit"): without DXVK, right before each Present of the game's swap chain (`render_output.present`, last of its chain), a wait until the frame is due on the limit's schedule (one period after the last frame's due moment: no drift; a late frame goes at once, one a period late starts the schedule again), by a high-resolution waitable timer (or Sleep at 1 ms) and a spin on QueryPerformanceCounter for the last 1-2 ms; the limit is patch 83's saved `srp_dxvk_frame_limit`, at once; with DXVK nothing (DXVK's own limiter); the render's Present only, no simulation change |
 | `rust/patches/src/tank_autostart.rs`, `src/tank_autostart.toml`, `check_tank_autostart_026g.py` | Patch 252: the oxygen tank on at respawn (`../docs/notes/tank-autostart.md`): with Settings, Gameplay, "Start oxygen tank on respawn" ticked (`srp_tank_autostart`, patch 83's settings), the player's own game presses the quick key of the oxygen tank's quick slot for him at the first input of each life (`input_builder.end`, before patches 206, 149 and 78) while the tank is off with air, held until his game shows it on; once a life (its spawn time), never on a rollback or a loaded world; only the input a key makes, no simulation change; its check runs the builder in both exes (needs Unicorn; `tools/check tank-autostart`) |
-| `rust/patches/src/srp_modifiers.rs`, `src/srp_modifiers.toml`, `src/vostok/srp_modifiers.rs`, `check_srp_modifiers_026g.py` | Patch 229: srp's own player modifiers beside the game's 68 (`../docs/notes/srp-modifiers.md`): eleven lohooks keep one table, an armour piece's or a booster's srp modifiers read from its cooked config at its constructor's entry (0x33EAA0, 0x33F690) and dropped at its destructor's (0x33EFE0, 0x33F850), counted for the kit armor/booster::add_modifiers links it into (0x33F3B4, 0x33F9A4) until the game empties that kit's lists (initialize 0x2DACD7, deserialize 0x2DB753, reset_kit 0x2DBEEE, the kit record's constructor 0x2F7BE1, copy_kit 0x284EF4); `vostok::srp_modifiers::of` the one getter (patches 228, 109, 76); its check runs a kit's life in both exes (Unicorn; `tools/check srp-modifiers`) |
+| `rust/patches/src/srp_modifiers.rs`, `src/srp_modifiers.toml`, `src/vostok/srp_modifiers.rs`, `check_srp_modifiers_026g.py` | Patch 229: srp's own player modifiers beside the game's 68 (`../docs/notes/srp-modifiers.md`): eleven lohooks keep one table (a twelfth, at `medical.hit`, cuts a blast's damage by body armour's blast protection), an armour piece's or a booster's srp modifiers read from its cooked config at its constructor's entry (0x33EAA0, 0x33F690) and dropped at its destructor's (0x33EFE0, 0x33F850), counted for the kit armor/booster::add_modifiers links it into (0x33F3B4, 0x33F9A4) until the game empties that kit's lists (initialize 0x2DACD7, deserialize 0x2DB753, reset_kit 0x2DBEEE, the kit record's constructor 0x2F7BE1, copy_kit 0x284EF4); `vostok::srp_modifiers::of` the one getter (patches 228, 109, 76); its check runs a kit's life in both exes (Unicorn; `tools/check srp-modifiers`) |
 | `rust/patches/src/model_culling.rs`, `src/model_culling.toml`, `src/vostok/models_tree.rs`, `check_model_culling_026g.py` | Patch 234: render::scene's model tree (+9B7664h) answers its frusta from a mirror of its objects' boxes, four objects to a block of flat arrays and 32 to a group's box, tested four at a time in SSE; a copy of loose_oct_tree's vtable on the tree from its birth (insert, erase, move keep the mirror; the two object queries, unmove_all and the destructor are the mirror's). The same objects found (each by the game's own box test, lane for lane), in the mirror's order; rendering only. The check runs the scene's add, update, remove, select_models, unmove_all and destructor in both exes (needs Unicorn) |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
@@ -229,6 +232,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/quick_keys.rs`, `src/quick_keys.toml`, `quick_keys_026g.asm`, `src/vostok/quick_keys.rs`, `../crates/quick-order` | Patch 256: any quick place on any quick key (`../docs/notes/quick-slots.md`, "Any place on any key"; the owner, 2026-11-29: "the idea is to move them all around somehow"): srp's options carry each kit's order (srp's block entry 9, `quick_order::Order`); the local game maps the six quick keys' bits to the walk ordinals of their places at the input builder's end (before patches 252, 206, 149, 78: the input stays the game's ordinals, nothing of the match changes) and draws hud cell n from the place on key n (quick_slots.activity before patch 77; a key without a place an empty cell, game_world_ui::clear_quick_slot 0x23A380; a `code` hook at 0x23B79B lets the loop pass the walk's end) |
 | `rust/patches/src/replay_controls.rs`, `src/replay_controls.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_replay_advance`, `at_between_ticks`, `replay_controls_shown`) | Patch 257: a replay's controls advanced only while they are shown: update_ui's 25 Hz tick passes the replay movie's advance while show_replay_ui has it hidden (`update_ui.replay_advance` 0x23B4E9, the hud's +2DDh), as the game does for its cursor (+2DCh); on the first frame they are shown behind the match the tick runs at once (`update_ui.between_ticks` 0x23B254); rendering only |
 | `rust/patches/src/hold_keys.rs`, `src/hold_keys.toml`, `src/key_bindings.rs`, `src/vostok/input.rs` (`KeyAction`, `InputHandler::push_event`), `src/vostok/settings.rs` (`MenuKey`, `Menu::match_action`), `check_hold_keys_026g.py` | Patch 258: a key's tap and its hold are two bindings (`../docs/notes/quick-slots.md`, "Tap and hold"; the owner, 2026-11-29: "holding the pressed button like in new stk2", "this allows a single button to be reused for multiple things"). A hold binding gives a keyboard key a second action, fired when the key stays down the player's hold time (the Settings' "Key hold time" slider, `srp_hold_time` in user.cfg: 0.2 to 1.0 s in steps of 0.05 s, 0.4 s by default, `HOLD_TIME_MS`, a default the owner can change; no hold is bound by default); released before that, the key's own action fires at the release. Decided in the local game at player_input_handler::on_keyboard_action once the binder answered (`hold_keys.key` 0x23FE37): a key with a hold whose own action is a press (a quick use, an item key, the grenade, spot, a weapon slot, reload) or none is its machine's (one enum, one transition function over down, held tick, up, the frame's end and a rebinding), its own event is not pushed (the function's exit 0x23FF3E) and the tap's or the hold's events go into the handler's ring as a key's do (push_back 0x242580, process_dependent_actions 0x240170); a key with no hold, or held down for its own action, runs the game's code untouched. `hold_keys.frame` (on_after_processing 0x241170) ends each frame: a key not heard of in it (the focus lost, the menu, the match's end) is up with nothing fired. The hold table is user.cfg's `srp_hold_binds`, read once after the file ran, set from the Bindings window (`srp_hold_wait`, `srp_bind_hold`, `srp_move_hold`, `srp_unbind_hold` at `options.callback`; the awaited key at `options.key` 0x2015E3) with the holds' lines in `root.srp_keys`; the hud is told `root.srp_hold_charge(place, permille)`. Only the input bits a key makes change: nothing of a match, the server or a world (no `simulation_changes.tsv` row). `client_patch.md` 3.120. Built; no check run on the final code and not played |
+| `rust/patches/src/quiet_steps.rs`, `src/quiet_steps.toml`, `src/vostok/step.rs` (`StepSound`) | Patch 259: quiet steps, the boots' roll 1410-1414 (`../docs/notes/footsteps.md`, "Quiet steps"): at `step.sound` (0x248BEC, on_step before emit_and_play_once's position is pushed) a walker's point step sound plays on the line from this game's listener through the step, 1 / (1 - q) times as far (q his kit's `srp_quiet_steps_modifier`, patch 229), so every listener hears it 1 - q as far; sound only |
+| `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
 | `rust/patches/src/console_where.rs`, `src/console_where.toml`, `src/vostok/console.rs`, `check_console_where_026g.py` | Patch 133: the console command `where` (`~`, then `where`) prints the camera's character's place and look, one line to the console, to `Survarium_<user>.log` (the game's log, channel `game`) and to `srp_patches.log`: `where: map <project> (id <maps_dict id>) pos <x y z> [eye <x y z>] dir <x y z> yaw <deg> pitch <deg>` (`map` the loaded match's project as the data names it, e.g. `v021d_level_03/day_2`, and its maps_dict id, `map -` in the lobby or with no world; `pos` the player's simulated place, the map projects' coordinates; `eye` the camera's place when it is not `pos`; `dir` the view's forward, a unit vector; yaw from +Z towards +X, 0 to 360; pitch above the horizontal; "(N s ago)" for a view older than a second, "no camera yet" before any). The player is the one the camera is on (update_camera's: a spectated or replayed one too); always on. A cc_delegate of ours registered at on_configs_loaded's start, its vtable a generated copy of cc_delegate's with execute ours; the view kept by a lohook after update_camera's view update (0x1F3650); the line through the game's own log helper (0x111C90, 0x111D10). Its check runs the registration, update_camera and console_commands::execute in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.81) |
@@ -7299,6 +7304,22 @@ radius -0.4: it stays 0.26g's). The exe patch, the lighting pack and the map's p
 Rendering only: nothing a match computes or a world holds changes
 (`../docs/notes/probe-tiers-069d.md`, `../docs/notes/client_patch.md` section 3.108).
 
+0.69d's detail tier (layer 2) is drawn over the local one (the owner's report at School, 2026-11-29:
+"a shadow that pops in near the dark room", the hard edge of a detail probe 0.26g lerped): the
+converter writes a detail probe's radius below -1024, which the sort puts after every local probe,
+and the draw runs the detail tier's three runs after the local tier's, from its first probe on,
+with `$user$accum_ambient_lights` cleared to 1 between them; its damp scales everything under it by
+what the detail weights cover, as 0.69d's `compose_local_probe_lighting.ps` scales the local tier.
+The techniques now compile with the lighting pack's `environment_probe_tier_falloff_*` families
+(three-maps-021-lighting@28), which draw 0.69d's whole falloff from each tiered probe's shape (box,
+cylinder, sphere), `attenuation_power` and `gradient_attenuation`; the converter marks every layer 1
+and 2 probe and packs them into its radius's fraction. The engine adds a tie-breaker of 0 to 0.1 (a
+hash of the probe's address) to every probe's radius before it sends `light_range`, which scrambled
+that fraction (@25's programs decoded it there: rounded patches, washed-out rooms), so at each tiered
+pass the patch reads the radius with the tie taken off and sends the code as `light_range` and the
+side width as `inner_radius` (`check_probe_tiers_026g.py`, the `probe-tiers` check). The exe needs
+@28's programs and the content of the converter that packs the code.
+
 ## An additional model takes its item's camouflage (patch 217, unreleased)
 
 The owner, 2026-11-27 (revision 74): "applying camo to exoskeleton doesn't paint legs". The game
@@ -7522,7 +7543,7 @@ Rendering only: nothing a match computes.
 
 ## The armour rolls of movement (patch 228, unreleased)
 
-Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes/built-in-bonuses.md`,
+Three of the four rolled armour kinds of 2026-11-29 move a player (`../docs/notes/built-in-bonuses.md`,
 "Rolled kinds of srp's"; the third, the body armour's slow from bullets, is patch 54's list 42 as it is).
 
 - **Crouch-walk speed** (trousers, 1380-1384, +4..+12 %). The speeds are per state
@@ -7533,6 +7554,11 @@ Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes
   multiplies the desired ratio (XMM0) and the minimal one ([ebp+8]) by 1 + that value when
   0x2F0980 took a crouch state: a crouched posture ([ebp+0Ch] not 0), a direction that moves (EDI;
   0 and 1 are none), not the sprint ([ebp+10h] 3).
+- **Backpedal speed** (trousers, 1390-1394, +4..+12 %; srp's `srp_backpedal_speed_modifier`). At
+  the same site the ratios are times 1 + that value when 0x2F0980 took a backward state
+  (`walk_back`, `walk_aim_back`, `crouch_back`, `crouch_aim_back`: EDI 24, 25, 30, 31, 36 or 37,
+  heading 3 of its table 0x2F0A34), a crouch back times both factors. The sprint's one state,
+  `sprint_fwd`, is the mode 3's whatever the direction: it keeps its speed.
 - **Movement while aiming** (boots, 1370-1374, +2..+6 %; Battle stance). Aiming, movement_speed took
   the lower of v x (1 + S4) and v x (1 + S4 + S20) (0x2DBC47): a bonus on 20 never counted.
   `movement.aimed` (0x2DBC42, `movss xmm1,[ebp+14h]`) sets XMM0 to the second, which the replayed
@@ -7541,6 +7567,72 @@ Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes
 A match computes it (every game moves every player alike): the `next` row of
 `simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
 movement-bonuses`). Not run in a game.
+
+## The ambient occlusion's contact program (patch 240, unreleased)
+
+The owner, School (v0.69), 2026-11-29: "r_ambient_occlusion is broken again the same way it was on other
+maps", "might even be engine fault"; then "fix all". 0.26g's two SSAO programs offset their samples in
+screen space and test them against the depth ratio (`../docs/notes/renderer-026g.md` 5.6): a flat
+surface seen at a slant occludes itself, a far object rings what is behind it, nothing fades with
+distance, and quality 1 turns its kernel by a 4 x 4 texture tiled every 8 pixels, a third of which
+the 3 x 3 filters after the pass leave: a square grid on every map at quality 1 (native School's
+corridor: the grid's share of the frame's detail 8.51/1000, 2.84 with the occlusion off). 0.69d draws
+another kind (ssao_generate.ps): samples within a radius in metres, counted by their angle to the
+surface's normal less 0.25, faded out from 20 to 50 m.
+
+Patch 240 draws 0.69d's program instead, as new families of the pack `ao-contact`
+(`../shaders/sm_4_0/ssao_contact.ps`, built by `../shaders/ao.sh`; no stock blob is replaced):
+`ssao_contact` (8 samples, 301 instruction slots, 16 fetches; 211 and 12 at @1) for quality 1, where
+0.26g's takes 397 and 35, and `ssao_contact_hq` (16 samples, 455 and 24; @1 349 and 20) for quality 2
+and 3, where 0.26g's takes 769 and 99. Its turn and radial phase change over a 3 x 3 tile of the half-resolution target, which both of
+0.26g's filters (3 x 3 texels) take out whole: no tile is left on the screen. The environment's
+`ao_radius` is its radius in metres and `ao_saturation` x 4 its exponent: 0.69d's own `ssao_radius`
+and `ssao_intensity` for a 0.69d map (1 and 4; School 2 and 3), 1 to 1.5 m and 4 to 5.2 on native maps.
+
+The effect (effect_ssao_accumulation) compiles its two techniques a second time with the new
+families after its own (techniques 2 and 3; `ssao_accumulation.compiled` 0x1CE920 back to technique 0's
+start 0x1CE5DE, the PS name rewritten at each begin_pass 0x1CE638, 0x1CE7B6: patch 203's way), and the
+pass (stage_ambient_occlusion::execute) applies 2 or 3 instead of 0 or 1 (`ssao.technique` 0x17DA44,
+ECX before its store into the effect's +5620h) on a map whose environment's ao_radius (scene view
++28Ch) is 0 or more. A map with ao_radius below 0 keeps 0.26g's programs, which `ssao.parameters`
+(0x17DA8B) sends the radius's magnitude: the per-map switch, in the map's own project (on the 0.21
+ports quality 1 is then the lighting pack's guarded copy, 0.21's own program; with the switch on,
+patch 240's technique runs and that copy does not). `r_ambient_occlusion_quality 0` runs no pass, as
+before.
+
+Its angle test takes the surface's shape, not its bumps (`ao-contact@2`, Chemical Plant (v0.11)'s
+tiled walls, 2026-11-29). @1 took the G-buffer's normal, which carries the normal maps and the meshes'
+smoothed vertex normals: a diagnostic build drawing where it is more than 25 degrees off the normal
+rebuilt from the depth target shows only edges and the tiles' grout, but drawn as 1 - 2 sin of the
+angle it shows every tile's groove and the pillars' triangles (10 to 25 degrees, past the test's 0.25,
+14.5 degrees), so a flat wall's neighbours in its own plane counted as occluders. The same build with
+the normal's x or y flipped, or turned by the view matrix, disagrees over most of the frame: the
+G-buffer's normal is in view space as the program reads it. @2 rebuilds the normal from the depth
+target (each axis the central difference of the texels beside the pixel where both lie in one plane
+within 0.003 z, the R16F depth's steps, else the side nearer in depth; the G-buffer's where the two
+disagree by more than about 70 degrees, a feature a texel thin) and reads every sample at the centre
+of the texel whose depth it takes (@1 put a sample's sub-texel offset with its texel's depth, a
+point off a slanted surface). Light lost to the occlusion on Chemical Plant (v0.11), stock -> @1 ->
+@2 (AO off 0): `central_upper_045` 0.036 -> 0.077 -> 0.065, `central_shadow` 0.048 -> 0.067 -> 0.048,
+`east_hall_000` 0.022 -> 0.030 -> 0.015, `east_hall_180` 0.046 -> 0.036 -> 0.022; Vostok (v0.21)
+`in_12_wall` 0.037 -> 0.071 -> 0.057; School (v0.69)'s corridor 0.148 -> 0.070 -> 0.054, its grid 3.14
+(3.07 off); native School's 0.082 -> 0.055 -> 0.038, grid 2.86 (2.84 off); Cologne (v0.69)'s shed
+grass, mean green 0.69d 28.9, stock 29.0, @1 26.3, @2 28.6, off 41.4. The east hall's 0.209 and 0.117
+of the first report are not the program's: in some runs of the same build (stock's too, and a build
+whose program draws a constant) the hall's lit share that the occlusion multiplies changes, run to
+run, and every program darkens it by about 0.2 and 0.11 (stock 0.202, @1 0.209, @2 0.197); the
+numbers above are of runs without it. Vostok's poses also move by up to 0.02 from run to run.
+
+In the game (headless captures, AO quality 1, @1): native School's corridor grid 8.51 -> 2.94 (2.84 with
+the occlusion off), its darkening 0.082 -> 0.055; School (v0.69) 8.87 -> 3.08 (3.07 off), 0.148 -> 0.070;
+School (v0.21) 3.43 (0.21's own program) -> 3.35 (3.20 off); Cologne (v0.69)'s floor 5.24 -> 0.91, the
+floors clean, contact shade at the beams. Native School with its
+ao_radius below 0 draws what the stock exe draws (mean difference 0.4 to 1.1 of 255 a frame, the
+runs' own noise). Grass: 0.69d writes a blade's own normal into its G-buffer (g_stage_default.vs with
+WORLD_POSITION) and its program has no material mask, so blades occlude one another in 0.69d too; the
+contact program does the same (Cologne's shed grass, 14 % of its light). Rendering only: nothing a
+match computes. Checked with `check_ao_contact_026g.py` (Unicorn; `tools/check ao-contact`) and the
+captures. Not run in a game with a player.
 
 ## A box moved by a transform without a branch per term (patch 235, unreleased)
 
@@ -7608,7 +7700,7 @@ Ruffle harness (`../scripts/hud-options/check.sh`). Not run in a game.
 
 A bonus of srp's no longer needs a free one of the game's 68 player modifiers, all taken (`../docs/notes/srp-modifiers.md`).
 `SrpModifier` names each (crouch-walk speed, the Artifact-master's artefact wear, the Force Protein's melee
-knockback), a key of an item config's `parameters` that modifications change as any bonus. One table owns
+knockback, body armour's blast protection), a key of an item config's `parameters` that modifications change as any bonus. One table owns
 them: a row per armour piece or booster that carries one, its values read from its cooked config at its
 constructor's entry (`srp.armour_made` 0x33EAA0, `srp.booster_made` 0x33F690), dropped at its destructor's
 (`srp.armour_unmade` 0x33EFE0, `srp.booster_unmade` 0x33F850), counted for the kit the game links its nodes
@@ -7616,7 +7708,9 @@ into (`srp.armour_linked` 0x33F3B4, `srp.booster_linked` 0x33F9A4, in add_modifi
 that kit's lists (`srp.spawn_emptied` 0x2DACD7, `srp.load_emptied` 0x2DB753, `srp.reset_emptied` 0x2DBEEE,
 `srp.kit_made` 0x2F7BE1, `srp.kit_copied` 0x284EF4: every writer of an empty list header). So a kit's value is
 what its items give where and when the native lists are, through spawns, deaths, kit changes and world
-loads, never stored in the world. Patches 228 (crouch), 109 (artefact wear) and 76 (knockback) read it; 37
+loads, never stored in the world. Patches 228 (crouch), 109 (artefact wear) and 76 (knockback) read it, and
+229 itself at `medical.hit` (0x2E50C7, order 3, after Blast Drill): an explosive hit's damage, before armour,
+times max(0, 1 + the victim's blast protection; a blast's piercing is 1, so armour never cuts it); 37
 is unused again and 29 the game's (a `next` row: the stamina boost read the protein's 15 there). Checked
 with `check_srp_modifiers_026g.py` (Unicorn, both exes; `tools/check srp-modifiers`). Not run in a game.
 ## The model tree's frusta from flat arrays (patch 234, unreleased)
@@ -7697,3 +7791,16 @@ hidden (the position, the play state, patch 140's keys and places) it runs at on
 an Invoke does not wait for an advance.
 
 Rendering only: nothing a match computes. A live match has no replay movie: no change.
+
+## Quiet steps (patch 259, unreleased)
+
+The boots' rolled quiet steps (1410-1414, 5 to 15 %: `srp_quiet_steps_modifier`, patch 229's table).
+A point sound's distance is everything the sound thread makes of its place (notify_listener2's
+|place - listener| at 0x5C438, then the spl curve's gain, the HDR loudness and the pan), and a step's
+curve is its sound resource's, shared by every walker. So the patch moves the place: at `step.sound`
+(0x248BEC, `push edx / mov edx,[eax+8] / call edx`, replayed) EDX, the ground ray's point that
+emit_and_play_once (0x657C0) copies into its proxy, becomes a place on the line from this game's
+listener through the step, 1 / (1 - q) times as far, for a walker (a foot's or a landing's player)
+whose current kit sums q above 0. The player's own first-person steps are hud sounds and stay; the
+decal and particles keep the point. Every game plays every walker's steps from his kit, so every
+listener hears them 1 - q as far. Sound only: nothing a match computes.

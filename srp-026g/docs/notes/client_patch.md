@@ -5440,10 +5440,18 @@ by default.
   untouched); replays (they play recorded masks).
 - **A hold alone is no "unbound"** (the owner, 2026-11-29): `game_world_ui::create_slot_value`
   (0x239CC0) labels a quick cell with the key of binding 39h + cell (its first key 0x239DC3, else
-  its second 0x239DCF, else code 0), named by `keycode_to_ptr` at 0x239DDF from ECX at 0x239DDD.
-  `hud.cell_key`, a lohook at 0x239DB3 (`mov edx,[eax+5344h]`; EAX the game, EDI the cell), gives
-  a quick key with no key of its own its hold's key's code in ECX and leaves by `keyed`
-  (0x239DDD). Patch 212's expansion of a text's `{NAME}` (`key_prompts::on_placeholder`) makes an
+  its second 0x239DCF, else code 0): `keycode_to_ptr` (0x239DDF) gives its key names' row, whose
+  name ("kG"; 0 for none) is kept at [esp+2Ch] (0x239DEC, 0x239DF2) and translated into the
+  cell's `hotkey` (`translate_text` 0x23A135, which expands a text's `{NAME}`s).
+  `hud.cell_key`, a lohook at 0x239DB3 (`mov edx,[eax+5344h]`; EAX the game, EDI the cell, the
+  frame at ESP), writes that slot for a quick key with no key of its own that is a key's hold: the
+  dictionary key `st_srp_quick_key_n` (`{QUICK_USE_n}`), so the cell reads as the lobby's badge,
+  "Hold G"; it leaves by `named` (0x239DF6, past the lookup, ECX 0 as that code takes it). The hud
+  movie writes the label on one line, as wide as the text within the cell's column. A cell's
+  value is made only when its item's state differs from the cell's cache (`update_quick_slot`
+  0x23A280..0x23A2B3, ui +1B5Ch + cell x 8), so a rebinding in a match left the old label: patch
+  212's frame of the hud, when the bindings (the holds among them) changed, writes the six caches
+  with what no item gives (`GameWorldUi::redraw_quick_cells`) and the next update fills them. Patch 212's expansion of a text's `{NAME}` (`key_prompts::on_placeholder`) makes an
   action with no key that is a key's hold `st_srp_key_hold` with the key's text ("Hold G"), and the
   stamp a scene's texts are compared by is the binder's bindings with the hold table.
 - **Limits:** keyboard keys only (a mouse button's events come through `on_mouse_key_action`
@@ -5525,3 +5533,26 @@ The owner, 2026-11-29: a tick in Settings that starts the oxygen tank at a respa
 - **The patch** (`rust/patches/src/tank_autostart.rs`, `tank_autostart.toml`): at `input_builder.end` (0x2421B0), order -2 of the chain (patch 206's second sight -1, patch 149's keys 0, patch 78's chord 1: the bit is a quick key's to them), it reads the handler's game world's network client's local player (none, not alive, or a replay's client: no life) and the first of the six quick slots holding an oxygen pack, and steps one machine (`step`: `Waiting`, `Pressing(life)`, `Done(life)`): a new life with `srp_tank_autostart` on and its tank off with air is `Pressing`, its quick-use bit (14 + n) set at each input until the tank reads on (then `Done`); a death while pressing is `Done`; the same life again is nothing. `game_world.deactivate` (0x1F9520, order 5) puts it back to `Waiting`: the next match's lives are new whatever their times. The setting is patch 83's (`hud_options::TANK_AUTOSTART`, user.cfg, the Settings' `root.srp_check_option`); the tick is the Gameplay tab's left column's last row (`Settings.as`).
 - **What changes:** only the bit a key makes. No new bit, no simulation change: no row in `simulation_changes.tsv`; the other games, the server, bots (the server's inputs) and replays play the relayed input.
 - **Checked:** `check_tank_autostart_026g.py` (Unicorn; `tools/check tank-autostart`): `srp_tank_autostart` registered by configs.start (0x1EA210) and set as its byte; `process_first_person_mode` whole in both exes over a made-up local player and kit (bandages, the tank on the back: quick slot 2): off, nothing; on, a new life's first input is the original's mask for the slot's quick key down (alone and over forward), held while the tank reads off, released once on, nothing when off again in that life, dead, the same life again, dead while pressing; a new spawn time presses again; a tank on or empty, no tank, a replay's client: nothing; `on_deactivate` run to past its lohook (its first instructions done) forgets the match. `check_hud_options_026g.py` (the eighth setting), `check_item_hotkeys_026g.py` (the keys' masks with this hook in the chain), the crate's tests and Clippy, `scripts/hud-options/check.sh` (the tick in Ruffle). **Not run:** a game.
+
+### 3.123 The "engine" arena is 512 KiB (written 2026-11-29, README patch 260) — PROVEN in the code and one crash; built, no check run, not played
+
+A local test game ended a second after its start, before the login screen, the first time its
+folder held 63 `resources.db.patch_<n>` files (`private/local-clients-quick-keys`, 2026-11-29): `not
+enough memory for arena [engine]` (`memory_doug_lea_allocator.cpp` line 53, out_of_memory_with_crash,
+`int3` at 0xE4EA5), the arena 65 536 bytes with 64 344 used, called from patch 27's mount code
+through `vostok::resources::query_mount_archive`. The exe with 62 files beside it started.
+
+- **The arena** (PROVEN). `engine_world`'s constructor (0x13660) registers it right before
+  "render": the allocator 0xA7B688 (0x13A4D), its size `mov dword [esp+0D8h],10000h` (0x13A58,
+  bytes C7 84 24 D8 00 00 00 00 00 01 00), its name 0x9DB588 "engine" (0x13A71),
+  `register_allocator` (0xE21C0) at 0x13A7C. No option is read for it.
+- **What fills it** (PROVEN). `query_mount_archive` (0xE7EF0) takes 3E0h bytes from the allocator
+  it is given (`push 3E0h` 0xE7F11, the allocator's vtable +10h at 0xE7F18) for each archive, kept
+  for the run: 3E8h with the allocator's header. resources.db and 63 patches are 64 000 bytes; the
+  64th block does not fit the 64 KiB. Patch 27 mounts up to 255 patches, so the stock arena ends
+  the game at the 63rd patch file, whatever is in it.
+- **The patch** (`ENGINE_ARENA`, `patch_026g.py`): the size 80000h, 512 KiB: twice what 255
+  patches and resources.db take (250 KiB). A number, no relocation under it.
+- **Players:** the release's list (`release/patches.tsv`) has 56 patches; the 63rd would have ended every
+  game at its start. Nothing a match computes changes.
+- **Checked:** the exe builds with the eleven bytes changed. **Not run:** `selftest`, a game.

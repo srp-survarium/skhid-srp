@@ -128,6 +128,7 @@ const QUICK_USE_1: usize = 0x39;
 /// of its own (the binding's first or second, which the game then names).
 pub struct CellKey<'c, 'm> {
     ctx: &'c mut Context<'m>,
+    frame: raw::SlotValueFrame,
     cell: u32,
     bound: bool,
 }
@@ -137,15 +138,15 @@ impl<'c, 'm> CellKey<'c, 'm> {
     pub fn at(ctx: &'c mut Context<'m>) -> Option<CellKey<'c, 'm>> {
         use raw::site::hud_cell_key as site;
         // SAFETY: the context is this site's: EAX the hud's game, alive while the hud fills
-        // its cell on the game's thread, EDI the cell.
-        let (game, cell) = unsafe { (site::game(&*ctx)?, site::cell(&*ctx)) };
+        // its cell on the game's thread, EDI the cell, ESP create_slot_value's frame.
+        let (game, cell, frame) = unsafe { (site::game(&*ctx)?, site::cell(&*ctx), site::frame(&*ctx)?) };
         if cell >= 6 {
             return None;
         }
         // SAFETY: the live game; its binder is made with it and freed with it.
         let binder = unsafe { KeyBinder::of_game(game) }?;
         let bound = binder.codes(QUICK_USE_1 + cell as usize).iter().any(Option::is_some);
-        Some(CellKey { ctx, cell, bound })
+        Some(CellKey { ctx, frame, cell, bound })
     }
 
     /// The cell: quick key 1's is 0.
@@ -157,10 +158,15 @@ impl<'c, 'm> CellKey<'c, 'm> {
         self.bound
     }
 
-    /// The cell is labelled with the key of `code` (the game names it, keycode_to_ptr). The
-    /// caller then leaves by the site's `keyed` exit.
-    pub fn label(self, code: u32) {
-        self.ctx.set_reg(Reg::Ecx, code);
+    /// The cell is labelled with the text of the dictionary key `text`, which the game
+    /// translates as it does a key's name (translate_text 0x23A135: a `{NAME}` of it is
+    /// expanded). The caller then leaves by the site's `named` exit.
+    pub fn label(self, text: &'static CStr) {
+        // SAFETY: the frame's slot for the key's name, which create_slot_value reads once
+        // (0x23A111) while it runs and hands to translate_text as a C string: a static's,
+        // zero-terminated and alive for good. The exit's code takes ECX as 0 (0x239DF9).
+        unsafe { *self.frame.key_name() = text.as_ptr() as usize as u32 };
+        self.ctx.set_reg(Reg::Ecx, 0);
     }
 }
 
@@ -257,6 +263,23 @@ impl GameWorldUi<'_> {
         // SAFETY: the live ui's world and its game, alive while the hud is.
         let binder = unsafe { KeyBinder::of_game(self.raw().world()?.game()?) }?;
         Some((movie, binder.stamp()))
+    }
+
+    /// Has the hud fill its six quick cells again at its next update, their keys' labels with
+    /// them. The hud makes a cell's value (create_slot_value 0x239CC0: its item, its key's label)
+    /// only when what the item gives differs from the cell's cache (update_quick_slot
+    /// 0x23A280..0x23A2B3), so a key bound anew in a match left its old label in the cell until
+    /// the item changed. Each cache is written with what no item gives; its pad byte stays 0.
+    pub fn redraw_quick_cells(&self) {
+        for cell in 0..6 {
+            // SAFETY: the live ui's six cells' caches (+1B5Ch, 8 bytes a cell), on the game's
+            // thread in its update: plain words update_quick_slot compares and writes again.
+            unsafe {
+                let cache = self.raw().quick_cells().at(cell);
+                cache.shown().write_volatile(u32::MAX);
+                cache.shown_rest().write_volatile(u32::MAX >> 8);
+            }
+        }
     }
 
     /// Hands the hud movie its texts again, with the bindings now (the game's own
