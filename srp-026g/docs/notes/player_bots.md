@@ -259,8 +259,9 @@ the archive's index: a loader must follow them.
      witness of the world (`is_bot`); a match left to bots ends as one
      left by everyone.
    - The queue's roster (`Matchmaking::add_bots`) has the bots' seats, so
-     a late joiner's place counts from past them; the rewards move no
-     rating in a match with one and keep nothing for account 0.
+     a late joiner's place counts from past them; the rewards keep nothing
+     for account 0, and a match against bots (`PaidAs::WithBots`) moves
+     no rating, whoever is in its places.
    - Tests: `match-server` `tests/driven.rs`, lobby
      `the_servers_bots_take_the_places_after_the_players`,
      `a_server_bot_wears_its_roles_kit_and_a_client_reads_it` and
@@ -571,8 +572,10 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   ends it by `BOTS_ALONE` (45 s), one that waits for a world by the lost
   world rule, as before.
 - **Its pay.** Half the silver and experience (`SRP_PVB_PAY`), no quest,
-  no daily bonus; and as every match with a server's bot it moves no
-  rating and no balance rating. The one witness could fake its numbers
+  no daily bonus; and as every match against bots (a room's with bots too,
+  `rooms.md`) it moves no rating and no balance rating. Its one player
+  has no farm caps (`reward_caps.rs` `Farming`); a match against bots
+  with a second human in it has them. The one witness could fake its numbers
   within what the server's checks allow: that is why it pays less.
 - **Maps in memory.** Each match against bots may be on another map, and a
   bot match without its map plays on the script (stage 0) until it gets

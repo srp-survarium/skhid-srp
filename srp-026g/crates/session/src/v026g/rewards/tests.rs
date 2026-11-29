@@ -2530,6 +2530,28 @@ fn a_private_rooms_match_pays_nobody_anything() {
     }
 }
 
+/// A room with bots that humans filled has no bot left in it, and is still
+/// a match against bots by its kind: paid as one, and nobody's rating moves.
+#[test]
+fn a_room_with_bots_filled_by_humans_moves_no_rating() {
+    let (players, fresh) = private_room_players();
+    let mut with_bots = result(players);
+    with_bots.paid_as = PaidAs::WithBots;
+    let store = fresh();
+    let before = ratings(&store, &with_bots.players);
+    let report = Results::new()
+        .settle(&with_bots, &store, &terms(), &mut Rng::new(1))
+        .unwrap();
+    assert_eq!(report.paid_as, PaidAs::WithBots);
+    for player in &report.players {
+        let reward = &player.reward;
+        assert!(reward.experience > 0 && reward.money > 0, "{reward:?}");
+        assert_eq!(reward.rating_after, reward.rating_before);
+        assert_eq!(player.full.elo_before, player.full.elo_after);
+    }
+    assert_eq!(ratings(&store, &with_bots.players), before);
+}
+
 /// A room with a PIN's match takes no drop card ("private match"); a
 /// match of a room without one does.
 #[test]
@@ -2669,6 +2691,7 @@ fn a_match_with_a_server_bot_moves_no_rating_and_leaves_nothing_for_account_0() 
     players[1].statistics = None;
     players[1].score = 0;
     let mut outcome = result(players);
+    outcome.paid_as = PaidAs::WithBots;
     outcome.winner = Some(0);
     outcome.trusted_by = 1;
     let results = Results::new();
@@ -3809,6 +3832,7 @@ fn ffa_rating_does_not_reward_leavers_absentees_solo_private_or_bot_matches() {
     private.paid_as = PaidAs::PrivateRoom;
     let mut bots = base.clone();
     bots.players[1].driven = true;
+    bots.paid_as = PaidAs::WithBots;
     for result in [left, absent, solo, private, bots] {
         let store = accounts(&result.players);
         let before = ratings(&store, &result.players);
