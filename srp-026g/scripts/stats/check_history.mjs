@@ -263,10 +263,10 @@ try {
   await settled();
   assert.equal(await evaluate('location.search'), `?match=${newest}&lang=en`);
   await navigate('/stats?board=latest&lang=en');
-  await evaluate("document.querySelector('.stats-paged button').click()");
+  await evaluate("document.querySelector('.stats-paged > button').click()");
   await settled();
   assert.equal(await count('.stats-board .stats-table tbody tr'), 23);
-  assert.equal(await evaluate("document.querySelector('.stats-paged button').hidden"), true, 'no older page');
+  assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), true, 'no older page');
 
   // The Maps board: the counted matches (22 of the 23) by map, in the order of the rooms' create
   // window (every ported version its own map; the preview's window is every playable map, by
@@ -575,24 +575,46 @@ try {
   await navigate('/stats?player=Sheep&lang=en');
   assert.equal(await fits(), true, 'the matches fit the width');
   await screenshot('player');
-  await evaluate("document.querySelector('.stats-paged button').click()");
+  await evaluate("document.querySelector('.stats-paged > button').click()");
   await settled();
   assert.equal(await count('.stats-paged .stats-table tbody tr'), 23);
-  assert.ok(asked.some(path => path.includes('player/matches') && path.includes('before=')), 'pages by before=');
+  assert.ok(asked.some(path => path.includes('player/matches') && path.includes('after=15')), 'pages by after=');
   const results = await cells('.stats-paged tbody td:nth-child(6)');
   assert.ok(results.includes('Draw') && results.includes('Win') && results.includes('Loss'), results.join());
+  // A click on a heading sorts the matches by its column, the largest first; a second, the
+  // smallest; a match without the number last either way. The two pages stay open.
+  const ratio = (of, by) => by ? of / by : null;
+  for (const [label, by, value] of [['HS %', 'headshot_rate', row => ratio(row.headshots, row.kills)],
+    ['Accuracy', 'accuracy', row => ratio(row.hits, row.shots)], ['K/D', 'kd', row => row.kd], ['Score', 'score', row => row.score],
+    ['Kills', 'kills', row => row.kills], ['Deaths', 'deaths', row => row.deaths], ['Assists', 'assists', row => row.assists],
+    ['Place', 'place', row => row.place], ['Level', 'level', row => row.level], ['Rating', 'rating', row => row.rating],
+    ['Ended', 'ended', row => row.ended_at]]) {
+    for (const order of ['desc', 'asc']) {
+      await evaluate(`[...document.querySelectorAll('.stats-paged thead th button')].find(b => b.textContent === '${label}').click()`);
+      await settled();
+      assert.equal(await text('.stats-paged thead th.sorted'), label);
+      assert.equal(await evaluate("document.querySelector('.stats-paged thead th.sorted').getAttribute('aria-sort')"), order === 'asc' ? 'ascending' : 'descending');
+      assert.equal(await evaluate("new URLSearchParams(location.search).get('by')"), by);
+      assert.equal(await evaluate("new URLSearchParams(location.search).get('order') ?? ''"), order === 'asc' ? 'asc' : '');
+      const all = (await (await fetch(`${preview}/api/history/player/matches?id=1042&by=${by}&order=${order}&limit=50`)).json()).matches;
+      assert.equal(all.length, 23);
+      const values = all.map(value), known = values.filter(v => v !== null);
+      assert.ok(values.slice(known.length).every(v => v === null) && known.every((v, i) => !i || (order === 'asc' ? known[i - 1] <= v : known[i - 1] >= v)), `${by} ${order}: ${values.join()}`);
+      assert.deepEqual(await cells('.stats-paged tbody td:nth-child(2)'), all.map(row => String(row.id)), `${by} ${order}: both pages, in its order`);
+    }
+  }
 
   // Yasen played exactly a page: the older page is empty, so the button just goes.
   await navigate('/stats?player=Yasen&lang=en');
   assert.equal(await count('.stats-paged .stats-table tbody tr'), 15);
-  assert.equal(await evaluate("document.querySelector('.stats-paged button').hidden"), false, 'a full page may have more');
-  await evaluate("document.querySelector('.stats-paged button').click()");
+  assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), false, 'a full page may have more');
+  await evaluate("document.querySelector('.stats-paged > button').click()");
   await settled();
   assert.equal(answered['player/matches'].matches.length, 0, 'the page after is empty');
   assert.equal(await count('.stats-paged .stats-table tbody tr'), 15);
   assert.equal(await count('.stats-paged .stats-table'), 1, 'no second table');
   assert.equal(await count('.stats-empty'), 0, 'no notice under the rows');
-  assert.equal(await evaluate("document.querySelector('.stats-paged button').hidden"), true, 'no button left');
+  assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), true, 'no button left');
 
   // A player's weapons: its other list, what its games counted of each, most kills first.
   await navigate('/stats?player=Sheep&lang=en');
