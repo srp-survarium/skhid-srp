@@ -1003,9 +1003,12 @@ mod tests {
         RealTime::at(ms)
     }
 
+    /// A test key event: made for a frame and its time.
+    type KeyEvent = fn(RealTime, Frame) -> Event;
+
     /// A key's frames: each frame's key events (None for a frame without the
     /// key), then the frame's end; what each frame put into the ring.
-    fn frames(events: &[&[fn(RealTime, Frame) -> Event]], frame_ms: u32) -> (Machine, std::vec::Vec<std::vec::Vec<Emit>>) {
+    fn frames(events: &[&[KeyEvent]], frame_ms: u32) -> (Machine, std::vec::Vec<std::vec::Vec<Emit>>) {
         let mut machine = Machine::Idle;
         let mut out = std::vec::Vec::new();
         for (n, frame_events) in events.iter().enumerate() {
