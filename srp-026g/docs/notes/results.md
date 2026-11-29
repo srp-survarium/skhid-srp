@@ -462,9 +462,11 @@ At the ceiling, its silver scales by `(4.97 * 1.7) / (10.17 * 2.2)`, about 28.3k
 subject to per-cell rounding. No live balance is changed retroactively. The floor uses these
 capped base rewards; a sole human already earns their own median and gets no floor addition.
 
-**Drops (owner's choice, 2026-11-01).** The end-of-match drop of PvE is rolled the same way, at
-`min(actual match level, 7)` (`pvb::MAX_DROP_LEVEL`, `Shared::drop_level`): the generic table's row
-of match level 7, item levels 5 to 8 (10 / 50 / 30 / 10 %). PvP drops roll at the match's own level.
+**Drops (owner's choice, 2026-11-01; cap raised 2026-11-29).** The end-of-match drop of PvE is rolled
+at `min(actual match level, 11)` (`pvb::MAX_DROP_LEVEL`, `Shared::drop_level`): the generic table's
+row of match level 11, up to item level 12, so players against bots can gear up for levels 11 to 15,
+which now play together (it was 7, item levels 5 to 8). The pay stays capped at 7. PvP drops roll at
+the match's own level.
 A drop card used on a PvE match's results screen rolls at the same level (`pvb::drop_level`, the
 report's `PaidAs::WithBots`, kept as `vs_bots`; a report kept before it has none and is read as
 PvP). A room with bots' match is the same `WithBots` as Play vs Bots'.

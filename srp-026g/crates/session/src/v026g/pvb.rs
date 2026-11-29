@@ -9,7 +9,7 @@
 //! - `SRP_PVB_PAY` (default 0.5, 0 to 1): what a match against bots pays of
 //!   a match's silver and experience;
 //! - PvE reward multipliers and silver rates use at most tier 7, and its
-//!   end-of-match drop at most match level 7.
+//!   end-of-match drop at most match level 11.
 
 use super::match_kind::PaidAs;
 
@@ -19,8 +19,10 @@ pub const DEFAULT_MAX_MATCHES: usize = 5;
 /// use their normal levels. Owner's choice, 2026-10-28.
 pub const MAX_REWARD_LEVEL: u16 = 7;
 /// Highest drop-table level for PvE; equipment and bot difficulty still
-/// use their normal levels. Owner's choice, 2026-11-01.
-pub const MAX_DROP_LEVEL: u16 = 7;
+/// use their normal levels. Owner's choice, 2026-11-01 (7); 2026-11-29: 11,
+/// so a match against bots can drop level 11 and 12 gear (the row of
+/// match level 11 gives level 12 too).
+pub const MAX_DROP_LEVEL: u16 = 11;
 
 /// The match level a match's drops are rolled at: the end-of-match drop and
 /// a drop card used on its results screen. At most [`MAX_DROP_LEVEL`]

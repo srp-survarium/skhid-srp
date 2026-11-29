@@ -3471,7 +3471,7 @@ fn pve_rewards_stop_at_level_seven_including_the_money_rate() {
 }
 
 #[test]
-fn pve_drops_stop_at_level_seven() {
+fn pve_drops_stop_at_the_drop_cap() {
     let players = alice_and_bob();
     let settle = |level, vs_bots, seed| {
         let mut outcome = result(players.clone());
@@ -3484,7 +3484,7 @@ fn pve_drops_stop_at_level_seven() {
             .reward
             .drop
     };
-    // The highest item level the drop card table's row of match level 7 gives.
+    // The highest item level the drop card table's row of the capped level gives.
     let row = &Drops::shared().drop_card.levels[usize::from(crate::v026g::pvb::MAX_DROP_LEVEL)];
     let top = row.iter().rposition(|&weight| weight > 0).unwrap() as u8;
     let level_of = |drop: Option<Dropped>| {
@@ -3493,9 +3493,9 @@ fn pve_drops_stop_at_level_seven() {
     };
     let (mut pve_gear, mut pvp_above) = (0, 0);
     for seed in 1..=300 {
-        let at_seven = settle(7, true, seed);
-        assert_eq!(settle(15, true, seed), at_seven, "seed {seed}");
-        if let Some(level) = level_of(at_seven) {
+        let at_cap = settle(crate::v026g::pvb::MAX_DROP_LEVEL, true, seed);
+        assert_eq!(settle(15, true, seed), at_cap, "seed {seed}");
+        if let Some(level) = level_of(at_cap) {
             pve_gear += 1;
             assert!(level <= top, "seed {seed}: level {level} over {top}");
         }
@@ -3509,7 +3509,7 @@ fn pve_drops_stop_at_level_seven() {
 }
 
 #[test]
-fn a_drop_card_on_a_pve_match_rolls_at_level_seven() {
+fn a_drop_card_on_a_pve_match_rolls_at_the_drop_cap() {
     let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
     let players = alice_and_bob();
     // Alice's card on the screen of a match of `level`: the level it rolled
@@ -3538,11 +3538,12 @@ fn a_drop_card_on_a_pve_match_rolls_at_level_seven() {
     };
     let mut pvp_above = 0;
     for seed in 1..=100 {
-        let (at, at_seven) = use_card(7, true, seed);
-        assert_eq!(at, 7);
-        assert_eq!(use_card(15, true, seed), (7, at_seven), "seed {seed}");
+        let cap = crate::v026g::pvb::MAX_DROP_LEVEL;
+        let (at, at_cap) = use_card(cap, true, seed);
+        assert_eq!(at, cap);
+        assert_eq!(use_card(15, true, seed), (cap, at_cap), "seed {seed}");
         assert!(
-            level_of(at_seven).is_none_or(|level| level <= top),
+            level_of(at_cap).is_none_or(|level| level <= top),
             "seed {seed}"
         );
         // PvP rolls at its own level.

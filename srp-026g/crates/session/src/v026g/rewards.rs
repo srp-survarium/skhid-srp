@@ -81,9 +81,9 @@
 //!   [`MatchResult::paid_as`]; the owner's of 2026-10-16): its rows pay
 //!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default half) of their silver and
 //!   experience, and so does the items' bonus counted from them; reputation, the drop and the pay of a level reached are as
-//!   in any match, but at most at match level 7
-//!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
-//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop). It counts for no quest
+//!   in any match, but at most at match level 7 for the pay
+//!   ([`super::pvb::MAX_REWARD_LEVEL`]) and 11 for the drop
+//!   ([`super::pvb::MAX_DROP_LEVEL`]). It counts for no quest
 //!   and no daily bonus, and, as every match with a bot of the server's,
 //!   moves no rating and no balance rating.
 //! - **A room with a PIN's match** ([`MatchResult::paid_as`]; the
@@ -1915,7 +1915,7 @@ struct Shared<'a> {
     reward_level: u16,
     /// The reward level's multipliers: money, experience, reputation.
     multipliers: (f64, f64, f64),
-    /// Drop-table level, capped at seven for PvE. The match's actual
+    /// Drop-table level, capped at [`super::pvb::MAX_DROP_LEVEL`] for PvE. The match's actual
     /// level and equipment remain unchanged.
     drop_level: u16,
     /// A test bot was in the match, or it is not a normal one
