@@ -936,15 +936,32 @@ impl Stuck {
     /// landing only while the body stands over it by more than [`DROP_SHUT_BELOW_M`]: the drop was shut at its top, and a
     /// body that got down to its landing's height anyway walks on those floors (A251: Vector Laboratory, a body at 11.6 with
     /// the landings of the drops it had shut at 11.59, each new shut lengthening them, had no way for 63 s).
+    ///
+    /// [dead drops kept] The lift is for this body's own drop shuts. A drop the match shut as dead (`Lasts::Match`,
+    /// `dead_links.rs`) stays shut for a body below or level with its landing ([`lifted_from`]): its failures are at its top,
+    /// whichever way a body comes, and a body planning from lower ground reaches the top by the way up (rev-75 owner test,
+    /// Vector Laboratory, the drop (31.4, 22.0, -14.1) -> (32.0, 21.0, -14.5) shut for the match at 118,808 ms: a mate at
+    /// feet 20.8 had it lifted, went up and onto it again, 50 s stuck in two episodes, and another bot 9 s). Only a body on the
+    /// landing's own floor ([`Shut::covers`]) has it lifted, as A251's body stood on its own landings; where the dead drop is
+    /// the only way, the last resort ([`Self::last_resort`]) takes it again.
     pub fn shut_landings_from(&self, time: u32, feet: Vec3, from_top: bool) -> impl Iterator<Item = Shut> + '_ {
         self.shut_landings(time).filter(move |shut| {
-            let below = shut.kind == ShutKind::Drop && feet.y - shut.landing.y < DROP_SHUT_BELOW_M;
+            let lifted = from_top && lifted_from(shut, feet);
             #[cfg(test)]
-            if from_top && below {
+            if lifted {
                 drop_shuts::count(drop_shuts::LIFTED);
             }
-            !(from_top && below)
+            !lifted
         })
+    }
+
+    /// [dead drops kept] The match's dead drops [`Self::shut_landings_from`] keeps shut for a search from `feet` that A251's
+    /// lift took out before (a body at or under the landing's height, off the landing), for the bot's line (`drive.rs`).
+    pub fn dead_drops_kept_from(&self, time: u32, feet: Vec3, from_top: bool) -> impl Iterator<Item = Shut> + '_ {
+        self.dead
+            .iter()
+            .copied()
+            .filter(move |shut| from_top && shut.lasts.at(time) && below_landing(shut, feet) && !lifted_from(shut, feet))
     }
 
     /// The bench's watch of a drop shut ([`drop_shuts`]): a world at `time` showed the body at `feet`, `stuck` if the
@@ -1114,6 +1131,17 @@ impl Shut {
     pub fn covers(&self, point: Vec3) -> bool {
         on_landing(self.landing, point)
     }
+}
+
+/// Whether feet at `feet` stand less than [`DROP_SHUT_BELOW_M`] over a drop shut's landing: A251's height test.
+fn below_landing(shut: &Shut, feet: Vec3) -> bool {
+    shut.kind == ShutKind::Drop && feet.y - shut.landing.y < DROP_SHUT_BELOW_M
+}
+
+/// Whether [`Stuck::shut_landings_from`]'s lift takes `shut` out for a search from `feet`: a drop's landing the body stands at
+/// or under ([`below_landing`]); a match's dead drop ([`Lasts::Match`]) only while the feet are on the landing itself.
+fn lifted_from(shut: &Shut, feet: Vec3) -> bool {
+    below_landing(shut, feet) && (shut.lasts != Lasts::Match || shut.covers(feet))
 }
 
 /// [jump loop v2] Whether `shut` is a jump's landing among `spent` (`Stuck::spent_landings`): [`Stuck::is_spent`] for a filter
@@ -1924,6 +1952,31 @@ mod tests {
         assert_eq!(shut(down, false), 2, "off: both, wherever the body is");
         assert_eq!(shut(down, true), 1, "at the landing's height: the jump's only");
         assert_eq!(shut(Vec3::new(12.5, 11.0, -29.0), true), 1, "under it too");
+    }
+
+    /// [dead drops kept] The rev-75 owner test's Vector Laboratory drop (31.4, 22.0, -14.1) -> (32.0, 21.0, -14.5), shut for the
+    /// match: a body planning from the floor under it (feet 20.8, off the landing) keeps off it, where its own drop shut of the
+    /// same landing is lifted (A251); on the landing's own floor the match's is lifted too. The kept one is told for the line.
+    #[test]
+    fn a_match_dead_drop_stays_shut_from_below() {
+        let landing = Vec3::new(32.0, 21.0, -14.5);
+        let mut stuck = Stuck::default();
+        stuck.share_dead(vec![Shut::for_match(ShutKind::Drop, landing)]);
+        let under = Vec3::new(31.0, 20.8, -15.5);
+        let shut: Vec<Shut> = stuck.shut_landings_from(130_250, under, true).collect();
+        assert_eq!(shut, vec![Shut::for_match(ShutKind::Drop, landing)], "kept from below");
+        assert_eq!(stuck.dead_drops_kept_from(130_250, under, true).count(), 1, "told");
+        assert_eq!(stuck.dead_drops_kept_from(130_250, under, false).count(), 0, "with the switch off nothing was lifted");
+        let on_it = landing + Vec3::new(0.1, 0.0, 0.1);
+        assert_eq!(stuck.shut_landings_from(130_250, on_it, true).count(), 0, "on its landing: lifted");
+        assert_eq!(stuck.dead_drops_kept_from(130_250, on_it, true).count(), 0);
+        let top = Vec3::new(31.4, 22.0, -14.1);
+        assert_eq!(stuck.shut_landings_from(130_250, top, true).count(), 1, "from the top, as before");
+        assert_eq!(stuck.dead_drops_kept_from(130_250, top, true).count(), 0, "not a lift's");
+        // The body's own shut of the same landing is lifted from below; the match's stays.
+        stuck.failed_drop(120_000, top, &[landing], 45_000, None);
+        let shut: Vec<Shut> = stuck.shut_landings_from(130_250, under, true).collect();
+        assert_eq!(shut, vec![Shut::for_match(ShutKind::Drop, landing)]);
     }
 
     /// A drop the body was held at the top of: its landings shut for the tuned time, beside a jump's of the same place

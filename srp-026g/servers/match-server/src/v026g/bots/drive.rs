@@ -107,6 +107,28 @@ fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
     mapdata::Reach { sprint, fall }
 }
 
+/// [dead drops kept] The log's line for each of the match's dead drops a search from `feet` keeps shut that A251's lift took
+/// out before (`Stuck::dead_drops_kept_from`): once per drop and bot.
+fn log_dead_drops_kept(bot: &mut Bot, feet: Vec3, time: u32, from_top: bool) {
+    let kept: Vec<stuck::Shut> = bot.stuck.dead_drops_kept_from(time, feet, from_top).collect();
+    for shut in kept {
+        let at = shut.landing;
+        let line = format!(
+            "{}dead drop kept shut: the match's dead Drop landing ({:.1}, {:.1}, {:.1}), feet ({:.1}, {:.1}, {:.1}) {:.2} m over it: the from-top lift is for the body's own drops",
+            super::nav_log::PREFIX,
+            at.x,
+            at.y,
+            at.z,
+            feet.x,
+            feet.y,
+            feet.z,
+            feet.y - at.y
+        );
+        let key = super::nav_log::key(("dead drop kept", at.x.to_bits(), at.y.to_bits(), at.z.to_bits()));
+        bot.nav_log.push_once(super::nav_log::Kind::Route, key, time, line);
+    }
+}
+
 /// [S6] The log's line for each drop this bot's searches closed as lethal since the last take ([`mapdata::take_falls_closed`]):
 /// once per drop and pool.
 fn log_falls_closed(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
@@ -1614,6 +1636,7 @@ fn drive_tick_inner(
                 // through them (a second search only when there are any).
                 // The landings of jumps it gave up: shut to all its searches
                 // (a fact about this body, not a preference like the spots).
+                log_dead_drops_kept(bot, me.feet, time, tuning.unstick.drop_shut_from_top);
                 let landings: Vec<stuck::Shut> =
                     bot.stuck.shut_landings_from(time, me.feet, tuning.unstick.drop_shut_from_top).collect();
                 // [unstick.drop_shut_last_resort] A275: the landings less the drops it shut, for a search that finds no way
