@@ -13,7 +13,7 @@
 
 use mapdata::Vec3;
 
-use super::know::{CheatKind, Percept, Source};
+use super::know::{CheatKind, Percept, Source, Theft};
 use super::rng::Rng;
 use super::tuning::CheatTuning;
 use super::view::{BatteryState, MatchView, Place};
@@ -31,11 +31,14 @@ fn blur(at: Vec3, error: f32, rng: &mut Rng) -> Vec3 {
     Vec3::new(at.x + r * angle.cos(), at.y, at.z + r * angle.sin())
 }
 
-/// The cheat percepts of `team` at `view.clock`. `quiet(place)`: whether
-/// the bot at `place` senses no enemy now (the radar speaks only then).
+/// The cheat percepts of `team` at `view.clock`. `thefts` are the batteries stolen from `team`'s container
+/// (`TeamKnowledge::thefts`): only enemies carrying one of those are pinged as thieves (not neutral batteries).
+/// `quiet`: whether the bot senses no enemy now (the radar speaks only then).
+#[allow(clippy::too_many_arguments)]
 pub fn cheat_percepts(
     team: u8,
     view: &MatchView,
+    thefts: &[Theft],
     tuning: &CheatTuning,
     clock: &mut CheatClock,
     near_to: Vec3,
@@ -48,11 +51,22 @@ pub fn cheat_percepts(
         let thieves: Vec<Place> = view
             .batteries
             .iter()
-            .filter_map(|battery| match battery {
-                BatteryState::Carried(Some(carrier)) => Some(*carrier),
+            .enumerate()
+            .filter_map(|(battery, state)| match state {
+                BatteryState::Carried(Some(carrier)) => Some((battery, *carrier)),
                 _ => None,
             })
-            .filter(|&carrier| view.place(carrier).is_some_and(|p| p.team != team))
+            .filter(|&(_, carrier)| view.place(carrier).is_some_and(|p| p.team != team))
+            .filter_map(|(battery, carrier)| {
+                if thefts.iter().any(|t| t.battery == battery) {
+                    Some(carrier)
+                } else {
+                    log::debug!(
+                        "cheat thief: skipped neutral battery {battery} carried by enemy place {carrier} for team {team} at {now} ms"
+                    );
+                    None
+                }
+            })
             .collect();
         if !thieves.is_empty() {
             clock.thief = now;
@@ -138,10 +152,16 @@ mod tests {
             smoke: Default::default(),
         };
         let tuning = CheatTuning::default();
+        let thefts = [Theft { battery: 0, at: Vec3::ZERO, time: 9_000, thief: Some(1) }];
+        // Neutral battery carried by an enemy (not in `thefts`): never pinged as a thief.
+        let mut neutral_clock = CheatClock::default();
+        let neutral = cheat_percepts(0, &view, &[], &tuning, &mut neutral_clock, Vec3::ZERO, false, &mut Rng::new(2));
+        assert!(neutral.is_empty(), "neutral enemy carrier must not trigger thief cheat");
         let mut clock = CheatClock::default();
         let percepts = cheat_percepts(
             0,
             &view,
+            &thefts,
             &tuning,
             &mut clock,
             Vec3::ZERO,
@@ -163,6 +183,7 @@ mod tests {
             cheat_percepts(
                 0,
                 &view,
+                &thefts,
                 &tuning,
                 &mut clock,
                 Vec3::ZERO,
@@ -175,6 +196,7 @@ mod tests {
         let theirs = cheat_percepts(
             1,
             &view,
+            &thefts,
             &tuning,
             &mut other,
             Vec3::ZERO,
