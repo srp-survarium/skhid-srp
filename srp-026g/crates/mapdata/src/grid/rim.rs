@@ -749,6 +749,7 @@ impl WalkGrid {
         let ground = match self.fall_ground() {
             jump::Ground::FallOn { drop } => jump::fall_on_steps(drop, crate::controller::tick::GRAVITY_MS2),
             jump::Ground::Steps(steps) => steps,
+            jump::Ground::WalkOn { .. } => jump::STAY_STEPS,
         };
         let steps = jump::SPRINT_LANDING_N + ground.max(jump::HELD_STEPS + jump::STAY_STEPS) + 1;
         let cap = cap.max(jump::WALK_CAP_MS);

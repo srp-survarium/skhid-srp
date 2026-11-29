@@ -240,6 +240,10 @@ impl MemoInput for super::Body {
             // [nav-pocket] Read by no memoized job: both passes fly after the memo's sites, on the built grid's links and pockets.
             exits_flown: _,
             jump_window_cut: _,
+            jump_window_taught: _,
+            window_leads_flown: _,
+            drop_landings_flown: _,
+            landing_walk_on: _,
         } = *self;
         digest.str(b"step");
         step.feed(digest);

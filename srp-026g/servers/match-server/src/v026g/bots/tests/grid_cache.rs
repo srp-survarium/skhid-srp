@@ -156,7 +156,7 @@ pub(super) fn world(
             // flights shut and each link cut.
             let (exits, narrow) = (&stats.exits, &stats.narrow);
             eprintln!(
-                "  grid cache: exits flown {} no press {} narrow {} pockets shut by the flights {} ({} floors); narrow jumps {} re-pressed {} retargeted {} kept {} cut {}",
+                "  grid cache: exits flown {} no press {} narrow {} pockets shut by the flights {} ({} floors); narrow jumps {} re-pressed {} retargeted {} kept {} cut {} left {}",
                 exits.flown,
                 exits.no_press,
                 exits.narrow,
@@ -166,10 +166,43 @@ pub(super) fn world(
                 narrow.re_pressed,
                 narrow.retargeted,
                 narrow.kept_off_top,
-                narrow.cut
+                narrow.cut,
+                narrow.left
             );
+            eprintln!("  grid cache: pockets shut with no exit to fly {} ({} floors)", exits.shut_unflown, exits.shut_unflown_floors);
+            for at in &exits.shut_unflown_at {
+                eprintln!("  grid cache: pocket shut with no exit to fly at {at:?}");
+            }
             for (at, judged) in &exits.shut {
                 eprintln!("  grid cache: pocket shut by the flights at {at:?}: exits {judged:?}");
+            }
+            let drops = &stats.drops;
+            eprintln!(
+                "  grid cache: drop landings judged {} re-pressed {} moved {} cut {}",
+                drops.judged, drops.re_pressed, drops.moved, drops.cut
+            );
+            // [landing walk-on] What only the walk-on lands: exits, drop landings, narrow jumps.
+            eprintln!(
+                "  grid cache: walk-on exits {} drop landings {} narrow jumps {}",
+                exits.walked_on.len(),
+                drops.walked_on_links.len(),
+                narrow.walked_on
+            );
+            for (from, to, keys) in &exits.walked_on {
+                eprintln!("  grid cache: exit walked on: {from:?} -> {to:?} keys {keys:#x}");
+            }
+            for (from, to, press, keys) in &drops.walked_on_links {
+                eprintln!("  grid cache: drop landing walked on: {from:?} -> {to:?} {press:?} keys {keys:#x}");
+            }
+            for (from, to, moved, press) in &drops.moved_links {
+                eprintln!("  grid cache: drop landing moved: {from:?} -> {to:?} now {moved:?} {press:?}");
+            }
+            for (from, to, rest, press) in &drops.cut_links {
+                eprintln!("  grid cache: drop landing cut: {from:?} -> {to:?} {press:?} rests on {rest:?}");
+            }
+            eprintln!("  grid cache: window leads judged {} trimmed {}", stats.windows.judged, stats.windows.trimmed);
+            for (from, to, press, before, after) in &stats.windows.trimmed_links {
+                eprintln!("  grid cache: window trimmed: {from:?} -> {to:?} {press:?} mask {before:#06x} -> {after:#06x}");
             }
             for (from, to, press, bits) in &narrow.cut_links {
                 eprintln!("  grid cache: narrow jump cut: {from:?} -> {to:?} {press:?} mask {bits:#06x}");

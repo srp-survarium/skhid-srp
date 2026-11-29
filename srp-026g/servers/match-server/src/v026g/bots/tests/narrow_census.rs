@@ -12,6 +12,79 @@
 
 use crate::v026g::bots::tuning::Tuning;
 
+/// [notches, props] The map's placements and the grid's floors around points (`SRP_NARROW_OBJECTS`: `<project> x y z r`, `;`
+/// between points; `SRP_MAPDATA_DIR`; the grids of `SRP_NARROW_GRIDS`): each placement within `r` m flat of the point with its
+/// library's name, the library the walker meets in its place (`MapData::libraries_met`), whether the walker's filter meets it,
+/// its faces; then each grid floor within `r` with its links. Read only.
+#[test]
+#[ignore = "needs SRP_NARROW_OBJECTS, SRP_MAPDATA_DIR and SRP_NARROW_GRIDS"]
+fn narrow_objects() {
+    let (Some(dir), Ok(points)) = (super::real_maps::dir(), std::env::var("SRP_NARROW_OBJECTS")) else {
+        eprintln!("skipping: SRP_MAPDATA_DIR or SRP_NARROW_OBJECTS is not set");
+        return;
+    };
+    let grids: std::collections::HashMap<String, String> = std::env::var("SRP_NARROW_GRIDS")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|p| p.split_once('=').map(|(a, b)| (a.to_owned(), b.to_owned())))
+        .collect();
+    let body = Tuning::default().grid_body();
+    for spec in points.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        let w: Vec<&str> = spec.split_whitespace().collect();
+        let project = w[0];
+        let v = |i: usize| w[i].parse::<f32>().expect("a number");
+        let (p, r) = (mapdata::Vec3::new(v(1), v(2), v(3)), v(4));
+        let map = mapdata::MapData::from_bytes(&std::fs::read(dir.join(mapdata::format::file_name(project))).expect("the map file")).expect("a map");
+        let walker = mapdata::project::CollisionFilter::WALKER;
+        let met = map.libraries_met(walker);
+        println!("objects {project} ({:.2}, {:.2}, {:.2}) r {r}:", p.x, p.y, p.z);
+        for (i, pl) in map.placements.iter().enumerate() {
+            if pl.position.distance_xz(p) > r {
+                continue;
+            }
+            let lib = &map.libraries[pl.library as usize];
+            let m = &map.libraries[met[pl.library as usize] as usize];
+            println!(
+                "objects {project}   placement {i} at ({:.2}, {:.2}, {:.2}) cgroup {} cmask {} walker {} library {} ({} faces) met as {} ({} faces)",
+                pl.position.x,
+                pl.position.y,
+                pl.position.z,
+                pl.cgroup,
+                pl.cmask,
+                walker.meets(pl.cgroup, pl.cmask),
+                lib.name,
+                lib.faces.len(),
+                m.name,
+                m.faces.len()
+            );
+        }
+        let Some(path) = grids.get(project) else { continue };
+        let path = std::path::Path::new(path);
+        let name = path.file_stem().and_then(|n| n.to_str()).expect("a grid file name");
+        let key = u64::from_str_radix(&name[name.len() - 16..], 16).expect("the grid key at the name's end");
+        let grid = mapdata::WalkGrid::read(path, key, body).expect("the grid");
+        for n in (0..grid.len() as mapdata::NodeId).filter(|&n| grid.position(n).distance_xz(p) <= r && (grid.position(n).y - p.y).abs() <= 2.0) {
+            let at = grid.position(n);
+            let links: Vec<String> = grid
+                .links(n)
+                .map(|(t, k)| {
+                    let q = grid.position(t);
+                    format!("{k:?}->({:.2}, {:.2}, {:.2})", q.x, q.y, q.z)
+                })
+                .collect();
+            println!(
+                "objects {project}   floor {n} ({:.2}, {:.2}, {:.2}) reached {} pocket {} links {}",
+                at.x,
+                at.y,
+                at.z,
+                grid.reached(n),
+                grid.in_pocket(n),
+                links.join(" ")
+            );
+        }
+    }
+}
+
 /// The surfaces of the game's shapes in vertical columns (`SRP_NARROW_MAPFILES`: map files; `SRP_NARROW_COLUMNS`: `x0 z0 x1 z1
 /// step y_low y_high`): a 5 cm sphere swept down each column from `y_high` to `y_low`, each surface it meets (height, normal's
 /// y), for laying two map files' shapes side by side at one place.
@@ -48,6 +121,67 @@ fn narrow_columns() {
                 z += step;
             }
             x += step;
+        }
+    }
+}
+
+/// The builder's flight of one press, step by step (`SRP_NARROW_FEED`: `<map file> fx fy fz tx ty tz <gait> <lead m>`, gait
+/// `walk`, `stand`, `slow=<n>`, `sprint`; `;` between presses): the flyer's own `press_flights` at the default tuning's body on
+/// the game's shapes, every variant, each step's feet, ground and jump flags, for laying against `jump-feed-tip`'s feed and the
+/// exe's steps.
+#[test]
+#[ignore = "needs SRP_NARROW_FEED"]
+fn narrow_feed() {
+    let Ok(feeds) = std::env::var("SRP_NARROW_FEED") else {
+        eprintln!("skipping: SRP_NARROW_FEED is not set");
+        return;
+    };
+    use mapdata::controller::jump::{self, Kind, Kits, Neighbour};
+    let body = Tuning::default().grid_body();
+    let (_, s) = body.controller();
+    let kits = Kits { body: jump::WALK_CAP_MS, fastest: body.fastest_walk_cap };
+    // SRP_NARROW_GROUND=<n>: that many ground steps after the landing instead of the builder's FallOn.
+    let ground = match std::env::var("SRP_NARROW_GROUND").ok().and_then(|n| n.parse().ok()) {
+        Some(n) => jump::Ground::Steps(n),
+        None => jump::Ground::FallOn { drop: body.max_drop + body.max_jump },
+    };
+    for feed in feeds.split(';').map(str::trim).filter(|f| !f.is_empty()) {
+        let w: Vec<&str> = feed.split_whitespace().collect();
+        let map = mapdata::MapData::from_bytes(&std::fs::read(w[0]).expect("the map file")).expect("a map");
+        // The game's shapes as the build flies them (`MapData::grid_*`: `Collision::build_exe` alone; `with_caster` would put the
+        // walker triangles back in their place).
+        let world = mapdata::controller::Collision::build_exe(&map).expect("the game's shapes");
+        let v = |i: usize| w[i].parse::<f32>().expect("a number");
+        let (a, b) = (mapdata::Vec3::new(v(1), v(2), v(3)), mapdata::Vec3::new(v(4), v(5), v(6)));
+        let len = a.distance_xz(b).max(1e-4);
+        let way = ((b.x - a.x) / len, (b.z - a.z) / len);
+        let kind = match w[7] {
+            "walk" => Kind::Walk,
+            "stand" => Kind::Slow(0),
+            "sprint" => Kind::Sprint,
+            g => Kind::Slow(g.strip_prefix("slow=").expect("a gait").parse().expect("a step count")),
+        };
+        let n = Neighbour { lead: 0.0, side: 0.0, turn: 0.0, dy: 0.0, fastest: false };
+        let flights = mapdata::motion::flights::press_flights(&world, &s, a, way, kind, v(8), n, kits, ground);
+        println!("feed {feed}: {} flights", flights.as_ref().map_or(0, Vec::len));
+        for (k, steps) in flights.iter().flatten().enumerate() {
+            for st in steps {
+                println!(
+                    "feed {k} step {} feet {:.4} {:.4} {:.4} ground {} jumping {}",
+                    st.n,
+                    st.feet.x,
+                    st.feet.y,
+                    st.feet.z,
+                    u8::from(st.on_ground),
+                    u8::from(st.in_jump)
+                );
+            }
+            // A body put still where the flight ends, stepped with no walk (`ClientBody::at_rest_or_wedged`): does it stay?
+            if let Some(end) = steps.last() {
+                let rest = mapdata::motion::ClientBody::at_rest_or_wedged(&mapdata::motion::Pass { world: &world, settings: &s }, end.feet, 0.0);
+                let at = rest.body().map(|b| b.feet());
+                println!("feed {k} put-still {:?}", at.map(|f| (f.x, f.y, f.z)));
+            }
         }
     }
 }
@@ -100,8 +234,10 @@ fn narrow_census() {
         if std::env::var("SRP_NARROW_PROBES_ONLY").is_ok() {
             continue;
         }
-        let (caster, s) = body.controller();
-        let world = mapdata::controller::Collision::build_exe(&map).expect("the game's shapes").with_caster(caster);
+        let (_, s) = body.controller();
+        // The game's shapes as the build flies them (`MapData::grid_*`: `Collision::build_exe` alone; `with_caster` would put the
+        // walker triangles back in their place).
+        let world = mapdata::controller::Collision::build_exe(&map).expect("the game's shapes");
         // The exits to fly by hand (`SRP_NARROW_EXITS`, `<project> fx fy fz tx ty tz` split by `;`): each pair's floors, whether the
         // take-off is in a pocket and links to the landing, and the flights' verdict as a pocket exit.
         for spec in std::env::var("SRP_NARROW_EXITS").unwrap_or_default().split(';').filter(|s| s.trim().starts_with(project)) {
@@ -140,6 +276,13 @@ fn narrow_census() {
                 continue;
             };
             println!("link {project} {l:?}: {:?}", grid.judge_narrow(&l, &world, &s));
+            println!("link {project} drop: {:?}", grid.judge_drop(&l, &world, &s));
+            for (k, (feet, on_ground, floor)) in grid.drop_rests(&l, &world, &s).into_iter().enumerate() {
+                println!("link {project}   flight {k} ends {feet:?} on_ground {on_ground} floor {floor:?}");
+            }
+            if std::env::var("SRP_NARROW_NO_MASKS").is_ok() {
+                continue;
+            }
             for (kind, lead, to, bits) in grid.press_masks(&l, &world, &s) {
                 println!("link {project}   {kind:?} {lead:.1} rests on {to:?} mask {bits:#06x} usable {}", mapdata::grid::Mask::of_bits(bits).is_some_and(mapdata::grid::narrow::usable));
             }
@@ -158,6 +301,14 @@ fn narrow_census() {
             exits.shut_floors,
             started.elapsed().as_secs_f32()
         );
+        println!("census {project}: pockets shut with no exit to fly {} ({} floors)", exits.shut_unflown, exits.shut_unflown_floors);
+        println!("census {project}: exits counted by the walk-on {}", exits.walked_on.len());
+        for (a, b, keys) in &exits.walked_on {
+            println!("census {project}:   exit walked on ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}) keys {keys:#x}", a.x, a.y, a.z, b.x, b.y, b.z);
+        }
+        for at in &exits.shut_unflown_at {
+            println!("census {project}: shut pocket with no exit to fly at ({:.2}, {:.2}, {:.2})", at.x, at.y, at.z);
+        }
         for (at, judged) in &exits.shut {
             println!("census {project}: shut pocket at ({:.2}, {:.2}, {:.2}), {} exits", at.x, at.y, at.z, judged.len());
             for (a, b, pressed) in judged {
@@ -172,6 +323,50 @@ fn narrow_census() {
                     if matches!(pressed, mapdata::grid::narrow::Pressed::Narrow) { "narrow" } else { "no press" }
                 );
             }
+        }
+        // [drop landings] The pressed down-gap links flown (`SRP_NARROW_DROPS`).
+        if std::env::var("SRP_NARROW_DROPS").is_ok() {
+            use mapdata::grid::narrow::DropVerdict as D;
+            let started = std::time::Instant::now();
+            let drops: Vec<_> = grid.drop_census(&world, &s).into_iter().filter(|(_, v)| v.is_some()).collect();
+            let count = |f: fn(&D) -> bool| drops.iter().filter(|(_, v)| v.as_ref().is_some_and(f)).count();
+            println!(
+                "census {project}: drops off their landing {} re-pressed {} (walk-on {}) moved {} cut {} [{:.0} s]",
+                drops.len(),
+                count(|v| matches!(v, D::RePressed(_))),
+                count(|v| matches!(v, D::RePressed(p) if p.walk_on.is_some())),
+                count(|v| matches!(v, D::Moved(_))),
+                count(|v| matches!(v, D::Cut { .. })),
+                started.elapsed().as_secs_f32()
+            );
+            for (l, v) in &drops {
+                let (a, b) = (grid.position(l.from), grid.position(l.to));
+                let what = match v {
+                    Some(D::RePressed(p)) => format!("re-pressed {:?} walk-on {:?}", p.press, p.walk_on),
+                    Some(D::Moved(m)) => format!("moved onto {:?}", grid.position(m.to)),
+                    Some(D::Cut { rest }) => format!("cut (rests on {rest:?})"),
+                    None => String::new(),
+                };
+                println!("census {project}:   drop ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}) {:?}: {what}", a.x, a.y, a.z, b.x, b.y, b.z, l.press);
+            }
+        }
+        // [window leads] The windows trimmed to the leads that land (`SRP_NARROW_WINDOWS`), before the narrow links' rule.
+        if std::env::var("SRP_NARROW_WINDOWS").is_ok() {
+            let started = std::time::Instant::now();
+            let windows = grid.window_census(&world, &s);
+            let trimmed: Vec<_> = windows.iter().filter(|(_, t)| t.is_some()).collect();
+            println!("census {project}: windows judged {} trimmed {} [{:.0} s]", windows.len(), trimmed.len(), started.elapsed().as_secs_f32());
+            for (l, t) in &trimmed {
+                let (a, b) = (grid.position(l.from), grid.position(l.to));
+                let after = t.and_then(|t| t.mask()).map_or(0, |m| m.bits());
+                println!(
+                    "census {project}:   window ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}) {:?} {:?} mask {:#06x} -> {after:#06x}",
+                    a.x, a.y, a.z, b.x, b.y, b.z, l.kind, l.press, l.share.mask().map_or(0, |m| m.bits())
+                );
+            }
+        }
+        if std::env::var("SRP_NARROW_SKIP_LINKS").is_ok() {
+            continue;
         }
         let started = std::time::Instant::now();
         let links = grid.narrow_census(&world, &s);
@@ -191,7 +386,7 @@ fn narrow_census() {
             let what = match v {
                 Some(mapdata::grid::narrow::Pressed::Usable(p)) => {
                     let onto = if grid.own_top(l.to, p.to) { "its top".to_owned() } else { format!("{:?}", grid.position(p.to)) };
-                    format!("re-pressed {:?} mask {:#06x} onto {onto}", p.press, p.share.mask().map_or(0, |m| m.bits()))
+                    format!("re-pressed {:?} mask {:#06x} onto {onto} walk-on {:?}", p.press, p.share.mask().map_or(0, |m| m.bits()), p.walk_on)
                 }
                 Some(mapdata::grid::narrow::Pressed::Narrow) => "cut (narrow)".to_owned(),
                 _ => "cut (no press)".to_owned(),

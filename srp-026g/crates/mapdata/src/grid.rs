@@ -456,6 +456,25 @@ pub struct Body {
     /// the exe, 5 cm either way none; the bots spent 28 tries on its six links and pressed none). A build input: in the key when
     /// set.
     pub jump_window_cut: bool,
+    /// [nav-pocket (b)] Whether a narrow jump link ([`Self::jump_window_cut`]'s) is given the best usable press onto its own top
+    /// where one is found (with [`Self::landing_walk_on`], one its walk-on lands), though the cut is off: the teaching half of
+    /// (b), every other narrow link left as it is. A build input: in the key when set.
+    pub jump_window_taught: bool,
+    /// [window leads] Whether each flown jump link's lead window is kept to the leads that land: the leads between its press and
+    /// each landing lead neighbour flown every [`narrow::WINDOW_SCAN_M`], a neighbour cleared from the mask at the first that does
+    /// not land ([`WalkGrid::trim_window`]). Off: a neighbour 0.1 m out that lands makes the window reach it (level_03's twins:
+    /// slow=4 stored 0.00..0.20, the exe misses at 0.18). A build input: in the key when set.
+    pub window_leads_flown: bool,
+    /// [drop landings] Whether each pressed down-gap link's own press is flown and the link lands where it comes down
+    /// ([`WalkGrid::judge_drop`]): taught a usable press onto its own landing, else moved onto the floor its press rests on
+    /// within the harmless drop, else cut. Off: kept onto a landing its press flies past (owner-14's exe runs: 7 of 7 down-gap
+    /// links checked came down 1.2-4.5 m past the landing). A build input: in the key when set.
+    pub drop_landings_flown: bool,
+    /// [landing walk-on] Whether the passes that fly a link's presses (the pocket exits, the drop landings, the narrow jumps:
+    /// [`narrow`]) fly them again with the walk-on where no let-go flight of any press lands: the move keys toward a way on from
+    /// the landing held from the touchdown, no turn, the motor's second pass (#2880). Off: such a link is judged by its let-go
+    /// flights alone, and cut where the motor's walk-on lands it. A build input: in the key when set.
+    pub landing_walk_on: bool,
 }
 
 /// How the floors a body's radius from walls are taken away.
@@ -555,6 +574,10 @@ impl Body {
             walk_gait: false,
             exits_flown: false,
             jump_window_cut: false,
+            jump_window_taught: false,
+            window_leads_flown: false,
+            drop_landings_flown: false,
+            landing_walk_on: false,
         }
     }
 }
@@ -678,6 +701,10 @@ impl Default for Body {
             walk_gait: false,
             exits_flown: false,
             jump_window_cut: false,
+            jump_window_taught: false,
+            window_leads_flown: false,
+            drop_landings_flown: false,
+            landing_walk_on: false,
         }
     }
 }
@@ -1684,6 +1711,10 @@ pub struct BuildStats {
     pub share0: share0::Share0Stats,
     /// [bot traps, ledge line-up] The low risers judged ([`Body::walk_gait`]).
     pub walk_gait: walk_gait::WalkGaitStats,
+    /// [drop landings] The pressed down-gap links flown ([`Body::drop_landings_flown`]).
+    pub drops: narrow::DropStats,
+    /// [window leads] The flown jump presses' windows trimmed to the leads that land ([`Body::window_leads_flown`]).
+    pub windows: narrow::WindowStats,
     /// [nav-pocket (b)] The narrow jump links flown again ([`Body::jump_window_cut`]).
     pub narrow: narrow::NarrowStats,
     /// [nav-pocket (a)] The pocket exits flown ([`Body::exits_flown`]).
@@ -2208,9 +2239,19 @@ impl WalkGrid {
             stats.share0 = grid.drop_unlanded_share0(&mut wide, world, &s);
         }
         clock.lap("share-0 drop");
+        // [drop landings] Each pressed down-gap link landed where its own press comes down, before the windows are trimmed.
+        if let Some(world) = world.filter(|_| gaps && body.drop_landings_flown && !wide.off.is_empty()) {
+            stats.drops = grid.fly_drop_landings(&mut wide, world, &s);
+        }
+        clock.lap("drop landings");
+        // [window leads] Each flown jump press's window kept to the leads that land, before the narrow links are judged by it.
+        if let Some(world) = world.filter(|_| gaps && body.window_leads_flown && !wide.off.is_empty()) {
+            stats.windows = grid.trim_windows(&mut wide, world, &s);
+        }
+        clock.lap("window leads");
         // [nav-pocket (b)] The jump links whose press lands at its exact point only, flown again: taught a usable press, or cut.
-        if let Some(world) = world.filter(|_| gaps && body.jump_window_cut && !wide.off.is_empty()) {
-            stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s);
+        if let Some(world) = world.filter(|_| gaps && (body.jump_window_cut || body.jump_window_taught) && !wide.off.is_empty()) {
+            stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s, body.jump_window_cut);
         }
         clock.lap("narrow jumps");
         stats.floors_after_erosion = grid.len();
@@ -4025,11 +4066,7 @@ impl WalkGrid {
                             .filter(|way| way.is_none() || matches!(kind, LinkKind::GapJump | LinkKind::GapDrop));
                         // [R83] An aim only on a jump's press (a rim jump's or a gap link's: a GapJump or a GapDrop pressed at a walk
                         // or a sprint); any other is bad.
-                        let aim = gap::Aim::from_byte(bytes[9]).filter(|aim| {
-                            aim.is_straight()
-                                || (matches!(kind, LinkKind::GapJump | LinkKind::GapDrop)
-                                    && matches!(press, gap::Takeoff::Press(_) | gap::Takeoff::Sprint(_) | gap::Takeoff::SprintHeld(_)))
-                        });
+                        let aim = gap::Aim::from_byte(bytes[9]).filter(|aim| aim.fits(kind, press));
                         let share = gap::Share::from_byte(bytes[12]);
                         let walk = match (half(13), gap::Share::from_byte(bytes[15])) {
                             (0, Some(_)) if bytes[15] == 0 => Some(None),
@@ -4257,7 +4294,15 @@ impl WalkGrid {
         }
         self.off
             .iter()
-            .position(|l| l.from as usize >= n || l.to as usize >= n || l.from == l.to || !l.kind.is_off_mesh() || !l.press.is_valid())
+            .position(|l| {
+                l.from as usize >= n
+                    || l.to as usize >= n
+                    || l.from == l.to
+                    || !l.kind.is_off_mesh()
+                    || !l.press.is_valid()
+                    // [R83] The aim the reader keeps ([`gap::Aim::fits`]): one it does not reads back as no link.
+                    || !l.aim.fits(l.kind, l.press)
+            })
             .map(|i| format!("link {i} of {} ({n} floors): {:?}", self.off.len(), self.off[i]))
     }
 
@@ -6809,10 +6854,10 @@ pub(crate) mod tests {
         let read = WalkGrid::read(&path, 7, Body::default()).unwrap();
         assert_eq!(read.off, grid.off);
         assert_eq!((read.off[0].press, read.off[0].aim), (gap::Takeoff::WalkOff, gap::Aim::STRAIGHT));
-        // The walk-off as the pass left it before: refused.
+        // The walk-off as the pass left it before: refused, by the build's own check before it is written ([`gap::Aim::fits`]; its
+        // reader refuses it too).
         grid.off[0].aim = aimed.aim;
-        grid.write(&path, 7).unwrap();
-        assert!(WalkGrid::read(&path, 7, Body::default()).is_err());
+        assert!(grid.write(&path, 7).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
