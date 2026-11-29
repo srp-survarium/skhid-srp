@@ -112,8 +112,12 @@ pub struct ExitStats {
     /// … and their floors.
     pub shut_floors: usize,
     /// Each pocket shut by the flights: a floor of it, and its exits that got past the walls (take-off, landing, the verdict).
-    pub shut: Vec<(Vec3, Vec<(Vec3, Vec3, Pressed)>)>,
+    pub shut: Vec<ShutPocket>,
 }
+
+/// A pocket the flights shut ([`ExitStats::shut`]): a floor of it, and its exits that got past the walls (take-off, landing, the
+/// verdict).
+pub type ShutPocket = (Vec3, Vec<(Vec3, Vec3, Pressed)>);
 
 /// One pocket's exits judged ([`WalkGrid::pocket_verdict`]).
 #[derive(Clone, Debug, Default, PartialEq)]
