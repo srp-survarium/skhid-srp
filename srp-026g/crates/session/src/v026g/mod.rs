@@ -111,6 +111,17 @@ impl SkillTakers {
     }
 }
 
+/// [`GameAccounts::wearers`]: how often each item is worn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Wearers(HashMap<u16, u32>);
+
+impl Wearers {
+    /// How many kits of the players' active presets hold an item of `dict_id`.
+    pub fn of(&self, dict_id: u16) -> u32 {
+        self.0.get(&dict_id).copied().unwrap_or(0)
+    }
+}
+
 /// The 0.26g accounts of a running srp, by account id. Shared as an
 /// `Arc<GameAccounts>`; each account is handed out as `Arc<Mutex<Account>>`
 /// so a change in the lobby is seen wherever the account is held. Whoever
@@ -500,6 +511,34 @@ impl GameAccounts {
             }
         }
         SkillTakers(takers)
+    }
+
+    /// How many times each item is in the kits of the players' active presets
+    /// (the kits, [`presets`]), a kit holding it twice counting twice, for the
+    /// wiki's equipment page: accounts that played a match, test bots
+    /// ([`bots`]) not counted. Locks each account in turn: call it with none
+    /// locked.
+    pub fn wearers(&self) -> Wearers {
+        let accounts: Vec<Arc<Mutex<Account>>> = self.accounts.locked().values().cloned().collect();
+        let bots = self.bots.locked().clone();
+        let mut wearers = HashMap::new();
+        for account in accounts {
+            let account = account.locked();
+            if account.map_plays.iter().all(|&(_, plays)| plays == 0)
+                || bots.contains(&account.name.to_ascii_lowercase())
+            {
+                continue;
+            }
+            let worn = account
+                .kits
+                .iter()
+                .flat_map(|kit| kit.slots.iter().flatten())
+                .filter_map(|slot| account.item(slot.item_id));
+            for item in worn {
+                *wearers.entry(item.dict_id).or_insert(0) += 1;
+            }
+        }
+        Wearers(wearers)
     }
 
     /// The server's bots' kits of every level from the accounts' kits and
@@ -1079,6 +1118,40 @@ mod tests {
         assert_eq!((takers.of(101), takers.of(102), takers.of(103)), (2, 1, 0));
         store.set_bots(&["bob".to_owned()]);
         assert_eq!(store.skill_takers().of(101), 1);
+    }
+
+    #[test]
+    fn wearers_sum_the_kits_of_the_active_presets() {
+        let store = GameAccounts::new();
+        let wear = |id: u32, name: &str, kits: &[&[u16]], played: bool| {
+            let account = store.get_or_create(id, name);
+            let mut account = account.locked();
+            account.kits.clear();
+            for (at, dict_ids) in kits.iter().enumerate() {
+                let mut kit = Kit::empty(at as u32 + 1);
+                for (slot, &dict_id) in dict_ids.iter().enumerate() {
+                    let item_id = 100 + (at * 10 + slot) as u32;
+                    account.inventory.push(Item {
+                        item_id,
+                        dict_id,
+                        condition_or_stack: 0,
+                        modifications: Vec::new(),
+                        upgrades: Vec::new(),
+                        reroll: Default::default(),
+                    });
+                    kit.slots[slot] = Some(KitSlot { item_id, count: 1 });
+                }
+                account.kits.push(kit);
+            }
+            account.map_plays = if played { vec![(1, 3)] } else { Vec::new() };
+        };
+        wear(1, "Alice", &[&[10], &[11]], true);
+        wear(2, "Bob", &[&[10], &[10]], true);
+        wear(3, "Eve", &[&[10]], false);
+        let wearers = store.wearers();
+        assert_eq!((wearers.of(10), wearers.of(11), wearers.of(12)), (3, 1, 0));
+        store.set_bots(&["bob".to_owned()]);
+        assert_eq!(store.wearers().of(10), 1);
     }
 
     fn admin_action(account_id: u32, change: &str) -> AdminAction {

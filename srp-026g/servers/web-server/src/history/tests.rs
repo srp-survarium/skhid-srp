@@ -516,7 +516,8 @@ fn a_players_matches_are_pages_of_its_public_ones() {
         "/api/history/player/matches?id={}&limit=2",
         world.alice
     ));
-    assert_eq!(keys(&first), ["matches", "next"]);
+    assert_eq!(keys(&first), ["by", "matches", "next", "order"]);
+    assert_eq!((&first["by"], &first["order"]), (&json!("ended"), &json!("desc")));
     let matches = first["matches"].as_array().unwrap();
     let ids: Vec<u64> = matches.iter().map(|m| m["id"].as_u64().unwrap()).collect();
     assert_eq!(
@@ -532,7 +533,7 @@ fn a_players_matches_are_pages_of_its_public_ones() {
     assert_eq!(matches[0]["eligibility"], "counted");
     assert_eq!(first["next"], 2);
     let last = world.ok(&format!(
-        "/api/history/player/matches?id={}&limit=2&before=2",
+        "/api/history/player/matches?id={}&limit=2&after=2",
         world.alice
     ));
     assert_eq!(last["matches"].as_array().unwrap().len(), 1);
@@ -544,6 +545,29 @@ fn a_players_matches_are_pages_of_its_public_ones() {
         world.get("/api/history/player/matches?id=1&limit=51").0,
         "400 Bad Request"
     );
+    // By a column, either end first; an unknown one, or too far, is refused.
+    for (order, sign) in [("desc", -1), ("asc", 1)] {
+        let body = world.ok(&format!(
+            "/api/history/player/matches?id={}&by=deaths&order={order}",
+            world.alice
+        ));
+        let deaths: Vec<i64> = body["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["deaths"].as_i64().unwrap())
+            .collect();
+        assert_eq!(deaths.len(), 3);
+        assert!(deaths.windows(2).all(|pair| sign * (pair[1] - pair[0]) >= 0), "{order}: {deaths:?}");
+        assert_eq!(body["by"], "deaths");
+    }
+    for bad in ["by=name", "order=up", "after=10001"] {
+        assert_eq!(
+            world.get(&format!("/api/history/player/matches?id=1&{bad}")).0,
+            "400 Bad Request",
+            "{bad}"
+        );
+    }
 }
 
 #[test]

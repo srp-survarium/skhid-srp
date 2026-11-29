@@ -409,7 +409,8 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
 /// range in the reroll window (`ModificationRolls.ROLLS`,
 /// `docs/notes/max-bonus.md`): for each property the values the
 /// modifications that roll give it (a drop weight, a type some item takes),
-/// weakest first, as `ui_desc/props_list` has them. The movie gets no
+/// weakest first, as `ui_desc/props_list` has them once modifications.tsv's
+/// edit scaled them (the test archive is the stock data). The movie gets no
 /// modification id, only `{prop_id, prop_value}`, so the table is by property;
 /// the types that share one (weight, aim time, reliability, recoil, reload,
 /// anomaly armour) roll the same values.
@@ -422,12 +423,34 @@ fn the_lobby_knows_the_values_each_bonus_rolls() {
         .iter()
         .fold(0u64, |mask, item| mask | item.modifications);
     let root = ConfigValue::parse(super::super::game_data::file(MODIFICATIONS_PATH)).unwrap();
+    // modifications.tsv: id -> (its modifiers' value, its drop weight), what the edit gives the rows it
+    // has; its card line scaled by the same ratio (content_edit.py `shown_value`).
+    let tsv = include_str!("../../../../../scripts/content-edit/modifications.tsv");
+    let edited: BTreeMap<u32, (f64, f32)> = tsv
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let cells: Vec<&str> = line.split('\t').collect();
+            (
+                cells[0].parse().unwrap(),
+                (cells[2].parse().unwrap(), cells[4].parse().unwrap()),
+            )
+        })
+        .collect();
+    let value_of = |id: u32| {
+        edited
+            .get(&id)
+            .map(|&(value, _)| value)
+            .unwrap_or_else(|| panic!("modifications.tsv: no {id}"))
+    };
     // Property -> type -> (drop weight, value).
     let mut by_type: BTreeMap<u32, BTreeMap<u8, Vec<(f32, f64)>>> = BTreeMap::new();
     for row in root.req("modifications").unwrap().children() {
         let id = number(row.req("id").unwrap()).unwrap();
         let modification = data.modification(id).unwrap();
-        if modification.drop_weight <= 0.0 || taken & (1 << modification.kind) == 0 {
+        let edit = edited.get(&id).copied();
+        let drop_weight = edit.map_or(modification.drop_weight, |(_, weight)| weight);
+        if drop_weight <= 0.0 || taken & (1 << modification.kind) == 0 {
             continue;
         }
         let props = row
@@ -443,22 +466,30 @@ fn the_lobby_knows_the_values_each_bonus_rolls() {
             .and_then(|text| text.parse::<f64>().ok())
             .or_else(|| value.as_f32().map(f64::from))
             .unwrap_or_else(|| panic!("modification {id}: a prop_value"));
+        // The edit scales the card line only when it changes the value.
+        let stock = modification.modifiers[0].value;
+        let value = match edit {
+            Some((edited, _)) if stock != 0.0 && edited as f32 != stock => {
+                (value * edited / f64::from(stock) * 1e6).round() / 1e6
+            }
+            _ => value,
+        };
         by_type
             .entry(prop_id)
             .or_default()
             .entry(modification.kind)
             .or_default()
-            .push((modification.drop_weight, value));
+            .push((drop_weight, value));
     }
     let mut expected: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
     for (prop_id, kinds) in by_type {
         for (kind, mut rows) in kinds {
-            // The most common first: the weakest.
+            // The most common first: the weakest (carried weight's +1/+1/+2/+2/+3 kg: never weaker).
             rows.sort_by(|a, b| b.0.total_cmp(&a.0));
             let values: Vec<f64> = rows.into_iter().map(|(_, value)| value).collect();
             assert!(
-                values.windows(2).all(|pair| pair[0].abs() < pair[1].abs()),
-                "property {prop_id}, type {kind}: the rarer, the stronger: {values:?}"
+                values.windows(2).all(|pair| pair[0].abs() <= pair[1].abs()),
+                "property {prop_id}, type {kind}: the rarer, never the weaker: {values:?}"
             );
             match expected.get(&prop_id) {
                 Some(other) => assert_eq!(
@@ -483,15 +514,6 @@ fn the_lobby_knows_the_values_each_bonus_rolls() {
     // `<prop id>:[<first id>,<scale>], // <name>` a line; the movie reads
     // the five ids' values from modifications.tsv (ModificationValues),
     // each times the scale (`ModificationRolls.rollsOf`).
-    let tsv = include_str!("../../../../../scripts/content-edit/modifications.tsv");
-    let value_of = |id: u32| -> f64 {
-        tsv.lines()
-            .find_map(|line| {
-                let cells: Vec<&str> = line.split('\t').collect();
-                (cells[0] == id.to_string()).then(|| cells[2].parse().unwrap())
-            })
-            .unwrap_or_else(|| panic!("modifications.tsv: no {id}"))
-    };
     let lobby: BTreeMap<u32, Vec<f64>> = rows
         .lines()
         .map(|line| line.split("//").next().unwrap().trim())

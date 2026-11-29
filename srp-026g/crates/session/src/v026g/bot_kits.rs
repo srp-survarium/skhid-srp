@@ -14,16 +14,27 @@
 //!   its own ammo counts and pockets (`bot_gear::bot_kit_of`); a kit that
 //!   fails the bot kit rules (`bot_gear::kit_problems`) is left out. A
 //!   kit's level is that bot kit's (`Loadout::gear_level`).
-//! - **The top players.** For each level and role the [`DONORS`]
-//!   highest-ranked accounts with such a kit. Their kits are the
-//!   candidates, each weighted by how it is used: the kit an account plays
-//!   (its active kit) counts [`PLAYED_WEIGHT`], any other 1, an account
-//!   counting one kit once (its highest), summed over the accounts.
-//! - **A bot's pick.** The `k`-th bot of a role in a match takes the
-//!   candidates in smooth weighted round robin (the heaviest first), so the
-//!   pick depends only on the table and `k`: no randomness.
-//! - **Too few players.** A level with no candidate of a role takes the
-//!   nearest level's (the lower of two as near); no candidate at any level
+//! - **The best players.** For each level and role the highest-ranked
+//!   accounts with such a kit, taken until their kits have [`BEST_WEAPONS`]
+//!   different weapons (or the accounts run out). A kit is the weapon,
+//!   ammo and armour a bot takes; the same kit of several is one, kits of
+//!   one weapon each its own. Each is weighted by how it is used: the
+//!   kit an account plays (its active kit) counts [`PLAYED_WEIGHT`], any
+//!   other 1, an account counting one kit once (its highest), summed over
+//!   the accounts.
+//! - **Some lower players.** Every account ranked below those with a kit
+//!   there keeps its heaviest one; each match draws [`LOWER_KITS`] of
+//!   them at random, those not among the best's, into its kits.
+//! - **A bot's pick: weapons differ.** A match's kits of a role, grouped
+//!   by weapon (a weapon weighs its kits' sum), are put in an order drawn
+//!   by weight; its `k`-th bot of the role takes the `k`-th weapon, from
+//!   the first again once all are taken, and of that weapon's kits the
+//!   pick of a smooth weighted round robin (the heaviest first). So a
+//!   weapon repeats only when there are more bots of the role than
+//!   weapons. The draws are of the match's seed ([`BotKits::bot_kit`]),
+//!   which the log says: the same table and seed, the same kits.
+//! - **Too few players.** A level with no kit of a role takes the
+//!   nearest level's (the lower of two as near); no kit at any level
 //!   (a new server), the role's fixed kit (`loadouts::bot_kits`).
 //! - **The second kit** (a place's ammo lasts the match): the first's
 //!   armour and pockets with the weapon and ammo of the backup role's pick
@@ -36,6 +47,7 @@
 //! and presets once.
 
 use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::drops::Rng;
 use survarium::v026g::loadouts::bot_gear::{KitParts, bot_kit_of};
 use survarium::v026g::loadouts::{self, BotRole, Loadout, SlotItem};
 
@@ -45,9 +57,14 @@ use super::rules;
 /// The equipment levels: 0 to 15 (`items_levels_modifiers`).
 pub const LEVELS: u8 = 16;
 
-/// The accounts whose kits a level's bots of a role take: the
-/// highest-ranked this many with a kit of the role at the level [choice].
-pub const DONORS: usize = 10;
+/// How many different weapons the best players' kits of a level and role
+/// have: accounts are taken, highest-ranked first, until their kits have
+/// this many [choice].
+pub const BEST_WEAPONS: usize = 10;
+
+/// How many lower players' kits a match draws of a level and role, beside
+/// the best's [choice: a small share].
+pub const LOWER_KITS: usize = 2;
 
 /// An account counts once put in this many matches [choice: fewer is a
 /// player who tried the game; the board counts one].
@@ -66,24 +83,38 @@ struct Candidate {
     weight: u32,
 }
 
-/// A level's candidates of a role, the heaviest first (ties by parts), and
-/// the accounts they are of.
+/// A level's kits of a role.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct RoleKits {
-    candidates: Vec<Candidate>,
+    /// The best players' kits, each once, the heaviest first (ties by
+    /// parts).
+    best: Vec<Candidate>,
+    /// The accounts they are of.
     players: usize,
+    /// One kit of each account ranked below them (its heaviest here), by
+    /// rank.
+    lower: Vec<Candidate>,
+}
+
+/// Which of a level's kits a match's pick is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Best,
+    Lower,
 }
 
 /// Where a bot's first kit is from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KitSource {
-    /// The top players' kits of `level` (the match's, or the nearest with
-    /// any of the role): `kits` candidates of `players` accounts.
-    Players {
+    /// The best players' kits of `level` (the match's, or the nearest with
+    /// any of the role): `kits` kits of `players` accounts.
+    Best {
         level: u8,
         players: usize,
         kits: usize,
     },
+    /// A lower player's kit of `level`, drawn of `players` accounts.
+    Lower { level: u8, players: usize },
     /// The role's fixed kit: no player has a kit of the role.
     Fixed,
 }
@@ -91,13 +122,17 @@ pub enum KitSource {
 impl std::fmt::Display for KitSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            KitSource::Players {
+            KitSource::Best {
                 level,
                 players,
                 kits,
             } => write!(
                 f,
-                "level {level} players' kits ({kits} kits of {players} players)"
+                "level {level} best players' kits ({kits} kits of {players} players)"
+            ),
+            KitSource::Lower { level, players } => write!(
+                f,
+                "a random lower player's kit of level {level} (of {players} players)"
             ),
             KitSource::Fixed => f.write_str("the role's fixed kit (no player's kit of the role)"),
         }
@@ -202,8 +237,8 @@ impl Gathering {
         }
     }
 
-    /// The table: for each level and role the candidates of the
-    /// [`DONORS`] highest-ranked accounts with any.
+    /// The table: for each level and role the best players' kits and the
+    /// lower players' (see the module).
     pub fn finish(mut self) -> BotKits {
         self.donors.sort_by(|a, b| {
             b.rating
@@ -216,26 +251,36 @@ impl Gathering {
                 let of = |candidate: &&(u8, Candidate)| {
                     usize::from(candidate.0) == level && candidate.1.parts.role == role
                 };
-                for donor in self
-                    .donors
-                    .iter()
-                    .filter(|donor| donor.kits.iter().any(|each| of(&each)))
-                    .take(DONORS)
-                {
+                let heavier = |a: &Candidate, b: &Candidate| {
+                    b.weight.cmp(&a.weight).then(a.parts.cmp(&b.parts))
+                };
+                for donor in &self.donors {
+                    let mut own = donor
+                        .kits
+                        .iter()
+                        .filter(of)
+                        .map(|(_, each)| each)
+                        .peekable();
+                    if own.peek().is_none() {
+                        continue;
+                    }
+                    if weapons_of(&kits.best) >= BEST_WEAPONS {
+                        kits.lower.extend(own.min_by(|a, b| heavier(a, b)).cloned());
+                        continue;
+                    }
                     kits.players += 1;
-                    for (_, candidate) in donor.kits.iter().filter(of) {
+                    for candidate in own {
                         match kits
-                            .candidates
+                            .best
                             .iter_mut()
                             .find(|each| each.parts == candidate.parts)
                         {
                             Some(kept) => kept.weight += candidate.weight,
-                            None => kits.candidates.push(candidate.clone()),
+                            None => kits.best.push(candidate.clone()),
                         }
                     }
                 }
-                kits.candidates
-                    .sort_by(|a, b| b.weight.cmp(&a.weight).then(a.parts.cmp(&b.parts)));
+                kits.best.sort_by(heavier);
             }
         }
         BotKits { levels }
@@ -311,44 +356,84 @@ impl BotKits {
             .map(|roles| &roles[index])
     }
 
-    /// The level nearest `level` with a candidate of `role` (the lower of
-    /// two as near), among `levels`.
+    /// The level nearest `level` with a kit of `role` (the lower of two as
+    /// near), among `levels`.
     fn nearest(&self, level: u8, role: BotRole, levels: impl Iterator<Item = u8>) -> Option<u8> {
         levels
             .filter(|&each| {
                 self.role_kits(each, role)
-                    .is_some_and(|kits| !kits.candidates.is_empty())
+                    .is_some_and(|kits| !kits.best.is_empty())
             })
             .min_by_key(|&each| (each.abs_diff(level), each))
     }
 
-    /// The `k`-th pick of `role` at `level` (nearest with any), and where
-    /// it is from.
+    /// The `k`-th pick of `role` at `level` (nearest with any) in the match
+    /// of `seed`, and where it is from.
     fn pick(
         &self,
         level: u8,
         role: BotRole,
         k: usize,
+        seed: u32,
         levels: impl Iterator<Item = u8>,
     ) -> Option<(&Candidate, KitSource)> {
         let level = self.nearest(level, role, levels)?;
         let kits = self.role_kits(level, role)?;
-        let weights: Vec<u32> = kits.candidates.iter().map(|each| each.weight).collect();
-        let candidate = &kits.candidates[nth_weighted(&weights, k)];
-        Some((
-            candidate,
-            KitSource::Players {
+        let mut rng = match_rng(seed, level, role);
+        // The match's kits: the best's, then the lower ones drawn.
+        let mut pool: Vec<(&Candidate, Origin)> =
+            kits.best.iter().map(|each| (each, Origin::Best)).collect();
+        let mut undrawn: Vec<&Candidate> = kits.lower.iter().collect();
+        let mut drawn = 0;
+        while drawn < LOWER_KITS && !undrawn.is_empty() {
+            let each = undrawn.swap_remove(rng.below(undrawn.len() as u32) as usize);
+            if pool.iter().all(|(kept, _)| kept.parts != each.parts) {
+                pool.push((each, Origin::Lower));
+                drawn += 1;
+            }
+        }
+        // Its weapons, by weight, in an order drawn by weight.
+        let mut weapons: Vec<(u16, u32)> = Vec::new();
+        for (each, _) in &pool {
+            match weapons
+                .iter_mut()
+                .find(|(weapon, _)| *weapon == each.parts.weapon)
+            {
+                Some((_, weight)) => *weight += each.weight,
+                None => weapons.push((each.parts.weapon, each.weight)),
+            }
+        }
+        let mut weights: Vec<u32> = weapons.iter().map(|&(_, weight)| weight).collect();
+        let mut order = Vec::with_capacity(weapons.len());
+        while let Some(index) = rng.pick(&weights) {
+            order.push(weapons[index].0);
+            weights[index] = 0;
+        }
+        let weapon = order[k % order.len()];
+        let of_weapon: Vec<&(&Candidate, Origin)> = pool
+            .iter()
+            .filter(|(each, _)| each.parts.weapon == weapon)
+            .collect();
+        let weights: Vec<u32> = of_weapon.iter().map(|(each, _)| each.weight).collect();
+        let &(candidate, origin) = of_weapon[nth_weighted(&weights, k / order.len())];
+        let source = match origin {
+            Origin::Best => KitSource::Best {
                 level,
                 players: kits.players,
-                kits: kits.candidates.len(),
+                kits: kits.best.len(),
             },
-        ))
+            Origin::Lower => KitSource::Lower {
+                level,
+                players: kits.lower.len(),
+            },
+        };
+        Some((candidate, source))
     }
 
     /// What the `k`-th bot (0 on) of `role` in a match of equipment level
-    /// `level` wears: see the module.
-    pub fn bot_kit(&self, level: u8, role: BotRole, k: usize) -> BotKit {
-        let Some((candidate, source)) = self.pick(level, role, k, 0..LEVELS) else {
+    /// `level` wears, of the match's `seed`: see the module.
+    pub fn bot_kit(&self, level: u8, role: BotRole, k: usize, seed: u32) -> BotKit {
+        let Some((candidate, source)) = self.pick(level, role, k, seed, 0..LEVELS) else {
             let [first, second] = loadouts::bot_kits(role);
             return BotKit {
                 first: first.clone(),
@@ -359,7 +444,7 @@ impl BotKits {
         let first_level = candidate.kit.gear_level();
         let backup = role.backup();
         let from_players = self
-            .pick(first_level, backup, k, 0..=first_level)
+            .pick(first_level, backup, k, seed, 0..=first_level)
             .map(|(each, _)| (each.parts.weapon, each.parts.ammo));
         let fixed = fixed_weapon(backup);
         let second = [from_players, fixed]
@@ -376,7 +461,8 @@ impl BotKits {
         }
     }
 
-    /// How many accounts' kits each level has of each role: the log's.
+    /// How many best and lower accounts' kits each level has of each role
+    /// (`best+lower`): the log's.
     pub fn summary(&self) -> String {
         self.levels
             .iter()
@@ -386,13 +472,35 @@ impl BotKits {
                 let counts: Vec<String> = BotRole::ALL
                     .iter()
                     .zip(roles)
-                    .map(|(role, kits)| format!("{role} {}", kits.players))
+                    .map(|(role, kits)| format!("{role} {}+{}", kits.players, kits.lower.len()))
                     .collect();
                 format!("level {level}: {}", counts.join(", "))
             })
             .collect::<Vec<_>>()
             .join("; ")
     }
+}
+
+/// How many different weapons `kits` have.
+fn weapons_of(kits: &[Candidate]) -> usize {
+    let mut weapons: Vec<u16> = kits.iter().map(|each| each.parts.weapon).collect();
+    weapons.sort_unstable();
+    weapons.dedup();
+    weapons.len()
+}
+
+/// The draws of the match of `seed` for `role` at `level`: a generator of
+/// its own for each, the seed mixed in (splitmix64's finaliser).
+fn match_rng(seed: u32, level: u8, role: BotRole) -> Rng {
+    let role = BotRole::ALL
+        .iter()
+        .position(|&each| each == role)
+        .unwrap_or(0);
+    let mut z = (u64::from(seed) << 16 | u64::from(level) << 8 | role as u64)
+        .wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    Rng::new(z ^ (z >> 31))
 }
 
 /// The weapon and ammo of `role`'s fixed kit.

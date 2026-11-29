@@ -3065,7 +3065,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let pool = (0..entries.len()).fold(PoolPick::default(), PoolPick::with);
     let with_bots = RoomCreate {
         pin: 7,
-        kind: PrivateKind::WithBots,
+        kind: PrivateKind::WithBots { size: 10 },
         pool,
     };
     let answers = create_in_one(&mut world, carol, &with_bots.text());
@@ -3073,6 +3073,21 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let room = world.core.rooms.get(key).unwrap();
     assert!(room.with_bots());
     assert_eq!(room.pool, bot_maps);
+    // Its maker's size (the owner's of 2026-11-29: 10 v 10 too): bots fill each team to it.
+    assert_eq!(room.spec.size, 10);
+    sent_to_match(&press_start(&mut world, carol)).expect("a match");
+    let setup = world.host.made.locked().last().unwrap().1.clone();
+    for side in [0, 1] {
+        let on = setup.players.iter().filter(|player| player.profile.team == side).count();
+        assert_eq!(on, 10, "team {side}");
+    }
+    // A size Play vs Bots does not offer: refused (code 8), no room.
+    let dave = world.connect("Dave");
+    let seven = RoomCreate {
+        kind: PrivateKind::WithBots { size: 7 },
+        ..with_bots
+    };
+    assert_eq!(create_in_one(&mut world, dave, &seven.text()), [["S1;N;8;0;0"]]);
 }
 
 /// A create in one request without a PIN, or not well formed, is refused with the state (code 8)
@@ -3161,7 +3176,7 @@ fn the_pool_sent_offers_every_room_entry() {
     let mut listed = Vec::new();
     for page in 0..=every.len() / POOL_PAGE_ROWS {
         let rows = rows(&mut world, alice, ROOM_POOL_BASE + page as u32, 255);
-        assert_eq!(rows[0], format!("S1;M;{};{page}", every.len()));
+        assert!(rows[0].starts_with(&format!("S1;M;{};{page};", every.len())), "{}", rows[0]);
         for row in &rows[1..] {
             let fields: Vec<&str> = row.split(';').collect();
             assert_eq!((fields.len(), fields[0]), (8, listed.len().to_string().as_str()), "{row}");

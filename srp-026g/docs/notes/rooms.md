@@ -283,10 +283,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     - The room shows no bots: its list, teams, moves and Start are a private room's. The list
       and its info line say "BOT" where a PIN room's say "PIN" (the owner's of 2026-11-05:
       "PIN * should be replaced with BOT *").
-    - Always 8 v 8 (the owner's of 2026-11-05: "i wish matches were always 8vs8", "let's keep
-      it simple for now"): a team takes 8 members at most (`pvb/default_size`, the room's
-      size: 16 members, "TEAM 1 k / 8"), and Start fills each team with bots up to 8, the
-      members on it in bots' places (5 members split 3 v 2: 5 and 6 bots). Its match takes no
+    - Its team size is its maker's (the owner's of 2026-11-29: "they cannot choose to play
+      10vs10"; 8 v 8 for all of them from 2026-11-05): turned on, "With bots" shows a box a
+      size under it, the sizes Play vs Bots offers (`pvb/sizes`: 6 v 6, 8 v 8, 10 v 10), its
+      first (`pvb/default_size`, 8) checked; the pool's header tells them
+      (`S1;M;<total>;<page>;<sizes>;<first>`) and the create carries the one chosen
+      (`S1C;B<PIN>;<pool>;<size>`); any other is refused (code 8). A team takes that many
+      members at most (the room's size: 10 v 10 is 20 members, "TEAM 1 k / 10"), and Start
+      fills each team with bots up to it, the members on it in bots' places (8 v 8, 5 members
+      split 3 v 2: 5 and 6 bots). Its match takes no
       late joiner: a newcomer waits in the room, told the match is full (`J;-1;4`), and takes a
       bot's place at the next Start. No bot leaves a match being played (a match's 20 places
       are never used twice).

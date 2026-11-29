@@ -210,7 +210,7 @@ package
 
       // A pool of 256 entries at most (every playable map: 219 in the live data): a create's one
       // text (RoomsWire.createText, the server's RoomCreate) of a 219-entry pool, every third entry
-      // out, read back entry by entry as the server reads it (its test has the same text: "S1C;B0042;6b",
+      // out, 10 v 10 with bots, read back entry by entry as the server reads it (its test has the same text: "S1C;B0042;6b",
       // 55 hex digits); and the window told 200 entries, a room's vote drawn with them.
       private function checkBigPool() : void
       {
@@ -221,12 +221,13 @@ package
          for(i = 0; i < count; i++)
             if(i % 3 != 0)
                picked.push(i);
-         var text:String = Wire.createText("0042", true, picked);
+         var text:String = Wire.createText("0042", true, 10, picked);
          var bad:Array = [];
          var head:String = "S1C;B0042;";
-         if(text.indexOf(head) != 0 || text.length != head.length + 55 || text.indexOf("S1C;B0042;6b") != 0)
+         if(text.indexOf(head) != 0 || text.length != head.length + 55 + 3 || text.indexOf("S1C;B0042;6b") != 0
+            || text.substr(-3) != ";10")
             bad.push("text " + text.substr(0, 20) + "... of " + text.length);
-         var pool:String = text.substr(head.length);
+         var pool:String = text.substr(head.length, text.length - head.length - 3);
          for(i = 0; i < Wire.POOL_BITS; i++)
          {
             var k:int = i >> 2;
@@ -234,8 +235,8 @@ package
             if(((nibble >> (i & 3)) & 1) != (i < count && i % 3 != 0 ? 1 : 0))
                bad.push("entry " + i);
          }
-         if(Wire.createText("1234", false, [0]) != "S1C;P1234;1")
-            bad.push("one entry: " + Wire.createText("1234", false, [0]));
+         if(Wire.createText("1234", false, 0, [0]) != "S1C;P1234;1")
+            bad.push("one entry: " + Wire.createText("1234", false, 0, [0]));
          if(Wire.POOL_BITS < count || bad.length != 0)
             failures.push("a 219-entry pool's create: " + Wire.POOL_BITS + " bits, wrong: " + bad.slice(0, 5).join(", "));
          trace("ROOMS a 219-entry pool: one create request of " + text.length + " characters, every entry read back: "
@@ -1384,12 +1385,13 @@ package
 
       // A private room with bots (the owner's of 2026-11-05): "With bots" always there; turned
       // on, the modes and maps the bots play none of are unticked, greyed and out of the pool's
-      // count; turned off, they are back to choose, still unticked.
+      // count, and its team sizes are shown under it (the owner's of 2026-11-29: 10 v 10 too);
+      // turned off, they are back to choose, still unticked, and no size is shown.
       private function checkCreateBots() : void
       {
          if(createText("With bots") == null)
             failures.push("create: no With bots with no bots' map");
-         tell(["S1;M;2;0", "0;61;1;1;2;0;1", "1;117;2;1;4;0;0"]);
+         tell(["S1;M;2;0;6.8.10;8", "0;61;1;1;2;0;1", "1;117;2;1;4;0;0"]);
          var toggle:Object = createText("With bots");
          if(toggle == null)
          {
@@ -1400,11 +1402,21 @@ package
          toggle.parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
          // Team Deathmatch's row and level 2's map: the bots play neither.
          createGreyed("create, with bots", 2, "1 / 1");
+         var sizes:Array = ["6 vs 6", "8 vs 8", "10 vs 10"].filter(function(s:String, i:int, a:Array):Boolean
+         {
+            return createText(s) != null;
+         });
+         if(sizes.length != 3)
+            failures.push("create, with bots: team sizes shown " + sizes.join(", "));
+         else
+            createText("10 vs 10").parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
          toggle = createText("With bots");
          if(toggle != null)
             toggle.parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
          createGreyed("create, bots off again", 0, "1 / 2");
-         trace("ROOMS create with bots: toggle, unticked and greyed modes and maps");
+         if(createText("10 vs 10") != null)
+            failures.push("create, bots off again: team sizes still shown");
+         trace("ROOMS create with bots: toggle, unticked and greyed modes and maps, its team sizes");
          checkPretypedPin();
       }
 
