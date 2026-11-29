@@ -340,6 +340,10 @@ pub fn readable(state: u32, protect: u32) -> bool {
 /// from the start, its never-used tail the top chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mspace {
+    /// The state's own address (the mspace), where its bins lie.
+    pub state: u32,
+    /// The designated victim's bytes (`dvsize` +8h), a free chunk in no bin.
+    pub dv_size: u32,
     pub top: u32,
     pub top_size: u32,
     pub footprint: u32,
@@ -349,34 +353,128 @@ pub struct Mspace {
     pub next_segment: u32,
 }
 
+/// The top chunk's foot, which internal_mallinfo counts free with the top.
+const TOP_FOOT: u32 = 0x28;
+/// The mspace's own chunk, in use, which the engine's used leaves out.
+const STATE_CHUNK: u32 = 0x1E0;
+/// A chunk head's in-use bit (CINUSE).
+const IN_USE: u32 = 2;
+const MIN_CHUNK: u32 = 16;
+
+/// The free bytes counted so far, the largest free chunk, and how many.
+struct Tally {
+    free: u32,
+    largest_free: u32,
+    chunks: u32,
+}
+
+impl Tally {
+    fn add(&mut self, size: u32) -> Option<()> {
+        self.chunks = self.chunks.checked_add(1).filter(|&n| n <= Mspace::MAX_CHUNKS)?;
+        self.free = self.free.checked_add(size)?;
+        self.largest_free = self.largest_free.max(size);
+        Some(())
+    }
+}
+
 impl Mspace {
-    /// Chunks walked at most (1 Mi: a few milliseconds).
+    /// Chunks walked or counted at most (1 Mi).
     pub const MAX_CHUNKS: u32 = 1 << 20;
 
     /// Its usage, as the engine's `allocated_size` (internal_mallinfo
-    /// 0xFF200, less the mspace's own chunk) counts it, walked from its
-    /// segment's first chunk to the top: `head` reads a chunk's head word
-    /// (the word at its address + 4; `None` outside the arena). Another
-    /// thread may use the heap meanwhile (the game's arenas have no lock):
-    /// a walk that does not end at the top, the fence or the segment's end
-    /// on a chunk's boundary, or meets a chunk too small to be one, is
-    /// `None`. A walk that ends cleanly may still be a little stale: the
-    /// state (top, topsize) is read before the walk, and another thread can
-    /// move the top or split a chunk meanwhile.
-    pub fn usage(self, head: impl FnMut(u32) -> Option<u32>) -> Option<Usage> {
-        self.walk(head, |_| ())
+    /// 0xFF200, less the mspace's own chunk) counts it: the capacity less
+    /// the top, its foot and every free chunk. internal_mallinfo walks every
+    /// chunk ([`Mspace::walk`]); this counts the same free chunks where
+    /// dlmalloc keeps them, a word read a free chunk, not one a chunk: the
+    /// designated victim (`dvsize` +8h), the 32 small bins' lists (+28h, a
+    /// bin's chunk eight bytes a bin, its first chunk at +8h: mspace_malloc
+    /// 0x101411..0x101418) and the 32 tree bins' trees (+130h, a root a
+    /// bin: tmalloc 0x100394), each node's ring of same-size chunks (fd
+    /// +8h) and its two children (+10h, +14h). `word` reads the word at an
+    /// address (`None` outside the arena). Another thread may use the heap
+    /// meanwhile (the game's arenas have no lock): a list that leaves the
+    /// arena or the heap below the top, a chunk in use or of another bin's
+    /// size, more than [`Mspace::MAX_CHUNKS`] chunks or a tree deeper than
+    /// its bits is `None`. One that ends cleanly may still be a little
+    /// stale, as a walk's.
+    pub fn usage(self, mut word: impl FnMut(u32) -> Option<u32>) -> Option<Usage> {
+        const SMALL_BINS: u32 = 0x28;
+        const TREE_BINS: u32 = 0x130;
+        const BINS: u32 = 32;
+        const MIN_LARGE: u32 = 0x100;
+        if self.next_segment != 0 {
+            return None;
+        }
+        let mut tally = Tally { free: self.top_size.checked_add(TOP_FOOT)?, largest_free: self.top_size, chunks: 0 };
+        if self.dv_size != 0 {
+            tally.add(self.dv_size)?;
+        }
+        for bin in 0..BINS {
+            let head = self.state.checked_add(SMALL_BINS + 8 * bin)?;
+            let mut at = word(head + 8)?;
+            while at != head {
+                if self.free_chunk(at, &mut word)? != bin << 3 {
+                    return None;
+                }
+                tally.add(bin << 3)?;
+                at = word(at.checked_add(8)?)?;
+            }
+        }
+        for bin in 0..BINS {
+            let mut nodes = [0u32; 2 * BINS as usize];
+            let mut len = 0;
+            let root = word(self.state.checked_add(TREE_BINS + 4 * bin)?)?;
+            if root != 0 {
+                nodes[0] = root;
+                len = 1;
+            }
+            while len > 0 {
+                len -= 1;
+                let node = nodes[len];
+                let size = self.free_chunk(node, &mut word).filter(|&size| size >= MIN_LARGE)?;
+                let mut at = node;
+                loop {
+                    if self.free_chunk(at, &mut word)? != size {
+                        return None;
+                    }
+                    tally.add(size)?;
+                    at = word(at.checked_add(8)?)?;
+                    if at == node {
+                        break;
+                    }
+                }
+                for child in [word(node.checked_add(0x10)?)?, word(node.checked_add(0x14)?)?] {
+                    if child != 0 {
+                        *nodes.get_mut(len)? = child;
+                        len += 1;
+                    }
+                }
+            }
+        }
+        let used = self.footprint.checked_sub(tally.free)?.checked_sub(STATE_CHUNK)?;
+        Some(Usage::Heap { used, largest_free: tally.largest_free })
     }
 
-    /// [`Mspace::usage`], each free block's bytes told to `free` on the
-    /// way (the top first, then each free chunk in address order; patch
-    /// 127's holes). A walk that is `None` may have told some: the caller
-    /// keeps them only with a figure.
+    /// The bytes of the free chunk at `at`, one of the heap below the top.
+    fn free_chunk(self, at: u32, word: &mut impl FnMut(u32) -> Option<u32>) -> Option<u32> {
+        let head = word(at.checked_add(4)?)?;
+        let size = head & !7;
+        let fits = at >= self.segment && at & 7 == 0 && at.checked_add(size)? <= self.top;
+        (fits && head & IN_USE == 0 && size >= MIN_CHUNK).then_some(size)
+    }
+
+    /// [`Mspace::usage`] as internal_mallinfo finds it, walked from the
+    /// segment's first chunk to the top, each free block's bytes told to
+    /// `free` on the way (the top first, then each free chunk in address
+    /// order; patch 127's holes). `head` reads a chunk's head word (the
+    /// word at its address + 4; `None` outside the arena). A walk that does
+    /// not end at the top, the fence or the segment's end on a chunk's
+    /// boundary, or meets a chunk too small to be one, is `None`, and may
+    /// have told some: the caller keeps them only with a figure. It may
+    /// still be a little stale: the state (top, topsize) is read before the
+    /// walk, and another thread can move the top or split a chunk meanwhile.
     pub fn walk(self, mut head: impl FnMut(u32) -> Option<u32>, mut free_block: impl FnMut(u32)) -> Option<Usage> {
-        const TOP_FOOT: u32 = 0x28;
-        const STATE_CHUNK: u32 = 0x1E0;
         const FENCEPOST: u32 = 7;
-        const IN_USE: u32 = 2;
-        const MIN_CHUNK: u32 = 16;
         if self.next_segment != 0 {
             return None;
         }
@@ -414,6 +512,7 @@ impl Mspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
     use std::vec::Vec;
 
     fn arena(name: &str, n: u32) -> Arena {
@@ -461,8 +560,98 @@ mod tests {
         }
         let top_size = base + capacity - at - 0x28;
         heads.push((at, top_size | 1));
-        let mspace = Mspace { top: at, top_size, footprint: capacity, segment: base, segment_size: capacity, next_segment: 0 };
+        let mspace = Mspace { state: base + 8, dv_size: 0, top: at, top_size, footprint: capacity, segment: base, segment_size: capacity, next_segment: 0 };
         (mspace, heads)
+    }
+
+    /// The words of [`heap`]'s arena as dlmalloc keeps them: each chunk's
+    /// head, and its free chunks in their bins (the first large one, or the
+    /// one at `dv`, apart as the designated victim): a small one in its
+    /// bin's list, a large one in tree bin 0, a ring of its size or a child.
+    fn binned(base: u32, capacity: u32, sizes: &[(u32, bool)], dv: Option<usize>) -> (Mspace, BTreeMap<u32, u32>) {
+        let (mut mspace, heads) = heap(base, capacity, sizes);
+        let mut words: BTreeMap<u32, u32> = heads.iter().map(|&(chunk, head)| (chunk + 4, head)).collect();
+        let small = |bin: u32| mspace.state + 0x28 + 8 * bin;
+        for bin in 0..32 {
+            words.insert(small(bin) + 8, small(bin));
+        }
+        for bin in 0..32 {
+            words.insert(mspace.state + 0x130 + 4 * bin, 0);
+        }
+        let mut nodes: Vec<u32> = Vec::new();
+        for (index, &(chunk, head)) in heads[1..heads.len() - 1].iter().enumerate() {
+            let size = head & !7;
+            if head & 2 != 0 {
+                continue;
+            }
+            if dv == Some(index) {
+                mspace.dv_size = size;
+            } else if size < 0x100 {
+                // at the list's front
+                let first = words[&(small(size >> 3) + 8)];
+                words.insert(chunk + 8, first);
+                words.insert(small(size >> 3) + 8, chunk);
+            } else if let Some(&ring) = nodes.iter().find(|&&node| words[&(node + 4)] & !7 == size) {
+                words.insert(chunk + 8, words[&(ring + 8)]);
+                words.insert(ring + 8, chunk);
+            } else {
+                words.insert(chunk + 8, chunk);
+                words.insert(chunk + 0x10, 0);
+                words.insert(chunk + 0x14, 0);
+                match nodes.iter().find(|&&node| words[&(node + 0x10)] == 0 || words[&(node + 0x14)] == 0) {
+                    None => {
+                        words.insert(mspace.state + 0x130, chunk);
+                    }
+                    Some(&parent) => {
+                        let side = if words[&(parent + 0x10)] == 0 { 0x10 } else { 0x14 };
+                        words.insert(parent + side, chunk);
+                    }
+                }
+                nodes.push(chunk);
+            }
+        }
+        (mspace, words)
+    }
+
+    #[test]
+    fn the_bins_count_what_the_walk_counts() {
+        let sizes = [
+            (0x100, true), (0x2_0000, false), (0x40, true), (0x18, false), (0x30, true), (0x18, false), (0x200, true),
+            (0x400, false), (0x10, true), (0x400, false), (0x10, true), (0x800, false), (0x10, true), (0x1000, false),
+            (0x10, true), (0xF8, false), (0x10, true), (0x2000, false),
+        ];
+        for (sizes, dv) in [(&sizes[..], None), (&sizes[..], Some(3)), (&sizes[..], Some(1)), (&sizes[..2], None), (&[][..], None)] {
+            let (mspace, words) = binned(0x1000_0000, 0x10_0000, sizes, dv);
+            let walked = mspace.walk(|chunk| words.get(&(chunk + 4)).copied(), |_| ());
+            assert!(walked.is_some());
+            assert_eq!(mspace.usage(|at| words.get(&at).copied()), walked, "{sizes:x?} {dv:?}");
+        }
+    }
+
+    #[test]
+    fn bins_changed_under_the_count_are_no_figure() {
+        let sizes = [(0x100, true), (0x18, false), (0x40, true), (0x400, false), (0x40, true), (0x800, false), (0x10, true)];
+        let (mspace, words) = binned(0x1000_0000, 0x10_0000, &sizes, None);
+        let count = |words: &BTreeMap<u32, u32>| mspace.usage(|at| words.get(&at).copied());
+        assert!(count(&words).is_some());
+        let first = 0x1000_0000 + 0x1E0;
+        let small = first + 0x100;
+        let large = small + 0x18 + 0x40;
+        for (at, word) in [
+            (small + 4, 0x18 | 3),              // a listed chunk in use
+            (small + 4, 0x20 | 1),              // of another bin's size
+            (small + 8, first),                 // a list into a chunk in use
+            (small + 8, 0x2000_0000),           // a list out of the arena
+            (small + 8, small),                 // a list that never comes back
+            (large + 8, small),                 // a ring into a small chunk
+            (large + 0x10, large),              // a tree that comes back to itself
+            (mspace.state + 0x130, mspace.top), // a root at the top
+        ] {
+            let mut torn = words.clone();
+            torn.insert(at, word);
+            assert_eq!(count(&torn), None, "{at:x} {word:x}");
+        }
+        assert_eq!(Mspace { next_segment: 1, ..mspace }.usage(|at| words.get(&at).copied()), None);
     }
 
     #[test]
@@ -470,14 +659,14 @@ mod tests {
         let (mspace, heads) = heap(0x1000_0000, 0x10_0000, &[(0x100, true), (0x2_0000, false), (0x40, true), (0x18, false)]);
         let read = |at: u32| heads.iter().find(|&&(chunk, _)| chunk == at).map(|&(_, head)| head);
         // the engine's used: the in-use chunks (the mspace's own chunk not)
-        assert_eq!(mspace.usage(read), Some(Usage::Heap { used: 0x140, largest_free: mspace.top_size }));
+        assert_eq!(mspace.walk(read, |_| ()), Some(Usage::Heap { used: 0x140, largest_free: mspace.top_size }));
         let (full, heads) = heap(0x1000_0000, 0x10_0000, &[(0xF_0000, true), (0x8000, false), (0x10, true)]);
         let read = |at: u32| heads.iter().find(|&&(chunk, _)| chunk == at).map(|&(_, head)| head);
-        assert_eq!(full.usage(read), Some(Usage::Heap { used: 0xF_0010, largest_free: 0x8000 }));
+        assert_eq!(full.walk(read, |_| ()), Some(Usage::Heap { used: 0xF_0010, largest_free: 0x8000 }));
         // a fresh arena: nothing used, the top all of it
         let (fresh, heads) = heap(0x1000_0000, 0x10_0000, &[]);
         let read = |at: u32| heads.iter().find(|&&(chunk, _)| chunk == at).map(|&(_, head)| head);
-        assert_eq!(fresh.usage(read), Some(Usage::Heap { used: 0, largest_free: 0x10_0000 - 0x1E0 - 0x28 }));
+        assert_eq!(fresh.walk(read, |_| ()), Some(Usage::Heap { used: 0, largest_free: 0x10_0000 - 0x1E0 - 0x28 }));
     }
 
     #[test]
@@ -485,7 +674,7 @@ mod tests {
         let (mspace, heads) = heap(0x1000_0000, 0x10_0000, &[(0x100, true), (0x2_0000, false), (0x40, true), (0x18, false)]);
         let read = |at: u32| heads.iter().find(|&&(chunk, _)| chunk == at).map(|&(_, head)| head);
         let mut told = Vec::new();
-        assert_eq!(mspace.walk(read, |bytes| told.push(bytes)), mspace.usage(read));
+        assert!(mspace.walk(read, |bytes| told.push(bytes)).is_some());
         assert_eq!(told, [mspace.top_size, 0x2_0000, 0x18]);
     }
 
@@ -494,14 +683,14 @@ mod tests {
         let (mspace, heads) = heap(0x1000_0000, 0x10_0000, &[(0x100, true), (0x2_0000, false), (0x40, true)]);
         let torn = |bad: u32| { let heads = heads.clone(); move |at: u32| heads.iter().find(|&&(chunk, _)| chunk == at).map(|&(chunk, head)| if chunk == 0x1000_0000 + 0x1E0 + 0x100 { bad } else { head }) };
         // a head read as zero (a freed chunk's data), a size past the arena, a size off a boundary
-        assert_eq!(mspace.usage(torn(0)), None);
-        assert_eq!(mspace.usage(torn(0x8000_0000)), None);
-        assert_eq!(mspace.usage(torn(0x2_0008)), None);
-        assert_eq!(mspace.usage(|_| None), None);
-        assert_eq!(Mspace { next_segment: 1, ..mspace }.usage(|_| Some(3)), None);
+        assert_eq!(mspace.walk(torn(0), |_| ()), None);
+        assert_eq!(mspace.walk(torn(0x8000_0000), |_| ()), None);
+        assert_eq!(mspace.walk(torn(0x2_0008), |_| ()), None);
+        assert_eq!(mspace.walk(|_| None, |_| ()), None);
+        assert_eq!(Mspace { next_segment: 1, ..mspace }.walk(|_| Some(3), |_| ()), None);
         // a walk that never ends at the top is cut
-        let endless = Mspace { top: 1, segment_size: 0xFFFF_0000, segment: 0, top_size: 0, footprint: 0xFFFF_0000, next_segment: 0 };
-        assert_eq!(endless.usage(|_| Some(16 | 3)), None);
+        let endless = Mspace { state: 8, dv_size: 0, top: 1, segment_size: 0xFFFF_0000, segment: 0, top_size: 0, footprint: 0xFFFF_0000, next_segment: 0 };
+        assert_eq!(endless.walk(|_| Some(16 | 3), |_| ()), None);
     }
 
     #[test]

@@ -131,19 +131,27 @@ impl Record {
         Name::of_c(&bytes)
     }
 
+    /// Its usage: a heap's counted from its free lists ([`Mspace::usage`]).
     fn usage(&self) -> Usage {
-        self.usage_with(|_| ())
+        self.read(|mspace, word| mspace.usage(word))
     }
 
-    /// Its usage, a heap's free blocks told to `free` on the way.
-    fn usage_with(&self, free: impl FnMut(u32)) -> Usage {
+    /// Its usage, a heap's walked chunk by chunk ([`Mspace::walk`]) with
+    /// its free blocks told to `free` on the way.
+    fn usage_with(&self, mut free: impl FnMut(u32)) -> Usage {
+        self.read(|mspace, word| mspace.walk(|chunk| word(chunk.checked_add(4)?), &mut free))
+    }
+
+    /// Its usage by its allocator's kind: a heap's by `heap`, given its
+    /// state and a reader of its arena's words.
+    fn read(&self, heap: impl FnOnce(Mspace, &mut dyn FnMut(u32) -> Option<u32>) -> Option<Usage>) -> Usage {
         // SAFETY: an allocator the engine registered: a static object of
         // the image or one of engine_world's, alive while the game runs;
         // its vtable word tells which kind's fields it has.
         unsafe {
             let Some(allocator) = self.record.allocator() else { return Usage::Unknown };
             match read(allocator.vtable()) {
-                raw::image::DOUG_LEA_VTABLE => allocator.mspace().map_or(Usage::Unknown, |mspace| self.heap(mspace, free)),
+                raw::image::DOUG_LEA_VTABLE => allocator.mspace().map_or(Usage::Unknown, |mspace| self.heap(mspace, heap)),
                 raw::image::MANAGED_VTABLE => Usage::Counted {
                     used: read(allocator.managed_total()).saturating_sub(read(allocator.managed_free())),
                 },
@@ -156,8 +164,8 @@ impl Record {
         }
     }
 
-    /// A doug_lea arena's heap, walked inside the arena alone.
-    fn heap(&self, mspace: raw::Mspace, free: impl FnMut(u32)) -> Usage {
+    /// A doug_lea arena's heap, read inside the arena alone.
+    fn heap(&self, mspace: raw::Mspace, heap: impl FnOnce(Mspace, &mut dyn FnMut(u32) -> Option<u32>) -> Option<Usage>) -> Usage {
         let (start, end) = (self.start, self.end);
         let at = mspace.address() as usize;
         let state_end = at.saturating_add(raw::Mspace::SIZE);
@@ -169,6 +177,8 @@ impl Record {
         // words another thread may be writing (a stale one is no fault).
         let state = unsafe {
             Mspace {
+                state: at as u32,
+                dv_size: read(mspace.dv_size()),
                 top: read(mspace.top()),
                 top_size: read(mspace.top_size()),
                 footprint: read(mspace.footprint()),
@@ -177,15 +187,15 @@ impl Record {
                 next_segment: read(mspace.next_segment()),
             }
         };
-        let head = |chunk: u32| {
-            let word = (chunk as usize).checked_add(4)?;
-            (word >= start && word.checked_add(4)? <= end).then(|| {
-                // SAFETY: a word inside the arena, checked readable above;
-                // volatile, as another thread may write it.
+        let mut word = |address: u32| {
+            let word = address as usize;
+            (word >= start && word.checked_add(4)? <= end && word.is_multiple_of(4)).then(|| {
+                // SAFETY: an aligned word inside the arena, checked readable
+                // above; volatile, as another thread may write it.
                 unsafe { (word as *const u32).read_volatile() }
             })
         };
-        state.walk(head, free).unwrap_or(Usage::Unknown)
+        heap(state, &mut word).unwrap_or(Usage::Unknown)
     }
 }
 
