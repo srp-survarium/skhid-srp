@@ -1,6 +1,6 @@
 """Builds the srp copy of the 0.21d client from the original survarium.exe.
 
-    python patch.py <survarium.exe> <survarium_srp.exe> <snapshot_upload.bin> <battery_spawn.bin>
+    python patch.py <survarium.exe> <survarium_srp.exe> <snapshot_upload.bin> <battery_spawn.bin> [--ao-contact]
 
 Patches:
 - the single-instance check, so several clients run on one PC;
@@ -8,7 +8,11 @@ Patches:
   the zero padding after .text, and two hooks into it;
 - mode 3 batteries (docs/notes/battery_spawn.md): a new
   match_time_vi_spawn_rule::tick in place of the old one, and a hook from its
-  deserialize into the end of the same padding.
+  deserialize into the end of the same padding;
+- with --ao-contact, the ambient occlusion's contact program (README.md, 6): the
+  SSAO effect's two techniques name the pixel shaders ssao_contact and
+  ssao_contact_hq, new strings in the zero padding after .rdata. The game then
+  needs those blobs in resources.db (ao_contact.sh, ao_contact_db.py).
 Each site is checked against the original bytes first, so a different build
 or an already patched file is refused rather than patched twice.
 """
@@ -43,6 +47,18 @@ TICK_ORIGINAL = bytes.fromhex(
 BATTERY_CAVE_VA, BATTERY_CAVE_SIZE = 0x6A1F90, 0x70
 BATTERY_HOOK = (0x1FC663, bytes.fromhex("8b7dfc8bb710010000"))
 
+# --ao-contact: the PS names effect_ssao_accumulation::compile (0x13DF42) pushes
+# for its begin_pass calls, `push imm32` (a base relocation covers each imm32),
+# and the new names at the end of .rdata (virtual size 0x1C4F30, raw 0x1C5000:
+# zero after NvOptimusEnablement up to 0x867000; file offset = VA - 0x10C00
+# there too).
+AO_NAMES_VA = 0x866F40
+AO_NAMES = b"ssao_contact\0\0\0\0ssao_contact_hq\0"     # at 0x866F40 and 0x866F50
+AO_SITES = [
+    (0x13DF5D, bytes.fromhex("68f05e8000"), bytes.fromhex("68406f8600")),  # 'ssao_accumulation'
+    (0x13E065, bytes.fromhex("68645f8000"), bytes.fromhex("68506f8600")),  # 'ssao_accumulation_hq'
+]
+
 
 def patch(data, va, expected, new):
     at = file_offset(va)
@@ -53,7 +69,12 @@ def patch(data, va, expected, new):
 
 
 def main():
-    source, target, upload, battery = sys.argv[1:5]
+    args = sys.argv[1:]
+    ao_contact = "--ao-contact" in args
+    args = [a for a in args if a != "--ao-contact"]
+    if len(args) != 4:
+        sys.exit(__doc__)
+    source, target, upload, battery = args
     data = bytearray(open(source, "rb").read())
     code = open(upload, "rb").read()
     spawn = open(battery, "rb").read()
@@ -84,9 +105,14 @@ def main():
     patch(data, BATTERY_CAVE_VA, bytes(BATTERY_CAVE_SIZE), battery_cave)
     patch(data, hook_va, hook_original, battery_hook)
 
+    if ao_contact:
+        patch(data, AO_NAMES_VA, bytes(len(AO_NAMES)), AO_NAMES)
+        for va, original, new in AO_SITES:
+            patch(data, va, original, new)
+
     open(target, "wb").write(data)
     print(f"{target}: mutex, {len(cave)} bytes of upload code, {len(HOOKS)} hooks, "
-          "mode 3 batteries")
+          "mode 3 batteries" + (", the contact ambient occlusion" if ao_contact else ""))
 
 
 if __name__ == "__main__":

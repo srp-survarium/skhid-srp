@@ -21,6 +21,10 @@ published.
 | `survarium_login_server.crt` | The login certificate (the same file as `../certs/survarium_login_server.crt`) |
 | `lobby_menu.py` | Optional: fixes two bugs of the lobby's Flash UI inside `resources.db` |
 | `spawn_model.py` | A model of the battery rule, original and patched (shows the bug; changes nothing) |
+| `ssao_contact.ps` | Optional patch 6: the ambient occlusion's new pixel shader (HLSL source) |
+| `ao_contact.sh` | Builds patch 6's two shader blobs from it (fxc under Wine) |
+| `ao_contact_db.py` | Adds those blobs to `resources.db` as new files (`--restore` takes them out) |
+| `check_ao_contact.py` | Patch 6's Unicorn check: the SSAO effect's compile in the original and the patched exe |
 
 ## How to apply
 
@@ -117,3 +121,67 @@ python lobby_menu.py <game>/resources.db --restore  put the original back
 
 The original Flash file is saved beside the db first, and anything but the
 known original or this script's own result is refused.
+
+### 6. Optional: the ambient occlusion without its grid (`--ao-contact`, `ao_contact_db.py`)
+
+Not part of the players' download yet; the exe needs the db step, and the db step is only
+useful with the exe.
+
+- **The bug:** 0.21d's ambient occlusion (`ssao_accumulation.ps` at
+  `r_ambient_occlusion_quality` 1, `ssao_accumulation_hq.ps` at 2 and more) turns its samples
+  by the 4 x 4 `textures/engine/ssao_rotate.dds`, read at `uv * screen_res / 4`: one texel a
+  screen pixel, a pattern of period 4 pixels, 2 texels of the half-resolution target
+  (`r_ssao_screen_ratio` 0.5). The 3 x 3 filter after the pass (`ssao_filter_upsample.ps`, and
+  `ssao_filter_upsample_temporal.ps` with temporal filtering; taps one half-resolution texel
+  apart) keeps a third of a period-2 signal, `(1 + 2 cos(pi)) / 3`: a grid fixed to the screen,
+  on every map.
+- **The fix:** 0.26g's patch 240 program (0.69d's `ssao_generate.ps`), `ssao_contact.ps`:
+  samples on a spiral within a radius in metres, each counted by
+  `saturate(cos(angle to the normal) - 0.25)` and `max(1 - 3 d^2 / r^2, 0)`, the result
+  `(1 - min(sum / 0.75 N, 1))^intensity`, faded out from 20 to 50 m. Its pattern repeats over
+  3 x 3 half-resolution pixels, which the same 3 x 3 filter takes out whole
+  (`(1 + 2 cos(2 pi / 3)) / 3 = 0`). 8 samples at quality 1, 16 at 2 and more.
+- **The exe** (`patch.py ... --ao-contact`): `effect_ssao_accumulation::compile` (0x13DF42)
+  names the pixel shader of each technique with a `push imm32`; at 0x13DF5D `68 F05E8000`
+  (`ssao_accumulation`) becomes `68 406F8600`, at 0x13E065 `68 645F8000`
+  (`ssao_accumulation_hq`) becomes `68 506F8600`, and the names `ssao_contact` (0x866F40) and
+  `ssao_contact_hq` (0x866F50) go into the zero padding at the end of `.rdata` (virtual size
+  0x1C4F30, raw 0x1C5000; file offset = address - 0x10C00 there too). A base relocation covers
+  each imm32. Nothing else changes: the effect already binds `t_normal` in both techniques
+  (and `t_position`, `t_frame_depth_downsampled`, `t_random_rotates`, `t_parameters`,
+  `t_normal_and_depth`, by name), so the program reads the G-buffer normal at quality 1 too, and
+  `stage_ambient_occlusion::execute` (0x10D312) still picks technique 0 or 1 and sends
+  `ao_parameters`. Without `--ao-contact`, `patch.py` writes the same exe as before.
+- **The parameters:** `ao_parameters` is the environment's (`ao_saturation`, `ao_radius`, 0, 0)
+  (`environment_properties` +164h, +168h; `use_ambient_occlusion` +160h, on unless a weather
+  says otherwise). As on 0.26g, `ao_radius` is the radius in metres and `4 x ao_saturation` the
+  exponent. 0.21d's fifteen weathers have `ao_saturation` 1.25 to 1.5 and `ao_radius` 1 to 1.5
+  (rain 1.5 / 1, day and evening about 1.29 / 1.25, Fort evening 1.25 / 1.5): exponents 5 to 6,
+  radii 1 to 1.5 m. The program writes what 0.21d's own write: x the occlusion x 0.4 (the
+  apply pass multiplies by 2.5), y the depth, which the filters weight their taps by.
+- **The blobs** (`ao_contact.sh <resources.db> <out>`): each is the stock
+  `ssao_accumulation_hq.ps` blob's include records and the new DXBC, fxc 9.29.952.3111 (the
+  compiler of 0.21d's own blobs) `/Zpr /O3 /T ps_4_0 /E main /D SAMPLES=8` or `16`:
+  `ssao_contact.ps` 10 988 bytes, sha256 `8090dc29…e0b3`; `ssao_contact_hq.ps` 15 572 bytes,
+  sha256 `5f72b922…5120`.
+- **The db** (`ao_contact_db.py <resources.db> ssao_contact.ps ssao_contact_hq.ps`, or
+  `--restore`): the 0.21d client mounts one archive, `../../resources.db`
+  (`mount_by_config_helper::query_db` 0xB2CE8), and has no patch archives as 0.26g has, so the
+  blobs become new files in its file table:
+  `shaders/sm_4_0/ssao_contact.ps/<67 underscores>` and `.../ssao_contact_hq.ps/<the same>`.
+  The table is followed by 29 zero bytes and `startup.cfg` (3 073 bytes); the script copies
+  `startup.cfg` to the end of the file, appends the blobs after it, and writes the four new nodes
+  (two folders, two files, in the layout of 0.21d's own) after the table's last one, first among
+  `shaders/sm_4_0`'s children; the header counts 4 more nodes. No file's bytes move or change
+  but `startup.cfg`'s place. The mount reads the table and fixes its nodes up by walking the tree
+  (`archive_mounter::mount_fat` 0x37DB4, `recursive_fixup_node` 0x3B0BB). The first 7 274 078
+  bytes are saved first as `ao_contact_original_head.bin` beside the db; `--restore` writes them
+  back and cuts the file to 3 601 973 776 bytes. Only the original (the sha256 of those bytes,
+  `0715eba3…a043`) is patched. With the blobs above the first 7 274 078 bytes become
+  `335d0c66…d366` and the db 3 602 003 409 bytes.
+- **The check:** `python check_ao_contact.py <original survarium.exe>` (Python `unicorn`) runs
+  the compile in the original and in the patched image: the same 27 effect_compiler calls with
+  the same arguments, but for the pixel shader of the two begin_pass calls
+  (`ssao_accumulation`, `ssao_accumulation_hq` / `ssao_contact`, `ssao_contact_hq`), both
+  techniques binding `t_normal`.
+- Presentation only: nothing a match computes reads the ambient occlusion.

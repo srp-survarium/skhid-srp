@@ -24,3 +24,12 @@ va	status	ref_026g	name
 0x002681a5	observed		create_default_texture_rgba_gradient
 0x00277c6f	observed		texture_handler_collect_hardware_views_with_default_fallback
 0x0027721e	verified	0x003d5c90	vostok::render::textures_handler<1>::apply
+0x0010d312	verified	0x0017d880	vostok::render::stage_ambient_occlusion::execute
+0x0013df42	verified	0x001ce5d0	vostok::render::effect_ssao_accumulation::compile
+0x0013e17a	verified		vostok::render::effect_ssao_filter4x4::compile
+0x00279466	verified		vostok::render::effect_compiler::begin_pass
+0x0027368a	verified		vostok::render::options::set_default_values
+0x000b2ce8	verified	0x000e7d90	vostok::resources::mount_by_config_helper::query_db
+0x00013457	verified	0x000147e0	on_mounted_resources
+0x00037db4	verified		vostok::vfs::archive_mounter::mount_fat
+0x0003b0bb	verified		vostok::vfs::archive_mounter::recursive_fixup_node
