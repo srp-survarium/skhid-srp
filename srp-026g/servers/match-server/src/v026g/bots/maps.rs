@@ -991,6 +991,8 @@ fn build(
                             walked.given_back_kept,
                             walked.given_back_no_way_round
                         );
+                        // [walk arrival] The failed checks a line of which ended on a perch (a grid floor over the far floor).
+                        log::info!("Bot map {} walk arrival: {} failed checks ended on a perch", path.display(), walked.checks_perched);
                         // [walk gate] The walk links only the walk on took (the walk check's gate): kept by an action of the
                         // client (marked), or by none (cut, or kept as a floor's only way or for no walking way round).
                         {
