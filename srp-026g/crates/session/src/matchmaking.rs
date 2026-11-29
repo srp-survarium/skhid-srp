@@ -335,8 +335,11 @@ impl Matchmaking {
     /// [`Self::append_player`] for players who go in together (a squad,
     /// each on its team): all seated, on places one after the other, or
     /// none; `reserve` reserves them all at once. Two or more are a squad
-    /// of their own in the match; one alone beside `mate` (its squad
-    /// mate's account, seated in the match) plays in that seat's squad.
+    /// of their own in the match. One alone with a squad `mate` (its lobby
+    /// squad mate's account) plays in its mate's seat's squad when that
+    /// seat is in this match and alone in its squad, and else in a squad
+    /// of its own, so that a mate who comes later takes it; one in no
+    /// squad plays in none.
     pub fn append_players(
         &self,
         match_id: u32,
@@ -609,6 +612,12 @@ impl Matchmaking {
         self.inner.locked().told.contains(&session_id)
     }
 
+    /// The match being played whose seat the account keeps (not given up).
+    pub fn seated_match(&self, account_id: u32) -> Option<u32> {
+        let inner = self.inner.locked();
+        inner.live_seat_of_account(account_id).map(|(id, _, _)| id)
+    }
+
     /// Compatibility of an account's retained seat, if it has one.
     pub fn pool_of_account(&self, account_id: u32) -> Option<QueuePool> {
         let inner = self.inner.locked();
@@ -661,7 +670,7 @@ impl Matchmaking {
     /// up and sits in another match keeps being told of that one: clearing
     /// it sent the game to the match it was already playing again (it
     /// reloaded it, or started a match nobody simulated).
-    pub fn end_match(&self, match_id: u32) {
+    pub(crate) fn end_match(&self, match_id: u32) {
         let mut inner = self.inner.locked();
         if let Some(seats) = inner.matches.remove(&match_id) {
             for (index, seat) in seats.into_iter().enumerate() {
@@ -742,14 +751,26 @@ impl Inner {
         }
         // Their own squad: the smallest id no place of the match has (a
         // place given up keeps its own).
-        let squad = match players {
-            [_] => mate
-                .and_then(|mate| self.live_seat_of_account(mate))
-                .filter(|(id, _, _)| *id == match_id)
-                .map_or(0, |(_, _, seat)| seat.squad),
-            _ => (1..=u8::MAX)
+        let own = || {
+            (1..=u8::MAX)
                 .find(|id| roster.iter().all(|seat| seat.squad != *id))
-                .unwrap_or(0),
+                .unwrap_or(0)
+        };
+        let squad = match (players, mate) {
+            ([_], None) => 0,
+            // The mate's on its team, while it is the only place of it: a
+            // squad in a match is two at most, on one team.
+            ([(_, team)], Some(mate)) => self
+                .live_seat_of_account(mate)
+                .map(|(id, _, seat)| (id, seat.team, seat.squad))
+                .filter(|&(id, mate_team, squad)| {
+                    id == match_id
+                        && mate_team == *team
+                        && squad != 0
+                        && roster.iter().filter(|seat| seat.squad == squad).count() == 1
+                })
+                .map_or_else(own, |(_, _, squad)| squad),
+            _ => own(),
         };
         let seats = players
             .iter()
@@ -996,15 +1017,19 @@ mod tests {
             let seats = mm.formed_match(id).unwrap().seats;
             seats.iter().map(|seat| seat.squad).collect()
         };
+        let account = |n: u32| Some(player(n).account_id);
         // Two together: a squad of their own, the smallest id not taken.
         let pair = [(player(3), 1), (player(4), 1)];
         assert!(mm.append_players(id, &pair, None, |_, seats| seats[0].squad == 2));
-        // One beside its mate: the mate's squad, or none.
-        let mate = Some(player(3).account_id);
-        assert!(mm.append_players(id, &[(player(5), 1)], mate, |_, _| true));
-        let alone = Some(player(2).account_id);
-        assert!(mm.append_players(id, &[(player(6), 1)], alone, |_, _| true));
-        assert_eq!(squads(), [1, 0, 2, 2, 2, 0]);
+        // One in a lobby squad whose mate is not in: a squad of its own
+        // (T205), which its mate, coming later, takes.
+        assert!(mm.append_players(id, &[(player(5), 1)], account(6), |_, _| true));
+        assert!(mm.append_players(id, &[(player(6), 1)], account(5), |_, _| true));
+        // Beside a mate whose squad has two places already: its own; in no
+        // lobby squad: none.
+        assert!(mm.append_players(id, &[(player(7), 1)], account(3), |_, _| true));
+        assert!(mm.append_players(id, &[(player(8), 1)], None, |_, _| true));
+        assert_eq!(squads(), [1, 0, 2, 2, 3, 3, 4, 0]);
     }
 
     /// A room's member who comes while its match is played is seated in

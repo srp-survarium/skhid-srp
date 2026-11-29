@@ -1117,7 +1117,15 @@ impl Core<'_> {
                 let level = matchmaking::level(&account, unix).min;
                 levels.push(level);
                 gear_levels.push(matchmaking::gear_level(&account, unix));
-                let strength = strength_in(&account, match_gear, seat.squad != 0);
+                // A squad of one (its mate not in) plays as anyone alone.
+                let together = seat.squad != 0
+                    && formed
+                        .seats
+                        .iter()
+                        .filter(|other| other.squad == seat.squad)
+                        .count()
+                        > 1;
+                let strength = strength_in(&account, match_gear, together);
                 strengths.push(strength);
                 names.push(account.name.clone());
                 let counts = weights.player + strength.as_kd();
@@ -1368,7 +1376,7 @@ impl Core<'_> {
                     "A match for {} players could not be made: {error}; they are back in the lobby",
                     formed.seats.len()
                 );
-                self.store.matchmaking().end_match(match_id);
+                self.store.end_match(match_id);
                 for seat in &formed.seats {
                     let account_id = seat.player.account_id;
                     if let Some(account) = self.store.account(account_id) {
@@ -1408,7 +1416,7 @@ impl Core<'_> {
                 && now.saturating_duration_since(formed_at) >= UNMADE_MATCH
             {
                 log::warn!("Match {id:#x} was seated but never made; its seats are freed");
-                self.store.matchmaking().end_match(id);
+                self.store.end_match(id);
             }
         }
     }
@@ -1453,7 +1461,7 @@ impl Core<'_> {
         // Its leaves first: `end_match` drops the ones no tick has read yet,
         // and a leave that ended the match would put its member back.
         self.room_left_matches();
-        self.store.matchmaking().end_match(match_id);
+        self.store.end_match(match_id);
         // A room's match: its players are back in the room.
         if made {
             self.room_match_over(match_id);

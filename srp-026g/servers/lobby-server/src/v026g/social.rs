@@ -68,7 +68,7 @@ use udp_transport::relay::Peer;
 use std::time::{Duration, Instant};
 
 use session::v026g::{Account, quests, wire};
-use session::{LockExt, Squad, SquadError};
+use session::{LockExt, Squad, SquadError, SquadEvent};
 use survarium::v026g::lobby::requests::{ClientMessage, FriendshipAction, id};
 use survarium::v026g::lobby::{
     self, Friend, KIT_READY, LobbyPick, ServerMessage, SquadMember, SquadPicks, WireError, channel, important, sender,
@@ -394,7 +394,7 @@ impl Core<'_> {
                     }
                     channel::SQUAD => squad
                         .as_ref()
-                        .is_some_and(|squad| squad.members.contains(&other.account_id)),
+                        .is_some_and(|squad| squad.members().contains(&other.account_id)),
                     // The clan (3) and the clan team (9).
                     channel::CLAN | channel::CLAN_TEAM => clan_mates
                         .as_ref()
@@ -684,9 +684,11 @@ impl Core<'_> {
         }
         if request.kind == important::SQUAD_INVITE {
             log::info!("{} accepted {}'s squad invite", who.name, request.from_name);
-            self.store
-                .squads()
-                .invite_accepted(request.from, who.account_id);
+            let invite = SquadEvent::InviteAccepted {
+                inviter: request.from,
+                invited: who.account_id,
+            };
+            let _ = self.store.squad(invite);
             // Its "membership accepted" came first, as a client sends it:
             // the inviter gets it now, and its client adds the player.
             if let Some(text) = request.accepted_text {
@@ -909,18 +911,24 @@ impl Core<'_> {
     /// refusal means the client's picture of the squad was old: it is sent
     /// the squad as it is.
     pub(super) fn squad_action(&mut self, who: &Who, message: &ClientMessage) {
-        let squads = self.store.squads();
         let me = who.account_id;
-        let result = match message {
-            ClientMessage::DisbandSquad => squads.disband(me),
-            ClientMessage::AddSquadMember { name } => match self.squad_player_named(name, me) {
-                Some(member) => squads.add(me, member).map(drop),
-                None => Err(SquadError::NotInvited),
-            },
-            ClientMessage::DropSquadMember { account_id } => squads.drop_member(me, *account_id),
-            ClientMessage::LeaveSquad => squads.leave(me),
+        let event = match message {
+            ClientMessage::DisbandSquad => Ok(SquadEvent::Disband { commander: me }),
+            ClientMessage::AddSquadMember { name } => self
+                .squad_player_named(name, me)
+                .map(|member| SquadEvent::Add {
+                    commander: me,
+                    member,
+                })
+                .ok_or(SquadError::NotInvited),
+            ClientMessage::DropSquadMember { account_id } => Ok(SquadEvent::Drop {
+                commander: me,
+                member: *account_id,
+            }),
+            ClientMessage::LeaveSquad => Ok(SquadEvent::Leave { account_id: me }),
             _ => return,
         };
+        let result = event.and_then(|event| self.store.squad(event));
         match result {
             Ok(()) => {
                 log::info!("{}: squad change {message:?}", who.name);
@@ -946,7 +954,7 @@ impl Core<'_> {
             .store
             .squads()
             .of(who.account_id)
-            .is_some_and(|squad| mate != who.account_id && squad.members.contains(&mate));
+            .is_some_and(|squad| mate != who.account_id && squad.members().contains(&mate));
         let Some(account) = self.accounts.get(mate).filter(|_| mates) else {
             return;
         };
@@ -993,9 +1001,9 @@ impl Core<'_> {
             return lobby::squad_info(0, &[], 0, false, 0, SquadPicks { own, commander: None });
         };
         let members: Vec<SquadMember> = squad
-            .members
-            .iter()
-            .map(|&member| {
+            .members()
+            .into_iter()
+            .map(|member| {
                 let shown = self.accounts.get(member).map(|account| {
                     let account = account.locked();
                     let kit = if member == me {
@@ -1034,6 +1042,20 @@ impl Core<'_> {
             squad.revision,
             SquadPicks { own, commander },
         )
+    }
+
+    /// The squads' changes (`SquadAction::Tell`): each game that shows a
+    /// squad that changed, in the lobby now, is sent it again, whatever
+    /// changed it (a member's word, a game gone, a match's end). A game
+    /// not in the lobby gets its squad when it signs in.
+    pub(super) fn squads_changed(&mut self) {
+        for account_id in self.store.squads().take_to_tell() {
+            let addr = self.by_account.get(&account_id).copied();
+            if let Some(player) = addr.and_then(|addr| self.player_mut(addr)) {
+                player.squad_sent = None;
+                self.squads_dirty = true;
+            }
+        }
     }
 
     /// Send each client its squad when it differs from what it has.
