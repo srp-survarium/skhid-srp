@@ -779,7 +779,7 @@ impl Stuck {
         self.fell(time, at);
         if let Some(landing) = landing {
             self.shut(Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Until(time + JUMP_SHUT_MS) }, time);
-            self.failed_links.push(super::dead_links::FailedLink { kind: ShutKind::Jump, take_off: at, landing });
+            self.failed_links.push(super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing });
             if !self.spent.iter().any(|&old| on_landing(old, landing)) {
                 self.spent.push(landing);
             }
@@ -819,7 +819,7 @@ impl Stuck {
             self.shut(Shut { kind: ShutKind::Drop, landing, lasts: Lasts::Until(time + kept_ms) }, time);
         }
         if let Some((take_off, landing)) = taken {
-            self.failed_links.push(super::dead_links::FailedLink { kind: ShutKind::Drop, take_off, landing });
+            self.failed_links.push(super::dead_links::FailedLink { kind: FailedKind::Drop, take_off, landing });
         }
         #[cfg(test)]
         {
@@ -849,7 +849,7 @@ impl Stuck {
     /// the match as made ([`Self::tell_made_links`], `DeadLinks::made`). Gives whether a shut or a failure was taken back.
     /// The fall spot [`Self::failed_jump`] set stays (a cost, not a shut).
     pub fn link_made(&mut self, take_off: Vec3, landing: Vec3) -> bool {
-        let link = super::dead_links::FailedLink { kind: ShutKind::Jump, take_off, landing };
+        let link = super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing };
         let before = (self.shut_landings.len(), self.failed_links.len());
         self.shut_landings.retain(|shut| !(shut.kind == ShutKind::Jump && shut.covers(landing)));
         self.spent.retain(|&old| !on_landing(old, landing));
@@ -1889,8 +1889,8 @@ mod tests {
         assert_eq!(
             stuck.tell_failed_links(),
             [
-                FailedLink { kind: ShutKind::Jump, take_off, landing: up },
-                FailedLink { kind: ShutKind::Drop, take_off: top, landing: ground },
+                FailedLink { kind: FailedKind::Jump, take_off, landing: up },
+                FailedLink { kind: FailedKind::Drop, take_off: top, landing: ground },
             ]
         );
         assert!(stuck.tell_failed_links().is_empty(), "told once");

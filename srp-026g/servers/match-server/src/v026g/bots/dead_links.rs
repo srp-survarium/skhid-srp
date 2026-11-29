@@ -30,12 +30,33 @@
 use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
 
 use super::stuck::{LANDING_SHUT_M, Shut, ShutKind};
+
+/// What kind of link failed ([`FailedLink`]): a jump the motor gave up, a drop the body was held at the top of, or [held
+/// fail-fast] a walk the body was held at (its reckoning held with a walk key down, `drive::held_watch`). A jump's and a
+/// drop's are shut by their landing ([`Shut`]); a walk's by its step, one way (`mapdata::regions::ShutWalks`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailedKind {
+    Jump,
+    Drop,
+    Walk,
+}
+
+impl FailedKind {
+    /// The landing shut of a jump's or a drop's ([`ShutKind`]); none for a walk's (its step is shut, not its landing).
+    pub fn landing_shut(self) -> Option<ShutKind> {
+        match self {
+            Self::Jump => Some(ShutKind::Jump),
+            Self::Drop => Some(ShutKind::Drop),
+            Self::Walk => None,
+        }
+    }
+}
 use super::tuning::DeadLinksTuning;
 
 /// A link a bot failed: what it was, where its take-off and its landing are ([`super::stuck::Stuck::tell_failed_links`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FailedLink {
-    pub kind: ShutKind,
+    pub kind: FailedKind,
     pub take_off: Vec3,
     pub landing: Vec3,
 }
@@ -248,7 +269,7 @@ impl DeadLinks {
         self.links
             .iter()
             .filter(|link| matches!(link.state, LinkState::Shut { .. }))
-            .map(|link| Shut::for_match(link.link.kind, link.link.landing))
+            .filter_map(|link| Some(Shut::for_match(link.link.kind.landing_shut()?, link.link.landing)))
             .collect()
     }
 
@@ -302,8 +323,9 @@ pub fn ends(link: &FailedLink) -> String {
 ///   before it.
 pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
     let wanted = |kind: LinkKind| match link.kind {
-        ShutKind::Jump | ShutKind::Refused => matches!(kind, LinkKind::Jump | LinkKind::GapJump),
-        ShutKind::Drop => matches!(kind, LinkKind::Drop | LinkKind::GapDrop),
+        FailedKind::Jump => matches!(kind, LinkKind::Jump | LinkKind::GapJump),
+        FailedKind::Drop => matches!(kind, LinkKind::Drop | LinkKind::GapDrop),
+        FailedKind::Walk => kind == LinkKind::Walk,
     };
     let at_link = |a: NodeId, b: NodeId| FailedLink { kind: link.kind, take_off: grid.position(a), landing: grid.position(b) };
     let off_by = |a: NodeId, b: NodeId| grid.position(a).distance_xz(link.take_off) + grid.position(b).distance_xz(link.landing);
@@ -406,7 +428,7 @@ mod tests {
     use super::*;
 
     fn drop(take_off: Vec3, landing: Vec3) -> FailedLink {
-        FailedLink { kind: ShutKind::Drop, take_off, landing }
+        FailedLink { kind: FailedKind::Drop, take_off, landing }
     }
 
     /// The owner's worst link (Vector Laboratory's spawn platform, (81.8, 25.2, -30.8) -> (80.8, 20.8, -30.8)): the first
@@ -434,7 +456,7 @@ mod tests {
         assert!(links.list().starts_with("1 [Drop (81.8, 25.2, -30.8) -> (80.8, 20.8, -30.8) shut at 50000 ms, failed 3 times"));
         // Another top over the same ground, and a jump to that landing: other links, one failure each.
         assert!(links.learn(91_000, 7, &[drop(Vec3::new(78.0, 25.2, -30.8), ground)], &tuning).is_empty());
-        let jump = FailedLink { kind: ShutKind::Jump, take_off: top, landing: ground };
+        let jump = FailedLink { kind: FailedKind::Jump, take_off: top, landing: ground };
         assert!(links.learn(92_000, 7, &[jump], &tuning).is_empty());
         assert_eq!(links.count(), 1);
     }
@@ -455,7 +477,7 @@ mod tests {
     fn a_link_a_world_showed_made_is_never_dead() {
         let tuning = DeadLinksTuning::default();
         let mut links = DeadLinks::default();
-        let jump = |take_off: Vec3, landing: Vec3| FailedLink { kind: ShutKind::Jump, take_off, landing };
+        let jump = |take_off: Vec3, landing: Vec3| FailedLink { kind: FailedKind::Jump, take_off, landing };
         let (top, ground) = (Vec3::new(10.0, 1.2, 0.0), Vec3::new(9.0, 0.0, 0.0));
         let link = jump(ground, top);
         links.learn(1_000, 3, &[link], &tuning);
@@ -496,7 +518,7 @@ mod tests {
         grid.floors_in([at.x - 1.0, at.z - 1.0, at.x + 1.0, at.z + 1.0])
             .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
             .filter(|&(a, b, k)| k == LinkKind::Jump && (grid.position(b).y - grid.position(a).y - 1.0).abs() < 0.1)
-            .map(|(a, b, _)| FailedLink { kind: ShutKind::Jump, take_off: grid.position(a), landing: grid.position(b) })
+            .map(|(a, b, _)| FailedLink { kind: FailedKind::Jump, take_off: grid.position(a), landing: grid.position(b) })
             .min_by(|x, y| x.take_off.distance_xz(at).total_cmp(&y.take_off.distance_xz(at)))
             .expect("a jump up to deck A")
     }
@@ -521,10 +543,10 @@ mod tests {
             assert!(!siblings[i + 1..].iter().any(|b| b.same(a)), "each once: {a:?}");
         }
         // A link the grid does not have (no jump there): no siblings.
-        let none = FailedLink { kind: ShutKind::Jump, take_off: Vec3::new(3.0, 0.0, 3.0), landing: Vec3::new(4.0, 1.0, 3.0) };
+        let none = FailedLink { kind: FailedKind::Jump, take_off: Vec3::new(3.0, 0.0, 3.0), landing: Vec3::new(4.0, 1.0, 3.0) };
         assert!(ledge_siblings(&grid, &none).is_empty());
         // A drop is not a jump's sibling.
-        assert!(ledge_siblings(&grid, &FailedLink { kind: ShutKind::Drop, ..link }).is_empty());
+        assert!(ledge_siblings(&grid, &FailedLink { kind: FailedKind::Drop, ..link }).is_empty());
         // Every sibling is as long across as the link (a ledge's jumps side by side).
         let len = |l: &FailedLink| l.take_off.distance_xz(l.landing);
         assert!(siblings.iter().all(|s| (len(s) - len(&link)).abs() <= SIBLING_LENGTH_M), "{siblings:?}");
@@ -543,7 +565,7 @@ mod tests {
             .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
             .find(|&(_, _, k)| k == LinkKind::GapJump);
         let (a, b, _) = gap.expect("a gap jump across the 1.5 m gap");
-        let link = FailedLink { kind: ShutKind::Jump, take_off: grid.position(a), landing: grid.position(b) };
+        let link = FailedLink { kind: FailedKind::Jump, take_off: grid.position(a), landing: grid.position(b) };
         let len = |l: &FailedLink| l.take_off.distance_xz(l.landing);
         let longer = grid
             .links(a)

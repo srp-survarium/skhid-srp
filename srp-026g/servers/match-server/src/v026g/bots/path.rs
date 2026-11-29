@@ -883,7 +883,7 @@ pub fn plan_where_reaching(
     reach: mapdata::Reach,
 ) -> Option<Route> {
     let path = grid.path_where_reaching(from, to, &allowed, reach)?;
-    Some(pull(grid, path, allowed))
+    Some(pull(grid, path, allowed, None))
 }
 
 /// [`plan_where`] by `regions` first ([`Regions::route_search`]): a goal
@@ -900,7 +900,7 @@ pub fn plan_in(
     region_ok: impl Fn(u32) -> bool,
 ) -> Option<Route> {
     let mut iters = usize::MAX;
-    match plan_start(grid, regions, hot, from, to, allowed, region_ok, mapdata::Reach::FULL, None, &mut iters) {
+    match plan_start(grid, regions, hot, from, to, allowed, region_ok, mapdata::Reach::FULL, None, None, &mut iters) {
         Ok(route) => route,
         Err(_) => unreachable!("an unbounded search ends"),
     }
@@ -922,6 +922,8 @@ pub struct Planning {
     /// [bot CPU] Ended over the whole grid with no way, every floor it may walk tried: its floor tests ([`Exhausted`]), for
     /// [`Self::take_exhausted`].
     exhausted: Option<Exhausted>,
+    /// [held fail-fast] The walk steps shut to it, one way ([`mapdata::regions::ShutWalks`]): every slice and its pull keep off them.
+    shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
     #[cfg(test)]
     us: f64,
     #[cfg(test)]
@@ -948,12 +950,15 @@ pub fn plan_start(
     region_ok: impl Fn(u32) -> bool,
     reach: mapdata::Reach,
     weight: Option<&dyn Fn(NodeId) -> f32>,
+    shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
     iters: &mut usize,
 ) -> Result<Option<Route>, Planning> {
-    plan_start_keeping(grid, regions, hot, from, to, allowed, region_ok, reach, weight, iters).0
+    plan_start_keeping(grid, regions, hot, from, to, allowed, region_ok, reach, weight, shut, iters).0
 }
 
-/// [`plan_start`], with its [`Exhausted`] when the search ended within this slice over the whole grid with no way.
+/// [`plan_start`], with its [`Exhausted`] when the search ended within this slice over the whole grid with no way. `shut`: the
+/// walk steps shut to it one way ([`mapdata::regions::ShutWalks`]; none, or an empty set, the search as it was). A search with steps shut keeps no
+/// [`Exhausted`]: its floor tests do not say what its shut steps took out.
 #[allow(clippy::result_large_err, clippy::too_many_arguments)]
 pub fn plan_start_keeping(
     grid: &WalkGrid,
@@ -965,8 +970,10 @@ pub fn plan_start_keeping(
     region_ok: impl Fn(u32) -> bool,
     reach: mapdata::Reach,
     weight: Option<&dyn Fn(NodeId) -> f32>,
+    shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
     iters: &mut usize,
 ) -> (Result<Option<Route>, Planning>, Option<Exhausted>) {
+    let shut = shut.filter(|shut| !shut.shut_walks_none());
     #[cfg(test)]
     let (started, started_cpu) = (std::time::Instant::now(), super::cpu_time::thread());
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
@@ -976,7 +983,7 @@ pub fn plan_start_keeping(
                 let cpu_us = spent(started_cpu);
                 count(&found, _stage, started.elapsed().as_secs_f64() * 1e6, cpu_us, 0, 1);
             }
-            (Ok(answered_before_search(grid, found, allowed, weight)), None)
+            (Ok(answered_before_search(grid, found, allowed, weight, shut.as_deref())), None)
         }
         Ok(search) => {
             let mut planning = Planning {
@@ -985,6 +992,7 @@ pub fn plan_start_keeping(
                 tested: FloorTests::new(grid.len()),
                 queue: mapdata::grid::HotOpen::hot_open_empty(),
                 exhausted: None,
+                shut,
                 #[cfg(test)]
                 us: started.elapsed().as_secs_f64() * 1e6,
                 #[cfg(test)]
@@ -1009,8 +1017,9 @@ fn answered_before_search(
     found: Search,
     allowed: impl Fn(NodeId) -> bool,
     weight: Option<&dyn Fn(NodeId) -> f32>,
+    shut: Option<&mapdata::regions::ShutWalks>,
 ) -> Option<Route> {
-    let ended = finish(grid, found, allowed, weight);
+    let ended = finish(grid, found, allowed, weight, shut);
     // Answered before a floor was searched: the regions (or the goal's links in) rule the way out.
     if ended.is_none() {
         LAST_END.with(|e| e.set(Some(SearchEnd::Regions)));
@@ -1035,14 +1044,14 @@ pub fn plan_start_known(
     known: &Exhausted,
 ) -> Option<Route> {
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
-        Err((found, _stage)) => answered_before_search(grid, found, allowed, None),
+        Err((found, _stage)) => answered_before_search(grid, found, allowed, None, None),
         Ok(_) => {
             #[cfg(test)]
             noway_memo::count(noway_memo::HITS, 1);
             #[cfg(test)]
             noway_memo::count(noway_memo::FLOORS_SAVED, known.floors as u64);
             let _ = known;
-            finish(grid, Search::NoWay, allowed, None)
+            finish(grid, Search::NoWay, allowed, None, None)
         }
     }
 }
@@ -1100,8 +1109,8 @@ pub fn plan_start_proven_no_way(
     reach: mapdata::Reach,
 ) -> Option<Route> {
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
-        Err((found, _stage)) => answered_before_search(grid, found, allowed, None),
-        Ok(_) => finish(grid, Search::NoWay, allowed, None),
+        Err((found, _stage)) => answered_before_search(grid, found, allowed, None, None),
+        Ok(_) => finish(grid, Search::NoWay, allowed, None, None),
     }
 }
 
@@ -1120,6 +1129,7 @@ pub fn way_exists(
     allowed: impl Fn(NodeId) -> bool,
     region_ok: impl Fn(u32) -> bool,
     reach: mapdata::Reach,
+    shut: Option<&mapdata::regions::ShutWalks>,
 ) -> bool {
     #[cfg(test)]
     let (started, started_cpu) = (std::time::Instant::now(), super::cpu_time::thread());
@@ -1132,7 +1142,7 @@ pub fn way_exists(
                 let mut queue = mapdata::grid::HotOpen::hot_open_empty();
                 let mut iters = usize::MAX;
                 let (found, stage) = search
-                    .step_hot(regions, grid, hot, &mut queue, &allowed, region_ok, |_| 1.0, &mut iters)
+                    .step_hot(regions, grid, hot, &mut queue, &allowed, region_ok, |_| 1.0, shut, &mut iters)
                     .expect("an unbounded search ends");
                 (found, stage, search.expanded() as u64)
             }
@@ -1207,8 +1217,8 @@ impl Planning {
         let allowed = self.tested.kept(&allowed);
         // The plain search keeps its own loop (no call through the weight).
         let ended = match weight {
-            Some(w) => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, w, iters),
-            None => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, |_| 1.0, iters),
+            Some(w) => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, w, self.shut.as_deref(), iters),
+            None => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, |_| 1.0, self.shut.as_deref(), iters),
         };
         #[cfg(test)]
         {
@@ -1226,8 +1236,8 @@ impl Planning {
             self.search.expanded() as u64,
             self.slices,
         );
-        let exhaustive = matches!(found, Search::NoWay) && matches!(stage, mapdata::regions::Stage::Whole);
-        let route = finish(grid, found, allowed, weight);
+        let exhaustive = matches!(found, Search::NoWay) && matches!(stage, mapdata::regions::Stage::Whole) && self.shut.is_none();
+        let route = finish(grid, found, allowed, weight, self.shut.as_deref());
         if exhaustive {
             let tests = std::mem::replace(&mut self.tested, FloorTests::new(0));
             self.exhausted = Some(Exhausted { tests, floors: self.search.expanded() });
@@ -1250,7 +1260,7 @@ impl Planning {
     /// None till a floor past the start was expanded.
     pub fn partial(&self, grid: &WalkGrid, allowed: impl Fn(NodeId) -> bool) -> Option<Route> {
         let path = self.search.partial(grid)?;
-        (path.nodes.len() >= 2).then(|| pull(grid, path, allowed))
+        (path.nodes.len() >= 2).then(|| pull(grid, path, allowed, self.shut.as_deref()))
     }
 }
 
@@ -1355,14 +1365,15 @@ fn finish(
     found: Search,
     allowed: impl Fn(NodeId) -> bool,
     weight: Option<&dyn Fn(NodeId) -> f32>,
+    shut: Option<&mapdata::regions::ShutWalks>,
 ) -> Option<Route> {
     LAST_END.with(|e| e.set(Some(SearchEnd::of(&found))));
     END_SINCE_MARK.with(|e| e.set(Some(SearchEnd::of(&found))));
     match (found, weight) {
-        (Search::Found(path), None) => Some(pull(grid, path, allowed)),
+        (Search::Found(path), None) => Some(pull(grid, path, allowed, shut)),
         (Search::Found(path), Some(w)) => {
             let own: std::collections::HashSet<NodeId> = path.nodes.iter().copied().collect();
-            Some(pull(grid, path, |n| allowed(n) && (w(n) <= 1.0 || own.contains(&n))))
+            Some(pull(grid, path, |n| allowed(n) && (w(n) <= 1.0 || own.contains(&n)), shut))
         }
         (Search::NoWay | Search::TooFar, _) => None,
     }
@@ -1761,13 +1772,15 @@ fn note_marked_walks(grid: &WalkGrid, path: &mapdata::Path) {
     }
 }
 
-fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId) -> bool) -> Route {
+/// `shut`: the walk steps a pulled leg may not cross ([`mapdata::regions::ShutWalks`]; the search kept off them, and so does each straight leg).
+fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId) -> bool, shut: Option<&mapdata::regions::ShutWalks>) -> Route {
     note_marked_walks(grid, &path);
     #[cfg(test)]
     let (started, started_cpu, floors) = (std::time::Instant::now(), super::cpu_time::thread(), path.nodes.len() as u64);
     #[cfg(test)]
     let checks = std::cell::Cell::new(0u64);
-    let route = pull_straight(grid, path, &allowed, &|a, b| grid.walk_crouched(a, b), &|a, b| grid.pull_walk_verdict(a, b), &|| {
+    let shut_step = |a: NodeId, b: NodeId| shut.is_some_and(|shut| shut.shut_walk_is(a, b));
+    let route = pull_straight(grid, path, &allowed, &|a, b| grid.walk_crouched(a, b), &|a, b| grid.pull_walk_verdict(a, b), &shut_step, &|| {
         #[cfg(test)]
         checks.set(checks.get() + 1);
     });
@@ -1786,12 +1799,16 @@ fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId) -> bool) 
 
 /// `walk_crouched`: whether the Walk link `a` -> `b` is one only a crouching body walks (`WalkGrid::walk_crouched`; a test
 /// marks its own). `verdict`: whether the client's walk tick walks a pulled leg (`WalkGrid::pull_walk_verdict`; a test gives its own).
+/// `shut_step`: [held fail-fast] whether the step `a` -> `b` is shut to the search (`mapdata::regions::ShutWalks`): a straight leg
+/// never crosses one.
+#[allow(clippy::too_many_arguments)]
 fn pull_straight(
     grid: &WalkGrid,
     path: mapdata::Path,
     allowed: impl Fn(NodeId) -> bool,
     walk_crouched: &dyn Fn(NodeId, NodeId) -> bool,
     verdict: &dyn Fn(NodeId, NodeId) -> PullWalk,
+    shut_step: &dyn Fn(NodeId, NodeId) -> bool,
     checked: &dyn Fn(),
 ) -> Route {
     // [S6] The kind of the link into each node: the one the search took and priced (`Path::kinds`). One pair of floors may
@@ -1982,7 +1999,7 @@ fn pull_straight(
                 // The walk takes the end floor whatever `allowed` says: a crouch link into it is refused here (`line` is asked first, so
                 // it sees every floor in order).
                 crouch_end.set(crouch_end.get() || (crouch && n == nodes[j + 1]));
-                room(n, j + 1) && !crouch
+                room(n, j + 1) && !crouch && !shut_step(a, n)
             };
             let walks = if to_drop[j + 1] {
                 straight_where(grid, nodes[i], nodes[j + 1], |n| line(n) && allowed(n))
@@ -2885,7 +2902,7 @@ impl Route {
         let floors = &floors[from..];
         let path = mapdata::Path { nodes: floors.iter().map(|f| f.0).collect(), kinds: floors.iter().enumerate().map(|(k, f)| if k == 0 { LinkKind::Walk } else { f.1 }).collect(), cost: 0.0 };
         let bad = (leg.a, leg.b);
-        let mid = pull_straight(grid, path, |_| true, &|a, b| grid.walk_crouched(a, b), &|a, b| if (a, b) == bad { PullWalk::Fails } else { verdict(a, b) }, &|| {});
+        let mid = pull_straight(grid, path, |_| true, &|a, b| grid.walk_crouched(a, b), &|a, b| if (a, b) == bad { PullWalk::Fails } else { verdict(a, b) }, &|_, _| false, &|| {});
         if mid.points.len() < 2 {
             return None;
         }
@@ -3357,7 +3374,7 @@ mod tests {
         // Sliced: 200 floors a slice.
         let mut iters = 200;
         let hot = mapdata::grid::HotIndex::for_grid(grid);
-        let mut sliced = plan_start(grid, &regions, &hot, from, to, allowed, |_| true, mapdata::Reach::FULL, None, &mut iters);
+        let mut sliced = plan_start(grid, &regions, &hot, from, to, allowed, |_| true, mapdata::Reach::FULL, None, None, &mut iters);
         let mut slices = 1;
         let route = loop {
             match sliced {
@@ -3382,7 +3399,7 @@ mod tests {
         let mut search = regions.start_route_search_reaching(grid, from, to, plain, |_| true, usize::MAX, mapdata::Reach::FULL).ok().unwrap();
         let mut all = usize::MAX;
         let (found, _) = search.step(&regions, grid, plain, |_| true, |_| 1.0, &mut all).unwrap();
-        let reference = finish(grid, found, plain, None).unwrap();
+        let reference = finish(grid, found, plain, None, None).unwrap();
         assert_eq!(format!("{:?}", route.points), format!("{:?}", reference.points));
     }
 
@@ -3480,8 +3497,8 @@ mod tests {
     fn an_unknown_leg_is_kept_straight_and_verified_later() {
         let (grid, at) = unverified_world();
         let path = || grid.path(at(1.0), at(19.0)).unwrap();
-        let kept = pull_straight(&grid, path(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
-        let failed = pull_straight(&grid, path(), |_| true, &|_, _| false, &|_, _| PullWalk::Fails, &|| {});
+        let kept = pull_straight(&grid, path(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
+        let failed = pull_straight(&grid, path(), |_| true, &|_, _| false, &|_, _| PullWalk::Fails, &|_, _| false, &|| {});
         assert!(kept.points.len() <= 4, "a long leg shortened to its walk length, then straight: {:?}", kept.points);
         assert!(!kept.unverified.is_empty(), "its legs wait for their test");
         assert!(failed.points.len() > 3 * kept.points.len(), "a failing leg is pulled back a floor at a time: {} vs {}", failed.points.len(), kept.points.len());
@@ -3502,7 +3519,7 @@ mod tests {
     fn an_unverified_leg_that_fails_is_pulled_back_once_known() {
         let (grid, at) = unverified_world();
         let path = || grid.path(at(1.0), at(19.0)).unwrap();
-        let mut route = pull_straight(&grid, path(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
+        let mut route = pull_straight(&grid, path(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
         let first = route.unverified[0];
         let bad = (first.a, first.b);
         match route.verify_ahead(&mut |a, b| if (a, b) == bad { PullWalk::Fails } else { PullWalk::Walks }) {
@@ -3518,7 +3535,7 @@ mod tests {
             LegCheck::Clear => panic!("the failing leg is the answer"),
         }
         // Planned again with the verdict known: that straight leg is not taken.
-        let again = pull_straight(&grid, path(), |_| true, &|_, _| false, &|a, b| if (a, b) == bad { PullWalk::Fails } else { PullWalk::Walks }, &|| {});
+        let again = pull_straight(&grid, path(), |_| true, &|_, _| false, &|a, b| if (a, b) == bad { PullWalk::Fails } else { PullWalk::Walks }, &|_, _| false, &|| {});
         assert!(again.points.windows(2).all(|w| (w[0].node, w[1].node) != bad), "{:?}", again.points);
         assert!(again.unverified.is_empty());
     }
@@ -3553,7 +3570,7 @@ mod tests {
         triangles.extend(floor(9.0, 0.0, 17.0, 6.0, 0.0));
         let grid = WalkGrid::build(&triangles, [0.0, 0.0, 17.0, 6.0], 0.25, mapdata::Body::default()).with_pull_walk();
         let at = |x: f32| grid.locate(Vec3::new(x, 0.0, 3.0), 0.3).unwrap();
-        let kept = pull_straight(&grid, grid.path(at(2.0), at(15.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
+        let kept = pull_straight(&grid, grid.path(at(2.0), at(15.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
         assert!(!kept.unverified.is_empty(), "its legs wait for their test: {:?}", kept.points);
         let centred = kept.clone().door_centred(&grid);
         assert!(!centred.gates().is_empty() && centred.points.len() > kept.points.len(), "a gate in the doorway: {:?}", centred.points);
@@ -3582,13 +3599,13 @@ mod tests {
     #[test]
     fn a_spliced_route_keeps_the_unverified_legs() {
         let (grid, at) = unverified_world();
-        let unknown = |from: f32, to: f32| pull_straight(&grid, grid.path(at(from), at(to)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
+        let unknown = |from: f32, to: f32| pull_straight(&grid, grid.path(at(from), at(to)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
         let plain = unknown(1.0, 19.0);
         let x0 = plain.points[0].at.x;
         // A detour of the middle stretch, through a floor off the line (the threat's way round), its legs unverified too.
         let side = grid.locate(Vec3::new(10.125, 0.0, 1.125), 0.2).unwrap();
-        let back = pull_straight(&grid, grid.path(side, at(14.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
-        let to_side = pull_straight(&grid, grid.path(at(6.0), side).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
+        let back = pull_straight(&grid, grid.path(side, at(14.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
+        let to_side = pull_straight(&grid, grid.path(at(6.0), side).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
         let mid = to_side.spliced(to_side.length(), to_side.length(), &back);
         assert!(!mid.unverified.is_empty(), "the detour's legs wait for their test: {:?}", mid.points);
         let (s0, s1) = (grid.position(at(6.0)).x - x0, grid.position(at(14.0)).x - x0);
@@ -3620,7 +3637,7 @@ mod tests {
     #[test]
     fn a_late_failing_verdict_plans_again_from_the_body() {
         let (grid, at) = unverified_world();
-        let mut route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
+        let mut route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
         let first = route.unverified[0];
         assert_eq!(first.to, 1, "the first leg is unverified");
         let (from, to) = (route.points[0].at, route.points[1].at);
@@ -3634,7 +3651,7 @@ mod tests {
         // From the body's floor, the failing pair's straight leg known: the new route starts under the body, and no leg of it is
         // the failed one (both its floors are behind or under the body now).
         let body = grid.locate(feet, 0.3).unwrap();
-        let again = pull_straight(&grid, grid.path(body, at(19.0)).unwrap(), |_| true, &|_, _| false, &|a, b| if (a, b) == bad { PullWalk::Fails } else { PullWalk::Walks }, &|| {});
+        let again = pull_straight(&grid, grid.path(body, at(19.0)).unwrap(), |_| true, &|_, _| false, &|a, b| if (a, b) == bad { PullWalk::Fails } else { PullWalk::Walks }, &|_, _| false, &|| {});
         assert_eq!(again.points[0].node, body);
         assert!(again.points.windows(2).all(|w| (w[0].node, w[1].node) != bad));
         assert!(again.points[0].at.distance_xz(feet) <= 0.25, "it starts where the body is");
@@ -3645,7 +3662,7 @@ mod tests {
     #[test]
     fn a_leg_failing_ahead_cuts_the_route_back_to_its_foot() {
         let (grid, at) = unverified_world();
-        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
+        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
         // A route of three legs at least, its second leg unverified: walked ahead of the body (on the first).
         let mut route = route;
         let Some(second) = route.unverified.iter().copied().find(|leg| leg.to == 2) else {
@@ -3674,7 +3691,7 @@ mod tests {
     #[test]
     fn a_failing_leg_is_laid_again_in_place_from_its_own_floors() {
         let (grid, at) = unverified_world();
-        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
+        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
         assert!(route.unverified.len() >= 2, "{:?}", route.unverified);
         let leg = route.unverified[0];
         assert!(leg.floors.1 >= 2, "the leg keeps its floors: {leg:?}");
@@ -3699,7 +3716,7 @@ mod tests {
     #[test]
     fn a_leg_failing_under_a_body_part_way_along_is_laid_again_from_the_body() {
         let (grid, at) = unverified_world();
-        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|| {});
+        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
         let leg = route.unverified[0];
         let (from, to) = (route.points[0].at, route.points[leg.to].at);
         let feet = from + (to - from) * 0.5;
@@ -3754,7 +3771,7 @@ mod tests {
         };
         // A path straight under the beam: the leg over it is low; the legs before and after it are not walked crouched for it.
         let path = grid.path(at(2.0, 2.0), at(8.0, 2.0)).unwrap();
-        let route = pull_straight(&grid, path, |_| true, &crouch, &|a, b| grid.pull_walk_verdict(a, b), &|| {});
+        let route = pull_straight(&grid, path, |_| true, &crouch, &|a, b| grid.pull_walk_verdict(a, b), &|_, _| false, &|| {});
         let over = |k: usize| route.points[k - 1].at.x < 5.0 && route.points[k].at.x > 5.0;
         assert!((1..route.points.len()).any(over), "{:?}", route.points);
         for k in 1..route.points.len() {
@@ -3762,11 +3779,11 @@ mod tests {
         }
         // Without the marks the same path is all standing.
         let path = grid.path(at(2.0, 2.0), at(8.0, 2.0)).unwrap();
-        assert!(pull_straight(&grid, path, |_| true, &|_, _| false, &|a, b| grid.pull_walk_verdict(a, b), &|| {}).points.iter().all(|p| !p.low));
+        assert!(pull_straight(&grid, path, |_| true, &|_, _| false, &|a, b| grid.pull_walk_verdict(a, b), &|_, _| false, &|| {}).points.iter().all(|p| !p.low));
         // A path round the beam (searched over z 4-6) is not pulled straight under it: no leg crosses a crouch link standing.
         let path = grid.path_where(at(2.0, 3.0), at(8.0, 3.0), |n| (grid.position(n).x - 5.0).abs() > 0.3 || grid.position(n).z > 4.0).unwrap();
         let nodes = path.nodes.clone();
-        let route = pull_straight(&grid, path, |_| true, &crouch, &|a, b| grid.pull_walk_verdict(a, b), &|| {});
+        let route = pull_straight(&grid, path, |_| true, &crouch, &|a, b| grid.pull_walk_verdict(a, b), &|_, _| false, &|| {});
         assert!(nodes.windows(2).all(|w| !crouch(w[0], w[1])), "the search went round");
         for k in 1..route.points.len() {
             let (a, b) = (route.points[k - 1].node, route.points[k].node);
