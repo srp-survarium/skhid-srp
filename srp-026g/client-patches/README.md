@@ -7391,8 +7391,9 @@ patch 240's technique runs and that copy does not). `r_ambient_occlusion_quality
 before.
 
 In the game (headless captures, AO quality 1): native School's corridor grid 8.51 -> 2.94 (2.84 with
-the occlusion off), its darkening 0.082 -> 0.055; School (v0.21) 3.43 (0.21's own program) -> 3.35
-(3.20 off); Cologne (v0.69): the floors clean, contact shade at the beams. Native School with its
+the occlusion off), its darkening 0.082 -> 0.055; School (v0.69) 8.87 -> 3.08 (3.07 off), 0.148 -> 0.070;
+School (v0.21) 3.43 (0.21's own program) -> 3.35 (3.20 off); Cologne (v0.69)'s floor 5.24 -> 0.91, the
+floors clean, contact shade at the beams. Native School with its
 ao_radius below 0 draws what the stock exe draws (mean difference 0.4 to 1.1 of 255 a frame, the
 runs' own noise). Grass: 0.69d writes a blade's own normal into its G-buffer (g_stage_default.vs with
 WORLD_POSITION) and its program has no material mask, so blades occlude one another in 0.69d too; the
