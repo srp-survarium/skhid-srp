@@ -58,7 +58,15 @@ impl Default for AimTuning {
             // reaction and noticing. The chain from a sighting to the first
             // shot at skill 1 is then ~400-450 ms (their q1 400 ms).
             error_deg: (6.0, 0.9),
-            wander_deg: (3.0, 0.8),
+            // [skill wander] The wander's skill-1 end is 0.45 deg (was 0.8). The class factors (`ClassAim`: automatics 0.40 /
+            // 0.77 / 1.32) rise with the skill almost as fast as a (3.0, 0.8) wander falls, so an iron-sight automatic's error at
+            // the shot fell only 1.33 -> 1.14 deg rms from skill 0.3 to 0.9, and its hit share stayed flat: live 13.6 / 14.1 /
+            // 14.3 % (the rev-75 PvB test of 2026-11-28, the game's statistics), the bench ladder 19.0 / 20.5 / 21.1 %. Fitted to
+            // the live humans' hit share over every bullet of the class (`HumanBursts`' source sets: the median group 14.0-16.0
+            // %, the top tenth 18.0-20.0 %+): on the bench ladder (skill pinned, 8 batteries maps, 2026-11-29) 0.45 gives 19.5 /
+            // 23.4 / 28.2 % at 0.3 / 0.6 / 0.9, i.e. about 14.0 / 16.1 / 19.1 % live at the live/bench ratio measured at today's
+            // defaults (0.72 / 0.69 / 0.68). Every class takes it.
+            wander_deg: (3.0, 0.45),
             wander_s: 0.4,
             settled_wander_deg: (1.5, 0.0),
             settle_tau_s: (3.0, 1.0),
@@ -867,6 +875,48 @@ impl Check for AimTuning {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [skill wander] An iron-sight automatic's error to expect at the shot (`aim_settle::error_rms_deg`, the start error
+    /// faded: the wander and the floor) falls by about a fifth for each 0.3 of skill over the live tiers' range: 1.16 /
+    /// 0.95 / 0.74 deg at 0.3 / 0.6 / 0.9 (with the wander's old skill-1 end, 0.8 deg: 1.33 / 1.26 / 1.14).
+    #[test]
+    fn an_automatics_error_at_the_shot_falls_with_the_skill() {
+        let aim = AimTuning::default();
+        let rms = |skill: f32| {
+            let wander = aim.angle(aim.wander_deg, skill, WeaponClass::Smg);
+            crate::v026g::bots::aim_settle::error_rms_deg(aim.angle(aim.error_deg, skill, WeaponClass::Smg), 0.0, wander, 1.0)
+        };
+        let got = [rms(0.3), rms(0.6), rms(0.9)];
+        for (got, want) in got.iter().zip([1.162, 0.952, 0.744]) {
+            assert!((got - want).abs() < 0.002, "{got} against {want}: {got:?}");
+        }
+        assert!(got[1] / got[0] < 0.85 && got[2] / got[1] < 0.85, "{got:?}");
+        let old = AimTuning { wander_deg: (3.0, 0.8), ..AimTuning::default() };
+        let old_rms = |skill: f32| {
+            let wander = old.angle(old.wander_deg, skill, WeaponClass::Rifle);
+            crate::v026g::bots::aim_settle::error_rms_deg(old.angle(old.error_deg, skill, WeaponClass::Rifle), 0.0, wander, 1.0)
+        };
+        assert!((old_rms(0.3) - 1.329).abs() < 0.002 && (old_rms(0.9) - 1.144).abs() < 0.002, "{} {}", old_rms(0.3), old_rms(0.9));
+    }
+
+    /// [skill wander] Every class's wander angle falls at every step of the skill (the shipped tuning passes its own check).
+    #[test]
+    fn every_classs_wander_falls_at_every_skill_step() {
+        let aim = AimTuning::default();
+        assert_eq!(aim.check(), Ok(()));
+        for class in [
+            WeaponClass::Pistol,
+            WeaponClass::Smg,
+            WeaponClass::Rifle,
+            WeaponClass::MachineGun,
+            WeaponClass::Shotgun,
+            WeaponClass::Marksman,
+            WeaponClass::Bolt,
+        ] {
+            let steps: Vec<f32> = (0..=20).map(|k| aim.angle(aim.wander_deg, k as f32 / 20.0, class)).collect();
+            assert!(steps.windows(2).all(|w| w[1] < w[0]), "{class:?}: {steps:?}");
+        }
+    }
 
     /// [A246] The calibration maps a rate to a factor and back on its straight lines: the factor rises as the rate falls, a
     /// flat stretch gives its first factor, and a rate or factor outside the points has none. A table out of order is

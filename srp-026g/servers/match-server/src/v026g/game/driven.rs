@@ -840,6 +840,14 @@ impl Game {
             let hits: Vec<u32> =
                 statistics.players.iter().map(|player| player.events[event::BULLET_HIT].iter().map(|&n| u32::from(n)).sum()).collect();
             walkers.bots.hit_markers(&hits);
+            // The match's hit share by shooter: bullets fired (event 22) and hits (event 23) by place.
+            let sum = |kits: &[u16]| kits.iter().map(|&n| u32::from(n)).sum::<u32>();
+            let counts: Vec<(u32, u32)> = statistics
+                .players
+                .iter()
+                .map(|player| (sum(&player.events[event::BULLET_FIRE]), sum(&player.events[event::BULLET_HIT])))
+                .collect();
+            walkers.bots.shot_counts(&counts);
         }
         // [Gap 14] Each place's received damage from enemies (statistics `received_damage`, over its kits and inflictors).
         if decoded.statistics.is_none() {
