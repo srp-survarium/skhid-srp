@@ -223,6 +223,8 @@ class MovieTests(unittest.TestCase):
             [(relative, source)] = flash_tree.picture_classes(Path(temp)).items()
             self.assertEqual(relative, Path('Shown.as'))
             self.assertIn('public class Shown', source)
+            self.assertIn('WIDTH:int = 3;', source)
+            self.assertIn('HEIGHT:int = 2;', source)
             text, = re.findall(r'public static const MOVIE:String = "([A-Za-z0-9+/=]*)";', source)
             header, tags = swf.split(base64.b64decode(text))
             self.assertEqual([k for k, _ in tags], [69, swf.DEFINE_BITS_LOSSLESS2, 2, 26, 1, 0])
@@ -235,6 +237,18 @@ class MovieTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'a class of the tree already'):
                 flash_tree.picture_classes(Path(temp))
 
+
+    def test_a_picture_takes_the_place_of_the_original_s_bitmap_of_its_name(self):
+        jpeg = (6, tag(6, struct.pack('<H', 7) + b'\xff\xd8\xff\xd9'))
+        kept = (36, tag(36, struct.pack('<HBHH', 8, 5, 1, 1) + zlib.compress(b'\0' * 4)))
+        original = movie([jpeg, kept, do_abc('a', 'Map', 'Icon'), symbols((7, 'Map'), (8, 'Icon')), (1, tag(1, b''))])
+        built = flash_tree.assemble(original, [do_abc('x', 'Map', 'Icon')], pictures=['Map', 'Other'])
+        _, tags = swf.split(built)
+        self.assertEqual([k for k, _ in tags], [36, 82, 76, 1, 0])
+        self.assertEqual(swf.symbol_classes(tags), [(8, 'Icon')])
+        placing = (39, tag(39, struct.pack('<HH', 9, 1) + tag(26, b'\x02' + struct.pack('<HH', 1, 7)) + tag(0, b'')))
+        with self.assertRaisesRegex(ValueError, 'placed on a frame'):
+            flash_tree.assemble(movie([jpeg, placing, do_abc('a', 'Map'), symbols((7, 'Map'))]), [], pictures=['Map'])
 
     def test_a_placement_is_put_right_in_its_sprite_frame_and_depth(self):
         def place(depth, cid):

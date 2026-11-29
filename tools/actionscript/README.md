@@ -26,6 +26,13 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   A picture (a render, a capture) is `bitmaps/<class>.jpg` instead, a baseline JPEG: the
   build adds the file whole as a DefineBitsJPEG2, as compact as the game's own map renders
   (JPEG, DefineBits); a progressive JPEG is refused (Flash does not read it).
+  A movie's bitmaps are decoded when it loads and stay so for its life (the lobby's and the
+  main menu's for the whole game): a picture shown only now and then is `pictures/<class>.jpg`
+  (or `.png`, `.jpg` with `.alpha.png`) instead. The build makes `<class>` a class holding a movie
+  of its own that shows it (`MOVIE`, base64; `WIDTH`, `HEIGHT`), which the movie decodes while it
+  shows it (`Loader.loadBytes`, then `unloadAndStop`): the main menu's Weapon view, the lobby's
+  loading screen (`survarium.Picture`). A picture of the name of one of the original's bitmaps
+  takes its place: the build leaves that bitmap and its binding out (the lobby's map pictures).
 - A character the original places wrongly is a row of `placements.tsv` beside `src/`
   (`sprite frame depth from to`, tab-separated, `#` comments): in that DefineSprite's frame (from 1)
   the PlaceObject2 at that depth places `to` where the original places `from`; `to` `-` places

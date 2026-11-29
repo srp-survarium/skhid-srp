@@ -12,6 +12,8 @@ DEFINE_BITS_LOSSLESS2 = 36
 DEFINE_BITS_JPEG2 = 21
 DEFINE_BITS_JPEG3 = 35
 DEFINE_SPRITE, SHOW_FRAME, PLACE_OBJECT2 = 39, 1, 26
+# The bitmap definitions: DefineBits, DefineBitsLossless(2), DefineBitsJPEG2/3/4.
+BITMAPS = {6, 20, 21, 35, 36, 90}
 # The tags that define a character, its id their first field.
 DEFINES = {2, 6, 7, 10, 11, 14, 20, 21, 22, 32, 33, 34, 35, 36, 37, 39, 46, 48, 60, 75, 83, 84, 87, 90, 91}
 

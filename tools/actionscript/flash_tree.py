@@ -23,7 +23,8 @@ tree, as the original's bitmaps are). A bitmap is decoded when the movie loads a
 movie's life; an icon drawn into an empty cell of one of the original's atlases is a row of cells.tsv
 (cells()); a picture shown only now and then goes in pictures/ instead, named as in bitmaps/: the
 build makes it the class <class> holding a movie of its own that shows it (picture_classes), which
-the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop). A font the original embeds
+the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop); a picture of the name of
+one of the original's bitmaps takes its place (the build leaves that bitmap out). A font the original embeds
 with fewer glyphs than its texts need is a row of glyphs.tsv (glyphs.py: the glyphs of glyphs.TEXT it
 lacks, from another copy of the same font in the original or in another tree's original, found by its
 sha256 in --originals). A table is
@@ -170,9 +171,15 @@ def picture_classes(movie_dir):
         out[relative] = '\n'.join([
             '// Made by the movie build (flash_tree.py picture_classes) from pictures/' + b.name + '.',
             'package', '{', f'   public class {b.name}', '   {',
-            f'      // {size[0]} x {size[1]}: a movie of its own that shows it, base64',
+            f'      public static const WIDTH:int = {size[0]};', f'      public static const HEIGHT:int = {size[1]};',
+            '      // a movie of its own that shows it, base64',
             f'      public static const MOVIE:String = "{text}";', '   }', '}', ''])
     return out
+
+
+def pictures(movie_dir):
+    """The names of the tree's pictures/."""
+    return [b.name for b in bitmaps(movie_dir, 'pictures')]
 
 
 def bitmaps(movie_dir, folder='bitmaps'):
@@ -445,6 +452,31 @@ def drawn(tags, icons):
     return out
 
 
+def replaced(tags, pictures):
+    """`tags` without the bitmaps the original binds to a class of `pictures` (names of pictures/,
+    whose classes take their place) and without those bindings. Each must be a bitmap that no
+    PlaceObject2 places."""
+    bound = {name: cid for cid, name in swf.symbol_classes(tags)}
+    gone = {bound[name] for name in pictures if name in bound}
+    if not gone:
+        return tags
+    out = []
+    for kind, raw in tags:
+        body = swf.payload(raw)
+        if kind in swf.DEFINES and struct.unpack_from('<H', body)[0] in gone:
+            if kind not in swf.BITMAPS:
+                raise ValueError(f'pictures/: character {struct.unpack_from("<H", body)[0]} of the original is not a bitmap')
+            continue
+        if kind == swf.SYMBOL_CLASS:
+            raw = swf.symbol_class([(cid, name) for cid, name in swf.symbol_classes([(kind, raw)]) if cid not in gone])
+        placing = [raw] if kind == swf.PLACE_OBJECT2 else \
+            [sub for sub_kind, sub in swf.tags_of(body[4:]) if sub_kind == swf.PLACE_OBJECT2] if kind == swf.DEFINE_SPRITE else []
+        if any(swf.placed(sub)[1] in gone for sub in placing):
+            raise ValueError('pictures/: a bitmap of the original it replaces is placed on a frame')
+        out.append((kind, raw))
+    return out
+
+
 TREES = REPO / 'srp-026g' / 'flash'
 
 
@@ -480,16 +512,17 @@ def donors(movie_dir, original_data, originals=None):
     return out
 
 
-def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None):
+def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), donor_tags=None, pictures=()):
     """The original movie with `code` (DoABC tags) in place of all of its code, where its code began.
 
     `added` (bitmaps()) are new bitmaps: each a DefineBitsLossless2 or a DefineBitsJPEG2 of a new
     character id before the code, bound to its class (a BitmapData of the tree) by one SymbolClass
     after it. `fixes` (placements()) put right characters the original places wrongly; `icons`
     (cells()) are drawn into its atlases; `glyph_rows` (glyphs.rows()) give fonts the glyphs they lack,
-    from `donor_tags` (donors())."""
+    from `donor_tags` (donors()); `pictures` (names of pictures/) leave out the original's bitmaps of
+    their names (replaced())."""
     header, tags = swf.split(original_data)
-    tags = glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags)
+    tags = replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures)
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:
@@ -548,7 +581,7 @@ def build(movie_dir, original_swf, tools, report=print, originals=None):
     fixes = placements(movie_dir)
     icons = cells(movie_dir)
     glyph_rows = glyphs.rows(movie_dir)
-    movie = assemble(data, code, added, fixes, icons, glyph_rows, donors(movie_dir, data, originals))
+    movie = assemble(data, code, added, fixes, icons, glyph_rows, donors(movie_dir, data, originals), pictures(movie_dir))
     report(f'{movie_dir.name}: {check(movie)} classes in {len(code)} ABC blocks over the original\'s graphics'
            + (f', {len(added)} bitmaps added' if added else '') + (f', {len(fixes)} placements put right' if fixes else '')
            + (f', {len(icons)} atlas cells drawn' if icons else '')
@@ -569,7 +602,7 @@ def graphics(movie_dir, original_swf, originals=None):
     if sha(data) != spec['movie_sha256']:
         raise ValueError(f"Not the original of {spec['movie']} (sha256 {sha(data)})")
     return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir),
-                    glyphs.rows(movie_dir), donors(movie_dir, data, originals))
+                    glyphs.rows(movie_dir), donors(movie_dir, data, originals), pictures(movie_dir))
 
 
 def with_code(drawn, built):
