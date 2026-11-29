@@ -885,7 +885,7 @@ impl Bots {
                 };
                 let (from, to) = (newly.link.take_off, newly.link.landing);
                 let text = format!(
-                    "link made on map {} ({:?}): {:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}): a world showed player {} up it after {} failures by players {:?}{}; the map's dead links: {}",
+                    "link made on map {} ({:?}): {:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}): a world showed player {} up it after {} failures by players {:?}{}{}; the map's dead links: {}",
                     self.level,
                     self.mode,
                     newly.link.kind,
@@ -899,12 +899,20 @@ impl Bots {
                     newly.failed_by.len(),
                     newly.failed_by,
                     newly.was_shut.map_or(String::new(), |at| format!(", shut at {at} ms: opened")),
+                    if newly.ledge_opened.is_empty() {
+                        String::new()
+                    } else {
+                        let opened: Vec<String> = newly.ledge_opened.iter().map(super::dead_links::ends).collect();
+                        format!("; its ledge's links opened with it: {}", opened.join(", "))
+                    },
                     dead.list()
                 );
                 log::debug!("{text}");
                 notes.push(Note { place: usize::MAX, time: now, text });
             }
             for newly in dead.learn(now, bot.place, &bot.stuck.tell_failed_links(), &dead_tuning) {
+                // [ledge siblings] Its ledge's parallel links die with it, each with its line naming the link that shut it.
+                let siblings = dead.shut_siblings(now, &newly.link, &tactics.world.grid);
                 let (from, to) = (newly.link.take_off, newly.link.landing);
                 notes.push(Note {
                     place: usize::MAX,
@@ -927,6 +935,21 @@ impl Bots {
                         dead.list()
                     ),
                 });
+                for sibling in siblings {
+                    notes.push(Note {
+                        place: usize::MAX,
+                        time: now,
+                        text: format!(
+                            "{}{} ({:?}): {} shut with {}, its ledge's (same take-off edge, rise and landing floor){}",
+                            super::dead_links::PREFIX,
+                            self.level,
+                            self.mode,
+                            super::dead_links::ends(&sibling),
+                            super::dead_links::ends(&newly.link),
+                            if tuning.unstick.dead_links.is_some() { "" } else { " (logged only: the team's switch is off)" },
+                        ),
+                    });
+                }
             }
         }
         let dead_shut = if tuning.unstick.dead_links.is_some() { dead.shut() } else { Vec::new() };
