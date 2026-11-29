@@ -521,6 +521,41 @@ impl Regions {
     }
 }
 
+/// [held fail-fast] Walk links shut to a search in one direction (from a floor to a floor): a body held at a face its walk link
+/// crosses (the match server's held watch). The search keeps off each `a -> b` step, and the way back `b -> a` stays open. Only
+/// the runtime searches take them ([`SlicedSearch::step_hot`], [`RouteSearch::step_hot`]): the grid's own builder never reads them,
+/// so no built grid depends on them. Its names are its own (`mapdata-srchash` resolves calls by name).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShutWalks {
+    /// The steps shut, sorted, each once.
+    pairs: Vec<(NodeId, NodeId)>,
+}
+
+impl ShutWalks {
+    /// The steps `pairs` shut (in any order, repeats kept once).
+    pub fn shut_walks_of(mut pairs: Vec<(NodeId, NodeId)>) -> Self {
+        pairs.sort_unstable();
+        pairs.dedup();
+        Self { pairs }
+    }
+
+    /// Whether the step from `a` to `b` is shut.
+    #[inline]
+    pub fn shut_walk_is(&self, a: NodeId, b: NodeId) -> bool {
+        self.pairs.binary_search(&(a, b)).is_ok()
+    }
+
+    /// Whether no step is shut.
+    pub fn shut_walks_none(&self) -> bool {
+        self.pairs.is_empty()
+    }
+
+    /// The steps shut, sorted.
+    pub fn shut_walk_pairs(&self) -> &[(NodeId, NodeId)] {
+        &self.pairs
+    }
+}
+
 /// A [`Regions::route_search`] under way ([`Regions::start_route_search`]).
 pub struct RouteSearch {
     from: NodeId,
@@ -658,7 +693,8 @@ impl RouteSearch {
 impl RouteSearch {
     /// [CPU hot paths] [`Self::step`] by `hot`'s lookups and the open list `queue` ([`SlicedSearch::step_hot`]): the same
     /// stages, floors, order and answer. `hot` must be `grid`'s ([`crate::grid::HotIndex::hot_fits`]), and `queue` this
-    /// search's for its life. copy-of: `RouteSearch::step` (the copy guard: match-server `hot_paths.rs`).
+    /// search's for its life. copy-of: `RouteSearch::step` (the copy guard: match-server `hot_paths.rs`), but for `shut`: the walk
+    /// steps shut to every stage's floors' search ([`ShutWalks`], [`SlicedSearch::step_hot`]), the same at every slice.
     #[allow(clippy::too_many_arguments)]
     pub fn step_hot(
         &mut self,
@@ -669,6 +705,7 @@ impl RouteSearch {
         allowed: impl Fn(NodeId) -> bool,
         region_ok: impl Fn(u32) -> bool,
         weight: impl Fn(NodeId) -> f32,
+        shut: Option<&ShutWalks>,
         iters: &mut usize,
     ) -> Option<(Search, Stage)> {
         loop {
@@ -676,7 +713,7 @@ impl RouteSearch {
                 return Some((Search::NoWay, self.stage));
             };
             let found = if self.stage == Stage::Whole {
-                search.step_hot(grid, hot, queue, &allowed, &weight, iters)?
+                search.step_hot(grid, hot, queue, &allowed, &weight, shut, iters)?
             } else {
                 let inside = &self.inside;
                 search.step_hot(
@@ -688,6 +725,7 @@ impl RouteSearch {
                         inside[r / 64] & (1 << (r % 64)) != 0 && allowed(v)
                     },
                     &weight,
+                    shut,
                     iters,
                 )?
             };
@@ -740,6 +778,36 @@ mod tests {
         assert_eq!(reaching(1.0, None), (true, false));
         assert_eq!(reaching(0.9, None), (true, true));
         assert_eq!(reaching(1.0, Some(7.0)), (true, true));
+    }
+
+    /// [held fail-fast] The hot route search with no walk step shut is the plain one, floor for floor; with the steps out of the
+    /// way's floors shut one way, it goes round them, and the way back over the same floors stays open.
+    #[test]
+    fn shut_walk_steps_are_kept_off_one_way() {
+        let grid = crate::grid::tests::two_rooms();
+        let regions = Regions::build(&grid, None);
+        let hot = crate::grid::HotIndex::for_grid(&grid);
+        let (a, b) = (grid.locate(Vec3::new(3.0, 0.0, 6.0), 1.0).unwrap(), grid.locate(Vec3::new(25.0, 0.0, 6.0), 1.0).unwrap());
+        let run = |from: NodeId, to: NodeId, shut: Option<&ShutWalks>| {
+            let mut search = regions.start_route_search(&grid, from, to, |_| true, |_| true, usize::MAX).unwrap();
+            let mut queue = crate::grid::HotOpen::hot_open_empty();
+            let mut iters = usize::MAX;
+            search.step_hot(&regions, &grid, &hot, &mut queue, |_| true, |_| true, |_| 1.0, shut, &mut iters).unwrap().0
+        };
+        let Search::Found(plain) = regions.route_search(&grid, a, b, |_| true, |_| true, usize::MAX).0 else {
+            panic!("a way between the rooms");
+        };
+        assert_eq!(run(a, b, None), Search::Found(plain.clone()), "none shut: the plain search's way");
+        assert_eq!(run(a, b, Some(&ShutWalks::default())), Search::Found(plain.clone()), "an empty set: the same");
+        // Every step of the way shut forward: another way, or none, and never one of those steps.
+        let steps: Vec<(NodeId, NodeId)> = plain.nodes.windows(2).map(|w| (w[0], w[1])).collect();
+        let shut = ShutWalks::shut_walks_of(steps.clone());
+        assert!(!shut.shut_walks_none() && shut.shut_walk_is(steps[0].0, steps[0].1) && !shut.shut_walk_is(steps[0].1, steps[0].0));
+        if let Search::Found(round) = run(a, b, Some(&shut)) {
+            assert!(round.nodes.windows(2).all(|w| !shut.shut_walk_is(w[0], w[1])), "a shut step taken");
+        }
+        // The way back is open: its steps are the shut ones reversed.
+        assert!(matches!(run(b, a, Some(&shut)), Search::Found(_)), "the way back over the same floors");
     }
 
     /// A goal no let-through floor links into has no way, answered before

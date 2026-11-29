@@ -35,6 +35,9 @@ type RegionRule = Arc<dyn Fn(u32) -> bool + Send + Sync>;
 pub struct RouteFilter {
     /// Landings of jumps and drops the body gave up: floors on them are shut (hard).
     landings: Vec<stuck::Shut>,
+    /// [held fail-fast] Walk steps shut one way (hard): the walks the body was held at, and the match's dead walks
+    /// (`Stuck::shut_walks`). None: none shut.
+    walks: Option<Arc<mapdata::regions::ShutWalks>>,
     /// Spots the body got stuck at: floors near them are kept out (soft, as
     /// `soft` says).
     spots: Vec<Vec3>,
@@ -116,6 +119,7 @@ impl std::fmt::Debug for RouteFilter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RouteFilter")
             .field("landings", &self.landings.len())
+            .field("walks", &self.walks.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("spots", &self.spots.len())
             .field("floors", &self.floors.is_some())
             .field("soft_floors", &self.soft_floors.is_some())
@@ -132,6 +136,23 @@ impl RouteFilter {
     /// Keeps nothing out.
     pub fn open() -> Self {
         Self::default()
+    }
+
+    /// [held fail-fast] Keeps the search off `walks`' steps, one way (none: as before).
+    pub fn shutting_walks(mut self, walks: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
+        self.walks = walks.filter(|w| !w.shut_walks_none());
+        self
+    }
+
+    /// [held fail-fast] The walk steps shut ([`Self::shutting_walks`]), for the search and its pull.
+    pub fn walks(&self) -> Option<Arc<mapdata::regions::ShutWalks>> {
+        self.walks.clone()
+    }
+
+    /// [held fail-fast] This filter with no walk step shut: the last resort's (`unstick.drop_shut_last_resort`), as the dead
+    /// links' landings are lifted there.
+    pub fn walks_opened(&self) -> Self {
+        RouteFilter { walks: None, ..self.clone() }
     }
 
     /// Keeps out the floors on `landings`, the landings of jumps and drops the
@@ -348,6 +369,12 @@ impl RouteFilter {
     /// the soft part of both.
     pub fn and(mut self, other: &Self) -> Self {
         self.landings.extend(other.landings.iter().copied());
+        self.walks = match (self.walks.take(), other.walks.clone()) {
+            (Some(a), Some(b)) => Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(
+                a.shut_walk_pairs().iter().chain(b.shut_walk_pairs()).copied().collect(),
+            ))),
+            (a, b) => a.or(b),
+        };
         self.spots.extend(other.spots.iter().copied());
         self.reach = self.reach.and(other.reach);
         if self.threat.is_none() {
@@ -576,6 +603,7 @@ mod tests {
                 |r| filter.region_open(r),
                 filter.reach(),
                 filter.weighs().then_some(&weight as &dyn Fn(NodeId) -> f32),
+                filter.walks(),
                 &mut iters,
             )
             .ok()

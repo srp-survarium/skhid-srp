@@ -70,6 +70,7 @@ mod drift_replay;
 mod driving;
 mod drop_spots;
 mod narrow_census;
+mod held_spots;
 mod eye;
 mod false_walls;
 mod fights;
