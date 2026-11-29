@@ -6206,7 +6206,7 @@ The patch (`matrix_setup_026g.asm`, two `code` hooks of the Rust patch matrix_se
 
 The same bytes: the products are the game's functions on the same inputs, a transpose moves bits;
 the context's fields, the constant buffers' shadows and EAX, ECX, EDX, EBX, ESI, EDI, EBP and ESP
-are the original's after set_w (XMM0..7 hold what the callees leave in both, and multiply_affine
+are the original's after set_w (XMM0..7 differ, but multiply_affine
 and mul4x4 use all eight, so no caller keeps one across set_w). m_w is copied whole before it is
 written, which differs from `rep movs` only for a source over m_w less than 64 bytes off; the
 callers pass an instance's transform or a matrix of their own.

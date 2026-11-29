@@ -16,4 +16,4 @@ limit = 128
 site = "renderer_context.set_w"
 source = "matrix_setup_026g.asm"
 symbol = "matrix_setup_set_w"
-limit = 512
+limit = 640
