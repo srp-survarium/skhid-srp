@@ -30,12 +30,33 @@
 use mapdata::{LinkKind, NodeId, Vec3, WalkGrid};
 
 use super::stuck::{LANDING_SHUT_M, Shut, ShutKind};
+
+/// What kind of link failed ([`FailedLink`]): a jump the motor gave up, a drop the body was held at the top of, or [held
+/// fail-fast] a walk the body was held at (its reckoning held with a walk key down, `drive::held_watch`). A jump's and a
+/// drop's are shut by their landing ([`Shut`]); a walk's by its step, one way (`mapdata::regions::ShutWalks`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailedKind {
+    Jump,
+    Drop,
+    Walk,
+}
+
+impl FailedKind {
+    /// The landing shut of a jump's or a drop's ([`ShutKind`]); none for a walk's (its step is shut, not its landing).
+    pub fn landing_shut(self) -> Option<ShutKind> {
+        match self {
+            Self::Jump => Some(ShutKind::Jump),
+            Self::Drop => Some(ShutKind::Drop),
+            Self::Walk => None,
+        }
+    }
+}
 use super::tuning::DeadLinksTuning;
 
 /// A link a bot failed: what it was, where its take-off and its landing are ([`super::stuck::Stuck::tell_failed_links`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FailedLink {
-    pub kind: ShutKind,
+    pub kind: FailedKind,
     pub take_off: Vec3,
     pub landing: Vec3,
 }
@@ -248,7 +269,17 @@ impl DeadLinks {
         self.links
             .iter()
             .filter(|link| matches!(link.state, LinkState::Shut { .. }))
-            .map(|link| Shut::for_match(link.link.kind, link.link.landing))
+            .filter_map(|link| Some(Shut::for_match(link.link.kind.landing_shut()?, link.link.landing)))
+            .collect()
+    }
+
+    /// [held fail-fast] The steps of the walks shut for the match, one way, on `grid`: each walk link's take-off floor to its landing
+    /// floor (a walk link's ends are its floors' places, `FailedLink`). Every search of a bot keeps off them (`Stuck::share_dead_walks`).
+    pub fn shut_walks(&self, grid: &WalkGrid) -> Vec<(NodeId, NodeId)> {
+        self.links
+            .iter()
+            .filter(|link| link.link.kind == FailedKind::Walk && matches!(link.state, LinkState::Shut { .. }))
+            .filter_map(|link| Some((grid.locate(link.link.take_off, 0.05)?, grid.locate(link.link.landing, 0.05)?)))
             .collect()
     }
 
@@ -295,15 +326,17 @@ pub fn ends(link: &FailedLink) -> String {
 /// - `link` is the grid's: the nearest link of `grid` [`FailedLink::same`] as it gives its kind (Jump, GapJump, Drop or
 ///   GapDrop) and its two floors; with none, no siblings;
 /// - the take-off edge: the floors joined to its take-off floor by walk links, within [`TAKE_OFF_UP_M`] up or down and
-///   [`SIBLING_REACH_M`] across of the take-off, each with a sibling link (a run of the ledge's links, not the floor beyond);
+///   [`SIBLING_REACH_M`] across of the take-off, each with a sibling link (a run of the ledge's links, not the floor beyond); a
+///   walk's ([`FailedKind::Walk`]): its take-off floor alone;
 /// - a sibling: of that kind, its rise within [`TAKE_OFF_UP_M`] of `link`'s, its way across within [`SIBLING_ACROSS_COS`] of
 ///   `link`'s and its length across within [`SIBLING_LENGTH_M`], its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
 ///   [`TAKE_OFF_UP_M`] up or down and [`SIBLING_REACH_M`] across), and none [`FailedLink::same`] as `link` or as a sibling kept
 ///   before it.
 pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
     let wanted = |kind: LinkKind| match link.kind {
-        ShutKind::Jump | ShutKind::Refused => matches!(kind, LinkKind::Jump | LinkKind::GapJump),
-        ShutKind::Drop => matches!(kind, LinkKind::Drop | LinkKind::GapDrop),
+        FailedKind::Jump => matches!(kind, LinkKind::Jump | LinkKind::GapJump),
+        FailedKind::Drop => matches!(kind, LinkKind::Drop | LinkKind::GapDrop),
+        FailedKind::Walk => kind == LinkKind::Walk,
     };
     let at_link = |a: NodeId, b: NodeId| FailedLink { kind: link.kind, take_off: grid.position(a), landing: grid.position(b) };
     let off_by = |a: NodeId, b: NodeId| grid.position(a).distance_xz(link.take_off) + grid.position(b).distance_xz(link.landing);
@@ -355,7 +388,9 @@ pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
             && across(p, q).is_some_and(|(x, z, len)| x * way.0 + z * way.1 >= SIBLING_ACROSS_COS && (len - way.2).abs() <= SIBLING_LENGTH_M)
             && landings.contains(&b)
     };
-    let edge = strip(from, top, &|a| grid.links(a).any(|(b, k)| parallel(a, b, k)));
+    // [held fail-fast] A walk's siblings are its own floor's other steps across the face only: a face that holds a body (a prop, a
+    // rock, a wall's corner) may be narrower than a ledge's run, so steps from other floors along it are not known to be held.
+    let edge = if link.kind == FailedKind::Walk { vec![from] } else { strip(from, top, &|a| grid.links(a).any(|(b, k)| parallel(a, b, k))) };
     let mut found: Vec<FailedLink> = edge
         .iter()
         .flat_map(|&a| grid.links(a).filter(move |&(b, k)| parallel(a, b, k)).map(move |(b, _)| at_link(a, b)))
@@ -406,7 +441,7 @@ mod tests {
     use super::*;
 
     fn drop(take_off: Vec3, landing: Vec3) -> FailedLink {
-        FailedLink { kind: ShutKind::Drop, take_off, landing }
+        FailedLink { kind: FailedKind::Drop, take_off, landing }
     }
 
     /// The owner's worst link (Vector Laboratory's spawn platform, (81.8, 25.2, -30.8) -> (80.8, 20.8, -30.8)): the first
@@ -434,7 +469,7 @@ mod tests {
         assert!(links.list().starts_with("1 [Drop (81.8, 25.2, -30.8) -> (80.8, 20.8, -30.8) shut at 50000 ms, failed 3 times"));
         // Another top over the same ground, and a jump to that landing: other links, one failure each.
         assert!(links.learn(91_000, 7, &[drop(Vec3::new(78.0, 25.2, -30.8), ground)], &tuning).is_empty());
-        let jump = FailedLink { kind: ShutKind::Jump, take_off: top, landing: ground };
+        let jump = FailedLink { kind: FailedKind::Jump, take_off: top, landing: ground };
         assert!(links.learn(92_000, 7, &[jump], &tuning).is_empty());
         assert_eq!(links.count(), 1);
     }
@@ -455,7 +490,7 @@ mod tests {
     fn a_link_a_world_showed_made_is_never_dead() {
         let tuning = DeadLinksTuning::default();
         let mut links = DeadLinks::default();
-        let jump = |take_off: Vec3, landing: Vec3| FailedLink { kind: ShutKind::Jump, take_off, landing };
+        let jump = |take_off: Vec3, landing: Vec3| FailedLink { kind: FailedKind::Jump, take_off, landing };
         let (top, ground) = (Vec3::new(10.0, 1.2, 0.0), Vec3::new(9.0, 0.0, 0.0));
         let link = jump(ground, top);
         links.learn(1_000, 3, &[link], &tuning);
@@ -496,7 +531,7 @@ mod tests {
         grid.floors_in([at.x - 1.0, at.z - 1.0, at.x + 1.0, at.z + 1.0])
             .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
             .filter(|&(a, b, k)| k == LinkKind::Jump && (grid.position(b).y - grid.position(a).y - 1.0).abs() < 0.1)
-            .map(|(a, b, _)| FailedLink { kind: ShutKind::Jump, take_off: grid.position(a), landing: grid.position(b) })
+            .map(|(a, b, _)| FailedLink { kind: FailedKind::Jump, take_off: grid.position(a), landing: grid.position(b) })
             .min_by(|x, y| x.take_off.distance_xz(at).total_cmp(&y.take_off.distance_xz(at)))
             .expect("a jump up to deck A")
     }
@@ -521,10 +556,10 @@ mod tests {
             assert!(!siblings[i + 1..].iter().any(|b| b.same(a)), "each once: {a:?}");
         }
         // A link the grid does not have (no jump there): no siblings.
-        let none = FailedLink { kind: ShutKind::Jump, take_off: Vec3::new(3.0, 0.0, 3.0), landing: Vec3::new(4.0, 1.0, 3.0) };
+        let none = FailedLink { kind: FailedKind::Jump, take_off: Vec3::new(3.0, 0.0, 3.0), landing: Vec3::new(4.0, 1.0, 3.0) };
         assert!(ledge_siblings(&grid, &none).is_empty());
         // A drop is not a jump's sibling.
-        assert!(ledge_siblings(&grid, &FailedLink { kind: ShutKind::Drop, ..link }).is_empty());
+        assert!(ledge_siblings(&grid, &FailedLink { kind: FailedKind::Drop, ..link }).is_empty());
         // Every sibling is as long across as the link (a ledge's jumps side by side).
         let len = |l: &FailedLink| l.take_off.distance_xz(l.landing);
         assert!(siblings.iter().all(|s| (len(s) - len(&link)).abs() <= SIBLING_LENGTH_M), "{siblings:?}");
@@ -543,7 +578,7 @@ mod tests {
             .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
             .find(|&(_, _, k)| k == LinkKind::GapJump);
         let (a, b, _) = gap.expect("a gap jump across the 1.5 m gap");
-        let link = FailedLink { kind: ShutKind::Jump, take_off: grid.position(a), landing: grid.position(b) };
+        let link = FailedLink { kind: FailedKind::Jump, take_off: grid.position(a), landing: grid.position(b) };
         let len = |l: &FailedLink| l.take_off.distance_xz(l.landing);
         let longer = grid
             .links(a)
@@ -582,6 +617,33 @@ mod tests {
         assert!(made.ledge_opened.iter().any(|l| l.same(&link)));
         assert_eq!(links.count(), 0, "the ledge open");
         assert!(links.learn(5_000, 7, &[link, link], &tuning).is_empty(), "made: never shut again");
+    }
+
+    /// [held fail-fast] A walk failed twice is shut for the match as a step one way (`DeadLinks::shut_walks`), never as a landing
+    /// (`DeadLinks::shut`: a walk's landing is floor others walk on); a world showing a body past it opens it.
+    #[test]
+    fn a_dead_walk_is_a_step_shut_one_way() {
+        use crate::v026g::bots::body::tests::floor;
+        let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
+        tris.extend(floor(10.0, 0.0, 20.0, 10.0, 0.3));
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, mapdata::Body::client());
+        let (a, b) = grid
+            .floors_in([9.5, 4.5, 10.0, 5.5])
+            .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
+            .find(|&(a, b, k)| k == LinkKind::Walk && grid.position(b).x > 10.0 && grid.position(a).x < 10.0)
+            .map(|(a, b, _)| (a, b))
+            .expect("a walk up the step");
+        let walk = FailedLink { kind: FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) };
+        let tuning = DeadLinksTuning::default();
+        let mut links = DeadLinks::default();
+        links.learn(1_000, 3, &[walk], &tuning);
+        assert!(links.shut_walks(&grid).is_empty(), "once: not dead");
+        assert_eq!(links.learn(2_000, 4, &[walk], &tuning).len(), 1);
+        assert_eq!(links.shut_walks(&grid), vec![(a, b)], "its step, one way");
+        assert!(links.shut().is_empty(), "no landing shut for a walk");
+        assert!(links.list().starts_with("1 [Walk ("), "{}", links.list());
+        assert!(links.made(3_000, 5, &walk).is_some());
+        assert!(links.shut_walks(&grid).is_empty(), "made: opened");
     }
 
     /// [ledge siblings] A sibling a world showed made first stays open when its ledge is shut.

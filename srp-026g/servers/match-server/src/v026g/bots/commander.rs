@@ -953,8 +953,11 @@ impl Bots {
             }
         }
         let dead_shut = if tuning.unstick.dead_links.is_some() { dead.shut() } else { Vec::new() };
+        // [held fail-fast] The match's dead walks, as steps shut one way.
+        let dead_walks = if tuning.unstick.dead_links.is_some() { dead.shut_walks(&tactics.world.grid) } else { Vec::new() };
         for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
             bot.stuck.share_dead(dead_shut.clone());
+            bot.stuck.share_dead_walks(dead_walks.clone());
         }
         let since_theft = state
             .knowledge

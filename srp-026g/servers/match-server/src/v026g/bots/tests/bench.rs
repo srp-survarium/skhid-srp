@@ -1,12 +1,20 @@
 use super::*;
 use super::team_kit::CarrierDeaths;
 
+/// [held fail-fast, debug] A bot's last fast fail, its own walk steps shut at `tick`, the match's dead walks (`Stuck::walk_fail_state`).
+fn walk_fail_state(bot: &Bot, tick: u32) -> (Option<u32>, usize, usize) {
+    bot.stuck.walk_fail_state(tick)
+}
+
+/// [held fail-fast, team hits; debug] A fast fail this near before a team hit, ms, marks the hit `near_3s` ([`BenchEvents::team_hits`]).
+const TEAM_HIT_NEAR_MS: u32 = 3_000;
+
 /// The real-map bench's events (`SRP_BENCH_EVENTS=<dir>`): the run's notes,
 /// its kills (shooter, killed) and each bot's place and play once a world,
 /// one JSON line each, in `<dir>/<level>-<mode>-<n>v<n>.jsonl`. What the
 /// plays' churn, the idle bots with a goal and the trades are counted from
 /// (`player_bots_behaviour.md` §3 "Play choice and trades").
-pub(crate) struct BenchEvents(pub(crate) Option<std::io::BufWriter<std::fs::File>>, Vec<LookTrack>, usize);
+pub(crate) struct BenchEvents(pub(crate) Option<std::io::BufWriter<std::fs::File>>, Vec<LookTrack>, usize, Vec<Option<u32>>);
 
 /// What the events last saw of one bot's trap habit: whether it was looking, and its outcomes so far.
 #[derive(Clone, Copy, Default)]
@@ -32,6 +40,7 @@ impl BenchEvents {
     pub(crate) fn open(level: u8, mode: u8, per_team: usize) -> Self {
         // Another match's last spot-memory changes on this thread are not this one's.
         crate::v026g::bots::concede::take_logged();
+        super::tallies::owner::grenades::take_blast_debug();
         Self(
             bench_settings().var_os("SRP_BENCH_EVENTS").map(|dir| {
                 let path = std::path::Path::new(&dir)
@@ -40,7 +49,42 @@ impl BenchEvents {
             }),
             Vec::new(),
             0,
+            Vec::new(),
         )
+    }
+
+    /// [held fail-fast, debug] Each bot's walk failed fast since the last call (`Stuck::held_walk`), one line: the bot, its team,
+    /// its feet, its own walk steps shut and the match's dead walks; every one, where the `nav: held` notes are rate-limited.
+    pub(crate) fn fast_fails(&mut self, game: &Game, bots: &Bots) {
+        if self.0.is_none() {
+            return;
+        }
+        let tick = game.tick;
+        for bot in bots.bots.iter().flatten() {
+            if self.3.len() <= bot.place {
+                self.3.resize(bot.place + 1, None);
+            }
+            let (last, own, dead) = walk_fail_state(bot, tick);
+            if last.is_some() && last != self.3[bot.place] {
+                let feet = game.bodies[bot.place].feet;
+                let at = [feet.x, feet.y, feet.z].map(|c| (f64::from(c) * 10.0).round() / 10.0);
+                self.line(serde_json::json!({"t": last, "fast_fail": {"bot": bot.place, "team": bot.team, "at": at, "walks_shut": own, "dead_walks": dead}}));
+            }
+            self.3[bot.place] = last;
+        }
+    }
+
+    /// [held fail-fast, debug] The grenade tally's mate walk-ins and the throwers' own damage (`grenades::BlastDebug`, taken at the
+    /// tally's end, so after the match): one line each with the thrower, the body, the press and the blast tick, where it went off
+    /// and the body's feet. Their `near_3s` is the reader's, from the `fast_fail` lines.
+    pub(crate) fn blasts(&mut self) {
+        for b in super::tallies::owner::grenades::take_blast_debug() {
+            let r = |v: Vec3| [v.x, v.y, v.z].map(|c| (f64::from(c) * 10.0).round() / 10.0);
+            self.line(serde_json::json!({"t": b.blast, "blast_debug": {
+                "kind": b.kind, "thrower": b.thrower, "body": b.place, "press": b.press, "blast": b.blast,
+                "at": r(b.at), "feet": b.feet.map(r), "dmg": (f64::from(b.dmg) * 1000.0).round() / 1000.0,
+            }}));
+        }
     }
 
     /// The traps placed and set off since the last call, one line each, with the trap's floor point (the stand-in's list)
@@ -129,6 +173,35 @@ impl BenchEvents {
                 self.line(line("lost: died".into()));
             }
             self.1[bot.place] = LookTrack { looking, outcomes };
+        }
+    }
+
+    /// [held fail-fast, team hits; debug] Each team hit of the tick just played (`Game::team_hit_shots`), one line: the shooter and
+    /// the victim, the tick, both bodies' feet, and for each how long since its walk was last failed fast (`Stuck::held_walk`; null:
+    /// never or no bot), its own walk steps shut now and the match's dead walks shared to it; `near_3s`: a fast fail of either within
+    /// [`TEAM_HIT_NEAR_MS`] or an own walk step shut to either. Writes only; decides nothing.
+    pub(crate) fn team_hits(&mut self, game: &Game, bots: &Bots) {
+        if self.0.is_none() || game.team_hit_shots.is_empty() {
+            return;
+        }
+        let tick = game.tick;
+        let state = |place: Place| bots.bots.iter().flatten().find(|b| b.place == place).map(|b| walk_fail_state(b, tick));
+        let at = |v: Vec3| [v.x, v.y, v.z].map(|c| (f64::from(c) * 10.0).round() / 10.0);
+        let hits: Vec<(Place, Place)> = game.team_hit_shots.iter().map(|&(shooter, victim, ..)| (shooter, victim)).collect();
+        for (shooter, victim) in hits {
+            let (s, v) = (state(shooter), state(victim));
+            let ago = |st: Option<(Option<u32>, usize, usize)>| st.and_then(|(last, _, _)| last).map(|last| tick.saturating_sub(last));
+            let own = |st: Option<(Option<u32>, usize, usize)>| st.map_or(0, |(_, own, _)| own);
+            let dead = |st: Option<(Option<u32>, usize, usize)>| st.map_or(0, |(_, _, dead)| dead);
+            let near = [s, v].into_iter().any(|st| ago(st).is_some_and(|ms| ms <= TEAM_HIT_NEAR_MS) || own(st) > 0);
+            self.line(serde_json::json!({"t": tick, "team_hit": {
+                "shooter": shooter, "victim": victim,
+                "shooter_at": at(game.bodies[shooter].feet), "victim_at": at(game.bodies[victim].feet),
+                "shooter_fast_ms_ago": ago(s), "victim_fast_ms_ago": ago(v),
+                "shooter_walks_shut": own(s), "victim_walks_shut": own(v),
+                "dead_walks": dead(s).max(dead(v)),
+                "near_3s": near,
+            }}));
         }
     }
 
@@ -1642,6 +1715,8 @@ pub(crate) fn real_bot_cost() {
                         game.bodies[bot.place].mirror = bot.bench_mirror.iter().find(|m| m.0 == next).map(|m| m.1);
                     }
                     game.step();
+                    events.team_hits(&game, &bots);
+                    events.fast_fails(&game, &bots);
                     // [#2081 v6] At the stand-in's catch itself: the victim bot's believed feet (the own-trap guard's last look) against
                     // its true feet, from the trap, for an own-team catch.
                     for event in &game.traps.events[catches_read.min(game.traps.events.len())..] {
@@ -2548,6 +2623,7 @@ pub(crate) fn real_bot_cost() {
                 if game.honest { "honest" } else { "old" }
             );
             let (owner_line, mut owner_sums) = owner.finish(&game);
+            events.blasts();
             // What the bots' profiles carry of upgrades (the roster's, not the tally's: it reads no profile).
             owner_sums["upgrades"] = upgrades_summary(&roster.upgrades);
             owner_sums["carrier_deaths"] = carrier_deaths.json();
