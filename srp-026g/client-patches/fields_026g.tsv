@@ -1202,6 +1202,9 @@ vostok::memory::image	video_memory	0x1B3A1F0	obj<vostok::memory::video_memory>	t
 vostok::memory::video_memory	detected_low	0x0	u32	the video memory detected (a u64: its low word; 0x106300's answer, 0xE9C52), the percentages' 100 %
 vostok::memory::video_memory	budget_low	0x8	u32	the engine's video memory budget (a u64: its low word; its "video memory stats for engine" size)
 vostok::memory::video_memory	budget_high	0xC	u32	the engine's video memory budget (a u64: its high word)
+vostok::memory::mspace	small_map	0x0	u32	malloc_state.smallmap: a bit a small bin that holds chunks (mspace_malloc 0x10135F reads it; 0x10142E clears a bin's bit as it takes its last chunk and leaves the bin's fd at that chunk)
+vostok::memory::mspace	tree_map	0x4	u32	malloc_state.treemap: a bit a tree bin that holds chunks (mspace_malloc 0x101383 tests it before tmalloc_small)
+vostok::memory::mspace	dv_size	0x8	u32	malloc_state.dvsize: the designated victim's bytes, a free chunk in no bin (mspace_malloc 0x101372 compares a small request with it)
 vostok::memory::mspace	top_size	0xC	u32	dlmalloc 2.8 malloc_state.topsize: the top chunk's bytes (init_user_mstate 0x101254; internal_mallinfo 0xFF239 counts it free with the top's foot, 28h)
 vostok::memory::mspace	top	0x18	u32	malloc_state.top: the top chunk, where internal_mallinfo's walk ends (0xFF286; set at 0x101251)
 vostok::memory::mspace	footprint	0x1B0	u32	malloc_state.footprint: a fixed-base mspace's capacity from its start, as max_footprint +1B4h (0x1011E8, 0x1011EE): no high-water mark
