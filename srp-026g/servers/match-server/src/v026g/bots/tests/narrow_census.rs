@@ -207,6 +207,10 @@ fn narrow_census() {
             exits.shut_floors,
             started.elapsed().as_secs_f32()
         );
+        println!("census {project}: pockets shut with no exit to fly {} ({} floors)", exits.shut_unflown, exits.shut_unflown_floors);
+        for at in &exits.shut_unflown_at {
+            println!("census {project}: shut pocket with no exit to fly at ({:.2}, {:.2}, {:.2})", at.x, at.y, at.z);
+        }
         for (at, judged) in &exits.shut {
             println!("census {project}: shut pocket at ({:.2}, {:.2}, {:.2}), {} exits", at.x, at.y, at.z, judged.len());
             for (a, b, pressed) in judged {
@@ -261,6 +265,9 @@ fn narrow_census() {
                     a.x, a.y, a.z, b.x, b.y, b.z, l.kind, l.press, l.share.mask().map_or(0, |m| m.bits())
                 );
             }
+        }
+        if std::env::var("SRP_NARROW_SKIP_LINKS").is_ok() {
+            continue;
         }
         let started = std::time::Instant::now();
         let links = grid.narrow_census(&world, &s);

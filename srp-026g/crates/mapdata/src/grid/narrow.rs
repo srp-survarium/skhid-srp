@@ -163,6 +163,13 @@ pub struct ExitStats {
     pub shut_floors: usize,
     /// Each pocket shut by the flights: a floor of it, and its exits that got past the walls (take-off, landing, the verdict).
     pub shut: Vec<ShutPocket>,
+    /// Pockets shut with no exit to fly (none found, or every one refused by the walls), and their floors: Mamayev Kurgan day 2's
+    /// (93.15, 32.34, 144.38) once its jump no press lands is no longer kept as its way back (round 8db71202e: NO_EXIT, not
+    /// among the pockets shut by the flights).
+    pub shut_unflown: usize,
+    pub shut_unflown_floors: usize,
+    /// A floor of each, for the build's log.
+    pub shut_unflown_at: Vec<Vec3>,
 }
 
 /// A pocket the flights shut ([`ExitStats::shut`]): a floor of it, and its exits that got past the walls (take-off, landing, the
@@ -293,7 +300,11 @@ impl WalkGrid {
                 continue;
             }
             shut.insert(p);
-            if !verdict.judged.is_empty() {
+            if verdict.judged.is_empty() {
+                stats.shut_unflown += 1;
+                stats.shut_unflown_floors += n;
+                stats.shut_unflown_at.push(self.position(p));
+            } else {
                 stats.shut_by_flights += 1;
                 stats.shut_floors += n;
                 let exits = verdict.judged.iter().map(|(e, pressed)| (self.position(e.from), self.position(e.to), pressed.unwrap_or_default())).collect();

@@ -168,6 +168,10 @@ pub(super) fn world(
                 narrow.kept_off_top,
                 narrow.cut
             );
+            eprintln!("  grid cache: pockets shut with no exit to fly {} ({} floors)", exits.shut_unflown, exits.shut_unflown_floors);
+            for at in &exits.shut_unflown_at {
+                eprintln!("  grid cache: pocket shut with no exit to fly at {at:?}");
+            }
             for (at, judged) in &exits.shut {
                 eprintln!("  grid cache: pocket shut by the flights at {at:?}: exits {judged:?}");
             }
