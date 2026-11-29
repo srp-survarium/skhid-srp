@@ -1697,6 +1697,14 @@ impl CastLink {
 
     /// [take-off rest] A rest plan of a try's ask after its `asks`-th: from the second on (the one on the stored press's rest), the
     /// stored press alone ([`Plan::stored`]); the first as it was.
+    /// [Slow(5)] The ticks a rest's ask chains: [`super::press_plan::REST_STEPS_MAX`], and one more for a stored walk-up of that many
+    /// steps (its late neighbour, [`super::press_plan::STORED_EXTRA_STEPS`]).
+    fn rest_ticks(&self, asks: u32) -> u32 {
+        let stored = self.takeoff.filter(|_| asks >= 1).map(|stored| stored.steps);
+        super::press_plan::REST_STEPS_MAX
+            + if stored == Some(super::press_plan::REST_STEPS_MAX) { super::press_plan::STORED_EXTRA_STEPS } else { 0 }
+    }
+
     fn stored_plan(&self, plan: Plan, asks: u32) -> Plan {
         match self.takeoff.filter(|_| asks >= 1) {
             Some(stored) => plan.stored(stored.steps),
@@ -4622,12 +4630,17 @@ impl Motor {
                     self.cast_spend(cast, jump, link, body, CastWhy::OffStoredRest);
                     (CastState::Approach, CastKeys::Approach)
                 }
-                TakeOffNeed::Ask(place) => match flyer.chain(body, key::FORWARD, super::press_plan::REST_STEPS_MAX) {
+                TakeOffNeed::Ask(place) => match flyer.chain(body, key::FORWARD, link.rest_ticks(cast.asks)) {
                     None => (CastState::Stopping, CastKeys::Stand),
                     Some(chain) => match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)).map(|plan| link.stored_plan(plan, cast.asks)) {
                         Some(plan) => {
                             press_casts::count(press_casts::Slot::RestAsk);
                             press_casts::chained();
+                            // [Slow(5)] A stored 5-step walk-up asked with its 6th step, the late neighbour.
+                            if link.rest_ticks(cast.asks) > super::press_plan::REST_STEPS_MAX {
+                                takeoff_rests::count(takeoff_rests::Slot::Slow5Asked);
+                                cast.note("stored press Slow(5): asked with its 6th step, the late neighbour");
+                            }
                             cast.asks += 1;
                             match place {
                                 RestPlace::OnTakeOff => takeoff_rests::count(takeoff_rests::Slot::AskedOn),
@@ -4767,7 +4780,7 @@ impl Motor {
                 cast.note("creeping rest off its hold: asked again");
                 held(Creep::Seen)
             }
-            Creep::Held(hold) => match flyer.chain(hold.end(), key::FORWARD, super::press_plan::REST_STEPS_MAX) {
+            Creep::Held(hold) => match flyer.chain(hold.end(), key::FORWARD, link.rest_ticks(cast.asks)) {
                 None => held(Creep::Held(hold)),
                 Some(chain) => match Plan::new(hold.end_tick(), Ask::Rest, press_casts::chained_with(chain), |p| link.before(p))
                     .map(|plan| link.stored_plan(plan, cast.asks))
@@ -4865,6 +4878,10 @@ impl Motor {
                     }
                     if j == 0 {
                         takeoff_rests::count(takeoff_rests::Slot::Standing);
+                    }
+                    // [Slow(5)] Only a stored 5-step walk-up's plan reaches its 5th step with a late neighbour.
+                    if j == super::press_plan::REST_STEPS_MAX {
+                        takeoff_rests::count(takeoff_rests::Slot::Slow5Pressed);
                     }
                 }
                 let forecast = match plan.outcome(j) {
@@ -6577,13 +6594,26 @@ pub mod takeoff_rests {
         PressedAfterTaps,
         /// A press from rest by the standing rule (step 0, [`super::super::press_plan::Plan::decide`]).
         Standing,
+        /// [Slow(5)] A stored press's rest asked with its 5-step walk-up's late neighbour (`press_plan::STORED_EXTRA_STEPS`).
+        Slow5Asked,
+        /// … pressed at its 5th step.
+        Slow5Pressed,
     }
 
-    pub const SLOTS: [Slot; 7] =
-        [Slot::ToTakeOff, Slot::Taps, Slot::AskedOn, Slot::AskedOff, Slot::PressedOn, Slot::PressedAfterTaps, Slot::Standing];
+    pub const SLOTS: [Slot; 9] = [
+        Slot::ToTakeOff,
+        Slot::Taps,
+        Slot::AskedOn,
+        Slot::AskedOff,
+        Slot::PressedOn,
+        Slot::PressedAfterTaps,
+        Slot::Standing,
+        Slot::Slow5Asked,
+        Slot::Slow5Pressed,
+    ];
 
-    static MATCH: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
-    static ALL: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+    static MATCH: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
+    static ALL: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
     pub fn count(slot: Slot) {
         MATCH[slot as usize].fetch_add(1, Ordering::Relaxed);
@@ -6599,8 +6629,8 @@ pub mod takeoff_rests {
     pub fn take_match_line() -> String {
         let n: Vec<u64> = SLOTS.iter().map(|&slot| MATCH[slot as usize].swap(0, Ordering::Relaxed)).collect();
         format!(
-            "take-off rests since the last match end (every match on this server): first rests with no press sent on to the take-off rest {}, taps {}, rests asked on the take-off {} and off it {}, presses from rest on the take-off {} ({} after taps: tries the first rest would have spent), standing presses from rest {}",
-            n[0], n[1], n[2], n[3], n[4], n[5], n[6]
+            "take-off rests since the last match end (every match on this server): first rests with no press sent on to the take-off rest {}, taps {}, rests asked on the take-off {} and off it {}, presses from rest on the take-off {} ({} after taps: tries the first rest would have spent), standing presses from rest {}, stored 5-step presses asked with their 6th step {} and pressed {}",
+            n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8]
         )
     }
 }
