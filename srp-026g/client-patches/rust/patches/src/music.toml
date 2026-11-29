@@ -25,10 +25,11 @@ site = "login_menu.activated"
 handler = "on_login"
 order = 1
 
-# the lobby: the lobby theme
+# the lobby: the lobby theme (before patch 227's system info, order 2)
 [[hook]]
 site = "lobby_menu.activated"
 handler = "on_lobby"
+order = 1
 
 # a match's loading: its mode's loading_music
 [[hook]]

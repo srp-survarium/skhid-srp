@@ -145,6 +145,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `read_order_026g.asm`, `read_order_026g.bin` | The source of patch 33 (the order of the archive reads is a strict weak ordering) and that code assembled at 0x10BCC0, the 0x1A0 bytes of `hdd_manager_sorting_predicate` it replaces, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `check_read_order_026g.py` | Runs the original's and patch 33's predicate, with the game's own path, string and offset helpers, and the game's own sort on made-up read queries over several archives (needs Unicorn) |
 | `rust/patches/` (`src/suicide_key.rs`, `src/suicide_key.toml`), `hooks_026g.py`, `port/equiv/suicide_key.py` | Patch 34 (the commit_suicide key kills one's own player), the Rust framework's example: the patch module and its hook TOML (a `[[hook]]` naming the site `input_builder.spot_query`), generated into the block `patches.code`; and its spec for the port-only equivalence gate. Until the framework, NASM at 0x980 of `.srp` |
+| `rust/patches/src/system_report.rs`, `src/system_report.toml`, `src/vostok/system_report.rs` | Patch 227, system info: which hardware and Windows builds our players run, for performance work (CPU, GPU, RAM, monitors, Windows build, Wine, language, time zone, and hashed hardware identifiers, a per-PC id; the raw values are not sent), read once a run on a thread of its own, client-report kind 5, logged with the match connection in the match server's `logs/system.log`. See [system info](../docs/notes/memory-report.md#system-info-client-patch-227). |
 | `rust/patches/src/file_check.rs`, `src/file_check.toml` | Patch 218 checks archive indexes, map vegetation and sampled character appearance files. The match server writes discrepancies to `logs/resources.log`. See [file checks](../docs/notes/file-check.md). |
 | `rust/patches/src/vostok/`, `engine_026g.tsv` + `fields_026g.tsv` + `sites_026g.tsv` -> `raw_026g.rs` (`engine_026g.py`, at every build) | The framework: `raw` (generated: a typed handle per kind with its fields, the functions typed by them, each site's typed registers), `vostok` (the safe API over those handles and the hook system), the patch modules. `docs/notes/rust_patches.md` |
 | `sites_026g.tsv` | The game sites the Rust patches hook, by name: each a VA, a kind (call/splice/...), the callee it uses and a short note. A patch names a site; the addresses live here, not in the patch (`docs/notes/rust_patches.md`, "The design principle") |
@@ -198,6 +199,10 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
 | `rust/patches/src/sun_shadow_cut.rs`, `src/sun_shadow_cut.toml`, `src/vostok/sun_cascades.rs`, `check_sun_shadow_cut_026g.py` | Patch 222: after a camera cut (the eye over 2 m from the frame before's: a respawn, the death camera, a spectator's switch) the sun's cached cascades are drawn again whole (`../docs/notes/renderer-026g.md` 4.5; School (v0.69)'s terrain_06 sunlit after a jump from the gym): a lohook after stage_shadow_direct::execute placed the cascades (`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own cache reset for that frame (+2Ch 1, its count +2Dh 101); rendering only; its check runs the step frame after frame in both exes (Unicorn; `tools/check sun-shadow-cut`) |
+| `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
+| `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
+| `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
+| `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/zone_guards.rs`, `src/zone_guards.toml`, `src/vostok/zone_guard.rs` | Patch 192: a damage zone and the players it holds out of step no longer move memory (`../docs/notes/client_patch.md` 3.102): two lohooks at the stock game's two unchecked finds, `zones.unsubscribe_find` 0x2DBEAA (base_player::unsubscribe_from_actions: a subscriber not there memmoved -4 bytes) and `zones.left_find` 0x319811 (damage_zone_core::on_objects_left: an object not in the inside list popped its last entry); each skips the erase of what is not there and logs a line; `check_zone_guards_026g.py` |
 | `rust/patches/src/use_prompt.rs`, `src/use_prompt.toml`, `src/vostok/use_prompt.rs`, `check_use_prompt_026g.py` | Patch 195: a use's progress bar ends with the use (`../docs/notes/client_patch.md` 3.101): one lohook at set_using_progress_message's start (`use_prompt.progress`, 0x23A430) writes 0 to the ui's last prompt key (+334h), so set_using_info_message gives the next prompt again; the hud alone; its check runs both functions in both exes on a made-up hud (needs Unicorn) |
 | `rust/patches/src/profile_kit.rs`, `src/profile_kit.toml`, `src/vostok/profile_kit.rs`, `check_profile_kit_026g.py` | Patch 199: the lobby is given the kit it shows whole, in one call (`../docs/notes/client_patch.md` 3.104): lobby_menu::on_profile_changed's root.fill_player_profile_items (`lobby_menu.profile_items`, 0x222A07) is not made, and at its root.update_profile_slots_count (`lobby_menu.profile_counts`, 0x222CA1) the items value gets `item_slots` and `artifact_slots` and is given in its place; the lobby alone; its check runs both sites in both exes (needs Unicorn) |
@@ -207,6 +212,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
 | `rust/patches/src/constant_upload.toml`, `constant_upload_026g.asm`, `check_constant_upload_026g.py` | Patch 134: shader constants cost the render thread less, the same bytes on the GPU: shader_constant_buffer::set_memory (0x11B5A0) copies 16 bytes at a time, not one, and update (0x3DDFD0) maps a buffer only when its bytes differ from the ones it last uploaded (four `code` hooks); its check runs set_memory on 4000 made-up cases in both exes (every register, XMM0..7 and the memory alike), the constructor, and 150 draws over four buffers with a model of the device context (the GPU's bytes after every update alike) (needs Unicorn) |
+| `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
 | `rust/patches/src/console_where.rs`, `src/console_where.toml`, `src/vostok/console.rs`, `check_console_where_026g.py` | Patch 133: the console command `where` (`~`, then `where`) prints the camera's character's place and look, one line to the console, to `Survarium_<user>.log` (the game's log, channel `game`) and to `srp_patches.log`: `where: map <project> (id <maps_dict id>) pos <x y z> [eye <x y z>] dir <x y z> yaw <deg> pitch <deg>` (`map` the loaded match's project as the data names it, e.g. `v021d_level_03/day_2`, and its maps_dict id, `map -` in the lobby or with no world; `pos` the player's simulated place, the map projects' coordinates; `eye` the camera's place when it is not `pos`; `dir` the view's forward, a unit vector; yaw from +Z towards +X, 0 to 360; pitch above the horizontal; "(N s ago)" for a view older than a second, "no camera yet" before any). The player is the one the camera is on (update_camera's: a spectated or replayed one too); always on. A cc_delegate of ours registered at on_configs_loaded's start, its vtable a generated copy of cc_delegate's with execute ours; the view kept by a lohook after update_camera's view update (0x1F3650); the line through the game's own log helper (0x111C90, 0x111D10). Its check runs the registration, update_camera and console_commands::execute in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.81) |
@@ -6178,6 +6184,42 @@ for each, on the main thread and its CS thread) depend on the scene and are not 
 Nothing a match computes (rendering only). Checked: `check_constant_upload_026g.py`, the self-test's
 test_writes, test_call_shapes, test_rust_hooks and test_rust_code on the default build. **Not run in
 a game.**
+## A draw's matrices without stalls (patch 237, unreleased)
+
+Before every draw renderer_context::set_w (0x149D10) takes the object's world matrix and makes
+the matrices the shaders read: m_wv = m_w * m_v (multiply_affine 0xEE700), m_wvp = mul4x4(m_wv,
+m_p) (0xEEA10), m_wv_inverted_transposed (try_invert 0xEE040, in place), and the transposes of
+m_w, m_wv and m_wvp, then sets four vertex and three pixel constants. Each product went into a
+stack temporary and was copied into the context with `rep movs` (six 64-byte copies), and each
+transpose (0x58B70) wrote a row as four 4-byte stores to the stack and read it back as two 8-byte
+loads: a store forward that fails, eight a call, four calls a draw. In the replay of live match 4424
+(16 players, rev75's content) set_w was 4.7 % of the render thread's CPU and transpose 1.7 %.
+
+The patch (`matrix_setup_026g.asm`, two `code` hooks of the Rust patch matrix_setup):
+
+- transpose, the whole function: a row gathered from the source's column into four registers, then
+  written; all of a row's reads before its writes, as the original's, so a result over its source
+  comes out the same. XMM0 is left as the original leaves it (the last 8 bytes written, its upper
+  half 0), every other register kept.
+- set_w up to its constant sets: m_w copied with four 16-byte moves, the three products written
+  straight into the context's fields by the game's own functions (through the engine library), the
+  four transposes as SSE shuffles (bits moved, no arithmetic), then the original's constant sets and
+  epilogue at 0x149E08 with its frame.
+
+The same bytes: the products are the game's functions on the same inputs, a transpose moves bits;
+the context's fields, the constant buffers' shadows and EAX, ECX, EDX, EBX, ESI, EDI, EBP and ESP
+are the original's after set_w (XMM0..7 differ, but multiply_affine
+and mul4x4 use all eight, so no caller keeps one across set_w). m_w is copied whole before it is
+written, which differs from `rep movs` only for a source over m_w less than 64 bytes off; the
+callers pass an instance's transform or a matrix of their own.
+
+Measured in `check_matrix_setup_026g.py` (instructions in Unicorn): transpose 55 -> 43 a call (its
+stalls are the cost, not its instructions), set_w 2832 -> 1268. In the replay (match 4424, the same
+window): transpose and set_w 2.6 to 3.0 % of the render thread's CPU before (0.41 to 0.58 ms a
+frame), 0.5 % after (0.07 ms).
+
+Nothing a match computes (rendering only). Checked: `check_matrix_setup_026g.py` (`tools/check
+matrix-setup`). **Not run in a game** but the replay.
 ## The animation's math, faster and the same (patch 136, unreleased)
 
 The simulation thread spent about 6 % of its time in three x87 instructions (fsin, fcos, fpatan:
@@ -7280,3 +7322,81 @@ Nothing a match computes changes: no row in `simulation_changes.tsv`. Checked wi
 `check_dbvt_ray_026g.py` (Unicorn: btDbvtBroadphase::rayTest whole in both exes on 3000 made-up
 trees and rays and 340 deep ones, where the patch walks subtrees in calls of its own: the same callback
 calls, the same kept registers; the original's 6236 allocations freed, the patch's none). Measured: `../docs/notes/client_patch.md` 3.117.
+
+## The god rays once a frame (patch 223, unreleased)
+
+stage_atmosphere::execute ends with the god-rays pass (0x1A5520) in both of the renderer's
+atmosphere stages: the sky's (slot 10, before the composition) and the geometry's (slot 12,
+after it). Each draws the mask from the linear depth into target 5 (R8, half resolution), the rays
+from the mask and the sun into target 6 (R11G11B10F, half), and target 6 over generic0
+(`../docs/notes/renderer-026g.md` 8). The composition between them writes neither target, nor the
+depth, nor the constants the two shaders read, so the geometry stage's mask and rays are the sky
+stage's, byte for byte.
+
+Patch 223 hooks the pass past its gates and its marker (`atmosphere.god_rays_mask` 0x1A5562).
+After the sky stage drew them for a scene view, the geometry stage's pass for the same view goes
+to its apply (0x1A56EC) and draws only that; otherwise it draws all three as before. A frame whose
+sky stage did not draw them (a 0.21 map, patch 130; the stage off) draws them in the geometry
+stage as before. Both applies stay: the picture is the one the game drew.
+
+Rendering only: nothing a match computes.
+
+## The sky's forward stage copies the scene only for its models (patch 224, unreleased)
+
+stage_forward::execute copies generic0 into generic1 (CopyResource, 0x1ABAAD) before it draws
+its forward models, which read the copy. The sky's stage (slot 13) copies also when it lists no
+model, and then draws nothing: on a map without forward sky models, a full-screen copy of the
+scene each frame that nothing reads. The next reader copies first: the reflections' stage (slot
+14) copies before it draws and draws nothing without water, and the opaque forward stage (slot 15)
+always copies (`../docs/notes/renderer-026g.md` 9.2).
+
+Patch 224 hooks the stage before the copy (`forward.copy` 0x1ABA55) and, for the sky's stage with
+no model, goes past it to its marker (0x1ABADE) with ESI 0, as the copy's span leaves it. The
+opaque stage keeps its copy. The picture is the one the game drew.
+
+Rendering only: nothing a match computes.
+
+## A sun cascade that did not move keeps its cache (patch 230, unreleased)
+
+Each frame stage_shadow_direct::execute rebuilds every cascade's map from its cache: a
+copy_shadow_map draw that writes depth (the cache moved by the cascade's scroll), then it clears
+the cache, draws the static casters new to the cascade into the map, copies the map back into the
+cache with CopyResource, and draws the moving casters (`../docs/notes/renderer-026g.md` 4.5). A
+cascade whose scroll is 0 gets the cache unchanged from the draw, byte for byte, and if no static
+caster is drawn into the map the copy-back writes the cache with what it holds.
+
+Patch 230 hooks the four steps. For a cascade with a scroll of 0 (all three axes) while the
+copy-back is the CopyResource one (feature level 10_1 and r_csm_depth_stencil_copy, as the game
+runs), the map is made by CopyResource from the cache and the draw is skipped
+(`shadow_direct.scroll`); its cache is not cleared (`shadow_direct.cache_clear`); a static caster
+drawn into its map (`shadow_direct.static_draw`) keeps the copy-back, else it is skipped
+(`shadow_direct.cache_copy`). A cascade that moved does as before. The state is one value a
+cascade, set at its scroll and given back at its copy-back, so nothing is carried to the next
+frame.
+
+Rendering only: nothing a match computes.
+
+## The armour rolls of movement (patch 228, unreleased)
+
+Two of the three rolled armour kinds of 2026-11-29 move a player (`../docs/notes/built-in-bonuses.md`,
+"Rolled kinds of srp's"; the third, the body armour's slow from bullets, is patch 54's list 42 as it is).
+
+- **Crouch-walk speed** (trousers, 1380-1384, +4..+12 %). The speeds are per state
+  (`player/movement_speed/{desired,minimal,default}/<state>`, ratios to default kept by the loader
+  0x2F0B00 at the player's +15Ch and +190h) and no player modifier is per state. The kit carries it
+  on modifier 37 (`use_artefact`), which no 0.26g code reads: no call of apply_modifier 0x2D5AE0, its
+  wrapper 0x2D5B80 or apply_modifiers 0x2D5BC0 resolves to 37, and only the two name tables name it.
+  The Artifact-master's mark is its whole units (1350, +1): the trousers' roll its fraction
+  (`kit_marks.rs`, the one parser of both).
+  `movement.ratios` (0x2DBB93, `add esp,10h / cmp byte [ebp+14h],0`, after both picks of 0x2F0980)
+  multiplies the desired ratio (XMM0) and the minimal one ([ebp+8]) by 1 + that fraction when
+  0x2F0980 took a crouch state: a crouched posture ([ebp+0Ch] not 0), a direction that moves (EDI;
+  0 and 1 are none), not the sprint ([ebp+10h] 3).
+- **Movement while aiming** (boots, 1370-1374, +2..+6 %; Battle stance). Aiming, movement_speed took
+  the lower of v x (1 + S4) and v x (1 + S4 + S20) (0x2DBC47): a bonus on 20 never counted.
+  `movement.aimed` (0x2DBC42, `movss xmm1,[ebp+14h]`) sets XMM0 to the second, which the replayed
+  compare then keeps: aiming moves at v x (1 + S4 + S20), a slow on 20 as before.
+
+A match computes it (every game moves every player alike): the `next` row of
+`simulation_changes.tsv`. Checked with `check_movement_bonuses_026g.py` (Unicorn; `tools/check
+movement-bonuses`). Not run in a game.

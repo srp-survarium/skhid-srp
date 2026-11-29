@@ -2555,3 +2555,7 @@ va	status	ref_021d	name
 0x0030f4f0	reviewed		survarium::double_barreled_weapon_core_reload_state::get_hands_lexeme [descriptive]
 0x0030fdf0	reviewed	0x001f314e	survarium::pistol_weapon_core_reload_state::weapon_and_hands_expression
 0x00244d40	verified		survarium::weapon::calculate_aim_alignment
+0x00058b70	reviewed		vostok::math::transpose
+0x000ee700	reviewed		vostok::math::float4x4::multiply_affine
+0x000eea10	reviewed	0x000b7e87	vostok::math::mul4x4
+0x000ee040	reviewed	0x000b758c	vostok::math::float4x4::try_invert

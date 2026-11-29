@@ -93,8 +93,7 @@ movie's `SquadList`, `RoomsLook.squadTag`. Tests: `core_tests::rooms_tests::squa
   is the asker's own; a pair's Play that would queue offers no room of the other bracket (a
   loadout changes the asker's gear, not its mate's).
 - **Sides:** drawn at the start with the squad on one side (`rooms::sides`, as before), one
-  squad in the match (its id; the Tab list's icon). Its second member late (below) plays in no
-  match squad.
+  squad in the match (its id; the Tab list's icon). Late joiners: below.
 - **A pair alone plays no match** (the owner's of 2026-10-31): an open room whose only members
   who can play are one squad counts nobody for its start and waits as usual (no vote, no new
   text) until a third can play; then the pair is on one side. A private room plays its
@@ -104,10 +103,18 @@ movie's `SquadList`, `RoomsLook.squadTag`. Tests: `core_tests::rooms_tests::squa
   by its commander's turn. Two who wait together go in together, both places
   reserved at once at the match server (`append_players`, `join_running_group`), on a side
   with two places, or neither (one place on each side is none): they wait in the room, told
-  "The match is full.". A side's places count the places kept for players who may come back
+  "The match is full.". Two who go in together are a squad of their own in the
+  match (the smallest squad id none of its places has); one beside its mate plays in its mate's
+  squad, which is none when the mate went in alone (the others' games know the mate's place as in
+  no squad and nothing tells them otherwise: that would take an exe change). Until 2026-11-29
+  every late joiner played in no squad (live 2026-11-28: no squad icon). A side's places count the places kept for players who may come back
   (`rooms.md`, a side's places in a match being played), for anyone, alone or not.
 - **Leaving:** Leave takes only the one who leaves; its mate stays. A game gone keeps its
-  place about 90 s as anyone's. Leaving the squad moves nobody.
+  place about 90 s as anyone's. Leaving the squad moves nobody. A game started anew (closed,
+  crashed) that signs in again keeps its squad, as it keeps its room and its seat in a match (the
+  new game is sent the squad); a game gone for good (30 s without a sign of it, no other game of
+  the account) leaves it. Until 2026-11-29 a new sign-in left the squad (live 2026-11-28: a game
+  restarted in its match came back in no squad, and the next match put the two on two teams).
 - **Ready** (`squad_ready`, the squad info's flag, `social.md` §2.2): the commander always: the
   game lets a commander press Play while one of the two is ready (itself), and greys a soldier's
   Play while its commander is ready, so the soldier's Play is greyed all the time. The soldier is

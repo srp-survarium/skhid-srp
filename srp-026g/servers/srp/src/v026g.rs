@@ -249,8 +249,7 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
         played_ms: result.played_ms,
         trusted_snapshot_ms: result.trusted_snapshot_ms,
         trusted_by: result.trusted_by,
-        vs_bots: result.vs_bots,
-        private: result.private,
+        paid_as: result.kind.paid_as(),
         players: result
             .players
             .into_iter()

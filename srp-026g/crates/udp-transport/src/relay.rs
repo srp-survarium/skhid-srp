@@ -193,6 +193,12 @@ impl Relays {
         }
     }
 
+    /// Whether a socket's source address is a relay's: its client is told
+    /// by the header [`Self::accept`] reads.
+    pub fn is_relay(&self, address: SocketAddr) -> bool {
+        self.source(address).is_some()
+    }
+
     /// Consume exactly one TCP PROXY header from a trusted tunnel peer.
     pub fn accept(&self, stream: &mut TcpStream) -> io::Result<Peer> {
         let address = stream.peer_addr()?;
