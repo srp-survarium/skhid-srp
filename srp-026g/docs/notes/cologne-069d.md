@@ -210,3 +210,32 @@ water test pack. Against the throwaway packs, each fix's files are that pack's o
 
 The build's tone note matches three-maps-021-lighting@22's 33008 row: key 0.3346, floor 0.001628,
 ceiling 0.104167.
+
+## @5 (2026-11-29): the tree "moving like wind"
+
+The owner, on map 545 (`v069d_level_08/day_3`), eye -40.762 33.372 54.851, yaw 59.9, pitch -22.7:
+a tree "moving like wind" ("we fixed that many times already").
+
+- **Cause.** The tree in the middle of that view is 0.26g's `level/08/moss/tree_low_s_03_` at
+  (-11.3, 14.1, 71.9), 34 m away at yaw 60.0. In @4 it was merged with a `tree_low_01_` into the
+  cluster `v069d_cologne/srp_cluster/alike33_-1_2`. The cluster's materials are 0.26g's
+  `flora/bark_yabl_dark_wind_simple` and `flora/lvl8_bigtree_simple_wind`, both `wind_motion` 2.
+  `vertex_base.vs` draws that as an orbit of `|p| p.y wind` about the model's origin. A cluster's
+  origin is the world origin, so `p` is the world position and the tree swung by up to a metre.
+  This is resource-porter #112 (8f7a52b), which School's branch had and `port/cologne-v069` did
+  not. @4 had 9 such tree clusters holding 20 trees.
+- **Fix.** resource-porter #121 (`fix/cologne-069d-school-rules`, fc29426) merges `port/school-v069`
+  into `port/cologne-v069`, so every 0.69d map is built by one pipeline. Cologne also gets School's
+  terrain-effect rule (fb15c1a), the key toe and blend second-layer normal map rule (84cc9b9), and
+  the play-area light fade (9a2e6e5). The key conflict was resolved by keeping #118's rule, which
+  covers both maps: School stays at 1.107 and Cologne at 0.3346.
+- **@5 against @4**, built with the same manifest and inputs:
+  - sway: the build notes "11 models stay instanced". Clusters go from 66 to 57: the 9 tree
+    clusters are gone, and the other 57 are byte-identical to @4's (53 of them renamed because the
+    index shifted). In each of the 4 projects' `client_project`, the 9 tree-cluster instances become
+    20 tree instances (7 `tree_low_01_`, 9 `tree_low_s_03_`, 2 `tree_lowest_02_`,
+    2 `tree_lowest_s_02_`). No other leaf changes.
+  - terrain: Cologne has no `g_stage_terrain` material, so nothing changes.
+  - fade-out: the same single ambient light is left out, so nothing changes.
+  - blend normal maps: no blend is noted, so nothing changes.
+  - No material, texture, light or probe file differs. The pack has 3736 files (@4: 3790).
