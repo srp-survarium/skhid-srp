@@ -2496,8 +2496,13 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   `edge_assault_05_helmet`, ... each with its `_fmap`, `_smap`) wanted 512x256 and kept 256x128,
   with no size between to step down to; at eight fixed places, `level/level_08/2_floor_wall_nmap`
   wanted 2048x2048 and stepped down to 1024x1024. Which and how many depends on the players'
-  kits and where the camera goes: "sometimes", "some textures". The baked camouflage is not in
-  these pools (0 baked in every line); nothing outside the scene holds a slot.
+  kits and where the camera goes: "sometimes", "some textures". Those runs had patch 70's bake
+  folder full (0 baked occupants in every line). With it empty, as after a release that changes
+  what a bake reads, the camouflage the game bakes holds big slots at full size outside the
+  streaming: at the end of the same 7 minutes on main (#2829, #2830 in), 2048x2048 BC1 77 slots
+  (39 baked, 38 the scene's), 1024x1024 BC1 120 (43 baked), 2048x2048 BC3 30 (10 baked), and 214
+  textures were kept below the size they wanted, Cologne's own among them
+  (`level/level_08/1_floor_wall` wanting 2048x2048 from 64x64, `ship_pleasure01` 1024x1024).
 - **The patch** (`texture_pool`, Rust, the lohook `streaming.no_slot` at 0x15433E;
   `vostok::texture_pool`). At a request with no free slot of its size it makes one, as a load
   does: add_texture (engine_026g.tsv `engine_texture_pool_add`: EAX the pool's key, pool+4Ch;
@@ -2510,7 +2515,7 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   made only when all of these hold: the engine made its table at full size (the quality offset,
   resource_manager+88190h, is 0: the video memory held the table and its 60 MB of
   non-streamable textures, allocate_texture_pool 0x11A5C0); the pool's room has a slot; the
-  slots made so far and this one stay within 32 MiB of video memory for the game's life
+  slots made so far and this one stay within 256 MiB of video memory for the game's life
   (`GROWN_BUDGET`; each slot its blocks of every mip, BC1 8 bytes a 4x4 block, BC3 16; they stay
   in their pools for any texture of their size, as the table's do, and are never let go); and
   the render device makes a texture of add_texture's desc (0x3D3029..0x3D307D) right then, let
@@ -2523,11 +2528,17 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
   (format) from WxH/mips: its pool N slots, N reserved, occupied by N of the scene's, N baked and
   N other textures it does not stream; grows it (N MB grown)` (or `takes WxH/mips`, `stays`).
-- **Measured** (the same match and settings, the fix's exe against revision 75's): following the
-  camera 7 minutes, 23 textures kept below the size they wanted on revision 75, none with the
-  fix (9 slots made, under 1 MB); at the eight places, 1 (the floor's normal map) and none (11
-  slots made, 6 MB). The pictures at the eight places (`private/renders/cologne-textures`) show
-  no difference the eye finds there: the floor's place was not among them.
+- **Measured** (the same match and settings). Bake folder full, revision 75's exe against the
+  first version of the fix: following the camera 7 minutes, 23 textures kept below the size they
+  wanted against none (9 slots made, under 1 MB); at the eight places, 1 (the floor's normal
+  map) against none (11 slots, 6 MB). Bake folder emptied before each run, main against the fix
+  (both with #2829 and #2830), 7 minutes: 214 textures kept below their size against none (129
+  slots made, 204 MB of video memory); with a 32 MiB budget, 192 (21 slots). The address space
+  below 4 GiB (`/proc/<pid>/maps`, Wine and DXVK, 30 s in and at the end): main 1317 -> 1293 MiB
+  free, the fix 1326 -> 1269 MiB, the largest free block 853 MiB in all four; two runs of the
+  same exe differ by tens of MiB. Several matches in one game: not run (the replay rig plays one
+  match a game); the slots made stay within the budget across them. The pictures at the eight
+  places (`private/renders/cologne-textures`, bake folder full) show no difference the eye finds.
 - Textures only: nothing a match computes changes.
 
 ### 3.100 The g-buffer's parallax constants are 0.44a5's (written 2026-11-22, README patch 183, the next release's revision) — PROVEN in the code of 0.26g, 0.44a5 and 0.32a4

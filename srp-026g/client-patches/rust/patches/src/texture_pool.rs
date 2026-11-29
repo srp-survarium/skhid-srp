@@ -58,9 +58,12 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
 
 /// The video memory the slots made for requests may take in all, for the game's life (they
 /// stay in their pools for any texture of their size, as the table's do), and only while the
-/// table is at full size: a card that holds it and 60 MB more (vostok::texture_pool). 3 % of
-/// the table's 932 MB; a live Cologne match made 6 MB of them.
-const GROWN_BUDGET: u64 = 32 << 20;
+/// table is at full size: a card that holds it and 60 MB more (vostok::texture_pool). The
+/// camouflage a game bakes holds big slots of the table at full size, outside the streaming
+/// (none when patch 70 had the bakes on disk): on a live Cologne match with an empty bake
+/// folder, 39 of 2048x2048 BC1, 43 of 1024x1024, 10 of 2048x2048 BC3, about 200 MB. As much
+/// as patch 70 keeps of them (KEPT_BYTES).
+const GROWN_BUDGET: u64 = 256 << 20;
 
 /// The bytes the slots made so far take.
 static GROWN: GameCell<u64> = GameCell::new(0);
