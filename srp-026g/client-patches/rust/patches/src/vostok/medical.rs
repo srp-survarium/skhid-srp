@@ -626,7 +626,7 @@ unsafe fn heal_as_lifebone(item: raw::MedicalArtefact, target: Player<'_>, time:
         for name in [c"body", c"head", c"pain", c"left_hand", c"right_hand", c"left_leg", c"right_leg"] {
             if let Some(pool) = target.pool(name) {
                 let missing = *pool.maximum() - *pool.health();
-                raw::engine_increase_health(Some(pool), time, missing * super::artefact_skills::power(item.item().artefact(), crate::artefact_skills::Phase::Active));
+                raw::engine_increase_health(Some(pool), time, missing * super::artefact_skills::power(target.thread, item.item().artefact(), crate::artefact_skills::Phase::Active));
             }
         }
     }

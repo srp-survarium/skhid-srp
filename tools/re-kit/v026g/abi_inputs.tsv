@@ -6889,3 +6889,13 @@ va	name	location	role	basis
 0x002dbb50	survarium::base_player::movement_speed	EAX	the direction, passed to 0x2F0980 as EDX (EDI until 0x2DBBC2; patch 228's movement.ratios reads it)	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+8	the posture (0x2F0980's first argument): 0 standing, else crouched	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+0Ch	the mode (0x2F0980's second): 3 the sprint; its slot takes the desired ratio at 0x2DBB9A	observed
+0x0033eaa0	survarium::armor::armor	entry ESP+4	the piece being made (create_from_config's allocation, 0x31F795)	observed
+0x0033eaa0	survarium::armor::armor	entry ESP+8	its cooked config's root (the query's +108h, 0x31F78E): inventory_item's 68 floats and the hit params	observed
+0x0033efe0	survarium::armor::~armor	ECX	the piece (0x33EFC3)	observed
+0x0033f690	survarium::booster::booster	EDI	the booster being made (create_from_config's allocation, 0x31F863)	observed
+0x0033f690	survarium::booster::booster	EAX	its cooked config's root (0x31F86C), pushed to inventory_item 0x2FFB80	observed
+0x0033f850	survarium::booster::~booster	ECX	the booster (0x33F833)	observed
+0x0033f990	survarium::booster::add_modifiers	EDI	the booster (its slots 0x33F960 and 0x33F970)	observed
+0x0033f3a0	survarium::armor::add_modifiers	EDI	the piece (its slots 0x33F370 and 0x33F380)	observed
+0x002f7bb0	survarium::profile_kit_record::profile_kit_record	ECX	the record (the array constructor 0x11100 from player_profile's 0x2F7C52)	observed
+0x00284ea0	survarium::player_profile::copy_kit	EAX	the destination record: its 68 lists emptied (0x284ED0..0x284EF2), then its floats copied	observed

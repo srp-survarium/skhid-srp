@@ -57,7 +57,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 |---|---|---|---|---|---|
 | Body armour | Slow from bullets (45) | 1360-1364 | -5, -8, -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
 | Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
-| Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | 37 `use_artefact` (its fraction) | 181 `st_srp_crouch_speed` |
+| Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
 
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
@@ -75,18 +75,15 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   v x (1 + S4) and v x (1 + S4 + S20): a bonus on 20 never counted (Battle stance's +4 % a rank did
   nothing). Patch 228 keeps the second (`movement.aimed` 0x2DBC42): the boots' roll and Battle stance
   speed aiming up, a slow on 20 slows as before.
-- **Crouch-walk speed.** No modifier is per state, so patch 228 carries it on modifier 37
-  (`use_artefact`): none of the 93 calls of the getter, nor its wrapper 0x2D5B80 or the weighted
-  0x2D5BC0 (its pairs {4, 20} and {24, 56}), passes 37; `use_artefact_modifier` is named only by the
-  two name tables (0x9284DC, 0x9C9C7C); no stock config or skill sets it. The Artifact-master's mark
-  (1350, +1 from a booster in a pocket, `artefacts.md`) is on it too, so the kit's sum carries both:
-  its whole units the mark, its fraction the trousers' (one pair, at most +0.12), one parser for both
-  readers (`rust/patches/src/kit_marks.rs`). At `movement.ratios`
-  (0x2DBB93, after both of 0x2F0980's picks) the six crouch states' desired and minimal ratios
-  (`player/movement_speed/*/crouch_*`: a crouched posture, a direction that moves, not the sprint)
-  are times 1 + that fraction (37 is additive in table 0x927E08); standing still, walking and the
-  sprint keep theirs.
+- **Crouch-walk speed.** No modifier of the game's 68 is per state and none is free, so the
+  trousers carry it on srp's own modifier `srp_crouch_speed_modifier` (exe patch 229,
+  `srp-modifiers.md`): the kit's value is what its linked items carry, as the game's own lists are.
+  At `movement.ratios` (0x2DBB93, after both of 0x2F0980's picks) the six crouch states' desired and
+  minimal ratios (`player/movement_speed/*/crouch_*`: a crouched posture, a direction that moves,
+  not the sprint) are times 1 + that value; standing still, walking and the sprint keep theirs.
+  (The first version packed it into modifier 37's fraction beside the Artifact-master's mark; both
+  are srp modifiers now.)
 - **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-181 (its test reads the stock
   archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
-- Checked: `tools/check movement-bonuses` (Unicorn, both exes), the content edit over rev 75's
+- Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
   configs. Not played.
