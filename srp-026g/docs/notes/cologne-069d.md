@@ -274,3 +274,47 @@ Nothing else changes: no cluster, light, grading texture or water file differs, 
 as @5 does but for the ambient occlusion and the probes' tiers (#129's composite particles and sounds: Cologne has none). One texture is still a copy of Rudnya's (`sky/sky_test`, 2.8 MB): it is named
 by a project's sky, not by a material, and only material-bound textures are shared. 364 MB of
 files (@5: 444).
+
+## The dark rooms and the white grass (2026-11-29)
+
+The owner, map 545 in a test build (AO 1, shadows 1, SSDO on): "light transition to the point grass
+looks white" out of a room (pos -70.519 31.979 45.533, yaw 313.8, pitch -9.6; "it is fine when you
+are in the sun looking at that grass, this only looks broken inside dark rooms"), and "very dark
+room below (it becomes better if you go to it)" (pos -38.316 31.979 47.848, yaw 86.1, pitch -1.2).
+
+- **Settled, the port matches 0.69d at both** (0.69d's own level_08/day_tdm through the reference
+  rig, adaptation settled; mean grey 0.69d / port): out of the room 68.3 / 65.5, the room 37.6 / 38.6,
+  the room below from the street 61.3 / 57.9 (its doorway as dark in both). 0.69d's grass out of that
+  room is as bright as the port's, brighter by the stairs, and 0.69d too blows the view out for a
+  moment after turning from the room (117 in its first frame, settled by the next).
+- **Cause: the transition.** 0.26g's `eye_adaptation.ps` lerps the luminance (`L += (L_cur - L) dt`
+  at `eye_adaptation_speed` 1); 0.69d moves its exposure by `1 - e^(-dt / T)`, Cologne's
+  `eye_adaptation_time_light` 0.2 s and `_darkness` 1 s. Out of a room into a view ten times
+  brighter the port is still 1.49 times too bright after 1 s and 1.14 after 2 s (0.69d 1.06, 1.00);
+  into a room ten times darker it is at 0.23 of the room's exposure after 1 s and 0.45 after 2 s
+  (0.69d 0.67, 0.88). Fixed by rule for every 0.69d exposure profile in three-maps-021-lighting@26
+  (resource-porter #136), with the exposure following `1 / Lc` as 0.69d's (the native power showed
+  15 % more light at the range's floor). Test pack (not listed):
+  `private/content-packs/three-maps-021-lighting-26-adaptation`.
+- **0.69d's metering floor** follows its exposure (0.01 of the pre-exposed frame); the port's is
+  fixed at the longest exposure's, 64 times lower on Cologne, so views with deep shade were metered
+  darker (1.4 times brighter out of that room). Converted as @27 (resource-porter #137, test pack
+  `three-maps-021-lighting-27-floor`) but held: the port's shade is darker than 0.69d's, which the
+  unfloored metering partly hid; with the floor the 57 kept poses go from a mean grey of 67.6 to 67.0
+  (0.69d 76.9).
+- **The outdoor shade** (the "Still differs" above): over 57 kept poses the brightest twentieth
+  matches (184.2 / 186.0) and the darkest tenth does not (13.0 / 20.7). Not 0.69d's height fog for the
+  near shade: level_08's fog starts at `fog_start_distance` 10 m (`sun_lighting.ps`'s fog variant:
+  path `d - start`, extinction `fog_density 1.7e-3 exp((20 - y) / 45)`), about 1 % by 20 m; it is the
+  haze of the far views. Not cloud shadows: with the sun at 80 degrees the ray meets the panorama
+  (`sky/sky_test`) by its clear zenith, 0.975 of the sun on average at opacity 1.2 (Rudnya's 30-degree
+  ring gives 0.62). Open; the AO strength is #127's.
+- **Not block metering:** 0.69d's `sample_luminance.ps` takes one bilinear tap of the accumulator per
+  point and `ln(max(luminance, 0.01))` of it, and `downsample_luminance.ps` halves with one tap: at most
+  2 x 2 pixels are blended before the logarithm. What is left of the shade: the global probes (0.69d
+  averages its eleven, the port lerps them; averaged in a test, the darkest tenth 13.0 -> 14.0) and,
+  most likely, the vegetation's lighting (0.69d's wrapped translucency).
+- Captures, headless `capture.py`, the owner's tb-play build with patches of the changed programs,
+  adaptation held fast (`eye_adaptation_speed` 0.05): `work-cologne-exposure/shots/reg-{before,24,25floor}`
+  (58 poses), 0.69d `work-cologne-exposure/shots/ref-seq`, side by side
+  `work-cologne-exposure/cmp/*.jpg`.
