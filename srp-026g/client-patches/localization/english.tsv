@@ -3734,6 +3734,7 @@ st_srp_artefact_541_name	Resonance
 st_srp_artefact_542_description	Activated artifacts also work on living teammates within 6 m. "They glow, you shine"
 st_srp_artefact_542_name	Cascade
 st_srp_artefact_points	 points
+st_srp_artefact_wear	Artifact wear per activation
 st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.

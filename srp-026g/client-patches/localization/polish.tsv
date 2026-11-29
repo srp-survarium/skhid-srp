@@ -3734,6 +3734,7 @@ st_srp_artefact_541_name	Rezonans
 st_srp_artefact_542_description	Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. "Oni lśnią, ty błyszczysz"
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 pkt
+st_srp_artefact_wear	Zużycie artefaktu na aktywację
 st_srp_attach_unfit	Nie pasuje do urządzenia wylotowego lub chwytu broni.
 st_srp_attachments	Dodatki
 st_srp_ban_reason_account_trading	Sprzedaż lub próba sprzedaży konta.

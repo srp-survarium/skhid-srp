@@ -3734,6 +3734,7 @@ st_srp_artefact_541_name	Рэзананс
 st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 адз.
+st_srp_artefact_wear	Знос артэфакта за актывацыю
 st_srp_attach_unfit	Не спалучаецца з дульнай прыладай або рукаяццю зброі.
 st_srp_attachments	Абвес
 st_srp_ban_reason_account_trading	Продаж або спроба продажу ўліковага запісу.
