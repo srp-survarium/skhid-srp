@@ -2279,7 +2279,7 @@ impl Core<'_> {
                 .store
                 .squads()
                 .of(each.player.account_id)
-                .map(|squad| squad.members)
+                .map(|squad| squad.members())
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|mate| {
@@ -2367,6 +2367,32 @@ impl Core<'_> {
                     squad_ids.insert(member, next_squad);
                 }
             }
+        }
+        // One of a lobby squad whose mate is not in the match: a squad of
+        // its own, which its mate, coming in later, takes
+        // (`Matchmaking::append_players`). A free-for-all has no squads.
+        let in_match = |account_id: u32| {
+            teams
+                .iter()
+                .flatten()
+                .any(|player| player.account_id == account_id)
+        };
+        let squads = self.store.squads();
+        let alone: Vec<u32> = teams
+            .iter()
+            .flatten()
+            .map(|player| player.account_id)
+            .filter(|&account_id| {
+                !free_for_all
+                    && !squad_ids.contains_key(&account_id)
+                    && squads
+                        .mate_of(account_id)
+                        .is_some_and(|mate| !in_match(mate))
+            })
+            .collect();
+        for account_id in alone {
+            next_squad = next_squad.saturating_add(1);
+            squad_ids.insert(account_id, next_squad);
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
         let Some(match_id) = self.store.matchmaking().seat_sides_in_pool(
@@ -2527,7 +2553,6 @@ impl Core<'_> {
             placement,
             lead,
             party,
-            mate_in_match,
         } = self.late_placement(account_id, room, match_id, running, &ready, now);
         let Some(placement) = placement else {
             return;
@@ -2559,7 +2584,8 @@ impl Core<'_> {
             return;
         };
         // A squad goes in together: its places reserved at once, or none,
-        // each in the squad its seat has (`Matchmaking::append_players`).
+        // each in the squad its seat has (`Matchmaking::append_players`):
+        // one alone in a lobby squad plays in its mate's, or one of its own.
         let players: Vec<(session::Player, u8)> =
             party.iter().map(|each| (each.player, team)).collect();
         let first = running.seats.len();
@@ -2567,7 +2593,7 @@ impl Core<'_> {
         let admitted = self.store.matchmaking().append_players(
             match_id,
             &players,
-            mate_in_match,
+            self.store.squads().mate_of(account_id),
             |actual, seats| {
                 let profiles = profiles
                     .into_iter()
@@ -2693,7 +2719,6 @@ impl Core<'_> {
             placement,
             lead: rule.lead,
             party,
-            mate_in_match,
         }
     }
 }
@@ -2711,8 +2736,6 @@ struct Late {
     lead: [Strength; 2],
     /// Who goes in: the member, and its squad mate waiting with it.
     party: Vec<Joiner>,
-    /// Its squad mate in the match, whose squad one alone plays in.
-    mate_in_match: Option<u32>,
 }
 
 /// The phase and its seconds: left of a countdown, played of a match.

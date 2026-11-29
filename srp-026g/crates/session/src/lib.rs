@@ -51,7 +51,10 @@ pub use matchmaking::{
 };
 use persist::{AccountRecord, AccountRepository, PersistError, StoredSession};
 use v026g::names::Nickname;
-pub use squads::{MAX_SQUAD_MEMBERS, Squad, SquadError, Squads};
+pub use squads::{
+    Action as SquadAction, Event as SquadEvent, MAX_SQUAD_MEMBERS, Member as SquadMember, Presence,
+    Squad, SquadError, Squads,
+};
 
 /// The `on`/`off` setting `name` of the environment ([`switch_value`]).
 pub fn switch(name: &str, default: bool) -> bool {
@@ -345,6 +348,22 @@ pub const SESSION_IDLE_LIMIT: Duration = Duration::from_secs(600);
 /// Its chat connection stays open through a match, and one dropped comes back
 /// within seconds (the client retries every 3 s).
 pub const GONE_AFTER: Duration = Duration::from_secs(30);
+
+/// Why a session ends ([`SessionStore::end_session`]); its squad keeps a
+/// member whose game may come back (`squads.md`, "States").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionEnd {
+    /// Its game signed out by its own word (its menu's exit or sign-out):
+    /// it leaves its squad.
+    SignedOut,
+    /// An operator ended it (a kick, a ban): it leaves its squad.
+    Kicked,
+    /// A newer game of the account took its place.
+    Replaced,
+    /// Its game did not come back in time (the lobby's wait), or was turned
+    /// away as too old for the server: it may come back.
+    Lapsed,
+}
 /// A kept session's last sighting is written again at most this often: a
 /// client pings every second, and that must not write every second.
 pub const SESSION_SAVE_INTERVAL: Duration = Duration::from_secs(60);
@@ -1345,9 +1364,8 @@ impl SessionStore {
     /// and the account keeps its place in the queue. One kept is a new
     /// game: a place in the queue is the game before's, which quit or
     /// crashed without leaving it (Alt+F4 says nothing). Its squad stays,
-    /// as its room and its seat in a match do (the new game is sent it); a
-    /// game closed for good leaves it when found gone
-    /// ([`Self::drop_gone_players`]).
+    /// as its room and its seat in a match do: its game is back
+    /// ([`SquadEvent::Back`]; the new game is sent the squad).
     fn new_session(
         &self,
         account_id: u32,
@@ -1397,6 +1415,7 @@ impl SessionStore {
             self.matchmaking.leave_queue(other);
         }
         self.sessions_made(&[session_id]);
+        let _ = self.squad(SquadEvent::Back { account_id });
         Some(session_id)
     }
 
@@ -1468,7 +1487,11 @@ impl SessionStore {
             .filter(|session| !session.ended)?;
         session.connections += 1;
         session.last_seen = Instant::now();
-        session.gone = false;
+        let back = std::mem::replace(&mut session.gone, false).then_some(session.account_id);
+        drop(sessions);
+        if let Some(account_id) = back {
+            let _ = self.squad(SquadEvent::Back { account_id });
+        }
         Some(SessionHold {
             store: self,
             session_id,
@@ -1476,12 +1499,14 @@ impl SessionStore {
         })
     }
 
-    /// End a session: signed out, or idle too long. It leaves the queue, and
-    /// no new connection can use it. A session in a match or held by a
-    /// connection is kept, ended, until neither; then it is forgotten. Its
-    /// kept row goes at once, so a restart doesn't bring it back.
+    /// End a session, for `why`. It leaves the queue, and no new connection
+    /// can use it; its squad only when its game signed out or an operator
+    /// ended it, and no other game of the account is there. A session in a
+    /// match or held by a connection is kept, ended, until neither; then it
+    /// is forgotten. Its kept row goes at once, so a restart doesn't bring
+    /// it back.
     /// `false` if it was unknown or had ended already.
-    pub fn end_session(&self, session_id: u32) -> bool {
+    pub fn end_session(&self, session_id: u32, why: SessionEnd) -> bool {
         let account_id = match self.sessions.locked().get_mut(&session_id) {
             Some(session) if !session.ended => {
                 session.ended = true;
@@ -1491,8 +1516,9 @@ impl SessionStore {
         };
         self.sessions_ended(&[(session_id, account_id)]);
         self.matchmaking.leave_queue(session_id);
-        if !self.plays_on_elsewhere(account_id, session_id, Instant::now()) {
-            self.leave_squad(account_id, "its session ended (signed out)");
+        let leaves = matches!(why, SessionEnd::SignedOut | SessionEnd::Kicked);
+        if leaves && !self.plays_on_elsewhere(account_id, session_id, Instant::now()) {
+            let _ = self.squad(SquadEvent::SignedOut { account_id });
         }
         self.forget_if_done(session_id);
         true
@@ -1501,11 +1527,11 @@ impl SessionStore {
     /// Players whose game is gone ([`GONE_AFTER`] without a lobby or chat
     /// connection or any other sign of it). A game closed without signing
     /// out (Alt+F4, a crash, a lost connection) says nothing: its session
-    /// kept its place in the queue until it ended for being idle (10 min),
-    /// and its squad for good, so the mates saw it in theirs and it found
-    /// the squad again when it signed in. Each leaves the queue, and its
-    /// squad unless the account plays on under another session; the mates'
-    /// lobbies show the squad without it on their next update. Returns
+    /// kept its place in the queue until it ended for being idle (10 min).
+    /// Each leaves the queue; unless the account plays on under another
+    /// session, its squad has it gone ([`SquadEvent::Gone`], with the seat
+    /// it keeps in a match being played): it stays in the squad, shown
+    /// offline, until that match ends; with no seat its squad ends. Returns
     /// their session ids, each once.
     pub fn drop_gone_players(&self, now: Instant) -> Vec<u32> {
         let gone: Vec<(u32, u32)> = self
@@ -1526,10 +1552,8 @@ impl SessionStore {
         for &(session_id, account_id) in &gone {
             self.matchmaking.leave_queue(session_id);
             if !self.plays_on_elsewhere(account_id, session_id, now) {
-                self.leave_squad(
-                    account_id,
-                    "its game is gone (no lobby or chat connection, nor anything else from it, for 30 s)",
-                );
+                let seat = self.matchmaking.seated_match(account_id);
+                let _ = self.squad(SquadEvent::Gone { account_id, seat });
             }
         }
         gone.into_iter().map(|(session_id, _)| session_id).collect()
@@ -1546,18 +1570,38 @@ impl SessionStore {
         })
     }
 
-    /// The account leaves its squad, if it is in one; `why` goes to the log.
-    fn leave_squad(&self, account_id: u32, why: &str) {
-        let Some(squad) = self.squads.of(account_id) else {
-            return;
-        };
-        if self.squads.leave(account_id).is_ok() {
-            let name = self.account(account_id).map_or_else(
-                || format!("account {account_id}"),
-                |account| account.locked().name.clone(),
-            );
-            log::info!("{name} left squad {}: {why}", squad.id);
+    /// A change of the squads, the one way they change
+    /// ([`Squads::apply`]); a squad that ends goes to the log.
+    pub fn squad(&self, event: SquadEvent) -> Result<(), SquadError> {
+        let actions = self.squads.apply(event)?;
+        for action in actions {
+            if let SquadAction::Ended { squad, by } = action {
+                let name = self.account(by).map_or_else(
+                    || format!("account {by}"),
+                    |account| account.locked().name.clone(),
+                );
+                log::info!("Squad {squad} ended by {name}: {event:?}");
+            }
         }
+        Ok(())
+    }
+
+    /// The match is over: its seats are free ([`Matchmaking::end_match`]),
+    /// and a squad member gone from it leaves its squad
+    /// ([`SquadEvent::MatchEnded`]).
+    pub fn end_match(&self, match_id: u32) {
+        self.matchmaking.end_match(match_id);
+        let _ = self.squad(SquadEvent::MatchEnded { match_id });
+    }
+
+    /// The account's player left its match by its own word
+    /// ([`Matchmaking::leave_match`]): its seat is given up, and it leaves
+    /// its squad ([`SquadEvent::LeftMatch`]: a rejoin is a new place, maybe
+    /// in other gear, the owner's of 2026-11-29). Returns the match.
+    pub fn leave_match(&self, account_id: u32) -> Option<u32> {
+        let match_id = self.matchmaking.leave_match(account_id)?;
+        let _ = self.squad(SquadEvent::LeftMatch { account_id });
+        Some(match_id)
     }
 
     /// End the sessions unseen for longer than `idle` at `now` which no
@@ -1943,7 +1987,7 @@ impl SessionStore {
             .collect();
         let mut ended = Vec::new();
         for session_id in picked {
-            if self.end_session(session_id) {
+            if self.end_session(session_id, SessionEnd::Kicked) {
                 ended.push(session_id);
             }
             self.matchmaking.leave_queue(session_id);
@@ -2326,7 +2370,7 @@ mod tests {
         // does not count it as ended now.
         let earlier = store.create_session(id);
         let earlier_held = store.hold(earlier).unwrap();
-        assert!(store.end_session(earlier));
+        assert!(store.end_session(earlier, SessionEnd::SignedOut));
         let other = store.sign_in("bystander", b"pw").unwrap();
         let other_session = store.create_session(other);
         // The player tried the passwords they remembered and is locked out.
@@ -2464,8 +2508,7 @@ mod tests {
         let session = store.create_signed_in_session(player, 0).unwrap();
         let mate = store.get_or_create_account(ip(127, 0, 0, 1), "mate");
         store.create_session(mate);
-        store.squads().invite_accepted(id, mate);
-        store.squads().add(id, mate).unwrap();
+        pair(&store, id, mate);
         assert_eq!(store.create_signed_in_session(stale, 0), None);
         assert!(store.squads().of(id).is_some());
         assert!(!store.has_ended(session));
@@ -2880,8 +2923,8 @@ mod tests {
         let store = SessionStore::new();
         let session = signed_in(&store, "leaver");
         assert!(store.touch(session));
-        assert!(store.end_session(session));
-        assert!(!store.end_session(session));
+        assert!(store.end_session(session, SessionEnd::SignedOut));
+        assert!(!store.end_session(session, SessionEnd::SignedOut));
         assert!(!store.touch(session));
         assert!(store.hold(session).is_none());
         assert!(store.account_for_session(session).is_none());
@@ -2964,7 +3007,7 @@ mod tests {
         let store = SessionStore::new();
         let session = signed_in(&store, "quitter");
         seat(&store, session);
-        assert!(store.end_session(session));
+        assert!(store.end_session(session, SessionEnd::SignedOut));
         assert!(store.account_for_session(session).is_none());
         assert!(store.session_account(session).is_some());
         assert_eq!(store.session_count(), 1);
@@ -2972,7 +3015,7 @@ mod tests {
         // The match server records it; the match ends and lets it go.
         store.record_match_result(session, MatchResult::default());
         let (match_id, _) = store.matchmaking().seat(session).unwrap();
-        store.matchmaking().end_match(match_id);
+        store.end_match(match_id);
         store.seen_in_match(session);
         assert_eq!(store.session_count(), 0);
         let again = signed_in(&store, "quitter");
@@ -2991,11 +3034,21 @@ mod tests {
         };
         store.matchmaking().queue(&[player], false, Instant::now());
         let _hold = store.hold(first).unwrap();
-        assert!(store.end_session(first));
+        assert!(store.end_session(first, SessionEnd::SignedOut));
         assert_eq!(store.matchmaking().poll(first, Instant::now()), None);
         // Still held by its connection, but no new one gets in.
         assert_eq!(store.session_count(), 2);
         assert!(store.hold(first).is_none());
+    }
+
+    /// `commander` and `member` make a squad, as the chat and the lobby do.
+    fn pair(store: &SessionStore, commander: u32, member: u32) {
+        let invite = SquadEvent::InviteAccepted {
+            inviter: commander,
+            invited: member,
+        };
+        store.squad(invite).unwrap();
+        store.squad(SquadEvent::Add { commander, member }).unwrap();
     }
 
     /// Two accounts' sessions with a squad of them; the first commands.
@@ -3003,45 +3056,211 @@ mod tests {
         let a = store.get_or_create_account(ip(127, 0, 0, 1), "alpha");
         let b = store.get_or_create_account(ip(127, 0, 0, 1), "bravo");
         let (sa, sb) = (store.create_session(a), store.create_session(b));
-        store.squads().invite_accepted(a, b);
-        store.squads().add(a, b).unwrap();
+        pair(store, a, b);
         ((a, sa), (b, sb))
     }
 
-    #[test]
-    fn signing_out_leaves_the_squad() {
-        let store = SessionStore::new();
-        let ((a, sa), (b, _)) = squad_of_two(&store);
-        assert!(store.end_session(sa));
-        assert_eq!(store.squads().of(a), None);
-        assert_eq!(store.squads().of(b), None);
+    fn presence(store: &SessionStore, account_id: u32) -> Presence {
+        let squad = store.squads().of(account_id).unwrap();
+        [squad.commander, squad.soldier]
+            .into_iter()
+            .find(|member| member.account_id == account_id)
+            .unwrap()
+            .presence
     }
 
+    fn player(session_id: u32, account_id: u32) -> Player {
+        Player {
+            session_id,
+            account_id,
+            profile_id: 1,
+        }
+    }
+
+    /// A match of the two, as a squad (1), against a third.
+    fn squad_match(store: &SessionStore, (a, sa): (u32, u32), (b, sb): (u32, u32)) -> u32 {
+        let squad_of = |account_id: u32| u8::from(account_id == a || account_id == b);
+        let pair = [player(sa, a), player(sb, b)];
+        let other = [player(0x7000, 0x7000)];
+        store
+            .matchmaking()
+            .seat_sides_in_pool(
+                [&pair, &other],
+                Instant::now(),
+                QueuePool::GrowingRoster,
+                &squad_of,
+            )
+            .unwrap()
+    }
+
+    fn after_gone() -> Instant {
+        Instant::now() + GONE_AFTER + Duration::from_secs(1)
+    }
+
+    /// Its game's word or an operator's takes it out; a session that lapses
+    /// or that a new game replaced does not.
     #[test]
-    fn a_game_gone_without_a_word_leaves_its_squad_and_the_queue() {
+    fn a_session_ending_leaves_the_squad_only_by_a_word() {
+        for (why, leaves) in [
+            (SessionEnd::SignedOut, true),
+            (SessionEnd::Kicked, true),
+            (SessionEnd::Replaced, false),
+            (SessionEnd::Lapsed, false),
+        ] {
+            let store = SessionStore::new();
+            let ((a, sa), (b, _)) = squad_of_two(&store);
+            assert!(store.end_session(sa, why));
+            assert_eq!(store.squads().of(a).is_none(), leaves, "{why:?}");
+            assert_eq!(store.squads().of(b).is_none(), leaves, "{why:?}");
+        }
+    }
+
+    /// The owner's of 2026-11-29: a game gone outside a match ends its
+    /// squad; its mate is alone and free, and its game is told.
+    #[test]
+    fn a_game_gone_outside_a_match_ends_its_squad_and_leaves_the_queue() {
         let store = SessionStore::new();
         let ((a, sa), (b, sb)) = squad_of_two(&store);
-        let players: Vec<Player> = [(sa, a), (sb, b)]
-            .into_iter()
-            .map(|(session_id, account_id)| Player {
-                session_id,
-                account_id,
-                profile_id: 1,
-            })
-            .collect();
+        let players = [player(sa, a), player(sb, b)];
         store.matchmaking().queue(&players, true, Instant::now());
+        store.squads().take_to_tell();
         // Bravo plays on; Alpha's game is closed.
         let _b = store.hold(sb).unwrap();
         let soon = Instant::now() + GONE_AFTER / 2;
         assert!(store.drop_gone_players(soon).is_empty());
-        let later = Instant::now() + GONE_AFTER + Duration::from_secs(1);
-        assert_eq!(store.drop_gone_players(later), [sa]);
-        // A squad of one is none.
+        assert_eq!(store.drop_gone_players(after_gone()), [sa]);
         assert_eq!(store.squads().of(b), None);
-        // The squad is out of the queue with it.
-        assert_eq!(store.matchmaking().poll(sb, later), None);
+        // Both games are told; the pair is out of the queue.
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+        assert_eq!(store.matchmaking().poll(sb, after_gone()), None);
         // Once.
-        assert!(store.drop_gone_players(later).is_empty());
+        assert!(store.drop_gone_players(after_gone()).is_empty());
+        // Back, it is in no squad.
+        let _a = store.hold(sa).unwrap();
+        assert_eq!(store.squads().of(a), None);
+    }
+
+    #[test]
+    fn a_game_gone_from_its_match_leaves_its_squad_when_the_match_ends() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let _bravo = store.hold(sb).unwrap();
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        assert_eq!(store.drop_gone_players(after_gone()), [sa]);
+        assert_eq!(presence(&store, a), Presence::SeatHeld { match_id });
+        store.squads().take_to_tell();
+        store.end_match(match_id);
+        assert_eq!(store.squads().of(b), None);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+    }
+
+    #[test]
+    fn a_game_back_in_its_match_keeps_its_squad_after_it() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let _bravo = store.hold(sb).unwrap();
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        store.drop_gone_players(after_gone());
+        // Its game started anew, back in its seat.
+        let sa2 = store.create_session(a);
+        assert_eq!(presence(&store, a), Presence::Here);
+        assert!(store.matchmaking().back_to_seat(player(sa2, a)));
+        store.end_match(match_id);
+        assert_eq!(store.squads().of(b).unwrap().members(), [a, b]);
+    }
+
+    /// The owner's of 2026-11-29: Alpha and Bravo play a match as a squad;
+    /// Alpha's game drops, its new game leaves the squad, makes one with
+    /// Charlie and goes back into the match.
+    #[test]
+    fn a_game_that_drops_makes_another_squad_and_goes_back_into_its_match() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let c = store.get_or_create_account(ip(127, 0, 0, 1), "charlie");
+        let sc = store.create_session(c);
+        let (_bravo, _charlie) = (store.hold(sb).unwrap(), store.hold(sc).unwrap());
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        let squad_in_match = |account_id: u32| {
+            let seats = store.matchmaking().formed_match(match_id).unwrap().seats;
+            let seat = seats
+                .iter()
+                .rev()
+                .find(|seat| seat.player.account_id == account_id);
+            seat.unwrap().squad
+        };
+        assert_eq!(store.drop_gone_players(after_gone()), [sa]);
+        assert_eq!(presence(&store, a), Presence::SeatHeld { match_id });
+        // Its new game: back, in the squad still.
+        let sa2 = store.create_session(a);
+        let _alpha = store.hold(sa2).unwrap();
+        assert_eq!(presence(&store, a), Presence::Here);
+        store.squads().take_to_tell();
+        // It leaves: the squad ends, for both games.
+        store.squad(SquadEvent::Leave { account_id: a }).unwrap();
+        assert_eq!(store.squads().of(b), None);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+        pair(&store, a, c);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, c]));
+        // Back in its seat, in the squad the match gave it: Bravo's.
+        assert!(store.matchmaking().back_to_seat(player(sa2, a)));
+        assert_eq!(squad_in_match(a), squad_in_match(b));
+        // Charlie, coming in beside it, has a squad of its own: Alpha's is
+        // Bravo's too.
+        let late = [(player(sc, c), 0)];
+        assert!(
+            store
+                .matchmaking()
+                .append_players(match_id, &late, Some(a), |_, _| true)
+        );
+        assert_ne!(squad_in_match(c), squad_in_match(a));
+        assert_ne!(squad_in_match(c), 0);
+        // The match ends: Alpha and Charlie are the squad, Bravo alone.
+        store.end_match(match_id);
+        assert_eq!(store.squads().of(c).unwrap().members(), [a, c]);
+        assert_eq!(store.squads().of(b), None);
+    }
+
+    /// The owner's of 2026-11-29: leaving the match by its own word ends
+    /// the squad; back in, it is a new place, in no squad or its new one.
+    #[test]
+    fn leaving_the_match_by_its_word_ends_the_squad() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let c = store.get_or_create_account(ip(127, 0, 0, 1), "charlie");
+        store.create_session(c);
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        let squad_in_match = |account_id: u32| {
+            let seats = store.matchmaking().formed_match(match_id).unwrap().seats;
+            let seat = seats
+                .iter()
+                .rev()
+                .find(|seat| seat.player.account_id == account_id);
+            seat.unwrap().squad
+        };
+        store.squads().take_to_tell();
+        assert_eq!(store.leave_match(a), Some(match_id));
+        assert_eq!(store.squads().of(b), None);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+        // Back in alone, in no squad: none in the match.
+        let late = [(player(sa, a), 0)];
+        let mate = store.squads().mate_of(a);
+        assert!(
+            store
+                .matchmaking()
+                .append_players(match_id, &late, mate, |_, _| true)
+        );
+        assert_eq!(squad_in_match(a), 0);
+        // Out again, in a squad with Charlie now: one of its own.
+        assert_eq!(store.leave_match(a), Some(match_id));
+        pair(&store, a, c);
+        let mate = store.squads().mate_of(a);
+        assert!(
+            store
+                .matchmaking()
+                .append_players(match_id, &late, mate, |_, _| true)
+        );
+        assert_ne!(squad_in_match(a), 0);
+        assert_ne!(squad_in_match(a), squad_in_match(b));
     }
 
     #[test]
@@ -3054,7 +3273,7 @@ mod tests {
         assert!(store.touch(sb));
         let later = Instant::now() + GONE_AFTER - Duration::from_secs(1);
         assert!(store.drop_gone_players(later).is_empty());
-        assert!(store.squads().of(a).is_some());
+        assert_eq!(presence(&store, a), Presence::Here);
     }
 
     /// Live 2026-11-28: a game started anew in its match came back with no
@@ -3068,10 +3287,10 @@ mod tests {
         // lobby signs the old one out (or finds it gone).
         let sa2 = store.create_session(a);
         let _hold = store.hold(sa2).unwrap();
-        assert!(store.end_session(sa));
-        let later = Instant::now() + GONE_AFTER + Duration::from_secs(1);
-        assert!(store.drop_gone_players(later).is_empty());
-        assert_eq!(store.squads().of(a).unwrap().members, [a, b]);
+        assert!(store.end_session(sa, SessionEnd::Replaced));
+        assert!(store.drop_gone_players(after_gone()).is_empty());
+        assert_eq!(store.squads().of(a).unwrap().members(), [a, b]);
+        assert_eq!(presence(&store, a), Presence::Here);
     }
 
     #[test]

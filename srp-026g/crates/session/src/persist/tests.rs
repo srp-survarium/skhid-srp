@@ -7,7 +7,7 @@ use survarium::v021d::quests::QuestInstance;
 
 use super::sqlite::{MIGRATIONS, migrate};
 use super::*;
-use crate::{Account, SessionStore, SignInError};
+use crate::{Account, SessionEnd, SessionStore, SignInError};
 
 const GATHER: Duration = Duration::from_secs(30);
 
@@ -185,7 +185,7 @@ fn a_reset_password_stays_reset_across_a_restart() {
     // Signed out before the reset; its row is still to go.
     let earlier = store.create_session(id);
     store.flush();
-    assert!(store.end_session(earlier));
+    assert!(store.end_session(earlier, SessionEnd::SignedOut));
     let reset = store.reset_password(id).unwrap();
     assert_eq!(reset.sessions_ended, 1);
     assert!(
@@ -730,7 +730,7 @@ fn an_ended_session_is_not_restored_and_its_row_is_gone() {
     let left = store.create_session(account_id);
     let stays = store.create_session(account_id);
     store.flush();
-    assert!(store.end_session(left));
+    assert!(store.end_session(left, SessionEnd::SignedOut));
     store.flush();
     drop(store);
 
@@ -751,7 +751,7 @@ fn a_session_made_and_ended_between_passes_is_never_kept() {
     let repository = MemoryRepository::default();
     let (store, account_id) = store_with_account(&repository, "brief");
     let session = store.create_session(account_id);
-    assert!(store.end_session(session));
+    assert!(store.end_session(session, SessionEnd::SignedOut));
     store.flush();
     assert_eq!(repository.session(session), None);
     assert_eq!(repository.session_saves(), 0);
@@ -955,7 +955,7 @@ fn sessions_are_not_kept_without_a_repository() {
     let account_id = store.get_or_create_account([127, 0, 0, 1].into(), "volatile");
     let session = store.create_session(account_id);
     assert_eq!(store.flush(), 0);
-    assert!(store.end_session(session));
+    assert!(store.end_session(session, SessionEnd::SignedOut));
     assert_eq!(store.flush(), 0);
 }
 
@@ -976,7 +976,7 @@ fn client_revision_survives_restart_and_is_bound_to_one_sign_in() {
     let stock = store.create_session(account);
     assert_eq!(store.client_revision(stock), Some(0));
     assert_eq!(store.client_revision(session), Some(0x80));
-    store.end_session(session);
+    store.end_session(session, SessionEnd::SignedOut);
     assert_eq!(store.client_revision(session), None);
 }
 
