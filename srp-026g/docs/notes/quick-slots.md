@@ -113,7 +113,7 @@ container first too), would need:
 Moving does what the owner asked for the pockets with what exists. The counter is the way to put
 the tank or a container on any key; it is a pick for the owner.
 
-## Tap and hold (part 3: design, not built)
+## Tap and hold (part 3: exe patch 256; built, not played, no check run yet)
 
 The owner (2026-11-29): "another way to bind a key, which is holding the pressed button like in new
 stk2", "this allows a single button to be reused for multiple things", "don't stop there, we can make
@@ -152,21 +152,26 @@ and one key can carry one of each. This is a general kind of binding, not only f
 - **Bindings:**
   - Each match action (kind 5) keeps its key and second key, the stock tap bindings.
   - A hold binding is new: one key per action, kept beside the binder in the arena, because the stock
-    binder allows one action per key. It is saved in `user.cfg` (`bind_hold <action> <key>`) and
-    shown and set in the Bindings window.
+    binder allows one action per key. It is saved in `user.cfg` (`srp_hold_binds`, a console string)
+    and shown and set in the Bindings window.
 - **A key without a hold binding works exactly as today:** no delay. This is the main fix over
   S.T.A.L.K.E.R. 2 and MCM, below.
 - **A key with a hold binding** is taken at `on_keyboard_action`'s start by one machine per key,
   `Idle -> Pressed { since } -> Holding`, a single transition function:
-  - Released before the hold time: the tap action's down, then its up, go into the ring, so the next
-    input carries it for one tick. The tap fires on release; it cannot fire earlier without being
-    undone by a hold.
-  - Still down at the hold time (checked at every frame's held event and at the input builder's
-    start, so a slow frame never loses it): the hold action's down goes in, then its held state each
-    frame, then its up at the release. The tap never fires.
+  - Released before the hold time: the tap action's down goes into the ring in the release's frame
+    and its up in the next, so the input carries it for those two frames: the shortest press the
+    game's own keyboard makes (a down's frame, an up's frame). The tap fires on release; it cannot
+    fire earlier without being undone by a hold.
+  - Still down at the hold time: the hold action's down goes in, then its held state each frame,
+    then its up at the release. The tap never fires. The time is checked at the key's held event,
+    which the keyboard hands out every frame for every key down, before the input is built
+    (`keyboard::process` 0x3B9B99..0x3B9BE9), so a slow frame loses nothing. A release always comes
+    before that frame's held event: a key released in the frame the time is reached is a tap.
   - There is no dead zone: every press is either a tap or a hold, unlike MCM's 220..300 ms gap.
-- **The hold time:** 1.0 s, S.T.A.L.K.E.R. 2's (below; the owner's pick, 2026-11-29). A per-player
-  setting stays possible later, since the decision is local.
+- **The hold time:** 0.4 s, one constant (`HOLD_TIME_MS`, `hold_keys.rs`). A default the owner can
+  change (2026-11-29): S.T.A.L.K.E.R. 2's own quick-slot hold is not public (a mod picks 400 ms) and
+  Unreal's 1.0 s default, in the table below, is long for a medkit. A per-player setting stays
+  possible later, since the decision is local.
 - **Which actions may be held:** press actions only, the ones whose bit is a single use. Those are
   the six quick uses, patch 149's sixteen item keys, the grenade, spot, the two weapon slots,
   reload and use. The owner may trim or widen this list.
@@ -198,7 +203,7 @@ Sources:
 | A tap on a key with both | probably at release (Unreal's Tap trigger) | after the timer, and only if released by then | at release |
 | The hold | a progress bar while it charges | none; a frame hitch can reset its timer | fires at the time, whatever the frames; a fill on the slot (UI below) |
 | Between tap and hold | - | 220..300 ms fires nothing | no gap: released before the time is a tap |
-| Hold time | fixed, not in the menu | two sliders (window x factor) | one per-player setting, in ms |
+| Hold time | fixed, not in the menu | two sliders (window x factor) | one constant, 0.4 s (a per-player setting possible later) |
 | Rebinding | hold binds missing from the menu at launch, edited in a file | per bind, one modifier | both in the Bindings window, saved in `user.cfg` |
 | Conflicts | hidden fixed binds (Y, V, the side button) | flagged by key alone (false alarms) | both actions on the key cap; a hold refused on a continuous tap |
 | Quick slots | paired by design (four on two keys) | none built in | any action pair the player makes; the six quick keys stay as they are |
@@ -258,7 +263,7 @@ public, the engine default it most likely uses is taken and marked so.
 | The tap | at the release, never at the press, on a key that also has a hold | `UInputTriggerTap` fires on release ([InputTriggers.cpp](https://github.com/chenyong2github/UnrealEngine/blob/5.3/Engine/Plugins/EnhancedInput/Source/EnhancedInput/Private/InputTriggers.cpp)); the quick slots' own state machine (`EKeyState`: InitialHoldInProgress, PressedEvent, HoldEventStarted, Holding, Released; [header dump](https://github.com/Kein/Stalker2/blob/main/Source/Stalker2/Public/EKeyState.h)) | inferred for the quick slots |
 | Between tap and hold | **no gap**: a release before the hold time is a tap | the quick slots' `EKeyState` (a press is a pressed event or a hold, nothing else); Enhanced Input's stock Tap (0.2 s, `TapReleaseTimeThreshold`) would leave 0.2..1.0 s firing nothing, which the quick slots' own machine does not use | inferred |
 | Which actions | the quick slots: four on two keys (tap Q slot 1, hold Q slot 2; tap E slot 3, hold E slot 4); the under-barrel launcher on hold B (tap B the fire mode); the PDA on hold | [GameRant](https://gamerant.com/stalker-2-how-use-quick-access-consumable-slots/), [Steam: hold B](https://steamcommunity.com/app/1643320/discussions/0/4626981776940645687), [Fextralife](https://stalker2.wiki.fextralife.com/Controls) | confirmed |
-| Ours | the press actions as above (quick uses, item keys, grenade, spot, weapon slots, reload, use) may take a hold; no default hold binding: our quick keys 3..8 stay. S.T.A.L.K.E.R. 2's pairing would be a default such as tap 3 quick use 1, hold 3 quick use 4, which changes every player's keys: the owner's word first | - | - |
+| Ours | the press actions as above (quick uses, item keys, grenade, spot, weapon slots, reload, use) may take a hold; no default hold binding: every hold starts unbound and our quick keys 3..8 stay (a default the owner can change, 2026-11-29). S.T.A.L.K.E.R. 2's pairing would be a default such as tap 3 quick use 1, hold 3 quick use 4, which changes every player's keys: the owner's word first | - | - |
 | The indicator | the quick panel's side brightens while held: `HoldProgressLeft/Right`, opacity 0.30 to 1.00 ([QuickPanel dump](https://github.com/Kein/Stalker2/blob/main/Source/Stalker2/Private/QuickPanel.cpp)); key hints have a `HoldProgress` bar ([HintKey.h](https://github.com/Kein/Stalker2/blob/main/Source/Stalker2/Public/HintKey.h)) | dump | the look not seen (no public screenshot) |
 | Ours | B1: the held key's quick slot on the hud fills with the hold's progress, its frame from 30 % to full brightness, in the hud's blue; a hold action with no quick slot shows the fill at the crosshair | - | - |
 | The settings | a hold is a row of its own beside its tap row ("Quick access slot 2" beside slot 1), linked to it; it is set by selecting the row and pressing a key, and it stays a hold | [Steam, 2024-11-20](https://steamcommunity.com/app/1643320/discussions/0/4626980689722536937/); `BindedPlayerMappableOption` ([dump](https://github.com/Kein/Stalker2/blob/main/Source/Stalker2/Public/InputMappingSettingsElementModels.h)); `CustomizeControls.cfg` keeps a trigger per row ([input.md](https://github.com/noahsemus/stalker2-modding-harness/blob/main/harness/docs/input.md)) | confirmed (the launch build) |
@@ -269,24 +274,81 @@ Not pinned: S.T.A.L.K.E.R. 2's own quick-slot hold time (only a mod's 400 ms is 
 its indicator looks. Pinning either takes its game files (Zone Kit's `dump_imc.py`), which this work
 does not use.
 
-### The build (part 3, its own PR)
+### What is built (exe patch 256, `hold_keys.rs`; client_patch.md 3.120)
 
-- **Exe** (one Rust patch):
-  - a hold table per action, saved in `user.cfg`;
-  - the key machine at `player_input_handler::on_keyboard_action` after the binder's answer (a new
-    site with an exit to its epilogue 0x23FF3E, so a hold key's own event is not pushed);
-  - the hold time checked at the input builder's start too;
-  - the tap's down and up, or the hold's down, held and up, pushed into the handler's ring as the
-    game does (`push_back` 0x242580, then `process_dependent_actions` 0x240170);
-  - `srp_bind_hold` and `srp_unbind_hold` at `options.callback`, with `H` lines in `root.srp_keys`;
-  - the hud's quick slot told the charge, a new phase of patch 77's `set_quick_slot_activity`.
-- **Movies:**
-  - main_menu's `SrpKeysWindow`: the hold rows and the key caps;
-  - the hud's `QuickSlots`: the fill.
-- **Checks:**
-  - Unicorn: the machine through `on_keyboard_action` and the input builder in both exes, covering
-    a tap, a hold, a key without a hold untouched, and a release at the threshold;
-  - Ruffle: the window's rows and the hud's fill.
+Two defaults are the owner's to change (2026-11-29): the hold time, 0.4 s (`HOLD_TIME_MS`), and no
+default hold pairs (every hold starts unbound).
+
+- **The player sees:**
+  - Settings, Controls, Bindings: under each action a hold may fire, a "(hold)" row with the hold's
+    key. A press of it waits for a key (its box orange): the next key pressed is the hold's, or a
+    key of the window's keyboard pressed with the pointer. Esc ends the wait; a second press of the
+    waiting row takes the hold's key away. The keys that cannot take a hold are faded while it
+    waits, and one pressed anyway is edged red. A key that is another hold's is asked about first
+    ("... Move it?"). A key of the keyboard shows its hold's action under its own, past a dashed
+    line (A1). A hold is set at once and kept in `user.cfg` (`srp_hold_binds`): Apply and Cancel are
+    the stock rows' alone.
+  - In a match, a key with a hold: a short press does its own action at the release; held 0.4 s it
+    does the hold's, for as long as it stays down. While it charges the hud fills the quick slot the
+    key's own action uses, in the hud's blue from 30 % to full strength (B1), or a ring at the
+    crosshair for a key whose own action uses no quick slot; a fired hold flashes once.
+  - A key with no hold: exactly as before, at once.
+- **Which actions:** a hold may fire the six quick uses, patch 149's sixteen item keys, the grenade,
+  spot, the two weapon slots, reload and use (`Hold`). A key can take a hold when its own action is
+  one of those but use, or it has none (`Tap`): use is held down for what it does, as movement,
+  fire and aim are, and a key held down for its own action is never delayed. Such a key's hold
+  binding does nothing while that is so (a table made before the key got that action).
+- **The machine** (`Machine::step`, one function over every state and event):
+
+  ```
+  Idle     --down, or a held tick with no down before it--------> Pressed
+  Pressed  --held tick, the time not reached--------------------> Pressed
+  Pressed  --held tick at or past the time--> the hold's down---> Holding
+  Pressed  --up--> the tap's down (none for a key with no tap)--> Tapped (Idle with no tap)
+  Holding  --held tick--> the hold's held state-----------------> Holding
+  Holding  --up--> the hold's up--------------------------------> Idle
+  Tapped   --the next frame's end--> the tap's up---------------> Idle
+  Tapped   --down--> the tap's up-------------------------------> Pressed
+  Pressed, Holding --a frame without the key--> nothing---------> Idle
+  any      --its hold binding changed--> nothing----------------> Idle
+  ```
+
+  - "A frame without the key" is every way a key goes without its up: the focus lost (the
+    keyboard's states are cleared and no up comes, `keyboard::execute` 0x3B9054..0x3B9066), the
+    menu, the chat or the console taking the keys, the match's end. Nothing fires then; the hold
+    just stops, as the game's own held key does there (its events are no longer in the ring).
+  - The handler's frame (`on_after_processing`'s start, after the keys are handed out and before
+    the input is built) ends every key's frame and pushes a tap's up.
+- **Where:** three sites, no fixed addresses in the code (`sites_026g.tsv`):
+  - `hold_keys.key` 0x23FE37, `on_keyboard_action` right after the binder's answer: a key with a
+    hold is the machine's and leaves by the function's exit (0x23FF3E), so its own event is not
+    pushed; what the machine decides is pushed as the game pushes a key's (`push_back` 0x242580,
+    `process_dependent_actions` 0x240170);
+  - `hold_keys.frame` 0x241170, the handler's frame;
+  - `options.key` 0x2015E3, the main menu's own key handler: the window's wait for a hold's key.
+- **The table** has one owner (`HoldKeys`): read once from `user.cfg` after the file ran
+  (`configs.texts`), changed only by the window's calls (`srp_hold_wait`, `srp_bind_hold`,
+  `srp_move_hold`, `srp_unbind_hold` at `options.callback`), each of which resets the machines of
+  the keys it moves and writes the file. A key is one hold's at most. A value typed in the console
+  later is read at the next start.
+- **The hud** is told `root.srp_hold_charge(place, permille)` (a call of its own, not a phase of
+  patch 77's activity: a slot's item goes on showing its own state under the fill).
+- **Not built:**
+  - a hold on a mouse button (their events come through `on_mouse_key_action` 0x23FF50, which the
+    patch does not take): the window refuses one;
+  - the action selector's part (a key pressed with the pointer offers the stock actions alone);
+  - a per-player hold time;
+  - the keys other handlers read before the player's (Tab, the kit keys, the Dead Man's Switch's
+    throw key at the game world's handler) see the key itself, at once, whatever its hold.
+- **Checks:** none run on the final code (the owner, 2026-11-29: at the release). The exe and both
+  movies build. Written: the crate's unit tests (`hold_keys::tests`: the machine, the table, its
+  text; they passed once, before the last edits), `check_hold_keys_026g.py` (Unicorn, never run, the
+  `hold-keys` row: the window's calls, the menu's key, and the keys frame by frame through the
+  game's own `keyboard::process`, `on_keyboard_action` and input builder in both exes: a key with no
+  hold event for event as the original, a tap, a hold, a release at the time, the focus lost,
+  spot, use, a key with no tap, an item key, the hud's calls). Not written: Ruffle steps for the
+  hold rows and the hud's fill (the `keys-window` and hud harnesses pass no holds, so they see the
+  movies as before).
 
 ## Late joiners, bots, replays
 
@@ -301,3 +363,7 @@ does not use.
   (`KitLayout`), all three at once: an old exe would open the keyless container again.
 - Part 2: the lobby movie and six dictionary texts (the release's resources patch and its exe's
   dictionaries). The keys' names are exe patch 212's (keys in texts).
+- Part 3: the exe (patch 256), the main menu and hud movies and two dictionary texts
+  (`st_srp_hold_row`, `st_srp_hold_move`), together: an old exe ignores the window's hold calls and
+  gives no hold rows, a new exe with old movies has no way to set a hold. Nothing of a match, the
+  server or a world changes: no `simulation_changes.tsv` row.
