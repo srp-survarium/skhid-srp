@@ -2781,7 +2781,7 @@ st_login_default_text	Nickname
 st_login_eula_label	Licensing agreement
 st_login_menu_accept	Accept
 st_login_menu_cancel	Cancel
-st_login_menu_status_access_level_restriction	The access level is insufficient to enter.
+st_login_menu_status_access_level_restriction	New accounts are closed for now. Ask for one in the Skhid Discord.
 st_login_menu_status_connecting	Authorizing…
 st_login_menu_status_error_connection	Can't reach the Skhid server. Start the game from the launcher: it tells you why.
 st_login_menu_status_invalid_user_or_password	Invalid nickname or password
