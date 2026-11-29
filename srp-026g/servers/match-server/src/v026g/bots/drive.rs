@@ -4247,6 +4247,70 @@ impl LipWatch {
     }
 }
 
+/// [gave-up fall] The legs of the route ahead a given-up guard's fall may come down on and be the route's way.
+pub(super) const GAVE_UP_WAY_LEGS: usize = 3;
+
+/// [gave-up fall] How far across a leg of the route the fall's end may be and be on it (m): the route's own line test's
+/// [`body::RECKONING_M`] and the body's radius about it.
+pub(super) const GAVE_UP_WAY_M: f32 = 0.75;
+
+/// [gave-up fall] How far under a stop forecast's end its landing is looked for (m).
+const GAVE_UP_GROUND_M: f32 = 10.0;
+
+/// [gave-up fall] Where a stop forecast that ends in the air comes down: the client walker's ground under its end (the forecast stops
+/// mid-fall: at Mamayev Kurgan (90.8, 30.6, 121.4), 1.1 m under the feet at 248.85 s, with its ground 2.0 m under them), else its end.
+pub(super) fn gave_up_landing(grid: &mapdata::WalkGrid, end: Vec3) -> Vec3 {
+    grid.walker_ground_below(end, end.y + 0.1, GAVE_UP_GROUND_M).map_or(end, |y| Vec3::new(end.x, y, end.z))
+}
+
+/// [gave-up fall] What a given-up guard does with a walk the full guard would change ([`fall_after_give_up`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum GaveUpFall {
+    /// The asked keys' own forecast stays up: the walk is left alone.
+    Up,
+    /// It falls, but comes down on the route's way ahead: the walk is left alone.
+    OnTheWay,
+    /// It falls off the route's way: these keys instead (a swap or the brake).
+    Changed(LipGuard),
+}
+
+/// [gave-up fall] A given-up guard's answer (`LipWatch::GaveUp`) to a walk the full guard would change: the asked keys' own forecast
+/// alone, from the body the full guard starts from (the plain guard: no side bodies, no floors about the feet, no glide). Where it
+/// falls and its end is not on the route's way (`on_way`: a floor the route walks to within its next legs, not one under them), its
+/// brake or the first slower or straighter keys that stay up; else, and where nothing keeps the body up, the walk is left alone:
+/// the give-up stops the guard steering a bot it keeps turning at a rim, not stopping a walk off it. Mamayev Kurgan (90.6, 31.6,
+/// 120.3), 7e0eb5b0 bot 10: given up at 248.55 s after holding the keys 9 ticks, the motor's forward + sprint went out 7 ticks the
+/// guard would have changed on 6 (the reckoning replayed on the recorded worlds and keys), and the body went 2.5 m over the rim, off
+/// its route's way (its route went west, the fall east). The team-0 spawn rim of level_01 (81.5, 19.6, 42.4): the crouched walk
+/// down it is the route's (the #2918 gate held it there 1.5 s).
+#[allow(clippy::too_many_arguments)]
+fn fall_after_give_up(
+    grid: &mapdata::WalkGrid,
+    kin: &kin::Kinematics,
+    me: &PlaceView,
+    turn: f32,
+    keys: u32,
+    planned: &[Vec3],
+    hold: u32,
+    kept: Option<body::KeptBody>,
+    margin: f32,
+    client: Option<(body::Estimate, f32)>,
+    on_way: impl Fn(Vec3) -> bool,
+) -> GaveUpFall {
+    match lip_guard_with(grid, kin, me, turn, keys, planned, hold, false, kept, margin, client) {
+        changed @ (LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+            let view = body::Estimate { kept, ..body::Estimate::of_view(me, grid.locate(me.feet, 1.5)) };
+            let (at, level) = client.unwrap_or((view, 1.0));
+            let stop = body::Stop { kin, level, grid, planned, hold, margin };
+            match body::stop_path(&at, keys, turn, &stop).last() {
+                Some(&end) if on_way(gave_up_landing(grid, end)) => GaveUpFall::OnTheWay,
+                _ => GaveUpFall::Changed(changed),
+            }
+        }
+        LipGuard::Clear | LipGuard::Safe | LipGuard::Doomed => GaveUpFall::Up,
+    }
+}
+
 /// [lip client] The bot's client reckoned estimate and its speed level, where its reckoning keeps a client body (`Bot::reckoned`):
 /// what the lip guard's forecast starts from.
 fn client_estimate(bot: &Bot) -> Option<(body::Estimate, f32)> {
@@ -4890,14 +4954,16 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
     let full = bot.motor.feel.lip_guard_full;
     // [fix-lip] The stop forecast's margin: the reckoning's error the bot measured at its last worlds, at most `RECKONING_M`.
     let margin = bot.reckon_error.margin_m(me.speed());
+    let hold = bot.motor.feel.lip_guard_ticks;
+    let kept = bot.reckoned_kept;
     let guard = if matches!(bot.lip_watch, LipWatch::Off(until) if time < until) {
         LipGuard::Clear
     } else {
-        let hold = bot.motor.feel.lip_guard_ticks;
-        let kept = bot.reckoned_kept;
         let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, full, kept, margin, client);
         bot.lip_memo.answer(ask, &planned, || lip_guard_with(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, full, kept, margin, client))
     };
+    // [gave-up fall] The keys of a given-up guard changed because their own forecast falls (`fall_after_give_up`), for the note.
+    let mut gave_up_fall = false;
     let guard = if full {
         const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
         let (watch, may) = bot.lip_watch.after_full(guard, time, me.feet, decision.keys);
@@ -4909,6 +4975,26 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
                 #[cfg(test)]
                 motor::counts::lip_gap(7);
                 guard
+            }
+            // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.
+            LipMay::Glide if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+                let on_way = |end: Vec3| {
+                    bot.route.as_ref().is_some_and(|(route, _)| {
+                        route.ends_on_way(route.segment(), end, GAVE_UP_WAY_LEGS, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
+                    })
+                };
+                let fall = fall_after_give_up(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client, on_way);
+                gave_up_fall = matches!(fall, GaveUpFall::Changed(_));
+                #[cfg(test)]
+                match fall {
+                    GaveUpFall::Changed(_) => motor::counts::lip_gap(8),
+                    GaveUpFall::OnTheWay => motor::counts::lip_gap(9),
+                    GaveUpFall::Up => {}
+                }
+                match fall {
+                    GaveUpFall::Changed(changed) => changed,
+                    GaveUpFall::OnTheWay | GaveUpFall::Up => LipGuard::Clear,
+                }
             }
             LipMay::Glide | LipMay::No => LipGuard::Clear,
         }
@@ -4933,6 +5019,8 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
     // [A388] A change of the keys at an edge, with both bodies' word on it, for the log (decision-neutral; a line a kind per bot per
     // `nav_log::EVERY_MS`, `nav_log::MAX_PER_KIND` a match).
     let changed = match guard {
+        LipGuard::Swapped(to) if gave_up_fall => Some(("swapped (given up, the keys fall)", Some(to))),
+        LipGuard::Braked(to) if gave_up_fall => Some(("braked (given up, the keys fall)", Some(to))),
         LipGuard::Swapped(to) => Some(("swapped", Some(to))),
         LipGuard::Braked(to) => Some(("braked", Some(to))),
         LipGuard::Doomed => Some(("doomed", None)),
@@ -5624,6 +5712,41 @@ mod tests {
         assert_eq!(swapped(guard(&at_rim, &[Vec3::new(40.0, 0.0, 10.0)])), Some(key::BACK));
         // With no keys held there is nothing to let go of.
         assert_eq!(lip_guard(grid, &kin, &at_rim, 0.0, 0, &[], HOLD), LipGuard::Clear);
+    }
+
+    /// [gave-up fall] A given-up guard stops a walk whose own forecast goes over the rim, and leaves alone one that stays up: along
+    /// the rim, away from it, far from it.
+    #[test]
+    fn a_given_up_guard_still_stops_a_walk_over_the_rim() {
+        let world = slab();
+        let grid = &world.grid;
+        let kin = kin::Kinematics::default();
+        let toward = -std::f32::consts::FRAC_PI_2; // facing +x, the rim at x = 56
+        let fall = |me: &PlaceView, keys: u32| fall_after_give_up(grid, &kin, me, 0.0, keys, &[], HOLD, None, body::RECKONING_M, None, |_| false);
+        let changed = |f: GaveUpFall| matches!(f, GaveUpFall::Changed(LipGuard::Swapped(_) | LipGuard::Braked(_)));
+        let sprint = key::FORWARD | key::SPRINT;
+        assert!(changed(fall(&on_the_slab(55.4, toward, 3.5), sprint)), "over the rim");
+        assert!(changed(fall(&on_the_slab(55.4, toward, 0.5), sprint)), "from a walk, sprinting on");
+        assert_eq!(fall(&on_the_slab(55.4, -toward, 3.5), sprint), GaveUpFall::Up, "away");
+        assert_eq!(fall(&on_the_slab(55.6, 0.0, 3.5), key::FORWARD), GaveUpFall::Up, "along");
+        assert_eq!(fall(&on_the_slab(52.0, toward, 3.5), sprint), GaveUpFall::Up, "far");
+        // The route's way goes down over this rim (its drop from the rim to the slab's foot, the forecast's end, at (56.44, 0, 33.1),
+        // no more than a lip's height under the drop's leg there): the fall is the route's. A way that stays on top does not take it.
+        let route = |points: &[(f32, f32, f32)]| {
+            super::super::path::Route::new(
+                points.iter().map(|&(x, y, z)| super::super::path::Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false }).collect(),
+            )
+        };
+        let down = route(&[(55.0, 2.0, 33.0), (56.0, 2.0, 33.0), (56.6, 0.0, 33.0), (60.0, 0.0, 33.0)]);
+        let top = route(&[(55.0, 2.0, 33.0), (55.5, 2.0, 30.0)]);
+        let at_rim = on_the_slab(55.4, toward, 3.5);
+        let by = |r: &super::super::path::Route| {
+            fall_after_give_up(grid, &kin, &at_rim, 0.0, sprint, &[], HOLD, None, body::RECKONING_M, None, |end| {
+                r.ends_on_way(0, end, GAVE_UP_WAY_LEGS, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
+            })
+        };
+        assert_eq!(by(&down), GaveUpFall::OnTheWay, "the route's way down");
+        assert!(changed(by(&top)), "off the route's way");
     }
 
     /// [#2081] A trap on one side, a drop on the other: a body at rest by a 2 m rim, facing it, walks the diagonal toward a known own

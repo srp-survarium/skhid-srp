@@ -2874,6 +2874,21 @@ impl Route {
         self.segment
     }
 
+    /// [gave-up fall] Whether `end` is on the route's way ahead: within `line_m` across one of the `legs` legs from leg `from` on
+    /// (each from its point to the next), and no more than `drop` under that leg's height there (a floor the route walks to, not
+    /// one under it).
+    pub fn ends_on_way(&self, from: usize, end: Vec3, legs: usize, line_m: f32, drop: f32) -> bool {
+        let last = self.points.len().saturating_sub(1);
+        (from..(from + legs).min(last)).any(|k| {
+            let (a, b) = (self.points[k].at, self.points[k + 1].at);
+            let (dx, dz) = (b.x - a.x, b.z - a.z);
+            let length2 = dx * dx + dz * dz;
+            let t = if length2 < 1e-6 { 0.0 } else { (((end.x - a.x) * dx + (end.z - a.z) * dz) / length2).clamp(0.0, 1.0) };
+            let across = (end.x - a.x - dx * t).hypot(end.z - a.z - dz * t);
+            across <= line_m && end.y >= a.y + (b.y - a.y) * t - drop
+        })
+    }
+
     /// [pull unknown] The legs kept straight with no walk test yet ([`UnverifiedLeg`]).
     pub fn unverified(&self) -> &[UnverifiedLeg] {
         &self.unverified
