@@ -46,8 +46,11 @@ outside this check.
    its own (`memory_profile::reserve`): each path looked up in the archives
    it mounted, the last one first, as the mount lays them (a patch's file is
    over the lower ones'); each table read through a cache of 32 pages of 4
-   KiB, only the nodes on a lookup's way; then each file found hashed, 32
-   lookups and 64 KiB of files a frame. The whole answer (its size and its
+   KiB, only the nodes on a lookup's way; then each file found hashed; all of it on a
+   thread of its own (2026-11-29, a local match of revision 75: 269
+   files; done 32 lookups and 64 KiB a frame on the game's thread they took
+   1,070 frames, 0.35 ms each on average and 8.4 ms at worst, a lookup's
+   table pages read from the disk). The whole answer (its size and its
    sha256's first 8 bytes, or missing, or unreadable, for each file, in the
    request's order) goes as one report; the run's pages go back then, or at
    the match's close.

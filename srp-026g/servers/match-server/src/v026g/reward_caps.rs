@@ -1,5 +1,6 @@
 //! Own the payment-only copy and the order of the anti-farming rules.
 
+use session::v026g::match_kind::MatchKind;
 use survarium::v026g::{maps::MapMode, maps::RuleMode, match_msgs::snapshot::Statistics};
 
 use super::{artefact_hunt_cap, kill_cap, research_cap};
@@ -26,6 +27,26 @@ impl Objectives {
     }
 }
 
+/// Whether a match's pay is held to the farm caps (repeated kills, objectives).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Farming {
+    Capped,
+    /// A match against the server's bots with one human in it: nobody to
+    /// feed (its reward tier is capped at settlement).
+    Alone,
+}
+
+impl Farming {
+    /// By the match's kind and its human places (neither the server's bots
+    /// nor test bots), every one it had.
+    pub fn of(kind: MatchKind, humans: usize) -> Self {
+        match kind {
+            MatchKind::WithBots(_) if humans <= 1 => Self::Alone,
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Self::Capped,
+        }
+    }
+}
+
 pub(super) struct Payment {
     pub statistics: Statistics,
     pub kills: Vec<kill_cap::Cut>,
@@ -33,21 +54,21 @@ pub(super) struct Payment {
 }
 
 impl Payment {
-    /// The original statistics remain available for score and quests. PvE
-    /// skips these event caps (settlement caps its reward tier). Unpaid feeding kills cannot buy
-    /// extra objective allowance: both steps live here, in a fixed order.
+    /// The original statistics remain available for score and quests. Unpaid
+    /// feeding kills cannot buy extra objective allowance: both steps live
+    /// here, in a fixed order.
     pub fn of(
         played: &Statistics,
         pairs: &kill_cap::Pairs,
         objectives: Objectives,
-        vs_bots: bool,
+        farming: Farming,
     ) -> Self {
         let mut payment = Self {
             statistics: played.clone(),
             kills: Vec::new(),
             objectives: Vec::new(),
         };
-        if !vs_bots {
+        if farming == Farming::Capped {
             payment.kills = kill_cap::cap(&mut payment.statistics, pairs);
             payment.objectives = match objectives {
                 Objectives::None => Vec::new(),
