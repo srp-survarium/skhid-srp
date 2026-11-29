@@ -2431,6 +2431,11 @@ pub(crate) fn real_bot_cost() {
                     per_s(search_us),
                     per_s(searches.pull_us - searches_before.pull_us),
                 );
+                // [walk-up CSR] The dual run's floors (`SRP_BENCH_WALKUP_DUAL`).
+                if bench_settings().flag("SRP_BENCH_WALKUP_DUAL") {
+                    let (same, differ) = super::tactics::walkup_dual::take();
+                    eprintln!("  walk-up links dual run: {same} the same, {differ} not");
+                }
                 // [fine any] The dual run's answers (`SRP_BENCH_FINE_DUAL`).
                 if bench_settings().flag("SRP_BENCH_FINE_DUAL") {
                     let (same, differ) = super::plays::goals::fine_any::take_dual();

@@ -208,6 +208,9 @@ pub struct TacticsBase {
     /// [bot CPU] M4: the parts of the grid the Walk links join ([`WalkParts`]), made with the base, once for the map, off the
     /// match loop, not stored with it: a walk-up set's floor in another part than its start is answered with no search.
     walk_parts: WalkParts,
+    /// [walk-up CSR] Per floor, the ends of its Walk links in the base's lookups' order ([`WalkOut`]), made with the base, once
+    /// for the map, off the match loop, not stored with it: the walk-up search reads them ([`Tactics::walk_up_has`]).
+    walk_out: WalkOut,
     /// [carrier ahead] The carriers' static ways home ([`Tactics::carrier_static_way`], `carrier_home::Ways`), kept for the map:
     /// shared by its matches, the key holding all the search reads. At most `carrier_home::KEPT` ways (about 1 MB).
     carrier_ways: std::sync::Mutex<super::carrier_home::Ways>,
@@ -879,6 +882,65 @@ impl WalkParts {
     }
 }
 
+/// [walk-up CSR] Per floor, the ends of its Walk links in [`mapdata::grid::HotIndex::hot_links`]' order: the list the walk-up
+/// search ([`Tactics::walk_up_has`]) took from `hot_links` floor by floor (the 8 directions decoded, then the off-mesh links,
+/// every other kind dropped), made once for the map. The grid is the map's and never changes, so every floor's list is the
+/// one `hot_links` gives it, in its order: the search's queue is the same, floor for floor. 4 bytes a floor and 4 a link.
+#[derive(Default)]
+struct WalkOut {
+    /// Per floor, where its ends start in `to`; one more at the end (`to`'s length).
+    start: Vec<u32>,
+    /// The ends, floor after floor.
+    to: Vec<NodeId>,
+    built_ms: f64,
+}
+
+impl WalkOut {
+    fn build(grid: &mapdata::WalkGrid, hot: &mapdata::grid::HotIndex) -> Self {
+        let started = std::time::Instant::now();
+        let floors = grid.len();
+        let mut start = Vec::with_capacity(floors + 1);
+        let mut to = Vec::new();
+        for u in 0..floors as NodeId {
+            start.push(u32::try_from(to.len()).expect("under 4 G walk links"));
+            to.extend(hot.hot_links(grid, u).filter(|&(_, kind)| kind == mapdata::LinkKind::Walk).map(|(v, _)| v));
+        }
+        start.push(u32::try_from(to.len()).expect("under 4 G walk links"));
+        to.shrink_to_fit();
+        Self { start, to, built_ms: started.elapsed().as_secs_f64() * 1000.0 }
+    }
+
+    /// The ends of `node`'s Walk links, in `hot_links`' order.
+    #[inline]
+    fn of(&self, node: NodeId) -> &[NodeId] {
+        let a = node as usize;
+        &self.to[self.start[a] as usize..self.start[a + 1] as usize]
+    }
+
+    /// Its heap, bytes.
+    fn bytes(&self) -> usize {
+        (self.start.capacity() + self.to.capacity()) * 4
+    }
+}
+
+/// [walk-up CSR] TEST ONLY: the dual run's floors (`SRP_BENCH_WALKUP_DUAL`): every floor the walk-up search takes, its list
+/// from [`WalkOut`] against `hot_links`' Walk links, the same or not.
+#[cfg(test)]
+pub(crate) mod walkup_dual {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static SAME: AtomicU64 = AtomicU64::new(0);
+    static DIFFER: AtomicU64 = AtomicU64::new(0);
+
+    pub(crate) fn count(same: bool) {
+        if same { &SAME } else { &DIFFER }.fetch_add(1, Relaxed);
+    }
+
+    /// (same, differ) since the last take, and zero again.
+    pub(crate) fn take() -> (u64, u64) {
+        (SAME.swap(0, Relaxed), DIFFER.swap(0, Relaxed))
+    }
+}
+
 /// The floors a walk up from a point gets to ([`Tactics::walk_up_has`]): the breadth-first search over the Walk links within the
 /// radius ([`WALK_UP_MAX_FLOORS`] at most), run only as far as a question needs ([bot CPU] M4). A floor is in the set when the
 /// search, in its order, comes to it; one in another part of the Walk links than the start's ([`WalkParts`]) never is, and is
@@ -1168,11 +1230,13 @@ impl TacticsBase {
             progress,
             exit_fields: ExitFields::default(),
             walk_parts: WalkParts::default(),
+            walk_out: WalkOut::default(),
             carrier_ways: Default::default(),
             walks: Default::default(),
         };
         base.exit_fields = base.exit_fields();
         base.walk_parts = WalkParts::build(&base.world.grid);
+        base.walk_out = WalkOut::build(&base.world.grid, &base.hot);
         let sides: Vec<i32> = {
             let mut sides: Vec<i32> = base.world.map.spawns.iter().map(|s| s.team).collect();
             sides.sort_unstable();
@@ -1310,13 +1374,17 @@ impl TacticsBase {
     pub fn exit_fields_line(&self) -> String {
         let floors: usize = self.exit_fields.fields.iter().map(|(_, f)| f.len()).sum();
         format!(
-            "exit fields: {} rules, {} floor answers, made in {:.0} ms; walk-up parts: {} over {} floors, made in {:.0} ms",
+            "exit fields: {} rules, {} floor answers, made in {:.0} ms; walk-up parts: {} over {} floors, made in {:.0} ms; walk-up links: {} over {} floors ({:.1} MB), made in {:.0} ms",
             self.exit_fields.fields.len(),
             floors,
             self.exit_fields.built_ms,
             self.walk_parts.parts,
             self.walk_parts.part.len(),
-            self.walk_parts.built_ms
+            self.walk_parts.built_ms,
+            self.walk_out.to.len(),
+            self.walk_out.start.len().saturating_sub(1),
+            self.walk_out.bytes() as f64 / 1e6,
+            self.walk_out.built_ms
         )
     }
 
@@ -1442,11 +1510,13 @@ impl TacticsBase {
                     progress,
                     exit_fields: ExitFields::default(),
                     walk_parts: WalkParts::default(),
+                    walk_out: WalkOut::default(),
                     carrier_ways: Default::default(),
                     walks: Default::default(),
                 };
                 base.exit_fields = base.exit_fields();
                 base.walk_parts = WalkParts::build(&base.world.grid);
+                base.walk_out = WalkOut::build(&base.world.grid, &base.hot);
                 Ok(base)
             },
             Self::digest,
@@ -4318,17 +4388,26 @@ impl Tactics {
 
     /// Goes on with `search` until it comes to `until` (whether it did), or to its end (`until` none: to its end).
     fn walk_up_grow(&self, search: &mut WalkUpSearch, until: Option<NodeId>) -> bool {
-        use mapdata::LinkKind;
         let grid = &self.world.grid;
         let WalkUpSearch::From { around, radius, seen, queue, head, .. } = search else {
             return false;
         };
+        #[cfg(test)]
+        let dual = super::tests::bench_settings().flag("SRP_BENCH_WALKUP_DUAL");
         while WalkUpSearch::open(queue, *head) {
             let u = queue[*head];
             *head += 1;
-            // [CPU hot paths] `grid.links` by the base's load-time lookups: the same links in the same order.
-            for (v, kind) in self.base.hot.hot_links(grid, u) {
-                if kind == LinkKind::Walk && !seen.contains(v) && grid.position(v).distance_xz(*around) <= *radius {
+            // [walk-up CSR] The floor's Walk links by the base's table: `hot_links`' Walk links (`grid.links` by the base's
+            // load-time lookups), the same floors in the same order.
+            let walks = self.base.walk_out.of(u);
+            #[cfg(test)]
+            if dual {
+                let by_hot: Vec<NodeId> =
+                    self.base.hot.hot_links(grid, u).filter(|&(_, kind)| kind == mapdata::LinkKind::Walk).map(|(v, _)| v).collect();
+                walkup_dual::count(by_hot.as_slice() == walks);
+            }
+            for &v in walks {
+                if !seen.contains(v) && grid.position(v).distance_xz(*around) <= *radius {
                     seen.insert(v);
                     queue.push(v);
                 }
@@ -4967,6 +5046,43 @@ pub(super) mod tests {
 
     /// The same on the real maps, where the search is cut by its cap too.
     /// Run with `SRP_MAPDATA_DIR` set, in release.
+    /// [walk-up CSR] On every real map, every floor's list in the base's table is `hot_links`' Walk links in their order; and
+    /// the table's heap by map and for the 16 maps.
+    #[test]
+    #[ignore = "needs the private map files"]
+    fn the_walk_up_links_are_the_hot_walk_links_on_the_real_maps() {
+        let Some(dir) = crate::v026g::bots::tests::real_maps::dir() else {
+            panic!("set SRP_MAPDATA_DIR");
+        };
+        let (mut total, mut maps) = (0usize, 0);
+        for level in 1..=8u8 {
+            for mode in [2u8, 4] {
+                let path = std::path::Path::new(&dir).join(format!("level_{level:02}_day_{mode}.mapdata"));
+                let map = mapdata::MapData::read(&path).unwrap();
+                let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
+                let t = Tactics::new(world, 1.0);
+                let grid = &t.world.grid;
+                let out = &t.base.walk_out;
+                assert_eq!(out.start.len(), grid.len() + 1);
+                for u in 0..grid.len() as NodeId {
+                    let by_hot: Vec<NodeId> =
+                        t.base.hot.hot_links(grid, u).filter(|&(_, kind)| kind == mapdata::LinkKind::Walk).map(|(v, _)| v).collect();
+                    assert_eq!(out.of(u), by_hot.as_slice(), "level {level} mode {mode} floor {u}");
+                }
+                eprintln!(
+                    "level {level} mode {mode}: {} floors, {} walk links, {:.1} MB, made in {:.0} ms",
+                    grid.len(),
+                    out.to.len(),
+                    out.bytes() as f64 / 1e6,
+                    out.built_ms
+                );
+                total += out.bytes();
+                maps += 1;
+            }
+        }
+        eprintln!("walk-up links: {maps} maps, {:.1} MB in all", total as f64 / 1e6);
+    }
+
     #[test]
     #[ignore = "needs the private map files"]
     fn the_walk_up_set_is_the_reference_set_on_the_real_maps() {
