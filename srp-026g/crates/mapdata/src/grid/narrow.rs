@@ -48,6 +48,9 @@ pub fn usable(mask: Mask) -> bool {
     mask.lands(0) && earlier - later >= WINDOW_MIN_M - 1e-3
 }
 
+/// One row of [`WalkGrid::press_rest_census_all`]: the link and its census outcome.
+pub type PressRestCensusRow = (OffLink, Option<(bool, Option<PressFound>)>);
+
 /// What a flight test found for one jump: a usable press ([`usable`]), presses that land but none usable, or none landing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Pressed {
@@ -670,7 +673,7 @@ impl WalkGrid {
     }
 
     /// [press rest] [census] [`Self::press_rest_census`] over the off links, in order. Changes nothing.
-    pub fn press_rest_census_all(&self, world: &Collision, s: &Settings) -> Vec<(OffLink, Option<(bool, Option<PressFound>)>)> {
+    pub fn press_rest_census_all(&self, world: &Collision, s: &Settings) -> Vec<PressRestCensusRow> {
         let found = super::controlled::parallel(&self.off, |l| self.press_rest_census(l, world, s));
         self.off.iter().copied().zip(found).collect()
     }
