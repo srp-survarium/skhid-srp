@@ -625,8 +625,8 @@ def main():
                         (hex(start), index, count, align)
                     checks += 1
         # The magazine: at most the capacity (+5E4h) stored as read, more as
-        # the capacity (the double-barrel's idle lexeme indexes an array the
-        # capacity sizes); the fire-queue type: under the count (+5E7h) as
+        # the capacity (the double-barrel's idle lexeme indexes its three
+        # handles by it); the fire-queue type: under the count (+5E7h) as
         # read, more as 0 (the draw and fire states index the array).
         for bound in (0, 2, 8):
             for byte in sorted({0, 1, bound, bound + 1 if bound < 255 else 255, 7, 255}):

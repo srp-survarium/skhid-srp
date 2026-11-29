@@ -87,8 +87,8 @@ fn kept_ammo(index: u8, count: u8) -> Option<u8> {
 
 /// At `deserialize.magazine`: a weapon's `m_ammo_in_magazine` (CL, as read
 /// from the world) past its magazine capacity becomes the capacity, before
-/// the store, so the double-barrel's idle animation never picks a handle
-/// past the capacity+1 the state holds.
+/// the store, so the double-barrel's idle animation picks a handle by no
+/// more than the gun holds (the state has three, 0x30F0EF).
 pub fn keep_magazine_in_capacity(ctx: &mut Context<'_>) {
     // SAFETY: the context is this site's: weapon_core::deserialize on the
     // game's thread, EDI its live weapon, its config (capacity) cooked

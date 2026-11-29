@@ -5289,10 +5289,18 @@ of its own slots (the stacks it placed, at most eight), which the stream does no
 say, so the check bounds those ids by eight. The guards at the load
 (`deserialize.ammo_current` 0x2E3513, `deserialize.ammo_next` 0x2E35ED) store an
 id of 1 or more that is not under the weapon's own +5B0h as 0, the id a spawn gives
-(0x2E421B); 0 and every id in the list are stored as read.
+(0x2E421B); 0 and every id in the list are stored as read. A weapon's magazine
+(`m_ammo_in_magazine`, +5E5h) is read as any byte too, and the double-barrel's idle
+`get_weapon_lexeme` picks one of its state's three handles by it (0x30F274, a
+reference taken through the slot at 0x31ED1A): `deserialize.magazine` 0x2E34F5
+stores more than the capacity (+5E4h) as the capacity, what the game itself holds.
+Its fire-queue type (`m_fire_queue_type`, +5E6h) indexes the n-byte array of
+fire queues (+5E0h, n at +5E7h, both from `load_config_parameters` 0x30ACE9) in
+`weapon::draw` 0x2450C6 every frame and in the fire state (0x30E94C, 0x30EA6D,
+0x30ECE3): `deserialize.fire_queue` 0x2E3504 stores one not under n as 0.
 
 `check_deserialize_guards_026g.py <stock exe>` compares valid reads with stock and
-checks invalid/empty tables at all four stack alignments (1,468 cases; the death
+checks invalid/empty tables at all four stack alignments (1,596 cases; the death
 animation's: the stock faults past the lists, ours plays the first; the fire
 animation's, entered through each of the four vtables' deserialize: the stock
 stores the byte, ours stores 0 as the stock does with 0;

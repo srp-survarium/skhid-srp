@@ -179,9 +179,10 @@ pub fn on_ammo_next(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// A weapon's `m_ammo_in_magazine` comes from the world as any byte; the
-/// double-barrel's idle animation picks a handle by it, in an array its
-/// magazine capacity sizes. One past the capacity becomes it, so the pick
-/// stays in the handles.
+/// double-barrel's idle animation picks a handle by it, among the state's
+/// three (its constructor's, 0x30F0EF). More than the capacity becomes it,
+/// as the game itself holds; the pick stays in the handles while a gun with
+/// that state holds at most two, as the stock game needs too.
 pub fn on_magazine(ctx: &mut Context<'_>) -> Flow<NoExit> {
     deserialize::keep_magazine_in_capacity(ctx);
     Flow::Continue
