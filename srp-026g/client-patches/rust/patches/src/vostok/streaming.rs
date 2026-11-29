@@ -113,6 +113,29 @@ unsafe fn read_proxy(proxy: raw::TextureInstanceProxy) -> Read {
     }
 }
 
+/// What scene::process_streaming does after update_streaming_data this frame (0x1540E3..0x154126).
+pub enum Turn {
+    /// Nothing in flight and nothing loaded: it launches the streaming worker, whose
+    /// update_wanted_mips (0x1C2120) reads every record.
+    Launch,
+    /// A streamed texture in flight or a loaded one not yet made: it makes the loaded ones
+    /// (process_ready_streaming_textures 0x154A00) and returns, no record read.
+    Finish,
+}
+
+/// This frame's [`Turn`], at update_streaming_data's start (`streaming.update`): its two
+/// vectors are process_streaming's, which update_streaming_data does not change.
+pub fn turn(ctx: &Context<'_>) -> Turn {
+    use raw::site::streaming_update as site;
+    // SAFETY: the site's EAX, process_streaming's scene, alive through the frame; two vectors'
+    // bounds, read on the render thread that alone changes them.
+    let waiting = unsafe {
+        let scene = site::scene(ctx).expect("update_streaming_data's scene");
+        read(scene.in_flight()) != read(scene.in_flight_end()) || read(scene.loaded()) != read(scene.loaded_end())
+    };
+    if waiting { Turn::Finish } else { Turn::Launch }
+}
+
 /// scene::update_streaming_data at its start (`streaming.update`): every record of every
 /// streamable texture, the vector's order and each list's, rewritten with what `record` makes
 /// of its proxy and the proxy's owner (+4), then the proxy's slot 14h (a surface's streaming
@@ -237,6 +260,14 @@ impl RegisteredTexture<'_> {
         // SAFETY: the node's value, the registered texture (the native reads it unchecked).
         unsafe { read(self.node.texture().expect("a registered texture").memory()) }
     }
+}
+
+/// Whether the render statistics are drawn (r_show_detailed_statistics), the one reader of
+/// get_texture_video_memory_size's answer.
+pub fn statistics_shown() -> bool {
+    // SAFETY: a byte of the image's data, the console variable's value (written by the console on
+    // the main thread; a byte, read whole).
+    unsafe { read(raw::image::console_flags().detailed_statistics()) != 0 }
 }
 
 /// get_texture_video_memory_size's answer (EAX), for its `returned` exit.
