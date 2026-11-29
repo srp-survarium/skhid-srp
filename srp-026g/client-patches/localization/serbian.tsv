@@ -519,6 +519,7 @@ st_camo_atlas_black_thicket	Crno šipražje
 st_camo_atlas_blue_brush	Plavi potezi
 st_camo_atlas_blue_shingle	Plava šindra
 st_camo_atlas_blue_tiger_stripe	Plave tigraste pruge
+st_camo_atlas_bracken	Bujad
 st_camo_atlas_bruise	Modrica
 st_camo_atlas_brushstroke	Potez četkom
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +579,7 @@ st_camo_atlas_erdl_highland	Planinski ERDL
 st_camo_atlas_erdl_lowland	Nizijski ERDL
 st_camo_atlas_fab_lizard	Gušter FAB
 st_camo_atlas_fired_clay	Pečena glina
+st_camo_atlas_folk_cut	Narodni izrezak
 st_camo_atlas_frogskin	Žablja koža
 st_camo_atlas_frost_splinter	Mrazne krhotine
 st_camo_atlas_garnet_broken_grid	Grimizna izlomljena rešetka
@@ -616,8 +618,10 @@ st_camo_atlas_lapis_cloud	Lazurni oblak
 st_camo_atlas_lapis_netting	Lazurna mreža
 st_camo_atlas_lapis_tiger_stripe	Lazurna tigrasta pruga
 st_camo_atlas_lapis_woodgrain	Lazurni godovi drveta
+st_camo_atlas_leadlight	Vitraž
 st_camo_atlas_lichen_pixel	Lišajni piksel
 st_camo_atlas_lime_spots	Limetine mrlje
+st_camo_atlas_linocut_pines	Borovi u linorezu
 st_camo_atlas_lizard	Gušter
 st_camo_atlas_lozenge	Rombovi
 st_camo_atlas_lozenge_night	Noćni rombovi
@@ -645,7 +649,9 @@ st_camo_atlas_mauve_static	Slezasti šum
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Čas moljaca
 st_camo_atlas_mulberry_cloud	Dudov oblak
+st_camo_atlas_mutagen	Mutagen
 st_camo_atlas_nfp_blue	Plavi NFP
 st_camo_atlas_nfp_cloth	Tkanina NFP
 st_camo_atlas_nfp_green	Zeleni NFP

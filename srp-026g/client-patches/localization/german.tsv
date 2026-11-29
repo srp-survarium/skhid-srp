@@ -519,6 +519,7 @@ st_camo_atlas_black_thicket	Schwarzes Dickicht
 st_camo_atlas_blue_brush	Blaue Pinselstriche
 st_camo_atlas_blue_shingle	Blaue Schindel
 st_camo_atlas_blue_tiger_stripe	Blaue Tigerstreifen
+st_camo_atlas_bracken	Adlerfarn
 st_camo_atlas_bruise	Bluterguss
 st_camo_atlas_brushstroke	Pinselstrich
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +579,7 @@ st_camo_atlas_erdl_highland	ERDL-Hochland
 st_camo_atlas_erdl_lowland	ERDL-Tiefland
 st_camo_atlas_fab_lizard	FAB-Eidechse
 st_camo_atlas_fired_clay	Gebrannter Ton
+st_camo_atlas_folk_cut	Scherenschnitt
 st_camo_atlas_frogskin	Froschhaut
 st_camo_atlas_frost_splinter	Frostsplitter
 st_camo_atlas_garnet_broken_grid	Granat-Bruchraster
@@ -616,8 +618,10 @@ st_camo_atlas_lapis_cloud	Lapis-Wolke
 st_camo_atlas_lapis_netting	Lapis-Netz
 st_camo_atlas_lapis_tiger_stripe	Lapis-Tigerstreifen
 st_camo_atlas_lapis_woodgrain	Lapis-Maserung
+st_camo_atlas_leadlight	Bleiglas
 st_camo_atlas_lichen_pixel	Flechtenpixel
 st_camo_atlas_lime_spots	Limettenflecken
+st_camo_atlas_linocut_pines	Linolschnitt-Kiefern
 st_camo_atlas_lizard	Eidechse
 st_camo_atlas_lozenge	Lozenge
 st_camo_atlas_lozenge_night	Lozenge Nacht
@@ -645,7 +649,9 @@ st_camo_atlas_mauve_static	Malvenrauschen
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Mottenstunde
 st_camo_atlas_mulberry_cloud	Maulbeerwolke
+st_camo_atlas_mutagen	Mutagen
 st_camo_atlas_nfp_blue	NFP-Blau
 st_camo_atlas_nfp_cloth	NFP-Stoff
 st_camo_atlas_nfp_green	NFP-Grün

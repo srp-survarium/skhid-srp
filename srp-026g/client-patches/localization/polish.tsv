@@ -519,6 +519,7 @@ st_camo_atlas_black_thicket	Czarna gęstwina
 st_camo_atlas_blue_brush	Niebieskie pociągnięcia
 st_camo_atlas_blue_shingle	Niebieski gont
 st_camo_atlas_blue_tiger_stripe	Niebieskie tygrysie pasy
+st_camo_atlas_bracken	Orlica
 st_camo_atlas_bruise	Siniak
 st_camo_atlas_brushstroke	Pociągnięcie pędzla
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +579,7 @@ st_camo_atlas_erdl_highland	Górski ERDL
 st_camo_atlas_erdl_lowland	Nizinny ERDL
 st_camo_atlas_fab_lizard	Jaszczurka FAB
 st_camo_atlas_fired_clay	Wypalona glina
+st_camo_atlas_folk_cut	Wycinanka
 st_camo_atlas_frogskin	Żabia skóra
 st_camo_atlas_frost_splinter	Mroźne odłamki
 st_camo_atlas_garnet_broken_grid	Rubinowa łamana siatka
@@ -616,8 +618,10 @@ st_camo_atlas_lapis_cloud	Lazurytowa chmura
 st_camo_atlas_lapis_netting	Lazurytowa sieć
 st_camo_atlas_lapis_tiger_stripe	Lazurytowy tygrysi pas
 st_camo_atlas_lapis_woodgrain	Lazurytowe słoje drewna
+st_camo_atlas_leadlight	Witraż
 st_camo_atlas_lichen_pixel	Porostowy piksel
 st_camo_atlas_lime_spots	Limonkowe cętki
+st_camo_atlas_linocut_pines	Sosnowy linoryt
 st_camo_atlas_lizard	Jaszczurka
 st_camo_atlas_lozenge	Romby
 st_camo_atlas_lozenge_night	Nocne romby
@@ -645,7 +649,9 @@ st_camo_atlas_mauve_static	Liliowe zakłócenia
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Godzina ciem
 st_camo_atlas_mulberry_cloud	Morwowa chmura
+st_camo_atlas_mutagen	Mutagen
 st_camo_atlas_nfp_blue	Niebieski NFP
 st_camo_atlas_nfp_cloth	Tkanina NFP
 st_camo_atlas_nfp_green	Zielony NFP
