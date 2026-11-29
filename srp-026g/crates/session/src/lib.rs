@@ -876,8 +876,15 @@ impl SessionStore {
         let (account_id, login) = (locked.id, locked.login.clone());
         drop(locked);
         log::info!("Account {login} takes the password it signed in with");
-        self.mark_dirty(account_id);
-        self.save_soon();
+        // On disk before the sign-in goes on, as the account's creation: a
+        // restart must not make it claimable again, nor expire it.
+        match self.write_now(account_id, &[]) {
+            ResetWrite::Written => {}
+            ResetWrite::Pending => log::info!("Account {login}'s password is left to the saver"),
+            ResetWrite::Failed(error) => {
+                log::warn!("Account {login}'s password is not saved yet: {error}");
+            }
+        }
         true
     }
 
