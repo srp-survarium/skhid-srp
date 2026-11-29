@@ -228,3 +228,5 @@ pub mod geometry_share;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
 pub mod model_culling;
+// patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
+pub mod tank_autostart;
