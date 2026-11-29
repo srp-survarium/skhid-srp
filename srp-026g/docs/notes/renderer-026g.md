@@ -532,6 +532,15 @@ cache  = map (CopyResource from D3D 10.1 with r_csm_depth_stencil_copy, else cop
 B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
 ```
 
+Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
+is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing
+depth (`copy_shadow_map.ps`: the cache at the pixel's place plus the scroll, less its depth
+change); with a scroll of 0 it writes every texel as it reads it: the map was byte for byte the
+cache after it in every cascade of 1 691 frames of a 16-player replay (a d3d11 proxy copied both
+after each scroll draw, 2026-11-29). OBSERVED. Patch 230 (`shadow_cache_kept`) makes such a
+cascade's map with CopyResource and, when no static caster is drawn into it that frame, neither
+clears nor copies back its cache, which already holds the map.
+
 `flush_cascade_cache` (0x172CE0, EDI the stage, ESI the cascade) clears both maps, the four lists
 and both offsets and marks the cascade flushed (+80C7Ch + i), so every caster of the next pass is
 new and drawn. The stage flushes every cascade each frame while its byte +2Ch is set (`cache_reset`):
