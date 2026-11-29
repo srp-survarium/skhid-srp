@@ -217,6 +217,25 @@ touched. @28's `environment_probe_tier_falloff_*` read `c = light_range` and the
 tiered pass receives its probe's code and side width whatever its tie, the global's passes and a scene
 without the marker the original's bytes.
 
+In the game (headless captures, 1280x720, the setup of the earlier `det-before`/`det-after`: the
+live content, the test patches 76 to 79 of School's converted projects and @25, then @28's 24 blobs
+and this exe): the floor's band means (rows 560-640, 80 px columns) at the owner's spot
+`owner_4_shadow`, 0.69d / before (the detail probe lerped) / @25 / this:
+
+    0.69d    11 11 13 18 17 17 18 21 21 20 14  9
+    before    8  8  9 23 31 30 32 34 34 33 22 17
+    @25       8  8  9 27 34 43 46 49 49 47 33 27
+    this      8  8 11 16 16 15 17 19 20 19 13  9
+
+z -0.6 and +0.6 the same (0.69d 15 16 16 19 22 24 24 20, this 14 15 15 17 20 23 23 19; 0.69d 11 11
+13 12 15 17 14, this 8 9 10 10 13 16 13). Mean 8x8-tile distance to 0.69d: owner_4_shadow 5.53 /
+27.38 / 1.94, owner_3_fire 11.27 / 71.18 / 10.29, owner_1_floor 2.72 / 37.82 / 2.73; the three other
+detail edges (floor3_2(18), floor3_2(19), insidefloor2_3(23)) 1.62 / 32.60 / 1.74, 1.50 / 39.04 /
+1.59, 1.92 / 2.37 / 1.94. owner_1_floor and owner_3_fire against before: mean |change| 0.32 and 1.43
+levels. Rudnya's church (five views, one up into the belfry, church(8) the cylinder) and Cologne's
+lab table (two), each map reconverted by the converter that packs the code, against the live
+content with main's patch 203: mean |change| 2.1 to 3.9 levels, no edge or patch moved.
+
 Rudnya's cylinders as revision 75 draws them: its radii are the earlier `-(shape + 0.25 + 0.5 / (1 +
 R))` (church(8) -2.3632, church(9) -2.3739, boxes -1.278 to -1.395), read by `environment_probe_tier_*`
 as a cylinder where `-light_range / 0.98 >= 2`: with the tie at most 0.1 a cylinder stays above 2.26
