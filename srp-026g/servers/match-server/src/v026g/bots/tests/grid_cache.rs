@@ -152,6 +152,28 @@ pub(super) fn world(
             for (from, to, walk) in &run_ins.not_replayed_links {
                 eprintln!("  grid cache: run-in not replayed: {from:?} -> {to:?} walk {walk}");
             }
+            // [nav-pocket] The pocket exits flown and the narrow jump links (`mapdata::grid::narrow`): counts, then each pocket the
+            // flights shut and each link cut.
+            let (exits, narrow) = (&stats.exits, &stats.narrow);
+            eprintln!(
+                "  grid cache: exits flown {} no press {} narrow {} pockets shut by the flights {} ({} floors); narrow jumps {} re-pressed {} retargeted {} kept {} cut {}",
+                exits.flown,
+                exits.no_press,
+                exits.narrow,
+                exits.shut_by_flights,
+                exits.shut_floors,
+                narrow.narrow,
+                narrow.re_pressed,
+                narrow.retargeted,
+                narrow.kept_off_top,
+                narrow.cut
+            );
+            for (at, judged) in &exits.shut {
+                eprintln!("  grid cache: pocket shut by the flights at {at:?}: exits {judged:?}");
+            }
+            for (from, to, press, bits) in &narrow.cut_links {
+                eprintln!("  grid cache: narrow jump cut: {from:?} -> {to:?} {press:?} mask {bits:#06x}");
+            }
             for line in stats.timing.table().lines() {
                 eprintln!("  grid cache: build time: {line}");
             }

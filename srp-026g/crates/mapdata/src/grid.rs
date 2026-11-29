@@ -87,6 +87,7 @@ mod rim;
 mod r1;
 mod share0;
 mod walk_gait;
+pub mod narrow;
 mod run_ins;
 mod wall_give_back;
 /// [CPU hot paths] The route search's lookups made at load time, for the bots ([`hot::HotIndex`]): outside the grid key.
@@ -441,6 +442,20 @@ pub struct Body {
     /// where the bots held forward 4 s and more and the exe's tick gets up at neither the walk nor the sprint). A build input: in the
     /// key when set.
     pub walk_gait: bool,
+    /// [nav-pocket (a)] Whether a pocket's exit counts toward its way out ([`WalkGrid::in_shut_pocket`]) only where a client
+    /// press flown from its take-off ([`narrow`]: every press the rim jumps fly, on the game's shapes) lands on a floor out of the
+    /// pocket with a usable press window ([`narrow::usable`]). Off: the exit's geometry alone counts (rise, across, ceiling, the
+    /// walls with [`Self::pocket_exits_walled`]): Mamayev Kurgan day 2's pocket (93.0, 32.3, 144.2) kept the 0.59 m exit
+    /// (93.15, 32.34, 144.38) -> (93.15, 32.93, 145.38) the exe's tick cannot take (rock over the take-off stops the jump after
+    /// 9 cm), so it was no shut pocket and four bots of the owner's 2026-11-28 test were routed down its 2.1 m drop. A build
+    /// input: in the key when set.
+    pub exits_flown: bool,
+    /// [nav-pocket (b)] Whether a flown jump link whose stored press lands with a lead window under 0.2 m ([`narrow::usable`])
+    /// is flown again over every press the rim jumps fly, and goes where none lands with
+    /// that window ([`narrow`]). Off: kept with its knife-edge press (Vector Laboratory's 1.57 m ledge: 1 press of 41 lands in
+    /// the exe, 5 cm either way none; the bots spent 28 tries on its six links and pressed none). A build input: in the key when
+    /// set.
+    pub jump_window_cut: bool,
 }
 
 /// How the floors a body's radius from walls are taken away.
@@ -538,6 +553,8 @@ impl Body {
             share0_drop: false,
             rim_walk_on: false,
             walk_gait: false,
+            exits_flown: false,
+            jump_window_cut: false,
         }
     }
 }
@@ -659,6 +676,8 @@ impl Default for Body {
             share0_drop: false,
             rim_walk_on: false,
             walk_gait: false,
+            exits_flown: false,
+            jump_window_cut: false,
         }
     }
 }
@@ -1665,6 +1684,10 @@ pub struct BuildStats {
     pub share0: share0::Share0Stats,
     /// [bot traps, ledge line-up] The low risers judged ([`Body::walk_gait`]).
     pub walk_gait: walk_gait::WalkGaitStats,
+    /// [nav-pocket (b)] The narrow jump links flown again ([`Body::jump_window_cut`]).
+    pub narrow: narrow::NarrowStats,
+    /// [nav-pocket (a)] The pocket exits flown ([`Body::exits_flown`]).
+    pub exits: narrow::ExitStats,
     /// [body physics S5b] The stored run-ins' replays ([`run_ins`]).
     pub run_ins: run_ins::RunInStats,
     /// [S4] The Jump links the landing carry rule took away ([`Body::landing_carry`]), flown as rim jumps
@@ -2062,8 +2085,12 @@ impl WalkGrid {
             let (unmade, cut);
             (stats.rim, unmade, cut) = grid.fly_rim_jumps(&mut wide, world, &s, &solids, memo);
             clock.lap("rim jumps");
-            // [C2 rows 11/12/14] The plain jumps no press lands on go, but none that is a floor's only way in or back.
-            (stats.rim.jumps_cut, stats.rim.jumps_kept) = grid.cut_keeping_reach(&mut wide, cut, seeds, spawns, body.keep_last_resorts, false);
+            // [C2 rows 11/12/14] The plain jumps no press lands on go, but none that is a floor's only way in or back. [nav-pocket
+            // (a)] With the exits flown, none is kept as a way back: the floors it alone led back from are a pit, a pocket whose
+            // exits are flown (Mamayev Kurgan day 2's 0.59 m exit (93.15, 32.34, 144.38) was such a jump, so its floors were in
+            // no pocket at all).
+            (stats.rim.jumps_cut, stats.rim.jumps_kept) =
+                grid.cut_keeping_reach(&mut wide, cut, seeds, spawns, body.keep_last_resorts, false, !body.exits_flown);
             clock.lap("rim jumps' cut (reach)");
             grid.fly_risers(&mut wide, world, &s, &mut stats.rim);
             rim_unmade = unmade.into_iter().map(|(a, b)| (grid.position(a), grid.position(b))).collect();
@@ -2078,7 +2105,7 @@ impl WalkGrid {
             // landings' are ([`Body::keep_last_resorts`]); the only way back out of a floor a body walks to stays.
             let failing = grid.drops_under_solids(&wide, &solids);
             clock.lap("drops under solids");
-            (stats.drops_under_solid, stats.drops_under_solid_kept) = grid.cut_keeping_reach(&mut wide, failing, seeds, spawns, body.keep_last_resorts, false);
+            (stats.drops_under_solid, stats.drops_under_solid_kept) = grid.cut_keeping_reach(&mut wide, failing, seeds, spawns, body.keep_last_resorts, false, true);
         }
         clock.lap("drops under solids' cut (reach)");
         if body.slip_landings {
@@ -2093,7 +2120,7 @@ impl WalkGrid {
             // or its only way back (a 39 deg log on Cologne humans jump onto and stand on: ~70 floors lost with its two ends).
             let tried: Vec<(u32, u32)> = failing.iter().map(|&(a, d, _)| (a, wide.links[a as usize][d])).collect();
             (stats.controlled.checks_dropped, stats.controlled.checks_kept) =
-                grid.cut_keeping_reach(&mut wide, failing, seeds, spawns, true, body.walk_every_link);
+                grid.cut_keeping_reach(&mut wide, failing, seeds, spawns, true, body.walk_every_link, true);
             // [2c] The kept ones are marked: a route may need them, and they are where a body is likely held.
             if body.walk_every_link {
                 let kept: Vec<(u32, u32)> = tried
@@ -2160,7 +2187,7 @@ impl WalkGrid {
                 clock.lap("unfollowed drops");
                 failing
             };
-            (stats.drops_unfollowed, stats.drops_unfollowed_kept) = grid.cut_keeping_reach(&mut wide, failing, seeds, spawns, true, false);
+            (stats.drops_unfollowed, stats.drops_unfollowed_kept) = grid.cut_keeping_reach(&mut wide, failing, seeds, spawns, true, false, true);
         }
         clock.lap("drop check's cut (reach)");
         // [later bridges] A crack the bridge pass skipped for the link it had across it, which a pass since cut, is bridged now
@@ -2181,6 +2208,11 @@ impl WalkGrid {
             stats.share0 = grid.drop_unlanded_share0(&mut wide, world, &s);
         }
         clock.lap("share-0 drop");
+        // [nav-pocket (b)] The jump links whose press lands at its exact point only, flown again: taught a usable press, or cut.
+        if let Some(world) = world.filter(|_| gaps && body.jump_window_cut && !wide.off.is_empty()) {
+            stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s);
+        }
+        clock.lap("narrow jumps");
         stats.floors_after_erosion = grid.len();
         grid.keep_reached(&mut wide, seeds);
         clock.lap("keep reached");
@@ -2226,7 +2258,9 @@ impl WalkGrid {
             stats.run_ins = grid.record_run_ins(world, &s);
         }
         clock.lap("run-ins");
-        grid.mark_no_exit(walls.as_ref().filter(|_| body.pocket_exits_walled));
+        // [nav-pocket (a)] With the flights, an exit counts only where a usable client press lands it.
+        let flown = world.filter(|_| body.exits_flown).map(|world| (world, &s));
+        stats.exits = grid.mark_no_exit(walls.as_ref().filter(|_| body.pocket_exits_walled), flown);
         // [A347] The exits a body cannot take, left out of the escape's tries.
         if body.exits_in_reach
             && let Some(walls) = walls.as_ref()
@@ -2495,7 +2529,7 @@ impl WalkGrid {
         }
         // [S4] The jumps taken away, with their tops (the rim pass flies them, [`WalkGrid::fly_rim_todo`]).
         let tops: Vec<(u32, u32, usize)> = failing.iter().map(|&(a, d, _)| (a, wide.links[a as usize][d], d)).collect();
-        let (cut, kept) = self.cut_keeping_reach(wide, failing, seeds, spawns, self.body.keep_last_resorts, false);
+        let (cut, kept) = self.cut_keeping_reach(wide, failing, seeds, spawns, self.body.keep_last_resorts, false, true);
         let gone = tops.into_iter().filter(|&(a, _, d)| wide.links[a as usize][d] == NONE).collect();
         (cut, kept, gone)
     }
@@ -2507,6 +2541,8 @@ impl WalkGrid {
     /// Walk link that is the only walking way to a floor or back stays though a jump or a drop still gets there (a route that
     /// may not jump or drop has no other). [2c] School's 10-a-side TDM in the bench of the riser cuts alone: a riser cut left
     /// a floor no walking way, a jump link the only one (x 31, z 130), and the searches there failed (no_way 6 -> 276).
+    /// [nav-pocket (a)] Without `ways_back` a link is not kept for being a floor's only way back ([`Body::exits_flown`]).
+    #[allow(clippy::too_many_arguments)]
     fn cut_keeping_reach(
         &self,
         wide: &mut Wide,
@@ -2515,6 +2551,7 @@ impl WalkGrid {
         spawns: &[Vec3],
         keep_last_resorts: bool,
         walk_ways: bool,
+        ways_back: bool,
     ) -> (usize, usize) {
         if failing.is_empty() {
             return (0, 0);
@@ -2609,7 +2646,7 @@ impl WalkGrid {
                 // the floors only those links led to are out of reach.
                 let needed = (0..after.len()).any(|g| {
                     (keep_last_resorts && after[g].0[au] && !after[g].0[bu] && before[g].0[bu])
-                        || (after[g].1[bu] && !after[g].1[au] && before[g].1[au])
+                        || (ways_back && after[g].1[bu] && !after[g].1[au] && before[g].1[au])
                 });
                 if !needed {
                     continue;
@@ -4583,26 +4620,19 @@ impl WalkGrid {
     /// floor here. Before, it was never marked, and a bot in it got no shut-pocket handling (Vector Laboratory: ~5,600 floors
     /// a mode of pits past the limit, the m7 pit's kind; the escape found no exit and the bot waited out the minute).
     ///
-    /// With `walls` ([`Body::pocket_exits_walled`]) only the exits a body can take count ([`Self::exit_takes`]).
-    fn mark_no_exit(&mut self, walls: Option<&exact::Walls>) {
-        let mut floors: std::collections::HashMap<PocketId, usize> = Default::default();
-        for &(_, p) in &self.pockets {
-            *floors.entry(p).or_default() += 1;
-        }
-        let shut: std::collections::HashSet<PocketId> = floors
-            .into_iter()
-            .filter(|&(p, n)| {
-                let limit = if n <= POCKET_EXIT_FLOORS { POCKET_EXIT_FLOORS } else { usize::MAX };
-                self.pocket_exits_within(p, limit).iter().all(|exit| walls.is_some_and(|walls| !self.exit_takes(exit, walls)))
-            })
-            .map(|(p, _)| p)
-            .collect();
+    /// With `walls` ([`Body::pocket_exits_walled`]) only the exits a body can take count ([`Self::exit_takes`]); [nav-pocket (a)]
+    /// with `flown` ([`Body::exits_flown`]) only those a usable client press lands ([`Self::pocket_verdict`]). What the flights
+    /// did, for the build's log.
+    fn mark_no_exit(&mut self, walls: Option<&exact::Walls>, flown: Option<(&crate::controller::Collision, &crate::controller::tick::Settings)>) -> narrow::ExitStats {
+        let takes = |exit: &PocketExit| walls.is_none_or(|walls| self.exit_takes(exit, walls));
+        let (stats, shut) = self.exit_pass(&takes, flown);
         for i in 0..self.pockets.len() {
             let (a, p) = self.pockets[i];
             if shut.contains(&p) {
                 self.flags[a as usize] |= NO_EXIT;
             }
         }
+        stats
     }
 
     /// [A270] Whether a body can take the pocket exit `exit` ([`Body::pocket_exits_walled`]): no wall rises above the landing

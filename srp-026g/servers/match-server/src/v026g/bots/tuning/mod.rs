@@ -561,6 +561,7 @@ pub(super) const KEPT_RIGHT: &[&str] = &[
     "/grid/drop_lands",
     "/grid/drop_room",
     "/grid/exe_collision",
+    "/grid/exits_flown",
     "/grid/exits_in_reach",
     "/grid/fall_stops_on_solids",
     "/grid/gap_flights",

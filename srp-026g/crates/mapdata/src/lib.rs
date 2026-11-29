@@ -349,6 +349,12 @@ pub const RIM_WALK_ON_ALGO: u32 = 0x55d0_0201;
 /// [bot traps, ledge line-up] The same for the low risers no walk gets up judged by the risers' flight ([`Body::walk_gait`]), in
 /// [`grid_key_with_links`] only for a body that asks for it. A value of its own.
 pub const WALK_GAIT_ALGO: u32 = 0x5b7a_0101;
+/// [nav-pocket (a)] The same for the pocket exits counted only where a usable client press lands them ([`Body::exits_flown`]),
+/// in [`grid_key_with_links`] only for a body that asks for it. A value of its own.
+pub const EXITS_FLOWN_ALGO: u32 = 0x5c0a_0101;
+/// [nav-pocket (b)] The same for the narrow jump links taught a usable press or cut ([`Body::jump_window_cut`]), in
+/// [`grid_key_with_links`] only for a body that asks for it. A value of its own.
+pub const JUMP_WINDOW_CUT_ALGO: u32 = 0x5c0b_0101;
 /// The same for the exact erosion pass ([`Erosion::Exact`], `grid::exact`), in [`grid_key_with_links`] only for a body
 /// that asks for it: the grids of the cells' erosion key, build and write as before. 2: floors keep a quarter cell of
 /// slack (the nearer-than-the-radius-less-a-quarter rule; 1 was the full radius). 3: the capsule's round top (a wall above the
@@ -809,6 +815,14 @@ pub fn grid_key_with_links(
     // And the low risers no walk gets up.
     if body.walk_gait {
         digest.u32(WALK_GAIT_ALGO);
+    }
+    // And the pocket exits a client press lands.
+    if body.exits_flown {
+        digest.u32(EXITS_FLOWN_ALGO);
+    }
+    // And the narrow jump links.
+    if body.jump_window_cut {
+        digest.u32(JUMP_WINDOW_CUT_ALGO);
     }
     // The carried landings are a switch too.
     if body.landing_carry {
