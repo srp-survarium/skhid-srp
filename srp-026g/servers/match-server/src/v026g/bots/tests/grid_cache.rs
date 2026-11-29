@@ -201,6 +201,8 @@ pub(super) fn world(
                 eprintln!("  grid cache: drop landing cut: {from:?} -> {to:?} {press:?} rests on {rest:?}");
             }
             eprintln!("  grid cache: window leads judged {} trimmed {}", stats.windows.judged, stats.windows.trimmed);
+            // [press rest] The scorer's choices the rest and centre rules changed.
+            eprintln!("  grid cache: press choices: rest off the take-off floor passed over {}, centred {}", stats.press_choice.0, stats.press_choice.1);
             for (from, to, press, before, after) in &stats.windows.trimmed_links {
                 eprintln!("  grid cache: window trimmed: {from:?} -> {to:?} {press:?} mask {before:#06x} -> {after:#06x}");
             }

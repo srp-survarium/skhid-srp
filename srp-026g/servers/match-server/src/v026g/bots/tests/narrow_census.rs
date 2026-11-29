@@ -365,6 +365,48 @@ fn narrow_census() {
                 );
             }
         }
+        // [press rest] The stored presses against the rest and centre rules (`SRP_NARROW_RECOUNT`): flagged (rest off the take-off's
+        // floor, or an end of its lead run), changed, and left with no usable press (the link keeps its press).
+        if std::env::var("SRP_NARROW_RECOUNT").is_ok() {
+            let started = std::time::Instant::now();
+            let all = grid.press_rest_census_all(&world, &s);
+            let flagged: Vec<_> = all.iter().filter_map(|(l, v)| v.as_ref().map(|v| (l, v))).collect();
+            let usable = |p: &mapdata::grid::narrow::PressFound| p.share.mask().is_some_and(mapdata::grid::narrow::usable);
+            let changed = |v: &(bool, Option<mapdata::grid::narrow::PressFound>), l: &mapdata::OffLink| {
+                v.1.as_ref().is_some_and(|p| usable(p) && p.press != l.press)
+            };
+            println!(
+                "census {project}: recount jump and drop links {} flagged {} (rest off {}) changed {} (rest off {}) no usable press {} [{:.0} s]",
+                all.iter().filter(|(l, _)| matches!(l.kind, mapdata::LinkKind::GapJump | mapdata::LinkKind::GapDrop)).count(),
+                flagged.len(),
+                flagged.iter().filter(|(_, v)| v.0).count(),
+                flagged.iter().filter(|(l, v)| changed(v, l)).count(),
+                flagged.iter().filter(|(l, v)| v.0 && changed(v, l)).count(),
+                flagged.iter().filter(|(_, v)| !v.1.as_ref().is_some_and(usable)).count(),
+                started.elapsed().as_secs_f32()
+            );
+            for (l, v) in &flagged {
+                let (a, b) = (grid.position(l.from), grid.position(l.to));
+                let now = match &v.1 {
+                    Some(p) if usable(p) => format!("{:?} mask {:#06x}", p.press, p.share.mask().map_or(0, |m| m.bits())),
+                    Some(p) => format!("no usable ({:?} mask {:#06x}): kept", p.press, p.share.mask().map_or(0, |m| m.bits())),
+                    None => "no press onto its top: kept".to_owned(),
+                };
+                println!(
+                    "census {project}:   recount ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2}) {:?} {:?} mask {:#06x} rest {} -> {now}",
+                    a.x,
+                    a.y,
+                    a.z,
+                    b.x,
+                    b.y,
+                    b.z,
+                    l.kind,
+                    l.press,
+                    l.share.mask().map_or(0, |m| m.bits()),
+                    if v.0 { "off" } else { "on" }
+                );
+            }
+        }
         if std::env::var("SRP_NARROW_SKIP_LINKS").is_ok() {
             continue;
         }
