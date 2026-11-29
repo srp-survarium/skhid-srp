@@ -1312,6 +1312,9 @@ enum CastWhy {
     NoPressFromRest { flown: u32, longest: u32 },
     /// At rest where the rest was asked already.
     RestAgain,
+    /// [take-off rest] The taps did not bring the body onto the stored press's own rest: not asked off it (the stored press is
+    /// that rest's alone).
+    OffStoredRest,
     /// No press [`PLAN_DEADLINE_S`] after the body last reached the lock (or was last pushed off the plan's chain).
     Deadline,
 }
@@ -1327,6 +1330,7 @@ impl CastWhy {
             CastWhy::Moved => "body moved (fix / push)".to_owned(),
             CastWhy::NoPressFromRest { flown, longest } => format!("no press from rest (longest run {longest}; {flown} flown)"),
             CastWhy::RestAgain => "at a rest asked before".to_owned(),
+            CastWhy::OffStoredRest => "not on the stored press's rest after the taps".to_owned(),
             CastWhy::Deadline => format!("no press {PLAN_DEADLINE_S} s after the lock"),
         }
     }
@@ -1641,27 +1645,22 @@ struct CastLink {
     may_press: bool,
     /// What the keys do after the landing step: let go where the landing is held ([`Ahead::let_go`]).
     after: super::body::AfterLanding,
-    /// [take-off rest] The take-off rests a try's later rests are brought to before they are asked (the first found no press where
-    /// the body came to rest), m before the take-off along the line, in their order ([`Self::rest_at`]); none for a link the
-    /// forecast does not press from rest.
-    takeoff: Option<TakeOffRests>,
+    /// [take-off rest] The link's stored press from rest, its rest and walk-up ([`StoredRest`]): a try's rest that found no press
+    /// is brought onto that rest and asked for that press alone ([`Self::rest_at`]); none for a link whose stored press is not
+    /// made from rest (flown at the walk cap, a sprint, a ledge).
+    takeoff: Option<StoredRest>,
 }
 
-/// [take-off rest] A link's take-off rests ([`CastLink::takeoff`]): the link's own first (a rest of this match that got up, else
-/// a slow press's own rest, its run-up point: the plain ledge's stand at [`LEDGE_STAND_LEAD_M`], else [`TAKEOFF_REST_M`] for a
-/// press flown at the cap), then the take-off itself ([`TAKEOFF_REST_M`]) when that is off the first. The rev-75 Vector
-/// Laboratory 1.12 m climb: its standing press is flown at 0.40 m and lands there in the builder, while the forecast lands it
-/// only from 0.00 m and the exe from 0 and 0.2 m (the exe check of its jump links).
+/// [take-off rest] A link's stored press from rest ([`CastLink::takeoff`]): the builder's slow press (`jump::Kind::Slow(steps)`,
+/// [`WalkPress::Slow`]): the body at rest `lead` m before the take-off along the press's line (the press's own lead plus its
+/// walk-up's length, `blend_steps_m`), forward held `steps` ticks, pressed on the next, let go at the landing. Only that press is
+/// made from that rest, and only when the forecast lands it with its neighbours ([`super::press_plan::Plan::stored`]). The
+/// 96-match bench of 2026-11-29: a take-off rest asked for any press (a second rest, a learned one, one for presses flown at the
+/// cap, a standing press without a run) pressed where the forecast had refused, and the route jumps failed 99 -> 148.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct TakeOffRests {
-    first: f32,
-    then: Option<f32>,
-}
-
-impl TakeOffRests {
-    fn of(first: f32) -> Self {
-        Self { first, then: ((first - TAKEOFF_REST_M).abs() > TAKEOFF_REST_WINDOW_M).then_some(TAKEOFF_REST_M) }
-    }
+struct StoredRest {
+    lead: f32,
+    steps: u32,
 }
 
 impl CastLink {
@@ -1687,13 +1686,21 @@ impl CastLink {
         }
     }
 
-    /// [take-off rest] The take-off rest the try's ask after its `asks`-th is brought to: the first after the first ask, the second
-    /// after the second; none past them (or for a link with none).
+    /// [take-off rest] The rest the try's ask after its `asks`-th is brought to: the stored press's after the first ask; none
+    /// past it (a refusal there spends the try), nor for a link with none.
     fn rest_at(&self, asks: u32) -> Option<f32> {
         match (self.takeoff, asks) {
-            (Some(rests), 1) => Some(rests.first),
-            (Some(rests), 2) => rests.then,
+            (Some(stored), 1) => Some(stored.lead),
             _ => None,
+        }
+    }
+
+    /// [take-off rest] A rest plan of a try's ask after its `asks`-th: from the second on (the one on the stored press's rest), the
+    /// stored press alone ([`Plan::stored`]); the first as it was.
+    fn stored_plan(&self, plan: Plan, asks: u32) -> Plan {
+        match self.takeoff.filter(|_| asks >= 1) {
+            Some(stored) => plan.stored(stored.steps),
+            None => plan,
         }
     }
 
@@ -1764,14 +1771,9 @@ const CHAIN_TICKS_MAX: u32 = 24;
 const PLAN_DEADLINE_S: f32 = 2.0;
 /// [press forecast] A rest within this of one asked, m, is that rest again.
 const SAME_REST_M: f32 = 0.05;
-/// [take-off rest] A gap or rim link flown at the walk cap ([`WalkPress::Cap`]): a try's rest that found no press is brought to
-/// this far before its take-off along the press's line and asked again, m: the middle of the exe's standing presses that land.
-/// The rev-75 local test of 2026-11-28 (rig_real_v3 on the game's own collision capture, exe = port on 74 of 75 presses): the
-/// standing press lands at both 0 and 0.2 m before the take-off on 5 of the 9 climbs and at one of the two on 3 more (0.2 m only
-/// on 2, 0 m only on 1); the bots had asked from rests 0.22-0.60 m before it, 0.07-0.13 m past it, or beside its line.
-const TAKEOFF_REST_M: f32 = 0.1;
-/// [take-off rest] A rest within this of its take-off rest along the line, m, is on it: 0-0.2 m before the take-off of a link
-/// flown at the cap, the exe's standing window above.
+/// [take-off rest] A rest within this of the stored press's rest along the line, m, is on it. The rev-75 local test of
+/// 2026-11-28 (rig_real_v3 on the game's own collision capture, exe = port on 74 of 75 presses): the standing presses that land
+/// lie within 0-0.2 m before the take-off.
 const TAKEOFF_REST_WINDOW_M: f32 = 0.1;
 /// [take-off rest] … and within this of the line to a side, m (the exe's presses are flown on the line; the rev-75 rest 0.46 m
 /// beside Vector Laboratory's 1.12 m ledge flew `SLLSLL`).
@@ -2617,6 +2619,18 @@ impl Motor {
     /// one ([`Motor::jump_ahead`]): no crouch then.
     pub fn lining_up(&self) -> bool {
         self.lining != Lining::No
+    }
+
+    /// [take-off rest] Whether the press forecast holds the body at a route jump's take-off on purpose: coming to rest, brought onto
+    /// the stored press's rest, or asked there (no key, or a tap's, for up to [`PLAN_DEADLINE_S`] a rest). A held-body watch
+    /// counts this as the jump's approach, as [`Self::lining_up`] and [`Self::on_jump_line`].
+    pub fn at_takeoff_rest(&self) -> bool {
+        self.cast.as_ref().is_some_and(|cast| {
+            matches!(
+                cast.state,
+                CastState::Stopping | CastState::Placing { .. } | CastState::Sizing(_) | CastState::Asking(_) | CastState::Creeping(_)
+            )
+        })
     }
 
     /// [#2081] Tests: a walking jump's line-up under way.
@@ -4220,14 +4234,14 @@ impl Motor {
                     may_press: !pose.no_jump && !self.carrying && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S)),
                     after: if let_go { super::body::AfterLanding::Hold } else { super::body::AfterLanding::WalkOn },
                     takeoff: match leap {
-                        Leap::Gap(GapPress { walk: WalkPress::Cap, .. }) => Some(TAKEOFF_REST_M),
-                        Leap::Gap(GapPress { lead, walk: WalkPress::Slow(steps), .. }) => {
-                            Some(lead.metres() + mapdata::controller::jump::blend_steps_m(cap, steps))
-                        }
-                        // Not pressed by the forecast (`flyer` above: gap and rim links alone, not sprinting).
-                        Leap::Ledge | Leap::SprintLedge | Leap::SprintGap(_) => None,
-                    }
-                    .map(|own| TakeOffRests::of(learned.rest_lead.unwrap_or(own))),
+                        Leap::Gap(GapPress { lead, walk: WalkPress::Slow(steps), .. }) => Some(StoredRest {
+                            lead: lead.metres() + mapdata::controller::jump::blend_steps_m(cap, steps),
+                            steps: u32::from(steps),
+                        }),
+                        // A press flown at the walk cap is not made from rest; the others are not pressed by the forecast (`flyer`
+                        // above: gap and rim links alone, not sprinting).
+                        Leap::Gap(GapPress { walk: WalkPress::Cap, .. }) | Leap::Ledge | Leap::SprintLedge | Leap::SprintGap(_) => None,
+                    },
                 };
                 Some(self.cast_tick(&mut jump, &link, pose, flyer))
             }
@@ -4602,9 +4616,15 @@ impl Motor {
                     (CastState::Approach, CastKeys::Approach)
                 }
                 TakeOffNeed::Move { keys, at } => (CastState::Sizing(Sizing::new(keys, at)), CastKeys::Stand),
+                // [take-off rest] The stored press is its own rest's alone: off it after the taps, the try is spent, as the first
+                // ask's refusal spent it before.
+                TakeOffNeed::Ask(RestPlace::Off) if cast.asks >= 1 => {
+                    self.cast_spend(cast, jump, link, body, CastWhy::OffStoredRest);
+                    (CastState::Approach, CastKeys::Approach)
+                }
                 TakeOffNeed::Ask(place) => match flyer.chain(body, key::FORWARD, super::press_plan::REST_STEPS_MAX) {
                     None => (CastState::Stopping, CastKeys::Stand),
-                    Some(chain) => match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)) {
+                    Some(chain) => match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)).map(|plan| link.stored_plan(plan, cast.asks)) {
                         Some(plan) => {
                             press_casts::count(press_casts::Slot::RestAsk);
                             press_casts::chained();
@@ -4749,7 +4769,9 @@ impl Motor {
             }
             Creep::Held(hold) => match flyer.chain(hold.end(), key::FORWARD, super::press_plan::REST_STEPS_MAX) {
                 None => held(Creep::Held(hold)),
-                Some(chain) => match Plan::new(hold.end_tick(), Ask::Rest, press_casts::chained_with(chain), |p| link.before(p)) {
+                Some(chain) => match Plan::new(hold.end_tick(), Ask::Rest, press_casts::chained_with(chain), |p| link.before(p))
+                    .map(|plan| link.stored_plan(plan, cast.asks))
+                {
                     Some(plan) => {
                         press_casts::count(press_casts::Slot::RestAsk);
                         cast.asks += 1;
@@ -10903,14 +10925,20 @@ mod tests {
         at.velocity[0].hypot(at.velocity[1]) < 0.7 && (-0.2..=0.0).contains(&at.feet.x)
     }
 
-    /// [take-off rest] A gap link flown at the cap ([`cast_route`]) whose presses land only from a stand on its take-off: no walk-in
-    /// lands, the first rest (where the stop left the body) finds none, and the try is not spent: the body taps forward onto the
-    /// take-off rest ([`TAKEOFF_REST_M`]), asks there and presses from a stand (steps 0 and 1 land, step 2 not: no run of three).
-    /// Before, the first rest's ask spent the try, each try alike, and the link failed.
+    /// [take-off rest] A gap link whose stored press is a standing one 0.1 m before its take-off (`Slow(0)`, as the builder stores
+    /// a plain ledge's).
+    fn stand_route() -> Route {
+        gap_route(Leap::Gap(GapPress { lead: mapdata::PressLead::from_metres(0.1), walk: WalkPress::Slow(0), share: mapdata::Share::UNFLOWN, aim: PressAim::STRAIGHT, way: None }))
+    }
+
+    /// [take-off rest] A link whose stored press is a standing one ([`stand_route`]) and whose presses land only from a stand on
+    /// its take-off: no walk-in lands, the first rest (where the stop left the body) finds none, and the try is not spent: the body
+    /// taps forward onto the stored press's rest, asks there for that press alone and presses it (steps 0 and 1 land, step 2 not:
+    /// no run of three). Before, the first rest's ask spent the try, each try alike, and the link failed.
     #[test]
     fn a_first_rest_with_no_press_is_tapped_onto_the_take_off_and_pressed_from_a_stand() {
         let mut motor = cast_motor(true);
-        let mut route = cast_route();
+        let mut route = stand_route();
         let mut stub = Stub::new(-4.4, 3.5, on_the_take_off);
         stub.back = true;
         let (to_take_off, pressed_on) = (takeoff_rests::get(takeoff_rests::Slot::ToTakeOff), takeoff_rests::get(takeoff_rests::Slot::PressedOn));
@@ -10928,7 +10956,7 @@ mod tests {
     #[test]
     fn a_first_rest_past_the_take_off_is_tapped_back_onto_it() {
         let mut motor = cast_motor(true);
-        let mut route = cast_route();
+        let mut route = stand_route();
         let mut stub = Stub::new(0.12, 0.0, on_the_take_off);
         stub.back = true;
         let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 300);
@@ -10936,6 +10964,23 @@ mod tests {
         let (feet, speed) = pressed.unwrap_or_else(|| panic!("no press: {:?} {line} {lines:#?}", ends.first()));
         assert!((-0.2..=0.0).contains(&feet.x) && speed < 1e-3, "pressed at {feet:?} {speed}: {line}");
         assert!(line.contains("take-off rest: tap 1 of 4 back"), "{line}");
+    }
+
+    /// [take-off rest] A link flown at the walk cap ([`cast_route`]) has no stored press from rest: a first rest that finds no
+    /// press spends the try there, as before, with no tap onto the take-off (the 96-match bench of 2026-11-29: such re-asks pressed
+    /// where the forecast had refused).
+    #[test]
+    fn a_link_flown_at_the_cap_is_not_tapped_onto_its_take_off() {
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(-4.4, 3.5, on_the_take_off);
+        stub.back = true;
+        let (pressed, _, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 300);
+        let all = lines.join("\n");
+        assert!(all.contains("spent: no press from rest"), "{all}");
+        assert!(!all.contains("take-off rest: no press where it came to rest") && !all.contains("take-off rest: tap"), "{all}");
+        let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
+        assert!(pressed.is_none_or(|_| !line.contains("from rest at plan tick 0")), "no standing press: {line}");
     }
 
     /// [take-off rest] A first rest that presses is pressed there, as before: no tap (the creeping and slow-press tests above are
