@@ -38,7 +38,6 @@ va	status	ref_021d	name
 0x0001bb00	inferred-medium	0x0001739d	boost::detail::function::void_function_obj_invoker0<boost::_bi::bind_t<void,boost::_mfi::mf2<void,vostok::engine::engine_world,enum vostok::apc::threads_enum,vostok::engine::device_ticker const &>,boost::_bi::list3<boost::_bi::value<vostok::engine::engine_world *>,boost::_bi::value<enum vostok::apc::threads_enum>,boost::_bi::value<vostok::engine::device_ticker> > >,void>::invoke
 0x0001be60	inferred-medium	0x0001745f	vostok::engine::engine_world::cooker_thread
 0x0001c410	inferred-medium		vostok::memory::mt_free
-0x0001c450	inferred-medium	0x0001772f	vostok::engine::scaleform_log_output
 0x0001c6a0	inferred-medium		vostok::memory::mt_allocate
 0x0001c6f0	inferred-medium	0x000178a4	vostok::engine::console::`scalar deleting destructor'
 0x0001c870	inferred-medium	0x00017fec	vostok::console_impl::on_activate
@@ -1768,6 +1767,7 @@ va	status	ref_021d	name
 0x002aa270	inferred-medium		survarium::sound_game_effect_presenter::serialize
 0x002aa8f0	inferred-medium		vostok::network_core::buffer_writer::w<class boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647>>
 0x002ae150	inferred-medium	0x001b4201	survarium::hud_game_effect::hud_game_effect
+0x002ae640	inferred-medium		survarium::scaleform_engine::log::LogMessageVarg
 0x002ae6f0	inferred-medium	0x001b4512	survarium::text_clipboard::OnTextStore
 0x002ae750	inferred-medium	0x001b458e	survarium::flash_factory::flash_factory
 0x002aeab0	inferred-medium	0x001b48b0	survarium::flash_factory::build_movie

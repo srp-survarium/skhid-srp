@@ -2669,7 +2669,7 @@ st_item_craft_description_choose_donor	Donortárgy kiválasztása
 st_item_craft_description_choose_item	Válassz fejlesztendő tárgyat.
 st_item_craft_description_no_items	Válassz fejlesztendő tárgyat.
 st_item_craft_donor_slot	Donortárgy
-st_item_craft_fail_label	Rontás esélye (−1 bónusz)
+st_item_craft_fail_label	Rontás esélye (-1 bónusz)
 st_item_craft_label	Fejlesztés
 st_item_craft_main_slot	Fejlesztendő tárgy
 st_item_craft_success_label	Siker esélye (+1 bónusz)

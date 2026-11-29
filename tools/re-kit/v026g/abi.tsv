@@ -8,6 +8,7 @@ va	name	source	ret_cleanup	result
 0x000148b0	on_mounted_user_data	manual	0	
 0x0001b7b0	vostok::timing::timer::elapsed_ticks	manual	0	EDX:EAX: (QueryPerformanceCounter - [esi+8]) x [esi+10h] (_ftol2 0x424B86) + [esi]
 0x0001c410	vostok::memory::mt_free	manual	0	
+0x0001c450	vostok::engine::scaleform_log_output	manual	0	none; cdecl (unsigned char kind, const char *text), its __FUNCSIG__ string 0x9DBF98: Scaleform's log callback (initialize_system 0x2AE59C stores it at 0x1F1DA0C; the GFx log 0x2AE640 calls it with 2 for an error, 3 for a warning, 1 for the rest, which it drops); kind 2 and 3 copy the text into a buffer_string of 800h and write it through logging::log_message 0x111ED0 (channel "scaleform", format "%s", file ".\engine_scaleform_initialize.cpp" 0x9DBF60) at verbosity 3 and 2
 0x0001c6a0	vostok::memory::mt_allocate	manual	0	EAX: the memory; 0 when [1F1D61Bh] is set or the MT allocator has none
 0x0001ef10	vostok::render::one_way_render_channel::one_way_render_channel	manual	0	EAX: receiver pointer
 0x0001f090	vostok::render::one_way_render_channel::~one_way_render_channel	manual	0	
