@@ -212,7 +212,7 @@ TYPES["PredicateBuffer"] = {
     "binding": "let {n} = unsafe {{ PredicateBuffer::from_raw(&thread, {a}) }};",
     "orig_type": "&PredicateBuffer", "orig_raw": "-", "pass": "{n}", "null": "{a}",
 }
-# Patch 228's model tree (vostok::models_tree): the tree our vtable copy is on,
+# Patch 234's model tree (vostok::models_tree): the tree our vtable copy is on,
 # the object its insert, erase and move are given (with its transform), and
 # a query's frustum and results (an object vector or a callback).
 for _view, _kind, _how in (("OctTree", "LooseOctTree", "&mut"), ("TreeObject", "TreeObject", "&"),

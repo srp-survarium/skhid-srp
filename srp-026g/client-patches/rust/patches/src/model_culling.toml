@@ -1,8 +1,8 @@
-# Patch 228: render::scene's model tree answers its frusta from flat arrays
+# Patch 234: render::scene's model tree answers its frusta from flat arrays
 # of its objects' boxes, four objects a test (model_culling.rs,
 # vostok/models_tree.rs). Only the decisions: the sites and the handlers.
 name = "model_culling"
-patch = 228
+patch = 234
 
 # render::scene's constructor, its model tree just built: our methods on it
 [[hook]]

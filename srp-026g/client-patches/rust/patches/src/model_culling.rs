@@ -1,4 +1,4 @@
-//! Patch 228: render::scene's model tree answers its frusta from flat
+//! Patch 234: render::scene's model tree answers its frusta from flat
 //! arrays of its objects' boxes, four objects a test, and clears its moved
 //! bytes from them (vostok::models_tree has what and why). The same objects
 //! found, in the mirror's order: rendering only.

@@ -1,5 +1,5 @@
 //! render::scene's model tree, its frusta answered four objects at a time
-//! (patch 228, `model_culling`).
+//! (patch 234, `model_culling`).
 //!
 //! The scene's constructor makes the tree (a loose_oct_tree of the models'
 //! collision objects, model +118h) and keeps it at +9B7664h. select_models,
@@ -37,6 +37,7 @@ use core::arch::x86::{__m128, _mm_add_ps, _mm_cmplt_ps, _mm_load_ps, _mm_movemas
                       _mm_setzero_ps};
 use core::marker::PhantomData;
 
+use super::log::{Piece::{Hex, Text}, line};
 use super::memory_profile::{reserve, Room};
 use super::project::NativeVtable;
 use super::{Context, Handle, Thread};
@@ -267,12 +268,6 @@ impl TreeResults<'_> {
             listed.len += 1;
         }
         listed
-    }
-
-    /// Its end back at `end`, one it had (the pushes after it dropped).
-    fn truncate(&mut self, end: u32) {
-        // SAFETY: the query's vector, its end word, set to an end it had.
-        unsafe { *self.native.end() = end }
     }
 }
 
@@ -631,6 +626,11 @@ impl Mirror {
     }
 }
 
+/// The one line for a tree left to the game's own methods.
+fn said(tree: &OctTree<'_>, why: &str) {
+    line(&[Text("model_culling: the tree "), Hex(tree.native.address()), Text(" keeps the game's methods: "), Text(why)]);
+}
+
 /// A 10-bit cell index's bits three apart (a Morton key's axis).
 fn morton(cell: u32) -> u32 {
     (0..10).fold(0, |key, bit| key | (cell >> bit & 1) << (3 * bit))
@@ -697,14 +697,18 @@ impl Mirrors {
     /// `scene.models_tree_made`: the tree's methods become `methods` and a
     /// mirror is kept for it, while there is room for one.
     pub fn adopt(&mut self, tree: &OctTree<'_>, methods: NativeVtable<raw::LooseOctTreeMethods>) {
-        let Some(free) = self.trees.iter_mut().find(|mirror| mirror.is_none()) else { return };
-        let Some(mirror) = Mirror::new(tree.native, tree.thread, FIRST_ROOM) else { return };
+        let Some(free) = self.trees.iter_mut().find(|mirror| mirror.is_none()) else {
+            return said(tree, "four trees are mirrored already");
+        };
+        let Some(mirror) = Mirror::new(tree.native, tree.thread, FIRST_ROOM) else {
+            return said(tree, "no room for its mirror");
+        };
         // SAFETY: the tree its constructor just built, empty; its vtable
         // word is loose_oct_tree's (checked), the copy has its layout.
         unsafe {
             let vtable = tree.native.vtable();
             if *vtable != raw::image::loose_oct_tree_methods().address() {
-                return;
+                return said(tree, "its methods are not loose_oct_tree's");
             }
             *vtable = methods.address();
         }
@@ -713,12 +717,13 @@ impl Mirrors {
 
     /// The tree goes back to the game's methods and its mirror goes: an
     /// object it cannot keep came, or its room ran out.
-    fn abandon(&mut self, tree: &OctTree<'_>) {
+    fn abandon(&mut self, tree: &OctTree<'_>, why: &str) {
         if let Some(slot) = self.trees.iter_mut().find(|mirror| mirror.as_ref().is_some_and(|m| m.tree == tree.native)) {
             *slot = None;
             // SAFETY: the tree our copy is on (the mirror was its), alive
             // while its method runs; loose_oct_tree's vtable is its own.
             unsafe { *tree.native.vtable() = raw::image::loose_oct_tree_methods().address() };
+            said(tree, why);
         }
     }
 
@@ -737,7 +742,7 @@ impl Mirrors {
 
     /// After insert or move: the object's box as the tree now has it.
     pub fn placed(&mut self, tree: &OctTree<'_>, object: &TreeObject<'_>) {
-        let Some(tested) = object.tested() else { return self.abandon(tree) };
+        let Some(tested) = object.tested() else { return self.abandon(tree, "an object not a render model's came") };
         let Some(mirror) = self.mirror(tree) else { return };
         if mirror.insert(object.native, tested) {
             return;
@@ -751,7 +756,7 @@ impl Mirrors {
             None => false,
         };
         if !kept {
-            self.abandon(tree);
+            self.abandon(tree, "no room for more objects");
         }
     }
 
@@ -794,24 +799,28 @@ impl Mirrors {
     }
 
     /// The check (SKHID_CULLING_CHECK): `game`, the game's own query, fills
-    /// `results`, the mirror's answer is compared with what it added and
-    /// taken off again; the game's answer stays.
+    /// `results`; the mirror's answer, gathered in a list of ours, is
+    /// compared with what it added.
     pub fn compare<'t>(&mut self, tree: &mut OctTree<'t>, mask: u32, cuboid: &TreeCuboid<'_>, results: &mut TreeResults<'_>,
                        game: impl FnOnce(&mut OctTree<'t>, &mut TreeResults<'_>) -> bool) -> (bool, Option<Compared>) {
         let before = results.end();
         let found = game(tree, results);
         let (Some(mirror), Some(planes)) = (self.queried(tree), cuboid.planes()) else { return (found, None) };
-        let middle = results.end();
+        let mut ours = Listed { objects: [0; LISTED], len: 0 };
+        let mut mirrored = 0;
         mirror.visit(mask, &planes, 0, |object| {
-            results.push(object);
+            if ours.len < LISTED {
+                ours.objects[ours.len] = object.address();
+                ours.len += 1;
+            }
+            mirrored += 1;
             true
         });
-        let after = results.end();
-        let mut lists = [results.read(before, middle), results.read(middle, after)];
+        let mut lists = [results.read(before, results.end()), ours];
         for list in &mut lists {
             list.all().sort_unstable();
         }
-        let mut compared = Compared { game: lists[0].len as u32, mirror: lists[1].len as u32, ..Compared::default() };
+        let mut compared = Compared { game: lists[0].len as u32, mirror: mirrored, ..Compared::default() };
         for index in 0..2 {
             for at in 0..lists[index].len {
                 let object = lists[index].objects[at];
@@ -822,7 +831,6 @@ impl Mirrors {
                 }
             }
         }
-        results.truncate(middle);
         (found, Some(compared))
     }
 

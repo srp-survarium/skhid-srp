@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 228 (the Rust patch `model_culling`: render::scene's model tree
+"""Run patch 234 (the Rust patch `model_culling`: render::scene's model tree
 answered from its mirror) in the default build and the original exe, on the
 same made-up scenes, and require the same results.
 
@@ -23,9 +23,16 @@ The models are made up: a vtable whose transform (+4Ch), get_aabb (+54h)
 and get_surfaces (+58h, which select_models calls for each model found)
 are stubs; their collision objects (model +118h) are render models' (vtable
 0x9F0E6C, whose update_aabb 0x1598B0 and aabb::modify are the game's).
+Also: a tree destroyed and made again at its address; an object whose
+vtable is not the render model's (the tree given back to the game's
+methods); 5000 models (past the mirror's first room) queried straight
+through the tree's +18h with a vector of ours, with the check on
+(SKHID_CULLING_CHECK=1) and with a frustum whose far corners are not the
+normal's (the game's walk). Not driven: the portal sectors' caller
+(0x1C7290), the same +18h with a 2048-entry vector.
 Stubbed imports: VirtualAlloc (fresh zeroed room), VirtualFree,
 GetCurrentThreadId, CreateFileA (the patches' log: fails),
-GetEnvironmentVariableA (unset). Compared: the models each query found (a
+GetEnvironmentVariableA (unset, or "1" for the check's run). Compared: the models each query found (a
 multiset: the mirror's order is its own), each object's box and moved byte
 after every step. The instructions both took are printed.
 """
@@ -72,15 +79,20 @@ POPS = {"VirtualAlloc": 16, "VirtualFree": 12, "GetCurrentThreadId": 0, "CreateF
 LIMIT = 50_000_000
 
 
+FOREIGN = STUBS + 0xC00            # a copy of the render model object's vtable: not the model's
+CUBOID, VECTOR, RESULTS, RESULTS_ROOM = DATA + 0x2000, DATA + 0x3000, DATA + 0x10000, 0x2000
+
+
 class Run:
-    def __init__(self, data):
+    def __init__(self, data, check=False):
+        self.check = check
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         for at, size in ((SCENE, 0xA00000), (TREE, 0x10000), (MODELS, 0x1000000), (STUBS, 0x1000),
-                         (DATA, 0x10000), (STACK - 0x100000, 0x200000), (SENTINEL, 0x1000), (ROOM, 0x8000000)):
+                         (DATA, 0x20000), (STACK - 0x100000, 0x200000), (SENTINEL, 0x1000), (ROOM, 0x8000000)):
             emu.mem_map(at, size, UC_PROT_ALL)
         self.stubs = {}
         for i, (slot, name) in enumerate(IMPORTS.items()):
@@ -89,6 +101,7 @@ class Run:
         for slot, name in ((0x4C, "transform"), (0x54, "get_aabb"), (0x58, "get_surfaces")):
             self.stub(STUBS + 0x100 + slot, name)
             self.word(METHODS + slot, STUBS + 0x100 + slot)
+        emu.mem_write(FOREIGN, bytes(emu.mem_read(OBJECT_VTABLE, 0x40)))
         self.word(OPTIONS_SLOT, OPTIONS)
         emu.mem_write(OPTIONS + OPTIONS_DRAW_MODELS, b"\x01")
         self.word(SCENE + FIXED_LOD, 0xFFFFFFFF)
@@ -123,6 +136,9 @@ class Run:
             result = 1
         elif name == "CreateFileA":
             result = 0xFFFFFFFF
+        elif name == "GetEnvironmentVariableA" and self.check:     # SKHID_CULLING_CHECK=1
+            emu.mem_write(self.read(sp + 8), b"1\0")
+            result = 1
         elif name == "transform":                    # thiscall, the model's float4x4
             result = ecx + TRANSFORM
         elif name == "get_aabb":                     # thiscall (its aabb's room): the model's own box
@@ -159,14 +175,14 @@ class Run:
         self.run(TREE_CONSTRUCTOR, SENTINEL, {UC_X86_REG_ECX: TREE + 0x34, UC_X86_REG_EDX: 0x400}, (TREE,))
         self.run(TREE_MADE, TREE_STORED, {UC_X86_REG_EAX: TREE, UC_X86_REG_EBP: SCENE})
 
-    def model(self, index, matrix, box):
+    def model(self, index, matrix, box, vtable=OBJECT_VTABLE):
         at = MODELS + MODEL_SIZE * index
         if self.read(at) == 0:
             self.word(at, METHODS)
             self.word(at + 0xD0, 1)
             obj = at + OBJECT
             self.emu.mem_write(obj, bytes(0x34))
-            self.word(obj, OBJECT_VTABLE)
+            self.word(obj, vtable)
             self.word(obj + 0x28, 1)                 # render_collision_object's type
             self.emu.mem_write(obj + 0x2C, b"\x01")  # moved, as the object's constructor leaves it
             self.word(obj + 0x30, at)                # its owner
@@ -195,6 +211,23 @@ class Run:
                  (SCENE, MATRIX, EYE, 1, int(moved_only)))
         return sorted(self.found)
 
+    def frustum(self, matrix):
+        """frustum::frustum's cuboid of a view-projection (EAX the matrix, ESI the cuboid)."""
+        self.emu.mem_write(MATRIX, struct.pack("<16f", *matrix))
+        self.run(FRUSTUM, SENTINEL, {UC_X86_REG_EAX: MATRIX, UC_X86_REG_ESI: CUBOID})
+        return bytes(self.emu.mem_read(CUBOID, 0x78))
+
+    def query(self, cuboid):
+        """The tree's objects query (its vtable's +18h, whichever methods it has) on `cuboid`,
+        all types, into a vector of ours: the objects, sorted, and AL."""
+        self.emu.mem_write(CUBOID, cuboid)
+        for i, value in enumerate((RESULTS, RESULTS, RESULTS + 4 * RESULTS_ROOM)):
+            self.word(VECTOR + 4 * i, value)
+        self.run(self.read(self.read(TREE) + 0x18), SENTINEL, {UC_X86_REG_ECX: TREE}, (0xFFFFFFFF, CUBOID, VECTOR))
+        end = self.read(VECTOR + 4)
+        return sorted(struct.unpack(f"<{(end - RESULTS) // 4}I", self.emu.mem_read(RESULTS, end - RESULTS))), \
+            self.emu.reg_read(UC_X86_REG_EAX) & 0xFF
+
     def unmove(self):
         self.run(UNMOVE, UNMOVED, {UC_X86_REG_ESI: SCENE})
 
@@ -207,7 +240,7 @@ class Run:
                 + bytes(self.emu.mem_read(MODELS + MODEL_SIZE * i + OBJECT + 0x2C, 1)) for i in range(count)]
 
 
-def placement(rng, spread):
+def placement(rng, spread, big=False):
     """A model's transform (row vectors: a rotation about y, a scale, a
     translation) and its own box around its origin."""
     yaw, scale = rng.uniform(0, 2 * math.pi), rng.choice([1.0, 1.0, rng.uniform(0.5, 2.0)])
@@ -215,7 +248,7 @@ def placement(rng, spread):
     at = [rng.uniform(-spread, spread), rng.uniform(-5, 40), rng.uniform(-spread, spread)]
     matrix = [c, 0, -s, 0, 0, scale, 0, 0, s, 0, c, 0, at[0], at[1], at[2], 1]
     half = [rng.uniform(0.05, 1) * (rng.uniform(10, 60) if rng.random() < 0.1 else rng.uniform(0.2, 6))
-            for _ in range(3)]
+            for _ in range(3)] if not big else [rng.uniform(20, 60) for _ in range(3)]
     return matrix, [-h for h in half] + half
 
 
@@ -251,36 +284,44 @@ def main():
         failed += not ok
         print(f"  {'ok' if ok else 'FAIL'}  {text}")
 
-    def scene(seed, count, spread, operations, frusta):
-        """Both exes through the same scene: `count` models added, then
-        `operations` steps of moves (some out of the tree's bounds), removals
-        and adds again, each followed by a query and a moved-only query of
-        made-up frusta, and the frame's unmove_all."""
+    def scene(seed, count, spread, operations, frusta, runs=None, big=False, foreign=(), select=True):
+        """Both exes through the same scene: `count` models added (those in `foreign` with a
+        vtable not the render model's), then `operations` steps of moves (some out of the tree's
+        bounds), removals and adds again, each now and then followed by a query and a moved-only
+        query of made-up frusta (select_models; without `select` the tree's objects query
+        straight, also with a frustum whose far corners are not the normal's), and the frame's
+        unmove_all; the tree destroyed at the end."""
         rng = random.Random(seed)
-        runs = [Run(original), Run(bytes(built))]
+        runs = runs or [Run(original), Run(bytes(built))]
         for run in runs:
+            run.emu.mem_write(MODELS, bytes(0x1000000))      # new models (a run again: the last scene's gone)
             run.make_tree()
         tree_methods = [run.read(TREE) for run in runs]
         plan, live = [], set()
         for i in range(count):
-            plan.append(("add", i, *placement(rng, spread)))
+            plan.append(("add", i, *placement(rng, spread, big)))
             live.add(i)
         for _ in range(operations):
             pick = rng.random()
             if pick < 0.6 and live:
                 i = rng.choice(sorted(live))
-                plan.append(("update", i, *placement(rng, spread * (2 if rng.random() < 0.05 else 1))))
+                plan.append(("update", i, *placement(rng, spread * (2 if rng.random() < 0.05 else 1), big)))
             elif pick < 0.8 and live:
                 i = rng.choice(sorted(live))
                 plan.append(("remove", i, None, None))
                 live.discard(i)
             else:
                 i = rng.choice([j for j in range(count) if j not in live] or [count + len(plan)])
-                plan.append(("add", i, *placement(rng, spread)))
+                plan.append(("add", i, *placement(rng, spread, big)))
                 live.add(i)
             if rng.random() < frusta:
-                plan.append(("select", None, view_projection(rng, spread), False))
-                plan.append(("select", None, plan[-1][2], True))
+                view = view_projection(rng, spread)
+                if select:
+                    plan.append(("select", None, view, False))
+                    plan.append(("select", None, view, True))
+                else:
+                    plan.append(("query", None, view, False))
+                    plan.append(("query", None, view, True))
                 plan.append(("unmove", None, None, None))
         highest = max(step[1] for step in plan if step[1] is not None) + 1
         answers, same_objects, queries, found = [[], []], True, 0, 0
@@ -290,27 +331,37 @@ def main():
             for k, run in enumerate(runs):
                 run.steps = 0
                 if what in ("add", "update"):
-                    model = run.model(i, a, b)
+                    model = run.model(i, a, b, FOREIGN if i in foreign else OBJECT_VTABLE)
                     run.add(model) if what == "add" else run.update(model)
                 elif what == "remove":
                     run.remove(MODELS + MODEL_SIZE * i)
                 elif what == "select":
                     answers[k].append(run.select(a, b))
+                elif what == "query":
+                    cuboid = bytearray(run.frustum(a))
+                    if b:                                  # plane 0's far corner the other one
+                        cuboid[0x10] ^= 7
+                    answers[k].append(run.query(bytes(cuboid)))
                 else:
                     run.unmove()
                 steps[k] += run.steps
-                if what == "select":
+                if what in ("select", "query"):
                     query_steps[k] += run.steps
+                if big and what != "unmove":
+                    continue
                 results.append(run.objects(highest))
-            same_objects &= results[0] == results[1]
-            if what == "select":
+            same_objects &= results[0] == results[1] if results else True
+            if what in ("select", "query"):
                 queries += 1
-                found += len(answers[0][-1])
+                found += len(answers[0][-1]) if what == "select" else len(answers[0][-1][0])
+        mirrored = runs[1].read(TREE) != ORIGINAL_METHODS
         for run in runs:
             run.destroy()
         differ = sum(a != b for a, b in zip(*answers))
-        return dict(tree_methods=tree_methods, differ=differ, queries=queries, found=found,
-                    same_objects=same_objects, steps=steps, query_steps=query_steps, after=[run.read(TREE) for run in runs])
+        return dict(tree_methods=tree_methods, differ=differ, queries=queries, found=found, mirrored=mirrored,
+                    most=max((len(a[0]) if isinstance(a, tuple) else len(a)) for a in answers[0]) if answers[0] else 0,
+                    same_objects=same_objects, steps=steps, query_steps=query_steps, after=[run.read(TREE) for run in runs],
+                    runs=runs)
 
     for seed, count, spread, operations, frusta in ((228, 40, 60, 300, 0.4), (229, 300, 400, 600, 0.15),
                                                      (230, 800, 250, 300, 0.1)):
@@ -329,6 +380,24 @@ def main():
               "destroy through render::scene's destructor: loose_oct_tree's methods back on the tree")
         print(f"        instructions {r['steps'][0]} original, {r['steps'][1]} patched; of the queries "
               f"{r['query_steps'][0]} original, {r['query_steps'][1]} patched")
+
+    print("the tree destroyed and made again at its address, a scene again:")
+    r = scene(231, 200, 150, 300, 0.2, runs=r["runs"])
+    check(r["tree_methods"][1] != ORIGINAL_METHODS and r["differ"] == 0 and r["same_objects"]
+          and r["after"] == [ORIGINAL_METHODS, ORIGINAL_METHODS],
+          f"the new tree mirrored anew: {r['queries']} queries, {r['differ']} differ, the objects the same")
+    print("an object that is not a render model's among them:")
+    r = scene(232, 120, 100, 200, 0.2, foreign={40})
+    check(r["tree_methods"][1] != ORIGINAL_METHODS and not r["mirrored"] and r["differ"] == 0 and r["same_objects"],
+          f"the tree given back to the game's methods at its insert, {r['queries']} queries the game's, "
+          f"{r['differ']} differ")
+    print("past the mirror's first room (4096 objects), the tree's objects query straight, the check on:")
+    r = scene(233, 5000, 40, 300, 0.1, runs=[Run(original), Run(bytes(built), check=True)], big=True, select=False)
+    check(r["mirrored"] and r["differ"] == 0 and r["queries"] > 0 and r["most"] > RESULTS_ROOM // 2,
+          f"objects query, also of a frustum whose far corners are not the normal's, with the check's compare: "
+          f"{r['queries']} queries, up to {r['most']} objects found, {r['differ']} differ")
+    print(f"        instructions {r['steps'][0]} original, {r['steps'][1]} patched; of the queries "
+          f"{r['query_steps'][0]} original, {r['query_steps'][1]} patched")
 
     if failed:
         sys.exit(f"{failed} check(s) failed")
