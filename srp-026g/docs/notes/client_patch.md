@@ -5211,7 +5211,7 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
   the original's as two runs of the original differ from each other (mean 1.3 to 2.7 of 255, grass
   and water move between runs), no frame is pixel-identical run to run.
 
-### 3.117 The places drawn on the task threads (written 2026-11-28, README patch 237) — PROVEN in the code; measured headless on a live match's replay
+### 3.117 The places drawn on the task threads (written 2026-11-28, README patch 237) — PROVEN in the code; measured headless on a live match's replay, its worlds hashed the same
 
 The game's thread (the logic thread, engine_world::logic 0x1A390) steps the match and then draws
 every place: player::mt_draw (0x2474A0), the animation's bones of the body and of the held item,
@@ -5266,3 +5266,15 @@ console bool of its own that the image leaves off.
     0x150296): 16 models a task (0x150240). Not the same frame: the task path computes every
     model every frame, the serial one each model every fifth frame (its counter +25Ch,
     0x150412..0x15042B), so it does five times the work and gives other screen factors.
+- **Measured** (headless replays of live match 4424, 16 players, in-process sampler; A main, B
+  the patch): the draw is 17 to 23 % of the game thread's work in A (seven runs), 6 to 11 % in B
+  (four runs), the rest on the task threads; the waiting thread still draws some places itself
+  (execute_while_wait_for_children). Cleanest pair: the draw 0.94 -> 0.33 ms a frame of the game
+  thread, its whole work 4.14 -> 3.65 ms. The frame rate there is the render thread's.
+- **Same worlds** (checked): the command-line key `-dump_hashes` makes the step hash a copy of
+  its world every tick (game_world_core::process_events, 0x2D2233..0x2D2467, the engine log's
+  `hash : <s>.<ms> 0x<crc>`), which patch 211's `world_hash.serialized` sees too. Over the
+  replay, every 50 ms tick after the same key frame (the engine log's `--- FULL RESYNC ---`)
+  has the same world in A and B, as in A and A (5839 ticks in the longest pair, none apart); a
+  tick after a key frame one run loaded and the other passed over (a frame longer than the key
+  frame's 50 ms window, 0x218C47) differs, A against A too.

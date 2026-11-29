@@ -7333,4 +7333,11 @@ after startup.cfg, which names it off, and before user.cfg; `mt_player_draw off`
 turns the draw back to one thread.
 
 Nothing a match computes: no row in `../crates/session/src/v026g/simulation_changes.tsv`.
-MEASURED
+Measured headless on the replay of live match 4424 (16 players, in-process sampler, A main and B
+this patch): the draw is 17 to 23 % of the game thread's work without it (seven runs), 6 to 11 % with
+it (four runs), the rest on the task threads. In the cleanest pair the game thread spends 0.33 ms
+a frame in the draw instead of 0.94 and 3.65 ms a frame in all instead of 4.14. The frame rate
+there is the render thread's and moved with the machine's load alone. A match computes the same
+worlds: with `-dump_hashes` (every tick's world hashed) every tick of two runs after the same key
+frame has the same hash, A against B as A against A (over 5839 ticks in the longest pair); the
+ticks that differ follow a key frame one run loaded and the other passed over, in A against A too.
