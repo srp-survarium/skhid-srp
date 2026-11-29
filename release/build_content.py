@@ -1157,11 +1157,15 @@ def compact_configs(world, cache):
         'config_compact', str(Path(__file__).resolve().parent / 'config_compact.py'))
     cc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cc)
-    missing = [p for p in COMPACTED if p not in world]
+    # release/test.sh's stand-in tree makes none of the real list's files: it names its own
+    # (SKHID_TEST_COMPACTED, space-separated; empty, none), as SKHID_TEST_BUILD_MOVIE stands in for a movie's build
+    compacted = (tuple(os.environ['SKHID_TEST_COMPACTED'].split()) if 'SKHID_TEST_COMPACTED' in os.environ
+                 else COMPACTED)
+    missing = [p for p in compacted if p not in world]
     if missing:
         raise Problem(f'COMPACTED names {len(missing)} file(s) no edit list makes: ' + ', '.join(missing))
     before = after = 0
-    for path in COMPACTED:
+    for path in compacted:
         digest = world.sha256(path)
         key = Cache.key('compacted', files_digest([Path(spec.origin)]), code_digest(compact_configs), digest)
         made = cache.get(key)
@@ -1181,7 +1185,7 @@ def compact_configs(world, cache):
         old, new = (int(n) for n in said.replace(' bytes', '').split(' -> '))
         before, after = before + old, after + new
         print(f'  compacted {path}: {said}')
-    print(f'compacted: {len(COMPACTED)} config(s), {before} -> {after} bytes, the same trees')
+    print(f'compacted: {len(compacted)} config(s), {before} -> {after} bytes, the same trees')
 
 
 def type_check(rows, tree, base, world, cache, whole):
