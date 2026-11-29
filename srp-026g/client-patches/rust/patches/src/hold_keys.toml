@@ -3,7 +3,7 @@
 # Only the decisions: the sites and the handlers.
 name = "hold_keys"
 patch = 258
-uses = ["item_hotkeys"]
+uses = ["item_hotkeys", "quick_keys"]
 
 # game::on_configs_loaded's start: srp_hold_binds in the console's list, so
 # user.cfg's line sets it (after the other patches' variables, orders 1 to 10)

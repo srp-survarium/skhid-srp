@@ -401,9 +401,13 @@ player sets his own with the slider), and no default hold pairs (every hold star
     of 0.05 (0.40 by default; a double click on the value puts it back), saved by Apply as the
     tab's other sliders and kept in `user.cfg` (`srp_hold_time`).
   - In a match, a key with a hold: a short press does its own action at the release; held for the
-    hold time it does the hold's, for as long as it stays down. While it charges the hud fills the quick slot the
-    key's own action uses, in the hud's blue from 30 % to full strength (B1), or a ring at the
-    crosshair for a key whose own action uses no quick slot; a fired hold flashes once.
+    hold time it does the hold's, for as long as it stays down. While it charges the hud fills the
+    quick cell of what the hold will fire, in the hud's blue from 30 % to full strength: a quick
+    use's own cell, an item key's item's, the grenade key's first grenade's. A hold with no cell
+    (spot, a weapon slot, reload, use; an item the kit has not) fills a ring at the crosshair. The
+    key's own action's cell shows nothing. A fired hold flashes once. (First built as B1, the fill
+    on the key's own cell; the owner, 2026-11-29, G his medkit's key and the grenade's hold: "the
+    medkit was filling in with the animation, not the grenade".)
   - A key with no hold: exactly as before, at once.
 - **Which actions:** a hold may fire the six quick uses, patch 149's sixteen item keys, the grenade,
   spot, the two weapon slots, reload and use (`Hold`). A key can take a hold when its own action is

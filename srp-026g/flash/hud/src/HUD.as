@@ -1376,8 +1376,8 @@ package
       {
       }
       
-      // A key's hold charging (exe patch 258; HoldCharge): `place` the quick slot of the key's own
-      // action (0..5), or HoldCharge.CROSSHAIR for a key with none, and for a slot that is not drawn;
+      // A key's hold charging (exe patch 258; HoldCharge): `place` the quick cell of what the hold
+      // will fire (0..5), or HoldCharge.CROSSHAIR for a hold with none, and for a cell that is not drawn;
       // `permille` of the hold time gone (1..999), HoldCharge.FIRED when the hold fires, 0 for none.
       // Drawn in the quick slots' and the crosshair's own clips: shown, hidden and placed with them.
       public function srp_hold_charge(place:uint, permille:uint) : void

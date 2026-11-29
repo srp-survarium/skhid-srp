@@ -150,6 +150,13 @@ pub fn quick_slot(key: ItemKey, holds: impl Fn(QuickSlot) -> Option<QuickItem>) 
     (0..6).filter_map(QuickSlot::parse).find(|&slot| holds(slot).is_some_and(|item| key.target().holds(item)))
 }
 
+/// The quick slot the grenade key throws from: the first of the six holding
+/// a grenade of a key's type (the RGD-5, the RDG-M).
+pub fn grenade_slot(holds: impl Fn(QuickSlot) -> Option<QuickItem>) -> Option<QuickSlot> {
+    let grenade = |item| [ItemKey::Rgd5, ItemKey::RdgM].iter().any(|key| key.target().holds(item));
+    (0..6).filter_map(QuickSlot::parse).find(|&slot| holds(slot).is_some_and(grenade))
+}
+
 /// The quick-use bits the keys of `pressed` make: each its item's first quick
 /// slot's (`holds`: what a quick slot holds), none for an item no quick slot
 /// of the six holds.

@@ -9,9 +9,10 @@ package survarium.controls
    // A key's hold charging (exe patch 258, docs/notes/quick-slots.md "Tap and hold"): while a key
    // with a hold binding is down the exe tells the hud how much of the hold time has gone
    // (root.srp_hold_charge(place, permille): 1..999 charging, 1000 the hold fired, 0 none), and this
-   // draws it in the hud's blue, from 30 % to full strength: on a quick slot (the key's own, `cell`:
-   // its frame, inside the cell, and a bar filling along its top) or round the crosshair (no cell: a
-   // ring filling clockwise from the top). A fired hold flashes once, light blue, over FLASH_FRAMES
+   // draws it in the hud's blue, from 30 % to full strength: on the quick cell of what the hold will
+   // fire (`cell`: its frame, inside the cell, and a bar filling along its top; never the cell of the
+   // key's own action) or round the crosshair (a hold with no cell: a ring filling clockwise from the
+   // top). A fired hold flashes once, light blue, over FLASH_FRAMES
    // frames and is gone; a press that ends without one is just gone. The exe has the time and the
    // key: nothing here counts either. One is drawn at most.
    public class HoldCharge extends Shape

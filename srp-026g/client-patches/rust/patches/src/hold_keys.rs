@@ -43,6 +43,7 @@ use core::num::NonZeroU8;
 use artefact_carry::carry::QuickSlot;
 
 use crate::item_hotkeys::{self, ItemKey};
+use crate::quick_keys;
 use crate::key_bindings::{parse_decimal, parse_pair};
 use crate::vostok::clock::RealTime;
 use crate::vostok::language::ConsoleString;
@@ -373,9 +374,8 @@ pub enum Machine {
     /// Up, as far as the handler knows.
     Idle,
     /// Down since `since`, last heard of in the frame `seen`; neither its tap
-    /// nor its hold fired yet. `tap` is its own action as the binder last
-    /// answered (what the hud shows the press on).
-    Pressed { since: RealTime, seen: Frame, tap: Tap },
+    /// nor its hold fired yet.
+    Pressed { since: RealTime, seen: Frame },
     /// The hold fired and is held; the key last heard of in the frame `seen`.
     Holding { seen: Frame },
     /// Released as a tap in the frame `at`: the tap's down went into that
@@ -387,11 +387,11 @@ pub enum Machine {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     /// It went down.
-    Down { tap: Tap, now: RealTime, frame: Frame },
+    Down { now: RealTime, frame: Frame },
     /// It is down this frame (the keyboard's held tick, every frame for every
     /// key down: keyboard::process 0x3B9B99).
-    Held { tap: Tap, now: RealTime, frame: Frame },
-    /// It went up.
+    Held { now: RealTime, frame: Frame },
+    /// It went up; `tap`: its own action as the binder answers now.
     Up { tap: Tap, frame: Frame },
     /// The frame's keys are all handed out. A key down that was not heard of
     /// in it is gone without an up: the focus lost, the menu, the chat or the
@@ -422,17 +422,18 @@ impl Machine {
 
             // a press begins: a down, or a held tick with no down before it (held from
             // before the handler got its keys back: the press counts from now)
-            (Idle | Pressed { .. } | Holding { .. }, Event::Down { tap, now, frame })
-            | (Idle, Event::Held { tap, now, frame }) => (Pressed { since: now, seen: frame, tap }, Emit::Nothing),
-            (Tapped { tap: last, .. }, Event::Down { tap, now, frame } | Event::Held { tap, now, frame }) => {
-                (Pressed { since: now, seen: frame, tap }, Emit::TapUp(last))
+            (Idle | Pressed { .. } | Holding { .. }, Event::Down { now, frame }) | (Idle, Event::Held { now, frame }) => {
+                (Pressed { since: now, seen: frame }, Emit::Nothing)
+            }
+            (Tapped { tap: last, .. }, Event::Down { now, frame } | Event::Held { now, frame }) => {
+                (Pressed { since: now, seen: frame }, Emit::TapUp(last))
             }
 
-            (Pressed { since, .. }, Event::Held { tap, now, frame }) => {
+            (Pressed { since, .. }, Event::Held { now, frame }) => {
                 if now.since(since) >= time.ms() {
                     (Holding { seen: frame }, Emit::HoldDown)
                 } else {
-                    (Pressed { since, seen: frame, tap }, Emit::Nothing)
+                    (Pressed { since, seen: frame }, Emit::Nothing)
                 }
             }
             (Holding { .. }, Event::Held { frame, .. }) => (Holding { seen: frame }, Emit::HoldHeld),
@@ -454,12 +455,15 @@ impl Machine {
     }
 }
 
-/// Where the hud shows a press charging.
+/// Where the hud shows a hold charging: on what the hold will fire, never on
+/// the key's own action's cell (the owner, 2026-11-29: G his medkit's key and
+/// the grenade's hold, "the medkit was filling in with the animation, not
+/// the grenade").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
-    /// On the quick slot the key's tap uses.
+    /// On the hud's quick cell the hold's action will use.
     Slot(QuickSlot),
-    /// At the crosshair: the tap uses no quick slot.
+    /// At the crosshair: the hold's action has no quick cell.
     Crosshair,
 }
 
@@ -556,12 +560,13 @@ impl HoldKeys {
         self.wait = Wait::None;
     }
 
-    /// The press the hud shows charging: the one begun last.
-    fn charging(&self, now: RealTime) -> Option<(Tap, u32)> {
-        self.machines
-            .iter()
-            .filter_map(|machine| match *machine {
-                Machine::Pressed { since, tap, .. } => Some((tap, now.since(since))),
+    /// The hold the hud shows charging and how long its key is down: the
+    /// press begun last.
+    fn charging(&self, now: RealTime) -> Option<(Hold, u32)> {
+        Hold::all()
+            .zip(&self.machines)
+            .filter_map(|(hold, machine)| match *machine {
+                Machine::Pressed { since, .. } => Some((hold, now.since(since))),
                 _ => None,
             })
             .min_by_key(|&(_, held_ms)| held_ms)
@@ -645,16 +650,25 @@ fn save(thread: &Thread, holds: &Holds) {
     save_user_config(thread);
 }
 
-/// The quick slot a tap uses, or the crosshair: where the hud shows its key's press.
-fn place(tap: Tap, handler: &InputHandler<'_>) -> Place {
-    let slot = match tap {
-        Tap::Press(Press::Quick(slot)) => Some(slot),
-        Tap::Press(Press::Item(key)) => {
-            handler.local_inventory().and_then(|inventory| item_hotkeys::quick_slot(key, |slot| inventory.quick_item(slot)))
-        }
-        Tap::Press(_) | Tap::None => None,
+/// Where the hud shows `hold` charging: the cell of what it will fire. A
+/// quick use's is its key's own cell (the hud's cell n is quick key n's place,
+/// patch 256); an item key's is the cell of its item's place, the grenade
+/// key's the first grenade's. An action with no cell (spot, a weapon slot,
+/// reload, use; an item the kit has not, a place no quick key has) charges at
+/// the crosshair.
+fn place(hold: Hold, handler: &InputHandler<'_>, thread: &Thread) -> Place {
+    let cell_of = |ordinal: Option<QuickSlot>| ordinal.and_then(|ordinal| quick_keys::cell_of(thread, handler, ordinal));
+    let cell = match hold {
+        Hold::Press(Press::Quick(key)) => Some(key),
+        Hold::Press(Press::Item(key)) => cell_of(
+            handler.local_inventory().and_then(|inventory| item_hotkeys::quick_slot(key, |slot| inventory.quick_item(slot))),
+        ),
+        Hold::Press(Press::Grenade) => cell_of(
+            handler.local_inventory().and_then(|inventory| item_hotkeys::grenade_slot(|slot| inventory.quick_item(slot))),
+        ),
+        Hold::Press(Press::Spot | Press::Weapon1 | Press::Weapon2 | Press::Reload) | Hold::Use => None,
     };
-    slot.map_or(Place::Crosshair, Place::Slot)
+    cell.map_or(Place::Crosshair, Place::Slot)
 }
 
 fn tell_hud(handler: &InputHandler<'_>, charge: Charge) {
@@ -689,27 +703,22 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<HoldKeysOnKeyExit> {
         let hold = keys.holds.hold_of(key)?;
         let (now, frame) = (RealTime::now(thread), keys.frame);
         let event = match kind {
-            KeyboardAction::Down => Event::Down { tap, now, frame },
-            KeyboardAction::Hold => Event::Held { tap, now, frame },
+            KeyboardAction::Down => Event::Down { now, frame },
+            KeyboardAction::Hold => Event::Held { now, frame },
             KeyboardAction::Up => Event::Up { tap, frame },
         };
-        let shown = match keys.machines[hold.index()] {
-            Machine::Pressed { tap, .. } => Some(tap),
-            _ => None,
-        };
         let emit = keys.step(hold, event);
-        // a hold fired: the hud's fill ends in its flash, where the press was shown
-        let fired = (emit == Emit::HoldDown).then_some(shown).flatten();
-        if fired.is_some() {
+        // a hold fired: the hud's fill ends in its flash
+        if emit == Emit::HoldDown {
             keys.shown = Charge::None;
         }
-        Some((hold, emit, fired))
+        Some((hold, emit))
     });
-    let Some((hold, emit, fired)) = stepped else { return Flow::Continue };
+    let Some((hold, emit)) = stepped else { return Flow::Continue };
     let handler = press.handler();
     push(handler, hold, emit);
-    if let Some(tap) = fired {
-        tell_hud(handler, Charge::Fired { place: place(tap, handler) });
+    if emit == Emit::HoldDown {
+        tell_hud(handler, Charge::Fired { place: place(hold, handler, thread) });
     }
     Flow::Exit(HoldKeysOnKeyExit::Taken)
 }
@@ -734,7 +743,8 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         push(&mut handler, hold, emit);
     }
     let time = KEYS.with(thread, |keys| keys.time);
-    let charge = charging.map_or(Charge::None, |(tap, held_ms)| Charge::filling(place(tap, &handler), held_ms, time));
+    let charge =
+        charging.map_or(Charge::None, |(hold, held_ms)| Charge::filling(place(hold, &handler, thread), held_ms, time));
     let changed = KEYS.with(thread, |keys| core::mem::replace(&mut keys.shown, charge) != charge);
     if changed {
         tell_hud(&handler, charge);
@@ -916,10 +926,10 @@ mod tests {
     }
 
     fn down(now: RealTime, frame: Frame) -> Event {
-        Event::Down { tap: TAP, now, frame }
+        Event::Down { now, frame }
     }
     fn held(now: RealTime, frame: Frame) -> Event {
-        Event::Held { tap: TAP, now, frame }
+        Event::Held { now, frame }
     }
     fn up(_: RealTime, frame: Frame) -> Event {
         Event::Up { tap: TAP, frame }
@@ -949,8 +959,8 @@ mod tests {
 
     #[test]
     fn the_time_is_the_hold_times_and_a_release_at_it_is_a_tap() {
-        let pressed = Machine::Pressed { since: at(1000), seen: F, tap: TAP };
-        let tick = |ms| pressed.step(Event::Held { tap: TAP, now: at(ms), frame: F }, HoldTime::DEFAULT).1;
+        let pressed = Machine::Pressed { since: at(1000), seen: F };
+        let tick = |ms| pressed.step(Event::Held { now: at(ms), frame: F }, HoldTime::DEFAULT).1;
         assert_eq!(tick(1000 + HOLD_TIME_MS - 1), Emit::Nothing);
         assert_eq!(tick(1000 + HOLD_TIME_MS), Emit::HoldDown);
         // no held tick saw the time: the up is a tap, however late it comes (a long frame)
@@ -959,12 +969,12 @@ mod tests {
             (Machine::Tapped { tap: QUICK_1, at: F }, Emit::TapDown(QUICK_1))
         );
         // the clock's wrap is no hold
-        let late = Machine::Pressed { since: at(u32::MAX - 10), seen: F, tap: TAP };
-        assert_eq!(late.step(Event::Held { tap: TAP, now: at(20), frame: F }, HoldTime::DEFAULT).1, Emit::Nothing);
-        assert_eq!(late.step(Event::Held { tap: TAP, now: at(HOLD_TIME_MS), frame: F }, HoldTime::DEFAULT).1, Emit::HoldDown);
+        let late = Machine::Pressed { since: at(u32::MAX - 10), seen: F };
+        assert_eq!(late.step(Event::Held { now: at(20), frame: F }, HoldTime::DEFAULT).1, Emit::Nothing);
+        assert_eq!(late.step(Event::Held { now: at(HOLD_TIME_MS), frame: F }, HoldTime::DEFAULT).1, Emit::HoldDown);
         // the player's own time: the same press fires at it
         let long = HoldTime::of_ms(1000).unwrap();
-        let tick = |ms| pressed.step(Event::Held { tap: TAP, now: at(ms), frame: F }, long).1;
+        let tick = |ms| pressed.step(Event::Held { now: at(ms), frame: F }, long).1;
         assert_eq!(tick(1000 + HOLD_TIME_MS), Emit::Nothing);
         assert_eq!(tick(1999), Emit::Nothing);
         assert_eq!(tick(2000), Emit::HoldDown);
@@ -1005,13 +1015,13 @@ mod tests {
     fn every_state_takes_every_event() {
         let states = [
             Machine::Idle,
-            Machine::Pressed { since: at(0), seen: F, tap: TAP },
+            Machine::Pressed { since: at(0), seen: F },
             Machine::Holding { seen: F },
             Machine::Tapped { tap: QUICK_1, at: F },
         ];
         let events = [
-            Event::Down { tap: TAP, now: at(5), frame: F },
-            Event::Held { tap: Tap::None, now: at(5), frame: F },
+            Event::Down { now: at(5), frame: F },
+            Event::Held { now: at(5), frame: F },
             Event::Up { tap: TAP, frame: F },
             Event::FrameEnd { frame: F },
             Event::FrameEnd { frame: F.next() },
@@ -1130,7 +1140,7 @@ mod tests {
         keys.bind(onyx, key(4));
         assert_eq!(keys.machines[quick_2.index()], Machine::Idle);
         assert_eq!(keys.wait, Wait::None);
-        keys.machines[onyx.index()] = Machine::Pressed { since: at(0), seen: F, tap: TAP };
+        keys.machines[onyx.index()] = Machine::Pressed { since: at(0), seen: F };
         keys.unbind(onyx);
         assert_eq!(keys.machines[onyx.index()], Machine::Idle);
         assert_eq!(keys.holds, Holds::NONE);
@@ -1148,9 +1158,9 @@ mod tests {
         assert_eq!(Charge::Fired { place: slot }.arguments(), [2, 1000]);
         // the press begun last is the one shown
         let mut keys = HoldKeys::NEW;
-        keys.machines[0] = Machine::Pressed { since: at(100), seen: F, tap: TAP };
-        keys.machines[3] = Machine::Pressed { since: at(250), seen: F, tap: Tap::None };
+        keys.machines[0] = Machine::Pressed { since: at(100), seen: F };
+        keys.machines[3] = Machine::Pressed { since: at(250), seen: F };
         keys.machines[5] = Machine::Holding { seen: F };
-        assert_eq!(keys.charging(at(300)), Some((Tap::None, 50)));
+        assert_eq!(keys.charging(at(300)), Some((Hold::at(3).unwrap(), 50)));
     }
 }

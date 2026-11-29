@@ -49,8 +49,9 @@ runs:
   - the Settings' slider (srp_hold_time: root.srp_slider_option with its label, the saved hundredths
     of a second, 20 to 100 and the default 40; a position set and saved, a text that is no position
     refused) and, at 0.2 s, the hold of 3 two frames in;
-  - the hud told root.srp_hold_charge(place, permille): the tap's quick slot (the crosshair, 6, for
-    a tap with none) from the press, its fill by the time, 1000 when the hold fires, 0 when a press
+  - the hud told root.srp_hold_charge(place, permille): the cell of what the hold fires, never the
+    tap's (a quick use's own cell; the crosshair, 6, for
+    a hold with none: spot, reload, use) from the press, its fill by the time, 1000 when the hold fires, 0 when a press
     ends without one; nothing for a key with no hold.
 """
 import struct
@@ -429,9 +430,9 @@ def main():
     masks, told, kept = played([[down(k3)], [], [up(k3)], [], []])
     stock_masks, _, _ = played([[down(k3)], [up(k3)], []], run=stock)
     report(kept and masks == [0, 0, BIT[QUICK_1], BIT[QUICK_1], 0] and masks[2:] == stock_masks
-           and told == [[(0, 1)], [(0, 40)], [(CROSSHAIR, 0)], [], []],
+           and told == [[(3, 1)], [(3, 40)], [(CROSSHAIR, 0)], [], []],
            f"a tap of 3 (32 ms): nothing while down, quick_use_1's bit in the release's frame and the next, as the "
-           f"original's shortest press of 3 ({[hex(m) for m in masks]}); the hud: slot 1 from the press, its fill, "
+           f"original's shortest press of 3 ({[hex(m) for m in masks]}); the hud: the hold's cell (quick_use_4's, 4) from the press, its fill, "
            f"then none ({told})")
     masks, _, kept = played([[down(k3), up(k3)], [], []])
     report(kept and masks == [BIT[QUICK_1], BIT[QUICK_1], 0], "3 down and up within one frame: the same two frames")
@@ -440,7 +441,7 @@ def main():
     masks, told, kept = played(script, ms=100)
     stock_masks, _, _ = played([[], [], [], [], [down(k6)], [], [up(k6)], []], ms=100, run=stock)
     report(kept and masks == [0, 0, 0, 0] + [BIT[QUICK_4]] * 3 + [0] and masks == stock_masks
-           and told == [[(0, 1)], [(0, 250)], [(0, 500)], [(0, 750)], [(0, 1000)], [], [], []],
+           and told == [[(3, 1)], [(3, 250)], [(3, 500)], [(3, 750)], [(3, 1000)], [], [], []],
            f"a hold of 3: nothing before the held tick at {HOLD_TIME} ms, then quick_use_4's bit to the release's "
            f"frame, as the original's 6 pressed at that frame; never quick_use_1's ({[hex(m) for m in masks]}); the "
            f"hud: the fill, then 1000 ({told})")
@@ -468,15 +469,16 @@ def main():
            f"key's own events; never the grenade's; the hud's fill at the crosshair ({rings})")
     # F5: a hold and no action of its own
     masks, told, kept = played([[down(f5)], [up(f5)], [], [down(f5)], [], [], [], [], [up(f5)], []], ms=100)
-    report(kept and masks == [0] * 7 + [BIT[QUICK_2]] * 2 + [0] and told[0] == [(CROSSHAIR, 1)],
+    report(kept and masks == [0] * 7 + [BIT[QUICK_2]] * 2 + [0] and told[0] == [(1, 1)],
            "F5 (hold quick_use_2, no action of its own): nothing at a tap, quick_use_2's bit at the time")
     # F6: tap use_medkit (an item key: the Medikit's quick slot, the second), hold reload
     masks, told, kept = played([[down(f6)], [up(f6)], [], []])
-    report(kept and masks == [0, BIT[QUICK_2], BIT[QUICK_2], 0] and told[0] == [(1, 1)],
-           "a tap of F6 (use_medkit): the quick bit of the Medikit's slot, the hud's fill on that slot (2)")
+    report(kept and masks == [0, BIT[QUICK_2], BIT[QUICK_2], 0] and told[0] == [(CROSSHAIR, 1)],
+           "a tap of F6 (use_medkit, hold reload): the quick bit of the Medikit's slot; the hud's fill at the "
+           "crosshair (reload has no cell), nothing on the Medikit's")
     # the focus lost while 3 is down
     masks, told, kept = played([[down(k3)], [], "lost", [], [], [], [], []], ms=100)
-    report(kept and masks == [0] * 8 and told[:3] == [[(0, 1)], [(0, 250)], [(CROSSHAIR, 0)]] and not any(told[3:]),
+    report(kept and masks == [0] * 8 and told[:3] == [[(3, 1)], [(3, 250)], [(CROSSHAIR, 0)]] and not any(told[3:]),
            "the focus lost 200 ms into a press of 3 (the states cleared, no up): no bit then or after, past the "
            "time too; the hud's fill gone that frame")
     masks, _, kept = played([[down(k3)], [], [], [], [], [], "lost", [], []], ms=100)
@@ -510,7 +512,7 @@ def main():
     script = [[down(k3)], [], [], [], [], [], [up(k3)], []]
     masks, told_hud, kept = played(script, ms=100)
     report(kept and masks == [0, 0] + [BIT[QUICK_4]] * 5 + [0]
-           and told_hud[:3] == [[(0, 1)], [(0, 500)], [(0, 1000)]],
+           and told_hud[:3] == [[(3, 1)], [(3, 500)], [(3, 1000)]],
            f"the hold time 0.2 s: 3's hold fires at the held tick at 200 ms, the hud's fill by that time "
            f"({[hex(m) for m in masks]}, {told_hud[:3]})")
     ours.slider("40")
