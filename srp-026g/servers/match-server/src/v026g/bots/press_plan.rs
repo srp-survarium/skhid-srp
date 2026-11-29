@@ -65,6 +65,12 @@ pub(super) enum Ask {
 /// (`jump::Kind::Slow(k)`, k up to 5, `mapdata/controller/jump.rs` `run_up_slow`).
 pub(super) const REST_STEPS_MAX: u32 = 5;
 
+/// [Slow(5)] The steps a stored press's rest plan flies past [`REST_STEPS_MAX`]: one, the late neighbour of a stored walk-up of
+/// [`REST_STEPS_MAX`] steps (`jump::Kind::Slow(5)`, the builder's longest slow press). Vector Laboratory (23.0, 22.0, -17.0), the
+/// 4 `Slow(5)` links of the 1.08 m step on the exe (rig_real_v3, from the stored rest along the press's grid way, let go at the
+/// landing; exe = port on every step): steps 4 and 5 land and stay on all 4, step 6 on 3 of them.
+pub(super) const STORED_EXTRA_STEPS: u32 = 1;
+
 /// [press forecast] The fewest landing ticks (or steps from rest) in a row a press is chosen from: the pressed one and one either
 /// side (a press one input early or late lands too, design §2.5 rule 2). A run of one or two is a knife edge: the reckoning's error
 /// (0.3 m at its 90th percentile, `body::RECKONING_M`) tips it, and the old stand-in's suite showed it (13 of 18 falls after a
@@ -236,9 +242,16 @@ impl Plan {
     /// `steps - 1` to `steps + 1`, and for the standing press (no input before it: the press one input early is itself) steps 0
     /// and 1. Anything else is no press: the forecast's veto, the try spent ([`Choice::NoLanding`]). A walk-up of the plan's last
     /// step has no late neighbour flown: never pressed. A plan of an ask that is not a rest's is as it was.
+    ///
+    /// [Slow(5)] A stored walk-up of the plan's last step gets its late neighbour: the plan is extended to step `steps + 1` where
+    /// the chain holds it ([`STORED_EXTRA_STEPS`]; the motor chains one more step for it, `motor::CastLink::rest_ticks`).
     pub(super) fn stored(mut self, steps: u32) -> Self {
         if self.ask == Ask::Rest {
             self.stored = Some(steps);
+            let last = self.first + self.outcomes.len() as u32 - 1;
+            if steps + 1 > last && ((steps + 1) as usize) < self.chain.len() {
+                self.outcomes.resize((steps + 2 - self.first) as usize, None);
+            }
         }
         self
     }
@@ -503,7 +516,15 @@ mod tests {
         assert!(matches!(run(plan.clone().stored(2), |j| j >= 3).0, Choice::NoLanding { .. }), "other steps land: not this press");
         assert_eq!(run(plan.clone().stored(0), |j| j <= 1).0, Choice::Press { j: 0, run: 2 });
         assert!(matches!(run(plan.clone().stored(0), |j| j == 0).0, Choice::NoLanding { .. }), "the standing press alone: vetoed");
-        assert!(matches!(run(plan.clone().stored(REST_STEPS_MAX), |_| true).0, Choice::NoLanding { .. }), "no late neighbour flown");
+        assert_eq!(run(plan.clone().stored(REST_STEPS_MAX), |_| true).0, Choice::Press { j: REST_STEPS_MAX, run: 3 }, "the late neighbour flown");
+        let six = Plan::new(100, Ask::Rest, vec![body(9.9); 6], before).unwrap();
+        assert!(matches!(run(six.stored(REST_STEPS_MAX), |_| true).0, Choice::NoLanding { .. }), "no chain step for the late neighbour");
+        assert!(
+            matches!(run(plan.clone().stored(REST_STEPS_MAX), |j| j <= REST_STEPS_MAX).0, Choice::NoLanding { .. }),
+            "the late neighbour misses: vetoed"
+        );
+        let general = Plan::new(100, Ask::Rest, vec![body(9.9); 8], before).unwrap();
+        assert_eq!(general.text(), "t0-5 ......", "a plan of no stored press keeps its steps, however long the chain");
         assert!(matches!(run(plan, |j| j <= 1).0, Choice::NoLanding { .. }), "no standing press without the stored press");
     }
 
