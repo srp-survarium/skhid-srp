@@ -391,3 +391,12 @@ engine_get_keyboard_layout_list	-	-	unsigned int engine_get_keyboard_layout_list
 engine_get_dynamic_time_zone_information	-	-	unsigned int engine_get_dynamic_time_zone_information(void *information)	dynamic
 engine_rtl_get_version	-	-	unsigned int engine_rtl_get_version(void *information)	dynamic
 engine_load_library_ex_w	-	-	void *engine_load_library_ex_w(const unsigned short *name, void *file, unsigned int flags)	dynamic
+engine_tree_insert	0x039e30	ECX:tree ESP+4:object ESP+8:transform	void engine_tree_insert(struct loose_oct_tree *tree, struct tree_object *object, const float *transform)	thiscall	tree: OctTree, object: TreeObject, transform: TreeTransform ->
+engine_tree_erase	0x03a1b0	ECX:tree ESP+4:object	void engine_tree_erase(struct loose_oct_tree *tree, struct tree_object *object)	thiscall	tree: OctTree, object: TreeObject ->
+engine_tree_move	0x03a1c0	ECX:tree ESP+4:object ESP+8:transform	void engine_tree_move(struct loose_oct_tree *tree, struct tree_object *object, const float *transform)	thiscall	tree: OctTree, object: TreeObject, transform: TreeTransform ->
+engine_tree_cuboid_objects	0x03a360	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:results	unsigned char engine_tree_cuboid_objects(struct loose_oct_tree *tree, unsigned int mask, struct cuboid *cuboid, struct tree_results *results)	thiscall	tree: OctTree, mask: u32, cuboid: TreeCuboid, results: TreeResults -> bool
+engine_tree_cuboid_callback	0x03a400	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:callback	unsigned char engine_tree_cuboid_callback(struct loose_oct_tree *tree, unsigned int mask, struct cuboid *cuboid, struct tree_callback *callback)	thiscall	tree: OctTree, mask: u32, cuboid: TreeCuboid, callback: TreeCallback -> bool
+engine_tree_unmove_all	0x0396c0	ECX:tree	void engine_tree_unmove_all(struct loose_oct_tree *tree)	thiscall	tree: OctTree ->
+engine_tree_destroy	0x039420	ECX:tree ESP+4:flags	unsigned int engine_tree_destroy(struct loose_oct_tree *tree, unsigned int flags)	thiscall	tree: OctTree, flags: u32 -> u32
+engine_tree_results_push	0x03c4e0	ESI:vector ESP+4:value	void engine_tree_results_push(struct tree_results *vector, const unsigned int *value)	thunk	
+engine_tree_callback_call	0x10e2a0	EAX:function ESP+4:object	void engine_tree_callback_call(struct tree_callback *function, struct tree_object *object)	thunk	

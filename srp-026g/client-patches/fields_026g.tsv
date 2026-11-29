@@ -2026,3 +2026,24 @@ vostok::render::renderer_context	eye	0x54A4	f32	the eye the frame draws from, 3 
 vostok::render::stage_forward	mode	0x94	u32	the constructor's argument: 0 the opaque forward stage (slot 15, emission), 1 the sky's (slot 13) (stage_forward::execute 0x1AB957, 0x1ABAFB, 0x1ABBE9)
 vostok::render::forward_execute_frame	models_begin	-0x2318	u32	stage_forward::execute's forward models of the frame, the first (a local array at ebp-230Ch, filled from scene view +C4B8h..+C4BCh at 0x1AB9F3 and sorted by distance at 0x1ABAF6); begin and end are equal for none (0x1ABB48)
 vostok::render::forward_execute_frame	models_end	-0x2314	u32	their end (0x1ABA15)
+vostok::collision::loose_oct_tree	vtable	0x0	u32	its vtable: loose_oct_tree's 0x9DE254 as the constructor (0x393B0) leaves it; patch 228's copy for render::scene's model tree, written as it is stored (0x14F95E)
+vostok::collision::loose_oct_tree_methods	rtti	-4	u32	native complete object locator
+vostok::collision::loose_oct_tree_methods	size	0x44	size	17 methods: insert +0, erase +4, move +8, aabb_query +0Ch/+10h, cuboid_query +14h (a callback), +18h (objects), +1Ch (triangles), ray_query +20h/+24h, unmove_all +34h, the scalar deleting destructor +40h
+vostok::collision::image	loose_oct_tree_methods	0x9DE254	obj<vostok::collision::loose_oct_tree_methods>	loose_oct_tree's vtable including RTTI at -4 (RTTI .?AVloose_oct_tree@collision@vostok@@)
+vostok::collision::image	model_object_vtable	0x9F0E6C	u32	render_collision_object<render_model_instance_impl>'s vtable (RTTI at 0xA40F3C): its cuboid_test (+10h) is 0x301CA0, mov al,1 / ret 4
+vostok::collision::tree_object	vtable	0x0	u32	its vtable (MODEL_OBJECT_VTABLE for a render model's, which render::scene's model tree holds: model +118h, 0x14FE90)
+vostok::collision::tree_object	aabb	0x4	f32	its box: min x, y, z, then max x, y, z (6 f32), written by insert (0x39E52) and move from its update_aabb (vtable +20h)
+vostok::collision::tree_object	kinds	0x28	u32	its type bits: a query takes it when they share one with the query's mask (cuboid_object::query 0x3C923)
+vostok::collision::tree_object	moved	0x2C	u8	m_moved: set when it moves, cleared by unmove_all (unmove_object 0x396B0); select_models' moved-only query keeps those set (0x150220)
+vostok::math::cuboid	planes	0x0	obj<vostok::math::aabb_plane>	its six planes (frustum::frustum 0xEF940 writes them, aabb_plane::normalize 0x1072E0 their bits)
+vostok::math::aabb_plane	normal	0x0	f32	the normal: x, y, z (3 f32)
+vostok::math::aabb_plane	d	0xC	f32	the distance term: a point p is outside when normal . p + d < 0
+vostok::math::aabb_plane	bits	0x10	u32	the corner bits: bits & 7 the far corner's index triple (aabb_plane::test 0x1073C8), bits >> 3 the near one's
+vostok::math::aabb_plane	size	0x14	size	a plane: 14h bytes, the next one after it (test_inexact 0xF2BF3)
+vostok::collision::tree_results	end	0x4	u32	a buffer_vector<object const*>'s end (begin +0, capacity end +8; push_back 0x3C4E0)
+vostok::collision::tree_callback	manager	0x0	u32	a boost::function<void (object const&)>'s manager word (0: empty); called by 0x10E2A0
+vostok::collision::image	corner_indices	0x9CC880	obj<vostok::math::corner_indices>	aabb_plane's 8 index triples of the far corner by a plane's bits & 7 (aabb_plane::test 0x1073C8)
+vostok::math::corner_indices	x	0x0	u32	the far corner's x: the index of a box's float (min xyz 0..2, max xyz 3..5) the normal's x multiplies
+vostok::math::corner_indices	y	0x4	u32	its y's index
+vostok::math::corner_indices	z	0x8	u32	its z's index
+vostok::math::corner_indices	size	0xC	size	a triple: 0Ch bytes

@@ -229,3 +229,10 @@ vtable	slot	va	class	base	basis
 0x00a0b8a4	0x40	0x00319a10	survarium::damage_zone	survarium::collision_sensor	observed: its erase of lost objects (damage_zone_core's)
 0x00a0b8a4	0x44	0x00319780	survarium::damage_zone	survarium::collision_sensor	observed: its on_objects_left (damage_zone_core's)
 0x009ffedc	0x4	0x0028c2c0	survarium::lobby_menu	survarium::flash_external_handler	observed: the lobby menu's flash_external_handler at +F0h (RTTI 0xA476C4, its base at 0xF0 in the menu's hierarchy 0xA47700); GFx's ExternalInterface handler calls slot 4 (0x2AF966)
+0x009de254	0x0	0x00039e30	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: render::scene's add (0x14FE97) calls +0
+0x009de254	0x4	0x0003a1b0	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: render::scene's remove (0x15019A) and move (0x3A2A5) call +4
+0x009de254	0x8	0x0003a1c0	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: render::scene's update (0x14FEFA) calls +8
+0x009de254	0x14	0x0003a400	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: select_models' moved-only query (0x150638)
+0x009de254	0x18	0x0003a360	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: select_models' query (0x150673)
+0x009de254	0x34	0x000396c0	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: renderer::render (0x13DE76)
+0x009de254	0x40	0x00039420	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: render::scene's destructor (0x14FB3A, flags 0)

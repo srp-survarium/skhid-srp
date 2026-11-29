@@ -2553,3 +2553,11 @@ va	status	ref_021d	name
 0x0030f4f0	reviewed		survarium::double_barreled_weapon_core_reload_state::get_hands_lexeme [descriptive]
 0x0030fdf0	reviewed	0x001f314e	survarium::pistol_weapon_core_reload_state::weapon_and_hands_expression
 0x00244d40	verified		survarium::weapon::calculate_aim_alignment
+0x00039420	reviewed	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
+0x00039e30	reviewed	0x0002a947	vostok::collision::loose_oct_tree::insert
+0x0003a1b0	reviewed	0x0002ac50	vostok::collision::loose_oct_tree::erase
+0x0003a1c0	reviewed	0x0002ac60	vostok::collision::loose_oct_tree::move
+0x0003a360	reviewed	0x0002adc8	vostok::collision::loose_oct_tree::cuboid_query
+0x0003a400	reviewed	0x0002ae42	vostok::collision::loose_oct_tree::cuboid_query
+0x0003c4e0	reviewed	0x0002c646	vostok::buffer_vector<vostok::collision::object const *>::push_back
+0x0010e2a0	reviewed		boost::function1<void,vostok::collision::object const &>::operator() [descriptive]

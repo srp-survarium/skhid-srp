@@ -6878,3 +6878,26 @@ va	name	location	role	basis
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	ESI	shadow stage receiver	observed
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	ECX	shadow stage receiver	observed
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	EAX	cascade index	observed
+0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	ECX	the tree (its vtable set back to 0x9DE254, its nodes freed from +4)	observed
+0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	entry ESP+4	flags: bit 0 frees the object (render::scene's destructor passes 0, 0x14FB38)	observed
+0x00039e30	vostok::collision::loose_oct_tree::insert	ECX	the tree (vtable slot 0)	observed
+0x00039e30	vostok::collision::loose_oct_tree::insert	entry ESP+4	the object: its box (+4 min, +10h max) from its update_aabb (vtable +20h) of the transform, then linked (insert_impl 0x39D50)	observed
+0x00039e30	vostok::collision::loose_oct_tree::insert	entry ESP+8	the local-to-world transform (float4x4)	observed
+0x0003a1b0	vostok::collision::loose_oct_tree::erase	ECX	the tree (vtable slot 1)	observed
+0x0003a1b0	vostok::collision::loose_oct_tree::erase	entry ESP+4	the object, unlinked (remove_impl<remove_helper> 0x3A600)	observed
+0x0003a1c0	vostok::collision::loose_oct_tree::move	ECX	the tree (vtable slot 2)	observed
+0x0003a1c0	vostok::collision::loose_oct_tree::move	entry ESP+4	the object: its new box from update_aabb, relinked (remove_impl<move_helper> 0x3A690), or erased and inserted again through the vtable (+4, +0) when the box leaves the tree's bounds	observed
+0x0003a1c0	vostok::collision::loose_oct_tree::move	entry ESP+8	the new local-to-world transform	observed
+0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	ECX	the tree (vtable slot 6: objects; +30h not set, nothing)	observed
+0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+4	the type mask (an object is taken when its +28h has a bit of it)	observed
+0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+8	the cuboid: six aabb_plane of 14h bytes (normal, d, corner bits)	observed
+0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+12	the results: a buffer_vector<object const*> {begin, end, capacity end}	observed
+0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	ECX	the tree (vtable slot 5: a callback)	observed
+0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+4	the type mask	observed
+0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+8	the cuboid	observed
+0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	entry ESP+12	the callback: a boost::function<void (object const&)>, called (0x10E2A0) for each object found	observed
+0x000396c0	vostok::collision::loose_oct_tree::unmove_all	ECX	the tree (vtable slot 13): every object's moved byte (+2Ch) set to 0 (for_each_iterate 0x3A890, unmove_object 0x396B0)	observed
+0x0003c4e0	vostok::buffer_vector<vostok::collision::object const *>::push_back	ESI	the vector {begin, end, capacity end}: a full one asserts, then writes past its end	observed
+0x0003c4e0	vostok::buffer_vector<vostok::collision::object const *>::push_back	entry ESP+4	the value's place (an object pointer's)	observed
+0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	EAX	the function (an empty one asserts)	observed
+0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	entry ESP+4	the object	observed

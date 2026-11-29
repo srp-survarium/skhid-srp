@@ -2867,3 +2867,12 @@ va	name	source	ret_cleanup	result
 0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	manual	4	AL 1: a static caster the cascade cache keeps; 0 a dynamic one (model +115h, material kind 8/10h/20h/40h, material +5 in cascade 0)
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	manual	0	AL 1: the cascade was flushed (+80C7Ch) or its scroll offset moved 0.001 or more in an axis
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	manual	0	EAX 1 unless r_csm_intermittent_update skips the cascade this frame
+0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	manual	4	EAX the tree
+0x00039e30	vostok::collision::loose_oct_tree::insert	manual	8	void
+0x0003a1b0	vostok::collision::loose_oct_tree::erase	manual	4	void
+0x0003a1c0	vostok::collision::loose_oct_tree::move	manual	8	void
+0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: the results grew (0 when the tree is empty)
+0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: 0 (cuboid_object::process counts no vector)
+0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	void
+0x0003c4e0	vostok::buffer_vector<vostok::collision::object const *>::push_back	manual	4	void
+0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	manual	4	void
