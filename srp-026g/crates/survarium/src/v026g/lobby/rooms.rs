@@ -527,9 +527,11 @@ pub const CREATE_TEXT: &str = "S1C;";
 /// A private room made in one request (since 2026-11-20; the owner's: "this is still awful
 /// experience for something which should be a single very fast request"): the game's player
 /// search, `4E 06` (Flash `find_players`, which sends the movie's text as it is, 3 bytes or
-/// more, `lobby.md` §2.16.3), whose text is `S1C;<door>;<pool>`. `door` is `P` (players) or `B`
-/// (with bots) and the 4-digit PIN; `pool` the entries chosen, in hex: character `k` the
-/// entries `4k` to `4k + 3`, entry `4k + b` in by bit `b`, [`POOL_BITS`] / 4 characters at most.
+/// more, `lobby.md` §2.16.3), whose text is `S1C;<door>;<pool>`, with bots
+/// `S1C;<door>;<pool>;<size>`. `door` is `P` (players) or `B` (with bots) and the 4-digit PIN;
+/// `pool` the entries chosen, in hex: character `k` the entries `4k` to `4k + 3`, entry `4k + b`
+/// in by bit `b`, [`POOL_BITS`] / 4 characters at most; `size` a team's players and bots
+/// together, one of [`PvbRules::sizes`] (the room refuses any other).
 /// Before it the movie sent the PIN, the pool in bits requests and the create one after
 /// another, each on the game's 500 ms lobby tick (4 to 8 s for 219 entries).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -544,8 +546,8 @@ pub struct RoomCreate {
 pub enum PrivateKind {
     /// Its members alone.
     Players,
-    /// Its members, and bots to 8 a team ([`ROOM_CREATE_BOTS`]).
-    WithBots,
+    /// Its members, and bots to `size` a team.
+    WithBots { size: u8 },
 }
 
 /// Pool entries chosen by their place in the pool offered (the index of [`room_pool`]'s rows),
@@ -591,10 +593,15 @@ impl RoomCreate {
     }
 
     fn parse_fields(rest: &str) -> Option<Self> {
-        let (door, pool) = rest.split_once(';')?;
-        let kind = match door.get(..1)? {
-            "P" => PrivateKind::Players,
-            "B" => PrivateKind::WithBots,
+        let (door, rest) = rest.split_once(';')?;
+        let (kind, pool) = match (door.get(..1)?, rest.split_once(';')) {
+            ("P", None) => (PrivateKind::Players, rest),
+            ("B", Some((pool, size)))
+                if (1..=2).contains(&size.len()) && size.bytes().all(|byte| byte.is_ascii_digit()) =>
+            {
+                let size = size.parse().ok()?;
+                (PrivateKind::WithBots { size }, pool)
+            }
             _ => return None,
         };
         let pin = door.get(1..)?;
@@ -622,9 +629,9 @@ impl RoomCreate {
 
     /// Its text, as the movie writes it (`RoomsWire.createText`).
     pub fn text(&self) -> String {
-        let door = match self.kind {
-            PrivateKind::Players => 'P',
-            PrivateKind::WithBots => 'B',
+        let (door, size) = match self.kind {
+            PrivateKind::Players => ('P', String::new()),
+            PrivateKind::WithBots { size } => ('B', format!(";{size}")),
         };
         let last = (0..POOL_BITS).rev().find(|&index| self.pool.has(index));
         let pool: String = (0..=last.map_or(0, |last| last / 4))
@@ -635,7 +642,7 @@ impl RoomCreate {
                 char::from_digit(nibble, 16).unwrap_or('0')
             })
             .collect();
-        format!("{CREATE_TEXT}{door}{:04};{pool}", self.pin)
+        format!("{CREATE_TEXT}{door}{:04};{pool}{size}", self.pin)
     }
 }
 
@@ -1202,7 +1209,7 @@ fn members_names(key: u32, members: &[ListMember]) -> Vec<String> {
 }
 
 /// `91` as the answer to `3B 00 <ROOM_POOL_BASE + page> <count>`, `place =
-/// that start + i`: `S1;M;<total>;<page>`, then a row an entry of that
+/// that start + i`: `S1;M;<total>;<page>;<bot sizes>;<bot size>`, then a row an entry of that
 /// page, `<index>;<map_id>;<level>;<weather>;<mode>;<extra>;<bots>;<offered>`
 /// (`bots` 1: [`PoolEntry::bots`]). The entries `offered` (1) first, the maps
 /// a private room's pool may hold, which the create window lists: an entry's
@@ -1212,7 +1219,8 @@ fn members_names(key: u32, members: &[ListMember]) -> Vec<String> {
 /// the movie names and draws every card, room and match by this list, and
 /// a card on a map not in it was empty (Military Warehouses, 2026-11-27).
 /// A movie of before reads the first seven fields, and lists the shown ones
-/// in its create window too.
+/// in its create window too. `bot sizes` are the team sizes a room with bots may have
+/// ([`PvbRules::sizes`], `.` between them), `bot size` the one its create window shows first.
 pub fn room_pool(
     offered: &[PoolEntry],
     shown: &[PoolEntry],
@@ -1227,7 +1235,13 @@ pub fn room_pool(
 fn pool_names(offered: &[PoolEntry], shown: &[PoolEntry], page: u8) -> Vec<String> {
     let first = usize::from(page) * POOL_PAGE_ROWS;
     let total = offered.len() + shown.len();
-    let mut names = vec![format!("{ROOMS_VERSION};M;{total};{page}")];
+    let pvb = &rules().pvb;
+    let sizes: Vec<String> = pvb.sizes.iter().map(u8::to_string).collect();
+    let mut names = vec![format!(
+        "{ROOMS_VERSION};M;{total};{page};{};{}",
+        sizes.join("."),
+        pvb.default_size
+    )];
     names.extend(
         offered
             .iter()
@@ -1416,12 +1430,13 @@ mod tests {
             .fold(PoolPick::default(), PoolPick::with);
         let create = RoomCreate {
             pin: 42,
-            kind: PrivateKind::WithBots,
+            kind: PrivateKind::WithBots { size: 10 },
             pool,
         };
         let text = create.text();
         assert!(text.starts_with("S1C;B0042;6b"), "{text}");
-        assert_eq!(text.len(), CREATE_TEXT.len() + 6 + 55);
+        assert!(text.ends_with(";10"), "{text}");
+        assert_eq!(text.len(), CREATE_TEXT.len() + 6 + 55 + 3);
         assert_eq!(RoomCreate::parse(&text), Some(Ok(create)));
         let read = RoomCreate::parse(&text).unwrap().unwrap().pool;
         assert!((0..POOL_BITS).all(|index| read.has(index) == (index < 219 && index % 3 != 0)));
@@ -1455,6 +1470,11 @@ mod tests {
             "S1C;-;1",
             "S1C;P1234;1g",
             "S1C;P1234;1;2",
+            "S1C;B1234;1",
+            "S1C;B1234;1;",
+            "S1C;B1234;1;100",
+            "S1C;B1234;1;+8",
+            "S1C;B1234;1;8;8",
             &too_long,
         ] {
             assert_eq!(RoomCreate::parse(bad), Some(Err(BadCreate)), "{bad}");
@@ -1722,16 +1742,20 @@ mod tests {
             .map(|i| entry(100 + i, 1))
             .collect();
         let shown = [entry(43, 16)];
+        // A room with bots' team sizes, and the one shown first, after the page.
+        let pvb = &rules().pvb;
+        let sizes: Vec<String> = pvb.sizes.iter().map(u8::to_string).collect();
+        let bots = format!("{};{}", sizes.join("."), pvb.default_size);
         let first = pool_names(&offered, &shown, 0);
         assert_eq!(first.len(), 1 + POOL_PAGE_ROWS);
-        assert_eq!(first[0], format!("S1;M;{};0", POOL_PAGE_ROWS + 1));
+        assert_eq!(first[0], format!("S1;M;{};0;{bots}", POOL_PAGE_ROWS + 1));
         assert_eq!(first[1], "0;100;1;1;8;0;1;1");
         assert_eq!(first[POOL_PAGE_ROWS], "29;129;1;1;8;0;0;1");
         assert_eq!(
             pool_names(&offered, &shown, 1),
-            [format!("S1;M;{};1", POOL_PAGE_ROWS + 1), "30;43;16;1;8;0;0;0".into()]
+            [format!("S1;M;{};1;{bots}", POOL_PAGE_ROWS + 1), "30;43;16;1;8;0;0;0".into()]
         );
-        assert_eq!(pool_names(&offered, &[], 1), ["S1;M;30;1"]);
+        assert_eq!(pool_names(&offered, &[], 1), [format!("S1;M;30;1;{bots}")]);
         assert!(room_pool(&offered, &shown, 1).is_ok());
     }
 

@@ -4249,7 +4249,9 @@ fn the_history_is_written_at_the_next_save() {
     store.flush();
     assert!(history_of(&results).is_empty());
     let history = store.history().unwrap();
-    let matches = history.player_matches(10, None, 10).unwrap();
+    let matches = history
+        .player_matches(10, crate::v026g::persist::history::MatchesPage::newest(10))
+        .unwrap();
     assert_eq!(matches.len(), 1);
     assert_eq!(matches[0].line.kills, 3);
     assert_eq!(matches[0].kits.len(), 1);
