@@ -3,6 +3,35 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-29 — tap and hold key bindings (patch 258)
+
+On `feat/tap-hold-binds` (stacked on `feat/quick-slot-keys`), a key's hold is a second binding:
+`rust/patches/src/hold_keys.rs` with three new lohook sites (`hold_keys.key` 0x23FE37,
+`hold_keys.frame` 0x241170, `options.key` 0x2015E3), two engine rows (`engine_action_push`
+0x242580, `engine_dependent_actions` 0x240170) and the Bindings window's and the hud's movies. See
+[quick slots](notes/quick-slots.md), "Tap and hold", and `notes/client_patch.md` 3.120. This
+addition does not move a migration gate.
+
+- Implemented: the key machine, the hold table in user.cfg, the window's calls, the hud's charge.
+  `tools/test-build 75 <folder> exe` built the exe; `tools/checks/movie.sh` built `main_menu` and
+  `hud`.
+- Tested: `cargo test -p patches hold_keys` passed 13 tests on an earlier state of the module
+  (before the press index, the charge's 32-bit arithmetic and the table's tap field changed). By the
+  owner's word (2026-11-29, checks at the release) nothing was run after that: no Clippy, no
+  `tools/check`, no Unicorn, no Ruffle. `check_hold_keys_026g.py` (the `hold-keys` row) is written
+  and has never run; `check_hud_options_026g.py`'s expected `root.srp_keys` and console variables
+  were edited for the new lines and `srp_hold_binds`, unrun too.
+- Added the same day: the hold time is each player's (`HoldTime`, the Settings' "Key hold time"
+  slider, `srp_hold_time` in user.cfg, 0.2 to 1.0 s in steps of 0.05 s); `HOLD_TIME_MS` is its
+  default. The exe and `main_menu` built again. The unit tests and both Unicorn checks were edited
+  for it and neither compiled nor run.
+- Played: the owner tests the first build (before the slider) locally; no result recorded here.
+  Released: no.
+- Handoff for the release: run `patches-crate`, `hold-keys`, `hud-options`, `item-hotkeys`,
+  `localization`, `keys-window`, `quick-slot-activity-hud` and `selftest`; a first failure of
+  `hold-keys` may be the check's own harness. In a game: a hold set in the Bindings window, a tap
+  and a hold of that key, Alt+Tab while it is held, the hud's fill, user.cfg after a restart.
+
 ## 2026-11-27 — local grass and character resource checks
 
 The local integration combines `d39e185bb` (including input summaries from

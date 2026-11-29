@@ -125,6 +125,14 @@ fn keys(thread: &Thread, holder: &Holder) -> [Option<QuickSlot>; KEYS] {
         .map(|ordinal| ordinal.and_then(|ordinal| QuickSlot::parse(ordinal as u8)))
 }
 
+/// The hud's cell of the walk ordinal `ordinal` for the input's local player: the quick key that
+/// uses it now (the hud's cell n is key n's place). None for a place no key has.
+pub fn cell_of(thread: &Thread, handler: &InputHandler<'_>, ordinal: QuickSlot) -> Option<QuickSlot> {
+    let holder = native::input_holder(handler)?;
+    let key = keys(thread, &holder).iter().position(|&used| used == Some(ordinal))?;
+    QuickSlot::parse(key as u8)
+}
+
 /// The quick-use bits a key mask `pressed` (bits 14..19, key 1 first) makes with `keys`: each
 /// pressed key's place's ordinal; none for a key with no place.
 fn mapped(pressed: ActionMask, keys: &[Option<QuickSlot>; KEYS]) -> ActionMask {

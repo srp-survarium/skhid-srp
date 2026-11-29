@@ -2580,3 +2580,7 @@ va	status	ref_021d	name
 0x002fe7f0	observed		survarium::inventory::quick_slot_to_inventory_slot
 0x0023a200	observed		survarium::game_world_ui::update_quick_slot
 0x0023a380	observed		survarium::game_world_ui::clear_quick_slot
+0x00242580	verified		survarium::player_input_handler::events_push_back
+0x00242640	verified		survarium::player_input_handler::events_find
+0x003b9af0	verified		vostok::input::platform::keyboard::process
+0x003b7bd0	verified		vostok::input::input_world::tick

@@ -708,14 +708,20 @@ def key_bindings(stock, ours, expect):
     table, count = ours.read(0x2013C0), ours.read(0x20140D) & 0xFF
     rows = [f"A\t{ours.read(table + 0x68 * i)}\t{ours.text(ours.read(table + 0x68 * i + 0x10)).decode()}"
             for i in range(count)]
-    answer = "\n".join(keys + rows) + "\n"
+    # patch 258's holds in the same table (key_bindings.rs): the hold rows' three texts (the harness's
+    # dictionary has neither: the keys themselves), then each action a hold may fire, none with a key,
+    # each a press a hold key can have as its own action but use (35h)
+    holds = list(range(0x39, 0x3F)) + list(range(0x4A, 0x5A)) + [0x20, 0x22, 0x1D, 0x1E, 0x27, 0x35]
+    texts = ["T\thold\tst_srp_hold_row", "T\tmove\tst_srp_hold_move", "T\tkey\tst_srp_key_hold"]
+    answer = "\n".join(keys + rows + texts + [f"H\t{action}\t\t{int(action != 0x35)}" for action in holds]) + "\n"
     menu = language.GAME + 0x57F4
     waiting = lambda: (ours.read(menu + 0x3C), ours.read(menu + 0x30))
     invokes, count = ours.callback("srp_keys")
     expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
            and len(rows) == 62,
            f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
-           f"{len(rows)} rows, their keys none yet, one string")
+           f"{len(rows)} rows, their keys none yet, the hold rows' texts and the {len(holds)} holds, none bound, "
+           "one string")
     for argument, state, why in (("4 57", (0, 0), "a key wait running (the menu's +3Ch not 48h)"),
                                  ("4 57", (0x48, 0), "no scene for the menu's cursor movie"),
                                  ("4 1", (0x48, 0x31313131), "Esc's code"),
@@ -756,12 +762,12 @@ def main():
     b_regs, b_sp, b_head = ours.start()
     # patch 81's `srp_lobby`, a later member of the site's chain, registers after these; patch
     # 133's command `where` (order 6), then patch 66's voice variables (order 7), the game volume's and patch 156's
-    # `collision`, then patch 219's five (order 10) last, at the head
+    # `collision`, then patch 219's five (order 10), then patch 258's `srp_hold_binds` and `srp_hold_time` (order 11) last, at the head
     nodes = [node for node in registered(ours, b_head, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}
     expect(a_regs == b_regs and a_sp == b_sp and a_head == head_before
-           and names == ["srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
+           and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
                          "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",

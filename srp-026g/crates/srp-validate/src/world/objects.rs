@@ -1339,6 +1339,24 @@ impl ArtefactBase {
                     (ArtefactState::Disabled { time_left_to_cool }, last)
                 }
             };
+        // In a kit exactly while taken, active or disabled: `on_taken` sets 3
+        // as `set_item` gives it its owner, `end_active` 3 after 4, the tick
+        // 5 for a holder that is down, and `on_removed` 0 as `remove_item`
+        // clears the owner; a spawning or ready one is in its container.
+        // Its tick takes an owned one's holder whatever its state
+        // (0x313267..0x3132F1). Patch 78's ground copy is left as it is read.
+        let held = match state {
+            ArtefactState::Taken { .. } | ArtefactState::Active { .. } | ArtefactState::Disabled { .. } => Some(true),
+            ArtefactState::Free { .. } | ArtefactState::Spawning { .. } | ArtefactState::Ready { .. } => Some(false),
+            ArtefactState::Dropped { .. } => None,
+        };
+        if held.is_some_and(|held| held != owner.is_some()) {
+            return Err(ObjectFault::Value {
+                at,
+                field: "artefact m_state for its owner",
+                value: raw_state,
+            });
+        }
         Ok(Self {
             amount,
             wear,
@@ -1888,8 +1906,8 @@ mod tests {
         held: &[Held::Grenade, Held::Trap],
         map: &MAP,
     };
-    /// An artefact owned by place 2's kit 0, in slot 14, spawning (state 1).
-    const OWNED: [u8; 6] = [1, 0, 2, 0, 14, 1];
+    /// An artefact owned by place 2's kit 0, in slot 14, taken (state 3).
+    const OWNED: [u8; 6] = [1, 0, 2, 0, 14, 3];
     /// A container used by place 1, holding artefact 1.
     const USED: [u8; 7] = [1, 1, 1, 0, 0, 0, 0];
 
@@ -1915,7 +1933,7 @@ mod tests {
         bytes.extend([0, 0xFF, 0, 0, 0, 0]);
         // Its artefacts: one owned, one free (state 0).
         bytes.extend(OWNED);
-        bytes.extend([0; 9]);
+        bytes.extend([0; 8]);
         bytes.extend([1, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         bytes
     }
@@ -2007,9 +2025,8 @@ mod tests {
         );
         assert_eq!(
             own[0].state(),
-            ArtefactState::Spawning {
-                container_id: 0,
-                time_left_to_spawn: 0
+            ArtefactState::Taken {
+                time_left_to_cool: 0
             }
         );
         assert_eq!(own[1].owner(), None);
@@ -2119,11 +2136,11 @@ mod tests {
 
     #[test]
     fn an_active_artefact_reads_what_its_core_saves() {
-        // The anomaly's artefacts active (state 4): the onyx's u32 and f32,
-        // the spring's u32, after the base's two u32 and Cascade's places
-        // between them (places 0 and 19 for the onyx).
+        // The anomaly's artefacts active (state 4) in place 2's kit 0: the
+        // onyx's u32 and f32, the spring's u32, after the base's two u32 and
+        // Cascade's places between them (places 0 and 19 for the onyx).
         let active = |own: usize| {
-            let mut bytes = std::vec![1, 0, 0xFF, 4];
+            let mut bytes = std::vec![1, 0, 2, 0, if own == 8 { 14 } else { 15 }, 4];
             bytes.extend([0; 4]);
             bytes.extend(if own == 8 { (1u32 | 1 << 19).to_le_bytes() } else { [0; 4] });
             bytes.extend([0; 4]);
@@ -2131,7 +2148,7 @@ mod tests {
             bytes
         };
         let mut bytes = good();
-        let artefacts = bytes.len() - OWNED.len() - 9 - 12;
+        let artefacts = bytes.len() - OWNED.len() - 8 - 12;
         bytes.truncate(artefacts);
         bytes.extend(active(8));
         bytes.extend(active(4));
@@ -2168,7 +2185,7 @@ mod tests {
         for (count, encoded) in [(0, std::vec![4]), (5, std::vec![44]), (31, std::vec![252]),
                                  (32, std::vec![255, 32, 0, 4]), (256, std::vec![255, 0, 1, 4])] {
             let mut saved = bytes.clone();
-            saved.splice(artefacts + 3..artefacts + 4, encoded);
+            saved.splice(artefacts + 5..artefacts + 6, encoded);
             assert_eq!(reason(&LIST, &saved), None);
             let parsed = GameObjects::read(&section(&saved), &LIST).unwrap();
             let Some(GameObject::Anomaly(anomaly)) = parsed.objects().last() else { panic!("anomaly") };
@@ -2181,23 +2198,32 @@ mod tests {
         dropped.extend([0; 4]); // cooldown
         dropped.extend([255; 20]); // no release
         dropped.extend([0; 4]); // previous activation time
-        ground.splice(artefacts + 3..artefacts + active(8).len(), dropped);
+        ground.splice(artefacts + 5..artefacts + active(8).len(), dropped);
         assert_eq!(reason(&LIST, &ground), None);
-        let first = artefacts + 3;
+        let first = artefacts + 5;
         ground[first + 1] = 0;
         assert_eq!(field(&LIST, &ground), Some("extended artefact wear"));
         // A place past the 20: its byte named.
         for (nth, byte) in [(2, 0x10), (3, 0x01)] {
             let mut bad = bytes.clone();
-            bad[artefacts + 4 + 4 + nth] = byte;
+            bad[artefacts + 6 + 4 + nth] = byte;
             assert_eq!(field(&LIST, &bad), Some("reached"), "{nth} {byte:#x}");
         }
-        // An onyx read as a spring's: the spring after it is misread, its
-        // owner's slot from a zero byte, no artefact slot.
+        // An onyx read as a spring's: the spring after it is misread, from
+        // four bytes in.
         bytes.truncate(artefacts);
         bytes.extend(active(4));
         bytes.extend(active(4));
-        assert_eq!(field(&LIST, &bytes), Some("m_slot_id"));
+        assert!(reason(&LIST, &bytes).is_some());
+        // An active one in no kit, a ready one in a kit: its tick takes the
+        // holder of any artefact that has one, and of none that has none.
+        let mut bytes = good();
+        let onyx = find(&bytes, &OWNED);
+        bytes[onyx + 5] = 0;
+        assert_eq!(field(&LIST, &bytes), Some("artefact m_state for its owner"));
+        bytes[onyx + 5] = 3;
+        bytes[onyx + OWNED.len() + 8 + 3] = 3;
+        assert_eq!(field(&LIST, &bytes), Some("artefact m_state for its owner"));
     }
 
     #[test]
@@ -2300,7 +2326,7 @@ mod tests {
         // The onyx, held, holds 1 to its 3 uses; the spring, free, 0 or 1.
         let good = good();
         let onyx = find(&good, &OWNED);
-        let spring = onyx + OWNED.len() + 9;
+        let spring = onyx + OWNED.len() + 8;
         for (at, amount, most) in [(onyx, 1, 3), (onyx, 3, 3), (spring, 0, 1), (spring, 1, 1)] {
             let mut bytes = good.clone();
             bytes[at..at + 2].copy_from_slice(&u16::to_le_bytes(amount));
@@ -2347,9 +2373,10 @@ mod tests {
         // What would call `remove_item` at each activation's end: a held
         // spring (endless) at amount 0.
         let mut bytes = good();
-        let spring = find(&bytes, &OWNED) + OWNED.len() + 9;
-        // Its 0xFF owner becomes place 2, kit 0, slot 15.
+        let spring = find(&bytes, &OWNED) + OWNED.len() + 8;
+        // Its 0xFF owner becomes place 2, kit 0, slot 15: taken.
         bytes.splice(spring..spring + 3, [0, 0, 2, 0, 15]);
+        bytes[spring + 5] = 3;
         assert!(matches!(
             reason(&LIST, &bytes),
             Some(Reason::ObjectsField {
@@ -2366,8 +2393,9 @@ mod tests {
         // The spring held in the onyx's slot 14 of place 2's kit 0; in
         // kit 1, or slot 15, it passes.
         let mut bytes = good();
-        let spring = find(&bytes, &OWNED) + OWNED.len() + 9;
+        let spring = find(&bytes, &OWNED) + OWNED.len() + 8;
         bytes.splice(spring..spring + 3, [1, 0, 2, 0, 14]);
+        bytes[spring + 5] = 3;
         assert_eq!(
             reason(&LIST, &bytes),
             Some(Reason::ObjectsArtefactSlotTwice {

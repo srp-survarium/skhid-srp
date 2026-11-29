@@ -30,7 +30,7 @@
 use std::collections::BTreeMap;
 
 use super::super::dictionary::Dictionary;
-use srp_validate::world::{Body, Chamber, Item, Measure};
+use srp_validate::world::{Ammo, Body, Chamber, GunState, Item, Measure};
 use super::super::item_params::item_params;
 use super::static_info::MatchProfile;
 
@@ -496,9 +496,11 @@ pub fn state_bytes(head: &PlayerState, inventory: &[u8]) -> Vec<u8> {
 /// The items of a kit's inventory as a game saves them untouched, for tests
 /// and scripted games (`srp_validate::world::Inventory`): each one's
 /// amount or condition, its owner (`place`, `kit`) and slot, and its body
-/// as cooked: a weapon never in a hand with no round chambered, a medkit
-/// and an oxygen tank not in use.
-pub fn untouched_items(place: u8, kit: u8, items: &[Item]) -> Vec<u8> {
+/// as cooked: a weapon with no round chambered, a medkit and an oxygen tank
+/// not in use. The gun of the weapon slot `in_hands` is the one its player
+/// holds: idle, with its hands' part, its selector standing (`alive`) or
+/// dead.
+pub fn untouched_items(place: u8, kit: u8, items: &[Item], in_hands: Option<u8>, alive: bool) -> Vec<u8> {
     let mut out = Vec::new();
     for item in items {
         match item.measure {
@@ -519,6 +521,42 @@ pub fn untouched_items(place: u8, kit: u8, items: &[Item]) -> Vec<u8> {
                 if gun.chamber == Chamber::Saved {
                     out.push(0);
                 }
+                if in_hands != Some(item.slot) {
+                    continue;
+                }
+                // No ammo switch (a list of two or more saves it), the
+                // recoil's seed and no shot.
+                if matches!(gun.ammo, Ammo::Kit(list) if list >= 2) {
+                    out.extend(u32::MAX.to_le_bytes());
+                }
+                out.extend(0u32.to_le_bytes());
+                out.extend(u32::MAX.to_le_bytes());
+                // Two settled dispersions, the skill influence, not aimed
+                // and its settled progress.
+                let settled = |out: &mut Vec<u8>| {
+                    out.extend([0; 16]);
+                    out.extend(u32::MAX.to_le_bytes());
+                };
+                settled(&mut out);
+                settled(&mut out);
+                out.extend(0f32.to_le_bytes());
+                out.push(0);
+                settled(&mut out);
+                // No sprint animation waited for, no auto reload, its idle
+                // state with its flag.
+                out.extend([6, 0]);
+                let idle = gun.states.iter().position(|state| *state == GunState::Flag);
+                out.extend([idle.unwrap_or(0) as u8, 0]);
+                // The portable object: a seed, the leg, the selector's
+                // state (standing; dead with its flag and animation), the
+                // eight hit parts.
+                out.extend([0; 5]);
+                if alive {
+                    out.push(0);
+                } else {
+                    out.extend([6, 0, 0]);
+                }
+                out.extend([0; 96]);
             }
         }
     }

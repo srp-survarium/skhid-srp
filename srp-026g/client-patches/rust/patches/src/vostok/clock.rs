@@ -30,6 +30,29 @@ pub fn milliseconds(thread: &Thread) -> u32 {
     (u128::from(counter(thread)) * 1000 / u128::from(frequency)) as u32
 }
 
+/// A moment of the machine's clock, in milliseconds: what a key's hold is
+/// timed by (real time, whatever the game's clock does). It wraps (49 days),
+/// so only the time between two moments is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RealTime(u32);
+
+impl RealTime {
+    pub fn now(thread: &Thread) -> RealTime {
+        RealTime(milliseconds(thread))
+    }
+
+    /// The milliseconds from `earlier` to this moment, across a wrap of the clock.
+    pub const fn since(self, earlier: RealTime) -> u32 {
+        self.0.wrapping_sub(earlier.0)
+    }
+
+    /// A made-up moment for the patches' unit tests.
+    #[cfg(test)]
+    pub const fn at(ms: u32) -> RealTime {
+        RealTime(ms)
+    }
+}
+
 /// A frame clock: the real time from one frame's tick to the next.
 #[derive(Clone, Copy)]
 pub struct FrameClock(Ticking);

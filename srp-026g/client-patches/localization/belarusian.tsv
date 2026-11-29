@@ -4021,6 +4021,9 @@ st_srp_hit_markers_all	Усе хітмаркеры
 st_srp_hit_markers_hidden	Схаваныя хітмаркеры
 st_srp_hit_markers_kill	Толькі пры забойстве
 st_srp_hit_slow	Запаволенне ад куль
+st_srp_hold_move	Утрыманне гэтай клавішы ўжо прызначана: "%s". Перапрызначыць?
+st_srp_hold_row	(утрыманне)
+st_srp_hold_time_option	Час утрымання клавішы, с
 st_srp_hud_add_friend	Дадаць у сябры
 st_srp_hud_artefact_hunt_carrying	Вы несяце артэфакт
 st_srp_hud_artefact_hunt_sudden_death	Раптоўная смерць
@@ -4080,6 +4083,7 @@ st_srp_inventory_sell_duplicates	Прадаць дублі
 st_srp_inventory_sell_duplicates_ask	Прадметаў на продаж: %1$s
 st_srp_item_props_mps	м/с
 st_srp_key_bindings	Прывязкі
+st_srp_key_hold	Трымаць %s
 st_srp_key_unbound	клавіша не прызначана
 st_srp_keys_combat	Бой
 st_srp_keys_interface	Інтэрфейс

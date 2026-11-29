@@ -47,6 +47,7 @@ package
    import survarium.controls.PlayerProfileBase;
    import survarium.controls.PlayerRowMenu;
    import survarium.controls.ForcedView;
+   import survarium.controls.HoldCharge;
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
@@ -428,6 +429,8 @@ package
          addChild(this.warning_indicator);
          quick_slots = new SrvQuickSlots();
          addChild(this.quick_slots);
+         _slotCharge = new HoldCharge();
+         this.quick_slots.addChild(this._slotCharge);
          ammoInd = this.playerInfo.ammoInd;
          addChild(this.playerInfo);
          questList = new HudQuestsTileList();
@@ -465,6 +468,8 @@ package
          this.damageDebug.visible = false;
          crosshair = new SrvCrosshair();
          addChild(this.crosshair);
+         _aimCharge = new HoldCharge();
+         this.crosshair.addChild(this._aimCharge);
          connectionInfo = new SrvWarningMessage();
          addChild(this.connectionInfo);
          contextInfo3 = new SrvContextMessage3();
@@ -659,6 +664,11 @@ package
       private var _keptLayer:KeptLayer;
 
       private var _forcedView:ForcedView;
+
+      // A key's hold charging, on its quick slot or round the crosshair (srp_hold_charge).
+      private var _slotCharge:HoldCharge;
+
+      private var _aimCharge:HoldCharge;
       private var _modeNotice:ModeNotice;
       // The game's short message (set_parameterized_message: contextInfo3, timed by ShortMessage), and
       // the place its caller gave it (% down the screen).
@@ -1366,6 +1376,17 @@ package
       {
       }
       
+      // A key's hold charging (exe patch 258; HoldCharge): `place` the quick cell of what the hold
+      // will fire (0..5), or HoldCharge.CROSSHAIR for a hold with none, and for a cell that is not drawn;
+      // `permille` of the hold time gone (1..999), HoldCharge.FIRED when the hold fires, 0 for none.
+      // Drawn in the quick slots' and the crosshair's own clips: shown, hidden and placed with them.
+      public function srp_hold_charge(place:uint, permille:uint) : void
+      {
+         var cell:Rectangle = place < HoldCharge.CROSSHAIR ? this.quick_slots.cellBounds(place) : null;
+         this._slotCharge.show(cell,cell != null ? permille : 0);
+         this._aimCharge.show(null,cell == null ? permille : 0);
+      }
+
       public function set_quick_slot_activity(slot:uint, phase:uint, remaining:uint, duration:uint) : void
       {
          if(this.quick_slots.setActivity(slot,phase,remaining,duration) && !this._reflow)
@@ -1765,6 +1786,7 @@ package
          this.damageInd.reset();
          this.damageInd.setHitmarkContainer(this.hitmarkContainer as Sprite);
          this.quick_slots.clean();
+         this.srp_hold_charge(HoldCharge.CROSSHAIR,0);
          this.contextInfo.visible = true;
          this.contextInfo2.visible = false;
          this.connectionInfo.visible = false;

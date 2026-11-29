@@ -4021,6 +4021,9 @@ st_srp_hit_markers_all	Todos os indicadores
 st_srp_hit_markers_hidden	Indicadores de acerto ocultos
 st_srp_hit_markers_kill	Só o indicador de abate
 st_srp_hit_slow	Lentidão por tiros
+st_srp_hold_move	Segurar esta tecla já está atribuído: "%s". Mover?
+st_srp_hold_row	(segurar)
+st_srp_hold_time_option	Tempo de segurar a tecla, s
 st_srp_hud_add_friend	Adicionar amigo
 st_srp_hud_artefact_hunt_carrying	Você está com o artefato
 st_srp_hud_artefact_hunt_sudden_death	Morte súbita
@@ -4080,6 +4083,7 @@ st_srp_inventory_sell_duplicates	Vender duplicados
 st_srp_inventory_sell_duplicates_ask	Itens para vender: %1$s
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Atribuições
+st_srp_key_hold	Segurar %s
 st_srp_key_unbound	sem tecla
 st_srp_keys_combat	Combate
 st_srp_keys_interface	Interface

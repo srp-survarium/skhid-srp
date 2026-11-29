@@ -68,6 +68,8 @@ pub mod key_prompts;
 
 pub mod hud_options;
 pub mod key_bindings;
+// patch 258: a key's tap and its hold are two bindings
+pub mod hold_keys;
 // patch 167: no white hit marker through walls
 pub mod hit_marker_walls;
 // patch 191: a kill made in a re-simulation keeps its kill marker
@@ -221,6 +223,7 @@ pub mod v021d_render;
 // patch 178: the ported Londons' deferred composition is 0.44a5's
 pub mod composition_v044a;
 pub mod probe_tiers;
+pub mod ao_contact;
 pub mod faces;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;
