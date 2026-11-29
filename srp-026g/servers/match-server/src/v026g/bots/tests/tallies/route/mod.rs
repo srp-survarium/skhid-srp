@@ -164,6 +164,7 @@ fn topics(bodies: usize) -> Vec<Box<dyn RouteTopic>> {
         past_shuts(),
         drop_shuts(),
         dead_links(),
+        held(),
         keep_off(),
         progress_watch(),
         blind_stops(),

@@ -222,6 +222,7 @@ impl Bots {
                         bot.reckoned_creep = at.creep;
                         bot.reckoned_kept = at.kept;
                         bot.reckoned = Some((at, self.tracker.body(bot.place).map_or(1.0, |body| body.level())));
+                        bot.held_run = self.tracker.body(bot.place).map(|body| body.held_run()).unwrap_or_default();
                         // [CPU] The bench's split of the ticks' time (`bench_cpu`): timing only.
                         #[cfg(test)]
                         let drive_span = super::bench_cpu::Span::begin();

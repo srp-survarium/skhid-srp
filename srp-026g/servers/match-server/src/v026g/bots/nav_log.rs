@@ -420,10 +420,13 @@ pub enum Kind {
     /// [lane draw] A long walk's lanes and the draw between them (`lane_draw.rs`): one line a new walk, none held, not capped (the
     /// bench's lane spread reads every one).
     Lane,
+    /// [held watch] A hold of the walk: the reckoning held by the walk grid with a walk key down for `drive::HELD_NOTE_TICKS`+ ticks,
+    /// where, its keys, the route's leg, and how it ended (`drive::held_watch`). Not capped.
+    Held,
 }
 
 /// How many kinds of line there are ([`Kind`]).
-const KINDS: usize = 25;
+const KINDS: usize = 26;
 
 /// [owner-5] At most this many lines of a kind per bot per match (the first ones; the rest are counted into the last): the
 /// owner-5 kinds fire on events that can repeat all match (a battery refused at every poll, a role offered and refused
@@ -446,7 +449,7 @@ impl NavLog {
     /// A line of `kind` at `time`: kept for the next poll, or held back (counted) within [`EVERY_MS`] of the last one. The
     /// owner-5 kinds also stop at [`MAX_PER_KIND`] a match.
     pub fn push(&mut self, kind: Kind, time: u32, text: String) {
-        let capped = !matches!(kind, Kind::Jump | Kind::Fall | Kind::Drift | Kind::Press | Kind::ZoneTake | Kind::Lane);
+        let capped = !matches!(kind, Kind::Jump | Kind::Fall | Kind::Drift | Kind::Press | Kind::ZoneTake | Kind::Lane | Kind::Held);
         if capped && self.written[kind as usize] >= MAX_PER_KIND {
             return;
         }
@@ -482,7 +485,7 @@ impl NavLog {
         if matches!(kind, Kind::Press | Kind::ZoneTake | Kind::Lane) {
             return true;
         }
-        let capped = !matches!(kind, Kind::Jump | Kind::Fall | Kind::Drift);
+        let capped = !matches!(kind, Kind::Jump | Kind::Fall | Kind::Drift | Kind::Held);
         !(capped && self.written[kind as usize] >= MAX_PER_KIND) && !matches!(self.last[kind as usize], Some((at, _)) if time < at + EVERY_MS)
     }
 
