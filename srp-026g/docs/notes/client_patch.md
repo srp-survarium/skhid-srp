@@ -5211,7 +5211,7 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
   the original's as two runs of the original differ from each other (mean 1.3 to 2.7 of 255, grass
   and water move between runs), no frame is pixel-identical run to run.
 
-### 3.117 The places drawn on the task threads (written 2026-11-28, README patch 225) — PROVEN in the code; measured headless on a live match's replay
+### 3.117 The places drawn on the task threads (written 2026-11-28, README patch 237) — PROVEN in the code; measured headless on a live match's replay
 
 The game's thread (the logic thread, engine_world::logic 0x1A390) steps the match and then draws
 every place: player::mt_draw (0x2474A0), the animation's bones of the body and of the held item,

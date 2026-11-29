@@ -2030,5 +2030,5 @@ survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by E
 survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
 survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
 survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)
-survarium::image	task_switches	0x1F1D9D0	obj<vostok::engine::task_switches>	console bools of .data's zero-filled tail (off in the image); patch 225
+survarium::image	task_switches	0x1F1D9D0	obj<vostok::engine::task_switches>	console bools of .data's zero-filled tail (off in the image); patch 237
 vostok::engine::task_switches	mt_player_draw	0x2	u8	mt_player_draw (0x1F1D9D2; cc_bool 0xA9DA88, not saved in user.cfg): game_world::tick draws each place as a task and joins them (0x1F7C6C)

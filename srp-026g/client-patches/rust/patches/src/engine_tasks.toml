@@ -1,9 +1,9 @@
-# Patch 225: the stock game's own parallel player draw on (engine_tasks.rs;
+# Patch 237: the stock game's own parallel player draw on (engine_tasks.rs;
 # client_patch.md section 3.117). configs.start after patches 79, 83, 81, 88,
 # 112, 133, 66, 144, 156 and 219 (orders 1 to 10): before user.cfg runs, so the
 # console still turns it off.
 name = "engine_tasks"
-patch = 225
+patch = 237
 
 [[hook]]
 site = "configs.start"
