@@ -228,61 +228,94 @@ fn the_fallback_with_no_players_at_a_level() {
     }
 }
 
-/// Whose kits: an account of fewer than [`ACTIVE_MATCHES`] matches counts
-/// not; of more, the highest-rated (ties by id) until their kits are
-/// [`BEST_KITS`] different ones, a kit of several one; the accounts below
-/// keep one kit each. Each kit weighted by its use, one weapon's kits
-/// picked in turn by those weights.
-#[test]
-fn the_best_players_different_kits_by_their_use() {
+/// A level 15 torso and `count` weapons of `role` whose bot kit in it is
+/// of level 15.
+fn weapons_at_15(role: BotRole, count: usize) -> (u16, Vec<u16>) {
     let dictionary = Dictionary::shared();
-    let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
-    let ak = dict("ak_74u");
-    // Twelve torsos of level 5 or lower: a kit each, the three
-    // highest-rated players' one kit.
-    let torsos: Vec<u16> = dictionary
+    let torso = dictionary
         .items
         .iter()
-        .filter(|item| dictionary.fits(item.dict_id, 2) && mm(item.dict_id) <= 5)
+        .find(|item| dictionary.fits(item.dict_id, 2) && mm(item.dict_id) == 15)
+        .unwrap()
+        .dict_id;
+    let weapons: Vec<u16> = dictionary
+        .items
+        .iter()
+        .filter(|item| BotRole::of_weapon(item.dict_id) == Some(role))
         .map(|item| item.dict_id)
-        .take(12)
-        .collect();
-    assert_eq!(torsos.len(), 12);
-    let torso_of = |n: usize| torsos[n.min(11)];
-    let accounts: Vec<Account> = (0..14)
-        .map(|n| {
-            account(
-                &format!("P{n}"),
-                100 + n as u16,
-                ACTIVE_MATCHES,
-                &players_kit(ak, &[(2, torso_of(n))]),
-            )
+        .filter(|&weapon| {
+            let parts = KitParts::of_kit(&players_kit(weapon, &[(2, torso)]));
+            parts.first().is_some_and(|parts| {
+                bot_kit_of(&parts.armour, parts.weapon, parts.ammo, parts.role)
+                    .is_ok_and(|kit| kit.gear_level() == 15)
+            })
         })
+        .take(count)
+        .collect();
+    assert_eq!(weapons.len(), count, "{role}");
+    (torso, weapons)
+}
+
+/// Whose kits: an account of fewer than [`ACTIVE_MATCHES`] matches counts
+/// not; of more, the highest-rated (ties by id) until their kits have
+/// [`BEST_WEAPONS`] different weapons, a kit of several one, kits of one
+/// weapon each their own; the accounts below keep one kit each. Each kit
+/// weighted by its use, one weapon's kits picked in turn by those weights.
+#[test]
+fn the_best_players_kits_until_ten_weapons() {
+    let dictionary = Dictionary::shared();
+    let (torso, weapons) = weapons_at_15(BotRole::Support, BEST_WEAPONS + 1);
+    let helmet = dictionary
+        .items
+        .iter()
+        .find(|item| dictionary.fits(item.dict_id, 0) && mm(item.dict_id) <= 15)
+        .unwrap()
+        .dict_id;
+    let kit = |weapon: usize| players_kit(weapons[weapon], &[(2, torso)]);
+    // By rating: three of one kit, a second kit of its weapon, nine more
+    // weapons; then two below them.
+    let mut kits_of: Vec<Loadout> = vec![kit(0), kit(0), kit(0)];
+    kits_of.push(players_kit(weapons[0], &[(2, torso), (0, helmet)]));
+    kits_of.extend((1..BEST_WEAPONS).map(kit));
+    kits_of.push(kit(BEST_WEAPONS));
+    kits_of.push(kit(1));
+    let accounts: Vec<Account> = kits_of
+        .iter()
+        .enumerate()
+        .map(|(n, each)| account(&format!("P{n}"), 300 - n as u16, ACTIVE_MATCHES, each))
         .collect();
     let picked = table(&accounts);
-    let kits = picked.role_kits(5, BotRole::Support).unwrap();
-    // P13 to P11 one kit (weight 6), P10 to P2 nine more: twelve accounts.
-    assert_eq!((kits.players, kits.best.len()), (12, BEST_KITS));
+    let kits = picked.role_kits(15, BotRole::Support).unwrap();
+    assert_eq!((kits.players, kits.best.len()), (13, 11));
+    assert_eq!(weapons_of(&kits.best), BEST_WEAPONS);
     assert_eq!(
-        (kits.best[0].parts.armour[0].1, kits.best[0].weight),
-        (torsos[11], 3 * PLAYED_WEIGHT)
+        (kits.best[0].parts.weapon, kits.best[0].weight),
+        (weapons[0], 3 * PLAYED_WEIGHT)
     );
-    let lower: Vec<u16> = kits
-        .lower
-        .iter()
-        .map(|each| each.parts.armour[0].1)
-        .collect();
-    assert_eq!(lower, [torsos[1], torsos[0]]);
+    let lower: Vec<u16> = kits.lower.iter().map(|each| each.parts.weapon).collect();
+    assert_eq!(lower, [weapons[BEST_WEAPONS], weapons[1]]);
+    // Fewer weapons than that: every account is of the best.
+    let few = table(&accounts[..4]);
+    let kits = few.role_kits(15, BotRole::Support).unwrap();
+    assert_eq!((kits.players, kits.best.len(), kits.lower.len()), (4, 2, 0));
     // One match fewer: nobody counts.
     let mut inactive = accounts.clone();
     for account in &mut inactive {
         account.map_plays = vec![(1, ACTIVE_MATCHES - 1)];
     }
     assert_eq!(
-        table(&inactive).bot_kit(5, BotRole::Support, 0, 0).source,
+        table(&inactive).bot_kit(15, BotRole::Support, 0, 0).source,
         KitSource::Fixed
     );
 
+    let ak = dictionary.item_named("ak_74u").unwrap().dict_id;
+    let torsos: Vec<u16> = dictionary
+        .items
+        .iter()
+        .filter(|item| dictionary.fits(item.dict_id, 2) && mm(item.dict_id) <= 5)
+        .map(|item| item.dict_id)
+        .take(3)
+        .collect();
     // Kit A played by two, kit B by one and kept in a preset of a fourth:
     // weights 4 and 3 (2 for a kit played, 1 for a preset's).
     let a = players_kit(ak, &[(2, torsos[0])]);
@@ -324,64 +357,34 @@ fn the_best_players_different_kits_by_their_use() {
 /// seed, the same kits.
 #[test]
 fn a_matchs_bots_of_a_role_carry_different_weapons() {
-    let dictionary = Dictionary::shared();
-    let level_15 = |item: u16| mm(item) == 15;
-    let torso = dictionary
-        .items
-        .iter()
-        .find(|item| dictionary.fits(item.dict_id, 2) && level_15(item.dict_id))
-        .unwrap()
-        .dict_id;
-    // Four helmets: four kits of a weapon.
-    let helmets: Vec<u16> = dictionary
-        .items
-        .iter()
-        .filter(|item| dictionary.fits(item.dict_id, 0) && mm(item.dict_id) <= 15)
-        .map(|item| item.dict_id)
-        .take(4)
-        .collect();
-    assert_eq!(helmets.len(), 4);
-    // Support weapons whose bot kit in a level 15 torso is of level 15.
-    let weapons: Vec<u16> = dictionary
-        .items
-        .iter()
-        .filter(|item| BotRole::of_weapon(item.dict_id) == Some(BotRole::Support))
-        .map(|item| item.dict_id)
-        .filter(|&weapon| {
-            let parts = KitParts::of_kit(&players_kit(weapon, &[(2, torso)]));
-            parts.first().is_some_and(|parts| {
-                bot_kit_of(&parts.armour, parts.weapon, parts.ammo, parts.role)
-                    .is_ok_and(|kit| kit.gear_level() == 15)
-            })
-        })
-        .take(4)
-        .collect();
-    assert_eq!(weapons.len(), 4);
-    // The best: three weapons with four helmets, ten kits; below them, the
-    // fourth weapon.
-    let mut accounts: Vec<Account> = (0..BEST_KITS)
+    let (torso, weapons) = weapons_at_15(BotRole::Support, BEST_WEAPONS + 1);
+    // The best: a weapon each; below them, one more weapon.
+    let mut accounts: Vec<Account> = (0..BEST_WEAPONS)
         .map(|n| {
-            let kit = players_kit(weapons[n % 3], &[(2, torso), (0, helmets[n / 3])]);
+            let kit = players_kit(weapons[n], &[(2, torso)]);
             account(&format!("Best{n}"), 200 + n as u16, 10, &kit)
         })
         .collect();
-    let lowest = players_kit(weapons[3], &[(2, torso)]);
+    let lowest = players_kit(weapons[BEST_WEAPONS], &[(2, torso)]);
     accounts.extend((0..3).map(|n| account(&format!("Low{n}"), 100 + n as u16, 10, &lowest)));
     let table = table(&accounts);
     let weapon = |kit: &BotKit| kit.first.slot(7).unwrap().dict_id;
     let mut first_weapons = std::collections::BTreeSet::new();
-    let mut lower_worn = 0;
+    let mut lower_first = 0;
+    let all = weapons.len();
     for seed in 0..64 {
-        let kits: Vec<BotKit> = (0..5)
+        let kits: Vec<BotKit> = (0..=all)
             .map(|k| table.bot_kit(15, BotRole::Support, k, seed))
             .collect();
         let carried: Vec<u16> = kits.iter().map(weapon).collect();
-        let mut distinct = carried[..4].to_vec();
+        let mut distinct = carried[..all].to_vec();
         distinct.sort_unstable();
-        assert_eq!(distinct, weapons, "seed {seed}");
-        assert_eq!(carried[4], carried[0], "seed {seed}");
+        let mut expected = weapons.clone();
+        expected.sort_unstable();
+        assert_eq!(distinct, expected, "seed {seed}");
+        assert_eq!(carried[all], carried[0], "seed {seed}");
         for kit in &kits {
-            let lower = weapon(kit) == weapons[3];
+            let lower = weapon(kit) == weapons[BEST_WEAPONS];
             assert_eq!(
                 kit.source,
                 if lower {
@@ -392,21 +395,20 @@ fn a_matchs_bots_of_a_role_carry_different_weapons() {
                 } else {
                     KitSource::Best {
                         level: 15,
-                        players: BEST_KITS,
-                        kits: BEST_KITS,
+                        players: BEST_WEAPONS,
+                        kits: BEST_WEAPONS,
                     }
                 },
                 "seed {seed}"
             );
         }
-        lower_worn += usize::from(carried[0] == weapons[3]);
+        lower_first += usize::from(carried[0] == weapons[BEST_WEAPONS]);
         first_weapons.insert(carried[0]);
         assert_eq!(table.bot_kit(15, BotRole::Support, 2, seed), kits[2]);
     }
-    // Over matches the first weapon varies, a lower player's first now and
-    // then.
-    assert_eq!(first_weapons.len(), 4);
-    assert!(lower_worn > 0 && lower_worn < 32, "{lower_worn}");
+    // Over matches the first weapon varies, a lower player's now and then.
+    assert!(first_weapons.len() > all / 2, "{first_weapons:?}");
+    assert!(lower_first > 0 && lower_first < 32, "{lower_first}");
 }
 
 #[test]

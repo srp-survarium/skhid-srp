@@ -15,9 +15,10 @@
 //!   fails the bot kit rules (`bot_gear::kit_problems`) is left out. A
 //!   kit's level is that bot kit's (`Loadout::gear_level`).
 //! - **The best players.** For each level and role the highest-ranked
-//!   accounts with such a kit, taken until their kits are [`BEST_KITS`]
-//!   different ones (a kit: the weapon, ammo and armour a bot takes), the
-//!   same kit of several one kit. Each is weighted by how it is used: the
+//!   accounts with such a kit, taken until their kits have [`BEST_WEAPONS`]
+//!   different weapons (or the accounts run out). A kit is the weapon,
+//!   ammo and armour a bot takes; the same kit of several is one, kits of
+//!   one weapon each its own. Each is weighted by how it is used: the
 //!   kit an account plays (its active kit) counts [`PLAYED_WEIGHT`], any
 //!   other 1, an account counting one kit once (its highest), summed over
 //!   the accounts.
@@ -56,10 +57,10 @@ use super::rules;
 /// The equipment levels: 0 to 15 (`items_levels_modifiers`).
 pub const LEVELS: u8 = 16;
 
-/// How many different kits of a level and role the best players' are:
-/// accounts are taken, highest-ranked first, until their kits are this
-/// many [choice].
-pub const BEST_KITS: usize = 10;
+/// How many different weapons the best players' kits of a level and role
+/// have: accounts are taken, highest-ranked first, until their kits have
+/// this many [choice].
+pub const BEST_WEAPONS: usize = 10;
 
 /// How many lower players' kits a match draws of a level and role, beside
 /// the best's [choice: a small share].
@@ -85,7 +86,7 @@ struct Candidate {
 /// A level's kits of a role.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct RoleKits {
-    /// The best players' different kits, the heaviest first (ties by
+    /// The best players' kits, each once, the heaviest first (ties by
     /// parts).
     best: Vec<Candidate>,
     /// The accounts they are of.
@@ -263,7 +264,7 @@ impl Gathering {
                     if own.peek().is_none() {
                         continue;
                     }
-                    if kits.best.len() >= BEST_KITS {
+                    if weapons_of(&kits.best) >= BEST_WEAPONS {
                         kits.lower.extend(own.min_by(|a, b| heavier(a, b)).cloned());
                         continue;
                     }
@@ -478,6 +479,14 @@ impl BotKits {
             .collect::<Vec<_>>()
             .join("; ")
     }
+}
+
+/// How many different weapons `kits` have.
+fn weapons_of(kits: &[Candidate]) -> usize {
+    let mut weapons: Vec<u16> = kits.iter().map(|each| each.parts.weapon).collect();
+    weapons.sort_unstable();
+    weapons.dedup();
+    weapons.len()
 }
 
 /// The draws of the match of `seed` for `role` at `level`: a generator of

@@ -524,9 +524,10 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   players", "so weapons are always different"):
   - whose: accounts put in a match 5 times or more, by rating; for each
     level and role the best with a kit of the role there, taken until
-    their kits are 10 different ones (a kit: what a bot takes, its weapon,
-    ammo and armour; one kit of several players is one, its weights
-    summed); each account below them keeps its heaviest kit there, and
+    their kits have 10 different weapons or the accounts run out (a kit:
+    what a bot takes, its weapon, ammo and armour; one kit of several
+    players is one, its weights summed; kits of one weapon each their
+    own under it); each account below them keeps its heaviest kit there, and
     each match draws 2 of these at random beside the best's;
   - which: their three kits that can play and their presets' kits; a bot
     takes of one its weapon of the role's category (SMGs; assault rifles
