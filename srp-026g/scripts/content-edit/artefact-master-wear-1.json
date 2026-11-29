@@ -1,0 +1,32 @@
+{
+  "_about": "The Artifact-master (artefact_booster, 344) in a pocket halves its carrier's artefact wear: each activation keeps 90% of a copy's power, not 80% (the owner, 2026-11-29). Built-in modification 1350 of player modifier 37 (use_artefact, additive, which no 0.26g code reads and no config sets) +1, the mark exe patch 109 reads from the holder's kit (docs/notes/artefacts.md, Artifact-master). Type 44, a type of its own (never rolled: drop weight 0). Its card line is property 178 (Artifact wear per activation: -50%, made like 108: a percentage, lower is better). The booster gets the key at 0, as every booster carries its bonuses' keys. boosters.tsv makes 1350 the booster's built-in (column artefact_wear), modifications.tsv holds its row.",
+  "add_entry": [
+    {
+      "files": "gameplay/static_game_parameters.options",
+      "list": "ui_properties",
+      "after": {"prop_id": 173},
+      "like": {"prop_id": 108},
+      "values": {"prop_id": 178, "prop_name": "st_srp_artefact_wear"}
+    }
+  ],
+  "append_entry": [
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 164,
+      "unique_key": "id",
+      "value": {
+        "drop_weight": 0,
+        "lobby_info": {"use_artefact_modifier": 1.0},
+        "ui_desc": {"name": "st_srp_artefact_wear", "icon": 13, "props_list": [{"prop_value": "-0.50", "prop_id": 178}]},
+        "type_mask": "000000000000000000000000000000000000000000001",
+        "type_requirements_mask": "000000000000000000000000000000000000000000001",
+        "id": 1350,
+        "modifiers": [{"path": ["parameters", "use_artefact_modifier"], "value": 1.0, "type": 1}]
+      }
+    }
+  ],
+  "add_value": [
+    {"files": ["gameplay/items/boosters/artefact_booster.options"], "table": "parameters", "key": "use_artefact_modifier", "value": 0.0}
+  ]
+}

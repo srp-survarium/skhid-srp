@@ -5409,8 +5409,7 @@ impl Game {
             trusted_snapshot_ms: state.map(|state| state.time),
             trusted_by: state.map_or(0, |state| state.vouchers),
             players,
-            vs_bots: self.formed.kind.vs_bots(),
-            private: self.formed.kind.private(),
+            kind: self.formed.kind,
         }
     }
 

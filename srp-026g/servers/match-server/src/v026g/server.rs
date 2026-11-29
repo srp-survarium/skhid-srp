@@ -580,8 +580,7 @@ impl Server {
                     played_ms: None,
                     trusted_snapshot_ms: None,
                     trusted_by: 0,
-                    vs_bots: formed.kind.vs_bots(),
-                    private: formed.kind.private(),
+                    kind: formed.kind,
                     players: formed
                         .places
                         .iter()

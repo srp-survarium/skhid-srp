@@ -11,6 +11,8 @@
 //! - PvE reward multipliers and silver rates use at most tier 7, and its
 //!   end-of-match drop at most match level 7.
 
+use super::match_kind::PaidAs;
+
 /// `SRP_PVB_MAX_MATCHES` when unset.
 pub const DEFAULT_MAX_MATCHES: usize = 5;
 /// Highest reward-table level for PvE; equipment and bot difficulty still
@@ -23,11 +25,10 @@ pub const MAX_DROP_LEVEL: u16 = 7;
 /// The match level a match's drops are rolled at: the end-of-match drop and
 /// a drop card used on its results screen. At most [`MAX_DROP_LEVEL`]
 /// against bots.
-pub fn drop_level(match_level: u16, vs_bots: bool) -> u16 {
-    if vs_bots {
-        match_level.min(MAX_DROP_LEVEL)
-    } else {
-        match_level
+pub fn drop_level(match_level: u16, paid_as: PaidAs) -> u16 {
+    match paid_as {
+        PaidAs::WithBots => match_level.min(MAX_DROP_LEVEL),
+        PaidAs::Normal | PaidAs::PrivateRoom => match_level,
     }
 }
 /// `SRP_PVB_PAY` when unset: half.
