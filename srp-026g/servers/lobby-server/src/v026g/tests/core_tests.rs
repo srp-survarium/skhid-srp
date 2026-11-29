@@ -2340,8 +2340,7 @@ impl World {
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
             players,
-            vs_bots: setup.kind.vs_bots(),
-            private: setup.kind.private(),
+            paid_as: setup.kind.paid_as(),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2414,8 +2413,7 @@ impl World {
             trusted_snapshot_ms: None,
             trusted_by: 0,
             players,
-            vs_bots: setup.kind.vs_bots(),
-            private: setup.kind.private(),
+            paid_as: setup.kind.paid_as(),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self

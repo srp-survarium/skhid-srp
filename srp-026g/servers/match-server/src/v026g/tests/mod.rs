@@ -190,10 +190,11 @@ impl Bench {
     }
 
     /// A match of one player against the server's own bots at `driven`
-    /// ("Player vs Bots": `MatchKind::VsBots`), of growing rosters.
+    /// ("Player vs Bots": `MatchKind::WithBots`), of growing rosters.
     pub fn vs_bots(players: usize, map_id: MapId, settings: Settings, driven: &[usize]) -> Self {
         let mut setup = setup(players, map_id);
-        setup.kind = session::v026g::match_kind::MatchKind::VsBots;
+        use session::v026g::match_kind::{BotsFrom, MatchKind};
+        setup.kind = MatchKind::WithBots(BotsFrom::Play);
         Self::with_setup(setup, settings, &[], driven, true)
     }
 

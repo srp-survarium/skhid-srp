@@ -3373,8 +3373,8 @@ package
          trace("initVSTime::",minutes,time,dateM,dateH);
          value.time = time;
          this.victory_screen.setData(value);
-         // A match of a room with a PIN and no bots takes no drop card (`rooms.md`).
-         if(RoomsWindow.me != null && RoomsWindow.me.inUnpaidRoom)
+         // A private room's match takes no drop card (`rooms.md`).
+         if(RoomsWindow.me != null && !RoomsWindow.me.matchTakesDropCard)
          {
             this.victory_screen.noCard(value.match_id);
          }

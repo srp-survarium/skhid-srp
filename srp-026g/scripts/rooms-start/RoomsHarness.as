@@ -40,8 +40,8 @@ package
    // - a squad's soldier (in a squad, not its leader): the list's Join and New room greyed, its
    //   commander's not (it goes into no room on its own; the server refuses it too); the top bar's
    //   Play says "IN SQUAD" for the soldier, whole in every language, and PLAY for its leader.
-   // - a drop card: a private room's match takes none (`inUnpaidRoom`), a room with bots' (its `B`
-   //   row) and an open room's do (docs/notes/drop_cards.md).
+   // - a drop card (`matchTakesDropCard`): a private room's match takes none, a room with bots'
+   //   (its `B` row) and an open room's do (docs/notes/drop_cards.md).
    // Prints "ROOMS ..." lines (trace) and ends with "ROOMS RESULT pass" or "ROOMS RESULT fail: ...".
    public class RoomsHarness extends Sprite
    {
@@ -596,13 +596,13 @@ package
       // the others): a room with bots pays as Play vs Bots, its PIN notwithstanding.
       private function checkDropCardRooms() : void
       {
-         var cases:Array = [["private", true, [], true], ["private with bots", true, ["B"], false],
-            ["open", false, [], false]];
+         var cases:Array = [["private", true, [], false], ["private with bots", true, ["B"], true],
+            ["open", false, [], true]];
          for each(var c:Array in cases)
          {
             tellRoom(1001, c[1], true, 0, c[1] ? "00110" : null, 0, c[2]);
-            if(Win.me.inUnpaidRoom != c[3])
-               failures.push("drop card: " + c[0] + " room's match " + (c[3] ? "would take a card" : "would take none"));
+            if(Win.me.matchTakesDropCard != c[3])
+               failures.push("drop card: " + c[0] + " room's match " + (c[3] ? "would take none" : "would take a card"));
          }
       }
 

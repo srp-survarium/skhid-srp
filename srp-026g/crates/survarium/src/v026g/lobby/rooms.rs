@@ -732,20 +732,31 @@ pub struct RoomRow {
     pub secs: u32,
     /// The map being played, or the one ahead in the vote (the row's 0: none).
     pub map_id: Option<MapId>,
-    pub door: ListDoor,
+    pub kind: RoomKind,
     /// The owner's name: the room's.
     pub name: String,
 }
 
-/// Who a room in [`room_list`] lets in: the `pin` field of its row.
+/// What a room is: the `pin` field of its row in [`room_list`], and in [`room_state`] its
+/// head's `pin` (0 or 1) and the `B` row of a room with bots.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ListDoor {
+pub enum RoomKind {
     Open = 0,
     /// Its PIN.
-    Pin = 1,
+    Private = 1,
     /// Its PIN, a room with bots (since 2026-11-05: the list says "BOT").
-    PinWithBots = 2,
+    WithBots = 2,
+}
+
+impl RoomKind {
+    /// Joining asks for its PIN.
+    pub fn has_pin(self) -> bool {
+        match self {
+            RoomKind::Open => false,
+            RoomKind::Private | RoomKind::WithBots => true,
+        }
+    }
 }
 
 /// A friend of the asker who is a member of a room, in [`friend_rooms`]:
@@ -861,7 +872,7 @@ pub struct RoomView {
     /// Changes whenever a member comes or goes: a kick names a place of the
     /// list it was made from.
     pub serial: u32,
-    pub pin: bool,
+    pub kind: RoomKind,
     pub cards: Vec<Card>,
     pub members: Vec<Member>,
     /// What its last match played; none yet.
@@ -886,9 +897,6 @@ pub struct RoomView {
     /// side (0, 1), in the order of [`Self::members`]; none for an open
     /// room (its sides are drawn at the start).
     pub teams: Option<Vec<u8>>,
-    /// A private room made with bots: its matches are filled with the
-    /// server's bots.
-    pub bots: bool,
 }
 
 /// Why a member waiting in its room cannot go into the room's match being
@@ -1016,7 +1024,7 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 /// - row 0, the header, always there, `place = ROOMS_LIST`: `S1;L;<total>;
 ///   <my key>`, `my key` the asker's room's (0: none);
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
-///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`ListDoor`]).
+///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`RoomKind`]).
 ///
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
@@ -1038,7 +1046,7 @@ pub fn room_list(
             room.phase as u8,
             room.secs,
             room.map_id.map_or(0, MapId::get),
-            room.door as u8,
+            room.kind as u8,
             row_name(&room.name)
         )
     }));
@@ -1097,7 +1105,7 @@ pub fn room_state(
         room.pool,
         room.members.len(),
         room.serial,
-        u8::from(room.pin),
+        u8::from(room.kind.has_pin()),
         room.next_map,
         room.min_players,
         code as u8
@@ -1130,8 +1138,9 @@ pub fn room_state(
             .collect();
         names.push(format!("A;{sides}"));
     }
-    if room.bots {
-        names.push("B".to_owned());
+    match room.kind {
+        RoomKind::WithBots => names.push("B".to_owned()),
+        RoomKind::Open | RoomKind::Private => {}
     }
     if room.members.iter().any(|member| member.squad.is_some()) {
         let marks: String = room

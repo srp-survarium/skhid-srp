@@ -2272,7 +2272,7 @@ fn a_private_rooms_owner_starts_its_match_with_one_three_or_five() {
         world.end_match(ticket, 0);
         world.advance(Duration::from_secs(2));
         let report = world.results.find(ticket).expect("its report");
-        assert!(report.private);
+        assert_eq!(report.paid_as, session::v026g::match_kind::PaidAs::PrivateRoom);
         for player in &report.players {
             let reward = &player.reward;
             assert_eq!((reward.experience, reward.money, reward.drop), (0, 0, None));
@@ -2465,8 +2465,9 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
     }
     // Paid as against bots (the owner's of 2026-11-05), not as a PIN room
     // without bots; still a PIN room's (the collision view).
-    assert_eq!(setup.kind, session::v026g::match_kind::MatchKind::PrivateRoomWithBots);
-    assert!(setup.kind.vs_bots() && !setup.kind.private() && setup.kind.pin_room());
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Room));
+    assert!(setup.kind.vs_bots() && setup.kind.pin_room());
     let list = rows(&mut world, alice, ROOMS_LIST, 10);
     let row = list.iter().find(|row| row.starts_with(&format!("{key};"))).unwrap();
     assert_eq!(row.split(';').nth(8), Some("2"), "BOT in the list: {row}");
@@ -2474,7 +2475,7 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
     world.end_match(ticket, 0);
     world.advance(Duration::from_secs(2));
     let report = world.results.find(ticket).expect("its report");
-    assert!(report.vs_bots && !report.private);
+    assert_eq!(report.paid_as, session::v026g::match_kind::PaidAs::WithBots);
     let won = report.player(world.ids[alice].0).unwrap();
     assert!(won.reward.experience > 0 && won.reward.money > 0, "{:?}", won.reward);
     assert_eq!(won.reward.rating_after, won.reward.rating_before);
@@ -3037,10 +3038,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     assert_eq!(room.pool, picked.map(|index| entries[index].map_id));
     assert_eq!(
         room.spec.door,
-        session::v026g::rooms::Door::Pin {
-            pin: 42,
-            bots: false
-        }
+        session::v026g::rooms::Door::Private { pin: 42 }
     );
     assert_eq!(form(&mut world, alice).0[5], "0042");
     // Its PIN opens it, another does not.
