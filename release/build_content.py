@@ -61,6 +61,19 @@ PATCH = re.compile(r'^resources\.db\.patch_([1-9][0-9]{0,2})$')
 SHA = re.compile(r'^[0-9a-f]{64}$')
 LOBBY = 'lobby_menu'
 
+# Numbers that exist and may turn between int and float, each with the proof that its reader takes
+# either: {(game path, own path): reason}. The movement speeds (#2861, everyone +6 %): the loader
+# 0x2F0B00 reads each state of default, desired and minimal as a float when its type is 2 and
+# through cvtsi2ss otherwise (0x2F0B5C..0x2F0B6C, the same for the raw walk and sprint at 0x2F0C2E).
+TYPE_CHANGES = {
+    ('gameplay/players/default.player', f'/player/movement_speed/{table}/{state}'):
+    'the movement speed loader 0x2F0B00 reads a float or an int (cvtsi2ss) alike'
+    for table in ('default', 'desired', 'minimal')
+    for state in ('walk_fwd', 'walk_side', 'walk_back', 'walk_aim_fwd', 'walk_aim_side', 'walk_aim_back',
+                  'crouch_fwd', 'crouch_side', 'crouch_back', 'crouch_aim_fwd', 'crouch_aim_side',
+                  'crouch_aim_back', 'sprint_fwd')
+}
+
 # The value-type check's allowlist (content_type_check.py): a NEW key whose
 # type is not one 0.26g uses at that structural path, with the reason it is
 # right: {(game path, structural path): reason}. It never lets a key that
@@ -1159,7 +1172,7 @@ def type_check(rows, tree, base, world, cache, whole):
     own = Path(__file__).resolve().parent.parent / 'srp-026g' / 'scripts' / 'content-edit'
     walk = ctc.load_walk(str(own))
     sources = [files_digest([Path(spec.origin), own / 'content_edit.py']),
-               code_digest(type_check, sorted(TYPE_ALLOWLIST.items())), sys.version]
+               code_digest(type_check, sorted(TYPE_ALLOWLIST.items()), sorted(TYPE_CHANGES.items())), sys.version]
     try:
         keys = ctc.list_keys(json.loads((edits_dir(tree) / name).read_text(encoding='utf-8'))
                              for kind, name, *_ in rows if kind == 'edit' and name.endswith('.json'))
@@ -1208,7 +1221,7 @@ def type_check(rows, tree, base, world, cache, whole):
             'made': refused(path, data, 'made') if config else None,
             'previous': refused(path, previous[path], 'previous') if config and path in previous else None,
             'types': ctc.violations(walk, previous.get(path), data, path, corp, TYPE_ALLOWLIST,
-                                    keys.get(path, {}))}
+                                    keys.get(path, {}), TYPE_CHANGES)}
     if found:
         cache.put(files_key, {}, stored | found)     # another tree's files kept for its next build
     each = [found.get(key_of[p]) or earlier[key_of[p]] for p in sorted(world)]
