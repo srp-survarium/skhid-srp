@@ -145,6 +145,7 @@ pub mod message_check;
 pub mod packet_recovery;
 pub mod module_report;
 mod input_report;
+mod system_report;
 pub mod executable_report;
 pub mod file_check;
 pub mod memory_report;
@@ -170,6 +171,8 @@ pub mod first_person_occlusion;
 pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
 pub mod sun_shadow_cut;
+// patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
+pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something
 pub mod forward_sky_copy;
 // patch 193: material_pair takes an id past its table as the default material

@@ -114,6 +114,38 @@ pub fn god_rays_stage(ctx: &Context<'_>) -> Option<AtmosphereStage> {
     }
 }
 
+/// A scene view (vostok::render::scene_view) as an id: compared, never read
+/// through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneViewId(NonZeroU32);
+
+impl SceneViewId {
+    #[cfg(test)]
+    pub fn test(id: u32) -> SceneViewId {
+        SceneViewId(NonZeroU32::new(id).expect("a test id is not 0"))
+    }
+}
+
+/// The god-rays pass at `atmosphere.god_rays_mask`, past its gates: the
+/// stage it draws for and the frame's scene view (None for a mode neither
+/// stage has).
+pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneViewId)> {
+    // SAFETY: the site's EBX is the stage executing (the pass's argument,
+    // alive for its call); +ACh a field its constructor wrote, +4 its
+    // renderer context, whose scene view renderer::render stored for this
+    // frame; only the view's address is kept.
+    let (mode, view) = unsafe {
+        let stage = raw::site::atmosphere_god_rays_mask::stage(ctx)?;
+        (stage.mode().read(), stage.context()?.scene_view()?)
+    };
+    let stage = match mode {
+        0 => AtmosphereStage::Sky,
+        1 => AtmosphereStage::Geometry,
+        _ => return None,
+    };
+    Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
+}
+
 /// Which of the renderer's two forward stages runs (stage_forward +94h).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForwardStage {
