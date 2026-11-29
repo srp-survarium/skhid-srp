@@ -18,7 +18,7 @@ const CASES: [(&str, &str, Vec3, Vec3); 4] = [
     ("VL passage_02 step", "level_07/day_2", Vec3::new(26.97, 21.23, -4.02), Vec3::new(26.5, 21.9, -4.3)),
 ];
 
-fn world_of(project: &str) -> Arc<World> {
+pub(super) fn world_of(project: &str) -> Arc<World> {
     let dir = super::real_maps::dir().expect("SRP_MAPDATA_DIR");
     let t = Tuning::default();
     let bytes = std::fs::read(dir.join(mapdata::format::file_name(project))).unwrap();
