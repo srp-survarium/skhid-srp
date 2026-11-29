@@ -2875,3 +2875,6 @@ va	name	source	ret_cleanup	result
 0x0033f990	survarium::booster::add_modifiers	manual	0	appends each node (+268h, +26Ch of them) to the list of its index of the holder's current kit (inventory +174h slot 0Ch the player; profile +6B8h, kit +115h): kit +204h + index x 14h
 0x002f7bb0	survarium::profile_kit_record::profile_kit_record	manual	0	EAX = the record; its 68 lists empty (0x2D59A0 each, +1ACh..), its 68 floats (+9Ch) zero
 0x002d59a0	survarium::modifier_list::modifier_list	manual	0	EAX = the list: count, first, last 0, sorted byte (+10h) 1
+0x00058b70	vostok::math::transpose	manual	0	EAX = the result (the source transposed, built a row at a time through the stack); only XMM0 changed (the last 8 bytes written, upper half 0)
+0x000eea10	vostok::math::mul4x4	manual	0	EAX = the out matrix = EDX * ECX (4x4; each element ((l0 r0 + l1 r1) + l2 r2) + l3 r3); caller pops; XMM0..7 changed
+0x000ee040	vostok::math::float4x4::try_invert	manual	4	AL 1 with the inverse written to ESP+4 (4x3 invert, through a stack copy), else 0 with it left as it was; the source may be the result (set_w 0x149D8F)

@@ -211,6 +211,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
 | `rust/patches/src/constant_upload.toml`, `constant_upload_026g.asm`, `check_constant_upload_026g.py` | Patch 134: shader constants cost the render thread less, the same bytes on the GPU: shader_constant_buffer::set_memory (0x11B5A0) copies 16 bytes at a time, not one, and update (0x3DDFD0) maps a buffer only when its bytes differ from the ones it last uploaded (four `code` hooks); its check runs set_memory on 4000 made-up cases in both exes (every register, XMM0..7 and the memory alike), the constructor, and 150 draws over four buffers with a model of the device context (the GPU's bytes after every update alike) (needs Unicorn) |
+| `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
 | `rust/patches/src/console_where.rs`, `src/console_where.toml`, `src/vostok/console.rs`, `check_console_where_026g.py` | Patch 133: the console command `where` (`~`, then `where`) prints the camera's character's place and look, one line to the console, to `Survarium_<user>.log` (the game's log, channel `game`) and to `srp_patches.log`: `where: map <project> (id <maps_dict id>) pos <x y z> [eye <x y z>] dir <x y z> yaw <deg> pitch <deg>` (`map` the loaded match's project as the data names it, e.g. `v021d_level_03/day_2`, and its maps_dict id, `map -` in the lobby or with no world; `pos` the player's simulated place, the map projects' coordinates; `eye` the camera's place when it is not `pos`; `dir` the view's forward, a unit vector; yaw from +Z towards +X, 0 to 360; pitch above the horizontal; "(N s ago)" for a view older than a second, "no camera yet" before any). The player is the one the camera is on (update_camera's: a spectated or replayed one too); always on. A cc_delegate of ours registered at on_configs_loaded's start, its vtable a generated copy of cc_delegate's with execute ours; the view kept by a lohook after update_camera's view update (0x1F3650); the line through the game's own log helper (0x111C90, 0x111D10). Its check runs the registration, update_camera and console_commands::execute in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.81) |
@@ -6182,6 +6183,42 @@ for each, on the main thread and its CS thread) depend on the scene and are not 
 Nothing a match computes (rendering only). Checked: `check_constant_upload_026g.py`, the self-test's
 test_writes, test_call_shapes, test_rust_hooks and test_rust_code on the default build. **Not run in
 a game.**
+## A draw's matrices without stalls (patch 237, unreleased)
+
+Before every draw renderer_context::set_w (0x149D10) takes the object's world matrix and makes
+the matrices the shaders read: m_wv = m_w * m_v (multiply_affine 0xEE700), m_wvp = mul4x4(m_wv,
+m_p) (0xEEA10), m_wv_inverted_transposed (try_invert 0xEE040, in place), and the transposes of
+m_w, m_wv and m_wvp, then sets four vertex and three pixel constants. Each product went into a
+stack temporary and was copied into the context with `rep movs` (six 64-byte copies), and each
+transpose (0x58B70) wrote a row as four 4-byte stores to the stack and read it back as two 8-byte
+loads: a store forward that fails, eight a call, four calls a draw. In the replay of live match 4424
+(16 players, rev75's content) set_w was 4.7 % of the render thread's CPU and transpose 1.7 %.
+
+The patch (`matrix_setup_026g.asm`, two `code` hooks of the Rust patch matrix_setup):
+
+- transpose, the whole function: a row gathered from the source's column into four registers, then
+  written; all of a row's reads before its writes, as the original's, so a result over its source
+  comes out the same. XMM0 is left as the original leaves it (the last 8 bytes written, its upper
+  half 0), every other register kept.
+- set_w up to its constant sets: m_w copied with four 16-byte moves, the three products written
+  straight into the context's fields by the game's own functions (through the engine library), the
+  four transposes as SSE shuffles (bits moved, no arithmetic), then the original's constant sets and
+  epilogue at 0x149E08 with its frame.
+
+The same bytes: the products are the game's functions on the same inputs, a transpose moves bits;
+the context's fields, the constant buffers' shadows and EAX, ECX, EDX, EBX, ESI, EDI, EBP and ESP
+are the original's after set_w (XMM0..7 differ, but multiply_affine
+and mul4x4 use all eight, so no caller keeps one across set_w). m_w is copied whole before it is
+written, which differs from `rep movs` only for a source over m_w less than 64 bytes off; the
+callers pass an instance's transform or a matrix of their own.
+
+Measured in `check_matrix_setup_026g.py` (instructions in Unicorn): transpose 55 -> 43 a call (its
+stalls are the cost, not its instructions), set_w 2832 -> 1268. In the replay (match 4424, the same
+window): transpose and set_w 2.6 to 3.0 % of the render thread's CPU before (0.41 to 0.58 ms a
+frame), 0.5 % after (0.07 ms).
+
+Nothing a match computes (rendering only). Checked: `check_matrix_setup_026g.py` (`tools/check
+matrix-setup`). **Not run in a game** but the replay.
 ## The animation's math, faster and the same (patch 136, unreleased)
 
 The simulation thread spent about 6 % of its time in three x87 instructions (fsin, fcos, fpatan:

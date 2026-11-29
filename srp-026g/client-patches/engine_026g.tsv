@@ -391,3 +391,6 @@ engine_get_keyboard_layout_list	-	-	unsigned int engine_get_keyboard_layout_list
 engine_get_dynamic_time_zone_information	-	-	unsigned int engine_get_dynamic_time_zone_information(void *information)	dynamic
 engine_rtl_get_version	-	-	unsigned int engine_rtl_get_version(void *information)	dynamic
 engine_load_library_ex_w	-	-	void *engine_load_library_ex_w(const unsigned short *name, void *file, unsigned int flags)	dynamic
+engine_multiply_affine	0x0ee700	EDX:first ECX:second ESP+4:out	float *engine_multiply_affine(const float *first, const float *second, float *out)	thunk	
+engine_mul4x4	0x0eea10	EDX:left ECX:right ESP+4:out	float *engine_mul4x4(const float *left, const float *right, float *out)	thunk	
+engine_try_invert	0x0ee040	EAX:source ESP+4:result	unsigned char engine_try_invert(const float *source, float *result)	thunk	
