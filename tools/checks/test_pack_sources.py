@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """pack_sources.py against a throwaway resource-porter: a commit on the pipeline's branch passes,
-one off it, a missing row, a short sha and a repeated row fail, a pending row passes."""
+one off it, a missing row, a short sha and a repeated row fail, a pending row passes; a pack that
+draws files from an earlier one passes only with that version listed before it and required."""
+import json
 import os
 import subprocess
 import sys
@@ -87,6 +89,59 @@ class PackSources(unittest.TestCase):
         with open(path, 'w') as f:
             f.write('# header\nbase\tresources.db.patch_1\tsha\tx\npack\ta@1\tsha\tx\nedit\tb.json\t-\tx\n')
         self.assertEqual(pack_sources.content_packs(path), ['a@1'])
+
+    def shares_check(self, packs, text, requires):
+        """check_shares over pack folders <id>-<v> whose pack.json requires `requires[name]`."""
+        packs_dir = os.path.join(self.tmp.name, 'packs')
+        for name in packs:
+            folder = os.path.join(packs_dir, name.replace('@', '-'))
+            os.makedirs(folder, exist_ok=True)
+            spec = {'id': name.split('@')[0]}
+            if requires.get(name):
+                spec['requires'] = requires[name]
+            with open(os.path.join(folder, 'pack.json'), 'w') as f:
+                json.dump(spec, f)
+        path = os.path.join(self.tmp.name, 'pack-sources.tsv')
+        with open(path, 'w') as f:
+            f.write(text)
+        pipelines = pack_sources.read_sources(path)[0]
+        shares, errors = pack_sources.read_shares(path)
+        lines, ok = pack_sources.check_shares(packs, pipelines, shares, packs_dir)
+        return lines, ok and not errors, errors
+
+    PIPES = 'pipeline\tr\tport/069d\npipeline\tv\tport/069d\n'
+
+    def test_shares_the_listed_earlier_version_passes(self):
+        lines, ok, _ = self.shares_check(['r@2', 'v@3'], self.PIPES + 'shares\tv@3\tr@2\t5 textures\n', {'v@3': ['r']})
+        self.assertTrue(ok, lines)
+        self.assertEqual([line.split()[0] for line in lines], ['shares'])
+
+    def test_a_rebuilt_earlier_pack_fails_the_later_one(self):
+        lines, ok, _ = self.shares_check(['r@3', 'v@3'], self.PIPES + 'shares\tv@3\tr@2\n', {'v@3': ['r']})
+        self.assertFalse(ok)
+        self.assertIn('rebuild v', lines[0])
+
+    def test_an_earlier_pack_listed_after_fails(self):
+        lines, ok, _ = self.shares_check(['v@3', 'r@2'], self.PIPES + 'shares\tv@3\tr@2\n', {'v@3': ['r']})
+        self.assertFalse(ok)
+        self.assertIn('after it', lines[0])
+
+    def test_requires_and_shares_rows_agree(self):
+        lines, ok, _ = self.shares_check(['r@2', 'v@3'], self.PIPES + 'shares\tv@3\tr@2\n', {})
+        self.assertFalse(ok)
+        self.assertTrue(any('does not require' in line for line in lines), lines)
+        lines, ok, _ = self.shares_check(['r@2', 'v@3'], self.PIPES, {'v@3': ['r', 'other']})
+        self.assertFalse(ok)
+        self.assertEqual(sum('no shares row' in line for line in lines), 1, lines)
+
+    def test_a_missing_pack_folder_fails(self):
+        lines, ok = pack_sources.check_shares(['r@2'], {'r': 'port/069d'}, {}, self.tmp.name)
+        self.assertFalse(ok)
+        self.assertIn('no pack folder', lines[0])
+
+    def test_malformed_shares_rows_are_errors(self):
+        _, ok, errors = self.shares_check([], self.PIPES + 'shares\tv@3\tr\nshares\tv@3\tr@2\nshares\tv@3\tr@2\n', {})
+        self.assertEqual(len(errors), 2, errors)
 
 
 if __name__ == '__main__':

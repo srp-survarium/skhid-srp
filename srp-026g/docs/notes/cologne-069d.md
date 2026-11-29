@@ -252,3 +252,20 @@ a tree "moving like wind" ("we fixed that many times already").
     - `in_ambient_light_0_1_0_out` 55.3 / 55.2;
     - `in_indoor_favela_day_m3_1_0_up` 63.8 / 63.8.
     - The frames are alike; only the water's ripples move.
+
+## @6 (2026-11-29): the one 0.69d pipeline
+
+Every 0.69d pack is now built from resource-porter `port/069d` only (#122). @6 is built from its
+tip (8ddddc6, whose tree is 50b75fb's; `release/pack-sources.tsv`) with the same manifest and inputs
+as @5, after rudnya-069d@12, vostok-069d@8 and school-069d@11 (content.tsv order, each an earlier
+pack as `--shared-pack`). What differs from @5, each by its rule:
+
+| files | rule (resource-porter) |
+|---|---|
+| 11 model settings (`level/08/moss/mossmoss_*`, `mossmoss_wood_*`): their walker faces `wood_tree_no_walk` -> `ground_not_walkable` | #124/#125: a donor game material lands on the 0.26g one that walks the same (0.69d's `wood_tree_no_walk` is never ground, 0.26g's is ground by slope) |
+| 65 textures (130 files, 76.6 MiB) gone; 37 materials name `v069d_rudnya/...` (40 textures) or `v069d_vostok/...` (25) for them | #126: a texture an earlier 0.69d pack ships byte for byte with the same options is drawn from its file; the pack `requires` rudnya-069d and vostok-069d (none is drawn from School) |
+
+Nothing else changes: no project, cluster, light, probe, grading texture or water file differs, so
+@6 looks as @5 does. One texture is still a copy of Rudnya's (`sky/sky_test`, 2.8 MB): it is named
+by a project's sky, not by a material, and only material-bound textures are shared. 364 MB of
+files (@5: 444).

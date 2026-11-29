@@ -27,8 +27,10 @@ built from its own branch of a stack).
   the packs built before it as `--shared-pack <pack folder>` (resource-porter #126): a texture an
   earlier pack ships with the same bytes and options is drawn from it, not copied, and the
   bundle's `shared-packs.json` lists the packs it then `requires` (put them in pack.json's
-  `requires`; from-bundle does not). A rebuild of an earlier map means rebuilding the later ones
-  against it.
+  `requires`; from-bundle does not) and records as `shares <id>@<v> <earlier id>@<v>` rows of
+  `release/pack-sources.tsv`. A rebuild of an earlier map means rebuilding the later ones against
+  it: the `pack-sources` check fails while a later pack's row names an earlier version than the
+  one listed.
 - Before a pack ships, rebuild it from `port/069d`'s tip and diff it against the listed version:
   every differing file is explained by a rule (a commit), as the 2026-11-29 one-pipeline
   comparison did.

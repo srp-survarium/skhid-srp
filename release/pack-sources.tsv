@@ -9,6 +9,11 @@
 #             converter and pack step); the check fails unless it is an ancestor of origin/<branch>
 #   pending   <id>@<version>  -                          a version listed before its pipeline recorded
 #             commits (2026-11-29), passed and listed as pending; never for a new version
+#   shares    <id>@<version>  <earlier id>@<version>     the version was built drawing files from that
+#             earlier pack (resource-porter --shared-pack: its materials name the earlier pack's files
+#             by path, the bytes it was built against); the check fails unless release/content.tsv
+#             lists exactly that earlier version before it and the pack's pack.json requires it, so a
+#             rebuild of the earlier pack (a new version) needs the later one rebuilt against it
 #
 # A PR that adds or bumps a pipeline's pack row adds its `built` row in the same PR; a fix for a 0.69d
 # map is a resource-porter PR into port/069d, and the pack is rebuilt from port/069d after it merges.
@@ -25,6 +30,13 @@ built	cologne-069d@4	67452f998135521ef1d4d4107ff41e3371778ded	port/cologne-v069 
 built	water-069d@1	67452f998135521ef1d4d4107ff41e3371778ded	the same tree as cologne-069d@4, as skhid-srp #2819 says (not listed yet)
 built	rudnya-069d@12	23d13d2958fc8304a620442a3c6517629699dc17	port/069d with #124, #125 and #126 (fix/069d-shared-textures, which draws nothing for the first 0.69d pack); built 2026-11-29 with the map's manifest, donor-069d.split, the stock db and published patch 30
 built	vostok-069d@8	50b75fb868dbfb6bbaea08c3cd075a1d4c54cde4	port/069d with #124, #125 and #126; --shared-pack rudnya-069d-12 (125 textures drawn from it: requires rudnya-069d)
+built	school-069d@11	8ddddc6502ead958b4fe39aae178d59d58e7e91c	port/069d's tip with #121 (its tree is 50b75fb's, vostok-069d@8's); --shared-pack rudnya-069d-12 vostok-069d-8 (197 textures drawn from them)
+built	cologne-069d@6	8ddddc6502ead958b4fe39aae178d59d58e7e91c	the same tree; --shared-pack rudnya-069d-12 vostok-069d-8 school-069d-11 (65 textures drawn from the first two, none from School)
+shares	vostok-069d@8	rudnya-069d@12	125 textures, 144.6 MiB
+shares	school-069d@11	rudnya-069d@12	135 textures
+shares	school-069d@11	vostok-069d@8	62 textures (197 in all, 243.3 MiB)
+shares	cologne-069d@6	rudnya-069d@12	40 textures
+shares	cologne-069d@6	vostok-069d@8	25 textures (65 in all, 76.6 MiB)
 pending	rudnya-069d@11	-	built from feat/rudnya-069d after #104 (932a2a9 is on port/069d), the commit not recorded
 pending	vostok-069d@6	-	built for resource-porter #106 (fix/069d-probe-reflections, on port/069d), the commit not recorded
 pending	school-069d@9	-	built from port/school-v069 after #117 (on port/069d), the commit not recorded
