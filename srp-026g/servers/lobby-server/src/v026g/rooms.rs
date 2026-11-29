@@ -2531,7 +2531,7 @@ impl Core<'_> {
             placement,
             lead,
             party,
-            ..
+            mate_in_match,
         } = self.late_placement(account_id, room, match_id, running, &ready, now);
         let Some(placement) = placement else {
             return;
@@ -2562,17 +2562,28 @@ impl Core<'_> {
         let Some(profiles) = profiles else {
             return;
         };
-        // A squad goes in together: its places reserved at once, or none.
+        // A squad goes in together: its places reserved at once, or none,
+        // each in the squad its seat has (`Matchmaking::append_players`).
         let players: Vec<(session::Player, u8)> =
             party.iter().map(|each| (each.player, team)).collect();
         let first = running.seats.len();
         let host = self.host;
-        let admitted = self
-            .store
-            .matchmaking()
-            .append_players(match_id, &players, |actual, _| {
+        let admitted = self.store.matchmaking().append_players(
+            match_id,
+            &players,
+            mate_in_match,
+            |actual, seats| {
+                let profiles = profiles
+                    .into_iter()
+                    .zip(seats)
+                    .map(|(mut each, seat)| {
+                        each.profile.squad = seat.squad;
+                        each
+                    })
+                    .collect();
                 actual == first && host.join_running(ticket, profiles)
-            });
+            },
+        );
         if !admitted {
             return;
         }
@@ -2628,10 +2639,12 @@ impl Core<'_> {
                     .map(|seat| seat.team)
             })
         };
-        let mate = self.store.squads().mate_of(account_id);
-        let mate_side = mate
-            .filter(|mate| room.in_match.contains(mate))
-            .and_then(side_in_match);
+        let mate_in_match = self
+            .store
+            .squads()
+            .mate_of(account_id)
+            .filter(|mate| room.in_match.contains(mate));
+        let mate_side = mate_in_match.and_then(side_in_match);
         // A commander takes its mate waiting in the room with it
         // (`room_mate`): both in on one side, or neither.
         let waiting_mate = self
@@ -2684,6 +2697,7 @@ impl Core<'_> {
             placement,
             lead: rule.lead,
             party,
+            mate_in_match,
         }
     }
 }
@@ -2701,6 +2715,8 @@ struct Late {
     lead: [Strength; 2],
     /// Who goes in: the member, and its squad mate waiting with it.
     party: Vec<Joiner>,
+    /// Its squad mate in the match, whose squad one alone plays in.
+    mate_in_match: Option<u32>,
 }
 
 /// The phase and its seconds: left of a countdown, played of a match.
