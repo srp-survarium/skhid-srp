@@ -179,8 +179,8 @@ pub mod god_rays_once;
 pub mod forward_sky_copy;
 // patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
 pub mod movement_bonuses;
-// modifier 37's two marks: the Artifact-master's, the trousers' crouch-walk speed
-pub mod kit_marks;
+// patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are
+pub mod srp_modifiers;
 // patch 193: material_pair takes an id past its table as the default material
 pub mod material_bounds;
 pub mod animation_math;

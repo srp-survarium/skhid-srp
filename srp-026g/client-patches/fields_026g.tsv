@@ -2039,6 +2039,8 @@ survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by E
 survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
 survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
 survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)
+survarium::armor_made_frame	item	0x4	ptr<survarium::item>	armor::armor's first stdcall argument at its entry (ESP): the piece being made (0x33EAAC mov ebp,[esp+0B0h] after its 0ACh)
+survarium::armor_made_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the cooked config's root (create_from_config 0x31F78E, the query's +108h), the one inventory_item 0x2FFB80 reads the 68 floats from and the hit params come from
 vostok::collision::loose_oct_tree	vtable	0x0	u32	its vtable: loose_oct_tree's 0x9DE254 as the constructor (0x393B0) leaves it; patch 234's copy for render::scene's model tree, written as it is stored (0x14F95E)
 vostok::collision::loose_oct_tree_methods	rtti	-4	u32	native complete object locator
 vostok::collision::loose_oct_tree_methods	size	0x44	size	17 methods: insert +0, erase +4, move +8, aabb_query +0Ch/+10h, cuboid_query +14h (a callback), +18h (objects), +1Ch (triangles), ray_query +20h/+24h, unmove_all +34h, the scalar deleting destructor +40h

@@ -2873,6 +2873,12 @@ va	name	source	ret_cleanup	result
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	manual	0	EAX 1 unless r_csm_intermittent_update skips the cascade this frame
 0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	manual	0	XMM0: the state's ratio of the table ESI: sprint_fwd (+30h) for the mode 3; 1.0 for a direction of no move; else walk (+0..+14h) or, the posture not 0, crouch (+18h..+2Ch) fwd/side/back, aimed (+0Ch / +24h on) with AL
 0x002f0b00	survarium::player_movement_speeds::load [descriptive]	manual	4	EAX: the out table: per state of 0xA122CC (walk_fwd .. sprint_fwd, 13), +i x 4 desired / default and +34h + i x 4 minimal / default of player/movement_speed; +6Ch.. and +8Ch..+98h raw values
+0x0033efe0	survarium::armor::~armor	manual	0	frees its nodes (+838h) without unlinking them; called only by its scalar deleting destructor 0x33EFC0
+0x0033f850	survarium::booster::~booster	manual	0	frees its nodes (+268h) without unlinking them; called only by its scalar deleting destructor 0x33F830
+0x0033f690	survarium::booster::booster	manual	0	EAX = the booster; its 68 floats' nonzero ones become nodes {prev, next, index, value} at +268h, their count +26Ch
+0x0033f990	survarium::booster::add_modifiers	manual	0	appends each node (+268h, +26Ch of them) to the list of its index of the holder's current kit (inventory +174h slot 0Ch the player; profile +6B8h, kit +115h): kit +204h + index x 14h
+0x002f7bb0	survarium::profile_kit_record::profile_kit_record	manual	0	EAX = the record; its 68 lists empty (0x2D59A0 each, +1ACh..), its 68 floats (+9Ch) zero
+0x002d59a0	survarium::modifier_list::modifier_list	manual	0	EAX = the list: count, first, last 0, sorted byte (+10h) 1
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	manual	4	EAX the tree
 0x00039e30	vostok::collision::loose_oct_tree::insert	manual	8	void
 0x0003a1b0	vostok::collision::loose_oct_tree::erase	manual	4	void
