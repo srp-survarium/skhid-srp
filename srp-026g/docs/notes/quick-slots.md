@@ -7,7 +7,8 @@ The owner's asks (2026-11-29), in order:
 2. "every slot needs to be numbered so that people could reorder slots", "either they should be
    able to move slots around, or there should be a small rebindable counter".
 3. A binding can be a key's tap or its hold, "which allows a single button to be reused for
-   multiple things" (as S.T.A.L.K.E.R. 2): see "Tap and hold" below.
+   multiple things" (as S.T.A.L.K.E.R. 2), "don't stop there, we can make it better": see "Tap and
+   hold" below.
 
 One source of truth: what the match does decides; the lobby and the server follow it.
 
@@ -112,9 +113,155 @@ container first too), would need:
 Moving does what the owner asked for the pockets with what exists. The counter is the way to put
 the tank or a container on any key; it is a pick for the owner.
 
-## Tap and hold (part 3)
+## Tap and hold (part 3: design, not built)
 
-To be designed; nothing built before the owner's pick.
+The owner (2026-11-29): "another way to bind a key, which is holding the pressed button like in new
+stk2", "this allows a single button to be reused for multiple things", "don't stop there, we can make
+it better", "UI might also become a bit friendlier". So a binding is a key's **tap** or its **hold**,
+and one key can carry one of each. This is a general kind of binding, not only for quick slots.
+
+### How the exe reads keys today (PROVEN, the clean exe)
+
+- A key goes to the input handlers by priority (the console 5, the game world 7, the player 10).
+  The player's `player_input_handler::on_keyboard_action` (0x23FE00) asks the binder for the key's
+  action (`key_binder::get_binded_action` 0x207D50; 49h for none). It then pushes `{action, state}`
+  into its event ring (+98h, `push_back` 0x242580):
+  - a keyboard down (kind 1) as state 0 (0x23FEA4), or a toggle's own path;
+  - a held key (kind 3, each frame) as 2 (0x23FED8);
+  - an up (kind 2) as 1 (0x23FF0C).
+- The input builder (`process_first_person_mode` 0x241250..0x2421B0) reads the ring through
+  `action_present` (0x242460) and sets the input's `actions_mask` bits. For example, quick use `n`
+  sets bit 14+n whatever the state, and spot sets bit 28 only on state 0. That mask is the match's
+  input: it is sent, relayed to every game and recorded in replays. Patch 149's item keys and patch
+  78's chord already add bits at its end.
+- The binder holds one action per key per kind: `bind_key` (0x207DC0) clears a key from every other
+  binding whose kinds meet the new one's. Bindings are `{description, key, second key}` (0Ch bytes;
+  60h of them since patch 149).
+
+### Where the decision is made, and why it needs no shared value
+
+- The tap or hold decision is made where the key events are, in the local game, before the input
+  builder reads the ring. The simulation never sees keys or times, only the mask bits each input
+  carries. Every game plays the bits it is sent, and a replay plays the recorded bits.
+- So the hold time can be each player's own setting. Nothing of the match changes: no
+  `simulation_changes.tsv` row, no server change, and the world format is unchanged. This is the
+  same reasoning as patches 34 and 149.
+
+### The design
+
+- **Bindings:**
+  - Each match action (kind 5) keeps its key and second key, the stock tap bindings.
+  - A hold binding is new: one key per action, kept beside the binder in the arena, because the stock
+    binder allows one action per key. It is saved in `user.cfg` (`bind_hold <action> <key>`) and
+    shown and set in the Bindings window.
+- **A key without a hold binding works exactly as today:** no delay. This is the main fix over
+  S.T.A.L.K.E.R. 2 and MCM, below.
+- **A key with a hold binding** is taken at `on_keyboard_action`'s start by one machine per key,
+  `Idle -> Pressed { since } -> Holding`, a single transition function:
+  - Released before the hold time: the tap action's down, then its up, go into the ring, so the next
+    input carries it for one tick. The tap fires on release; it cannot fire earlier without being
+    undone by a hold.
+  - Still down at the hold time (checked at every frame's held event and at the input builder's
+    start, so a slow frame never loses it): the hold action's down goes in, then its held state each
+    frame, then its up at the release. The tap never fires.
+  - There is no dead zone: every press is either a tap or a hold, unlike MCM's 220..300 ms gap.
+- **The hold time** is the player's own setting (Settings, Controls; `srp_hold_ms` in `user.cfg`).
+  The default and the range are the owner's pick: my proposal is 250 ms, from 150 to 600.
+  For comparison, MCM's default is 300 ms, and Unreal's stock Hold trigger is 1 s.
+- **Which actions may be held:** press actions only, the ones whose bit is a single use. Those are
+  the six quick uses, patch 149's sixteen item keys, the grenade, spot, the two weapon slots,
+  reload and use. The owner may trim or widen this list.
+  - Continuous actions are refused on hold: movement, fire, aim, sprint, crouch, lean and the
+    push-to-talks.
+  - A key whose tap is a continuous action may not take a hold binding at all, because the hold
+    would delay it.
+- **Conflicts:** a key holds one tap action and one hold action. Setting a hold on a key that already
+  has one asks first, as the stock tap conflict does. The window shows both actions of a key side
+  by side, so nothing is hidden.
+
+### What S.T.A.L.K.E.R. 2 and Anomaly's MCM do, and what we do instead
+
+Sources:
+
+- S.T.A.L.K.E.R. 2:
+  - [GameRant](https://gamerant.com/stalker-2-how-use-quick-access-consumable-slots/) on quick slots: four slots on two keys, a tap for slot 1 or 3 and a hold for slot 2 or 4. [Fextralife](https://stalker2.wiki.fextralife.com/Controls) and [Shacknews](https://shacknews.com/article/142305/stalker-2-controls-keybindings) disagree on which keys.
+  - [Steam](https://steamcommunity.com/app/1643320/discussions/3/4626981087516569477/) on fire mode: tap B, hold B for the under-barrel launcher, and the config's `EPlayerActionInputTrigger::Hold`.
+  - The [trigger enum dump](https://github.com/Kein/Stalker2/blob/HEAD/Source/Stalker2/Public/EPlayerActionInputTrigger.h).
+  - The [Tappable Quick Slots mod](https://www.nexusmods.com/stalker2heartofchornobyl/mods/1377), which removes the hold delay and the hold progress bar (search snippet only).
+  - Steam threads on the hold binds that could not be rebound at launch ([1](https://steamcommunity.com/app/1643320/discussions/0/4626980689722553670), [2](https://steamcommunity.com/app/1643320/discussions/0/4626981776940645687)) and on hidden fixed binds ([3](https://steamcommunity.com/app/1643320/discussions/0/4626980689722539824), [4](https://steamcommunity.com/app/1643320/discussions/0/676200171205302904)).
+- Anomaly's MCM: [`ui_mcm.script`](https://github.com/RAX-Anomaly/Anomaly-Mod-Configuration-Menu/blob/HEAD/gamedata/scripts/ui_mcm.script) v1.7.2 (`simple_press`, `double_tap`, `key_hold`, the `dtaptime2` and `presstime` settings).
+- GAMMA ([modpack list](https://github.com/Grokitach/Stalker_GAMMA/blob/main/G.A.M.M.A/modpack_data/modpack_maker_list.txt)) ships radial quick-slot wheels, not tap and hold.
+- Not confirmed: S.T.A.L.K.E.R. 2's hold time and whether its tap fires on release (if it uses Unreal's Tap trigger, it does). How its settings screen shows the two was not found either.
+
+| | S.T.A.L.K.E.R. 2 | MCM | Ours |
+|---|---|---|---|
+| A key with no hold action | not stated | every single press waits about 220 ms (a timer, not the release) | at once, as today |
+| A tap on a key with both | probably at release (Unreal's Tap trigger) | after the timer, and only if released by then | at release |
+| The hold | a progress bar while it charges | none; a frame hitch can reset its timer | fires at the time, whatever the frames; a fill on the slot (UI below) |
+| Between tap and hold | - | 220..300 ms fires nothing | no gap: released before the time is a tap |
+| Hold time | fixed, not in the menu | two sliders (window x factor) | one per-player setting, in ms |
+| Rebinding | hold binds missing from the menu at launch, edited in a file | per bind, one modifier | both in the Bindings window, saved in `user.cfg` |
+| Conflicts | hidden fixed binds (Y, V, the side button) | flagged by key alone (false alarms) | both actions on the key cap; a hold refused on a continuous tap |
+| Quick slots | paired by design (four on two keys) | none built in | any action pair the player makes; the six quick keys stay as they are |
+
+### The UI: options for the owner (ASCII; texts short, in every dictionary)
+
+(a) The Bindings window (main_menu `SrpKeysWindow`; the movie alone, the exe gives it the holds as
+it gives `root.srp_keys`):
+
+```
+A1  two lines on the key cap        A2  a Tap | Hold pair in the lists     A3  a hold mark on the cap
++-----------+                        Items          Tap    Hold             +-----------+
+| 3         |                        Quick use 1    3      -                | 3      [H]|
+| Quick 1   |                        Use Onyx       -      3                | Quick 1   |
+| - - - - - |                        Use Medikit    F5     -                |           |
+| hold Onyx |                        Throw RGD-5    -      G                +-----------+
++-----------+                                                               list: Use Onyx  [H] 3
+```
+
+- A1: both actions of a key at a glance, but small text on a key cap.
+- A2: clear and sortable, but the keyboard picture shows only one of them.
+- A3: the cap stays readable, and the hold shows in the lists. You see the hold action only by
+  pointing at the key.
+- To set a hold, a row's press asks "Press a key (hold it to bind as hold)". Holding the key past
+  the player's hold time makes it a hold binding, as the game will read it. This is the
+  S.T.A.L.K.E.R. 2-like way the owner named; the alternative is a Tap/Hold switch in the row.
+
+(b) In the match, on the hud's quick slots while a key with a hold is down (all of these need exe
+help: the hud sees no keys, so the exe tells it the press, `root.srp_hold_charge(slot, fraction)`,
+as patch 77 tells it a slot's activity):
+
+```
+B1  the key badge fills              B2  the hold's icon beside the tap's   B3  a label under the slot
++--------+                           +--------+ +--+                        +--------+
+|[3##  ] |  fills to the hold time   |  [+]   | |On|  shown at the press,   |  [+]   |
+|  [+]   |  then flashes once        |   x2   | +--+  lit when it fires     |   x2   |
++--------+                           +--------+                             +--------+
+                                                                             hold: Onyx
+```
+
+- B1: the least on the screen, and the charge is visible. A hold whose tap is not a quick slot
+  shows a small ring at the crosshair instead.
+- B2: shows what the hold will do before it fires, but takes room beside the slots.
+- B3: the plainest, but it is text in a fight and must fit every language.
+
+### Open for the owner
+
+1. The hold time's default and range.
+2. Which actions may be held.
+3. Which UI options: (a) A1, A2 or A3, and how a hold is set (hold to bind, or a switch); (b) B1,
+   B2 or B3.
+4. Whether a held tap action may also stay on a second key as a tap (the binder's second key):
+   yes by default.
+
+Building it means one exe patch:
+
+- the key machine, at `on_keyboard_action`'s start and the input builder's start;
+- the hold table, with `bind_hold` and its save;
+- the hud call.
+
+Plus the main_menu Bindings window and the hud movie, with Unicorn and Ruffle checks. Nothing of the
+match or the server changes.
 
 ## Late joiners, bots, replays
 
