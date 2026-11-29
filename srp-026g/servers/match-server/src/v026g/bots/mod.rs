@@ -1671,7 +1671,7 @@ impl Bots {
     /// `timed_poll`).
     pub(super) fn load_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
         let Some(loading) = self.loading.as_mut() else {
-            self.carrier_ahead_poll(now, notes);
+            self.carrier_ahead_poll();
             return;
         };
         if !loading.work.run(&self.memo, &mut loading.tactics, Some(plays::memo::LoadBudget::POLL), now) {
@@ -1692,9 +1692,9 @@ impl Bots {
         if self.carrier_ahead.is_some() {
             return true;
         }
-        let Some(tactics) = self.tactics.as_ref() else {
+        if self.tactics.is_none() {
             return false;
-        };
+        }
         let mut sides: Vec<(u8, Option<i32>)> = Vec::new();
         for bot in self.bots.iter().flatten() {
             if bot.side.is_none() {
@@ -1704,26 +1704,22 @@ impl Bots {
                 sides.push((bot.team, bot.side));
             }
         }
-        let ahead = carrier_ahead::CarrierAhead::begin(tactics, self.tracker.containers(), &sides);
+        let ahead = carrier_ahead::CarrierAhead::begin(self.tracker.containers(), &sides);
         self.carrier_ahead = Some(Box::new(ahead));
         true
     }
 
-    /// [carrier ahead] A poll's part of the queue ([`carrier_ahead::POPS_A_POLL`]), after the load; its line a note once it
-    /// is done.
-    fn carrier_ahead_poll(&mut self, now: u32, notes: &mut Vec<Note>) {
+    /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, then
+    /// [`carrier_ahead::POPS_A_POLL`] floors of its searches.
+    fn carrier_ahead_poll(&mut self) {
         if !self.begin_carrier_ahead() {
             return;
         }
         let (Some(tactics), Some(ahead)) = (self.tactics.as_ref(), self.carrier_ahead.as_mut()) else {
             return;
         };
-        if ahead.done() {
-            return;
-        }
-        if ahead.run(tactics, carrier_ahead::POPS_A_POLL, now) {
-            notes.push(Note { place: usize::MAX, time: now, text: ahead.line() });
-        }
+        ahead.watch(tactics, self.tracker.batteries());
+        ahead.run(tactics, carrier_ahead::POPS_A_POLL);
     }
 
     /// [carrier ahead] The queue's line and the ways' (the bench's).

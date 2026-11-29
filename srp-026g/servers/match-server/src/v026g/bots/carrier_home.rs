@@ -33,8 +33,9 @@ use mapdata::{NodeId, Vec3};
 /// The step the way is walked in, m.
 const STEP_M: f32 = 1.0;
 
-/// Static ways kept at most: the oldest goes first.
-const KEPT: usize = 64;
+/// Static ways kept at most, a map: the oldest goes first. [carrier ahead] Shared by the map's matches (64 a match before): a
+/// way is a few KB of points (batt-m3's 100 ways: 328 KB), so at most about 1 MB a map.
+pub const KEPT: usize = 256;
 
 /// What a static way holds for: the take's stand floor, the home container's floor, the carrier's side, the zones that
 /// never switch off ([`fixed_key`]).
@@ -54,114 +55,101 @@ pub fn fixed_key(fixed: &[bool]) -> u64 {
 /// A carrier's way home over the floors open all match: its points, the stand first (none: no such way).
 pub type Way = Option<Arc<Vec<Vec3>>>;
 
-/// The carrier's ways home by [`Key`]: those a think searched, the latest [`KEPT`], and [carrier ahead] those the queue made
-/// ahead of the ask (`carrier_ahead.rs`: one a key it lists, so as many as it lists; never put out), with what the asks found.
-#[derive(Clone, Debug, Default)]
-pub struct Ways {
-    asked: Vec<(Key, Way)>,
-    ahead: Vec<(Key, Way)>,
-    counts: WayCounts,
-    /// [carrier ahead] The first [`MISSES_TRACED`] keys an ask found no way kept for (the bench's line).
-    missed: Vec<Key>,
+/// Who made a kept way: a think's own search, or [carrier ahead] the queue ahead of the ask (`carrier_ahead.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Think,
+    Ahead,
 }
 
-/// [carrier ahead] Missed keys kept for the line.
-const MISSES_TRACED: usize = 8;
+/// [carrier ahead] The carriers' ways home of one map, by [`Key`], kept on its `TacticsBase` and so shared by every match on it
+/// (the key holds all the search reads: the floors, the side, the zones that never switch off): the latest [`KEPT`], the
+/// oldest out first, each with who made it.
+#[derive(Clone, Debug, Default)]
+pub struct Ways(Vec<(Key, Way, Origin)>);
 
-/// [carrier ahead] What the ways' asks found, for the bench's line.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct WayCounts {
-    /// Asks served by a way a think searched, by one made ahead, and not kept (searched then when the ask may search).
+impl Ways {
+    /// The way kept for `key` and who made it, if one was searched.
+    pub fn get(&self, key: Key) -> Option<(Way, Origin)> {
+        self.0.iter().find(|(k, _, _)| *k == key).map(|(_, way, origin)| (way.clone(), *origin))
+    }
+
+    pub fn has(&self, key: Key) -> bool {
+        self.0.iter().any(|(k, _, _)| *k == key)
+    }
+
+    pub fn put(&mut self, key: Key, way: Way, origin: Origin) {
+        self.0.retain(|(k, _, _)| *k != key);
+        if self.0.len() >= KEPT {
+            self.0.remove(0);
+        }
+        self.0.push((key, way, origin));
+    }
+
+    /// The ways kept, and the bytes their points hold.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.0.iter().map(|(_, way, _)| way.as_ref().map_or(0, |w| w.len() * std::mem::size_of::<Vec3>())).sum()
+    }
+
+    /// [carrier ahead] The fields in which `key` differs from the kept key nearest it (the most fields the same), by name (the
+    /// misses' trace).
+    pub fn nearest_differs(&self, key: Key) -> Vec<&'static str> {
+        let differ = |k: &Key| {
+            let mut d = Vec::new();
+            if k.stand != key.stand {
+                d.push("stand");
+            }
+            if k.home != key.home {
+                d.push("home");
+            }
+            if k.side != key.side {
+                d.push("side");
+            }
+            if k.fixed != key.fixed {
+                d.push("fixed");
+            }
+            d
+        };
+        self.0.iter().map(|(k, _, _)| differ(k)).min_by_key(Vec::len).unwrap_or_else(|| vec!["none kept"])
+    }
+}
+
+/// [carrier ahead] What one match's asks for a way found (`Tactics`' own, for the bench's line): served by a way a think made,
+/// by one made ahead, or none kept (searched then when the ask may search); the thinks' own searches; the first
+/// [`MISSES_TRACED`] keys missed.
+#[derive(Clone, Debug, Default)]
+pub struct Asks {
     pub kept: u64,
     pub ahead: u64,
     pub missed: u64,
-    /// The thinks' own searches.
     pub searched: u64,
+    pub missed_keys: Vec<Key>,
 }
 
-impl Ways {
-    /// The way kept for `key`, if one was searched (by a think or ahead), counted.
-    pub fn get(&mut self, key: Key) -> Option<Way> {
-        if let Some((_, way)) = self.asked.iter().find(|(k, _)| *k == key) {
-            self.counts.kept += 1;
-            return Some(way.clone());
+/// [carrier ahead] Missed keys kept for the line.
+pub const MISSES_TRACED: usize = 8;
+
+impl Asks {
+    /// An ask's find.
+    pub fn count(&mut self, key: Key, found: Option<Origin>) {
+        match found {
+            Some(Origin::Think) => self.kept += 1,
+            Some(Origin::Ahead) => self.ahead += 1,
+            None => {
+                self.missed += 1;
+                if self.missed_keys.len() < MISSES_TRACED {
+                    self.missed_keys.push(key);
+                }
+            }
         }
-        if let Some((_, way)) = self.ahead.iter().find(|(k, _)| *k == key) {
-            self.counts.ahead += 1;
-            return Some(way.clone());
-        }
-        self.counts.missed += 1;
-        if self.missed.len() < MISSES_TRACED {
-            self.missed.push(key);
-        }
-        None
-    }
-
-    /// [carrier ahead] The keys missed first, each with how it differs from the key made ahead nearest it (the most fields
-    /// the same): the fields that differ, by name.
-    pub fn misses(&self) -> Vec<(Key, Vec<&'static str>)> {
-        self.missed
-            .iter()
-            .map(|&key| {
-                let differ = |k: &Key| {
-                    let mut d = Vec::new();
-                    if k.stand != key.stand {
-                        d.push("stand");
-                    }
-                    if k.home != key.home {
-                        d.push("home");
-                    }
-                    if k.side != key.side {
-                        d.push("side");
-                    }
-                    if k.fixed != key.fixed {
-                        d.push("fixed");
-                    }
-                    d
-                };
-                let nearest = self.ahead.iter().map(|(k, _)| differ(k)).min_by_key(Vec::len).unwrap_or_else(|| vec!["no way made ahead"]);
-                (key, nearest)
-            })
-            .collect()
-    }
-
-    /// Whether a way is kept for `key` (not counted as an ask).
-    pub fn has(&self, key: Key) -> bool {
-        self.asked.iter().chain(&self.ahead).any(|(k, _)| *k == key)
-    }
-
-    /// A think's search's way.
-    pub fn put(&mut self, key: Key, way: Way) {
-        self.counts.searched += 1;
-        self.asked.retain(|(k, _)| *k != key);
-        if self.asked.len() >= KEPT {
-            self.asked.remove(0);
-        }
-        self.asked.push((key, way));
-    }
-
-    /// [carrier ahead] The queue's way for `key`.
-    pub fn put_ahead(&mut self, key: Key, way: Way) {
-        self.ahead.retain(|(k, _)| *k != key);
-        self.ahead.push((key, way));
-    }
-
-    pub fn counts(&self) -> WayCounts {
-        self.counts
-    }
-
-    /// The bytes the ways hold (their points), for the line.
-    pub fn bytes(&self) -> usize {
-        self.asked
-            .iter()
-            .chain(&self.ahead)
-            .map(|(_, way)| way.as_ref().map_or(0, |w| w.len() * std::mem::size_of::<Vec3>()))
-            .sum()
-    }
-
-    /// How many ways were made ahead.
-    pub fn ahead_len(&self) -> usize {
-        self.ahead.len()
     }
 }
 
@@ -416,23 +404,23 @@ mod tests {
         let key = Key { stand: 1, home: 2, side: Some(0), fixed: fixed_key(&[true, false]) };
         let mut kept = Ways::default();
         assert_eq!(kept.get(key), None);
-        kept.put(key, None);
-        assert_eq!(kept.get(key), Some(None));
+        kept.put(key, None, Origin::Think);
+        assert_eq!(kept.get(key), Some((None, Origin::Think)));
         assert_eq!(kept.get(Key { side: Some(1), ..key }), None);
         assert_eq!(kept.get(Key { fixed: fixed_key(&[true, true]), ..key }), None);
-        kept.put(key, Some(Arc::new(vec![Vec3::new(1.0, 0.0, 0.0)])));
-        assert!(kept.get(key).is_some_and(|w| w.is_some()));
+        kept.put(key, Some(Arc::new(vec![Vec3::new(1.0, 0.0, 0.0)])), Origin::Ahead);
+        assert!(kept.get(key).is_some_and(|(w, origin)| w.is_some() && origin == Origin::Ahead));
         for stand in 10..10 + KEPT as NodeId {
-            kept.put(Key { stand, ..key }, None);
+            kept.put(Key { stand, ..key }, None, Origin::Think);
         }
         assert_eq!(kept.get(key), None);
-        assert_eq!(kept.asked.len(), KEPT);
-        // [carrier ahead] A way made ahead is not put out by the asked ones.
-        kept.put_ahead(key, None);
-        for stand in 100..100 + KEPT as NodeId {
-            kept.put(Key { stand, ..key }, None);
-        }
-        assert_eq!(kept.get(key), Some(None));
-        assert!(kept.has(key));
+        assert!(!kept.has(key));
+        assert_eq!(kept.len(), KEPT);
+        // [carrier ahead] A match's asks: by who made the way, the misses traced.
+        let mut asks = Asks::default();
+        asks.count(key, Some(Origin::Think));
+        asks.count(key, Some(Origin::Ahead));
+        asks.count(key, None);
+        assert_eq!((asks.kept, asks.ahead, asks.missed, asks.missed_keys.clone()), (1, 1, 1, vec![key]));
     }
 }
