@@ -223,6 +223,79 @@ pub fn no_way_failing(list: &[(Vec3, u32)], at: Vec3, now: u32) -> bool {
     })
 }
 
+/// [climb probe] The exposure checks with rays (past the storey test), in the emptiness checks of a whole fine-spot list and
+/// in all (TEST ONLY).
+#[cfg(test)]
+pub(crate) mod climb_probe {
+    use std::cell::RefCell;
+
+    #[derive(Default)]
+    struct Probe {
+        /// In a check: whether a spot passed yet.
+        check: Option<bool>,
+        checks: u64,
+        passed: u64,
+        made: u64,
+        needed: u64,
+        all: u64,
+    }
+
+    thread_local! {
+        static PROBE: RefCell<Probe> = RefCell::new(Probe::default());
+    }
+
+    /// An emptiness check of a whole fine-spot list runs while `f` runs: whether it found one.
+    pub(crate) fn check<T>(f: impl FnOnce() -> T, found: impl Fn(&T) -> bool) -> T {
+        PROBE.with(|p| p.borrow_mut().check = Some(false));
+        let out = f();
+        PROBE.with(|p| {
+            let mut p = p.borrow_mut();
+            p.check = None;
+            p.checks += 1;
+            p.passed += u64::from(found(&out));
+        });
+        out
+    }
+
+    pub(crate) fn call() {
+        PROBE.with(|p| {
+            let mut p = p.borrow_mut();
+            p.all += 1;
+            if let Some(passed) = p.check {
+                p.made += 1;
+                if !passed {
+                    p.needed += 1;
+                }
+            }
+        });
+    }
+
+    /// A spot passed the filter (in a check).
+    pub(crate) fn passed() {
+        PROBE.with(|p| {
+            let mut p = p.borrow_mut();
+            if p.check.is_some() {
+                p.check = Some(true);
+            }
+        });
+    }
+
+    pub(crate) fn take_line() -> String {
+        PROBE.with(|p| {
+            let p = std::mem::take(&mut *p.borrow_mut());
+            format!(
+                "climb probe: exposure checks with rays {} in all; in the emptiness checks of a whole fine-spot list ({} checks, {} found one) {}, of them before the first spot passing {} (a check that stops there saves {})",
+                p.all,
+                p.checks,
+                p.passed,
+                p.made,
+                p.needed,
+                p.made - p.needed
+            )
+        })
+    }
+}
+
 /// A track of an enemy counts for the climb's exposure while its own sense
 /// (sight, hearing, a teammate's word) is this fresh, ms.
 pub const CLIMB_FRESH_MS: u32 = 5_000;
@@ -251,6 +324,8 @@ impl Ctx<'_> {
         if to.y <= anchor.y + STOREY_OVER_M {
             return false;
         }
+        #[cfg(test)]
+        climb_probe::call();
         let mut seen: Vec<Vec3> = self
             .memory
             .tracks()

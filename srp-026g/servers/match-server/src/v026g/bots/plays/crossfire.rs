@@ -511,7 +511,14 @@ fn fine_peek_spots(cx: &Ctx, choke: &Choke, line: &HeldLine, rule: crate::v026g:
     peek_spots(cx, line, rule)
         .iter()
         .copied()
-        .filter(|&at| usable_peek(cx, choke, line, at) && cx.path_dist(at) <= rule.reach_m)
+        .filter(|&at| {
+            let ok = usable_peek(cx, choke, line, at) && cx.path_dist(at) <= rule.reach_m;
+            #[cfg(test)]
+            if ok {
+                super::goals::climb_probe::passed();
+            }
+            ok
+        })
         .collect()
 }
 
@@ -530,6 +537,9 @@ fn usable_peek(cx: &Ctx, choke: &Choke, line: &HeldLine, at: Vec3) -> bool {
 fn has_peek_spot(cx: &Ctx, choke: &Choke) -> bool {
     match (choke.job, pin_rule(cx)) {
         (Some(line), Some(rule)) => {
+            #[cfg(test)]
+            let any = !super::goals::climb_probe::check(|| fine_peek_spots(cx, choke, line, rule), |f| !f.is_empty()).is_empty();
+            #[cfg(not(test))]
             let any = !fine_peek_spots(cx, choke, line, rule).is_empty();
             #[cfg(test)]
             if !any && peek_spots(cx, line, rule).iter().any(|&at| usable_peek(cx, choke, line, at)) {

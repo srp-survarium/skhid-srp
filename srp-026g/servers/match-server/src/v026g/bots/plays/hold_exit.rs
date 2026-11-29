@@ -100,7 +100,11 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         // Offered only where a spot is fine for it now: taking it to find
         // none ended it within the second (the audit's churn), and the
         // set-aside that followed let it be taken again 8 s later.
-        if running != Some(index) && fine_spots(cx, exit).is_empty() {
+        #[cfg(test)]
+        let none = running != Some(index) && super::goals::climb_probe::check(|| fine_spots(cx, exit), |f| !f.is_empty()).is_empty();
+        #[cfg(not(test))]
+        let none = running != Some(index) && fine_spots(cx, exit).is_empty();
+        if none {
             continue;
         }
         out.extend(
@@ -188,11 +192,16 @@ fn fine_spots(cx: &Ctx, exit: Vec3) -> Vec<Vec3> {
         .iter()
         .copied()
         .filter(|at| {
-            cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
+            let ok = cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
                 && at.distance_xz(cx.me.feet) >= moved
                 && !cx.spot_taken(*at, super::goals::APART_M)
                 && cx.can_go(*at)
-                && !cx.exposed_climb(*at, exit)
+                && !cx.exposed_climb(*at, exit);
+            #[cfg(test)]
+            if ok {
+                super::goals::climb_probe::passed();
+            }
+            ok
         })
         .collect()
 }

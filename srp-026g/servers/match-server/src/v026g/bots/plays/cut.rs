@@ -236,7 +236,11 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     for (index, at, from, worth) in cuts(cx) {
         // Offered only where a spot is fine for it now.
         let runs = running.is_some_and(|p| p.distance_xz(at) < 1.0);
-        if !runs && fine_spots(cx, at, from).is_empty() {
+        #[cfg(test)]
+        let none = !runs && super::goals::climb_probe::check(|| fine_spots(cx, at, from), |f| !f.is_empty()).is_empty();
+        #[cfg(not(test))]
+        let none = !runs && fine_spots(cx, at, from).is_empty();
+        if none {
             continue;
         }
         // A Cut the bot runs is not judged by the crowd that has come to its
@@ -330,10 +334,15 @@ fn fine_spots(cx: &Ctx, at: Vec3, from: Vec3) -> Vec<Vec3> {
                 .iter()
                 .copied()
                 .filter(|spot| {
-                    cx.tactics.fine_goal(*spot, cx.now, cx.bot.side)
+                    let ok = cx.tactics.fine_goal(*spot, cx.now, cx.bot.side)
                         && !cx.spot_taken(*spot, super::goals::APART_M)
                         && cx.can_go(*spot)
-                        && !cx.exposed_climb(*spot, at)
+                        && !cx.exposed_climb(*spot, at);
+                    #[cfg(test)]
+                    if ok {
+                        super::goals::climb_probe::passed();
+                    }
+                    ok
                 })
                 .collect::<Vec<_>>()
         })
