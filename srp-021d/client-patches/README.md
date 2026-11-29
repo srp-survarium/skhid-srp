@@ -127,6 +127,60 @@ known original or this script's own result is refused.
 Not part of the players' download yet; the exe needs the db step, and the db step is only
 useful with the exe.
 
+- **Why:** 0.26g's quality-1 program leaves a screen-fixed grid (0.26g's patch 240), and the
+  code of 0.21d's own programs has the same ingredient. `ssao_accumulation.ps`
+  (`r_ambient_occlusion_quality` 1) and `ssao_accumulation_hq.ps` (2 and more) read the 4 x 4
+  `textures/engine/ssao_rotate.dds` at `uv * screen_res / 4`, one texel per screen pixel. That is
+  a pattern of period 4 pixels, 2 texels of the half-resolution target (`r_ssao_screen_ratio`
+  0.5). The 3 x 3 filter after the pass (`ssao_filter_upsample.ps`, and
+  `ssao_filter_upsample_temporal.ps` with temporal filtering; taps one half-resolution texel
+  apart) keeps a third of a period-2 signal, `(1 + 2 cos(pi)) / 3`.
+  - In 0.21d the effect is small. Quality 1 uses the texture only as a jitter of its step
+    (`rnd.xy x 0.0007`), read bilinear.
+  - In the captures below the stock programs leave no measurable grid ("In the game").
+  - What this patch changes on 0.21d is the look: 0.69d's and 0.26g's contact occlusion, with
+    no screen-space halos and a distance fade.
+- **The fix:** a new `tick` in place of the old one (0xA7 bytes) that
+  derives the time from serialized fields only, a hook in the rule's
+  `deserialize` (0x1FC663) that takes back batteries a rolled-back
+  simulation placed beyond the restored count, and 0x70 bytes for it at the
+  end of the same padding (0x6A1F90).
+- Every client of a match must have the same rule, or their worlds differ.
+- Detail: `../docs/notes/battery_spawn.md`; `spawn_model.py` shows the
+  original and the patched rule side by side.
+
+### 4. The login certificate (a file, not an exe patch)
+
+- **What:** `survarium_login_server.crt` goes over
+  `game/resources/ssl/survarium_login_server.crt`.
+- **Why:** the client verifies the login server's certificate against that
+  file. The game's own ran out in 2014, so its first sign-in attempt fails
+  with "certificate verify failed". This one is the same name and key issued
+  again (valid to 2037); the key is in `../certs/`, which the login server
+  reads.
+
+### 5. Optional: the lobby UI (`lobby_menu.py`, changes `resources.db`)
+
+Not part of the players' download; the server works without it.
+
+```
+python lobby_menu.py <game>/resources.db            apply
+python lobby_menu.py <game>/resources.db --restore  put the original back
+```
+
+- **The shop's buy slider:** for stacks the cap was `step × step` times too
+  low (`../docs/notes/shop_slider.md`).
+- **The new-items badge:** it was drawn over the third button instead of the
+  second (`../docs/notes/new_items_badge.md`).
+
+The original Flash file is saved beside the db first, and anything but the
+known original or this script's own result is refused.
+
+### 6. Optional: the ambient occlusion without its grid (`--ao-contact`, `ao_contact_db.py`)
+
+Not part of the players' download yet; the exe needs the db step, and the db step is only
+useful with the exe.
+
 - **The bug:** 0.21d's ambient occlusion (`ssao_accumulation.ps` at
   `r_ambient_occlusion_quality` 1, `ssao_accumulation_hq.ps` at 2 and more) turns its samples
   by the 4 x 4 `textures/engine/ssao_rotate.dds`, read at `uv * screen_res / 4`: one texel a
@@ -184,4 +238,26 @@ useful with the exe.
   the same arguments, but for the pixel shader of the two begin_pass calls
   (`ssao_accumulation`, `ssao_accumulation_hq` / `ssao_contact`, `ssao_contact_hq`), both
   techniques binding `t_normal`.
+- **In the game** (2026-11-29; headless 0.21d, the comparator rig's `ref021d.py`; School day,
+  1280 x 720; the db patched as above, so the stock exe also ran on it):
+  - Runs: 12 poses each with the stock exe at quality 1 and 2, with the patched exe at 1 and
+    2, and with the occlusion off (0). Poses: `poses/school_day.json`: `in_00/02/04/08/12/20_wall`,
+    `in_15_near`, `spawn_t1_0`, `ground_00/03/06`, `horizon_045`.
+  - The measure: the share of each frame's detail power at periods 4 and 8 pixels along x and y,
+    per mille (0.26g's measure). Each mean is over the 12 poses, against occlusion off:
+
+    | | period 4 | period 8 | largest per-pose period-4 gap to off |
+    |---|---|---|---|
+    | stock, quality 1 | 1.54 (-0.01) | 5.20 (-0.02) | 0.10 |
+    | patch 6, quality 1 | 1.55 (-0.01) | 5.20 (-0.02) | 0.07 |
+    | stock, quality 2 | 1.56 (+0.01) | 5.14 (-0.08) | 0.12 |
+    | patch 6, quality 2 | 1.54 (-0.01) | 5.05 (-0.17) | 0.07 |
+    | off | 1.55 | 5.22 | |
+
+    On these poses neither program leaves a grid: both are within the runs' noise of
+    occlusion off.
+  - Both programs draw the occlusion (corners darken against off). The stock halos are wide and
+    soft (an offset that grows with depth); patch 6 darkens contact (wall foot, debris), as on
+    0.26g and 0.69d.
+  - No errors; the patched exe loaded the new blobs from the patched db.
 - Presentation only: nothing a match computes reads the ambient occlusion.

@@ -7,7 +7,8 @@
 // uv * screen_res / 4: one texel a screen pixel, a pattern of period 4 pixels, 2 texels of the
 // half-resolution target. The 3 x 3 filter after the pass (ssao_filter_upsample.ps and its temporal
 // twin, taps one half-resolution texel apart) keeps a third of a period-2 signal
-// ((1 + 2 cos(pi)) / 3 = -1/3): the grid. This program:
+// ((1 + 2 cos(pi)) / 3 = -1/3); in 0.21d's captures that grid stayed below the noise (README.md, 6),
+// and this program gives 0.21d 0.26g's and 0.69d's contact occlusion. It:
 //
 // - samples on a spiral within a quarter of the radius, in metres (0.69d: about 0.25 x
 //   ssao_radius x z / (z + 1)), the radius 0.3 m in the first 25 cm and `radius` from 75 cm on;
