@@ -3738,6 +3738,7 @@ st_srp_artefact_points	 pistettä
 st_srp_artefact_wear	Artefaktin kuluminen aktivointia kohden
 st_srp_attach_unfit	Ei sovi aseen piipun suulaitteen tai kahvan kanssa.
 st_srp_attachments	Lisävarusteet
+st_srp_backpedal_speed	Nopeus taaksepäin
 st_srp_ban_reason_account_trading	Tilin myynti tai myyntiyritys.
 st_srp_ban_reason_administration	Ylläpidon päätös.
 st_srp_ban_reason_advertising	Mainostaminen.

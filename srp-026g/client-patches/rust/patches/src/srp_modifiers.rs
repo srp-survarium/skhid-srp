@@ -17,6 +17,9 @@ pub enum SrpModifier {
     /// The trousers' crouch-walk speed (1380-1384): the crouch states' speeds times 1 + it
     /// (patch 228).
     CrouchSpeed,
+    /// The trousers' backpedal speed (1390-1394): the backward states' speeds times 1 + it
+    /// (patch 228).
+    BackpedalSpeed,
     /// The Artifact-master's mark (1350): above 0, its holder's artefacts keep 90 % per
     /// activation, not 80 % (patch 109).
     ArtefactWear,
@@ -26,12 +29,18 @@ pub enum SrpModifier {
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 3] = [SrpModifier::CrouchSpeed, SrpModifier::ArtefactWear, SrpModifier::MeleeKnockback];
+    pub const ALL: [SrpModifier; 4] = [
+        SrpModifier::CrouchSpeed,
+        SrpModifier::BackpedalSpeed,
+        SrpModifier::ArtefactWear,
+        SrpModifier::MeleeKnockback,
+    ];
 
     /// Its key in an item config's `parameters` table.
     pub const fn name(self) -> &'static CStr {
         match self {
             SrpModifier::CrouchSpeed => c"srp_crouch_speed_modifier",
+            SrpModifier::BackpedalSpeed => c"srp_backpedal_speed_modifier",
             SrpModifier::ArtefactWear => c"srp_artefact_wear_modifier",
             SrpModifier::MeleeKnockback => c"srp_melee_knockback_modifier",
         }
@@ -208,6 +217,7 @@ mod tests {
     fn values(crouch: f32, wear: f32, knockback: f32) -> Values {
         Values::read(|kind| match kind {
             CrouchSpeed => crouch,
+            BackpedalSpeed => 0.0,
             ArtefactWear => wear,
             MeleeKnockback => knockback,
         })
@@ -242,6 +252,11 @@ mod tests {
         assert_eq!(table.sum(10, CrouchSpeed), 0.0);
         table.apply(Made(1, trousers));
         assert_eq!(table.sum(10, CrouchSpeed), 0.0);
+        // a pair of trousers rolls one kind: the other stays 0
+        let backpedal = Values::read(|kind| if kind == BackpedalSpeed { 0.12 } else { 0.0 });
+        table.apply(Made(4, backpedal));
+        table.apply(Linked(4, 10));
+        assert_eq!((table.sum(10, BackpedalSpeed), table.sum(10, CrouchSpeed)), (0.12, 0.0));
     }
 
     #[test]
@@ -284,9 +299,12 @@ mod tests {
     #[test]
     fn the_names_are_the_configs_keys() {
         let names = SrpModifier::ALL.map(|kind| kind.name().to_str().unwrap());
-        assert_eq!(names, ["srp_crouch_speed_modifier", "srp_artefact_wear_modifier", "srp_melee_knockback_modifier"]);
+        assert_eq!(
+            names,
+            ["srp_crouch_speed_modifier", "srp_backpedal_speed_modifier", "srp_artefact_wear_modifier", "srp_melee_knockback_modifier"]
+        );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
-        for (ids, name) in [(1380..=1384, names[0]), (1350..=1350, names[1]), (1330..=1330, names[2])] {
+        for (ids, name) in [(1380..=1384, names[0]), (1390..=1394, names[1]), (1350..=1350, names[2]), (1330..=1330, names[3])] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();
                 assert_eq!(row.split('\t').nth(1), Some(format!("parameters/{name}").as_str()), "{id}");

@@ -15,6 +15,7 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | Kind | Key | Who | Reader |
 |---|---|---|---|
 | `CrouchSpeed` | `srp_crouch_speed_modifier` | trousers' roll 1380-1384 | patch 228: the crouch states' speeds x (1 + it) |
+| `BackpedalSpeed` | `srp_backpedal_speed_modifier` | trousers' roll 1390-1394 | patch 228: the backward states' speeds x (1 + it) |
 | `ArtefactWear` | `srp_artefact_wear_modifier` | the Artifact-master's 1350 | patch 109: above 0, the holder's artefacts keep 90 % per activation |
 | `MeleeKnockback` | `srp_melee_knockback_modifier` | the Force Protein's 1330 | patch 76 (visual): a gun-stock kill's ragdoll pushed 1 + it times |
 
