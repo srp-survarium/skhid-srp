@@ -842,13 +842,19 @@ pub fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
     let Stop { kin, level, grid, planned, hold, margin: margin_m } = *stop;
     let mut at = at.landed(grid);
     let top = at.feet.y;
+    #[cfg(test)]
+    forecast_probe::forecast();
     for k in 0..kin.blend_ticks + hold + 2 {
+        #[cfg(test)]
+        forecast_probe::step();
         // The keys count a tick more than the model's one-tick lag (the game may take them at once).
         let (held, turn) = if k < hold { (keys, if k == 0 { turn } else { 0.0 }) } else { (keys & !MOVE_KEYS, 0.0) };
         at = advance(at, Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, kin, level, Some(grid), None, Role::Forecast, false);
         // A fall that lands where the route drops is the route's.
         let falls = |feet: Vec3| top - feet.y >= mapdata::grid::LIP_DROP_M && !planned.iter().any(|landing| landing.distance_xz(feet) <= PLANNED_LANDING_M);
         if falls(at.feet) {
+            #[cfg(test)]
+            forecast_probe::ended(1);
             return false;
         }
         // The body is not exactly where it is reckoned (a world's lateness, a ping's jitter): the same stop
@@ -897,11 +903,120 @@ pub fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
             };
             if falls(margin) || over_open || walks_off {
                 margin_walk_offs::count(walks_off && !falls(margin) && !over_open);
+                #[cfg(test)]
+                forecast_probe::ended(2);
                 return false;
             }
         }
     }
+    #[cfg(test)]
+    forecast_probe::ended(0);
     true
+}
+
+/// [lip forecast probe] The lip guard's forecasts measured on this thread (TEST ONLY): per ask that played one, its forecasts,
+/// answer and whether its inputs repeat; per forecast, its steps and end.
+#[cfg(test)]
+pub(crate) mod forecast_probe {
+    use std::cell::RefCell;
+    use std::collections::{HashMap, VecDeque};
+    use std::hash::{Hash, Hasher};
+
+    /// The thread's last asks kept for the repeat test.
+    const RING: usize = 512;
+
+    #[derive(Default)]
+    struct Probe {
+        forecasts: u64,
+        steps: u64,
+        /// Forecasts that stayed up, fell at the feet, fell at the margin.
+        ends: [u64; 3],
+        asks: u64,
+        /// Asks by forecasts played: 1, 2, 3, 4-6, 7-9, 10 and more.
+        by_forecasts: [u64; 6],
+        /// Asks by answer: Clear, Safe, Swapped, Braked, Doomed.
+        answers: [u64; 5],
+        /// Asks whose inputs are the same bot's previous ask's, and any of the last [`RING`]; their forecasts.
+        own_repeat: u64,
+        ring_repeat: u64,
+        repeat_forecasts: u64,
+        last: HashMap<usize, u64>,
+        ring: VecDeque<u64>,
+    }
+
+    thread_local! {
+        static PROBE: RefCell<Probe> = RefCell::new(Probe::default());
+    }
+
+    pub(crate) fn forecast() {
+        PROBE.with(|p| p.borrow_mut().forecasts += 1);
+    }
+
+    pub(crate) fn step() {
+        PROBE.with(|p| p.borrow_mut().steps += 1);
+    }
+
+    pub(crate) fn ended(how: usize) {
+        PROBE.with(|p| p.borrow_mut().ends[how] += 1);
+    }
+
+    pub(crate) fn forecasts() -> u64 {
+        PROBE.with(|p| p.borrow().forecasts)
+    }
+
+    /// An ask of `place` that played `played` forecasts with the inputs `inputs` (their Debug text) and the answer `answer`.
+    pub(crate) fn ask(place: usize, inputs: &str, played: u64, answer: usize) {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        inputs.hash(&mut h);
+        let key = h.finish();
+        PROBE.with(|p| {
+            let mut p = p.borrow_mut();
+            p.asks += 1;
+            let bucket = match played {
+                1 => 0,
+                2 => 1,
+                3 => 2,
+                4..=6 => 3,
+                7..=9 => 4,
+                _ => 5,
+            };
+            p.by_forecasts[bucket] += 1;
+            p.answers[answer] += 1;
+            let own = p.last.insert(place, key) == Some(key);
+            let any = p.ring.contains(&key);
+            if own {
+                p.own_repeat += 1;
+            }
+            if any {
+                p.ring_repeat += 1;
+                p.repeat_forecasts += played;
+            }
+            if p.ring.len() >= RING {
+                p.ring.pop_front();
+            }
+            p.ring.push_back(key);
+        });
+    }
+
+    /// The probe's line, and zero again.
+    pub(crate) fn take_line() -> String {
+        PROBE.with(|p| {
+            let p = std::mem::take(&mut *p.borrow_mut());
+            format!(
+                "lip forecast probe: {} forecasts, {} steps ({:.1} a forecast); stayed up, fell at the feet, fell at the margin {:?}; {} asks that played one, by forecasts 1, 2, 3, 4-6, 7-9, 10+ {:?}; answers Clear, Safe, Swapped, Braked, Doomed {:?}; inputs repeated: the bot's previous ask {}, any of the last {RING} {} ({} forecasts)",
+                p.forecasts,
+                p.steps,
+                p.steps as f64 / p.forecasts.max(1) as f64,
+                p.ends,
+                p.asks,
+                p.by_forecasts,
+                p.answers,
+                p.own_repeat,
+                p.ring_repeat,
+                p.repeat_forecasts
+            )
+        })
+    }
 }
 
 /// [#2081] The feet of [`stays_up`]'s stop forecast, tick by tick from the body `at` (landed on its floor): `keys` held for

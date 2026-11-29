@@ -3982,6 +3982,48 @@ pub(super) fn lip_guard_with(
     margin: f32,
     client: Option<(body::Estimate, f32)>,
 ) -> LipGuard {
+    #[cfg(test)]
+    let before = body::forecast_probe::forecasts();
+    let guard = lip_guard_body(grid, kin, me, turn, keys, planned, hold, full, kept, margin, client);
+    #[cfg(test)]
+    {
+        let played = body::forecast_probe::forecasts() - before;
+        if played > 0 {
+            let inputs = format!(
+                "{me:?}|{:?}|{keys}|{planned:?}|{hold}|{full}|{kept:?}|{:?}|{client:?}|{:p}|{:p}",
+                turn.to_bits(),
+                margin.to_bits(),
+                kin,
+                grid
+            );
+            let answer = match guard {
+                LipGuard::Clear => 0,
+                LipGuard::Safe => 1,
+                LipGuard::Swapped(_) => 2,
+                LipGuard::Braked(_) => 3,
+                LipGuard::Doomed => 4,
+            };
+            body::forecast_probe::ask(me.place, &inputs, played, answer);
+        }
+    }
+    guard
+}
+
+/// [lip forecast probe] [`lip_guard_with`]'s own body.
+#[allow(clippy::too_many_arguments)]
+fn lip_guard_body(
+    grid: &mapdata::WalkGrid,
+    kin: &kin::Kinematics,
+    me: &PlaceView,
+    turn: f32,
+    keys: u32,
+    planned: &[Vec3],
+    hold: u32,
+    full: bool,
+    kept: Option<body::KeptBody>,
+    margin: f32,
+    client: Option<(body::Estimate, f32)>,
+) -> LipGuard {
     const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
     let node = grid.locate(me.feet, 1.5);
     let speed = me.velocity[0].hypot(me.velocity[1]);
