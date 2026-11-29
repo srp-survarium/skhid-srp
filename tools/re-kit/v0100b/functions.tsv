@@ -1,0 +1,12 @@
+va	status	name
+0x0070be60	pdb	vostok::render::stage_ambient_occlusion::execute_disabled
+0x0070c260	pdb	vostok::render::stage_ambient_occlusion::execute
+0x0070c950	pdb	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion
+0x007a5f10	pdb	vostok::render::effect_compiler::set_alpha_blend
+0x007a5f80	pdb	vostok::render::effect_compiler::set_stencil
+0x007a6100	pdb	vostok::render::effect_compiler::begin_pass
+0x007a66c0	pdb	vostok::render::effect_compiler::begin_technique
+0x007a68f0	pdb	vostok::render::effect_compiler::end_pass
+0x007a6b70	pdb	vostok::render::effect_compiler::end_technique
+0x007a6c70	pdb	vostok::render::effect_compiler::set_texture
+0x007be840	pdb	vostok::render::effect_ssao_accumulation::compile

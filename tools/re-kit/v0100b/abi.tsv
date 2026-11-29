@@ -1,0 +1,9 @@
+va	name	source	ret_cleanup	result
+0x007a5f10	vostok::render::effect_compiler::set_alpha_blend	manual	24	
+0x007a5f80	vostok::render::effect_compiler::set_stencil	manual	24	
+0x007a6100	vostok::render::effect_compiler::begin_pass	manual	20	
+0x007a66c0	vostok::render::effect_compiler::begin_technique	manual	0	
+0x007a68f0	vostok::render::effect_compiler::end_pass	manual	4	
+0x007a6b70	vostok::render::effect_compiler::end_technique	manual	0	
+0x007a6c70	vostok::render::effect_compiler::set_texture	manual	16	
+0x007be840	vostok::render::effect_ssao_accumulation::compile	manual	8	

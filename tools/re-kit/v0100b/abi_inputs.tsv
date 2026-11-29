@@ -1,0 +1,11 @@
+va	name	location	role	basis
+0x007a6100	vostok::render::effect_compiler::begin_pass	entry ESP+4	the effect_compiler (this)	observed
+0x007a6100	vostok::render::effect_compiler::begin_pass	entry ESP+8	the vertex shader name (char const*)	observed
+0x007a6100	vostok::render::effect_compiler::begin_pass	entry ESP+12	the geometry shader name, NULL	observed
+0x007a6100	vostok::render::effect_compiler::begin_pass	entry ESP+16	the pixel shader name (char const*): the family under shaders/sm_4_0/<name>.ps/	observed
+0x007a6100	vostok::render::effect_compiler::begin_pass	entry ESP+20	the shader_configuration (pointer)	observed
+0x007a6c70	vostok::render::effect_compiler::set_texture	entry ESP+4	the effect_compiler (this)	observed
+0x007a6c70	vostok::render::effect_compiler::set_texture	entry ESP+8	the shader texture name (char const*)	observed
+0x007a6c70	vostok::render::effect_compiler::set_texture	entry ESP+12	the engine texture or target name (char const*)	observed
+0x007a6c70	vostok::render::effect_compiler::set_texture	EAX	u32(-1) at every SSAO call	observed
+0x007be840	vostok::render::effect_ssao_accumulation::compile	entry ESP+4	the effect_compiler	observed

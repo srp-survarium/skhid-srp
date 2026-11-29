@@ -1,0 +1,154 @@
+// ssao_contact.ps: 0.69d's contact occlusion in 0.100b's SSAO pass (exe patch ao_contact,
+// ../../client-patches/README.md section 4).
+//
+// 0.100b's own program (ssao_accumulation.ps, blobs _0 and _3: its source's SSAO_METHOD 1) reads
+// depth only, compares each pixel with pairs of screen-space neighbours 3 to 15 half-resolution
+// pixels away (radius scale 1.5), jitters them by a 4 x 4 rotation texture tiled once per 4 screen pixels, and fades
+// nothing with distance. The 3 x 3 filters after it (ssao_filter_upsample.ps and its temporal twin)
+// average 3 x 3 half-resolution texels: a box of 3 does not take out a pattern that repeats every 2
+// of them ((1 + 2 cos(pi)) / 3 = -1/3), so a third of the rotation's pattern stays on the screen,
+// the screen-fixed grid. This is 0.69d's ssao_generate.ps (its blur and apply are the 3 x 3
+// filters 0.100b runs after the pass), as 0.26g's patch 240 draws it (srp-026g/shaders/sm_4_0/
+// ssao_contact.ps on feat/ao-069d-program):
+//
+// - samples on a spiral within a quarter of the radius, in metres (0.69d: about 0.25 x
+//   ssao_radius x z / (z + 1)), the radius 0.3 m in the first 25 cm and `radius` from 75 cm on;
+// - each counted by the angle between the way to it and the surface's normal, less 0.25
+//   (`saturate(cos - 0.25)`), and by a falloff `max(1 - 3 d^2 / r^2, 0)`: a flat surface
+//   occludes nothing, a corner does;
+// - (1 - min(sum / (0.75 N), 1))^intensity, faded out from 20 to 50 m.
+//
+// The spiral's turn and its radial phase change from pixel to pixel over a 3 x 3 tile of the
+// half-resolution target, which a 3 x 3 box takes out whole ((1 + 2 cos(2 pi / 3)) / 3 = 0); both
+// of 0.100b's filters sample the accumulator bilinearly at a full-resolution pixel's centre plus
+// -1, 0, +1 half-resolution texels, a box of 3 after a two-tap blend: the tile is gone as well.
+//
+// 0.100b's parameters (stage_ambient_occlusion::execute sends float4(ssao_saturation,
+// ssao_radius_scale, 0, 0), the map's post-process material) are anchored on the one map both
+// builds have, Vostok (level_03): 0.100b's level_03_day has saturation 2 and radius scale 1.5,
+// 0.69d's level_03 ssao_intensity 4 and ssao_radius 1 m. So the exponent is 2 x ssao_saturation
+// and the radius ssao_radius_scale / 1.5 metres: 4 and 1 m on Vostok's day, rain and the lobby,
+// 4 and 0.67 m on its evening (radius scale 1), 2 and 0.67 m at the engine's defaults (1, 1).
+//
+// The result is packed as 0.100b packs it (common_functions.h pack_ssao: the value over 2.5, which
+// skylight.ps, apply_indirect_lighting_diffuse.ps and environment_probe_lighting.ps multiply back):
+// x = 0.4 x occlusion, so an unoccluded pixel reads 1, as with the occlusion off (the pass clears
+// to 0.4 then); y = the pixel's depth, which both filters weigh their taps by.
+//
+// One program for every r_post_process_quality: 16 samples, 18 fetches, where the stock takes up
+// to 34 (_0, quality 0) and 66 (_3, quality 1 to 3). It has no masks entry, so its blob is the
+// all-underscore permutation. Compile: fxc /Zpr /O3 /T ps_4_0 /E main (../ao.sh). The pass binds
+// its textures by name (effect_ssao_accumulation::compile, 0x7BE840): t_position and t_normal are
+// the G-buffer's ($user$position, $user$normal), the samplers are the engine's global ones.
+//
+// $user$position is R16_FLOAT (linear depth in metres) and $user$normal R10G10B10A2_UNORM, both
+// full resolution, read with s_position (point, clamp). The half-resolution target's pixel centres
+// fall on the corners of four full-resolution texels, so every point (the centre and each sample)
+// is rebuilt at the centre of the texel its depth comes from: no point is placed half a texel off
+// its own depth, which on a slanted wall would read as false occlusion in stripes.
+
+#define SAMPLES 16
+
+// $Globals in the stock blobs' order: ao_parameters at offset 16.
+float4 near_far_invn_invf;
+float4 ao_parameters;       // x ssao_saturation, y ssao_radius_scale
+float3 s_eye_ray_corner;
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+    float4 fog_params;
+    float3 eye_position;
+    float3 eye_position_view_space;
+    float3 eye_direction;
+    float scene_time;
+    float4 screen_res;      // offset 288
+};
+
+SamplerState s_position;    // point, clamp
+Texture2D t_position;       // x: linear view depth, metres
+Texture2D t_normal;         // xy: the view-space normal, Lambert azimuthal
+
+struct v2p
+{
+    float4 position : SV_Position;
+    float2 tc : TEXCOORD0;
+    float3 eye_ray : TEXCOORD1;
+};
+
+// The G-buffer's normal as skylight.ps decodes it (z negated: view space, z ahead).
+float3 view_normal(float2 tc)
+{
+    float2 e = t_normal.SampleLevel(s_position, tc, 0).xy * 4 - 2;
+    float f = dot(e, e);
+    float g = sqrt(abs(1 - f * 0.25));
+    return normalize(float3(e * g, -(1 - f * 0.5)));
+}
+
+// The view-space point at `tc` and linear depth `z` (x right, y up, z ahead; the eye ray
+// ssao_filter_upsample_temporal.ps reprojects through m_P).
+float3 view_point(float2 tc, float z)
+{
+    float2 ndc = float2(tc.x * 2 - 1, 1 - tc.y * 2);
+    return float3(ndc.x / m_P[0][0], ndc.y / m_P[1][1], 1) * z;
+}
+
+// The centre of the full-resolution texel that holds `tc`: each point is rebuilt at the texel its
+// depth comes from (the half-resolution target's pixel centres fall on texel corners).
+float2 texel(float2 tc)
+{
+    return (floor(tc * screen_res.xy) + 0.5) * screen_res.zw;
+}
+
+float depth_at(float2 tc)
+{
+    return t_position.SampleLevel(s_position, tc, 0).x;
+}
+
+float4 main(v2p i) : SV_Target
+{
+    float2 tc0 = texel(i.tc - 0.25 * screen_res.zw);
+    float z = depth_at(tc0);
+    float fade = saturate((z - 20) * (1.0 / 30));
+    if (z <= 0 || fade >= 0.95)
+        return float4(0.4, z, 0, 0);
+
+    float intensity = 2 * ao_parameters.x;
+    float radius_param = ao_parameters.y * (1.0 / 1.5);
+
+    float3 p = view_point(tc0, z);
+    float3 n = view_normal(tc0);
+    float radius = lerp(0.3, radius_param, saturate((z - 0.25) * 2));
+    float falloff = -3 / (radius * radius);
+
+    // The 3 x 3 tile: a turn and a radial phase a pixel, each of the nine its own.
+    uint2 pixel = uint2(i.position.xy);
+    uint cell = (pixel.x % 3) + 3 * (pixel.y % 3);
+    static const float phase[9] = { 0.0556, 0.6111, 0.3889, 0.8333, 0.1667, 0.7222, 0.5, 0.2778, 0.9444 };
+    float jitter = phase[cell];
+    float turn = 6.2831853 * frac(cell * 0.3819660);
+
+    // Metres to texture coordinates at depth z, and the spiral's reach (0.69d's quarter radius).
+    float2 per_metre = float2(m_P[0][0], m_P[1][1]) * 0.5 / z;
+    float reach = radius_param * 0.25 * z / (z + 1);
+
+    float sum = 0;
+    [unroll] for (int k = 0; k < SAMPLES; k++)
+    {
+        float t = (k + jitter) / SAMPLES;
+        float a = turn + k * 2.3999632;   // the golden angle
+        float2 way = float2(cos(a), -sin(a)) * (reach * t);
+        float2 tc = texel(tc0 + way * per_metre);
+        float3 q = view_point(tc, depth_at(tc));
+        float3 v = q - p;
+        float d2 = dot(v, v);
+        float facing = saturate(dot(v, n) * rsqrt(max(d2, 1e-8)) - 0.25);
+        sum += max(1 + falloff * d2, 0) * facing;
+    }
+    // 0.69d: the sum of 8 over 6.
+    float ao = pow(1 - min(sum / (SAMPLES * 0.75), 1), intensity);
+    return float4(0.4 * lerp(ao, 1, fade), z, 0, 0);
+}
