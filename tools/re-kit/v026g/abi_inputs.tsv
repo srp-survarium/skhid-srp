@@ -553,6 +553,9 @@ va	name	location	role	basis
 0x000b5ca0	btDbvt::rayTestInternal	entry ESP+20h	the BroadphaseRayTester ({+0 its btBroadphaseRayCallback})	observed
 0x000e0ae0	vostok::shared_string::destroy	entry ESP+4	the string to destroy, its count 0 (push / call 0E0AE0h after lock xadd [string],-1 at 0x190158)	observed
 0x000e0b50	vostok::shared_string::create	entry ESP+4	the text, a C string (push 9F38F4h / call 0E0B50h in stage_lights::stage_lights 0x18FF3C)	observed
+0x000e45d0	vostok::buffer_string::appendf_va_list	EDI	the string {begin, end, capacity's end}	observed
+0x000e45d0	vostok::buffer_string::appendf_va_list	entry ESP+4	the format	observed
+0x000e45d0	vostok::buffer_string::appendf_va_list	entry ESP+8	its va_list	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	ECX	the allocator (the global multithreaded one, 0xA8001C, vtable 0x9E6000 slot +0x14; mutable_buffer::reallocate calls it)	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+4	the block, or 0 for a new one	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+8	the new size	observed
@@ -2350,6 +2353,8 @@ va	name	location	role	basis
 0x00209ff0	survarium::chat_handler::add_squad_tab	EAX	chat handler	inferred
 0x00209ff0	survarium::chat_handler::add_squad_tab	EDI	channel selector	inferred
 0x0020a070	survarium::chat_handler::remove_squad_tab	EDX	chat handler	inferred
+0x0020b410	vostok::fixed_string<32>::createf	EAX	the string made (2Ch bytes)	observed
+0x0020b410	vostok::fixed_string<32>::createf	entry ESP+4	the format; its arguments after it (cdecl)	observed
 0x00219990	survarium::network_client::match_options	ECX	the network client	observed
 0x0021c970	survarium::lobby_menu::input_handler	ECX	lobby receiver	inferred
 0x0021d2e0	survarium::lobby_menu::on_activate	ECX	lobby receiver	inferred

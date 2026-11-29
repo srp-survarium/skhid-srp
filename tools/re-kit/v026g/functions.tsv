@@ -183,6 +183,7 @@ va	status	ref_021d	name
 0x000e06d0	reviewed	0x000ae250	vostok::resources::resource_children::unlink_child_resource
 0x000e07b0	reviewed	0x000ae30e	vostok::resources::resource_children::unlink_from_children
 0x000e07e0	reviewed	0x000ae337	vostok::resources::resource_children::unlink_from_parents
+0x000e45d0	reviewed	0x000affb7	vostok::buffer_string::appendf_va_list
 0x000e48e0	reviewed	0x000b01a5	__delayLoadHelper2
 0x000e4f40	reviewed	0x000b079e	vostok::memory::doug_lea_allocator::initialize_impl
 0x000e4f80	reviewed	0x000b07ce	vostok::memory::doug_lea_allocator::finalize_impl
@@ -905,6 +906,7 @@ va	status	ref_021d	name
 0x00209f60	reviewed	0x00163ddc	survarium::chat_handler::close_conversation
 0x00209ff0	reviewed	0x00163e47	survarium::chat_handler::add_squad_tab
 0x0020a070	reviewed	0x00163eb4	survarium::chat_handler::remove_squad_tab
+0x0020b410	reviewed	0x00164d05	vostok::fixed_string<32>::createf
 0x0021c970	reviewed	0x0016e8fa	survarium::lobby_menu::input_handler
 0x0021d2e0	reviewed	0x0016edfd	survarium::lobby_menu::on_activate
 0x0021d4a0	reviewed	0x0016eeb3	survarium::lobby_menu::on_deactivate
@@ -1464,6 +1466,7 @@ va	status	ref_021d	name
 0x0038caf0	reviewed	0x0024677b	vostok::ai::fsm::pop_state
 0x0038cc90	reviewed	0x0024679d	vostok::ai::fsm::serialize
 0x0038ccf0	reviewed	0x002467ef	vostok::ai::fsm::deserialize
+0x00392ae0	reviewed		vostok::animation::hand_to_weapon_ik_solver::set_weapon_locators
 0x00396120	verified	0x0024d48f	vostok::bit_index
 0x003b9f40	reviewed	0x00265dc7	vostok::render::device::device
 0x003b9fe0	reviewed	0x00265e60	vostok::render::device::on_device_removed
