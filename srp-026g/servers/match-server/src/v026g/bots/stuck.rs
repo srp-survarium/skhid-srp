@@ -112,6 +112,9 @@ pub const AGAIN_MS: u32 = 20_000;
 pub const SPOT_HEIGHT_M: f32 = 2.0;
 /// A spot is avoided this long, ms.
 pub const SPOT_KEPT_MS: u32 = 45_000;
+/// [held fail-fast] The fast failures of a held walk at one spot ([`Stuck::held_leg`]) before the world's watch and its ladder take
+/// it (back off, side step, give up), unchanged: a spot the fast tries do not get the body out of gets the old ladder.
+pub const HELD_FAST_TRIES: u32 = 2;
 /// The landing of a jump the motor gave up shuts to the body's searches for
 /// this long, ms (`motor::TRY_KEPT_S`): a route over it would end on its first
 /// tick, every tick (the Rudnya probe: 146 times in 8 s). The motor refuses the
@@ -292,6 +295,8 @@ pub struct Stuck {
     /// The landings it gave up, and till when every search of this body keeps off them: of the jumps the motor gave up
     /// (`motor::JUMP_TRIES`, [`JUMP_SHUT_MS`]) and of the drops it was held at the top of ([`Self::failed_drop`]).
     shut_landings: Vec<Shut>,
+    /// [held fail-fast] The spots its walk was held at and failed fast ([`Self::held_leg`]): (where, last time, times).
+    held_spots: Vec<(Vec3, u32, u32)>,
     /// The links it failed since the match last heard ([`Self::tell_failed_links`], `dead_links.rs`).
     failed_links: Vec<super::dead_links::FailedLink>,
     /// [unstick.link_made] The route jumps a world showed it up since the match last heard ([`Self::link_made`]).
@@ -703,6 +708,40 @@ impl Stuck {
         for escape in self.zone_escapes.iter_mut().filter(|e| e.0 != set) {
             escape.3 = true;
         }
+    }
+
+    /// [held fail-fast] Its walk held at `feet` (its reckoning held by the walk grid with a walk key down, `drive::held_watch`) on a
+    /// leg to `next`: the leg failed at once. Gives whether the fast failure is taken: at most [`HELD_FAST_TRIES`] at one spot
+    /// ([`near`]) within [`AGAIN_MS`] of the last; past them the world's watch and its ladder ([`Self::walking_in`]: back off, side
+    /// step, give up) are left to it, as before. Taken: the leg's `next` point is kept clear of from the first time, as the
+    /// progress watch's leg is ([`Self::no_progress`]: a soft spot, which a route takes anyway where every way passes it), and the
+    /// team is told.
+    pub fn held_leg(&mut self, time: u32, feet: Vec3, next: Vec3) -> Option<u32> {
+        self.held_spots.retain(|&(_, last, _)| last + AGAIN_MS > time);
+        let times = match self.held_spots.iter_mut().find(|(at, _, _)| near(*at, feet)) {
+            Some((_, last, times)) => {
+                *last = time;
+                *times += 1;
+                *times
+            }
+            None => {
+                self.held_spots.push((feet, time, 1));
+                1
+            }
+        };
+        if times > HELD_FAST_TRIES {
+            return None;
+        }
+        self.spots.retain(|spot| spot.last + SPOT_KEPT_MS > time);
+        match self.spots.iter_mut().find(|spot| near(spot.at, next)) {
+            Some(spot) => {
+                spot.last = time;
+                spot.times = spot.times.max(AVOID_AFTER);
+            }
+            None => self.spots.push(Spot { at: next, first: time, last: time, times: AVOID_AFTER, mark: Mark::Unmarked }),
+        }
+        self.told.push((next, false));
+        Some(times)
     }
 
     /// A fall off its route from `at` (the route's floor it fell from,
@@ -1952,6 +1991,24 @@ mod tests {
         assert_eq!(shut(down, false), 2, "off: both, wherever the body is");
         assert_eq!(shut(down, true), 1, "at the landing's height: the jump's only");
         assert_eq!(shut(Vec3::new(12.5, 11.0, -29.0), true), 1, "under it too");
+    }
+
+    /// [held fail-fast] The rev-75 generator spot: the first two held walks there fail fast and keep the leg's next point clear
+    /// (told to the team); the third within `AGAIN_MS` is left to the world's watch; after `AGAIN_MS` the count starts again.
+    #[test]
+    fn a_held_leg_fails_fast_twice_then_the_ladder_takes_it() {
+        let feet = Vec3::new(-65.93, 19.73, -0.35);
+        let next = Vec3::new(-66.0, 19.4, -0.5);
+        let mut stuck = Stuck::default();
+        assert_eq!(stuck.held_leg(608_000, feet, next), Some(1));
+        assert!(stuck.avoided(608_000).any(|spot| spot == next), "the leg's next point kept clear");
+        assert_eq!(stuck.tell(), [(next, false)]);
+        assert_eq!(stuck.held_leg(612_000, feet + Vec3::new(0.1, 0.0, 0.1), next), Some(2));
+        assert_eq!(stuck.held_leg(615_000, feet, next), None, "past the fast tries: the ladder's");
+        assert!(stuck.tell().len() == 1, "only the taken one told");
+        assert_eq!(stuck.held_leg(615_000 + AGAIN_MS + 1, feet, next), Some(1), "a new run of tries");
+        // Another spot counts apart.
+        assert_eq!(stuck.held_leg(616_000, Vec3::new(51.6, 20.9, -12.8), Vec3::new(51.3, 21.0, -13.0)), Some(1));
     }
 
     /// [dead drops kept] The rev-75 owner test's Vector Laboratory drop (31.4, 22.0, -14.1) -> (32.0, 21.0, -14.5), shut for the

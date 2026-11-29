@@ -996,6 +996,7 @@ pub(super) fn held() -> Box<dyn RouteTopic> {
             }
             let ticks = d[super::super::drive::held_counts::TICKS];
             text.push_str(&format!(" held_s {:.1}", ticks as f64 * 0.05));
+            text.push_str(&format!(" held_failed_fast {}", d[super::super::drive::held_counts::FAILED]));
             line.ends.push(text);
         },
     )
