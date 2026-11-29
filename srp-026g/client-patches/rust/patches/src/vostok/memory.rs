@@ -178,6 +178,8 @@ impl Record {
         let state = unsafe {
             Mspace {
                 state: at as u32,
+                small_map: read(mspace.small_map()),
+                tree_map: read(mspace.tree_map()),
                 dv_size: read(mspace.dv_size()),
                 top: read(mspace.top()),
                 top_size: read(mspace.top_size()),

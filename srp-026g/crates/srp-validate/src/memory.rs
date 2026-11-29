@@ -342,6 +342,11 @@ pub fn readable(state: u32, protect: u32) -> bool {
 pub struct Mspace {
     /// The state's own address (the mspace), where its bins lie.
     pub state: u32,
+    /// Which small bins hold chunks (`smallmap` +0h, a bit a bin): an
+    /// emptied bin keeps its last chunk in its list.
+    pub small_map: u32,
+    /// Which tree bins hold chunks (`treemap` +4h, a bit a bin).
+    pub tree_map: u32,
     /// The designated victim's bytes (`dvsize` +8h), a free chunk in no bin.
     pub dv_size: u32,
     pub top: u32,
@@ -413,7 +418,11 @@ impl Mspace {
     /// bin's chunk eight bytes a bin, its first chunk at +8h: mspace_malloc
     /// 0x101411..0x101418) and the 32 tree bins' trees (+130h, a root a
     /// bin: tmalloc 0x100394), each node's ring of same-size chunks (fd
-    /// +8h) and its two children (+10h, +14h). `word` reads the word at an
+    /// +8h) and its two children (+10h, +14h), of the bins whose bit
+    /// `smallmap` or `treemap` sets: a small bin emptied keeps its list's
+    /// last chunk (mspace_malloc 0x10141F only clears the bit, as
+    /// unlink_first_small_chunk does), which may be in use or merged since.
+    /// `word` reads the word at an
     /// address (`None` outside the arena). Another thread may use the heap
     /// meanwhile (the game's arenas have no lock): a list that leaves the
     /// arena or the heap below the top, a chunk in use or of another bin's
@@ -432,7 +441,7 @@ impl Mspace {
         if self.dv_size != 0 {
             tally.add(self.dv_size)?;
         }
-        for bin in 0..BINS {
+        for bin in (0..BINS).filter(|bin| self.small_map >> bin & 1 != 0) {
             let size = bin.checked_mul(8)?;
             let head = self.state.checked_add(SMALL_BINS)?.checked_add(size)?;
             let mut at = word(head.checked_add(8)?)?;
@@ -444,7 +453,7 @@ impl Mspace {
                 at = word(at.checked_add(8)?)?;
             }
         }
-        for bin in 0..BINS {
+        for bin in (0..BINS).filter(|bin| self.tree_map >> bin & 1 != 0) {
             let mut pending = Pending { nodes: [0; Pending::DEPTH], len: 0 };
             let root = word(self.state.checked_add(TREE_BINS)?.checked_add(bin.checked_mul(4)?)?)?;
             if root != 0 {
@@ -579,7 +588,7 @@ mod tests {
         }
         let top_size = base + capacity - at - 0x28;
         heads.push((at, top_size | 1));
-        let mspace = Mspace { state: base + 8, dv_size: 0, top: at, top_size, footprint: capacity, segment: base, segment_size: capacity, next_segment: 0 };
+        let mspace = Mspace { state: base + 8, small_map: 0, tree_map: 0, dv_size: 0, top: at, top_size, footprint: capacity, segment: base, segment_size: capacity, next_segment: 0 };
         (mspace, heads)
     }
 
@@ -610,6 +619,7 @@ mod tests {
                 let first = words[&(small(size >> 3) + 8)];
                 words.insert(chunk + 8, first);
                 words.insert(small(size >> 3) + 8, chunk);
+                mspace.small_map |= 1 << (size >> 3);
             } else if let Some(&ring) = nodes.iter().find(|&&node| words[&(node + 4)] & !7 == size) {
                 words.insert(chunk + 8, words[&(ring + 8)]);
                 words.insert(ring + 8, chunk);
@@ -620,6 +630,7 @@ mod tests {
                 match nodes.iter().find(|&&node| words[&(node + 0x10)] == 0 || words[&(node + 0x14)] == 0) {
                     None => {
                         words.insert(mspace.state + 0x130, chunk);
+                        mspace.tree_map |= 1;
                     }
                     Some(&parent) => {
                         let side = if words[&(parent + 0x10)] == 0 { 0x10 } else { 0x14 };
@@ -645,6 +656,18 @@ mod tests {
             assert!(walked.is_some());
             assert_eq!(mspace.usage(|at| words.get(&at).copied()), walked, "{sizes:x?} {dv:?}");
         }
+    }
+
+    #[test]
+    fn an_emptied_bin_keeps_its_last_chunk_and_is_not_counted() {
+        let sizes = [(0x100, true), (0x18, false), (0x40, true), (0x400, false), (0x40, true)];
+        let (mspace, mut words) = binned(0x1000_0000, 0x10_0000, &sizes, None);
+        let walked = mspace.walk(|chunk| words.get(&(chunk + 4)).copied(), |_| ());
+        // bin 8's last chunk, handed out since: its bit cleared, its list not
+        let in_use = 0x1000_0000 + 0x1E0 + 0x100 + 0x18;
+        words.insert(mspace.state + 0x28 + 8 * 8 + 8, in_use);
+        assert_eq!(mspace.usage(|at| words.get(&at).copied()), walked);
+        assert_eq!(Mspace { small_map: mspace.small_map | 1 << 8, ..mspace }.usage(|at| words.get(&at).copied()), None);
     }
 
     #[test]
@@ -708,7 +731,7 @@ mod tests {
         assert_eq!(mspace.walk(|_| None, |_| ()), None);
         assert_eq!(Mspace { next_segment: 1, ..mspace }.walk(|_| Some(3), |_| ()), None);
         // a walk that never ends at the top is cut
-        let endless = Mspace { state: 8, dv_size: 0, top: 1, segment_size: 0xFFFF_0000, segment: 0, top_size: 0, footprint: 0xFFFF_0000, next_segment: 0 };
+        let endless = Mspace { state: 8, small_map: 0, tree_map: 0, dv_size: 0, top: 1, segment_size: 0xFFFF_0000, segment: 0, top_size: 0, footprint: 0xFFFF_0000, next_segment: 0 };
         assert_eq!(endless.walk(|_| Some(16 | 3), |_| ()), None);
     }
 
