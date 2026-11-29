@@ -5611,6 +5611,45 @@ impl WalkGrid {
         best.map(|(node, _)| node)
     }
 
+    /// [F3] The floors [`Self::locate_within`] chooses among, nearest first (its distance, ties in its own order, so the first is
+    /// the floor it returns), at most `most` of them.
+    pub fn start_floors_near(&self, point: Vec3, max_distance: f32, above: f32, most: usize) -> Vec<(NodeId, f32)> {
+        if !point.is_finite() || most == 0 {
+            return Vec::new();
+        }
+        let i = ((point.x - self.x0) / self.cell).floor() as i32;
+        let k = ((point.z - self.z0) / self.cell).floor() as i32;
+        let reach = (max_distance / self.cell).ceil() as i32;
+        let mut found: Vec<(NodeId, f32)> = Vec::new();
+        for ring in 0..=reach {
+            for dk in -ring..=ring {
+                let edge_row = dk.abs() == ring;
+                let step = if edge_row || ring == 0 { 1 } else { (2 * ring) as usize };
+                for di in (-ring..=ring).step_by(step) {
+                    let Some(c) = self.cell_index(i + di, k + dk) else {
+                        continue;
+                    };
+                    let (x, z) = (self.x0 + ((i + di) as f32 + 0.5) * self.cell, self.z0 + ((k + dk) as f32 + 0.5) * self.cell);
+                    for node in self.start[c]..self.start[c + 1] {
+                        let h = self.height[node as usize];
+                        if h > point.y + above || point.y - h > 2.5 {
+                            continue;
+                        }
+                        let p = Vec3::new(x, h, z);
+                        if p.distance_xz(point) > max_distance {
+                            continue;
+                        }
+                        found.push((node, (p - point).length()));
+                    }
+                }
+            }
+        }
+        // Stable: equal distances keep the order found, as `locate_within` keeps the first of a tie.
+        found.sort_by(|a, b| a.1.total_cmp(&b.1));
+        found.truncate(most);
+        found
+    }
+
     /// The cheapest path by A* (heuristic: the ground distance), `from` and
     /// `to` included.
     pub fn path(&self, from: NodeId, to: NodeId) -> Option<Path> {

@@ -3130,6 +3130,8 @@ impl Bots {
         let (steps, ns) = (reckoning.steps, reckoning.ns);
         let (forecast_steps, forecast_ns) = (forecast.steps, forecast.ns);
         let (press_steps, press_ns) = (press.steps, press.ns);
+        // [F3] The route searches' start floors, walked to from the feet (`drive::walked_starts`).
+        lines.push(format!("{}{}", nav_log::PREFIX, drive::walked_starts::line()));
         let (chains, flights) = motor::press_casts::take_match();
         let (left, ground, held) = body::kept_edges::take();
         lines.push(format!(

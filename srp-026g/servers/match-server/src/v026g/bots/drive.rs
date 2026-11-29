@@ -279,6 +279,58 @@ fn door_route(route: Route, tuning: &Tuning, grid: &mapdata::grid::WalkGrid) -> 
     if tuning.think.wall_clear_corners { route.wall_cleared(grid) } else { route }
 }
 
+/// [F3] The nav line and the counts of a search's start floor ([`mapdata::grid::controlled::WalkGrid::walked_start`]): a line
+/// where it is not the nearest floor, or where the client's walk gets to none of them.
+fn walked_start_note(bot: &mut Bot, feet: Vec3, grid: &mapdata::WalkGrid, start: mapdata::grid::controlled::WalkedStart, time: u32) {
+    use mapdata::grid::controlled::StartWalk;
+    walked_starts::count(start.how);
+    let line = match start.how {
+        StartWalk::Further { skipped } => format!(
+            "nav: route start: the client's walk does not get from the feet {} to the {skipped} nearest floor{}; planned from {}",
+            super::nav_log::at(feet),
+            if skipped == 1 { "" } else { "s" },
+            super::nav_log::at(grid.position(start.node))
+        ),
+        StartWalk::NoneWalks => format!(
+            "nav: route start: the client's walk gets from the feet {} to none of the {} nearest floors; planned from the nearest {}",
+            super::nav_log::at(feet),
+            mapdata::grid::controlled::START_FLOORS,
+            super::nav_log::at(grid.position(start.node))
+        ),
+        StartWalk::Nearest | StartWalk::Unchecked => return,
+    };
+    bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+}
+
+/// [F3] The search starts by how their floor was chosen ([`walked_start_note`]) and the walks made for them, since the last match
+/// end: the match-end nav line ([`line`]).
+pub mod walked_starts {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use mapdata::grid::controlled::StartWalk;
+
+    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+    pub fn count(how: StartWalk) {
+        let i = match how {
+            StartWalk::Nearest => 0,
+            StartWalk::Further { .. } => 1,
+            StartWalk::NoneWalks => 2,
+            StartWalk::Unchecked => 3,
+        };
+        COUNTS[i].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The match-end line, the counts zero again.
+    pub fn line() -> String {
+        let [nearest, further, none, unchecked] = [0, 1, 2, 3].map(|i| COUNTS[i].swap(0, Ordering::Relaxed));
+        format!(
+            "route starts since the last match end (every match on this server): the nearest floor walked to {nearest}, a farther one {further}, none walked to {none}, not walked (switch off or budget) {unchecked}; walk tests made {}",
+            mapdata::grid::controlled::walked_starts::take()
+        )
+    }
+}
+
 /// A route planned from the floor a stranded body drops to ([`path::stranded_floor`]): the body's own place first.
 fn stranded_leg(route: Route, feet: Vec3) -> Route {
     path::stranded::count();
@@ -1644,7 +1696,14 @@ fn drive_tick_inner(
                 let avoiding = filter.has_soft();
                 // On no floor (the top of an object, 2.5 m or more above the floors): plans from the floor it
                 // drops to (`ThinkTuning::stranded_start`), its first leg the drop off the edge.
-                let on_floor = grid.locate(me.feet, 1.5);
+                // [F3] The start floor is one the client's walk gets to from the feet (`WalkGrid::walked_start`): the nearest, else
+                // the nearest of the next few it gets to, else the nearest as before. A body 0.1-0.8 m from the nearest floor across
+                // a step or off a perch planned from that floor again and again (the rev-75 local test: 15 stuck notes).
+                let walked = grid.walked_start(me.feet, 1.5);
+                if let Some(start) = walked {
+                    walked_start_note(bot, me.feet, grid, start, time);
+                }
+                let on_floor = walked.map(|start| start.node);
                 let stranded = tuning.think.stranded_start && on_floor.is_none();
                 let start_floor = on_floor.or_else(|| stranded.then(|| path::stranded_floor(grid, me.feet)).flatten());
                 let ends = start_floor.zip(path::goal_floor(grid, at));
