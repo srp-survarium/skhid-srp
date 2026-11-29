@@ -146,6 +146,41 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
     Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
 }
 
+/// Which of the renderer's two forward stages runs (stage_forward +94h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForwardStage {
+    /// 0: the opaque forward models' (slot 15).
+    Opaque,
+    /// 1: the sky's (slot 13).
+    Sky,
+}
+
+/// The forward stage at `forward.copy`, before its copy of generic0 into
+/// generic1: which stage it is and whether it lists no model to draw (None
+/// for a mode neither stage has).
+pub fn forward_copy(ctx: &Context<'_>) -> Option<(ForwardStage, bool)> {
+    // SAFETY: the site's EBX is the stage executing (the renderer's, alive
+    // with it), +94h a field its constructor wrote; EBP its execute's frame,
+    // whose two list words it wrote before the site (0x1ABA0E, 0x1ABA15).
+    let (mode, begin, end) = unsafe {
+        let stage = raw::site::forward_copy::stage(ctx)?;
+        let frame = raw::site::forward_copy::frame(ctx)?;
+        (stage.mode().read(), frame.models_begin().read(), frame.models_end().read())
+    };
+    let stage = match mode {
+        0 => ForwardStage::Opaque,
+        1 => ForwardStage::Sky,
+        _ => return None,
+    };
+    Some((stage, begin == end))
+}
+
+/// What `forward.copy`'s skip leaves: ESI 0, as the skipped span does
+/// (0x1ABAC9), for the sky's draw that pushes it (0x1ABB04).
+pub fn skip_forward_copy(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Esi, 0);
+}
+
 /// The apply sites: `pre_rain.wet_apply` (the wet pass, technique 0) and
 /// `rain.drops_apply` (the sprite drops, technique 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
