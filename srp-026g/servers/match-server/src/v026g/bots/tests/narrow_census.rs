@@ -67,7 +67,11 @@ fn narrow_feed() {
     let body = Tuning::default().grid_body();
     let (caster, s) = body.controller();
     let kits = Kits { body: jump::WALK_CAP_MS, fastest: body.fastest_walk_cap };
-    let ground = jump::Ground::FallOn { drop: body.max_drop + body.max_jump };
+    // SRP_NARROW_GROUND=<n>: that many ground steps after the landing instead of the builder's FallOn.
+    let ground = match std::env::var("SRP_NARROW_GROUND").ok().and_then(|n| n.parse().ok()) {
+        Some(n) => jump::Ground::Steps(n),
+        None => jump::Ground::FallOn { drop: body.max_drop + body.max_jump },
+    };
     for feed in feeds.split(';').map(str::trim).filter(|f| !f.is_empty()) {
         let w: Vec<&str> = feed.split_whitespace().collect();
         let map = mapdata::MapData::from_bytes(&std::fs::read(w[0]).expect("the map file")).expect("a map");
@@ -96,6 +100,12 @@ fn narrow_feed() {
                     u8::from(st.on_ground),
                     u8::from(st.in_jump)
                 );
+            }
+            // A body put still where the flight ends, stepped with no walk (`ClientBody::at_rest_or_wedged`): does it stay?
+            if let Some(end) = steps.last() {
+                let rest = mapdata::motion::ClientBody::at_rest_or_wedged(&mapdata::motion::Pass { world: &world, settings: &s }, end.feet, 0.0);
+                let at = rest.body().map(|b| b.feet());
+                println!("feed {k} put-still {:?}", at.map(|f| (f.x, f.y, f.z)));
             }
         }
     }
@@ -189,6 +199,13 @@ fn narrow_census() {
                 continue;
             };
             println!("link {project} {l:?}: {:?}", grid.judge_narrow(&l, &world, &s));
+            println!("link {project} drop: {:?}", grid.judge_drop(&l, &world, &s));
+            for (k, (feet, on_ground, floor)) in grid.drop_rests(&l, &world, &s).into_iter().enumerate() {
+                println!("link {project}   flight {k} ends {feet:?} on_ground {on_ground} floor {floor:?}");
+            }
+            if std::env::var("SRP_NARROW_NO_MASKS").is_ok() {
+                continue;
+            }
             for (kind, lead, to, bits) in grid.press_masks(&l, &world, &s) {
                 println!("link {project}   {kind:?} {lead:.1} rests on {to:?} mask {bits:#06x} usable {}", mapdata::grid::Mask::of_bits(bits).is_some_and(mapdata::grid::narrow::usable));
             }
