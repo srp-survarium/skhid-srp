@@ -7178,6 +7178,17 @@ radius -0.4: it stays 0.26g's). The exe patch, the lighting pack and the map's p
 Rendering only: nothing a match computes or a world holds changes
 (`../docs/notes/probe-tiers-069d.md`, `../docs/notes/client_patch.md` section 3.108).
 
+0.69d's detail tier (layer 2) is drawn over the local one (the owner's report at School, 2026-11-29:
+"a shadow that pops in near the dark room", the hard edge of a detail probe 0.26g lerped): the
+converter writes a detail probe's radius below -1024, which the sort puts after every local probe,
+and the draw runs the detail tier's three runs after the local tier's, from its first probe on,
+with `$user$accum_ambient_lights` cleared to 1 between them; its damp scales everything under it by
+what the detail weights cover, as 0.69d's `compose_local_probe_lighting.ps` scales the local tier.
+The techniques now compile with the lighting pack's `environment_probe_tier_falloff_*` families
+(three-maps-021-lighting@25), which read each tiered probe's shape (box, cylinder, sphere), its
+`attenuation_power` and its `gradient_attenuation` from its radius and draw 0.69d's whole falloff;
+the converter marks every layer 1 and 2 probe. The exe needs @25's programs.
+
 ## An additional model takes its item's camouflage (patch 217, unreleased)
 
 The owner, 2026-11-27 (revision 74): "applying camo to exoskeleton doesn't paint legs". The game

@@ -25,6 +25,14 @@
 //!   the product over the probes at a pixel is 1 - min(W, 1);
 //! - Light: each probe's own light times w/max(W, 1) (ONE/ONE).
 //!
+//! 0.69d's detail tier (layer 2) is composed over the local one: the converter
+//! writes a detail probe's radius below -1024, the sort puts those after every
+//! local probe, and the draw runs the detail tier's three runs after the local
+//! tier's light, from its first probe on, with rt 32 cleared to 1 between: its
+//! damp scales the light so far by 1 - min(W_detail, 1). The programs
+//! (`environment_probe_tier_falloff_*`) read each probe's shape, power and
+//! gradient from its radius and draw 0.69d's whole falloff.
+//!
 //! Then the stage's clear puts rt 32 back to 1 for the ambient lights and the
 //! loop's targets are bound again. A scene with no local probe never leaves
 //! the native draw. Presentation only: nothing a match computes reads it.
@@ -47,6 +55,33 @@ fn marks_069d_scene(marker: f32) -> bool {
 /// A probe the tiers draw: below 0 in a 0.69d scene.
 fn is_local(marker: f32, radius: f32) -> bool {
     marks_069d_scene(marker) && radius < 0.0
+}
+
+/// The converter's radius of a detail probe (0.69d's layer 2) is -(1024 + n +
+/// a fraction); a local one's (layer 1) is above -1024. The sort (largest
+/// first) puts every detail probe after every local one.
+const DETAIL_RADIUS: f32 = -1024.0;
+
+/// The tier a probe the tiers draw is in: 0.69d's local tier (layer 1), or
+/// its detail tier (layer 2), which 0.69d composes over the local one
+/// (`compose_local_probe_lighting.ps` scales the local tier by
+/// saturate(1 - W_detail)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Group {
+    Local,
+    Detail,
+}
+
+impl Group {
+    /// The group of a probe below 0 (the sort's next probe after a tiered one is one).
+    fn of(radius: f32) -> Group {
+        if radius <= DETAIL_RADIUS { Group::Detail } else { Group::Local }
+    }
+
+    /// The group of a probe at the loop's head: None for one drawn natively.
+    fn of_probe(marker: f32, radius: f32) -> Option<Group> {
+        is_local(marker, radius).then(|| Group::of(radius))
+    }
 }
 
 /// rt 32's name and the slot the tier programs read it by.
@@ -82,11 +117,14 @@ impl Tier {
         first + pass
     }
 
+    /// The lighting pack's `environment_probe_tier_falloff_*` programs: a
+    /// tiered probe's whole 0.69d falloff (its power and gradient, from its
+    /// radius) for either tier.
     fn pixel_shader(self) -> &'static CStr {
         match self {
-            Tier::Weight => c"environment_probe_tier_weight",
-            Tier::Damp => c"environment_probe_tier_damp",
-            Tier::Light => c"environment_probe_tier_light",
+            Tier::Weight => c"environment_probe_tier_falloff_weight",
+            Tier::Damp => c"environment_probe_tier_falloff_damp",
+            Tier::Light => c"environment_probe_tier_falloff_light",
         }
     }
 
@@ -213,17 +251,19 @@ effect_hooks! {
 enum Draw {
     /// The globals, every probe of a scene without local ones.
     Native,
-    /// The locals, from the sorted list's probe number `first` to its end,
-    /// the run `tier`; `targets` the loop's own, bound again after the weights.
-    Tiers { tier: Tier, first: u32, targets: Targets },
+    /// The tier `group`, from the sorted list's probe number `first` to the
+    /// group's last, the run `tier`; `targets` the loop's own, bound again
+    /// after the weights.
+    Tiers { tier: Tier, group: Group, first: u32, targets: Targets },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum DrawEvent {
-    /// The loop is at a probe: a local one (radius below 0) or not.
-    Probe { index: u32, local: bool, targets: Targets },
-    /// The loop drew the list's last probe.
-    Last,
+    /// The loop is at a probe: its tier, or None for one drawn natively.
+    Probe { index: u32, group: Option<Group>, targets: Targets },
+    /// The loop drew its probe number `index`; `next` the group of the probe
+    /// after it, None at the list's last.
+    Done { index: u32, next: Option<Group> },
 }
 
 /// What the draw does on a transition.
@@ -237,6 +277,9 @@ enum Action {
     EndWeights { first: u32, targets: Targets },
     /// Back to the first local probe.
     Rewind { first: u32 },
+    /// The local tier's last run done and the detail tier next: rt 32
+    /// cleared to 1 and bound alone for its weights, the loop going on.
+    NextGroup,
     /// The last run done: rt 32 cleared to 1 again, the loop's targets bound.
     Finish { targets: Targets },
 }
@@ -244,24 +287,29 @@ enum Action {
 impl Draw {
     fn step(self, event: DrawEvent) -> (Draw, Action) {
         match (self, event) {
-            (Draw::Native, DrawEvent::Probe { local: false, .. }) => (Draw::Native, Action::None),
-            (Draw::Native, DrawEvent::Probe { index, local: true, targets }) => {
-                (Draw::Tiers { tier: Tier::FIRST, first: index, targets }, Action::StartWeights)
+            (Draw::Native, DrawEvent::Probe { group: None, .. }) => (Draw::Native, Action::None),
+            (Draw::Native, DrawEvent::Probe { index, group: Some(group), targets }) => {
+                (Draw::Tiers { tier: Tier::FIRST, group, first: index, targets }, Action::StartWeights)
             }
-            (Draw::Tiers { .. }, DrawEvent::Probe { local: false, index, .. }) => {
+            (Draw::Tiers { .. }, DrawEvent::Probe { group: None, index, .. }) => {
                 panic!("probe_tiers: probe {index} of the sorted list is global after a local one")
             }
-            (tiers @ Draw::Tiers { .. }, DrawEvent::Probe { local: true, .. }) => (tiers, Action::None),
-            (Draw::Native, DrawEvent::Last) => (Draw::Native, Action::None),
-            (Draw::Tiers { tier, first, targets }, DrawEvent::Last) => match tier.next() {
-                Some(next) => {
+            (Draw::Tiers { group, .. }, DrawEvent::Probe { group: Some(other), index, .. }) if other != group => {
+                panic!("probe_tiers: probe {index} of the sorted list starts the {other:?} tier inside the {group:?} tier's run")
+            }
+            (tiers @ Draw::Tiers { .. }, DrawEvent::Probe { .. }) => (tiers, Action::None),
+            (Draw::Native, DrawEvent::Done { .. }) => (Draw::Native, Action::None),
+            (tiers @ Draw::Tiers { group, .. }, DrawEvent::Done { next: Some(next), .. }) if next == group => (tiers, Action::None),
+            (Draw::Tiers { tier, group, first, targets }, DrawEvent::Done { index, next }) => match (tier.next(), next) {
+                (Some(run), _) => {
                     let action = match tier {
                         Tier::Weight => Action::EndWeights { first, targets },
                         Tier::Damp | Tier::Light => Action::Rewind { first },
                     };
-                    (Draw::Tiers { tier: next, first, targets }, action)
+                    (Draw::Tiers { tier: run, group, first, targets }, action)
                 }
-                None => (Draw::Native, Action::Finish { targets }),
+                (None, Some(next)) => (Draw::Tiers { tier: Tier::FIRST, group: next, first: index + 1, targets }, Action::NextGroup),
+                (None, None) => (Draw::Native, Action::Finish { targets }),
             },
         }
     }
@@ -280,7 +328,7 @@ static DRAW: Lock<Draw> = Lock::new(Draw::Native);
 /// env_probes.next: the loop at a probe.
 pub fn on_probe(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let probe = probe_tiers::probe_at_next(ctx);
-    let event = DrawEvent::Probe { index: probe.index, local: is_local(probe.marker, probe.radius), targets: probe_tiers::bound_targets() };
+    let event = DrawEvent::Probe { index: probe.index, group: Group::of_probe(probe.marker, probe.radius), targets: probe_tiers::bound_targets() };
     let action = DRAW.with(ctx.thread(), |draw| {
         let (next, action) = draw.step(event);
         *draw = next;
@@ -310,18 +358,26 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// env_probes.done: after a probe's passes; at the list's end, the next run.
+/// env_probes.done: after a probe's passes; at its tier's last probe, the
+/// next run, or the next tier.
 pub fn on_probe_done(ctx: &mut Context<'_>) -> Flow<vostok::ProbeTiersOnProbeDoneExit> {
-    if !probe_tiers::last_at_done(ctx) {
+    if DRAW.with(ctx.thread(), |draw| *draw) == Draw::Native {
         return Flow::Continue;
     }
+    let at = probe_tiers::done_at(ctx);
+    let event = DrawEvent::Done { index: at.index, next: at.next_radius.map(Group::of) };
     let action = DRAW.with(ctx.thread(), |draw| {
-        let (next, action) = draw.step(DrawEvent::Last);
+        let (next, action) = draw.step(event);
         *draw = next;
         action
     });
     match action {
         Action::None | Action::StartWeights => Flow::Continue,
+        Action::NextGroup => {
+            probe_tiers::clear_ambient_surfaces(ctx, LoopSite::Done);
+            probe_tiers::bind_targets(probe_tiers::ambient_lights_target(ctx, LoopSite::Done));
+            Flow::Continue
+        }
         Action::EndWeights { first, targets } => {
             probe_tiers::bind_targets(targets);
             probe_tiers::rewind(ctx, first);
@@ -371,8 +427,15 @@ mod tests {
         assert_eq!(Draw::Native.technique(1), 1);
     }
 
-    fn probe(index: u32, local: bool, targets: Targets) -> DrawEvent {
-        DrawEvent::Probe { index, local, targets }
+    const LOCAL: Option<Group> = Some(Group::Local);
+    const DETAIL: Option<Group> = Some(Group::Detail);
+
+    fn probe(index: u32, group: Option<Group>, targets: Targets) -> DrawEvent {
+        DrawEvent::Probe { index, group, targets }
+    }
+
+    fn done(index: u32, next: Option<Group>) -> DrawEvent {
+        DrawEvent::Done { index, next }
     }
 
     #[test]
@@ -390,41 +453,102 @@ mod tests {
     }
 
     #[test]
+    fn a_radius_below_minus_1024_is_a_detail_probe() {
+        // the converter's: -(n + 0.25 + 0.5 / (1 + R)), n = 1024 detail + 1 + cylinder + 2 gradient + 4 q
+        assert_eq!(Group::of_probe(33002.0, -(17.0 + 0.4)), LOCAL);
+        assert_eq!(Group::of_probe(33002.0, -(1024.0 + 19.0 + 0.3)), DETAIL);
+        assert_eq!(Group::of_probe(33002.0, -(1024.0 + 0.26)), DETAIL);
+        assert_eq!(Group::of_probe(30.0, -(1024.0 + 19.0 + 0.3)), None);
+        assert_eq!(Group::of_probe(33002.0, 5.0), None);
+    }
+
+    #[test]
     fn a_scene_without_local_probes_draws_natively() {
         let targets = Targets::for_test([31, 34, 0, 0]);
         let mut draw = Draw::Native;
         for i in 0..3 {
-            let (next, action) = draw.step(probe(i, false, targets));
+            let (next, action) = draw.step(probe(i, None, targets));
             assert_eq!((next, action), (Draw::Native, Action::None));
             draw = next;
+            let (next, action) = draw.step(done(i, (i < 2).then_some(Group::Local)));
+            assert_eq!((next, action), (Draw::Native, Action::None));
         }
-        assert_eq!(draw.step(DrawEvent::Last), (Draw::Native, Action::None));
         assert_eq!(draw.technique(0), 0);
     }
 
     #[test]
     fn the_local_probes_run_three_times_then_the_draw_is_native() {
         let targets = Targets::for_test([31, 34, 0, 0]);
-        let (draw, action) = Draw::Native.step(probe(2, true, targets));
+        let (draw, action) = Draw::Native.step(probe(2, LOCAL, targets));
         assert_eq!(action, Action::StartWeights);
         assert_eq!(draw.technique(0), 2);
-        let (draw, action) = draw.step(probe(3, true, targets));
+        let (draw, action) = draw.step(done(2, LOCAL));
         assert_eq!(action, Action::None);
-        let (draw, action) = draw.step(DrawEvent::Last);
+        let (draw, action) = draw.step(probe(3, LOCAL, targets));
+        assert_eq!(action, Action::None);
+        let (draw, action) = draw.step(done(3, None));
         assert_eq!(action, Action::EndWeights { first: 2, targets });
         assert_eq!(draw.technique(1), 5);
-        let (draw, action) = draw.step(DrawEvent::Last);
+        let (draw, action) = draw.step(done(3, None));
         assert_eq!(action, Action::Rewind { first: 2 });
         assert_eq!(draw.technique(0), 6);
-        let (draw, action) = draw.step(DrawEvent::Last);
+        let (draw, action) = draw.step(done(3, None));
         assert_eq!((draw, action), (Draw::Native, Action::Finish { targets }));
+    }
+
+    #[test]
+    fn the_detail_probes_run_three_times_after_the_local_ones() {
+        let targets = Targets::for_test([31, 34, 0, 0]);
+        let (draw, action) = Draw::Native.step(probe(1, LOCAL, targets));
+        assert_eq!(action, Action::StartWeights);
+        // the local tier's last (2) has a detail probe after it: each run goes back to 1
+        let (draw, _) = draw.step(probe(2, LOCAL, targets));
+        let (draw, action) = draw.step(done(2, DETAIL));
+        assert_eq!(action, Action::EndWeights { first: 1, targets });
+        let (draw, action) = draw.step(done(2, DETAIL));
+        assert_eq!(action, Action::Rewind { first: 1 });
+        assert_eq!(draw.technique(0), 6);
+        // after the local tier's light, the detail tier's weights from 3 on
+        let (draw, action) = draw.step(done(2, DETAIL));
+        assert_eq!(action, Action::NextGroup);
+        assert_eq!(draw, Draw::Tiers { tier: Tier::Weight, group: Group::Detail, first: 3, targets });
+        let (draw, action) = draw.step(probe(3, DETAIL, targets));
+        assert_eq!(action, Action::None);
+        let (draw, action) = draw.step(done(3, DETAIL));
+        assert_eq!(action, Action::None);
+        let (draw, _) = draw.step(probe(4, DETAIL, targets));
+        let (draw, action) = draw.step(done(4, None));
+        assert_eq!(action, Action::EndWeights { first: 3, targets });
+        let (draw, action) = draw.step(done(4, None));
+        assert_eq!(action, Action::Rewind { first: 3 });
+        let (draw, action) = draw.step(done(4, None));
+        assert_eq!((draw, action), (Draw::Native, Action::Finish { targets }));
+    }
+
+    #[test]
+    fn a_scene_with_detail_probes_only_runs_them_alone() {
+        let targets = Targets::for_test([31, 34, 0, 0]);
+        let (draw, action) = Draw::Native.step(probe(4, DETAIL, targets));
+        assert_eq!(action, Action::StartWeights);
+        assert_eq!(draw, Draw::Tiers { tier: Tier::Weight, group: Group::Detail, first: 4, targets });
+        let (draw, _) = draw.step(done(4, None));
+        let (draw, _) = draw.step(done(4, None));
+        assert_eq!(draw.step(done(4, None)), (Draw::Native, Action::Finish { targets }));
+    }
+
+    #[test]
+    #[should_panic(expected = "starts the Local tier inside the Detail")]
+    fn a_local_probe_after_a_detail_one_stops() {
+        let targets = Targets::for_test([31, 34, 0, 0]);
+        let (draw, _) = Draw::Native.step(probe(0, DETAIL, targets));
+        let _ = draw.step(probe(1, LOCAL, targets));
     }
 
     #[test]
     #[should_panic(expected = "global after a local one")]
     fn a_global_probe_after_a_local_one_stops() {
         let targets = Targets::for_test([31, 34, 0, 0]);
-        let (draw, _) = Draw::Native.step(probe(0, true, targets));
-        let _ = draw.step(probe(1, false, targets));
+        let (draw, _) = Draw::Native.step(probe(0, LOCAL, targets));
+        let _ = draw.step(probe(1, None, targets));
     }
 }

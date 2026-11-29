@@ -285,6 +285,28 @@ pub fn last_at_done(ctx: &Context<'_>) -> bool {
     }
 }
 
+/// Where `env_probes.done` is: the probe's number in the sorted list, and the
+/// radius of the probe after it (None: it is the list's last).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DoneAt {
+    pub index: u32,
+    pub next_radius: Option<f32>,
+}
+
+pub fn done_at(ctx: &Context<'_>) -> DoneAt {
+    let frame = frame(ctx, LoopSite::Done);
+    // SAFETY: the loop's locals: its number, its place and the list's end; a
+    // place before the end holds a probe of the sorted list (alive for the
+    // frame).
+    unsafe {
+        let place = frame.position().expect("the loop's place");
+        let end = frame.end().expect("the list's end");
+        let next = place.at(1);
+        let next_radius = (next != end).then(|| next.probe().expect("a probe in the sorted list").radius().read_volatile());
+        DoneAt { index: frame.probe_index().read_volatile(), next_radius }
+    }
+}
+
 /// At `env_probes.done`, before its `again` exit: the loop goes on at the
 /// sorted list's probe number `index`.
 pub fn rewind(ctx: &Context<'_>, index: u32) {

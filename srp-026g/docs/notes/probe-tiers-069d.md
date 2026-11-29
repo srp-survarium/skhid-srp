@@ -96,7 +96,8 @@ pixel is `1 - min(W, 1)`, in any order; all damps come before all lights. 0.69d'
 global one. The ambient volumes (drawn before the probes) and the ambient lights (after) act on it
 as they did on the lerp.
 
-**The programs** (three-maps-021-lighting@16, `environment_probe_tier_*`, the stock family's mask
+**The programs** (three-maps-021-lighting@16, `environment_probe_tier_*`; from @25 patch 203 draws
+with `environment_probe_tier_falloff_*`, below, the stock family's mask
 and its 8 box keys: GLOBAL_LIGHTING_QUALITY 0 and 3, affect_diffuse, blend). The stock box program
 is reconstructed as HLSL (`../../shaders/sm_4_0/environment_probe_lighting.ps`, `probes.sh check`:
 6 of the 8 byte-identical with the shipped DXBC, the other two the same instructions but one mul's
@@ -133,11 +134,48 @@ parallax-corrected permutations; 133 of School's 135 local boxes, 62 of Cologne'
 The G-buffer holds 0.26's roughness `r`; its GGX alpha `0.5 r^6 + 0.1 r` is 0.69d's `rho^2`, the
 alpha the converter gave every 0.69d material its gloss by (resource-porter
 `docs/survarium-069d-to-026.md`, "Gloss"). 0.26's own models in a 0.69d scene (weapons, hands)
-take the same rule. Global probes and the untiered ones (layer 2, a local one with a falloff power
-other than 1) keep the stock program.
+take the same rule. Global probes keep the stock program.
 
 Specular follows the same tier rule as the diffuse (INFERRED: 0.69d's local tier composes the SH
 light; its reflections' composition was not read).
+
+## The detail tier and the whole falloff (three-maps-021-lighting@25)
+
+The owner's report of 2026-11-29 at School's upper floor (37.85, 22.09, 125.77, looking down the
+room): "a shadow that pops in near the dark room". It is no shadow but the edge of the detail probe
+`insidefloor2_3(7)` (layer 2, a box turned 90 degrees about x, `gradient_attenuation`, power 1),
+which the tiers left to 0.26g's lerp: a hard-edged box, the floor across it 7 -> 30 (grey, the
+headless capture) where 0.69d ramps 9 -> 18. School has 16 detail probes (layer 2) and 21 probes the
+tier programs could not draw (the detail ones, 4 local ones of power 2 with the gradient, 1 of power
+6, a local sphere); Cologne a local one of power 0.1 and 2 of power 2; Rudnya and Vostok have no
+detail probe.
+
+0.69d (PROVEN, bytecode of its `environment_probe.ps` box 00111011, sphere 20000011 permutations,
+`compose_{detail,local,global}_probe_lighting.ps`):
+
+- a probe's weight is `(1 - t)^p` with `t` linear over the side width from the inner face
+  (`cb4[0]`) to the outer (`cb4[1].xyz`), `p` its `attenuation_power` (`cb4[1].w`): per axis for a
+  box, of the distance from the centre for a sphere (`cb4[2].xyz` its centre); with
+  `gradient_attenuation` (`cb4[2].w > 0.5`) times `saturate(0.5 - 0.5 y)^p`, `y` the local y in the
+  unit box (`cb2[5]`): full at the -y face, nothing at the +y one;
+- the detail tier is `sum(w L) / max(W_d, 1)`, the local tier is scaled by `saturate(1 - W_d)`, the
+  global by `saturate(1 - W_d - W_l)`.
+
+The converter now marks every layer 1 and 2 probe, its radius
+`-(1024 detail + 1 + floor(511 / (1 + R)) + (c + 0.5) / 1024)`, `c = shape + 4 gradient + 8 q`
+(shape 0 a box, 1 a cylinder, 2 a sphere, each on the box around it; `q` its power in 0.05 steps, 1
+to 127): the sort (largest first) keeps 0.26g's order in a tier and puts every detail probe after
+every local one. The new families `environment_probe_tier_falloff_{weight,damp,light}` (TIER_FALLOFF
+1; `probes.sh build`, 48 blobs, the first 24 unchanged) read the shape, the gradient and the power
+from the fraction of `light_range / 0.98` and draw the weight above; the light pass keeps @24's
+reflection. Patch 203 compiles its three rounds with them, and its draw runs the local tier's three
+runs and then, from the first probe below -1024 on, the detail tier's: at the done site of a tier's
+last probe (the next probe of the other tier, or the list's end; `probe_tiers::done_at`) the runs
+rewind to the tier's first probe; after the local tier's light, rt 32 is cleared to 1 and bound alone
+for the detail tier's weights (`Action::NextGroup`), and the loop goes on. Its damp multiplies all the
+light so far by `1 - min(W_d, 1)`: the local tier by `saturate(1 - W_d)` as 0.69d, the global by
+`(1 - min(W_l, 1))(1 - min(W_d, 1))` where 0.69d takes `saturate(1 - W_d - W_l)` (they differ only
+where both tiers' weights are between 0 and 1).
 
 ## What every frame of every map runs
 
@@ -197,8 +235,9 @@ patch).
 ## Limits
 
 - rt 32 holds W/4 in 8 bits: W to 4 at 1/64 steps (0.69d's own).
-- A 0.69d scene's sphere or smart-attenuation local probe, or a local power other than 1, is refused by
-  the converter; the exe stops the game on one (no silent fallback).
+- A tiered probe's power outside 0.05 to 6.35 or off the 0.05 grid is refused by the converter; a
+  tiered probe on an effect without the rounds (smart attenuation, a sphere effect) stops the game
+  (no silent fallback). A detail probe before a local one in the sorted list stops it too.
 - The global tier stays 0.26g's lerp (0.69d averages its global probes too; not in this patch).
 - The lobby room (marker 33100): its builder places its probes as 0.26g draws them (no negative
   radius), so it draws as before.
