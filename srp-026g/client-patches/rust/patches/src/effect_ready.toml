@@ -1,7 +1,7 @@
 # The material effects cook gives back the second array query_effects made for
 # it (README "The material effects cook's second array").
 name = "effect_ready"
-patch = 228
+patch = 233
 
 [[hook]]
 site = "material_effects.effect_ready_end"
