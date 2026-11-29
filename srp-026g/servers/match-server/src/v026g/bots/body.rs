@@ -844,12 +844,18 @@ pub fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
     let top = at.feet.y;
     #[cfg(test)]
     forecast_probe::forecast();
+    #[cfg(test)]
+    let mut still = forecast_probe::Still::default();
     for k in 0..kin.blend_ticks + hold + 2 {
         #[cfg(test)]
         forecast_probe::step();
         // The keys count a tick more than the model's one-tick lag (the game may take them at once).
         let (held, turn) = if k < hold { (keys, if k == 0 { turn } else { 0.0 }) } else { (keys & !MOVE_KEYS, 0.0) };
+        #[cfg(test)]
+        let before = at;
         at = advance(at, Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, kin, level, Some(grid), None, Role::Forecast, false);
+        #[cfg(test)]
+        still.step(k >= hold, &before, &at);
         // A fall that lands where the route drops is the route's.
         let falls = |feet: Vec3| top - feet.y >= mapdata::grid::LIP_DROP_M && !planned.iter().any(|landing| landing.distance_xz(feet) <= PLANNED_LANDING_M);
         if falls(at.feet) {
@@ -910,7 +916,10 @@ pub fn stays_up(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> bool {
         }
     }
     #[cfg(test)]
-    forecast_probe::ended(0);
+    {
+        forecast_probe::ended(0);
+        still.end();
+    }
     true
 }
 
@@ -942,6 +951,10 @@ pub(crate) mod forecast_probe {
         repeat_forecasts: u64,
         last: HashMap<usize, u64>,
         ring: VecDeque<u64>,
+        /// Forecasts that stayed up and reached a fixpoint with the keys let go, the steps after it, and those that left one.
+        still_forecasts: u64,
+        still_after: u64,
+        still_left: u64,
     }
 
     thread_local! {
@@ -958,6 +971,44 @@ pub(crate) mod forecast_probe {
 
     pub(crate) fn ended(how: usize) {
         PROBE.with(|p| p.borrow_mut().ends[how] += 1);
+    }
+
+    /// A forecast's steps against their fixpoint: whether the keys were let go, and the body (its time aside) the same as the
+    /// step before's.
+    #[derive(Default)]
+    pub(crate) struct Still {
+        reached: bool,
+        after: u64,
+        left: bool,
+    }
+
+    impl Still {
+        pub(crate) fn step(&mut self, let_go: bool, before: &super::Estimate, now: &super::Estimate) {
+            let same = super::Estimate { time: now.time, ..*before } == *now;
+            if self.reached {
+                if same {
+                    self.after += 1;
+                } else {
+                    self.left = true;
+                }
+            } else if same && let_go {
+                self.reached = true;
+            }
+        }
+
+        /// A forecast that stayed up ended.
+        pub(crate) fn end(&self) {
+            PROBE.with(|p| {
+                let mut p = p.borrow_mut();
+                if self.reached {
+                    p.still_forecasts += 1;
+                    p.still_after += self.after;
+                }
+                if self.left {
+                    p.still_left += 1;
+                }
+            });
+        }
     }
 
     pub(crate) fn forecasts() -> u64 {
@@ -1003,7 +1054,7 @@ pub(crate) mod forecast_probe {
         PROBE.with(|p| {
             let p = std::mem::take(&mut *p.borrow_mut());
             format!(
-                "lip forecast probe: {} forecasts, {} steps ({:.1} a forecast); stayed up, fell at the feet, fell at the margin {:?}; {} asks that played one, by forecasts 1, 2, 3, 4-6, 7-9, 10+ {:?}; answers Clear, Safe, Swapped, Braked, Doomed {:?}; inputs repeated: the bot's previous ask {}, any of the last {RING} {} ({} forecasts)",
+                "lip forecast probe: {} forecasts, {} steps ({:.1} a forecast); stayed up, fell at the feet, fell at the margin {:?}; {} asks that played one, by forecasts 1, 2, 3, 4-6, 7-9, 10+ {:?}; answers Clear, Safe, Swapped, Braked, Doomed {:?}; inputs repeated: the bot's previous ask {}, any of the last {RING} {} ({} forecasts); stayed up at a fixpoint with the keys let go {} (steps after it {}, left it again {})",
                 p.forecasts,
                 p.steps,
                 p.steps as f64 / p.forecasts.max(1) as f64,
@@ -1013,7 +1064,10 @@ pub(crate) mod forecast_probe {
                 p.answers,
                 p.own_repeat,
                 p.ring_repeat,
-                p.repeat_forecasts
+                p.repeat_forecasts,
+                p.still_forecasts,
+                p.still_after,
+                p.still_left
             )
         })
     }
