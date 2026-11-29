@@ -20,7 +20,8 @@ code) the build keeps. A bitmap the original lacks is bitmaps/<class>.png
 (lossless) or bitmaps/<class>.jpg (a baseline JPEG, as the game's own renders are: a picture)
 beside src/: the build adds it, bound to <class> (a BitmapData of the
 tree, as the original's bitmaps are). A bitmap is decoded when the movie loads and stays so for the
-movie's life; a picture shown only now and then goes in pictures/ instead, named as in bitmaps/: the
+movie's life; an icon drawn into an empty cell of one of the original's atlases is a row of cells.tsv
+(cells()); a picture shown only now and then goes in pictures/ instead, named as in bitmaps/: the
 build makes it the class <class> holding a movie of its own that shows it (picture_classes), which
 the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop). A table is
 tables/<package path>/<Class>.tsv beside src/: the build makes it the class <Class> of src/ (table_class: one Array of rows a list). Data
@@ -46,6 +47,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 import swf
 
@@ -368,14 +370,81 @@ def placed_right(tags, fixes):
     return out
 
 
-def assemble(original_data, code, added=(), fixes=()):
+@dataclass(frozen=True)
+class Cell:
+    """A row of cells.tsv: an icon (`side` x `side` RGBA) drawn into cell `cell` of the atlas the
+    original binds to the class `name`, cut as the movie's IconContainer(.., side, side, .., true)
+    cuts it: square cells, column-major (cell = column x rows + row)."""
+    name: str
+    side: int
+    cell: int
+    rgba: bytes
+
+
+def cells(movie_dir):
+    """[Cell] of the tree's cells.tsv (`class side cell png`, tab-separated, the PNG's path from the
+    tree; `#` lines and a trailing `# why` are comments)."""
+    path = movie_dir / 'cells.tsv'
+    if not path.is_file():
+        return []
+    out = []
+    for n, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        row = line.split('#', 1)[0].strip()
+        if not row:
+            continue
+        fields = [c.strip() for c in row.split('\t')]
+        if len(fields) != 4 or not fields[0].isidentifier() or not (fields[1].isdigit() and fields[2].isdigit()):
+            raise ValueError(f'{path}:{n}: a class, its cells\' side, the cell and a PNG')
+        name, side, cell, picture = fields
+        width, height, rgba = swf.png((movie_dir / picture).read_bytes())
+        if (width, height) != (int(side), int(side)):
+            raise ValueError(f'{path}:{n}: {picture} is {width} x {height}, a cell {side} x {side}')
+        out.append(Cell(name, int(side), int(cell), rgba))
+    if len({(c.name, c.cell) for c in out}) != len(out):
+        raise ValueError(f'{path}: a cell drawn twice')
+    return out
+
+
+def drawn(tags, icons):
+    """`tags` with each of `icons` (cells()) drawn into its atlas: the 32-bit DefineBitsLossless2 the
+    original binds to its class, re-made under its character id. The cell must be in the bitmap and
+    empty (transparent): an icon never covers one of the original's."""
+    bound = {name: cid for cid, name in swf.symbol_classes(tags)}
+    out = list(tags)
+    for name in sorted({icon.name for icon in icons}):
+        at = next((i for i, (kind, raw) in enumerate(out) if kind == swf.DEFINE_BITS_LOSSLESS2
+                   and name in bound and struct.unpack_from('<H', swf.payload(raw))[0] == bound[name]), None)
+        if at is None:
+            raise ValueError(f'cells.tsv: the movie binds no lossless bitmap to {name}')
+        body = swf.payload(out[at][1])
+        cid, kind, width, height = struct.unpack_from('<HBHH', body)
+        if kind != 5:
+            raise ValueError(f'cells.tsv: {name} is not a 32-bit bitmap')
+        argb = bytearray(zlib.decompress(body[7:]))
+        for icon in (icon for icon in icons if icon.name == name):
+            column, row = divmod(icon.cell, height // icon.side)
+            x, y, stride = column * icon.side, row * icon.side, 4 * icon.side
+            if x + icon.side > width:
+                raise ValueError(f'cells.tsv: {name} has no cell {icon.cell}')
+            lines = [((y + line) * width + x) * 4 for line in range(icon.side)]
+            if any(argb[at_:at_ + stride][0::4].strip(b'\0') for at_ in lines):
+                raise ValueError(f'cells.tsv: cell {icon.cell} of {name} is drawn already')
+            for line, at_ in enumerate(lines):
+                argb[at_:at_ + stride] = swf.premultiplied(icon.rgba[line * stride:(line + 1) * stride])
+        out[at] = (swf.DEFINE_BITS_LOSSLESS2, swf.tag(swf.DEFINE_BITS_LOSSLESS2, struct.pack(
+            '<HBHH', cid, 5, width, height) + zlib.compress(bytes(argb), 9)))
+    return out
+
+
+def assemble(original_data, code, added=(), fixes=(), icons=()):
     """The original movie with `code` (DoABC tags) in place of all of its code, where its code began.
 
     `added` (bitmaps()) are new bitmaps: each a DefineBitsLossless2 or a DefineBitsJPEG2 of a new
     character id before the code, bound to its class (a BitmapData of the tree) by one SymbolClass
-    after it. `fixes` (placements()) put right characters the original places wrongly."""
+    after it. `fixes` (placements()) put right characters the original places wrongly; `icons`
+    (cells()) are drawn into its atlases."""
     header, tags = swf.split(original_data)
-    tags = placed_right(tags, fixes)
+    tags = drawn(placed_right(tags, fixes), icons)
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:
@@ -432,9 +501,11 @@ def build(movie_dir, original_swf, tools, report=print):
             shutil.rmtree(place / 'src')
     added = bitmaps(movie_dir)
     fixes = placements(movie_dir)
-    movie = assemble(data, code, added, fixes)
+    icons = cells(movie_dir)
+    movie = assemble(data, code, added, fixes, icons)
     report(f'{movie_dir.name}: {check(movie)} classes in {len(code)} ABC blocks over the original\'s graphics'
-           + (f', {len(added)} bitmaps added' if added else '') + (f', {len(fixes)} placements put right' if fixes else ''))
+           + (f', {len(added)} bitmaps added' if added else '') + (f', {len(fixes)} placements put right' if fixes else '')
+           + (f', {len(icons)} atlas cells drawn' if icons else ''))
     return movie
 
 
@@ -450,7 +521,7 @@ def graphics(movie_dir, original_swf):
     data = original_swf.read_bytes()
     if sha(data) != spec['movie_sha256']:
         raise ValueError(f"Not the original of {spec['movie']} (sha256 {sha(data)})")
-    return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir))
+    return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir))
 
 
 def with_code(drawn, built):

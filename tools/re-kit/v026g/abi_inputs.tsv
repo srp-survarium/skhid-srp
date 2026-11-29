@@ -3308,6 +3308,7 @@ va	name	location	role	basis
 0x0032a4b0	survarium::body_part::regenerate	EAX at 0x32A53F	delay ms (+ACh past the regeneration modifiers): 0 regenerates at once, else not until now > +B0h + delay; its copy ESP+14h is not read again	observed
 0x0032a4b0	survarium::body_part::regenerate	ESP+18h at 0x32A53F	float limit (+A8h regeneration_threshold past the regeneration modifiers): heals to max x limit (0x32A56B..0x32A581); +A8h itself is also the HUD doll's break point (0x23712C)	observed
 0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	ESI	9 engineer_use_time and 10 engineer_success_chance: none of the 93 calls passes either index (76 an immediate ESI, the rest a computed or earlier one: 14, 15, 4/20, apply_kit_parameter 5 and 14..17); srp's regeneration indices (client patch 94, regeneration-booster.md)	observed
+0x002d5ae0	survarium::player_params_modifiers_container::apply_modifier	ESI	37 use_artefact: no caller passes it (95 calls and jumps to it and 0x2D5BC0: no immediate 37; computed 15 at 0x2360B0, 14 at 0x236151, apply_kit_parameter 0x2F7660's 5 and 14..17, apply_modifiers' pairs {4, 20} and {24, 56}, the int wrapper 0x2D5B80's one caller 29 stamina_boost_interval at 0x329840, read once S28 stamina_boost_time passes 0xA0D984); srp's Artifact-master mark (patch 109, artefacts.md)	observed
 0x0032ae00	survarium::body_part_parameters::serialize	ECX	body_part_parameters	inferred
 0x0032ae00	survarium::body_part_parameters::serialize	stack+4	writer	inferred
 0x0032afe0	survarium::body_part_parameters::deserialize	ECX	body_part_parameters	inferred
@@ -6878,6 +6879,16 @@ va	name	location	role	basis
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	ESI	shadow stage receiver	observed
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	ECX	shadow stage receiver	observed
 0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	EAX	cascade index	observed
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	ESI	the table: the player +15Ch (desired / default) or +190h (minimal / default)	observed
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	EDX	the direction: byte table 0x2F0A34 to 0 (none: 1.0), 1 forward, 2 sideways, 3 back (6, 7, 12, 13, 48, 49 forward; 18, 19, 42, 43 sideways; 24, 25, 30, 31, 36, 37 back)	observed
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	AL	aimed: the *_aim_* states	observed
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	entry ESP+4	the posture: 0 standing, else crouched	observed
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	entry ESP+8	the mode: 3 the sprint, whatever the posture (caller cleans)	observed
+0x002f0b00	survarium::player_movement_speeds::load [descriptive]	EAX	the player config's movement_speed table (0x2D6629, from 0xA104A4)	observed
+0x002f0b00	survarium::player_movement_speeds::load [descriptive]	entry ESP+4	the out table (returned in EAX; copied to the player's +15Ch, 0x27 dwords)	observed
+0x002dbb50	survarium::base_player::movement_speed	EAX	the direction, passed to 0x2F0980 as EDX (EDI until 0x2DBBC2; patch 228's movement.ratios reads it)	observed
+0x002dbb50	survarium::base_player::movement_speed	stack+8	the posture (0x2F0980's first argument): 0 standing, else crouched	observed
+0x002dbb50	survarium::base_player::movement_speed	stack+0Ch	the mode (0x2F0980's second): 3 the sprint; its slot takes the desired ratio at 0x2DBB9A	observed
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	ECX	the tree (its vtable set back to 0x9DE254, its nodes freed from +4)	observed
 0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	entry ESP+4	flags: bit 0 frees the object (render::scene's destructor passes 0, 0x14FB38)	observed
 0x00039e30	vostok::collision::loose_oct_tree::insert	ECX	the tree (vtable slot 0)	observed

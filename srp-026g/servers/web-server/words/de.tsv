@@ -954,8 +954,8 @@ Power	Stärke	artefact
 Next activation	Nächste Aktivierung
 Regeneration limit	Regenerationsgrenze
 Missing health restored	Wiederhergestellte fehlende Gesundheit
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Jede Aktivierung lässt einem Artefakt 80% seiner Stärke: 100 → 80 → 64 → 51%… Es verbraucht sich nie, und die Stärke bleibt bei dieser Kopie, bis du eine neue bekommst.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Jede Zeile: nach so vielen Aktivierungen das Passiv jetzt und die nächste Aktivierung. Nur Kopien, die ein Tastendruck aktiviert, werden schwächer.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Jede Aktivierung lässt einem Artefakt 80% seiner Stärke: 100 → 80 → 64 → 51%…, und 90%, solange sein Träger den {booster} in einer Tasche hat: 100 → 90 → 81 → 73%… Es verbraucht sich nie, und die Aktivierungen bleiben bei dieser Kopie, bis du eine neue bekommst.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Jede Zeile: nach so vielen Aktivierungen zu je 80% das Passiv jetzt und die nächste Aktivierung. Nur Kopien, die ein Tastendruck aktiviert, werden schwächer.
 It still cures injuries on every activation.	Er heilt weiterhin bei jeder Aktivierung Verletzungen.
 Its skills work at its power: {skills}.	Seine Fertigkeiten wirken mit seiner Stärke: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Die Regenerationsgrenze kommt zur eigenen Grenze jedes Körperteils hinzu, nie über voll hinaus.
@@ -1039,3 +1039,4 @@ Sold for silver: a faction's badge by that faction at the rank it names, the oth
 Sold for silver by every trader.	Bei jedem Händler für Silber erhältlich.
 Found in drops, never one you already have.	Kommen aus Drops, nie eines, das du schon hast.
 Each is given to one account.	Jedes wird einem Konto gegeben.
+In players' kits	In den Ausrüstungen der Spieler

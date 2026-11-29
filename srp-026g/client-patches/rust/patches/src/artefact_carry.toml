@@ -102,3 +102,10 @@ handler = "on_client_death"
 [[hook]]
 site = "carry.key"
 handler = "on_key"
+
+# initialize_match's start: the hud's root.reset empties the offer (after the
+# other patches' handlers there, orders 0 to 3).
+[[hook]]
+site = "hud.initialize_match"
+handler = "on_initialize_match"
+order = 4
