@@ -164,6 +164,62 @@ float tier_sum( float2 tc, float w )
 }
 #endif
 
+#if TIER == 3
+// 0.69d's reflection from a local probe (environment_probe.ps, its parallax-corrected box permutations,
+// docs/notes/probe-tiers-069d.md), for the light program: 0.26's own picks the cube's mip by its roughness
+// times sqrt(N.V) (a rough floor seen at a grazing angle took mip 2 of 6, a near mirror), 0.69d by the
+// roughness alone, and the cubes are 0.69d's own chains. With rho 0.69d's 1 - smoothness:
+// - mip: the chain's mip k is convolved at rho_k = (2^(0.85 k) - 1)/(2^(0.85 (M - 1)) - 1), M its mip
+//   count (the exe's constants, 0x2004445c4: m_material_parameters_3), so mip = log2(rho (2^(0.85 (M - 1))
+//   - 1) + 1)/0.85;
+// - direction: towards the normal by rho, N + (1 - rho^2)(sqrt(1 - rho^2) + rho^2)(R - N), then corrected
+//   for the probe's box (the reflected ray's exit from it, seen from the probe's centre);
+// - Fresnel: F0 A + B, A and B 0.69d's textures/engine/dfg_1 at (rho, N.V) as it samples it (dfg069.h).
+// rho from the G-buffer: 0.26's GGX alpha of its roughness r is 0.5 r^6 + 0.1 r, 0.69d's rho^2, and the
+// converter gave every 0.69d material the 0.26 gloss of its own alpha.
+#include "dfg069.h"
+
+float2 dfg( float rho, float n_dot_v )
+{
+	float2 g				= saturate( float2( rho, n_dot_v ) )*16.0f;
+	float2 i				= min( floor( g ), 15.0f );
+	float2 f				= g - i;
+	int k					= ( int )( i.y*17.0f + i.x );
+	int k1					= k + 17;
+	float4 c00				= dfg069[k >> 1];
+	float4 c10				= dfg069[( k + 1 ) >> 1];
+	float4 c01				= dfg069[k1 >> 1];
+	float4 c11				= dfg069[( k1 + 1 ) >> 1];
+	float2 a00				= ( k & 1 ) ? c00.zw : c00.xy;
+	float2 a10				= ( k & 1 ) ? c10.xy : c10.zw;
+	float2 a01				= ( k1 & 1 ) ? c01.zw : c01.xy;
+	float2 a11				= ( k1 & 1 ) ? c11.xy : c11.zw;
+	return					lerp( lerp( a00, a10, f.x ), lerp( a01, a11, f.x ), f.y );
+}
+
+float3 reflection_069d( float3 position, float3 normal, float3 reflected, float n_dot_v, float4 parameters )
+{
+	float r					= parameters.y;
+	float rho				= sqrt( 0.5f*pow( r, 6.0f ) + 0.1f*r );
+	float s					= 1.0f - rho*rho;
+	float3 dominant			= normal + s*( sqrt( s ) + rho*rho )*( reflected - normal );
+	float3 p				= mul( world_to_outer_probe, float4( position, 1.0f ) ).xyz;
+	float3 d				= mul( world_to_outer_probe, float4( dominant, 0.0f ) ).xyz;
+	float3 exits			= max( ( 1.0f - p )/d, ( -1.0f - p )/d );
+	float3 direction		= position + dominant*min( min( exits.x, exits.y ), exits.z ) - probe_location;
+	float top				= ( float )( num_mips - 1 );
+	float mip				= max( log2( rho*( exp2( 0.85f*top ) - 1.0f ) + 1.0f )/0.85f, 0.0f );
+	float2 ab				= dfg( rho, n_dot_v );
+	float fresnel			= parameters.x*ab.x + ab.y;
+#if LIGHTING_QUALITY >= 1
+	float level				= floor( mip );
+	return					lerp( specular_texel( direction, level ), specular_texel( direction, level + 1.0f ), frac( mip ) )*fresnel;
+#else
+	return					specular_texel( direction, round( mip ) )*fresnel;
+#endif
+}
+#endif
+
 #if TIER == 0 || TIER == 3
 light_accumulator native( pixel_shader_input input )
 {
@@ -207,6 +263,10 @@ light_accumulator native( pixel_shader_input input )
 	float n_dot_v			= dot( normal, view );
 	float3 reflected		= -reflect( view, normal );
 	n_dot_v					= saturate( n_dot_v );
+#if TIER == 3
+	output.specular.rgb		= reflection_069d( position, normal, reflected, n_dot_v, parameters )*ssao;
+	return					output;
+#endif
 	float mip				= parameters.y*( 1.0f/rsqrt( n_dot_v ) )*( float )( num_mips - 1 );
 	float2 brdf				= t_probe_brdf.SampleLevel( s_material1, float2( n_dot_v, parameters.y ), 0 ).xy;
 	float fresnel			= brdf.x*brdf.x*( parameters.x - 0.04f ) + brdf.y*brdf.y;
