@@ -1856,8 +1856,13 @@ impl Ctx<'_> {
     }
 
     /// Why a battery lying at `at` may not be taken ([`Ctx::can_take`]),
-    /// the first reason found; `None`: it may.
+    /// the first reason found; `None`: it may. Deduplicated within a bot's commander pass
+    /// (`Memo::bot_take_scope`) across `collect` -> `ambush` -> `take_blocks`.
     pub fn take_block(&self, at: Vec3) -> Option<&'static str> {
+        self.memo.take_block_for(self.me.place, self.now, at, || self.take_block_uncached(at))
+    }
+
+    fn take_block_uncached(&self, at: Vec3) -> Option<&'static str> {
         // [F4] The map's objective contract: a spawner's battery no proven way in and out leads to is not offered.
         if let Some(why) = contract_refusal(self, at) {
             return Some(why);
@@ -3233,45 +3238,66 @@ fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3> {
                 return None;
             }
             let points = &route.points;
-            let mut best_for_route: Option<(usize, f32, Vec<Vec3>)> = None;
-            for end_i in 0..points.len() {
-                let d_end = points[end_i].distance_xz(goal);
-                if d_end > APPROACH_GOAL_M || d_end >= direct {
-                    continue;
-                }
-                let Some(start_i) = (0..=end_i).min_by(|&a, &b| {
-                    points[a]
-                        .distance_xz(me)
-                        .total_cmp(&points[b].distance_xz(me))
-                }) else {
-                    continue;
-                };
-                let mut forward: Vec<Vec3> = points[start_i..=end_i]
-                    .iter()
-                    .copied()
-                    .filter(|&p| {
-                        p.distance_xz(me) >= 8.0
-                            && p.distance_xz(goal) < direct
-                            && p.distance_xz(goal) >= 6.0
-                            && is_forward_approach(me, goal, direct, p)
-                            && cx.tactics.fine_goal(p, cx.now, Some(side))
-                            && !cx.tactics.in_spawn_area(p, None)
-                            && cx.can_go(p)
-                    })
-                    .collect();
-                if forward.is_empty() {
-                    continue;
-                }
-                // Keep at most `APPROACH_MAX_WP` evenly spaced waypoints including the final approach point.
-                if forward.len() > APPROACH_MAX_WP {
-                    let n = forward.len();
-                    let mut picked = Vec::with_capacity(APPROACH_MAX_WP);
-                    for slot in 0..APPROACH_MAX_WP {
-                        let idx = slot * (n - 1) / (APPROACH_MAX_WP - 1);
-                        picked.push(forward[idx]);
+            let mut valid_ends: Vec<(usize, usize)> = Vec::new();
+            let mut start_i = 0usize;
+            let mut start_d = points[0].distance_xz(me);
+            for (end_i, &pt) in points.iter().enumerate() {
+                if end_i > 0 {
+                    let d_me = pt.distance_xz(me);
+                    if d_me.total_cmp(&start_d).is_lt() {
+                        start_i = end_i;
+                        start_d = d_me;
                     }
-                    forward = picked;
                 }
+                let d_end = pt.distance_xz(goal);
+                if d_end <= APPROACH_GOAL_M && d_end < direct {
+                    valid_ends.push((end_i, start_i));
+                }
+            }
+            if valid_ends.is_empty() {
+                return None;
+            }
+            let min_start = valid_ends[0].1;
+            let max_end = valid_ends[valid_ends.len() - 1].0;
+            let mut valid_pts: Vec<(usize, Vec3)> = Vec::new();
+            for (j, &p) in points.iter().enumerate().take(max_end + 1).skip(min_start) {
+                if p.distance_xz(me) >= 8.0
+                    && p.distance_xz(goal) < direct
+                    && p.distance_xz(goal) >= 6.0
+                    && is_forward_approach(me, goal, direct, p)
+                    && cx.tactics.fine_goal(p, cx.now, Some(side))
+                    && !cx.tactics.in_spawn_area(p, None)
+                    && cx.can_go(p)
+                {
+                    valid_pts.push((j, p));
+                }
+            }
+            if valid_pts.is_empty() {
+                return None;
+            }
+            let mut lo = 0usize;
+            let mut hi = 0usize;
+            let mut best_for_route: Option<(usize, f32, Vec<Vec3>)> = None;
+            for (end_i, start_i) in valid_ends {
+                while lo < valid_pts.len() && valid_pts[lo].0 < start_i {
+                    lo += 1;
+                }
+                while hi < valid_pts.len() && valid_pts[hi].0 <= end_i {
+                    hi += 1;
+                }
+                if lo >= hi {
+                    continue;
+                }
+                let window = &valid_pts[lo..hi];
+                // Keep at most `APPROACH_MAX_WP` evenly spaced waypoints including the final approach point.
+                let forward: Vec<Vec3> = if window.len() > APPROACH_MAX_WP {
+                    let n = window.len();
+                    (0..APPROACH_MAX_WP)
+                        .map(|slot| window[slot * (n - 1) / (APPROACH_MAX_WP - 1)].1)
+                        .collect()
+                } else {
+                    window.iter().map(|&(_, p)| p).collect()
+                };
                 let way: Vec<Vec3> = std::iter::once(me)
                     .chain(forward.iter().copied())
                     .chain(std::iter::once(goal))
@@ -7926,5 +7952,93 @@ mod tests {
             "first waypoint must skip backward/sideways prefix: {via:?}"
         );
         assert!(is_forward_approach(bot_at, far_batt, direct, via[0]));
+    }
+
+    #[test]
+    fn way_out_approach_linear_matches_quadratic_reference() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::Batteries);
+        let bot_at = Vec3::new(15.0, 0.0, 20.0);
+        let goal = Vec3::new(62.0, 0.0, 20.0);
+        s.bot(0, 0, bot_at);
+        s.battery(BatteryState::Free(goal));
+        // Long route with non-monotone start distances, > APPROACH_MAX_WP forward waypoints,
+        // and multiple end_i candidates within APPROACH_GOAL_M of goal.
+        let pts = vec![
+            Vec3::new(18.0, 0.0, 25.0),
+            Vec3::new(16.0, 0.0, 21.0), // closer to bot_at than index 0
+            Vec3::new(25.0, 0.0, 28.0),
+            Vec3::new(32.0, 0.0, 30.0),
+            Vec3::new(39.0, 0.0, 29.0),
+            Vec3::new(45.0, 0.0, 27.0),
+            Vec3::new(50.0, 0.0, 25.0),
+            Vec3::new(54.0, 0.0, 23.0),
+            Vec3::new(57.0, 0.0, 21.0),
+            Vec3::new(60.0, 0.0, 20.0),
+        ];
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 20,
+            reward: 3.0,
+            fight: 2.0,
+            battery: 1.0,
+            points: pts,
+            roles: vec![RouteRole::Flank, RouteRole::Steal],
+            ..Default::default()
+        }]);
+        let cx = s.cx(0);
+        let mut rng = Rng::new(42);
+        let linear = way_out_approach(&cx, goal, &mut rng);
+        assert!(!linear.is_empty(), "expected multi-waypoint approach");
+        assert!(linear.len() <= APPROACH_MAX_WP);
+
+        // Quadratic reference implementation over the snapped route points.
+        let direct = bot_at.distance_xz(goal);
+        let max_len = direct * APPROACH_DETOUR;
+        let points = &cx.tactics.routes_of(0).next().unwrap().points;
+        let mut ref_best: Option<(f32, Vec<Vec3>)> = None;
+        for end_i in 0..points.len() {
+            let d_end = points[end_i].distance_xz(goal);
+            if d_end > APPROACH_GOAL_M || d_end >= direct {
+                continue;
+            }
+            let start_i = (0..=end_i)
+                .min_by(|&a, &b| points[a].distance_xz(bot_at).total_cmp(&points[b].distance_xz(bot_at)))
+                .unwrap();
+            let mut forward: Vec<Vec3> = points[start_i..=end_i]
+                .iter()
+                .copied()
+                .filter(|&p| {
+                    p.distance_xz(bot_at) >= 8.0
+                        && p.distance_xz(goal) < direct
+                        && p.distance_xz(goal) >= 6.0
+                        && is_forward_approach(bot_at, goal, direct, p)
+                        && cx.tactics.fine_goal(p, cx.now, Some(0))
+                        && !cx.tactics.in_spawn_area(p, None)
+                        && cx.can_go(p)
+                })
+                .collect();
+            if forward.is_empty() {
+                continue;
+            }
+            if forward.len() > APPROACH_MAX_WP {
+                let n = forward.len();
+                forward = (0..APPROACH_MAX_WP)
+                    .map(|slot| forward[slot * (n - 1) / (APPROACH_MAX_WP - 1)])
+                    .collect();
+            }
+            let way: Vec<Vec3> = std::iter::once(bot_at)
+                .chain(forward.iter().copied())
+                .chain(std::iter::once(goal))
+                .collect();
+            let long: f32 = way.windows(2).map(|w| w[0].distance_xz(w[1])).sum();
+            if long > max_len {
+                continue;
+            }
+            if ref_best.as_ref().is_none_or(|(bl, _)| long.to_bits() < bl.to_bits()) {
+                ref_best = Some((long, forward));
+            }
+        }
+        assert_eq!(linear, ref_best.unwrap().1, "O(L) way_out_approach must be bit-exact with O(L^2) reference");
     }
 }

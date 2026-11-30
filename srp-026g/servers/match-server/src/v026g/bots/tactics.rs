@@ -61,6 +61,12 @@ const WALK_UP_MAX_FLOORS: usize = 40_000;
 pub const USE_REACH_M: f32 = 1.8;
 /// A way out of a zone is looked for over at most this many floors.
 const ESCAPE_FLOORS: usize = 20_000;
+/// Maximum A* floor expansions for planning a route out of a zone (`escape_way`, `out_of_ring`).
+const ESCAPE_PLAN_ITERS: usize = 16_000;
+/// Maximum A* floor expansions for `route_all_match` (camper approach way) so unreachable goals cannot flood the grid.
+const ROUTE_ALL_MATCH_ITERS: usize = 24_000;
+/// Cap on cached 12-bit sector masks in [`ExposureCache`] per match (~1.5 MB worst case).
+const SPOT_EXPOSURE_CACHE_MAX: usize = 65_536;
 /// A step out of a grenade's blast ([`Tactics::step_out`]) looks over at most
 /// this many floors: its reach is a few seconds' walk, about 14 m, a disc of
 /// some 10,000 floors at the grid's 0.25 m.
@@ -308,6 +314,18 @@ pub struct Tactics {
     pub gang_tally: super::team::GangTally,
     /// [A395a] [`Self::band_way`]'s ways, the latest [`BAND_WAYS_KEPT`]: they depend on the map alone and the floor.
     band_ways: std::sync::Mutex<Vec<(NodeId, BandEnd, BandWay)>>,
+    /// Per-match cache for [`Self::exposure_approach`] and [`Self::spot_exposure`]'s 12-bit sector masks.
+    exposure_cache: std::sync::Mutex<ExposureCache>,
+    /// Monotonic counter bumped in [`Self::set_routes`] so per-tick route-derived caches invalidate on replacement.
+    routes_version: u64,
+}
+
+/// Per-match cache for flattened enemy approach points and 12-bit sector visibility masks used by [`Tactics::spot_exposure`].
+#[derive(Default)]
+struct ExposureCache {
+    routes_fp: (usize, usize, u64),
+    approaches: Vec<(i32, Arc<Vec<Vec3>>)>,
+    masks: std::collections::HashMap<(NodeId, i32, u32, u32), u16>,
 }
 
 /// [A395a] The floors of the margin's band on the shortest way between a band floor and the floors out of every zone's
@@ -499,7 +517,7 @@ type KeptSpots = (SpotKey, u32, Arc<Vec<Vec3>>);
 
 /// How many of [`Tactics::walk_up_set`]'s sets are kept (each is a bit a floor of the
 /// grid, a few hundred KB on the biggest map).
-const WALK_UP_KEPT: usize = 32;
+const WALK_UP_KEPT: usize = 128;
 /// [bot traps] Why [`Tactics::gate_walk`] finds no gate to wait for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NoGate {
@@ -1672,6 +1690,8 @@ impl Tactics {
             cover_tally: CoverTally::default(),
             gang_tally: Default::default(),
             band_ways: Default::default(),
+            exposure_cache: Default::default(),
+            routes_version: 0,
             base,
         }
     }
@@ -1680,6 +1700,10 @@ impl Tactics {
         &self.base
     }
 
+    /// Monotonic version of [`Self::routes`] (bumped by [`Self::set_routes`]).
+    pub(crate) fn routes_version(&self) -> u64 {
+        self.routes_version
+    }
 
     /// The human routes of this map and mode, put on its floors; a route
     /// left with no point is dropped.
@@ -1689,6 +1713,8 @@ impl Tactics {
             .map(|route| route.on_floors(&self.world.grid))
             .filter(|route| !route.points.is_empty())
             .collect();
+        self.routes_version = self.routes_version.wrapping_add(1);
+        *self.exposure_cache.lock().unwrap_or_else(|e| e.into_inner()) = ExposureCache::default();
     }
 
     /// The humans' perches of this map (and their share of time), each put on
@@ -2333,18 +2359,50 @@ impl Tactics {
     pub fn route_all_match(&self, start: NodeId, goal: NodeId, side: Option<i32>) -> Option<Route> {
         let regions = &self.base.regions;
         let legs = self.band_legs(start, goal);
-        path::plan_in(
+        let floor_ok = |node: NodeId| (!self.hazards.fixed_at(node) || legs.has(node)) && self.spawn_ok(node, side, false);
+        let region_ok = |region: u32| {
+            let middle = regions.middle(region);
+            (!self.hazards.fixed_at(middle) && self.spawn_ok(middle, side, false)) || legs.crosses(regions, region)
+        };
+        // Fast-path: when every `Activity::Always` zone is also fixed (never switches), `never_open_no_way`
+        // proves unreachable goals with zero floor expansions.
+        if self.hazards.zones.iter().all(|z| z.activity != Activity::Always || !z.switches())
+            && self.never_open_no_way(start, goal)
+        {
+            #[cfg(test)]
+            never_open_counts::count(never_open_counts::PROVEN, 1);
+            return path::plan_start_proven_no_way(
+                &self.world.grid,
+                regions,
+                start,
+                goal,
+                floor_ok,
+                region_ok,
+                mapdata::Reach::FULL,
+            );
+        }
+        let mut iters = ROUTE_ALL_MATCH_ITERS;
+        match path::plan_start(
             &self.world.grid,
             regions,
             &self.base.hot,
             start,
             goal,
-            |node| (!self.hazards.fixed_at(node) || legs.has(node)) && self.spawn_ok(node, side, false),
-            |region| {
-                let middle = regions.middle(region);
-                (!self.hazards.fixed_at(middle) && self.spawn_ok(middle, side, false)) || legs.crosses(regions, region)
-            },
-        )
+            floor_ok,
+            region_ok,
+            mapdata::Reach::FULL,
+            None,
+            None,
+            &mut iters,
+        ) {
+            Ok(route) => route,
+            Err(_) => {
+                log::debug!(
+                    "tactics: route_all_match capped at {ROUTE_ALL_MATCH_ITERS} iters ({start} -> {goal}, side {side:?})"
+                );
+                None
+            }
+        }
     }
 
     /// The route from `from` to `to` for a body of map side `side`, off
@@ -2659,6 +2717,48 @@ impl Tactics {
         match self.start_route(start, goal, time, side, objective, filter, &mut iters) {
             Ok(route) => route,
             Err(_) => unreachable!("an unbounded search ends"),
+        }
+    }
+
+    /// [`Self::route_nodes`] capped at `max_iters` floor expansions (with the same `never_open_no_way` fast-path),
+    /// returning `None` if no route is found within the budget.
+    #[allow(clippy::too_many_arguments)]
+    #[cfg_attr(test, track_caller)]
+    pub fn route_nodes_bounded(
+        &self,
+        start: NodeId,
+        goal: NodeId,
+        time: u32,
+        side: Option<i32>,
+        objective: bool,
+        filter: &RouteFilter,
+        max_iters: usize,
+    ) -> Option<Route> {
+        if self.never_open_no_way(start, goal) {
+            #[cfg(test)]
+            never_open_counts::count(never_open_counts::PROVEN, 1);
+            let grid = &self.world.grid;
+            let at = grid.position(start);
+            let legs = self.band_legs(start, goal);
+            return path::plan_start_proven_no_way(
+                grid,
+                &self.base.regions,
+                start,
+                goal,
+                |node| self.route_floor_open(node, time, side, objective, at, filter, &legs),
+                |region| self.route_region_open(region, time, side, objective, at, filter, &legs),
+                filter.reach(),
+            );
+        }
+        let mut iters = max_iters;
+        match self.start_route(start, goal, time, side, objective, filter, &mut iters) {
+            Ok(route) => route,
+            Err(_) => {
+                log::debug!(
+                    "tactics: route_nodes_bounded capped at {max_iters} iters ({start} -> {goal}, side {side:?})"
+                );
+                None
+            }
         }
     }
 
@@ -3235,13 +3335,45 @@ impl Tactics {
         #[cfg(test)]
         escapes::count_field(end);
         let open = open_under(ceiling);
-        let route = path::plan_where(grid, from, out, |n| !shut(n) && open(n))
-            .or_else(|| path::plan_where(grid, from, out, |n| !shut(n)));
+        let route = self
+            .plan_escape_bounded(from, out, |n| !shut(n) && open(n), ESCAPE_PLAN_ITERS)
+            .or_else(|| self.plan_escape_bounded(from, out, |n| !shut(n), ESCAPE_PLAN_ITERS));
         #[cfg(test)]
         if let Some(route) = &route {
             self.count_escape_route(route, from, time, side, objective);
         }
         route.map(|route| (route, end))
+    }
+
+    /// Region-corridored, iteration-bounded route plan used for escaping a zone or ring (`escape_way`, `out_of_ring`),
+    /// preventing uncapped whole-grid A* floods on large maps.
+    pub(crate) fn plan_escape_bounded(
+        &self,
+        from: NodeId,
+        to: NodeId,
+        allowed: impl Fn(NodeId) -> bool,
+        max_iters: usize,
+    ) -> Option<Route> {
+        let mut iters = max_iters;
+        match path::plan_start(
+            &self.world.grid,
+            &self.base.regions,
+            &self.base.hot,
+            from,
+            to,
+            allowed,
+            |_| true,
+            mapdata::Reach::FULL,
+            None,
+            None,
+            &mut iters,
+        ) {
+            Ok(route) => route,
+            Err(_) => {
+                log::debug!("tactics: plan_escape_bounded capped at {max_iters} iters ({from} -> {to})");
+                None
+            }
+        }
     }
 
     /// [`grenade_avoid`](super::tuning::AvoidTuning) The floor a body at
@@ -4109,12 +4241,13 @@ impl Tactics {
         let mut shares: Vec<f32> = Vec::new();
         let cost = query.cover.and_then(|rule| rule.spot_cost).filter(|_| query.out_of_fire_of.is_some());
         // The enemy's route points the exposure is cast to, when the query asks for it and the map has them.
-        let approach: Vec<Vec3> = if query.exposure.is_some() {
-            self.exposure_approach(query.side)
+        let approach: Option<Arc<Vec<Vec3>>> = if query.exposure.is_some() {
+            let pts = self.exposure_approach_arc(query.side);
+            (!pts.is_empty()).then_some(pts)
         } else {
-            Vec::new()
+            None
         };
-        let weighing = query.exposure.filter(|_| !approach.is_empty());
+        let weighing = query.exposure.filter(|_| approach.is_some());
         // The bearings of each spot in `out`, when weighed.
         let mut seen_from: Vec<u8> = Vec::new();
         for mut spot in found {
@@ -4170,8 +4303,8 @@ impl Tactics {
                     None => {}
                 }
             }
-            if let Some(exposure) = &weighing {
-                let bearings = self.spot_exposure(spot.at, query.around, &approach, exposure);
+            if let (Some(exposure), Some(approach)) = (&weighing, &approach) {
+                let bearings = self.spot_exposure_for_node(spot.node, spot.at, query.around, query.side, approach, exposure);
                 spot.score -= exposure.weight.get() * f32::from(bearings);
                 seen_from.push(bearings);
             }
@@ -4219,13 +4352,56 @@ impl Tactics {
         out
     }
 
-    /// [A195] Enemy route points used for [`Self::spot_exposure`], for a bot on `side`.
-    pub(crate) fn exposure_approach(&self, side: Option<i32>) -> Vec<Vec3> {
-        let Some(side) = side else {
-            return Vec::new();
+    /// Fingerprint of `self.routes` so [`ExposureCache`] automatically invalidates if routes are replaced or mutated.
+    fn routes_fingerprint(&self) -> (usize, usize, u64) {
+        let mut total = 0usize;
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        let mix = |h: &mut u64, v: u64| {
+            *h ^= v;
+            *h = h.wrapping_mul(0x0100_0000_01b3);
         };
+        for r in &self.routes {
+            total += r.points.len();
+            mix(&mut hash, r.team as u64);
+            mix(&mut hash, r.points.len() as u64);
+            if let Some(first) = r.points.first() {
+                mix(&mut hash, u64::from(first.x.to_bits()) << 32 | u64::from(first.z.to_bits()));
+            }
+            if let Some(last) = r.points.last() {
+                mix(&mut hash, u64::from(last.x.to_bits()) << 32 | u64::from(last.z.to_bits()));
+            }
+        }
+        (self.routes.len(), total, hash)
+    }
+
+    /// [A195] Cached enemy route points used for [`Self::spot_exposure`], for a bot on `side`.
+    fn exposure_approach_arc(&self, side: Option<i32>) -> Arc<Vec<Vec3>> {
+        let Some(side) = side else {
+            return Arc::new(Vec::new());
+        };
+        let fp = self.routes_fingerprint();
+        let mut cache = self.exposure_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.routes_fp != fp {
+            cache.routes_fp = fp;
+            cache.approaches.clear();
+            cache.masks.clear();
+        }
+        if let Some((_, pts)) = cache.approaches.iter().find(|(s, _)| *s == side) {
+            return pts.clone();
+        }
         let enemy = self.world.map.spawns.iter().map(|s| s.team).find(|team| *team != side);
-        enemy.map_or_else(Vec::new, |enemy| self.routes_of(enemy).flat_map(|r| r.points.iter().copied()).collect())
+        let pts = Arc::new(enemy.map_or_else(Vec::new, |enemy| {
+            self.routes_of(enemy).flat_map(|r| r.points.iter().copied()).collect()
+        }));
+        cache.approaches.push((side, pts.clone()));
+        pts
+    }
+
+    /// [A195] Enemy route points used for [`Self::spot_exposure`], for a bot on `side`.
+    #[cfg(test)]
+    #[allow(dead_code)]
+    pub(crate) fn exposure_approach(&self, side: Option<i32>) -> Vec<Vec3> {
+        self.exposure_approach_arc(side).as_ref().clone()
     }
 
     /// [A195] Weigh `spots` in place by [`Self::spot_exposure`] around `around` and sort best first (matching [`Self::spots`]).
@@ -4233,31 +4409,35 @@ impl Tactics {
         if spots.is_empty() {
             return;
         }
-        let approach = self.exposure_approach(side);
+        let approach = self.exposure_approach_arc(side);
         if approach.is_empty() {
             return;
         }
         for spot in spots.iter_mut() {
-            let bearings = self.spot_exposure(spot.at, around, &approach, exposure);
+            let bearings = self.spot_exposure_for_node(spot.node, spot.at, around, side, &approach, exposure);
             spot.score -= exposure.weight.get() * f32::from(bearings);
         }
         spots.sort_by(|a, b| b.score.total_cmp(&a.score));
     }
 
-    /// [A195] The sectors (30 degrees) of `approach` seen from `spot`, not counting those within `exposure.anchor_deg` of the
-    /// bearing to `anchor`: a clear line from the spot's crouched eye to the standing eye of a point `near_m` to `far_m` off.
-    /// At most [`EXPOSURE_POINTS`] points are cast to (every k-th of those in range).
-    pub fn spot_exposure(&self, spot: Vec3, anchor: Vec3, approach: &[Vec3], exposure: &Exposure) -> u8 {
+    /// 12-bit mask of 30-degree sectors strictly outside `anchor_deg` of the bearing from `spot` to `anchor`.
+    fn exposure_want_mask(spot: Vec3, anchor: Vec3, anchor_deg: f32) -> u16 {
         const SECTORS: usize = 12;
-        let anchor_deg = (anchor.z - spot.z).atan2(anchor.x - spot.x).to_degrees().rem_euclid(360.0);
+        let anchor_deg_bearing = (anchor.z - spot.z).atan2(anchor.x - spot.x).to_degrees().rem_euclid(360.0);
         let mut want: u16 = 0;
         for i in 0..SECTORS {
             let centre = (i as f32 + 0.5) * (360.0 / SECTORS as f32);
-            let off = (centre - anchor_deg).rem_euclid(360.0);
-            if off.min(360.0 - off) > exposure.anchor_deg {
+            let off = (centre - anchor_deg_bearing).rem_euclid(360.0);
+            if off.min(360.0 - off) > anchor_deg {
                 want |= 1u16 << i;
             }
         }
+        want
+    }
+
+    /// Evaluates which sectors in `want` (12-bit mask) have at least one visible `approach` point in `[near_m, far_m]`.
+    fn spot_exposure_sector_mask(&self, spot: Vec3, approach: &[Vec3], exposure: &Exposure, want: u16) -> u16 {
+        const SECTORS: usize = 12;
         if want == 0 {
             return 0;
         }
@@ -4282,7 +4462,50 @@ impl Tactics {
                 }
             }
         }
-        seen.count_ones() as u8
+        seen
+    }
+
+    /// Cached, bit-exact [`Self::spot_exposure`] for a grid floor `node` whose position is `spot`, using the
+    /// per-match 12-bit sector mask cache keyed on `(node, side, near_m, far_m)`.
+    fn spot_exposure_for_node(
+        &self,
+        node: NodeId,
+        spot: Vec3,
+        anchor: Vec3,
+        side: Option<i32>,
+        approach: &[Vec3],
+        exposure: &Exposure,
+    ) -> u8 {
+        let want = Self::exposure_want_mask(spot, anchor, exposure.anchor_deg);
+        if want == 0 {
+            return 0;
+        }
+        let Some(side) = side else {
+            return self.spot_exposure_sector_mask(spot, approach, exposure, want).count_ones() as u8;
+        };
+        let key = (node, side, exposure.near_m.to_bits(), exposure.far_m.to_bits());
+        {
+            let cache = self.exposure_cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(&all_seen) = cache.masks.get(&key) {
+                return (all_seen & want).count_ones() as u8;
+            }
+        }
+        const ALL_SECTORS: u16 = (1u16 << 12) - 1;
+        let all_seen = self.spot_exposure_sector_mask(spot, approach, exposure, ALL_SECTORS);
+        let mut cache = self.exposure_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.masks.len() >= SPOT_EXPOSURE_CACHE_MAX {
+            cache.masks.clear();
+        }
+        cache.masks.insert(key, all_seen);
+        (all_seen & want).count_ones() as u8
+    }
+
+    /// [A195] The sectors (30 degrees) of `approach` seen from `spot`, not counting those within `exposure.anchor_deg` of the
+    /// bearing to `anchor`: a clear line from the spot's crouched eye to the standing eye of a point `near_m` to `far_m` off.
+    /// At most [`EXPOSURE_POINTS`] points are cast to (every k-th of those in range).
+    pub fn spot_exposure(&self, spot: Vec3, anchor: Vec3, approach: &[Vec3], exposure: &Exposure) -> u8 {
+        let want = Self::exposure_want_mask(spot, anchor, exposure.anchor_deg);
+        self.spot_exposure_sector_mask(spot, approach, exposure, want).count_ones() as u8
     }
 
     /// The floors within `radius` (on the ground plane) of `around` that a
@@ -4559,8 +4782,9 @@ impl Tactics {
         nodes.extend(best.into_iter().map(|b| b.1));
     }
 
-    /// The spots `find` gives for `key`, made once and kept until `now +
-    /// keep_ms` for every bot that asks: a play that offers itself only
+    /// The spots `find` gives for `key`, made once and kept for at least `keep_ms` (deterministically
+    /// staggered up to `+50%` per key so entries created on the first poll do not all expire in lockstep
+    /// on the same 15 s boundary) for every bot that asks: a play that offers itself only
     /// where it has a spot (HoldExit, Crossfire) looks at each poll, and
     /// [`Self::spots`]'s sight rays are too dear for that.
     pub fn spots_kept(
@@ -4570,13 +4794,17 @@ impl Tactics {
         keep_ms: u32,
         find: impl FnOnce() -> Vec<Vec3>,
     ) -> Arc<Vec<Vec3>> {
-        let mut lists = self.spot_lists.lock().unwrap_or_else(|e| e.into_inner());
-        lists.retain(|&(_, until, _)| now < until);
-        if let Some((_, _, spots)) = lists.iter().find(|(k, ..)| *k == key) {
-            return spots.clone();
+        {
+            let mut lists = self.spot_lists.lock().unwrap_or_else(|e| e.into_inner());
+            lists.retain(|&(_, until, _)| now < until);
+            if let Some((_, _, spots)) = lists.iter().find(|(k, ..)| *k == key) {
+                return spots.clone();
+            }
         }
         let spots = Arc::new(find());
-        lists.push((key, now.saturating_add(keep_ms), spots.clone()));
+        let ttl = spots_keep_staggered(key, keep_ms);
+        let mut lists = self.spot_lists.lock().unwrap_or_else(|e| e.into_inner());
+        lists.push((key, now.saturating_add(ttl), spots.clone()));
         spots
     }
 
@@ -4597,6 +4825,20 @@ impl Tactics {
     pub fn exits(&self, side: i32) -> &[Vec3] {
         self.base.exits(side)
     }
+}
+
+/// Deterministic per-key TTL in `[keep_ms, keep_ms + keep_ms / 2]` so entries created on the same
+/// commander tick spread their expiry across subsequent ticks instead of expiring in lockstep.
+fn spots_keep_staggered(key: SpotKey, keep_ms: u32) -> u32 {
+    let extra_max = keep_ms / 2;
+    if extra_max == 0 {
+        return keep_ms;
+    }
+    let mut z = (key ^ 0x9e37_79b9_7f4a_7c15).wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    keep_ms.saturating_add((z % (u64::from(extra_max) + 1)) as u32)
 }
 
 /// The floors a walk from a spawn's floor gets to, a bit each; every
@@ -6545,6 +6787,109 @@ pub(super) mod tests {
         assert_ne!(a, c);
         assert_ne!(b, c);
         assert_ne!(a, Tactics::spot_key(1, Some(1), p), "side must distinguish keys");
+    }
+
+    #[test]
+    fn spot_exposure_cache_matches_uncached_across_anchors_and_invalidates_on_route_change() {
+        use super::super::routes::HumanRoute;
+        let world = field_with(|_| {});
+        let mut tactics = Tactics::new(world, 1.0);
+        let route_pts: Vec<Vec3> = (0..12)
+            .map(|i| {
+                let a = i as f32 * (std::f32::consts::TAU / 12.0);
+                Vec3::new(30.0 + 25.0 * a.cos(), 0.0, 20.0 + 25.0 * a.sin())
+            })
+            .collect();
+        tactics.set_routes(vec![HumanRoute {
+            team: 1,
+            lives: 10,
+            reward: 1.0,
+            fight: 1.0,
+            points: route_pts.clone(),
+            ..Default::default()
+        }]);
+        let approach = tactics.exposure_approach_arc(Some(0));
+        let approach2 = tactics.exposure_approach_arc(Some(0));
+        assert!(Arc::ptr_eq(&approach, &approach2), "exposure_approach_arc caches per side");
+        assert!(!approach.is_empty());
+
+        let node = tactics.world.grid.locate(Vec3::new(30.0, 0.0, 15.0), 1.0).unwrap();
+        let spot = tactics.world.grid.position(node);
+        let base_exp = Exposure::measured();
+        let anchors = [
+            Vec3::new(30.0, 0.0, 30.0),
+            Vec3::new(50.0, 0.0, 15.0),
+            Vec3::new(10.0, 0.0, 15.0),
+            Vec3::new(30.0, 0.0, 5.0),
+        ];
+        for &anchor in &anchors {
+            for &anchor_deg in &[0.0, 30.0, 60.0, 120.0, 180.0] {
+                let exp = Exposure {
+                    near_m: 10.0,
+                    far_m: 45.0,
+                    anchor_deg,
+                    ..base_exp
+                };
+                let direct = tactics.spot_exposure(spot, anchor, &approach, &exp);
+                let cached = tactics.spot_exposure_for_node(node, spot, anchor, Some(0), &approach, &exp);
+                assert_eq!(cached, direct, "anchor={anchor:?} deg={anchor_deg}");
+            }
+        }
+        assert_eq!(
+            tactics.exposure_cache.lock().unwrap().masks.len(),
+            1,
+            "all anchors and anchor_degs share one 12-bit sector mask entry for (node, side, near, far)"
+        );
+
+        // Replacing routes invalidates both cached approaches and sector masks.
+        tactics.set_routes(vec![HumanRoute {
+            team: 1,
+            lives: 5,
+            reward: 1.0,
+            fight: 1.0,
+            points: vec![Vec3::new(50.0, 0.0, 15.0)],
+            ..Default::default()
+        }]);
+        assert!(tactics.exposure_cache.lock().unwrap().masks.is_empty());
+        let new_approach = tactics.exposure_approach_arc(Some(0));
+        assert!(!Arc::ptr_eq(&approach, &new_approach));
+        let exp = Exposure { near_m: 10.0, far_m: 45.0, anchor_deg: 30.0, ..base_exp };
+        assert_eq!(
+            tactics.spot_exposure_for_node(node, spot, anchors[0], Some(0), &new_approach, &exp),
+            tactics.spot_exposure(spot, anchors[0], &new_approach, &exp),
+        );
+    }
+
+    #[test]
+    fn spots_kept_staggered_ttl_respects_floor_and_spreads_keys() {
+        let keep_ms = 15_000;
+        let mut ttls = std::collections::BTreeSet::new();
+        for tag in 0..32u32 {
+            let key = Tactics::spot_key(tag, Some(0), Vec3::new(tag as f32 * 5.0, 0.0, 12.0));
+            let ttl = spots_keep_staggered(key, keep_ms);
+            assert!(
+                (keep_ms..=keep_ms + keep_ms / 2).contains(&ttl),
+                "ttl {ttl} outside [{keep_ms}, {}]",
+                keep_ms + keep_ms / 2
+            );
+            assert_eq!(ttl, spots_keep_staggered(key, keep_ms), "deterministic per key");
+            ttls.insert(ttl);
+        }
+        assert!(ttls.len() >= 16, "keys must spread across distinct expiry ticks, got {} distinct", ttls.len());
+        assert_eq!(spots_keep_staggered(Tactics::spot_key(1, Some(0), Vec3::ZERO), 0), 0);
+    }
+
+    #[test]
+    fn bounded_escape_and_route_helpers_respect_iter_cap() {
+        let world = field();
+        let tactics = Tactics::new(world, 1.0);
+        let grid = &tactics.world.grid;
+        let from = grid.locate(Vec3::new(20.0, 0.0, 10.0), 1.5).unwrap();
+        let to = grid.locate(Vec3::new(55.0, 0.0, 30.0), 1.5).unwrap();
+        assert!(tactics.plan_escape_bounded(from, to, |_| true, ESCAPE_PLAN_ITERS).is_some());
+        assert!(tactics.plan_escape_bounded(from, to, |_| true, 1).is_none(), "tiny iter cap stops early");
+        assert!(tactics.route_nodes_bounded(from, to, 0, Some(0), false, &RouteFilter::open(), 16_000).is_some());
+        assert!(tactics.route_nodes_bounded(from, to, 0, Some(0), false, &RouteFilter::open(), 1).is_none());
     }
 
 }

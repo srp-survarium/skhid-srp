@@ -207,8 +207,11 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             || has_peek_spot(cx, &choke);
         out.extend(cx.job_offer(Role::Pinner, PlayKind::Crossfire, target, JOB_KEY + b.spot, JOB_HEALTH, has_spot));
     }
-    // A crossfire needs two: some teammate alive.
-    if cx.view.team(cx.me.team).all(|p| p.place == cx.me.place) {
+    // A crossfire needs two: some teammate alive, and the bot must pass bot-level gates before scanning chokes.
+    if cx.view.team(cx.me.team).all(|p| p.place == cx.me.place)
+        || !cx.bot_can_offer(PlayKind::Crossfire)
+        || cx.num(PlayKind::Crossfire, cx.view.objective().weight_key()) <= 0.0
+    {
         return;
     }
     let mut chokes: Vec<TargetRef> = Vec::new();
@@ -241,7 +244,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     };
     if running.is_none() && !has_track_choke {
         // At most 2 prioritized `Camp | High` anchors from `goals::camp_high_anchors`.
-        for anchor in super::goals::camp_high_anchors(cx) {
+        for &anchor in super::goals::camp_high_anchors(cx).iter() {
             chokes.push(TargetRef::Point(anchor));
         }
     }
@@ -263,6 +266,9 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         let Some(key) = choke_key(choke) else {
             continue;
         };
+        if cx.set_aside(PlayKind::Crossfire, choke) || cx.lone_into_cued(PlayKind::Crossfire, choke) {
+            continue;
+        }
         // Offered only where a spot is fine for it now: taking it to find
         // none ended it within the second (the audit's churn: "no spot
         // round the choke", mostly round a known enemy's last place).
@@ -476,14 +482,13 @@ fn out_of_lines(cx: &Ctx, choke: &Choke) -> bool {
     cx.tuning.threat.crossfire_out_of_lines || choke.job.is_some()
 }
 
-/// Whether [`fine_spots`] has one: it stops at the first, where the list
-/// is built whole (the offer only asks whether there is a spot).
+/// Whether [`fine_spots`] has one: scans non-storey spots first (0 pierce raycasts in
+/// `exposed_climb`) before storey spots, stopping at the first that passes.
 fn has_fine_spot(cx: &Ctx, choke: &Choke) -> bool {
     let apart = cx.num(PlayKind::Crossfire, "apart_deg");
     let others = halves(cx, choke);
-    spots_by(cx, choke)
-        .iter()
-        .any(|at| is_fine(cx, choke, apart, &others, *at))
+    let spots = spots_by(cx, choke);
+    super::goals::any_fine_spot(&spots, choke.at, |at| is_fine(cx, choke, apart, &others, at))
 }
 
 /// The pin-from-cover rule of the bot's team, when it is on.
@@ -547,9 +552,11 @@ fn fine_peek(cx: &Ctx, choke: &Choke, line: &HeldLine, rule: crate::v026g::bots:
     usable_peek(cx, choke, line, at) && cx.path_dist(at) <= rule.reach_m
 }
 
-/// [fine any] Whether [`fine_peek_spots`] has one: the same spots in the same order, stopping at the first that passes.
+/// [fine any] Whether [`fine_peek_spots`] has one: scans non-storey spots first (0 pierce raycasts in
+/// `exposed_climb`) before storey spots, stopping at the first that passes.
 fn has_fine_peek_spot(cx: &Ctx, choke: &Choke, line: &HeldLine, rule: crate::v026g::bots::tuning::PinRule) -> bool {
-    peek_spots(cx, line, rule).iter().any(|&at| fine_peek(cx, choke, line, rule, at))
+    let spots = peek_spots(cx, line, rule);
+    super::goals::any_fine_spot(&spots, choke.at, |at| fine_peek(cx, choke, line, rule, at))
 }
 
 /// A peek spot's tests but the walk cap: a fine goal, in no other spot's lanes, not taken, a way to it, the climb to it

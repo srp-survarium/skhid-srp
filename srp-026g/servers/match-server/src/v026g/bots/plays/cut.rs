@@ -196,91 +196,107 @@ const ON_LEVEL_M: f32 = 1.5;
 /// point before it they come from, weight in (0, 1]); one a place
 /// (`merge_m`), `most_cuts` at most.
 pub fn cuts(cx: &Ctx) -> Vec<(usize, Vec3, Vec3, f32)> {
+    cuts_cached(cx).as_ref().clone()
+}
+
+/// Per-tick memoized [`cuts`] shared across all bots of `cx.bot.side` in one commander pass.
+fn cuts_cached(cx: &Ctx) -> std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>> {
     let Some(side) = cx.bot.side else {
-        return Vec::new();
-    };
-    let Some(enemy) = cx.enemy_side(side) else {
-        return Vec::new();
-    };
-    let (Some(theirs), Some(ours)) = (centre(cx.tactics, enemy), centre(cx.tactics, side)) else {
-        return Vec::new();
+        return std::sync::Arc::new(Vec::new());
     };
     let min = cx.num(PlayKind::Cut, "cut_progress");
-    let routes: Vec<_> = cx.tactics.routes_of(enemy).collect();
-    let worth = |r: &super::super::routes::HumanRoute| r.lives as f32 * r.reward.max(0.1);
-    let best = routes.iter().map(|r| worth(r)).fold(0.0, f32::max);
-    if best <= 0.0 {
-        return Vec::new();
-    }
-    let mut all = routes
-        .iter()
-        .enumerate()
-        .filter_map(|(index, route)| {
-            let (at, from) = cut_on(cx, route, (theirs, ours), min, side)?;
-            let is_flank = route.has_any_role(CUT_FLANK_ROLES);
-            Some((index, at, from, worth(route) / best, is_flank))
-        })
-        .collect::<Vec<_>>();
-    all.sort_by(|a, b| b.3.total_cmp(&a.3).then(a.0.cmp(&b.0)));
     let merge = cx.num(PlayKind::Cut, "merge_m");
-    let most = cx.num(PlayKind::Cut, "most_cuts").max(0.0) as usize;
-    let flank_reserve = most.saturating_sub(4).min(2);
-    let base_cap = most.saturating_sub(flank_reserve);
-    let mut out: Vec<(usize, Vec3, Vec3, f32)> = Vec::new();
-    let distinct = |out: &[(usize, Vec3, Vec3, f32)], at: Vec3| {
-        out.iter().all(|kept| kept.1.distance_xz(at) >= merge)
-    };
-    // Pass 1: top overall/central enemy highways up to `base_cap`.
-    for &(index, at, from, w, _) in &all {
-        if out.len() >= base_cap {
-            break;
+    let most_f = cx.num(PlayKind::Cut, "most_cuts");
+    let key = (side, min.to_bits(), merge.to_bits(), most_f.to_bits());
+    cx.memo.cuts(cx.tactics, cx.now, key, || {
+        let Some(enemy) = cx.enemy_side(side) else {
+            return Vec::new();
+        };
+        let (Some(theirs), Some(ours)) = (centre(cx.tactics, enemy), centre(cx.tactics, side)) else {
+            return Vec::new();
+        };
+        let routes: Vec<_> = cx.tactics.routes_of(enemy).collect();
+        let worth = |r: &super::super::routes::HumanRoute| r.lives as f32 * r.reward.max(0.1);
+        let best = routes.iter().map(|r| worth(r)).fold(0.0, f32::max);
+        if best <= 0.0 {
+            return Vec::new();
         }
-        if distinct(&out, at) {
-            out.push((index, at, from, w));
+        let mut all = routes
+            .iter()
+            .enumerate()
+            .filter_map(|(index, route)| {
+                let (at, from) = cut_on(cx, route, (theirs, ours), min, side)?;
+                let is_flank = route.has_any_role(CUT_FLANK_ROLES);
+                Some((index, at, from, worth(route) / best, is_flank))
+            })
+            .collect::<Vec<_>>();
+        all.sort_by(|a, b| b.3.total_cmp(&a.3).then(a.0.cmp(&b.0)));
+        let most = most_f.max(0.0) as usize;
+        let flank_reserve = most.saturating_sub(4).min(2);
+        let base_cap = most.saturating_sub(flank_reserve);
+        let mut out: Vec<(usize, Vec3, Vec3, f32)> = Vec::new();
+        let distinct = |out: &[(usize, Vec3, Vec3, f32)], at: Vec3| {
+            out.iter().all(|kept| kept.1.distance_xz(at) >= merge)
+        };
+        // Pass 1: top overall/central enemy highways up to `base_cap`.
+        for &(index, at, from, w, _) in &all {
+            if out.len() >= base_cap {
+                break;
+            }
+            if distinct(&out, at) {
+                out.push((index, at, from, w));
+            }
         }
-    }
-    // Pass 2: reserve up to `flank_reserve` extra slots for distinct flank/perimeter/steal/sneak corridors.
-    let mut reserved_added = 0usize;
-    for &(index, at, from, w, is_flank) in &all {
-        if out.len() >= most || reserved_added >= flank_reserve {
-            break;
+        // Pass 2: reserve up to `flank_reserve` extra slots for distinct flank/perimeter/steal/sneak corridors.
+        let mut reserved_added = 0usize;
+        for &(index, at, from, w, is_flank) in &all {
+            if out.len() >= most || reserved_added >= flank_reserve {
+                break;
+            }
+            if is_flank && distinct(&out, at) {
+                out.push((index, at, from, w.clamp(CUT_FLANK_WEIGHT_FLOOR, 1.0)));
+                reserved_added += 1;
+            }
         }
-        if is_flank && distinct(&out, at) {
-            out.push((index, at, from, w.clamp(CUT_FLANK_WEIGHT_FLOOR, 1.0)));
-            reserved_added += 1;
+        // Pass 3: fill any unused slots up to `most` with the next best distinct routes.
+        for &(index, at, from, w, _) in &all {
+            if out.len() >= most {
+                break;
+            }
+            if distinct(&out, at) {
+                out.push((index, at, from, w));
+            }
         }
-    }
-    // Pass 3: fill any unused slots up to `most` with the next best distinct routes.
-    for &(index, at, from, w, _) in &all {
-        if out.len() >= most {
-            break;
+        if reserved_added > 0 {
+            log::trace!(
+                "cut: side {side} selected {} cuts ({} reserved flank/steal corridors) at {} ms",
+                out.len(),
+                reserved_added,
+                cx.now
+            );
         }
-        if distinct(&out, at) {
-            out.push((index, at, from, w));
-        }
-    }
-    if reserved_added > 0 {
-        log::trace!(
-            "cut: bot {} selected {} cuts ({} reserved flank/steal corridors) at {} ms",
-            cx.me.place,
-            out.len(),
-            reserved_added,
-            cx.now
-        );
-    }
-    out
+        out
+    })
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.me.carrying.is_some() {
+    if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::Cut) {
         return;
     }
     let weight = cx.num(PlayKind::Cut, cx.view.objective().weight_key());
+    if weight <= 0.0 {
+        return;
+    }
     let running = match cx.bot.current {
         Some((PlayKind::Cut, TargetRef::Point(p), _)) => Some(p),
         _ => None,
     };
-    for (index, at, from, worth) in cuts(cx) {
+    let cuts = cuts_cached(cx);
+    for &(index, at, from, worth) in cuts.iter() {
+        let target = TargetRef::Point(at);
+        if cx.set_aside(PlayKind::Cut, target) || cx.lone_into_cued(PlayKind::Cut, target) {
+            continue;
+        }
         // Offered only where a spot is fine for it now.
         let runs = running.is_some_and(|p| p.distance_xz(at) < 1.0);
         if !runs && !super::goals::fine_any::checked(super::goals::fine_any::Play::Cut, has_fine_spot(cx, at, from), || !fine_spots(cx, at, from).is_empty()) {
@@ -294,7 +310,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             &[]
         };
         if let Some(mut c) =
-            cx.candidate_given(PlayKind::Cut, TargetRef::Point(at), Some(index as u32), given)
+            cx.candidate_given(PlayKind::Cut, target, Some(index as u32), given)
         {
             c.score = Score::new(c.score.get() * worth * weight);
             if !c.score.is_zero() {
@@ -385,10 +401,13 @@ fn fine(cx: &Ctx, spot: Vec3, at: Vec3) -> bool {
         && !cx.exposed_climb(spot, at)
 }
 
-/// [fine any] Whether [`fine_spots`] has one: the same tries and spots in the same order, stopping at the first that passes
-/// (the offer asks only whether there is one).
+/// [fine any] Whether [`fine_spots`] has one: scans non-storey spots first (0 pierce raycasts in
+/// `exposed_climb`) before storey spots within each try, stopping at the first that passes.
 fn has_fine_spot(cx: &Ctx, at: Vec3, from: Vec3) -> bool {
-    (0..3).any(|try_| spots_by(cx, at, from, try_).iter().any(|spot| fine(cx, *spot, at)))
+    (0..3).any(|try_| {
+        let spots = spots_by(cx, at, from, try_);
+        super::goals::any_fine_spot(&spots, at, |spot| fine(cx, spot, at))
+    })
 }
 
 /// A spot to cut the way through `at` (coming from `from`).
@@ -403,8 +422,8 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let Some(at) = cx.point_of(target) else {
         return State::NoSpot;
     };
-    let from = cuts(cx)
-        .into_iter()
+    let from = cuts_cached(cx)
+        .iter()
         .find(|c| c.1.distance_xz(at) < 1.0)
         .map_or(at, |c| c.2);
     match pick(cx, at, from, rng) {
@@ -812,5 +831,35 @@ mod tests {
         assert_eq!(ids, vec![0, 1, 2, 3, 5, 6], "expected 4 central + 2 flank corridors: {ids:?}");
         // Reserved flank corridors retain a competitive normalized weight floor.
         assert!(found[4].3 >= CUT_FLANK_WEIGHT_FLOOR && found[5].3 >= CUT_FLANK_WEIGHT_FLOOR);
+    }
+
+    #[test]
+    fn bot_level_gates_skip_cut_candidates_when_dry_hurt_or_on_cooldown() {
+        let mut s = field(Mode::TeamDeathmatch);
+        let mut normal = Vec::new();
+        candidates(&s.cx(0), &mut normal);
+        assert!(!normal.is_empty(), "healthy armed bot should offer Cut candidates");
+
+        // Dry bot: gated out before fine-spot scans.
+        s.dry = true;
+        let mut out = Vec::new();
+        candidates(&s.cx(0), &mut out);
+        assert!(out.is_empty());
+        assert!(!s.cx(0).bot_can_offer(PlayKind::Cut));
+        s.dry = false;
+
+        // Hurt bot (health <= 0.3): gated out before fine-spot scans.
+        s.view.places[0].health = 0.25;
+        candidates(&s.cx(0), &mut out);
+        assert!(out.is_empty());
+        assert!(!s.cx(0).bot_can_offer(PlayKind::Cut));
+        s.view.places[0].health = 1.0;
+
+        // Bot on cooldown (< 30 s since last Cut): gated out before fine-spot scans.
+        s.view.clock = 10_000;
+        s.last_ran.push((PlayKind::Cut, 5_000));
+        candidates(&s.cx(0), &mut out);
+        assert!(out.is_empty());
+        assert!(!s.cx(0).bot_can_offer(PlayKind::Cut));
     }
 }

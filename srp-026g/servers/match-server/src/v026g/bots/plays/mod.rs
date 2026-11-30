@@ -907,15 +907,17 @@ impl Ctx<'_> {
     /// match ([`Tactics::past_fixed_zones`]: level_01's swamp). Whatever
     /// lies there stays there.
     pub fn shut_all_match(&self, at: Vec3) -> bool {
-        let Some(stand) = self.tactics.stand_to_take(at) else {
-            return true;
-        };
-        let grid = &self.tactics.world.grid;
-        let Some(goal) = grid.locate(stand, 3.0) else {
-            return true;
-        };
-        let past = |b| self.tactics.past_fixed_zones(b);
-        !self.tactics.walkable(goal) || !(past(goal) || grid.entered_from(goal, past))
+        self.memo.shut_all_match(self.tactics, at, || {
+            let Some(stand) = self.tactics.stand_to_take(at) else {
+                return true;
+            };
+            let grid = &self.tactics.world.grid;
+            let Some(goal) = grid.locate(stand, 3.0) else {
+                return true;
+            };
+            let past = |b| self.tactics.past_fixed_zones(b);
+            !self.tactics.walkable(goal) || !(past(goal) || grid.entered_from(goal, past))
+        })
     }
 
     /// The held spots cued for the team's jobs: `job_kills` kills or more (the owner's 2-kill cue).
@@ -1323,6 +1325,29 @@ impl Ctx<'_> {
             }
         }
         "its candidates() left it out".to_string()
+    }
+
+    /// Whether `kind` can possibly produce a non-zero candidate for this bot (independent of target):
+    /// checks `dry && seeks_fight()` and every target-independent consideration in `self.play(kind).considerations`
+    /// (`Health`, `SinceLast` cooldown, `BehindLate`, `Personality`, `Aggression`, etc.) before running
+    /// expensive fine-spot or raycast scans. Pure and bit-exact with [`Self::candidate_with_rank`].
+    pub fn bot_can_offer(&self, kind: PlayKind) -> bool {
+        if self.bot.dry && kind.seeks_fight() {
+            return false;
+        }
+        let play = self.play(kind);
+        for c in &play.considerations {
+            if matches!(
+                c.input,
+                Input::PathDist | Input::EnemiesNearTarget | Input::FriendsNearTarget | Input::Current
+            ) {
+                continue;
+            }
+            if c.eval(self.input(c.input, kind, TargetRef::None)).is_zero() {
+                return false;
+            }
+        }
+        true
     }
 
     pub fn candidate(

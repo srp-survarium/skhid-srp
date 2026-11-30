@@ -131,7 +131,7 @@ impl Ctx<'_> {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) {
+    if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) || !cx.bot_can_offer(PlayKind::Ambush) {
         return;
     }
     for (battery, state) in cx.view.batteries.iter().enumerate() {
