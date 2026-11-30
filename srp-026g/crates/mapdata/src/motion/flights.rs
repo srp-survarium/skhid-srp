@@ -40,8 +40,8 @@ pub const SPRINT_LANDING_N: u32 = 18;
 const FRAMES_PER_STEP: f64 = 1.5;
 /// `jump_on_site_landing` for the forward short jump (the loader's table order, read by index: 0x337280).
 const FORWARD_LANDING_S: f32 = 4.0;
-/// The walk cap of a body that does not sprint, m/s (`max_speed` 3.5 x the kit's factor 1).
-pub const WALK_CAP_MS: f32 = 3.5;
+/// The walk cap of a body that does not sprint, m/s (`max_speed` 3.71 x the kit's factor 1, rev 76+).
+pub const WALK_CAP_MS: f32 = 3.71;
 
 /// [A385] A flight's body and world: the body's own walk cap (`base_player::max_speed` 0x2DC010: the stance's base speed through
 /// the kit's movement modifiers, x `long_jump_speed_factor` 1.0, exactness 2026-11-14) and the world's height off the map's, as a
@@ -635,9 +635,9 @@ pub enum Gait {
     Sprint { leg: Leg, first_air_frame: f32 },
 }
 
-/// The body's steady sprint at the movement factor 1, m/s (`bots::kin`, exactness F5: the config's desired speed x the
-/// clip's root speed over its default, 10,909 of 11,214 traced steady sprint steps).
-pub const SPRINT_MS: f32 = 4.9587;
+/// The body's steady sprint at the movement factor 1, m/s (`bots::kin`, exactness F5: the rev 76+ config's desired speed 5.3 x
+/// the clip's root speed 5.4545 over its default 5.5).
+pub const SPRINT_MS: f32 = 5.2562;
 
 /// A run-up ([`run_up`]) to `press_at` along `heading` at the gait's speed, then the jump ([`fly`]) with `ground_steps` steps
 /// after the landing: None when there is no run-up. A sprint run-up under the walk cap presses the short jump (the client's
@@ -994,8 +994,8 @@ mod tests {
     /// (rig rule 7; the exe review of #1938).
     #[test]
     fn the_air_control_is_the_keys_unit_direction_but_a_sprint_jumps_forward() {
-        let walk = Press::Walk { speed: 3.5 };
-        let sprint = Press::Sprint { speed: 5.0, leg: Leg::Left, first_air_frame: 6.57 };
+        let walk = Press::Walk { speed: WALK_CAP_MS };
+        let sprint = Press::Sprint { speed: 5.3, leg: Leg::Left, first_air_frame: 6.57 };
         assert_eq!(Flying::air_of(walk, 1, 0), (AIR_CONTROL_MS, 0.0));
         assert_eq!(Flying::air_of(walk, 0, 0), (0.0, 0.0));
         assert_eq!(Flying::air_of(walk, -1, 0), (-AIR_CONTROL_MS, 0.0));
@@ -1042,7 +1042,7 @@ mod tests {
             assert!(st[st.len() - STAY_STEPS as usize..].iter().all(|f| f.on_ground), "{last:?}");
             assert!(last.feet.y.abs() < 0.05, "down on the ground below: {last:?}");
             assert!(landing_and_rest(st, |f| f.feet.y.abs() < 0.05).is_some(), "it lands and stays");
-            assert!(st.len() <= (Press::Sprint { speed: 5.0, leg: Leg::Left, first_air_frame: 7.0 }.landing_n() + fall_on_steps(7.0, 9.8)) as usize + 1);
+            assert!(st.len() <= (Press::Sprint { speed: 5.3, leg: Leg::Left, first_air_frame: 7.0 }.landing_n() + fall_on_steps(7.0, 9.8)) as usize + 1);
         }
         let low = ledge(0.5);
         let at = Vec3::new(5.5, 0.5, 0.0);
@@ -1232,7 +1232,7 @@ mod tests {
             let start = match w[7] {
                 "stand" => played_run_up(&world, &s, feet, heading, WALK_CAP_MS, 0, 0),
                 "walk" => run_up(&world, &s, feet, heading, WALK_CAP_MS, false),
-                _ => run_up(&world, &s, feet, heading, 5.0, true),
+                _ => run_up(&world, &s, feet, heading, 5.3, true),
             };
             let Some(r) = rig.get(w[1]) else { continue };
             rows += 1;

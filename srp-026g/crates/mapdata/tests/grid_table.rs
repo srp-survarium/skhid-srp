@@ -465,7 +465,7 @@ fn the_jump_cap_per_map() {
             let body = Body {
                 max_jump: cap,
                 erosion: mapdata::Erosion::Exact,
-                drop_flight_mps: 3.5,
+                drop_flight_mps: 3.71,
                 walk_off_lips: true,
                 // `SRP_GRID_CARRY=1`: the tops the jumps carry the body off are cut (`Body::landing_carry`).
                 landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
@@ -599,7 +599,7 @@ fn the_vector_laboratory_step_of_0_62_m_is_a_jump_with_the_exes_step_and_a_walk_
         jumps
     };
     let exe = jumps_to_the_step(Body::default());
-    let client = jumps_to_the_step(Body { erosion: mapdata::Erosion::Exact, drop_flight_mps: 3.5, walk_off_lips: true, ..Body::client() });
+    let client = jumps_to_the_step(Body { erosion: mapdata::Erosion::Exact, drop_flight_mps: 3.71, walk_off_lips: true, ..Body::client() });
     assert!(exe > 0, "the exe's step makes the rise a jump");
     assert_eq!(client, 0, "the clients' step walks it");
 }
@@ -628,7 +628,7 @@ fn the_leaping_links_near_a_spot() {
     let body = Body {
         max_jump: mapdata::grid::STANDING_JUMP_M,
         erosion: mapdata::Erosion::Exact,
-        drop_flight_mps: 3.5,
+        drop_flight_mps: 3.71,
         walk_off_lips: true,
         // `SRP_GRID_CARRY=1`: the grid with the carried landings (`Body::landing_carry`).
         landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
@@ -687,7 +687,7 @@ fn the_floors_around_a_spot() {
     let body = Body {
         max_jump: mapdata::grid::STANDING_JUMP_M,
         erosion: mapdata::Erosion::Exact,
-        drop_flight_mps: 3.5,
+        drop_flight_mps: 3.71,
         walk_off_lips: true,
         ..Body::client()
     };
@@ -748,7 +748,7 @@ fn the_jump_links_top_depth() {
         let body = Body {
             max_jump: mapdata::grid::STANDING_JUMP_M,
             erosion: mapdata::Erosion::Exact,
-            drop_flight_mps: 3.5,
+            drop_flight_mps: 3.71,
             walk_off_lips: true,
             // `SRP_GRID_CARRY=1`: the grid with the carried landings (`Body::landing_carry`), a press lead a column.
             landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
@@ -830,7 +830,7 @@ fn a_neck_of_the_exact_erosion() {
         let body = Body {
             max_jump: mapdata::grid::STANDING_JUMP_M,
             erosion,
-            drop_flight_mps: 3.5,
+            drop_flight_mps: 3.71,
             walk_off_lips: true,
             landing_carry: true,
             ..Body::client()
@@ -883,7 +883,7 @@ fn the_floor_list() {
         let body = Body {
             max_jump: mapdata::grid::STANDING_JUMP_M,
             erosion: mapdata::Erosion::Exact,
-            drop_flight_mps: 3.5,
+            drop_flight_mps: 3.71,
             walk_off_lips: true,
             landing_carry: true,
             ..Body::client()
@@ -933,7 +933,7 @@ fn the_last_resort_links() {
         let body = Body {
             max_jump: STANDING_JUMP_M,
             erosion: mapdata::Erosion::Exact,
-            drop_flight_mps: 3.5,
+            drop_flight_mps: 3.71,
             walk_off_lips: true,
             landing_carry: true,
             ..Body::client()
@@ -1195,7 +1195,7 @@ fn the_reach_of_points() {
         let body = Body {
             max_jump: mapdata::grid::STANDING_JUMP_M,
             erosion: mapdata::Erosion::Exact,
-            drop_flight_mps: 3.5,
+            drop_flight_mps: 3.71,
             walk_off_lips: true,
             landing_carry: true,
             ..Body::client()

@@ -7367,7 +7367,7 @@ pub(crate) mod tests {
     #[test]
     fn a_pocket_whose_exits_cross_a_wall_is_shut_with_pocket_exits_walled() {
         let pit = [8.0, 3.0, 12.0, 7.0];
-        let body = |pocket_exits_walled: bool| Body { pocket_exits_walled, erosion: Erosion::Exact, drop_flight_mps: 3.5, ..Body::default() };
+        let body = |pocket_exits_walled: bool| Body { pocket_exits_walled, erosion: Erosion::Exact, drop_flight_mps: 3.71, ..Body::default() };
         for walled in [false, true] {
             let open = pit_in_yard(1.2, pit, 0.0, None, body(walled));
             let bottom = open.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).unwrap();
@@ -7392,7 +7392,7 @@ pub(crate) mod tests {
     #[test]
     fn a_pocket_exit_through_a_wall_is_no_exit_with_exits_in_reach() {
         let pit = [8.0, 3.0, 12.0, 7.0];
-        let body = |exits_in_reach: bool| Body { exits_in_reach, erosion: Erosion::Exact, drop_flight_mps: 3.5, ..Body::default() };
+        let body = |exits_in_reach: bool| Body { exits_in_reach, erosion: Erosion::Exact, drop_flight_mps: 3.71, ..Body::default() };
         let exits = |grid: &WalkGrid| {
             let bottom = grid.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).expect("the pit's floor");
             grid.pocket_exits(bottom).iter().map(|e| (e.from, e.to, e.reach)).collect::<Vec<_>>()
@@ -7815,7 +7815,7 @@ pub(crate) mod tests {
             let edge = grid.locate(Vec3::new(9.9, edge_y, 5.0), 0.5).expect("a floor on the deck's edge");
             grid.links(edge).filter(|&(_, kind)| kind == LinkKind::Drop).count()
         };
-        let flying = Body { drop_flight_mps: 3.5, ..Body::default() };
+        let flying = Body { drop_flight_mps: 3.71, ..Body::default() };
         let mut chain = floor(0.0, 0.0, 10.0, 10.0, 12.0).to_vec();
         chain.extend(floor(10.0, 0.0, 10.5, 10.0, 10.57));
         chain.extend(floor(10.5, 0.0, 14.0, 10.0, 6.0));
@@ -7839,7 +7839,7 @@ pub(crate) mod tests {
             let edge = grid.locate(Vec3::new(9.9, edge_y, 5.0), 0.3).expect("a floor on the deck's edge");
             grid.links(edge).filter(|&(_, kind)| kind == LinkKind::Drop).count()
         };
-        let flying = Body { drop_flight_mps: 3.5, ..Body::default() };
+        let flying = Body { drop_flight_mps: 3.71, ..Body::default() };
         let mut slot = floor(0.0, 0.0, 24.0, 10.0, 0.0).to_vec();
         slot.extend(floor(0.0, 0.0, 10.0, 10.0, 3.5));
         slot.extend(floor(10.3, 0.0, 24.0, 10.0, 3.55));
@@ -7860,7 +7860,7 @@ pub(crate) mod tests {
     #[test]
     fn a_drop_can_be_harmless_at_a_walk_and_not_at_a_sprint() {
         let edge_drop = |tris: &[Triangle], edge_y: f32| {
-            let flying = Body { drop_flight_mps: 3.5, ..Body::default() };
+            let flying = Body { drop_flight_mps: 3.71, ..Body::default() };
             let grid = WalkGrid::build(tris, [0.0, 0.0, 24.0, 10.0], 0.25, flying);
             let edge = grid.locate(Vec3::new(9.9, edge_y, 5.0), 0.3).expect("a floor on the ledge's edge");
             let (to, _) = grid.links(edge).find(|&(_, kind)| kind == LinkKind::Drop).expect("a drop east");

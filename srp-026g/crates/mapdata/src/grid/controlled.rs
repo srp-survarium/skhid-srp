@@ -29,8 +29,8 @@ use crate::motion::{self, ClientBody, Input, Kin, Pass};
 use super::memo::{Codec, Memo, MemoCodec, MemoInput, Mode, Site, StableIds, Windows};
 use crate::digest::Digest128;
 
-/// The walk speed the controller is driven at, m/s (a run's root motion; over the client's 3 m/s floor).
-pub const WALK_MPS: f32 = 3.5;
+/// The walk speed the controller is driven at, m/s (a run's root motion, rev 76+).
+pub const WALK_MPS: f32 = 3.71;
 /// A checked walk link stays when the body gets this share of the way.
 pub const CHECK_SHARE: f32 = 0.5;
 /// A floor with less room over it than a standing body is not checked (crouching is not ported), m.
