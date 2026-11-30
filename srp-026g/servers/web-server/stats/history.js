@@ -268,7 +268,7 @@
       [TEXT.accuracy, aim, '', 'accuracy'],
       [TEXT.avgDistance, item => item.kill_distance_m === null ? '—' : metres.format(item.kill_distance_m), '', 'kill_distance'],
       [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'],
-      [`${TEXT.wallKills} %`, item => killShare(item.wall_kills, item.kills), '', 'wall_kill_rate'],
+      [TEXT.wallKillRate, item => killShare(item.wall_kills, item.kills), '', 'wall_kill_rate'],
       [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
       [TEXT.hours, item => hours.format(item.held_s / 3600), '', 'held']];
     const box = el('div', {className: 'stats-weapons'});
@@ -853,7 +853,7 @@
       [TEXT.winRate, row => rate(row.totals.win_rate), '', 'win_rate'], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
       [TEXT.kd, row => kd(row.totals.kd), '', 'kd'], [TEXT.scoreAvg, row => n(row.totals.score_avg), '', 'score_avg'],
       [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate'],
-      [`${TEXT.wallKills} %`, row => row.wall_kill_rate === null ? '—' : whole.format(row.wall_kill_rate), '', 'wall_kill_rate'],
+      [TEXT.wallKillRate, row => row.wall_kill_rate === null ? '—' : whole.format(row.wall_kill_rate), '', 'wall_kill_rate'],
       [TEXT.accuracy, row => aim(row.totals), '', 'accuracy']];
     const clanColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.clan, row => link({clan: row.tag}, `[${row.tag}] ${row.name}`), 'l'],
       [TEXT.level, row => n(row.level)], [TEXT.members, row => n(row.members)],

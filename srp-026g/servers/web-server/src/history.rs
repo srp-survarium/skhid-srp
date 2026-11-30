@@ -144,6 +144,7 @@ fn page_text(lang: Lang) -> Value {
         ("headshotRate", lang.t("HS %")),
         ("avgDistance", lang.t("Avg distance")),
         ("wallKills", lang.t("Through walls")),
+        ("wallKillRate", lang.t("WALLS %")),
         ("ricochetKills", lang.t("Ricochets")),
         ("noWeapons", lang.t("No weapons counted yet.")),
         ("noMatches", lang.t("No public matches yet.")),
