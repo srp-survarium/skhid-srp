@@ -47,6 +47,11 @@ impl HitKind {
     pub fn enemy_hit_ms(&self) -> Option<u32> {
         self.enemy_hit_ms
     }
+
+    /// Whether at least one world with statistics has been recorded as a baseline.
+    pub fn has_reading(&self) -> bool {
+        self.last.is_some()
+    }
 }
 
 #[cfg(test)]

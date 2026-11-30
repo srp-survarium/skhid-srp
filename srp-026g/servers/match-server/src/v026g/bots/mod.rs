@@ -543,6 +543,7 @@ pub struct Bot {
     /// ([`Bots::hit_kind`]): an enemy's with `combat.hit_kind`, else any.
     hit_kind: hit_kind::HitKind,
     fight_hit_ms: Option<u32>,
+    fight_hit_source: reflex::HitSource,
     /// The last jump, until what followed it is traced.
     jump_watch: Option<JumpWatch>,
     /// [jump start] The bot's reckoned feet at its last ticks (time, feet), newest first: a route press's start speed for the log.
@@ -820,6 +821,7 @@ impl Bot {
             hurt: Hurt::default(),
             hit_kind: hit_kind::HitKind::default(),
             fight_hit_ms: None,
+            fight_hit_source: reflex::HitSource::HealthFallback,
             jump_watch: None,
             reckoned_recent: [None; 3],
             crouch_climb: None,
@@ -2338,14 +2340,25 @@ impl Bots {
             return;
         };
         let on = self.tunings.of(bot.team).aim.combat.hit_kind;
-        bot.fight_hit_ms = match received {
+        let had_baseline = bot.hit_kind.has_reading();
+        (bot.fight_hit_ms, bot.fight_hit_source) = match received {
             Some(received) => {
                 bot.hit_kind.world(time, bot.hurt.last_hit_ms, received);
-                if on { bot.hit_kind.enemy_hit_ms() } else { bot.hurt.last_hit_ms }
+                if on {
+                    let enemy_hit_ms = bot.hit_kind.enemy_hit_ms();
+                    let source = if had_baseline {
+                        reflex::HitSource::EnemyOnly { enemy_hit_ms }
+                    } else {
+                        reflex::HitSource::HealthFallback
+                    };
+                    (enemy_hit_ms, source)
+                } else {
+                    (bot.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
+                }
             }
             None => {
                 bot.hit_kind.unread += 1;
-                bot.hurt.last_hit_ms
+                (bot.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
             }
         };
     }

@@ -762,7 +762,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         && bot
             .reflex
             .outranged_by()
-            .is_some_and(|(_, _, seen)| view.clock.saturating_sub(seen) <= smoke::FAIR_SENSED_MS)
+            .is_some_and(|out| view.clock.saturating_sub(out.seen_at) <= smoke::FAIR_SENSED_MS)
     {
         smoke::tally::add(bot.team, smoke::tally::Event::OutrangedAny);
     }
@@ -939,71 +939,71 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         }
         planned
     };
-    // Against a sniper that outranges its weapon (play 11's matchup), sensed where he is within `lane_sensed_ms`: before
-    // its route enters ground he sees, the line from him to the crossing. Not from where he already sees it.
+    // Against a sniper that outranges its weapon (play 11's matchup), sensed where he is within `lane_sensed_ms`:
+    // behind cover, smoke the crossing ahead on the route; caught in the open (and not already running to cover),
+    // smoke our own exposed line defensively instead of self-cancelling.
     // Not a sniper the kill feed showed dead since (or just before) it sensed him: a human reads the feed and smokes no dead
     // man's line. Without this, 2 of 23 anti-sniper smokes went against a sniper already dead (`h2h-sniper-final-20261030T0807`,
     // class d); a death before the window is an earlier life of his.
-    let outranged = bot.reflex.outranged_by().filter(|&(who, _, seen)| {
-        view.clock.saturating_sub(seen) <= t.lane_sensed_ms && !smoke::died_since(&view.deaths, who, seen, t.lane_sensed_ms)
+    let outranged = bot.reflex.outranged_by().filter(|out| {
+        view.clock.saturating_sub(out.seen_at) <= t.lane_sensed_ms
+            && !smoke::died_since(&view.deaths, out.who, out.seen_at, t.lane_sensed_ms)
     });
-    let sniper_crossing = outranged.filter(|_| t.anti_sniper || cfg!(test)).and_then(|(who, at, _)| {
-        // His eye: where he was sensed, at the eye height of the posture the bot saw him in (`view::eye_height`), not a
-        // standing guess. With a flat 1.6 m (over the game's 1.46 m standing, 1.04 m crouched) 13 of 40 smokes were thrown onto
-        // crossings he had no line on (`h2h-sniper-vs-off-20261030T0220`, the throw classes).
-        let seen_crouched = view.place(who).is_some_and(|him| him.crouched());
-        let up = view.place(who).map_or(super::view::eye_height(false, 0.0, 0.0), |_| super::view::eye_height(seen_crouched, 0.0, 0.0));
-        let eye = at + Vec3::new(0.0, up, 0.0);
-        // Where he is is known to a few decimetres (the sensing's lag and the view's), and a crossing seen through a sliver
-        // from one point is not his: it is his when he sees it from every eye of that spread (`sniper_eye_spread_m` to either
-        // side across the line to the bot), and the bot is in his sight already when any of them sees it. From one eye, 11 of 56
-        // smokes went onto crossings his eye in the game had no line on, all 11 lines open from the sensed eye and shut from
-        // his, 0.1-1.0 m aside (`h2h-sniper-fresh-20261030T0339`).
-        // And what he can do within the sensing's window: step that far nearer or farther along the line, or crouch (the
-        // three cases left with the side spread alone, `h2h-sniper-fresh-20261030T0415`: 0.9 m along the line, a crouch since
-        // seen, and a 1.5 m move no spread covers).
-        let (dx, dz) = (me.feet.x - at.x, me.feet.z - at.z);
-        let length = dx.hypot(dz).max(1e-3);
-        let spread = t.sniper_eye_spread_m.get();
-        let side = Vec3::new(-dz / length, 0.0, dx / length) * spread;
-        let along = Vec3::new(dx / length, 0.0, dz / length) * spread;
-        let low = Vec3::new(0.0, super::view::eye_height(true, 0.0, 0.0) - up, 0.0);
-        let crouch = if seen_crouched { Vec3::ZERO } else { low };
-        let eyes = [eye, eye + side, eye - side, eye + along, eye - along, eye + crouch];
-        if eyes.iter().any(|&e| tactics.sees(e, me.feet + chest_over)) {
-            return None;
-        }
+    let sniper_crossing = outranged.filter(|_| t.anti_sniper || cfg!(test)).and_then(|out| {
+        let eyes = sniper_eyes(me.feet, out, t.sniper_eye_spread_m.get());
+        let in_his_sight = eyes.iter().any(|&e| tactics.sees(e, me.feet + chest_over));
         if sprinting {
             #[cfg(test)]
             smoke::tally::add(bot.team, smoke::tally::Event::SprintSkip);
             return None;
         }
-        crossing_of(&|p| eyes.iter().all(|&e| tactics.sees(e, p + chest_over))).map(|(s, crossing)| (who, eyes, s, crossing))
+        if in_his_sight {
+            if bot.reflex.cover_state() == "hiding" {
+                return None;
+            }
+            let crossing_s = bot.route.as_ref().map_or(0.0, |(route, _)| route.walked());
+            log::debug!(
+                "smoke: bot {} planning open-ground AntiSniper smoke against player {}",
+                bot.place,
+                out.who
+            );
+            return Some((out, eyes, crossing_s, me.feet, true));
+        }
+        crossing_of(&|p| eyes.iter().all(|&e| tactics.sees(e, p + chest_over)))
+            .map(|(s, crossing)| (out, eyes, s, crossing, false))
     });
     #[cfg(test)]
-    if let Some((who, ..)) = sniper_crossing {
-        smoke::tally::sniper_crossing(bot.place, who, view.clock);
+    if let Some((out, ..)) = sniper_crossing {
+        smoke::tally::sniper_crossing(bot.place, out.who, view.clock);
     }
     let sniper = || {
         if !t.anti_sniper || bot.reflex.sniper_smokes() >= t.snipers_a_life {
             return None;
         }
-        let (who, eyes, crossing_s, crossing) = sniper_crossing?;
+        let (out, eyes, crossing_s, crossing, in_his_sight) = sniper_crossing?;
         let eye = eyes[0];
         let chest = crossing + chest_over;
-        if smoke_there(eye, chest) || !open_from(&eyes, crossing_s) {
+        let exposed_enough = if in_his_sight {
+            bot.route.is_none() || open_from(&eyes, crossing_s)
+        } else {
+            open_from(&eyes, crossing_s)
+        };
+        if smoke_there(eye, chest) || !exposed_enough {
             return None;
         }
         #[cfg(test)]
-        smoke::tally::sniper_candidate(bot.place, who, eye, crossing);
+        smoke::tally::sniper_candidate(bot.place, out.who, eye, crossing);
         plan_line(&eyes, crossing_s, crossing, SmokeUse::AntiSniper).map(|(plan, stretch)| {
             let why = format!(
-                "player {who}, a sniper at ({:.1}, {:.1}, {:.1}) out of its reach, crossing at ({:.1}, {:.1}, {:.1})",
-                eye.x, eye.y - super::view::eye_height(false, 0.0, 0.0), eye.z, crossing.x, crossing.y, crossing.z
+                "player {}, a sniper at ({:.1}, {:.1}, {:.1}) out of its reach, crossing at ({:.1}, {:.1}, {:.1})",
+                out.who, out.at.x, out.at.y, out.at.z, crossing.x, crossing.y, crossing.z
             );
-            // [A208] Short of it where none of his eyes sees the chest.
-            let hold = t.wait_for_cloud.map(|_| hold_short(crossing_s, &|p| eyes.iter().any(|&e| tactics.sees(e, p + chest_over))));
-            (plan, why, eye, hold, Some(who), stretch)
+            // [A208] Behind cover, hold short until the cloud blooms; when caught
+            // in the open, throw defensively without freezing in his line of sight.
+            let hold = (!in_his_sight)
+                .then(|| t.wait_for_cloud.map(|_| hold_short(crossing_s, &|p| eyes.iter().any(|&e| tactics.sees(e, p + chest_over)))))
+                .flatten();
+            (plan, why, eye, hold, Some(out.who), stretch)
         })
     };
     let mut sniper = sniper();
@@ -1297,6 +1297,22 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     }
 }
 
+/// The six candidate eye positions of a sensed outranging sniper, built purely
+/// from his sensed position and posture (`out.crouched`) without reading live
+/// `MatchView` state.
+fn sniper_eyes(me_feet: Vec3, out: reflex::OutrangedBy, spread: f32) -> [Vec3; 6] {
+    let at = out.at;
+    let up = super::view::eye_height(out.crouched, 0.0, 0.0);
+    let eye = at + Vec3::new(0.0, up, 0.0);
+    let (dx, dz) = (me_feet.x - at.x, me_feet.z - at.z);
+    let length = dx.hypot(dz).max(1e-3);
+    let side = Vec3::new(-dz / length, 0.0, dx / length) * spread;
+    let along = Vec3::new(dx / length, 0.0, dz / length) * spread;
+    let low = Vec3::new(0.0, super::view::eye_height(true, 0.0, 0.0) - up, 0.0);
+    let crouch = if out.crouched { Vec3::ZERO } else { low };
+    [eye, eye + side, eye - side, eye + along, eye - along, eye + crouch]
+}
+
 /// The reflex thinks (`Reflex::think_with`) on what the bot remembers; its throw notes and the hit it felt from a direction alone.
 pub(super) fn react(
     due: &Due,
@@ -1327,6 +1343,7 @@ pub(super) fn react(
             told_ms: tuning.avoid.told_ms.1,
         }),
         cover: tuning.cover.rule(),
+        hit_source: bot.fight_hit_source,
     };
     // A bullet that hit it, a limb's too (the hit marker and the stagger), as the world last showed: [Gap 14] an enemy's.
     bot.reflex.bullet_hit(bot.fight_hit_ms);
@@ -1919,6 +1936,85 @@ mod phase_tests {
             format!("{:?}", bot.rng),
             format!("{:?}", expected),
             "exactly one draw"
+        );
+    }
+
+    #[test]
+    fn anti_sniper_eyes_use_sensed_posture_and_open_ground_smoke_does_not_self_cancel() {
+        let me_feet = Vec3::new(15.0, 0.0, 30.0);
+        let sniper_at = Vec3::new(65.0, 0.0, 30.0);
+        let standing = reflex::OutrangedBy {
+            who: 1,
+            at: sniper_at,
+            crouched: false,
+            seen_at: 2_000,
+        };
+        let crouched = reflex::OutrangedBy {
+            crouched: true,
+            ..standing
+        };
+        let stand_eyes = sniper_eyes(me_feet, standing, 0.5);
+        let crouch_eyes = sniper_eyes(me_feet, crouched, 0.5);
+        assert!(
+            stand_eyes[0].y > crouch_eyes[0].y + 0.3,
+            "sensed posture drives eye height: stand={:.2}, crouch={:.2}",
+            stand_eyes[0].y,
+            crouch_eyes[0].y
+        );
+        // Open field with an outranging sniper seeing the bot directly: smoke_uses must NOT self-cancel.
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let (mut bot, mut tuning) = bot(Some(0), 2_000);
+        tuning.smoke.anti_sniper = true;
+        tuning.smoke.wait_for_cloud = Some(Default::default());
+        tuning.skill.tactics = None;
+        tuning.aim.combat.outranged_cover = false;
+        bot.reflex.set_smoke_key(Some(key::QUICK[3]));
+        let mut me = us();
+        me.feet = me_feet;
+        let mut sniper = enemy(1, 0);
+        sniper.feet = sniper_at;
+        sniper.keys = key::CROUCH;
+        let view = view_at(2_000, vec![me.clone(), sniper]);
+        let weapons = [Some(reflex::WeaponKind::Smg), Some(reflex::WeaponKind::Sniper)];
+        let sit = reflex::Situation {
+            tactics: Some(&tactics),
+            side: Some(0),
+            weapon: Some(reflex::WeaponKind::Smg),
+            weapons: &weapons,
+            ..reflex::Situation::of(&view)
+        };
+        for t in [1_600, 2_000] {
+            bot.memory.update(
+                &[Percept {
+                    who: 1,
+                    at: sniper_at,
+                    time: t,
+                    source: Source::Seen,
+                    error_m: 0.0,
+                    busy: false,
+                }],
+                t,
+                |_| 0,
+                3_000,
+                20_000,
+            );
+            bot.reflex.think_with(&me, &sit, &bot.memory, t, &tuning.aim, 0.5, &mut bot.rng);
+        }
+        assert_eq!(bot.reflex.outranged_by().map(|o| o.crouched), Some(true));
+        let due = Due {
+            now: 2_000,
+            view: &view,
+            me: &me,
+            tactics: &tactics,
+            tuning: &tuning,
+        };
+        let mut knowledge = know::TeamKnowledge::default();
+        let mut notes = Vec::new();
+        smoke_uses(&due, &mut bot, &mut knowledge, &mut notes);
+        assert_eq!(
+            bot.reflex.sniper_smokes(),
+            1,
+            "open-ground AntiSniper smoke should start instead of self-cancelling"
         );
     }
 }
