@@ -195,6 +195,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `src/vostok/trig.rs`, `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
 | `rust/patches/src/locator_names.toml`, `locator_names_026g.asm`, `check_locator_names_026g.py` | Patch 226: fixed_string<32>::createf (0x20B410), the sixteen names hand_to_weapon_ik_solver::set_weapon_locators makes at each weapon activation of a world's restore, written directly for a "%s" and text of at most 31 bytes, the original (vsnprintf) for anything else: the same strings; its check runs createf on the game's names and 3000 made-up formats, and set_weapon_locators whole, in both exes (needs Unicorn) |
 | `rust/patches/src/mesh_ray_bounds.toml`, `mesh_ray_bounds_026g.asm`, `check_mesh_ray_bounds_026g.py` | Patch 262 expands a quantized triangle mesh node's bounds in SSE2 before Bullet's scalar ray slab test. |
+| `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
+| `rust/patches/src/compound_ray_stack.toml`, `compound_ray_stack_026g.asm`, `check_compound_ray_stack_026g.py` | Patch 264 starts each compound-child ray traversal with 128 pending-node pointers in its frame. |
 | `rust/patches/src/dbvt_ray.toml`, `dbvt_ray_026g.asm`, `check_dbvt_ray_026g.py` | Patch 225: btDbvt::rayTestInternal (0xB5CA0), the broadphase walk of every ray test and convex sweep, with its stack on the stack (no btAlignedAlloc, zeroing and free a call) and the boxes in registers: the same leaves to the callback in the same order; its check runs btDbvtBroadphase::rayTest whole in both exes on 3000 made-up trees and rays and 340 deep trees, the patch made to recurse (needs Unicorn) |
 | `rust/patches/src/v021d_render.rs`, `src/v021d_render.toml`, `src/vostok/render_stage.rs`, `src/vostok/effect_compile.rs`, `check_rain_v021d_026g.py` | Patch 130: the ported 0.21 maps render the 0.21 way: effect_wet_surface and effect_rain compile 0.21 twins of their techniques after their own (the wet pass with `wet_surface_v021d.ps`, the drops with `ported/v021d/engine/rain_drop`), and on the scene of a project whose config says `srp_renderer_v021d` the wet pass runs at any shading quality with its twin, the drops with theirs and 0.21d's half-float rain_drops_parameters1.zw; a material with `srp_grass_v021d` takes the 0.21 grass vertex shaders, one with `srp_water_v021d` the 0.21 wave normals; the sky stage's god-rays pass is skipped on that scene; fourteen lohooks; its check runs both compiles whole, the map's sites, the god-rays pass's entry, compile_begin and the water's compile in both exes, 0.21d's drop parameters in its own (needs Unicorn; `../docs/notes/client_patch.md` section 3.82) |
 | `rust/patches/src/material_shaders.rs`, `src/material_shaders.toml`, `src/vostok/names.rs`, `src/vostok/effect_compile.rs`, `check_material_shaders_026g.py` | Patch 221: a material draws with the shaders, textures and constants its own config names: `srp_pixel_shader = { from, to }` swaps the PS family at compile_begin's begin_pass (every material effect), `srp_constants` (float4s by name) are sent at compile_begin's end, `srp_textures` (`{ slot, texture_path }`) bound at an effect class's texture site (the forward water's t_normal_map, in a chain with patch 130's); names a config gives are kept in an arena pool; a material without the keys compiles as before. Ported 0.69d water draws with resource-porter's `forward_water_069d.ps` (pack `water-069d`). Three lohooks; its check runs compile_begin whole and the water's compile to its t_normal_map in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.116) |
@@ -7830,6 +7832,22 @@ once (`draw_no_tree:` in srp_patches.log); the draw goes on, the match plays on
 Checked by `check_draw_no_tree_026g.py` (needs Unicorn).
 
 
+## Projectile motion (patch 263, unreleased)
+
+The two parabolic motion helpers at 0x32CB10 and 0x32C950 compute the same operations on
+three separate components. Patch 263 runs them in SSE lanes, preserving each component's
+operand order and rounding. The fourth lane repeats Z to preserve floating-point exception
+flags. Both helpers keep their original near-vertical path. The velocity helper preserves XMM7,
+which its caller uses for the remaining time after the end of the first motion segment.
+
+`tools/check bullet-motion` compares the two helpers and their trajectory callers in the stock
+and built executables over 16,384 cases, including overlapping output, page-ended gravity
+vectors, NaN payloads and all SSE rounding, FTZ and DAZ modes. On a Ryzen 9 5900X, the stock
+step selector took 8.0–8.6% fewer TSC ticks with patch 263 over 930 captured bullet records.
+In the native full-tick harness with a no-hit world and tracer rendering disabled, the same
+inputs took 5.2–5.6% fewer ticks. The entire updated 140-byte bullet record matched in every
+case. The game replay procedure and measurements are in [Bullet throughput](../docs/notes/bullet-throughput.md).
+
 ## Quantized mesh ray bounds (patch 262, unreleased)
 
 A ray or convex cast through a triangle mesh first tests the node's quantized
@@ -7851,3 +7869,29 @@ In a native i386 benchmark of the whole walker on 24 shooting-range mesh assets,
 time across 24 batches per build went from 79.82M to 50.89M TSC ticks (36.3%).
 Every batch offered the same 75,368 triangle callbacks and order hash. These
 timings cover the mesh query with a counting callback.
+
+## Compound collision ray traversal (patch 264, unreleased)
+
+A fired bullet reaches the compound DBVT walker at 0xA54A0 through
+`bullet::check_collision` and `btCollisionWorld::rayTestSingle`. Each
+nonempty compound ray used to allocate and clear 128 node pointers before
+testing the root. The walker now keeps those 512 bytes in its own aligned
+frame. Only pending nodes are read. A deeper walk spills onto the heap and
+releases each replaced heap block. A leaf callback can start another walk
+while the outer walk owns its pending nodes.
+
+The original scalar hit tests, subtree order and child callback run in the
+game. The cold final-release detour displaces an absolute free-counter operand
+at 0xA58D2. The builder checks and removes its PE relocation. The detour
+updates the counter relative to its instruction pointer when freeing a heap
+block. `tools/check compound-ray-stack` checks ordered callbacks, nesting,
+depths on both sides of the 128-pointer limit, multiple spills and the
+cleanup at another image base.
+
+In a native i386 benchmark, 11 fired-bullet rays and sampled boxes from the
+game drove constructed trees. With a counting child callback and a 16-byte
+aligned heap allocator, the median time for 2,200 queries fell by 69% on
+one-node trees, 43% on 31-node trees and 7% on 1,023-node trees. All 16
+batches per size and build had matching ordered callback hashes. The 67 live
+samples in this walker with the fired-bullet return address on their stack
+had at least 2,083,568 bytes of writable stack below ESP.
