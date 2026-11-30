@@ -283,7 +283,7 @@ pub fn walk_drop_as(world: &Collision, s: &Settings, start: WalkStart, stance: S
             None if n >= LEAVE_STEPS => return if moved < MOVED_M { DropWalk::NoMove } else { DropWalk::Held },
             None => {}
             Some(t) => {
-                let standing = !c.jumping && c.on_ground(s);
+                let standing = !c.jumping && c.on_ground_stance(s);
                 if standing && flat(feet, to) <= ARRIVE_FLAT_M && (feet.y - to.y).abs() <= ARRIVE_HEIGHT_M {
                     return DropWalk::Arrives;
                 }

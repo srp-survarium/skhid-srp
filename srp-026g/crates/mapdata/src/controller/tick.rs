@@ -768,6 +768,12 @@ impl Controller {
         if self.crouched {
             return false;
         }
+        self.on_ground_stance(s)
+    }
+
+    /// Under 4 m/s vertical on a walkable contact, in either standing or crouched stance (unlike [`Self::on_ground`],
+    /// which is `can_jump` 0x7EF90 and always returns `false` while crouched).
+    pub fn on_ground_stance(&self, s: &Settings) -> bool {
         let v = self.velocity;
         let vv = (v.y * UP.y + v.z * UP.z) + v.x * UP.x;
         if !(s.max_vertical_speed_to_can_jump > vv.abs()) {
@@ -1846,5 +1852,21 @@ mod tests {
         let world = Collision::build(&tris);
         let c = walk(&world, Vec3::ZERO, 40);
         assert!((3.0 - c.feet().x - 0.42).abs() < 0.01, "{:?}", c.feet());
+    }
+
+    /// A crouched body standing on flat walkable ground cannot jump (`on_ground` is false) but IS grounded (`on_ground_stance` is true).
+    #[test]
+    fn on_ground_stance_is_true_for_crouched_body_on_floor() {
+        let mut tris = Vec::new();
+        ground(0.0, -10.0, 10.0, &mut tris);
+        let world = Collision::build(&tris);
+        let mut c = Controller::standing_at(Vec3::ZERO);
+        c.crouch_key(true);
+        c.step(&world, 0.05, &Settings::LIVE);
+        c.crouch_key(true);
+        c.step(&world, 0.05, &Settings::LIVE);
+        assert!(c.crouched);
+        assert!(!c.on_ground(&Settings::LIVE));
+        assert!(c.on_ground_stance(&Settings::LIVE));
     }
 }

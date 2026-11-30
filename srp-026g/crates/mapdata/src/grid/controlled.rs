@@ -792,7 +792,7 @@ pub fn client_step(world: &Collision, s: &Settings, start: WalkStart, feet: Vec3
 /// only a press is aimed (the file's reader refuses an aim on any other, `WalkGrid::read`), and an aimed sprint across a gap a
 /// walk crosses (Cologne, L1's links to every top) left an aimed walk-off that refused the map's whole grid on load.
 pub(super) fn walked_bridge(l: OffLink) -> OffLink {
-    OffLink { press: Takeoff::WalkOff, aim: super::gap::Aim::STRAIGHT, ..l }
+    OffLink { press: Takeoff::WalkOff, share: Share::UNFLOWN, walk: None, aim: super::gap::Aim::STRAIGHT, way: None, ..l }
 }
 
 /// Runs `job` over `items` on the machine's threads, in order: each result at its item's place, whatever thread ran it.
@@ -2169,5 +2169,25 @@ mod tests {
             let crouched = walk(Stance::Crouched);
             assert!(matches!(crouched, Walked::At | Walked::AtEnd(_)), "({x}, {z}) crouched: {crouched:?}");
         }
+    }
+
+    #[test]
+    fn walked_bridge_clears_stale_share_walk_and_way() {
+        let link = OffLink {
+            from: 1,
+            to: 2,
+            kind: LinkKind::GapJump,
+            press: Takeoff::Sprint(super::super::gap::PressLead::from_metres(0.8)),
+            share: Share::landed(0),
+            walk: Some((super::super::gap::PressLead::from_metres(0.4), Share::landed(2))),
+            aim: super::super::gap::Aim::new(2, 1).unwrap(),
+            way: Some(super::super::gap::GridWay::of_dir(1)),
+        };
+        let bridged = walked_bridge(link);
+        assert_eq!(bridged.press, Takeoff::WalkOff);
+        assert_eq!(bridged.share, Share::UNFLOWN);
+        assert_eq!(bridged.walk, None);
+        assert_eq!(bridged.aim, super::super::gap::Aim::STRAIGHT);
+        assert_eq!(bridged.way, None);
     }
 }

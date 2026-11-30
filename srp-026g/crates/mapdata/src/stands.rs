@@ -208,7 +208,7 @@ fn stand_at(
         press(&world.sight, feet + Vec3::new(0.0, heights[1], 0.0), shape, ray_m)?;
         Some(first)
     };
-    let standing = at(eye_standing);
+    let standing = grid.can_stand(node).then(|| at(eye_standing)).flatten();
     let crouched = at(eye_crouched);
     let (aim, pitch) = standing.or(crouched)?;
     Some(UseStand { feet, standing: standing.is_some(), crouched: crouched.is_some(), aim, pitch })
@@ -606,5 +606,31 @@ mod tests {
         let (w, _) = world(false);
         assert_eq!(UseStands::build(&w).of(0u8), UseStands::build(&w).of(0u8));
         assert!(UseStands::build(&w).of(9u8).is_empty());
+    }
+
+    #[test]
+    fn crouch_only_cell_yields_no_standing_stand() {
+        let mut tris = Vec::new();
+        tris.extend(quad(0.0, 0.0, 6.0, 6.0, 0.0));
+        // Low ceiling at y = 1.4 m across the whole floor: crouched fits, standing does not.
+        tris.extend(quad(0.0, 0.0, 6.0, 6.0, 1.4));
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 6.0, 6.0], 0.25, Body::default());
+        let sight = RayTree::build(&[]);
+        let shape = Shape {
+            kind: ShapeKind::Box,
+            center: Vec3::new(3.0, 0.7, 3.0),
+            rotation: Rotation::IDENTITY,
+            half: Vec3::new(0.4, 0.4, 0.4),
+        };
+        let mut map = MapData::default();
+        map.containers.push(Container { position: shape.center, team: 0, id: 0, use_shapes: vec![shape] });
+        let w = World { map, grid: grid.into(), sight: sight.into() };
+        let stands = UseStands::build_ray(&w, EYE_STANDING, EYE_CROUCHED, USE_RAY_CLIENT_M);
+        assert!(!stands.of(0u8).is_empty(), "crouched stands should still reach the container");
+        assert!(
+            stands.of(0u8).iter().all(|s| !s.standing && s.crouched),
+            "standing stand emitted on a crouch-only floor: {:?}",
+            stands.of(0u8)
+        );
     }
 }

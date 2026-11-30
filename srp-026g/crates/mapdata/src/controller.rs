@@ -796,6 +796,11 @@ impl Collision {
     }
 
     /// The same faces, its sweeps against each face by `caster`.
+    /// [press rest] This world's own number in the process ([`next_world_id`]), for a cache of answers about it.
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
     pub fn with_caster(self, caster: Caster) -> Self {
         Self { sweeps: Sweeps::Faces(caster), id: next_world_id(), ..self }
     }

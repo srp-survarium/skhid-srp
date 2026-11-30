@@ -85,7 +85,7 @@ impl WalkGrid {
         let (a, b) = (self.position(l.from), self.position(l.to));
         let way = l.press_way(a, b);
         let main = press_run_in(l.press, s).map(|(lead, run_in)| self.press_side(l.from, l.to, way, lead, l.aim.side_m(), run_in, first, to));
-        let walk = l.walk.map(|(lead, _)| self.press_side(l.from, l.to, way, lead.metres(), 0.0, run_in_m(s, false, 6), first, to));
+        let walk = l.walk.map(|(lead, _)| self.press_side(l.from, l.to, way, lead.metres(), l.aim.side_m(), run_in_m(s, false, 6), first, to));
         if walk == Some(Side::Across) {
             what.across += 1;
         }
@@ -96,7 +96,7 @@ impl WalkGrid {
         what.across += 1;
         if let Some((lead, share)) = walk_press {
             what.walk_kept += 1;
-            return (Some(OffLink { press: Takeoff::Press(lead), share, walk: None, aim: Aim::STRAIGHT, ..l }), what);
+            return (Some(OffLink { press: Takeoff::Press(lead), share, walk: None, ..l }), what);
         }
         match self.take_off_press(l, a, b, first, to, world, s, kits) {
             Some((press, share)) => {
@@ -370,5 +370,41 @@ mod tests {
         };
         let (kept, what) = grid.r1_link(across, &first, &to, &world, &s, kits);
         assert_eq!((kept, what), (None, R1Stats { across: 1, walk_kept: 0, re_pressed: 0, dropped: 1 }));
+    }
+
+    #[test]
+    fn r1_walk_promotion_preserves_link_aim() {
+        let tris = gap_world();
+        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let start = [Vec3::new(2.0, 0.0, 4.0)];
+        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 20.0, 8.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (caster, s) = body.controller();
+        let world = Collision::build(&tris).with_caster(caster);
+        let kits = Kits { body: jump::WALK_CAP_MS, fastest: body.fastest_walk_cap };
+        let (first, to) = walk_lists(&grid);
+        let link = *grid
+            .off_links()
+            .iter()
+            .find(|l| {
+                let (a, b) = (grid.position(l.from), grid.position(l.to));
+                l.kind == LinkKind::GapJump && a.x < 10.0 && b.x > 11.2 && (a.z - 4.0).abs() < 1.0 && press_run_in(l.press, &s).is_some()
+            })
+            .expect("a pressed gap link across");
+        let aim = Aim::new(2, 0).expect("aim");
+        let walk_lead = PressLead::from_metres(0.2);
+        let walk_share = Share::landed(3);
+        let across = OffLink {
+            press: Takeoff::Sprint(PressLead::from_metres(1.6)),
+            walk: Some((walk_lead, walk_share)),
+            way: Some(GridWay::of_dir(1)),
+            aim,
+            ..link
+        };
+        let (kept, what) = grid.r1_link(across, &first, &to, &world, &s, kits);
+        assert_eq!(what.walk_kept, 1, "{what:?}");
+        let kept = kept.expect("promoted walk press");
+        assert_eq!(kept.press, Takeoff::Press(walk_lead));
+        assert_eq!(kept.share, walk_share);
+        assert_eq!(kept.aim, aim);
     }
 }

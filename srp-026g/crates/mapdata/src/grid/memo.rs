@@ -237,9 +237,14 @@ impl MemoInput for super::Body {
             share0_drop,
             rim_walk_on,
             walk_gait,
+            press_rest_centre,
             // [nav-pocket] Read by no memoized job: both passes fly after the memo's sites, on the built grid's links and pockets.
             exits_flown: _,
             jump_window_cut: _,
+            jump_window_taught: _,
+            window_leads_flown: _,
+            drop_landings_flown: _,
+            landing_walk_on: _,
         } = *self;
         digest.str(b"step");
         step.feed(digest);
@@ -337,6 +342,8 @@ impl MemoInput for super::Body {
         rim_walk_on.feed(digest);
         digest.str(b"walk_gait");
         walk_gait.feed(digest);
+        digest.str(b"press_rest_centre");
+        press_rest_centre.feed(digest);
     }
 }
 

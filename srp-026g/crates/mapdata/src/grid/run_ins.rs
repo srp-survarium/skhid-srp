@@ -30,7 +30,7 @@ impl WalkGrid {
             let way = l.press_way(from, to);
             let own = |side: f32, turn: f32| Neighbour { lead: 0.0, side, turn, dy: 0.0, fastest: false };
             let main = press_moving(world, s, from, way, l.press, own(l.aim.side_m(), l.aim.turn_rad()), cap);
-            let walk = l.walk.and_then(|(lead, _)| press_moving(world, s, from, way, Takeoff::Press(lead), own(0.0, 0.0), cap));
+            let walk = l.walk.and_then(|(lead, _)| press_moving(world, s, from, way, Takeoff::Press(lead), own(l.aim.side_m(), l.aim.turn_rad()), cap));
             main.unwrap_or(NO_RUN_IN) | (walk.unwrap_or(NO_RUN_IN) << 8)
         });
         let mut stats = RunInStats::default();
