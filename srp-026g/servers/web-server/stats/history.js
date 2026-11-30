@@ -20,7 +20,7 @@
   // An empty cell's text, so it has a line's height.
   const BLANK = '\u00a0';
   const BOARDS = {
-    players: ['rating', 'matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'accuracy'],
+    players: ['rating', 'matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'wall_kill_rate', 'accuracy'],
     clans: ['matches', 'wins', 'kills'],
     best: ['day', 'hour'],
     latest: [],
@@ -32,7 +32,7 @@
   const BY_PERIOD = ['maps', 'modes'];
   // What a list by a key leaves out, said beside the boards.
   const KEY_NOTE = {accuracy: 'accuracyNote', score_avg: 'averageNote', win_rate: 'averageNote', kd: 'averageNote',
-    headshot_rate: 'averageNote'};
+    headshot_rate: 'averageNote', wall_kill_rate: 'averageNote'};
   const numbers = new Intl.NumberFormat(written, {maximumFractionDigits: 2});
   const pair = new Intl.NumberFormat(written, {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const percent = new Intl.NumberFormat(written, {style: 'percent', maximumFractionDigits: 1});
@@ -852,7 +852,9 @@
       [TEXT.matches, row => n(row.totals.matches), '', 'matches'], [TEXT.wins, row => n(row.totals.wins), '', 'wins'],
       [TEXT.winRate, row => rate(row.totals.win_rate), '', 'win_rate'], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
       [TEXT.kd, row => kd(row.totals.kd), '', 'kd'], [TEXT.scoreAvg, row => n(row.totals.score_avg), '', 'score_avg'],
-      [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate'], [TEXT.accuracy, row => aim(row.totals), '', 'accuracy']];
+      [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate'],
+      [`${TEXT.wallKills} %`, row => row.wall_kill_rate === null ? '—' : whole.format(row.wall_kill_rate), '', 'wall_kill_rate'],
+      [TEXT.accuracy, row => aim(row.totals), '', 'accuracy']];
     const clanColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.clan, row => link({clan: row.tag}, `[${row.tag}] ${row.name}`), 'l'],
       [TEXT.level, row => n(row.level)], [TEXT.members, row => n(row.members)],
       [TEXT.matches, row => n(row.totals.matches), '', 'matches'], [TEXT.wins, row => n(row.totals.wins), '', 'wins'],

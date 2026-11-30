@@ -530,6 +530,7 @@ fn ranking_name(by: PlayerRanking) -> &'static str {
         PlayerRanking::WinRate => "win_rate",
         PlayerRanking::Kd => "kd",
         PlayerRanking::HeadshotRate => "headshot_rate",
+        PlayerRanking::WallKillRate => "wall_kill_rate",
     }
 }
 
@@ -605,6 +606,7 @@ impl Endpoint {
                     Some("win_rate") => PlayerRanking::WinRate,
                     Some("kd") => PlayerRanking::Kd,
                     Some("headshot_rate") => PlayerRanking::HeadshotRate,
+                    Some("wall_kill_rate") => PlayerRanking::WallKillRate,
                     Some(text) => {
                         PlayerRanking::Totals(totals_key(text).ok_or(Refusal::BadRequest)?)
                     }
@@ -846,6 +848,7 @@ fn answer(
                         "player": named(&top.player),
                         "level": top.level,
                         "rating": top.rating,
+                        "wall_kill_rate": top.wall_kill_rate,
                         "totals": totals(&top.totals),
                     })
                 })

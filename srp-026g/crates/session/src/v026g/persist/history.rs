@@ -1024,6 +1024,8 @@ pub enum PlayerRanking {
     WinRate,
     Kd,
     HeadshotRate,
+    /// Through-wall kills among kills with recorded weapon stats.
+    WallKillRate,
 }
 
 /// A registered clan, as a player's tag links it.
@@ -1099,16 +1101,18 @@ pub struct Favourites {
 }
 
 /// One line of the players' top list.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TopPlayer {
     pub player: Named,
+    /// None if the player has no kills with recorded weapon stats.
+    pub wall_kill_rate: Option<f64>,
     pub level: u8,
     pub rating: u16,
     pub totals: Totals,
 }
 
 /// A page of the players' top list.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TopPage {
     pub players: Vec<TopPlayer>,
     /// Whether the list goes on after them.
@@ -2203,6 +2207,7 @@ impl MatchHistory {
             }
             top.push(TopPlayer {
                 player,
+                wall_kill_rate: row.get(6 + TOTALS_COLUMNS)?,
                 level: level_of(row.get(4)?),
                 rating: row.get(5)?,
                 totals: totals_at(row, 6)?,
@@ -2514,13 +2519,16 @@ fn top_query(by: PlayerRanking, order: Order) -> String {
             "CAST(t.headshots AS REAL) / max(t.kills, 1)".to_owned(),
             "t.account_id",
         ),
+        PlayerRanking::WallKillRate => (averaged, "wall_kill_rate".to_owned(), "t.account_id"),
     };
     format!(
-        "SELECT {NAMED}, a.exp_total, a.rating, {TOTALS}
+        "SELECT {NAMED}, a.exp_total, a.rating, {TOTALS},
+                (SELECT CAST(sum(w.wall_kills) AS REAL) / nullif(sum(w.kills), 0)
+                 FROM g26_player_weapons w WHERE w.account_id = t.account_id) AS wall_kill_rate
          FROM g26_player_totals t JOIN g26_accounts a ON a.account_id = t.account_id
          {CLAN_JOIN}
          {filter}
-         ORDER BY {number} {}, {tie} LIMIT ?1",
+         ORDER BY {number} {} NULLS LAST, {tie} LIMIT ?1",
         order.sql()
     )
 }

@@ -130,11 +130,14 @@ try {
   await settled();
   assert.equal(answered.top.order, 'desc');
   assert.equal(await evaluate("new URLSearchParams(location.search).has('order')"), false);
-  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"), 'Rating,Matches,Wins,Win rate,Kills,K/D,Avg score,HS %,Accuracy');
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"), 'Rating,Matches,Wins,Win rate,Kills,K/D,Avg score,HS %,Through walls %,Accuracy');
+  assert.deepEqual(await cells('.stats-board tbody td:nth-child(11)'), answered.top.players.map(
+    row => row.wall_kill_rate === null ? '—' : `${Math.round(100 * row.wall_kill_rate)}%`));
   const board = await cells('.stats-board thead th');
   assert.ok(!['Level', 'Score', 'Headshots', 'Batteries', 'Artefacts'].some(label => board.includes(label)), board.join());
   for (const [label, by, value] of [['Win rate', 'win_rate', row => row.totals.win_rate], ['K/D', 'kd', row => row.totals.kd],
-    ['HS %', 'headshot_rate', row => row.totals.headshots / Math.max(row.totals.kills, 1)]]) {
+    ['HS %', 'headshot_rate', row => row.totals.headshots / Math.max(row.totals.kills, 1)],
+    ['Through walls %', 'wall_kill_rate', row => row.wall_kill_rate ?? -1]]) {
     await evaluate(`[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === '${label}').click()`);
     await settled();
     assert.equal(answered.top.by, by);

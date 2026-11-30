@@ -803,7 +803,9 @@ fn the_top_lists_leave_out_the_banned() {
     assert_eq!(by_kills["by"], "kills");
     let players = by_kills["players"].as_array().unwrap();
     assert_eq!(players.len(), 2);
-    assert_eq!(keys(&players[0]), ["level", "player", "rating", "totals"]);
+    assert_eq!(keys(&players[0]), ["level", "player", "rating", "totals", "wall_kill_rate"]);
+    assert_eq!(players[0]["wall_kill_rate"], json!(6.0 / 42.0));
+    assert_eq!(players[1]["wall_kill_rate"], Value::Null);
     assert_eq!(players[0]["player"]["name"], "Alice");
     assert_eq!(world.ok("/api/history/top")["by"], "rating");
     assert_eq!(by_kills["order"], "desc");
@@ -831,7 +833,7 @@ fn the_top_lists_leave_out_the_banned() {
     let by_average = world.ok("/api/history/top?by=score_avg");
     assert_eq!(by_average["by"], "score_avg");
     assert!(by_average["players"].as_array().unwrap().is_empty());
-    for key in ["win_rate", "kd", "headshot_rate"] {
+    for key in ["win_rate", "kd", "headshot_rate", "wall_kill_rate"] {
         let by_ratio = world.ok(&format!("/api/history/top?by={key}"));
         assert_eq!(by_ratio["by"], key);
         assert!(by_ratio["players"].as_array().unwrap().is_empty());
