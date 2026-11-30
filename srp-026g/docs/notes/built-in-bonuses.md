@@ -10,7 +10,7 @@ The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once 
   boots; premium copies too). Weapons keep their presets.
 - Each built-in bonus of a kind that rolls (a row of it has a drop weight and changes more than
   wear) is raised to that kind's second-strongest strength (the rows by drop weight, commonest
-  first): e.g. movement +2.4 % (+4 % until 2026-11-29, when the rolls went to +0.6..+3 % and everyone +6 %), energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
+  first): e.g. movement +2 % (rank four of +1/+1/+2/+2/+3 %), energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
   It only raises: a stronger one keeps its value (Pilgrim's regeneration +15 %, Nomad's movement
   +5 % and aiming -10 %).
 - Why: a built-in +1 % lost to any roll's +5 %, and a kind the piece comes with cannot roll, so
@@ -78,17 +78,10 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 - **Movement while aiming.** base_player::movement_speed (0x2DBB50) took, aiming, the lower of
   v x (1 + S4) and v x (1 + S4 + S20): a bonus on 20 never counted (Battle stance's +4 % a rank did
   nothing). Patch 228 keeps the second (`movement.aimed` 0x2DBC42): the boots' roll and Battle stance
-  speed aiming up, a slow on 20 slows as before. **Held off since revision 76** (2026-11-29,
-  `movement_bonuses.rs` `AIMED_BONUS`): in revision 76's first hour live matches split on a moving
-  player's `rest.linear_horizontal_speed`, one game of a match against the others (4 of 25 desync
-  captures, 15 of 683 under revision 75), each time with the player aiming or just stopped from it
-  (`actions_mask` FORWARD|AIM, RIGHT|AIM, then 0). This rule is the only change in revision 76 that
-  writes that speed for every player (Battle stance 2 is every new account's), and nothing of it
-  is in the world. It is LIKELY that the game which differs holds another modifier 20 for that player than
-  the others. Before revision 76 a positive 20 was dropped by the lower-of, so such a difference changed nothing. Not proven: which
-  game's 20 differs and why. The hook stays and leaves XMM0 as the native made it, so the aimed
-  speed is the native's lower of the two again, as through revision 75 (the boots' roll and Battle
-  stance do nothing aimed, as before).
+  speed aiming up, a slow on 20 slows as before. #2958 temporarily disabled this after revision 76.
+  Match 0x22ae4ed7 at 25.400 s reproduced a missed shared Spring refresh with the same skill
+  and boot values on both clients. The player snapshot now carries the shared movement
+  sample used to decide when to refresh those animations. See [the replay comparison](artefact-skills.md#shared-spring-movement-at-25400-ms).
 - **Crouch-walk speed.** No modifier of the game's 68 is per state and none is free, so the
   trousers carry it on srp's own modifier `srp_crouch_speed_modifier` (exe patch 229,
   `srp-modifiers.md`): the kit's value is what its linked items carry, as the game's own lists are.

@@ -144,6 +144,7 @@ fn page_text(lang: Lang) -> Value {
         ("headshotRate", lang.t("HS %")),
         ("avgDistance", lang.t("Avg distance")),
         ("wallKills", lang.t("Through walls")),
+        ("wallKillRate", lang.t("WALLS %")),
         ("ricochetKills", lang.t("Ricochets")),
         ("noWeapons", lang.t("No weapons counted yet.")),
         ("noMatches", lang.t("No public matches yet.")),
@@ -485,7 +486,7 @@ fn totals_key_name(key: TotalsKey) -> &'static str {
 }
 
 /// What a player's weapons sort by, as `by` names it.
-const WEAPON_RANKINGS: [(&str, WeaponRanking); 9] = [
+const WEAPON_RANKINGS: [(&str, WeaponRanking); 10] = [
     ("kills", WeaponRanking::Kills),
     ("kd", WeaponRanking::Kd),
     ("kills_per_minute", WeaponRanking::KillsPerMinute),
@@ -493,6 +494,7 @@ const WEAPON_RANKINGS: [(&str, WeaponRanking); 9] = [
     ("accuracy", WeaponRanking::Accuracy),
     ("kill_distance", WeaponRanking::KillDistance),
     ("wall_kills", WeaponRanking::WallKills),
+    ("wall_kill_rate", WeaponRanking::WallKillRate),
     ("ricochet_kills", WeaponRanking::RicochetKills),
     ("held", WeaponRanking::Held),
 ];
@@ -529,6 +531,7 @@ fn ranking_name(by: PlayerRanking) -> &'static str {
         PlayerRanking::WinRate => "win_rate",
         PlayerRanking::Kd => "kd",
         PlayerRanking::HeadshotRate => "headshot_rate",
+        PlayerRanking::WallKillRate => "wall_kill_rate",
     }
 }
 
@@ -604,6 +607,7 @@ impl Endpoint {
                     Some("win_rate") => PlayerRanking::WinRate,
                     Some("kd") => PlayerRanking::Kd,
                     Some("headshot_rate") => PlayerRanking::HeadshotRate,
+                    Some("wall_kill_rate") => PlayerRanking::WallKillRate,
                     Some(text) => {
                         PlayerRanking::Totals(totals_key(text).ok_or(Refusal::BadRequest)?)
                     }
@@ -845,6 +849,7 @@ fn answer(
                         "player": named(&top.player),
                         "level": top.level,
                         "rating": top.rating,
+                        "wall_kill_rate": top.wall_kill_rate,
                         "totals": totals(&top.totals),
                     })
                 })

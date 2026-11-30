@@ -6,8 +6,10 @@ use super::{
     Context, Lock, Reg, Thread,
     medical::{Player, kit_modifiers, name_equal},
     roster::Roster,
-    types::{GameTime, Place, Tick},
+    types::GameTime,
 };
+use super::carry_runtime::{self, Key};
+use srp_validate::world::SharedSpringMovement;
 use srp_validate::{Places as Reached, world::{ArtefactWear, WearRate}};
 use crate::{
     artefact_skills::{
@@ -643,33 +645,31 @@ fn add_shared_springs(ctx: &mut Context<'_>, modifiers: Option<raw::PlayerParams
 /// time (+324h) and what the shared Springs add to its movement list now. Only for the hook.
 pub struct MovementTick<'c> {
     player: Player<'c>,
-    place: Place,
-    tick: Tick,
-    shared: f32,
+    owner: Key,
+    shared: SharedSpringMovement,
 }
 
 impl<'c> MovementTick<'c> {
-    /// The tick's player, none outside a match (or a player at no place of it).
+    /// Only completed grid ticks select new movement animations. The native
+    /// getters still see any change while rendering a predicted frame.
     pub fn at(ctx: &'c Context<'_>) -> Option<Self> {
-        // SAFETY: base_player::tick's EBX is its live player, its place and time its own.
-        let (at, place, time) = unsafe {
-            let at = raw::site::battery_carrier_tick::player(ctx)?;
-            (at, *at.place(), *at.time())
-        };
-        let place = Place::new(u32::from(place))?;
-        let shared = kit_modifiers(at).and_then(|modifiers| shared_springs(ctx.thread(), modifiers, MOVEMENT_LIST))?;
-        Some(Self { player: Player::new(ctx.thread(), at), place, tick: GameTime(time).tick(), shared })
+        // SAFETY: base_player::tick's EBX is its live player before tick_animations.
+        let at = unsafe { raw::site::battery_carrier_tick::player(ctx) }?;
+        // SAFETY: the player's own current simulation time.
+        let time = GameTime(unsafe { *at.time() });
+        if time.tick().start() != time {
+            return None;
+        }
+        let owner = super::world::Player::of(ctx, Some(at))?.carry_key()?;
+        let sum = shared_springs(ctx.thread(), kit_modifiers(at)?, MOVEMENT_LIST)?;
+        Some(Self { player: Player::new(ctx.thread(), at), owner, shared: SharedSpringMovement::from_value(sum)? })
     }
 
-    pub fn place(&self) -> Place {
-        self.place
+    pub fn owner(&self) -> Key {
+        self.owner
     }
 
-    pub fn tick(&self) -> Tick {
-        self.tick
-    }
-
-    pub fn shared(&self) -> f32 {
+    pub fn shared(&self) -> SharedSpringMovement {
         self.shared
     }
 
@@ -679,6 +679,31 @@ impl<'c> MovementTick<'c> {
     pub fn reselect(self) {
         self.player.refresh();
     }
+}
+
+pub fn loading_world(ctx: &Context<'_>) -> Option<u32> {
+    // SAFETY: the first argument at core deserialize entry is its live world core.
+    unsafe { Some(raw::site::sync_world_load::frame(ctx)?.core()?.address()) }
+}
+
+/// Identity of the player whose state ends at this hook.
+pub fn saving_player(ctx: &Context<'_>) -> Option<Key> {
+    // SAFETY: EBX is base_player::serialize's live player.
+    super::world::Player::of(ctx, unsafe { raw::site::carry_save::player(ctx) })?.carry_key()
+}
+
+pub fn write_movement(ctx: &Context<'_>, value: SharedSpringMovement) {
+    // SAFETY: EDI is base_player::serialize's live writer.
+    if let Some(writer) = unsafe { raw::site::carry_save::writer(ctx) } {
+        carry_runtime::write_bytes(writer, &value.encode());
+    }
+}
+
+pub fn loaded_movement(ctx: &Context<'_>) -> Option<(Key, Option<SharedSpringMovement>)> {
+    // SAFETY: EBX is base_player::deserialize's live player and ESI its bounded reader.
+    let (at, reader) = unsafe { (raw::site::carry_load::player(ctx), raw::site::carry_load::reader(ctx)?) };
+    let value = carry_runtime::read_bytes(reader).and_then(SharedSpringMovement::decode);
+    Some((super::world::Player::of(ctx, at)?.carry_key()?, value))
 }
 
 /// apply_modifier (0x2D5AE6): EAX the kit's modifiers, ESI the index.

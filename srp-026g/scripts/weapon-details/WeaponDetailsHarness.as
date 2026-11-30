@@ -858,6 +858,27 @@ package {
    profile.setKitModifiers(kitFloats({}));shows(oxygenTank([]),oxygenTank([]));
    require(defaultLines(cards[0])[0]=="","no skills: no tank lines");
   }
+  private function equipmentBonusChecks():void {
+   var Data:Class=domain.getDefinition("survarium.data.ItemData") as Class;
+   var Factory:* = domain.getDefinition("survarium.item.ItemFactory");
+   var booster:Object=new Data();
+   booster.name="Artifact-master";booster.descriptor=344;booster.category=10;booster.superCategory=Factory.getCategory(10);
+   booster.quickSlotItemSize=2;booster.properties=[];
+   booster.modifiers=[{isDefault:true,icon:28,props:[{prop_id:178,prop_value:"-0.50"}]},
+                     {isDefault:true,icon:13,props:[{prop_id:108,prop_value:"-0.25"}]}];
+   booster.modifiersDefault=booster.modifiers;
+   var factory:Object=new Factory();
+   factory.fillModifiersDescription(booster);
+   shows(booster,medicine("medkit"));
+   require(defaultLines(cards[0])[0]=="Collection time: -25%|Artifact wear per activation: -50%","both Artifact-master bonuses");
+   var icons:Object=domain.getDefinition("survarium.data.IconContainer").getInstance("modifiers");
+   var holder:Sprite=cards[0].defaultModifiersList.container.getChildAt(1).iconContainer;
+   var wear:BitmapData=Object(holder.getChildAt(holder.numChildren-1)).bitmap.bitmapData;
+   require(wear===icons.iconData(28) && !wear.getColorBoundsRect(0xFF000000,0,false).isEmpty(),"wear icon on the booster card");
+   var rolls:Object=domain.getDefinition("survarium.item.ModificationRolls");
+   var option:Object=rolls.withRange({}, {props:[{prop_id:105,prop_value:"0.02"}]});
+   require(option.name.replace(/<[^>]+>/g,"")=="Movement speed: +1%  +1%  [+2%]  +2%  +3%","movement reroll strengths: "+option.name);
+  }
   private var heavy:Object;
   private function bearArmsChecks():void {
    // The kit's armour (altChecks') has no Bear Arms: float 62 alone says it.
@@ -928,6 +949,8 @@ package {
     list.push({prop_id:105,prop_name:"Movement speed",direction:1,comparable:false,modifier_type:1});
     // An oxygen tank's lines (tankChecks): its oxygen, and the bonuses the tank skills add.
     for each(spec in [[11,"Oxygen capacity",0],[117,"Pocket capacity",0],[9,"Artifact container",0],[116,"Energy costs",1],[101,"Dispersion off the hip",1],[125,"Sight sway",1]])list.push({prop_id:spec[0],prop_name:spec[1],comparable:false,modifier_type:spec[2]});
+    for each(spec in [[108,"Collection time"],[178,"Artifact wear per activation"]])
+     list.push({prop_id:spec[0],prop_name:spec[1],direction:0,comparable:false,modifier_type:1});
     props.setPropertiesDictionary(list);domain.getDefinition("survarium.controls.ItemCompare").setPropsDescriptor(props);
     var Container:Class=domain.getDefinition("survarium.data.IconContainer") as Class;
     var Atlas:Class=domain.getDefinition("LobbyMenu_ModifierIcons") as Class;
@@ -1154,6 +1177,7 @@ package {
      medicineChecks();
      isolationChecks();
      tankChecks();
+     equipmentBonusChecks();
      bearArmsChecks();
     }
     if(frame==140){Scene.isAlt=true;}
