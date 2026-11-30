@@ -970,6 +970,7 @@ package
             }
          }
          this.minimap.visible = this.minimap.hasMap && this._minimapPosition != MinimapPosition.HIDDEN;
+         this.minimap.held = this._minimapPosition == MinimapPosition.HIDDEN;
          this.tabMinimap.visible = this.tabMinimap.hasMap;
       }
 

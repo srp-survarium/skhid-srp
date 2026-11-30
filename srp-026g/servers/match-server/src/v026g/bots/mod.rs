@@ -1506,7 +1506,7 @@ impl Bots {
             .collect();
         self.teams[team].knowledge.searching = searching;
         let state = &self.teams[team];
-        let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
+        let mut asking = Vec::new();
         for bot in self
             .bots
             .iter()
@@ -1548,18 +1548,19 @@ impl Bots {
             };
             let mut candidates = Vec::new();
             plays::candidates(&cx, &mut candidates);
-            asked.push((bot.place, candidates, bot.assignment.clone()));
+            asking.push(Asking {
+                place: bot.place,
+                candidates,
+                current: bot.assignment.as_ref(),
+            });
         }
-        let asking = asked
-            .iter()
-            .map(|(place, candidates, current)| Asking {
-                place: *place,
-                candidates: candidates.clone(),
-                current: current.as_ref(),
-            })
-            .collect();
-        let gap = state.signals.score_gap;
-        for (place, assignment, changed) in team::assign_at(asking, now, gap) {
+        for team::Decision {
+            place,
+            assignment,
+            changed,
+            ranked,
+        } in team::assign_at(asking, now, state.signals.score_gap)
+        {
             let Some(me) = view.place(place) else {
                 continue;
             };
@@ -1618,15 +1619,8 @@ impl Bots {
                 ),
             );
             if self.trace.enabled() {
-                let mut top = asked
+                let top: Vec<serde_json::Value> = ranked
                     .iter()
-                    .find(|(p, _, _)| *p == place)
-                    .map(|(_, c, _)| c.clone())
-                    .unwrap_or_default();
-                let bands = team::Bands::used();
-                top.sort_by(|a, b| bands.better(a, b, gap < 0.0));
-                let top: Vec<serde_json::Value> = top
-                    .into_iter()
                     .take(5)
                     .map(|c| {
                         serde_json::json!({

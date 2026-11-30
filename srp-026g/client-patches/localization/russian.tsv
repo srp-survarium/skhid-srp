@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Купите сейчас со скидкой!
 st_buy_profile_confirmation_text	Создать нового персонажа?
 st_buy_profile_price_text	Стоимость создания:
 st_buy_treasure_maps	Купить карту
+st_camo_atlas_ahegao_brushstrokes	Мазки ахэгао
 st_camo_atlas_all_terrain	Любая местность
 st_camo_atlas_amber_circuit	Янтарная схема
 st_camo_atlas_amethyst_wash	Аметистовая заливка
@@ -4025,6 +4026,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Описание пока недост�
 st_srp_equipment069_snow_20_torso_7_name	Бронежилет "Снег-20"
 st_srp_face	Лицо
 st_srp_face_card	Лицо %1$s
+st_srp_grenade_throw_time	Время броска гранаты
 st_srp_grip_slot	Рукоятка
 st_srp_hide_quests_option	Скрыть задания
 st_srp_hide_scores_option	Скрыть очки игроков

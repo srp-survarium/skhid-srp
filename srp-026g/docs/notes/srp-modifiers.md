@@ -20,6 +20,12 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | `MeleeKnockback` | `srp_melee_knockback_modifier` | the Force Protein's 1330 | patch 76 (visual): a gun-stock kill's ragdoll pushed 1 + it times |
 | `BlastDamage` | `srp_blast_damage_modifier` | body armour's roll 1400-1404 | patch 229's own `medical.hit` (order 3, after Blast Drill): an explosive hit's damage x max(0, 1 + it) |
 | `QuietSteps` | `srp_quiet_steps_modifier` | boots' roll 1410-1414 | patch 259 (sound): the wearer's step sounds heard 1 - it as far |
+| `GrenadeThrowTime` | `srp_grenade_throw_time_modifier` | gloves' roll 1420-1424 | grenade pin pull and release take 2/4/6/8/10% less time |
+
+The grenade state builds the current substate's hands clip at 0x33A6C3. For the pin pull and throw,
+`grenade.throw_scale` sets its playback rate to the reciprocal of the rolled duration factor.
+The held idle (parent +134h) keeps its original rate. The throw substate receives the chosen clip's
+end at 0x310680 and calls the release at 0x33A770. The fuse uses its own timer.
 
 A new kind is a variant and its name; its content a modification row with its path and the key at 0
 in the configs that can carry it.

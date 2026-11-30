@@ -54,3 +54,7 @@ handler = "on_kit_copied"
 site = "medical.hit"
 handler = "on_hit"
 order = 3
+
+[[hook]]
+site = "grenade.throw_scale"
+handler = "on_grenade_throw"

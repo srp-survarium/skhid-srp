@@ -3085,6 +3085,10 @@ va	name	location	role	basis
 0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	ECX	pistol fire state	inferred
 0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	stack+4	first output flag pointer	inferred
 0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	stack+8	second output flag pointer	inferred
+0x00310350	survarium::grenade_substate_hands_lexeme	EAX	active grenade substate (0x33A6B8)	observed
+0x00310350	survarium::grenade_substate_hands_lexeme	ESI	output lexeme (0x310394 and 0x31039B)	observed
+0x00310350	survarium::grenade_substate_hands_lexeme	stack+4	animation buffer passed to get_user_hands_lexeme_impl	observed
+0x00310350	survarium::grenade_substate_hands_lexeme	stack+8	selects the second pair of clip handles when equal to 1 (0x310354)	observed
 0x003108d0	survarium::weapon_core_melee_state::initialize	ECX	melee state	inferred
 0x00310900	survarium::weapon_core_melee_state::finalize	ECX	melee state	inferred
 0x00310980	survarium::weapon_core_melee_state::serialize	ECX	melee state	inferred
@@ -3261,6 +3265,14 @@ va	name	location	role	basis
 0x00321b90	survarium::bullet_manager::serialize	stack+4	writer	inferred
 0x00321c50	survarium::bullet_manager::deserialize	EAX	bullet manager	inferred
 0x00321c50	survarium::bullet_manager::deserialize	stack+4	reader	inferred
+0x00322920	survarium::bullet_manager::destroy_all_bullets	EDI	the bullet manager: remove each pointer from the front of [+8h,+0Ch), detach its tracer through +90h, and return the bullet to the pool at +80h (0x322937..0x3229E0)	observed
+0x00322ee0	survarium::bullet_manager::compact_and_free_stopped_bullets	EAX	first destination pointer slot, returned unchanged for an empty range	observed
+0x00322ee0	survarium::bullet_manager::compact_and_free_stopped_bullets	ECX	first input pointer slot after the bullet already freed (0x321F77)	observed
+0x00322ee0	survarium::bullet_manager::compact_and_free_stopped_bullets	entry ESP+4	one past the last input slot, captured before freeing began (0x321F5B, 0x321F76)	observed
+0x00322ee0	survarium::bullet_manager::compact_and_free_stopped_bullets	entry ESP+8	bullet manager passed to free_bullet at 0x322F26 for each further stopped bullet, in input order	observed
+0x00322f50	survarium::bullet_manager::find_and_free_first_stopped_bullet	EAX	first input pointer slot (0x321F62, 0x322F55)	observed
+0x00322f50	survarium::bullet_manager::find_and_free_first_stopped_bullet	EDI	one past the last input slot (0x321F5B, 0x322F57)	observed
+0x00322f50	survarium::bullet_manager::find_and_free_first_stopped_bullet	entry ESP+4	bullet manager passed to free_bullet at 0x323088 with its stack argument 1	observed
 0x003237e0	survarium::kd_stats_rule::on_event	ECX	KD rule	observed
 0x003237e0	survarium::kd_stats_rule::on_event	stack+4	event numeric ID; 1 increments victim deaths and enemy killer kills (0x3237E0..0x323861)	observed
 0x003237e0	survarium::kd_stats_rule::on_event	stack+8	death event payload: byte 0 killer place (FF none), byte 1 victim place; equal places are suicide	observed
@@ -3338,18 +3350,18 @@ va	name	location	role	basis
 0x0032b9f0	survarium::hit_info::hit_info	EDI	position vector pointer	inferred
 0x0032bec0		ESI		auto
 0x0032bec0		entry ESP+4		auto
-0x0032c950	survarium::bullet::compute_parabolic_velocity	EAX	output_velocity	inferred
-0x0032c950	survarium::bullet::compute_parabolic_velocity	EDX	acceleration_vector	inferred
-0x0032c950	survarium::bullet::compute_parabolic_velocity	stack+4	bullet	inferred
-0x0032c950	survarium::bullet::compute_parabolic_velocity	stack+8	time_seconds	inferred
+0x0032c950	survarium::bullet::compute_parabolic_velocity	EAX	output_velocity	observed
+0x0032c950	survarium::bullet::compute_parabolic_velocity	EDX	acceleration_vector	observed
+0x0032c950	survarium::bullet::compute_parabolic_velocity	stack+4	bullet	observed
+0x0032c950	survarium::bullet::compute_parabolic_velocity	stack+8	time_seconds	observed
 0x0032ca60	survarium::bullet::compute_trajectory_velocity	EAX	bullet	inferred
 0x0032ca60	survarium::bullet::compute_trajectory_velocity	ESI	output_velocity	inferred
 0x0032ca60	survarium::bullet::compute_trajectory_velocity	EDX	acceleration_vector	inferred
 0x0032ca60	survarium::bullet::compute_trajectory_velocity	stack+4	time_seconds	inferred
-0x0032cb10	survarium::bullet::compute_parabolic_position	EAX	output_position	inferred
-0x0032cb10	survarium::bullet::compute_parabolic_position	EDX	acceleration_vector	inferred
-0x0032cb10	survarium::bullet::compute_parabolic_position	stack+4	bullet	inferred
-0x0032cb10	survarium::bullet::compute_parabolic_position	stack+8	time_seconds	inferred
+0x0032cb10	survarium::bullet::compute_parabolic_position	EAX	output_position	observed
+0x0032cb10	survarium::bullet::compute_parabolic_position	EDX	acceleration_vector	observed
+0x0032cb10	survarium::bullet::compute_parabolic_position	stack+4	bullet	observed
+0x0032cb10	survarium::bullet::compute_parabolic_position	stack+8	time_seconds	observed
 0x0032ccc0	survarium::bullet::compute_trajectory_position	EDI	bullet	inferred
 0x0032ccc0	survarium::bullet::compute_trajectory_position	ESI	output_position	inferred
 0x0032ccc0	survarium::bullet::compute_trajectory_position	EDX	acceleration_vector	inferred
@@ -7001,6 +7013,27 @@ va	name	location	role	basis
 0x0005c280	vostok::sound::sound_scene::notify_listener2	at 0x5C4CA	XMM0 a propagator's listener distance, max(1, |proxy position (get_position 0x5C1F0) - listener (+120h)|) (sqrt 0x38960 at 0x5C480, the max 0x1E770 at 0x5C4AD), stored at the propagator's +38h for every propagator of the proxy: the one distance the gain, the HDR loudness and calculate_3d_pan read	observed
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5C9F2	a propagator's gain (+4Ch, clamped to 0..1 at 0x5CA37): its emitter options' (propagator +0Ch, vtable +8) spl curve (+128h) evaluated at the distance (+38h) by curve_line_points<float,0>::evaluate, when the options' +12h is set; else 2 / distance past 2 m, 1 within (0x5C9F9)	observed
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5C87F	a propagator's HDR loudness (+44h, +40h): the emitter options' curve +108h evaluated at the distance (+38h) when +12h is set, else 20 log10(1 / distance) (0x5C897) plus the options' +4h; less 3 (0x5C8B2)	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	EDI	quantized BVH, min at +10h, max at +20h, scale at +30h and node array at +94h	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+4	node callback, virtual +4 processes part id and triangle index at 0xC377A	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+8	ray from, read at 0xC301B and 0xC3676	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+12	ray to, read at 0xC2FFF	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+16	cast AABB min, included in the quantized query and subtracted from the unquantized node max	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+20	cast AABB max, included in the quantized query and subtracted from the unquantized node min	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+24	end node index, compared against the traversal index at 0xC37B2	observed
+0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	EAX, EDX	position in milliseconds (GFx value type 4) and UI receiver; [[ui+14h]+108h]+4 receives root.set_position at 0x23A691	observed
+0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	AL, EDX	playing flag (GFx value type 2) and UI receiver; [[ui+14h]+108h]+4 receives root.set_play_state at 0x23A6F1	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	EAX	the ray end in the compound's local frame (rayTestSingle at 0xA0DA2), the direction uses end minus start (0xA54BD..0xA54D5)	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+4	compound DBVT root, null for an empty tree	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+8	the ray start in the compound's local frame	observed
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+12	RayTester passed to the leaf callback at 0xA58B8..0xA58BB	observed
+0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	ESI	the RayTester (the compound walk's third argument, 0xA58B8)	observed
+0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	EDX	a passing leaf's payload, node+24h at 0xA58B5	observed
+0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	ECX	queue implementation; +14h is the scaleform_game_engine interface	observed
+0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	entry ESP+4	Scaleform::Render::ThreadCommand pointer forwarded unchanged to the engine	observed
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+4	source function_buffer	observed
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+8	destination function_buffer	observed
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+12	manager operation; clone 0, move 1, destroy 2, type queries 3 and 4	observed
+0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	entry ESP+4	function_buffer: member function, engine world this, ThreadCommand pointer	observed
 0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded	ECX	cook object (saved at 0x2CEFF6)	observed
 0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded	entry ESP+4	queries_result, status at +0x40	observed
 0x002cfc00	survarium::create_requests_for_animations	EAX	animation count	observed

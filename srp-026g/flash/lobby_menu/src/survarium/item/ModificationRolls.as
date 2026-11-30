@@ -49,7 +49,8 @@ package survarium.item
          181:[1380,1], // crouch-walk speed (trousers)
          182:[1390,1], // backpedal speed (trousers)
          183:[1400,1], // explosion damage (body armour)
-         184:[1410,1] // quiet steps (boots)
+         184:[1410,1], // quiet steps (boots)
+         185:[1420,1] // grenade throw time (gloves)
       };
 
       // The values a property rolls, weakest first (ROLLS); null for a property that does not roll.

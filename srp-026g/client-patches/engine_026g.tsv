@@ -187,6 +187,8 @@ engine_leave_critical_section	0x8700cc	-	void engine_leave_critical_section(stru
 engine_di_capture_remove	0x5726f0	ECX:context ESP+4:queue	void engine_di_capture_remove(struct drawable_image_context *context, struct di_command_queue *queue)	thiscall	
 engine_di_queue_next_capture	0x5ee080	ECX:queue ESP+4:notify	void engine_di_queue_next_capture(struct di_command_queue *queue, struct render_notify *notify)	thiscall	
 engine_di_queue_release	0x505cb0	ECX:queue	void engine_di_queue_release(struct di_command_queue *queue)	thiscall	
+engine_thread_command_add_ref	0x505ca0	ECX:object	void engine_thread_command_add_ref(struct thread_command *object)	thiscall
+engine_thread_command_release	0x505cb0	ECX:object	void engine_thread_command_release(struct thread_command *object)	thiscall
 engine_remove_affect	0x32A6A0	ESP+4:pool ESP+8:time ESP+12:affect	void engine_remove_affect(struct medical_pool *pool, unsigned int time, unsigned int affect)	thunk
 engine_effect_resource_emit	0x329050	ESI:resource EDI:out	struct game_effect_slot *engine_effect_resource_emit(struct medical_effect_resource *resource, struct game_effect_slot *out)	thunk
 engine_xaudio2_create	0x05a640	ESP+4:engine ESP+8:flags	unsigned int engine_xaudio2_create(void **engine, unsigned int flags)	cdecl	

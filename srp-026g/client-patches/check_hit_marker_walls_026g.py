@@ -376,6 +376,44 @@ def main():
     walks("a world load before 1300: a kill of 14 at 1300, then place 5's", hit + [(K, 14, 2, 1300), (K, 11, 5, 1310)],
           [], [])
 
+    # The 128 distinct wall crossings fill the ring. A second crossing of
+    # the oldest bullet must neither evict a note nor refresh its position.
+    history = Game(built)
+    bullets = [history.bullet() for _ in range(129)]
+    for bullet in bullets[:128]:
+        history.pierce(bullet, CONCRETE)
+    history.pierce(bullets[0], CONCRETE)
+    history.hit(2, bullets[0], 50, 0.1)
+    check(history.draw(2)[0] == [], "128 wall notes include the oldest after a duplicate")
+    history.pierce(bullets[-1], CONCRETE)
+    history.hit(2, bullets[0], 100, 0.2)
+    check(history.draw(2)[0] == [0.2], "the next new wall note evicts the oldest")
+    history.hit(2, bullets[1], 150, 0.3)
+    check(history.draw(2)[0] == [], "the second oldest wall note survived")
+    history.hit(2, bullets[-1], 200, 0.4)
+    check(history.draw(2)[0] == [], "the newest wall note survived")
+
+    history.hit(2, bullets[0], 250, 0.5)  # clear hit pending when player::tick resets its collector
+    history.emu.mem_write(PLAYERS[2] + COLLECTOR, struct.pack("<BxxxIf", 0xFF, 0, 0.0))
+    check(history.draw(2)[0] == [], "the drawn collector reset consumes its pending clear mark")
+    history.hit(2, bullets[-1], 300, 0.6)
+    check(history.draw(2)[0] == [], "a walled hit after the collector reset stays quiet")
+
+    hits = Game(built)
+    clear_round, wall_round = hits.bullet(), hits.bullet()
+    hits.pierce(wall_round, CONCRETE)
+    hits.hit(2, clear_round, 1, 0.25)
+    check(hits.draw(2)[0] == [0.25], "the clear hit at the start of the made history draws")
+    for time in range(2, 129):
+        hits.hit(2, wall_round, time, 0.5)
+    hits.hit(2, clear_round, 1, 0.25)
+    hits.hit(2, wall_round, 128, 0.5)
+    check(hits.draw(2)[0] == [], "replaying hits at both ends of a full history keeps the walled mark")
+    hits.hit(2, wall_round, 129, 0.55)
+    hits.hit(2, clear_round, 1, 0.25)
+    hits.hit(2, wall_round, 130, 0.75)
+    check(hits.draw(2)[0] == [0.75], "the evicted clear hit can leave a new pending mark")
+
     if failed:
         sys.exit(f"{failed} check(s) failed")
     print("all checks passed")

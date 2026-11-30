@@ -5,6 +5,7 @@
 use super::{
     Context, Lock, Reg, Thread,
     medical::{Player, kit_modifiers, name_equal},
+    roster::Roster,
     types::GameTime,
 };
 use super::carry_runtime::{self, Key};
@@ -266,56 +267,6 @@ pub fn spring_reload(ctx: &Context<'_>) {
         let (passive, active) = skills(holder.player()).spring_reload();
         *spring.passive_reload() = passive;
         *spring.active_reload() = active;
-    }
-}
-
-/// The places a world has at most (core_active_player refuses past its places' vector).
-const PLACES: u8 = 20;
-
-/// A world's places as core_active_player (0x2D0AB0) reads them: the places' vector and the bit of
-/// each place in the world.
-#[derive(Clone, Copy)]
-struct Places {
-    first: raw::CorePlace,
-    count: usize,
-    active: u32,
-}
-
-/// A world's active roster: the players core_active_player gives, read where they lie and
-/// borrowed for the hook. The aura is read at every modifier getter's call, so it takes no
-/// reference (core_active_player adds one, and its release is an atomic each): the hook runs no
-/// game code, so no player it reads is released while it runs.
-#[derive(Clone, Copy)]
-struct Roster<'t> {
-    thread: &'t Thread,
-    /// None without a world core (a lobby's player).
-    places: Option<Places>,
-}
-
-impl<'t> Roster<'t> {
-    fn of(thread: &'t Thread, core: Option<raw::CoreWorld>) -> Self {
-        // SAFETY: a live world core's places vector and the bits of its places in the world.
-        let places = core.and_then(|core| unsafe {
-            let (first, end) = (core.places()?, core.places_end()?);
-            Some(Places { first, count: end.index_from(first)?, active: *core.active_places() })
-        });
-        Self { thread, places }
-    }
-
-    /// Its players in place order, each as core_active_player gives the place's (places 0..20 as
-    /// the roster asked them one by one): none past the places' vector, for a place not in the
-    /// world (its bit clear: a departed one), or without a player of its kit.
-    fn iter(self) -> impl Iterator<Item = Player<'t>> {
-        let (first, count, active) = self.places.map_or((None, 0, 0), |places| (Some(places.first), places.count, places.active));
-        (0..count.min(usize::from(PLACES))).filter(move |&place| active & (1 << place) != 0).filter_map(move |place| {
-            // SAFETY: a place below the vector's end: its kit and that kit's player, the array
-            // core_active_player indexes by it.
-            let at = unsafe {
-                let entry = first?.at(place);
-                entry.kits().at(usize::from(*entry.kit())).player()?
-            };
-            Some(Player::new(self.thread, at))
-        })
     }
 }
 

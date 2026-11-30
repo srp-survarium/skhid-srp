@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Compre agora com desconto!
 st_buy_profile_confirmation_text	Criar personagem novo?
 st_buy_profile_price_text	Perfil disponível por:
 st_buy_treasure_maps	Comprar mapa
+st_camo_atlas_ahegao_brushstrokes	Pinceladas ahegao
 st_camo_atlas_all_terrain	Todo terreno
 st_camo_atlas_amber_circuit	Circuito âmbar
 st_camo_atlas_amethyst_wash	Aguada ametista
@@ -4025,6 +4026,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Descrição ainda não disponível.
 st_srp_equipment069_snow_20_torso_7_name	Colete "Neve-20"
 st_srp_face	Rosto
 st_srp_face_card	Rosto %1$s
+st_srp_grenade_throw_time	Tempo de arremesso da granada
 st_srp_grip_slot	Empunhadura
 st_srp_hide_quests_option	Ocultar missões
 st_srp_hide_scores_option	Ocultar pontuações

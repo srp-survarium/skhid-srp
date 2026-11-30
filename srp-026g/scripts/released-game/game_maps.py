@@ -111,10 +111,25 @@ def _number(text):
     return int(v) if v == int(v) else v
 
 
+def minimap_classes(source):
+    """Project name to bitmap class in the ActionScript exported from the released HUD."""
+    classes = re.search(r"\bMAP_CLASSES:Object = \{(.*?)\};", source, re.S)
+    if classes:
+        return dict(re.findall(r'"(\w+)":(\w+)', classes.group(1)))
+
+    # Through revision 76, the HUD held bitmap instances or references to instance fields.
+    block = re.search(r"_levels(?::Object)? = \{(.*?)\};", source, re.S)
+    if not block:
+        die("hud.swf: Minimap has no bitmap table")
+    fields = dict(re.findall(r"private var (\w+):BitmapData = new (\w+)\(\);", source))
+    return {key: cls or fields[field] for key, cls, field in
+            re.findall(r'"(\w+)":(?:new (\w+)\(\)|this\.(\w+))', block.group(1))}
+
+
 def hud_minimaps(ffdec, raw, work):
     """{project_name: (frame {size, posX, posY}, bitmap png path)} from
     hud.swf's class survarium.controls.Minimap: `_minimapProps` (the frame:
-    2*size metres around posX, posY) and `_levels` (the bitmap), both keyed by
+    2*size metres around posX, posY) and its bitmap table, both keyed by
     the project_name the engine passes. Exported with FFDec into `work`."""
     swf = Path(raw) / "flash_movies__hud.swf"
     work = Path(work)
@@ -130,16 +145,9 @@ def hud_minimaps(ffdec, raw, work):
                                   + r",\s*\"posY\":" + num, source)}
     for alias, of in re.findall(r"_minimapProps\.(\w+) = this\._minimapProps\.(\w+);", source):
         props[alias] = props[of]
-    fields = dict(re.findall(r"private var (\w+):BitmapData = new (\w+)\(\);", source))
-    levels = {}
-    block = re.search(r"_levels(?::Object)? = \{(.*?)\};", source, re.S)
-    if not block:
-        die("hud.swf: Minimap has no _levels table")
-    for key, cls, field in re.findall(r"\"(\w+)\":(?:new (\w+)\(\)|this\.(\w+))", block.group(1)):
-        levels[key] = cls or fields[field]
     images = os.listdir(work / "image")
     out = {}
-    for key, cls in levels.items():
+    for key, cls in minimap_classes(source).items():
         found = [n for n in images if re.fullmatch(rf"\d+_{re.escape(cls)}(_.*)?\.png", n)]
         if len(found) != 1 or key not in props:
             continue

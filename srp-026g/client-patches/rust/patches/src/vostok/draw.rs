@@ -36,12 +36,21 @@ pub fn post_bones(player: &Player<'_>, bones: &[[f32; 16]]) -> bool {
 /// A command owning copies of all 69 animation matrices and the separate
 /// render bone. update_skeleton copies both arrays before returning.
 pub fn post_headwear(player: &Player<'_>, bones: &[[f32; 16]], extra: Option<[f32; 16]>) -> bool {
-    if bones.len() != super::headwear::BONE || super::headwear::of_player(player).is_none() {
+    bones.len() == super::headwear::BONE
+        && post_with_headwear(player, |animation| animation.copy_from_slice(bones), || extra)
+}
+
+fn post_with_headwear(
+    player: &Player<'_>,
+    copy_animation: impl FnOnce(&mut [[f32; 16]]),
+    extra: impl FnOnce() -> Option<[f32; 16]>,
+) -> bool {
+    if super::headwear::of_player(player).is_none() {
         return false;
     }
     let mut extended = [[0.0; 16]; super::headwear::COUNT];
-    extended[..bones.len()].copy_from_slice(bones);
-    extended[super::headwear::BONE] = extra.unwrap_or(bones[super::headwear::HEAD]);
+    copy_animation(&mut extended[..super::headwear::BONE]);
+    extended[super::headwear::BONE] = extra().unwrap_or(extended[super::headwear::HEAD]);
     post_bones(player, &extended)
 }
 
@@ -153,16 +162,20 @@ impl<'t> DrawnBones<'t> {
         }
     }
 
-    pub fn post_headwear(&self, extra: Option<[f32; 16]>) -> bool {
+    pub fn post_headwear(&self, extra: impl FnOnce() -> Option<[f32; 16]>) -> bool {
         if self.count as usize != super::headwear::BONE {
             return false;
         }
-        let mut matrices = [[0.0; 16]; super::headwear::BONE];
-        for (i, matrix) in matrices.iter_mut().enumerate() {
-            let Some(value) = self.get(i as u32) else { return false };
-            *matrix = value;
-        }
-        post_headwear(&self.player, &matrices, extra)
+        post_with_headwear(&self.player, |animation| {
+            // SAFETY: the frame owns count initialized matrices for this draw;
+            // the equally long destination is a separate stack array. Copy as
+            // bytes to allow the same unaligned input as DrawnBones::get.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    self.bones.cast::<u8>(), animation.as_mut_ptr().cast::<u8>(), core::mem::size_of_val(animation),
+                );
+            }
+        }, extra)
     }
 }
 

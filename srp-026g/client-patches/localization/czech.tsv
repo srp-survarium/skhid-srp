@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Kup teď se slevou!
 st_buy_profile_confirmation_text	Vytvořit novou postavu? 
 st_buy_profile_price_text	Profil je dostupný za: 
 st_buy_treasure_maps	Koupit mapu
+st_camo_atlas_ahegao_brushstrokes	Tahy štětcem ahegao
 st_camo_atlas_all_terrain	Každý terén
 st_camo_atlas_amber_circuit	Jantarový obvod
 st_camo_atlas_amethyst_wash	Ametystová lavírka
@@ -4025,6 +4026,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Popis zatím není k dispozici.
 st_srp_equipment069_snow_20_torso_7_name	Neprůstřelná vesta „Sníh-20“
 st_srp_face	Obličej
 st_srp_face_card	Obličej %1$s
+st_srp_grenade_throw_time	Doba hodu granátem
 st_srp_grip_slot	Rukojeť
 st_srp_hide_quests_option	Skrýt úkoly
 st_srp_hide_scores_option	Skrýt skóre hráčů

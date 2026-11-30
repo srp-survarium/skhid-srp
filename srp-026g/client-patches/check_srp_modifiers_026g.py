@@ -29,7 +29,7 @@ import struct
 import subprocess
 import sys
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_ESP
 
 import check_movement_bonuses_026g as movement
 import patch_026g as base
@@ -246,12 +246,51 @@ class Model:
         return sum(c for c, _ in linked), sum(m for _, m in linked)
 
 
+def check_grenade_times(life, patched):
+    """From the parent expression entry to the clip argument and from its end event to release."""
+    parent, weapon, event = DATA + 0x70000, DATA + 0x71000, DATA + 0x72000
+    pull, hold, throw = DATA + 0x73000, DATA + 0x74000, DATA + 0x75000
+    life.word(weapon + 8, PLAYER)
+    for i, (state, methods) in enumerate(((pull, 0xA052C4), (hold, 0xA05340), (throw, 0xA053BC))):
+        life.word(parent + 0x130 + 4*i, state)
+        life.word(state, methods)
+        life.word(state + 0x120, weapon)
+        life.word(state + 0x130, state + 0x140)
+        life.word(state + 0x138, parent)
+        for variant in (0, 1):
+            life.word(state + 0x140 + 8*variant, 0x100 + 2*i + variant)
+
+    for percent in (0, 2, 4, 6, 8, 10):
+        life.item(5, "armour", {"srp_grenade_throw_time_modifier": -percent/100})
+        life.linked(5)
+        for state in (pull, hold, throw):
+            life.word(parent + 0x150, state)
+            for variant in (0, 1):
+                life.call(0x33A6A0, (0, 0, variant, 0, 0), {UC_X86_REG_ECX: parent}, 0x310396)
+                sp = life.emu.reg_read(UC_X86_REG_ESP)
+                clip, _, scale = struct.unpack("<IIf", life.emu.mem_read(sp + 4, 12))
+                assert clip == state + 0x140 + 8*variant
+                duration = 1/scale
+                expected = 1 - percent/100 if patched and state != hold else 1
+                assert abs(duration - expected) < 1e-6, (patched, percent, state, variant, duration)
+                if state == throw:
+                    life.word(event, PLAYER)
+                    life.word(event + 4, struct.unpack("<I", life.emu.mem_read(clip, 4))[0])
+                    life.call(0x310680, (event,), {UC_X86_REG_ECX: throw}, 0x33A770)
+                    assert life.emu.reg_read(UC_X86_REG_ESI) == parent
+        life.unmade(5)
+    print("  ok  grenade pull, held idle and release in both clip variants, baseline and all five glove ranks"
+          + (" (patched)" if patched else " (original)"))
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     stock, build, model = Life(original), Life(bytes(built)), Model()
     failed = 0
+    check_grenade_times(stock, False)
+    check_grenade_times(build, True)
 
     for kind, sites in census(original, sys.argv[1]).items():
         listed = set(CENSUS[kind])

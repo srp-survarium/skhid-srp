@@ -46,6 +46,8 @@ pub mod sneak;
 pub mod station;
 pub mod trade;
 
+use std::borrow::Cow;
+
 use mapdata::Vec3;
 use serde::{Deserialize, Serialize};
 
@@ -429,12 +431,12 @@ pub struct Ctx<'a> {
 
 impl Ctx<'_> {
     /// The play's tuning.
-    pub fn play(&self, kind: PlayKind) -> PlayTuning {
+    pub fn play(&self, kind: PlayKind) -> Cow<'_, PlayTuning> {
         self.tuning
             .plays
             .get(&kind)
-            .cloned()
-            .unwrap_or_else(|| default_tuning(kind))
+            .map(Cow::Borrowed)
+            .unwrap_or_else(|| Cow::Owned(default_tuning(kind)))
     }
 
     /// A play's number (its tuning's, else its default).

@@ -124,3 +124,29 @@ animation_math_domain:          ; the jump from 0x3B3340: eax the channel, xmm2 
     pop esi
     pop ebx
     ret 4
+
+; evaluate_frame's channel loop. A two-knot channel has one interval when
+; its knots are ordered. From a current of zero the first try succeeds for
+; every clamped time, including either endpoint and equal knots. The cubic
+; below the hook still uses the original, unclamped time.
+global animation_math_evaluate_channel
+animation_math_evaluate_channel:
+    cmp dword [esi], 2
+    jne .search
+    cmp dword [ebx + edi], 0    ; evaluate_frame's current for this channel
+    jne .search
+    mov ecx, [esi + 4]          ; channel-relative offset to the coefficients
+    lea eax, [esi + ecx]
+    movss xmm0, [eax + 36]      ; two 16-byte coefficient sets, then the knots
+    comiss xmm0, [eax + 32]
+    jb .search                  ; reversed or unordered
+    comiss xmm2, xmm2           ; preserve COMISS's invalid exception for a NaN time
+    mov dword [ebx + edi], 0    ; domain's write
+    mov eax, ecx                ; j * 16 + offset
+    mov edx, 8                  ; j + n * 4
+    jmp 0x3B31BE                ; original cubic with its own register inputs
+.search:
+    lea eax, [ebx + edi]        ; replay the three displaced instructions
+    push eax
+    mov eax, esi
+    jmp 0x3B31A6                ; original call to time_channel::domain
