@@ -3135,6 +3135,21 @@ const APPROACH_DETOUR: f32 = 1.45;
 const APPROACH_MAX_WP: usize = 3;
 /// Distance (m) from the battery/spawner at which `State::Approach` hands off directly to `Fetch`/`Search`.
 const APPROACH_CLOSE_M: f32 = 18.0;
+/// Minimum cosine of the XZ angle between `me -> wp` and `me -> goal` (~75.5 deg) for an
+/// outgoing `Collect` approach waypoint so collectors never U-turn backward or hard-sideways.
+const APPROACH_MIN_COS: f32 = 0.25;
+
+/// Whether `wp` lies cleanly forward of `me` toward `goal` on the XZ plane (`dot > 0` and
+/// `cos(angle) >= APPROACH_MIN_COS`).
+fn is_forward_approach(me: Vec3, goal: Vec3, direct: f32, wp: Vec3) -> bool {
+    let (vx, vz) = (wp.x - me.x, wp.z - me.z);
+    let d_me = vx.hypot(vz);
+    if d_me <= 1e-4 || direct <= 1e-4 {
+        return false;
+    }
+    let dot = vx * (goal.x - me.x) + vz * (goal.z - me.z);
+    dot > 0.0 && dot / (d_me * direct) >= APPROACH_MIN_COS
+}
 
 /// Route roles eligible for widened stealth/flank escape routes when bringing a battery home.
 const ESCAPE_ROLES: &[crate::v026g::bots::routes::RouteRole] = &[
@@ -3238,6 +3253,7 @@ fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3> {
                         p.distance_xz(me) >= 8.0
                             && p.distance_xz(goal) < direct
                             && p.distance_xz(goal) >= 6.0
+                            && is_forward_approach(me, goal, direct, p)
                             && cx.tactics.fine_goal(p, cx.now, Some(side))
                             && !cx.tactics.in_spawn_area(p, None)
                             && cx.can_go(p)
@@ -7852,5 +7868,63 @@ mod tests {
         s.view.places[0].feet = Vec3::new(38.0, 0.0, 12.0);
         let short_state = start(TargetRef::Battery(0), &s.cx(0), &mut rng);
         assert_eq!(short_state, State::Fetch, "short grab (< 35 m) stays direct Fetch");
+    }
+
+    #[test]
+    fn outgoing_route_approach_rejects_backward_and_hard_sideways_waypoints() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::Batteries);
+        let bot_at = Vec3::new(18.0, 0.0, 20.0);
+        let far_batt = Vec3::new(58.0, 0.0, 20.0);
+        // Backward (dot < 0) and hard-sideways (cos ~ 0.15 < 0.25, though d_goal < direct) waypoints.
+        let wp_back = Vec3::new(12.0, 0.0, 32.0);
+        let wp_side = Vec3::new(19.5, 0.0, 30.0);
+        let wp_fwd = Vec3::new(38.0, 0.0, 32.0);
+        let end_near_batt = Vec3::new(55.0, 0.0, 20.0);
+        let direct = bot_at.distance_xz(far_batt);
+        assert!(wp_side.distance_xz(bot_at) >= 8.0 && wp_side.distance_xz(far_batt) < direct);
+        assert!(!is_forward_approach(bot_at, far_batt, direct, wp_back));
+        assert!(!is_forward_approach(bot_at, far_batt, direct, wp_side));
+        assert!(is_forward_approach(bot_at, far_batt, direct, wp_fwd));
+
+        s.bot(0, 0, bot_at);
+        s.battery(BatteryState::Free(far_batt));
+        // Route whose only intermediate waypoints are backward/hard-sideways must NOT trigger a U-turn.
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 15,
+            reward: 2.5,
+            fight: 1.5,
+            battery: 0.5,
+            points: vec![wp_back, wp_side, end_near_batt],
+            roles: vec![RouteRole::Flank, RouteRole::Steal],
+            ..Default::default()
+        }]);
+        let mut rng = Rng::new(7);
+        assert!(
+            way_out_approach(&s.cx(0), far_batt, &mut rng).is_empty(),
+            "backward/sideways-only route must be rejected"
+        );
+        assert_eq!(start(TargetRef::Battery(0), &s.cx(0), &mut rng), State::Fetch);
+
+        // Route with leading backward/sideways waypoints followed by a clean forward waypoint trims
+        // the bad prefix so via[0] lies strictly forward toward the battery.
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 15,
+            reward: 2.5,
+            fight: 1.5,
+            battery: 0.5,
+            points: vec![wp_back, wp_side, wp_fwd, end_near_batt],
+            roles: vec![RouteRole::Flank, RouteRole::Steal],
+            ..Default::default()
+        }]);
+        let via = way_out_approach(&s.cx(0), far_batt, &mut rng);
+        assert!(!via.is_empty(), "expected clean forward approach waypoint");
+        assert!(
+            via[0].distance_xz(wp_fwd) < 0.5,
+            "first waypoint must skip backward/sideways prefix: {via:?}"
+        );
+        assert!(is_forward_approach(bot_at, far_batt, direct, via[0]));
     }
 }

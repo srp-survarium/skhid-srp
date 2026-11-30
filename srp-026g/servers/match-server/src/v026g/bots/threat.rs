@@ -102,11 +102,11 @@ const BEARINGS_KEPT: usize = 16;
 /// A spot is dropped under this strength.
 const GONE_STRENGTH: f32 = 0.05;
 /// Window after a frag is thrown at a held line during which the camper is expected to be
-/// flushed/displaced (covers ~3 s frag fuse + ~2.5 s post-blast displacement), ms.
-pub const FLUSH_WINDOW_MS: u32 = 5_500;
-/// Fuse lead before the post-blast swing window opens, ms (so teammates swing after the blast,
-/// not into their own frag).
-pub const FLUSH_FUSE_MS: u32 = 2_200;
+/// flushed/displaced (covers ~3.0-3.2 s frag fuse + ~3.1 s post-blast displacement), ms.
+pub const FLUSH_WINDOW_MS: u32 = 6_500;
+/// Fuse lead before the post-blast swing window opens, ms (strictly past the 3.0-3.2 s frag
+/// detonation so teammates swing after the blast, not into their own frag).
+pub const FLUSH_FUSE_MS: u32 = 3_400;
 /// Vertical floor separation at which a freshly sensed shooter has left his previous held spot, m.
 pub const RELOCATE_DY_M: f32 = 2.5;
 /// Strength cap applied to a ghost kill spot once its shooter is freshly sensed alive away from it:
@@ -4030,18 +4030,21 @@ mod tests {
         assert!(spots.note_flushed(id, 10_000));
         let lines = spots.held_lines(10_500, NEW);
         assert_eq!(lines[0].flushed_until, 10_000 + FLUSH_WINDOW_MS);
-        // During fuse (< 2.2 s): flush_active is true, is_flushed (swing window) is false.
+        // During fuse (< 3.4 s, covering 3.0-3.2 s detonation): flush_active is true, is_flushed (swing window) is false.
         assert!(lines[0].flush_active(11_000));
         assert!(!lines[0].is_flushed(11_000), "do not swing into own frag during fuse");
-        // Post-blast displacement window [12_200, 15_500): is_flushed is true.
-        assert!(lines[0].is_flushed(12_200));
-        assert!(lines[0].is_flushed(14_000));
+        assert!(lines[0].flush_active(13_200));
+        assert!(!lines[0].is_flushed(13_200), "do not swing at 3.2 s right at frag detonation");
+        // Post-blast displacement window [13_400, 16_500): is_flushed is true.
+        assert!(lines[0].is_flushed(13_400));
+        assert!(lines[0].is_flushed(15_000));
         // After expiry: both false.
-        assert!(!lines[0].is_flushed(15_500));
-        assert!(!lines[0].flush_active(15_500));
+        assert!(!lines[0].is_flushed(16_500));
+        assert!(!lines[0].flush_active(16_500));
         let pic = Picture { held: lines, ..Default::default() };
-        assert!(pic.is_shooter_flushed(7, 13_000));
-        assert!(!pic.is_shooter_flushed(8, 13_000));
+        assert!(!pic.is_shooter_flushed(7, 13_000));
+        assert!(pic.is_shooter_flushed(7, 14_000));
+        assert!(!pic.is_shooter_flushed(8, 14_000));
     }
 
     #[test]

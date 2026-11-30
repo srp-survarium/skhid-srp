@@ -86,6 +86,15 @@ pub fn tuning() -> PlayTuning {
 
 /// Slot key base for own-side `Camp | High` route vantage anchors (distinct from enemy exit indices).
 const CAMP_HIGH_SLOT_BASE: u32 = 10_000;
+/// Modest score multiplier for `Camp | High` route anchors so 1-2 defenders take elevated overwatch
+/// without starving `Roam` or `Crossfire`.
+const CAMP_HIGH_SCORE_FACTOR: f32 = 0.78;
+/// Minimum `personality.hold` required to emit new `Camp | High` overwatch candidates once the team
+/// already has a defender running `HoldExit`.
+const CAMP_HIGH_MIN_HOLD: f32 = 0.9;
+/// Maximum teammates already running `HoldExit` before non-running bots stop emitting extra
+/// `Camp | High` overwatch candidates.
+const CAMP_HIGH_MAX_OTHER_HOLDERS: usize = 2;
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
@@ -112,14 +121,31 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
                 .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
         );
     }
+    let other_holders = cx
+        .team
+        .posts
+        .iter()
+        .filter(|&&(place, kind)| place != cx.me.place && kind == PlayKind::HoldExit)
+        .count();
+    let allow_new_camp_high = other_holders < CAMP_HIGH_MAX_OTHER_HOLDERS
+        && (cx.bot.personality.hold >= CAMP_HIGH_MIN_HOLD || other_holders == 0);
+    if !allow_new_camp_high && !matches!(running, Some(TargetRef::Point(_))) {
+        log::trace!(
+            "hold_exit: bot {} skipped Camp/High anchors (hold={:.2}, other_holders={other_holders})",
+            cx.me.place,
+            cx.bot.personality.hold
+        );
+        return;
+    }
     for (idx, anchor) in super::goals::camp_high_anchors(cx).into_iter().enumerate() {
         let target = TargetRef::Point(anchor);
-        if running != Some(target) && !has_fine_spot(cx, anchor) {
+        if running != Some(target) && (!allow_new_camp_high || !has_fine_spot(cx, anchor)) {
             continue;
         }
         out.extend(
             cx.candidate(PlayKind::HoldExit, target, Some(CAMP_HIGH_SLOT_BASE + idx as u32))
-                .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
+                .and_then(|c| weighed(cx, PlayKind::HoldExit, c))
+                .and_then(weigh_camp_high),
         );
     }
 }
@@ -144,6 +170,12 @@ pub enum State {
 fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
     let weight = cx.num(kind, cx.view.objective().weight_key());
     c.score = Score::new(c.score.get() * weight);
+    (!c.score.is_zero()).then_some(c)
+}
+
+/// Scales a `Camp | High` route anchor candidate by [`CAMP_HIGH_SCORE_FACTOR`].
+fn weigh_camp_high(mut c: Candidate) -> Option<Candidate> {
+    c.score = Score::new(c.score.get() * CAMP_HIGH_SCORE_FACTOR);
     (!c.score.is_zero()).then_some(c)
 }
 
@@ -473,5 +505,55 @@ mod tests {
             out.iter().any(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5)),
             "expected Camp/High route vantage anchor in HoldExit candidates: {out:#?}"
         );
+    }
+
+    #[test]
+    fn hold_exit_camp_high_anchors_respect_multiplier_personality_and_defender_cap() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
+        let vantage = Vec3::new(30.0, 0.0, 10.0);
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 12,
+            reward: 2.0,
+            fight: 2.0,
+            points: vec![Vec3::new(15.0, 0.0, 10.0), vantage],
+            roles: vec![RouteRole::High],
+            ..Default::default()
+        }]);
+        let has_point = |s: &Scenario| {
+            holds(s)
+                .into_iter()
+                .find(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5))
+        };
+        // Score multiplier: TargetRef::Point candidate is scaled by CAMP_HIGH_SCORE_FACTOR (0.78).
+        let emitted = has_point(&s).expect("emitted with 0 other holders");
+        let base_raw = s
+            .cx(0)
+            .candidate(PlayKind::HoldExit, emitted.target, Some(CAMP_HIGH_SLOT_BASE))
+            .and_then(|c| weighed(&s.cx(0), PlayKind::HoldExit, c))
+            .expect("raw candidate");
+        assert!(
+            (emitted.score.get() - base_raw.score.get() * CAMP_HIGH_SCORE_FACTOR).abs() < 1e-4,
+            "got {}, expected {}",
+            emitted.score.get(),
+            base_raw.score.get() * CAMP_HIGH_SCORE_FACTOR
+        );
+        // With 1 teammate already running HoldExit: flanker (hold=0.8 < 0.9) skips Camp/High,
+        // while support (hold=0.9) and camper (hold=1.8) still emit it.
+        s.team.posts = vec![(2, PlayKind::HoldExit)];
+        s.personality = 0; // flanker: hold 0.8
+        assert!(has_point(&s).is_none(), "flanker skips Camp/High when a defender already holds");
+        s.personality = 1; // support: hold 0.9
+        assert!(has_point(&s).is_some(), "support (hold>=0.9) emits Camp/High");
+        s.personality = 3; // camper: hold 1.8
+        assert!(has_point(&s).is_some(), "camper (hold>=0.9) emits Camp/High");
+        // With 2 teammates already running HoldExit: even camper skips new Camp/High...
+        s.team.posts = vec![(2, PlayKind::HoldExit), (4, PlayKind::HoldExit)];
+        assert!(has_point(&s).is_none(), "2+ defenders already holding: skip new Camp/High");
+        // ...unless this bot is already running HoldExit on that Point anchor.
+        s.current = Some((PlayKind::HoldExit, emitted.target, s.view.clock));
+        assert!(has_point(&s).is_some(), "running Camp/High hold stays offered");
     }
 }
