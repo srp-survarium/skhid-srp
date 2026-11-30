@@ -2268,6 +2268,8 @@ pub struct CombatTempo {
     pub in_push_commit: bool,
     /// True while a living teammate is fighting the same target (via team `fighting` callouts).
     pub mate_fighting_same: bool,
+    /// True while the current target is a `HeldLine` shooter in a post-frag flush window.
+    pub target_flushed: bool,
     /// `MatchSignals::behind_late()` in `[0.0, 1.0]`.
     pub behind_late: f32,
     /// Remaining match time in seconds (from HUD).
@@ -2288,7 +2290,7 @@ const PAIRED_FINISH_HELD_KILLS: usize = 2;
 const PAIRED_FINISH_HELD_NEAR_M: f32 = 8.0;
 
 fn hide_wait_range(c: &CombatTuning, tempo: CombatTempo) -> (u32, u32) {
-    if tempo.in_push_commit || tempo.mate_fighting_same {
+    if tempo.in_push_commit || tempo.mate_fighting_same || tempo.target_flushed {
         (
             c.hide_wait_ms.0.min(URGENT_HIDE_WAIT_MS.0),
             c.hide_wait_ms.1.min(URGENT_HIDE_WAIT_MS.1),
@@ -2296,6 +2298,16 @@ fn hide_wait_range(c: &CombatTuning, tempo: CombatTempo) -> (u32, u32) {
     } else {
         c.hide_wait_ms
     }
+}
+
+/// Deterministic-varied anti-pre-aim crouch-peek duration in `[450, 700]` ms for first contact
+/// against an active `HeldLine` shooter (zero extra RNG draws).
+fn anti_preaim_duration_ms(me: Place, target: Place, now: u32) -> u32 {
+    let hash = (me as u32)
+        .wrapping_mul(2_654_435_761)
+        ^ (target as u32).wrapping_mul(2_246_822_519)
+        ^ (now / 500);
+    450 + (hash % 251)
 }
 
 /// What the reflex reads at a think besides the bot and its memory.
@@ -4677,6 +4689,10 @@ pub struct Reflex {
     /// Since when its aim is pressed (`CombatTuning::aim_in_first`).
     aim_since: Option<u32>,
     crouch_fire: bool,
+    /// Brief off-head-level crouch-peek window on first contact against an active `HeldLine` shooter.
+    anti_preaim_until: Option<u32>,
+    /// Frag released toward a held spot or position: `(spot_id, target_at, released_at)`, taken by `think::react`.
+    flushed_frag: Option<(Option<u32>, Vec3, u32)>,
     strafe_fire: bool,
     /// The side step: the key held (0: still) and until when.
     strafe: u32,
@@ -5176,6 +5192,7 @@ impl Reflex {
     /// The target is no more (none seen): [measure] noted as lost at `now`.
     fn lose_target(&mut self, now: u32) {
         self.retaken = false;
+        self.anti_preaim_until = None;
         if let Some(who) = self.target.take() {
             self.lost = Some((who, now));
             self.lost_take = (self.since, self.error, self.first_shot_at);
@@ -5349,6 +5366,12 @@ impl Reflex {
         self.throw_claim.take()
     }
 
+    /// A frag just released toward a held spot or position: `(spot_id, at, released_at)`, once,
+    /// so `think::react` can mark the target `HeldLine` flushed (`threat::ThreatSpots::note_flushed`).
+    pub fn take_flushed_frag(&mut self) -> Option<(Option<u32>, Vec3, u32)> {
+        self.flushed_frag.take()
+    }
+
     /// [measure] What the grenade logic has done this life, counted as it
     /// ran; nothing decides by it.
     pub fn grenade_stats(&self) -> GrenadeStats {
@@ -5429,7 +5452,7 @@ impl Reflex {
         rng: &mut Rng,
     ) {
         self.new_life(me);
-        self.choose(me, None, None, memory, now, aim, skill, rng);
+        self.choose(me, None, None, None, memory, now, aim, skill, rng);
     }
 
     /// At a think: the target, and plays 5, 7, 11, 19, 20 and 21.
@@ -5485,7 +5508,7 @@ impl Reflex {
             self.marks_from_shots(me, sit, memory, now, hit, (c, at_shot), rng);
         }
         self.threats(me, sit.view, memory, now, hit, c, rng);
-        self.choose(me, Some(sit.view), sit.tactics, memory, now, aim, skill, rng);
+        self.choose(me, Some(sit.view), sit.tactics, sit.team, memory, now, aim, skill, rng);
         self.glances(me, sit, memory, now, c);
         if self.target.is_some() || hit {
             self.duel_until = now + c.duel_ms;
@@ -6114,6 +6137,7 @@ impl Reflex {
         me: &PlaceView,
         view: Option<&MatchView>,
         tactics: Option<&Tactics>,
+        team: Option<&TeamKnowledge>,
         memory: &Memory,
         now: u32,
         aim: &AimTuning,
@@ -6271,23 +6295,59 @@ impl Reflex {
                 let c = &aim.combat;
                 self.ads_near = rng.unit() < c.ads_near_chance;
                 let gun = self.hands().held().gun;
+                let is_bolt = gun.handling == Handling::Bolt;
                 let wants_crouch = rng.unit() < c.fire.crouch_chance(gun, c.sniper_crouch_chance);
-                self.crouch_fire = wants_crouch && {
+                let dist = me.feet.distance_xz(track.at());
+                let is_held_shooter = team.is_some_and(|t| {
+                    t.threat
+                        .held
+                        .iter()
+                        .any(|l| l.shooter == track.who() && l.kills >= 1)
+                });
+                let on_tight_ledge = tactics.is_some_and(|t| {
+                    t.world.grid.locate(me.feet, 1.5).is_some_and(|n| {
+                        t.world.grid.is_lip(n)
+                            || t.world.grid.near_lip(n)
+                            || t.world.grid.near_fall(n)
+                    })
+                });
+                let wants_anti_preaim = !wants_crouch
+                    && is_held_shooter
+                    && (12.0..=45.0).contains(&dist)
+                    && !is_bolt
+                    && self.reload_under_way(now).is_none()
+                    && !on_tight_ledge;
+                let sees_crouched = if wants_crouch || wants_anti_preaim {
                     let aim_at = view
                         .and_then(|v| v.place(track.who()))
                         .filter(|p| p.alive)
                         .map_or_else(|| track.at() + Vec3::new(0.0, CHEST, 0.0), PlaceView::chest);
                     let crouched_eye = still_eye(me.feet, true);
-                    let sees_crouched = tactics
+                    let clear = tactics
                         .map(|t| t.sees(crouched_eye, aim_at))
                         .unwrap_or_else(|| self.sight.line_clear(crouched_eye, aim_at));
-                    if !sees_crouched {
+                    if !clear && wants_crouch {
                         log::trace!(
                             "reflex: crouch_fire vetoed for target {} (crouched eye blocked)",
                             track.who()
                         );
                     }
-                    sees_crouched
+                    clear
+                } else {
+                    false
+                };
+                self.crouch_fire = wants_crouch && sees_crouched;
+                self.anti_preaim_until = if wants_anti_preaim && sees_crouched {
+                    let peek_ms = anti_preaim_duration_ms(me.place, track.who(), now);
+                    log::debug!(
+                        "reflex: bot {} anti-pre-aim crouch-peek ({peek_ms} ms) on held-line shooter {} at {:.1} m",
+                        me.place,
+                        track.who(),
+                        dist
+                    );
+                    Some(now.saturating_add(peek_ms))
+                } else {
+                    None
                 };
                 // (No draw for a sure one: the bots' random sequence stays
                 // as it was for an automatic weapon.)
@@ -8205,6 +8265,7 @@ impl Reflex {
                     // Let go: thrown. The fuse runs from the press. Then
                     // in, after it goes off.
                     throw.released = true;
+                    self.flushed_frag = Some((throw.spot, throw.at, now));
                     self.thrown += 1;
                     self.grenade_stats.nth[(self.thrown as usize - 1).min(2)] += 1;
                     self.grenade_stats.thrown_from[throw.source.index()] += 1;
@@ -9209,7 +9270,7 @@ impl Reflex {
                 .iter()
                 .any(|t| t.at().distance_xz(me.feet) <= ceiling_m)
         {
-            self.choose(me, Some(view), None, memory, now, aim, skill, rng);
+            self.choose(me, Some(view), None, None, memory, now, aim, skill, rng);
         } else if c.switch_between_thinks
             && let Some(kept) = self
                 .target
@@ -9233,7 +9294,7 @@ impl Reflex {
                     && t.at().distance_xz(me.feet) <= ceiling_m
                     && presses_more(me, Some(view), Some(&worth), &kept, t, held_ms, shoot_range_m, c)
             }) {
-                self.choose(me, Some(view), None, memory, now, aim, skill, rng);
+                self.choose(me, Some(view), None, None, memory, now, aim, skill, rng);
             }
         }
         let seen = self
@@ -9702,18 +9763,23 @@ impl Reflex {
         // automatic weapon, for some with a bolt or a marksman rifle, also
         // while it walks (`strafe_walking`, not while it runs); a bolt
         // action stands still for its aimed shot.
-        let stood_up = self.crouch_fire && me.crouched() && !aimed.sees_body();
+        let mut anti_preaim = self.anti_preaim_until.is_some_and(|until| now < until)
+            && !bolt
+            && self.reload_under_way(now).is_none();
+        let stood_up = (self.crouch_fire || anti_preaim) && me.crouched() && !aimed.sees_body();
         if stood_up {
             log::trace!(
-                "reflex: clearing crouch_fire for target {} (crouched eye lost body sight)",
+                "reflex: clearing crouch_fire/anti_preaim for target {} (crouched eye lost body sight)",
                 track.who()
             );
             self.crouch_fire = false;
+            self.anti_preaim_until = None;
+            anti_preaim = false;
         }
         if ads {
             keys |= key::AIM;
         }
-        if self.crouch_fire && !running {
+        if (self.crouch_fire || anti_preaim) && !running {
             keys |= key::CROUCH;
         }
         let mut strafe = 0;
@@ -18525,5 +18591,60 @@ mod tests {
         // in_push_commit also unlocks paired finish even when behind_late == 0.0.
         let commit_tempo = CombatTempo { in_push_commit: true, ..Default::default() };
         assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_near], true, commit_tempo, 0), Some((1, 8_500)));
+    }
+
+    #[test]
+    fn target_flushed_trims_hide_wait_and_anti_preaim_crouch_peeks_held_shooter() {
+        let mut aim = AimTuning::default();
+        aim.combat.fire.crouch_auto = 0.0;
+        aim.combat.fire.crouch_machine_gun = 0.0;
+        aim.combat.fire.crouch_marksman = 0.0;
+        aim.combat.fire.crouch_other = 0.0;
+        aim.combat.sniper_crouch_chance = 0.0;
+        // Flushed target trims break_sight hide dwell to URGENT_HIDE_WAIT_MS.
+        assert_eq!(
+            hide_wait_range(&aim.combat, CombatTempo { target_flushed: true, ..Default::default() }),
+            (450, 900)
+        );
+        assert_eq!(hide_wait_range(&aim.combat, CombatTempo::default()), (1_000, 2_000));
+
+        // Open field with an active HeldLine shooter 25 m away (within 12..=45 m): first contact
+        // activates a deterministic 450..=700 ms off-head-level crouch-peek, then stands up.
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let me = body(0, 0, Vec3::new(10.0, 0.0, 32.0), 0.0);
+        let shooter_at = Vec3::new(35.0, 0.0, 32.0);
+        let enemy = body(1, 1, shooter_at, std::f32::consts::PI);
+        let mut view = view_of(vec![me.clone(), enemy]);
+        view.clock = 2_000;
+        let mut team = TeamKnowledge::default();
+        let mut spots = super::super::threat::ThreatSpots::default();
+        let rules = super::super::threat::SpotRules::default();
+        spots.died(me.feet, 1, shooter_at, 900, 1_000, rules);
+        spots.died(me.feet, 1, shooter_at, 1_500, 1_600, rules);
+        team.threat = std::sync::Arc::new(super::super::threat::Picture {
+            held: spots.held_lines(2_000, rules),
+            ..Default::default()
+        });
+        let mut memory = Memory::default();
+        sense(&mut memory, &[percept(1, shooter_at, 1_600, Source::Seen)], 1_600);
+        sense(&mut memory, &[percept(1, shooter_at, 2_000, Source::Seen)], 2_000);
+        let sit = Situation { tactics: Some(&tactics), team: Some(&team), ..Situation::of(&view) };
+        let mut r = Reflex::default();
+        let mut rng = Rng::new(7);
+        r.think_with(&me, &sit, &memory, 2_000, &aim, 0.5, &mut rng);
+        assert!(!r.crouch_fire, "base crouch_chance=0 keeps permanent crouch_fire false");
+        let until = r.anti_preaim_until.expect("active HeldLine shooter triggers anti-pre-aim crouch-peek");
+        assert!((2_450..=2_700).contains(&until), "duration in 450..=700 ms: {until}");
+        let o_during = r.tick(&me, &view, &memory, 2_100, true, &aim, 0.5, &mut rng);
+        assert_ne!(o_during.keys & key::CROUCH, 0, "CROUCH held during anti-pre-aim window");
+        let o_after = r.tick(&me, &view, &memory, until + 50, true, &aim, 0.5, &mut rng);
+        assert_eq!(o_after.keys & key::CROUCH, 0, "CROUCH released once anti-pre-aim window expires");
+
+        // Non-held enemy (no HeldLine) does NOT trigger anti-pre-aim crouch-peek.
+        let empty_team = TeamKnowledge::default();
+        let sit_plain = Situation { tactics: Some(&tactics), team: Some(&empty_team), ..Situation::of(&view) };
+        let mut r_plain = Reflex::default();
+        r_plain.think_with(&me, &sit_plain, &memory, 2_000, &aim, 0.5, &mut Rng::new(7));
+        assert!(r_plain.anti_preaim_until.is_none());
     }
 }

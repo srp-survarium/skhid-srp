@@ -208,6 +208,40 @@ fn apply_calm_sprint_gate(keys: &mut u32, gate: pace::Gate, keeps_sprint: bool) 
     }
 }
 
+/// Whether the bot's current position or next `2..=6 m` along its route enters an active
+/// `HeldLine` danger zone (pure O(1) arithmetic over active held lines, zero raycasts).
+fn crossing_held_line(
+    threat: &threat::Picture,
+    feet: Vec3,
+    route: Option<(&path::Route, path::RouteHeight)>,
+) -> bool {
+    if threat.held.is_empty() {
+        return false;
+    }
+    if threat.line_at(feet).is_some() {
+        return true;
+    }
+    let Some((route, heights)) = route else {
+        return false;
+    };
+    let walked = route.walked();
+    let len = route.length();
+    [2.0_f32, 4.0, 6.0].into_iter().any(|d| {
+        let s = walked + d;
+        s <= len && threat.line_at(route.at(s, heights)).is_some()
+    })
+}
+
+/// Overrides `calm_sprint`'s `Gate::Walk` -> `Gate::Run` when dashing across a known held-line
+/// danger threshold so bots do not slow to an upright walk inside a sniper's pre-aimed lane.
+fn held_line_dash_override(gate: pace::Gate, dash_held_line: bool) -> pace::Gate {
+    if dash_held_line && matches!(gate, pace::Gate::Walk(_)) {
+        pace::Gate::Run
+    } else {
+        gate
+    }
+}
+
 /// Applies the result of [`traps::own_trap_route_checked`] to `bot.no_way` (and per-bot
 /// `bot.unreachable` on non-objective plays when fallback contact clearance fails), returning
 /// `(route, own_trap_refused)`.
@@ -538,6 +572,7 @@ pub(super) fn drive_tick(
     searching: &mut Searching,
     press: &mut body::PressMatch,
     lanes: &mut lane_draw::TeamLanes,
+    threat: &threat::Picture,
 ) -> Decision {
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
     let reloading = bot.reflex.reload_note().is_some_and(|reload| reload.at <= time && time < reload.until);
@@ -562,7 +597,7 @@ pub(super) fn drive_tick(
         }
         set_stale(stale);
     }
-    let mut decision = drive_tick_inner(bot, me, view, tactics, tuning, time, searching, press, lanes);
+    let mut decision = drive_tick_inner(bot, me, view, tactics, tuning, time, searching, press, lanes, threat);
     #[cfg(test)]
     super::intent_counts::set_stale(false);
     // [lane draw] Its walk's claim follows its held lane and ends with the walk; a teammate's under way whose walker is dead
@@ -1326,6 +1361,7 @@ fn drive_tick_inner(
     searching: &mut Searching,
     press: &mut body::PressMatch,
     lanes: &mut lane_draw::TeamLanes,
+    threat: &threat::Picture,
 ) -> Decision {
     // [recoil] The weapon's update first, as the client's; the view is the
     // base pitch and the kick the last tick left (the reflex takes back
@@ -3666,7 +3702,24 @@ fn drive_tick_inner(
     match intent.pace {
         Pace::Run | Pace::Escape(_) => bot.pace.unasked(),
         Pace::Cruise | Pace::Arrive if tuning.pace.calm_sprint => {
-            let gate = pace_gate(bot, me.feet, &intent, tuning, time);
+            let raw_gate = pace_gate(bot, me.feet, &intent, tuning, time);
+            let dash_held_line = tuning.threat.sprint
+                && !intent.crouch
+                && !over.fire
+                && over.keys & (key::AIM | key::RELOAD | key::GRENADE | key::CROUCH) == 0
+                && pose.sprint_block.is_none()
+                && crossing_held_line(
+                    threat,
+                    me.feet,
+                    bot.route.as_ref().map(|(r, _)| (r, bot.motor.heights())),
+                );
+            let gate = held_line_dash_override(raw_gate, dash_held_line);
+            if dash_held_line && matches!(raw_gate, pace::Gate::Walk(_)) {
+                log::trace!(
+                    "drive: bot {} overrides calm_sprint Gate::Walk to dash across held-line danger",
+                    bot.place
+                );
+            }
             let stripped = apply_calm_sprint_gate(&mut decision.keys, gate, bot.motor.keeps_sprint());
             bot.pace.caused(stripped, bot.motor.released_by_bar());
         }
@@ -6845,7 +6898,18 @@ mod tests {
         searching.new_poll(tuning.think.search_queue, 10_000, [1, 0]);
         let mut press = body::PressMatch::default();
         let mut lanes = lane_draw::TeamLanes::default();
-        let decision = drive_tick_inner(&mut bot, &me, &view, &tactics, &tuning, 1_000, &mut searching, &mut press, &mut lanes);
+        let decision = drive_tick_inner(
+            &mut bot,
+            &me,
+            &view,
+            &tactics,
+            &tuning,
+            1_000,
+            &mut searching,
+            &mut press,
+            &mut lanes,
+            &threat::Picture::default(),
+        );
         assert_eq!(bot.no_way, None, "same-floor clear goal must not set bot.no_way");
         assert_ne!(decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT), 0, "must micro-step toward goal: {:#x}", decision.keys);
 
@@ -7045,5 +7109,35 @@ mod carrier_tests {
         let keys = key::FORWARD | key::SPRINT | key::JUMP;
         assert_eq!(carrier_keys(keys, true), key::FORWARD | key::JUMP);
         assert_eq!(carrier_keys(keys, false), keys);
+    }
+
+    #[test]
+    fn held_line_threshold_overrides_calm_sprint_walk_gate() {
+        let mut spots = threat::ThreatSpots::default();
+        let rules = threat::SpotRules::default();
+        // Shooter at (0, 0, 0) covering lane along +x through (30, 0, 0).
+        spots.died(Vec3::new(30.0, 0.0, 0.0), 7, Vec3::ZERO, 500, 1_000, rules);
+        spots.died(Vec3::new(30.0, 0.0, 0.0), 7, Vec3::ZERO, 1_000, 1_500, rules);
+        let pic = threat::Picture { held: spots.held_lines(2_000, rules), ..Default::default() };
+
+        let wp = |x: f32, z: f32| path::Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
+        // Route approaching the lane from z = 14 -> z = 0 at x = 30 (enters lane around z <= 10.9 m, i.e., ~3.1 m ahead).
+        let route = path::Route::new(vec![wp(30.0, 14.0), wp(30.0, 0.0)]);
+        assert!(!pic.line_at(Vec3::new(30.0, 0.0, 14.0)).is_some());
+        assert!(
+            crossing_held_line(&pic, Vec3::new(30.0, 0.0, 14.0), Some((&route, path::RouteHeight::Chord))),
+            "route entering held line within 2..=6 m triggers threshold dash"
+        );
+        // Far away from the lane: no override.
+        let safe_route = path::Route::new(vec![wp(30.0, 30.0), wp(30.0, 20.0)]);
+        assert!(!crossing_held_line(&pic, Vec3::new(30.0, 0.0, 30.0), Some((&safe_route, path::RouteHeight::Chord))));
+
+        // Under calm_sprint Gate::Walk, held_line_dash_override converts to Gate::Run and preserves SPRINT.
+        let walk_gate = pace::Gate::Walk(pace::Walk::Hold);
+        let mut keys = key::FORWARD | key::SPRINT;
+        let effective = held_line_dash_override(walk_gate, true);
+        assert_eq!(effective, pace::Gate::Run);
+        assert!(!apply_calm_sprint_gate(&mut keys, effective, false));
+        assert_eq!(keys, key::FORWARD | key::SPRINT);
     }
 }
