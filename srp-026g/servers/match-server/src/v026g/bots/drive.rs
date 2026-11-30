@@ -650,6 +650,8 @@ pub(super) struct Hold {
     pub keys: u32,
     /// The route's leg then: its corner before and the next one (their floors and the next's jump, for the line's link).
     pub leg: Option<(super::path::Waypoint, super::path::Waypoint)>,
+    /// The motor's steer target and source branch when the hold ran (decides nothing; for the held line).
+    pub steer: Option<(Vec3, &'static str)>,
     /// [held fail-fast] When its leg was failed (`Stuck::held_walk`), the fast try at the spot it was, and the walk steps shut.
     pub failed: Option<(u32, u32, usize)>,
 }
@@ -674,13 +676,14 @@ pub(super) struct HeldDone {
 
 impl Held {
     /// The watch at decided tick `time`: `run` the reckoning's held ticks up to the tick before, `keys` that tick's keys, `leg`
-    /// the route's leg. Gives the next state, and a hold of [`HELD_NOTE_TICKS`]+ ticks that ended.
+    /// the route's leg, `steer` the motor's last steer target and source. Gives the next state, and a hold of [`HELD_NOTE_TICKS`]+ ticks that ended.
     pub(super) fn next(
         self,
         time: u32,
         run: body::HeldRun,
         keys: u32,
         leg: Option<(super::path::Waypoint, super::path::Waypoint)>,
+        steer: Option<(Vec3, &'static str)>,
     ) -> (Held, Option<HeldDone>) {
         let noted = |hold: Hold, end| (hold.ticks >= HELD_NOTE_TICKS).then_some(HeldDone { hold, end });
         let (state, done) = match self {
@@ -690,9 +693,11 @@ impl Held {
         match (state, run.feet.filter(|_| run.ticks > 0)) {
             (Held::Free, Some(at)) => {
                 let since = time.saturating_sub(run.ticks * survarium::v026g::match_msgs::TICK_MS);
-                (Held::Holding(Hold { since, last: time, ticks: run.ticks, at, keys, leg, failed: None }), done)
+                (Held::Holding(Hold { since, last: time, ticks: run.ticks, at, keys, leg, steer, failed: None }), done)
             }
-            (Held::Holding(hold), Some(at)) => (Held::Holding(Hold { last: time, ticks: hold.ticks.max(run.ticks), at, ..hold }), done),
+            (Held::Holding(hold), Some(at)) => {
+                (Held::Holding(Hold { last: time, ticks: hold.ticks.max(run.ticks), at, steer: steer.or(hold.steer), ..hold }), done)
+            }
             (Held::Holding(hold), None) => {
                 let end = if keys == hold.keys { HeldEnd::MovedOn } else { HeldEnd::KeysChanged };
                 (Held::Free, done.or(noted(hold, end)))
@@ -709,7 +714,7 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         let leg = route.segment();
         Some((*route.points().get(leg)?, *route.points().get(leg + 1)?))
     });
-    let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg);
+    let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg, bot.motor.last_steer());
     bot.held = held;
     held_fail_fast(bot, grid, time);
     let Some(HeldDone { hold, end }) = done else {
@@ -730,6 +735,10 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
             )
         },
     );
+    let steer = hold.steer.map_or_else(
+        String::new,
+        |(target, source)| format!(", steer {source} {}", super::nav_log::at(target)),
+    );
     let then = match (end, hold.failed) {
         (_, Some((at, try_k, steps))) => {
             format!("its leg failed fast at {} ms (try {try_k}), {steps} walk step(s) shut one way", at.saturating_sub(hold.since))
@@ -739,7 +748,7 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         (HeldEnd::Break, None) => "a break".to_owned(),
     };
     let line = format!(
-        "{}held {ms} ms ({} ticks) at {}: walk keys {:#x}{route}; then {then}",
+        "{}held {ms} ms ({} ticks) at {}: walk keys {:#x}{route}{steer}; then {then}",
         super::nav_log::PREFIX,
         hold.ticks,
         super::nav_log::at(hold.at),
@@ -991,36 +1000,37 @@ mod held_tests {
         let corner = |at: Vec3| super::super::path::Waypoint { at, node: 0, jump: None, low: false };
         let leg = Some((corner(Vec3::new(-64.0, 19.7, 1.0)), corner(Vec3::new(-66.0, 19.4, -0.5))));
         let (fw, side) = (key::FORWARD, key::FORWARD | key::LEFT);
+        let steer = Some((Vec3::new(-65.5, 19.5, -0.4), "aim_clear_step_cap"));
         let mut held = Held::Free;
         for (k, t) in (1_000..).step_by(50).take(6).enumerate() {
             let done;
-            (held, done) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            (held, done) = held.next(t, run(k as u32 + 1, at), fw, leg, steer);
             assert!(done.is_none());
         }
         let Held::Holding(hold) = held else { panic!("holding") };
-        assert_eq!((hold.since, hold.ticks, hold.keys, hold.leg), (950, 6, fw, leg));
-        let (mut held, mut done) = held.next(1_300, run(0, at), fw, leg);
+        assert_eq!((hold.since, hold.ticks, hold.keys, hold.leg, hold.steer), (950, 6, fw, leg, steer));
+        let (mut held, mut done) = held.next(1_300, run(0, at), fw, leg, steer);
         assert_eq!(held, Held::Free);
-        assert_eq!(done.map(|d| (d.end, d.hold.ticks)), Some((HeldEnd::MovedOn, 6)));
+        assert_eq!(done.map(|d| (d.end, d.hold.ticks, d.hold.steer)), Some((HeldEnd::MovedOn, 6, steer)));
         // Three ticks: no note.
         for (k, t) in (2_000..).step_by(50).take(3).enumerate() {
-            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg, None);
         }
-        (_, done) = held.next(2_150, run(0, at), side, leg);
+        (_, done) = held.next(2_150, run(0, at), side, leg, None);
         assert!(done.is_none(), "under the note's ticks");
         // Keys changed.
         held = Held::Free;
         for (k, t) in (3_000..).step_by(50).take(5).enumerate() {
-            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg, None);
         }
-        (_, done) = held.next(3_250, run(0, at), side, leg);
+        (_, done) = held.next(3_250, run(0, at), side, leg, None);
         assert_eq!(done.map(|d| d.end), Some(HeldEnd::KeysChanged));
         // A break (no decided tick for over HELD_BREAK_MS), then a new hold begins.
         held = Held::Free;
         for (k, t) in (4_000..).step_by(50).take(4).enumerate() {
-            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg, None);
         }
-        (held, done) = held.next(4_150 + HELD_BREAK_MS + 50, run(1, at), fw, None);
+        (held, done) = held.next(4_150 + HELD_BREAK_MS + 50, run(1, at), fw, None, None);
         assert_eq!(done.map(|d| d.end), Some(HeldEnd::Break));
         assert!(matches!(held, Held::Holding(Hold { ticks: 1, leg: None, .. })));
     }
