@@ -2296,6 +2296,41 @@ fn route_points(route: &super::path::Route, feet: Vec3, ahead: f32) -> Vec<Vec3>
 /// ([`OWN_TRAP_CLEAR_M`]'s walk sample), rounded up to the grid's floors (`mapdata::CELL` 0.25 m) and their slack.
 const STEP_OUT_PAST_M: f32 = 0.3;
 
+/// Per-bot backoff duration, ms, after a found route is refused by an own trap without qualifying
+/// for fallback acceptance at the guard's contact. Stops 550 ms whole-grid A* replan spins without
+/// blacklisting the goal team-wide.
+pub const OWN_TRAP_NO_WAY_MS: u32 = 2_500;
+
+/// Outcome of checking a search's route against the team's own traps ([`own_trap_route_checked`]).
+pub(super) enum OwnTrapRoute {
+    /// The search produced no route to check.
+    NoRoute,
+    /// A route cleared the own-trap check (kept as-is, cut short, accepted at contact, or replaced by a step out).
+    Keep(super::path::Route),
+    /// A found route was refused by an own trap.
+    Refused {
+        /// Whether the route still clears the guard's contact ([`FALLBACK_REACH_M`]) on a plain check
+        /// (`within.is_none()`), so it can be accepted after [`REFUSED_HOLD_MS`].
+        keeps_contact: bool,
+    },
+}
+
+impl OwnTrapRoute {
+    pub(super) fn from_plain(route: Option<super::path::Route>) -> Self {
+        match route {
+            Some(route) => Self::Keep(route),
+            None => Self::NoRoute,
+        }
+    }
+
+    pub(super) fn into_route(self) -> Option<super::path::Route> {
+        match self {
+            Self::Keep(route) => Some(route),
+            Self::NoRoute | Self::Refused { .. } => None,
+        }
+    }
+}
+
 /// [#2081] The route a search gave `bot`, if it keeps the clearance from its team's own traps ([`keeps_clear`] over all of it);
 /// else none, with a note: the search's way is never one [`keep_off`] would drop at the next think. A body inside a disc whose
 /// way is refused steps straight out of it first ([`step_out`]), as a player steps off his own trap, and searches from there.
@@ -2320,12 +2355,28 @@ pub(super) fn own_trap_route_within(
     objective: bool,
     within: Option<f32>,
 ) -> Option<super::path::Route> {
-    let route = route?;
+    own_trap_route_checked(bot, feet, route, now, tactics, objective, within).into_route()
+}
+
+/// Like [`own_trap_route_within`], distinguishing a search that produced no route from a found route
+/// refused by an own trap so the caller can apply per-bot refusal backoff without team-wide blacklisting.
+pub(super) fn own_trap_route_checked(
+    bot: &mut Bot,
+    feet: Vec3,
+    route: Option<super::path::Route>,
+    now: u32,
+    tactics: &super::tactics::Tactics,
+    objective: bool,
+    within: Option<f32>,
+) -> OwnTrapRoute {
+    let Some(route) = route else {
+        return OwnTrapRoute::NoRoute;
+    };
     let field = bot.features.traps.field.clone();
     let reach = within.unwrap_or(field.reach().max(FIELD_M));
     if field.is_empty() || route_keeps_clear(&route_points(&route, feet, f32::MAX), field.discs(), feet, Some(route.end()), reach) {
         bot.features.traps.refusing.retain(|r| !r.is_to(route.end()));
-        return Some(route);
+        return OwnTrapRoute::Keep(route);
     }
     #[cfg(test)]
     keep_off_counts::count(keep_off_counts::REFUSED);
@@ -2374,9 +2425,10 @@ pub(super) fn own_trap_route_within(
     // contact, as the fallback search's way is (marked as the fallback's when it is set, `Bot::set_route`). The bench's tdm-m7-s2 at d2993ba6d: 4 bots refused the one climb
     // out of a low spot (1.21 m from a team trap) 285 times; batt-m7-s2: a drop to a battery 1.34 m from one, 31 times.
     let points = route_points(&route, feet, f32::MAX);
+    let keeps_contact = route_keeps_clear(&points, field.discs(), feet, Some(route.end()), FALLBACK_REACH_M);
     if within.is_none()
         && refused_legs_cross_floors(&points, field.discs(), feet, route.end(), reach)
-        && route_keeps_clear(&points, field.discs(), feet, Some(route.end()), FALLBACK_REACH_M)
+        && keeps_contact
     {
         let pass = field.discs().iter().map(|d| off_route_m(&points, *d)).fold(f32::INFINITY, f32::min);
         own_trap_note(
@@ -2389,7 +2441,7 @@ pub(super) fn own_trap_route_within(
         );
         bot.features.traps.taken_at_contact = Some(now);
         bot.features.traps.refusing.retain(|r| !r.is_to(route.end()));
-        return Some(route);
+        return OwnTrapRoute::Keep(route);
     }
     let out = step_out(&field, feet, |to| tactics.clear_step_for(feet, to, now, bot.side, objective), &tactics.world.grid);
     // [bot traps] (a) A way ending where no way may ever end, inside an own trap's inside floor ([`goal_in_disc`]): cut short
@@ -2416,7 +2468,7 @@ pub(super) fn own_trap_route_within(
                 ),
             );
             bot.features.traps.refusing.retain(|r| !r.is_to(end));
-            return Some(cut);
+            return OwnTrapRoute::Keep(cut);
         }
         own_trap_decision_note(
             bot,
@@ -2429,7 +2481,10 @@ pub(super) fn own_trap_route_within(
         bot.no_way_to.retain(|&(old, until)| now < until && old.distance_xz(end) > super::drive::REPLAN_MOVED_M);
         bot.no_way_to.push((end, now + super::search::NO_WAY_KEEP_MS));
         bot.features.traps.refusing.retain(|r| !r.is_to(end));
-        return out;
+        return match out {
+            Some(step) => OwnTrapRoute::Keep(step),
+            None => OwnTrapRoute::Refused { keeps_contact: false },
+        };
     }
     // [bot traps] (b) The same way refused for [`REFUSED_HOLD_MS`] with no step out (the body is outside every disc, or no step
     // leads out): taken at the guard's contact when it keeps that reach, as the floor crossing above is. Its legs on a trap's floor
@@ -2441,7 +2496,7 @@ pub(super) fn own_trap_route_within(
     if within.is_none()
         && out.is_none()
         && held_ms >= REFUSED_HOLD_MS
-        && route_keeps_clear(&points, field.discs(), feet, Some(route.end()), FALLBACK_REACH_M)
+        && keeps_contact
     {
         let pass = field.discs().iter().map(|d| off_route_m(&points, *d)).fold(f32::INFINITY, f32::min);
         own_trap_decision_note(
@@ -2454,13 +2509,14 @@ pub(super) fn own_trap_route_within(
         );
         bot.features.traps.taken_at_contact = Some(now);
         bot.features.traps.refusing.retain(|r| !r.is_to(route.end()));
-        return Some(route);
+        return OwnTrapRoute::Keep(route);
     }
     own_trap_note(bot, now, format!("a route of {:.1} m refused: it passes an own trap nearer than {reach:.2} m", route.length()));
-    if out.is_some() {
+    if let Some(step) = out {
         own_trap_note(bot, now, "a step out of an own trap's disc instead".to_string());
+        return OwnTrapRoute::Keep(step);
     }
-    out
+    OwnTrapRoute::Refused { keeps_contact: within.is_none() && keeps_contact }
 }
 
 /// [bot traps] A way the route check keeps refusing: its end, its first refusal and its last ([`BotState::refusing`]).

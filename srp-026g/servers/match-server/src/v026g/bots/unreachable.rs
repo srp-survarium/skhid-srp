@@ -69,11 +69,16 @@ impl UnreachableGoals {
     /// An exhaustive failure to reach `goal` from the regions `from` at `now`: kept for [`COOL_DOWN_MS`] (a goal near one
     /// kept already takes its place).
     pub fn note(&mut self, goal: Vec3, from: Arc<Vec<u64>>, now: u32) {
+        self.note_for(goal, from, now, COOL_DOWN_MS);
+    }
+
+    /// Like [`Self::note`], with an explicit per-bot cool-down duration, ms.
+    pub fn note_for(&mut self, goal: Vec3, from: Arc<Vec<u64>>, now: u32, duration_ms: u32) {
         self.0.retain(|u| u.goal.distance_xz(goal) > REPLAN_MOVED_M);
         if self.0.len() >= KEPT {
             self.0.remove(0);
         }
-        self.0.push(Unreachable { goal, until: now + COOL_DOWN_MS, from });
+        self.0.push(Unreachable { goal, until: now + duration_ms, from });
     }
 
     /// Drops the entries no longer kept for a bot standing in `region` (none: on no floor, which keeps them) at `now`: each

@@ -165,6 +165,99 @@ fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Optio
     }
 }
 
+/// Sprint-stripping conditions decided on this tick before the motor runs and applied to
+/// `decision.keys` after it: feeding them into [`motor::Pose::sprint_block`] prevents the
+/// motor from emitting a sprint jump (`key::JUMP | key::SPRINT`) whose `SPRINT` is stripped
+/// later in the same tick.
+fn tick_sprint_block(
+    over_fire: bool,
+    using: bool,
+    over_keys: u32,
+    intent: &Intent,
+    tight: bool,
+) -> Option<motor::SprintBlock> {
+    if over_keys & key::AIM != 0 {
+        Some(motor::SprintBlock::Aiming)
+    } else if over_keys & key::RELOAD != 0 {
+        Some(motor::SprintBlock::Reloading)
+    } else if (over_fire && !using)
+        || over_keys & (key::GRENADE | key::CROUCH) != 0
+        || intent.crouch
+        || matches!(intent.pace, Pace::Walk | Pace::Sneak)
+        || tight
+    {
+        Some(motor::SprintBlock::Busy)
+    } else {
+        None
+    }
+}
+
+/// Applies the calm-sprint `Gate::Walk` strip unless the motor is lined up for a sprint jump
+/// (`Motor::keeps_sprint`), returning whether `key::SPRINT` was actually stripped.
+fn apply_calm_sprint_gate(keys: &mut u32, gate: pace::Gate, keeps_sprint: bool) -> bool {
+    let walk_gate = matches!(gate, pace::Gate::Walk(_));
+    if walk_gate && !keeps_sprint {
+        let stripped = *keys & key::SPRINT != 0;
+        *keys &= !key::SPRINT;
+        stripped
+    } else {
+        if walk_gate && *keys & key::SPRINT != 0 {
+            log::trace!("drive: calm_sprint Walk gate kept SPRINT for lined sprint jump");
+        }
+        false
+    }
+}
+
+/// Applies the result of [`traps::own_trap_route_checked`] to `bot.no_way` (and per-bot
+/// `bot.unreachable` on non-objective plays when fallback contact clearance fails), returning
+/// `(route, own_trap_refused)`.
+fn apply_own_trap_checked(
+    bot: &mut Bot,
+    me: &PlaceView,
+    tactics: &Tactics,
+    goal: Vec3,
+    objective: bool,
+    checked: traps::OwnTrapRoute,
+    time: u32,
+) -> (Option<path::Route>, bool) {
+    match checked {
+        traps::OwnTrapRoute::Keep(route) => {
+            bot.no_way = None;
+            (Some(route), false)
+        }
+        traps::OwnTrapRoute::NoRoute => {
+            bot.no_way = Some((goal, time + NO_WAY_RETRY_MS));
+            (None, false)
+        }
+        traps::OwnTrapRoute::Refused { keeps_contact } => {
+            let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
+            bot.no_way = Some((goal, time + retry_ms));
+            let is_objective = objective
+                || me.carrying.is_some()
+                || bot.assignment.as_ref().is_some_and(|a| {
+                    matches!(
+                        a.kind,
+                        plays::PlayKind::Collect | plays::PlayKind::Raid | plays::PlayKind::Sneak | plays::PlayKind::Station
+                    )
+                });
+            if !keeps_contact
+                && !is_objective
+                && let Some(from) = tactics.world.grid.locate(me.feet, super::unreachable::STAND_M)
+            {
+                bot.unreachable.note_for(goal, tactics.regions_reached(from), time, traps::OWN_TRAP_NO_WAY_MS);
+            }
+            log::debug!(
+                "drive: place {} own-trap route refused to ({:.1}, {:.1}, {:.1}) (keeps_contact={keeps_contact}, objective={is_objective}): per-bot backoff {retry_ms} ms",
+                bot.place,
+                goal.x,
+                goal.y,
+                goal.z
+            );
+            (None, true)
+        }
+    }
+}
+
 /// An enemy the bot's or its team's own senses gave (a cheat's place does not count) this near the body, metres, within
 /// [`FIGHT_KNOWN_MS`]: it is in a fight ([`Feel::fight_lift`]). A GUESS to tune on the bench.
 const FIGHT_M: f32 = 30.0;
@@ -2054,12 +2147,12 @@ fn drive_tick_inner(
                 // to its own reach (`traps::FALLBACK_REACH_M`).
                 let fallback = bot.features.traps.fallback_pending.take().is_some_and(|g| g.distance_xz(goal) <= REPLAN_MOVED_M);
                 let within = fallback.then_some(traps::FALLBACK_REACH_M);
-                let route = traps::own_trap_route_within(bot, me.feet, route, time, tactics, intent.objective, within);
-                bot.no_way = route.is_none().then_some((goal, time + NO_WAY_RETRY_MS));
+                let checked = traps::own_trap_route_checked(bot, me.feet, route, time, tactics, intent.objective, within);
+                let (route, own_trap_refused) = apply_own_trap_checked(bot, me, tactics, goal, intent.objective, checked, time);
                 bot.features.crossing.goal = crossed.then_some(goal);
                 // Both ends were on floors, from one it may walk on: proven, unless the body's own shut drops are what
                 // shut the way (`Stuck::no_way_is_proof`): a way its mates may walk is no proof for the team.
-                if route.is_none() && bot.stuck.no_way_is_proof(time) {
+                if route.is_none() && !own_trap_refused && bot.stuck.no_way_is_proof(time) {
                     bot.no_way_to.retain(|&(old, until)| {
                         time < until && old.distance_xz(goal) > REPLAN_MOVED_M
                     });
@@ -2785,7 +2878,12 @@ fn drive_tick_inner(
                     // [#2081] The way keeps the clearance from the team's own traps, or there is none (not a way out of a zone); the
                     // fallback's way its own reach.
                     let within = fallback_within(bot);
-                    let route = if escaping { route } else { traps::own_trap_route_within(bot, me.feet, route, time, tactics, objective, within) };
+                    let checked = if escaping {
+                        traps::OwnTrapRoute::from_plain(route)
+                    } else {
+                        traps::own_trap_route_checked(bot, me.feet, route, time, tactics, objective, within)
+                    };
+                    let (route, own_trap_refused) = apply_own_trap_checked(bot, me, tactics, at, objective, checked, time);
                     #[cfg(test)]
                     if let Some((from, to)) = ends
                         && !escaping
@@ -2796,7 +2894,6 @@ fn drive_tick_inner(
                             path::Gap::of(grid.position(to).y - grid.position(from).y),
                         );
                     }
-                    bot.no_way = route.is_none().then_some((at, time + NO_WAY_RETRY_MS));
                     // [owner-5] A search that found no way: why, for the log (one line per bot, goal and verdict in a match).
                     if route.is_none() && !escaping && !there {
                         let retried = NoWayRetries {
@@ -2817,6 +2914,7 @@ fn drive_tick_inner(
                     // Both ends on floors, from one it may walk on, and no way:
                     // proven, for the plays (also with the drops it shut opened again: `unshut_proof`).
                     if route.is_none()
+                        && !own_trap_refused
                         && (ends.is_some() || off_floor)
                         && !escaping
                         && !there
@@ -2861,7 +2959,8 @@ fn drive_tick_inner(
                     why::NONE
                 };
             }
-            // The legs are final: a fight or a rush for the sprint lift (`Feel::fight_lift`).
+            // The legs are final: a fight or a rush for the sprint lift (`Feel::fight_lift`),
+            // and this tick's sprint-stripping keys/stance synced into `pose.sprint_block` before the motor runs.
             pose.urgent = urgent(bot, &intent, me, time);
             pose.gait = match intent.pace {
                 Pace::Run => motor::Gait::Run,
@@ -2869,6 +2968,22 @@ fn drive_tick_inner(
                 Pace::Cruise | Pace::Arrive => motor::Gait::Cruise,
                 Pace::Walk | Pace::Sneak => motor::Gait::Walk,
             };
+            let tight_route = traps::walks_tight(bot, me.feet);
+            if pose.sprint_block.is_none()
+                && let Some(block) = tick_sprint_block(over.fire, using, over.keys, &intent, tight_route)
+            {
+                pose.sprint_block = Some(block);
+                log::trace!(
+                    "drive: place {} synced same-tick sprint_block={block:?} (fire={} using={} over_keys={:#x} crouch={} pace={:?} tight={})",
+                    bot.place,
+                    over.fire,
+                    using,
+                    over.keys,
+                    intent.crouch,
+                    intent.pace,
+                    tight_route
+                );
+            }
             // [no-way crossing] A crossing past its shut landings: its end (its route done or another), the health then.
             let route_goal = bot.route.as_ref().map(|&(_, at)| at);
             if let Some(line) = crossing::past_shuts_ended(&mut bot.features.crossing, route_goal, me.health, me.feet, time) {
@@ -3552,10 +3667,7 @@ fn drive_tick_inner(
         Pace::Run | Pace::Escape(_) => bot.pace.unasked(),
         Pace::Cruise | Pace::Arrive if tuning.pace.calm_sprint => {
             let gate = pace_gate(bot, me.feet, &intent, tuning, time);
-            let stripped = matches!(gate, pace::Gate::Walk(_)) && decision.keys & key::SPRINT != 0;
-            if matches!(gate, pace::Gate::Walk(_)) {
-                decision.keys &= !key::SPRINT;
-            }
+            let stripped = apply_calm_sprint_gate(&mut decision.keys, gate, bot.motor.keeps_sprint());
             bot.pace.caused(stripped, bot.motor.released_by_bar());
         }
         // A play that hands `Cruise` with the gate off is a play that may run.
@@ -6796,6 +6908,130 @@ mod tests {
         assert!(goal_is_on_landing(landing, Vec3::new(10.2, 2.1, 10.0)));
         assert!(!goal_is_on_landing(landing, Vec3::new(15.0, 2.0, 10.0)));
         assert!(!goal_is_on_landing(landing, Vec3::new(10.0, 5.0, 10.0)));
+    }
+
+    #[test]
+    fn tick_sprint_block_syncs_same_tick_sprint_strips_into_pose() {
+        let run = Intent { pace: Pace::Run, ..Intent::stay() };
+        let walk = Intent { pace: Pace::Walk, ..Intent::stay() };
+        let sneak = Intent { pace: Pace::Sneak, ..Intent::stay() };
+        let crouch = Intent { crouch: true, pace: Pace::Run, ..Intent::stay() };
+
+        assert_eq!(tick_sprint_block(false, false, 0, &run, false), None);
+        assert_eq!(tick_sprint_block(false, false, key::AIM, &run, false), Some(motor::SprintBlock::Aiming));
+        assert_eq!(tick_sprint_block(false, false, key::RELOAD, &run, false), Some(motor::SprintBlock::Reloading));
+        assert_eq!(tick_sprint_block(true, false, 0, &run, false), Some(motor::SprintBlock::Busy));
+        // Firing suppressed by `using` does not strip sprint on this tick.
+        assert_eq!(tick_sprint_block(true, true, 0, &run, false), None);
+        assert_eq!(tick_sprint_block(false, false, key::GRENADE, &run, false), Some(motor::SprintBlock::Busy));
+        assert_eq!(tick_sprint_block(false, false, key::CROUCH, &run, false), Some(motor::SprintBlock::Busy));
+        assert_eq!(tick_sprint_block(false, false, 0, &crouch, false), Some(motor::SprintBlock::Busy));
+        assert_eq!(tick_sprint_block(false, false, 0, &walk, false), Some(motor::SprintBlock::Busy));
+        assert_eq!(tick_sprint_block(false, false, 0, &sneak, false), Some(motor::SprintBlock::Busy));
+        assert_eq!(tick_sprint_block(false, false, 0, &run, true), Some(motor::SprintBlock::Busy));
+    }
+
+    #[test]
+    fn calm_sprint_walk_gate_keeps_sprint_while_motor_keeps_sprint() {
+        let walk_gate = pace::Gate::Walk(pace::Walk::Hold);
+
+        // Normal cruise walk under Gate::Walk strips SPRINT.
+        let mut keys = key::FORWARD | key::SPRINT;
+        let stripped = apply_calm_sprint_gate(&mut keys, walk_gate, false);
+        assert!(stripped, "Gate::Walk without keeps_sprint strips SPRINT");
+        assert_eq!(keys, key::FORWARD);
+
+        // Lined sprint jump (`motor.keeps_sprint() == true`) preserves SPRINT under Gate::Walk.
+        let mut lined_keys = key::FORWARD | key::SPRINT | key::JUMP;
+        let stripped = apply_calm_sprint_gate(&mut lined_keys, walk_gate, true);
+        assert!(!stripped, "Gate::Walk must not strip SPRINT while motor.keeps_sprint() is true");
+        assert_eq!(lined_keys, key::FORWARD | key::SPRINT | key::JUMP);
+
+        // Gate::Run leaves SPRINT untouched regardless.
+        let mut run_keys = key::FORWARD | key::SPRINT;
+        assert!(!apply_calm_sprint_gate(&mut run_keys, pace::Gate::Run, false));
+        assert_eq!(run_keys, key::FORWARD | key::SPRINT);
+    }
+
+    #[test]
+    fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
+        let world = slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let feet = Vec3::new(52.125, 2.0, 33.125);
+        let goal = Vec3::new(56.0, 2.0, 33.125);
+        let now = 10_000;
+
+        // Non-objective play (Crossfire), route fails FALLBACK_REACH_M (`keeps_contact == false`):
+        // backs off OWN_TRAP_NO_WAY_MS (not 500 ms), marks per-bot unreachable, never poisons team `no_way_to`.
+        let mut bot = Bot::new(1, 8, 0, None, &tuning);
+        bot.assignment = Some(super::team::Assignment {
+            kind: plays::PlayKind::Crossfire,
+            target: plays::TargetRef::None,
+            slot: None,
+            score: 1.0,
+            since: 1_000,
+            reason: "test",
+        });
+        let me = PlaceView { feet, ..on_the_slab(feet.x, 0.0, 0.0) };
+        let (route, refused) = apply_own_trap_checked(
+            &mut bot,
+            &me,
+            &tactics,
+            goal,
+            false,
+            traps::OwnTrapRoute::Refused { keeps_contact: false },
+            now,
+        );
+        assert!(route.is_none());
+        assert!(refused);
+        assert_eq!(bot.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+        assert!(bot.no_way_to.is_empty(), "must not poison team-wide no_way_to");
+        assert!(bot.unreachable.holds(goal, now + 500), "per-bot unreachable holds during backoff");
+        assert_eq!(bot.unreachable.until(goal, now), Some(now + traps::OWN_TRAP_NO_WAY_MS));
+
+        // Route still clears contact (`keeps_contact == true`): backs off REFUSED_HOLD_MS without marking unreachable.
+        let mut contact_bot = Bot::new(1, 9, 0, None, &tuning);
+        let (route, refused) = apply_own_trap_checked(
+            &mut contact_bot,
+            &me,
+            &tactics,
+            goal,
+            false,
+            traps::OwnTrapRoute::Refused { keeps_contact: true },
+            now,
+        );
+        assert!(route.is_none());
+        assert!(refused);
+        assert_eq!(contact_bot.no_way, Some((goal, now + traps::REFUSED_HOLD_MS)));
+        assert!(contact_bot.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
+
+        // Objective / Collect / Carrier: backs off OWN_TRAP_NO_WAY_MS to stop replan spin,
+        // but never records unreachable or team-wide no_way_to.
+        let mut carrier_bot = Bot::new(1, 10, 0, None, &tuning);
+        carrier_bot.assignment = Some(super::team::Assignment {
+            kind: plays::PlayKind::Collect,
+            target: plays::TargetRef::Battery(1),
+            slot: None,
+            score: 1.0,
+            since: 1_000,
+            reason: "test",
+        });
+        let carrier_me = PlaceView { carrying: Some(1), ..me };
+        let (route, refused) = apply_own_trap_checked(
+            &mut carrier_bot,
+            &carrier_me,
+            &tactics,
+            goal,
+            true,
+            traps::OwnTrapRoute::Refused { keeps_contact: false },
+            now,
+        );
+        assert!(route.is_none());
+        assert!(refused);
+        assert_eq!(carrier_bot.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+        assert!(carrier_bot.no_way_to.is_empty());
+        assert!(carrier_bot.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
     }
 }
 

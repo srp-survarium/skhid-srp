@@ -1387,6 +1387,8 @@ impl Bots {
             cheats: CheatClock::default(),
             signals: MatchSignals::default(),
             next_commander: 0,
+            last_commander: None,
+            commander_deferred: 0,
             features: TeamFeatures::default(),
             squads: None,
             suspended: Vec::new(),
@@ -3903,6 +3905,30 @@ impl Bots {
         }
         self.opening_pass = !clock.playing;
         if clock.playing {
+            // Avoid running both teams' commanders on the exact same poll after a simultaneous
+            // wake-up (`next_commander = time`) when both teams share a cadence (> 1 tick), while
+            // keeping the match-start opening pass symmetric (team 1 has not run yet).
+            if team == 1
+                && self.teams[0].last_commander == Some(clock.clock)
+                && self.teams[1].last_commander.is_some()
+                && self.teams[1].commander_deferred < 2
+            {
+                let tick_ms = survarium::v026g::match_msgs::TICK_MS;
+                let c0 = self.tuning_of(0).think.commander_ms;
+                let c1 = self.tuning_of(1).think.commander_ms;
+                if c0 == c1 && c0 > tick_ms {
+                    let deferred_to = clock.clock.saturating_add(tick_ms);
+                    self.teams[1].next_commander = deferred_to;
+                    self.teams[1].commander_deferred += 1;
+                    log::trace!(
+                        "commander: team 1 deferred from {} ms to {} ms (team 0 ran on this tick, deferred={})",
+                        clock.clock,
+                        deferred_to,
+                        self.teams[1].commander_deferred
+                    );
+                    return false;
+                }
+            }
             return true;
         }
         // Once, when the team's bots are in the match (alive in the view), not before.
