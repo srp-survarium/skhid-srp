@@ -32,8 +32,6 @@ package survarium.controls
       
       private const to_dir:Number = 57.29577951308232;
       
-      private var level_03_map:BitmapData = new minimap_base();
-      
       protected var _cx:Number = 1;
       
       protected var _cy:Number = 1;
@@ -69,32 +67,36 @@ package survarium.controls
          "artefact_hunt_artefact":ArtefactMinimapPoint
       };
       
-      protected var _levels:Object = {
-         "level_01":new minimap_rudnya(),
-         "level_02":new minimap_school(),
-         "level_03":level_03_map,
-         "level_04":new minimap_zavod(),
-         "test":level_03_map,
-         "level_03_evn":level_03_map,
-         "level_03_rain":level_03_map,
-         "level_05":new minimap_fort(),
-         "level_06":new Map_06(),
-         "level_07":new Map_07(),
-         "level_08":new Map_08(),
-         "level_09":new Map_09(),
-         "v032a_level_09":new Map_09(),
-         "v044a_level_09":new minimap_v044a_level_09(),
-         "v011e_level_04":new minimap_zv11e(),
-         "v011e_level_03":new minimap_bv11(),
-         "cs_mp_bath":new minimap_cs_mp_bath(),
-         "cs_mp_military_1":new minimap_cs_mp_military_1(),
-         "cs_training_camp":new minimap_cs_training_camp(),
-         "cs_mp_rembasa":new minimap_cs_mp_rembasa(),
-         "soc_ug_station":new minimap_soc_ug_station(),
-         "soc_ug_depository":new minimap_soc_ug_depository(),
-         "cs_mp_firestation":new minimap_cs_mp_firestation()
+      private static const MAP_CLASSES:Object = {
+         "level_01":minimap_rudnya,
+         "level_02":minimap_school,
+         "level_03":minimap_base,
+         "level_04":minimap_zavod,
+         "test":minimap_base,
+         "level_03_evn":minimap_base,
+         "level_03_rain":minimap_base,
+         "level_05":minimap_fort,
+         "level_06":Map_06,
+         "level_07":Map_07,
+         "level_08":Map_08,
+         "level_09":Map_09,
+         "v032a_level_09":Map_09,
+         "v044a_level_09":minimap_v044a_level_09,
+         "v011e_level_04":minimap_zv11e,
+         "v011e_level_03":minimap_bv11,
+         "cs_mp_bath":minimap_cs_mp_bath,
+         "cs_mp_military_1":minimap_cs_mp_military_1,
+         "cs_training_camp":minimap_cs_training_camp,
+         "cs_mp_rembasa":minimap_cs_mp_rembasa,
+         "soc_ug_station":minimap_soc_ug_station,
+         "soc_ug_depository":minimap_soc_ug_depository,
+         "cs_mp_firestation":minimap_cs_mp_firestation
       };
       
+      // The corner and Tab maps display the same unmodified bitmap. Keep only the current map
+      // in this HUD movie, including when two level names use the same image.
+      private static var currentMap:BitmapData;
+
       protected var _objects:Dictionary = new Dictionary(true);
       
       protected var _objects_static:Dictionary = new Dictionary(true);
@@ -147,7 +149,7 @@ package survarium.controls
 
       protected var _namesShown:Boolean = false;
 
-      // A map not shown (the Tab map while its list is closed) is held: it draws no update, it keeps
+      // A map hidden by its setting or by Tab is held for player updates. It keeps
       // the last players' (setPlayersData) and the local player's (updatePlayerPos) and draws them
       // when it shows again. Null while the map follows every update.
       private var _held:HeldUpdates = null;
@@ -304,6 +306,8 @@ package survarium.controls
          if(value)
          {
             _held = new HeldUpdates();
+            // A carrier or a frozen/revealed place can change before the next player update.
+            _held.players = this._data;
             return;
          }
          var updates:HeldUpdates = this._held;
@@ -731,7 +735,12 @@ package survarium.controls
          }
          this._map_sx = _obj.size * 2;
          this._map_sy = _obj.size * 2;
-         var _mapb:BitmapData = this._levels[value.map];
+         var mapClass:Class = MAP_CLASSES[value.map];
+         if(!(currentMap is mapClass))
+         {
+            currentMap = new mapClass();
+         }
+         var _mapb:BitmapData = currentMap;
          this._cx = _mapb.width / this._map_sx;
          this._cy = _mapb.height / this._map_sy;
          if(this._centerPlayer)
@@ -751,8 +760,11 @@ package survarium.controls
             this.sizeBitmap.width = max_size;
             this.sizeBitmap.height = max_size;
          }
-         this._mapVisibleRectangle = _mapb.getColorBoundsRect(16777215,0,false);
-         this._mapBitmap.bitmapData = _mapb;
+         if(this._mapBitmap.bitmapData !== _mapb)
+         {
+            this._mapVisibleRectangle = null;
+            this._mapBitmap.bitmapData = _mapb;
+         }
          dispatchEvent(new Event(MAP_LOADED));
       }
       
@@ -773,14 +785,15 @@ package survarium.controls
       
       public function getVisibleRectangle() : Rectangle
       {
-         if(Boolean(this._mapVisibleRectangle) && Boolean(this._mapBitmap.bitmapData) && this._mapVisibleRectangle.width == 0)
+         // Only the Tab layout needs the cropped bounds, and only once per image.
+         var bitmap:BitmapData = this._mapBitmap.bitmapData;
+         if(this._mapVisibleRectangle == null && bitmap != null)
          {
-            this._mapVisibleRectangle = this._mapBitmap.bitmapData.rect;
-            trace("new_mapVisibleRectangle",this._mapVisibleRectangle);
-         }
-         else
-         {
-            trace("cur_mapVisibleRectangle",this._mapVisibleRectangle);
+            this._mapVisibleRectangle = bitmap.getColorBoundsRect(16777215,0,false);
+            if(this._mapVisibleRectangle.width == 0)
+            {
+               this._mapVisibleRectangle = bitmap.rect;
+            }
          }
          return this._mapVisibleRectangle;
       }

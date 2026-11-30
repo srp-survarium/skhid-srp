@@ -104,6 +104,91 @@ package
          return {id:id,name:name,team:ally ? 1 : 2,kills:kills,deaths:2,rank:kills * 10,score:kills * 10,ping:40};
       }
 
+      private function ground(map:*) : BitmapData
+      {
+         var children:DisplayObjectContainer = map.minimap.map_ground;
+         for(var i:int = 0; i < children.numChildren; i++)
+         {
+            var image:Bitmap = children.getChildAt(i) as Bitmap;
+            if(image != null) return image.bitmapData;
+         }
+         return null;
+      }
+
+      private function checkMapImages() : void
+      {
+         var tab:* = hud.player_list.minimap;
+         check(!hud.minimap.hasMap && !tab.hasMap,"both maps start empty");
+         hud.set_minimap_props({map:"cs_training_camp"});
+         var camp:BitmapData = ground(tab);
+         check(camp != null && camp === ground(hud.minimap) && getQualifiedClassName(camp) == "minimap_cs_training_camp",
+            "both maps show the Training Camp bitmap");
+         var bounds:Rectangle = camp.getColorBoundsRect(0xffffff,0,false);
+         if(bounds.width == 0) bounds = camp.rect;
+         check(tab.getVisibleRectangle().equals(bounds),"the Tab map crops to the Training Camp image");
+         hud.set_minimap_props({map:"level_09"});
+         var london:BitmapData = ground(tab);
+         check(london != null && london !== camp && london === ground(hud.minimap) && getQualifiedClassName(london) == "Map_09",
+            "a new match replaces both map images");
+         hud.set_minimap_props({map:"v032a_level_09"});
+         check(ground(tab) === london,"the London alias reuses London");
+         hud.set_minimap_props({map:"unlisted_map"});
+         check(ground(tab) === london && ground(hud.minimap) === london,"an unknown map falls back to London");
+      }
+
+      private function playerIcons(map:*) : Array
+      {
+         var icons:DisplayObjectContainer = map.minimap._players;
+         var playerClass:Class = domain.getDefinition("survarium.controls.MinimapObjectPlayer") as Class;
+         var found:Array = [];
+         for(var i:int = 0; i < icons.numChildren; i++)
+         {
+            if(icons.getChildAt(i) is playerClass) found.push(icons.getChildAt(i));
+         }
+         return found;
+      }
+
+      private function checkHiddenMap() : void
+      {
+         var corner:* = hud.minimap;
+         var tab:* = hud.player_list.minimap;
+         hud.set_minimap_position(1);
+         hud.show_player_list(false);
+         hud.update_local_player(0,0,0,0);
+         hud.update_players([player(1,0,0,0)]);
+         var first:* = playerIcons(corner)[0];
+         hud.set_minimap_position(2);
+         hud.update_local_player(2,3,0,0);
+         hud.update_players([player(2,0,2,3)]);
+         hud.show_player_list(true);
+         hud.update_local_player(4,5,0,1);
+         hud.update_players([player(3,1,10,12)]);
+         var icons:Array = playerIcons(corner);
+         check(!corner.visible && corner.held && icons.length == 1 && icons[0] === first,
+            "a hidden corner map keeps its displayed player icons");
+         var tabIcon:* = playerIcons(tab)[0];
+         check(!tab.held && tabIcon.index == 3 && getQualifiedClassName(tabIcon) == "PlayerBlue",
+            "the open Tab map follows the latest player and team");
+         hud.set_minimap_position(0);
+         icons = playerIcons(corner);
+         var icon:* = icons[0];
+         check(corner.visible && !corner.held && icons.length == 1 && icon.index == 3 &&
+            getQualifiedClassName(icon) == "PlayerBlue" && icon.xx == 10 && icon.yy == 12 &&
+            Math.abs(corner.playerX - 4) < 0.001 && Math.abs(corner.playerY - 5) < 0.001,
+            "showing the corner map applies the last position, team and player roster");
+         hud.set_minimap_position(2);
+         hud.freeze_tag_rows(1 << 3);
+         hud.set_minimap_position(1);
+         check(icon.frozen,"a status-only update while hidden draws on reveal");
+         hud.freeze_tag_rows(0);
+         hud.set_minimap_position(2);
+         hud.update_players([player(4,0,3,7)]);
+         hud.clear_minimap();
+         hud.set_minimap_position(1);
+         check(playerIcons(corner).length == 0,"a match clear discards a hidden map's pending players");
+         hud.show_player_list(false);
+      }
+
       private function matchStart() : void
       {
          hud.set_localization_data(HuntText.DATA.english);
@@ -422,6 +507,8 @@ package
                hud = loader.content;
                domain = loader.contentLoaderInfo.applicationDomain;
                trace("HUNT pending texts (the dictionaries lack them yet): " + HuntText.PENDING.join(", "));
+               checkMapImages();
+               checkHiddenMap();
                matchStart();
                plan();
                return;
