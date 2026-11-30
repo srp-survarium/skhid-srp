@@ -2912,3 +2912,5 @@ va	name	source	ret_cleanup	result
 0x00242640	survarium::player_input_handler::events_find	manual	0	EAX: the out iterator (entry ESP+4) with the index of the first event of that action from the first iterator on, the second's index when none; cdecl, the caller pops (add esp,18h at 0x2424AC)
 0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded	manual	4	void
 0x002cfc00	survarium::create_requests_for_animations	manual	0	void
+0x00337660	survarium::player_logic_stand_jump_state::get_jump_animation_index	manual	0	EAX: index in the 60 jump animation pairs
+0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	manual	4	EAX: destination pair

@@ -7006,3 +7006,9 @@ va	name	location	role	basis
 0x002cfc00	survarium::create_requests_for_animations	EAX	animation count	observed
 0x002cfc00	survarium::create_requests_for_animations	ECX	destination request vector	observed
 0x002cfc00	survarium::create_requests_for_animations	entry ESP+4	binary-config array, 24 bytes per child	observed
+0x00337660	survarium::player_logic_stand_jump_state::get_jump_animation_index	EAX	part (base, look, landing base, landing look)	observed
+0x00337660	survarium::player_logic_stand_jump_state::get_jump_animation_index	CL	jump from right leg	observed
+0x00337660	survarium::player_logic_stand_jump_state::get_jump_animation_index	entry ESP+4	jump type as saved at outer state +190h	observed
+0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	ECX	destination for two managed resource pointers	observed
+0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	EAX	index shared by both views	observed
+0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	entry ESP+4	cooked resource container (HUD +480h and world +910h)	observed

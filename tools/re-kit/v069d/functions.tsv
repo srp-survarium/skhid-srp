@@ -140,3 +140,4 @@ va	status	name	evidence
 0x2007133b0	reviewed	cosf [descriptive]	CRT single-precision cosine (xmm0 in and out); Unicorn-run: 0 -> 1, 0.5 -> 0.87758, 1 -> 0.54030.
 0x200713b60	reviewed	sinf [descriptive]	CRT single-precision sine (xmm0 in and out); Unicorn-run: 0 -> 0, 0.5 -> 0.47943, 1 -> 0.84147.
 0x20037d7e0	reviewed	survarium::weapon_user_animations_selector::weapon_user_animations_selector	Constructs the weapon-user selector, installs 12 outer states with distinct post-jump and directional jump instances, and wires their ordered transitions.
+0x200406390	observed	survarium::player_logic_stand_jump_state::get_jump_animation_index	Own assertion names this method; sprint landing cases call 0x200405ba0 without the takeoff speed check, then return the stop/run/sprint pairs at 60..77.

@@ -862,6 +862,30 @@ impl JumpWait {
     }
 }
 
+/// The movement chosen when a sprint jump touches down. The native landing
+/// initializes this saved byte to 0xff and never changes it. The 0.69 port
+/// samples the player's movement once on entry and restores that choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum SprintLanding {
+    Stop = 0,
+    Run = 1,
+    Sprint = 2,
+    Native = 0xff,
+}
+
+impl SprintLanding {
+    pub const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Stop),
+            1 => Some(Self::Run),
+            2 => Some(Self::Sprint),
+            0xff => Some(Self::Native),
+            _ => None,
+        }
+    }
+}
+
 /// The stand-jump state's sub-states (0x336E60), with what each saves after
 /// its [`JumpWait`]. A sprint jump goes prepare, start, landing; any other
 /// a short start and a short landing.
@@ -881,7 +905,8 @@ pub enum JumpStep {
     },
     /// `jump_logic_state_landing`.
     Landing {
-        wait: JumpWait,
+        movement: SprintLanding,
+        is_jump_finished: bool,
         landing_interval_ended: bool,
     },
     /// `short_jump_start_state`.
@@ -947,27 +972,31 @@ impl Jump {
         if jump_type.sprint() != (step < 3) {
             return Err(outside(step_at, "a jump's sub-state for its type", step.into()));
         }
-        let wait = JumpWait::read(reader)?;
         let step = match step {
             0 => JumpStep::Prepare {
-                wait,
+                wait: JumpWait::read(reader)?,
                 time_scale: float(reader)?,
                 prepare_interval_ended: flag(reader)?,
             },
             1 => JumpStep::Start {
-                wait,
+                wait: JumpWait::read(reader)?,
                 preface_interval_ended: flag(reader)?,
                 jump_interval_ended: flag(reader)?,
             },
             2 => JumpStep::Landing {
-                wait,
+                movement: {
+                    let at = reader.at();
+                    let byte = u8(reader)?;
+                    SprintLanding::from_byte(byte).ok_or(outside(at, "the sprint landing movement", byte.into()))?
+                },
+                is_jump_finished: flag(reader)?,
                 landing_interval_ended: flag(reader)?,
             },
             3 => JumpStep::ShortStart {
-                wait,
+                wait: JumpWait::read(reader)?,
                 jump_animation_ended: flag(reader)?,
             },
-            _ => JumpStep::ShortLanding { wait },
+            _ => JumpStep::ShortLanding { wait: JumpWait::read(reader)? },
         };
         Ok(Self {
             jump_type,

@@ -37,7 +37,7 @@ mod weapon;
 pub use weapon::{
     AmmoSwitch, AnimationWait, Breath, BreathState, Fire, HIT_BODY_PARTS, HitBodyPart, InHand, Jump,
     JumpStep, JumpType, JumpWait, Portable, Recoil, ReloadStep, SelectorState, Shot,
-    SprintAnimation, StateData, ThrowStep,
+    SprintAnimation, SprintLanding, StateData, ThrowStep,
     Transition, WeaponState,
 };
 mod rules;

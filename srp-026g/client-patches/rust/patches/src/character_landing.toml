@@ -1,0 +1,18 @@
+name = "character_landing"
+patch = 262
+
+[[hook]]
+site = "landing.begin"
+handler = "on_begin"
+
+[[hook]]
+site = "landing.main"
+handler = "on_main"
+
+[[hook]]
+site = "landing.look"
+handler = "on_look"
+
+[[hook]]
+site = "landing.restore"
+handler = "on_restore"

@@ -52,3 +52,39 @@ participants. The recording is
 `private/world-corpus/local/character-animation-test/rec026g_20261130-022509_79a21c8c.srprec`.
 The specific selector states reached by these inputs and the poses on the
 observer still need separate verification.
+
+The complete first match had 188 uploads and all 188 passed the server's world
+reader. At 215000 ms the observer's world put the other player in StandSprint.
+At 570200 ms it had CrouchWalk, at 595250 ms an on-site jump in ShortStart,
+and at 800350 ms a dead selector with pose 1. The remote character was visible
+while aiming and firing. The room's following match contributed another 57
+valid uploads.
+
+## Sprint landing
+
+Retail get_jump_animation_index (0x200406390) samples movement again for a
+sprint landing, without its takeoff-speed threshold. It retains the takeoff
+direction, picks stop/run/sprint from current input, and uses the following
+index for the look. The three six-entry blocks are forward, left, right.
+Initialize (0x20041ad80) saves the choice, and 0x20041a330 builds the main
+expression with that saved index.
+
+Pack version 2 uses the existing 60 registered jump pairs. The two takeoffs
+in each eight-entry sprint block keep their original positions. All landing
+and takeoff looks in that direction must name the same donor clip in the
+respective view. The converter checks that before assigning the stop, run
+and sprint bases to offsets 2, 6 and 7 and the shared look to offset 1.
+0.26g loads both views, registers the pairs, and owns their normal lifetimes.
+
+The linked client samples movement when the native landing activates at
+0x34417a. It uses the player’s sprint permission under the same input
+conditions as takeoff. The landing’s byte at +24h (initialized to ff by
+0x336c9e) is unused by its native interval callback. It carries the choice
+through the existing writer 0x344210 and reader 0x344250. The typed world
+reader decodes that byte specifically for sprint landings. Ordinary native
+selectors keep ff. Both pose and look retrieval and the restored callback
+pair use the saved choice. The linked Unicorn check exercises the four hook
+sites, both feet, all three directions, sprint permission and the native
+selector fallback. The two new Rust tests passed with the other 702 i686
+tests. The full crate Clippy run stopped on the existing modulo expression
+in hold_keys.rs at line 96.

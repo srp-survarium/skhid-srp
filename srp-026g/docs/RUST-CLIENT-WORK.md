@@ -3,6 +3,16 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — character animation and sprint landing
+
+PR #2967 adds Rust selection at the native sprint landing's activation, main
+and look retrieval, and restore. The cooked weapon family owns all paired
+resources. The typed world parser reads the landing choice. The linked
+four-site check and both Rust landing tests passed. The shared clip port was
+played on two clients in match 79a21c8c. Match 2fb48d3e runs the new landing
+code. See [the plan and match evidence](notes/character-animation-port.md).
+The change is unreleased.
+
 ## 2026-11-29 — tap and hold key bindings (patch 258)
 
 On `feat/tap-hold-binds` (stacked on `feat/quick-slot-keys`), a key's hold is a second binding:

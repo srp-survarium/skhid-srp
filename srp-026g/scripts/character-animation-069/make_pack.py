@@ -51,9 +51,16 @@ def adapted(group, source, target):
     if state == 'sprint' and (len(target), len(source)) == (6, 6):
         return source
     if state == 'jump' and (len(target), len(source)) == (60, 78):
-        # Nine short jumps, then two support feet for three sprint directions.
-        # The donor follows these with separate post-landing transitions.
-        return source[:60]
+        # Each sprint direction has two foot-specific takeoffs but only one
+        # look clip. Fit the three donor landings in the registered 60 pairs.
+        # The donor appends its directions in forward, left, right order.
+        clips = source[:60]
+        for start, extra in ((36, 60), (44, 72), (52, 66)):
+            looks = source[start + 1:start + 8:2] + source[extra + 1:extra + 6:2]
+            if len(set(looks)) != 1:
+                raise ValueError(f'{group}: distinct sprint looks at {start}')
+            clips[start + 2], clips[start + 6], clips[start + 7] = source[extra:extra + 6:2]
+        return clips
     if state == 'stand_hit' and (len(target), len(source)) == (8, 7):
         # The old hit selector distinguishes left/right arm. The donor reacts
         # to these on the corresponding side of the upper body.
@@ -123,7 +130,10 @@ def build(port, donor, stock, out, work):
                     continue
                 if not name.startswith(SOURCE) or '..' in name.split('/'):
                     raise ValueError(f'{group}[{i}]: unexpected source {name}')
-                dest = DEST + name[len(SOURCE):]
+                family_path = name[len(SOURCE):]
+                if '_landing_to_' in name.rsplit('/', 1)[1]:
+                    family_path = 'landing_v1/' + family_path
+                dest = DEST + family_path
                 used[name] = dest
                 values[f'{group}.{i}'] = dest
         operations.append({'op': 'config_set', 'path': path, 'values': values})
@@ -149,7 +159,7 @@ def build(port, donor, stock, out, work):
     for hud, world in pairs:
         if lengths.get(hud) != lengths.get(world):
             raise ValueError(f'first/third-person durations differ: {hud}, {world}')
-    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '1',
+    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '2',
                 'target_build': '0.26g', 'description': '0.69d player movement and reaction clips',
                 'operations': assets + operations}
     (out / 'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
