@@ -212,6 +212,23 @@ TYPES["PredicateBuffer"] = {
     "binding": "let {n} = unsafe {{ PredicateBuffer::from_raw(&thread, {a}) }};",
     "orig_type": "&PredicateBuffer", "orig_raw": "-", "pass": "{n}", "null": "{a}",
 }
+# Patch 234's model tree (vostok::models_tree): the tree our vtable copy is on,
+# the object its insert, erase and move are given (with its transform), and
+# a query's frustum and results (an object vector or a callback).
+for _view, _kind, _how in (("OctTree", "LooseOctTree", "&mut"), ("TreeObject", "TreeObject", "&"),
+                           ("TreeCuboid", "Cuboid", "&"), ("TreeResults", "TreeResults", "&mut"),
+                           ("TreeCallback", "TreeCallback", "&mut")):
+    TYPES[_view] = {
+        "raw": f"Option<{_kind}>", "fallible": True,
+        "build": f"{_view}::from_raw(&thread, {{a}})",
+        "orig_type": f"{_how}{' ' if _how == '&mut' else ''}{_view}", "orig_raw": "Some({n}.raw())",
+        "pass": "&mut {n}" if _how == "&mut" else "&{n}", "null": "{a}",
+    }
+TYPES["TreeTransform"] = {
+    "raw": "*const f32",
+    "binding": "let {n} = unsafe {{ TreeTransform::from_raw(&thread, {a}) }};",
+    "orig_type": "&TreeTransform", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
+}
 
 # A handler result, mapped to F's: the raw result engine_026g.tsv must give,
 # the Vostok type and how F's raw result `{x}` becomes it (`Original::call`),
@@ -902,7 +919,7 @@ def rs_text(hs, tables=()):
             t = TYPES[v]
             if t.get("fallible"):
                 lines += [
-                    f"    let Some(mut {n}) = (unsafe {{ {t['build'].format(a=f'a{i}')} }}) else {{",
+                    f"    let Some({'mut ' if '&mut' in t['pass'] else ''}{n}) = (unsafe {{ {t['build'].format(a=f'a{i}')} }}) else {{",
                     f"        // a null {v} never happens at this site; take the unpatched path.",
                     f"        return {null_ret};",
                     "    };",

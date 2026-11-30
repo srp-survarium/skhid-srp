@@ -226,8 +226,8 @@ st_ammo_762x39_description	Cartucho 7.62x39 de 1943, considerado um dos três ca
 st_ammo_762x39_m_description	Descrição ainda não disponível.
 st_ammo_762x39_m_name	7.62x39 RPD
 st_ammo_762x39_name	7.62x39
-st_ammo_762x51_20_description	Cartuchos de rifle 7.62x51 em pacotes de 20, para o H&K G3SG/1.
-st_ammo_762x51_20_name	7.62x51, carregador de 20 balas
+st_ammo_762x51_20_description	Cartuchos de rifle 7.62x51 em pacotes de 30, para o H&K G3SG/1.
+st_ammo_762x51_20_name	7.62x51, carregador de 30 balas
 st_ammo_762x51_M59_description	Versão perfurante do cartucho militar de rifle 7.62x51 M61. O projétil tem núcleo de aço encamisado.
 st_ammo_762x51_M59_name	7.62x51 M59
 st_ammo_762x51_belt_description	Cartucho de rifle da OTAN em fita de 100 para metralhadoras.
@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Compre agora com desconto!
 st_buy_profile_confirmation_text	Criar personagem novo?
 st_buy_profile_price_text	Perfil disponível por:
 st_buy_treasure_maps	Comprar mapa
+st_camo_atlas_ahegao_brushstrokes	Pinceladas ahegao
 st_camo_atlas_all_terrain	Todo terreno
 st_camo_atlas_amber_circuit	Circuito âmbar
 st_camo_atlas_amethyst_wash	Aguada ametista
@@ -513,12 +514,14 @@ st_camo_atlas_autumn_flecktarn	Flecktarn outono
 st_camo_atlas_balkan_dpm	DPM balcânico
 st_camo_atlas_balkan_splinter	Estilhaços balcânicos
 st_camo_atlas_basalt_shard	Estilhaço de basalto
+st_camo_atlas_belarusian_band	Faixa bielorrussa
 st_camo_atlas_birch_leaf	Folha de bétula
 st_camo_atlas_black_ice	Gelo negro
 st_camo_atlas_black_thicket	Matagal negro
 st_camo_atlas_blue_brush	Pinceladas azuis
 st_camo_atlas_blue_shingle	Telha azul
 st_camo_atlas_blue_tiger_stripe	Listras de tigre azuis
+st_camo_atlas_bracken	Samambaia
 st_camo_atlas_bruise	Hematoma
 st_camo_atlas_brushstroke	Pincelada
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +581,7 @@ st_camo_atlas_erdl_highland	ERDL de planalto
 st_camo_atlas_erdl_lowland	ERDL de planície
 st_camo_atlas_fab_lizard	Lagarto FAB
 st_camo_atlas_fired_clay	Barro cozido
+st_camo_atlas_folk_cut	Recorte folclórico
 st_camo_atlas_frogskin	Pele de sapo
 st_camo_atlas_frost_splinter	Estilhaços de geada
 st_camo_atlas_garnet_broken_grid	Grade quebrada granada
@@ -607,6 +611,7 @@ st_camo_atlas_k07_dark	K07 escuro
 st_camo_atlas_k20	K20
 st_camo_atlas_k20_navy	K20 naval
 st_camo_atlas_k20lq	K20LQ
+st_camo_atlas_kashubian_spray	Ramo cassúbio
 st_camo_atlas_kingfisher	Martim-pescador
 st_camo_atlas_kingfisher_cut_paper	Papel recortado martim-pescador
 st_camo_atlas_kingfisher_reed_stripe	Listra de junco martim-pescador
@@ -616,8 +621,10 @@ st_camo_atlas_lapis_cloud	Nuvem lápis-lazúli
 st_camo_atlas_lapis_netting	Rede lápis-lazúli
 st_camo_atlas_lapis_tiger_stripe	Tigrado lápis-lazúli
 st_camo_atlas_lapis_woodgrain	Veio de madeira lápis-lazúli
+st_camo_atlas_leadlight	Vitral
 st_camo_atlas_lichen_pixel	Pixel líquen
 st_camo_atlas_lime_spots	Manchas de lima
+st_camo_atlas_linocut_pines	Pinheiros em linogravura
 st_camo_atlas_lizard	Lagarto
 st_camo_atlas_lozenge	Losangos
 st_camo_atlas_lozenge_night	Losangos noturnos
@@ -645,7 +652,9 @@ st_camo_atlas_mauve_static	Estática malva
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Hora das mariposas
 st_camo_atlas_mulberry_cloud	Nuvem amora
+st_camo_atlas_mutagen	Mutagênico
 st_camo_atlas_nfp_blue	NFP azul
 st_camo_atlas_nfp_cloth	Tecido NFP
 st_camo_atlas_nfp_green	NFP verde
@@ -672,6 +681,7 @@ st_camo_atlas_petal_wash	Aguada de pétalas
 st_camo_atlas_pewter_cut_paper	Papel recortado estanho
 st_camo_atlas_pewter_reed_stripe	Listra de junco estanho
 st_camo_atlas_polar_mesh	Malha polar
+st_camo_atlas_polissia_stars	Estrelas da Políssia
 st_camo_atlas_porcelain_tide	Maré de porcelana
 st_camo_atlas_puma	Puma
 st_camo_atlas_quarry	Pedreira
@@ -1037,6 +1047,8 @@ st_character_decals_4_78_name	Snufkin sentado
 st_character_decals_4_79_name	Fumo na garrafa
 st_character_decals_4_7_name	Bandeira da Lituânia
 st_character_decals_4_82_name	Neco-Arc
+st_character_decals_4_83_name	ENA — Retrato falante
+st_character_decals_4_84_name	Horo — Maçã vermelha
 st_character_decals_4_8_name	Bandeira da Estónia
 st_character_decals_4_9_name	Bandeira da Moldávia
 st_character_decals_5_10_name	Brasão de Geórgia
@@ -2767,8 +2779,10 @@ st_level_13_name	Estação de Radar Vostok (v0.11)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	Escola (v0.21)
 st_level_26_name	Forte Tarakanovsky (v0.21)
+st_level_27_name	Escola (v0.69)
 st_level_28_name	Estação de Radar Vostok (v0.69)
 st_level_29_name	Rudnya (v0.21)
+st_level_30_name	Ponte da Colônia (v0.69)
 st_level_31_name	Planta Química (v0.21)
 st_level_32_name	Londres (v0.42)
 st_lifebone_activation_hint	Espora ativada! Todos os ferimentos críticos curados! Vida restaurada!
@@ -2779,7 +2793,7 @@ st_login_default_text	Apelido
 st_login_eula_label	Acordo de Licença
 st_login_menu_accept	Aceitar
 st_login_menu_cancel	Cancelar
-st_login_menu_status_access_level_restriction	O nível de acesso é insuficiente para entrar.
+st_login_menu_status_access_level_restriction	O registro de novas contas está fechado por enquanto. Peça uma conta no Discord do Skhid.
 st_login_menu_status_connecting	Autorizando...
 st_login_menu_status_error_connection	Sem conexão com o servidor Skhid. Inicie o jogo pelo launcher: ele mostra o motivo.
 st_login_menu_status_invalid_user_or_password	Apelido ou senha inválidos
@@ -3698,11 +3712,12 @@ st_sr3m_bundle_descr	<white>Contém os seguintes itens:\n- SR-3M "Vikhr" melhora
 st_sr3m_bundle_name	Pacote SR-3M "Vikhr"
 st_sr3m_description	Descrição ainda não disponível.
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aim_movement	Movimento ao mirar
 st_srp_ammo069_23mm_r_desc	Cartucho de 23 mm carregado com chumbo, para a KS-23M. Causa alto dano contra alvos sem armadura.
 st_srp_ammo069_23mm_r_name	23x75R, chumbo
 st_srp_ammo_buckshot	Chumbo grosso
-st_srp_ammo_scar_ap_desc	Cartuchos perfurantes 7.62x51 para a FN SCAR-H. Cada bolsa de munição contém 20 cartuchos.
-st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, pacote de 20 cartuchos
+st_srp_ammo_scar_ap_desc	Cartuchos perfurantes 7.62x51 para a FN SCAR-H. Cada bolsa de munição contém 30 cartuchos.
+st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, pacote de 30 cartuchos
 st_srp_ammo_slug	Balote
 st_srp_ammo_stats	Características da munição
 st_srp_artefact_501_description	Tempo de coleta de artefato:
@@ -3732,8 +3747,10 @@ st_srp_artefact_541_name	Ressonância
 st_srp_artefact_542_description	Artefatos ativados também funcionam em aliados vivos a até 6 m. "Eles brilham, você reluz"
 st_srp_artefact_542_name	Cascata
 st_srp_artefact_points	 pontos
+st_srp_artefact_wear	Desgaste do artefato por ativação
 st_srp_attach_unfit	Não é compatível com o dispositivo de boca ou a empunhadura da arma.
 st_srp_attachments	Acessórios
+st_srp_backpedal_speed	Velocidade andando para trás
 st_srp_ban_reason_account_trading	Venda ou tentativa de venda de conta.
 st_srp_ban_reason_administration	Decisão da administração.
 st_srp_ban_reason_advertising	Publicidade.
@@ -3748,9 +3765,11 @@ st_srp_ban_reason_politics	Discussão política.
 st_srp_ban_reason_racism	Racismo ou nazismo.
 st_srp_ban_reason_teamkilling	Matar aliados.
 st_srp_ban_reason_threats	Ameaças na vida real.
+st_srp_blast_protection	Dano de explosões
 st_srp_crosshair_dynamic	Mira dinâmica
 st_srp_crosshair_hidden	Mira oculta
 st_srp_crosshair_static	Mira estática
+st_srp_crouch_speed	Velocidade agachado
 st_srp_deep_pockets_name	Bolsos Profundos
 st_srp_equipment029_bm_back_6_desc	Descrição ainda não disponível.
 st_srp_equipment029_bm_back_6_name	Mochila do Vigilante
@@ -4007,12 +4026,17 @@ st_srp_equipment069_snow_20_torso_7_desc	Descrição ainda não disponível.
 st_srp_equipment069_snow_20_torso_7_name	Colete "Neve-20"
 st_srp_face	Rosto
 st_srp_face_card	Rosto %1$s
+st_srp_grenade_throw_time	Tempo de arremesso da granada
 st_srp_grip_slot	Empunhadura
 st_srp_hide_quests_option	Ocultar missões
 st_srp_hide_scores_option	Ocultar pontuações
 st_srp_hit_markers_all	Todos os indicadores
 st_srp_hit_markers_hidden	Indicadores de acerto ocultos
 st_srp_hit_markers_kill	Só o indicador de abate
+st_srp_hit_slow	Lentidão por tiros
+st_srp_hold_move	Segurar esta tecla já está atribuído: "%s". Mover?
+st_srp_hold_row	(segurar)
+st_srp_hold_time_option	Tempo de segurar a tecla, s
 st_srp_hud_add_friend	Adicionar amigo
 st_srp_hud_artefact_hunt_carrying	Você está com o artefato
 st_srp_hud_artefact_hunt_sudden_death	Morte súbita
@@ -4072,6 +4096,7 @@ st_srp_inventory_sell_duplicates	Vender duplicados
 st_srp_inventory_sell_duplicates_ask	Itens para vender: %1$s
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Atribuições
+st_srp_key_hold	Segurar %s
 st_srp_key_unbound	sem tecla
 st_srp_keys_combat	Combate
 st_srp_keys_interface	Interface
@@ -4110,6 +4135,7 @@ st_srp_map_chemical_plant	Planta Química
 st_srp_map_chemical_plant_v011	Planta Química (v0.11)
 st_srp_map_chemical_plant_v021	Planta Química (v0.21)
 st_srp_map_cologne	Colônia
+st_srp_map_cologne_v069	Colônia (v0.69)
 st_srp_map_cs_mp_atp	Estação de Veículos
 st_srp_map_cs_mp_bath	Piscina Experimental
 st_srp_map_cs_mp_darkvalley	Vale Sombrio
@@ -4128,6 +4154,7 @@ st_srp_map_rudnya_v021	Rudnya (v0.21)
 st_srp_map_rudnya_v069	Rudnya (v0.69)
 st_srp_map_school	Escola
 st_srp_map_school_v021	Escola (v0.21)
+st_srp_map_school_v069	Escola (v0.69)
 st_srp_map_soc_ug_depository	Depósito
 st_srp_map_soc_ug_station	Estação
 st_srp_map_tarakanovsky_fort	Forte Tarakanovsky
@@ -4193,7 +4220,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Tempo de mira
 st_srp_medicine_crouched_healing	Cura agachado
 st_srp_medicine_hit_slow	Lentidão por tiros
-st_srp_medicine_reload_speed	Velocidade de recarga
+st_srp_medicine_reload_speed	Recarga
 st_srp_medicine_sprint_stamina	Estamina na corrida
 st_srp_melee_knockback	Empurrão corpo a corpo
 st_srp_mic_test	Testar microfone
@@ -4232,7 +4259,7 @@ st_srp_pierce_plywood	Compensado
 st_srp_pierce_stone	Pedra
 st_srp_pierce_tinplate	Chapa fina
 st_srp_pierce_value	%1$s · %2$s
-st_srp_play_in_squad	Em esquadrão
+st_srp_play_in_squad	Esquadrão
 st_srp_pvb_at_limit	Já há o máximo de partidas com bots ao mesmo tempo, tente de novo em um minuto
 st_srp_pvb_at_limit_count	Já há o máximo de partidas com bots ao mesmo tempo (%1$s/%2$s), tente de novo em um minuto
 st_srp_pvb_busy	%1$s (ocupado)
@@ -4254,6 +4281,14 @@ st_srp_pvb_searching	Cancele a busca primeiro
 st_srp_pvb_team_size	%1$s x %2$s
 st_srp_pvb_title	Jogador contra Bots
 st_srp_pvb_unknown_choice	Este mapa ou tamanho de equipe não está disponível agora
+st_srp_quick_key_1	{QUICK_USE_1}
+st_srp_quick_key_2	{QUICK_USE_2}
+st_srp_quick_key_3	{QUICK_USE_3}
+st_srp_quick_key_4	{QUICK_USE_4}
+st_srp_quick_key_5	{QUICK_USE_5}
+st_srp_quick_key_6	{QUICK_USE_6}
+st_srp_quick_key_pick	Tecla de atalho
+st_srp_quiet_steps	Passos silenciosos
 st_srp_regeneration_health	Regeneração de vida
 st_srp_regeneration_label	Regeneração
 st_srp_regeneration_stamina	Regeneração de estamina
@@ -4354,7 +4389,7 @@ st_srp_rooms_owner_tag	dono
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	O PIN tem 4 dígitos.
 st_srp_rooms_pin_hint	São necessários 4 dígitos
-st_srp_rooms_players	Jogadores
+st_srp_rooms_players	Membros
 st_srp_rooms_playing	Partida em andamento
 st_srp_rooms_pool	Pool
 st_srp_rooms_pool_hint	A votação sorteia 4 cartas entre estes.
@@ -4381,7 +4416,7 @@ st_srp_rooms_teams_owner	Mova jogadores entre as equipes com « e ».
 st_srp_rooms_unfit_gear	Seu equipamento está acima do nível máximo: reduza-o, ou você sairá da sala no início.
 st_srp_rooms_unfit_kit	Seu kit não é jogável (sem arma ou pouca munição): corrija-o, ou você sairá da sala no início.
 st_srp_rooms_vote	Vote no próximo mapa
-st_srp_rooms_voting	Votação de mapa
+st_srp_rooms_voting	Votação
 st_srp_rooms_waiting	Aguardando jogadores
 st_srp_rooms_waiting_owner	Aguardando o criador iniciar.
 st_srp_rooms_waiting_short	Aguardando
@@ -4402,6 +4437,7 @@ st_srp_skills	Habilidades
 st_srp_speed_label	Velocidade
 st_srp_speed_title	Velocidade: %1$s
 st_srp_static_minimap_option	Minimapa estático
+st_srp_tank_autostart_option	Ligar oxigênio ao renascer
 st_srp_technical_401_description	Velocidade de coleta de baterias e de reabastecimento na caixa de munição:
 st_srp_technical_401_name	Mãos Hábeis
 st_srp_technical_402_description	Duração da nuvem de fumaça:

@@ -495,6 +495,11 @@ impl RayTree {
         best
     }
 
+    /// Whether a unit ray meets any triangle strictly between its origin and `max_t`.
+    pub fn ray_hits(&self, origin: Vec3, dir: Vec3, max_t: f32) -> bool {
+        self.hit_any_hot(origin, dir, 0.0, max_t)
+    }
+
     /// [`Self::visible`]'s test before [`Self::hit_any_hot`]: the reference the tests hold it to.
     fn any_hit(&self, origin: Vec3, dir: Vec3, min_t: f32, max_t: f32) -> bool {
         let mut hit = false;
@@ -926,6 +931,13 @@ mod tests {
         let t = tree.ray_cast(eye, Vec3::new(0.0, 0.0, 1.0), 100.0).unwrap();
         assert!((t - 5.0).abs() < 1e-5);
         assert_eq!(tree.ray_cast(eye, Vec3::new(0.0, 0.0, 1.0), 4.0), None);
+
+        // A bot's clearance ray uses the exact open interval, even within a
+        // centimetre of its origin, where visible() excludes a hit.
+        let forward = Vec3::new(0.0, 0.0, 1.0);
+        assert!(tree.ray_hits(Vec3::new(0.0, 1.0, -0.005), forward, 1.0));
+        assert!(!tree.ray_hits(Vec3::new(0.0, 1.0, 0.0), forward, 1.0));
+        assert!(!tree.ray_hits(eye, forward, 5.0));
     }
 
     /// A box meets the wall's triangles only where the wall is.

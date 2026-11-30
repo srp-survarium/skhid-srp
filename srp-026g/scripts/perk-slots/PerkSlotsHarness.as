@@ -48,9 +48,8 @@ package {
   private var sheetSteps:Array=[];
   // The lobby's tooltips' layer (ToolTip.tipContainer), drawn into the sheets' cells too.
   private var tipsLayer:Sprite;
-  // The quick places (the slots' own at the start); one watched for its shake (whichever slot
-  // is shown there), and the most it moved.
-  private var places:Array, shakePlace:int=-1, shakenMost:Number=0;
+  // The quick places (the slots' own at the start).
+  private var places:Array;
   public function PerkSlotsHarness() {
    var tsv:URLLoader=new URLLoader();
    tsv.addEventListener(Event.COMPLETE,function(e:Event):void {
@@ -184,6 +183,14 @@ package {
    }
    return false;
   }
+  // A switch's shake still on: its step again next frame. The shake and srp's wait are the
+  // movie's clock (getTimer), the harness's steps its frames, which a loaded machine slows: the
+  // answer comes as soon as the shake is over, well within PerkSwitch.WAIT_MS.
+  private function shaking():Boolean {
+   if(marks()[1].mayClick()) return false;
+   step--;wait=1;
+   return true;
+  }
   private function on(m:Object,s:DisplayObject):Boolean {
    var a:Rectangle=s.getBounds(doll as DisplayObject);
    return m.visible && m.slot==s && Math.abs(m.x-a.x)<=1 && Math.abs(m.y-a.y)<=1;
@@ -285,10 +292,6 @@ package {
   }
 
   private function tick(e:Event):void {
-   if(shakePlace>=0) for(var sq:int=1;sq<=6;sq++) {
-    var sp:Point=places[shakePlace], sd:Number=Math.abs(slot(sq).x-sp.x);
-    if(slot(sq).y==sp.y && sd<12) shakenMost=Math.max(shakenMost,sd);
-   }
    if(watched!=null) watched.push(drawn());
    if(++frames<10 || --wait>0) return;
    wait=5;
@@ -320,6 +323,7 @@ package {
       // held until its answer.
       list("K;1:1:0,2:1:0,3:0:0");
       kit(2,4,0);
+      wait=1;
       break;
      case 2:
       check(layout()=="1 2 3 4c w","the account before its answer: held, the kit as it was: "+layout());
@@ -376,20 +380,22 @@ package {
       check(lock!=null && String(lock.tipData.name)=="Deep Pockets — Right-click: second weapon","taken: the red lock on the second weapon slot, its hint: "+(lock?lock.tipData.name:null));
       check(lockCentred(weaponSlot()),"taken: the red lock in the weapon slot's centre, as the stock game draws it");
       // A press on the red lock, a medkit in the yellow pocket: asked once; the medkit goes back,
-      // its place shaken; nothing else changes until srp answers.
+      // its place shaken (no switch taken meanwhile); nothing else changes until srp answers.
       wm.place(slot(2),true);wm.closing(slot(2),true);
-      shakePlace=1;shakenMost=0;
       clickOn(lock,0);
       check(asked.length==0,"the red lock's left click asks nothing: "+asked);
       watch();
       clickOn(lock);
       clickOn(lock);
       check(asked.join()=="1:2","the red lock's click asks for the second weapon, once: "+asked);
+      check(!wm.mayClick(),"the pocket the medkit left shakes");
       check(wm.shown==Mark.TAKEN,"nothing changes until srp answers");
       kit(2,1,0);
+      wait=1;
       break;
      case 9:
-      check(shakenMost>=1,"the pocket the medkit left shakes: "+shakenMost);
+      if(shaking()) break;
+      check(atRest(),"the shake over, the pocket in its place");
       check(layout()=="1 2p wR","the account before its answer: held: "+layout());
       answer("K;1:0:1,2:0:2,3:0:1",14);
       wait=40;
@@ -459,15 +465,16 @@ package {
       clickOn(slot(3));
       check(asked.length==0,"both: the container's pocket holding an item keeps it: "+asked);
       wm.closing(slot(2),true);
-      shakePlace=1;shakenMost=0;
       watch();
       clickOn(lockOn(weaponSlot()));
       check(asked.join()=="1:2","both: the red lock asks for the second weapon: "+asked);
+      check(!wm.mayClick(),"both: the added pocket's place shakes");
       kit(2,2,0);
-      wait=40;
+      wait=1;
       break;
      case 15:
-      check(shakenMost>=1 && atRest(),"both: the added pocket's place shakes: "+shakenMost);
+      if(shaking()) break;
+      check(atRest(),"both: the shake over, the added pocket in its place");
       check(layout()=="1 2p 3k wR","both: the account before its answer: held: "+layout());
       answer("K;1:0:1,2:2:2,3:0:1",14);
       break;
@@ -493,6 +500,7 @@ package {
       // then srp's account for the weapon switch, held.
       list("K;1:0:1,2:1:1,3:0:1");
       kit(2,0,1);
+      wait=1;
       break;
      case 18:
       trace("PERK race account: "+layout());

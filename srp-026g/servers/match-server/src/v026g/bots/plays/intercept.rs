@@ -805,7 +805,7 @@ mod tests {
             .collect();
         let out = assign(asking, s.view.clock);
         assert_eq!(out.len(), 2, "{out:?}");
-        assert_ne!(out[0].1.slot, out[1].1.slot);
+        assert_ne!(out[0].assignment.slot, out[1].assignment.slot);
     }
 
     /// F3 (the owner's match 0x7298fb57, 706-752 s): a running intercept
@@ -856,7 +856,7 @@ mod tests {
             }],
             s.view.clock,
         );
-        assert_eq!((out[0].1.kind, out[0].2), (PlayKind::Intercept, false));
+        assert_eq!((out[0].assignment.kind, out[0].changed), (PlayKind::Intercept, false));
         // Known by the thief cheat alone: not committed.
         let mut cheat = scene(false);
         cheat.current = s.current;

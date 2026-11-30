@@ -76,7 +76,7 @@ const KILLS_DEATHS: usize = 5;
 /// `tdm_rule_core`'s bytes (0x316340): the tickets, two masks.
 const TDM: usize = 12;
 /// `items_mask` is a u16.
-const MAX_BATTERIES: usize = 16;
+pub(super) const MAX_BATTERIES: usize = 16;
 /// Every map has a container for each team.
 const CONTAINERS: usize = 2;
 

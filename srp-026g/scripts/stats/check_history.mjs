@@ -130,11 +130,14 @@ try {
   await settled();
   assert.equal(answered.top.order, 'desc');
   assert.equal(await evaluate("new URLSearchParams(location.search).has('order')"), false);
-  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"), 'Rating,Matches,Wins,Win rate,Kills,K/D,Avg score,HS %,Accuracy');
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"), 'Rating,Matches,Wins,Win rate,Kills,K/D,Avg score,HS %,WALLS %,Accuracy');
+  assert.deepEqual(await cells('.stats-board tbody td:nth-child(11)'), answered.top.players.map(
+    row => row.wall_kill_rate === null ? '—' : `${Math.round(100 * row.wall_kill_rate)}%`));
   const board = await cells('.stats-board thead th');
   assert.ok(!['Level', 'Score', 'Headshots', 'Batteries', 'Artefacts'].some(label => board.includes(label)), board.join());
   for (const [label, by, value] of [['Win rate', 'win_rate', row => row.totals.win_rate], ['K/D', 'kd', row => row.totals.kd],
-    ['HS %', 'headshot_rate', row => row.totals.headshots / Math.max(row.totals.kills, 1)]]) {
+    ['HS %', 'headshot_rate', row => row.totals.headshots / Math.max(row.totals.kills, 1)],
+    ['WALLS %', 'wall_kill_rate', row => row.wall_kill_rate ?? -1]]) {
     await evaluate(`[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === '${label}').click()`);
     await settled();
     assert.equal(answered.top.by, by);
@@ -263,10 +266,10 @@ try {
   await settled();
   assert.equal(await evaluate('location.search'), `?match=${newest}&lang=en`);
   await navigate('/stats?board=latest&lang=en');
-  await evaluate("document.querySelector('.stats-paged button').click()");
+  await evaluate("document.querySelector('.stats-paged > button').click()");
   await settled();
   assert.equal(await count('.stats-board .stats-table tbody tr'), 23);
-  assert.equal(await evaluate("document.querySelector('.stats-paged button').hidden"), true, 'no older page');
+  assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), true, 'no older page');
 
   // The Maps board: the counted matches (22 of the 23) by map, in the order of the rooms' create
   // window (every ported version its own map; the preview's window is every playable map, by
@@ -575,24 +578,46 @@ try {
   await navigate('/stats?player=Sheep&lang=en');
   assert.equal(await fits(), true, 'the matches fit the width');
   await screenshot('player');
-  await evaluate("document.querySelector('.stats-paged button').click()");
+  await evaluate("document.querySelector('.stats-paged > button').click()");
   await settled();
   assert.equal(await count('.stats-paged .stats-table tbody tr'), 23);
-  assert.ok(asked.some(path => path.includes('player/matches') && path.includes('before=')), 'pages by before=');
+  assert.ok(asked.some(path => path.includes('player/matches') && path.includes('after=15')), 'pages by after=');
   const results = await cells('.stats-paged tbody td:nth-child(6)');
   assert.ok(results.includes('Draw') && results.includes('Win') && results.includes('Loss'), results.join());
+  // A click on a heading sorts the matches by its column, the largest first; a second, the
+  // smallest; a match without the number last either way. The two pages stay open.
+  const ratio = (of, by) => by ? of / by : null;
+  for (const [label, by, value] of [['HS %', 'headshot_rate', row => ratio(row.headshots, row.kills)],
+    ['Accuracy', 'accuracy', row => ratio(row.hits, row.shots)], ['K/D', 'kd', row => row.kd], ['Score', 'score', row => row.score],
+    ['Kills', 'kills', row => row.kills], ['Deaths', 'deaths', row => row.deaths], ['Assists', 'assists', row => row.assists],
+    ['Place', 'place', row => row.place], ['Level', 'level', row => row.level], ['Rating', 'rating', row => row.rating],
+    ['Ended', 'ended', row => row.ended_at]]) {
+    for (const order of ['desc', 'asc']) {
+      await evaluate(`[...document.querySelectorAll('.stats-paged thead th button')].find(b => b.textContent === '${label}').click()`);
+      await settled();
+      assert.equal(await text('.stats-paged thead th.sorted'), label);
+      assert.equal(await evaluate("document.querySelector('.stats-paged thead th.sorted').getAttribute('aria-sort')"), order === 'asc' ? 'ascending' : 'descending');
+      assert.equal(await evaluate("new URLSearchParams(location.search).get('by')"), by);
+      assert.equal(await evaluate("new URLSearchParams(location.search).get('order') ?? ''"), order === 'asc' ? 'asc' : '');
+      const all = (await (await fetch(`${preview}/api/history/player/matches?id=1042&by=${by}&order=${order}&limit=50`)).json()).matches;
+      assert.equal(all.length, 23);
+      const values = all.map(value), known = values.filter(v => v !== null);
+      assert.ok(values.slice(known.length).every(v => v === null) && known.every((v, i) => !i || (order === 'asc' ? known[i - 1] <= v : known[i - 1] >= v)), `${by} ${order}: ${values.join()}`);
+      assert.deepEqual(await cells('.stats-paged tbody td:nth-child(2)'), all.map(row => String(row.id)), `${by} ${order}: both pages, in its order`);
+    }
+  }
 
   // Yasen played exactly a page: the older page is empty, so the button just goes.
   await navigate('/stats?player=Yasen&lang=en');
   assert.equal(await count('.stats-paged .stats-table tbody tr'), 15);
-  assert.equal(await evaluate("document.querySelector('.stats-paged button').hidden"), false, 'a full page may have more');
-  await evaluate("document.querySelector('.stats-paged button').click()");
+  assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), false, 'a full page may have more');
+  await evaluate("document.querySelector('.stats-paged > button').click()");
   await settled();
   assert.equal(answered['player/matches'].matches.length, 0, 'the page after is empty');
   assert.equal(await count('.stats-paged .stats-table tbody tr'), 15);
   assert.equal(await count('.stats-paged .stats-table'), 1, 'no second table');
   assert.equal(await count('.stats-empty'), 0, 'no notice under the rows');
-  assert.equal(await evaluate("document.querySelector('.stats-paged button').hidden"), true, 'no button left');
+  assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), true, 'no button left');
 
   // A player's weapons: its other list, what its games counted of each, most kills first.
   await navigate('/stats?player=Sheep&lang=en');
@@ -607,7 +632,7 @@ try {
   const guns = answered['player/weapons'].weapons;
   assert.ok(guns.length >= 2 && guns.every((gun, i) => !i || guns[i - 1].kills >= gun.kills), 'most kills first');
   assert.deepEqual(await cells('.stats-weapons thead th'),
-    ['Weapon', 'Kills', 'K/D', 'Kills/min', 'HS %', 'Accuracy', 'Avg distance', 'Through walls', 'Ricochets', 'Hours played']);
+    ['Weapon', 'Kills', 'K/D', 'Kills/min', 'HS %', 'Accuracy', 'Avg distance', 'Through walls', 'WALLS %', 'Ricochets', 'Hours played']);
   assert.equal(await text('.stats-weapons thead th.sorted'), 'Kills');
   assert.deepEqual(await cells('.stats-weapons tbody td.l'), guns.map(gun => gun.name ?? '—'));
   assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(2)'), guns.map(gun => String(gun.kills)));
@@ -616,8 +641,9 @@ try {
     guns.map(gun => gun.kills_per_minute === null ? '—' : gun.kills_per_minute.toFixed(2)), 'by the time in the hands');  assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(6)'), guns.map(gun => aim(gun)));
   assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(7)'), guns.map(gun => gun.kill_distance_m === null ? '—' : `${Math.round(gun.kill_distance_m)} m`));
   assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(8)'), guns.map(gun => String(gun.wall_kills)));
-  assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(9)'), guns.map(gun => String(gun.ricochet_kills)));
-  assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(10)'), guns.map(gun => (gun.held_s / 3600).toFixed(1)));
+  assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(9)'), guns.map(gun => gun.kills ? `${Math.round(100 * gun.wall_kills / gun.kills)}%` : '—'));
+  assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(10)'), guns.map(gun => String(gun.ricochet_kills)));
+  assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(11)'), guns.map(gun => (gun.held_s / 3600).toFixed(1)));
   assert.ok(guns.some(gun => gun.name === null), 'a weapon gone from the game data');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.stats-weapons a')].map(a => a.pathname + a.hash).join()"),
     guns.filter(gun => gun.key).map(gun => `/wiki/weapons#wpn_${gun.key}`).join(), 'each leads to its card in the wiki');
@@ -629,7 +655,8 @@ try {
   // A click on a heading sorts by its column, the largest first.
   for (const [label, by, value] of [['K/D', 'kd', gun => gun.kd], ['Kills/min', 'kills_per_minute', gun => gun.kills_per_minute ?? -1], ['HS %', 'headshot_rate', gun => gun.kills ? gun.headshots / gun.kills : -1],
     ['Accuracy', 'accuracy', gun => gun.shots ? gun.hits / gun.shots : -1], ['Avg distance', 'kill_distance', gun => gun.kill_distance_m ?? -1],
-    ['Through walls', 'wall_kills', gun => gun.wall_kills], ['Ricochets', 'ricochet_kills', gun => gun.ricochet_kills],
+    ['Through walls', 'wall_kills', gun => gun.wall_kills], ['WALLS %', 'wall_kill_rate', gun => gun.kills ? gun.wall_kills / gun.kills : -1],
+    ['Ricochets', 'ricochet_kills', gun => gun.ricochet_kills],
     ['Hours played', 'held', gun => gun.held_s], ['Kills', 'kills', gun => gun.kills]]) {
     await evaluate(`[...document.querySelectorAll('.stats-weapons thead th button')].find(b => b.textContent === '${label}').click()`);
     await settled();
@@ -820,7 +847,7 @@ try {
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'mobile page fits');
   await navigate('/stats?player=Sheep&tab=weapons&lang=uk');
   assert.deepEqual(await cells('.stats-weapons thead th'),
-    ['Зброя', 'Вбивства', 'В/С', 'Вбивств/хв', 'У голову %', 'Точність', 'Сер. відстань', 'Крізь стіни', 'Рикошетом', 'Годин у грі']);
+    ['Зброя', 'Вбивства', 'В/С', 'Вбивств/хв', 'У голову %', 'Точність', 'Сер. відстань', 'Крізь стіни', 'СТІНИ %', 'Рикошетом', 'Годин у грі']);
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the weapons fit a phone');
   await screenshot('player-weapons-uk-phone');
   await screenshot('player-mobile-uk');

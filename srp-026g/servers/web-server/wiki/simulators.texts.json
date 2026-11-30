@@ -2355,18 +2355,18 @@
 },
 {
 "game": {
-"en": "7.62x51, 20-round magazine",
-"uk": "7.62x51, магазин на 20",
-"ru": "7.62x51, магазин на 20",
-"de": "7,62x51, 20-Schuss-Magazin",
-"pl": "7,62x51, magazynek na 20",
-"sr": "7,62x51, okvir od 20",
-"cs": "7.62x51, zásobník na 20",
-"hu": "7.62x51, 20 lőszeres tár",
-"fi": "7.62x51, 20 patruunan lipas",
-"be": "7.62x51, магазін на 20",
-"hr": "7.62x51, spremnik za 20 metaka",
-"pt": "7.62x51, carregador de 20 balas"
+"en": "7.62x51, 30-round magazine",
+"uk": "7.62x51, магазин на 30",
+"ru": "7.62x51, магазин на 30",
+"de": "7,62x51, 30-Schuss-Magazin",
+"pl": "7,62x51, magazynek na 30",
+"sr": "7,62x51, okvir od 30",
+"cs": "7.62x51, zásobník na 30",
+"hu": "7.62x51, 30 lőszeres tár",
+"fi": "7.62x51, 30 patruunan lipas",
+"be": "7.62x51, магазін на 30",
+"hr": "7.62x51, spremnik za 30 metaka",
+"pt": "7.62x51, carregador de 30 balas"
 }
 },
 {
@@ -2403,18 +2403,18 @@
 },
 {
 "game": {
-"en": "7.62x51 AP SCAR-H, 20-round pack",
-"uk": "7.62x51 ББ SCAR-H, 20 набоїв",
-"ru": "7.62x51 ББ SCAR-H, 20 патронов",
-"de": "7,62x51 AP SCAR-H, 20 Schuss",
-"pl": "7,62x51 AP SCAR-H, 20 nabojów",
-"sr": "7,62x51 AP SCAR-H, 20 metaka",
-"cs": "7,62x51 AP SCAR-H, 20 nábojů",
-"hu": "7,62x51 AP SCAR-H, 20 lőszer",
-"fi": "7.62x51 AP SCAR-H, 20 patruunaa",
-"be": "7.62x51 ББ SCAR-H, 20 патронаў",
-"hr": "7.62x51 AP SCAR-H, pakiranje od 20 metaka",
-"pt": "7.62x51 AP SCAR-H, pacote de 20 cartuchos"
+"en": "7.62x51 AP SCAR-H, 30-round pack",
+"uk": "7.62x51 ББ SCAR-H, 30 набоїв",
+"ru": "7.62x51 ББ SCAR-H, 30 патронов",
+"de": "7,62x51 AP SCAR-H, 30 Schuss",
+"pl": "7,62x51 AP SCAR-H, 30 nabojów",
+"sr": "7,62x51 AP SCAR-H, 30 metaka",
+"cs": "7,62x51 AP SCAR-H, 30 nábojů",
+"hu": "7,62x51 AP SCAR-H, 30 lőszer",
+"fi": "7.62x51 AP SCAR-H, 30 patruunaa",
+"be": "7.62x51 ББ SCAR-H, 30 патронаў",
+"hr": "7.62x51 AP SCAR-H, pakiranje od 30 metaka",
+"pt": "7.62x51 AP SCAR-H, pacote de 30 cartuchos"
 }
 },
 {
@@ -2630,7 +2630,7 @@
 {
 "word": "Skhid revision {revision}",
 "places": {
-"revision": "75"
+"revision": "77"
 }
 }
 ]

@@ -30,7 +30,7 @@ use udp_transport::relay::Peer;
 
 use session::matchmaking_policy::{self as policy, LateRule, Worth};
 use session::v026g::level_stats;
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
 use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
 use survarium::v026g::faces::{Face, Faces};
@@ -398,8 +398,13 @@ pub fn match_profile(account: &Account, team: u8, squad: u8, now: u64) -> MatchP
                 slots[pocket] = Some((index, 1));
             }
             // An empty pocket before a held one is the lobby's to show,
-            // never the match's: its pockets go packed.
-            MatchKit::new(state, kit.id, kit.name, slots, kit.modifiers)
+            // never the match's: its pockets go packed, the quick keys naming them so.
+            let order = account
+                .kits
+                .iter()
+                .find(|own| own.id == kit.id)
+                .map_or(quick_order::Order::DEFAULT, |own| own.quick_order);
+            MatchKit::ordered(state, kit.id, kit.name, slots, kit.modifiers, order)
         })
         .collect();
     MatchProfile {
@@ -1040,7 +1045,15 @@ impl Core<'_> {
                 let level = matchmaking::level(&account, unix).min;
                 levels.push(level);
                 gear = gear.max(matchmaking::gear_level(&account, unix));
-                let strength = strength_in(&account, match_gear, seat.squad != 0);
+                // A squad of one (its mate not in) plays as anyone alone.
+                let together = seat.squad != 0
+                    && formed
+                        .seats
+                        .iter()
+                        .filter(|other| other.squad == seat.squad)
+                        .count()
+                        > 1;
+                let strength = strength_in(&account, match_gear, together);
                 strengths.push(strength);
                 names.push(account.name.clone());
                 let counts = weights.player + strength.as_kd();
@@ -1078,9 +1091,12 @@ impl Core<'_> {
                 .collect(),
             (None, _) => Vec::new(),
         };
-        // Against bots, a room's with bots too: paid as against bots.
+        // Against bots, a room's with bots too: paid as against bots; a room
+        // with a PIN, with bots or without, says so to its games (the
+        // collision view, `collision-view.md`).
         let kind = match (pvb, room.map(|room| room.kind)) {
-            (Some(_), _) | (None, Some(RoomKind::WithBots { .. })) => MatchKind::VsBots,
+            (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
+            (None, Some(RoomKind::WithBots { .. })) => MatchKind::WithBots(BotsFrom::Room),
             (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
             (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
         };
@@ -1266,7 +1282,7 @@ impl Core<'_> {
                     "A match for {} players could not be made: {error}; they are back in the lobby",
                     formed.seats.len()
                 );
-                self.store.matchmaking().end_match(match_id);
+                self.store.end_match(match_id);
                 for seat in &formed.seats {
                     let account_id = seat.player.account_id;
                     if let Some(account) = self.store.account(account_id) {
@@ -1306,7 +1322,7 @@ impl Core<'_> {
                 && now.saturating_duration_since(formed_at) >= UNMADE_MATCH
             {
                 log::warn!("Match {id:#x} was seated but never made; its seats are freed");
-                self.store.matchmaking().end_match(id);
+                self.store.end_match(id);
             }
         }
     }
@@ -1351,7 +1367,7 @@ impl Core<'_> {
         // Its leaves first: `end_match` drops the ones no tick has read yet,
         // and a leave that ended the match would put its member back.
         self.room_left_matches();
-        self.store.matchmaking().end_match(match_id);
+        self.store.end_match(match_id);
         // A room's match: its players are back in the room.
         if made {
             self.room_match_over(match_id);
@@ -1618,6 +1634,7 @@ mod tests {
                 match_id: 0x1234,
                 match_level: 1,
                 score_weights: SCORE_WEIGHTS,
+                privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
             };
             let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
             let (index, read) = parse_payload(&info.payload(1).unwrap(), dictionary).unwrap();
@@ -1707,6 +1724,7 @@ mod tests {
             match_id: 0x1234,
             match_level: 1,
             score_weights: SCORE_WEIGHTS,
+            privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();
@@ -1811,6 +1829,7 @@ mod tests {
             match_id: 0x1234,
             match_level: 1,
             score_weights: SCORE_WEIGHTS,
+            privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();

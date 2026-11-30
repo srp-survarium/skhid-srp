@@ -29,7 +29,8 @@ release makes them again from its own patches. Writes <out>/ anew:
   data's icon to faction_id; ButtonIconCenter: icon.gotoAndStop(icon)), in
   its colours;
 - maps/<level>_<weather>.webp: the picture the rooms draw a map with, small (128x72): the
-  library bitmap the lobby's table tables/survarium/rooms/MapRenders.tsv names for the level
+  picture (the lobby's pictures/<name>.jpg or .png, its loading screen's) the lobby's table
+  tables/survarium/rooms/MapRenders.tsv names for the level
   (match_making_params.map_id) and weather (map_weather_id), by the rule of the rooms' own
   RoomsLook.renderClass, which reads the same table; one for every level and weather that has a
   picture, so the site's match lists and the rooms cannot part;
@@ -46,6 +47,12 @@ release makes them again from its own patches. Writes <out>/ anew:
   them (66x66 cells, IconContainer("factionIconsBig", 66, 66, ..., 2, 2): the middle column
   is their normal state), at their own size: the quest window's faction tab draws a 38x51
   bitmap, which no tile could show sharp;
+- camos/<row>_<column>.webp and decals/<row>_<column>.webp: each cell of the camouflage (72x72) and
+  decal (82x82) atlases that a camouflage's or decal's config (item_category 25, 26) names by its
+  `ui_desc.icon` [row, column], from 1: the lobby's own cut (ItemFactory.createBaseItem:
+  IconContainer("camo", 72, 72, ...) and ("decals", 82, 82, ...), iconId = (column - 1) * rows +
+  row - 1, column-major); one file a cell, so items that share a cell share it (the 1,000 number
+  decals' one icon), lossy (`photo`); a named cell with nothing drawn in it stops the build;
 - files.rs: those files, for the server's include (servers/web-server/src/icons.rs).
 
 The modification and filter icons are light glyphs with a dark drop shadow.
@@ -84,6 +91,9 @@ FILTER_FRAME = 300
 QUEST_ICONS = (("SrvQuestSideRenderer", "questIcon", "quests", 64),
                ("SrvQuestFactionTab", "icon", "factions", 96))
 TYPES = {"webp": "image/webp"}
+# The cosmetics' atlases (LobbyMenu.as: IconContainer("camo", 72, 72, ...), ("decals", 82, 82, ...)),
+# by item_category: (folder, the bitmap's class in FFDec's export `<id>_<class>.png`, cell side).
+COSMETICS = {25: ("camos", "LobbyMenu_CamoIcons", 72), 26: ("decals", "LobbyMenu_DecalsIcons", 82)}
 
 
 def load(json_dir, name):
@@ -126,6 +136,14 @@ def glyph(image):
 def webp(image):
     data = io.BytesIO()
     image.save(data, "WEBP", lossless=True, quality=100, method=6, exact=True)
+    return data.getvalue()
+
+
+def photo(image):
+    """A camouflage's or decal's icon: cloth and print, lossy (a third of the lossless size, the
+    same at 72 pixels), its alpha whole."""
+    data = io.BytesIO()
+    image.save(data, "WEBP", quality=90, alpha_quality=100, method=6)
     return data.getvalue()
 
 
@@ -223,25 +241,18 @@ MAP_SIZE = (128, 72)
 MAP_LEVELS = range(1, 128)
 
 
-def map_pictures(lobby, images):
+def map_pictures(lobby):
     """{(level, weather): picture} by the rooms' rule (RoomsLook.renderClass) over the lobby's
     table MapRenders.tsv: ONE's picture whatever the weather; else LIKE's name, or `Level<level>`,
-    with the weather's word, its day one for a weather it has none of. `images`: FFDec's export of
-    the movie's bitmaps (`<character id>_<class name>.<type>`); a level with no picture is not
-    there."""
+    with the weather's word, its day one for a weather it has none of. The pictures are the lobby's
+    pictures/<name>.jpg or .png; a level with no picture is not there."""
     _, table = read_table(lobby / "tables" / "survarium" / "rooms" / "MapRenders.tsv")
     lists = {}
     for name, key, value in table:
         lists.setdefault(name, {})[int(key)] = value
     weathers, like, one = lists["WEATHERS"], lists.get("LIKE", {}), lists.get("ONE", {})
-    exported = {}
-    for path in images.iterdir():
-        match = re.fullmatch(r"\d+_(\w+)\.(?:png|jpg|jpeg)", path.name)
-        if match:
-            # The original movie's bitmaps are exported under their name twice (`Level1_day_Level1_day`).
-            name = match.group(1)
-            half = name[:len(name) // 2]
-            exported[half if name == f"{half}_{half}" else name] = path
+    exported = {path.stem: path for path in (lobby / "pictures").iterdir()
+                if path.suffix in (".jpg", ".png") and not path.name.endswith(".alpha.png")}
     found = {}
     for level in MAP_LEVELS:
         for weather, word in weathers.items():
@@ -255,7 +266,7 @@ def map_pictures(lobby, images):
                 found[level, weather] = picture
     missing = sorted(name for name in one.values() if name not in exported)
     if missing:
-        raise SystemExit(f"MapRenders.tsv names pictures the movie has not: {', '.join(missing)}")
+        raise SystemExit(f"MapRenders.tsv names pictures the lobby's pictures/ has not: {', '.join(missing)}")
     return found
 
 
@@ -330,6 +341,31 @@ def main():
     if missing:
         raise SystemExit(f"no lobby icon for {', '.join(missing)}")
 
+    # The camouflages' and decals' cells, each once.
+    for category, (folder, cls, side) in COSMETICS.items():
+        found = [path for path in args.images.iterdir() if re.fullmatch(rf"\d+_{cls}\.png", path.name)]
+        if len(found) != 1:
+            raise SystemExit(f"{args.images}: {len(found)} exported bitmaps of {cls}, not one")
+        atlas = Image.open(found[0]).convert("RGBA")
+        rows_, columns = atlas.height // side, atlas.width // side
+        cells = {}
+        for item in dictionary:
+            if item["item_category"] != category:
+                continue
+            config = load(args.json, item["cfg_name"].replace("/", "__") + ".json")
+            icon = config.get("ui_desc", {}).get("icon")
+            if not (isinstance(icon, list) and len(icon) == 2 and all(isinstance(n, int) for n in icon)):
+                raise SystemExit(f"{item['name']}: ui_desc.icon is {icon!r}, no [row, column]")
+            cells.setdefault(tuple(icon), item["name"])
+        for (row, column), name in sorted(cells.items()):
+            if not (1 <= row <= rows_ and 1 <= column <= columns):
+                raise SystemExit(f"{name}: icon [{row}, {column}] is outside {cls}'s {rows_}x{columns} cells")
+            left, top = (column - 1) * side, (row - 1) * side
+            cell = atlas.crop((left, top, left + side, top + side))
+            if cell.getchannel("A").getbbox() is None:
+                raise SystemExit(f"{name}: icon [{row}, {column}] of {cls} is empty")
+            write(f"{folder}/{row}_{column}.webp", photo(cell))
+
     atlas = Image.open(args.images / MOD_ATLAS).convert("RGBA")
     cells = atlas.height // MOD_CELL
     shown = {row["ui_desc"]["icon"] for row in rows(
@@ -366,7 +402,7 @@ def main():
             write(f"modes/twist-{number}.webp", webp(mode_square(pictures[frame])))
 
     small = {}
-    pictures = map_pictures(args.lobby, args.images)
+    pictures = map_pictures(args.lobby)
     for (level, weather), picture in sorted(pictures.items()):
         if picture not in small:
             data = io.BytesIO()
@@ -386,9 +422,9 @@ def main():
         "files! {\n" + "".join(f'    "{path}" => "{kind}",\n' for path, kind in sorted(files.items())) + "}\n")
     total = sum((out / path).stat().st_size for path in files)
     counts = {kind: sum(path.startswith(kind + "/") for path in files)
-              for kind in ("items", "mods", "groups", "quests", "factions", "maps", "modes")}
+              for kind in ("items", "mods", "groups", "quests", "factions", "maps", "modes", "camos", "decals")}
     print(f"{out}: {counts['items']} items, {counts['mods']} modification, {counts['groups']} group, "
-          f"{counts['quests']} quest and {counts['factions']} faction icons, {counts['maps']} map pictures, {counts['modes']} mode icons, "
+          f"{counts['quests']} quest and {counts['factions']} faction icons, {counts['maps']} map pictures, {counts['modes']} mode icons, {counts['camos']} camouflage and {counts['decals']} decal icons, "
           f"{total / 1024:.0f} KB")
 
 

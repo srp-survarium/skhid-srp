@@ -87,7 +87,7 @@
 //!   (0: it ends with the link);
 //! - `SRP_PACKET_LOG=<dir>`: the transport's raw datagram log (the sign-in's
 //!   session id is left out of it);
-//! - `SRP_PVB` (default on), `SRP_PVB_MAX_MATCHES` (5), `SRP_PVB_PAY` (0.25),
+//! - `SRP_PVB` (default on), `SRP_PVB_MAX_MATCHES` (5), `SRP_PVB_PAY` (0.35),
 //!   `SRP_PVB_STALL_S` (60), `SRP_PVB_RUSHER_KIT` (the owner's kits),
 //!   `SRP_PVB_MASKS` (top): "Player vs Bots" (`pvb`, whose module says what
 //!   each does and which server reads it); its highest equipment level and

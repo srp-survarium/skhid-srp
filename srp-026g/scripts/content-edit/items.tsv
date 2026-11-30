@@ -770,13 +770,13 @@ items	name	base_cost	premium	like	start
 2251	izh_27_lancaster_premium_2	50000	true	izh_27_lancaster	1230
 2252	uzi_premium_2	50000	true	uzi	1230
 2253	ammo_23mm_r	10	false		
-2254	ammo_7.62x51_20	150	false		
+2254	ammo_7.62x51_20	225	false		
 2261	ots14	80000	false		
 2262	scar_h	125000	false		
 2263	vhs_2	115000	false		
 2264	fn_minimi	120000	false		
 2265	ammo_5.56x45_belt	100	false		
-2266	ammo_7.62x51_scar_ap	200	false		
+2266	ammo_7.62x51_scar_ap	300	false		
 2270	mp5a1	15000	false		
 2271	svu_a	75000	false		
 2272	l85a2	72000	false		
@@ -928,6 +928,8 @@ items	name	base_cost	premium	like	start
 2672	decals_4_79	10000000	true		
 2675	decals_4_82	10000000	true		
 2676	srp_second_sight	0	false		
+2677	decals_4_83	10000000	true		
+2678	decals_4_84	10000000	true		
 2800	camo_atlas_rust_tiger	1	false		
 2801	camo_atlas_frost_splinter	1	false		
 2802	camo_atlas_quarry	1	false		
@@ -1229,6 +1231,16 @@ items	name	base_cost	premium	like	start
 3182	camo_atlas_urban_woodland	1	false		
 3183	camo_atlas_hazard_pixel	1	false		
 3184	camo_atlas_teal_pixel	1	false		
+3185	camo_atlas_moth_hour	1	false		
+3186	camo_atlas_bracken	1	false		
+3187	camo_atlas_linocut_pines	1	false		
+3188	camo_atlas_folk_cut	1	false		
+3189	camo_atlas_leadlight	1	false		
+3190	camo_atlas_mutagen	1	false		
+3191	camo_atlas_belarusian_band	1	false		
+3192	camo_atlas_polissia_stars	1	false		
+3193	camo_atlas_kashubian_spray	1	false		
+3194	camo_atlas_ahegao_brushstrokes	1	false		
 5001	decals_num_0001	0	true		
 5002	decals_num_0002	0	true		
 5003	decals_num_0003	0	true		

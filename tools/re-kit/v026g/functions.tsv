@@ -13,6 +13,7 @@ va	status	ref_021d	name
 0x000184f0	reviewed	0x000154e4	new_window
 0x0001c3e0	reviewed		survarium::scaleform_engine::sys_alloc_malloc
 0x0001c410	reviewed		survarium::scaleform_engine::sys_alloc_free
+0x0001c450	observed	0x0001772f	vostok::engine::scaleform_log_output
 0x0001c740	reviewed		vostok::engine::game_console::tick
 0x0001c760	observed		vostok::engine::game_console::on_activate
 0x0001c7a0	observed		vostok::engine::game_console::on_deactivate
@@ -425,6 +426,7 @@ va	status	ref_021d	name
 0x000e0f20	reviewed	0x000ae85f	vostok::memory::preinitialize
 0x000e1120	reviewed	0x000ae992	vostok::memory::allocate_region
 0x000e3770	reviewed		vostok::threading::spawn
+0x000e45d0	reviewed	0x000affb7	vostok::buffer_string::appendf_va_list
 0x000e48e0	reviewed	0x000b01a5	__delayLoadHelper2
 0x000e4f40	reviewed	0x000b079e	vostok::memory::doug_lea_allocator::initialize_impl
 0x000e4f80	reviewed	0x000b07ce	vostok::memory::doug_lea_allocator::finalize_impl
@@ -1333,6 +1335,7 @@ va	status	ref_021d	name
 0x00209f60	reviewed	0x00163ddc	survarium::chat_handler::close_conversation
 0x00209ff0	reviewed	0x00163e47	survarium::chat_handler::add_squad_tab
 0x0020a070	reviewed	0x00163eb4	survarium::chat_handler::remove_squad_tab
+0x0020b410	reviewed	0x00164d05	vostok::fixed_string<32>::createf
 0x002189e0	verified		survarium::replay_network_client::match_options
 0x00219990	verified	0x0016c901	survarium::network_client::match_options
 0x0021beb0	observed		survarium::network_client::connect_to_match
@@ -1912,6 +1915,7 @@ va	status	ref_021d	name
 0x0030fe90	reviewed		survarium::pistol_weapon_core_reload_state::get_weapon_lexeme
 0x003100f0	reviewed	0x001f33b0	survarium::pistol_weapon_core_fire_state::initialize
 0x00310170	reviewed	0x001f33e7	survarium::pistol_weapon_core_fire_state::on_animation_end_impl
+0x00310350	observed		survarium::grenade_substate_hands_lexeme
 0x003103a0	observed		survarium::weapon_core_throw_grenade_pull_pin_substate::initialize
 0x003108d0	reviewed	0x002095db	survarium::weapon_core_melee_state::initialize
 0x00310900	reviewed	0x002095e0	survarium::weapon_core_melee_state::finalize
@@ -2034,8 +2038,11 @@ va	status	ref_021d	name
 0x00321fa0	reviewed	0x001fe7c2	survarium::bullet_manager::add_decal
 0x003222f0	verified	0x001fe96f	survarium::bullet_manager::play_sound
 0x003223e0	verified	0x001fea08	survarium::bullet_manager::play_particle
+0x00322920	verified		survarium::bullet_manager::destroy_all_bullets
 0x00322ab0	reviewed	0x001fee95	vostok::intrusive_mpmc_stack<survarium::bullet_manager::bullet_functor,survarium::bullet_manager::bullet_functor,76>::push
 0x00322b20	reviewed	0x001feedd	vostok::intrusive_mpmc_stack<survarium::bullet_manager::bullet_functor,survarium::bullet_manager::bullet_functor,76>::try_pop
+0x00322ee0	verified		survarium::bullet_manager::compact_and_free_stopped_bullets
+0x00322f50	verified		survarium::bullet_manager::find_and_free_first_stopped_bullet
 0x003237e0	reviewed	0x001fd656	survarium::kd_stats_rule::on_event
 0x00323870	reviewed	0x001fd6ce	survarium::kd_stats_rule::serialize
 0x00323910	reviewed	0x001fd76c	survarium::kd_stats_rule::deserialize
@@ -2312,6 +2319,7 @@ va	status	ref_021d	name
 0x0038ccf0	reviewed	0x002467ef	vostok::ai::fsm::deserialize
 0x003917d0	reviewed		vostok::animation::animation_player::tick
 0x003919e0	observed		animation::player::forget_active_object
+0x00392ae0	reviewed		vostok::animation::hand_to_weapon_ik_solver::set_weapon_locators
 0x00396120	verified	0x0024d48f	vostok::bit_index
 0x00397040	reviewed	0x0024df70	vostok::animation::mixing::n_ary_tree_serializer::save_floats
 0x00397810	reviewed		stlp_std::unique<float *>
@@ -2441,6 +2449,7 @@ va	status	ref_021d	name
 0x003cd300	observed		vostok::render::render_cc_u32::execute
 0x003cd310	reviewed	0x00273594	vostok::render::render_cc_u32::is_changed
 0x003cd460	reviewed	0x00273656	vostok::render::options::use_ssr
+0x003cd480	reviewed		vostok::render::options::motion_blur_scale [descriptive]
 0x003cd4d0	reviewed	0x0027368a	vostok::render::options::set_default_values
 0x003cd870	reviewed	0x00273a9c	vostok::render::options::register_console_commands
 0x003cf260	reviewed		sun_shadow_map_size [descriptive]
@@ -2464,6 +2473,7 @@ va	status	ref_021d	name
 0x003d0a20	reviewed	0x00275852	vostok::render::res_texture::desc_update
 0x003d0b40	reviewed	0x00275931	vostok::render::res_texture::width
 0x003d0b60	reviewed	0x00275945	vostok::render::res_texture::height
+0x003d0b80	observed		vostok::render::res_texture::create_shader_resource_view
 0x003d0d70	reviewed	0x00275959	vostok::render::res_texture::set_hw_texture
 0x003d0f80	reviewed	0x00275b79	vostok::render::res_texture::map2D
 0x003d1000	reviewed	0x00275c02	vostok::render::res_texture::clone
@@ -2748,3 +2758,351 @@ va	status	ref_021d	name
 0x00846f40	verified	0x00683180	_md5_block_asm_data_order
 0x0084b1c0	verified	0x00684100	_bn_sqr_comba4
 0x0085adf0	observed		survarium::`dynamic initializer for 'uro_fov''
+0x00013660	reviewed	0x00012735	vostok::engine::engine_world::engine_world
+0x00013ca0	observed		vostok::engine::engine_world::tick
+0x00013da0	reviewed	0x00012c0b	vostok::engine::engine_world::command_line_editor
+0x000141b0	reviewed	0x00012ef0	vostok::command_line::key::is_set_as_number<unsigned int>
+0x0001c3e0	reviewed		survarium::scaleform_engine::sys_alloc_malloc
+0x0001c410	reviewed		survarium::scaleform_engine::sys_alloc_free
+0x0001c740	reviewed		vostok::engine::game_console::tick
+0x0001c760	observed		vostok::engine::game_console::on_activate
+0x0001c7a0	observed		vostok::engine::game_console::on_deactivate
+0x0001c7f0	reviewed		vostok::engine::game_console::on_keyboard_action
+0x0001c810	reviewed		vostok::engine::game_console::on_mouse_move
+0x0001c8a0	reviewed		vostok::engine::game_console::get_active
+0x0001c8b0	reviewed		vostok::engine::game_console::on_gamepad_action
+0x0001c8e0	reviewed		vostok::engine::game_console::on_mouse_key_action
+0x0001d0d0	reviewed	0x00018037	vostok::console_impl::tick
+0x0001dcd0	observed		vostok::console_commands::cc_u32::cc_u32
+0x0001eaa0	reviewed	0x0001924f	vostok::console_impl::on_keyboard_action
+0x00020310	observed		vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::ctor
+0x000205e0	reviewed		boost::function1<void,bool>::operator() (the renderer's on_draw_scene, 0x13D9BC and 0x13DC78)
+0x00020da0	observed		boost::function::manage_scaleform_command_binding [descriptive]
+0x00020dd0	observed		boost::function::invoke_scaleform_command_binding [descriptive]
+0x00028460	observed		vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::execute
+0x00028620	observed		vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::on_defer_execution
+0x00038ff0	reviewed		vostok::math::sin
+0x00039000	reviewed		vostok::math::cos
+0x00039420	reviewed	0x0002a129	vostok::collision::loose_oct_tree::`scalar deleting destructor'
+0x000396c0	reviewed	0x0002a30a	vostok::collision::loose_oct_tree::unmove_all
+0x00039e30	reviewed	0x0002a947	vostok::collision::loose_oct_tree::insert
+0x0003a1b0	reviewed	0x0002ac50	vostok::collision::loose_oct_tree::erase
+0x0003a1c0	reviewed	0x0002ac60	vostok::collision::loose_oct_tree::move
+0x0003a360	reviewed	0x0002adc8	vostok::collision::loose_oct_tree::cuboid_query
+0x0003a400	reviewed	0x0002ae42	vostok::collision::loose_oct_tree::cuboid_query
+0x0003c4e0	reviewed	0x0002c646	vostok::buffer_vector<vostok::collision::object const *>::push_back
+0x00057560	reviewed	0x0003eaef	vostok::sound::sound_scene::get_listenet_position
+0x000575f0	reviewed		vostok::sound::sound_scene::get_listenet_orient_front
+0x00057680	reviewed		vostok::sound::sound_scene::get_listenet_orient_top
+0x00058b70	reviewed		vostok::math::transpose
+0x0005c060	reviewed		vostok::sound::sound_scene::process_fade
+0x0005c7a0	reviewed	0x000425cd	vostok::sound::sound_scene::calculate_hdr_audio_frame
+0x0005e050	reviewed	0x000438d2	vostok::sound::pos_to_angle
+0x0005e150	reviewed		vostok::sound::panning_lut::panning_lut
+0x00064f00	observed		vostok::buffer_vector<unsigned int>::push_back
+0x00070e30	verified		vostok::math::random32::random_f
+0x00074290	reviewed		vostok::math::quaternion::quaternion
+0x00074300	reviewed		vostok::math::quaternion::get_axis_and_angle
+0x00079c40	reviewed		vostok::math::atan2
+0x00082590	observed	0x00059784	vostok::physics::collision_shape_cook::translate_query
+0x000829e0	observed	0x00059aa0	vostok::physics::collision_shape_cook::on_collision_sources_loaded
+0x00094c00	reviewed		btAxisSweep3Internal<unsigned short>::setAabb
+0x0009ff40	reviewed		btCollisionWorld::updateSingleAabb
+0x000a01e0	reviewed		btCollisionWorld::updateAabbs
+0x000a10b0	reviewed	0x0006a492	btCollisionWorld::rayTestSingle::RayTester::Process
+0x000a54a0	reviewed	0x0006de95	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>
+0x000a8660	reviewed		btBvhTriangleMeshShape::processAllTriangles
+0x000a86a0	reviewed		btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode
+0x000b3eb0	verified		btHashedOverlappingPairCache::addOverlappingPair
+0x000b3f20	verified		btHashedOverlappingPairCache::setOverlapFilterCallback
+0x000c26c0	reviewed		btQuantizedBvh::reportAabbOverlappingNodex
+0x000c2ff0	reviewed	0x00094d9b	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
+0x000c5600	reviewed		btConvexTriangleCallback::processTriangle
+0x000dde70	reviewed	0x000ac765	vostok::command_line::key::is_set
+0x000ddf20	reviewed	0x000ac7b6	vostok::command_line::key::is_set_as_number
+0x000e0930	reviewed	0x000ae43f	vostok::threading::spawn_internal
+0x000e0f20	reviewed	0x000ae85f	vostok::memory::preinitialize
+0x000e1120	reviewed	0x000ae992	vostok::memory::allocate_region
+0x000e3770	reviewed		vostok::threading::spawn
+0x000e9580	reviewed		vostok::memory::platform::allocate_arenas
+0x000eb530	reviewed		vostok::memory::mt_allocator::call_malloc
+0x000ed2e0	reviewed	0x000b67d6	vostok::math::quaternion::quaternion
+0x000ee040	reviewed	0x000b758c	vostok::math::float4x4::try_invert
+0x000ee700	reviewed		vostok::math::float4x4::multiply_affine
+0x000eea10	reviewed	0x000b7e87	vostok::math::mul4x4
+0x000f6d00	observed		vostok::configs::binary_config_value::relocate_in_place
+0x000f70f0	reviewed		vostok::resources::resource_base::resource_base
+0x000fc090	reviewed		vostok::tasks::thread_pool::thread_pool
+0x000fc350	observed		vostok::tasks::thread_pool::initialize
+0x000ff200	verified		dlmalloc::internal_mallinfo
+0x001005a0	verified		dlmalloc::mspace_realloc
+0x00100750	verified		dlmalloc::mspace_memalign
+0x00101190	verified		dlmalloc::init_user_mstate
+0x00101280	verified		dlmalloc::create_mspace_with_base
+0x00101330	verified		dlmalloc::mspace_malloc
+0x001015e0	verified		dlmalloc::mspace_free
+0x00103140	observed		vostok::resources::resources_manager::on_created_resource
+0x00106300	reviewed		vostok::platform::get_local_video_memory_size
+0x00106d70	verified		ptmalloc3::memalign_starter
+0x00106d90	verified		ptmalloc3::free_starter
+0x00106ef0	verified		pt3malloc
+0x00106fc0	verified		pt3free
+0x00109bd0	observed	0x000cbaaa	vostok::resources::query_result::finish_translated_query
+0x0010a590	reviewed		vostok::resources::managed_resource::managed_resource
+0x0010e2a0	reviewed		boost::function1<void,vostok::collision::object const &>::operator() [descriptive]
+0x0011b5a0	reviewed	0x000d78ef	vostok::render::shader_constant_buffer::set_memory
+0x0015fe20	verified		vostok::render::grass_world::set_wind_parameters
+0x001603b0	reviewed		vostok::render::grass_world::process_culling's patch order
+0x001610b0	reviewed		stlp_std::sort<vostok::render::grass_patch **> (grass_world::process_culling's)
+0x00161e50	reviewed		stlp_std::priv::__linear_insert<vostok::render::grass_patch **>
+0x00162060	reviewed		stlp_std::priv::__unguarded_linear_insert<vostok::render::grass_patch **>
+0x00176420	reviewed	0x00109836	stlp_std::find_if<vostok::render::render_surface_instance * *,vostok::render::remove_invisible_models_predicate>
+0x0017cc90	verified		vostok::render::effect_manager::create_effect<vostok::render::effect_wet_surface>
+0x00181660	verified	0x0010efaa	vostok::render::stage_ambient_lighting::render_ambient_light_list
+0x001858e0	verified		vostok::render::stage_ambient_lighting::select_ambient_lights_by_intensity
+0x001ae110	verified		vostok::render::effect_manager::create_effect<vostok::render::effect_rain>
+0x001ae390	reviewed	0x0010affb	vostok::render::stage_apply_distortion::is_effects_ready
+0x001ae500	reviewed	0x00123a52	vostok::render::effect_manager::create_effect<vostok::render::effect_apply_distortion>
+0x001ae5f0	reviewed	0x00123ad4	vostok::render::effect_manager::create_effect<vostok::render::effect_olta>
+0x001b1840	reviewed		vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]
+0x001bd6a0	reviewed	0x0012fc3d	vostok::render::stage::is_enabled
+0x001c89c0	reviewed	0x0013d25e	vostok::render::potential_request::cancel_request
+0x001cbb70	verified	0x0013afad	vostok::render::pack_direction
+0x001cc470	reviewed		grass_patch_select_model_lod
+0x001d3730	verified	0x0013fc08	vostok::render::particle_rain_drops_geometry::particle_rain_drops_geometry
+0x001ed170	observed		survarium::game::switch_to_game_world
+0x001ee3c0	observed		survarium::game::enqueue_replay_seek_to
+0x001ee550	reviewed		survarium::game's change_seeding_upload_rate command callback
+0x001ee580	reviewed		survarium::game's enable_torrent_seeding command callback
+0x001ee5d0	reviewed		survarium::game's lobby_torrent_stats command callback
+0x001f01b0	observed		survarium::open_file_impl
+0x001f3070	observed	0x001570a0	survarium::player::render_model
+0x001f36d0	observed	0x001575e1	survarium::player::apply_new_input
+0x001f3bd0	observed	0x00157a52	survarium::player::is_first_view
+0x001f3c70	reviewed	0x00157ab8	survarium::player::generate_hit_event
+0x001f60a0	reviewed		survarium::network_stats_lobby_torrent's row update (seeding, peers, upload, max upload limit)
+0x001f63e0	observed		survarium::game_world::get_step_manager
+0x001fef90	reviewed		survarium::text_translator::expand_text
+0x001ff460	reviewed	0x0015dc9e	survarium::game_options::apply_default_graphic
+0x00200f50	reviewed	0x0015f1b6	survarium::game_options::activate
+0x002010e0	reviewed	0x0015f2d4	survarium::game_options::process_key_input
+0x002013a0	reviewed	0x0015f50d	survarium::game_options::assign_binding
+0x002015a0	reviewed	0x0015f5e9	survarium::game_options::finish_binding
+0x002015e0	reviewed	0x0015f619	survarium::game_options::on_keyboard_action
+0x002016d0	reviewed	0x0015f6bb	survarium::game_options::on_mouse_key_action
+0x002017a0	reviewed	0x0015f73e	survarium::game_options::on_mouse_move
+0x00201f20	reviewed	0x0015fb1f	survarium::game_options::apply_key_bindings
+0x00207450	observed		survarium::key_binder::bind_command_save
+0x00207540	observed		survarium::key_binder::key_binder
+0x002078a0	observed	0x00155843	survarium::key_binder::set_default_controls
+0x00207bf0	reviewed		survarium::key_binder::keycode_to_ptr
+0x00207ff0	observed		survarium::key_binder::unbind_key
+0x002203a0	observed		survarium::lobby_menu::show_loading_screen
+0x00220a00	reviewed		survarium::lobby_menu::update_ui
+0x00222330	observed		survarium::lobby_menu::on_profile_changed
+0x0022c010	observed	0x00179cf0	survarium::project_cooker_simple::create_game_objects
+0x002346e0	reviewed		survarium::game_world_ui::set_localization_data
+0x00238230	reviewed	0x0018257b	survarium::game_world_ui::draw_damage_collector
+0x0023a200	observed		survarium::game_world_ui::update_quick_slot
+0x0023a380	observed		survarium::game_world_ui::clear_quick_slot
+0x0023a660	observed		survarium::game_world_ui::set_replay_position [descriptive]
+0x0023a6c0	observed		survarium::game_world_ui::set_replay_play_state [descriptive]
+0x0023b740	observed		survarium::game_world_ui::update_local_player_state
+0x0023ddd0	observed		survarium::base_game_scene::apply_camera
+0x0023fbe0	observed		survarium::player's landing step (on_step at the root, from player::on_landing)
+0x00242580	verified		survarium::player_input_handler::events_push_back
+0x00242640	verified		survarium::player_input_handler::events_find
+0x00244d40	verified		survarium::weapon::calculate_aim_alignment
+0x00246ed0	observed		[thunk]:survarium::victory_item_core::get_transform`adjustor{20}'
+0x00246f10	observed		survarium::player::tick
+0x00248520	observed		survarium::grenade::throw_grenade
+0x00248600	observed		survarium::grenade::remove_from_physics
+0x00250f30	reviewed	0x0018d0e8	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize
+0x00251030	reviewed	0x0018d143	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize
+0x00251070	reviewed	0x0018d19f	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize
+0x00252f90	reviewed		survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::initialize
+0x00253090	reviewed		survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::finalize
+0x002530d0	reviewed		survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::deserialize
+0x00261100	reviewed	0x0019699a	survarium::options_item_int::options_item_int
+0x00261130	reviewed	0x001969c8	survarium::options_item_int::initialize
+0x00261150	reviewed	0x001969e4	survarium::options_item_int::fill_data
+0x00261260	reviewed	0x00196a67	survarium::options_item_int::fill_value
+0x002612a0	reviewed	0x00196a7a	survarium::options_item_int::apply
+0x00261300	reviewed	0x00196ac3	survarium::options_item_int::revert
+0x00261310	reviewed	0x00196ace	survarium::options_item_int::scaleform_call
+0x002620a0	reviewed	0x001973af	survarium::options_graphics_quality_selector::scaleform_call
+0x00262250	reviewed		survarium::options_torrent_seeding_selector's read of change_seeding_upload_rate
+0x002622a0	reviewed		survarium::options_torrent_seeding_selector's apply (executes change_seeding_upload_rate <KiB/s>)
+0x00262ff0	reviewed	0x00197c8c	survarium::options_tab::apply
+0x002630a0	reviewed	0x00197d24	survarium::options_tab::initialize_data
+0x00263950	reviewed		survarium::lobby_character::accept_decal_edit
+0x0026b660	reviewed		survarium::messaging_client::find_players
+0x0026d660	reviewed	0x0019bf64	survarium::base_local_network_client::get_player
+0x00270320	reviewed		survarium::lobby_client::copy_account_items
+0x00270950	reviewed		survarium::lobby_client::send_apply_decal
+0x002717e0	verified	0x0019e562	survarium::lobby_client::discard_playing_order
+0x0027aa20	verified	0x001a25cc	survarium::network_client::on_match_ready
+0x0027aed0	verified	0x001a27c4	survarium::network_client::query_players
+0x0027b110	verified	0x001a2962	survarium::network_client::disconnect
+0x0027b880	observed		survarium::network_client::process_static_match_info
+0x0027f780	reviewed	0x001a3c98	survarium::network_client::draw_match_stats
+0x002812e0	reviewed		survarium::lobby_menu_logic::call
+0x00286260	reviewed		survarium::lobby_menu::set_localization_data
+0x0028bee0	reviewed		survarium::lobby_menu::find_players
+0x0028c2c0	reviewed		survarium::lobby_menu::scaleform_callback
+0x00297c50	reviewed		survarium::weapon_sound_effect::on_sound_event
+0x00298ab0	reviewed		survarium::damage_zone::~damage_zone
+0x002a63c0	observed		survarium::player_equipment_sound_effect::update_feet
+0x002a6410	observed		survarium::player_equipment_sound_effect::set_feet
+0x002a9e70	observed		survarium::sound_game_effect_presenter::clear
+0x002a9ef0	observed		survarium::sound_game_effect_presenter::on_event
+0x002aa870	observed		vostok::buffer_vector<survarium::sound_game_effect_presenter::effect_data>::push_back
+0x002ab6e0	reviewed	0x001afe7d	boost::random::detail::new_uniform_01<float>::operator()<boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647> >
+0x002ac400	observed		survarium::particle_game_effect_presenter::on_event
+0x002ac720	observed		survarium::particle_game_effect_presenter::serialize
+0x002acc20	observed		vostok::buffer_vector<survarium::particle_game_effect_presenter::effect_data>::push_back
+0x002ae470	observed		survarium::scaleform_engine::xrSysAllocMalloc::Alloc
+0x002ae4b0	observed		survarium::scaleform_engine::xrSysAllocMalloc::Free
+0x002ae4d0	observed		survarium::scaleform_engine::xrSysAllocMalloc::Realloc
+0x002ae550	reviewed		survarium::scaleform_engine::initialize_system
+0x002aefc0	reviewed		survarium::scaleform_render_command_queue_impl::PushThreadCommand
+0x002bcd70	reviewed	0x001bf44c	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures
+0x002bd2f0	reviewed	0x001bf801	Scaleform::Render::D3D1x::MappedTexture::Map
+0x002bd720	reviewed	0x001bfb17	Scaleform::Render::D3D1x::MappedTexture::Unmap
+0x002d8bb0	observed		survarium::base_player::process_quick_slots
+0x002d8ee0	observed	0x001d48b8	survarium::base_player::tick_animations
+0x002dc390	observed		survarium::collision_geometry::query_objects_by_type<survarium::usable_object>
+0x002dd730	observed		[thunk]:survarium::collision_geometry_subscriber::`vcall'{32}'
+0x002ddad0	observed		survarium::game_effect_player::serialize
+0x002de350	observed		survarium::game_effect_player::stop
+0x002f4580	observed		survarium::respawn_point_core::load
+0x002f8570	observed		survarium::usable_object::use_initialize
+0x002f85b0	observed		survarium::usable_object::use_finalize
+0x002f8bb0	observed		survarium::collision_geometry::cast_to_collision_geometry
+0x002fbbb0	observed		survarium::weapon_user_animations_selector::serialize
+0x002fe7f0	observed		survarium::inventory::quick_slot_to_inventory_slot
+0x002fe8b0	observed		survarium::inventory::first_grenade_set_slot
+0x00300d30	reviewed	0x001e76d9	survarium::victory_item_core::taken_from_container
+0x00301470	observed	0x001e7a74	survarium::victory_item_core::serialize
+0x00303d50	observed		survarium::grenade_core::remove_from_physics
+0x00304f00	observed		survarium::booby_trap_core::remove
+0x00305070	observed		survarium::booby_trap_core::can_use
+0x003050c0	observed		survarium::booby_trap_core::defuse_completed
+0x00305540	observed		survarium::booby_trap_core::hit
+0x00305580	observed		survarium::booby_trap_core::hit
+0x00305ea0	observed		survarium::booby_trap_set_core::try_to_place_trap
+0x00305f50	observed		survarium::booby_trap_set_core::find_inactive_trap
+0x00305fc0	observed		survarium::booby_trap_set_core::find_disarmed_trap
+0x0030e420	reviewed	0x001f1951	survarium::weapon_core_reload_state::finalize
+0x0030f4f0	reviewed		survarium::double_barreled_weapon_core_reload_state::get_hands_lexeme [descriptive]
+0x0030f5a0	reviewed	0x001f2a4d	survarium::double_barreled_weapon_core_reload_state::get_weapon_lexeme
+0x0030fdb0	reviewed	0x001f3135	survarium::weapon_core_reload_state::initialize
+0x0030fdf0	reviewed	0x001f314e	survarium::pistol_weapon_core_reload_state::weapon_and_hands_expression
+0x00310e40	reviewed	0x001f34e8	survarium::weapon_core_reload_state_base::on_animation_end_impl
+0x00316820	observed		survarium::player_respawn_rule_base::tick
+0x00316bc0	observed		survarium::player_respawn_rule_base::on_player_entered_match
+0x00316c90	observed		survarium::player_respawn_rule_base::serialize
+0x00316d50	observed		survarium::player_respawn_rule_base::deserialize
+0x00316f10	observed		survarium::player_respawn_rule_core::serialize
+0x00316fc0	observed		survarium::player_respawn_rule_core::deserialize
+0x003185a0	observed		survarium::serialize_local_fixed_time
+0x00319af0	observed		survarium::damage_zone_core::hit_objects
+0x0031a100	observed		survarium::damage_zone_core::play_effect
+0x0031a210	observed		survarium::damage_zone_core::stop_effect
+0x0031d040	reviewed	0x001f7dbf	survarium::breath_state_normal::tick
+0x0031d0a0	reviewed	0x001f7e12	survarium::breath_state_shortbreathing::tick
+0x0031d0d0	reviewed	0x001f7e41	survarium::breath_state_shortbreathing::is_ready_for_transition
+0x0031d140	reviewed	0x001f7e5c	survarium::breath_state_holding::initialize
+0x0031d190	reviewed	0x001f7e9b	survarium::breath_state_holding::finalize
+0x0031d200	reviewed	0x001f7ed0	survarium::breath_state_holding::tick
+0x0031d3b0	reviewed	0x001f7fdb	survarium::breath_vibration_calculator::can_hold_breath
+0x0031d400	reviewed	0x001f8023	survarium::breath_vibration_calculator::not_holding_breath
+0x0031d430	reviewed	0x001f8046	survarium::breath_vibration_calculator::insufficient_breath
+0x0031d450	reviewed	0x001f8053	survarium::breath_vibration_calculator::initialize_logic
+0x0031d6e0	observed		survarium::breath_vibration_calculator::tick
+0x0032a7a0	observed		survarium::body_part_parameters::play_effect
+0x0032b720	reviewed	0x00200d54	stlp_std::for_each<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> const *,survarium::serialize_affect_functor>
+0x00331330	observed		survarium::dispersion_calculator::tick
+0x00331480	observed		survarium::character_dispersion_calculator::get_skill_influence
+0x00331560	observed		survarium::character_dispersion_calculator::get_target_koef
+0x00331ff0	observed		survarium::recoil_calculator::serialize
+0x00334310	observed		survarium::composite_game_effect::serialize
+0x00337280	reviewed	0x00206cd3	survarium::player_logic_stand_jump_state::initialize_weight_for_on_site_animation
+0x003402c0	observed		survarium::hit_player_game_effect_presenter::serialize
+0x003422f0	reviewed	0x0020cf4f	survarium::short_jump_landing_state::serialize
+0x003479d0	reviewed	0x00210e30	vostok::ui::ui_text_edit::set_text
+0x00348000	reviewed		vostok::ui::ui_text_edit's insert of a typed character at the caret
+0x00348120	observed		vostok::ui::ui_text_edit::copy_to_clipboard
+0x003481f0	observed		vostok::ui::ui_text_edit::cut_to_clipboard
+0x003482c0	observed		vostok::ui::ui_text_edit::paste_from_clipboard
+0x003486a0	reviewed		vostok::ui::ui_text_edit's delete of the selection
+0x003488a0	reviewed	0x00211990	vostok::ui::ui_text_edit::set_caret_position
+0x00348a10	reviewed		vostok::ui::ui_text_edit's keyboard action (its key bindings, by key and modifiers)
+0x00349500	reviewed		vostok::ui::ui_scroll_v_source::get_step_size
+0x00349510	reviewed		vostok::ui::ui_scroll_v_source::set_step_size
+0x00349520	reviewed		vostok::ui::ui_scroll_view::get_follow_last_line
+0x00349530	reviewed		vostok::ui::ui_scroll_view::get_v_scroll
+0x00349540	reviewed		vostok::ui::ui_scroll_view::ui_scroll_view
+0x00349c60	reviewed		vostok::ui::ui_scroll_view::set_follow_last_line
+0x00349c80	reviewed		vostok::ui::ui_scroll_v_source::get_length
+0x00349c90	reviewed		vostok::ui::ui_scroll_v_source::get_position
+0x00349ca0	reviewed		vostok::ui::ui_scroll_v_source::set_position
+0x00349cf0	reviewed		vostok::ui::ui_scroll_view::w
+0x0034a450	reviewed		vostok::ui::ui_text_edit's make of a key binding to one of its methods
+0x0034a5e0	reviewed	0x00212f52	vostok::ui::ui_text_edit::init_internals
+0x0034b430	reviewed		vostok::ui::ui_text_edit key binding's test of the key's kind and modifiers
+0x0034b4c0	reviewed		vostok::ui::ui_text_edit method key binding's execute
+0x0034b4d0	observed		vostok::ui::insert_char_action::execute
+0x0034d7d0	reviewed		vostok::render::vertex_input_type_index [descriptive]
+0x0034d9a0	verified	0x00215157	vostok::render::environment_properties::environment_properties
+0x0034e1e0	observed	0x002157f7	vostok::render::load_environment_properties_impl<vostok::configs::binary_config_value const >
+0x00356d50	observed		vostok::physics::bt_dynamic_rigid_body::get_collision_group
+0x003570a0	observed		vostok::physics::bt_static_rigid_body::get_triangle_material
+0x00357a90	observed		vostok::physics::bt_ghost_object::get_collision_group
+0x00373090	reviewed		vostok::win_utils::pipe::pipe
+0x00373140	reviewed		vostok::win_utils::pipe::~pipe
+0x00373230	reviewed		vostok::win_utils::pipe::accept (CreateNamedPipeW server, overlapped ConnectNamedPipe)
+0x003733c0	reviewed		vostok::win_utils::pipe::disconnect
+0x00373400	reviewed		vostok::win_utils::pipe::send
+0x00373510	reviewed		vostok::win_utils::pipe's accept completion (state 3, on_connected, first read)
+0x003736d0	reviewed		vostok::network::torrent_client's registry string read (RegQueryValueExW, REG_SZ only)
+0x00373730	reviewed		vostok::network::torrent_client's product GUID (HKLM Software\Vostok Games\<product>, "product GUID")
+0x003737f0	observed		vostok::network::torrent_client::start_seeding
+0x00373910	observed		vostok::network::torrent_client::stop_seeding
+0x003739e0	observed		vostok::network::torrent_client::change_upload_speed_limit
+0x00373ad0	observed		vostok::network::torrent_client::set_debug_info_state
+0x00373bd0	reviewed		vostok::network::torrent_client::start_seeding_impl's pipe message handler (seeding debug info)
+0x00373c20	observed		vostok::network::torrent_client::start_seeding_impl
+0x00374020	reviewed		vostok::network::torrent_client::stop_seeding_impl (the task stop_seeding posts)
+0x00374050	observed		vostok::network::torrent_client::change_upload_speed_limit_impl
+0x00374260	reviewed		vostok::network::torrent_client::set_debug_info_state_impl (the task set_debug_info_state posts)
+0x003917d0	reviewed		vostok::animation::animation_player::tick
+0x00397040	reviewed	0x0024df70	vostok::animation::mixing::n_ary_tree_serializer::save_floats
+0x00397810	reviewed		stlp_std::unique<float *>
+0x00397880	reviewed		stlp_std::find<float *,float>
+0x003a8c10	reviewed		anim_read_node_base_tracks
+0x003a8d60	reviewed		anim_init_node_matrices
+0x003a8ef0	reviewed		anim_pick_channel_value
+0x003a8f40	reviewed		anim_read_node_record
+0x003a90c0	reviewed		anim_read_expression
+0x003a9250	reviewed		anim_build_node
+0x003b3180	reviewed	0x00260e7f	vostok::animation::evaluate_frame
+0x003b3340	reviewed		vostok::animation::time_channel::domain
+0x003b7bd0	verified		vostok::input::input_world::tick
+0x003b9680	observed		vostok::input::platform::mouse::execute
+0x003b9af0	verified		vostok::input::platform::keyboard::process
+0x003c5510	reviewed		stlp_std::find<vostok::resources::resource_ptr<survarium::flash_movie_resource,vostok::resources::unmanaged_intrusive_base>*,vostok::resources::resource_ptr<survarium::flash_movie_resource,vostok::resources::unmanaged_intrusive_base> >
+0x003cd300	observed		vostok::render::render_cc_u32::execute
+0x003cd310	reviewed	0x00273594	vostok::render::render_cc_u32::is_changed
+0x003cf260	reviewed		sun_shadow_map_size [descriptive]
+0x003cfe20	reviewed		vostok::render::res_render_output::goto_fullscreen
+0x003cfe80	reviewed	0x00274fc2	vostok::render::res_render_output::minimize
+0x003e36a1	reviewed		get_install_location (InstallLocation of an uninstall key, HKCU then HKLM)
+0x0042111a	observed		WinMainCRTStartup
+0x00429f20	reviewed		_chkstk
+0x00504720	reviewed		Scaleform::MemoryHeap::CreateRootHeapMH
+0x00504bc0	reviewed		Scaleform::MemoryHeapMH::CreateHeap
+0x00504c30	reviewed		Scaleform::MemoryHeapMH::GetTotalFootprint
+0x00504c90	reviewed		Scaleform::MemoryHeapMH::GetTotalUsedSpace
+0x005057f0	reviewed		Scaleform::System::Init
+0x00532490	reviewed		Scaleform::HeapMH::RootMH::CreateHeap

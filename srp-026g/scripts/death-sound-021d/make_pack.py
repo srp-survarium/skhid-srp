@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """make_pack.py: the content pack of 0.21's death sound (exe patch 196; ../../docs/notes/corpse-shot-dark.md).
 
-usage: python3 -I make_pack.py --donor <folder> --out <packs folder>/death-sound-021d-<version>
+usage: python3 -I make_pack.py --donor <folder> --donor069 <folder> --out <packs folder>/death-sound-021d-<version>
 
 --donor  0.21d's files at their game paths, every DONOR path below (its resources.db:
          `vostok-port extract --db <0.21d resources.db> --path <path> --output <folder>/<path>`)
+--donor069  0.69d's files at their game paths: KOLBASKU's ogg and rms (its resources.02.db)
 --out    the pack's folder (a new one): pack.json and files/, for `vostok-port pack` and the
          manifest's `pack` row (release/content.tsv)
 
@@ -21,6 +22,10 @@ fall too), 0.21d's at new paths, so nothing of 0.26g's changes:
   `death_scream_close_021d`;
 - the collection 0.21d's, its items' names the new ones; the composite 0.21d's without its fall
   item, its scream item's name the new one.
+
+Version 7 puts one line in the collection, 3% of its draws (the owner, 2026-11-29): 0.69d's Black
+Market voice saying "колбаску" (KOLBASKU), byte for byte, with the screams' options and preset. The
+collection draws each of its items alike, so each scream fills 97 of 400 items and the line 12.
 """
 import argparse
 import hashlib
@@ -29,10 +34,10 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lobby-bulb"))
-from make_pack import parse, serialize, T_NAMED, T_INDEXED, T_STR  # noqa: E402  (the binary config codec)
+from make_pack import parse, serialize, get, put, T_NAMED, T_INDEXED, T_STR  # noqa: E402  (the binary config codec)
 
 PACK_ID = "death-sound-021d"
-VERSION = "2"
+VERSION = "7"
 DEATH = "animations/death/"
 NEW = DEATH + "v021d/"
 # each take: (0.21d's sample, its new name, its preset); its three files' sha256 (ogg, rms, options)
@@ -67,6 +72,12 @@ COLLECTIONS = [
 COMPOSITE = ("animations/death_animation_m", "animations/death_animation_021d_m",
              "9f60f5db2fda0f1960c487bb35a30752cc7899ec7df5a1bcc2d4448398789d63", DEATH + "death_fall_m")
 SUFFIX = "_021d"
+# 0.69d's sample (below sounds/single/), its new name, its ogg's and rms's sha256: "...колбаску не наел!"
+KOLBASKU = ("vo/npc_ru/black_market/bm_01/death/death_05", DEATH + "v069d/bm_01/death/death_05",
+            "444699a6f5ffa76036bc8d765065a658b7a219ca5565f3b2fd99754d267ffe27",
+            "14438ffc38308694da2d192d0f8a45bdb3d2cc8fb7b96faac7c876211e93542c")
+# the collection's items: each scream's copies, the line's (3% of 400)
+SCREAM_COPIES, KOLBASKU_COPIES = 97, 12
 
 
 def sha256(data):
@@ -113,9 +124,20 @@ def without(config, item):
     return serialize((t, [(name, (ct, [(k, (it, kept) if k == "sound_items" else v) for k, v in fields]))]))
 
 
+def with_line(config, name):
+    """the collection `config` with its items SCREAM_COPIES times over and the line `name`
+    KOLBASKU_COPIES times, an item as its first but for the name."""
+    root = parse(bytearray(config))
+    t, items = get(root, "collection/sound_items")
+    line = (T_NAMED, [(k, (T_STR, name) if k == "filename" else v) for k, v in items[0][1]])
+    put(root, "collection/sound_items", (t, items * SCREAM_COPIES + [line] * KOLBASKU_COPIES))
+    return serialize(root)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--donor", required=True, type=Path)
+    ap.add_argument("--donor069", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     a = ap.parse_args()
     if a.out.exists():
@@ -132,7 +154,11 @@ def main():
     for old, new, folder, want in COLLECTIONS:
         data = read(a.donor, f"sounds/collections/{old}.sound_collection", want)
         mine = {k: v for k, v in takes.items() if k.startswith(f"{DEATH}{folder}/")}
-        files[f"sounds/collections/{new}.sound_collection"] = renamed(data, "collection", mine)
+        files[f"sounds/collections/{new}.sound_collection"] = with_line(renamed(data, "collection", mine), KOLBASKU[1])
+    old, new, ogg, rms = KOLBASKU
+    files[f"sounds/single/{new}.high.ogg"] = read(a.donor069, f"sounds/single/{old}.high.ogg", ogg)
+    files[f"sounds/single/{new}.high.rms"] = read(a.donor069, f"sounds/single/{old}.high.rms", rms)
+    files[f"sounds/single/{new}.raw_options"] = files[f"sounds/single/{NEW}{TAKES[0][1]}.raw_options"]
     old, new, want, fall = COMPOSITE
     files[f"sounds/composite/{new}.composite_sound"] = renamed(
         without(read(a.donor, f"sounds/composite/{old}.composite_sound", want), fall), "composite_sound",
@@ -143,11 +169,12 @@ def main():
     pack = {
         "format_version": 1, "id": PACK_ID, "version": VERSION, "target_build": "0.26g",
         "description": "0.21d's death scream heard at the body (its death_animation_m without its body fall: "
-                       "the male scream, 0.21d's takes and distance preset) at new paths, "
+                       "the male scream, 0.21d's takes and distance preset; 3% of draws 0.69d's Black Market "
+                       "line \"колбаску\" in its stead) at new paths, "
                        "sounds/composite/animations/death_animation_021d_m, for exe patch 196",
         "operations": [{"op": "add_file", "path": path} for path in sorted(files)],
         "notes": ["made by srp-026g/scripts/death-sound-021d/make_pack.py from 0.21d's resources.db "
-                  "(docs/notes/corpse-shot-dark.md)"],
+                  "and 0.69d's resources.02.db (docs/notes/corpse-shot-dark.md)"],
     }
     (a.out / "pack.json").write_text(json.dumps(pack, indent=2) + "\n")
     size = sum(len(d) for d in files.values())

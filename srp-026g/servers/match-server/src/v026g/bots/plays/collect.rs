@@ -431,7 +431,7 @@ fn use_from(
         return UseFrom::Clear(pitch);
     }
     if length > USE_LINE_SLACK_M
-        && crate::v026g::bots::rays::ray_cast(&cx.tactics.world.sight, eye, d * (1.0 / length), length - USE_LINE_SLACK_M).is_some()
+        && crate::v026g::bots::rays::ray_hits(&cx.tactics.world.sight, eye, d * (1.0 / length), length - USE_LINE_SLACK_M)
     {
         return UseFrom::Blocked;
     }
@@ -6896,7 +6896,7 @@ mod tests {
             s.view.clock,
         );
         assert_eq!(
-            (given[0].1.kind, given[0].1.target),
+            (given[0].assignment.kind, given[0].assignment.target),
             (PlayKind::Collect, TargetRef::Battery(0)),
             "{found:#?}"
         );

@@ -14,3 +14,9 @@ handler = "on_update"
 [[hook]]
 site = "streaming.texture_memory"
 handler = "on_texture_memory"
+
+# scene::process_pending_remove_texture_instances (0x155A00): its walk of every record for the
+# removed owners, by the record's copy of its owner.
+[[hook]]
+site = "streaming.pending_remove"
+handler = "on_pending_remove"

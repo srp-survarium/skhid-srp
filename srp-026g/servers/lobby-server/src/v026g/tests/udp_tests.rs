@@ -333,7 +333,7 @@ fn an_unknown_or_ended_session_is_turned_away_over_udp() {
     assert!(stranger.client.decoded.is_empty());
 
     let (account_id, session_id) = signed_in(&server.store, "Alice");
-    assert!(server.store.end_session(session_id));
+    assert!(server.store.end_session(session_id, session::SessionEnd::SignedOut));
     let mut ended = Peer::with_session(&server, account_id, session_id);
     ended.client.sign_in(session_id, true);
     until(&mut [&mut ended], "the refusal", |peers| {

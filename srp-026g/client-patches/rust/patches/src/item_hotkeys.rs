@@ -65,7 +65,7 @@ impl Target {
     fn holds(self, item: QuickItem) -> bool {
         match self {
             Target::Item(id) => item.id == id,
-            Target::OxygenTank => item.class == ItemClass::OxygenTank,
+            Target::OxygenTank => matches!(item.class, ItemClass::OxygenTank(_)),
             Target::ReadyArtefact => item.class == ItemClass::Artefact(Readiness::Ready),
             Target::ReadyMedkit => {
                 item.class == ItemClass::Medicine(Readiness::Ready)
@@ -144,13 +144,25 @@ impl ItemKey {
     }
 }
 
+/// The quick slot a key uses: the first of the six whose item is its
+/// (`holds`: what a quick slot holds), none for an item no quick slot holds.
+pub fn quick_slot(key: ItemKey, holds: impl Fn(QuickSlot) -> Option<QuickItem>) -> Option<QuickSlot> {
+    (0..6).filter_map(QuickSlot::parse).find(|&slot| holds(slot).is_some_and(|item| key.target().holds(item)))
+}
+
+/// The quick slot the grenade key throws from: the first of the six holding
+/// a grenade of a key's type (the RGD-5, the RDG-M).
+pub fn grenade_slot(holds: impl Fn(QuickSlot) -> Option<QuickItem>) -> Option<QuickSlot> {
+    let grenade = |item| [ItemKey::Rgd5, ItemKey::RdgM].iter().any(|key| key.target().holds(item));
+    (0..6).filter_map(QuickSlot::parse).find(|&slot| holds(slot).is_some_and(grenade))
+}
+
 /// The quick-use bits the keys of `pressed` make: each its item's first quick
 /// slot's (`holds`: what a quick slot holds), none for an item no quick slot
 /// of the six holds.
 fn quick_bits(pressed: impl Iterator<Item = ItemKey>, holds: impl Fn(QuickSlot) -> Option<QuickItem>) -> ActionMask {
-    let slots = || (0..6).filter_map(QuickSlot::parse);
     pressed
-        .filter_map(|key| slots().find(|&slot| holds(slot).is_some_and(|item| key.target().holds(item))))
+        .filter_map(|key| quick_slot(key, &holds))
         .fold(ActionMask::NONE, |bits, slot| bits.union(ActionMask::quick_use(slot)))
 }
 
@@ -177,7 +189,7 @@ mod tests {
     fn kit(items: &[Option<u16>]) -> impl Fn(QuickSlot) -> Option<QuickItem> + '_ {
         |slot| {
             let id = items.get(usize::from(slot.get())).copied().flatten()?;
-            let class = if id == OXYGEN { ItemClass::OxygenTank } else { ItemClass::Other };
+            let class = if id == OXYGEN { ItemClass::OxygenTank(Readiness::Ready) } else { ItemClass::Other };
             Some(QuickItem { id: DictId(id), class })
         }
     }

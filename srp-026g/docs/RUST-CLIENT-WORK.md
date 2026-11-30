@@ -3,6 +3,96 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — snapshot animation validation
+
+The shared `world-frame` reader now skips fixed-width animation fields together
+and reads the exponent when checking a float, consuming all 32 bits. Patch 87
+and the match server both use this reader. The baseline was `3dcc065f2`.
+
+- **Host-tested.** `tools/check cargo:world-frame` passed 21 tests and Clippy.
+  Old and new parsers agreed on all 464,083 frames made from the current
+  corpus's 27,299 uploads and 16 mutations of each. The comparison checks each
+  player and section's byte extent, or the refusal's part, offset and reason.
+- **Server corpus.** `tools/check world-check` failed. On identical game data
+  and 134 recordings, the baseline and candidate returned byte-identical
+  reports. Both checked 27,279 worlds, passed 23,179, refused 4,100 and could
+  not check another 20. Report SHA-256
+  `9e92520e8e20869c96cdbb0d0be31dff93eb77e91c1745af4643c8141c42f337`.
+- **Native-tested.** `tools/check world-drift` passed all 16 Unicorn chunks,
+  totalling 5,688 worlds and their mutations through patch 87. The host and
+  i686 agreed on 102,384 load calls. The runner skipped caching the result
+  because its inputs changed during the run.
+- **Play and release.** These measurements cover the parser and the native
+  load hooks. A played live match for this parser change and a release are
+  unverified.
+
+On 501 captured worlds the median i686 CPU time to frame a world fell from
+6.256 to 3.466 µs. The full-check timings and workload are in
+[the performance investigation](notes/performance-026g.md). The reproduction
+drivers, raw timings, old and new corpus reports, and native check log are
+under `private/perf-hotspots-2026-11-30/world-frame/` in the main checkout.
+
+## 2026-11-30 — shared Spring movement during world restoration
+
+Battle Stance and boots use the aimed movement formula again. On revision 76,
+one captured split at 25.400 s was reproduced by observing a shared Spring on
+a discarded frame. The movement comparison now belongs to the player snapshot.
+See [the native replay evidence](notes/artefact-skills.md#shared-spring-movement-at-25400-ms).
+
+- Implemented in the shared Spring tick and the player save/load hooks, with both
+  world validators and the server motion reader understanding the optional sample.
+- Native hook tests cover gaining, losing and keeping the bonus across resync,
+  late join and 70 ticks of rollback, plus an omitted place, a changed kit, a
+  respawn and same-address construction. A legacy snapshot restores an unsampled
+  baseline and round-trips without acquiring an extension.
+- Played on the rebuilt client against a protocol bot in local match
+  `0x5a1b9c28` on map 132. The nine server dumps round-tripped on fresh clients
+  and over previous worlds. Client and host validators agreed on all 162 checks
+  over those dumps and mutations. The server checker also accepted the nine
+  uploads using the actual match traffic. Its two-player roster came from the
+  packet logs because the recorder's six-player retention threshold discarded
+  the original recording. The dumps are in `private/world-corpus/dumps/aimed-movement-sync`.
+- Replayed `0x22ae4ed7` on the rebuilt client. The new fields record the Spring
+  gain on places 13 and 14. All original world bytes match the majority after
+  accounting for the extra roster slot. The server validator accepted 987/987
+  uploads across the three reported revision 76 matches with their release data.
+- The full corpus reported 4,100 refusals across 27,034 checks. Its refusal
+  counts by reason match the preceding build.
+- Merge review caught a comparison that depended on the native floating-point
+  mode. With DAZ and FTZ enabled, the previous executable missed the transition
+  from a saved positive subnormal to zero. The reviewed decoder and tick compare
+  the stored bits. The native regression passes with both MXCSR settings,
+  including a negative subnormal and both representations of zero.
+
+## 2026-11-29 — tap and hold key bindings (patch 258)
+
+On `feat/tap-hold-binds` (stacked on `feat/quick-slot-keys`), a key's hold is a second binding:
+`rust/patches/src/hold_keys.rs` with three new lohook sites (`hold_keys.key` 0x23FE37,
+`hold_keys.frame` 0x241170, `options.key` 0x2015E3), two engine rows (`engine_action_push`
+0x242580, `engine_dependent_actions` 0x240170) and the Bindings window's and the hud's movies. See
+[quick slots](notes/quick-slots.md), "Tap and hold", and `notes/client_patch.md` 3.120. This
+addition does not move a migration gate.
+
+- Implemented: the key machine, the hold table in user.cfg, the window's calls, the hud's charge.
+  `tools/test-build 75 <folder> exe` built the exe; `tools/checks/movie.sh` built `main_menu` and
+  `hud`.
+- Tested: `cargo test -p patches hold_keys` passed 13 tests on an earlier state of the module
+  (before the press index, the charge's 32-bit arithmetic and the table's tap field changed). By the
+  owner's word (2026-11-29, checks at the release) nothing was run after that: no Clippy, no
+  `tools/check`, no Unicorn, no Ruffle. `check_hold_keys_026g.py` (the `hold-keys` row) is written
+  and has never run; `check_hud_options_026g.py`'s expected `root.srp_keys` and console variables
+  were edited for the new lines and `srp_hold_binds`, unrun too.
+- Added the same day: the hold time is each player's (`HoldTime`, the Settings' "Key hold time"
+  slider, `srp_hold_time` in user.cfg, 0.2 to 1.0 s in steps of 0.05 s); `HOLD_TIME_MS` is its
+  default. The exe and `main_menu` built again. The unit tests and both Unicorn checks were edited
+  for it and neither compiled nor run.
+- Played: the owner tests the first build (before the slider) locally; no result recorded here.
+  Released: no.
+- Handoff for the release: run `patches-crate`, `hold-keys`, `hud-options`, `item-hotkeys`,
+  `localization`, `keys-window`, `quick-slot-activity-hud` and `selftest`; a first failure of
+  `hold-keys` may be the check's own harness. In a game: a hold set in the Bindings window, a tap
+  and a hold of that key, Alt+Tab while it is held, the hud's fill, user.cfg after a restart.
+
 ## 2026-11-27 — local grass and character resource checks
 
 The local integration combines `d39e185bb` (including input summaries from

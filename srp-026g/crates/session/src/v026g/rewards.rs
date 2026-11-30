@@ -80,12 +80,12 @@
 //!   its reputation times `SRP_REPUTATION_RATE` percent too, and twice in
 //!   one of the day's doubled matches.
 //! - **A match against the server's bots** ("Player vs Bots",
-//!   [`MatchResult::vs_bots`]; the owner's of 2026-10-16): its rows pay
-//!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default a quarter) of their silver
+//!   [`MatchResult::paid_as`]; the owner's of 2026-10-16): its rows pay
+//!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default 0.35) of their silver
 //!   and experience, and so does the items' bonus counted from them, the
 //!   flat silver for staying to the end, and the drop's chance, each of its
 //!   parts; reputation and the pay of a
-//!   level reached are as in any match, but at most at match level 7
+//!   level reached are as in any match, but at most at match level 11
 //!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
 //!   [`super::pvb::MAX_DROP_LEVEL`] for the drop). It
 //!   counts for no quest and no daily bonus, and, as every match with a bot
@@ -98,7 +98,7 @@
 //!   or drop card ([`Reward::forfeited`]). What it used is taken as in any
 //!   match (supplies, autobuy). Its screen shows the match's numbers with
 //!   every cell 0.
-//! - **A room with a PIN's match** ([`MatchResult::private`]; the
+//! - **A room with a PIN's match** ([`MatchResult::paid_as`]; the
 //!   owner's of 2026-10-20): pays nothing to anyone in it, late joiners
 //!   too: no experience, silver, reputation, quest, daily bonus, drop or
 //!   rating, and takes nothing (no supplies used, no autobuy after it). Its screen opens with the match's numbers and
@@ -173,6 +173,7 @@ use survarium::v026g::twist::LobbyMode;
 
 use super::account::Account;
 use super::level_stats::KillsDeaths;
+use super::match_kind::PaidAs;
 use super::pay::{self, Pay};
 use super::persist::GameRepository;
 use super::persist::history::{self, MatchKind, MatchRecord};
@@ -389,17 +390,8 @@ pub struct MatchResult {
     pub trusted_by: u8,
     /// By roster place.
     pub players: Vec<PlayerResult>,
-    /// A match of one player against the server's bots ("Player vs Bots",
-    /// the match server's `MatchSetup::vs_bots`): it pays
-    /// [`Terms::pvb_pay`] of its silver and experience, and counts for no
-    /// quest and no daily bonus; and only when it came to its own end with
-    /// its player in it ([`Reward::forfeited`]).
-    pub vs_bots: bool,
-    /// A match of a room with a PIN (the match server's
-    /// `MatchSetup::private`): it pays nothing to anyone in it, late
-    /// joiners too, and its screen takes no drop card (the owner's of
-    /// 2026-10-20; `docs/notes/rooms.md`).
-    pub private: bool,
+    /// What it pays, of its kind (the match server's `MatchSetup::kind`).
+    pub paid_as: PaidAs,
 }
 
 /// What a Blackout match's score and pay are worth: the owner's of
@@ -453,9 +445,9 @@ pub struct Terms {
     /// The fewest players a match must have had in it to move the balance
     /// rating ([`balance::players_in`]). 1: every match does.
     pub rated_players: u32,
-    /// What a match against the server's bots ([`MatchResult::vs_bots`])
+    /// What a match against the server's bots ([`MatchResult::paid_as`])
     /// pays of the silver and the experience of its rows, 0 to 1
-    /// (`SRP_PVB_PAY`, default 0.25; [`super::pvb::pay`]).
+    /// (`SRP_PVB_PAY`, default 0.35; [`super::pvb::pay`]).
     pub pvb_pay: f64,
     /// What a kill pays before the rates and the match level: srp's
     /// [`pay::SRP_KILL`], or the original's [`pay::KILL`].
@@ -609,21 +601,47 @@ pub struct MatchReport {
     pub match_id: u32,
     pub end: MatchEnd,
     pub match_level: u16,
-    /// A room with a PIN's match ([`MatchResult::private`]): nothing was
-    /// paid, and its screen takes no drop card. Absent from a report kept
-    /// before it was known: not private.
-    #[serde(default)]
-    pub private: bool,
-    /// A match against the server's bots ([`MatchResult::vs_bots`]): a
-    /// drop card on its screen rolls at its capped drop level
-    /// ([`super::pvb::drop_level`]). Absent from a report kept before it
-    /// was known: not against bots.
-    #[serde(default)]
-    pub vs_bots: bool,
+    /// [`MatchResult::paid_as`]: a room with a PIN's screen takes no drop card, a
+    /// card on one against the server's bots rolls at its capped drop level
+    /// ([`super::pvb::drop_level`]). Kept as the two fields `private` and
+    /// `vs_bots` ([`kept_pay`]); a report kept before them is paid as usual.
+    #[serde(flatten, with = "kept_pay")]
+    pub paid_as: PaidAs,
     /// The part of `97` every player gets.
     pub stats: lobby::MatchStats,
     /// By roster place.
     pub players: Vec<PlayerReport>,
+}
+
+/// [`MatchReport::paid_as`] as a kept report has it: the fields `private` and
+/// `vs_bots`, either absent in a report kept before it.
+mod kept_pay {
+    use super::PaidAs;
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Kept {
+        #[serde(default)]
+        private: bool,
+        #[serde(default)]
+        vs_bots: bool,
+    }
+
+    pub fn serialize<S: serde::Serializer>(paid_as: &PaidAs, to: S) -> Result<S::Ok, S::Error> {
+        let kept = Kept {
+            private: *paid_as == PaidAs::PrivateRoom,
+            vs_bots: *paid_as == PaidAs::WithBots,
+        };
+        serde::Serialize::serialize(&kept, to)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(from: D) -> Result<PaidAs, D::Error> {
+        let kept: Kept = serde::Deserialize::deserialize(from)?;
+        Ok(match (kept.private, kept.vs_bots) {
+            (true, _) => PaidAs::PrivateRoom,
+            (false, true) => PaidAs::WithBots,
+            (false, false) => PaidAs::Normal,
+        })
+    }
 }
 
 impl MatchReport {
@@ -1203,10 +1221,10 @@ impl Results {
         // nothing: its latest one is its result.
         let latest = result.latest_places();
         let result = &latest;
-        if result.private {
+        if result.paid_as == PaidAs::PrivateRoom {
             log::info!("Match {:#x}: private room, no rewards", result.match_id);
         }
-        if result.vs_bots && !result.end.is_own_end() {
+        if result.paid_as == PaidAs::WithBots && !result.end.is_own_end() {
             log::info!(
                 "Match {:#x}: against bots, over before its end ({:?}); no rewards",
                 result.match_id,
@@ -1216,16 +1234,20 @@ impl Results {
         let mut shared = Shared::of(result, terms);
         // Test bots (`super::bots`; none unless `SRP_BOT_ACCOUNTS` names
         // them) and the match server's own (in every match against bots):
-        // a match with one in it moves no rating, and
         // a bot is paid no daily bonus (nor is the player of a match
-        // against bots, `settle_player`). Nor does a room with a PIN's
-        // match move any.
+        // against bots, `settle_player`). Only a normal match moves
+        // rating, and not with a test bot in it; a match against bots
+        // moves none by its kind, whoever filled its places.
         let bots: Vec<bool> = result
             .players
             .iter()
             .map(|player| player.driven || accounts.is_bot(player.account_id))
             .collect();
-        shared.unrated = bots.contains(&true) || result.private;
+        shared.unrated = result.paid_as != PaidAs::Normal
+            || result
+                .players
+                .iter()
+                .any(|player| accounts.is_bot(player.account_id));
         shared.money_floor = shared.money_floor(&bots);
 
         // What the screen's rows and the rating need of every account.
@@ -1260,7 +1282,7 @@ impl Results {
             // paid nothing.
             let game = if standing == Standing::Finished
                 && held[index].is_some()
-                && !result.private
+                && result.paid_as != PaidAs::PrivateRoom
                 && !shared.forfeits(player)
             {
                 self.inner
@@ -1347,8 +1369,7 @@ impl Results {
             match_id: result.match_id,
             end: result.end,
             match_level: result.match_level,
-            private: result.private,
-            vs_bots: result.vs_bots,
+            paid_as: result.paid_as,
             stats,
             players,
         });
@@ -1436,7 +1457,7 @@ impl Results {
         let finished = inner
             .reports
             .iter()
-            .filter(|report| !report.private && !report.vs_bots)
+            .filter(|report| report.paid_as == PaidAs::Normal)
             .flat_map(|report| &report.players)
             .filter(|player| player.reward.standing == Standing::Finished);
         let (mut experience, mut seconds, mut results) = (0_u64, 0_u64, 0_u64);
@@ -1530,8 +1551,9 @@ impl Results {
         if reward.standing != Standing::Finished {
             return Err(DropCardRefusal::NotFinished(reward.standing));
         }
-        if report.private {
-            return Err(DropCardRefusal::Private);
+        match report.paid_as {
+            PaidAs::PrivateRoom => return Err(DropCardRefusal::Private),
+            PaidAs::Normal | PaidAs::WithBots => {}
         }
         if reward.forfeited {
             return Err(DropCardRefusal::Forfeited);
@@ -1539,7 +1561,7 @@ impl Results {
         if account.drop_cards.contains(&match_id) {
             return Err(DropCardRefusal::Used);
         }
-        let level = super::pvb::drop_level(report.match_level, report.vs_bots);
+        let level = super::pvb::drop_level(report.match_level, report.paid_as);
         let used = use_card(account, card_item_id, level, table, rng)?;
         // Marked even when its `98` cannot be written: the card is spent
         // and the item given.
@@ -1564,7 +1586,7 @@ pub enum DropCardRefusal {
     /// The account used a card for the match already.
     Used,
     /// A room with a PIN's match: it gives nothing
-    /// ([`MatchReport::private`]).
+    /// ([`MatchReport::paid_as`]).
     Private,
     /// A match against bots that did not come to its own end with the
     /// player in it: it paid nothing ([`Reward::forfeited`]).
@@ -1630,7 +1652,7 @@ fn clamp_u16(value: u32) -> u16 {
 /// "no 3x kill weight for PvB", pay as before). The weights the match is sent, its scoreboard's, are not these.
 fn pay_weights(result: &MatchResult, terms: &Terms) -> [f32; EVENTS] {
     let mut weights = static_info::weights_of(result.mode.rules(), terms.score_weights);
-    if result.vs_bots && result.mode.rules() == survarium::v026g::maps::RuleMode::TeamDeathmatch {
+    if result.paid_as == PaidAs::WithBots && result.mode.rules() == survarium::v026g::maps::RuleMode::TeamDeathmatch {
         weights[event::KILL] = terms.score_weights[event::KILL];
     }
     weights
@@ -1897,12 +1919,10 @@ pub fn history_record(
     for (player, place) in players.iter_mut().zip(places) {
         player.line.place = place;
     }
-    let kind = if result.private {
-        MatchKind::Private
-    } else if result.vs_bots {
-        MatchKind::VsBots
-    } else {
-        MatchKind::Public(history::Eligibility::of(
+    let kind = match result.paid_as {
+        PaidAs::PrivateRoom => MatchKind::Private,
+        PaidAs::WithBots => MatchKind::VsBots,
+        PaidAs::Normal => MatchKind::Public(history::Eligibility::of(
             bots.contains(&true),
             players.len(),
             result.played_ms,
@@ -1947,16 +1967,16 @@ struct Shared<'a> {
     /// The weights its score was counted with: the terms', with Research's
     /// own in mode 5 ([`static_info::weights_of`]).
     weights: [f32; EVENTS],
-    /// Reward-table level, capped at seven for PvE. The match's actual
+    /// Reward-table level, capped at [`super::pvb::MAX_REWARD_LEVEL`] for PvE. The match's actual
     /// level and equipment remain unchanged.
     reward_level: u16,
     /// The reward level's multipliers: money, experience, reputation.
     multipliers: (f64, f64, f64),
-    /// Drop-table level, capped at seven for PvE. The match's actual
+    /// Drop-table level, capped at [`super::pvb::MAX_DROP_LEVEL`] for PvE. The match's actual
     /// level and equipment remain unchanged.
     drop_level: u16,
-    /// A test bot was in the match, or it is a room with a PIN's
-    /// ([`MatchResult::private`]): nobody's rating moves.
+    /// A test bot was in the match, or it is not a normal one
+    /// ([`MatchResult::paid_as`]): nobody's rating moves.
     unrated: bool,
     /// The silver of the rows a player who takes the floor is paid at
     /// least ([`Shared::money_floor`]); 0 for none.
@@ -1977,12 +1997,11 @@ impl<'a> Shared<'a> {
                 }
             }
         }
-        let reward_level = if result.vs_bots {
-            result.match_level.min(super::pvb::MAX_REWARD_LEVEL)
-        } else {
-            result.match_level
+        let reward_level = match result.paid_as {
+            PaidAs::WithBots => result.match_level.min(super::pvb::MAX_REWARD_LEVEL),
+            PaidAs::Normal | PaidAs::PrivateRoom => result.match_level,
         };
-        let drop_level = super::pvb::drop_level(result.match_level, result.vs_bots);
+        let drop_level = super::pvb::drop_level(result.match_level, result.paid_as);
         let multipliers = Dictionary::shared()
             .match_level(usize::from(reward_level))
             .map_or((1.0, 1.0, 1.0), |level| {
@@ -2012,13 +2031,17 @@ impl<'a> Shared<'a> {
     /// match against the server's bots' share), times the level's
     /// multiplier.
     fn money_k(&self) -> f64 {
-        let pvb_pay = if self.result.vs_bots {
-            self.terms.pvb_pay.clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
         self.multipliers.0 * f64::from(self.terms.money_rate.at(self.reward_level)) / 100.0
-            * pvb_pay
+            * self.pay_share()
+    }
+
+    /// The share of its silver and experience the match pays: a match against
+    /// the server's bots' (`SRP_PVB_PAY`), all of any other.
+    fn pay_share(&self) -> f64 {
+        match self.result.paid_as {
+            PaidAs::WithBots => self.terms.pvb_pay.clamp(0.0, 1.0),
+            PaidAs::Normal | PaidAs::PrivateRoom => 1.0,
+        }
     }
 
     /// The silver of a player's rows, before every bonus.
@@ -2036,7 +2059,7 @@ impl<'a> Shared<'a> {
     /// rows' silver of its median player, of those who stayed to the end
     /// (bots not counted; the lower of two middle ones).
     fn money_floor(&self, bots: &[bool]) -> u32 {
-        if self.result.private || !self.trusted {
+        if self.result.paid_as == PaidAs::PrivateRoom || !self.trusted {
             return 0;
         }
         let mut paid: Vec<u32> = self
@@ -2068,7 +2091,7 @@ impl<'a> Shared<'a> {
     /// player was not in it at that end (the owner's of 2026-10-23: a
     /// match left, lost or stood still in is no way to be paid).
     fn forfeits(&self, player: &PlayerResult) -> bool {
-        self.result.vs_bots
+        self.result.paid_as == PaidAs::WithBots
             && !(self.result.end.is_own_end() && self.standing(player) == Standing::Finished)
     }
 
@@ -2246,9 +2269,10 @@ impl<'a> Shared<'a> {
     /// How the match moves each balance rating ([`balance::changes`]), by
     /// roster place; `None` for a player it does not move. The players
     /// are the ranking's: those who were in the match, one who left with
-    /// its team's result and nothing more. A match with a test bot, a room
-    /// with a PIN's, one with no known winner, or one left by a whole side
-    /// ([`MatchEnd::Deserted`]: its winner is who stayed) moves none. Nor
+    /// its team's result and nothing more. A match with a test bot, one not
+    /// normal (a room with a PIN's, one against bots), one with no known
+    /// winner, or one left by a whole side ([`MatchEnd::Deserted`]: its
+    /// winner is who stayed) moves none. Nor
     /// does a match of few players ([`Terms::rated_players`], by default
     /// one against one and two against one): it is not one more match of anybody's either, so
     /// it adds nothing to how far a rating is trusted.
@@ -2429,7 +2453,7 @@ impl<'a> Shared<'a> {
     /// of [`Self::rating_changes`]; `game` which game of its play period
     /// this is (0: no drop is rolled); `bot` whether the account is a test
     /// bot (no daily bonus). A room with a PIN's match
-    /// ([`MatchResult::private`]) gives and takes nothing: only the
+    /// ([`MatchResult::paid_as`]) gives and takes nothing: only the
     /// screen's numbers are filled. A match against bots that did not come
     /// to its own end with the player in it ([`Reward::forfeited`]) gives
     /// nothing and takes what it used.
@@ -2476,7 +2500,7 @@ impl<'a> Shared<'a> {
         // rating, and no supplies used or autobuy after it (the
         // owner's of 2026-10-20). Its screen shows the match with nothing
         // paid.
-        if self.result.private {
+        if self.result.paid_as == PaidAs::PrivateRoom {
             return (reward, full, notices);
         }
 
@@ -2515,15 +2539,9 @@ impl<'a> Shared<'a> {
         // so of the items' bonus too, which is counted from them. One that
         // did not come to its own end with the player in it pays nothing at
         // all, reputation neither: the screen's cells are 0.
-        let vs_bots = self.result.vs_bots;
+        let vs_bots = self.result.paid_as == PaidAs::WithBots;
         let forfeited = reward.forfeited;
-        let pvb_pay = if forfeited {
-            0.0
-        } else if vs_bots {
-            self.terms.pvb_pay.clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
+        let pvb_pay = if forfeited { 0.0 } else { self.pay_share() };
         let rate = f64::from(self.terms.experience_rate) * pvb_pay;
         let reputation_share = if forfeited {
             0.0

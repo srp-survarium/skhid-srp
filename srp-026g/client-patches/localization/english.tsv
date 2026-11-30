@@ -226,8 +226,8 @@ st_ammo_762x39_description	7.62x39 cartridge designed in 1943, considered one of
 st_ammo_762x39_m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ammo_762x39_m_name	7.62х39 RPD
 st_ammo_762x39_name	7.62x39
-st_ammo_762x51_20_description	7.62x51 rifle cartridges in 20-round packs, for the H&K G3SG/1.
-st_ammo_762x51_20_name	7.62x51, 20-round magazine
+st_ammo_762x51_20_description	7.62x51 rifle cartridges in 30-round packs, for the H&K G3SG/1.
+st_ammo_762x51_20_name	7.62x51, 30-round magazine
 st_ammo_762x51_M59_description	An armor-piercing modification of the military 7.62x51 M61 rifle cartridge. The bullet is equipped with a jacketed steel core.
 st_ammo_762x51_M59_name	7.62x51 M59
 st_ammo_762x51_belt_description	NATO rifle cartridge in a belt of 100 for machine guns.
@@ -501,6 +501,7 @@ st_buy_premium_with_discount	Buy now with discount!
 st_buy_profile_confirmation_text	Create new character? 
 st_buy_profile_price_text	Profile available for: 
 st_buy_treasure_maps	Buy map
+st_camo_atlas_ahegao_brushstrokes	Ahegao Brushstrokes
 st_camo_atlas_all_terrain	All Terrain
 st_camo_atlas_amber_circuit	Amber Circuit
 st_camo_atlas_amethyst_wash	Amethyst Wash
@@ -513,12 +514,14 @@ st_camo_atlas_autumn_flecktarn	Autumn Flecktarn
 st_camo_atlas_balkan_dpm	Balkan DPM
 st_camo_atlas_balkan_splinter	Balkan Splinter
 st_camo_atlas_basalt_shard	Basalt Shard
+st_camo_atlas_belarusian_band	Belarusian Band
 st_camo_atlas_birch_leaf	Birch Leaf
 st_camo_atlas_black_ice	Black Ice
 st_camo_atlas_black_thicket	Black Thicket
 st_camo_atlas_blue_brush	Blue Brush
 st_camo_atlas_blue_shingle	Blue Shingle
 st_camo_atlas_blue_tiger_stripe	Blue Tiger Stripe
+st_camo_atlas_bracken	Bracken
 st_camo_atlas_bruise	Bruise
 st_camo_atlas_brushstroke	Brushstroke
 st_camo_atlas_buntfarben_1918	Buntfarben 1918
@@ -578,6 +581,7 @@ st_camo_atlas_erdl_highland	ERDL Highland
 st_camo_atlas_erdl_lowland	ERDL Lowland
 st_camo_atlas_fab_lizard	FAB Lizard
 st_camo_atlas_fired_clay	Fired Clay
+st_camo_atlas_folk_cut	Folk Cut
 st_camo_atlas_frogskin	Frogskin
 st_camo_atlas_frost_splinter	Frost Splinter
 st_camo_atlas_garnet_broken_grid	Garnet Broken Grid
@@ -607,6 +611,7 @@ st_camo_atlas_k07_dark	K07 Dark
 st_camo_atlas_k20	K20
 st_camo_atlas_k20_navy	K20 Navy
 st_camo_atlas_k20lq	K20LQ
+st_camo_atlas_kashubian_spray	Kashubian Spray
 st_camo_atlas_kingfisher	Kingfisher
 st_camo_atlas_kingfisher_cut_paper	Kingfisher Cut Paper
 st_camo_atlas_kingfisher_reed_stripe	Kingfisher Reed Stripe
@@ -616,8 +621,10 @@ st_camo_atlas_lapis_cloud	Lapis Cloud
 st_camo_atlas_lapis_netting	Lapis Netting
 st_camo_atlas_lapis_tiger_stripe	Lapis Tiger Stripe
 st_camo_atlas_lapis_woodgrain	Lapis Woodgrain
+st_camo_atlas_leadlight	Leadlight
 st_camo_atlas_lichen_pixel	Lichen Pixel
 st_camo_atlas_lime_spots	Lime Spots
+st_camo_atlas_linocut_pines	Linocut Pines
 st_camo_atlas_lizard	Lizard
 st_camo_atlas_lozenge	Lozenge
 st_camo_atlas_lozenge_night	Lozenge Night
@@ -645,7 +652,9 @@ st_camo_atlas_mauve_static	Mauve Static
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
 st_camo_atlas_moro	Moro
+st_camo_atlas_moth_hour	Moth Hour
 st_camo_atlas_mulberry_cloud	Mulberry Cloud
+st_camo_atlas_mutagen	Mutagen
 st_camo_atlas_nfp_blue	NFP Blue
 st_camo_atlas_nfp_cloth	NFP Cloth
 st_camo_atlas_nfp_green	NFP Green
@@ -672,6 +681,7 @@ st_camo_atlas_petal_wash	Petal Wash
 st_camo_atlas_pewter_cut_paper	Pewter Cut Paper
 st_camo_atlas_pewter_reed_stripe	Pewter Reed Stripe
 st_camo_atlas_polar_mesh	Polar Mesh
+st_camo_atlas_polissia_stars	Polissia Stars
 st_camo_atlas_porcelain_tide	Porcelain Tide
 st_camo_atlas_puma	Puma
 st_camo_atlas_quarry	Quarry
@@ -1037,6 +1047,8 @@ st_character_decals_4_78_name	Snufkin sitting
 st_character_decals_4_79_name	Bottled fumo
 st_character_decals_4_7_name	Flag of Lithuania
 st_character_decals_4_82_name	Neco-Arc
+st_character_decals_4_83_name	ENA — Talking portrait
+st_character_decals_4_84_name	Horo — Red apple
 st_character_decals_4_8_name	Flag of Estonia
 st_character_decals_4_9_name	Flag of Moldova
 st_character_decals_5_10_name	Coat of arms of Georgia
@@ -2767,8 +2779,10 @@ st_level_13_name	Vostok Radar Station (v0.11)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	School (v0.21)
 st_level_26_name	Tarakanovsky Fort (v0.21)
+st_level_27_name	School (v0.69)
 st_level_28_name	Vostok Radar Station (v0.69)
 st_level_29_name	Rudnya (v0.21)
+st_level_30_name	Cologne (v0.69)
 st_level_31_name	Chemical Plant (v0.21)
 st_level_32_name	London (v0.42)
 st_lifebone_activation_hint	Larkspur activated! All the critical wounds cured! Health restored!
@@ -2779,7 +2793,7 @@ st_login_default_text	Nickname
 st_login_eula_label	Licensing agreement
 st_login_menu_accept	Accept
 st_login_menu_cancel	Cancel
-st_login_menu_status_access_level_restriction	The access level is insufficient to enter.
+st_login_menu_status_access_level_restriction	New accounts are closed for now. Ask for one in the Skhid Discord.
 st_login_menu_status_connecting	Authorizing…
 st_login_menu_status_error_connection	Can't reach the Skhid server. Start the game from the launcher: it tells you why.
 st_login_menu_status_invalid_user_or_password	Invalid nickname or password
@@ -3698,11 +3712,12 @@ st_sr3m_bundle_descr	<white>Contains the following items:\n- Improved CF-3M "Vik
 st_sr3m_bundle_name	SR-3M "Vikhr" bundle
 st_sr3m_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_sr3m_name	SR-3M "Vikhr"
+st_srp_aim_movement	Movement while aiming
 st_srp_ammo069_23mm_r_desc	A 23 mm round stuffed with smallshot, for the KS-23M. Provides high damage against non-armoured targets.
 st_srp_ammo069_23mm_r_name	23x75R, smallshot
 st_srp_ammo_buckshot	Buckshot
-st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H. Each ammunition bag holds 20 rounds.
-st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, 20-round pack
+st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H. Each ammunition bag holds 30 rounds.
+st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, 30-round pack
 st_srp_ammo_slug	Slug
 st_srp_ammo_stats	Ammo stats
 st_srp_artefact_501_description	Time to collect an artifact:
@@ -3732,8 +3747,10 @@ st_srp_artefact_541_name	Resonance
 st_srp_artefact_542_description	Activated artifacts also work on living teammates within 6 m. "They glow, you shine"
 st_srp_artefact_542_name	Cascade
 st_srp_artefact_points	 points
+st_srp_artefact_wear	Artifact wear per activation
 st_srp_attach_unfit	It does not go with the weapon's muzzle device or grip.
 st_srp_attachments	Attachments
+st_srp_backpedal_speed	Backpedal speed
 st_srp_ban_reason_account_trading	Selling or trying to sell an account.
 st_srp_ban_reason_administration	Decision of the administration.
 st_srp_ban_reason_advertising	Advertising.
@@ -3748,9 +3765,11 @@ st_srp_ban_reason_politics	Political discussion.
 st_srp_ban_reason_racism	Racism or Nazism.
 st_srp_ban_reason_teamkilling	Killing teammates.
 st_srp_ban_reason_threats	Real-life threats.
+st_srp_blast_protection	Explosion damage
 st_srp_crosshair_dynamic	Dynamic crosshair
 st_srp_crosshair_hidden	Hidden crosshair
 st_srp_crosshair_static	Static crosshair
+st_srp_crouch_speed	Crouch-walk speed
 st_srp_deep_pockets_name	Deep Pockets
 st_srp_equipment029_bm_back_6_desc	Description not available yet.
 st_srp_equipment029_bm_back_6_name	Watchman backpack
@@ -4007,12 +4026,17 @@ st_srp_equipment069_snow_20_torso_7_desc	Description not available yet.
 st_srp_equipment069_snow_20_torso_7_name	Snow-20 Vest
 st_srp_face	Face
 st_srp_face_card	Face %1$s
+st_srp_grenade_throw_time	Grenade throw time
 st_srp_grip_slot	Grip
 st_srp_hide_quests_option	Hide quests
 st_srp_hide_scores_option	Hide player scores
 st_srp_hit_markers_all	All hit markers
 st_srp_hit_markers_hidden	Hidden hit markers
 st_srp_hit_markers_kill	Kill marker only
+st_srp_hit_slow	Slow from bullets
+st_srp_hold_move	This key is already the hold for "%s". Move it?
+st_srp_hold_row	(hold)
+st_srp_hold_time_option	Key hold time, s
 st_srp_hud_add_friend	Add to friends
 st_srp_hud_artefact_hunt_carrying	You carry the artifact
 st_srp_hud_artefact_hunt_sudden_death	Sudden death
@@ -4072,6 +4096,7 @@ st_srp_inventory_sell_duplicates	Sell duplicates
 st_srp_inventory_sell_duplicates_ask	Items to sell: %1$s
 st_srp_item_props_mps	m/s
 st_srp_key_bindings	Bindings
+st_srp_key_hold	Hold %s
 st_srp_key_unbound	unbound
 st_srp_keys_combat	Combat
 st_srp_keys_interface	Interface
@@ -4110,6 +4135,7 @@ st_srp_map_chemical_plant	Chemical Plant
 st_srp_map_chemical_plant_v011	Chemical Plant (v0.11)
 st_srp_map_chemical_plant_v021	Chemical Plant (v0.21)
 st_srp_map_cologne	Cologne
+st_srp_map_cologne_v069	Cologne (v0.69)
 st_srp_map_cs_mp_atp	Vehicle Station
 st_srp_map_cs_mp_bath	Experimental Pool
 st_srp_map_cs_mp_darkvalley	Dark Valley
@@ -4128,6 +4154,7 @@ st_srp_map_rudnya_v021	Rudnya (v0.21)
 st_srp_map_rudnya_v069	Rudnya (v0.69)
 st_srp_map_school	School
 st_srp_map_school_v021	School (v0.21)
+st_srp_map_school_v069	School (v0.69)
 st_srp_map_soc_ug_depository	Depository
 st_srp_map_soc_ug_station	Station
 st_srp_map_tarakanovsky_fort	Tarakanovsky Fort
@@ -4254,6 +4281,14 @@ st_srp_pvb_searching	Leave the search first
 st_srp_pvb_team_size	%1$s vs %2$s
 st_srp_pvb_title	Player vs Bots
 st_srp_pvb_unknown_choice	This map or team size is not available now
+st_srp_quick_key_1	{QUICK_USE_1}
+st_srp_quick_key_2	{QUICK_USE_2}
+st_srp_quick_key_3	{QUICK_USE_3}
+st_srp_quick_key_4	{QUICK_USE_4}
+st_srp_quick_key_5	{QUICK_USE_5}
+st_srp_quick_key_6	{QUICK_USE_6}
+st_srp_quick_key_pick	Quick key
+st_srp_quiet_steps	Quiet steps
 st_srp_regeneration_health	Health regeneration
 st_srp_regeneration_label	Regeneration
 st_srp_regeneration_stamina	Stamina regeneration
@@ -4402,6 +4437,7 @@ st_srp_skills	Skills
 st_srp_speed_label	Speed
 st_srp_speed_title	Movement speed: %1$s
 st_srp_static_minimap_option	Static minimap
+st_srp_tank_autostart_option	Start oxygen tank on respawn
 st_srp_technical_401_description	Battery pick-up and ammo crate resupply speed:
 st_srp_technical_401_name	Dexterous Hands
 st_srp_technical_402_description	Smoke cloud duration:

@@ -26,12 +26,41 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   A picture (a render, a capture) is `bitmaps/<class>.jpg` instead, a baseline JPEG: the
   build adds the file whole as a DefineBitsJPEG2, as compact as the game's own map renders
   (JPEG, DefineBits); a progressive JPEG is refused (Flash does not read it).
+  A movie's bitmaps are decoded when it loads and stay so for its life (the lobby's and the
+  main menu's for the whole game): a picture shown only now and then is `pictures/<class>.jpg`
+  (or `.png`, `.jpg` with `.alpha.png`) instead. The build makes `<class>` a class holding a movie
+  of its own that shows it (`MOVIE`, base64; `WIDTH`, `HEIGHT`), which the movie decodes while it
+  shows it (`Loader.loadBytes`, then `unloadAndStop`): the main menu's Weapon view, the lobby's
+  loading screen (`survarium.Picture`). A picture of the name of one of the original's bitmaps
+  takes its place: the build leaves that bitmap and its binding out (the lobby's map pictures).
 - A character the original places wrongly is a row of `placements.tsv` beside `src/`
   (`sprite frame depth from to`, tab-separated, `#` comments): in that DefineSprite's frame (from 1)
   the PlaceObject2 at that depth places `to` where the original places `from`; `to` `-` places
   nothing (that PlaceObject2 is left out). A row that matches no such placement, or names a character
   the movie lacks, fails the build. The lobby's skills tabs: the selected icon's fifth frame placed a
   campfire, not the leaf; its item panel: the stock Fix button (srp has no repair) is placed nowhere.
+- An icon in an empty cell of one of the original's atlases is a row of `cells.tsv` beside `src/`
+  (`class side cell png`, tab-separated, `#` comments; the PNG 8-bit RGBA, `side` x `side`): the
+  build draws it into the 32-bit bitmap the original binds to `class`, cut as the movie's
+  `IconContainer(.., side, side, .., true)` cuts it (column-major), under the bitmap's own character
+  id. A cell outside the bitmap or not empty fails the build. The lobby's modifiers atlas
+  (`LobbyMenu_ModifierIcons`, a modification's `ui_desc.icon`) has srp's armour roll icons so; the
+  wiki's icons take them from the built movie.
+- **Fonts.** A font the original embeds with fewer glyphs than its texts need is a row of
+  `glyphs.tsv` beside `src/` (`font style from`, tab-separated, `#` comments; `glyphs.py`): every
+  font of that name and style in the movie takes each glyph of `glyphs.TEXT` it lacks (what our
+  texts may hold: the dictionaries' letters, Latin-1, Latin Extended-A, the Cyrillic of
+  Windows-1251 with Ґ ґ, dashes, quotes and the ellipsis) from the copy of the same font with the
+  most glyphs in the original of the tree `from` (the movie's own, or another tree's): the same
+  font the game embeds, so the same look; the glyphs, their advances, bounds and alignment zones
+  are copied, sorted into the font's code table. Another tree's original is found by its sha256 in
+  `--originals` (default `~/.cache/skhid-checks/originals`, where `tools/checks/movie.sh` keeps
+  them; `flash_tree.py donors <movie dir>` lists those it needs; release/build-content and
+  tools/test-patch take them from the archives). A donor that is another font (other metrics, or
+  another advance for a glyph both have), lacks a glyph, or a font a static text names (its
+  glyphs are indices) fail the build. Scaleform logs a letter a field's font lacks as missing at
+  every layout. `srp-026g/scripts/font-glyphs/check.py` (the `font-glyphs` check) proves every font
+  a text field shows has `glyphs.TEXT`, and that `glyphs.TEXT` holds every dictionary letter.
 - **Tables.** Data the movie's code reads, which other tools read too (the
   lobby's shop filters, which the wiki's icons take), is a table
   `tables/<package path>/<Class>.tsv` beside `src/`: the build writes the

@@ -7211,7 +7211,7 @@ impl Reflex {
                     // does not keep the share over the rule's by the time it reaches the eye.
                     match sit.cover.filter(|_| c.hit_cover_reach) {
                         Some(rule) => !tactics.shot_reaches(Some(rule), eye + dir * c.hit_cover_m, eye),
-                        None => super::rays::ray_cast(&tactics.world.sight, eye, dir, c.hit_cover_m).is_some(),
+                        None => super::rays::ray_hits(&tactics.world.sight, eye, dir, c.hit_cover_m),
                     }
                 })
             };

@@ -1797,7 +1797,10 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     // (`pvb::bots_play`, the match server's `bots::objective::Mode::of_rules`).
     assert_eq!(rows.len(), 1 + 16);
     assert!(rows.iter().any(|row| row.0 == "117;1;4;5"), "{rows:?}");
-    assert_eq!(rows.iter().filter(|row| row.0.ends_with(";8;5")).count(), 0, "{rows:?}");
+    assert!(
+        rows[1..].iter().all(|row| row.0.split(';').nth(2) != Some("8")),
+        "{rows:?}"
+    );
 
     let start = pvb_choice_start(6, MAP).expect("a bot map");
     solo.ask(request::ranking(start, 1));

@@ -148,7 +148,8 @@ zones, and the placed collision objects (`collision_objects[]`: library
 name, position, rotation, scale, group and mask); the meshes are in the
 models' `collision` / `walker_collision` entries (vertices, triangles, a
 u16 per face whose top 2 bits are the walker behaviour: 0 ground up to
-60°, 1 always ground, 2 never ground). Many walker meshes are hard links in
+55° (`cc_max_slope_angle_cos 0.57358`, startup.cfg), 1 always ground, 2
+never ground). Many walker meshes are hard links in
 the archive's index: a loader must follow them.
 
 - The walking body (group 4, mask 2) meets objects with `cgroup & 2`;
@@ -160,8 +161,9 @@ the archive's index: a loader must follow them.
   level_01/day_4 land within -0.04..+0.12 m of a walking surface this way.
   (The 0.100b srp's `combat/collision.rs` applies the scale twice.)
 - Body: capsule 0.76 m wide, 1.8 m standing, 1.1 m crouched; walk 3.5,
-  sprint 5.5 m/s (`default.player`); step 0.6 m (PROVEN). Jump height:
-  GUESS.
+  sprint 5.5 m/s (`default.player`); step 0.8 m (startup.cfg's
+  `cc_step_height 0.80`; the exe's default is 0.6, `player_bots_mapdata.md`
+  §2). PROVEN. Jump height: GUESS.
 - A walk grid from the walker mesh (Recast-style, 0.25-0.5 m cells) builds
   in 0.2-1.4 s per map; a ray tree on the bullet mesh in 0.2 s, 1-2 µs a
   ray. On level_01/day_4 all 43 spawns connect with jumps; on
@@ -264,8 +266,9 @@ the archive's index: a loader must follow them.
      witness of the world (`is_bot`); a match left to bots ends as one
      left by everyone.
    - The queue's roster (`Matchmaking::add_bots`) has the bots' seats, so
-     a late joiner's place counts from past them; the rewards move no
-     rating in a match with one and keep nothing for account 0.
+     a late joiner's place counts from past them; the rewards keep nothing
+     for account 0, and a match against bots (`PaidAs::WithBots`) moves
+     no rating, whoever is in its places.
    - Tests: `match-server` `tests/driven.rs`, lobby
      `the_servers_bots_take_the_places_after_the_players`,
      `a_server_bot_wears_its_roles_kit_and_a_client_reads_it` and
@@ -527,7 +530,7 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
   10 a side, on one of 16 maps (the day of each level, batteries and Team
   Deathmatch). Its teams are fixed: no late joiner.
-  `MatchSetup::vs_bots` marks it for the match server and the rewards.
+  `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **One witness.** The player's game is the only one that simulates: its
   uploads are trusted on its word alone (one voucher, as with a test bot),
   and the bots see the world only through them. A game that stops
@@ -537,20 +540,20 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   over as deserted (`game.rs` `check_pvb_stall`). A game that is gone
   ends it by `BOTS_ALONE` (45 s), one that waits for a world by the lost
   world rule, as before.
-- **Its pay.** A quarter of the silver and experience and of the drop's
-  chance (`SRP_PVB_PAY`; half of the silver and experience and the whole
-  chance until 2026-10-23, when 21 of 37 matches played to their end
-  dropped something), no quest, no daily bonus; and as every match with a
-  server's bot it moves no rating and no balance rating. The one witness
-  could fake its numbers within what the server's checks allow, and the
-  bots lose nearly every match: that is why it pays less. **Only a match
-  played to its own end pays** (the mode's rule or the time limit, the
-  player in it): a match its player leaves ends at once (everyone gone),
-  and until 2026-10-23 that paid what was made so far, so leaving and
-  starting again was a way to farm. Now one that ends `Deserted` (left,
-  lost link, `SRP_PVB_STALL_S`, the lost world rule) pays nothing: no
-  silver, experience, reputation, drop or drop card; what it used is
-  taken as in any match (`rewards::Reward::forfeited`).
+- **Its pay.** A share (`SRP_PVB_PAY`, default 0.35) of the silver and
+  experience and of the drop's chance, no quest, no daily bonus; and as
+  every match against bots (a room's with bots too, `rooms.md`) it moves
+  no rating and no balance rating. Its one player has no farm caps
+  (`reward_caps.rs` `Farming`); a match against bots with a second human
+  in it has them. The one witness could fake its numbers within what the
+  server's checks allow, and the bots lose nearly every match: that is why
+  it pays less. **Only a match played to its own end pays** (the mode's
+  rule or the time limit, the player in it): a match its player leaves
+  ends at once (everyone gone), and until 2026-10-23 that paid what was
+  made so far, so leaving and starting again was a way to farm. Now one
+  that ends `Deserted` (left, lost link, `SRP_PVB_STALL_S`, the lost world
+  rule) pays nothing: no silver, experience, reputation, drop or drop
+  card; what it used is taken as in any match (`rewards::Reward::forfeited`).
 - **Maps in memory.** Each match against bots may be on another map, and a
   bot match without its map plays on the script (stage 0) until it gets
   one. With `SRP_PVB=on` the store keeps up to `SRP_PVB_MAX_MATCHES` (5)

@@ -329,6 +329,12 @@ fn ray_cast(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> Option<f32> {
     super::rays::ray_cast(sight, from, dir, max_t)
 }
 
+fn ray_hits(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> bool {
+    #[cfg(test)]
+    RAYS.with(|r| r.set(r.get() + 1));
+    super::rays::ray_hits(sight, from, dir, max_t)
+}
+
 /// Whether some part of `body` shows from `eye`, in
 /// [`Part::SIGHT_ORDER`], stopping at the first that does; each ray first
 /// takes one from `budget` (none left: not seen).
@@ -728,7 +734,29 @@ impl Sight {
     /// to (`aim`'s point with `error`, yaw and pitch, radians), each up to
     /// the target. Always with no map; never when no part shows.
     pub fn clear_shot(&self, me: &PlaceView, aim: &Aim, error: (f32, f32)) -> bool {
-        self.blocked(me, aim, error).is_none()
+        let Some(world) = &self.world else {
+            return true;
+        };
+        if !aim.may_fire() {
+            return false;
+        }
+        if self.reach <= 0.0 {
+            return true;
+        }
+        let eye = me.eye();
+        let along = |yaw: f32, pitch: f32| {
+            let [fx, fz] = forward(yaw);
+            let (c, s) = (pitch.cos(), pitch.sin());
+            Vec3::new(fx * c, s, fz * c)
+        };
+        let to = aim.point() - eye;
+        let (yaw, pitch) = (
+            yaw_of([to.x, to.z]) + error.0,
+            to.y.atan2(to.x.hypot(to.z)) + error.1,
+        );
+        [along(me.yaw, me.pitch), along(yaw, pitch)]
+            .into_iter()
+            .all(|dir| !ray_hits(&world.sight, eye, dir, self.reach))
     }
 
     /// [measure] What keeps [`Self::clear_shot`] from passing, if anything:

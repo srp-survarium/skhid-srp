@@ -8,6 +8,7 @@
 //! ([`preset_list`]) at [`PRESETS_FIRST`].
 
 use super::super::loadouts::{PerkSlot, SlotPerk};
+use quick_order::Order;
 use super::push::{Ranked, elo_rows};
 use super::rooms::PRESET_COUNT;
 use super::{ServerMessage, WireError, limits};
@@ -24,6 +25,12 @@ pub const PRESET_CHOOSE_BASE: u32 = PRESETS_FIRST + 10;
 pub const PERK_BASE: u32 = PRESETS_FIRST + 20;
 /// The last start.
 pub const PRESETS_LAST: u32 = PRESETS_FIRST + 99;
+/// `QUICK_KEYS_BASE + kit × QUICK_KEYS_KIT + order`: the kit `kit` (0 to 2, as the list's
+/// [`QUICK_KEYS`] row) gets the quick keys `order` ([`Order::code`]; `quick-slots.md`), answered
+/// with the list. Above the faces, within an `int`.
+pub const QUICK_KEYS_BASE: u32 = 2_098_000_000;
+/// The orders' count: a kit's span of [`QUICK_KEYS_BASE`]'s starts (14^6).
+pub const QUICK_KEYS_KIT: u32 = 7_529_536;
 /// The first field of the header's name. P2: no count of slots left empty
 /// (the owner's of 2026-10-23: a slot whose item is gone is just empty),
 /// and the items the presets use.
@@ -37,6 +44,8 @@ pub const BLOCK_MAINTENANCE: u8 = 32;
 pub const USES: &str = "U";
 /// The first field of the row of the kits' perk slots.
 pub const PERKS: &str = "K";
+/// The first field of the row of the kits' quick keys.
+pub const QUICK_KEYS: &str = "Q";
 
 /// A presets request, by its start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +58,8 @@ pub enum PresetRequest {
         perk: SlotPerk,
         slot: PerkSlot,
     },
+    /// The kit at `kit` (0 to 2) gets the quick keys `order`.
+    QuickKeys { kit: u8, order: Order },
 }
 
 impl PresetRequest {
@@ -73,6 +84,13 @@ pub fn preset_request(start: u32) -> Option<PresetRequest> {
         _ if (PRESET_CHOOSE_BASE + 1..=PRESET_CHOOSE_BASE + count).contains(&start) => {
             Some(PresetRequest::Choose {
                 preset: (start - PRESET_CHOOSE_BASE) as u8,
+            })
+        }
+        _ if (QUICK_KEYS_BASE..QUICK_KEYS_BASE + QUICK_KEYS_KIT * kits).contains(&start) => {
+            let offset = start - QUICK_KEYS_BASE;
+            Some(PresetRequest::QuickKeys {
+                kit: (offset / QUICK_KEYS_KIT) as u8,
+                order: Order::of_code(offset % QUICK_KEYS_KIT)?,
             })
         }
         _ if (PERK_BASE..PERK_BASE + 10 * kits).contains(&start) => {
@@ -105,6 +123,10 @@ pub enum PresetDone {
     PerkSet = 3,
     /// The perk switch asked is refused (in a match, no such skill); `preset` names it.
     PerkRefused = 4,
+    /// The quick keys asked are the kit's (or were so already); `preset` is the kit, 1 the first.
+    QuickKeysSet = 5,
+    /// The quick keys asked are refused (in a match, no such kit); `preset` is the kit.
+    QuickKeysRefused = 6,
 }
 
 /// One preset of the list.
@@ -136,6 +158,8 @@ pub struct PresetList<'a> {
     /// order; none: the account lacks that perk.
     /// has no such slot (the account lacks the skill).
     pub perks: &'a [(u32, [Option<PerkSlot>; SlotPerk::ALL.len()])],
+    /// Each kit's id and its quick keys, the account's kits in order.
+    pub quick_keys: &'a [(u32, Order)],
     /// The items the presets use, item ids rising, each with its presets.
     pub uses: &'a [(u32, u8)],
 }
@@ -153,7 +177,8 @@ pub struct PresetList<'a> {
 /// `<preset>;<saved>;<level>` (`level` -1: none of its kits can play, or it
 /// is empty), then the kits' perk slots, `K;<kit id>:<container>:<weapon>,...` (the kits in
 /// order; each [`PerkSlot::code`] of [`SlotPerk::ALL`], 0 when the account lacks the perk; a movie
-/// before it reads it as no preset), then the items the presets use, `U;<item id>:<presets>,...`
+/// before it reads it as no preset), then the kits' quick keys, `Q;<kit id>:<order>,...` (each
+/// [`Order::code`]; a movie before it reads it as no preset either), then the items the presets use, `U;<item id>:<presets>,...`
 /// (`presets` bit `n - 1` for preset n), as many to a row as a name
 /// holds, item ids rising. The lobby asks before a sale of one of them
 /// (`presets.md`). Rows past [`PRESETS_LAST`] are left out: the server
@@ -199,6 +224,13 @@ fn list_names(list: &PresetList<'_>) -> Vec<String> {
         })
         .collect();
     names.push(format!("{PERKS};{}", perks.join(",")));
+    let quick_keys: Vec<String> = list
+        .quick_keys
+        .iter()
+        .take(limits::KITS)
+        .map(|(id, order)| format!("{id}:{}", order.code()))
+        .collect();
+    names.push(format!("{QUICK_KEYS};{}", quick_keys.join(",")));
     let mut row = String::new();
     for (item_id, presets) in list.uses {
         let entry = format!("{item_id}:{presets}");
@@ -237,6 +269,7 @@ mod tests {
             minutes: None,
             rows,
             perks,
+            quick_keys: &[],
             uses,
         }
     }
@@ -323,6 +356,7 @@ mod tests {
                 "4;0;-1",
                 "5;0;-1",
                 "K;1:1:0,2:2:1,7:1:2",
+                "Q;",
                 "U;12:1,40:5"
             ]
         );
@@ -347,7 +381,7 @@ mod tests {
         ));
         assert!(names.len() <= (PRESETS_LAST - PRESETS_FIRST + 1) as usize);
         assert!(names.iter().all(|name| name.len() <= limits::NAME));
-        let listed: Vec<&str> = names[7..]
+        let listed: Vec<&str> = names[8..]
             .iter()
             .flat_map(|name| name.strip_prefix("U;").unwrap().split(','))
             .collect();

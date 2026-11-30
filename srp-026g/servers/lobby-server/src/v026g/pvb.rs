@@ -423,12 +423,7 @@ impl Core<'_> {
         if player.queued_since.is_some() {
             return Err(PvbCode::Searching);
         }
-        if self
-            .store
-            .squads()
-            .of(who.account_id)
-            .is_some_and(|squad| squad.members.len() > 1)
-        {
+        if self.store.squads().of(who.account_id).is_some() {
             return Err(PvbCode::InSquad);
         }
         if self.accounts.clans().team_of(who.account_id).is_some() {

@@ -8,9 +8,11 @@
 //!
 //! - on_configs_loaded before user.cfg (`configs.start`, after patch 79):
 //!   the console variables `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`
-//!   and `srp_dxvk`, saved in user.cfg, off by default, the hit marker list's
+//!   and `srp_dxvk`, and the Gameplay tab's `srp_tank_autostart` (patch 252 reads
+//!   it), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
-//!   and the Vulkan options' `srp_dxvk_frame_limit`, `srp_dxvk_low_latency`,
+//!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
+//!   and the Vulkan options' `srp_dxvk_low_latency`,
 //!   `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
 //! - the Settings' call (`options.callback`, after patch 79): a setting's
 //!   name answers the main menu with `root.srp_check_option(name, label,
@@ -105,7 +107,7 @@ impl Setting {
         Setting { name, label, value: ConsoleBool::with(default) }
     }
 
-    fn on(&self, thread: &Thread) -> bool {
+    pub fn on(&self, thread: &Thread) -> bool {
         self.value.get(thread)
     }
 
@@ -137,6 +139,9 @@ pub static MAP_NAMES: Setting = Setting::new(c"srp_map_names", c"st_srp_map_name
 /// The crosshair list's third choice, "Hidden crosshair" (Dynamic and Static
 /// are the stock static crosshair setting's two states).
 pub static HIDE_CROSSHAIR: Setting = Setting::new(c"srp_hide_crosshair", c"st_srp_crosshair_hidden");
+/// The Gameplay tab's "Start oxygen tank on respawn": the oxygen tank switched on at each spawn (patch 252,
+/// tank_autostart.rs: the player's own game presses its key).
+pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_srp_tank_autostart_option");
 
 /// The Graphics tab's Renderer list, on Vulkan/DXVK: the next process start
 /// reads it from user.cfg itself (before the console exists), and turns it
@@ -189,7 +194,8 @@ pub trait ListChoice: Copy + Eq + 'static {
     }
 }
 
-/// The frame rate limit (`dxvk.maxFrameRate`).
+/// The frame rate limit: with DXVK its own limiter (`dxvk.maxFrameRate`, given
+/// at the start), with DirectX 11 patch 255's ([`own_frame_limit`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameLimit {
     Off,
@@ -220,6 +226,29 @@ impl ListChoice for FrameLimit {
             FrameLimit::Off => OFF,
             limit => ChoiceText::Plain(limit.word()),
         }
+    }
+}
+
+impl FrameLimit {
+    /// Its frames a second; None when off.
+    pub fn per_second(self) -> Option<u32> {
+        match self {
+            FrameLimit::Off => None,
+            FrameLimit::Fps60 => Some(60),
+            FrameLimit::Fps120 => Some(120),
+            FrameLimit::Fps144 => Some(144),
+            FrameLimit::Fps165 => Some(165),
+            FrameLimit::Fps240 => Some(240),
+        }
+    }
+}
+
+/// The limit patch 255 holds the presents to: the saved one, at once (the
+/// Settings' Apply), unless DXVK runs, whose own limiter has the one of the start.
+pub fn own_frame_limit(thread: &Thread) -> FrameLimit {
+    match renderer(thread) {
+        Renderer::Dxvk(_) => FrameLimit::Off,
+        _ => FrameLimit::of_word(Some(FRAME_LIMIT_SAVED.get(thread))),
     }
 }
 
@@ -413,8 +442,8 @@ impl VulkanOptions {
     }
 
     /// What this process runs: the options DXVK was given at its start, or,
-    /// without DXVK, none but the saved ones (nothing to restart for but the
-    /// Renderer itself).
+    /// without DXVK, the saved ones (nothing to restart for but the Renderer
+    /// itself; the frame rate limit is patch 255's, at once).
     fn running(thread: &Thread) -> VulkanOptions {
         match renderer(thread) {
             Renderer::Dxvk(options) => options,
@@ -1058,8 +1087,8 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 7] =
-    [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE, &DEDICATED_GPU];
+pub static SETTINGS: [&Setting; 8] =
+    [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1162,7 +1191,10 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
     let Some(call) = OptionsCall::at(ctx) else { return Flow::Continue };
     let thread = ctx.thread();
     let method = call.method();
-    if crate::key_bindings::on_call(&call, method) {
+    // Apply and Cancel, heard for the holds the Bindings window changed (the game then acts on them)
+    crate::hold_keys::on_settings(thread, method);
+    // the Bindings window's calls, then the hold time slider's
+    if crate::key_bindings::on_call(&call, method) || crate::hold_keys::on_time_call(&call, method) {
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }
     if method == c"srp_hud_texts" {

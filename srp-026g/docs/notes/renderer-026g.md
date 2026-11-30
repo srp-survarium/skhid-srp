@@ -499,6 +499,74 @@ surface is one shadow-map texel there. Softness exists only as `shadow_map_size_
 texel) and as `shadow_transparency`. The normal offset is 24 / `shadow_map_size` metres
 (9 cm for a 256 map, 2.3 cm for 1024): it detaches contact shadows a little. PROVEN.
 
+### 4.5 The sun's cascades and their cache (`stage_shadow_direct::execute` 0x172E30)
+
+Four cascades (`m_num_shadow_cascades`, options +C4h), each a light-space orthographic map placed
+around the eye (`calculate_matrices` 0x174240, from renderer context +54A4h, the eye `set_v`
+writes: its view at stage+806F8h + 40h x i, its projection at +807F8h, the camera's view at
++808F8h, view x projection at context +52A8h). Three cull rules choose a cascade's casters
+(`prepare_visibile_objects` 0x1750C0, into the list at +400F4h + 800Ch x i): the scene's models
+with mask 2 (sun shadows) in the cascade's frustum; with `r_csm_cull_min_screen_factor` (0xA71A37,
+on) a surface whose screen factor (+58h, `scene::calculate_screen_factors` 0x150270 for every model
+each frame) is under the cascade's threshold (options +68h.. x a quality factor); with
+`r_csm_cull_in_previous_cascade` (0xA71A36, on) one the nearer cascade holds whole (0x173FC0, its
+box and the box moved along the sun); `r_csm_cull_shadow_outside_frustum` (0x1F1D9A5) a third
+(0x1740D0). Each entry keeps whether it crosses the cascade's edge (`test_inexact` 3; 1 inside, 2
+outside). PROVEN (instructions read).
+
+**The cache (`r_use_csm_scrolling`, 0xA71ACF, on).** A cascade keeps the depth of its static
+casters from frame to frame. Two maps a cascade: the cache (+80C0Ch + 4 x i) and the frame's map
+(+80BFCh). Each frame:
+
+```
+O      = the world origin through this frame's view x projection, in texture space (+80C1Ch)
+map    = copy_shadow_map(cache) moved by O(last kept) - O                  (+80C4Ch the last kept)
+casters this frame (C, +400F4h) against the frame before's (D, +60124h):
+  dynamic (B, +200C4h): a skinned or moving model (+115h), material kinds 8/10h/20h/40h,
+                        a material with +5 in cascade 0 (0x172BF0)
+  static, drawn into map (A, +94h): new to the cascade, or across its edge the frame before
+  static, not drawn: in D and inside it the frame before: the scroll is to have kept it
+A is drawn (stage_shadow_direct_static) when the count of C differs from D's, when the cascade
+  was flushed, or when O moved 0.001 or more in any axis (0x173F10); else not
+cache  = map (CopyResource from D3D 10.1 with r_csm_depth_stencil_copy, else copy_shadow_map)
+B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
+```
+
+Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
+is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing
+depth (`copy_shadow_map.ps`: the cache at the pixel's place plus the scroll, less its depth
+change); with a scroll of 0 it writes every texel as it reads it: the map was byte for byte the
+cache after it in all 15 528 cascade-frames with a scroll of 0 (4000 frames of a 16-player replay) (a d3d11 proxy copied both
+after each scroll draw, 2026-11-29). OBSERVED. Patch 230 (`shadow_cache_kept`) makes such a
+cascade's map with CopyResource and, when no static caster is drawn into it that frame, neither
+clears nor copies back its cache, which already holds the map.
+
+`flush_cascade_cache` (0x172CE0, EDI the stage, ESI the cascade) clears both maps, the four lists
+and both offsets and marks the cascade flushed (+80C7Ch + i), so every caster of the next pass is
+new and drawn. The stage flushes every cascade each frame while its byte +2Ch is set (`cache_reset`):
+from its constructor and whenever the renderer says the scene changed or the sun did (renderer
++18h, +19h: `prepare_scene_to_render` 0x13C9A0, `scene_view::need_recalc_atmosphere` 0x15E350),
+for 100 frames (its count +2Dh). The list of changed boxes it also flushes by (scene +120148h) is
+never filled in 0.26g: a model that moves or appears does not flush the cascade it is in.
+PROVEN (instructions read).
+
+**What a camera cut does (OBSERVED, School (v0.69), 2026-11-28).** The ground at terrain_06
+(-54.2, 18.25, 110.86) is shaded in 0.69d and in a capture that starts there or walks there (1 m
+steps from the gym, 42 m away: RGB 75,72,68 over the ground); it is sunlit (113,100,79, the
+building's band of shade kept) after the camera jumped there from the gym, and stays so, through
+more jumps back and forth, until the camera has been far enough away (80 m) and comes back. From
+terrain_06 and back again: jumps of 30 and 35 m along +x keep the shade, 40, 42, 45 and 50 m lose
+it, 60 and 70 m keep it; +z 42 m loses it, -x and -z 20 to 60 m and +x 10 and 25 m keep it; a
+180-degree turn keeps it. `r_use_csm_scrolling off` keeps it after the gym's jump;
+`r_csm_cull_in_previous_cascade off` and `r_csm_cull_min_screen_factor off` do not. So a caster that
+a cascade holds before and after a jump of that size, inside it both times, is neither drawn again
+nor carried over by the scroll; which step loses it (the copy's offset, its depth range) is not
+read. A player meets it after any cut of the eye of that size: a respawn, the death camera, a
+spectator's switch to another player. Patch 222 (`sun_shadow_cut`, site
+`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own reset for one frame (+2Ch 1, +2Dh
+101: flushed that frame, cached again from the next) when the eye moved over 2 m since the frame
+before.
+
 ## 5. Ambient and indirect light (`stage_ambient_lighting::execute` 0x1826F0)
 
 Order in a frame (0x182766..0x1828BA), all after the G-buffer and SSAO, before slot 7 (lights):
@@ -714,6 +782,37 @@ RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition 
 and by the point and spot light shaders (4.4). Only with `r_ambient_occlusion_quality` = 3 and
 `r_ssdo`. Both options are user graphics settings (`st_options_ssao`, `st_options_ssdo` strings).
 
+**The SSAO programs** (fxc `/dumpbin` of the stock blobs, 2026-11-29). `ao_parameters` (cb0) is
+(`ao_saturation`, `ao_radius`, -, -) of the environment. PROVEN (bytecode).
+
+```
+ssao_hemisphere_optimized.ps (quality 1), per half-resolution pixel:
+  N    = G-buffer normal, through m_P's rows (y negated): the hemisphere in (uv, depth ratio) space
+  rnd  = textures/engine/ssao_rotate.dds (4 x 4 RGBA8) at uv * screen_res / 8: one tile per 8 pixels
+  for 32 fixed kernel vectors k (|k| up to 0.054, mean 0.023):
+    k'   = reflect(ao_radius * k, 3 (rnd - 0.5));  s = sign(dot(N', k'))
+    z_s  = frame_depth_downsampled(uv + s k'.xy)        an offset in SCREEN space
+    x    = 25 ((1 + 2 s k'.z) - z_s / z)               a depth RATIO test
+    occ += saturate(x) * saturate(1.5 / x)
+  out  = (1 - occ / 32)^(2 ao_saturation) * 1.1
+ssao_hemisphere_stable_radius.ps (2, 3): 32 directions fixed in the world (m_V), each at three
+  screen distances (0.005, 0.01, 0.02 x 20 ao_radius x (0.5 + rnd.x / 2)), 96 samples, the same
+  ratio test (x 58.3); out = (1 - sum / 96)^(3 ao_saturation) * 1.2
+ssao_filter_upsample.ps: 3 x 3 taps at half resolution, depth-weighted (1 - saturate((z - z_s) /
+  (0.01 z_s))), bilinear to full resolution
+```
+
+What follows from it, for every map: the kernel's reach is a share of the screen, 0.108 x
+`ao_radius` x the depth in metres at its longest (90 degree field of view), so a far object casts a
+wide ring; a flat surface seen at a slant changes depth across any screen offset, so it occludes
+itself, in the rotation texture's 4 x 4 pattern (period 8 screen pixels); a 3 x 3 box over a period-4
+signal keeps a third of it (the frequency response (1 + 2 cos(pi/2)) / 3 at its fundamental, -1/3
+at its half period): the stripes of `stalker-maps.md`, "Ambient occlusion", at any strength (a
+smaller `ao_radius` or `ao_saturation` only lowers their contrast). Nothing fades it with distance.
+0.69d's program (`ssao_generate.ps`, resource-porter `docs/survarium-069d-to-026.md`, "Ambient
+occlusion") is another kind: samples within about 0.3 x `ssao_radius` metres, counted by their angle
+to the normal less 0.25 (a flat surface occludes nothing), faded out from 20 to 50 m.
+
 ### 5.7 The hi-Z occlusion answers (`stage_visibility::execute_stage` 0x1B6A10)
 
 With the hi-Z option on (render options +12Dh), each frame first asks for the last query's
@@ -893,6 +992,18 @@ fog `sky_fog_power` / `sky_fog_up_limit` default to 1 and 0.25 unless both keys 
 PROVEN (compiler Unicorn-run, 48 cases; shaders run on a GPU, 2160 draws). Clouds and the sun and
 moon textures were not read.
 
+**The god rays** (0x1A5520, marker `scattering_mask_pass`): `stage_atmosphere::execute` ends with
+it in both modes, the sky's (slot 10) and the geometry's (slot 12), when scene_view+154h is set and
+`r_post_process_quality` is at least 1. Three passes: `god_rays_mask.ps` (technique 0) marks the
+sky's pixels near the sun from the linear depth into target 5 (R8, half resolution);
+`god_rays.ps` (technique 1) draws the rays from that mask, the sun's screen place and scene view
++18Ch..+1B4h into target 6 (R11G11B10F, half); `god_rays_apply.ps` (technique 2) draws target 6
+over generic0. So the rays are applied twice a frame (patch 130's note: the sky gets them twice).
+Between the two passes only the composition runs, and it writes neither target, nor the depth,
+nor those constants, so the second mask and rays are the first's. PROVEN (code, bytecode; the
+draws of one frame listed by render target, 2026-11-28). Patch 223 draws only the apply for the
+geometry stage after the sky stage drew the rays for the same scene view.
+
 ## 9. Decals and the other passes
 
 ### 9.1 Decals (`stage_decals_accumulate::execute` 0x1789E0)
@@ -915,6 +1026,11 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
 
 - Forward sky (slot 13, forward mode 1, opt+117h): `forward_sky.ps` multiplies the background
   (section 8). Atmosphere slot 10: tables + dome (section 8); slot 12 in 6.2.
+- The scene copies: `stage_forward::execute` (0x1AB900) copies generic0 into generic1
+  (CopyResource 0x1ABAAD) for both forward stages, slot 13 and 15, whether or not they list a
+  model; the SSR stage copies (0x1AD574) only when it has water to draw (its empty list jumps to
+  0x1AD660 first). So slot 13's copy with no model is read by nothing: patch 224 skips it. PROVEN
+  (code).
 - SSR (slot 14): `ssr_*` shaders, also draws water (section 7); local reflections only for
   water materials.
 - Rain (slot 17, opt+118h; pre_rain slot 4 modifies normals/wetness before lighting): `rain.ps`,
@@ -1072,7 +1188,52 @@ motion is wrong for them was not found: the previous transform's formula holds f
 to the view. The patch gives a first-person surface's previous transform its world and view
 matrices of this frame (site `motion_vectors.previous`, 0x1B1A1D): a motion of 0 with the object
 flag, the gun's. A first-person thing that moves on the screen (the gun's bob in a strafe) then
-keeps half of its last frame's image in TAA, as the gun always has.
+keeps half of its last frame's image in TAA, as the gun always has. The pass's depth test left
+parts of the first person without the flag; 10.2 has that and its fix.
+
+### 10.2 Motion blur
+
+**When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
+the game is not paused (dword 0x1F1DA3C, which `game::pause` 0x1ED5C0 sets and `resume` 0x1ED650
+clears; 0x1B2334), after the anti-aliasing: `motion_blur.ps` once into a target of its own, a second
+time at `r_post_process_quality` 2 and a third at 3, each over the one before (0x1B3074, 0x1B310F,
+0x1B31A7), then `motion_blur_apply.ps` over the frame, blended by the blur's alpha (0x1D6495). With
+it on, the object motion vectors are cleared (`clear_surfaces` 0x1B1E70) and drawn (10.1) without
+temporal anti-aliasing too, both only while `r_post_process_quality` is not 0. PROVEN (code).
+
+**The shader** (`motion_blur.ps`, keyed by GLOBAL_POST_PROCESS_QUALITY alone in `shaders/masks`; 0
+to 2 are one program). A pixel's motion is the camera's (its linear depth through the view of the
+frame before, less where it is) or, where the object motion vectors flag it (x² + y² + z above 0),
+the object's alone; both times 0.04. Nine taps of the frame along it, from -0.09 to +0.07 of its
+length (at most 0.1) over the frame's time, times `motion_blur_scale_parameter` (0x3CD480 by
+`r_motion_blur_quality`: 0.2, 0.6, 1.0); the alpha is 250 x (28.57 x the motion)², at most 1. So
+the blur's reach follows the speed on the screen, and its weight the square of one frame's motion.
+Quality 3's program does not take a tap whose depth is under 1 m and nearer than the pixel's own,
+where the pixel is no object: the world beside the gun keeps the gun's colour out. PROVEN
+(bytecode).
+
+**First person.** A flagged pixel with no motion is left as it is: the gun, the hands, and since
+patch 215 the static parts and optics. One without the flag is moved with the camera at its own
+depth, which for something 10 cm from the eye is most of the screen in a strafe. The pass that
+writes the flags (10.1) tests the frame's depth, less-or-equal, and writes none (the effect's
+states, 0x1D55C3..0x1D55E1), and its first-person draw did not pass everywhere: in a strafe whole
+triangles of an aimed optic's housing, and most of the black surround of a stock PSO-1, stayed
+unflagged, and the blur put the wall beside the scope in their place, in jagged patches (the
+owner, 2026-11-29: "on some maps motion blur still distorts weapon scopes"). Standing or turning
+on the spot they passed. OBSERVED (headless captures, Fire Station, an AK-12 with an ACOG TA01
+and an SVD with its PSO-1, the owner's settings: no anti-aliasing, motion blur 3, post-process 3;
+`private/renders/scope-motion-blur/`); why the first person's depth in that pass is behind its
+own in the frame was not found (its place on the screen agrees: without the test the flags end
+at the scope's own edges).
+
+Patch 215 now draws the pass's first-person surfaces at the front of the depth range
+(`motion_vectors.first_person`, 0x1B1DFB, after `foreground_begin`: the viewport's greatest depth
+set to its least through `backend::set_viewports` 0x11C080; `foreground_end`'s code puts the
+viewport back, 0x1B1E3A). Nothing of the world is in front of the first person, and every
+first-person surface writes the same vector (none, with the flag), so each is written whole and
+their order does not matter. What is seen through a lens is not flagged (the forward stages draw
+the glass): the picture in a scope is blurred as the world is; the housing is not, and the
+reticle stayed sharp in every capture.
 
 ## 11. The captured frame
 
@@ -1360,8 +1521,8 @@ PROVEN for the 0.26g column (sections 1, 4, 5, 6); the 0.10b column is the sourc
 - Foliage and vegetation materials; terrain permutations other than the basic one; most of the 886
   G-buffer variants (detail-normal layers, UV scrolling, other discard rules).
 - The order of ambient lights (no sort found on the render path).
-- The sun's shadow map (`stage_shadow_direct`, cascades) and `stage_shadow_mask` beyond their
-  output target.
+- `stage_shadow_mask` beyond its output target; the step of the sun cascades' scroll that loses a
+  caster after a jump (section 4.5).
 
 ### Original 0.21 local-light compatibility (candidate, 2026-11-17)
 

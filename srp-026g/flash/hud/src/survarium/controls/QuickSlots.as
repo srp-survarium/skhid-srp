@@ -1,6 +1,8 @@
 package survarium.controls
 {
+   import flash.display.DisplayObject;
    import flash.display.MovieClip;
+   import flash.geom.Rectangle;
    import flash.utils.Dictionary;
    import flash.utils.getTimer;
    import scaleform.clik.controls.TileList;
@@ -35,15 +37,17 @@ package survarium.controls
       public static const ACTIVITY_INTERRUPTED:uint = 3;
       public static const ACTIVITY_BOOSTED:uint = 4;
       public static const ACTIVITY_WEAR:uint = 5;
+      // A worn copy whose holder carries the Artifact-master: 90% kept per use, not 80%.
+      public static const ACTIVITY_WEAR_MASTER:uint = 6;
       // A use is paid for at the press, but its drop (old -> new power) waits for the copy's
       // cooldown: until then the slot keeps the power it fires with, then shows the switch.
       public static const WEAR_SWITCH_MS:int = 1200;
       private var _nativeSlots:Array = [];
       private var _activities:Array = [];
 
-      public static function powerLabel(uses:uint) : String
+      public static function powerLabel(uses:uint, kept:Number) : String
       {
-         var percent:Number = 100 * Math.pow(0.8,uses);
+         var percent:Number = 100 * Math.pow(kept,uses);
          return percent < 1 ? "<1%" : Math.round(percent) + "%";
       }
 
@@ -53,10 +57,12 @@ package survarium.controls
          var seconds:uint = phase == 2 ? Math.ceil(remaining / 1000) : 0;
          var activation:uint = phase == 1 && duration > 0 ? Math.min(100,Math.ceil(100 * remaining / duration)) : 0;
          var old:Object = _activities[slot];
-         if(phase == ACTIVITY_WEAR)
+         if(phase == ACTIVITY_WEAR || phase == ACTIVITY_WEAR_MASTER)
          {
+            var kept:Number = phase == ACTIVITY_WEAR_MASTER ? 0.9 : 0.8;
+            phase = ACTIVITY_WEAR;
             var now:int = getTimer();
-            var copy:Boolean = old && old.phase == phase && old.id == duration;
+            var copy:Boolean = old && old.phase == phase && old.id == duration && old.kept == kept;
             if(copy && old.uses == remaining)
             {
                // previous: the power shown before the drop; since: when the switch began (null
@@ -72,9 +78,9 @@ package survarium.controls
                else old.previous = null;
                return _nativeSlots[slot] ? renderSlot(presentation(_nativeSlots[slot])) : false;
             }
-            var label:String = powerLabel(remaining);
+            var label:String = powerLabel(remaining,kept);
             var shown:String = copy ? (old.previous && old.since == null ? old.previous : old.power) : null;
-            _activities[slot] = {phase:phase, uses:remaining, power:label, id:duration,
+            _activities[slot] = {phase:phase, kept:kept, uses:remaining, power:label, id:duration,
                previous:copy && old.uses < remaining && shown != label ? shown : null, since:null};
             return _nativeSlots[slot] ? renderSlot(presentation(_nativeSlots[slot])) : false;
          }
@@ -236,6 +242,26 @@ package survarium.controls
          return this._slots_items.length != len;
       }
       
+      // The drawn cell of quick slot `slot` (its renderer's background) in this clip's space; null
+      // for a slot that is not drawn (no item in it).
+      public function cellBounds(slot:uint) : Rectangle
+      {
+         for(var i:uint = 0; i < this._slots_items.length; i++)
+         {
+            if(this._slots_items[i].slot_id == slot)
+            {
+               var renderer:DisplayObject = this.slots_list.getRendererAt(i) as DisplayObject;
+               if(renderer == null)
+               {
+                  return null;
+               }
+               var ground:DisplayObject = Object(renderer).background as DisplayObject;
+               return (ground != null ? ground : renderer).getBounds(this);
+            }
+         }
+         return null;
+      }
+
       public function clean() : void
       {
          trace("QS::clean");

@@ -5,7 +5,8 @@
 //! history srp keeps ([`session::v026g::persist::history`]). A request is parsed once into an
 //! [`Endpoint`]; every answer is one indexed query of at most
 //! [`MatchHistory::MAX_ROWS`] rows (a clan card's members: up to
-//! `clans::MAX_MEMBERS`; `player/days`: up to `MAX_DAYS` days), but the Maps
+//! `clans::MAX_MEMBERS`; `player/days`: up to `MAX_DAYS` days; a player's matches by another
+//! number than their end: its lines sorted), but the Maps
 //! and Modes boards (`plays`): the period's matches added up by map and mode,
 //! kept by the history until a match is written ([`MatchHistory::plays`]).
 
@@ -15,8 +16,8 @@ use std::time::Instant;
 use session::SessionStore;
 use session::v026g::persist::history::{
     ClanKey, ClanLine, Counters, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
-    MatchSummary, Named, Order, Outcome, PlayerLine, PlayerRanking, Presence, Totals, TotalsKey,
-    WeaponRanking, WeaponTotals, Winner,
+    MatchRanking, MatchSummary, MatchesPage, Named, Order, Outcome, PlayerLine, PlayerRanking,
+    Presence, Totals, TotalsKey, WeaponRanking, WeaponTotals, Winner,
 };
 use session::v026g::replays::{Replays, Status};
 use survarium::v026g::dictionary::Dictionary;
@@ -118,6 +119,7 @@ fn page_text(lang: Lang) -> Value {
         ("won", lang.t("won")),
         ("older", lang.t("Older matches")),
         ("morePlayers", lang.t("More players")),
+        ("moreMatches", lang.t("More matches")),
         ("hours", lang.t("Hours played")),
         ("replay", lang.t("Replay")),
         ("replayPreparing", lang.t("Preparing…")),
@@ -142,6 +144,7 @@ fn page_text(lang: Lang) -> Value {
         ("headshotRate", lang.t("HS %")),
         ("avgDistance", lang.t("Avg distance")),
         ("wallKills", lang.t("Through walls")),
+        ("wallKillRate", lang.t("WALLS %")),
         ("ricochetKills", lang.t("Ricochets")),
         ("noWeapons", lang.t("No weapons counted yet.")),
         ("noMatches", lang.t("No public matches yet.")),
@@ -301,7 +304,7 @@ enum Endpoint {
     Player(PlayerKey),
     PlayerMatches {
         account_id: u32,
-        page: Page,
+        page: MatchesPage,
     },
     PlayerDays {
         account_id: u32,
@@ -441,6 +444,16 @@ impl Query {
         }
     }
 
+    /// `after`: how many of the list come before the page, 0 (the default) to
+    /// [`MatchHistory::MAX_AFTER`].
+    fn after(&self) -> Result<usize, Refusal> {
+        match self.number::<usize>("after")? {
+            None => Ok(0),
+            Some(after) if after <= MatchHistory::MAX_AFTER => Ok(after),
+            Some(_) => Err(Refusal::BadRequest),
+        }
+    }
+
     /// The Maps and Modes boards' `period`: `day`, `week`, `month` or
     /// `all` (the default).
     fn span(&self) -> Result<plays::Span, Refusal> {
@@ -473,7 +486,7 @@ fn totals_key_name(key: TotalsKey) -> &'static str {
 }
 
 /// What a player's weapons sort by, as `by` names it.
-const WEAPON_RANKINGS: [(&str, WeaponRanking); 9] = [
+const WEAPON_RANKINGS: [(&str, WeaponRanking); 10] = [
     ("kills", WeaponRanking::Kills),
     ("kd", WeaponRanking::Kd),
     ("kills_per_minute", WeaponRanking::KillsPerMinute),
@@ -481,8 +494,24 @@ const WEAPON_RANKINGS: [(&str, WeaponRanking); 9] = [
     ("accuracy", WeaponRanking::Accuracy),
     ("kill_distance", WeaponRanking::KillDistance),
     ("wall_kills", WeaponRanking::WallKills),
+    ("wall_kill_rate", WeaponRanking::WallKillRate),
     ("ricochet_kills", WeaponRanking::RicochetKills),
     ("held", WeaponRanking::Held),
+];
+
+/// What a player's matches sort by, as `by` names it.
+const MATCH_RANKINGS: [(&str, MatchRanking); 11] = [
+    ("ended", MatchRanking::Ended),
+    ("level", MatchRanking::Level),
+    ("place", MatchRanking::Place),
+    ("score", MatchRanking::Score),
+    ("kills", MatchRanking::Kills),
+    ("deaths", MatchRanking::Deaths),
+    ("kd", MatchRanking::Kd),
+    ("accuracy", MatchRanking::Accuracy),
+    ("assists", MatchRanking::Assists),
+    ("headshot_rate", MatchRanking::HeadshotRate),
+    ("rating", MatchRanking::Rating),
 ];
 
 /// Which end of a list comes first, as `order` names it.
@@ -502,6 +531,7 @@ fn ranking_name(by: PlayerRanking) -> &'static str {
         PlayerRanking::WinRate => "win_rate",
         PlayerRanking::Kd => "kd",
         PlayerRanking::HeadshotRate => "headshot_rate",
+        PlayerRanking::WallKillRate => "wall_kill_rate",
     }
 }
 
@@ -520,7 +550,21 @@ impl Endpoint {
             },
             "player/matches" => Self::PlayerMatches {
                 account_id: query.required("id")?,
-                page: query.page()?,
+                page: MatchesPage {
+                    by: match query.text("by") {
+                        None => MatchRanking::Ended,
+                        Some(text) => {
+                            MATCH_RANKINGS
+                                .iter()
+                                .find(|(name, _)| *name == text)
+                                .ok_or(Refusal::BadRequest)?
+                                .1
+                        }
+                    },
+                    order: query.order()?,
+                    after: query.after()?,
+                    limit: query.limit(PAGE)?,
+                },
             },
             "player/days" => Self::PlayerDays {
                 account_id: query.required("id")?,
@@ -563,16 +607,13 @@ impl Endpoint {
                     Some("win_rate") => PlayerRanking::WinRate,
                     Some("kd") => PlayerRanking::Kd,
                     Some("headshot_rate") => PlayerRanking::HeadshotRate,
+                    Some("wall_kill_rate") => PlayerRanking::WallKillRate,
                     Some(text) => {
                         PlayerRanking::Totals(totals_key(text).ok_or(Refusal::BadRequest)?)
                     }
                 },
                 order: query.order()?,
-                after: match query.number::<usize>("after")? {
-                    None => 0,
-                    Some(after) if after <= MatchHistory::MAX_AFTER => after,
-                    Some(_) => return Err(Refusal::BadRequest),
-                },
+                after: query.after()?,
                 limit: query.limit(MatchHistory::MAX_ROWS)?,
             },
             "best" => Self::Best(match query.text("period") {
@@ -672,8 +713,10 @@ fn answer(
             })
         }
         Endpoint::PlayerMatches { account_id, page } => {
-            let rows = history.player_matches(*account_id, page.before, page.limit)?;
-            let next = next(page, rows.iter().map(|played| played.summary.id));
+            let rows = history.player_matches(*account_id, *page)?;
+            // The `after` of the page after a full one.
+            let next = Some(page.after + rows.len())
+                .filter(|after| rows.len() == page.limit && *after <= MatchHistory::MAX_AFTER);
             let matches: Vec<Value> = rows
                 .iter()
                 .map(|played| {
@@ -683,7 +726,16 @@ fn answer(
                     value
                 })
                 .collect();
-            json!({ "matches": matches, "next": next })
+            let by = MATCH_RANKINGS
+                .iter()
+                .find(|(_, ranking)| *ranking == page.by)
+                .map(|(name, _)| *name);
+            json!({
+                "by": by,
+                "order": order_name(page.order),
+                "matches": matches,
+                "next": next,
+            })
         }
         Endpoint::PlayerEquipment { account_id, limit } => {
             let favourites = history.favourites(*account_id, *limit)?;
@@ -797,6 +849,7 @@ fn answer(
                         "player": named(&top.player),
                         "level": top.level,
                         "rating": top.rating,
+                        "wall_kill_rate": top.wall_kill_rate,
                         "totals": totals(&top.totals),
                     })
                 })

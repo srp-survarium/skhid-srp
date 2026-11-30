@@ -147,7 +147,7 @@ fn a_match_against_bots_whose_player_stops_uploading_is_over() {
     }
     let result = result.expect("the match is over");
     assert_eq!(result.end, MatchEnd::Deserted);
-    assert!(result.vs_bots);
+    assert!(result.kind.vs_bots());
     // Its player is still in it: only the end says it was not played to
     // its end (the rewards pay such a match nothing).
     assert!(result.players[0].entered && result.players[0].present_at_end);
@@ -176,7 +176,7 @@ fn a_match_against_bots_its_player_leaves_is_over_at_once() {
     }
     let result = result.expect("the match is over within 5 s");
     assert_eq!(result.end, MatchEnd::Deserted);
-    assert!(result.vs_bots);
+    assert!(result.kind.vs_bots());
     let player = &result.players[0];
     assert!(player.entered && player.left && !player.present_at_end);
     assert!(result.players[1..].iter().all(|bot| bot.driven));

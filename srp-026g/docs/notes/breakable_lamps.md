@@ -328,7 +328,7 @@ glass's collision stays (leftover glass). Vector has 180 rows a project.
 ## Bells
 
 School's wall bells (`props/electric/bell_school`, four a project, School's
-21 and v0.21's 10) ring when shot (the owner, 2026-11-27: "should be
+21, v0.21's 10 and v0.69's 5) ring when shot (the owner, 2026-11-27: "should be
 directional and just once or every n seconds"). `school-bells-1.json`
 (`scripts/school-bells/make_edits.py`) adds rows `bell<k>` of `"reaction":
 "ring"` and `"ring_every": 4`: the bell's bounds (2 cm larger) and its middle
@@ -341,8 +341,19 @@ resimulated after a rollback). The frame (`game_world.after_move`, on the
 game's thread, outside the registry's lock) plays each due bell's ring at its
 middle, a point sound of the world's scene (`GameWorld::play_sound_at`, as
 the corpse shot's): heard from where the bell is, by everyone near (each
-client its own bullets' and blasts', as it draws them). The bells have no
-collision: the ray reaches their bounds on its way to the wall.
+client its own bullets' and blasts', as it draws them). School's and v0.21's
+bells have no collision: the ray reaches their bounds on its way to the wall.
+
+School (v0.69)'s bells are 0.69d's: the same four places, the same stock model
+with its collision (`metall_thin`, cgroup 8, cmask 16; 0.69d has no sound,
+script or object of its own at a bell: a shot plays the metal's hit, as in
+0.26g), so the ray stops on the bell, inside its bounds. Its converter merged
+three of the four render visuals into clusters of models alike
+(`v069d_school/srp_cluster/...`) and kept every collision object, so
+`make_edits.py` takes a bell from its collision object where no render visual
+of it stands within 5 cm. Until it did, the port's projects had no ring rows
+at all: the list was made before the port and named School's and v0.21's
+projects alone, so a shot bell played only the metal's hit.
 
 The ring is one of ten takes, each the collection
 `sounds/collections/props/school_bell_srp/ring_<k>` (`RING_TAKES`, asked at
@@ -707,14 +718,19 @@ The native snapshot envelope, hashing and server forwarding already preserve
 the bullet blob. This keeps lamp state through rollback, late joins, resyncs
 and replay snapshots without a new server packet or server-side map table.
 The reader's `{begin, cursor, byte_count}` is bounded before reading the suffix;
-wrong magic/count or truncated data is rejected before changing any lamp.
+a world's history that is not this map's (none, another fixture count, wrong
+magic or truncated) changes no lamp: the load goes on with the lamps as they
+were and a line in `srp_patches.log`, and this game's next world, which differs
+from the others' by them, is resynced. The world check (the server's and patch
+87's) takes any history of 1 to 256 fixtures, or none: it does not have the map's
+lamps, so the bound is the game's own load.
 Invalid project metadata is rejected before any native vtable changes.
 Metadata naming objects the map does not have (a visual index past the
 map's visuals or of another kind, a light or ambient light position none or
 two of the map have, one object bound twice) leaves that project without lamps, with the
 game's own vtables, and logs the reason to `srp_patches.log`: every client
 loads the same content, so all agree. Malformed metadata still aborts.
-History errors are reported after releasing the registry lock.
+A history that is not this map's is logged after releasing the registry lock.
 
 `simulation_changes.tsv` has a `next` row: older recordings must be refused by
 the release that ships this. Release revision and minimum-client gating remain

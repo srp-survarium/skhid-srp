@@ -24,6 +24,13 @@ pub fn ray_cast(sight: &RayTree, origin: Vec3, dir: Vec3, max_t: f32) -> Option<
     sight.ray_cast(origin, dir, max_t)
 }
 
+/// Whether a ray meets any surface strictly between `origin` and `max_t` ([`RayTree::ray_hits`]).
+#[inline(always)]
+pub fn ray_hits(sight: &RayTree, origin: Vec3, dir: Vec3, max_t: f32) -> bool {
+    counted();
+    sight.ray_hits(origin, dir, max_t)
+}
+
 /// The first surface along `dir` with its normal ([`RayTree::ray_hit`]).
 #[inline(always)]
 pub fn ray_hit(sight: &RayTree, origin: Vec3, dir: Vec3, max_t: f32) -> Option<RayHit> {

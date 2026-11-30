@@ -14,6 +14,7 @@ members = [
   "crates/weapon-pickup",
   "crates/second-sight",
   "crates/technical-skills",
+  "crates/quick-order",
   "crates/ragdoll",
   "crates/voice-abi",
   "client-voice",
@@ -79,6 +80,8 @@ thiserror = "2.0.12"
 proc-macro2 = "1.0.97"
 quote = "1.0.40"
 syn = { version = "2.0.105", features = ["full"] }
+# The Unicode categories a user name may not hold (`session::client_text`).
+unicode-general-category = "1.1.0"
 
 log = "0.4"
 

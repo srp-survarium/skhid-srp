@@ -41,10 +41,11 @@ use ::ragdoll::ragdoll::{Cause, GunShape, HeadwearShape, Knock, Level, Off, Skel
 use ::ragdoll::shot::{Hit, Recent, Shot, ShotKey, ShotLog, impulse, knocked_back};
 use ::ragdoll::skeleton::{BONE_COUNT, BONES, PARTS, Part};
 
+use crate::srp_modifiers::SrpModifier;
 use crate::vostok::bullet::BulletRay;
 use crate::vostok::draw::{self, DrawnBones};
 use crate::vostok::trace::{self, TraceFile};
-use crate::vostok::world::{BodyId, GameWorld, Held, ModifierIndex, NetworkClient, PhysicsWorld, Player, PlayerId, SkeletonId,
+use crate::vostok::world::{BodyId, GameWorld, Held, NetworkClient, PhysicsWorld, Player, PlayerId, SkeletonId,
                            WorldKey};
 use crate::vostok::clock::FrameClock;
 use crate::vostok::{Context, Flow, Lock, NoExit, RagdollOnCullExit, RagdollOnHeldItemExit, RagdollOnPostBonesExit, Thread, camera, headwear};
@@ -214,6 +215,24 @@ struct Round {
     segment: u32,
     bullet: u32,
     shooter: u8,
+}
+
+impl Round {
+    fn at(ray: &BulletRay<'_>) -> Self {
+        Self {
+            mass: ray.ammo_mass(),
+            muzzle: ray.muzzle_speed(),
+            speed: vec3(ray.velocity()).length(),
+            segment: ray.segment(),
+            bullet: ray.id(),
+            shooter: ray.shooter_place().unwrap_or(u8::MAX),
+        }
+    }
+
+    // One push a bullet a victim, whatever its segment (shot.rs ShotKey).
+    fn key(self, place: u8, death: u32) -> ShotKey {
+        ShotKey { shooter: self.shooter, bullet: self.bullet, place, death }
+    }
 }
 
 /// A shot's push on a corpse, for the next step.
@@ -425,15 +444,15 @@ fn seen(
 }
 
 /// A living hit as its death takes it: a melee hit is knocked back by its
-/// shooter's kit (MELEE_KNOCKBACK: the Anomalous Force Protein in a pocket,
-/// its built-in modification 1330, +15) and, a battery strike, by its own
+/// shooter's kit (srp's melee knockback: the Anomalous Force Protein in a
+/// pocket, its built-in modification 1330, +15) and, a battery strike, by its own
 /// half of the protein's on top; every other hit as it came. Every client
 /// knows every kit and every carried battery, so each draws the same.
 fn pushed(living: &Living, client: &NetworkClient<'_>) -> Hit {
     let Living { hit, round, .. } = *living;
     let Some(blow) = hit.blow else { return hit };
     let shooter = (round.shooter != u8::MAX).then(|| client.player(u32::from(round.shooter))).flatten();
-    let kit = shooter.and_then(|p| p.kit_modifier(ModifierIndex::MELEE_KNOCKBACK)).unwrap_or(0.0);
+    let kit = shooter.map_or(0.0, |p| p.srp_modifier(SrpModifier::MeleeKnockback));
     Hit { impulse: knocked_back(hit.impulse, blow, kit), ..hit }
 }
 
@@ -765,45 +784,37 @@ pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 fn bullet(ray: &BulletRay<'_>, thread: &Thread) {
-    let from = vec3(ray.origin());
-    let direction = vec3(ray.direction());
-    let shooter = ray.shooter_place();
-    // one push a bullet a victim, whatever its segment (shot.rs ShotKey)
-    let key = |place: u8, death: u32| ShotKey { shooter: shooter.unwrap_or(u8::MAX), bullet: ray.id(), place, death };
-    // the bullet's round: its ammo's mass (kg) and its speed now (m/s, its
-    // segment's)
-    let round = Round {
-        mass: ray.ammo_mass(),
-        muzzle: ray.muzzle_speed(),
-        speed: vec3(ray.velocity()).length(),
-        segment: ray.segment(),
-        bullet: ray.id(),
-        shooter: shooter.unwrap_or(u8::MAX),
-    };
-    let push = |direction: Vec3| impulse(direction, round.mass, round.speed);
-    // a living player hit: kept for its death's push, once a bullet
-    if let Some(body) = ray.struck_body()
+    // Keep a living player's hit for its death, even with no corpses in the world.
+    let living_round = if let Some(body) = ray.struck_body()
         && let Some(point) = ray.struck()
-        && let Some(unit) = direction.direction()
+        && let Some(unit) = vec3(ray.direction()).direction()
     {
-        let living = Living { body, hit: Hit { point: vec3(point), impulse: push(unit), blow: ray.melee() }, round };
-        STATE.with(thread, |state| take_living(&mut state.shots, key(LIVING, body.key()), living));
-    }
+        let round = Round::at(ray);
+        let hit = Hit { point: vec3(point), impulse: impulse(unit, round.mass, round.speed), blow: ray.melee() };
+        let living = Living { body, hit, round };
+        STATE.with(thread, |state| take_living(&mut state.shots, round.key(LIVING, body.key()), living));
+        Some(round)
+    } else {
+        None
+    };
     if !ANY_BODIES.load(Ordering::Acquire) {
         return;
     }
     // the game's ray stops at what it hit: the living, a wall
+    let from = vec3(ray.origin());
     let reach = match ray.struck() {
         None => ray.length(),
         Some(point) => (vec3(point) - from).length(),
     };
-    let Some(shot) = Shot::new(from, direction, reach) else { return };
+    let Some(shot) = Shot::new(from, vec3(ray.direction()), reach) else { return };
     let taken = STATE.with(thread, |state| {
         let hit = state.corpses.trace(&shot)?;
-        take_shot(&mut state.shots, key(hit.place as u8, hit.death.0), &hit, push(shot.direction), round).then_some(hit)
+        let round = living_round.unwrap_or_else(|| Round::at(ray));
+        let push = impulse(shot.direction, round.mass, round.speed);
+        take_shot(&mut state.shots, round.key(hit.place as u8, hit.death.0), &hit, push, round).then_some(hit)
     });
     if let Some(hit) = taken
-        && shooter.is_some()
+        && ray.shooter_place().is_some()
     {
         let v = |v: Vec3| [v.x, v.y, v.z];
         ray.play_body_hit(v(hit.hit.point), v(shot.direction), v(hit.hit.normal));
@@ -921,8 +932,11 @@ fn headwear_pose(state: &State, player: &Player<'_>) -> Option<[f32; 16]> {
 /// have been pushed. Alive/canned bodies use Head; a ragdoll uses its own pose.
 pub fn on_post_bones(ctx: &mut Context<'_>) -> Flow<RagdollOnPostBonesExit> {
     let posted = DrawnBones::at_post_bones(ctx).is_some_and(|bones| {
-        let extra = STATE.with(ctx.thread(), |state| headwear_pose(state, &bones.player()));
-        bones.post_headwear(extra)
+        bones.post_headwear(|| {
+            let player = bones.player();
+            if player.alive() { return None }
+            STATE.with(ctx.thread(), |state| headwear_pose(state, &player))
+        })
     });
     if posted { Flow::Exit(RagdollOnPostBonesExit::Posted) } else { Flow::Continue }
 }

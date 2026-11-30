@@ -455,9 +455,17 @@ pub enum Reason {
     /// Bytes after the carry snapshot that are no second sights' record
     /// (client patch 206, `second_sight::Record`).
     TailSights,
+    /// Invalid tag or movement value in the shared Spring sample.
+    TailSharedSpring,
     TailWeaponAmmo {
         ammo: u8,
         count: u8,
+    },
+    /// Two sections of a world say different things of `place`
+    /// (`world::relations`).
+    Relation {
+        what: &'static str,
+        place: u8,
     },
     /// A field of a player's state holds a value its writer never
     /// produces (`world::PlayerState` and the views it hands out).
@@ -895,6 +903,7 @@ impl fmt::Display for Reason {
             Reason::TailAffect { kind } => write!(f, "a body part affect of type {kind}"),
             Reason::TailBool { at } => write!(f, "a bool at {at} that is not 0x00 or 0xFF"),
             Reason::TailCarry => f.write_str("a carry snapshot of another version"),
+            Reason::TailSharedSpring => f.write_str("invalid saved shared Spring movement"),
             Reason::TailSights => f.write_str("bytes after the carry snapshot that are no second sights' record"),
             Reason::TailWeaponAmmo { ammo, count } => {
                 write!(
@@ -902,6 +911,7 @@ impl fmt::Display for Reason {
                     "a weapon's current ammo id {ammo}, past its {count} ammo"
                 )
             }
+            Reason::Relation { what, place } => write!(f, "{what} (place {place})"),
             Reason::TailField { at, field, value } => {
                 write!(f, "{field} at {at} is {value:#x}, no value its writer saves")
             }

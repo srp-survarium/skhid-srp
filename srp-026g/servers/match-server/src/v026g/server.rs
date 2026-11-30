@@ -69,7 +69,7 @@ struct Stray {
 fn release_quits(game: &mut Game, registry: &MatchRegistry, store: &SessionStore) {
     for (session_id, account_id) in game.take_quits() {
         registry.release(session_id);
-        store.matchmaking().leave_match(account_id);
+        store.leave_match(account_id);
         log::info!(
             "Match {:#x}: session {session_id:#x} gave its place up (it left by its own word, \
              0xE0, or was removed as idle), and its room if it was in one",
@@ -609,8 +609,7 @@ impl Server {
                     played_ms: None,
                     trusted_snapshot_ms: None,
                     trusted_by: 0,
-                    vs_bots: formed.kind.vs_bots(),
-                    private: formed.kind.private(),
+                    kind: formed.kind,
                     players: formed
                         .places
                         .iter()

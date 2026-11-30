@@ -11,7 +11,8 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use srp_validate::world::{Held, Item};
+use srp_validate::world::{Held, Item, own_gun_id};
+use weapon_pickup::WeaponSlot;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::maps::{self, RuleMode};
 use survarium::v026g::match_msgs::client_model::{ClientModel, Skip, Taken};
@@ -417,7 +418,6 @@ impl Sim {
                 effects: 0,
             });
         }
-        let header = valid_empty_inventory();
         let mut effects = vec![0; 12];
         effects.extend([0, 0, 0x80, 0x3f, 0, 0, 0, 0]);
         // The player blocks: a state, and an animation state after it, of
@@ -440,13 +440,25 @@ impl Sim {
                 let state = match self.player_raw.get(place).and_then(Option::as_ref) {
                     Some(raw) => raw.clone(),
                     None => {
-                        let mut inventory = header.clone();
-                        if let Some(items) = self
-                            .kits
-                            .get(place)
-                            .and_then(|kits| kits.get(usize::from(head.current_index)))
-                        {
-                            inventory.extend(players::untouched_items(place as u8, head.current_index, items));
+                        // The gun in its hands: its kit's first, as a game has it
+                        // from the spawn on.
+                        let kits = self.kits.get(place);
+                        let items = kits.and_then(|kits| kits.get(usize::from(head.current_index)));
+                        let held = kits.and_then(|[a, b, c]| {
+                            [WeaponSlot::First, WeaponSlot::Second].into_iter().find_map(|weapon| {
+                                let id = own_gun_id(&[&a[..], &b[..], &c[..]], place as u8, head.current_index, weapon)?;
+                                Some((weapon.slot(), id))
+                            })
+                        });
+                        let mut inventory = valid_empty_inventory(held);
+                        if let Some(items) = items {
+                            inventory.extend(players::untouched_items(
+                                place as u8,
+                                head.current_index,
+                                items,
+                                held.map(|(slot, _)| slot),
+                                head.alive,
+                            ));
                         }
                         // A state is whole: with no tail of its own, a player who
                         // stands where it entered.
@@ -528,18 +540,21 @@ fn kits_of(profile: &MatchProfile) -> [Vec<Item<'static>>; 3] {
     [kit(0), kit(1), kit(2)]
 }
 
-/// Native state through its empty inventory header, before the motion tail.
-fn valid_empty_inventory() -> Vec<u8> {
+/// Native state through its inventory header, before the items and the
+/// motion tail: `held` the weapon slot and the registry id of the gun in the
+/// player's hands (its kit's first), none for a kit with no gun.
+fn valid_empty_inventory(held: Option<(u8, u8)>) -> Vec<u8> {
     let mut bytes = vec![0; 4]; // no hit effects
-    bytes.extend([0xff, 0xff]); // no active objects
+    let id = held.map_or(0xff, |(_, id)| id);
+    bytes.extend([id, id]); // the current and the next active object
     // The stamina: a full bar (`m_value` 100), the rest zero (no spending, the flag clear, no modifiers).
     bytes.extend(100.0f32.to_le_bytes());
     bytes.extend([0; 25]);
     bytes.extend([0; 5]); // weight and inventory bool
-    // No carried item, no artefacts, the active slot 0, no grenade selected
-    // (23, as the inventory's constructor 0x2FC53D: a grenade slot must hold
-    // a grenade set).
-    bytes.extend([0xff, 0, 0, 23]);
+    // No carried item, no artefacts, the active slot the held gun's, no
+    // grenade selected (23, as the inventory's constructor 0x2FC53D: a
+    // grenade slot must hold a grenade set).
+    bytes.extend([0xff, 0, held.map_or(0, |(slot, _)| slot), 23]);
     bytes
 }
 
