@@ -922,8 +922,11 @@ fn headwear_pose(state: &State, player: &Player<'_>) -> Option<[f32; 16]> {
 /// have been pushed. Alive/canned bodies use Head; a ragdoll uses its own pose.
 pub fn on_post_bones(ctx: &mut Context<'_>) -> Flow<RagdollOnPostBonesExit> {
     let posted = DrawnBones::at_post_bones(ctx).is_some_and(|bones| {
-        let extra = STATE.with(ctx.thread(), |state| headwear_pose(state, &bones.player()));
-        bones.post_headwear(extra)
+        bones.post_headwear(|| {
+            let player = bones.player();
+            if player.alive() { return None }
+            STATE.with(ctx.thread(), |state| headwear_pose(state, &player))
+        })
     });
     if posted { Flow::Exit(RagdollOnPostBonesExit::Posted) } else { Flow::Continue }
 }
