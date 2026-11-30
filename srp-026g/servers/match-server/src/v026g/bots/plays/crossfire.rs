@@ -476,23 +476,28 @@ fn peek_spots(cx: &Ctx, line: &HeldLine, rule: crate::v026g::bots::tuning::PinRu
     let keep = (cx.num(PlayKind::Crossfire, "spots_keep_s") * 1000.0) as u32;
     cx.tactics.spots_kept(key, cx.now, keep, || {
         let base = choke_query(cx, Some(line), line.at);
+        let exposure = base.exposure;
         let n = base.samples * rule.samples_x as usize;
-        let query = SpotQuery { sight_to: None, samples: n, ..base };
+        // Defer exposure weighing until after the sees/!sees peek filter so discarded samples are not raycast.
+        let query = SpotQuery { sight_to: None, samples: n, exposure: None, ..base };
         let mut rng = Rng::new(key ^ u64::from(cx.now));
         let his_eye = still_eye(line.at, false);
         let point = line.at + Vec3::new(0.0, 1.0, 0.0);
-        let found: Vec<Vec3> = cx
+        let mut spots: Vec<_> = cx
             .tactics
             .spots(&query, cx.now, n, &mut rng)
             .into_iter()
-            .map(|s| s.at)
-            .filter(|&at| {
-                !cx.tactics.in_spawn_area(at, None)
-                    && !in_other_lines(cx, line, at)
-                    && cx.tactics.sees(still_eye(at, false), point)
-                    && !cx.tactics.sees(his_eye, still_eye(at, true))
+            .filter(|s| {
+                !cx.tactics.in_spawn_area(s.at, None)
+                    && !in_other_lines(cx, line, s.at)
+                    && cx.tactics.sees(still_eye(s.at, false), point)
+                    && !cx.tactics.sees(his_eye, still_eye(s.at, true))
             })
             .collect();
+        if let Some(exposure) = exposure {
+            cx.tactics.weigh_spots_exposure(query.around, query.side, &exposure, &mut spots);
+        }
+        let found: Vec<Vec3> = spots.into_iter().map(|s| s.at).collect();
         pin_tally::add(pin_tally::SEARCHED);
         if !found.is_empty() {
             pin_tally::add(pin_tally::FOUND);

@@ -1061,13 +1061,22 @@ fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fix
 /// `stop.hold` ticks (turning `turn` radians the first), then let go, over the blend to a stop. The same steps as `stays_up` takes
 /// (its fall and margin tests aside): the own-trap guard (`traps::own_trap_guard`) reads where they lead.
 pub fn stop_path(at: &Estimate, keys: u32, turn: f32, stop: &Stop) -> Vec<Vec3> {
+    let _sweep_memo = mapdata::controller::sweep_memo::On::new();
     let Stop { kin, level, grid, hold, .. } = *stop;
     let mut at = at.landed(grid);
-    let mut path = vec![at.feet];
-    for k in 0..kin.blend_ticks + hold + 2 {
+    let steps = kin.blend_ticks + hold + 2;
+    let mut path = Vec::with_capacity(steps as usize + 1);
+    path.push(at.feet);
+    for k in 0..steps {
         let (held, turn) = if k < hold { (keys, if k == 0 { turn } else { 0.0 }) } else { (keys & !MOVE_KEYS, 0.0) };
+        let before = at;
         at = advance(at, Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, kin, level, Some(grid), None, Role::Forecast, false);
         path.push(at.feet);
+        // [lip fixpoint] Once the body settles after release (bit-identical apart from time), every later tick stays at the same feet.
+        if k >= hold && before.same_bits_but_time(&at) {
+            path.resize(steps as usize + 1, at.feet);
+            break;
+        }
     }
     path
 }
@@ -5853,5 +5862,31 @@ pub(super) mod tests {
             }
         }
         assert_eq!(short_walked_up, 2, "the stay walk went up the step on both presses");
+    }
+
+    #[test]
+    fn stop_path_fixpoint_matches_full_step_by_step_forecast() {
+        let triangles = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
+        let kin = Kinematics::default();
+        let mut track = BodyTrack::default();
+        track.fixed(fix(0, Vec3::new(5.0, 0.0, 5.0), -std::f32::consts::FRAC_PI_2), &kin, Some(&grid));
+        let at = *track.estimate().unwrap();
+        let hold = 2;
+        let stop = Stop { kin: &kin, level: 1.0, grid: &grid, planned: &[], hold, margin: RECKONING_M };
+        for keys in [0, key::FORWARD] {
+            let fast = stop_path(&at, keys, 0.0, &stop);
+            let mut cur = at.landed(&grid);
+            let mut naive = vec![cur.feet];
+            for k in 0..kin.blend_ticks + hold + 2 {
+                let held = if k < hold { keys } else { keys & !MOVE_KEYS };
+                cur = advance(cur, Tick { time: cur.time + TICK_MS, keys: held, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false }, &kin, 1.0, Some(&grid), None, Role::Forecast, false);
+                naive.push(cur.feet);
+            }
+            assert_eq!(fast.len(), naive.len(), "keys={keys:#x}");
+            for (k, (a, b)) in fast.iter().zip(&naive).enumerate() {
+                assert_eq!(a.to_array().map(f32::to_bits), b.to_array().map(f32::to_bits), "tick {k} keys={keys:#x}");
+            }
+        }
     }
 }

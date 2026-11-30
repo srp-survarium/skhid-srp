@@ -341,7 +341,7 @@ impl Ctx<'_> {
             (1..=n).map(|i| at((i as f32 * step).min(length))).collect()
         };
         let route = if routed {
-            self.tactics.route(him, home, self.now, his_side)
+            self.memo.route(self.tactics, him, home, self.now, his_side)
         } else {
             None
         };
