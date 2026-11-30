@@ -472,11 +472,14 @@ fn survival(c: &Candidate) -> bool {
 
 /// [fix-team 2] Whether the play `kind` on `target`, once started, is held ([`Commit::Held`], `commit.hold_started`): an
 /// attack on the enemy's container (a raid, a late denial), a job's flanker or pinner role on a held spot, a Breach role,
-/// cover of a human mate, and a Collect run: the plays whose start is a commitment the team counts on, and which end by
-/// their own step (arrival, a steal or a take, the job's or the human's end, "no way", stuck) or the bot's death.
+/// cover of a human mate, and a Collect run on a real battery (`TargetRef::Battery(_)`): the plays whose start is a
+/// commitment the team counts on, and which end by their own step (arrival, a steal or a take, the job's or the human's
+/// end, "no way", stuck) or the bot's death. Speculative spawner/look-spot Collect walks (`Spawner`, `Point`) are not
+/// held so they never block Push, Breach, or Flank recruitment.
 pub fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
     match kind {
-        PlayKind::Raid | PlayKind::LateDenial | PlayKind::Breach | PlayKind::CoverHuman | PlayKind::Collect => true,
+        PlayKind::Raid | PlayKind::LateDenial | PlayKind::Breach | PlayKind::CoverHuman => true,
+        PlayKind::Collect => matches!(target, TargetRef::Battery(_)),
         PlayKind::Flank | PlayKind::Crossfire => matches!(target, TargetRef::ThreatSpot(_)),
         _ => false,
     }
@@ -828,9 +831,16 @@ fn assign_given_up(
             Some(g) if aimed_at(c.kind, c.target).is_some() => c.score.get() * gang_factor(&g.rule, on_enemy(c)),
             _ => c.score.get(),
         };
-        // The band a candidate competes in: its own, but a play aimed at an enemy past the free mates in the roam band.
+        // The band a candidate competes in: its own, but a play aimed at an enemy past the free mates in the roam band
+        // (except Rank::Alarm, which keeps its alarm band so base-theft intercepts still preempt held plays).
         let cband = |c: &Candidate| match gang {
-            Some(g) if aimed_at(c.kind, c.target).is_some() && on_enemy(c) > g.rule.free as usize => band(c).min(Rank::Roam),
+            Some(g)
+                if band(c) != Rank::Alarm
+                    && aimed_at(c.kind, c.target).is_some()
+                    && on_enemy(c) > g.rule.free as usize =>
+            {
+                band(c).min(Rank::Roam)
+            }
             _ => band(c),
         };
         // The best free candidate, its band read with the plays given so
@@ -2095,6 +2105,67 @@ mod tests {
     }
 
     #[test]
+    fn alarm_intercept_is_not_demoted_by_gang_cap_and_interrupts_held_play() {
+        // Bots 1 and 2 are already aimed at thief 10 (a Trade and an Intercept, exceeding free = 1).
+        // Bot 3 holds a Collect (Commit::Held) and gets a Rank::Alarm Intercept on thief 10:
+        // Rank::Alarm must not be demoted to Rank::Roam, so bot 3 interrupts its held play.
+        let trade = running(PlayKind::Trade, 10);
+        let intercept = running(PlayKind::Intercept, 10);
+        let held_collect = Assignment {
+            kind: PlayKind::Collect,
+            target: TargetRef::Battery(0),
+            slot: None,
+            score: 0.7,
+            since: 100,
+            reason: "the best play",
+        };
+        let asking = vec![
+            Asking {
+                place: 1,
+                candidates: vec![aimed(PlayKind::Trade, Rank::Fight, 10, 0.9)],
+                current: Some(&trade),
+                commit: Commit::Free,
+            },
+            Asking {
+                place: 2,
+                candidates: vec![aimed(PlayKind::Intercept, Rank::Alarm, 10, 0.9)],
+                current: Some(&intercept),
+                commit: Commit::Free,
+            },
+            Asking {
+                place: 3,
+                candidates: vec![
+                    Candidate {
+                        kind: PlayKind::Collect,
+                        target: TargetRef::Battery(0),
+                        rank: Rank::Objective,
+                        score: Score::new(0.7),
+                        why: Explain::default(),
+                        slot: None,
+                    },
+                    aimed(PlayKind::Intercept, Rank::Alarm, 10, 0.8),
+                    Candidate {
+                        kind: PlayKind::Roam,
+                        target: TargetRef::None,
+                        rank: Rank::Roam,
+                        score: Score::new(0.6),
+                        why: Explain::default(),
+                        slot: None,
+                    },
+                ],
+                current: Some(&held_collect),
+                commit: Commit::Held,
+            },
+        ];
+        let out = capped(asking, &[], &GangTally::default());
+        let (_, assigned, changed) = out.iter().find(|(p, ..)| *p == 3).unwrap();
+        assert_eq!(assigned.kind, PlayKind::Intercept);
+        assert_eq!(assigned.target, TargetRef::Place(10));
+        assert!(*changed);
+        assert_eq!(assigned.reason, INTERRUPT_REASON);
+    }
+
+    #[test]
     fn the_gang_factor_never_goes_under_its_floor() {
         let rule = rule();
         assert_eq!([gang_factor(&rule, 0), gang_factor(&rule, 1)], [1.0, 1.0]);
@@ -2193,6 +2264,15 @@ mod tests {
         assert!(held_kind(PlayKind::Raid, TargetRef::Container(0)));
         assert!(held_kind(PlayKind::Flank, TargetRef::ThreatSpot(3)));
         assert!(!held_kind(PlayKind::Flank, TargetRef::Place(3)), "a flank of its own is no job role");
+        assert!(held_kind(PlayKind::Collect, TargetRef::Battery(0)), "real battery fetch/carry is held");
+        assert!(
+            !held_kind(PlayKind::Collect, TargetRef::Spawner(0)),
+            "speculative spawner check does not lock bots out of Push/Breach/Flank"
+        );
+        assert!(
+            !held_kind(PlayKind::Collect, TargetRef::Point(mapdata::Vec3::new(10.0, 0.0, 10.0))),
+            "speculative look-spot walk is not held"
+        );
         assert!(!held_kind(PlayKind::Roam, TargetRef::Battery(0)));
         assert!(!held_kind(PlayKind::Trade, TargetRef::Place(2)), "an alarm is not held: it is kept by its band");
     }

@@ -190,7 +190,18 @@ impl Plan {
         let open = |j: &u32| *j >= from && self.candidate(*j) && self.verdict(*j).is_none();
         let last = self.first + self.outcomes.len() as u32 - 1;
         match self.ask {
-            Ask::Rest => (self.first..=last).find(open),
+            Ask::Rest => {
+                if let Some(steps) = self.stored {
+                    let need = if steps == 0 { 0..=1 } else { steps - 1..=steps + 1 };
+                    if *need.end() > last || need.clone().any(|j| self.verdict(j) == Some(Verdict::Misses)) {
+                        return None;
+                    }
+                    let lo = (*need.start()).max(self.first);
+                    let hi = (*need.end()).min(last);
+                    return (lo..=hi).find(open);
+                }
+                (self.first..=last).find(open)
+            }
             Ask::Moving { .. } => (self.first..=last).step_by(2).find(open).or_else(|| {
                 (self.first..=last)
                     .filter(|&j| self.verdict(j) == Some(Verdict::Lands))
@@ -526,6 +537,47 @@ mod tests {
         let general = Plan::new(100, Ask::Rest, vec![body(9.9); 8], before).unwrap();
         assert_eq!(general.text(), "t0-5 ......", "a plan of no stored press keeps its steps, however long the chain");
         assert!(matches!(run(plan, |j| j <= 1).0, Choice::NoLanding { .. }), "no standing press without the stored press");
+    }
+
+    #[test]
+    fn a_stored_press_plan_flies_only_need_ticks_and_stops_immediately_on_miss() {
+        let base = Plan::new(100, Ask::Rest, vec![body(9.9); 7], before).unwrap();
+        // Slow(4) needs only ticks 3..=5: ticks 0..=2 are never flown.
+        let mut plan = base.clone().stored(4);
+        let mut flown_ticks = Vec::new();
+        for now in 100..115 {
+            if let Some(j) = plan.next_flight(now) {
+                flown_ticks.push(j);
+                plan.record(j, flight(true));
+            }
+            if !matches!(plan.decide(now), Choice::Pending) {
+                break;
+            }
+        }
+        assert_eq!(flown_ticks, vec![3, 4, 5], "only the stored press's need window is flown");
+        assert_eq!(plan.decide(115), Choice::Press { j: 4, run: 3 });
+
+        // A miss on the first tick of `need` (tick 3) stops flying immediately without touching ticks 4 or 5.
+        let mut miss = base.clone().stored(4);
+        assert_eq!(miss.next_flight(100), Some(3));
+        miss.record(3, flight(false));
+        assert_eq!(miss.next_flight(101), None, "miss in need stops further flights immediately");
+        assert!(matches!(miss.decide(101), Choice::NoLanding { flown: 1, .. }));
+
+        // Slow(0) flies only ticks 0..=1.
+        let mut stand = base.clone().stored(0);
+        let mut stand_ticks = Vec::new();
+        while let Some(j) = stand.next_flight(100) {
+            stand_ticks.push(j);
+            stand.record(j, flight(true));
+        }
+        assert_eq!(stand_ticks, vec![0, 1]);
+        assert_eq!(stand.decide(100), Choice::Press { j: 0, run: 2 });
+
+        // Out-of-range late neighbour (*need.end() > last) returns None immediately with 0 flights.
+        let short = Plan::new(100, Ask::Rest, vec![body(9.9); 6], before).unwrap().stored(REST_STEPS_MAX);
+        assert_eq!(short.next_flight(100), None);
+        assert!(matches!(short.decide(100), Choice::NoLanding { flown: 0, .. }));
     }
 
     /// [press forecast] Rule 5: the body where the chain put it, to the millimetre, with the same keys; anything else is not.

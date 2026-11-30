@@ -186,7 +186,6 @@ use know::Memory;
 use know::Percept;
 use know::Source;
 use know::TeamKnowledge;
-use know::Theft;
 use layers::MapLayers;
 use motor::Hurt;
 use motor::JumpBy;
@@ -296,6 +295,26 @@ struct ZoneWalk {
     since: u32,
     route: tactics::WalkRoute,
     hurt_ticks: u32,
+}
+
+/// How an active unstick replay interacts with the lip guard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum UnstickKind {
+    /// Normal escape on flat or known floor: guarded by `lip_guard` so it cannot walk off a ledge.
+    Floor,
+    /// Intentional harmless drop off a lip (`Tactics::drop_free_step` on `Recovery::GiveUp`):
+    /// skips `lip_guard` because dropping off the ledge is the escape.
+    LedgeDrop,
+}
+
+/// Active unstick replay: the keys to hold, remaining ticks, starting feet position for early exit
+/// once the bot clears the spot, and whether `lip_guard` governs the replay.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Unstick {
+    pub keys: u32,
+    pub ticks: u32,
+    pub start: Vec3,
+    pub kind: UnstickKind,
 }
 
 /// One bot.
@@ -429,6 +448,8 @@ pub struct Bot {
     pub(crate) bench_keys_from: u8,
     /// The line the bot walks (`spacing.lane`, A175): the route's own, or one beside it.
     pub(crate) lane: apart::Lane,
+    /// Hysteresis hold state for the teammate queue (`spacing.queue`, `apart::queue_step`).
+    pub(crate) queue_hold: apart::QueueHold,
     /// What the lane did to the steering point in the last walk tick.
     #[cfg(test)]
     pub(crate) bench_lane: apart::LaneUse,
@@ -495,7 +516,7 @@ pub struct Bot {
     /// Keys to press for one tick.
     press: u32,
     /// Keys held for a few ticks to get unstuck.
-    unstick: Option<(u32, u32)>,
+    unstick: Option<Unstick>,
     /// [A318] The body track's [`body::BodyTrack::held_short_since_fix`] this tick (set before the drive), for the hop.
     held_short_m: f32,
     /// [A386] The body's own walk cap this tick (set before the drive, from the reckoning's speed level), for the sprint jump's
@@ -522,6 +543,7 @@ pub struct Bot {
     /// ([`Bots::hit_kind`]): an enemy's with `combat.hit_kind`, else any.
     hit_kind: hit_kind::HitKind,
     fight_hit_ms: Option<u32>,
+    fight_hit_source: reflex::HitSource,
     /// The last jump, until what followed it is traced.
     jump_watch: Option<JumpWatch>,
     /// [jump start] The bot's reckoned feet at its last ticks (time, feet), newest first: a route press's start speed for the log.
@@ -741,6 +763,7 @@ impl Bot {
             #[cfg(test)]
             bench_keys_from: 0,
             lane: apart::Lane::Centre,
+            queue_hold: apart::QueueHold::Free,
             #[cfg(test)]
             bench_lane: apart::LaneUse::Idle,
             #[cfg(test)]
@@ -798,6 +821,7 @@ impl Bot {
             hurt: Hurt::default(),
             hit_kind: hit_kind::HitKind::default(),
             fight_hit_ms: None,
+            fight_hit_source: reflex::HitSource::HealthFallback,
             jump_watch: None,
             reckoned_recent: [None; 3],
             crouch_climb: None,
@@ -1115,6 +1139,25 @@ impl Bot {
         self.set_intent(Intent::stay());
     }
 
+    /// Arms an unstick replay. Refuses `keys == 0` or `ticks == 0` so a failed escape lookup
+    /// never freezes the bot or suppresses combat via `reflex.skipped_tick`.
+    pub(super) fn arm_unstick(&mut self, keys: u32, ticks: u32, start: Vec3, kind: UnstickKind) -> bool {
+        if keys == 0 || ticks == 0 {
+            log::debug!(
+                "bot {} skipped zero-key unstick arm (keys={:#x}, ticks={ticks}) at ({:.2}, {:.2}, {:.2})",
+                self.place,
+                keys,
+                start.x,
+                start.y,
+                start.z
+            );
+            self.unstick = None;
+            return false;
+        }
+        self.unstick = Some(Unstick { keys, ticks, start, kind });
+        true
+    }
+
     /// A new life: a fresh start with the team's present skill (it changes
     /// only at a spawn, play 23). The radio needs no key: it shortens the
     /// respawn by being carried (owner's word; being checked in the
@@ -1124,12 +1167,37 @@ impl Bot {
         self.running = None;
         self.assignment = None;
         self.route = None;
+        self.leg_cut = None;
         self.set_intent(Intent::stay());
+        if self.motor.new_life() {
+            log::debug!("bot {} new_life cleared active motor stay/walk_off state", self.place);
+        }
         self.stuck.reset();
         // [bot traps] A new life stands elsewhere: its goals are tried again.
         self.unreachable.clear();
+        self.no_way = None;
+        self.no_way_to.clear();
         self.self_kill = stuck::SelfKill::default();
         self.unstick = None;
+        self.lip_watch = drive::LipWatch::default();
+        self.lip_hold = drive::LipHold::default();
+        self.lip_memo = drive::LipMemo::default();
+        self.jump_air = drive::JumpAir::default();
+        self.held = drive::Held::Free;
+        self.held_run = body::HeldRun::default();
+        self.lane = apart::Lane::Centre;
+        self.queue_hold = apart::QueueHold::Free;
+        self.carry = jump_carry::JumpCarry::Free;
+        self.crouch_climb = None;
+        self.creep = None;
+        self.in_flight_since = None;
+        self.use_pressed = None;
+        self.press = 0;
+        self.blind_since = None;
+        self.pause_until = 0;
+        self.rest = rest::RestWatch::default();
+        self.view = view_schedule::View::default();
+        self.reckoned_recent = [None; 3];
         // A death on zone floors ends the walk over them without a note of a way out.
         self.zone_walk = None;
         self.zone_note = None;
@@ -2272,14 +2340,25 @@ impl Bots {
             return;
         };
         let on = self.tunings.of(bot.team).aim.combat.hit_kind;
-        bot.fight_hit_ms = match received {
+        let had_baseline = bot.hit_kind.has_reading();
+        (bot.fight_hit_ms, bot.fight_hit_source) = match received {
             Some(received) => {
                 bot.hit_kind.world(time, bot.hurt.last_hit_ms, received);
-                if on { bot.hit_kind.enemy_hit_ms() } else { bot.hurt.last_hit_ms }
+                if on {
+                    let enemy_hit_ms = bot.hit_kind.enemy_hit_ms();
+                    let source = if had_baseline {
+                        reflex::HitSource::EnemyOnly { enemy_hit_ms }
+                    } else {
+                        reflex::HitSource::HealthFallback
+                    };
+                    (enemy_hit_ms, source)
+                } else {
+                    (bot.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
+                }
             }
             None => {
                 bot.hit_kind.unread += 1;
-                bot.hurt.last_hit_ms
+                (bot.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
             }
         };
     }
@@ -2884,18 +2963,26 @@ impl Bots {
                 }
             }
             let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape);
+            let kind = if dropped.is_some() {
+                UnstickKind::LedgeDrop
+            } else {
+                UnstickKind::Floor
+            };
             match recovery {
                 Recovery::BackOff => {
-                    bot.unstick = Some((keys, ticks(&mut bot.rng, (0.5, 0.8))));
-                    bot.route = None;
+                    let hold = ticks(&mut bot.rng, (0.5, 0.8));
+                    bot.arm_unstick(keys, hold, feet, kind);
+                    bot.end_route(RouteEnd::NoProgress, time);
                 }
                 Recovery::Sidestep => {
-                    bot.unstick = Some((keys, ticks(&mut bot.rng, (0.8, 1.3))));
+                    let hold = ticks(&mut bot.rng, (0.8, 1.3));
+                    bot.arm_unstick(keys, hold, feet, kind);
                     bot.end_play(time, "stuck twice there", &mut notes);
                     self.teams[team].next_commander = time;
                 }
                 Recovery::GiveUp => {
-                    bot.unstick = Some((keys, ticks(&mut bot.rng, (0.8, 1.3))));
+                    let hold = ticks(&mut bot.rng, (0.8, 1.3));
+                    bot.arm_unstick(keys, hold, feet, kind);
                     bot.end_play(time, "stuck there again", &mut notes);
                     bot.pause_until = time + 3_000;
                 }
@@ -2912,7 +2999,7 @@ impl Bots {
             && let Some((route, goal)) = bot.route.as_ref()
         {
             let length = route.length();
-            let (s, off) = route.clone().progress(feet);
+            let (s, off) = route.progress_readonly(feet);
             if off < stuck::PROGRESS_OFF_M {
                 // On the floor the route walks: the spot kept clear of is compared with the floor heights of a route (`Stuck::clear`).
                 let leg = route.floor_point((s + stuck::PROGRESS_LEG_M).min(length));

@@ -84,6 +84,21 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
     }
 }
 
+/// When both teams share the same commander cadence, team 1's second tick is staggered by half a period
+/// so the two teams' commander passes do not land on the same poll, then resumes full cadence.
+#[test]
+fn matching_cadence_commanders_stagger_team_1_by_half_period() {
+    let mut team0 = Tuning::default();
+    team0.think.commander_ms = 500;
+    let team1 = team0.clone();
+    let (mut bots, now) = after_one_poll(team0, team1);
+    assert_eq!(bots.teams[0].next_commander, now + 500);
+    assert_eq!(bots.teams[1].next_commander, now + 250);
+    bots.poll(Clock { clock: now + 250, time_left_s: 600.0, total_s: 900.0, playing: true });
+    assert_eq!(bots.teams[0].next_commander, now + 500, "team 0 unchanged at +250 ms");
+    assert_eq!(bots.teams[1].next_commander, now + 750, "team 1 advances by full 500 ms");
+}
+
 /// The bots of a team are made of its tuning: the skill a tier starts at, and the motor's feel (`Bots::new_with`).
 #[test]
 fn the_bots_of_team_1_are_made_of_team_1s_tuning() {

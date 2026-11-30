@@ -2730,8 +2730,21 @@ impl Route {
     /// falling down the route's own drop is on it); with none left it is
     /// off the route (infinitely far).
     pub fn progress(&mut self, feet: Vec3) -> (f32, f32) {
+        let (s, off, segment) = self.progress_at(feet);
+        self.segment = segment;
+        (s, off)
+    }
+
+    /// [`Self::progress`] without advancing the route's segment cursor: avoids cloning the route for
+    /// read-only progress checks.
+    pub fn progress_readonly(&self, feet: Vec3) -> (f32, f32) {
+        let (s, off, _) = self.progress_at(feet);
+        (s, off)
+    }
+
+    fn progress_at(&self, feet: Vec3) -> (f32, f32, usize) {
         if self.points.len() < 2 {
-            return (0.0, self.end().distance_xz(feet));
+            return (0.0, self.end().distance_xz(feet), self.segment);
         }
         let last = self.points.len() - 2;
         let mut best = (f32::INFINITY, self.segment, 0.0);
@@ -2775,8 +2788,7 @@ impl Route {
         if best.0.is_infinite() && only_new_rule {
             below_walk::count();
         }
-        self.segment = best.1;
-        (self.along[best.1] + best.2, best.0)
+        (self.along[best.1] + best.2, best.0, best.1)
     }
 
     /// How far along the route the body was last found: the start of its segment ([`Self::progress`]), metres.
@@ -2874,19 +2886,42 @@ impl Route {
         self.segment
     }
 
-    /// [gave-up fall] Whether `end` is on the route's way ahead: within `line_m` across one of the `legs` legs from leg `from` on
-    /// (each from its point to the next), and no more than `drop` under that leg's height there (a floor the route walks to, not
-    /// one under it).
-    pub fn ends_on_way(&self, from: usize, end: Vec3, legs: usize, line_m: f32, drop: f32) -> bool {
+    /// [gave-up fall] Whether `end` is on the route's way ahead: within `line_m` across the route
+    /// within `ahead_m` forward of `feet` starting at leg `from` (clamping the final leg at `ahead_m`),
+    /// and no more than `drop` under that leg's height there (a floor the route walks to, not one under it).
+    pub fn ends_on_way(&self, from: usize, feet: Vec3, end: Vec3, ahead_m: f32, line_m: f32, drop: f32) -> bool {
         let last = self.points.len().saturating_sub(1);
-        (from..(from + legs).min(last)).any(|k| {
-            let (a, b) = (self.points[k].at, self.points[k + 1].at);
+        let mut walked = 0.0f32;
+        for k in from..last {
+            let (mut a, b) = (self.points[k].at, self.points[k + 1].at);
+            if k == from {
+                let (dx0, dz0) = (b.x - a.x, b.z - a.z);
+                let l2 = dx0 * dx0 + dz0 * dz0;
+                if l2 >= 1e-6 {
+                    let t0 = (((feet.x - a.x) * dx0 + (feet.z - a.z) * dz0) / l2).clamp(0.0, 1.0);
+                    a = Vec3::new(a.x + dx0 * t0, a.y + (b.y - a.y) * t0, a.z + dz0 * t0);
+                }
+            }
             let (dx, dz) = (b.x - a.x, b.z - a.z);
+            let len = dx.hypot(dz);
+            let rem = ahead_m - walked;
+            if k > from && rem <= 0.0 {
+                break;
+            }
+            let max_t = if len < 1e-3 { 1.0 } else { (rem / len).clamp(0.0, 1.0) };
             let length2 = dx * dx + dz * dz;
-            let t = if length2 < 1e-6 { 0.0 } else { (((end.x - a.x) * dx + (end.z - a.z) * dz) / length2).clamp(0.0, 1.0) };
+            let t = if length2 < 1e-6 {
+                0.0
+            } else {
+                (((end.x - a.x) * dx + (end.z - a.z) * dz) / length2).clamp(0.0, max_t)
+            };
             let across = (end.x - a.x - dx * t).hypot(end.z - a.z - dz * t);
-            across <= line_m && end.y >= a.y + (b.y - a.y) * t - drop
-        })
+            if across <= line_m && end.y >= a.y + (b.y - a.y) * t - drop {
+                return true;
+            }
+            walked += len;
+        }
+        false
     }
 
     /// [pull unknown] The legs kept straight with no walk test yet ([`UnverifiedLeg`]).
@@ -2921,10 +2956,41 @@ impl Route {
         let floors = &floors[from..];
         let path = mapdata::Path { nodes: floors.iter().map(|f| f.0).collect(), kinds: floors.iter().enumerate().map(|(k, f)| if k == 0 { LinkKind::Walk } else { f.1 }).collect(), cost: 0.0 };
         let bad = (leg.a, leg.b);
-        let mid = pull_straight(grid, path, |_| true, &|a, b| grid.walk_crouched(a, b), &|a, b| if (a, b) == bad { PullWalk::Fails } else { verdict(a, b) }, &|_, _| false, &|| {});
+        let first_bad = (floors[0].0, leg.b);
+        // Never splice another UnverifiedLeg back into a stretch that just failed verification:
+        // when the poll's walk budget is spent (`PullWalk::Unknown`), treat risky straight pulls
+        // as failing so `pull_straight` falls back to cached verified pulls or the proven A* grid
+        // corridor links instead of looping 1 cell per poll.
+        let mid = pull_straight(
+            grid,
+            path,
+            |_| true,
+            &|a, b| grid.walk_crouched(a, b),
+            &|a, b| {
+                if (a, b) == bad || (a, b) == first_bad {
+                    PullWalk::Fails
+                } else {
+                    match verdict(a, b) {
+                        PullWalk::Walks => PullWalk::Walks,
+                        PullWalk::Fails | PullWalk::Unknown => PullWalk::Fails,
+                    }
+                }
+            },
+            &|_, _| false,
+            &|| {},
+        );
         if mid.points.len() < 2 {
             return None;
         }
+        log::debug!(
+            "nav: relaid_leg {:?}->{:?} from={} floors={} -> points={} unverified={}",
+            leg.a,
+            leg.b,
+            from,
+            floors.len(),
+            mid.points.len(),
+            mid.unverified.len()
+        );
         let (s0, s1) = (self.along[start], self.along[leg.to]);
         // Spliced: the points before `start`, then mid's, then the ones after `leg.to`; the unverified legs before it kept, those
         // after it moved by the points put in, the relaid stretch's own added ([`Self::spliced_legs`]), the failing one gone.
@@ -3775,6 +3841,38 @@ mod tests {
         let feet = from + (to - from) * 0.5;
         let relaid = route.relaid_leg(leg, &grid, feet, &|_, _| PullWalk::Walks).expect("laid again");
         assert!(relaid.points[0].at.distance_xz(feet) <= 0.3, "from the body's floor: {:?} vs {feet:?}", relaid.points[0].at);
+    }
+
+    #[test]
+    fn relaid_leg_with_exhausted_budget_falls_back_without_unverified_loop() {
+        let (grid, at) = unverified_world();
+        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
+        assert!(route.unverified.len() >= 2, "{:?}", route.unverified);
+        let leg = route.unverified[0];
+        let bad = (leg.a, leg.b);
+        // Simulate exhausted poll walk budget right after verify_ahead failed `leg`.
+        let relaid = route.relaid_leg(leg, &grid, route.points[0].at, &|_, _| PullWalk::Unknown).expect("falls back to grid corridor");
+        assert!(relaid.points.windows(2).all(|w| (w[0].node, w[1].node) != bad), "failing straight leg must be gone");
+        assert_eq!(relaid.unverified.len(), route.unverified.len() - 1, "relaid stretch must not emit a new UnverifiedLeg");
+        assert_legs_hold(&relaid);
+    }
+
+    #[test]
+    fn relaid_leg_from_mid_leg_does_not_reemit_remainder_unverified() {
+        let (grid, at) = unverified_world();
+        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
+        let leg = route.unverified[0];
+        let (from, to) = (route.points[0].at, route.points[leg.to].at);
+        let feet = from + (to - from) * 0.5;
+        let relaid = route.relaid_leg(leg, &grid, feet, &|_, _| PullWalk::Unknown).expect("falls back from body");
+        assert!(relaid.points[0].at.distance_xz(feet) <= 0.3, "starts near feet: {:?} vs {feet:?}", relaid.points[0].at);
+        let first_node = relaid.points[0].node;
+        assert!(
+            relaid.points.windows(2).all(|w| (w[0].node, w[1].node) != (first_node, leg.b)),
+            "must not re-emit (floors[from], leg.b) as a straight leg"
+        );
+        assert_eq!(relaid.unverified.len(), route.unverified.len() - 1, "no new unverified leg emitted under body");
+        assert_legs_hold(&relaid);
     }
 
     /// A path that goes round a low ceiling (a patch of floors a standing body does not fit under) is pulled straight past it, not
@@ -4752,5 +4850,24 @@ mod tests {
         assert_eq!(end, Some(SearchEnd::NoExit));
         assert!(end.is_some_and(SearchEnd::exhaustive));
         assert_eq!(last_end(), None, "the escape's proof is not a search's end for the log's line");
+    }
+
+    #[test]
+    fn progress_readonly_matches_cloned_progress_without_mutating_segment() {
+        let p = |x| Waypoint {
+            at: Vec3::new(x, 0.0, 0.0),
+            node: 0,
+            jump: None,
+            low: false,
+        };
+        let route = Route::new(vec![p(0.0), p(5.0), p(10.0), p(15.0)]);
+        assert_eq!(route.segment(), 0);
+        for probe in [Vec3::new(2.5, 0.0, 0.4), Vec3::new(7.0, 0.0, -0.5), Vec3::new(12.5, 0.0, 0.2)] {
+            let expected = route.clone().progress(probe);
+            let actual = route.progress_readonly(probe);
+            assert_eq!(actual.0.to_bits(), expected.0.to_bits());
+            assert_eq!(actual.1.to_bits(), expected.1.to_bits());
+            assert_eq!(route.segment(), 0, "readonly progress must not advance segment cursor");
+        }
     }
 }

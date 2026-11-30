@@ -680,7 +680,7 @@ thread_local! {
 /// Why [`flank_spots`] found none round `line` (the bench's class): the test that left the most of the query's
 /// samples out, in its order, or none sampled. Its own rng (the play's draws are not touched).
 #[cfg(test)]
-fn why_no_flank_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, key: u64) -> &'static str {
+fn why_no_flank_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, key: super::super::tactics::SpotKey) -> &'static str {
     let num = |name| cx.num(PlayKind::Flank, name);
     let (him, facing) = (line.at, line.facing_dir());
     let yaw = kin::yaw_of(facing);
@@ -747,6 +747,11 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
     // not across his line.
     let via_query = SpotQuery {
         unseen_by: Some(him),
+        column_m: if cx.tuning.threat.job_spot_column {
+            crate::v026g::bots::threat::JOB_LEVELS_M
+        } else {
+            0.0
+        },
         side: cx.bot.side,
         samples: num("samples") as usize,
         ..SpotQuery::ring(spot, num("via_min_m"), num("via_max_m"))

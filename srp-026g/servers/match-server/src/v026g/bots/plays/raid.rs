@@ -110,6 +110,31 @@ pub mod raid_counts {
     }
 }
 
+fn is_push_taker(cx: &Ctx, target: TargetRef) -> bool {
+    cx.tuning.mods.push.is_some()
+        && matches!(
+            cx.team.push.role(cx.me.place),
+            Some(crate::v026g::bots::push::Role::Taker(t)) if t.play() == (PlayKind::Raid, target)
+        )
+}
+
+fn push_has_live_mate(cx: &Ctx) -> bool {
+    cx.team
+        .push
+        .members()
+        .into_iter()
+        .any(|m| m != cx.me.place && cx.view.place(m).is_some_and(|p| p.alive))
+}
+
+fn push_gathering(cx: &Ctx, target: TargetRef) -> bool {
+    cx.tuning.mods.push.is_some()
+        && matches!(
+            &cx.team.push,
+            crate::v026g::bots::push::Push::Gather { target: pt, taker, .. }
+                if *taker == cx.me.place && pt.play() == (PlayKind::Raid, target)
+        )
+}
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) {
         return;
@@ -121,9 +146,12 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if theirs.batteries == 0 {
         return;
     }
-    // [A296 item 4, `mods.behind_open`] A team behind raids from earlier, into a thin guard only.
+    let target = TargetRef::Container(theirs.id);
+    let push_taker = is_push_taker(cx, target);
+    // [A296 item 4, `mods.behind_open`] A team behind raids from earlier, into a thin guard only;
+    // an active Push taker bypasses `after_s` so early deficits can mount a container push.
     let behind = cx.tuning.mods.behind_open.filter(|open| open.behind(cx.sig.score_gap));
-    if elapsed < cx.num(PlayKind::Raid, "after_s") {
+    if !push_taker && elapsed < cx.num(PlayKind::Raid, "after_s") {
         let Some(open) = behind else {
             return;
         };
@@ -134,7 +162,6 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         #[cfg(test)]
         raid_counts::count(raid_counts::Count::EarlyOffered);
     }
-    let target = TargetRef::Container(theirs.id);
     out.extend(raid_candidate(cx, target, u32::from(theirs.id)));
     // Behind late: a second bot raids too (holding gains nothing then). [A296 item 5, `mods.raid_regroup.call`] Behind with the
     // regroup's call: the second slot too, a mate for the stop.
@@ -142,7 +169,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         && cx.sig.score_gap <= -cx.tuning.mods.behind_open.map_or(1.0, |open| open.by);
     // [fix-team push, second taker] The push's two takers on their container: one a slot.
     let push_pair = cx.push_takers(target) >= 2;
-    if (call || push_pair || cx.sig.behind_late() >= cx.num(PlayKind::Raid, "pair_behind")) && theirs.batteries >= 2 {
+    if (call || push_pair || cx.sig.behind_late() >= cx.num(PlayKind::Raid, "pair_behind")) && theirs.batteries >= 1 {
         out.extend(raid_candidate(cx, target, 0x100 | u32::from(theirs.id)));
     }
 }
@@ -167,20 +194,36 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 /// spawn is 7 m from it.
 fn raid_candidate(cx: &Ctx, target: TargetRef, slot: u32) -> Option<Candidate> {
     let running = matches!(cx.bot.current, Some((PlayKind::Raid, t, _)) if t == target);
+    let push_grouped = is_push_taker(cx, target) && push_has_live_mate(cx);
     // [fix-team push `mods.push`] In a push the guard is counted net of the bot's group (`Ctx::push_net`), for the score and the
-    // running raid's `guarded` test alike.
+    // running raid's `guarded` test alike; while the push has live mates its taker is not zeroed by 2+ defenders or cooldown.
     let net = cx.point_of(target).and_then(|at| cx.push_net(target, at));
     let committed = running
         && cx.point_of(target).is_some_and(|at| {
-            let near = net.unwrap_or_else(|| cx.enemies_near(at, cx.num(PlayKind::Raid, "guard_m")) as f32);
+            let near = if push_grouped {
+                0.0
+            } else {
+                net.unwrap_or_else(|| cx.enemies_near(at, cx.num(PlayKind::Raid, "guard_m")) as f32)
+            };
             near < cx.num(PlayKind::Raid, "guarded")
         });
     if committed {
+        let given: &[(Input, f32)] = if push_grouped {
+            &[
+                (Input::EnemiesDead, 1.0),
+                (Input::EnemiesNearTarget, 0.0),
+                (Input::SinceLast, 30.0),
+            ]
+        } else {
+            &[(Input::EnemiesDead, 1.0), (Input::EnemiesNearTarget, 0.0)]
+        };
+        cx.candidate_given(PlayKind::Raid, target, Some(slot), given)
+    } else if push_grouped {
         cx.candidate_given(
             PlayKind::Raid,
             target,
             Some(slot),
-            &[(Input::EnemiesDead, 1.0), (Input::EnemiesNearTarget, 0.0)],
+            &[(Input::EnemiesNearTarget, 0.0), (Input::SinceLast, 30.0)],
         )
     } else if let Some(net) = net {
         cx.candidate_given(PlayKind::Raid, target, Some(slot), &[(Input::EnemiesNearTarget, net)])
@@ -195,6 +238,8 @@ pub enum State {
     /// [fix-team `mods.raid_approach`] On its chosen approach: to `points[next]`, the last its gather point; there it regroups
     /// (`mods.raid_regroup`) or goes in. `priced`: when it was last priced ([fix-team `mods.raid_replan`]).
     Via { points: Vec<Vec3>, next: usize, priced: u32 },
+    /// Active Push taker staged at the gather/approach ring while `Push::Gather` waits for escorts.
+    PushGather,
     /// [A296 item 5, `mods.raid_regroup`] Stopped short of their container for a teammate to come, to `until`.
     Regroup { until: u32 },
     /// In after a regroup (or with no mate to wait for): no second stop.
@@ -404,7 +449,28 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     if count == 0 {
         return Step::Done("their container is empty");
     }
-    // [fix-team `mods.raid_approach`] Its chosen approach first; at its gather point the regroup (or in).
+    let gathering = push_gathering(cx, target);
+    let push_committed = is_push_taker(cx, target) && !gathering;
+    let stage_m = cx
+        .tuning
+        .mods
+        .raid_regroup
+        .map(|r| r.stage_m)
+        .or_else(|| cx.tuning.mods.raid_approach.map(|a| a.stage_m))
+        .unwrap_or(40.0);
+    if matches!(state, State::PushGather) {
+        if gathering {
+            return Step::Continue(Intent::stay().crouched().looking(Look::At(at)));
+        }
+        log::debug!(
+            "raid: bot {} advances from push gather toward {:?} at {} ms",
+            cx.me.place,
+            target,
+            cx.now
+        );
+        *state = State::GoIn;
+    }
+    // [fix-team `mods.raid_approach`] Its chosen approach first; at its gather point the push gather, regroup (or in).
     if let State::Via { points, next, priced } = state {
         let reach = num("reach_m");
         while *next < points.len() && cx.me.feet.distance_xz(points[*next]) <= reach {
@@ -414,21 +480,53 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         if let Some(&p) = points.get(*next) {
             return Step::Continue(Intent::to(p, cx.pace_toward(p)).within(reach * 0.7).into_base());
         }
-        let mate_by = |m: f32| {
-            cx.view
-                .team(cx.me.team)
-                .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
-        };
-        *state = match cx.tuning.mods.raid_regroup {
-            Some(rule) if mate_by(rule.call_m) && !mate_by(rule.mate_m) => {
-                raid_counts::count(raid_counts::Count::RegroupStop);
-                State::Regroup { until: cx.now + (rule.wait_s * 1000.0) as u32 }
-            }
-            _ => State::GoIn,
-        };
+        if gathering {
+            log::debug!(
+                "raid: bot {} stages at approach gather point for push on {:?} at {} ms",
+                cx.me.place,
+                target,
+                cx.now
+            );
+            *state = State::PushGather;
+            return Step::Continue(Intent::stay().crouched().looking(Look::At(at)));
+        }
+        if push_committed {
+            *state = State::GoIn;
+        } else {
+            let mate_by = |m: f32| {
+                cx.view
+                    .team(cx.me.team)
+                    .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
+            };
+            *state = match cx.tuning.mods.raid_regroup {
+                Some(rule) if mate_by(rule.call_m) && !mate_by(rule.mate_m) => {
+                    raid_counts::count(raid_counts::Count::RegroupStop);
+                    State::Regroup { until: cx.now + (rule.wait_s * 1000.0) as u32 }
+                }
+                _ => State::GoIn,
+            };
+        }
+    }
+    // Active Push taker stages at the gather ring while `Push::Gather` waits for escorts.
+    if gathering && matches!(state, State::Approach | State::GoIn) {
+        let d = cx.me.feet.distance_xz(at);
+        if d <= stage_m {
+            log::debug!(
+                "raid: bot {} stages {:.1} m from {:?} for push gather at {} ms",
+                cx.me.place,
+                d,
+                target,
+                cx.now
+            );
+            *state = State::PushGather;
+            return Step::Continue(Intent::stay().crouched().looking(Look::At(at)));
+        }
     }
     // [A296 item 5] First within the stage ring with a teammate coming: wait for him there.
-    if let Some(rule) = cx.tuning.mods.raid_regroup {
+    if !gathering
+        && !push_committed
+        && let Some(rule) = cx.tuning.mods.raid_regroup
+    {
         let d = cx.me.feet.distance_xz(at);
         let mate_by = |m: f32| {
             cx.view
@@ -464,7 +562,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     tries: 0,
                     last_use: 0,
                 };
-                return Step::Continue(Intent::stay().crouched().looking(Look::use_box(at)));
+                return Step::Continue(Intent::stay().crouched().looking(Look::use_box(at)).into_base());
             }
             // [A296 item 4, `behind_open.run_in`] A team behind runs the approach outside `sneak_m`.
             let run_in = cx.tuning.mods.behind_open.is_some_and(|open| open.run_in && open.behind(cx.sig.score_gap));
@@ -481,12 +579,14 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     .into_base(),
             )
         }
-        State::Regroup { .. } | State::Via { .. } => Step::Continue(Intent::stay().crouched().looking(Look::At(at))),
+        State::PushGather | State::Regroup { .. } | State::Via { .. } => {
+            Step::Continue(Intent::stay().crouched().looking(Look::At(at)))
+        }
         State::Take { tries, last_use } => {
             if *tries >= num("tries") as u8 {
                 return Step::Failed("took nothing: blocked");
             }
-            let mut intent = Intent::stay().crouched().looking(Look::use_box(at));
+            let mut intent = Intent::stay().crouched().looking(Look::use_box(at)).into_base();
             // The use is a 2 m ray from the eye to the use box's middle
             // (`Look::use_box`): from where the approach stopped (up to
             // `reach_m` off) it can fall short, so it steps in as a
@@ -496,7 +596,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 intent = Intent::to(at, Pace::Sneak)
                     .within(0.5)
                     .crouched()
-                    .looking(Look::use_box(at));
+                    .looking(Look::use_box(at))
+                    .into_base();
             }
             if cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
                 *tries += 1;
@@ -648,7 +749,7 @@ mod tests {
     }
 
     /// Far behind late in the match a second bot raids (a second slot),
-    /// while their container holds two or more; not when level.
+    /// whenever their container holds one or more; not when level or empty.
     #[test]
     fn a_team_far_behind_late_sends_two_raiders() {
         let slots = |s: &Scenario| raids(s).iter().map(|c| c.slot).collect::<Vec<_>>();
@@ -658,7 +759,9 @@ mod tests {
         assert_eq!(two.len(), 2, "{two:?}");
         assert_ne!(two[0], two[1]);
         s.container_count(1, 1);
-        assert_eq!(slots(&s).len(), 1);
+        assert_eq!(slots(&s).len(), 2, "paired raid allowed even with one battery in their container");
+        s.container_count(1, 0);
+        assert!(slots(&s).is_empty(), "empty container offers no raid");
         let mut s = raid(1);
         s.time_left(100.0).points(3, 3);
         assert_eq!(slots(&s).len(), 1);
@@ -804,5 +907,55 @@ mod tests {
         assert_eq!(steps[0], Step::Done("took one; home with it"));
         // A carrier's next play brings it home.
         assert_eq!(s.candidates(0)[0].kind, PlayKind::Collect);
+    }
+
+    #[test]
+    fn take_step_in_sets_into_base() {
+        let mut s = raid(1);
+        let box_at = Vec3::new(68.0, 0.0, 30.0);
+        s.view.places[0].feet = box_at - Vec3::new(1.9, 0.0, 0.0);
+        let mut rng = Rng::new(1);
+        let mut state = State::Take { tries: 0, last_use: 0 };
+        let Step::Continue(intent) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert!(matches!(intent.go, Go::To { at, .. } if at == box_at), "{intent:?}");
+        assert!(intent.objective, "step-in to use_near_m must set into_base: {intent:?}");
+    }
+
+    #[test]
+    fn push_taker_is_exempt_from_after_s_and_enemies_near_target_and_stages_in_gather() {
+        use crate::v026g::bots::push::{Push, Target};
+        let mut s = raid(0);
+        s.tuning.mods.push = Some(crate::v026g::bots::tuning::PushRule::default());
+        // Early in the match (< after_s = 120 s) with 3 defenders at their container and escorts still far away.
+        s.time_left(s.view.total_s - 60.0).points(0, 2);
+        s.bot(2, 0, Vec3::new(5.0, 0.0, 30.0));
+        s.bot(4, 0, Vec3::new(8.0, 0.0, 32.0));
+        for (p, x) in [(5, 66.0), (7, 70.0), (9, 68.0)] {
+            s.enemy(p, 1, Vec3::new(x, 0.0, 34.0), Some(Source::Heard));
+        }
+        assert!(raids(&s).is_empty(), "without active push: blocked by after_s and 3 defenders");
+        let target = Target::Container { id: 1, at: Vec3::new(68.0, 0.0, 30.0), batteries: 1 };
+        s.team.push = Push::Gather { target, taker: 0, escorts: vec![2, 4], since: 0 };
+        assert!(
+            raids(&s).iter().any(|c| c.kind == PlayKind::Raid),
+            "push taker in Gather bypasses after_s and EnemiesNearTarget even before escorts arrive"
+        );
+        // Inside staging ring during Push::Gather: taker stages in PushGather instead of solo-rushing box.
+        let mut rng = Rng::new(1);
+        let mut state = start(TargetRef::Container(1), &s.cx(0), &mut rng);
+        let Step::Continue(staged) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(state, State::PushGather);
+        assert_eq!(staged.go, Go::Stay, "staged during Push::Gather: {staged:?}");
+        // Once Push commits, taker advances toward the enemy container.
+        s.team.push = Push::Commit { target, taker: 0, escorts: vec![2, 4], short_since: None, second: None };
+        let Step::Continue(go_in) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(state, State::GoIn);
+        assert!(matches!(go_in.go, Go::To { .. }), "advances on Push::Commit: {go_in:?}");
     }
 }

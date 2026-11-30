@@ -68,11 +68,11 @@ fn breach_tick(
         }
         _ => Ok(()),
     };
-    let mut plan = |line: &threat::HeldLine, feet: [Vec3; breach::CROSSERS]| {
+    let mut plan = |line: &threat::HeldLine, feet: [Vec3; breach::CROSSERS], allow_own_spawn: bool| {
         #[cfg(test)]
         let started = std::time::Instant::now();
         let mut rng = super::rng::Rng::new((u64::from(line.id) << 32) ^ u64::from(now) ^ u64::from(team));
-        let planned = breach::plan(tactics, line, held, feet, side, now, rules, &mut rng);
+        let planned = breach::plan(tactics, line, held, feet, side, now, rules, allow_own_spawn, &mut rng);
         // [take.clear_first] The planner's runs and time (the bench's CPU line, the Breach tally).
         #[cfg(test)]
         breach::tally::planned(team, started.elapsed());
@@ -330,7 +330,26 @@ fn threat_tick(
                 });
                 // [A391] The last offer of the role it holds (none held: none).
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.offers.last(role).map(|offer| (role, offer)));
-                Some(threat::Mate { place: b.place, feet: p.feet, free: !objective.is_actor(p) && !b.reflex.dry(), playing, offer })
+                // Exclude bots that cannot switch into a job role: those walking out of a damage zone,
+                // those below the job health gate (0.40) when not already playing a role, and those locked
+                // into a non-job Commit::Held play (Collect, Raid, LateDenial, CoverHuman, active pincer).
+                let held_other = playing.is_none()
+                    && ((tuning.commit.hold_started
+                        && b.assignment.as_ref().is_some_and(|a| super::team::held(a.kind, a.target, a.since, now)))
+                        || (b.assignment.is_some()
+                            && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In)));
+                let low_health = playing.is_none() && p.health <= 0.4;
+                let free = !objective.is_actor(p) && !b.reflex.dry() && b.zone_walk.is_none() && !held_other && !low_health;
+                if !free && !objective.is_actor(p) && !b.reflex.dry() {
+                    log::trace!(
+                        "commander: team {team} bot {} not free for jobs at {now} ms (zone_walk={} held_other={} low_health={})",
+                        b.place,
+                        b.zone_walk.is_some(),
+                        held_other,
+                        low_health
+                    );
+                }
+                Some(threat::Mate { place: b.place, feet: p.feet, free, playing, offer })
             })
             .collect();
         let mut holds = match tuning.threat.cue_merge_m {
@@ -526,7 +545,7 @@ fn threat_tick(
                     _ => None,
                 };
                 if let Some(spot) = due.filter(|spot| !threat.breach_due.iter().any(|d| d.spot == *spot)) {
-                    threat.breach_due.push(breach::Due { spot, until: now + breach::DUE_MS });
+                    threat.breach_due.push(breach::Due::flank(spot, now + breach::DUE_MS));
                     #[cfg(test)]
                     breach::tally::due(team);
                 }
@@ -564,7 +583,7 @@ fn threat_tick(
                         && !threat.breaches.iter().any(|b| b.spot == line.id)
                         && !threat.rested.iter().any(|&(id, _)| id == line.id);
                     if fresh && own.iter().any(|&spawn| line.covers(spawn)) {
-                        threat.breach_due.push(breach::Due { spot: line.id, until: now + breach::DUE_MS });
+                        threat.breach_due.push(breach::Due::spawn_exit(line.id, now + breach::DUE_MS));
                         threat.breach_counts.spawn_exit_due += 1;
                         log::debug!(
                             "team {team} at {now} ms: held spot {} ({} kills) covers the team's spawn exit: due a Breach",
@@ -587,7 +606,7 @@ fn threat_tick(
                     && !threat.rested.iter().any(|&(id, _)| id == line.id)
                     && !threat.battery_refused.iter().any(|r| r.spot == line.id && r.stands(line.at, free, now, on_m));
                 if fresh {
-                    threat.breach_due.push(breach::Due { spot: line.id, until: now + breach::DUE_MS });
+                    threat.breach_due.push(breach::Due::battery(line.id, now + breach::DUE_MS));
                     threat.breach_counts.battery_due += 1;
                     log::debug!(
                         "team {team} at {now} ms: player {} holds battery {:?} at {:?}: due a Breach",
@@ -849,8 +868,23 @@ impl Bots {
         };
         let tuning = self.tuning_of(team);
         let now = view.clock;
+        let same_cadence = self.tuning_of(0).think.commander_ms == tuning.think.commander_ms;
+        let team0_next = self.teams[0].next_commander;
         let state = &mut self.teams[usize::from(team)];
-        state.next_commander = now + tuning.think.commander_ms;
+        // Both teams run their opening commander tick immediately; when both teams share the
+        // same cadence and would otherwise land on the same next tick (at start or after a
+        // simultaneous wake-up), stagger team 1 by half a period so commander passes do not
+        // stack on the same poll.
+        let next = now + tuning.think.commander_ms;
+        let stagger = if team == 1 && same_cadence && team0_next == next {
+            tuning.think.commander_ms / 2
+        } else {
+            0
+        };
+        state.next_commander = next.saturating_sub(stagger);
+        if stagger > 0 {
+            log::debug!("commander: team 1 staggered next tick by -{stagger} ms to {} ms", state.next_commander);
+        }
         state.knowledge.forget_old(now);
         state.knowledge.settle_looks(team, view);
         state.refresh_traps(&tactics.world.grid, tuning.traps.ring_m, tuning.traps.keep_off);
@@ -1338,13 +1372,58 @@ impl Bots {
         self.teams[usize::from(team)].suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
         // [fix-team push `mods.push`] The team's push: its picture this tick and its one transition (`push::Push::next`).
         if let Some(rule) = tuning.mods.push {
+            let team_state = &self.teams[usize::from(team)];
             let bots: Vec<super::push::Member> = self
                 .bots
                 .iter()
                 .flatten()
                 .filter(|b| b.team == team && b.entered.is_some())
-                .filter_map(|b| view.place(b.place).filter(|p| p.alive))
-                .map(|p| super::push::Member { place: p.place, at: p.feet, health: p.health, carrying: p.carrying.is_some() })
+                .filter_map(|b| {
+                    let p = view.place(b.place).filter(|p| p.alive)?;
+                    let in_fight = b.reflex.target().is_some()
+                        || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
+                    let zone_walk = b.zone_walk.is_some()
+                        || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
+                    let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
+                        || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
+                    let finishing = tuning.commit.finish_take
+                        && b.assignment.as_ref().is_some_and(|a| {
+                            a.kind == plays::PlayKind::Collect
+                                && b.running.as_ref().is_some_and(|r| {
+                                    let no_way = team_no_way(b, &team_state.features.stuck.no_way_to, now);
+                                    let cx = Ctx {
+                                        now,
+                                        view,
+                                        me: p,
+                                        bot: bot_facts(b, p, tactics, &tuning, &self.features.weapons, &no_way),
+                                        memory: &b.memory,
+                                        team: &team_state.knowledge,
+                                        sig: &team_state.signals,
+                                        mods: &team_state.mods,
+                                        tactics,
+                                        tuning: &tuning,
+                                        memo: &self.memo,
+                                        lines: Default::default(),
+                                        offers: Default::default(),
+                                    };
+                                    r.finishing_take(a.target, &cx)
+                                })
+                        });
+                    let free = !in_fight && !zone_walk && !in_breach && !finishing;
+                    if !free && p.carrying.is_none() {
+                        log::trace!(
+                            "commander: team {team} bot {} excluded from push recruitment at {now} ms (in_fight={in_fight} zone_walk={zone_walk} breach={in_breach} finish={finishing})",
+                            b.place
+                        );
+                    }
+                    Some(super::push::Member {
+                        place: p.place,
+                        at: p.feet,
+                        health: p.health,
+                        carrying: p.carrying.is_some(),
+                        free,
+                    })
+                })
                 .collect();
             let known = self.known_enemies_by(team);
             let enemies: Vec<Vec3> = known.iter().map(|&(_, at)| at).collect();
@@ -1595,6 +1674,21 @@ impl Bots {
                     let Some(target) = container_at(c.target).filter(|_| team::attack(c.kind)) else {
                         return true;
                     };
+                    if tuning.mods.push.is_some()
+                        && matches!(
+                            state.knowledge.push.role(*place),
+                            Some(super::push::Role::Taker(pt)) if pt.play() == (c.kind, c.target)
+                        )
+                    {
+                        let gate = rule.gate(team::local_confidence(&picture, *place, feet, target, &rule));
+                        if gate != tuning::AttackGate::Open {
+                            log::debug!(
+                                "commander: team {team} bot {place} push taker exempted from mods.comeback {gate:?} on {:?} at {now} ms",
+                                c.target
+                            );
+                        }
+                        return true;
+                    }
                     let running = current.as_ref().is_some_and(|a| a.kind == c.kind && a.target == c.target);
                     match rule.gate(team::local_confidence(&picture, *place, feet, target, &rule)) {
                         tuning::AttackGate::Open => true,
@@ -1619,6 +1713,22 @@ impl Bots {
                     && !commits.iter().any(|(p, _)| p == place)
                 {
                     commits.push((*place, team::Commit::Band));
+                }
+            }
+        }
+        // [fix-team push] Active Push takers/escorts preempt non-alarm holds (while staying below Survival and Rank::Alarm).
+        if tuning.mods.push.is_some() {
+            for (place, candidates, current) in &mut asked {
+                let Some(role) = state.knowledge.push.role(*place) else {
+                    continue;
+                };
+                let is_actor = view.place(*place).is_some_and(|me| view.objective().is_actor(me));
+                let mut commit = commits.iter().find(|(p, _)| p == place).map_or(team::Commit::Free, |&(_, c)| c);
+                if apply_push_preemption(role, candidates, current.as_ref(), &mut commit, is_actor) {
+                    commits.retain(|(p, _)| p != place);
+                    log::debug!(
+                        "commander: team {team} bot {place} push {role:?} preempts non-alarm hold at {now} ms"
+                    );
                 }
             }
         }
@@ -2004,5 +2114,136 @@ fn push_commit(role: super::push::Role, a: &Assignment) -> Option<team::Commit> 
             (a.kind == plays::PlayKind::CoverHuman && a.target == plays::TargetRef::Place(taker)).then_some(team::Commit::Band)
         }
         Role::Home { .. } => None,
+    }
+}
+
+/// For a bot assigned as an active Push `Taker` or `Escort`, elevate its Push candidate above
+/// speculative/non-alarm plays and clear non-alarm holds while keeping `Survival` (`Heal` /
+/// `Retreat`), `Rank::Alarm`, `Commit::ZoneWalk`, `Commit::Finish`, carriers, and active `Breach`
+/// untouched. Returns `true` when non-alarm holds were preempted to switch into the Push play.
+fn apply_push_preemption(
+    role: super::push::Role,
+    candidates: &mut [plays::Candidate],
+    current: Option<&Assignment>,
+    commit: &mut team::Commit,
+    is_actor: bool,
+) -> bool {
+    let push_play = match role {
+        super::push::Role::Taker(target) => target.play(),
+        super::push::Role::Escort { taker } => (plays::PlayKind::CoverHuman, plays::TargetRef::Place(taker)),
+        super::push::Role::Home { .. } => return false,
+    };
+    let protected = is_actor
+        || matches!(commit, team::Commit::ZoneWalk | team::Commit::Finish)
+        || current.is_some_and(|a| {
+            matches!(
+                a.kind,
+                plays::PlayKind::Breach | plays::PlayKind::Heal | plays::PlayKind::Retreat
+            )
+        });
+    if protected {
+        return false;
+    }
+    let current_is_alarm = current.is_some_and(|a| {
+        candidates
+            .iter()
+            .any(|c| c.kind == a.kind && c.target == a.target && c.rank == plays::Rank::Alarm)
+    });
+    if current_is_alarm {
+        return false;
+    }
+    let mut has_push = false;
+    for c in candidates.iter_mut() {
+        if (c.kind, c.target) == push_play {
+            c.rank = c.rank.max(plays::Rank::Objective);
+            c.score = super::curve::Score::new(c.score.get().max(0.60));
+            has_push = true;
+        }
+    }
+    if !has_push {
+        return false;
+    }
+    if current.is_some_and(|a| (a.kind, a.target) == push_play) {
+        return false;
+    }
+    *commit = team::Commit::Free;
+    for c in candidates.iter_mut() {
+        if (c.kind, c.target) != push_play
+            && c.rank < plays::Rank::Alarm
+            && !matches!(c.kind, plays::PlayKind::Heal | plays::PlayKind::Retreat)
+        {
+            c.rank = plays::Rank::Roam;
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v026g::bots::curve::{Explain, Score};
+    use crate::v026g::bots::plays::{Candidate, PlayKind, Rank, TargetRef};
+    use crate::v026g::bots::push::{Role, Target};
+
+    fn cand(kind: PlayKind, target: TargetRef, rank: Rank, score: f32) -> Candidate {
+        Candidate {
+            kind,
+            target,
+            rank,
+            score: Score::new(score),
+            why: Explain::default(),
+            slot: None,
+        }
+    }
+
+    fn assign_of(kind: PlayKind, target: TargetRef) -> Assignment {
+        Assignment {
+            kind,
+            target,
+            slot: None,
+            score: 0.8,
+            since: 1_000,
+            reason: "running",
+        }
+    }
+
+    #[test]
+    fn push_preemption_breaks_non_alarm_holds_but_respects_alarm_and_survival() {
+        let target = Target::Container { id: 1, at: Vec3::new(68.0, 0.0, 30.0), batteries: 2 };
+        let role = Role::Taker(target);
+        // Non-alarm held Collect is preempted by Push Raid.
+        let current = assign_of(PlayKind::Collect, TargetRef::Battery(2));
+        let mut commit = team::Commit::Held;
+        let mut cands = vec![
+            cand(PlayKind::Collect, TargetRef::Battery(2), Rank::Objective, 0.88),
+            cand(PlayKind::Raid, TargetRef::Container(1), Rank::Objective, 0.40),
+        ];
+        assert!(apply_push_preemption(role, &mut cands, Some(&current), &mut commit, false));
+        assert_eq!(commit, team::Commit::Free);
+        assert_eq!(cands[0].rank, Rank::Roam, "non-alarm Collect demoted below Push");
+        assert_eq!(cands[1].rank, Rank::Objective);
+        assert!(cands[1].score.get() >= 0.60);
+        // Rank::Alarm Intercept stays Rank::Alarm and beats Push.
+        let mut commit = team::Commit::Free;
+        let mut with_alarm = vec![
+            cand(PlayKind::Intercept, TargetRef::Place(3), Rank::Alarm, 0.70),
+            cand(PlayKind::Raid, TargetRef::Container(1), Rank::Objective, 0.40),
+        ];
+        assert!(apply_push_preemption(role, &mut with_alarm, None, &mut commit, false));
+        assert_eq!(with_alarm[0].rank, Rank::Alarm, "Alarm stays above Push");
+        // Finish, ZoneWalk, Breach, and Survival (Heal/Retreat) are never preempted.
+        for (cur, mut cm) in [
+            (assign_of(PlayKind::Collect, TargetRef::Battery(2)), team::Commit::Finish),
+            (assign_of(PlayKind::Collect, TargetRef::Battery(2)), team::Commit::ZoneWalk),
+            (assign_of(PlayKind::Breach, TargetRef::ThreatSpot(1)), team::Commit::Held),
+            (assign_of(PlayKind::Heal, TargetRef::None), team::Commit::Free),
+            (assign_of(PlayKind::Retreat, TargetRef::None), team::Commit::Free),
+        ] {
+            let mut c = vec![
+                cand(cur.kind, cur.target, Rank::Objective, 0.8),
+                cand(PlayKind::Raid, TargetRef::Container(1), Rank::Objective, 0.5),
+            ];
+            assert!(!apply_push_preemption(role, &mut c, Some(&cur), &mut cm, false));
+        }
     }
 }

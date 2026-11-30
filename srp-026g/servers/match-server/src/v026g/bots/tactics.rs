@@ -429,6 +429,7 @@ pub struct CoverTally {
     /// All of them, drained or not.
     pub events_seen: std::sync::atomic::AtomicU64,
     /// Those kept for the logs, drained or not ([`COVER_EVENTS`] at most).
+    #[cfg(test)]
     events_kept: std::sync::atomic::AtomicU64,
 }
 
@@ -453,6 +454,7 @@ pub struct SpotEvent {
 }
 
 /// Events kept for the logs per match.
+#[cfg(test)]
 const COVER_EVENTS: usize = 100;
 
 /// Changed hiding spots kept for the logs per match.
@@ -473,8 +475,29 @@ impl CoverTally {
 /// [`Tactics::exit_of`]'s field: each marked floor's way out.
 type ExitField = Arc<std::collections::HashMap<NodeId, NodeId>>;
 
+/// A key for [`Tactics::spots_kept`]: full `u32` tag (never truncated to 8 bits), side, and 4 m cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpotKey {
+    tag: u32,
+    side: u8,
+    cell: [u16; 3],
+}
+
+impl std::ops::BitXor<u64> for SpotKey {
+    type Output = u64;
+
+    fn bitxor(self, rhs: u64) -> u64 {
+        let bits = u64::from(self.tag) << 56
+            | u64::from(self.side) << 48
+            | u64::from(self.cell[0]) << 32
+            | u64::from(self.cell[1]) << 16
+            | u64::from(self.cell[2]);
+        bits ^ u64::from(self.tag >> 8).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ rhs
+    }
+}
+
 /// A list of [`Tactics::spots_kept`]: (key, kept until, the spots).
-type KeptSpots = (u64, u32, Arc<Vec<Vec3>>);
+type KeptSpots = (SpotKey, u32, Arc<Vec<Vec3>>);
 
 /// How many of [`Tactics::walk_up_set`]'s sets are kept (each is a bit a floor of the
 /// grid, a few hundred KB on the biggest map).
@@ -2333,6 +2356,12 @@ impl Tactics {
         self.route_for(from, to, time, side, false)
     }
 
+    /// The start and goal floor nodes for [`Self::route`] and [`Self::route_for`].
+    pub(crate) fn route_endpoints(&self, from: Vec3, to: Vec3) -> Option<(NodeId, NodeId)> {
+        let grid = &self.world.grid;
+        Some((grid.locate(from, 1.5)?, grid.locate(to, LOCATE_M)?))
+    }
+
     /// [`Self::route`], into their base if `objective`.
     #[cfg_attr(test, track_caller)]
     pub fn route_for(
@@ -2343,9 +2372,7 @@ impl Tactics {
         side: Option<i32>,
         objective: bool,
     ) -> Option<Route> {
-        let grid = &self.world.grid;
-        let start = grid.locate(from, 1.5)?;
-        let goal = grid.locate(to, LOCATE_M)?;
+        let (start, goal) = self.route_endpoints(from, to)?;
         self.route_nodes(start, goal, time, side, objective, &RouteFilter::open())
     }
 
@@ -3899,7 +3926,10 @@ impl Tactics {
         }
         if share > max_share {
             // Open. Through cover where the solid mesh has a wall: the lines the pierce opens.
-            if self.sees(a, b) {
+            // `cover_tally` is only read in test/bench builds; skip the extra BVH raycast in production,
+            // and short-circuit when `line.crossed > 0` (which already implies `!self.sees(a, b)`).
+            #[cfg(test)]
+            if line.crossed == 0 && self.sees(a, b) {
                 tally.open_clear.fetch_add(1, Relaxed);
             } else {
                 tally.open_through.fetch_add(1, Relaxed);
@@ -4081,12 +4111,10 @@ impl Tactics {
         let mut shares: Vec<f32> = Vec::new();
         let cost = query.cover.and_then(|rule| rule.spot_cost).filter(|_| query.out_of_fire_of.is_some());
         // The enemy's route points the exposure is cast to, when the query asks for it and the map has them.
-        let approach: Vec<Vec3> = match (query.exposure, query.side) {
-            (Some(_), Some(side)) => {
-                let enemy = self.world.map.spawns.iter().map(|s| s.team).find(|team| *team != side);
-                enemy.map_or_else(Vec::new, |enemy| self.routes_of(enemy).flat_map(|r| r.points.iter().copied()).collect())
-            }
-            _ => Vec::new(),
+        let approach: Vec<Vec3> = if query.exposure.is_some() {
+            self.exposure_approach(query.side)
+        } else {
+            Vec::new()
         };
         let weighing = query.exposure.filter(|_| !approach.is_empty());
         // The bearings of each spot in `out`, when weighed.
@@ -4193,34 +4221,70 @@ impl Tactics {
         out
     }
 
+    /// [A195] Enemy route points used for [`Self::spot_exposure`], for a bot on `side`.
+    pub(crate) fn exposure_approach(&self, side: Option<i32>) -> Vec<Vec3> {
+        let Some(side) = side else {
+            return Vec::new();
+        };
+        let enemy = self.world.map.spawns.iter().map(|s| s.team).find(|team| *team != side);
+        enemy.map_or_else(Vec::new, |enemy| self.routes_of(enemy).flat_map(|r| r.points.iter().copied()).collect())
+    }
+
+    /// [A195] Weigh `spots` in place by [`Self::spot_exposure`] around `around` and sort best first (matching [`Self::spots`]).
+    pub(crate) fn weigh_spots_exposure(&self, around: Vec3, side: Option<i32>, exposure: &Exposure, spots: &mut [Spot]) {
+        if spots.is_empty() {
+            return;
+        }
+        let approach = self.exposure_approach(side);
+        if approach.is_empty() {
+            return;
+        }
+        for spot in spots.iter_mut() {
+            let bearings = self.spot_exposure(spot.at, around, &approach, exposure);
+            spot.score -= exposure.weight.get() * f32::from(bearings);
+        }
+        spots.sort_by(|a, b| b.score.total_cmp(&a.score));
+    }
+
     /// [A195] The sectors (30 degrees) of `approach` seen from `spot`, not counting those within `exposure.anchor_deg` of the
     /// bearing to `anchor`: a clear line from the spot's crouched eye to the standing eye of a point `near_m` to `far_m` off.
     /// At most [`EXPOSURE_POINTS`] points are cast to (every k-th of those in range).
     pub fn spot_exposure(&self, spot: Vec3, anchor: Vec3, approach: &[Vec3], exposure: &Exposure) -> u8 {
         const SECTORS: usize = 12;
-        let eye = still_eye(spot, true);
-        let in_range: Vec<Vec3> = approach
-            .iter()
-            .copied()
-            .filter(|p| (exposure.near_m..=exposure.far_m).contains(&p.distance_xz(spot)))
-            .collect();
-        let stride = in_range.len().div_ceil(EXPOSURE_POINTS).max(1);
-        let mut seen = [false; SECTORS];
-        for p in in_range.iter().step_by(stride) {
-            if self.sees(eye, still_eye(*p, false)) {
-                let angle = (p.z - spot.z).atan2(p.x - spot.x).to_degrees().rem_euclid(360.0);
-                seen[((angle / (360.0 / SECTORS as f32)) as usize).min(SECTORS - 1)] = true;
+        let anchor_deg = (anchor.z - spot.z).atan2(anchor.x - spot.x).to_degrees().rem_euclid(360.0);
+        let mut want: u16 = 0;
+        for i in 0..SECTORS {
+            let centre = (i as f32 + 0.5) * (360.0 / SECTORS as f32);
+            let off = (centre - anchor_deg).rem_euclid(360.0);
+            if off.min(360.0 - off) > exposure.anchor_deg {
+                want |= 1u16 << i;
             }
         }
-        let anchor_deg = (anchor.z - spot.z).atan2(anchor.x - spot.x).to_degrees().rem_euclid(360.0);
-        seen.iter()
-            .enumerate()
-            .filter(|&(i, &seen)| {
-                let centre = (i as f32 + 0.5) * (360.0 / SECTORS as f32);
-                let off = (centre - anchor_deg).rem_euclid(360.0);
-                seen && off.min(360.0 - off) > exposure.anchor_deg
-            })
-            .count() as u8
+        if want == 0 {
+            return 0;
+        }
+        let in_range = |p: &&Vec3| (exposure.near_m..=exposure.far_m).contains(&p.distance_xz(spot));
+        let count = approach.iter().filter(in_range).count();
+        if count == 0 {
+            return 0;
+        }
+        let stride = count.div_ceil(EXPOSURE_POINTS).max(1);
+        let eye = still_eye(spot, true);
+        let mut seen: u16 = 0;
+        for p in approach.iter().filter(in_range).step_by(stride) {
+            let angle = (p.z - spot.z).atan2(p.x - spot.x).to_degrees().rem_euclid(360.0);
+            let bit = 1u16 << ((angle / (360.0 / SECTORS as f32)) as usize).min(SECTORS - 1);
+            if (want & bit) == 0 || (seen & bit) != 0 {
+                continue;
+            }
+            if self.sees(eye, still_eye(*p, false)) {
+                seen |= bit;
+                if seen == want {
+                    break;
+                }
+            }
+        }
+        seen.count_ones() as u8
     }
 
     /// The floors within `radius` (on the ground plane) of `around` that a
@@ -4503,7 +4567,7 @@ impl Tactics {
     /// [`Self::spots`]'s sight rays are too dear for that.
     pub fn spots_kept(
         &self,
-        key: u64,
+        key: SpotKey,
         now: u32,
         keep_ms: u32,
         find: impl FnOnce() -> Vec<Vec3>,
@@ -4518,17 +4582,16 @@ impl Tactics {
         spots
     }
 
-    /// A key for [`Self::spots_kept`]: the play's `tag` (its kind, under
-    /// 64, plus 64 times a variant of its own up to 3), the side and the
+    /// A key for [`Self::spots_kept`]: the play's full `u32` `tag`, the side and the
     /// point the spots are round, to `KEY_GRID_M`.
-    pub fn spot_key(tag: u32, side: Option<i32>, around: Vec3) -> u64 {
+    pub fn spot_key(tag: u32, side: Option<i32>, around: Vec3) -> SpotKey {
         const KEY_GRID_M: f32 = 4.0;
-        let cell = |v: f32| u64::from((v / KEY_GRID_M).round() as i32 as u16);
-        u64::from(tag) << 56
-            | u64::from(side.map_or(0xff, |s| s as u8)) << 48
-            | cell(around.x) << 32
-            | cell(around.y) << 16
-            | cell(around.z)
+        let cell = |v: f32| (v / KEY_GRID_M).round() as i32 as u16;
+        SpotKey {
+            tag,
+            side: side.map_or(0xff, |s| s as u8),
+            cell: [cell(around.x), cell(around.y), cell(around.z)],
+        }
     }
 
     /// The exits of `side`'s base: points 30-60 m out on the ways from its
@@ -5691,6 +5754,62 @@ pub(super) mod tests {
         assert_eq!(same, plain_order);
     }
 
+    #[test]
+    fn spot_exposure_precomputed_sector_mask_matches_naive_reference() {
+        let world = field_with(|_| {});
+        let tactics = Tactics::new(world, 1.0);
+        // Dense ring of points across all 12 sectors (exceeds EXPOSURE_POINTS so stride > 1)
+        // plus out-of-range points to exercise the exact filter + stride sampling.
+        let spot = Vec3::new(30.0, 0.0, 20.0);
+        let mut approach = Vec::new();
+        for k in 0..360 {
+            let rad = (k as f32).to_radians();
+            let r = if k % 5 == 0 { 5.0 } else { 25.0 + (k % 30) as f32 };
+            approach.push(Vec3::new(spot.x + r * rad.cos(), 0.0, spot.z + r * rad.sin()));
+        }
+        let naive = |spot: Vec3, anchor: Vec3, approach: &[Vec3], exposure: &Exposure| -> u8 {
+            const SECTORS: usize = 12;
+            let eye = still_eye(spot, true);
+            let in_range: Vec<Vec3> = approach
+                .iter()
+                .copied()
+                .filter(|p| (exposure.near_m..=exposure.far_m).contains(&p.distance_xz(spot)))
+                .collect();
+            let stride = in_range.len().div_ceil(EXPOSURE_POINTS).max(1);
+            let mut seen = [false; SECTORS];
+            for p in in_range.iter().step_by(stride) {
+                if tactics.sees(eye, still_eye(*p, false)) {
+                    let angle = (p.z - spot.z).atan2(p.x - spot.x).to_degrees().rem_euclid(360.0);
+                    seen[((angle / (360.0 / SECTORS as f32)) as usize).min(SECTORS - 1)] = true;
+                }
+            }
+            let anchor_deg = (anchor.z - spot.z).atan2(anchor.x - spot.x).to_degrees().rem_euclid(360.0);
+            seen.iter()
+                .enumerate()
+                .filter(|&(i, &seen)| {
+                    let centre = (i as f32 + 0.5) * (360.0 / SECTORS as f32);
+                    let off = (centre - anchor_deg).rem_euclid(360.0);
+                    seen && off.min(360.0 - off) > exposure.anchor_deg
+                })
+                .count() as u8
+        };
+        let base = Exposure::measured();
+        for anchor_deg in [0.0, 30.0, 60.0, 120.0, 180.0] {
+            let exposure = Exposure { anchor_deg, ..base };
+            for anchor in [Vec3::new(40.0, 0.0, 20.0), Vec3::new(30.0, 0.0, 35.0), Vec3::new(20.0, 0.0, 10.0)] {
+                for probe in [Vec3::new(30.0, 0.0, 10.0), Vec3::new(30.0, 0.0, 20.0), Vec3::new(30.0, 0.0, 35.0)] {
+                    assert_eq!(
+                        tactics.spot_exposure(probe, anchor, &approach, &exposure),
+                        naive(probe, anchor, &approach, &exposure),
+                        "anchor_deg={anchor_deg} anchor={anchor:?} probe={probe:?}",
+                    );
+                }
+            }
+        }
+        // Full-circle exclusion returns 0 immediately.
+        assert_eq!(tactics.spot_exposure(spot, Vec3::new(40.0, 0.0, 20.0), &approach, &Exposure { anchor_deg: 180.0, ..base }), 0);
+    }
+
     /// From a mild zone the way out costs what it takes: not the nearest
     /// way, over a strong zone beside it, but the longer way out round it
     /// (the 0.90 stretch: a way out of a mild zone led down into a strong
@@ -6386,6 +6505,19 @@ pub(super) mod tests {
         let node = grid.locate(out, 0.5).unwrap();
         assert!(tactics.allowed(node, 0, Some(0), false), "not onto the field: {out:?}");
         assert!(out.distance_xz(plain) > 2.0, "{out:?} against {plain:?}");
+    }
+
+    #[test]
+    fn spot_key_preserves_full_u32_tag() {
+        let p = Vec3::new(12.0, 0.0, 24.0);
+        let a = Tactics::spot_key(1, Some(0), p);
+        let b = Tactics::spot_key(257, Some(0), p);
+        let c = Tactics::spot_key(1_001, Some(0), p);
+        assert_eq!(a, Tactics::spot_key(1, Some(0), p));
+        assert_ne!(a, b, "tags differing by 256 must not collide");
+        assert_ne!(a, c);
+        assert_ne!(b, c);
+        assert_ne!(a, Tactics::spot_key(1, Some(1), p), "side must distinguish keys");
     }
 
 }

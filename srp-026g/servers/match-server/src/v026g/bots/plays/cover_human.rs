@@ -91,12 +91,25 @@ fn push_taker<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
     }
 }
 
+/// Slot key bit separating per-escort push cover slots from single-bot human cover slots.
+pub const PUSH_ESCORT_SLOT: u32 = 0x1_0000;
+
 /// [fix-team push `mods.push`] The cover of the push's taker for one of its escorts (UT2003's squad formation centre on the
 /// taker): this play's following and watching, in the objective band with the taker's take, by its full support weight.
+/// Each escort gets its own slot key (`PUSH_ESCORT_SLOT | me.place`) so `team::assign` keeps every escort in the push.
 pub fn push_candidate(cx: &Ctx, taker: Place) -> Option<Candidate> {
     push_taker(cx, taker)?;
-    let mut candidate =
-        cx.candidate_given(PlayKind::CoverHuman, TargetRef::Place(taker), Some(taker as u32), &[(Input::Personality, 2.0)])?;
+    let slot = PUSH_ESCORT_SLOT | cx.me.place as u32;
+    let mut candidate = cx.candidate_given(
+        PlayKind::CoverHuman,
+        TargetRef::Place(taker),
+        Some(slot),
+        &[
+            (Input::Personality, 2.0),
+            (Input::PathDist, 0.0),
+            (Input::SinceLast, 15.0),
+        ],
+    )?;
     candidate.rank = candidate.rank.max(Rank::Objective);
     Some(candidate)
 }
@@ -140,13 +153,22 @@ fn draw_watch(rng: &mut Rng) -> f32 {
     [180.0, 90.0, -90.0][rng.below(3)]
 }
 
-pub fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+/// Forward and flank watch bearings off the push direction for push escorts (degrees).
+fn draw_push_watch(rng: &mut Rng) -> f32 {
+    [0.0, 55.0, -55.0][rng.below(3)]
+}
+
+/// Formation bearings off the push direction for escorts 0..3+ (forward flanks first, then rear flanks).
+const PUSH_ESCORT_ARCS_DEG: [f32; 4] = [45.0, -45.0, 110.0, -110.0];
+
+pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |name| cx.num(PlayKind::CoverHuman, name);
     let side = rng.range(num("side_min_deg"), num("side_max_deg"));
+    let is_push_escort = matches!(target, TargetRef::Place(place) if human(cx, place).is_none() && push_taker(cx, place).is_some());
     State::Follow {
         keep_m: rng.range(num("follow_min_m"), num("follow_max_m")),
         side_deg: if rng.unit() < 0.5 { -side } else { side },
-        watch_deg: draw_watch(rng),
+        watch_deg: if is_push_escort { draw_push_watch(rng) } else { draw_watch(rng) },
         turn_at: cx.now + (rng.range(num("turn_min_s"), num("turn_max_s")) * 1000.0) as u32,
         until: cx.now + (rng.range(num("cover_min_s"), num("cover_max_s")) * 1000.0) as u32,
     }
@@ -163,8 +185,12 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     let TargetRef::Place(place) = target else {
         return Step::Failed("no human to cover");
     };
-    let Some(him) = human(cx, place).or_else(|| push_taker(cx, place)) else {
-        return Step::Done("the human is gone, dead or back at base");
+    let (him, is_push_escort) = match human(cx, place) {
+        Some(h) => (h, false),
+        None => match push_taker(cx, place) {
+            Some(t) => (t, true),
+            None => return Step::Done("the human is gone, dead or back at base"),
+        },
     };
     let State::Follow {
         keep_m,
@@ -177,12 +203,31 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         return Step::Done("covered him a while");
     }
     if cx.now >= *turn_at {
-        *watch_deg = draw_watch(rng);
+        *watch_deg = if is_push_escort {
+            draw_push_watch(rng)
+        } else {
+            draw_watch(rng)
+        };
         *turn_at = cx.now + (rng.range(num("turn_min_s"), num("turn_max_s")) * 1000.0) as u32;
     }
+    let forward_yaw = if is_push_escort {
+        cx.team
+            .push
+            .target()
+            .map(crate::v026g::bots::push::Target::at)
+            .filter(|&at| at.distance_xz(him.feet) > 2.0)
+            .map_or(him.yaw, |at| kin::yaw_of([at.x - him.feet.x, at.z - him.feet.z]))
+    } else {
+        him.yaw
+    };
+    let into_base = is_push_escort
+        && matches!(
+            cx.team.push.target(),
+            Some(crate::v026g::bots::push::Target::Container { .. })
+        );
     let look = Look::At(along(
         cx.me.eye(),
-        him.yaw + watch_deg.to_radians(),
+        forward_yaw + watch_deg.to_radians(),
         num("look_m"),
     ));
     let d = cx.me.feet.distance_xz(him.feet);
@@ -192,15 +237,33 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         if him.crouched() {
             intent = intent.crouched();
         }
+        if into_base {
+            intent = intent.into_base();
+        }
         return Step::Continue(intent);
     }
-    // Behind him, off to a side; else beside him at least.
-    let wanted = along(
-        him.feet,
-        him.yaw + (180.0 + *side_deg).to_radians(),
-        *keep_m,
-    );
-    let goal = if cx.tactics.fine_goal(wanted, cx.now, cx.bot.side)
+    // Push escorts screen forward/flanks around the push direction; human cover trails behind off to a side.
+    let wanted = if is_push_escort {
+        let arc = cx
+            .team
+            .push
+            .escort_index(cx.me.place)
+            .map_or(*side_deg, |i| PUSH_ESCORT_ARCS_DEG[i % PUSH_ESCORT_ARCS_DEG.len()]);
+        along(him.feet, forward_yaw + arc.to_radians(), *keep_m)
+    } else {
+        along(
+            him.feet,
+            him.yaw + (180.0 + *side_deg).to_radians(),
+            *keep_m,
+        )
+    };
+    let goal = if into_base {
+        if cx.can_go_into_base(wanted) {
+            wanted
+        } else {
+            him.feet
+        }
+    } else if cx.tactics.fine_goal(wanted, cx.now, cx.bot.side)
         && !cx.tactics.in_spawn_area(wanted, None)
     {
         wanted
@@ -218,6 +281,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     let mut intent = Intent::to(goal, pace).within(within);
     if d <= num("catch_up_m") {
         intent = intent.looking(look);
+    }
+    if into_base {
+        intent = intent.into_base();
     }
     Step::Continue(intent)
 }
@@ -307,5 +373,83 @@ mod tests {
             step(&mut state, TargetRef::Place(2), &s.cx(0), &mut rng),
             Step::Done(_)
         ));
+    }
+
+    #[test]
+    fn push_escorts_get_distinct_slot_keys_and_all_are_assigned() {
+        use crate::v026g::bots::push::{Push, Target};
+        use crate::v026g::bots::team::{Asking, Commit, assign};
+        let mut s = Scenario::field(Mode::Batteries);
+        s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
+        s.bot(2, 0, Vec3::new(25.0, 0.0, 26.0));
+        s.bot(4, 0, Vec3::new(25.0, 0.0, 30.0));
+        s.bot(6, 0, Vec3::new(25.0, 0.0, 34.0));
+        let target = Target::Container {
+            id: 1,
+            at: Vec3::new(68.0, 0.0, 30.0),
+            batteries: 2,
+        };
+        s.team.push = Push::Gather {
+            target,
+            taker: 0,
+            escorts: vec![2, 4, 6],
+            since: 0,
+        };
+        let c2 = push_candidate(&s.cx(2), 0).expect("escort 2");
+        let c4 = push_candidate(&s.cx(4), 0).expect("escort 4");
+        let c6 = push_candidate(&s.cx(6), 0).expect("escort 6");
+        assert_eq!(c2.slot, Some(SlotKey { kind: PlayKind::CoverHuman, key: PUSH_ESCORT_SLOT | 2 }));
+        assert_eq!(c4.slot, Some(SlotKey { kind: PlayKind::CoverHuman, key: PUSH_ESCORT_SLOT | 4 }));
+        assert_eq!(c6.slot, Some(SlotKey { kind: PlayKind::CoverHuman, key: PUSH_ESCORT_SLOT | 6 }));
+        assert_ne!(c2.slot, c4.slot);
+        assert_ne!(c4.slot, c6.slot);
+        let asking = vec![
+            Asking { place: 2, candidates: vec![c2], current: None, commit: Commit::Free },
+            Asking { place: 4, candidates: vec![c4], current: None, commit: Commit::Free },
+            Asking { place: 6, candidates: vec![c6], current: None, commit: Commit::Free },
+        ];
+        let assigned = assign(asking, s.view.clock);
+        assert_eq!(assigned.len(), 3, "all three push escorts keep their cover assignment: {assigned:#?}");
+    }
+
+    #[test]
+    fn push_escorts_screen_forward_flanks_and_enter_enemy_base() {
+        use crate::v026g::bots::push::{Push, Target};
+        let mut s = Scenario::field(Mode::Batteries);
+        s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 30.0));
+        s.bot(4, 0, Vec3::new(20.0, 0.0, 30.0));
+        let target = Target::Container {
+            id: 1,
+            at: Vec3::new(68.0, 0.0, 30.0),
+            batteries: 1,
+        };
+        s.team.push = Push::Commit {
+            target,
+            taker: 0,
+            escorts: vec![2, 4],
+            short_since: None,
+            second: None,
+        };
+        let mut rng2 = Rng::new(7);
+        let mut st2 = start(TargetRef::Place(0), &s.cx(2), &mut rng2);
+        let Step::Continue(i2) = step(&mut st2, TargetRef::Place(0), &s.cx(2), &mut rng2) else {
+            panic!("escort 2 expected Continue");
+        };
+        let mut rng4 = Rng::new(7);
+        let mut st4 = start(TargetRef::Place(0), &s.cx(4), &mut rng4);
+        let Step::Continue(i4) = step(&mut st4, TargetRef::Place(0), &s.cx(4), &mut rng4) else {
+            panic!("escort 4 expected Continue");
+        };
+        assert!(i2.objective && i4.objective, "container push escorts allow entering enemy base");
+        let (Go::To { at: g2, .. }, Go::To { at: g4, .. }) = (i2.go, i4.go) else {
+            panic!("expected Go::To goals: {i2:?} {i4:?}");
+        };
+        // Both forward flanks are ahead of taker (x > 35) and on opposite sides of z=30.
+        assert!(g2.x > 35.0 && g4.x > 35.0, "forward screen ahead of taker: g2={g2:?} g4={g4:?}");
+        assert!((g2.z - 30.0) * (g4.z - 30.0) < 0.0, "opposite flanks: g2={g2:?} g4={g4:?}");
+        // Watch looks forward/flanks (+x component > 0), not behind the taker.
+        let Look::At(look2) = i2.look else { panic!("{i2:?}") };
+        assert!(look2.x > s.view.places[2].feet.x, "forward/flank watch: {look2:?}");
     }
 }

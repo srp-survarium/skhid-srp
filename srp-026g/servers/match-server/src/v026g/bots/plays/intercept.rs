@@ -106,6 +106,10 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// Stale carrier position age thresholds for forward extrapolation along his route home (ms).
+const STALE_AGE_MIN_MS: u32 = 500;
+const STALE_AGE_MAX_MS: u32 = 6_000;
+
 /// What a target stands for while an enemy carries its battery: the
 /// carrier if the view can tell (a theft's thief otherwise).
 struct Carry {
@@ -167,6 +171,24 @@ impl Ctx<'_> {
         }
     }
 
+    /// Age of the carrier's known position in milliseconds (`0` when fresh or camping).
+    fn intercept_him_age(&self, target: TargetRef, carry: &Carry) -> u32 {
+        if self.intercept_camping(carry) {
+            return 0;
+        }
+        if let Some(p) = carry.carrier
+            && let Some(track) = self.memory.tracks().iter().find(|t| t.who == p)
+        {
+            return self.now.saturating_sub(track.time);
+        }
+        if let TargetRef::Point(at) = target
+            && let Some(theft) = self.team.thefts.iter().rev().find(|t| t.at == at)
+        {
+            return self.now.saturating_sub(theft.time);
+        }
+        0
+    }
+
     /// His container: his team's, else the one not ours.
     fn intercept_home(&self, carry: &Carry) -> Option<Vec3> {
         let team = carry
@@ -197,8 +219,9 @@ impl Ctx<'_> {
         if self.tactics.fine_goal(him, self.now, self.bot.side) {
             return false;
         }
+        let age_ms = self.intercept_him_age(target, &carry);
         self.me.feet.distance_xz(him) < num("close_m")
-            || self.intercept_meet(him, home, num("lead_min_s")).is_none()
+            || self.intercept_meet(him, home, num("lead_min_s"), age_ms).is_none()
     }
 
     /// The battery a (running) intercept's target is about: the one its
@@ -303,8 +326,9 @@ impl Ctx<'_> {
         ) else {
             return 1.0;
         };
+        let age_ms = self.intercept_him_age(target, &carry);
         if self
-            .intercept_meet_by(him, home, num("lead_min_s"), false)
+            .intercept_meet_by(him, home, num("lead_min_s"), false, age_ms)
             .is_some()
         {
             return num("reach_cut");
@@ -324,40 +348,56 @@ impl Ctx<'_> {
     }
 
     /// The point on his way home the bot reaches `lead_s` before him, the
-    /// first from him on.
-    fn intercept_meet(&self, him: Vec3, home: Vec3, lead_s: f32) -> Option<Vec3> {
-        self.intercept_meet_by(him, home, lead_s, true)
+    /// first from him on (extrapolating forward when his known position is stale by `age_ms`).
+    fn intercept_meet(&self, him: Vec3, home: Vec3, lead_s: f32, age_ms: u32) -> Option<Vec3> {
+        self.intercept_meet_by(him, home, lead_s, true, age_ms)
     }
 
     /// [`Self::intercept_meet`], along his route if `routed`, else along
     /// the straight way with the detour factor.
-    fn intercept_meet_by(&self, him: Vec3, home: Vec3, lead_s: f32, routed: bool) -> Option<Vec3> {
+    fn intercept_meet_by(&self, him: Vec3, home: Vec3, lead_s: f32, routed: bool, age_ms: u32) -> Option<Vec3> {
         let num = |name| self.num(PlayKind::Intercept, name);
         let his_side = self.bot.side.and_then(|side| self.enemy_side(side));
         let step = num("meet_step_m").max(0.5);
-        // Points along his way: (his metres to it, the point).
-        let along = |length: f32, at: &dyn Fn(f32) -> (f32, Vec3)| -> Vec<(f32, Vec3)> {
-            let n = (length / step).ceil() as usize;
-            (1..=n).map(|i| at((i as f32 * step).min(length))).collect()
+        let (his_speed, my_speed) = (num("carrier_speed"), num("my_speed"));
+        // Extrapolate stale carrier position forward along his way home so defenders cut off
+        // the chokepoint ahead of him rather than tail-chasing where he was seconds ago.
+        let advance_m = if age_ms > STALE_AGE_MIN_MS {
+            (age_ms.min(STALE_AGE_MAX_MS) as f32 / 1000.0) * his_speed
+        } else {
+            0.0
+        };
+        // Points along his way from `start_s`: (his remaining metres to it, the point).
+        let along = |start_s: f32, length: f32, at: &dyn Fn(f32) -> (f32, Vec3)| -> Vec<(f32, Vec3)> {
+            let remaining = length - start_s;
+            if remaining <= 0.0 {
+                return Vec::new();
+            }
+            let n = (remaining / step).ceil() as usize;
+            (1..=n)
+                .map(|i| at((start_s + i as f32 * step).min(length)))
+                .collect()
         };
         let route = if routed {
-            self.tactics.route(him, home, self.now, his_side)
+            self.memo.route(self.tactics, him, home, self.now, his_side)
         } else {
             None
         };
         let points = match route {
             Some(route) => {
                 let height = if self.tuning.feel.floor_height_clear { RouteHeight::Floor } else { RouteHeight::Chord };
-                along(route.length(), &|s| (s, route.at(s, height)))
+                along(advance_m, route.length(), &|s| (s - advance_m, route.at(s, height)))
             }
             None => {
                 // No route known: the straight way, with a detour factor.
                 let length = him.distance_xz(home);
                 let factor = num("path_factor");
-                along(length, &|s| (s * factor, him + (home - him) * (s / length)))
+                let start_s = advance_m / factor.max(0.1);
+                along(start_s, length, &|s| {
+                    ((s - start_s) * factor, him + (home - him) * (s / length))
+                })
             }
         };
-        let (his_speed, my_speed) = (num("carrier_speed"), num("my_speed"));
         points
             .into_iter()
             .find(|&(his_m, q)| {
@@ -514,6 +554,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     let Some(home) = cx.intercept_home(&carry) else {
         return Step::Failed("no container of his");
     };
+    let age_ms = cx.intercept_him_age(target, &carry);
     let replan_ms = (num("replan_s") * 1000.0) as u32;
     let me = cx.me.feet;
     let close = me.distance_xz(him) < num("close_m");
@@ -524,7 +565,16 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             State::Cut { meet, .. } | State::Wait { meet, .. } => Some(meet),
             State::Chase { .. } => None,
         };
-        *state = match cx.intercept_meet(him, home, run.lead_s) {
+        let planned_meet = cx.intercept_meet(him, home, run.lead_s, age_ms);
+        if age_ms > STALE_AGE_MIN_MS {
+            log::debug!(
+                "intercept: bot {} extrapolates stale carrier ({} ms) -> meet {:?}",
+                cx.me.place,
+                age_ms,
+                planned_meet
+            );
+        }
+        *state = match planned_meet {
             Some(meet) if !close => State::Cut {
                 // Kept if it hardly moved (the meet drifts as the bot
                 // nears it).
@@ -961,5 +1011,41 @@ mod tests {
             step(&mut state, TargetRef::Place(1), &s.cx(0), &mut rng),
             Step::Done("he no longer carries it")
         );
+    }
+
+    #[test]
+    fn stale_carrier_age_extrapolates_meet_forward_toward_home() {
+        let mut s = scene(true);
+        // Defender positioned near the enemy-home chokepoint ahead of the carrier.
+        s.bot(0, 0, Vec3::new(54.0, 0.0, 31.0));
+        let cx = s.cx(0);
+        let fresh_routed = cx
+            .intercept_meet(THIEF, THEIR_HOME, 1.0, 0)
+            .expect("fresh routed meet");
+        let stale_routed = cx
+            .intercept_meet(THIEF, THEIR_HOME, 1.0, 4_000)
+            .expect("stale routed meet");
+        assert!(
+            stale_routed.distance_xz(THEIR_HOME) < fresh_routed.distance_xz(THEIR_HOME) - 5.0,
+            "stale routed meet {stale_routed:?} should be significantly closer to home than fresh {fresh_routed:?}"
+        );
+        // Straight-line fallback also shifts forward with stale age and caps at STALE_AGE_MAX_MS.
+        let fresh_straight = cx
+            .intercept_meet_by(THIEF, THEIR_HOME, 1.0, false, 0)
+            .expect("fresh straight meet");
+        let stale_straight = cx
+            .intercept_meet_by(THIEF, THEIR_HOME, 1.0, false, 4_000)
+            .expect("stale straight meet");
+        let capped_straight = cx
+            .intercept_meet_by(THIEF, THEIR_HOME, 1.0, false, 6_000)
+            .expect("capped straight meet");
+        let over_cap_straight = cx
+            .intercept_meet_by(THIEF, THEIR_HOME, 1.0, false, 20_000)
+            .expect("over-cap straight meet");
+        assert!(
+            stale_straight.distance_xz(THEIR_HOME) < fresh_straight.distance_xz(THEIR_HOME) - 5.0,
+            "stale straight meet {stale_straight:?} vs fresh {fresh_straight:?}"
+        );
+        assert_eq!(capped_straight, over_cap_straight, "extrapolation must cap at STALE_AGE_MAX_MS");
     }
 }

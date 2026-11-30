@@ -650,6 +650,8 @@ pub(super) struct Hold {
     pub keys: u32,
     /// The route's leg then: its corner before and the next one (their floors and the next's jump, for the line's link).
     pub leg: Option<(super::path::Waypoint, super::path::Waypoint)>,
+    /// The motor's steer target and source branch when the hold ran (decides nothing; for the held line).
+    pub steer: Option<(Vec3, &'static str)>,
     /// [held fail-fast] When its leg was failed (`Stuck::held_walk`), the fast try at the spot it was, and the walk steps shut.
     pub failed: Option<(u32, u32, usize)>,
 }
@@ -674,13 +676,14 @@ pub(super) struct HeldDone {
 
 impl Held {
     /// The watch at decided tick `time`: `run` the reckoning's held ticks up to the tick before, `keys` that tick's keys, `leg`
-    /// the route's leg. Gives the next state, and a hold of [`HELD_NOTE_TICKS`]+ ticks that ended.
+    /// the route's leg, `steer` the motor's last steer target and source. Gives the next state, and a hold of [`HELD_NOTE_TICKS`]+ ticks that ended.
     pub(super) fn next(
         self,
         time: u32,
         run: body::HeldRun,
         keys: u32,
         leg: Option<(super::path::Waypoint, super::path::Waypoint)>,
+        steer: Option<(Vec3, &'static str)>,
     ) -> (Held, Option<HeldDone>) {
         let noted = |hold: Hold, end| (hold.ticks >= HELD_NOTE_TICKS).then_some(HeldDone { hold, end });
         let (state, done) = match self {
@@ -690,9 +693,11 @@ impl Held {
         match (state, run.feet.filter(|_| run.ticks > 0)) {
             (Held::Free, Some(at)) => {
                 let since = time.saturating_sub(run.ticks * survarium::v026g::match_msgs::TICK_MS);
-                (Held::Holding(Hold { since, last: time, ticks: run.ticks, at, keys, leg, failed: None }), done)
+                (Held::Holding(Hold { since, last: time, ticks: run.ticks, at, keys, leg, steer, failed: None }), done)
             }
-            (Held::Holding(hold), Some(at)) => (Held::Holding(Hold { last: time, ticks: hold.ticks.max(run.ticks), at, ..hold }), done),
+            (Held::Holding(hold), Some(at)) => {
+                (Held::Holding(Hold { last: time, ticks: hold.ticks.max(run.ticks), at, steer: steer.or(hold.steer), ..hold }), done)
+            }
             (Held::Holding(hold), None) => {
                 let end = if keys == hold.keys { HeldEnd::MovedOn } else { HeldEnd::KeysChanged };
                 (Held::Free, done.or(noted(hold, end)))
@@ -709,7 +714,7 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         let leg = route.segment();
         Some((*route.points().get(leg)?, *route.points().get(leg + 1)?))
     });
-    let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg);
+    let (held, done) = bot.held.next(time, bot.held_run, bot.sent_keys, leg, bot.motor.last_steer());
     bot.held = held;
     held_fail_fast(bot, grid, time);
     let Some(HeldDone { hold, end }) = done else {
@@ -730,6 +735,10 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
             )
         },
     );
+    let steer = hold.steer.map_or_else(
+        String::new,
+        |(target, source)| format!(", steer {source} {}", super::nav_log::at(target)),
+    );
     let then = match (end, hold.failed) {
         (_, Some((at, try_k, steps))) => {
             format!("its leg failed fast at {} ms (try {try_k}), {steps} walk step(s) shut one way", at.saturating_sub(hold.since))
@@ -739,7 +748,7 @@ pub(super) fn held_watch(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         (HeldEnd::Break, None) => "a break".to_owned(),
     };
     let line = format!(
-        "{}held {ms} ms ({} ticks) at {}: walk keys {:#x}{route}; then {then}",
+        "{}held {ms} ms ({} ticks) at {}: walk keys {:#x}{route}{steer}; then {then}",
         super::nav_log::PREFIX,
         hold.ticks,
         super::nav_log::at(hold.at),
@@ -827,8 +836,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         return;
     };
     bot.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
-    bot.route = None;
-    bot.unstick = Some((0, 1));
+    bot.end_route(RouteEnd::NoProgress, time);
     #[cfg(test)]
     held_counts::failed();
 }
@@ -991,36 +999,37 @@ mod held_tests {
         let corner = |at: Vec3| super::super::path::Waypoint { at, node: 0, jump: None, low: false };
         let leg = Some((corner(Vec3::new(-64.0, 19.7, 1.0)), corner(Vec3::new(-66.0, 19.4, -0.5))));
         let (fw, side) = (key::FORWARD, key::FORWARD | key::LEFT);
+        let steer = Some((Vec3::new(-65.5, 19.5, -0.4), "aim_clear_step_cap"));
         let mut held = Held::Free;
         for (k, t) in (1_000..).step_by(50).take(6).enumerate() {
             let done;
-            (held, done) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            (held, done) = held.next(t, run(k as u32 + 1, at), fw, leg, steer);
             assert!(done.is_none());
         }
         let Held::Holding(hold) = held else { panic!("holding") };
-        assert_eq!((hold.since, hold.ticks, hold.keys, hold.leg), (950, 6, fw, leg));
-        let (mut held, mut done) = held.next(1_300, run(0, at), fw, leg);
+        assert_eq!((hold.since, hold.ticks, hold.keys, hold.leg, hold.steer), (950, 6, fw, leg, steer));
+        let (mut held, mut done) = held.next(1_300, run(0, at), fw, leg, steer);
         assert_eq!(held, Held::Free);
-        assert_eq!(done.map(|d| (d.end, d.hold.ticks)), Some((HeldEnd::MovedOn, 6)));
+        assert_eq!(done.map(|d| (d.end, d.hold.ticks, d.hold.steer)), Some((HeldEnd::MovedOn, 6, steer)));
         // Three ticks: no note.
         for (k, t) in (2_000..).step_by(50).take(3).enumerate() {
-            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg, None);
         }
-        (_, done) = held.next(2_150, run(0, at), side, leg);
+        (_, done) = held.next(2_150, run(0, at), side, leg, None);
         assert!(done.is_none(), "under the note's ticks");
         // Keys changed.
         held = Held::Free;
         for (k, t) in (3_000..).step_by(50).take(5).enumerate() {
-            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg, None);
         }
-        (_, done) = held.next(3_250, run(0, at), side, leg);
+        (_, done) = held.next(3_250, run(0, at), side, leg, None);
         assert_eq!(done.map(|d| d.end), Some(HeldEnd::KeysChanged));
         // A break (no decided tick for over HELD_BREAK_MS), then a new hold begins.
         held = Held::Free;
         for (k, t) in (4_000..).step_by(50).take(4).enumerate() {
-            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg);
+            (held, _) = held.next(t, run(k as u32 + 1, at), fw, leg, None);
         }
-        (held, done) = held.next(4_150 + HELD_BREAK_MS + 50, run(1, at), fw, None);
+        (held, done) = held.next(4_150 + HELD_BREAK_MS + 50, run(1, at), fw, None, None);
         assert_eq!(done.map(|d| d.end), Some(HeldEnd::Break));
         assert!(matches!(held, Held::Holding(Hold { ticks: 1, leg: None, .. })));
     }
@@ -1132,6 +1141,85 @@ impl Arrival {
             Self::Walks(at) | Self::UpTo { at, .. } | Self::DownTo { at, .. } => Some(at),
         }
     }
+}
+
+/// Minimum horizontal arrival radius when tightening `Motor::exact_end` to match an intent with `0 < within_m < arrive_m`,
+/// and minimum micro-step radius when `from == to` (`there == true`).
+const TIGHT_ARRIVE_MIN_M: f32 = 0.15;
+
+/// Maximum horizontal distance at which a body already on the goal's floor (`from == to`) micro-steps via `Motor::step_to`
+/// instead of setting `bot.no_way` and standing idle.
+const THERE_STEP_MAX_M: f32 = 1.0;
+
+/// Arrival radius for `Motor::exact_end` given `intent` and route goal `route_at`:
+/// - An exact spot (`within_m == 0.0`) keeps `intent.exact_arrive_m.unwrap_or(arrive_m)`.
+/// - Any tighter goal (`0 < within_m < arrive_m`) passes `within_m.min(arrive_m).max(TIGHT_ARRIVE_MIN_M)` so
+///   `Motor::end_arrival` does not return `Walked::Arrived` while `Arrival::of` still asks to walk.
+fn exact_end_radius(intent: &Intent, route_at: Vec3, arrive_m: f32) -> Option<f32> {
+    if Gates::exact_spot(intent) == Some(route_at) {
+        return Some(intent.exact_arrive_m.unwrap_or(arrive_m));
+    }
+    match intent.go {
+        Go::To { at, within_m } if at == route_at && within_m < arrive_m => {
+            Some(within_m.min(arrive_m).max(TIGHT_ARRIVE_MIN_M))
+        }
+        _ => None,
+    }
+}
+
+/// Horizontal distance past which a body already on the goal's floor (`from == to`) should micro-step toward `at`
+/// instead of setting `bot.no_way` and idling.
+fn there_step_radius(intent: &Intent, at: Vec3, arrive_m: f32) -> Option<f32> {
+    let Go::To { at: goal_at, within_m } = intent.go else {
+        return None;
+    };
+    if goal_at != at {
+        return None;
+    }
+    let radius = if within_m == 0.0 {
+        intent.exact_arrive_m.unwrap_or(arrive_m)
+    } else {
+        within_m.max(TIGHT_ARRIVE_MIN_M)
+    };
+    Some(radius)
+}
+
+/// Whether a body whose start floor equals its goal floor (`from == to`) should micro-step straight toward `at` via
+/// `Motor::step_to` (still guarded downstream by `guard_keys` / `guard_own_traps`) instead of setting `bot.no_way`.
+fn can_there_step(
+    intent: &Intent,
+    at: Vec3,
+    feet: Vec3,
+    arrive_m: f32,
+    tactics: &Tactics,
+    time: u32,
+    side: Option<i32>,
+) -> Option<f32> {
+    let stop_m = there_step_radius(intent, at, arrive_m)?;
+    let flat = feet.distance_xz(at);
+    if flat <= stop_m || flat > THERE_STEP_MAX_M || (at.y - feet.y).abs() > motor::ARRIVE_BELOW_M {
+        return None;
+    }
+    let grid = &tactics.world.grid;
+    let from = grid.locate(feet, 1.5)?;
+    let to = path::goal_floor(grid, at)?;
+    if from != to {
+        return None;
+    }
+    if !tactics.allowed(from, time, side, intent.objective) || tactics.on_island(from) {
+        return None;
+    }
+    if !tactics.clear_line_for(feet, at, time, side, intent.objective) {
+        return None;
+    }
+    Some(stop_m)
+}
+
+/// Whether `goal` sits on the shut landing `landing` (the pathfinder never shuts a goal's own floor, so shutting `landing`
+/// alone would replan the identical route every tick).
+fn goal_is_on_landing(landing: Vec3, goal: Vec3) -> bool {
+    landing.distance_xz(goal) < super::stuck::LANDING_SHUT_M
+        && (landing.y - goal.y).abs() < super::stuck::LANDING_SHUT_UP_M
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1538,7 +1626,11 @@ fn drive_tick_inner(
             if over.fire && strip == Strip::Everything {
                 bot.reflex.hold_fire(time);
             }
+            let had_aim = over.keys & key::AIM != 0;
             over = strip.of(over);
+            if had_aim && over.keys & key::AIM == 0 {
+                bot.reflex.clear_aim();
+            }
             if strip == Strip::Everything {
                 bot.motor.track = None;
                 None
@@ -1681,10 +1773,6 @@ fn drive_tick_inner(
         }
         out.goal.or(goal)
     };
-    // The play's own exact spot (a goal within 0): its route is not arrived
-    // at from over its end (`Motor::exact_end`). A reflex's legs replaced
-    // the play's goal above; an escape's or a zone's goal is not this one.
-    let exact_at = Gates::exact_spot(&intent);
     // Standing to aim (no way to walk): the reflex's side step may move it;
     // walking a route while it aims, the step weaves the walk
     // ([`weave`], `strafe_walking`).
@@ -1728,6 +1816,21 @@ fn drive_tick_inner(
                     .route
                     .as_ref()
                     .is_none_or(|(_, planned)| planned.distance_xz(at) > REPLAN_MOVED_M);
+            if replan
+                && let Some(stop_m) = can_there_step(&intent, at, me.feet, bot.motor.feel.arrive_m, tactics, time, bot.side)
+            {
+                log::trace!(
+                    "player {} at {} ms: same-floor micro-step to {:?} ({:.2} m > {:.2} m)",
+                    me.place,
+                    time,
+                    at.to_array(),
+                    me.feet.distance_xz(at),
+                    stop_m
+                );
+                bot.end_route(RouteEnd::Straight, time);
+                bot.no_way = None;
+                bot.motor.step_to(&pose, at, aim)
+            } else {
             // [zones] A zone ahead on its route that is on when it gets
             // there (one that came on, or it is late): planned again.
             // On a crossing to this goal (`crossing.rs`): its zones' floors
@@ -2840,7 +2943,9 @@ fn drive_tick_inner(
                     // `route_at` is the goal's `at`, copied unchanged where
                     // the route was planned, so the two compare exactly (a
                     // replan that snapped it to a floor would turn this off).
-                    bot.motor.exact_end = (exact_at == Some(*route_at)).then(|| intent.exact_arrive_m.unwrap_or(bot.motor.feel.arrive_m));
+                    // Syncs exact spots (`within_m == 0`) and tighter goals (`within_m < arrive_m`) so
+                    // `Motor::end_arrival` agrees with `Arrival::of`.
+                    bot.motor.exact_end = exact_end_radius(&intent, *route_at, bot.motor.feel.arrive_m);
                     let side = bot.side;
                     let objective = intent.objective;
                     // A body on a zone's floors walks its way out over them: the lines it tests may cross the refused
@@ -2978,7 +3083,7 @@ fn drive_tick_inner(
                     let (decision, walked) = match aim {
                         Some(aim) => {
                             walking_aimed = true;
-                            bot.motor.walk_aiming(route, &pose, OFF_ROUTE_M, clear, aim)
+                            bot.motor.walk_aiming_with(route, &pose, OFF_ROUTE_M, clear, aim, Some(&mut flyer))
                         }
                         None => match lane_offset {
                             Some(offset_m) => {
@@ -3087,10 +3192,7 @@ fn drive_tick_inner(
                             // partial way, a stranded start's leg) can end on the landing while the goal is far, and the search to
                             // that goal does shut the landing. B-batt-m7-s3's bot 15 gave up goals 15-50 m off its landing this way
                             // (four times, 105-174 s), and its plays ended on "no way to its goal".
-                            let goal_on_landing = landing.is_some_and(|landing| {
-                                landing.distance_xz(at) < super::stuck::LANDING_SHUT_M
-                                    && (landing.y - at.y).abs() < super::stuck::LANDING_SHUT_UP_M
-                            });
+                            let goal_on_landing = landing.is_some_and(|landing| goal_is_on_landing(landing, at));
                             #[cfg(test)]
                             if landing.is_some_and(|landing| {
                                 let end = route.end();
@@ -3127,7 +3229,19 @@ fn drive_tick_inner(
                                 .find(|&(k, point)| k >= 1 && point.jump.is_some() && route.points()[k - 1].at.distance_xz(take_off) < 0.3)
                                 .map(|(_, point)| point.at)
                         {
-                            bot.stuck.refused_jump(time, landing, tuning.think.think_ms.1);
+                            let hold_ms = tuning.think.think_ms.1;
+                            bot.stuck.refused_jump(time, landing, hold_ms);
+                            if goal_is_on_landing(landing, at) {
+                                bot.no_way = Some((at, time + hold_ms));
+                                log::debug!(
+                                    "player {} at {} ms: JumpRefused with goal {:?} on landing {:?}: holding no_way for {} ms",
+                                    me.place,
+                                    time,
+                                    at.to_array(),
+                                    landing.to_array(),
+                                    hold_ms
+                                );
+                            }
                         }
                         bot.end_route(
                             match walked {
@@ -3164,6 +3278,7 @@ fn drive_tick_inner(
                         None => bot.motor.stand(&pose, &mut bot.rng),
                     }
                 }
+            }
             }
         }
         None => {
@@ -3356,15 +3471,31 @@ fn drive_tick_inner(
         bot.bench_queue = apart::QueueUse::Idle;
     }
     if let Some(queue) = tuning.spacing.queue {
-        let give = apart::queue(me, view, queue.gap_m.get(), queue.stop_m.get(), queue.cone_deg.get(), stepped);
+        let (next_hold, give) = apart::queue_step(
+            bot.queue_hold,
+            me,
+            view,
+            apart::QueueParams {
+                gap_m: queue.gap_m.get(),
+                stop_m: queue.stop_m.get(),
+                cone_deg: queue.cone_deg.get(),
+                stepped,
+                intended_keys: decision.keys,
+                now: time,
+            },
+        );
         if give != apart::Give::None {
             let used = if bot.motor.lining_up() || bot.motor.jumped().is_some() {
+                bot.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedJump
             } else if intent.hold != 0 || over.strafe != 0 || over.fire || using {
+                bot.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedHeld
             } else if matches!(intent.pace, Pace::Escape(_)) {
+                bot.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedEscape
             } else {
+                bot.queue_hold = next_hold;
                 let sprinting = decision.keys & key::SPRINT != 0;
                 match give {
                     apart::Give::Slow => {
@@ -3384,6 +3515,8 @@ fn drive_tick_inner(
             }
             #[cfg(not(test))]
             let _ = used;
+        } else {
+            bot.queue_hold = next_hold;
         }
     }
     // [lip guard] On a lip's floors the keys of this tick are played forward to a stop: a key that carries the
@@ -3497,8 +3630,23 @@ fn drive_tick_inner(
         // next think and the route is planned again from here (a way round, or this riser again once the sprint is the body's),
         // as a sprint link the client refuses now is ([A386] `Walked::JumpRefused`); the refusal goes to the log.
         Some(RiserStep::Refused { top, line }) if by.is_none() && !bot.motor.carrying && bot.control.reacts() => {
+            let hold_ms = tuning.think.think_ms.1;
+            let route_goal = bot.route.as_ref().map(|&(_, at)| at);
             bot.nav_log.push(super::nav_log::Kind::Route, time, line);
-            bot.stuck.refused_jump(time, top, tuning.think.think_ms.1);
+            bot.stuck.refused_jump(time, top, hold_ms);
+            if let Some(at) = route_goal
+                && goal_is_on_landing(top, at)
+            {
+                bot.no_way = Some((at, time + hold_ms));
+                log::debug!(
+                    "player {} at {} ms: RiserStep::Refused with goal {:?} on riser top {:?}: holding no_way for {} ms",
+                    me.place,
+                    time,
+                    at.to_array(),
+                    top.to_array(),
+                    hold_ms
+                );
+            }
             bot.end_route(RouteEnd::JumpRefused, time);
             riser_counts::note(5);
             by
@@ -3964,10 +4112,36 @@ fn riser_gait(bot: &mut Bot, me: &PlaceView, keys: &mut u32, time: u32, tuning: 
                 path::RiserPress::Flown(leap) => leap.window(),
                 _ => None,
             };
+            let pinned = before <= 0.1 && along < 0.5;
             match (due, motor::cap_press_off(before, side, me.feet.y - riser.take_off.y, along, turn, lead.metres(), window)) {
                 (true, Some(off)) => {
                     riser_window::off(off);
+                    if held_ms >= RISER_LIFT_WAIT_MS || pinned {
+                        log::debug!(
+                            "player {} at {} ms: riser Flown(Cap) refused at face (held_ms={}, before={:.2}, along={:.2}, off={:?})",
+                            me.place,
+                            time,
+                            held_ms,
+                            before,
+                            along,
+                            off
+                        );
+                        bot.riser_face = None;
+                        return refused("pinned at face off its flown cap press window");
+                    }
                     false
+                }
+                (_, None) if held_ms >= RISER_LIFT_WAIT_MS && pinned => {
+                    log::debug!(
+                        "player {} at {} ms: riser Flown(Cap) refused pinned after lift wait (held_ms={}, before={:.2}, along={:.2})",
+                        me.place,
+                        time,
+                        held_ms,
+                        before,
+                        along
+                    );
+                    bot.riser_face = None;
+                    return refused("pinned at face after lift wait with no walk-cap speed");
                 }
                 (due, _) => due,
             }
@@ -4247,8 +4421,9 @@ impl LipWatch {
     }
 }
 
-/// [gave-up fall] The legs of the route ahead a given-up guard's fall may come down on and be the route's way.
-pub(super) const GAVE_UP_WAY_LEGS: usize = 3;
+/// [gave-up fall] Route distance ahead of `feet` (m) that a given-up guard's fall may come down on and be the route's way
+/// (replaces fixed leg count so 0.25 m stairs/ledges and 10 m pulled straights share the same spatial window).
+pub(super) const GAVE_UP_WAY_AHEAD_M: f32 = 3.0;
 
 /// [gave-up fall] How far across a leg of the route the fall's end may be and be on it (m): the route's own line test's
 /// [`body::RECKONING_M`] and the body's radius about it.
@@ -4284,6 +4459,35 @@ enum GaveUpFall {
 /// its route's way (its route went west, the fall east). The team-0 spawn rim of level_01 (81.5, 19.6, 42.4): the crouched walk
 /// down it is the route's (the #2918 gate held it there 1.5 s).
 #[allow(clippy::too_many_arguments)]
+fn fall_after_give_up_of(
+    plain: LipGuard,
+    grid: &mapdata::WalkGrid,
+    kin: &kin::Kinematics,
+    me: &PlaceView,
+    turn: f32,
+    keys: u32,
+    planned: &[Vec3],
+    hold: u32,
+    kept: Option<body::KeptBody>,
+    margin: f32,
+    client: Option<(body::Estimate, f32)>,
+    on_way: impl Fn(Vec3) -> bool,
+) -> GaveUpFall {
+    match plain {
+        changed @ (LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+            let view = body::Estimate { kept, ..body::Estimate::of_view(me, grid.locate(me.feet, 1.5)) };
+            let (at, level) = client.unwrap_or((view, 1.0));
+            let stop = body::Stop { kin, level, grid, planned, hold, margin };
+            match body::stop_path(&at, keys, turn, &stop).last() {
+                Some(&end) if on_way(gave_up_landing(grid, end)) => GaveUpFall::OnTheWay,
+                _ => GaveUpFall::Changed(changed),
+            }
+        }
+        LipGuard::Clear | LipGuard::Safe | LipGuard::Doomed => GaveUpFall::Up,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn fall_after_give_up(
     grid: &mapdata::WalkGrid,
     kin: &kin::Kinematics,
@@ -4297,18 +4501,8 @@ fn fall_after_give_up(
     client: Option<(body::Estimate, f32)>,
     on_way: impl Fn(Vec3) -> bool,
 ) -> GaveUpFall {
-    match lip_guard_with(grid, kin, me, turn, keys, planned, hold, false, kept, margin, client) {
-        changed @ (LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
-            let view = body::Estimate { kept, ..body::Estimate::of_view(me, grid.locate(me.feet, 1.5)) };
-            let (at, level) = client.unwrap_or((view, 1.0));
-            let stop = body::Stop { kin, level, grid, planned, hold, margin };
-            match body::stop_path(&at, keys, turn, &stop).last() {
-                Some(&end) if on_way(gave_up_landing(grid, end)) => GaveUpFall::OnTheWay,
-                _ => GaveUpFall::Changed(changed),
-            }
-        }
-        LipGuard::Clear | LipGuard::Safe | LipGuard::Doomed => GaveUpFall::Up,
-    }
+    let plain = lip_guard_with(grid, kin, me, turn, keys, planned, hold, false, kept, margin, client);
+    fall_after_give_up_of(plain, grid, kin, me, turn, keys, planned, hold, kept, margin, client, on_way)
 }
 
 /// [lip client] The bot's client reckoned estimate and its speed level, where its reckoning keeps a client body (`Bot::reckoned`):
@@ -4621,33 +4815,74 @@ pub(super) fn lip_guard_with(
     guard
 }
 
-/// The unstick replay's tick, if one is under way: its keys for a few ticks, the jump on the first. [#2081] Its move keys pass the
-/// own-trap guard (a jump press left to the route, as everywhere): a replay holds them 0.5-1.3 s.
+/// Horizontal distance from the unstick start position past which [`unstick_replay`] exits early, m.
+const UNSTICK_CLEAR_M: f32 = 0.6;
+
+/// The unstick replay's tick, if one is under way: its keys for a few ticks, the jump on the first. Exits early once
+/// the body moves more than [`UNSTICK_CLEAR_M`] from where unstick started. For [`super::UnstickKind::Floor`] replays,
+/// runs `guard_keys` so unstick cannot walk off a ledge (cancelling the replay if the lip guard brakes or swaps keys).
+/// [#2081] Its move keys pass the own-trap guard (a jump press left to the route, as everywhere).
 fn unstick_replay(bot: &mut Bot, me: &PlaceView, tactics: &Tactics, tuning: &Tuning, time: u32) -> Option<Decision> {
-    let (keys, ticks) = bot.unstick?;
-    bot.unstick = (ticks > 1).then_some((keys & !key::JUMP, ticks - 1));
+    let unstick = bot.unstick?;
+    if unstick.keys == 0 {
+        bot.unstick = None;
+        return None;
+    }
+    let moved = me.feet.distance_xz(unstick.start);
+    if moved > UNSTICK_CLEAR_M {
+        log::debug!(
+            "bot {} unstick_replay exited early after moving {:.2} m ({} ticks left)",
+            bot.place,
+            moved,
+            unstick.ticks
+        );
+        bot.unstick = None;
+        return None;
+    }
+    bot.unstick = (unstick.ticks > 1).then_some(super::Unstick {
+        keys: unstick.keys & !key::JUMP,
+        ticks: unstick.ticks - 1,
+        start: unstick.start,
+        kind: unstick.kind,
+    });
     // [S5] Along a thin top (last tick's mode) only the escape keys that step along its line, by their way in the world (the
     // keys are the view's); on or onto one with no line to judge by, no move key at all: a step off the line is off the top.
     const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
     let kept = match bot.motor.precise {
-        super::precise::Precise::Steer { line, .. } => line.keys_along(keys, me.yaw),
-        super::precise::Precise::Guard => keys & !MOVES,
-        super::precise::Precise::Off => keys,
+        super::precise::Precise::Steer { line, .. } => line.keys_along(unstick.keys, me.yaw),
+        super::precise::Precise::Guard => unstick.keys & !MOVES,
+        super::precise::Precise::Off => unstick.keys,
     };
-    if kept != keys {
+    if kept != unstick.keys {
         super::precise::counts::add(super::precise::counts::Slot::Escape);
     }
     let keys = kept;
     bot.motor.turn_time = None;
     bot.motor.track = None;
-    let decision = bot.motor.rest();
-    let by = (keys & key::JUMP != 0 && !bot.motor.carrying).then_some("unstick");
+    let mut decision = Decision { keys, ..bot.motor.rest() };
+    if unstick.kind == super::UnstickKind::Floor && decision.keys & key::JUMP == 0 {
+        let before = decision.keys;
+        guard_keys(bot, &mut decision, me, tactics, tuning, time);
+        if decision.keys != before {
+            log::debug!(
+                "bot {} unstick_replay cancelled by lip_guard ({:#x} -> {:#x}) at ({:.2}, {:.2}, {:.2})",
+                bot.place,
+                before,
+                decision.keys,
+                me.feet.x,
+                me.feet.y,
+                me.feet.z
+            );
+            bot.unstick = None;
+        }
+    }
+    let by = (decision.keys & key::JUMP != 0 && !bot.motor.carrying).then_some("unstick");
     bot.reflex.skipped_tick(time);
-    let keys = if keys & key::JUMP != 0 {
-        keys
+    let keys = if decision.keys & key::JUMP != 0 {
+        decision.keys
     } else {
-        let lip_ok = lip_ok_of(bot, me, tactics, tuning, 0.0);
-        traps::guard_own_traps(bot, keys, 0.0, me, tuning, &tactics.world.grid, lip_ok, time).unwrap_or(keys)
+        let lip_ok = lip_ok_of(bot, me, tactics, tuning, decision.turn.0);
+        traps::guard_own_traps(bot, decision.keys, decision.turn.0, me, tuning, &tactics.world.grid, lip_ok, time).unwrap_or(decision.keys)
     };
     let keys = jumping(bot, keys, by, me.feet, time);
     Some(Decision { keys, ..decision })
@@ -4956,52 +5191,82 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
     let margin = bot.reckon_error.margin_m(me.speed());
     let hold = bot.motor.feel.lip_guard_ticks;
     let kept = bot.reckoned_kept;
-    let guard = if matches!(bot.lip_watch, LipWatch::Off(until) if time < until) {
-        LipGuard::Clear
-    } else {
-        let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, full, kept, margin, client);
-        bot.lip_memo.answer(ask, &planned, || lip_guard_with(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, full, kept, margin, client))
+    const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
+    // [gave-up fall] Still given up on a moving tick where `full = false` and `full = true` agree on whether the asked keys fall
+    // (`speed <= 0.3` has no side bodies; `speed > 0.5` always has a brake so `full = true` cannot turn a fall into `Doomed`):
+    // `after_full` stays in `GaveUp` (`LipMay::Glide`) regardless of `guard`, so skip the 21-forecast `full = true` pass and ask
+    // `fall_after_give_up`'s plain (`full = false`) forecast directly (memoized in `bot.lip_memo`).
+    let speed = me.velocity[0].hypot(me.velocity[1]);
+    let gave_up_move = full
+        && decision.keys & MOVE != 0
+        && (speed <= 0.3 || speed > 0.5)
+        && matches!(
+            bot.lip_watch,
+            LipWatch::GaveUp { feet: at, keys: held }
+                if me.feet.distance_xz(at) < LIP_RESUME_M && decision.keys & MOVE == held & MOVE
+        );
+    let on_way = |end: Vec3| {
+        let hit = bot.route.as_ref().is_some_and(|(route, _)| {
+            route.ends_on_way(route.segment(), me.feet, end, GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
+        });
+        if hit {
+            log::trace!(
+                "gave-up fall let through on route way (within {GAVE_UP_WAY_AHEAD_M:.1} m): bot {} feet ({:.2},{:.2},{:.2}) end ({:.2},{:.2},{:.2})",
+                me.place, me.feet.x, me.feet.y, me.feet.z, end.x, end.y, end.z
+            );
+        }
+        hit
+    };
+    let finish_gave_up = |fall: GaveUpFall| -> (LipGuard, bool) {
+        #[cfg(test)]
+        match fall {
+            GaveUpFall::Changed(_) => motor::counts::lip_gap(8),
+            GaveUpFall::OnTheWay => motor::counts::lip_gap(9),
+            GaveUpFall::Up => {}
+        }
+        match fall {
+            GaveUpFall::Changed(changed) => (changed, true),
+            GaveUpFall::OnTheWay | GaveUpFall::Up => (LipGuard::Clear, false),
+        }
     };
     // [gave-up fall] The keys of a given-up guard changed because their own forecast falls (`fall_after_give_up`), for the note.
-    let mut gave_up_fall = false;
-    let guard = if full {
-        const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
-        let (watch, may) = bot.lip_watch.after_full(guard, time, me.feet, decision.keys);
-        bot.lip_watch = watch;
-        match may {
-            LipMay::Keys => guard,
-            // Given up: only the glide of a tick with no move key is still asked.
-            LipMay::Glide if decision.keys & MOVE == 0 && matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
-                #[cfg(test)]
-                motor::counts::lip_gap(7);
-                guard
-            }
-            // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.
-            LipMay::Glide if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
-                let on_way = |end: Vec3| {
-                    bot.route.as_ref().is_some_and(|(route, _)| {
-                        route.ends_on_way(route.segment(), end, GAVE_UP_WAY_LEGS, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
-                    })
-                };
-                let fall = fall_after_give_up(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client, on_way);
-                gave_up_fall = matches!(fall, GaveUpFall::Changed(_));
-                #[cfg(test)]
-                match fall {
-                    GaveUpFall::Changed(_) => motor::counts::lip_gap(8),
-                    GaveUpFall::OnTheWay => motor::counts::lip_gap(9),
-                    GaveUpFall::Up => {}
-                }
-                match fall {
-                    GaveUpFall::Changed(changed) => changed,
-                    GaveUpFall::OnTheWay | GaveUpFall::Up => LipGuard::Clear,
-                }
-            }
-            LipMay::Glide | LipMay::No => LipGuard::Clear,
-        }
+    let (guard, gave_up_fall) = if gave_up_move {
+        let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, false, kept, margin, client);
+        let plain = bot.lip_memo.answer(ask, &planned, || {
+            lip_guard_with(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, false, kept, margin, client)
+        });
+        let fall = fall_after_give_up_of(plain, &tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client, on_way);
+        finish_gave_up(fall)
     } else {
-        let (watch, may) = bot.lip_watch.after(guard, time);
-        bot.lip_watch = watch;
-        if may { guard } else { LipGuard::Clear }
+        let guard = if matches!(bot.lip_watch, LipWatch::Off(until) if time < until) {
+            LipGuard::Clear
+        } else {
+            let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, full, kept, margin, client);
+            bot.lip_memo.answer(ask, &planned, || lip_guard_with(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, full, kept, margin, client))
+        };
+        if full {
+            let (watch, may) = bot.lip_watch.after_full(guard, time, me.feet, decision.keys);
+            bot.lip_watch = watch;
+            match may {
+                LipMay::Keys => (guard, false),
+                // Given up: only the glide of a tick with no move key is still asked.
+                LipMay::Glide if decision.keys & MOVE == 0 && matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+                    #[cfg(test)]
+                    motor::counts::lip_gap(7);
+                    (guard, false)
+                }
+                // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.
+                LipMay::Glide if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+                    let fall = fall_after_give_up(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client, on_way);
+                    finish_gave_up(fall)
+                }
+                LipMay::Glide | LipMay::No => (LipGuard::Clear, false),
+            }
+        } else {
+            let (watch, may) = bot.lip_watch.after(guard, time);
+            bot.lip_watch = watch;
+            (if may { guard } else { LipGuard::Clear }, false)
+        }
     };
     // [S5] Along a thin top the walk is on its line: no keys swapped sideways, and no brake off the rest bar (a stop there slides
     // the body off, F2).
@@ -5742,11 +6007,27 @@ mod tests {
         let at_rim = on_the_slab(55.4, toward, 3.5);
         let by = |r: &super::super::path::Route| {
             fall_after_give_up(grid, &kin, &at_rim, 0.0, sprint, &[], HOLD, None, body::RECKONING_M, None, |end| {
-                r.ends_on_way(0, end, GAVE_UP_WAY_LEGS, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
+                r.ends_on_way(0, at_rim.feet, end, GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
             })
         };
         assert_eq!(by(&down), GaveUpFall::OnTheWay, "the route's way down");
         assert!(changed(by(&top)), "off the route's way");
+        // Short 0.25 m legs (8 legs = 2.0 m ahead): still within GAVE_UP_WAY_AHEAD_M (3.0 m), even beyond 3 legs.
+        let fine_down = route(&[
+            (55.0, 2.0, 33.0),
+            (55.25, 2.0, 33.0),
+            (55.50, 2.0, 33.0),
+            (55.75, 2.0, 33.0),
+            (56.0, 2.0, 33.0),
+            (56.25, 1.0, 33.0),
+            (56.6, 0.0, 33.0),
+            (57.0, 0.0, 33.0),
+        ]);
+        assert_eq!(by(&fine_down), GaveUpFall::OnTheWay, "fine legs within 3 m ahead");
+        // Long 10 m leg: checks 3 m ahead of feet, not past it.
+        let long = route(&[(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)]);
+        assert!(long.ends_on_way(0, Vec3::new(5.0, 0.0, 0.0), Vec3::new(7.5, 0.0, 0.0), GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, 1.0));
+        assert!(!long.ends_on_way(0, Vec3::new(1.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 0.0), GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, 1.0));
     }
 
     /// [#2081] A trap on one side, a drop on the other: a body at rest by a 2 m rim, facing it, walks the diagonal toward a known own
@@ -6025,18 +6306,77 @@ mod tests {
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         let trap = Vec3::new(52.8, 2.0, 33.0);
         bot.features.traps.field = Arc::new(crate::v026g::bots::trap_know::TrapField::round(vec![trap], &world.grid));
-        bot.unstick = Some((key::FORWARD, 10));
+        assert!(bot.arm_unstick(key::FORWARD, 10, me.feet, super::UnstickKind::Floor));
         let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_000).expect("a replay tick");
         assert_eq!(d.keys & key::FORWARD, 0, "the walk onto the trap is let go: {:#x}", d.keys);
         // Away from the trap the replay's keys stand.
-        bot.unstick = Some((key::BACK, 10));
+        assert!(bot.arm_unstick(key::BACK, 10, me.feet, super::UnstickKind::Floor));
         let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_050).expect("a replay tick");
         assert_ne!(d.keys & key::BACK, 0, "{:#x}", d.keys);
         // No trap: the replay as it was.
         bot.features.traps.field = Arc::default();
-        bot.unstick = Some((key::FORWARD, 10));
+        assert!(bot.arm_unstick(key::FORWARD, 10, me.feet, super::UnstickKind::Floor));
         let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_100).expect("a replay tick");
         assert_ne!(d.keys & key::FORWARD, 0, "{:#x}", d.keys);
+    }
+
+    #[test]
+    fn unstick_never_arms_zero_keys_exits_early_on_progress_and_respects_lip_guard() {
+        let world = slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let toward = -std::f32::consts::FRAC_PI_2; // facing +x, rim at x = 56
+        let start_me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(52.0, toward, 0.0) };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+
+        // Zero keys never arm unstick (and clear any stale replay).
+        assert!(!bot.arm_unstick(0, 15, start_me.feet, super::UnstickKind::Floor));
+        assert!(bot.unstick.is_none());
+        assert!(unstick_replay(&mut bot, &start_me, &tactics, &tuning, 1_000).is_none());
+
+        // Exits early once moved > UNSTICK_CLEAR_M (0.6 m) from start.
+        assert!(bot.arm_unstick(key::FORWARD, 15, start_me.feet, super::UnstickKind::Floor));
+        let moved_me = PlaceView { feet: Vec3::new(52.7, start_me.feet.y, start_me.feet.z), ..start_me.clone() };
+        assert!(unstick_replay(&mut bot, &moved_me, &tactics, &tuning, 1_050).is_none());
+        assert!(bot.unstick.is_none(), "early exit must clear unstick");
+
+        // Near the rim (x = 55.4 facing +x): Floor unstick walking off the rim is caught by lip_guard and cancelled.
+        let rim_me = on_the_slab(55.4, toward, 3.5);
+        assert!(bot.arm_unstick(key::FORWARD, 15, rim_me.feet, super::UnstickKind::Floor));
+        let d = unstick_replay(&mut bot, &rim_me, &tactics, &tuning, 1_100).expect("guarded tick");
+        assert_ne!(d.keys, key::FORWARD, "lip_guard must brake or swap off-rim unstick");
+        assert!(bot.unstick.is_none(), "lip_guard intervention must cancel remaining unstick ticks");
+
+        // Intentional LedgeDrop unstick skips lip_guard so trapped-ledge drops still execute.
+        assert!(bot.arm_unstick(key::FORWARD, 15, rim_me.feet, super::UnstickKind::LedgeDrop));
+        let d = unstick_replay(&mut bot, &rim_me, &tactics, &tuning, 1_150).expect("ledge-drop tick");
+        assert_eq!(d.keys, key::FORWARD);
+        assert!(bot.unstick.is_some());
+    }
+
+    #[test]
+    fn bot_new_life_resets_nav_and_lip_state() {
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let feet = Vec3::new(10.0, 0.0, 10.0);
+        bot.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
+        bot.lip_hold.swapped(key::LEFT, 1_000);
+        bot.jump_air = JumpAir::Carried { at: 1_000 };
+        bot.no_way = Some((feet, 5_000));
+        bot.no_way_to.push((feet, 5_000));
+        bot.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
+        bot.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
+        assert!(bot.arm_unstick(key::BACK, 10, feet, super::UnstickKind::Floor));
+
+        bot.new_life(0.5, None, Vec3::new(0.0, 0.0, 0.0));
+        assert_eq!(bot.lip_watch, LipWatch::default());
+        assert_eq!(bot.jump_air, JumpAir::default());
+        assert!(matches!(bot.held, Held::Free));
+        assert!(bot.no_way.is_none());
+        assert!(bot.no_way_to.is_empty());
+        assert_eq!(bot.queue_hold, apart::QueueHold::Free);
+        assert_eq!(bot.lane, apart::Lane::Centre);
+        assert!(bot.unstick.is_none());
     }
 
     /// [fix-lip] The guard leaves a carried route jump (the carry's keys are the client's, `JumpCarry::hold`); the same walk at the
@@ -6325,6 +6665,137 @@ mod tests {
         assert_eq!(Gates::exact_spot(&go(0.0)), Some(at));
         assert_eq!(Gates::exact_spot(&go(0.5)), None);
         assert_eq!(Gates::exact_spot(&Intent::stay()), None);
+    }
+
+    /// [NAV-4] Intents with `0 < within_m < feel.arrive_m` tighten `Motor::exact_end` to match `Arrival::of`
+    /// (floored at `TIGHT_ARRIVE_MIN_M`), eliminating age-0 `Walked::Arrived` churn while preserving exact-spot radii.
+    #[test]
+    fn tighter_within_m_syncs_exact_end_with_arrival_of() {
+        let at = Vec3::new(5.0, 0.0, 0.0);
+        let arrive_m = motor::ARRIVE_M;
+        let go = |within_m, exact_arrive_m| Intent { go: Go::To { at, within_m }, exact_arrive_m, ..Intent::stay() };
+        assert_eq!(exact_end_radius(&go(0.25, None), at, arrive_m), Some(0.25));
+        assert_eq!(exact_end_radius(&go(0.3, None), at, arrive_m), Some(0.3));
+        assert_eq!(exact_end_radius(&go(0.05, None), at, arrive_m), Some(TIGHT_ARRIVE_MIN_M));
+        assert_eq!(exact_end_radius(&go(0.0, Some(0.1)), at, arrive_m), Some(0.1));
+        assert_eq!(exact_end_radius(&go(0.0, None), at, arrive_m), Some(arrive_m));
+        assert_eq!(exact_end_radius(&go(0.8, None), at, arrive_m), None);
+        assert_eq!(exact_end_radius(&go(0.25, None), Vec3::new(9.0, 0.0, 0.0), arrive_m), None);
+
+        // Motor::walk agrees with Arrival::of when exact_end is set from exact_end_radius.
+        let p = |x: f32| path::Waypoint { at: Vec3::new(x, 0.0, 0.0), node: 0, jump: None, low: false };
+        let mut rng = crate::v026g::bots::rng::Rng::new(7);
+        let mut motor = motor::Motor::new(motor::Feel::default(), &mut rng);
+        motor.exact_end = exact_end_radius(&go(0.3, None), at, motor.feel.arrive_m);
+        let pose = |x: f32| motor::Pose { feet: Vec3::new(x, 0.0, 0.0), yaw: kin::yaw_of([1.0, 0.0]), ..Default::default() };
+        assert_eq!(motor.walk(&mut path::Route::new(vec![p(0.0), p(5.0)]), &pose(4.55), 5.0, |_| true).1, motor::Walked::OnTheWay);
+        assert_eq!(motor.walk(&mut path::Route::new(vec![p(0.0), p(5.0)]), &pose(4.75), 5.0, |_| true).1, motor::Walked::Arrived);
+    }
+
+    /// [NAV-4] When `from == to` (`there == true`) on a walkable floor while `feet.distance_xz(at) > within_m`,
+    /// `drive_tick_inner` micro-steps via `Motor::step_to` instead of setting `bot.no_way` and standing idle.
+    #[test]
+    fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
+        let world = slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        // Locate a slab floor node and pick two points inside the same cell > 0.25 m apart.
+        let cell = world.grid.locate(Vec3::new(52.125, 2.0, 33.125), 1.5).expect("slab floor");
+        let center = world.grid.position(cell);
+        let feet = Vec3::new(center.x - 0.11, center.y, center.z - 0.11);
+        let goal = Vec3::new(center.x + 0.11, center.y, center.z + 0.11);
+        assert_eq!(world.grid.locate(feet, 1.5), Some(cell));
+        assert_eq!(path::goal_floor(&world.grid, goal), Some(cell));
+        assert!(feet.distance_xz(goal) > 0.25, "dist={}", feet.distance_xz(goal));
+
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
+        let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
+        let view = MatchView {
+            clock: 1_000,
+            mode: super::view::Mode::Batteries,
+            time_left_s: 600.0,
+            total_s: 600.0,
+            points: [0, 0],
+            places: vec![me.clone()],
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            world_time: 1_000,
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: super::smoke::Clouds::default(),
+        };
+        let mut searching = Searching::default();
+        searching.new_poll(tuning.think.search_queue, 10_000, [1, 0]);
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        let decision = drive_tick_inner(&mut bot, &me, &view, &tactics, &tuning, 1_000, &mut searching, &mut press, &mut lanes);
+        assert_eq!(bot.no_way, None, "same-floor clear goal must not set bot.no_way");
+        assert_ne!(decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT), 0, "must micro-step toward goal: {:#x}", decision.keys);
+
+        // Off-grid goal (no floor under goal): must NOT micro-step.
+        let off_grid = Vec3::new(center.x + 10.0, center.y, center.z);
+        let off_intent = Intent { go: Go::To { at: off_grid, within_m: 0.20 }, ..Intent::stay() };
+        assert_eq!(can_there_step(&off_intent, off_grid, feet, motor::ARRIVE_M, &tactics, 1_000, None), None);
+    }
+
+    /// [NAV-7] A `Flown(Cap)` riser pinned at its face after `RISER_LIFT_WAIT_MS` (or non-sprinting with
+    /// `before <= 0.1 && along < 0.5`) emits `RiserStep::Refused` instead of returning `None` forever.
+    #[test]
+    fn a_riser_flown_cap_pinned_at_face_is_refused() {
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let toward = -std::f32::consts::FRAC_PI_2; // facing +x
+        let top = Vec3::new(52.6, 3.0, 33.0);
+        let take_off = Vec3::new(52.2, 2.0, 33.0);
+        let cap_press = path::RiserPress::Flown(path::Leap::Gap(path::GapPress {
+            lead: mapdata::PressLead::from_metres(0.5),
+            walk: path::WalkPress::Cap,
+            share: mapdata::Share::FULL,
+            aim: path::PressAim::STRAIGHT,
+            way: None,
+        }));
+        let way = |x: f32| path::Waypoint { at: Vec3::new(x, 2.0, 33.0), node: 0, jump: None, low: false };
+        let make_bot = || {
+            let mut bot = Bot::new(1, 0, 0, None, &tuning);
+            let route = path::Route::new(vec![way(50.0), way(56.0)])
+                .with_riser(path::RiserUp { top, take_off, press: cap_press });
+            bot.route = Some((route.clone(), route.end()));
+            bot
+        };
+        // Pinned right at the face (before = 0.0, along = 0.0) past RISER_LIFT_WAIT_MS: refused.
+        let pinned_me = PlaceView { feet: take_off, velocity: [0.0, 0.0], ..on_the_slab(take_off.x, toward, 0.0) };
+        let mut bot = make_bot();
+        let start = 1_000;
+        for time in (start..start + RISER_LIFT_WAIT_MS).step_by(50) {
+            let mut keys = key::FORWARD;
+            assert_eq!(riser_gait(&mut bot, &pinned_me, &mut keys, time, &tuning), None);
+            assert_ne!(keys & key::SPRINT, 0);
+        }
+        let mut keys = key::FORWARD;
+        match riser_gait(&mut bot, &pinned_me, &mut keys, start + RISER_LIFT_WAIT_MS, &tuning) {
+            Some(RiserStep::Refused { top: at, .. }) => assert_eq!(at, top),
+            other => panic!("expected RiserStep::Refused after lift wait, got {other:?}"),
+        }
+        assert_eq!(bot.riser_face, None);
+
+        // Non-sprinting (aim held) and pinned at face (before = 0.05, along = 0.0): refused immediately.
+        let mut bot = make_bot();
+        let near_face = PlaceView { feet: Vec3::new(take_off.x - 0.05, take_off.y, take_off.z), velocity: [0.0, 0.0], ..pinned_me };
+        let mut keys = key::FORWARD | key::AIM;
+        assert!(matches!(riser_gait(&mut bot, &near_face, &mut keys, start, &tuning), Some(RiserStep::Refused { top: at, .. }) if at == top));
+    }
+
+    /// [NAV-7] `goal_is_on_landing` matches goals on the refused landing/riser top and rejects far or vertically off goals.
+    #[test]
+    fn goal_on_landing_guard_matches_only_goals_on_that_landing() {
+        let landing = Vec3::new(10.0, 2.0, 10.0);
+        assert!(goal_is_on_landing(landing, Vec3::new(10.2, 2.1, 10.0)));
+        assert!(!goal_is_on_landing(landing, Vec3::new(15.0, 2.0, 10.0)));
+        assert!(!goal_is_on_landing(landing, Vec3::new(10.0, 5.0, 10.0)));
     }
 }
 

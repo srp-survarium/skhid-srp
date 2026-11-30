@@ -147,6 +147,9 @@ pub fn clear_first(
         && !intent.zone_ok
         && !matches!(kind, PlayKind::Heal | PlayKind::Retreat | PlayKind::Breach)
         && breach::role_in(&cx.team.breaches, cx.me.place).is_none();
+    let on_job_for = |who: Place| {
+        cx.team.threat.jobs.iter().any(|j| j.shooter == who && j.role_of(cx.me.place).is_some())
+    };
     let walking_in = |spot: Vec3| match intent.go {
         Go::To { at, .. } => at.distance_xz(spot) < cx.me.feet.distance_xz(spot),
         _ => false,
@@ -158,7 +161,13 @@ pub fn clear_first(
         held.is_some_and(|(h, _)| (h.battery, h.threat.who) == (battery, who))
             || cx.team.battery_holds.iter().any(|h| h.who == who && h.battery == battery && h.look != HoldLook::Cleared)
     };
-    let Some((held, (spot, _))) = held.filter(|(_, (spot, _))| gated && walking_in(*spot)) else {
+    let Some((held, (spot, _))) = held.filter(|(h, (spot, _))| {
+        if on_job_for(h.threat.who) {
+            log::debug!("clear first: {kind:?} skips wait for player {} (assigned to team threat job)", h.threat.who);
+            return false;
+        }
+        gated && walking_in(*spot)
+    }) else {
         match *memory {
             Some(c @ Clearing::Waiting { battery, who, .. }) => {
                 let end = if still(&c) { End::WalkedOff } else { end_of(cx, who) };
@@ -511,6 +520,37 @@ mod tests {
         s.enemy(1, 1, HIM, Some(Source::Heard));
         assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0), "a Flank on him runs: still waiting");
         assert!(matches!(memory, Some(Clearing::Waiting { wait: Wait::Job, .. })), "{memory:?}");
+    }
+
+    /// A bot assigned as the Flanker or Pinner of a team threat job on the man holding the battery must not be gated by
+    /// `clear_first` (otherwise it enters `Wait::Job` and waits for its own job to end). A bot holding a job on a
+    /// *different* shooter still waits.
+    #[test]
+    fn a_threat_job_holder_is_not_gated_by_its_own_job() {
+        let walk_in = walk_to(BATTERY);
+        let mut s = scene(&[]);
+        let now = s.view.clock;
+        // Bot 0 is the Flanker on shooter 1: not gated.
+        let as_flanker = crate::v026g::bots::threat::Job::for_test(4, 1, now, Some(Holder { place: 0, since: now }), None);
+        s.team.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![as_flanker], ..Default::default() });
+        let mut memory = None;
+        let (out, hold) = run(&s, PlayKind::Flank, &mut memory, walk_in);
+        assert_eq!(out, walk_in, "Flanker on shooter 1 walks on");
+        assert_eq!(memory, None);
+        assert!(hold.is_some(), "still reports the battery hold to the team");
+        // Bot 0 is the Pinner on shooter 1: not gated.
+        let as_pinner = crate::v026g::bots::threat::Job::for_test(4, 1, now, None, Some(Holder { place: 0, since: now }));
+        s.team.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![as_pinner], ..Default::default() });
+        let mut memory = None;
+        let (out, _) = run(&s, PlayKind::Crossfire, &mut memory, walk_in);
+        assert_eq!(out, walk_in, "Pinner on shooter 1 walks on");
+        assert_eq!(memory, None);
+        // Bot 0 is the Flanker on a *different* shooter (place 5): still gated on shooter 1.
+        let other_job = crate::v026g::bots::threat::Job::for_test(9, 5, now, Some(Holder { place: 0, since: now }), None);
+        s.team.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture { jobs: vec![other_job], ..Default::default() });
+        let mut memory = None;
+        let (out, _) = run(&s, PlayKind::Flank, &mut memory, walk_in);
+        assert!(waits_on_him(&out), "job on another shooter does not exempt from shooter 1");
     }
 
     /// A release outlives a lapse of the bot's own sense of him while the team holds him at that battery: no new wait.

@@ -2209,6 +2209,9 @@ pub enum Strand {
     Missed { until: u32 },
 }
 
+/// Cached diagnostics from [`Strand::of_with_why`] so the `carrier home:` log line does not repeat `gate_walk` or `carrier_forecast`.
+type StrandWhy = (Result<u32, crate::v026g::bots::tactics::NoGate>, Option<crate::v026g::bots::carrier_home::Forecast>);
+
 impl Strand {
     /// The wait of a carrier at `now` standing at a way home every search fails: what it waits as next, or `None` to let go. A gate whose time and grace are
     /// past with the searches still failing is missed, and the bound of a no-way runs from then.
@@ -2221,27 +2224,31 @@ impl Strand {
     }
 
     /// The wait of a carrier that finds every search for the way home failed at `cx.now`: a gate when only zones that switch shut it and the schedule opens
-    /// them within `home_gate_max_ms` ([`Tactics::gate_opens`], one search), else the bound.
-    fn of(cx: &Ctx, home: Vec3, wait_ms: u32) -> Self {
-        cx.tuning
-            .unstick
-            .home_gate_max_ms
-            .and_then(|max| {
-                // [bot traps] The carrier's own forecast from where it stands (its reach, the schedule as it gets to each floor):
-                // a zone on its way that the schedule opens within the wait is its gate.
-                // A carrier standing at the zone itself holds wherever the drive walks it off the zone's floors (the forecast's
-                // dry floor before the shut one is the take's rule, not the carrier's).
-                use crate::v026g::bots::carrier_home::Forecast;
-                let own = cx.tactics.carrier_forecast(cx.me.feet, home, cx.now, cx.bot.side, cx.tuning.kin.walk[0], max, true);
-                if let Some(Forecast::Hold { opens, .. } | Forecast::Refuse { opens: Some(opens), .. }) = own
-                    && opens.saturating_sub(cx.now) <= max
-                {
-                    return Some(Self::Gate { opens });
-                }
-                let opens = cx.tactics.gate_opens(cx.me.feet, home, cx.now, cx.bot.side)?;
-                (opens.saturating_sub(cx.now) <= max).then_some(Self::Gate { opens })
-            })
-            .unwrap_or(Self::NoWay { until: cx.now.saturating_add(wait_ms) })
+    /// them within `home_gate_max_ms` ([`Tactics::gate_walk`], one search), else the bound. Returns the cached `(gate_walk, carrier_forecast)` results
+    /// whenever `home_gate_max_ms` was enabled and no gate was found, avoiding duplicate whole-grid searches when formatting the log line.
+    fn of_with_why(cx: &Ctx, home: Vec3, wait_ms: u32) -> (Self, Option<StrandWhy>) {
+        use crate::v026g::bots::carrier_home::Forecast;
+        let Some(max) = cx.tuning.unstick.home_gate_max_ms else {
+            return (Self::NoWay { until: cx.now.saturating_add(wait_ms) }, None);
+        };
+        // [bot traps] The carrier's own forecast from where it stands (its reach, the schedule as it gets to each floor):
+        // a zone on its way that the schedule opens within the wait is its gate.
+        // A carrier standing at the zone itself holds wherever the drive walks it off the zone's floors (the forecast's
+        // dry floor before the shut one is the take's rule, not the carrier's).
+        let own = cx.tactics.carrier_forecast(cx.me.feet, home, cx.now, cx.bot.side, cx.tuning.kin.walk[0], max, true);
+        if let Some(Forecast::Hold { opens, .. } | Forecast::Refuse { opens: Some(opens), .. }) = own
+            && opens.saturating_sub(cx.now) <= max
+        {
+            return (Self::Gate { opens }, None);
+        }
+        let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side);
+        if let Ok(opens) = walk
+            && opens > cx.now
+            && opens.saturating_sub(cx.now) <= max
+        {
+            return (Self::Gate { opens }, None);
+        }
+        (Self::NoWay { until: cx.now.saturating_add(wait_ms) }, Some((walk, own)))
     }
 }
 
@@ -2646,7 +2653,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             if let Some(wait_ms) = cx.tuning.unstick.home_no_way_ms
                 && no_way_home(cx, home)
             {
-                let strand = Strand::of(cx, home, wait_ms);
+                let (strand, cached_why) = Strand::of_with_why(cx, home, wait_ms);
                 #[cfg(test)]
                 {
                     use crate::v026g::bots::hazards::damage_zone_fixes::Ev;
@@ -2663,8 +2670,19 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                         format!("holds for the schedule: a zone shuts its way home, open in {:.1} s", f64::from(opens - cx.now) / 1_000.0),
                     ),
                     _ => {
+                        let (walk, own_forecast) = match cached_why {
+                            Some(cached) => cached,
+                            None => {
+                                let walk = cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side);
+                                let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
+                                let own = cx
+                                    .tactics
+                                    .carrier_forecast(cx.me.feet, home, cx.now, cx.bot.side, cx.tuning.kin.walk[0], max_hold_ms, true);
+                                (walk, own)
+                            }
+                        };
                         // Why no gate: the first floor of the way the schedule does not open, and the soonest switch known there.
-                        let why = match cx.tactics.gate_walk(cx.me.feet, home, cx.now, cx.bot.side) {
+                        let why = match walk {
                             Err(crate::v026g::bots::tactics::NoGate::At { at, why, next_switch: next }) => format!(
                                 " ({why} at {}{})",
                                 crate::v026g::bots::nav_log::at(at),
@@ -2675,11 +2693,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                             Ok(_) => " (no floor of the way shut now)".to_owned(),
                         };
                         // And the carrier's own way from where it stands (its reach, the floors open all match, the schedule).
-                        let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
-                        let own = cx
-                            .tactics
-                            .carrier_forecast(cx.me.feet, home, cx.now, cx.bot.side, cx.tuning.kin.walk[0], max_hold_ms, true)
-                            .map_or("no floor under it".to_owned(), |f| f.words(cx.now));
+                        let own = own_forecast.map_or("no floor under it".to_owned(), |f| f.words(cx.now));
                         let why = format!("{why}; the carrier's forecast from here: {own}");
                         (
                             ("bound", cx.now / 10_000),

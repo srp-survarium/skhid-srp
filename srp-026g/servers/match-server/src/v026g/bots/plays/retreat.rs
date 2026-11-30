@@ -76,8 +76,15 @@ pub fn under_fire(cx: &Ctx) -> bool {
             .any(|t| matches!(t.source, Source::Seen | Source::Heard) && t.time + within >= cx.now)
 }
 
+/// Health threshold at which an in-progress Retreat exits early if the bot
+/// still has medkits left (e.g. healed in cover while falling back).
+const HEALED_EXIT_HEALTH: f32 = 0.75;
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Retreat, _, _)));
+    if running && cx.health() >= HEALED_EXIT_HEALTH && super::heal::medkits_left(cx) > 0 {
+        return;
+    }
     if !running
         && (cx.health() >= num(cx, "below")
             || (super::heal::medkits_left(cx) > 0 && !under_fire(cx)))
@@ -256,6 +263,15 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
         && cx.now > started + (num(cx, "give_up_s") * 1000.0) as u32
     {
         return Step::Failed("took too long");
+    }
+    if cx.health() >= HEALED_EXIT_HEALTH && super::heal::medkits_left(cx) > 0 {
+        log::debug!(
+            "retreat: bot {} exits early after healing (health={:.2}, medkits_left={})",
+            cx.me.place,
+            cx.health(),
+            super::heal::medkits_left(cx),
+        );
+        return Step::Done("healed before resupply");
     }
     let carrying = cx.me.carrying.is_some();
     let going = |at: Vec3| {
@@ -562,5 +578,31 @@ mod tests {
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         s.medkits_used = 2;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
+    }
+
+    #[test]
+    fn exits_retreat_early_when_healed_with_medkits_left_but_not_when_empty() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        with_zones(&mut s);
+        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
+        s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
+        let mut rng = Rng::new(7);
+        let mut state = start(TargetRef::None, &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Going { .. } | State::Via { .. }));
+        // Still hurt: keeps retreating.
+        assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
+        // Healed to >= 0.75 with a medkit still left: exits Retreat immediately.
+        s.view.places[0].health = 0.80;
+        s.medkits_used = 1;
+        assert_eq!(
+            step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
+            Step::Done("healed before resupply")
+        );
+        // Healed to >= 0.75 but with 0 medkits left: keeps retreating to resupply.
+        s.medkits_used = 2;
+        assert!(matches!(
+            step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
+            Step::Continue(_)
+        ));
     }
 }

@@ -149,6 +149,41 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     };
     let target = TargetRef::Place(top);
     let running = matches!(cx.bot.current, Some((PlayKind::PairUp, t, _)) if t == target);
+    if !running {
+        // Never interrupt an active survival, team-job, or combat play to jog to a teammate.
+        if let Some((cur, _, _)) = cx.bot.current
+            && matches!(
+                cur,
+                PlayKind::Retreat
+                    | PlayKind::Heal
+                    | PlayKind::Breach
+                    | PlayKind::Flank
+                    | PlayKind::Trade
+                    | PlayKind::Crossfire
+                    | PlayKind::Cut
+                    | PlayKind::HoldExit
+            )
+        {
+            log::debug!(
+                "PairUp skipped for bot {} at {} ms: active {:?} not interrupted",
+                cx.me.place,
+                cx.now,
+                cur
+            );
+            return;
+        }
+        // Never break off a live duel with another seen enemy to pair up against the top player.
+        if cx.memory.tracks().iter().any(|t| {
+            t.who != top && t.source == super::super::know::Source::Seen && cx.now <= t.time + SEEN_NOW_MS
+        }) {
+            log::debug!(
+                "PairUp skipped for bot {} at {} ms: currently seeing another live enemy",
+                cx.me.place,
+                cx.now
+            );
+            return;
+        }
+    }
     let Some(at) = cx.known_place(top) else {
         return;
     };
@@ -277,6 +312,16 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                             .looking(Look::At(him)),
                     );
                 }
+                // [F3] No covered spot near this teammate: do not walk onto his exposed feet.
+                log::debug!(
+                    "PairUp bot {} at {} ms: no covered join spot near teammate at ({:.1}, {:.1}, {:.1}); ending pair",
+                    cx.me.place,
+                    cx.now,
+                    mate.x,
+                    mate.y,
+                    mate.z
+                );
+                return Step::Done("no hidden join spot by teammate");
             }
             if cx.me.feet.distance_xz(mate) <= pair {
                 return Step::Continue(Intent::stay().looking(Look::At(him)));
@@ -381,7 +426,9 @@ mod tests {
 
     #[test]
     fn it_joins_the_nearer_teammate_and_waits_when_there_is_none() {
+        // With pair_up_hidden off, joins the nearer teammate directly even on an open field.
         let mut s = top();
+        s.tuning.threat.pair_up_hidden = false;
         let steps = s.run(0, PlayKind::PairUp, TargetRef::Place(1), 20, 300, 3.5);
         let mate = Vec3::new(32.0, 0.0, 33.0);
         assert!(s.view.places[0].feet.distance_xz(mate) <= 8.0, "{steps:?}");
@@ -389,8 +436,17 @@ mod tests {
             matches!(steps.last(), Some(Step::Continue(i)) if i.go == Go::Stay && i.look == Look::At(Vec3::new(50.0, 0.0, 32.0))),
             "{steps:?}"
         );
-        // Beside him a step nearer the top player than he is: kept.
+        // With pair_up_hidden on and no covered spot on an open field: refuses walking onto exposed mate.feet.
         let mut s = top();
+        s.tuning.threat.pair_up_hidden = true;
+        let mut rng = Rng::new(1);
+        let mut state = start(TargetRef::Place(1), &s.cx(0), &mut rng);
+        assert_eq!(state, State::Pair { mate: 2, join: None });
+        let st = step(&mut state, TargetRef::Place(1), &s.cx(0), &mut rng);
+        assert_eq!(st, Step::Done("no hidden join spot by teammate"));
+        // Beside him a step nearer the top player than he is (pair_up_hidden off): kept.
+        let mut s = top();
+        s.tuning.threat.pair_up_hidden = false;
         let mut rng = Rng::new(1);
         let mut state = start(TargetRef::Place(1), &s.cx(0), &mut rng);
         assert_eq!(state, State::Pair { mate: 2, join: None });
@@ -413,5 +469,17 @@ mod tests {
             "{steps:?}"
         );
         assert_eq!(steps.last(), Some(&Step::Done("no one came")));
+    }
+
+    #[test]
+    fn pair_up_does_not_interrupt_active_fight_or_retreat() {
+        let mut s = top();
+        s.current = Some((PlayKind::Retreat, TargetRef::None, 0));
+        assert!(pair_ups(&s, 0).is_empty(), "Retreat must not be preempted by PairUp");
+        s.current = Some((PlayKind::Cut, TargetRef::Place(3), 0));
+        assert!(pair_ups(&s, 0).is_empty(), "Cut must not be preempted by PairUp");
+        let mut s = top();
+        s.enemy(4, 1, Vec3::new(25.0, 0.0, 35.0), Some(Source::Seen));
+        assert!(pair_ups(&s, 0).is_empty(), "live duel with another seen enemy must not be interrupted by PairUp");
     }
 }
