@@ -2588,3 +2588,7 @@ va	status	ref_021d	name
 0x002cfc00	reviewed		survarium::create_requests_for_animations
 0x00337660	reviewed		survarium::player_logic_stand_jump_state::get_jump_animation_index
 0x00336ac0	reviewed		survarium::weapon_user_animations_container::get_jump_animation_pair
+0x002fab70	reviewed	0x001e0752	survarium::weapon_user_animations_selector::weapon_user_animations_selector
+0x002fb980	reviewed	0x001e0b0b	survarium::weapon_user_animations_selector::tick
+0x002f0980	reviewed		survarium::player_movement_speeds::ratio [descriptive]
+0x002f0b00	reviewed		survarium::player_movement_speeds::load [descriptive]

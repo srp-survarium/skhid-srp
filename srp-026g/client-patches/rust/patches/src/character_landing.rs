@@ -107,3 +107,52 @@ mod tests {
         }
     }
 }
+
+/// Retail's landing substate exposes separate transition predicates at
+/// 0x20041af90 and 0x20041afb0. Only its forward run landing has index 62.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum JumpExit {
+    Ordinary,
+    Stop,
+    Run { forward: bool },
+    Sprint,
+}
+
+impl JumpExit {
+    pub fn after(movement: SprintLanding, forward: bool) -> Self {
+        match movement {
+            SprintLanding::Native => Self::Ordinary,
+            SprintLanding::Stop => Self::Stop,
+            SprintLanding::Run => Self::Run { forward },
+            SprintLanding::Sprint => Self::Sprint,
+        }
+    }
+}
+
+pub fn on_graph(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::landing_graph::install(ctx);
+    Flow::Continue
+}
+
+pub fn on_edges(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::landing_graph::route(ctx);
+    Flow::Continue
+}
+
+pub fn on_sprint_ready(ctx: &mut Context<'_>) -> Flow<crate::vostok::CharacterLandingOnSprintReadyExit> {
+    if crate::vostok::landing_graph::sprint_ready(ctx) {
+        Flow::Exit(crate::vostok::CharacterLandingOnSprintReadyExit::Ready)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_run_blend(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::landing_graph::run_blend(ctx);
+    Flow::Continue
+}
+
+pub fn on_sprint_blend(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::landing_graph::sprint_blend(ctx);
+    Flow::Continue
+}

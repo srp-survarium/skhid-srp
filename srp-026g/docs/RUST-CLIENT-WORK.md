@@ -3,9 +3,12 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
-## 2026-11-30 — character animation and sprint landing
+## 2026-11-30 — directional movement and sprint landing
 
-PR #2967 adds Rust selection at the native sprint landing's activation, main
+PR #2967 reads the five retail movement grids and applies the directional
+ratios before native equipment modifiers. The selector owns run-after-jump
+and sprint-after-jump states. The linked constructor check exercises both.
+The change also adds Rust selection at the native sprint landing's activation, main
 and look retrieval, and restore. The cooked weapon family owns all paired
 resources. The typed world parser reads the landing choice. The linked
 four-site check and both Rust landing tests passed. The shared clip port was

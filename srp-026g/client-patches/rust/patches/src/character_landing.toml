@@ -16,3 +16,23 @@ handler = "on_look"
 [[hook]]
 site = "landing.restore"
 handler = "on_restore"
+
+[[hook]]
+site = "landing.graph"
+handler = "on_graph"
+
+[[hook]]
+site = "landing.edges"
+handler = "on_edges"
+
+[[hook]]
+site = "landing.sprint_ready"
+handler = "on_sprint_ready"
+
+[[hook]]
+site = "landing.run_blend"
+handler = "on_run_blend"
+
+[[hook]]
+site = "landing.sprint_blend"
+handler = "on_sprint_blend"

@@ -16,6 +16,10 @@ class CharacterAnimationTests(unittest.TestCase):
                     self.assertEqual(clips[start:start + 6],
                                      list(range(direction * 9, direction * 9 + 6)))
 
+    def test_only_locomotion_roles_are_replaced(self):
+        self.assertEqual([i for i in range(12) if pack.movement_slot("stand_hud", i)],
+                         [0, 2, 3, 6, 7, 8, 9])
+
     def test_sprint_direction_order_and_two_foot_takeoffs(self):
         donor = list(range(78))
         for start, extra in ((36, 60), (44, 72), (52, 66)):

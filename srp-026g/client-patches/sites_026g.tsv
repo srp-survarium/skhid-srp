@@ -609,3 +609,9 @@ landing.begin	0x34417A	lohook	-	6	-	landing=EDI:survarium::jump_logic_state_land
 landing.main	0x3439EB	lohook	-	6	-	landing=EBX:survarium::jump_logic_state_landing	sprint landing main expression after get_jump_animation_index; EAX the native index before get_jump_animation_pair
 landing.look	0x343FEE	lohook	-	6	-	landing=EBX:survarium::jump_logic_state_landing	sprint landing look expression after get_jump_animation_index; EAX the native look index
 landing.restore	0x3442A9	lohook	-	6	-	landing=EBX:survarium::jump_logic_state_landing	landing deserialize, after the saved bytes and native index, before reacquiring the pair for the interval callback
+landing.graph	0x2FB88C	lohook	-	5	-	selector=EDI:survarium::weapon_user_animations_selector	all seven native states and their transitions have been registered; EDI is the selector
+landing.edges	0x2FB980	lohook	-	5	-	selector=EDI:survarium::weapon_user_animations_selector	before this selector ticks its embedded FSM
+landing.sprint_ready	0x336A90	lohook	-	9	ready@0x336AB7	state=ECX:survarium::posture_state	post-jump sprint can always leave on the next tick, native true return at 0x336AB7
+landing.run_blend	0x3360A9	lohook	-	8	-	state=EBP:survarium::posture_state params=EDI:survarium::landing_blend_inputs	run base parameters before animation_lexeme constructs the main base
+landing.sprint_blend	0x336737	lohook	-	8	-	state=EBP:survarium::posture_state params=EDI:survarium::landing_blend_inputs	sprint base parameters before animation_lexeme constructs the main base
+controller.speeds	0x2F0B00	lohook	-	5	-	config=EAX:vostok::engine_cfg	player_movement_speeds::load on the movement_speed node of gameplay/players/default.player (caller 0x2D6629)

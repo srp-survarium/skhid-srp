@@ -12,6 +12,8 @@ documents when a gate passes or a decision changes. Do not infer completion from
 code existing: distinguish implemented, host-tested, native-tested, played and
 released. No release is authorized by this plan.
 
+The intentional 0.69d directional movement and landing port in PR #2967 has its own [plan and match evidence](notes/character-animation-port.md).
+
 ## Decisions and evidence
 
 - Preserve current wire formats, deterministic gameplay and replay behavior

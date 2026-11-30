@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 import sys
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI
+from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI
 
 import check_hide_ui_026g as native
 import patch_026g as patch
@@ -15,10 +15,79 @@ STACK = native.STACK + 0x8000
 BEGIN, MAIN, LOOK, RESTORE = 0x34417A, 0x3439EB, 0x343FEE, 0x3442A9
 
 
+def check_graph(data):
+    run = native.Run(data)
+    # A bump allocator stands in for the engine heap. The whole selector
+    # constructor builds and copies its real Boost predicates and state lists.
+    bump = native.HUD_HOLDER
+    heap = native.HUD
+    run.word(bump, heap)
+    run.word(0x1f1d9c4, native.BINDER)
+    run.word(0x1f1da44, native.BINDER)
+    # add eax,15; and eax,-16; xadd [bump],eax; ret 4
+    run.emu.mem_write(0xe4f90, b'\x83\xc0\x0f\x83\xe0\xf0\x0f\xc1\x05' + struct.pack('<I', bump) + b'\xc2\x04\x00')
+    run.emu.mem_write(0x420789, b'\x89\xc8\xc3')  # allocation source description
+
+    def execute(site, stops, registers):
+        run.word(STACK, native.SENTINEL)
+        run.run(site, stops, STACK, registers)
+        assert run.stopped in stops, (hex(site), run.stopped)
+
+    execute(0x2fab70, (native.SENTINEL,), {UC_X86_REG_EDI: SELECTOR, UC_X86_REG_EAX: 1})
+    states = []
+    state = run.read(SELECTOR + 0x10)
+    while state and len(states) < 10:
+        states.append(state)
+        state = run.read(state + 4)
+    assert len(states) == run.read(SELECTOR + 8) == 9
+    assert run.read(SELECTOR + 0x14) == states[8]
+
+    def edges(state):
+        result = []
+        edge = run.read(state + 0x10)
+        while edge and len(result) < 10:
+            result.append(edge)
+            edge = run.read(edge + 0x24)
+        return result
+
+    for after in states[7:]:
+        outgoing = edges(after)
+        assert [states.index(run.read(e + 0x20)) for e in outgoing] == [1, 6, 4, 5, 2, 3, 0]
+        assert not set(outgoing).intersection(edges(states[1]) + edges(states[2]))
+    assert set(edges(states[7])).isdisjoint(edges(states[8]))
+
+    jump = states[3]
+    run.word(SELECTOR + 0x18, jump)
+    run.word(jump + 0x128, jump + 0xe8)
+    outgoing = edges(jump)
+    for motion in (0xff, 0, 1, 2):
+        for direction in (2, 3, 4):
+            run.word(jump + 0x190, direction)
+            run.emu.mem_write(jump + 0x10c, bytes([motion]))
+            execute(0x2fb980, (0x2fb985,), {UC_X86_REG_EDI: SELECTOR})
+            targets = [states.index(run.read(e + 0x20)) for e in outgoing]
+            assert targets == [6, 4, 5, {0xff: 2, 0: 1, 1: 1, 2: 8}[motion],
+                               7 if (motion, direction) == (1, 2) else 1, 0]
+    execute(0x336a90, (0x336ab7,), {UC_X86_REG_ECX: states[8]})
+    for idx, site in ((1, 0x3360a9), (2, 0x336737), (7, 0x3360a9), (8, 0x336737)):
+        params = native.LOBBY
+        for field in (0x20, 0x24, 0x28):
+            run.word(params + field, 0x1234)
+        run.word(params + 0x3c, 1)
+        execute(site, (site + 8,), {UC_X86_REG_EBP: states[idx], UC_X86_REG_EDI: params})
+        assert run.read(params + 0x3c) == int(idx < 7)
+        assert run.read(params + 0x28) == 0x1234
+        for field in (0x20, 0x24):
+            assert run.read(params + field) == (states[8] + 0x70 if idx == 8 else 0x1234)
+    assert run.read(states[8] + 0x70) == 0xa17130
+    print('native selector constructor, nine state ordinals, independent edges, routing and post-jump blends passed')
+
+
 def main():
     original = Path(sys.argv[1]).read_bytes()
     data, _ = patch.build(original, 'section', Path(patch.default_bin('section')).read_bytes(),
                           None, Path(patch.late_join_bin()).read_bytes())
+    check_graph(data)
     run = native.Run(data)
     for address, value in ((LANDING + 0x18, OUTER), (OUTER + 0x18, SELECTOR),
                            (OUTER + 0x1c, PLAYER), (SELECTOR + 0x40, CONTAINER),

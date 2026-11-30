@@ -97,13 +97,14 @@ def config_bytes(tree, at):
 
     def put(key, value, slot):
         crc = zlib.crc32(key.encode()) if key else 0
-        if isinstance(value, dict):
-            children = sorted(value.items(), key=lambda kv: zlib.crc32(kv[0].encode()))
+        if isinstance(value, (dict, list)):
+            indexed = isinstance(value, list)
+            children = [("", v) for v in value] if indexed else sorted(value.items(), key=lambda kv: zlib.crc32(kv[0].encode()))
             first = len(values)
             values.extend([None] * len(children))
             for i, (k, v) in enumerate(children):
                 put(k, v, first + i)
-            values[slot] = ("table", first, key, crc, 3, len(children))
+            values[slot] = ("table", first, key, crc, 4 if indexed else 3, len(children))
         elif isinstance(value, float):
             values[slot] = ("raw", struct.unpack("<I", struct.pack("<f", value))[0], key, crc, 2, 0)
         else:

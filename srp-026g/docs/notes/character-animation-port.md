@@ -1,59 +1,42 @@
-# 0.69d character animations in 0.26g
+# 0.69d character movement in 0.26g
 
 ## Plan and acceptance
 
-1. Trace the controlled player's and other players' animation selection in both executables. Match the stance, direction and action slots to both views and identify differences in the state machines.
-2. Convert the effective retail clips and their event descriptors, verify the ordered bone names, and compose the selectors over the 0.26g game data.
-3. Exercise local and remote movement in a recorded 0.26g match. Check standing, directional movement, sprinting, crouching, aiming, airborne transitions, hit reactions and death. Compare the selector state and the poses on both clients. Follow any missing callback or incorrect pose back through the asset, registration and playback.
-4. Resolve differences in event timing, view selection and landing transitions. Rebuild and repeat the affected match scenarios, including restore and respawn, before marking the port ready.
+1. Trace player input through stance, direction, animation root motion and the collision capsule in both games.
+2. Port the paired first-person and world movement clips and the directional speed data from the retail player resource.
+3. Implement touchdown selection and post-jump transitions. Exercise the native selector, save/load and speed lookup with the linked executable.
+4. Play the movement scenarios in two 0.26g clients and compare the recorded controller positions, postures and landing choices.
 
-## Data and selector layout
+## Movement on the map
 
-The reference retail executable has SHA-256
-`1e1ae04dc981fc4f5734c56559fb0f2e0e74c787bcc53ebbfdc233f440d65448`.
-Its weapon-user selector constructor at 0x20037d7e0 installs standing idle, run,
-sprint, two post-jump states, three jump state instances, crouched idle and walk,
-death and script. The 0.26g constructor at 0x2fab70 installs seven states.
-The rifle, pistol and victory-item selectors have a separate array for the
-controlled player's HUD and the world model. In 0.69 the rifle HUD uses
-`base/player/1st_view` while the observer uses `base/player/3rd_view`.
-The effective selector definitions are in retail volume 46.
+Retail executable SHA-256 is `1e1ae04dc981fc4f5734c56559fb0f2e0e74c787bcc53ebbfdc233f440d65448`.
+Its `gameplay/players/default.player` SHA-256 is `a135e799ad63b77e47c762cca3e446a329a9f3f2b2f442ae7945f1e6da644903`.
+Retail 0x2003341b0 loads five nine-cell grids and divides desired and minimum
+by the authored speed. The direction lookup at 0x200333f50 feeds 0x20030bc10.
+The 0.26g lookup at 0x2f0980 shares forward and diagonal speeds. The new
+controller reads the retail grids in the player-config cook and applies the
+selected ratios at 0x2dbb93, before 0.26g equipment modifiers. The stock
+player resource still uses the native ratios.
 
-| Selector | 0.26g layout | 0.69d layout |
-|---|---|---|
-| Standing, crouched and aimed movement | 9 directions × 6 roles | 9 × 9, with injector, bandage and antidote look overlays after the shared roles |
-| Sprint | 3 directions × 2 roles | Same order |
-| Jump | 9 short jumps × 4 entries, then 3 sprint directions × 2 feet × 4 entries | Same first 60 entries, then 18 for transitions out of the landing |
-| Hits | Head, back, left/right arm, left/right chest, left/right leg | Head, front/back chest, left/right chest, left/right leg |
-| Death | Weapon-family list filtered by the existing death-camera edit | Rifle and pistol share a four-pose list, carried objects have their own pose |
+| Retail desired speed before equipment | Forward | Forward diagonal | Sideways | Back |
+|---|---:|---:|---:|---:|
+| Walk | 4.23 | 3.38 | 2.54 | 2.09 |
+| Crouch | 2.99 | 2.39 | 1.79 | 1.30 |
+| Sprint | 5.96 | 4.82 | — | — |
 
-The initial pack connects the 0.26g slots to their donor roles. An arm hit
-uses the donor chest reaction on that side. The namespaced clips keep the
-stock names available to other references. The pack builder reads the donor
-volumes in mount order, verifies bone order against a stock player clip, expands
-the event descriptors from 12 to 16 bytes and adjusts the relative offsets.
-The target parser reads the entire result. It also checks the durations of view
-pairs. The damage skeleton is evaluated from the animation tree, so this
-content participates in simulation and replay compatibility.
+Both builds specify capsule width 0.76, standing height 1.8 and crouched
+height 1.1. Their stance helpers preserve the feet position when resizing
+(0.26g 0x7f1a0, retail 0x2005f6fb0). Skhid's existing controller step
+continues to process the input event substeps used by the 0.26g match clock.
 
-## First local match
+## First-person and world movement
 
-Two revision-77 test executables mounted the patch produced by `tools/test-patch`
-(SHA-256 `af8291a64d30e5f10fa975c1903114817a917768e54facbf6cb2b64a22b916db`).
-The server reported both players synchronized in match `79a21c8c` on Military
-Warehouses. Both clients received forward, backward and lateral movement, sprint,
-jump, crouch, aim and fire inputs. The first-person rifle and hands rendered and
-the ammunition counter decreased. The server kept checked worlds from both
-participants. The recording is
-`private/world-corpus/local/character-animation-test/rec026g_20261130-022509_79a21c8c.srprec`.
-
-The complete first match had 188 uploads and all 188 passed the server's world
-reader. At 215000 ms the observer's world put the other player in StandSprint.
-At 570200 ms it had CrouchWalk, at 595250 ms an on-site jump in ShortStart,
-and at 800350 ms a dead selector with pose 1. The remote character was visible
-while aiming and firing. The room's following match contributed another 57
-valid uploads. Player 0 had respawned by 805350 ms. At 815350 ms the
-observer also reported player 0 alive and standing.
+Pack version 3 composes the rifle, pistol and carried-item selectors over the
+mounted resources. It assigns 1,236 selector entries to 380 retail clips.
+The converter checks all 70 ordered bone names, expands event descriptors
+from 12 to 16 bytes, relocates their tracks and checks paired durations.
+Moving base, directional look, crouch, aimed movement, sprint and jump use
+the paired HUD and world clips. The moving-fire base carries its gait cycle.
 
 ## Sprint landing
 
@@ -64,7 +47,7 @@ index for the look. The three six-entry blocks are forward, left, right.
 Initialize (0x20041ad80) saves the choice, and 0x20041a330 builds the main
 expression with that saved index.
 
-Pack version 2 uses the existing 60 registered jump pairs. The two takeoffs
+The movement pack uses the existing 60 registered jump pairs. The two takeoffs
 in each eight-entry sprint block keep their original positions. All landing
 and takeoff looks in that direction must name the same donor clip in the
 respective view. The converter checks that before assigning the stop, run
@@ -80,11 +63,9 @@ reader decodes that byte specifically for sprint landings. Ordinary native
 selectors keep ff. Both pose and look retrieval and the restored callback
 pair use the saved choice. The linked Unicorn check exercises the four hook
 sites, both feet, all three directions, sprint permission and the native
-selector fallback. The two new Rust tests passed with the other 702 i686
-tests. The full crate Clippy run stopped on the existing modulo expression
-in hold_keys.rs at line 96.
+selector fallback.
 
-The second build's local resource patch has SHA-256
+The earlier landing-only test build's local resource patch has SHA-256
 `4d416accfca2eb98bfce92122efecf752113cdc04f7dafb930064d5d811290d6`.
 The regular server recorded 113 valid uploads in match `2fb48d3e`.
 To sample the seven-frame landings, a diagnostic server requested uploads
@@ -107,12 +88,47 @@ the first sprint landing the finished flag was clear at 36550 ms and set by
 36850 ms. The branch server's world reader checked all 1,286 uploads from the
 finished diagnostic match and all 1,644 uploads across the four test recordings.
 
-## Remaining movement differences
+## Moving out of a sprint landing
 
-The target jump has death and crouch exits followed by ordinary sprint, run
-and idle transitions. Retail adds a sprint-after-jump and a run-after-jump
-between these states. Retail 0x200406830 uses instant time and weight
-interpolators on its outgoing sprint base, while its ordinary sprint at
-0x200404c40 uses Gaussian interpolation. The 0.26g sprint at 0x3365d0
-uses a linear interpolator. The rifle, pistol and carrier data also have
-medical look overlays that the stock 0.26g quick-use path does not select.
+The 0.26g selector constructor at 0x2fab70 registers seven native postures.
+The extension appends run-after-jump and sprint-after-jump as ordinals 7 and 8.
+The states own separate transition lists with native predicates. The saved
+landing, current input and forward takeoff determine the destination. The
+retail predicates are 0x20041af90 and 0x20041afb0. Both bases start at interval
+zero. Post-sprint uses instant time and weight interpolators. The shared world
+reader accepts both postures and reads their ordinary native payload.
+
+The linked constructor check verifies the nine ordinals, disjoint transition
+lists, all three takeoff directions and primary blend parameters. The earlier
+two-client match `41918844` captured the three touchdown choices. Its uploads
+did not resolve the two transient post-jump ordinals.
+
+## Local controller build
+
+The local patch was composed over the stock database and 57 published patches.
+It contains 764 changed files, including the player profile and three selectors.
+The patch SHA-256 is `3271eb630e9c256446dc7b232b272fe71dc1c400511ab3fa2d7df4ee1fe682c8`.
+
+Two clients played the movement build on Military Warehouses in match
+`7776f114`. Each player walked forward, back, sideways and diagonally,
+crouch-walked, moved while aiming, sprinted forward and diagonally, and
+jumped from a sprint. The table uses horizontal displacement divided by
+game time over 0.90–1.00 s in each key hold. The recording contains worlds
+from both clients. Terrain, the kit and the animation cycle affect these
+measurements.
+
+| Movement | Player 0 (m/s) | Player 1 (m/s) |
+|---|---:|---:|
+| Forward | 3.62 | 3.62 |
+| Forward diagonal | 3.21 | 3.30 |
+| Back | 2.03 | 2.04 |
+| Crouched forward | 2.91 | 2.92 |
+| Crouched back | 1.26 | 1.27 |
+| Aimed back | 2.15 | 2.15 |
+| Forward sprint | 5.16 | 5.01 |
+| Diagonal sprint | 4.62 | 4.62 |
+
+For example, player 0's controller moved 4.90 m over 950 ms of forward
+sprint and 4.39 m over 950 ms of diagonal sprint. The observer reported
+2.77 m over 950 ms of that player's forward crouch. The source recording
+is `private/world-corpus/local/character-animation-test/rec026g_20261130-034848_7776f114.srprec`.

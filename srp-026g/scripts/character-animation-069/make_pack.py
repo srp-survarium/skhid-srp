@@ -25,6 +25,8 @@ FAMILIES = ('base', 'ak', 'key_objects', 'tt33')
 SOURCE = 'resources/animations/single/weapons/'
 DEST = 'resources/animations/single/character_069/'
 RIG = 'animations/single/weapons/ak/player/stand/3rd_view/on_site/on_site_idle.bones_names'
+PLAYER = 'gameplay/players/default.player'
+GAITS = ('walk', 'walk_aimed', 'crouch', 'crouch_aimed', 'sprint')
 MOVEMENT = ('stand', 'aimed_stand', 'crouch', 'aimed_crouch')
 
 
@@ -61,15 +63,16 @@ def adapted(group, source, target):
                 raise ValueError(f'{group}: distinct sprint looks at {start}')
             clips[start + 2], clips[start + 6], clips[start + 7] = source[extra:extra + 6:2]
         return clips
-    if state == 'stand_hit' and (len(target), len(source)) == (8, 7):
-        # The old hit selector distinguishes left/right arm. The donor reacts
-        # to these on the corresponding side of the upper body.
-        return [source[i] for i in (0, 2, 3, 4, 3, 4, 5, 6)]
-    if state == 'death':
-        # Keep the target's eligible poses, including its pistol subset.
-        by_pose = {name.rsplit('/', 1)[1]: name for name in source}
-        return [by_pose[name.rsplit('/', 1)[1]] for name in target]
     raise ValueError(f'unknown selector layout {group}: {len(target)} target, {len(source)} source')
+
+
+def movement_slot(group, index):
+    if group.removesuffix('_hud') not in MOVEMENT:
+        return True
+    direction, role = divmod(index, 6)
+    # The fire base when moving carries the locomotion cycle. Stationary
+    # firing, reload and grenade overlays are supplied by the mounted weapon.
+    return role in (0, 2, 3) or (role == 1 and direction != 0)
 
 
 def widen_clip(raw, bone_count):
@@ -92,6 +95,20 @@ def widen_clip(raw, bone_count):
     return new, ce.clip_end(tracks)
 
 
+def movement_profile(port, player):
+    output = subprocess.check_output([port, 'dump-config', '--file', player, '--leaves'], text=True)
+    cells = {}
+    for line in output.splitlines():
+        match = re.fullmatch(r'player\.movement_speed\.(default|desired|minimal)\.(\w+)\[(\d+)\]\t(?:i32|f32):(.+)', line)
+        if match:
+            kind, gait, i, value = match.groups()
+            cells[kind, gait, int(i)] = float(value)
+    return {'table': {gait: {'table': {
+        kind: {'array': [{'float': cells[kind, gait, i]} for i in range(9)]}
+        for kind in ('default', 'desired', 'minimal')
+    }} for gait in GAITS}}
+
+
 def build(port, donor, stock, out, work):
     prefixes = [f'animations/single/weapons/{family}/player/' for family in FAMILIES]
     def extract(db, paths, folder):
@@ -99,34 +116,32 @@ def build(port, donor, stock, out, work):
         subprocess.run([port, 'extract-bundle', '--db', db, *args, '--output', folder], check=True)
         return folder / 'overlay'
 
-    src = extract(donor, [*SELECTORS, *prefixes], work / 'donor')
+    src = extract(donor, [PLAYER, *SELECTORS, *prefixes], work / 'donor')
     base = extract(stock, [*SELECTORS, RIG], work / 'base')
     rig_file = (base / RIG).read_bytes()
     names = string_arrays(port, base / RIG)['bones_names']
     if len(names) != 70 or len(set(names)) != len(names):
         raise ValueError('unexpected stock player rig')
-    # These removals run after packs. Leave their operands in place for that edit.
-    exclusions = {(op['file'], op['path'], op['value']) for op in json.loads(
-        (HERE.parent / 'content-edit/death-poses-1.json').read_bytes())['remove_item']}
     operations = []
     used = {}
     pairs = set()
     for path in SELECTORS:
         source, target = (string_arrays(port, root / path) for root in (src, base))
-        expected = {state + suffix for state in (*MOVEMENT, 'sprint', 'jump', 'stand_hit', 'death')
+        expected = {state + suffix for state in (*MOVEMENT, 'sprint', 'jump')
                     for suffix in ('', '_hud')}
-        if set(target) - {'preview'} != expected or not expected.issubset(source):
+        if not expected.issubset(target) or not expected.issubset(source):
             raise ValueError(f'{path}: missing or unexpected selector groups')
         values = {}
         for group, native in target.items():
-            if group == 'preview':
+            if group not in expected:
                 continue
             clips = adapted(group, source[group], native)
             if group.endswith('_hud'):
                 world = group.removesuffix('_hud')
-                pairs.update(zip(clips, adapted(world, source[world], target[world]), strict=True))
-            for i, (old, name) in enumerate(zip(native, clips, strict=True)):
-                if (path, group, old) in exclusions:
+                paired = zip(clips, adapted(world, source[world], target[world]), strict=True)
+                pairs.update(pair for i, pair in enumerate(paired) if movement_slot(group, i))
+            for i, name in enumerate(clips):
+                if not movement_slot(group, i):
                     continue
                 if not name.startswith(SOURCE) or '..' in name.split('/'):
                     raise ValueError(f'{group}[{i}]: unexpected source {name}')
@@ -159,9 +174,10 @@ def build(port, donor, stock, out, work):
     for hud, world in pairs:
         if lengths.get(hud) != lengths.get(world):
             raise ValueError(f'first/third-person durations differ: {hud}, {world}')
-    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '2',
-                'target_build': '0.26g', 'description': '0.69d player movement and reaction clips',
-                'operations': assets + operations}
+    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '3',
+                'target_build': '0.26g', 'description': '0.69d player locomotion clips in both views',
+                'operations': assets + operations + [{'op': 'config_set', 'path': PLAYER,
+                    'values': {'player.movement_speed.controller_069': movement_profile(port, src / PLAYER)}}]}
     (out / 'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
     count = sum(len(op['values']) for op in operations)
     print(f'{count} selector entries, {len(lengths)} clips, {len(names)} bones; '

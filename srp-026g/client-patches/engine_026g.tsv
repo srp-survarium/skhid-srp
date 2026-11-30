@@ -413,3 +413,5 @@ engine_texture_pool_add	0x3d3010	EAX:key ESP+4:pool ESP+8:occupied ESP+12:textur
 engine_action_push	0x242580	ECX:ring EDX:event	void engine_action_push(struct action_ring *ring, const unsigned int *event)	thunk	
 engine_dependent_actions	0x240170	ESP+4:receiver ESP+8:mapped ESP+12:state	void engine_dependent_actions(struct player_input_handler *handler, unsigned int action, unsigned int state)	stdcall	
 engine_player_can_sprint	0x2dbf40	ESP+4:player	unsigned int engine_player_can_sprint(struct player *player)	thunk
+engine_allocate_posture	0x0e4f90	ESI:allocator EAX:size ESP+4:description	struct posture_state *engine_allocate_posture(void *allocator, unsigned int size, const void *description)	thunk
+engine_copy_posture_transition	0x38c970	ESP+4:source ESP+8:destination ESP+12:predicate	void engine_copy_posture_transition(struct posture_state *source, struct posture_state *destination, struct posture_edge *predicate)	stdcall

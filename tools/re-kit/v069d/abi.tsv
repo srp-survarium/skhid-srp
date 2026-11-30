@@ -20,3 +20,8 @@ va	name	source	ret_cleanup	result
 0x2006d87d0	survarium::weapon::start_aim_slot_switch	manual	0	void
 0x2006cc810	survarium::weapon::current_zoom_factor	manual	0	XMM0 aim zoom factor
 0x200406390	survarium::player_logic_stand_jump_state::get_jump_animation_index	manual	0	EAX: index of jump animation
+0x20030bc10	survarium::base_player::movement_speed	manual	0	XMM0 adjusted movement ratio
+0x200333f50	survarium::player_movement_speeds::direction_ratio	manual	0	XMM0 directional speed ratio
+0x2003341b0	survarium::player_movement_speeds::load	manual	0	RAX output table
+0x20041af90	survarium::jump_logic_state_landing::is_sprint_after_jump	manual	0	AL predicate result
+0x20041afb0	survarium::jump_logic_state_landing::is_run_after_jump	manual	0	AL predicate result

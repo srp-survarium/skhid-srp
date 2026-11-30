@@ -141,3 +141,8 @@ va	status	name	evidence
 0x200713b60	reviewed	sinf [descriptive]	CRT single-precision sine (xmm0 in and out); Unicorn-run: 0 -> 0, 0.5 -> 0.47943, 1 -> 0.84147.
 0x20037d7e0	reviewed	survarium::weapon_user_animations_selector::weapon_user_animations_selector	Constructs the weapon-user selector, installs 12 outer states with distinct post-jump and directional jump instances, and wires their ordered transitions.
 0x200406390	observed	survarium::player_logic_stand_jump_state::get_jump_animation_index	Own assertion names this method; sprint landing cases call 0x200405ba0 without the takeoff speed check, then return the stop/run/sprint pairs at 60..77.
+0x20030bc10	reviewed	survarium::base_player::movement_speed	Reads minimum and desired profiles at player +37Ch and +2C8h, then applies modifiers and speed limits.
+0x200333f50	reviewed	survarium::player_movement_speeds::direction_ratio	Five nine-cell gait grids. Clip pairs 9/10 through 72/73 select eight compass directions. Sprint 0/2/4 reads forward/right diagonal/left diagonal.
+0x2003341b0	reviewed	survarium::player_movement_speeds::load	Loads default, desired and minimal numeric rows, divides each live cell by its default and stores both absolute and normalized grids.
+0x20041af90	reviewed	survarium::jump_logic_state_landing::is_sprint_after_jump	Accepts the three sprint landing clip indices 64, 70 and 76.
+0x20041afb0	reviewed	survarium::jump_logic_state_landing::is_run_after_jump	Tests the forward run landing clip at index 62.

@@ -1944,8 +1944,6 @@ va	status	ref_021d	name
 0x002f7c10	inferred-high		survarium::inventory_item_descr::inventory_item_descr
 0x002f7cc0	inferred-medium		survarium::player_profile::serialize_dynamic
 0x002f81d0	inferred-medium	0x001e8994	survarium::collision_geometry_subscriber::`scalar deleting destructor'
-0x002fab70	inferred-high	0x001e0752	survarium::weapon_user_animations_selector::weapon_user_animations_selector
-0x002fb980	inferred-high	0x001e0b0b	survarium::weapon_user_animations_selector::tick
 0x002fbb30	inferred-high	0x001e0c10	survarium::weapon_user_animations_selector::activate
 0x002fbc90	inferred-high	0x001e0cbe	survarium::weapon_user_animations_selector::sprint_predicate
 0x002fbdc0	inferred-high	0x001e0d4f	survarium::weapon_user_animations_selector::jump_predicate
@@ -3730,8 +3728,6 @@ va	status	ref_021d	name
 0x00172bf0	inferred-medium		vostok::render::stage_shadow_direct::is_cached_caster [descriptive]
 0x00173f10	inferred-medium		vostok::render::stage_shadow_direct::cascade_needs_static_draw [descriptive]
 0x001741f0	inferred-medium		vostok::render::stage_shadow_direct::is_cascade_updated_this_frame [descriptive]
-0x002f0980	inferred-medium		survarium::player_movement_speeds::ratio [descriptive]
-0x002f0b00	inferred-medium		survarium::player_movement_speeds::load [descriptive]
 0x003d3220	inferred-medium		vostok::render::texture_pool::take [descriptive]
 0x001072e0	inferred-medium		vostok::math::aabb_plane::normalize [descriptive]
 0x001eede0	inferred-high		survarium::game_world::change_local_input [descriptive]

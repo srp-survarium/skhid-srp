@@ -47,3 +47,11 @@ va	name	location	role	basis
 0x200406390	survarium::player_logic_stand_jump_state::get_jump_animation_index	EDX	takeoff jump type	observed
 0x200406390	survarium::player_logic_stand_jump_state::get_jump_animation_index	R8B	from right leg	observed
 0x200406390	survarium::player_logic_stand_jump_state::get_jump_animation_index	R9D	part (0..3)	observed
+0x20030bc10	survarium::base_player::movement_speed	RCX	player	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	RCX	speed profile	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	EDX	posture	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	R8D	motion, 3 is sprint	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	R9D	base clip index	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	entry RSP+28h	aimed flag	observed
+0x2003341b0	survarium::player_movement_speeds::load	RCX	output movement tables	observed
+0x2003341b0	survarium::player_movement_speeds::load	RDX	movement_speed config	observed

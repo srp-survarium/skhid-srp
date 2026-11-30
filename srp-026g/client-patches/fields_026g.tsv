@@ -2125,3 +2125,23 @@ survarium::player_logic_stand_jump_state	player	0x1C	ptr<survarium::player>	0x33
 survarium::player_logic_stand_jump_state	selector	0x18	ptr<survarium::weapon_user_animations_selector>	0x3439EB then 0x3439EE: owner selector with the cooked animation container
 survarium::weapon_user_animations_selector	clips	0x40	ptr<survarium::weapon_user_animations_container>	0x3439EE: container passed to get_jump_animation_pair
 survarium::weapon_user_animations_container	forward_landing	0x52C	ptr<vostok::resources::managed_resource>	first-person jump array +480h (0x336B04), entry 43; ported selector uses the forward landing-to-sprint resource here
+survarium::weapon_user_animations_selector	state_count	0x08	u32	state list size incremented at 0x2FADF8
+survarium::weapon_user_animations_selector	head	0x10	ptr<survarium::posture_state>	first registered posture, ctor 0x2FAB70
+survarium::weapon_user_animations_selector	tail	0x14	ptr<survarium::posture_state>	last registered posture, ctor 0x2FAB70
+survarium::weapon_user_animations_selector	current	0x18	ptr<survarium::posture_state>	fsm+10h at 0x38CA30; selector passes its embedded fsm at +8
+survarium::posture_state	storage	0x00	u8	native state allocation starts at vtable, 30h bytes for run and 70h for sprint (0x2FABF6, 0x2FAC51)
+survarium::posture_state	next	0x04	ptr<survarium::posture_state>	state list link set by selector constructor
+survarium::posture_state	first_edge	0x10	ptr<survarium::posture_edge>	fsm::tick 0x38CA47
+survarium::posture_state	owner	0x18	ptr<survarium::weapon_user_animations_selector>	0x2FABB6 and equivalent run/sprint constructors
+survarium::posture_edge	target	0x20	ptr<survarium::posture_state>	fsm::tick applies the selected transition after finalize
+survarium::posture_edge	next	0x24	ptr<survarium::posture_edge>	0x38CA83 advances to the next priority
+survarium::posture_state	stand_jump	0	obj<survarium::player_logic_stand_jump_state>	derived object only when the class motion is 4, 0x336B87
+survarium::player_logic_stand_jump_state	jump_substate	0x128	ptr<survarium::jump_logic_state_landing>	only for the jump posture; 0x337330 tests its current nested state
+survarium::player_logic_stand_jump_state	embedded_landing	0xE8	obj<survarium::jump_logic_state_landing>	only for the jump posture; its initialized movement byte is at +10Ch, 0x336C9E
+survarium::player_logic_stand_jump_state	jump_direction	0x190	u32	only for the jump posture; its jump type is used by 0x344192
+survarium::landing_blend_inputs	curve	0x20	u32	first interpolator of the native lexeme parameters at EDI before 0x394BB0
+survarium::landing_blend_inputs	weight_curve	0x24	u32	second interpolator of the native lexeme parameters
+survarium::landing_blend_inputs	start_interval	0x3C	u32	0x3360A5 and 0x33672F write the first interval of the base lexeme
+survarium::image	instant_curve_methods	0xA17130	obj<vostok::animation::instant_curve_methods>	instant_interpolator vtable installed by clone at 0x39602A
+survarium::posture_state	post_sprint_instant	0x70	u32	only in the extended sprint-after-jump allocation: native instant interpolator after the 70h-byte sprint object
+survarium::movement_speed_frame	requested_aim	0x14	u8	the fourth argument of base_player::movement_speed at movement.ratios, before 0x2DBC35 reuses the slot

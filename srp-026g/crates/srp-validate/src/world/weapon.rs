@@ -1008,7 +1008,7 @@ impl Jump {
 }
 
 /// The animation selector's state (`weapon_user_animations_selector`'s
-/// machine, constructor 0x2FAB70), by its byte 0..6.
+/// machine, constructor 0x2FAB70), including the two post-jump states appended by the port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectorState {
     /// `player_logic_stand_on_site_state`.
@@ -1017,6 +1017,10 @@ pub enum SelectorState {
     StandRun,
     /// `player_logic_stand_sprint_state`.
     StandSprint,
+    /// Transitional locomotion base selected after a forward run landing.
+    RunAfterJump,
+    /// Transitional sprint base selected after any sprint landing with sprint still requested.
+    SprintAfterJump,
     /// `player_logic_stand_jump_state`.
     StandJump(Jump),
     /// `player_logic_crouch_on_site_state`.
@@ -1109,13 +1113,15 @@ impl Portable {
     pub(super) fn read(reader: &mut Reader) -> Result<Self, Fault> {
         let random_seed = u32(reader)?;
         let right_leg_is_supporting = flag(reader)?;
-        let selector = match state_id(reader, 7)? {
+        let selector = match state_id(reader, 9)? {
             0 => SelectorState::StandOnSite,
             1 => SelectorState::StandRun,
             2 => SelectorState::StandSprint,
             3 => SelectorState::StandJump(Jump::read(reader)?),
             4 => SelectorState::CrouchOnSite,
             5 => SelectorState::CrouchWalk,
+            7 => SelectorState::RunAfterJump,
+            8 => SelectorState::SprintAfterJump,
             _ => SelectorState::Dead {
                 is_ready_to_be_deactivated: flag(reader)?,
                 animation_index: u8(reader)?,
