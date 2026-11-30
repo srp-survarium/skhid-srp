@@ -47,7 +47,10 @@ Built 2026-11-20 (pack weapon-modules@1); not played.
   draws a gun under one; the game draws that optic itself. The second `_optic` bodies and the scope
   variants' copies of 2026-11-07 are gone: a fitted scope is the table's.
 - **A suppressor the live gun has built in** is the gun's own part when 0.69d0's linked suppressor lies
-  on the live mesh (median gap 1.5 mm or less): the VSK-94 and its premium. Never an item.
+  on the live mesh (median gap 1.5 mm or less): the VSK-94 and its premium. For the 9A-91, KRISS
+  Vector and suppressed MP7A1 (including the Legend), `BUILT_IN` in `sidecar.py` names the donor
+  suppressor. The porter checks the donor's attachment slot and bakes the suppressor into the
+  whole and bare models. All six items keep their suppressor when an optic or grip is fitted.
 - The Uzi's 0.69d0 rear sight stands taller than ours: its aim is on 0.69d0's own sight line
   (`AIM_069`, still a typed set in sidecar.py).
 - A 0.69d0 material or texture at a path the players have with other bytes gets a `_069` name; the same
@@ -58,9 +61,8 @@ Built 2026-11-20 (pack weapon-modules@1); not played.
 `private/renders/attachments/look.html` shows every gun as it is today beside its remodel, the most
 changed first, with what each has that the other lacks. 0.69d0's models as they are
 (`donor-models-are-reference`): where 0.69d0's default gun differs from ours, ours changes. Seen:
-the 9A-91 without its suppressor (0.69d0's has none by default, and its VSK-94 suppressor is not the
-live one's shape); the SR-3M without its vertical foregrip (now a grip a player fits) and with 0.69d0's
-magazine; the SPAS-12 and the Uzi in another shape; the AK-74M's bakelite pistol grip; the SOC Vepr's
+the 9A-91 initially lost its suppressor (restored by the built-in rule above); the SR-3M without its
+vertical foregrip (now a grip a player fits) and with 0.69d0's magazine; the SPAS-12 and the Uzi in another shape; the AK-74M's bakelite pistol grip; the SOC Vepr's
 dark stock; the premiums in 0.69d0's camouflages.
 
 ## Not yet

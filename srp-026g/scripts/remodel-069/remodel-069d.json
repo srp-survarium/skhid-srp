@@ -7,7 +7,13 @@
    },
    "separable": [],
    "bake": [],
-   "model_path": "weapons/remodel_069/a9_91/a9_91"
+   "model_path": "weapons/remodel_069/a9_91/a9_91",
+   "fixed": [
+    [
+     "vsk_94_suppressor",
+     "m24x15_muzzle"
+    ]
+   ]
   },
   "a545": {
    "rig": {
@@ -370,6 +376,12 @@
    "separable": [],
    "bake": [],
    "model_path": "weapons/remodel_069/kriss_vector/kriss_vector",
+   "fixed": [
+    [
+     "defiance_hps4gsk_m16x1l_suppressor",
+     "m16x1l_muzzle"
+    ]
+   ],
    "optic": true
   },
   "ks_23": {
@@ -454,11 +466,17 @@
    "rig": {
     "live": "models/weapons/hk_mp7/hk_mp7_silencer.skinned_model"
    },
-   "separable": [],
-   "bake": [
+   "separable": [
     "hkmp7_camo_muzzlebrake"
    ],
-   "model_path": "weapons/remodel_069/mp7_silencer/mp7_silencer"
+   "bake": [],
+   "model_path": "weapons/remodel_069/mp7_silencer/mp7_silencer",
+   "fixed": [
+    [
+     "bandt_mp7_lock_suppressor",
+     "i05x28_muzzle"
+    ]
+   ]
   },
   "mp_153": {
    "rig": {

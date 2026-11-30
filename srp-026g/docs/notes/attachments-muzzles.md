@@ -88,6 +88,8 @@ not change (no device changes a sound in 0.69d0's data either).
 **No muzzle fit, as in 0.69d0:** Jackhammer, KS-23, Magnum, OTs-14, both PPSh, SVU-A, VAL, both VSS,
 Winchester. **Refused by 0.69d0's own slots** (it links the device and gives the gun no such
 thread): the Defcon 1 M16x1 on the G3, both Remington 700 and the SOCOM 16.
+The 9A-91, KRISS Vector, suppressed MP7A1 and its Legend, VSK-94 and its premium have fixed
+suppressors. Their muzzle slots accept no device. The ordinary MP7 keeps its muzzle options.
 
 ## The shot effects
 
