@@ -1520,6 +1520,7 @@ va	name	source	ret_cleanup	result
 0x00341780	survarium::short_jump_start_state::on_animation_end	manual	4	
 0x003417a0	survarium::short_jump_start_state::serialize	manual	8	
 0x003417e0	survarium::short_jump_start_state::deserialize	manual	12	
+0x003422a0	survarium::short_jump_landing_state::on_jump_event	manual	4	zero; consumes a matching event and marks the short landing finished
 0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	manual	4	
 0x00342a70	survarium::jump_logic_state_prepare::serialize	manual	8	
 0x00342ad0	survarium::jump_logic_state_prepare::deserialize	manual	12	
@@ -2922,3 +2923,12 @@ va	name	source	ret_cleanup	result
 0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	manual	4	void (tail-jumps through engine vtable slot 0; game::execute_scaleform_command returns with ret 4 at 0x1E9BD1)
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
 0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded	manual	4	void
+0x002cfc00	survarium::create_requests_for_animations	manual	0	void
+0x00337660	survarium::player_logic_stand_jump_state::get_jump_animation_index	manual	0	EAX: index in the 60 jump animation pairs
+0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	manual	4	EAX: destination pair
+0x0084d780	vostok::physics::initialize_cc_max_slope_angle_cos [descriptive]	manual	0	void, stores the f32 cosine of the stock 50-degree angle in 0x21E51D8 via 0x39000
+0x0084d800	vostok::physics::initialize_cc_idle_max_slope_angle_cos [descriptive]	manual	0	void, stores the f32 cosine of the stock 40-degree angle in 0x21E51DC via 0x39000
+0x0084d880	vostok::physics::initialize_cc_slope_slide_full_dot [descriptive]	manual	0	void, stores the f32 cosine of the stock 80-degree angle in 0x21E51E0 via 0x39000
+0x003b4ea0	vostok::animation::fix_up_b_spline_clip	manual	0	packed offsets relocated in place
+0x003b1c10	mix_rotations	manual	0	quaternion written to first stack argument

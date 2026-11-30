@@ -1404,6 +1404,8 @@ va	status	ref_021d	name
 0x00341780	reviewed	0x0020c9c7	survarium::short_jump_start_state::on_animation_end
 0x003417a0	reviewed	0x0020ca0f	survarium::short_jump_start_state::serialize
 0x003417e0	reviewed	0x0020ca44	survarium::short_jump_start_state::deserialize
+0x003421d0	verified	0x0020cec0	survarium::short_jump_landing_state::initialize
+0x003422a0	verified		survarium::short_jump_landing_state::on_jump_event
 0x00342a50	reviewed	0x0020d3ec	survarium::jump_logic_state_prepare::on_interval_end
 0x00342a70	reviewed	0x0020d407	survarium::jump_logic_state_prepare::serialize
 0x00342ad0	reviewed	0x0020d461	survarium::jump_logic_state_prepare::deserialize
@@ -1471,6 +1473,7 @@ va	status	ref_021d	name
 0x0038caf0	reviewed	0x0024677b	vostok::ai::fsm::pop_state
 0x0038cc90	reviewed	0x0024679d	vostok::ai::fsm::serialize
 0x0038ccf0	reviewed	0x002467ef	vostok::ai::fsm::deserialize
+0x003921a0	verified		vostok::animation::animation_player::unsubscribe_event_channel
 0x00392ae0	reviewed		vostok::animation::hand_to_weapon_ik_solver::set_weapon_locators
 0x00396120	verified	0x0024d48f	vostok::bit_index
 0x003b9f40	reviewed	0x00265dc7	vostok::render::device::device
@@ -2596,3 +2599,18 @@ va	status	ref_021d	name
 0x002aefc0	reviewed		survarium::scaleform_render_command_queue_impl::PushThreadCommand
 0x00020da0	observed		boost::function::manage_scaleform_command_binding [descriptive]
 0x00020dd0	observed		boost::function::invoke_scaleform_command_binding [descriptive]
+0x002ceff0	reviewed		survarium::weapon_user_animations_container_cook::on_config_loaded
+0x002cfc00	reviewed		survarium::create_requests_for_animations
+0x00337660	reviewed		survarium::player_logic_stand_jump_state::get_jump_animation_index
+0x00336ac0	reviewed		survarium::weapon_user_animations_container::get_jump_animation_pair
+0x002fab70	reviewed	0x001e0752	survarium::weapon_user_animations_selector::weapon_user_animations_selector
+0x002fb980	reviewed	0x001e0b0b	survarium::weapon_user_animations_selector::tick
+0x002f0980	reviewed		survarium::player_movement_speeds::ratio [descriptive]
+0x002f0b00	reviewed		survarium::player_movement_speeds::load [descriptive]
+0x0084d780	reviewed		vostok::physics::initialize_cc_max_slope_angle_cos [descriptive]
+0x0084d800	reviewed		vostok::physics::initialize_cc_idle_max_slope_angle_cos [descriptive]
+0x0084d880	reviewed		vostok::physics::initialize_cc_slope_slide_full_dot [descriptive]
+0x00296ab0	verified		survarium::player_logic_preview_state::player_logic_preview_state
+0x003b1c10	verified	0x0025ff46	mix_rotations
+0x003b3250	verified		vostok::animation::bake_time_channel
+0x003b4ea0	verified		vostok::animation::fix_up_b_spline_clip

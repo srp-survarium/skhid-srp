@@ -1,0 +1,54 @@
+name = "character_landing"
+patch = 262
+
+[[hook]]
+site = "landing.begin"
+handler = "on_begin"
+
+[[hook]]
+site = "landing.main"
+handler = "on_main"
+
+[[hook]]
+site = "landing.look"
+handler = "on_look"
+
+[[hook]]
+site = "landing.restore"
+handler = "on_restore"
+
+[[hook]]
+site = "landing.graph"
+handler = "on_graph"
+
+[[hook]]
+site = "landing.edges"
+handler = "on_edges"
+
+[[hook]]
+site = "landing.sprint_ready"
+handler = "on_sprint_ready"
+
+[[hook]]
+site = "landing.run_blend"
+handler = "on_run_blend"
+
+[[hook]]
+site = "landing.sprint_blend"
+handler = "on_sprint_blend"
+
+[[hook]]
+site = "landing.recover_begin"
+handler = "on_recover_begin"
+
+[[hook]]
+site = "landing.recover_restore"
+handler = "on_recover_restore"
+
+[[hook]]
+site = "landing.recover_match"
+handler = "on_recover_match"
+
+[[hook]]
+site = "landing.recover_unsubscribe"
+handler = "on_recover_unsubscribe"

@@ -42,3 +42,30 @@ va	name	location	role	basis
 0x2006d87d0	survarium::weapon::start_aim_slot_switch	RCX	weapon	observed
 0x2006d87d0	survarium::weapon::start_aim_slot_switch	EDX	switch time in ms	observed
 0x2006cc810	survarium::weapon::current_zoom_factor	RCX	weapon	observed
+0x20037d7e0	survarium::weapon_user_animations_selector::weapon_user_animations_selector	RCX	selector under construction (RBX from 0x20037D805)	observed
+0x200406390	survarium::player_logic_stand_jump_state::get_jump_animation_index	RCX	outer jump state (passed through to get_user_current_jump_type)	observed
+0x200406390	survarium::player_logic_stand_jump_state::get_jump_animation_index	EDX	takeoff jump type	observed
+0x200406390	survarium::player_logic_stand_jump_state::get_jump_animation_index	R8B	from right leg	observed
+0x200406390	survarium::player_logic_stand_jump_state::get_jump_animation_index	R9D	part (0..3)	observed
+0x20030bc10	survarium::base_player::movement_speed	RCX	player	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	RCX	speed profile	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	EDX	posture	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	R8D	motion, 3 is sprint	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	R9D	base clip index	observed
+0x200333f50	survarium::player_movement_speeds::direction_ratio	entry RSP+28h	aimed flag	observed
+0x2003341b0	survarium::player_movement_speeds::load	RCX	output movement tables	observed
+0x2003341b0	survarium::player_movement_speeds::load	RDX	movement_speed config	observed
+0x200595730	vostok::animation::fix_up_b_spline_clip	RCX	packed clip, 12-byte event headers	observed
+0x20056c5f0	vostok::animation::bake_b_spline_span	RCX	packed B-spline channel	observed
+0x20056c5f0	vostok::animation::bake_b_spline_span	EDX	left knot index	observed
+0x20056c5f0	vostok::animation::bake_b_spline_span	R8	four-float destination	observed
+0x20056c420	vostok::animation::evaluate_frame	XMM0	frame time	observed
+0x20056c420	vostok::animation::evaluate_frame	RDX	channel headers	observed
+0x20056c420	vostok::animation::evaluate_frame	R8	output values	observed
+0x20056c420	vostok::animation::evaluate_frame	R9	cached domain indices	observed
+0x20056c420	vostok::animation::evaluate_frame	entry RSP+28h	channel count	observed
+0x20055cab0	mix_rotations	RCX	four-float result	observed
+0x20055cab0	mix_rotations	RDX	vector of four-float entries (Euler rotation and weight)	observed
+0x20055cab0	mix_rotations	R8B	absolute-rotation flag	observed
+0x200417fa0	survarium::short_jump_landing_state::on_jump_event	RCX	short landing state	observed
+0x200417fa0	survarium::short_jump_landing_state::on_jump_event	RDX	animation callback parameters	observed

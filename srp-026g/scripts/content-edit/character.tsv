@@ -47,12 +47,6 @@ player/jump_params/air_control_speed	1
 player/jump_params/jump_from_site_speed	1
 player/max_toxic_damage_sounds_interval	2000
 player/min_toxic_damage_sounds_interval	1000
-player/movement_speed/default/crouch_aim_back	2
-player/movement_speed/default/crouch_aim_fwd	2.2
-player/movement_speed/default/crouch_aim_side	1.4
-player/movement_speed/default/crouch_back	2
-player/movement_speed/default/crouch_fwd	2.2
-player/movement_speed/default/crouch_side	1.4
 player/movement_speed/default/jump_on_site_landing_back	4
 player/movement_speed/default/jump_on_site_landing_back_left	4
 player/movement_speed/default/jump_on_site_landing_back_right	4
@@ -61,13 +55,6 @@ player/movement_speed/default/jump_on_site_landing_fwd_left	4
 player/movement_speed/default/jump_on_site_landing_fwd_right	4
 player/movement_speed/default/jump_on_site_landing_left	2.75
 player/movement_speed/default/jump_on_site_landing_right	3
-player/movement_speed/default/sprint_fwd	5.5
-player/movement_speed/default/walk_aim_back	3.2
-player/movement_speed/default/walk_aim_fwd	3.5
-player/movement_speed/default/walk_aim_side	2.25
-player/movement_speed/default/walk_back	3.2
-player/movement_speed/default/walk_fwd	3.5
-player/movement_speed/default/walk_side	2.25
 player/movement_speed/desired/crouch_aim_back	1.59
 player/movement_speed/desired/crouch_aim_fwd	2.12
 player/movement_speed/desired/crouch_aim_side	1.59

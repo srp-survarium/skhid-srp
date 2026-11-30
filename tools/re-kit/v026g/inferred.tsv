@@ -1944,8 +1944,6 @@ va	status	ref_021d	name
 0x002f7c10	inferred-high		survarium::inventory_item_descr::inventory_item_descr
 0x002f7cc0	inferred-medium		survarium::player_profile::serialize_dynamic
 0x002f81d0	inferred-medium	0x001e8994	survarium::collision_geometry_subscriber::`scalar deleting destructor'
-0x002fab70	inferred-high	0x001e0752	survarium::weapon_user_animations_selector::weapon_user_animations_selector
-0x002fb980	inferred-high	0x001e0b0b	survarium::weapon_user_animations_selector::tick
 0x002fbb30	inferred-high	0x001e0c10	survarium::weapon_user_animations_selector::activate
 0x002fbc90	inferred-high	0x001e0cbe	survarium::weapon_user_animations_selector::sprint_predicate
 0x002fbdc0	inferred-high	0x001e0d4f	survarium::weapon_user_animations_selector::jump_predicate
@@ -2253,7 +2251,6 @@ va	status	ref_021d	name
 0x00340e80	inferred-medium	0x0020c5cb	vostok::animation::mixing::weight_lexeme::cloned_in_buffer
 0x00340fb0	inferred-medium	0x0020c62d	vostok::animation::mixing::multiplication_lexeme::cloned_in_buffer
 0x00341c80	inferred-medium	0x0020cc00	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::short_jump_start_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::short_jump_start_state *>,boost::arg<1> > > >::manager
-0x003421d0	inferred-medium	0x0020cec0	survarium::short_jump_landing_state::initialize
 0x00342480	inferred-medium	0x0020d048	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::short_jump_landing_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::short_jump_landing_state *>,boost::arg<1> > > >::manager
 0x00342c90	inferred-medium	0x0020d57a	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::jump_logic_state_prepare,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::jump_logic_state_prepare *>,boost::arg<1> > > >::manager
 0x003434a0	inferred-medium		survarium::jump_logic_state_start::on_jump_event
@@ -3146,7 +3143,6 @@ va	status	ref_021d	name
 0x002f5500	inferred-medium		survarium::shared_statistics::on_player_weapon_firing
 0x0033aa40	inferred-medium		survarium::weapon_core_fire_state_base::finalize
 0x00391c40	inferred-medium		vostok::animation::animation_player::subscribe_event_channel
-0x003921a0	inferred-medium		vostok::animation::animation_player::unsubscribe_event_channel
 0x001f18b0	inferred-medium		survarium::game_world::animation_resolver
 0x002d6590	inferred-medium		survarium::animations_registry::animation_id
 0x002ef130	inferred-medium		survarium::animations_registry::register_animation
@@ -3413,7 +3409,6 @@ va	status	ref_021d	name
 0x0014e800	inferred-high	0x000f2533	vostok::math::normalize_safe
 0x001c8b90	inferred-medium	0x0013d36a	vostok::render::render_surface_texture_instance_proxy::texel_factor
 0x003b1450	inferred-high	0x0025f8ff	vostok::animation::mixing::n_ary_tree_time_scale_calculator::visit
-0x003b1c10	inferred-medium	0x0025ff46	mix_rotations
 0x003b2050	inferred-medium	0x0026022f	vostok::animation::bone_matrices_computer::computed_local_bone_transform
 0x003b3180	inferred-medium	0x00260e7f	vostok::animation::evaluate_frame
 0x003b3340	inferred-medium		vostok::animation::time_channel::domain
@@ -3479,9 +3474,7 @@ va	status	ref_021d	name
 0x00397c20	inferred-high		survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]
 0x00338e90	inferred-high		survarium::victory_item_core_carry_state::is_ready_to_be_deactivated [descriptive]
 0x003b3050	inferred-high		vostok::animation::time_channel::domains_count [descriptive]
-0x003b3250	inferred-high		vostok::animation::bake_time_channel [descriptive]
 0x003b33b0	inferred-medium		vostok::animation::bake_time_channel_domain [descriptive]
-0x003b4ea0	inferred-medium		vostok::animation::fix_up_b_spline_clip [descriptive]
 0x003b4f40	inferred-high		vostok::animation::create_baked_animation [descriptive]
 0x003b50d0	inferred-high		vostok::animation::baked_animation_size [descriptive]
 0x0031e960	inferred-medium		vostok::animation::mixing::animation_lexeme_parameters::animation_lexeme_parameters [descriptive]
@@ -3729,8 +3722,6 @@ va	status	ref_021d	name
 0x00172bf0	inferred-medium		vostok::render::stage_shadow_direct::is_cached_caster [descriptive]
 0x00173f10	inferred-medium		vostok::render::stage_shadow_direct::cascade_needs_static_draw [descriptive]
 0x001741f0	inferred-medium		vostok::render::stage_shadow_direct::is_cascade_updated_this_frame [descriptive]
-0x002f0980	inferred-medium		survarium::player_movement_speeds::ratio [descriptive]
-0x002f0b00	inferred-medium		survarium::player_movement_speeds::load [descriptive]
 0x003d3220	inferred-medium		vostok::render::texture_pool::take [descriptive]
 0x001072e0	inferred-medium		vostok::math::aabb_plane::normalize [descriptive]
 0x001eede0	inferred-high		survarium::game_world::change_local_input [descriptive]

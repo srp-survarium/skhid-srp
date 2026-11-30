@@ -3541,6 +3541,8 @@ va	name	location	role	basis
 0x003417a0	survarium::short_jump_start_state::serialize	stack+8	second forwarded context	inferred
 0x003417e0	survarium::short_jump_start_state::deserialize	ECX	short jump state	inferred
 0x003417e0	survarium::short_jump_start_state::deserialize	stack+4	reader	inferred
+0x003422a0	survarium::short_jump_landing_state::on_jump_event	ECX	short landing bound by initialize at 0x3421F9	observed
+0x003422a0	survarium::short_jump_landing_state::on_jump_event	entry ESP+4	animation callback parameters; checks enabled, selected clip and interval before consuming the event	observed
 0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	ECX	state	inferred
 0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	stack+4	callback_params	inferred
 0x00342a70	survarium::jump_logic_state_prepare::serialize	ECX	state	inferred
@@ -7034,3 +7036,21 @@ va	name	location	role	basis
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+8	destination function_buffer	observed
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+12	manager operation; clone 0, move 1, destroy 2, type queries 3 and 4	observed
 0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	entry ESP+4	function_buffer: member function, engine world this, ThreadCommand pointer	observed
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded	ECX	cook object (saved at 0x2CEFF6)	observed
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded	entry ESP+4	queries_result, status at +0x40	observed
+0x002cfc00	survarium::create_requests_for_animations	EAX	animation count	observed
+0x002cfc00	survarium::create_requests_for_animations	ECX	destination request vector	observed
+0x002cfc00	survarium::create_requests_for_animations	entry ESP+4	binary-config array, 24 bytes per child	observed
+0x00337660	survarium::player_logic_stand_jump_state::get_jump_animation_index	EAX	part (base, look, landing base, landing look)	observed
+0x00337660	survarium::player_logic_stand_jump_state::get_jump_animation_index	CL	jump from right leg	observed
+0x00337660	survarium::player_logic_stand_jump_state::get_jump_animation_index	entry ESP+4	jump type as saved at outer state +190h	observed
+0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	ECX	destination for two managed resource pointers	observed
+0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	EAX	index shared by both views	observed
+0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	entry ESP+4	cooked resource container (HUD +480h and world +910h)	observed
+0x003b4ea0	vostok::animation::fix_up_b_spline_clip	EAX	packed clip, 16-byte event headers	observed
+0x003b1c10	mix_rotations	EAX	vector of weighted Euler rotations	observed
+0x003b1c10	mix_rotations	entry ESP+4	four-float result	observed
+0x003b1c10	mix_rotations	entry ESP+8	absolute-rotation flag	observed
+0x003b3250	vostok::animation::bake_time_channel	EAX	packed B-spline track	observed
+0x003b3250	vostok::animation::bake_time_channel	ESI	output channel header	observed
+0x003b3250	vostok::animation::bake_time_channel	entry ESP+4	output coefficients and knots	observed

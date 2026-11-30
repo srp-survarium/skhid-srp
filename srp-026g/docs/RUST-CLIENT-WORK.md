@@ -3,6 +3,62 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — original jump motion and complete short landing
+
+PR #2967 pack 6 restores the 0.26g takeoff root and clock per direction and
+foot. On the new bank the Rust binding uses the native clip-end event for
+short landings, including after restore and during interrupted teardown.
+The linked lifecycle test passed. Native playback verified 806,960 joint
+poses in both views. Two clients played Military Warehouses. All 1,063
+original and 1,363 corrected worlds passed. Standing jumps peaked at
+0.988–0.991 m and played all 400 ms of recovery. The local build is playable
+and unreleased. [Trials and hashes](notes/character-animation-port.md)
+
+## 2026-11-30 — complete locomotion clips and native playback comparison
+
+PR #2967 pack 5 preserves all 392 locomotion clips for the three 0.26g
+selectors, including the 12 generic landings. Safe Rust selects touchdown
+and post-jump states. A sprint request after an ordinary short jump now goes
+through run. The new playback check compares both native executables on the
+mounted clips. It verified 740,320 equal-phase joint poses, 127,260 joint
+blends and 4,608 sprint landing lookups in both views and all three families.
+Two clients played the movement and jump sequences in match `067d9104`.
+All 77 uploaded worlds passed. All 26 original speed targets and minimums
+match. Pack 5 is unreleased. [Measurement details](notes/character-animation-port.md)
+
+## 2026-11-30 — 0.26g speed targets with 0.69d locomotion
+
+PR #2967 pack version 4 uses the native 0.26g speed lookup and both original
+slope initializers. Comparing the composed player resource with the mounted
+revision 76 resource found all 26 desired and minimum values identical.
+The linked movement-bonus and landing checks passed, including the 50°/40°
+startup values and the contact boundary. Two clients ran the revised exe in
+Military Warehouses match `4dff10a2`. All 14 uploaded worlds passed the
+matching reader. Exact distance parity for each gait has not been measured.
+This build is unreleased.
+
+## 2026-11-30 — directional movement and sprint landing
+
+The earlier version 3 build of PR #2967 read the five retail movement grids and applies the directional
+ratios before native equipment modifiers. Match 7776f114 recorded both
+players moving, with diagonal sprint at 4.62 m/s and straight sprint at
+5.01–5.16 m/s. Both native slope initializers and the jump-normal boundary
+passed the linked check at the retail 55° setting. The selector owns run-after-jump
+and sprint-after-jump states. The linked constructor check exercises both.
+Match 075699f2 verified both states on both game clients and in the
+observer’s worlds. All 1,496 uploads passed the reader.
+The change also adds Rust selection at the native sprint landing's activation, main
+and look retrieval, and restore. The cooked weapon family owns all paired
+resources. The typed world parser reads the landing choice. The linked
+four-site check and both Rust landing tests passed. The shared clip port was
+played on two clients in match 79a21c8c. Match 2fb48d3e ran the new landing
+code with the normal server. Match 3b36e4da recorded stop/run/sprint landings
+and another player’s forward and diagonal landings using 150 ms uploads. All
+1,644 uploads across four local recordings passed the branch world reader. See [the plan and match evidence](notes/character-animation-port.md).
+The regular server and two clients played the combined movement and shared
+Spring build in match 421705ba. All 9,652 uploads across the eleven local
+recordings passed the matching reader. Native and host checks agreed on
+15,095 worlds and their mutated copies. The change is unreleased.
 ## 2026-11-30 — snapshot animation validation
 
 The shared `world-frame` reader now skips fixed-width animation fields together

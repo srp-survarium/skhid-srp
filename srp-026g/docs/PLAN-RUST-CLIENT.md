@@ -12,6 +12,8 @@ documents when a gate passes or a decision changes. Do not infer completion from
 code existing: distinguish implemented, host-tested, native-tested, played and
 released. No release is authorized by this plan.
 
+PR #2967 pack 6 restores original jump motion and takeoff timing under the 0.69d poses. The linked landing controller and native playback comparison passed. Four standing landings completed after 400 ms in a two-client match. Unreleased. [Plan, playback measurements and match evidence](notes/character-animation-port.md)
+
 ## Decisions and evidence
 
 - Preserve current wire formats, deterministic gameplay and replay behavior

@@ -615,3 +615,16 @@ compound_ray.grown	0xA5822	code	-	8	heap@0xA582A;local@0xA5863	-	The compound wa
 compound_ray.done	0xA58D0	code	-	6	heap@0xA58D6;local@0xA58E0	-	Only a non-null final array reaches the free counter (inc [gNumAlignedFree], operand relocation at 0xA58D2). Count and release a heap array, otherwise return.
 grenade.throw_scale	0x31038B	lohook	-	8	-	state=EAX:survarium::animation_end_aware_state parent=EDI:survarium::throw_grenade_state frame=ESP:survarium::grenade_animation_frame	the active grenade substate after it stores its selected hands clip rate and before get_user_hands_lexeme_impl
 scaleform.thread_command_bind	0x1FDF6	code	-	7	defer@0x1FDFD	-	game renderer has copied its Scaleform command binding to the final queue node (EBX). Take ownership before queue publication. The temporary binding remains trivial.
+landing.begin	0x34417A	lohook	-	6	-	landing=EDI:survarium::jump_logic_state_landing	landing initialize after subscribing the interval callback and before clearing finished and interval_ended; EDI the embedded landing state
+landing.main	0x3439EB	lohook	-	6	-	landing=EBX:survarium::jump_logic_state_landing	sprint landing main expression after get_jump_animation_index; EAX the native index before get_jump_animation_pair
+landing.look	0x343FEE	lohook	-	6	-	landing=EBX:survarium::jump_logic_state_landing	sprint landing look expression after get_jump_animation_index; EAX the native look index
+landing.restore	0x3442A9	lohook	-	6	-	landing=EBX:survarium::jump_logic_state_landing	landing deserialize, after the saved bytes and native index, before reacquiring the pair for the interval callback
+landing.graph	0x2FB88C	lohook	-	5	-	selector=EDI:survarium::weapon_user_animations_selector	all seven native states and their transitions have been registered; EDI is the selector
+landing.edges	0x2FB980	lohook	-	5	-	selector=EDI:survarium::weapon_user_animations_selector	before this selector ticks its embedded FSM
+landing.sprint_ready	0x336A90	lohook	-	9	ready@0x336AB7	state=ECX:survarium::posture_state	post-jump sprint can always leave on the next tick, native true return at 0x336AB7
+landing.run_blend	0x3360A9	lohook	-	8	-	state=EBP:survarium::posture_state params=EDI:survarium::landing_blend_inputs	run base parameters before animation_lexeme constructs the main base
+landing.sprint_blend	0x336737	lohook	-	8	-	state=EBP:survarium::posture_state params=EDI:survarium::landing_blend_inputs	sprint base parameters before animation_lexeme constructs the main base
+landing.recover_begin	0x342225	lohook	-	6	-	selector=EAX:survarium::weapon_user_animations_selector call=ESP:survarium::landing_subscription	short landing activation, after pushing the event name and before subscribing
+landing.recover_restore	0x3423A6	lohook	-	6	-	selector=EAX:survarium::weapon_user_animations_selector call=ESP:survarium::landing_subscription	the same registration when restoring an unfinished short landing
+landing.recover_match	0x3422B6	lohook	-	6	matched@0x3422BE	landing=ESI:survarium::short_jump_landing_state	listener already matched an enabled event on its own selected clip; a clip end has no named-channel domain
+landing.recover_unsubscribe	0x3921A0	lohook	-	6	-	call=ESP:survarium::landing_unsubscribe_call	select the registered channel when a short landing finishes or is interrupted
