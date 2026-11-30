@@ -2429,7 +2429,7 @@ mod tests {
     /// Patch 206's second sights after the carry snapshot: read when there,
     /// none in an older state; any other bytes there refused.
     #[test]
-    fn the_second_sights_follow_the_carry() {
+    fn optional_sights_and_shared_spring_follow_the_carry() {
         use second_sight::{GameTime, Record, Sight, State};
         let read = |state: &[u8]| {
             let profiles = [profile()];
@@ -2442,24 +2442,44 @@ mod tests {
                 ..context(Some(&profiles))
             };
             let head = PlayerState::read(state, 1, None).unwrap();
-            head.items_and_rest(0, &context).map(|rest| rest.unwrap().rest().sights())
+            head.items_and_rest(0, &context).map(|items| {
+                let items = items.unwrap();
+                let rest = items.rest();
+                (rest.sights(), rest.shared_spring())
+            })
         };
         let mut state = valid_state();
         state.extend(rest());
-        assert_eq!(read(&state), Ok(None));
+        assert_eq!(read(&state), Ok((None, None)));
         let record = Record::new(
             State::Settled(Sight::Second),
             State::Switching { to: Sight::Main, pressed: GameTime(104_520) },
         );
         let mut with = state.clone();
         with.extend(record.encode());
-        assert_eq!(read(&with), Ok(Some(record)));
+        assert_eq!(read(&with), Ok((Some(record), None)));
+        let sample = crate::world::SharedSpringMovement::from_value(0.1).unwrap();
+        for (mut extended, sights) in [(state.clone(), None), (with.clone(), Some(record))] {
+            extended.extend(sample.encode());
+            assert_eq!(read(&extended), Ok((sights, Some(sample))));
+            let mut duplicate = extended.clone();
+            duplicate.extend(sample.encode());
+            assert!(read(&duplicate).is_err());
+            *extended.last_mut().unwrap() = 0;
+            assert!(matches!(reason(&extended, &[]), Reason::TailSharedSpring));
+            *extended.last_mut().unwrap() = 0x53;
+            for value in [-0.1f32, f32::INFINITY, f32::NAN] {
+                let start = extended.len() - 5;
+                extended[start..start + 4].copy_from_slice(&value.to_le_bytes());
+                assert!(matches!(reason(&extended, &[]), Reason::TailSharedSpring));
+            }
+        }
         let mut version = with.clone();
         *version.last_mut().unwrap() = 2;
         assert!(matches!(reason(&version, &[]), Reason::TailSights));
         let mut short = state.clone();
         short.extend([0; 5]);
-        assert!(matches!(reason(&short, &[]), Reason::TailSights));
+        assert!(matches!(reason(&short, &[]), Reason::TailSharedSpring));
         let mut long = with.clone();
         long.push(0);
         assert!(matches!(reason(&long, &[]), Reason::TailUnread { .. }));

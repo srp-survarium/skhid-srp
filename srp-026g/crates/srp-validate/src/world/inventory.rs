@@ -1211,6 +1211,39 @@ impl RecentHit {
     }
 }
 
+/// Last shared Spring movement observed by the player's animation update.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SharedSpringMovement(Finite);
+
+impl SharedSpringMovement {
+    /// Four little-endian float bytes followed by the Spring record tag.
+    pub const BYTES: usize = 5;
+    const TAG: u8 = 0x53;
+
+    pub fn from_value(value: f32) -> Option<Self> {
+        if value < 0.0 {
+            return None;
+        }
+        Finite::of_bits(value.to_bits()).map(Self)
+    }
+
+    pub fn encode(self) -> [u8; Self::BYTES] {
+        let [a, b, c, d] = self.0.bits().to_le_bytes();
+        [a, b, c, d, Self::TAG]
+    }
+
+    pub fn decode([a, b, c, d, tag]: [u8; Self::BYTES]) -> Option<Self> {
+        if tag != Self::TAG {
+            return None;
+        }
+        Self::from_value(f32::from_le_bytes([a, b, c, d]))
+    }
+
+    pub fn value(self) -> f32 {
+        f32::from_bits(self.0.bits())
+    }
+}
+
 /// Everything after the items, to the state's exact end
 /// (`base_player::serialize` 0x2DAF60 after `inventory::serialize`),
 /// borrowed from the world: its body parts and its recent hits are handed
@@ -1237,6 +1270,7 @@ impl RecentHit {
 /// 11    patch 206's second sights (`second_sight::Record`), when the game
 ///       that wrote it kept them: none in an older game's state, nor in one
 ///       a game writes after it loaded such a state for that player's life
+/// 5     optional last shared Spring movement sampled at a tick boundary
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AfterItems<'a> {
@@ -1253,6 +1287,7 @@ pub struct AfterItems<'a> {
     respawn_disabled: bool,
     carry: &'a [u8; CARRY_SNAPSHOT],
     sights: Option<second_sight::Record>,
+    shared_spring: Option<SharedSpringMovement>,
 }
 
 impl<'a> AfterItems<'a> {
@@ -1329,6 +1364,12 @@ impl<'a> AfterItems<'a> {
         self.sights
     }
 
+    /// The sample restored before the next animation update. Absent in older
+    /// worlds and before the first sample of this life.
+    pub fn shared_spring(&self) -> Option<SharedSpringMovement> {
+        self.shared_spring
+    }
+
     fn read(mut reader: Reader<'a>, alive: bool, body_parts: usize) -> Result<Self, Fault> {
         let reader = &mut reader;
         let jump_type = jump_type(reader, "m_jump_type")?;
@@ -1399,7 +1440,7 @@ impl<'a> AfterItems<'a> {
             return Err((at, Reason::TailCarry));
         }
         let at = reader.at();
-        let sights = if reader.is_done() {
+        let sights = if reader.is_done() || reader.rest().len() == SharedSpringMovement::BYTES {
             None
         } else {
             let bytes: &[u8; second_sight::Record::BYTES] = reader
@@ -1408,6 +1449,15 @@ impl<'a> AfterItems<'a> {
                 .try_into()
                 .map_err(|_| (at, Reason::TailSights))?;
             Some(second_sight::Record::decode(bytes).ok_or((at, Reason::TailSights))?)
+        };
+        let shared_spring = if reader.rest().len() == SharedSpringMovement::BYTES {
+            let at = reader.at();
+            let bytes = reader.take(SharedSpringMovement::BYTES).map_err(short)?;
+            let record = bytes.try_into().ok().and_then(SharedSpringMovement::decode)
+                .ok_or((at, Reason::TailSharedSpring))?;
+            Some(record)
+        } else {
+            None
         };
         if !reader.is_done() {
             let at = reader.at();
@@ -1427,6 +1477,7 @@ impl<'a> AfterItems<'a> {
             respawn_disabled,
             carry,
             sights,
+            shared_spring,
         })
     }
 }

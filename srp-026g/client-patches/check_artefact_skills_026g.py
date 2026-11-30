@@ -442,7 +442,7 @@ LOADED, LOADED_END = 0x27C116, 0x27C11B   # world_load.loaded: a world loaded (E
 
 def world_loaded(m):
     """The game loads a world: the world_load.loaded site run (a network client with no
-    connection, so patch 97 sends nothing; patch 109 forgets the shared movement)."""
+    connection; this receipt must preserve the deserialized movement sample)."""
     g = m.g
     client = 0x30000000                          # zeroed: no connection, no options holder (+1F1C48h)
     if not getattr(m, 'client_mapped', False):
@@ -510,41 +510,106 @@ def check_resonance_movement(data):
     g.emu.mem_write(a + 0x33C, b'\0')
     step(1350, True, base)             # A died
     step(1400, False, base)
-    # A re-simulation of 1100..1150 (A alive and near again): each tick as at first.
-    g.emu.mem_write(a + 0x33C, b'\1')
-    step(1100, True, shared)
-    step(1150, False, shared)
-    # A world load mid-match: the games that went on and a loading game set +33Eh alike on the
-    # next ticks. The game that went on: A near from 1100 (steady at 1150..1200), leaves at 1250.
-    def game(first_near):
-        m = Match(data)
-        a = m.player(1, 0, near if first_near else far, RESONANCE)
-        m.spring(a, 3)
-        return m, a
-    went_on, a_on = game(False)
-    seen_on = [tick(went_on, PLAYER, 1000), tick(went_on, PLAYER, 1050)]
-    went_on.g.emu.mem_write(a_on + 0x43C, struct.pack('<fff', *near))
-    seen_on += [tick(went_on, PLAYER, time) for time in (1100, 1150, 1200)]
-    went_on.g.emu.mem_write(a_on + 0x43C, struct.pack('<fff', *far))
-    seen_on += [tick(went_on, PLAYER, 1250)]
-    assert seen_on == [False, False, True, False, False, True], seen_on
-    # A late joiner: a new game whose first tick is 1150, A near in the world it loaded.
-    joined, a_joined = game(True)
-    world_loaded(joined)
-    seen = [tick(joined, PLAYER, time) for time in (1150, 1200)]
-    joined.g.emu.mem_write(a_joined + 0x43C, struct.pack('<fff', *far))
-    seen += [tick(joined, PLAYER, 1250)]
-    assert seen == seen_on[3:], (seen, seen_on)
-    # A resync: a game whose own world had A far until 1100 loads the world with A near at 1150.
-    resynced, a_resynced = game(False)
-    for time in (1000, 1050, 1100):
-        tick(resynced, PLAYER, time)
-    world_loaded(resynced)
-    resynced.g.emu.mem_write(a_resynced + 0x43C, struct.pack('<fff', *near))
-    seen = [tick(resynced, PLAYER, time) for time in (1150, 1200)]
-    resynced.g.emu.mem_write(a_resynced + 0x43C, struct.pack('<fff', *far))
-    seen += [tick(resynced, PLAYER, 1250)]
-    assert seen == seen_on[3:], (seen, seen_on)
+    # Exercise the player snapshot hooks (native carry, optional sights, Spring).
+    # Both worlds see the same carrier on the first tick after restore.
+    def recipient(nearby):
+        match = Match(data)
+        g = match.g
+        # GetEnvironmentVariableA returns missing for the sync log. The carry
+        # breadcrumb reads QueryPerformanceCounter. Both use their stdcall ABI.
+        for slot, stub in [(0x8701B4, "31 c0 c2 0c 00"), (0x870158, "c2 04 00")]:
+            address = g.block(8)
+            g.emu.mem_write(address, bytes.fromhex(stub))
+            g.word(slot, address)
+        carrier = match.player(1, 0, near if nearby else far, RESONANCE)
+        match.spring(carrier, 3)
+        return match, carrier
+
+    def save(match):
+        g = match.g
+        data = bytearray()
+        def write(emu, address, size, user):
+            data.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
+            sp = emu.reg_read(UC_X86_REG_ESP)
+            emu.reg_write(UC_X86_REG_EIP, g.read(sp))
+            emu.reg_write(UC_X86_REG_ESP, sp + 24)
+        hook = g.emu.hook_add(UC_HOOK_CODE, write, begin=0x1F3DE0, end=0x1F3DE0)
+        try:
+            g.emu.reg_write(UC_X86_REG_EBX, PLAYER)
+            g.emu.reg_write(UC_X86_REG_EDI, g.block(16))
+            g.emu.reg_write(UC_X86_REG_EBP, STACK - 0x80)
+            g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
+            g.emu.emu_start(0x2DB47E, 0x2DB483, count=500_000)
+            assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2DB483
+        finally:
+            g.emu.hook_del(hook)
+        return bytes(data)
+
+    def begin_restore(match):
+        # The core's deserialize entry precedes the per-player records for this mask.
+        g = match.g
+        sp = STACK - 0x100
+        g.word(sp + 4, g.core)
+        g.emu.reg_write(UC_X86_REG_ESP, sp)
+        g.emu.emu_start(0x2D2770, 0x2D2778, count=500_000)
+        assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2D2778
+
+    def load(match, snapshot):
+        g = match.g
+        buf, reader = g.block(len(snapshot)), g.block(12)
+        g.emu.mem_write(buf, snapshot)
+        g.emu.mem_write(reader, struct.pack('<III', buf, buf, len(snapshot)))
+        g.emu.reg_write(UC_X86_REG_EBX, PLAYER)
+        g.emu.reg_write(UC_X86_REG_ESI, reader)
+        g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
+        g.emu.emu_start(0x2DBAB5, 0x2DBABC, count=500_000)
+        assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2DBABC
+        assert g.read(reader + 4) == buf + len(snapshot)
+
+    for was_near in (False, True):
+        for now_near in (False, True):
+            original, carrier = recipient(was_near)
+            fresh = save(original)
+            assert not tick(original, PLAYER, 1050)
+            snapshot = save(original)
+            assert snapshot == fresh + struct.pack('<fB', SPRING_PASSIVE[4] if was_near else 0.0, 0x53)
+            expected = was_near != now_near
+            position = struct.pack('<fff', *(near if now_near else far))
+            original.g.emu.mem_write(carrier + 0x43C, position)
+            assert tick(original, PLAYER, 1100) == expected
+            # New client, then existing client with incompatible local history.
+            other, _ = recipient(now_near)
+            for age in (0, 4, 70):
+                for step in range(age):
+                    tick(other, PLAYER, 1100 + step * 50)
+                begin_restore(other)
+                assert save(other) == fresh  # a place omitted by the mask has no old sample
+                load(other, snapshot)
+                if age == 0:
+                    world_loaded(other)  # network load receipt follows player deserialize
+                assert save(other) == snapshot
+                assert tick(other, PLAYER, 1100) == expected
+            # An old world with no sample discards any local value and round trips.
+            load(other, snapshot[:-5])
+            assert save(other) == snapshot[:-5]
+            assert not tick(other, PLAYER, 1100)
+            g = other.g
+            g.word(PLAYER + 0x328, 1200)  # same object, a new spawn
+            assert save(other) == fresh
+            assert not tick(other, PLAYER, 1200)
+            g.emu.mem_write(PLAYER + 0x115, bytes([1]))  # a different kit at the same place
+            assert save(other) == fresh
+            assert not tick(other, PLAYER, 1250)
+            g.emu.mem_write(PLAYER + 0x115, bytes([0]))
+            assert save(other) == fresh
+            assert not tick(other, PLAYER, 1300)
+            sp = STACK - 0x100
+            g.word(sp + 4, PLAYER)
+            g.emu.reg_write(UC_X86_REG_ESP, sp)
+            g.emu.emu_start(0x2D6990, 0x2D6995, count=500_000)
+            assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2D6995
+            assert save(other) == fresh  # object constructed again at the same address
+
     # An enemy's Spring and a Spring without the skill: nothing shared, nothing selected.
     m = Match(data)
     e = m.player(1, 1, (3.0, 0.0, 0.0), RESONANCE)

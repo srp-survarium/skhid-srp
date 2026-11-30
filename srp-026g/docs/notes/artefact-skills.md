@@ -903,17 +903,16 @@ chooses each.
   would keep its old speed. So at each player's tick before tick_animations
   (`battery.carrier_tick` 0x2DAAD3, order 2 after the battery's) its shared movement is summed
   as the getters do, and when it differs from the tick before's, +33Eh is set, as patch 94 does
-  for Adrenalin. The one thing kept: each place's sums of its last 64 ticks (a 50 ms tick's own
-  slot), so a re-simulated tick compares with the tick before it as its first simulation did;
-  a tick before that is not kept (a place's first, or since this game loaded its world) is no
-  change. The sums are patch memory, not the world's: a game that loads a world (a late join, a
-  resync) forgets them at `world_load.loaded`, so it decides the next ticks as the games that went
-  on (the same answer unless the shared movement changed at exactly the load's tick; before, a
-  loading game compared with 0 and selected the animations of a player getting shared movement
-  where the others did not, a split of the world).
-  Only a step ending on the 50 ms grid records a sample. The getter still reads the live aura
-  between ticks. A frame predicted from a saved world can see a carrier enter or leave range
-  or activate a Spring, then be rolled back without touching that saved tick's sample.
+  for Adrenalin.
+  Each completed 50 ms tick records the shared movement sum for this place's current
+  kit and life. The getter can see a different aura during a predicted frame between
+  ticks. That frame leaves the saved sample alone.
+  The player snapshot stores the last sample after the carry and optional second sights.
+  A receiver can distinguish a sampled zero from a player that has never sampled.
+  The first tick without a sample establishes the baseline. Core deserialize clears
+  the old world's samples before reading the players present in the restored world.
+  Rollback, replay seeking, resync and joining therefore compare against the same
+  previous value, including on the tick a Spring enters or leaves range.
 - Onyx: `artefact.shared_protection` (hit_by_type 0x32A020, after apply_hit_modifiers, before
   the part's protectors): each shared passive Onyx, then one shared active when none of the
   recipient's own Onyx is active, as its protect (0x312BF0) with that Onyx's numbers, for a
@@ -991,3 +990,15 @@ Switching the aimed bonus off in the control run first changed measured speed at
 25.450 s. Loading the 25.350 s key frame or changing the frame cap from 60 to 21 also
 reproduced the majority at 25.400. The recording carries the relayed inputs and the
 worlds each side hashed. The original client’s discarded frames are unavailable.
+
+
+The earlier grid-only fix still disagreed after a fresh join or resync exactly at a
+change, and after predicting more than 64 ticks into the future. The native regression
+saves the player before the change. It checks the next tick for both a gain and a loss,
+and for a steady bonus, against a client that played through uninterrupted.
+
+In the build with the serialized samples, all 15 players had a known zero at
+25.350 s. At 25.400 s only places 13 and 14 held 0.10. Removing the 75 new
+bytes (and updating each player's length) reproduced the original replay
+world at both ticks. Removing the replay's six extra roster-object bytes at
+25.400 s then reproduced the live majority world, CRC `40854459`.

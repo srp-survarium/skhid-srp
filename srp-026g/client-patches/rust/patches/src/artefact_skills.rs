@@ -7,8 +7,10 @@
 use crate::vostok::{
     ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit, ArtefactSkillsOnOwnModifierExit,
     ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, Context, Flow, GameCell, NoExit, artefact_skills,
-    types::{Place, Tick},
+    carry_runtime::{self, Key},
 };
+
+use srp_validate::world::SharedSpringMovement;
 
 /// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
 /// (table 0x92075C), against which armour is the card's isolation.
@@ -390,88 +392,63 @@ impl LifeboneRegeneration {
 /// player's animations are selected (select_animations 0x2D9690), not every tick.
 pub const MOVEMENT_LIST: u32 = 4;
 
-/// The ticks of a place's shared movement kept (3.2 s): a re-simulated tick finds the tick
-/// before it.
-const HISTORY: usize = 64;
+/// One sample per place, owned by its active kit and player life. The native player snapshot saves and
+/// restores the sample for predictions, history rollbacks, replay seeks and joins.
+static MOVEMENTS: [GameCell<Option<(Key, SharedSpringMovement)>>; srp_validate::MAX_PLAYERS] =
+    [const { GameCell::new(None) }; srp_validate::MAX_PLAYERS];
 
-/// One place's shared movement (what the shared Springs add to its list 4) at its recent ticks,
-/// each in the slot of its tick. Patch memory, not the world's: a game that loads a world (a late
-/// join, a resync) forgets it ([`MovementHistory::EMPTY`] at `world_load.loaded`), and a tick
-/// whose tick before is not kept is no change, so the loading game decides its first ticks as
-/// the games that went on.
-#[derive(Clone, Copy)]
-pub struct MovementHistory {
-    slots: [Option<(Tick, f32)>; HISTORY],
+fn sample(thread: &crate::vostok::Thread, key: Key) -> Option<SharedSpringMovement> {
+    MOVEMENTS[key.index / srp_validate::KITS].get(thread).filter(|(owner, _)| *owner == key).map(|(_, value)| value)
 }
 
-/// What a game knows of a place's shared movement at the tick before.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Before {
-    /// Not simulated here since this game's world was loaded (or the place's first tick, or one
-    /// past the history).
-    Unknown,
-    Known(f32),
-}
-
-impl MovementHistory {
-    pub const EMPTY: Self = Self { slots: [None; HISTORY] };
-
-    fn slot(tick: Tick) -> usize {
-        tick.0 as usize % HISTORY
-    }
-
-    fn before(&self, tick: Tick) -> Before {
-        let before = Tick(tick.0.wrapping_sub(1));
-        match self.slots[Self::slot(before)] {
-            Some((at, value)) if at == before => Before::Known(value),
-            _ => Before::Unknown,
-        }
-    }
-
-    /// Records `shared` at `tick`; whether it differs from the tick before's. A tick before that
-    /// is not kept is no change: every game answers so at a place's first tick, and a game that
-    /// just loaded the world answers so where the others compare with the tick they simulated
-    /// (the same answer unless the movement changed at exactly the load's tick). A function of
-    /// the two ticks' worlds otherwise: a re-simulated tick answers as its first simulation did.
-    pub fn changed(&mut self, tick: Tick, shared: f32) -> bool {
-        let before = self.before(tick);
-        self.slots[Self::slot(tick)] = Some((tick, shared));
-        match before {
-            Before::Unknown => false,
-            Before::Known(was) => was != shared,
-        }
-    }
-}
-
-/// Every place's shared movement history (the game's thread alone runs base_player::tick).
-static MOVEMENTS: [GameCell<MovementHistory>; Place::COUNT] =
-    [const { GameCell::new(MovementHistory::EMPTY) }; Place::COUNT];
-
-/// Resonance and Cascade at each player's tick before its animations (battery.carrier_tick
-/// 0x2DAAD3, right before tick_animations 0x2D8EE0): when the shared Springs' movement changed
-/// since the tick before (a carrier came into reach or left it, died, a Spring's state changed),
-/// the player's animations are selected again this tick, which takes the new movement speed
-/// in, as patch 94 does for Adrenalin. No change, no re-selection.
 pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(tick) = artefact_skills::MovementTick::at(ctx) else {
-        return Flow::Continue;
-    };
-    let history = &MOVEMENTS[tick.place().index()];
-    let mut kept = history.get(ctx.thread());
-    let changed = kept.changed(tick.tick(), tick.shared());
-    history.set(ctx.thread(), kept);
-    if changed {
-        tick.reselect();
+    if let Some(tick) = artefact_skills::MovementTick::at(ctx) {
+        let key = tick.owner();
+        let value = tick.shared();
+        let previous = sample(ctx.thread(), key);
+        MOVEMENTS[key.index / srp_validate::KITS].set(ctx.thread(), Some((key, value)));
+        if previous.is_some_and(|previous| previous.value() != value.value()) {
+            tick.reselect();
+        }
     }
     Flow::Continue
 }
 
-/// A world loaded (`world_load.loaded`: a late join, a resync, a match's first world): every
-/// place's shared movement history forgotten, for the loaded world's ticks are not the ones it
-/// kept.
-pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    for history in &MOVEMENTS {
-        history.set(ctx.thread(), MovementHistory::EMPTY);
+pub fn on_movement_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(key) = artefact_skills::saving_player(ctx)
+        && let Some(value) = sample(ctx.thread(), key)
+    {
+        artefact_skills::write_movement(ctx, value);
+    }
+    Flow::Continue
+}
+
+pub fn on_movement_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some((key, value)) = artefact_skills::loaded_movement(ctx) {
+        MOVEMENTS[key.index / srp_validate::KITS].set(ctx.thread(), value.map(|value| (key, value)));
+    }
+    Flow::Continue
+}
+
+/// A restore can omit a place or switch its kit. Only samples in this world's
+/// player records should survive when its deserialize finishes.
+pub fn on_world_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(world) = artefact_skills::loading_world(ctx) {
+        for entry in &MOVEMENTS {
+            if entry.get(ctx.thread()).is_some_and(|(key, _)| key.world == world) {
+                entry.set(ctx.thread(), None);
+            }
+        }
+    }
+    Flow::Continue
+}
+
+pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let object = carry_runtime::constructed(ctx);
+    for entry in &MOVEMENTS {
+        if entry.get(ctx.thread()).is_some_and(|(key, _)| key.object == object) {
+            entry.set(ctx.thread(), None);
+        }
     }
     Flow::Continue
 }
@@ -631,39 +608,6 @@ pub fn on_fatal_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_shared_movement_reselects_on_a_change_only() {
-        let mut history = MovementHistory::EMPTY;
-        // The first tick (nothing kept before it) is no change; then each against the one before.
-        assert!(!history.changed(Tick(19), 0.05), "a first tick: no change, whatever is shared");
-        let mut history = MovementHistory::EMPTY;
-        assert!(!history.changed(Tick(20), 0.0));
-        assert!(history.changed(Tick(21), 0.05), "a carrier came into reach");
-        assert!(!history.changed(Tick(22), 0.05), "no change");
-        assert!(history.changed(Tick(23), 0.0), "the carrier left or died");
-        assert!(!history.changed(Tick(24), 0.0));
-        // A re-simulation from tick 21: each tick against its own tick before, as at first.
-        assert!(history.changed(Tick(21), 0.05));
-        assert!(!history.changed(Tick(22), 0.05));
-        assert!(history.changed(Tick(23), 0.0));
-        // ...and a re-simulated world where the carrier stayed: tick 23 no longer changes.
-        assert!(!history.changed(Tick(23), 0.05));
-        assert!(history.changed(Tick(24), 0.0), "tick 24 now sees tick 23's 0.05");
-        // A gap (one past the history): no change.
-        assert!(!history.changed(Tick(24 + HISTORY as u32), 0.15));
-        assert!(!history.changed(Tick(1000), 0.0));
-        // A load forgets it: the loading game's first tick is no change, as for a game that went
-        // on through a steady 0.05; its next ticks compare as everyone's.
-        let mut went_on = MovementHistory::EMPTY;
-        for at in 30..40 {
-            went_on.changed(Tick(at), 0.05);
-        }
-        let mut loaded = MovementHistory::EMPTY;
-        assert_eq!(loaded.changed(Tick(40), 0.05), went_on.changed(Tick(40), 0.05));
-        assert_eq!(loaded.changed(Tick(41), 0.0), went_on.changed(Tick(41), 0.0));
-        assert!(loaded.changed(Tick(42), 0.05) && went_on.changed(Tick(42), 0.05));
-    }
 
     #[test]
     fn parses_the_packed_ranks_only_exactly() {

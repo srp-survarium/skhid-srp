@@ -80,7 +80,8 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   nothing). Patch 228 keeps the second (`movement.aimed` 0x2DBC42): the boots' roll and Battle stance
   speed aiming up, a slow on 20 slows as before. #2958 temporarily disabled this after revision 76.
   Match 0x22ae4ed7 at 25.400 s reproduced a missed shared Spring refresh with the same skill
-  and boot values on both clients. See [the replay comparison](artefact-skills.md#shared-spring-movement-at-25400-ms).
+  and boot values on both clients. The player snapshot now carries the shared movement
+  sample used to decide when to refresh those animations. See [the replay comparison](artefact-skills.md#shared-spring-movement-at-25400-ms).
 - **Crouch-walk speed.** No modifier of the game's 68 is per state and none is free, so the
   trousers carry it on srp's own modifier `srp_crouch_speed_modifier` (exe patch 229,
   `srp-modifiers.md`): the kit's value is what its linked items carry, as the game's own lists are.
