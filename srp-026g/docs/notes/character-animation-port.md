@@ -152,7 +152,7 @@ is `private/world-corpus/local/character-animation-test/rec026g_20261130-034848_
 The uninstrumented build also ran with the regular server. Match `351e03c8`
 contributed 9 checked uploads. After integrating main's shared Spring and
 aimed-movement changes, both clients repeated the movement trials in match
-`421705ba`. All 20 of its uploads passed the matching reader. Across the ten
+`421705ba`. All 20 of its uploads passed the matching reader. Across the eleven
 recordings in the isolated test setup, 9,652 of 9,652 uploads passed.
 The linked native serialization check also restores states 7 and 8 from the
 ordinals produced by the native writer. The repository's separate world

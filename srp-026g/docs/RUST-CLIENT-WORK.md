@@ -21,7 +21,9 @@ played on two clients in match 79a21c8c. Match 2fb48d3e ran the new landing
 code with the normal server. Match 3b36e4da recorded stop/run/sprint landings
 and another player’s forward and diagonal landings using 150 ms uploads. All
 1,644 uploads across four local recordings passed the branch world reader. See [the plan and match evidence](notes/character-animation-port.md).
-The change is unreleased.
+The regular server and two clients played the combined movement and shared
+Spring build in match 421705ba. All 9,652 uploads across the eleven local
+recordings passed the matching reader. The change is unreleased.
 
 ## 2026-11-30 — shared Spring movement during world restoration
 
