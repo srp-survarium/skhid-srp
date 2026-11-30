@@ -2987,7 +2987,7 @@ impl Bots {
             && let Some((route, goal)) = bot.route.as_ref()
         {
             let length = route.length();
-            let (s, off) = route.clone().progress(feet);
+            let (s, off) = route.progress_readonly(feet);
             if off < stuck::PROGRESS_OFF_M {
                 // On the floor the route walks: the spot kept clear of is compared with the floor heights of a route (`Stuck::clear`).
                 let leg = route.floor_point((s + stuck::PROGRESS_LEG_M).min(length));

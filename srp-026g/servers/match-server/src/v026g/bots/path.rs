@@ -2730,8 +2730,21 @@ impl Route {
     /// falling down the route's own drop is on it); with none left it is
     /// off the route (infinitely far).
     pub fn progress(&mut self, feet: Vec3) -> (f32, f32) {
+        let (s, off, segment) = self.progress_at(feet);
+        self.segment = segment;
+        (s, off)
+    }
+
+    /// [`Self::progress`] without advancing the route's segment cursor: avoids cloning the route for
+    /// read-only progress checks.
+    pub fn progress_readonly(&self, feet: Vec3) -> (f32, f32) {
+        let (s, off, _) = self.progress_at(feet);
+        (s, off)
+    }
+
+    fn progress_at(&self, feet: Vec3) -> (f32, f32, usize) {
         if self.points.len() < 2 {
-            return (0.0, self.end().distance_xz(feet));
+            return (0.0, self.end().distance_xz(feet), self.segment);
         }
         let last = self.points.len() - 2;
         let mut best = (f32::INFINITY, self.segment, 0.0);
@@ -2775,8 +2788,7 @@ impl Route {
         if best.0.is_infinite() && only_new_rule {
             below_walk::count();
         }
-        self.segment = best.1;
-        (self.along[best.1] + best.2, best.0)
+        (self.along[best.1] + best.2, best.0, best.1)
     }
 
     /// How far along the route the body was last found: the start of its segment ([`Self::progress`]), metres.
@@ -4838,5 +4850,24 @@ mod tests {
         assert_eq!(end, Some(SearchEnd::NoExit));
         assert!(end.is_some_and(SearchEnd::exhaustive));
         assert_eq!(last_end(), None, "the escape's proof is not a search's end for the log's line");
+    }
+
+    #[test]
+    fn progress_readonly_matches_cloned_progress_without_mutating_segment() {
+        let p = |x| Waypoint {
+            at: Vec3::new(x, 0.0, 0.0),
+            node: 0,
+            jump: None,
+            low: false,
+        };
+        let route = Route::new(vec![p(0.0), p(5.0), p(10.0), p(15.0)]);
+        assert_eq!(route.segment(), 0);
+        for probe in [Vec3::new(2.5, 0.0, 0.4), Vec3::new(7.0, 0.0, -0.5), Vec3::new(12.5, 0.0, 0.2)] {
+            let expected = route.clone().progress(probe);
+            let actual = route.progress_readonly(probe);
+            assert_eq!(actual.0.to_bits(), expected.0.to_bits());
+            assert_eq!(actual.1.to_bits(), expected.1.to_bits());
+            assert_eq!(route.segment(), 0, "readonly progress must not advance segment cursor");
+        }
     }
 }

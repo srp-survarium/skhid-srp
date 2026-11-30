@@ -4316,6 +4316,35 @@ enum GaveUpFall {
 /// its route's way (its route went west, the fall east). The team-0 spawn rim of level_01 (81.5, 19.6, 42.4): the crouched walk
 /// down it is the route's (the #2918 gate held it there 1.5 s).
 #[allow(clippy::too_many_arguments)]
+fn fall_after_give_up_of(
+    plain: LipGuard,
+    grid: &mapdata::WalkGrid,
+    kin: &kin::Kinematics,
+    me: &PlaceView,
+    turn: f32,
+    keys: u32,
+    planned: &[Vec3],
+    hold: u32,
+    kept: Option<body::KeptBody>,
+    margin: f32,
+    client: Option<(body::Estimate, f32)>,
+    on_way: impl Fn(Vec3) -> bool,
+) -> GaveUpFall {
+    match plain {
+        changed @ (LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+            let view = body::Estimate { kept, ..body::Estimate::of_view(me, grid.locate(me.feet, 1.5)) };
+            let (at, level) = client.unwrap_or((view, 1.0));
+            let stop = body::Stop { kin, level, grid, planned, hold, margin };
+            match body::stop_path(&at, keys, turn, &stop).last() {
+                Some(&end) if on_way(gave_up_landing(grid, end)) => GaveUpFall::OnTheWay,
+                _ => GaveUpFall::Changed(changed),
+            }
+        }
+        LipGuard::Clear | LipGuard::Safe | LipGuard::Doomed => GaveUpFall::Up,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn fall_after_give_up(
     grid: &mapdata::WalkGrid,
     kin: &kin::Kinematics,
@@ -4329,18 +4358,8 @@ fn fall_after_give_up(
     client: Option<(body::Estimate, f32)>,
     on_way: impl Fn(Vec3) -> bool,
 ) -> GaveUpFall {
-    match lip_guard_with(grid, kin, me, turn, keys, planned, hold, false, kept, margin, client) {
-        changed @ (LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
-            let view = body::Estimate { kept, ..body::Estimate::of_view(me, grid.locate(me.feet, 1.5)) };
-            let (at, level) = client.unwrap_or((view, 1.0));
-            let stop = body::Stop { kin, level, grid, planned, hold, margin };
-            match body::stop_path(&at, keys, turn, &stop).last() {
-                Some(&end) if on_way(gave_up_landing(grid, end)) => GaveUpFall::OnTheWay,
-                _ => GaveUpFall::Changed(changed),
-            }
-        }
-        LipGuard::Clear | LipGuard::Safe | LipGuard::Doomed => GaveUpFall::Up,
-    }
+    let plain = lip_guard_with(grid, kin, me, turn, keys, planned, hold, false, kept, margin, client);
+    fall_after_give_up_of(plain, grid, kin, me, turn, keys, planned, hold, kept, margin, client, on_way)
 }
 
 /// [lip client] The bot's client reckoned estimate and its speed level, where its reckoning keeps a client body (`Bot::reckoned`):
@@ -5029,59 +5048,82 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
     let margin = bot.reckon_error.margin_m(me.speed());
     let hold = bot.motor.feel.lip_guard_ticks;
     let kept = bot.reckoned_kept;
-    let guard = if matches!(bot.lip_watch, LipWatch::Off(until) if time < until) {
-        LipGuard::Clear
-    } else {
-        let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, full, kept, margin, client);
-        bot.lip_memo.answer(ask, &planned, || lip_guard_with(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, full, kept, margin, client))
+    const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
+    // [gave-up fall] Still given up on a moving tick where `full = false` and `full = true` agree on whether the asked keys fall
+    // (`speed <= 0.3` has no side bodies; `speed > 0.5` always has a brake so `full = true` cannot turn a fall into `Doomed`):
+    // `after_full` stays in `GaveUp` (`LipMay::Glide`) regardless of `guard`, so skip the 21-forecast `full = true` pass and ask
+    // `fall_after_give_up`'s plain (`full = false`) forecast directly (memoized in `bot.lip_memo`).
+    let speed = me.velocity[0].hypot(me.velocity[1]);
+    let gave_up_move = full
+        && decision.keys & MOVE != 0
+        && (speed <= 0.3 || speed > 0.5)
+        && matches!(
+            bot.lip_watch,
+            LipWatch::GaveUp { feet: at, keys: held }
+                if me.feet.distance_xz(at) < LIP_RESUME_M && decision.keys & MOVE == held & MOVE
+        );
+    let on_way = |end: Vec3| {
+        let hit = bot.route.as_ref().is_some_and(|(route, _)| {
+            route.ends_on_way(route.segment(), me.feet, end, GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
+        });
+        if hit {
+            log::trace!(
+                "gave-up fall let through on route way (within {GAVE_UP_WAY_AHEAD_M:.1} m): bot {} feet ({:.2},{:.2},{:.2}) end ({:.2},{:.2},{:.2})",
+                me.place, me.feet.x, me.feet.y, me.feet.z, end.x, end.y, end.z
+            );
+        }
+        hit
+    };
+    let finish_gave_up = |fall: GaveUpFall| -> (LipGuard, bool) {
+        #[cfg(test)]
+        match fall {
+            GaveUpFall::Changed(_) => motor::counts::lip_gap(8),
+            GaveUpFall::OnTheWay => motor::counts::lip_gap(9),
+            GaveUpFall::Up => {}
+        }
+        match fall {
+            GaveUpFall::Changed(changed) => (changed, true),
+            GaveUpFall::OnTheWay | GaveUpFall::Up => (LipGuard::Clear, false),
+        }
     };
     // [gave-up fall] The keys of a given-up guard changed because their own forecast falls (`fall_after_give_up`), for the note.
-    let mut gave_up_fall = false;
-    let guard = if full {
-        const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
-        let (watch, may) = bot.lip_watch.after_full(guard, time, me.feet, decision.keys);
-        bot.lip_watch = watch;
-        match may {
-            LipMay::Keys => guard,
-            // Given up: only the glide of a tick with no move key is still asked.
-            LipMay::Glide if decision.keys & MOVE == 0 && matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
-                #[cfg(test)]
-                motor::counts::lip_gap(7);
-                guard
-            }
-            // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.
-            LipMay::Glide if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
-                let on_way = |end: Vec3| {
-                    let hit = bot.route.as_ref().is_some_and(|(route, _)| {
-                        route.ends_on_way(route.segment(), me.feet, end, GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
-                    });
-                    if hit {
-                        log::trace!(
-                            "gave-up fall let through on route way (within {GAVE_UP_WAY_AHEAD_M:.1} m): bot {} feet ({:.2},{:.2},{:.2}) end ({:.2},{:.2},{:.2})",
-                            me.place, me.feet.x, me.feet.y, me.feet.z, end.x, end.y, end.z
-                        );
-                    }
-                    hit
-                };
-                let fall = fall_after_give_up(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client, on_way);
-                gave_up_fall = matches!(fall, GaveUpFall::Changed(_));
-                #[cfg(test)]
-                match fall {
-                    GaveUpFall::Changed(_) => motor::counts::lip_gap(8),
-                    GaveUpFall::OnTheWay => motor::counts::lip_gap(9),
-                    GaveUpFall::Up => {}
-                }
-                match fall {
-                    GaveUpFall::Changed(changed) => changed,
-                    GaveUpFall::OnTheWay | GaveUpFall::Up => LipGuard::Clear,
-                }
-            }
-            LipMay::Glide | LipMay::No => LipGuard::Clear,
-        }
+    let (guard, gave_up_fall) = if gave_up_move {
+        let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, false, kept, margin, client);
+        let plain = bot.lip_memo.answer(ask, &planned, || {
+            lip_guard_with(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, false, kept, margin, client)
+        });
+        let fall = fall_after_give_up_of(plain, &tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client, on_way);
+        finish_gave_up(fall)
     } else {
-        let (watch, may) = bot.lip_watch.after(guard, time);
-        bot.lip_watch = watch;
-        if may { guard } else { LipGuard::Clear }
+        let guard = if matches!(bot.lip_watch, LipWatch::Off(until) if time < until) {
+            LipGuard::Clear
+        } else {
+            let ask = LipAsk::of(me, decision.turn.0, decision.keys, hold, full, kept, margin, client);
+            bot.lip_memo.answer(ask, &planned, || lip_guard_with(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, full, kept, margin, client))
+        };
+        if full {
+            let (watch, may) = bot.lip_watch.after_full(guard, time, me.feet, decision.keys);
+            bot.lip_watch = watch;
+            match may {
+                LipMay::Keys => (guard, false),
+                // Given up: only the glide of a tick with no move key is still asked.
+                LipMay::Glide if decision.keys & MOVE == 0 && matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+                    #[cfg(test)]
+                    motor::counts::lip_gap(7);
+                    (guard, false)
+                }
+                // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.
+                LipMay::Glide if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
+                    let fall = fall_after_give_up(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client, on_way);
+                    finish_gave_up(fall)
+                }
+                LipMay::Glide | LipMay::No => (LipGuard::Clear, false),
+            }
+        } else {
+            let (watch, may) = bot.lip_watch.after(guard, time);
+            bot.lip_watch = watch;
+            (if may { guard } else { LipGuard::Clear }, false)
+        }
     };
     // [S5] Along a thin top the walk is on its line: no keys swapped sideways, and no brake off the rest bar (a stop there slides
     // the body off, F2).

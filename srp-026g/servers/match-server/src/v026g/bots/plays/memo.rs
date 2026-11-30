@@ -209,6 +209,17 @@ pub struct Memo {
     /// [crossing prewarm] [`Memo::entry`]'s asks in play, and of them the searches made then (not kept from the load).
     entry_asks: std::sync::atomic::AtomicU32,
     entry_searches: std::sync::atomic::AtomicU32,
+    /// Per-tick cache of [`Tactics::route`] shared across teammates in the same commander pass (e.g. `intercept_meet_by`).
+    tick_routes: Mutex<TickRoutes>,
+}
+
+/// Per-tick cache of [`Tactics::route`], cleared automatically whenever `time`, `hazards.version()`, or `zones_stamp` changes.
+#[derive(Default)]
+struct TickRoutes {
+    now: u32,
+    version: u64,
+    made_for: Vec<u64>,
+    entries: HashMap<(mapdata::NodeId, mapdata::NodeId, Option<i32>), Option<std::sync::Arc<crate::v026g::bots::path::Route>>>,
 }
 
 /// [crossing prewarm] A routed crossing's entry search ([`crate::v026g::bots::zone_search::cheapest_entry`]): the side's spawn floor,
@@ -903,6 +914,45 @@ impl Memo {
         }
         self.crossings.insert(stamp, key, found);
         CrossingAsk::Known(found)
+    }
+
+    /// Per-tick memoized [`Tactics::route`]: shares the exact route across teammates asking the same
+    /// `(start_node, goal_node, side)` at the same match `time` and hazards state (e.g. up to 8 bots in
+    /// `intercept_meet_by` during one commander pass).
+    pub fn route(
+        &self,
+        tactics: &Tactics,
+        from: Vec3,
+        to: Vec3,
+        time: u32,
+        side: Option<i32>,
+    ) -> Option<std::sync::Arc<crate::v026g::bots::path::Route>> {
+        let (start, goal) = tactics.route_endpoints(from, to)?;
+        let version = tactics.hazards.version();
+        let stamp = zones_stamp(&tactics.hazards);
+        let key = (start, goal, side);
+        {
+            let mut kept = self.tick_routes.lock().unwrap_or_else(PoisonError::into_inner);
+            if kept.now != time || kept.version != version || !kept.made_for.iter().copied().eq(stamp.clone()) {
+                kept.entries.clear();
+                kept.now = time;
+                kept.version = version;
+                kept.made_for = stamp.clone().collect();
+            } else if let Some(route) = kept.entries.get(&key) {
+                return route.clone();
+            }
+        }
+        let route = tactics
+            .route_nodes(start, goal, time, side, false, &crate::v026g::bots::RouteFilter::open())
+            .map(std::sync::Arc::new);
+        let mut kept = self.tick_routes.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.now == time && kept.version == version && kept.made_for.iter().copied().eq(stamp) {
+            if kept.entries.len() >= MEMO_MOST {
+                kept.entries.clear();
+            }
+            kept.entries.insert(key, route.clone());
+        }
+        route
     }
 
     /// An escort's post off the line (`escort::ring_post`), kept by the carrier's floor and the post asked for, for
@@ -1978,5 +2028,24 @@ mod tests {
         // On the ground away from the platform, a battery on the ground.
         s.view.places[0].feet = Vec3::new(10.0, 0.0, 10.0);
         assert_eq!(s.cx(0).storey_walk_dist(Vec3::new(20.0, 0.0, 10.0)), None);
+    }
+
+    #[test]
+    fn memo_route_reuses_within_tick_and_invalidates_on_time_change() {
+        let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
+        let tactics = Tactics::new(world, 1.0);
+        let memo = Memo::default();
+        let from = Vec3::new(30.0, 0.0, 20.0);
+        let to = Vec3::new(60.0, 0.0, 30.0);
+        let direct = tactics.route(from, to, 1_000, Some(1)).expect("direct route");
+        let a = memo.route(&tactics, from, to, 1_000, Some(1)).expect("memo route");
+        let b = memo.route(&tactics, from, to, 1_000, Some(1)).expect("cached memo route");
+        assert!(std::sync::Arc::ptr_eq(&a, &b), "same-tick teammates share one Arc<Route>");
+        assert_eq!(a.length().to_bits(), direct.length().to_bits());
+        assert_eq!(a.points().len(), direct.points().len());
+        // Advancing match time invalidates the per-tick cache and recomputes.
+        let c = memo.route(&tactics, from, to, 1_050, Some(1)).expect("next-tick route");
+        assert!(!std::sync::Arc::ptr_eq(&a, &c), "new tick refreshes cache");
+        assert_eq!(c.length().to_bits(), direct.length().to_bits());
     }
 }
