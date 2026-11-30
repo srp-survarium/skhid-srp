@@ -3,6 +3,38 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — shared Spring movement during world restoration
+
+Battle Stance and boots use the aimed movement formula again. On revision 76,
+one captured split at 25.400 s was reproduced by observing a shared Spring on
+a discarded frame. The movement comparison now belongs to the player snapshot.
+See [the native replay evidence](notes/artefact-skills.md#shared-spring-movement-at-25400-ms).
+
+- Implemented in the shared Spring tick and the player save/load hooks, with both
+  world validators and the server motion reader understanding the optional sample.
+- Native hook tests cover gaining, losing and keeping the bonus across resync,
+  late join and 70 ticks of rollback, plus an omitted place, a changed kit, a
+  respawn and same-address construction. A legacy snapshot restores an unsampled
+  baseline and round-trips without acquiring an extension.
+- Played on the rebuilt client against a protocol bot in local match
+  `0x5a1b9c28` on map 132. The nine server dumps round-tripped on fresh clients
+  and over previous worlds. Client and host validators agreed on all 162 checks
+  over those dumps and mutations. The server checker also accepted the nine
+  uploads using the actual match traffic. Its two-player roster came from the
+  packet logs because the recorder's six-player retention threshold discarded
+  the original recording. The dumps are in `private/world-corpus/dumps/aimed-movement-sync`.
+- Replayed `0x22ae4ed7` on the rebuilt client. The new fields record the Spring
+  gain on places 13 and 14. All original world bytes match the majority after
+  accounting for the extra roster slot. The server validator accepted 987/987
+  uploads across the three reported revision 76 matches with their release data.
+- The full corpus reported 4,100 refusals across 27,034 checks. Its refusal
+  counts by reason match the preceding build.
+- Merge review caught a comparison that depended on the native floating-point
+  mode. With DAZ and FTZ enabled, the previous executable missed the transition
+  from a saved positive subnormal to zero. The reviewed decoder and tick compare
+  the stored bits. The native regression passes with both MXCSR settings,
+  including a negative subnormal and both representations of zero.
+
 ## 2026-11-29 — tap and hold key bindings (patch 258)
 
 On `feat/tap-hold-binds` (stacked on `feat/quick-slot-keys`), a key's hold is a second binding:

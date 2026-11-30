@@ -16,6 +16,7 @@
 //! bool m_respawn_disabled                                   0x2DB445
 //! the artefact carry's state, 32 bytes, version byte 2      client patch 78
 //! [the second sights' record, 11 bytes, version byte last]  client patch 206
+//! [the last shared Spring movement, 5 bytes, tag last]
 //! ```
 //!
 //! PROVEN in the exe; read back on the worlds of real matches. Client
@@ -32,6 +33,7 @@
 //! is the capsule's centre, set at the start of a physics step.
 
 use artefact_carry::carry::Carry;
+use srp_validate::world::SharedSpringMovement;
 
 use super::players::{FIELDS_AT, PlayerState};
 
@@ -324,17 +326,22 @@ fn damage_model(s: &[u8], head: usize, inserted_at: usize, now: u32) -> Option<D
 }
 
 /// The state as the game wrote it, without client patch 78's carry
-/// snapshot at its end (None without a valid one), nor patch 206's second
-/// sights after it when the state ends with their record.
+/// snapshot and optional second-sight and shared Spring records.
 fn native_state(state: &[u8]) -> Option<&[u8]> {
     fn carried(state: &[u8]) -> Option<&[u8]> {
-        let (native, carry) = state.split_at_checked(state.len().checked_sub(Carry::SNAPSHOT_SIZE)?)?;
-        Carry::restore(carry.try_into().ok()?)?;
+        let (native, carry) = state.split_last_chunk()?;
+        Carry::restore(*carry)?;
         Some(native)
     }
-    second_sight::Record::split_end(state)
-        .and_then(|(before, _)| carried(before))
-        .or_else(|| carried(state))
+    fn before_extensions(state: &[u8]) -> Option<&[u8]> {
+        second_sight::Record::split_end(state)
+            .and_then(|(before, _)| carried(before))
+            .or_else(|| carried(state))
+    }
+    let (before, spring) = state.split_last_chunk()?;
+    SharedSpringMovement::decode(*spring)
+        .and_then(|_| before_extensions(before))
+        .or_else(|| before_extensions(state))
 }
 
 /// The end of a state as [`Motion::read`] reads it, for tests and tools
@@ -505,6 +512,12 @@ mod tests {
         let record = Record::new(State::Switching { to: Sight::Second, pressed: GameTime(NOW) }, State::MAIN);
         bytes.extend(record.encode());
         assert_eq!(Motion::read(&bytes, 5), Motion::read(&plain, 5));
+        let sample = srp_validate::world::SharedSpringMovement::from_value(0.10).unwrap().encode();
+        for mut extended in [plain.clone(), bytes.clone()] {
+            extended.extend(sample);
+            assert_eq!(Motion::read(&extended, 5), Motion::read(&plain, 5));
+            assert_eq!(Motion::find(&extended, NOW).map(|(items, _)| items), Some(5));
+        }
         assert!(Motion::read(&bytes, 5).is_some());
         assert_eq!(Motion::find(&bytes, NOW).map(|(items, _)| items), Some(5));
     }

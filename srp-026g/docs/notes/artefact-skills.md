@@ -903,14 +903,16 @@ chooses each.
   would keep its old speed. So at each player's tick before tick_animations
   (`battery.carrier_tick` 0x2DAAD3, order 2 after the battery's) its shared movement is summed
   as the getters do, and when it differs from the tick before's, +33Eh is set, as patch 94 does
-  for Adrenalin. The one thing kept: each place's sums of its last 64 ticks (a 50 ms tick's own
-  slot), so a re-simulated tick compares with the tick before it as its first simulation did;
-  a tick before that is not kept (a place's first, or since this game loaded its world) is no
-  change. The sums are patch memory, not the world's: a game that loads a world (a late join, a
-  resync) forgets them at `world_load.loaded`, so it decides the next ticks as the games that went
-  on (the same answer unless the shared movement changed at exactly the load's tick; before, a
-  loading game compared with 0 and selected the animations of a player getting shared movement
-  where the others did not, a split of the world).
+  for Adrenalin.
+  Each completed 50 ms tick records the shared movement sum for this place's current
+  kit and life. The getter can see a different aura during a predicted frame between
+  ticks. That frame leaves the saved sample alone.
+  The player snapshot stores the last sample after the carry and optional second sights.
+  A receiver can distinguish a sampled zero from a player that has never sampled.
+  The first tick without a sample establishes the baseline. Core deserialize clears
+  the old world's samples before reading the players present in the restored world.
+  Rollback, replay seeking, resync and joining therefore compare against the same
+  previous value, including on the tick a Spring enters or leaves range.
 - Onyx: `artefact.shared_protection` (hit_by_type 0x32A020, after apply_hit_modifiers, before
   the part's protectors): each shared passive Onyx, then one shared active when none of the
   recipient's own Onyx is active, as its protect (0x312BF0) with that Onyx's numbers, for a
@@ -959,3 +961,44 @@ chooses each.
   6 m. Implemented and checked with Unicorn, not played, not released.
 - Courier (534, 2026-11-21): implemented and checked with Unicorn
   (`check_artefact_courier_026g.py`, the owner's two runs); not played, not released.
+
+
+### Shared Spring movement at 25400 ms
+
+On revision 76, all 15 reporting clients in match `0x22ae4ed7` agreed on the world at
+25.350 s (CRC `2a1f65ac`). At 25.400 s place 12 reported `a37e593b` and eleven peers
+reported `40854459`. Places 13 and 14 had different animation trees. Place 14 also had
+a different measured horizontal speed. Every recipient got the same Battle Stance and
+boot modifiers for place 14 (+8% and +5%).
+
+Replaying place 12's quick-use input gave places 13 and 14 a shared Spring increase of
+0.10 on movement list 4. The original movement history indexed every step by milliseconds
+divided by 50. A predicted observation between 25.350 and 25.400 s could thus replace
+the sample for 25.350, even after the game restored that tick. Seeing the same bonus
+at 25.400 then skipped the animation refresh.
+
+| Offline native client at 25.400 s | Place 14 speed bits | Live world reproduced |
+|---|---|---|
+| Recorded inputs, ordinary prediction | `4077d7ff` | Majority |
+| Same inputs, observe the shared activation on a discarded frame | `4075950d` | Place 12 |
+| Same observation with only grid ticks updating the history | `4077d7ff` | Majority |
+
+The replay roster includes a later joiner. Removing its six empty object bytes and
+adjusting the section length permits a byte comparison against the 15-player capture.
+Both animation blocks and the rest of each world can then be compared directly.
+Switching the aimed bonus off in the control run first changed measured speed at
+25.450 s. Loading the 25.350 s key frame or changing the frame cap from 60 to 21 also
+reproduced the majority at 25.400. The recording carries the relayed inputs and the
+worlds each side hashed. The original client’s discarded frames are unavailable.
+
+
+The earlier grid-only fix still disagreed after a fresh join or resync exactly at a
+change, and after predicting more than 64 ticks into the future. The native regression
+saves the player before the change. It checks the next tick for both a gain and a loss,
+and for a steady bonus, against a client that played through uninterrupted.
+
+In the build with the serialized samples, all 15 players had a known zero at
+25.350 s. At 25.400 s only places 13 and 14 held 0.10. Removing the 75 new
+bytes (and updating each player's length) reproduced the original replay
+world at both ticks. Removing the replay's six extra roster-object bytes at
+25.400 s then reproduced the live majority world, CRC `40854459`.

@@ -21,9 +21,10 @@ handler = "on_tick"
 [[hook]]
 site = "carry.construct"
 handler = "on_construct"
+order = 0
 
 # The state's end: the carry snapshot first, then patch 206's second sights
-# (second_sights.toml, order 1).
+# (order 1), then the last sampled shared Spring movement (order 2).
 [[hook]]
 site = "carry.save"
 handler = "on_save"
