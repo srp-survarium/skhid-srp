@@ -1443,11 +1443,9 @@ impl Ctx<'_> {
     /// health gate `health` (a play's own gate), in the objective band with `job_objective`.
     pub fn job_candidate(&self, kind: PlayKind, target: TargetRef, slot: u32, health: f32) -> Option<Candidate> {
         let gate = [considerations::health_above(health)];
-        let mut c = self.candidate_with(kind, target, Some(slot), &gate, &[])?;
+        let rank_override = self.tuning.threat.job_objective.then_some(Rank::Objective);
+        let mut c = self.candidate_with_rank(kind, target, Some(slot), &gate, &[], rank_override)?;
         c.score = Score::new(c.score.get() * self.tuning.threat.job_score);
-        if self.tuning.threat.job_objective {
-            c.rank = Rank::Objective;
-        }
         (!c.score.is_zero()).then_some(c)
     }
 
@@ -1472,8 +1470,20 @@ impl Ctx<'_> {
         };
         threat::offered(self.me.place, role, offer);
         self.offers.borrow_mut().push((role, offer));
-        // The holding the offer belongs to: a role given again is a new decision.
-        let since = self.team.threat.job_of(self.me.place).and_then(|(job, r, _)| (r == role).then(|| job.holder(role)).flatten()).map(|h| h.since);
+        // The holding the offer belongs to: a role given again is a new decision (Flank/Crossfire jobs and Breaches).
+        let since = self
+            .team
+            .threat
+            .job_of(self.me.place)
+            .and_then(|(job, r, _)| (r == role).then(|| job.holder(role)).flatten())
+            .map(|h| h.since)
+            .or_else(|| {
+                super::breach::role_in(&self.team.breaches, self.me.place).and_then(|(b, br)| match (role, br) {
+                    (threat::Role::Crosser, super::breach::BreachRole::Crosser(k)) => Some(b.crossers[k].holder.since),
+                    (threat::Role::Pinner, super::breach::BreachRole::Pinner) => b.pinner.map(|p| p.since),
+                    _ => None,
+                })
+            });
         self.lines.push(
             super::nav_log::Kind::Role,
             Some(super::nav_log::key((threat::role_name(role), format!("{target:?}"), since, offer.name()))),
@@ -1501,6 +1511,18 @@ impl Ctx<'_> {
         considerations: &[curve::Consideration],
         given: &[(Input, f32)],
     ) -> Option<Candidate> {
+        self.candidate_with_rank(kind, target, slot, considerations, given, None)
+    }
+
+    fn candidate_with_rank(
+        &self,
+        kind: PlayKind,
+        target: TargetRef,
+        slot: Option<u32>,
+        considerations: &[curve::Consideration],
+        given: &[(Input, f32)],
+        rank_override: Option<Rank>,
+    ) -> Option<Candidate> {
         if self.set_aside(kind, target) || (self.bot.dry && kind.seeks_fight()) {
             return None;
         }
@@ -1508,6 +1530,7 @@ impl Ctx<'_> {
             return None;
         }
         let play = self.play(kind);
+        let rank = rank_override.unwrap_or(play.rank);
         #[cfg(test)]
         fairness::scoring(Some(kind));
         let (mut score, why) = curve::score(considerations, |input| {
@@ -1518,7 +1541,7 @@ impl Ctx<'_> {
         });
         if !score.is_zero() {
             score = Score::new(
-                score.get() * self.sniper_way_weight(kind, target) * self.concede_weight(kind, target, play.rank) * self.lane_goal_weight(kind, target),
+                score.get() * self.sniper_way_weight(kind, target) * self.concede_weight(kind, target, rank) * self.lane_goal_weight(kind, target),
             );
         }
         #[cfg(test)]
@@ -1526,7 +1549,7 @@ impl Ctx<'_> {
         (!score.is_zero()).then(|| Candidate {
             kind,
             target,
-            rank: play.rank,
+            rank,
             score,
             why,
             slot: slot.map(|key| SlotKey { kind, key }),
