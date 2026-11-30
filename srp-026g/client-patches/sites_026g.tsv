@@ -624,3 +624,7 @@ landing.edges	0x2FB980	lohook	-	5	-	selector=EDI:survarium::weapon_user_animatio
 landing.sprint_ready	0x336A90	lohook	-	9	ready@0x336AB7	state=ECX:survarium::posture_state	post-jump sprint can always leave on the next tick, native true return at 0x336AB7
 landing.run_blend	0x3360A9	lohook	-	8	-	state=EBP:survarium::posture_state params=EDI:survarium::landing_blend_inputs	run base parameters before animation_lexeme constructs the main base
 landing.sprint_blend	0x336737	lohook	-	8	-	state=EBP:survarium::posture_state params=EDI:survarium::landing_blend_inputs	sprint base parameters before animation_lexeme constructs the main base
+landing.recover_begin	0x342225	lohook	-	6	-	selector=EAX:survarium::weapon_user_animations_selector call=ESP:survarium::landing_subscription	short landing activation, after pushing the event name and before subscribing
+landing.recover_restore	0x3423A6	lohook	-	6	-	selector=EAX:survarium::weapon_user_animations_selector call=ESP:survarium::landing_subscription	the same registration when restoring an unfinished short landing
+landing.recover_match	0x3422B6	lohook	-	6	matched@0x3422BE	landing=ESI:survarium::short_jump_landing_state	listener already matched an enabled event on its own selected clip; a clip end has no named-channel domain
+landing.recover_unsubscribe	0x3921A0	lohook	-	6	-	call=ESP:survarium::landing_unsubscribe_call	select the registered channel when a short landing finishes or is interrupted

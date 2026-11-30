@@ -3,6 +3,17 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — original jump motion and complete short landing
+
+PR #2967 pack 6 restores the 0.26g takeoff root and clock per direction and
+foot. On the new bank the Rust binding uses the native clip-end event for
+short landings, including after restore and during interrupted teardown.
+The linked lifecycle test passed. Native playback verified 806,960 joint
+poses in both views. Two clients played Military Warehouses. All 1,063
+original and 1,363 corrected worlds passed. Standing jumps peaked at
+0.988–0.991 m and played all 400 ms of recovery. The local build is playable
+and unreleased. [Trials and hashes](notes/character-animation-port.md)
+
 ## 2026-11-30 — complete locomotion clips and native playback comparison
 
 PR #2967 pack 5 preserves all 392 locomotion clips for the three 0.26g

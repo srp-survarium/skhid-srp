@@ -2251,7 +2251,6 @@ va	status	ref_021d	name
 0x00340e80	inferred-medium	0x0020c5cb	vostok::animation::mixing::weight_lexeme::cloned_in_buffer
 0x00340fb0	inferred-medium	0x0020c62d	vostok::animation::mixing::multiplication_lexeme::cloned_in_buffer
 0x00341c80	inferred-medium	0x0020cc00	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::short_jump_start_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::short_jump_start_state *>,boost::arg<1> > > >::manager
-0x003421d0	inferred-medium	0x0020cec0	survarium::short_jump_landing_state::initialize
 0x00342480	inferred-medium	0x0020d048	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::short_jump_landing_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::short_jump_landing_state *>,boost::arg<1> > > >::manager
 0x00342c90	inferred-medium	0x0020d57a	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::jump_logic_state_prepare,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::jump_logic_state_prepare *>,boost::arg<1> > > >::manager
 0x003434a0	inferred-medium		survarium::jump_logic_state_start::on_jump_event
@@ -3144,7 +3143,6 @@ va	status	ref_021d	name
 0x002f5500	inferred-medium		survarium::shared_statistics::on_player_weapon_firing
 0x0033aa40	inferred-medium		survarium::weapon_core_fire_state_base::finalize
 0x00391c40	inferred-medium		vostok::animation::animation_player::subscribe_event_channel
-0x003921a0	inferred-medium		vostok::animation::animation_player::unsubscribe_event_channel
 0x001f18b0	inferred-medium		survarium::game_world::animation_resolver
 0x002d6590	inferred-medium		survarium::animations_registry::animation_id
 0x002ef130	inferred-medium		survarium::animations_registry::register_animation

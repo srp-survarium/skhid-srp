@@ -50,6 +50,26 @@ class CharacterAnimationTests(unittest.TestCase):
                                  [start, f'look-{start}', extra, start + 2,
                                   start + 4, f'look-{start}', extra + 2, extra + 4])
 
+    def test_short_landing_keeps_physical_root_and_retimes_donor_events(self):
+        def source(length, value):
+            head = struct.pack('<HBB', 2, 1, 0) + bytes(2 * 72)
+            track = struct.pack('<Iff', 1, length, value)
+            event = struct.pack('<QHBB4x', 16 + 18 * len(track), 1, 1, 2)
+            return head + event + track * 18 + struct.pack('<f', 2) + b'\0jump\0\0\0'
+        stock = source(24, 2)
+        donor = source(16, 3)
+        clip, duration = pack.movement_clip(donor, stock, 1, pack.JumpPhase.SHORT_LANDING)
+        start, headers, tracks, events, _ = pack.ce.clip_parse(clip)
+        self.assertEqual(duration, 24)
+        self.assertEqual(events, [dict(name='jump', type=2, knots=[3], domains=[0])])
+        for i, track in enumerate(pack.axis_tracks(tracks)):
+            self.assertEqual(struct.unpack('<Iff', track), (1, 24, 3 if i < 9 else 2))
+            offset = 4 + 8*i
+            ptr = offset + struct.unpack_from('<Q', start, offset)[0]
+            self.assertEqual(clip[ptr:ptr + len(track)], track)
+        self.assertEqual(len(start) + struct.unpack_from('<Q', headers[0])[0],
+                         len(start) + 16 + len(tracks))
+
     def test_widen_two_event_headers_keeps_every_payload(self):
         # One bone, nine tracks, two different event channels. Relative offsets
         # are measured from each pointer word to that track or channel's knots.

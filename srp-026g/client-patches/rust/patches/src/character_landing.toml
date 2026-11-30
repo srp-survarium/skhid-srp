@@ -36,3 +36,19 @@ handler = "on_run_blend"
 [[hook]]
 site = "landing.sprint_blend"
 handler = "on_sprint_blend"
+
+[[hook]]
+site = "landing.recover_begin"
+handler = "on_recover_begin"
+
+[[hook]]
+site = "landing.recover_restore"
+handler = "on_recover_restore"
+
+[[hook]]
+site = "landing.recover_match"
+handler = "on_recover_match"
+
+[[hook]]
+site = "landing.recover_unsubscribe"
+handler = "on_recover_unsubscribe"

@@ -1404,6 +1404,8 @@ va	status	ref_021d	name
 0x00341780	reviewed	0x0020c9c7	survarium::short_jump_start_state::on_animation_end
 0x003417a0	reviewed	0x0020ca0f	survarium::short_jump_start_state::serialize
 0x003417e0	reviewed	0x0020ca44	survarium::short_jump_start_state::deserialize
+0x003421d0	verified	0x0020cec0	survarium::short_jump_landing_state::initialize
+0x003422a0	verified		survarium::short_jump_landing_state::on_jump_event
 0x00342a50	reviewed	0x0020d3ec	survarium::jump_logic_state_prepare::on_interval_end
 0x00342a70	reviewed	0x0020d407	survarium::jump_logic_state_prepare::serialize
 0x00342ad0	reviewed	0x0020d461	survarium::jump_logic_state_prepare::deserialize
@@ -1471,6 +1473,7 @@ va	status	ref_021d	name
 0x0038caf0	reviewed	0x0024677b	vostok::ai::fsm::pop_state
 0x0038cc90	reviewed	0x0024679d	vostok::ai::fsm::serialize
 0x0038ccf0	reviewed	0x002467ef	vostok::ai::fsm::deserialize
+0x003921a0	verified		vostok::animation::animation_player::unsubscribe_event_channel
 0x00392ae0	reviewed		vostok::animation::hand_to_weapon_ik_solver::set_weapon_locators
 0x00396120	verified	0x0024d48f	vostok::bit_index
 0x003b9f40	reviewed	0x00265dc7	vostok::render::device::device

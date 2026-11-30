@@ -122,6 +122,29 @@ pub fn on_sprint_blend(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+pub fn on_recover_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::landing::subscribe_recovery(ctx);
+    Flow::Continue
+}
+
+pub fn on_recover_restore(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::landing::restore_recovery(ctx);
+    Flow::Continue
+}
+
+pub fn on_recover_match(ctx: &mut Context<'_>) -> Flow<crate::vostok::CharacterLandingOnRecoverMatchExit> {
+    if crate::vostok::landing::is_recovery_end(ctx) {
+        Flow::Exit(crate::vostok::CharacterLandingOnRecoverMatchExit::Matched)
+    } else {
+        Flow::Continue
+    }
+}
+
+pub fn on_recover_unsubscribe(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    landing::unsubscribe_recovery(ctx);
+    Flow::Continue
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

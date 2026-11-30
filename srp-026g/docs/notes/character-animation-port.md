@@ -7,6 +7,48 @@
 3. Implement touchdown selection and post-jump transitions. Exercise the native selector, save/load and speed lookup with the linked executable.
 4. Play the movement scenarios in two 0.26g clients and compare the recorded controller positions, postures and landing choices.
 
+## Original jump reach and complete landings (pack version 6)
+
+The capsule follows the animation's `object_movement` bone. Version 5
+imported the donor's displacement and shorter clock along with its poses.
+A short jump could also finish its landing on the donor's first-frame
+`jump` event. Walking speed alone could not correct either change.
+
+Version 6 takes the nine motion channels and the takeoff event from the
+original short and sprint takeoffs for the selected direction and support
+foot. Short landings also use the original motion channels. The donor's
+body poses play over the original 24-frame takeoff and 12-frame recovery
+at 30 fps. The directed sprint landings retain their donor ground motion.
+Different original takeoffs that share a donor pose get separate resources.
+The three selectors still cover 392 donor clips through 1,236 assignments,
+now backed by 410 cooked clips.
+
+For the version 6 bank, the short landing subscribes to the same built-in
+clip-end notification as the native short takeoff. Activation and restore
+register the listener. It accepts an enabled notification from the selected
+clip and unregisters on completion or interruption. Earlier banks still
+use their authored event and domain. The linked test exercises both paths.
+
+Two clients played Military Warehouses with original jump data (match
+`1e59208b`, 1,063 accepted worlds) and with pack 6 (match `59e31ea9`,
+1,363 accepted worlds). The local diagnostic server requested samples every
+50 ms. The two original standing jumps reached 0.991 m. All four corrected
+standing jumps took 800 ms to enter recovery, reached 0.988–0.991 m, and
+returned to idle after 400 ms of recovery. The moving short landings
+returned to run after 350–450 ms in the sampled worlds. Both players also
+performed straight and diagonal sprint jumps. Distances on a particular
+ledge depend on its approach and collision geometry.
+
+The native playback check passed for 258,300 channels, 806,960 joint poses
+and 141,120 joint blends. It compares all selected takeoff roots directly
+with the original data and compares the body with retail at equal phase.
+The maximum joint-position error was 0.00180 mm. The private fixture
+`playback-v6.tar.gz` includes the retail, original and mounted inputs
+(SHA-256 `299bd7e61e75c2609d628d014478f05922c0342f631b167d7439e2d85d84a9d7`).
+The local play executable SHA-256 was
+`5838242ec4e8e6c44680c70212c4711ee6f8110465a029cb4ec253a4395fc5e1`.
+Pack 6 is unreleased.
+
 ## Movement on the map
 
 Retail executable SHA-256 is `1e1ae04dc981fc4f5734c56559fb0f2e0e74c787bcc53ebbfdc233f440d65448`.

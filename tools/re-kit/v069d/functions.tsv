@@ -150,3 +150,4 @@ va	status	name	evidence
 0x20056c5f0	verified	vostok::animation::bake_b_spline_span	Descriptive name. Executed on every nonempty span of each distinct locomotion track. See character-animation-069/verify_playback.py.
 0x20056c420	verified	vostok::animation::evaluate_frame	Descriptive name. The playback check exercises forward sampling and backward seeks and compares values and cached domain indices with 0.26g.
 0x20055cab0	verified	mix_rotations	Descriptive name. The playback check compares this native mixer with 0.26g 0x003b1c10 on 606 clip pairs at three weights.
+0x200417fa0	reviewed	survarium::short_jump_landing_state::on_jump_event	Checks event enabled +32h, bound clip +8 and domain +31h; unsubscribes at 0x200417FE6 and sets state +41h and event +34h. Same listener as 0.26g 0x3422A0.

@@ -138,6 +138,51 @@ def check_graph(data):
     print('native selector constructor, nine state ordinals, independent edges, routing and post-jump blends passed')
 
 
+def check_recovery(run):
+    event = native.LOBBY + 0x300
+    run.word(LANDING + 0x1c, RESOURCE)
+    run.word(SELECTOR + 0x44, native.HUD)
+    # Observe the channel at the end of the actual unsubscribe entry thunk.
+    # Only the handler-list removal is stubbed. Both native callers return
+    # normally and still perform their own mutations and stack cleanup.
+    observed = native.LOBBY + 0x400
+    run.emu.mem_write(0x3921a6, b'\xa3' + struct.pack('<I', observed) + b'\x89\xec\x5d\xc2\x08\x00')
+    for prefix, full in ((b'weapons/ak', False), (b'character_069/landing_v1/base', False),
+                         (b'character_069/landing_v1/jump_026/rifles', True)):
+        run.emu.mem_write(NAME, b'resources/animations/single/' + prefix + b'/landing\0')
+        expected = b'\x01' if full else b'jump'
+        for site in (0x342225, 0x3423a6):
+            run.word(STACK, 0x9fe03c)
+            run.run(site, (site + 6,), STACK, {UC_X86_REG_EAX: SELECTOR})
+            assert run.text(run.read(STACK)) == expected
+        for enabled, resource, interval in ((1, RESOURCE, 0), (1, RESOURCE, 7),
+                                            (0, RESOURCE, 0), (1, PLAYER, 0)):
+            run.word(STACK, native.SENTINEL)
+            run.word(STACK + 4, event)
+            run.word(event + 4, resource)
+            run.emu.mem_write(event + 0x21, bytes((interval, enabled, 0, 0)))
+            run.emu.mem_write(LANDING + 0x24, b'\0\0')
+            run.word(observed, 0)
+            run.run(0x3422a0, (native.SENTINEL,), STACK, {UC_X86_REG_ECX: LANDING})
+            done = int(enabled and resource == RESOURCE and (full or interval == 0))
+            assert run.stopped == native.SENTINEL
+            assert run.read(LANDING + 0x25, 1) == run.read(event + 0x24, 1) == bytes([done])
+            assert (run.text(run.read(observed)) if run.read(observed) else None) == (expected if done else None)
+        for finished in (0, 1):
+            run.word(observed, 0)
+            run.emu.mem_write(LANDING + 0x25, bytes([finished]))
+            run.word(STACK, native.SENTINEL)
+            run.run(0x342270, (native.SENTINEL,), STACK, {UC_X86_REG_ECX: LANDING})
+            assert run.stopped == native.SENTINEL
+            assert (run.text(run.read(observed)) if run.read(observed) else None) == (None if finished else expected)
+    # Unrelated subscriber types need no short-landing fields.
+    run.word(STACK, native.SENTINEL)
+    run.word(STACK + 8, 1)
+    run.run(0x3921a0, (native.SENTINEL,), STACK, {UC_X86_REG_EAX: 0x9fe03c})
+    assert run.read(observed) == 0x9fe03c
+    print('short landing activation, restore, owner/interval checks, completion and interrupted teardown passed')
+
+
 def main():
     original = Path(sys.argv[1]).read_bytes()
     data, _ = patch.build(original, 'section', Path(patch.default_bin('section')).read_bytes(),
@@ -150,6 +195,8 @@ def main():
                            (CONTAINER + 0x52c, RESOURCE), (RESOURCE + 0xb0, ENTRY),
                            (ENTRY + 8, NAME)):
         run.word(address, value)
+
+    check_recovery(run)
 
     def execute(site, registers):
         run.run(site, (site + 6,), STACK, registers)

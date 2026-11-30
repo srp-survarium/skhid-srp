@@ -3541,6 +3541,8 @@ va	name	location	role	basis
 0x003417a0	survarium::short_jump_start_state::serialize	stack+8	second forwarded context	inferred
 0x003417e0	survarium::short_jump_start_state::deserialize	ECX	short jump state	inferred
 0x003417e0	survarium::short_jump_start_state::deserialize	stack+4	reader	inferred
+0x003422a0	survarium::short_jump_landing_state::on_jump_event	ECX	short landing bound by initialize at 0x3421F9	observed
+0x003422a0	survarium::short_jump_landing_state::on_jump_event	entry ESP+4	animation callback parameters; checks enabled, selected clip and interval before consuming the event	observed
 0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	ECX	state	inferred
 0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	stack+4	callback_params	inferred
 0x00342a70	survarium::jump_logic_state_prepare::serialize	ECX	state	inferred

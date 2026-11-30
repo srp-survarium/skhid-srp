@@ -2148,3 +2148,9 @@ survarium::landing_blend_inputs	weight_curve	0x24	u32	second interpolator of the
 survarium::landing_blend_inputs	start_interval	0x3C	u32	0x3360A5 and 0x33672F write the first interval of the base lexeme
 survarium::image	instant_curve_methods	0xA17130	obj<vostok::animation::instant_curve_methods>	instant_interpolator vtable installed by clone at 0x39602A
 survarium::posture_state	post_sprint_instant	0x70	u32	only in the extended sprint-after-jump allocation: native instant interpolator after the 70h-byte sprint object
+survarium::short_jump_landing_state	owner	0x18	ptr<survarium::player_logic_stand_jump_state>	0x3422BE: short landing owns its bound outer jump throughout animation delivery
+survarium::landing_subscription	channel	0	u32	the named or built-in NUL-terminated channel argument already pushed for 0x391C40
+survarium::landing_unsubscribe_call	return_address	0	u32	caller of unsubscribe_event_channel, at callee entry
+survarium::landing_unsubscribe_call	landing	8	ptr<survarium::short_jump_landing_state>	subscriber is a short landing only at its finalize and callback call sites
+survarium::image	recovery_finished_return	0x3422D9	u8	short landing event callback returns here after unregistering
+survarium::image	recovery_interrupted_return	0x342291	u8	unfinished short landing finalize returns here after unregistering

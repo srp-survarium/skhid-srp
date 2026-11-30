@@ -2,7 +2,7 @@
 """Compare a mounted locomotion pack with retail using the two executable samplers.
 
 Arguments: retail.exe, patched 0.26g exe, vostok-port, extracted retail tree,
-extracted mounted game tree. Paths in each tree start at gameplay/ or animations/.
+extracted mounted game tree, and the original 0.26g selectors and jump clips. Paths in each tree start at gameplay/ or animations/.
 Both trees include animations/skeletons/scavengers_01.skeleton.
 Requires Python with NumPy and Unicorn. The game need not be running.
 """
@@ -195,14 +195,40 @@ def read_rig(porter, source, mounted):
     return clips.skeleton_parents((mounted / rig).read_bytes())
 
 
-def check_clip(retail, game, source, target, bake, names, parents):
+def check_clip(retail, game, source, target, bake, names, parents, jump):
     donor, mounted = source.read_bytes(), target.read_bytes()
-    bones, count, _ = struct.unpack_from("<HBB", donor)
-    assert bones == 70 and mounted[:4] == donor[:4]
-    converted, duration = pack.widen_clip(donor, bones)
-    assert converted == mounted, target
+    bones, count, mode = struct.unpack_from("<HBB", donor)
+    assert bones == 70 and mounted[3] == mode
+    converted, source_duration = pack.widen_clip(donor, bones)
     headers = 4 + bones * 72
-    assert mounted[headers + 16 * count :] == donor[headers + 12 * count :], target
+    if jump is None:
+        assert converted == mounted, target
+        duration = source_duration
+    else:
+        original, recovery, sprint = jump
+        baseline = pack.ce.clip_parse(original.read_bytes())
+        roots = list(pack.axis_tracks(baseline[2]))
+        duration = pack.ce.clip_end(baseline[2])
+        root = names.index("object_movement")
+        scale = duration / source_duration
+        phase = (
+            pack.JumpPhase.TAKEOFF
+            if not recovery
+            else pack.JumpPhase.SPRINT_LANDING
+            if sprint
+            else pack.JumpPhase.SHORT_LANDING
+        )
+        assert pack.movement_clip(converted, original.read_bytes(), root, phase)[0] == mounted
+        # Independently inspect every event including gameplay callbacks. The
+        # target engine fixes up its own offsets below; the source has 12-byte headers.
+        events = [
+            dict(e, knots=[float(np.float32(k * scale)) for k in e["knots"]])
+            for e in pack.ce.clip_parse(converted)[3]
+            if recovery or e["name"] != "jump"
+        ]
+        if not recovery:
+            events += [e for e in baseline[3] if e["name"] == "jump"]
+        assert pack.ce.clip_parse(mounted)[3] == events
     for image, raw, addr, r in [
         (retail, donor, 0x200595730, reg.UC_X86_REG_RCX),
         (game, mounted, 0x3B4EA0, reg.UC_X86_REG_EAX),
@@ -215,20 +241,36 @@ def check_clip(retail, game, source, target, bake, names, parents):
     for i in range(bones * 9):
         (ptr,) = retail.get(DATA + 4 + i * 8, "Q")
         (ptr2,) = game.get(DATA + 4 + i * 8, "I")
-        assert ptr2 - ptr == count * 4
+        if jump is None:
+            assert ptr2 - ptr == count * 4
         (n,) = retail.get(ptr, "I")
         raw = bytes(retail.vm.mem_read(ptr, 4 + 8 * n))
-        assert game.vm.mem_read(ptr2, len(raw)) == raw
+        if jump is not None:
+            if i // 9 == root and not (recovery and sprint):
+                raw = roots[i]
+            else:
+                # The authored values (including sentinel bits) stay intact.
+                # Only the knot clock changes. Compare against the live relocated track.
+                times = np.frombuffer(raw[4:], dtype="<f4").copy()
+                times[::2] = times[::2].astype(np.float64) * scale
+                raw = raw[:4] + times.tobytes()
+        assert game.vm.mem_read(ptr2, len(raw)) == raw, (target, names[i // 9], i % 9)
         domains, different, bound, values = bake(raw)
         tracks.append(values)
         totals.update(tracks=1, domains=domains, different_domains=different)
         worst = max(worst, bound)
-    for i in range(count):
+    for i in range(count if jump is None else 0):
         a = retail.get(DATA + headers + i * 12, "QHBB")
         (ptr2,) = game.get(DATA + headers + i * 16, "I")
         assert ptr2 - a[0] == 4 * count
         assert game.get(DATA + headers + i * 16 + 8, "HBB") == a[1:]
-    totals.update(events=count)
+    if jump is not None:
+        for i, event in enumerate(events):
+            ptr, _, knots, domains, kind = game.get(DATA + headers + i * 16, "IIHBB")
+            assert (knots, domains, kind) == (len(event["knots"]), len(event["domains"]), event["type"])
+            assert list(game.get(ptr, "f" * knots)) == event["knots"]
+            assert list(game.vm.mem_read(ptr + 4 * knots, domains)) == event["domains"]
+    totals.update(events=mounted[2])
     order = sorted(names, key=lambda n: depths(n, parents))
     frames, pose, keyframes = compare_model_poses(tracks, names, parents, order)
     totals.update(frames=frames, joint_poses=bones * frames)
@@ -243,7 +285,8 @@ def depths(name, parents):
 
 
 def donor_name(mounted):
-    return mounted.removeprefix(pack.DEST).removeprefix("landing_v1/").removeprefix("landing_generic/")
+    path = mounted.removeprefix(pack.DEST).removeprefix("landing_v1/").removeprefix("landing_generic/")
+    return path.split("/", 3)[3] if path.startswith("jump_026/") else path
 
 
 def check_dispatch(retail, game, selectors):
@@ -412,7 +455,7 @@ def check_blends(retail, game, selectors, keyframes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("retail_exe", "game_exe", "porter", "source", "mounted"):
+    for name in ("retail_exe", "game_exe", "porter", "source", "mounted", "original"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     retail, game = Image(args.retail_exe, True), Image(args.game_exe, False)
@@ -424,12 +467,14 @@ def main():
     keyframes = {}
     durations = {}
     used = set()
+    jump_sources = {}
     selectors = []
     total = Counter()
     worst = 0.0
     for selector in pack.SELECTORS:
         src = pack.string_arrays(args.porter, args.source / selector)
         dst = pack.string_arrays(args.porter, args.mounted / selector)
+        old = pack.string_arrays(args.porter, args.original / selector)
         selectors.append((src, dst))
         for state in (*pack.MOVEMENT, "sprint", "jump"):
             for view in (state, state + "_hud"):
@@ -445,6 +490,15 @@ def main():
                         assert src_name == src[view][direction * 9 + role]
                     elif state == "sprint":
                         assert src_name == src[view][i]
+                    if state == "jump":
+                        offset = i % 4 if i < 36 else (i - 36) % 8
+                        physical = i % 2 == 0 if i < 36 else offset not in (1, 5)
+                        if physical:
+                            recovery = offset == 2 if i < 36 else offset not in (0, 4)
+                            index = i if not (i >= 36 and recovery) else i - offset + 2
+                            path = old[view][index].removeprefix("resources/") + ".b-spline"
+                            reference = (args.original / path, recovery, i >= 36)
+                            assert jump_sources.setdefault(name, reference) == reference
                     total.update(slots=1)
                     used.add((src_name, name))
     for src, dst in selectors:
@@ -464,7 +518,7 @@ def main():
             assert names == mounted_names and len(set(names)) == 70 and set(names) == parents.keys()
             seen_rigs[identity] = names
         stats, err, pose, keyframes[dst], durations[dst] = check_clip(
-            retail, game, source, target, bake, seen_rigs[identity], parents
+            retail, game, source, target, bake, seen_rigs[identity], parents, jump_sources.get(dst)
         )
         pose_error |= pose
         total.update(stats)

@@ -5,6 +5,7 @@ make_pack.py <vostok-port with split and compact-config support> <069.split> <02
 """
 import argparse
 from collections import defaultdict
+from enum import Enum, auto
 from hashlib import sha256
 import json
 import math
@@ -103,6 +104,76 @@ def widen_clip(raw, bone_count):
     return new, ce.clip_end(tracks)
 
 
+class JumpPhase(Enum):
+    TAKEOFF = auto()
+    SHORT_LANDING = auto()
+    SPRINT_LANDING = auto()
+
+
+def jump_source(slot):
+    """The stock reference for each primary pose in the compact selector."""
+    if slot < 36:
+        if slot % 2:
+            return None
+        return slot, JumpPhase.TAKEOFF if slot % 4 == 0 else JumpPhase.SHORT_LANDING
+    start, offset = divmod(slot - 36, 8)
+    if offset in (1, 5):
+        return None
+    if offset in (0, 4):
+        return slot, JumpPhase.TAKEOFF
+    # Four recovery poses share the original landing duration for this direction.
+    return 36 + start * 8 + 2, JumpPhase.SPRINT_LANDING
+
+
+def axis_tracks(data):
+    offset = 0
+    while offset < len(data):
+        count, = struct.unpack_from('<I', data, offset)
+        end = offset + 4 + 8 * count
+        if end > len(data):
+            raise ValueError('incomplete animation channel')
+        yield data[offset:end]
+        offset = end
+
+
+def movement_clip(pose, reference, root_index, phase):
+    """Use the original jump clock and airborne root, with the donor skeleton pose."""
+    stock = ce.clip_parse(reference)
+    duration = ce.clip_end(stock[2])
+    scale = duration / ce.clip_end(ce.clip_parse(pose)[2])
+    start, _, curves, events, _ = ce.clip_parse(ce.retime_clip(pose, scale))
+    axes = list(axis_tracks(curves))
+    original = list(axis_tracks(stock[2]))
+    if len(axes) != len(original):
+        raise ValueError('jump rigs have different channel counts')
+    if phase != JumpPhase.SPRINT_LANDING:
+        root = slice(root_index * 9, (root_index + 1) * 9)
+        axes[root] = original[root]
+    # The 0.26g takeoff callback starts the physical jump. Stock directional
+    # short jumps use the blended on-site driver, so retain its event layout,
+    # including the absence of a marker on the directional base. Sprint
+    # landings finish via the native interval callback.
+    if phase == JumpPhase.TAKEOFF:
+        events = [event for event in events if event['name'] != 'jump']
+        events.extend(event for event in stock[3] if event['name'] == 'jump')
+    # Rebuild self-relative offsets after replacing variable-sized tracks and
+    # event lists. Bone pointers and event pointers are relative to their slots.
+    start = bytearray(start)
+    start[2] = len(events)
+    offset = len(start) + 16 * len(events)
+    for index, track in enumerate(axes):
+        at = 4 + 8 * index
+        struct.pack_into('<Q', start, at, offset - at)
+        offset += len(track)
+    headers = []
+    for index, event in enumerate(events):
+        knots, domains = len(event['knots']), len(event['domains'])
+        at = len(start) + 16 * index
+        headers.append(struct.pack('<QHBB4x', offset - at, knots, domains, event['type']))
+        offset += 4 * knots + (domains + len(event['name']) + 4) // 4 * 4
+    return ce.clip_bytes(start, headers, b''.join(axes), events, []), duration
+
+
 def authored_speeds(leaves):
     """Map nominal clip speeds to the 13 divisors read by the native 0.26g cook."""
     cells = {}
@@ -134,11 +205,16 @@ def build(port, donor, stock, out, work):
         return folder / 'overlay'
 
     src = extract(donor, [PLAYER, *SELECTORS, *prefixes], work / 'donor')
-    base = extract(stock, [*SELECTORS, RIG], work / 'base')
+    base = extract(stock, [*SELECTORS, RIG, *prefixes], work / 'base')
+    build_from_trees(port, src, base, out)
+
+
+def build_from_trees(port, src, base, out):
     rig_file = (base / RIG).read_bytes()
     names = string_arrays(port, base / RIG)['bones_names']
     if len(names) != 70 or len(set(names)) != len(names):
         raise ValueError('unexpected stock player rig')
+    root_index = names.index('object_movement')
     operations = []
     used = {}
     pairs = set()
@@ -153,10 +229,6 @@ def build(port, donor, stock, out, work):
             if group not in expected:
                 continue
             clips = adapted(group, source[group], native)
-            if group.endswith('_hud'):
-                world = group.removesuffix('_hud')
-                paired = zip(clips, adapted(world, source[world], target[world]), strict=True)
-                pairs.update(pair for i, pair in enumerate(paired) if movement_slot(group, i))
             for i, name in enumerate(clips):
                 if not movement_slot(group, i):
                     continue
@@ -167,15 +239,28 @@ def build(port, donor, stock, out, work):
                     family_path = 'landing_v1/' + family_path
                 elif group.removesuffix('_hud') == 'jump' and i in (39, 47, 55):
                     family_path = 'landing_generic/' + family_path
+                physical = None
+                reference = jump_source(i) if group in ('jump', 'jump_hud') else None
+                if reference is not None:
+                    slot, phase = reference
+                    original = native[slot]
+                    family = original.removeprefix(SOURCE).split('/')[0]
+                    prefix = family_path.removesuffix(name[len(SOURCE):])
+                    family_path = f'{prefix}jump_026/{family}/{i}/{name[len(SOURCE):]}'
+                    physical = original, phase
                 dest = DEST + family_path
-                used[name] = dest
+                if used.setdefault(dest, (name, physical)) != (name, physical):
+                    raise ValueError(f'conflicting movement sources for {dest}')
                 values[f'{group}.{i}'] = dest
+        for group in (*MOVEMENT, 'sprint', 'jump'):
+            pairs.update((values[f'{group}.{i}'], values[f'{group}_hud.{i}'])
+                         for i in range(len(target[group])) if movement_slot(group, i))
         operations.append({'op': 'config_set', 'path': path, 'values': values})
 
     lengths = {}
     checked_names = set()
     assets = []
-    for name, dest in sorted(used.items()):
+    for dest, (name, physical) in sorted(used.items()):
         old = src / name.removeprefix('resources/')
         path = dest.removeprefix('resources/')
         bone_file = old.with_suffix('.bones_names')
@@ -184,7 +269,18 @@ def build(port, donor, stock, out, work):
             if string_arrays(port, bone_file)['bones_names'] != names:
                 raise ValueError(f'{name}: clip uses a different set or order of bones')
             checked_names.add(identity)
-        clip, lengths[name] = widen_clip(old.with_suffix('.b-spline').read_bytes(), len(names))
+        clip, lengths[dest] = widen_clip(old.with_suffix('.b-spline').read_bytes(), len(names))
+        if physical is not None:
+            native, phase = physical
+            stock = base / native.removeprefix('resources/')
+            native_bones = stock.with_suffix('.bones_names')
+            identity = sha256(native_bones.read_bytes()).digest()
+            if identity not in checked_names:
+                if string_arrays(port, native_bones)['bones_names'] != names:
+                    raise ValueError(f'{native}: stock jump uses a different skeleton')
+                checked_names.add(identity)
+            clip, lengths[dest] = movement_clip(clip, stock.with_suffix('.b-spline').read_bytes(),
+                                                root_index, phase)
         for ext, data in (('.bones_names', rig_file), ('.b-spline', clip)):
             file = out / 'files' / (path + ext)
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -193,7 +289,7 @@ def build(port, donor, stock, out, work):
     for hud, world in pairs:
         if lengths.get(hud) != lengths.get(world):
             raise ValueError(f'first/third-person durations differ: {hud}, {world}')
-    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '5',
+    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '6',
                 'target_build': '0.26g', 'description': '0.69d player locomotion clips in both views',
                 'operations': assets + operations + [{'op': 'config_set', 'path': PLAYER,
                     'values': authored_speeds(subprocess.check_output(

@@ -1520,6 +1520,7 @@ va	name	source	ret_cleanup	result
 0x00341780	survarium::short_jump_start_state::on_animation_end	manual	4	
 0x003417a0	survarium::short_jump_start_state::serialize	manual	8	
 0x003417e0	survarium::short_jump_start_state::deserialize	manual	12	
+0x003422a0	survarium::short_jump_landing_state::on_jump_event	manual	4	zero; consumes a matching event and marks the short landing finished
 0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	manual	4	
 0x00342a70	survarium::jump_logic_state_prepare::serialize	manual	8	
 0x00342ad0	survarium::jump_logic_state_prepare::deserialize	manual	12	

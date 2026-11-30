@@ -67,3 +67,5 @@ va	name	location	role	basis
 0x20055cab0	mix_rotations	RCX	four-float result	observed
 0x20055cab0	mix_rotations	RDX	vector of four-float entries (Euler rotation and weight)	observed
 0x20055cab0	mix_rotations	R8B	absolute-rotation flag	observed
+0x200417fa0	survarium::short_jump_landing_state::on_jump_event	RCX	short landing state	observed
+0x200417fa0	survarium::short_jump_landing_state::on_jump_event	RDX	animation callback parameters	observed

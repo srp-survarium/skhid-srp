@@ -35,6 +35,74 @@ unsafe fn generic_available(state: raw::JumpLogicStateLanding) -> Option<bool> {
     unsafe { has_prefix(clip, b"animations/single/character_069/landing_generic/") }
 }
 
+// The native short takeoff subscribes to this same built-in animation-end
+// channel at 0x34167e. The static string outlives every player and listener.
+fn animation_end() -> u32 { c"\x01".as_ptr() as usize as u32 }
+
+unsafe fn has_full_recovery(selector: raw::WeaponUserAnimationsSelector) -> Option<bool> {
+    // SAFETY: the active selector retains its animation bank for this call.
+    let bank = unsafe { selector.clips()? };
+    // SAFETY: registration populated this slot before the selector can play.
+    let clip = unsafe { bank.forward_landing()? };
+    // SAFETY: the bank owns the resource and its name throughout the lookup.
+    unsafe { has_prefix(clip, b"animations/single/character_069/landing_v1/jump_026/") }
+}
+
+unsafe fn recovery_selector(landing: raw::ShortJumpLandingState) -> Option<raw::WeaponUserAnimationsSelector> {
+    // SAFETY: a short landing callback holds a live nested state and its parent.
+    let owner = unsafe { landing.owner()? };
+    // SAFETY: a jump retains the selector whose FSM owns it.
+    unsafe { owner.selector() }
+}
+
+unsafe fn subscribe(selector: raw::WeaponUserAnimationsSelector, call: raw::LandingSubscription) {
+    // SAFETY: both hook sites are inside a live selector's subscription call.
+    if unsafe { has_full_recovery(selector) } == Some(true) {
+        // SAFETY: ESP points to the writable channel argument; its target is static.
+        unsafe { *call.channel() = animation_end() };
+    }
+}
+
+pub fn subscribe_recovery(ctx: &Context<'_>) {
+    // SAFETY: at 0x342225 EAX retains the selector and ESP the argument pushed at 0x342220.
+    if let (Some(selector), Some(call)) = unsafe {
+        (raw::site::landing_recover_begin::selector(ctx), raw::site::landing_recover_begin::call(ctx))
+    } {
+        // SAFETY: these two handles belong to this same live subscription.
+        unsafe { subscribe(selector, call) };
+    }
+}
+
+pub fn restore_recovery(ctx: &Context<'_>) {
+    // SAFETY: the unfinished-state subscribe at 0x3423a6 has its selector in EAX and channel on ESP.
+    if let (Some(selector), Some(call)) = unsafe {
+        (raw::site::landing_recover_restore::selector(ctx), raw::site::landing_recover_restore::call(ctx))
+    } {
+        // SAFETY: these two handles belong to this same live subscription.
+        unsafe { subscribe(selector, call) };
+    }
+}
+
+pub fn is_recovery_end(ctx: &Context<'_>) -> bool {
+    // SAFETY: ESI is the landing whose callback already checked the enabled flag and resource owner.
+    let selected = unsafe { raw::site::landing_recover_match::landing(ctx)
+        .and_then(|state| recovery_selector(state)).and_then(|selector| has_full_recovery(selector)) };
+    selected == Some(true)
+}
+
+pub fn unsubscribe_recovery(ctx: &mut Context<'_>) {
+    // SAFETY: this is the native unsubscribe entry, before the stack frame changes.
+    let Some(call) = (unsafe { raw::site::landing_recover_unsubscribe::call(ctx) }) else { return };
+    // SAFETY: the first stack word is the caller's return address.
+    if !matches!(unsafe { *call.return_address() },
+        raw::image::RECOVERY_FINISHED_RETURN | raw::image::RECOVERY_INTERRUPTED_RETURN) { return; }
+    // SAFETY: both identified callers pass their live short landing as subscriber.
+    let state = unsafe { call.landing() };
+    // SAFETY: the state and its selector stay bound until unsubscribe returns.
+    let selected = unsafe { state.and_then(|s| recovery_selector(s)).and_then(|s| has_full_recovery(s)) };
+    if selected == Some(true) { ctx.set_reg(Reg::Eax, animation_end()); }
+}
+
 unsafe fn entry_movement(state: raw::JumpLogicStateLanding) -> Option<SprintLanding> {
     // SAFETY: caller has the initialized embedded landing of a bound player.
     let outer = unsafe { state.owner()? };
