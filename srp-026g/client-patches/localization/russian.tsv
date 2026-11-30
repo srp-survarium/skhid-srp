@@ -4026,6 +4026,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Описание пока недост�
 st_srp_equipment069_snow_20_torso_7_name	Бронежилет "Снег-20"
 st_srp_face	Лицо
 st_srp_face_card	Лицо %1$s
+st_srp_grenade_throw_time	Время броска гранаты
 st_srp_grip_slot	Рукоятка
 st_srp_hide_quests_option	Скрыть задания
 st_srp_hide_scores_option	Скрыть очки игроков
