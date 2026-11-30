@@ -831,9 +831,16 @@ fn assign_given_up(
             Some(g) if aimed_at(c.kind, c.target).is_some() => c.score.get() * gang_factor(&g.rule, on_enemy(c)),
             _ => c.score.get(),
         };
-        // The band a candidate competes in: its own, but a play aimed at an enemy past the free mates in the roam band.
+        // The band a candidate competes in: its own, but a play aimed at an enemy past the free mates in the roam band
+        // (except Rank::Alarm, which keeps its alarm band so base-theft intercepts still preempt held plays).
         let cband = |c: &Candidate| match gang {
-            Some(g) if aimed_at(c.kind, c.target).is_some() && on_enemy(c) > g.rule.free as usize => band(c).min(Rank::Roam),
+            Some(g)
+                if band(c) != Rank::Alarm
+                    && aimed_at(c.kind, c.target).is_some()
+                    && on_enemy(c) > g.rule.free as usize =>
+            {
+                band(c).min(Rank::Roam)
+            }
             _ => band(c),
         };
         // The best free candidate, its band read with the plays given so
@@ -2095,6 +2102,67 @@ mod tests {
         // 0.9 x 0.5 = 0.45: a roam of 0.6 beats it across the band, a roam of 0.3 does not.
         assert_eq!(kind_of(0.6), PlayKind::Roam);
         assert_eq!(kind_of(0.3), PlayKind::Flank);
+    }
+
+    #[test]
+    fn alarm_intercept_is_not_demoted_by_gang_cap_and_interrupts_held_play() {
+        // Bots 1 and 2 are already aimed at thief 10 (a Trade and an Intercept, exceeding free = 1).
+        // Bot 3 holds a Collect (Commit::Held) and gets a Rank::Alarm Intercept on thief 10:
+        // Rank::Alarm must not be demoted to Rank::Roam, so bot 3 interrupts its held play.
+        let trade = running(PlayKind::Trade, 10);
+        let intercept = running(PlayKind::Intercept, 10);
+        let held_collect = Assignment {
+            kind: PlayKind::Collect,
+            target: TargetRef::Battery(0),
+            slot: None,
+            score: 0.7,
+            since: 100,
+            reason: "the best play",
+        };
+        let asking = vec![
+            Asking {
+                place: 1,
+                candidates: vec![aimed(PlayKind::Trade, Rank::Fight, 10, 0.9)],
+                current: Some(&trade),
+                commit: Commit::Free,
+            },
+            Asking {
+                place: 2,
+                candidates: vec![aimed(PlayKind::Intercept, Rank::Alarm, 10, 0.9)],
+                current: Some(&intercept),
+                commit: Commit::Free,
+            },
+            Asking {
+                place: 3,
+                candidates: vec![
+                    Candidate {
+                        kind: PlayKind::Collect,
+                        target: TargetRef::Battery(0),
+                        rank: Rank::Objective,
+                        score: Score::new(0.7),
+                        why: Explain::default(),
+                        slot: None,
+                    },
+                    aimed(PlayKind::Intercept, Rank::Alarm, 10, 0.8),
+                    Candidate {
+                        kind: PlayKind::Roam,
+                        target: TargetRef::None,
+                        rank: Rank::Roam,
+                        score: Score::new(0.6),
+                        why: Explain::default(),
+                        slot: None,
+                    },
+                ],
+                current: Some(&held_collect),
+                commit: Commit::Held,
+            },
+        ];
+        let out = capped(asking, &[], &GangTally::default());
+        let (_, assigned, changed) = out.iter().find(|(p, ..)| *p == 3).unwrap();
+        assert_eq!(assigned.kind, PlayKind::Intercept);
+        assert_eq!(assigned.target, TargetRef::Place(10));
+        assert!(*changed);
+        assert_eq!(assigned.reason, INTERRUPT_REASON);
     }
 
     #[test]

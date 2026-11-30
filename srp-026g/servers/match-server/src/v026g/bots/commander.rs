@@ -68,11 +68,11 @@ fn breach_tick(
         }
         _ => Ok(()),
     };
-    let mut plan = |line: &threat::HeldLine, feet: [Vec3; breach::CROSSERS]| {
+    let mut plan = |line: &threat::HeldLine, feet: [Vec3; breach::CROSSERS], allow_own_spawn: bool| {
         #[cfg(test)]
         let started = std::time::Instant::now();
         let mut rng = super::rng::Rng::new((u64::from(line.id) << 32) ^ u64::from(now) ^ u64::from(team));
-        let planned = breach::plan(tactics, line, held, feet, side, now, rules, &mut rng);
+        let planned = breach::plan(tactics, line, held, feet, side, now, rules, allow_own_spawn, &mut rng);
         // [take.clear_first] The planner's runs and time (the bench's CPU line, the Breach tally).
         #[cfg(test)]
         breach::tally::planned(team, started.elapsed());
@@ -545,7 +545,7 @@ fn threat_tick(
                     _ => None,
                 };
                 if let Some(spot) = due.filter(|spot| !threat.breach_due.iter().any(|d| d.spot == *spot)) {
-                    threat.breach_due.push(breach::Due { spot, until: now + breach::DUE_MS });
+                    threat.breach_due.push(breach::Due::flank(spot, now + breach::DUE_MS));
                     #[cfg(test)]
                     breach::tally::due(team);
                 }
@@ -583,7 +583,7 @@ fn threat_tick(
                         && !threat.breaches.iter().any(|b| b.spot == line.id)
                         && !threat.rested.iter().any(|&(id, _)| id == line.id);
                     if fresh && own.iter().any(|&spawn| line.covers(spawn)) {
-                        threat.breach_due.push(breach::Due { spot: line.id, until: now + breach::DUE_MS });
+                        threat.breach_due.push(breach::Due::spawn_exit(line.id, now + breach::DUE_MS));
                         threat.breach_counts.spawn_exit_due += 1;
                         log::debug!(
                             "team {team} at {now} ms: held spot {} ({} kills) covers the team's spawn exit: due a Breach",
@@ -606,7 +606,7 @@ fn threat_tick(
                     && !threat.rested.iter().any(|&(id, _)| id == line.id)
                     && !threat.battery_refused.iter().any(|r| r.spot == line.id && r.stands(line.at, free, now, on_m));
                 if fresh {
-                    threat.breach_due.push(breach::Due { spot: line.id, until: now + breach::DUE_MS });
+                    threat.breach_due.push(breach::Due::battery(line.id, now + breach::DUE_MS));
                     threat.breach_counts.battery_due += 1;
                     log::debug!(
                         "team {team} at {now} ms: player {} holds battery {:?} at {:?}: due a Breach",

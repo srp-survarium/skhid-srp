@@ -353,13 +353,7 @@ impl Bots {
                 && let Some(container) = after.containers.iter().find(|c| c.id == *id)
             {
                 let team = usize::from(container.team & 1);
-                self.teams[team].knowledge.thefts_match += 1;
-                self.teams[team].knowledge.thefts.push(Theft {
-                    battery,
-                    at: container.at,
-                    time,
-                    thief: *thief,
-                });
+                self.teams[team].knowledge.record_theft(battery, container.at, time, *thief);
                 notes.push(Note {
                     place: usize::MAX,
                     time,
@@ -410,8 +404,7 @@ impl Bots {
                     let team = usize::from(container.team & 1);
                     // [own battery] Taken from home and dropped between two worlds is a theft too, its thief unseen: the
                     // team knows the battery for its own (`TeamKnowledge::thefts`), as when a world showed it carried.
-                    self.teams[team].knowledge.thefts_match += 1;
-                    self.teams[team].knowledge.thefts.push(Theft { battery, at: container.at, time, thief: None });
+                    self.teams[team].knowledge.record_theft(battery, container.at, time, None);
                     self.theft_drop(team, battery, container.at, time, None, time, &mut notes);
                 }
                 _ => {}

@@ -747,6 +747,11 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
     // not across his line.
     let via_query = SpotQuery {
         unseen_by: Some(him),
+        column_m: if cx.tuning.threat.job_spot_column {
+            crate::v026g::bots::threat::JOB_LEVELS_M
+        } else {
+            0.0
+        },
         side: cx.bot.side,
         samples: num("samples") as usize,
         ..SpotQuery::ring(spot, num("via_min_m"), num("via_max_m"))
