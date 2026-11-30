@@ -7028,3 +7028,9 @@ va	name	location	role	basis
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	stack+12	RayTester passed to the leaf callback at 0xA58B8..0xA58BB	observed
 0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	ESI	the RayTester (the compound walk's third argument, 0xA58B8)	observed
 0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	EDX	a passing leaf's payload, node+24h at 0xA58B5	observed
+0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	ECX	queue implementation; +14h is the scaleform_game_engine interface	observed
+0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	entry ESP+4	Scaleform::Render::ThreadCommand pointer forwarded unchanged to the engine	observed
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+4	source function_buffer	observed
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+8	destination function_buffer	observed
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+12	manager operation; clone 0, move 1, destroy 2, type queries 3 and 4	observed
+0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	entry ESP+4	function_buffer: member function, engine world this, ThreadCommand pointer	observed

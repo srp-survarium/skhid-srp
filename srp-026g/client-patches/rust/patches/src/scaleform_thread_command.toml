@@ -1,0 +1,8 @@
+name = "scaleform_thread_command"
+patch = 265
+
+[[hook]]
+site = "scaleform.thread_command_bind"
+source = "scaleform_thread_command_026g.asm"
+symbol = "scaleform_thread_command_bind"
+limit = 96

@@ -3239,6 +3239,7 @@ INSTALLS[0xA54A0] = (ENTRY, "btDbvt compound ray walk: reserve room for 128 pend
 INSTALLS[0xA55EE] = (JUMP, "compound ray: initialize the local pointer array, then stock root push", None, None)
 INSTALLS[0xA5822] = (JUMP, "compound ray: release a replaced heap array after growth", None, None)
 INSTALLS[0xA58D0] = (JUMP, "compound ray: release a heap array before the original epilogue", None, None)
+INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
 
 # Patch 262 expands the triangle mesh node's two quantized bounds.
 INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
