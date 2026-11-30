@@ -2592,3 +2592,7 @@ va	status	ref_021d	name
 0x002fb980	reviewed	0x001e0b0b	survarium::weapon_user_animations_selector::tick
 0x002f0980	reviewed		survarium::player_movement_speeds::ratio [descriptive]
 0x002f0b00	reviewed		survarium::player_movement_speeds::load [descriptive]
+0x0084d780	reviewed		vostok::physics::initialize_cc_max_slope_angle_cos [descriptive]
+0x0084d800	reviewed		vostok::physics::initialize_cc_idle_max_slope_angle_cos [descriptive]
+0x0084d880	reviewed		vostok::physics::initialize_cc_slope_slide_full_dot [descriptive]
+0x00296ab0	verified		survarium::player_logic_preview_state::player_logic_preview_state

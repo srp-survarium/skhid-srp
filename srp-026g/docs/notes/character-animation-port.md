@@ -108,9 +108,16 @@ zero. Post-sprint uses instant time and weight interpolators. The shared world
 reader accepts both postures and reads their ordinary native payload.
 
 The linked constructor check verifies the nine ordinals, disjoint transition
-lists, all three takeoff directions and primary blend parameters. The earlier
-two-client match `41918844` captured the three touchdown choices. Its uploads
-did not resolve the two transient post-jump ordinals.
+lists, all three takeoff directions and primary blend parameters. Match `41918844` captured the three touchdown choices. A later instrumented
+match found that the game also binds a player preview posture (RTTI vtable
+0xa0b4fc) after construction. Identifying the ported states by their list
+positions makes both transitions work with that extra posture present.
+
+In match `075699f2` both clients logged playback of both states. The observer
+uploaded sprint-after-jump at 24,150 ms and run-after-jump at 28,050 ms.
+Across the recording, 19 player states contained sprint-after-jump and 12
+contained run-after-jump, reported from both local and observer simulations.
+The shared world reader accepted all 1,496 uploads from that match.
 
 ## Local controller build
 

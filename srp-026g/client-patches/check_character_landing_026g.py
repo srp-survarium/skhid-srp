@@ -72,6 +72,13 @@ def check_graph(data):
         assert not set(outgoing).intersection(edges(states[1]) + edges(states[2]))
     assert set(edges(states[7])).isdisjoint(edges(states[8]))
 
+    # A bound selector in the game adds player_logic_preview_state
+    # (vtable 0xA0B4FC) after the constructor. That posture must not acquire post-sprint's
+    # behavior or prevent the actual landing from reaching states 7 and 8.
+    extra = native.LOBBY + 0x200
+    run.word(states[8] + 4, extra)
+    run.word(SELECTOR + 0x14, extra)
+    run.word(SELECTOR + 8, 10)
     jump = states[3]
     run.word(SELECTOR + 0x18, jump)
     run.word(jump + 0x128, jump + 0xe8)

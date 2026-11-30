@@ -79,7 +79,7 @@ unsafe fn build(selector: Selector) -> Option<()> {
     // SAFETY: both nodes are initialized, and sprint has no next node.
     unsafe { selector.set_tail(Some(after_sprint.0)) };
     // SAFETY: the original seven nodes and the new two form the full native list.
-    unsafe { *selector.state_count() = 9 };
+    unsafe { *selector.state_count() += 2 };
     for state in [after_run.0, after_sprint.0] {
         for (predicate, dest) in edges {
             // SAFETY: append_transition makes a new owning copy of the Boost
@@ -102,8 +102,6 @@ pub fn install(ctx: &Context<'_>) {
 }
 
 unsafe fn update_edges(selector: Selector) -> Option<()> {
-    // SAFETY: the selector is bound on its own tick. Only the extended list has the extra states.
-    if unsafe { *selector.state_count() } != 9 { return None; }
     // SAFETY: the currently active state is owned by that list.
     let jump = unsafe { selector.current()? };
     // SAFETY: motion 4 identifies its sole stand-jump class (ctor 0x336b87).
@@ -131,6 +129,11 @@ unsafe fn update_edges(selector: Selector) -> Option<()> {
     let after_run = unsafe { jump.next()?.next()?.next()?.next()? };
     // SAFETY: last state is post-sprint.
     let after_sprint = unsafe { after_run.next()? };
+    // SAFETY: a selector without both added postures has no matching pair.
+    // Compare the vtable words before modifying any native transition.
+    if unsafe { *after_run.methods() != *run.methods() || *after_sprint.methods() != *sprint.methods() } {
+        return None;
+    }
     // SAFETY: jump's fourth and fifth edges test the current sprint and movement inputs.
     let sprint_edge = unsafe { edge_at(jump, 3)? };
     // SAFETY: native constructor appends run immediately after sprint.
@@ -159,15 +162,21 @@ pub fn route(ctx: &Context<'_>) {
 unsafe fn is_after(state: PostureState, sprint: bool) -> bool {
     // SAFETY: all callers supply the run or sprint state at its own native method.
     let Some(selector) = (unsafe { state.owner() }) else { return false };
-    // SAFETY: this selector remains alive while its state is active.
-    if unsafe { *selector.state_count() } != 9 { return false; }
-    // SAFETY: the ninth state is post-sprint.
-    let tail = unsafe { selector.tail() };
+    // SAFETY: the constructor links the native seven states first. The live
+    // list can grow when the selector is bound. Its tail cannot identify a
+    // posture allocated before binding.
+    let after_run = unsafe {
+        let mut node = selector.head();
+        for _ in 0..7 {
+            node = node.and_then(|n| n.next());
+        }
+        node
+    };
     if sprint {
-        Some(state) == tail
+        // SAFETY: the constructor appends post-sprint immediately after post-run.
+        unsafe { after_run.and_then(|run| run.next()) == Some(state) }
     } else {
-        // SAFETY: only post-run immediately precedes post-sprint.
-        unsafe { state.next() == tail }
+        after_run == Some(state)
     }
 }
 

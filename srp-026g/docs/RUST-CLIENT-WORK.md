@@ -11,6 +11,8 @@ players moving, with diagonal sprint at 4.62 m/s and straight sprint at
 5.01–5.16 m/s. Both native slope initializers and the jump-normal boundary
 passed the linked check at the retail 55° setting. The selector owns run-after-jump
 and sprint-after-jump states. The linked constructor check exercises both.
+Match 075699f2 verified both states on both game clients and in the
+observer’s worlds. All 1,496 uploads passed the reader.
 The change also adds Rust selection at the native sprint landing's activation, main
 and look retrieval, and restore. The cooked weapon family owns all paired
 resources. The typed world parser reads the landing choice. The linked

@@ -2129,6 +2129,7 @@ survarium::weapon_user_animations_selector	state_count	0x08	u32	state list size 
 survarium::weapon_user_animations_selector	head	0x10	ptr<survarium::posture_state>	first registered posture, ctor 0x2FAB70
 survarium::weapon_user_animations_selector	tail	0x14	ptr<survarium::posture_state>	last registered posture, ctor 0x2FAB70
 survarium::weapon_user_animations_selector	current	0x18	ptr<survarium::posture_state>	fsm+10h at 0x38CA30; selector passes its embedded fsm at +8
+survarium::posture_state	methods	0x00	u32	the state class vtable at the start of every native posture (0x2FABAD and following constructors)
 survarium::posture_state	storage	0x00	u8	native state allocation starts at vtable, 30h bytes for run and 70h for sprint (0x2FABF6, 0x2FAC51)
 survarium::posture_state	next	0x04	ptr<survarium::posture_state>	state list link set by selector constructor
 survarium::posture_state	first_edge	0x10	ptr<survarium::posture_edge>	fsm::tick 0x38CA47
