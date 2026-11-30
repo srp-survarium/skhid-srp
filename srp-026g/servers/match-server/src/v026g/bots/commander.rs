@@ -330,7 +330,26 @@ fn threat_tick(
                 });
                 // [A391] The last offer of the role it holds (none held: none).
                 let offer = threat.jobs.iter().find_map(|j| j.role_of(b.place)).and_then(|role| b.offers.last(role).map(|offer| (role, offer)));
-                Some(threat::Mate { place: b.place, feet: p.feet, free: !objective.is_actor(p) && !b.reflex.dry(), playing, offer })
+                // Exclude bots that cannot switch into a job role: those walking out of a damage zone,
+                // those below the job health gate (0.40) when not already playing a role, and those locked
+                // into a non-job Commit::Held play (Collect, Raid, LateDenial, CoverHuman, active pincer).
+                let held_other = playing.is_none()
+                    && ((tuning.commit.hold_started
+                        && b.assignment.as_ref().is_some_and(|a| super::team::held(a.kind, a.target, a.since, now)))
+                        || (b.assignment.is_some()
+                            && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In)));
+                let low_health = playing.is_none() && p.health <= 0.4;
+                let free = !objective.is_actor(p) && !b.reflex.dry() && b.zone_walk.is_none() && !held_other && !low_health;
+                if !free && !objective.is_actor(p) && !b.reflex.dry() {
+                    log::trace!(
+                        "commander: team {team} bot {} not free for jobs at {now} ms (zone_walk={} held_other={} low_health={})",
+                        b.place,
+                        b.zone_walk.is_some(),
+                        held_other,
+                        low_health
+                    );
+                }
+                Some(threat::Mate { place: b.place, feet: p.feet, free, playing, offer })
             })
             .collect();
         let mut holds = match tuning.threat.cue_merge_m {

@@ -617,6 +617,8 @@ pub fn tick(
             None => CrosserNow::Down,
             Some(m) if !m.free => CrosserNow::Gone,
             Some(m) if m.playing != Some((Role::Crosser, spot)) && now >= c.holder.since + START_MS => CrosserNow::Gone,
+            // Do not report AtCover/AtGather before the bot has actually switched to PlayKind::Breach.
+            Some(m) if m.playing != Some((Role::Crosser, spot)) => CrosserNow::Moving,
             Some(m) if m.feet.distance_xz(c.cover) <= AT_COVER_M => CrosserNow::AtCover,
             Some(m) if m.feet.distance_xz(c.gather) <= AT_GATHER_M => CrosserNow::AtGather,
             Some(_) => CrosserNow::Moving,
@@ -1275,5 +1277,32 @@ mod tests {
         let events = tick(&mut breaches, &mut due, &held, &held, &team(&mates, &[]), &ok, &mut plan, 1_000, &RULES);
         assert_eq!(events, vec![Event::Opened { spot: 4, pinner: false, objective: false, crossers: [(1, 35.0), (2, 7.0)], gather_ms: 18_000 }]);
         assert_eq!(breaches[0].phase, Phase::Gather { until: 19_000 });
+    }
+
+    /// Crossers standing on their gather points must not trigger Phase::Go before they have actually taken PlayKind::Breach.
+    #[test]
+    fn unstarted_crossers_on_gather_do_not_trigger_premature_go() {
+        let held = [line()];
+        let mut breaches = Vec::new();
+        let mut due = vec![Due { spot: 4, until: 20_000 }];
+        let mut plan = |_: &HeldLine, feet: [Vec3; CROSSERS]| {
+            Ok([0, 1].map(|k| Plan { gather: feet[k], cover: feet[k] + Vec3::new(0.0, 0.0, 5.0), walk_m: 0.0 }))
+        };
+        let ok = |_: &HeldLine, _: Vec3| Ok(());
+        let not_playing = [mate(1, 20.0, 20.0, None), mate(2, -20.0, 20.0, None)];
+        tick(&mut breaches, &mut due, &held, &held, &team(&not_playing, &[]), &ok, &mut plan, 1_000, &RULES);
+        assert!(matches!(breaches[0].phase, Phase::Gather { .. }));
+        // Within START_MS, both crossers are at gather distance but neither is playing Breach yet -> must remain Gather.
+        let events = tick(&mut breaches, &mut due, &held, &held, &team(&not_playing, &[]), &ok, &mut plan, 2_000, &RULES);
+        assert!(events.is_empty(), "must not step to Go before crossers take Breach: {events:?}");
+        assert!(matches!(breaches[0].phase, Phase::Gather { .. }));
+        // Once both take PlayKind::Breach on spot 4, standing at gather triggers Phase::Go.
+        let playing = [
+            mate(1, 20.0, 20.0, Some((Role::Crosser, 4))),
+            mate(2, -20.0, 20.0, Some((Role::Crosser, 4))),
+        ];
+        let events = tick(&mut breaches, &mut due, &held, &held, &team(&playing, &[]), &ok, &mut plan, 2_500, &RULES);
+        assert!(!events.is_empty(), "should transition to Go once both crossers play Breach");
+        assert!(matches!(breaches[0].phase, Phase::Go { .. }));
     }
 }
