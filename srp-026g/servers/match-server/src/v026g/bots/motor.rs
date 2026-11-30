@@ -1173,8 +1173,6 @@ pub struct Motor {
     hopped: Option<u32>,
     /// The jump this tick's decision pressed, if any.
     jump: Option<JumpBy>,
-    /// This tick's walk aims at a point (`walk_aiming`): the sprint is let go of and the view is the aim's off the jump's line.
-    aimed_walk: bool,
     /// This tick's route jump being lined up for: how far before its take-off along its way the feet are ([`Motor::on_jump_line`]).
     jump_line: Option<f32>,
     /// [A386] A gap or rim link's landing let go on ([`Stay`]).
@@ -2456,6 +2454,13 @@ const STEP_UP_M: f32 = 0.1;
 #[cfg(test)]
 const DROP_AIM_LONG_TICKS: u32 = 40;
 
+/// How the view behaves while [`Motor::walk_route`] walks a route: along the course (optionally offset to a lane),
+/// or held toward an external aim `(yaw, pitch)`.
+enum WalkView<'a> {
+    Course { lane: Option<LaneAim<'a>> },
+    Aim((f32, f32)),
+}
+
 impl Motor {
     /// [body physics S3] The bench's missed-jump note: the route jump being made (take-off, landing, tries, pressed), if any.
     #[cfg(test)]
@@ -2517,7 +2522,6 @@ impl Motor {
             way: [0.0, 0.0],
             hopped: None,
             jump: None,
-            aimed_walk: false,
             jump_line: None,
             stay: Stay::Idle,
             links: super::link_time::Watch::default(),
@@ -2588,7 +2592,6 @@ impl Motor {
         self.way = [0.0, 0.0];
         self.hopped = None;
         self.jump = None;
-        self.aimed_walk = false;
         self.jump_line = None;
         self.stay = Stay::Idle;
         self.links = super::link_time::Watch::default();
@@ -2800,7 +2803,6 @@ impl Motor {
         self.lining = Lining::No;
         // [press forecast] Set again by a walk's `cast_watch_tick`; a tick with no walk has no forecast flight to leave nor hold.
         self.watch_now = WatchNow::Off;
-        self.aimed_walk = false;
         self.jump_line = None;
     }
 
@@ -3108,19 +3110,11 @@ impl Motor {
         lane: Option<LaneAim<'_>>,
         flyer: Option<&mut dyn PressFlyer>,
     ) -> (Decision, Walked) {
-        self.next_tick();
-        let mut flyer = flyer;
-        self.cast_watch_tick(pose, flyer.as_deref_mut());
-        self.cast_keys = None;
-        self.look = None;
-        self.lane_use = super::apart::LaneUse::Idle;
-        self.under_jump(route, pose.feet);
-        self.follow_band_press(pose.feet);
-        self.follow_lift(pose.feet);
-        self.links.tick(self.clock, pose.feet, pose.speed, self.link_why);
-        route.set_below_walk(self.feel.off_walk_below_m);
-        route.set_past_drop(self.feel.past_drop);
-        let (s, off) = route.progress(pose.feet);
+        self.walk_route(route, pose, off_m, clear, WalkView::Course { lane }, flyer)
+    }
+
+    /// Track drop edges, drop-walk release landing, and sprinted-drop hard falls for this tick's progress `s`.
+    fn track_drop_edge(&mut self, route: &Route, pose: &Pose, s: f32) {
         if self.last_s.replace(s).is_some_and(|before| route.left_drop_edge(before, s, self.feel.drop_truth)) {
             self.last_press = Some(LandingWatch { at: self.clock, counted: false, from: LandingFrom::Drop });
             if self.feel.drop_walk && self.sprinting {
@@ -3147,179 +3141,316 @@ impl Motor {
                 self.sprinted_drop = None;
             }
         }
+    }
+
+    /// Choose this tick's steering target and diagnostic source, sharing look-ahead caps (`drop_cap`, `step_cap`,
+    /// `gate_within`), `flown_drop_target`, `precise_line`, and optional lane offset between course and aimed walks.
+    fn steer_target(
+        &mut self,
+        route: &Route,
+        pose: &Pose,
+        s: f32,
+        jump: Option<Ahead>,
+        lane: Option<LaneAim<'_>>,
+        clear: &impl Fn(Vec3) -> bool,
+    ) -> Option<(Vec3, &'static str)> {
+        if let Some(jump) = jump {
+            return Some((jump.aim, "jump"));
+        }
+        let mut ahead = self.feel.look_ahead_m + self.feel.look_ahead_per_speed * pose.speed;
+        let mut cap_source = "aim_clear";
+        ahead = ahead.min(self.ahead_cap.unwrap_or(f32::INFINITY));
+        let after_drop = self.drop_cap(route, s, pose.feet, ahead);
+        if after_drop < ahead {
+            cap_source = "aim_clear_drop_cap";
+        }
+        ahead = after_drop;
+        // [step aim] Up a step on the route's line, not across its side (`Motor::step_cap`).
+        let after_step = Self::step_cap(route, s, pose.feet, ahead);
+        if after_step < ahead {
+            cap_source = "aim_clear_step_cap";
+        }
+        ahead = after_step;
+        // A door gate on the way is steered at, not past (`Route::door_centred`).
+        if let Some(gate) = route.gate_within(s, ahead) {
+            ahead = (gate - s).max(MIN_AHEAD_M);
+            cap_source = "aim_clear_gate";
+        }
+        // [retarget] On the leg of a drop flown along a grid way: along that way, as the builder walked it.
+        if let Some(target) = route.flown_drop_target(s, pose.feet, ahead) {
+            return Some((target, "flown_drop"));
+        }
+        match (self.aim_point(route, s, pose.feet, ahead, clear), self.precise.line()) {
+            // [S5] Along a thin top: on its line.
+            (Aim::Clear(_) | Aim::Unclear(_), Some((line, forward))) => Some((line.target(pose.feet, forward, ahead), "precise_line")),
+            (Aim::Clear(target), None) => match lane {
+                Some(lane) if !self.precise.holds_line() => {
+                    let moved = self.laned(route, s, ahead, pose.feet, target, lane, clear);
+                    let src = if moved != target { "aim_clear_laned" } else { cap_source };
+                    Some((moved, src))
+                }
+                _ => Some((target, cap_source)),
+            },
+            (Aim::Unclear(target), None) => Some((target, "aim_unclear")),
+            // No point of the route is one the body walks to in a line: it is off it.
+            (Aim::None, _) => None,
+        }
+    }
+
+    /// Unified route-walking pipeline shared by [`Self::walk_with`] and [`Self::walk_aiming_with`] so press forecasts,
+    /// drop/step/gate caps, drop-edge tracking, lined sprint jumps, and landing holds stay identical across both paths.
+    fn walk_route(
+        &mut self,
+        route: &mut Route,
+        pose: &Pose,
+        off_m: f32,
+        clear: impl Fn(Vec3) -> bool,
+        view: WalkView<'_>,
+        flyer: Option<&mut dyn PressFlyer>,
+    ) -> (Decision, Walked) {
+        self.next_tick();
+        let mut flyer = flyer;
+        self.cast_watch_tick(pose, flyer.as_deref_mut());
+        self.cast_keys = None;
+        self.look = None;
+        self.lane_use = super::apart::LaneUse::Idle;
+        if matches!(view, WalkView::Aim(_)) {
+            self.facing_ticks = 0;
+        }
+        self.under_jump(route, pose.feet);
+        self.follow_band_press(pose.feet);
+        self.follow_lift(pose.feet);
+        self.links.tick(self.clock, pose.feet, pose.speed, self.link_why);
+        route.set_below_walk(self.feel.off_walk_below_m);
+        route.set_past_drop(self.feel.past_drop);
+        let (s, off) = route.progress(pose.feet);
+        self.track_drop_edge(route, pose, s);
         match self.end_arrival(route, s, pose.feet) {
             EndArrival::Arrived => {
                 self.walking = false;
                 self.sprinting = false;
-                let turn = self.turn_toward(pose, pose.yaw, 0.0);
+                let turn = match view {
+                    WalkView::Course { .. } => self.turn_toward(pose, pose.yaw, 0.0),
+                    WalkView::Aim((yaw, pitch)) => self.aim_toward(pose, yaw, pitch),
+                };
                 return (Decision { keys: 0, turn }, Walked::Arrived);
             }
             EndArrival::Over(over) => self.over_end = Some((route.end(), over)),
             EndArrival::Short => {}
         }
         if off > off_m {
-            return (Decision::default(), Walked::Off(off));
+            let turn = match view {
+                WalkView::Course { .. } => (0.0, 0.0),
+                WalkView::Aim((yaw, pitch)) => self.aim_toward(pose, yaw, pitch),
+            };
+            return (Decision { keys: 0, turn }, Walked::Off(off));
         }
         let jump = self.jump_ahead(route, pose, s, &clear, flyer);
         self.jump_line = jump.filter(|jump| jump.lined).map(|jump| jump.before);
-        let (target, steer_source) = match jump {
-            Some(jump) => (jump.aim, "jump"),
-            None => {
-                let mut ahead =
-                    self.feel.look_ahead_m + self.feel.look_ahead_per_speed * pose.speed;
-                let mut cap_source = "aim_clear";
-                ahead = ahead.min(self.ahead_cap.unwrap_or(f32::INFINITY));
-                let after_drop = self.drop_cap(route, s, pose.feet, ahead);
-                if after_drop < ahead {
-                    cap_source = "aim_clear_drop_cap";
-                }
-                ahead = after_drop;
-                // [step aim] Up a step on the route's line, not across its side (`Motor::step_cap`).
-                let after_step = Self::step_cap(route, s, pose.feet, ahead);
-                if after_step < ahead {
-                    cap_source = "aim_clear_step_cap";
-                }
-                ahead = after_step;
-                // A door gate on the way is steered at, not past (`Route::door_centred`).
-                if let Some(gate) = route.gate_within(s, ahead) {
-                    ahead = (gate - s).max(MIN_AHEAD_M);
-                    cap_source = "aim_clear_gate";
-                }
-                // [retarget] On the leg of a drop flown along a grid way: along that way, as the builder walked it.
-                if let Some(target) = route.flown_drop_target(s, pose.feet, ahead) {
-                    (target, "flown_drop")
-                } else {
-                    match (self.aim_point(route, s, pose.feet, ahead, &clear), self.precise.line()) {
-                        // [S5] Along a thin top: on its line.
-                        (Aim::Clear(_) | Aim::Unclear(_), Some((line, forward))) => (line.target(pose.feet, forward, ahead), "precise_line"),
-                        (Aim::Clear(target), None) => match lane {
-                            Some(lane) if !self.precise.holds_line() => {
-                                let moved = self.laned(route, s, ahead, pose.feet, target, lane, &clear);
-                                let src = if moved != target { "aim_clear_laned" } else { cap_source };
-                                (moved, src)
-                            }
-                            _ => (target, cap_source),
-                        },
-                        (Aim::Unclear(target), None) => (target, "aim_unclear"),
-                        // No point of the route is one the body walks to in a line: it is off it.
-                        (Aim::None, _) => return (Decision::default(), Walked::Off(off_m.max(off) + 0.01)),
-                    }
-                }
-            }
+        let (aim, lane) = match view {
+            WalkView::Course { lane } => (None, lane),
+            WalkView::Aim(aim) => (Some(aim), None),
+        };
+        let Some((target, steer_source)) = self.steer_target(route, pose, s, jump, lane, &clear) else {
+            let turn = match aim {
+                None => (0.0, 0.0),
+                Some((yaw, pitch)) => self.aim_toward(pose, yaw, pitch),
+            };
+            return (Decision { keys: 0, turn }, Walked::Off(off_m.max(off) + 0.01));
         };
         let (dx, dz) = (target.x - pose.feet.x, target.z - pose.feet.z);
-        // No sway lining up: the jump's line is narrow; nor on or onto a thin top ([S5]).
-        let sway = if jump.is_some() || self.precise.holds_line() { 0.0 } else { self.sway() };
-        let heading = if dx.abs() + dz.abs() < 1e-3 {
-            pose.yaw
-        } else {
-            yaw_of([dx, dz]) + sway
-        };
-        // [press forecast] Turning to the line's way, then held: a locked plan's chain has no turn.
-        let heading = match jump.and_then(|jump| jump.cast.map(|cast| (cast, jump.way))) {
-            Some((CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold | CastKeys::Tap(_), _)) => pose.yaw,
-            // On the line (within [`LOCK_SIDE_M`]) the view turns to its way for the lock; off it the walk steers onto it (the aim).
-            Some((CastKeys::Line(_), way)) if jump.is_some_and(|jump| jump.side <= LOCK_SIDE_M) => yaw_of(way),
-            Some((CastKeys::Stand, way)) => yaw_of(way),
-            _ => heading,
-        };
-        let turn = self.turn_toward(pose, heading, 0.0);
-        let relative = wrap(heading - (pose.yaw + turn.0));
-        let still = relative.abs();
+        let lined_jump = jump.filter(|jump| jump.lined);
+        let lined = lined_jump.is_some();
+        let (turn, still, mut keys) = match aim {
+            None => {
+                // No sway lining up: the jump's line is narrow; nor on or onto a thin top ([S5]).
+                let sway = if jump.is_some() || self.precise.holds_line() { 0.0 } else { self.sway() };
+                let heading = if dx.abs() + dz.abs() < 1e-3 {
+                    pose.yaw
+                } else {
+                    yaw_of([dx, dz]) + sway
+                };
+                // [press forecast] Turning to the line's way, then held: a locked plan's chain has no turn.
+                let heading = match jump.and_then(|jump| jump.cast.map(|cast| (cast, jump.way))) {
+                    Some((CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold | CastKeys::Tap(_), _)) => pose.yaw,
+                    // On the line (within [`LOCK_SIDE_M`]) the view turns to its way for the lock; off it the walk steers onto it (the aim).
+                    Some((CastKeys::Line(_), way)) if jump.is_some_and(|jump| jump.side <= LOCK_SIDE_M) => yaw_of(way),
+                    Some((CastKeys::Stand, way)) => yaw_of(way),
+                    _ => heading,
+                };
+                let turn = self.turn_toward(pose, heading, 0.0);
+                let relative = wrap(heading - (pose.yaw + turn.0));
+                let still = relative.abs();
 
-        // Walk while turning, the keys pointing where the way goes; let go
-        // only for a way behind it (it turns on the spot), and on a jump's
-        // line for a turn off its way: it stands and turns to it first.
-        let lined = jump.is_some_and(|jump| jump.lined);
-        if jump.is_some_and(|jump| jump.stand) {
-            // [A386] A slow press's body comes to rest at its run-up point.
-            self.walking = false;
-        } else if let Some(jump) = jump.filter(|jump| jump.lined) {
-            self.walking = jump.walks_lined(still);
-        } else if self.walking && still > self.feel.stop_turn {
-            self.walking = false;
-        } else if !self.walking && still < self.feel.go_turn {
-            self.walking = true;
-        }
-        // [S5] Off a thin top's rest bar a stop slides the body off (F2): it walks on toward the line while it turns.
-        if !lined && !self.walking && self.precise.line().is_some_and(|(line, _)| !line.may_stop(pose.feet)) {
-            super::precise::counts::add(super::precise::counts::Slot::WalkedOn);
-            self.walking = true;
-        }
-        self.link_why = if jump.is_none() {
-            link_time::Why::Unknown
-        } else if matches!(pose.sprint_block, Some(SprintBlock::Aiming | SprintBlock::Busy | SprintBlock::Reloading | SprintBlock::Staggered)) {
-            link_time::Why::Fight
-        } else if !lined {
-            link_time::Why::Approach
-        } else if !self.walking {
-            link_time::Why::Turning
-        } else {
-            link_time::Why::Lined
+                // Walk while turning, the keys pointing where the way goes; let go
+                // only for a way behind it (it turns on the spot), and on a jump's
+                // line for a turn off its way: it stands and turns to it first.
+                if jump.is_some_and(|jump| jump.stand) {
+                    // [A386] A slow press's body comes to rest at its run-up point.
+                    self.walking = false;
+                } else if let Some(jump) = lined_jump {
+                    self.walking = jump.walks_lined(still);
+                } else if self.walking && still > self.feel.stop_turn {
+                    self.walking = false;
+                } else if !self.walking && still < self.feel.go_turn {
+                    self.walking = true;
+                }
+                // [S5] Off a thin top's rest bar a stop slides the body off (F2): it walks on toward the line while it turns.
+                if !lined && !self.walking && self.precise.line().is_some_and(|(line, _)| !line.may_stop(pose.feet)) {
+                    super::precise::counts::add(super::precise::counts::Slot::WalkedOn);
+                    self.walking = true;
+                }
+                self.update_link_why(jump, pose, lined);
+                let facing = match self.feel.sprint_by {
+                    SprintBy::Facing => SprintFacing::View { still },
+                    SprintBy::Keys => SprintFacing::Keys { forward: still <= SPRINT_KEYS_RAD },
+                };
+                let (low, turns, straight) = self.sprint_gate(route, pose, s, jump, facing);
+                self.activate_lined_sprint(jump, pose, still);
+                // [F5] The key trace's steering of this tick (decides nothing).
+                self.steer = Some((self.clock, super::key_sources::Steer {
+                    heading,
+                    yaw: wrap(pose.yaw + turn.0),
+                    relative,
+                    target,
+                    dist: target.distance_xz(pose.feet),
+                    s,
+                    leg: route.segment(),
+                    walking: self.walking,
+                    aimed: false,
+                    lined,
+                    source: steer_source,
+                }));
+                let mut keys = 0;
+                if self.walking {
+                    // A jump's line is walked facing its way, forward only; any
+                    // other walk by the key set nearest the way to go.
+                    keys |= if lined {
+                        self.key_hold = None;
+                        key::FORWARD
+                    } else {
+                        self.pick_keys(relative, pose.floor)
+                    };
+                    if self.sprinting {
+                        keys |= key::SPRINT;
+                    }
+                    if low {
+                        keys |= key::CROUCH;
+                    }
+                    if turns.is_some() {
+                        sprint_turns::walked(self.sprinting, straight, &self.feel);
+                    }
+                } else {
+                    self.key_hold = None;
+                }
+                (turn, still, keys)
+            }
+            Some((aim_yaw, aim_pitch)) => {
+                // On a jump's line the view turns to the jump's way (or holds yaw on a locked forecast chain):
+                // a jump goes the way the body faces and its keys push (`bullet_character_controller::player_step`),
+                // and a player looks where he jumps.
+                let turn = match lined_jump {
+                    Some(jump) => {
+                        let yaw = match jump.cast {
+                            Some(CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold | CastKeys::Tap(_)) => pose.yaw,
+                            Some(CastKeys::Line(_)) if jump.side > LOCK_SIDE_M && dx.abs() + dz.abs() >= 1e-3 => yaw_of([dx, dz]),
+                            _ => yaw_of(jump.way),
+                        };
+                        self.turn_toward(pose, yaw, aim_pitch)
+                    }
+                    None => self.aim_toward(pose, aim_yaw, aim_pitch),
+                };
+                let heading = if dx.abs() + dz.abs() < 1e-3 { pose.yaw } else { yaw_of([dx, dz]) };
+                let relative = wrap(heading - (pose.yaw + turn.0));
+                let still = match lined_jump {
+                    Some(jump) => wrap(yaw_of(jump.way) - (pose.yaw + turn.0)).abs(),
+                    None => relative.abs(),
+                };
+                let mut keys;
+                if jump.is_some_and(|jump| jump.stand) {
+                    // [A386] A slow press's body comes to rest at its run-up point.
+                    self.walking = false;
+                    self.key_hold = None;
+                    keys = 0;
+                } else if let Some(jump) = lined_jump {
+                    self.walking = jump.walks_lined(still);
+                    self.key_hold = None;
+                    keys = if self.walking { key::FORWARD } else { 0 };
+                } else {
+                    self.walking = true;
+                    // The set nearest the way to go, and the other nearest in
+                    // proportion ([`Motor::pick_keys`]): no steady bias.
+                    keys = self.pick_keys(relative, pose.floor);
+                }
+                self.update_link_why(jump, pose, lined);
+                // [F5] The key trace's steering of this tick (decides nothing).
+                self.steer = Some((self.clock, super::key_sources::Steer {
+                    heading,
+                    yaw: wrap(pose.yaw + turn.0),
+                    relative,
+                    target,
+                    dist: target.distance_xz(pose.feet),
+                    s,
+                    leg: route.segment(),
+                    walking: self.walking,
+                    aimed: true,
+                    lined,
+                    source: steer_source,
+                }));
+                if lined {
+                    // On a jump's line the view faces the jump's way with forward held alone, so a sprint jump runs
+                    // identically to a course walk unless the client actually blocks sprint (`pose.sprint_block`).
+                    let facing = SprintFacing::Keys { forward: self.walking && still <= SPRINT_KEYS_RAD };
+                    self.sprint_gate(route, pose, s, jump, facing);
+                    self.activate_lined_sprint(jump, pose, still);
+                    if self.sprinting && self.walking {
+                        keys |= key::SPRINT;
+                        log::trace!(
+                            "walk_aiming lined sprint active: approach={:?} still={:.2} cast={:?}",
+                            jump.map(|j| j.approach),
+                            still,
+                            jump.and_then(|j| j.cast)
+                        );
+                    }
+                } else {
+                    // [A416, human-steering part D] The sprint by the walk's own rules and the client's predicate on the key set
+                    // (W, W+A, W+D: the way within 67.5 degrees of the view), not by facing the way. The client's own refusals
+                    // (AIM, FIRE, CROUCH, a reload, the stagger) are the driver's strips.
+                    let low = match self.feel.sprint_by {
+                        SprintBy::Facing => {
+                            self.sprinting = false;
+                            jump.is_none() && route.low_ahead(s, LOW_AHEAD_M)
+                        }
+                        SprintBy::Keys => {
+                            let (low, _, _) = self.sprint_gate(route, pose, s, jump, SprintFacing::Keys { forward: self.walking && forward_set(keys) });
+                            if self.sprinting && self.walking && forward_set(keys) {
+                                keys |= key::SPRINT;
+                            }
+                            low
+                        }
+                    };
+                    if low {
+                        keys |= key::CROUCH;
+                    }
+                }
+                (turn, still, keys)
+            }
         };
-        let facing = match self.feel.sprint_by {
-            SprintBy::Facing => SprintFacing::View { still },
-            SprintBy::Keys => SprintFacing::Keys { forward: still <= SPRINT_KEYS_RAD },
-        };
-        let (low, turns, straight) = self.sprint_gate(route, pose, s, jump, facing);
-        // A sprint jump is walked into at a sprint, on its line and facing its way, unless the bar is spent: a tired body
-        // walks (the keys held through a lockout lengthen it, and the bar comes back walking).
-        if let Some(j) = jump
-            && j.approach.sprints()
-            && j.lined
-            && self.walking
-            && still < LINE_UP_GO
-            && !pose.no_jump
-        {
-            if self.tired {
-                super::stamina::counts::sprint_jump_kept_walking();
-            } else {
-                self.sprinting = true;
-            }
-        }
-        // [F5] The key trace's steering of this tick (decides nothing).
-        self.steer = Some((self.clock, super::key_sources::Steer {
-            heading,
-            yaw: wrap(pose.yaw + turn.0),
-            relative,
-            target,
-            dist: target.distance_xz(pose.feet),
-            s,
-            leg: route.segment(),
-            walking: self.walking,
-            aimed: false,
-            lined,
-            source: steer_source,
-        }));
-        let mut keys = 0;
-        if self.walking {
-            // A jump's line is walked facing its way, forward only; any
-            // other walk by the key set nearest the way to go.
-            keys |= if lined {
-                self.key_hold = None;
-                key::FORWARD
-            } else {
-                self.pick_keys(relative, pose.floor)
-            };
-            if self.sprinting {
-                keys |= key::SPRINT;
-            }
-            if low {
-                keys |= key::CROUCH;
-            }
-            if turns.is_some() {
-                sprint_turns::walked(self.sprinting, straight, &self.feel);
-            }
-        } else {
-            self.key_hold = None;
-        }
         if let Some(jump) = jump {
             match jump.end {
                 Some(JumpEnd::Failed(take_off)) => return (Decision { keys: 0, turn }, Walked::JumpFailed(take_off)),
-                Some(JumpEnd::Refused(take_off)) => return (Decision { keys: 0, turn }, Walked::JumpRefused(take_off)),
+                Some(JumpEnd::Refused(take_off)) => {
+                    log::debug!(
+                        "route jump refused at {:?}: sprint_block={:?} tired={}",
+                        take_off.to_array(),
+                        pose.sprint_block,
+                        self.tired
+                    );
+                    return (Decision { keys: 0, turn }, Walked::JumpRefused(take_off));
+                }
                 None => {}
             }
-            keys |= self.jump_key(&jump, still, pose, false);
+            keys |= self.jump_key(&jump, still, pose);
             // [press forecast] A forecast press's keys are its plan's: its gait's (forward, or forward and the sprint) and the press,
             // or none while it stops. [sprint pass] A sprint pass's walk-in onto the line sprints already: the plan's chain starts at
             // the sprint.
@@ -3349,8 +3480,9 @@ impl Motor {
             }
         }
         keys = self.stay_keys(pose, keys);
+        // [F2/F3] The drop's script plays on both course and aimed walks: walked over the edge and let go by the walk's keys alone.
         keys = self.walk_off_keys(route, pose, s, keys);
-        // A landing run against the way is braked, not walked out.
+        // A landing run against the way is braked, not walked out ([item 10] not a held sprint's held steps).
         let mut braked = false;
         if !self.letting_go()
             && let Some(brake) = self.landing_brake(route, pose, s, &clear)
@@ -3383,6 +3515,38 @@ impl Motor {
         // [press forecast] Held for a world after a forecast press ([`Self::press_hold`]): no move key and no jump.
         let keys = if self.press_hold() { keys & !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT | key::JUMP) } else { keys };
         (Decision { keys, turn }, Walked::OnTheWay)
+    }
+
+    fn update_link_why(&mut self, jump: Option<Ahead>, pose: &Pose, lined: bool) {
+        self.link_why = if jump.is_none() {
+            link_time::Why::Unknown
+        } else if matches!(pose.sprint_block, Some(SprintBlock::Aiming | SprintBlock::Busy | SprintBlock::Reloading | SprintBlock::Staggered)) {
+            link_time::Why::Fight
+        } else if !lined {
+            link_time::Why::Approach
+        } else if !self.walking {
+            link_time::Why::Turning
+        } else {
+            link_time::Why::Lined
+        };
+    }
+
+    /// A sprint jump is walked into at a sprint, on its line and facing its way, unless the bar is spent: a tired body
+    /// walks (the keys held through a lockout lengthen it, and the bar comes back walking).
+    fn activate_lined_sprint(&mut self, jump: Option<Ahead>, pose: &Pose, still: f32) {
+        if let Some(j) = jump
+            && j.approach.sprints()
+            && j.lined
+            && self.walking
+            && still < LINE_UP_GO
+            && !pose.no_jump
+        {
+            if self.tired {
+                super::stamina::counts::sprint_jump_kept_walking();
+            } else {
+                self.sprinting = true;
+            }
+        }
     }
 
     /// This life's bar reserve, drawn once at the spawn from the tuning's spans (none without them).
@@ -3613,7 +3777,7 @@ impl Motor {
 
     /// The decision of one tick that walks the route while the view looks
     /// at `aim` (yaw, pitch): the legs pick the key of the eight ways
-    /// nearest the way to go, as a player strafes while aiming; no sprint.
+    /// nearest the way to go, as a player strafes while looking off the course.
     pub fn walk_aiming(
         &mut self,
         route: &mut Route,
@@ -3622,136 +3786,20 @@ impl Motor {
         clear: impl Fn(Vec3) -> bool,
         aim: (f32, f32),
     ) -> (Decision, Walked) {
-        self.next_tick();
-        self.aimed_walk = true;
-        self.look = None;
-        self.facing_ticks = 0;
-        self.under_jump(route, pose.feet);
-        self.follow_band_press(pose.feet);
-        self.follow_lift(pose.feet);
-        self.links.tick(self.clock, pose.feet, pose.speed, self.link_why);
-        route.set_below_walk(self.feel.off_walk_below_m);
-        route.set_past_drop(self.feel.past_drop);
-        let (s, off) = route.progress(pose.feet);
-        match self.end_arrival(route, s, pose.feet) {
-            EndArrival::Arrived => {
-                self.walking = false;
-                let turn = self.aim_toward(pose, aim.0, aim.1);
-                return (Decision { keys: 0, turn }, Walked::Arrived);
-            }
-            EndArrival::Over(over) => self.over_end = Some((route.end(), over)),
-            EndArrival::Short => {}
-        }
-        if off > off_m {
-            let turn = self.aim_toward(pose, aim.0, aim.1);
-            return (Decision { keys: 0, turn }, Walked::Off(off));
-        }
-        let jump = self.jump_ahead(route, pose, s, &clear, None);
-        self.jump_line = jump.filter(|jump| jump.lined).map(|jump| jump.before);
-        // On a jump's line the view turns to the jump's way: a jump goes
-        // the way the body faces and its keys push (the jump branch of the
-        // client's `bullet_character_controller::player_step`, 0x7BF80..
-        // 0x7C13B), and a player looks where he jumps.
-        let lined = jump.filter(|jump| jump.lined);
-        let turn = match lined {
-            Some(jump) => self.turn_toward(pose, yaw_of(jump.way), aim.1),
-            None => self.aim_toward(pose, aim.0, aim.1),
-        };
-        let (target, steer_source) = match jump {
-            Some(jump) => (jump.aim, "jump"),
-            None => {
-                let ahead = self.feel.look_ahead_m.min(self.ahead_cap.unwrap_or(f32::INFINITY));
-                // [retarget] On the leg of a drop flown along a grid way: along that way, as on a lane walk.
-                if let Some(target) = route.flown_drop_target(s, pose.feet, ahead) {
-                    (target, "flown_drop")
-                } else {
-                    match (self.aim_point(route, s, pose.feet, ahead, &clear), self.precise.line()) {
-                        // [S5] Along a thin top: on its line.
-                        (Aim::Clear(_) | Aim::Unclear(_), Some((line, forward))) => (line.target(pose.feet, forward, ahead), "precise_line"),
-                        (Aim::Clear(target), None) => (target, "aim_clear"),
-                        (Aim::Unclear(target), None) => (target, "aim_unclear"),
-                        (Aim::None, _) => {
-                            let turn = self.aim_toward(pose, aim.0, aim.1);
-                            return (Decision { keys: 0, turn }, Walked::Off(off_m.max(off) + 0.01));
-                        }
-                    }
-                }
-            }
-        };
-        let (dx, dz) = (target.x - pose.feet.x, target.z - pose.feet.z);
-        let relative = wrap(yaw_of([dx, dz]) - (pose.yaw + turn.0));
-        self.walking = true;
-        let mut keys;
-        if let Some(jump) = lined {
-            let still = wrap(yaw_of(jump.way) - (pose.yaw + turn.0)).abs();
-            self.walking = jump.walks_lined(still);
-            self.key_hold = None;
-            keys = if self.walking { key::FORWARD } else { 0 };
-        } else {
-            // The set nearest the way to go, and the other nearest in
-            // proportion ([`Motor::pick_keys`]): no steady bias.
-            keys = self.pick_keys(relative, pose.floor);
-            if jump.is_none() && route.low_ahead(s, LOW_AHEAD_M) {
-                keys |= key::CROUCH;
-            }
-        }
-        // [F5] The key trace's steering of this tick (decides nothing).
-        self.steer = Some((self.clock, super::key_sources::Steer {
-            heading: yaw_of([dx, dz]),
-            yaw: wrap(pose.yaw + turn.0),
-            relative,
-            target,
-            dist: target.distance_xz(pose.feet),
-            s,
-            leg: route.segment(),
-            walking: self.walking,
-            aimed: true,
-            lined: lined.is_some(),
-            source: steer_source,
-        }));
-        // [A416, human-steering part D] The sprint by the walk's own rules and the client's predicate on the key set (W, W+A, W+D:
-        // the way within 67.5 degrees of the view), not by facing the way: a human runs with the view off the course. It was
-        // `sprinting = false` whenever the view was held: 5.9 % of the bots' alive time sprinted against the humans' 36 %
-        // (human-steering 2.1). The client's own refusals (AIM, FIRE, CROUCH, a reload, the stagger) are the driver's strips.
-        match self.feel.sprint_by {
-            SprintBy::Facing => self.sprinting = false,
-            SprintBy::Keys => {
-                self.sprint_gate(route, pose, s, jump, SprintFacing::Keys { forward: lined.is_none() && forward_set(keys) });
-                if self.sprinting && self.walking && lined.is_none() && forward_set(keys) {
-                    keys |= key::SPRINT;
-                }
-            }
-        }
-        if jump.is_some_and(|jump| jump.stand) {
-            // [A386] A slow press's body comes to rest at its run-up point.
-            self.walking = false;
-            keys &= !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT);
-        }
-        if let Some(jump) = jump {
-            match jump.end {
-                Some(JumpEnd::Failed(take_off)) => return (Decision { keys: 0, turn }, Walked::JumpFailed(take_off)),
-                Some(JumpEnd::Refused(take_off)) => return (Decision { keys: 0, turn }, Walked::JumpRefused(take_off)),
-                None => {}
-            }
-            let still = wrap(yaw_of(jump.way) - (pose.yaw + turn.0)).abs();
-            keys |= self.jump_key(&jump, still, pose, true);
-        }
-        keys = self.stay_keys(pose, keys);
-        // [F2/F3] The drop's script plays on an aimed walk too: it was walked over the edge and let go by the walk's keys alone.
-        keys = self.walk_off_keys(route, pose, s, keys);
-        // A landing run against the way is braked, not walked out ([item 10] not a held sprint's held steps).
-        if !self.letting_go()
-            && let Some(brake) = self.landing_brake(route, pose, s, &clear)
-        {
-            keys = (keys & !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT)) | brake;
-        }
-        // A hop goes the way the keys do: only with forward held.
-        let may = keys & key::FORWARD != 0 && keys & key::BACK == 0 && !pose.no_jump;
-        keys |= self.hop_key(route, s, pose.feet, unit(dx, dz), may, pose.held_short_m);
-        // [item 10] A held sprint's held steps keep the heading it flew (`jump::held_flight` walks along it).
-        let turn = self.held_turn(pose, turn);
-        let keys = if self.holding_landing() { key::FORWARD } else { keys };
-        (Decision { keys, turn }, Walked::OnTheWay)
+        self.walk_aiming_with(route, pose, off_m, clear, aim, None)
+    }
+
+    /// [`Self::walk_aiming`] with the body model to ask when to press a route jump ([`Feel::press_forecast`], [`PressFlyer`]).
+    pub fn walk_aiming_with(
+        &mut self,
+        route: &mut Route,
+        pose: &Pose,
+        off_m: f32,
+        clear: impl Fn(Vec3) -> bool,
+        aim: (f32, f32),
+        flyer: Option<&mut dyn PressFlyer>,
+    ) -> (Decision, Walked) {
+        self.walk_route(route, pose, off_m, clear, WalkView::Aim(aim), flyer)
     }
 
     /// The sprint's own rules for a walk, as [`Self::walk_in_lane`] has always had them: a long straight (or [`Feel::sprint_turns`]),
@@ -4126,11 +4174,9 @@ impl Motor {
         if lifting {
             let why = if !route.ledge_top(k).is_some_and(|depth| depth >= LIFT_TOP_M) {
                 Some(lifts::Refused::TopShort)
-            } else if pose.sprint_block.is_some() || self.aimed_walk || self.tired {
-                // The client takes no sprint now (aiming, firing, a reload, a hit, the bar, a battery), or the walk aims (it
-                // lets go of the sprint) or the bar is spent for the motor: the lift needs the sprint held against the face
-                // for the client's hold (the bench: 6 % of the ticks a lift stood at its face held it), so the jump is the
-                // way up. A fight's reflex fires most ticks.
+            } else if pose.sprint_block.is_some() || self.tired {
+                // The client takes no sprint now (aiming, firing, a reload, a hit, the bar, a battery), or the bar is spent for
+                // the motor: the lift needs the sprint held against the face for the client's hold, so the jump is the way up.
                 Some(lifts::Refused::Blocked)
             } else if !matches!(jump.lift, LiftTry::Lifting { at_face: Some(_) }) && !clear(at(LIFT_RUN_UP_M)) {
                 // Asked before the face only: `clear` is the body's line to the point, and from the face the run is run (the
@@ -4493,8 +4539,8 @@ impl Motor {
     /// take-off, under a take-off out of reach, against another body. After [`PRESS_WAIT_S`] the try is spent, and after
     /// [`JUMP_TRIES`] the link fails ([`JumpEnd::Failed`]), shut to the body's searches and told to the match
     /// (`Stuck::failed_jump`).
-    fn jump_key(&mut self, ahead: &Ahead, still: f32, pose: &Pose, aimed: bool) -> u32 {
-        let keys = self.press_key(ahead, still, pose, aimed);
+    fn jump_key(&mut self, ahead: &Ahead, still: f32, pose: &Pose) -> u32 {
+        let keys = self.press_key(ahead, still, pose);
         // [press forecast] The forecast's own deadline covers a body at its lock; one walked to the line by the approach (not
         // locked: off the line, under the take-off's height) keeps the try's wait, as before.
         if keys & key::JUMP == 0
@@ -5235,7 +5281,7 @@ impl Motor {
     }
 
     /// [`Self::jump_key`]'s press: the gates in their order.
-    fn press_key(&mut self, ahead: &Ahead, still: f32, pose: &Pose, aimed: bool) -> u32 {
+    fn press_key(&mut self, ahead: &Ahead, still: f32, pose: &Pose) -> u32 {
         let Some(mut jump) = self.jump_try else {
             return 0;
         };
@@ -5273,7 +5319,7 @@ impl Motor {
             && ahead.approach.sprints()
             && ahead.approach != Approach::SprintGap
             && self.over_walk_top(ahead.rise);
-        let block = pose.sprint_block.or(aimed.then_some(SprintBlock::Aiming));
+        let block = pose.sprint_block;
         let aligned = !band || press_aligned(pose.velocity, ahead.way);
         // [A386] The speed of the body's last step along the jump's way, m/s (on the jump's line the body goes the way).
         let along = pose.velocity[0] * ahead.way[0] + pose.velocity[1] * ahead.way[1];
@@ -5629,10 +5675,10 @@ impl Motor {
     /// A lift that has reached its face and finds the body up the ledge is a lift got up ([`lifts::up`]), whatever the
     /// route's progress is by then.
     /// [A386] The client plays no sprint jump now, whatever the run: `base_player::can_sprint` 0x2DBF40 refuses the sprint
-    /// ([`Pose::sprint_block`]: aimed, firing, a reload, a stagger, the bar, a battery), or the walk aims ([`Self::aimed_walk`]:
-    /// the aim's keys are not `player_input::is_sprinting` 0x2F1220's), or the motor's bar is spent ([`Self::tired`]).
+    /// ([`Pose::sprint_block`]: ADS aiming, firing, a reload, a stagger, the bar, a battery), or the motor's bar is spent
+    /// ([`Self::tired`]). Hip-looking off the course (`walk_aiming`) without a sprint block does not refuse sprint jumps.
     fn sprint_refused(&self, pose: &Pose) -> bool {
-        pose.sprint_block.is_some() || self.aimed_walk || self.tired
+        pose.sprint_block.is_some() || self.tired
     }
 
     /// [A386] The keys after a gap or rim link's press ([`Stay`]): into the air on the reckoning; on its first step on the ground
@@ -11386,5 +11432,137 @@ mod tests {
         assert_eq!(motor.stay, Stay::Idle);
         assert_eq!(keys, key::FORWARD | key::SPRINT);
         assert!(!motor.letting_go());
+    }
+
+    /// [NAV-5] A hip-look (`walk_aiming_with` with `sprint_block: None`) during a press-forecast approach
+    /// and locked plan does not wipe `self.cast`, does not turn off the locked chain, and presses cleanly on try 1.
+    #[test]
+    fn walk_aiming_with_preserves_press_forecast_across_hip_glances() {
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(-4.4, 3.5, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
+        let mut pressed = None;
+        let mut aimed_ticks = 0u32;
+        let mut lined_glances = 0u32;
+        for tick in 0..80 {
+            stub.poll = tick;
+            stub.free = true;
+            let b = stub.body;
+            let speed = b.velocity[0].hypot(b.velocity[1]);
+            let pose = Pose { feet: b.feet, yaw: b.yaw, speed, velocity: b.velocity, ..Default::default() };
+            let (decision, walked) = if tick % 2 == 1 {
+                aimed_ticks += 1;
+                // Once lined up for the forecast press, glance 45 deg off-course: lined forecast must hold yaw and cast.
+                let glance = if motor.jump_line.is_some() {
+                    lined_glances += 1;
+                    b.yaw + 0.8
+                } else {
+                    b.yaw
+                };
+                motor.walk_aiming_with(&mut route, &pose, 5.0, |_| true, (glance, 0.0), Some(&mut stub))
+            } else {
+                motor.walk_with(&mut route, &pose, 5.0, |_| true, None, Some(&mut stub))
+            };
+            assert_eq!(walked, Walked::OnTheWay, "tick {tick}: {walked:?}");
+            if tick >= 5 {
+                assert!(motor.cast.is_some(), "tick {tick}: walk_aiming_with wiped self.cast");
+            }
+            if decision.keys & key::JUMP != 0 {
+                pressed = Some(b.feet);
+                break;
+            }
+            stub.body = stub.step(&stub.body, motor.lined_keys(decision.keys) & key::FORWARD, decision.turn.0);
+        }
+        let feet = pressed.expect("forecast press should fire despite hip-look ticks");
+        assert!(aimed_ticks >= 5 && lined_glances >= 3, "aimed={aimed_ticks}, lined_glances={lined_glances}");
+        assert!((-1.3..=-0.7).contains(&feet.x), "pressed in window: {feet:?}");
+        assert_eq!(stub.chains, 1, "forecast plan should not be reset by walk_aiming_with");
+    }
+
+    /// [NAV-5] `walk_aiming_with` without `pose.sprint_block` executes lined `SprintGap` jumps instead of
+    /// returning `Walked::JumpRefused`; with `pose.sprint_block = Some(SprintBlock::Aiming)` it still refuses.
+    #[test]
+    fn walk_aiming_with_runs_sprint_gap_without_block_and_refuses_with_block() {
+        let mut rng = Rng::new(3);
+        let mut motor = Motor::new(Feel { sprint_gaps: true, sway: 0.0, ..Feel::default() }, &mut rng);
+        motor.walking = true;
+        let yaw = yaw_of([1.0, 0.0]);
+        let run_pose = Pose {
+            feet: Vec3::new(-2.0, 0.0, 0.0),
+            yaw,
+            speed: 5.0,
+            velocity: [5.0, 0.0],
+            ..Default::default()
+        };
+        let (run, walked) = motor.walk_aiming_with(&mut gap_route(sprint_link(None)), &run_pose, 5.0, |_| true, (yaw + 0.9, 0.0), None);
+        assert_eq!(walked, Walked::OnTheWay, "hip-look without sprint_block must not refuse SprintGap");
+        assert_eq!(run.keys & (key::FORWARD | key::SPRINT), key::FORWARD | key::SPRINT, "lined sprint jump sprints: {:#x}", run.keys);
+
+        let press_pose = Pose {
+            feet: Vec3::new(-0.85, 0.0, 0.0),
+            yaw,
+            speed: 5.0,
+            velocity: [5.0, 0.0],
+            ..Default::default()
+        };
+        let (press, walked) = motor.walk_aiming_with(&mut gap_route(sprint_link(None)), &press_pose, 5.0, |_| true, (yaw + 0.9, 0.0), None);
+        assert_eq!(walked, Walked::OnTheWay);
+        assert_ne!(press.keys & key::JUMP, 0, "hip-look SprintGap presses jump at lead: {:#x}", press.keys);
+
+        // Actual ADS sprint block still refuses a sprint-only SprintGap.
+        let mut rng = Rng::new(3);
+        let mut blocked = Motor::new(Feel { sprint_gaps: true, sway: 0.0, ..Feel::default() }, &mut rng);
+        blocked.walking = true;
+        let ads_pose = Pose { sprint_block: Some(SprintBlock::Aiming), ..run_pose };
+        let (dec, walked) = blocked.walk_aiming_with(&mut gap_route(sprint_link(None)), &ads_pose, 5.0, |_| true, (yaw + 0.9, 0.0), None);
+        assert_eq!(walked, Walked::JumpRefused(Vec3::ZERO));
+        assert_eq!(dec.keys, 0);
+    }
+
+    /// [NAV-5] `walk_aiming_with` applies `step_cap` look-ahead capping and respects `press_hold()`.
+    #[test]
+    fn walk_aiming_with_applies_step_cap_and_press_hold() {
+        let mut rng = Rng::new(11);
+        let mut motor = Motor::new(Feel { sway: 0.0, ..Feel::default() }, &mut rng);
+        let p = |x: f32, y: f32| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump: None, low: false };
+        let mut route = Route::new(vec![p(0.0, 0.0), p(1.0, 0.0), p(1.2, 0.25), p(5.0, 0.25)]);
+        let pose = Pose {
+            feet: Vec3::new(0.5, 0.0, 0.0),
+            yaw: yaw_of([1.0, 0.0]),
+            speed: 3.0,
+            velocity: [3.0, 0.0],
+            ..Default::default()
+        };
+        let (_, walked) = motor.walk_aiming_with(&mut route, &pose, 5.0, |_| true, (pose.yaw + 0.5, 0.0), None);
+        assert_eq!(walked, Walked::OnTheWay);
+        assert_eq!(motor.last_steer().map(|(_, src)| src), Some("aim_clear_step_cap"));
+
+        // While a forecast press watch is in Held phase (reckoning down off landing, awaiting a world),
+        // walk_aiming_with must strip move and jump keys just like walk_with.
+        let mut rng = Rng::new(11);
+        let mut motor = Motor::new(Feel { sway: 0.0, ..Feel::default() }, &mut rng);
+        motor.clock = 100;
+        motor.cast_watch = Some(CastWatch {
+            at: 80,
+            take_off: Vec3::ZERO,
+            landing: Vec3::new(2.0, 1.0, 0.0),
+            cap: 3.5,
+            rest_lead: None,
+            forecast: None,
+            text: String::new(),
+            phase: WatchPhase::Held { at: 500, tick: 95, feet: Vec3::new(0.5, 0.0, 0.0) },
+        });
+        let hold_pose = Pose {
+            feet: Vec3::new(0.5, 0.0, 0.0),
+            yaw: yaw_of([1.0, 0.0]),
+            footing: Footing::Ground,
+            known_at: 550,
+            seen_at: 400,
+            ..Default::default()
+        };
+        let (dec, walked) = motor.walk_aiming_with(&mut route, &hold_pose, 5.0, |_| true, (hold_pose.yaw + 0.5, 0.0), None);
+        assert_eq!(walked, Walked::OnTheWay);
+        assert!(motor.press_hold(), "cast_watch_tick must run in walk_aiming_with");
+        assert_eq!(dec.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT | key::JUMP), 0);
     }
 }
