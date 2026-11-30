@@ -519,13 +519,13 @@ enum Stay {
     Idle,
     /// Pressed at this motor tick; not yet in the air.
     Pressed { at: u32, landing: StayLanding },
-    /// In the air.
-    Flying { landing: StayLanding },
+    /// In the air since `since` (motor ticks).
+    Flying { since: u32, landing: StayLanding },
     /// [item 10] Landed from a held sprint (`path::AfterLanding::Held`): the forward key alone along the press's heading, `left`
     /// more ticks (a motor tick is the client's 50 ms step, `kin::TICK_S`), then its `walk.then`.
     Held { walk: HeldWalk, left: u32 },
-    /// Landed: the move keys let go until at rest.
-    Settling,
+    /// Landed: the move keys let go until at rest, since `since` (motor ticks).
+    Settling { since: u32 },
 }
 
 /// [item 10] What a pressed link's landing does ([`Stay`]).
@@ -886,6 +886,10 @@ const GOING_TURN: f32 = 0.6;
 /// After a press the body is kept walking on the jump's line this long,
 /// seconds: the jump's 0.8 s and a tick.
 const CARRY_S: f32 = 0.85;
+/// Maximum time [`Stay::Flying`] waits for landing before returning to [`Stay::Idle`], seconds.
+const STAY_FLYING_MAX_S: f32 = 2.0;
+/// Maximum time [`Stay::Settling`] holds move keys off waiting for speed < [`STILL_MS`] before returning to [`Stay::Idle`], seconds.
+const STAY_SETTLING_MAX_S: f32 = 1.0;
 /// The feet within this under the landing's floor (and at most half the
 /// jump's rise), within [`UP_NEAR_M`] of it across: up the ledge, metres.
 pub const UP_M: f32 = 0.35;
@@ -2526,6 +2530,79 @@ impl Motor {
         }
     }
 
+    /// Resets all per-life motion, jump, cast, and walk-off state on respawn while preserving
+    /// match-wide knowledge (`feel`, `link_tries`, `phase`, `clock`). Returns `true` when
+    /// active `stay` or `walk_off` state was cleared.
+    pub fn new_life(&mut self) -> bool {
+        let leaked_stay = !matches!(self.stay, Stay::Idle);
+        let leaked_walk_off = !matches!(self.walk_off, super::walk_off::WalkOff::Idle);
+        if leaked_stay || leaked_walk_off {
+            log::debug!(
+                "motor::new_life cleared active state: stay={:?} walk_off={:?}",
+                self.stay,
+                self.walk_off
+            );
+        }
+        self.drop_aim_run = 0;
+        self.rate = (0.0, 0.0);
+        self.walking = false;
+        self.sprinting = false;
+        self.facing_ticks = 0;
+        self.jump_try = None;
+        self.lining = Lining::No;
+        self.pressed = None;
+        self.band_gave_up = None;
+        self.band_watch = None;
+        self.last_press = None;
+        self.last_s = None;
+        self.sprinted_drop = None;
+        self.release = None;
+        self.walk_off = super::walk_off::WalkOff::Idle;
+        self.walk_off_line = None;
+        self.held_line = None;
+        self.hop_line = None;
+        self.over_end = None;
+        self.cast = None;
+        self.cast_line = None;
+        self.due_held = None;
+        self.due_line = None;
+        self.line_hold_line = None;
+        self.cast_watch = None;
+        self.watch_now = WatchNow::Off;
+        self.held_up = None;
+        self.cast_keys = None;
+        self.look = None;
+        self.lane_use = super::apart::LaneUse::Idle;
+        self.turn_time = None;
+        self.track = None;
+        self.exact_end = None;
+        self.ahead_cap = None;
+        self.precise = super::precise::Precise::Off;
+        self.precise_kept = None;
+        self.gauge = None;
+        self.carrying = false;
+        self.tired = false;
+        self.released_by_bar = false;
+        self.short_for = None;
+        self.trail.clear();
+        self.way = [0.0, 0.0];
+        self.hopped = None;
+        self.jump = None;
+        self.aimed_walk = false;
+        self.jump_line = None;
+        self.stay = Stay::Idle;
+        self.links = super::link_time::Watch::default();
+        self.link_why = link_time::Why::Unknown;
+        self.key_hold = None;
+        self.picked_at = None;
+        self.steer = None;
+        #[cfg(test)]
+        {
+            self.bench_held = None;
+        }
+        leaked_stay || leaked_walk_off
+    }
+
     /// [keys] Whether this tick's walk keys are the eight-way pick's ([`Motor::pick_keys`]), for the debug trace of where a key
     /// change comes from (`key_sources`).
     pub fn picked(&self) -> bool {
@@ -3351,7 +3428,7 @@ impl Motor {
         matches!(self.walk_off, super::walk_off::WalkOff::LetGo { .. })
             || self.holding_landing()
             || self.press_hold()
-            || matches!(self.stay, Stay::Settling)
+            || matches!(self.stay, Stay::Settling { .. })
     }
 
     /// [A1b] The log line of the last walk-off at release that ended, once.
@@ -5563,27 +5640,48 @@ impl Motor {
     /// [`CARRY_S`] is let be.
     fn stay_keys(&mut self, pose: &Pose, keys: u32) -> u32 {
         self.stay = match (self.stay, pose.footing) {
-            (Stay::Pressed { landing, .. }, Footing::Air) => Stay::Flying { landing },
+            (Stay::Pressed { landing, .. }, Footing::Air) => Stay::Flying { since: self.clock, landing },
             (Stay::Pressed { at, .. }, Footing::Ground) if self.since(at) > CARRY_S => Stay::Idle,
-            (Stay::Flying { landing: StayLanding::LetGo }, Footing::Ground) => Stay::Settling,
+            (Stay::Flying { landing: StayLanding::LetGo, .. }, Footing::Ground) => Stay::Settling { since: self.clock },
             // [item 10] The landing tick is the first held step. The walk ends after its steps, or when the body leaves the
             // ground (then let go, as a let-go landing).
-            (Stay::Flying { landing: StayLanding::Held(walk) }, Footing::Ground) => Stay::Held { walk, left: walk.steps },
+            (Stay::Flying { landing: StayLanding::Held(walk), .. }, Footing::Ground) => Stay::Held { walk, left: walk.steps },
+            (Stay::Flying { since, .. }, Footing::Air) if self.since(since) >= STAY_FLYING_MAX_S => {
+                log::debug!(
+                    "motor Stay::Flying timed out after {:.2} s at ({:.2}, {:.2}, {:.2})",
+                    self.since(since),
+                    pose.feet.x,
+                    pose.feet.y,
+                    pose.feet.z
+                );
+                Stay::Idle
+            }
             (Stay::Held { walk, left }, Footing::Ground) if left > 1 => Stay::Held { walk, left: left - 1 },
             (Stay::Held { walk, left }, footing) => {
                 let off_ground = footing == Footing::Air;
                 self.held_line = Some(stays::held(pose.feet, walk.landing, walk.steps - left + 1, off_ground));
                 match walk.then {
-                    _ if off_ground => Stay::Settling,
-                    AfterHeld::Settle => Stay::Settling,
+                    _ if off_ground => Stay::Settling { since: self.clock },
+                    AfterHeld::Settle => Stay::Settling { since: self.clock },
                     AfterHeld::WalkOn => Stay::Idle,
                 }
             }
-            (Stay::Settling, _) if pose.speed < STILL_MS => Stay::Idle,
+            (Stay::Settling { .. }, _) if pose.speed < STILL_MS => Stay::Idle,
+            (Stay::Settling { since }, _) if self.since(since) >= STAY_SETTLING_MAX_S => {
+                log::debug!(
+                    "motor Stay::Settling timed out after {:.2} s (speed {:.2} m/s) at ({:.2}, {:.2}, {:.2})",
+                    self.since(since),
+                    pose.speed,
+                    pose.feet.x,
+                    pose.feet.y,
+                    pose.feet.z
+                );
+                Stay::Idle
+            }
             (stay, _) => stay,
         };
         match self.stay {
-            Stay::Settling => {
+            Stay::Settling { .. } => {
                 stays::let_go();
                 keys & !(key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT)
             }
@@ -5604,7 +5702,7 @@ impl Motor {
     fn held_turn(&self, pose: &Pose, turn: (f32, f32)) -> (f32, f32) {
         match self.stay {
             Stay::Pressed { landing: StayLanding::Held(walk), .. }
-            | Stay::Flying { landing: StayLanding::Held(walk) }
+            | Stay::Flying { landing: StayLanding::Held(walk), .. }
             | Stay::Held { walk, .. } => (wrap(yaw_of(walk.heading) - pose.yaw), turn.1),
             _ => turn,
         }
@@ -11201,5 +11299,92 @@ mod tests {
         let _ = cast_walk(&mut motor, &mut route, &mut stub, 60, None);
         assert_eq!((stub.chains, stub.flights), (0, 0));
         assert_eq!(motor.take_cast_line(), None);
+    }
+
+    #[test]
+    fn motor_new_life_resets_transient_state_and_preserves_link_tries() {
+        let mut rng = Rng::new(7);
+        let mut motor = Motor::new(Feel::default(), &mut rng);
+        let take_off = Vec3::new(1.0, 0.0, 2.0);
+        let landing = Vec3::new(3.0, 1.0, 2.0);
+        motor.link_tries.set(take_off, landing, 2);
+        motor.stay = Stay::Settling { since: 10 };
+        motor.walk_off = super::super::walk_off::WalkOff::LetGo {
+            link: super::super::path::WalkOffRelease {
+                take_off,
+                landing,
+                let_go: super::super::path::LetGo::Standing,
+                crouched: false,
+                line: super::super::path::DropLine::ToLanding,
+            },
+            since: 10,
+            from: take_off,
+            along: 0.2,
+            step: 0.1,
+        };
+        motor.key_hold = Some(KeyHold { sector: 1, at: 10, held: 3 });
+        motor.last_s = Some(4.5);
+        motor.tired = true;
+        motor.trail.push_back((10, take_off));
+        motor.watch_now = WatchNow::Hold;
+
+        assert!(motor.new_life(), "should report active stay/walk_off cleared");
+        assert_eq!(motor.stay, Stay::Idle);
+        assert_eq!(motor.walk_off, super::super::walk_off::WalkOff::Idle);
+        assert!(motor.key_hold.is_none());
+        assert!(motor.last_s.is_none());
+        assert!(!motor.tired);
+        assert!(motor.trail.is_empty());
+        assert_eq!(motor.watch_now, WatchNow::Off);
+        assert!(!motor.letting_go());
+        // Cross-life match knowledge (A387) is preserved.
+        assert_eq!(motor.link_tries.of(take_off, landing), 2);
+        // Second call with clean state reports no leaked active state.
+        assert!(!motor.new_life());
+    }
+
+    #[test]
+    fn stay_flying_and_settling_time_out_instead_of_hanging_forever() {
+        let mut rng = Rng::new(9);
+        let mut motor = Motor::new(Feel::default(), &mut rng);
+        motor.clock = 100;
+        motor.stay = Stay::Pressed { at: 100, landing: StayLanding::LetGo };
+        let air_pose = Pose { footing: Footing::Air, speed: 3.0, ..Default::default() };
+
+        // Enter Flying at clock 100.
+        let _ = motor.stay_keys(&air_pose, key::FORWARD);
+        assert_eq!(motor.stay, Stay::Flying { since: 100, landing: StayLanding::LetGo });
+
+        // Still Flying at 1.95 s (39 ticks).
+        motor.clock = 139;
+        let _ = motor.stay_keys(&air_pose, key::FORWARD);
+        assert_eq!(motor.stay, Stay::Flying { since: 100, landing: StayLanding::LetGo });
+
+        // At 2.0 s (40 ticks): times out back to Idle.
+        motor.clock = 140;
+        let _ = motor.stay_keys(&air_pose, key::FORWARD);
+        assert_eq!(motor.stay, Stay::Idle);
+
+        // Now test Settling timeout on a sliding slope (speed stays >= STILL_MS).
+        motor.clock = 200;
+        motor.stay = Stay::Flying { since: 195, landing: StayLanding::LetGo };
+        let sliding_pose = Pose { footing: Footing::Ground, speed: 1.2, ..Default::default() };
+        let keys = motor.stay_keys(&sliding_pose, key::FORWARD | key::SPRINT);
+        assert_eq!(motor.stay, Stay::Settling { since: 200 });
+        assert_eq!(keys, 0, "Settling strips move keys while active");
+        assert!(motor.letting_go());
+
+        // Still Settling at 0.95 s (19 ticks).
+        motor.clock = 219;
+        let keys = motor.stay_keys(&sliding_pose, key::FORWARD | key::SPRINT);
+        assert_eq!(motor.stay, Stay::Settling { since: 200 });
+        assert_eq!(keys, 0);
+
+        // At 1.0 s (20 ticks): times out to Idle and stops stripping keys.
+        motor.clock = 220;
+        let keys = motor.stay_keys(&sliding_pose, key::FORWARD | key::SPRINT);
+        assert_eq!(motor.stay, Stay::Idle);
+        assert_eq!(keys, key::FORWARD | key::SPRINT);
+        assert!(!motor.letting_go());
     }
 }

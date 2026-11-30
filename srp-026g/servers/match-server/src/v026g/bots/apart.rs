@@ -31,7 +31,8 @@ impl Away {
 }
 
 /// The strafe key that takes `me` away from the nearest living teammate within `within_m` (none: 0). A teammate straight ahead or behind (within 0.15 m of the line)
-/// is stepped away from to the side the lower place number takes, so two bodies never step the same way into each other.
+/// uses a heading-aware tie-breaker: head-on bodies (`dot(fwd(me), fwd(mate)) < 0`) both keep right so they step to opposite world sides, while same-way bodies split by
+/// place (`me.place < mate.place` left, higher right) so they also step to opposite world sides.
 pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away {
     let mut nearest: Option<(f32, &PlaceView)> = None;
     let mut at = (0.0f32, 0.0f32);
@@ -55,12 +56,19 @@ pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away 
     if still(me) && (!still(mate) || me.place < mate.place) {
         return Away::NONE;
     }
+    let [fx, fz] = kin::forward(me.yaw);
+    let [mfx, mfz] = kin::forward(mate.yaw);
+    let head_on = fx * mfx + fz * mfz < 0.0;
     let [lx, lz] = kin::forward(me.yaw + std::f32::consts::FRAC_PI_2);
     let left = (at.0 - me.feet.x) * lx + (at.1 - me.feet.z) * lz;
     let tie = left.abs() <= 0.15;
     let key = if left > 0.15 {
         key::RIGHT
-    } else if left < -0.15 || me.place < mate.place {
+    } else if left < -0.15 {
+        key::LEFT
+    } else if head_on {
+        key::RIGHT
+    } else if me.place < mate.place {
         key::LEFT
     } else {
         key::RIGHT
@@ -234,45 +242,155 @@ impl Give {
     }
 }
 
-/// A body walks for the queue at this or more, m/s: a standing bot gives way to nobody, and a teammate standing ahead is not waited for (a post held in a corridor would hold the
-/// bot for good: the side step goes round him).
+/// A body walks for the queue at this or more, m/s: a standing bot gives way to nobody unless it intends to move forward,
+/// and a stationary teammate ahead with no move key held is not waited for (a post held in a corridor would hold the bot for good:
+/// the side step goes round him).
 const QUEUE_MPS: f32 = 1.0;
 /// Two bodies walk the same way when their directions are within 45 degrees.
 const ALIKE_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
+/// Hysteresis band added to `stop_m` before releasing an active [`QueueHold::Holding`], m.
+pub(super) const QUEUE_RELEASE_M: f32 = 0.35;
+/// Maximum duration a bot stays in [`QueueHold::Holding`] before timing out to prevent deadlocks, ms.
+pub(super) const QUEUE_HOLD_MAX_MS: u32 = 1_200;
+/// Cooldown after a max-hold timeout during which the bot pushes through instead of re-entering [`QueueHold::Holding`], ms.
+pub(super) const QUEUE_COOLDOWN_MS: u32 = 800;
+/// Movement keys indicating an active intent to move.
+const MOVE_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
 
-/// The queue's ask of `me` (A212, Reynolds' queuing): the nearest need among its living teammates on its floor within `gap_m`, led to its moment. A teammate ahead (within
-/// `cone_deg` of `me`'s way) that walks and is not coming at it is given way to ([`Give::Slow`], inside `stop_m` [`Give::Stop`]); when each has the other ahead (they cross), only
-/// the higher place gives way. A teammate beside it within `stop_m`, walking its way, neither ahead, is waited for by the higher place unless `stepped` (the side step of
-/// `spacing.apart` was taken this tick: the two part sideways).
-pub(super) fn queue(me: &PlaceView, view: &MatchView, gap_m: f32, stop_m: f32, cone_deg: f32, stepped: bool) -> Give {
-    let speed = me.velocity[0].hypot(me.velocity[1]);
-    if speed < QUEUE_MPS {
-        return Give::None;
+/// Hysteresis state for [`queue_step`]: prevents stop/start chatter when releasing `FORWARD | SPRINT` drops speed below
+/// [`QUEUE_MPS`], and caps hold duration so two bots can never deadlock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum QueueHold {
+    #[default]
+    Free,
+    /// Holding forward back since `since` (ms) while a teammate blocks ahead or abreast.
+    Holding { since: u32, abreast: bool },
+    /// Timed out of a hold: ignores stop asks until `until` (ms) so the bot can clear a stalled mate.
+    Cooldown { until: u32 },
+}
+
+/// Parameters for one tick of [`queue_step`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct QueueParams {
+    pub gap_m: f32,
+    pub stop_m: f32,
+    pub cone_deg: f32,
+    pub stepped: bool,
+    /// Keys the drive wants to press this tick before queueing runs.
+    pub intended_keys: u32,
+    /// Current match clock, ms.
+    pub now: u32,
+}
+
+/// Unit horizontal direction implied by `yaw` and pressed `keys`, or `None` when no net move key is down.
+fn intended_dir(yaw: f32, keys: u32) -> Option<[f32; 2]> {
+    let fwd = f32::from(u8::from(keys & key::FORWARD != 0)) - f32::from(u8::from(keys & key::BACK != 0));
+    let left = f32::from(u8::from(keys & key::LEFT != 0)) - f32::from(u8::from(keys & key::RIGHT != 0));
+    if fwd == 0.0 && left == 0.0 {
+        return None;
     }
-    let (ux, uz) = (me.velocity[0] / speed, me.velocity[1] / speed);
-    let cone = cone_deg.to_radians().cos();
+    let [fx, fz] = kin::forward(yaw);
+    let [lx, lz] = kin::forward(yaw + std::f32::consts::FRAC_PI_2);
+    let dx = fx * fwd + lx * left;
+    let dz = fz * fwd + lz * left;
+    let len = dx.hypot(dz);
+    (len > 1e-4).then_some([dx / len, dz / len])
+}
+
+/// The queue's ask of `me` (A212, Reynolds' queuing) with hysteresis ([`QueueHold`]): the nearest need among its living
+/// teammates on its floor within `gap_m`, led to its moment. Gated on intended forward motion (`intended_keys & FORWARD`)
+/// or current speed `>= QUEUE_MPS`, so dropping `FORWARD` does not immediately cancel the hold. Releases when clear past
+/// `stop_m + QUEUE_RELEASE_M` or after [`QUEUE_HOLD_MAX_MS`]. Also yields briefly for a slowed teammate ahead that is
+/// actively trying to move (`mate.keys & MOVE_KEYS != 0`), while giving priority to battery carriers.
+pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, params: QueueParams) -> (QueueHold, Give) {
+    let hold = match hold {
+        QueueHold::Cooldown { until } if (params.now.wrapping_sub(until) as i32) < 0 => {
+            return (hold, Give::None);
+        }
+        QueueHold::Cooldown { .. } => QueueHold::Free,
+        other => other,
+    };
+    let holding_since = match hold {
+        QueueHold::Holding { since, .. } => {
+            let elapsed = params.now.wrapping_sub(since);
+            if elapsed >= QUEUE_HOLD_MAX_MS {
+                log::debug!(
+                    "bot {} queue hold timed out after {elapsed} ms at ({:.2}, {:.2}, {:.2})",
+                    me.place,
+                    me.feet.x,
+                    me.feet.y,
+                    me.feet.z
+                );
+                return (
+                    QueueHold::Cooldown {
+                        until: params.now.wrapping_add(QUEUE_COOLDOWN_MS),
+                    },
+                    Give::None,
+                );
+            }
+            Some(since)
+        }
+        QueueHold::Free | QueueHold::Cooldown { .. } => None,
+    };
+
+    let speed = me.velocity[0].hypot(me.velocity[1]);
+    let wants_forward = params.intended_keys & key::FORWARD != 0;
+    let (ux, uz) = if speed >= QUEUE_MPS {
+        (me.velocity[0] / speed, me.velocity[1] / speed)
+    } else if wants_forward {
+        let [fx, fz] = kin::forward(me.yaw);
+        (fx, fz)
+    } else {
+        return (QueueHold::Free, Give::None);
+    };
+
+    let stop_m = if holding_since.is_some() {
+        params.stop_m + QUEUE_RELEASE_M
+    } else {
+        params.stop_m
+    };
+    let gap_m = params.gap_m.max(stop_m);
+    let cone = params.cone_deg.to_radians().cos();
     let mut give = Give::None;
     for mate in view.team(me.team) {
         if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
             continue;
         }
-        let mate_speed = mate.velocity[0].hypot(mate.velocity[1]);
-        if mate_speed < QUEUE_MPS {
+        // Carriers have priority over non-carrying teammates.
+        if me.carrying.is_some() && mate.carrying.is_none() {
             continue;
         }
+        let mate_speed = mate.velocity[0].hypot(mate.velocity[1]);
+        let mate_fast = mate_speed >= QUEUE_MPS;
+        let (vx, vz) = if mate_fast {
+            (mate.velocity[0] / mate_speed, mate.velocity[1] / mate_speed)
+        } else if mate.keys & MOVE_KEYS != 0 {
+            let Some([dx, dz]) = intended_dir(mate.yaw, mate.keys) else {
+                continue;
+            };
+            (dx, dz)
+        } else {
+            continue;
+        };
         let [mx, mz] = led(mate, me.known_at);
         let (dx, dz) = (mx - me.feet.x, mz - me.feet.z);
         let d = dx.hypot(dz);
         if d >= gap_m {
             continue;
         }
-        let (vx, vz) = (mate.velocity[0] / mate_speed, mate.velocity[1] / mate_speed);
         let mate_ahead = dx * ux + dz * uz > cone * d;
         let me_ahead = -dx * vx - dz * vz > cone * d;
         let along = vx * ux + vz * uz;
-        let ask = if mate_ahead && along >= 0.0 && (!me_ahead || me.place > mate.place) {
-            if d < stop_m { Give::Stop { abreast: false } } else { Give::Slow }
-        } else if !mate_ahead && !me_ahead && !stepped && d < stop_m && along > ALIKE_COS && me.place > mate.place {
+        let yields_tie = (mate.carrying.is_some() && me.carrying.is_none()) || me.place > mate.place;
+        let ask = if mate_ahead && along >= 0.0 && (!me_ahead || yields_tie) {
+            if d < stop_m {
+                Give::Stop { abreast: false }
+            } else if d < params.gap_m {
+                Give::Slow
+            } else {
+                Give::None
+            }
+        } else if mate_fast && !mate_ahead && !me_ahead && !params.stepped && d < stop_m && along > ALIKE_COS && yields_tie {
             Give::Stop { abreast: true }
         } else {
             Give::None
@@ -281,7 +399,14 @@ pub(super) fn queue(me: &PlaceView, view: &MatchView, gap_m: f32, stop_m: f32, c
             give = ask;
         }
     }
-    give
+    let next = match give {
+        Give::Stop { abreast } => QueueHold::Holding {
+            since: holding_since.unwrap_or(params.now),
+            abreast,
+        },
+        Give::Slow | Give::None => QueueHold::Free,
+    };
+    (next, give)
 }
 
 /// What the queue did on a bot's tick, for the bench's counts by reason.
@@ -468,6 +593,233 @@ mod tests {
         let view = view_of(vec![walker.clone(), b.clone()]);
         assert_ne!(key_away(&walker, &view, 1.1).key, 0);
         assert_eq!(key_away(&b, &view, 1.1).key, 0);
+    }
+
+    fn queue(me: &PlaceView, view: &MatchView, gap_m: f32, stop_m: f32, cone_deg: f32, stepped: bool) -> Give {
+        queue_step(
+            QueueHold::Free,
+            me,
+            view,
+            QueueParams {
+                gap_m,
+                stop_m,
+                cone_deg,
+                stepped,
+                intended_keys: 0,
+                now: 0,
+            },
+        )
+        .1
+    }
+
+    /// World-space strafe vector for a body at `yaw` pressing `key` (`key::LEFT` or `key::RIGHT`).
+    fn strafe_world(yaw: f32, strafe_key: u32) -> [f32; 2] {
+        let [lx, lz] = kin::forward(yaw + std::f32::consts::FRAC_PI_2);
+        if strafe_key == key::LEFT { [lx, lz] } else { [-lx, -lz] }
+    }
+
+    #[test]
+    fn head_on_and_parallel_bots_step_to_opposite_world_sides() {
+        // Head-on along z: Bot 0 faces +z (yaw 0), Bot 1 faces -z (yaw PI).
+        // Both must pick key::RIGHT (keep-right), moving to opposite world X sides (+x vs -x).
+        let mut a = at(0, 0, 0.0, 0.0);
+        a.yaw = 0.0;
+        a.velocity = [0.0, 4.0];
+        let mut b = at(1, 0, 0.0, 0.8);
+        b.yaw = std::f32::consts::PI;
+        b.velocity = [0.0, -4.0];
+        let view = view_of(vec![a.clone(), b.clone()]);
+        let away_a = key_away(&a, &view, 1.1);
+        let away_b = key_away(&b, &view, 1.1);
+        assert!(away_a.tie && away_b.tie);
+        assert_eq!(away_a.key, key::RIGHT);
+        assert_eq!(away_b.key, key::RIGHT);
+        let wa = strafe_world(a.yaw, away_a.key);
+        let wb = strafe_world(b.yaw, away_b.key);
+        let world_dot = wa[0] * wb[0] + wa[1] * wb[1];
+        assert!(world_dot < -0.9, "head-on bots must step to opposite world sides: {wa:?} vs {wb:?}");
+
+        // Parallel / same direction: Bot 0 and Bot 1 both face +z (yaw 0).
+        // Place 0 picks LEFT (-x), place 1 picks RIGHT (+x) -> opposite world sides.
+        let mut c = at(0, 0, 0.0, 0.0);
+        c.yaw = 0.0;
+        c.velocity = [0.0, 4.0];
+        let mut d = at(1, 0, 0.0, 0.8);
+        d.yaw = 0.0;
+        d.velocity = [0.0, 4.0];
+        let view = view_of(vec![c.clone(), d.clone()]);
+        let away_c = key_away(&c, &view, 1.1);
+        let away_d = key_away(&d, &view, 1.1);
+        assert!(away_c.tie && away_d.tie);
+        assert_eq!(away_c.key, key::LEFT);
+        assert_eq!(away_d.key, key::RIGHT);
+        let wc = strafe_world(c.yaw, away_c.key);
+        let wd = strafe_world(d.yaw, away_d.key);
+        let world_dot = wc[0] * wd[0] + wc[1] * wd[1];
+        assert!(world_dot < -0.9, "parallel bots must step to opposite world sides: {wc:?} vs {wd:?}");
+    }
+
+    #[test]
+    fn queue_hold_hysteresis_prevents_chatter_and_releases_when_clear() {
+        let params_at = |now: u32, intended_keys: u32| QueueParams {
+            gap_m: 2.0,
+            stop_m: 1.5,
+            cone_deg: 60.0,
+            stepped: false,
+            intended_keys,
+            now,
+        };
+        // Tick 0: moving at 4 m/s behind mate at 1.2 m (< stop_m 1.5 m) -> enters Holding.
+        let me_fast = walking(0, 0.0, 0.0, 4.0);
+        let mate_near = walking(1, 0.0, 1.2, 3.0);
+        let (hold, give) = queue_step(QueueHold::Free, &me_fast, &view_of(vec![me_fast.clone(), mate_near.clone()]), params_at(1_000, key::FORWARD | key::SPRINT));
+        assert_eq!(give, Give::Stop { abreast: false });
+        assert_eq!(hold, QueueHold::Holding { since: 1_000, abreast: false });
+
+        // Tick 4: speed dropped to 0.1 m/s (< QUEUE_MPS), mate at 1.65 m (between stop_m 1.5 m and release 1.85 m).
+        // Intended FORWARD keeps hold active instead of chattering.
+        let me_slow = walking(0, 0.0, 0.0, 0.1);
+        let mate_mid = walking(1, 0.0, 1.65, 3.0);
+        let (hold2, give2) = queue_step(hold, &me_slow, &view_of(vec![me_slow.clone(), mate_mid]), params_at(1_200, key::FORWARD));
+        assert_eq!(give2, Give::Stop { abreast: false });
+        assert_eq!(hold2, QueueHold::Holding { since: 1_000, abreast: false });
+
+        // Mate clears past stop_m + QUEUE_RELEASE_M (1.85 m) at 1.9 m (still < gap_m 2.0 m) -> releases hold to Slow.
+        let mate_clear = walking(1, 0.0, 1.9, 3.0);
+        let (hold3, give3) = queue_step(hold2, &me_slow, &view_of(vec![me_slow.clone(), mate_clear]), params_at(1_300, key::FORWARD));
+        assert_eq!(give3, Give::Slow);
+        assert_eq!(hold3, QueueHold::Free);
+
+        // If me stops intending forward while stationary, hold clears immediately.
+        let (hold4, give4) = queue_step(hold2, &me_slow, &view_of(vec![me_slow.clone(), mate_near]), params_at(1_300, 0));
+        assert_eq!(give4, Give::None);
+        assert_eq!(hold4, QueueHold::Free);
+    }
+
+    #[test]
+    fn queue_hold_times_out_to_prevent_deadlock() {
+        let me_slow = walking(0, 0.0, 0.0, 0.0);
+        let mut mate = at(1, 0, 0.0, 1.0);
+        mate.keys = key::FORWARD;
+        let view = view_of(vec![me_slow.clone(), mate]);
+        let ask = |hold: QueueHold, now: u32| {
+            queue_step(
+                hold,
+                &me_slow,
+                &view,
+                QueueParams {
+                    gap_m: 2.0,
+                    stop_m: 1.5,
+                    cone_deg: 60.0,
+                    stepped: false,
+                    intended_keys: key::FORWARD,
+                    now,
+                },
+            )
+        };
+        let (hold, give) = ask(QueueHold::Free, 1_000);
+        assert_eq!(give, Give::Stop { abreast: false });
+        assert_eq!(hold, QueueHold::Holding { since: 1_000, abreast: false });
+
+        // Just before max hold (1_150 ms elapsed): still holding.
+        let (hold, give) = ask(hold, 2_150);
+        assert_eq!(give, Give::Stop { abreast: false });
+        assert_eq!(hold, QueueHold::Holding { since: 1_000, abreast: false });
+
+        // At max hold (1_200 ms elapsed): times out into Cooldown and releases Give::None.
+        let (hold, give) = ask(hold, 1_000 + QUEUE_HOLD_MAX_MS);
+        assert_eq!(give, Give::None);
+        assert_eq!(hold, QueueHold::Cooldown { until: 1_000 + QUEUE_HOLD_MAX_MS + QUEUE_COOLDOWN_MS });
+
+        // During cooldown: continues pushing through without re-holding.
+        let (hold_mid, give_mid) = ask(hold, 1_000 + QUEUE_HOLD_MAX_MS + 400);
+        assert_eq!(give_mid, Give::None);
+        assert_eq!(hold_mid, hold);
+
+        // Once cooldown expires: can hold again if mate still blocks.
+        let (hold_after, give_after) = ask(hold_mid, 1_000 + QUEUE_HOLD_MAX_MS + QUEUE_COOLDOWN_MS);
+        assert_eq!(give_after, Give::Stop { abreast: false });
+        assert_eq!(hold_after, QueueHold::Holding { since: 1_000 + QUEUE_HOLD_MAX_MS + QUEUE_COOLDOWN_MS, abreast: false });
+    }
+
+    #[test]
+    fn queue_yields_for_slowed_moving_mate_and_gives_carriers_priority() {
+        let me = walking(0, 0.0, 0.0, 3.5);
+        // Mate ahead slowed to 0.2 m/s at a doorway/jump-lineup but pressing FORWARD: yields.
+        let mut slowed_moving = at(1, 0, 0.0, 1.0);
+        slowed_moving.velocity = [0.0, 0.2];
+        slowed_moving.keys = key::FORWARD;
+        let (hold, give) = queue_step(
+            QueueHold::Free,
+            &me,
+            &view_of(vec![me.clone(), slowed_moving.clone()]),
+            QueueParams {
+                gap_m: 2.0,
+                stop_m: 1.5,
+                cone_deg: 60.0,
+                stepped: false,
+                intended_keys: key::FORWARD,
+                now: 500,
+            },
+        );
+        assert_eq!(give, Give::Stop { abreast: false });
+        assert_eq!(hold, QueueHold::Holding { since: 500, abreast: false });
+
+        // Stationary mate with no move keys (holding a post): does not yield.
+        let mut standing = at(1, 0, 0.0, 1.0);
+        standing.velocity = [0.0, 0.2];
+        standing.keys = 0;
+        let (_, give_stand) = queue_step(
+            QueueHold::Free,
+            &me,
+            &view_of(vec![me.clone(), standing]),
+            QueueParams {
+                gap_m: 2.0,
+                stop_m: 1.5,
+                cone_deg: 60.0,
+                stepped: false,
+                intended_keys: key::FORWARD,
+                now: 500,
+            },
+        );
+        assert_eq!(give_stand, Give::None);
+
+        // Battery carrier does not stop behind a non-carrying teammate.
+        let mut carrier = me.clone();
+        carrier.carrying = Some(0);
+        let (_, give_carrier) = queue_step(
+            QueueHold::Free,
+            &carrier,
+            &view_of(vec![carrier.clone(), slowed_moving]),
+            QueueParams {
+                gap_m: 2.0,
+                stop_m: 1.5,
+                cone_deg: 60.0,
+                stepped: false,
+                intended_keys: key::FORWARD,
+                now: 500,
+            },
+        );
+        assert_eq!(give_carrier, Give::None);
+
+        // Non-carrier abreast of a carrier yields even when it has the lower place number.
+        let low_normal = walking(0, 0.0, 0.0, 4.0);
+        let mut high_carrier = walking(1, 0.8, 0.0, 4.0);
+        high_carrier.carrying = Some(0);
+        let (_, give_low) = queue_step(
+            QueueHold::Free,
+            &low_normal,
+            &view_of(vec![low_normal.clone(), high_carrier]),
+            QueueParams {
+                gap_m: 2.0,
+                stop_m: 1.5,
+                cone_deg: 60.0,
+                stepped: false,
+                intended_keys: key::FORWARD,
+                now: 500,
+            },
+        );
+        assert_eq!(give_low, Give::Stop { abreast: true });
     }
 
     /// The queue (A212): the bot behind a teammate walking its way drops its sprint inside 2 m and lets go of forward inside 1.1 m; the one ahead is asked nothing; a teammate

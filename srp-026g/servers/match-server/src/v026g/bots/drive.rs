@@ -836,8 +836,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         return;
     };
     bot.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
-    bot.route = None;
-    bot.unstick = Some((0, 1));
+    bot.end_route(RouteEnd::NoProgress, time);
     #[cfg(test)]
     held_counts::failed();
 }
@@ -3370,15 +3369,31 @@ fn drive_tick_inner(
         bot.bench_queue = apart::QueueUse::Idle;
     }
     if let Some(queue) = tuning.spacing.queue {
-        let give = apart::queue(me, view, queue.gap_m.get(), queue.stop_m.get(), queue.cone_deg.get(), stepped);
+        let (next_hold, give) = apart::queue_step(
+            bot.queue_hold,
+            me,
+            view,
+            apart::QueueParams {
+                gap_m: queue.gap_m.get(),
+                stop_m: queue.stop_m.get(),
+                cone_deg: queue.cone_deg.get(),
+                stepped,
+                intended_keys: decision.keys,
+                now: time,
+            },
+        );
         if give != apart::Give::None {
             let used = if bot.motor.lining_up() || bot.motor.jumped().is_some() {
+                bot.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedJump
             } else if intent.hold != 0 || over.strafe != 0 || over.fire || using {
+                bot.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedHeld
             } else if matches!(intent.pace, Pace::Escape(_)) {
+                bot.queue_hold = apart::QueueHold::Free;
                 apart::QueueUse::RefusedEscape
             } else {
+                bot.queue_hold = next_hold;
                 let sprinting = decision.keys & key::SPRINT != 0;
                 match give {
                     apart::Give::Slow => {
@@ -3398,6 +3413,8 @@ fn drive_tick_inner(
             }
             #[cfg(not(test))]
             let _ = used;
+        } else {
+            bot.queue_hold = next_hold;
         }
     }
     // [lip guard] On a lip's floors the keys of this tick are played forward to a stop: a key that carries the
@@ -4636,33 +4653,74 @@ pub(super) fn lip_guard_with(
     guard
 }
 
-/// The unstick replay's tick, if one is under way: its keys for a few ticks, the jump on the first. [#2081] Its move keys pass the
-/// own-trap guard (a jump press left to the route, as everywhere): a replay holds them 0.5-1.3 s.
+/// Horizontal distance from the unstick start position past which [`unstick_replay`] exits early, m.
+const UNSTICK_CLEAR_M: f32 = 0.6;
+
+/// The unstick replay's tick, if one is under way: its keys for a few ticks, the jump on the first. Exits early once
+/// the body moves more than [`UNSTICK_CLEAR_M`] from where unstick started. For [`super::UnstickKind::Floor`] replays,
+/// runs `guard_keys` so unstick cannot walk off a ledge (cancelling the replay if the lip guard brakes or swaps keys).
+/// [#2081] Its move keys pass the own-trap guard (a jump press left to the route, as everywhere).
 fn unstick_replay(bot: &mut Bot, me: &PlaceView, tactics: &Tactics, tuning: &Tuning, time: u32) -> Option<Decision> {
-    let (keys, ticks) = bot.unstick?;
-    bot.unstick = (ticks > 1).then_some((keys & !key::JUMP, ticks - 1));
+    let unstick = bot.unstick?;
+    if unstick.keys == 0 {
+        bot.unstick = None;
+        return None;
+    }
+    let moved = me.feet.distance_xz(unstick.start);
+    if moved > UNSTICK_CLEAR_M {
+        log::debug!(
+            "bot {} unstick_replay exited early after moving {:.2} m ({} ticks left)",
+            bot.place,
+            moved,
+            unstick.ticks
+        );
+        bot.unstick = None;
+        return None;
+    }
+    bot.unstick = (unstick.ticks > 1).then_some(super::Unstick {
+        keys: unstick.keys & !key::JUMP,
+        ticks: unstick.ticks - 1,
+        start: unstick.start,
+        kind: unstick.kind,
+    });
     // [S5] Along a thin top (last tick's mode) only the escape keys that step along its line, by their way in the world (the
     // keys are the view's); on or onto one with no line to judge by, no move key at all: a step off the line is off the top.
     const MOVES: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
     let kept = match bot.motor.precise {
-        super::precise::Precise::Steer { line, .. } => line.keys_along(keys, me.yaw),
-        super::precise::Precise::Guard => keys & !MOVES,
-        super::precise::Precise::Off => keys,
+        super::precise::Precise::Steer { line, .. } => line.keys_along(unstick.keys, me.yaw),
+        super::precise::Precise::Guard => unstick.keys & !MOVES,
+        super::precise::Precise::Off => unstick.keys,
     };
-    if kept != keys {
+    if kept != unstick.keys {
         super::precise::counts::add(super::precise::counts::Slot::Escape);
     }
     let keys = kept;
     bot.motor.turn_time = None;
     bot.motor.track = None;
-    let decision = bot.motor.rest();
-    let by = (keys & key::JUMP != 0 && !bot.motor.carrying).then_some("unstick");
+    let mut decision = Decision { keys, ..bot.motor.rest() };
+    if unstick.kind == super::UnstickKind::Floor && decision.keys & key::JUMP == 0 {
+        let before = decision.keys;
+        guard_keys(bot, &mut decision, me, tactics, tuning, time);
+        if decision.keys != before {
+            log::debug!(
+                "bot {} unstick_replay cancelled by lip_guard ({:#x} -> {:#x}) at ({:.2}, {:.2}, {:.2})",
+                bot.place,
+                before,
+                decision.keys,
+                me.feet.x,
+                me.feet.y,
+                me.feet.z
+            );
+            bot.unstick = None;
+        }
+    }
+    let by = (decision.keys & key::JUMP != 0 && !bot.motor.carrying).then_some("unstick");
     bot.reflex.skipped_tick(time);
-    let keys = if keys & key::JUMP != 0 {
-        keys
+    let keys = if decision.keys & key::JUMP != 0 {
+        decision.keys
     } else {
-        let lip_ok = lip_ok_of(bot, me, tactics, tuning, 0.0);
-        traps::guard_own_traps(bot, keys, 0.0, me, tuning, &tactics.world.grid, lip_ok, time).unwrap_or(keys)
+        let lip_ok = lip_ok_of(bot, me, tactics, tuning, decision.turn.0);
+        traps::guard_own_traps(bot, decision.keys, decision.turn.0, me, tuning, &tactics.world.grid, lip_ok, time).unwrap_or(decision.keys)
     };
     let keys = jumping(bot, keys, by, me.feet, time);
     Some(Decision { keys, ..decision })
@@ -6063,18 +6121,77 @@ mod tests {
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         let trap = Vec3::new(52.8, 2.0, 33.0);
         bot.features.traps.field = Arc::new(crate::v026g::bots::trap_know::TrapField::round(vec![trap], &world.grid));
-        bot.unstick = Some((key::FORWARD, 10));
+        assert!(bot.arm_unstick(key::FORWARD, 10, me.feet, super::UnstickKind::Floor));
         let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_000).expect("a replay tick");
         assert_eq!(d.keys & key::FORWARD, 0, "the walk onto the trap is let go: {:#x}", d.keys);
         // Away from the trap the replay's keys stand.
-        bot.unstick = Some((key::BACK, 10));
+        assert!(bot.arm_unstick(key::BACK, 10, me.feet, super::UnstickKind::Floor));
         let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_050).expect("a replay tick");
         assert_ne!(d.keys & key::BACK, 0, "{:#x}", d.keys);
         // No trap: the replay as it was.
         bot.features.traps.field = Arc::default();
-        bot.unstick = Some((key::FORWARD, 10));
+        assert!(bot.arm_unstick(key::FORWARD, 10, me.feet, super::UnstickKind::Floor));
         let d = unstick_replay(&mut bot, &me, &tactics, &tuning, 1_100).expect("a replay tick");
         assert_ne!(d.keys & key::FORWARD, 0, "{:#x}", d.keys);
+    }
+
+    #[test]
+    fn unstick_never_arms_zero_keys_exits_early_on_progress_and_respects_lip_guard() {
+        let world = slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let toward = -std::f32::consts::FRAC_PI_2; // facing +x, rim at x = 56
+        let start_me = PlaceView { velocity: [0.0, 0.0], keys: 0, ..on_the_slab(52.0, toward, 0.0) };
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+
+        // Zero keys never arm unstick (and clear any stale replay).
+        assert!(!bot.arm_unstick(0, 15, start_me.feet, super::UnstickKind::Floor));
+        assert!(bot.unstick.is_none());
+        assert!(unstick_replay(&mut bot, &start_me, &tactics, &tuning, 1_000).is_none());
+
+        // Exits early once moved > UNSTICK_CLEAR_M (0.6 m) from start.
+        assert!(bot.arm_unstick(key::FORWARD, 15, start_me.feet, super::UnstickKind::Floor));
+        let moved_me = PlaceView { feet: Vec3::new(52.7, start_me.feet.y, start_me.feet.z), ..start_me.clone() };
+        assert!(unstick_replay(&mut bot, &moved_me, &tactics, &tuning, 1_050).is_none());
+        assert!(bot.unstick.is_none(), "early exit must clear unstick");
+
+        // Near the rim (x = 55.4 facing +x): Floor unstick walking off the rim is caught by lip_guard and cancelled.
+        let rim_me = on_the_slab(55.4, toward, 3.5);
+        assert!(bot.arm_unstick(key::FORWARD, 15, rim_me.feet, super::UnstickKind::Floor));
+        let d = unstick_replay(&mut bot, &rim_me, &tactics, &tuning, 1_100).expect("guarded tick");
+        assert_ne!(d.keys, key::FORWARD, "lip_guard must brake or swap off-rim unstick");
+        assert!(bot.unstick.is_none(), "lip_guard intervention must cancel remaining unstick ticks");
+
+        // Intentional LedgeDrop unstick skips lip_guard so trapped-ledge drops still execute.
+        assert!(bot.arm_unstick(key::FORWARD, 15, rim_me.feet, super::UnstickKind::LedgeDrop));
+        let d = unstick_replay(&mut bot, &rim_me, &tactics, &tuning, 1_150).expect("ledge-drop tick");
+        assert_eq!(d.keys, key::FORWARD);
+        assert!(bot.unstick.is_some());
+    }
+
+    #[test]
+    fn bot_new_life_resets_nav_and_lip_state() {
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let feet = Vec3::new(10.0, 0.0, 10.0);
+        bot.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
+        bot.lip_hold.swapped(key::LEFT, 1_000);
+        bot.jump_air = JumpAir::Carried { at: 1_000 };
+        bot.no_way = Some((feet, 5_000));
+        bot.no_way_to.push((feet, 5_000));
+        bot.queue_hold = apart::QueueHold::Holding { since: 1_000, abreast: false };
+        bot.lane = apart::Lane::Over { side: apart::Side::Left, until: 5_000 };
+        assert!(bot.arm_unstick(key::BACK, 10, feet, super::UnstickKind::Floor));
+
+        bot.new_life(0.5, None, Vec3::new(0.0, 0.0, 0.0));
+        assert_eq!(bot.lip_watch, LipWatch::default());
+        assert_eq!(bot.jump_air, JumpAir::default());
+        assert!(matches!(bot.held, Held::Free));
+        assert!(bot.no_way.is_none());
+        assert!(bot.no_way_to.is_empty());
+        assert_eq!(bot.queue_hold, apart::QueueHold::Free);
+        assert_eq!(bot.lane, apart::Lane::Centre);
+        assert!(bot.unstick.is_none());
     }
 
     /// [fix-lip] The guard leaves a carried route jump (the carry's keys are the client's, `JumpCarry::hold`); the same walk at the
