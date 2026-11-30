@@ -1,0 +1,65 @@
+{
+ "_about": "Both SR-3Ms always use the suppressed 9x39 shot. The 9A-91 and Vector keep their original suppressed shots with the factory muzzle. When another muzzle is fitted, the item cook selects their plain mixes. Their 0.69d0 plain shots use the SR-3M and MP7 main samples.",
+ "set_string": [
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m.options",
+   "path": "states/fire/sounds/first_view[0][1]",
+   "from": "weapons/sr3m",
+   "to": "weapons/val"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m.options",
+   "path": "states/fire/sounds/third_view[0][1]",
+   "from": "weapons/sr2m_m",
+   "to": "weapons/val_m"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m.options",
+   "path": "particles/shoot",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/9x39"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "states/fire/sounds/first_view[0][1]",
+   "from": "weapons/sr3m",
+   "to": "weapons/val"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "states/fire/sounds/third_view[0][1]",
+   "from": "weapons/sr2m_m",
+   "to": "weapons/val_m"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "particles/shoot",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/9x39"
+  }
+ ],
+ "add_value": [
+  {
+   "files": [
+    "gameplay/items/weapons/wpn_a9_91.options"
+   ],
+   "table": "data",
+   "key": "srp_muzzle_shot",
+   "value": {
+    "first_view": "weapons/sr3m",
+    "third_view": "weapons/sr2m_m"
+   }
+  },
+  {
+   "files": [
+    "gameplay/items/weapons/wpn_kriss_vector.options"
+   ],
+   "table": "data",
+   "key": "srp_muzzle_shot",
+   "value": {
+    "first_view": "weapons/mp7",
+    "third_view": "weapons/mp7_m"
+   }
+  }
+ ]
+}

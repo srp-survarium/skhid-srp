@@ -21,8 +21,8 @@ for their bare bodies). For each 0.69d0 item:
   whole body as 0.69d0 shows the gun; separable: every other attachment (default optics, the
   premium items' bundled optics, lasers, brakes and grips): the scopes' and the kit's;
 - fixed: the suppressor the live gun has built in, where 0.69d0 links it only in another shape
-  (BUILT_IN), with its slot: the gun's own part in both bodies, never an item, and no muzzle device
-  takes its place; a default in that slot (the MP7's brake) leaves the body. port-modules finds the
+  (BUILT_IN), with its slot. FACTORY_MUZZLES names the two whose silencer a fitted device
+  displaces. The others keep it in both bodies; a default in that slot (the MP7's brake) leaves the body. port-modules finds the
   others by laying each linked suppressor on the live mesh (the VSK-94's);
 - model_path: weapons/remodel_069/<item>/<item>, new to the players' files; the bare body (without
   the own parts a fit can displace) is made beside it at model_path + '_bare'.
@@ -45,8 +45,9 @@ AIM_069 = {'uzi', 'uzi_premium', 'uzi_premium_2'}
 # links it only in another shape, so it lies off the live mesh (the 9A-91's VSK can 4.6 mm, the
 # KRISS's Defiance 16 mm), or gives the item of that name none (0.69d0's "MP7 silencer" is a
 # camouflaged MP7 with a brake; the MP7's B&T can takes the brake's thread). Lost with revision 69.
-BUILT_IN = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor',
-            'mp7_silencer': 'bandt_mp7_lock_suppressor'}
+FACTORY_MUZZLES = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor'}
+BUILT_IN = {**FACTORY_MUZZLES, 'mp7_silencer': 'bandt_mp7_lock_suppressor',
+            'sr3m': 'sr3m_suppressor', 'sr3m_premium': 'sr3m_suppressor'}
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'sight-alignment'))
 import model as cfgs  # noqa: E402
@@ -110,6 +111,8 @@ def main():
         guns[w] = {'rig': {'live': f'models/{live_model}.skinned_model'},
                    'separable': [m for m in modules if attachment(m) and m not in bake],
                    'bake': bake, 'model_path': model_path}
+        if w in FACTORY_MUZZLES:
+            guns[w]['replaceable_suppressor'] = FACTORY_MUZZLES[w]
         if fixed:
             guns[w]['fixed'] = fixed
         if w in BONE_MAP:

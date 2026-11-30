@@ -3,6 +3,16 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — factory muzzle shot sounds
+
+Implemented in patch 161's attachment hooks. The item cook selects the first-person and observer
+shot on its private, relocated loadout config before publication. `tools/check attachments`
+exercised the native hook in Unicorn for the factory muzzle, an optic, a replacement device,
+removal, an ordinary weapon and an incomplete sound pair. A second Unicorn run loaded the
+edited weapon configs into the local test client. Both views selected the original mixes on
+the stock 9A-91 and Vector, the SR-3M/SR-2M and MP7 mixes with a replacement muzzle, and
+the Val mixes on both SR-3Ms. In-game listening and release are pending.
+
 ## 2026-11-30 — snapshot animation validation
 
 The shared `world-frame` reader now skips fixed-width animation fields together

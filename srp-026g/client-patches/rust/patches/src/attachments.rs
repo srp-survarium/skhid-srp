@@ -277,6 +277,12 @@ pub fn on_release(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Select the shot for a fitted muzzle before the game publishes this loadout's config.
+pub fn on_cooked_shot(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    attachments::select_factory_muzzle_shot(ctx);
+    Flow::Continue
+}
+
 #[cfg(test)]
 mod tests {
     use weapon_modules::{Affine, BoneIndex, locator_frame};

@@ -1144,6 +1144,32 @@ fn the_shipped_table() {
     assert!(std::fs::read_to_string(&kept).unwrap() == irons, "scripts/weapon-modules/iron_sights.tsv is not the shipped table's");
 }
 
+/// The factory muzzle stays on with any single optic or grip. Every replacement
+/// muzzle displaces it, and an empty kit goes back to the complete weapon model.
+#[test]
+fn the_shipped_table_factory_muzzles() {
+    let Some(path) = std::env::var_os("SRP_WEAPON_MODULES_TABLE") else { return };
+    let bytes = std::fs::read(path).unwrap();
+    let table = Table::parse(&bytes).unwrap();
+    for (id, model) in [(303, "vsk_94_suppressor"), (2223, "defiance_hps4gsk_m16x1l_suppressor")] {
+        let gun = table.gun(DictId::new(id).unwrap()).unwrap();
+        assert!(matches!(resolve(gun, Wanted::default()), Ok(Loadout::Whole)));
+        assert!(gun.fits().any(|m| m.role() == Role::Fitted(Kind::Muzzle)));
+        for m in gun.fits() {
+            let mut wanted = Wanted::default();
+            match m.role() {
+                Role::Fitted(Kind::Grip) => wanted.grip = Some(m.dict()),
+                Role::Fitted(Kind::Scope) => wanted.scope = Some(m.dict()),
+                Role::Fitted(Kind::Muzzle) => wanted.muzzle = Some(m.dict()),
+                _ => continue,
+            }
+            let Loadout::Bare(bare) = resolve(gun, wanted).unwrap() else { panic!("fit did not resolve") };
+            let cans = bare.parts().filter(|p| p.model().to_bytes().ends_with(model.as_bytes())).count();
+            assert_eq!(cans, usize::from(wanted.muzzle.is_none()), "weapon {id}, device {}", m.dict().get());
+        }
+    }
+}
+
 /// The blend of two eyes on one bone: whole at 0 and 1, half way turned
 /// half the angle about the axis between, the place half way; different
 /// bones or a scaled offset: none.

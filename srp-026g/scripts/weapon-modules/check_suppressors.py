@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the fixed suppressors in the weapon pack's attachment plans and rendered models."""
+"""Check integrated and replaceable factory silencers in the attachment plans and models."""
 import json
 from pathlib import Path
 import sys
@@ -12,29 +12,34 @@ from content_edit import items_of
 
 # Live item -> donor mesh name. The Legend shares the suppressed MP7A1 body.
 SUPPRESSORS = {
-    'a9_91': 'vsk_94_suppressor',
-    'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor',
+    'sr3m': 'sr3m_suppressor',
+    'sr3m_premium': 'sr3m_suppressor',
     'mp7_silencer': 'hk_mp7_suppressor',
     'wpn_mp7_silencer_special': 'hk_mp7_suppressor',
     'vsk_94': 'vsk_94_suppressor',
     'vsk_94_premium': 'vsk_94_camo_suppressor',
 }
 
+FACTORY = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor'}
+
 
 def check(record_path):
     record = json.loads(record_path.read_text())
     pack = record_path.parent / record_path.name.removesuffix('.modules-069d.json')
-    for item, mesh in SUPPRESSORS.items():
+    for item, mesh in (SUPPRESSORS | FACTORY).items():
         _, donor = record['items'][item]
         gun = record['guns'][donor]
-        if any(fit['kind'] == 'muzzle' for fit in gun['plan']['fits']):
-            raise ValueError(f'{item} accepts a device over its built-in suppressor')
-        for model in (gun['model'], gun['bare']):
+        replaceable = item in FACTORY
+        if any(fit['kind'] == 'muzzle' for fit in gun['plan']['fits']) != replaceable:
+            raise ValueError(f'{item}: unexpected muzzle compatibility')
+        for body in ('model', 'bare'):
+            model = gun[body]
             settings = pack / 'files/models' / (model + '.skinned_model') / 'settings'
             surfaces = items_of(settings.read_bytes(), 'lod_hierrarchy/LOD0/surfaces')
-            if not any(surface.startswith(mesh + '_') for surface in surfaces):
-                raise ValueError(f'{item}: {model} does not draw {mesh}')
-    print(f'{len(SUPPRESSORS)} items keep their suppressor with and without other attachments')
+            expected = body == 'model' or not replaceable
+            if any(surface.startswith(mesh + '_') for surface in surfaces) != expected:
+                raise ValueError(f'{item}: {model} should draw {mesh}: {expected}')
+    print(f'{len(SUPPRESSORS)} integrated and {len(FACTORY)} replaceable factory silencers verified')
 
 
 if __name__ == '__main__':
