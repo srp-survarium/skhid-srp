@@ -10,7 +10,7 @@ The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once 
   boots; premium copies too). Weapons keep their presets.
 - Each built-in bonus of a kind that rolls (a row of it has a drop weight and changes more than
   wear) is raised to that kind's second-strongest strength (the rows by drop weight, commonest
-  first): e.g. movement +2.4 % (+4 % until 2026-11-29, when the rolls went to +0.6..+3 % and everyone +6 %), energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
+  first): e.g. movement +2 % (rank four of +1/+1/+2/+2/+3 %), energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
   It only raises: a stronger one keeps its value (Pilgrim's regeneration +15 %, Nomad's movement
   +5 % and aiming -10 %).
 - Why: a built-in +1 % lost to any roll's +5 %, and a kind the piece comes with cannot roll, so

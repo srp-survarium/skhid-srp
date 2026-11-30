@@ -9,3 +9,4 @@ LobbyMenu_ModifierIcons	38	24	cells/crouch_speed.png	# trousers: crouch-walk spe
 LobbyMenu_ModifierIcons	38	25	cells/backpedal_speed.png	# trousers: backpedal speed (182)
 LobbyMenu_ModifierIcons	38	26	cells/blast.png	# body armour: explosion damage (183)
 LobbyMenu_ModifierIcons	38	27	cells/quiet_steps.png	# boots: quiet steps (184, quiet-steps-1.json)
+LobbyMenu_ModifierIcons	38	28	cells/artefact_wear.png	# Artifact-master: wear per activation (178)
