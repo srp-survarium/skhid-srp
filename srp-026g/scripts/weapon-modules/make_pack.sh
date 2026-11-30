@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # usage: make_pack.sh <resource-porter checkout> <survey vostok-port> <0.69d0 .split> <work folder> <version>
-#            [--previous-pack <weapon-modules pack>] [<0.69d0 item>...]
+#            [--maps-from <weapon-modules pack>] [<0.69d0 item>...]
 #
 # The content pack weapon-modules@<version> into $SKHID_PACKS_DIR (docs/notes/attachments.md,
 # docs/notes/remodel-069.md): every gun of ../remodel-069/remodel-069d.json on 0.69d0's model in two
@@ -24,8 +24,8 @@
 #      table is left in <work folder>/masks/camo.tsv to commit, and the build fails at its end;
 #   4. vostok-port pack from-bundle against the same files; the build's record
 #      (bundle/modules-069d.json) is kept in the pack's folder.
-# --previous-pack keeps existing gloss and Fresnel maps for a geometry change, and retains
-# retired remodel surfaces as sources for weapon-decal-uv. The models' settings list what draws.
+# --maps-from keeps the source pack’s existing gloss and Fresnel maps for a geometry change.
+# Newly introduced maps still come from the donor.
 # With 0.69d0 items named: those guns alone (a quick pack for a local test; its id says so; a mask
 # of it paints the parts its own guns draw of a texture, not those of a gun left out).
 # $SKHID_RENDERS: a folder for the pictures of the check (review.py makes the pages of them).
@@ -39,8 +39,8 @@ root=$(cd "$here/../../.." && pwd)
 porter=$(cd "$1" && pwd) survey=$2 split=$3 work=$4 version=$5
 shift 5
 : "${SKHID_STOCK_DB:?the stock resources.db}" "${SKHID_PACKS_DIR:?the packs folder}"
-previous=()
-if [[ ${1-} == --previous-pack ]]; then previous=("$2"); shift 2; fi
+maps=()
+if [[ ${1-} == --maps-from ]]; then maps=("$2"); shift 2; fi
 id=weapon-modules only=()
 for item in "$@"; do only+=(--only "$item"); id=weapon-modules-quick; done
 pack=$SKHID_PACKS_DIR/$id-$version
@@ -93,7 +93,7 @@ options=textures/character/human/black_market_01/black_market_01_torso_aoac.opti
 python3 -I "$here/../weapon-camo/weapon_camo.py" "$masks/camo.tsv" "$masks/game" "$masks/game" "$masks/out" \
     --bare-masks >"$masks/camo.log"
 rm -r "$masks/game"
-python3 -I "$here/masks.py" "$masks/out" "$work/bundle" "${previous[@]}"
+python3 -I "$here/masks.py" "$masks/out" "$work/bundle" "${maps[@]}"
 "$port" pack from-bundle --base-db "$SKHID_STOCK_DB" "${bases[@]}" --bundle "$work/bundle" \
     --output "$pack" --id "$id" --version "$version" >/dev/null
 cp "$work/bundle/modules-069d.json" "$pack/modules-069d.json"
