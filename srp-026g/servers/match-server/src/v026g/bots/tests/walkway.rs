@@ -230,7 +230,7 @@ pub(crate) fn a_bot_keeps_walking_its_route_while_its_next_search_goes_on() {
     let mut walked = (None, 0.0f32);
     walk_to_goals(
         150,
-        12_000,
+        11_000,
         |clock| if clock < changed { first } else { moved },
         |clock, bot, body, _| {
             had |= bot.route.is_some();

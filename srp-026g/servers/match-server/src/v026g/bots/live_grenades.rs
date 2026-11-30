@@ -23,12 +23,13 @@
 //! (`grenade_avoid`), so a match plays out as before.
 
 use mapdata::Vec3;
+use survarium::quick_order::{KEYS as QUICK_KEYS, Order};
 use survarium::v026g::loadouts::BotRole;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::weapons::is_grenade_item;
 
 use super::arc::Grenade;
-use super::pockets::{ProfilePockets, WorldStack, quick_use_order};
+use super::pockets::{ProfilePockets, WorldStack, quick_key_pockets, quick_use_order};
 use super::stock::PRESS_LAG_MS;
 use super::view::Place;
 use crate::v026g::drive::key;
@@ -208,24 +209,34 @@ pub enum Store {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pockets {
     slots: [Option<Pocket>; 6],
+    /// Which pocket index (`0..6`) each quick-use key (`key::QUICK[0..6]`) activates under the kit's
+    /// custom [`Order`] (`#2886`), accounting for any worn oxygen tank (`#2884`) and artefact containers.
+    quick_pockets: [Option<usize>; QUICK_KEYS],
 }
 
 impl Pockets {
     /// From the profile's pocket slots 13..=18 in order: `(item, units)`, an empty or spent slot `None`; with storage
     /// for every life ([`Self::with_storage`] gives the profile's own).
     pub fn new(slots: [Option<(Pocketed, u16)>; 6]) -> Self {
-        Self {
-            slots: slots.map(|slot| {
-                slot.filter(|&(_, units)| units > 0).map(|(item, units)| Pocket {
-                    item,
-                    full: units,
-                    left: units,
-                    store: Store::Unread,
-                    grenade: *Grenade::bots(),
-                    counted: None,
-                })
-            }),
-        }
+        let slots = slots.map(|slot| {
+            slot.filter(|&(_, units)| units > 0).map(|(item, units)| Pocket {
+                item,
+                full: units,
+                left: units,
+                store: Store::Unread,
+                grenade: *Grenade::bots(),
+                counted: None,
+            })
+        });
+        let quick_pockets = quick_key_pockets(Order::DEFAULT, slots.map(|s| s.is_some()), false, 0);
+        Self { slots, quick_pockets }
+    }
+
+    /// The same pockets with the kit's custom quick-key order (`#2886`), worn oxygen tank (`#2884`), and
+    /// artefact container count.
+    pub fn with_quick_order(mut self, order: Order, has_oxygen_tank: bool, artefact_containers: usize) -> Self {
+        self.quick_pockets = quick_key_pockets(order, self.slots.map(|s| s.is_some()), has_oxygen_tank, artefact_containers);
+        self
     }
 
     /// The same pockets with the item's storage the profile gives (by slot, the whole stack before the first spawn):
@@ -304,7 +315,7 @@ impl Pockets {
                 .position(|slot| with_units(slot) && slot.is_some_and(|pocket| pocket.item.is_grenade()));
         }
         let n = key::QUICK.iter().position(|&bit| pressed & bit != 0)?;
-        let i = quick_use_order(|i| self.slots[i].is_some()).nth(n)?;
+        let i = self.quick_pockets[n]?;
         self.slots[i]
             .is_some_and(|pocket| pocket.left > 0 && pocket.item.is_grenade())
             .then_some(i)
@@ -318,7 +329,7 @@ impl Pockets {
             return false;
         };
         let by_units = quick_use_order(|i| self.slots[i].is_some_and(|pocket| pocket.left > 0)).nth(n);
-        let by_present = quick_use_order(|i| self.slots[i].is_some()).nth(n);
+        let by_present = self.quick_pockets[n];
         by_units != by_present
     }
 
@@ -386,6 +397,9 @@ pub struct KitPockets {
     /// Each kit's technical skills (client patch 180, modifier 47 `technical_skills::MODIFIER` of the profile's kit),
     /// in the same order; a kit past the list has none.
     skills: Vec<technical_skills::Skills>,
+    /// Each kit's glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`, mods `1420..1424`),
+    /// in the same order; a kit past the list has `0.0`.
+    throw_time: Vec<f32>,
     in_use: KitIndex,
 }
 
@@ -396,6 +410,7 @@ impl KitPockets {
         (!kits.is_empty()).then_some(Self {
             kits,
             skills: Vec::new(),
+            throw_time: Vec::new(),
             in_use: KitIndex(0),
         })
     }
@@ -403,6 +418,16 @@ impl KitPockets {
     /// The same pockets, the kits' technical skills `skills` (in the kits' order).
     pub fn with_skills(self, skills: Vec<technical_skills::Skills>) -> Self {
         Self { skills, ..self }
+    }
+
+    /// The same pockets, the kits' glove grenade throw-time modifiers (`#2999`, in the kits' order).
+    pub fn with_throw_time(self, throw_time: Vec<f32>) -> Self {
+        Self { throw_time, ..self }
+    }
+
+    /// The glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`) of the kit in use.
+    pub fn throw_time_modifier(&self) -> f32 {
+        self.throw_time.get(self.in_use.0).copied().unwrap_or(0.0)
     }
 
     /// The technical skills of the kit in use (none for a kit the list does not reach, a bot's: the bots take no
@@ -471,7 +496,8 @@ impl KitPockets {
         let kits = ProfilePockets::of_profile(profile, all_kits)?
             .kits()
             .iter()
-            .map(|kit| {
+            .enumerate()
+            .map(|(kit_idx, kit)| {
                 let slots = kit.map(|pocket| {
                     let pocket = pocket?;
                     let held = match (Grenade::named(pocket.name), is_grenade_item(pocket.name)) {
@@ -483,7 +509,35 @@ impl KitPockets {
                 });
                 let grenades = kit.map(|pocket| Grenade::named(pocket?.name).copied());
                 let stored = kit.map(|pocket| pocket?.stored.filter(|_| all_kits));
-                Pockets::new(slots).with_grenades(grenades).with_storage(stored)
+                let match_kit = &profile.kits[kit_idx];
+                let has_oxygen_tank = match_kit
+                    .slots
+                    .get(3)
+                    .copied()
+                    .flatten()
+                    .and_then(|(index, _)| profile.items.get(usize::from(index)))
+                    .is_some_and(|item| survarium::v026g::loadouts::is_oxygen_tank(item.dict_id));
+                let worn_containers: f32 = match_kit
+                    .slots
+                    .iter()
+                    .flatten()
+                    .filter_map(|&(index, _)| profile.items.get(usize::from(index)))
+                    .map(|item| {
+                        survarium::v026g::bot_skills::item_added(
+                            item.dict_id,
+                            &item.modifications,
+                            "artefact_slots_modifier",
+                        )
+                    })
+                    .sum();
+                let containers = (match_kit.modifiers[survarium::v026g::skills::slot_modifier::ARTEFACT_SLOTS]
+                    + worn_containers)
+                    .max(0.0)
+                    .round() as usize;
+                Pockets::new(slots)
+                    .with_grenades(grenades)
+                    .with_storage(stored)
+                    .with_quick_order(match_kit.quick_order, has_oxygen_tank, containers)
             })
             .collect::<Vec<_>>();
         // The kits' technical skills, as every game reads them (an unreadable value is none, as `Skills::parse` says).
@@ -493,7 +547,27 @@ impl KitPockets {
             .take(kits.len())
             .map(|kit| technical_skills::Skills::parse(kit.modifiers[technical_skills::MODIFIER]).unwrap_or_default())
             .collect();
-        Self::new(kits).map(|pockets| pockets.with_skills(skills))
+        // Glove grenade throw-time modifier (`srp_grenade_throw_time_modifier`, `#2999`, mods `1420..1424`).
+        let throw_time = profile
+            .kits
+            .iter()
+            .take(kits.len())
+            .map(|kit| {
+                kit.slots
+                    .iter()
+                    .flatten()
+                    .filter_map(|&(index, _)| profile.items.get(usize::from(index)))
+                    .map(|item| {
+                        survarium::v026g::bot_skills::item_added(
+                            item.dict_id,
+                            &item.modifications,
+                            "srp_grenade_throw_time_modifier",
+                        )
+                    })
+                    .sum()
+            })
+            .collect();
+        Self::new(kits).map(|pockets| pockets.with_skills(skills).with_throw_time(throw_time))
     }
 }
 
@@ -503,6 +577,7 @@ impl From<Pockets> for KitPockets {
         Self {
             kits: vec![pockets],
             skills: Vec::new(),
+            throw_time: Vec::new(),
             in_use: KitIndex(0),
         }
     }
@@ -564,6 +639,11 @@ impl Throws {
     /// [smoke] The quick-use key that throws a smoke from the kit in use now, where the pockets are known.
     pub fn smoke_key(&self) -> Option<u32> {
         self.pockets().and_then(KitPockets::smoke_key)
+    }
+
+    /// The glove grenade throw-time modifier (`#2999`) of the kit in use, or `0.0` when unread.
+    pub fn throw_time_modifier(&self) -> f32 {
+        self.pockets().map_or(0.0, KitPockets::throw_time_modifier)
     }
 
     /// What a place's throw keys throw, decided from its profile with [`KitPockets::of_profile`]: the one reader of the live
@@ -1668,5 +1748,45 @@ mod tests {
         // Alive, no switch.
         tracker.profile_input(1, 60_000, INPUT, Some(&*world));
         assert_eq!(tracker.smoke_counts().switch, [0, 1]);
+    }
+
+    #[test]
+    fn custom_quick_keys_and_oxygen_tank_route_grenade_throws_to_bound_keys() {
+        use survarium::quick_order::{Index, Order, Place};
+        let p = |n: u8| Some(Place::Pocket(Index::parse(n).unwrap()));
+        let c = |n: u8| Some(Place::Container(Index::parse(n).unwrap()));
+        // Pocket 0 = medkit (Other), Pocket 1 = frag, Pocket 2 = smoke; tank on key 0, container on key 1, frag on key 5.
+        let order = Order::new([Some(Place::Tank), c(0), None, None, None, p(1)]).unwrap();
+        let mut pockets = Pockets::new([
+            Some((Pocketed::Other, 2)),
+            Some((Pocketed::Frag, 1)),
+            Some((Pocketed::Smoke, 1)),
+            None,
+            None,
+            None,
+        ])
+        .with_quick_order(order, true, 1);
+        // Key 0 is the oxygen tank, key 1 is container 0, key 2 is medkit (pocket 0), key 3 is smoke (pocket 2), key 5 is frag (pocket 1).
+        assert_eq!(pockets.throw(key::QUICK[0]), None);
+        assert_eq!(pockets.throw(key::QUICK[1]), None);
+        assert_eq!(pockets.throw(key::QUICK[2]), None);
+        assert_eq!(pockets.smoke_key(), Some(key::QUICK[3]));
+        assert_eq!(pockets.throw(key::QUICK[5]), Some(Pocketed::Frag));
+        assert_eq!(pockets.throw(key::QUICK[3]), Some(Pocketed::Smoke));
+    }
+
+    #[test]
+    fn glove_throw_time_modifier_launches_frag_earlier() {
+        let world = floor_world();
+        let pockets = Pockets::new([Some((Pocketed::Frag, 1)), None, None, None, None, None]);
+        let kits = KitPockets::new(vec![pockets]).expect("one kit").with_throw_time(vec![-0.10]);
+        let mut tracker = stand_pockets(None, Some(kits));
+        press(&mut tracker, 1, 1_000, key::GRENADE);
+        press(&mut tracker, 1, 1_050, 0);
+        // With -10 % throw time, launch is at 1000 + 360 + 450 = 1810 ms (not 1900 ms).
+        tracker.launch_grenades(1_809, Some(&*world));
+        assert!(matches!(tracker.live_grenades()[0].phase, Phase::Pressed { .. }));
+        tracker.launch_grenades(1_810, Some(&*world));
+        assert!(matches!(tracker.live_grenades()[0].phase, Phase::Flying { launched: 1_810, .. }));
     }
 }

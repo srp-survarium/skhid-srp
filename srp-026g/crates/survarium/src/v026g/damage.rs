@@ -187,7 +187,7 @@ pub struct Bullet {
 pub fn bullet_at(weapon: &WeaponParams, ammo: &AmmoParams, distance: f32) -> Bullet {
     let hi = weapon.bullet_damage * ammo.k_damage;
     let ahi = weapon.bullet_pierce * ammo.k_arp;
-    let low = weapon.min_damage_amount * ammo.k_min_damage_amount;
+    let low = (weapon.min_damage_amount * ammo.k_min_damage_amount).min(1.0);
     let reach = ammo.reach();
     let d_full = (weapon.max_damage_distance * ammo.k_max_damage_distance).min(reach);
     let d_min = (weapon.min_damage_distance * ammo.k_min_damage_distance).min(reach);
@@ -783,7 +783,7 @@ mod tests {
         assert!(near(near_in.damage, weapon.bullet_damage * ammo.k_damage));
         assert!(near(near_in.arp, weapon.bullet_pierce * ammo.k_arp));
         let far = bullet_at(weapon, ammo, weapon.min_damage_distance * ammo.k_min_damage_distance + 50.0);
-        let low = weapon.min_damage_amount * ammo.k_min_damage_amount;
+        let low = (weapon.min_damage_amount * ammo.k_min_damage_amount).min(1.0);
         assert!(near(far.damage, near_in.damage * low), "{far:?} {near_in:?}");
         // Patch 173: the piercing does not fall with the distance.
         assert!(near(far.arp, near_in.arp));
@@ -964,5 +964,29 @@ mod tests {
         let (hit_box, _, armor) = mask.typed.iter().find(|(_, ty, v)| ty == "toxic" && *v > 0.0).unwrap();
         assert_eq!(mask.of_type(hit_box, "toxic"), *armor);
         assert_eq!(mask.of_type(hit_box, "no_such_type"), 0.0);
+    }
+
+    /// Rev 76 (#2944): shotgun `min_damage_amount = 0.7` with 12 mm slug `k_min_damage_amount = 1.5`
+    /// gives `0.7 * 1.5 = 1.05`, which the exe (`0x32F0E0`) caps at `1.0` so a bullet never gains damage at range.
+    #[test]
+    fn slug_min_damage_is_capped_at_full_damage() {
+        let weapon = WeaponParams {
+            bullet_damage: 100.0,
+            min_damage_amount: 0.7,
+            max_damage_distance: 10.0,
+            min_damage_distance: 30.0,
+            ..weapon_named("ak_74u").unwrap().clone()
+        };
+        let slug = AmmoParams {
+            k_damage: 1.0,
+            k_min_damage_amount: 1.5,
+            k_max_damage_distance: 1.0,
+            k_min_damage_distance: 1.0,
+            ..ammo_named("ammo_5.45x39_7n6m").unwrap().clone()
+        };
+        let near_hit = bullet_at(&weapon, &slug, 0.0);
+        let far_hit = bullet_at(&weapon, &slug, 100.0);
+        assert!((near_hit.damage - 100.0).abs() < 1e-4, "{near_hit:?}");
+        assert!((far_hit.damage - 100.0).abs() < 1e-4, "slug must not gain damage at range: {far_hit:?}");
     }
 }

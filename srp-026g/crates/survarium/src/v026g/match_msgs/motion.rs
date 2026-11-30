@@ -48,6 +48,8 @@ pub struct Motion {
     pub actions_mask: u32,
     /// When this body was spawned (`m_inserted_time_in_ms`).
     pub inserted_time_ms: u32,
+    /// `m_stagger_speed_modifier.modifier_value()`.
+    pub stagger: f32,
     /// `m_recent_hits`: (time, stopping speed).
     pub recent_hits: Vec<(u32, f32)>,
     /// The character controller: alive only.
@@ -275,6 +277,7 @@ impl Motion {
                 look_pitch: head_state.look_pitch,
                 actions_mask: head_state.actions_mask,
                 inserted_time_ms: u32_at(state, inserted_at)?,
+                stagger: f32_at(state, count_at - 4).unwrap_or(f32::NAN),
                 recent_hits: hits,
                 body,
                 damage: damage_model(state, head, inserted_at, time_ms),
@@ -328,6 +331,7 @@ impl Motion {
             look_pitch: head.look_pitch().get(),
             actions_mask: head.actions_mask(),
             inserted_time_ms: rest.inserted_time_ms().unwrap_or(u32::MAX),
+            stagger: rest.stagger_speed_modifier().get(),
             recent_hits: rest.recent_hits().map(|hit| (hit.timestamp_ms(), hit.stopping_speed().get())).collect(),
             body,
             damage: Some(Damage {

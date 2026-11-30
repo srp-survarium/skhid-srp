@@ -36,7 +36,7 @@ use survarium::v026g::match_msgs::TICK_MS;
 
 use super::jump_arc::{ArcStep, JumpArc};
 use super::kin::{Blend, Edge, JumpFlight, StepInput, FIX_ABOVE_M, FixBlend, FixFloor, LEVEL_REACH, LEVEL_SNAP, LevelRead, LevelSource, WallSlide, JumpSnap, Kinematics, TICK_S, WalkOffLanding, to_world, wrap};
-use super::kin::{AimGates, SpeedTerms, SprintGates};
+use super::kin::{AimGates, SpeedBonuses, SpeedTerms, SprintGates};
 use super::legs::{LegDamage, LegGate};
 use super::sprint_gates::{OwnGates, Stagger};
 use super::pitch::{Pitch, PitchScale};
@@ -1003,7 +1003,7 @@ impl StopStep0 {
         if steps == 0 {
             return Self { before, stepped: Some(before), started: before.feet, top, steps, client_walker: false };
         }
-        let (mut stepped, started, client_walker) = advance_move(before, 1, false, kin, level, Some(grid), None, Role::Forecast);
+        let (mut stepped, started, client_walker) = advance_move(before, 1, false, kin, level, SpeedBonuses::default(), Some(grid), None, Role::Forecast);
         let ok = stays_up_step_ok(&mut stepped, top, kin, grid, planned, margin_m);
         Self { before, stepped: ok.then_some(stepped), started, top, steps, client_walker }
     }
@@ -1746,7 +1746,7 @@ pub const JUMP_AIR_MS: u32 = 800;
 /// The ticks forward is held for the body to move at the walk cap at a press (0.25 s).
 const MOVING_TICKS: u32 = 5;
 /// The walk cap, m/s: the speed at a press for the sprint jump (PROVEN, the sprint-jump RE 1.2).
-const WALK_CAP_MS: f32 = 3.5;
+const WALK_CAP_MS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 /// The highest rise a jump pressed with `keys` can make ([`Kinematics::jump_snap`]): the sprint jump's with forward
 /// and sprint held, none of back, fire, crouch or aim, and the body `moving` at the walk cap; else the plain jump's.
@@ -1831,6 +1831,8 @@ pub struct BodyTrack {
     /// [A331] The kit in use's computed speed factor for each weapon it could have in hands, the primary's first
     /// ([`Self::set_speed_candidates`], [`LevelSource::Computed`]); empty: not known.
     candidates: Vec<f32>,
+    /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of the active kit.
+    speed_bonuses: SpeedBonuses,
     /// [A388 (e) gap 18] What the body holds in its hands for its speed level ([`Hands`]).
     hands: Hands,
     /// [A313] The legs' term of the speed factor (`Kinematics::speed_terms`); none is 1. Kept out of the level: a world's level is
@@ -1946,6 +1948,11 @@ impl BodyTrack {
         }
     }
 
+    /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of the active kit.
+    pub fn set_speed_bonuses(&mut self, bonuses: SpeedBonuses) {
+        self.speed_bonuses = bonuses;
+    }
+
     /// [A388 (e) gap 18] What the body holds ([`Hands`]), from the bots' word on who carries a battery (the world's
     /// `m_carried_item`, #1896).
     pub fn set_hands(&mut self, hands: Hands) {
@@ -1976,7 +1983,7 @@ impl BodyTrack {
         }
         match (kin.level_source, self.candidates.as_slice()) {
             (LevelSource::Computed, candidates) if !candidates.is_empty() => {
-                let raw = kin.level_raw(keys, speed)?;
+                let raw = kin.level_raw_with(keys, speed, self.speed_bonuses)?;
                 let (lo, hi) = candidates.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &c| (lo.min(c), hi.max(c)));
                 if raw < lo - LEVEL_REACH || raw > hi + LEVEL_REACH {
                     return None;
@@ -1984,7 +1991,7 @@ impl BodyTrack {
                 let nearest = candidates.iter().copied().min_by(|a, b| (a - raw).abs().total_cmp(&(b - raw).abs()))?;
                 Some(if (nearest - raw).abs() <= LEVEL_SNAP { nearest } else { raw })
             }
-            _ => kin.level_of(keys, speed),
+            _ => kin.level_of_with(keys, speed, self.speed_bonuses),
         }
     }
 
@@ -2146,7 +2153,7 @@ impl BodyTrack {
         };
         // A stall holds the keys: only the stagger's edge is an event.
         let event = self.stagger_edge(estimate.time, tick.time);
-        Some(advance(estimate, self.as_taken(tick, kin), kin, self.level_at(tick.time, kin), grid, self.walls.as_ref().map(|w| &*w.0), Role::Reckoning, event))
+        Some(advance_with(estimate, self.as_taken(tick, kin), kin, self.level_at(tick.time, kin), self.speed_bonuses, grid, self.walls.as_ref().map(|w| &*w.0), Role::Reckoning, event))
     }
 
     /// Where the body is, or was last reckoned alive, and in which of its
@@ -2205,7 +2212,7 @@ impl BodyTrack {
         let event = word_changed || staggered;
         if let Some(estimate) = self.estimate.as_mut() {
             let held;
-            (*estimate, held) = advance_held(*estimate, tick, kin, level, grid, self.walls.as_ref().map(|w| &*w.0), event);
+            (*estimate, held) = advance_held(*estimate, tick, kin, level, self.speed_bonuses, grid, self.walls.as_ref().map(|w| &*w.0), event);
             self.trail.push_back(Reckoned { time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep });
             while self
                 .trail
@@ -2447,7 +2454,7 @@ impl BodyTrack {
             .rev()
             .find(|tick| tick.time < fix.time)
             .map_or(fix.keys, |tick| self.as_taken(*tick, kin).keys);
-        let mut local = kin.target_local(before, level);
+        let mut local = kin.target_local_with(before, level, self.speed_bonuses);
         if let Some(speed) = fix.speed.filter(|speed| speed.is_finite()) {
             let now = local[0].hypot(local[1]);
             local = if now > 1e-3 {
@@ -2608,6 +2615,7 @@ impl BodyTrack {
                 self.as_taken(*tick, kin),
                 kin,
                 self.level_at(tick.time, kin),
+                self.speed_bonuses,
                 grid,
                 self.walls.as_ref().map(|w| &*w.0),
                 event,
@@ -2712,9 +2720,9 @@ impl BodyTrack {
         }
         let mut ticks = before.into_iter().rev();
         // [2e] Each tick's keys as the client took them ([`Self::as_taken`]: a refused sprint blends as a walk).
-        let mut blend = Blend::at(kin.target_local(self.as_taken(*ticks.next()?, kin).keys, level));
+        let mut blend = Blend::at(kin.target_local_with(self.as_taken(*ticks.next()?, kin).keys, level, self.speed_bonuses));
         for tick in ticks {
-            blend.tick_mixed(kin.target_local(self.as_taken(*tick, kin).keys, level), kin.blend_ticks, kin.mixer);
+            blend.tick_mixed(kin.target_local_with(self.as_taken(*tick, kin).keys, level, self.speed_bonuses), kin.blend_ticks, kin.mixer);
         }
         Some(blend)
     }
@@ -2773,17 +2781,19 @@ impl BodyTrack {
 /// [`advance`], and whether the walk grid held the body on that tick ([`Reckoned::held`]): the keys it moved by meant a move
 /// ([`Kinematics::target_local`]) and the reckoning ends the tick at rest, which only a slide stopped short does (a blend from rest
 /// toward a move is under way after its first tick).
+#[allow(clippy::too_many_arguments)]
 fn advance_held(
     at: Estimate,
     tick: Tick,
     kin: &Kinematics,
     level: f32,
+    bonuses: SpeedBonuses,
     grid: Option<&WalkGrid>,
     walls: Option<&RayTree>,
     event: bool,
 ) -> (Estimate, bool) {
-    let meant = kin.target_local(at.step_by(kin).0, level);
-    let next = advance(at, tick, kin, level, grid, walls, Role::Reckoning, event);
+    let meant = kin.target_local_with(at.step_by(kin).0, level, bonuses);
+    let next = advance_with(at, tick, kin, level, bonuses, grid, walls, Role::Reckoning, event);
     let held = grid.is_some() && meant[0].hypot(meant[1]) > 1e-3 && next.velocity == [0.0, 0.0];
     (next, held)
 }
@@ -2804,8 +2814,23 @@ fn advance(
     role: Role,
     event: bool,
 ) -> Estimate {
+    advance_with(at, tick, kin, level, SpeedBonuses::default(), grid, walls, role, event)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn advance_with(
+    at: Estimate,
+    tick: Tick,
+    kin: &Kinematics,
+    level: f32,
+    bonuses: SpeedBonuses,
+    grid: Option<&WalkGrid>,
+    walls: Option<&RayTree>,
+    role: Role,
+    event: bool,
+) -> Estimate {
     let steps = (tick.time.saturating_sub(at.time) / TICK_MS).max(1);
-    let (at, started, client_walker) = advance_move(at, steps, tick.legs_broken, kin, level, grid, walls, role);
+    let (at, started, client_walker) = advance_move(at, steps, tick.legs_broken, kin, level, bonuses, grid, walls, role);
     advance_finish(at, tick, steps, kin, level, grid, role, event, started, client_walker)
 }
 
@@ -2819,6 +2844,7 @@ fn advance_move(
     legs_broken: bool,
     kin: &Kinematics,
     level: f32,
+    bonuses: SpeedBonuses,
     grid: Option<&WalkGrid>,
     walls: Option<&RayTree>,
     role: Role,
@@ -2845,7 +2871,11 @@ fn advance_move(
         if legs_broken && role != Role::Press {
             creep_steps::step(creep);
         }
-        let target = if legs_broken { creep.target(kin.target_local(step_keys, level)) } else { kin.target_local(step_keys, level) };
+        let target = if legs_broken {
+            creep.target(kin.target_local_with(step_keys, level, bonuses))
+        } else {
+            kin.target_local_with(step_keys, level, bonuses)
+        };
         // [landing walk] The step after a flown jump's landing walks at the jump's travel, its input aside ([`Estimate::landing_walk`]).
         let target = match at.landing_walk.take() {
             Some(travel) => [travel, 0.0],
@@ -4736,9 +4766,9 @@ pub(super) mod tests {
         track.set_speed_candidates(vec![0.83, 0.78]);
         assert!((track.level() - 0.83).abs() < 1e-6, "the primary's before any reading");
         track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
-        assert!((walked(&mut track, 0, 3.5 * 0.79) - 0.78).abs() < 1e-6, "snapped to the other weapon's");
-        assert!((walked(&mut track, 1_000, 3.5 * 0.73) - 0.73).abs() < 1e-5, "a battery's -0.05 stands");
-        assert!((walked(&mut track, 2_000, 3.5 * 0.5) - 0.73).abs() < 1e-5, "beyond the reach: dropped");
+        assert!((walked(&mut track, 0, 3.71 * 0.79) - 0.78).abs() < 1e-6, "snapped to the other weapon's");
+        assert!((walked(&mut track, 1_000, 3.71 * 0.73) - 0.73).abs() < 1e-5, "a battery's -0.05 stands");
+        assert!((walked(&mut track, 2_000, 3.71 * 0.5) - 0.73).abs() < 1e-5, "beyond the reach: dropped");
         // A heavy kit's 0.8 that the old band dropped.
         let mut old = BodyTrack::default();
         let measured = Kinematics { level_source: LevelSource::Measured, ..Kinematics::default() };
@@ -4746,7 +4776,7 @@ pub(super) mod tests {
         for k in 1..=7u32 {
             old.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &measured, None);
         }
-        old.fixed(Fix { fall: None, controller: None, gates: None, jump: None, keys: key::FORWARD, speed: Some(3.5 * 0.8), ..fix(400, Vec3::ZERO, 0.0) }, &measured, None);
+        old.fixed(Fix { fall: None, controller: None, gates: None, jump: None, keys: key::FORWARD, speed: Some(3.71 * 0.8), ..fix(400, Vec3::ZERO, 0.0) }, &measured, None);
         assert!((old.level() - 1.0).abs() < 1e-6, "the old band drops 0.8");
     }
 
@@ -4758,17 +4788,17 @@ pub(super) mod tests {
         let mut track = BodyTrack::default();
         track.fixed(fix(0, Vec3::ZERO, 0.0), &kin, None);
         let world = |time: u32, speed: f32| Fix { fall: None, controller: None, gates: None, jump: None, keys: key::FORWARD, speed: Some(speed), ..fix(time, Vec3::ZERO, 0.0) };
-        // Two ticks into a walk from rest: in the fade (3.0 m/s of 3.5 would read 0.857).
+        // Two ticks into a walk from rest: in the fade (3.18 m/s of 3.71 would read 0.857).
         for k in 1..=2u32 {
             track.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
         }
-        track.fixed(world(150, 3.0), &kin, None);
+        track.fixed(world(150, 3.18), &kin, None);
         assert!((track.level() - 1.0).abs() < 1e-6, "a fade's speed is no level: {}", track.level());
         // Settled: six ticks of the same keys before the world.
         for k in 3..=9u32 {
             track.decided(k * 50, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
         }
-        track.fixed(world(500, 3.5 * 0.95), &kin, None);
+        track.fixed(world(500, 3.71 * 0.95), &kin, None);
         assert!((track.level() - 0.95).abs() < 1e-5, "settled: {}", track.level());
     }
 
@@ -5132,10 +5162,10 @@ pub(super) mod tests {
         };
         let (on, off) = (run(SpeedCap::Client), run(SpeedCap::Off));
         // Tick 21 releases the sprint; the move into tick 22 is the first by its keys (speeds[21]).
-        assert!((on[19] - 4.9587).abs() < 1e-3 && (off[19] - 4.9587).abs() < 1e-3, "sprinting: {on:?}");
-        assert!((on[21] - 3.5).abs() < 1e-3, "the walk cap at once: {on:?}");
-        assert!(off[21] > 4.5, "the blend alone carries the sprint: {off:?}");
-        assert!(on.iter().all(|v| *v <= 5.0 + 1e-3));
+        assert!((on[19] - 5.2562).abs() < 1e-3 && (off[19] - 5.2562).abs() < 1e-3, "sprinting: {on:?}");
+        assert!((on[21] - 3.71).abs() < 1e-3, "the walk cap at once: {on:?}");
+        assert!(off[21] > 4.8, "the blend alone carries the sprint: {off:?}");
+        assert!(on.iter().all(|v| *v <= 5.3 + 1e-3));
     }
 
     /// [A366] A body walking into cells the grid has no floor in, where the client's walker still has the ground (a beam eroded the

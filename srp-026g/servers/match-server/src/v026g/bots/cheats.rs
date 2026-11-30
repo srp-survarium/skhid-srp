@@ -131,6 +131,7 @@ mod tests {
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
+            quiet_steps: 0.0,
         };
         let thief_at = Vec3::new(50.0, 0.0, 50.0);
         let view = MatchView {

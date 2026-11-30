@@ -129,8 +129,8 @@ const ESCAPE_SPACING_M: f32 = 1.0;
 /// the way on to the goal. GUESS (the bench's comparison took 3).
 const ESCAPE_IN_WEIGHT: f32 = 3.0;
 /// A body walks out of a zone at least this fast, m/s: a walk aiming
-/// forward (`kin`: 3.0).
-const ESCAPE_WALK_MPS: f32 = 3.0;
+/// forward (`kin`: 3.18, rev 76).
+const ESCAPE_WALK_MPS: f32 = 3.18;
 /// A zone's hit a second is read at most this, of a body's health, where
 /// ways out are compared by it ([`Tactics::escape`]): a zone the map file
 /// gives no hit for is infinite (`Hazard::hit_per_s`).

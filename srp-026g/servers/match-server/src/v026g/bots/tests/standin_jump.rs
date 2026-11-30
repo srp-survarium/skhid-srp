@@ -119,8 +119,8 @@ pub(crate) fn stand_in_jump(
 /// [`LIFT_MIN_SPEED_MS`] or more, never from a stand) and is held there with sprint and forward is carried up it after the
 /// client's own hold at the face, 0.15-0.3 s.
 pub(crate) const LIFT_HOLD_MS: u32 = 300;
-/// The speed a body comes to the face at for the lift, m/s: a sprint is 5 m/s; the walk cap is 3.5.
-pub(crate) const LIFT_MIN_SPEED_MS: f32 = 3.5;
+/// The speed a body comes to the face at for the lift, m/s: a sprint is 5.3 m/s; the walk cap is 3.71.
+pub(crate) const LIFT_MIN_SPEED_MS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 /// [T3] Whether the stand-in flies a jump as the client does (`SRP_BENCH_STAND_IN_JUMP`, `client` unless `old`): the clip of the
 /// keys' direction from the stock clips (`jump_arc::Clip`, 24 frames, PROVEN data), the body moved each tick by the tick's root
@@ -931,7 +931,7 @@ pub(crate) const SPRINT_PREPARE_M: f32 = 1.64;
 /// for a sprint jump, and a body on the ground in a jump moves at most
 /// this fast (the root runs ahead; the body takes the difference when it
 /// leaves the floor), PROVEN (FINDINGS §1.2, §3.2).
-pub(crate) const WALK_CAP: f32 = 3.5;
+pub(crate) const WALK_CAP: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 /// A body falling after its clip, m/s²: the client's `fall_params.gravity` (PROVEN, `docs/notes/fall_damage.md`: `step_down` 0x7E1B0
 /// adds 0.49 m/s a 0.05 s tick), the reckoning's own (`body.rs` `GRAVITY`). Was 9.81 with no source.

@@ -356,6 +356,8 @@ impl Walkers {
             // [crossing prewarm] Every kit's armour: the crossings a bot can ask all match are made at map load.
             for (place, profile) in formed.profiles.iter().enumerate() {
                 walkers.bots.set_kit_armours(place, (0..profile.kits.len()).map(|kit| zone_armour_of(profile, kit)).collect());
+                walkers.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, 0));
+                walkers.bots.set_quiet_steps(place, kit_quiet_steps(profile, 0));
             }
             walkers.bots.set_speed_levels(&speed_levels);
             for (place, candidates) in speed_candidates.into_iter().enumerate() {
@@ -601,6 +603,71 @@ fn zone_armour_of(
         .filter_map(|&(index, _)| profile.items.get(usize::from(index)).map(|item| item.dict_id));
     let modifiers = profile.kits.get(kit).map_or(&[][..], |kit| &kit.modifiers[..]);
     crate::v026g::bots::zone_cost::ZoneArmour::of_kit(ids, modifiers)
+}
+
+/// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of `profile`'s `kit`.
+fn kit_speed_bonuses(
+    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+    kit: usize,
+) -> crate::v026g::bots::kin::SpeedBonuses {
+    let Some(entry) = profile.kits.get(kit) else {
+        return crate::v026g::bots::kin::SpeedBonuses::default();
+    };
+    let aim_skill = survarium::v026g::skills::modifier_index("movement_speed_when_aiming")
+        .map_or(0.0, |idx| entry.modifiers[idx]);
+    let mut bonuses = crate::v026g::bots::kin::SpeedBonuses {
+        aim_sum: aim_skill,
+        crouch_speed: 0.0,
+        backpedal_speed: 0.0,
+    };
+    for &(index, _) in entry.slots.iter().flatten() {
+        let Some(item) = profile.items.get(usize::from(index)) else {
+            continue;
+        };
+        if survarium::v026g::weapons::weapon(item.dict_id).is_some() {
+            continue;
+        }
+        bonuses.aim_sum += survarium::v026g::bot_skills::item_added(
+            item.dict_id,
+            &item.modifications,
+            "movement_speed_when_aiming_modifier",
+        );
+        bonuses.crouch_speed += survarium::v026g::bot_skills::item_added(
+            item.dict_id,
+            &item.modifications,
+            "srp_crouch_speed_modifier",
+        );
+        bonuses.backpedal_speed += survarium::v026g::bot_skills::item_added(
+            item.dict_id,
+            &item.modifications,
+            "srp_backpedal_speed_modifier",
+        );
+    }
+    bonuses
+}
+
+/// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1410..1414`), clamped `0.0..=0.5`.
+fn kit_quiet_steps(
+    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
+    kit: usize,
+) -> f32 {
+    let Some(entry) = profile.kits.get(kit) else {
+        return 0.0;
+    };
+    let sum: f32 = entry
+        .slots
+        .iter()
+        .flatten()
+        .filter_map(|&(index, _)| profile.items.get(usize::from(index)))
+        .map(|item| {
+            survarium::v026g::bot_skills::item_added(
+                item.dict_id,
+                &item.modifications,
+                "srp_quiet_steps_modifier",
+            )
+        })
+        .sum();
+    if sum.is_finite() { sum.clamp(0.0, 0.5) } else { 0.0 }
 }
 
 fn log_notes(id: u32, notes: Vec<Note>) {
@@ -1142,8 +1209,11 @@ impl Game {
                 && walkers.armour_kits.get(place).is_some_and(|&kit| kit != supplies.kit)
                 && usize::from(supplies.kit) < profile.kits.len()
             {
+                let kit = usize::from(supplies.kit);
                 walkers.armour_kits[place] = supplies.kit;
-                walkers.bots.set_zone_armour(place, zone_armour_of(profile, usize::from(supplies.kit)));
+                walkers.bots.set_zone_armour(place, zone_armour_of(profile, kit));
+                walkers.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, kit));
+                walkers.bots.set_quiet_steps(place, kit_quiet_steps(profile, kit));
             }
             // [A331] A new kit in use, or [A334] a new weapon in hands (`Supplies::hands_slot`): its speed factors. With the
             // hands known, the one value of that weapon in hands; else every weapon's, for a reading to pick.
@@ -1217,7 +1287,7 @@ impl Game {
 
     /// [owner-14 row 1] With a client simulating: whether the server's bots may enter now, or wait for their map
     /// ([`MapHold`]); logs the hold's start and end. A match with no walkers (the stage 0 script) never waits.
-    fn bots_may_enter(&mut self, now: Instant) -> bool {
+    fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
         let id = self.id;
         let may_hold = self.rule.state == rules::state::WAITING_FOR_PLAYERS && self.formed.room_minimum.is_none();
         let Some(walkers) = self.walkers.as_mut() else {
@@ -1226,6 +1296,8 @@ impl Game {
         #[cfg(test)]
         let had_map = walkers.bots.has_map();
         walkers.world(id);
+        let load_notes = walkers.bots.step_load(clock);
+        log_notes(id, load_notes);
         #[cfg(test)]
         if let Handover::Slow(took) = walkers.handover
             && !had_map
@@ -1271,7 +1343,7 @@ impl Game {
         // the clock after it, else they reach a live client behind its clock (live, 2026-11-28: 15 bots stamped 900 ms
         // reached a client at about 1,300 ms, never acked, never shown). The bots' own clock in this poll stays the poll's.
         let started = Instant::now();
-        let may_enter = self.live() > 0 && self.bots_may_enter(now);
+        let may_enter = self.live() > 0 && self.bots_may_enter(now, clock);
         let entry_now = now + started.elapsed();
         let mut due = Vec::new();
         for index in 0..self.drives.len() {

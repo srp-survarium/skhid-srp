@@ -56,6 +56,17 @@ pub const TICK_S: f32 = 0.05;
 /// The desired speeds of a movement class: forward, side, back (m/s).
 pub type Speeds = [f32; 3];
 
+/// Per-place movement modifiers beyond the base speed factor `F = 1 + S4` (rev 76-78):
+/// - `aim_sum`: `movement_speed_when_aiming` (skill 102 + mods 1370..1374), added into the aimed speed scale `(level + aim_sum).max(0.0)`.
+/// - `crouch_speed`: `srp_crouch_speed_modifier` (mods 1380..1384), scaling non-sprint crouched speeds by `1 + crouch_speed`.
+/// - `backpedal_speed`: `srp_backpedal_speed_modifier` (mods 1390..1394), scaling non-sprint backward speeds by `1 + backpedal_speed`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SpeedBonuses {
+    pub aim_sum: f32,
+    pub crouch_speed: f32,
+    pub backpedal_speed: f32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Kinematics {
@@ -492,16 +503,15 @@ impl Drop for PreF5Speeds {
 impl Default for Kinematics {
     fn default() -> Self {
         Self {
-            // [F5] The speeds the body moves at: the config's desired speeds x the clip's root speed / its default, PROVEN on
-            // traced steady steps (exactness F5, 2026-11-12T14:24Z): sprint 4.9587 (10,909 of 11,214 steps), sideways 2.4933
-            // and aimed 1.9947 (490 of 499), crouched back 1.95 (58 of 58), crouched sideways 2.0143 (141 of 141), crouched
-            // and aimed back 1.4625 and sideways 1.5107; forward and back otherwise exact. A crouched strafe to the RIGHT moves
-            // at 2.0837 (aimed 1.5628): one side speed a class here, the left's (`Speeds`).
-            walk: if pre_f5() { [3.5, 2.5, 3.0] } else { [3.5, 2.4933, 3.0] },
-            aim: if pre_f5() { [3.0, 2.0, 2.5] } else { [3.0, 1.9947, 2.5] },
-            crouch: if pre_f5() { [2.5, 2.0, 2.0] } else { [2.5, 2.0143, 1.95] },
-            crouch_aim: if pre_f5() { [2.0, 1.5, 1.5] } else { [2.0, 1.5107, 1.4625] },
-            sprint: if pre_f5() { 5.0 } else { 4.9587 },
+            // [F5 + rev 76] The speeds the body moves at: rev 76's +6 % desired speeds x the clip's root speed / its default
+            // (PROVEN on traced steady steps for rev 75, exactness F5, and rev 76's uniform 1.06 scale in character.tsv):
+            // sprint 5.2562, sideways 2.6429 and aimed 2.1144, crouched back 2.0670, crouched sideways 2.1352, crouched and
+            // aimed back 1.5503 and sideways 1.6013; forward and back otherwise exact.
+            walk: if pre_f5() { [3.5, 2.5, 3.0] } else { [3.71, 2.6429, 3.18] },
+            aim: if pre_f5() { [3.0, 2.0, 2.5] } else { [3.18, 2.1144, 2.65] },
+            crouch: if pre_f5() { [2.5, 2.0, 2.0] } else { [2.65, 2.1352, 2.0670] },
+            crouch_aim: if pre_f5() { [2.0, 1.5, 1.5] } else { [2.12, 1.6013, 1.5503] },
+            sprint: if pre_f5() { 5.0 } else { 5.2562 },
             blend_ticks: 6,
             mixer: Mixer::Layers,
             fix_blend: FixBlend::Replayed,
@@ -775,32 +785,50 @@ impl Kinematics {
     /// The velocity the keys ask for, in the body's frame, for a body at
     /// `level` × the desired speeds.
     pub fn target_local(&self, keys: u32, level: f32) -> Local {
+        self.target_local_with(keys, level, SpeedBonuses::default())
+    }
+
+    /// [`Self::target_local`] with per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`).
+    pub fn target_local_with(&self, keys: u32, level: f32, bonuses: SpeedBonuses) -> Local {
         let held = |bit| f32::from(u8::from(keys & bit != 0));
         let ahead = held(key::FORWARD) - held(key::BACK);
         let left = held(key::LEFT) - held(key::RIGHT);
         if ahead == 0.0 && left == 0.0 {
             return [0.0, 0.0];
         }
+        let n = ahead.hypot(left);
+        if Self::sprints(keys) {
+            let speed = self.sprint * level;
+            return [ahead / n * speed, left / n * speed];
+        }
         // [register #24] The client's aimed class follows the weapon's aim state (`weapon_core::is_aimed`, PROVEN:
         // `mapdata::controller::speed::Gait::Move`), which the AIM key starts unless the aim gate 0x2FC2A0 refuses it (a sprint
-        // state, the hands); the AIM key stands for it here. An aimed side step moves at `aim[1]` (1.9947 m/s x the body's factor).
-        let class = match (keys & key::CROUCH != 0, keys & key::AIM != 0) {
+        // state, the hands); the AIM key stands for it here.
+        let crouched = keys & key::CROUCH != 0;
+        let aiming = keys & key::AIM != 0;
+        let class = match (crouched, aiming) {
             (false, false) => self.walk,
             (false, true) => self.aim,
             (true, false) => self.crouch,
             (true, true) => self.crouch_aim,
         };
-        let speed = if Self::sprints(keys) {
-            self.sprint
-        } else if ahead > 0.0 {
+        let base = if ahead > 0.0 {
             class[0]
         } else if ahead < 0.0 {
             class[2]
         } else {
             class[1]
         };
-        let n = ahead.hypot(left);
-        [ahead / n * speed * level, left / n * speed * level]
+        let mut roll = 1.0;
+        if crouched {
+            roll *= 1.0 + bonuses.crouch_speed;
+        }
+        if ahead < 0.0 {
+            roll *= 1.0 + bonuses.backpedal_speed;
+        }
+        let scale = if aiming { (level + bonuses.aim_sum).max(0.0) } else { level };
+        let speed = base * roll * scale;
+        [ahead / n * speed, left / n * speed]
     }
 
     /// The world velocity the keys ask for at `yaw`.
@@ -811,14 +839,58 @@ impl Kinematics {
     /// The body's speed level from a world: its speed over the desired one
     /// of its keys, if it moved steadily under keys that have one.
     pub fn level_of(&self, keys: u32, speed: f32) -> Option<f32> {
-        self.level_raw(keys, speed).filter(|level| (0.85..=1.15).contains(level))
+        self.level_of_with(keys, speed, SpeedBonuses::default())
+    }
+
+    /// [`Self::level_of`] accounting for per-place rev 76-78 movement bonuses.
+    pub fn level_of_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses) -> Option<f32> {
+        self.level_raw_with(keys, speed, bonuses).filter(|level| (0.85..=1.15).contains(level))
     }
 
     /// [A331] A world's speed over the desired one of its keys, with no band: none for keys with no desired speed.
     pub fn level_raw(&self, keys: u32, speed: f32) -> Option<f32> {
-        let [a, l] = self.target_local(keys, 1.0);
-        let nominal = a.hypot(l);
-        (nominal >= 0.5).then(|| speed / nominal)
+        self.level_raw_with(keys, speed, SpeedBonuses::default())
+    }
+
+    /// [`Self::level_raw`] accounting for per-place rev 76-78 movement bonuses.
+    pub fn level_raw_with(&self, keys: u32, speed: f32, bonuses: SpeedBonuses) -> Option<f32> {
+        let held = |bit| f32::from(u8::from(keys & bit != 0));
+        let ahead = held(key::FORWARD) - held(key::BACK);
+        let left = held(key::LEFT) - held(key::RIGHT);
+        if ahead == 0.0 && left == 0.0 {
+            return None;
+        }
+        if Self::sprints(keys) {
+            return (self.sprint >= 0.5).then(|| speed / self.sprint);
+        }
+        let crouched = keys & key::CROUCH != 0;
+        let aiming = keys & key::AIM != 0;
+        let class = match (crouched, aiming) {
+            (false, false) => self.walk,
+            (false, true) => self.aim,
+            (true, false) => self.crouch,
+            (true, true) => self.crouch_aim,
+        };
+        let base = if ahead > 0.0 {
+            class[0]
+        } else if ahead < 0.0 {
+            class[2]
+        } else {
+            class[1]
+        };
+        let mut roll = 1.0;
+        if crouched {
+            roll *= 1.0 + bonuses.crouch_speed;
+        }
+        if ahead < 0.0 {
+            roll *= 1.0 + bonuses.backpedal_speed;
+        }
+        let nominal = base * roll;
+        if nominal < 0.5 {
+            return None;
+        }
+        let scale = speed / nominal;
+        Some(if aiming { scale - bonuses.aim_sum } else { scale })
     }
 }
 
@@ -846,34 +918,52 @@ mod tests {
             a.hypot(l)
         };
         let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
-        assert!(close(speed(key::FORWARD), 3.5));
-        assert!(close(speed(key::LEFT), 2.4933));
-        assert!(close(speed(key::BACK), 3.0));
+        assert!(close(speed(key::FORWARD), 3.71));
+        assert!(close(speed(key::LEFT), 2.6429));
+        assert!(close(speed(key::BACK), 3.18));
         assert!(
-            close(speed(key::FORWARD | key::LEFT), 3.5),
+            close(speed(key::FORWARD | key::LEFT), 3.71),
             "forward diagonals"
         );
-        assert!(close(speed(key::BACK | key::RIGHT), 3.0), "back diagonals");
-        assert!(close(speed(key::FORWARD | key::SPRINT), 4.9587));
+        assert!(close(speed(key::BACK | key::RIGHT), 3.18), "back diagonals");
+        assert!(close(speed(key::FORWARD | key::SPRINT), 5.2562));
         assert!(
-            close(speed(key::FORWARD | key::RIGHT | key::SPRINT), 4.9587),
+            close(speed(key::FORWARD | key::RIGHT | key::SPRINT), 5.2562),
             "a diagonal sprints"
         );
         assert!(
-            close(speed(key::FORWARD | key::SPRINT | key::FIRE), 3.5),
+            close(speed(key::FORWARD | key::SPRINT | key::FIRE), 3.71),
             "no sprint firing"
         );
-        assert!(close(speed(key::FORWARD | key::CROUCH | key::SPRINT), 2.5));
-        assert!(close(speed(key::FORWARD | key::AIM), 3.0));
-        assert!(close(speed(key::BACK | key::CROUCH | key::AIM), 1.4625));
+        assert!(close(speed(key::FORWARD | key::CROUCH | key::SPRINT), 2.65));
+        assert!(close(speed(key::FORWARD | key::AIM), 3.18));
+        assert!(close(speed(key::BACK | key::CROUCH | key::AIM), 1.5503));
         assert_eq!(speed(key::FORWARD | key::BACK), 0.0);
         assert_eq!(speed(key::LEFT | key::RIGHT), 0.0);
         // At yaw 0 forward is +z, LEFT is -x (a positive yaw turns left).
         let at = |keys| k.target_velocity(keys, 0.0, 1.0);
-        assert!(close(at(key::FORWARD)[1], 3.5));
-        assert!(close(at(key::LEFT)[0], -2.4933));
-        assert!(close(at(key::RIGHT)[0], 2.4933));
-        assert!(close(k.target_velocity(key::FORWARD, 0.0, 0.95)[1], 3.325));
+        assert!(close(at(key::FORWARD)[1], 3.71));
+        assert!(close(at(key::LEFT)[0], -2.6429));
+        assert!(close(at(key::RIGHT)[0], 2.6429));
+        assert!(close(k.target_velocity(key::FORWARD, 0.0, 0.95)[1], 3.71 * 0.95));
+    }
+
+    #[test]
+    fn speed_bonuses_scale_aim_crouch_and_backpedal_but_not_sprint() {
+        let k = Kinematics::default();
+        let bonuses = SpeedBonuses { aim_sum: 0.12, crouch_speed: 0.12, backpedal_speed: 0.08 };
+        let mag = |local: Local| local[0].hypot(local[1]);
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        // Sprint ignores all three bonuses.
+        assert!(close(mag(k.target_local_with(key::FORWARD | key::SPRINT, 1.0, bonuses)), 5.2562));
+        // Aimed forward adds aim_sum to level (AMMO_POUCH +12 %).
+        let aimed = mag(k.target_local_with(key::FORWARD | key::AIM, 0.95, bonuses));
+        assert!(close(aimed, 3.18 * (0.95 + 0.12)));
+        assert!(close(k.level_raw_with(key::FORWARD | key::AIM, aimed, bonuses).unwrap(), 0.95));
+        // Crouched backpedal stacks crouch * backpedal and aimed adds aim_sum.
+        let cb = mag(k.target_local_with(key::BACK | key::CROUCH | key::AIM, 1.0, bonuses));
+        assert!(close(cb, 1.5503 * 1.12 * 1.08 * 1.12));
+        assert!(close(k.level_raw_with(key::BACK | key::CROUCH | key::AIM, cb, bonuses).unwrap(), 1.0));
     }
 
     #[test]
@@ -909,17 +999,17 @@ mod tests {
             .collect();
         let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
         assert!(
-            close(speeds[0], 3.5 / 6.0) && close(speeds[5], 3.5) && close(speeds[7], 3.5),
+            close(speeds[0], 3.71 / 6.0) && close(speeds[5], 3.71) && close(speeds[7], 3.71),
             "{speeds:?}"
         );
         // Two ticks into a stop, a sprint: blended from where it was.
         blend.tick([0.0, 0.0], 6);
         blend.tick([0.0, 0.0], 6);
         let mid = blend.now(6)[0];
-        assert!(close(mid, 3.5 * 4.0 / 6.0));
-        let next = blend.tick([5.0, 0.0], 6)[0];
-        assert!(close(next, mid + (5.0 - mid) / 6.0));
-        assert!((k.level_of(key::FORWARD, 3.675).unwrap() - 1.05).abs() < 1e-4);
+        assert!(close(mid, 3.71 * 4.0 / 6.0));
+        let next = blend.tick([5.3, 0.0], 6)[0];
+        assert!(close(next, mid + (5.3 - mid) / 6.0));
+        assert!((k.level_of(key::FORWARD, 3.71 * 1.05).unwrap() - 1.05).abs() < 1e-4);
         assert_eq!(k.level_of(key::FORWARD, 1.0), None);
     }
 
@@ -929,7 +1019,7 @@ mod tests {
     #[test]
     fn an_interrupted_blend_keeps_the_layers_under_it_ramping() {
         let close = |a: Local, b: Local| (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4;
-        let (fwd, left) = ([3.5, 0.0], [0.0, 2.5]);
+        let (fwd, left) = ([3.71, 0.0], [0.0, 2.65]);
         let run = |mixer: Mixer| {
             let mut blend = Blend::default();
             let mut out = Vec::new();
@@ -940,10 +1030,10 @@ mod tests {
         };
         let layers = run(Mixer::Layers);
         let frozen = run(Mixer::Frozen);
-        assert!(close(layers[1], [3.5 * 2.0 / 6.0, 0.0]) && close(frozen[1], layers[1]));
-        assert!(close(layers[2], [3.5 * 5.0 / 12.0, 2.5 / 6.0]), "{:?}", layers[2]);
-        assert!(close(layers[3], [3.5 * 16.0 / 36.0, 2.5 * 2.0 / 6.0]), "{:?}", layers[3]);
-        assert!(close(frozen[2], [3.5 * 2.0 / 6.0 * 5.0 / 6.0, 2.5 / 6.0]), "{:?}", frozen[2]);
+        assert!(close(layers[1], [3.71 * 2.0 / 6.0, 0.0]) && close(frozen[1], layers[1]));
+        assert!(close(layers[2], [3.71 * 5.0 / 12.0, 2.65 / 6.0]), "{:?}", layers[2]);
+        assert!(close(layers[3], [3.71 * 16.0 / 36.0, 2.65 * 2.0 / 6.0]), "{:?}", layers[3]);
+        assert!(close(frozen[2], [3.71 * 2.0 / 6.0 * 5.0 / 6.0, 2.65 / 6.0]), "{:?}", frozen[2]);
         assert!(close(layers[7], left) && close(frozen[7], left));
         assert!(close(layers[8], left));
         // `tick` is the frozen rule.

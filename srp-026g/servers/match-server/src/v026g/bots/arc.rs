@@ -415,11 +415,26 @@ pub fn view_forward(yaw: f32, pitch: f32) -> Vec3 {
     Vec3::new(x * cos, sin, z * cos)
 }
 
+/// Scales a grenade throw animation stage ([`PULL_PIN_MS`] or [`RELEASE_TO_LAUNCH_MS`]) by a kit's
+/// `srp_grenade_throw_time_modifier` (`#2999`, mods `1420..1424`): playback rate is `1 / (1 + m)`,
+/// so duration in ms scales by `* (1 + m)` (clamped at 0.5 minimum). Idle cooking and fuse are unchanged.
+pub fn throw_stage_ms(base_ms: u32, throw_time_modifier: f32) -> u32 {
+    (base_ms as f32 * (1.0 + throw_time_modifier).max(0.5)).round() as u32
+}
+
 /// The match time a grenade pressed at `press` and let go at `release` leaves the hand ([`PULL_PIN_MS`],
 /// [`RELEASE_TO_LAUNCH_MS`]); the times are the match's 50 ms ticks, so the launch is one too.
 pub fn launch_at(press: u32, release: u32) -> u32 {
+    launch_at_with(press, release, 0.0)
+}
+
+/// [`launch_at`] with a kit's `srp_grenade_throw_time_modifier` (`#2999`): both pull-pin and
+/// release-to-launch durations scale by `* (1.0 + m).max(0.5)`, while idle cooking and fuse are untouched.
+pub fn launch_at_with(press: u32, release: u32, throw_time_modifier: f32) -> u32 {
     log_throw_model();
-    (press + PULL_PIN_MS).max(release) + RELEASE_TO_LAUNCH_MS
+    let pull = throw_stage_ms(PULL_PIN_MS, throw_time_modifier);
+    let release_to_launch = throw_stage_ms(RELEASE_TO_LAUNCH_MS, throw_time_modifier);
+    (press + pull).max(release) + release_to_launch
 }
 
 /// Says once, in the server's log, when and where the bots take a grenade to leave the hand (the client's: the
@@ -1676,5 +1691,18 @@ mod tests {
         assert!(!over.contact.is_wall(), "{:?}", over.contact);
         assert!(over.contact.point.z > z);
         assert_eq!(over.contact.normal, Vec3::Y);
+    }
+
+    #[test]
+    fn glove_throw_time_modifier_scales_pin_and_release_not_cook_or_fuse() {
+        // Default (m = 0): tap launches at +900 ms, cooked 600 ms launches at +1100 ms.
+        assert_eq!(launch_at_with(1_000, 1_050, 0.0), 1_900);
+        assert_eq!(launch_at_with(1_000, 1_600, 0.0), 2_100);
+        // -10 % throw time (mod 1424): playback rate is 1 / 0.90, so durations scale by * 0.90 (360 + 450 = 810 ms).
+        assert_eq!(launch_at_with(1_000, 1_050, -0.10), 1_810);
+        // Cooked past pull-pin: idle cook is untouched, only release-to-launch shrinks (600 + 450 = 1050 ms).
+        assert_eq!(launch_at_with(1_000, 1_600, -0.10), 2_050);
+        // Clamped floor at 0.5x duration.
+        assert_eq!(launch_at_with(1_000, 1_050, -0.90), 1_450);
     }
 }

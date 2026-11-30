@@ -29,9 +29,9 @@ const JOB_HEALTH: f32 = 0.35;
 /// The pinner's spot lies this far inside the held spot's reach at most, m:
 /// at the edge of where he kills (his longest kill and 15 m more).
 pub const PIN_DEPTH_M: f32 = 15.0;
-/// [A192] The walk to a choke is timed at the client's walk cap, m/s (PROVEN:
-/// 3.5 m/s times 1 + the movement modifiers, `motor.rs`; a sprint is 5.0-5.1).
-pub const WALK_M_S: f32 = 3.5;
+/// [A192] The walk to a choke is timed at the client's walk cap, m/s (rev 76:
+/// 3.71 m/s times 1 + the movement modifiers, `motor.rs`; a sprint is 5.3).
+pub const WALK_M_S: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     // The spot: this far from the choke, metres.
@@ -1189,8 +1189,8 @@ mod tests {
         assert!((arrival_factor(13.0, 13.0) - (-1.0f32).exp()).abs() < 1e-6);
         assert!((arrival_factor(26.0, 13.0) - (-2.0f32).exp()).abs() < 1e-6);
         assert_eq!(arrival_factor(40.0, 0.0), 1.0, "no tau: off");
-        // 40 m at the walk cap is 11.4 s: about 0.42 of the score kept.
-        assert!((arrival_factor(40.0 / WALK_M_S, 13.0) - 0.415).abs() < 0.01);
+        // 40 m at the walk cap (3.71 m/s) is 10.78 s: about 0.436 of the score kept.
+        assert!((arrival_factor(40.0 / WALK_M_S, 13.0) - (-40.0 / WALK_M_S / 13.0).exp()).abs() < 1e-4);
     }
 
     /// [A192] With `commit.crossfire_arrival_tau_s`, a far choke's offer is

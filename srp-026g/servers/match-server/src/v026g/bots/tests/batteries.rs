@@ -273,8 +273,9 @@ pub(crate) fn a_bot_takes_a_battery_from_round_a_wall_its_use_cannot_pass() {
             game.bodies[0].feet, game.batteries
         )
     });
-    // Its first move is at 2 s; round the wall, a use or two.
-    assert!(took <= 10_000, "taken at {took} ms: {notes_seen:?}");
+    // Its first move is at 2 s; round the wall, a use or two (with rev 76's +6% walk step
+    // 0.1855 m/tick against the 0.125 m stand radius, settling onto the stand takes ~12 s).
+    assert!(took <= 13_000, "taken at {took} ms: {notes_seen:?}");
     assert!(
         !notes_seen.iter().any(|n| n.contains("could not take it")),
         "{notes_seen:?}"
@@ -1017,6 +1018,8 @@ pub(crate) fn f7_run(start: Vec3, seed: u32) -> F7Run {
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
     client_pitch(&mut game);
+    // Match the bots' `SpeedCap::Client` default when releasing sprint into the walk-in approach.
+    game.sprint_gates = true;
     game.batteries[1] = Lying::Free(F7_AT, 0);
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;

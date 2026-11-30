@@ -20,9 +20,9 @@ use mapdata::{MapData, NodeId, Vec3, WalkGrid};
 
 use crate::v026g::bots::tuning::Tuning;
 
-/// The walk tick, s (the client's 30 updates a second), and the forward walk speed, m/s (walk forward 3.5).
+/// The walk tick, s (the client's 30 updates a second), and the forward walk speed, m/s (walk forward 3.71).
 const DT: f32 = 1.0 / 30.0;
-const WALK_MPS: f32 = 3.5;
+const WALK_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 /// Reached: this near the target across the ground, m, and this near its height.
 const NEAR_M: f32 = 0.4;
 const NEAR_Y_M: f32 = 0.4;

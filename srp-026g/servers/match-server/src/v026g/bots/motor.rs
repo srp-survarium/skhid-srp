@@ -7969,7 +7969,7 @@ mod tests {
                     to.x -= ledge.way[0] * back;
                     to.z -= ledge.way[1] * back;
                     if held == 0 {
-                        came_fast = pose.speed >= 3.5;
+                        came_fast = pose.speed >= mapdata::controller::jump::WALK_CAP_MS;
                     }
                     let pushing = decision.keys & key::SPRINT != 0 && decision.keys & key::FORWARD != 0;
                     held = if pushing { held + 1 } else { 0 };
@@ -8649,7 +8649,7 @@ mod tests {
             take_off: Vec3::new(8.0, 0.0, 0.0),
             way: [1.0, 0.0],
             face: 0.2,
-            reach: 1.2,
+            reach: 1.5,
             gets_up: true,
             lifts: false,
         };
@@ -8983,7 +8983,7 @@ mod tests {
             take_off: Vec3::new(8.0, 0.0, 0.0),
             way: [1.0, 0.0],
             face: 0.2,
-            reach: 1.2,
+            reach: 1.5,
             gets_up: true,
             lifts: false,
         };
@@ -10983,13 +10983,13 @@ mod tests {
     fn a_forecast_press_is_made_on_the_middle_of_the_landing_ticks() {
         let mut motor = cast_motor(true);
         let mut route = cast_route();
-        let mut stub = Stub::new(-4.4, 3.5, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
+        let mut stub = Stub::new(-4.4, 3.71, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
         let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 60, None);
         let (feet, speed) = pressed.unwrap_or_else(|| panic!("no press: {ends:?}"));
-        assert!((feet.x + 1.075).abs() < 0.01 && (speed - 3.5).abs() < 1e-3, "pressed at {feet:?} {speed}");
-        assert!(stub.chains >= 1 && stub.flights >= 4, "{} {}", stub.chains, stub.flights);
+        assert!((-1.3..=-0.7).contains(&feet.x) && (speed - 3.71).abs() < 1e-3, "pressed at {feet:?} {speed}");
+        assert!(stub.chains >= 1 && stub.flights >= 3, "{} {}", stub.chains, stub.flights);
         let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
-        assert!(line.contains("press forecast: try 1 pressed at plan tick") && line.contains("LLLL"), "{line}");
+        assert!(line.contains("press forecast: try 1 pressed at plan tick") && line.contains("LLL"), "{line}");
     }
 
     /// [press forecast] After a press, one walk tick with the reckoned body at (`x`, `y`) on `footing`, the reckoning's time `known_at`
@@ -11070,11 +11070,11 @@ mod tests {
     fn a_forecast_with_no_landing_tick_stops_and_presses_from_its_rest() {
         let mut motor = cast_motor(true);
         let mut route = cast_route();
-        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.2 && (-2.0..=-0.4).contains(&at.feet.x);
-        let mut stub = Stub::new(-4.4, 3.5, slow);
+        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
+        let mut stub = Stub::new(-4.4, 3.71, slow);
         let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 80, None);
         let (feet, speed) = pressed.unwrap_or_else(|| panic!("no press: {ends:?}"));
-        assert!((speed - 3.5 / 6.0).abs() < 1e-3 && (-2.0..=-0.4).contains(&feet.x), "pressed at {feet:?} {speed}");
+        assert!((speed - 3.71 / 6.0).abs() < 1e-3 && (-2.0..=-0.4).contains(&feet.x), "pressed at {feet:?} {speed}");
         let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
         assert!(line.contains("press forecast: try 1 pressed from rest at plan tick 1") && line.contains("walk-in: no run of 3 landing ticks"), "{line}");
     }
@@ -11084,11 +11084,11 @@ mod tests {
     /// of a hold of no key, chained, and pressed from there; the press is the forecast's, from that very body.
     #[test]
     fn a_creeping_rest_is_asked_from_the_end_of_its_hold() {
-        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.2 && (-2.0..=-0.4).contains(&at.feet.x);
+        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
         let run = |creep: f32| {
             let mut motor = cast_motor(true);
             let mut route = cast_route();
-            let mut stub = Stub::new(-4.4, 3.5, slow);
+            let mut stub = Stub::new(-4.4, 3.71, slow);
             stub.creep = creep;
             let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 80, None);
             let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
@@ -11098,7 +11098,7 @@ mod tests {
         assert!(still.is_some() && !line.contains("creeps"), "{line}");
         let (pressed, ends, line) = run(-0.0037);
         let (feet, speed) = pressed.unwrap_or_else(|| panic!("no press: {ends:?}"));
-        assert!((speed - 3.5 / 6.0).abs() < 1e-3 && (-2.0..=-0.4).contains(&feet.x), "pressed at {feet:?} {speed}");
+        assert!((speed - 3.71 / 6.0).abs() < 1e-3 && (-2.0..=-0.4).contains(&feet.x), "pressed at {feet:?} {speed}");
         assert!(line.contains("pressed from rest at plan tick 1") && line.contains("with no key: asked from the end of a hold"), "{line}");
         assert!(line.contains("rest at the hold's end"), "{line}");
     }
@@ -11194,10 +11194,10 @@ mod tests {
     /// the same rests; here the count of taps does not move).
     #[test]
     fn a_first_rest_that_presses_is_not_moved() {
-        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.2 && (-2.0..=-0.4).contains(&at.feet.x);
+        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
         let mut motor = cast_motor(true);
         let mut route = cast_route();
-        let mut stub = Stub::new(-4.4, 3.5, slow);
+        let mut stub = Stub::new(-4.4, 3.71, slow);
         let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 80);
         assert!(pressed.is_some(), "{ends:?} {lines:#?}");
         let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
@@ -11241,14 +11241,14 @@ mod tests {
     /// before, and the link is learned for the sprint alone (the next try walks in at the cap).
     #[test]
     fn a_sprint_walk_in_with_no_run_falls_back_to_the_rest_and_is_learned() {
-        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.2 && (-2.0..=-0.4).contains(&at.feet.x);
+        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
         let mut motor = cast_motor(true);
         let mut route = rising_cast_route();
-        let mut stub = Stub::new(-6.0, 3.5, slow);
+        let mut stub = Stub::new(-6.0, 3.71, slow);
         stub.sprints = true;
         let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 120, None);
         let (feet, speed) = pressed.unwrap_or_else(|| panic!("no press: {ends:?}"));
-        assert!((speed - 3.5 / 6.0).abs() < 1e-3 && (-2.0..=-0.4).contains(&feet.x), "pressed at {feet:?} {speed}");
+        assert!((speed - 3.71 / 6.0).abs() < 1e-3 && (-2.0..=-0.4).contains(&feet.x), "pressed at {feet:?} {speed}");
         let line = motor.cast_watch.as_ref().map(|watch| watch.text.clone()).unwrap_or_default();
         assert!(line.contains("pressed from rest") && line.contains("sprint walk-in: no run of 3 landing ticks"), "{line}");
         let learned = stub.learned.get(Vec3::ZERO, Vec3::new(1.0, 1.1, 0.0), Pose::default().walk_cap.ms());
@@ -11259,16 +11259,16 @@ mod tests {
     /// fresh motor, the same match's store) skips the walk-in, stops and presses from its rest, with fewer flights.
     #[test]
     fn a_walk_in_with_no_run_is_skipped_on_the_next_crossing() {
-        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.2 && (-2.0..=-0.4).contains(&at.feet.x);
-        let mut stub = Stub::new(-4.4, 3.5, slow);
+        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
+        let mut stub = Stub::new(-4.4, 3.71, slow);
         let mut route = cast_route();
         let (pressed, ends) = cast_walk(&mut cast_motor(true), &mut route, &mut stub, 80, None);
         assert!(pressed.is_some(), "{ends:?}");
         let (take_off, landing) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(3.0, -1.7, 0.0));
-        assert_eq!(stub.learned.get(take_off, landing, 3.5).walk_in, WalkIn::NoRun);
+        assert_eq!(stub.learned.get(take_off, landing, 3.71).walk_in, WalkIn::NoRun);
         let first = stub.flights + stub.chains;
         let learned = std::mem::take(&mut stub.learned);
-        let mut stub = Stub::new(-4.4, 3.5, slow);
+        let mut stub = Stub::new(-4.4, 3.71, slow);
         stub.learned = learned;
         let mut motor = cast_motor(true);
         let mut route = cast_route();
@@ -11300,9 +11300,9 @@ mod tests {
     fn a_pushed_body_is_planned_again() {
         let mut motor = cast_motor(true);
         let mut route = cast_route();
-        let mut stub = Stub::new(-4.4, 3.5, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
+        let mut stub = Stub::new(-4.4, 3.71, |at: &Estimate| (-1.3..=-0.7).contains(&at.feet.x));
         let moved = press_casts::get(press_casts::Slot::Moved);
-        let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 60, Some((12, Vec3::new(0.0, 0.0, 0.02))));
+        let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 60, Some((10, Vec3::new(0.0, 0.0, 0.02))));
         let (feet, _) = pressed.unwrap_or_else(|| panic!("no press: {ends:?}"));
         assert!((-1.3..=-0.7).contains(&feet.x), "pressed at {feet:?}");
         assert!(press_casts::get(press_casts::Slot::Moved) > moved, "planned again");

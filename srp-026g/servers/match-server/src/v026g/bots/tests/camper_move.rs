@@ -1397,13 +1397,13 @@ impl BenchCamper {
             CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) => return false,
             CamperState::Still { at, .. } => {
                 bot.control = Driver::BenchCamper;
-                bot.intent = Intent {
+                bot.set_intent(Intent {
                     go: Go::To { at: *at, within_m: CAMPER_WITHIN_M },
                     pace: Pace::Run,
                     // Crouched once there, if it is to be.
                     crouch: self.options.crouch && me.feet.distance_xz(*at) <= CAMPER_WITHIN_M,
                     ..Intent::stay()
-                };
+                });
                 (me.feet.distance_xz(*at) <= CAMPER_WITHIN_M).then_some(*at)
             }
             CamperState::Returning { live, .. } => {
@@ -1421,12 +1421,12 @@ impl BenchCamper {
                     return false;
                 };
                 bot.control = Driver::BenchCamper;
-                bot.intent = Intent {
+                bot.set_intent(Intent {
                     go: Go::To { at, within_m: CAMPER_WITHIN_M },
                     pace: Pace::Run,
                     crouch: self.options.crouch && me.feet.distance_xz(at) <= CAMPER_WITHIN_M,
                     ..Intent::stay()
-                };
+                });
                 (me.feet.distance_xz(at) <= CAMPER_WITHIN_M).then_some(at)
             }
             CamperState::Moving { motion, .. } => {
@@ -1435,7 +1435,7 @@ impl BenchCamper {
                 };
                 bot.control = Driver::BenchCamper;
                 let enemy = nearest_known(bot.memory.tracks(), me.feet, now);
-                bot.intent = motion.step(&Think { now, me, enemy, tactics, side, last_hit_ms: bot.hurt.last_hit_ms });
+                bot.set_intent(motion.step(&Think { now, me, enemy, tactics, side, last_hit_ms: bot.hurt.last_hit_ms }));
                 motion.holds_cover().then(|| motion.spot())
             }
         };
@@ -1498,6 +1498,7 @@ mod tests {
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
+            quiet_steps: 0.0,
         }
     }
 

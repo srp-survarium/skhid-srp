@@ -1619,7 +1619,7 @@ const RUSHER_ARMOUR_13_15: &[(u8, &str)] = &[
 
 /// The armour of the 13-15 rusher's shotgun kits with the helmet
 /// ([`RusherKit::Slug`], [`RusherKit::Helmet`]): [`RUSHER_ARMOUR_13_15`]
-/// with the boots `edge_boots_2` (level 9, 1.2 kg, movement speed +4 %) in
+/// with the boots `edge_boots_2` (level 9, 1.2 kg, movement speed +2 % in rev 77, was +4 %) in
 /// place of `edge_boots_6` (level 15, 1.9 kg). With the owner's kit these
 /// two were the only kits under the speed band (0.923 and 0.929 of revision
 /// 75's 35 kg); with these boots 0.971 and 0.977. The feet's armour goes
