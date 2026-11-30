@@ -1143,6 +1143,85 @@ impl Arrival {
     }
 }
 
+/// Minimum horizontal arrival radius when tightening `Motor::exact_end` to match an intent with `0 < within_m < arrive_m`,
+/// and minimum micro-step radius when `from == to` (`there == true`).
+const TIGHT_ARRIVE_MIN_M: f32 = 0.15;
+
+/// Maximum horizontal distance at which a body already on the goal's floor (`from == to`) micro-steps via `Motor::step_to`
+/// instead of setting `bot.no_way` and standing idle.
+const THERE_STEP_MAX_M: f32 = 1.0;
+
+/// Arrival radius for `Motor::exact_end` given `intent` and route goal `route_at`:
+/// - An exact spot (`within_m == 0.0`) keeps `intent.exact_arrive_m.unwrap_or(arrive_m)`.
+/// - Any tighter goal (`0 < within_m < arrive_m`) passes `within_m.min(arrive_m).max(TIGHT_ARRIVE_MIN_M)` so
+///   `Motor::end_arrival` does not return `Walked::Arrived` while `Arrival::of` still asks to walk.
+fn exact_end_radius(intent: &Intent, route_at: Vec3, arrive_m: f32) -> Option<f32> {
+    if Gates::exact_spot(intent) == Some(route_at) {
+        return Some(intent.exact_arrive_m.unwrap_or(arrive_m));
+    }
+    match intent.go {
+        Go::To { at, within_m } if at == route_at && within_m < arrive_m => {
+            Some(within_m.min(arrive_m).max(TIGHT_ARRIVE_MIN_M))
+        }
+        _ => None,
+    }
+}
+
+/// Horizontal distance past which a body already on the goal's floor (`from == to`) should micro-step toward `at`
+/// instead of setting `bot.no_way` and idling.
+fn there_step_radius(intent: &Intent, at: Vec3, arrive_m: f32) -> Option<f32> {
+    let Go::To { at: goal_at, within_m } = intent.go else {
+        return None;
+    };
+    if goal_at != at {
+        return None;
+    }
+    let radius = if within_m == 0.0 {
+        intent.exact_arrive_m.unwrap_or(arrive_m)
+    } else {
+        within_m.max(TIGHT_ARRIVE_MIN_M)
+    };
+    Some(radius)
+}
+
+/// Whether a body whose start floor equals its goal floor (`from == to`) should micro-step straight toward `at` via
+/// `Motor::step_to` (still guarded downstream by `guard_keys` / `guard_own_traps`) instead of setting `bot.no_way`.
+fn can_there_step(
+    intent: &Intent,
+    at: Vec3,
+    feet: Vec3,
+    arrive_m: f32,
+    tactics: &Tactics,
+    time: u32,
+    side: Option<i32>,
+) -> Option<f32> {
+    let stop_m = there_step_radius(intent, at, arrive_m)?;
+    let flat = feet.distance_xz(at);
+    if flat <= stop_m || flat > THERE_STEP_MAX_M || (at.y - feet.y).abs() > motor::ARRIVE_BELOW_M {
+        return None;
+    }
+    let grid = &tactics.world.grid;
+    let from = grid.locate(feet, 1.5)?;
+    let to = path::goal_floor(grid, at)?;
+    if from != to {
+        return None;
+    }
+    if !tactics.allowed(from, time, side, intent.objective) || tactics.on_island(from) {
+        return None;
+    }
+    if !tactics.clear_line_for(feet, at, time, side, intent.objective) {
+        return None;
+    }
+    Some(stop_m)
+}
+
+/// Whether `goal` sits on the shut landing `landing` (the pathfinder never shuts a goal's own floor, so shutting `landing`
+/// alone would replan the identical route every tick).
+fn goal_is_on_landing(landing: Vec3, goal: Vec3) -> bool {
+    landing.distance_xz(goal) < super::stuck::LANDING_SHUT_M
+        && (landing.y - goal.y).abs() < super::stuck::LANDING_SHUT_UP_M
+}
+
 #[allow(clippy::too_many_arguments)]
 fn drive_tick_inner(
     bot: &mut Bot,
@@ -1694,10 +1773,6 @@ fn drive_tick_inner(
         }
         out.goal.or(goal)
     };
-    // The play's own exact spot (a goal within 0): its route is not arrived
-    // at from over its end (`Motor::exact_end`). A reflex's legs replaced
-    // the play's goal above; an escape's or a zone's goal is not this one.
-    let exact_at = Gates::exact_spot(&intent);
     // Standing to aim (no way to walk): the reflex's side step may move it;
     // walking a route while it aims, the step weaves the walk
     // ([`weave`], `strafe_walking`).
@@ -1741,6 +1816,21 @@ fn drive_tick_inner(
                     .route
                     .as_ref()
                     .is_none_or(|(_, planned)| planned.distance_xz(at) > REPLAN_MOVED_M);
+            if replan
+                && let Some(stop_m) = can_there_step(&intent, at, me.feet, bot.motor.feel.arrive_m, tactics, time, bot.side)
+            {
+                log::trace!(
+                    "player {} at {} ms: same-floor micro-step to {:?} ({:.2} m > {:.2} m)",
+                    me.place,
+                    time,
+                    at.to_array(),
+                    me.feet.distance_xz(at),
+                    stop_m
+                );
+                bot.end_route(RouteEnd::Straight, time);
+                bot.no_way = None;
+                bot.motor.step_to(&pose, at, aim)
+            } else {
             // [zones] A zone ahead on its route that is on when it gets
             // there (one that came on, or it is late): planned again.
             // On a crossing to this goal (`crossing.rs`): its zones' floors
@@ -2853,7 +2943,9 @@ fn drive_tick_inner(
                     // `route_at` is the goal's `at`, copied unchanged where
                     // the route was planned, so the two compare exactly (a
                     // replan that snapped it to a floor would turn this off).
-                    bot.motor.exact_end = (exact_at == Some(*route_at)).then(|| intent.exact_arrive_m.unwrap_or(bot.motor.feel.arrive_m));
+                    // Syncs exact spots (`within_m == 0`) and tighter goals (`within_m < arrive_m`) so
+                    // `Motor::end_arrival` agrees with `Arrival::of`.
+                    bot.motor.exact_end = exact_end_radius(&intent, *route_at, bot.motor.feel.arrive_m);
                     let side = bot.side;
                     let objective = intent.objective;
                     // A body on a zone's floors walks its way out over them: the lines it tests may cross the refused
@@ -2991,7 +3083,7 @@ fn drive_tick_inner(
                     let (decision, walked) = match aim {
                         Some(aim) => {
                             walking_aimed = true;
-                            bot.motor.walk_aiming(route, &pose, OFF_ROUTE_M, clear, aim)
+                            bot.motor.walk_aiming_with(route, &pose, OFF_ROUTE_M, clear, aim, Some(&mut flyer))
                         }
                         None => match lane_offset {
                             Some(offset_m) => {
@@ -3100,10 +3192,7 @@ fn drive_tick_inner(
                             // partial way, a stranded start's leg) can end on the landing while the goal is far, and the search to
                             // that goal does shut the landing. B-batt-m7-s3's bot 15 gave up goals 15-50 m off its landing this way
                             // (four times, 105-174 s), and its plays ended on "no way to its goal".
-                            let goal_on_landing = landing.is_some_and(|landing| {
-                                landing.distance_xz(at) < super::stuck::LANDING_SHUT_M
-                                    && (landing.y - at.y).abs() < super::stuck::LANDING_SHUT_UP_M
-                            });
+                            let goal_on_landing = landing.is_some_and(|landing| goal_is_on_landing(landing, at));
                             #[cfg(test)]
                             if landing.is_some_and(|landing| {
                                 let end = route.end();
@@ -3140,7 +3229,19 @@ fn drive_tick_inner(
                                 .find(|&(k, point)| k >= 1 && point.jump.is_some() && route.points()[k - 1].at.distance_xz(take_off) < 0.3)
                                 .map(|(_, point)| point.at)
                         {
-                            bot.stuck.refused_jump(time, landing, tuning.think.think_ms.1);
+                            let hold_ms = tuning.think.think_ms.1;
+                            bot.stuck.refused_jump(time, landing, hold_ms);
+                            if goal_is_on_landing(landing, at) {
+                                bot.no_way = Some((at, time + hold_ms));
+                                log::debug!(
+                                    "player {} at {} ms: JumpRefused with goal {:?} on landing {:?}: holding no_way for {} ms",
+                                    me.place,
+                                    time,
+                                    at.to_array(),
+                                    landing.to_array(),
+                                    hold_ms
+                                );
+                            }
                         }
                         bot.end_route(
                             match walked {
@@ -3177,6 +3278,7 @@ fn drive_tick_inner(
                         None => bot.motor.stand(&pose, &mut bot.rng),
                     }
                 }
+            }
             }
         }
         None => {
@@ -3528,8 +3630,23 @@ fn drive_tick_inner(
         // next think and the route is planned again from here (a way round, or this riser again once the sprint is the body's),
         // as a sprint link the client refuses now is ([A386] `Walked::JumpRefused`); the refusal goes to the log.
         Some(RiserStep::Refused { top, line }) if by.is_none() && !bot.motor.carrying && bot.control.reacts() => {
+            let hold_ms = tuning.think.think_ms.1;
+            let route_goal = bot.route.as_ref().map(|&(_, at)| at);
             bot.nav_log.push(super::nav_log::Kind::Route, time, line);
-            bot.stuck.refused_jump(time, top, tuning.think.think_ms.1);
+            bot.stuck.refused_jump(time, top, hold_ms);
+            if let Some(at) = route_goal
+                && goal_is_on_landing(top, at)
+            {
+                bot.no_way = Some((at, time + hold_ms));
+                log::debug!(
+                    "player {} at {} ms: RiserStep::Refused with goal {:?} on riser top {:?}: holding no_way for {} ms",
+                    me.place,
+                    time,
+                    at.to_array(),
+                    top.to_array(),
+                    hold_ms
+                );
+            }
             bot.end_route(RouteEnd::JumpRefused, time);
             riser_counts::note(5);
             by
@@ -3995,10 +4112,36 @@ fn riser_gait(bot: &mut Bot, me: &PlaceView, keys: &mut u32, time: u32, tuning: 
                 path::RiserPress::Flown(leap) => leap.window(),
                 _ => None,
             };
+            let pinned = before <= 0.1 && along < 0.5;
             match (due, motor::cap_press_off(before, side, me.feet.y - riser.take_off.y, along, turn, lead.metres(), window)) {
                 (true, Some(off)) => {
                     riser_window::off(off);
+                    if held_ms >= RISER_LIFT_WAIT_MS || pinned {
+                        log::debug!(
+                            "player {} at {} ms: riser Flown(Cap) refused at face (held_ms={}, before={:.2}, along={:.2}, off={:?})",
+                            me.place,
+                            time,
+                            held_ms,
+                            before,
+                            along,
+                            off
+                        );
+                        bot.riser_face = None;
+                        return refused("pinned at face off its flown cap press window");
+                    }
                     false
+                }
+                (_, None) if held_ms >= RISER_LIFT_WAIT_MS && pinned => {
+                    log::debug!(
+                        "player {} at {} ms: riser Flown(Cap) refused pinned after lift wait (held_ms={}, before={:.2}, along={:.2})",
+                        me.place,
+                        time,
+                        held_ms,
+                        before,
+                        along
+                    );
+                    bot.riser_face = None;
+                    return refused("pinned at face after lift wait with no walk-cap speed");
                 }
                 (due, _) => due,
             }
@@ -6522,6 +6665,137 @@ mod tests {
         assert_eq!(Gates::exact_spot(&go(0.0)), Some(at));
         assert_eq!(Gates::exact_spot(&go(0.5)), None);
         assert_eq!(Gates::exact_spot(&Intent::stay()), None);
+    }
+
+    /// [NAV-4] Intents with `0 < within_m < feel.arrive_m` tighten `Motor::exact_end` to match `Arrival::of`
+    /// (floored at `TIGHT_ARRIVE_MIN_M`), eliminating age-0 `Walked::Arrived` churn while preserving exact-spot radii.
+    #[test]
+    fn tighter_within_m_syncs_exact_end_with_arrival_of() {
+        let at = Vec3::new(5.0, 0.0, 0.0);
+        let arrive_m = motor::ARRIVE_M;
+        let go = |within_m, exact_arrive_m| Intent { go: Go::To { at, within_m }, exact_arrive_m, ..Intent::stay() };
+        assert_eq!(exact_end_radius(&go(0.25, None), at, arrive_m), Some(0.25));
+        assert_eq!(exact_end_radius(&go(0.3, None), at, arrive_m), Some(0.3));
+        assert_eq!(exact_end_radius(&go(0.05, None), at, arrive_m), Some(TIGHT_ARRIVE_MIN_M));
+        assert_eq!(exact_end_radius(&go(0.0, Some(0.1)), at, arrive_m), Some(0.1));
+        assert_eq!(exact_end_radius(&go(0.0, None), at, arrive_m), Some(arrive_m));
+        assert_eq!(exact_end_radius(&go(0.8, None), at, arrive_m), None);
+        assert_eq!(exact_end_radius(&go(0.25, None), Vec3::new(9.0, 0.0, 0.0), arrive_m), None);
+
+        // Motor::walk agrees with Arrival::of when exact_end is set from exact_end_radius.
+        let p = |x: f32| path::Waypoint { at: Vec3::new(x, 0.0, 0.0), node: 0, jump: None, low: false };
+        let mut rng = crate::v026g::bots::rng::Rng::new(7);
+        let mut motor = motor::Motor::new(motor::Feel::default(), &mut rng);
+        motor.exact_end = exact_end_radius(&go(0.3, None), at, motor.feel.arrive_m);
+        let pose = |x: f32| motor::Pose { feet: Vec3::new(x, 0.0, 0.0), yaw: kin::yaw_of([1.0, 0.0]), ..Default::default() };
+        assert_eq!(motor.walk(&mut path::Route::new(vec![p(0.0), p(5.0)]), &pose(4.55), 5.0, |_| true).1, motor::Walked::OnTheWay);
+        assert_eq!(motor.walk(&mut path::Route::new(vec![p(0.0), p(5.0)]), &pose(4.75), 5.0, |_| true).1, motor::Walked::Arrived);
+    }
+
+    /// [NAV-4] When `from == to` (`there == true`) on a walkable floor while `feet.distance_xz(at) > within_m`,
+    /// `drive_tick_inner` micro-steps via `Motor::step_to` instead of setting `bot.no_way` and standing idle.
+    #[test]
+    fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
+        let world = slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        // Locate a slab floor node and pick two points inside the same cell > 0.25 m apart.
+        let cell = world.grid.locate(Vec3::new(52.125, 2.0, 33.125), 1.5).expect("slab floor");
+        let center = world.grid.position(cell);
+        let feet = Vec3::new(center.x - 0.11, center.y, center.z - 0.11);
+        let goal = Vec3::new(center.x + 0.11, center.y, center.z + 0.11);
+        assert_eq!(world.grid.locate(feet, 1.5), Some(cell));
+        assert_eq!(path::goal_floor(&world.grid, goal), Some(cell));
+        assert!(feet.distance_xz(goal) > 0.25, "dist={}", feet.distance_xz(goal));
+
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
+        let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
+        let view = MatchView {
+            clock: 1_000,
+            mode: super::view::Mode::Batteries,
+            time_left_s: 600.0,
+            total_s: 600.0,
+            points: [0, 0],
+            places: vec![me.clone()],
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            world_time: 1_000,
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: super::smoke::Clouds::default(),
+        };
+        let mut searching = Searching::default();
+        searching.new_poll(tuning.think.search_queue, 10_000, [1, 0]);
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        let decision = drive_tick_inner(&mut bot, &me, &view, &tactics, &tuning, 1_000, &mut searching, &mut press, &mut lanes);
+        assert_eq!(bot.no_way, None, "same-floor clear goal must not set bot.no_way");
+        assert_ne!(decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT), 0, "must micro-step toward goal: {:#x}", decision.keys);
+
+        // Off-grid goal (no floor under goal): must NOT micro-step.
+        let off_grid = Vec3::new(center.x + 10.0, center.y, center.z);
+        let off_intent = Intent { go: Go::To { at: off_grid, within_m: 0.20 }, ..Intent::stay() };
+        assert_eq!(can_there_step(&off_intent, off_grid, feet, motor::ARRIVE_M, &tactics, 1_000, None), None);
+    }
+
+    /// [NAV-7] A `Flown(Cap)` riser pinned at its face after `RISER_LIFT_WAIT_MS` (or non-sprinting with
+    /// `before <= 0.1 && along < 0.5`) emits `RiserStep::Refused` instead of returning `None` forever.
+    #[test]
+    fn a_riser_flown_cap_pinned_at_face_is_refused() {
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let toward = -std::f32::consts::FRAC_PI_2; // facing +x
+        let top = Vec3::new(52.6, 3.0, 33.0);
+        let take_off = Vec3::new(52.2, 2.0, 33.0);
+        let cap_press = path::RiserPress::Flown(path::Leap::Gap(path::GapPress {
+            lead: mapdata::PressLead::from_metres(0.5),
+            walk: path::WalkPress::Cap,
+            share: mapdata::Share::FULL,
+            aim: path::PressAim::STRAIGHT,
+            way: None,
+        }));
+        let way = |x: f32| path::Waypoint { at: Vec3::new(x, 2.0, 33.0), node: 0, jump: None, low: false };
+        let make_bot = || {
+            let mut bot = Bot::new(1, 0, 0, None, &tuning);
+            let route = path::Route::new(vec![way(50.0), way(56.0)])
+                .with_riser(path::RiserUp { top, take_off, press: cap_press });
+            bot.route = Some((route.clone(), route.end()));
+            bot
+        };
+        // Pinned right at the face (before = 0.0, along = 0.0) past RISER_LIFT_WAIT_MS: refused.
+        let pinned_me = PlaceView { feet: take_off, velocity: [0.0, 0.0], ..on_the_slab(take_off.x, toward, 0.0) };
+        let mut bot = make_bot();
+        let start = 1_000;
+        for time in (start..start + RISER_LIFT_WAIT_MS).step_by(50) {
+            let mut keys = key::FORWARD;
+            assert_eq!(riser_gait(&mut bot, &pinned_me, &mut keys, time, &tuning), None);
+            assert_ne!(keys & key::SPRINT, 0);
+        }
+        let mut keys = key::FORWARD;
+        match riser_gait(&mut bot, &pinned_me, &mut keys, start + RISER_LIFT_WAIT_MS, &tuning) {
+            Some(RiserStep::Refused { top: at, .. }) => assert_eq!(at, top),
+            other => panic!("expected RiserStep::Refused after lift wait, got {other:?}"),
+        }
+        assert_eq!(bot.riser_face, None);
+
+        // Non-sprinting (aim held) and pinned at face (before = 0.05, along = 0.0): refused immediately.
+        let mut bot = make_bot();
+        let near_face = PlaceView { feet: Vec3::new(take_off.x - 0.05, take_off.y, take_off.z), velocity: [0.0, 0.0], ..pinned_me };
+        let mut keys = key::FORWARD | key::AIM;
+        assert!(matches!(riser_gait(&mut bot, &near_face, &mut keys, start, &tuning), Some(RiserStep::Refused { top: at, .. }) if at == top));
+    }
+
+    /// [NAV-7] `goal_is_on_landing` matches goals on the refused landing/riser top and rejects far or vertically off goals.
+    #[test]
+    fn goal_on_landing_guard_matches_only_goals_on_that_landing() {
+        let landing = Vec3::new(10.0, 2.0, 10.0);
+        assert!(goal_is_on_landing(landing, Vec3::new(10.2, 2.1, 10.0)));
+        assert!(!goal_is_on_landing(landing, Vec3::new(15.0, 2.0, 10.0)));
+        assert!(!goal_is_on_landing(landing, Vec3::new(10.0, 5.0, 10.0)));
     }
 }
 
