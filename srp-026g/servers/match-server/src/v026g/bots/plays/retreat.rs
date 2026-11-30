@@ -335,7 +335,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
         State::Nowhere => Step::Failed("nowhere to fall back to"),
         State::Via { via, goal, zone } => {
             let (via, goal, zone) = (*via, *goal, *zone);
-            if cx.me.feet.distance_xz(via) < 4.0 {
+            if cx.me.feet.distance_xz(via) < 4.0 || !cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
                 *state = State::Going { goal, zone };
                 return step(state, _target, cx, rng);
             }
@@ -715,5 +715,37 @@ mod tests {
             b.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
             "Push::Commit member 35 m from target still retreats at 0.24 HP"
         );
+    }
+
+    #[test]
+    fn state_via_skips_detour_waypoint_shut_by_newly_active_damage_zone() {
+        use crate::v026g::bots::live_zones::{FieldId, FieldKind, FieldPhase, WorldField};
+        use mapdata::{Rotation, Shape, ShapeKind};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0)).health = 0.25;
+        let via = Vec3::new(30.0, 0.0, 25.0);
+        let goal = Vec3::new(10.0, 0.0, 30.0);
+        let grid = s.tactics.world.grid.clone();
+        s.tactics.hazards.set_fields(
+            &[WorldField {
+                id: FieldId(1),
+                kind: FieldKind::Spring,
+                shape: Shape {
+                    kind: ShapeKind::Cylinder,
+                    center: Vec3::new(via.x, 1.0, via.z),
+                    rotation: Rotation::IDENTITY,
+                    half: Vec3::new(3.0, 2.0, 3.0),
+                },
+                phase: FieldPhase::Damaging { until: None },
+                hit: crate::v026g::bots::tests::standin_fields::standin_hit(),
+            }],
+            &grid,
+            0,
+        );
+        let mut rng = Rng::new(1);
+        let mut state = State::Via { via, goal, zone: None };
+        let stepped = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Going { goal: g, .. } if g == goal), "must skip damaged via waypoint: {state:?}");
+        assert!(matches!(stepped, Step::Continue(Intent { go: Go::To { at, .. }, .. }) if at == goal));
     }
 }

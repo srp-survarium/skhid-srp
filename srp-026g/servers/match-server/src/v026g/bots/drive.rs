@@ -388,12 +388,13 @@ impl Strip {
 const AVOID_ARRIVE_M: f32 = 0.8;
 
 /// What `grenade_threat::step` asks of the map: a line, and the floor out of a blast
-/// ([`Tactics::step_out`], over the floors the body may walk, the landings it gave up shut).
+/// ([`Tactics::step_out`], over the floors the body may walk, the landings it gave up and own/blocked traps shut).
 struct BlastAround<'a> {
     tactics: &'a Tactics,
     /// The team's eyes through the match's smoke: a grenade lying in a cloud is not seen (`smoke.rs`).
     veil: super::smoke::Veil<'a>,
     stuck: &'a Stuck,
+    traps: &'a traps::BotState,
     side: Option<i32>,
     time: u32,
     objective: bool,
@@ -413,7 +414,7 @@ impl grenade_threat::Surroundings for BlastAround<'_> {
         routed: bool,
     ) -> Option<(Vec3, StepOutPick)> {
         let from = self.tactics.world.grid.locate(me.feet, 1.5)?;
-        let hard = RouteFilter::shutting_landings(self.stuck.shut_landings(self.time).collect());
+        let hard = traps::filter_state(self.traps, self.stuck.shut_landings(self.time).collect(), Some(from));
         if routed {
             self.tactics.step_out_routes(
                 from,
@@ -1590,10 +1591,10 @@ fn drive_tick_inner(
             Look::Use(p) => Some(aim_at(p)),
             _ => None,
         });
-    // [A416, human-steering part D] The view schedule: a walking body's look that is no threat and no use is a glance of the
-    // humans' length, then the course (`view_schedule.rs`); a threat (a target seen, its own shot, the aim key held) or a use
-    // takes it at once, and a body not walking anywhere keeps any look.
-    let look_urgent = using || over.fire || over.keys & key::AIM != 0 || bot.reflex.target().is_some() || matches!(intent.look, Look::Use(_));
+    // [A416, human-steering part D] The view schedule: a walking body's look that is no threat, no active throw and no use
+    // is a glance of the humans' length, then the course (`view_schedule.rs`); a threat (a target seen, its own shot, the
+    // aim key held), a pinned/active frag or smoke throw, or a use takes it at once, and a body not walking anywhere keeps any look.
+    let look_urgent = is_look_urgent(using, &over, bot.reflex.target().is_some(), bot.reflex.view_held(), intent.look);
     let before = bot.view;
     let ask = view_schedule::Ask {
         look: aim.is_some(),
@@ -1649,24 +1650,9 @@ fn drive_tick_inner(
     } else {
         None
     };
-    let aim = match trap.and_then(|trap| trap.look) {
-        Some(traps::LookAt::Point(point)) => Some(aim_at(point)),
-        Some(traps::LookAt::Angles { yaw, pitch }) => Some((yaw, pitch)),
-        None => aim,
-    };
-    if let Some(trap) = trap {
-        bot.press |= trap.key;
-    }
     // [trap_react] A noticed trap, shot: the view at its centre, the aim
     // held and the fire key pressed a tick per shot, the legs still.
     let react = if reacts { trap_react::drive(bot, me, view, time, calm, &tuning.traps.react) } else { None };
-    let aim = match react.and_then(|react| react.look) {
-        Some(point) => Some(aim_at(point)),
-        None => aim,
-    };
-    if let Some(react) = react {
-        bot.press |= react.keys;
-    }
     // The legs: the reflex's when it takes them (a push, breaking sight,
     // a re-peek, the weapon's range, in after a grenade), else the play's.
     let mut intent = intent;
@@ -1758,6 +1744,7 @@ fn drive_tick_inner(
             tactics,
             veil: view.smoke.veil(view.clock, &tuning.smoke),
             stuck: &bot.stuck,
+            traps: &bot.features.traps,
             side: bot.side,
             time,
             objective: intent.objective,
@@ -1791,40 +1778,51 @@ fn drive_tick_inner(
     }
     // [zones] On a floor a zone hurts on now, the legs escape (`HazardTuning::run_out`, `Pace::Escape(EscapeWhy::Zone)`): the walk out is at the legs' top speed, the
     // sprint on any route, and the fight goes on (`escape_legs`). The zones kill by a pool that runs out in 4-5 s; a player runs out of a toxic cloud.
+    let zone_legs_free = over.legs.is_none_or(|l| matches!(l.why, LegsWhy::Stand));
     if reacts && tuning.hazard.run_out {
-        let hurt = here.is_some_and(|node| tactics.hazards.on_at(node, time));
-        if Gates::runs_out(intent.pace, intent.crouch, hurt, over.legs.is_none()) {
+        let hurt = here.is_some_and(|node| {
+            tactics.hazards.on_at(node, time) || tactics.hazards.hits_feet(&tactics.world.grid, node, me.feet, time)
+        });
+        if Gates::runs_out(intent.pace, hurt, zone_legs_free) {
             intent.pace = Pace::Escape(EscapeWhy::Zone);
             intent.crouch = false;
             #[cfg(test)]
             super::hazards::damage_zone_fixes::asked_by(bot.team, || super::hazards::damage_zone_fixes::count(super::hazards::damage_zone_fixes::Ev::RunOut));
         }
     }
-    // [Pace::Escape] Out of somewhere first: what of the reflex's wish slows the legs is let go, by the reason (`escape_legs`).
-    let aim = match intent.pace {
-        Pace::Escape(why) => {
-            let strip = escape_legs(why);
-            if over.fire && strip == Strip::Everything {
-                bot.reflex.hold_fire(time);
-            }
-            let had_aim = over.keys & key::AIM != 0;
-            over = strip.of(over);
-            if had_aim && over.keys & key::AIM == 0 {
-                bot.reflex.clear_aim();
-            }
-            if strip == Strip::Everything {
-                bot.motor.track = None;
-                None
-            } else {
-                aim
-            }
-        }
-        _ => aim,
-    };
-    // [traps] The crouch of the press is held to the release: the trap lands where the pose at the press said.
-    if let Some(crouch) = trap.and_then(|trap| trap.crouch) {
-        intent.crouch = crouch;
+    // [Pace::Escape] Out of somewhere first: what of the reflex's wish slows the legs is let go, by the reason (`escape_legs`),
+    // and trap/trap_react looks, presses (`AIM`/`FIRE`/`USE`/quick-slot) and crouch are skipped so sprint is never lost.
+    let view_held = bot.reflex.view_held();
+    let trap_look_aim = trap.and_then(|t| t.look).map(|look| match look {
+        traps::LookAt::Point(point) => aim_at(point),
+        traps::LookAt::Angles { yaw, pitch } => (yaw, pitch),
+    });
+    let react_look_aim = react.and_then(|r| r.look).map(aim_at);
+    let resolved = resolve_escape_and_traps(
+        intent.pace,
+        &mut over,
+        &mut bot.press,
+        &mut intent.crouch,
+        aim,
+        view_held,
+        trap.map_or(0, |t| t.key),
+        trap.and_then(|t| t.crouch),
+        trap_look_aim,
+        react.map_or(0, |r| r.keys),
+        react_look_aim,
+    );
+    if resolved.hold_fire {
+        bot.reflex.hold_fire(time);
     }
+    if resolved.clear_aim {
+        bot.reflex.clear_aim();
+    }
+    if resolved.clear_track {
+        bot.motor.track = None;
+    } else if matches!(intent.pace, Pace::Escape(EscapeWhy::Grenade)) && view_held && resolved.aim.is_some() {
+        log::debug!("bot {} keeping pinned throw aim during EscapeWhy::Grenade", bot.place);
+    }
+    let aim = resolved.aim;
     // A rest point on a lip is moved inward (`ThinkTuning::rest_off_lip`): the walk ends with the centre on the floor.
     if reacts
         && tuning.think.rest_off_lip
@@ -1896,6 +1894,27 @@ fn drive_tick_inner(
     } else {
         None
     };
+    if zone_out.is_some()
+        && tuning.hazard.run_out
+        && Gates::runs_out(intent.pace, true, zone_legs_free)
+    {
+        intent.pace = Pace::Escape(EscapeWhy::Zone);
+        intent.crouch = false;
+        let had_aim = over.keys & key::AIM != 0;
+        over = escape_legs(EscapeWhy::Zone).of(over);
+        if had_aim && over.keys & key::AIM == 0 {
+            bot.reflex.clear_aim();
+        }
+        // Clear any trap/react press or look injected earlier when standing in a zone about to turn on.
+        if let Some(trap) = trap {
+            bot.press &= !trap.key;
+        }
+        if let Some(react) = react {
+            bot.press &= !react.keys;
+        }
+        #[cfg(test)]
+        super::hazards::damage_zone_fixes::asked_by(bot.team, || super::hazards::damage_zone_fixes::count(super::hazards::damage_zone_fixes::Ev::RunOut));
+    }
     intent.straight = Gates::straight(intent.straight, zone_out.is_some());
     let goal = goal.or(zone_out);
     #[cfg(test)]
@@ -2174,7 +2193,7 @@ fn drive_tick_inner(
             let found = bot
                 .features.crossing.found
                 .take()
-                .filter(|(goal, _, _)| goal.distance_xz(at) <= REPLAN_MOVED_M);
+                .filter(|f| f.goal.distance_xz(at) <= REPLAN_MOVED_M);
             // Its own search under way: for this goal, else no longer
             // wanted.
             let waiting = match searching.own_under_way(bot.team, bot.place) {
@@ -2216,7 +2235,7 @@ fn drive_tick_inner(
             // [lane draw] A search kept to a drawn lane's room that ended over the lane's cap (the band on L1's cost, or more jumps
             // than L1's leap links): not walked; L1 for the walk, planned at the next tick.
             let found = match (found, tuning.spacing.lane_draw) {
-                (Some((goal, Some(way), crossed)), Some(set)) => {
+                (Some(crossing::Found { goal, route: Some(way), crossed, was_unshut }), Some(set)) => {
                     let jumps = lane_draw::route_leaps(&way, &tactics.world.grid);
                     match bot.features.lane.over_cap(goal, way.length(), jumps, set.away_m.get()) {
                         Some(cap) => {
@@ -2225,12 +2244,12 @@ fn drive_tick_inner(
                             bot.end_route(RouteEnd::Replanned, time);
                             None
                         }
-                        None => Some((goal, Some(way), crossed)),
+                        None => Some(crossing::Found { goal, route: Some(way), crossed, was_unshut }),
                     }
                 }
                 (found, _) => found,
             };
-            if let Some((goal, route, crossed)) = found {
+            if let Some(crossing::Found { goal, route, crossed, was_unshut }) = found {
                 // [#2081] The way keeps the clearance from the team's own traps, or there is none; a fallback search's way is held
                 // to its own reach (`traps::FALLBACK_REACH_M`).
                 let fallback = bot.features.traps.fallback_pending.take().is_some_and(|g| g.distance_xz(goal) <= REPLAN_MOVED_M);
@@ -2239,8 +2258,8 @@ fn drive_tick_inner(
                 let (route, own_trap_refused) = apply_own_trap_checked(bot, me, tactics, goal, intent.objective, checked, time);
                 bot.features.crossing.goal = crossed.then_some(goal);
                 // Both ends were on floors, from one it may walk on: proven, unless the body's own shut drops are what
-                // shut the way (`Stuck::no_way_is_proof`): a way its mates may walk is no proof for the team.
-                if route.is_none() && !own_trap_refused && bot.stuck.no_way_is_proof(time) {
+                // shut the way (`Stuck::no_way_is_proof`) and the search did not finish on the unshut filter (`was_unshut`).
+                if route.is_none() && !own_trap_refused && (bot.stuck.no_way_is_proof(time) || was_unshut) {
                     bot.no_way_to.retain(|&(old, until)| {
                         time < until && old.distance_xz(goal) > REPLAN_MOVED_M
                     });
@@ -2551,11 +2570,13 @@ fn drive_tick_inner(
                     let line = lane_draw::over_cap_line(at, way.length(), lane_draw::route_leaps(way, &tactics.world.grid), room.cap);
                     bot.nav_log.push(super::nav_log::Kind::Lane, time, line);
                 }
+                let mut lane_dropped = false;
                 if let (Some(plain), Some((from, to))) = (plain_filter, ends)
                     && (route.is_none() || over_cap.is_some())
                     && left.is_none()
                 {
                     bot.features.lane.drop_lane();
+                    lane_dropped = true;
                     filter = plain;
                     match tactics.start_route(from, to, time, side, objective, &filter, floors) {
                         Ok(found) => route = found,
@@ -2566,6 +2587,8 @@ fn drive_tick_inner(
                 // again (a shut is a preference, as the stuck spots are), and no way without them either is proof for the
                 // plays. Off: it stands until the shut ends, the search no proof (Chemical Plant's walkway beams, 45 s).
                 let mut unshut_proof = false;
+                let mut unshut_ran = false;
+                let mut left_was_unshut = false;
                 // [traps.keep_off] #2081: no second search with narrower trap discs: its way passed an own trap nearer than the
                 // clearance keep_off holds the route to, which dropped it at the next think while the body walked it, onto the
                 // trap (the bench's own catches). A way is kept only at the one clearance (`traps::own_trap_route`).
@@ -2579,6 +2602,7 @@ fn drive_tick_inner(
                     && !there
                     && let (Some(unshut), Some((from, to))) = (unshut.as_ref(), ends)
                 {
+                    unshut_ran = true;
                     let found = tactics.start_route(from, to, time, side, objective, unshut, floors);
                     #[cfg(test)]
                     stuck::drop_shuts::count(match found {
@@ -2594,6 +2618,7 @@ fn drive_tick_inner(
                         Err(planning) => {
                             hard = unshut.clone();
                             left = Some((false, planning));
+                            left_was_unshut = true;
                         }
                     }
                 }
@@ -2941,6 +2966,8 @@ fn drive_tick_inner(
                         planning,
                         body: cross_body.clone(),
                         second: Some(second),
+                        unshut: None,
+                        was_unshut: unshut_proof,
                     });
                 } else if let (Some((round, planning)), Some(ends)) = (left, ends) {
                     // It goes on at the next polls (`Bots::go_on_searching`).
@@ -2964,6 +2991,11 @@ fn drive_tick_inner(
                             bot.bench_on_partial = true;
                         }
                     }
+                    let pending_unshut = if unshut_ran || (lane_room.is_some() && !lane_dropped) {
+                        None
+                    } else {
+                        unshut
+                    };
                     no_route = path::NoRoute::Searching;
                     grant.leave_under_way(Pending {
                         place: bot.place,
@@ -2977,6 +3009,8 @@ fn drive_tick_inner(
                         planning,
                         body: cross_body.clone(),
                         second: None,
+                        unshut: pending_unshut,
+                        was_unshut: left_was_unshut || unshut_proof,
                     });
                 } else {
                     // [#2081] The way keeps the clearance from the team's own traps, or there is none (not a way out of a zone); the
@@ -3561,17 +3595,20 @@ fn drive_tick_inner(
     if let Some(keys) = stepped.filter(|_| over.strafe != 0 && !using) {
         let (side, objective) = (bot.side, intent.objective);
         let sees_open = tuning.aim.combat.clear_step_sees_open;
-        // [#2081] No side step onto an own trap: the one clearance (`traps::step_keeps_clear`).
+        // [#2081] No side step onto an own or noticed enemy trap (`traps::step_keeps_clear`).
         let own = bot.features.traps.field.clone();
+        let noticed = bot.features.traps.react.field().clone();
         let refused_own = std::cell::Cell::new(false);
         let ask = |keys: u32, strafe: u32| {
-            let to = me.feet + side_step(keys, strafe, me.yaw, tactics.clear_step_sees_lip);
+            // Always test the actual diagonal move vector (`unstick_step`), decoupling it from `clear_step_sees_lip`.
+            let to = me.feet + side_step(keys, strafe, me.yaw, true);
             let ground = tactics.clear_step_seeing(me.feet, to, time, side, objective, sees_open);
-            let trap_clear = traps::step_keeps_clear(&own, me.feet, to);
-            if ground && !trap_clear {
+            let own_clear = traps::step_keeps_clear(&own, me.feet, to);
+            let noticed_clear = traps::step_keeps_clear(&noticed, me.feet, to);
+            if ground && !own_clear {
                 refused_own.set(true);
             }
-            ground && trap_clear
+            ground && own_clear && noticed_clear
         };
         let slides = tuning.aim.combat.clear_step_slides_along;
         let (step, other_clear) = choose_step(
@@ -3640,16 +3677,18 @@ fn drive_tick_inner(
             }
             let held_off = held_off || straight || bot.motor.precise.holds_line();
             let keys = decision.keys | away.key;
-            let to = me.feet + side_step(keys, away.key, me.yaw, tactics.clear_step_sees_lip);
+            let to = me.feet + side_step(keys, away.key, me.yaw, true);
             let sees_open = tuning.aim.combat.clear_step_sees_open;
-            // [#2081] No step apart onto an own trap: the one clearance (`traps::step_keeps_clear`).
+            // [#2081] No step apart onto an own or noticed enemy trap (`traps::step_keeps_clear`).
             let own = bot.features.traps.field.clone();
+            let noticed = bot.features.traps.react.field().clone();
             let ground = !held_off && tactics.clear_step_seeing(me.feet, to, time, bot.side, intent.objective, sees_open);
-            let trap_clear = traps::step_keeps_clear(&own, me.feet, to);
-            if ground && !trap_clear {
+            let own_clear = traps::step_keeps_clear(&own, me.feet, to);
+            let noticed_clear = traps::step_keeps_clear(&noticed, me.feet, to);
+            if ground && !own_clear {
                 traps::own_trap_note(bot, time, format!("a step apart refused: it ends nearer an own trap than {:.2} m", own.reach().max(traps::FIELD_M)));
             }
-            let clear = ground && trap_clear;
+            let clear = ground && own_clear && noticed_clear;
             if clear {
                 decision.keys = keys;
             }
@@ -3657,9 +3696,10 @@ fn drive_tick_inner(
             let tie = tuning.spacing.apart_tie && away.tie;
             let other_clear = !held_off && !clear && (cfg!(test) || tie) && {
                 let other = away.other_key();
-                let other_to = me.feet + side_step(decision.keys | other, other, me.yaw, tactics.clear_step_sees_lip);
+                let other_to = me.feet + side_step(decision.keys | other, other, me.yaw, true);
                 tactics.clear_step_seeing(me.feet, other_to, time, bot.side, intent.objective, sees_open)
                     && traps::step_keeps_clear(&own, me.feet, other_to)
+                    && traps::step_keeps_clear(&noticed, me.feet, other_to)
             };
             let tied = tie && other_clear;
             if tied {
@@ -5306,7 +5346,11 @@ fn take_off_near(route: &super::path::Route, feet: Vec3) -> Option<(&'static str
 /// Each held tick is still asked of the guard with the held keys.
 pub(super) const LIP_HOLD_TICKS: u32 = 4;
 
-/// [keys] What the lip guard's last swap holds ([`LIP_HOLD_TICKS`]).
+/// Ticks a [`LipGuard::Braked`] or fast stop-swap (speed > [`LIP_GLIDE_MPS`]) is held in [`LipHold`] to prevent
+/// 20 Hz brake chatter against rims (3 ticks = 150 ms total including the trigger tick).
+const LIP_BRAKE_HOLD_TICKS: u32 = 3;
+
+/// [keys] What the lip guard's last swap or brake holds ([`LIP_HOLD_TICKS`], [`LIP_BRAKE_HOLD_TICKS`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct LipHold {
     /// The crouch it swapped in, held to this time, ms.
@@ -5329,15 +5373,41 @@ const LIP_WALK_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | k
 
 impl LipHold {
     /// The swap the guard made this tick (to `to`, at `time`), held from the next tick.
+    #[cfg(test)]
     fn swapped(&mut self, to: u32, time: u32) {
+        self.swapped_at(to, time, 0.0);
+    }
+
+    /// The swap the guard made this tick (to `to`, at `time`, moving at `speed`), held from the next tick.
+    /// Walk-key swaps hold [`LIP_HOLD_TICKS`]; stop-swaps while moving faster than [`LIP_GLIDE_MPS`] hold
+    /// [`LIP_BRAKE_HOLD_TICKS`] to damp 20 Hz rim chatter.
+    fn swapped_at(&mut self, to: u32, time: u32, speed: f32) {
         let asked = self.unheld;
         let until = time + (LIP_HOLD_TICKS - 1) * super::anomalies::TICK_MS;
         if to & key::CROUCH != 0 && asked & key::CROUCH == 0 {
             self.crouch_until = Some(until);
         }
-        // A swap to no walk key (a stop) is not held: the motor's walk is asked again at once.
         let (asked, gave) = (asked & LIP_WALK_KEYS, to & LIP_WALK_KEYS);
-        if gave != asked && gave & !key::SPRINT != 0 {
+        if gave != asked {
+            if gave & !key::SPRINT != 0 {
+                self.walk = Some(LipWalk { asked, gave, until });
+            } else if speed > LIP_GLIDE_MPS {
+                let brake_until = time + (LIP_BRAKE_HOLD_TICKS - 1) * super::anomalies::TICK_MS;
+                self.walk = Some(LipWalk { asked, gave, until: brake_until });
+            }
+        }
+    }
+
+    /// A [`LipGuard::Braked`] intervention (to `to`, at `time`), held for [`LIP_BRAKE_HOLD_TICKS`] so the motor
+    /// does not immediately re-press the falling walk keys on the next tick and chatter at 20 Hz.
+    fn braked(&mut self, to: u32, time: u32) {
+        let asked = self.unheld;
+        let until = time + (LIP_BRAKE_HOLD_TICKS - 1) * super::anomalies::TICK_MS;
+        if to & key::CROUCH != 0 && asked & key::CROUCH == 0 {
+            self.crouch_until = Some(until);
+        }
+        let (asked, gave) = (asked & LIP_WALK_KEYS, to & LIP_WALK_KEYS);
+        if gave != asked {
             self.walk = Some(LipWalk { asked, gave, until });
         }
     }
@@ -5831,9 +5901,11 @@ fn guard_keys_at(
             motor::counts::guard_from(from, GUARD_FLOOR.get());
         }
     }
-    // [keys] The swap is held its ticks (`LipHold`).
-    if let LipGuard::Swapped(to) = guard {
-        bot.lip_hold.swapped(to, time);
+    // [keys] The swap or brake is held its ticks (`LipHold`).
+    match guard {
+        LipGuard::Swapped(to) => bot.lip_hold.swapped_at(to, time, speed),
+        LipGuard::Braked(to) => bot.lip_hold.braked(to, time),
+        _ => {}
     }
     if let LipGuard::Swapped(to) | LipGuard::Braked(to) = guard {
         let verdict = if matches!(guard, LipGuard::Braked(_)) { "braked" } else { "swapped" };
@@ -5908,6 +5980,70 @@ pub(super) fn weave(keys: u32, strafe: u32) -> Option<u32> {
     (along != 0 && side == 0 && strafe != 0).then_some(keys | strafe)
 }
 
+/// Whether a tick's look is urgent and bypasses [`view_schedule::View`] (`ViewRule::Schedule`): a use, a shot,
+/// aimed sights, a seen target, or an active/pinned frag or smoke throw (so the schedule never wipes throw aim).
+fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_held: bool, look: Look) -> bool {
+    using
+        || over.fire
+        || over.keys & key::AIM != 0
+        || has_target
+        || view_held
+        || over.legs.is_some_and(|l| matches!(l.why, LegsWhy::Throwing | LegsWhy::ThrowingSmoke))
+        || matches!(look, Look::Use(_))
+}
+
+/// Output of [`resolve_escape_and_traps`]: resolved aim plus reflex/motor side effects to apply.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct EscapeResolved {
+    aim: Option<(f32, f32)>,
+    clear_track: bool,
+    hold_fire: bool,
+    clear_aim: bool,
+}
+
+/// Applies [`Pace::Escape`] stripping or non-escaping `trap` / `trap_react` looks, presses and crouch.
+#[allow(clippy::too_many_arguments)]
+fn resolve_escape_and_traps(
+    pace: Pace,
+    over: &mut reflex::Override,
+    press: &mut u32,
+    crouch: &mut bool,
+    aim: Option<(f32, f32)>,
+    view_held: bool,
+    trap_key: u32,
+    trap_crouch: Option<bool>,
+    trap_look: Option<(f32, f32)>,
+    react_keys: u32,
+    react_look: Option<(f32, f32)>,
+) -> EscapeResolved {
+    match pace {
+        Pace::Escape(why) => {
+            let strip = escape_legs(why);
+            let hold_fire = over.fire && strip == Strip::Everything;
+            let had_aim = over.keys & key::AIM != 0;
+            *over = strip.of(*over);
+            let clear_aim = had_aim && over.keys & key::AIM == 0;
+            if strip == Strip::Everything {
+                *press &= !(key::AIM | key::FIRE | key::USE);
+                let (aim, clear_track) = if view_held { (aim, false) } else { (None, true) };
+                EscapeResolved { aim, clear_track, hold_fire, clear_aim }
+            } else {
+                EscapeResolved { aim, clear_track: false, hold_fire, clear_aim }
+            }
+        }
+        _ => {
+            let aim = trap_look.or(aim);
+            *press |= trap_key;
+            let aim = react_look.or(aim);
+            *press |= react_keys;
+            if let Some(trap_crouch) = trap_crouch {
+                *crouch = trap_crouch;
+            }
+            EscapeResolved { aim, clear_track: false, hold_fire: false, clear_aim: false }
+        }
+    }
+}
+
 /// What the flags of a play's [`Intent`] allow this tick, each as one rule in one place: `drive_tick` reads
 /// the answers, so a play's override of a default (fire while carrying, stand in a zone, walk by keys,
 /// arrive at an exact spot) is one field on `Intent` and one rule here.
@@ -5926,10 +6062,11 @@ impl Gates {
         goal.is_none() && !intent.zone_ok
     }
 
-    /// Whether a body on a floor a zone hurts on now (`hurt`) escapes (`HazardTuning::run_out`, `Pace::Escape(EscapeWhy::Zone)`): it was to walk or run (a run is no
-    /// sprint on a short route), is not crouched, not sneaking and not escaping already, and the reflex's legs (a fight) are not on it.
-    pub(super) fn runs_out(pace: Pace, crouch: bool, hurt: bool, legs_free: bool) -> bool {
-        hurt && legs_free && !crouch && matches!(pace, Pace::Walk | Pace::Cruise | Pace::Arrive | Pace::Run)
+    /// Whether a body on a floor a zone hurts on now (`hurt`) escapes (`HazardTuning::run_out`, `Pace::Escape(EscapeWhy::Zone)`):
+    /// whenever it is not already escaping (a grenade escape takes priority) and the reflex's legs are free (or only standing),
+    /// overriding crouch and sneak so a crouched or sneaking body still sprints out of a hurting zone.
+    pub(super) fn runs_out(pace: Pace, hurt: bool, legs_free: bool) -> bool {
+        hurt && legs_free && !matches!(pace, Pace::Escape(_))
     }
 
     /// Whether the walk is by keys with no route (`Intent::straight`): not when a zone's way out is the goal.
@@ -7144,16 +7281,16 @@ mod tests {
     }
 
     #[test]
-    fn a_body_in_a_hurting_zone_runs_unless_it_is_crouched_runs_already_or_the_reflex_has_its_legs() {
-        assert!(Gates::runs_out(Pace::Walk, false, true, true));
-        assert!(Gates::runs_out(Pace::Cruise, false, true, true));
-        assert!(Gates::runs_out(Pace::Arrive, false, true, true));
-        assert!(Gates::runs_out(Pace::Run, false, true, true));
-        assert!(!Gates::runs_out(Pace::Escape(EscapeWhy::Grenade), false, true, true));
-        assert!(!Gates::runs_out(Pace::Walk, false, false, true));
-        assert!(!Gates::runs_out(Pace::Walk, true, true, true));
-        assert!(!Gates::runs_out(Pace::Walk, false, true, false));
-        assert!(!Gates::runs_out(Pace::Sneak, false, true, true));
+    fn a_body_in_a_hurting_zone_runs_unless_already_escaping_or_reflex_maneuvers_legs() {
+        assert!(Gates::runs_out(Pace::Walk, true, true));
+        assert!(Gates::runs_out(Pace::Cruise, true, true));
+        assert!(Gates::runs_out(Pace::Arrive, true, true));
+        assert!(Gates::runs_out(Pace::Run, true, true));
+        assert!(Gates::runs_out(Pace::Sneak, true, true), "sneaking in a hurting zone must stand and run out");
+        assert!(!Gates::runs_out(Pace::Escape(EscapeWhy::Grenade), true, true));
+        assert!(!Gates::runs_out(Pace::Escape(EscapeWhy::Zone), true, true));
+        assert!(!Gates::runs_out(Pace::Walk, false, true));
+        assert!(!Gates::runs_out(Pace::Walk, true, false));
     }
 
     #[test]
@@ -7561,5 +7698,178 @@ mod carrier_tests {
             !corridor_keeps_plain_exposure(grid, &regions, &plain, path::RouteHeight::Chord, &seen, &covered, &[], &bypassed),
             "when room excludes any covered region of plain, fine search must run"
         );
+    }
+
+    #[test]
+    fn look_urgent_keeps_aim_during_frag_and_smoke_throws_under_view_schedule() {
+        let plain = reflex::Override::default();
+        assert!(!is_look_urgent(false, &plain, false, false, Look::Path));
+        // Pinned throw (`view_held`) must mark look urgent even when no target/fire/AIM is set.
+        assert!(is_look_urgent(false, &plain, false, true, Look::Path));
+        for why in [LegsWhy::Throwing, LegsWhy::ThrowingSmoke] {
+            let throwing = reflex::Override {
+                legs: Some(reflex::Legs { at: Vec3::ZERO, within_m: 1.0, run: false, crouch: false, why }),
+                ..reflex::Override::default()
+            };
+            assert!(is_look_urgent(false, &throwing, false, false, Look::Path), "{why:?} must be look_urgent");
+            // Verify ViewRule::Schedule takes Look (never Course) when urgent is true while walking.
+            let view = view_schedule::View::default();
+            let (_, take) = view.step(view_schedule::Ask { look: true, urgent: true, walking: true }, 1_000);
+            assert_eq!(take, view_schedule::Take::Look);
+        }
+        // Non-throw legs without target/fire/view_held are not urgent by themselves.
+        let stand = reflex::Override {
+            legs: Some(reflex::Legs { at: Vec3::ZERO, within_m: 1.0, run: false, crouch: false, why: LegsWhy::Stand }),
+            ..reflex::Override::default()
+        };
+        assert!(!is_look_urgent(false, &stand, false, false, Look::Path));
+    }
+
+    #[test]
+    fn lip_hold_holds_braked_and_fast_stop_swaps_without_chatter() {
+        let mut hold = LipHold::default();
+        // Motor asks FORWARD, lip guard brakes to 0 at t=1000.
+        assert_eq!(hold.hold(key::FORWARD, 1_000, false), key::FORWARD);
+        hold.braked(0, 1_000);
+        // Next two ticks (1050, 1100): motor still asks FORWARD, LipHold keeps brake (0) to damp 20 Hz chatter.
+        assert_eq!(hold.hold(key::FORWARD, 1_050, false), 0);
+        assert_eq!(hold.hold(key::FORWARD, 1_100, false), 0);
+        // After LIP_BRAKE_HOLD_TICKS window (1150): expires, motor's FORWARD is tested again.
+        assert_eq!(hold.hold(key::FORWARD, 1_150, false), key::FORWARD);
+
+        // Changing motor keys releases the brake immediately.
+        hold.braked(0, 1_150);
+        assert_eq!(hold.hold(key::BACK, 1_200, false), key::BACK);
+
+        // Fast stop-swap (speed > LIP_GLIDE_MPS) is held; slow stop-swap (speed <= LIP_GLIDE_MPS) is not.
+        let mut fast = LipHold::default();
+        assert_eq!(fast.hold(key::FORWARD, 2_000, false), key::FORWARD);
+        fast.swapped_at(0, 2_000, LIP_GLIDE_MPS + 0.5);
+        assert_eq!(fast.hold(key::FORWARD, 2_050, false), 0);
+        assert_eq!(fast.hold(key::FORWARD, 2_100, false), 0);
+        assert_eq!(fast.hold(key::FORWARD, 2_150, false), key::FORWARD);
+
+        let mut slow = LipHold::default();
+        assert_eq!(slow.hold(key::FORWARD, 3_000, false), key::FORWARD);
+        slow.swapped_at(0, 3_000, LIP_GLIDE_MPS);
+        assert_eq!(slow.hold(key::FORWARD, 3_050, false), key::FORWARD);
+    }
+
+    #[test]
+    fn blast_around_way_out_avoids_own_traps() {
+        use grenade_threat::{Blast, Surroundings};
+        let world = tactics::tests::field();
+        let tactics = Tactics::new(world.clone(), 1.0);
+        let grid = &world.grid;
+        let tuning = Tuning::default();
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let feet = Vec3::new(23.0, 0.0, 20.0);
+        let rest = Vec3::new(20.0, 0.0, 20.0);
+        let me = PlaceView { feet, velocity: [0.0, 0.0], known_at: 1_000, seen_at: 1_000, ..super::tests::on_the_slab(23.0, 0.0, 0.0) };
+        let blast = Blast { rest, radius: 4.5, blast_at: 3_000 };
+        let smoke = super::super::smoke::Clouds::default();
+        let around_clean = BlastAround {
+            tactics: &tactics,
+            veil: smoke.veil(1_000, &tuning.smoke),
+            stuck: &bot.stuck,
+            traps: &bot.features.traps,
+            side: Some(0),
+            time: 1_000,
+            objective: false,
+        };
+        let (first_to, _) = around_clean.way_out(&me, &blast, 8.0, 8.0, true).expect("clean way out");
+        // Place an own trap directly on `first_to`; BlastAround must now pick a different floor clear of the trap.
+        bot.features.traps.field = Arc::new(crate::v026g::bots::trap_know::TrapField::round(vec![first_to], grid));
+        let around_trapped = BlastAround {
+            tactics: &tactics,
+            veil: smoke.veil(1_000, &tuning.smoke),
+            stuck: &bot.stuck,
+            traps: &bot.features.traps,
+            side: Some(0),
+            time: 1_000,
+            objective: false,
+        };
+        let (avoided_to, _) = around_trapped.way_out(&me, &blast, 8.0, 8.0, true).expect("way out around own trap");
+        assert!(
+            avoided_to.distance_xz(first_to) >= traps::FIELD_M - 0.3,
+            "BlastAround::way_out picked floor inside own trap: {avoided_to:?} vs trap {first_to:?}"
+        );
+    }
+
+    #[test]
+    fn pace_escape_skips_trap_press_and_crouch_and_keeps_pinned_throw_aim() {
+        let throw_aim = Some((1.2, 0.35));
+        let trap_look = Some((0.0, -1.0));
+        let react_look = Some((0.5, -0.5));
+
+        // EscapeWhy::Grenade with pinned throw (`view_held = true`): skips trap/react presses & crouch,
+        // clears AIM/FIRE/USE from press, but KEEPS throw_aim so the grenade finishes its arc.
+        let mut over = reflex::Override { keys: key::AIM | key::CROUCH, fire: true, ..reflex::Override::default() };
+        let mut press = key::AIM | key::USE;
+        let mut crouch = false;
+        let res = resolve_escape_and_traps(
+            Pace::Escape(EscapeWhy::Grenade),
+            &mut over,
+            &mut press,
+            &mut crouch,
+            throw_aim,
+            true,
+            key::QUICK[0],
+            Some(true),
+            trap_look,
+            key::AIM | key::FIRE,
+            react_look,
+        );
+        assert_eq!(res.aim, throw_aim, "pinned throw aim must survive EscapeWhy::Grenade");
+        assert!(!res.clear_track);
+        assert!(res.hold_fire && res.clear_aim);
+        assert_eq!(press, 0, "escape must strip AIM/FIRE/USE and skip trap/react keys");
+        assert!(!crouch, "escape must skip trap.crouch");
+
+        // EscapeWhy::Grenade without pinned throw (`view_held = false`): wipes aim and track.
+        let mut over2 = reflex::Override::default();
+        let mut press2 = 0;
+        let mut crouch2 = false;
+        let res2 = resolve_escape_and_traps(
+            Pace::Escape(EscapeWhy::Grenade),
+            &mut over2,
+            &mut press2,
+            &mut crouch2,
+            throw_aim,
+            false,
+            key::QUICK[0],
+            Some(true),
+            trap_look,
+            key::AIM | key::FIRE,
+            react_look,
+        );
+        assert_eq!(res2.aim, None);
+        assert!(res2.clear_track);
+        assert_eq!(press2, 0);
+        assert!(!crouch2);
+
+        // EscapeWhy::Zone: skips trap/react presses & crouch so sprint is never lost, while keeping aim/fire.
+        let mut over3 = reflex::Override { fire: true, keys: key::AIM, ..reflex::Override::default() };
+        let mut press3 = 0;
+        let mut crouch3 = false;
+        let res3 = resolve_escape_and_traps(
+            Pace::Escape(EscapeWhy::Zone),
+            &mut over3,
+            &mut press3,
+            &mut crouch3,
+            throw_aim,
+            false,
+            key::QUICK[0],
+            Some(true),
+            trap_look,
+            key::AIM | key::FIRE,
+            react_look,
+        );
+        assert_eq!(res3.aim, throw_aim);
+        assert!(!res3.clear_track && !res3.hold_fire && res3.clear_aim);
+        assert_eq!(press3, 0);
+        assert!(!crouch3);
+        assert!(over3.fire);
+        assert_eq!(over3.keys & key::AIM, 0);
     }
 }

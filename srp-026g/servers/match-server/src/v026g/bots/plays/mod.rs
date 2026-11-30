@@ -958,7 +958,10 @@ impl Ctx<'_> {
         // could otherwise block two objectives and win).
         let similar = |p: Vec3| p.distance_xz(self.me.feet) <= to.distance_xz(self.me.feet) * 1.5 + 10.0 && !in_lanes(p);
         let alternative = match target {
-            TargetRef::Battery(b) => (0..self.view.batteries.len()).filter(|&o| o != b).filter_map(|o| self.battery_at(o)).any(similar),
+            TargetRef::Battery(b) => (0..self.view.batteries.len())
+                .filter(|&o| o != b)
+                .filter_map(|o| self.battery_lying(o).filter(|&at| self.can_take(at)))
+                .any(similar),
             TargetRef::Container(id) => {
                 let team = self.view.containers.iter().find(|c| c.id == id).map(|c| c.team);
                 self.view.containers.iter().filter(|c| c.id != id && Some(c.team) == team).any(|c| similar(c.at))

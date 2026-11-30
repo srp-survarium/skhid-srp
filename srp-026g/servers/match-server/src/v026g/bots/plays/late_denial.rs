@@ -58,14 +58,36 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// Retry interval for `State::Drop` if the initial `key::DROP` press was missed, ms (matches `collect::LET_GO_AGAIN_MS`).
+const DROP_AGAIN_MS: u32 = 2_500;
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) {
+    if !cx.view.objective().has_homes() {
         return;
     }
     let Some(theirs) = cx.view.containers.iter().find(|c| c.team != cx.me.team) else {
         return;
     };
-    if theirs.batteries == 0 {
+    let target = TargetRef::Container(theirs.id);
+    let slot = Some(u32::from(theirs.id));
+    let running = matches!(cx.bot.current, Some((PlayKind::LateDenial, t, _)) if t == target);
+    if running && cx.me.carrying.is_some() {
+        // Carrying a stolen battery to drop it at their container: stay at Rank::Alarm (mirroring `plays::sneak`)
+        // so Collect does not preempt LateDenial before `State::Drop` releases it.
+        out.push(Candidate {
+            kind: PlayKind::LateDenial,
+            target,
+            rank: Rank::Alarm,
+            score: Score::ONE,
+            why: Explain::default(),
+            slot: slot.map(|key| SlotKey {
+                kind: PlayKind::LateDenial,
+                key,
+            }),
+        });
+        return;
+    }
+    if cx.view.objective().is_actor(cx.me) || theirs.batteries == 0 {
         return;
     }
     // [A296 item 4, `mods.behind_open`] A team behind reads the time left shorter (`BehindOpen::time_left`).
@@ -78,11 +100,11 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         .into_iter()
         .collect();
     // [fix-team push `mods.push`] In a push the guard is counted net of the bot's group (`Ctx::push_net`).
-    given.extend(cx.push_net(TargetRef::Container(theirs.id), theirs.at).map(|net| (Input::EnemiesNearTarget, net)));
+    given.extend(cx.push_net(target, theirs.at).map(|net| (Input::EnemiesNearTarget, net)));
     out.extend(cx.candidate_given(
         PlayKind::LateDenial,
-        TargetRef::Container(theirs.id),
-        Some(u32::from(theirs.id)),
+        target,
+        slot,
         &given,
     ));
 }
@@ -91,7 +113,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 pub enum State {
     Approach,
     Steal { tries: u8, last_use: u32 },
-    Drop,
+    Drop { pressed: u32 },
 }
 
 pub fn start(_target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -> State {
@@ -134,8 +156,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             )
         }
         State::Steal { .. } if cx.me.carrying.is_some() => {
-            *state = State::Drop;
-            Step::Continue(Intent::stay().pressing(key::DROP).hold_fire())
+            *state = State::Drop { pressed: cx.now };
+            Step::Continue(Intent::stay().pressing(key::DROP).let_go())
         }
         State::Steal { .. } if count == 0 => Step::Done("container emptied"),
         State::Steal { tries, last_use } => {
@@ -158,9 +180,16 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             }
             Step::Continue(intent)
         }
-        State::Drop => {
+        State::Drop { pressed } => {
             if cx.me.carrying.is_some() {
-                return Step::Continue(Intent::stay().pressing(key::DROP).hold_fire());
+                // Mirror `Collect::LetGo`: if `key::DROP` was missed after `DROP_AGAIN_MS`, press `key::FIRE`
+                // (which drops a carried battery in the client as `key::DROP` does).
+                let mut intent = Intent::stay().let_go();
+                if cx.now >= *pressed + DROP_AGAIN_MS {
+                    *pressed = cx.now;
+                    intent = intent.pressing(key::FIRE);
+                }
+                return Step::Continue(intent);
             }
             *state = State::Steal {
                 tries: 0,
@@ -219,5 +248,44 @@ mod tests {
             panic!("{state:?}");
         };
         assert_eq!(near.go, Go::Stay, "stays put within use_near_m: {near:?}");
+    }
+
+    #[test]
+    fn running_late_denial_keeps_alarm_on_carry_yields_collect_and_falls_back_to_fire() {
+        let mut s = Scenario::field(Mode::Batteries);
+        let box_at = Vec3::new(68.0, 0.0, 30.0);
+        s.bot(0, 0, box_at - Vec3::new(1.0, 0.0, 0.0));
+        s.container_count(1, 0); // Even if that was the last battery in their container!
+        s.current = Some((PlayKind::LateDenial, TargetRef::Container(1), s.view.clock));
+        s.view.places[0].carrying = Some(0);
+
+        let found = denials(&s);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].rank, Rank::Alarm);
+        // Collect yields while LateDenial is running and carrying so LateDenial finishes dropping.
+        let mut collect_out = Vec::new();
+        super::super::collect::candidates(&s.cx(0), &mut collect_out);
+        assert!(collect_out.is_empty(), "Collect must yield to running LateDenial drop: {collect_out:?}");
+
+        // State::Steal -> State::Drop presses DROP, then after DROP_AGAIN_MS falls back to FIRE.
+        let mut rng = Rng::new(1);
+        let mut state = State::Steal { tries: 1, last_use: 0 };
+        let Step::Continue(first) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_ne!(first.press & key::DROP, 0);
+        assert!(matches!(state, State::Drop { .. }));
+
+        s.view.clock += 500;
+        let Step::Continue(waiting) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(waiting.press, 0);
+
+        s.view.clock += DROP_AGAIN_MS;
+        let Step::Continue(fallback) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_ne!(fallback.press & key::FIRE, 0, "missed DROP must fall back to FIRE");
     }
 }
