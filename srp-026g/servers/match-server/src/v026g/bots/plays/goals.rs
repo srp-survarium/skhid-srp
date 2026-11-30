@@ -343,13 +343,13 @@ impl Ctx<'_> {
 }
 
 /// Maximum own-side `Camp | High` route vantage anchors added to hold plays (`HoldExit` / `Crossfire`).
-const CAMP_HIGH_ANCHORS_MAX: usize = 4;
+const CAMP_HIGH_ANCHORS_MAX: usize = 2;
 /// Minimum horizontal spacing (m) between a `Camp | High` route anchor and any enemy exit or another anchor.
 const CAMP_HIGH_APART_M: f32 = 15.0;
 
 /// Up to [`CAMP_HIGH_ANCHORS_MAX`] own-side `Camp | High` route vantage points (the final waypoint
-/// of each tagged route) that are `fine_goal`, outside spawn areas, and at least [`CAMP_HIGH_APART_M`]
-/// from existing enemy exits and from each other.
+/// of each tagged route), prioritizing `High` routes and highest `reward`, that are `fine_goal`,
+/// outside spawn areas, and at least [`CAMP_HIGH_APART_M`] from existing enemy exits and each other.
 pub(super) fn camp_high_anchors(cx: &Ctx) -> Vec<Vec3> {
     use crate::v026g::bots::routes::RouteRole;
     let Some(side) = cx.bot.side else {
@@ -359,17 +359,23 @@ pub(super) fn camp_high_anchors(cx: &Ctx) -> Vec<Vec3> {
         .enemy_side(side)
         .map(|enemy| cx.tactics.exits(enemy))
         .unwrap_or(&[]);
-    let mut anchors: Vec<Vec3> = Vec::new();
-    for route in cx.tactics.routes_of(side) {
+    let mut ranked: Vec<(bool, f32, Vec3)> = cx
+        .tactics
+        .routes_of(side)
+        .filter(|route| route.has_any_role(&[RouteRole::Camp, RouteRole::High]))
+        .filter_map(|route| {
+            let &vantage = route.points.last()?;
+            let is_high = route.has_any_role(&[RouteRole::High]);
+            let reward = if route.reward.is_finite() { route.reward } else { 0.0 };
+            Some((is_high, reward, vantage))
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.total_cmp(&a.1)));
+    let mut anchors: Vec<Vec3> = Vec::with_capacity(CAMP_HIGH_ANCHORS_MAX);
+    for (_, _, vantage) in ranked {
         if anchors.len() >= CAMP_HIGH_ANCHORS_MAX {
             break;
         }
-        if !route.has_any_role(&[RouteRole::Camp, RouteRole::High]) {
-            continue;
-        }
-        let Some(&vantage) = route.points.last() else {
-            continue;
-        };
         if !cx.tactics.fine_goal(vantage, cx.now, Some(side))
             || cx.tactics.in_spawn_area(vantage, None)
             || exits.iter().any(|&e| e.distance_xz(vantage) < CAMP_HIGH_APART_M)
@@ -378,6 +384,12 @@ pub(super) fn camp_high_anchors(cx: &Ctx) -> Vec<Vec3> {
             continue;
         }
         anchors.push(vantage);
+    }
+    if !anchors.is_empty() {
+        log::trace!(
+            "goals: side {side} selected {} Camp/High anchors (cap {CAMP_HIGH_ANCHORS_MAX})",
+            anchors.len()
+        );
     }
     anchors
 }
@@ -1130,5 +1142,56 @@ mod tests {
         let mut rng = Rng::new(5);
         assert_eq!(perch_first(&s.cx(0), anchor, &mut rng, ring.clone()), ring);
         assert_eq!(rng.next_u64(), untouched);
+    }
+
+    #[test]
+    fn camp_high_anchors_caps_at_two_and_prioritizes_high_then_reward() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
+        let camp_lo = Vec3::new(26.0, 0.0, 4.0);
+        let camp_hi = Vec3::new(26.0, 0.0, 20.0);
+        let high_lo = Vec3::new(24.0, 0.0, 36.0);
+        let high_hi = Vec3::new(46.0, 0.0, 4.0);
+        for &pt in &[camp_lo, camp_hi, high_lo, high_hi] {
+            assert!(s.tactics.fine_goal(pt, s.view.clock, Some(0)), "{pt:?}");
+            assert!(!s.tactics.in_spawn_area(pt, None), "{pt:?}");
+            assert!(
+                s.tactics.exits(1).iter().all(|e| e.distance_xz(pt) >= CAMP_HIGH_APART_M),
+                "{pt:?} too near exits {:?}",
+                s.tactics.exits(1)
+            );
+        }
+        let mk = |vantage: Vec3, reward: f32, roles: Vec<RouteRole>| HumanRoute {
+            team: 0,
+            lives: 10,
+            reward,
+            fight: reward,
+            points: vec![Vec3::new(15.0, 0.0, 15.0), vantage],
+            roles,
+            ..Default::default()
+        };
+        s.tactics.set_routes(vec![
+            mk(camp_lo, 1.0, vec![RouteRole::Camp]),
+            mk(camp_hi, 5.0, vec![RouteRole::Camp]),
+            mk(high_lo, 1.5, vec![RouteRole::High]),
+            mk(high_hi, 3.0, vec![RouteRole::High, RouteRole::Camp]),
+        ]);
+        let out = camp_high_anchors(&s.cx(0));
+        assert_eq!(out.len(), 2, "capped at CAMP_HIGH_ANCHORS_MAX=2: {out:?}");
+        // Both `High` routes outrank `Camp`-only routes, ordered by highest reward first.
+        assert!(out[0].distance_xz(high_hi) < 0.5, "expected highest-reward High first: {out:?}");
+        assert!(out[1].distance_xz(high_lo) < 0.5, "expected second High next: {out:?}");
+
+        // With only 1 High route and 2 Camp routes, fills slot 2 with the highest-reward Camp route.
+        s.tactics.set_routes(vec![
+            mk(camp_lo, 1.0, vec![RouteRole::Camp]),
+            mk(camp_hi, 5.0, vec![RouteRole::Camp]),
+            mk(high_lo, 1.5, vec![RouteRole::High]),
+        ]);
+        let out = camp_high_anchors(&s.cx(0));
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out[0].distance_xz(high_lo) < 0.5, "{out:?}");
+        assert!(out[1].distance_xz(camp_hi) < 0.5, "{out:?}");
     }
 }

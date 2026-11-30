@@ -100,6 +100,10 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// Modest score factor for own-side `Camp | High` route vantage chokes (keeps them below
+/// direct enemy exits and active track chokes).
+const CAMP_HIGH_SCORE_FACTOR: f32 = 0.82;
+
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`, `weight_timed`): the players' research favours the
 /// play in one mode.
@@ -111,7 +115,12 @@ pub fn tuning() -> PlayTuning {
 fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
     let weight = cx.num(kind, cx.view.objective().weight_key());
     let arrival = cx.tuning.commit.crossfire_arrival_tau_s.map_or(1.0, |tau| arrival_chance(cx, &c, tau));
-    c.score = Score::new(c.score.get() * weight * arrival);
+    let point_factor = if matches!(c.target, TargetRef::Point(_)) {
+        CAMP_HIGH_SCORE_FACTOR
+    } else {
+        1.0
+    };
+    c.score = Score::new(c.score.get() * weight * arrival * point_factor);
     (!c.score.is_zero()).then_some(c)
 }
 
@@ -225,16 +234,17 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             chokes.push(TargetRef::Place(track.who));
         }
     }
-    if !has_track_choke {
-        for anchor in super::goals::camp_high_anchors(cx) {
-            chokes.push(TargetRef::Point(anchor));
-        }
-    }
     // The running one stays while it has a place.
     let running = match cx.bot.current {
         Some((PlayKind::Crossfire, t, _)) => Some(t),
         _ => None,
     };
+    if running.is_none() && !has_track_choke {
+        // At most 2 prioritized `Camp | High` anchors from `goals::camp_high_anchors`.
+        for anchor in super::goals::camp_high_anchors(cx) {
+            chokes.push(TargetRef::Point(anchor));
+        }
+    }
     if let Some(t) = running
         && !chokes.contains(&t)
         && choke_key(t).is_some()
@@ -1345,5 +1355,52 @@ mod tests {
         let with_track = crossfires(&s, 0);
         assert!(with_track.iter().any(|c| c.target == TargetRef::Place(1)));
         assert!(!with_track.iter().any(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5)));
+    }
+
+    #[test]
+    fn crossfire_camp_high_anchors_apply_score_factor_and_cap_at_two() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 20.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 20.0));
+        let mk = |vantage: Vec3, reward: f32, roles: Vec<RouteRole>| HumanRoute {
+            team: 0,
+            lives: 12,
+            reward,
+            fight: reward,
+            points: vec![Vec3::new(15.0, 0.0, 15.0), vantage],
+            roles,
+            ..Default::default()
+        };
+        let p1 = Vec3::new(26.0, 0.0, 4.0);
+        let p2 = Vec3::new(26.0, 0.0, 20.0);
+        let p3 = Vec3::new(24.0, 0.0, 36.0);
+        let p4 = Vec3::new(46.0, 0.0, 4.0);
+        s.tactics.set_routes(vec![
+            mk(p1, 1.0, vec![RouteRole::Camp]),
+            mk(p2, 2.0, vec![RouteRole::Camp]),
+            mk(p3, 3.0, vec![RouteRole::High]),
+            mk(p4, 4.0, vec![RouteRole::High]),
+        ]);
+        let out = crossfires(&s, 0);
+        let points: Vec<&Candidate> = out.iter().filter(|c| matches!(c.target, TargetRef::Point(_))).collect();
+        // At most 2 anchors x 2 crossfire halves = 4 Point candidates.
+        assert!(
+            !points.is_empty() && points.len() <= 4,
+            "expected at most 2 Camp/High anchors (4 half-slots), got {}: {points:#?}",
+            points.len()
+        );
+        // Verify score factor (0.82) relative to raw candidate before `weighed`.
+        let first = points[0];
+        let raw = s
+            .cx(0)
+            .candidate(PlayKind::Crossfire, first.target, first.slot.map(|k| k.key))
+            .expect("raw candidate");
+        assert!(
+            (first.score.get() - raw.score.get() * CAMP_HIGH_SCORE_FACTOR).abs() < 1e-4,
+            "got {}, expected {}",
+            first.score.get(),
+            raw.score.get() * CAMP_HIGH_SCORE_FACTOR
+        );
     }
 }
