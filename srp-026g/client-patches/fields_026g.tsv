@@ -2126,6 +2126,7 @@ survarium::jump_logic_state_landing	movement	0x24	u8	initialized to FF at 0x336C
 survarium::player_logic_stand_jump_state	player	0x1C	ptr<survarium::player>	0x337045 and 0x3440F1: jump state's player
 survarium::player_logic_stand_jump_state	selector	0x18	ptr<survarium::weapon_user_animations_selector>	0x3439EB then 0x3439EE: owner selector with the cooked animation container
 survarium::weapon_user_animations_selector	clips	0x40	ptr<survarium::weapon_user_animations_container>	0x3439EE: container passed to get_jump_animation_pair
+survarium::weapon_user_animations_container	forward_generic_landing	0x51C	ptr<vostok::resources::managed_resource>	forward jump HUD slot 39 at +480h, the shared generic landing in pack version 5
 survarium::weapon_user_animations_container	forward_landing	0x52C	ptr<vostok::resources::managed_resource>	first-person jump array +480h (0x336B04), entry 43; ported selector uses the forward landing-to-sprint resource here
 survarium::weapon_user_animations_selector	state_count	0x08	u32	state list size incremented at 0x2FADF8
 survarium::weapon_user_animations_selector	head	0x10	ptr<survarium::posture_state>	first registered posture, ctor 0x2FAB70

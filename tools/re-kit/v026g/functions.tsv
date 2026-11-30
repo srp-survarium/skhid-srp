@@ -2608,3 +2608,6 @@ va	status	ref_021d	name
 0x0084d800	reviewed		vostok::physics::initialize_cc_idle_max_slope_angle_cos [descriptive]
 0x0084d880	reviewed		vostok::physics::initialize_cc_slope_slide_full_dot [descriptive]
 0x00296ab0	verified		survarium::player_logic_preview_state::player_logic_preview_state
+0x003b1c10	verified	0x0025ff46	mix_rotations
+0x003b3250	verified		vostok::animation::bake_time_channel
+0x003b4ea0	verified		vostok::animation::fix_up_b_spline_clip

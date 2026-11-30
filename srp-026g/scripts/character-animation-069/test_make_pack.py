@@ -39,6 +39,7 @@ class CharacterAnimationTests(unittest.TestCase):
     def test_sprint_direction_order_and_two_foot_takeoffs(self):
         donor = list(range(78))
         for start, extra in ((36, 60), (44, 72), (52, 66)):
+            donor[start + 6] = donor[start + 2]
             for index in [*range(start + 1, start + 8, 2), *range(extra + 1, extra + 6, 2)]:
                 donor[index] = f'look-{start}'
         for view in ('jump', 'jump_hud'):
@@ -46,7 +47,7 @@ class CharacterAnimationTests(unittest.TestCase):
             self.assertEqual(mapped[:36], list(range(36)))
             for start, extra in ((36, 60), (44, 72), (52, 66)):
                 self.assertEqual(mapped[start:start + 8],
-                                 [start, f'look-{start}', extra, f'look-{start}',
+                                 [start, f'look-{start}', extra, start + 2,
                                   start + 4, f'look-{start}', extra + 2, extra + 4])
 
     def test_widen_two_event_headers_keeps_every_payload(self):

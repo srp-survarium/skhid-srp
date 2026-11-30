@@ -3,6 +3,18 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — complete locomotion clips and native playback comparison
+
+PR #2967 pack 5 preserves all 392 locomotion clips for the three 0.26g
+selectors, including the 12 generic landings. Safe Rust selects touchdown
+and post-jump states. A sprint request after an ordinary short jump now goes
+through run. The new playback check compares both native executables on the
+mounted clips. It verified 740,320 equal-phase joint poses, 127,260 joint
+blends and 4,608 sprint landing lookups in both views and all three families.
+Two clients played the movement and jump sequences in match `067d9104`.
+All 77 uploaded worlds passed. All 26 original speed targets and minimums
+match. Pack 5 is unreleased. [Measurement details](notes/character-animation-port.md)
+
 ## 2026-11-30 — 0.26g speed targets with 0.69d locomotion
 
 PR #2967 pack version 4 uses the native 0.26g speed lookup and both original

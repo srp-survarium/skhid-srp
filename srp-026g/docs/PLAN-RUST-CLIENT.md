@@ -12,7 +12,7 @@ documents when a gate passes or a decision changes. Do not infer completion from
 code existing: distinguish implemented, host-tested, native-tested, played and
 released. No release is authorized by this plan.
 
-The 0.69d locomotion and landing port with 0.26g movement targets in PR #2967 has its own [plan and match evidence](notes/character-animation-port.md).
+PR #2967 implements landing selection and jump exits in Rust with the original 0.26g speed targets. Pack 5 passed the native playback comparison for all 392 locomotion clips and a two-client local match. It is unreleased. [Plan, playback measurements and match evidence](notes/character-animation-port.md)
 
 ## Decisions and evidence
 

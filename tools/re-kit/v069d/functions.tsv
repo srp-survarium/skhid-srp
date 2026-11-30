@@ -146,3 +146,7 @@ va	status	name	evidence
 0x2003341b0	reviewed	survarium::player_movement_speeds::load	Loads default, desired and minimal numeric rows, divides each live cell by its default and stores both absolute and normalized grids.
 0x20041af90	reviewed	survarium::jump_logic_state_landing::is_sprint_after_jump	Accepts the three sprint landing clip indices 64, 70 and 76.
 0x20041afb0	reviewed	survarium::jump_logic_state_landing::is_run_after_jump	Tests the forward run landing clip at index 62.
+0x200595730	verified	vostok::animation::fix_up_b_spline_clip	Descriptive name. The playback check executes the fixup on every donor clip and verifies every relocated track and event payload.
+0x20056c5f0	verified	vostok::animation::bake_b_spline_span	Descriptive name. Executed on every nonempty span of each distinct locomotion track. See character-animation-069/verify_playback.py.
+0x20056c420	verified	vostok::animation::evaluate_frame	Descriptive name. The playback check exercises forward sampling and backward seeks and compares values and cached domain indices with 0.26g.
+0x20055cab0	verified	mix_rotations	Descriptive name. The playback check compares this native mixer with 0.26g 0x003b1c10 on 606 clip pairs at three weights.

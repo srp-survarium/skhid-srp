@@ -3411,7 +3411,6 @@ va	status	ref_021d	name
 0x0014e800	inferred-high	0x000f2533	vostok::math::normalize_safe
 0x001c8b90	inferred-medium	0x0013d36a	vostok::render::render_surface_texture_instance_proxy::texel_factor
 0x003b1450	inferred-high	0x0025f8ff	vostok::animation::mixing::n_ary_tree_time_scale_calculator::visit
-0x003b1c10	inferred-medium	0x0025ff46	mix_rotations
 0x003b2050	inferred-medium	0x0026022f	vostok::animation::bone_matrices_computer::computed_local_bone_transform
 0x003b3180	inferred-medium	0x00260e7f	vostok::animation::evaluate_frame
 0x003b3340	inferred-medium		vostok::animation::time_channel::domain
@@ -3477,9 +3476,7 @@ va	status	ref_021d	name
 0x00397c20	inferred-high		survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]
 0x00338e90	inferred-high		survarium::victory_item_core_carry_state::is_ready_to_be_deactivated [descriptive]
 0x003b3050	inferred-high		vostok::animation::time_channel::domains_count [descriptive]
-0x003b3250	inferred-high		vostok::animation::bake_time_channel [descriptive]
 0x003b33b0	inferred-medium		vostok::animation::bake_time_channel_domain [descriptive]
-0x003b4ea0	inferred-medium		vostok::animation::fix_up_b_spline_clip [descriptive]
 0x003b4f40	inferred-high		vostok::animation::create_baked_animation [descriptive]
 0x003b50d0	inferred-high		vostok::animation::baked_animation_size [descriptive]
 0x0031e960	inferred-medium		vostok::animation::mixing::animation_lexeme_parameters::animation_lexeme_parameters [descriptive]

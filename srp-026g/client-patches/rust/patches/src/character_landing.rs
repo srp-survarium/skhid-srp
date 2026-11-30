@@ -37,8 +37,8 @@ impl LandingInput {
 
 /// The original index names one of two feet in a direction's eight pairs.
 /// Takeoff keeps both feet. All three landing looks share the same donor clip.
-pub fn index(native: u32, motion: SprintLanding, look: bool) -> u32 {
-    if motion == SprintLanding::Native || !(36..60).contains(&native) {
+pub fn index(native: u32, motion: SprintLanding, look: bool, generic_available: impl FnOnce() -> bool) -> u32 {
+    if !(36..60).contains(&native) || (motion == SprintLanding::Native && !generic_available()) {
         return native;
     }
     let base = 36 + (native - 36) / 8 * 8;
@@ -49,7 +49,7 @@ pub fn index(native: u32, motion: SprintLanding, look: bool) -> u32 {
         SprintLanding::Stop => 2,
         SprintLanding::Run => 6,
         SprintLanding::Sprint => 7,
-        SprintLanding::Native => return native,
+        SprintLanding::Native => 3,
     }
 }
 
@@ -77,17 +77,17 @@ pub fn on_restore(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// 0x20041af90 and 0x20041afb0. Only its forward run landing has index 62.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum JumpExit {
-    Ordinary,
-    Stop,
+    Stock,
+    Regular,
     Run { forward: bool },
     Sprint,
 }
 
 impl JumpExit {
-    pub fn after(movement: SprintLanding, forward: bool) -> Self {
+    pub fn after(movement: SprintLanding, forward: bool, ported: impl FnOnce() -> bool) -> Self {
         match movement {
-            SprintLanding::Native => Self::Ordinary,
-            SprintLanding::Stop => Self::Stop,
+            SprintLanding::Native if !ported() => Self::Stock,
+            SprintLanding::Native | SprintLanding::Stop => Self::Regular,
             SprintLanding::Run => Self::Run { forward },
             SprintLanding::Sprint => Self::Sprint,
         }
@@ -147,11 +147,13 @@ mod tests {
             for foot in [0, 4] {
                 let base = direction + foot + 2;
                 for (motion, offset) in [(SprintLanding::Stop, 2), (SprintLanding::Run, 6), (SprintLanding::Sprint, 7)] {
-                    assert_eq!(index(base, motion, false), direction + offset);
-                    assert_eq!(index(base + 1, motion, true), direction + 1);
+                    assert_eq!(index(base, motion, false, || false), direction + offset);
+                    assert_eq!(index(base + 1, motion, true, || false), direction + 1);
                 }
-                assert_eq!(index(base, SprintLanding::Native, false), base);
-                assert_eq!(index(base + 1, SprintLanding::Native, true), base + 1);
+                assert_eq!(index(base, SprintLanding::Native, false, || false), base);
+                assert_eq!(index(base + 1, SprintLanding::Native, true, || false), base + 1);
+                assert_eq!(index(base, SprintLanding::Native, false, || true), direction + 3);
+                assert_eq!(index(base + 1, SprintLanding::Native, true, || true), direction + 1);
             }
         }
     }

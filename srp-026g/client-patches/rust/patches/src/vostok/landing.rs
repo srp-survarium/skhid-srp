@@ -5,23 +5,43 @@ use super::{Context, Reg, ui::c_string};
 
 /// The tagged clip exists only in the ported selectors. A different weapon
 /// family can keep its native jump table and use the same executable.
+pub(super) unsafe fn uses_ported_clips(selector: raw::WeaponUserAnimationsSelector) -> Option<bool> {
+    // SAFETY: the active selector retains its cooked container throughout entry.
+    let clips = unsafe { selector.clips()? };
+    // SAFETY: native jump tables contain 60 slots, initialized when the cook finishes.
+    let clip = unsafe { clips.forward_landing()? };
+    // SAFETY: this bank owns the resource reference.
+    unsafe { has_prefix(clip, b"animations/single/character_069/landing_v1/") }
+}
+
+unsafe fn has_prefix(clip: raw::ManagedResource, prefix: &[u8]) -> Option<bool> {
+    // SAFETY: the caller keeps the clip alive while inspecting its registered name.
+    let entry = unsafe { clip.name_entry()? };
+    // SAFETY: the entry owns its NUL-terminated name.
+    let name = unsafe { c_string(entry.name(), 256)? }.to_bytes();
+    Some(name.strip_prefix(b"resources/").unwrap_or(name).starts_with(prefix))
+}
+
+unsafe fn generic_available(state: raw::JumpLogicStateLanding) -> Option<bool> {
+    // SAFETY: the live landing belongs to the bound jump.
+    let outer = unsafe { state.owner()? };
+    // SAFETY: the outer state retains its selector.
+    let selector = unsafe { outer.selector()? };
+    // SAFETY: the bound selector owns the cooked bank.
+    let bank = unsafe { selector.clips()? };
+    // SAFETY: every bank has all 60 registered jump pairs.
+    let clip = unsafe { bank.forward_generic_landing()? };
+    // SAFETY: the bank retains the resource until the lookup completes.
+    unsafe { has_prefix(clip, b"animations/single/character_069/landing_generic/") }
+}
+
 unsafe fn entry_movement(state: raw::JumpLogicStateLanding) -> Option<SprintLanding> {
     // SAFETY: caller has the initialized embedded landing of a bound player.
     let outer = unsafe { state.owner()? };
     // SAFETY: outer is that player's active jump; it owns its selector reference.
     let selector = unsafe { outer.selector()? };
-    // SAFETY: the active selector retains its cooked container throughout entry.
-    let clips = unsafe { selector.clips()? };
-    // SAFETY: native jump tables contain 60 slots, initialized when the cook finishes.
-    let clip = unsafe { clips.forward_landing()? };
-    // SAFETY: the slot owns the resource, retaining its registered name for this call.
-    let entry = unsafe { clip.name_entry()? };
-    // SAFETY: an entry owns its NUL-terminated resource name.
-    let name = unsafe { c_string(entry.name(), 256)? }.to_bytes();
-    let name = name.strip_prefix(b"resources/").unwrap_or(name);
-    if !name.starts_with(b"animations/single/character_069/landing_v1/") {
-        return None;
-    }
+    // SAFETY: the active jump retains the bound selector.
+    if !unsafe { uses_ported_clips(selector)? } { return None; }
     // SAFETY: outer is bound to the player that is touching down.
     let player = unsafe { outer.player()? };
     // SAFETY: the native simulation owns the current input throughout the transition.
@@ -47,7 +67,11 @@ unsafe fn select(ctx: &mut Context<'_>, state: raw::JumpLogicStateLanding, look:
     // SAFETY: caller has the initialized or restored substate at this retrieval.
     let motion = unsafe { *state.movement() };
     if let Some(motion) = SprintLanding::from_byte(motion) {
-        ctx.set_reg(Reg::Eax, index(ctx.reg(Reg::Eax), motion, look));
+        let selected = index(ctx.reg(Reg::Eax), motion, look, || {
+            // SAFETY: the caller keeps the landing and its clip bank bound.
+            unsafe { generic_available(state) }.unwrap_or(false)
+        });
+        ctx.set_reg(Reg::Eax, selected);
     }
 }
 

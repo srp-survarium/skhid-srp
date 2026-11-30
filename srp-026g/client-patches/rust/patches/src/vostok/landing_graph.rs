@@ -118,7 +118,11 @@ unsafe fn update_edges(selector: Selector) -> Option<()> {
         SprintLanding::Native
     };
     // SAFETY: 2 is sprint forward in the native jump-type enum.
-    let exit = JumpExit::after(movement, unsafe { *stand_jump.jump_direction() } == 2);
+    let forward = unsafe { *stand_jump.jump_direction() } == 2;
+    let exit = JumpExit::after(movement, forward, || {
+        // SAFETY: this bound selector retains its animation container while its FSM ticks.
+        unsafe { super::landing::uses_ported_clips(selector) }.unwrap_or(false)
+    });
     // SAFETY: list order is the seven native states followed by post-run, post-sprint.
     let idle = unsafe { selector.head()? };
     // SAFETY: the constructor placed the ordinary run immediately after idle.
@@ -139,9 +143,9 @@ unsafe fn update_edges(selector: Selector) -> Option<()> {
     // SAFETY: native constructor appends run immediately after sprint.
     let run_edge = unsafe { sprint_edge.next()? };
     let sprint_target = match exit {
-        JumpExit::Ordinary => sprint,
+        JumpExit::Stock => sprint,
         JumpExit::Sprint => after_sprint,
-        JumpExit::Stop | JumpExit::Run { .. } => run,
+        JumpExit::Regular | JumpExit::Run { .. } => run,
     };
     let run_target = if exit == (JumpExit::Run { forward: true }) { after_run } else { run };
     // SAFETY: this jump owns these edges and all targets share its selector.

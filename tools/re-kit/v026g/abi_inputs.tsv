@@ -7045,3 +7045,10 @@ va	name	location	role	basis
 0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	ECX	destination for two managed resource pointers	observed
 0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	EAX	index shared by both views	observed
 0x00336ac0	survarium::weapon_user_animations_container::get_jump_animation_pair	entry ESP+4	cooked resource container (HUD +480h and world +910h)	observed
+0x003b4ea0	vostok::animation::fix_up_b_spline_clip	EAX	packed clip, 16-byte event headers	observed
+0x003b1c10	mix_rotations	EAX	vector of weighted Euler rotations	observed
+0x003b1c10	mix_rotations	entry ESP+4	four-float result	observed
+0x003b1c10	mix_rotations	entry ESP+8	absolute-rotation flag	observed
+0x003b3250	vostok::animation::bake_time_channel	EAX	packed B-spline track	observed
+0x003b3250	vostok::animation::bake_time_channel	ESI	output channel header	observed
+0x003b3250	vostok::animation::bake_time_channel	entry ESP+4	output coefficients and knots	observed

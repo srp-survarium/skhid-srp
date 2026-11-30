@@ -62,7 +62,14 @@ def adapted(group, source, target):
             looks = source[start + 1:start + 8:2] + source[extra + 1:extra + 6:2]
             if len(set(looks)) != 1:
                 raise ValueError(f'{group}: distinct sprint looks at {start}')
+            if source[start + 2] != source[start + 6]:
+                raise ValueError(f'{group}: distinct generic landing per support foot at {start}')
+            # Landing look always resolves to +1. Its former +3 slot can keep
+            # the generic landing shared by both feet in the donor bank.
+            clips[start + 3] = source[start + 2]
             clips[start + 2], clips[start + 6], clips[start + 7] = source[extra:extra + 6:2]
+        if set(clips) != set(source):
+            raise ValueError(f'{group}: jump compaction lost a donor resource')
         return clips
     raise ValueError(f'unknown selector layout {group}: {len(target)} target, {len(source)} source')
 
@@ -158,6 +165,8 @@ def build(port, donor, stock, out, work):
                 family_path = name[len(SOURCE):]
                 if '_landing_to_' in name.rsplit('/', 1)[1]:
                     family_path = 'landing_v1/' + family_path
+                elif group.removesuffix('_hud') == 'jump' and i in (39, 47, 55):
+                    family_path = 'landing_generic/' + family_path
                 dest = DEST + family_path
                 used[name] = dest
                 values[f'{group}.{i}'] = dest
@@ -184,7 +193,7 @@ def build(port, donor, stock, out, work):
     for hud, world in pairs:
         if lengths.get(hud) != lengths.get(world):
             raise ValueError(f'first/third-person durations differ: {hud}, {world}')
-    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '4',
+    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '5',
                 'target_build': '0.26g', 'description': '0.69d player locomotion clips in both views',
                 'operations': assets + operations + [{'op': 'config_set', 'path': PLAYER,
                     'values': authored_speeds(subprocess.check_output(

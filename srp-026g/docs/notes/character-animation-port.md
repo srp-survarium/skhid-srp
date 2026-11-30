@@ -14,7 +14,7 @@ Its `gameplay/players/default.player` SHA-256 is `a135e799ad63b77e47c762cca3e446
 Retail 0x2003341b0 loads five nine-cell grids and divides desired and minimum
 by the authored speed. The direction lookup at 0x200333f50 feeds 0x20030bc10.
 The 0.26g controller uses its native 13 speed groups at 0x2f0980. Pack
-version 4 writes only the authored clip speeds in `movement_speed.default`.
+versions 4 and 5 write only the authored clip speeds in `movement_speed.default`.
 The native cook divides the mounted 0.26g desired and minimum values by these
 speeds to set animation playback. The later character.tsv edit owns the gameplay
 targets and leaves those 13 clip calibration fields to the pack. The donor's forward and diagonal nominal
@@ -39,8 +39,8 @@ runs both original initializers and checks the jump contact boundary.
 
 ## First-person and world movement
 
-Pack version 4 composes the rifle, pistol and carried-item selectors over the
-mounted resources. It assigns 1,236 selector entries to 380 retail clips.
+Pack version 5 composes the rifle, pistol and carried-item selectors over the
+mounted resources. It assigns 1,236 selector entries to 392 distinct retail clips.
 The converter checks all 70 ordered bone names, expands event descriptors
 from 12 to 16 bytes, relocates their tracks and checks paired durations.
 Moving base, directional look, crouch, aimed movement, sprint and jump use
@@ -59,7 +59,10 @@ The movement pack uses the existing 60 registered jump pairs. The two takeoffs
 in each eight-entry sprint block keep their original positions. All landing
 and takeoff looks in that direction must name the same donor clip in the
 respective view. The converter checks that before assigning the stop, run
-and sprint bases to offsets 2, 6 and 7 and the shared look to offset 1.
+and sprint bases to offsets 2, 6 and 7 and the shared landing look to offset 1.
+Both support feet share the original generic landing pose. Offset 3 holds it
+in each direction, with a distinct resource-name prefix for compatibility
+with older banks. All 78 retail jump entries are represented in the 60 pairs.
 0.26g loads both views, registers the pairs, and owns their normal lifetimes.
 
 The linked client samples movement when the native landing activates at
@@ -117,6 +120,54 @@ uploaded sprint-after-jump at 24,150 ms and run-after-jump at 28,050 ms.
 Across the recording, 19 player states contained sprint-after-jump and 12
 contained run-after-jump, reported from both local and observer simulations.
 The shared world reader accepted all 1,496 uploads from that match.
+
+## Playback verification and two-client match (pack version 5)
+
+The pack includes the 12 generic first-person and world landing assets missing
+from version 4. Retail selects a directed landing for every legal input at
+touchdown. The generic fallback still resolves for both feet, including after
+restore. An ordinary short jump followed by a sprint request enters run before
+sprint, matching the retail state graph. Safe Rust in `character_landing.rs`
+chooses the landing and jump exit. The native engine samples curves and mixes
+poses. Movement keeps the mounted 0.26g targets and slope handling.
+
+`tools/check character-playback` runs the real retail and patched executable
+routines on a readback from the local client's mounted resources. The same
+comparison ran directly on the local play executable. It checks all three
+mounted selector families, in first person and world view. It rebuilds each
+clip with the current converter and compares its bytes with the readback.
+The two views of every selected pair have matching durations.
+
+| Comparison | Coverage and result |
+|---|---|
+| Clip data | 1,236 entries, 392 clips, 70 ordered bones, 258 event descriptors. The relocated track and event payloads match. |
+| Native curves | 246,960 channels, 59,151 distinct tracks, 637,630 cubic spans. Maximum absolute difference bound across a span was 0.000002677 in that channel's units. |
+| Reconstructed poses at equal phase | 10,576 authored frames, 740,320 joint poses. Maximum joint-position difference was 0.00180 mm, foot/toe difference 0.00102 mm, and per-frame foot/toe displacement difference 0.00062 mm. |
+| Actual rotation mixers | 606 movement clip pairs at three weights across all 70 joints. Across 127,260 joint blends the largest quaternion component difference was 0.000000537, allowing equivalent quaternion signs. |
+| Sprint touchdown | 4,608 native lookups, each checked in both views and all three families. The comparison covered direction bits, allowed and denied sprint, three takeoff directions, both feet, main pose, look and restore. All 18 directed retail entries were reached. A separate forced default exercised the generic fallback. |
+
+The private fixture at `private/controller-animation-069d/playback-v5.tar.gz`
+contains the retail executable, donor selectors, clips and skeleton, and the
+corresponding files extracted through the local game's actual mount order.
+Its SHA-256 is `edaa841f892aa723ffea090bbea539269e5abbc2a3c2c5b562f5e1258e5997c2`.
+For a different pack version, extract the donor and mounted trees including
+both rigs, and supply them with the two executables and porter to
+`srp-026g/scripts/character-animation-069/verify_playback.py`.
+
+Two clients ran pack 5 on Military Warehouses in match `067d9104`. After
+both joined, each repeated walks in all eight directions while standing,
+aiming, crouching and crouch-aiming, three sprint directions and four jump
+and touchdown input sequences. The server's world reader accepted all 77
+uploads. Both observer streams captured the other character jumping, and
+reported walking, crouched movement and sprinting during the trials. The
+local executable SHA-256 was
+`d5f85b4ae1e2ba5119de8a786463a5673908c8320a843eda7cda44d46a19cc6b`
+and the overlay SHA-256 was
+`1c8a18ebe53bf5a93bd23a207a0b529f5f155c075977424170162658cb5f0940`.
+All 26 desired and minimum speeds in the mounted player config matched the
+original Skhid values. The numerical comparisons measure clip fidelity at
+equal phase. Actual time on screen also depends on controller speed and
+blend scheduling. The recording samples worlds at regular server intervals.
 
 ## Local test with 0.26g speed targets (pack version 4)
 

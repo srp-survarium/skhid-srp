@@ -111,6 +111,18 @@ def check_graph(data):
             targets = [states.index(run.read(e + 0x20)) for e in outgoing]
             assert targets == [6, 4, 5, {0xff: 2, 0: 1, 1: 1, 2: 8}[motion],
                                7 if (motion, direction) == (1, 2) else 1, 0]
+    # Retail's jump has no direct edge to ordinary sprint. A short jump
+    # followed by a sprint request returns through run. A stock bank keeps
+    # its original edge; changing banks on the selector must restore it.
+    run.word(SELECTOR + 0x40, CONTAINER)
+    run.word(CONTAINER + 0x52c, RESOURCE)
+    run.word(RESOURCE + 0xb0, ENTRY)
+    run.word(ENTRY + 8, NAME)
+    for prefix, target in ((b'character_069/landing_v1', 1), (b'weapons', 2)):
+        run.emu.mem_write(NAME, b'animations/single/' + prefix + b'/forward\0')
+        run.word(jump + 0x128, jump + 0x48)
+        execute(0x2fb980, (0x2fb985,), {UC_X86_REG_EDI: SELECTOR})
+        assert run.read(outgoing[3] + 0x20) == states[target]
     execute(0x336a90, (0x336ab7,), {UC_X86_REG_ECX: states[8]})
     for idx, site in ((1, 0x3360a9), (2, 0x336737), (7, 0x3360a9), (8, 0x336737)):
         params = native.LOBBY
@@ -176,6 +188,17 @@ def main():
                     regs = {UC_X86_REG_EBX: LANDING, UC_X86_REG_EAX: old,
                             UC_X86_REG_ESI: OUTER, UC_X86_REG_EDI: OUTER, UC_X86_REG_ECX: 0}
                     assert execute(site, regs) == want, (site, old, choice, want)
+    # On a ported v5 bank an original/unset landing byte recovers the donor's
+    # generic base and shared look. Old banks keep their exact native indices.
+    run.word(CONTAINER + 0x51c, RESOURCE)
+    run.emu.mem_write(NAME, b'animations/single/character_069/landing_generic/base/landing\0')
+    run.emu.mem_write(LANDING + 0x24, b'\xff')
+    for base in (36, 44, 52):
+        for foot in (0, 4):
+            for site in (MAIN, LOOK, RESTORE):
+                regs = {UC_X86_REG_EBX: LANDING, UC_X86_REG_EAX: base + foot + (3 if site == LOOK else 2),
+                        UC_X86_REG_ESI: OUTER, UC_X86_REG_EDI: OUTER, UC_X86_REG_ECX: 0}
+                assert execute(site, regs) == base + (1 if site == LOOK else 3)
     print('passed all four landing hooks, both support feet and three directions, including restore and stock selectors')
 
 

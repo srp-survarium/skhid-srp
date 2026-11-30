@@ -25,3 +25,7 @@ va	name	source	ret_cleanup	result
 0x2003341b0	survarium::player_movement_speeds::load	manual	0	RAX output table
 0x20041af90	survarium::jump_logic_state_landing::is_sprint_after_jump	manual	0	AL predicate result
 0x20041afb0	survarium::jump_logic_state_landing::is_run_after_jump	manual	0	AL predicate result
+0x200595730	vostok::animation::fix_up_b_spline_clip	manual	0	packed offsets relocated in place
+0x20056c5f0	vostok::animation::bake_b_spline_span	manual	0	four power-basis coefficients written to R8
+0x20056c420	vostok::animation::evaluate_frame	manual	0	one float per channel written to R8
+0x20055cab0	mix_rotations	manual	0	quaternion written to RCX
