@@ -18,6 +18,7 @@ given), LIKELY or GUESS.
 
 | Note | Covers |
 |---|---|
+| [0.26g performance investigation](performance-026g.md) | Measured client and server optimizations, replay profiling, and experiments with small or negative returns |
 | [0.69 scope completion](scopes-069-completion.md) | Current port, preserved released fits, native optical eyes and validation evidence |
 | [login_chat.md](login_chat.md) | Command line, login over TLS, the browser server (removed), presence, chat transport and layouts |
 | [player-to-player.md](player-to-player.md) | **Everything players' games send each other** (inputs, pickups, kit choices, worlds, lobby text), with examples, and how the server and each game check it |

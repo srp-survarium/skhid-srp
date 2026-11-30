@@ -1,0 +1,37 @@
+# 0.26g performance investigation, 2026-11-30
+
+The baseline is `3dcc065f2`, after revision 76. It includes the earlier animation domain search, Bullet broadphase stack reuse, model-tree SIMD culling, texture streaming and shader-constant changes. The measurements below cover the indicated work units on the development machine.
+
+## Changes and measurements
+
+| Work unit | Before → after | How it was measured |
+| --- | --- | --- |
+| Evaluate a bone's nine animation channels | 288 → 219 median TSC ticks | Native i386 evaluator on 59 cooked clips and 45 sample times. An ordered two-knot channel with current interval zero goes straight to the stock cubic. In a separate sample of three replays, 171 of 233 mapped domain-search samples were in two-knot channels. |
+| Traverse a quantized triangle mesh | 79.82M → 50.89M median TSC ticks per batch | Whole i386 walker over 24 game mesh assets with generated trees and 3,072 constructed casts, eight passes per batch. Patch 262 expands the two XYZ corners with SSE2. All batches produced the same 75,368 callbacks and order hash. |
+| Post a living player's bones to the renderer | 804 → 391 median TSC ticks for a stock rig, 1,681 → 818 for an extended rig | Native hook with renderer submission stubbed, 500,000 calls per trial. Checking the rig before copying avoids reading the stock rig's 4,416-byte palette. The extended rig copies directly into the outgoing palette. The living player also skips the corpse-state lock. |
+| Parse one world frame | 4.399 → 2.255 µs on x86-64, 6.256 → 3.466 µs on i686 | CPU time over 501 captured worlds, 100 passes per trial, with alternating builds. The animation reader advances past fixed-width fields together and examines just the float exponent while consuming the full value. On 259,233 original and mutated inputs both parsers returned identical slot and section extents or identical refusals. |
+| Answer a bot's obstruction query | 322 → 132 ms on School, 418 → 150 ms on London, 197 → 100 ms on Mamayev Kurgan | Medians for 40,000 generated floor-to-floor rays per geometry. Shot clearance, cover and battery use stop at the first blocking triangle. All 120,000 Boolean answers matched. |
+| Construct 12 pairs of corner and Tab minimaps | 1,606 → 1 ms | Five Ruffle runs per version using the rebuilt HUD. The first Rudnya map selection moved from 2 to 5 ms. Both views share the selected image, and Tab computes the crop when requested. |
+| Update 20 players 250 times with the corner minimap hidden | 27 → below 1 ms with Tab closed, 47 → 25 ms with Tab open | Ruffle timed the entire batch. With the corner visible and Tab closed the same workload took 25 → 24 ms. Each hidden map retains enough state to catch up when shown. |
+| Report the playback position 2,000 times with the standard empty marker list | 46.5 → 12.5 ms with slider validation every second report | Ten Ruffle samples per build in A/B/B/A order. With no intermediate validation the same calls took 45 → 6 ms. Under arbitrary seeks with 32 markers they took 196.5 → 168 ms. The timer covers the movie, excluding the native GFx call. |
+
+World framing is one part of the upload check. With a validation context and 110 accepted snapshots from a different capture, the complete validator took 7.95 → 7.28 µs on the host and 12.59 → 11.71 µs on i686. Individual i686 timing ranges overlapped.
+
+The animation check passed 63,008 original-versus-patched cases. In the clip benchmark, all 1,318,680 channel evaluations produced identical output bits and interval choices. The mesh check passed 12,288 comparisons, including guarded page boundaries and floating-point status. Run them with `tools/check animation-math` and `tools/check mesh-ray-bounds`.
+
+The full ragdoll Unicorn check covered living players, detached headwear, rollback and respawn. The patch crate passed 702 Rust tests with three ignored. Its Clippy check stopped at the existing modulo expression in `hold_keys.rs:96`. Both server crate checks passed, including Clippy. The minimap behavior passed `tools/check artefact-hunt-hud` and both HUD harnesses also passed on the movies extracted from the local test mount. Private reproduction drivers and detailed timings are under `private/perf-hotspots-2026-11-30/` in the main checkout.
+
+## Replay profile
+
+The native comparison uses the same 20-place Cologne replay (m4424, seed 2408839916) at 1280×720 on a GeForce RTX 3060 Ti. Both executables identify as local revision 76. Their resource layers are identical. The two changed Flash movies have a separate test mount so their cost can be measured independently of the executable changes.
+
+The baseline placed 162 of 1,157 simulation-thread samples outside the Wine wait library in the replay position update through the GFx movie invoke. Another 21 went through the play-state update. This is a playback-specific cost. The movie now stores the new position on receipt and updates the thumb when CLIK next validates it. The native invocation count is unchanged. `tools/check replay-controls-ui` passed for playback, keyboard seeks, mouse drags, marker replacement and button state. The wider `font-glyphs` check reported the same five missing font ranges as an earlier run, across the HUD and lobby movies.
+
+## What to investigate next
+
+1. **Bot commander allocations.** Profile `bots/mod.rs` candidate collection in a 10v10 match with decision tracing off. It clones each candidate and its explanation before team assignment sorts them. If allocations account for a material part of commander time, pass one mutable batch through assignment. Compare the assigned roles and the five trace entries with tracing on and off.
+2. **Parallel player drawing.** The separate `perf/parallel` experiment measured 4.14 → 3.65 ms of logic-thread CPU per frame in one pair. Repeat on the current executable with the same players, draw phases and world hashes. Check shared submission and corpse-state ownership before widening task dispatch. The join accounted for 1.94% of one earlier wall-sample run. Most of that run's other waits were frame pacing.
+3. **Moved-model selection.** Measure the fraction of visible objects accepted by the moved-only callback. The two `scene::select_models` sites install the callback at 0x150220, which reads the moved byte first. A sparse list would also have to maintain order across insertion, erasure, mirror rebuilding and frame-end clearing. Other callers of the generic callback method can request every visible model.
+4. **GPU post-processing.** Isolate the two `copy_image.ps` draws before replacing either of them. In the 1,720-frame high-settings trace, the two labels had median segment times of 0.138 and 0.048 ms at variable GPU clocks. Trace source, destination, format, gamma and later consumers on the target GPU. A separate check of six archived captures found that all 10,900 bloom-combine draws used the permutation that reads six bloom levels.
+
+Two smaller CPU experiments had low returns. On 571 Rudnya model boxes and 131 camera poses, inheriting a group's frustum planes increased median query time from 3.16 to 3.67 µs. Testing for rejection after each pair of planes saved 0.45 µs per query, about 2.7 µs at six queries per frame. Replacing the screen-factor phase's integer division by five helped a small hot array and slowed the 16,384-model case. The complete serial driver occupied 0.19–0.30% of the main thread's wall samples in three archived runs.
