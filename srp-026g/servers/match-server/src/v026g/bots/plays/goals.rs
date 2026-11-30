@@ -281,6 +281,15 @@ const CLIMB_TRACKS: usize = 3;
 /// (`tactics::STOREY_FROM_M`).
 const STOREY_OVER_M: f32 = 2.0;
 
+/// Whether any spot in `spots` satisfies `test`, scanning non-storey spots (`s.y <= anchor.y + STOREY_OVER_M`,
+/// where [`Ctx::exposed_climb`] returns `false` with zero pierce raycasts) before storey spots.
+/// Boolean-identical to `spots.iter().any(|&s| test(s))` for any pure predicate `test`.
+pub(super) fn any_fine_spot(spots: &[Vec3], anchor: Vec3, mut test: impl FnMut(Vec3) -> bool) -> bool {
+    let limit = anchor.y + STOREY_OVER_M;
+    spots.iter().any(|&s| s.y <= limit && test(s))
+        || spots.iter().any(|&s| s.y > limit && test(s))
+}
+
 impl Ctx<'_> {
     /// Whether the way up to `to`, a spot on a storey over its `anchor`, lies
     /// in sight of an enemy the bot knows of just now: the straight line from
@@ -305,6 +314,9 @@ impl Ctx<'_> {
             .filter_map(|t| t.own.filter(|&(_, time)| self.now.saturating_sub(time) < CLIMB_FRESH_MS))
             .map(|(at, _)| at)
             .collect();
+        if seen.is_empty() {
+            return false;
+        }
         seen.sort_by(|a, b| {
             a.distance_xz(self.me.feet)
                 .total_cmp(&b.distance_xz(self.me.feet))
@@ -350,48 +362,51 @@ const CAMP_HIGH_APART_M: f32 = 15.0;
 /// Up to [`CAMP_HIGH_ANCHORS_MAX`] own-side `Camp | High` route vantage points (the final waypoint
 /// of each tagged route), prioritizing `High` routes and highest `reward`, that are `fine_goal`,
 /// outside spawn areas, and at least [`CAMP_HIGH_APART_M`] from existing enemy exits and each other.
-pub(super) fn camp_high_anchors(cx: &Ctx) -> Vec<Vec3> {
+/// Memoized per `(side, now)` in [`Memo`] so all bots and hold plays share one computation per tick.
+pub(super) fn camp_high_anchors(cx: &Ctx) -> std::sync::Arc<Vec<Vec3>> {
     use crate::v026g::bots::routes::RouteRole;
     let Some(side) = cx.bot.side else {
-        return Vec::new();
+        return std::sync::Arc::new(Vec::new());
     };
-    let exits = cx
-        .enemy_side(side)
-        .map(|enemy| cx.tactics.exits(enemy))
-        .unwrap_or(&[]);
-    let mut ranked: Vec<(bool, f32, Vec3)> = cx
-        .tactics
-        .routes_of(side)
-        .filter(|route| route.has_any_role(&[RouteRole::Camp, RouteRole::High]))
-        .filter_map(|route| {
-            let &vantage = route.points.last()?;
-            let is_high = route.has_any_role(&[RouteRole::High]);
-            let reward = if route.reward.is_finite() { route.reward } else { 0.0 };
-            Some((is_high, reward, vantage))
-        })
-        .collect();
-    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.total_cmp(&a.1)));
-    let mut anchors: Vec<Vec3> = Vec::with_capacity(CAMP_HIGH_ANCHORS_MAX);
-    for (_, _, vantage) in ranked {
-        if anchors.len() >= CAMP_HIGH_ANCHORS_MAX {
-            break;
+    cx.memo.camp_high_anchors(cx.tactics, cx.now, side, || {
+        let exits = cx
+            .enemy_side(side)
+            .map(|enemy| cx.tactics.exits(enemy))
+            .unwrap_or(&[]);
+        let mut ranked: Vec<(bool, f32, Vec3)> = cx
+            .tactics
+            .routes_of(side)
+            .filter(|route| route.has_any_role(&[RouteRole::Camp, RouteRole::High]))
+            .filter_map(|route| {
+                let &vantage = route.points.last()?;
+                let is_high = route.has_any_role(&[RouteRole::High]);
+                let reward = if route.reward.is_finite() { route.reward } else { 0.0 };
+                Some((is_high, reward, vantage))
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.total_cmp(&a.1)));
+        let mut anchors: Vec<Vec3> = Vec::with_capacity(CAMP_HIGH_ANCHORS_MAX);
+        for (_, _, vantage) in ranked {
+            if anchors.len() >= CAMP_HIGH_ANCHORS_MAX {
+                break;
+            }
+            if !cx.tactics.fine_goal(vantage, cx.now, Some(side))
+                || cx.tactics.in_spawn_area(vantage, None)
+                || exits.iter().any(|&e| e.distance_xz(vantage) < CAMP_HIGH_APART_M)
+                || anchors.iter().any(|&a| a.distance_xz(vantage) < CAMP_HIGH_APART_M)
+            {
+                continue;
+            }
+            anchors.push(vantage);
         }
-        if !cx.tactics.fine_goal(vantage, cx.now, Some(side))
-            || cx.tactics.in_spawn_area(vantage, None)
-            || exits.iter().any(|&e| e.distance_xz(vantage) < CAMP_HIGH_APART_M)
-            || anchors.iter().any(|&a| a.distance_xz(vantage) < CAMP_HIGH_APART_M)
-        {
-            continue;
+        if !anchors.is_empty() {
+            log::trace!(
+                "goals: side {side} selected {} Camp/High anchors (cap {CAMP_HIGH_ANCHORS_MAX})",
+                anchors.len()
+            );
         }
-        anchors.push(vantage);
-    }
-    if !anchors.is_empty() {
-        log::trace!(
-            "goals: side {side} selected {} Camp/High anchors (cap {CAMP_HIGH_ANCHORS_MAX})",
-            anchors.len()
-        );
-    }
-    anchors
+        anchors
+    })
 }
 
 /// The spots a hold may pick from, with the humans' perches first for a share
@@ -1193,5 +1208,40 @@ mod tests {
         assert_eq!(out.len(), 2, "{out:?}");
         assert!(out[0].distance_xz(high_lo) < 0.5, "{out:?}");
         assert!(out[1].distance_xz(camp_hi) < 0.5, "{out:?}");
+    }
+
+    #[test]
+    fn any_fine_spot_scans_non_storey_before_storey_with_exact_boolean_parity() {
+        let anchor = Vec3::new(0.0, 1.0, 0.0);
+        let storey_a = Vec3::new(5.0, 5.0, 0.0);
+        let storey_b = Vec3::new(6.0, 4.0, 0.0);
+        let ground_a = Vec3::new(7.0, 1.5, 0.0);
+        let ground_b = Vec3::new(8.0, 3.0, 0.0); // exactly anchor.y + STOREY_OVER_M -> non-storey
+        let spots = [storey_a, storey_b, ground_a, ground_b];
+
+        // When a non-storey spot passes, storey spots are never visited at all.
+        let mut visited = Vec::new();
+        let found = any_fine_spot(&spots, anchor, |p| {
+            visited.push(p);
+            p == ground_b
+        });
+        assert!(found);
+        assert_eq!(visited, vec![ground_a, ground_b], "non-storey spots checked before storey spots");
+
+        // When only a storey spot passes, non-storey spots are checked first and then the storey spot matches.
+        visited.clear();
+        let found = any_fine_spot(&spots, anchor, |p| {
+            visited.push(p);
+            p == storey_b
+        });
+        assert!(found);
+        assert_eq!(visited, vec![ground_a, ground_b, storey_a, storey_b]);
+
+        // Parity across all 16 pass/fail bitmasks of the 4 spots + empty slice.
+        assert!(!any_fine_spot(&[], anchor, |_| true));
+        for mask in 0u8..16 {
+            let pred = |p: Vec3| spots.iter().position(|&q| q == p).is_some_and(|i| (mask >> i) & 1 != 0);
+            assert_eq!(any_fine_spot(&spots, anchor, pred), spots.iter().copied().any(pred), "mask={mask:#b}");
+        }
     }
 }

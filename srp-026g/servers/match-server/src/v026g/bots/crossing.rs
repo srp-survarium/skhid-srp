@@ -484,7 +484,20 @@ pub fn escape_borne(
     if let Some((route, end)) = kept.as_ref().filter(|(route, _)| body.leaves(cost(route))) {
         return (Some(route.clone()), field(*end, None));
     }
-    let any = tactics.escape_way(from, goal, time, side, objective, &hard.landings_opened(spent));
+    let opened = if hard.landings().is_empty() {
+        None
+    } else {
+        let opened = hard.landings_opened(spent);
+        (opened.landings().len() < hard.landings().len()).then_some(opened)
+    };
+    let Some(opened) = opened else {
+        log::trace!("crossing: escape_borne skipped duplicate escape_way (no landings opened)");
+        return match kept {
+            Some((kept, end)) => (Some(kept), field(end, None)),
+            None => (None, None),
+        };
+    };
+    let any = tactics.escape_way(from, goal, time, side, objective, &opened);
     match any {
         Some((any, end))
             if body.leaves(cost(&any))
@@ -636,12 +649,13 @@ fn out_of_ring(
     if !body.leaves(hurt(tactics, crossed, 0.0, s, body.armour())) {
         return None;
     }
-    // A few metres: searched to its end at once.
-    let mut iters = usize::MAX;
+    // A few metres: bounded so an obstructed exit cannot flood the whole grid in one poll.
+    const RING_ESCAPE_ITERS: usize = 16_000;
+    let mut iters = RING_ESCAPE_ITERS;
     start(tactics, from, exit, time, side, objective, body, &shuts, &mut iters)
         .ok()
         .flatten()
-        .or_else(|| path::plan_where(grid, from, exit, |n| shuts.hard_open(grid, n)))
+        .or_else(|| tactics.plan_escape_bounded(from, exit, |n| shuts.hard_open(grid, n), RING_ESCAPE_ITERS))
         .map(|route| (route, by_shuts))
 }
 
@@ -1119,5 +1133,34 @@ pub(crate) mod tests {
         // No landing shut: the grid's ring alone, which the open north is not: no walk, as before.
         let (route, _, _, _) = choose(&three, from, None, Some(crossed), &weak, 0, Some(0), false, &RouteFilter::open());
         assert!(route.is_none());
+    }
+
+    #[test]
+    fn escape_borne_skips_duplicate_escape_when_landings_unchanged() {
+        let world = field_with(|map| {
+            map.zones.push(zone("harsh", 0.50, (30.0, 20.0), (12.0, 12.0)));
+        });
+        let tactics = Tactics::new(world, 1.0);
+        let from = tactics.world.grid.locate(Vec3::new(30.0, 0.0, 20.0), 1.5).unwrap();
+        // Low-health body where the kept escape does not leave give_up_left, triggering the fallback path.
+        let low = fixture(0.30);
+        let before = path::searches().searches;
+        let (route_open, line_open) = escape_borne(&tactics, from, None, 0, Some(0), false, &RouteFilter::open(), &low, &[]);
+        let searches_open = path::searches().searches - before;
+        assert!(route_open.is_some());
+        assert!(line_open.is_none());
+        assert_eq!(searches_open, 1, "open filter must not re-run identical escape_way: {searches_open}");
+
+        // Filter whose only shut landing is Refused (unchanged by landings_opened) also runs once.
+        let refused = RouteFilter::shutting_landings(vec![super::super::stuck::Shut {
+            kind: super::super::stuck::ShutKind::Refused,
+            landing: Vec3::new(5.0, 0.0, 5.0),
+            lasts: super::super::stuck::Lasts::Until(u32::MAX),
+        }]);
+        let before = path::searches().searches;
+        let (route_refused, _) = escape_borne(&tactics, from, None, 0, Some(0), false, &refused, &low, &[]);
+        let searches_refused = path::searches().searches - before;
+        assert!(route_refused.is_some());
+        assert_eq!(searches_refused, 1, "unchanged Refused-only filter must not re-run escape_way");
     }
 }

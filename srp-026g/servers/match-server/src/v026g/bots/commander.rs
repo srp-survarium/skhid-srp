@@ -1532,7 +1532,7 @@ impl Bots {
             let escape = wanted.zip(home).map(|(target, home)| {
                 let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
                 let held = &self.teams[usize::from(team)].knowledge.threat.held;
-                push_escape(tactics, &tuning, now, side, target.at(), home, &known, held)
+                push_escape(tactics, &self.memo, &tuning, now, side, target.at(), home, &known, held)
             });
             let state = &mut self.teams[usize::from(team)];
             // [fix-team logging] The enemies alive where the worlds put them: the push lines count them by the target.
@@ -1743,6 +1743,7 @@ impl Bots {
                 lines: Default::default(),
                 offers: Default::default(),
             };
+            let _take_scope = self.memo.bot_take_scope(bot.place, now);
             let mut candidates = Vec::new();
             plays::candidates(&cx, &mut candidates);
             // [fix-team push] A push's escort follows its taker (CoverHuman on it, in the objective band).
@@ -2339,6 +2340,7 @@ pub(super) fn team_no_way(bot: &Bot, team: &[(Vec3, u32)], now: u32) -> Vec<(Vec
 #[allow(clippy::too_many_arguments)]
 fn push_escape(
     tactics: &Tactics,
+    memo: &plays::memo::Memo,
     tuning: &Tuning,
     now: u32,
     side: Option<i32>,
@@ -2354,7 +2356,7 @@ fn push_escape(
         let n = (length / step).ceil() as usize;
         (0..=n).map(|i| (i as f32 * step).min(length)).map(|s| (s, at(s))).collect()
     };
-    let (way, way_m) = match tactics.route(from, home, now, side) {
+    let (way, way_m) = match memo.route(tactics, from, home, now, side) {
         Some(route) => {
             let height = if tuning.feel.floor_height_clear { RouteHeight::Floor } else { RouteHeight::Chord };
             let length = route.length();

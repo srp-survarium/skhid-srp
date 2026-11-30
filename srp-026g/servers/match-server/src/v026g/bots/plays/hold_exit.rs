@@ -101,7 +101,10 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     // A carrier brings the battery home first.
-    if cx.me.carrying.is_some() {
+    if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
+        return;
+    }
+    if cx.num(PlayKind::HoldExit, cx.view.objective().weight_key()) <= 0.0 {
         return;
     }
     let running = match cx.bot.current {
@@ -110,6 +113,9 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     };
     for (index, &exit) in cx.tactics.exits(enemy).iter().enumerate() {
         let target = TargetRef::Exit(index);
+        if cx.set_aside(PlayKind::HoldExit, target) || cx.lone_into_cued(PlayKind::HoldExit, target) {
+            continue;
+        }
         // Offered only where a spot is fine for it now: taking it to find
         // none ended it within the second (the audit's churn), and the
         // set-aside that followed let it be taken again 8 s later.
@@ -137,8 +143,12 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         );
         return;
     }
-    for (idx, anchor) in super::goals::camp_high_anchors(cx).into_iter().enumerate() {
+    let anchors = super::goals::camp_high_anchors(cx);
+    for (idx, &anchor) in anchors.iter().enumerate() {
         let target = TargetRef::Point(anchor);
+        if cx.set_aside(PlayKind::HoldExit, target) || cx.lone_into_cued(PlayKind::HoldExit, target) {
+            continue;
+        }
         if running != Some(target) && (!allow_new_camp_high || !has_fine_spot(cx, anchor)) {
             continue;
         }
@@ -238,10 +248,12 @@ fn fine(cx: &Ctx, at: Vec3, exit: Vec3, moved: f32) -> bool {
         && !cx.exposed_climb(at, exit)
 }
 
-/// [fine any] Whether [`fine_spots`] has one: the same spots in the same order, stopping at the first that passes.
+/// [fine any] Whether [`fine_spots`] has one: scans non-storey spots first (0 pierce raycasts in
+/// `exposed_climb`) before storey spots, stopping at the first that passes.
 fn has_fine_spot(cx: &Ctx, exit: Vec3) -> bool {
     let moved = cx.num(PlayKind::HoldExit, "moved_min_m");
-    spots_by(cx, exit).iter().any(|at| fine(cx, *at, exit, moved))
+    let spots = spots_by(cx, exit);
+    goals::any_fine_spot(&spots, exit, |at| fine(cx, at, exit, moved))
 }
 
 /// A spot to hold `exit` from: one of the best `pick_of` fine ones.

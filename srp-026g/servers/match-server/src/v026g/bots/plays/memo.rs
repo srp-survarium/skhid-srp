@@ -209,9 +209,21 @@ pub struct Memo {
     /// [crossing prewarm] [`Memo::entry`]'s asks in play, and of them the searches made then (not kept from the load).
     entry_asks: std::sync::atomic::AtomicU32,
     entry_searches: std::sync::atomic::AtomicU32,
-    /// Per-tick cache of [`Tactics::route`] shared across teammates in the same commander pass (e.g. `intercept_meet_by`).
+    /// Per-tick cache of [`Tactics::route`] shared across teammates in the same commander pass (e.g. `intercept_meet_by`, `push_escape`).
     tick_routes: Mutex<TickRoutes>,
+    /// Per-match cache of [`Ctx::shut_all_match`], invalidated only if fixed zones change.
+    shut_all_match: QueryMemo<(u32, u32, u32), bool>,
+    /// Per-tick cache of `cut::cuts` shared across all bots of a side in one commander pass.
+    tick_cuts: Mutex<TickCuts>,
+    /// Per-tick cache of `goals::camp_high_anchors` shared across all bots and plays of a side in one commander pass.
+    tick_camp_high: Mutex<TickCampHigh>,
+    /// Active single-bot `take_block` cache scoped to one bot's candidate + `take_blocks` evaluation in commander.
+    bot_take_blocks: Mutex<Option<BotTakeBlocks>>,
 }
+
+/// Maximum A* floor expansions for [`Memo::route`] (`intercept_meet_by`, `push_escape`):
+/// keeps mid-match commander ticks bounded while still covering full cross-map corridor routes.
+const MEMO_ROUTE_ITERS: usize = 16_000;
 
 /// Per-tick cache of [`Tactics::route`], cleared automatically whenever `time`, `hazards.version()`, or `zones_stamp` changes.
 #[derive(Default)]
@@ -220,6 +232,51 @@ struct TickRoutes {
     version: u64,
     made_for: Vec<u64>,
     entries: HashMap<(mapdata::NodeId, mapdata::NodeId, Option<i32>), Option<std::sync::Arc<crate::v026g::bots::path::Route>>>,
+}
+
+/// Cached enemy cut points `(route_index, cut_at, from, weight)` for a side and tuning key on one tick.
+type CutList = std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>>;
+/// Key for [`TickCuts`]: `(side, cut_progress_bits, merge_m_bits, most_cuts_bits)`.
+type CutCacheKey = (i32, u32, u32, u32);
+
+/// Per-tick cache of `cut::cuts`, cleared whenever `now`, `hazards.version()`, `zones_stamp`, or `tactics.routes` changes.
+#[derive(Default)]
+struct TickCuts {
+    now: u32,
+    version: u64,
+    routes_key: (u64, usize),
+    made_for: Vec<u64>,
+    entries: Vec<(CutCacheKey, CutList)>,
+}
+
+/// Per-tick cache of `goals::camp_high_anchors`, cleared whenever `now`, `hazards.version()`, `zones_stamp`, or `tactics.routes` changes.
+#[derive(Default)]
+struct TickCampHigh {
+    now: u32,
+    version: u64,
+    routes_key: (u64, usize),
+    made_for: Vec<u64>,
+    entries: Vec<(i32, std::sync::Arc<Vec<Vec3>>)>,
+}
+
+/// Bit-exact 3D coordinate key `(x.to_bits(), y.to_bits(), z.to_bits())`.
+type PointBits = (u32, u32, u32);
+
+/// Single-bot `take_block` cache active only while [`BotTakeScope`] is held during one bot's commander pass.
+struct BotTakeBlocks {
+    place: crate::v026g::bots::view::Place,
+    now: u32,
+    entries: Vec<(PointBits, Option<&'static str>)>,
+}
+
+/// RAII guard activating [`Memo`]'s per-bot `take_block` deduplication across `collect` -> `ambush` -> `take_blocks`.
+/// Always clears the scope on drop so stale per-bot results can never leak across bots or ticks.
+pub struct BotTakeScope<'a>(&'a Memo);
+
+impl Drop for BotTakeScope<'_> {
+    fn drop(&mut self) {
+        *self.0.bot_take_blocks.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
 }
 
 /// [crossing prewarm] A routed crossing's entry search ([`crate::v026g::bots::zone_search::cheapest_entry`]): the side's spawn floor,
@@ -916,9 +973,9 @@ impl Memo {
         CrossingAsk::Known(found)
     }
 
-    /// Per-tick memoized [`Tactics::route`]: shares the exact route across teammates asking the same
+    /// Per-tick memoized bounded [`Tactics::route`]: shares the exact route across teammates asking the same
     /// `(start_node, goal_node, side)` at the same match `time` and hazards state (e.g. up to 8 bots in
-    /// `intercept_meet_by` during one commander pass).
+    /// `intercept_meet_by` and `commander::push_escape` during one commander pass), capped at [`MEMO_ROUTE_ITERS`].
     pub fn route(
         &self,
         tactics: &Tactics,
@@ -943,7 +1000,7 @@ impl Memo {
             }
         }
         let route = tactics
-            .route_nodes(start, goal, time, side, false, &crate::v026g::bots::RouteFilter::open())
+            .route_nodes_bounded(start, goal, time, side, false, &crate::v026g::bots::RouteFilter::open(), MEMO_ROUTE_ITERS)
             .map(std::sync::Arc::new);
         let mut kept = self.tick_routes.lock().unwrap_or_else(PoisonError::into_inner);
         if kept.now == time && kept.version == version && kept.made_for.iter().copied().eq(stamp) {
@@ -953,6 +1010,143 @@ impl Memo {
             kept.entries.insert(key, route.clone());
         }
         route
+    }
+
+    /// Memoized [`Ctx::shut_all_match`]: depends only on the map and fixed zones (`zones_stamp`),
+    /// so each spawner is evaluated once per match instead of once per bot per tick.
+    pub fn shut_all_match(&self, tactics: &Tactics, at: Vec3, ask: impl FnOnce() -> bool) -> bool {
+        let key = (at.x.to_bits(), at.y.to_bits(), at.z.to_bits());
+        self.shut_all_match.get(zones_stamp(&tactics.hazards), key, ask)
+    }
+
+    /// Per-tick memoized `cut::cuts` for `(side, cut_progress, merge_m, most_cuts)`.
+    pub fn cuts(
+        &self,
+        tactics: &Tactics,
+        now: u32,
+        key: (i32, u32, u32, u32),
+        compute: impl FnOnce() -> Vec<(usize, Vec3, Vec3, f32)>,
+    ) -> std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>> {
+        let version = tactics.hazards.version();
+        let routes_key = (tactics.routes_version(), tactics.routes.len());
+        let stamp = zones_stamp(&tactics.hazards);
+        {
+            let mut kept = self.tick_cuts.lock().unwrap_or_else(PoisonError::into_inner);
+            if kept.now != now
+                || kept.version != version
+                || kept.routes_key != routes_key
+                || !kept.made_for.iter().copied().eq(stamp.clone())
+            {
+                kept.entries.clear();
+                kept.now = now;
+                kept.version = version;
+                kept.routes_key = routes_key;
+                kept.made_for = stamp.clone().collect();
+            } else if let Some((_, list)) = kept.entries.iter().find(|(k, _)| *k == key) {
+                return list.clone();
+            }
+        }
+        let list = std::sync::Arc::new(compute());
+        let mut kept = self.tick_cuts.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.now == now
+            && kept.version == version
+            && kept.routes_key == routes_key
+            && kept.made_for.iter().copied().eq(stamp)
+            && !kept.entries.iter().any(|(k, _)| *k == key)
+        {
+            kept.entries.push((key, list.clone()));
+        }
+        list
+    }
+
+    /// Per-tick memoized `goals::camp_high_anchors` for `side`.
+    pub fn camp_high_anchors(
+        &self,
+        tactics: &Tactics,
+        now: u32,
+        side: i32,
+        compute: impl FnOnce() -> Vec<Vec3>,
+    ) -> std::sync::Arc<Vec<Vec3>> {
+        let version = tactics.hazards.version();
+        let routes_key = (tactics.routes_version(), tactics.routes.len());
+        let stamp = zones_stamp(&tactics.hazards);
+        {
+            let mut kept = self.tick_camp_high.lock().unwrap_or_else(PoisonError::into_inner);
+            if kept.now != now
+                || kept.version != version
+                || kept.routes_key != routes_key
+                || !kept.made_for.iter().copied().eq(stamp.clone())
+            {
+                kept.entries.clear();
+                kept.now = now;
+                kept.version = version;
+                kept.routes_key = routes_key;
+                kept.made_for = stamp.clone().collect();
+            } else if let Some((_, list)) = kept.entries.iter().find(|(s, _)| *s == side) {
+                return list.clone();
+            }
+        }
+        let list = std::sync::Arc::new(compute());
+        let mut kept = self.tick_camp_high.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.now == now
+            && kept.version == version
+            && kept.routes_key == routes_key
+            && kept.made_for.iter().copied().eq(stamp)
+            && !kept.entries.iter().any(|(s, _)| *s == side)
+        {
+            kept.entries.push((side, list.clone()));
+        }
+        list
+    }
+
+    /// Begins a per-bot `take_block` deduplication scope for `place` at `now`.
+    /// Cleared automatically when the returned [`BotTakeScope`] drops.
+    pub fn bot_take_scope(&self, place: crate::v026g::bots::view::Place, now: u32) -> BotTakeScope<'_> {
+        *self.bot_take_blocks.lock().unwrap_or_else(PoisonError::into_inner) = Some(BotTakeBlocks {
+            place,
+            now,
+            entries: Vec::new(),
+        });
+        BotTakeScope(self)
+    }
+
+    /// Deduplicates [`Ctx::take_block`] within an active [`BotTakeScope`] for `(place, now)`.
+    /// Outside a scope (or when the answer is a pending sliced search), computes directly without caching.
+    pub fn take_block_for(
+        &self,
+        place: crate::v026g::bots::view::Place,
+        now: u32,
+        at: Vec3,
+        compute: impl FnOnce() -> Option<&'static str>,
+    ) -> Option<&'static str> {
+        let key = (at.x.to_bits(), at.y.to_bits(), at.z.to_bits());
+        let active = {
+            let guard = self.bot_take_blocks.lock().unwrap_or_else(PoisonError::into_inner);
+            match guard.as_ref() {
+                Some(scope) if scope.place == place && scope.now == now => {
+                    if let Some(&(_, res)) = scope.entries.iter().find(|(k, _)| *k == key) {
+                        return res;
+                    }
+                    true
+                }
+                _ => false,
+            }
+        };
+        let res = compute();
+        if active
+            && res != Some(super::collect::ENTRY_PENDING)
+            && res != Some(super::zone_take::WAY_PENDING)
+        {
+            let mut guard = self.bot_take_blocks.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(scope) = guard.as_mut()
+                && scope.place == place
+                && scope.now == now
+                && !scope.entries.iter().any(|(k, _)| *k == key)
+            {
+                scope.entries.push((key, res));
+            }
+        }
+        res
     }
 
     /// An escort's post off the line (`escort::ring_post`), kept by the carrier's floor and the post asked for, for
@@ -2047,5 +2241,104 @@ mod tests {
         let c = memo.route(&tactics, from, to, 1_050, Some(1)).expect("next-tick route");
         assert!(!std::sync::Arc::ptr_eq(&a, &c), "new tick refreshes cache");
         assert_eq!(c.length().to_bits(), direct.length().to_bits());
+    }
+
+    #[test]
+    fn memo_caches_cuts_camp_high_shut_all_match_and_scoped_take_blocks() {
+        let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
+        let tactics = Tactics::new(world, 1.0);
+        let memo = Memo::default();
+
+        // shut_all_match caches across repeated asks.
+        let p = Vec3::new(30.0, 0.0, 20.0);
+        let mut shut_calls = 0usize;
+        assert!(!memo.shut_all_match(&tactics, p, || {
+            shut_calls += 1;
+            false
+        }));
+        assert!(!memo.shut_all_match(&tactics, p, || {
+            shut_calls += 1;
+            true
+        }));
+        assert_eq!(shut_calls, 1);
+
+        // cuts and camp_high_anchors cache within the same tick and refresh on time change.
+        let mut cuts_calls = 0usize;
+        let key = (0, 0.6f32.to_bits(), 10.0f32.to_bits(), 6.0f32.to_bits());
+        let a = memo.cuts(&tactics, 1_000, key, || {
+            cuts_calls += 1;
+            vec![(0, p, p, 1.0)]
+        });
+        let b = memo.cuts(&tactics, 1_000, key, || {
+            cuts_calls += 1;
+            vec![]
+        });
+        assert!(std::sync::Arc::ptr_eq(&a, &b));
+        assert_eq!(cuts_calls, 1);
+        let _c = memo.cuts(&tactics, 1_500, key, || {
+            cuts_calls += 1;
+            vec![]
+        });
+        assert_eq!(cuts_calls, 2);
+
+        let mut ch_calls = 0usize;
+        let h1 = memo.camp_high_anchors(&tactics, 1_000, 0, || {
+            ch_calls += 1;
+            vec![p]
+        });
+        let h2 = memo.camp_high_anchors(&tactics, 1_000, 0, || {
+            ch_calls += 1;
+            vec![]
+        });
+        assert!(std::sync::Arc::ptr_eq(&h1, &h2));
+        assert_eq!(ch_calls, 1);
+
+        // bot_take_scope deduplicates take_block_for inside scope, skips ENTRY_PENDING, and clears on drop.
+        let mut tb_calls = 0usize;
+        {
+            let _scope = memo.bot_take_scope(3, 1_000);
+            assert_eq!(
+                memo.take_block_for(3, 1_000, p, || {
+                    tb_calls += 1;
+                    Some("blocked")
+                }),
+                Some("blocked")
+            );
+            assert_eq!(
+                memo.take_block_for(3, 1_000, p, || {
+                    tb_calls += 1;
+                    None
+                }),
+                Some("blocked")
+            );
+            assert_eq!(tb_calls, 1);
+            // Pending answers are never cached.
+            let q = Vec3::new(40.0, 0.0, 20.0);
+            let mut pend_calls = 0usize;
+            assert_eq!(
+                memo.take_block_for(3, 1_000, q, || {
+                    pend_calls += 1;
+                    Some(super::super::collect::ENTRY_PENDING)
+                }),
+                Some(super::super::collect::ENTRY_PENDING)
+            );
+            assert_eq!(
+                memo.take_block_for(3, 1_000, q, || {
+                    pend_calls += 1;
+                    None
+                }),
+                None
+            );
+            assert_eq!(pend_calls, 2);
+        }
+        // After scope drops, calls compute fresh again.
+        assert_eq!(
+            memo.take_block_for(3, 1_000, p, || {
+                tb_calls += 1;
+                None
+            }),
+            None
+        );
+        assert_eq!(tb_calls, 2);
     }
 }
