@@ -1548,7 +1548,11 @@ fn drive_tick_inner(
             if over.fire && strip == Strip::Everything {
                 bot.reflex.hold_fire(time);
             }
+            let had_aim = over.keys & key::AIM != 0;
             over = strip.of(over);
+            if had_aim && over.keys & key::AIM == 0 {
+                bot.reflex.clear_aim();
+            }
             if strip == Strip::Everything {
                 bot.motor.track = None;
                 None

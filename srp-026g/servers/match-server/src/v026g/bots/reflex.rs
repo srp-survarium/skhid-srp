@@ -6707,8 +6707,11 @@ impl Reflex {
                 continue;
             };
             let d = sound.at.distance_xz(me.feet);
+            let d3 = (sound.at - me.feet).length();
             let seen = memory.seen(sound.from, now, view.clock).is_some() && d <= c.punish_m;
-            let heard = track.time + 300 >= sound.time && d <= c.punish_heard_m;
+            let heard = track.source == Source::Heard
+                && track.time + 300 >= sound.time
+                && d3 <= c.punish_heard_m.min(super::sense::RELOAD_CULL_M);
             if (seen || heard) && rng.unit() < c.punish_chance {
                 self.push = Some(Push {
                     toward: track.at,
@@ -7215,8 +7218,16 @@ impl Reflex {
     /// that fails is not made, and the next place is weighed
     /// ([`pick_place`]), up to `grenade_places` of them, nearest first.
     fn grenade_roll(&mut self, look: RollView, aim: &AimTuning, skill: f32, rng: &mut Rng) {
-        // [Gap 7] No grenade with both hands broken (0x2E40EC).
-        if self.hands_broken(look.now) {
+        // [Gap 7] No grenade with both hands broken (0x2E40EC), while carrying a battery (0x2D8BB0), while throwing smoke,
+        // or while busy reloading/switching weapons.
+        if self.hands_broken(look.now) || look.me.carrying.is_some() || self.smoke_throw.is_some() || look.now < self.busy_until {
+            log::trace!(
+                "reflex: grenade_roll skipped (hands_broken={}, carrying={}, smoke_throw={}, busy={})",
+                self.hands_broken(look.now),
+                look.me.carrying.is_some(),
+                self.smoke_throw.is_some(),
+                look.now < self.busy_until
+            );
             return;
         }
         let RollView {
@@ -7823,6 +7834,15 @@ impl Reflex {
     ) -> Option<Override> {
         self.held_ms = 0;
         self.gates.bits |= gate::THROW;
+        if me.carrying.is_some() || (self.hands_broken(now) && throw.pressed.is_none()) {
+            log::debug!(
+                "reflex: cancelling frag throw (carrying={}, hands_broken={})",
+                me.carrying.is_some(),
+                self.hands_broken(now)
+            );
+            self.throw = None;
+            return None;
+        }
         let Some(fuse) = grenade_fuse_ms() else {
             self.throw = None;
             return None;
@@ -8690,12 +8710,23 @@ impl Reflex {
     /// for a carrier, whose hands the battery has (`process_quick_slots`
     /// 0x2D8DA0), nor in a grenade throw. The cover walk it owes begins at
     /// the next think ([`Self::heal_cover`]).
+    /// Clears the tracked ADS start time when an outer movement stage (such as `Pace::Escape`) strips `key::AIM`.
+    pub fn clear_aim(&mut self) {
+        self.aim_since = None;
+    }
+
     fn heal_press(&mut self, over: &mut Override, me: &PlaceView, now: u32) {
         let Some(wish) = self.heal_wish.take() else {
             self.heal_hold = None;
             return;
         };
-        if me.carrying.is_some() || self.throw.is_some() {
+        if me.carrying.is_some() || self.throw.is_some() || self.smoke_throw.is_some() {
+            log::trace!(
+                "reflex: heal_press held off (carrying={}, throw={}, smoke_throw={})",
+                me.carrying.is_some(),
+                self.throw.is_some(),
+                self.smoke_throw.is_some()
+            );
             return;
         }
         // [A217] Hits land: no press, the cover walk now (a hit in the item's delay would throw the unit away).
@@ -9010,7 +9041,6 @@ impl Reflex {
                 self.aim_since = aim_since;
             }
             let reload = reload | if carry { key::AIM } else { 0 };
-            self.held_ms = 0;
             self.strafe = 0;
             self.strafe_until = 0;
             // [reload in cover] On the way to the cover of a tactical reload: no look of its own and no aim key, so the walk
@@ -9020,6 +9050,7 @@ impl Reflex {
                 && matches!(self.cover, Cover::Hiding { arrived: None, .. })
                 && legs.is_some_and(|legs| legs.why == LegsWhy::BreakSight)
             {
+                self.held_ms = 0;
                 self.ran_for_cover();
                 self.aim_since = None;
                 return Override { keys: reload & !key::AIM, legs, ..Override::default() };
@@ -9027,6 +9058,7 @@ impl Reflex {
             if let Some(over) = self.fire_through((me, view), now, fire_allowed, (aim, skill), (legs, reload, carry), rng) {
                 return over;
             }
+            self.held_ms = 0;
             // [fix-move, owner-16 rows 1-3] A riser, a sprint climb or a route jump close ahead: no look of its own and no aim key,
             // so the walk faces its way and may sprint (an aimed walk never sprints, `Motor::walk_aiming`, and the client refuses
             // the sprint while the sights are up or coming down, `can_sprint` 0x2E3A10). A human lowers the sights to run up a ledge.
@@ -9565,6 +9597,14 @@ impl Reflex {
         rng: &mut Rng,
     ) -> Option<Override> {
         let c = &aim.combat;
+        if now < self.busy_until || (reload & !key::AIM) != 0 {
+            log::trace!(
+                "reflex: fire_through skipped while busy/reloading (now={now}, busy_until={}, reload_keys={:#x})",
+                self.busy_until,
+                reload & !key::AIM
+            );
+            return None;
+        }
         let rule = self.cover_rule.filter(|_| fire_allowed && c.fire_through_ms > 0 && !self.dry())?;
         let (who, body, _) = self.sight.last_place(now, c.fire_through_ms)?;
         // Low, at his belly standing (a crouched head): the place a body that ducked behind a crate is, which the part he showed
@@ -17634,5 +17674,132 @@ mod tests {
         let held = *r.hands().held();
         assert_eq!((held.rounds, held.spare), (20, 60));
         assert_eq!((r.gun_reads().read, r.gun_reads().unkept), (0, 1));
+    }
+
+    #[test]
+    fn heal_press_is_held_off_during_active_smoke_throw() {
+        use crate::v026g::bots::plays::heal;
+        use crate::v026g::bots::smoke::{PlacedBy, SmokeAim, SmokeLine, SmokePlan, SmokeUse};
+        let mut r = Reflex::default();
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        r.set_heal(Some(heal::Wish {
+            key: key::QUICK[0],
+            reach_m: 4.0,
+            enemy_m: 12.0,
+            wait_until: None,
+        }));
+        let at = Vec3::new(0.0, 0.0, 10.0);
+        r.smoke_throw = Some(SmokeThrowing {
+            plan: SmokePlan {
+                at,
+                aim: SmokeAim { yaw: 0.0, pitch: 0.0, rest: at },
+                for_use: SmokeUse::CrossLane,
+                covers_m: 6.0,
+                line: SmokeLine { eye: Vec3::new(0.0, 1.5, 20.0), target: Vec3::new(0.0, 1.3, 0.0), crossing: Vec3::ZERO },
+                placed_by: PlacedBy::Between,
+            },
+            key: key::QUICK[2],
+            started: 800,
+            phase: SmokePhase::Held(900),
+            wait: None,
+        });
+        let mut over = Override { keys: key::QUICK[2], ..Override::default() };
+        r.heal_press(&mut over, &me, 1_000);
+        assert_eq!(over.keys & key::QUICK[0], 0, "must not OR drug key during smoke throw");
+    }
+
+    #[test]
+    fn grenade_roll_and_throwing_respect_carrier_smoke_reload_and_broken_hands() {
+        use super::super::hands::Hands;
+        let aim = AimTuning::default();
+        let mut me = body(0, 0, Vec3::ZERO, 0.0);
+        let enemy = body(1, 1, Vec3::new(0.0, 0.0, 15.0), 0.0);
+        let view = view_of(vec![me.clone(), enemy]);
+        let memory = Memory::default();
+        let mut rng = Rng::new(7);
+        // Battery carrier: grenade_roll skips.
+        let mut r = Reflex::default();
+        me.carrying = Some(0);
+        let look = RollView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
+        r.grenade_roll(look, &aim, 0.5, &mut rng);
+        assert_eq!(r.grenade_stats.thinks, 0, "carrier skipped before roll");
+        // Mid-reload: grenade_roll skips.
+        me.carrying = None;
+        r.busy_until = 2_000;
+        let look = RollView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
+        r.grenade_roll(look, &aim, 0.5, &mut rng);
+        assert_eq!(r.grenade_stats.thinks, 0, "reloading skipped before roll");
+        // Broken hands while turning before press cancels throwing().
+        r.busy_until = 0;
+        r.set_hands(Hands::Broken { until: 5_000 });
+        let throw = Throw {
+            at: Vec3::new(0.0, 0.0, 15.0),
+            started: 500,
+            hold_ms: 0,
+            pressed: None,
+            error: (0.0, 0.0),
+            released: false,
+            pitch: None,
+            pick: ArcPick::Flat,
+            source: PlaceSource::Spot,
+            kind: ThrowKind::Roll,
+            near: None,
+            close: None,
+            spot: None,
+        };
+        r.throw = Some(throw);
+        assert!(r.throwing(throw, &me, &view, 1_000, &aim.combat, 0.5).is_none());
+        assert!(r.throw.is_none(), "broken hands before press cancels throw");
+    }
+
+    #[test]
+    fn punish_heard_enforces_heard_source_and_3d_reload_cull() {
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let aim = AimTuning {
+            combat: CombatTuning { punish_chance: 1.0, ..CombatTuning::default() },
+            ..AimTuning::default()
+        };
+        // Reload at 11 m (past RELOAD_CULL_M = 9 m, inside old 12.5 m punish_heard_m): no punish.
+        let far_at = Vec3::new(0.0, 0.0, 11.0);
+        let mut view = view_of(vec![me.clone(), body(1, 1, far_at, 0.0)]);
+        view.sounds.push(Sound { from: 1, kind: SoundKind::Reload, at: far_at, time: 1_400, reach_m: None });
+        let mut memory = Memory::default();
+        sense(&mut memory, &[percept(1, far_at, 1_400, Source::Heard)], 1_400);
+        let mut r = Reflex::default();
+        r.duel_until = 3_000;
+        r.punish(&me, &view, &memory, 1_450, &aim.combat, &mut Rng::new(1));
+        assert!(r.push.is_none(), "11 m exceeds RELOAD_CULL_M = 9 m");
+
+        // Reload at 6 m with Source::Told (not Heard): no punish.
+        let near_at = Vec3::new(0.0, 0.0, 6.0);
+        let mut view = view_of(vec![me.clone(), body(1, 1, near_at, 0.0)]);
+        view.sounds.push(Sound { from: 1, kind: SoundKind::Reload, at: near_at, time: 1_400, reach_m: None });
+        let mut memory = Memory::default();
+        sense(&mut memory, &[percept(1, near_at, 1_400, Source::Told { by: 2 })], 1_400);
+        let mut r = Reflex::default();
+        r.duel_until = 3_000;
+        r.punish(&me, &view, &memory, 1_450, &aim.combat, &mut Rng::new(1));
+        assert!(r.push.is_none(), "Told track must not trigger heard punish");
+
+        // Reload at 6 m with Source::Heard: punishes.
+        let mut memory = Memory::default();
+        sense(&mut memory, &[percept(1, near_at, 1_400, Source::Heard)], 1_400);
+        let mut r = Reflex::default();
+        r.duel_until = 3_000;
+        r.punish(&me, &view, &memory, 1_450, &aim.combat, &mut Rng::new(1));
+        assert!(r.push.is_some_and(|p| p.why == LegsWhy::Punish), "6 m Heard reload punishes");
+    }
+
+    #[test]
+    fn fire_through_skips_while_busy_or_reloading() {
+        let mut r = gun_ledger(10, 60);
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let view = view_of(vec![me.clone()]);
+        let aim = AimTuning::default();
+        let mut rng = Rng::new(1);
+        r.busy_until = 2_000;
+        assert!(r.fire_through((&me, &view), 1_500, true, (&aim, 0.5), (None, 0, false), &mut rng).is_none());
+        r.busy_until = 0;
+        assert!(r.fire_through((&me, &view), 1_500, true, (&aim, 0.5), (None, key::RELOAD, false), &mut rng).is_none());
     }
 }
