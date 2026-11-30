@@ -1196,6 +1196,9 @@ pub struct TeamKnowledge {
     /// Batteries of ours taken from home this match, by anyone (the
     /// container holder's need, `guard_lead`; [`Self::thefts`] keeps 60 s).
     pub thefts_match: u32,
+    /// Match time (ms) of the most recent theft from our container, for
+    /// decaying `guard_lead` holder need after a quiet window.
+    pub last_theft_ms: Option<u32>,
     /// Each enemy human's lanes, thefts and kills, for the match (CG-12).
     pub humans: HumanLanes,
     /// The bear traps the team's bots put down (`trap_know.rs`).
@@ -1413,6 +1416,13 @@ impl TeamKnowledge {
         self.throws
             .iter()
             .filter(move |c| c.who != except && c.time + ms >= now)
+    }
+
+    /// Record a theft of `battery` from our container at `at` at match time `time`.
+    pub fn record_theft(&mut self, battery: usize, at: Vec3, time: u32, thief: Option<Place>) {
+        self.thefts_match += 1;
+        self.last_theft_ms = Some(time);
+        self.thefts.push(Theft { battery, at, time, thief });
     }
 
     /// The player at `who` left the match: no callout about it is heard,

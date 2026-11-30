@@ -968,12 +968,14 @@ impl Ctx<'_> {
     }
 
     /// [A342b `threat.no_lone_m`] Whether a new counter-play goes alone at a cued camper or into his lanes: aimed at him
-    /// (his place or his spot) or its goal in his lanes, and no other living teammate within `no_lone_m` more of the goal.
+    /// (his place) or its goal in his lanes, and no other living teammate within `no_lone_m` more of the goal. K2 threat
+    /// jobs (`TargetRef::ThreatSpot`) are team-coordinated plays and are exempt.
     pub(crate) fn lone_into_cued(&self, kind: PlayKind, target: TargetRef) -> bool {
         let Some(extra) = self.tuning.threat.no_lone_m else {
             return false;
         };
-        if !matches!(kind, PlayKind::PairUp | PlayKind::Crossfire | PlayKind::Trade | PlayKind::Flank)
+        if matches!(target, TargetRef::ThreatSpot(_))
+            || !matches!(kind, PlayKind::PairUp | PlayKind::Crossfire | PlayKind::Trade | PlayKind::Flank)
             || matches!(self.bot.current, Some((k, t, _)) if k == kind && t == target)
         {
             return false;
@@ -983,7 +985,6 @@ impl Ctx<'_> {
         };
         let at_him = self.cued().any(|l| match target {
             TargetRef::Place(p) => p == l.shooter,
-            TargetRef::ThreatSpot(id) => id == l.id,
             _ => l.covers(to),
         });
         if !at_him {
@@ -1231,6 +1232,21 @@ impl Ctx<'_> {
 
     /// A consideration's input for a candidate of `kind` at `target`.
     pub fn input(&self, input: Input, kind: PlayKind, target: TargetRef) -> f32 {
+        // In Team Deathmatch there are no home objectives to push for: `not_behind_late`
+        // (designed for Batteries) must not zero out hold plays before `tdm.behind_holds`
+        // runs, and with `tdm.behind_holds` active it owns behind-on-tickets hold scaling
+        // without `holding()`'s aggression penalty.
+        if !self.view.objective().has_homes() {
+            if input == Input::BehindLate {
+                return 0.0;
+            }
+            if input == Input::Aggression
+                && self.tuning.tdm.behind_holds.is_some()
+                && super::group::holds(kind)
+            {
+                return self.mods.aggression.min(0.5);
+            }
+        }
         if let Some(value) = self.sig.input(input).or_else(|| self.mods.input(input)) {
             return value;
         }
@@ -1863,7 +1879,17 @@ fn behind_holds(cx: &Ctx, out: &mut [Candidate]) {
     }
     for c in out.iter_mut() {
         if let Some(factor) = rule.factor(c.kind, behind) {
-            c.score = Score::new(c.score.get() * factor);
+            let before = c.score.get();
+            c.score = Score::new(before * factor);
+            log::trace!(
+                "tdm.behind_holds: bot {} {:?} score {:.3} -> {:.3} (behind {:.2}, factor {:.2})",
+                cx.me.place,
+                c.kind,
+                before,
+                c.score.get(),
+                behind,
+                factor
+            );
         }
     }
 }

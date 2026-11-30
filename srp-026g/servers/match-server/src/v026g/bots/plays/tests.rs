@@ -729,3 +729,69 @@ fn a_squad_member_keeps_near_its_leader_and_holds_by_him() {
     s.tuning.tdm.squad = None;
     assert_eq!(squad_return(&s.cx(0)), None, "off");
 }
+
+#[test]
+fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_on() {
+    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    s.tuning.tdm = Tuning::default().tdm;
+    assert!(s.tuning.tdm.behind_holds.is_some());
+    s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
+    s.bot(2, 0, Vec3::new(25.0, 0.0, 20.0));
+    s.enemy(1, 1, Vec3::new(50.0, 0.0, 30.0), Some(Source::Seen));
+    // 60%+ match time gone and 5 tickets behind: BehindLate >= 0.8 and aggression high.
+    s.view.time_left_s = 250.0;
+    s.view.points = [10, 15];
+    s.sig = MatchSignals::read_full_at(
+        &s.view,
+        0,
+        1e6,
+        |_| false,
+        s.tuning.tdm.gap_full_tickets.map(|t| t.get()),
+    );
+    assert!(s.sig.behind_late() >= 0.8, "behind_late={}", s.sig.behind_late());
+    s.mods.aggression = 0.95;
+
+    let cx = s.cx(0);
+    // `not_behind_late` evaluates to 1.0 in TDM instead of 0.0.
+    let nbl_in = cx.input(Input::BehindLate, PlayKind::Crossfire, TargetRef::Place(1));
+    assert_eq!(nbl_in, 0.0);
+    assert_eq!(considerations::not_behind_late().eval(nbl_in).get(), 1.0);
+    // `holding()` bypasses the behind aggression penalty (clamped at even-match 0.5) when `tdm.behind_holds` is on.
+    let hold_aggr = cx.input(Input::Aggression, PlayKind::Crossfire, TargetRef::Place(1));
+    assert_eq!(hold_aggr, 0.5);
+    assert!((considerations::holding().eval(hold_aggr).get() - 0.85).abs() < 1e-5);
+    // Pushing plays like Flank still receive the high aggression.
+    assert_eq!(cx.input(Input::Aggression, PlayKind::Flank, TargetRef::Place(1)), 0.95);
+    // Hold plays (Crossfire, HoldExit, Cut) survive candidate scoring instead of being deleted.
+    let cands = s.candidates(0);
+    assert!(
+        cands.iter().any(|c| matches!(c.kind, PlayKind::Crossfire | PlayKind::HoldExit)),
+        "expected TDM hold candidates when behind late: {cands:#?}"
+    );
+    // In Batteries mode, `BehindLate` still zeroes `not_behind_late()` as designed.
+    let mut b = Scenario::field(Mode::Batteries);
+    b.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
+    b.time_left(100.0).points(0, 3);
+    let b_in = b.cx(0).input(Input::BehindLate, PlayKind::Crossfire, TargetRef::Point(Vec3::new(40.0, 0.0, 30.0)));
+    assert!(b_in >= 0.8, "batteries behind_late={b_in}");
+    assert_eq!(considerations::not_behind_late().eval(b_in).get(), 0.0);
+}
+
+#[test]
+fn lone_into_cued_exempts_threat_spot_jobs() {
+    use crate::v026g::bots::threat::{HeldLine, Picture};
+    let mut s = Scenario::field(Mode::TeamDeathmatch);
+    s.tuning.threat.no_lone_m = Some(10.0);
+    s.bot(0, 0, Vec3::new(10.0, 0.0, 20.0));
+    s.enemy(15, 1, Vec3::new(40.0, 0.0, 20.0), Some(Source::Seen));
+    let mut line = HeldLine::for_test(7, 15, Vec3::new(40.0, 0.0, 20.0), &[Vec3::new(10.0, 0.0, 20.0)], Some(s.view.clock));
+    line.kills = 2;
+    s.team.threat = Arc::new(Picture { held: vec![line], ..Picture::default() });
+    let cx = s.cx(0);
+    // Solo counter-play aimed at his place is still suppressed when alone.
+    assert!(cx.lone_into_cued(PlayKind::PairUp, TargetRef::Place(15)));
+    assert!(cx.lone_into_cued(PlayKind::Flank, TargetRef::Place(15)));
+    // K2 team threat jobs targeting ThreatSpot are exempt.
+    assert!(!cx.lone_into_cued(PlayKind::Flank, TargetRef::ThreatSpot(7)));
+    assert!(!cx.lone_into_cued(PlayKind::Crossfire, TargetRef::ThreatSpot(7)));
+}

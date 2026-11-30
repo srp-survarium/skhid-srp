@@ -7407,11 +7407,14 @@ impl Reflex {
         if c.grenade_at_held.is_some()
             && let Some(team) = team
         {
+            // Held-spot frags accept a 10 s sensing window (longer than the 5 s kill-attribution
+            // `SENSED_MS` cliff) so Breach `throw_first` and follow-up frags still fire reliably.
+            const HELD_FRAG_SENSED_MS: u32 = 10_000;
             for line in &team.threat.held {
                 furthest = furthest.max(1);
                 let on_it = line
                     .seen
-                    .is_some_and(|sensed| now.saturating_sub(sensed) <= super::threat::SENSED_MS);
+                    .is_some_and(|sensed| now.saturating_sub(sensed) <= HELD_FRAG_SENSED_MS);
                 if !on_it {
                     continue;
                 }
@@ -7438,7 +7441,10 @@ impl Reflex {
                     continue;
                 }
                 furthest = furthest.max(4);
-                if places.iter().any(|(at, _)| at.distance_xz(line.at) < c.camp_m) || friend_near(line.at) {
+                let near_non_track = places
+                    .iter()
+                    .any(|(at, src)| !src.is_track() && at.distance_xz(line.at) <= c.camp_m);
+                if near_non_track || friend_near(line.at) {
                     continue;
                 }
                 furthest = furthest.max(5);
@@ -7447,6 +7453,25 @@ impl Reflex {
                     continue;
                 }
                 furthest = 6;
+                // Upgrade any nearby Lost/Heard track entry to PlaceSource::Spot instead of
+                // letting the lower-chance track shadow the held spot.
+                let mut upgraded = false;
+                places.retain(|(at, src)| {
+                    if src.is_track() && at.distance_xz(line.at) <= c.camp_m {
+                        upgraded = true;
+                        false
+                    } else {
+                        true
+                    }
+                });
+                if upgraded {
+                    log::debug!(
+                        "reflex: bot {} upgrades nearby track frag place to held Spot {} at {} ms",
+                        me.place,
+                        line.id,
+                        now
+                    );
+                }
                 places.push((line.at, PlaceSource::Spot));
                 self.spot_shooters.push((line.at, line.shooter, line.id));
             }
@@ -13478,8 +13503,12 @@ mod tests {
         // The switch off: no place at all (the chance for the other sources is 0).
         let (stats, claim) = run(&team_with(Some(1_500), &victims), &aim(None), &times);
         assert!(claim.is_none() && stats.places == [0; GRENADE_SOURCES], "{stats:?}");
-        // Sensed more than 5 s ago, or never since his death: not thrown at.
-        let late = [8_000, 8_500, 9_000];
+        // Sensed within 10 s (e.g. 6.5 s ago): still thrown at.
+        let mid = [8_000, 8_500, 9_000];
+        let (stats, claim) = run(&team_with(Some(1_500), &victims), &aim(Some(1.0)), &mid);
+        assert!(claim.is_some() && stats.places[PlaceSource::Spot.index()] > 0, "{stats:?}");
+        // Sensed more than 10 s ago, or never since his death: not thrown at.
+        let late = [12_000, 12_500, 13_000];
         let (stats, claim) = run(&team_with(Some(1_500), &victims), &aim(Some(1.0)), &late);
         assert!(claim.is_none() && stats.places == [0; GRENADE_SOURCES], "{stats:?}");
         assert_eq!(stats.held_funnel, [3, 0, 0, 0, 0, 0, 0], "{stats:?}");
@@ -13495,6 +13524,71 @@ mod tests {
         let (stats, claim) = run(&claimed, &aim(Some(1.0)), &times);
         assert!(claim.is_none() && stats.claimed > 0, "{stats:?}");
         assert_eq!(stats.held_funnel[4..], [3, 0, 0], "{stats:?}");
+    }
+
+    /// A held spot upgrades a nearby Lost/Heard track entry within `camp_m` to `PlaceSource::Spot`
+    /// instead of being shadowed by the lower-chance track entry.
+    #[test]
+    fn held_spot_upgrades_nearby_lost_track_to_spot_frag() {
+        use super::super::threat::{HeldLine, Picture};
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let view = view_of(vec![me.clone()]);
+        let spot = Vec3::new(0.0, 0.0, 22.0);
+        let near_track = Vec3::new(1.5, 0.0, 22.0);
+        let victims = [Vec3::new(40.0, 0.0, 22.0)];
+        let mut team = TeamKnowledge::default();
+        team.threat = Arc::new(Picture {
+            held: vec![HeldLine::for_test(3, 9, spot, &victims, Some(3_000))],
+            jobs: Vec::new(),
+            sniper_regions: Vec::new(),
+            snipers: Vec::new(),
+            concede: Default::default(),
+        });
+        let aim = AimTuning {
+            combat: CombatTuning {
+                grenade_tracks: true,
+                grenade_track_chance: 0.0,
+                grenade_chance: 0.0,
+                grenade_roll_ms: 500,
+                grenade_at_held: Some(1.0),
+                ..CombatTuning::default()
+            },
+            ..AimTuning::default()
+        };
+        let mut memory = Memory::default();
+        // Enemy 9 was seen at `near_track` (1.5 m from `spot`) at t=1_000, then lost (now=3_500,
+        // age=2_500 ms >= grenade_track_gap_ms). Without the upgrade, this Lost track shadows the
+        // held spot and drops frag chance to `grenade_track_chance` (0.0).
+        memory.update(
+            &[Percept {
+                who: 9,
+                at: near_track,
+                error_m: 0.0,
+                time: 1_000,
+                source: Source::Seen,
+                busy: false,
+            }],
+            1_000,
+            |_| 200,
+            3_000,
+            20_000,
+        );
+        let mut reflex = Reflex::default();
+        let mut rng = Rng::new(10);
+        let sit = Situation {
+            team: Some(&team),
+            ..Situation::of(&view)
+        };
+        reflex.think_with(&me, &sit, &memory, 3_500, &aim, 0.5, &mut rng);
+        let stats = reflex.grenade_stats();
+        assert!(
+            stats.places[PlaceSource::Spot.index()] > 0 && stats.places[PlaceSource::Lost.index()] == 0,
+            "nearby Lost track should be upgraded to Spot: {stats:?}"
+        );
+        assert!(
+            reflex.take_throw_claim().is_some(),
+            "upgraded Spot should throw with grenade_at_held=1.0 even when grenade_track_chance=0.0"
+        );
     }
 
     /// [A170] A held spot is a place out to the frag's real reach (about 30 m from the eye over level ground) with

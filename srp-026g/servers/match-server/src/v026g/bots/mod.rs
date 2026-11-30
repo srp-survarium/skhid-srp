@@ -186,7 +186,6 @@ use know::Memory;
 use know::Percept;
 use know::Source;
 use know::TeamKnowledge;
-use know::Theft;
 use layers::MapLayers;
 use motor::Hurt;
 use motor::JumpBy;

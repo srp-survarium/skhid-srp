@@ -73,11 +73,13 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("holder_face_deg", 60.0),
     // the need off this long ends the hold;
     ("holder_off_s", 20.0),
-    // F6: above 0 (off by default), a holder's spot must also see a body at the container's use
+    // quiet window (seconds) after the last theft before holder_need decays off when no enemy is near;
+    ("holder_quiet_s", 75.0),
+    // F6: above 0 (on by default), a holder's spot must also see a body at the container's use
     // stand nearest the way a thief comes, not only the box: 43-49 % of the spots that see the
     // box do not see the stand (`boxprobe ringsee`, Vector Laboratory). Where no spot does, the
     // box rule stays (`stand_sight::counts`).
-    ("stand_sight", 0.0),
+    ("stand_sight", 1.0),
 ];
 
 /// A holder's spots checked against the thief's stand at most per pick (two rays each).
@@ -179,17 +181,24 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 /// The need to hold our container (at `container`), and how much (`None`:
-/// none): [`HOLDER_STAKES`] times [`HOLDER_THEFTS`].
+/// none): [`HOLDER_STAKES`] times [`HOLDER_THEFTS`], decaying after
+/// `holder_quiet_s` with no recent theft or nearby enemy.
 fn holder_need(cx: &Ctx, container: Vec3) -> Option<f32> {
     let ours = cx.view.container_of(cx.me.team)?;
     if ours.batteries == 0 {
         return None;
     }
     let thefts = cx.team.thefts_match as usize;
-    // `TeamKnowledge::thefts` keeps the last 60 s.
-    let fresh = !cx.team.thefts.is_empty();
+    let quiet_ms = (cx.num(PlayKind::GuardLead, "holder_quiet_s") * 1000.0) as u32;
+    // `TeamKnowledge::thefts` keeps the last 60 s; `last_theft_ms` extends through
+    // `holder_quiet_s` without locking a holder for the entire rest of the match.
+    let recent_theft = !cx.team.thefts.is_empty()
+        || cx
+            .team
+            .last_theft_ms
+            .is_some_and(|at| cx.now.saturating_sub(at) <= quiet_ms);
     let near = cx.enemies_near(container, cx.num(PlayKind::GuardLead, "holder_near_m")) > 0;
-    (thefts > 0 || fresh || near)
+    (recent_theft || near)
         .then(|| HOLDER_STAKES[ours.batteries.min(3)] * HOLDER_THEFTS[thefts.min(2)])
 }
 
@@ -438,11 +447,25 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             }
         }
         Hold::Holder { off_since } => {
+            let started = cx.bot.current.map_or(cx.now, |(_, _, since)| since);
+            if cx.team.thefts.iter().any(|t| t.time >= started) {
+                log::debug!(
+                    "guard_lead: bot {} ends holder on fresh theft at {} ms",
+                    cx.me.place,
+                    cx.now
+                );
+                return Step::Done("a theft: the alarm answers it");
+            }
             if holder_need(cx, container).is_some() {
                 *off_since = None;
             } else {
                 let since = *off_since.get_or_insert(cx.now);
                 if cx.now >= since + (num("holder_off_s") * 1000.0) as u32 {
+                    log::debug!(
+                        "guard_lead: bot {} ends holder after quiet/no-need window at {} ms",
+                        cx.me.place,
+                        cx.now
+                    );
                     return Step::Done("no need to hold the container");
                 }
             }
@@ -751,6 +774,7 @@ mod tests {
         let pick = |on: f32, seed: u64| {
             let mut s = holder_scene();
             s.team.thefts_match = 1;
+            s.team.last_theft_ms = Some(s.view.clock);
             s.tactics = Tactics::new(world.clone(), 1.0);
             s.tuning
                 .plays
@@ -775,6 +799,10 @@ mod tests {
         assert!(stand.feet.x > OURS.x, "the stand east of the box: {stand:?}");
         assert!(off_blind > 0, "the wall hides the stand from some spots the box rule takes");
         assert_eq!(on_blind, 0, "every spot the rule takes sees the stand");
+        assert!(
+            holder_scene().cx(0).num(PlayKind::GuardLead, "stand_sight") > 0.0,
+            "stand_sight should be enabled by default"
+        );
     }
 
     /// Level, mid-match, our container holding 2 batteries; bots 0, 2 and
@@ -802,6 +830,7 @@ mod tests {
         let mut s = holder_scene();
         assert!(guards(&s, 0).is_empty(), "no theft, no enemy by it");
         s.team.thefts_match = 1;
+        s.team.last_theft_ms = Some(s.view.clock);
         let found = holders(&s, 0);
         assert_eq!(found.len(), 1, "{found:#?}");
         assert_eq!(found[0].target, TargetRef::Container(0));
@@ -822,6 +851,7 @@ mod tests {
         let mut s = holder_scene();
         s.view.mode = Mode::TeamDeathmatch;
         s.team.thefts_match = 1;
+        s.team.last_theft_ms = Some(s.view.clock);
         assert!(holders(&s, 0).is_empty());
     }
 
@@ -831,6 +861,7 @@ mod tests {
             let mut s = holder_scene();
             s.container_count(0, batteries);
             s.team.thefts_match = thefts;
+            s.team.last_theft_ms = Some(s.view.clock);
             holders(&s, 0)[0].score.get()
         };
         assert!(score(1, 1) < score(3, 1));
@@ -842,6 +873,7 @@ mod tests {
     fn one_holder_beside_the_end_game_guards() {
         let mut s = holder_scene();
         s.team.thefts_match = 2;
+        s.team.last_theft_ms = Some(s.view.clock);
         let asking = [0, 2, 4]
             .into_iter()
             .map(|place| Asking {
@@ -876,6 +908,7 @@ mod tests {
         s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0));
         s.time_left(500.0).container_count(0, 2);
         s.team.thefts_match = 1;
+        s.team.last_theft_ms = Some(s.view.clock);
         assert_eq!(holders(&s, 0).len(), 1, "nothing loose");
         s.battery(BatteryState::Free(Vec3::new(45.0, 0.0, 20.0)));
         assert!(holders(&s, 0).is_empty());
@@ -887,6 +920,7 @@ mod tests {
     fn the_holders_spot_faces_the_thiefs_lane() {
         let mut s = holder_scene();
         s.team.thefts_match = 1;
+        s.team.last_theft_ms = Some(s.view.clock);
         // A human thief came to our container from the north (+z); the
         // enemy container is east (+x).
         s.human(7, 1, Vec3::new(60.0, 0.0, 50.0));
@@ -944,9 +978,10 @@ mod tests {
     }
 
     #[test]
-    fn a_theft_does_not_end_the_holder_and_the_need_gone_does() {
+    fn a_fresh_theft_ends_the_holder_immediately_and_the_need_gone_ends_after_off_window() {
         let mut s = holder_scene();
         s.team.thefts_match = 1;
+        s.team.last_theft_ms = Some(s.view.clock - 5_000);
         let mut rng = Rng::new(2);
         let target = TargetRef::Container(0);
         s.current = Some((PlayKind::GuardLead, target, s.view.clock));
@@ -962,19 +997,20 @@ mod tests {
                 ..
             }
         ));
-        s.team.thefts.push(Theft {
-            battery: 1,
-            at: OURS,
-            time: s.view.clock + 1,
-            thief: None,
-        });
-        s.team.thefts_match = 2;
+        // A fresh theft after the holder started exits immediately so the guard can intercept.
+        s.team.record_theft(1, OURS, s.view.clock + 1, None);
         s.view.clock += 300;
-        assert!(matches!(
+        assert_eq!(
             step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Continue(_)
-        ));
-        // The container emptied: the need is off; 20 s later it ends.
+            Step::Done("a theft: the alarm answers it")
+        );
+
+        // Without a fresh theft, when the container empties the need drops and ends after holder_off_s.
+        let mut s = holder_scene();
+        s.team.thefts_match = 1;
+        s.team.last_theft_ms = Some(s.view.clock - 5_000);
+        s.current = Some((PlayKind::GuardLead, target, s.view.clock));
+        let mut state = start(target, slot, &s.cx(0), &mut rng);
         s.container_count(0, 0);
         s.view.clock += 300;
         assert!(matches!(
@@ -994,6 +1030,45 @@ mod tests {
     }
 
     #[test]
+    fn holder_need_decays_after_quiet_window_instead_of_locking_all_match() {
+        let mut s = holder_scene();
+        let theft_at = s.view.clock;
+        s.team.thefts_match = 1;
+        s.team.last_theft_ms = Some(theft_at);
+        let target = TargetRef::Container(0);
+        s.current = Some((PlayKind::GuardLead, target, theft_at));
+        let slot = Some(SlotKey {
+            kind: PlayKind::GuardLead,
+            key: HOLDER_SLOT,
+        });
+        let mut rng = Rng::new(3);
+        let mut state = start(target, slot, &s.cx(0), &mut rng);
+        // Within the 75 s quiet window: holder need remains active.
+        s.view.clock = theft_at + 70_000;
+        assert_eq!(holders(&s, 0).len(), 1);
+        assert!(matches!(
+            step(&mut state, target, &s.cx(0), &mut rng),
+            Step::Continue(_)
+        ));
+        // Past 75 s with no fresh theft or nearby enemy: need decays to None.
+        s.view.clock = theft_at + 76_000;
+        assert!(holders(&s, 0).is_empty(), "quiet window elapsed: no holder candidate");
+        // Running holder begins its off_since countdown and finishes after holder_off_s (20 s).
+        assert!(matches!(
+            step(&mut state, target, &s.cx(0), &mut rng),
+            Step::Continue(_)
+        ));
+        s.view.clock += 20_500;
+        assert_eq!(
+            step(&mut state, target, &s.cx(0), &mut rng),
+            Step::Done("no need to hold the container")
+        );
+        // If an enemy re-approaches our container later, holder need re-activates.
+        s.enemy(1, 1, OURS + Vec3::new(10.0, 0.0, 0.0), Some(Source::Seen));
+        assert_eq!(holders(&s, 0).len(), 1);
+    }
+
+    #[test]
     fn the_slot_not_the_need_at_the_start_gives_the_hold() {
         let target = TargetRef::Container(0);
         let hold_of = |state: &State| match state {
@@ -1004,6 +1079,7 @@ mod tests {
         // end-game guard: a theft after it started ends it.
         let mut s = holder_scene();
         s.team.thefts_match = 1;
+        s.team.last_theft_ms = Some(s.view.clock);
         let mut rng = Rng::new(2);
         s.current = Some((PlayKind::GuardLead, target, s.view.clock));
         let guard = Some(SlotKey {
