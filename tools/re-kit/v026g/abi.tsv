@@ -1323,6 +1323,7 @@ va	name	source	ret_cleanup	result
 0x0030ebf0	survarium::weapon_core_fire_state_base::on_shot_event	manual	4	the fire state's subscriber of its user's animation event `shoot` (frame 0 of the item's fire clip); calls instant_fire at 0x30EC7E, the only call of it in the image (no E8/E9 nor absolute reference else)
 0x003100f0	survarium::pistol_weapon_core_fire_state::initialize	manual	0	
 0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	manual	8	
+0x00310350	survarium::grenade_substate_hands_lexeme	manual	8	EAX
 0x003108d0	survarium::weapon_core_melee_state::initialize	manual	0	
 0x00310900	survarium::weapon_core_melee_state::finalize	manual		
 0x00310980	survarium::weapon_core_melee_state::serialize	manual	8	

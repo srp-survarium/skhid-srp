@@ -4026,6 +4026,7 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis nie jest jeszcze dostępny.
 st_srp_equipment069_snow_20_torso_7_name	Kamizelka kuloodporna "Śnieg-20"
 st_srp_face	Twarz
 st_srp_face_card	Twarz %1$s
+st_srp_grenade_throw_time	Czas rzutu granatem
 st_srp_grip_slot	Chwyt
 st_srp_hide_quests_option	Ukryj misje
 st_srp_hide_scores_option	Ukryj wyniki graczy

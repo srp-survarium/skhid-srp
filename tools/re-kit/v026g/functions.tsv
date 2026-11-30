@@ -1217,6 +1217,7 @@ va	status	ref_021d	name
 0x0030ebf0	reviewed	0x001f1e3d	survarium::weapon_core_fire_state_base::on_shot_event
 0x003100f0	reviewed	0x001f33b0	survarium::pistol_weapon_core_fire_state::initialize
 0x00310170	reviewed	0x001f33e7	survarium::pistol_weapon_core_fire_state::on_animation_end_impl
+0x00310350	observed		survarium::grenade_substate_hands_lexeme
 0x003108d0	reviewed	0x002095db	survarium::weapon_core_melee_state::initialize
 0x00310900	reviewed	0x002095e0	survarium::weapon_core_melee_state::finalize
 0x00310980	reviewed	0x0020962b	survarium::weapon_core_melee_state::serialize

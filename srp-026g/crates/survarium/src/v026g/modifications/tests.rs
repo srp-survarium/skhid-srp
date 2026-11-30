@@ -555,8 +555,8 @@ fn the_lobby_knows_the_values_each_bonus_rolls() {
             .push((drop_weight, value));
         appended += 1;
     }
-    // The six kinds of five strengths.
-    assert!(appended >= 30, "{appended}");
+    // The seven kinds of five strengths.
+    assert!(appended >= 35, "{appended}");
     let mut expected: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
     for (prop_id, kinds) in by_type {
         for (kind, mut rows) in kinds {
@@ -581,6 +581,7 @@ fn the_lobby_knows_the_values_each_bonus_rolls() {
     assert!(expected.len() > 10, "{expected:?}");
     // The owner's example: +5 % damage is the best, +4 % is not.
     assert_eq!(expected[&1], [0.01, 0.02, 0.03, 0.04, 0.05]);
+    assert_eq!(expected[&185], [-0.02, -0.04, -0.06, -0.08, -0.10]);
     assert_eq!(expected[&105], [0.01, 0.01, 0.02, 0.02, 0.03]);
 
     let source =

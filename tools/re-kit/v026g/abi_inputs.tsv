@@ -3085,6 +3085,10 @@ va	name	location	role	basis
 0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	ECX	pistol fire state	inferred
 0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	stack+4	first output flag pointer	inferred
 0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	stack+8	second output flag pointer	inferred
+0x00310350	survarium::grenade_substate_hands_lexeme	EAX	active grenade substate (0x33A6B8)	observed
+0x00310350	survarium::grenade_substate_hands_lexeme	ESI	output lexeme (0x310394 and 0x31039B)	observed
+0x00310350	survarium::grenade_substate_hands_lexeme	stack+4	animation buffer passed to get_user_hands_lexeme_impl	observed
+0x00310350	survarium::grenade_substate_hands_lexeme	stack+8	selects the second pair of clip handles when equal to 1 (0x310354)	observed
 0x003108d0	survarium::weapon_core_melee_state::initialize	ECX	melee state	inferred
 0x00310900	survarium::weapon_core_melee_state::finalize	ECX	melee state	inferred
 0x00310980	survarium::weapon_core_melee_state::serialize	ECX	melee state	inferred

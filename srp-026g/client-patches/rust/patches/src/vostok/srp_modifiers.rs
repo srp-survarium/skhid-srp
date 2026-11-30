@@ -177,3 +177,22 @@ pub fn blast_hit(ctx: &Context<'_>) {
         hit.set_damage(blast_damage(hit.damage(), sum));
     }
 }
+
+/// The active grenade substate has just stored the stock scale for its selected hands clip.
+pub fn grenade_throw(ctx: &Context<'_>) {
+    use raw::site::grenade_throw_scale as site;
+    // SAFETY: 0x33A6C3 calls the clip builder with its live parent and current substate.
+    let parts = unsafe { (site::parent(ctx), site::state(ctx), site::frame(ctx)) };
+    let (Some(parent), Some(state), Some(frame)) = parts else {
+        return;
+    };
+    // SAFETY: the parent owns its idle substate for the lifetime of this call.
+    if unsafe { parent.idle_substate() }.is_some_and(|idle| idle.address() == state.address()) {
+        return;
+    }
+    // SAFETY: the active substate holds its weapon, which holds the throwing player.
+    let Some(player) = (unsafe { state.weapon().and_then(|weapon| weapon.user()) }) else { return };
+    let modifier = of(ctx.thread(), player, SrpModifier::GrenadeThrowTime);
+    // SAFETY: the clip builder initialized this stack argument at 0x310388 and consumes it at 0x310396.
+    unsafe { *frame.scale() = crate::srp_modifiers::grenade_playback_rate(modifier) };
+}

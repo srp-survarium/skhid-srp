@@ -32,16 +32,19 @@ pub enum SrpModifier {
     /// The boots' quiet steps (1410-1414): the wearer's steps are heard 1 - it as far, by every
     /// listener (patch 259).
     QuietSteps,
+    /// The gloves' rolled change to the duration of a grenade throw (1420-1424).
+    GrenadeThrowTime,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 6] = [
+    pub const ALL: [SrpModifier; 7] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
         SrpModifier::MeleeKnockback,
         SrpModifier::BlastDamage,
         SrpModifier::QuietSteps,
+        SrpModifier::GrenadeThrowTime,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -53,6 +56,7 @@ impl SrpModifier {
             SrpModifier::MeleeKnockback => c"srp_melee_knockback_modifier",
             SrpModifier::BlastDamage => c"srp_blast_damage_modifier",
             SrpModifier::QuietSteps => c"srp_quiet_steps_modifier",
+            SrpModifier::GrenadeThrowTime => c"srp_grenade_throw_time_modifier",
         }
     }
 
@@ -230,6 +234,16 @@ pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+pub fn on_grenade_throw(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    hooks::grenade_throw(ctx);
+    Flow::Continue
+}
+
+/// A negative duration roll shortens the clip by playing it at the reciprocal rate.
+pub fn grenade_playback_rate(time_modifier: f32) -> f32 {
+    1.0 / (1.0 + time_modifier)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Event::*, SrpModifier::*, *};
@@ -243,7 +257,7 @@ mod tests {
             ArtefactWear => wear,
             MeleeKnockback => knockback,
             BlastDamage => 0.0,
-            QuietSteps => 0.0,
+            QuietSteps | GrenadeThrowTime => 0.0,
         })
     }
 
@@ -339,6 +353,7 @@ mod tests {
                 "srp_melee_knockback_modifier",
                 "srp_blast_damage_modifier",
                 "srp_quiet_steps_modifier",
+                "srp_grenade_throw_time_modifier",
             ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
@@ -349,6 +364,7 @@ mod tests {
             (1330..=1330, names[3]),
             (1400..=1404, names[4]),
             (1410..=1414, names[5]),
+            (1420..=1424, names[6]),
         ] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();
