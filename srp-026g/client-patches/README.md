@@ -7838,14 +7838,16 @@ The two parabolic motion helpers at 0x32CB10 and 0x32C950 compute the same opera
 three separate components. Patch 263 runs them in SSE lanes, preserving each component's
 operand order and rounding. The fourth lane repeats Z to preserve floating-point exception
 flags. Both helpers keep their original near-vertical path. The velocity helper preserves XMM7,
-which its caller uses for the remaining time after the end of the first motion segment.
+which its caller uses for the remaining time after the end of the first motion segment. The
+packed paths embed their float constants and preserve the original flags at return.
 
 `tools/check bullet-motion` compares the two helpers and their trajectory callers in the stock
-and built executables over 16,384 cases, including overlapping output, page-ended gravity
-vectors, NaN payloads and all SSE rounding, FTZ and DAZ modes. On a Ryzen 9 5900X, the stock
-step selector took 8.0–8.6% fewer TSC ticks with patch 263 over 930 captured bullet records.
+and built executables over 16,384 cases at each of two image bases, 0x10000 and 0x10010000.
+Cases include overlapping output, page-ended gravity vectors, NaN payloads and all SSE rounding,
+FTZ and DAZ modes. On a Ryzen 9 5900X, the stock step selector took 7.1% fewer TSC ticks
+with the relocation-safe kernels over 930 captured bullet records.
 In the native full-tick harness with a no-hit world and tracer rendering disabled, the same
-inputs took 5.2–5.6% fewer ticks. The entire updated 140-byte bullet record matched in every
+inputs took 9.4% fewer ticks. The entire updated 140-byte bullet record matched in every
 case. The game replay procedure and measurements are in [Bullet throughput](../docs/notes/bullet-throughput.md).
 
 ## Quantized mesh ray bounds (patch 262, unreleased)

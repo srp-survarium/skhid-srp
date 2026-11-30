@@ -6,10 +6,11 @@
 bits 32
 section .text
 
-%define EPSILON    0x9CBA48
-%define HALF       0x927A44
-%define ONE        0xA70884
-%define SIGN_BITS  0xA2D7C0
+; IEEE-754 words from the stock formulas, embedded as immediates so the
+; helpers also work when the Windows loader moves the game image.
+%define EPSILON_BITS  0x3727C5AC
+%define HALF_BITS     0x3F000000
+%define ONE_BITS      0x3F800000
 
 ; A gravity vector has only 12 readable bytes. Duplicate Z in the unused
 ; lane so that every packed operation raises exactly the scalar FP exceptions.
@@ -29,6 +30,8 @@ section .text
 ; ECX remains the bullet at return. The stock condition uses abs(Z² + X²).
 ; A sum of squares is nonnegative or NaN (unordered with either sign).
 %macro start_motion 1
+    mov ecx, EPSILON_BITS
+    movd xmm1, ecx
     mov ecx, [esp + 4]
     load_state_xyz xmm2, 34h    ; start velocity
     movaps xmm3, xmm2
@@ -37,7 +40,6 @@ section .text
     shufps xmm0, xmm0, 0AAh
     mulss xmm0, xmm0
     addss xmm0, xmm3
-    movss xmm1, [EPSILON]
     comiss xmm1, xmm0
     ja %1
 %endmacro
@@ -58,12 +60,15 @@ bullet_motion_position:
     mulps xmm4, xmm1
     addps xmm0, xmm4
     mulps xmm1, xmm1
-    movss xmm3, [HALF]
+    mov ecx, [ecx + 6Ch]
+    lea ecx, [ecx + 0x80000000] ; flip resistance's sign bit without changing flags
+    movd xmm3, ecx
     shufps xmm3, xmm3, 0
-    mulps xmm1, xmm3            ; time squared times one half
-    movss xmm3, [ecx + 6Ch]
-    xorps xmm3, [SIGN_BITS]
-    shufps xmm3, xmm3, 0
+    mov ecx, HALF_BITS
+    movd xmm4, ecx
+    shufps xmm4, xmm4, 0
+    mulps xmm1, xmm4            ; time squared times one half
+    mov ecx, [esp + 4]
     mulps xmm2, xmm3            ; keep the two rounded products separate
     mulps xmm2, xmm1
     addps xmm0, xmm2
@@ -71,6 +76,8 @@ bullet_motion_position:
     mulps xmm3, xmm1
     addps xmm0, xmm3
     store_xyz xmm0
+    lea esp, [esp - 18h]
+    add esp, 18h                ; same return flags as the stock frame teardown
     ret 8
 .vertical:
     sub esp, 18h                ; the stock position helper's locals
@@ -82,9 +89,12 @@ bullet_motion_velocity:
     movss xmm0, [esp + 8]
     movss xmm1, [ecx + 6Ch]
     mulss xmm1, xmm0
-    movss xmm3, [ONE]
+    mov ecx, ONE_BITS
+    movd xmm3, ecx
+    mov ecx, [esp + 4]
     subss xmm3, xmm1
     xorps xmm4, xmm4
+    comiss xmm4, xmm3           ; stock clamp also returns the comparison flags
     maxss xmm4, xmm3            ; second operand on equality or unordered
     shufps xmm4, xmm4, 0
     mulps xmm2, xmm4
