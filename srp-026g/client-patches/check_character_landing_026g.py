@@ -15,6 +15,22 @@ STACK = native.STACK + 0x8000
 BEGIN, MAIN, LOOK, RESTORE = 0x34417A, 0x3439EB, 0x343FEE, 0x3442A9
 
 
+def check_slopes(data):
+    run = native.Run(data)
+    run.word(STACK, native.SENTINEL)
+    for init, option in ((0x84D780, 0x21E51D8), (0x84D800, 0x21E51DC)):
+        run.run(init, (native.SENTINEL,), STACK, {})
+        assert run.read(option) == 0x3F12D5E8, (hex(init), hex(run.read(option)))
+    # 0x7EF90 uses vertical velocity, current stance and the last contact
+    # normal. At rest the exact upward-normal boundary is inclusive.
+    controller = native.HANDLER
+    for up, accepted in ((0x3F12D5E7, 0), (0x3F12D5E8, 1), (0x3F12D5E9, 1)):
+        run.word(controller + 0x2C714, up)
+        run.run(0x7EF90, (native.SENTINEL,), STACK, {UC_X86_REG_EAX: controller})
+        assert run.emu.reg_read(UC_X86_REG_EAX) & 0xff == accepted
+    print('moving and idle slope initializers match retail; native jump checks the exact contact boundary')
+
+
 def check_graph(data):
     run = native.Run(data)
     # A bump allocator stands in for the engine heap. The whole selector
@@ -87,6 +103,7 @@ def main():
     original = Path(sys.argv[1]).read_bytes()
     data, _ = patch.build(original, 'section', Path(patch.default_bin('section')).read_bytes(),
                           None, Path(patch.late_join_bin()).read_bytes())
+    check_slopes(data)
     check_graph(data)
     run = native.Run(data)
     for address, value in ((LANDING + 0x18, OUTER), (OUTER + 0x18, SELECTOR),

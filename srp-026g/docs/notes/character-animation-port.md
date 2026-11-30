@@ -29,6 +29,15 @@ height 1.1. Their stance helpers preserve the feet position when resizing
 (0.26g 0x7f1a0, retail 0x2005f6fb0). Skhid's existing controller step
 continues to process the input event substeps used by the 0.26g match clock.
 
+The stock moving slope limit is 50° and the idle limit is 40°. Both are 55°
+in retail. The port changes the two single-use angle constants read at
+0x84d780 and 0x84d800. Each native initializer writes cosine bits 0x3f12d5e8.
+The full-slide angle remains 80°. All 27 other common controller option
+defaults match, including step height (0.6), the ground vertical-speed limit
+(2), the jump vertical-speed limit (4), wall sliding and the minimum walk
+speed (3). The linked check executes both initializers and calls the native
+jump eligibility function below, at and above the walkable normal threshold.
+
 ## First-person and world movement
 
 Pack version 3 composes the rifle, pistol and carried-item selectors over the

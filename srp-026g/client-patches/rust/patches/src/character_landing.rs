@@ -73,41 +73,6 @@ pub fn on_restore(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn movement_at_touchdown() {
-        for (actions, expected) in [
-            (0, SprintLanding::Stop), (3, SprintLanding::Stop), (12, SprintLanding::Stop),
-            (7, SprintLanding::Run), (1, SprintLanding::Run), (0x202, SprintLanding::Run),
-            (0x221, SprintLanding::Run), (0x301, SprintLanding::Run),
-        ] {
-            assert_eq!(LandingInput::from_actions(actions).movement(|| panic!("no sprint gate")), expected);
-        }
-        for actions in [0x201, 0x205, 0x209] {
-            assert_eq!(LandingInput::from_actions(actions).movement(|| true), SprintLanding::Sprint);
-            assert_eq!(LandingInput::from_actions(actions).movement(|| false), SprintLanding::Run);
-        }
-    }
-
-    #[test]
-    fn both_feet_restore_the_same_landing_pair() {
-        for direction in [36, 44, 52] {
-            for foot in [0, 4] {
-                let base = direction + foot + 2;
-                for (motion, offset) in [(SprintLanding::Stop, 2), (SprintLanding::Run, 6), (SprintLanding::Sprint, 7)] {
-                    assert_eq!(index(base, motion, false), direction + offset);
-                    assert_eq!(index(base + 1, motion, true), direction + 1);
-                }
-                assert_eq!(index(base, SprintLanding::Native, false), base);
-                assert_eq!(index(base + 1, SprintLanding::Native, true), base + 1);
-            }
-        }
-    }
-}
-
 /// Retail's landing substate exposes separate transition predicates at
 /// 0x20041af90 and 0x20041afb0. Only its forward run landing has index 62.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -155,4 +120,39 @@ pub fn on_run_blend(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_sprint_blend(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::vostok::landing_graph::sprint_blend(ctx);
     Flow::Continue
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn movement_at_touchdown() {
+        for (actions, expected) in [
+            (0, SprintLanding::Stop), (3, SprintLanding::Stop), (12, SprintLanding::Stop),
+            (7, SprintLanding::Run), (1, SprintLanding::Run), (0x202, SprintLanding::Run),
+            (0x221, SprintLanding::Run), (0x301, SprintLanding::Run),
+        ] {
+            assert_eq!(LandingInput::from_actions(actions).movement(|| panic!("no sprint gate")), expected);
+        }
+        for actions in [0x201, 0x205, 0x209] {
+            assert_eq!(LandingInput::from_actions(actions).movement(|| true), SprintLanding::Sprint);
+            assert_eq!(LandingInput::from_actions(actions).movement(|| false), SprintLanding::Run);
+        }
+    }
+
+    #[test]
+    fn both_feet_restore_the_same_landing_pair() {
+        for direction in [36, 44, 52] {
+            for foot in [0, 4] {
+                let base = direction + foot + 2;
+                for (motion, offset) in [(SprintLanding::Stop, 2), (SprintLanding::Run, 6), (SprintLanding::Sprint, 7)] {
+                    assert_eq!(index(base, motion, false), direction + offset);
+                    assert_eq!(index(base + 1, motion, true), direction + 1);
+                }
+                assert_eq!(index(base, SprintLanding::Native, false), base);
+                assert_eq!(index(base + 1, SprintLanding::Native, true), base + 1);
+            }
+        }
+    }
 }

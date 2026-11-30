@@ -6,7 +6,10 @@ Statuses distinguish implementation, host/native testing, real play and release.
 ## 2026-11-30 — directional movement and sprint landing
 
 PR #2967 reads the five retail movement grids and applies the directional
-ratios before native equipment modifiers. The selector owns run-after-jump
+ratios before native equipment modifiers. Match 7776f114 recorded both
+players moving, with diagonal sprint at 4.62 m/s and straight sprint at
+5.01–5.16 m/s. Both native slope initializers and the jump-normal boundary
+passed the linked check at the retail 55° setting. The selector owns run-after-jump
 and sprint-after-jump states. The linked constructor check exercises both.
 The change also adds Rust selection at the native sprint landing's activation, main
 and look retrieval, and restore. The cooked weapon family owns all paired
