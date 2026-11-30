@@ -22,6 +22,7 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::view;
 use crate::v026g::drive::key;
 
 pub const NUMBERS: &[(&str, f32)] = &[
@@ -38,6 +39,7 @@ pub const NUMBERS: &[(&str, f32)] = &[
     // Crouched this near their container.
     ("sneak_m", 20.0),
     ("reach_m", 2.0),
+    ("use_near_m", 1.6),
     ("use_every_s", 1.2),
     ("tries", 4.0),
     // A seen enemy this near aborts it.
@@ -305,6 +307,15 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 .looking(Look::use_box(goal))
                 .hold_fire()
                 .into_base();
+            let eye = view::still_eye(cx.me.feet, true);
+            if (goal + Vec3::new(0.0, 1.0, 0.0) - eye).length() > num("use_near_m") {
+                intent = Intent::to(goal, Pace::Sneak)
+                    .within(0.5)
+                    .crouched()
+                    .looking(Look::use_box(goal))
+                    .hold_fire()
+                    .into_base();
+            }
             if cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
                 *tries += 1;
                 *last_use = cx.now;
@@ -484,5 +495,28 @@ mod tests {
             step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng),
             Step::Failed("contact")
         );
+    }
+
+    #[test]
+    fn steal_steps_in_to_use_near_m_with_into_base() {
+        let mut s = scene();
+        s.view.places[0].feet = THEIRS - Vec3::new(1.9, 0.0, 0.0);
+        let mut rng = Rng::new(1);
+        let mut state = State::Steal {
+            came: Vec3::new(20.0, 0.0, 35.0),
+            tries: 0,
+            last_use: 0,
+            until: s.view.clock + 60_000,
+        };
+        let Step::Continue(far) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert!(matches!(far.go, Go::To { at, .. } if at == THEIRS), "steps in at 1.9 m: {far:?}");
+        assert!(far.objective && !far.fire, "step-in allows entering enemy base with fire held: {far:?}");
+        s.view.places[0].feet = THEIRS - Vec3::new(1.2, 0.0, 0.0);
+        let Step::Continue(near) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(near.go, Go::Stay, "stays put within use_near_m: {near:?}");
     }
 }

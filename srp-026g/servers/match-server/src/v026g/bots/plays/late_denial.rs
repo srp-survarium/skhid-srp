@@ -11,12 +11,14 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::view;
 use crate::v026g::drive::key;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     ("reach_m", 2.0),
     ("sneak_m", 20.0),
     ("use_every_s", 1.2),
+    ("use_near_m", 1.6),
     ("tries", 4.0),
 ];
 
@@ -140,7 +142,15 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             if *tries >= num("tries") as u8 {
                 return Step::Failed("took nothing: empty or blocked");
             }
-            let mut intent = Intent::stay().crouched().looking(Look::use_box(at));
+            let mut intent = Intent::stay().crouched().looking(Look::use_box(at)).into_base();
+            let eye = view::still_eye(cx.me.feet, true);
+            if (at + Vec3::new(0.0, 1.0, 0.0) - eye).length() > num("use_near_m") {
+                intent = Intent::to(at, Pace::Sneak)
+                    .within(0.5)
+                    .crouched()
+                    .looking(Look::use_box(at))
+                    .into_base();
+            }
             if cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
                 *tries += 1;
                 *last_use = cx.now;
@@ -189,5 +199,25 @@ mod tests {
         assert_eq!(scene(400.0, 0, 3).len(), 1);
         assert_eq!(scene(200.0, 1, 1).len(), 1);
         assert!(scene(500.0, 0, 3).is_empty());
+    }
+
+    #[test]
+    fn steal_steps_in_to_use_near_m_with_into_base() {
+        let mut s = Scenario::field(Mode::Batteries);
+        let box_at = Vec3::new(68.0, 0.0, 30.0);
+        s.bot(0, 0, box_at - Vec3::new(1.9, 0.0, 0.0));
+        s.container_count(1, 2);
+        let mut rng = Rng::new(1);
+        let mut state = State::Steal { tries: 0, last_use: 0 };
+        let Step::Continue(far) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert!(matches!(far.go, Go::To { at, .. } if at == box_at), "steps in at 1.9 m: {far:?}");
+        assert!(far.objective, "step-in allows entering enemy base: {far:?}");
+        s.view.places[0].feet = box_at - Vec3::new(1.2, 0.0, 0.0);
+        let Step::Continue(near) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(near.go, Go::Stay, "stays put within use_near_m: {near:?}");
     }
 }

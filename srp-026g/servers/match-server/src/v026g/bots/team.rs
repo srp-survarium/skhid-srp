@@ -472,11 +472,14 @@ fn survival(c: &Candidate) -> bool {
 
 /// [fix-team 2] Whether the play `kind` on `target`, once started, is held ([`Commit::Held`], `commit.hold_started`): an
 /// attack on the enemy's container (a raid, a late denial), a job's flanker or pinner role on a held spot, a Breach role,
-/// cover of a human mate, and a Collect run: the plays whose start is a commitment the team counts on, and which end by
-/// their own step (arrival, a steal or a take, the job's or the human's end, "no way", stuck) or the bot's death.
+/// cover of a human mate, and a Collect run on a real battery (`TargetRef::Battery(_)`): the plays whose start is a
+/// commitment the team counts on, and which end by their own step (arrival, a steal or a take, the job's or the human's
+/// end, "no way", stuck) or the bot's death. Speculative spawner/look-spot Collect walks (`Spawner`, `Point`) are not
+/// held so they never block Push, Breach, or Flank recruitment.
 pub fn held_kind(kind: PlayKind, target: TargetRef) -> bool {
     match kind {
-        PlayKind::Raid | PlayKind::LateDenial | PlayKind::Breach | PlayKind::CoverHuman | PlayKind::Collect => true,
+        PlayKind::Raid | PlayKind::LateDenial | PlayKind::Breach | PlayKind::CoverHuman => true,
+        PlayKind::Collect => matches!(target, TargetRef::Battery(_)),
         PlayKind::Flank | PlayKind::Crossfire => matches!(target, TargetRef::ThreatSpot(_)),
         _ => false,
     }
@@ -2193,6 +2196,15 @@ mod tests {
         assert!(held_kind(PlayKind::Raid, TargetRef::Container(0)));
         assert!(held_kind(PlayKind::Flank, TargetRef::ThreatSpot(3)));
         assert!(!held_kind(PlayKind::Flank, TargetRef::Place(3)), "a flank of its own is no job role");
+        assert!(held_kind(PlayKind::Collect, TargetRef::Battery(0)), "real battery fetch/carry is held");
+        assert!(
+            !held_kind(PlayKind::Collect, TargetRef::Spawner(0)),
+            "speculative spawner check does not lock bots out of Push/Breach/Flank"
+        );
+        assert!(
+            !held_kind(PlayKind::Collect, TargetRef::Point(mapdata::Vec3::new(10.0, 0.0, 10.0))),
+            "speculative look-spot walk is not held"
+        );
         assert!(!held_kind(PlayKind::Roam, TargetRef::Battery(0)));
         assert!(!held_kind(PlayKind::Trade, TargetRef::Place(2)), "an alarm is not held: it is kept by its band");
     }
