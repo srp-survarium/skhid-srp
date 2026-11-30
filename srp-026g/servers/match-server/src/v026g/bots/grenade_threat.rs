@@ -503,7 +503,10 @@ impl Avoid {
 /// What a tick decided: the transition from `was` to `now_state`, with what it counted.
 fn decision(was: GrenadeThreat, now_state: GrenadeThreat, delta: &AvoidStats, refused: Option<GrenadeId>) -> Option<Decision> {
     match (was, now_state) {
-        (GrenadeThreat::Unaware { .. }, GrenadeThreat::Noticed { known, .. }) => Some(Decision::Noticed(known)),
+        (
+            GrenadeThreat::Unaware { .. } | GrenadeThreat::Clear { .. } | GrenadeThreat::Stepping { .. },
+            GrenadeThreat::Noticed { known, .. },
+        ) => Some(Decision::Noticed(known)),
         (GrenadeThreat::Noticed { .. } | GrenadeThreat::Clear { .. }, GrenadeThreat::Stepping { known, .. }) => {
             Some(Decision::Stepping(known))
         }
@@ -511,6 +514,102 @@ fn decision(was: GrenadeThreat, now_state: GrenadeThreat, delta: &AvoidStats, re
         (_, GrenadeThreat::Unaware { .. }) if refused.is_some() => refused.map(Decision::Refused),
         _ => None,
     }
+}
+
+/// Scans `grenades` for the earliest-detonating threat the bot knows of matching `in_zone`
+/// (optionally excluding `exclude` and requiring `blast_at < before_blast`).
+#[allow(clippy::too_many_arguments)]
+fn pick_threat(
+    now: u32,
+    me: &PlaceView,
+    grenades: &[LiveGrenade],
+    c: &AvoidTuning,
+    around: &dyn Surroundings,
+    stats: &mut AvoidStats,
+    refusals: &mut Refusals,
+    seen: &[(GrenadeId, ThrowSeen)],
+    exclude: Option<GrenadeId>,
+    before_blast: Option<u32>,
+    in_zone: impl Fn(Vec3, f32) -> bool,
+) -> Option<(Known, Option<ThrowSeen>)> {
+    let mut pick: Option<(Known, Option<ThrowSeen>)> = None;
+    for g in grenades {
+        if exclude.is_some_and(|id| id.is(g)) {
+            continue;
+        }
+        // In a dead thrower's hand: known from his death as a landed one is, with no bounce to hear.
+        let (launched, lands, rest, bounced) = match g.phase {
+            Phase::Flying { launched, lands, rest } => (launched, lands, rest, true),
+            Phase::InDeadHand { died, at } => (died, died, at, false),
+            Phase::Pressed { .. } => continue,
+        };
+        if now >= g.blast_at() || !in_zone(rest, g.grenade.splash_m) {
+            continue;
+        }
+        let saw = seen.iter().find(|(id, _)| id.is(g)).map(|(_, s)| *s).filter(|_| g.team != me.team);
+        // Its blast as the bot knows it: the fuse from the press; from the throw clip's start less the swing
+        // when only the throw clip was seen (the latest it can be).
+        let blast_at = match saw {
+            Some(ThrowSeen::Clip { clip }) => clip - arc::PULL_PIN_MS + g.grenade.fuse_ms(),
+            _ => g.blast_at(),
+        };
+        if before_blast.is_some_and(|limit| blast_at >= limit)
+            || pick.is_some_and(|(p, _)| p.blast_at <= blast_at)
+        {
+            continue;
+        }
+        let Some((how, first)) = knows(me, g, saw, (launched, lands, rest, bounced), now, c, around) else {
+            continue;
+        };
+        // A team that reads the bots' pockets (`bot_pockets`) does not dodge a grenade the list holds from a bot's
+        // key whose pockets were read and held none: the client throws nothing then. Counted once for each such
+        // grenade a bot would have known of. A key of a bot whose pockets are unread may throw a frag: dodged.
+        if g.whose == Whose::Assumed && c.bot_pockets {
+            stats.refused += u32::from(refusals.refuse(GrenadeId::of(g)));
+            continue;
+        }
+        pick = Some((
+            Known {
+                id: GrenadeId::of(g),
+                rest,
+                radius_m: g.grenade.splash_m,
+                blast_at,
+                how,
+                first,
+                whose: g.whose,
+                thrower: Thrower::of(me, g),
+            },
+            saw,
+        ));
+    }
+    pick
+}
+
+/// Records stats once for the final chosen `known` threat and transitions to [`GrenadeThreat::Noticed`].
+fn notice_pick(
+    known: Known,
+    saw: Option<ThrowSeen>,
+    now: u32,
+    c: &AvoidTuning,
+    rng: &mut Rng,
+    stats: &mut AvoidStats,
+) -> (GrenadeThreat, Action) {
+    if known.thrower == Thrower::Enemy {
+        stats.seen_throw[ThrowSeen::index(saw)] += 1;
+    }
+    let (low, high) = match known.how {
+        Notice::Told => c.told_ms,
+        Notice::Saw | Notice::Heard => c.notice_ms,
+    };
+    stats.noticed[known.how.index()] += 1;
+    stats.noticed_mate += u32::from(known.thrower == Thrower::Mate);
+    (
+        GrenadeThreat::Noticed {
+            known,
+            act_at: now + rng.range(low as f32, high as f32) as u32,
+        },
+        Action::None,
+    )
 }
 
 /// The transition: the state and the event give the new state and what the legs are asked.
@@ -535,52 +634,19 @@ pub fn step(
                 return (state, Action::None);
             }
             // The nearest blast of those that matter and that it knows of.
-            let mut pick: Option<Known> = None;
-            for g in grenades {
-                // In a dead thrower's hand: known from his death as a landed one is, with no bounce to hear.
-                let (launched, lands, rest, bounced) = match g.phase {
-                    Phase::Flying { launched, lands, rest } => (launched, lands, rest, true),
-                    Phase::InDeadHand { died, at } => (died, died, at, false),
-                    Phase::Pressed { .. } => continue,
-                };
-                if now >= g.blast_at()
-                    || pick.is_some_and(|p| p.blast_at <= g.blast_at())
-                    || !relevant(me, rest, g.grenade.splash_m, c)
-                {
-                    continue;
-                }
-                let saw = seen.iter().find(|(id, _)| id.is(g)).map(|(_, s)| *s).filter(|_| g.team != me.team);
-                let Some((how, first)) = knows(me, g, saw, (launched, lands, rest, bounced), now, c, around) else {
-                    continue;
-                };
-                // A team that reads the bots' pockets (`bot_pockets`) does not dodge a grenade the list holds from a bot's
-                // key whose pockets were read and held none: the client throws nothing then. Counted once for each such
-                // grenade a bot would have known of. A key of a bot whose pockets are unread may throw a frag: dodged.
-                if g.whose == Whose::Assumed && c.bot_pockets {
-                    stats.refused += u32::from(refusals.refuse(GrenadeId::of(g)));
-                    continue;
-                }
-                // Its blast as the bot knows it: the fuse from the press; from the throw clip's start less the swing
-                // when only the throw clip was seen (the latest it can be).
-                let blast_at = match saw {
-                    Some(ThrowSeen::Clip { clip }) => clip - arc::PULL_PIN_MS + g.grenade.fuse_ms(),
-                    _ => g.blast_at(),
-                };
-                if g.team != me.team {
-                    stats.seen_throw[ThrowSeen::index(saw)] += 1;
-                }
-                pick = Some(Known {
-                    id: GrenadeId::of(g),
-                    rest,
-                    radius_m: g.grenade.splash_m,
-                    blast_at,
-                    how,
-                    first,
-                    whose: g.whose,
-                    thrower: Thrower::of(me, g),
-                });
-            }
-            let Some(known) = pick else {
+            let Some((known, saw)) = pick_threat(
+                now,
+                me,
+                grenades,
+                c,
+                around,
+                stats,
+                refusals,
+                seen,
+                None,
+                None,
+                |rest, splash_m| relevant(me, rest, splash_m, c),
+            ) else {
                 return (
                     GrenadeThreat::Unaware {
                         look_at: now + c.look_ms,
@@ -588,19 +654,7 @@ pub fn step(
                     Action::None,
                 );
             };
-            let (low, high) = match known.how {
-                Notice::Told => c.told_ms,
-                Notice::Saw | Notice::Heard => c.notice_ms,
-            };
-            stats.noticed[known.how.index()] += 1;
-            stats.noticed_mate += u32::from(known.thrower == Thrower::Mate);
-            (
-                GrenadeThreat::Noticed {
-                    known,
-                    act_at: now + rng.range(low as f32, high as f32) as u32,
-                },
-                Action::None,
-            )
+            notice_pick(known, saw, now, c, rng, stats)
         }
         GrenadeThreat::Noticed { known, act_at } => {
             if now >= known.blast_at || !listed(&known) {
@@ -628,6 +682,28 @@ pub fn step(
             if !listed(&known) {
                 return (GrenadeThreat::Unaware { look_at: now }, Action::None);
             }
+            // Switch if a second, sooner-detonating grenade threatens our escape destination `to`.
+            let to_chest = to + (me.chest() - me.feet);
+            if let Some((urgent, saw)) = pick_threat(
+                now,
+                me,
+                grenades,
+                c,
+                around,
+                stats,
+                refusals,
+                seen,
+                Some(known.id),
+                Some(known.blast_at),
+                |rest, splash_m| (to_chest - rest).length() < splash_m + c.margin_m,
+            ) {
+                log::debug!(
+                    "grenade_threat: switching Stepping from blast {} to sooner blast {} threatening escape spot",
+                    known.blast_at,
+                    urgent.blast_at
+                );
+                return notice_pick(urgent, saw, now, c, rng, stats);
+            }
             (state, Action::Go(to))
         }
         GrenadeThreat::Clear { known, recheck } => {
@@ -637,7 +713,30 @@ pub fn step(
             if now < recheck {
                 return (state, Action::None);
             }
-            if relevant(me, known.rest, known.radius_m, c) {
+            let current_relevant = relevant(me, known.rest, known.radius_m, c);
+            // Allow Clear to switch to a second relevant grenade (any relevant grenade when the
+            // tracked one is already clear, or a sooner-blasting one when still inside the first).
+            if let Some((other, saw)) = pick_threat(
+                now,
+                me,
+                grenades,
+                c,
+                around,
+                stats,
+                refusals,
+                seen,
+                Some(known.id),
+                current_relevant.then_some(known.blast_at),
+                |rest, splash_m| relevant(me, rest, splash_m, c),
+            ) {
+                log::debug!(
+                    "grenade_threat: switching Clear from blast {} to second grenade blast {}",
+                    known.blast_at,
+                    other.blast_at
+                );
+                return notice_pick(other, saw, now, c, rng, stats);
+            }
+            if current_relevant {
                 attempt(now, me, known, c, around, stats, false)
             } else {
                 (clear(known, now, c), Action::None)
@@ -1215,5 +1314,127 @@ mod tests {
         b.add(&a);
         assert_eq!(b.noticed, [2, 4, 6]);
         assert_eq!(b.react[1], [0, 2, 0, 0, 4]);
+    }
+
+    #[test]
+    fn seen_throw_counts_once_for_final_pick_and_clear_and_stepping_switch_to_more_urgent_grenade() {
+        let around = Around { sees: true, out: Some(OUT) };
+        let mut stats = AvoidStats::default();
+        // Two enemy grenades: first in slice blasts later (press 2_000 -> blast 6_000),
+        // second in slice blasts sooner (press 1_200 -> blast 5_200).
+        let later = LiveGrenade {
+            by: 5,
+            team: 1,
+            press: 2_000,
+            phase: Phase::Flying {
+                launched: 2_200,
+                lands: 2_400,
+                rest: Vec3::new(0.0, 0.0, 12.0),
+            },
+            ..grenade()
+        };
+        let sooner = LiveGrenade {
+            by: 6,
+            team: 1,
+            press: 1_200,
+            phase: Phase::Flying {
+                launched: 1_400,
+                lands: 1_800,
+                rest: Vec3::new(0.0, 0.0, 11.0),
+            },
+            ..grenade()
+        };
+        let me = view(0, Vec3::new(0.0, 0.0, 9.0), [0.0, 0.0]);
+        let (s, _) = run(GrenadeThreat::default(), 2_500, &me, &[later, sooner], &around, &mut stats);
+        let GrenadeThreat::Noticed { known, .. } = s else { panic!("{s:?}") };
+        assert_eq!(known.id, GrenadeId::of(&sooner), "must pick the sooner-blasting grenade");
+        assert_eq!(
+            stats.seen_throw.iter().sum::<u32>(),
+            1,
+            "seen_throw must increment once for the final chosen pick, not per replaced candidate: {:?}",
+            stats.seen_throw
+        );
+
+        // Clear state switches to a second relevant grenade immediately on recheck.
+        let mut stats = AvoidStats::default();
+        let far_clear = LiveGrenade {
+            by: 7,
+            team: 0,
+            press: 2_000,
+            phase: Phase::Flying {
+                launched: 2_100,
+                lands: 2_500,
+                rest: Vec3::new(0.0, 0.0, 30.0),
+            },
+            ..grenade()
+        };
+        let second = LiveGrenade {
+            by: 8,
+            team: 0,
+            press: 2_300,
+            phase: Phase::Flying {
+                launched: 2_400,
+                lands: 2_600,
+                rest: Vec3::new(0.0, 0.0, 10.0),
+            },
+            ..grenade()
+        };
+        let tracked = Known {
+            id: GrenadeId::of(&far_clear),
+            rest: Vec3::new(0.0, 0.0, 30.0),
+            radius_m: far_clear.grenade.splash_m,
+            blast_at: far_clear.blast_at(),
+            how: Notice::Told,
+            first: 2_100,
+            whose: Whose::Human,
+            thrower: Thrower::Mate,
+        };
+        let clear_state = GrenadeThreat::Clear { known: tracked, recheck: 2_700 };
+        let (next, _) = run(clear_state, 2_700, &me, &[far_clear, second], &around, &mut stats);
+        assert!(
+            matches!(next, GrenadeThreat::Noticed { known, .. } if known.id == GrenadeId::of(&second)),
+            "Clear must switch to second relevant grenade: {next:?}"
+        );
+
+        // Stepping state switches when a second sooner-blasting grenade threatens the escape spot `to`.
+        let mut stats = AvoidStats::default();
+        let first = LiveGrenade {
+            by: 9,
+            team: 0,
+            press: 2_000,
+            phase: Phase::Flying {
+                launched: 2_100,
+                lands: 2_500,
+                rest: Vec3::new(0.0, 0.0, 12.0),
+            },
+            ..grenade()
+        };
+        let on_escape = LiveGrenade {
+            by: 10,
+            team: 0,
+            press: 1_500, // sooner blast!
+            phase: Phase::Flying {
+                launched: 1_700,
+                lands: 2_100,
+                rest: OUT, // lands directly on our escape destination OUT!
+            },
+            ..grenade()
+        };
+        let first_known = Known {
+            id: GrenadeId::of(&first),
+            rest: Vec3::new(0.0, 0.0, 12.0),
+            radius_m: first.grenade.splash_m,
+            blast_at: first.blast_at(),
+            how: Notice::Told,
+            first: 2_100,
+            whose: Whose::Human,
+            thrower: Thrower::Mate,
+        };
+        let stepping = GrenadeThreat::Stepping { known: first_known, to: OUT };
+        let (next, _) = run(stepping, 2_700, &me, &[first, on_escape], &around, &mut stats);
+        assert!(
+            matches!(next, GrenadeThreat::Noticed { known, .. } if known.id == GrenadeId::of(&on_escape)),
+            "Stepping must switch when escape destination `to` is threatened by a sooner blast: {next:?}"
+        );
     }
 }

@@ -609,8 +609,12 @@ pub enum End {
     Defused { held_ms: u32 },
 }
 
-/// The bot is at its stand within this of it, metres.
-const ARRIVE_M: f32 = 0.4;
+/// The bot is at its stand within this of it, metres (tight enough that standing at
+/// [`DEFUSE_MIN_STAND_M`] keeps the body past `TRIGGER_M = 0.60 m` even with walk overshoot).
+const ARRIVE_M: f32 = 0.25;
+/// Minimum horizontal stand distance from a trap when approaching to defuse it by hand, metres.
+/// Keeps `stand - 0.30 m >= 0.75 m > TRIGGER_M (0.60 m)` while crouched eye stays within `USE_REACH_M (1.80 m)`.
+const DEFUSE_MIN_STAND_M: f32 = 1.05;
 /// The hold is given up this long after the defuse time, ms.
 const DEFUSE_SLACK_MS: u32 = 1_500;
 /// The crouch takes this long to bring the eye down to the use ray's reach,
@@ -914,7 +918,11 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState) {
                 Vec3::new(trap.position[0], trap.position[1], trap.position[2]),
             )
         })
-        .filter(|(_, _, at)| !own.iter().any(|mine| mine.distance_xz(*at) < OWN_M))
+        .filter(|(_, _, at)| {
+            !own.iter().any(|mine| {
+                mine.distance_xz(*at) < OWN_M && (mine.y - at.y).abs() < SAME_FLOOR_M
+            })
+        })
         .collect();
     let keyed: Vec<(TrapKey, Vec3)> = others.iter().map(|&(_, key, at)| (key, at)).collect();
     bot.features.traps.react.prune(&keyed);
@@ -925,29 +933,36 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState) {
     }
     let fighting = !bot.memory.all_seen(due.now, due.view.clock).is_empty()
         || bot.fight_hit_ms.is_some_and(|hit| due.now < hit.saturating_add(FIGHT_HIT_MS));
-    let nearest = others
+    let eye = me.eye();
+    let veil = due.view.smoke.veil(due.view.clock, &due.tuning.smoke);
+    // Filter out already-rolled, other-floor, out-of-view, and occluded traps before picking nearest
+    // so an unseen or behind-wall trap never shadows a visible trap ahead.
+    let mut candidates: Vec<(&PlacedTrap, Vec3, f32)> = others
         .iter()
-        .map(|(trap, _, at)| (trap, me.feet.distance_xz(*at)))
-        .filter(|&(_, d)| d < t.far_m)
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    if let Some((trap, _)) = nearest {
+        .filter(|(_, key, at)| {
+            bot.features.traps.react.verdict(*key, due.now).is_none()
+                && (at.y - me.feet.y).abs() <= SAME_FLOOR_M
+                && in_view(eye, me.yaw, *at, t.cone_deg)
+        })
+        .map(|(trap, _, at)| (trap, *at, me.feet.distance_xz(*at)))
+        .filter(|&(_, _, d)| d < t.far_m)
+        .collect();
+    candidates.sort_by(|a, b| a.2.total_cmp(&b.2));
+    let nearest = candidates.into_iter().find(|&(_, at, _)| {
+        let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
+        // Smoke hides a trap as it hides a body (`smoke.rs`).
+        !veil.hides(eye, centre) && sight_line(&due.tactics.world.sight, eye, centre)
+    });
+    if let Some((trap, _, _)) = nearest {
         let look = Look {
             now: due.now,
             feet: me.feet,
-            eye: me.eye(),
+            eye,
             yaw: me.yaw,
             fighting,
         };
         let rng = &mut bot.rng;
-        let veil = due.view.smoke.veil(due.view.clock, &due.tuning.smoke);
-        bot.features.traps.react.roll(
-            &look,
-            trap,
-            t,
-            || rng.unit(),
-            // Smoke hides a trap as it hides a body (`smoke.rs`).
-            |from, to| !veil.hides(from, to) && sight_line(&due.tactics.world.sight, from, to),
-        );
+        bot.features.traps.react.roll(&look, trap, t, || rng.unit(), |_, _| true);
     }
     if t.shot && bot.features.traps.react.reaction == Reaction::Idle && !fighting {
         start_shot(bot, due, &others);
@@ -999,12 +1014,25 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
         return;
     }
     let (dx, dz) = (me.feet.x - at.x, me.feet.z - at.z);
+    let stand_m = t.defuse_stand_m.max(DEFUSE_MIN_STAND_M);
     let spot = Vec3::new(
-        at.x + dx / d * t.defuse_stand_m,
+        at.x + dx / d * stand_m,
         at.y,
-        at.z + dz / d * t.defuse_stand_m,
+        at.z + dz / d * stand_m,
     );
-    if due.tactics.world.grid.locate(spot, 1.0).is_none() {
+    let centre = at + Vec3::new(0.0, CENTRE_UP, 0.0);
+    let spot_eye = super::view::still_eye(spot, true);
+    if !due.tactics.fine_goal(spot, due.now, bot.side)
+        || !sight_line(&due.tactics.world.sight, me.eye(), centre)
+        || !sight_line(&due.tactics.world.sight, spot_eye, centre)
+    {
+        log::debug!(
+            "trap_react: defuse stand rejected for bot {} at ({:.1}, {:.1}, {:.1})",
+            bot.place,
+            spot.x,
+            spot.y,
+            spot.z
+        );
         return;
     }
     bot.features.traps.react.reaction = Reaction::Walk {
@@ -1023,7 +1051,12 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
 /// to be searched again round it.
 fn refresh_private(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) {
     let t = &due.tuning.traps.react;
-    let target = bot.features.traps.react.reaction.target().map(|(key, _)| key);
+    // Keep the target trap in the guard field during `Reaction::Walk` so the motor's own-trap guard
+    // stops the bot from stepping onto the trap while approaching the defuse stand.
+    let target = match bot.features.traps.react.reaction {
+        Reaction::Walk { .. } => None,
+        r => r.target().map(|(key, _)| key),
+    };
     let want: Vec<(TrapKey, Vec3)> = if t.pass || t.jump {
         others
             .iter()
@@ -1315,4 +1348,156 @@ pub(super) fn drive(
         go: out.go,
         crouch: out.crouch,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v026g::bots::cheats::CheatClock;
+    use crate::v026g::bots::features::TeamFeatures;
+    use crate::v026g::bots::know::TeamKnowledge;
+    use crate::v026g::bots::signals::{MatchSignals, Mods, Skill};
+    use crate::v026g::bots::tactics::Tactics;
+    use crate::v026g::bots::tuning::{BotTier, Tuning};
+    use crate::v026g::bots::view::{MatchView, Mode};
+
+    fn placed(x: f32, y: f32, z: f32, placed_ms: u32) -> PlacedTrap {
+        PlacedTrap {
+            position: [x, y, z],
+            up: [0.0, 1.0, 0.0],
+            placed_ms,
+            state: TrapState::Armed,
+        }
+    }
+
+    fn me_at(feet: Vec3, yaw: f32) -> PlaceView {
+        PlaceView {
+            place: 0,
+            team: 0,
+            bot: true,
+            feet,
+            yaw,
+            pitch: 0.0,
+            velocity: [0.0; 2],
+            keys: 0,
+            alive: true,
+            present: true,
+            health: 1.0,
+            carrying: None,
+            spawned: 0,
+            kills: 0,
+            deaths: 0,
+            streak: 0,
+            seen_at: 1_000,
+            late_ms: 0,
+            known_at: 1_000,
+        }
+    }
+
+    fn view_with(clock: u32, me: PlaceView) -> MatchView {
+        MatchView {
+            clock,
+            world_time: clock,
+            mode: Mode::TeamDeathmatch,
+            time_left_s: 600.0,
+            total_s: 900.0,
+            points: [0, 0],
+            places: vec![me],
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            smoke: Default::default(),
+            can_respawn: [true; 2],
+            next_battery: None,
+            grenades: Vec::new(),
+        }
+    }
+
+    fn team_state(tuning: &Tuning) -> TeamState {
+        TeamState {
+            knowledge: TeamKnowledge::default(),
+            mods: Mods::default(),
+            skill: Skill::new(&tuning.skill, BotTier::default()),
+            cheats: CheatClock::default(),
+            signals: MatchSignals::default(),
+            next_commander: 0,
+            last_commander: None,
+            commander_deferred: 0,
+            features: TeamFeatures::default(),
+            squads: None,
+            suspended: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn nearest_visible_filter_skips_occluded_and_other_floor_traps_and_own_check_respects_height() {
+        // Wall at x = 40 (z 0..25): bot at (35, 0, 10) facing +x (yaw = pi/2).
+        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
+        tuning.traps.react.on = true;
+        tuning.traps.react.p0 = 1.0;
+        tuning.traps.react.far_m = 15.0;
+        tuning.traps.react.near_m = 15.0;
+        tuning.traps.react.shot = false;
+        tuning.traps.react.defuse = false;
+
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.entered = Some(0);
+        bot.side = Some(0);
+        let me = me_at(Vec3::new(35.0, 0.0, 10.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
+        let view = view_with(2_000, me.clone());
+        let mut state = team_state(&tuning);
+        // Own trap directly above the visible trap on another floor (y = 3.0): must NOT mask floor-0 enemy trap.
+        state.knowledge.traps.promise(1, Vec3::new(39.0, 3.0, 10.0), 500);
+        // Nearer enemy trap at (36, 3.0, 10) on another floor + nearer trap behind wall at (42, 0, 10)
+        // must NOT shadow the visible trap at (39, 0, 10).
+        let other_floor = placed(36.0, 3.0, 10.0, 100);
+        let behind_wall = placed(42.0, 0.0, 10.0, 200);
+        let visible = placed(39.0, 0.0, 10.0, 300);
+        state.features.traps.world_traps = Arc::new(vec![other_floor, behind_wall, visible]);
+        let due = Due { now: 2_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        think(&mut bot, &due, &mut state);
+        assert!(
+            bot.features.traps.react.noticed(TrapKey::of(&visible), 2_000),
+            "visible trap must be noticed instead of shadowed by other-floor/occluded traps or upper-floor own trap"
+        );
+    }
+
+    #[test]
+    fn start_defuse_uses_safe_stand_distance_and_keeps_target_in_guard_field_while_walking() {
+        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
+        tuning.traps.react.on = true;
+        tuning.traps.react.p0 = 1.0;
+        tuning.traps.react.shot = false;
+        tuning.traps.react.defuse = true;
+        tuning.traps.react.defuse_p = 1.0;
+        tuning.traps.react.defuse_stand_m = 0.85;
+        tuning.traps.react.pass = true;
+
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.entered = Some(0);
+        bot.side = Some(0);
+        let me = me_at(Vec3::new(20.0, 0.0, 32.0), crate::v026g::bots::kin::yaw_of([1.0, 0.0]));
+        let trap = placed(24.0, 0.0, 32.0, 100);
+        let view = view_with(2_000, me.clone());
+        let mut state = team_state(&tuning);
+        state.features.traps.world_traps = Arc::new(vec![trap]);
+        let due = Due { now: 2_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        think(&mut bot, &due, &mut state);
+        let Reaction::Walk { key, at, spot, .. } = bot.features.traps.react.reaction() else {
+            panic!("expected Reaction::Walk, got {:?}", bot.features.traps.react.reaction());
+        };
+        let stand_d = spot.distance_xz(at);
+        assert!(
+            stand_d >= DEFUSE_MIN_STAND_M - 1e-3,
+            "defuse stand {stand_d:.2} m must be >= {DEFUSE_MIN_STAND_M} m"
+        );
+        assert!(
+            bot.features.traps.react.private().iter().any(|&(k, _)| k == key),
+            "target trap must remain guarded in private field during Reaction::Walk"
+        );
+    }
 }

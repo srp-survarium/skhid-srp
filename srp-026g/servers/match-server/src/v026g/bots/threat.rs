@@ -101,12 +101,10 @@ pub const TARGET_HEIGHT_M: f32 = 1.0;
 const BEARINGS_KEPT: usize = 16;
 /// A spot is dropped under this strength.
 const GONE_STRENGTH: f32 = 0.05;
-/// Window after a frag is thrown at a held line during which the camper is expected to be
-/// flushed/displaced (covers ~3.0-3.2 s frag fuse + ~3.1 s post-blast displacement), ms.
-pub const FLUSH_WINDOW_MS: u32 = 6_500;
-/// Fuse lead before the post-blast swing window opens, ms (strictly past the 3.0-3.2 s frag
-/// detonation so teammates swing after the blast, not into their own frag).
-pub const FLUSH_FUSE_MS: u32 = 3_400;
+/// Post-detonation safety lead after a frag's exact `blast_at` before teammates swing (`flushed_from`), ms.
+pub const FLUSH_SAFETY_MS: u32 = 150;
+/// Duration after a frag's exact `blast_at` during which the flushed/displaced window stays open (`flushed_until`), ms.
+pub const FLUSH_POST_BLAST_MS: u32 = 3_200;
 /// Vertical floor separation at which a freshly sensed shooter has left his previous held spot, m.
 pub const RELOCATE_DY_M: f32 = 2.5;
 /// Strength cap applied to a ghost kill spot once its shooter is freshly sensed alive away from it:
@@ -1135,6 +1133,8 @@ pub struct Spot {
     last_activity: u32,
     /// Match ms when a teammate last looked at this spot and saw it empty (even briefly).
     looked_empty_at: Option<u32>,
+    /// Match ms when the post-detonation swing window opens (`blast_at + FLUSH_SAFETY_MS`).
+    flushed_from: u32,
     /// Match ms until which a teammate's frag aimed at this spot is expected to flush/displace its shooter.
     flushed_until: u32,
     pub shooter: Place,
@@ -1536,6 +1536,7 @@ impl ThreatSpots {
                 stamp: now,
                 last_activity: now,
                 looked_empty_at: None,
+                flushed_from: 0,
                 flushed_until: 0,
                 shooter,
                 reach_m: reach,
@@ -1616,6 +1617,7 @@ impl ThreatSpots {
                 stamp: time,
                 last_activity: time,
                 looked_empty_at: None,
+                flushed_from: 0,
                 flushed_until: 0,
                 shooter,
                 reach_m,
@@ -1748,12 +1750,20 @@ impl ThreatSpots {
         }
     }
 
-    /// Records that a teammate threw a frag toward held spot `line_id` at `now` (O(1) over active spots).
-    pub fn note_flushed(&mut self, line_id: u32, now: u32) -> bool {
-        let until = now.saturating_add(FLUSH_WINDOW_MS);
+    /// Records that a teammate threw a frag toward held spot `line_id` detonating at `blast_at` (O(1) over active spots).
+    pub fn note_flushed(&mut self, line_id: u32, blast_at: u32) -> bool {
+        let from = blast_at.saturating_add(FLUSH_SAFETY_MS);
+        let until = blast_at.saturating_add(FLUSH_POST_BLAST_MS);
         if let Some(s) = self.spots.iter_mut().find(|s| s.id == line_id) {
+            s.flushed_from = s.flushed_from.max(from);
             s.flushed_until = s.flushed_until.max(until);
-            log::debug!("threat: spot {} (shooter {}) marked flushed until {} ms", s.id, s.shooter, s.flushed_until);
+            log::debug!(
+                "threat: spot {} (shooter {}) marked flushed [{}, {}) ms (blast {blast_at})",
+                s.id,
+                s.shooter,
+                s.flushed_from,
+                s.flushed_until
+            );
             return true;
         }
         false
@@ -1962,6 +1972,7 @@ impl ThreatSpots {
                 kills: s.kill_count(),
                 seen: s.sensed(),
                 battery: None,
+                flushed_from: s.flushed_from,
                 flushed_until: s.flushed_until,
             })
             .collect()
@@ -2023,8 +2034,10 @@ pub struct HeldLine {
     /// there to give them), made for a Breach (`breach.rs`) whose gather and cover points go by his sight alone
     /// ([`HeldLine::at_battery`]); none for a spot made of his kills.
     pub battery: Option<usize>,
+    /// Match ms when the post-detonation swing window opens (`blast_at + FLUSH_SAFETY_MS`, `0` when none).
+    pub flushed_from: u32,
     /// Match ms until which a teammate's frag aimed at this held line is expected to flush/displace
-    /// its shooter (`0` when none). Set to `throw_time + FLUSH_WINDOW_MS`.
+    /// its shooter (`0` when none). Set to `blast_at + FLUSH_POST_BLAST_MS`.
     pub flushed_until: u32,
 }
 
@@ -2130,6 +2143,7 @@ impl HeldLine {
             kills: 0,
             seen: Some(hold.sensed),
             battery: Some(hold.battery),
+            flushed_from: 0,
             flushed_until: 0,
         }
     }
@@ -2148,16 +2162,15 @@ impl HeldLine {
             kills: victims.len(),
             seen,
             battery: None,
+            flushed_from: 0,
             flushed_until: 0,
         }
     }
 
     /// Whether a teammate's frag aimed at this line is currently in the post-blast flush window
-    /// (`throw_time + FLUSH_FUSE_MS <= now < flushed_until`): safe to swing while the camper is displaced.
+    /// (`flushed_from <= now < flushed_until`): safe to swing while the camper is displaced.
     pub fn is_flushed(&self, now: u32) -> bool {
-        self.flushed_until > 0
-            && now < self.flushed_until
-            && now >= self.flushed_until.saturating_sub(FLUSH_WINDOW_MS.saturating_sub(FLUSH_FUSE_MS))
+        self.flushed_until > 0 && now >= self.flushed_from && now < self.flushed_until
     }
 
     /// Whether a teammate's frag is currently incoming or in its post-blast flush window (`now < flushed_until`).
@@ -2471,10 +2484,12 @@ impl Picture {
     }
 
     /// Marks `line_id` as flushed in this picture snapshot (immediately on throw, before the next
-    /// commander rebuild from [`ThreatSpots`]).
-    pub fn note_flushed(&mut self, line_id: u32, now: u32) -> bool {
-        let until = now.saturating_add(FLUSH_WINDOW_MS);
+    /// commander rebuild from [`ThreatSpots`]), keyed to the frag's exact `blast_at`.
+    pub fn note_flushed(&mut self, line_id: u32, blast_at: u32) -> bool {
+        let from = blast_at.saturating_add(FLUSH_SAFETY_MS);
+        let until = blast_at.saturating_add(FLUSH_POST_BLAST_MS);
         if let Some(line) = self.held.iter_mut().find(|l| l.id == line_id) {
+            line.flushed_from = line.flushed_from.max(from);
             line.flushed_until = line.flushed_until.max(until);
             return true;
         }
@@ -3576,6 +3591,7 @@ mod tests {
             kills: bearings.len(),
             seen: None,
             battery: None,
+            flushed_from: 0,
             flushed_until: 0,
         }
     }
@@ -4027,24 +4043,28 @@ mod tests {
         spots.died(at(30.0), 7, at(0.0), 500, 1_000, NEW);
         spots.died(at(35.0), 7, at(0.0), 1_500, 2_000, NEW);
         let id = spots.spots[0].id;
-        assert!(spots.note_flushed(id, 10_000));
+        // Exact blast_at = 13_200 (e.g. pressed at 10_000 + 3_200 fuse, whether quick-thrown or cooked).
+        let blast = 13_200;
+        assert!(spots.note_flushed(id, blast));
         let lines = spots.held_lines(10_500, NEW);
-        assert_eq!(lines[0].flushed_until, 10_000 + FLUSH_WINDOW_MS);
-        // During fuse (< 3.4 s, covering 3.0-3.2 s detonation): flush_active is true, is_flushed (swing window) is false.
+        assert_eq!(lines[0].flushed_from, blast + FLUSH_SAFETY_MS);
+        assert_eq!(lines[0].flushed_until, blast + FLUSH_POST_BLAST_MS);
+        // Before and right at detonation: flush_active is true, is_flushed (swing window) is false.
         assert!(lines[0].flush_active(11_000));
         assert!(!lines[0].is_flushed(11_000), "do not swing into own frag during fuse");
-        assert!(lines[0].flush_active(13_200));
-        assert!(!lines[0].is_flushed(13_200), "do not swing at 3.2 s right at frag detonation");
-        // Post-blast displacement window [13_400, 16_500): is_flushed is true.
-        assert!(lines[0].is_flushed(13_400));
-        assert!(lines[0].is_flushed(15_000));
+        assert!(lines[0].flush_active(blast));
+        assert!(!lines[0].is_flushed(blast), "do not swing at exact detonation tick");
+        assert!(!lines[0].is_flushed(blast + FLUSH_SAFETY_MS - 1));
+        // Post-blast displacement window [blast + FLUSH_SAFETY_MS, blast + FLUSH_POST_BLAST_MS): is_flushed is true.
+        assert!(lines[0].is_flushed(blast + FLUSH_SAFETY_MS));
+        assert!(lines[0].is_flushed(blast + 2_000));
         // After expiry: both false.
-        assert!(!lines[0].is_flushed(16_500));
-        assert!(!lines[0].flush_active(16_500));
+        assert!(!lines[0].is_flushed(blast + FLUSH_POST_BLAST_MS));
+        assert!(!lines[0].flush_active(blast + FLUSH_POST_BLAST_MS));
         let pic = Picture { held: lines, ..Default::default() };
-        assert!(!pic.is_shooter_flushed(7, 13_000));
-        assert!(pic.is_shooter_flushed(7, 14_000));
-        assert!(!pic.is_shooter_flushed(8, 14_000));
+        assert!(!pic.is_shooter_flushed(7, blast));
+        assert!(pic.is_shooter_flushed(7, blast + FLUSH_SAFETY_MS));
+        assert!(!pic.is_shooter_flushed(8, blast + FLUSH_SAFETY_MS));
     }
 
     #[test]

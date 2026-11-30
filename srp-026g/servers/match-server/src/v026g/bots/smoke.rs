@@ -1427,20 +1427,77 @@ impl Landing {
     }
 }
 
+/// Maximum horizontal error between a `smoke_on` landing and the aimed spot, m.
+pub const SMOKE_ON_MAX_ERR_M: f32 = 6.0;
+/// Minimum horizontal clearance from the thrower's feet for a `smoke_on` landing (unless the
+/// aimed spot itself is within [`SMOKE_ON_CLOSE_SPOT_M`]), m.
+pub const SMOKE_ON_MIN_CLEAR_M: f32 = 2.5;
+/// Horizontal distance within which a `smoke_on` target is intentionally close to the thrower, m.
+pub const SMOKE_ON_CLOSE_SPOT_M: f32 = 5.0;
+
 /// A smoke on a spot (a held spot, its holder's eye `spot_eye`): the floor under it, if the throw reaches it. Its
 /// `covers_m` is the smoke on the line from the spot's eye to `toward` (the thrower's side), its line that one (the
 /// crossing at `toward`).
 pub fn smoke_on(reach: &Reach<'_>, spot_eye: Vec3, toward: Vec3, for_use: SmokeUse) -> Option<SmokePlan> {
-    let floor = reach.floor(spot_eye)?;
-    let aim = reach.aim(floor)?;
-    Some(SmokePlan {
-        at: aim.rest,
-        aim,
-        for_use,
-        covers_m: reach.smoke_on_line(aim.rest, spot_eye, toward),
-        line: SmokeLine { eye: spot_eye, target: toward, crossing: toward },
-        placed_by: PlacedBy::OnSpot,
-    })
+    let base_floor = reach.floor(spot_eye)?;
+    let cloud = reach.grenade.cloud;
+    let feet = reach.thrower.feet;
+    let dx = spot_eye.x - feet.x;
+    let dz = spot_eye.z - feet.z;
+    let spot_dist = dx.hypot(dz);
+    let close_spot = spot_dist <= SMOKE_ON_CLOSE_SPOT_M;
+    // Try aiming directly at the spot first; if flat-ground slide overshoots `SMOKE_ON_MAX_ERR_M`,
+    // try landing 2 m or 4 m shorter along the throw line so the roll settles on the spot. Wall
+    // bounces fail every offset because every arc hits the same wall and bounces back near feet.
+    let offsets = [0.0_f32, 2.0, 4.0];
+    let mut last_aim = None;
+    for short_m in offsets {
+        let floor = if short_m == 0.0 {
+            base_floor
+        } else if spot_dist <= short_m + SMOKE_ON_MIN_CLEAR_M {
+            continue;
+        } else {
+            let frac = (spot_dist - short_m) / spot_dist;
+            let probe = Vec3::new(feet.x + dx * frac, spot_eye.y, feet.z + dz * frac);
+            let Some(f) = reach.floor(probe) else {
+                continue;
+            };
+            f
+        };
+        let Some(aim) = reach.aim(floor) else {
+            continue;
+        };
+        let err_xz = aim.rest.distance_xz(spot_eye);
+        let vert_ok = spot_eye.y >= aim.rest.y - cloud.below_m && spot_eye.y <= aim.rest.y + cloud.height_m;
+        let clear_ok = aim.rest.distance_xz(feet) >= SMOKE_ON_MIN_CLEAR_M || close_spot;
+        if err_xz <= SMOKE_ON_MAX_ERR_M && vert_ok && clear_ok {
+            return Some(SmokePlan {
+                at: aim.rest,
+                aim,
+                for_use,
+                covers_m: reach.smoke_on_line(aim.rest, spot_eye, toward),
+                line: SmokeLine { eye: spot_eye, target: toward, crossing: toward },
+                placed_by: PlacedBy::OnSpot,
+            });
+        }
+        last_aim = Some((aim.rest, err_xz, vert_ok, clear_ok));
+    }
+    if let Some((rest, err_xz, vert_ok, clear_ok)) = last_aim {
+        log::debug!(
+            "smoke: smoke_on rejected ({:?}) err_xz={:.2} vert_ok={} clear_ok={} rest=({:.1},{:.1},{:.1}) spot=({:.1},{:.1},{:.1})",
+            for_use,
+            err_xz,
+            vert_ok,
+            clear_ok,
+            rest.x,
+            rest.y,
+            rest.z,
+            spot_eye.x,
+            spot_eye.y,
+            spot_eye.z
+        );
+    }
+    None
 }
 
 /// Offset from the enemy container toward the enemy spawn centroid for a steal-cover smoke, m.
@@ -2754,6 +2811,46 @@ mod scenarios {
         assert!(plan.at.distance_xz(Vec3::new(5.0, 0.0, 22.0)) < 4.0 && plan.at.y.abs() < 1e-3, "{plan:?}");
         assert!(plan.covers_m > 2.0, "{plan:?}");
         assert_eq!(smoke_on(&reach, Vec3::new(5.0, 1.6, 45.0), toward, SmokeUse::Breach), None);
+    }
+
+    #[test]
+    fn smoke_on_rejects_indoor_wall_bounce_and_vertical_miss() {
+        // Flat floor plus a tall wall at z = 3 m right in front of the thrower: the arc bounces back near feet.
+        let floor = [
+            [Vec3::new(-40.0, 0.0, -10.0), Vec3::new(40.0, 0.0, -10.0), Vec3::new(40.0, 0.0, 60.0)],
+            [Vec3::new(-40.0, 0.0, -10.0), Vec3::new(40.0, 0.0, 60.0), Vec3::new(-40.0, 0.0, 60.0)],
+        ];
+        let wall = [
+            [Vec3::new(-20.0, 0.0, 3.0), Vec3::new(20.0, 0.0, 3.0), Vec3::new(20.0, 10.0, 3.0)],
+            [Vec3::new(-20.0, 0.0, 3.0), Vec3::new(20.0, 10.0, 3.0), Vec3::new(-20.0, 10.0, 3.0)],
+        ];
+        let mesh = RayTree::from_corners([floor[0], floor[1], wall[0], wall[1]]);
+        let reach = Reach {
+            mesh: &mesh,
+            grenade: SmokeGrenade::RDG_M,
+            thrower: crate::v026g::bots::arc::Thrower {
+                feet: Vec3::ZERO,
+                crouched: false,
+                launch_ms: crate::v026g::bots::arc::TAP_LAUNCH_MS,
+            },
+        };
+        let spot_behind_wall = Vec3::new(0.0, 1.6, 20.0);
+        // Raw aim hits the wall and bounces back near the thrower, so smoke_on must reject it.
+        assert!(reach.aim(Vec3::new(0.0, 0.0, 20.0)).is_some());
+        assert_eq!(
+            smoke_on(&reach, spot_behind_wall, Vec3::new(0.0, 1.6, 0.0), SmokeUse::Breach),
+            None,
+            "wall bounce back near thrower must be rejected"
+        );
+
+        // Spot high above the floor (> cloud.height_m = 5.0 m): vertical overlap fails.
+        let flat_mesh = flat();
+        let open_reach = Reach { mesh: &flat_mesh, ..reach };
+        assert_eq!(
+            smoke_on(&open_reach, Vec3::new(0.0, 6.5, 18.0), Vec3::new(0.0, 1.6, 0.0), SmokeUse::ObjectiveActor),
+            None,
+            "spot above cloud vertical bounds must be rejected"
+        );
     }
 
     /// The cost of a sight query (`aimpoint::look_parts` through the veil) with 0, 1 and 4 live clouds off the

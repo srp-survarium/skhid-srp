@@ -91,9 +91,10 @@ impl Bots {
                     route.points().iter().skip(route.segment() + 1).take(reflex::SIGHTS_CORNERS).map(|point| point.at).collect()
                 });
                 let fresh_ms = tuning.cheats.forget_ms.max(tuning.sense.forget_ms);
+                let veil = view.smoke.veil(view.clock, &tuning.smoke);
                 let (place, bot_team) = (bot.place, bot.team);
                 reflex::SightsUp::pick(&bot.memory, me.eye(), me.feet, &corners, (window, reach_m, fresh_ms), now, |from, to| {
-                    rays.take(place, bot_team) && aimpoint::sight_line(&tactics.world.sight, from, to)
+                    !veil.hides(from, to) && rays.take(place, bot_team) && aimpoint::sight_line(&tactics.world.sight, from, to)
                 })
             }
             _ => None,
@@ -648,10 +649,14 @@ pub(super) fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
             if p.source != Source::Seen {
                 return base;
             }
+            // Target chest height follows posture (standing vs crouched) for both bushes and grass.
+            let chest = match view.place(p.who) {
+                Some(body) if body.crouched() => super::grass::CROUCHED_CHEST_M,
+                _ => super::foliage::CHEST_M,
+            };
+            let target_chest = p.at + Vec3::new(0.0, chest, 0.0);
             // A sight that begins through bushes (`foliage.rs`) is noticed later.
-            let metres = tactics
-                .foliage
-                .metres(me.eye(), p.at + Vec3::new(0.0, super::foliage::CHEST_M, 0.0));
+            let metres = tactics.foliage.metres(me.eye(), target_chest);
             let delayed = super::foliage::noticing_ms(base, metres, tuning.sense.bush_notice, tuning.sense.foliage_cap);
             #[cfg(test)]
             super::foliage::through::count(metres, delayed - base);
@@ -659,11 +664,7 @@ pub(super) fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
                 return delayed;
             }
             // And through grass (`grass.rs`): the chest of the body as he is, standing or crouched.
-            let chest = match view.place(p.who) {
-                Some(body) if body.crouched() => super::grass::CROUCHED_CHEST_M,
-                _ => super::foliage::CHEST_M,
-            };
-            let hidden = tactics.grass.metres(me.eye(), p.at + Vec3::new(0.0, chest, 0.0));
+            let hidden = tactics.grass.metres(me.eye(), target_chest);
             let delayed_in_grass = super::foliage::noticing_ms_hidden(
                 base,
                 tuning.sense.bush_notice * metres + tuning.sense.grass_notice * hidden,
@@ -778,7 +779,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     {
         smoke::tally::add(bot.team, smoke::tally::Event::OutrangedAny);
     }
-    let grenade = smoke::SmokeGrenade::RDG_M;
+    let grenade = *smoke::SmokeGrenade::of_game_data();
     // A held lane's shooter sees from a camper's eye on his spot (`lane_ahead::camper_eye`: the body's own, standing).
     let camper_eye = super::lane_ahead::camper_eye;
     let chest_over = Vec3::new(0.0, 1.3, 0.0);
@@ -1210,7 +1211,10 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         }
         let stretch = vec![chest];
         let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::Breach, t.aim_point)
-            .or_else(|| smoke::smoke_on(&reach, eye, chest, SmokeUse::Breach))?;
+            .or_else(|| {
+                smoke::smoke_on(&reach, eye, chest, SmokeUse::Breach)
+                    .filter(|p| p.covers_m > thin + smoke::PLAN_MARGIN_M)
+            })?;
         let why = format!(
             "Breach on spot {} ({:?}) against player {} at ({:.1}, {:.1}, {:.1})",
             b.spot, role, b.shooter, b.at.x, b.at.y, b.at.z
@@ -1290,6 +1294,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     let proactive_sniper = || {
         if !t.anti_sniper
             || sprinting
+            || bot.reflex.target().is_some()
             || bot.reflex.sniper_smokes() >= t.snipers_a_life
             || knowledge.threat.held.is_empty()
         {
@@ -1496,6 +1501,13 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
                 refused.get_or_insert((rule, over, plan.at, *threat));
             }
             None => {
+                // Check mate smoke claims inside the priority loop so an already-claimed high-priority
+                // plan does not shadow lower-priority unclaimed smoke plans.
+                if t.spot_rules && knowledge.smoke_claimed(bot.place, plan.at, *against, now, t.claim_m.get(), t.claim_ms) {
+                    #[cfg(test)]
+                    smoke::tally::add(bot.team, smoke::tally::Event::ClaimRefused);
+                    continue;
+                }
                 chosen = Some(found);
                 break;
             }
@@ -1538,12 +1550,6 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     }
     #[cfg(not(test))]
     let _ = stretch;
-    // A mate's live plan near its landing or against the same shooter: none of its own.
-    if t.spot_rules && knowledge.smoke_claimed(bot.place, plan.at, against, now, t.claim_m.get(), t.claim_ms) {
-        #[cfg(test)]
-        smoke::tally::add(bot.team, smoke::tally::Event::ClaimRefused);
-        return;
-    }
     // [A208] Its cloud first: the hold after the launch (`smoke.wait_for_cloud`).
     let wait = hold.and_then(|hold| smoke::CloudWait::of(t, &reach.grenade, plan.line, threat, smoke::WaitsFor::Own(plan.for_use), hold));
     if bot.reflex.start_smoke(plan, now, wait) {
@@ -1681,14 +1687,15 @@ pub(super) fn react(
         state.knowledge.claim_throw(bot.place, at, now);
     }
     // A frag actually released toward a held spot (or within its area): mark that HeldLine flushed
-    // so Breach crossers and teammates swing into the post-blast displacement window.
-    if let Some((spot_id, at, thrown_at)) = bot.reflex.take_flushed_frag() {
+    // using the frag's exact detonation timestamp (`blast_at`) so Breach crossers and teammates
+    // swing strictly after detonation on both quick and cooked throws.
+    if let Some((spot_id, at, blast_at)) = bot.reflex.take_flushed_frag() {
         note_held_line_flushed(
             &mut state.features.threat.spots,
             &mut state.knowledge.threat,
             spot_id,
             at,
-            thrown_at,
+            blast_at,
         );
     }
     // Hit from a direction alone (the HUD's marker): its callout.
@@ -1702,14 +1709,14 @@ pub(super) fn react(
     }
 }
 
-/// Marks the target `HeldLine` (or any held line within `threat::AREA_M` of `at`) flushed in both
-/// `ThreatSpots` and the current `Picture` snapshot (O(1), zero heap allocations).
+/// Marks the target `HeldLine` (or any held line within `threat::AREA_M` and `2.5 m` vertically of
+/// `at`) flushed in both `ThreatSpots` and the current `Picture` snapshot (O(1), zero heap allocations).
 fn note_held_line_flushed(
     spots: &mut threat::ThreatSpots,
     picture: &mut Arc<threat::Picture>,
     spot_id: Option<u32>,
     at: Vec3,
-    thrown_at: u32,
+    blast_at: u32,
 ) {
     let mut matched: [Option<u32>; 4] = [None; 4];
     let mut n = 0usize;
@@ -1718,7 +1725,10 @@ fn note_held_line_flushed(
         n = 1;
     } else {
         for line in &picture.held {
-            if line.at.distance_xz(at) <= threat::AREA_M && n < matched.len() {
+            if line.at.distance_xz(at) <= threat::AREA_M
+                && (line.at.y - at.y).abs() <= 2.5
+                && n < matched.len()
+            {
                 matched[n] = Some(line.id);
                 n += 1;
             }
@@ -1729,8 +1739,8 @@ fn note_held_line_flushed(
     }
     let pic = Arc::make_mut(picture);
     for id in matched[..n].iter().flatten().copied() {
-        spots.note_flushed(id, thrown_at);
-        pic.note_flushed(id, thrown_at);
+        spots.note_flushed(id, blast_at);
+        pic.note_flushed(id, blast_at);
     }
 }
 
@@ -2627,5 +2637,79 @@ mod phase_tests {
         let due1 = Due { now: 5_000, view: &view, me: &p1, tactics: &tactics, tuning: &tuning };
         smoke_uses(&due1, &mut b1, &mut knowledge, &mut notes);
         assert_eq!(notes.len(), before, "second raider must be deduped by smoke_claimed: {notes:?}");
+    }
+
+    #[test]
+    fn note_held_line_flushed_checks_vertical_separation_and_uses_exact_blast_time() {
+        let mut spots = threat::ThreatSpots::default();
+        let rules = threat::SpotRules::default();
+        let upper = Vec3::new(30.0, 4.0, 10.0);
+        let lower = Vec3::new(30.0, 0.0, 10.0);
+        spots.died(Vec3::new(30.0, 4.0, 40.0), 7, upper, 500, 1_000, rules);
+        spots.died(Vec3::new(32.0, 4.0, 40.0), 7, upper, 1_500, 2_000, rules);
+        let mut pic = Arc::new(threat::Picture {
+            held: spots.held_lines(2_500, rules),
+            ..Default::default()
+        });
+        // Frag lands 4 m below the held spot on another floor: must NOT mark upper line flushed.
+        note_held_line_flushed(&mut spots, &mut pic, None, lower, 13_200);
+        assert_eq!(pic.held[0].flushed_until, 0, "other-floor frag must not flush upper held line");
+
+        // Frag lands on the same floor (within 2.5 m vertically): marks exact blast window.
+        note_held_line_flushed(&mut spots, &mut pic, None, upper + Vec3::new(1.0, -0.5, 0.0), 13_200);
+        assert_eq!(pic.held[0].flushed_from, 13_200 + threat::FLUSH_SAFETY_MS);
+        assert_eq!(pic.held[0].flushed_until, 13_200 + threat::FLUSH_POST_BLAST_MS);
+        assert!(!pic.held[0].is_flushed(13_200));
+        assert!(pic.held[0].is_flushed(13_200 + threat::FLUSH_SAFETY_MS));
+    }
+
+    #[test]
+    fn proactive_sniper_smoke_refuses_when_actively_fighting_a_target() {
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
+        tuning.skill.tactics = None;
+        tuning.smoke.anti_sniper = true;
+        let sniper_at = Vec3::new(10.0, 0.0, 36.0);
+        let mut knowledge = know::TeamKnowledge::default();
+        let line = threat::HeldLine::for_test(
+            9,
+            1,
+            sniper_at,
+            &[Vec3::new(45.0, 0.0, 36.0), Vec3::new(48.0, 0.0, 34.0)],
+            Some(4_500),
+        );
+        knowledge.threat = Arc::new(threat::Picture { held: vec![line], ..Default::default() });
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.entered = Some(0);
+        bot.side = Some(0);
+        bot.reflex.set_smoke_key(Some(key::QUICK[3]));
+        let wp = |x: f32, z: f32| path::Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
+        let route = path::Route::new(vec![wp(28.0, 10.0), wp(4.0, 10.0)]);
+        bot.route = Some((route, Vec3::new(4.0, 0.0, 10.0)));
+        let mut me = us();
+        me.place = 0;
+        me.feet = Vec3::new(28.0, 0.0, 10.0);
+        let mut close_enemy = enemy(2, 0);
+        close_enemy.feet = Vec3::new(35.0, 0.0, 10.0);
+        let mut sniper = enemy(1, 0);
+        sniper.feet = sniper_at;
+        let view = view_at(5_000, vec![me.clone(), close_enemy, sniper]);
+        // Bot actively has a close-range fight target: proactive_sniper must not drop the gun for smoke.
+        let sit = reflex::Situation::of(&view);
+        for t in [4_600, 4_950] {
+            bot.memory.update(
+                &[know::Percept { who: 2, at: Vec3::new(35.0, 0.0, 10.0), source: know::Source::Seen, time: t, error_m: 0.0, busy: false }],
+                t,
+                |_| 0,
+                5_000,
+                5_000,
+            );
+            bot.reflex.think_with(&me, &sit, &bot.memory, t, &tuning.aim, 0.5, &mut bot.rng);
+        }
+        assert_eq!(bot.reflex.target(), Some(2));
+        let mut notes = Vec::new();
+        let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due, &mut bot, &mut knowledge, &mut notes);
+        assert_eq!(bot.reflex.sniper_smokes(), 0, "must not plan proactive sniper smoke mid-fight: {notes:?}");
     }
 }
