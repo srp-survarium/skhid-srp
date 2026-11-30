@@ -157,3 +157,18 @@ recordings in the isolated test setup, 9,652 of 9,652 uploads passed.
 The linked native serialization check also restores states 7 and 8 from the
 ordinals produced by the native writer. The repository's separate world
 save/load round-trip check passed on the combined tree.
+
+## Validation on the combined tree
+
+94 of the 102 selected repository checks passed. The 0.26 game reader and
+the host reader agreed on all 15,095 sampled worlds and their mutated copies.
+The complete corpus had 36,686 checked uploads, with 4,100 historical
+refusals and another 20 unchecked. All 2,141 refusal descriptions and their
+counts matched the pre-branch baseline. All eleven controller test recordings
+passed in full.
+
+The other seven failing checks also failed on unmodified main at
+`12385050f`: `ffa-native`, `hold-keys`, `key-prompts`, `patches-crate`,
+`quick-slot-activity`, `vostok-anomalies` and `weapon-grips`. The client Rust
+test run itself passed all 704 enabled tests. Its Clippy stage flagged the
+existing modulo expression in `hold_keys.rs:96`.

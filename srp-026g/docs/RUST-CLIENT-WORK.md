@@ -23,7 +23,8 @@ and another player’s forward and diagonal landings using 150 ms uploads. All
 1,644 uploads across four local recordings passed the branch world reader. See [the plan and match evidence](notes/character-animation-port.md).
 The regular server and two clients played the combined movement and shared
 Spring build in match 421705ba. All 9,652 uploads across the eleven local
-recordings passed the matching reader. The change is unreleased.
+recordings passed the matching reader. Native and host checks agreed on
+15,095 worlds and their mutated copies. The change is unreleased.
 
 ## 2026-11-30 — shared Spring movement during world restoration
 
