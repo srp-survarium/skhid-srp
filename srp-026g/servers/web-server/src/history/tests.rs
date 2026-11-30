@@ -714,6 +714,7 @@ fn a_players_weapons_are_what_its_games_counted() {
         "accuracy",
         "kill_distance",
         "wall_kills",
+        "wall_kill_rate",
         "ricochet_kills",
         "held",
     ] {

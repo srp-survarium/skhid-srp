@@ -385,7 +385,7 @@ What a player did with each weapon in its counted public matches, as its games c
 one), the largest `by` first, or the smallest with `order=asc` (ties: more kills, more shots,
 then the lower id), at most `limit`
 (1..50, default 50). `by`: `kills` (the default), `kd`, `kills_per_minute`, `headshot_rate`, `accuracy`,
-`kill_distance` (the average), `wall_kills`, `ricochet_kills`, `held`; a weapon without a kill
+`kill_distance` (the average), `wall_kills`, `wall_kill_rate` (through-wall kills divided by kills), `ricochet_kills`, `held`; a weapon without a kill
 (a shot, time in the hands) comes last by a ratio of them, either way. `id`, `key`, `name` and `icon` are the item's, as in `player/equipment`. `deaths` are the player's
 with it in the hands, and `kd` is by them; `kills_per_minute` is by the time in the hands,
 two decimals (`null` never held); `damage` is in enemies' whole pain pools;

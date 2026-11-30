@@ -60,8 +60,8 @@
   const rate = value => value === null || value === undefined ? '—' : percent.format(value);
   // Hits by shots of totals, a match line or a kit; none without a shot.
   const aim = counts => counts.shots ? whole.format(counts.accuracy) : '—';
-  // How many of its kills were headshots; none without a kill.
-  const headshotRate = counts => counts.kills ? whole.format(counts.headshots / counts.kills) : '—';
+  const killShare = (part, kills) => kills ? whole.format(part / kills) : '—';
+  const headshotRate = counts => killShare(counts.headshots, counts.kills);
   // A map's, a mode's or an item's name: null for one the game data no longer has.
   const name = value => value ?? '—';
   const when = seconds => dates.format(new Date(seconds * 1000));
@@ -260,14 +260,16 @@
   // deaths with it in the hands. WEAPONS empty rows while loading, and
   // without an `id` yet; a list sorted anew stays until the new one is here.
   const WEAPONS = 5;
-  const WEAPON_KEYS = ['kills', 'kd', 'kills_per_minute', 'headshot_rate', 'accuracy', 'kill_distance', 'wall_kills', 'ricochet_kills', 'held'];
+  const WEAPON_KEYS = ['kills', 'kd', 'kills_per_minute', 'headshot_rate', 'accuracy', 'kill_distance', 'wall_kills', 'wall_kill_rate', 'ricochet_kills', 'held'];
   function weaponList(id) {
     const columns = [[TEXT.weapon, item => itemCell(item, wikiWeapon(item)), 'l', '', () => itemCell(null)],
       [TEXT.kills, item => n(item.kills), '', 'kills'], [TEXT.kd, item => kd(item.kd), '', 'kd'],
       [TEXT.killsPerMinute, item => kd(item.kills_per_minute), '', 'kills_per_minute'], [TEXT.headshotRate, headshotRate, '', 'headshot_rate'],
       [TEXT.accuracy, aim, '', 'accuracy'],
       [TEXT.avgDistance, item => item.kill_distance_m === null ? '—' : metres.format(item.kill_distance_m), '', 'kill_distance'],
-      [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'], [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
+      [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'],
+      [`${TEXT.wallKills} %`, item => killShare(item.wall_kills, item.kills), '', 'wall_kill_rate'],
+      [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
       [TEXT.hours, item => hours.format(item.held_s / 3600), '', 'held']];
     const box = el('div', {className: 'stats-weapons'});
     const order = sorting(WEAPON_KEYS, load);

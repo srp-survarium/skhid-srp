@@ -750,6 +750,7 @@ pub enum WeaponRanking {
     Accuracy,
     KillDistance,
     WallKills,
+    WallKillRate,
     RicochetKills,
     Held,
 }
@@ -766,6 +767,7 @@ impl WeaponRanking {
             Self::Accuracy => "CAST(hits AS REAL) / nullif(shots, 0)",
             Self::KillDistance => "CAST(kill_distance_dm AS REAL) / nullif(kills, 0)",
             Self::WallKills => "wall_kills",
+            Self::WallKillRate => "CAST(wall_kills AS REAL) / nullif(kills, 0)",
             Self::RicochetKills => "ricochet_kills",
             Self::Held => "held_ms",
         }
@@ -3188,6 +3190,7 @@ mod tests {
                 WeaponRanking::Accuracy => ratio(counts.hits, counts.shots),
                 WeaponRanking::KillDistance => ratio(counts.kill_distance_dm, counts.kills),
                 WeaponRanking::WallKills => Some(counts.wall_kills as f64),
+                WeaponRanking::WallKillRate => ratio(counts.wall_kills, counts.kills),
                 WeaponRanking::RicochetKills => Some(counts.ricochet_kills as f64),
                 WeaponRanking::Held => Some(counts.held_ms as f64),
             }
@@ -3200,6 +3203,7 @@ mod tests {
             WeaponRanking::Accuracy,
             WeaponRanking::KillDistance,
             WeaponRanking::WallKills,
+            WeaponRanking::WallKillRate,
             WeaponRanking::RicochetKills,
             WeaponRanking::Held,
         ] {

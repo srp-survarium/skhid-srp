@@ -485,7 +485,7 @@ fn totals_key_name(key: TotalsKey) -> &'static str {
 }
 
 /// What a player's weapons sort by, as `by` names it.
-const WEAPON_RANKINGS: [(&str, WeaponRanking); 9] = [
+const WEAPON_RANKINGS: [(&str, WeaponRanking); 10] = [
     ("kills", WeaponRanking::Kills),
     ("kd", WeaponRanking::Kd),
     ("kills_per_minute", WeaponRanking::KillsPerMinute),
@@ -493,6 +493,7 @@ const WEAPON_RANKINGS: [(&str, WeaponRanking); 9] = [
     ("accuracy", WeaponRanking::Accuracy),
     ("kill_distance", WeaponRanking::KillDistance),
     ("wall_kills", WeaponRanking::WallKills),
+    ("wall_kill_rate", WeaponRanking::WallKillRate),
     ("ricochet_kills", WeaponRanking::RicochetKills),
     ("held", WeaponRanking::Held),
 ];
