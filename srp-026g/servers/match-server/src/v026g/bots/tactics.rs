@@ -429,6 +429,7 @@ pub struct CoverTally {
     /// All of them, drained or not.
     pub events_seen: std::sync::atomic::AtomicU64,
     /// Those kept for the logs, drained or not ([`COVER_EVENTS`] at most).
+    #[cfg(test)]
     events_kept: std::sync::atomic::AtomicU64,
 }
 
@@ -453,6 +454,7 @@ pub struct SpotEvent {
 }
 
 /// Events kept for the logs per match.
+#[cfg(test)]
 const COVER_EVENTS: usize = 100;
 
 /// Changed hiding spots kept for the logs per match.
@@ -473,8 +475,29 @@ impl CoverTally {
 /// [`Tactics::exit_of`]'s field: each marked floor's way out.
 type ExitField = Arc<std::collections::HashMap<NodeId, NodeId>>;
 
+/// A key for [`Tactics::spots_kept`]: full `u32` tag (never truncated to 8 bits), side, and 4 m cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpotKey {
+    tag: u32,
+    side: u8,
+    cell: [u16; 3],
+}
+
+impl std::ops::BitXor<u64> for SpotKey {
+    type Output = u64;
+
+    fn bitxor(self, rhs: u64) -> u64 {
+        let bits = u64::from(self.tag) << 56
+            | u64::from(self.side) << 48
+            | u64::from(self.cell[0]) << 32
+            | u64::from(self.cell[1]) << 16
+            | u64::from(self.cell[2]);
+        bits ^ u64::from(self.tag >> 8).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ rhs
+    }
+}
+
 /// A list of [`Tactics::spots_kept`]: (key, kept until, the spots).
-type KeptSpots = (u64, u32, Arc<Vec<Vec3>>);
+type KeptSpots = (SpotKey, u32, Arc<Vec<Vec3>>);
 
 /// How many of [`Tactics::walk_up_set`]'s sets are kept (each is a bit a floor of the
 /// grid, a few hundred KB on the biggest map).
@@ -3899,7 +3922,10 @@ impl Tactics {
         }
         if share > max_share {
             // Open. Through cover where the solid mesh has a wall: the lines the pierce opens.
-            if self.sees(a, b) {
+            // `cover_tally` is only read in test/bench builds; skip the extra BVH raycast in production,
+            // and short-circuit when `line.crossed > 0` (which already implies `!self.sees(a, b)`).
+            #[cfg(test)]
+            if line.crossed == 0 && self.sees(a, b) {
                 tally.open_clear.fetch_add(1, Relaxed);
             } else {
                 tally.open_through.fetch_add(1, Relaxed);
@@ -4503,7 +4529,7 @@ impl Tactics {
     /// [`Self::spots`]'s sight rays are too dear for that.
     pub fn spots_kept(
         &self,
-        key: u64,
+        key: SpotKey,
         now: u32,
         keep_ms: u32,
         find: impl FnOnce() -> Vec<Vec3>,
@@ -4518,17 +4544,16 @@ impl Tactics {
         spots
     }
 
-    /// A key for [`Self::spots_kept`]: the play's `tag` (its kind, under
-    /// 64, plus 64 times a variant of its own up to 3), the side and the
+    /// A key for [`Self::spots_kept`]: the play's full `u32` `tag`, the side and the
     /// point the spots are round, to `KEY_GRID_M`.
-    pub fn spot_key(tag: u32, side: Option<i32>, around: Vec3) -> u64 {
+    pub fn spot_key(tag: u32, side: Option<i32>, around: Vec3) -> SpotKey {
         const KEY_GRID_M: f32 = 4.0;
-        let cell = |v: f32| u64::from((v / KEY_GRID_M).round() as i32 as u16);
-        u64::from(tag) << 56
-            | u64::from(side.map_or(0xff, |s| s as u8)) << 48
-            | cell(around.x) << 32
-            | cell(around.y) << 16
-            | cell(around.z)
+        let cell = |v: f32| (v / KEY_GRID_M).round() as i32 as u16;
+        SpotKey {
+            tag,
+            side: side.map_or(0xff, |s| s as u8),
+            cell: [cell(around.x), cell(around.y), cell(around.z)],
+        }
     }
 
     /// The exits of `side`'s base: points 30-60 m out on the ways from its
@@ -6386,6 +6411,19 @@ pub(super) mod tests {
         let node = grid.locate(out, 0.5).unwrap();
         assert!(tactics.allowed(node, 0, Some(0), false), "not onto the field: {out:?}");
         assert!(out.distance_xz(plain) > 2.0, "{out:?} against {plain:?}");
+    }
+
+    #[test]
+    fn spot_key_preserves_full_u32_tag() {
+        let p = Vec3::new(12.0, 0.0, 24.0);
+        let a = Tactics::spot_key(1, Some(0), p);
+        let b = Tactics::spot_key(257, Some(0), p);
+        let c = Tactics::spot_key(1_001, Some(0), p);
+        assert_eq!(a, Tactics::spot_key(1, Some(0), p));
+        assert_ne!(a, b, "tags differing by 256 must not collide");
+        assert_ne!(a, c);
+        assert_ne!(b, c);
+        assert_ne!(a, Tactics::spot_key(1, Some(1), p), "side must distinguish keys");
     }
 
 }
