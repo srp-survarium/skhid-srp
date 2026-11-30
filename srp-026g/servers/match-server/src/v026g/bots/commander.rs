@@ -9,6 +9,10 @@ pub(super) struct TeamState {
     pub(super) cheats: CheatClock,
     pub(super) signals: MatchSignals,
     pub(super) next_commander: u32,
+    /// Last match clock ms at which this team's commander ran (`None` before its opening pass).
+    pub(super) last_commander: Option<u32>,
+    /// Consecutive polls team 1 deferred to avoid colliding with team 0 on the same tick.
+    pub(super) commander_deferred: u8,
     /// What each feature keeps of the team ([`features`]).
     pub(super) features: TeamFeatures,
     /// [A310 `tdm.squad`] The team's squads, formed once at the first commander tick with every bot alive (`squad::form`).
@@ -865,15 +869,23 @@ impl Bots {
         };
         let tuning = self.tuning_of(team);
         let now = view.clock;
+        let tick_ms = survarium::v026g::match_msgs::TICK_MS;
         let same_cadence = self.tuning_of(0).think.commander_ms == tuning.think.commander_ms;
         let team0_next = self.teams[0].next_commander;
         let state = &mut self.teams[usize::from(team)];
+        let was_deferred = state.commander_deferred > 0;
+        state.last_commander = Some(now);
+        state.commander_deferred = 0;
         // Both teams run their opening commander tick immediately; when both teams share the
         // same cadence and would otherwise land on the same next tick (at start or after a
-        // simultaneous wake-up), stagger team 1 by half a period so commander passes do not
+        // deferred wake-up), stagger team 1 by half a period so commander passes do not
         // stack on the same poll.
         let next = now + tuning.think.commander_ms;
-        let stagger = if team == 1 && same_cadence && team0_next == next {
+        let stagger = if team == 1
+            && same_cadence
+            && (team0_next == next
+                || (was_deferred && tuning.think.commander_ms > 2 * tick_ms && next.abs_diff(team0_next) <= tick_ms))
+        {
             tuning.think.commander_ms / 2
         } else {
             0

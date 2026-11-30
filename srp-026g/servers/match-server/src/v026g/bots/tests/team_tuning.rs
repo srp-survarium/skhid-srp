@@ -99,6 +99,55 @@ fn matching_cadence_commanders_stagger_team_1_by_half_period() {
     assert_eq!(bots.teams[1].next_commander, now + 750, "team 1 advances by full 500 ms");
 }
 
+/// A simultaneous wake-up (`next_commander = time` on both teams) after the opening pass defers team 1
+/// off team 0's poll by one tick instead of running both commanders together, then re-staggers team 1
+/// by half a period; mixed cadences are not deferred.
+#[test]
+fn simultaneous_wakeup_defers_team_1_off_team_0_tick_and_restaggers() {
+    let mut team0 = Tuning::default();
+    team0.think.commander_ms = 500;
+    let team1 = team0.clone();
+    let (mut bots, now) = after_one_poll(team0, team1);
+    assert_eq!(bots.teams[0].last_commander, Some(now));
+    assert_eq!(bots.teams[1].last_commander, Some(now));
+
+    let wake = now + 200;
+    bots.teams[0].next_commander = wake;
+    bots.teams[1].next_commander = wake;
+    bots.poll(Clock { clock: wake, time_left_s: 600.0, total_s: 900.0, playing: true });
+    assert_eq!(bots.teams[0].last_commander, Some(wake), "team 0 runs on the wake-up poll");
+    assert_eq!(bots.teams[0].next_commander, wake + 500);
+    assert_eq!(bots.teams[1].last_commander, Some(now), "team 1 must not collide with team 0 on the same poll");
+    assert_eq!(
+        bots.teams[1].next_commander,
+        wake + survarium::v026g::match_msgs::TICK_MS,
+        "team 1 deferred by one tick"
+    );
+
+    let next_tick = wake + survarium::v026g::match_msgs::TICK_MS;
+    bots.poll(Clock { clock: next_tick, time_left_s: 600.0, total_s: 900.0, playing: true });
+    assert_eq!(bots.teams[0].last_commander, Some(wake), "team 0 does not re-run at +50 ms");
+    assert_eq!(bots.teams[1].last_commander, Some(next_tick), "team 1 runs on the next tick");
+    assert_eq!(
+        bots.teams[1].next_commander,
+        next_tick + 500 - 250,
+        "team 1 re-staggers by half a period off team 0's next tick"
+    );
+
+    // Mixed cadences: simultaneous wake-up runs both without deferral.
+    let mut mixed0 = Tuning::default();
+    mixed0.think.commander_ms = 500;
+    let mut mixed1 = mixed0.clone();
+    mixed1.think.commander_ms = 1_000;
+    let (mut mixed, mnow) = after_one_poll(mixed0, mixed1);
+    let mwake = mnow + 200;
+    mixed.teams[0].next_commander = mwake;
+    mixed.teams[1].next_commander = mwake;
+    mixed.poll(Clock { clock: mwake, time_left_s: 600.0, total_s: 900.0, playing: true });
+    assert_eq!(mixed.teams[0].last_commander, Some(mwake));
+    assert_eq!(mixed.teams[1].last_commander, Some(mwake), "mixed cadence is not deferred");
+}
+
 /// The bots of a team are made of its tuning: the skill a tier starts at, and the motor's feel (`Bots::new_with`).
 #[test]
 fn the_bots_of_team_1_are_made_of_team_1s_tuning() {
