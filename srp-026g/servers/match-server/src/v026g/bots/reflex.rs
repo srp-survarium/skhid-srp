@@ -1492,8 +1492,7 @@ impl Reflex {
                     tactics
                         .world
                         .sight
-                        .ray_cast(eye, Vec3::new(fx, 0.0, fz), c.hit_cover_m)
-                        .is_some()
+                        .ray_hits(eye, Vec3::new(fx, 0.0, fz), c.hit_cover_m)
                 })
             };
             let query = SpotQuery {

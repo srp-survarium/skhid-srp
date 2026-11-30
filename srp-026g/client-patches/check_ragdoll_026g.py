@@ -81,7 +81,7 @@ import math
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_MODE_32, UC_PROT_ALL
+from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_MODE_32, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
                                UC_X86_REG_XMM0)
@@ -95,6 +95,7 @@ EYE_SITE, EYE_NEXT = 0x1F3643, 0x1F3649
 BULLET_SITE, BULLET_NEXT = 0x32D627, 0x32D631
 HELD_SITE, HELD_NEXT, NO_BONES = 0x24754F, 0x24755D, 0x24781E      # mt_draw's read of the held item, its je's target
 UPDATE_SKELETON = 0x22490
+QUERY_RESOURCES = 0xE5B60
 POST_SITE, POST_NEXT = 0x2477DF, 0x2477E8
 RENDER_SITE, RENDER_NEXT = 0x15A950, 0x15A957
 KILLED_SITE, KILLED_NEXT = 0x2DA3DF, 0x2DA3E5
@@ -213,6 +214,9 @@ class Game:
         # GetCurrentThreadId (stdcall, none): one thread, id 1
         emu.mem_write(THREAD_SLOT, struct.pack("<I", STUBS + 0x80))
         emu.mem_write(STUBS + 0x80, b"\xB8\x01\x00\x00\x00\xC3")
+        # The capture handler shares the frame hook. SKHID_CAPTURE is unset.
+        self.u32(0x8701B4, STUBS + 0x90)
+        emu.mem_write(STUBS + 0x90, bytes.fromhex("31 c0 c2 0c 00"))  # GetEnvironmentVariableA
         # the trace's file: CreateFileA, WriteFile (stdcall 7 and 5), the user data folder
         self.files, self.written = [], b""
         emu.mem_write(CREATE_FILE_SLOT, struct.pack("<I", STUBS + 0x20))
@@ -230,6 +234,7 @@ class Game:
         # twice, the count; pops 16): records its arguments and the matrices
         self.skeletons = []
         emu.hook_add(UC_HOOK_CODE, self.update_skeleton, begin=UPDATE_SKELETON, end=UPDATE_SKELETON)
+        emu.hook_add(UC_HOOK_CODE, self.death_sound_query, begin=QUERY_RESOURCES, end=QUERY_RESOURCES)
         self.u32(WEAPON_ITEM, 0x11110000)
         self.u32(BATTERY_ITEM, VICTORY_ITEM_VTABLE)
         self.u32(GAME + 0x5360, RENDERER)
@@ -354,6 +359,18 @@ class Game:
                                self.floats(direction, 3), self.floats(normal, 3), parameter))
         emu.reg_write(UC_X86_REG_ESP, esp + 4 + 0x14)
         emu.reg_write(UC_X86_REG_EIP, ret)
+
+    def death_sound_query(self, emu, *_):
+        # The first step asks asynchronously for patch 196's sound. Leave that
+        # query pending while the fixture exercises the skeleton and renderer.
+        request = emu.reg_read(UC_X86_REG_EAX)
+        assert emu.reg_read(UC_X86_REG_ECX) == 1 and self.u32(request + 4) == 257
+        sound = b"animations/death_animation_021d_m\0"
+        assert bytes(emu.mem_read(self.u32(request), len(sound))) == sound
+        esp = emu.reg_read(UC_X86_REG_ESP)
+        emu.reg_write(UC_X86_REG_EAX, 0)
+        emu.reg_write(UC_X86_REG_ESP, esp + 4)
+        emu.reg_write(UC_X86_REG_EIP, self.u32(esp))
 
     def update_skeleton(self, emu, *_):
         esp = emu.reg_read(UC_X86_REG_ESP)
@@ -987,8 +1004,13 @@ def check_headwear(built):
     game.run(RENDER_SITE, RENDER_NEXT, {UC_X86_REG_EDI: instance, UC_X86_REG_EDX: 69})
     check(bytes(game.emu.mem_read(current, 80 * 64)) == before, 'stock render binds are left untouched')
     game.draw(player)
+    reads = []
+    watch = game.emu.hook_add(UC_HOOK_MEM_READ, lambda _e, _access, address, *_: reads.append(address),
+                              begin=ARRAY, end=ARRAY + 69 * 64 - 1)
+    game.emu.ctl_flush_tb()
     game.run(POST_SITE, POST_NEXT, {UC_X86_REG_EBX: player, UC_X86_REG_EBP: FRAME})
-    check(not game.skeletons, 'stock content keeps the original skeleton command path')
+    game.emu.hook_del(watch)
+    check(not game.skeletons and not reads, 'stock content leaves all 69 matrices to the original command')
     game.u32(model + 0x144, binds + 70 * 64)
 
     def post():

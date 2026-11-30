@@ -3402,7 +3402,6 @@ va	status	ref_021d	name
 0x000951e0	inferred-medium	0x00063998	btAxisSweep3Internal<unsigned short>::sortMinDown
 0x000952f0	inferred-medium	0x00063a7a	btAxisSweep3Internal<unsigned short>::sortMinUp
 0x000b6710	inferred-high	0x000a0d1f	btSimulationIslandManager::updateActivationState
-0x000c2ff0	inferred-medium	0x00094d9b	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
 0x000d1280	inferred-medium	0x000a53bb	btVoronoiSimplexSolver::updateClosestVectorAndPoints
 0x000d1ed0	inferred-high	0x000a5ca5	btVoronoiSimplexSolver::closestPtPointTriangle
 0x000d6cd0	inferred-medium	0x000a689f	btGjkPairDetector::getClosestPointsNonVirtual

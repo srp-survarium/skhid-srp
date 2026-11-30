@@ -171,15 +171,25 @@ pub struct Asking<'a> {
     pub current: Option<&'a Assignment>,
 }
 
-/// The assignments for one commander tick: `(place, assignment, changed)`,
-/// the score level. A bot with no candidate at all gets none.
-pub fn assign(asking: Vec<Asking>, now: u32) -> Vec<(Place, Assignment, bool)> {
+/// A command and the candidates considered for it, in the order shown in
+/// the trace. The commander's stable ranking preserves ties in play order.
+#[derive(Debug)]
+pub struct Decision {
+    pub place: Place,
+    pub assignment: Assignment,
+    pub changed: bool,
+    pub ranked: Vec<Candidate>,
+}
+
+/// The assignments for one commander tick, the score level. A bot with
+/// no candidate at all gets none.
+pub fn assign(asking: Vec<Asking>, now: u32) -> Vec<Decision> {
     assign_at(asking, now, 0.0)
 }
 
 /// [`assign`] for a team at score gap `gap` (the HUD's points, ours less
 /// theirs).
-pub fn assign_at(asking: Vec<Asking>, now: u32, gap: f32) -> Vec<(Place, Assignment, bool)> {
+pub fn assign_at(asking: Vec<Asking>, now: u32, gap: f32) -> Vec<Decision> {
     assign_with(asking, now, &Bands::used(), gap)
 }
 
@@ -195,7 +205,7 @@ pub fn assign_with(
     now: u32,
     bands: &Bands,
     gap: f32,
-) -> Vec<(Place, Assignment, bool)> {
+) -> Vec<Decision> {
     let behind = gap < 0.0;
     for bot in &mut asking {
         bot.candidates.sort_by(|a, b| bands.better(a, b, behind));
@@ -285,9 +295,9 @@ pub fn assign_with(
             (false, Some(current)) => current.since,
             _ => now,
         };
-        out.push((
-            bot.place,
-            Assignment {
+        out.push(Decision {
+            place: bot.place,
+            assignment: Assignment {
                 kind: choice.kind,
                 target: choice.target,
                 slot: choice.slot,
@@ -296,7 +306,8 @@ pub fn assign_with(
                 reason,
             },
             changed,
-        ));
+            ranked: bot.candidates,
+        });
     }
     out
 }
@@ -336,7 +347,7 @@ mod tests {
             },
         ];
         let out = assign(asking, 1_000);
-        let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+        let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
         assert_eq!(of(2), PlayKind::Collect);
         assert_eq!(
             of(1),
@@ -378,7 +389,7 @@ mod tests {
                 },
             ];
             let out = assign(asking, 1_000);
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         // A little better placed: the holder keeps it.
@@ -412,19 +423,38 @@ mod tests {
             c(PlayKind::Roam, Rank::Roam, 0.5, None, 1),
             c(PlayKind::Roam, Rank::Roam, 0.6, None, 2),
         ]);
-        assert!(!out[0].2 && out[0].1.since == 100);
+        assert!(!out[0].changed && out[0].assignment.since == 100);
         // Much better: changed.
         let out = ask(vec![
             c(PlayKind::Roam, Rank::Roam, 0.3, None, 1),
             c(PlayKind::Roam, Rank::Roam, 0.6, None, 2),
         ]);
-        assert!(out[0].2 && out[0].1.target == TargetRef::Battery(2));
+        assert!(out[0].changed && out[0].assignment.target == TargetRef::Battery(2));
         // A higher band, however low its score: changed.
         let out = ask(vec![
             c(PlayKind::Roam, Rank::Roam, 0.9, None, 1),
             c(PlayKind::Collect, Rank::Objective, 0.1, None, 3),
         ]);
-        assert_eq!(out[0].1.kind, PlayKind::Collect);
+        assert_eq!(out[0].assignment.kind, PlayKind::Collect);
+    }
+
+    #[test]
+    fn the_trace_keeps_tied_plays_in_their_original_order() {
+        let asks = vec![Asking {
+            place: 0,
+            candidates: vec![
+                c(PlayKind::Roam, Rank::Roam, 0.1, None, 2),
+                c(PlayKind::Roam, Rank::Roam, 0.8, None, 9),
+                c(PlayKind::Roam, Rank::Roam, 0.8, None, 1),
+            ],
+            current: None,
+        }];
+        let decision = assign(asks, 1_000).pop().unwrap();
+        assert_eq!(decision.assignment.target, TargetRef::Battery(9));
+        assert_eq!(
+            decision.ranked.iter().map(|c| c.target).collect::<Vec<_>>(),
+            [TargetRef::Battery(9), TargetRef::Battery(1), TargetRef::Battery(2)]
+        );
     }
 
     fn on(kind: PlayKind, score: f32, slot: u32) -> Candidate {
@@ -469,7 +499,7 @@ mod tests {
             bands,
             gap,
         );
-        (out[0].1.kind, out[0].2)
+        (out[0].assignment.kind, out[0].changed)
     }
 
     #[test]
@@ -586,7 +616,7 @@ mod tests {
                 },
             ];
             let out = assign_with(asking, 1_000, &BANDS, 0.0);
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         assert_eq!(run(0.15), (PlayKind::Raid, PlayKind::Cut));
@@ -609,7 +639,7 @@ mod tests {
                 },
             ];
             let out = assign_with(asking, 1_000, &BANDS, 0.0);
-            out.iter().find(|(p, _, _)| *p == 2).unwrap().1.kind
+            out.iter().find(|d| d.place == 2).unwrap().assignment.kind
         };
         assert_eq!(guards(0.12), PlayKind::HoldExit);
         assert_eq!(guards(0.5), PlayKind::GuardLead);
@@ -663,7 +693,7 @@ mod tests {
                 },
             ];
             let out = assign_with(asking, 1_000, &BANDS, gap);
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         assert_eq!(run(-1.0), (PlayKind::Raid, PlayKind::Raid));

@@ -7001,3 +7001,12 @@ va	name	location	role	basis
 0x0005c280	vostok::sound::sound_scene::notify_listener2	at 0x5C4CA	XMM0 a propagator's listener distance, max(1, |proxy position (get_position 0x5C1F0) - listener (+120h)|) (sqrt 0x38960 at 0x5C480, the max 0x1E770 at 0x5C4AD), stored at the propagator's +38h for every propagator of the proxy: the one distance the gain, the HDR loudness and calculate_3d_pan read	observed
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5C9F2	a propagator's gain (+4Ch, clamped to 0..1 at 0x5CA37): its emitter options' (propagator +0Ch, vtable +8) spl curve (+128h) evaluated at the distance (+38h) by curve_line_points<float,0>::evaluate, when the options' +12h is set; else 2 / distance past 2 m, 1 within (0x5C9F9)	observed
 0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	at 0x5C87F	a propagator's HDR loudness (+44h, +40h): the emitter options' curve +108h evaluated at the distance (+38h) when +12h is set, else 20 log10(1 / distance) (0x5C897) plus the options' +4h; less 3 (0x5C8B2)	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	EDI	quantized BVH, min at +10h, max at +20h, scale at +30h and node array at +94h	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+4	node callback, virtual +4 processes part id and triangle index at 0xC377A	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+8	ray from, read at 0xC301B and 0xC3676	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+12	ray to, read at 0xC2FFF	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+16	cast AABB min, included in the quantized query and subtracted from the unquantized node max	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+20	cast AABB max, included in the quantized query and subtracted from the unquantized node min	observed
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	stack+24	end node index, compared against the traversal index at 0xC37B2	observed
+0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	EAX, EDX	position in milliseconds (GFx value type 4) and UI receiver; [[ui+14h]+108h]+4 receives root.set_position at 0x23A691	observed
+0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	AL, EDX	playing flag (GFx value type 2) and UI receiver; [[ui+14h]+108h]+4 receives root.set_play_state at 0x23A6F1	observed

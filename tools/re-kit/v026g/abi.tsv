@@ -2910,3 +2910,6 @@ va	name	source	ret_cleanup	result
 0x0023a9d0	survarium::game_world_ui::show_replay_ui	manual	4	
 0x00242580	survarium::player_input_handler::events_push_back	manual	0	
 0x00242640	survarium::player_input_handler::events_find	manual	0	EAX: the out iterator (entry ESP+4) with the index of the first event of that action from the first iterator on, the second's index when none; cdecl, the caller pops (add esp,18h at 0x2424AC)
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	manual	24	void; offers each accepted leaf to the node callback in traversal order
+0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C16
+0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C27
