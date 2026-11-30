@@ -2538,6 +2538,11 @@ impl Motor {
         self.steer.filter(|&(at, _)| at == self.clock).map(|(_, steer)| steer)
     }
 
+    /// The last walk tick's steer target and source, for the held watch line (decides nothing).
+    pub fn last_steer(&self) -> Option<(Vec3, &'static str)> {
+        self.steer.map(|(_, steer)| (steer.target, steer.source))
+    }
+
     /// The walk keys for a way to go `relative` to the facing (positive to
     /// the left): the set of the eight nearest the way, held at least
     /// [`KEY_HOLD_TICKS`] unless the way swung round. The body moves where
@@ -3080,31 +3085,45 @@ impl Motor {
         }
         let jump = self.jump_ahead(route, pose, s, &clear, flyer);
         self.jump_line = jump.filter(|jump| jump.lined).map(|jump| jump.before);
-        let target = match jump {
-            Some(jump) => jump.aim,
+        let (target, steer_source) = match jump {
+            Some(jump) => (jump.aim, "jump"),
             None => {
                 let mut ahead =
                     self.feel.look_ahead_m + self.feel.look_ahead_per_speed * pose.speed;
+                let mut cap_source = "aim_clear";
                 ahead = ahead.min(self.ahead_cap.unwrap_or(f32::INFINITY));
-                ahead = self.drop_cap(route, s, pose.feet, ahead);
+                let after_drop = self.drop_cap(route, s, pose.feet, ahead);
+                if after_drop < ahead {
+                    cap_source = "aim_clear_drop_cap";
+                }
+                ahead = after_drop;
                 // [step aim] Up a step on the route's line, not across its side (`Motor::step_cap`).
-                ahead = Self::step_cap(route, s, pose.feet, ahead);
+                let after_step = Self::step_cap(route, s, pose.feet, ahead);
+                if after_step < ahead {
+                    cap_source = "aim_clear_step_cap";
+                }
+                ahead = after_step;
                 // A door gate on the way is steered at, not past (`Route::door_centred`).
                 if let Some(gate) = route.gate_within(s, ahead) {
                     ahead = (gate - s).max(MIN_AHEAD_M);
+                    cap_source = "aim_clear_gate";
                 }
                 // [retarget] On the leg of a drop flown along a grid way: along that way, as the builder walked it.
                 if let Some(target) = route.flown_drop_target(s, pose.feet, ahead) {
-                    target
+                    (target, "flown_drop")
                 } else {
                     match (self.aim_point(route, s, pose.feet, ahead, &clear), self.precise.line()) {
                         // [S5] Along a thin top: on its line.
-                        (Aim::Clear(_) | Aim::Unclear(_), Some((line, forward))) => line.target(pose.feet, forward, ahead),
+                        (Aim::Clear(_) | Aim::Unclear(_), Some((line, forward))) => (line.target(pose.feet, forward, ahead), "precise_line"),
                         (Aim::Clear(target), None) => match lane {
-                            Some(lane) if !self.precise.holds_line() => self.laned(route, s, ahead, pose.feet, target, lane, &clear),
-                            _ => target,
+                            Some(lane) if !self.precise.holds_line() => {
+                                let moved = self.laned(route, s, ahead, pose.feet, target, lane, &clear);
+                                let src = if moved != target { "aim_clear_laned" } else { cap_source };
+                                (moved, src)
+                            }
+                            _ => (target, cap_source),
                         },
-                        (Aim::Unclear(target), None) => target,
+                        (Aim::Unclear(target), None) => (target, "aim_unclear"),
                         // No point of the route is one the body walks to in a line: it is off it.
                         (Aim::None, _) => return (Decision::default(), Walked::Off(off_m.max(off) + 0.01)),
                     }
@@ -3193,6 +3212,7 @@ impl Motor {
             walking: self.walking,
             aimed: false,
             lined,
+            source: steer_source,
         }));
         let mut keys = 0;
         if self.walking {
@@ -3560,18 +3580,19 @@ impl Motor {
             Some(jump) => self.turn_toward(pose, yaw_of(jump.way), aim.1),
             None => self.aim_toward(pose, aim.0, aim.1),
         };
-        let target = match jump {
-            Some(jump) => jump.aim,
+        let (target, steer_source) = match jump {
+            Some(jump) => (jump.aim, "jump"),
             None => {
                 let ahead = self.feel.look_ahead_m.min(self.ahead_cap.unwrap_or(f32::INFINITY));
                 // [retarget] On the leg of a drop flown along a grid way: along that way, as on a lane walk.
                 if let Some(target) = route.flown_drop_target(s, pose.feet, ahead) {
-                    target
+                    (target, "flown_drop")
                 } else {
                     match (self.aim_point(route, s, pose.feet, ahead, &clear), self.precise.line()) {
                         // [S5] Along a thin top: on its line.
-                        (Aim::Clear(_) | Aim::Unclear(_), Some((line, forward))) => line.target(pose.feet, forward, ahead),
-                        (Aim::Clear(target) | Aim::Unclear(target), None) => target,
+                        (Aim::Clear(_) | Aim::Unclear(_), Some((line, forward))) => (line.target(pose.feet, forward, ahead), "precise_line"),
+                        (Aim::Clear(target), None) => (target, "aim_clear"),
+                        (Aim::Unclear(target), None) => (target, "aim_unclear"),
                         (Aim::None, _) => {
                             let turn = self.aim_toward(pose, aim.0, aim.1);
                             return (Decision { keys: 0, turn }, Walked::Off(off_m.max(off) + 0.01));
@@ -3609,6 +3630,7 @@ impl Motor {
             walking: self.walking,
             aimed: true,
             lined: lined.is_some(),
+            source: steer_source,
         }));
         // [A416, human-steering part D] The sprint by the walk's own rules and the client's predicate on the key set (W, W+A, W+D:
         // the way within 67.5 degrees of the view), not by facing the way: a human runs with the view off the course. It was

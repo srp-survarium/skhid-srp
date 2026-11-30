@@ -128,6 +128,8 @@ pub struct Steer {
     pub walking: bool,
     pub aimed: bool,
     pub lined: bool,
+    /// Which motor branch chose `target` (e.g. `jump`, `flown_drop`, `precise_line`, `aim_clear_laned`, `aim_clear_step_cap`, `aim_clear`, `aim_unclear`).
+    pub source: &'static str,
 }
 
 impl Steer {
@@ -144,6 +146,7 @@ impl Steer {
             "walking": self.walking,
             "aimed": self.aimed,
             "lined": self.lined,
+            "source": self.source,
         })
     }
 }
