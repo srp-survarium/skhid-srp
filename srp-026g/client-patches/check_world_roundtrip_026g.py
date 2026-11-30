@@ -23,9 +23,8 @@ over the bytes it owns in a recorded world:
   the guns its records name that this game has no copy of);
 - in each place's state, as base_player::deserialize reaches them:
   `pickup.load` (0x2DB4CF) at offset 2, patch 85's record, and `carry.load`
-  (0x2DBAB5) at its tail: patch 78's carry (32 bytes), then patch 206's
-  second sights (11, `second_sight::Record`, its version last) when the
-  state ends with them; then, as
+  (0x2DBAB5) at its tail: the carry (32 bytes), optional second sights
+  (11 bytes) and optional shared Spring sample (5 bytes). Then, as
   base_player::serialize does, each place's `pickup.save` (0x2DAF70) and
   `carry.save` (0x2DB47E), with the game's byte writer (0x1F3DE0).
 
@@ -100,7 +99,7 @@ OWN_KITS = {"fresh A": (30, 90, 1.0), "fresh B": (7, 13, 0.5)}
 RUN = {
     (0x27C0D0, 9): "world_load.unpacked (patch 87's parse, patch 85's guns cooked before the load)",
     (0x2DB4CF, 6): "pickup.load (patch 85's record, state offset 2)",
-    (0x2DBAB5, 7): "carry.load (patch 78's carry, then patch 206's second sights when the state has them)",
+    (0x2DBAB5, 7): "carry.load (patch 78's carry, then optional second sights and shared Spring sample)",
     (0x2DAF70, 6): "pickup.save",
     (0x2DB47E, 5): "carry.save",
 }
@@ -128,7 +127,7 @@ OWN_CHECKS = {
     (0x2D2770, 8): "sync.world_load (patch 210, the sync log): game_world_core::deserialize's entry reads its "
                    "caller and the loaded state's time for the log's lines, writes nothing of the game's; "
                    "check_sync_log_026g.py runs the site beside the original (registers and memory the same, "
-                   "the log off and on)",
+                   "the log off and on); check_artefact_skills_026g.py checks removal of the old movement samples",
     (0x30DC7C, 6): "reload.listen_again (patch 205): after the animation-end-aware state read its bytes, a magazine "
                    "reload subscribed to its clip's reload_commit channel as the game subscribes it to the clip's "
                    "end; reads and writes no byte a save writes (the replayed mov [ebx+134h],cl stores the byte as "
@@ -314,25 +313,35 @@ def walk(body):
 
 
 def tail_at(state):
-    """Where a state's tail begins: its carry, and patch 206's record after it when the state ends with one
-    (second_sight::Record::split_end: the version 1 last, tags 0..3, a time only when switching, and the
-    carry's version byte before it)."""
+    """Find the carry version before either optional player snapshot extension."""
     def sights(record):
         tags_ok = all(record[at] < 4 and (record[at] >= 2 or record[at + 1:at + 5] == bytes(4)) for at in (0, 5))
         return record[-1] == 1 and tags_ok
-    if len(state) >= CARRY + SIGHTS and sights(state[-SIGHTS:]) and state[-SIGHTS - CARRY] == 2:
-        return len(state) - CARRY - SIGHTS
-    return len(state) - CARRY
+
+    ends = [len(state)]
+    if state.endswith(b'\x53') and len(state) >= CARRY + 5:
+        ends.insert(0, len(state) - 5)
+    for end in ends:
+        at = end - CARRY - SIGHTS
+        if at >= 0 and state[at] == 2 and sights(state[end - SIGHTS:end]):
+            return at
+        at = end - CARRY
+        if at >= 0 and state[at] == 2:
+            return at
+    raise ValueError("missing carry record")
 
 
-def with_sights(body, now):
-    """`body` with patch 206's record after each state's carry: a place's slot 7 on its second sight, slot 10
-    switching to its second since 30 ms ago (even places), the other way round (odd ones)."""
+def with_extensions(body, now, sights, spring):
+    """Exercise the optional records independently, including a known zero Spring sample."""
     out, at = bytearray(body[:4]), 4
     for place, start, end in walk(body):
-        a, b = (1, 0), (2, now - 30)
-        first, second = (a, b) if place % 2 == 0 else ((3, now - 30), (0, 0))
-        state = bytes(body[start:end]) + struct.pack("<BIBIB", first[0], first[1], second[0], second[1], 1)
+        state = bytes(body[start:end])
+        state = state[:tail_at(state) + CARRY]
+        if sights:
+            first, second = ((1, 0), (2, now - 30)) if place % 2 == 0 else ((3, now - 30), (0, 0))
+            state += struct.pack("<BIBIB", *first, *second, 1)
+        if spring:
+            state += struct.pack("<fB", 0.1 if place % 2 else 0.0, 0x53)
         out += body[at:start - 2] + struct.pack("<H", len(state)) + state
         at = end
     return bytes(out + body[at:])
@@ -500,7 +509,8 @@ class Game(wp.Pick):
             tail = start + tail_at(body[start:end])
             reader = self.reader(at + start, at + tail, end - start)
             self.lohook(CARRY_LOAD, CARRY_LOAD_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: reader})
-            carry = body[tail:self.read(reader + 4) - at]
+            assert self.read(reader + 4) == at + end, f"unread player tail for place {place} at {now}"
+            carry = body[tail:end]
             read[place] = (player, record, carry)
         return read
 
@@ -628,18 +638,20 @@ def main():
     version, size = record_version(patched)
     recorded = worlds(args.worlds)
     loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
-    # the same worlds as a game of patch 206 writes them: each state's second sights after its carry (a
-    # resync of its own over them, in their times' order)
-    sighted = [(f"{name} (second sights)", now, with_sights(body, now)) for name, now, body in loaded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
-    for worlds_of, tail in ((loaded, f"carry {CARRY}"), (sighted, f"carry {CARRY} and patch 206's {SIGHTS}")):
+    variants = [("recorded player tails", loaded)]
+    for sights, spring in itertools.product((False, True), repeat=2):
+        fixtures = [(name, now, with_extensions(body, now, sights, spring)) for name, now, body in loaded]
+        if fixtures != loaded:
+            variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}", fixtures))
+    for tail, worlds_of in variants:
         resync = Game(patched, OWN_KITS["fresh A"])
         for what in [*games, "resync"]:
             failures = []
             for name, now, body in worlds_of:
                 game = resync if what == "resync" else games[what]()
                 if args.contexts:
-                    game.validation_context = contexts[name.removesuffix(" (second sights)")]
+                    game.validation_context = contexts[name]
                 failures += round_trip(game, name, now, body)
             for _, _, _, line in failures[:args.show]:
                 print(f"  FAIL  {what}: {line}")
