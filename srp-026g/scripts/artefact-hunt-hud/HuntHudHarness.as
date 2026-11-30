@@ -180,6 +180,15 @@ package
          hud.freeze_tag_rows(1 << 3);
          hud.set_minimap_position(1);
          check(icon.frozen,"a status-only update while hidden draws on reveal");
+         hud.set_minimap_position(2);
+         hud.update_players([]);
+         var replacement:Object = player(3,1,10,12);
+         replacement.type = 2;
+         hud.update_players([replacement]);
+         hud.set_minimap_position(1);
+         icon = playerIcons(corner)[0];
+         check(icon.index == 3 && icon.currentFrame == 2 && icon.frozen,
+            "a place reused while hidden shows its new class and frozen tint");
          hud.freeze_tag_rows(0);
          hud.set_minimap_position(2);
          hud.update_players([player(4,0,3,7)]);
