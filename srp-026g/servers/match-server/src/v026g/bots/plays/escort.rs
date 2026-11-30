@@ -279,7 +279,7 @@ mod tests {
         let out = assign(asking, s.view.clock);
         let mut targets: Vec<String> = out
             .iter()
-            .map(|(_, a, _)| format!("{:?}", a.target))
+            .map(|d| format!("{:?}", d.assignment.target))
             .collect();
         targets.sort();
         assert_eq!(targets, ["Battery(0)", "Place(1)"]);
