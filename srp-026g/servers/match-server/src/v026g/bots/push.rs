@@ -68,7 +68,14 @@ pub struct Member {
     pub at: Vec3,
     pub health: f32,
     pub carrying: bool,
+    /// Free to be recruited into a new push (not in a fight, zone walk, Finish, or Breach).
+    pub free: bool,
 }
+
+/// An escort carrying within this ground distance of the push's target is counted as having
+/// taken the target; a pickup farther off is an unrelated loose battery and does not turn the
+/// push into `Push::Home`.
+const ESCORT_TAKE_NEAR_M: f32 = 8.0;
 
 /// [second taker] What stands between a carrier at the push's target and our container: the inputs of [`Escape::chance`],
 /// each from the world, the team's knowledge or the game data ([`Escape::of`]).
@@ -440,6 +447,15 @@ impl Push {
         }
     }
 
+    /// The index of `place` among the push's escorts (for formation spread), if it is an escort.
+    pub fn escort_index(&self, place: Place) -> Option<usize> {
+        let escorts = match self {
+            Push::Gather { escorts, .. } | Push::Commit { escorts, .. } | Push::Home { escorts, .. } => escorts,
+            Push::Idle | Push::Resting { .. } => return None,
+        };
+        escorts.iter().position(|&p| p == place)
+    }
+
     /// [second taker] The target whose way home this tick's pick of a second taker reads ([`Picture::escape`]): a committed
     /// push with no second taker on a target that holds another battery; none otherwise (no way searched).
     pub fn second_wanted(&self, targets: &[(Target, usize)], rule: &PushRule) -> Option<Target> {
@@ -538,9 +554,41 @@ fn group(
     let end = |why| (Push::Resting { until: p.now.saturating_add(ms(rule.rest_s)) }, vec![Event::Ended(why)]);
     escorts.retain(|&e| p.bot(e).is_some());
     let mut second = second.filter(|s| p.bot(s.place).is_some());
-    // A member that carries took it (a battery taken lies no more: before the target's gone).
+    // Only a taker, a second taker, or an escort carrying right at the push's target turns the
+    // push home; an escort that picks up an unrelated loose battery elsewhere leaves the push so
+    // it can carry its own battery home without hijacking a container push.
+    let mut unrelated_carriers: Vec<Place> = Vec::new();
+    let is_target_carrier = |m: Place| -> bool {
+        let Some(b) = p.bot(m).filter(|b| b.carrying) else {
+            return false;
+        };
+        if m == taker || second.is_some_and(|s| s.place == m) {
+            return true;
+        }
+        let dist = b.at.distance_xz(target.at());
+        if dist <= ESCORT_TAKE_NEAR_M {
+            true
+        } else {
+            log::debug!(
+                "push: escort {m} carrying unrelated battery {dist:.1} m from {} at {} ms; keeping push on target",
+                target_name(target),
+                p.now
+            );
+            false
+        }
+    };
     let members: Vec<Place> = std::iter::once(taker).chain(second.map(|s| s.place)).chain(escorts.iter().copied()).collect();
-    let carriers: Vec<Place> = members.iter().copied().filter(|&m| p.bot(m).is_some_and(|b| b.carrying)).collect();
+    let mut carriers: Vec<Place> = Vec::new();
+    for &m in &members {
+        if is_target_carrier(m) {
+            carriers.push(m);
+        } else if p.bot(m).is_some_and(|b| b.carrying) {
+            unrelated_carriers.push(m);
+        }
+    }
+    if !unrelated_carriers.is_empty() {
+        escorts.retain(|e| !unrelated_carriers.contains(e));
+    }
     if let Some(&carrier) = carriers.first() {
         // The other: a second carrier, else a live taker whose target is still there takes on.
         let other = carriers.get(1).map(|&c| Other::Carrying(c)).or_else(|| {
@@ -553,7 +601,10 @@ fn group(
             Other::Carrying(c) => c,
             Other::Taking(s) => s.place,
         });
-        let escorts = members.into_iter().filter(|&m| m != carrier && Some(m) != in_other).collect();
+        let escorts = members
+            .into_iter()
+            .filter(|&m| m != carrier && Some(m) != in_other && !unrelated_carriers.contains(&m))
+            .collect();
         let mut events = vec![Event::Took { carrier }];
         if let Some(Other::Carrying(c)) = other {
             events.push(Event::Took { carrier: c });
@@ -679,7 +730,7 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
     if !p.behind || p.enemy_carrier {
         return (Push::Idle, Vec::new());
     }
-    let mut free: Vec<&Member> = p.bots.iter().filter(|b| !b.carrying).collect();
+    let mut free: Vec<&Member> = p.bots.iter().filter(|b| !b.carrying && b.free).collect();
     if free.len() >= 4
         && let Some(guard) = (0..free.len()).min_by(|&a, &b| free[a].at.distance_xz(p.home).total_cmp(&free[b].at.distance_xz(p.home)))
     {
@@ -718,7 +769,7 @@ mod tests {
     const THEIRS: Target = Target::Container { id: 1, at: Vec3::new(100.0, 0.0, 0.0), batteries: 1 };
 
     fn bot(place: Place, x: f32) -> Member {
-        Member { place, at: Vec3::new(x, 0.0, 0.0), health: 1.0, carrying: false }
+        Member { place, at: Vec3::new(x, 0.0, 0.0), health: 1.0, carrying: false, free: true }
     }
 
     fn picture<'a>(now: u32, bots: &'a [Member], targets: &'a [(Target, usize)]) -> Picture<'a> {
@@ -985,5 +1036,52 @@ mod tests {
         assert_eq!(escape, Escape { way_m: 100.0, near: 1, cut_offs: 1, lanes: 1 });
         assert!((escape.chance(3) - 0.5).abs() < 1e-6);
         assert_eq!(Escape { way_m: 100.0, near: 0, cut_offs: 0, lanes: 0 }.chance(0), 1.0);
+    }
+
+    /// An escort picking up an unrelated loose battery far from the container does not hijack the
+    /// push into `Push::Home`; an escort carrying right at the container does.
+    #[test]
+    fn unrelated_escort_carry_does_not_hijack_container_push_home() {
+        let rule = PushRule::default();
+        let push = commit(THEIRS, 5, vec![3, 4]);
+        // Escort 3 picks up a loose battery 60 m away from the enemy container (x=100).
+        let bots = [
+            Member { carrying: true, ..bot(3, 40.0) },
+            bot(4, 90.0),
+            bot(5, 95.0),
+        ];
+        let (after, events) = push.next(&picture(1_000, &bots, &[(THEIRS, 1)]), &rule);
+        assert!(events.is_empty(), "unrelated escort carry should not emit Took: {events:?}");
+        assert_eq!(
+            after,
+            Push::Commit { target: THEIRS, taker: 5, escorts: vec![4], short_since: None, second: None },
+            "push stays committed on container with remaining escort"
+        );
+        // Escort 4 picking up right at the enemy container (within ESCORT_TAKE_NEAR_M) turns home.
+        let at_box = [
+            Member { carrying: true, ..bot(4, 98.0) },
+            bot(5, 95.0),
+        ];
+        let (home_push, events) = after.next(&picture(2_000, &at_box, &[(THEIRS, 0)]), &rule);
+        assert_eq!(events, vec![Event::Took { carrier: 4 }]);
+        assert!(matches!(home_push, Push::Home { carrier: 4, .. }), "{home_push:?}");
+    }
+
+    /// Bots marked not free (in fight, zone walk, Finish, or Breach) are excluded from push recruitment.
+    #[test]
+    fn busy_bots_are_excluded_from_push_recruitment() {
+        let rule = PushRule::default();
+        let bots = [
+            bot(1, 5.0),
+            bot(2, 40.0),
+            Member { free: false, ..bot(3, 50.0) },
+            bot(4, 60.0),
+            Member { free: false, ..bot(5, 70.0) },
+        ];
+        let targets = [(THEIRS, 1)];
+        let (push, events) = Push::Idle.next(&picture(0, &bots, &targets), &rule);
+        let Push::Gather { taker, ref escorts, .. } = push else { panic!("{push:?} {events:?}") };
+        assert_eq!(taker, 4, "busy bot 5 skipped; nearest free bot 4 takes");
+        assert!(!push.members().contains(&3) && !push.members().contains(&5), "{escorts:?}");
     }
 }
