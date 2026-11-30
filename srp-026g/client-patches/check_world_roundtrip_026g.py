@@ -107,6 +107,9 @@ RUN = {
 # trip. Not run here = the bytes it owns are in a section no decoder of this repository locates (bullets,
 # objects, the statistics' batteries), or it owns no bytes.
 OWN_CHECKS = {
+    (0x3442A9, 6): "landing.restore: reads the restored sprint landing choice before rebuilding the native "
+                   "interval callback. check_character_landing_026g.py executes the restore hook for both feet, "
+                   "all three sprint directions and each saved choice against the registered clip pair.",
     (0x33DD65, 6): "medical.duration_restore: derives painkiller duration from config and kit ranks, "
                    "does not read/write serialized bytes; check_medical_skills_026g.py executes start, tick "
                    "and restore with identical config duration for ranks 0..5 and two client memory layouts",
