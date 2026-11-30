@@ -79,6 +79,22 @@ def check_graph(data):
     run.word(states[8] + 4, extra)
     run.word(SELECTOR + 0x14, extra)
     run.word(SELECTOR + 8, 10)
+    # The native FSM writer walks its list to produce the ordinal passed
+    # to its byte writer at 0x38CCB2. Restore that exact byte using the
+    # unmodified native reader, including the state's deserialize method.
+    reader = native.WORLD + 0xE00
+    for ordinal in (7, 8):
+        run.word(SELECTOR + 0x18, states[ordinal])
+        execute(0x38CC90, (0x38CCB2,), {UC_X86_REG_ESI: SELECTOR + 8})
+        saved = bytes(run.emu.mem_read(STACK - 1, 1))
+        assert saved == bytes([ordinal])
+        run.word(reader + 4, reader + 0x10)
+        run.emu.mem_write(reader + 0x10, saved)
+        run.word(SELECTOR + 0x18, states[0])
+        execute(0x38CCF0, (native.SENTINEL,), {UC_X86_REG_ESI: SELECTOR + 8, UC_X86_REG_EDI: reader})
+        assert run.read(SELECTOR + 0x18) == states[ordinal]
+        assert run.read(reader + 4) == reader + 0x11
+
     jump = states[3]
     run.word(SELECTOR + 0x18, jump)
     run.word(jump + 0x128, jump + 0xe8)
