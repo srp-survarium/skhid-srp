@@ -24,7 +24,7 @@ plays them), and of each map
   chance and cap, its `damage_zone`s' hits and their `collision_geometry` seen
   from above (docs/notes/maps_tab.md, "Anomalies");
 - the minimap and its frame: `flash_movies/hud.swf`, class
-  `survarium.controls.Minimap` (`_minimapProps`, `_levels`), keyed by the
+  `survarium.controls.Minimap` (`_minimapProps` and its bitmap table), keyed by the
   project's `project_name` as the HUD does;
 - the top-down render: srp-026g/scripts/damage-calc/assets/maps/ (maps.json
   and the webp in servers/web-server/damage/maps/), the one thing not read
