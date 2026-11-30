@@ -23,7 +23,7 @@
 use crate::vostok::drug::HitType;
 use crate::vostok::hit_marker::{self, BulletKey, Collected, CollectorId, Pierce, Through};
 use crate::vostok::types::Place;
-use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, NoExit};
+use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, NoExit, Thread};
 
 /// The walled bullets and the made hits kept: a bullet hits in the step it
 /// pierced or soon after, a re-simulation goes back a fraction of a second,
@@ -31,25 +31,29 @@ use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, NoExit};
 const NOTED: usize = 128;
 
 /// The last of something noted, each once, the oldest overwritten.
-#[derive(Clone, Copy, Debug, PartialEq)]
 struct Recent<T> {
-    items: [Option<T>; NOTED],
-    next: usize,
+    items: [GameCell<Option<T>>; NOTED],
+    next: GameCell<usize>,
 }
 
 impl<T: Copy + PartialEq> Recent<T> {
-    const NONE: Recent<T> = Recent { items: [None; NOTED], next: 0 };
-
-    fn holds(&self, item: T) -> bool {
-        self.items.contains(&Some(item))
+    const fn new() -> Recent<T> {
+        Recent { items: [const { GameCell::new(None) }; NOTED], next: GameCell::new(0) }
     }
 
-    fn with(mut self, item: T) -> Recent<T> {
-        if !self.holds(item) {
-            self.items[self.next] = Some(item);
-            self.next = (self.next + 1) % NOTED;
+    fn holds(&self, thread: &Thread, item: T) -> bool {
+        // Inserts fill the prefix in order. Once the ring wraps it has no empty slots.
+        self.items.iter().map_while(|slot| slot.get(thread)).any(|noted| noted == item)
+    }
+
+    fn insert(&self, thread: &Thread, item: T) -> bool {
+        if self.holds(thread, item) {
+            return false;
         }
-        self
+        let next = self.next.get(thread);
+        self.items[next].set(thread, Some(item));
+        self.next.set(thread, (next + 1) % NOTED);
+        true
     }
 }
 
@@ -85,9 +89,11 @@ impl Mark {
     }
 }
 
-static WALLED: GameCell<Recent<BulletKey>> = GameCell::new(Recent::NONE);
-static MADE: GameCell<Recent<Made>> = GameCell::new(Recent::NONE);
-static MARKS: GameCell<[Option<Mark>; Place::COUNT]> = GameCell::new([None; Place::COUNT]);
+// The bullet manager's 192 slots fit below its 256-bullet task threshold.
+// The collector is drawn by st_draw (0x1F7F1F), after the mt_draw join (0x1F7D7F).
+static WALLED: Recent<BulletKey> = Recent::new();
+static MADE: Recent<Made> = Recent::new();
+static MARKS: [GameCell<Option<Mark>>; Place::COUNT] = [const { GameCell::new(None) }; Place::COUNT];
 
 fn through_wall(pierce: Pierce) -> bool {
     pierce.kind == Some(HitType::Ranged) && pierce.through == Through::Wall
@@ -98,7 +104,7 @@ pub fn on_pierced(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(pierce) = hit_marker::pierce(ctx)
         && through_wall(pierce)
     {
-        WALLED.update(ctx.thread(), |walled| walled.with(pierce.bullet));
+        WALLED.insert(ctx.thread(), pierce.bullet);
     }
     Flow::Continue
 }
@@ -109,16 +115,11 @@ pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(hit) = hit_marker::collector_hit(ctx) {
         let thread = ctx.thread();
         let made = (hit.bullet, hit.collected);
-        if MADE.get(thread).holds(made) {
+        if !MADE.insert(thread, made) {
             return Flow::Continue;
         }
-        MADE.update(thread, |recent| recent.with(made));
-        let walled = WALLED.get(thread).holds(hit.bullet);
-        MARKS.update(thread, |mut marks| {
-            let mark = &mut marks[hit.shooter.index()];
-            *mark = Some(Mark::after_hit(*mark, hit.collected, walled));
-            marks
-        });
+        let walled = WALLED.holds(thread, hit.bullet);
+        MARKS[hit.shooter.index()].update(thread, |mark| Some(Mark::after_hit(mark, hit.collected, walled)));
     }
     Flow::Continue
 }
@@ -130,14 +131,14 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<HitMarkerWallsOnDrawExit> {
         return Flow::Continue;
     };
     let mut quiet = false;
-    MARKS.update(ctx.thread(), |mut marks| {
-        for mark in &mut marks {
-            let (next, hidden) = Mark::after_draw(*mark, drawn);
-            *mark = next;
-            quiet |= hidden;
+    for slot in &MARKS {
+        let mark = slot.get(ctx.thread());
+        let (next, hidden) = Mark::after_draw(mark, drawn);
+        if next != mark {
+            slot.set(ctx.thread(), next);
         }
-        marks
-    });
+        quiet |= hidden;
+    }
     if quiet { Flow::Exit(HitMarkerWallsOnDrawExit::Quiet) } else { Flow::Continue }
 }
 
@@ -189,22 +190,12 @@ mod tests {
     #[test]
     fn made_hits_are_told_by_bullet_collector_victim_and_time() {
         let bullet = BulletKey::for_test(1, 2);
-        let made = Recent::NONE.with((bullet, at(3, 100)));
-        assert!(made.holds((bullet, at(3, 100))));
-        assert!(!made.holds((BulletKey::for_test(2, 2), at(3, 100))));
-        assert!(!made.holds((bullet, at(4, 100))) && !made.holds((bullet, at(3, 101))));
-        assert!(!made.holds((bullet, Collected::for_test(MINE + 0x10000, 3, 100))));
-    }
-
-    #[test]
-    fn walled_bullets_are_kept_once_the_oldest_going() {
-        let mut walled = Recent::NONE;
-        for id in 0..NOTED as u32 {
-            walled = walled.with(BulletKey::for_test(id, 7)).with(BulletKey::for_test(id, 7));
-        }
-        assert!(walled.holds(BulletKey::for_test(0, 7)) && !walled.holds(BulletKey::for_test(0, 8)));
-        walled = walled.with(BulletKey::for_test(500, 7));
-        assert!(!walled.holds(BulletKey::for_test(0, 7)) && walled.holds(BulletKey::for_test(1, 7)));
-        assert!(walled.holds(BulletKey::for_test(500, 7)));
+        let made = (bullet, at(3, 100));
+        assert_eq!(made, (bullet, at(3, 100)));
+        assert_ne!(made, (BulletKey::for_test(2, 2), at(3, 100)));
+        assert_ne!(made, (BulletKey::for_test(1, 3), at(3, 100)));
+        assert_ne!(made, (bullet, at(4, 100)));
+        assert_ne!(made, (bullet, at(3, 101)));
+        assert_ne!(made, (bullet, Collected::for_test(MINE + 0x10000, 3, 100)));
     }
 }

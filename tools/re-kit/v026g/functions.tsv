@@ -1284,6 +1284,9 @@ va	status	ref_021d	name
 0x0031ebd0	reviewed	0x001f8be2	survarium::weapon_core_base_state::get_user_hands_lexeme_impl
 0x00321b90	reviewed	0x001fe459	survarium::bullet_manager::serialize
 0x00321c50	reviewed	0x001fe506	survarium::bullet_manager::deserialize
+0x00322920	verified		survarium::bullet_manager::destroy_all_bullets
+0x00322ee0	verified		survarium::bullet_manager::compact_and_free_stopped_bullets
+0x00322f50	verified		survarium::bullet_manager::find_and_free_first_stopped_bullet
 0x003237e0	reviewed	0x001fd656	survarium::kd_stats_rule::on_event
 0x00323870	reviewed	0x001fd6ce	survarium::kd_stats_rule::serialize
 0x00323910	reviewed	0x001fd76c	survarium::kd_stats_rule::deserialize
@@ -2587,3 +2590,5 @@ va	status	ref_021d	name
 0x000c2ff0	reviewed	0x00094d9b	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
 0x0023a660	observed		survarium::game_world_ui::set_replay_position [descriptive]
 0x0023a6c0	observed		survarium::game_world_ui::set_replay_play_state [descriptive]
+0x000a54a0	reviewed	0x0006de95	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>
+0x000a10b0	reviewed	0x0006a492	btCollisionWorld::rayTestSingle::RayTester::Process

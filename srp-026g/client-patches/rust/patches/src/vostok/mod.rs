@@ -133,6 +133,7 @@ pub mod trig;
 pub mod types;
 mod upgrades;
 pub mod world;
+mod roster;
 mod world_load;
 mod ui;
 pub mod match_rules;

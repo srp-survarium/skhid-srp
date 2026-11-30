@@ -866,6 +866,20 @@ def main():
           f"three bullets through one body, three segments each: three hits (the first segment's, 0.1 kg at 850 m/s "
           f"pushing 27.2 N s, as 0.04 kg), one death of three hits and its spike line: {lines[-6:]}")
 
+    # The native ray hit a living player behind another player's ragdoll.
+    target = traced.add_player(2, 6.0, 0.0)
+    traced.step()
+    x, y, z = traced.draw(runner)[0][7][12:15]
+    traced.u32(BULLET + 4, 7100)
+    before_effects = len(traced.particles), len(traced.sounds)
+    for _ in range(2):  # the same segment replayed
+        traced.shoot((x - 3.0, y, z), (1.0, 0.0, 0.0), 10.0, hit=(5.88, y, z), body=traced.hit_body(target))
+    traced.step()
+    living = [line.split(",") for line in traced.written.decode().splitlines() if line.startswith("hit,")]
+    check(sum(row[2] == "2" and row[8] == "7100" for row in living) == 1
+          and (len(traced.particles), len(traced.sounds)) == (before_effects[0] + 1, before_effects[1] + 1),
+          "one segment crossing a corpse and hitting a living player records the living hit and plays the corpse effects once")
+
     # a running player's death carries its speed: 5 m/s along +z while alive
     runner, calm = game.add_player(6, 50.0, 0.0), game.add_player(7, 60.0, 0.0)
     for k in range(12):
