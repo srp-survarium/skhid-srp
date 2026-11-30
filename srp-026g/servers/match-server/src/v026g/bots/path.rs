@@ -2921,10 +2921,41 @@ impl Route {
         let floors = &floors[from..];
         let path = mapdata::Path { nodes: floors.iter().map(|f| f.0).collect(), kinds: floors.iter().enumerate().map(|(k, f)| if k == 0 { LinkKind::Walk } else { f.1 }).collect(), cost: 0.0 };
         let bad = (leg.a, leg.b);
-        let mid = pull_straight(grid, path, |_| true, &|a, b| grid.walk_crouched(a, b), &|a, b| if (a, b) == bad { PullWalk::Fails } else { verdict(a, b) }, &|_, _| false, &|| {});
+        let first_bad = (floors[0].0, leg.b);
+        // Never splice another UnverifiedLeg back into a stretch that just failed verification:
+        // when the poll's walk budget is spent (`PullWalk::Unknown`), treat risky straight pulls
+        // as failing so `pull_straight` falls back to cached verified pulls or the proven A* grid
+        // corridor links instead of looping 1 cell per poll.
+        let mid = pull_straight(
+            grid,
+            path,
+            |_| true,
+            &|a, b| grid.walk_crouched(a, b),
+            &|a, b| {
+                if (a, b) == bad || (a, b) == first_bad {
+                    PullWalk::Fails
+                } else {
+                    match verdict(a, b) {
+                        PullWalk::Walks => PullWalk::Walks,
+                        PullWalk::Fails | PullWalk::Unknown => PullWalk::Fails,
+                    }
+                }
+            },
+            &|_, _| false,
+            &|| {},
+        );
         if mid.points.len() < 2 {
             return None;
         }
+        log::debug!(
+            "nav: relaid_leg {:?}->{:?} from={} floors={} -> points={} unverified={}",
+            leg.a,
+            leg.b,
+            from,
+            floors.len(),
+            mid.points.len(),
+            mid.unverified.len()
+        );
         let (s0, s1) = (self.along[start], self.along[leg.to]);
         // Spliced: the points before `start`, then mid's, then the ones after `leg.to`; the unverified legs before it kept, those
         // after it moved by the points put in, the relaid stretch's own added ([`Self::spliced_legs`]), the failing one gone.
@@ -3775,6 +3806,38 @@ mod tests {
         let feet = from + (to - from) * 0.5;
         let relaid = route.relaid_leg(leg, &grid, feet, &|_, _| PullWalk::Walks).expect("laid again");
         assert!(relaid.points[0].at.distance_xz(feet) <= 0.3, "from the body's floor: {:?} vs {feet:?}", relaid.points[0].at);
+    }
+
+    #[test]
+    fn relaid_leg_with_exhausted_budget_falls_back_without_unverified_loop() {
+        let (grid, at) = unverified_world();
+        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
+        assert!(route.unverified.len() >= 2, "{:?}", route.unverified);
+        let leg = route.unverified[0];
+        let bad = (leg.a, leg.b);
+        // Simulate exhausted poll walk budget right after verify_ahead failed `leg`.
+        let relaid = route.relaid_leg(leg, &grid, route.points[0].at, &|_, _| PullWalk::Unknown).expect("falls back to grid corridor");
+        assert!(relaid.points.windows(2).all(|w| (w[0].node, w[1].node) != bad), "failing straight leg must be gone");
+        assert_eq!(relaid.unverified.len(), route.unverified.len() - 1, "relaid stretch must not emit a new UnverifiedLeg");
+        assert_legs_hold(&relaid);
+    }
+
+    #[test]
+    fn relaid_leg_from_mid_leg_does_not_reemit_remainder_unverified() {
+        let (grid, at) = unverified_world();
+        let route = pull_straight(&grid, grid.path(at(1.0), at(19.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
+        let leg = route.unverified[0];
+        let (from, to) = (route.points[0].at, route.points[leg.to].at);
+        let feet = from + (to - from) * 0.5;
+        let relaid = route.relaid_leg(leg, &grid, feet, &|_, _| PullWalk::Unknown).expect("falls back from body");
+        assert!(relaid.points[0].at.distance_xz(feet) <= 0.3, "starts near feet: {:?} vs {feet:?}", relaid.points[0].at);
+        let first_node = relaid.points[0].node;
+        assert!(
+            relaid.points.windows(2).all(|w| (w[0].node, w[1].node) != (first_node, leg.b)),
+            "must not re-emit (floors[from], leg.b) as a straight leg"
+        );
+        assert_eq!(relaid.unverified.len(), route.unverified.len() - 1, "no new unverified leg emitted under body");
+        assert_legs_hold(&relaid);
     }
 
     /// A path that goes round a low ceiling (a patch of floors a standing body does not fit under) is pulled straight past it, not
