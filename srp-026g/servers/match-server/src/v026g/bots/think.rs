@@ -1170,6 +1170,106 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         );
         Some((plan, why, eye, None, Some(held.shooter), stretch))
     };
+    // Coordinated Breach execute smoke (`SmokeUse::Breach`): a Breach crosser or pinner carrying
+    // smoke screens the held spot during Gather or Go (max 1 smoke per Breach via `smoke_claimed`).
+    let breach_smoke = || {
+        if sprinting {
+            return None;
+        }
+        let (b, role) = super::breach::role_in(&knowledge.breaches, bot.place)?;
+        if !matches!(b.phase, super::breach::Phase::Gather { .. } | super::breach::Phase::Go { .. }) {
+            return None;
+        }
+        let held = knowledge.threat.held.iter().find(|l| l.id == b.spot)?;
+        let sensed = held.seen?;
+        if view.clock.saturating_sub(sensed) > smoke::FAIR_SENSED_MS
+            || smoke::died_since(&view.deaths, b.shooter, sensed, smoke::FAIR_SENSED_MS)
+        {
+            return None;
+        }
+        let eye = camper_eye(b.at);
+        let crossing = match role {
+            super::breach::BreachRole::Crosser(i) => b.crossers[i].cover,
+            super::breach::BreachRole::Pinner => b.from(),
+        };
+        let chest = crossing + chest_over;
+        if smoke_there(eye, chest) {
+            return None;
+        }
+        let stretch = vec![chest];
+        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::Breach, t.aim_point)
+            .or_else(|| smoke::smoke_on(&reach, eye, chest, SmokeUse::Breach))?;
+        let why = format!(
+            "Breach on spot {} ({:?}) against player {} at ({:.1}, {:.1}, {:.1})",
+            b.spot, role, b.shooter, b.at.x, b.at.y, b.at.z
+        );
+        log::debug!("smoke: bot {} planning SmokeUse::Breach for spot {} ({:?}) at {now} ms", bot.place, b.spot, role);
+        Some((plan, why, eye, None, Some(b.shooter), stretch))
+    };
+    // Coordinated Push escort smoke (`SmokeUse::ObjectiveActor`): scoped strictly to active Push
+    // escorts during `Push::Commit` or `Push::Home` so global smoke rate stays bounded; max one
+    // smoke per push target/exit via `smoke_claimed` and `smoke_there`.
+    let push_escort_smoke = || {
+        if tuning.mods.push.is_none() || sprinting || !view.objective().has_homes() {
+            return None;
+        }
+        let (anchor, label) = match &knowledge.push {
+            super::push::Push::Commit { target, escorts, .. } if escorts.contains(&bot.place) => {
+                (target.at(), "push target")
+            }
+            super::push::Push::Home { carrier, escorts, .. } if escorts.contains(&bot.place) => {
+                let him = view.place(*carrier).filter(|p| p.alive)?;
+                let home = view.container_of(bot.team).map(|c| c.at)?;
+                let left = him.feet.distance_xz(home);
+                let exit = if left > 1.0 {
+                    let f = (left.min(8.0) / left).min(1.0);
+                    Vec3::new(
+                        him.feet.x + (home.x - him.feet.x) * f,
+                        him.feet.y,
+                        him.feet.z + (home.z - him.feet.z) * f,
+                    )
+                } else {
+                    him.feet
+                };
+                (exit, "push carrier exit")
+            }
+            _ => return None,
+        };
+        let grid = &tactics.world.grid;
+        let crossing = grid.locate(anchor, 1.5).map_or(anchor, |n| grid.position(n));
+        let chest = crossing + chest_over;
+        let held = knowledge
+            .threat
+            .held
+            .iter()
+            .filter(|l| {
+                l.seen.is_some_and(|sensed| {
+                    view.clock.saturating_sub(sensed) <= smoke::FAIR_SENSED_MS
+                        && !smoke::died_since(&view.deaths, l.shooter, sensed, smoke::FAIR_SENSED_MS)
+                }) && l.at.distance_xz(crossing) <= l.reach_m
+            })
+            .filter(|l| tactics.sees(camper_eye(l.at), chest))
+            .min_by(|a, b| a.at.distance_xz(crossing).total_cmp(&b.at.distance_xz(crossing)))?;
+        let eye = camper_eye(held.at);
+        if smoke_there(eye, chest) {
+            return None;
+        }
+        if t.spot_rules && knowledge.smoke_claimed(bot.place, crossing, eye, now, 15.0, t.claim_ms) {
+            return None;
+        }
+        let stretch = vec![chest];
+        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::ObjectiveActor, t.aim_point)?;
+        let why = format!(
+            "Push escort screening {label} from player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
+            held.shooter, held.at.x, held.at.y, held.at.z, crossing.x, crossing.y, crossing.z
+        );
+        log::debug!(
+            "smoke: Push escort {} planning SmokeUse::ObjectiveActor on {label} against player {} at {now} ms",
+            bot.place,
+            held.shooter
+        );
+        Some((plan, why, eye, None, Some(held.shooter), stretch))
+    };
     // [own base] The rules in their order, each plan judged against the team's own container and its batteries lying
     // loose ([`smoke::OverOwnBase`]: refused when its cloud would hold one against a shooter within `exposed_m` of it);
     // a refused plan leaves the next rule to try, and none at all leaves the bot to its play (another crossing later, a
@@ -1193,14 +1293,32 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             at.map(|at| (smoke::OwnSpot::Battery(theft.battery), at))
         }))
         .collect();
+    enum SmokeCheck {
+        AntiSniper,
+        Breach,
+        KnownCamper,
+        HeldLane,
+        PushEscort,
+        OurCarrier,
+    }
+    let checks = [
+        (SmokeCheck::AntiSniper, smoke::SmokeRule::AntiSniper),
+        (SmokeCheck::Breach, smoke::SmokeRule::HeldLane),
+        (SmokeCheck::KnownCamper, smoke::SmokeRule::KnownCamper),
+        (SmokeCheck::HeldLane, smoke::SmokeRule::HeldLane),
+        (SmokeCheck::PushEscort, smoke::SmokeRule::OurCarrier),
+        (SmokeCheck::OurCarrier, smoke::SmokeRule::OurCarrier),
+    ];
     let mut chosen = None;
     let mut refused = None;
-    for rule in smoke::SmokeRule::ALL {
-        let found = match rule {
-            smoke::SmokeRule::AntiSniper => sniper.take(),
-            smoke::SmokeRule::KnownCamper => camper(),
-            smoke::SmokeRule::HeldLane => lane(),
-            smoke::SmokeRule::OurCarrier => carrier(),
+    for (check, rule) in checks {
+        let found = match check {
+            SmokeCheck::AntiSniper => sniper.take(),
+            SmokeCheck::Breach => breach_smoke(),
+            SmokeCheck::KnownCamper => camper(),
+            SmokeCheck::HeldLane => lane(),
+            SmokeCheck::PushEscort => push_escort_smoke(),
+            SmokeCheck::OurCarrier => carrier(),
         };
         let Some(found) = found else {
             continue;
@@ -2033,5 +2151,132 @@ mod phase_tests {
             1,
             "open-ground AntiSniper smoke should start instead of self-cancelling"
         );
+    }
+
+    #[test]
+    fn breach_gather_or_go_plans_single_breach_smoke_deduped_across_mates() {
+        use super::super::breach::{Breach, Crosser, Phase};
+        use super::super::threat::{HeldLine, Holder};
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
+        tuning.skill.tactics = None;
+        tuning.smoke.spot_rules = true;
+        let spot_at = Vec3::new(35.0, 0.0, 20.0);
+        let cover_a = Vec3::new(22.0, 0.0, 16.0);
+        let cover_b = Vec3::new(22.0, 0.0, 24.0);
+        let mut c0 = Bot::new(1, 0, 0, None, &tuning);
+        let mut c1 = Bot::new(2, 2, 0, None, &tuning);
+        c0.entered = Some(0);
+        c1.entered = Some(0);
+        c0.reflex.set_smoke_key(Some(key::QUICK[3]));
+        c1.reflex.set_smoke_key(Some(key::QUICK[3]));
+        let mut p0 = us();
+        p0.place = 0;
+        p0.feet = Vec3::new(15.0, 0.0, 16.0);
+        let mut p1 = us();
+        p1.place = 2;
+        p1.feet = Vec3::new(15.0, 0.0, 24.0);
+        let mut shooter = enemy(1, 0);
+        shooter.feet = spot_at;
+        let view = view_at(4_000, vec![p0.clone(), p1.clone(), shooter]);
+        let mut knowledge = know::TeamKnowledge::default();
+        let line = HeldLine::at_battery(&know::BatteryHold::new(1, spot_at, 3_500, 0, spot_at));
+        let spot_id = line.id;
+        knowledge.threat = Arc::new(super::super::threat::Picture {
+            held: vec![line],
+            ..Default::default()
+        });
+        knowledge.breaches = Arc::new(vec![Breach {
+            spot: spot_id,
+            shooter: 1,
+            at: spot_at,
+            objective: false,
+            since: 1_000,
+            pinner: None,
+            crossers: [
+                Crosser { holder: Holder { place: 0, since: 1_000 }, gather: p0.feet, cover: cover_a },
+                Crosser { holder: Holder { place: 2, since: 1_000 }, gather: p1.feet, cover: cover_b },
+            ],
+            points_at_open: None,
+            phase: Phase::Go { at: 4_000 },
+        }]);
+        let mut notes = Vec::new();
+        let due0 = Due { now: 4_000, view: &view, me: &p0, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due0, &mut c0, &mut knowledge, &mut notes);
+        assert!(
+            notes.iter().any(|n| n.text.contains("for Breach:")),
+            "first Breach crosser plans SmokeUse::Breach: {notes:?}"
+        );
+        // Second Breach crosser on the same spot is deduped by `smoke_claimed` (max 1 smoke per Breach).
+        let before = notes.len();
+        let due1 = Due { now: 4_000, view: &view, me: &p1, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due1, &mut c1, &mut knowledge, &mut notes);
+        assert_eq!(notes.len(), before, "second Breach crosser must be deduped: {notes:?}");
+    }
+
+    #[test]
+    fn push_escort_plans_single_objective_smoke_on_commit_only_for_escorts() {
+        use super::super::push::{Push, Target};
+        use super::super::threat::HeldLine;
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
+        tuning.skill.tactics = None;
+        tuning.smoke.spot_rules = true;
+        tuning.smoke.objective = None; // Global smoke.objective stays OFF!
+        tuning.mods.push = Some(super::super::tuning::PushRule::default());
+        // Use z = 32 (past the field's x = 40, z in 0..25 wall) so the held shooter sees the target.
+        let target_at = Vec3::new(35.0, 0.0, 32.0);
+        let shooter_at = Vec3::new(45.0, 0.0, 32.0);
+        let mut taker = Bot::new(1, 0, 0, None, &tuning);
+        let mut escort_a = Bot::new(2, 2, 0, None, &tuning);
+        let mut escort_b = Bot::new(3, 4, 0, None, &tuning);
+        for b in [&mut taker, &mut escort_a, &mut escort_b] {
+            b.entered = Some(0);
+            b.reflex.set_smoke_key(Some(key::QUICK[3]));
+        }
+        let mut pt = us();
+        pt.place = 0;
+        pt.feet = Vec3::new(20.0, 0.0, 32.0);
+        let mut pa = us();
+        pa.place = 2;
+        pa.feet = Vec3::new(22.0, 0.0, 30.0);
+        let mut pb = us();
+        pb.place = 4;
+        pb.feet = Vec3::new(22.0, 0.0, 34.0);
+        let mut shooter = enemy(1, 0);
+        shooter.feet = shooter_at;
+        let mut view = view_at(5_000, vec![pt.clone(), pa.clone(), pb.clone(), shooter]);
+        view.mode = super::super::view::Mode::Batteries;
+        let mut knowledge = know::TeamKnowledge::default();
+        let mut line = HeldLine::at_battery(&know::BatteryHold::new(1, shooter_at, 4_500, 0, target_at));
+        line.reach_m = 40.0;
+        knowledge.threat = Arc::new(super::super::threat::Picture {
+            held: vec![line],
+            ..Default::default()
+        });
+        knowledge.push = Push::Commit {
+            target: Target::Battery { index: 0, at: target_at },
+            taker: 0,
+            escorts: vec![2, 4],
+            short_since: None,
+            second: None,
+        };
+        let mut notes = Vec::new();
+        // Taker (not an escort) does NOT trigger Push escort smoke.
+        let due_t = Due { now: 5_000, view: &view, me: &pt, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due_t, &mut taker, &mut knowledge, &mut notes);
+        assert!(notes.is_empty(), "taker is not a Push escort: {notes:?}");
+        // First Push escort plans SmokeUse::ObjectiveActor covering the held threat lane onto push target.
+        let due_a = Due { now: 5_000, view: &view, me: &pa, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due_a, &mut escort_a, &mut knowledge, &mut notes);
+        assert!(
+            notes.iter().any(|n| n.text.contains("for ObjectiveActor:") && n.text.contains("Push escort")),
+            "first Push escort plans ObjectiveActor smoke: {notes:?}"
+        );
+        // Second Push escort is deduped (max 1 smoke per Push commit).
+        let before = notes.len();
+        let due_b = Due { now: 5_000, view: &view, me: &pb, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due_b, &mut escort_b, &mut knowledge, &mut notes);
+        assert_eq!(notes.len(), before, "second Push escort must be deduped: {notes:?}");
     }
 }

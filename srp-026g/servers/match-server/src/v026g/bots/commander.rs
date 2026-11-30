@@ -628,15 +628,12 @@ fn threat_tick(
                     threat.breach_counts.battery_refused += 1;
                 }
             }
-            // [A391] At the go, the first crosser with a frag (or frags not known) throws first at the spot.
+            // [A391] At ANY Breach Gather -> Go transition, the first alive non-carrying crosser
+            // with a frag (preferring confirmed kit frags > 0, else kit unread) throws first.
             for (spot, holders) in went {
-                let thrower = bots.iter_mut().flatten().find(|b| {
-                    holders[..breach::CROSSERS].contains(&Some(b.place)) && b.reflex.frags_left().is_none_or(|frags| frags > 0)
-                });
-                if let Some(bot) = thrower {
-                    bot.reflex.throw_first(now + rules.go_ms);
+                if let Some(place) = assign_breach_throw_first(bots, view, holders, now.saturating_add(rules.go_ms)) {
                     threat.breach_counts.throws_asked += 1;
-                    log::debug!("team {team} at {now} ms: Breach on spot {spot} went: player {} throws first", bot.place);
+                    log::debug!("team {team} at {now} ms: Breach on spot {spot} went: player {place} throws first");
                 }
             }
             // [measure] The frags the Breaches' bots let go at the held spot while in a job.
@@ -1531,6 +1528,8 @@ impl Bots {
             let picture = super::push::Picture {
                 now,
                 behind: view.objective().has_homes() && home.is_some() && rule.behind(state.signals.score_gap),
+                time_left_s: state.signals.time_left_s,
+                enemies_dead_share: state.signals.enemies_dead,
                 enemy_carrier,
                 bots: &bots,
                 home: home.unwrap_or(Vec3::new(0.0, 0.0, 0.0)),
@@ -1545,7 +1544,16 @@ impl Bots {
             for event in events {
                 notes.push(Note { place: usize::MAX, time: now, text: format!("team {team}: {}", event.line(&before, &next, &picture)) });
             }
+            let committed_now = match (&before, &next) {
+                (super::push::Push::Gather { .. }, super::push::Push::Commit { target, escorts, .. }) => {
+                    Some((*target, escorts.clone()))
+                }
+                _ => None,
+            };
             state.knowledge.push = next;
+            if let Some((target, escorts)) = committed_now {
+                trigger_push_commit_frag(&mut self.bots, view, team, target, &escorts, &tuning.aim.combat, now);
+            }
         }
         // Coordinated TDM strike (`tdm.strike`): breaks passive TDM holds when trailing with respawns left.
         if let Some(rule) = tuning.tdm.strike {
@@ -2499,6 +2507,99 @@ fn apply_tdm_strike_preemption(
     true
 }
 
+/// Max age of a team-sensed enemy track (`Track::own`) for a Push::Commit frag execute, ms.
+const PUSH_FRAG_SENSED_MS: u32 = 10_000;
+/// Defender distance from `push.target().at()` to trigger a Push::Commit frag execute, m.
+const PUSH_FRAG_TARGET_M: f32 = 15.0;
+/// Duration of the `throw_first` window granted to one Push escort on `Gather -> Commit`, ms.
+const PUSH_FRAG_WINDOW_MS: u32 = 6_000;
+
+/// Assigns `throw_first(until)` to the first eligible Breach crosser on `Gather -> Go`: alive,
+/// not carrying, and carrying a frag (preferring confirmed `frags_left() > 0` before unread kits).
+fn assign_breach_throw_first(
+    bots: &mut [Option<Bot>],
+    view: &MatchView,
+    holders: [Option<Place>; 3],
+    until: u32,
+) -> Option<Place> {
+    let crossers = &holders[..breach::CROSSERS];
+    let pick = bots
+        .iter()
+        .flatten()
+        .filter(|b| crossers.contains(&Some(b.place)))
+        .filter(|b| view.place(b.place).is_some_and(|p| p.alive && p.carrying.is_none()))
+        .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
+        .min_by_key(|b| (u8::from(b.reflex.frags_left().is_none()), b.place))
+        .map(|b| b.place)?;
+    let bot = bots.iter_mut().flatten().find(|b| b.place == pick)?;
+    bot.reflex.throw_first(until);
+    Some(pick)
+}
+
+/// On `Push::Gather -> Push::Commit`, triggers `throw_first` for ONE Push escort carrying a frag
+/// when a team-sensed enemy (`Track::own` within [`PUSH_FRAG_SENSED_MS`]) is within
+/// [`PUSH_FRAG_TARGET_M`] of `target.at()` and within `combat.grenade_m` of that escort.
+/// All existing `reflex.rs` blast/TK/recheck/claim guards still govern the actual throw.
+fn trigger_push_commit_frag(
+    bots: &mut [Option<Bot>],
+    view: &MatchView,
+    team: u8,
+    target: super::push::Target,
+    escorts: &[Place],
+    combat: &super::reflex::CombatTuning,
+    now: u32,
+) -> Option<Place> {
+    let target_at = target.at();
+    let mut defenders: Vec<(Place, Vec3, u32)> = Vec::new();
+    for bot in bots.iter().flatten().filter(|b| b.team == team) {
+        for t in bot.memory.tracks() {
+            let Some((at, sensed)) = t.own else {
+                continue;
+            };
+            if now.saturating_sub(sensed) > PUSH_FRAG_SENSED_MS {
+                continue;
+            }
+            match defenders.iter_mut().find(|d| d.0 == t.who) {
+                Some(d) if d.2 < sensed => *d = (t.who, at, sensed),
+                Some(_) => {}
+                None => defenders.push((t.who, at, sensed)),
+            }
+        }
+    }
+    let near_target: Vec<Vec3> = defenders
+        .into_iter()
+        .filter(|&(_, at, _)| at.distance_xz(target_at) <= PUSH_FRAG_TARGET_M)
+        .map(|(_, at, _)| at)
+        .collect();
+    if near_target.is_empty() {
+        return None;
+    }
+    let pick = bots
+        .iter()
+        .flatten()
+        .filter(|b| b.team == team && escorts.contains(&b.place))
+        .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
+        .filter_map(|b| {
+            let p = view.place(b.place).filter(|p| p.alive && p.carrying.is_none())?;
+            let in_range = near_target
+                .iter()
+                .any(|&at| (combat.grenade_m.0..=combat.grenade_m.1).contains(&at.distance_xz(p.feet)));
+            in_range.then(|| {
+                let unknown_kit = u8::from(b.reflex.frags_left().is_none());
+                (unknown_kit, p.feet.distance_xz(target_at), b.place)
+            })
+        })
+        .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)))
+        .map(|(_, _, place)| place)?;
+    let bot = bots.iter_mut().flatten().find(|b| b.place == pick)?;
+    bot.reflex.throw_first(now.saturating_add(PUSH_FRAG_WINDOW_MS));
+    log::debug!(
+        "team {team} at {now} ms: Push::Commit on {:?}: escort {pick} throws first at team-sensed defender near target",
+        target
+    );
+    Some(pick)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2566,5 +2667,121 @@ mod tests {
             ];
             assert!(!apply_push_preemption(role, &mut c, Some(&cur), &mut cm, false));
         }
+    }
+
+    fn place_view(place: Place, team: u8, feet: Vec3) -> super::super::view::PlaceView {
+        super::super::view::PlaceView {
+            place,
+            team,
+            bot: true,
+            present: true,
+            alive: true,
+            feet,
+            yaw: 0.0,
+            pitch: 0.0,
+            velocity: [0.0, 0.0],
+            keys: 0,
+            health: 1.0,
+            spawned: 0,
+            kills: 0,
+            deaths: 0,
+            streak: 0,
+            carrying: None,
+            seen_at: 0,
+            late_ms: 0,
+            known_at: 0,
+        }
+    }
+
+    fn match_view(clock: u32, places: Vec<super::super::view::PlaceView>) -> MatchView {
+        MatchView {
+            clock,
+            world_time: clock,
+            mode: super::super::view::Mode::Batteries,
+            time_left_s: 300.0,
+            total_s: 600.0,
+            points: [0, 1],
+            places,
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: Default::default(),
+        }
+    }
+
+    #[test]
+    fn any_breach_gather_to_go_assigns_throw_first_to_first_frag_crosser() {
+        let tuning = Tuning::default();
+        let mut b0 = Bot::new(1, 0, 0, None, &tuning);
+        let mut b1 = Bot::new(2, 1, 0, None, &tuning);
+        let mut b2 = Bot::new(3, 2, 0, None, &tuning);
+        // Crosser 0 has no frags left; crosser 1 carries 1 frag; pinner 2 carries 2 frags.
+        b0.reflex.set_frags_left(Some(0));
+        b1.reflex.set_frags_left(Some(1));
+        b2.reflex.set_frags_left(Some(2));
+        let mut bots = vec![Some(b0), Some(b1), Some(b2)];
+        let view = match_view(
+            5_000,
+            vec![
+                place_view(0, 0, Vec3::new(10.0, 0.0, 0.0)),
+                place_view(1, 0, Vec3::new(12.0, 0.0, 0.0)),
+                place_view(2, 0, Vec3::new(14.0, 0.0, 0.0)),
+            ],
+        );
+        // Pinner (slot 2) is excluded; crosser 0 is empty -> crosser 1 gets throw_first.
+        let picked = assign_breach_throw_first(&mut bots, &view, [Some(0), Some(1), Some(2)], 9_000);
+        assert_eq!(picked, Some(1));
+        // If both crossers are out of frags, nobody gets throw_first.
+        bots[1].as_mut().unwrap().reflex.set_frags_left(Some(0));
+        assert_eq!(assign_breach_throw_first(&mut bots, &view, [Some(0), Some(1), Some(2)], 9_000), None);
+    }
+
+    #[test]
+    fn push_commit_triggers_throw_first_for_single_escort_with_fresh_defender() {
+        use crate::v026g::bots::know::{Percept, Source};
+        let tuning = Tuning::default();
+        let target_at = Vec3::new(60.0, 0.0, 30.0);
+        let target = Target::Battery { index: 0, at: target_at };
+        let mut taker = Bot::new(1, 0, 0, None, &tuning);
+        let mut escort_a = Bot::new(2, 1, 0, None, &tuning);
+        let mut escort_b = Bot::new(3, 2, 0, None, &tuning);
+        taker.reflex.set_frags_left(Some(1));
+        escort_a.reflex.set_frags_left(Some(0)); // out of frags
+        escort_b.reflex.set_frags_left(Some(1)); // carries frag
+        // Taker sensed a defender 6 m from target 3 s ago (`Track::own` within 10 s & 15 m).
+        taker.memory.update(
+            &[Percept {
+                who: 5,
+                at: target_at + Vec3::new(6.0, 0.0, 0.0),
+                time: 7_000,
+                source: Source::Heard,
+                error_m: 1.0,
+                busy: false,
+            }],
+            7_000,
+            |_| 0,
+            3_000,
+            20_000,
+        );
+        let mut bots = vec![Some(taker), Some(escort_a), Some(escort_b)];
+        let view = match_view(
+            10_000,
+            vec![
+                place_view(0, 0, target_at - Vec3::new(14.0, 0.0, 0.0)),
+                place_view(1, 0, target_at - Vec3::new(12.0, 0.0, 0.0)),
+                place_view(2, 0, target_at - Vec3::new(15.0, 0.0, 0.0)),
+            ],
+        );
+        // Only ONE escort with a frag within grenade_m triggers throw_first (escort 1 is empty -> escort 2 picked).
+        let picked = trigger_push_commit_frag(&mut bots, &view, 0, target, &[1, 2], &tuning.aim.combat, 10_000);
+        assert_eq!(picked, Some(2));
+        // Stale track (> 10 s old) does not trigger.
+        let stale = trigger_push_commit_frag(&mut bots, &view, 0, target, &[1, 2], &tuning.aim.combat, 20_000);
+        assert_eq!(stale, None);
     }
 }

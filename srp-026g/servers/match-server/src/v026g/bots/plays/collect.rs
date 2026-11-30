@@ -1084,6 +1084,67 @@ struct Weighed {
 /// bot over 25 m off it and 70 within 10 m.
 pub const COLLECT_ENEMY_MARGIN: f32 = 1.0;
 
+fn is_push_taker(cx: &Ctx, target: TargetRef) -> bool {
+    cx.tuning.mods.push.is_some()
+        && matches!(
+            cx.team.push.role(cx.me.place),
+            Some(crate::v026g::bots::push::Role::Taker(t)) if t.play() == (PlayKind::Collect, target)
+        )
+}
+
+fn push_has_live_mate(cx: &Ctx) -> bool {
+    cx.team
+        .push
+        .members()
+        .into_iter()
+        .any(|m| m != cx.me.place && cx.view.place(m).is_some_and(|p| p.alive))
+}
+
+fn push_gathering(cx: &Ctx, target: TargetRef) -> bool {
+    cx.tuning.mods.push.is_some()
+        && matches!(
+            &cx.team.push,
+            crate::v026g::bots::push::Push::Gather { target: pt, taker, .. }
+                if *taker == cx.me.place && pt.play() == (PlayKind::Collect, target)
+        )
+}
+
+fn push_stage_m(cx: &Ctx) -> f32 {
+    cx.tuning
+        .mods
+        .raid_regroup
+        .map(|r| r.stage_m)
+        .or_else(|| cx.tuning.mods.raid_approach.map(|a| a.stage_m))
+        .unwrap_or_else(|| cx.num(PlayKind::Collect, "exposed_m"))
+}
+
+/// Nearest reachable cover spot out of a known defender's sight for a battery Push taker staging
+/// during `Push::Gather`, or `None` if already out of sight or no cover exists on the ring.
+fn push_gather_cover(cx: &Ctx, at: Vec3, rng: &mut Rng) -> Option<Vec3> {
+    let spot = cx
+        .memory
+        .tracks()
+        .iter()
+        .filter_map(|t| t.own.filter(|&(_, time)| cx.spot_lives(t.who, time)).map(|(spot, _)| spot))
+        .filter(|&spot| spot.distance_xz(at) <= ENEMIES_NEAR_M)
+        .find(|&spot| cx.tactics.sees(Ctx::standing_eye(spot), cx.me.eye()))?;
+    let me = cx.me.feet;
+    let now_m = me.distance_xz(spot);
+    let from = now_m.max(cx.num(PlayKind::Collect, "hold_near_m"));
+    let to = push_stage_m(cx).max(from + 6.0);
+    let query = crate::v026g::bots::tactics::SpotQuery {
+        unseen_by: Some(spot),
+        side: cx.bot.side,
+        ..crate::v026g::bots::tactics::SpotQuery::ring(spot, from, to)
+    };
+    cx.tactics
+        .spots(&query, cx.now, query.samples, rng)
+        .into_iter()
+        .map(|s| s.at)
+        .filter(|&cover| cover.distance_xz(spot) >= now_m && cx.can_go(cover))
+        .min_by(|a, b| me.distance_xz(*a).total_cmp(&me.distance_xz(*b)))
+}
+
 /// Bot's Collect candidate for lying battery `battery` (`None`: scored out
 /// or set aside), with [`COLLECT_ENEMY_MARGIN`] for the one it is on while
 /// it has no enemy in sight.
@@ -1103,15 +1164,17 @@ fn battery_candidate(cx: &Ctx, battery: usize) -> Option<Candidate> {
         }
         _ => Weighed { sum: counted, held: false },
     };
-    // [fix-team push `mods.push`] A push's members on this battery count its guard net of their own (`Ctx::push_mates`, P3:
-    // two men 10-17 m off weighed it out with the attackers by it counted for nothing): the count and the weighed sum less the
-    // members within `group_m`, never below 0; a man by it holds it no more against the group.
-    let (counted, near) = match cx.push_mates(target).filter(|&m| m > 0) {
-        Some(mates) => {
-            let m = mates as f32;
-            ((counted - m).max(0.0), Weighed { sum: (near.sum - m).max(0.0), held: false })
-        }
-        None => (counted, near),
+    // [fix-team push `mods.push`] While a battery push has live mates, its taker is not zeroed by
+    // `Weighed::held` or defenders while escorts converge from beyond `group_m` (symmetric with
+    // `plays/raid.rs`); other push members count the guard net of live mates within `group_m`.
+    let push_grouped = is_push_taker(cx, target) && push_has_live_mate(cx);
+    let (counted, near) = if push_grouped {
+        (0.0, Weighed { sum: 0.0, held: false })
+    } else if let Some(mates) = cx.push_mates(target).filter(|&m| m > 0) {
+        let m = mates as f32;
+        ((counted - m).max(0.0), Weighed { sum: (near.sum - m).max(0.0), held: false })
+    } else {
+        (counted, near)
     };
     // A crossing's damage weighs against it (`Crossing::cost`): a dry
     // battery as good wins.
@@ -1119,7 +1182,7 @@ fn battery_candidate(cx: &Ctx, battery: usize) -> Option<Candidate> {
         .battery_lying(battery)
         .and_then(|at| cx.crossing(at))
         .map_or(1.0, |c| (1.0 - cx.budget().reserve.share(c.cost())).max(0.0));
-    battery_candidate_given(cx, target, slot, on_it, counted, near).map(|mut candidate| {
+    battery_candidate_given(cx, target, slot, on_it, push_grouped, counted, near).map(|mut candidate| {
         if dry < 1.0 {
             candidate.score = Score::new(candidate.score.get() * dry);
         }
@@ -1133,6 +1196,7 @@ fn battery_candidate_given(
     target: TargetRef,
     slot: Option<u32>,
     on_it: bool,
+    push_grouped: bool,
     counted: f32,
     near: Weighed,
 ) -> Option<Candidate> {
@@ -1151,7 +1215,10 @@ fn battery_candidate_given(
         n += 1;
     }
     let calm_on_it = on_it && cx.memory.all_seen(cx.now, cx.view.clock).is_empty();
-    if cx.tuning.take.known_threats {
+    if push_grouped {
+        given[n] = (Input::EnemiesNearTarget, 0.0);
+        n += 1;
+    } else if cx.tuning.take.known_threats {
         // [take.known_threats] The enemies weighed by their distance (`enemies_weighed`), with the margin on that sum: the
         // bot on the battery's Collect, no enemy in sight, keeps it till the sum reaches `ENEMIES_OUT` + the margin, and
         // the battery comes back for any bot only below `ENEMIES_OUT` (two thresholds). The margin went by the plain count
@@ -2275,6 +2342,11 @@ fn tally(cx: &Ctx, ev: crate::v026g::bots::hazards::damage_zone_fixes::Ev, n: u6
 pub enum State {
     /// Going to look at a spawner's spot.
     Search,
+    /// Active Push taker staged at the gather/approach ring while `Push::Gather` waits for escorts.
+    PushGather {
+        /// Optional unseen cover spot to step to while staging; `None` stages in place.
+        stand: Option<Vec3>,
+    },
     Fetch,
     Take {
         /// Uses pressed at this stand.
@@ -2382,9 +2454,39 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     }
     let home = cx.view.container_of(cx.me.team).map(|c| c.at);
     match state {
-        State::Search | State::Fetch | State::Take { .. } if cx.me.carrying.is_some() => {
+        State::Search | State::PushGather { .. } | State::Fetch | State::Take { .. } if cx.me.carrying.is_some() => {
             *state = State::Bring { via: None };
             step(state, target, cx, _rng)
+        }
+        State::PushGather { stand } => {
+            let Some(at) = cx.point_of(target) else {
+                return Step::Failed("the battery is gone");
+            };
+            if !matches!(target, TargetRef::Battery(b) if cx.battery_lying(b).is_some()) {
+                return Step::Failed("someone took it");
+            }
+            if !push_gathering(cx, target) {
+                log::debug!(
+                    "collect: bot {} advances from push gather toward {:?} at {} ms",
+                    cx.me.place,
+                    target,
+                    cx.now
+                );
+                *state = State::Fetch;
+                return step(state, target, cx, _rng);
+            }
+            if let Some(cover) = *stand {
+                if cx.me.feet.distance_xz(cover) <= num("reach_m") {
+                    *stand = None;
+                } else {
+                    return Step::Continue(
+                        Intent::to(cover, cx.pace_toward(cover))
+                            .within(num("reach_m") * 0.6)
+                            .looking(Look::At(at)),
+                    );
+                }
+            }
+            Step::Continue(Intent::stay().crouched().looking(Look::At(at)))
         }
         State::Search => {
             let Some(at) = cx.point_of(target) else {
@@ -2448,6 +2550,21 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             };
             if !matches!(target, TargetRef::Battery(b) if cx.battery_lying(b).is_some()) {
                 return Step::Failed("someone took it");
+            }
+            // Active Push taker stages at the gather ring while `Push::Gather` waits for escorts.
+            let stage_m = push_stage_m(cx);
+            if push_gathering(cx, target) && cx.me.feet.distance_xz(at) <= stage_m {
+                let cover = push_gather_cover(cx, at, _rng);
+                log::debug!(
+                    "collect: bot {} stages {:.1} m from {:?} for push gather (cover={:?}) at {} ms",
+                    cx.me.place,
+                    cx.me.feet.distance_xz(at),
+                    target,
+                    cover,
+                    cx.now
+                );
+                *state = State::PushGather { stand: cover };
+                return step(state, target, cx, _rng);
             }
             // A hazard switched on round it (the cloud's energy rose).
             let Some(stand) = cx.tactics.stand_to_take(at) else {
@@ -7207,5 +7324,70 @@ mod tests {
         s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
         s.enemy(1, 1, TAKE_AT + Vec3::new(2.0, 0.0, 0.0), Some(Source::Heard));
         assert_eq!(score(&s), 0.0, "one man 2 m off: held");
+    }
+
+    #[test]
+    fn push_battery_taker_survives_held_while_escorts_converge_and_stages_until_commit() {
+        use crate::v026g::bots::know::Source;
+        use crate::v026g::bots::push::{Push, Target};
+        let mut s = Scenario::field(Mode::Batteries);
+        s.tuning.take.known_threats = true;
+        s.tuning.mods.push = Some(crate::v026g::bots::tuning::PushRule::default());
+        s.battery(BatteryState::Free(TAKE_AT));
+        // Taker 0 sits 20 m from the battery (inside stage_m), defender stands 1.5 m from it (`Weighed::held`).
+        s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
+        // Live escorts converging from > 25 m (`group_m`) away.
+        s.bot(2, 0, TAKE_AT + Vec3::new(0.0, 0.0, 55.0));
+        s.bot(4, 0, TAKE_AT + Vec3::new(5.0, 0.0, 60.0));
+        s.enemy(1, 1, TAKE_AT + Vec3::new(1.5, 0.0, 0.0), Some(Source::Heard));
+        assert!(
+            battery_candidate(&s.cx(0), 0).is_none(),
+            "without active Push, defender within hold_near_m zeroes Collect via Weighed::held"
+        );
+        let push_target = Target::Battery { index: 0, at: TAKE_AT };
+        s.team.push = Push::Gather { target: push_target, taker: 0, escorts: vec![2, 4], since: 0 };
+        assert!(
+            battery_candidate(&s.cx(0), 0).is_some(),
+            "Battery Push taker with live escorts >25 m away must survive Weighed::held during Gather"
+        );
+        // Step inside stage_m during Push::Gather: taker stages in PushGather (either stepping to
+        // unseen cover or holding crouched in place) instead of solo-rushing the battery.
+        let mut rng = Rng::new(1);
+        let mut state = start(TargetRef::Battery(0), &s.cx(0), &mut rng);
+        let Step::Continue(staged) = step(&mut state, TargetRef::Battery(0), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        match state {
+            State::PushGather { stand: Some(cover) } => {
+                assert!(
+                    matches!(staged.go, Go::To { at, .. } if at == cover),
+                    "steps to unseen staging cover during Push::Gather: {staged:?}"
+                );
+                assert!(
+                    cover.distance_xz(TAKE_AT) >= 20.0,
+                    "staging cover must not walk closer to held battery: {cover:?}"
+                );
+                // Once at staging cover during Push::Gather, holds crouched looking at the battery.
+                s.view.places[0].feet = cover;
+                let Step::Continue(holding) = step(&mut state, TargetRef::Battery(0), &s.cx(0), &mut rng) else {
+                    panic!("{state:?}");
+                };
+                assert_eq!(state, State::PushGather { stand: None });
+                assert_eq!(holding.go, Go::Stay, "holds at cover during Push::Gather: {holding:?}");
+                assert!(holding.crouch, "crouched while holding in PushGather");
+            }
+            State::PushGather { stand: None } => {
+                assert_eq!(staged.go, Go::Stay, "staged in place during Push::Gather: {staged:?}");
+                assert!(staged.crouch, "crouched while staging in PushGather");
+            }
+            other => panic!("expected PushGather, got {other:?}"),
+        }
+        // Once Push::Commit fires, taker advances immediately into Fetch toward the battery.
+        s.team.push = Push::Commit { target: push_target, taker: 0, escorts: vec![2, 4], short_since: None, second: None };
+        let Step::Continue(advance) = step(&mut state, TargetRef::Battery(0), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(state, State::Fetch);
+        assert!(matches!(advance.go, Go::To { .. }), "advances immediately on Push::Commit: {advance:?}");
     }
 }
