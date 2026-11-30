@@ -868,8 +868,23 @@ impl Bots {
         };
         let tuning = self.tuning_of(team);
         let now = view.clock;
+        let same_cadence = self.tuning_of(0).think.commander_ms == tuning.think.commander_ms;
+        let team0_next = self.teams[0].next_commander;
         let state = &mut self.teams[usize::from(team)];
-        state.next_commander = now + tuning.think.commander_ms;
+        // Both teams run their opening commander tick immediately; when both teams share the
+        // same cadence and would otherwise land on the same next tick (at start or after a
+        // simultaneous wake-up), stagger team 1 by half a period so commander passes do not
+        // stack on the same poll.
+        let next = now + tuning.think.commander_ms;
+        let stagger = if team == 1 && same_cadence && team0_next == next {
+            tuning.think.commander_ms / 2
+        } else {
+            0
+        };
+        state.next_commander = next.saturating_sub(stagger);
+        if stagger > 0 {
+            log::debug!("commander: team 1 staggered next tick by -{stagger} ms to {} ms", state.next_commander);
+        }
         state.knowledge.forget_old(now);
         state.knowledge.settle_looks(team, view);
         state.refresh_traps(&tactics.world.grid, tuning.traps.ring_m, tuning.traps.keep_off);
