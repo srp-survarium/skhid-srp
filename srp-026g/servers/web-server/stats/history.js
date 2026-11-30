@@ -20,7 +20,7 @@
   // An empty cell's text, so it has a line's height.
   const BLANK = '\u00a0';
   const BOARDS = {
-    players: ['rating', 'matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'accuracy'],
+    players: ['rating', 'matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'wall_kill_rate', 'accuracy'],
     clans: ['matches', 'wins', 'kills'],
     best: ['day', 'hour'],
     latest: [],
@@ -32,7 +32,7 @@
   const BY_PERIOD = ['maps', 'modes'];
   // What a list by a key leaves out, said beside the boards.
   const KEY_NOTE = {accuracy: 'accuracyNote', score_avg: 'averageNote', win_rate: 'averageNote', kd: 'averageNote',
-    headshot_rate: 'averageNote'};
+    headshot_rate: 'averageNote', wall_kill_rate: 'averageNote'};
   const numbers = new Intl.NumberFormat(written, {maximumFractionDigits: 2});
   const pair = new Intl.NumberFormat(written, {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const percent = new Intl.NumberFormat(written, {style: 'percent', maximumFractionDigits: 1});
@@ -60,8 +60,8 @@
   const rate = value => value === null || value === undefined ? '—' : percent.format(value);
   // Hits by shots of totals, a match line or a kit; none without a shot.
   const aim = counts => counts.shots ? whole.format(counts.accuracy) : '—';
-  // How many of its kills were headshots; none without a kill.
-  const headshotRate = counts => counts.kills ? whole.format(counts.headshots / counts.kills) : '—';
+  const killShare = (part, kills) => kills ? whole.format(part / kills) : '—';
+  const headshotRate = counts => killShare(counts.headshots, counts.kills);
   // A map's, a mode's or an item's name: null for one the game data no longer has.
   const name = value => value ?? '—';
   const when = seconds => dates.format(new Date(seconds * 1000));
@@ -260,14 +260,16 @@
   // deaths with it in the hands. WEAPONS empty rows while loading, and
   // without an `id` yet; a list sorted anew stays until the new one is here.
   const WEAPONS = 5;
-  const WEAPON_KEYS = ['kills', 'kd', 'kills_per_minute', 'headshot_rate', 'accuracy', 'kill_distance', 'wall_kills', 'ricochet_kills', 'held'];
+  const WEAPON_KEYS = ['kills', 'kd', 'kills_per_minute', 'headshot_rate', 'accuracy', 'kill_distance', 'wall_kills', 'wall_kill_rate', 'ricochet_kills', 'held'];
   function weaponList(id) {
     const columns = [[TEXT.weapon, item => itemCell(item, wikiWeapon(item)), 'l', '', () => itemCell(null)],
       [TEXT.kills, item => n(item.kills), '', 'kills'], [TEXT.kd, item => kd(item.kd), '', 'kd'],
       [TEXT.killsPerMinute, item => kd(item.kills_per_minute), '', 'kills_per_minute'], [TEXT.headshotRate, headshotRate, '', 'headshot_rate'],
       [TEXT.accuracy, aim, '', 'accuracy'],
       [TEXT.avgDistance, item => item.kill_distance_m === null ? '—' : metres.format(item.kill_distance_m), '', 'kill_distance'],
-      [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'], [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
+      [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'],
+      [TEXT.wallKillRate, item => killShare(item.wall_kills, item.kills), '', 'wall_kill_rate'],
+      [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
       [TEXT.hours, item => hours.format(item.held_s / 3600), '', 'held']];
     const box = el('div', {className: 'stats-weapons'});
     const order = sorting(WEAPON_KEYS, load);
@@ -850,7 +852,9 @@
       [TEXT.matches, row => n(row.totals.matches), '', 'matches'], [TEXT.wins, row => n(row.totals.wins), '', 'wins'],
       [TEXT.winRate, row => rate(row.totals.win_rate), '', 'win_rate'], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
       [TEXT.kd, row => kd(row.totals.kd), '', 'kd'], [TEXT.scoreAvg, row => n(row.totals.score_avg), '', 'score_avg'],
-      [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate'], [TEXT.accuracy, row => aim(row.totals), '', 'accuracy']];
+      [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate'],
+      [TEXT.wallKillRate, row => row.wall_kill_rate === null ? '—' : whole.format(row.wall_kill_rate), '', 'wall_kill_rate'],
+      [TEXT.accuracy, row => aim(row.totals), '', 'accuracy']];
     const clanColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.clan, row => link({clan: row.tag}, `[${row.tag}] ${row.name}`), 'l'],
       [TEXT.level, row => n(row.level)], [TEXT.members, row => n(row.members)],
       [TEXT.matches, row => n(row.totals.matches), '', 'matches'], [TEXT.wins, row => n(row.totals.wins), '', 'wins'],

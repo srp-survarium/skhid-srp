@@ -750,6 +750,7 @@ pub enum WeaponRanking {
     Accuracy,
     KillDistance,
     WallKills,
+    WallKillRate,
     RicochetKills,
     Held,
 }
@@ -766,6 +767,7 @@ impl WeaponRanking {
             Self::Accuracy => "CAST(hits AS REAL) / nullif(shots, 0)",
             Self::KillDistance => "CAST(kill_distance_dm AS REAL) / nullif(kills, 0)",
             Self::WallKills => "wall_kills",
+            Self::WallKillRate => "CAST(wall_kills AS REAL) / nullif(kills, 0)",
             Self::RicochetKills => "ricochet_kills",
             Self::Held => "held_ms",
         }
@@ -1022,6 +1024,8 @@ pub enum PlayerRanking {
     WinRate,
     Kd,
     HeadshotRate,
+    /// Through-wall kills among kills with recorded weapon stats.
+    WallKillRate,
 }
 
 /// A registered clan, as a player's tag links it.
@@ -1097,16 +1101,18 @@ pub struct Favourites {
 }
 
 /// One line of the players' top list.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TopPlayer {
     pub player: Named,
+    /// None if the player has no kills with recorded weapon stats.
+    pub wall_kill_rate: Option<f64>,
     pub level: u8,
     pub rating: u16,
     pub totals: Totals,
 }
 
 /// A page of the players' top list.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TopPage {
     pub players: Vec<TopPlayer>,
     /// Whether the list goes on after them.
@@ -2201,6 +2207,7 @@ impl MatchHistory {
             }
             top.push(TopPlayer {
                 player,
+                wall_kill_rate: row.get(6 + TOTALS_COLUMNS)?,
                 level: level_of(row.get(4)?),
                 rating: row.get(5)?,
                 totals: totals_at(row, 6)?,
@@ -2512,13 +2519,16 @@ fn top_query(by: PlayerRanking, order: Order) -> String {
             "CAST(t.headshots AS REAL) / max(t.kills, 1)".to_owned(),
             "t.account_id",
         ),
+        PlayerRanking::WallKillRate => (averaged, "wall_kill_rate".to_owned(), "t.account_id"),
     };
     format!(
-        "SELECT {NAMED}, a.exp_total, a.rating, {TOTALS}
+        "SELECT {NAMED}, a.exp_total, a.rating, {TOTALS},
+                (SELECT CAST(sum(w.wall_kills) AS REAL) / nullif(sum(w.kills), 0)
+                 FROM g26_player_weapons w WHERE w.account_id = t.account_id) AS wall_kill_rate
          FROM g26_player_totals t JOIN g26_accounts a ON a.account_id = t.account_id
          {CLAN_JOIN}
          {filter}
-         ORDER BY {number} {}, {tie} LIMIT ?1",
+         ORDER BY {number} {} NULLS LAST, {tie} LIMIT ?1",
         order.sql()
     )
 }
@@ -3188,6 +3198,7 @@ mod tests {
                 WeaponRanking::Accuracy => ratio(counts.hits, counts.shots),
                 WeaponRanking::KillDistance => ratio(counts.kill_distance_dm, counts.kills),
                 WeaponRanking::WallKills => Some(counts.wall_kills as f64),
+                WeaponRanking::WallKillRate => ratio(counts.wall_kills, counts.kills),
                 WeaponRanking::RicochetKills => Some(counts.ricochet_kills as f64),
                 WeaponRanking::Held => Some(counts.held_ms as f64),
             }
@@ -3200,6 +3211,7 @@ mod tests {
             WeaponRanking::Accuracy,
             WeaponRanking::KillDistance,
             WeaponRanking::WallKills,
+            WeaponRanking::WallKillRate,
             WeaponRanking::RicochetKills,
             WeaponRanking::Held,
         ] {
