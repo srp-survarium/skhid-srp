@@ -521,14 +521,24 @@ pub(super) fn share(
     ));
     // An enemy carrier's place, first-hand or the thief cheat's (a
     // callout is a teammate's own): whether he stays put (Intercept's
-    // camping carrier).
-    let carrying = |p: Place| view.batteries.contains(&BatteryState::Carried(Some(p)));
+    // camping carrier). For `Source::Heard`, only update when the team
+    // already knows this enemy is carrying (or `cheats.batteries` is on),
+    // so footsteps/shots through a wall never leak unseen neutral carriers.
+    let carrying_battery = |p: Place| {
+        view.batteries
+            .iter()
+            .position(|b| *b == BatteryState::Carried(Some(p)))
+    };
+    let carrying = |p: Place| carrying_battery(p).is_some();
     for percept in &percepts {
-        if matches!(
-            percept.source,
-            Source::Seen | Source::Heard | Source::Cheat(know::CheatKind::Thief)
-        ) && carrying(percept.who)
-        {
+        let knows_carrying = match percept.source {
+            Source::Seen | Source::Cheat(know::CheatKind::Thief) => carrying(percept.who),
+            Source::Heard => carrying_battery(percept.who).is_some_and(|battery| {
+                tuning.cheats.batteries || state.knowledge.knew_carrying(percept.who, battery)
+            }),
+            _ => false,
+        };
+        if knows_carrying {
             state.knowledge.carrier_at(
                 percept.who,
                 percept.at,
