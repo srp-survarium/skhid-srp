@@ -977,6 +977,174 @@ pub(crate) mod lip_fixpoint {
     }
 }
 
+/// One body after step `k = 0` of a stop forecast ([`stays_up`]): `ClientBody::tick` (and the lattice's
+/// `StepInput::Previous`) is one input behind the estimate's ticks, so step `k = 0`'s body move and
+/// fall/margin checks depend only on the body's current state `(at.keys, at.yaw, ...)` and not on the
+/// tick's candidate `(keys, turn)`. Hoisting `k = 0` once per body avoids repeating it across all
+/// candidate key sets and lets callers fail-fast when `k = 0` already falls.
+pub struct StopStep0 {
+    before: Estimate,
+    /// `None` when step `k = 0` already failed the fall or margin check (every `(keys, turn)` fails).
+    stepped: Option<Estimate>,
+    started: Vec3,
+    top: f32,
+    steps: u32,
+    client_walker: bool,
+}
+
+impl StopStep0 {
+    /// Plays step `k = 0` of `at`'s stop forecast once under `stop`.
+    pub fn of(at: &Estimate, stop: &Stop) -> Self {
+        let _sweep_memo = mapdata::controller::sweep_memo::On::new();
+        let Stop { kin, level, grid, planned, hold, margin: margin_m } = *stop;
+        let before = at.landed(grid);
+        let top = before.feet.y;
+        let steps = kin.blend_ticks + hold + 2;
+        if steps == 0 {
+            return Self { before, stepped: Some(before), started: before.feet, top, steps, client_walker: false };
+        }
+        let (mut stepped, started, client_walker) = advance_move(before, 1, false, kin, level, Some(grid), None, Role::Forecast);
+        let ok = stays_up_step_ok(&mut stepped, top, kin, grid, planned, margin_m);
+        Self { before, stepped: ok.then_some(stepped), started, top, steps, client_walker }
+    }
+
+    /// Whether step `k = 0` already failed: every candidate `(keys, turn)` returns `false`.
+    pub fn failed(&self) -> bool {
+        self.stepped.is_none()
+    }
+
+    /// Continues the stop forecast from the hoisted `k = 0` step for candidate `(keys, turn)`.
+    pub fn stays_up(&self, keys: u32, turn: f32, stop: &Stop) -> bool {
+        let up = self.stays_up_with(keys, turn, stop, Fixpoint::Ends);
+        #[cfg(test)]
+        if super::tests::bench_settings().flag("SRP_BENCH_LIP_DUAL") {
+            lip_fixpoint::dual(up == self.stays_up_with(keys, turn, stop, Fixpoint::PlayedOn));
+        }
+        up
+    }
+
+    fn stays_up_with(&self, keys: u32, turn: f32, stop: &Stop, fixpoint: Fixpoint) -> bool {
+        let Some(stepped) = self.stepped else {
+            return false;
+        };
+        if self.steps == 0 {
+            return true;
+        }
+        let _sweep_memo = mapdata::controller::sweep_memo::On::new();
+        let Stop { kin, level, grid, planned, hold, margin: margin_m } = *stop;
+        let (held0, turn0) = if hold > 0 { (keys, turn) } else { (keys & !MOVE_KEYS, 0.0) };
+        let tick0 = Tick {
+            time: self.before.time + TICK_MS,
+            keys: held0,
+            turn: (turn0, 0.0),
+            kick: 0.0,
+            jump: JumpGate::Open,
+            legs_broken: false,
+        };
+        let mut at = advance_finish(stepped, tick0, 1, kin, level, Some(grid), Role::Forecast, false, self.started, self.client_walker);
+        if fixpoint == Fixpoint::Ends && hold == 0 && self.before.same_bits_but_time(&at) {
+            lip_fixpoint::ended(self.steps - 1);
+            return true;
+        }
+        for k in 1..self.steps {
+            let (held, turn) = if k < hold { (keys, 0.0) } else { (keys & !MOVE_KEYS, 0.0) };
+            let before = at;
+            at = advance(
+                at,
+                Tick { time: at.time + TICK_MS, keys: held, turn: (turn, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false },
+                kin,
+                level,
+                Some(grid),
+                None,
+                Role::Forecast,
+                false,
+            );
+            let settled = fixpoint == Fixpoint::Ends && k >= hold && before.same_bits_but_time(&at);
+            if !stays_up_step_ok(&mut at, self.top, kin, grid, planned, margin_m) {
+                return false;
+            }
+            if settled {
+                lip_fixpoint::ended(self.steps - k - 1);
+                return true;
+            }
+        }
+        true
+    }
+}
+
+/// Checks one step of [`stays_up_with`] / [`StopStep0`]: the feet fall check and, when moving with
+/// a positive margin, the margin slide and walker-ground checks. Short-circuits `falls(margin) || over_open`
+/// and checks the 4x4 grid `under_edge` before casting a `walker_ground_below` BVH ray.
+fn stays_up_step_ok(at: &mut Estimate, top: f32, kin: &Kinematics, grid: &WalkGrid, planned: &[Vec3], margin_m: f32) -> bool {
+    // A fall that lands where the route drops is the route's.
+    let falls = |feet: Vec3| top - feet.y >= mapdata::grid::LIP_DROP_M && !planned.iter().any(|landing| landing.distance_xz(feet) <= PLANNED_LANDING_M);
+    if falls(at.feet) {
+        return false;
+    }
+    // The body is not exactly where it is reckoned (a world's lateness, a ping's jitter): the same stop
+    // from [`Stop::margin`] further on along its way must not fall either (at the body's own edge, [`slide_edge`]).
+    let speed = at.velocity[0].hypot(at.velocity[1]);
+    if speed > 0.3 && margin_m > 0.0 {
+        if at.client.is_some() {
+            at.node = grid.locate(at.feet, LOCATE_M).or(at.node);
+        }
+        if let Some(node) = at.node {
+            let to = Vec3::new(
+                at.feet.x + at.velocity[0] / speed * margin_m,
+                at.feet.y,
+                at.feet.z + at.velocity[1] / speed * margin_m,
+            );
+            let (margin_node, margin, _) = slide_edge(kin, grid, node, at.feet, to, WalkOffs::Landings);
+            // [`Edge::ClientWalksOff`]: the lattice holds the margin at an open side as at a wall; there it goes over.
+            let over_open = kin.edge == Edge::ClientWalksOff
+                && margin.distance_xz(to) > 1e-3
+                && grid.open_toward(margin_node, to.x - margin.x, to.z - margin.z) == Some(true);
+            if falls(margin) || over_open {
+                margin_walk_offs::count(false);
+                return false;
+            }
+            // [A388 step 2b, the exe review of #1892] At a ledge the grid holds the margin point up to 0.435 m past a floor's centre
+            // while the client's body leaves 0.18-0.25 m past the rim: the margin point is off its floor where the client's walker
+            // has no ground within a step under it and a floor lies below (the same two tests as a reckoned step's,
+            // [`kept_off_ground`]): at most 0.25 m early, the safe side.
+            // Check the cheap 4x4 grid lookup `under_edge` and `falls(landing)` BEFORE the BVH raycast
+            // `walker_ground_below`: bit-exact, skips ~80-90% of BVH raycasts on non-edge margin points.
+            let walks_off = if !grid.has_client_walker() {
+                margin_walk_offs::no_walker();
+                false
+            } else {
+                let step = grid.body().step;
+                let margin_top = Vec3::new(margin.x, top, margin.z);
+                match under_edge(grid, margin_top, top, top - step) {
+                    Some(down) => {
+                        let landing = Vec3::new(margin.x, grid.position(down).y, margin.z);
+                        falls(landing)
+                            && grid.walker_ground_below(margin_top, top + WALKER_GROUND_OVER_M, WALKER_GROUND_OVER_M + step).is_none()
+                            // [lip client rest] The axis ray's walk-off stands only where the client's own body at rest there
+                            // comes down a lip's height too (or does not come to rest): its capsule stands on ground the ray misses.
+                            && match client_rest_at(grid, margin, top) {
+                                Some(rest) => {
+                                    let off = falls(rest);
+                                    if !off {
+                                        margin_walk_offs::refused();
+                                    }
+                                    off
+                                }
+                                None => true,
+                            }
+                    }
+                    None => false,
+                }
+            };
+            if walks_off {
+                margin_walk_offs::count(true);
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fixpoint) -> bool {
     // [bot CPU] The forecast's walk ticks remember their sweeps (`mapdata::controller::sweep_memo`, exact: each key holds every
     // bit its callback reads): a lip guard's bodies stand where the last poll's stood, and their sweeps come again bit for bit.
@@ -994,59 +1162,8 @@ fn stays_up_with(at: &Estimate, keys: u32, turn: f32, stop: &Stop, fixpoint: Fix
         // body bit for bit as it was (its time aside, which `advance` reads only to count one step) is the body's fixpoint:
         // every later step gives it again, and the checks below, which read the body alone, give what they give now.
         let settled = fixpoint == Fixpoint::Ends && k >= hold && before.same_bits_but_time(&at);
-        // A fall that lands where the route drops is the route's.
-        let falls = |feet: Vec3| top - feet.y >= mapdata::grid::LIP_DROP_M && !planned.iter().any(|landing| landing.distance_xz(feet) <= PLANNED_LANDING_M);
-        if falls(at.feet) {
+        if !stays_up_step_ok(&mut at, top, kin, grid, planned, margin_m) {
             return false;
-        }
-        // The body is not exactly where it is reckoned (a world's lateness, a ping's jitter): the same stop
-        // from [`Stop::margin`] further on along its way must not fall either (at the body's own edge, [`slide_edge`]).
-        let speed = at.velocity[0].hypot(at.velocity[1]);
-        if speed > 0.3
-            && margin_m > 0.0
-            && let Some(node) = at.node
-        {
-            let to = Vec3::new(
-                at.feet.x + at.velocity[0] / speed * margin_m,
-                at.feet.y,
-                at.feet.z + at.velocity[1] / speed * margin_m,
-            );
-            let (margin_node, margin, _) = slide_edge(kin, grid, node, at.feet, to, WalkOffs::Landings);
-            // [`Edge::ClientWalksOff`]: the lattice holds the margin at an open side as at a wall; there it goes over.
-            let over_open = kin.edge == Edge::ClientWalksOff
-                && margin.distance_xz(to) > 1e-3
-                && grid.open_toward(margin_node, to.x - margin.x, to.z - margin.z) == Some(true);
-            // [A388 step 2b, the exe review of #1892] At a ledge the grid holds the margin point up to 0.435 m past a floor's centre
-            // while the client's body leaves 0.18-0.25 m past the rim: the margin point is off its floor where the client's walker
-            // has no ground within a step under it and a floor lies below (the same two tests as a reckoned step's,
-            // [`kept_off_ground`]): at most 0.25 m early, the safe side.
-            // [Phase 2] With no client walker on the grid the test is not made ([`KeptOff::NoWalker`]): the margin is the grid's.
-            let walks_off = match kept_off_ground(grid, Vec3::new(margin.x, top, margin.z), top) {
-                // [lip client rest] The axis ray's walk-off stands only where the client's own body at rest there comes down a lip's
-                // height too (or does not come to rest): its capsule stands on ground the ray misses.
-                KeptOff::Left(_, landing) => {
-                    falls(landing)
-                        && match client_rest_at(grid, margin, top) {
-                            Some(rest) => {
-                                let off = falls(rest);
-                                if !off {
-                                    margin_walk_offs::refused();
-                                }
-                                off
-                            }
-                            None => true,
-                        }
-                }
-                KeptOff::NoWalker => {
-                    margin_walk_offs::no_walker();
-                    false
-                }
-                KeptOff::WalkerGround | KeptOff::NoFloor => false,
-            };
-            if falls(margin) || over_open || walks_off {
-                margin_walk_offs::count(walks_off && !falls(margin) && !over_open);
-                return false;
-            }
         }
         // [lip fixpoint] This step's checks passed at the fixpoint: so would every later step's.
         if settled {
@@ -2678,7 +2795,7 @@ fn advance_held(
 /// reckoning sees (its actions word changed, or the stagger started or ended since the last tick: [`Creep`]).
 #[allow(clippy::too_many_arguments)] // the body's step: the track's own inputs, passed apart so the forecasts can leave each out
 fn advance(
-    mut at: Estimate,
+    at: Estimate,
     tick: Tick,
     kin: &Kinematics,
     level: f32,
@@ -2688,6 +2805,24 @@ fn advance(
     event: bool,
 ) -> Estimate {
     let steps = (tick.time.saturating_sub(at.time) / TICK_MS).max(1);
+    let (at, started, client_walker) = advance_move(at, steps, tick.legs_broken, kin, level, grid, walls, role);
+    advance_finish(at, tick, steps, kin, level, grid, role, event, started, client_walker)
+}
+
+/// First phase of [`advance`]: steps the body forward by `steps` ticks using its already-held input
+/// `(at.keys, at.yaw)` (independent of the incoming tick's `keys` and `turn`). Returns the moved
+/// estimate, its starting feet, and whether the client walker moved it.
+#[allow(clippy::too_many_arguments)]
+fn advance_move(
+    mut at: Estimate,
+    steps: u32,
+    legs_broken: bool,
+    kin: &Kinematics,
+    level: f32,
+    grid: Option<&WalkGrid>,
+    walls: Option<&RayTree>,
+    role: Role,
+) -> (Estimate, Vec3, bool) {
     let falls = role.steps_as_reckoning();
     at.grid_extra = GridExtra::default();
     // [A364] The body's last horizontal move, the client's player+334h: what a jump pressed now reads for its kind and its carry.
@@ -2696,7 +2831,7 @@ fn advance(
     let client_walker = client_walks(&at, role, grid);
     let lattice_steps = match client_walker {
         Some(grid) => {
-            client_steps(&mut at, tick, level, grid, steps, role);
+            client_steps(&mut at, legs_broken, level, grid, steps, role);
             0
         }
         None => steps,
@@ -2707,10 +2842,10 @@ fn advance(
         let (step_keys, step_yaw) = if step == 1 { at.step_by(kin) } else { (at.keys, at.yaw) };
         // [F42] Both legs broken: the move keys move the body in the crouch run state only ([`Creep`]).
         let creep = if step == 1 && kin.step_input == StepInput::Previous { at.step_creep } else { at.creep };
-        if tick.legs_broken && role != Role::Press {
+        if legs_broken && role != Role::Press {
             creep_steps::step(creep);
         }
-        let target = if tick.legs_broken { creep.target(kin.target_local(step_keys, level)) } else { kin.target_local(step_keys, level) };
+        let target = if legs_broken { creep.target(kin.target_local(step_keys, level)) } else { kin.target_local(step_keys, level) };
         // [landing walk] The step after a flown jump's landing walks at the jump's travel, its input aside ([`Estimate::landing_walk`]).
         let target = match at.landing_walk.take() {
             Some(travel) => [travel, 0.0],
@@ -2845,7 +2980,7 @@ fn advance(
                     // forecast's too.
                     (false, Fall::Ground) => {
                         let by = Vec3::new(to.x - at.feet.x, 0.0, to.z - at.feet.z);
-                        kept_step(grid, &mut at.kept, at.feet, by, crouch_input(step_keys, tick.legs_broken), Kinematics::sprint_state(at.keys), role.clock()).map(|step| {
+                        kept_step(grid, &mut at.kept, at.feet, by, crouch_input(step_keys, legs_broken), Kinematics::sprint_state(at.keys), role.clock()).map(|step| {
                             airborne = step.airborne;
                             step.to
                         })
@@ -2946,6 +3081,23 @@ fn advance(
             _ => at.feet = to,
         }
     }
+    (at, started, client_walker.is_some())
+}
+
+/// Second phase of [`advance`]: applies the incoming tick's jump press and input (`keys`, `turn`, `time`).
+#[allow(clippy::too_many_arguments)]
+fn advance_finish(
+    mut at: Estimate,
+    tick: Tick,
+    steps: u32,
+    kin: &Kinematics,
+    level: f32,
+    grid: Option<&WalkGrid>,
+    role: Role,
+    event: bool,
+    started: Vec3,
+    client_walker: bool,
+) -> Estimate {
     if kin.jump_arc {
         // [A318] A press starts the client's jump when it may (`on_ground` 0x7EF90: standing, uncrouched, not falling; none under
         // way). [A390] Uncrouched is the capsule, not the key: a body let go of the key where it has no room to stand stays
@@ -2957,7 +3109,14 @@ fn advance(
             && tick.jump == JumpGate::Open
             && !at.in_jump()
             && at.fall == Fall::Ground
-            && at.node.is_some()
+            && {
+                if at.node.is_none()
+                    && let Some(grid) = grid
+                {
+                    at.node = grid.locate(at.feet, LOCATE_M);
+                }
+                at.node.is_some()
+            }
         {
             // [A364] The kind (a sprint jump from the walk cap up) and a short jump's carry read the body's last MOVE (player+334h,
             // `docs/notes/turning_and_jumps.md`), not the speed its keys asked for: a body pushing into a face moves short of its
@@ -2968,7 +3127,7 @@ fn advance(
             // [body physics S3] The client's body flies a forward press itself: after its next step, which takes this input
             // ([`client_steps`], one input behind the ticks); a side or back one goes to the clip below, and the body is put down
             // anew where the clip lands ([`client_walks`]).
-            if client_walker.is_some() && at.client.is_some() {
+            if client_walker && at.client.is_some() {
                 if super::jump_arc::Direction::of(tick.keys) == super::jump_arc::Direction::Forward {
                     at.client_due = Some(ClientPress::of(tick.keys));
                     return finish(at, tick, kin, event);
@@ -3065,7 +3224,11 @@ fn client_walks<'g>(at: &Estimate, role: Role, grid: Option<&'g WalkGrid>) -> Op
 /// The feet. A body without one yet is put down at the feet ([`client_body::ClientBody::placed`]). The rest of the estimate is read off
 /// it: the feet, the last step's move, the floor `locate` names, a fall ([`CLIENT_FALLING_MS`]), and for the press forecast (S4) its
 /// controller as the kept one and its move as the blend.
-fn client_steps(at: &mut Estimate, tick: Tick, level: f32, grid: &WalkGrid, steps: u32, role: Role) {
+fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, grid: &WalkGrid, steps: u32, role: Role) {
+    // [bot CPU] Enable exact bit-for-bit sweep memoization for Reckoning, Press, and Forecast steps
+    // (nested holds are reference-counted in `sweep_memo::On`): Reckoning's `k = 0` hits right after
+    // `lip_guard`, and the six sprint `press_forecast` variants share their identical prefix sweeps.
+    let _sweep_memo = mapdata::controller::sweep_memo::On::new();
     let timer = kept_clock::Timer::start();
     let mut body = match at.client {
         Some(body) => body,
@@ -3075,7 +3238,7 @@ fn client_steps(at: &mut Estimate, tick: Tick, level: f32, grid: &WalkGrid, step
         }
     };
     let walker = super::client_walker::GridWalker(grid);
-    let ck = client_body::Kin { level, legs_broken: tick.legs_broken };
+    let ck = client_body::Kin { level, legs_broken };
     let now = client_body::Input { keys: at.keys, yaw: at.yaw };
     // [jump start] The move of the step before these: a waiting press's speed.
     let press_move = at.velocity[0].hypot(at.velocity[1]);
@@ -3095,7 +3258,19 @@ fn client_steps(at: &mut Estimate, tick: Tick, level: f32, grid: &WalkGrid, step
         flown_jumps::count(if client_body::sprints(keys) { flown_jumps::Kind::Sprint } else { flown_jumps::Kind::Short });
     }
     timer.stop(role.clock());
-    at.node = grid.locate(t.feet, LOCATE_M).or(at.node);
+    // Defer `grid.locate` when callers do not read `at.node`:
+    // - `Reckoning`: always locate (world estimates expose `node`).
+    // - `Press`: only `at.node.is_some()` is ever read (jump gate), so skip once `Some`.
+    // - `Forecast`: `stop_path` never reads `at.node`, and `stays_up_step_ok` locates lazily only when `speed > 0.3 && margin > 0`.
+    match role {
+        Role::Reckoning => at.node = grid.locate(t.feet, LOCATE_M).or(at.node),
+        Role::Press => {
+            if at.node.is_none() {
+                at.node = grid.locate(t.feet, LOCATE_M);
+            }
+        }
+        Role::Forecast => {}
+    }
     let down = -body.controller().velocity.y;
     at.fall = if !t.in_jump && !body.flying() && down > CLIENT_FALLING_MS { Fall::Falling { speed: down } } else { Fall::Ground };
     at.kept = Some(KeptBody { controller: *body.controller(), feet: t.feet, airborne: t.airborne });
@@ -5817,7 +5992,7 @@ pub(super) mod tests {
         let flown = |before: f32| {
             let mut at = Estimate { velocity: [before, 0.0], keys: sprint, client_due: Some(ClientPress::of(sprint)), ..rest };
             let t = tick(&at, sprint);
-            client_steps(&mut at, t, 1.0, &grid, 1, Role::Reckoning);
+            client_steps(&mut at, t.legs_broken, 1.0, &grid, 1, Role::Reckoning);
             assert!(at.client.is_some_and(|c| c.flying()), "{before} m/s: the press is flown");
             for _ in 0..30 {
                 at = advance(at, tick(&at, key::FORWARD), &kin, 1.0, Some(&grid), None, Role::Reckoning, false);
@@ -5888,5 +6063,101 @@ pub(super) mod tests {
                 assert_eq!(a.to_array().map(f32::to_bits), b.to_array().map(f32::to_bits), "tick {k} keys={keys:#x}");
             }
         }
+    }
+
+    #[test]
+    fn stop_step0_hoist_matches_stays_up_across_edges_and_keys() {
+        // Raised slab at y = 3.0 over a lower floor at y = 0.0: tests both safe interior, rim approach,
+        // and immediate k=0 fail-fast past the rim.
+        let mut triangles = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
+        triangles.extend(floor(0.0, 0.0, 10.0, 10.0, 3.0));
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
+        let kin = Kinematics::default();
+        let yaw_east = -std::f32::consts::FRAC_PI_2;
+        let candidates = [
+            0,
+            key::FORWARD,
+            key::FORWARD | key::SPRINT,
+            key::FORWARD | key::CROUCH,
+            key::BACK,
+            key::LEFT,
+            key::FORWARD | key::RIGHT,
+        ];
+        // Test interior (safe), approaching rim (some swap, some fall), and right at rim (k=0 fail-fast).
+        let starts = [
+            (Vec3::new(5.0, 3.0, 5.0), 0),
+            (Vec3::new(9.55, 3.0, 5.0), key::FORWARD),
+            (Vec3::new(9.75, 3.0, 5.0), key::FORWARD | key::SPRINT),
+            (Vec3::new(9.95, 3.0, 5.0), key::FORWARD | key::SPRINT),
+        ];
+        for (pos, prev_keys) in starts {
+            let mut track = BodyTrack::default();
+            track.fixed(fix(0, pos, yaw_east), &kin, Some(&grid));
+            for t in (50..=250).step_by(50) {
+                track.decided(t, prev_keys, (0.0, 0.0), 0.0, &kin, Some(&grid));
+            }
+            let at = *track.estimate().unwrap();
+            for hold in [1, 2] {
+                let stop = Stop { kin: &kin, level: 1.0, grid: &grid, planned: &[], hold, margin: RECKONING_M };
+                let step0 = StopStep0::of(&at, &stop);
+                for &keys in &candidates {
+                    for turn in [0.0, 0.25, -0.25] {
+                        let direct = stays_up(&at, keys, turn, &stop);
+                        let hoisted = step0.stays_up(keys, turn, &stop);
+                        assert_eq!(
+                            hoisted, direct,
+                            "pos={pos:?} prev={prev_keys:#x} hold={hold} keys={keys:#x} turn={turn}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn under_edge_before_bvh_matches_planned_and_unplanned_drops() {
+        let mut triangles = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
+        triangles.extend(floor(0.0, 0.0, 10.0, 10.0, 3.0));
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
+        let kin = Kinematics::default();
+        let yaw_east = -std::f32::consts::FRAC_PI_2;
+        let mut track = BodyTrack::default();
+        track.fixed(fix(0, Vec3::new(9.35, 3.0, 5.0), yaw_east), &kin, Some(&grid));
+        for t in (50..=250).step_by(50) {
+            track.decided(t, key::FORWARD | key::SPRINT, (0.0, 0.0), 0.0, &kin, Some(&grid));
+        }
+        let at = *track.estimate().unwrap();
+        let unplanned = Stop { kin: &kin, level: 1.0, grid: &grid, planned: &[], hold: 2, margin: RECKONING_M };
+        assert!(!stays_up(&at, key::FORWARD | key::SPRINT, 0.0, &unplanned), "unplanned drop off 3 m slab must fail");
+        let landing = [Vec3::new(10.5, 0.0, 5.0)];
+        let planned = Stop { planned: &landing, ..unplanned };
+        assert!(stays_up(&at, key::FORWARD | key::SPRINT, 0.0, &planned), "planned drop landing must be allowed");
+    }
+
+    #[test]
+    fn client_steps_sweep_memo_hits_on_repeated_reckoning_step() {
+        let triangles = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
+        let kin = Kinematics::default();
+        let mut track = BodyTrack::default();
+        track.fixed(fix(0, Vec3::new(5.0, 0.0, 5.0), -std::f32::consts::FRAC_PI_2), &kin, Some(&grid));
+        // Walk a few ticks so the body is moving and issues ground/move sweeps on every tick.
+        for t in (50..=250).step_by(50) {
+            track.decided(t, key::FORWARD, (0.0, 0.0), 0.0, &kin, Some(&grid));
+        }
+        let start = *track.estimate().unwrap();
+        let _ = mapdata::controller::sweep_memo::clear_table();
+        let _ = mapdata::controller::sweep_memo::take_counts();
+        let mut a = start;
+        let mut b = start;
+        client_steps(&mut a, false, 1.0, &grid, 1, Role::Reckoning);
+        let after_first = mapdata::controller::sweep_memo::counts();
+        client_steps(&mut b, false, 1.0, &grid, 1, Role::Reckoning);
+        let after_second = mapdata::controller::sweep_memo::counts();
+        assert_eq!(a.feet.to_array().map(f32::to_bits), b.feet.to_array().map(f32::to_bits));
+        assert!(
+            after_first.asked > 0 && after_second.remembered > after_first.remembered,
+            "second identical Reckoning client_steps should hit sweep_memo: {after_first:?} -> {after_second:?}"
+        );
     }
 }

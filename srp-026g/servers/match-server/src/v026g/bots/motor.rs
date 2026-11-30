@@ -3028,7 +3028,8 @@ impl Motor {
     /// line, down to [`MIN_AHEAD_M`]; whether the one it came to is one.
     fn look_ahead(&self, route: &Route, s: f32, mut ahead: f32, clear: &impl Fn(Vec3) -> bool, height: RouteHeight) -> (Vec3, bool) {
         let mut target = route.at(s + ahead, height);
-        while ahead > MIN_AHEAD_M && !clear(target) {
+        let mut ok = clear(target);
+        while ahead > MIN_AHEAD_M && !ok {
             #[cfg(test)]
             {
                 counts::cut();
@@ -3038,8 +3039,9 @@ impl Motor {
             }
             ahead *= 0.6;
             target = route.at(s + ahead, height);
+            ok = clear(target);
         }
-        (target, clear(target))
+        (target, ok)
     }
 
     /// The steering point `target` moved over to the lane, when the route is plain ahead of the body and the shifted point is one the body walks to in a line and a floor the route
@@ -11564,5 +11566,45 @@ mod tests {
         assert_eq!(walked, Walked::OnTheWay);
         assert!(motor.press_hold(), "cast_watch_tick must run in walk_aiming_with");
         assert_eq!(dec.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT | key::JUMP), 0);
+    }
+
+    #[test]
+    fn look_ahead_calls_clear_once_per_candidate_target() {
+        let mut rng = Rng::new(7);
+        let motor = Motor::new(Feel::default(), &mut rng);
+        let p = |x: f32| Waypoint { at: Vec3::new(x, 0.0, 0.0), node: 0, jump: None, low: false };
+        let route = Route::new(vec![p(0.0), p(10.0)]);
+        // Clear at initial look-ahead: `clear` must be invoked exactly once (no trailing duplicate call).
+        let calls = std::cell::Cell::new(0u32);
+        let (target, ok) = motor.look_ahead(
+            &route,
+            0.0,
+            4.0,
+            &|_| {
+                calls.set(calls.get() + 1);
+                true
+            },
+            RouteHeight::Floor,
+        );
+        assert!(ok);
+        assert!((target.x - 4.0).abs() < 1e-4);
+        assert_eq!(calls.get(), 1, "clear initial look-ahead must call `clear` once, not twice");
+
+        // Blocked past 1.5 m, clear within 1.5 m: each step calls `clear` once, no extra call on exit.
+        let calls = std::cell::Cell::new(0u32);
+        let (target, ok) = motor.look_ahead(
+            &route,
+            0.0,
+            4.0,
+            &|pt| {
+                calls.set(calls.get() + 1);
+                pt.x <= 1.5
+            },
+            RouteHeight::Floor,
+        );
+        assert!(ok);
+        assert!(target.x <= 1.5);
+        // 4.0 (false) -> 2.4 (false) -> 1.44 (true) = 3 calls total.
+        assert_eq!(calls.get(), 3, "shortening look-ahead must call `clear` once per candidate");
     }
 }
