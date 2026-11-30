@@ -18,9 +18,19 @@
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::kin;
+use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::tactics::SpotQuery;
 use crate::v026g::bots::threat::Role;
 use crate::v026g::drive::key;
+
+/// Own-side route roles usable for off-axis flank approach waypoints.
+const FLANK_ROUTE_ROLES: &[RouteRole] = &[
+    RouteRole::Flank,
+    RouteRole::Attack,
+    RouteRole::Perimeter,
+];
+/// Vertical storey band (m) for 3D enemy proximity checks along flank route waypoints.
+const FLANK_FLOOR_BAND_M: f32 = 2.6;
 
 /// The slot keys of the team job's flanks (K2) start here: one flanker a
 /// held spot, apart from the flanks of a seen holder (keyed by his place).
@@ -800,8 +810,98 @@ fn why_no_flank_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, key:
 /// How long a job's flank spots are kept, ms (as Crossfire's `spots_keep_s`).
 const JOB_SPOTS_KEEP_MS: u32 = 15_000;
 
+/// Whether `p` is free of other known enemies on the same storey within `clear_m`.
+fn route_point_clear(cx: &Ctx, him: Vec3, p: Vec3, clear_m: f32) -> bool {
+    !cx.memory.tracks().iter().any(|t| {
+        t.at.distance_xz(him) > 3.0
+            && t.at.distance_xz(p) < clear_m
+            && !(p.y.is_finite()
+                && t.at.y.is_finite()
+                && (t.at.y - p.y).abs() > FLANK_FLOOR_BAND_M)
+    })
+}
+
+/// Safe, hidden, off-axis mid/approach waypoint from an own-side `Flank | Attack | Perimeter`
+/// route that improves flank bearing toward `spot` around `him` within reasonable detour.
+fn route_flank_via(cx: &Ctx, him: Vec3, facing: [f32; 2], spot: Vec3) -> Option<Vec3> {
+    let side = cx.bot.side?;
+    let me = cx.me.feet;
+    let direct = me.distance_xz(spot);
+    if direct < 10.0 {
+        return None;
+    }
+    let off_min = cx.num(PlayKind::Flank, "off_facing_deg");
+    let my_off = degrees_between(facing, [me.x - him.x, me.z - him.z]);
+    let his_eye = crate::v026g::bots::view::still_eye(him, false);
+    let max_detour = direct * 1.45 + 10.0;
+
+    cx.tactics
+        .routes_of(side)
+        .filter(|r| r.has_any_role(FLANK_ROUTE_ROLES))
+        .flat_map(|r| r.points.iter().copied())
+        .filter(|&p| {
+            let d_me = p.distance_xz(me);
+            let d_spot = p.distance_xz(spot);
+            if d_me < 6.0 || d_spot < 5.0 || d_spot >= direct || d_me + d_spot > max_detour {
+                return false;
+            }
+            let p_off = degrees_between(facing, [p.x - him.x, p.z - him.z]);
+            if p_off < off_min * 0.75 || (p_off < off_min && p_off < my_off + 10.0) {
+                return false;
+            }
+            cx.tactics.fine_goal(p, cx.now, Some(side))
+                && !cx.tactics.in_spawn_area(p, None)
+                && cx.can_go(p)
+                && cx.team.threat.line_at(p).is_none()
+                && route_point_clear(cx, him, p, 12.0)
+                && !cx.tactics.sees(his_eye, crate::v026g::bots::view::still_eye(p, false))
+        })
+        .min_by(|&a, &b| {
+            let score = |p: Vec3| {
+                let p_off = degrees_between(facing, [p.x - him.x, p.z - him.z]);
+                me.distance_xz(p) + p.distance_xz(spot) - 0.1 * p_off
+            };
+            score(a).total_cmp(&score(b))
+        })
+}
+
+/// Fallback off-axis approach anchor from an own-side `Flank | Attack | Perimeter` route when
+/// the `SpotQuery` ring around `him` yielded no reachable firing spot.
+fn route_flank_anchor(cx: &Ctx, him: Vec3, facing: [f32; 2]) -> Option<Vec3> {
+    let side = cx.bot.side?;
+    let num = |name| cx.num(PlayKind::Flank, name);
+    let (lo, hi) = (num("spot_min_m") * 0.8, num("spot_max_m") * 1.35);
+    let off_min = num("off_facing_deg");
+    let me = cx.me.feet;
+    let max_walk = me.distance_xz(him) * 1.5 + 15.0;
+    let his_eye = crate::v026g::bots::view::still_eye(him, false);
+
+    cx.tactics
+        .routes_of(side)
+        .filter(|r| r.has_any_role(FLANK_ROUTE_ROLES))
+        .flat_map(|r| r.points.iter().copied())
+        .filter(|&p| {
+            let d_him = p.distance_xz(him);
+            let d_me = p.distance_xz(me);
+            (lo..=hi).contains(&d_him)
+                && d_me >= 6.0
+                && d_me <= max_walk
+                && degrees_between(facing, [p.x - him.x, p.z - him.z]) >= off_min
+                && cx.tactics.fine_goal(p, cx.now, Some(side))
+                && !cx.tactics.in_spawn_area(p, None)
+                && cx.can_go(p)
+                && cx.team.threat.line_at(p).is_none()
+                && route_point_clear(cx, him, p, 12.0)
+                && !cx.tactics.sees(his_eye, crate::v026g::bots::view::still_eye(p, false))
+        })
+        .min_by(|&a, &b| a.distance_xz(me).total_cmp(&b.distance_xz(me)))
+}
+
 /// The way round him at `him` from the flank spots `spots`: the nearest,
-/// reached by a way point hidden from him; none, a wait.
+/// reached by a way point hidden from him (preferring an own-side
+/// `Flank | Attack | Perimeter` route waypoint when it improves flank
+/// bearing within a reasonable detour, falling back to the `SpotQuery`
+/// ring); none, a route anchor or a wait.
 fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -> State {
     let num = |name| cx.num(PlayKind::Flank, name);
     // The nearest of the good ones this bot can go to ([bot traps] the side's kept list is the side's, the test each bot's
@@ -812,8 +912,34 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
         .filter(|&at| cx.can_go(at))
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)));
     let Some(spot) = spot else {
+        if let Some(anchor) = route_flank_anchor(cx, him, facing) {
+            log::debug!(
+                "flank: bot {} using route anchor ({:.1}, {:.1}, {:.1}) round ({:.1}, {:.1}) at {} ms",
+                cx.me.place,
+                anchor.x,
+                anchor.y,
+                anchor.z,
+                him.x,
+                him.z,
+                cx.now
+            );
+            return State::Approach { spot: anchor };
+        }
         return wait(cx, rng);
     };
+    if let Some(via) = route_flank_via(cx, him, facing, spot) {
+        log::debug!(
+            "flank: bot {} using route via ({:.1}, {:.1}, {:.1}) toward flank spot ({:.1}, {:.1}) at {} ms",
+            cx.me.place,
+            via.x,
+            via.y,
+            via.z,
+            spot.x,
+            spot.z,
+            cx.now
+        );
+        return State::Via { via, spot };
+    }
     // A way point near the spot, out of his sight, so the way there is
     // not across his line.
     let via_query = SpotQuery {
@@ -1102,7 +1228,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         }
         State::Via { via, spot } => {
             let (via, spot) = (*via, *spot);
-            if cx.me.feet.distance_xz(via) < reach * 1.5 {
+            if cx.me.feet.distance_xz(via) < reach * 1.5
+                || !cx.tactics.fine_goal(via, cx.now, cx.bot.side)
+            {
                 *state = State::Approach { spot };
             }
             Step::Continue(Intent::to(via, Pace::Walk).within(reach))
@@ -1521,5 +1649,44 @@ mod tests {
         let off = degrees_between([-1.0, 0.0], [at.x - him.x, at.z - him.z]);
         assert!(off >= 65.0, "{at:?} {off}");
         assert!(!s.tactics.in_spawn_area(at, None), "{at:?}");
+    }
+
+    #[test]
+    fn flank_uses_hidden_off_axis_flank_attack_route_waypoint_as_via() {
+        use crate::v026g::bots::routes::HumanRoute;
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        // Enemy at (55, 0, 10) facing south ([0, -1]); wall sits at x = 40, z = 0..25.
+        let him = Vec3::new(55.0, 0.0, 10.0);
+        let facing = [0.0, -1.0];
+        let spot = Vec3::new(55.0, 0.0, 30.0);
+        let route_wp = Vec3::new(35.0, 0.0, 18.0);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 5.0));
+        s.enemy(1, 1, him, Some(Source::Seen));
+        // Tagged Flank/Attack route passing through hidden off-axis waypoint behind the wall.
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 16,
+            reward: 2.0,
+            fight: 2.0,
+            points: vec![Vec3::new(22.0, 0.0, 10.0), route_wp, Vec3::new(48.0, 0.0, 32.0)],
+            roles: vec![RouteRole::Flank, RouteRole::Attack],
+            ..Default::default()
+        }]);
+        let mut rng = Rng::new(3);
+        let state = round(&s.cx(0), him, facing, &[spot], &mut rng);
+        match state {
+            State::Via { via, spot: s_out } => {
+                assert!(
+                    via.distance_xz(route_wp) < 1.0,
+                    "expected hidden Flank/Attack route waypoint as via: {via:?} vs {route_wp:?}"
+                );
+                assert_eq!(s_out, spot);
+            }
+            other => panic!("expected State::Via using route waypoint: {other:?}"),
+        }
+        // Without any tagged routes, falls back cleanly without panicking.
+        s.tactics.set_routes(vec![]);
+        let fallback = round(&s.cx(0), him, facing, &[spot], &mut rng);
+        assert!(matches!(fallback, State::Via { .. } | State::Approach { .. }), "{fallback:?}");
     }
 }

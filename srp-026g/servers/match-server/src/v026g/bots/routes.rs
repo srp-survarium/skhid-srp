@@ -42,8 +42,22 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use mapdata::{Vec3, WalkGrid};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use survarium::v026g::maps::RuleMode;
+
+/// Tactical roles a route serves (optional per-route tags in format 2 tables).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RouteRole {
+    Flank,
+    Attack,
+    Camp,
+    Steal,
+    Sneak,
+    Cut,
+    High,
+    Perimeter,
+}
 
 #[derive(Debug, Deserialize)]
 struct File {
@@ -108,6 +122,12 @@ struct Row {
     /// The players' feet height at each point, `null` where unknown.
     #[serde(default)]
     heights: Option<Vec<Option<f32>>>,
+    /// Optional tactical roles served by this route.
+    #[serde(default)]
+    roles: Vec<RouteRole>,
+    /// Optional label for logs and diagnostics.
+    #[serde(default)]
+    name: Option<String>,
 }
 
 /// Every map's human routes, as read.
@@ -161,6 +181,10 @@ pub struct HumanRoute {
     /// Before [`Self::on_floors`] a point's y is the players' feet height
     /// there, NaN where the table gives none.
     pub points: Vec<Vec3>,
+    /// Optional tactical roles served by this route (empty in untagged tables).
+    pub roles: Vec<RouteRole>,
+    /// Optional label for logs and diagnostics.
+    pub name: Option<String>,
 }
 
 /// A point with a height goes on the floor nearest it only when that floor
@@ -275,11 +299,23 @@ impl Row {
                 .filter(|(_, p)| p[0].is_finite() && p[1].is_finite())
                 .map(|(i, p)| Vec3::new(p[0], height(i), p[1]))
                 .collect(),
+            roles: self.roles.clone(),
+            name: self.name.clone(),
         }
     }
 }
 
 impl HumanRoute {
+    /// Whether this route is tagged with `role`.
+    pub fn has_role(&self, role: RouteRole) -> bool {
+        self.roles.contains(&role)
+    }
+
+    /// Whether this route is tagged with any role in `roles`.
+    pub fn has_any_role(&self, roles: &[RouteRole]) -> bool {
+        roles.iter().any(|r| self.roles.contains(r))
+    }
+
     /// Its points put on the grid's floors, of the floors within 2 m of
     /// each (then 5 m) a body stands on and a way is planned to (none in a
     /// pocket with no way out, [`WalkGrid::in_shut_pocket`]):
@@ -514,12 +550,74 @@ mod tests {
 
     /// A real map's world as a match has it (private files; `project` is `level_01/day_2`): the grid of the default
     /// tuning (its body, off-mesh links and extras, as the server's map store and the bench build theirs), so the checks
-    /// below walk the grid the bots walk.
+    /// below walk the grid the bots walk. Reads from `SRP_BENCH_GRID_CACHE` when set.
     fn match_world(dir: &Path, project: &str) -> mapdata::World {
         let tuning = crate::v026g::bots::tuning::Tuning::default();
         let path = Path::new(dir).join(mapdata::format::file_name(project));
+        if std::env::var_os("SRP_BENCH_GRID_CACHE").is_some_and(|v| !v.is_empty()) {
+            let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            let map_file = {
+                let mut digest = mapdata::digest::Digest::new();
+                digest.bytes(&bytes);
+                digest.finish()
+            };
+            let map = mapdata::MapData::from_bytes(&bytes).unwrap_or_else(|error| panic!("{error:?}"));
+            return crate::v026g::bots::tests::grid_cache::world(
+                map,
+                map_file,
+                mapdata::CELL,
+                tuning.grid_body(),
+                tuning.off_mesh_links(),
+                tuning.grid_extras(),
+            );
+        }
         let map = mapdata::MapData::read(&path).unwrap_or_else(|error| panic!("{error:?}"));
         mapdata::World::build_with_extras(map, mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras())
+    }
+
+    #[test]
+    fn roles_and_name_parse_on_format_2_remain_optional_and_survive_on_floors() {
+        let tagged = r#"{"format": 2, "routes": [
+            {"level": "level_01", "mode": 2, "team": 0, "lives": 15, "reward": 2.4,
+             "fight": 1.2, "battery": 0.6, "points": [[10.0, 10.0], [20.0, 10.0]],
+             "roles": ["flank", "steal", "perimeter", "high"],
+             "name": "north_catwalk_flank"},
+            {"level": "level_01", "mode": 2, "team": 1, "lives": 8, "reward": 1.0,
+             "points": [[10.0, 20.0]]}
+        ]}"#;
+        let table = RouteTable::parse(tagged).unwrap();
+        let routes = table.for_map(1, RuleMode::Batteries);
+        assert_eq!(routes.len(), 2);
+        let first = &routes[0];
+        assert_eq!(
+            first.roles,
+            vec![
+                RouteRole::Flank,
+                RouteRole::Steal,
+                RouteRole::Perimeter,
+                RouteRole::High
+            ]
+        );
+        assert_eq!(first.name.as_deref(), Some("north_catwalk_flank"));
+        assert!(first.has_role(RouteRole::Flank));
+        assert!(first.has_role(RouteRole::High));
+        assert!(!first.has_role(RouteRole::Camp));
+        assert!(first.has_any_role(&[RouteRole::Attack, RouteRole::Steal]));
+        assert!(!first.has_any_role(&[RouteRole::Attack, RouteRole::Cut]));
+
+        // Backwards compatibility when roles and name are omitted.
+        let second = &routes[1];
+        assert!(second.roles.is_empty());
+        assert_eq!(second.name, None);
+        assert!(!second.has_role(RouteRole::Flank));
+        assert!(!second.has_any_role(&[RouteRole::Flank, RouteRole::Sneak]));
+
+        // on_floors preserves roles and name.
+        let world = crate::v026g::bots::tactics::tests::platform_world();
+        let on_grid = first.clone().on_floors(&world.grid);
+        assert_eq!(on_grid.roles, first.roles);
+        assert_eq!(on_grid.name, first.name);
+        assert!(!on_grid.points.is_empty());
     }
 
     /// How walkable each route of the real table is for a bot (private
@@ -552,12 +650,19 @@ mod tests {
         let mut points_out = String::from(
             "row\tpoint\tx\tz\theight\ty_lowest\ty_3d\tlo_1m\thi_1m\tlo_2m\thi_2m\tlo_5m\thi_5m\n",
         );
+        let with_zones = std::env::var_os("SRP_ROUTES_WITH_ZONES").is_some_and(|v| v == "1");
         let mut worlds = std::collections::HashMap::new();
         for (index, row) in table.rows.iter().enumerate() {
             let level: u8 = row.level.trim_start_matches("level_").parse().unwrap();
             let tactics = worlds.entry((level, row.mode)).or_insert_with(|| {
                 let world = match_world(&dir, &format!("level_{level:02}/day_{}", row.mode));
-                Tactics::new(std::sync::Arc::new(world), 1.0)
+                let mut tactics = Tactics::new(std::sync::Arc::new(world), 1.0);
+                if with_zones {
+                    let anomalies =
+                        crate::v026g::bots::anomalies::Anomalies::new(&tactics.world.map, 0x8000_0001);
+                    tactics.hazards.attach(anomalies);
+                }
+                tactics
             });
             let raw = row.route();
             let total = raw.points.len();

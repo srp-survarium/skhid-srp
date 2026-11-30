@@ -79,7 +79,7 @@ mod hot_paths;
 mod hot_sight;
 mod flank_build;
 mod flight_look;
-mod grid_cache;
+pub(crate) mod grid_cache;
 mod grid_digests;
 mod hump_deck;
 mod job_spot_stages;

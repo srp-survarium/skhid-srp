@@ -21,8 +21,22 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::view;
 use crate::v026g::drive::key;
+
+/// Route roles preferred for stealth/flank raid approaches.
+const RAID_FLANK_ROLES: &[RouteRole] = &[RouteRole::Steal, RouteRole::Flank, RouteRole::Sneak];
+/// Relaxed behind-progress tolerance (0-1) so outward flanking raid routes are not clipped.
+const RAID_FLANK_BEHIND_TOL: f32 = 0.15;
+/// Effective-cost preference multiplier for `Steal | Flank | Sneak` raid routes.
+const RAID_FLANK_COST_BONUS: f32 = 0.82;
+/// Effective-cost penalty per teammate already on or freshly claiming a raid route.
+const RAID_MATE_COST_PENALTY: f32 = 1.25;
+/// Number of top low-risk raid route candidates included in weighted diversification.
+const RAID_DIVERSIFY_TOP_K: usize = 3;
+/// Maximum effective-cost ratio over the best route to stay in the top-k diversification pool.
+const RAID_DIVERSIFY_BAND: f32 = 1.45;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     ("reach_m", 2.0),
@@ -247,9 +261,9 @@ pub enum State {
     Take { tries: u8, last_use: u32 },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
+pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     match (cx.tuning.mods.raid_approach, cx.point_of(target)) {
-        (Some(rule), Some(container)) => match approach(cx, container, &rule) {
+        (Some(rule), Some(container)) => match approach(cx, container, &rule, rng) {
             Some(points) => State::Via { points, next: 0, priced: cx.now },
             None => State::Approach,
         },
@@ -304,8 +318,8 @@ fn way_risk(cx: &Ctx, way: &[Vec3], rule: &crate::v026g::bots::tuning::RaidAppro
 /// the route's point nearest the bot to its point nearest the container) where there are any, else among `bearings` points
 /// round the container at `stage_m` (the regroup's ring) on a floor the bot can go to. Each priced as its length plus
 /// `risk_m` times its risk ([`way_risk`]) over the whole way, the last leg to the container included. None: no approach.
-fn approach(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach) -> Option<Vec<Vec3>> {
-    let (best, kind) = cheapest(cx, container, rule)?;
+fn approach(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach, rng: &mut Rng) -> Option<Vec<Vec3>> {
+    let (best, kind) = choose_approach(cx, container, rule, Some(rng))?;
     raid_counts::count(kind);
     Some(best.1)
 }
@@ -323,25 +337,157 @@ fn price(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidAppro
 /// [fix-team `mods.raid_approach`] The cheapest approach from where the bot is ([`approach`]'s candidates, [`price`]), with its
 /// price and whether it is a route's or the ring's.
 fn cheapest(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach) -> Option<((f32, Vec<Vec3>), raid_counts::Count)> {
+    choose_approach(cx, container, rule, None)
+}
+
+/// Choose a raid approach from where the bot stands: when `rng` is `Some`, performs a
+/// deterministic-seeded weighted pick across up to [`RAID_DIVERSIFY_TOP_K`] low-risk route
+/// candidates (favoring `Steal | Flank | Sneak` routes and penalizing teammate-claimed lanes);
+/// when `rng` is `None` (`replan`), returns the strictly lowest-priced candidate.
+fn choose_approach(
+    cx: &Ctx,
+    container: Vec3,
+    rule: &crate::v026g::bots::tuning::RaidApproach,
+    rng: Option<&mut Rng>,
+) -> Option<((f32, Vec<Vec3>), raid_counts::Count)> {
     let feet = cx.me.feet;
-    let routes: Vec<Vec<Vec3>> = cx
+    let mut route_candidates: Vec<(f32, f32, usize, bool, Vec<Vec3>)> = cx
         .bot
         .side
         .into_iter()
-        .flat_map(|side| cx.tactics.routes_of(side))
-        .filter_map(|route| {
+        .flat_map(|side| cx.tactics.routes_of(side).enumerate().map(move |(idx, r)| (side, idx, r)))
+        .filter_map(|(side, route_idx, route)| {
             let d = |i: usize| route.points[i].distance_xz(container);
-            let gather = (0..route.points.len()).min_by(|&a, &b| d(a).total_cmp(&d(b))).filter(|&i| d(i) <= rule.route_near_m)?;
-            let from = (0..route.points.len())
-                .min_by(|&a, &b| route.points[a].distance_xz(feet).total_cmp(&route.points[b].distance_xz(feet)))?;
-            // [review of #2195] Never back first: the route's points farther from the container than the bot are left out.
-            let ahead = feet.distance_xz(container);
-            let points: Vec<Vec3> = (from <= gather)
-                .then(|| route.points[from..=gather].iter().copied().skip_while(|p| p.distance_xz(container) > ahead).collect())?;
-            (!points.is_empty()).then_some(points)
+            let gather = (0..route.points.len())
+                .min_by(|&a, &b| d(a).total_cmp(&d(b)))
+                .filter(|&i| d(i) <= rule.route_near_m)?;
+            let is_flank = route.has_any_role(RAID_FLANK_ROLES);
+            let points: Vec<Vec3> = if is_flank {
+                // Preserve outward flanking arcs: join at the nearest forward-or-lateral waypoint
+                // (like Roam) instead of stripping waypoints farther from the container than `feet`.
+                let nearest = (0..=gather).min_by(|&a, &b| {
+                    route.points[a]
+                        .distance_xz(feet)
+                        .total_cmp(&route.points[b].distance_xz(feet))
+                })?;
+                let floor = cx.tactics.progress_at(feet, side) - RAID_FLANK_BEHIND_TOL;
+                let start = (nearest..=gather)
+                    .find(|&i| cx.tactics.progress_at(route.points[i], side) >= floor)
+                    .unwrap_or(nearest);
+                route.points[start..=gather].to_vec()
+            } else {
+                let from = (0..route.points.len()).min_by(|&a, &b| {
+                    route.points[a]
+                        .distance_xz(feet)
+                        .total_cmp(&route.points[b].distance_xz(feet))
+                })?;
+                // [review of #2195] Never back first: the route's points farther from the container than the bot are left out.
+                let ahead = feet.distance_xz(container);
+                (from <= gather).then(|| {
+                    route.points[from..=gather]
+                        .iter()
+                        .copied()
+                        .skip_while(|p| p.distance_xz(container) > ahead)
+                        .collect()
+                })?
+            };
+            let raw_len = points.len();
+            let points: Vec<Vec3> = points
+                .into_iter()
+                .filter(|&p| {
+                    cx.tactics
+                        .world
+                        .grid
+                        .locate(p, 3.0)
+                        .is_some_and(|node| {
+                            cx.tactics.walkable(node)
+                                && cx.tactics.allowed(node, cx.now, Some(side), true)
+                        })
+                })
+                .collect();
+            if points.is_empty() || !points.last().is_some_and(|&g| cx.can_go_into_base(g)) {
+                return None;
+            }
+            let raw_cost = price(cx, container, rule, &points);
+            let standing: Vec<_> = cx
+                .view
+                .team(cx.me.team)
+                .filter(|p| {
+                    p.alive
+                        && p.place != cx.me.place
+                        && Some(p.place) != cx.bot.partner
+                        && p.feet.distance_xz(feet) > 15.0
+                        && points.iter().any(|&wp| wp.distance_xz(p.feet) < 20.0)
+                })
+                .map(|p| p.place)
+                .collect();
+            let fresh = cx
+                .team
+                .route_claims_of_others(cx.me.place, side, route_idx, cx.now, 15_000)
+                .filter(|c| {
+                    Some(c.who) != cx.bot.partner
+                        && !standing.contains(&c.who)
+                        && cx.view.team(cx.me.team).any(|p| p.place == c.who && p.alive)
+                })
+                .count();
+            let mates = standing.len() + fresh;
+            let role_mult = if is_flank { RAID_FLANK_COST_BONUS } else { 1.0 };
+            let hazard_mult = if points.len() < raw_len
+                || !points.iter().all(|&p| cx.tactics.fine_goal(p, cx.now, Some(side)))
+            {
+                1.15
+            } else {
+                1.0
+            };
+            let eff_cost =
+                raw_cost * role_mult * hazard_mult * RAID_MATE_COST_PENALTY.powi(mates as i32);
+            Some((eff_cost, raw_cost, route_idx, is_flank, points))
         })
-        .filter(|points| points.last().is_some_and(|&g| cx.can_go_into_base(g)))
         .collect();
+    if !route_candidates.is_empty() {
+        if let Some(rng) = rng {
+            route_candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+            let best_eff = route_candidates[0].0.max(1.0);
+            let pool: Vec<_> = route_candidates
+                .into_iter()
+                .take(RAID_DIVERSIFY_TOP_K)
+                .filter(|c| c.0 <= best_eff * RAID_DIVERSIFY_BAND)
+                .collect();
+            let weights: Vec<f32> = pool
+                .iter()
+                .map(|c| (best_eff / c.0.max(1.0)).powi(2))
+                .collect();
+            let total: f32 = weights.iter().sum();
+            let mut pick_rng = Rng::new(
+                rng.next_u64()
+                    ^ (cx.me.place as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    ^ u64::from(cx.now / 1_000),
+            );
+            let mut draw = pick_rng.unit() * total;
+            let chosen_idx = weights
+                .iter()
+                .position(|&w| {
+                    draw -= w;
+                    w > 0.0 && draw < 0.0
+                })
+                .unwrap_or(0);
+            let (_, raw_cost, route_idx, is_flank, points) = pool.into_iter().nth(chosen_idx)?;
+            log::debug!(
+                "raid: bot {} picked route {} (flank={}, raw_cost={:.1}, pool={}) at {} ms",
+                cx.me.place,
+                route_idx,
+                is_flank,
+                raw_cost,
+                weights.len(),
+                cx.now
+            );
+            return Some(((raw_cost, points), raid_counts::Count::ApproachRoute));
+        }
+        let (_, raw_cost, _, _, points) = route_candidates
+            .into_iter()
+            .min_by(|a, b| a.1.total_cmp(&b.1).then(a.2.cmp(&b.2)))?;
+        return Some(((raw_cost, points), raid_counts::Count::ApproachRoute));
+    }
     // The ring's points round the container (none where no floor the bot can go to), by bearing; none for a bot already
     // inside the ring (going out to it would be going back).
     let ring = || -> Vec<Vec<Vec3>> {
@@ -376,9 +522,11 @@ fn cheapest(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidAp
             })
             .collect()
     };
-    let (candidates, kind) = if routes.is_empty() { (ring(), raid_counts::Count::ApproachRing) } else { (routes, raid_counts::Count::ApproachRoute) };
-    let best = candidates.into_iter().map(|p| (price(cx, container, rule, &p), p)).min_by(|a, b| a.0.total_cmp(&b.0))?;
-    Some((best, kind))
+    let best = ring()
+        .into_iter()
+        .map(|p| (price(cx, container, rule, &p), p))
+        .min_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some((best, raid_counts::Count::ApproachRing))
 }
 
 /// [fix-team `mods.raid_replan`] Whether the lane of the way `way` turned bad since `since`: an enemy the team's own senses put
@@ -473,8 +621,31 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     // [fix-team `mods.raid_approach`] Its chosen approach first; at its gather point the push gather, regroup (or in).
     if let State::Via { points, next, priced } = state {
         let reach = num("reach_m");
-        while *next < points.len() && cx.me.feet.distance_xz(points[*next]) <= reach {
-            *next += 1;
+        while *next < points.len() {
+            let p = points[*next];
+            if cx.me.feet.distance_xz(p) <= reach {
+                *next += 1;
+            } else if cx
+                .tactics
+                .world
+                .grid
+                .locate(p, 3.0)
+                .is_some_and(|node| !cx.tactics.allowed(node, cx.now, cx.bot.side, true))
+            {
+                log::debug!(
+                    "raid: bot {} skipping hazard waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",
+                    cx.me.place,
+                    *next,
+                    points.len(),
+                    p.x,
+                    p.y,
+                    p.z,
+                    cx.now
+                );
+                *next += 1;
+            } else {
+                break;
+            }
         }
         replan(cx, at, points, next, priced);
         if let Some(&p) = points.get(*next) {
@@ -957,5 +1128,154 @@ mod tests {
         };
         assert_eq!(state, State::GoIn);
         assert!(matches!(go_in.go, Go::To { .. }), "advances on Push::Commit: {go_in:?}");
+    }
+
+    #[test]
+    fn steal_flank_route_keeps_outward_waypoints_and_diversifies_across_top_safe_routes() {
+        use crate::v026g::bots::routes::HumanRoute;
+        use crate::v026g::bots::tuning::RaidApproach;
+        let target = TargetRef::Container(1);
+        let container = Vec3::new(68.0, 0.0, 30.0);
+
+        // 1. Outward flanking arc: bot at (30, 0, 20) (dist to container = 39.3 m).
+        // First waypoint (30, 0, 5) is farther from container (45.5 m > 39.3 m) laterally,
+        // before curving along z = 5 into (55, 0, 12).
+        let make_arc = |roles: Vec<RouteRole>| {
+            let mut s = raid(2);
+            s.tuning.mods.raid_approach = Some(RaidApproach::default());
+            s.tuning.mods.raid_regroup = None;
+            s.view.places[0].feet = Vec3::new(30.0, 0.0, 20.0);
+            s.tactics.set_routes(vec![HumanRoute {
+                team: 0,
+                lives: 20,
+                reward: 2.0,
+                fight: 1.0,
+                battery: 0.5,
+                points: vec![
+                    Vec3::new(30.0, 0.0, 5.0),
+                    Vec3::new(45.0, 0.0, 5.0),
+                    Vec3::new(50.0, 0.0, 14.0),
+                ],
+                roles,
+                ..Default::default()
+            }]);
+            s
+        };
+        assert!(Vec3::new(30.0, 0.0, 5.0).distance_xz(container) > Vec3::new(30.0, 0.0, 20.0).distance_xz(container));
+        let s_flank = make_arc(vec![RouteRole::Steal, RouteRole::Flank]);
+        let State::Via { points: flank_pts, .. } = start(target, &s_flank.cx(0), &mut Rng::new(7)) else {
+            panic!("expected Via state");
+        };
+        assert!(
+            flank_pts[0].distance_xz(Vec3::new(30.0, 0.0, 5.0)) < 1.0,
+            "Steal/Flank route must keep outward lateral waypoint: {flank_pts:?}"
+        );
+        let s_plain = make_arc(vec![]);
+        let State::Via { points: plain_pts, .. } = start(target, &s_plain.cx(0), &mut Rng::new(7)) else {
+            panic!("expected Via state");
+        };
+        assert!(
+            plain_pts[0].distance_xz(Vec3::new(30.0, 0.0, 5.0)) > 5.0,
+            "untagged route keeps monotonic strip: {plain_pts:?}"
+        );
+
+        // 2. Diversification across 3 safe routes (center + north flank + south steal) across seeds.
+        let mut s = raid(2);
+        s.tuning.mods.raid_approach = Some(RaidApproach::default());
+        s.tuning.mods.raid_regroup = None;
+        s.view.places[0].feet = Vec3::new(10.0, 0.0, 20.0);
+        let mk = |roles: Vec<RouteRole>, z: f32| HumanRoute {
+            team: 0,
+            lives: 20,
+            reward: 2.0,
+            fight: 1.0,
+            battery: 0.5,
+            points: vec![
+                Vec3::new(25.0, 0.0, z),
+                Vec3::new(38.0, 0.0, z),
+                Vec3::new(50.0, 0.0, z),
+            ],
+            roles,
+            ..Default::default()
+        };
+        s.tactics.set_routes(vec![
+            mk(vec![], 22.0),
+            mk(vec![RouteRole::Flank], 34.0),
+            mk(vec![RouteRole::Steal], 6.0),
+        ]);
+        let (mut north, mut mid, mut south) = (0usize, 0usize, 0usize);
+        for seed in 0..120 {
+            let State::Via { points, .. } = start(target, &s.cx(0), &mut Rng::new(seed)) else {
+                panic!("expected Via state");
+            };
+            let z = points[0].z;
+            if z > 28.0 {
+                north += 1;
+            } else if z < 12.0 {
+                south += 1;
+            } else {
+                mid += 1;
+            }
+        }
+        assert!(
+            north > 15 && south > 15 && mid > 5,
+            "raids should diversify across top safe routes: north={north} mid={mid} south={south}"
+        );
+        assert!(
+            north + south > mid,
+            "Steal/Flank routes should be preferred over plain center route: north={north} south={south} mid={mid}"
+        );
+    }
+
+    #[test]
+    fn via_skips_waypoint_inside_active_hazard() {
+        use crate::v026g::bots::anomalies::Control;
+        use crate::v026g::bots::hazards::Activity;
+        let target = TargetRef::Container(1);
+        let hazard_at = Vec3::new(35.0, 0.0, 30.0);
+        let safe_next = Vec3::new(52.0, 0.0, 30.0);
+        let mut s = raid(2);
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(
+            crate::v026g::bots::tactics::tests::field_with(|map| {
+                map.zones.push(mapdata::Zone {
+                    kind: mapdata::ZoneKind::Damage,
+                    name: "raid_zone".into(),
+                    team: -1,
+                    position: hazard_at,
+                    protection: None,
+                    damage_type: "electro".into(),
+                    damage: Some(mapdata::Damage {
+                        max_hit: 0.6,
+                        parts: 2,
+                        continuous: true,
+                        ..mapdata::Damage::default()
+                    }),
+                    shapes: vec![mapdata::Shape {
+                        kind: mapdata::ShapeKind::Box,
+                        center: hazard_at + Vec3::new(0.0, 1.0, 0.0),
+                        rotation: mapdata::Rotation::IDENTITY,
+                        half: Vec3::new(3.0, 2.0, 3.0),
+                    }],
+                });
+            }),
+            1.0,
+        );
+        s.tactics.hazards.zones[0].control = Control::Timer;
+        s.tactics.hazards.zones[0].activity = Activity::Spans(vec![(10_000, u32::MAX)]);
+        s.view.places[0].feet = Vec3::new(10.0, 0.0, 30.0);
+        s.view.clock = 12_000;
+        let mut state = State::Via {
+            points: vec![hazard_at, safe_next],
+            next: 0,
+            priced: 12_000,
+        };
+        let mut rng = Rng::new(1);
+        let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else {
+            panic!("expected continue");
+        };
+        assert!(
+            matches!(intent.go, Go::To { at, .. } if at.distance_xz(safe_next) < 0.1),
+            "active hazard waypoint must be skipped in Raid::Via: {intent:?}"
+        );
     }
 }
