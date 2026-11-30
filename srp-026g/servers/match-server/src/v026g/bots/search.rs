@@ -467,6 +467,7 @@ impl Drop for SearchMemory {
         if left == Ok(0) {
             let rests = super::body::clear_rests();
             let sweeps = mapdata::controller::sweep_memo::clear_table();
+            let escape_bytes = super::tactics::clear_escape_scratch();
             let bytes = mapdata::search_memory_bytes();
             mapdata::free_search_memory();
             // [marked walk] A log's only, once the last match with bots ends: how often the marked walks' price (a link the
@@ -481,10 +482,11 @@ impl Drop for SearchMemory {
             if unknown > 0 {
                 log::info!("Bots' pulled legs held back unwalked (walk budget spent) since the last such line: {unknown}");
             }
-            if bytes > 0 || rests > 0 || sweeps > 0 {
+            if bytes > 0 || escape_bytes > 0 || rests > 0 || sweeps > 0 {
                 log::info!(
-                    "No match with bots left: search arrays given back ({:.1} MB), cleared {rests} client-rest and {sweeps} sweep-memo entries",
-                    bytes as f64 / 1e6
+                    "No match with bots left: search arrays given back ({:.1} MB), escape scratch ({:.1} MB), cleared {rests} client-rest and {sweeps} sweep-memo entries",
+                    bytes as f64 / 1e6,
+                    escape_bytes as f64 / 1e6
                 );
             }
         }
@@ -513,6 +515,10 @@ pub(super) struct Pending {
     pub(super) body: crossing::CrossBody,
     /// A crossing's search, after the plain one (`crossing.rs`).
     pub(super) second: Option<crossing::Second>,
+    /// [unstick.drop_shut_last_resort] Retry filter with the body's shut drops/walks opened again if the main search finds no way.
+    pub(super) unshut: Option<RouteFilter>,
+    /// Whether this search ran on the unshut filter, making a no-way answer proof for the plays.
+    pub(super) was_unshut: bool,
 }
 
 impl Bots {
@@ -557,7 +563,7 @@ impl Bots {
         };
         let floors = &mut grant.floors;
         let (time, side, objective) = (pending.time, pending.side, pending.objective);
-        let filter = pending.filter.clone();
+        let mut filter = pending.filter.clone();
         let start = pending.ends.0;
         let body = pending.body.clone();
         #[cfg(test)]
@@ -641,10 +647,50 @@ impl Bots {
             if route.is_none() && filter.has_soft() {
                 let through = filter.without_soft();
                 match tactics.start_route(from, to, time, side, objective, &through, floors) {
-                    Ok(found) => route = found,
+                    Ok(found) => {
+                        route = found;
+                        filter = through;
+                    }
                     Err(planning) => {
                         pending.planning = planning;
                         pending.filter = through;
+                        grant.leave_under_way(pending);
+                        return;
+                    }
+                }
+            }
+            // [unstick.drop_shut_last_resort] A275: no way with the drops/walks it shut, so retry with them opened again.
+            if route.is_none()
+                && let Some(unshut) = pending.unshut.take()
+            {
+                let found = tactics.start_route(from, to, time, side, objective, &unshut, floors);
+                #[cfg(test)]
+                super::stuck::drop_shuts::count(match found {
+                    Ok(Some(_)) => super::stuck::drop_shuts::UNSHUT_FOUND,
+                    Ok(None) => super::stuck::drop_shuts::UNSHUT_NONE,
+                    Err(_) => super::stuck::drop_shuts::UNSHUT_LEFT,
+                });
+                match found {
+                    Ok(found) => {
+                        log::debug!(
+                            "bot {} pending search unshut retry toward {:?}: {}",
+                            pending.place,
+                            pending.goal,
+                            if found.is_some() { "found" } else { "none" }
+                        );
+                        route = found;
+                        filter = unshut;
+                        pending.was_unshut = true;
+                    }
+                    Err(planning) => {
+                        log::debug!(
+                            "bot {} pending search continuing unshut multi-poll toward {:?}",
+                            pending.place,
+                            pending.goal
+                        );
+                        pending.planning = planning;
+                        pending.filter = unshut;
+                        pending.was_unshut = true;
                         grant.leave_under_way(pending);
                         return;
                     }
@@ -732,8 +778,12 @@ impl Bots {
                 bot.nav_log.push_once(super::nav_log::Kind::Route, super::nav_log::fall_closed_key(&closed), time, line);
             }
             if route.is_none() {
-                let retried =
-                    super::drive::NoWayRetries { stuck_spots: filter.has_soft(), reach: filter.reach(), ..Default::default() };
+                let retried = super::drive::NoWayRetries {
+                    stuck_spots: filter.has_soft(),
+                    drop_shuts: pending.was_unshut,
+                    unshut_proof: pending.was_unshut,
+                    reach: filter.reach(),
+                };
                 super::drive::no_way_line(bot, tactics, (Some(from), Some(to)), pending.goal, last_end, retried, (time, side, objective));
                 // [bot traps] An exhaustive failure (no budget cut it short): the goal on cool-down for this bot while it stays
                 // where the search could walk from.
@@ -767,7 +817,12 @@ impl Bots {
             {
                 bot.bench_found_ring = crossed && crossing::last_ring();
             }
-            bot.features.crossing.found = Some((pending.goal, route, crossed));
+            bot.features.crossing.found = Some(crossing::Found {
+                goal: pending.goal,
+                route,
+                crossed,
+                was_unshut: pending.was_unshut,
+            });
         }
     }
 }
@@ -944,5 +999,112 @@ mod queue_tests {
         drop(second);
         assert_eq!(super::super::body::rest_cache_len(), 0);
         assert_eq!(mapdata::controller::sweep_memo::held_entries(), 0);
+    }
+
+    #[test]
+    fn pending_search_retries_unshut_and_sets_was_unshut() {
+        let world = super::super::tactics::tests::field();
+        let tactics = super::super::tactics::Tactics::new(world.clone(), 1.0);
+        let grid = &world.grid;
+        let from = grid.locate(Vec3::new(15.0, 0.0, 20.0), 1.0).unwrap();
+        let to = grid.locate(Vec3::new(35.0, 0.0, 20.0), 1.0).unwrap();
+        let goal = grid.position(to);
+
+        // Put a shut vertical band at x = 25 +/- 1.5 m between `from` (x=15) and `to` (x=35) so both endpoints
+        // are open, the initial search expands >1 floor (going pending under a 1-floor budget) and then fails
+        // exhaustively on resume, while `unshut` is fully open.
+        let grid_for_closed = world.grid.clone();
+        let closed = RouteFilter::open().with_floors(move |n| (grid_for_closed.position(n).x - 25.0).abs() > 1.5);
+        let unshut = RouteFilter::open();
+
+        // Force multi-poll by starting with a 1-floor budget.
+        let mut tiny = 1usize;
+        let planning = tactics
+            .start_route(from, to, 1_000, Some(0), false, &closed, &mut tiny)
+            .expect_err("1-floor budget leaves search pending");
+
+        let tuning = std::sync::Arc::new(super::super::tuning::Tuning::default());
+        let mut bots = Bots::new(
+            1,
+            survarium::v026g::maps::RuleMode::Batteries,
+            1,
+            &[0],
+            &[true],
+            &[None],
+            tuning,
+            super::super::Trace::none(0),
+        );
+        bots.tactics = Some(tactics);
+        bots.features.searching.new_poll(SearchQueue::Fair, 10_000, [1, 0]);
+        {
+            let mut grant = bots.features.searching.grant(0, 0).expect("grant");
+            grant.leave_under_way(Pending {
+                place: 0,
+                goal,
+                time: 1_000,
+                side: Some(0),
+                objective: false,
+                ends: (from, to),
+                filter: closed.clone(),
+                hazards: bots.tactics.as_ref().unwrap().hazards.version(),
+                planning,
+                body: crossing::CrossBody::searched(),
+                second: None,
+                unshut: Some(unshut),
+                was_unshut: false,
+            });
+        }
+        bots.features.searching.new_poll(SearchQueue::Fair, 50_000, [1, 0]);
+        bots.go_on_searching();
+        let found = bots.bots[0]
+            .as_mut()
+            .unwrap()
+            .features
+            .crossing
+            .found
+            .take()
+            .expect("pending search finished");
+        assert!(found.route.is_some(), "pending search must retry unshut and find the open route");
+        assert!(found.was_unshut, "was_unshut must be true after unshut retry");
+
+        // Now test when unshut ALSO finds no way: was_unshut must still be true for no-way proof.
+        let mut tiny2 = 1usize;
+        let planning2 = bots
+            .tactics
+            .as_ref()
+            .unwrap()
+            .start_route(from, to, 2_000, Some(0), false, &closed, &mut tiny2)
+            .expect_err("1-floor budget leaves search pending");
+        bots.features.searching.new_poll(SearchQueue::Fair, 10_000, [1, 0]);
+        {
+            let mut grant = bots.features.searching.grant(0, 0).expect("grant");
+            grant.leave_under_way(Pending {
+                place: 0,
+                goal,
+                time: 2_000,
+                side: Some(0),
+                objective: false,
+                ends: (from, to),
+                filter: closed.clone(),
+                hazards: bots.tactics.as_ref().unwrap().hazards.version(),
+                planning: planning2,
+                body: crossing::CrossBody::searched(),
+                second: None,
+                unshut: Some(closed),
+                was_unshut: false,
+            });
+        }
+        let mut found2 = None;
+        for _ in 0..8 {
+            bots.features.searching.new_poll(SearchQueue::Fair, 50_000, [1, 0]);
+            bots.go_on_searching();
+            if let Some(ans) = bots.bots[0].as_mut().unwrap().features.crossing.found.take() {
+                found2 = Some(ans);
+                break;
+            }
+        }
+        let found2 = found2.expect("pending unshut-none search finished");
+        assert!(found2.route.is_none());
+        assert!(found2.was_unshut, "was_unshut must be true even when unshut finds no way");
     }
 }

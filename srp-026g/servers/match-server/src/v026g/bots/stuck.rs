@@ -839,8 +839,38 @@ impl Stuck {
             Some(spot) => {
                 spot.last = time;
                 spot.times += 1;
-                // [ladder after a fall] Each mark starts its catches again: only the stucks after the last one count.
+                // [ladder after a fall] Each genuine route fall starts its catches again: only the stucks after the last fall count.
                 spot.mark = Mark::Marked(None);
+            }
+            None => self.spots.push(Spot {
+                at,
+                first: time,
+                last: time,
+                times: 1,
+                mark: Mark::Marked(None),
+            }),
+        }
+    }
+
+    /// Marks `at` for a failed jump or drop link ([`Self::failed_jump`], [`Self::failed_drop`]): avoided as a fall spot,
+    /// transitioning an unmarked spot to `Mark::Marked(None)` so link failures alone never trigger [`Self::hopeless`],
+    /// while preserving any existing `Mark::Marked(Some(caught))` catches accumulated at the spot (so a same-tick
+    /// `walking_in` + `failed_drop` or repeated `failed_jump`s in a pit cannot wipe the ladder progress).
+    fn mark_failed_link(&mut self, time: u32, at: Vec3) {
+        self.told.push((at, true));
+        self.spots.retain(|spot| spot.last + SPOT_KEPT_MS > time);
+        match self.spots.iter_mut().find(|spot| near(spot.at, at)) {
+            Some(spot) => {
+                spot.last = time;
+                spot.times += 1;
+                if matches!(spot.mark, Mark::Unmarked) {
+                    spot.mark = Mark::Marked(None);
+                } else if let Mark::Marked(Some(caught)) = spot.mark {
+                    log::trace!(
+                        "stuck: failed link at ({:.2}, {:.2}, {:.2}) preserving {} caught ticks since {}",
+                        at.x, at.y, at.z, caught.times, caught.first
+                    );
+                }
             }
             None => self.spots.push(Spot {
                 at,
@@ -899,7 +929,7 @@ impl Stuck {
     /// will not make that jump again before then, and a search that found
     /// no other way was handed the same route every tick.
     pub fn failed_jump(&mut self, time: u32, at: Vec3, landing: Option<Vec3>) {
-        self.fell(time, at);
+        self.mark_failed_link(time, at);
         if let Some(landing) = landing {
             self.shut(Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Until(time + JUMP_SHUT_MS) }, time);
             self.failed_links.push(super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing });
@@ -937,7 +967,7 @@ impl Stuck {
     /// `taken`: the drop its route went down (its take-off and landing waypoints), told to the match as a link it failed
     /// (`dead_links.rs`); the others beside it are shut for this body only.
     pub fn failed_drop(&mut self, time: u32, at: Vec3, landings: &[Vec3], kept_ms: u32, taken: Option<(Vec3, Vec3)>) {
-        self.fell(time, at);
+        self.mark_failed_link(time, at);
         for &landing in landings {
             self.shut(Shut { kind: ShutKind::Drop, landing, lasts: Lasts::Until(time + kept_ms) }, time);
         }
@@ -2763,9 +2793,9 @@ mod tests {
         for k in 0..4 {
             catch(&mut stuck, 80_000 + k * 3_000);
         }
-        // Four catches after the mark at 79.1 s, then a failed jump: a mark again, its catches start again.
+        // Four catches after the mark at 79.1 s, then a genuine route fall: a fresh fall resets the catches.
         assert_eq!(stuck.hopeless(91_600, 0), None);
-        stuck.failed_jump(91_600, spot, None);
+        stuck.fell(91_600, spot);
         assert_eq!(stuck.spot_at(spot).map(|s| s.mark), Some(Mark::Marked(None)));
         for k in 0..HOPELESS_TIMES {
             let at = 92_000 + k * 3_000;
@@ -2781,6 +2811,57 @@ mod tests {
             stuck.spot_at(spot).map(|s| s.mark),
             Some(Mark::Marked(Some(Caught { first: 93_600, times: HOPELESS_TIMES })))
         );
+    }
+
+    #[test]
+    fn failed_jump_and_failed_drop_preserve_caught_catches() {
+        let spot = Vec3::new(-9.5, 14.6, 35.5);
+        let landing = Vec3::new(-9.5, 12.0, 36.5);
+        let catch = |stuck: &mut Stuck, at: u32| {
+            assert_eq!(walk(stuck, at, spot, None), None);
+            assert!(walk(stuck, at + 1_600, spot, None).is_some(), "caught at {at}");
+        };
+
+        // Failed jumps interleaved with catches preserve Mark::Marked(Some(Caught)) and still reach Hopeless.
+        let mut stuck = Stuck::default();
+        stuck.fell(65_400, spot);
+        for k in 0..HOPELESS_TIMES {
+            let at = 70_000 + k * 3_000;
+            catch(&mut stuck, at);
+            stuck.failed_jump(at + 1_600, spot, Some(landing));
+            let hopeless = stuck.hopeless(at + 1_600, 0);
+            if k + 1 < HOPELESS_TIMES {
+                assert_eq!(hopeless, None);
+            } else {
+                assert_eq!(hopeless, Some(Hopeless { since: 71_600, why: HopelessWhy::Ladder(spot) }));
+            }
+        }
+        assert_eq!(
+            stuck.spot_at(spot).map(|s| s.mark),
+            Some(Mark::Marked(Some(Caught { first: 71_600, times: HOPELESS_TIMES })))
+        );
+
+        // Same-tick walking_in() + failed_drop() (as in bots/mod.rs) transitions Unmarked -> Marked(None) on the
+        // first catch, then preserves Caught across subsequent catches until Hopeless is reached.
+        let mut drop_stuck = Stuck::default();
+        for k in 0..=HOPELESS_TIMES {
+            let at = 10_000 + k * 3_000;
+            catch(&mut drop_stuck, at);
+            drop_stuck.failed_drop(at + 1_600, spot, &[landing], 45_000, Some((spot, landing)));
+            let hopeless = drop_stuck.hopeless(at + 1_600, 0);
+            if k < HOPELESS_TIMES {
+                assert_eq!(hopeless, None, "catch {k}");
+            } else {
+                assert_eq!(hopeless, Some(Hopeless { since: 14_600, why: HopelessWhy::Ladder(spot) }));
+            }
+        }
+
+        // Link failures alone without walking_in() catches never trigger Hopeless.
+        let mut jumps_only = Stuck::default();
+        for k in 0..HOPELESS_TIMES + 2 {
+            jumps_only.failed_jump(10_000 + k * 1_000, spot, Some(landing));
+        }
+        assert_eq!(jumps_only.hopeless(20_000, 0), None);
     }
 
     /// The owner's rule: the defaults with the 60 s on.

@@ -3040,6 +3040,8 @@ impl Tactics {
         objective: bool,
         hard: impl Fn(NodeId) -> bool,
         crossable: impl Fn(NodeId) -> bool,
+        reach: mapdata::Reach,
+        walks: Option<Arc<mapdata::regions::ShutWalks>>,
         iters: &mut usize,
     ) -> Result<Option<Route>, path::Planning> {
         #[cfg(test)]
@@ -3057,9 +3059,9 @@ impl Tactics {
             goal,
             |node| self.crossing_allowed(node, time, side, objective, at, &hard, &crossable),
             |region| self.spawn_ok(self.base.regions.middle(region), side, objective),
-            mapdata::Reach::FULL,
+            reach,
             None,
-            None,
+            walks,
             iters,
         )
     }
@@ -3458,8 +3460,9 @@ impl Tactics {
                 return Some((grid.position(node), if k == 0 { StepOutPick::Nearest } else { StepOutPick::Later }));
             }
         }
-        let farthest = scan.farthest.filter(|&(_, far)| far > scan.start_far + STEP_OUT_GAIN_M);
-        farthest.or_else(|| scan.outside.first().map(|&node| (node, scan.start_far))).map(|(node, _)| (grid.position(node), StepOutPick::Farthest))
+        scan.farthest
+            .filter(|&(_, far)| far > scan.start_far + STEP_OUT_GAIN_M)
+            .map(|(node, _)| (grid.position(node), StepOutPick::Farthest))
     }
 
     /// The breadth-first search of [`Self::step_out`] over the floors within `reach_m` of walking: the floors outside `radius`
@@ -3502,7 +3505,14 @@ impl Tactics {
             }
             let at = grid.position(a);
             for (b, _) in grid.links(a) {
-                if !grid.plans(a, b) || !filter.hard_open(grid, b) || seen.contains(&b) || far(b) < nearest_allowed {
+                // Once on an open floor (`ok`), never expand through active zones/closed floors;
+                // a body already starting inside a zone (`!ok`) may traverse zone floors until leaving.
+                if !grid.plans(a, b)
+                    || !filter.hard_open(grid, b)
+                    || (ok && !open(b))
+                    || seen.contains(&b)
+                    || far(b) < nearest_allowed
+                {
                     continue;
                 }
                 let next = d + grid.position(b).distance_xz(at);
@@ -3655,7 +3665,7 @@ impl Tactics {
         crossing: bool,
         walk: Option<WalkRoute>,
     ) -> bool {
-        if self.hazards.zones.is_empty() {
+        if self.hazards.zones.is_empty() && self.hazards.live.is_empty() {
             return false;
         }
         let grid = &self.world.grid;
@@ -4964,6 +4974,19 @@ impl EscapeSeen<'_> {
 thread_local! {
     static ESCAPE_SCRATCH: std::cell::RefCell<EscapeScratch> =
         const { std::cell::RefCell::new(EscapeScratch { stamps: Vec::new(), stamp: 0, queue: std::collections::VecDeque::new() }) };
+}
+
+/// Frees the thread-local escape BFS scratch buffer when no bot matches remain, returning reclaimed bytes.
+pub(crate) fn clear_escape_scratch() -> usize {
+    ESCAPE_SCRATCH.with(|cell| {
+        let mut scratch = cell.borrow_mut();
+        let bytes = scratch.stamps.capacity() * std::mem::size_of::<u32>()
+            + scratch.queue.capacity() * std::mem::size_of::<(NodeId, f32)>();
+        scratch.stamps = Vec::new();
+        scratch.stamp = 0;
+        scratch.queue = std::collections::VecDeque::new();
+        bytes
+    })
 }
 
 impl EscapeScratch {
@@ -6890,6 +6913,65 @@ pub(super) mod tests {
         assert!(tactics.plan_escape_bounded(from, to, |_| true, 1).is_none(), "tiny iter cap stops early");
         assert!(tactics.route_nodes_bounded(from, to, 0, Some(0), false, &RouteFilter::open(), 16_000).is_some());
         assert!(tactics.route_nodes_bounded(from, to, 0, Some(0), false, &RouteFilter::open(), 1).is_none());
+    }
+
+    #[test]
+    fn step_out_scan_does_not_expand_through_active_zone_and_drops_unreachable_outside() {
+        let world = field();
+        let mut tactics = Tactics::new(world.clone(), 1.0);
+        let grid = &world.grid;
+        // Put a wide live anomaly wall at x = 26..34 across z = 0..60 (blocking direct +x flee from x = 23).
+        let fields: Vec<_> = (0..10)
+            .map(|i| live_field(i + 1, Vec3::new(30.0, 0.0, 6.0 * i as f32), 4.0, LIVE_ON))
+            .collect();
+        tactics.hazards.set_fields(&fields, &world.grid, 0);
+        let from = grid.locate(Vec3::new(23.0, 0.0, 20.0), 1.0).unwrap();
+        assert!(tactics.allowed(from, 0, Some(0), false), "start must be open");
+        let rest = Vec3::new(21.0, 0.0, 20.0);
+        let open = RouteFilter::open();
+        // With the active zone wall at x = 26..34, step_out_scan must not expand through the wall to x > 34.
+        let scan = tactics.step_out_scan(from, rest, 10.5, 20.0, 0, Some(0), false, &open, STEP_OUT_CANDIDATES, false);
+        assert!(
+            scan.outside.iter().all(|&n| grid.position(n).x < 26.5),
+            "step_out_scan expanded through active zone wall: {:?}",
+            scan.outside.iter().map(|&n| grid.position(n)).collect::<Vec<_>>()
+        );
+        // When reach_m is tiny so no outside node's route fits AND no farthest gain exists, step_out_routes returns None
+        // instead of handing back an already-rejected unreachable outside[0].
+        let near_rest = Vec3::new(22.5, 0.0, 20.0);
+        let res = tactics.step_out_routes(from, near_rest, 2.0, 0.1, 0.1, 0, Some(0), false, &open);
+        assert!(res.is_none(), "must not fall back to rejected unreachable outside[0]: {res:?}");
+    }
+
+    #[test]
+    fn route_shut_ahead_detects_live_anomaly_field_without_baked_zones() {
+        let world = field();
+        let mut tactics = Tactics::new(world.clone(), 1.0);
+        assert!(tactics.hazards.zones.is_empty(), "field has no baked zones");
+        let grid = &world.grid;
+        let from = grid.locate(Vec3::new(15.0, 0.0, 20.0), 1.0).unwrap();
+        let to = grid.locate(Vec3::new(35.0, 0.0, 20.0), 1.0).unwrap();
+        let mut route = tactics
+            .route_nodes(from, to, 0, Some(0), false, &RouteFilter::open())
+            .expect("plain route before live field");
+        assert!(!tactics.route_shut_ahead(&mut route, Vec3::new(15.0, 0.0, 20.0), 0, false, None));
+        // Spawn a damaging live anomaly field directly on the route ahead at x = 22.
+        tactics.hazards.set_fields(&[live_field(1, Vec3::new(22.0, 0.0, 20.0), 3.0, LIVE_ON)], &world.grid, 0);
+        assert!(
+            tactics.route_shut_ahead(&mut route, Vec3::new(15.0, 0.0, 20.0), 0, false, None),
+            "route_shut_ahead must detect live anomaly fields even with zero baked zones"
+        );
+    }
+
+    #[test]
+    fn clear_escape_scratch_frees_allocated_buffers() {
+        EscapeScratch::with(256, 0, |seen, queue| {
+            seen.insert(1);
+            queue.push_back((1, 1.0));
+        });
+        let freed = clear_escape_scratch();
+        assert!(freed >= 256 * std::mem::size_of::<u32>(), "expected freed scratch bytes, got {freed}");
+        assert_eq!(clear_escape_scratch(), 0, "second clear has nothing left to free");
     }
 
 }

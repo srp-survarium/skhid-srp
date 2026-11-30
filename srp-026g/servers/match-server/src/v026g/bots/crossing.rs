@@ -394,6 +394,8 @@ pub fn start(
         objective,
         |n| filter.hard_open(&tactics.world.grid, n),
         |n| crossable(tactics, n, body),
+        filter.reach(),
+        filter.walks(),
         floors,
     );
     #[cfg(test)]
@@ -728,13 +730,22 @@ pub fn counts() -> [u64; 7] {
     COUNTS.with(|c| c.get())
 }
 
+/// The finished answer of a multi-poll route search (`search::Pending`), handed to its bot on the next tick.
+pub struct Found {
+    pub goal: Vec3,
+    pub route: Option<Route>,
+    pub crossed: bool,
+    /// Whether the search finished on the unshut filter (drops/walks opened again), making `route: None` proof for the plays.
+    pub was_unshut: bool,
+}
+
 /// A bot's crossing state, by feature ([`super::features`]): the answer of its route search that went on over
 /// several polls ([`Pending`]) and the goal and the plain route it kept.
 #[derive(Default)]
 pub struct BotState {
-    /// The goal, the route or none, and whether the route is a crossing. Taken at its next tick, and used if it
-    /// still heads there.
-    pub found: Option<(Vec3, Option<Route>, bool)>,
+    /// The goal, the route or none, whether the route is a crossing, and whether it ran unshut. Taken at its next tick,
+    /// and used if it still heads there.
+    pub found: Option<Found>,
     /// The goal its route crosses zones on all match to: while it heads there, those zones' floors are not
     /// escaped from nor shut its route ahead.
     pub goal: Option<Vec3>,

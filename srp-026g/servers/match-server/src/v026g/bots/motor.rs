@@ -7072,10 +7072,13 @@ pub mod band_jumps {
     }
 
     /// Per face (the take-off's metre bin: x, z, y in 2 m), the presses, the arrivals backed off from, the times it was
-    /// got up and given up; the faces of a rise over [`super::WALK_JUMP_TOP_M`] only.
+    /// got up and given up; the faces of a rise over [`super::WALK_JUMP_TOP_M`] only. Test-only so production servers
+    /// never accumulate unbounded entries across matches.
+    #[cfg(test)]
     static FACES: std::sync::Mutex<std::collections::BTreeMap<(i32, i32, i32), [u32; 4]>> =
         std::sync::Mutex::new(std::collections::BTreeMap::new());
 
+    #[cfg(test)]
     pub fn face(take_off: super::Vec3, rise: f32, event: Event) {
         if rise <= super::WALK_JUMP_TOP_M {
             return;
@@ -7086,7 +7089,12 @@ pub mod band_jumps {
         }
     }
 
+    #[cfg(not(test))]
+    #[inline]
+    pub fn face(_take_off: super::Vec3, _rise: f32, _event: Event) {}
+
     /// The `n` faces with the most presses and arrivals backed off from: ((x, z, y/2), [presses, refused, up, gave up]).
+    #[cfg(test)]
     pub fn top_faces(n: usize) -> Vec<((i32, i32, i32), [u32; 4])> {
         let mut faces: Vec<_> = FACES.lock().map(|f| f.iter().map(|(&k, &v)| (k, v)).collect()).unwrap_or_default();
         faces.sort_by(|a, b| (b.1[0] + b.1[1]).cmp(&(a.1[0] + a.1[1])).then(a.0.cmp(&b.0)));

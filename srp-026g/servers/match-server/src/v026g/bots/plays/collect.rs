@@ -2099,20 +2099,29 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // the game drops it. In 919 human carries under fire, those who kept
     // carrying did no worse than those who dropped.
     if let Some(battery) = cx.me.carrying {
+        // Yield to a running LateDenial play so it keeps Rank::Alarm to drop its stolen battery.
+        if matches!(cx.bot.current, Some((PlayKind::LateDenial, _, _))) {
+            return;
+        }
         // Its escape from a pocket given up, the commander gives it no
         // slotted play (`team::assign_trapped`): no slot, so its Collect
         // stays to let go of the battery (`State::LetGo`). Nobody else can
         // take a battery in its hands anyway.
+        // Emit directly at Rank::Alarm without gating on `set_aside` (as `Sneak` does when carrying),
+        // so a carrier is never dropped into a fight play that fires and drops the battery.
         let gave_up = cx.trapped().is_some_and(|t| t.gave_up);
-        if let Some(mut candidate) = cx.candidate_given(
-            PlayKind::Collect,
-            TargetRef::Battery(battery),
-            (!gave_up).then_some(battery as u32),
-            &[(Input::Health, 1.0), (Input::EnemiesNearTarget, 0.0)],
-        ) {
-            candidate.rank = Rank::Alarm;
-            out.push(candidate);
-        }
+        let slot = (!gave_up).then_some(SlotKey {
+            kind: PlayKind::Collect,
+            key: battery as u32,
+        });
+        out.push(Candidate {
+            kind: PlayKind::Collect,
+            target: TargetRef::Battery(battery),
+            rank: Rank::Alarm,
+            score: Score::ONE,
+            why: Explain::default(),
+            slot,
+        });
         return;
     }
     for battery in 0..cx.view.batteries.len() {
@@ -2397,11 +2406,11 @@ pub enum State {
     /// Home with the battery, and every search for the way home fails (`Ctx::no_way_lately`): waits for a way, as `Strand` says and for as long, then
     /// lets go (`UnstickTuning::home_no_way_ms`); a way found in the time puts it back to `Bring`.
     Stranded(Strand),
-    /// Trapped in a pocket, its escape given up (`escape.rs`): lets go of
-    /// the battery (pressed at `pressed`) so it may fight from where it
-    /// stands; then the play ends.
+    /// Trapped in a pocket or stranded with no way home: lets go of the battery (pressed at `pressed`)
+    /// so it may fight from where it stands; then the play ends ([`LetGoWhy`]).
     LetGo {
         pressed: u32,
+        why: LetGoWhy,
     },
     PutIn {
         tries: u8,
@@ -2419,6 +2428,14 @@ pub enum State {
         /// Stands it stood on that long and could not press from.
         passed: Vec<Vec3>,
     },
+}
+
+/// Why [`State::LetGo`] was entered: trapped in a pocket (ends as `Step::Done`) or stranded with
+/// no way home (ends as `Step::Failed(NO_WAY_HOME_FROM_IT)` so `set_aside` / `TeamTakes` marks it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LetGoWhy {
+    Trapped,
+    Stranded,
 }
 
 /// [take.on_the_move] A take's first press (A353; the batteries findings of 2026-11-14, C1). The client starts a use on the
@@ -2464,13 +2481,12 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     let num = |name| cx.num(PlayKind::Collect, name);
     let every = (num("use_every_s") * 1000.0) as u32;
     let tries = num("tries") as u8;
-    // A carrier trapped in a pocket is not given up on: the escape has its
-    // own clock (`escape::GIVE_UP_MS`), and then it lets go (`LetGo`).
-    let escaping = (cx.me.carrying.is_some() || matches!(state, State::LetGo { .. }))
-        && cx.trapped().is_some();
+    // A carrier (or a bot finishing `LetGo`) is never given up on by `give_up_s`:
+    // stranded/trapped carriers have their own clocks (`home_no_way_ms` / `escape::GIVE_UP_MS`).
+    let keep_carrying = cx.me.carrying.is_some() || matches!(state, State::LetGo { .. });
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num("give_up_s") * 1000.0) as u32
-        && !escaping
+        && !keep_carrying
     {
         return Step::Failed("took too long");
     }
@@ -2921,7 +2937,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             // from here: a carrier cannot fire. A pocket some player got
             // out of leaves it takeable (`Ctx::take_block`).
             if cx.trapped().is_some_and(|t| t.gave_up) {
-                *state = State::LetGo { pressed: cx.now };
+                *state = State::LetGo {
+                    pressed: cx.now,
+                    why: LetGoWhy::Trapped,
+                };
                 return Step::Continue(Intent::stay().pressing(key::DROP).let_go());
             }
             if cx.me.feet.distance_xz(home) <= num("reach_m") + 0.5 {
@@ -3017,14 +3036,20 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                         },
                         1,
                     );
-                    *state = State::LetGo { pressed: cx.now };
+                    *state = State::LetGo {
+                        pressed: cx.now,
+                        why: LetGoWhy::Stranded,
+                    };
                     Step::Continue(Intent::stay().pressing(key::DROP).let_go())
                 }
             }
         }
-        State::LetGo { pressed } => {
+        State::LetGo { pressed, why } => {
             if cx.me.carrying.is_none() {
-                return Step::Done("trapped: let go of it");
+                return match *why {
+                    LetGoWhy::Trapped => Step::Done("trapped: let go of it"),
+                    LetGoWhy::Stranded => Step::Failed(NO_WAY_HOME_FROM_IT),
+                };
             }
             // The view's lag (up to 2 s), or a lost press: again, by fire,
             // which drops it in the game as the drop key does.
@@ -3080,7 +3105,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     let Some(at) = *stand else {
                         return Step::Failed("no stand to put it in from");
                     };
-                    if cx.me.feet.distance_xz(at.feet) <= STAND_AT_M {
+                    if cx.me.feet.distance_xz(at.feet) <= STAND_AT_M
+                        && (cx.me.feet.y - at.feet.y).abs() <= AT_STAND_UP_M
+                    {
                         let since = *still_since.get_or_insert(cx.now);
                         if cx.now >= since + STAND_STILL_MS {
                             passed.push(at.feet);
@@ -8040,5 +8067,76 @@ mod tests {
             }
         }
         assert_eq!(linear, ref_best.unwrap().1, "O(L) way_out_approach must be bit-exact with O(L^2) reference");
+    }
+
+    #[test]
+    fn carrier_collect_ignores_set_aside_exempts_give_up_s_and_checks_put_in_vertical_gap() {
+        let mut s = Scenario::field(Mode::Batteries);
+        let target = TargetRef::Battery(0);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
+        s.view.places[0].carrying = Some(0);
+        // Set Collect on battery 0 aside for this bot: carrier must STILL emit Rank::Alarm.
+        let aside = [(PlayKind::Collect, target, s.view.clock + 10_000)];
+        let mut cx = s.cx(0);
+        cx.bot.set_aside = &aside;
+        let mut out = Vec::new();
+        candidates(&cx, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].kind, PlayKind::Collect);
+        assert_eq!(out[0].rank, Rank::Alarm);
+
+        // Carrying bot past give_up_s (120 s) must NOT fail with "took too long".
+        let mut rng = Rng::new(7);
+        let mut bring = State::Bring { via: None };
+        s.current = Some((PlayKind::Collect, target, 0));
+        s.view.clock = 200_000;
+        let stepped = step(&mut bring, target, &s.cx(0), &mut rng);
+        assert!(matches!(stepped, Step::Continue(_)), "carrier must not fail give_up_s: {stepped:?}");
+
+        // PutIn on another floor (|dy| > AT_STAND_UP_M) must NOT exhaust the stand on another storey.
+        let home = Vec3::new(12.0, 0.0, 30.0);
+        let stand_pos = Vec3::new(12.5, 0.0, 30.0);
+        let mut put_in = State::PutIn {
+            tries: 0,
+            last_use: 0,
+            arrived: None,
+            missed: false,
+            stand: Some(UseStand {
+                feet: stand_pos,
+                standing: true,
+                crouched: false,
+                aim: home + Vec3::new(0.0, 1.0, 0.0),
+                pitch: 0.0,
+            }),
+            still_since: None,
+            passed: Vec::new(),
+        };
+        s.view.places[0].feet = Vec3::new(12.5, 3.0, 30.0); // Same XZ, 3 m higher storey.
+        s.view.clock = 10_000;
+        let _ = step(&mut put_in, target, &s.cx(0), &mut rng);
+        s.view.clock = 10_000 + STAND_STILL_MS + 500;
+        let _ = step(&mut put_in, target, &s.cx(0), &mut rng);
+        let State::PutIn { stand, passed, still_since, .. } = &put_in else {
+            panic!("expected PutIn: {put_in:?}");
+        };
+        assert!(stand.is_some(), "other-storey carrier must not mark ground stand passed");
+        assert!(passed.is_empty());
+        assert!(still_since.is_none());
+    }
+
+    #[test]
+    fn stranded_let_go_returns_failed_no_way_home_from_it() {
+        let mut s = Scenario::field(Mode::Batteries);
+        let target = TargetRef::Battery(0);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
+        s.view.places[0].carrying = None;
+        let mut rng = Rng::new(3);
+        let mut state = State::LetGo { pressed: 1_000, why: LetGoWhy::Stranded };
+        assert_eq!(
+            step(&mut state, target, &s.cx(0), &mut rng),
+            Step::Failed(NO_WAY_HOME_FROM_IT),
+            "stranded LetGo must fail with NO_WAY_HOME_FROM_IT so set_aside marks the dropped battery"
+        );
+        assert!(fails_aside(NO_WAY_HOME_FROM_IT));
     }
 }

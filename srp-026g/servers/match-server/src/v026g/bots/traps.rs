@@ -3237,20 +3237,29 @@ pub(super) fn soften(bot: &Bot, filter: RouteFilter, start: Option<NodeId>) -> R
 /// floors of the team's traps shut, but for the floor the body stands on
 /// (`start`: a trap let go of a metre off must not shut the way out).
 pub(super) fn filter(bot: &Bot, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
-    filter_of(bot, &bot.features.traps.field, landings, start)
+    filter_state(&bot.features.traps, landings, start)
+}
+
+/// [`filter`] reading directly from [`BotState`] (for callers borrowing other disjoint `Bot` fields, such as `BlastAround`).
+pub(super) fn filter_state(state: &BotState, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+    filter_state_of(state, &state.field, landings, start)
 }
 
 /// [`filter`] with the team's traps of `field`.
 fn filter_of(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
+    filter_state_of(&bot.features.traps, field, landings, start)
+}
+
+fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     let filter = RouteFilter::shutting_landings(landings);
-    let fresh = bot.features.traps.fresh_shut.clone();
+    let fresh = state.fresh_shut.clone();
     // [#2081] The noticed traps whose way over the guard held at rest (`React::block`).
-    let blocked = bot.features.traps.react.blocked_field().clone();
+    let blocked = state.react.blocked_field().clone();
     if field.is_empty() && fresh.is_empty() && blocked.is_empty() {
         return filter;
     }
     let field = field.clone();
-    let inside = bot.features.traps.keep_off_open.clone();
+    let inside = state.keep_off_open.clone();
     filter.with_floors(move |node| {
         Some(node) == start
             || ((field.open(node) || inside.binary_search(&node).is_ok()) && fresh.binary_search(&node).is_err() && blocked.open(node))
@@ -4220,7 +4229,12 @@ pub struct CalmFacts<'a> {
 /// passed, so the plan and the reflex disagreed on "an enemy near".
 pub fn trap_calm(f: CalmFacts, t: &TrapTuning) -> (bool, Option<OverHeard>) {
     let over = f.over;
-    let others = !over.fire && over.legs.is_none() && !f.using && !f.target;
+    // Defer 1 tick whenever another quick-slot key (e.g. heal consumable) is already being pressed.
+    let others = !over.fire
+        && over.legs.is_none()
+        && !f.using
+        && !f.target
+        && (over.keys & crate::v026g::drive::key::QUICK_ALL) == 0;
     let Some(look) = over.look_at else {
         return (others, None);
     };
@@ -6807,6 +6821,8 @@ mod tests {
             ("fire", facts(&Override { fire: true, ..heard })),
             ("legs", facts(&Override { legs: Some(crate::v026g::bots::reflex::Legs { at: Vec3::ZERO, within_m: 1.0, run: false, crouch: false, why: crate::v026g::bots::reflex::LegsWhy::BreakSight }), ..glance })),
             ("a watch, no heard aim", facts(&Override { heard_aim: None, keys: crate::v026g::drive::key::AIM, ..heard })),
+            ("a quick-slot press (heal collision)", facts(&Override { keys: crate::v026g::drive::key::QUICK[0], ..Override::default() })),
+            ("a quick-slot press with heard aim", facts(&Override { keys: crate::v026g::drive::key::QUICK[2], ..heard })),
         ] {
             assert_eq!(trap_calm(f, &t), (false, None), "{why}");
         }
