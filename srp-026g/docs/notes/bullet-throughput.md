@@ -45,7 +45,25 @@ The manager occupied 187–244 ms of elapsed time across each 48-second replay w
 
 A staggered trigger boundary exposed a separate playback cost. In the baseline at 42.050 s, the replay executed 126 atomic world steps at sixteen distinct end times. They consumed 57.47 ms in total. The last increasing sequence through the fifteen required endpoints took 7.80 ms. Repeated visits to prior endpoints accounted for the rest. The single on-grid bullet-manager call took 0.677 ms, with eighteen bullets and 33 contacts. This accumulated world work spans multiple presented frames.
 
-The replay reader advances the world to its previous record time before processing each input record. That can re-evaluate a growing prefix of off-grid inputs. The live network receiver queues inputs and the game advances the world from its regular update. In three recorded live firefights covering 47,392 intervals, the 99th percentile was three distinct endpoints and the maximum was six. Those recordings give server send times. A fresh local live match is needed to measure what the client actually processes.
+The replay reader advances the world to its previous record time before processing each input record. That can re-evaluate a growing prefix of off-grid inputs. The live network receiver queues inputs and the game advances the world from its regular update. In three recorded live firefights covering 47,392 intervals, the 99th percentile was three distinct endpoints and the maximum was six, measured at the server.
+
+## Live match with twelve automatic weapons
+
+Two loopback matches ran the baseline and the final candidate on the same map and revision-76 content. Each had a native game client and twelve protocol clients with AEK-919Ks. The native client observed all twelve guns discharging within 100 ms. Across eight matched 800 ms firing windows, each gun fired 64 times at a median 750 RPM. The two runs matched on in-flight counts and contact counts at every one of the 128 firing ticks, with peaks of 38 bullets and totals of 1,023 contacts. Each firing window had an equally long quiet comparison window.
+
+| Native client timing, p50 / p95 / p99 | Baseline firing | Candidate firing | Baseline quiet | Candidate quiet |
+| --- | ---: | ---: | ---: | ---: |
+| Bullet manager per 50 ms grid, ms | 0.634 / 1.010 / 1.138 | 0.598 / 0.958 / 1.115 | <0.001 / 0.063 / 0.077 | <0.001 / 0.060 / 0.075 |
+| All world steps per grid, ms | 1.897 / 2.549 / 2.861 | 1.844 / 2.476 / 2.692 | 1.068 / 1.436 / 1.502 | 1.080 / 1.469 / 1.575 |
+| Displayed frame, ms | 22.70 / 30.48 / 31.99 | 23.11 / 29.44 / 30.18 | 22.62 / 26.23 / 33.84 | 21.91 / 30.96 / 32.36 |
+
+The manager ran once per firing grid in both matches. The median grid contained three world steps and the 99th percentile had four. Each of the sixteen trigger-onset grids contained two to four distinct step endpoints, visited once each. The candidate manager took less elapsed time on 82 of 128 matched ticks, with a median paired reduction of 14.4 µs. Seven of eight bursts had a lower median manager time. Each version ran once, and quiet-frame p95 varied by 4.7 ms between matches. The frame measurements do not establish a repeatable change in displayed frame time.
+
+## Controlled comparison of projectile motion and compound traversal
+
+Two additional native replays alternated stock and final patch 263/264 routines on adjacent 50 ms ticks and reversed the assignment on the second run. The rest of the final executable stayed the same. Both paths processed the same 162 firing ticks, covering 52,269 position evaluations, 7,977 velocity evaluations and 12,169 compound traversals per path. The two runs and the original baseline agreed on all 1,324 distinct shots and on occupancy, ordered motion and impact fingerprints at all 481 sampled endpoints.
+
+Across 80 balanced pairs of adjacent ticks, the optimized routines reduced median paired elapsed manager time by 2.87% (95% block-bootstrap interval, 0.36–4.50%). Measured simulation-thread CPU time fell by 2.81% across 79 valid pairs (0.28–4.27%). The intervals describe the four bursts on this map. Pooled manager p95 fell from 925 to 916 µs and p99 rose from 967 to 1,060 µs. At the earlier 43.81 ms outlier's game time, the same 15 bullets and eleven contacts took 0.398 and 0.420 ms with the two paths. The cause of that outlier remains unresolved.
 
 ## Experiments that did not justify a patch
 
