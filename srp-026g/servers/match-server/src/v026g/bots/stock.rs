@@ -557,7 +557,9 @@ impl Pantry {
 
     /// Quick-use key `quick` (0 on) was pressed at `now`: a unit leaves
     /// the slot and the match's count. False if the slot held none (the
-    /// game does nothing then).
+    /// game does nothing then); only slots carrying a drug in this kit
+    /// count toward `empty_presses` (non-drug quick-use pockets such as
+    /// smokes or traps are ignored).
     pub fn pressed(&mut self, quick: usize, now: u32) -> bool {
         let kit = self.kit;
         let Some(held) = self
@@ -565,7 +567,9 @@ impl Pantry {
             .iter_mut()
             .find(|held| held.quick == quick && held.hand > 0)
         else {
-            self.counts.empty_presses += 1;
+            if self.kit_at(kit).iter().any(|held| held.quick == quick) {
+                self.counts.empty_presses += 1;
+            }
             return false;
         };
         held.hand -= 1;
@@ -1195,5 +1199,16 @@ mod tests {
                 assert_eq!(f.regeneration_sooner_ms, 4_000);
             }
         }
+    }
+
+    #[test]
+    fn non_drug_quick_slots_do_not_count_as_empty_drug_presses() {
+        let mut pantry = Pantry::medkits();
+        // Medkit-only kit holds medkits on quick slot 0 only; quick slot 2 (e.g. smoke/trap) is not a drug slot.
+        assert!(!pantry.pressed(2, 1_000));
+        assert_eq!(pantry.counts().empty_presses, 0, "non-drug quick slot press must not increment empty_presses");
+        // Pressing drug slot 0 after emptying it still counts as an empty drug press.
+        while pantry.pressed(0, 2_000) {}
+        assert_eq!(pantry.counts().empty_presses, 1, "emptied drug slot press must still increment empty_presses");
     }
 }
