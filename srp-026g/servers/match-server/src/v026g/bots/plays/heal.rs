@@ -336,6 +336,18 @@ pub fn need(item: &Item, pools: &Pools, w: &NeedWeights) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// Like [`need`], optionally treating [`Pool::Pain`] from `item.also` when the
+/// bot holds no [`Drug::Bandages`] in stock (e.g. Campers with Military medkits
+/// or bandage-depleted bots).
+fn need_for(item: &Item, pools: &Pools, w: &NeedWeights, also_pain: bool) -> f32 {
+    let base = need(item, pools, w);
+    if also_pain && item.also.iter().any(|&(pool, amount)| pool == Pool::Pain && amount > 0.0) {
+        base.max(weight(w, Pool::Pain) * pools.missing(Pool::Pain))
+    } else {
+        base
+    }
+}
+
 /// The need that is left once `item` has done all it will.
 fn left_after(item: &Item, pools: &Pools, w: &NeedWeights, amounts: DrugAmounts, f: DrugFactors) -> f32 {
     let mut after = *pools;
@@ -364,15 +376,16 @@ pub fn choose_of<'a>(
 ) -> Option<(&'a Held, f32)> {
     let w = &heal.weights_in_use();
     let f = pantry.factors();
+    let no_bandages = pantry.in_hand(Drug::Bandages) == 0;
     let total = |held: &Held| {
         let it = item(held.drug);
         it.delay_for(f) + it.active_s
     };
-    pantry
+    let picked = pantry
         .held()
         .iter()
         .filter(|held| held.hand > 0 && !busy(held, now, heal.drug_stops, f))
-        .map(|held| (held, need(item(held.drug), pools, w)))
+        .map(|held| (held, need_for(item(held.drug), pools, w, no_bandages)))
         .filter(|&(_, need)| need >= heal.start_need)
         .map(|(held, need)| (held, need, left_after(item(held.drug), pools, w, heal.amounts, f)))
         .min_by(|a, b| {
@@ -382,7 +395,19 @@ pub fn choose_of<'a>(
                 a.2.total_cmp(&b.2)
             }
         })
-        .map(|(held, need, _)| (held, need))
+        .map(|(held, need, _)| (held, need));
+    if let Some((held, n)) = picked
+        && no_bandages
+        && need(item(held.drug), pools, w) < heal.start_need
+    {
+        log::trace!(
+            "heal: pain fallback picked {:?} (need={:.2}, pain={:.2}) with no bandages in stock",
+            held.drug,
+            n,
+            pools.pain
+        );
+    }
+    picked
 }
 
 /// What the heal habit asks of the reflex this tick (the interrupt: the
@@ -1229,10 +1254,61 @@ mod tests {
         // The pain at 0.7 is not low: nothing. A carrier: nothing.
         assert_eq!(wish(Some(pools(1.0, 0.7)), 1.0, 10_000, None, false, &pantry, &heal, 10_000), None);
         assert_eq!(wish(Some(pools(1.0, 0.5)), 1.0, 10_000, None, true, &pantry, &heal, 10_000), None);
-        // A kit without bandages (the tip's): a low pain pool wishes nothing, the habit on or not.
+        // A kit without bandages (medkits only): falls back to medkit for low pain when bandage habit is on,
+        // and still wishes nothing when pain is high or the bandage habit is off.
         let mut medkits_only = Pantry::medkits();
         medkits_only.new_life(0);
-        assert_eq!(wish(Some(pools(1.0, 0.5)), 1.0, 10_000, None, false, &medkits_only, &heal, 10_000), None);
+        let fallback = wish(Some(pools(1.0, 0.5)), 1.0, 10_000, None, false, &medkits_only, &heal, 10_000)
+            .expect("medkit pain fallback when holding no bandages");
+        assert_eq!(fallback.key, key::QUICK[0]);
+        assert_eq!(wish(Some(pools(1.0, 0.7)), 1.0, 10_000, None, false, &medkits_only, &heal, 10_000), None);
+        assert_eq!(
+            wish(Some(pools(1.0, 0.5)), 1.0, 10_000, None, false, &medkits_only, &bandage_habit(false), 10_000),
+            None
+        );
+    }
+
+    #[test]
+    fn camper_military_medkit_and_bandage_depleted_kits_treat_low_pain_while_preserving_bandage_priority() {
+        let heal = bandage_habit(true);
+        // Camper kit: 2 Military medkits, 0 bandages.
+        let mut camper = Pantry::medkits();
+        camper.read(
+            1_000,
+            &Readings {
+                kit: 0,
+                kits: 1,
+                alive: true,
+                drugs: vec![Reading {
+                    kit: 0,
+                    drug: Drug::Military,
+                    quick: 0,
+                    slot: 2,
+                    in_use: true,
+                    in_hand: Some(2),
+                    stored: 0,
+                }],
+            },
+        );
+        // Dying of pain (pain = 0.05, body whole): chooses Military medkit with urgent need.
+        let (held, n) = choose_of(&pools(1.0, 0.05), &camper, &heal, 10_000).expect("camper dying of pain");
+        assert_eq!(held.drug, Drug::Military);
+        assert!(n >= heal.urgent_need, "need={n} must reach urgent_need");
+        let w = wish(Some(pools(1.0, 0.05)), 1.0, 10_000, None, false, &camper, &heal, 10_000).expect("camper wish");
+        assert_eq!(w.key, key::QUICK[0]);
+        // High pain (0.7): does not waste Military medkit.
+        assert_eq!(choose_of(&pools(1.0, 0.7), &camper, &heal, 10_000), None);
+
+        // Kit with both Medkit and Bandages: Bandages retain 100% priority for pure pain while in stock.
+        let mut mixed = kit_with_bandages();
+        let (held, _) = choose_of(&pools(1.0, 0.2), &mixed, &heal, 10_000).expect("bandages first");
+        assert_eq!(held.drug, Drug::Bandages);
+        // Spend both bandages (bandages depleted): Medkit now falls back to cover pure pain.
+        assert!(mixed.pressed(1, 10_000));
+        assert!(mixed.pressed(1, 15_000));
+        assert_eq!(mixed.in_hand(Drug::Bandages), 0);
+        let (held, _) = choose_of(&pools(1.0, 0.2), &mixed, &heal, 20_000).expect("medkit fallback after bandages spent");
+        assert_eq!(held.drug, Drug::Medkit);
     }
 
     #[test]

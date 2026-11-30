@@ -2961,6 +2961,8 @@ struct Throw {
     /// [A170] The held spot (`threat::HeldLine::id`) a [`PlaceSource::Spot`] throw is at: the throw is given up when the team's
     /// picture drops it (`grenade_held_recheck`).
     spot: Option<u32>,
+    /// Whether `at` passed `tactics.fine_goal` when the throw started (gates `LegsWhy::AfterGrenade` push).
+    push_safe: bool,
 }
 
 /// [smoke] A smoke being thrown with its quick-use key (`smoke::SmokePlan`): from the decision, the view turned to the
@@ -3726,9 +3728,10 @@ fn search_arc(
 }
 
 /// [A260] An arc away from the place, for a throw that can no longer be taken back (`grenade_commit`) and whose place no
-/// arc reaches now: the first view turned 0, ±45, ±90, ±135 or 180 degrees from the bearing to the place, at a lob of 35 then
-/// 20 degrees, whose landing passes [`weigh_view`] with no place (the thrower out of his own blast, no steep wall near him,
-/// no teammate in it). At most 16 traces.
+/// arc reaches now: the first view turned 0, ±45, ±90, ±135 or 180 degrees from the bearing to the place, at pitches of
+/// 35, 20, 10 then 0 degrees (flat/low pitches keep indoor redirects under 2.5-3.0 m ceilings from bouncing back), whose
+/// landing passes [`weigh_view`] with no place (the thrower out of his own blast, no steep wall near him, no teammate
+/// in it). At most 32 traces.
 fn away_arc(
     me: &PlaceView,
     view: &MatchView,
@@ -3739,7 +3742,7 @@ fn away_arc(
     ground: &dyn arc::Ground,
 ) -> Option<ArcPick> {
     const DYAWS_DEG: [f32; 8] = [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0];
-    const PITCHES_DEG: [f32; 2] = [35.0, 20.0];
+    const PITCHES_DEG: [f32; 4] = [35.0, 20.0, 10.0, 0.0];
     let bearing = bearing_to(me, at, hold_ms);
     DYAWS_DEG
         .iter()
@@ -4691,8 +4694,12 @@ pub struct Reflex {
     crouch_fire: bool,
     /// Brief off-head-level crouch-peek window on first contact against an active `HeldLine` shooter.
     anti_preaim_until: Option<u32>,
-    /// Frag released toward a held spot or position: `(spot_id, target_at, released_at)`, taken by `think::react`.
+    /// Frag released toward a held spot or position: `(spot_id, target_at, blast_at)`, taken by `think::react`.
     flushed_frag: Option<(Option<u32>, Vec3, u32)>,
+    /// Team smoke tuning cached by [`Self::look_through`] so [`Self::fire_through`] checks live smoke clouds.
+    smoke_tuning: super::tuning::SmokeTuning,
+    /// Whether the bot was carrying an objective on the latest tick (gates [`Self::empty_reload_sent`]).
+    carrying: bool,
     strafe_fire: bool,
     /// The side step: the key held (0: still) and until when.
     strafe: u32,
@@ -4725,6 +4732,38 @@ pub struct Reflex {
     seen: (f32, u8),
     /// The pitch unit's scale as the last tick's tuning has it (`kin.pitch_scale`): the kick is in the game's unit, the aim in elevations.
     scale: PitchScale,
+}
+
+/// Minimum bullet pierce required to shoot through cover in [`Reflex::fire_through`]
+/// (buckshot pellets at `<= 0.05` cannot penetrate wood/cars).
+const FIRE_THROUGH_MIN_PIERCE: f32 = 0.05;
+
+/// Effective armor-piercing value (`bullet_pierce * ammo.k_arp`) for `weapon`, cached once per process.
+fn weapon_pierce_of(weapon: &str) -> Option<f32> {
+    use std::sync::OnceLock;
+    use survarium::v026g::loadouts::{BotTier, STARTER};
+    static TABLE: OnceLock<Vec<(&'static str, f32)>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        survarium::v026g::weapons::all()
+            .iter()
+            .map(|w| {
+                let mut tiers = BotTier::ALL.into_iter().flat_map(|tier| {
+                    let gear = tier.gear();
+                    [gear.flanker, gear.support, gear.rusher, gear.camper]
+                        .into_iter()
+                        .chain(gear.rusher_options.iter().map(|&(_, kit)| kit))
+                });
+                let k_arp = tiers
+                    .find(|gear| gear.weapon == w.name)
+                    .map(|gear| gear.ammo)
+                    .or_else(|| (STARTER[0].1 == w.name).then_some(STARTER[1].1))
+                    .and_then(survarium::v026g::damage::ammo_named)
+                    .map_or(1.0, |ammo| ammo.k_arp);
+                (w.name, w.bullet_pierce * k_arp)
+            })
+            .collect()
+    });
+    table.iter().find(|&&(name, _)| name == weapon).map(|&(_, p)| p)
 }
 
 /// The bearing of `to` from `from`, radians.
@@ -5517,12 +5556,18 @@ impl Reflex {
         self.watch_enemies(sit.view, memory, now, c);
         // Dry (nothing to fire): no push at an enemy's reload.
         if !self.dry() {
-            self.punish(me, sit.view, memory, now, c, rng);
+            self.punish(me, sit, memory, now, c, rng);
         }
         if !memory.all_seen(now, sit.view.clock).is_empty() {
             self.last_seen = now;
         }
         self.finish(me, sit, memory, now, c);
+        if let Some(push) = self.push
+            && sit.tactics.is_some_and(|t| !t.fine_goal(push.toward, now, sit.side))
+        {
+            log::trace!("reflex: cancelling {:?} push — target no longer fine_goal", push.why);
+            self.push = None;
+        }
         if hit {
             // Shot at: the side step turns the other way at once.
             if self.target.is_some() {
@@ -5604,6 +5649,7 @@ impl Reflex {
         now: u32,
     ) {
         self.new_life(me);
+        self.smoke_tuning = smoke.clone();
         memory.set_sight_target(self.target);
         let looked = self.sight.update(me, self.target, view, world, smoke, now);
         // One note when the aim's look first finds its target behind smoke.
@@ -5721,10 +5767,20 @@ impl Reflex {
         let Some(key) = self.smoke_key.filter(|_| self.can_smoke()) else {
             return false;
         };
-        // A smoke waits for no target, but the one against the sniper it is outranged by: the matchup that names him
-        // (`outranged_by`) holds him as the target (h2h-sniper-vs-off-20261030T0040: 66 plans, none begun without this).
-        let fighting = self.target.is_some() && plan.for_use != super::smoke::SmokeUse::AntiSniper;
+        // A smoke waits for no target, except an AntiSniper smoke against the exact sniper that outranges
+        // this bot (`outranged_by`): never drop a gun mid-close-range duel.
+        let outranged_target = self.outranged_by.is_some_and(|o| Some(o.who) == self.target);
+        let fighting = self.target.is_some()
+            && !(plan.for_use == super::smoke::SmokeUse::AntiSniper && outranged_target);
         if fighting || now < self.busy_until {
+            if fighting {
+                log::debug!(
+                    "reflex: start_smoke refused ({:?}) while fighting target {:?} (outranged_by={:?})",
+                    plan.for_use,
+                    self.target,
+                    self.outranged_by.map(|o| o.who)
+                );
+            }
             return false;
         }
         self.smoke_throw = Some(SmokeThrowing {
@@ -5756,23 +5812,67 @@ impl Reflex {
     /// `smoke_hold_ms` (the humans' median: no draw) once within `grenade_within_deg`, lets go, and keeps the
     /// look to the launch (`arc::launch_after_ms` of that hold) and `grenade_look_after_ms` more. Given up after `grenade_give_up_ms` without
     /// a press. `None`: no smoke throw this tick.
-    fn smoke_throwing(&mut self, me: &PlaceView, now: u32, c: &CombatTuning, settle_s: f32) -> Option<Override> {
+    fn smoke_throwing(
+        &mut self,
+        me: &PlaceView,
+        view: &MatchView,
+        memory: &Memory,
+        now: u32,
+        c: &CombatTuning,
+        settle_s: f32,
+    ) -> Option<Override> {
         let mut t = self.smoke_throw?;
         let look = me.eye() + arc::view_forward(t.plan.aim.yaw, t.plan.aim.pitch) * 10.0;
         let hold_ms = c.smoke_hold_ms;
         let mut keys = 0;
         match t.phase {
-            SmokePhase::Turning if off_by(me, look, (0.0, 0.0)) <= c.grenade_within_deg.to_radians() => {
-                t.phase = SmokePhase::Held(now);
-                keys = t.key;
-            }
-            // Picked up a battery before the press: the client ignores the quick key in a carrier's hands.
+            // Abort cleanly before pin pull if carrying, hands broken, freshly hit, or a close/non-outranging enemy is spotted.
             SmokePhase::Turning if me.carrying.is_some() => {
                 self.smoke_throw = None;
                 self.smoke_notes.push(format!("gave up a smoke for {:?}: carrying", t.plan.for_use));
                 #[cfg(test)]
                 super::smoke::tally::thrown(me.team, t.plan.for_use, false);
                 return None;
+            }
+            SmokePhase::Turning if self.hands_broken(now) => {
+                log::debug!("reflex: cancelling smoke throw ({:?}) before press: hands broken", t.plan.for_use);
+                self.smoke_throw = None;
+                self.smoke_notes.push(format!("gave up a smoke for {:?}: hands broken", t.plan.for_use));
+                #[cfg(test)]
+                super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                return None;
+            }
+            SmokePhase::Turning if self.hit_since(t.started) => {
+                log::debug!("reflex: cancelling smoke throw ({:?}) before press: hit during turn", t.plan.for_use);
+                self.smoke_throw = None;
+                self.smoke_notes.push(format!("gave up a smoke for {:?}: hit", t.plan.for_use));
+                #[cfg(test)]
+                super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                return None;
+            }
+            SmokePhase::Turning
+                if {
+                    let outranged_ok = |who: Place| {
+                        t.plan.for_use == super::smoke::SmokeUse::AntiSniper
+                            && self.outranged_by.is_some_and(|o| o.who == who)
+                    };
+                    self.target.is_some_and(|who| !outranged_ok(who))
+                        || memory
+                            .all_seen(now, view.clock)
+                            .iter()
+                            .any(|seen| !outranged_ok(seen.who()))
+                } =>
+            {
+                log::debug!("reflex: cancelling smoke throw ({:?}) before press: enemy spotted", t.plan.for_use);
+                self.smoke_throw = None;
+                self.smoke_notes.push(format!("gave up a smoke for {:?}: enemy spotted", t.plan.for_use));
+                #[cfg(test)]
+                super::smoke::tally::thrown(me.team, t.plan.for_use, false);
+                return None;
+            }
+            SmokePhase::Turning if off_by(me, look, (0.0, 0.0)) <= c.grenade_within_deg.to_radians() => {
+                t.phase = SmokePhase::Held(now);
+                keys = t.key;
             }
             SmokePhase::Turning if now >= t.started + c.grenade_give_up_ms => {
                 self.smoke_throw = None;
@@ -6898,12 +6998,13 @@ impl Reflex {
     fn punish(
         &mut self,
         me: &PlaceView,
-        view: &MatchView,
+        sit: &Situation,
         memory: &Memory,
         now: u32,
         c: &CombatTuning,
         rng: &mut Rng,
     ) {
+        let view = sit.view;
         let weighed = self.punished_until;
         for sound in &view.sounds {
             if !matches!(sound.kind, SoundKind::Reload | SoundKind::Switch) || sound.time <= weighed
@@ -6929,7 +7030,10 @@ impl Reflex {
             let heard = track.source == Source::Heard
                 && track.time + 300 >= sound.time
                 && d3 <= c.punish_heard_m.min(super::sense::RELOAD_CULL_M);
-            if (seen || heard) && rng.unit() < c.punish_chance {
+            if (seen || heard)
+                && sit.tactics.is_none_or(|t| t.fine_goal(track.at, now, sit.side))
+                && rng.unit() < c.punish_chance
+            {
                 self.push = Some(Push {
                     toward: track.at,
                     from: now,
@@ -7033,6 +7137,10 @@ impl Reflex {
                         || l.at.distance_xz(at) <= PAIRED_FINISH_HELD_NEAR_M)
             })
         {
+            return;
+        }
+        if sit.tactics.is_some_and(|t| !t.fine_goal(at, now, sit.side)) {
+            log::trace!("reflex: finish push skipped — target not fine_goal");
             return;
         }
         let until = last_hit + push_ms;
@@ -7906,6 +8014,7 @@ impl Reflex {
                 near: None,
                 close: Some(me.feet),
                 spot: None,
+                push_safe: look.sit.tactics.is_none_or(|t| t.fine_goal(at, now, look.sit.side)),
             });
         }
     }
@@ -8026,6 +8135,7 @@ impl Reflex {
                         .find(|(spot, ..)| *spot == at)
                         .filter(|_| source == PlaceSource::Spot)
                         .map(|(.., id)| *id),
+                    push_safe: look.sit.tactics.is_none_or(|t| t.fine_goal(at, now, look.sit.side)),
                 });
             }
             Err((at, why)) if kind == ThrowKind::Roll => self.hold_back(at, why),
@@ -8041,12 +8151,20 @@ impl Reflex {
             .map(|camp| camp.at)
     }
 
-    /// Play 20: the view is held for a grenade: from the key's press to the
+    /// Play 20: the view is held for a grenade or smoke: from the key's press to the
     /// launch and `grenade_look_after_ms` more (the grenade leaves along the
     /// view then). The play's use of something waits for it
     /// ([`super::drive::Gates::using`]).
     pub fn view_held(&self) -> bool {
         self.throw.is_some_and(|throw| throw.pressed.is_some())
+            || self
+                .smoke_throw
+                .is_some_and(|t| !matches!(t.phase, SmokePhase::Turning))
+    }
+
+    /// Whether a frag or smoke throw is currently active (including pre-press turning).
+    pub fn throwing_or_smoking(&self) -> bool {
+        self.throw.is_some() || self.smoke_throw.is_some()
     }
 
     /// [G2] The arc for `throw`'s place searched again from where the
@@ -8136,15 +8254,18 @@ impl Reflex {
     /// (`arc::launch_after_ms` of its hold after the press) and `grenade_look_after_ms`
     /// more. `None`: the throw is over, given up or not made, and the tick
     /// goes on without it.
+    #[allow(clippy::too_many_arguments)]
     fn throwing(
         &mut self,
         mut throw: Throw,
         me: &PlaceView,
         view: &MatchView,
+        memory: &Memory,
         now: u32,
         c: &CombatTuning,
         settle_s: f32,
     ) -> Option<Override> {
+        const FRAG_ABORT_CLOSE_M: f32 = 10.0;
         self.held_ms = 0;
         self.gates.bits |= gate::THROW;
         if me.carrying.is_some() || (self.hands_broken(now) && throw.pressed.is_none()) {
@@ -8155,6 +8276,22 @@ impl Reflex {
             );
             self.throw = None;
             return None;
+        }
+        // Abort cleanly before pin pull if taking fresh damage or a visible enemy is within close
+        // direct-LOS shooting range (<= 10 m) where returning fire beats pulling a pin.
+        if throw.pressed.is_none() {
+            let fresh_hit = self.hit_since(throw.started);
+            let close_enemy = memory
+                .all_seen(now, view.clock)
+                .iter()
+                .any(|t| t.at().distance_xz(me.feet) <= FRAG_ABORT_CLOSE_M);
+            if fresh_hit || close_enemy {
+                log::debug!(
+                    "reflex: cancelling frag throw before press (fresh_hit={fresh_hit}, close_enemy={close_enemy})"
+                );
+                self.throw = None;
+                return None;
+            }
         }
         let Some(fuse) = grenade_fuse_ms() else {
             self.throw = None;
@@ -8265,7 +8402,10 @@ impl Reflex {
                     // Let go: thrown. The fuse runs from the press. Then
                     // in, after it goes off.
                     throw.released = true;
-                    self.flushed_frag = Some((throw.spot, throw.at, now));
+                    let blast = pressed + fuse;
+                    if !matches!(throw.pick, ArcPick::Away { .. }) {
+                        self.flushed_frag = Some((throw.spot, throw.at, blast));
+                    }
                     self.thrown += 1;
                     self.grenade_stats.nth[(self.thrown as usize - 1).min(2)] += 1;
                     self.grenade_stats.thrown_from[throw.source.index()] += 1;
@@ -8275,7 +8415,6 @@ impl Reflex {
                         _ => 2,
                     }] += 1;
                     self.last_throw = Some(now);
-                    let blast = pressed + fuse;
                     // [C20] A second grenade at this place, while this one lies or flies.
                     self.volley = (c.grenade_volley && self.thrown < c.grenades).then(|| Volley {
                         at: throw.at,
@@ -8304,7 +8443,10 @@ impl Reflex {
                     } else {
                         now + c.grenade_push_ms.0
                     };
-                    if (throw.source.is_track() && !c.grenade_push_tracks) || throw.source == PlaceSource::Spot {
+                    if !throw.push_safe
+                        || (throw.source.is_track() && !c.grenade_push_tracks)
+                        || throw.source == PlaceSource::Spot
+                    {
                         self.grenade_stats.pushes_skipped += 1;
                     } else {
                         self.push = Some(Push {
@@ -8582,6 +8724,7 @@ impl Reflex {
     /// side: no shot goes into the client's reload.
     pub fn keys_sent(&mut self, now: u32, keys: u32) -> u32 {
         let sent = self.empty_reload_sent(now, keys);
+        self.held_keys = sent & (key::AIM | key::FIRE) != 0;
         self.keep_ledger(now);
         sent
     }
@@ -8595,8 +8738,19 @@ impl Reflex {
             return keys;
         }
         self.emptied = None;
-        if keys & key::JUMP != 0 {
+        if keys & (key::JUMP | key::GRENADE | key::USE) != 0
+            || self.throw.is_some()
+            || self.smoke_throw.is_some()
+            || self.carrying
+        {
             self.empty_reloads.blocked += 1;
+            log::trace!(
+                "reflex: empty_reload_sent deferred at {now} ms (keys={:#x}, throw={}, smoke={}, carrying={})",
+                keys,
+                self.throw.is_some(),
+                self.smoke_throw.is_some(),
+                self.carrying
+            );
             return keys;
         }
         // [Gap 7] A two-handed weapon does not reload with both hands broken: the habit's key comes when they mend.
@@ -8977,6 +9131,7 @@ impl Reflex {
         if aim.combat.spawn_protection {
             self.protection_gate(&mut over, now);
         }
+        self.held_keys = over.keys & key::AIM != 0 || over.fire;
         #[cfg(test)]
         last_look::set(&over);
         over
@@ -9169,6 +9324,7 @@ impl Reflex {
         // its keys are the grenade key alone, and the sights are not pressed
         // into them for a loop's early cut.
         let cut = self.throw.is_none()
+            && self.smoke_throw.is_none()
             && in_view
             && c.reload_rounds_in_view > 0
             && self
@@ -9185,7 +9341,6 @@ impl Reflex {
                 self.aim_since = None;
             }
         }
-        self.held_keys = over.keys & key::AIM != 0 || over.fire;
     }
 
     /// [`Self::tick`] with the sights as the branches below ask for them.
@@ -9203,6 +9358,7 @@ impl Reflex {
     ) -> Override {
         let c = &aim.combat;
         self.new_life(me);
+        self.carrying = me.carrying.is_some();
         self.count_rounds(now);
         // Ticks skipped (getting unstuck has the keys) had the trigger up.
         if self
@@ -9227,12 +9383,12 @@ impl Reflex {
         let floor = aim.angle(aim.error_deg, skill, class).to_radians();
         // Play 20: a throw under way has the look and the hands.
         if let Some(throw) = self.throw
-            && let Some(over) = self.throwing(throw, me, view, now, c, settle_s)
+            && let Some(over) = self.throwing(throw, me, view, memory, now, c, settle_s)
         {
             return over;
         }
         // [smoke] A smoke throw under way has them next.
-        if let Some(over) = self.smoke_throwing(me, now, c, settle_s) {
+        if let Some(over) = self.smoke_throwing(me, view, memory, now, c, settle_s) {
             return over;
         }
         // [A208] A hold for a cloud has them next.
@@ -9936,6 +10092,10 @@ impl Reflex {
         // Low, at his belly standing (a crouched head): the place a body that ducked behind a crate is, which the part he showed
         // last, over the crate, is not.
         let at = super::aimpoint::Part::Belly.point_at(super::aimpoint::BodyAt { crouched: false, ..body }, me.eye());
+        if view.smoke.veil(view.clock, &self.smoke_tuning).hides(me.eye(), at) {
+            log::trace!("reflex: fire_through skipped — live smoke veil hides target");
+            return None;
+        }
         // Fire already going at him.
         self.last_fire.filter(|&(shot_who, shot_at)| shot_who == who && now <= shot_at + c.fire_through_ms)?;
         // He is hidden: one that is seen is the seen branch's.
@@ -9945,6 +10105,24 @@ impl Reflex {
         if distance > c.fire_range_m(gun, ceiling_m) || self.hands().held().rounds == 0 {
             return None;
         }
+        // Use the held weapon+ammo's actual pierce (falling back to rule.pierce for synthetic test guns)
+        // and refuse armored cover for buckshot (pierce <= 0.05) so shotguns do not waste shells on cover.
+        let weapon_pierce = weapon_pierce_of(gun.item);
+        let buckshot = match weapon_pierce {
+            Some(p) => p <= FIRE_THROUGH_MIN_PIERCE,
+            None => c.fire.class_of(gun) == WeaponClass::Shotgun,
+        };
+        if buckshot {
+            log::trace!("reflex: fire_through refused for low-pierce/buckshot gun {}", gun.item);
+            self.through_stats.refused_share += 1;
+            return None;
+        }
+        let rule = super::tuning::CoverRule {
+            pierce: weapon_pierce
+                .and_then(mapdata::Pierce::new)
+                .unwrap_or(rule.pierce),
+            ..rule
+        };
         // The view is on the place and the sights as they were for fire already going.
         let off = off_by(me, at, (0.0, 0.0));
         let aimed_in = self.aim_since.is_some_and(|since| now >= self.aim_from(since, c) + gun.aim_ms + c.aim_in_margin_ms);
@@ -14015,6 +14193,7 @@ mod tests {
             near: None,
             close: None,
             spot: None,
+            push_safe: true,
         };
         let on = CombatTuning {
             grenade_search: true,
@@ -14645,17 +14824,25 @@ mod tests {
         reflex.set_smoke_key(Some(key));
         reflex.target = Some(1);
         assert!(!reflex.start_smoke(plan(SmokeUse::CrossLane), 0, None), "fighting");
+        assert!(
+            !reflex.start_smoke(plan(SmokeUse::AntiSniper), 0, None),
+            "must not drop gun for AntiSniper smoke when target is not the outranging sniper"
+        );
+        reflex.outranged_by = Some(OutrangedBy { who: 1, at: Vec3::new(0.0, 0.0, 50.0), crouched: false, seen_at: 0 });
         assert!(reflex.start_smoke(plan(SmokeUse::AntiSniper), 0, None), "the sniper it is outranged by, its target");
         reflex.target = None;
+        reflex.outranged_by = None;
         assert_eq!((reflex.lane_smokes(), reflex.sniper_smokes()), (0, 1), "a sniper's smoke is not a lane's");
         assert!(!reflex.can_smoke(), "one at a time");
         // Facing the plan's view: pressed at once, held, let go, the look kept to the launch and after.
         let mut me = body(0, 0, Vec3::ZERO, 0.0);
         me.pitch = pitch;
+        let view = view_of(vec![me.clone()]);
+        let memory = Memory::default();
         let end = arc::launch_after_ms(c.smoke_hold_ms) + c.grenade_look_after_ms;
         let mut held = Vec::new();
         for now in (0..end + 200).step_by(50) {
-            match reflex.smoke_throwing(&me, now, &c, 0.1) {
+            match reflex.smoke_throwing(&me, &view, &memory, now, &c, 0.1) {
                 Some(o) => {
                     assert!(o.legs.is_some() && o.look_at.is_some(), "{now}: {o:?}");
                     held.push((now, o.keys == key));
@@ -14671,7 +14858,7 @@ mod tests {
         assert_eq!(reflex.lane_smokes(), 1, "a lane's smoke counts for the life");
         let away = body(0, 0, Vec3::ZERO, std::f32::consts::PI);
         for now in (0..=c.grenade_give_up_ms).step_by(50) {
-            let o = reflex.smoke_throwing(&away, now, &c, 0.1);
+            let o = reflex.smoke_throwing(&away, &view, &memory, now, &c, 0.1);
             assert!(o.is_none_or(|o| o.keys == 0), "{now}");
         }
         assert!(reflex.can_smoke());
@@ -14680,7 +14867,7 @@ mod tests {
         assert!(reflex.start_smoke(plan(SmokeUse::CrossLane), 0, None));
         let mut carrier = body(0, 0, Vec3::ZERO, std::f32::consts::PI);
         carrier.carrying = Some(1);
-        assert!(reflex.smoke_throwing(&carrier, 50, &c, 0.1).is_none());
+        assert!(reflex.smoke_throwing(&carrier, &view, &memory, 50, &c, 0.1).is_none());
         assert!(reflex.can_smoke());
         assert!(reflex.take_smoke_notes().iter().any(|n| n.contains("gave up a smoke for CrossLane: carrying")));
     }
@@ -14717,7 +14904,7 @@ mod tests {
         let thrown = |reflex: &mut Reflex, me: &PlaceView| {
             assert!(reflex.start_smoke(plan, 0, Some(wait)));
             for now in (0..=launch).step_by(50) {
-                reflex.smoke_throwing(me, now, &c, 0.1);
+                reflex.smoke_throwing(me, &view, &memory, now, &c, 0.1);
             }
             assert!(reflex.holds_for_cloud(), "held from the launch");
             assert!(!reflex.can_smoke(), "no second throw in a hold");
@@ -14776,7 +14963,7 @@ mod tests {
         reflex.set_smoke_key(Some(key::QUICK[3]));
         assert!(reflex.start_smoke(plan, 0, None));
         for now in (0..=launch).step_by(50) {
-            reflex.smoke_throwing(&me, now, &c, 0.1);
+            reflex.smoke_throwing(&me, &view, &memory, now, &c, 0.1);
         }
         assert!(!reflex.holds_for_cloud() && reflex.can_smoke());
         // A mate's cloud (crossers): a hold from now, capped from its begin; one ended at a crossing is not begun there
@@ -18153,9 +18340,10 @@ mod tests {
             near: None,
             close: None,
             spot: None,
+            push_safe: true,
         };
         r.throw = Some(throw);
-        assert!(r.throwing(throw, &me, &view, 1_000, &aim.combat, 0.5).is_none());
+        assert!(r.throwing(throw, &me, &view, &memory, 1_000, &aim.combat, 0.5).is_none());
         assert!(r.throw.is_none(), "broken hands before press cancels throw");
     }
 
@@ -18174,7 +18362,7 @@ mod tests {
         sense(&mut memory, &[percept(1, far_at, 1_400, Source::Heard)], 1_400);
         let mut r = Reflex::default();
         r.duel_until = 3_000;
-        r.punish(&me, &view, &memory, 1_450, &aim.combat, &mut Rng::new(1));
+        r.punish(&me, &Situation::of(&view), &memory, 1_450, &aim.combat, &mut Rng::new(1));
         assert!(r.push.is_none(), "11 m exceeds RELOAD_CULL_M = 9 m");
 
         // Reload at 6 m with Source::Told (not Heard): no punish.
@@ -18185,7 +18373,7 @@ mod tests {
         sense(&mut memory, &[percept(1, near_at, 1_400, Source::Told { by: 2 })], 1_400);
         let mut r = Reflex::default();
         r.duel_until = 3_000;
-        r.punish(&me, &view, &memory, 1_450, &aim.combat, &mut Rng::new(1));
+        r.punish(&me, &Situation::of(&view), &memory, 1_450, &aim.combat, &mut Rng::new(1));
         assert!(r.push.is_none(), "Told track must not trigger heard punish");
 
         // Reload at 6 m with Source::Heard: punishes.
@@ -18193,7 +18381,7 @@ mod tests {
         sense(&mut memory, &[percept(1, near_at, 1_400, Source::Heard)], 1_400);
         let mut r = Reflex::default();
         r.duel_until = 3_000;
-        r.punish(&me, &view, &memory, 1_450, &aim.combat, &mut Rng::new(1));
+        r.punish(&me, &Situation::of(&view), &memory, 1_450, &aim.combat, &mut Rng::new(1));
         assert!(r.push.is_some_and(|p| p.why == LegsWhy::Punish), "6 m Heard reload punishes");
     }
 
@@ -18646,5 +18834,301 @@ mod tests {
         let mut r_plain = Reflex::default();
         r_plain.think_with(&me, &sit_plain, &memory, 2_000, &aim, 0.5, &mut Rng::new(7));
         assert!(r_plain.anti_preaim_until.is_none());
+    }
+
+    #[test]
+    fn smoke_turning_aborts_on_broken_hands_hit_or_close_enemy_and_view_held_tracks_smoke_phase() {
+        use super::super::hands::Hands;
+        use crate::v026g::bots::smoke::{PlacedBy, SmokeAim, SmokeLine, SmokePlan, SmokeUse};
+        let c = CombatTuning::default();
+        let plan = SmokePlan {
+            at: Vec3::new(0.0, 0.0, 20.0),
+            aim: SmokeAim { yaw: 0.0, pitch: 0.25, rest: Vec3::new(0.0, 0.0, 20.0) },
+            for_use: SmokeUse::CrossLane,
+            covers_m: 4.0,
+            line: SmokeLine { eye: Vec3::new(0.0, 1.6, 35.0), target: Vec3::new(0.0, 1.3, 10.0), crossing: Vec3::new(0.0, 0.0, 10.0) },
+            placed_by: PlacedBy::Between,
+        };
+        let me = body(0, 0, Vec3::ZERO, std::f32::consts::PI);
+        let mut view = view_of(vec![me.clone(), body(1, 1, Vec3::new(0.0, 0.0, 8.0), 0.0)]);
+        view.clock = 1_050;
+        let empty_mem = Memory::default();
+
+        // Broken hands during Turning aborts before pin pull.
+        let mut r = Reflex::default();
+        r.set_smoke_key(Some(key::QUICK[3]));
+        assert!(r.start_smoke(plan, 1_000, None));
+        assert!(r.throwing_or_smoking());
+        assert!(!r.view_held(), "Turning phase has not pulled the pin yet");
+        r.set_hands(Hands::Broken { until: 5_000 });
+        assert!(r.smoke_throwing(&me, &view, &empty_mem, 1_050, &c, 0.1).is_none());
+        assert!(!r.throwing_or_smoking());
+
+        // Fresh damage after throw started aborts before pin pull.
+        let mut r = Reflex::default();
+        r.set_smoke_key(Some(key::QUICK[3]));
+        assert!(r.start_smoke(plan, 1_000, None));
+        r.hit_at = Some(1_020);
+        assert!(r.smoke_throwing(&me, &view, &empty_mem, 1_050, &c, 0.1).is_none());
+        assert!(!r.throwing_or_smoking());
+
+        // Spotted enemy during Turning aborts before pin pull.
+        let mut r = Reflex::default();
+        r.set_smoke_key(Some(key::QUICK[3]));
+        assert!(r.start_smoke(plan, 1_000, None));
+        let mut mem = Memory::default();
+        sense(&mut mem, &[percept(1, Vec3::new(0.0, 0.0, 8.0), 700, Source::Seen)], 700);
+        sense(&mut mem, &[percept(1, Vec3::new(0.0, 0.0, 8.0), 1_050, Source::Seen)], 1_050);
+        assert!(r.smoke_throwing(&me, &view, &mem, 1_050, &c, 0.1).is_none());
+        assert!(!r.throwing_or_smoking());
+
+        // Once facing the aim and pin pulled (Held), view_held() becomes true.
+        let mut r = Reflex::default();
+        r.set_smoke_key(Some(key::QUICK[3]));
+        assert!(r.start_smoke(plan, 1_000, None));
+        let mut facing = body(0, 0, Vec3::ZERO, 0.0);
+        facing.pitch = 0.25;
+        let o = r.smoke_throwing(&facing, &view, &empty_mem, 1_050, &c, 0.1).expect("pressed");
+        assert_eq!(o.keys, key::QUICK[3]);
+        assert!(r.view_held(), "view_held must be true after pin pull (Held/Released)");
+    }
+
+    #[test]
+    fn frag_throwing_aborts_pre_pin_on_hit_or_close_enemy_and_sets_exact_blast_excluding_away() {
+        let c = CombatTuning::default();
+        let fuse = grenade_fuse_ms().expect("fuse");
+        let target = Vec3::new(0.0, 0.0, 18.0);
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let close_enemy = body(1, 1, Vec3::new(0.0, 0.0, 7.0), 0.0);
+        let mut view = view_of(vec![me.clone(), close_enemy]);
+        view.clock = 1_050;
+        let base_throw = Throw {
+            at: target,
+            started: 1_000,
+            hold_ms: 0,
+            pressed: None,
+            error: (0.0, 0.0),
+            released: false,
+            pitch: None,
+            pick: ArcPick::Flat,
+            source: PlaceSource::Spot,
+            kind: ThrowKind::Roll,
+            near: None,
+            close: None,
+            spot: Some(42),
+            push_safe: true,
+        };
+
+        // Fresh damage before press cancels throw.
+        let mut r = Reflex::default();
+        r.hit_at = Some(1_020);
+        r.throw = Some(base_throw);
+        assert!(r.throwing(base_throw, &me, &view, &Memory::default(), 1_050, &c, 0.1).is_none());
+        assert!(r.throw.is_none());
+
+        // Close direct-LOS enemy (<= 10 m) before press cancels throw.
+        let mut r = Reflex::default();
+        let mut mem = Memory::default();
+        sense(&mut mem, &[percept(1, Vec3::new(0.0, 0.0, 7.0), 700, Source::Seen)], 700);
+        sense(&mut mem, &[percept(1, Vec3::new(0.0, 0.0, 7.0), 1_050, Source::Seen)], 1_050);
+        r.throw = Some(base_throw);
+        assert!(r.throwing(base_throw, &me, &view, &mem, 1_050, &c, 0.1).is_none());
+        assert!(r.throw.is_none());
+
+        // Cooked throw released at 2_200 (pressed at 1_000, hold 1_200): flushed_frag stores exact blast = pressed + fuse!
+        let cooked = Throw {
+            hold_ms: 1_200,
+            pressed: Some(1_000),
+            pitch: Some(0.25),
+            ..base_throw
+        };
+        let mut r = Reflex::default();
+        r.throw = Some(cooked);
+        let _ = r.throwing(cooked, &me, &view, &Memory::default(), 2_200, &c, 0.1);
+        assert_eq!(r.take_flushed_frag(), Some((Some(42), target, 1_000 + fuse)));
+
+        // Quick throw released at 1_050 (pressed at 1_000, hold 0): flushed_frag also stores exact blast = pressed + fuse!
+        let quick = Throw {
+            hold_ms: 0,
+            pressed: Some(1_000),
+            pitch: Some(0.25),
+            ..base_throw
+        };
+        let mut r = Reflex::default();
+        r.throw = Some(quick);
+        let _ = r.throwing(quick, &me, &view, &Memory::default(), 1_050, &c, 0.1);
+        assert_eq!(r.take_flushed_frag(), Some((Some(42), target, 1_000 + fuse)));
+
+        // ArcPick::Away redirect must NOT mark the held spot flushed.
+        let away_throw = Throw {
+            hold_ms: 500,
+            pressed: Some(1_000),
+            pick: ArcPick::Away { dyaw: std::f32::consts::FRAC_PI_2, pitch: 0.0 },
+            ..base_throw
+        };
+        let mut r = Reflex::default();
+        r.throw = Some(away_throw);
+        let _ = r.throwing(away_throw, &me, &view, &Memory::default(), 1_500, &c, 0.1);
+        assert_eq!(r.take_flushed_frag(), None, "ArcPick::Away redirect must not mark held spot flushed");
+    }
+
+    #[test]
+    fn away_arc_uses_low_pitch_under_indoor_ceiling() {
+        // Low 2.4 m indoor ceiling with a floor at y = 0: high 35/20 deg pitches bounce off ceiling close to thrower,
+        // while 10/0 deg flat pitches fly safely clear of the thrower's blast radius.
+        let floor = [
+            [Vec3::new(-40.0, 0.0, -40.0), Vec3::new(40.0, 0.0, -40.0), Vec3::new(40.0, 0.0, 40.0)],
+            [Vec3::new(-40.0, 0.0, -40.0), Vec3::new(40.0, 0.0, 40.0), Vec3::new(-40.0, 0.0, 40.0)],
+        ];
+        let ceiling = [
+            [Vec3::new(-40.0, 2.4, -40.0), Vec3::new(40.0, 2.4, 40.0), Vec3::new(40.0, 2.4, -40.0)],
+            [Vec3::new(-40.0, 2.4, -40.0), Vec3::new(-40.0, 2.4, 40.0), Vec3::new(40.0, 2.4, 40.0)],
+        ];
+        let mesh = mapdata::RayTree::from_corners([floor[0], floor[1], ceiling[0], ceiling[1]]);
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let view = view_of(vec![me.clone()]);
+        let c = CombatTuning::default();
+        let pick = away_arc(&me, &view, Vec3::new(0.0, 0.0, 15.0), (0.0, 0.0), &c, 0, &arc::Mesh(&mesh))
+            .expect("flat/low pitch redirect under 2.4 m ceiling");
+        assert!(matches!(pick, ArcPick::Away { .. }), "{pick:?}");
+    }
+
+    #[test]
+    fn fire_through_blocks_live_smoke_veil_and_refuses_buckshot_shotguns() {
+        use crate::v026g::bots::smoke::{Cloud, Clouds, MatchMs, Placed, SmokeGrenade};
+        use crate::v026g::bots::tuning::{CoverRule, SmokeTuning};
+        use mapdata::{Armor, FaceArmor, RayTree, World};
+        let open = floor_and(&[]);
+        // Thin cover facing the bot (`armor = 0.05`: rifles keep ~97% damage, buckshot refused).
+        let wall = [
+            [Vec3::new(-10.0, 0.0, 10.0), Vec3::new(10.0, 3.0, 10.0), Vec3::new(10.0, 0.0, 10.0)],
+            [Vec3::new(-10.0, 0.0, 10.0), Vec3::new(-10.0, 3.0, 10.0), Vec3::new(10.0, 3.0, 10.0)],
+        ];
+        let world = std::sync::Arc::new(World {
+            map: mapdata::MapData::default(),
+            grid: open.grid.clone(),
+            sight: std::sync::Arc::new(RayTree::from_armored_corners(
+                wall.into_iter().map(|t| (t, FaceArmor::Material(Armor::new(0.05).unwrap()))),
+            )),
+        });
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let enemy = body(1, 1, Vec3::new(0.0, 0.0, 20.0), 0.0);
+        let mut view = view_of(vec![me.clone(), enemy.clone()]);
+        view.clock = 5_000;
+        let aim = AimTuning::default();
+        let rule = CoverRule { pierce: mapdata::Pierce::new(0.3125).unwrap(), max_share: 0.5, spot_cost: None };
+
+        // Helper that primes a reflex as having just fired at enemy 1 before losing sight behind cover.
+        let prime = |arms: Option<&'static Arms>| {
+            let mut r = Reflex::armed(arms);
+            r.set_cover_rule(Some(rule));
+            r.smoke_tuning = SmokeTuning::default();
+            r.target = Some(1);
+            r.last_fire = Some((1, 4_900));
+            r.aim_since = Some(4_000);
+            let mut mem = Memory::default();
+            r.look_through(&me, &view, &open, &mut mem, &SenseTuning::default(), &SmokeTuning::default(), 4_900);
+            r.look_through(&me, &view, &world, &mut mem, &SenseTuning::default(), &SmokeTuning::default(), 4_950);
+            r.smoke_lost = false; // Simulate smoke blooming AFTER lose_target
+            r
+        };
+
+        // 0. Baseline rifle without smoke: fires through thin 0.05 armor cover.
+        let mut r_rifle = prime(None);
+        let mut rng = Rng::new(3);
+        assert!(
+            r_rifle.fire_through((&me, &view), 5_000, true, (&aim, 0.5), (None, 0, true), &mut rng).is_some(),
+            "rifle should fire through thin 0.05 cover when unsmoked"
+        );
+
+        // 1. Live smoke cloud bloomed between me and enemy: fire_through must refuse even when smoke_lost == false.
+        let mut smoked_view = view.clone();
+        smoked_view.smoke = Clouds::new(vec![Cloud {
+            by: 2,
+            team: 1,
+            placed: Placed::Arc,
+            centre: Vec3::new(0.0, 0.0, 10.0),
+            thrown: MatchMs(0),
+            pours: MatchMs(1_000),
+            shape: SmokeGrenade::RDG_M.cloud,
+        }]);
+        let mut r = prime(None);
+        let mut rng = Rng::new(3);
+        assert!(
+            r.fire_through((&me, &smoked_view), 5_000, true, (&aim, 0.5), (None, 0, true), &mut rng).is_none(),
+            "live smoke veil must block fire_through even when smoke_lost is false"
+        );
+
+        // 2. Buckshot shotgun (mp_153): must refuse firing through cover!
+        let shotgun = guns::gun("mp_153").expect("mp_153");
+        let shotgun_arms: &'static Arms = Box::leak(Box::new(Arms {
+            primary: (shotgun, 32),
+            pistol: None,
+            reserve: 32,
+        }));
+        let mut r_shotgun = prime(Some(shotgun_arms));
+        let mut rng = Rng::new(3);
+        assert!(
+            r_shotgun.fire_through((&me, &view), 5_000, true, (&aim, 0.5), (None, 0, true), &mut rng).is_none(),
+            "buckshot shotgun must refuse fire_through"
+        );
+    }
+
+    #[test]
+    fn empty_reload_sent_defers_during_throw_smoke_carry_or_use_keys() {
+        use crate::v026g::bots::smoke::{PlacedBy, SmokeAim, SmokeLine, SmokePlan, SmokeUse};
+        let prime_empty = || {
+            let mut r = gun_ledger(0, 60);
+            r.emptied = Some(1_000);
+            r
+        };
+
+        // Active frag throw defers empty reload without touching keys or mag ledger.
+        let mut r = prime_empty();
+        r.throw = Some(Throw {
+            at: Vec3::new(0.0, 0.0, 15.0),
+            started: 800,
+            hold_ms: 0,
+            pressed: Some(900),
+            error: (0.0, 0.0),
+            released: false,
+            pitch: None,
+            pick: ArcPick::Flat,
+            source: PlaceSource::Spot,
+            kind: ThrowKind::Roll,
+            near: None,
+            close: None,
+            spot: None,
+            push_safe: true,
+        });
+        assert_eq!(r.keys_sent(1_000, key::GRENADE), key::GRENADE);
+        assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
+        assert_eq!(r.hands().held().rounds, 0);
+
+        // Active smoke throw defers empty reload.
+        let mut r = prime_empty();
+        r.set_smoke_key(Some(key::QUICK[3]));
+        let plan = SmokePlan {
+            at: Vec3::new(0.0, 0.0, 20.0),
+            aim: SmokeAim { yaw: 0.0, pitch: 0.25, rest: Vec3::new(0.0, 0.0, 20.0) },
+            for_use: SmokeUse::CrossLane,
+            covers_m: 4.0,
+            line: SmokeLine { eye: Vec3::new(0.0, 1.6, 35.0), target: Vec3::new(0.0, 1.3, 10.0), crossing: Vec3::new(0.0, 0.0, 10.0) },
+            placed_by: PlacedBy::Between,
+        };
+        assert!(r.start_smoke(plan, 900, None));
+        assert_eq!(r.keys_sent(1_000, 0), 0);
+        assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
+
+        // Carrying objective defers empty reload.
+        let mut r = prime_empty();
+        r.carrying = true;
+        assert_eq!(r.keys_sent(1_000, 0), 0);
+        assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
+
+        // USE key defers empty reload.
+        let mut r = prime_empty();
+        assert_eq!(r.keys_sent(1_000, key::USE), key::USE);
+        assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
     }
 }
