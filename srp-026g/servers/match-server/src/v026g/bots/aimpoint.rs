@@ -787,6 +787,15 @@ impl Sight {
         let world = self.world.as_ref()?;
         Some(super::rays::follow(&world.sight, from, to, rule.pierce, floor).share.value())
     }
+
+    /// Whether the straight line from `from` to `to` is clear on the map's bullet mesh (one ray).
+    /// Returns `true` when no map is attached (standalone tests without a world).
+    pub fn line_clear(&self, from: Vec3, to: Vec3) -> bool {
+        let Some(world) = &self.world else {
+            return true;
+        };
+        visible(&world.sight, from, to)
+    }
 }
 
 #[cfg(test)]

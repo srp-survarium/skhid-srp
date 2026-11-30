@@ -292,13 +292,39 @@ pub fn blocking(
     ahead_s: f32,
     t: &FriendlyFireTuning,
 ) -> Option<Blocked> {
+    blocking_with(me, view, dirs, distance, spread, ahead_s, t, |_, _| true)
+}
+
+/// [`blocking`] with a world-visibility check `sees(me_eye, mate_point)` run
+/// lazily only when a teammate's body blocks the line of fire: a teammate
+/// behind a solid wall is ignored instead of disarming the shooter.
+#[allow(clippy::too_many_arguments)]
+pub fn blocking_with(
+    me: &PlaceView,
+    view: &MatchView,
+    dirs: &[Vec3],
+    distance: f32,
+    spread: f32,
+    ahead_s: f32,
+    t: &FriendlyFireTuning,
+    mut sees: impl FnMut(Vec3, Vec3) -> bool,
+) -> Option<Blocked> {
     if !t.on {
         return None;
     }
+    let eye = me.eye();
     let mut best: Option<(f32, Place, f32)> = None;
     for other in mates(me, view) {
         for near in assess(me, other, dirs, distance, spread, ahead_s, t) {
             if near.blocks() && best.is_none_or(|(d, _, _)| near.s < d) {
+                if !sees(eye, near.point) {
+                    log::trace!(
+                        "friends: ignoring wall-occluded teammate {} at s={:.1} m",
+                        other.place,
+                        near.s
+                    );
+                    continue;
+                }
                 best = Some((near.s, other.place, side(me, other)));
             }
         }
@@ -344,8 +370,10 @@ pub struct Near {
     pub gap: Option<f32>,
     /// The margin the line keeps from him there, metres.
     pub margin: f32,
-    /// Within [`FriendlyFireTuning::touch_m`], in front.
+    /// Within [`FriendlyFireTuning::touch_m`], overlapping or in the forward cone.
     pub touch: bool,
+    /// Point on the teammate's body closest to the fire line (used for wall-occlusion checks).
+    pub point: Vec3,
 }
 
 impl Near {
@@ -363,6 +391,12 @@ impl Near {
         }
     }
 }
+
+/// Distance within which two bodies truly overlap and may be out of order in
+/// reckoning, metres.
+const OVERLAP_M: f32 = 0.9;
+/// Extra lateral margin past `width` for the close-range forward touch cone, metres.
+const TOUCH_CONE_EXTRA_M: f32 = 0.35;
 
 /// The eye must be within this of a touching teammate's body in height,
 /// metres, for him to block: one a floor below or above is not in the way
@@ -424,10 +458,10 @@ fn assess(
                 continue;
             }
             let apart = feet.distance_xz(me.feet);
-            let (s, gap) = match along {
-                Some((s, gap)) if touch => (s.min(apart), Some(gap)),
-                Some((s, gap)) => (s, Some(gap)),
-                None => (apart, None),
+            let (s, gap, point) = match along {
+                Some((s, gap, pt)) if touch => (s.min(apart), Some(gap), pt),
+                Some((s, gap, pt)) => (s, Some(gap), pt),
+                None => (apart, None, Vec3::new(feet.x, eye.y.clamp(foot.y, head.y), feet.z)),
             };
             out.push(Near {
                 who: other.place,
@@ -436,6 +470,7 @@ fn assess(
                 gap,
                 margin: (width + grow * s).max(t.near_m),
                 touch,
+                point,
             });
         }
     }
@@ -443,8 +478,10 @@ fn assess(
 }
 
 /// A teammate's body (`feet`, its height `span` and half `width`) within
-/// `touch_m` of `me`'s feet, some of it in the front half of the line
-/// `dir` seen from above, and level with the eye ([`TOUCH_HEIGHT_M`]).
+/// `touch_m` of `me`'s feet, level with the eye ([`TOUCH_HEIGHT_M`]), and
+/// either truly overlapping (`dist <= OVERLAP_M` and not clearly behind) or
+/// inside the close forward cone (`ahead >= 0.0 && |lateral| <= width + 0.35 m`).
+/// Teammates standing abreast beyond body overlap do not mutually disarm each other.
 fn touching(
     me: &PlaceView,
     eye: Vec3,
@@ -454,7 +491,8 @@ fn touching(
     width: f32,
     touch_m: f32,
 ) -> bool {
-    if touch_m <= 0.0 || feet.distance_xz(me.feet) > touch_m {
+    let dist = feet.distance_xz(me.feet);
+    if touch_m <= 0.0 || dist > touch_m {
         return false;
     }
     if eye.y < span.0 - TOUCH_HEIGHT_M || eye.y > span.1 + TOUCH_HEIGHT_M {
@@ -469,13 +507,16 @@ fn touching(
         forward(me.yaw)
     };
     let to = feet - me.feet;
-    to.x * hx + to.z * hz >= -width
+    let ahead = to.x * hx + to.z * hz;
+    let lateral = to.x * (-hz) + to.z * hx;
+    (dist <= OVERLAP_M && ahead >= -width)
+        || (ahead >= 0.0 && lateral.abs() <= width + TOUCH_CONE_EXTRA_M)
 }
 
 /// The nearest approach of the ray `from + dir * s` (`dir` of unit length,
-/// `0 <= s <= reach`) to the segment `a..b`: `(s, gap)`. `None` when the
-/// nearest approach is behind the eye.
-fn ray_to_segment(from: Vec3, dir: Vec3, reach: f32, a: Vec3, b: Vec3) -> Option<(f32, f32)> {
+/// `0 <= s <= reach`) to the segment `a..b`: `(s, gap, point_on_segment)`.
+/// `None` when the nearest approach is behind the eye.
+fn ray_to_segment(from: Vec3, dir: Vec3, reach: f32, a: Vec3, b: Vec3) -> Option<(f32, f32, Vec3)> {
     let u = b - a;
     let w = from - a;
     let (uu, ud) = (u.dot(u), u.dot(dir));
@@ -490,12 +531,13 @@ fn ray_to_segment(from: Vec3, dir: Vec3, reach: f32, a: Vec3, b: Vec3) -> Option
     .clamp(0.0, reach);
     let v = ((uw + ud * s) / uu).clamp(0.0, 1.0);
     // The segment's point fixed, the ray's nearest to it.
-    s = (dir.dot(a + u * v - from)).clamp(0.0, reach);
+    let pt = a + u * v;
+    s = (dir.dot(pt - from)).clamp(0.0, reach);
     if s <= 0.0 {
         return None;
     }
-    let gap = (from + dir * s - (a + u * v)).length();
-    Some((s, gap))
+    let gap = (from + dir * s - pt).length();
+    Some((s, gap, pt))
 }
 
 #[cfg(test)]
@@ -763,9 +805,8 @@ mod tests {
 
     /// Match 0x31632b5a at 643.3 s: bot 6 killed bot 8 1.2-1.5 m away,
     /// 20-24 degrees off its view (0.42-0.59 m off the line, inside the
-    /// 0.63 m floor). The reckoning of bodies that touch is half a metre
-    /// or more off: 0.5 m further to the side, he is 1 m off the line, and
-    /// only the touch rule holds.
+    /// 0.63 m floor). Within the forward touch cone (`width + 0.35 m`), a
+    /// teammate at arm's length holds fire even just outside the line margin.
     #[test]
     fn a_teammate_a_step_off_the_line_at_arms_length_holds_the_fire() {
         let t = FriendlyFireTuning::default();
@@ -773,7 +814,7 @@ mod tests {
         let enemy = body(1, 1, Vec3::new(0.0, 0.0, 26.3), true);
         let dir = line_to(&me, enemy.chest());
         let spread = t.spread_deg.auto.to_radians();
-        for (x, z, old) in [(0.42, 1.16, true), (0.59, 1.35, true), (1.0, 1.2, false)] {
+        for (x, z, old) in [(0.42, 1.16, true), (0.59, 1.35, true), (0.68, 1.2, false)] {
             let v = view(vec![
                 me.clone(),
                 enemy.clone(),
@@ -817,19 +858,15 @@ mod tests {
         let enemy = body(1, 1, Vec3::new(0.0, 0.0, 30.0), true);
         let dir = line_to(&me, enemy.chest());
         for (x, y, z, blocks, why) in [
-            (1.9, 0.0, 0.3, true, "beside, 81 degrees off, 1.9 m"),
-            (
-                1.2,
-                0.0,
-                -0.3,
-                true,
-                "his body reaching into the front half",
-            ),
+            (1.9, 0.0, 0.3, false, "abreast, 81 degrees off, 1.9 m does not mutually disarm"),
+            (1.2, 0.0, -0.3, false, "abreast behind at 1.2 m does not disarm"),
+            (0.6, 0.0, 0.0, true, "overlapping at 0.6 m"),
+            (0.65, 0.0, 1.2, true, "forward cone at arm's length"),
             (0.8, 0.0, -0.8, false, "behind"),
             (2.0, 0.0, 1.5, false, "2.5 m off"),
-            (1.2, -3.0, 0.5, false, "a floor below"),
-            (1.2, 2.6, 0.5, false, "a floor above"),
-            (1.2, -0.8, 0.5, true, "a step down"),
+            (0.5, -3.0, 0.5, false, "a floor below"),
+            (0.5, 2.6, 0.5, false, "a floor above"),
+            (0.5, -0.8, 0.5, true, "a step down inside overlap"),
         ] {
             let v = view(vec![
                 me.clone(),
@@ -842,6 +879,47 @@ mod tests {
                 "{why}"
             );
         }
+    }
+
+    #[test]
+    fn abreast_teammates_do_not_mutually_block_while_overlapping_and_forward_cone_do() {
+        let t = FriendlyFireTuning::default();
+        let me = body(0, 0, Vec3::ZERO, true);
+        let enemy = body(1, 1, Vec3::new(0.0, 0.0, 25.0), true);
+        let dir = line_to(&me, enemy.chest());
+        let spread = t.spread_deg.auto.to_radians();
+        // Abreast 1.5 m to the right: neither bot disarms the other.
+        let mate_abreast = body(2, 0, Vec3::new(1.5, 0.0, 0.0), true);
+        let v_abreast = view(vec![me.clone(), enemy.clone(), mate_abreast.clone()]);
+        assert_eq!(blocking(&me, &v_abreast, &[dir], 25.0, spread, 0.0, &t), None);
+        let dir_from_mate = line_to(&mate_abreast, enemy.chest());
+        assert_eq!(blocking(&mate_abreast, &v_abreast, &[dir_from_mate], 25.0, spread, 0.0, &t), None);
+        // True body overlap (0.6 m beside): blocks.
+        let v_overlap = view(vec![me.clone(), enemy.clone(), body(2, 0, Vec3::new(0.6, 0.0, 0.0), true)]);
+        assert_eq!(blocking(&me, &v_overlap, &[dir], 25.0, spread, 0.0, &t).map(|b| b.who), Some(2));
+        // Forward-line cone (0.5 m right, 1.3 m ahead): blocks.
+        let v_forward = view(vec![me.clone(), enemy, body(2, 0, Vec3::new(0.5, 0.0, 1.3), true)]);
+        assert_eq!(blocking(&me, &v_forward, &[dir], 25.0, spread, 0.0, &t).map(|b| b.who), Some(2));
+    }
+
+    #[test]
+    fn wall_occluded_teammate_does_not_block_fire() {
+        let t = FriendlyFireTuning::default();
+        let me = body(0, 0, Vec3::ZERO, true);
+        let enemy = body(1, 1, Vec3::new(0.0, 0.0, 25.0), true);
+        let mate = body(2, 0, Vec3::new(0.0, 0.0, 10.0), true);
+        let dir = line_to(&me, enemy.chest());
+        let v = view(vec![me.clone(), enemy, mate]);
+        // Open LOS: teammate blocks.
+        assert_eq!(
+            blocking_with(&me, &v, &[dir], 25.0, 0.05, 0.0, &t, |_, _| true).map(|b| b.who),
+            Some(2)
+        );
+        // Wall between shooter and teammate: ignored.
+        assert_eq!(
+            blocking_with(&me, &v, &[dir], 25.0, 0.05, 0.0, &t, |_, _| false),
+            None
+        );
     }
 
     #[test]
