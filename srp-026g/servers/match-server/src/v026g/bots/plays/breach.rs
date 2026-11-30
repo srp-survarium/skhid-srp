@@ -105,12 +105,20 @@ pub fn step(_state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
     // His spot, at his chest.
     let him = b.at + Vec3::new(0.0, 1.3, 0.0);
     let reach = num("reach_m");
+    let flush_active = cx
+        .team
+        .threat
+        .line(b.spot)
+        .is_some_and(|l| l.flush_active(cx.now));
     match b.phase {
         // Out of his sight: crouched, facing the way it will go.
         Phase::Gather { .. } if cx.me.feet.distance_xz(c.gather) <= breach::AT_GATHER_M => {
             Step::Continue(Intent::stay().crouched().looking(Look::At(c.cover + Vec3::new(0.0, 1.3, 0.0))))
         }
-        Phase::Gather { .. } => Step::Continue(Intent::to(c.gather, Pace::Cruise).within(reach)),
+        Phase::Gather { .. } => {
+            let pace = if flush_active { Pace::Run } else { Pace::Cruise };
+            Step::Continue(Intent::to(c.gather, pace).within(reach))
+        }
         // The go: the run to its cover point, his spot in view.
         Phase::Go { .. } => Step::Continue(Intent::to(c.cover, Pace::Run).within(reach).looking(Look::At(him))),
         Phase::Hold { .. } if cx.me.feet.distance_xz(c.cover) <= breach::AT_COVER_M => Step::Continue(Intent::stay().looking(Look::At(him))),

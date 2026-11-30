@@ -1443,6 +1443,107 @@ pub fn smoke_on(reach: &Reach<'_>, spot_eye: Vec3, toward: Vec3, for_use: SmokeU
     })
 }
 
+/// Offset from the enemy container toward the enemy spawn centroid for a steal-cover smoke, m.
+pub const STEAL_SMOKE_OFFSET_M: f32 = 4.5;
+/// Minimum horizontal distance from enemy container to enemy spawn centroid to offset toward spawn, m.
+pub const STEAL_SMOKE_MIN_SPAWN_M: f32 = 2.0;
+
+/// Computes the spawn-facing smoke landing target for an enemy-container steal (pure O(1) vector
+/// math, zero raycasts, zero allocations): `container + unit(enemy_spawn_centroid - container) * 4.5 m`,
+/// falling back to `container` when no enemy spawns exist or their centroid is within `2 m`.
+pub fn enemy_container_smoke_target(container: Vec3, enemy_spawns: impl IntoIterator<Item = Vec3>) -> Vec3 {
+    let mut sum = Vec3::ZERO;
+    let mut count = 0u32;
+    for p in enemy_spawns {
+        sum = sum + p;
+        count += 1;
+    }
+    if count == 0 {
+        return container;
+    }
+    let n = count as f32;
+    let dx = sum.x / n - container.x;
+    let dz = sum.z / n - container.z;
+    let dist = dx.hypot(dz);
+    if dist < STEAL_SMOKE_MIN_SPAWN_M {
+        return container;
+    }
+    Vec3::new(
+        container.x + (dx / dist) * STEAL_SMOKE_OFFSET_M,
+        container.y,
+        container.z + (dz / dist) * STEAL_SMOKE_OFFSET_M,
+    )
+}
+
+/// Proactive smoke-to-cross against a long-range sniper/camper's held line: chooses a bounded O(1)
+/// landing on the crossing choke between the bot and the sniper (`~40-60%` toward the sniper's line,
+/// `8-16 m` ahead of the bot) rather than at the sniper's distant feet or behind the bot.
+pub fn smoke_to_cross(
+    reach: &Reach<'_>,
+    threat_eye: Vec3,
+    crossing: Vec3,
+    me_feet: Vec3,
+    thin_m: f32,
+    for_use: SmokeUse,
+) -> Option<SmokePlan> {
+    let chest = crossing + Vec3::new(0.0, 1.3, 0.0);
+    let line_len = chest.distance_xz(threat_eye);
+    if line_len < 4.0 {
+        return None;
+    }
+    let fwd_x = crossing.x - me_feet.x;
+    let fwd_z = crossing.z - me_feet.z;
+    let min_shooter_m = reach.grenade.cloud.radius_m + ON_SHOOTER_CLEAR_M;
+    let candidates = [
+        0.50_f32,
+        0.40,
+        0.60,
+        (12.0 / line_len).min(0.60),
+        (8.0 / line_len).min(0.60),
+        (4.0 / line_len).min(0.60),
+        0.0,
+    ];
+    candidates
+        .into_iter()
+        .filter_map(|frac| {
+            let on_line = chest + (threat_eye - chest) * frac;
+            let pre_dist = me_feet.distance_xz(on_line);
+            if !(6.0..=24.0).contains(&pre_dist) {
+                return None;
+            }
+            let floor = reach.floor(on_line)?;
+            let aim = reach.aim(floor)?;
+            let rest = aim.rest;
+            // Must land ahead of the bot (not behind), outside our immediate feet, and off the sniper's feet.
+            let ahead = (rest.x - me_feet.x) * fwd_x + (rest.z - me_feet.z) * fwd_z > 0.0;
+            let bot_dist = me_feet.distance_xz(rest);
+            if !ahead || bot_dist < 6.5 || rest.distance_xz(threat_eye) < min_shooter_m {
+                return None;
+            }
+            let covers_m = reach.smoke_on_line(rest, threat_eye, chest);
+            if covers_m <= thin_m + PLAN_MARGIN_M {
+                return None;
+            }
+            let in_band = (8.0..=16.0).contains(&bot_dist);
+            let in_mid = (0.40..=0.60).contains(&frac);
+            let mid_err = ((frac - 0.50).abs() * 100.0).round() as u32;
+            let covers_dm = (covers_m * 10.0).round() as u32;
+            Some((
+                (in_band, in_mid, std::cmp::Reverse(mid_err), covers_dm),
+                SmokePlan {
+                    at: rest,
+                    aim,
+                    for_use,
+                    covers_m,
+                    line: SmokeLine { eye: threat_eye, target: chest, crossing },
+                    placed_by: PlacedBy::MidLine,
+                },
+            ))
+        })
+        .max_by_key(|(key, _)| *key)
+        .map(|(_, plan)| plan)
+}
+
 /// The bench's counts of what smoke did to the bots' eyes, by the bot's team, on this thread (a bench match
 /// runs on one thread; the tally reads the change over the match).
 #[cfg(test)]
@@ -2761,5 +2862,20 @@ mod scenarios {
         // Ended: none.
         let ended = cloud(0, 5_000).ends().0 + 1;
         assert!(!covers(cloud(0, 5_000), 0, ended), "ended");
+    }
+
+    #[test]
+    fn enemy_container_smoke_target_offsets_toward_enemy_spawn_and_falls_back() {
+        let container = Vec3::new(20.0, 0.0, 10.0);
+        let spawns = [Vec3::new(60.0, 0.0, 10.0), Vec3::new(60.0, 0.0, 10.0)];
+        let target = enemy_container_smoke_target(container, spawns);
+        assert!(
+            (target.x - (container.x + STEAL_SMOKE_OFFSET_M)).abs() < 1e-3
+                && (target.z - container.z).abs() < 1e-3,
+            "expected +4.5 m toward enemy spawn: {target:?}"
+        );
+        // Spawn centroid within 2 m of container or empty spawns falls back to container.
+        assert_eq!(enemy_container_smoke_target(container, [Vec3::new(21.0, 0.0, 10.0)]), container);
+        assert_eq!(enemy_container_smoke_target(container, std::iter::empty()), container);
     }
 }

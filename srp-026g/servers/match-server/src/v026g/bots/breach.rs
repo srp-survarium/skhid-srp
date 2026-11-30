@@ -143,6 +143,9 @@ pub struct Facts {
     pub shooter: Shooter,
     /// The team's objective state is worse than when the job opened (§16).
     pub objective_worse: bool,
+    /// The target held spot is currently in a post-frag flush window (`HeldLine::is_flushed`):
+    /// release `Gather -> Go` immediately when a crosser is ready so the team swings on the displaced camper.
+    pub flushed: bool,
 }
 
 /// One change, for the notes and the counts.
@@ -262,7 +265,15 @@ impl Breach {
                     Phase::Failed { at: now, why: Failed::HolderDown { role: Role::Crosser } }
                 } else if lost > 0 {
                     Phase::Failed { at: now, why: Failed::Aborted(Abort::NoCrossers) }
-                } else if facts.crossers.iter().all(|c| *c == CrosserNow::AtGather) {
+                } else if facts.crossers.iter().all(|c| *c == CrosserNow::AtGather)
+                    || (facts.flushed && facts.crossers.contains(&CrosserNow::AtGather))
+                {
+                    if facts.flushed && !facts.crossers.iter().all(|c| *c == CrosserNow::AtGather) {
+                        log::debug!(
+                            "breach: spot {} releasing Gather -> Go early on post-frag flush at {now} ms",
+                            self.spot
+                        );
+                    }
                     steps.push(Step::Went { waited_ms: now.saturating_sub(self.since) });
                     Phase::Go { at: now }
                 } else if now >= until {
@@ -662,16 +673,18 @@ pub fn tick(
             Some(m) if m.playing != Some((Role::Pinner, spot)) && now >= p.since + START_MS => PinnerNow::Gone,
             Some(_) => PinnerNow::Up,
         });
+        let spot_line = lanes.iter().find(|l| l.id == spot);
         let shooter = match team.kills.iter().find(|k| k.victim == b.shooter && k.time >= b.since) {
             Some(k) => Shooter::Died { by_job: k.killer.is_some_and(|q| b.places().any(|p| p == q)) },
-            None if lanes.iter().any(|l| l.id == spot) => Shooter::Holds,
+            None if spot_line.is_some() => Shooter::Holds,
             None => Shooter::Unheld,
         };
+        let flushed = spot_line.is_some_and(|l| l.is_flushed(now));
         let objective_worse = match (b.points_at_open, team.points) {
             (Some([ours, theirs]), Some([ours_now, theirs_now])) => theirs_now > theirs || ours_now < ours,
             _ => false,
         };
-        let facts = Facts { crossers, pinner, shooter, objective_worse };
+        let facts = Facts { crossers, pinner, shooter, objective_worse, flushed };
         let (shooter, at, from, was, life_ms) = (b.shooter, b.at, b.from(), b.phase, now.saturating_sub(b.since));
         let bots = [Some(b.crossers[0].holder.place), Some(b.crossers[1].holder.place), b.pinner.map(|p| p.place)];
         let mut first_death = match b.phase {
@@ -986,7 +999,7 @@ mod tests {
     }
 
     fn facts(a: CrosserNow, b: CrosserNow) -> Facts {
-        Facts { crossers: [a, b], pinner: Some(PinnerNow::Up), shooter: Shooter::Holds, objective_worse: false }
+        Facts { crossers: [a, b], pinner: Some(PinnerNow::Up), shooter: Shooter::Holds, objective_worse: false, flushed: false }
     }
 
     fn failed(b: &Breach) -> Option<Failed> {
@@ -1392,5 +1405,20 @@ mod tests {
         let events = tick(&mut breaches, &mut due, &held, &held, &team(&playing, &[]), &ok, &mut plan, 2_500, &RULES);
         assert!(!events.is_empty(), "should transition to Go once both crossers play Breach");
         assert!(matches!(breaches[0].phase, Phase::Go { .. }));
+    }
+
+    /// Post-frag flush window on a Breach's target HeldLine releases Gather -> Go early once one
+    /// crosser is ready so the team swings on the displaced camper.
+    #[test]
+    fn post_frag_flush_releases_breach_gather_to_go_early() {
+        let mut b = job(1_000);
+        // Without flush, one crosser AtGather + one Moving stays in Gather.
+        assert!(b.step(&facts(AtGather, Moving), 2_000, &RULES).is_empty());
+        assert!(matches!(b.phase, Phase::Gather { .. }));
+        // With target HeldLine in post-blast flush window, Gather -> Go releases immediately!
+        let flushed_facts = Facts { flushed: true, ..facts(AtGather, Moving) };
+        let steps = b.step(&flushed_facts, 2_500, &RULES);
+        assert_eq!(steps, vec![Step::Went { waited_ms: 1_500 }]);
+        assert_eq!(b.phase, Phase::Go { at: 2_500 });
     }
 }

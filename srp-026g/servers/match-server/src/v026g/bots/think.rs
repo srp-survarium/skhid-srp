@@ -228,8 +228,20 @@ impl Bots {
                         let drive_span = super::bench_cpu::Span::begin();
                         // [bot traps] A goal the drive's own search failed to reach to the end this tick goes on cool-down.
                         path::mark_ends();
-                        let lanes = &mut self.teams[usize::from(team)].features.lanes;
-                        let decision = drive_tick(bot, &me, view, tactics, &tuning, time, searching, press, lanes);
+                        let team_state = &mut self.teams[usize::from(team)];
+                        let lanes = &mut team_state.features.lanes;
+                        let decision = drive_tick(
+                            bot,
+                            &me,
+                            view,
+                            tactics,
+                            &tuning,
+                            time,
+                            searching,
+                            press,
+                            lanes,
+                            &team_state.knowledge.threat,
+                        );
                         unreachable::after_drive(bot, &me, tactics, path::end_since_mark(), time);
                         #[cfg(test)]
                         drive_span.end(super::bench_cpu::Part::Drive);
@@ -1270,6 +1282,155 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         );
         Some((plan, why, eye, None, Some(held.shooter), stretch))
     };
+    // Proactive smoke-to-cross against a long-range sniper/camper's active `HeldLine`: when
+    // `smoke.anti_sniper` is ON and our upcoming route intersects a known long-range (`>= 28 m`)
+    // killer's lane `6..=18 m` ahead, place smoke on the crossing choke (`~40-60%` toward the
+    // sniper's line, `8-16 m` ahead of us) instead of at his distant feet. Strictly O(1) geometric
+    // pre-filter over `knowledge.threat.held` (zero raycasts unless a candidate matches).
+    let proactive_sniper = || {
+        if !t.anti_sniper
+            || sprinting
+            || bot.reflex.sniper_smokes() >= t.snipers_a_life
+            || knowledge.threat.held.is_empty()
+        {
+            return None;
+        }
+        let (route, _) = bot.route.as_ref()?;
+        let heights = bot.motor.heights();
+        let start = route.walked();
+        let route_len = route.length();
+        if route_len <= start + 6.0 {
+            return None;
+        }
+        const PROBE_OFFSETS: [f32; 7] = [6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0];
+        let mut best: Option<(&super::threat::HeldLine, f32, Vec3)> = None;
+        for line in &knowledge.threat.held {
+            if line.kills < 1 || line.battery.is_some() || line.at.distance_xz(me.feet) < 28.0 {
+                continue;
+            }
+            let Some(sensed) = line.seen else {
+                continue;
+            };
+            if view.clock.saturating_sub(sensed) > smoke::FAIR_SENSED_MS
+                || smoke::died_since(&view.deaths, line.shooter, sensed, smoke::FAIR_SENSED_MS)
+            {
+                continue;
+            }
+            if line.covers(me.feet) {
+                continue;
+            }
+            let crossing = PROBE_OFFSETS.into_iter().find_map(|d| {
+                let s = start + d;
+                if s > route_len {
+                    return None;
+                }
+                let p = route.at(s, heights);
+                line.covers(p).then_some((s, p))
+            });
+            let Some((crossing_s, crossing)) = crossing else {
+                continue;
+            };
+            if best.is_none_or(|(_, best_s, _)| crossing_s < best_s) {
+                best = Some((line, crossing_s, crossing));
+            }
+        }
+        let (line, crossing_s, crossing) = best?;
+        let eye = camper_eye(line.at);
+        let chest = crossing + chest_over;
+        if smoke_there(eye, chest) {
+            return None;
+        }
+        if t.spot_rules && knowledge.smoke_claimed(bot.place, crossing, eye, now, t.claim_m.get(), t.claim_ms) {
+            return None;
+        }
+        if !tactics.sees(eye, chest) {
+            return None;
+        }
+        let plan = smoke::smoke_to_cross(&reach, eye, crossing, me.feet, thin, SmokeUse::AntiSniper)?;
+        let hold = t.wait_for_cloud.map(|_| hold_short(crossing_s, &|p| line.covers(p)));
+        let why = format!(
+            "proactive crossing choke against held sniper player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
+            line.shooter, line.at.x, line.at.y, line.at.z, crossing.x, crossing.y, crossing.z
+        );
+        log::debug!(
+            "smoke: bot {} planning proactive smoke-to-cross against held sniper {} -> landing ({:.1}, {:.1}, {:.1}) at {now} ms",
+            bot.place,
+            line.shooter,
+            plan.at.x,
+            plan.at.y,
+            plan.at.z
+        );
+        Some((plan, why, eye, hold, Some(line.shooter), vec![chest]))
+    };
+    // Steal-cover smoke on the spawn-facing side of the enemy battery container (`Raid`, `Sneak`,
+    // `LateDenial`): pure O(1) spawn-centroid vector math, zero extra raycasts, deduped via
+    // `smoke_claimed` and active clouds within 12 m (max 1 smoke per raid steal).
+    let enemy_container_smoke = || {
+        if sprinting || !view.objective().has_homes() {
+            return None;
+        }
+        let assigned_steal = bot.assignment.as_ref().is_some_and(|a| {
+            matches!(
+                a.kind,
+                PlayKind::Raid | PlayKind::Sneak | PlayKind::LateDenial
+            )
+        });
+        if !assigned_steal {
+            return None;
+        }
+        let enemy_team = 1 - (bot.team & 1);
+        let enemy_box = view.container_of(enemy_team)?;
+        if enemy_box.batteries == 0 {
+            return None;
+        }
+        let box_dist = me.feet.distance_xz(enemy_box.at);
+        if !(6.0..=26.0).contains(&box_dist) {
+            return None;
+        }
+        let enemy_spawns = tactics
+            .world
+            .map
+            .spawns
+            .iter()
+            .filter(|s| match bot.side {
+                Some(own) => s.team != own,
+                None => s.team == i32::from(enemy_team),
+            })
+            .map(|s| s.position);
+        let target = smoke::enemy_container_smoke_target(enemy_box.at, enemy_spawns);
+        if !(4.0..=28.0).contains(&me.feet.distance_xz(target)) {
+            return None;
+        }
+        let against = enemy_box.at + chest_over;
+        if planning.all().iter().any(|c| c.centre.distance_xz(target) <= 12.0) {
+            return None;
+        }
+        if t.spot_rules && knowledge.smoke_claimed(bot.place, target, against, now, 12.0, t.claim_ms) {
+            return None;
+        }
+        let plan = smoke::smoke_on(&reach, target + chest_over, against, SmokeUse::ObjectiveActor)
+            .or_else(|| smoke::smoke_on(&reach, against, against, SmokeUse::ObjectiveActor))?;
+        if planning.all().iter().any(|c| c.centre.distance_xz(plan.at) <= 12.0)
+            || (t.spot_rules && knowledge.smoke_claimed(bot.place, plan.at, against, now, 12.0, t.claim_ms))
+        {
+            return None;
+        }
+        let why = format!(
+            "steal cover on enemy container ({} batteries) at ({:.1}, {:.1}, {:.1}) facing enemy spawn",
+            enemy_box.batteries, enemy_box.at.x, enemy_box.at.y, enemy_box.at.z
+        );
+        log::debug!(
+            "smoke: bot {} planning enemy-container steal smoke at ({:.1}, {:.1}, {:.1}) (box at {:.1}, {:.1}, {:.1}) at {now} ms",
+            bot.place,
+            plan.at.x,
+            plan.at.y,
+            plan.at.z,
+            enemy_box.at.x,
+            enemy_box.at.y,
+            enemy_box.at.z
+        );
+        Some((plan, why, against, None, None, vec![against]))
+    };
     // [own base] The rules in their order, each plan judged against the team's own container and its batteries lying
     // loose ([`smoke::OverOwnBase`]: refused when its cloud would hold one against a shooter within `exposed_m` of it);
     // a refused plan leaves the next rule to try, and none at all leaves the bot to its play (another crossing later, a
@@ -1296,17 +1457,21 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     enum SmokeCheck {
         AntiSniper,
         Breach,
+        ProactiveAntiSniper,
         KnownCamper,
         HeldLane,
         PushEscort,
+        EnemyContainer,
         OurCarrier,
     }
     let checks = [
         (SmokeCheck::AntiSniper, smoke::SmokeRule::AntiSniper),
         (SmokeCheck::Breach, smoke::SmokeRule::HeldLane),
+        (SmokeCheck::ProactiveAntiSniper, smoke::SmokeRule::AntiSniper),
         (SmokeCheck::KnownCamper, smoke::SmokeRule::KnownCamper),
         (SmokeCheck::HeldLane, smoke::SmokeRule::HeldLane),
         (SmokeCheck::PushEscort, smoke::SmokeRule::OurCarrier),
+        (SmokeCheck::EnemyContainer, smoke::SmokeRule::OurCarrier),
         (SmokeCheck::OurCarrier, smoke::SmokeRule::OurCarrier),
     ];
     let mut chosen = None;
@@ -1315,9 +1480,11 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         let found = match check {
             SmokeCheck::AntiSniper => sniper.take(),
             SmokeCheck::Breach => breach_smoke(),
+            SmokeCheck::ProactiveAntiSniper => proactive_sniper(),
             SmokeCheck::KnownCamper => camper(),
             SmokeCheck::HeldLane => lane(),
             SmokeCheck::PushEscort => push_escort_smoke(),
+            SmokeCheck::EnemyContainer => enemy_container_smoke(),
             SmokeCheck::OurCarrier => carrier(),
         };
         let Some(found) = found else {
@@ -1458,9 +1625,13 @@ pub(super) fn react(
             .iter()
             .any(|f| f.mate != bot.place && f.enemy == enemy)
     });
+    let target_flushed = bot.reflex.target().is_some_and(|enemy| {
+        state.knowledge.threat.is_shooter_flushed(enemy, now)
+    });
     let tempo = reflex::CombatTempo {
         in_push_commit,
         mate_fighting_same,
+        target_flushed,
         behind_late: state.signals.behind_late(),
         time_left_s: state.signals.time_left_s,
     };
@@ -1509,6 +1680,17 @@ pub(super) fn react(
     if let Some(at) = bot.reflex.take_throw_claim() {
         state.knowledge.claim_throw(bot.place, at, now);
     }
+    // A frag actually released toward a held spot (or within its area): mark that HeldLine flushed
+    // so Breach crossers and teammates swing into the post-blast displacement window.
+    if let Some((spot_id, at, thrown_at)) = bot.reflex.take_flushed_frag() {
+        note_held_line_flushed(
+            &mut state.features.threat.spots,
+            &mut state.knowledge.threat,
+            spot_id,
+            at,
+            thrown_at,
+        );
+    }
     // Hit from a direction alone (the HUD's marker): its callout.
     if let Some((at, bearing)) = bot.reflex.take_hit_note() {
         state.knowledge.shots_from.push(know::ShotFrom {
@@ -1517,6 +1699,38 @@ pub(super) fn react(
             bearing,
             time: now + tuning.sense.callout_ms,
         });
+    }
+}
+
+/// Marks the target `HeldLine` (or any held line within `threat::AREA_M` of `at`) flushed in both
+/// `ThreatSpots` and the current `Picture` snapshot (O(1), zero heap allocations).
+fn note_held_line_flushed(
+    spots: &mut threat::ThreatSpots,
+    picture: &mut Arc<threat::Picture>,
+    spot_id: Option<u32>,
+    at: Vec3,
+    thrown_at: u32,
+) {
+    let mut matched: [Option<u32>; 4] = [None; 4];
+    let mut n = 0usize;
+    if let Some(id) = spot_id {
+        matched[0] = Some(id);
+        n = 1;
+    } else {
+        for line in &picture.held {
+            if line.at.distance_xz(at) <= threat::AREA_M && n < matched.len() {
+                matched[n] = Some(line.id);
+                n += 1;
+            }
+        }
+    }
+    if n == 0 {
+        return;
+    }
+    let pic = Arc::make_mut(picture);
+    for id in matched[..n].iter().flatten().copied() {
+        spots.note_flushed(id, thrown_at);
+        pic.note_flushed(id, thrown_at);
     }
 }
 
@@ -2278,5 +2492,140 @@ mod phase_tests {
         let due_b = Due { now: 5_000, view: &view, me: &pb, tactics: &tactics, tuning: &tuning };
         smoke_uses(&due_b, &mut escort_b, &mut knowledge, &mut notes);
         assert_eq!(notes.len(), before, "second Push escort must be deduped: {notes:?}");
+    }
+
+    #[test]
+    fn proactive_sniper_smoke_lands_on_crossing_choke_and_is_deduped() {
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let mut tuning = Tuning::default();
+        tuning.skill.tactics = None;
+        tuning.smoke.anti_sniper = true;
+        tuning.smoke.spot_rules = true;
+        // Open west half of the field (no walls in x in 0..38):
+        // Sniper holds from (10, 0, 36) shooting south along x = 10; bot starts out of his lane
+        // at (28, 0, 10) (~31.6 m away, 34.7° off lane) and walks west across the lane to (4, 0, 10).
+        let sniper_at = Vec3::new(10.0, 0.0, 36.0);
+        let mut spots = threat::ThreatSpots::default();
+        let rules = threat::SpotRules::default();
+        spots.died(Vec3::new(10.0, 0.0, 6.0), 1, sniper_at, 4_500, 4_600, rules);
+        spots.died(Vec3::new(10.0, 0.0, 8.0), 1, sniper_at, 4_700, 4_800, rules);
+        let mut knowledge = know::TeamKnowledge::default();
+        knowledge.threat = Arc::new(threat::Picture {
+            held: spots.held_lines(5_000, rules),
+            ..Default::default()
+        });
+        let wp = |x: f32, z: f32| path::Waypoint { at: Vec3::new(x, 0.0, z), node: 0, jump: None, low: false };
+        let route = path::Route::new(vec![wp(28.0, 10.0), wp(4.0, 10.0)]);
+        let mut b0 = Bot::new(1, 0, 0, None, &tuning);
+        let mut b1 = Bot::new(2, 2, 0, None, &tuning);
+        for b in [&mut b0, &mut b1] {
+            b.entered = Some(0);
+            b.reflex.set_smoke_key(Some(key::QUICK[3]));
+            b.route = Some((route.clone(), Vec3::new(4.0, 0.0, 10.0)));
+        }
+        let mut p0 = us();
+        p0.place = 0;
+        p0.feet = Vec3::new(28.0, 0.0, 10.0);
+        let mut p1 = us();
+        p1.place = 2;
+        p1.feet = Vec3::new(28.0, 0.0, 11.0);
+        let mut sniper = enemy(1, 0);
+        sniper.feet = sniper_at;
+        let view = view_at(5_000, vec![p0.clone(), p1.clone(), sniper]);
+        let mut notes = Vec::new();
+        let due0 = Due { now: 5_000, view: &view, me: &p0, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due0, &mut b0, &mut knowledge, &mut notes);
+        assert_eq!(b0.reflex.sniper_smokes(), 1, "proactive crossing smoke must start: {notes:?}");
+        assert!(
+            notes.iter().any(|n| n.text.contains("proactive crossing choke")),
+            "expected proactive crossing choke note: {notes:?}"
+        );
+        // Verify landing point is ahead of bot on the crossing choke (NOT at the distant sniper feet!).
+        let note = notes.last().unwrap().text.as_str();
+        assert!(
+            !note.contains("to land at (10.0, 0.0, 36.0)"),
+            "smoke must not blindly aim at distant sniper feet: {note}"
+        );
+        // Second bot approaching the same lane is deduped by smoke_claimed.
+        let before = notes.len();
+        let due1 = Due { now: 5_000, view: &view, me: &p1, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due1, &mut b1, &mut knowledge, &mut notes);
+        assert_eq!(notes.len(), before, "second bot must be deduped by smoke_claimed: {notes:?}");
+    }
+
+    #[test]
+    fn raid_steal_smokes_enemy_container_spawn_side_and_is_deduped() {
+        let world = super::super::tactics::tests::field_with(|map| {
+            // Place enemy (team 1) spawn east of enemy container at (65, 0, 32).
+            map.spawns.retain(|s| s.team != 1);
+            map.spawns.push(mapdata::Spawn {
+                position: Vec3::new(65.0, 0.0, 32.0),
+                rotation: Vec3::ZERO,
+                team: 1,
+                priority: 0,
+                point_id: 0,
+                layer: "default".into(),
+            });
+        });
+        let tactics = super::super::tactics::Tactics::new(world, 1.0);
+        let mut tuning = Tuning::default();
+        tuning.skill.tactics = None;
+        tuning.smoke.spot_rules = true;
+
+        let container_at = Vec3::new(30.0, 0.0, 32.0);
+        let mut b0 = Bot::new(1, 0, 0, None, &tuning);
+        let mut b1 = Bot::new(2, 2, 0, None, &tuning);
+        for b in [&mut b0, &mut b1] {
+            b.entered = Some(0);
+            b.side = Some(0);
+            b.reflex.set_smoke_key(Some(key::QUICK[3]));
+            b.assignment = Some(super::Assignment {
+                kind: PlayKind::Raid,
+                target: plays::TargetRef::None,
+                slot: None,
+                score: 0.5,
+                since: 1_000,
+                reason: "test",
+            });
+        }
+        let mut p0 = us();
+        p0.place = 0;
+        p0.feet = Vec3::new(18.0, 0.0, 32.0);
+        let mut p1 = us();
+        p1.place = 2;
+        p1.feet = Vec3::new(19.0, 0.0, 33.0);
+        let mut view = view_at(5_000, vec![p0.clone(), p1.clone()]);
+        view.mode = super::super::view::Mode::Batteries;
+        view.containers.push(super::super::view::ContainerView {
+            id: 1,
+            team: 1,
+            at: container_at,
+            batteries: 0,
+        });
+        let mut knowledge = know::TeamKnowledge::default();
+        let mut notes = Vec::new();
+        // Empty enemy container (0 batteries) must NOT waste a smoke.
+        let due0 = Due { now: 5_000, view: &view, me: &p0, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due0, &mut b0, &mut knowledge, &mut notes);
+        assert!(notes.is_empty(), "empty enemy container must not be smoked: {notes:?}");
+
+        // With >= 1 battery in enemy container, Raid bot smokes on the enemy-spawn side (~4.5 m east of container).
+        view.containers[0].batteries = 2;
+        let due0 = Due { now: 5_000, view: &view, me: &p0, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due0, &mut b0, &mut knowledge, &mut notes);
+        assert!(
+            notes.iter().any(|n| n.text.contains("steal cover on enemy container")),
+            "expected steal cover smoke note: {notes:?}"
+        );
+        // Verify landing lies between enemy container (x=30) and enemy spawn (x=65), ~4-6 m from container.
+        let claimed = knowledge
+            .smoke_claimed(99, Vec3::new(34.5, 0.0, 32.0), container_at + Vec3::new(0.0, 1.3, 0.0), 5_000, 3.0, 3_000);
+        assert!(claimed, "smoke claim should sit near spawn-facing side (~34.5, 0, 32) of container");
+
+        // Second Raid bot is deduped by smoke_claimed (max 1 smoke per raid steal).
+        let before = notes.len();
+        let due1 = Due { now: 5_000, view: &view, me: &p1, tactics: &tactics, tuning: &tuning };
+        smoke_uses(&due1, &mut b1, &mut knowledge, &mut notes);
+        assert_eq!(notes.len(), before, "second raider must be deduped by smoke_claimed: {notes:?}");
     }
 }

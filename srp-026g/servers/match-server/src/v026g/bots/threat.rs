@@ -101,6 +101,26 @@ pub const TARGET_HEIGHT_M: f32 = 1.0;
 const BEARINGS_KEPT: usize = 16;
 /// A spot is dropped under this strength.
 const GONE_STRENGTH: f32 = 0.05;
+/// Window after a frag is thrown at a held line during which the camper is expected to be
+/// flushed/displaced (covers ~3 s frag fuse + ~2.5 s post-blast displacement), ms.
+pub const FLUSH_WINDOW_MS: u32 = 5_500;
+/// Fuse lead before the post-blast swing window opens, ms (so teammates swing after the blast,
+/// not into their own frag).
+pub const FLUSH_FUSE_MS: u32 = 2_200;
+/// Vertical floor separation at which a freshly sensed shooter has left his previous held spot, m.
+pub const RELOCATE_DY_M: f32 = 2.5;
+/// Strength cap applied to a ghost kill spot once its shooter is freshly sensed alive away from it:
+/// strictly below [`HELD_STRENGTH`] so teammates immediately stop detouring/flanking the empty room,
+/// yet at or above [`HELD_SEEN_STRENGTH`] so returning (or `follows_m` re-anchoring) can hold it again.
+const RELOCATED_STRENGTH: f32 = 1.2;
+/// A kill spot with zero new kills or on-spot sightings for this long enters accelerated quiet
+/// decay in [`ThreatSpots::tick`], ms.
+pub const QUIET_DECAY_AFTER_MS: u32 = 25_000;
+/// Shorter quiet decay threshold once a teammate has looked at the spot and seen it empty (even
+/// briefly, without holding sight for the full [`CLEAR_MS`]), ms.
+pub const LOOKED_EMPTY_DECAY_AFTER_MS: u32 = 15_000;
+/// Accelerated decay multiplier applied to quiet kill spots in [`ThreatSpots::tick`].
+const QUIET_DECAY_MULT: f32 = 4.0;
 /// The floors of a route's ends this near are never kept out, m: a bot in a
 /// covered spawn, or going to a covered goal, still moves.
 pub const FREE_M: f32 = 10.0;
@@ -1111,6 +1131,12 @@ pub struct Spot {
     pub at: Vec3,
     strength: f32,
     stamp: u32,
+    /// Match ms of the latest kill or on-spot sensing of this spot's shooter.
+    last_activity: u32,
+    /// Match ms when a teammate last looked at this spot and saw it empty (even briefly).
+    looked_empty_at: Option<u32>,
+    /// Match ms until which a teammate's frag aimed at this spot is expected to flush/displace its shooter.
+    flushed_until: u32,
     pub shooter: Place,
     pub reach_m: f32,
     empty_since: Option<u32>,
@@ -1508,6 +1534,9 @@ impl ThreatSpots {
                 at: shooter_at,
                 strength: 1.0,
                 stamp: now,
+                last_activity: now,
+                looked_empty_at: None,
+                flushed_until: 0,
                 shooter,
                 reach_m: reach,
                 empty_since: None,
@@ -1520,6 +1549,8 @@ impl ThreatSpots {
         };
         s.strength = s.strength_at(now) + 1.0;
         s.stamp = now;
+        s.last_activity = s.last_activity.max(now);
+        s.looked_empty_at = None;
         s.empty_since = None;
         let SpotSource::Kills { kills, seen } = &mut s.source else {
             return;
@@ -1583,6 +1614,9 @@ impl ThreatSpots {
                 at,
                 strength: fill,
                 stamp: time,
+                last_activity: time,
+                looked_empty_at: None,
+                flushed_until: 0,
                 shooter,
                 reach_m,
                 empty_since: None,
@@ -1607,6 +1641,8 @@ impl ThreatSpots {
         *was = how.unwrap_or(*was);
         s.strength = fill;
         s.stamp = time;
+        s.last_activity = s.last_activity.max(time);
+        s.looked_empty_at = None;
         s.empty_since = None;
         // Lanes to be cast (not yet) follow him for nothing; those cast or going out are cast again when he has moved. With
         // the memory the place is always his last sensed one (the lanes keep the place they were cast from).
@@ -1660,15 +1696,22 @@ impl ThreatSpots {
     /// with the sense.
     pub fn shooter_sensed(&mut self, shooter: Place, at: Vec3, time: u32, rules: SpotRules) {
         let mut moved = Vec::new();
+        let mut vacated = false;
         for s in self.spots.iter_mut().filter(|s| s.shooter == shooter) {
             let d = s.at.distance_xz(at);
-            let near = d <= rules.on_m();
-            let follows = rules.follows_m.is_some_and(|m| d > m);
-            if let SpotSource::Kills { seen, kills } = &mut s.source
-                && (near || follows)
-                && seen.is_none_or(|t| time > t)
-            {
+            let dy = (s.at.y - at.y).abs();
+            let near = d <= rules.on_m() && dy < RELOCATE_DY_M;
+            let follows = rules.follows_m.is_some_and(|m| d > m || dy >= RELOCATE_DY_M);
+            let was_held = s.held(time);
+            let strength_now = s.strength_at(time);
+            let last_activity = s.last_activity;
+            let SpotSource::Kills { seen, kills } = &mut s.source else {
+                continue;
+            };
+            if (near || follows) && seen.is_none_or(|t| time > t) {
                 *seen = Some(time);
+                s.last_activity = s.last_activity.max(time);
+                s.looked_empty_at = None;
                 // [A320 F7] He is sensed away from where he killed: the spot (and its kills' place) moves to him.
                 if follows {
                     s.at = at;
@@ -1678,14 +1721,42 @@ impl ThreatSpots {
                     s.cast.again(rules.recast);
                     moved.push(s.id);
                 }
+            } else if !near && !follows && time > last_activity && seen.is_none_or(|t| time > t) {
+                // Shooter freshly sensed alive away from this kill spot (different room or floor):
+                // expire the ghost angle immediately so teammates stop detouring/flanking an empty room.
+                s.strength = strength_now.min(RELOCATED_STRENGTH);
+                s.stamp = time;
+                s.last_activity = time;
+                *seen = None;
+                if was_held {
+                    vacated = true;
+                    log::debug!(
+                        "threat: spot {} of shooter {} vacated by relocation (sensed {:.1} m / dy {:.1} m away at {time} ms)",
+                        s.id,
+                        shooter,
+                        d,
+                        dy
+                    );
+                }
             }
         }
-        if !moved.is_empty() {
+        if !moved.is_empty() || vacated {
             self.version = self.version.wrapping_add(1);
         }
         for id in moved {
             self.event(time, id, shooter, at, SpotNote::Recast { why: "its shooter moved" });
         }
+    }
+
+    /// Records that a teammate threw a frag toward held spot `line_id` at `now` (O(1) over active spots).
+    pub fn note_flushed(&mut self, line_id: u32, now: u32) -> bool {
+        let until = now.saturating_add(FLUSH_WINDOW_MS);
+        if let Some(s) = self.spots.iter_mut().find(|s| s.id == line_id) {
+            s.flushed_until = s.flushed_until.max(until);
+            log::debug!("threat: spot {} (shooter {}) marked flushed until {} ms", s.id, s.shooter, s.flushed_until);
+            return true;
+        }
+        false
     }
 
     /// Why spot `id` is not held at `now` (K2, a job's end): gone (cleared
@@ -1724,6 +1795,22 @@ impl ThreatSpots {
         let mut notes = Vec::new();
         let mut gone = Vec::new();
         self.spots.retain_mut(|s| {
+            // Accelerated quiet decay for kill spots with zero recent activity (faster once a
+            // teammate has looked at the spot and seen it empty, even briefly).
+            if !s.is_sensed() {
+                let quiet_gate = if s.looked_empty_at.is_some_and(|t| t >= s.last_activity) {
+                    LOOKED_EMPTY_DECAY_AFTER_MS
+                } else {
+                    QUIET_DECAY_AFTER_MS
+                };
+                let extra_from = s.stamp.max(s.last_activity.saturating_add(quiet_gate));
+                if now > extra_from {
+                    let base = s.strength_at(now);
+                    let extra_s = (now - extra_from) as f32 / 1000.0;
+                    s.strength = (base - extra_s * DECAY_PER_S * (QUIET_DECAY_MULT - 1.0)).max(0.0);
+                    s.stamp = now;
+                }
+            }
             if s.strength_at(now) < GONE_STRENGTH {
                 notes.push((s.id, s.shooter, s.at, SpotNote::Decayed));
                 gone.push((s.id, JobEnd::Faded));
@@ -1734,6 +1821,7 @@ impl ThreatSpots {
                 s.empty_since = None;
                 return true;
             }
+            s.looked_empty_at = Some(now);
             let since = *s.empty_since.get_or_insert(now);
             let keep = now < since + CLEAR_MS;
             if !keep {
@@ -1747,14 +1835,17 @@ impl ThreatSpots {
         self.gone.drain(..extra);
         // Held from now: noted once a change, whatever made it held (its
         // first kills, or a sense of him again).
+        let mut unheld_changed = false;
         for s in self.spots.iter_mut() {
             let held = s.held(now);
             if held && !s.held_then {
                 notes.push((s.id, s.shooter, s.at, SpotNote::Held));
+            } else if !held && s.held_then {
+                unheld_changed = true;
             }
             s.held_then = held;
         }
-        let mut changed = self.spots.len() != before;
+        let mut changed = self.spots.len() != before || unheld_changed;
         let mut points = None;
         for s in self.spots.iter_mut().filter(|s| s.held(now)) {
             let sniper = s.is_sensed();
@@ -1871,6 +1962,7 @@ impl ThreatSpots {
                 kills: s.kill_count(),
                 seen: s.sensed(),
                 battery: None,
+                flushed_until: s.flushed_until,
             })
             .collect()
     }
@@ -1931,6 +2023,9 @@ pub struct HeldLine {
     /// there to give them), made for a Breach (`breach.rs`) whose gather and cover points go by his sight alone
     /// ([`HeldLine::at_battery`]); none for a spot made of his kills.
     pub battery: Option<usize>,
+    /// Match ms until which a teammate's frag aimed at this held line is expected to flush/displace
+    /// its shooter (`0` when none). Set to `throw_time + FLUSH_WINDOW_MS`.
+    pub flushed_until: u32,
 }
 
 /// A teammate who may see a spot empty ([`seen_empty_now`]): his eye and what he sees by.
@@ -2035,6 +2130,7 @@ impl HeldLine {
             kills: 0,
             seen: Some(hold.sensed),
             battery: Some(hold.battery),
+            flushed_until: 0,
         }
     }
 
@@ -2052,7 +2148,21 @@ impl HeldLine {
             kills: victims.len(),
             seen,
             battery: None,
+            flushed_until: 0,
         }
+    }
+
+    /// Whether a teammate's frag aimed at this line is currently in the post-blast flush window
+    /// (`throw_time + FLUSH_FUSE_MS <= now < flushed_until`): safe to swing while the camper is displaced.
+    pub fn is_flushed(&self, now: u32) -> bool {
+        self.flushed_until > 0
+            && now < self.flushed_until
+            && now >= self.flushed_until.saturating_sub(FLUSH_WINDOW_MS.saturating_sub(FLUSH_FUSE_MS))
+    }
+
+    /// Whether a teammate's frag is currently incoming or in its post-blast flush window (`now < flushed_until`).
+    pub fn flush_active(&self, now: u32) -> bool {
+        self.flushed_until > 0 && now < self.flushed_until
     }
 
     /// The ground direction he faces, as `kin::forward` gives one.
@@ -2358,6 +2468,22 @@ impl Picture {
     /// The held line of spot `id`, if it is held.
     pub fn line(&self, id: u32) -> Option<&HeldLine> {
         self.held.iter().find(|l| l.id == id)
+    }
+
+    /// Marks `line_id` as flushed in this picture snapshot (immediately on throw, before the next
+    /// commander rebuild from [`ThreatSpots`]).
+    pub fn note_flushed(&mut self, line_id: u32, now: u32) -> bool {
+        let until = now.saturating_add(FLUSH_WINDOW_MS);
+        if let Some(line) = self.held.iter_mut().find(|l| l.id == line_id) {
+            line.flushed_until = line.flushed_until.max(until);
+            return true;
+        }
+        false
+    }
+
+    /// Whether any active held line of `shooter` is currently in its post-blast flush window (O(1)).
+    pub fn is_shooter_flushed(&self, shooter: Place, now: u32) -> bool {
+        self.held.iter().any(|l| l.shooter == shooter && l.is_flushed(now))
     }
 
     /// The held line whose spot is at `at` now (the by-point lookup, the
@@ -3450,6 +3576,7 @@ mod tests {
             kills: bearings.len(),
             seen: None,
             battery: None,
+            flushed_until: 0,
         }
     }
 
@@ -3829,6 +3956,92 @@ mod tests {
             .keeping_to(std::sync::Arc::new(round), { let of = regions.clone(); std::sync::Arc::new(move |n| of.of(n)) });
         let route = crate::v026g::bots::path::plan_in(grid, &regions, &mapdata::grid::HotIndex::for_grid(grid), a, b, |n| filter.floor_open(grid, n), |r| filter.region_open(r)).unwrap();
         assert!(route.points().iter().all(|p| !covered.exposed_at(grid, p.at)), "{route:?}");
+    }
+
+    #[test]
+    fn camper_relocation_expires_ghost_spot_on_distance_or_floor_change() {
+        let mut spots = ThreatSpots::default();
+        spots.died(at(30.0), 7, at(0.0), 500, 1_000, NEW);
+        spots.died(at(35.0), 7, at(0.0), 1_500, 2_000, NEW);
+        assert_eq!(spots.held(2_500).count(), 1);
+        let ver_before = spots.version;
+        // Stale sighting older than the latest kill (2_000 ms) must not vacate the fresh spot.
+        spots.shooter_sensed(7, at(30.0), 1_800, NEW);
+        assert_eq!(spots.held(2_500).count(), 1);
+        // Fresh sighting > AREA_M (10 m) away vacates the ghost angle immediately.
+        spots.shooter_sensed(7, at(15.0), 3_000, NEW);
+        assert_eq!(spots.held(3_500).count(), 0, "ghost spot vacated once shooter sensed 15 m away");
+        assert_ne!(spots.version, ver_before, "version bumped so routes drop the vacated lane");
+        // Returning onto the spot re-holds it.
+        spots.shooter_sensed(7, at(2.0), 4_000, NEW);
+        assert_eq!(spots.held(4_500).count(), 1);
+
+        // Floor change (|dy| >= RELOCATE_DY_M = 2.5 m) at the same XZ also vacates the ghost spot.
+        let mut vertical = ThreatSpots::default();
+        vertical.died(at(30.0), 9, Vec3::new(0.0, 0.0, 0.0), 500, 1_000, NEW);
+        vertical.died(at(35.0), 9, Vec3::new(0.0, 0.0, 0.0), 1_500, 2_000, NEW);
+        assert_eq!(vertical.held(2_500).count(), 1);
+        vertical.shooter_sensed(9, Vec3::new(1.0, 3.0, 0.0), 3_000, NEW);
+        assert_eq!(vertical.held(3_500).count(), 0, "different storey (dy=3 m) vacates old floor spot");
+    }
+
+    #[test]
+    fn quiet_and_looked_empty_spots_decay_faster_in_tick() {
+        let eyes = Line { blind: vec![] };
+        // Two-kill spot with zero activity decays out of held status shortly after QUIET_DECAY_AFTER_MS (25 s).
+        let mut quiet = ThreatSpots::default();
+        quiet.died(at(30.0), 7, at(0.0), 0, 1_000, NEW);
+        quiet.died(at(35.0), 7, at(0.0), 500, 1_000, NEW);
+        quiet.tick(2_000, &[], &[], &eyes, NEW);
+        assert_eq!(quiet.held(2_000).count(), 1);
+        quiet.tick(1_000 + QUIET_DECAY_AFTER_MS, &[], &[], &eyes, NEW);
+        assert_eq!(quiet.held(1_000 + QUIET_DECAY_AFTER_MS).count(), 1, "still held at quiet threshold");
+        quiet.tick(1_000 + QUIET_DECAY_AFTER_MS + 12_000, &[], &[], &eyes, NEW);
+        assert_eq!(
+            quiet.held(1_000 + QUIET_DECAY_AFTER_MS + 12_000).count(),
+            0,
+            "quiet 2-kill spot decays out of held status by ~37 s instead of 60 s"
+        );
+
+        // Spot briefly looked at empty by a teammate (1 tick < CLEAR_MS) decays even faster (after 15 s).
+        let mut looked = ThreatSpots::default();
+        looked.died(at(30.0), 7, at(0.0), 0, 1_000, NEW);
+        looked.died(at(35.0), 7, at(0.0), 500, 1_000, NEW);
+        // Single brief glance at 5 s (not long enough for CLEAR_MS = 3 s).
+        looked.tick(5_000, &[Watcher::around(at(15.0))], &[], &eyes, NEW);
+        // Watcher walks away.
+        looked.tick(6_000, &[], &[], &eyes, NEW);
+        assert_eq!(looked.held(6_000).count(), 1);
+        // By 1_000 + 15_000 + 12_000 = 28 s it is already unheld, earlier than an unlooked spot!
+        looked.tick(1_000 + LOOKED_EMPTY_DECAY_AFTER_MS + 12_000, &[], &[], &eyes, NEW);
+        assert_eq!(
+            looked.held(1_000 + LOOKED_EMPTY_DECAY_AFTER_MS + 12_000).count(),
+            0,
+            "briefly looked-empty spot decays faster than an unlooked spot"
+        );
+    }
+
+    #[test]
+    fn note_flushed_opens_post_blast_window_after_fuse_and_expires() {
+        let mut spots = ThreatSpots::default();
+        spots.died(at(30.0), 7, at(0.0), 500, 1_000, NEW);
+        spots.died(at(35.0), 7, at(0.0), 1_500, 2_000, NEW);
+        let id = spots.spots[0].id;
+        assert!(spots.note_flushed(id, 10_000));
+        let lines = spots.held_lines(10_500, NEW);
+        assert_eq!(lines[0].flushed_until, 10_000 + FLUSH_WINDOW_MS);
+        // During fuse (< 2.2 s): flush_active is true, is_flushed (swing window) is false.
+        assert!(lines[0].flush_active(11_000));
+        assert!(!lines[0].is_flushed(11_000), "do not swing into own frag during fuse");
+        // Post-blast displacement window [12_200, 15_500): is_flushed is true.
+        assert!(lines[0].is_flushed(12_200));
+        assert!(lines[0].is_flushed(14_000));
+        // After expiry: both false.
+        assert!(!lines[0].is_flushed(15_500));
+        assert!(!lines[0].flush_active(15_500));
+        let pic = Picture { held: lines, ..Default::default() };
+        assert!(pic.is_shooter_flushed(7, 13_000));
+        assert!(!pic.is_shooter_flushed(8, 13_000));
     }
 
     #[test]
