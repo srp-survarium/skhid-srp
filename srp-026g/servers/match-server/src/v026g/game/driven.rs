@@ -1366,6 +1366,66 @@ impl Game {
     }
 }
 
+/// Metadata stamp of a JSON table file used to cache parsed tables across matches
+/// without serving stale data if the file is updated or removed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileStamp {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+impl FileStamp {
+    fn of(path: &std::path::Path) -> Option<Self> {
+        let meta = std::fs::metadata(path).ok()?;
+        Some(Self {
+            len: meta.len(),
+            modified: meta.modified().ok(),
+        })
+    }
+}
+
+type TableMap<K, V> = std::collections::HashMap<K, (FileStamp, Arc<V>)>;
+
+/// Process-wide cache of immutable parsed JSON bot tables keyed by path (and project when per-map)
+/// and validated against the file's `(len, mtime)` stamp so `Walkers::new` avoids synchronous disk
+/// reads and JSON parsing on repeat match starts.
+struct JsonTableCache<K, V> {
+    entries: std::sync::OnceLock<std::sync::Mutex<TableMap<K, V>>>,
+}
+
+impl<K: Eq + std::hash::Hash, V> JsonTableCache<K, V> {
+    const fn new() -> Self {
+        Self {
+            entries: std::sync::OnceLock::new(),
+        }
+    }
+
+    fn get_or_load<E>(
+        &self,
+        path: &std::path::Path,
+        key: K,
+        load: impl FnOnce() -> Result<V, E>,
+    ) -> Result<Arc<V>, E> {
+        let stamp = FileStamp::of(path);
+        let map = self.entries.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        if let Some(stamp) = stamp
+            && let Ok(guard) = map.lock()
+            && let Some((cached_stamp, cached)) = guard.get(&key)
+            && *cached_stamp == stamp
+        {
+            return Ok(Arc::clone(cached));
+        }
+        let loaded = Arc::new(load()?);
+        log::debug!("cached bot JSON table from {}", path.display());
+        if let Some(stamp) = stamp
+            && let Ok(mut guard) = map.lock()
+        {
+            guard.insert(key, (stamp, Arc::clone(&loaded)));
+        }
+        Ok(loaded)
+    }
+}
+
 /// The route table a match's bots get (play 17): `var` is `SRP_BOT_ROUTES`,
 /// `mapdata` the mapdata folder ([`routes::Source::choose`]). A file that
 /// fails to load: a warning; no file: one info line until a restart.
@@ -1373,7 +1433,8 @@ fn route_table(
     id: u32,
     var: Option<&std::ffi::OsStr>,
     mapdata: Option<&std::path::Path>,
-) -> Option<RouteTable> {
+) -> Option<Arc<RouteTable>> {
+    static CACHE: JsonTableCache<std::path::PathBuf, RouteTable> = JsonTableCache::new();
     let (path, named) = match routes::Source::choose(var, mapdata) {
         routes::Source::Set(path) => (path, "SRP_BOT_ROUTES"),
         routes::Source::Default(path) => (path, "bot routes"),
@@ -1389,7 +1450,7 @@ fn route_table(
             return None;
         }
     };
-    match RouteTable::load(&path) {
+    match CACHE.get_or_load(&path, path.clone(), || RouteTable::load(&path)) {
         Ok(table) => Some(table),
         Err(why) => {
             log::warn!("Match {id:#x}: {named} not used ({why})");
@@ -1400,12 +1461,13 @@ fn route_table(
 
 /// [A320] The flank-route table a match's bots get: `var` is `SRP_BOT_FLANK_ROUTES`, `mapdata` the mapdata folder
 /// ([`camp_flank::Source::choose`]). A file that fails to load: a warning; none: nothing (the switch is off by default).
-fn flank_table(id: u32, var: Option<&std::ffi::OsStr>, mapdata: Option<&std::path::Path>) -> Option<FlankTable> {
+fn flank_table(id: u32, var: Option<&std::ffi::OsStr>, mapdata: Option<&std::path::Path>) -> Option<Arc<FlankTable>> {
+    static CACHE: JsonTableCache<std::path::PathBuf, FlankTable> = JsonTableCache::new();
     let path = match camp_flank::Source::choose(var, mapdata) {
         camp_flank::Source::Set(path) | camp_flank::Source::Default(path) => path,
         camp_flank::Source::Off | camp_flank::Source::Missing => return None,
     };
-    match FlankTable::load(&path) {
+    match CACHE.get_or_load(&path, path.clone(), || FlankTable::load(&path)) {
         Ok(table) => Some(table),
         Err(why) => {
             log::warn!("Match {id:#x}: the bot flank routes not used ({why})");
@@ -1422,12 +1484,13 @@ fn foliage_of(
     var: Option<&std::ffi::OsStr>,
     mapdata: Option<&std::path::Path>,
 ) -> Option<Foliage> {
+    static CACHE: JsonTableCache<(std::path::PathBuf, String), Foliage> = JsonTableCache::new();
     let path = match foliage::Source::choose(var, mapdata) {
         foliage::Source::Set(path) | foliage::Source::Default(path) => path,
         foliage::Source::None => return None,
     };
-    match Foliage::load(&path, project) {
-        Ok(foliage) => Some(foliage),
+    match CACHE.get_or_load(&path, (path.clone(), project.to_string()), || Foliage::load(&path, project)) {
+        Ok(foliage) => Some((*foliage).clone()),
         Err(why) => {
             log::warn!("Match {id:#x}: the bot foliage not used ({why})");
             None
@@ -1443,12 +1506,13 @@ fn grass_of(
     var: Option<&std::ffi::OsStr>,
     mapdata: Option<&std::path::Path>,
 ) -> Option<Grass> {
+    static CACHE: JsonTableCache<(std::path::PathBuf, String), Grass> = JsonTableCache::new();
     let path = match grass::Source::choose_file(var, mapdata, grass::DEFAULT_FILE) {
         grass::Source::Set(path) | grass::Source::Default(path) => path,
         grass::Source::None => return None,
     };
-    match Grass::load(&path, project) {
-        Ok(grass) => Some(grass),
+    match CACHE.get_or_load(&path, (path.clone(), project.to_string()), || Grass::load(&path, project)) {
+        Ok(grass) => Some((*grass).clone()),
         Err(why) => {
             log::warn!("Match {id:#x}: the bot grass not used ({why})");
             None
@@ -1767,6 +1831,36 @@ mod tests {
         assert!(route_table(1, Some(dir.join("none.json").as_os_str()), Some(&dir)).is_none());
         std::fs::remove_file(&file).unwrap();
         assert!(route_table(1, None, Some(&dir)).is_none());
+        std::fs::remove_dir(&dir).unwrap();
+    }
+
+    #[test]
+    fn json_table_cache_reuses_unchanged_file_and_invalidates_on_change() {
+        let dir = std::env::temp_dir().join(format!("srp-driven-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(routes::DEFAULT_FILE);
+        let one_route = r#"{"format": 2, "routes": [{"level": "level_03", "mode": 2, "team": 1,
+            "lives": 5, "reward": 1.0, "fight": 1.0, "battery": 0.0, "kd": 1.0,
+            "died": 0.2, "points": [[1.0, 2.0], [3.0, 4.0]]}]}"#;
+        let two_routes = r#"{"format": 2, "routes": [
+            {"level": "level_03", "mode": 2, "team": 1,
+             "lives": 5, "reward": 1.0, "fight": 1.0, "battery": 0.0, "kd": 1.0,
+             "died": 0.2, "points": [[1.0, 2.0], [3.0, 4.0]]},
+            {"level": "level_03", "mode": 2, "team": 0,
+             "lives": 5, "reward": 1.0, "fight": 1.0, "battery": 0.0, "kd": 1.0,
+             "died": 0.2, "points": [[5.0, 6.0], [7.0, 8.0]]}]}"#;
+        std::fs::write(&file, one_route).unwrap();
+        let first = route_table(1, None, Some(&dir)).expect("first load");
+        let second = route_table(2, None, Some(&dir)).expect("cached load");
+        assert!(Arc::ptr_eq(&first, &second), "unchanged file should hit cache");
+        assert_eq!(first.len(), 1);
+        // Modifying the file invalidates the cache stamp and parses the updated table.
+        std::fs::write(&file, two_routes).unwrap();
+        let third = route_table(3, None, Some(&dir)).expect("reloaded after edit");
+        assert!(!Arc::ptr_eq(&first, &third));
+        assert_eq!(third.len(), 2);
+        std::fs::remove_file(&file).unwrap();
+        assert!(route_table(4, None, Some(&dir)).is_none());
         std::fs::remove_dir(&dir).unwrap();
     }
 }

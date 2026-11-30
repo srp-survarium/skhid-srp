@@ -69,44 +69,72 @@ impl ContactWatch {
 }
 
 /// The bench's counts of contacts: the contacts, the milliseconds spent in them, and where they happened.
+/// Compiled out of production builds so per-cell spot tracking cannot grow unboundedly on long-lived servers.
 pub mod contacts {
-    use std::collections::BTreeMap;
-    use std::sync::Mutex;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
     use mapdata::Vec3;
 
     use super::Counted;
 
-    static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
-    /// Per spot (x metre, z metre, y two metres), the contacts.
-    static SPOTS: Mutex<BTreeMap<(i32, i32, i32), u64>> = Mutex::new(BTreeMap::new());
+    #[cfg(test)]
+    mod inner {
+        use std::collections::BTreeMap;
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicU64, Ordering};
 
-    /// Counts what a tick says, at `feet`.
-    pub fn count(counted: Counted, feet: Vec3) {
-        let Counted::Contact { first, ms } = counted else {
-            return;
-        };
-        COUNTS[1].fetch_add(u64::from(ms), Ordering::Relaxed);
-        if first {
-            COUNTS[0].fetch_add(1, Ordering::Relaxed);
-            if let Ok(mut spots) = SPOTS.lock() {
-                *spots.entry((feet.x.floor() as i32, feet.z.floor() as i32, (feet.y / 2.0).floor() as i32)).or_default() += 1;
+        use mapdata::Vec3;
+
+        use super::Counted;
+
+        static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+        /// Per spot (x metre, z metre, y two metres), the contacts.
+        static SPOTS: Mutex<BTreeMap<(i32, i32, i32), u64>> = Mutex::new(BTreeMap::new());
+
+        pub fn count(counted: Counted, feet: Vec3) {
+            let Counted::Contact { first, ms } = counted else {
+                return;
+            };
+            COUNTS[1].fetch_add(u64::from(ms), Ordering::Relaxed);
+            if first {
+                COUNTS[0].fetch_add(1, Ordering::Relaxed);
+                if let Ok(mut spots) = SPOTS.lock() {
+                    *spots
+                        .entry((feet.x.floor() as i32, feet.z.floor() as i32, (feet.y / 2.0).floor() as i32))
+                        .or_default() += 1;
+                }
             }
+        }
+
+        pub fn counts() -> [u64; 2] {
+            std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
+        }
+
+        pub fn top(n: usize) -> Vec<((i32, i32, i32), u64)> {
+            let mut spots: Vec<_> = SPOTS.lock().map(|s| s.iter().map(|(&k, &v)| (k, v)).collect()).unwrap_or_default();
+            spots.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+            spots.truncate(n);
+            spots
         }
     }
 
+    /// Counts what a tick says, at `feet` (test/bench telemetry only; no-op in production).
+    #[inline]
+    pub fn count(counted: Counted, feet: Vec3) {
+        #[cfg(test)]
+        inner::count(counted, feet);
+        #[cfg(not(test))]
+        let _ = (counted, feet);
+    }
+
     /// Contacts and milliseconds.
+    #[cfg(test)]
     pub fn counts() -> [u64; 2] {
-        std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
+        inner::counts()
     }
 
     /// The `n` spots with the most contacts: ((x, z, y/2) of the bin's low corner, contacts).
+    #[cfg(test)]
     pub fn top(n: usize) -> Vec<((i32, i32, i32), u64)> {
-        let mut spots: Vec<_> = SPOTS.lock().map(|s| s.iter().map(|(&k, &v)| (k, v)).collect()).unwrap_or_default();
-        spots.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        spots.truncate(n);
-        spots
+        inner::top(n)
     }
 }
 
