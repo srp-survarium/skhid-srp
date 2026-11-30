@@ -33,6 +33,7 @@
 //! is the capsule's centre, set at the start of a physics step.
 
 use artefact_carry::carry::Carry;
+use srp_validate::world::SharedSpringMovement;
 
 use super::players::{FIELDS_AT, PlayerState};
 
@@ -328,8 +329,8 @@ fn damage_model(s: &[u8], head: usize, inserted_at: usize, now: u32) -> Option<D
 /// snapshot and optional second-sight and shared Spring records.
 fn native_state(state: &[u8]) -> Option<&[u8]> {
     fn carried(state: &[u8]) -> Option<&[u8]> {
-        let (native, carry) = state.split_at_checked(state.len().checked_sub(Carry::SNAPSHOT_SIZE)?)?;
-        Carry::restore(carry.try_into().ok()?)?;
+        let (native, carry) = state.split_last_chunk()?;
+        Carry::restore(*carry)?;
         Some(native)
     }
     fn before_extensions(state: &[u8]) -> Option<&[u8]> {
@@ -337,9 +338,8 @@ fn native_state(state: &[u8]) -> Option<&[u8]> {
             .and_then(|(before, _)| carried(before))
             .or_else(|| carried(state))
     }
-    use srp_validate::world::SharedSpringMovement;
-    let (before, spring) = state.split_at_checked(state.len().checked_sub(SharedSpringMovement::BYTES)?)?;
-    spring.try_into().ok().and_then(SharedSpringMovement::decode)
+    let (before, spring) = state.split_last_chunk()?;
+    SharedSpringMovement::decode(*spring)
         .and_then(|_| before_extensions(before))
         .or_else(|| before_extensions(state))
 }

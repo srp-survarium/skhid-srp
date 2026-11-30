@@ -1212,8 +1212,15 @@ impl RecentHit {
 }
 
 /// Last shared Spring movement observed by the player's animation update.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Eq)]
 pub struct SharedSpringMovement(Finite);
+
+impl PartialEq for SharedSpringMovement {
+    fn eq(&self, other: &Self) -> bool {
+        // Both values are nonnegative. The sign can differ only for zero.
+        self.0.bits() & 0x7fff_ffff == other.0.bits() & 0x7fff_ffff
+    }
+}
 
 impl SharedSpringMovement {
     /// Four little-endian float bytes followed by the Spring record tag.
@@ -1221,10 +1228,16 @@ impl SharedSpringMovement {
     const TAG: u8 = 0x53;
 
     pub fn from_value(value: f32) -> Option<Self> {
-        if value < 0.0 {
+        Self::from_bits(value.to_bits())
+    }
+
+    fn from_bits(bits: u32) -> Option<Self> {
+        // All sign-set encodings above negative zero represent negative values or NaNs.
+        // Reading the bits preserves subnormals even when the game flushes floats to zero.
+        if bits > (-0.0f32).to_bits() {
             return None;
         }
-        Finite::of_bits(value.to_bits()).map(Self)
+        Finite::of_bits(bits).map(Self)
     }
 
     pub fn encode(self) -> [u8; Self::BYTES] {
@@ -1236,11 +1249,7 @@ impl SharedSpringMovement {
         if tag != Self::TAG {
             return None;
         }
-        Self::from_value(f32::from_le_bytes([a, b, c, d]))
-    }
-
-    pub fn value(self) -> f32 {
-        f32::from_bits(self.0.bits())
+        Self::from_bits(u32::from_le_bytes([a, b, c, d]))
     }
 }
 
@@ -1443,19 +1452,13 @@ impl<'a> AfterItems<'a> {
         let sights = if reader.is_done() || reader.rest().len() == SharedSpringMovement::BYTES {
             None
         } else {
-            let bytes: &[u8; second_sight::Record::BYTES] = reader
-                .take(second_sight::Record::BYTES)
-                .map_err(|_| (at, Reason::TailSights))?
-                .try_into()
-                .map_err(|_| (at, Reason::TailSights))?;
-            Some(second_sight::Record::decode(bytes).ok_or((at, Reason::TailSights))?)
+            let bytes = reader.array().map_err(|_| (at, Reason::TailSights))?;
+            Some(second_sight::Record::decode(&bytes).ok_or((at, Reason::TailSights))?)
         };
         let shared_spring = if reader.rest().len() == SharedSpringMovement::BYTES {
             let at = reader.at();
-            let bytes = reader.take(SharedSpringMovement::BYTES).map_err(short)?;
-            let record = bytes.try_into().ok().and_then(SharedSpringMovement::decode)
-                .ok_or((at, Reason::TailSharedSpring))?;
-            Some(record)
+            let bytes = reader.array().map_err(short)?;
+            Some(SharedSpringMovement::decode(bytes).ok_or((at, Reason::TailSharedSpring))?)
         } else {
             None
         };

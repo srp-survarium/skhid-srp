@@ -407,7 +407,7 @@ pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let value = tick.shared();
         let previous = sample(ctx.thread(), key);
         MOVEMENTS[key.index / srp_validate::KITS].set(ctx.thread(), Some((key, value)));
-        if previous.is_some_and(|previous| previous.value() != value.value()) {
+        if previous.is_some_and(|previous| previous != value) {
             tick.reselect();
         }
     }

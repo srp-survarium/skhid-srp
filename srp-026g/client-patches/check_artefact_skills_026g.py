@@ -610,6 +610,17 @@ def check_resonance_movement(data):
             assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2D6995
             assert save(other) == fresh  # object constructed again at the same address
 
+    # Compare saved samples with a known zero under both native floating-point modes.
+    for mxcsr in (0x1F80, 0x1F80 | 0x8040):  # ordinary, then DAZ and FTZ
+        match, _ = recipient(False)
+        match.g.emu.reg_write(UC_X86_REG_MXCSR, mxcsr)
+        empty = save(match)
+        for bits, present, changed in ((0x80000000, True, False), (1, True, True), (0x80000001, False, False)):
+            snapshot = empty + struct.pack('<IB', bits, 0x53)
+            load(match, snapshot)
+            assert save(match) == (snapshot if present else empty), (mxcsr, hex(bits))
+            assert tick(match, PLAYER, 1100) == changed, (mxcsr, hex(bits))
+
     # An enemy's Spring and a Spring without the skill: nothing shared, nothing selected.
     m = Match(data)
     e = m.player(1, 1, (3.0, 0.0, 0.0), RESONANCE)

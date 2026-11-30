@@ -28,7 +28,12 @@ See [the native replay evidence](notes/artefact-skills.md#shared-spring-movement
   accounting for the extra roster slot. The server validator accepted 987/987
   uploads across the three reported revision 76 matches with their release data.
 - The full corpus reported 4,100 refusals across 27,034 checks. Its refusal
-  counts by reason match the preceding build. The branch is local and unreleased.
+  counts by reason match the preceding build.
+- Merge review caught a comparison that depended on the native floating-point
+  mode. With DAZ and FTZ enabled, the previous executable missed the transition
+  from a saved positive subnormal to zero. The reviewed decoder and tick compare
+  the stored bits. The native regression passes with both MXCSR settings,
+  including a negative subnormal and both representations of zero.
 
 ## 2026-11-29 — tap and hold key bindings (patch 258)
 

@@ -2459,6 +2459,17 @@ mod tests {
         with.extend(record.encode());
         assert_eq!(read(&with), Ok((Some(record), None)));
         let sample = crate::world::SharedSpringMovement::from_value(0.1).unwrap();
+        let wire = |bits: u32| {
+            let [a, b, c, d] = bits.to_le_bytes();
+            [a, b, c, d, 0x53]
+        };
+        let decode = crate::world::SharedSpringMovement::decode;
+        let zero = decode(wire(0)).unwrap();
+        let signed_zero = decode(wire(0x8000_0000)).unwrap();
+        assert_eq!(signed_zero, zero);
+        assert_eq!(signed_zero.encode(), wire(0x8000_0000));
+        assert_ne!(decode(wire(1)).unwrap(), zero);
+        assert_eq!(decode(wire(0x8000_0001)), None);
         for (mut extended, sights) in [(state.clone(), None), (with.clone(), Some(record))] {
             extended.extend(sample.encode());
             assert_eq!(read(&extended), Ok((sights, Some(sample))));
