@@ -680,7 +680,7 @@ thread_local! {
 /// Why [`flank_spots`] found none round `line` (the bench's class): the test that left the most of the query's
 /// samples out, in its order, or none sampled. Its own rng (the play's draws are not touched).
 #[cfg(test)]
-fn why_no_flank_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, key: u64) -> &'static str {
+fn why_no_flank_spot(cx: &Ctx, line: &crate::v026g::bots::threat::HeldLine, key: super::super::tactics::SpotKey) -> &'static str {
     let num = |name| cx.num(PlayKind::Flank, name);
     let (him, facing) = (line.at, line.facing_dir());
     let yaw = kin::yaw_of(facing);
