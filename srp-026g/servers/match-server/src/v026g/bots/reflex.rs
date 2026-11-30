@@ -2260,6 +2260,44 @@ pub enum HitSource {
     EnemyOnly { enemy_hit_ms: Option<u32> },
 }
 
+/// Strictly fair match-tempo cues passed from the team commander/HUD to the combat reflex.
+/// Defaults to neutral/zero so existing reflex behaviour and unit tests stay unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CombatTempo {
+    /// True while this bot is actively executing a `Push::Commit` or `TdmStrike::Commit`.
+    pub in_push_commit: bool,
+    /// True while a living teammate is fighting the same target (via team `fighting` callouts).
+    pub mate_fighting_same: bool,
+    /// `MatchSignals::behind_late()` in `[0.0, 1.0]`.
+    pub behind_late: f32,
+    /// Remaining match time in seconds (from HUD).
+    pub time_left_s: f32,
+}
+
+/// Fast cover dwell during a committed push/strike or paired duel on the same target: halves the
+/// passive `(1000, 2000) ms` hide to `(450, 900) ms` while keeping `repeek_min_deg = 15°`.
+const URGENT_HIDE_WAIT_MS: (u32, u32) = (450, 900);
+/// Paired urgency finish pressure bounds (when global `worth.push_m` is `0.0`).
+const PAIRED_FINISH_BEHIND_LATE: f32 = 0.4;
+const PAIRED_FINISH_MATE_M: f32 = 20.0;
+const PAIRED_FINISH_PUSH_M: f32 = 18.0;
+const PAIRED_FINISH_PUSH_MS: u32 = 4_000;
+/// Missing health share (`Wounds::hurt`) corresponding to estimated remaining `health <= 0.55`.
+const PAIRED_FINISH_HURT: f32 = 0.45;
+const PAIRED_FINISH_HELD_KILLS: usize = 2;
+const PAIRED_FINISH_HELD_NEAR_M: f32 = 8.0;
+
+fn hide_wait_range(c: &CombatTuning, tempo: CombatTempo) -> (u32, u32) {
+    if tempo.in_push_commit || tempo.mate_fighting_same {
+        (
+            c.hide_wait_ms.0.min(URGENT_HIDE_WAIT_MS.0),
+            c.hide_wait_ms.1.min(URGENT_HIDE_WAIT_MS.1),
+        )
+    } else {
+        c.hide_wait_ms
+    }
+}
+
 /// What the reflex reads at a think besides the bot and its memory.
 #[derive(Clone, Copy)]
 pub struct Situation<'a> {
@@ -2285,6 +2323,8 @@ pub struct Situation<'a> {
     pub cover: Option<super::tuning::CoverRule>,
     /// `[Gap 14]` Combat-hit telemetry source for `hit` / `hit_at`.
     pub hit_source: HitSource,
+    /// Fair match-tempo cues (push commit, paired duel, behind-late urgency).
+    pub tempo: CombatTempo,
 }
 
 impl<'a> Situation<'a> {
@@ -2301,6 +2341,7 @@ impl<'a> Situation<'a> {
             retreat: None,
             cover: None,
             hit_source: HitSource::HealthFallback,
+            tempo: CombatTempo::default(),
         }
     }
 }
@@ -5015,6 +5056,11 @@ impl Reflex {
         self.target
     }
 
+    /// Match time (ms) when this bot last had a visible enemy in its reflex, or `0` if none yet.
+    pub fn last_seen(&self) -> u32 {
+        self.last_seen
+    }
+
     /// [friends] The teammate it held fire for at its last tick, if any.
     pub fn held_for(&self) -> Option<super::friends::Held> {
         self.held_for
@@ -6841,6 +6887,11 @@ impl Reflex {
     /// of the team or two (`push_bots`, the team's claim), the others hold their angles. By what the team
     /// saw land ([`super::worth::Wounds`]), never the enemy's pools. Not a carrier, not a bot that sees
     /// an enemy, not one hiding or already pushing; a seen enemy ends it (the fight is the reflex's).
+    ///
+    /// When global `worth.push_m <= 0.0`, paired urgency finish pressure still allows a bounded finish
+    /// (`18 m`, `4_000 ms`) when `behind_late >= 0.4` or `in_push_commit`, a living teammate is within
+    /// `20 m`, the team can respawn, the target is wounded (`health <= 0.55` via fair `Wounds`), and
+    /// the target is not inside a proven `HeldLine` (`kills >= 2`).
     fn finish(&mut self, me: &PlaceView, sit: &Situation, memory: &Memory, now: u32, c: &CombatTuning) {
         let w = &c.worth;
         // The push is the legs' state ([`LegsWhy::Finish`]): it ends with its time, or with a target.
@@ -6856,8 +6907,7 @@ impl Reflex {
             }
             self.push = None;
         }
-        if w.push_m <= 0.0
-            || self.push.is_some_and(|p| now < p.until)
+        if self.push.is_some_and(|p| now < p.until)
             || self.target.is_some()
             || !matches!(self.cover, Cover::Open)
             || super::objective_actor::is_actor(me)
@@ -6865,6 +6915,26 @@ impl Reflex {
         {
             return;
         }
+        let paired_urgency = if w.push_m > 0.0 {
+            false
+        } else {
+            let can_respawn = sit.view.objective().has_homes()
+                || sit.view.can_respawn[usize::from(me.team & 1)];
+            let urgent = sit.tempo.behind_late >= PAIRED_FINISH_BEHIND_LATE || sit.tempo.in_push_commit;
+            let mate_near = sit
+                .view
+                .team(me.team)
+                .any(|p| p.place != me.place && p.feet.distance_xz(me.feet) <= PAIRED_FINISH_MATE_M);
+            if !(can_respawn && urgent && mate_near) {
+                return;
+            }
+            true
+        };
+        let (push_m, push_ms, push_hurt) = if paired_urgency {
+            (PAIRED_FINISH_PUSH_M, PAIRED_FINISH_PUSH_MS, PAIRED_FINISH_HURT)
+        } else {
+            (w.push_m, w.push_ms, w.push_hurt)
+        };
         let (Some(team), Some((victim, fired))) = (sit.team, self.last_fired) else {
             return;
         };
@@ -6874,9 +6944,9 @@ impl Reflex {
         let Some(last_hit) = team.wounds.last_hit(victim, enemy.spawned, now, me.place, w.told_ms) else {
             return;
         };
-        if now >= last_hit.saturating_add(w.push_ms)
+        if now >= last_hit.saturating_add(push_ms)
             || fired.abs_diff(last_hit) > w.credit_ms
-            || team.wounds.hurt(victim, enemy.spawned, now, me.place, w.told_ms) < w.push_hurt
+            || team.wounds.hurt(victim, enemy.spawned, now, me.place, w.told_ms) < push_hurt
             || !team.wounds.may_push(victim, me.place, now, w.push_bots)
             || !memory.all_seen(now, sit.view.clock).is_empty()
         {
@@ -6892,10 +6962,20 @@ impl Reflex {
         };
         super::fairness::read(me.team, super::fairness::Site::Push, track, now);
         let at = track.own.map_or(track.at, |(at, _)| at);
-        if at.distance_xz(me.feet) > w.push_m {
+        if at.distance_xz(me.feet) > push_m {
             return;
         }
-        let until = last_hit + w.push_ms;
+        if paired_urgency
+            && team.threat.held.iter().any(|l| {
+                l.kills >= PAIRED_FINISH_HELD_KILLS
+                    && (l.shooter == victim
+                        || l.covers(at)
+                        || l.at.distance_xz(at) <= PAIRED_FINISH_HELD_NEAR_M)
+            })
+        {
+            return;
+        }
+        let until = last_hit + push_ms;
         self.push = Some(Push {
             toward: at,
             from: now,
@@ -6903,6 +6983,14 @@ impl Reflex {
             why: LegsWhy::Finish(victim),
         });
         self.worth_stats.pushes += 1;
+        if paired_urgency {
+            self.debug_notes.push(format!(
+                "paired urgency finish push on wounded enemy {victim} ({:.1} m, behind_late={:.2}, commit={})",
+                at.distance_xz(me.feet),
+                sit.tempo.behind_late,
+                sit.tempo.in_push_commit,
+            ));
+        }
         self.worth_notes.push(format!("pushes on hurt enemy {victim}"));
     }
 
@@ -7018,7 +7106,8 @@ impl Reflex {
         if let Some(spot) = tactics.spots(&query, now, 1, rng).first() {
             self.last_peek = Some(me.feet);
             let wait_ms = if repeek {
-                rng.range(c.hide_wait_ms.0 as f32, c.hide_wait_ms.1 as f32) as u32
+                let (lo, hi) = hide_wait_range(c, sit.tempo);
+                rng.range(lo as f32, hi as f32) as u32
             } else {
                 still_wait(rng)
             };
@@ -18331,5 +18420,110 @@ mod tests {
         };
         reflex.think_with(&me, &sit_expired, &memory, view.clock, &aim, 0.5, &mut rng);
         assert_eq!(reflex.outranged_by(), None, "must expire after OUTRANGED_MEMORY_MS");
+    }
+
+    #[test]
+    fn break_sight_halves_hide_wait_ms_during_push_commit_or_paired_duel_keeping_repeek_angle() {
+        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+        let c = CombatTuning::default();
+        assert_eq!(c.repeek_min_deg, 15.0);
+        assert_eq!(hide_wait_range(&c, CombatTempo::default()), (1_000, 2_000));
+        assert_eq!(
+            hide_wait_range(&c, CombatTempo { in_push_commit: true, ..Default::default() }),
+            (450, 900)
+        );
+        assert_eq!(
+            hide_wait_range(&c, CombatTempo { mate_fighting_same: true, ..Default::default() }),
+            (450, 900)
+        );
+
+        // Verify break_sight actually draws Cover::Hiding.wait_ms inside [450, 900] when in_push_commit.
+        let me = body(0, 0, Vec3::new(34.0, 0.0, 35.0), 0.0);
+        let enemy = body(1, 1, Vec3::new(48.0, 0.0, 35.0), 0.0);
+        let mut view = view_of(vec![me.clone(), enemy]);
+        view.clock = 2_000;
+        let mut memory = Memory::default();
+        sense(&mut memory, &[percept(1, Vec3::new(48.0, 0.0, 35.0), 2_000, Source::Seen)], 2_000);
+        let mut r = Reflex::default();
+        r.duel_until = 5_000;
+        r.target = Some(1);
+        let sit = Situation {
+            tactics: Some(&tactics),
+            side: Some(0),
+            tempo: CombatTempo { in_push_commit: true, ..Default::default() },
+            ..Situation::of(&view)
+        };
+        let mut rng = Rng::new(7);
+        let sought = r.break_sight(&me, &sit, &memory, 2_000, false, true, c.hide_m, &c, &mut rng);
+        if sought == Sought::Began {
+            match r.cover {
+                Cover::Hiding { wait_ms, repeek, .. } => {
+                    assert!(repeek, "repeek preserved");
+                    assert!((450..=900).contains(&wait_ms), "urgent wait_ms={wait_ms} must be in 450..=900");
+                }
+                other => panic!("expected Hiding, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_and_held_line() {
+        let c = CombatTuning::default();
+        assert_eq!(c.worth.push_m, 0.0, "global worth.push_m defaults off");
+
+        let me = body(0, 0, Vec3::new(30.0, 0.0, 35.0), 0.0);
+        let mate_near = body(2, 0, Vec3::new(42.0, 0.0, 35.0), 0.0); // 12 m away (<= 20 m)
+        let mate_far = body(2, 0, Vec3::new(65.0, 0.0, 35.0), 0.0); // 35 m away (> 20 m)
+        let enemy_at = Vec3::new(45.0, 0.0, 35.0); // 15 m away (<= 18 m)
+        let enemy = body(1, 1, enemy_at, 0.0);
+
+        let setup = |places: Vec<PlaceView>, can_respawn: bool, tempo: CombatTempo, held_kills: usize| -> Option<(Place, u32)> {
+            let mut view = view_of(places);
+            view.mode = super::super::view::Mode::TeamDeathmatch;
+            view.can_respawn = [can_respawn, true];
+            view.clock = 5_000;
+            let mut team = TeamKnowledge::default();
+            team.wounds.landed(1, enemy.spawned, 0.50, 0, 4_500); // hurt=0.50 -> est health 0.50 <= 0.55
+            if held_kills > 0 {
+                let mut threat = super::super::threat::Picture::default();
+                let mut spots = super::super::threat::ThreatSpots::default();
+                let rules = super::super::threat::SpotRules::default();
+                for k in 0..held_kills {
+                    let t = 4_000 + k as u32 * 100;
+                    spots.died(Vec3::new(30.0, 0.0, 35.0 + k as f32), 1, enemy_at, t, t, rules);
+                }
+                spots.shooter_sensed(1, enemy_at, 4_500, rules);
+                threat.held = spots.held_lines(5_000, rules);
+                team.threat = std::sync::Arc::new(threat);
+            }
+            let mut memory = Memory::default();
+            // Enemy heard (own sense) after breaking sight (no longer seen).
+            sense(&mut memory, &[percept(1, enemy_at, 4_700, Source::Heard)], 4_700);
+            let mut r = Reflex::default();
+            r.last_fired = Some((1, 4_400));
+            let sit = Situation { team: Some(&team), tempo, ..Situation::of(&view) };
+            r.finish(&me, &sit, &memory, 5_000, &c);
+            r.pushing()
+        };
+
+        let urgent = CombatTempo { behind_late: 0.5, ..Default::default() };
+        // Paired + trailing + wounded + open: triggers bounded 4_000 ms push (4_500 + 4_000 = 8_500)!
+        assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_near.clone()], true, urgent, 0), Some((1, 8_500)));
+
+        // Solo (no mate within 20 m): NEVER triggers!
+        assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_far], true, urgent, 0), None, "solo must not push");
+
+        // !can_respawn in TDM: NEVER triggers!
+        assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_near.clone()], false, urgent, 0), None, "!can_respawn must not push");
+
+        // Inside a proven HeldLine (kills >= 2): NEVER triggers!
+        assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_near.clone()], true, urgent, 2), None, "kills>=2 held line blocks finish push");
+
+        // Neutral tempo (not behind_late and not in_push_commit): does not trigger while global push_m == 0.
+        assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_near.clone()], true, CombatTempo::default(), 0), None);
+
+        // in_push_commit also unlocks paired finish even when behind_late == 0.0.
+        let commit_tempo = CombatTempo { in_push_commit: true, ..Default::default() };
+        assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_near], true, commit_tempo, 0), Some((1, 8_500)));
     }
 }

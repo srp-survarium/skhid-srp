@@ -182,6 +182,7 @@ pub use tdm::Answer;
 pub use tdm::Approach;
 pub use tdm::GroupUp;
 pub use tdm::Squad;
+pub use tdm::TdmStrikeTuning;
 pub use tdm::TdmTuning;
 pub use team::AttackGate;
 pub use team::AvoidTuning;

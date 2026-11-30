@@ -707,6 +707,9 @@ pub struct GangUp<'a> {
     pub rule: GangRule,
     /// Each bot's trade partner (play 21), if it has one.
     pub partners: &'a [(Place, Place)],
+    /// High-priority enemies (active `HeldLine` with `kills >= 2`, or marked top enemy) that get `+1` extra free
+    /// attacker when the team is trailing (`score_gap < 0.0`).
+    pub focus: &'a [Place],
     pub tally: &'a GangTally,
 }
 
@@ -718,6 +721,13 @@ impl GangUp<'_> {
             .iter()
             .filter(|&&(place, kind, target)| place != bot && Some(place) != partner && aimed_at(kind, target) == Some(enemy))
             .count()
+    }
+
+    /// Effective gang-up rule for `enemy`: when trailing (`behind`) and `enemy` is in `focus`,
+    /// raises `free` by `+1` so a 3-angle collapse is not demoted to `Rank::Roam`.
+    pub fn effective_rule(&self, enemy: Place, behind: bool) -> GangRule {
+        let bonus = u32::from(behind && self.focus.contains(&enemy));
+        GangRule { free: self.rule.free.saturating_add(bonus), ..self.rule }
     }
 }
 
@@ -827,17 +837,19 @@ fn assign_given_up(
             (Some(g), Some(enemy)) => g.on_enemy(&intents, bot.place, enemy),
             _ => 0,
         };
-        let by = |c: &Candidate| match gang {
-            Some(g) if aimed_at(c.kind, c.target).is_some() => c.score.get() * gang_factor(&g.rule, on_enemy(c)),
+        let by = |c: &Candidate| match (gang, aimed_at(c.kind, c.target)) {
+            (Some(g), Some(enemy)) => {
+                let rule = g.effective_rule(enemy, behind);
+                c.score.get() * gang_factor(&rule, on_enemy(c))
+            }
             _ => c.score.get(),
         };
         // The band a candidate competes in: its own, but a play aimed at an enemy past the free mates in the roam band
         // (except Rank::Alarm, which keeps its alarm band so base-theft intercepts still preempt held plays).
-        let cband = |c: &Candidate| match gang {
-            Some(g)
+        let cband = |c: &Candidate| match (gang, aimed_at(c.kind, c.target)) {
+            (Some(g), Some(enemy))
                 if band(c) != Rank::Alarm
-                    && aimed_at(c.kind, c.target).is_some()
-                    && on_enemy(c) > g.rule.free as usize =>
+                    && on_enemy(c) > g.effective_rule(enemy, behind).free as usize =>
             {
                 band(c).min(Rank::Roam)
             }
@@ -975,8 +987,18 @@ fn assign_given_up(
             );
         }
         if let Some(g) = gang {
-            if let Some(i) = GANG_KINDS.iter().position(|&k| k == choice.kind).filter(|_| aimed_at(choice.kind, choice.target).is_some()) {
-                g.tally.chosen_on[i][on_enemy(choice).min(3)].fetch_add(1, Relaxed);
+            if let Some(enemy) = aimed_at(choice.kind, choice.target)
+                && let Some(i) = GANG_KINDS.iter().position(|&k| k == choice.kind)
+            {
+                let already = on_enemy(choice);
+                g.tally.chosen_on[i][already.min(3)].fetch_add(1, Relaxed);
+                if behind && g.focus.contains(&enemy) && already > g.rule.free as usize && already <= g.effective_rule(enemy, behind).free as usize {
+                    log::debug!(
+                        "commander: bot {} gets trailing focus gang_up +1 on enemy {enemy} ({:?}, on_enemy={already}) at {now} ms",
+                        bot.place,
+                        choice.kind
+                    );
+                }
             }
             // A new play whose best candidate by its own score was scored down; and the ones that lost the pick to
             // another candidate (the bot redirected).
@@ -984,7 +1006,7 @@ fn assign_given_up(
                 && let Some(plain) = pick(&|c: &Candidate| c.score.get(), &band)
                 && let Some(enemy) = aimed_at(plain.kind, plain.target)
                 && let Some(i) = GANG_KINDS.iter().position(|&k| k == plain.kind)
-                && gang_factor(&g.rule, g.on_enemy(&intents, bot.place, enemy)) < 1.0
+                && gang_factor(&g.effective_rule(enemy, behind), g.on_enemy(&intents, bot.place, enemy)) < 1.0
             {
                 g.tally.penalised[i].fetch_add(1, Relaxed);
                 g.tally.redirected[i].fetch_add(u64::from(!std::ptr::eq(plain, choice)), Relaxed);
@@ -1982,8 +2004,72 @@ mod tests {
     }
 
     fn capped(asking: Vec<Asking>, partners: &[(Place, Place)], tally: &GangTally) -> Vec<(Place, Assignment, bool)> {
-        let gang = GangUp { rule: rule(), partners, tally };
+        let gang = GangUp { rule: rule(), partners, focus: &[], tally };
         assign_given_up(asking, 1_000, &Bands::default(), 0.0, &[], &[], Pass { gang: Some(&gang), held_in_pass: false })
+    }
+
+    #[test]
+    fn trailing_gang_up_raises_free_allowance_on_focus_enemy_without_roam_demotion() {
+        let tally = GangTally::default();
+        let focus = [10];
+        let gang = GangUp { rule: rule(), partners: &[], focus: &focus, tally: &tally };
+
+        // Level/ahead (gap = 0.0): focus enemy 10 still caps the 3rd bot (redirects to enemy 11).
+        let level_out = assign_given_up(
+            three_on_a_top(),
+            1_000,
+            &Bands::default(),
+            0.0,
+            &[],
+            &[],
+            Pass { gang: Some(&gang), held_in_pass: false },
+        );
+        assert_eq!(targets(&level_out)[2], (3, TargetRef::Place(11)), "level team keeps normal gang_up cap");
+
+        // Trailing (gap = -2.0): focus enemy 10 gets free + 1 = 2, so all 3 bots collapse on enemy 10
+        // without demoting the 3rd bot to Rank::Roam (even over a 0.85 Roam alternative).
+        let mut asking = three_on_a_top();
+        asking[2].candidates.push(Candidate {
+            kind: PlayKind::Roam,
+            target: TargetRef::None,
+            rank: Rank::Roam,
+            score: Score::new(0.85),
+            why: Explain::default(),
+            slot: None,
+        });
+        let trailing_out = assign_given_up(
+            asking,
+            1_000,
+            &Bands::default(),
+            -2.0,
+            &[],
+            &[],
+            Pass { gang: Some(&gang), held_in_pass: false },
+        );
+        assert_eq!(
+            targets(&trailing_out),
+            vec![(1, TargetRef::Place(10)), (2, TargetRef::Place(10)), (3, TargetRef::Place(10))],
+            "trailing team allows 3rd bot on kills>=2 held-line / top focus enemy"
+        );
+
+        // A 4th bot on enemy 10 is still capped past free + 1 = 2.
+        let mut four = three_on_a_top();
+        four.push(Asking {
+            place: 4,
+            candidates: vec![aimed(PlayKind::Flank, Rank::Fight, 10, 0.9), aimed(PlayKind::Flank, Rank::Fight, 11, 0.6)],
+            current: None,
+            commit: Commit::Free,
+        });
+        let four_out = assign_given_up(
+            four,
+            1_000,
+            &Bands::default(),
+            -2.0,
+            &[],
+            &[],
+            Pass { gang: Some(&gang), held_in_pass: false },
+        );
+        assert_eq!(targets(&four_out)[3], (4, TargetRef::Place(11)), "4th bot still redirects");
     }
 
     /// Three bots that each prefer enemy 10 (0.9) to enemy 11 (0.6), as a PairUp, Intercept and Flank.

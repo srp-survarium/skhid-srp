@@ -169,8 +169,28 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         out.extend(cx.job_candidate(PlayKind::Flank, TargetRef::ThreatSpot(id), JOB_KEY + id, JOB_HEALTH));
     }
     near_fire_alarm(cx, out);
+    // Coordinated TDM strike (`tdm.strike`): split-angle flankers (`slot_index >= 1`) during Commit.
+    if cx.tuning.tdm.strike.is_some()
+        && cx.me.carrying.is_none()
+        && !cx.bot.dry
+        && let Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, slot_index, .. }) =
+            cx.team.tdm_strike.role(cx.me.place)
+        && slot_index >= 1
+    {
+        out.push(Candidate {
+            kind: PlayKind::Flank,
+            target: TargetRef::Place(st.enemy()),
+            rank: Rank::Objective,
+            score: Score::new(0.85),
+            why: Explain::default(),
+            slot: None,
+        });
+    }
     for track in cx.memory.tracks() {
         let target = TargetRef::Place(track.who);
+        if out.iter().any(|c| c.kind == PlayKind::Flank && c.target == target) {
+            continue;
+        }
         let running = matches!(cx.bot.current, Some((PlayKind::Flank, t, _)) if t == target);
         if running || holding(cx, track.who) {
             out.extend(
@@ -569,6 +589,57 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let TargetRef::Place(who) = target else {
         return wait(cx, rng);
     };
+    // Coordinated TDM strike commit: flankers (`slot_index >= 1`) approach on a bearing separated
+    // by at least `bearing_min_deg` from the lead striker's bearing around the target.
+    if let Some(rule) = cx.tuning.tdm.strike
+        && let Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, slot_index, total, .. }) =
+            cx.team.tdm_strike.role(cx.me.place)
+        && slot_index >= 1
+        && st.enemy() == who
+    {
+        let him = cx.known_place(who).unwrap_or_else(|| st.at());
+        let lead_from = match &cx.team.tdm_strike {
+            crate::v026g::bots::tdm_strike::TdmStrike::Commit { members, .. } => members
+                .first()
+                .and_then(|&p| cx.view.place(p).filter(|pv| pv.alive).map(|pv| pv.feet))
+                .unwrap_or(cx.me.feet),
+            _ => cx.me.feet,
+        };
+        let base_dir = [lead_from.x - him.x, lead_from.z - him.z];
+        let base_yaw = kin::yaw_of(base_dir);
+        let offset = crate::v026g::bots::tdm_strike::split_bearing_offset_deg(
+            slot_index,
+            total,
+            rule.bearing_min_deg,
+        );
+        let flank_yaw = base_yaw + offset.to_radians();
+        let dir = kin::forward(flank_yaw);
+        let mid = 16.0_f32;
+        let centre = Vec3::new(him.x + dir[0] * mid, him.y, him.z + dir[1] * mid);
+        let query = SpotQuery {
+            sight_to: Some(him),
+            side: cx.bot.side,
+            samples: 32,
+            ..SpotQuery::ring(centre, 0.0, 10.0)
+        };
+        let spots: Vec<Vec3> = cx
+            .tactics
+            .spots(&query, cx.now, 10, rng)
+            .into_iter()
+            .map(|s| s.at)
+            .filter(|at| {
+                let d = at.distance_xz(him);
+                (8.0..=26.0).contains(&d)
+                    && degrees_between(base_dir, [at.x - him.x, at.z - him.z]) >= rule.bearing_min_deg
+                    && cx.tactics.fine_goal(*at, cx.now, cx.bot.side)
+                    && !cx.tactics.in_spawn_area(*at, None)
+            })
+            .collect();
+        if !spots.is_empty() {
+            return round(cx, him, base_dir, &spots, rng);
+        }
+        return State::Approach { spot: him };
+    }
     // His facing, only while he is seen; else wait and watch.
     let (Some(seen), Some(p)) = (
         cx.memory.seen(who, cx.now, cx.view.clock),
@@ -876,7 +947,15 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         State::Route { spot, .. } | State::Hold { spot, .. } if camp_flank_on => cx.tactics.camp_spots.get(*spot).map(|c| c.at),
         _ => None,
     };
-    let Some(him) = cx.point_of(target).or(camp_at) else {
+    let strike_at = match cx.team.tdm_strike.role(cx.me.place) {
+        Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, .. })
+            if target == TargetRef::Place(st.enemy()) =>
+        {
+            Some(st.at())
+        }
+        _ => None,
+    };
+    let Some(him) = cx.point_of(target).or(camp_at).or(strike_at) else {
         return Step::Done("he is gone from the memory");
     };
     // The team's job ended: the spot is no longer held.

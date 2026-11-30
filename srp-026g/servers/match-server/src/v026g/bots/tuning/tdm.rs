@@ -177,6 +177,84 @@ impl Default for Squad {
     }
 }
 
+/// Coordinated 2–3 bot split-angle strike in Team Deathmatch (`bots/tdm_strike.rs`) when trailing on tickets
+/// and still able to respawn: gathers out of enemy sight, verifies local confidence, commits from separated
+/// bearings, then rests.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TdmStrikeTuning {
+    /// Minimum ticket deficit to launch a strike at any time (raw tickets behind).
+    pub behind_tickets: f32,
+    /// Smaller ticket deficit allowed when less than `late_left_s` remains on the clock.
+    pub late_tickets: f32,
+    /// Match time remaining (s) below which `late_tickets` applies.
+    pub late_left_s: f32,
+    /// Minimum and maximum strikers recruited per strike.
+    pub min_group: u8,
+    pub max_group: u8,
+    /// Minimum health fraction required to recruit a bot into a strike.
+    pub min_health: f32,
+    /// Radius around `gather_at` (m) within which `>= min_group` strikers must assemble before committing.
+    pub gather_m: f32,
+    /// Maximum gather duration (s) before aborting to `Resting`.
+    pub gather_s: f32,
+    /// Maximum commit duration (s) before transitioning to `Resting`.
+    pub commit_s: f32,
+    /// Cooldown duration (s) in `Resting` after a strike ends or aborts.
+    pub rest_s: f32,
+    /// Maximum age (s) of a `Track::own` enemy sense to seed a cluster target.
+    pub sensed_s: f32,
+    /// Minimum local confidence required to transition `Gather -> Commit` (never commit 2 into 3+).
+    pub start_confidence: f32,
+    /// Local confidence floor below which an active `Gather` or `Commit` aborts.
+    pub drop_confidence: f32,
+    /// Minimum bearing separation (degrees) between split-angle strikers around the target.
+    pub bearing_min_deg: f32,
+}
+
+impl Default for TdmStrikeTuning {
+    fn default() -> Self {
+        Self {
+            behind_tickets: 3.0,
+            late_tickets: 2.0,
+            late_left_s: 180.0,
+            min_group: 2,
+            max_group: 3,
+            min_health: 0.60,
+            gather_m: 14.0,
+            gather_s: 10.0,
+            commit_s: 15.0,
+            rest_s: 12.0,
+            sensed_s: 10.0,
+            start_confidence: 1.0,
+            drop_confidence: 0.67,
+            bearing_min_deg: 30.0,
+        }
+    }
+}
+
+impl TdmStrikeTuning {
+    pub(super) fn check(&self) -> Result<(), String> {
+        let ok = self.behind_tickets >= 1.0
+            && self.late_tickets >= 1.0
+            && self.late_tickets <= self.behind_tickets
+            && (0.0..=1800.0).contains(&self.late_left_s)
+            && self.min_group >= 2
+            && self.max_group >= self.min_group
+            && self.max_group <= 6
+            && (0.1..=1.0).contains(&self.min_health)
+            && (4.0..=40.0).contains(&self.gather_m)
+            && (2.0..=60.0).contains(&self.gather_s)
+            && (3.0..=60.0).contains(&self.commit_s)
+            && (0.0..=120.0).contains(&self.rest_s)
+            && (1.0..=60.0).contains(&self.sensed_s)
+            && (0.5..=4.0).contains(&self.start_confidence)
+            && (0.1..=self.start_confidence).contains(&self.drop_confidence)
+            && (0.0..=120.0).contains(&self.bearing_min_deg);
+        if ok { Ok(()) } else { Err("tdm.strike".into()) }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TdmTuning {
@@ -191,11 +269,19 @@ pub struct TdmTuning {
     /// at 30 tickets, which the loser of the 16 local matches at 9694ea576 never reached (its gap read 0.4-1.8, aggression
     /// 0.23-0.47).
     pub gap_full_tickets: Option<Positive>,
+    /// Coordinated 2–3 bot strike when trailing in TDM (`bots/tdm_strike.rs`).
+    pub strike: Option<TdmStrikeTuning>,
 }
 
 impl Default for TdmTuning {
     fn default() -> Self {
-        Self { group: None, behind_holds: Some(BehindHolds::default()), squad: None, gap_full_tickets: Some(Positive::of(5.0)) }
+        Self {
+            group: None,
+            behind_holds: Some(BehindHolds::default()),
+            squad: None,
+            gap_full_tickets: Some(Positive::of(5.0)),
+            strike: Some(TdmStrikeTuning::default()),
+        }
     }
 }
 
@@ -215,6 +301,9 @@ impl TdmTuning {
             && (q.close_m.get() > q.radius_m.get() || !(0.0..=4.0).contains(&q.with_anchor) || !(0.0..=4.0).contains(&q.away))
         {
             return Err("tdm.squad".into());
+        }
+        if let Some(s) = self.strike {
+            s.check()?;
         }
         Ok(())
     }
@@ -240,5 +329,12 @@ mod tests {
         assert!(bad.check().is_err());
         assert!(TdmTuning::default().behind_holds.is_some(), "on by default");
         assert!(Tuning::all_off().tdm.behind_holds.is_none(), "all_off names it off");
+        assert!(TdmTuning::default().strike.is_some(), "tdm.strike on by default");
+        assert!(Tuning::all_off().tdm.strike.is_none(), "all_off names tdm.strike off");
+        let bad_strike = TdmTuning {
+            strike: Some(TdmStrikeTuning { drop_confidence: 1.5, ..TdmStrikeTuning::default() }),
+            ..Default::default()
+        };
+        assert!(bad_strike.check().is_err());
     }
 }

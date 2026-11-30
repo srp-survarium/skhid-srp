@@ -176,15 +176,52 @@ pub fn cover_ok(spot: Vec3, mate: Vec3, enemy: Vec3, losses: &[Loss], now: u32, 
     Ok(())
 }
 
+/// Minimum `MatchSignals::behind()` share required to allow idle angle holders to pivot onto a mate's fight.
+pub const IDLE_HOLD_BEHIND_MIN: f32 = 0.3;
+/// Maximum distance (m) from a fighting mate at which a quiet angle holder may pivot (refrag distance).
+pub const IDLE_HOLD_PIVOT_M: f32 = 18.0;
+/// Minimum quiet time (ms) since last seeing an enemy before an angle holder may pivot off its angle.
+pub const IDLE_HOLD_QUIET_MS: u32 = 8_000;
+
+/// A candidate helper for [`answerers_by_reach`] / [`answer_each_by_reach`], with its own reach bound.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Helper {
+    pub place: Place,
+    pub at: Vec3,
+    pub max_m: f32,
+}
+
+/// Whether `kind` is an angle hold eligible for trailing idle-hold support pivots (`Crossfire`, `HoldExit`, `Cut`).
+pub fn pivotable_hold(kind: super::plays::PlayKind) -> bool {
+    use super::plays::PlayKind;
+    matches!(kind, PlayKind::Crossfire | PlayKind::HoldExit | PlayKind::Cut)
+}
+
+/// Whether a bot holding `kind` may pivot to answer a nearby mate's fight under `threat.support`:
+/// trailing (`behind > 0.3`), running `Crossfire`/`HoldExit`/`Cut`, and has not seen an enemy for
+/// at least [`IDLE_HOLD_QUIET_MS`] (`None` means never seen an enemy this life).
+pub fn idle_hold_can_pivot(kind: super::plays::PlayKind, behind: f32, last_seen_age_ms: Option<u32>) -> bool {
+    behind > IDLE_HOLD_BEHIND_MIN
+        && pivotable_hold(kind)
+        && last_seen_age_ms.is_none_or(|age| age >= IDLE_HOLD_QUIET_MS)
+}
+
 /// Who answers which fight: each fighting mate `(mate, at)` gets the nearest free bot `(place, at)` within `answer_m`, the
 /// nearest pairs first, each free bot once. Every bot of the team works it out from the same view, so they agree.
 pub fn answerers(fights: &[(Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32) -> Vec<(Place, Place)> {
+    let helpers: Vec<Helper> = free.iter().map(|&(place, at)| Helper { place, at, max_m: answer_m }).collect();
+    answerers_by_reach(fights, &helpers)
+}
+
+/// [`answerers`] where each helper carries its own maximum answer distance (`max_m`), e.g. `30 m` for free
+/// movers and `18 m` for trailing quiet angle holders.
+pub fn answerers_by_reach(fights: &[(Place, Vec3)], free: &[Helper]) -> Vec<(Place, Place)> {
     let mut pairs: Vec<(f32, Place, Place)> = Vec::new();
     for &(mate, at) in fights {
-        for &(bot, feet) in free {
-            let d = at.distance_xz(feet);
-            if bot != mate && d <= answer_m {
-                pairs.push((d, mate, bot));
+        for helper in free {
+            let d = at.distance_xz(helper.at);
+            if helper.place != mate && d <= helper.max_m {
+                pairs.push((d, mate, helper.place));
             }
         }
     }
@@ -201,6 +238,12 @@ pub fn answerers(fights: &[(Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32
 /// [fix-team `threat.support_attackers`] Each fight (mate, enemy, the mate's feet), in the order given (the most dangerous
 /// first), the nearest free bot within `answer_m` not given one already: up to one helper per attacker.
 pub fn answer_each(fights: &[(Place, Place, Vec3)], free: &[(Place, Vec3)], answer_m: f32) -> Vec<(Place, Place, Place)> {
+    let helpers: Vec<Helper> = free.iter().map(|&(place, at)| Helper { place, at, max_m: answer_m }).collect();
+    answer_each_by_reach(fights, &helpers)
+}
+
+/// [`answer_each`] with per-helper reach limits (`Helper::max_m`).
+pub fn answer_each_by_reach(fights: &[(Place, Place, Vec3)], free: &[Helper]) -> Vec<(Place, Place, Place)> {
     let mut out: Vec<(Place, Place, Place)> = Vec::new();
     for &(mate, enemy, at) in fights {
         if out.iter().any(|&(m, e, _)| m == mate && e == enemy) {
@@ -208,9 +251,9 @@ pub fn answer_each(fights: &[(Place, Place, Vec3)], free: &[(Place, Vec3)], answ
         }
         let bot = free
             .iter()
-            .filter(|&&(bot, feet)| bot != mate && feet.distance_xz(at) <= answer_m && out.iter().all(|&(_, _, b)| b != bot))
-            .min_by(|a, b| a.1.distance_xz(at).total_cmp(&b.1.distance_xz(at)))
-            .map(|&(bot, _)| bot);
+            .filter(|h| h.place != mate && h.at.distance_xz(at) <= h.max_m && out.iter().all(|&(_, _, b)| b != h.place))
+            .min_by(|a, b| a.at.distance_xz(at).total_cmp(&b.at.distance_xz(at)))
+            .map(|h| h.place);
         if let Some(bot) = bot {
             out.push((mate, enemy, bot));
         }
@@ -544,5 +587,28 @@ mod tests {
         let free = [(4, at(20.0)), (3, at(10.0))];
         assert_eq!(answer_each(&fights, &free, 30.0), vec![(1, 7, 3), (1, 8, 4)], "two helpers, the third attacker unanswered");
         assert!(answer_each(&fights, &free, 5.0).is_empty(), "none within reach");
+    }
+
+    #[test]
+    fn trailing_idle_hold_pivots_within_18m_when_quiet_but_active_or_far_holder_stays_put() {
+        use crate::v026g::bots::plays::PlayKind;
+        // Gate checks: behind > 0.3, Crossfire/HoldExit/Cut, quiet >= 8_000 ms.
+        assert!(idle_hold_can_pivot(PlayKind::Crossfire, 0.4, Some(8_000)));
+        assert!(idle_hold_can_pivot(PlayKind::HoldExit, 0.5, None));
+        assert!(idle_hold_can_pivot(PlayKind::Cut, 0.35, Some(12_000)));
+        assert!(!idle_hold_can_pivot(PlayKind::Crossfire, 0.3, Some(10_000)), "must be behind > 0.3");
+        assert!(!idle_hold_can_pivot(PlayKind::Crossfire, 0.6, Some(7_999)), "active sightline stays put");
+        assert!(!idle_hold_can_pivot(PlayKind::GuardLead, 0.8, Some(15_000)), "container guard never pivots");
+
+        // Reach checks: 16 m idle holder pivots; 25 m idle holder stays put while 25 m mover answers.
+        let fights = [(1, Vec3::new(0.0, 0.0, 0.0))];
+        let near_idle = [Helper { place: 2, at: Vec3::new(16.0, 0.0, 0.0), max_m: IDLE_HOLD_PIVOT_M }];
+        assert_eq!(answerers_by_reach(&fights, &near_idle), vec![(1, 2)]);
+
+        let far_idle = [Helper { place: 2, at: Vec3::new(25.0, 0.0, 0.0), max_m: IDLE_HOLD_PIVOT_M }];
+        assert!(answerers_by_reach(&fights, &far_idle).is_empty(), "25 m idle holder stays put");
+
+        let far_mover = [Helper { place: 3, at: Vec3::new(25.0, 0.0, 0.0), max_m: 30.0 }];
+        assert_eq!(answerers_by_reach(&fights, &far_mover), vec![(1, 3)]);
     }
 }
