@@ -9,6 +9,26 @@ release that made it what it is now.
 
 ---
 
+## 30 Nov, 13:14 — TODO: the owner's words (update required)
+
+<!-- Revision 77 (026g-rev77), released 2026-11-30 13:14 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #2958 Patch 228: movement while aiming held off (rev76 desyncs)
+- TODO: #2959 Hotfix: the new armour kinds' best rolls in gold; the hud's artefact power change drawn whole
+- TODO: #2961 Give the Zarya 4N oxygen cylinder one ammo bag
+- TODO: #2962 Add Belarusian, Polissian and Kashubian embroidery camouflages
+- TODO: #2965 Add Horo and ENA cloth decals for 10 million silver each
+- TODO: #2978 Restore aimed movement bonuses and synchronize shared Spring movement
+- TODO: #2983 Give the MP7, P90 and Vector distinct roles against heavy armour
+- TODO: #2988 Extend the 9A-91 full-damage range to 25 m
+- TODO: #2987 Show Artefact Master bonuses and align movement rolls with their card values
+- TODO: #2989 Show WALLS % on the player leaderboard and weapon stats
+- TODO: #2980 Reduce per-frame animation, collision and UI work and speed bot decisions
+- TODO: #2994 Reduce bullet simulation and collision costs during automatic fire
+- TODO: #2998 Add Ahegao Brushstrokes camouflage
+- TODO: #2999 Add grenade throw-time rolls to gloves
+- TODO: #3001 Build the Maps page from revision 77 and earlier HUDs
+
 ## 29 Nov, 20:15 — TODO: the owner's words (update required)
 
 <!-- Revision 76 (026g-rev76), released 2026-11-29 20:15 UTC. To be worded for players; what it shipped: -->
