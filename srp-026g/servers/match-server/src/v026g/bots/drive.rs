@@ -4257,8 +4257,9 @@ impl LipWatch {
     }
 }
 
-/// [gave-up fall] The legs of the route ahead a given-up guard's fall may come down on and be the route's way.
-pub(super) const GAVE_UP_WAY_LEGS: usize = 3;
+/// [gave-up fall] Route distance ahead of `feet` (m) that a given-up guard's fall may come down on and be the route's way
+/// (replaces fixed leg count so 0.25 m stairs/ledges and 10 m pulled straights share the same spatial window).
+pub(super) const GAVE_UP_WAY_AHEAD_M: f32 = 3.0;
 
 /// [gave-up fall] How far across a leg of the route the fall's end may be and be on it (m): the route's own line test's
 /// [`body::RECKONING_M`] and the body's radius about it.
@@ -4989,9 +4990,16 @@ fn guard_keys(bot: &mut Bot, decision: &mut Decision, me: &PlaceView, tactics: &
             // [gave-up fall] Given up, the guard no longer steers the walk, but it still stops one whose own forecast falls.
             LipMay::Glide if matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
                 let on_way = |end: Vec3| {
-                    bot.route.as_ref().is_some_and(|(route, _)| {
-                        route.ends_on_way(route.segment(), end, GAVE_UP_WAY_LEGS, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
-                    })
+                    let hit = bot.route.as_ref().is_some_and(|(route, _)| {
+                        route.ends_on_way(route.segment(), me.feet, end, GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
+                    });
+                    if hit {
+                        log::trace!(
+                            "gave-up fall let through on route way (within {GAVE_UP_WAY_AHEAD_M:.1} m): bot {} feet ({:.2},{:.2},{:.2}) end ({:.2},{:.2},{:.2})",
+                            me.place, me.feet.x, me.feet.y, me.feet.z, end.x, end.y, end.z
+                        );
+                    }
+                    hit
                 };
                 let fall = fall_after_give_up(&tactics.world.grid, &tuning.kin, me, decision.turn.0, decision.keys, &planned, hold, kept, margin, client, on_way);
                 gave_up_fall = matches!(fall, GaveUpFall::Changed(_));
@@ -5752,11 +5760,27 @@ mod tests {
         let at_rim = on_the_slab(55.4, toward, 3.5);
         let by = |r: &super::super::path::Route| {
             fall_after_give_up(grid, &kin, &at_rim, 0.0, sprint, &[], HOLD, None, body::RECKONING_M, None, |end| {
-                r.ends_on_way(0, end, GAVE_UP_WAY_LEGS, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
+                r.ends_on_way(0, at_rim.feet, end, GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M)
             })
         };
         assert_eq!(by(&down), GaveUpFall::OnTheWay, "the route's way down");
         assert!(changed(by(&top)), "off the route's way");
+        // Short 0.25 m legs (8 legs = 2.0 m ahead): still within GAVE_UP_WAY_AHEAD_M (3.0 m), even beyond 3 legs.
+        let fine_down = route(&[
+            (55.0, 2.0, 33.0),
+            (55.25, 2.0, 33.0),
+            (55.50, 2.0, 33.0),
+            (55.75, 2.0, 33.0),
+            (56.0, 2.0, 33.0),
+            (56.25, 1.0, 33.0),
+            (56.6, 0.0, 33.0),
+            (57.0, 0.0, 33.0),
+        ]);
+        assert_eq!(by(&fine_down), GaveUpFall::OnTheWay, "fine legs within 3 m ahead");
+        // Long 10 m leg: checks 3 m ahead of feet, not past it.
+        let long = route(&[(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)]);
+        assert!(long.ends_on_way(0, Vec3::new(5.0, 0.0, 0.0), Vec3::new(7.5, 0.0, 0.0), GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, 1.0));
+        assert!(!long.ends_on_way(0, Vec3::new(1.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 0.0), GAVE_UP_WAY_AHEAD_M, GAVE_UP_WAY_M, 1.0));
     }
 
     /// [#2081] A trap on one side, a drop on the other: a body at rest by a 2 m rim, facing it, walks the diagonal toward a known own

@@ -569,7 +569,7 @@ fn drift_on_a_real_match() {
                     let stop = body::Stop { kin: &kin, level, grid: g, planned: &[], hold: 2, margin };
                     for k in [keys, 0x201] {
                         let end = super::super::drive::gave_up_landing(g, *body::stop_path(&at, k, rel, &stop).last().unwrap());
-                        let way = r.ends_on_way(r.segment(), end, super::super::drive::GAVE_UP_WAY_LEGS, super::super::drive::GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M);
+                        let way = r.ends_on_way(r.segment(), e.feet, end, super::super::drive::GAVE_UP_WAY_AHEAD_M, super::super::drive::GAVE_UP_WAY_M, mapdata::grid::LIP_DROP_M);
                         let next = r.points().get(r.segment() + 1).map(|p| p.at);
                         eprintln!(
                             "MKA {time} way keys {k:#x}: end ({:.2},{:.2},{:.2}) on the way {way}; route leg {} next {next:?}",

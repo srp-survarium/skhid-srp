@@ -2874,19 +2874,42 @@ impl Route {
         self.segment
     }
 
-    /// [gave-up fall] Whether `end` is on the route's way ahead: within `line_m` across one of the `legs` legs from leg `from` on
-    /// (each from its point to the next), and no more than `drop` under that leg's height there (a floor the route walks to, not
-    /// one under it).
-    pub fn ends_on_way(&self, from: usize, end: Vec3, legs: usize, line_m: f32, drop: f32) -> bool {
+    /// [gave-up fall] Whether `end` is on the route's way ahead: within `line_m` across the route
+    /// within `ahead_m` forward of `feet` starting at leg `from` (clamping the final leg at `ahead_m`),
+    /// and no more than `drop` under that leg's height there (a floor the route walks to, not one under it).
+    pub fn ends_on_way(&self, from: usize, feet: Vec3, end: Vec3, ahead_m: f32, line_m: f32, drop: f32) -> bool {
         let last = self.points.len().saturating_sub(1);
-        (from..(from + legs).min(last)).any(|k| {
-            let (a, b) = (self.points[k].at, self.points[k + 1].at);
+        let mut walked = 0.0f32;
+        for k in from..last {
+            let (mut a, b) = (self.points[k].at, self.points[k + 1].at);
+            if k == from {
+                let (dx0, dz0) = (b.x - a.x, b.z - a.z);
+                let l2 = dx0 * dx0 + dz0 * dz0;
+                if l2 >= 1e-6 {
+                    let t0 = (((feet.x - a.x) * dx0 + (feet.z - a.z) * dz0) / l2).clamp(0.0, 1.0);
+                    a = Vec3::new(a.x + dx0 * t0, a.y + (b.y - a.y) * t0, a.z + dz0 * t0);
+                }
+            }
             let (dx, dz) = (b.x - a.x, b.z - a.z);
+            let len = dx.hypot(dz);
+            let rem = ahead_m - walked;
+            if k > from && rem <= 0.0 {
+                break;
+            }
+            let max_t = if len < 1e-3 { 1.0 } else { (rem / len).clamp(0.0, 1.0) };
             let length2 = dx * dx + dz * dz;
-            let t = if length2 < 1e-6 { 0.0 } else { (((end.x - a.x) * dx + (end.z - a.z) * dz) / length2).clamp(0.0, 1.0) };
+            let t = if length2 < 1e-6 {
+                0.0
+            } else {
+                (((end.x - a.x) * dx + (end.z - a.z) * dz) / length2).clamp(0.0, max_t)
+            };
             let across = (end.x - a.x - dx * t).hypot(end.z - a.z - dz * t);
-            across <= line_m && end.y >= a.y + (b.y - a.y) * t - drop
-        })
+            if across <= line_m && end.y >= a.y + (b.y - a.y) * t - drop {
+                return true;
+            }
+            walked += len;
+        }
+        false
     }
 
     /// [pull unknown] The legs kept straight with no walk test yet ([`UnverifiedLeg`]).
