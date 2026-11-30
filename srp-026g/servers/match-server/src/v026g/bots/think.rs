@@ -1330,6 +1330,22 @@ pub(super) fn react(
     } = *due;
     let skill = bot.skill;
     bot.memory.set_sight_target(bot.reflex.target());
+    let in_push_commit = (matches!(state.knowledge.push, super::push::Push::Commit { .. })
+        && state.knowledge.push.role(bot.place).is_some())
+        || state.knowledge.tdm_strike.is_committed(bot.place);
+    let mate_fighting_same = bot.reflex.target().is_some_and(|enemy| {
+        state
+            .knowledge
+            .fighting
+            .iter()
+            .any(|f| f.mate != bot.place && f.enemy == enemy)
+    });
+    let tempo = reflex::CombatTempo {
+        in_push_commit,
+        mate_fighting_same,
+        behind_late: state.signals.behind_late(),
+        time_left_s: state.signals.time_left_s,
+    };
     let sit = reflex::Situation {
         view,
         tactics: Some(tactics),
@@ -1344,6 +1360,7 @@ pub(super) fn react(
         }),
         cover: tuning.cover.rule(),
         hit_source: bot.fight_hit_source,
+        tempo,
     };
     // A bullet that hit it, a limb's too (the hit marker and the stagger), as the world last showed: [Gap 14] an enemy's.
     bot.reflex.bullet_hit(bot.fight_hit_ms);

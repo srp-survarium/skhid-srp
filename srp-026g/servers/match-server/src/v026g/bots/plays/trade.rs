@@ -234,6 +234,39 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() {
         return;
     }
+    // Coordinated TDM strike (`tdm.strike`): staging during Gather, lead striker during Commit.
+    // Offered in `Rank::Objective` so `Survival` and `Rank::Alarm` (partner death trades) still preempt it.
+    let strike_target = if cx.tuning.tdm.strike.is_some() && !cx.bot.dry {
+        match cx.team.tdm_strike.role(cx.me.place) {
+            Some(crate::v026g::bots::tdm_strike::Role::Gather { gather_at, .. }) => {
+                let target = TargetRef::Point(gather_at);
+                out.push(Candidate {
+                    kind: PlayKind::Trade,
+                    target,
+                    rank: Rank::Objective,
+                    score: Score::new(0.82),
+                    why: Explain::default(),
+                    slot: None,
+                });
+                Some(target)
+            }
+            Some(crate::v026g::bots::tdm_strike::Role::Commit { anchor, slot_index: 0, .. }) => {
+                let target = TargetRef::Point(anchor);
+                out.push(Candidate {
+                    kind: PlayKind::Trade,
+                    target,
+                    rank: Rank::Objective,
+                    score: Score::new(0.85),
+                    why: Explain::default(),
+                    slot: None,
+                });
+                Some(target)
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
     // [A297 `tdm.group`, fix-team 3 `threat.support`] A mate's fight, answered before his death: the cover goes to a spot
     // with a line on the mate's enemy and looks at him, the target the mate fights; a running cover stays a candidate until
     // its step ends it.
@@ -263,8 +296,9 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         }
     }
     // The running trade stays a candidate until its step ends it, or its
-    // spot turns out to be in a held line.
+    // spot turns out to be in a held line (skipping the strike point already emitted above).
     if let Some((PlayKind::Trade, target, _)) = cx.bot.current
+        && Some(target) != strike_target
         && cx.point_of(target).is_none_or(|at| !in_held_line(cx, at))
     {
         out.extend(cx.candidate(PlayKind::Trade, target, None));
@@ -281,9 +315,47 @@ pub enum State {
     Cover { mate: Place, enemy: Place, spot: Vec3, until: u32, quiet_since: Option<u32> },
     /// [A297 `tdm.group`] No spot covered the partner's fight: the step gives the play up (set aside a while).
     NoCover,
+    /// Coordinated TDM strike: staging at `gather_at` out of enemy sight.
+    StrikeGather { gather_at: Vec3, target_at: Vec3 },
+    /// Coordinated TDM strike commit (lead striker): advancing to firing `spot` covering `target_at`.
+    StrikeCommit { enemy: Place, spot: Vec3, target_at: Vec3, until: u32 },
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+    if let Some(rule) = cx.tuning.tdm.strike {
+        match cx.team.tdm_strike.role(cx.me.place) {
+            Some(crate::v026g::bots::tdm_strike::Role::Gather { target: st, gather_at, .. })
+                if target == TargetRef::Point(gather_at) =>
+            {
+                return State::StrikeGather { gather_at, target_at: st.at() };
+            }
+            Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, anchor, slot_index: 0, .. })
+                if target == TargetRef::Point(anchor) =>
+            {
+                let query = SpotQuery {
+                    sight_to: Some(st.at()),
+                    side: cx.bot.side,
+                    samples: 32,
+                    ..SpotQuery::ring(st.at(), 8.0, 20.0)
+                };
+                let spot = cx
+                    .tactics
+                    .spots(&query, cx.now, 12, rng)
+                    .into_iter()
+                    .map(|s| s.at)
+                    .filter(|at| !cx.tactics.in_spawn_area(*at, None))
+                    .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)))
+                    .unwrap_or_else(|| st.at());
+                return State::StrikeCommit {
+                    enemy: st.enemy(),
+                    spot,
+                    target_at: st.at(),
+                    until: cx.now.saturating_add((rule.commit_s * 1000.0) as u32),
+                };
+            }
+            _ => {}
+        }
+    }
     if let (Some(answering), TargetRef::Place(mate)) = (answering(cx), target) {
         return start_cover(cx, &answering.rules(), mate, rng);
     }
@@ -449,6 +521,41 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         State::Trade { until, from } => (*until, *from),
         State::Cover { .. } => return step_cover(state, cx),
         State::NoCover => return Step::Failed("no spot covers the mate's fight"),
+        State::StrikeGather { gather_at, target_at } => {
+            match cx.team.tdm_strike.role(cx.me.place) {
+                Some(crate::v026g::bots::tdm_strike::Role::Gather { target: st, .. }) => {
+                    *target_at = st.at();
+                }
+                _ => return Step::Done("tdm strike gather ended"),
+            }
+            let d = cx.me.feet.distance_xz(*gather_at);
+            let look = Look::At(*target_at);
+            if d <= 2.5 {
+                return Step::Continue(Intent::stay().crouched().looking(look));
+            }
+            let pace = if d > 10.0 { Pace::Cruise } else { Pace::Walk };
+            return Step::Continue(Intent::to(*gather_at, pace).within(2.0).looking(look));
+        }
+        State::StrikeCommit { enemy, spot, target_at, until } => {
+            if cx.now >= *until || !cx.team.tdm_strike.is_committed(cx.me.place) {
+                return Step::Done("tdm strike commit ended");
+            }
+            let look_at = cx
+                .known_place(*enemy)
+                .or_else(|| cx.team.tdm_strike.target().map(|t| t.at()))
+                .unwrap_or(*target_at);
+            let look = Look::At(look_at);
+            let d = cx.me.feet.distance_xz(*spot);
+            if d <= num("reach_m") {
+                return Step::Continue(Intent::stay().looking(look));
+            }
+            let pace = if d > num("walk_m") { Pace::Cruise } else { Pace::Walk };
+            return Step::Continue(
+                Intent::to(*spot, pace)
+                    .within(num("reach_m") * 0.7)
+                    .looking(look),
+            );
+        }
     };
     if cx.now >= until {
         return Step::Done("traded or broke off");

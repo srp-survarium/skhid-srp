@@ -79,16 +79,62 @@ pub fn under_fire(cx: &Ctx) -> bool {
 /// Health threshold at which an in-progress Retreat exits early if the bot
 /// still has medkits left (e.g. healed in cover while falling back).
 const HEALED_EXIT_HEALTH: f32 = 0.75;
+/// Tightened Retreat entry threshold under late-clock desperation or close `Push::Commit`.
+const URGENT_BELOW: f32 = 0.15;
+/// Remaining match time (s) at or below which a trailing team enters final-push urgency.
+const FINAL_PUSH_LEFT_S: f32 = 45.0;
+/// Distance (m) from `push.target()` within which a `Push::Commit` member holds off retreating.
+const PUSH_COMMIT_NEAR_M: f32 = 25.0;
+/// Minimum health for the `Push::Commit` proximity override (still retreats below 0.20 outside final 45 s).
+const PUSH_COMMIT_MIN_HEALTH: f32 = 0.20;
+
+/// Effective health threshold for entering `Retreat`: normally `below` (`0.35`), tightened to
+/// [`URGENT_BELOW`] (`0.15`) during final-45 s trailing desperation (when able to respawn or in
+/// Batteries) or while executing `Push::Commit` within 25 m of the push target with `health >= 0.20`.
+/// Never overrides survival when `!can_respawn` in TDM.
+pub(crate) fn entry_below(cx: &Ctx) -> f32 {
+    let base = num(cx, "below");
+    let can_respawn = cx.view.objective().has_homes()
+        || cx.view.can_respawn[usize::from(cx.me.team & 1)];
+    if !can_respawn {
+        return base;
+    }
+    let final_push = cx.sig.time_left_s <= FINAL_PUSH_LEFT_S && cx.sig.score_gap < 0.0;
+    let push_commit_near = matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. })
+        && cx.team.push.role(cx.me.place).is_some()
+        && cx
+            .team
+            .push
+            .target()
+            .is_some_and(|t| cx.me.feet.distance_xz(t.at()) <= PUSH_COMMIT_NEAR_M)
+        && cx.health() >= PUSH_COMMIT_MIN_HEALTH;
+    if final_push || push_commit_near {
+        base.min(URGENT_BELOW)
+    } else {
+        base
+    }
+}
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Retreat, _, _)));
     if running && cx.health() >= HEALED_EXIT_HEALTH && super::heal::medkits_left(cx) > 0 {
         return;
     }
+    let below = entry_below(cx);
     if !running
-        && (cx.health() >= num(cx, "below")
+        && (cx.health() >= below
             || (super::heal::medkits_left(cx) > 0 && !under_fire(cx)))
     {
+        if cx.health() < num(cx, "below") && cx.health() >= below {
+            log::trace!(
+                "retreat: bot {} holds fight under urgency (health={:.2}, below={:.2}, time_left={:.1}s, gap={:.1})",
+                cx.me.place,
+                cx.health(),
+                below,
+                cx.sig.time_left_s,
+                cx.sig.score_gap,
+            );
+        }
         return;
     }
     if goal(cx).is_none() {
@@ -604,5 +650,70 @@ mod tests {
             step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
             Step::Continue(_)
         ));
+    }
+
+    #[test]
+    fn urgency_tightens_retreat_in_final_45s_and_near_push_commit_but_respects_no_respawn() {
+        use crate::v026g::bots::push::{Push, Target};
+
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        with_zones(&mut s);
+        s.tuning.heal.on = false;
+        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.25;
+        s.medkits_used = 2; // dry on medkits
+        s.sig.time_left_s = 30.0;
+        s.sig.score_gap = -2.0;
+
+        // Final 45 s while trailing and can_respawn: 0.25 HP holds fight (>= 0.15).
+        s.view.can_respawn = [true, true];
+        assert!(
+            s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat),
+            "final 45 s trailing should not retreat at 0.25 HP"
+        );
+
+        // Critical < 0.15 HP still retreats even in final 45 s.
+        s.view.places[0].health = 0.14;
+        assert!(
+            s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
+            "critical 0.14 HP must still retreat"
+        );
+
+        // TDM with !can_respawn: NEVER overrides survival even in final 45 s.
+        s.view.places[0].health = 0.25;
+        s.view.can_respawn = [false, true];
+        assert!(
+            s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
+            "!can_respawn in TDM must keep 0.35 retreat threshold"
+        );
+
+        // Push::Commit member within 25 m of push target with health >= 0.20 holds fight.
+        let mut b = Scenario::field(Mode::Batteries);
+        with_zones(&mut b);
+        b.tuning.heal.on = false;
+        b.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.24;
+        b.medkits_used = 2;
+        b.sig.time_left_s = 300.0;
+        b.sig.score_gap = -1.0;
+        let target = Target::Container { id: 1, at: Vec3::new(60.0, 0.0, 32.0), batteries: 2 };
+        b.team.push = Push::Commit { target, taker: 0, escorts: vec![2], short_since: None, second: None };
+        assert!(
+            b.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat),
+            "Push::Commit member 15 m from target at 0.24 HP stays in fight"
+        );
+
+        // Below 0.20 HP (outside final 45 s): retreats even in Push::Commit.
+        b.view.places[0].health = 0.18;
+        assert!(
+            b.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
+            "Push::Commit member at 0.18 HP (< 0.20) still retreats"
+        );
+
+        // Farther than 25 m from push target: normal 0.35 threshold applies.
+        b.view.places[0].health = 0.24;
+        b.view.places[0].feet = Vec3::new(25.0, 0.0, 32.0); // 35 m from target
+        assert!(
+            b.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat),
+            "Push::Commit member 35 m from target still retreats at 0.24 HP"
+        );
     }
 }

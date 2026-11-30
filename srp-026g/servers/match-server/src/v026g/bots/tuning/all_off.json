@@ -193,7 +193,8 @@
   },
   "tdm": {
     "behind_holds": null,
-    "gap_full_tickets": null
+    "gap_full_tickets": null,
+    "strike": null
   },
   "threat": {
     "area": false,

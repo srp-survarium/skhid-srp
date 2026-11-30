@@ -1266,6 +1266,8 @@ pub struct TeamKnowledge {
     pub battery_holds: Vec<BatteryHold>,
     /// [fix-team push `mods.push`] The team's push (`push::Push`), set by the commander at its tick.
     pub push: super::push::Push,
+    /// Coordinated TDM strike state (`tdm.strike`), set by the commander at its tick.
+    pub tdm_strike: super::tdm_strike::TdmStrike,
     /// The routes the team's Roam runs were drawn on, one a bot ([`Self::claim_route`]).
     route_claims: Vec<RouteClaim>,
     /// The places the team's bots decided to throw at, each throw a claim

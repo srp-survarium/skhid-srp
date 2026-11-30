@@ -1245,19 +1245,54 @@ impl Bots {
         let engaged: Vec<know::Fighting> = fighting.iter().chain(approaching.iter()).copied().collect();
         // [A297 `tdm.group`, `answer` nearest / nearest_mover] Who answers which fight: each fight the nearest free bot within
         // `answer_m` (not in a fight, not a carrier; with nearest_mover, not holding an angle either: `group::holds`).
+        // When trailing (`behind > 0.3`) under `threat.support`, quiet `Crossfire`/`HoldExit`/`Cut` holders (no enemy seen
+        // for >= 8 s) may pivot within 18 m so losing TDM teams can refrag instead of watching mates die beside them.
+        let behind_share = self.teams[usize::from(team)].signals.behind();
+        let mut idle_hold_candidates: Vec<Place> = Vec::new();
         let answers = match by_position.map(|g| (g.answer, g.answer_m.get())) {
             Some((answer @ (tuning::Answer::Nearest | tuning::Answer::NearestMover), answer_m)) => {
                 let fights: Vec<(Place, mapdata::Vec3)> =
                     engaged.iter().filter_map(|f| view.place(f.mate).filter(|p| p.alive).map(|p| (f.mate, p.feet))).collect();
-                let free: Vec<(Place, mapdata::Vec3)> = self
+                let mut free: Vec<group::Helper> = Vec::new();
+                for b in self
                     .bots
                     .iter()
                     .flatten()
                     .filter(|b| b.team == team && !engaged.iter().any(|f| f.mate == b.place))
-                    .filter(|b| answer == tuning::Answer::Nearest || !b.assignment.as_ref().is_some_and(|a| group::holds(a.kind)))
                     .filter(|b| may_support(b))
-                    .filter_map(|b| view.place(b.place).filter(|p| p.alive && p.carrying.is_none()).map(|p| (b.place, p.feet)))
-                    .collect();
+                {
+                    let Some(p) = view.place(b.place).filter(|p| p.alive && p.carrying.is_none()) else {
+                        continue;
+                    };
+                    let holding_angle = b.assignment.as_ref().is_some_and(|a| group::holds(a.kind));
+                    if answer == tuning::Answer::Nearest || !holding_angle {
+                        free.push(group::Helper { place: b.place, at: p.feet, max_m: answer_m });
+                    } else if support.is_some()
+                        && let Some(a) = b.assignment.as_ref()
+                    {
+                        let last_seen_ms = [
+                            (b.reflex.last_seen() > 0).then_some(b.reflex.last_seen()),
+                            b.memory
+                                .tracks()
+                                .iter()
+                                .filter(|t| t.source == know::Source::Seen)
+                                .map(|t| t.time)
+                                .max(),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .max();
+                        let seen_age = last_seen_ms.map(|t| now.saturating_sub(t));
+                        if group::idle_hold_can_pivot(a.kind, behind_share, seen_age) {
+                            idle_hold_candidates.push(b.place);
+                            free.push(group::Helper {
+                                place: b.place,
+                                at: p.feet,
+                                max_m: answer_m.min(group::IDLE_HOLD_PIVOT_M),
+                            });
+                        }
+                    }
+                }
                 // The enemy of a mate's first fight (the one answer the single-target rules give him).
                 let first_enemy = |mate: Place| engaged.iter().find(|f| f.mate == mate).map(|f| f.enemy);
                 let single = |pairs: Vec<(Place, Place)>| -> Vec<know::Answer> {
@@ -1269,9 +1304,9 @@ impl Bots {
                         fights
                             .iter()
                             .flat_map(|&fight| {
-                                let mine: Vec<(Place, mapdata::Vec3)> =
-                                    free.iter().copied().filter(|f| squad_of(f.0).is_some() && squad_of(f.0) == squad_of(fight.0)).collect();
-                                group::answerers(&[fight], &mine, answer_m)
+                                let mine: Vec<group::Helper> =
+                                    free.iter().copied().filter(|f| squad_of(f.place).is_some() && squad_of(f.place) == squad_of(fight.0)).collect();
+                                group::answerers_by_reach(&[fight], &mine)
                             })
                             .collect(),
                     )
@@ -1281,13 +1316,23 @@ impl Bots {
                         .iter()
                         .filter_map(|f| view.place(f.mate).filter(|p| p.alive).map(|p| (f.mate, f.enemy, p.feet)))
                         .collect();
-                    group::answer_each(&each, &free, answer_m).into_iter().map(|(mate, enemy, bot)| know::Answer { mate, enemy, bot }).collect()
+                    group::answer_each_by_reach(&each, &free).into_iter().map(|(mate, enemy, bot)| know::Answer { mate, enemy, bot }).collect()
                 } else {
-                    single(group::answerers(&fights, &free, answer_m))
+                    single(group::answerers_by_reach(&fights, &free))
                 }
             }
             _ => Vec::new(),
         };
+        let idle_hold_pivots: Vec<(Place, Place)> = answers
+            .iter()
+            .filter(|a| idle_hold_candidates.contains(&a.bot))
+            .map(|a| (a.bot, a.mate))
+            .collect();
+        for &(bot_place, mate) in &idle_hold_pivots {
+            log::debug!(
+                "commander: team {team} idle holder {bot_place} pivots to support mate {mate} at {now} ms (behind={behind_share:.2})"
+            );
+        }
         // [A297 v4] Who holds short now, and where it looks (its own memory's place of him).
         let holding: Vec<(Place, mapdata::Vec3)> = match (approach, by_position) {
             (Some(rules), Some(group_rules)) => approaching
@@ -1502,6 +1547,140 @@ impl Bots {
             }
             state.knowledge.push = next;
         }
+        // Coordinated TDM strike (`tdm.strike`): breaks passive TDM holds when trailing with respawns left.
+        if let Some(rule) = tuning.tdm.strike {
+            let tdm_can_respawn = !view.objective().has_homes() && view.can_respawn[usize::from(team & 1)];
+            let ticket_gap = view.points[usize::from(team & 1)] as f32
+                - view.points[usize::from(!team & 1)] as f32;
+            let time_left_s = self.teams[usize::from(team)].signals.time_left_s;
+            let is_idle = self.teams[usize::from(team)].knowledge.tdm_strike == super::tdm_strike::TdmStrike::Idle;
+            if !is_idle || (tdm_can_respawn && super::tdm_strike::trailing_for_strike(ticket_gap, time_left_s, &rule)) {
+                let team_state = &self.teams[usize::from(team)];
+                let strike_bots: Vec<super::tdm_strike::Member> = self
+                    .bots
+                    .iter()
+                    .flatten()
+                    .filter(|b| b.team == team && b.entered.is_some())
+                    .filter_map(|b| {
+                        let p = view.place(b.place).filter(|p| p.alive)?;
+                        let in_fight = b.reflex.target().is_some()
+                            || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
+                        let zone_walk = b.zone_walk.is_some()
+                            || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
+                        let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
+                            || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
+                        let in_enemy_sight = b.reflex.target().is_some()
+                            || !b.memory.all_seen(now, view.clock).is_empty();
+                        Some(super::tdm_strike::Member {
+                            place: p.place,
+                            at: p.feet,
+                            health: p.health,
+                            free: !in_fight && !zone_walk && !in_breach,
+                            in_enemy_sight,
+                        })
+                    })
+                    .collect();
+                let sensed_ms = (rule.sensed_s.max(0.0) * 1000.0) as u32;
+                let mut fresh_enemies: Vec<(Place, Vec3, u32)> = Vec::new();
+                for bot in self.bots.iter().flatten().filter(|b| b.team == team) {
+                    for t in bot.memory.tracks() {
+                        if let Some((at, time)) = t.own
+                            && now.saturating_sub(time) <= sensed_ms
+                            && view.place(t.who).is_some_and(|p| p.alive && p.team != team)
+                        {
+                            match fresh_enemies.iter_mut().find(|k| k.0 == t.who) {
+                                Some(k) if k.2 < time => *k = (t.who, at, time),
+                                Some(_) => {}
+                                None => fresh_enemies.push((t.who, at, time)),
+                            }
+                        }
+                    }
+                }
+                fresh_enemies.sort_by_key(|a| std::cmp::Reverse(a.2));
+                let known_enemies: Vec<(Place, Vec3)> = fresh_enemies.iter().map(|&(p, at, _)| (p, at)).collect();
+                let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
+                let enemy_side = side.map(|s| 1 - s);
+                // Priority 1: active enemy HeldLine (kills >= 1) not currently in a Breach.
+                let mut raw_targets: Vec<super::tdm_strike::StrikeTarget> = {
+                    let mut lines: Vec<&threat::HeldLine> = team_state
+                        .knowledge
+                        .threat
+                        .held
+                        .iter()
+                        .filter(|l| {
+                            l.kills >= 1
+                                && l.battery.is_none()
+                                && !team_state.knowledge.breaches.iter().any(|b| b.spot == l.id)
+                                && view.place(l.shooter).is_some_and(|p| p.alive)
+                        })
+                        .collect();
+                    lines.sort_by(|a, b| b.kills.cmp(&a.kills).then(b.seen.cmp(&a.seen)));
+                    lines
+                        .into_iter()
+                        .map(|l| super::tdm_strike::StrikeTarget::HeldLine { id: l.id, shooter: l.shooter, at: l.at })
+                        .collect()
+                };
+                // Priority 2: most recently sensed enemy cluster (`Track::own` within `sensed_s`, outside enemy spawn).
+                for &(enemy, at, _) in &fresh_enemies {
+                    if !tactics.in_spawn_area(at, enemy_side)
+                        && !raw_targets.iter().any(|t| t.enemy() == enemy)
+                    {
+                        raw_targets.push(super::tdm_strike::StrikeTarget::Cluster { enemy, at });
+                    }
+                }
+                let centroid = {
+                    let eligible: Vec<Vec3> = strike_bots
+                        .iter()
+                        .filter(|b| b.free && b.health >= rule.min_health)
+                        .map(|b| b.at)
+                        .collect();
+                    if eligible.is_empty() {
+                        None
+                    } else {
+                        let sum = eligible.iter().copied().fold(Vec3::ZERO, |acc, v| acc + v);
+                        Some(sum * (1.0 / eligible.len() as f32))
+                    }
+                };
+                let targets: Vec<(super::tdm_strike::StrikeTarget, Vec3)> = if is_idle {
+                    let mut rng = super::rng::Rng::new((u64::from(now) << 8) ^ u64::from(team) ^ 0x57A1);
+                    raw_targets
+                        .into_iter()
+                        .filter_map(|target| {
+                            let gather_at = strike_gather_spot(tactics, target.at(), centroid, side, now, &mut rng)?;
+                            Some((target, gather_at))
+                        })
+                        .collect()
+                } else {
+                    raw_targets.into_iter().map(|target| (target, Vec3::ZERO)).collect()
+                };
+                let (mut kills, mut losses) = (Vec::new(), Vec::new());
+                for d in &view.deaths {
+                    match view.place(d.place).map(|p| p.team == team) {
+                        Some(true) => losses.push((d.at, d.time)),
+                        Some(false) => kills.push((d.at, d.time)),
+                        None => {}
+                    }
+                }
+                let picture = super::tdm_strike::Picture {
+                    now,
+                    tdm_can_respawn,
+                    ticket_gap,
+                    time_left_s,
+                    bots: &strike_bots,
+                    targets: &targets,
+                    known_enemies: &known_enemies,
+                    kills: &kills,
+                    losses: &losses,
+                };
+                let state = &mut self.teams[usize::from(team)];
+                let before = std::mem::take(&mut state.knowledge.tdm_strike);
+                let (next, event) = before.next(&picture, &rule);
+                if let Some(ev) = event {
+                    log::debug!("commander: team {team} tdm_strike at {now} ms: {ev:?} (gap={ticket_gap:.1}, left={time_left_s:.0}s)");
+                }
+                state.knowledge.tdm_strike = next;
+            }
+        }
         let state = &self.teams[usize::from(team)];
         let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
         let mut asked_lines: Vec<(Place, Vec<super::nav_log::Line>)> = Vec::new();
@@ -1593,6 +1772,11 @@ impl Bots {
                 // [fix-team push] A member's push play is held: the taker's take against all but a named interrupter (an alarm,
                 // survival), an escort's cover of the taker against its band.
                 commits.push((bot.place, commit));
+            } else if let Some(role) = tuning.tdm.strike.and(state.knowledge.tdm_strike.role(bot.place))
+                && bot.assignment.as_ref().is_some_and(|a| (a.kind, a.target) == role.play())
+            {
+                // Coordinated TDM strike: hold the active strike play (`Gather`/`Commit`) against all but Survival/Alarm.
+                commits.push((bot.place, team::Commit::Held));
             } else if tuning.commit.finish_take
                 && let Some(a) = bot.assignment.as_ref()
                 && bot.running.as_ref().is_some_and(|r| r.finishing_take(a.target, &cx))
@@ -1732,6 +1916,41 @@ impl Bots {
                 }
             }
         }
+        // Coordinated TDM strike (`tdm.strike`): recruited strikers preempt passive holds while staying below Survival/Alarm.
+        if tuning.tdm.strike.is_some() {
+            for (place, candidates, current) in &mut asked {
+                let Some(role) = state.knowledge.tdm_strike.role(*place) else {
+                    continue;
+                };
+                let is_actor = view.place(*place).is_some_and(|me| view.objective().is_actor(me));
+                let mut commit = commits.iter().find(|(p, _)| p == place).map_or(team::Commit::Free, |&(_, c)| c);
+                if apply_tdm_strike_preemption(role, candidates, current.as_ref(), &mut commit, is_actor) {
+                    commits.retain(|(p, _)| p != place);
+                    log::debug!(
+                        "commander: team {team} bot {place} tdm_strike {role:?} preempts passive hold at {now} ms"
+                    );
+                }
+            }
+        }
+        // Trailing idle-hold support pivots: let the chosen `Trade` cover candidate beat the quiet hold without MARGIN deadlock.
+        if !idle_hold_pivots.is_empty() {
+            for (place, candidates, current) in &mut asked {
+                let Some(&(_, mate)) = idle_hold_pivots.iter().find(|&&(bot_place, _)| bot_place == *place) else {
+                    continue;
+                };
+                let has_support = candidates
+                    .iter()
+                    .any(|c| c.kind == plays::PlayKind::Trade && c.target == plays::TargetRef::Place(mate));
+                if has_support && current.as_ref().is_some_and(|a| group::pivotable_hold(a.kind)) {
+                    commits.retain(|(p, _)| p != place);
+                    for c in candidates.iter_mut() {
+                        if group::pivotable_hold(c.kind) {
+                            c.rank = plays::Rank::Roam;
+                        }
+                    }
+                }
+            }
+        }
         let asking = asked
             .iter()
             .map(|(place, candidates, current)| Asking {
@@ -1753,7 +1972,30 @@ impl Bots {
             .iter()
             .filter_map(|&(place, _, _)| self.bots.get(place)?.as_ref()?.partner.map(|partner| (place, partner)))
             .collect();
-        let gang = tuning.threat.gang_rule().map(|rule| team::GangUp { rule, partners: &partners, tally: &tactics.gang_tally });
+        // Trailing focus targets for `gang_up`: active `HeldLine` (`kills >= 2`) shooters and marked top enemy.
+        let mut focus: Vec<Place> = state
+            .knowledge
+            .threat
+            .held
+            .iter()
+            .filter(|l| l.kills >= 2)
+            .map(|l| l.shooter)
+            .collect();
+        let top_rule = plays::pair_up::TopRule::of(|name| tuning.number(plays::PlayKind::PairUp, name));
+        if let Some(top) = top_rule.top(
+            view.places
+                .iter()
+                .filter(|p| p.present && p.team != team)
+                .map(|p| (p.place, p.kills, p.streak)),
+        ) {
+            focus.push(top);
+        }
+        focus.sort_unstable();
+        focus.dedup();
+        let gang = tuning
+            .threat
+            .gang_rule()
+            .map(|rule| team::GangUp { rule, partners: &partners, focus: &focus, tally: &tactics.gang_tally });
         for (place, assignment, changed) in team::assign_trapped(
             asking,
             now,
@@ -2169,6 +2411,85 @@ fn apply_push_preemption(
     *commit = team::Commit::Free;
     for c in candidates.iter_mut() {
         if (c.kind, c.target) != push_play
+            && c.rank < plays::Rank::Alarm
+            && !matches!(c.kind, plays::PlayKind::Heal | plays::PlayKind::Retreat)
+        {
+            c.rank = plays::Rank::Roam;
+        }
+    }
+    true
+}
+
+/// Safe cover spot out of sight of `target_at` (`16..=32 m`, falling back to `20..=42 m`) where
+/// TDM strikers assemble before committing, chosen nearest to `centroid` (if known).
+fn strike_gather_spot(
+    tactics: &Tactics,
+    target_at: Vec3,
+    centroid: Option<Vec3>,
+    side: Option<i32>,
+    now: u32,
+    rng: &mut Rng,
+) -> Option<Vec3> {
+    let anchor = centroid.unwrap_or(target_at);
+    for (lo, hi) in [(16.0_f32, 32.0_f32), (20.0, 42.0)] {
+        let query = tactics::SpotQuery {
+            out_of_fire_of: Some(target_at),
+            side,
+            samples: 32,
+            ..tactics::SpotQuery::ring(target_at, lo, hi)
+        };
+        let spot = tactics
+            .spots(&query, now, 12, rng)
+            .into_iter()
+            .map(|s| s.at)
+            .filter(|at| !tactics.in_spawn_area(*at, None))
+            .min_by(|a, b| a.distance_xz(anchor).total_cmp(&b.distance_xz(anchor)));
+        if spot.is_some() {
+            return spot;
+        }
+    }
+    None
+}
+
+/// For a bot recruited into an active `TdmStrike` (`Gather` or `Commit`), let its strike play
+/// preempt passive/non-alarm holds while keeping `Survival` (`Heal`/`Retreat`), `Rank::Alarm`,
+/// `Commit::ZoneWalk`, `Commit::Finish`, actors, and active `Breach` untouched.
+fn apply_tdm_strike_preemption(
+    role: super::tdm_strike::Role,
+    candidates: &mut [plays::Candidate],
+    current: Option<&Assignment>,
+    commit: &mut team::Commit,
+    is_actor: bool,
+) -> bool {
+    let strike_play = role.play();
+    let protected = is_actor
+        || matches!(commit, team::Commit::ZoneWalk | team::Commit::Finish)
+        || current.is_some_and(|a| {
+            matches!(
+                a.kind,
+                plays::PlayKind::Breach | plays::PlayKind::Heal | plays::PlayKind::Retreat
+            )
+        });
+    if protected {
+        return false;
+    }
+    let current_is_alarm = current.is_some_and(|a| {
+        candidates
+            .iter()
+            .any(|c| c.kind == a.kind && c.target == a.target && c.rank == plays::Rank::Alarm)
+    });
+    if current_is_alarm {
+        return false;
+    }
+    if !candidates.iter().any(|c| (c.kind, c.target) == strike_play) {
+        return false;
+    }
+    if current.is_some_and(|a| (a.kind, a.target) == strike_play) {
+        return false;
+    }
+    *commit = team::Commit::Free;
+    for c in candidates.iter_mut() {
+        if (c.kind, c.target) != strike_play
             && c.rank < plays::Rank::Alarm
             && !matches!(c.kind, plays::PlayKind::Heal | plays::PlayKind::Retreat)
         {

@@ -116,6 +116,7 @@ pub mod stuck;
 pub mod switch_log;
 pub mod switch_take;
 pub mod tactics;
+pub mod tdm_strike;
 pub mod team;
 pub mod threat;
 pub mod trace;
