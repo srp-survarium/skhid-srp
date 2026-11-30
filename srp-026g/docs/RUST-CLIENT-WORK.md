@@ -3,6 +3,35 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — snapshot animation validation
+
+The shared `world-frame` reader now skips fixed-width animation fields together
+and reads the exponent when checking a float, consuming all 32 bits. Patch 87
+and the match server both use this reader. The baseline was `3dcc065f2`.
+
+- **Host-tested.** `tools/check cargo:world-frame` passed 21 tests and Clippy.
+  Old and new parsers agreed on all 464,083 frames made from the current
+  corpus's 27,299 uploads and 16 mutations of each. The comparison checks each
+  player and section's byte extent, or the refusal's part, offset and reason.
+- **Server corpus.** `tools/check world-check` failed. On identical game data
+  and 134 recordings, the baseline and candidate returned byte-identical
+  reports. Both checked 27,279 worlds, passed 23,179, refused 4,100 and could
+  not check another 20. Report SHA-256
+  `9e92520e8e20869c96cdbb0d0be31dff93eb77e91c1745af4643c8141c42f337`.
+- **Native-tested.** `tools/check world-drift` passed all 16 Unicorn chunks,
+  totalling 5,688 worlds and their mutations through patch 87. The host and
+  i686 agreed on 102,384 load calls. The runner skipped caching the result
+  because its inputs changed during the run.
+- **Play and release.** These measurements cover the parser and the native
+  load hooks. A played live match for this parser change and a release are
+  unverified.
+
+On 501 captured worlds the median i686 CPU time to frame a world fell from
+6.256 to 3.466 µs. The full-check timings and workload are in
+[the performance investigation](notes/performance-026g.md). The reproduction
+drivers, raw timings, old and new corpus reports, and native check log are
+under `private/perf-hotspots-2026-11-30/world-frame/` in the main checkout.
+
 ## 2026-11-29 — tap and hold key bindings (patch 258)
 
 On `feat/tap-hold-binds` (stacked on `feat/quick-slot-keys`), a key's hold is a second binding:
