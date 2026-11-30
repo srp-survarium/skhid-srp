@@ -2584,3 +2584,5 @@ va	status	ref_021d	name
 0x00242640	verified		survarium::player_input_handler::events_find
 0x003b9af0	verified		vostok::input::platform::keyboard::process
 0x003b7bd0	verified		vostok::input::input_world::tick
+0x002ceff0	reviewed		survarium::weapon_user_animations_container_cook::on_config_loaded
+0x002cfc00	reviewed		survarium::create_requests_for_animations

@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Build the character-animation-069 pack from retail 0.69d volumes and stock 0.26g.
+
+make_pack.py <vostok-port with split and compact-config support> <069.split> <026.db> <new pack dir>
+"""
+import argparse
+from collections import defaultdict
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / 'content-edit'))
+import content_edit as ce  # noqa: E402
+
+SELECTORS = ('gameplay/items/weapons/common/rifles.user_animations',
+             'gameplay/items/weapons/common/pistols_new.user_animations',
+             'gameplay/victory_items/default.user_animations')
+FAMILIES = ('base', 'ak', 'key_objects', 'tt33')
+SOURCE = 'resources/animations/single/weapons/'
+DEST = 'resources/animations/single/character_069/'
+RIG = 'animations/single/weapons/ak/player/stand/3rd_view/on_site/on_site_idle.bones_names'
+MOVEMENT = ('stand', 'aimed_stand', 'crouch', 'aimed_crouch')
+
+
+def string_arrays(port, path):
+    """Read indexed strings using the porter's decoder for both record layouts."""
+    dump = subprocess.check_output([port, 'dump-config', '--file', path, '--leaves'], text=True)
+    arrays = defaultdict(list)
+    for line in dump.splitlines():
+        m = re.fullmatch(r'(\w+)\[(\d+)\]\tstring:(.*)', line)
+        if m:
+            group, index, value = m.groups()
+            if int(index) != len(arrays[group]):
+                raise ValueError(f'{path}: out-of-order {group}[{index}]')
+            arrays[group].append(json.loads(value))
+    return arrays
+
+
+def adapted(group, source, target):
+    state = group.removesuffix('_hud')
+    if state in MOVEMENT and (len(target), len(source)) == (54, 81):
+        # The six shared roles are base, fire, look, camera, reload and grenade.
+        # In the donor each direction also has injector, bandage and antidote.
+        return [source[9 * direction + role] for direction in range(9) for role in range(6)]
+    if state == 'sprint' and (len(target), len(source)) == (6, 6):
+        return source
+    if state == 'jump' and (len(target), len(source)) == (60, 78):
+        # Nine short jumps, then two support feet for three sprint directions.
+        # The donor follows these with separate post-landing transitions.
+        return source[:60]
+    if state == 'stand_hit' and (len(target), len(source)) == (8, 7):
+        # The old hit selector distinguishes left/right arm. The donor reacts
+        # to these on the corresponding side of the upper body.
+        return [source[i] for i in (0, 2, 3, 4, 3, 4, 5, 6)]
+    if state == 'death':
+        # Keep the target's eligible poses, including its pistol subset.
+        by_pose = {name.rsplit('/', 1)[1]: name for name in source}
+        return [by_pose[name.rsplit('/', 1)[1]] for name in target]
+    raise ValueError(f'unknown selector layout {group}: {len(target)} target, {len(source)} source')
+
+
+def widen_clip(raw, bone_count):
+    bones, events, mode = struct.unpack_from('<HBB', raw)
+    if bones != bone_count or mode not in (0, 1):
+        raise ValueError(f'unexpected clip header {bones}, {events}, {mode}')
+    # Pointer slots contain offsets relative to themselves. Both the tracks
+    # and the event payloads move by four bytes per widened descriptor.
+    data = 4 + bones * 72
+    new = bytearray(raw[:data])
+    for at in range(4, data, 8):
+        offset, = struct.unpack_from('<Q', raw, at)
+        struct.pack_into('<Q', new, at, offset + 4 * events)
+    for i in range(events):
+        at = data + 12 * i
+        offset, knots, domains, kind = struct.unpack_from('<QHBB', raw, at)
+        new += struct.pack('<QHBB4x', offset + 4 * (events - i), knots, domains, kind)
+    new += raw[data + 12 * events:]
+    _, _, tracks, _, _ = ce.clip_parse(new)
+    return new, ce.clip_end(tracks)
+
+
+def build(port, donor, stock, out, work):
+    prefixes = [f'animations/single/weapons/{family}/player/' for family in FAMILIES]
+    def extract(db, paths, folder):
+        args = [item for path in paths for item in ('--prefix', path)]
+        subprocess.run([port, 'extract-bundle', '--db', db, *args, '--output', folder], check=True)
+        return folder / 'overlay'
+
+    src = extract(donor, [*SELECTORS, *prefixes], work / 'donor')
+    base = extract(stock, [*SELECTORS, RIG], work / 'base')
+    rig_file = (base / RIG).read_bytes()
+    names = string_arrays(port, base / RIG)['bones_names']
+    if len(names) != 70 or len(set(names)) != len(names):
+        raise ValueError('unexpected stock player rig')
+    # These removals run after packs. Leave their operands in place for that edit.
+    exclusions = {(op['file'], op['path'], op['value']) for op in json.loads(
+        (HERE.parent / 'content-edit/death-poses-1.json').read_bytes())['remove_item']}
+    operations = []
+    used = {}
+    pairs = set()
+    for path in SELECTORS:
+        source, target = (string_arrays(port, root / path) for root in (src, base))
+        expected = {state + suffix for state in (*MOVEMENT, 'sprint', 'jump', 'stand_hit', 'death')
+                    for suffix in ('', '_hud')}
+        if set(target) - {'preview'} != expected or not expected.issubset(source):
+            raise ValueError(f'{path}: missing or unexpected selector groups')
+        values = {}
+        for group, native in target.items():
+            if group == 'preview':
+                continue
+            clips = adapted(group, source[group], native)
+            if group.endswith('_hud'):
+                world = group.removesuffix('_hud')
+                pairs.update(zip(clips, adapted(world, source[world], target[world]), strict=True))
+            for i, (old, name) in enumerate(zip(native, clips, strict=True)):
+                if (path, group, old) in exclusions:
+                    continue
+                if not name.startswith(SOURCE) or '..' in name.split('/'):
+                    raise ValueError(f'{group}[{i}]: unexpected source {name}')
+                dest = DEST + name[len(SOURCE):]
+                used[name] = dest
+                values[f'{group}.{i}'] = dest
+        operations.append({'op': 'config_set', 'path': path, 'values': values})
+
+    lengths = {}
+    checked_names = set()
+    assets = []
+    for name, dest in sorted(used.items()):
+        old = src / name.removeprefix('resources/')
+        path = dest.removeprefix('resources/')
+        bone_file = old.with_suffix('.bones_names')
+        identity = sha256(bone_file.read_bytes()).digest()
+        if identity not in checked_names:
+            if string_arrays(port, bone_file)['bones_names'] != names:
+                raise ValueError(f'{name}: clip uses a different set or order of bones')
+            checked_names.add(identity)
+        clip, lengths[name] = widen_clip(old.with_suffix('.b-spline').read_bytes(), len(names))
+        for ext, data in (('.bones_names', rig_file), ('.b-spline', clip)):
+            file = out / 'files' / (path + ext)
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
+            assets.append({'op': 'add_file', 'path': path + ext})
+    for hud, world in pairs:
+        if lengths.get(hud) != lengths.get(world):
+            raise ValueError(f'first/third-person durations differ: {hud}, {world}')
+    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '1',
+                'target_build': '0.26g', 'description': '0.69d player movement and reaction clips',
+                'operations': assets + operations}
+    (out / 'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    count = sum(len(op['values']) for op in operations)
+    print(f'{count} selector entries, {len(lengths)} clips, {len(names)} bones; '
+          f"pack.json {sha256((out / 'pack.json').read_bytes()).hexdigest()}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for arg in ('port', 'donor', 'stock', 'out'):
+        parser.add_argument(arg, type=Path)
+    args = parser.parse_args()
+    if args.out.exists():
+        parser.error(f'{args.out} already exists')
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
+        work = Path(temp)
+        build(args.port.resolve(), args.donor, args.stock, work / 'pack', work)
+        (work / 'pack').rename(args.out)
+
+
+if __name__ == '__main__':
+    main()

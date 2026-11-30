@@ -42,3 +42,4 @@ va	name	location	role	basis
 0x2006d87d0	survarium::weapon::start_aim_slot_switch	RCX	weapon	observed
 0x2006d87d0	survarium::weapon::start_aim_slot_switch	EDX	switch time in ms	observed
 0x2006cc810	survarium::weapon::current_zoom_factor	RCX	weapon	observed
+0x20037d7e0	survarium::weapon_user_animations_selector::weapon_user_animations_selector	RCX	selector under construction (RBX from 0x20037D805)	observed
