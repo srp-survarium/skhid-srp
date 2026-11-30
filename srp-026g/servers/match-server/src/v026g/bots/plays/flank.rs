@@ -187,14 +187,19 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             cx.team.tdm_strike.role(cx.me.place)
         && slot_index >= 1
     {
-        out.push(Candidate {
-            kind: PlayKind::Flank,
-            target: TargetRef::Place(st.enemy()),
-            rank: Rank::Objective,
-            score: Score::new(0.85),
-            why: Explain::default(),
-            slot: None,
-        });
+        let target = TargetRef::Place(st.enemy());
+        let running = matches!(cx.bot.current, Some((PlayKind::Flank, t, _)) if t == target);
+        let alive = cx.view.place(st.enemy()).is_some_and(|p| p.alive);
+        if alive && !cx.set_aside(PlayKind::Flank, target) && (running || cx.can_go(st.at())) {
+            out.push(Candidate {
+                kind: PlayKind::Flank,
+                target,
+                rank: Rank::Objective,
+                score: Score::new(0.85),
+                why: Explain::default(),
+                slot: None,
+            });
+        }
     }
     for track in cx.memory.tracks() {
         let target = TargetRef::Place(track.who);
@@ -648,7 +653,13 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         if !spots.is_empty() {
             return round(cx, him, base_dir, &spots, rng);
         }
-        return State::Approach { spot: him };
+        if let Some(anchor) = route_flank_anchor(cx, him, base_dir) {
+            return State::Approach { spot: anchor };
+        }
+        if cx.can_go(him) {
+            return State::Approach { spot: him };
+        }
+        return State::NoSpot;
     }
     // His facing, only while he is seen; else wait and watch.
     let (Some(seen), Some(p)) = (
@@ -1112,8 +1123,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     {
         return Step::Done("the job role is gone");
     }
-    // Seen up and moving: he no longer holds the angle.
-    if let TargetRef::Place(who) = target
+    // Seen up and moving: he no longer holds the angle (exempt during coordinated TDM strike Commit).
+    if strike_at.is_none()
+        && let TargetRef::Place(who) = target
         && cx.memory.seen(who, cx.now, cx.view.clock).is_some()
         && let Some(p) = cx.view.place(who)
         && (p.speed() >= num("still_speed") * 2.0 || p.keys & key::CROUCH == 0)
@@ -1228,9 +1240,11 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         }
         State::Via { via, spot } => {
             let (via, spot) = (*via, *spot);
-            if cx.me.feet.distance_xz(via) < reach * 1.5
-                || !cx.tactics.fine_goal(via, cx.now, cx.bot.side)
-            {
+            if !cx.can_go(via) || !cx.tactics.fine_goal(via, cx.now, cx.bot.side) {
+                *state = State::Approach { spot };
+                return step(state, target, cx, rng);
+            }
+            if cx.me.feet.distance_xz(via) < reach * 1.5 {
                 *state = State::Approach { spot };
             }
             Step::Continue(Intent::to(via, Pace::Walk).within(reach))
@@ -1688,5 +1702,74 @@ mod tests {
         s.tactics.set_routes(vec![]);
         let fallback = round(&s.cx(0), him, facing, &[spot], &mut rng);
         assert!(matches!(fallback, State::Via { .. } | State::Approach { .. }), "{fallback:?}");
+    }
+
+    #[test]
+    fn tdm_strike_commit_flanker_does_not_quick_end_on_standing_moving_enemy() {
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+        s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
+        s.bot(2, 0, Vec3::new(22.0, 0.0, 30.0));
+        let him = Vec3::new(55.0, 0.0, 30.0);
+        s.enemy(1, 1, him, Some(Source::Seen));
+        // Enemy is standing (no CROUCH) and moving fast (>= 2 * still_speed).
+        s.view.places[1].keys = 0;
+        s.view.places[1].velocity = [3.5, 0.0];
+        s.team.tdm_strike = TdmStrike::Commit {
+            target: StrikeTarget::Cluster { enemy: 1, at: him },
+            anchor: him,
+            members: vec![2, 0], // bot 0 is slot_index = 1 (flanker)
+            since: s.view.clock,
+        };
+        let cand = flank_of(&s).expect("commit flanker should be offered Flank");
+        assert_eq!(cand.target, TargetRef::Place(1));
+        assert_eq!(cand.rank, Rank::Objective);
+        let mut rng = Rng::new(7);
+        s.current = Some((PlayKind::Flank, TargetRef::Place(1), s.view.clock));
+        let mut state = start(TargetRef::Place(1), &s.cx(0), &mut rng);
+        let st = step(&mut state, TargetRef::Place(1), &s.cx(0), &mut rng);
+        assert!(
+            matches!(st, Step::Continue(_)),
+            "strike commit flanker must NOT exit with 'he left his angle' on standing/moving enemy: {st:?}"
+        );
+    }
+
+    #[test]
+    fn tdm_strike_commit_flanker_skips_dead_unreachable_and_set_aside_target() {
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+        s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
+        s.bot(2, 0, Vec3::new(22.0, 0.0, 30.0));
+        let him = Vec3::new(55.0, 0.0, 30.0);
+        s.enemy(1, 1, him, Some(Source::Heard));
+        s.team.tdm_strike = TdmStrike::Commit {
+            target: StrikeTarget::Cluster { enemy: 1, at: him },
+            anchor: him,
+            members: vec![2, 0],
+            since: s.view.clock,
+        };
+        assert!(flank_of(&s).is_some(), "healthy reachable target is offered");
+
+        // Unreachable target is NOT offered.
+        s.no_way_to = vec![(him, s.view.clock + 10_000)];
+        assert!(flank_of(&s).is_none(), "unreachable strike target must not be offered");
+        s.no_way_to.clear();
+
+        // Set-aside target (e.g. after NoSpot failure) is NOT re-pushed.
+        let aside = [(PlayKind::Flank, TargetRef::Place(1), s.view.clock + 8_000)];
+        let mut cx = s.cx(0);
+        cx.bot.set_aside = &aside;
+        let mut out = Vec::new();
+        candidates(&cx, &mut out);
+        assert!(
+            !out.iter().any(|c| c.kind == PlayKind::Flank),
+            "set-aside strike target must not be re-pushed: {out:#?}"
+        );
+
+        // Dead enemy is NOT offered.
+        s.view.places[1].alive = false;
+        assert!(flank_of(&s).is_none(), "dead strike target must not be offered");
     }
 }

@@ -2340,6 +2340,13 @@ fn tally(cx: &Ctx, ev: crate::v026g::bots::hazards::damage_zone_fixes::Ev, n: u6
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
+    /// Outgoing route approach to a mid/far or contested battery or spawner via
+    /// own-side `Flank | Attack | Steal | Sneak` route waypoints before closing directly.
+    Approach {
+        via: Vec<Vec3>,
+        /// True when closing onto a spawner/look (`State::Search`), false for a battery (`State::Fetch`).
+        search: bool,
+    },
     /// Going to look at a spawner's spot.
     Search,
     /// Active Push taker staged at the gather/approach ring while `Push::Gather` waits for escorts.
@@ -2428,10 +2435,20 @@ pub enum FirstPress {
     Stands { pressed: bool },
 }
 
-pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
+pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     if cx.me.carrying.is_some() {
-        State::Bring { via: None }
-    } else if matches!(target, TargetRef::Spawner(_) | TargetRef::Point(_)) {
+        return State::Bring { via: None };
+    }
+    let search = matches!(target, TargetRef::Spawner(_) | TargetRef::Point(_));
+    if matches!(target, TargetRef::Battery(_) | TargetRef::Spawner(_))
+        && let Some(goal) = cx.point_of(target)
+    {
+        let via = way_out_approach(cx, goal, rng);
+        if !via.is_empty() {
+            return State::Approach { via, search };
+        }
+    }
+    if search {
         State::Search
     } else {
         State::Fetch
@@ -2454,8 +2471,68 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     }
     let home = cx.view.container_of(cx.me.team).map(|c| c.at);
     match state {
-        State::Search | State::PushGather { .. } | State::Fetch | State::Take { .. } if cx.me.carrying.is_some() => {
+        State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch | State::Take { .. } if cx.me.carrying.is_some() => {
             *state = State::Bring { via: None };
+            step(state, target, cx, rng)
+        }
+        State::Approach { via, search } => {
+            let search = *search;
+            let Some(at) = cx.point_of(target) else {
+                return Step::Failed(if search { "no spawner" } else { "the battery is gone" });
+            };
+            if search {
+                match target {
+                    TargetRef::Spawner(index) => {
+                        let started = cx.bot.current.map_or(0, |(_, _, since)| since);
+                        if cx.team.spawner_seen(index).is_some_and(|seen| seen >= started) {
+                            return Step::Done("looked at the spot");
+                        }
+                        if !cx.spawner_worth_checking(index) {
+                            return Step::Done("the spot needs no look");
+                        }
+                    }
+                    TargetRef::Point(_) => {
+                        if !cx.team.looks.iter().any(|look| look.at == at) {
+                            return Step::Done("looked where the carrier died");
+                        }
+                    }
+                    _ => return Step::Failed("no spawner"),
+                }
+            } else {
+                if !matches!(target, TargetRef::Battery(b) if cx.battery_lying(b).is_some()) {
+                    return Step::Failed("someone took it");
+                }
+                if push_gathering(cx, target) && cx.me.feet.distance_xz(at) <= push_stage_m(cx) {
+                    *state = State::Fetch;
+                    return step(state, target, cx, rng);
+                }
+            }
+            let reach = num("reach_m") * 3.0;
+            let near = num("home_danger_m") * 0.5;
+            let d_goal = cx.me.feet.distance_xz(at);
+            if d_goal <= APPROACH_CLOSE_M {
+                via.clear();
+            } else {
+                while via.first().is_some_and(|&p| {
+                    cx.me.feet.distance_xz(p) < reach
+                        || cx.no_way_lately(p)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
+                        || d_goal <= p.distance_xz(at) + 3.0
+                        || cx
+                            .team
+                            .danger_within(cx.now, 10_000)
+                            .any(|d| d.at.distance_xz(p) < near)
+                }) {
+                    via.remove(0);
+                }
+            }
+            if let Some(&wp) = via.first() {
+                if super::breach::waits_for_breach(cx, wp) {
+                    return Step::Continue(Intent::stay());
+                }
+                return Step::Continue(Intent::to(wp, cx.pace_toward(wp)).within(reach * 0.6));
+            }
+            *state = if search { State::Search } else { State::Fetch };
             step(state, target, cx, rng)
         }
         State::PushGather { stand } => {
@@ -3039,6 +3116,26 @@ fn carry_ended(cx: &Ctx, target: TargetRef, home: &'static str) -> &'static str 
     }
 }
 
+/// Route roles eligible for outgoing flank/stealth approaches to mid/far or contested batteries.
+const APPROACH_ROLES: &[crate::v026g::bots::routes::RouteRole] = &[
+    crate::v026g::bots::routes::RouteRole::Flank,
+    crate::v026g::bots::routes::RouteRole::Attack,
+    crate::v026g::bots::routes::RouteRole::Steal,
+    crate::v026g::bots::routes::RouteRole::Sneak,
+];
+/// Minimum direct distance (m) to consider an outgoing route approach (short grabs stay direct).
+const APPROACH_MIN_M: f32 = 35.0;
+/// Minimum map progress (0..1 from own base) to diversify outgoing approaches even without seen enemies.
+const APPROACH_PROGRESS_MIN: f32 = 0.42;
+/// Max distance (m) from a route waypoint to the battery/spawner to qualify as an approach.
+const APPROACH_GOAL_M: f32 = 30.0;
+/// Maximum total path detour ratio for outgoing approach routes.
+const APPROACH_DETOUR: f32 = 1.45;
+/// Maximum number of intermediate waypoints walked before closing onto the battery/spawner.
+const APPROACH_MAX_WP: usize = 3;
+/// Distance (m) from the battery/spawner at which `State::Approach` hands off directly to `Fetch`/`Search`.
+const APPROACH_CLOSE_M: f32 = 18.0;
+
 /// Route roles eligible for widened stealth/flank escape routes when bringing a battery home.
 const ESCAPE_ROLES: &[crate::v026g::bots::routes::RouteRole] = &[
     crate::v026g::bots::routes::RouteRole::Steal,
@@ -3049,8 +3146,191 @@ const ESCAPE_ROLES: &[crate::v026g::bots::routes::RouteRole] = &[
 const ESCAPE_ROUTE_M: f32 = 32.0;
 /// Widened detour allowance for stealth escape routes or carriers deep in enemy territory.
 const ESCAPE_DETOUR: f32 = 1.55;
-/// Vertical storey band (m) for 3D danger separation along escape legs.
+/// Vertical storey band (m) for 3D danger separation along approach and escape legs.
 const ESCAPE_FLOOR_BAND_M: f32 = 2.6;
+
+/// Known dangers within `near` (and on the same storey) of any leg along `way`.
+fn way_danger_count(way: &[Vec3], dangers: &[Vec3], near: f32) -> usize {
+    dangers
+        .iter()
+        .filter(|&&d| {
+            way.windows(2).any(|leg| {
+                let (a, b) = (leg[0], leg[1]);
+                let (dx, dz) = (b.x - a.x, b.z - a.z);
+                let l = dx * dx + dz * dz;
+                let t = if l > 0.0 {
+                    (((d.x - a.x) * dx + (d.z - a.z) * dz) / l).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let leg_y = a.y + (b.y - a.y) * t;
+                if d.y.is_finite()
+                    && leg_y.is_finite()
+                    && (d.y - leg_y).abs() > ESCAPE_FLOOR_BAND_M
+                {
+                    return false;
+                }
+                d.distance_xz(Vec3::new(a.x + dx * t, d.y, a.z + dz * t)) < near
+            })
+        })
+        .count()
+}
+
+/// Outgoing flank/route approach waypoints to a battery or spawner at `goal`: used when `goal`
+/// is at least [`APPROACH_MIN_M`] away and either has known enemy/recent-danger along the direct
+/// line or lies in mid/enemy half (`progress_at >= 0.42`). Picks up to 3 clean `fine_goal`
+/// waypoints from an own-side `Flank | Attack | Steal | Sneak` route passing within 30 m of
+/// `goal`, within 1.45x detour and with 3D same-floor danger clearance.
+fn way_out_approach(cx: &Ctx, goal: Vec3, rng: &mut Rng) -> Vec<Vec3> {
+    let Some(side) = cx.bot.side else {
+        return Vec::new();
+    };
+    let me = cx.me.feet;
+    let direct = me.distance_xz(goal);
+    if direct < APPROACH_MIN_M {
+        return Vec::new();
+    }
+    let near = cx.num(PlayKind::Collect, "home_danger_m");
+    let dangers: Vec<Vec3> = cx
+        .memory
+        .tracks()
+        .iter()
+        .map(|t| t.at)
+        .chain(cx.team.danger_within(cx.now, 20_000).map(|d| d.at))
+        .collect();
+    let direct_danger = way_danger_count(&[me, goal], &dangers, near);
+    let mid_or_enemy = cx.tactics.progress_at(goal, side) >= APPROACH_PROGRESS_MIN;
+    if direct_danger == 0 && !mid_or_enemy {
+        return Vec::new();
+    }
+    let length = |way: &[Vec3]| {
+        way.windows(2)
+            .map(|leg| leg[0].distance_xz(leg[1]))
+            .sum::<f32>()
+    };
+    let max_len = direct * APPROACH_DETOUR;
+    let mut candidates: Vec<(usize, f32, usize, Vec<Vec3>)> = cx
+        .tactics
+        .routes_of(side)
+        .enumerate()
+        .filter_map(|(route_idx, route)| {
+            if !route.has_any_role(APPROACH_ROLES) || route.points.is_empty() {
+                return None;
+            }
+            let points = &route.points;
+            let mut best_for_route: Option<(usize, f32, Vec<Vec3>)> = None;
+            for end_i in 0..points.len() {
+                let d_end = points[end_i].distance_xz(goal);
+                if d_end > APPROACH_GOAL_M || d_end >= direct {
+                    continue;
+                }
+                let Some(start_i) = (0..=end_i).min_by(|&a, &b| {
+                    points[a]
+                        .distance_xz(me)
+                        .total_cmp(&points[b].distance_xz(me))
+                }) else {
+                    continue;
+                };
+                let mut forward: Vec<Vec3> = points[start_i..=end_i]
+                    .iter()
+                    .copied()
+                    .filter(|&p| {
+                        p.distance_xz(me) >= 8.0
+                            && p.distance_xz(goal) < direct
+                            && p.distance_xz(goal) >= 6.0
+                            && cx.tactics.fine_goal(p, cx.now, Some(side))
+                            && !cx.tactics.in_spawn_area(p, None)
+                            && cx.can_go(p)
+                    })
+                    .collect();
+                if forward.is_empty() {
+                    continue;
+                }
+                // Keep at most `APPROACH_MAX_WP` evenly spaced waypoints including the final approach point.
+                if forward.len() > APPROACH_MAX_WP {
+                    let n = forward.len();
+                    let mut picked = Vec::with_capacity(APPROACH_MAX_WP);
+                    for slot in 0..APPROACH_MAX_WP {
+                        let idx = slot * (n - 1) / (APPROACH_MAX_WP - 1);
+                        picked.push(forward[idx]);
+                    }
+                    forward = picked;
+                }
+                let way: Vec<Vec3> = std::iter::once(me)
+                    .chain(forward.iter().copied())
+                    .chain(std::iter::once(goal))
+                    .collect();
+                let long = length(&way);
+                if long > max_len {
+                    continue;
+                }
+                let danger = way_danger_count(&way, &dangers, near);
+                let clear = if direct_danger > 0 {
+                    danger < direct_danger
+                } else {
+                    danger == 0
+                };
+                if !clear {
+                    continue;
+                }
+                let replace = match &best_for_route {
+                    None => true,
+                    Some((bd, bl, _)) => (danger, long.to_bits()) < (*bd, bl.to_bits()),
+                };
+                if replace {
+                    best_for_route = Some((danger, long, forward));
+                }
+            }
+            best_for_route.map(|(danger, long, forward)| (danger, long, route_idx, forward))
+        })
+        .collect();
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    let min_danger = candidates.iter().map(|c| c.0).min().unwrap_or(0);
+    candidates.retain(|c| c.0 == min_danger);
+    candidates.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.2.cmp(&b.2)));
+    let shortest = candidates[0].1.max(1.0);
+    let pool: Vec<_> = candidates
+        .into_iter()
+        .take(3)
+        .filter(|c| c.1 <= shortest * 1.25)
+        .collect();
+    let chosen_idx = if pool.len() > 1 {
+        let weights: Vec<f32> = pool.iter().map(|c| (shortest / c.1.max(1.0)).powi(2)).collect();
+        let total: f32 = weights.iter().sum();
+        let mut pick_rng = Rng::new(
+            rng.next_u64()
+                ^ (cx.me.place as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                ^ u64::from(cx.now / 1_000),
+        );
+        let mut draw = pick_rng.unit() * total;
+        weights
+            .iter()
+            .position(|&w| {
+                draw -= w;
+                w > 0.0 && draw < 0.0
+            })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let pool_len = pool.len();
+    let (danger, long, route_idx, forward) = pool.into_iter().nth(chosen_idx).unwrap();
+    log::debug!(
+        "collect: bot {} chose outgoing approach route {} ({} wps, danger {}/{}, detour {:.2}x, mid={}, pool={}) at {} ms",
+        cx.me.place,
+        route_idx,
+        forward.len(),
+        danger,
+        direct_danger,
+        long / direct.max(1.0),
+        mid_or_enemy,
+        pool_len,
+        cx.now
+    );
+    forward
+}
 
 /// A carrier's safer way home: the points, nearest the carrier first, of
 /// its side's human route (`routes.rs`, walked back toward its base) that
@@ -3077,31 +3357,7 @@ fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
         .chain(cx.team.danger_within(cx.now, 20_000).map(|d| d.at))
         .collect();
     // Known dangers within `near` (and on the same storey) of a way through these points.
-    let danger_of = |way: &[Vec3]| {
-        dangers
-            .iter()
-            .filter(|&&d| {
-                way.windows(2).any(|leg| {
-                    let (a, b) = (leg[0], leg[1]);
-                    let (dx, dz) = (b.x - a.x, b.z - a.z);
-                    let l = dx * dx + dz * dz;
-                    let t = if l > 0.0 {
-                        (((d.x - a.x) * dx + (d.z - a.z) * dz) / l).clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    };
-                    let leg_y = a.y + (b.y - a.y) * t;
-                    if d.y.is_finite()
-                        && leg_y.is_finite()
-                        && (d.y - leg_y).abs() > ESCAPE_FLOOR_BAND_M
-                    {
-                        return false;
-                    }
-                    d.distance_xz(Vec3::new(a.x + dx * t, d.y, a.z + dz * t)) < near
-                })
-            })
-            .count()
-    };
+    let danger_of = |way: &[Vec3]| way_danger_count(way, &dangers, near);
     let length = |way: &[Vec3]| {
         way.windows(2)
             .map(|leg| leg[0].distance_xz(leg[1]))
@@ -7544,5 +7800,57 @@ mod tests {
         };
         assert_eq!(state, State::Fetch);
         assert!(matches!(advance.go, Go::To { .. }), "advances immediately on Push::Commit: {advance:?}");
+    }
+
+    #[test]
+    fn outgoing_route_approach_diversifies_mid_far_battery_skips_short_and_hazards() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::Batteries);
+        // Bot 0 starts near own side at (10, 0, 10); battery lies >= 35 m away in mid/enemy half (outside enemy spawn) at (52, 0, 12).
+        let bot_at = Vec3::new(10.0, 0.0, 10.0);
+        let far_batt = Vec3::new(52.0, 0.0, 12.0);
+        let wp1 = Vec3::new(26.0, 0.0, 28.0);
+        let wp2 = Vec3::new(44.0, 0.0, 28.0);
+        s.bot(0, 0, bot_at);
+        s.battery(BatteryState::Free(far_batt));
+        // Enemy sits along the direct line between bot and battery, > 20 m off every leg of the north flank route.
+        s.enemy(1, 1, Vec3::new(34.0, 0.0, 3.0), Some(crate::v026g::bots::know::Source::Heard));
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 15,
+            reward: 2.5,
+            fight: 1.5,
+            battery: 0.5,
+            points: vec![Vec3::new(14.0, 0.0, 16.0), wp1, wp2, Vec3::new(56.0, 0.0, 28.0)],
+            roles: vec![RouteRole::Flank, RouteRole::Steal],
+            ..Default::default()
+        }]);
+        let mut rng = Rng::new(5);
+        let mut state = start(TargetRef::Battery(0), &s.cx(0), &mut rng);
+        let approach_wps = match &state {
+            State::Approach { via, search } => {
+                assert!(!search);
+                assert!(!via.is_empty() && via.len() <= APPROACH_MAX_WP, "{via:?}");
+                via.clone()
+            }
+            other => panic!("expected State::Approach on far contested battery, got {other:?}"),
+        };
+        let st = step(&mut state, TargetRef::Battery(0), &s.cx(0), &mut rng);
+        assert!(
+            matches!(st, Step::Continue(Intent { go: Go::To { at, .. }, .. }) if at == approach_wps[0]),
+            "should walk via flank/steal route waypoint first: {st:?}"
+        );
+
+        // If all approach waypoints become unreachable/no_way_lately, Approach skips them cleanly toward Fetch.
+        s.no_way_to = approach_wps.iter().map(|&p| (p, s.view.clock + 10_000)).collect();
+        let st = step(&mut state, TargetRef::Battery(0), &s.cx(0), &mut rng);
+        assert_eq!(state, State::Fetch, "all unsafe/shut approach waypoints skipped -> State::Fetch");
+        assert!(matches!(st, Step::Continue(_)), "{st:?}");
+        s.no_way_to.clear();
+
+        // Short grab (< 35 m) goes straight to State::Fetch without detouring.
+        s.view.places[0].feet = Vec3::new(38.0, 0.0, 12.0);
+        let short_state = start(TargetRef::Battery(0), &s.cx(0), &mut rng);
+        assert_eq!(short_state, State::Fetch, "short grab (< 35 m) stays direct Fetch");
     }
 }

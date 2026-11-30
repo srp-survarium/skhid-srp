@@ -1661,6 +1661,11 @@ impl Bots {
                         Some(sum * (1.0 / eligible.len() as f32))
                     }
                 };
+                let existing_gather = match &team_state.knowledge.tdm_strike {
+                    super::tdm_strike::TdmStrike::Gather { gather_at, .. } => Some(*gather_at),
+                    super::tdm_strike::TdmStrike::Commit { anchor, .. } => Some(*anchor),
+                    super::tdm_strike::TdmStrike::Idle | super::tdm_strike::TdmStrike::Resting { .. } => None,
+                };
                 let targets: Vec<(super::tdm_strike::StrikeTarget, Vec3)> = if is_idle {
                     let mut rng = super::rng::Rng::new((u64::from(now) << 8) ^ u64::from(team) ^ 0x57A1);
                     raw_targets
@@ -1670,8 +1675,10 @@ impl Bots {
                             Some((target, gather_at))
                         })
                         .collect()
+                } else if let Some(gather_at) = existing_gather {
+                    raw_targets.into_iter().map(|target| (target, gather_at)).collect()
                 } else {
-                    raw_targets.into_iter().map(|target| (target, Vec3::ZERO)).collect()
+                    Vec::new()
                 };
                 let (mut kills, mut losses) = (Vec::new(), Vec::new());
                 for d in &view.deaths {
@@ -2440,6 +2447,24 @@ fn apply_push_preemption(
     true
 }
 
+/// Whether `at` is a strictly valid, reachable staging spot for a TDM strike gather.
+fn valid_strike_gather(
+    tactics: &Tactics,
+    at: Vec3,
+    from_node: Option<mapdata::NodeId>,
+    side: Option<i32>,
+    now: u32,
+) -> bool {
+    tactics.fine_goal(at, now, side)
+        && !tactics.in_spawn_area(at, None)
+        && tactics.world.grid.locate(at, 2.0).is_some_and(|node| {
+            tactics.walkable(node)
+                && from_node.is_none_or(|from| {
+                    tactics.reach(from, side, false).way(node) != tactics::WayTo::Never
+                })
+        })
+}
+
 /// Safe cover spot out of sight of `target_at` (`16..=32 m`, falling back to `20..=42 m`) where
 /// TDM strikers assemble before committing, chosen nearest to `centroid` (if known).
 fn strike_gather_spot(
@@ -2451,6 +2476,17 @@ fn strike_gather_spot(
     rng: &mut Rng,
 ) -> Option<Vec3> {
     let anchor = centroid.unwrap_or(target_at);
+    let from_node = centroid
+        .and_then(|c| tactics.world.grid.locate(c, 2.0))
+        .or_else(|| {
+            tactics
+                .world
+                .map
+                .spawns
+                .iter()
+                .filter(|s| Some(s.team) == side)
+                .find_map(|s| tactics.world.grid.locate(s.position, 2.0))
+        });
     for (lo, hi) in [(16.0_f32, 32.0_f32), (20.0, 42.0)] {
         let query = tactics::SpotQuery {
             out_of_fire_of: Some(target_at),
@@ -2462,7 +2498,7 @@ fn strike_gather_spot(
             .spots(&query, now, 12, rng)
             .into_iter()
             .map(|s| s.at)
-            .filter(|at| !tactics.in_spawn_area(*at, None))
+            .filter(|&at| valid_strike_gather(tactics, at, from_node, side, now))
             .min_by(|a, b| a.distance_xz(anchor).total_cmp(&b.distance_xz(anchor)));
         if spot.is_some() {
             return spot;
@@ -2795,5 +2831,23 @@ mod tests {
         // Stale track (> 10 s old) does not trigger.
         let stale = trigger_push_commit_frag(&mut bots, &view, 0, target, &[1, 2], &tuning.aim.combat, 20_000);
         assert_eq!(stale, None);
+    }
+
+    #[test]
+    fn strike_gather_spot_validates_grid_and_rejects_offgrid_zero() {
+        let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
+        let tactics = Tactics::new(world, 1.0);
+        let centroid = Vec3::new(22.0, 0.0, 20.0);
+        let from_node = tactics.world.grid.locate(centroid, 2.0);
+        // Off-grid origin / spawn area point is rejected by strict validation.
+        assert!(!valid_strike_gather(&tactics, Vec3::new(-500.0, 0.0, -500.0), from_node, Some(0), 10_000));
+        assert!(!valid_strike_gather(&tactics, Vec3::ZERO, from_node, Some(0), 10_000));
+        // Valid gather spot chosen by `strike_gather_spot` is on the grid, fine_goal, and outside spawn areas.
+        let target_at = Vec3::new(55.0, 0.0, 12.0);
+        let mut rng = Rng::new(7);
+        let spot = strike_gather_spot(&tactics, target_at, Some(centroid), Some(0), 10_000, &mut rng)
+            .expect("should find a cover spot behind the wall");
+        assert_ne!(spot, Vec3::ZERO);
+        assert!(valid_strike_gather(&tactics, spot, from_node, Some(0), 10_000));
     }
 }

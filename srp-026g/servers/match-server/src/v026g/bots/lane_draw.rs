@@ -386,13 +386,35 @@ pub struct Mates {
     pub died: [u32; 2],
 }
 
-/// The lane the teammates now on the walk's lanes give a bot ([`Mates::now`]): the one more of them are on, in their cover; none
-/// when as many are on each (or none on either), and the cost draws.
+/// Multiplier on L2's draw weight when at least one teammate is already covering L1
+/// (`mates.now[0] > mates.now[1]`) and the walker is not in a grouped push/follow play,
+/// spreading teammates onto L2 instead of herding everyone down L1.
+const SPLIT_L2_BOOST: f32 = 2.0;
+
+/// Whether `play` is a grouped push/follow play that should stay with teammates rather than
+/// receiving an anti-herding split boost onto L2.
+pub fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
+    matches!(
+        play,
+        Some(
+            super::plays::PlayKind::Breach
+                | super::plays::PlayKind::Escort
+                | super::plays::PlayKind::CoverHuman
+                | super::plays::PlayKind::Buddy
+                | super::plays::PlayKind::PairUp
+        )
+    )
+}
+
+/// The lane forced by teammates now on the walk's lanes ([`Mates::now`]): when L1 is empty
+/// while teammates are on L2 (`mates.now[0] == 0 && mates.now[1] > 0`), cover L1 (`Some(false)`);
+/// otherwise return `None` so the draw runs (with a split boost toward L2 via [`draw_odds`]
+/// when L1 already has more teammates than L2).
 pub fn cover(mates: Mates) -> Option<bool> {
-    match mates.now[1].cmp(&mates.now[0]) {
-        std::cmp::Ordering::Greater => Some(true),
-        std::cmp::Ordering::Less => Some(false),
-        std::cmp::Ordering::Equal => None,
+    if mates.now[0] == 0 && mates.now[1] > 0 {
+        Some(false)
+    } else {
+        None
     }
 }
 
@@ -403,6 +425,20 @@ pub fn odds(ratio: f32, band: f32, died: [u32; 2], death: f32) -> f32 {
     let place = if ratio <= band { human_weight(ratio) } else { 0.0 };
     let weight = |lane: usize| death.powi(died[lane] as i32);
     let (w1, w2) = (weight(0), place * weight(1));
+    if w1 + w2 > 0.0 { w2 / (w1 + w2) } else { 0.0 }
+}
+
+/// L2 draw probability including the anti-herding split boost ([`SPLIT_L2_BOOST`]) when
+/// `split_boost` is true and L1 already has more living teammates than L2 (`mates.now[0] > mates.now[1]`).
+pub fn draw_odds(ratio: f32, band: f32, mates: Mates, death: f32, split_boost: bool) -> f32 {
+    let place = if ratio <= band { human_weight(ratio) } else { 0.0 };
+    let boost = if split_boost && mates.now[0] > mates.now[1] {
+        SPLIT_L2_BOOST
+    } else {
+        1.0
+    };
+    let weight = |lane: usize| death.powi(mates.died[lane] as i32);
+    let (w1, w2) = (weight(0), place * boost * weight(1));
     if w1 + w2 > 0.0 { w2 / (w1 + w2) } else { 0.0 }
 }
 
@@ -919,10 +955,11 @@ pub(super) fn draw(
             let bodies: Vec<Place> = view.team(me.team).map(|p| p.place).collect();
             let mates = lanes.mates_on(bot.place, walk.goal, [&stretches[0], &stretches[1]], away, walk.time, keep_ms, &bodies);
             let (number, covered) = (number(bot.life_key, walk.goal), cover(mates));
+            let split_boost = !keeps_with_group(play);
             let (odds, second) = match covered {
                 Some(second) => (if second { 1.0 } else { 0.0 }, second),
                 None => {
-                    let odds = odds(c2 / c1.max(0.1), band, mates.died, death);
+                    let odds = draw_odds(c2 / c1.max(0.1), band, mates, death, split_boost);
                     (odds, number < odds)
                 }
             };
@@ -1079,14 +1116,28 @@ mod tests {
     }
 
     #[test]
-    fn the_mates_on_a_lane_now_give_it_and_equal_counts_draw() {
+    fn the_mates_on_a_lane_now_cover_empty_l1_and_split_boost_onto_l2() {
         let m = |now: [u32; 2]| Mates { now, died: [0, 0] };
         assert_eq!(cover(m([0, 0])), None);
         assert_eq!(cover(m([1, 1])), None);
-        assert_eq!(cover(m([1, 0])), Some(false));
-        assert_eq!(cover(m([1, 2])), Some(true));
-        // Deaths do not give a lane: they weigh the draw.
+        // L1 empty with a mate on L2: covers L1.
+        assert_eq!(cover(m([0, 1])), Some(false));
+        assert_eq!(cover(m([0, 2])), Some(false));
+        // L1 already covered: does not force L1; instead gives a split boost onto L2 for non-pushing walkers.
+        assert_eq!(cover(m([1, 0])), None);
+        assert_eq!(cover(m([2, 1])), None);
+        // Deaths do not force a lane: they weigh the draw.
         assert_eq!(cover(Mates { now: [0, 0], died: [3, 0] }), None);
+
+        let base = odds(1.12, 1.42, [0, 0], 0.4);
+        let boosted = draw_odds(1.12, 1.42, m([1, 0]), 0.4, true);
+        let grouped = draw_odds(1.12, 1.42, m([1, 0]), 0.4, false);
+        assert!(boosted > base, "L1 covered -> split boost toward L2 ({boosted} vs {base})");
+        assert!((grouped - base).abs() < 1e-6, "grouped push/follow plays keep base odds");
+        assert!(keeps_with_group(Some(super::super::plays::PlayKind::Breach)));
+        assert!(!keeps_with_group(Some(super::super::plays::PlayKind::Collect)));
+        // Over band cap: still 0 even with split boost.
+        assert_eq!(draw_odds(1.45, 1.42, m([2, 0]), 0.4, true), 0.0);
     }
 
     #[test]
