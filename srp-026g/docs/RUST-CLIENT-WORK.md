@@ -3,9 +3,20 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-11-30 — 0.26g speed targets with 0.69d locomotion
+
+PR #2967 pack version 4 uses the native 0.26g speed lookup and both original
+slope initializers. Comparing the composed player resource with the mounted
+revision 76 resource found all 26 desired and minimum values identical.
+The linked movement-bonus and landing checks passed, including the 50°/40°
+startup values and the contact boundary. Two clients ran the revised exe in
+Military Warehouses match `4dff10a2`. All 14 uploaded worlds passed the
+matching reader. Exact distance parity for each gait has not been measured.
+This build is unreleased.
+
 ## 2026-11-30 — directional movement and sprint landing
 
-PR #2967 reads the five retail movement grids and applies the directional
+The earlier version 3 build of PR #2967 read the five retail movement grids and applies the directional
 ratios before native equipment modifiers. Match 7776f114 recorded both
 players moving, with diagonal sprint at 4.62 m/s and straight sprint at
 5.01–5.16 m/s. Both native slope initializers and the jump-normal boundary

@@ -5,6 +5,22 @@ import make_pack as pack
 
 
 class CharacterAnimationTests(unittest.TestCase):
+    def test_clip_calibration_only_edits_native_authored_speeds(self):
+        rows = []
+        for gait in pack.GAITS:
+            for i, speed in enumerate([3, 3, 3, 2, 0, 2, 1, 1, 1]):
+                for field, value in [('default', speed), ('desired', 10), ('minimal', 1)]:
+                    rows.append(f'player.movement_speed.{field}.{gait}[{i}]\tf32:{value}')
+        values = pack.authored_speeds('\n'.join(rows))
+        groups = {'walk', 'walk_aim', 'crouch', 'crouch_aim'}
+        expected = {f'player.movement_speed.default.{g}_{d}': {'float': v}
+                    for g in groups for d, v in [('fwd', 3), ('side', 2), ('back', 1)]}
+        expected['player.movement_speed.default.sprint_fwd'] = {'float': 3}
+        self.assertEqual(values, expected)
+        rows.append('player.movement_speed.default.sprint[2]\tf32:4')
+        with self.assertRaisesRegex(ValueError, 'sprint fwd'):
+            pack.authored_speeds('\n'.join(rows))
+
     def test_view_pairs_keep_each_direction_and_role(self):
         for suffix in ('', '_hud'):
             native = range(54)

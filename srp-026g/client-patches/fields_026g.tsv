@@ -2145,4 +2145,3 @@ survarium::landing_blend_inputs	weight_curve	0x24	u32	second interpolator of the
 survarium::landing_blend_inputs	start_interval	0x3C	u32	0x3360A5 and 0x33672F write the first interval of the base lexeme
 survarium::image	instant_curve_methods	0xA17130	obj<vostok::animation::instant_curve_methods>	instant_interpolator vtable installed by clone at 0x39602A
 survarium::posture_state	post_sprint_instant	0x70	u32	only in the extended sprint-after-jump allocation: native instant interpolator after the 70h-byte sprint object
-survarium::movement_speed_frame	requested_aim	0x14	u8	the fourth argument of base_player::movement_speed at movement.ratios, before 0x2DBC35 reuses the slot

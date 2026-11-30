@@ -12,7 +12,7 @@ documents when a gate passes or a decision changes. Do not infer completion from
 code existing: distinguish implemented, host-tested, native-tested, played and
 released. No release is authorized by this plan.
 
-The intentional 0.69d directional movement and landing port in PR #2967 has its own [plan and match evidence](notes/character-animation-port.md).
+The 0.69d locomotion and landing port with 0.26g movement targets in PR #2967 has its own [plan and match evidence](notes/character-animation-port.md).
 
 ## Decisions and evidence
 

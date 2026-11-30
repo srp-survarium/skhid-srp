@@ -3,7 +3,7 @@
 ## Plan and acceptance
 
 1. Trace player input through stance, direction, animation root motion and the collision capsule in both games.
-2. Port the paired first-person and world movement clips and the directional speed data from the retail player resource.
+2. Port the paired first-person and world movement clips and their authored playback speeds from the retail player resource.
 3. Implement touchdown selection and post-jump transitions. Exercise the native selector, save/load and speed lookup with the linked executable.
 4. Play the movement scenarios in two 0.26g clients and compare the recorded controller positions, postures and landing choices.
 
@@ -13,34 +13,33 @@ Retail executable SHA-256 is `1e1ae04dc981fc4f5734c56559fb0f2e0e74c787bcc53ebbfd
 Its `gameplay/players/default.player` SHA-256 is `a135e799ad63b77e47c762cca3e446a329a9f3f2b2f442ae7945f1e6da644903`.
 Retail 0x2003341b0 loads five nine-cell grids and divides desired and minimum
 by the authored speed. The direction lookup at 0x200333f50 feeds 0x20030bc10.
-The 0.26g lookup at 0x2f0980 shares forward and diagonal speeds. The new
-controller reads the retail grids in the player-config cook and applies the
-selected ratios at 0x2dbb93, before 0.26g equipment modifiers. The stock
-player resource still uses the native ratios.
+The 0.26g controller uses its native 13 speed groups at 0x2f0980. Pack
+version 4 writes only the authored clip speeds in `movement_speed.default`.
+The native cook divides the mounted 0.26g desired and minimum values by these
+speeds to set animation playback. The later character.tsv edit owns the gameplay
+targets and leaves those 13 clip calibration fields to the pack. The donor's forward and diagonal nominal
+speeds agree in every group, including sprint (4.09). Equipment, aimed
+movement and stamina then use the normal 0.26g path.
 
-| Retail desired speed before equipment | Forward | Forward diagonal | Sideways | Back |
-|---|---:|---:|---:|---:|
-| Walk | 4.23 | 3.38 | 2.54 | 2.09 |
-| Crouch | 2.99 | 2.39 | 1.79 | 1.30 |
-| Sprint | 5.96 | 4.82 | — | — |
+| 0.26g target before equipment (m/s) | Forward and forward diagonals | Sideways | Back and back diagonals |
+|---|---:|---:|---:|
+| Walk | 3.71 | 2.65 | 3.18 |
+| Aimed walk | 3.18 | 2.12 | 2.65 |
+| Crouch | 2.65 | 2.12 | 2.12 |
+| Aimed crouch | 2.12 | 1.59 | 1.59 |
+| Sprint | 5.30 | — | — |
 
 Both builds specify capsule width 0.76, standing height 1.8 and crouched
 height 1.1. Their stance helpers preserve the feet position when resizing
 (0.26g 0x7f1a0, retail 0x2005f6fb0). Skhid's existing controller step
 continues to process the input event substeps used by the 0.26g match clock.
 
-The stock moving slope limit is 50° and the idle limit is 40°. Both are 55°
-in retail. The port changes the two single-use angle constants read at
-0x84d780 and 0x84d800. Each native initializer writes cosine bits 0x3f12d5e8.
-The full-slide angle remains 80°. All 27 other common controller option
-defaults match, including step height (0.6), the ground vertical-speed limit
-(2), the jump vertical-speed limit (4), wall sliding and the minimum walk
-speed (3). The linked check executes both initializers and calls the native
-jump eligibility function below, at and above the walkable normal threshold.
+0.26g allows a 50° slope while moving and 40° at rest. The linked check
+runs both original initializers and checks the jump contact boundary.
 
 ## First-person and world movement
 
-Pack version 3 composes the rifle, pistol and carried-item selectors over the
+Pack version 4 composes the rifle, pistol and carried-item selectors over the
 mounted resources. It assigns 1,236 selector entries to 380 retail clips.
 The converter checks all 70 ordered bone names, expands event descriptors
 from 12 to 16 bytes, relocates their tracks and checks paired durations.
@@ -119,7 +118,24 @@ Across the recording, 19 player states contained sprint-after-jump and 12
 contained run-after-jump, reported from both local and observer simulations.
 The shared world reader accepted all 1,496 uploads from that match.
 
-## Local controller build
+## Local test with 0.26g speed targets (pack version 4)
+
+The 764-file patch composed over the 57 mounted production patches has SHA-256
+`6a1e8f96eb0f8724b4dc54f5c67e16f70cf5c9db2cb8d4b163e0d2c6ad55b84d`.
+The mounted and revised player configs have the same 144 leaf keys. Nine
+values differ, all authored clip speeds. The 13 desired and 13 minimum
+speeds match exactly. Applying the release's subsequent character table to
+the composed resource produced zero edits. The converter, linked movement
+bonuses and linked landing checks passed.
+
+Two clients running executable SHA-256
+`4a25f393853785a5db66be53140db6f441ef094935cab12a6b17f80b5c78a708`
+played Military Warehouses in match `4dff10a2`. The input trials included
+walking, crouching, aiming, straight and diagonal sprints and sprint jumps.
+All 14 uploaded worlds passed the matching reader. This recording uses the
+regular upload interval, which is too sparse for a per-gait speed comparison.
+
+## Earlier local controller build (pack version 3)
 
 The local patch was composed over the stock database and 57 published patches.
 It contains 764 changed files, including the player profile and three selectors.
@@ -158,7 +174,7 @@ The linked native serialization check also restores states 7 and 8 from the
 ordinals produced by the native writer. The repository's separate world
 save/load round-trip check passed on the combined tree.
 
-## Validation on the combined tree
+## Earlier validation on the combined tree (pack version 3)
 
 94 of the 102 selected repository checks passed. The 0.26 game reader and
 the host reader agreed on all 15,095 sampled worlds and their mutated copies.

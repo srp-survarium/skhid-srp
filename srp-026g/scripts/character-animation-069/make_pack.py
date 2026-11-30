@@ -7,6 +7,7 @@ import argparse
 from collections import defaultdict
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
 import struct
@@ -95,18 +96,27 @@ def widen_clip(raw, bone_count):
     return new, ce.clip_end(tracks)
 
 
-def movement_profile(port, player):
-    output = subprocess.check_output([port, 'dump-config', '--file', player, '--leaves'], text=True)
+def authored_speeds(leaves):
+    """Map nominal clip speeds to the 13 divisors read by the native 0.26g cook."""
     cells = {}
-    for line in output.splitlines():
-        match = re.fullmatch(r'player\.movement_speed\.(default|desired|minimal)\.(\w+)\[(\d+)\]\t(?:i32|f32):(.+)', line)
+    for line in leaves.splitlines():
+        match = re.fullmatch(r'player\.movement_speed\.default\.(\w+)\[(\d+)\]\t(?:i32|f32):(.+)', line)
         if match:
-            kind, gait, i, value = match.groups()
-            cells[kind, gait, int(i)] = float(value)
-    return {'table': {gait: {'table': {
-        kind: {'array': [{'float': cells[kind, gait, i]} for i in range(9)]}
-        for kind in ('default', 'desired', 'minimal')
-    }} for gait in GAITS}}
+            gait, index, value = match.groups()
+            cells[gait, int(index)] = float(value)
+    values = {}
+    for gait in GAITS:
+        directions = {'fwd': (0, 1, 2)}
+        if gait != 'sprint':
+            directions.update(side=(3, 5), back=(6, 7, 8))
+        for direction, indices in directions.items():
+            speed = cells[gait, indices[0]]
+            if not math.isfinite(speed) or speed <= 0 or any(cells[gait, i] != speed for i in indices):
+                raise ValueError(f'{gait} {direction}: clip speeds do not fit the native direction group')
+            native = gait.replace('_aimed', '_aim')
+            key = f'player.movement_speed.default.{native}_{direction}'
+            values[key] = {'float': speed}
+    return values
 
 
 def build(port, donor, stock, out, work):
@@ -174,10 +184,11 @@ def build(port, donor, stock, out, work):
     for hud, world in pairs:
         if lengths.get(hud) != lengths.get(world):
             raise ValueError(f'first/third-person durations differ: {hud}, {world}')
-    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '3',
+    manifest = {'format_version': 1, 'id': 'character-animation-069', 'version': '4',
                 'target_build': '0.26g', 'description': '0.69d player locomotion clips in both views',
                 'operations': assets + operations + [{'op': 'config_set', 'path': PLAYER,
-                    'values': {'player.movement_speed.controller_069': movement_profile(port, src / PLAYER)}}]}
+                    'values': authored_speeds(subprocess.check_output(
+                        [port, 'dump-config', '--file', src / PLAYER, '--leaves'], text=True))}]}
     (out / 'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
     count = sum(len(op['values']) for op in operations)
     print(f'{count} selector entries, {len(lengths)} clips, {len(names)} bones; '

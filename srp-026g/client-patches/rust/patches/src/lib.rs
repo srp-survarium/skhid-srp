@@ -108,7 +108,6 @@ pub mod zone_guards;
 // patch 261: a player drawn before his first spawn is not ticked with no animation tree
 pub mod draw_no_tree;
 pub mod character_landing;
-pub mod controller_motion;
 // patch 153: a step on a walker-only floor finds its ground
 pub mod step_ground;
 // patch 210: the sync log (SKHID_SYNC_LOG)

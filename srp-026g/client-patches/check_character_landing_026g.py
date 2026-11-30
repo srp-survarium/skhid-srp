@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the landing entry, both clip lookups and restore in the linked 0.26g executable."""
 from pathlib import Path
+import math
 import struct
 import sys
 
@@ -18,17 +19,20 @@ BEGIN, MAIN, LOOK, RESTORE = 0x34417A, 0x3439EB, 0x343FEE, 0x3442A9
 def check_slopes(data):
     run = native.Run(data)
     run.word(STACK, native.SENTINEL)
-    for init, option in ((0x84D780, 0x21E51D8), (0x84D800, 0x21E51DC)):
+    for init, option, degrees in ((0x84D780, 0x21E51D8, 50), (0x84D800, 0x21E51DC, 40)):
         run.run(init, (native.SENTINEL,), STACK, {})
-        assert run.read(option) == 0x3F12D5E8, (hex(init), hex(run.read(option)))
+        angle = struct.unpack('<f', struct.pack('<f', math.radians(degrees)))[0]
+        expected, = struct.unpack('<I', struct.pack('<f', math.cos(angle)))
+        assert run.read(option) == expected, (hex(init), hex(run.read(option)))
     # 0x7EF90 uses vertical velocity, current stance and the last contact
     # normal. At rest the exact upward-normal boundary is inclusive.
     controller = native.HANDLER
-    for up, accepted in ((0x3F12D5E7, 0), (0x3F12D5E8, 1), (0x3F12D5E9, 1)):
+    threshold = run.read(0x21E51D8)
+    for up, accepted in ((threshold - 1, 0), (threshold, 1), (threshold + 1, 1)):
         run.word(controller + 0x2C714, up)
         run.run(0x7EF90, (native.SENTINEL,), STACK, {UC_X86_REG_EAX: controller})
         assert run.emu.reg_read(UC_X86_REG_EAX) & 0xff == accepted
-    print('moving and idle slope initializers match retail; native jump checks the exact contact boundary')
+    print('moving and idle slope initializers match 0.26g; native jump checks the exact contact boundary')
 
 
 def check_graph(data):

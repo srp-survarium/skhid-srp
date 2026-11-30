@@ -1,6 +1,0 @@
-name = "controller_motion"
-patch = 262
-
-[[hook]]
-site = "controller.speeds"
-handler = "on_load"

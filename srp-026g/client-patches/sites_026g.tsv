@@ -614,4 +614,3 @@ landing.edges	0x2FB980	lohook	-	5	-	selector=EDI:survarium::weapon_user_animatio
 landing.sprint_ready	0x336A90	lohook	-	9	ready@0x336AB7	state=ECX:survarium::posture_state	post-jump sprint can always leave on the next tick, native true return at 0x336AB7
 landing.run_blend	0x3360A9	lohook	-	8	-	state=EBP:survarium::posture_state params=EDI:survarium::landing_blend_inputs	run base parameters before animation_lexeme constructs the main base
 landing.sprint_blend	0x336737	lohook	-	8	-	state=EBP:survarium::posture_state params=EDI:survarium::landing_blend_inputs	sprint base parameters before animation_lexeme constructs the main base
-controller.speeds	0x2F0B00	lohook	-	5	-	config=EAX:vostok::engine_cfg	player_movement_speeds::load on the movement_speed node of gameplay/players/default.player (caller 0x2D6629)

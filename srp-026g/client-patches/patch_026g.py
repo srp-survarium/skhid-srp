@@ -1792,15 +1792,6 @@ FALL_GRAVITY = (
 # under the site; the branch's target is the original's.
 STEP_PARTS = (0x7B76B, bytes.fromhex("7b3c"), bytes.fromhex("eb3c"))
 
-# The two FLDs at 0x84D780/0x84D800 are the sole readers of these radians.
-# Retail initializes both walkable-slope cosines from this exact 55-degree
-# float. Leave registration and any subsequent console overrides native.
-CONTROLLER_SLOPE_ANGLES = (
-    (0xA2DCD4, bytes.fromhex("f3665f3f"), struct.pack("<I", 0x3F75BE0B)),
-    (0xA2DCD8, bytes.fromhex("c2b8323f"), struct.pack("<I", 0x3F75BE0B)),
-)
-
-
 # A bullet's armour penetration does not fall with distance (patch 173,
 # ../docs/notes/client_patch.md section 3.94). update_bullet_position 0x32EE90
 # ends every move with the falloff by speed: u = clamp((speed - +7Ch) /
@@ -4275,9 +4266,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             sites.append((site[0], site[0] + len(site[1])))
         patch(data, *SPOT_COOLDOWN)
         sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
-        for site in CONTROLLER_SLOPE_ANGLES:
-            patch_section_value(data, *site)
-            sites.append((site[0], site[0] + len(site[1])))
         for site in FALL_GRAVITY:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))

@@ -183,30 +183,6 @@ def main():
 
     for site in (0x2DBB93, 0x2DBC42):
         case(f"{site:#x} is hooked in the build", built[site - 0x11000 + 0x400] == 0xE9 != original[site - 0x11000 + 0x400])
-    # Load a relocated 0.26 movement_speed config through the linked cook.
-    # Unique cells make a swapped diagonal, row or gait visible in the final
-    # speed returned by the real base_player::movement_speed.
-    motion = Run(bytes(built), (), {})
-    profile = {name: {"default": [2.0] * 9,
-                      "desired": [float(10 * i + cell + 2) for cell in range(9)],
-                      "minimal": [0.1] * 9}
-               for i, name in enumerate(("walk", "walk_aimed", "crouch", "crouch_aimed", "sprint"))}
-
-    def load_profile(tree):
-        motion.emu.mem_write(CONFIG, config_bytes(tree, CONFIG))
-        motion.call(0x2F0B00, (DATA + 0x9000,), {UC_X86_REG_EAX: CONFIG}, 0x2F0B05)
-
-    load_profile({"controller_069": profile})
-    for gait, posture, aimed in ((0, 0, False), (1, 0, True), (2, 1, False), (3, 1, True)):
-        for direction, cell in enumerate((1, 2, 5, 8, 7, 6, 3, 0), 1):
-            speed, _ = motion.speed(direction * 6, posture, 2, aimed)
-            case(f"0.69 gait {gait} direction {direction}", near(speed, (10 * gait + cell + 2) / 2), speed)
-    for clip, cell in ((0, 1), (2, 2), (4, 0)):
-        speed, _ = motion.speed(clip, 0, 3, False)
-        case(f"0.69 sprint direction {clip}", near(speed, (42 + cell) / 2), speed)
-    load_profile({"other": 1})
-    speed, _ = motion.speed(12, 0, 2, False)
-    case("reloading a stock profile restores the native forward diagonal", near(speed, DESIRED[0]), speed)
     kits = (
         ("the trousers' +12 % and +10 % and the boots' +6 %", ARMOUR_NODES, SKILLS, TROUSERS),
         ("the trousers' backpedal +12 % alone", (), SKILLS, BACKPEDALING),
