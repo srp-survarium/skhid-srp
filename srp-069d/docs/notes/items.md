@@ -18,6 +18,22 @@ CHOICE = server rule with no client evidence.
   result with the new-numbering profile (another account is untouched, second open changes nothing).
 * `Profile::lift_uids` does the same for an imported state.
 * Pockets (ammo and pocket slots) are always on.
+* Pocket capacity (PROVEN client rules, `equip::pocket_capacity` / `pocket_plan` / `clamp_pockets`): pockets = the worn armour's
+  (slots 0..6) modification grades of group 173 plus the 87 profile block's 62 (Supply Pocket 353), cells = the grades of
+  174 plus block 63, base 0 (evaluator 0x20031FD00 through 0x20031F930 / 0x20031FA10: default modifications and the
+  record's crafted ones, through game.options `modifications`, where (173, g) / (174, g) = +g; rows 0..5 / 0..8). Each
+  group keeps the config's `max_used_cells` (drug 8, grenade 2, generic 4, resupply 1; 0x20024AB2F -> the popup). Cells =
+  units x `pocket_contains` (the medkit "+1" of 351 is display only). The client never clamps and the match loads the
+  stored counts (0x20033CE50), so the server does: a `45 00` is judged on the slot table it leaves (the request is run on
+  a copy first, so the order of its entries does not matter); a pocket entry whose pocket does not fit there is refused
+  before anything is bought, or placed with fewer units (the popup refuses a full pocket set the same way). Pockets left
+  over the capacity (armour taken off or swapped, a skill reset, a preset or profile change, an item sold, the first
+  faction choice, stored data from before) are lowered in slot order 13..20 (CHOICE: earlier slots keep theirs) after
+  the request or at sign-in, with a log line and an 87. The evaluator counts slots 13..20 (0x20031FD00); the lobby draws
+  13..17 and the match loads 13..17 and 20 (0x200990EF0), so a pocket in 18 or 19 only takes capacity: it is emptied
+  (CHOICE). The items stay in the inventory. Ammo rounds in slots 8 / 9 are not capped: the client's own cap
+  `(bags / required_bags) x clip_size` is PROVEN only for its armour-change re-send (0x20024C5F8 / 0x20024D0B1) and the
+  two-weapon split is OPEN, so no cap is guessed.
 * PROVEN statically (working with the stock client LIKELY): an unknown id makes
   `createBaseItem` return an empty object (no throw), so `getItemData` falls back to `getInventoryItem(uid)` with the real category;
   dictionary ids are u16 <= 2204, so uids >= 65536 can never collide. Rules: every uid >= 65536 (UID_BASE 100001); the 89 that

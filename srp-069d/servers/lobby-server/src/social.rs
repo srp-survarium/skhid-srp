@@ -118,6 +118,10 @@ pub fn announce(cx: &mut Ctx, me: AccountId, status: u8) {
     if status != ST_OFFLINE {
         cx.registry.set_status(me, status);
     }
+    if status == ST_LOBBY {
+        // a squad mate's look AE held back while this account was in a match (squads::look_changed)
+        crate::squads::look_flush(cx, me);
+    }
     let friends = cx.lobby.store.friends(me).unwrap_or_default();
     for f in friends.into_iter().filter(|f| f.state == FriendState::Friend && cx.registry.is_online(f.id)) {
         let msg = status_msg(cx, f.id);

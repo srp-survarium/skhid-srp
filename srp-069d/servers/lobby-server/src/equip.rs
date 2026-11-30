@@ -1,8 +1,10 @@
 //! Equip 45 00 (`apply_profile_items`): moves between the inventory (slot 100) and the profile slots,
 //! the ammo slider charge, and pocket buys from source 200.
 
+use std::collections::BTreeMap;
+
 use accounts::{Currency, Profile};
-use game_data::pockets::QUICK_SLOTS;
+use game_data::pockets::{PocketCapacity, QUICK_SLOTS};
 use game_data::GameData;
 use protocol::c2s::EquipEntry;
 use protocol::s2c::*;
@@ -35,16 +37,60 @@ pub struct EquipOutcome {
 /// that holds it; units it would have to buy are refused (CHOICE: the only buy UI, the popup, refuses a locked item).
 /// The refusal is the silent one of every invalid move: the entry is skipped before anything changes (its source slot
 /// keeps the item) and the 87 that follows shows the real slots.
+///
+/// Pockets are judged on the request's final slot table, as the client's popup keeps them within the capacity of the
+/// armour worn: the request is first run on a copy (nothing logged), [`pocket_plan`] of its result says which pockets do
+/// not fit, and in the real run an entry whose pocket the plan empties is refused before anything is bought, one the
+/// plan lowers is placed with the lower count. So the order of the entries does not matter (a pocket placed before
+/// another is taken out, armour put on after a pocket is filled). Pockets left over the capacity are then lowered
+/// ([`clamp_pockets`]).
 pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u16]) -> EquipOutcome {
+    let mut sim = p.clone();
+    apply_entries(gd, &mut sim, entries, opened, None);
+    let plan: BTreeMap<u8, Option<u32>> = pocket_plan(gd, &sim, &sim.slots, &sim.slot_rounds).into_iter().map(|(s, n, _)| (s, n)).collect();
+    let out = apply_entries(gd, p, entries, opened, Some(&plan));
+    // pockets that no longer fit the armour (a piece taken off or swapped) are lowered
+    for c in clamp_pockets(gd, p) {
+        log::info!("45 00: {c}");
+    }
+    out
+}
+
+/// Log only in the real run of [`apply_entries`] (the first run is on a copy).
+macro_rules! note {
+    ($loud:expr, $($t:tt)*) => {
+        if $loud {
+            log::info!($($t)*);
+        }
+    };
+}
+
+/// [`apply`]'s run of the entries. `plan` = the pocket plan of the request's final slot table (None: the run on a copy,
+/// silent and unchecked).
+fn apply_entries(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u16], plan: Option<&BTreeMap<u8, Option<u32>>>) -> EquipOutcome {
+    let loud = plan.is_some();
     let before: std::collections::BTreeMap<u32, u32> = p.items.iter().map(|i| (i.uid, i.count)).collect();
     let saved = p.clone();
     let mut spent = false;
     for e in entries {
-        let (iid, did, src, dst, cnt) = (e.item, e.dict, e.from, e.to, e.count);
+        let (iid, did, src, dst, mut cnt) = (e.item, e.dict, e.from, e.to, e.count);
+        if let Some(plan) = plan.filter(|_| QUICK_SLOTS.contains(&dst) && gd.items.is_quick_item(did)) {
+            match plan.get(&dst) {
+                Some(None) => {
+                    log::info!("45 00: dict {did} x {} into pocket {dst} refused: the request's pockets do not fit the capacity", cnt.max(1));
+                    continue;
+                }
+                Some(Some(n)) if *n < cnt.max(1) => {
+                    log::info!("45 00: dict {did} into pocket {dst}: {} units lowered to {n} (the request's pockets fill the capacity)", cnt.max(1));
+                    cnt = *n;
+                }
+                _ => {}
+            }
+        }
         // the item placed always has the entry's dict (found by uid with a matching dict, or by dict)
         if QUICK_SLOTS.contains(&dst) && gd.items.is_quick_item(did) && !crate::actions::pocket_open(gd, p, opened, did) {
             if let Err(why) = locked_owned_units(p, iid, did, src, dst, cnt) {
-                log::info!("45 00: dict {did} is locked for this player (faction level not reached, not opened with 46 09): {why}: not placed in pocket {dst}");
+                note!(loud, "45 00: dict {did} is locked for this player (faction level not reached, not opened with 46 09): {why}: not placed in pocket {dst}");
                 continue;
             }
         }
@@ -73,7 +119,7 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
             uid = Some(p.add_item(did, 0));
         }
         let Some(uid) = uid else {
-            log::info!("45 00: item {iid} / dict {did} not owned");
+            note!(loud, "45 00: item {iid} / dict {did} not owned");
             continue;
         };
         let quick = QUICK_SLOTS.contains(&dst);
@@ -81,7 +127,7 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
         // premium ammo boxes: slot 11 (primary weapon) / 12 (pistol) take only categories 37 / 38
         // (`profile_slots_restrictions`; the match's inventory cook pairs slot 7 with 11 and 10 with 12, 0x2002D9B8F)
         if matches!(dst, 11 | 12) && !gd.slot_allows(dst, item_dict) {
-            log::info!("45 00: dict {item_dict} not allowed in ammo box slot {dst}");
+            note!(loud, "45 00: dict {item_dict} not allowed in ammo box slot {dst}");
             continue;
         }
         // ... and only the box category of the weapon in the paired slot (7 -> 11, 10 -> 12): the lobby movie's
@@ -91,12 +137,12 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
             let weapon = p.slots.get(&if dst == 11 { 7 } else { 10 }).and_then(|w| p.item(*w)).map(|w| w.dict_id);
             let want = weapon.and_then(|w| gd.items.ammo_booster_category(w));
             if want != Some(gd.items.category(item_dict)) {
-                log::info!("45 00: box dict {item_dict} does not fit slot {dst} (weapon {weapon:?} takes box category {want:?})");
+                note!(loud, "45 00: box dict {item_dict} does not fit slot {dst} (weapon {weapon:?} takes box category {want:?})");
                 continue;
             }
         }
         if quick && !gd.items.is_quick_item(item_dict) {
-            log::info!("45 00: dict {item_dict} not allowed in quick slot {dst}");
+            note!(loud, "45 00: dict {item_dict} not allowed in quick slot {dst}");
             continue;
         }
         // one item in one slot (non-stack); ammo and pocket cells may repeat
@@ -121,7 +167,7 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
             if short > 0 {
                 let (cost, added) = gd.shop.ammo_top_up(item_dict, short);
                 if p.spend(Currency::Silver, cost).is_err() {
-                    log::info!("45 00: {short} rounds of dict {item_dict} cost {cost}, silver {}: not loaded", p.silver);
+                    note!(loud, "45 00: {short} rounds of dict {item_dict} cost {cost}, silver {}: not loaded", p.silver);
                     if count_now == 0 {
                         p.remove_item(uid);
                     }
@@ -129,7 +175,7 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
                 }
                 spent |= cost > 0;
                 p.item_mut(uid).unwrap().count += added;
-                log::info!("45 00: supplied {added} rounds of dict {item_dict} for {cost} silver");
+                note!(loud, "45 00: supplied {added} rounds of dict {item_dict} for {cost} silver");
             }
         }
         let mut cnt = cnt;
@@ -144,7 +190,7 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
             if short > 0 && !gd.shop.listed(item_dict) {
                 // an unlisted item (no price; the popup builds no tile for it) is not sold, as the 46 00 buy refuses it:
                 // only units the player owns go into the pocket (CHOICE; its pocket cost is 0, so a buy would be free)
-                log::info!("45 00: {short} x dict {item_dict} missing and the item is not sold: not placed");
+                note!(loud, "45 00: {short} x dict {item_dict} missing and the item is not sold: not placed");
                 if count_now == 0 {
                     p.remove_item(uid);
                 }
@@ -153,7 +199,7 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
             if short > 0 {
                 let (wallet, cost) = gd.shop.pocket_cost(item_dict, short);
                 if p.spend(currency(wallet), cost).is_err() {
-                    log::info!("45 00: {short} x dict {item_dict} cost {cost}: not enough money");
+                    note!(loud, "45 00: {short} x dict {item_dict} cost {cost}: not enough money");
                     if count_now == 0 {
                         p.remove_item(uid);
                     }
@@ -161,7 +207,7 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
                 }
                 spent |= cost > 0;
                 p.item_mut(uid).unwrap().count += short;
-                log::info!("45 00: bought {short} x dict {item_dict} for {cost}");
+                note!(loud, "45 00: bought {short} x dict {item_dict} for {cost}");
             }
             cnt = want;
         }
@@ -173,7 +219,7 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
     // the weapon slots as the lobby movie allows them for the learned skills (game_data::perks): checked on the result,
     // because one request may move a weapon out of one slot after putting another in; a refused result undoes the request
     if let Err(e) = weapon_slots_ok(gd, &saved, p) {
-        log::info!("45 00 refused: {e}");
+        note!(loud, "45 00 refused: {e}");
         *p = saved;
         return EquipOutcome::default();
     }
@@ -184,6 +230,158 @@ pub fn apply(gd: &GameData, p: &mut Profile, entries: &[EquipEntry], opened: &[u
         .map(|i| i.uid)
         .collect();
     EquipOutcome { changed, spent }
+}
+
+/// Armour slots the pocket evaluator reads (the 7 worn slots 0..6, table 0x20098D3B0).
+const ARMOUR_SLOTS: std::ops::RangeInclusive<u8> = 0..=6;
+
+/// The pocket capacity of the armour in `slots`: the client's evaluator 0x20031FD00 = the worn items' 173 / 174
+/// grades (default modifications and the record's crafted ones, 0x20031FA10) plus the 87 profile block's 62 / 63 (the
+/// learned skills, `build::skill_block`), base 0. The per-group caps are the config's `max_used_cells`
+/// (`pockets::GROUPS`), the only group limit the lobby movie applies (0x20024AB2F -> `SlotsSelector.maxCells`;
+/// modifiers 64..67 do not raise it).
+pub fn pocket_capacity(gd: &GameData, p: &Profile, slots: &BTreeMap<u8, u32>) -> PocketCapacity {
+    use game_data::pockets::{BLOCK_POCKET_DEPTH, BLOCK_POCKET_SLOTS};
+    let worn: Vec<u32> = slots.iter().filter(|(s, _)| ARMOUR_SLOTS.contains(s)).map(|(_, u)| *u).collect();
+    let dicts: Vec<u16> = worn.iter().filter_map(|u| p.item(*u)).map(|i| i.dict_id).collect();
+    let mods: Vec<(u16, u16)> = worn.iter().filter_map(|u| p.mods.get(u)).flatten().copied().collect();
+    let block = build::skill_block(gd, p);
+    let b = |id: u16| block.get(&id).copied().unwrap_or(0.0);
+    gd.craft.pocket_capacity_with_block(&dicts, &mods, b(BLOCK_POCKET_SLOTS), b(BLOCK_POCKET_DEPTH))
+}
+
+/// The pockets of a slot table as the client's evaluator counts them (0x20031FD00 walks the slots 13..20: `al` = 0x0D up
+/// to 0x15): (slot, dict, units) of every quick slot holding a pocket item.
+fn pockets_of(gd: &GameData, p: &Profile, slots: &BTreeMap<u8, u32>, rounds: &BTreeMap<u8, u32>) -> Vec<(u8, u16, u32)> {
+    slots
+        .iter()
+        .filter(|(s, _)| QUICK_SLOTS.contains(s))
+        .filter_map(|(s, u)| p.item(*u).map(|i| (*s, i.dict_id)))
+        .filter(|(_, d)| gd.craft.pocket_group(*d).is_some())
+        .map(|(s, d)| (s, d, rounds.get(&s).copied().unwrap_or(1).max(1)))
+        .collect()
+}
+
+/// Pockets in slots the lobby does not draw (13..17 are drawn) and the match does not load (13..17 and 20, table
+/// 0x200990EF0 read by the spawn 0x20034ABCC): the client's evaluator still counts them against the capacity
+/// (0x20031FD00 walks 13..20), so a unit there takes a pocket the player cannot see or use. Emptied by
+/// [`pocket_plan`] (CHOICE; only old data or a hand-made `45 00` puts anything there).
+const DEAD_POCKETS: [u8; 2] = [18, 19];
+
+/// The pockets of one slot table that do not fit what its armour and the learned skills open ([`pocket_capacity`]),
+/// counted as the client counts them: the slots in order 13..20, a pocket past the slot count is emptied, a pocket's units
+/// are cut to what is left of the depth and of its group's cells (CHOICE: the earlier slots keep theirs, as the popup
+/// fills them first); [`DEAD_POCKETS`] are emptied. Returns (slot, new units or None = emptied, a text) per change.
+pub fn pocket_plan(gd: &GameData, p: &Profile, slots: &BTreeMap<u8, u32>, rounds: &BTreeMap<u8, u32>) -> Vec<(u8, Option<u32>, String)> {
+    let cap = pocket_capacity(gd, p, slots);
+    let (mut filled, mut total) = (0u32, 0u32);
+    let mut groups: BTreeMap<&str, u32> = BTreeMap::new();
+    let mut plan = Vec::new();
+    for (slot, dict, units) in pockets_of(gd, p, slots, rounds) {
+        let Some((group, cells)) = gd.craft.pocket_group(dict) else { continue };
+        if DEAD_POCKETS.contains(&slot) {
+            plan.push((slot, None, format!("pocket {slot}: dict {dict} x {units} emptied (a pocket the lobby does not draw and the match does not load)")));
+            continue;
+        }
+        let used = groups.entry(group.name).or_default();
+        // a pocket item of 0 cells per unit (none in the data) is limited by the slot count only
+        let fit = if filled >= cap.slots {
+            0
+        } else {
+            let by_depth = cap.cells.saturating_sub(total).checked_div(cells).unwrap_or(units);
+            let by_group = group.max_used_cells.saturating_sub(*used).checked_div(cells).unwrap_or(units);
+            units.min(by_depth).min(by_group)
+        };
+        if fit == 0 {
+            plan.push((slot, None, format!("pocket {slot}: dict {dict} x {units} emptied (capacity {} pockets, {} cells)", cap.slots, cap.cells)));
+            continue;
+        }
+        if fit < units {
+            plan.push((
+                slot,
+                Some(fit),
+                format!("pocket {slot}: dict {dict} x {units} lowered to {fit} (capacity {} pockets, {} cells, group {} {})", cap.slots, cap.cells, group.name, group.max_used_cells),
+            ));
+        }
+        filled += 1;
+        total += fit * cells;
+        *used += fit * cells;
+    }
+    plan
+}
+
+/// Lower the pockets of every equipment profile to the capacity ([`pocket_plan`]). The client never clamps (it only
+/// redraws the bars) and the match loads exactly the stored counts (0x20033CE50), so the stored counts are what a life
+/// carries; the items stay in the inventory (pockets are unlimited in the match and charged after it). Returns one text
+/// per change.
+pub fn clamp_pockets(gd: &GameData, p: &mut Profile) -> Vec<String> {
+    let mut out = Vec::new();
+    for idx in 0..accounts::equip::PROFILES as u8 {
+        let current = idx == p.equip.current;
+        let (slots, rounds) = if current {
+            (p.slots.clone(), p.slot_rounds.clone())
+        } else {
+            (p.equip.profiles[idx as usize].slots.clone(), p.equip.profiles[idx as usize].rounds.clone())
+        };
+        let plan = pocket_plan(gd, p, &slots, &rounds);
+        out.extend(plan.iter().map(|(_, _, t)| format!("profile {}: {t}", idx + 1)));
+        let plan: Vec<(u8, Option<u32>)> = plan.into_iter().map(|(s, n, _)| (s, n)).collect();
+        let (slots, rounds) = if current {
+            (&mut p.slots, &mut p.slot_rounds)
+        } else {
+            let e = &mut p.equip.profiles[idx as usize];
+            (&mut e.slots, &mut e.rounds)
+        };
+        for (slot, n) in plan {
+            match n {
+                Some(n) => {
+                    rounds.insert(slot, n);
+                }
+                None => {
+                    slots.remove(&slot);
+                    rounds.remove(&slot);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// After a request that may change the armour or a profile's pockets (`45` items, `46` sales, `48` profiles, `4A 00` the
+/// first faction choice that picks the kit armour, `58` presets, `60` workshop) and at sign-in (a skill reset clamps in
+/// its own handler, before its 87): pockets over the capacity are lowered
+/// ([`clamp_pockets`]), one log line, and a fresh 87 (new version) so the client shows the stored counts. Nothing over
+/// the capacity: no store write, no message.
+pub fn clamp_after(cx: &mut Ctx, peer: &mut Peer, why: &str) {
+    let Some(id) = peer.account else { return };
+    if clamp_stored(cx, id, why) {
+        if let Ok(p) = cx.lobby.store.load_profile(id) {
+            peer.push(&S2c::Account(build::account_87(&cx.lobby.data, &p, &peer.name)));
+        }
+    }
+}
+
+/// [`clamp_pockets`] on the stored profile of `account`, written (with a new version) only when something changed; one
+/// log line. True = changed.
+pub fn clamp_stored(cx: &Ctx, account: accounts::AccountId, why: &str) -> bool {
+    let gd = &cx.lobby.data;
+    let Ok(p) = cx.lobby.store.load_profile(account) else { return false };
+    if clamp_pockets(gd, &mut p.clone()).is_empty() {
+        return false;
+    }
+    let changes = crate::dispatch::update_account(cx, account, |p| {
+        let changes = clamp_pockets(gd, p);
+        if !changes.is_empty() {
+            p.bump_version();
+        }
+        changes
+    })
+    .unwrap_or_default();
+    if changes.is_empty() {
+        return false;
+    }
+    log::info!("account {account}: pockets over the capacity after {why}: {}", changes.join("; "));
+    true
 }
 
 /// Can the `45 00` entry put a locked pocket consumable into pocket `dst` with owned units only ([`apply`])? The stack

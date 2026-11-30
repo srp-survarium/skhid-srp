@@ -108,6 +108,12 @@ pub fn arm_watch(addrs: &[u64]) {
     arm_kind(addrs, 2, "write watchpoints");
 }
 
+/// Execution breakpoints at `addrs` on every current thread (inherited by threads they start), for a caller that
+/// closes them itself; returns their descriptors.
+pub fn open_exec(addrs: &[u64], what: &str) -> Vec<i32> {
+    open_kind(addrs, 4, what)
+}
+
 fn arm_kind(addrs: &[u64], bp_type: u32, what: &str) {
     for fd in open_kind(addrs, bp_type, what) {
         let i = NFDS.fetch_add(1, Ordering::SeqCst);
@@ -569,6 +575,12 @@ pub unsafe fn on_trap(g: &[libc::greg_t], data: u64, uc: *const libc::ucontext_t
         return;
     }
     if query_hit(g, rip, tid) {
+        return;
+    }
+    if unsafe { crate::bulletstats::on_hit(g, rip) } {
+        return;
+    }
+    if crate::stepsplit::on_hit(rip) {
         return;
     }
     if cc_frame(g, uc, rip) {
