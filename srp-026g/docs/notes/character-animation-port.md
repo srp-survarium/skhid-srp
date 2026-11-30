@@ -36,10 +36,6 @@ The target parser reads the entire result. It also checks the durations of view
 pairs. The damage skeleton is evaluated from the animation tree, so this
 content participates in simulation and replay compatibility.
 
-The initial adaptation covers the shared roles. Donor-specific landing states,
-their callbacks, the extra medical overlays and the two views in a played match
-still need verification or integration.
-
 ## First local match
 
 Two revision-77 test executables mounted the patch produced by `tools/test-patch`
@@ -50,15 +46,14 @@ jump, crouch, aim and fire inputs. The first-person rifle and hands rendered and
 the ammunition counter decreased. The server kept checked worlds from both
 participants. The recording is
 `private/world-corpus/local/character-animation-test/rec026g_20261130-022509_79a21c8c.srprec`.
-The specific selector states reached by these inputs and the poses on the
-observer still need separate verification.
 
 The complete first match had 188 uploads and all 188 passed the server's world
 reader. At 215000 ms the observer's world put the other player in StandSprint.
 At 570200 ms it had CrouchWalk, at 595250 ms an on-site jump in ShortStart,
 and at 800350 ms a dead selector with pose 1. The remote character was visible
 while aiming and firing. The room's following match contributed another 57
-valid uploads.
+valid uploads. Player 0 had respawned by 805350 ms. At 815350 ms the
+observer also reported player 0 alive and standing.
 
 ## Sprint landing
 
@@ -88,3 +83,36 @@ sites, both feet, all three directions, sprint permission and the native
 selector fallback. The two new Rust tests passed with the other 702 i686
 tests. The full crate Clippy run stopped on the existing modulo expression
 in hold_keys.rs at line 96.
+
+The second build's local resource patch has SHA-256
+`4d416accfca2eb98bfce92122efecf752113cdc04f7dafb930064d5d811290d6`.
+The regular server recorded 113 valid uploads in match `2fb48d3e`.
+To sample the seven-frame landings, a diagnostic server requested uploads
+every 150 ms in match `3b36e4da`. Both clients used the same branch executable,
+game data and resources as the regular match. The local server change is
+confined to the recording setup.
+
+| Upload time (ms) | Reporting player | Character | Sprint takeoff | Saved landing |
+|---:|---:|---:|---|---|
+| 36550 | 0 | 0 | forward | sprint |
+| 40350 | 0 | 0 | forward | run |
+| 44300 | 0 | 0 | forward | stop |
+| 100150 | 0 | 1 | forward | stop |
+| 105050 | 0 | 1 | forward-left | stop |
+| 109500 | 0 | 1 | forward-right | stop |
+| 128700 | 0 | 1 | forward | sprint |
+
+The recordings keep the interval callback flags as well as the choice. On
+the first sprint landing the finished flag was clear at 36550 ms and set by
+36850 ms. The branch server's world reader checked all 1,286 uploads from the
+finished diagnostic match and all 1,644 uploads across the four test recordings.
+
+## Remaining movement differences
+
+The target jump has death and crouch exits followed by ordinary sprint, run
+and idle transitions. Retail adds a sprint-after-jump and a run-after-jump
+between these states. Retail 0x200406830 uses instant time and weight
+interpolators on its outgoing sprint base, while its ordinary sprint at
+0x200404c40 uses Gaussian interpolation. The 0.26g sprint at 0x3365d0
+uses a linear interpolator. The rifle, pistol and carrier data also have
+medical look overlays that the stock 0.26g quick-use path does not select.

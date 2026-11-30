@@ -9,8 +9,10 @@ PR #2967 adds Rust selection at the native sprint landing's activation, main
 and look retrieval, and restore. The cooked weapon family owns all paired
 resources. The typed world parser reads the landing choice. The linked
 four-site check and both Rust landing tests passed. The shared clip port was
-played on two clients in match 79a21c8c. Match 2fb48d3e runs the new landing
-code. See [the plan and match evidence](notes/character-animation-port.md).
+played on two clients in match 79a21c8c. Match 2fb48d3e ran the new landing
+code with the normal server. Match 3b36e4da recorded stop/run/sprint landings
+and another player’s forward and diagonal landings using 150 ms uploads. All
+1,644 uploads across four local recordings passed the branch world reader. See [the plan and match evidence](notes/character-animation-port.md).
 The change is unreleased.
 
 ## 2026-11-29 — tap and hold key bindings (patch 258)
