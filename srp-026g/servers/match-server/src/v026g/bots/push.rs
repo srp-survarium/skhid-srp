@@ -158,6 +158,10 @@ pub struct Picture<'a> {
     pub now: u32,
     /// The team is behind by the rule ([`PushRule::behind`]) in a battery mode: a push starts only then.
     pub behind: bool,
+    /// Fair match HUD time remaining, seconds (`MatchSignals::time_left_s`).
+    pub time_left_s: f32,
+    /// Fair match HUD share of enemy team currently dead on respawn timers (`MatchSignals::enemies_dead`).
+    pub enemies_dead_share: f32,
     /// An enemy carries one of our batteries: Intercept's, the push waits.
     pub enemy_carrier: bool,
     /// The team's live bots.
@@ -232,8 +236,8 @@ pub enum Other {
 pub enum Push {
     #[default]
     Idle,
-    /// After a push, until the respawns are back.
-    Resting { until: u32 },
+    /// After a push, until the respawns are back (`since`: when rest started; `until`: nominal end).
+    Resting { since: u32, until: u32 },
     /// The escorts meet on the taker.
     Gather { target: Target, taker: Place, escorts: Vec<Place>, since: u32 },
     /// The group goes in, held; `short_since`: since when the known defenders outnumber it; `second`: an escort taking a
@@ -469,19 +473,53 @@ impl Push {
 
     /// The push at the commander's tick `p`, and what it did: the one transition of the state.
     pub fn next(self, p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
-        let end = |why| (Push::Resting { until: p.now.saturating_add(ms(rule.rest_s)) }, vec![Event::Ended(why)]);
+        let end = |why| (rest(p, rule), vec![Event::Ended(why)]);
         match self {
             Push::Idle => start(p, rule),
-            Push::Resting { until } if p.now >= until => start(p, rule),
-            resting @ Push::Resting { .. } => (resting, Vec::new()),
+            Push::Resting { since, until } => {
+                let nominal_ms = until.saturating_sub(since);
+                let urgency_ms = ms(rule.effective_rest_s(p.behind, p.time_left_s));
+                let base_ms = nominal_ms.min(urgency_ms);
+                let wipe = rule.wipe_window(p.behind, p.enemies_dead_share);
+                let effective_ms = if wipe {
+                    ((base_ms as f32) * PushRule::WIPE_REST_FACTOR) as u32
+                } else {
+                    base_ms
+                };
+                if p.now >= since.saturating_add(effective_ms) {
+                    if effective_ms < nominal_ms {
+                        log::debug!(
+                            "push: accelerated rest wakeup at {} ms (elapsed={} ms vs nominal={} ms, time_left={:.1} s, enemies_dead={:.2}, wipe={wipe})",
+                            p.now,
+                            p.now.saturating_sub(since),
+                            nominal_ms,
+                            p.time_left_s,
+                            p.enemies_dead_share
+                        );
+                    }
+                    start(p, rule)
+                } else {
+                    (Push::Resting { since, until }, Vec::new())
+                }
+            }
             Push::Gather { target, taker, escorts, since } => match group(target, taker, escorts, None, p, rule) {
                 Err(done) => done,
                 Ok(Group { target, taker, escorts, .. }) => {
                     let defenders = p.defenders(target).unwrap_or(0);
                     let near = near_taker(taker, escorts.iter().copied(), p, rule.gather_m);
                     let met = near >= defenders.max(1);
-                    let waited = p.now >= since.saturating_add(ms(rule.gather_s));
+                    let gather_s = rule.effective_gather_s(p.behind, p.time_left_s);
+                    let waited = p.now >= since.saturating_add(ms(gather_s));
                     if met || waited {
+                        if waited && !met && gather_s < rule.gather_s {
+                            log::debug!(
+                                "push: urgency-compressed gather timeout {:.1} -> {:.1} s committed push at {} ms (time_left={:.1} s)",
+                                rule.gather_s,
+                                gather_s,
+                                p.now,
+                                p.time_left_s
+                            );
+                        }
                         let event = Event::Committed { near: near + 1, defenders, waited: !met };
                         (Push::Commit { target, taker, escorts, short_since: None, second: None }, vec![event])
                     } else {
@@ -523,6 +561,21 @@ fn ms(s: f32) -> u32 {
     (s * 1000.0) as u32
 }
 
+/// Enter `Push::Resting` using the urgency-compressed `rest_s` for the current clock.
+fn rest(p: &Picture, rule: &PushRule) -> Push {
+    let rest_s = rule.effective_rest_s(p.behind, p.time_left_s);
+    if rest_s < rule.rest_s {
+        log::debug!(
+            "push: urgency-compressed rest_s {:.1} -> {:.1} s at {} ms (time_left={:.1} s)",
+            rule.rest_s,
+            rest_s,
+            p.now,
+            p.time_left_s
+        );
+    }
+    Push::Resting { since: p.now, until: p.now.saturating_add(ms(rest_s)) }
+}
+
 /// The members of `of` within `m` of the taker.
 fn near_taker(taker: Place, of: impl Iterator<Item = Place>, p: &Picture, m: f32) -> usize {
     let Some(t) = p.bot(taker) else {
@@ -551,7 +604,7 @@ fn group(
     p: &Picture,
     rule: &PushRule,
 ) -> Result<Group, (Push, Vec<Event>)> {
-    let end = |why| (Push::Resting { until: p.now.saturating_add(ms(rule.rest_s)) }, vec![Event::Ended(why)]);
+    let end = |why| (rest(p, rule), vec![Event::Ended(why)]);
     escorts.retain(|&e| p.bot(e).is_some());
     let mut second = second.filter(|s| p.bot(s.place).is_some());
     // Only a taker, a second taker, or an escort carrying right at the push's target turns the
@@ -720,7 +773,7 @@ fn home(carrier: Place, other: Option<Other>, mut escorts: Vec<Place>, p: &Pictu
             }
             let why = if done.last().is_some_and(|&(_, home)| home) { End::Home } else { End::Lost };
             events.push(Event::Ended(why));
-            (Push::Resting { until: p.now.saturating_add(ms(rule.rest_s)) }, events)
+            (rest(p, rule), events)
         }
     }
 }
@@ -747,9 +800,20 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
     }) else {
         return (Push::Idle, Vec::new());
     };
-    let need = usize::from(rule.min_group).max(defenders);
+    let min_group = rule.effective_min_group(p.behind, p.time_left_s);
+    let need = usize::from(min_group).max(defenders);
     if free.len() < need {
         return (Push::Idle, Vec::new());
+    }
+    if min_group < rule.min_group && free.len() < usize::from(rule.min_group) {
+        log::debug!(
+            "push: final-90s urgency relaxed min_group {} -> {} for {} free bots at {} ms (time_left={:.1} s)",
+            rule.min_group,
+            min_group,
+            free.len(),
+            p.now,
+            p.time_left_s
+        );
     }
     free.sort_by(|a, b| a.at.distance_xz(target.at()).total_cmp(&b.at.distance_xz(target.at())));
     free.truncate(need + 1);
@@ -773,7 +837,18 @@ mod tests {
     }
 
     fn picture<'a>(now: u32, bots: &'a [Member], targets: &'a [(Target, usize)]) -> Picture<'a> {
-        Picture { now, behind: true, enemy_carrier: false, bots, home: HOME, targets, escape: None, enemies: &[] }
+        Picture {
+            now,
+            behind: true,
+            time_left_s: 600.0,
+            enemies_dead_share: 0.0,
+            enemy_carrier: false,
+            bots,
+            home: HOME,
+            targets,
+            escape: None,
+            enemies: &[],
+        }
     }
 
     fn commit(target: Target, taker: Place, escorts: Vec<Place>) -> Push {
@@ -1083,5 +1158,65 @@ mod tests {
         let Push::Gather { taker, ref escorts, .. } = push else { panic!("{push:?} {events:?}") };
         assert_eq!(taker, 4, "busy bot 5 skipped; nearest free bot 4 takes");
         assert!(!push.members().contains(&3) && !push.members().contains(&5), "{escorts:?}");
+    }
+
+    #[test]
+    fn late_clock_compresses_rest_and_gather_cadence_smoothly() {
+        let rule = PushRule::default();
+        // Smooth compression curves: 120 s -> nominal, 60 s -> midpoint, 0 s -> floor; level/ahead untouched.
+        assert!((rule.effective_rest_s(true, 120.0) - 15.0).abs() < 1e-4);
+        assert!((rule.effective_rest_s(true, 60.0) - 10.0).abs() < 1e-4);
+        assert!((rule.effective_rest_s(true, 0.0) - 5.0).abs() < 1e-4);
+        assert!((rule.effective_rest_s(false, 30.0) - 15.0).abs() < 1e-4);
+        assert!((rule.effective_gather_s(true, 120.0) - 20.0).abs() < 1e-4);
+        assert!((rule.effective_gather_s(true, 60.0) - 15.0).abs() < 1e-4);
+        assert!((rule.effective_gather_s(true, 0.0) - 10.0).abs() < 1e-4);
+        // Gather timeout compresses to 10 s near 0 s left even while escorts are still > gather_m away.
+        let bots = [bot(2, 10.0), bot(3, 20.0), bot(4, 70.0)];
+        let targets = [(THEIRS, 2)];
+        let gather = Push::Gather { target: THEIRS, taker: 4, escorts: vec![2, 3], since: 1_000 };
+        let mid = Picture { time_left_s: 300.0, ..picture(12_000, &bots, &targets) };
+        assert!(matches!(gather.clone().next(&mid, &rule).0, Push::Gather { .. }), "11 s < 20 s mid-match");
+        let late = Picture { time_left_s: 0.0, ..picture(11_000, &bots, &targets) };
+        let (committed, events) = gather.next(&late, &rule);
+        assert!(matches!(committed, Push::Commit { .. }), "10 s compressed timeout commits late: {committed:?}");
+        assert!(matches!(events[..], [Event::Committed { waited: true, .. }]), "{events:?}");
+    }
+
+    #[test]
+    fn final_90s_relaxes_min_group_to_two_while_trailing() {
+        let rule = PushRule::default();
+        let two = [bot(3, 50.0), bot(4, 60.0)];
+        let targets = [(THEIRS, 1)];
+        // At 100 s left, min_group stays 3 -> 2 bots stay Idle.
+        let before_90 = Picture { time_left_s: 100.0, ..picture(0, &two, &targets) };
+        assert_eq!(Push::Idle.next(&before_90, &rule).0, Push::Idle);
+        // At 90 s left while trailing, min_group drops to 2 -> 2 bots mount a Push!
+        let final_90 = Picture { time_left_s: 90.0, ..picture(0, &two, &targets) };
+        let (push, events) = Push::Idle.next(&final_90, &rule);
+        assert!(matches!(push, Push::Gather { taker: 4, .. }), "2 bots push in final 90 s: {push:?}");
+        assert!(matches!(events[..], [Event::Started { group: 2, .. }]), "{events:?}");
+        // Not while level/ahead.
+        let level_late = Picture { behind: false, time_left_s: 30.0, ..picture(0, &two, &targets) };
+        assert_eq!(Push::Idle.next(&level_late, &rule).0, Push::Idle);
+    }
+
+    #[test]
+    fn enemy_wipe_window_halves_resting_cooldown() {
+        let rule = PushRule::default();
+        let bots = [bot(2, 40.0), bot(3, 50.0), bot(4, 60.0)];
+        let targets = [(THEIRS, 1)];
+        let resting = Push::Resting { since: 10_000, until: 25_000 };
+        // Without enemy wipe at +8 s (7 s short of nominal 15 s): still resting.
+        let calm = Picture { enemies_dead_share: 0.20, ..picture(18_000, &bots, &targets) };
+        assert!(matches!(resting.clone().next(&calm, &rule).0, Push::Resting { .. }));
+        // With enemy wipe (`enemies_dead_share >= 0.35`, e.g. 3/8 = 0.375) at +7.5 s: wakes immediately!
+        let wipe = Picture { enemies_dead_share: 0.375, ..picture(17_500, &bots, &targets) };
+        let (started, events) = resting.clone().next(&wipe, &rule);
+        assert!(matches!(started, Push::Gather { .. }), "wipe halves 15 s rest to 7.5 s: {started:?}");
+        assert!(matches!(events[..], [Event::Started { .. }]), "{events:?}");
+        // At +7.0 s even during a wipe: still resting (doesn't bypass half cooldown).
+        let too_early = Picture { enemies_dead_share: 0.50, ..picture(17_000, &bots, &targets) };
+        assert!(matches!(resting.next(&too_early, &rule).0, Push::Resting { .. }));
     }
 }

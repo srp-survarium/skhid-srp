@@ -150,6 +150,8 @@ pub fn clear_first(
     let on_job_for = |who: Place| {
         cx.team.threat.jobs.iter().any(|j| j.shooter == who && j.role_of(cx.me.place).is_some())
     };
+    let in_push_commit = matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. })
+        && cx.team.push.role(cx.me.place).is_some();
     let walking_in = |spot: Vec3| match intent.go {
         Go::To { at, .. } => at.distance_xz(spot) < cx.me.feet.distance_xz(spot),
         _ => false,
@@ -164,6 +166,14 @@ pub fn clear_first(
     let Some((held, (spot, _))) = held.filter(|(h, (spot, _))| {
         if on_job_for(h.threat.who) {
             log::debug!("clear first: {kind:?} skips wait for player {} (assigned to team threat job)", h.threat.who);
+            return false;
+        }
+        if in_push_commit {
+            log::debug!(
+                "clear first: {kind:?} skips wait for player {} at battery {} (active Push::Commit member)",
+                h.threat.who,
+                h.battery
+            );
             return false;
         }
         gated && walking_in(*spot)
@@ -679,5 +689,34 @@ mod tests {
         let line = HeldLine::at_battery(&hold(1_200));
         assert_eq!((line.id, line.shooter, line.battery, line.seen), (line_id(1), 1, Some(0), Some(1_200)));
         assert!(!line.covers(HIM) && !line.covers(BATTERY) && !line.covers(ME));
+    }
+
+    #[test]
+    fn active_push_commit_member_is_exempt_from_clear_first_wait() {
+        use crate::v026g::bots::push::{Push, Target};
+        let walk_in = walk_to(BATTERY);
+        let push_target = Target::Battery { index: 0, at: BATTERY };
+        // During Push::Gather, clear_first still gates a walk-in toward the held battery.
+        let mut s = scene(&[]);
+        s.current = Some((PlayKind::Collect, TargetRef::Battery(0), s.view.clock));
+        s.team.push = Push::Gather { target: push_target, taker: 0, escorts: vec![2], since: 0 };
+        let mut memory = None;
+        let (waiting, hold) = run(&s, PlayKind::Collect, &mut memory, walk_in);
+        assert!(matches!(waiting.go, Go::Stay) && waits_on_him(&waiting), "still gated in Gather: {waiting:?}");
+        assert!(hold.is_some());
+        // Once Push::Commit fires, both the Push taker and escort walk straight through and clear any prior wait.
+        s.team.push = Push::Commit { target: push_target, taker: 0, escorts: vec![2], short_since: None, second: None };
+        let (committed, hold) = run(&s, PlayKind::Collect, &mut memory, walk_in);
+        assert_eq!(committed, walk_in, "Push::Commit taker walks on without 20 s freeze");
+        assert_eq!(memory, None, "prior wait cleared on Push::Commit");
+        assert!(hold.is_some(), "still reports battery hold intel to team");
+        // Push escort is also exempt during Push::Commit.
+        s.bot(2, 0, ME);
+        let (escort_out, _) = clear_first(&s.cx(2), PlayKind::CoverHuman, &mut None, &mut Rng::new(1), walk_in);
+        assert_eq!(escort_out, walk_in, "Push::Commit escort is also exempt");
+        // Non-member teammate still waits.
+        s.bot(4, 0, ME);
+        let (outsider, _) = clear_first(&s.cx(4), PlayKind::Intercept, &mut None, &mut Rng::new(1), walk_in);
+        assert!(matches!(outsider.go, Go::Stay) && waits_on_him(&outsider), "non-member still waits: {outsider:?}");
     }
 }

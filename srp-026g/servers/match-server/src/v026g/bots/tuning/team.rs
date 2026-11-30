@@ -169,6 +169,20 @@ impl Default for PushRule {
 }
 
 impl PushRule {
+    /// Late-clock threshold (s) below which trailing push `rest_s` and `gather_s` compress smoothly.
+    pub const LATE_URGENCY_S: f32 = 120.0;
+    /// Late-clock threshold (s) inside which trailing `min_group` relaxes `3 -> 2`.
+    pub const LATE_MIN_GROUP_S: f32 = 90.0;
+    /// Compressed late-clock floor for `rest_s`, seconds.
+    pub const LATE_REST_MIN_S: f32 = 5.0;
+    /// Compressed late-clock floor for `gather_s`, seconds.
+    pub const LATE_GATHER_MIN_S: f32 = 10.0;
+    /// Fair HUD dead-enemy share (`MatchSignals::enemies_dead`, 3+ enemies on respawn) that cuts
+    /// remaining `Push::Resting` cooldown in half while trailing.
+    pub const WIPE_DEAD_SHARE: f32 = 0.35;
+    /// Cooldown multiplier applied to `Push::Resting` during an enemy wipe window.
+    pub const WIPE_REST_FACTOR: f32 = 0.5;
+
     pub fn check(&self) -> Result<(), String> {
         let ok = self.behind_by > 0.0
             && (5.0..=100.0).contains(&self.group_m)
@@ -189,6 +203,46 @@ impl PushRule {
     /// Whether a team `score_gap` points ahead (negative: behind) pushes.
     pub fn behind(&self, score_gap: f32) -> bool {
         score_gap <= -self.behind_by
+    }
+
+    /// Smooth `[0, 1]` late-clock urgency while trailing inside [`Self::LATE_URGENCY_S`].
+    fn late_urgency(behind: bool, time_left_s: f32) -> f32 {
+        if !behind || time_left_s >= Self::LATE_URGENCY_S {
+            0.0
+        } else {
+            ((Self::LATE_URGENCY_S - time_left_s) / Self::LATE_URGENCY_S).clamp(0.0, 1.0)
+        }
+    }
+
+    /// Effective rest cooldown, seconds: smoothly compresses `rest_s` (`15 -> 5 s`) when trailing
+    /// with under 120 s left.
+    pub fn effective_rest_s(&self, behind: bool, time_left_s: f32) -> f32 {
+        let u = Self::late_urgency(behind, time_left_s);
+        let floor = self.rest_s.min(Self::LATE_REST_MIN_S);
+        self.rest_s - (self.rest_s - floor) * u
+    }
+
+    /// Effective gather timeout, seconds: smoothly compresses `gather_s` (`20 -> 10 s`) when
+    /// trailing with under 120 s left.
+    pub fn effective_gather_s(&self, behind: bool, time_left_s: f32) -> f32 {
+        let u = Self::late_urgency(behind, time_left_s);
+        let floor = self.gather_s.min(Self::LATE_GATHER_MIN_S);
+        self.gather_s - (self.gather_s - floor) * u
+    }
+
+    /// Effective minimum group size: drops `3 -> 2` while trailing inside the final 90 s.
+    pub fn effective_min_group(&self, behind: bool, time_left_s: f32) -> u8 {
+        if behind && time_left_s <= Self::LATE_MIN_GROUP_S {
+            self.min_group.min(2)
+        } else {
+            self.min_group
+        }
+    }
+
+    /// Whether the fair match HUD shows an enemy wipe window (`enemies_dead_share >= 0.35`) while
+    /// trailing.
+    pub fn wipe_window(&self, behind: bool, enemies_dead_share: f32) -> bool {
+        behind && enemies_dead_share >= Self::WIPE_DEAD_SHARE
     }
 }
 
