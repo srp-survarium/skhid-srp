@@ -2919,3 +2919,6 @@ va	name	source	ret_cleanup	result
 0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C27
 0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	manual	0	void, overlapping children in traversal order
 0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	manual	0	void, ray cast against the compound child
+0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	manual	4	void (tail-jumps through engine vtable slot 0; game::execute_scaleform_command returns with ret 4 at 0x1E9BD1)
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
+0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack

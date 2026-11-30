@@ -2593,3 +2593,6 @@ va	status	ref_021d	name
 0x0023a6c0	observed		survarium::game_world_ui::set_replay_play_state [descriptive]
 0x000a54a0	reviewed	0x0006de95	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>
 0x000a10b0	reviewed	0x0006a492	btCollisionWorld::rayTestSingle::RayTester::Process
+0x002aefc0	reviewed		survarium::scaleform_render_command_queue_impl::PushThreadCommand
+0x00020da0	observed		boost::function::manage_scaleform_command_binding [descriptive]
+0x00020dd0	observed		boost::function::invoke_scaleform_command_binding [descriptive]

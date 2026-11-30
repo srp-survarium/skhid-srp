@@ -239,3 +239,4 @@ vtable	slot	va	class	base	basis
 0x009de254	0x18	0x0003a360	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: select_models' query (0x150673)
 0x009de254	0x34	0x000396c0	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: renderer::render (0x13DE76)
 0x009de254	0x40	0x00039420	vostok::collision::loose_oct_tree	vostok::collision::space_partitioning_tree	observed: render::scene's destructor (0x14FB3A, flags 0)
+0x00a0d674	0x04	0x002aefc0	survarium::scaleform_render_command_queue_impl	Scaleform::Render::ThreadCommandQueue	reviewed: SDK PushThreadCommand slot, forwards to the engine; next slot is GetRenderInterfaces at 0x2AEFA0
