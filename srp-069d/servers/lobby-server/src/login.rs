@@ -82,6 +82,8 @@ pub fn sign_in(cx: &mut Ctx, peer: &mut Peer, payload: &[u8]) {
     if let Some(old) = cx.registry.insert(id, peer.addr) {
         cx.kick.push(old);
     }
+    // a new client: its squad list is empty until its own handshake AE
+    crate::squads::forget_client(&mut cx.registry.squads, id, "signed in");
     cx.registry.set_session(id, session);
     log::info!("{}: account {} (id {id}) signed in", peer.addr, account.name);
     // the client's own id (L+0x7A3960): the key of its own squad / room record
@@ -195,7 +197,9 @@ pub fn login_pushes(cx: &Ctx, peer: &Peer, p: &Profile) -> Vec<S2c> {
         S2c::Account(build::account_87(gd, p, &peer.name)),
         S2c::Messaging(Messaging::Ignored(ignored)),
         crate::clans::state_msg(cx, peer.account.unwrap_or_default()),
-        S2c::QueueState(QueueState { state: 0 }),
+        // 85 00, or 85 02 while the account is in an online match or its end-screen 85 00 is held (a lobby reconnect
+        // mid-match: state 0 would unload the match world, online::login_queue_state)
+        crate::online::login_queue_state(cx, peer.account.unwrap_or_default()),
         // league: reward groups, level table, season state (league.rs)
         crate::league::login_push(cx, peer.account.unwrap_or_default(), p),
         // the shop items first, then the faction levels that lock them (see above)
@@ -237,11 +241,15 @@ pub fn push_login(cx: &mut Ctx, peer: &mut Peer) {
             return;
         }
     };
+    // a lobby reconnect keeps the squad: the profile fallback of skins::sync_on_login is a look change for the mates
+    let look = crate::squads::look_before(cx, id);
     crate::achievements::sync_on_login(cx, id);
     crate::quests::sync_on_login(cx, id);
     crate::hunt::sync_on_login(cx, id);
     crate::league::sync_on_login(cx, id);
     crate::skins::sync_on_login(cx, id);
+    // pockets stored over the capacity (before the server checked it) are lowered before the 87 goes out
+    crate::equip::clamp_stored(cx, id, "sign-in");
     let p = cx.lobby.store.load_profile(id).unwrap_or(p);
     for m in login_pushes(cx, peer, &p) {
         peer.push(&m);
@@ -249,7 +257,11 @@ pub fn push_login(cx: &mut Ctx, peer: &mut Peer) {
     peer.rejoin_check = cx.registry.online.match_of(id).is_some();
     peer.quest_expires = p.daily.expires;
     peer.phase = Phase::Live;
-    social::announce(cx, id, social::ST_LOBBY);
+    // a lobby reconnect during an online match (or its held end screen) stays "in a match" for the friends; the release
+    // announces the lobby (online.rs)
+    let in_match = crate::online::holds_client(&cx.registry.online, id);
+    social::announce(cx, id, if in_match { social::ST_INGAME } else { social::ST_LOBBY });
+    crate::squads::look_changed(cx, id, look, "sign-in profile check");
     crate::clans::presence_changed(cx, id);
     crate::clans::pending_invites(cx, peer);
     crate::social::pending_friend_requests(cx, peer);
@@ -273,7 +285,9 @@ pub fn handshake(cx: &mut Ctx, peer: &mut Peer) {
     // PvE window reads it unchecked (crash in PVEMatchSettingsWindow.updateSquadInfo; AE is the only filler,
     // 0x20018F125 -> fill_squad_info 0x2001C4820)
     if let Some(me) = peer.account {
-        peer.push(&crate::squads::ae_for(&cx.lobby.store, &cx.lobby.data, &cx.registry, me));
+        let msg = crate::squads::ae_for(&cx.lobby.store, &cx.lobby.data, &cx.registry, me);
+        crate::squads::note_ae(&mut cx.registry.squads, me, &msg);
+        peer.push(&msg);
     }
     social::after_handshake(cx, peer);
 }

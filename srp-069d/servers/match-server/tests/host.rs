@@ -1797,6 +1797,10 @@ fn dropped_players_leave_at_the_end_by_decline_or_after_the_grace() {
     net.run(6000);
     assert_eq!(net.hub.stats(SEED).unwrap().dropped, 1);
     net.hub.end_match(SEED, net.now);
+    // ended, its result not taken yet: a decline (or a sign-in whose seat cannot come back) takes nothing out
+    assert!(net.hub.stats(SEED).is_some(), "the ended match is still in the hub");
+    assert!(!net.hub.leave_dropped(SEED, 100), "no leave of the dropped slot after the end");
+    assert!(net.hub.take_left().is_empty(), "no leave event");
     let e = net.ended(3000);
     let p0 = e.players.iter().find(|p| p.slot == 0).unwrap();
     let p1 = e.players.iter().find(|p| p.slot == 1).unwrap();
@@ -1849,6 +1853,7 @@ fn a_dropped_player_stays_dropped_through_the_pvp_end_screen() {
     let p1 = e.players.iter().find(|p| p.slot == 1).unwrap();
     assert_eq!((p0.leave, p1.leave), (match_server::LeaveReason::TimedOut, match_server::LeaveReason::MatchEnded));
     assert!(!net.hub.allow_rejoin(SEED, 100, None), "no rejoin after the world's end");
+    assert!(!net.hub.leave_dropped(SEED, 100), "no leave of the dropped slot during the end screen");
     // the dropped client comes back during the end screen: no DE (the host is closed)
     let order = net.client.1.order_id;
     let mut c = Client::new(0, order, 9000, net.now);

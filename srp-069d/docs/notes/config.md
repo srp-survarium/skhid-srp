@@ -104,7 +104,12 @@ data: they are not shipped; live matches make them (`servers/world-host/src/daem
   own|sibling Q|common seed of N lists|none, E entries (file)`;
   the zygote `zygote: pre-warm list: <source>, E entries (K kept, M empty) from <file>` or `none`; every match child
   `child: the zygote's pre-warm list: ...` and, after its creation, `pre-warm list recorded: <file>: E entries, A new (this
-  creation R resources of Q requests)` or `pre-warm list <file>: nothing new (...)`.
+  creation R resources of Q requests)` or `pre-warm list <file>: nothing new (...)`, then `host heap trim [after the
+  pre-warm recording]: malloc heaps A kB (in use U, free F) -> B kB (free G); Private_Dirty P0 -> P1 kB, Anonymous N0 ->
+  N1 kB; ...`: the recording's request table is freed and glibc's `malloc_trim(0)` gives the free pages of the host's
+  own heaps back, so they do not stay in the match's private memory (only host Rust data lives in those heaps; the
+  exe's heap and arenas are the host's own mappings, untouched). Measured in a 12-slot bot match: about 0.5 MB
+  (Private_Dirty 39992 -> 39480 kB, in 9.6 ms), not the 2 MB first estimated.
 * **Why a variant's list, a common seed or a grown list leaves every match byte unchanged:** the zygote queries the
   entries through the same exe query as an own list (`run::prewarm`), before the fork, with the project's own level loaded; an entry the match
   also asks for is cooked in exactly the state an own list would cook it in, and an entry it never asks for only stays in

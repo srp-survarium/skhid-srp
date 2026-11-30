@@ -634,7 +634,7 @@ fn plan_new(cap: u32, zy: &[ZyView], free_mb: impl FnOnce() -> Option<u64>) -> P
 const ROOM_WAIT: Duration = Duration::from_secs(20);
 
 /// MemAvailable (MB) that lets a map load one over max_zygotes while every loaded map runs matches: one map
-/// ([`ZYGOTE_MB`]: the largest measures 0.31 GB, a PvE mission 0.25-0.26 GB) plus 1 GB for the busy maps'
+/// ([`ZYGOTE_MB`]: the largest measures 0.35 GB with its own full list, a PvE mission 0.25-0.26 GB) plus 1 GB for the busy maps'
 /// matches to grow (a match measured up to 0.14 GB).
 const OVER_CAP_FREE_MB: u64 = ZYGOTE_MB + 1000;
 
@@ -666,7 +666,7 @@ fn match_room(running: u32, recent: u32, max: u32, free_mb: impl FnOnce() -> Opt
 
 /// One loaded map's size (MB) for the room status and the over-the-limit rule: a map that the status counts as loading
 /// takes this much of the memory the next one-over-the-limit load would read. An upper end with a margin: the largest
-/// map measures 0.31 GB loaded (0.32-0.34 GB in one-shot runs), a PvE mission 0.25-0.26 GB.
+/// map measures 0.31-0.35 GB loaded (0.349 GB with its own list of 1991 entries and no base set), a PvE mission 0.25-0.26 GB.
 const ZYGOTE_MB: u64 = 420;
 
 /// Creates the front has read and not yet handed over or refused, per project (a `route` that waits for room, loads its
@@ -875,12 +875,24 @@ fn host_status(cfg: &DaemonCfg, zygotes: &Mutex<HashMap<String, Zygote>>) -> wor
     st
 }
 
-/// MemAvailable of `/proc/meminfo` in MB.
+/// The memory available to the world host in MB: the smaller of MemAvailable and its own cgroup's room
+/// (`world_host_proto::memavail`; /proc/meminfo alone shows the whole machine inside a container or a memory-limited
+/// unit). What bound the value is logged whenever it changes (per process).
 fn available_mb() -> Option<u64> {
-    let t = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let line = t.lines().find(|l| l.starts_with("MemAvailable:"))?;
-    let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kb / 1024)
+    static LAST: Mutex<String> = Mutex::new(String::new());
+    let a = world_host_proto::memavail::available()?;
+    let src = a.source();
+    let mut l = LAST.lock().unwrap();
+    if *l != src {
+        hlog!(
+            "memory available: {} MB, bound by {src} (MemAvailable {}, cgroup room {})",
+            a.mb,
+            a.meminfo_mb.map_or("unreadable".to_string(), |m| format!("{m} MB")),
+            a.cgroup.as_ref().map_or("none (no memory limit found)".to_string(), |c| format!("{} MB in {} ({})", c.2, c.0, c.1))
+        );
+        *l = src;
+    }
+    Some(a.mb)
 }
 
 /// Zygotes the front evicted (control socket closed): they hold their memory until they exited, then are reaped.
@@ -1010,6 +1022,7 @@ pub fn front_main(args: &[String]) -> i32 {
         }
     };
     hlog!("front: listening on {} ({} project(s))", cfg.socket.display(), cfg.projects.len());
+    crate::prio::front_note();
     let cfg = Arc::new(cfg);
     let zygotes: Arc<Mutex<HashMap<String, Zygote>>> = Arc::new(Mutex::new(HashMap::new()));
     // the base process starts now; every second: an evicted zygote is killed (RETIRE_KILL) and reaped on time also
@@ -1682,6 +1695,10 @@ pub fn base_loop(o: &crate::run::Opts, fd: RawFd) -> i32 {
         hlog!("base: Ready to the front: {e}");
         return 1;
     }
+    // R5: the exe arenas' free pages go back (before the pageout, so they are not written to swap first)
+    crate::arenatrim::run("base: at the cut");
+    // R2: before the first zygote is forked (a page a zygote shares is skipped by the kernel), its cold pages to swap
+    crate::pageout::run("base: at the cut");
     crate::k32::fork_gate_idle(true);
     crate::log::flush();
     let mut zygotes: HashMap<i32, String> = HashMap::new();
@@ -1903,6 +1920,10 @@ pub fn zygote_loop(o: &ZygoteOpts) -> Result<(), String> {
     crate::run::diag_memory("zygote ready");
     crate::registry::zygote_cache_line("zygote ready");
     hlog!("zygote: ready (max {} matches)", o.max_matches);
+    // R5: the exe arenas' free pages go back (before the pageout, so they are not written to swap first)
+    crate::arenatrim::run("zygote ready");
+    // R2: before the first match is forked (pages a match shares are skipped by the kernel), its cold pages to swap
+    crate::pageout::run("zygote ready");
     let mut topup = TopUp::new();
     // from here on this thread runs no exe code (but in a top-up): idle engine worker pollers may block in Sleep (k32
     // fork gate)
@@ -1973,27 +1994,40 @@ const TOPUP_BUDGET: Duration = Duration::from_millis(200);
 /// The most a zygote grows by top-ups in its life (Private_Dirty, MB): then they stop (a zygote started from the
 /// common seed grows by about 21 MB to hold its own first match's list; a bot match's kits are more).
 const TOPUP_MAX_MB: u64 = 48;
-/// MemAvailable (MB) a top-up needs: the rule for a match over max_matches (the running matches keep their room).
-const TOPUP_FREE_MB: u64 = OVER_MATCHES_FREE_MB;
+/// What one list entry adds to a zygote when a top-up takes it in (Private_Dirty, kB): a zygote started from the common
+/// seed grew by 27 248 kB for the 1030 entries its first match recorded (three top-ups, 26.5 kB each on average).
+const TOPUP_KB_PER_ENTRY: u64 = 27;
+/// MemAvailable (MB) a top-up leaves on top of its own cost: one more match's creation (`MATCH_MB`, an unwarmed child),
+/// so a top-up never takes the room of the next match.
+const TOPUP_MARGIN_MB: u64 = MATCH_MB;
 
-/// What a zygote's idle turn does about its pre-warm list ([`topup_turn`]).
+/// MemAvailable (MB) a top-up of `left` entries needs: its own expected cost ([`TOPUP_KB_PER_ENTRY`] each, at most
+/// what is left of [`TOPUP_MAX_MB`]) plus [`TOPUP_MARGIN_MB`]. A small server (1 GB) never has the 1.2 GB the rule for
+/// a match over max_matches asks for, and that rule's 1 GB is for running matches to grow; a top-up instead makes every
+/// later match of the zygote smaller (a 12-slot AI-filled match 89.9-91.5 MB at its creation without the 1030 entries,
+/// 53.0 MB with them), so it only has to fit itself and keep one match's room.
+fn topup_need_mb(left: usize, grown_kb: u64) -> u64 {
+    let cost_kb = (left as u64 * TOPUP_KB_PER_ENTRY).min((TOPUP_MAX_MB * 1024).saturating_sub(grown_kb));
+    cost_kb.div_ceil(1024) + TOPUP_MARGIN_MB
+}
+
+/// What a zygote's idle turn does about its pre-warm list ([`topup_turn`], then [`topup_gate`]).
 #[derive(Debug, PartialEq, Eq)]
 enum TopupTurn {
     /// the list did not change and nothing is left over
     Nothing,
     /// a child was forked within RECENT_FORK: its creation may still run and grow the list; ask again next turn
     Later,
-    /// MemAvailable (MB, 0 = unreadable) under TOPUP_FREE_MB: ask again next turn
-    Wait(u64),
     /// the zygote has grown by TOPUP_MAX_MB through top-ups: no more top-ups
     Stop,
-    Go,
+    /// read the file if it changed, then ask [`topup_gate`]
+    Check,
 }
 
-/// The decision of one idle turn: `changed` = the list file's size or time differs from the last read, `pending` =
-/// the last top-up left entries for the next turn, `recent_fork` = a child was forked within RECENT_FORK, `grown_kb` =
-/// what the top-ups so far added (Private_Dirty), `free_mb` = MemAvailable (read only when a top-up could run).
-fn topup_turn(changed: bool, pending: bool, recent_fork: bool, grown_kb: u64, free_mb: impl FnOnce() -> Option<u64>) -> TopupTurn {
+/// The decision of one idle turn before the list is read: `changed` = the list file's size or time differs from the
+/// last read, `pending` = entries are left from the last read (a top-up stopped at its budget, or memory was short),
+/// `recent_fork` = a child was forked within RECENT_FORK, `grown_kb` = what the top-ups so far added (Private_Dirty).
+fn topup_turn(changed: bool, pending: bool, recent_fork: bool, grown_kb: u64) -> TopupTurn {
     if grown_kb >= TOPUP_MAX_MB * 1024 {
         return TopupTurn::Stop;
     }
@@ -2003,9 +2037,16 @@ fn topup_turn(changed: bool, pending: bool, recent_fork: bool, grown_kb: u64, fr
     if recent_fork {
         return TopupTurn::Later;
     }
+    TopupTurn::Check
+}
+
+/// Whether `left` entries can be taken in now: `Ok((available, need))` or `Err((available, need))` (MB; available 0 =
+/// MemAvailable unreadable). `free_mb` is read only when there is something to take in.
+fn topup_gate(left: usize, grown_kb: u64, free_mb: impl FnOnce() -> Option<u64>) -> Result<(u64, u64), (u64, u64)> {
+    let need = topup_need_mb(left, grown_kb);
     match free_mb() {
-        Some(mb) if mb >= TOPUP_FREE_MB => TopupTurn::Go,
-        mb => TopupTurn::Wait(mb.unwrap_or(0)),
+        Some(mb) if mb >= need => Ok((mb, need)),
+        mb => Err((mb.unwrap_or(0), need)),
     }
 }
 
@@ -2035,8 +2076,9 @@ struct TopUp {
     loaded: std::collections::HashSet<(u64, String)>,
     /// the list file's size and time when it was last read
     stamp: Option<(u64, std::time::SystemTime)>,
-    /// the last top-up stopped at its time budget
-    pending: bool,
+    /// the entries of the last read not queried yet (in the file's order), and the file's entry count then
+    left: Vec<(u64, String)>,
+    file_entries: usize,
     /// top-ups done; entries queried, kept, empty in all of them
     done: u32,
     total: (usize, u32, u32),
@@ -2058,8 +2100,24 @@ impl TopUp {
             return None;
         };
         let loaded = PREWARM_LOADED.lock().unwrap().take().unwrap_or_default();
-        hlog!("zygote: pre-warm top-up: follows {list} ({} entries queried at start)", loaded.len());
-        Some(TopUp { list: PathBuf::from(list), loaded, stamp: None, pending: false, done: 0, total: (0, 0, 0), grown_kb: 0, stopped: false, waiting: false, note: prewarm_note() })
+        hlog!(
+            "zygote: pre-warm top-up: follows {list} ({} entries queried at start); gate: available memory >= entries left x \
+             {TOPUP_KB_PER_ENTRY} kB (at most TOPUP_MAX_MB {TOPUP_MAX_MB}) + {TOPUP_MARGIN_MB} MB for one more match",
+            loaded.len()
+        );
+        Some(TopUp {
+            list: PathBuf::from(list),
+            loaded,
+            stamp: None,
+            left: Vec::new(),
+            file_entries: 0,
+            done: 0,
+            total: (0, 0, 0),
+            grown_kb: 0,
+            stopped: false,
+            waiting: false,
+            note: prewarm_note(),
+        })
     }
 
     /// One idle turn of the zygote (its world thread runs no other exe code meanwhile, and no fork is in progress):
@@ -2070,36 +2128,43 @@ impl TopUp {
         }
         let stamp = file_stamp(&self.list);
         let changed = stamp.is_some() && stamp != self.stamp;
-        match topup_turn(changed, self.pending, recent_fork, self.grown_kb, available_mb) {
+        match topup_turn(changed, !self.left.is_empty(), recent_fork, self.grown_kb) {
             TopupTurn::Nothing | TopupTurn::Later => return,
             TopupTurn::Stop => {
                 self.stopped = true;
                 hlog!("zygote: pre-warm top-up stopped: the top-ups added {} kB (TOPUP_MAX_MB {TOPUP_MAX_MB})", self.grown_kb);
                 return;
             }
-            TopupTurn::Wait(mb) => {
+            TopupTurn::Check => {}
+        }
+        if changed {
+            self.stamp = stamp;
+            match std::fs::read_to_string(&self.list) {
+                Ok(text) => {
+                    self.left = topup_delta(&self.loaded, &text);
+                    self.file_entries = prewarm_lines(&text).count();
+                }
+                Err(e) => {
+                    hlog!("zygote: pre-warm top-up: {}: {e}", self.list.display());
+                    return;
+                }
+            }
+        }
+        if self.left.is_empty() {
+            return;
+        }
+        let (mb, need) = match topup_gate(self.left.len(), self.grown_kb, available_mb) {
+            Ok(x) => x,
+            Err((mb, need)) => {
                 if !self.waiting {
                     self.waiting = true;
-                    hlog!("zygote: pre-warm top-up waits: MemAvailable {mb} MB, under {TOPUP_FREE_MB} MB");
+                    hlog!("zygote: pre-warm top-up waits: available {mb} MB, under {need} MB ({} entries left)", self.left.len());
                 }
                 return;
             }
-            TopupTurn::Go => self.waiting = false,
-        }
-        let text = match std::fs::read_to_string(&self.list) {
-            Ok(t) => t,
-            Err(e) => {
-                hlog!("zygote: pre-warm top-up: {}: {e}", self.list.display());
-                self.stamp = stamp;
-                return;
-            }
         };
-        self.stamp = stamp;
-        let delta = topup_delta(&self.loaded, &text);
-        if delta.is_empty() {
-            self.pending = false;
-            return;
-        }
+        self.waiting = false;
+        let delta = std::mem::take(&mut self.left);
         // exe code on the world thread, as the start's pre-warm: the idle pollers poll again meanwhile
         crate::k32::fork_gate_idle(false);
         let pd0 = private_dirty_kb();
@@ -2111,17 +2176,19 @@ impl TopUp {
         crate::k32::fork_gate_idle(true);
         let pd1 = private_dirty_kb();
         self.loaded.extend(delta[..n].iter().cloned());
-        self.pending = n < delta.len();
+        let left = delta.len() - n;
+        self.left = delta;
+        self.left.drain(..n);
         self.done += 1;
         self.total = (self.total.0 + n, self.total.1 + kept, self.total.2 + empty);
         self.grown_kb += pd1.saturating_sub(pd0);
         hlog!(
             "zygote: pre-warm top-up: {n} new entries ({kept} kept, {empty} empty) in {ms} ms; list now {} (top-up {}; the file has {}{}); \
-             render commands retired {retired}; Private_Dirty {pd0} -> {pd1} kB",
+             render commands retired {retired}; Private_Dirty {pd0} -> {pd1} kB; available {mb} MB, needed {need} MB",
             self.loaded.len(),
             self.done,
-            prewarm_lines(&text).count(),
-            if self.pending { format!("; {} left for the next idle turn", delta.len() - n) } else { String::new() }
+            self.file_entries,
+            if left > 0 { format!("; {left} left for the next idle turn") } else { String::new() }
         );
         crate::registry::zygote_cache_line(&format!("after top-up {}", self.done));
         *PREWARM_NOTE.lock().unwrap() = format!("{}; topped up by {} entries ({} kept, {} empty) in {} top-up(s)", self.note, self.total.0, self.total.1, self.total.2, self.done);
@@ -2137,6 +2204,8 @@ fn zygote_wait(o: &ZygoteOpts, ctl: UnixStream, topup: &mut Option<TopUp>) -> Re
     let mut idle_since = Instant::now();
     let mut taken: u32 = 0;
     let mut told: Option<(u32, u32)> = None;
+    // the top-ups whose pages went out (pageout.rs)
+    let mut topups_paged = 0;
     loop {
         children.retain(|&(id, pid, at)| {
             let mut st = 0;
@@ -2170,6 +2239,12 @@ fn zygote_wait(o: &ZygoteOpts, ctl: UnixStream, topup: &mut Option<TopUp>) -> Re
             // an idle turn: no hand-over waits and no fork runs
             if let Some(t) = topup.as_mut() {
                 t.turn(children.iter().any(|c| c.2.elapsed() < RECENT_FORK));
+                // R2: once a top-up round is over, its pages (this zygote's own) to swap
+                if t.done != topups_paged && t.left.is_empty() {
+                    topups_paged = t.done;
+                    crate::arenatrim::run(&format!("zygote after top-up {}", t.done));
+                    crate::pageout::run(&format!("zygote after top-up {}", t.done));
+                }
             }
             continue;
         }
@@ -2219,6 +2294,8 @@ fn zygote_wait(o: &ZygoteOpts, ctl: UnixStream, topup: &mut Option<TopUp>) -> Re
         if let Some(mb) = over {
             hlog!("zygote: match {match_id:#x} over max_matches {} ({} running, {mb} MB available)", o.max_matches, children.len());
         }
+        // HOST_PAGEMAP (diagnosis): the zygote's present arena pages, for the child's new / copied split
+        crate::pagemap::snapshot_before_fork();
         crate::log::flush();
         // a match fork is never refused (Err only for a zygote)
         let pid = crate::run::fork_world(crate::run::ForkKind::Match, None).unwrap_or(-1);
@@ -2285,6 +2362,8 @@ fn child_main(mut s: UnixStream, create: Frame, o: &ZygoteOpts, over: bool) -> i
     crate::registry::arm_late_trace();
     let _late_end = crate::registry::LateEnd;
     let t0 = Instant::now();
+    // HOST_BULLET_STATS (diagnosis): counts the creation's Bullet allocations up to Ready
+    crate::bulletstats::arm_creation();
     // host bots (bots.rs): HOST_BOTS in the daemon's environment; before the creation (PvE user data +0x38)
     // protocol 5: `Create.drive_bots` asks for the host's bots (PvE: the mission's script bots); without it HOST_BOTS (tests)
     let kind_pve = c.kind == world_host_proto::KIND_PVE;
@@ -2315,6 +2394,8 @@ fn child_main(mut s: UnixStream, create: Frame, o: &ZygoteOpts, over: bool) -> i
         }
     };
     crate::registry::late_check(crate::registry::Phase::BeforeReady, mw.present());
+    // before the kill log's breakpoint: the creation's Bullet breakpoint (diagnosis) gives its debug register back
+    crate::bulletstats::disarm_creation();
     // the kill log (protocol 3): a hardware breakpoint at the statistics handler's slot 3, armed once the match exists
     crate::kills::arm();
     let ready = Ready { match_id: c.match_id, world_time: mw.present(), collision_checksum: mw.collision_checksum(), create_ms: t0.elapsed().as_millis() as u32, start };
@@ -2326,11 +2407,21 @@ fn child_main(mut s: UnixStream, create: Frame, o: &ZygoteOpts, over: bool) -> i
         ready.create_ms,
         ready.start.as_ref().map_or("from the relay".to_string(), |b| format!("{} bytes", b.len()))
     );
+    // R4: the never-used tail of the Bullet pools, R4b: the untouched broadphase handles, then R5: the arenas' free
+    // pages (all before the memory lines)
+    crate::pooltrim::at_ready();
+    crate::bptrim::at_ready();
+    crate::arenatrim::run("child: match created");
     crate::run::mem_snapshot("child: match created");
+    crate::ipsample::start(&dir);
     if std::env::var("HOST_MEM_BREAKDOWN").is_ok() {
         crate::run::mem_breakdown("child: match created");
     }
     crate::run::diag_memory("child: match created");
+    // the creation ran at the load nice value (prio.rs, mode full): the match runs at the server's own
+    crate::prio::match_ready();
+    // HOST_RING_GUARD (diagnosis): the world thread's job-slot ring from here on
+    crate::ringguard::start();
     if send(&mut s, &FromHost::Ready(ready)).is_err() {
         return 0;
     }
@@ -2353,12 +2444,17 @@ fn child_main(mut s: UnixStream, create: Frame, o: &ZygoteOpts, over: bool) -> i
         hlog!("child: the AI ignores the human players (byte 0x20F43FE53 = {b}), host bots {}", if bots.is_some() { "on" } else { "off" });
     }
     let mut bots_diverged = false;
+    crate::stepsplit::set_tick_ms(u32::from(c.tick_ms));
     let mut sess = Session::new(c.kind, SessionConfig { tick_frames: o.tick_frames, tick_ms: u32::from(c.tick_ms).max(1), used_frame: c.version >= 6, v8: c.version >= 8, ..Default::default() });
     loop {
+        crate::stepsplit::lap(crate::stepsplit::Phase::Other);
         let f = match read_frame(&mut s) {
             Ok(Some(f)) => f,
             Ok(None) => {
                 hlog!("child: EOF from the relay after {} steps", sess.steps);
+                crate::ipsample::report(&dir);
+                crate::stepsplit::report("end");
+                crate::ringguard::report("end");
                 if let Some(b) = bots.as_mut() {
                     b.report(Some(&mw.results()));
                     b.flush();
@@ -2378,15 +2474,26 @@ fn child_main(mut s: UnixStream, create: Frame, o: &ZygoteOpts, over: bool) -> i
             }
         };
         let is_df = matches!(msg, ToHost::Df(_));
+        crate::stepsplit::lap(crate::stepsplit::Phase::FrameRead);
         let rep = sess.on_frame(&mut mw, msg);
+        crate::stepsplit::lap(crate::stepsplit::Phase::Other);
+        if is_df {
+            crate::bulletstats::after_step();
+            crate::pooltrim::after_step();
+            crate::bptrim::after_step();
+            crate::ringguard::after_step();
+        }
         if let (true, Some(t)) = (is_df, sess.last_t) {
             crate::registry::late_check(crate::registry::Phase::InPlay, t);
         }
+        crate::stepsplit::lap(crate::stepsplit::Phase::LateCheck);
         if let (true, Some(cap), Some(t)) = (is_df, cap.as_ref(), sess.last_t) {
             cap.after_step(&mw, t);
         }
+        crate::stepsplit::lap(crate::stepsplit::Phase::Captures);
         if let (true, false, Some(t)) = (is_df, rep.done, sess.last_t) {
             let bt = bots.as_mut().map(|b| b.after_step(t));
+            crate::stepsplit::lap(crate::stepsplit::Phase::Bots);
             if c.drive_bots {
                 // one Bots per stepped DF, empty included (the relay's hold of DF t + tick waits for it); a host whose
                 // AI did not start sends empty frames, so the relay never waits in vain
@@ -2406,10 +2513,12 @@ fn child_main(mut s: UnixStream, create: Frame, o: &ZygoteOpts, over: bool) -> i
                 }
             }
         }
+        crate::stepsplit::lap(crate::stepsplit::Phase::Send);
         if let (Some(w), Some(h)) = (ticks.as_mut(), rep.tick.as_ref()) {
             let hb: String = h.hash.iter().map(|b| format!("{b:02x}")).collect();
             let _ = writeln!(w, "{}\t{:06x}\t{}\t{:02x}{:02x}{:02x}", h.t, h.mask, if hb.is_empty() { "-" } else { &hb }, h.g[0], h.g[1], h.g[2]);
         }
+        crate::stepsplit::lap(crate::stepsplit::Phase::TicksTsv);
         for m in &rep.out {
             match m {
                 FromHost::Outcome(x) => {
@@ -2437,6 +2546,8 @@ fn child_main(mut s: UnixStream, create: Frame, o: &ZygoteOpts, over: bool) -> i
                 return 0;
             }
         }
+        crate::stepsplit::lap(crate::stepsplit::Phase::Send);
+        crate::stepsplit::end_pass(is_df);
         if rep.done {
             if let Some(w) = ticks.as_mut() {
                 let _ = w.flush();
@@ -2447,6 +2558,9 @@ fn child_main(mut s: UnixStream, create: Frame, o: &ZygoteOpts, over: bool) -> i
             }
             crate::run::mem_snapshot("child: end");
             crate::run::diag_memory("child: end");
+            crate::ipsample::report(&dir);
+            crate::stepsplit::report("end");
+            crate::ringguard::report("end");
             crate::registry::late_finish();
             hlog!("child: {}", mw.history_pool_report());
             hlog!(
@@ -3136,17 +3250,29 @@ mod tests {
     }
 
     #[test]
-    fn a_top_up_runs_on_a_changed_list_without_a_fresh_fork_with_memory_and_within_its_size() {
-        let no_read = || -> Option<u64> { panic!("MemAvailable read without need") };
-        assert_eq!(topup_turn(false, false, false, 0, no_read), TopupTurn::Nothing);
-        assert_eq!(topup_turn(true, false, true, 0, no_read), TopupTurn::Later);
-        assert_eq!(topup_turn(false, true, true, 0, no_read), TopupTurn::Later);
-        assert_eq!(topup_turn(true, false, false, 0, || Some(TOPUP_FREE_MB)), TopupTurn::Go);
-        assert_eq!(topup_turn(false, true, false, 0, || Some(9000)), TopupTurn::Go);
-        assert_eq!(topup_turn(true, false, false, 0, || Some(TOPUP_FREE_MB - 1)), TopupTurn::Wait(TOPUP_FREE_MB - 1));
-        assert_eq!(topup_turn(true, false, false, 0, || None), TopupTurn::Wait(0));
-        assert_eq!(topup_turn(true, false, false, TOPUP_MAX_MB * 1024 - 1, || Some(9000)), TopupTurn::Go);
-        assert_eq!(topup_turn(true, false, false, TOPUP_MAX_MB * 1024, no_read), TopupTurn::Stop);
+    fn a_top_up_is_checked_on_a_changed_list_without_a_fresh_fork_within_its_size() {
+        assert_eq!(topup_turn(false, false, false, 0), TopupTurn::Nothing);
+        assert_eq!(topup_turn(true, false, true, 0), TopupTurn::Later);
+        assert_eq!(topup_turn(false, true, true, 0), TopupTurn::Later);
+        assert_eq!(topup_turn(true, false, false, 0), TopupTurn::Check);
+        assert_eq!(topup_turn(false, true, false, 0), TopupTurn::Check);
+        assert_eq!(topup_turn(true, false, false, TOPUP_MAX_MB * 1024 - 1), TopupTurn::Check);
+        assert_eq!(topup_turn(true, true, false, TOPUP_MAX_MB * 1024), TopupTurn::Stop);
+    }
+
+    #[test]
+    fn a_top_up_needs_its_own_cost_and_one_match_not_the_over_max_matches_rule() {
+        // the seed map's first match recorded 1030 entries: 27 810 kB expected (27 248 measured) + one match
+        assert_eq!(topup_need_mb(1030, 0), 28 + MATCH_MB);
+        assert_eq!(topup_need_mb(1, 0), 1 + MATCH_MB);
+        assert_eq!(topup_need_mb(0, 0), MATCH_MB);
+        // never more than what is left of TOPUP_MAX_MB
+        assert_eq!(topup_need_mb(100_000, 0), TOPUP_MAX_MB + MATCH_MB);
+        assert_eq!(topup_need_mb(1030, (TOPUP_MAX_MB - 10) * 1024), 10 + MATCH_MB);
+        assert!(topup_need_mb(1030, 0) < OVER_MATCHES_FREE_MB, "a 1 GB server can take its list in");
+        assert_eq!(topup_gate(1030, 0, || Some(28 + MATCH_MB)), Ok((28 + MATCH_MB, 28 + MATCH_MB)));
+        assert_eq!(topup_gate(1030, 0, || Some(27 + MATCH_MB)), Err((27 + MATCH_MB, 28 + MATCH_MB)));
+        assert_eq!(topup_gate(1030, 0, || None), Err((0, 28 + MATCH_MB)));
     }
 
     #[test]

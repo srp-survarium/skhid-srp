@@ -205,6 +205,7 @@ impl Session {
                 if self.cfg.v8 {
                     self.vitals.add(st.t, &sim.vitals());
                 }
+                crate::stepsplit::lap(crate::stepsplit::Phase::Vitals);
                 match sim.kills() {
                     Ok(v) => self.kills.add(v),
                     Err(n) => {
@@ -214,6 +215,7 @@ impl Session {
                         self.kills.broken = true;
                     }
                 }
+                crate::stepsplit::lap(crate::stepsplit::Phase::Kills);
                 if self.enter_t.is_none() && st.inserted[0] > 0 {
                     self.enter_t = Some(st.t);
                 }
@@ -244,6 +246,7 @@ impl Session {
                     rep.out.push(FromHost::Stats(Stats { t: st.t, players: stats_of(&r), team_score: r.team_score }));
                     self.next_stats = Some(st.t + self.cfg.stats_every_ms);
                 }
+                crate::stepsplit::lap(crate::stepsplit::Phase::Results);
                 // the wire: item t - tick (Tick.t = that item's time, on the tick grid); diagnosis (ticks.tsv): item t
                 if self.cfg.tick_frames && st.t >= self.cfg.tick_ms {
                     if let Some(h) = sim.tick_hash(st.t - self.cfg.tick_ms) {
@@ -252,6 +255,7 @@ impl Session {
                     }
                 }
                 rep.tick = sim.tick_hash(st.t);
+                crate::stepsplit::lap(crate::stepsplit::Phase::TickHash);
             }
             // the newest final tick's DE: a refused DE is a Fault for this request
             ToHost::WantDe { request_id } => match self.final_tick() {

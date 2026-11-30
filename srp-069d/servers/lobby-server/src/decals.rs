@@ -239,7 +239,8 @@ mod tests {
         want.sort_unstable();
         assert_eq!(owners, want);
         // both worn: the camouflage's bonus counts once
-        let legs_slot = *p.slots.iter().find(|(_, u)| p.item(**u).is_some_and(|i| gd.items.category(i.dict_id) == 5)).unwrap().0;
+        // the starter wears no legs piece: put the new one into the paper-doll slot that takes it
+        let legs_slot = (0..=6u8).find(|s| gd.slot_allows(*s, legs_dict)).expect("a slot for the legs piece");
         p.slots.insert(legs_slot, legs);
         assert!(p.slots.values().any(|u| *u == torso), "the starter wears its torso");
         assert_eq!(super::worn_dicts(&p), vec![154]);

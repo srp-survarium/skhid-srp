@@ -13,8 +13,9 @@ programmer: copy the commands one by one. Commands in grey boxes are typed in a 
 * **Survarium 0.69d installed on that computer**, the last Steam build, unmodified (about 24 GB). The server needs the
   game files because it runs the game's own world code from your `survarium.exe` (start worlds, match ends, AI players).
 * **Memory:** about 0.2-0.25 GB while idle, then about 0.06-0.15 GB per map in use (a PvE mission map about
-  0.2-0.26 GB, the largest map about 0.34 GB) and about 0.04-0.14 GB per running match (measured in test runs; 0.14 GB
-  is a 12-player match with 11 AI players; 12 human players were not measured). How much the server may use is yours
+  0.2-0.26 GB, the largest map about 0.35 GB) and about 0.04-0.14 GB per running match (measured in test runs and
+  played matches: a 12-player match with 11 AI players about 0.06 GB once its map has recorded its list, up to 0.14 GB
+  on a map without one; 12 human players were not measured). How much the server may use is yours
   to set with `max_zygotes` and `max_matches`: see "Memory: how many maps and matches" in section `[world_host]` below;
   `srp setup` prints a suggestion for the machine it runs on.
 * **Disk:** a few GB for the database and logs.
@@ -560,22 +561,26 @@ human players); your own server logs the real ones (see "Reading the real number
 |---|---|---|
 | srp (login, lobby, match relay) | about 40 MB, plus about 5 MB per running match | one |
 | World host base process (the game code's start-up, shared by every map) | about 0.12 GB, about 0.1 GB of it shared with every map; about 0.17 GB once it also holds the resources common to the maps' lists (see below) | one (replaced every 6 hours; for a while the old one stays with the maps it started) |
-| A loaded map | PvP about 0.06-0.1 GB (0.11-0.15 GB while the maps have no common lists yet); the largest map, `level_11` (its three modes), about 0.28-0.31 GB (it loads in about 5 s); PvE mission about 0.2 GB (0.26 GB without common lists) | at most `max_zygotes` (one more only while 1.4 GB is free) |
-| A running match | PvP with 11 AI players filling 12 slots (the default `bots_per_team = 6`) about 0.13-0.14 GB; with 15 AI players in 16 slots (`bots_per_team = 8`) 0.1-0.12 GB measured with level-1 equipment (a match grows with the equipment it carries); with 2 players and no AI players about 40-45 MB; PvE (17 AI players) about 0.1-0.12 GB | at most `max_matches` per map (up to twice that only while 1.2 GB is free) |
+| A loaded map | PvP about 0.06-0.1 GB (0.11-0.15 GB while the maps have no common lists yet); the largest map, `level_11` (its three modes), about 0.31-0.35 GB (0.35 GB with its own full list; it loads in 3-5 s); PvE mission about 0.2 GB (0.26 GB without common lists) | at most `max_zygotes` (one more only while 1.4 GB is free) |
+| A running match | PvP with 11 AI players filling 12 slots (the default `bots_per_team = 6`) 0.053 GB at its start and 0.063 GB at its end, with 13 AI players in 14 slots 0.058 / 0.069 GB, on a map that has its recorded list (the usual case); a map's first match, started from the common part of the lists, about 0.09-0.10 GB with 12 slots and 0.1-0.12 GB with 15 AI players in 16 slots (`bots_per_team = 8`); all measured with level-1 equipment (a match grows with the equipment it carries); with 2 players and no AI players about 40-45 MB; PvE (17 AI players) about 0.1-0.12 GB | at most `max_matches` per map (up to twice that only while 1.2 GB is free) |
 
 Maps differ a lot: the level itself is 31-98 MB on the usual PvP maps, 185-192 MB on a PvE mission and 281-283 MB on
-`level_11` (as a loaded map 308 MB, 277 MB with the common part in the base process); the rest of a map is its list of the equipment and animations its matches load (about 38-54 MB on a PvP
+`level_11` (as a loaded map 308 MB, 277 MB with the common part in the base process, 349 MB with its own list of
+1991 entries: 163 MB of it collision, 134 MB cooked resources); the rest of a map is its list of the equipment and animations its matches load (about 38-54 MB on a PvP
 map, 65 MB on a mission), which its matches then share. Most of that list is the same on every map: once two or more
 maps have recorded lists, the world host loads the common part once in its base process (about 47 MB there) and each
 map holds about 51 MB less (measured: a PvP map 112 -> 61 MB, a PvE mission 252 -> 200 MB). A map whose matches have
 not recorded a list yet starts from the part every map of its kind shares: its first match takes about 70 MB instead
-of 39 MB with two players, and from its second match on the loaded map has taken in what the first one recorded.
+of 39 MB with two players. Every match adds what it missed to the map's list file, so the map's next load has the
+full list; the loaded map also takes it in for its next matches when the memory available holds it and one more
+match (about 0.19 GB for a first match's list).
 
 **What counts as a map:** every map, mode and variant the game data has is a map of its own (about 110: for example
 `level_02_day_br_v1` ... `_v4` are four, `level_02_day_tdm` and `level_02_day_ctp` two more, each PvE mission one). Two
 matches share a loaded map only when they are on exactly the same one. AI players cost about as much as human players
-(their equipment): a 12-player match with 11 AI players measured 126-131 MB at its start and at most 140.5 MB, on a
-map started from the common part of the lists.
+(their equipment): a 12-player match with 11 AI players measured 53 MB at its start and 63 MB at its end on a map
+with its recorded list, and 126-131 MB at its start and at most 140.5 MB in test runs on maps without a list of
+their own.
 
 **The most it can use** with your settings (every loaded map full):
 
@@ -601,26 +606,29 @@ table shows a limit.
 
 | Online | Matches at once (PvP + PvE) | Maps loaded | PvE missions per mission map | Memory, usual | Memory, worst case | Server memory | `max_zygotes` | CPU |
 |---|---|---|---|---|---|---|---|---|
-| 10 | 4 (3 + 1) | 4 | 1 | 1.2 GB | 2.1 GB | 4 GB | 5 | 0.6 core |
-| 20 | 7 (5 + 2) | 7 | 1 | 2.0 GB | 3.4 GB | 4-6 GB | 8 | 1.1 cores |
-| 50 | 17 (13 + 4) | 17 | 1 | 4.3 GB | 7.8 GB | 10-12 GB | 19 | 2.5 cores |
-| 100 | 34 (26 + 8) | 32 | 2 | 8.0 GB | 14.5 GB | 16 GB | 34 | 5.1 cores |
-| 200 | 67 (50 + 17) | 56 | 3 | 14.2 GB | 25.9 GB | 32 GB | 58 | 10 cores |
+| 10 | 4 (3 + 1) | 4 | 1 | 1.0 GB | 2.1 GB | 4 GB | 5 | 0.6 core |
+| 20 | 7 (5 + 2) | 7 | 1 | 1.7 GB | 3.4 GB | 4-6 GB | 8 | 1.1 cores |
+| 50 | 17 (13 + 4) | 17 | 1 | 3.5 GB | 7.8 GB | 10-12 GB | 19 | 2.5 cores |
+| 100 | 34 (26 + 8) | 32 | 2 | 6.4 GB | 14.5 GB | 16 GB | 34 | 5.1 cores |
+| 200 | 67 (50 + 17) | 56 | 3 | 11.2 GB | 25.9 GB | 32 GB | 58 | 10 cores |
 
-* Memory, usual = 0.25 GB + PvP maps x 0.085 GB + mission maps x 0.2 GB + PvP matches x 0.13 GB + PvE matches x
+* Memory, usual = 0.25 GB + PvP maps x 0.085 GB + mission maps x 0.2 GB + PvP matches x 0.07 GB + PvE matches x
   0.12 GB: the measured sizes once the maps have recorded their lists (the common part then sits in the base
   process); a PvP match counts as one filled with AI players (with the default settings a match short of players gets
-  them after `bot_wait_secs`: 11 AI players in 12 slots measured 0.13-0.14 GB; two players without AI players take
-  41-43 MB). A new server's first matches, before the lists exist, take more. Worst case = 0.35 GB + PvP maps x
+  them after `bot_wait_secs`): 11 AI players in 12 slots measured 0.063 GB at the end, 13 AI players in 14 slots
+  0.069 GB; two players without AI players take 41-43 MB. A map's first matches, before its list exists, take more
+  (0.09-0.12 GB); the list is kept on disk, so this happens once per map, not once per load. Worst case = 0.35 GB + PvP maps x
   0.25 GB + mission maps x 0.35 GB + PvP matches x 0.165 GB + PvE matches x 0.16 GB: room for maps and matches larger
   than any measured so far.
 * Server memory = the worst case plus about 0.5 GB for the system, rounded up to a usual size.
 * `max_zygotes` = the maps loaded plus one or two kept loaded for the next matches (no limit in practice).
 * `max_matches = 4` covers every row (missions per mission map stay under it); raise it only for many PvE players.
 * CPU: about 0.15 of a server core per match filled with AI players, for a server core three times slower than a test
-  PC (estimate for 11 AI players: a 16-slot match with 15 AI players measured about 5.7 % of the test PC's core for
-  the match and its relay, 0.17 taken three times slower; the AI players' own thinking is under 1 %, the cost is the
-  world of 12-16 players); a two-player match without AI players about 0.05.
+  PC: 12- and 14-slot matches with 11 and 13 AI players measured 3.9-4.1 % of the test PC's core for the match's own
+  process (its start and its map's load included) and about 0.7 % for its relay in srp, 0.14-0.15 taken three times
+  slower; a 16-slot match with 15 AI players about 5.7 % with its relay, 0.17. The AI players' own thinking is about
+  0.2 ms of the 2 ms a tick of such a match costs; the cost is the world of 12-16 players. A two-player match without
+  AI players about 0.05. An idle server with one map loaded used 0.7 % of the test PC's core.
 * The biggest part is one map per PvP match. Fewer maps in the queue's rotation, or more players per match, lower it:
   with 6 players per match the matches and maps halve.
 
@@ -638,23 +646,23 @@ table above (3 players per match, a quarter PvE), at the busiest moment, with `m
 
 | Online | `max_zygotes` | Maps for missions + PvP | PvP matches running | Matches per PvP map | PvE missions | PvP matches waiting in the queue | Memory, usual | Memory, worst case | Server memory |
 |---|---|---|---|---|---|---|---|---|---|
-| 10 | no limit (5) | 1 + 3 | 3 | 1 | 1 | 0 | 1.2 GB | 2.1 GB | 3 GB |
-| 10 | 3 | 1 + 2 | 3 | 2 | 1 | 0 | 1.1 GB | 1.9 GB | 3 GB |
-| 10 | 2 | 1 + 1 | 3 | 3 | 1 | 0 | 1.0 GB | 1.6 GB | 3 GB |
-| 20 | no limit (8) | 2 + 5 | 5 | 1 | 2 | 0 | 2.0 GB | 3.4 GB | 4 GB |
-| 20 | 5 | 2 + 3 | 5 | 2 | 2 | 0 | 1.8 GB | 2.9 GB | 4 GB |
-| 20 | 3 | 2 + 1 | 4 | 4 | 2 | 1 | 1.5 GB | 2.3 GB | 3 GB |
-| 50 | no limit (19) | 4 + 13 | 13 | 1 | 4 | 0 | 4.3 GB | 7.8 GB | 10 GB |
-| 50 | 10 | 4 + 6 | 13 | 3 | 4 | 0 | 3.7 GB | 6.0 GB | 8 GB |
-| 50 | 6 | 4 + 2 | 8 | 4 | 4 | 5 | 2.7 GB | 4.2 GB | 6 GB |
-| 100 | no limit (34) | 6 + 26 | 26 | 1 | 8 | 0 | 8.0 GB | 14.5 GB | 16 GB |
-| 100 | 20 | 6 + 14 | 26 | 2 | 8 | 0 | 7.0 GB | 11.5 GB | 12 GB |
-| 100 | 12 | 6 + 6 | 24 | 4 | 8 | 2 | 6.0 GB | 9.2 GB | 10-12 GB |
-| 200 | no limit (58) | 6 + 50 | 50 | 1 | 17 | 0 | 14.2 GB | 25.9 GB | 32 GB |
-| 200 | 32 | 6 + 26 | 50 | 2 | 17 | 0 | 12.2 GB | 19.9 GB | 24 GB |
-| 200 | 16 | 6 + 10 | 40 | 4 | 17 | 10 | 9.5 GB | 14.3 GB | 16 GB |
+| 10 | no limit (5) | 1 + 3 | 3 | 1 | 1 | 0 | 1.0 GB | 2.1 GB | 3 GB |
+| 10 | 3 | 1 + 2 | 3 | 2 | 1 | 0 | 0.95 GB | 1.9 GB | 3 GB |
+| 10 | 2 | 1 + 1 | 3 | 3 | 1 | 0 | 0.87 GB | 1.6 GB | 3 GB |
+| 20 | no limit (8) | 2 + 5 | 5 | 1 | 2 | 0 | 1.7 GB | 3.4 GB | 4 GB |
+| 20 | 5 | 2 + 3 | 5 | 2 | 2 | 0 | 1.5 GB | 2.9 GB | 4 GB |
+| 20 | 3 | 2 + 1 | 4 | 4 | 2 | 1 | 1.3 GB | 2.3 GB | 3 GB |
+| 50 | no limit (19) | 4 + 13 | 13 | 1 | 4 | 0 | 3.5 GB | 7.8 GB | 10 GB |
+| 50 | 10 | 4 + 6 | 13 | 3 | 4 | 0 | 3.0 GB | 6.0 GB | 8 GB |
+| 50 | 6 | 4 + 2 | 8 | 4 | 4 | 5 | 2.3 GB | 4.2 GB | 6 GB |
+| 100 | no limit (34) | 6 + 26 | 26 | 1 | 8 | 0 | 6.4 GB | 14.5 GB | 16 GB |
+| 100 | 20 | 6 + 14 | 26 | 2 | 8 | 0 | 5.4 GB | 11.5 GB | 12 GB |
+| 100 | 12 | 6 + 6 | 24 | 4 | 8 | 2 | 4.6 GB | 9.2 GB | 10-12 GB |
+| 200 | no limit (58) | 6 + 50 | 50 | 1 | 17 | 0 | 11.2 GB | 25.9 GB | 32 GB |
+| 200 | 32 | 6 + 26 | 50 | 2 | 17 | 0 | 9.2 GB | 19.9 GB | 24 GB |
+| 200 | 16 | 6 + 10 | 40 | 4 | 17 | 10 | 7.1 GB | 14.3 GB | 16 GB |
 
-Memory with a limit, usual: 0.25 GB + mission maps x 0.2 GB + PvP maps x 0.085 GB + PvP matches running x 0.13 GB +
+Memory with a limit, usual: 0.25 GB + mission maps x 0.2 GB + PvP maps x 0.085 GB + PvP matches running x 0.07 GB +
 PvE missions x 0.12 GB (a PvP match counts as one filled with AI players); worst case: 0.35 GB + mission maps x 0.35 GB + PvP maps x 0.25 GB + PvP matches running x
 0.165 GB + PvE missions x 0.16 GB; with the PvP matches running = the PvP matches, at most PvP maps x 4.
 Server memory = the worst case plus 0.5 GB, rounded up. The waiting column counts at `max_matches = 4` per map; with
@@ -684,20 +692,20 @@ group, and an idle map can be unloaded for another one.
 
 | Memory for the server | Worst case: every map of the largest kind | Usual PvP maps (measured sizes) |
 |---|---|---|
-| 2 GB | `max_zygotes = 1` | `max_zygotes = 3` with `max_matches = 2` (or 1 map with 4) |
-| 4 GB | `max_zygotes = 3` | `max_zygotes = 5` |
-| 8 GB | `max_zygotes = 7` | `max_zygotes = 12` |
-| 16 GB | `max_zygotes = 15` | `max_zygotes = 25` |
+| 2 GB | `max_zygotes = 1` | `max_zygotes = 3` |
+| 4 GB | `max_zygotes = 3` | `max_zygotes = 8` |
+| 8 GB | `max_zygotes = 7` | `max_zygotes = 20` |
+| 16 GB | `max_zygotes = 15` | `max_zygotes = 42` |
 
 `srp setup` prints both numbers for the memory it finds (`this memory fits N map(s) in the worst case ... or about M
 usual PvP maps`); when fewer than 3 usual PvP maps fit, it also prints the usual fit with `max_matches = 2` (`; with
 max_matches = 2 about K usual PvP maps`): on a small machine the same memory then holds more maps with fewer matches
 each, so the queue has more variety. Worst case: 0.35 GB + `max_zygotes` x (0.35 GB + `max_matches` x 0.165 GB), safe whatever the
-players choose. Usual PvP maps: 0.35 GB + `max_zygotes` x (0.085 GB + `max_matches` x 0.13 GB), PvP maps of the
+players choose. Usual PvP maps: 0.35 GB + `max_zygotes` x (0.085 GB + `max_matches` x 0.07 GB), PvP maps of the
 measured size once their lists' common part is in the base process, with matches filled with AI players (11 AI
-players in 12 slots: 0.13-0.14 GB). A value between the two is a reasonable start; the
+players in 12 slots: 0.063 GB at the end, 13 in 14 slots 0.069 GB, on maps that have their lists). A value between the two is a reasonable start; the
 over-the-limit rules only use memory that is free at that moment. The large maps are few: the six PvE missions
-(0.2-0.26 GB each) and `level_11`'s three modes (0.28-0.31 GB each).
+(0.2-0.26 GB each) and `level_11`'s three modes (0.31-0.35 GB each).
 
 More maps loaded means fewer matches that wait for a map to load (a few seconds each); more matches per map only helps
 when many players queue for the same map. With few players, lower `max_matches` frees nothing: a match that does not run
@@ -716,8 +724,60 @@ scans; the defaults are gentle. `/sys/kernel/mm/ksm/pages_sharing` shows how man
 world host's log says at start whether its memory takes part (`memory merging (KSM): ...`). On WSL the kernel has KSM
 too. The tables above do not count on it: whatever it saves comes on top. Measured in test runs: about 27 MB for the
 base process and two idle maps, about 10 MB per loaded map and per running match on any map, and about 30-40 MB per
-PvE mission when several run on one mission map (five missions on one map: about 185 MB). Its CPU cost on a one-core
-server has not been measured yet: compare the server's CPU with it on and off.
+PvE mission when several run on one mission map (five missions on one map: about 185 MB).
+
+Measured with `pages_to_scan = 100`, `sleep_millisecs = 20` and `smart_scan = 1` (kernel 6.18), the base, three
+loaded PvP maps and three running matches with AI players: `ksmd` used 1.8 % of one core of the test PC, and the
+saving reached 79-81 MB (`pages_sharing`), 53-55 MB after KSM's own bookkeeping (`general_profit`), about 4 minutes
+after it was switched on. A server core three times slower would give ksmd about three times that share (about 5 %,
+an estimate). So: switch it on with these settings when the CPU has room; on a small server short of CPU, set up zram
+(below) first, which saves more for less CPU.
+
+    echo 100 > /sys/kernel/mm/ksm/pages_to_scan
+    echo 20 > /sys/kernel/mm/ksm/sleep_millisecs
+    echo 1 > /sys/kernel/mm/ksm/smart_scan     # kernel 6.7 and later
+    echo 1 > /sys/kernel/mm/ksm/run
+
+**Swap / zram (recommended on a small server):** most of the world host's memory is rarely read again. Measured over
+a 12-minute match with 11 AI players (the pages each process read, counted from the match's start):
+
+* the idle base process read 3-5 MB of its 128 MB, the idle loaded map 6-7 MB of its 239 MB;
+* the running match read 71 MB of the 279 MB it maps.
+
+With swap compressed in memory (zram) on a 1 GB, one-core group, the kernel moved everything else out in 0.8 s (357
+MB -> 19 MB), and the base, the map, the match and the world host's front then held 97 MB together; the match's ticks
+stayed exactly equal and the match's socket never held an unread frame. A played match with 97 MB of its memory in disk swap also ran on and lost no
+AI player's input. The world host itself moves the base's and each loaded map's cold pages to swap right after they
+start (`pageout [...]` lines in their logs), but only when the system has swap or zram.
+
+To set up zram (as root), for example with zram-generator (package `systemd-zram-generator` on Debian 12 and later and
+Ubuntu, installed by default on Fedora), in `/etc/systemd/zram-generator.conf`:
+
+    [zram0]
+    zram-size = ram / 2
+    compression-algorithm = zstd
+
+then `systemctl daemon-reload && systemctl start systemd-zram-setup@zram0` (or reboot); `swapon --show` lists
+`/dev/zram0`. If the kernel has no zstd, leave the line out (the kernel's default, for example lzo-rle, works too; the
+measurement above used lzo-rle). `vm.swappiness` can stay at its default (60): it decides how readily anonymous memory
+goes to swap, and the world host's own page-out does not depend on it. In the measurement above one loaded map with
+one running match went from 357 MB to 97 MB of memory; the tables above do not count on it yet.
+
+**CPU priority:** running matches come before loads. The world host runs a map's load, its list of resources and a
+match's start at a nice value 10 above its own, so a match that is playing gets the CPU first on a busy core. A match
+goes back to the world host's own nice value when it is ready only if the system lets a process lower its nice value
+again: as root, or with an RLIMIT_NICE of 20 (it lets a process go back down to nice 0). Any one of these gives it:
+
+* a systemd unit that runs srp: `LimitNICE=+0` in its `[Service]` section (a value with a sign is a nice level; `+0`
+  means "may go down to nice 0", the same as the raw `LimitNICE=20`);
+* the line `<user> - nice 0` in `/etc/security/limits.conf` for the user that runs srp (takes effect at that user's
+  next login);
+* as root: `prlimit --nice=20:20 setpriv --reuid=<user> --regid=<user> --init-groups scripts/srp-host.sh start`.
+
+`scripts/srp-host.sh start` / `run` raise the soft limit to the hard one, so a hard limit of 20 from limits.conf or
+the unit is enough. Without it, only the game's helper threads of the base process and the loaded maps run at the
+higher nice value. `logs/world-host/front.log` says at start which it will be (`front: priority: full: ...` or
+`front: priority: helpers: ...`, with the nice value and limits it found), and the base's log says it again.
 
 **Reading the real numbers:** every process of the world host writes `MEM [...] smaps_rollup:` lines to its log. The
 memory a process uses alone is its `Private_Dirty`; `Rss` also counts the pages it shares and would count the shared
@@ -746,8 +806,9 @@ With few players: `min_players = 1` and a short `bot_wait_secs` let one player s
 keep it lower where needed: a 12-player map gets at most 6 per team, a 14-player map 7, and no map more than 8 (every
 map the AI plays has 8 paths per team, and each AI player needs a path of its own). More AI players means more memory
 and CPU per match: the sizes in [Memory: how many maps and matches](#memory-how-many-maps-and-matches) were measured
-with at most 11 AI players in a 12-player match (6 per team, up to 0.14 GB); with 8 per team a match on a larger map
-can hold 15 AI players, which no test run has measured, so plan for larger matches.
+with at most 11 AI players in a 12-player match (6 per team: 0.063 GB at its end on a map with its recorded list, up to
+0.14 GB without one); with 8 per team a match on a larger map can hold 15 AI players (a map's first such match measured
+0.1-0.12 GB), so plan for larger matches.
 
 Game modes in the online queue: the modes of the game's own map list, among them Search and Destroy (random and ranked).
 Search and Destroy matches are players only: its maps have no paths for AI players, so `bot_wait_secs` never fills
