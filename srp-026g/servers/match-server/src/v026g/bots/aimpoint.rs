@@ -168,10 +168,10 @@ fn visible(sight: &RayTree, from: Vec3, to: Vec3) -> bool {
     sight.visible(from, to)
 }
 
-fn ray_cast(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> Option<f32> {
+fn ray_hits(sight: &RayTree, from: Vec3, dir: Vec3, max_t: f32) -> bool {
     #[cfg(test)]
     RAYS.with(|r| r.set(r.get() + 1));
-    sight.ray_cast(from, dir, max_t)
+    sight.ray_hits(from, dir, max_t)
 }
 
 /// Whether some part of `body` shows from `eye`, in
@@ -365,7 +365,7 @@ impl Sight {
         );
         [along(me.yaw, me.pitch), along(yaw, pitch)]
             .into_iter()
-            .all(|dir| ray_cast(&world.sight, eye, dir, self.reach).is_none())
+            .all(|dir| !ray_hits(&world.sight, eye, dir, self.reach))
     }
 
     /// With no target: the last part seen, for [`PRE_AIM_MS`] after.
