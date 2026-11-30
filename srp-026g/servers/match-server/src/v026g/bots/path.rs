@@ -886,7 +886,12 @@ pub fn plan_where_reaching(
     allowed: impl Fn(NodeId) -> bool,
     reach: mapdata::Reach,
 ) -> Option<Route> {
-    let path = grid.path_where_reaching(from, to, &allowed, reach)?;
+    #[cfg(test)]
+    let started_cpu = super::cpu_time::thread();
+    let path = grid.path_where_reaching(from, to, &allowed, reach);
+    #[cfg(test)]
+    let _ = spent(started_cpu);
+    let path = path?;
     Some(pull(grid, path, allowed, None))
 }
 
@@ -1066,14 +1071,14 @@ pub fn plan_start_known(
 /// (start, goal, reach, no weight) whose floor test gives each of these floors the same answer tests the same floors, expands
 /// the same ones, and ends the same ([`Self::holds`]).
 pub struct Exhausted {
-    tests: FloorTests,
+    answers: Box<[(NodeId, bool)]>,
     floors: usize,
 }
 
 impl Exhausted {
     /// Whether `allowed` gives every floor this search tested the answer it gave.
     pub fn holds(&self, allowed: impl Fn(NodeId) -> bool) -> bool {
-        self.tests.answers().all(|(node, open)| allowed(node) == open)
+        self.answers.iter().all(|&(node, open)| allowed(node) == open)
     }
 
     /// The floors the search expanded.
@@ -1156,46 +1161,121 @@ pub fn way_exists(
     matches!(found, Search::Found(_))
 }
 
+/// Pooled backing buffers for [`FloorTests`]: always all-zero when parked in the thread-local pool.
+struct FloorTestsBuf {
+    words: Vec<std::cell::Cell<u64>>,
+    touched: Vec<u32>,
+}
+
+const FLOOR_TESTS_POOL_MAX: usize = 4;
+
+thread_local! {
+    static FLOOR_TESTS_POOL: std::cell::RefCell<Vec<FloorTestsBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// [CPU] A search's floor test (`allowed`), asked once a floor for the search's life: two bits a floor (asked, open). The
 /// grid's search tests a floor at every link into it until it is closed (`mapdata::SlicedSearch::step`), several times a
 /// floor with the same answer, and the bots' tests (`Tactics::route_floor_open`: the hazards, the spawn areas, the
 /// filter's shut landings and floors) were a fifth of the searches' CPU (16-26 % on the gate bench's maps of 2026-11-23).
 /// The answers are the test's own: a search's `allowed` lets through the same floors at every slice ([`plan_start`]), so
 /// a kept answer is the one it would give again.
-struct FloorTests(Box<[std::cell::Cell<u64>]>);
+///
+/// Backed by a thread-local pool with touched-word zeroing on drop so each search avoids allocating and zeroing 60-125 KB.
+struct FloorTests {
+    words: Vec<std::cell::Cell<u64>>,
+    /// Active word count for the current grid (`floors.div_ceil(32)`).
+    len: usize,
+    /// Indices in `0..len` whose word transitioned from `0` to non-zero (unique).
+    touched: std::cell::RefCell<Vec<u32>>,
+}
 
 impl FloorTests {
     /// None asked yet, for a grid of `floors` floors.
     fn new(floors: usize) -> Self {
-        Self((0..floors.div_ceil(32)).map(|_| std::cell::Cell::new(0)).collect())
+        let len = floors.div_ceil(32);
+        if len == 0 {
+            return Self {
+                words: Vec::new(),
+                len: 0,
+                touched: std::cell::RefCell::new(Vec::new()),
+            };
+        }
+        let pooled = FLOOR_TESTS_POOL
+            .try_with(|pool| pool.try_borrow_mut().ok().and_then(|mut p| p.pop()))
+            .ok()
+            .flatten();
+        let (mut words, touched) = match pooled {
+            Some(buf) => (buf.words, buf.touched),
+            None => (Vec::new(), Vec::new()),
+        };
+        if words.len() < len {
+            words.resize_with(len, || std::cell::Cell::new(0));
+        }
+        Self {
+            words,
+            len,
+            touched: std::cell::RefCell::new(touched),
+        }
     }
 
     /// The floors asked, with their answers, in floor order.
-    fn answers(&self) -> impl Iterator<Item = (NodeId, bool)> + '_ {
-        self.0.iter().enumerate().flat_map(|(w, word)| {
-            let word = word.get();
-            (0..32u32).filter_map(move |k| {
+    fn answers(&self) -> impl Iterator<Item = (NodeId, bool)> {
+        let mut touched = self.touched.borrow().clone();
+        touched.sort_unstable();
+        let mut out = Vec::with_capacity(touched.len() * 4);
+        for w in touched {
+            let word = self.words[w as usize].get();
+            for k in 0..32u32 {
                 let bits = word >> (k * 2);
-                (bits & 1 != 0).then(|| (w as NodeId * 32 + k, bits & 2 != 0))
-            })
-        })
+                if bits & 1 != 0 {
+                    out.push((w * 32 + k, bits & 2 != 0));
+                }
+            }
+        }
+        out.into_iter()
     }
 
     /// `allowed`, with each floor's answer kept the first time it is asked (a floor past the grid's, asked each time).
     fn kept<'a>(&'a self, allowed: &'a impl Fn(NodeId) -> bool) -> impl Fn(NodeId) -> bool + 'a {
         move |node| {
-            let Some(word) = self.0.get(node as usize / 32) else {
+            let idx = node as usize / 32;
+            let Some(word) = self.words[..self.len].get(idx) else {
                 return allowed(node);
             };
             let shift = (node % 32) * 2;
-            let bits = word.get() >> shift;
+            let cur = word.get();
+            let bits = cur >> shift;
             if bits & 1 != 0 {
                 return bits & 2 != 0;
             }
             let open = allowed(node);
-            word.set(word.get() | (1 | u64::from(open) << 1) << shift);
+            if cur == 0 {
+                self.touched.borrow_mut().push(idx as u32);
+            }
+            word.set(cur | (1 | u64::from(open) << 1) << shift);
             open
         }
+    }
+}
+
+impl Drop for FloorTests {
+    fn drop(&mut self) {
+        if self.words.is_empty() {
+            return;
+        }
+        let mut touched = std::mem::take(self.touched.get_mut());
+        for &idx in &touched {
+            self.words[idx as usize].set(0);
+        }
+        touched.clear();
+        let words = std::mem::take(&mut self.words);
+        let _ = FLOOR_TESTS_POOL.try_with(|pool| {
+            if let Ok(mut pool) = pool.try_borrow_mut()
+                && pool.len() < FLOOR_TESTS_POOL_MAX
+            {
+                pool.push(FloorTestsBuf { words, touched });
+            }
+        });
     }
 }
 
@@ -1243,8 +1323,8 @@ impl Planning {
         let exhaustive = matches!(found, Search::NoWay) && matches!(stage, mapdata::regions::Stage::Whole) && self.shut.is_none();
         let route = finish(grid, found, allowed, weight, self.shut.as_deref());
         if exhaustive {
-            let tests = std::mem::replace(&mut self.tested, FloorTests::new(0));
-            self.exhausted = Some(Exhausted { tests, floors: self.search.expanded() });
+            let answers: Box<[(NodeId, bool)]> = self.tested.answers().collect();
+            self.exhausted = Some(Exhausted { answers, floors: self.search.expanded() });
         }
         Some(route)
     }
@@ -1776,6 +1856,90 @@ fn note_marked_walks(grid: &WalkGrid, path: &mapdata::Path) {
     }
 }
 
+/// Thread-local pooled bitset of nodes belonging to the current path in [`pull_straight_with`],
+/// replacing sorted `Vec<NodeId>` + `binary_search` with O(1) bit lookups and zero per-call allocation.
+struct OnPath<'a> {
+    words: Vec<u64>,
+    nodes: &'a [NodeId],
+}
+
+thread_local! {
+    static ON_PATH_POOL: std::cell::Cell<Option<Vec<u64>>> = const { std::cell::Cell::new(None) };
+}
+
+impl<'a> OnPath<'a> {
+    fn new(grid_len: usize, nodes: &'a [NodeId]) -> Self {
+        let need = grid_len.div_ceil(64);
+        let mut words = ON_PATH_POOL.try_with(|p| p.take()).ok().flatten().unwrap_or_default();
+        if words.len() < need {
+            words.resize(need, 0);
+        }
+        for &n in nodes {
+            let idx = n as usize >> 6;
+            if let Some(w) = words.get_mut(idx) {
+                *w |= 1u64 << (n & 63);
+            }
+        }
+        Self { words, nodes }
+    }
+
+    #[inline]
+    fn contains(&self, n: NodeId) -> bool {
+        self.words
+            .get(n as usize >> 6)
+            .is_some_and(|&w| (w >> (n & 63)) & 1 != 0)
+    }
+}
+
+impl Drop for OnPath<'_> {
+    fn drop(&mut self) {
+        for &n in self.nodes {
+            if let Some(w) = self.words.get_mut(n as usize >> 6) {
+                *w = 0;
+            }
+        }
+        let words = std::mem::take(&mut self.words);
+        let _ = ON_PATH_POOL.try_with(|p| {
+            let prev = p.take();
+            p.set(Some(match prev {
+                Some(existing) if existing.capacity() >= words.capacity() => existing,
+                _ => words,
+            }));
+        });
+    }
+}
+
+/// RAII guard that pauses `pull_walk_verdict` budget spending once [`pull_straight_with`] moves past
+/// [`VERIFY_LEGS_AHEAD`] legs, so already-cached verdicts apply immediately while uncached legs return
+/// [`PullWalk::Unknown`] for lazy verification by [`Route::verify_ahead`].
+struct DeferredPullBudget(std::cell::Cell<Option<u32>>);
+
+impl DeferredPullBudget {
+    fn new() -> Self {
+        Self(std::cell::Cell::new(None))
+    }
+
+    fn pause(&self) {
+        if self.0.get().is_none() {
+            let left = mapdata::grid::controlled::pull_walk_budget_left();
+            if left > 0 {
+                mapdata::grid::controlled::set_pull_walk_budget(0);
+            }
+            self.0.set(Some(left));
+        }
+    }
+}
+
+impl Drop for DeferredPullBudget {
+    fn drop(&mut self) {
+        if let Some(left) = self.0.get()
+            && left > 0
+        {
+            mapdata::grid::controlled::set_pull_walk_budget(left);
+        }
+    }
+}
+
 /// `shut`: the walk steps a pulled leg may not cross ([`mapdata::regions::ShutWalks`]; the search kept off them, and so does each straight leg).
 fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId) -> bool, shut: Option<&mapdata::regions::ShutWalks>) -> Route {
     note_marked_walks(grid, &path);
@@ -1784,10 +1948,25 @@ fn pull(grid: &WalkGrid, path: mapdata::Path, allowed: impl Fn(NodeId) -> bool, 
     #[cfg(test)]
     let checks = std::cell::Cell::new(0u64);
     let shut_step = |a: NodeId, b: NodeId| shut.is_some_and(|shut| shut.shut_walk_is(a, b));
-    let route = pull_straight(grid, path, &allowed, &|a, b| grid.walk_crouched(a, b), &|a, b| grid.pull_walk_verdict(a, b), &shut_step, &|| {
-        #[cfg(test)]
-        checks.set(checks.get() + 1);
-    });
+    let deferred = DeferredPullBudget::new();
+    let route = pull_straight_with(
+        grid,
+        path,
+        &allowed,
+        &|a, b| grid.walk_crouched(a, b),
+        &|leg_idx, a, b| {
+            if leg_idx > VERIFY_LEGS_AHEAD {
+                deferred.pause();
+            }
+            grid.pull_walk_verdict(a, b)
+        },
+        &shut_step,
+        &|| {
+            #[cfg(test)]
+            checks.set(checks.get() + 1);
+        },
+    );
+    drop(deferred);
     #[cfg(test)]
     SEARCHES.with(|s| {
         let mut c = s.get();
@@ -1815,6 +1994,19 @@ fn pull_straight(
     shut_step: &dyn Fn(NodeId, NodeId) -> bool,
     checked: &dyn Fn(),
 ) -> Route {
+    pull_straight_with(grid, path, allowed, walk_crouched, &|_, a, b| verdict(a, b), shut_step, checked)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pull_straight_with(
+    grid: &WalkGrid,
+    path: mapdata::Path,
+    allowed: impl Fn(NodeId) -> bool,
+    walk_crouched: &dyn Fn(NodeId, NodeId) -> bool,
+    verdict: &dyn Fn(usize, NodeId, NodeId) -> PullWalk,
+    shut_step: &dyn Fn(NodeId, NodeId) -> bool,
+    checked: &dyn Fn(),
+) -> Route {
     // [S6] The kind of the link into each node: the one the search took and priced (`Path::kinds`). One pair of floors may
     // have both a plain Jump and a flown GapJump (#1953); the first link a -> b was taken before, the Jump even where the
     // search priced the flown one.
@@ -1833,11 +2025,41 @@ fn pull_straight(
             );
         }
     }
+    // O(N) prefix sums over the path's floors and steps: O(1) `low`, `risky`, and fast-path guards for `room` / `crouch_link`.
+    let n_nodes = nodes.len();
+    let mut low_node_prefix = Vec::with_capacity(n_nodes + 1);
+    low_node_prefix.push(0u32);
+    let mut tight_wall_prefix = Vec::with_capacity(n_nodes + 1);
+    tight_wall_prefix.push(0u32);
+    let mut crouch_link_prefix = Vec::with_capacity(n_nodes);
+    let mut step_y_prefix = Vec::with_capacity(n_nodes);
+    let pull_walk = grid.pull_walk();
+    let mut prev_y = 0.0f32;
+    for (k, &n) in nodes.iter().enumerate() {
+        let low_n = u32::from(!grid.can_stand(n));
+        low_node_prefix.push(low_node_prefix[k] + low_n);
+        let tight = if pull_walk {
+            u32::from(grid.wall_clearance(n).is_none_or(|c| c < crate::v026g::bots::tuning::PULL_HOLD_M))
+        } else {
+            0
+        };
+        tight_wall_prefix.push(tight_wall_prefix[k] + tight);
+        let y = grid.position(n).y;
+        if k == 0 {
+            crouch_link_prefix.push(0u32);
+            step_y_prefix.push(0u32);
+        } else {
+            crouch_link_prefix.push(crouch_link_prefix[k - 1] + u32::from(walk_crouched(nodes[k - 1], n)));
+            let big_y = if pull_walk { u32::from((y - prev_y).abs() > PULL_WALK_LEVEL_M) } else { 0 };
+            step_y_prefix.push(step_y_prefix[k - 1] + big_y);
+        }
+        prev_y = y;
+    }
     // A leg is walked crouched where a floor of its path has no standing room, or a Walk link of its path only a crouching body
     // walks (`WalkGrid::walk_crouched`, [`mapdata::grid::WalkGait::Crouch`]: both floors may have standing room, the client's tick
     // refuses the standing body under a low ceiling between them; nav-team's stalls s5 and s40, #1770).
     let low = |from: usize, to: usize| {
-        nodes[from..=to].iter().any(|&n| !grid.can_stand(n)) || nodes[from..=to].windows(2).any(|w| walk_crouched(w[0], w[1]))
+        low_node_prefix[to + 1] > low_node_prefix[from] || crouch_link_prefix[to] > crouch_link_prefix[from]
     };
     // A line pulled straight crosses no lip, and no floor near a fall or
     // a lip ([`WalkGrid::near_fall`], [`WalkGrid::near_lip`]), that the
@@ -1846,17 +2068,12 @@ fn pull_straight(
     // Half the unplanned falls on a route's leg were off such a cut (the
     // fall-class bench, 2026-10-25). A leg to a drop's take-off goes in
     // across the band, as the drop asks.
-    let edge = |n: NodeId| grid.is_lip(n) || grid.near_fall(n) || grid.near_lip(n);
-    let mut edges: Vec<NodeId> = nodes.iter().copied().filter(|&n| edge(n)).collect();
-    edges.sort_unstable();
     // [A333] Likewise a floor nearer a wall than the client's body holds ([`WalkGrid::pull_tight`], the grid's pull hold:
     // `grid.wall_clear_pull`): a leg crosses it only as a floor of the path, so a leg pulled past a wall's corner or along a
     // wall keeps to the cells the search took (the client-tick stand-in stopped at such legs, A333).
-    let mut tights: Vec<NodeId> = nodes.iter().copied().filter(|&n| grid.pull_tight(n)).collect();
-    tights.sort_unstable();
-    let kept_back = |n: NodeId| {
-        allowed(n) && (!edge(n) || edges.binary_search(&n).is_ok()) && (!grid.pull_tight(n) || tights.binary_search(&n).is_ok())
-    };
+    let edge = |n: NodeId| grid.is_lip(n) || grid.near_fall(n) || grid.near_lip(n);
+    let on_path = OnPath::new(grid.len(), &nodes);
+    let kept_back = |n: NodeId| allowed(n) && (on_path.contains(n) || (!edge(n) && !grid.pull_tight(n)));
     // The edge floors a drop's take-off is walked to over (the take-off,
     // and the edge floors before it to it).
     let mut to_drop = vec![false; nodes.len()];
@@ -1988,55 +2205,57 @@ fn pull_straight(
         // the search went round was marked standing, and the motor walked it standing into the ceiling (nav-team's stall s5,
         // Cologne: 725 of 164,001 legs not marked low crossed such a floor, the census
         // `pulled_legs_under_low_ceilings_on_a_real_map`).
-        let room = |n: NodeId, upto: usize| grid.can_stand(n) || nodes[i..=upto].contains(&n);
+        let room = |n: NodeId, upto: usize| {
+            grid.can_stand(n) || (low_node_prefix[upto + 1] > low_node_prefix[i] && nodes[i..=upto].contains(&n))
+        };
         // Likewise a Walk link only a crouching body walks: the line crosses one only where the path's own links of the leg do.
         // `walks_straight` asks for the floors in the line's order, so the floor before is the link's start.
         let crouch_link = |a: NodeId, b: NodeId, upto: usize| {
-            walk_crouched(a, b) && !nodes[i..=upto].windows(2).any(|w| w[0] == a && w[1] == b)
+            walk_crouched(a, b)
+                && (crouch_link_prefix[upto] == crouch_link_prefix[i] || !nodes[i..=upto].windows(2).any(|w| w[0] == a && w[1] == b))
         };
-        while j + 1 < nodes.len() && into[j + 1] == LinkKind::Walk && {
-            checked();
-            let (before, crouch_end) = (std::cell::Cell::new(nodes[i]), std::cell::Cell::new(false));
-            let line = |n: NodeId| {
-                let a = before.replace(n);
-                let crouch = crouch_link(a, n, j + 1);
-                // The walk takes the end floor whatever `allowed` says: a crouch link into it is refused here (`line` is asked first, so
-                // it sees every floor in order).
-                crouch_end.set(crouch_end.get() || (crouch && n == nodes[j + 1]));
-                room(n, j + 1) && !crouch && !shut_step(a, n)
-            };
-            let walks = if to_drop[j + 1] {
-                straight_where(grid, nodes[i], nodes[j + 1], |n| line(n) && allowed(n))
-            } else {
-                straight_where(grid, nodes[i], nodes[j + 1], |n| line(n) && kept_back(n))
-            };
-            walks && !crouch_end.get()
-        } {
+        // [A334] O(1) prefix-sum check: whether `nodes[i..=j]` includes a step over `PULL_WALK_LEVEL_M` or a tight-wall floor.
+        let risky = |i: usize, j: usize| step_y_prefix[j] > step_y_prefix[i] || tight_wall_prefix[j + 1] > tight_wall_prefix[i];
+        // A risky leg longer than [`PULL_WALK_LEG_M`] is first shortened to it (no walk): one walk test is then a bounded
+        // number of client ticks, and a failed leg a bounded number of tests (the CPU spikes of long legs).
+        let long = |i: usize, j: usize| grid.position(nodes[i]).distance_xz(grid.position(nodes[j])) > PULL_WALK_LEG_M;
+        while j + 1 < nodes.len()
+            && into[j + 1] == LinkKind::Walk
+            && !(pull_walk && risky(i, j + 1) && long(i, j + 1))
+            && {
+                checked();
+                let (before, crouch_end) = (std::cell::Cell::new(nodes[i]), std::cell::Cell::new(false));
+                let line = |n: NodeId| {
+                    let a = before.replace(n);
+                    let crouch = crouch_link(a, n, j + 1);
+                    // The walk takes the end floor whatever `allowed` says: a crouch link into it is refused here (`line` is asked first, so
+                    // it sees every floor in order).
+                    crouch_end.set(crouch_end.get() || (crouch && n == nodes[j + 1]));
+                    room(n, j + 1) && !crouch && !shut_step(a, n)
+                };
+                let walks = if to_drop[j + 1] {
+                    straight_where(grid, nodes[i], nodes[j + 1], |n| line(n) && allowed(n))
+                } else {
+                    straight_where(grid, nodes[i], nodes[j + 1], |n| line(n) && kept_back(n))
+                };
+                walks && !crouch_end.get()
+            }
+        {
             j += 1;
         }
         // [A334] A leg the client's walk tick does not walk is pulled back, a floor at a time, to one it walks or to the next
         // floor of the path (a grid link): `grid.pull_walk`, the grid's extra ([`WalkGrid::pull_walk_verdict`]). With the
         // client-tick stand-in 93 % of the routes stuck were on pulled legs over several cells (fx-zones' route-stuck table).
-        // Only a leg the client could be stopped on is walked: one whose path floors (the search's, which the leg replaces)
-        // include a floor nearer a wall than the client's body holds (the grid's clearance table) or a step over
-        // [`PULL_WALK_LEVEL_M`]; a level leg clear of walls has nothing to stop a body (CPU: one walk test a leg costs
-        // +41 % of the bots' time even cached).
-        let risky = |i: usize, j: usize| {
-            nodes[i..=j].windows(2).any(|w| (grid.position(w[1]).y - grid.position(w[0]).y).abs() > PULL_WALK_LEVEL_M)
-                || nodes[i..=j].iter().any(|&n| grid.wall_clearance(n).is_none_or(|c| c < crate::v026g::bots::tuning::PULL_HOLD_M))
-        };
-        // A risky leg longer than [`PULL_WALK_LEG_M`] is first shortened to it (no walk): one walk test is then a bounded
-        // number of client ticks, and a failed leg a bounded number of tests (the CPU spikes of long legs).
-        let long = |i: usize, j: usize| grid.position(nodes[i]).distance_xz(grid.position(nodes[j])) > PULL_WALK_LEG_M;
         // [pull unknown] A leg the budget left unwalked ([`PullWalk::Unknown`]) is kept straight and unverified
         // ([`UnverifiedLeg`]): it is tested before the body walks it ([`Route::verify_ahead`]), not pulled back a floor at a time.
+        let leg_idx = points.len();
         let mut unknown = false;
-        while j > i + 1 && grid.pull_walk() && risky(i, j) {
+        while j > i + 1 && pull_walk && risky(i, j) {
             if long(i, j) {
                 j -= 1;
                 continue;
             }
-            match verdict(nodes[i], nodes[j]) {
+            match verdict(leg_idx, nodes[i], nodes[j]) {
                 PullWalk::Walks => break,
                 PullWalk::Fails => j -= 1,
                 PullWalk::Unknown => {
@@ -4869,5 +5088,93 @@ mod tests {
             assert_eq!(actual.1.to_bits(), expected.1.to_bits());
             assert_eq!(route.segment(), 0, "readonly progress must not advance segment cursor");
         }
+    }
+
+    #[test]
+    fn floor_tests_pool_resets_touched_words_and_handles_reentrancy() {
+        // First search marks several nodes across different words, then drops (returning a zeroed buffer to pool).
+        {
+            let first = FloorTests::new(200);
+            let allowed = first.kept(&|n| n % 2 == 0);
+            assert!(allowed(0) && !allowed(1) && allowed(64) && !allowed(129));
+            let answers: Vec<(NodeId, bool)> = first.answers().collect();
+            assert_eq!(answers, vec![(0, true), (1, false), (64, true), (129, false)]);
+        }
+        // Second search reuses pooled buffer: previously-marked nodes must be cleanly reset and re-asked.
+        let outer = FloorTests::new(200);
+        let outer_calls = std::cell::Cell::new(0u32);
+        let outer_fn = |n| {
+            outer_calls.set(outer_calls.get() + 1);
+            n % 2 == 1
+        };
+        let outer_allowed = outer.kept(&outer_fn);
+        assert!(!outer_allowed(0) && outer_allowed(1) && !outer_allowed(64));
+        assert_eq!(outer_calls.get(), 3, "pooled FloorTests must not leak stale bits from previous search");
+        // Reentrant / nested allocation while `outer` is alive must not panic and must stay isolated.
+        {
+            let inner = FloorTests::new(300);
+            let inner_fn = |n| n == 250;
+            let inner_allowed = inner.kept(&inner_fn);
+            assert!(inner_allowed(250) && !inner_allowed(1));
+            assert_eq!(inner.answers().collect::<Vec<_>>(), vec![(1, false), (250, true)]);
+        }
+        // Outer's kept answers stay intact after inner dropped.
+        assert!(outer_allowed(1));
+        assert_eq!(outer_calls.get(), 3);
+    }
+
+    #[test]
+    fn pull_straight_prefix_sums_and_on_path_bitset_match_long_and_deferred_legs() {
+        use mapdata::grid::controlled::{pull_walk_budget_left, set_pull_walk_budget};
+        // 30 m gentle sloped ramp along +z (y rises 0.15 m per metre => 0.075 m per 0.5 m cell > PULL_WALK_LEVEL_M),
+        // so every step along the path is `risky = true` and exercises the PULL_WALK_LEG_M break and deferred verification.
+        let p00 = Vec3::new(0.0, 0.0, 0.0);
+        let p10 = Vec3::new(6.0, 0.0, 0.0);
+        let p01 = Vec3::new(0.0, 4.8, 32.0);
+        let p11 = Vec3::new(6.0, 4.8, 32.0);
+        let tris = vec![
+            mapdata::Triangle { v: [p00, p10, p11], walker: mapdata::WalkerBehaviour::Walk },
+            mapdata::Triangle { v: [p00, p11, p01], walker: mapdata::WalkerBehaviour::Walk },
+        ];
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 6.0, 32.0], 0.5, mapdata::Body::client())
+            .with_client_walker(&tris)
+            .with_pull_walk();
+        let a = grid.locate(Vec3::new(3.0, 0.15, 1.0), 1.0).unwrap();
+        let b = grid.locate(Vec3::new(3.0, 4.5, 30.0), 1.0).unwrap();
+        let path = grid.path(a, b).unwrap();
+        // With budget available, `pull` verifies only the first `VERIFY_LEGS_AHEAD` (2) legs eagerly,
+        // breaks each risky leg at `PULL_WALK_LEG_M` (11.4 m), and defers leg 3+ uncached verdicts to
+        // `unverified` without draining the rest of the poll's budget.
+        set_pull_walk_budget(500);
+        let route = pull(&grid, path.clone(), |_| true, None);
+        let left_after = pull_walk_budget_left();
+        assert!(route.points().len() >= 4, "30 m risky path breaks into >= 3 legs (<= 11.4 m each): {:?}", route.points().len());
+        for w in route.points().windows(2) {
+            assert!(
+                w[0].at.distance_xz(w[1].at) <= PULL_WALK_LEG_M + 0.05,
+                "risky leg exceeded PULL_WALK_LEG_M: {:.2} m",
+                w[0].at.distance_xz(w[1].at)
+            );
+        }
+        assert!(left_after > 0, "remaining pull_walk budget must be restored after deferred legs");
+        assert!(
+            route.unverified.iter().all(|leg| leg.to > VERIFY_LEGS_AHEAD),
+            "first VERIFY_LEGS_AHEAD legs must be verified eagerly when budget allows: {:?}",
+            route.unverified
+        );
+        // Calling `pull` again after verifying leg 3 via `verify_ahead` must apply the now-cached verdict immediately.
+        let mut r2 = route;
+        let mut verified_deferred = 0usize;
+        for seg in 0..r2.points().len() {
+            r2.segment = seg;
+            if !r2.unverified.is_empty() {
+                let before = r2.unverified.len();
+                assert_eq!(r2.verify_ahead(&mut |u, v| grid.pull_walk_verdict(u, v)), LegCheck::Clear);
+                verified_deferred += before - r2.unverified.len();
+            }
+        }
+        assert!(verified_deferred > 0, "deferred legs must verify cleanly via verify_ahead");
+        let cached_route = pull(&grid, path, |_| true, None);
+        assert!(cached_route.unverified.is_empty(), "already-cached verdicts on legs 3+ must apply immediately");
     }
 }

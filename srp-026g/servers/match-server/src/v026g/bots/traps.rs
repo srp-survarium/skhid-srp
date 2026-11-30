@@ -2777,6 +2777,35 @@ fn guard_discs(bot: &Bot, match_m: f32, age_ms: u32, skip: &[Vec3]) -> Vec<Guard
     team.chain(noticed).filter(|d| !skip.contains(&d.at)).collect()
 }
 
+/// Conservative horizontal distance upper bound (m) that [`super::body::stop_path`] (or [`forecast`])
+/// can travel from `feet` over `kin.blend_ticks + GUARD_HOLD_TICKS + 2` ticks, accounting for the
+/// client's one-tick input lag (`prev_keys` on `k = 0`) and capsule placement/step-out slack.
+pub(super) fn guard_max_stop_m(kin: &super::kin::Kinematics, velocity: [f32; 2], prev_keys: u32, keys: u32) -> f32 {
+    use mapdata::controller::speed::{Gait, Heading, Stance};
+    const MOVE: u32 = super::key::FORWARD | super::key::BACK | super::key::LEFT | super::key::RIGHT | super::key::SPRINT;
+    const SLACK_M: f32 = 0.5;
+    let speed = velocity[0].hypot(velocity[1]);
+    let steps = kin.blend_ticks + GUARD_HOLD_TICKS + 2;
+    let any_move = (keys | prev_keys) & MOVE != 0;
+    let top = if !any_move {
+        speed
+    } else {
+        let any_sprint = super::kin::Kinematics::sprint_state(keys) || super::kin::Kinematics::sprint_state(prev_keys);
+        let gait = if any_sprint {
+            Gait::Sprint
+        } else {
+            Gait::Move { stance: Stance::Stand, heading: Heading::Forward, aiming: false }
+        };
+        let [la, ll] = kin.target_local(keys, 1.0);
+        let [pa, pl] = kin.target_local(prev_keys, 1.0);
+        speed
+            .max(mapdata::controller::speed::cap(gait, 1.0))
+            .max(la.hypot(ll))
+            .max(pa.hypot(pl))
+    };
+    top * super::kin::TICK_S * steps as f32 + SLACK_M
+}
+
 /// [#2081] The own-trap guard at the motor's last stage (after the lip guard, `drive.rs`): the tick's keys `keys` (the view turns
 /// `turn`) played forward by `path_of` (the body's stop forecast, `body::stop_path`; [`forecast`] on the ground plane in tests); keys whose path touches a trap of `discs` ([`path_touches`]) give way to the same without
 /// sprint, without the side keys, without either, to no move key, or to the brake against the velocity, the first that does not
@@ -2789,7 +2818,7 @@ fn guard_discs(bot: &Bot, match_m: f32, age_ms: u32, skip: &[Vec3]) -> Vec<Guard
 #[allow(clippy::too_many_arguments)]
 pub fn own_trap_guard(
     path_of: impl Fn(u32) -> Vec<Vec3>,
-    allowed: impl Fn(u32) -> bool,
+    allowed: impl FnMut(u32) -> bool,
     feet: Vec3,
     velocity: [f32; 2],
     yaw: f32,
@@ -2798,9 +2827,26 @@ pub fn own_trap_guard(
     discs: &[GuardDisc],
     jumping: bool,
 ) -> OwnTrapGuard {
+    let max_stop_m = guard_max_stop_m(&super::kin::Kinematics::default(), velocity, keys, keys);
+    own_trap_guard_within(path_of, allowed, feet, velocity, yaw, turn, keys, discs, jumping, max_stop_m)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn own_trap_guard_within(
+    path_of: impl Fn(u32) -> Vec<Vec3>,
+    mut allowed: impl FnMut(u32) -> bool,
+    feet: Vec3,
+    velocity: [f32; 2],
+    yaw: f32,
+    turn: f32,
+    keys: u32,
+    discs: &[GuardDisc],
+    jumping: bool,
+    max_stop_m: f32,
+) -> OwnTrapGuard {
     use super::key;
     const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
-    if jumping || discs.iter().all(|d| d.at.distance_xz(feet) > 8.0) {
+    if jumping || discs.iter().all(|d| d.at.distance_xz(feet) > max_stop_m + d.contact) {
         return OwnTrapGuard::Clear;
     }
     let touches = |k: u32| path_touches(&path_of(k), discs, feet);
@@ -2824,6 +2870,7 @@ pub fn own_trap_guard(
 
 /// [#2081] [`own_trap_guard`] on the tick's decision: the team's known traps (its field, with those only it knows) and the traps of
 /// others it noticed (`trap_react`, a human mate's among them); a note and a count when it changes the keys.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn guard_own_traps(
     bot: &mut Bot,
@@ -2832,7 +2879,23 @@ pub(super) fn guard_own_traps(
     me: &PlaceView,
     tuning: &super::tuning::Tuning,
     grid: &WalkGrid,
-    allowed: impl Fn(u32) -> bool,
+    mut allowed: impl FnMut(u32) -> bool,
+    now: u32,
+) -> Option<u32> {
+    let here = grid.locate(me.feet, 1.5);
+    guard_own_traps_at(bot, keys, turn, me, here, tuning, grid, |_, k| allowed(k), now)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn guard_own_traps_at(
+    bot: &mut Bot,
+    keys: u32,
+    turn: f32,
+    me: &PlaceView,
+    here: Option<NodeId>,
+    tuning: &super::tuning::Tuning,
+    grid: &WalkGrid,
+    mut allowed: impl FnMut(&mut Bot, u32) -> bool,
     now: u32,
 ) -> Option<u32> {
     #[cfg(test)]
@@ -2852,11 +2915,16 @@ pub(super) fn guard_own_traps(
     // for its gate walk on the ground and are guarded (the bench's batt s2: a line-up walked a placer onto its trap).
     let airborne = bot.jump_watch.as_ref().is_some_and(|watch| now < watch.at + super::body::JUMP_AIR_MS);
     let jumping = keys & super::key::JUMP != 0 || airborne;
+    let max_stop_m = guard_max_stop_m(kin, me.velocity, me.keys, keys);
+    if jumping || discs.iter().all(|d| d.at.distance_xz(me.feet) > max_stop_m + d.contact) {
+        bot.features.traps.guard_stall = None;
+        return None;
+    }
     // The body's own stop forecast, as the lip guard's (its kept controller, at speed level 1: the fastest a kit moves).
-    let at = super::body::Estimate { kept: bot.reckoned_kept, ..super::body::Estimate::of_view(me, grid.locate(me.feet, 1.5)) };
+    let at = super::body::Estimate { kept: bot.reckoned_kept, ..super::body::Estimate::of_view(me, here) };
     let stop = super::body::Stop { kin, level: 1.0, grid, planned: &[], hold: GUARD_HOLD_TICKS, margin: super::body::RECKONING_M };
     let path_of = |k: u32| super::body::stop_path(&at, k, turn, &stop);
-    let guard = own_trap_guard(path_of, allowed, me.feet, me.velocity, me.yaw, turn, keys, &discs, jumping);
+    let guard = own_trap_guard_within(path_of, |k| allowed(bot, k), me.feet, me.velocity, me.yaw, turn, keys, &discs, jumping, max_stop_m);
     // A route the guard holds at rest (no move key, the body slower than the lip guard's glide) past the longest think gap is one
     // the body cannot walk: it ends, and the noticed traps it ran into are shut for the bot's searches (the team's are already).
     const MOVE: u32 = super::key::FORWARD | super::key::BACK | super::key::LEFT | super::key::RIGHT | super::key::SPRINT;
@@ -6794,6 +6862,50 @@ mod tests {
         assert!(hidden_by_crouching(&low_wall(1.3), held, point));
         assert!(!hidden_by_crouching(&low_wall(1.0), held, point));
         assert!(!hidden_by_crouching(&low_wall(3.0), held, point));
+    }
+
+    #[test]
+    fn guard_max_stop_m_bounds_actual_forecast_travel_and_rejects_far_traps() {
+        use crate::v026g::drive::key;
+        let kin = crate::v026g::bots::kin::Kinematics::default();
+        let feet = Vec3::ZERO;
+        let cases = [
+            ([0.0, 0.0], 0u32, 0u32),
+            ([0.0, 0.0], 0u32, key::FORWARD),
+            ([3.5, 0.0], key::FORWARD, key::FORWARD),
+            ([5.0, 0.0], key::FORWARD | key::SPRINT, key::FORWARD | key::SPRINT),
+            ([5.0, 0.0], key::FORWARD | key::SPRINT, 0u32),
+            ([3.5, 2.5], key::FORWARD | key::LEFT, key::BACK | key::RIGHT),
+        ];
+        for (vel, prev_keys, keys) in cases {
+            let bound = guard_max_stop_m(&kin, vel, prev_keys, keys);
+            let pts = forecast(&kin, feet, vel, 0.0, 0.0, keys, GUARD_HOLD_TICKS);
+            let max_travel = pts.iter().map(|p| p.distance_xz(feet)).fold(0.0f32, f32::max);
+            assert!(
+                bound > max_travel,
+                "bound {bound:.2} m must exceed forecast travel {max_travel:.2} m for vel={vel:?} keys={keys:#x}"
+            );
+            assert!(bound < 6.0, "physics bound {bound:.2} m should be well below old 8 m reject radius");
+        }
+        // Trap outside `max_stop_m + d.contact` must short-circuit without calling `path_of`.
+        let calls = std::cell::Cell::new(0u32);
+        let far_disc = GuardDisc { at: Vec3::new(4.5, 0.0, 0.0), contact: OWN_TRAP_CONTACT_M };
+        let res = own_trap_guard(
+            |k| {
+                calls.set(calls.get() + 1);
+                forecast(&kin, feet, [0.0, 0.0], 0.0, 0.0, k, GUARD_HOLD_TICKS)
+            },
+            |_| true,
+            feet,
+            [0.0, 0.0],
+            0.0,
+            0.0,
+            0,
+            &[far_disc],
+            false,
+        );
+        assert_eq!(res, OwnTrapGuard::Clear);
+        assert_eq!(calls.get(), 0, "standing bot with trap at 4.5 m must not invoke path_of");
     }
 }
 

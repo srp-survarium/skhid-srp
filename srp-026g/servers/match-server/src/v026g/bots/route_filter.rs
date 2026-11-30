@@ -30,6 +30,37 @@ use super::threat::{self, Covered};
 type FloorRule = Arc<dyn Fn(NodeId) -> bool + Send + Sync>;
 type RegionRule = Arc<dyn Fn(u32) -> bool + Send + Sync>;
 
+/// Regions a corridor search is kept to (`RouteFilter::keeping_to`), stored directly on
+/// [`RouteFilter`] so A* node expansion avoids nested `Arc<dyn Fn>` closure vtables.
+#[derive(Clone)]
+struct Room {
+    mask: Arc<Vec<bool>>,
+    region_of: threat::RegionOf,
+}
+
+impl Room {
+    #[inline]
+    fn region_open(&self, region: u32) -> bool {
+        self.mask.get(region as usize).copied().unwrap_or(false)
+    }
+
+    #[inline]
+    fn floor_open(&self, node: NodeId) -> bool {
+        self.region_open((self.region_of)(node))
+    }
+
+    fn intersect(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        match (a, b) {
+            (Some(a), Some(b)) => {
+                let len = a.mask.len().min(b.mask.len());
+                let mask: Vec<bool> = (0..len).map(|i| a.mask[i] && b.mask[i]).collect();
+                Some(Self { mask: Arc::new(mask), region_of: a.region_of })
+            }
+            (a, b) => a.or(b),
+        }
+    }
+}
+
 /// What a search keeps out ([module](self)).
 #[derive(Clone, Default)]
 pub struct RouteFilter {
@@ -41,6 +72,8 @@ pub struct RouteFilter {
     /// Spots the body got stuck at: floors near them are kept out (soft, as
     /// `soft` says).
     spots: Vec<Vec3>,
+    /// Regions a corridor search is kept to (hard, [`Self::keeping_to`]).
+    room: Option<Room>,
     /// A rule over floors, true for open (hard).
     floors: Option<FloorRule>,
     /// A rule over floors, true for open (soft, as `soft` says): the floors
@@ -121,6 +154,7 @@ impl std::fmt::Debug for RouteFilter {
             .field("landings", &self.landings.len())
             .field("walks", &self.walks.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("spots", &self.spots.len())
+            .field("room", &self.room.is_some())
             .field("floors", &self.floors.is_some())
             .field("soft_floors", &self.soft_floors.is_some())
             .field("regions", &self.regions.is_some())
@@ -248,12 +282,7 @@ impl RouteFilter {
     /// spots' lanes (`threat::costed_corridor`, K1 A2). Floors and regions
     /// agree, so no stage of the search walks out of the room.
     pub fn keeping_to(mut self, room: Arc<Vec<bool>>, region_of: threat::RegionOf) -> Self {
-        let inside: RegionRule = Arc::new(move |region: u32| room.get(region as usize).copied().unwrap_or(false));
-        let (rule, of) = (inside.clone(), region_of);
-        let before = self.floors.take();
-        self.floors = Some(Arc::new(move |node| rule(of(node)) && before.as_ref().is_none_or(|f| f(node))));
-        let before = self.regions.take();
-        self.regions = Some(Arc::new(move |region| inside(region) && before.as_ref().is_none_or(|f| f(region))));
+        self.room = Room::intersect(self.room.take(), Some(Room { mask: room, region_of }));
         self
     }
 
@@ -348,15 +377,18 @@ impl RouteFilter {
     /// Whether floor `node` is open to a search that drops the soft part
     /// (a crossing's, [`super::crossing`]).
     pub fn hard_open(&self, grid: &WalkGrid, node: NodeId) -> bool {
-        (self.landings.is_empty() || {
-            let at = grid.position(node);
-            !self.landings.iter().any(|shut| shut.covers(at))
-        }) && self.floors.as_ref().is_none_or(|f| f(node))
+        self.room.as_ref().is_none_or(|room| room.floor_open(node))
+            && (self.landings.is_empty() || {
+                let at = grid.position(node);
+                !self.landings.iter().any(|shut| shut.covers(at))
+            })
+            && self.floors.as_ref().is_none_or(|f| f(node))
     }
 
     /// Whether region `region` is open to the region stage of a search.
     pub fn region_open(&self, region: u32) -> bool {
-        self.regions.as_ref().is_none_or(|f| f(region))
+        self.room.as_ref().is_none_or(|room| room.region_open(region))
+            && self.regions.as_ref().is_none_or(|f| f(region))
             && self.threat.as_ref().is_none_or(|t| t.region_open(region))
     }
 
@@ -376,6 +408,7 @@ impl RouteFilter {
             (a, b) => a.or(b),
         };
         self.spots.extend(other.spots.iter().copied());
+        self.room = Room::intersect(self.room.take(), other.room.clone());
         self.reach = self.reach.and(other.reach);
         if self.threat.is_none() {
             self.threat = other.threat.clone();
@@ -664,5 +697,49 @@ mod tests {
         assert!(!none.has_soft());
         // Joined with another filter, the threat stays.
         assert!(!RouteFilter::open().and(&filter).region_open(covered_region));
+    }
+
+    #[test]
+    fn keeping_to_concrete_room_matches_regions_floors_and_intersection() {
+        let (world, regions) = field();
+        let grid = &world.grid;
+        let n = regions.len();
+        assert!(n >= 2, "field grid should have at least 2 regions");
+        let r0 = 0u32;
+        let r1 = 1u32;
+        let mut mask_a = vec![false; n];
+        mask_a[r0 as usize] = true;
+        mask_a[r1 as usize] = true;
+        let mut mask_b = vec![false; n];
+        mask_b[r1 as usize] = true;
+        let of_a: threat::RegionOf = {
+            let regions = regions.clone();
+            Arc::new(move |node| regions.of(node))
+        };
+        let of_b: threat::RegionOf = {
+            let regions = regions.clone();
+            Arc::new(move |node| regions.of(node))
+        };
+        let fa = RouteFilter::open().keeping_to(Arc::new(mask_a), of_a.clone());
+        assert!(fa.region_open(r0) && fa.region_open(r1));
+        assert!(!fa.region_open(n as u32), "out-of-range region is shut");
+        for node in nodes(grid) {
+            let r = regions.of(node);
+            let want = r == r0 || r == r1;
+            assert_eq!(fa.hard_open(grid, node), want);
+            assert_eq!(fa.floor_open(grid, node), want);
+        }
+        // Hard rule: survives without_soft() and landings_opened().
+        let hard = fa.without_soft().landings_opened(&[]);
+        assert!(hard.region_open(r0) && hard.region_open(r1));
+        // Intersecting via a second keeping_to or `and` keeps only r1.
+        let both_chained = fa.clone().keeping_to(Arc::new(mask_b.clone()), of_a);
+        let both_anded = fa.and(&RouteFilter::open().keeping_to(Arc::new(mask_b), of_b));
+        for filter in [&both_chained, &both_anded] {
+            assert!(!filter.region_open(r0) && filter.region_open(r1));
+            for node in nodes(grid) {
+                assert_eq!(filter.hard_open(grid, node), regions.of(node) == r1);
+            }
+        }
     }
 }
