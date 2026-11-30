@@ -911,6 +911,9 @@ chooses each.
   on (the same answer unless the shared movement changed at exactly the load's tick; before, a
   loading game compared with 0 and selected the animations of a player getting shared movement
   where the others did not, a split of the world).
+  Only a step ending on the 50 ms grid records a sample. The getter still reads the live aura
+  between ticks. A frame predicted from a saved world can see a carrier enter or leave range
+  or activate a Spring, then be rolled back without touching that saved tick's sample.
 - Onyx: `artefact.shared_protection` (hit_by_type 0x32A020, after apply_hit_modifiers, before
   the part's protectors): each shared passive Onyx, then one shared active when none of the
   recipient's own Onyx is active, as its protect (0x312BF0) with that Onyx's numbers, for a
@@ -959,3 +962,32 @@ chooses each.
   6 m. Implemented and checked with Unicorn, not played, not released.
 - Courier (534, 2026-11-21): implemented and checked with Unicorn
   (`check_artefact_courier_026g.py`, the owner's two runs); not played, not released.
+
+
+### Shared Spring movement at 25400 ms
+
+On revision 76, all 15 reporting clients in match `0x22ae4ed7` agreed on the world at
+25.350 s (CRC `2a1f65ac`). At 25.400 s place 12 reported `a37e593b` and eleven peers
+reported `40854459`. Places 13 and 14 had different animation trees. Place 14 also had
+a different measured horizontal speed. Every recipient got the same Battle Stance and
+boot modifiers for place 14 (+8% and +5%).
+
+Replaying place 12's quick-use input gave places 13 and 14 a shared Spring increase of
+0.10 on movement list 4. The original movement history indexed every step by milliseconds
+divided by 50. A predicted observation between 25.350 and 25.400 s could thus replace
+the sample for 25.350, even after the game restored that tick. Seeing the same bonus
+at 25.400 then skipped the animation refresh.
+
+| Offline native client at 25.400 s | Place 14 speed bits | Live world reproduced |
+|---|---|---|
+| Recorded inputs, ordinary prediction | `4077d7ff` | Majority |
+| Same inputs, observe the shared activation on a discarded frame | `4075950d` | Place 12 |
+| Same observation with only grid ticks updating the history | `4077d7ff` | Majority |
+
+The replay roster includes a later joiner. Removing its six empty object bytes and
+adjusting the section length permits a byte comparison against the 15-player capture.
+Both animation blocks and the rest of each world can then be compared directly.
+Switching the aimed bonus off in the control run first changed measured speed at
+25.450 s. Loading the 25.350 s key frame or changing the frame cap from 60 to 21 also
+reproduced the majority at 25.400. The recording carries the relayed inputs and the
+worlds each side hashed. The original client’s discarded frames are unavailable.

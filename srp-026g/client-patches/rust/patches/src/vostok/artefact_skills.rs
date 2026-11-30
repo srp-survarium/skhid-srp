@@ -705,9 +705,16 @@ impl<'c> MovementTick<'c> {
             let at = raw::site::battery_carrier_tick::player(ctx)?;
             (at, *at.place(), *at.time())
         };
+        // A frame between two saved ticks can predict another shared Spring. The next
+        // frame restores the world, but cannot undo a write to the movement history.
+        let time = GameTime(time);
+        let tick = time.tick();
+        if tick.start() != time {
+            return None;
+        }
         let place = Place::new(u32::from(place))?;
         let shared = kit_modifiers(at).and_then(|modifiers| shared_springs(ctx.thread(), modifiers, MOVEMENT_LIST))?;
-        Some(Self { player: Player::new(ctx.thread(), at), place, tick: GameTime(time).tick(), shared })
+        Some(Self { player: Player::new(ctx.thread(), at), place, tick, shared })
     }
 
     pub fn place(&self) -> Place {

@@ -496,10 +496,14 @@ def check_resonance_movement(data):
     step(1000, False, base)            # out of reach: nothing shared, nothing to select
     step(1050, False, base)
     at(near)
+    # One client predicts the carrier in reach between saved ticks. Its getter
+    # sees the Spring immediately. The frame must leave tick 1050's sample intact.
+    step(1083, False, shared)
     step(1100, True, shared)           # A in reach: selected again, the new speed
     step(1150, False, shared)          # no change
     step(1200, False, shared)
     at(far)
+    step(1249, False, base)            # a predicted loss must not erase tick 1200's Spring
     step(1250, True, base)             # A left
     at(near)
     step(1300, True, shared)
