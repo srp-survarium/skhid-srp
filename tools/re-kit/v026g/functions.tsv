@@ -2584,3 +2584,4 @@ va	status	ref_021d	name
 0x00242640	verified		survarium::player_input_handler::events_find
 0x003b9af0	verified		vostok::input::platform::keyboard::process
 0x003b7bd0	verified		vostok::input::input_world::tick
+0x000c2ff0	reviewed	0x00094d9b	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay

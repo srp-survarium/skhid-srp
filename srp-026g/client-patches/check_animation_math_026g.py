@@ -47,7 +47,7 @@ import sys
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_XMM0, \
-    UC_X86_REG_XMM1, UC_X86_REG_XMM2, UC_X86_REG_XMM3, UC_X86_REG_XMM4, UC_X86_REG_XMM5
+    UC_X86_REG_XMM1, UC_X86_REG_XMM2, UC_X86_REG_XMM3, UC_X86_REG_XMM4, UC_X86_REG_XMM5, UC_X86_REG_MXCSR
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
@@ -172,10 +172,11 @@ def domain_case(run, knots, after, offset, t, current):
             run.read(CURRENT)), steps
 
 
-def evaluate_case(run, channels, t, currents):
+def evaluate_case(run, channels, t, currents, mxcsr=0x1F80):
     """evaluate_frame on `channels` (each (knots, offset)): the 9 values, the
     current domains after."""
     emu = run.emu
+    emu.reg_write(UC_X86_REG_MXCSR, mxcsr)
     table = DATA + 0x8000
     for i, (knots, offset) in enumerate(channels):
         write_channel(run, table + 8 * i, knots, [9e9], offset - 8 * i)
@@ -184,7 +185,10 @@ def evaluate_case(run, channels, t, currents):
     emu.mem_write(OUT, bytes(64))
     done, moved, kept = run.call(EVALUATE_FRAME, {UC_X86_REG_EAX: OUT, UC_X86_REG_ECX: table},
                                  [bits(t), CURRENT, len(channels)])
-    return (done, moved, kept, run.read(OUT, 4 * len(channels)), run.read(CURRENT, 4 * len(channels)))
+    results = (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX,
+               UC_X86_REG_XMM0, UC_X86_REG_XMM1, UC_X86_REG_XMM2)
+    return (done, moved, kept, tuple(emu.reg_read(reg) for reg in results), emu.reg_read(UC_X86_REG_MXCSR),
+            run.read(OUT, 4 * len(channels)), run.read(CURRENT, 4 * len(channels)))
 
 
 def angles(rng):
@@ -293,6 +297,20 @@ def main():
         currents = [rng.choice([0, rng.randrange(len(k)), rng.randrange(len(k) + 3)]) for k, _ in channels]
         return channels, t, currents
     check("evaluate_frame 0x3B3180, a bone's nine channels", 2000, frame, evaluate_case)
+
+    # Direct interval selection plus its exits back to the domain search.
+    # The float after the last knot makes the reversed pair's second try a hit.
+    tiny = 2.0 ** -149
+    knots = [[-1.0, 2.0], [2.0, 2.0], [-0.0, 0.0], [0.0, -0.0],
+             [-float("inf"), float("inf")], [-tiny, tiny], [tiny, -tiny], [2.0, 1.0], [float("nan"), 1.0]]
+    cases = [([(pair, 0x1000)], t, [current], mxcsr)
+             for pair in knots for t in (-3., -1., -tiny, -0., 0., tiny, 1.5, 2., 3., float("nan"))
+             if not (math.isnan(pair[0]) and t < pair[1])
+             for current in (0, 1, 0xFFFFFFFF)
+             for mxcsr in (0x1F80, 0x1FC0, 0x9F80, 0x9FC0)]  # DAZ and FTZ independently
+    cases_it = iter(cases)
+    check("evaluate_frame, ordered, equal, reversed and unordered two-knot channels",
+          len(cases), lambda: next(cases_it), evaluate_case)
 
     if failed:
         sys.exit(f"{failed} check(s) failed")

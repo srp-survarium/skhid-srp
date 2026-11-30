@@ -194,6 +194,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `src/vostok/trig.rs`, `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try, four knots a try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
 | `rust/patches/src/animation_math.rs`, `src/animation_math.toml`, `src/vostok/trig.rs`, `animation_math_026g.asm`, `check_animation_math_026g.py` | Patch 136: the animation's sines, cosines and atan2 (nine calls of the x87's fsin, fcos, fpatan whose results are stored as floats at once) computed with SSE2 doubles where the float is provably the x87's, the game's own function otherwise; time_channel::domain's knot search without a `div` per try. The same floats; the check runs the game's functions in both exes (needs Unicorn), the crate's ignored test every float against the CPU's x87 (`../docs/notes/client_patch.md` section 3.80) |
 | `rust/patches/src/locator_names.toml`, `locator_names_026g.asm`, `check_locator_names_026g.py` | Patch 226: fixed_string<32>::createf (0x20B410), the sixteen names hand_to_weapon_ik_solver::set_weapon_locators makes at each weapon activation of a world's restore, written directly for a "%s" and text of at most 31 bytes, the original (vsnprintf) for anything else: the same strings; its check runs createf on the game's names and 3000 made-up formats, and set_weapon_locators whole, in both exes (needs Unicorn) |
+| `rust/patches/src/mesh_ray_bounds.toml`, `mesh_ray_bounds_026g.asm`, `check_mesh_ray_bounds_026g.py` | Patch 262 expands a quantized triangle mesh node's bounds in SSE2 before Bullet's scalar ray slab test. |
 | `rust/patches/src/dbvt_ray.toml`, `dbvt_ray_026g.asm`, `check_dbvt_ray_026g.py` | Patch 225: btDbvt::rayTestInternal (0xB5CA0), the broadphase walk of every ray test and convex sweep, with its stack on the stack (no btAlignedAlloc, zeroing and free a call) and the boxes in registers: the same leaves to the callback in the same order; its check runs btDbvtBroadphase::rayTest whole in both exes on 3000 made-up trees and rays and 340 deep trees, the patch made to recurse (needs Unicorn) |
 | `rust/patches/src/v021d_render.rs`, `src/v021d_render.toml`, `src/vostok/render_stage.rs`, `src/vostok/effect_compile.rs`, `check_rain_v021d_026g.py` | Patch 130: the ported 0.21 maps render the 0.21 way: effect_wet_surface and effect_rain compile 0.21 twins of their techniques after their own (the wet pass with `wet_surface_v021d.ps`, the drops with `ported/v021d/engine/rain_drop`), and on the scene of a project whose config says `srp_renderer_v021d` the wet pass runs at any shading quality with its twin, the drops with theirs and 0.21d's half-float rain_drops_parameters1.zw; a material with `srp_grass_v021d` takes the 0.21 grass vertex shaders, one with `srp_water_v021d` the 0.21 wave normals; the sky stage's god-rays pass is skipped on that scene; fourteen lohooks; its check runs both compiles whole, the map's sites, the god-rays pass's entry, compile_begin and the water's compile in both exes, 0.21d's drop parameters in its own (needs Unicorn; `../docs/notes/client_patch.md` section 3.82) |
 | `rust/patches/src/material_shaders.rs`, `src/material_shaders.toml`, `src/vostok/names.rs`, `src/vostok/effect_compile.rs`, `check_material_shaders_026g.py` | Patch 221: a material draws with the shaders, textures and constants its own config names: `srp_pixel_shader = { from, to }` swaps the PS family at compile_begin's begin_pass (every material effect), `srp_constants` (float4s by name) are sent at compile_begin's end, `srp_textures` (`{ slot, texture_path }`) bound at an effect class's texture site (the forward water's t_normal_map, in a chain with patch 130's); names a config gives are kept in an arena pool; a material without the keys compiles as before. Ported 0.69d water draws with resource-porter's `forward_water_069d.ps` (pack `water-069d`). Three lohooks; its check runs compile_begin whole and the water's compile to its t_normal_map in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.116) |
@@ -6316,6 +6317,15 @@ live game, 2026-11-09).
   knots. computed_local_bone_transform passes a current of 0 for every channel of every bone of
   every animation, so the search walks each channel's knots from its first.
 
+- **Two-knot channels.** At 0x3B31A0, evaluate_frame can select interval zero directly if the
+  current is zero and the two knots are ordered. The clamp puts every time in this interval.
+  The game's own cubic still uses the original time, including for extrapolation. Other
+  channels take the existing search. In three captured replays 171 of 233 samples in the domain
+  search were processing two-knot channels (the saved ESI matched a captured clip's channel).
+  A native 32-bit run over all bones of 59 captured clips at 45 timestamps took a median 288
+  TSC ticks per bone before and 219 after on a Ryzen 9 5900X, nine passes each. This times
+  the nine-channel evaluator, including its input setup and output checksum.
+
 The framework learnt an `f32` argument and result for `call` hooks (returned in ST0, as C and the
 game's x87 functions return it) and engine rows called directly with an ST0 result.
 
@@ -7819,3 +7829,25 @@ once (`draw_no_tree:` in srp_patches.log); the draw goes on, the match plays on
 (`../docs/notes/client_patch.md` section 3.124). The draw alone: nothing a match computes changes.
 Checked by `check_draw_no_tree_026g.py` (needs Unicorn).
 
+
+## Quantized mesh ray bounds (patch 262, unreleased)
+
+A ray or convex cast through a triangle mesh first tests the node's quantized
+box. When that test passes, Bullet expands both corners into floats and runs
+its exact slab test. The simulation thread spent 384 of its sampled instruction
+pointers in this walker in the three-minute m4424 replay with the optimized
+broadphase. Of these, 154 fell in the corner expansion.
+
+The code hook at 0xC3510 expands XYZ together with SSE2. It preserves each
+axis's division, multiplication, addition and subtraction in stock order and
+resumes at the stock slab test (0xC3676). The unused vector lane duplicates Z.
+The original comparison, subtree skips, triangle callback and traversal order
+remain in the engine. `check_mesh_ray_bounds_026g.py` compares the two boxes'
+XYZ bits and live slab inputs with the original, including float edge cases,
+four rounding modes and inputs at page boundaries.
+
+In a native i386 benchmark of the whole walker on 24 shooting-range mesh assets,
+3,072 constructed casts ran eight times per batch. On a Ryzen 9 5900X, median
+time across 24 batches per build went from 79.82M to 50.89M TSC ticks (36.3%).
+Every batch offered the same 75,368 triangle callbacks and order hash. These
+timings cover the mesh query with a counting callback.

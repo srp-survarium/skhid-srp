@@ -51,3 +51,9 @@ site = "animation.domain"
 source = "animation_math_026g.asm"
 symbol = "animation_math_domain"
 limit = 256
+
+[[hook]]
+site = "animation.evaluate_channel"
+source = "animation_math_026g.asm"
+symbol = "animation_math_evaluate_channel"
+limit = 96
