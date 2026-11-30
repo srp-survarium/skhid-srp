@@ -1302,6 +1302,12 @@ impl Game {
     pub fn close(&mut self, now: Instant) -> Option<MatchResult> {
         // A desync capture on its way is written with what came.
         self.finish_capture();
+        if let Some(walkers) = self.walkers.take() {
+            // Drain server-wide match-end bot counters so a deserted/closed match does not
+            // leak telemetry into the next match, and release Maps::at_once immediately.
+            let _ = walkers.bots.drift_report();
+            log::debug!("Match {:#x}: dropped bot walkers on close", self.id);
+        }
         if self.result_made {
             return self.result.take();
         }
@@ -5508,7 +5514,7 @@ impl Game {
                 .map(|peer| peer.uploads_refused)
                 .sum::<u32>()
         );
-        if let Some(walkers) = &self.walkers {
+        if let Some(walkers) = self.walkers.take() {
             log::info!(
                 "Match {:#x}: the bots' polls: {}",
                 self.id,
@@ -5564,6 +5570,7 @@ impl Game {
             for line in walkers.bots.drift_report() {
                 log::info!("Match {:#x}: the bots' {line}", self.id);
             }
+            log::debug!("Match {:#x}: dropped bot walkers on finish", self.id);
         }
         self.result = Some(result);
         self.result_made = true;

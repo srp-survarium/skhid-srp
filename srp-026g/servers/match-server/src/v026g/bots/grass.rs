@@ -46,6 +46,11 @@ const COVER_PER_CLUMP: f32 = 0.35;
 /// How far apart, metres, a line is sampled: half a cell.
 const STEP_M: f32 = 0.5;
 
+/// Margin below a cell's recorded ground height, metres, to absorb small
+/// terrain-slope dips within a 1 m cell while excluding underground rooms
+/// beneath grassy hills.
+const GROUND_SLACK_M: f32 = 0.15;
+
 /// The file: per level, its grass.
 #[derive(Deserialize)]
 struct File {
@@ -62,6 +67,8 @@ struct LevelGrass {
 /// What one cell holds.
 #[derive(Clone, Copy, Debug)]
 struct Patch {
+    /// The ground height under the blades, metres.
+    ground: f32,
     /// The top of the blades, metres (the ground and the height).
     top: f32,
     /// The share of the cell the grass covers, 0..=1.
@@ -113,6 +120,7 @@ impl Grass {
                 .into_iter()
                 .map(|(x, z, ground, height_cm, clumps)| {
                     let patch = Patch {
+                        ground,
                         top: ground + height_cm as f32 / 100.0,
                         cover: (clumps as f32 * COVER_PER_CLUMP).min(1.0),
                     };
@@ -131,8 +139,9 @@ impl Grass {
     }
 
     /// The metres of the line `from`-`to` hidden in grass, the part within
-    /// [`DRAW_M`] of `from`: each sample (every [`STEP_M`]) below its cell's
-    /// blade tops counts its step times the cell's cover.
+    /// [`DRAW_M`] of `from`: each sample (every [`STEP_M`]) between its cell's
+    /// ground (within [`GROUND_SLACK_M`]) and blade tops counts its step times
+    /// the cell's cover.
     pub fn metres(&self, from: Vec3, to: Vec3) -> f32 {
         if self.cells.is_empty() {
             return 0.0;
@@ -149,6 +158,7 @@ impl Grass {
             let at = from + along * ((k as f32 + 0.5) * step);
             let cell = (at.x.floor() as i32, at.z.floor() as i32);
             if let Some(patch) = self.cells.get(&cell)
+                && at.y >= patch.ground - GROUND_SLACK_M
                 && at.y < patch.top
             {
                 metres += step * patch.cover;
@@ -298,5 +308,19 @@ mod tests {
             0.0
         );
         assert!(Grass::parse(r#"{"version":2,"levels":{}}"#, "level_01/day_2").is_err());
+    }
+
+    /// A line running underground beneath grassy terrain (below `ground - 0.15 m`)
+    /// counts no grass occlusion, while a slight terrain-slope dip within 0.15 m
+    /// below `ground` still counts.
+    #[test]
+    fn underground_sight_lines_under_grass_are_not_occluded() {
+        let g = grass();
+        // Ground is at y = 1.0 m; bunker/casemate below it at y = -1.5 m or y = 0.8 m.
+        assert_eq!(g.metres(Vec3::new(10.0, -1.5, 0.5), Vec3::new(14.0, -1.5, 0.5)), 0.0);
+        assert_eq!(g.metres(Vec3::new(10.0, 0.8, 0.5), Vec3::new(14.0, 0.8, 0.5)), 0.0);
+        // Within GROUND_SLACK_M (0.15 m) below ground (y = 0.90 >= 0.85): still counts.
+        let m = g.metres(Vec3::new(10.0, 0.9, 0.5), Vec3::new(12.0, 0.9, 0.5));
+        assert!((m - 2.0).abs() < 1e-4, "{m}");
     }
 }

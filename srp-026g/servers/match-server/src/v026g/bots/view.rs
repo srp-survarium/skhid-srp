@@ -520,12 +520,32 @@ struct Candidate {
     distance: f32,
 }
 
+/// Cached per-tick projection of a human body (`BodyTrack::at`) so repeated
+/// `Server::poll` calls within the same 50 ms tick reuse the result without
+/// running BVH physics sweeps again.
+#[derive(Clone, Debug)]
+struct HumanProjection {
+    estimate_time: u32,
+    estimate_keys: u32,
+    estimate_yaw_bits: u32,
+    ticks_ahead: u32,
+    grid_ptr: usize,
+    kin: Kinematics,
+    projected: Option<body::Estimate>,
+}
+
 #[derive(Clone, Debug, Default)]
 struct PlaceState {
     team: u8,
     bot: bool,
     present: bool,
     body: BodyTrack,
+    /// Profile speed settings kept on `PlaceState` so resetting `body` on
+    /// disconnect preserves them when the player reconnects.
+    prior_level: Option<f32>,
+    speed_candidates: Vec<f32>,
+    /// Cached `BodyTrack::at` for human places within the same 50 ms tick.
+    projected: std::cell::RefCell<Option<HumanProjection>>,
     keys: u32,
     /// The last input's tick.
     last_input: Option<u32>,
@@ -545,6 +565,14 @@ struct PlaceState {
     /// The body's life (`BodyTrack::last_alive`) whose death the kill feed
     /// has a spot for: one spot a life.
     death_spotted: Option<u32>,
+}
+
+impl PlaceState {
+    /// Mutable access to `body`, invalidating any cached human projection.
+    fn body_mut(&mut self) -> &mut BodyTrack {
+        *self.projected.borrow_mut() = None;
+        &mut self.body
+    }
 }
 
 /// A player's lateness is the mean of about this many of his last inputs
@@ -628,6 +656,9 @@ pub struct Tracker {
     /// the game's other clients).
     #[cfg(test)]
     pub seen_reach: Vec<u32>,
+    /// TEST ONLY: number of `BodyTrack::at` evaluations made for human places in `view`.
+    #[cfg(test)]
+    human_at_calls: std::cell::Cell<u64>,
 }
 
 /// The most a bench jitter walk moves in a tick, ms.
@@ -685,8 +716,16 @@ impl Tracker {
             jitter_walks: Default::default(),
             #[cfg(test)]
             seen_reach: Vec::new(),
+            #[cfg(test)]
+            human_at_calls: Default::default(),
             walker: None,
         }
+    }
+
+    /// TEST ONLY: number of `BodyTrack::at` evaluations made for human places in [`Self::view`].
+    #[cfg(test)]
+    pub fn human_at_calls(&self) -> u64 {
+        self.human_at_calls.get()
     }
 
     /// [A318] The map's walker walls, built with its tactics (`TacticsBase`), so no tick or world builds them.
@@ -780,6 +819,21 @@ impl Tracker {
     pub fn entered(&mut self, place: Place, entered: bool) {
         if let Some(state) = self.places.get_mut(place) {
             state.present = entered;
+            if !entered {
+                if state.alive || state.body.estimate().is_some() {
+                    log::debug!("tracker: place {place} left; clearing body and alive state");
+                }
+                state.alive = false;
+                state.keys = 0;
+                let prior_level = state.prior_level;
+                let candidates = state.speed_candidates.clone();
+                let body = state.body_mut();
+                *body = BodyTrack::default();
+                body.set_prior_level(prior_level);
+                if !candidates.is_empty() {
+                    body.set_speed_candidates(candidates);
+                }
+            }
         }
     }
 
@@ -829,71 +883,82 @@ impl Tracker {
     /// body until a world shows its own (`BodyTrack::set_prior_level`).
     pub fn set_prior_levels(&mut self, levels: &[Option<f32>]) {
         for (state, &level) in self.places.iter_mut().zip(levels) {
-            state.body.set_prior_level(level);
+            state.prior_level = level;
+            state.body_mut().set_prior_level(level);
         }
     }
 
     /// [A331] `place`'s kit in use's computed speed factors ([`BodyTrack::set_speed_candidates`]).
     pub fn set_speed_candidates(&mut self, place: Place, candidates: Vec<f32>) {
         if let Some(state) = self.places.get_mut(place) {
-            state.body.set_speed_candidates(candidates);
+            state.speed_candidates = candidates.clone();
+            state.body_mut().set_speed_candidates(candidates);
         }
     }
 
     /// [A313] The legs' term of the speed factor `place`'s body moves by ([`BodyTrack::set_legs`]).
     pub fn set_legs(&mut self, place: Place, factor: Option<f32>) {
         if let Some(state) = self.places.get_mut(place) {
-            state.body.set_legs(factor);
+            state.body_mut().set_legs(factor);
         }
     }
 
     /// [A325f] The legs' `leg_damage` gate on `place`'s body's moves ([`BodyTrack::set_leg_damage`]).
     pub fn set_leg_damage(&mut self, place: Place, legs: super::legs::LegDamage) {
         if let Some(state) = self.places.get_mut(place) {
-            state.body.set_leg_damage(legs);
+            state.body_mut().set_leg_damage(legs);
         }
     }
 
     /// [F42] A world's crouch selector state for `place`'s body ([`BodyTrack::set_creep`]).
     pub fn set_creep(&mut self, place: Place, at: u32, creep: super::body::Creep) {
         if let Some(state) = self.places.get_mut(place) {
-            state.body.set_creep(at, creep);
+            state.body_mut().set_creep(at, creep);
         }
     }
 
     /// [2e] A world's recent hits on `place`'s body ([`BodyTrack::set_hits`]).
     pub fn set_hits(&mut self, place: Place, hits: &[(u32, f32)]) {
         if let Some(state) = self.places.get_mut(place) {
-            state.body.set_hits(hits);
+            state.body_mut().set_hits(hits);
         }
     }
 
     /// [A388 (e) gap 5] A world's word on `place`'s reload ([`BodyTrack::world_reload`]). Returns whether its gates changed.
     pub fn world_reload(&mut self, place: Place, at: u32, until: u32) -> bool {
-        self.places.get_mut(place).is_some_and(|state| state.body.world_reload(at, until))
+        self.places.get_mut(place).is_some_and(|state| state.body_mut().world_reload(at, until))
     }
 
     /// [A388 (e)] A world's word on `place`'s tube reload loop ([`BodyTrack::world_tube_reload`]).
     pub fn world_tube_reload(&mut self, place: Place, at: u32, under_way: bool) -> bool {
-        self.places.get_mut(place).is_some_and(|state| state.body.world_tube_reload(at, under_way))
+        self.places.get_mut(place).is_some_and(|state| state.body_mut().world_tube_reload(at, under_way))
     }
 
     /// [2e] A bot's own sprint gates for its body: its last reload (from, until), its gun's `aim_time`, ms, and its reckoned bar's
     /// low flag ([`BodyTrack::note_reload`], [`BodyTrack::set_aim_out_ms`], [`BodyTrack::set_low_stamina`]).
     pub fn set_own_gates(&mut self, place: Place, reload: Option<(u32, u32)>, aim_out_ms: u32, low_stamina: bool) {
         if let Some(state) = self.places.get_mut(place) {
+            let body = state.body_mut();
             if let Some((from, until)) = reload {
-                state.body.note_reload(from, until);
+                body.note_reload(from, until);
             }
-            state.body.set_aim_out_ms(aim_out_ms);
-            state.body.set_low_stamina(low_stamina);
+            body.set_aim_out_ms(aim_out_ms);
+            body.set_low_stamina(low_stamina);
+        }
+    }
+
+    /// A world's low-stamina flag for `place`'s body ([`BodyTrack::set_low_stamina`]):
+    /// propagates a human player's exhausted stamina into its reckoned sprint gate between worlds.
+    pub fn set_low_stamina(&mut self, place: Place, low_stamina: bool) {
+        if let Some(state) = self.places.get_mut(place) {
+            state.body_mut().set_low_stamina(low_stamina);
         }
     }
 
     /// [A318] Whether a jump `place`'s body presses next would go ([`BodyTrack::set_may_jump`]).
     pub fn set_may_jump(&mut self, place: Place, may: bool) {
         if let Some(state) = self.places.get_mut(place) {
-            state.body.set_may_jump(may);
+            state.body_mut().set_may_jump(may);
         }
     }
 
@@ -1116,24 +1181,27 @@ impl Tracker {
         let released = state.keys & !keys;
         state.keys = keys;
         // A throw key let go: the release of the throws it began (the client's launch follows it, `arc::launch_at`).
+        // A late release arriving at or after the fuse end is ignored so it cannot turn a hand-cooked throw into a post-fuse launch.
         if released & THROW_KEYS != 0 {
             for grenade in self.grenades.iter_mut().filter(|g| g.by == place) {
+                let blast = grenade.blast_at();
                 if let Phase::Pressed { keys: began, release: release @ None } = &mut grenade.phase
                     && released & *began != 0
+                    && time < blast
                 {
                     *release = Some(time);
                 }
             }
             for throw in self.smoke_throws.iter_mut().filter(|t| t.by == place && t.release.is_none()) {
-                if released & throw.keys != 0 {
+                let fuse_end = throw.press.0.saturating_add(throw.grenade.cloud.fuse_ms);
+                if released & throw.keys != 0 && time < fuse_end {
                     throw.release = Some(MatchMs(time));
                 }
             }
         }
-        state.body.set_walls(walls);
-        state
-            .body
-            .decided(time, keys, turn, kick, kin, world.map(|world| &*world.grid));
+        let body = state.body_mut();
+        body.set_walls(walls);
+        body.decided(time, keys, turn, kick, kin, world.map(|world| &*world.grid));
         let Some(estimate) = state.body.estimate().copied() else {
             return;
         };
@@ -1394,9 +1462,17 @@ impl Tracker {
                         }
                         continue;
                     }
-                    Launch::NoLanding => {
-                        self.throws.unplaced += 1;
-                        continue;
+                    Launch::Airburst { t, at } => {
+                        log::debug!(
+                            "airburst frag by player {} (team {}) at ({:.1}, {:.1}, {:.1}) after {:.2} s flight",
+                            grenade.by, grenade.team, at.x, at.y, at.z, t
+                        );
+                        grenade.phase = Phase::Flying {
+                            launched,
+                            lands: launched + (t * 1000.0).round() as u32,
+                            rest: at,
+                        };
+                        self.throws.launched += 1;
                     }
                     Launch::Lands(landing) => {
                         grenade.phase = Phase::Flying {
@@ -1415,15 +1491,19 @@ impl Tracker {
     }
 
     /// The smoke grenades due to leave the hand at `clock` become clouds where the arc puts them to rest (as a
-    /// frag's landing, with the smoke's throw speed); clouds past their end go. With no map a smoke stays in
-    /// the hand.
+    /// frag's landing, with the smoke's throw speed), or at the thrower's feet when cooked in hand until fuse
+    /// expiry; clouds past their end go. With no map a released smoke not yet past its fuse stays in the hand.
     fn launch_smoke(&mut self, clock: u32, world: Option<&World>) {
         let now = MatchMs(clock);
         self.clouds.retain(|cloud| cloud.live_at(now));
         let throws = std::mem::take(&mut self.smoke_throws);
         let mut kept = Vec::with_capacity(throws.len());
         for throw in throws {
-            let launch = throw.release.map(|release| arc::launch_at(throw.press.0, release.0));
+            let pours = throw.press.plus(throw.grenade.cloud.fuse_ms);
+            let launch = throw
+                .release
+                .map(|release| arc::launch_at(throw.press.0, release.0))
+                .filter(|&launch| launch < pours.0);
             let team = usize::from(throw.team & 1);
             // A thrower dead with the pin out: the smoke goes off in his hand ([`super::smoke::Placed::DeadHand`]).
             if !self.places.get(throw.by).is_some_and(|s| s.alive) {
@@ -1432,12 +1512,38 @@ impl Tracker {
                         let mut cloud =
                             throw.cloud_at(at, |rest| world.and_then(|world| super::smoke::floor_under(&world.sight, rest)));
                         cloud.placed = super::smoke::Placed::DeadHand;
-                        self.notes.push(format!(
-                            "smoke cloud by player {} (team {}) in his dead hand at ({:.1}, {:.1}, {:.1}), pours at {} ms",
-                            cloud.by, cloud.team, cloud.centre.x, cloud.centre.y, cloud.centre.z, cloud.pours.0
-                        ));
-                        self.clouds.push(cloud);
-                        self.smoke_counts.clouds[team] += 1;
+                        if cloud.live_at(now) {
+                            self.notes.push(format!(
+                                "smoke cloud by player {} (team {}) in his dead hand at ({:.1}, {:.1}, {:.1}), pours at {} ms",
+                                cloud.by, cloud.team, cloud.centre.x, cloud.centre.y, cloud.centre.z, cloud.pours.0
+                            ));
+                            self.clouds.push(cloud);
+                            self.smoke_counts.clouds[team] += 1;
+                        }
+                    }
+                    None => self.smoke_counts.dropped[team] += 1,
+                }
+                continue;
+            }
+            // Cooked in hand until fuse expiry (never released, or released too late to launch before the fuse ends).
+            if launch.is_none() && now >= pours {
+                match self.last_feet(throw.by) {
+                    Some(at) => {
+                        let cloud =
+                            throw.cloud_at(at, |rest| world.and_then(|world| super::smoke::floor_under(&world.sight, rest)));
+                        if cloud.live_at(now) {
+                            let c = cloud.centre;
+                            log::debug!(
+                                "hand-cooked smoke cloud by player {} (team {}) at ({:.1}, {:.1}, {:.1}), pours at {} ms",
+                                cloud.by, cloud.team, c.x, c.y, c.z, cloud.pours.0
+                            );
+                            self.notes.push(format!(
+                                "smoke cloud by player {} (team {}) cooked in hand at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
+                                cloud.by, cloud.team, c.x, c.y, c.z, cloud.pours.0, cloud.ends().0
+                            ));
+                            self.clouds.push(cloud);
+                            self.smoke_counts.clouds[team] += 1;
+                        }
                     }
                     None => self.smoke_counts.dropped[team] += 1,
                 }
@@ -1451,21 +1557,39 @@ impl Tracker {
                 Launch::Lands(landing) => {
                     // The floor under the rest: straight down the bullet mesh from just over it.
                     let cloud = throw.cloud_at(landing.rest, |rest| super::smoke::floor_under(&world.sight, rest));
-                    let c = cloud.centre;
-                    self.notes.push(format!(
-                        "smoke cloud by player {} (team {}) at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
-                        cloud.by,
-                        cloud.team,
-                        c.x,
-                        c.y,
-                        c.z,
-                        cloud.pours.0,
-                        cloud.ends().0
-                    ));
-                    self.clouds.push(cloud);
-                    self.smoke_counts.clouds[team] += 1;
+                    if cloud.live_at(now) {
+                        let c = cloud.centre;
+                        self.notes.push(format!(
+                            "smoke cloud by player {} (team {}) at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
+                            cloud.by,
+                            cloud.team,
+                            c.x,
+                            c.y,
+                            c.z,
+                            cloud.pours.0,
+                            cloud.ends().0
+                        ));
+                        self.clouds.push(cloud);
+                        self.smoke_counts.clouds[team] += 1;
+                    }
                 }
-                Launch::Dead | Launch::NoLanding => self.smoke_counts.dropped[team] += 1,
+                Launch::Airburst { t, at } => {
+                    let cloud = throw.cloud_at(at, |rest| super::smoke::floor_under(&world.sight, rest));
+                    if cloud.live_at(now) {
+                        let c = cloud.centre;
+                        log::debug!(
+                            "airburst smoke cloud by player {} (team {}) at ({:.1}, {:.1}, {:.1}) after {:.2} s flight, pours at {} ms",
+                            cloud.by, cloud.team, c.x, c.y, c.z, t, cloud.pours.0
+                        );
+                        self.notes.push(format!(
+                            "smoke cloud by player {} (team {}) airburst at ({:.1}, {:.1}, {:.1}), pours at {} ms, gone at {} ms",
+                            cloud.by, cloud.team, c.x, c.y, c.z, cloud.pours.0, cloud.ends().0
+                        ));
+                        self.clouds.push(cloud);
+                        self.smoke_counts.clouds[team] += 1;
+                    }
+                }
+                Launch::Dead => self.smoke_counts.dropped[team] += 1,
             }
         }
         self.smoke_throws = kept;
@@ -1477,7 +1601,8 @@ impl Tracker {
     }
 
     /// Where a grenade `grenade` let go by `by` lands, from its thrower's body now: from his release point, with the
-    /// fuse left after a launch `launch_ms` after the press.
+    /// fuse left after a launch `launch_ms` after the press. When the fuse expires in the air before touching geometry,
+    /// resolves the mid-air detonation point at `max_s.max(0.0)`.
     fn launch_of(&self, by: Place, grenade: Grenade, launch_ms: u32, world: &World) -> Launch {
         let Some(state) = self.places.get(by).filter(|state| state.alive) else {
             return Launch::Dead;
@@ -1487,10 +1612,35 @@ impl Tracker {
         };
         let pitch = e.view_pitch();
         let thrower = arc::Thrower { feet: e.feet, crouched: e.keys & key::CROUCH != 0, launch_ms };
-        match Flight::thrown_by(grenade, &thrower, e.yaw, pitch).landing(&Mesh(&world.sight)) {
+        let flight = Flight::thrown_by(grenade, &thrower, e.yaw, pitch);
+        match flight.landing(&Mesh(&world.sight)) {
             Some(landing) => Launch::Lands(landing),
-            None => Launch::NoLanding,
+            None => {
+                let t = flight.max_s.max(0.0);
+                Launch::Airburst { t, at: flight.position_at(t) }
+            }
         }
+    }
+
+    /// Whether the roster contains any human (non-bot) place.
+    pub fn has_humans(&self) -> bool {
+        self.places.iter().any(|state| !state.bot)
+    }
+
+    /// The alive human player nearest `at` within `within` metres on the same floor (`|dy| < NEAR_FLOOR_M`),
+    /// returning `(place, team)`: used to attribute a newly appeared armed bear trap to its human placer's team.
+    pub fn nearest_human(&self, at: Vec3, within: f32) -> Option<(Place, u8)> {
+        self.places
+            .iter()
+            .enumerate()
+            .filter(|(_, state)| !state.bot && state.present && state.alive)
+            .filter_map(|(place, state)| {
+                let feet = state.body.estimate()?.feet;
+                let d = feet.distance_xz(at);
+                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, state.team, d))
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .map(|(place, team, _)| (place, team))
     }
 
     /// The sounds of keys held: fire held is a shot every 150 ms, a sprint
@@ -1616,7 +1766,7 @@ impl Tracker {
             return false;
         };
         // [A388 (e) gap 18] A carrier's level is its kit's with empty hands and the battery's term.
-        state.body.set_hands(if carrying { super::body::Hands::Battery } else { super::body::Hands::Kit });
+        state.body_mut().set_hands(if carrying { super::body::Hands::Battery } else { super::body::Hands::Kit });
         state.alive = fix.alive;
         let new_life = state.spawned != fix.inserted;
         if new_life && let Some(pockets) = state.throws.pockets_mut() {
@@ -1633,8 +1783,9 @@ impl Tracker {
         if let Some(health) = health {
             state.health = health;
         }
-        state.body.set_walls(walls);
-        state.body.fixed(fix, kin, world.map(|world| &*world.grid))
+        let body = state.body_mut();
+        body.set_walls(walls);
+        body.fixed(fix, kin, world.map(|world| &*world.grid))
     }
 
     /// The rest of a trusted world: statistics (deaths become events),
@@ -2178,9 +2329,47 @@ impl Tracker {
                     };
                     own
                 } else {
-                    state
-                        .body
-                        .at(clock.clock, kin, world.map(|world| &*world.grid))
+                    match state.body.estimate().copied() {
+                        None => None,
+                        Some(base) => {
+                            // Cap at `BodyTrack::at`'s `PROJECT_MS` (3_000 ms) so a stalled/alt-tabbed
+                            // human past 3 s hits the cache with 0 BVH sweeps/sec.
+                            let capped_ms = clock.clock.saturating_sub(base.time).min(3_000);
+                            let ticks_ahead = capped_ms / survarium::v026g::match_msgs::TICK_MS;
+                            if ticks_ahead == 0 {
+                                Some(base)
+                            } else {
+                                let grid_ptr = world.map_or(0, |world| std::ptr::from_ref(&*world.grid) as usize);
+                                let yaw_bits = base.yaw.to_bits();
+                                if let Some(cached) = state.projected.borrow().as_ref()
+                                    && cached.estimate_time == base.time
+                                    && cached.estimate_keys == base.keys
+                                    && cached.estimate_yaw_bits == yaw_bits
+                                    && cached.ticks_ahead == ticks_ahead
+                                    && cached.grid_ptr == grid_ptr
+                                    && cached.kin == *kin
+                                {
+                                    cached.projected
+                                } else {
+                                    #[cfg(test)]
+                                    self.human_at_calls.set(self.human_at_calls.get() + 1);
+                                    let projected = state
+                                        .body
+                                        .at(clock.clock, kin, world.map(|world| &*world.grid));
+                                    *state.projected.borrow_mut() = Some(HumanProjection {
+                                        estimate_time: base.time,
+                                        estimate_keys: base.keys,
+                                        estimate_yaw_bits: yaw_bits,
+                                        ticks_ahead,
+                                        grid_ptr,
+                                        kin: kin.clone(),
+                                        projected,
+                                    });
+                                    projected
+                                }
+                            }
+                        }
+                    }
                 };
                 let carrying = self
                     .carries
@@ -2254,9 +2443,10 @@ impl Tracker {
 enum Launch {
     /// The thrower is dead or not placed: nothing was thrown.
     Dead,
-    /// The throw touches no ground within the flight's time.
-    NoLanding,
+    /// The throw touches ground within the flight's time.
     Lands(arc::Landing),
+    /// The fuse expires in the air before touching geometry (cooked airburst or high throw).
+    Airburst { t: f32, at: Vec3 },
 }
 
 #[cfg(test)]
@@ -2995,5 +3185,173 @@ mod tests {
         }
         assert_eq!(late(&tracker), 20);
         assert_eq!(tracker.view(&clock, &kin, None).place(0).unwrap().late_ms, 0);
+    }
+
+    #[test]
+    fn human_projection_reuses_cache_within_a_tick_and_invalidates_on_change() {
+        let kin = Kinematics::default();
+        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        tracker.entered(1, true);
+        tracker.fixed(1, fix(1_000, Vec3::new(0.0, 0.0, 0.0)), Some(1.0), &kin, None);
+        tracker.input(1, 1_050, key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
+        let mk_clock = |ms| Clock {
+            clock: ms,
+            time_left_s: 600.0,
+            total_s: 900.0,
+            playing: true,
+        };
+        // Repeated polls within the same 50 ms tick (1_200..=1_245) evaluate BodyTrack::at only once.
+        let first = tracker.view(&mk_clock(1_200), &kin, None).place(1).unwrap().feet;
+        assert_eq!(tracker.human_at_calls(), 1);
+        for offset in (5..50).step_by(5) {
+            let feet = tracker.view(&mk_clock(1_200 + offset), &kin, None).place(1).unwrap().feet;
+            assert_eq!(feet, first);
+        }
+        assert_eq!(tracker.human_at_calls(), 1);
+        // Advancing into the next 50 ms tick recomputes.
+        let next = tracker.view(&mk_clock(1_250), &kin, None).place(1).unwrap().feet;
+        assert_eq!(tracker.human_at_calls(), 2);
+        assert!(next.z > first.z, "{next:?} vs {first:?}");
+        // Mutating body gates invalidates the cached projection immediately.
+        tracker.set_low_stamina(1, true);
+        let _ = tracker.view(&mk_clock(1_250), &kin, None);
+        assert_eq!(tracker.human_at_calls(), 3);
+    }
+
+    #[test]
+    fn reconnecting_human_clears_stale_alive_body() {
+        let kin = Kinematics::default();
+        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        tracker.entered(1, true);
+        tracker.fixed(1, fix(1_000, Vec3::new(10.0, 0.0, 20.0)), Some(1.0), &kin, None);
+        tracker.input(1, 1_050, key::FORWARD | key::FIRE, (0.0, 0.0), 0.0, &kin, None);
+        let clock = Clock {
+            clock: 1_100,
+            time_left_s: 600.0,
+            total_s: 900.0,
+            playing: true,
+        };
+        assert!(tracker.view(&clock, &kin, None).place(1).unwrap().alive);
+        // Disconnect then reconnect before the next world: no ghost alive body or stuck keys.
+        tracker.entered(1, false);
+        tracker.entered(1, true);
+        let view = tracker.view(&clock, &kin, None);
+        let human = view.place(1).unwrap();
+        assert!(human.present);
+        assert!(!human.alive);
+        assert_eq!(human.keys, 0);
+        assert!(tracker.body(1).unwrap().estimate().is_none());
+    }
+
+    #[test]
+    fn human_low_stamina_gates_sprint_projection() {
+        let mut kin = Kinematics::default();
+        kin.sprint_gates = super::super::kin::SprintGates::Client;
+        let run = |low_stamina: bool| {
+            let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+            tracker.entered(1, true);
+            tracker.set_low_stamina(1, low_stamina);
+            tracker.fixed(1, fix(1_000, Vec3::ZERO), Some(1.0), &kin, None);
+            tracker.input(1, 1_050, key::FORWARD | key::SPRINT, (0.0, 0.0), 0.0, &kin, None);
+            let clock = Clock {
+                clock: 2_550,
+                time_left_s: 600.0,
+                total_s: 900.0,
+                playing: true,
+            };
+            tracker.view(&clock, &kin, None).place(1).unwrap().feet.z
+        };
+        let sprinting_z = run(false);
+        let walking_z = run(true);
+        assert!(
+            sprinting_z > walking_z + 1.0,
+            "low stamina should prevent sprint projection: sprinting={sprinting_z}, walking={walking_z}"
+        );
+    }
+
+    #[test]
+    fn hand_cooked_smoke_creates_cloud_at_fuse_expiry_and_ignores_late_release() {
+        use super::super::live_grenades::Pockets;
+        let kin = Kinematics::default();
+        let pockets = Pockets::new([Some((Pocketed::Smoke, 2)), None, None, None, None, None]);
+        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        tracker.entered(1, true);
+        tracker.fixed(1, fix(500, Vec3::new(8.0, 0.0, 4.0)), Some(1.0), &kin, None);
+        tracker.set_throws(vec![Throws::Unknown, Throws::Human(pockets.into())]);
+        let fuse_ms = SmokeGrenade::of_game_data().cloud.fuse_ms;
+
+        // First smoke: held past fuse expiry without releasing.
+        tracker.input(1, 1_000, key::GRENADE, (0.0, 0.0), 0.0, &kin, None);
+        tracker.launch_grenades(1_000 + fuse_ms - 50, None);
+        assert!(tracker.clouds().is_empty(), "not expired yet");
+        tracker.launch_grenades(1_000 + fuse_ms, None);
+        assert_eq!(tracker.clouds().len(), 1);
+        assert_eq!(tracker.clouds()[0].pours, MatchMs(1_000 + fuse_ms));
+        assert!(tracker.clouds()[0].centre.distance_xz(Vec3::new(8.0, 0.0, 4.0)) < 0.1);
+        assert_eq!(tracker.smoke_counts().clouds, [0, 1]);
+        // Late release after fuse expiry does not spawn a second cloud.
+        tracker.input(1, 1_000 + fuse_ms + 200, 0, (0.0, 0.0), 0.0, &kin, None);
+        tracker.launch_grenades(1_000 + fuse_ms + 800, None);
+        assert_eq!(tracker.clouds().len(), 1);
+
+        // Second smoke: released too late to launch before fuse expiry (`launch_at >= press + fuse_ms`).
+        let t2 = 10_000;
+        tracker.input(1, t2, key::GRENADE, (0.0, 0.0), 0.0, &kin, None);
+        tracker.input(1, t2 + fuse_ms - 200, 0, (0.0, 0.0), 0.0, &kin, None);
+        tracker.launch_grenades(t2 + fuse_ms, None);
+        assert_eq!(tracker.clouds().len(), 2);
+        assert_eq!(tracker.clouds()[1].pours, MatchMs(t2 + fuse_ms));
+        assert_eq!(tracker.smoke_counts().clouds, [0, 2]);
+        assert_eq!(tracker.smoke_counts().dropped, [0, 0]);
+    }
+
+    #[test]
+    fn cooked_airburst_frag_and_smoke_resolve_midair_position() {
+        use super::super::live_grenades::Pockets;
+        let (a, b) = (Vec3::new(-100.0, 0.0, -100.0), Vec3::new(100.0, 0.0, -100.0));
+        let (c, d) = (Vec3::new(100.0, 0.0, 100.0), Vec3::new(-100.0, 0.0, 100.0));
+        let world = Arc::new(World {
+            map: mapdata::MapData::default(),
+            grid: Arc::new(mapdata::WalkGrid::build(&[], [0.0, 0.0, 1.0, 1.0], 0.25, mapdata::Body::default())),
+            sight: Arc::new(mapdata::RayTree::from_corners(vec![[a, b, c], [a, c, d]])),
+        });
+        let kin = Kinematics::default();
+        let pockets = Pockets::new([
+            Some((Pocketed::Frag, 1)),
+            Some((Pocketed::Smoke, 1)),
+            None,
+            None,
+            None,
+            None,
+        ]);
+        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        tracker.entered(1, true);
+        // Pitch slightly upward (+0.3) so a heavily cooked grenade explodes in mid-air before hitting the floor.
+        let mut human_fix = fix(500, Vec3::ZERO);
+        human_fix.pitch = 0.3;
+        tracker.fixed(1, human_fix, Some(1.0), &kin, Some(&*world));
+        tracker.set_throws(vec![Throws::Unknown, Throws::Human(pockets.into())]);
+
+        // Cooked frag: press at 1_000, release at 4_200 -> launch at 4_700 with ~0.3 s fuse left -> mid-air burst.
+        tracker.input(1, 1_000, key::QUICK[0], (0.0, 0.0), 0.0, &kin, Some(&*world));
+        tracker.input(1, 4_200, 0, (0.0, 0.0), 0.0, &kin, Some(&*world));
+        tracker.launch_grenades(4_700, Some(&*world));
+        assert_eq!(tracker.throw_counts().launched, 1);
+        assert_eq!(tracker.throw_counts().unplaced, 0);
+        let Phase::Flying { launched, lands, rest } = tracker.live_grenades()[0].phase else {
+            panic!("expected airburst frag in Flying phase, got {:?}", tracker.live_grenades());
+        };
+        assert_eq!(launched, 4_700);
+        assert_eq!(lands, 5_000);
+        assert!(rest.z > 3.0 && rest.y > 1.5, "expected mid-air detonation ahead of thrower: {rest:?}");
+
+        // Cooked smoke: press at 10_000, release at 13_200 -> launch at 13_700 with ~0.3 s fuse left -> mid-air burst projected to floor.
+        tracker.input(1, 10_000, key::QUICK[1], (0.0, 0.0), 0.0, &kin, Some(&*world));
+        tracker.input(1, 13_200, 0, (0.0, 0.0), 0.0, &kin, Some(&*world));
+        tracker.launch_grenades(13_700, Some(&*world));
+        assert_eq!(tracker.clouds().len(), 1);
+        assert!(tracker.clouds()[0].centre.z > 3.0 && tracker.clouds()[0].centre.y.abs() < 0.1, "{:?}", tracker.clouds()[0]);
+        assert_eq!(tracker.smoke_counts().clouds, [0, 1]);
+        assert_eq!(tracker.smoke_counts().dropped, [0, 0]);
     }
 }

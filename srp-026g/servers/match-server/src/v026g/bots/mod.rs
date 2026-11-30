@@ -2178,10 +2178,14 @@ impl Bots {
         if !bot.wear(usize::from(kit)) {
             return notes;
         }
+        // Keep the bot's drug pantry in sync with the world's worn kit so subsequent
+        // world course/stock updates apply to the active kit.
+        bot.features.stock.pantry.new_life(bot.kit);
         // The bar's rates of the kit this life is in (`think.stamina_rates`), as at a spawn in it.
         if tuning.think.stamina_rates == tuning::StaminaRates::Kit {
             bot.stamina.set_rates(bot.kit_rates.get(bot.kit).copied().unwrap_or(stamina::Rates::LIGHT));
         }
+        log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.kit + 1, was + 1);
         bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.kit + 1, was + 1));
         notes
     }
@@ -2231,10 +2235,13 @@ impl Bots {
     }
 
     /// [F1] A trusted world's saved stamina record of one place (`srp_validate::world::Stamina`): a bot's own bar is the
-    /// record's at the world's time, its ticks since played again on it ([`stamina::Reckoning::saved`]).
+    /// record's at the world's time, its ticks since played again on it ([`stamina::Reckoning::saved`]); a human's low-stamina
+    /// flag is propagated to the tracker's body so its sprint gate stays accurate between worlds.
     pub fn stamina(&mut self, place: Place, saved: stamina::Saved) {
         if let Some(Some(bot)) = self.bots.get_mut(place) {
             bot.stamina.saved(saved);
+        } else {
+            self.tracker.set_low_stamina(place, saved.low);
         }
     }
 
@@ -2875,10 +2882,11 @@ impl Bots {
                 {
                     escapes.into_iter().find_map(|keys| {
                         let way = unstick_step(keys, yaw);
-                        if !tactics.zone_free_step(feet, feet + way, time) {
+                        let reach = feet + way * stuck::ESCAPE_REACH;
+                        if !tactics.zone_free_step(feet, reach, time) {
                             return None;
                         }
-                        tactics.drop_free_step(feet, feet + way * stuck::ESCAPE_REACH).map(|fall| (keys, fall))
+                        tactics.drop_free_step(feet, reach).map(|fall| (keys, fall))
                     })
                 }
                 _ => None,
@@ -2893,8 +2901,9 @@ impl Bots {
                 (Some(tactics), Some(yaw)) => {
                     let found = escapes.into_iter().find(|&keys| {
                         let way = unstick_step(keys, yaw);
-                        tactics.zone_free_step(feet, feet + way, time) && {
-                            let floored = !floor || tactics.floor_free_step(feet, feet + way * stuck::ESCAPE_REACH);
+                        let reach = feet + way * stuck::ESCAPE_REACH;
+                        tactics.zone_free_step(feet, reach, time) && {
+                            let floored = !floor || tactics.floor_free_step(feet, reach);
                             #[cfg(test)]
                             if !floored {
                                 stuck::escape_floors::count(1);
@@ -3438,8 +3447,10 @@ impl Bots {
     }
 
     /// A trusted world's objects section: the bear traps the teams' bots
-    /// promised confirmed, followed and dropped (`trap_know.rs`). Returns
-    /// the traps the world shows (0 while no bot has put one down).
+    /// promised confirmed, followed and dropped (`trap_know.rs`), and newly
+    /// appeared armed traps within deploy reach of a live human attributed to
+    /// that human's team. Returns the traps the world shows (0 while no bot or
+    /// human trap tracking is active).
     pub fn traps_from_world(&mut self, objects: &[u8], time: u32) -> usize {
         let react = self.tunings.match_wide().traps.react.on;
         let hear = self.tunings.match_wide().traps.react.hear;
@@ -3447,9 +3458,17 @@ impl Bots {
         // [G61] A bot that put down traps only it knows (the bench's stand-in human).
         let mine = self.bots.iter().flatten().any(|bot| !bot.features.traps.mine.all().is_empty());
         let found = survarium::v026g::match_msgs::traps::find(objects, time);
+        let human_armed = self.tracker.has_humans() && found.iter().any(|t| t.state == TrapState::Armed);
+        // Save the previous world's armed positions before `log_went_off` updates `trap_log.armed`,
+        // so only newly appeared armed traps are candidates for human placer attribution.
+        let prev_armed = if human_armed {
+            self.features.trap_log.armed.clone()
+        } else {
+            Vec::new()
+        };
         // [A302] For the match log, whatever the tuning, before the teams drop what went off.
         self.log_went_off(&found, time);
-        if !own && !mine && !react && !hear {
+        if !own && !mine && !react && !hear && !human_armed {
             return 0;
         }
         if hear {
@@ -3489,6 +3508,61 @@ impl Bots {
         if mine {
             for bot in self.bots.iter_mut().flatten().filter(|bot| !bot.features.traps.mine.all().is_empty()) {
                 bot.features.traps.mine.sync(time, &found, matches[usize::from(bot.team) & 1]);
+            }
+        }
+        // Attribute newly appeared armed traps not promised by any bot to a nearby alive human's team
+        // so allied bots avoid them without treating their human teammate's bear trap as an enemy trap.
+        if human_armed {
+            /// Same-trap distance threshold matching `trap_know::SAME_M`.
+            const SAME_TRAP_M: f32 = 0.3;
+            /// Maximum age of a newly appeared trap in a world (covers 1-5 s world intervals).
+            const NEW_TRAP_MAX_AGE_MS: u32 = 6_000;
+            let mut attributed = [false; 2];
+            for trap in found.iter().filter(|t| t.state == TrapState::Armed) {
+                let at = Vec3::from_array(trap.position);
+                if time.saturating_sub(trap.placed_ms) > NEW_TRAP_MAX_AGE_MS {
+                    continue;
+                }
+                if prev_armed.iter().any(|p| p.distance_xz(at) < SAME_TRAP_M && (p.y - at.y).abs() < 1.5) {
+                    continue;
+                }
+                let known_team = self.teams.iter().any(|team| {
+                    team.knowledge
+                        .traps
+                        .all()
+                        .iter()
+                        .any(|k| k.placed_ms == trap.placed_ms && k.at.distance_xz(at) < SAME_TRAP_M)
+                });
+                let known_mine = self.bots.iter().flatten().any(|bot| {
+                    bot.features
+                        .traps
+                        .mine
+                        .all()
+                        .iter()
+                        .any(|k| k.placed_ms == trap.placed_ms && k.at.distance_xz(at) < SAME_TRAP_M)
+                });
+                if known_team || known_mine {
+                    continue;
+                }
+                if let Some((placer, team)) = self.tracker.nearest_human(at, trap_know::DEPLOY_M) {
+                    let slot = usize::from(team & 1);
+                    self.teams[slot].knowledge.traps.promise(placer, at, trap.placed_ms);
+                    attributed[slot] = true;
+                    log::debug!(
+                        "traps: attributed human bear trap at ({:.1}, {:.1}, {:.1}) (placed {} ms) to player {placer} (team {team})",
+                        at.x, at.y, at.z, trap.placed_ms
+                    );
+                }
+            }
+            for (team, did) in attributed.into_iter().enumerate() {
+                if !did {
+                    continue;
+                }
+                let state = &mut self.teams[team];
+                let _ = state.knowledge.traps.sync(time, &found, matches[team]);
+                if let Some(tactics) = self.tactics.as_ref() {
+                    state.refresh_traps(&tactics.world.grid, rings[team].0, rings[team].1);
+                }
             }
         }
         if !went_off.is_empty() {
@@ -4194,3 +4268,155 @@ pub mod life_start {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod live_vision_tests {
+    use super::*;
+
+    fn objects_with_trap(at: Vec3, state: u8, placed_ms: u32) -> Vec<u8> {
+        let mut b = vec![0u8; 12];
+        b.push(state);
+        b.extend_from_slice(&u32::MAX.to_le_bytes());
+        let rows: [f32; 16] = [
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, at.x, at.y, at.z, 1.0,
+        ];
+        for f in rows {
+            b.extend_from_slice(&f.to_le_bytes());
+        }
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(&placed_ms.to_le_bytes());
+        b.extend_from_slice(&[0u8; 9]);
+        b
+    }
+
+    fn alive_fix(time: u32, feet: Vec3) -> body::Fix {
+        body::Fix {
+            time,
+            alive: true,
+            inserted: 10,
+            feet: Some(feet),
+            yaw: 0.0,
+            pitch: 0.0,
+            keys: 0,
+            speed: Some(0.0),
+            fall: None,
+            controller: None,
+            gates: None,
+            jump: None,
+        }
+    }
+
+    #[test]
+    fn bots_stamina_propagates_low_stamina_to_human_tracker() {
+        let mut tuning = Tuning::default();
+        tuning.kin.sprint_gates = kin::SprintGates::Client;
+        let run = |low: bool| {
+            let mut bots = Bots::new(
+                0x9001,
+                survarium::v026g::maps::RuleMode::Batteries,
+                0,
+                &[0, 1],
+                &[true, false],
+                &[Some("flanker"), None],
+                Arc::new(tuning.clone()),
+                Trace::none(0),
+            );
+            bots.entered(1, true, 0);
+            bots.stamina(1, stamina::Saved::of(1_000, if low { 0.0 } else { 100.0 }, low, 1_000, 950, 0.0));
+            bots.fixed(1, alive_fix(1_000, Vec3::ZERO), Some(1.0));
+            bots.tracker
+                .input(1, 1_050, key::FORWARD | key::SPRINT, (0.0, 0.0), 0.0, &tuning.kin, None);
+            let clock = view::Clock {
+                clock: 2_550,
+                time_left_s: 600.0,
+                total_s: 900.0,
+                playing: true,
+            };
+            bots.tracker.view(&clock, &tuning.kin, None).place(1).unwrap().feet.z
+        };
+        let sprinting_z = run(false);
+        let low_z = run(true);
+        assert!(
+            sprinting_z > low_z + 1.0,
+            "Bots::stamina should propagate human low stamina into tracker: sprinting={sprinting_z}, low={low_z}"
+        );
+    }
+
+    #[test]
+    fn human_teammate_bear_trap_is_attributed_to_human_team() {
+        let mut bots = Bots::new(
+            0x9002,
+            survarium::v026g::maps::RuleMode::TeamDeathmatch,
+            0,
+            &[0, 0, 1],
+            &[true, false, true],
+            &[Some("flanker"), None, Some("flanker")],
+            Arc::new(Tuning::default()),
+            Trace::none(0),
+        );
+        // Place 1 is an alive human on team 0 at (10, 0, 10).
+        bots.entered(1, true, 0);
+        bots.fixed(1, alive_fix(5_000, Vec3::new(10.0, 0.0, 10.0)), Some(1.0));
+        // Newly appeared armed trap 1.2 m from the human on the same floor: attributed to team 0.
+        let trap_pos = Vec3::new(11.2, 0.0, 10.0);
+        bots.traps_from_world(&objects_with_trap(trap_pos, 1, 4_800), 5_200);
+        let team0 = bots.teams[0].knowledge.traps.all();
+        assert_eq!(team0.len(), 1, "expected trap recorded on human's team: {team0:?}");
+        assert_eq!((team0[0].by, team0[0].phase, team0[0].placed_ms), (1, trap_know::Phase::Armed, 4_800));
+        assert!(bots.teams[1].knowledge.traps.all().is_empty(), "enemy team must not claim human's trap");
+
+        // An armed trap far away (> DEPLOY_M) or on a different floor is NOT attributed.
+        let far_pos = Vec3::new(30.0, 0.0, 10.0);
+        bots.traps_from_world(&objects_with_trap(far_pos, 1, 5_500), 6_000);
+        assert!(bots.teams[0].knowledge.traps.all().is_empty(), "old trap gone, far trap not attributed");
+        assert!(bots.teams[1].knowledge.traps.all().is_empty());
+
+        // An armed trap on another floor (|dy| >= 1.5 m) is NOT attributed.
+        let upper_pos = Vec3::new(10.5, 2.0, 10.0);
+        bots.traps_from_world(&objects_with_trap(upper_pos, 1, 6_500), 7_000);
+        assert!(bots.teams[0].knowledge.traps.all().is_empty(), "different floor trap must not be attributed");
+    }
+
+    #[test]
+    fn worn_kit_syncs_pantry_to_new_kit() {
+        let mut bots = Bots::new(
+            0x9003,
+            survarium::v026g::maps::RuleMode::Batteries,
+            0,
+            &[0],
+            &[true],
+            &[Some("flanker")],
+            Arc::new(Tuning::default()),
+            Trace::none(0),
+        );
+        // Build a profile with kit 0 having a medkit and kit 1 having bandages so the active pantry differs per kit.
+        let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+        let k0 = survarium::v026g::loadouts::Loadout::from_names(
+            dictionary,
+            [(survarium::v026g::loadouts::POCKET_SLOTS[0], "medkit")],
+        )
+        .expect("kit 0");
+        let k1 = survarium::v026g::loadouts::Loadout::from_names(
+            dictionary,
+            [(survarium::v026g::loadouts::POCKET_SLOTS[0], "bandages")],
+        )
+        .expect("kit 1");
+        let profile = survarium::v026g::match_msgs::static_info::MatchProfile::from_loadouts(
+            "bot",
+            0,
+            &[&k0, &k1],
+            [0.0; survarium::v026g::skills::MODIFIERS],
+            dictionary,
+            1,
+        );
+        bots.set_pantries(vec![stock::Pantry::of_profile(&profile)]);
+        assert!(bots.pantry_of(0).unwrap().in_hand(stock::Drug::Medkit) > 0);
+        assert_eq!(bots.pantry_of(0).unwrap().in_hand(stock::Drug::Bandages), 0);
+
+        let notes = bots.worn_kit(0, 1, 1_000);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        let pantry = bots.pantry_of(0).unwrap();
+        assert_eq!(pantry.in_hand(stock::Drug::Medkit), 0);
+        assert!(pantry.in_hand(stock::Drug::Bandages) > 0);
+    }
+}
