@@ -1397,6 +1397,7 @@ va	name	source	ret_cleanup	result
 0x0031ebb0	survarium::weapon_core_base_state::deserialize	manual	12	
 0x00321b90	survarium::bullet_manager::serialize	manual	4	
 0x00321c50	survarium::bullet_manager::deserialize	manual	4	
+0x00322920	survarium::bullet_manager::destroy_all_bullets	manual	0	no result used by bullet_manager::deserialize at 0x321C91
 0x003237e0	survarium::kd_stats_rule::on_event	manual	12	
 0x00323870	survarium::kd_stats_rule::serialize	manual	4	
 0x00323910	survarium::kd_stats_rule::deserialize	manual	8	

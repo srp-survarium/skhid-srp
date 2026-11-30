@@ -1284,6 +1284,7 @@ va	status	ref_021d	name
 0x0031ebd0	reviewed	0x001f8be2	survarium::weapon_core_base_state::get_user_hands_lexeme_impl
 0x00321b90	reviewed	0x001fe459	survarium::bullet_manager::serialize
 0x00321c50	reviewed	0x001fe506	survarium::bullet_manager::deserialize
+0x00322920	verified		survarium::bullet_manager::destroy_all_bullets
 0x003237e0	reviewed	0x001fd656	survarium::kd_stats_rule::on_event
 0x00323870	reviewed	0x001fd6ce	survarium::kd_stats_rule::serialize
 0x00323910	reviewed	0x001fd76c	survarium::kd_stats_rule::deserialize

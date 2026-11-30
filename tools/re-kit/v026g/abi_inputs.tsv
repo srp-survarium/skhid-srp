@@ -3261,6 +3261,7 @@ va	name	location	role	basis
 0x00321b90	survarium::bullet_manager::serialize	stack+4	writer	inferred
 0x00321c50	survarium::bullet_manager::deserialize	EAX	bullet manager	inferred
 0x00321c50	survarium::bullet_manager::deserialize	stack+4	reader	inferred
+0x00322920	survarium::bullet_manager::destroy_all_bullets	EDI	the bullet manager: remove each pointer from the front of [+8h,+0Ch), detach its tracer through +90h, and return the bullet to the pool at +80h (0x322937..0x3229E0)	observed
 0x003237e0	survarium::kd_stats_rule::on_event	ECX	KD rule	observed
 0x003237e0	survarium::kd_stats_rule::on_event	stack+4	event numeric ID; 1 increments victim deaths and enemy killer kills (0x3237E0..0x323861)	observed
 0x003237e0	survarium::kd_stats_rule::on_event	stack+8	death event payload: byte 0 killer place (FF none), byte 1 victim place; equal places are suicide	observed
