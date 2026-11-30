@@ -124,7 +124,7 @@ impl Web {
             let message = lang.t("Type the user name the player signs in with.");
             return (message, view);
         }
-        // By the user name only, in any case (`persist::user_name_key`, as
+        // By the user name only, in any case (`session::UserName::key`, as
         // the `accounts` table's `NOCASE`).
         let Some(account_id) = self.store.account_id_by_name(typed) else {
             return (no_such(), view);

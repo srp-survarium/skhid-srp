@@ -178,10 +178,10 @@ pub fn clip_speed(clip: Clip) -> f32 {
     match clip {
         Clip::OnSite => 0.0,
         Clip::Sprint => SPRINT_MS,
-        Clip::Run(h) => of([3.5, 2.4933, 3.0], h),
-        Clip::Aimed(h) => of([3.0, 1.9947, 2.5], h),
-        Clip::Crouch(h) => of([2.5, 2.0143, 1.95], h),
-        Clip::CrouchAimed(h) => of([2.0, 1.5107, 1.4625], h),
+        Clip::Run(h) => of([3.71, 2.6429, 3.18], h),
+        Clip::Aimed(h) => of([3.18, 2.1144, 2.65], h),
+        Clip::Crouch(h) => of([2.65, 2.1352, 2.0670], h),
+        Clip::CrouchAimed(h) => of([2.12, 1.6013, 1.5503], h),
     }
 }
 
@@ -248,10 +248,9 @@ struct SprintRamp {
     k: u32,
 }
 
-/// The run's and the sprint's group scales (play rate over interval frames).
-/// The run's play rate is 1 (desired 3.5 over default 3.5).
-const RUN_SCALE: f32 = 1.0 / 12.0;
-const SPRINT_SCALE: f32 = (5.0 / 5.5) / 9.0;
+/// The run's and the sprint's group scales (play rate over interval frames; rev 76+ scales both by 1.06, leaving their ratio invariant).
+const RUN_SCALE: f32 = (3.71 / 3.5) / 12.0;
+const SPRINT_SCALE: f32 = (5.3 / 5.5) / 9.0;
 
 impl SprintRamp {
     /// The group's scale now.
@@ -866,7 +865,7 @@ mod tests {
         let target = target_local(keys::FORWARD, 1.0);
         for k in 1..=8 {
             let v = b.tick(target, clip_of(keys::FORWARD))[0];
-            let want = 3.5 * (k.min(6) as f32) / 6.0;
+            let want = jump::WALK_CAP_MS * (k.min(6) as f32) / 6.0;
             assert!((v - want).abs() < 1e-5, "step {k}: {v} against {want}");
         }
     }
@@ -877,7 +876,7 @@ mod tests {
         let mut b = WalkBlend::at(target_local(keys::FORWARD, 1.0), clip_of(keys::FORWARD));
         for k in 1..=6 {
             let v = b.tick([0.0, 0.0], Clip::OnSite)[0];
-            assert!((v - 3.5 * (1.0 - k as f32 / 6.0)).abs() < 1e-5, "step {k}: {v}");
+            assert!((v - jump::WALK_CAP_MS * (1.0 - k as f32 / 6.0)).abs() < 1e-5, "step {k}: {v}");
         }
     }
 
@@ -909,7 +908,7 @@ mod tests {
         b.tick(fwd, clip_of(keys::FORWARD));
         let v = b.tick(left, clip_of(keys::LEFT));
         // The left layer at 1/6; the forward layer at 3/6 of the rest.
-        assert!((v[0] - 3.5 * 3.0 / 6.0 * 5.0 / 6.0).abs() < 1e-5 && (v[1] - left[1] / 6.0).abs() < 1e-5, "{v:?}");
+        assert!((v[0] - jump::WALK_CAP_MS * 3.0 / 6.0 * 5.0 / 6.0).abs() < 1e-5 && (v[1] - left[1] / 6.0).abs() < 1e-5, "{v:?}");
     }
 
     /// The cap is input t's: on the step that ends a sprint's release the walk is cut to the walk cap at once while the blend still
@@ -918,7 +917,7 @@ mod tests {
     fn a_sprint_release_is_capped_by_the_newest_input() {
         let sprint = target_local(keys::FORWARD | keys::SPRINT, 1.0);
         let v = capped(sprint, keys::FORWARD, 1.0);
-        assert!((v[0] - 3.5).abs() < 1e-5, "{v:?}");
+        assert!((v[0] - jump::WALK_CAP_MS).abs() < 1e-5, "{v:?}");
         assert_eq!(capped(sprint, keys::FORWARD | keys::SPRINT, 1.0), sprint);
     }
 
@@ -938,7 +937,7 @@ mod tests {
             let t = body.tick(&world, Kin::CLIENT, input);
             let moved = t.feet.z - z;
             z = t.feet.z;
-            let want = 3.5 * (k.min(6) as f32) / 6.0 * DT;
+            let want = jump::WALK_CAP_MS * (k.min(6) as f32) / 6.0 * DT;
             assert!((moved - want).abs() < 2e-3, "step {k}: {moved} against {want}");
             assert!(t.on_ground && !t.airborne);
         }

@@ -1376,8 +1376,8 @@ mod tests {
         let mut plan = |_: &HeldLine, feet: [Vec3; CROSSERS], _: bool| Ok([0, 1].map(|k| Plan { gather: feet[k], cover: feet[k], walk_m: walks[k] }));
         let ok = |_: &HeldLine, _: Vec3| Ok(());
         let events = tick(&mut breaches, &mut due, &held, &held, &team(&mates, &[]), &ok, &mut plan, 1_000, &RULES);
-        assert_eq!(events, vec![Event::Opened { spot: 4, pinner: false, objective: false, crossers: [(1, 35.0), (2, 7.0)], gather_ms: 18_000 }]);
-        assert_eq!(breaches[0].phase, Phase::Gather { until: 19_000 });
+        assert_eq!(events, vec![Event::Opened { spot: 4, pinner: false, objective: false, crossers: [(1, 35.0), (2, 7.0)], gather_ms: 17_433 }]);
+        assert_eq!(breaches[0].phase, Phase::Gather { until: 18_433 });
     }
 
     /// Crossers standing on their gather points must not trigger Phase::Go before they have actually taken PlayKind::Breach.

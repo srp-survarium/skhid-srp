@@ -558,6 +558,8 @@ const CLIENT_FALLING_MS: f32 = 2.0;
 pub(crate) struct Game {
     pub(crate) world: Arc<World>,
     pub(crate) kin: Kinematics,
+    /// Per-game override of [`stand_in_sprint_gates`] (defaults to [`stand_in_sprint_gates()`]).
+    pub(crate) sprint_gates: bool,
     pub(crate) bodies: Vec<Body>,
     pub(crate) batteries: Vec<Lying>,
     pub(crate) containers: Vec<(u8, Vec3)>,
@@ -1014,6 +1016,7 @@ impl Game {
         };
         let mut game = Self {
             kin: Kinematics::default(),
+            sprint_gates: stand_in_sprint_gates(),
             bodies: teams.iter().map(|&team| body(team)).collect(),
             batteries,
             containers,
@@ -1334,12 +1337,12 @@ impl Game {
                 if late && jump && body.alive && body.node.is_some() && body.flight.is_none() && !body.client.is_some_and(|c| c.flying()) {
                     let staggered = body.last_hit != 0 && tick < body.last_hit + STAND_IN_STAGGER_MS;
                     // [2e] With the client's sprint gates, a busy weapon or the sights coming down take the sprint jump too.
-                    let gated = stand_in_sprint_gates() && (body.stock.busy() || (keys & key::AIM == 0 && tick < body.aim_out_until));
+                    let gated = self.sprint_gates && (body.stock.busy() || (keys & key::AIM == 0 && tick < body.aim_out_until));
                     body.jump_due = Some((tick, keys, body.yaw, body.step_m / TICK_S, body.carrying.is_none() && !staggered && !gated));
                 } else if jump && body.alive && body.node.is_some() && body.flight.is_none() {
                     let staggered =
                         body.last_hit != 0 && tick < body.last_hit + STAND_IN_STAGGER_MS;
-                    let gated = stand_in_sprint_gates() && (body.stock.busy() || (keys & key::AIM == 0 && tick < body.aim_out_until));
+                    let gated = self.sprint_gates && (body.stock.busy() || (keys & key::AIM == 0 && tick < body.aim_out_until));
                     let may_sprint = body.carrying.is_none() && !staggered && !gated;
                     let (clip, dir) = jump_of(keys, body.yaw, body.step_m / TICK_S, may_sprint);
                     let u = press_draw(tick, place);
@@ -1530,7 +1533,7 @@ impl Game {
             };
             // [2e] The client's `can_sprint` (`SRP_BENCH_STAND_IN_SPRINT=client`, [`stand_in_sprint_gates`]): a reload takes the sights
             // down and the sprint, a busy weapon, a stagger and the sights' time after AIM went up take the sprint.
-            if stand_in_sprint_gates() {
+            if self.sprint_gates {
                 if moving & key::AIM != 0 {
                     body.aim_out_until = tick + body.stock.aim_ms();
                 }
@@ -1547,7 +1550,7 @@ impl Game {
             // jump's PRESS (a JUMP new against the input before) and the jump state holds it off through the air. [A364 P11] JUMP merely
             // held is no exit (`sprint_predicate` 0x2FBC90 does not test it): a carry holding the press keys after the landing
             // sprints again.
-            let refused = stand_in_sprint_gates()
+            let refused = self.sprint_gates
                 && (body.stock.reloading()
                     || body.stock.busy()
                     || body.stagger.share(tick) > 1e-5
@@ -1572,7 +1575,7 @@ impl Game {
             // walk's 3.5 x F), not in a jump: a change of F (a stagger, a released sprint) reaches a gait at its cap at once, and the
             // 0.3 s blend only the gaits under it and the way back (PROVEN, `docs/notes/stagger_and_legs.md`: walking forward 0.664 of
             // the speed on the step ending 50-99 ms after the hit). With the client's sprint gates ([`stand_in_sprint_gates`]).
-            let local = if stand_in_sprint_gates() && body.flight.is_none() && tick >= body.air_until {
+            let local = if self.sprint_gates && body.flight.is_none() && tick >= body.air_until {
                 use mapdata::controller::speed::{Gait, Heading, Stance, cap};
                 let gait = if sprint_state { Gait::Sprint } else { Gait::Move { stance: Stance::Stand, heading: Heading::Forward, aiming: false } };
                 let most = cap(gait, level);
@@ -1623,7 +1626,7 @@ impl Game {
                     if !sprint_state {
                         newest &= !key::SPRINT;
                     }
-                    if stand_in_sprint_gates() && body.stock.reloading() {
+                    if self.sprint_gates && body.stock.reloading() {
                         newest &= !key::AIM;
                     }
                     let kin = client_body::Kin { level, legs_broken: gate == super::super::legs::LegGate::Stand };

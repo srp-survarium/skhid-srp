@@ -49,11 +49,11 @@ pub const ENERGY_REACH_S: f32 = 10.0;
 /// ([`Hazards::pass_ms`]'s default; GUESS: reaching and crossing a zone a
 /// few metres wide).
 pub const PASS_MS: u32 = 4_000;
-/// The fastest a body goes, m/s: a sprint (`kin`, PROVEN 5.0). A floor `d`
+/// The fastest a body goes, m/s: a sprint (`kin`, rev 76 5.3). A floor `d`
 /// metres off is reached no sooner than `d / ARRIVE_MPS` seconds from now,
 /// so a route's floor must stay off for [`Hazards::pass_ms`] from then
 /// ([`Hazards::allowed_arriving`]), not from now.
-pub const ARRIVE_MPS: f32 = 5.0;
+pub const ARRIVE_MPS: f32 = 5.3;
 /// The pace a body can count on walking out of a blast, m/s ([`Pace::Escape`](super::plays::Pace)): the sprint where the way
 /// allows (the bench's out-of-blast walks: 2.8 m/s unaimed walking, 5 m/s sprinting; a route with corners and a start-up in
 /// between). GUESS, set from the register #30 data and judged by the bodies caught.

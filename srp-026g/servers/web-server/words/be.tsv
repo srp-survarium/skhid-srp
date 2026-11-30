@@ -428,6 +428,7 @@ Draw	Нічыя
 Left	Выйшаў
 won	перамагла
 More players	Больш гульцоў
+More matches	Больш матчаў
 Older matches	Больш раннія матчы
 Hours played	Гадзін у гульні
 Replay	Паўтор
@@ -448,6 +449,7 @@ Favourite equipment	Любімая экіпіроўка
 HS %	У галаву %
 Avg distance	Сяр. дыстанцыя
 Through walls	Праз сцены
+WALLS %	СЦЕНЫ %
 Ricochets	Рыкашэтам
 No weapons counted yet.	Зброя яшчэ не падлічана.
 No public matches yet.	Публічных матчаў яшчэ няма.
@@ -953,8 +955,8 @@ Power	Сіла	artefact
 Next activation	Наступная актывацыя
 Regeneration limit	Мяжа рэгенерацыі
 Missing health restored	Аднаўленне страчанага здароўя
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Кожная актывацыя пакідае артэфакту 80% сілы: 100 → 80 → 64 → 51%… Ён не вычэрпваецца, а сіла застаецца з гэтай копіяй, пакуль вы не атрымаеце новую.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Кожны радок: пасля столькіх актывацый — пасіў цяпер і наступная актывацыя. Слабеюць толькі копіі, якія актывавала клавіша.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Кожная актывацыя пакідае артэфакту 80% сілы: 100 → 80 → 64 → 51%…, і 90%, пакуль у кішэні яго ўладальніка {booster}: 100 → 90 → 81 → 73%… Ён не вычэрпваецца, а актывацыі застаюцца з гэтай копіяй, пакуль вы не атрымаеце новую.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Кожны радок: пасля столькіх актывацый па 80% — пасіў цяпер і наступная актывацыя. Слабеюць толькі копіі, якія актывавала клавіша.
 It still cures injuries on every activation.	Ён па-ранейшаму лечыць траўмы пры кожнай актывацыі.
 Its skills work at its power: {skills}.	Яго навыкі дзейнічаюць з яго сілай: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Мяжа рэгенерацыі дадаецца да ўласнай мяжы кожнай часткі цела, але не вышэй за поўную.
@@ -1018,3 +1020,35 @@ Weathers	Надвор'е
 Variants	Варыянты
 History since {0}.	Гісторыя з {0}.
 History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Гісторыя з {0}, а таксама {1} ранейшых матчаў, адноўленых з іх запісаў, ад {2}; матчы да {0} ёсць не ўсе.
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Камуфляжы
+Decals	Нашыўкі
+Every camouflage: how to get it.	Усе камуфляжы: як іх атрымаць.
+Every decal: how to get it.	Усе нашыўкі: як іх атрымаць.
+Given to account {0}	Выдаецца акаўнту {0}
+Premium	Прэміум
+Flags	Сцягі
+Coats of arms and emblems	Гербы і эмблемы
+{count} items, each given to the account of the same id	Прадметаў: {count}; кожны выдаецца акаўнту з тым жа ID
+Sold by the factions	Прадаюць фракцыі
+Badges	Значкі
+Drops	Выпадаюць
+Given	Выдаюцца
+Each faction sells its own for silver.	Кожная фракцыя прадае свае за срэбра.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Прадаюцца за срэбра: значок фракцыі прадае гэтая фракцыя са звання, якое ён называе, астатнія — усе гандляры.
+Sold for silver by every trader.	Прадаюцца за срэбра ва ўсіх гандляроў.
+Found in drops, never one you already have.	Выпадаюць у дропе; паўторы не выпадаюць.
+Each is given to one account.	Кожны прадмет выдаецца аднаму акаўнту.
+In players' kits	У камплектах гульцоў
+A user name: 1 to 99 bytes, no control or invisible characters.	Імя для ўваходу: ад 1 да 99 байтаў, без кіравальных і нябачных знакаў.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Акаўнт #{account_id} створаны: імя для ўваходу {login}, паказваецца як {name}. Першы ўваход задае пароль; калі ім не скарыстацца, акаўнт сыходзіць {at} UTC.
+An account signs in with that user name already.	З гэтым імем для ўваходу ўжо ёсць акаўнт.
+Create	Стварыць
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Стварае акаўнт, нават калі рэгістрацыя закрытая. Пароля ў яго няма: першы ўваход гульца з гэтым імем задае яго. Калі за {hours} гадзін ніхто не ўвойдзе, акаўнт сыходзіць і ўвайсці ў яго ўжо нельга.
+New account	Новы акаўнт
+Not signed in yet	Яшчэ не ўваходзілі
+Shown name (empty: from the user name)	Паказанае імя (пуста: з імя для ўваходу)
+User name the player will sign in with	Імя, з якім гулец будзе ўваходзіць
+expired {0} UTC	сышоў {0} UTC
+until {0} UTC	да {0} UTC

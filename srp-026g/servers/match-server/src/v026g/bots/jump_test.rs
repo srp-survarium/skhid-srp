@@ -121,9 +121,9 @@ const BAD_SITE_M: f32 = 1.0;
 const TOP_BEYOND_M: f32 = 1.2;
 /// The respawn delay of every mode's config (`respawn_time`), ms (`docs/notes/modes_maps.md`).
 const RESPAWN_MS: f32 = 8_000.0;
-/// The sprint speed of the budget's straight walk from a spawn, m/s (the `Kinematics` default), and the
+/// The sprint speed of the budget's straight walk from a spawn, m/s (rev 76 `sprint_fwd`), and the
 /// slack on it (the route is longer than the line, and the walk is slower than a sprint).
-const SPRINT_MPS: f32 = 5.0;
+const SPRINT_MPS: f32 = 5.3;
 const BUDGET_SLACK: f32 = 1.3;
 /// The suicide bit is sent this many ticks.
 const SUICIDE_TICKS: u32 = 3;

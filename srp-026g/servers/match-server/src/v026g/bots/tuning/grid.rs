@@ -451,8 +451,8 @@ impl Default for GridTuning {
     }
 }
 
-/// How fast a body walks off a ledge, m/s: the walk (3.5, `kin`); the bots' motor walks planned drops (`Feel::drop_walk`).
-pub const WALK_OFF_MPS: f32 = 3.5;
+/// How fast a body walks off a ledge, m/s: the walk (3.71, rev 76 `kin`); the bots' motor walks planned drops (`Feel::drop_walk`).
+pub const WALK_OFF_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 impl GridTuning {
     /// The body the maps' grids are built for.

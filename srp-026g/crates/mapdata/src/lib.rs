@@ -194,7 +194,8 @@ pub const RAMP_FACES_ALGO: u32 = 0x5304_0101;
 /// a riser no longer keeps it from the cut. 000a: [walk lane] the walk check records the side line a Walk link is made from when
 /// its centre line is not (`grid::controlled::WalkLane`, the grid's new last table): a grid file of 0009 has no such table and
 /// is not read for this key.
-pub const CLIENT_CONTROLLER_ALGO: u32 = 0x5313_000a;
+/// 000b: rev 76+ walk speed (`WALK_MPS = 3.71`).
+pub const CLIENT_CONTROLLER_ALGO: u32 = 0x5313_000b;
 /// The same for the walk-off walls with the steep `walk` faces ([`Body::drop_room_walk_faces`], A304), in [`grid_key_with_links`]
 /// only for a body that asks for it. A value of its own.
 pub const DROP_ROOM_WALK_FACES_ALGO: u32 = 0x5304_0201;
@@ -234,7 +235,8 @@ pub const WALK_CEILING_STALLS_ALGO: u32 = 0x5364_0c03;
 /// search for an edge up (0b11 was its value before the merge with 0b12 and 0b13). 0b15: [retarget] each rim link keeps the grid
 /// way its press was flown along (`grid::gap::GridWay`, the off-link record's kind byte), and a re-anchored link only a press
 /// onto its own landing.
-pub const RIM_JUMPS_ALGO: u32 = 0x5364_0b15;
+/// 0b16: rev 76+ speeds (`WALK_CAP_MS = 3.71`, `SPRINT_MS = 5.2562`).
+pub const RIM_JUMPS_ALGO: u32 = 0x5364_0b16;
 /// The same for the jumps onto a narrow top a wall beyond holds the body on ([`Body::wall_held_tops`], the routes corpus), in
 /// [`grid_key_with_links`] only for a body that asks for it. A value of its own.
 pub const WALL_HELD_TOPS_ALGO: u32 = 0x5401_0001;
@@ -273,7 +275,9 @@ pub const WALL_HELD_TOPS_ALGO: u32 = 0x5401_0001;
 /// body over the step, swept half way to the landing) and no jump off the edge lands, the Drop link is cut and a walk-off GapDrop
 /// removed; a walk-off no client way tried lands from is removed where such a wall or ceiling stands on every line (it was kept)
 /// (level 7's S011 and S083: no client way down, PROVEN by the exe).
-pub const DROP_LANDS_ALGO: u32 = 0x5067_0011;
+/// 0012: rev 76+ speeds (`WALK_MPS = 3.71`, `CROUCH_MPS = 2.65`), `on_ground_stance` in `walk_off_rest`/`released_rest`,
+/// full-sweep `walk_line_blocked` (capped at 1.5 m), and `Verdict::Blocked` when all 3 standing lines are `DropWalk::Held`.
+pub const DROP_LANDS_ALGO: u32 = 0x5067_0012;
 /// The same for the gap links flown by the client's jump ([`Body::gap_flights`], A389), in [`grid_key_with_links`] only for a
 /// body that asks for it. A value of its own. 0007: [S3] the floors on the thin tops the gaps over one cross carry their top's
 /// centre line where a body is held on it (`grid::line_tops`), in the grid file. 0008: [F1] no clip pass press is kept unflown:
@@ -284,7 +288,8 @@ pub const DROP_LANDS_ALGO: u32 = 0x5067_0011;
 /// top to the gap searches (000a was its value before the merge with 000b). 000d: [retarget] each flown gap link keeps the grid
 /// way its press was flown along (`grid::gap::GridWay`). 000e: [backward landing] a flight lands only on a floor ahead of the
 /// take-off along the way its press is flown (`grid::gap_flown` `gap_lands_on`).
-pub const GAP_FLIGHTS_ALGO: u32 = 0x5389_000e;
+/// 000f: rev 76+ speeds (`WALK_CAP_MS = 3.71`, `SPRINT_MS = 5.2562`).
+pub const GAP_FLIGHTS_ALGO: u32 = 0x5389_000f;
 /// The same for the taken floors given back where the client's body rests and no floor names the place ([`Body::rest_floors`],
 /// A389), in [`grid_key_with_links`] only for a body that asks for it. A value of its own. 0102: the own-point stand test
 /// (`rest_floors::settle_near`: a standing body on the floor's own point, no push out of the walls, and 0.05-0.10 m around it

@@ -129,3 +129,25 @@ It prints the answer and then the HTTP status, e.g. `ok player@example.org
 42` and `200`. (If the `.env` quotes its values, take the quotes off, as
 release.sh's `read_admin` does.) Tell the player to sign in now with the
 password they want.
+
+## An account made by the admin
+
+Administrators can create an account, whether sign-ups are open or not: the
+page's New account tab, or `release/moderate add-account <login> [--name
+<shown name>] --reason R`. It takes the user name the player will sign in
+with (parsed as sign-in parses one, `session::UserName`, and not another
+account's), the shown name (empty: what a
+registration makes of the user name) and a reason for the audit trail
+(`g26_admin_actions`, kind `account`). The answer names the account id, the
+user name and the shown name.
+
+The account has no password (`Password::Unclaimed { until }` in
+`crates/session/src/lib.rs`): its first sign-in sets the password, by the
+same path as after a reset, and from then on it is an ordinary account. An
+unused one expires after 24 hours (`UNCLAIMED_LIMIT`): from `until` on every
+sign-in is refused (`SignInError::Expired`, told to the game as a wrong user
+name or password). The deadline is kept in `accounts.unclaimed_until` and
+written at once, so a restart keeps it. An expired account is not removed:
+the New account tab lists the accounts nobody signed in to yet, each with
+its deadline or "expired". A reset of the password makes one claimable
+again, as any reset does.

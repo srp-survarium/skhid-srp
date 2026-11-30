@@ -33,9 +33,9 @@ use crate::controller::tick::{Controller, CrouchInput, Settings, TickInput};
 /// The tick, s: the client's step, 50 ms (0x9CC878; every step of the traces is 50 ms). It was the census's 30 a second (C2 row
 /// 44); the phases below keep their times.
 const DT: f32 = 0.05;
-/// A walking body's speed, m/s: `player_params`' `desired` `walk_fwd`, the cap `base_player::max_speed` (0x2DC010) puts on a
-/// walking step's vector (docs/notes/sprint_state.md, Speed).
-const WALK_MPS: f32 = 3.5;
+/// A walking body's speed, m/s: `player_params`' `desired` `walk_fwd` (rev 76+), the cap `base_player::max_speed` (0x2DC010)
+/// puts on a walking step's vector (docs/notes/sprint_state.md, Speed).
+const WALK_MPS: f32 = 3.71;
 /// How far under the take-off the feet must go to have left it, m (or half the drop, when less).
 const LEAVE_M: f32 = 0.4;
 /// How far from its start across a body must get for its line to say anything, m.
@@ -111,7 +111,9 @@ pub(super) fn walk_line_blocked(world: &Collision, s: &Settings, body: &super::B
         radius: body.radius,
         margin: MARGIN_M,
     };
-    let way = Vec3::new(to.x - start.x, 0.0, to.z - start.z) * 0.5;
+    let flat_way = Vec3::new(to.x - start.x, 0.0, to.z - start.z);
+    let len = flat_way.x.hypot(flat_way.z);
+    let way = if len > 1.5 { flat_way * (1.5 / len) } else { flat_way };
     world.sweep_shape(shape, way, |f| f.normal.y < s.max_slope_cos).is_some()
 }
 
@@ -243,7 +245,7 @@ pub fn walk_drop(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, 
 /// A literal from the docs, flagged: no reader of the game data's `player_params` `movement_speed/desired/crouch_fwd` exists
 /// in this crate yet, as for the walk's [`WALK_MPS`]. [A1b] The release (`gap::Takeoff::Release`) does not hang on it: it is
 /// by position, and a let-go body carries no walk of its own past the stop blend.
-pub const CROUCH_MPS: f32 = 2.5;
+pub const CROUCH_MPS: f32 = 2.65;
 
 /// [A389] [`walk_drop`] in `stance` at `speed` m/s (the crouch key held throughout for [`Stance::Crouched`]).
 pub fn walk_drop_as(world: &Collision, s: &Settings, start: WalkStart, stance: Stance, speed: f32, from: Vec3, to: Vec3) -> DropWalk {
@@ -348,7 +350,7 @@ pub fn walk_off_rest(world: &Collision, s: &Settings, start: WalkStart, stance: 
         if left.is_none() && feet.y <= down {
             left = Some(n);
         }
-        let standing = !c.jumping && c.on_ground(s);
+        let standing = !c.jumping && c.on_ground_stance(s);
         let_go = match (let_go, left) {
             (Some((last, k)), _) => Some((last, k + 1)),
             (None, Some(_)) if standing => Some((walk, 0)),
@@ -470,7 +472,7 @@ pub fn released_rest(world: &Collision, s: &Settings, start: WalkStart, stance: 
         }
         match left {
             None if n >= LEAVE_STEPS => return None,
-            Some(t) if n - t >= LAND_STEPS => return (!c.jumping && c.on_ground(s)).then(|| c.feet()),
+            Some(t) if n - t >= LAND_STEPS => return (!c.jumping && c.on_ground_stance(s)).then(|| c.feet()),
             _ => {}
         }
     }
@@ -985,9 +987,19 @@ impl WalkGrid {
         }
         // [D2] No way down within the harmless fall: the walk's own deep landing, at its true depth (re-aimed where walking at it
         // arrives, else taught), as before.
-        // [blocked walk-offs] No client way tried goes down; where a wall or a ceiling no gait passes stands on every line, the link
-        // is Blocked (a walk-off is then removed, not kept as one no way lands from).
-        deep.map_or_else(|| if self.lines_blocked(world, s, from, to) { Verdict::Blocked } else { Verdict::Cut }, DeepLanding::verdict)
+        // [blocked walk-offs] No client way tried goes down; where a wall or a ceiling no gait passes stands on every line, or
+        // every standing line walked and stayed held on top (e.g. a parapet past the edge) while crouched/release/jump all failed,
+        // the link is Blocked (a walk-off is then removed, not kept as one no way lands from). NoMove and Unsettled stay Cut.
+        deep.map_or_else(
+            || {
+                if self.lines_blocked(world, s, from, to) || walks.iter().all(|w| *w == DropWalk::Held) {
+                    Verdict::Blocked
+                } else {
+                    Verdict::Cut
+                }
+            },
+            DeepLanding::verdict,
+        )
     }
 
     /// [blocked walk-offs] Whether no client way goes down a walk-off from `a` (at `from`) toward `to`, its standing walk lines
@@ -1468,10 +1480,10 @@ mod tests {
         let (gain, face) = (c.gravity * c.tick, landed.all.most);
         assert!((face / gain - 25.0).abs() < 1e-3, "the face's landing at a tick's starting speed: {landed:?}");
         let ground = landed.all.also.expect("the ground's landing hurts too");
-        assert!(ground < face && (ground - 11.53).abs() < 0.01, "{landed:?}");
+        assert!(ground < face && (ground - 11.04).abs() < 0.01, "{landed:?}");
         assert_eq!(landed.walkable, Landings::one(ground), "on walkable ground, the ground's landing alone");
         let pain = |l: Landings| l.pain(1.0, super::super::SecondLanding::Adds);
-        assert!((pain(landed.all) - 1.554).abs() < 0.002 && (pain(landed.walkable) - 0.637).abs() < 0.002, "{landed:?}");
+        assert!((pain(landed.all) - 1.363).abs() < 0.002 && (pain(landed.walkable) - 0.446).abs() < 0.002, "{landed:?}");
         assert!(SteepClosed::of(from, aim, feet, landed).is_some(), "closed by the face's landing");
         // A walk whose only landing is on walkable ground is no steep closing, however hard.
         let flat = Landed::NONE.and(crate::controller::tick::LandingGround::Walkable, 15.0);
@@ -1625,6 +1637,31 @@ mod tests {
         assert!(!blocked(&wall(2.0, 2.5)), "a ledge under the step");
         assert!(blocked(&ceiling(3.0)), "a ceiling 1.0 m over the deck");
         assert!(!blocked(&ceiling(3.5)), "a ceiling 1.5 m over the deck");
+        // A parapet 0.65 m ahead on an 0.85 m drop (past half-way 0.425 m): full horizontal sweep catches it.
+        let parapet_at = |x: f32, hi: f32| {
+            let (a, b, c, d) = (Vec3::new(x, 2.0, -2.0), Vec3::new(x, 2.0, 2.0), Vec3::new(x, hi, 2.0), Vec3::new(x, hi, -2.0));
+            [t([a, b, c]), t([a, c, d]), t([a, c, b]), t([a, d, c])]
+        };
+        assert!(walk_line_blocked(&deck(&parapet_at(0.65, 3.1)), &s, &body, Vec3::new(0.0, 2.0, 0.0), Vec3::new(0.85, 1.0, 0.0)));
+    }
+
+    /// Crouched `walk_off_rest` and `released_rest` settle on the lower floor (`on_ground_stance`, not `on_ground`, which is
+    /// always false while crouched).
+    #[test]
+    fn crouched_walk_off_and_release_rest_on_a_lower_floor() {
+        let s = Settings::LIVE;
+        let start = WalkStart::Clear;
+        let mut tris = Vec::new();
+        tris.extend(quad(-10.0, 10.0, -10.0, 10.0, 0.0));
+        tris.extend(quad(-5.0, 0.0, -2.0, 2.0, 1.5));
+        let world = Collision::build(&tris);
+        let (from, to) = (Vec3::new(-0.3, 1.5, 0.0), Vec3::new(0.4, 0.0, 0.0));
+        let walk = walk_off_rest(&world, &s, start, Stance::Crouched, CROUCH_MPS, from, to);
+        assert!(matches!(walk, DropWalk::LandsAt(feet, _) if feet.y < 0.05), "{walk:?}");
+        let way = Vec3::new(1.0, 0.0, 0.0);
+        let at = release_point(&world, &s, start, Stance::Crouched, CROUCH_MPS, from, way).expect("a crouched release point");
+        let rest = released_rest(&world, &s, start, Stance::Crouched, CROUCH_MPS, from, way, at, to.y).expect("crouched release rests");
+        assert!(rest.y < 0.05, "{rest:?}");
     }
 
     /// A take-off boxed in by walls (the body cannot move from it on any line) says nothing of the drop: the link is kept.

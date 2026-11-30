@@ -34,8 +34,11 @@ summed at 0x33F2C0); `slash` the bear trap's bite only (2 rows); `explosive`
 grenade blasts (2 configs); `toxic`, `fire`, `shock`, `radiation` map zones
 (524, 150, 104, 96 rows) (PROVEN: the configs' keys and their readers).
 Penetration P is the hit's +38h: a bullet's for `ranged`, 1.0 for a blast
-(0x339853), the zone's `max_armor_piercing` for an anomaly, the trap's
-`armor_piercing` 1.
+(`bullet_manager::explode` hits each bone with `fld1` as its piercing,
+0x339853, read by `hit_body_part` 0x2E5099, so no armour of 1 or less stops
+any of it; srp's blast protection is a modifier instead,
+`built-in-bonuses.md`), the zone's `max_armor_piercing` for an anomaly, the
+trap's `armor_piercing` 1.
 
 ## Weight
 

@@ -45,5 +45,12 @@
   "walker_shapes": false,
   "share0_drop": false,
   "rim_walk_on": false,
-  "walk_gait": false
+  "walk_gait": false,
+  "exits_flown": false,
+  "jump_window_cut": false,
+  "jump_window_taught": false,
+  "window_leads_flown": false,
+  "drop_landings_flown": false,
+  "landing_walk_on": false,
+  "press_rest_centre": false
 }

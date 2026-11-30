@@ -414,10 +414,14 @@ pub fn sense_looks_through(
         };
         // A shot by its weapon's reach (never farther: the cheat adds none
         // past the game's), else by the flat range.
-        let range = match (sound.kind, tuning.shots) {
+        let mut range = match (sound.kind, tuning.shots) {
             (SoundKind::Shot, ShotRanges::ByWeapon { unknown_m }) => sound.reach_m.unwrap_or(unknown_m),
             _ => sound_range(tuning.ranges, sound.kind, base, hearing),
         };
+        // Quiet steps (`#2937`, mods `1410..1414`): linear `(1.0 - q)` range scale on footsteps & landings only.
+        if matches!(sound.kind, SoundKind::Sprint | SoundKind::Jump) {
+            range *= 1.0 - enemy.quiet_steps;
+        }
         let distance = hearing_distance(tuning.ranges, me.feet, sound.at);
         let by_reach = matches!((sound.kind, tuning.shots), (SoundKind::Shot, ShotRanges::ByWeapon { .. }));
         if distance > range
@@ -488,7 +492,8 @@ pub fn sense_looks_through(
                 continue;
             }
             let heard = &mut rays.heard_by_team[usize::from(me.team & 1)];
-            if distance > sound_range(tuning.ranges, SoundKind::Sprint, step_m, hearing) {
+            let step_range = sound_range(tuning.ranges, SoundKind::Sprint, step_m, hearing) * (1.0 - enemy.quiet_steps);
+            if distance > step_range {
                 let flat_m = me.feet.distance_xz(enemy.feet);
                 heard.steps_refused += u64::from(matches!(tuning.ranges, HearingRanges::Game { .. }) && flat_m <= hearing * step_m);
                 continue;
@@ -751,6 +756,7 @@ mod tests {
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
+            quiet_steps: 0.0,
         }
     }
 
@@ -1732,5 +1738,66 @@ mod tests {
         let game = HearingRanges::Game { crouch_step_m: 10.0 };
         let range = sound_range(game, SoundKind::Switch, 50.0, 2.0);
         assert_eq!(range, RELOAD_CULL_M);
+    }
+
+    #[test]
+    fn quiet_steps_shrinks_sprint_jump_and_footsteps_but_not_trap_or_shot() {
+        // Place enemy behind `me` (yaw = 0 faces +z, enemy at -z) so sight never triggers.
+        let me = place(0, 0, Vec3::ZERO, 0.0);
+        let tuning = SenseTuning {
+            ranges: HearingRanges::Game { crouch_step_m: 10.0 },
+            step_m: 17.0,
+            sprint_m: 17.0,
+            shot_m: 20.0,
+            ..SenseTuning::default()
+        };
+        let cheats = CheatTuning { hearing: 1.0, ..CheatTuning::default() };
+        let empty = RayTree::build(&[]);
+
+        let heard_sound = |kind: SoundKind, dist: f32, quiet_steps: f32| {
+            let enemy = PlaceView {
+                quiet_steps,
+                ..place(1, 1, Vec3::new(0.0, 0.0, -dist), 0.0)
+            };
+            let sound = Sound {
+                from: 1,
+                kind,
+                at: enemy.feet,
+                time: 100,
+                reach_m: Some(20.0),
+            };
+            let v = view(vec![me.clone(), enemy], vec![sound]);
+            !sense(&me, &v, &empty, &tuning, &cheats, 0, &[1], &mut RayBudget::new(100), &mut Rng::new(1)).is_empty()
+        };
+
+        // 17 m * (1 - 0.15) = 14.45 m: at 15.0 m a quiet-steps enemy's sprint/jump is unheard, while q=0 is heard.
+        assert!(heard_sound(SoundKind::Sprint, 15.0, 0.0));
+        assert!(!heard_sound(SoundKind::Sprint, 15.0, 0.15));
+        assert!(heard_sound(SoundKind::Sprint, 14.0, 0.15));
+        assert!(heard_sound(SoundKind::Jump, 15.0, 0.0));
+        assert!(!heard_sound(SoundKind::Jump, 15.0, 0.15));
+        // Trap and Shot are unaffected by quiet_steps.
+        assert!(heard_sound(SoundKind::Trap, 15.0, 0.15));
+        assert!(heard_sound(SoundKind::Shot, 18.0, 0.15));
+
+        // Continuous walking and crouched footsteps scale by (1 - 0.15) too.
+        let heard_step = |dist: f32, crouched: bool, quiet_steps: f32| {
+            let enemy = PlaceView {
+                velocity: [2.0, 0.0],
+                keys: if crouched { crate::v026g::drive::key::CROUCH } else { 0 },
+                quiet_steps,
+                ..place(1, 1, Vec3::new(0.0, 0.0, -dist), 0.0)
+            };
+            let v = view(vec![me.clone(), enemy], vec![]);
+            !sense(&me, &v, &empty, &tuning, &cheats, 0, &[1], &mut RayBudget::new(100), &mut Rng::new(1)).is_empty()
+        };
+        // Upright step_m = 17 m -> 14.45 m.
+        assert!(heard_step(15.0, false, 0.0));
+        assert!(!heard_step(15.0, false, 0.15));
+        assert!(heard_step(14.0, false, 0.15));
+        // Crouched crouch_step_m = 10 m -> 8.5 m.
+        assert!(heard_step(9.0, true, 0.0));
+        assert!(!heard_step(9.0, true, 0.15));
+        assert!(heard_step(8.0, true, 0.15));
     }
 }

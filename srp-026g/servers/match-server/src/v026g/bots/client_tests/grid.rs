@@ -51,7 +51,7 @@ const SLACK_M: f32 = 0.2;
 /// The wait after a press before the body is read, ms.
 const AFTER_MS: u32 = 1_500;
 /// A press at or above this speed is a sprint's, m/s.
-const SPRINT_MPS: f32 = 4.5;
+const SPRINT_MPS: f32 = 4.77;
 /// A press counts for a link when it is made within this flat distance of the anchor, m.
 const NEAR_M: f32 = 6.0;
 

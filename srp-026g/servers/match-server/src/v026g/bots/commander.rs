@@ -2024,7 +2024,7 @@ impl Bots {
             .threat
             .gang_rule()
             .map(|rule| team::GangUp { rule, partners: &partners, focus: &focus, tally: &tactics.gang_tally });
-        for (place, assignment, changed) in team::assign_trapped(
+        for team::Decision { place, assignment, changed, ranked } in team::assign_trapped(
             asking,
             now,
             gap,
@@ -2184,13 +2184,10 @@ impl Bots {
                 super::concede::tally(team, tally);
             }
             if self.trace.enabled() {
-                let (mut top, left) = asked
+                let left = asked
                     .iter()
                     .find(|(p, _, _)| *p == place)
-                    .map(|(_, c, was)| (c.clone(), was.clone()))
-                    .unwrap_or_default();
-                let bands = team::Bands::used();
-                top.sort_by(|a, b| bands.better(a, b, gap < 0.0));
+                    .and_then(|(_, _, was)| was.clone());
                 let json = |c: &plays::Candidate| {
                     serde_json::json!({
                         "play": format!("{:?}", c.kind),
@@ -2205,7 +2202,7 @@ impl Bots {
                 // The play it leaves: its candidate now (null when it is
                 // none), so a trace says why it was left.
                 let left = left.map(|was| {
-                    let now_as = top
+                    let now_as = ranked
                         .iter()
                         .find(|c| c.kind == was.kind && c.target == was.target)
                         .map(json);
@@ -2215,7 +2212,7 @@ impl Bots {
                         "candidate": now_as,
                     })
                 });
-                let top: Vec<serde_json::Value> = top.iter().take(5).map(json).collect();
+                let top: Vec<serde_json::Value> = ranked.iter().take(5).map(json).collect();
                 self.trace.line(serde_json::json!({
                     "t": now, "bot": place, "team": team,
                     "pos": me.feet.to_array(), "health": me.health,
@@ -2740,6 +2737,7 @@ mod tests {
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
+            quiet_steps: 0.0,
         }
     }
 

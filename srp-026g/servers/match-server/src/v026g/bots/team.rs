@@ -609,15 +609,25 @@ pub enum Commit {
 /// [`Assignment::reason`] of a take kept by [`Commit::Finish`].
 pub const FINISH_REASON: &str = "a take within reach, unseen: finished first";
 
-/// The assignments for one commander tick: `(place, assignment, changed)`,
-/// the score level. A bot with no candidate at all gets none.
-pub fn assign(asking: Vec<Asking>, now: u32) -> Vec<(Place, Assignment, bool)> {
+/// A command and the candidates considered for it, in the order shown in
+/// the trace. The commander's stable ranking preserves ties in play order.
+#[derive(Debug)]
+pub struct Decision {
+    pub place: Place,
+    pub assignment: Assignment,
+    pub changed: bool,
+    pub ranked: Vec<Candidate>,
+}
+
+/// The assignments for one commander tick, the score level. A bot with
+/// no candidate at all gets none.
+pub fn assign(asking: Vec<Asking>, now: u32) -> Vec<Decision> {
     assign_at(asking, now, 0.0)
 }
 
 /// [`assign`] for a team at score gap `gap` (the HUD's points, ours less
 /// theirs).
-pub fn assign_at(asking: Vec<Asking>, now: u32, gap: f32) -> Vec<(Place, Assignment, bool)> {
+pub fn assign_at(asking: Vec<Asking>, now: u32, gap: f32) -> Vec<Decision> {
     assign_with(asking, now, &Bands::used(), gap)
 }
 
@@ -639,7 +649,7 @@ pub fn assign_trapped(
     given_up: &[Place],
     shaky: &[Place],
     pass: Pass,
-) -> Vec<(Place, Assignment, bool)> {
+) -> Vec<Decision> {
     assign_given_up(asking, now, &Bands::used(), gap, given_up, shaky, pass)
 }
 
@@ -649,7 +659,7 @@ pub fn assign_with(
     now: u32,
     bands: &Bands,
     gap: f32,
-) -> Vec<(Place, Assignment, bool)> {
+) -> Vec<Decision> {
     assign_given_up(asking, now, bands, gap, &[], &[], Pass::default())
 }
 
@@ -748,7 +758,7 @@ fn assign_given_up(
     given_up: &[Place],
     shaky: &[Place],
     pass: Pass,
-) -> Vec<(Place, Assignment, bool)> {
+) -> Vec<Decision> {
     let gang = pass.gang;
     let behind = gap < 0.0;
     for bot in &mut asking {
@@ -897,7 +907,12 @@ fn assign_given_up(
                     intents.push((bot.place, current.kind, current.target));
                 }
                 given.push((current.kind, current.target));
-                out.push((bot.place, Assignment { reason: FINISH_REASON, ..current.clone() }, false));
+                out.push(Decision {
+                    place: bot.place,
+                    assignment: Assignment { reason: FINISH_REASON, ..current.clone() },
+                    changed: false,
+                    ranked: bot.candidates,
+                });
                 continue;
             }
         }
@@ -1028,9 +1043,9 @@ fn assign_given_up(
             (false, Some(current)) => current.since,
             _ => now,
         };
-        out.push((
-            bot.place,
-            Assignment {
+        out.push(Decision {
+            place: bot.place,
+            assignment: Assignment {
                 kind: choice.kind,
                 target: choice.target,
                 slot: choice.slot,
@@ -1039,7 +1054,8 @@ fn assign_given_up(
                 reason,
             },
             changed,
-        ));
+            ranked: bot.candidates,
+        });
     }
     if let Some(g) = gang {
         // The enemies the team's bots are aimed at at the end of the pass, and those with three or more.
@@ -1145,7 +1161,7 @@ mod tests {
             },
         ];
         let out = assign(asking, 1_000);
-        let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+        let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
         assert_eq!(of(2), PlayKind::Collect);
         assert_eq!(
             of(1),
@@ -1189,7 +1205,7 @@ mod tests {
                 },
             ];
             let out = assign(asking, 1_000 + HOLD_FRESH_MS);
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         // A little better placed: the holder keeps it.
@@ -1239,7 +1255,7 @@ mod tests {
                 },
             ];
             let out = assign(asking, 1_000 + HOLD_FRESH_MS);
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         let (collect, roam) = (PlayKind::Collect, PlayKind::Roam);
@@ -1299,7 +1315,7 @@ mod tests {
                 });
             }
             let out = assign_trapped(asking, now, 0.0, &[], shaky, Pass::default());
-            out.iter().find(|(p, _, _)| *p == 2).unwrap().1.kind
+            out.iter().find(|d| d.place == 2).unwrap().assignment.kind
         };
         let (collect, roam) = (PlayKind::Collect, PlayKind::Roam);
         let fresh = 1_000 + HOLD_FRESH_MS - 1;
@@ -1371,8 +1387,8 @@ mod tests {
         ];
         let out = assign(asking, 1_000 + HOLD_FRESH_MS);
         out.iter()
-            .find(|(_, a, _)| a.kind == PlayKind::Collect)
-            .map_or(usize::MAX, |(p, _, _)| *p)
+            .find(|d| d.assignment.kind == PlayKind::Collect)
+            .map_or(usize::MAX, |d| d.place)
     }
 
     /// A held slot is compared without the two bots' personalities: a
@@ -1435,7 +1451,7 @@ mod tests {
             }],
             1_000,
         );
-        assert_eq!(out[0].1.kind, PlayKind::Cut);
+        assert_eq!(out[0].assignment.kind, PlayKind::Cut);
         let out = assign(
             vec![
                 Asking {
@@ -1459,7 +1475,7 @@ mod tests {
             ],
             1_000,
         );
-        let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+        let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
         assert_eq!((of(1), of(2)), (PlayKind::Roam, PlayKind::Collect));
     }
 
@@ -1527,7 +1543,7 @@ mod tests {
                 },
             ];
             let out = assign_trapped(asking, 1_000, 0.0, given_up, &[], Pass::default());
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         let (collect, roam) = (PlayKind::Collect, PlayKind::Roam);
@@ -1570,7 +1586,7 @@ mod tests {
                 },
             ];
             let out = assign_trapped(asking, 1_000, 0.0, &[], &[], Pass { gang: None, held_in_pass });
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         assert_eq!(run(false), (PlayKind::Trade, PlayKind::Crossfire), "off: a filler for one pass");
@@ -1603,19 +1619,39 @@ mod tests {
             c(PlayKind::Roam, Rank::Roam, 0.5, None, 1),
             c(PlayKind::Roam, Rank::Roam, 0.6, None, 2),
         ]);
-        assert!(!out[0].2 && out[0].1.since == 100);
+        assert!(!out[0].changed && out[0].assignment.since == 100);
         // Much better: changed.
         let out = ask(vec![
             c(PlayKind::Roam, Rank::Roam, 0.3, None, 1),
             c(PlayKind::Roam, Rank::Roam, 0.6, None, 2),
         ]);
-        assert!(out[0].2 && out[0].1.target == TargetRef::Battery(2));
+        assert!(out[0].changed && out[0].assignment.target == TargetRef::Battery(2));
         // A higher band, however low its score: changed.
         let out = ask(vec![
             c(PlayKind::Roam, Rank::Roam, 0.9, None, 1),
             c(PlayKind::Collect, Rank::Objective, 0.1, None, 3),
         ]);
-        assert_eq!(out[0].1.kind, PlayKind::Collect);
+        assert_eq!(out[0].assignment.kind, PlayKind::Collect);
+    }
+
+    #[test]
+    fn the_trace_keeps_tied_plays_in_their_original_order() {
+        let asks = vec![Asking {
+            place: 0,
+            candidates: vec![
+                c(PlayKind::Roam, Rank::Roam, 0.1, None, 2),
+                c(PlayKind::Roam, Rank::Roam, 0.8, None, 9),
+                c(PlayKind::Roam, Rank::Roam, 0.8, None, 1),
+            ],
+            current: None,
+            commit: Commit::Free,
+        }];
+        let decision = assign(asks, 1_000).pop().unwrap();
+        assert_eq!(decision.assignment.target, TargetRef::Battery(9));
+        assert_eq!(
+            decision.ranked.iter().map(|c| c.target).collect::<Vec<_>>(),
+            [TargetRef::Battery(9), TargetRef::Battery(1), TargetRef::Battery(2)]
+        );
     }
 
     #[test]
@@ -1647,10 +1683,10 @@ mod tests {
         };
         // Not committed: the far better play of its band takes the bot.
         let out = ask(false, fight());
-        assert!(out[0].2 && out[0].1.kind == PlayKind::PairUp);
+        assert!(out[0].changed && out[0].assignment.kind == PlayKind::PairUp);
         // Committed: kept, with its start time.
         let out = ask(true, fight());
-        assert!(!out[0].2 && out[0].1.kind == PlayKind::Crossfire && out[0].1.since == 100);
+        assert!(!out[0].changed && out[0].assignment.kind == PlayKind::Crossfire && out[0].assignment.since == 100);
         // A play that keeps it alive still takes it: a heal, a retreat.
         for kind in [PlayKind::Heal, PlayKind::Retreat] {
             let out = ask(
@@ -1660,7 +1696,7 @@ mod tests {
                     c(kind, Rank::Fight, 0.9, None, 2),
                 ],
             );
-            assert!(out[0].2 && out[0].1.kind == kind);
+            assert!(out[0].changed && out[0].assignment.kind == kind);
         }
         // A higher band still takes it, however low its score.
         let out = ask(
@@ -1670,10 +1706,10 @@ mod tests {
                 c(PlayKind::Collect, Rank::Objective, 0.1, None, 3),
             ],
         );
-        assert_eq!(out[0].1.kind, PlayKind::Collect);
+        assert_eq!(out[0].assignment.kind, PlayKind::Collect);
         // Its play no longer a candidate: it changes (commitment is not a candidate).
         let out = ask(true, vec![c(PlayKind::PairUp, Rank::Fight, 0.5, None, 2)]);
-        assert!(out[0].2 && out[0].1.kind == PlayKind::PairUp);
+        assert!(out[0].changed && out[0].assignment.kind == PlayKind::PairUp);
     }
 
     /// [A394 (b), `commit.finish_take`] A take finished first: kept against a far better play of its band, a higher band and
@@ -1693,11 +1729,14 @@ mod tests {
             assign(vec![Asking { place: 0, candidates, current: Some(&current), commit }], 2_000)
         };
         let collect = || c(PlayKind::Collect, Rank::Objective, 0.3, Some(7), 1);
-        let kept = |out: &[(Place, Assignment, bool)]| {
-            !out[0].2 && out[0].1.kind == PlayKind::Collect && out[0].1.since == 100 && out[0].1.reason == FINISH_REASON
+        let kept = |out: &[Decision]| {
+            !out[0].changed
+                && out[0].assignment.kind == PlayKind::Collect
+                && out[0].assignment.since == 100
+                && out[0].assignment.reason == FINISH_REASON
         };
         let better = || vec![collect(), c(PlayKind::Raid, Rank::Objective, 0.9, None, 2)];
-        assert!(ask(Commit::Free, better())[0].2, "free: the far better play of its band takes it");
+        assert!(ask(Commit::Free, better())[0].changed, "free: the far better play of its band takes it");
         assert!(kept(&ask(Commit::Finish, better())), "finished: kept against its band");
         let alarm = vec![collect(), c(PlayKind::Escort, Rank::Alarm, 0.9, None, 2)];
         assert!(kept(&ask(Commit::Finish, alarm)), "finished: kept against a higher band");
@@ -1705,7 +1744,7 @@ mod tests {
         assert!(kept(&ask(Commit::Finish, Vec::new())), "and with no candidate at all");
         for kind in [PlayKind::Heal, PlayKind::Retreat] {
             let out = ask(Commit::Finish, vec![collect(), c(kind, Rank::Alarm, 0.9, None, 2)]);
-            assert!(out[0].2 && out[0].1.kind == kind, "a survival play still takes it: {kind:?}");
+            assert!(out[0].changed && out[0].assignment.kind == kind, "a survival play still takes it: {kind:?}");
         }
         // Its slot: a teammate served first (the better best score) does not get it, whatever his score.
         let mate = vec![c(PlayKind::Collect, Rank::Objective, 0.95, Some(7), 1), c(PlayKind::Roam, Rank::Roam, 0.2, None, 3)];
@@ -1716,7 +1755,7 @@ mod tests {
             ],
             2_000,
         );
-        let of = |place: Place| out.iter().find(|(p, _, _)| *p == place).map(|(_, a, _)| a.kind);
+        let of = |place: Place| out.iter().find(|d| d.place == place).map(|d| d.assignment.kind);
         assert_eq!((of(0), of(1)), (Some(PlayKind::Collect), Some(PlayKind::Roam)));
     }
 
@@ -1763,7 +1802,7 @@ mod tests {
             bands,
             gap,
         );
-        (out[0].1.kind, out[0].2)
+        (out[0].assignment.kind, out[0].changed)
     }
 
     #[test]
@@ -1882,7 +1921,7 @@ mod tests {
                 },
             ];
             let out = assign_with(asking, 1_000, &BANDS, 0.0);
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         assert_eq!(run(0.15), (PlayKind::Raid, PlayKind::Cut));
@@ -1907,7 +1946,7 @@ mod tests {
                 },
             ];
             let out = assign_with(asking, 1_000, &BANDS, 0.0);
-            out.iter().find(|(p, _, _)| *p == 2).unwrap().1.kind
+            out.iter().find(|d| d.place == 2).unwrap().assignment.kind
         };
         assert_eq!(guards(0.12), PlayKind::HoldExit);
         assert_eq!(guards(0.5), PlayKind::GuardLead);
@@ -1967,7 +2006,7 @@ mod tests {
                 },
             ];
             let out = assign_with(asking, 1_000, &BANDS, gap);
-            let of = |place| out.iter().find(|(p, _, _)| *p == place).unwrap().1.kind;
+            let of = |place| out.iter().find(|d| d.place == place).unwrap().assignment.kind;
             (of(1), of(2))
         };
         assert_eq!(run(-1.0), (PlayKind::Raid, PlayKind::Raid));
@@ -2003,7 +2042,7 @@ mod tests {
         GangRule { free: 1, step: 0.5, floor: 0.25 }
     }
 
-    fn capped(asking: Vec<Asking>, partners: &[(Place, Place)], tally: &GangTally) -> Vec<(Place, Assignment, bool)> {
+    fn capped(asking: Vec<Asking>, partners: &[(Place, Place)], tally: &GangTally) -> Vec<Decision> {
         let gang = GangUp { rule: rule(), partners, focus: &[], tally };
         assign_given_up(asking, 1_000, &Bands::default(), 0.0, &[], &[], Pass { gang: Some(&gang), held_in_pass: false })
     }
@@ -2086,8 +2125,8 @@ mod tests {
             .collect()
     }
 
-    fn targets(out: &[(Place, Assignment, bool)]) -> Vec<(Place, TargetRef)> {
-        let mut v: Vec<_> = out.iter().map(|(p, a, _)| (*p, a.target)).collect();
+    fn targets(out: &[Decision]) -> Vec<(Place, TargetRef)> {
+        let mut v: Vec<_> = out.iter().map(|d| (d.place, d.assignment.target)).collect();
         v.sort_by_key(|&(p, _)| p);
         v
     }
@@ -2153,7 +2192,7 @@ mod tests {
         ];
         let out = capped(asking, &[], &GangTally::default());
         assert_eq!(targets(&out)[2], (3, TargetRef::Place(11)));
-        assert!(out.iter().filter(|(p, ..)| *p != 3).all(|(_, _, changed)| !changed), "a running play is not dropped for the cap");
+        assert!(out.iter().filter(|d| d.place != 3).all(|d| !d.changed), "a running play is not dropped for the cap");
         // With nothing else the capped candidate is still taken (a floor, no veto).
         let lone = vec![
             Asking { place: 1, candidates: vec![aimed(PlayKind::PairUp, Rank::Fight, 10, 0.9)], current: None, commit: Commit::Free },
@@ -2183,7 +2222,7 @@ mod tests {
                 },
             ];
             let out = capped(asking, &[], &GangTally::default());
-            out.iter().find(|(p, ..)| *p == 3).unwrap().1.kind
+            out.iter().find(|d| d.place == 3).unwrap().assignment.kind
         };
         // 0.9 x 0.5 = 0.45: a roam of 0.6 beats it across the band, a roam of 0.3 does not.
         assert_eq!(kind_of(0.6), PlayKind::Roam);
@@ -2244,7 +2283,7 @@ mod tests {
             },
         ];
         let out = capped(asking, &[], &GangTally::default());
-        let (_, assigned, changed) = out.iter().find(|(p, ..)| *p == 3).unwrap();
+        let Decision { assignment: assigned, changed, .. } = out.iter().find(|d| d.place == 3).unwrap();
         assert_eq!(assigned.kind, PlayKind::Intercept);
         assert_eq!(assigned.target, TargetRef::Place(10));
         assert!(*changed);
@@ -2320,29 +2359,29 @@ mod tests {
         // A higher band (a Collect in the objective band) and a better play of its band: kept while held.
         for other in [c(PlayKind::Collect, Rank::Objective, 0.3, None, 2), c(PlayKind::PairUp, Rank::Fight, 0.95, None, 3)] {
             let out = ask(Commit::Held, Some(&held), vec![cover(), other.clone()]);
-            assert!(!out[0].2 && out[0].1.kind == PlayKind::CoverHuman && out[0].1.since == 100, "{other:?}: {out:?}");
+            assert!(!out[0].changed && out[0].assignment.kind == PlayKind::CoverHuman && out[0].assignment.since == 100, "{other:?}: {out:?}");
             let free = ask(Commit::Free, Some(&held), vec![cover(), other.clone()]);
-            assert!(free[0].2 && free[0].1.kind == other.kind, "not held: taken ({other:?})");
+            assert!(free[0].changed && free[0].assignment.kind == other.kind, "not held: taken ({other:?})");
         }
         // An alarm and a survival play take it, suspending it.
         for other in [c(PlayKind::Trade, Rank::Alarm, 0.2, None, 4), c(PlayKind::Heal, Rank::Fight, 0.9, None, 5)] {
             let out = ask(Commit::Held, Some(&held), vec![cover(), other.clone()]);
-            assert!(out[0].2 && out[0].1.kind == other.kind && out[0].1.reason == INTERRUPT_REASON, "{other:?}: {out:?}");
+            assert!(out[0].changed && out[0].assignment.kind == other.kind && out[0].assignment.reason == INTERRUPT_REASON, "{other:?}: {out:?}");
         }
         let resumes = Commit::Resumes { kind: PlayKind::CoverHuman, target: TargetRef::Battery(1) };
         let trade = Assignment { kind: PlayKind::Trade, target: TargetRef::Battery(4), reason: INTERRUPT_REASON, ..held.clone() };
         // The interrupter still kept: it runs on, the held play still suspended.
         let out = ask(resumes, Some(&trade), vec![c(PlayKind::Trade, Rank::Alarm, 0.2, None, 4), cover()]);
-        assert!(!out[0].2 && out[0].1.kind == PlayKind::Trade && out[0].1.reason == INTERRUPT_REASON);
+        assert!(!out[0].changed && out[0].assignment.kind == PlayKind::Trade && out[0].assignment.reason == INTERRUPT_REASON);
         // The interrupter over (its play ended): the held play back, over a better one of a higher band.
         let out = ask(resumes, None, vec![c(PlayKind::Collect, Rank::Objective, 0.9, None, 2), cover()]);
-        assert!(out[0].2 && out[0].1.kind == PlayKind::CoverHuman && out[0].1.reason == RESUME_REASON, "{out:?}");
+        assert!(out[0].changed && out[0].assignment.kind == PlayKind::CoverHuman && out[0].assignment.reason == RESUME_REASON, "{out:?}");
         // ... but another interrupter first, the held play still suspended.
         let out = ask(resumes, None, vec![c(PlayKind::Escort, Rank::Alarm, 0.4, None, 6), cover()]);
-        assert!(out[0].1.kind == PlayKind::Escort && out[0].1.reason == INTERRUPT_REASON, "{out:?}");
+        assert!(out[0].assignment.kind == PlayKind::Escort && out[0].assignment.reason == INTERRUPT_REASON, "{out:?}");
         // No longer a candidate: the best play.
         let out = ask(resumes, None, vec![c(PlayKind::Collect, Rank::Objective, 0.9, None, 2)]);
-        assert!(out[0].1.kind == PlayKind::Collect && out[0].1.reason == "the best play", "{out:?}");
+        assert!(out[0].assignment.kind == PlayKind::Collect && out[0].assignment.reason == "the best play", "{out:?}");
     }
 
     #[test]

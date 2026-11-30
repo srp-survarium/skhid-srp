@@ -2936,7 +2936,7 @@ bc_env=$(changed_env "s|^SKHID_PATCH_LIST=.*|SKHID_PATCH_LIST=$T/content-list.ts
 # $bc: the release's build (--full); $bcq: a quick build (--slow); $bc0: the plain command.
 cat >"$T/bc0" <<EOF
 #!/usr/bin/env bash
-SKHID_RELEASE_ENV=$bc_env SKHID_TEST_BUILD_MOVIE=$T/build-movie SKHID_TEST_BUILD_SITE=$T/build-site TEST_DIR=$T exec "$here/build-content" "\$@" --tree "$C" --manifest "$T/content.tsv"
+SKHID_RELEASE_ENV=$bc_env SKHID_TEST_BUILD_MOVIE=$T/build-movie SKHID_TEST_BUILD_SITE=$T/build-site SKHID_TEST_COMPACTED=\${SKHID_TEST_COMPACTED-} TEST_DIR=$T exec "$here/build-content" "\$@" --tree "$C" --manifest "$T/content.tsv"
 EOF
 printf '#!/usr/bin/env bash\nexec %q "$@" --slow\n' "$T/bc0" >"$T/bcq"
 printf '#!/usr/bin/env bash\nexec %q "$@" --full\n' "$T/bc0" >"$T/bc"
@@ -2993,6 +2993,11 @@ check "build-content (quick): ... marked QUICK-BUILD, no release.sh next" bash -
 expect_refused "build-content: --quick is no option (the plain command is the quick build)" "unknown option --quick" \
     "$bcq" 41 --out "$T/work/c41qq" --quick
 expect_refused "build-content never overwrites" "already there" "$bc" 41 --out "$T/work/content-rev41"
+# The compacted configs (build_content.py's COMPACTED): the stand-in tree makes none of the real
+# list's files, so its builds name none (SKHID_TEST_COMPACTED empty); one no edit list makes stops it.
+expect_refused "build-content: a compacted config no edit list makes stops the build" \
+    "COMPACTED names 1 file(s) no edit list makes: gameplay/items/none.txt" \
+    env SKHID_TEST_COMPACTED=gameplay/items/none.txt "$T/bc" 41 --out "$T/work/c41-compacted"
 out=$("$bc" 41 --out "$T/work/c41site" --site 2>&1) || fail "build-content --site: $out"
 check "build-content --site: the site's pages in its tree, of the list and the new patch" bash -c \
     "grep -q 'the site.s pages: built from the list.s patches and resources.db.patch_41' <<<\"\$1\" && tail -n 1 $T/build-site.args | grep -qx -- '--tree $C --with $T/work/c41site/resources.db.patch_41' && grep -q 'resources.db.patch_41' $C/srp-026g/servers/web-server/maps/built-from.tsv" _ "$out"

@@ -7,6 +7,7 @@
 //! life starts with) and the item's storage (`stored`, the profile item's `condition_or_stack`), a spawn fills the
 //! slot with `min(units, stored)` and the storage loses it, a death gives back what is left.
 
+use survarium::quick_order::{Index, KEYS, Order, Place};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::POCKET_SLOTS;
 use survarium::v026g::match_msgs::players::Supplies;
@@ -89,6 +90,35 @@ pub fn quick_use_of(kit: &KitSlots, slot: u8) -> Option<usize> {
     quick_use_order(|i| kit[i].is_some_and(|pocket| pocket.units > 0)).position(|i| i == at)
 }
 
+/// Maps each of the six quick-use keys (`key::QUICK[0..6]`) to the pocket index (`0..6` in [`POCKET_SLOTS`]) it
+/// activates under a kit's custom [`Order`] (`#2886`), accounting for a worn oxygen tank (`#2884`) and artefact
+/// containers. Keys bound to the oxygen tank, an artefact container, or nothing map to `None`.
+pub fn quick_key_pockets(
+    order: Order,
+    pockets_present: [bool; KEYS],
+    has_oxygen_tank: bool,
+    artefact_containers: usize,
+) -> [Option<usize>; KEYS] {
+    let mut present = Vec::with_capacity(KEYS);
+    for (i, &filled) in pockets_present.iter().enumerate() {
+        if filled && let Some(index) = Index::parse(i as u8) {
+            present.push(Some(Place::Pocket(index)));
+        }
+    }
+    if has_oxygen_tank {
+        present.push(Some(Place::Tank));
+    }
+    for c in 0..artefact_containers.min(KEYS) {
+        if let Some(index) = Index::parse(c as u8) {
+            present.push(Some(Place::Container(index)));
+        }
+    }
+    order.keys(&present).map(|at| match at.and_then(|at| present.get(at).copied().flatten()) {
+        Some(Place::Pocket(index)) => Some(usize::from(index.get())),
+        _ => None,
+    })
+}
+
 /// The pockets of every kit of a profile (the first kit's only, when asked).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProfilePockets {
@@ -158,5 +188,29 @@ mod tests {
         let mut none = support(PocketStore::PerLife);
         none.kits.clear();
         assert_eq!(ProfilePockets::of_profile(&none, true), None);
+    }
+
+    #[test]
+    fn quick_key_pockets_respects_custom_order_tank_and_containers() {
+        let p = |n: u8| Some(Place::Pocket(Index::parse(n).unwrap()));
+        let c = |n: u8| Some(Place::Container(Index::parse(n).unwrap()));
+        let tank = Some(Place::Tank);
+        let filled = [true, true, false, false, false, false];
+        // Default order: pockets 0 and 1 on keys 0 and 1, tank on key 2 (None), container 0 on key 3 (None).
+        assert_eq!(
+            quick_key_pockets(Order::DEFAULT, filled, true, 1),
+            [Some(0), Some(1), None, None, None, None]
+        );
+        // Custom order: tank on key 0, container 0 on key 1, pocket 1 on key 5; pocket 0 takes first free key (2).
+        let custom = Order::new([tank, c(0), None, None, None, p(1)]).unwrap();
+        assert_eq!(
+            quick_key_pockets(custom, filled, true, 1),
+            [None, None, Some(0), None, None, Some(1)]
+        );
+        // Without oxygen tank: key 0 becomes free for pocket 0, container 0 keeps key 1, pocket 1 keeps key 5.
+        assert_eq!(
+            quick_key_pockets(custom, filled, false, 1),
+            [Some(0), None, None, None, None, Some(1)]
+        );
     }
 }

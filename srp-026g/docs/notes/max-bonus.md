@@ -69,6 +69,11 @@ hover). The check:
 - The Rust test builds the same table from the server's game data and fails when they differ,
   printing the table to paste. A content patch that changes the modifications fails it until the
   table follows.
+- srp's own kinds count too: the test reads the rows the live edit lists add (release/content.tsv's
+  `edit` rows, their `append_entry` to `modifications.options`; the armour kinds 179-184, slow from
+  bullets to quiet steps). Until 2026-11-29 it read the stock archive alone, so those six were never
+  in `ROLLS` and their best rolls and built-ins showed green (the owner: "new bonuses we added don't
+  have gold colors").
 - The premium bonuses are not in `ROLLS` (they do not roll): the movie knows them by
   `ItemFactory.BONUS_UI`, the rows the shop already shows them by, held to the data by
   `golden::tests::the_lobby_shows_the_bonuses_of_the_data`. A bonus with one of those properties at

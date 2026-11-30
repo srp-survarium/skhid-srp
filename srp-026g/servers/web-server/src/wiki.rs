@@ -10,6 +10,7 @@
 //! the modes ([`crate::modes`]) from its game data, its rules and the lobby's pools.
 
 use crate::built::{Built, Script};
+use crate::cosmetics::{self, Page};
 use crate::icons::{self, IconSet};
 use crate::{
     ContentType, Lang, Response, artefacts, damage, equipment, escape, maps, modes, modifiers,
@@ -56,8 +57,15 @@ enum Picture {
     Dense(Option<(String, String)>),
     /// Lobby glyphs (their addresses), in the accent colour.
     Glyphs(Vec<Option<String>>),
+    /// Small pictures in their own colours (their addresses), two a row at
+    /// about their files' size, so none is drawn larger than it is: the
+    /// modes' loading-screen icons (64 px files of 61x55 bitmaps).
+    Icons(Vec<Option<String>>),
     /// A drawing of the section's own (an SVG), in the page's colours.
     Drawing(Option<&'static str>),
+    /// Small pictures side by side at their own size (their addresses): a
+    /// camouflage's or decal's lobby icons, too small for a tile alone.
+    Row(Vec<Option<String>>),
 }
 
 impl Picture {
@@ -92,7 +100,33 @@ impl Picture {
                     .collect();
                 format!("<span class=wiki-glyphs aria-hidden=true>{glyphs}</span>")
             }
+            Self::Icons(urls) => {
+                let icons: String = urls
+                    .iter()
+                    .flatten()
+                    .map(|url| {
+                        format!(
+                            "<img src=\"{}\" alt=\"\" loading=lazy decoding=async>",
+                            escape(url)
+                        )
+                    })
+                    .collect();
+                format!("<span class=wiki-icons aria-hidden=true>{icons}</span>")
+            }
             Self::Drawing(svg) => svg.unwrap_or_default().to_owned(),
+            Self::Row(urls) => {
+                let pictures: String = urls
+                    .iter()
+                    .flatten()
+                    .map(|url| {
+                        format!(
+                            "<img src=\"{}\" alt=\"\" loading=lazy decoding=async>",
+                            escape(url)
+                        )
+                    })
+                    .collect();
+                format!("<span class=wiki-row>{pictures}</span>")
+            }
         }
     }
 }
@@ -121,10 +155,11 @@ fn section(lang: Lang, path: &str, name: &str, line: &str, picture: &Picture) ->
 }
 
 /// The wiki's sections in their index's order: what you play with (skills,
-/// weapons, equipment and its modifiers), then where and how (modes, maps,
+/// weapons, equipment and its modifiers, the camouflages and decals that
+/// dress them), then where and how (modes, maps,
 /// the artefacts found there, quests), then the tools. Each with its address,
 /// name, line and picture.
-fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 10] {
+fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 12] {
     let item = |name: &str| Picture::Image(icons::url(IconSet::Item, name));
     let tile = |name: &str| {
         Picture::Dense(
@@ -161,10 +196,35 @@ fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 10] {
             ),
         ),
         (
+            cosmetics::CAMOUFLAGES,
+            lang.t("Camouflages"),
+            lang.t("Every camouflage: how to get it."),
+            Picture::Row(
+                ["camo_multicam", "flecktarn_01_camo", "camo_black_leather"]
+                    .map(|name| cosmetics::icon_of(Page::Camouflages, name))
+                    .to_vec(),
+            ),
+        ),
+        (
+            cosmetics::DECALS,
+            lang.t("Decals"),
+            lang.t("Every decal: how to get it."),
+            Picture::Row(
+                ["decals_3_1", "decals_1_7", "decals_2_6"]
+                    .map(|name| cosmetics::icon_of(Page::Decals, name))
+                    .to_vec(),
+            ),
+        ),
+        (
             modes::PATH,
             lang.t("Modes"),
             lang.t("Every mode: its rules, numbers and maps."),
-            Picture::Image(icons::url(IconSet::Mode, "7")),
+            // Protective device, Team Deathmatch, Research, Artifact Hunt.
+            Picture::Icons(
+                ["1", "3", "2", "4"]
+                    .map(|icon| icons::url(IconSet::Mode, icon))
+                    .to_vec(),
+            ),
         ),
         (
             maps::PATH,
@@ -228,10 +288,10 @@ pub(crate) fn page(
         (lang.t("Skills"), skills::body(lang, now))
     } else if path == quests::PATH {
         (lang.t("Quests"), quests::body(lang))
-    } else if path == EQUIPMENT {
-        (lang.t("Equipment"), equipment::body(lang))
     } else if path == artefacts::PATH {
         (lang.t("Artefacts"), artefacts::body(lang))
+    } else if let Some(page) = Page::at(path) {
+        (page.title(lang), cosmetics::body(lang, page))
     } else if path == MODIFIERS {
         (
             lang.t("Modifiers"),

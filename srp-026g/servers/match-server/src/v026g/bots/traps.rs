@@ -3003,8 +3003,8 @@ pub mod tight {
     pub const SIDE: usize = 3;
     pub const APART: usize = 4;
     pub const NAMES: [&str; 5] = ["walk", "sprint", "weave", "side step", "step apart"];
-    /// Faster than the forward walk's 3.5 m/s (`kin.rs`) and short of the sprint's 4.9587: a sprint.
-    pub const SPRINT_MPS: f32 = 4.2;
+    /// Faster than the forward walk's 3.71 m/s (`kin.rs`) and short of the sprint's 5.2562: a sprint.
+    pub const SPRINT_MPS: f32 = 4.45;
     static OFF: Mutex<[Vec<f32>; 5]> = Mutex::new([const { Vec::new() }; 5]);
 
     pub fn add(mover: usize, off: f32) {

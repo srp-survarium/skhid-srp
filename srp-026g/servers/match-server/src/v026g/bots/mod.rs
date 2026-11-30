@@ -77,7 +77,6 @@ pub mod kin;
 pub mod know;
 pub mod lane_ahead;
 pub mod lane_draw;
-pub mod pincer;
 pub mod legs;
 pub mod link_time;
 pub mod live_grenades;
@@ -89,6 +88,7 @@ pub mod nav_log;
 pub mod objective;
 pub mod objective_actor;
 pub mod path;
+pub mod pincer;
 pub mod pitch;
 pub mod plays;
 pub mod pockets;
@@ -1310,6 +1310,8 @@ pub struct Bots {
     /// [sliced load] The map's tactics while its load runs in the polls (`plays::memo::MapLoad`), before they are the bots'
     /// ([`Self::tactics`] is none until then, so nothing asks a memo half made); the clock and the worlds still reach them.
     loading: Option<Box<Loading>>,
+    /// Whether `Self::step_load` already ran a load slice for the current poll (so `Self::poll` does not run a second).
+    load_stepped: bool,
     /// [carrier ahead] The carriers' static ways home searched ahead of the ask, in the polls after the load
     /// (`carrier_ahead.rs`): begun when the load ends.
     carrier_ahead: Option<Box<carrier_ahead::CarrierAhead>>,
@@ -1417,6 +1419,7 @@ impl Bots {
             polls: Default::default(),
             tactics: None,
             loading: None,
+            load_stepped: false,
             carrier_ahead: None,
             bases: Vec::new(),
             base_counts: (0, 0),
@@ -1523,6 +1526,16 @@ impl Bots {
     /// (`survarium::v026g::bot_skills::profile_movement_candidates`; `BodyTrack::set_speed_candidates`).
     pub fn set_speed_candidates(&mut self, place: Place, candidates: Vec<f32>) {
         self.tracker.set_speed_candidates(place, candidates);
+    }
+
+    /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of `place`'s active kit.
+    pub fn set_speed_bonuses(&mut self, place: Place, bonuses: kin::SpeedBonuses) {
+        self.tracker.set_speed_bonuses(place, bonuses);
+    }
+
+    /// Active kit's `srp_quiet_steps_modifier` (`#2937`), clamped `0.0..=0.5`.
+    pub fn set_quiet_steps(&mut self, place: Place, quiet_steps: f32) {
+        self.tracker.set_quiet_steps(place, quiet_steps);
     }
 
     /// What every place's throw keys throw, for the live list
@@ -1740,6 +1753,20 @@ impl Bots {
         let parts = loading.work.parts_line(&loading.tactics);
         self.tactics = Some(loading.tactics);
         parts
+    }
+
+    /// [sliced load] Advance the map's load by one poll slice before entering bots so the poll that finishes loading
+    /// hands the map over before entries are stamped; `Self::poll` skips its own load slice for the same poll.
+    pub fn step_load(&mut self, now: u32) -> Vec<Note> {
+        if self.loading.is_none() {
+            return Vec::new();
+        }
+        view::set_live_eye(self.tunings.match_wide().aim.combat.live_eye);
+        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
+        let mut notes = Vec::new();
+        self.load_poll(now, &mut notes);
+        self.load_stepped = true;
+        notes
     }
 
     /// [sliced load] A poll's part of the map's load, with a poll's budgets (`plays::memo::MapLoad::run`); once it ends the
@@ -2980,21 +3007,26 @@ impl Bots {
             } else {
                 UnstickKind::Floor
             };
+            let start = self
+                .tracker
+                .body(place)
+                .and_then(|body| body.estimate())
+                .map_or(feet, |at| at.feet);
             match recovery {
                 Recovery::BackOff => {
                     let hold = ticks(&mut bot.rng, (0.5, 0.8));
-                    bot.arm_unstick(keys, hold, feet, kind);
+                    bot.arm_unstick(keys, hold, start, kind);
                     bot.end_route(RouteEnd::NoProgress, time);
                 }
                 Recovery::Sidestep => {
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_unstick(keys, hold, feet, kind);
+                    bot.arm_unstick(keys, hold, start, kind);
                     bot.end_play(time, "stuck twice there", &mut notes);
                     self.teams[team].next_commander = time;
                 }
                 Recovery::GiveUp => {
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
-                    bot.arm_unstick(keys, hold, feet, kind);
+                    bot.arm_unstick(keys, hold, start, kind);
                     bot.end_play(time, "stuck there again", &mut notes);
                     bot.pause_until = time + 3_000;
                 }
@@ -3853,7 +3885,9 @@ impl Bots {
         self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
         let now = clock.clock;
-        self.load_poll(now, &mut notes);
+        if !std::mem::take(&mut self.load_stepped) {
+            self.load_poll(now, &mut notes);
+        }
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         self.tracker.held_sounds(now, self.tunings.match_wide().sense.sprint_body_mps);
         // The live list's notes are written while one of its switches is on (the match-wide tuning's: the list is one for all).

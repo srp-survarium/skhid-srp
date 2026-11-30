@@ -27,10 +27,10 @@ use super::tactics::Tactics;
 use super::zone_cost::{Cost, WalkPrice, ZoneArmour};
 use super::zone_search::{ByFloor, PopBudget};
 
-/// The body's forward speed on a walk of the plan, m/s: the run's 3.5 forward (`kin::Kinematics::walk`, PROVEN F5).
-pub const RUN_MPS: f32 = 3.5;
-/// A sprint's, m/s (`kin::Kinematics::sprint`, PROVEN F5 on 10,909 of 11,214 traced steps).
-pub const SPRINT_MPS: f32 = 4.9587;
+/// The body's forward speed on a walk of the plan, m/s: the run's 3.71 forward (`kin::Kinematics::walk`, rev 76).
+pub const RUN_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
+/// A sprint's, m/s (`kin::Kinematics::sprint`, rev 76: 5.2562).
+pub const SPRINT_MPS: f32 = mapdata::controller::jump::SPRINT_MS;
 /// A carrier's share of the run (`kin::CarrierSprint`: it walks at the run's 3.5 x F x 0.95, the battery's own
 /// `can_sprint` refusing the sprint, PROVEN).
 pub const CARRIER_SHARE: f32 = 0.95;

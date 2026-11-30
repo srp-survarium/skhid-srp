@@ -34,7 +34,7 @@ use mapdata::{RayTree, Vec3, World};
 
 use super::arc::{self, Flight, Grenade, Mesh};
 use super::body::{self, BodyTrack, Fix};
-use super::kin::Kinematics;
+use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ObjectiveMap;
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
@@ -236,6 +236,9 @@ pub struct PlaceView {
     /// reckoning to the clock. A bot's input for a tick runs then, so what
     /// it aims at is led from this to that tick (`reflex`, `lead_target`).
     pub known_at: u32,
+    /// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1410..1414`), clamped `0.0..=0.5`:
+    /// shrinks audible footstep and landing range linearly by `(1.0 - quiet_steps)`.
+    pub quiet_steps: f32,
 }
 
 impl PlaceView {
@@ -544,6 +547,9 @@ struct PlaceState {
     /// disconnect preserves them when the player reconnects.
     prior_level: Option<f32>,
     speed_candidates: Vec<f32>,
+    speed_bonuses: SpeedBonuses,
+    /// Active kit's `srp_quiet_steps_modifier` (`#2937`), clamped `0.0..=0.5`.
+    quiet_steps: f32,
     /// Cached `BodyTrack::at` for human places within the same 50 ms tick.
     projected: std::cell::RefCell<Option<HumanProjection>>,
     keys: u32,
@@ -827,9 +833,11 @@ impl Tracker {
                 state.keys = 0;
                 let prior_level = state.prior_level;
                 let candidates = state.speed_candidates.clone();
+                let speed_bonuses = state.speed_bonuses;
                 let body = state.body_mut();
                 *body = BodyTrack::default();
                 body.set_prior_level(prior_level);
+                body.set_speed_bonuses(speed_bonuses);
                 if !candidates.is_empty() {
                     body.set_speed_candidates(candidates);
                 }
@@ -893,6 +901,21 @@ impl Tracker {
         if let Some(state) = self.places.get_mut(place) {
             state.speed_candidates = candidates.clone();
             state.body_mut().set_speed_candidates(candidates);
+        }
+    }
+
+    /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of `place`'s active kit.
+    pub fn set_speed_bonuses(&mut self, place: Place, bonuses: SpeedBonuses) {
+        if let Some(state) = self.places.get_mut(place) {
+            state.speed_bonuses = bonuses;
+            state.body_mut().set_speed_bonuses(bonuses);
+        }
+    }
+
+    /// Active kit's `srp_quiet_steps_modifier` (`#2937`), clamped `0.0..=0.5`.
+    pub fn set_quiet_steps(&mut self, place: Place, quiet_steps: f32) {
+        if let Some(state) = self.places.get_mut(place) {
+            state.quiet_steps = if quiet_steps.is_finite() { quiet_steps.clamp(0.0, 0.5) } else { 0.0 };
         }
     }
 
@@ -1448,8 +1471,9 @@ impl Tracker {
                 }
                 continue;
             }
+            let throw_mod = self.places.get(grenade.by).map_or(0.0, |s| s.throws.throw_time_modifier());
             if let Phase::Pressed { release: Some(release), .. } = grenade.phase
-                && let launched = arc::launch_at(grenade.press, release)
+                && let launched = arc::launch_at_with(grenade.press, release, throw_mod)
                 && clock >= launched
                 && let Some(world) = world
             {
@@ -1500,9 +1524,10 @@ impl Tracker {
         let mut kept = Vec::with_capacity(throws.len());
         for throw in throws {
             let pours = throw.press.plus(throw.grenade.cloud.fuse_ms);
+            let throw_mod = self.places.get(throw.by).map_or(0.0, |s| s.throws.throw_time_modifier());
             let launch = throw
                 .release
-                .map(|release| arc::launch_at(throw.press.0, release.0))
+                .map(|release| arc::launch_at_with(throw.press.0, release.0, throw_mod))
                 .filter(|&launch| launch < pours.0);
             let team = usize::from(throw.team & 1);
             // A thrower dead with the pin out: the smoke goes off in his hand ([`super::smoke::Placed::DeadHand`]).
@@ -2395,6 +2420,7 @@ impl Tracker {
                     seen_at: state.body.fix().map_or(0, |fix| fix.time),
                     late_ms: state.late.map_or(0, |late| late.round() as u32),
                     known_at: estimate.map_or(clock.clock, |e| e.time),
+                    quiet_steps: state.quiet_steps,
                 }
             })
             .collect();

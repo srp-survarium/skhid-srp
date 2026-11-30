@@ -566,26 +566,30 @@ package survarium.rooms
             return null;
         }
 
-        // The library bitmap of a level in a weather, as MapRenders says
+        // The library bitmap of a level's picture in a weather, as MapRenders says
         // (tables/survarium/rooms/MapRenders.tsv, which the site's match
-        // lists are cut by too): its day one when that weather has none.
+        // lists are cut by too), its day one when that weather has none: the
+        // picture's tile (<picture>Tile, a third of its size; the picture is
+        // the loading screen's, decoded only while it shows it).
         private function renderClass(level:int, weather:int):Class
         {
             var one:String = renderName(MapRenders.ONE, level);
             if (one != null)
-                return getDefinitionByName(one) as Class;
+                return getDefinitionByName(one + TILE) as Class;
             var base:String = renderName(MapRenders.LIKE, level);
             if (base == null)
                 base = "Level" + level;
             try
             {
-                return getDefinitionByName(base + "_" + renderName(MapRenders.WEATHERS, weather)) as Class;
+                return getDefinitionByName(base + "_" + renderName(MapRenders.WEATHERS, weather) + TILE) as Class;
             }
             catch (e:Error)
             {
             }
-            return getDefinitionByName(base + "_day") as Class;
+            return getDefinitionByName(base + "_day" + TILE) as Class;
         }
+
+        private static const TILE:String = "Tile";
 
         // A one-line field's text whole in its width, with FIT_SPARE of it to
         // spare: its font a point smaller at a time, down to `smallest`, and

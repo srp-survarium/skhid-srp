@@ -196,6 +196,7 @@ impl Scenario {
                 seen_at: 0,
                 late_ms: 0,
                 known_at: 0,
+                quiet_steps: 0.0,
             });
         }
         let p = &mut self.view.places[place];

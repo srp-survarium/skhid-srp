@@ -2488,8 +2488,8 @@ impl Default for SightsUpWindow {
     }
 }
 
-/// The walk cap, m/s: `default.player` `walk_fwd` 3.5 (PROVEN, `kin`).
-const SIGHTS_WALK_MPS: f32 = 3.5;
+/// The walk cap, m/s: `default.player` `walk_fwd` 3.71 (rev 76, `kin`).
+const SIGHTS_WALK_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 impl SightsUpWindow {
     /// How far along the route a corner counts, m.
@@ -7211,7 +7211,7 @@ impl Reflex {
                     // does not keep the share over the rule's by the time it reaches the eye.
                     match sit.cover.filter(|_| c.hit_cover_reach) {
                         Some(rule) => !tactics.shot_reaches(Some(rule), eye + dir * c.hit_cover_m, eye),
-                        None => super::rays::ray_cast(&tactics.world.sight, eye, dir, c.hit_cover_m).is_some(),
+                        None => super::rays::ray_hits(&tactics.world.sight, eye, dir, c.hit_cover_m),
                     }
                 })
             };
@@ -10652,6 +10652,7 @@ mod tests {
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
+            quiet_steps: 0.0,
         }
     }
 
@@ -17981,7 +17982,7 @@ mod tests {
         let eye = Vec3::new(0.0, 1.6, 0.0);
         let window = SightsUpWindow::default();
         let lead = window.lead_m();
-        assert!((lead - 1.558 * 3.5).abs() < 1e-4, "the lead {lead}");
+        assert!((lead - 1.558 * 3.71).abs() < 1e-4, "the lead {lead}");
         let pick = |corners: &[Vec3], seen_from: &dyn Fn(Vec3) -> bool, reach: f32, rays: &mut u32| {
             SightsUp::pick(&memory, eye, feet, corners, (window, reach, 6_000), 6_000, |from, to| {
                 *rays += 1;

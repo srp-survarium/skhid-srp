@@ -18,6 +18,8 @@ given), LIKELY or GUESS.
 
 | Note | Covers |
 |---|---|
+| [0.26g performance investigation](performance-026g.md) | Measured client and server optimizations, replay profiling, and experiments with small or negative returns |
+| [Bullet throughput during sustained fire](bullet-throughput.md) | Bullet occupancy in recorded matches, concurrent automatic fire, projectile and collision costs, and timing of split world steps |
 | [0.69 scope completion](scopes-069-completion.md) | Current port, preserved released fits, native optical eyes and validation evidence |
 | [login_chat.md](login_chat.md) | Command line, login over TLS, the browser server (removed), presence, chat transport and layouts |
 | [player-to-player.md](player-to-player.md) | **Everything players' games send each other** (inputs, pickups, kit choices, worlds, lobby text), with examples, and how the server and each game check it |
@@ -114,6 +116,7 @@ given), LIKELY or GUESS.
 | [kill-feed-icons.md](kill-feed-icons.md) | The kill feed's wall, ricochet and pain icons (the owner, 2026-10-25): weapon, wall or ricochet (0.69d0's icons and rules), pain (a white lightning bolt for pain shock), cause; when each shows (exe patch 67, the hud movie) |
 | [kill_weapon.md](kill_weapon.md) | Which weapon a kill, a shot and a hit were made with (research, 2026-11-02): nothing the server gets names it (statistics per kit only); the statistics handler is told the dict id at a kill and the item instance id at a kill, hit and shot, and drops them; a proposed Rust patch counting kills, shots and hits per (place, dict id) in the world |
 | [baked-textures.md](baked-textures.md) | Freezes in a match from camouflage and decal bakes (2026-10-25): why every game baked again (the stock delete of `streamed_textures`) and each player object baked the same textures again; the rules of exe patch 70 (the folder kept per revision, one bake or load for many queries) |
+| [srp-modifiers.md](srp-modifiers.md) | srp's own player modifiers beside the game's 68 (exe patch 229, 2026-11-29): the kinds, the one table filled where the game links an item's nodes into a kit and emptied where the game empties a kit's lists, why those sites are all of them, what moved off 37 and 29 |
 | [force-protein-knockback.md](force-protein-knockback.md) | The Anomalous Force Protein in a pocket makes its carrier's gun-stock kills' ragdolls fly (the owner, 2026-11-05; visual only): modification 1330 (modifier 29 +15), its gun-stock push 16 times (a heavy hit, the body thrown), card "Melee knockback: +1500%" |
 | [renderer-026g.md](renderer-026g.md) | The renderer: the frame's 27 stages, lights and shadows (shaders, D16 maps, filter), probes and ambient lights (blend, order), SSAO/SSDO, composition and emission, post-process, the shader toolchain and PCSS soft shadows; stage order and targets, the scene's models and lights, vertex layouts (static, four-bone, terrain), G-buffer material parameters (Fresnel and roughness, the specular scale, wetness), emission and its flicker, sun, point and spot lights, water, the sky dome and scattering tables |
 | [hand-kill.md](hand-kill.md) | Gun-stock hits kill, for everyone, wherever they land (the owner, 2026-11-05): how a blunt hit goes on to pain by zone (arms and hips 5 %, feet 80 %, torso and head all), the zones of the body, the hit marker, exe patch 108 deals 1000 at hit_body_part so pain empties (the kill feed's pain mark) |
@@ -162,6 +165,7 @@ given), LIKELY or GUESS.
 | [hide-ui-key.md](hide-ui-key.md) | A key that hides the interface |
 | [screenshots.md](screenshots.md) | The screenshot keys: F11 the screen, F12 the frame without the interface, PNG files in the game's `screenshots` folder; Hide interface moved to F9 |
 | [item-hotkeys.md](item-hotkeys.md) | A key per item type (artefacts, medicines, grenades, the trap, the oxygen tank): patch 149 |
+| [quick-slots.md](quick-slots.md) | The six quick keys: what takes one (the pockets that hold an item, the oxygen tank, the containers), the lobby's quick places, numbers and order, tap and hold |
 | [kill_cap.md](kill_cap.md) | Repeated-kill payment limit |
 | [kit-change-before-start.md](kit-change-before-start.md) | A kit chosen before the match starts (patch 31) |
 | [language-option.md](language-option.md) | Language in Settings |

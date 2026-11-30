@@ -428,6 +428,7 @@ Draw	Nerešeno
 Left	Izašao
 won	je pobedio
 More players	Još igrača
+More matches	Još mečeva
 Older matches	Stariji mečevi
 Hours played	Odigrani sati
 Replay	Snimak
@@ -448,6 +449,7 @@ Favourite equipment	Omiljena oprema
 HS %	U glavu %
 Avg distance	Prosečna udaljenost
 Through walls	Kroz zidove
+WALLS %	ZIDOVI %
 Ricochets	Rikošetom
 No weapons counted yet.	Još nije prebrojano nijedno oružje.
 No public matches yet.	Još nema javnih mečeva.
@@ -953,8 +955,8 @@ Power	Snaga	artefact
 Next activation	Sledeća aktivacija
 Regeneration limit	Granica regeneracije
 Missing health restored	Vraćeno izgubljeno zdravlje
-Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.	Svaka aktivacija ostavlja artefaktu 80% snage: 100 → 80 → 64 → 51%… Nikad se ne istroši, a snaga ostaje uz tu kopiju dok ne dobiješ novu.
-Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.	Svaki red: posle toliko aktivacija — pasiv sada i sledeća aktivacija. Slabe samo kopije koje taster aktivira.
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Svaka aktivacija ostavlja artefaktu 80% snage: 100 → 80 → 64 → 51%…, a 90% dok njegov nosilac ima {booster} u džepu: 100 → 90 → 81 → 73%… Nikad se ne istroši, a aktivacije ostaju uz tu kopiju dok ne dobiješ novu.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Svaki red: posle toliko aktivacija po 80% — pasiv sada i sledeća aktivacija. Slabe samo kopije koje taster aktivira.
 It still cures injuries on every activation.	I dalje leči povrede pri svakoj aktivaciji.
 Its skills work at its power: {skills}.	Njegove veštine deluju njegovom snagom: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Granica regeneracije dodaje se sopstvenoj granici svakog dela tela, nikad preko punog.
@@ -1018,3 +1020,35 @@ Weathers	Vreme
 Variants	Varijante
 History since {0}.	Istorija od {0}.
 History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Istorija od {0}, i još {1} ranijih mečeva obnovljenih iz njihovih snimaka, od {2}; mečevi pre {0} nisu svi tu.
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Kamuflaže
+Decals	Oznake
+Every camouflage: how to get it.	Svaka kamuflaža: kako se dobija.
+Every decal: how to get it.	Svaka oznaka: kako se dobija.
+Given to account {0}	Dodeljuje se nalogu {0}
+Premium	Premijum
+Flags	Zastave
+Coats of arms and emblems	Grbovi i amblemi
+{count} items, each given to the account of the same id	Komada: {count}; svaki se dodeljuje nalogu sa istim ID-jem
+Sold by the factions	Prodaju frakcije
+Badges	Bedževi
+Drops	Dropovi
+Given	Dodeljuju se
+Each faction sells its own for silver.	Svaka frakcija prodaje svoje za srebro.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Prodaju se za srebro: bedž frakcije prodaje ta frakcija od čina koji nosi u imenu, ostale svaki trgovac.
+Sold for silver by every trader.	Prodaju se za srebro kod svakog trgovca.
+Found in drops, never one you already have.	Ispadaju u dropu, nikad one koje već imaš.
+Each is given to one account.	Svaki predmet se dodeljuje jednom nalogu.
+In players' kits	U kompletima igrača
+A user name: 1 to 99 bytes, no control or invisible characters.	Ime za prijavu: od 1 do 99 bajtova, bez kontrolnih i nevidljivih znakova.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Nalog #{account_id} napravljen: ime za prijavu {login}, prikazuje se kao {name}. Prva prijava postavlja lozinku; ako se ne iskoristi, ističe {at} UTC.
+An account signs in with that user name already.	Nalog sa tim imenom za prijavu već postoji.
+Create	Napravi
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Pravi nalog i kad su registracije zatvorene. Nema lozinku: postavlja je prva prijava igrača sa ovim imenom. Ako se {hours} sati ne iskoristi, ističe i niko više ne može da se prijavi na njega.
+New account	Novi nalog
+Not signed in yet	Još se nisu prijavili
+Shown name (empty: from the user name)	Prikazano ime (prazno: iz imena za prijavu)
+User name the player will sign in with	Ime za prijavu kojim će se igrač prijavljivati
+expired {0} UTC	isteklo {0} UTC
+until {0} UTC	do {0} UTC

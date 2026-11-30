@@ -19,6 +19,10 @@ package survarium.buttons
       public var lockIcon:Sprite;
       
       protected var _content:Sprite = null;
+
+      private var labelWidth:Number;
+      private var labelScaleX:Number;
+      private var labelScaleY:Number;
       
       public function ModificatorListRenderer()
       {
@@ -90,7 +94,11 @@ package survarium.buttons
       {
          super.configUI();
          preventAutosizing = true;
-         this.textFieldLabel.autoSize = TextFieldAutoSize.LEFT;
+         labelWidth = textFieldLabel.width;
+         labelScaleX = textFieldLabel.scaleX;
+         labelScaleY = textFieldLabel.scaleY;
+         textFieldLabel.wordWrap = false;
+         textFieldLabel.autoSize = TextFieldAutoSize.LEFT;
          if(this.lockIcon)
          {
             this.lockIcon.visible = false;
@@ -103,7 +111,13 @@ package survarium.buttons
          if(_data)
          {
             trace("updateMLR::",_data.label,_data.state);
-            this.textFieldLabel.text = _data.label;
+            // A row can be reused for another bonus. Measure at its authored scale each time.
+            textFieldLabel.scaleX = labelScaleX;
+            textFieldLabel.text = _data.label;
+            // Standalone rows in the weight and speed tooltips size their panel to their text.
+            var fit:Number = owner == null ? 1 : Math.min(1,labelWidth / textFieldLabel.width);
+            textFieldLabel.scaleX = labelScaleX * fit;
+            textFieldLabel.scaleY = labelScaleY * fit;
             content = _data.icon;
             // The reroll window's bonuses show their range on hover: `name` is the tip's text
             // (ModificationRolls.withRange: the reroll window, the craft window's new bonus).

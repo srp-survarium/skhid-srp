@@ -600,6 +600,7 @@ mod tests {
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
+            quiet_steps: 0.0,
         }
     }
 

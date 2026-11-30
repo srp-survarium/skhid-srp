@@ -299,6 +299,45 @@ ORIGIN, DIRECTION, LENGTH = (-0.2, 1.2, 10.0), (0.0, 0.0, -1.0), 35.0
 WHOLE = (0.0, 0.05, 0.05)                        # fired at the step's start
 
 
+def check_roster(data):
+    """The places which own the bodies can change between any two bullet jobs."""
+    w = World(data)
+    shooter = w.player(5, (0.0, 0.0, 30.0), own=True)
+    # The two moving targets are missed by the stock ray and both hit at the same
+    # fraction by the subtick correction. Allocate the higher place first.
+    body = lambda place: w.player(place, (0.25, 1.2, 0.0), moved=(0.25, 0.0, 0.0))
+    higher, lower = body(19), body(3)
+    original_place = PLACES + 3 * 0x30
+    mask = w.u32(CORE + 0x18FD8)
+
+    def expect(winner, note):
+        shot = w.shoot(ORIGIN, DIRECTION, LENGTH, WHOLE, shooter["player"])
+        check(hit(shot)["object"] == winner and shot["same"], note)
+
+    expect(lower["game"], "equal fractions: lower place wins even when allocated second")
+    w.u32(CORE + 0x18FD8, mask & ~(1 << 3))
+    expect(higher["game"], "a departed place keeps its player but stops participating")
+    w.u32(CORE + 0x1845C, PLACES + 19 * 0x30)
+    expect(0, "the active bit past the vector end is ignored")
+    w.u32(CORE + 0x1845C, PLACES + 20 * 0x30)
+    w.u32(CORE + 0x18FD8, mask)
+    w.emu.mem_write(original_place + 0xC, bytes([2]))
+    expect(higher["game"], "an active place with no player in its current kit is skipped")
+    replacement = body(3)
+    w.u32(original_place + 8, replacement["player"])
+    w.u32(original_place, lower["player"])
+    expect(replacement["game"], "a replacement kit owns the new body on the next ray")
+
+    # Relocate the place vector, as for a restored world. A stale view would still
+    # select replacement from the old vector, or whichever kit it last looked up.
+    restored = PLACES + 0x2000
+    w.emu.mem_write(restored, bytes(w.emu.mem_read(PLACES, 20 * 0x30)))
+    w.emu.mem_write(restored + 3 * 0x30 + 0xC, bytes([0]))
+    w.u32(CORE + 0x18458, restored)
+    w.u32(CORE + 0x1845C, restored + 20 * 0x30)
+    expect(lower["game"], "a restored place vector and kit take effect on the next ray")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -464,6 +503,7 @@ def main():
           f"a diagonal move (x and z): put back on both, at {[round(v, 4) for v in at]}: hit at "
           f"{[round(v, 4) for v in hit(new)['point']]}")
 
+    check_roster(built)
     if FAILED:
         sys.exit(f"{len(FAILED)} failed")
     print("all checks passed")

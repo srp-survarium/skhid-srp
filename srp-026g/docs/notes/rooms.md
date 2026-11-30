@@ -73,11 +73,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     consumables used, no autobuy or auto-repair after it. The results screen still opens with
     the match's numbers (winner, rows, scores) and nothing paid. Its map still counts as
     played (feeds nothing now). The lobby knows it when it makes the match (a PIN is the
-    room's for its whole life) and tells the match server (`MatchSetup::private`); the result
-    carries it to the rewards (`rewards::MatchResult::private`), which log once
+    room's for its whole life) and tells the match server (`MatchKind::PrivateRoom`); the result
+    carries it to the rewards (`rewards::MatchResult::paid_as`), which log once
     "Match …: private room, no rewards". Rooms without a PIN, clan matches and Play vs Bots
     pay as before. The site's room rules say so; no in-game text (it needs the lobby movie,
     parked).
+  - **A PIN: the collision view** (the owner's of 2026-11-28: "collision fill only works in
+    private lobbies", then the line view too): every match of a room with a PIN, with bots or
+    without, tells its games so (the static info's private room entry, `MatchKind::pin_room`), and
+    only there (and in replays) does the console's `collision` draw anything (`collision-view.md`).
 - **Play:** follows the bracket and scaling rules above, with no old search screen.
   A room's running match is joined through the existing late-join flow. A player
   with a seat in a match goes back to it.
@@ -263,7 +267,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     out of it. The create window hides Max level with the other sliders (its value kept for
     the next open room); the room's info line, its list row and the facts beside the list
     show no max level (the server tells 0). On the server a private room's settings have no
-    max level at all (`rooms::Door::Pin`).
+    max level at all (`rooms::Door::Private`).
   - **With bots** (the owner's of 2026-11-05: "private room should receive a with bots
     toggle", "the room doesn't show bots", "when you enter the game, whoever is in which team
     replaces bots"):
@@ -279,10 +283,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     - The room shows no bots: its list, teams, moves and Start are a private room's. The list
       and its info line say "BOT" where a PIN room's say "PIN" (the owner's of 2026-11-05:
       "PIN * should be replaced with BOT *").
-    - Always 8 v 8 (the owner's of 2026-11-05: "i wish matches were always 8vs8", "let's keep
-      it simple for now"): a team takes 8 members at most (`pvb/default_size`, the room's
-      size: 16 members, "TEAM 1 k / 8"), and Start fills each team with bots up to 8, the
-      members on it in bots' places (5 members split 3 v 2: 5 and 6 bots). Its match takes no
+    - Its team size is its maker's (the owner's of 2026-11-29: "they cannot choose to play
+      10vs10"; 8 v 8 for all of them from 2026-11-05): turned on, "With bots" shows a box a
+      size under it, the sizes Play vs Bots offers (`pvb/sizes`: 6 v 6, 8 v 8, 10 v 10), its
+      first (`pvb/default_size`, 8) checked; the pool's header tells them
+      (`S1;M;<total>;<page>;<sizes>;<first>`) and the create carries the one chosen
+      (`S1C;B<PIN>;<pool>;<size>`); any other is refused (code 8). A team takes that many
+      members at most (the room's size: 10 v 10 is 20 members, "TEAM 1 k / 10"), and Start
+      fills each team with bots up to it, the members on it in bots' places (8 v 8, 5 members
+      split 3 v 2: 5 and 6 bots). Its match takes no
       late joiner: a newcomer waits in the room, told the match is full (`J;-1;4`), and takes a
       bot's place at the next Start. No bot leaves a match being played (a match's 20 places
       are never used twice).
@@ -290,9 +299,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots (the owner's of 2026-11-05: "this should still give bot
       rewards"), not as a PIN room: `SRP_PVB_PAY` of silver and experience, rewards at level 7
-      at most, no quest, daily bonus or rating (`MatchSetup::vs_bots`). No kill caps, as against
-      bots. With more than one player, the match server's stall rule of Play vs Bots (its one
-      player uploads no world) does not apply: the others upload.
+      at most, no quest, daily bonus or rating (`MatchKind::WithBots`, as Play vs Bots); its
+      results screen takes a drop card (`drop_cards.md`). The kind decides, not its bots: a
+      room its members fill has none and still moves no rating (the owner's of 2026-11-29:
+      "play vs bots is always its enum"). With more than one player in it, the match server
+      holds its pay to the farm caps of any match (repeated kills, objectives;
+      `reward_caps.rs`); Play vs Bots alone has none. The match server's stall rule of Play
+      vs Bots (its one player uploads no world) does not apply to it then either: the others
+      upload.
     - Its settings are not kept for the next create window (its pool is the bots' maps only).
   - Open rooms and Play keep their size, players to start, max level and countdown.
 - **The chosen room beside the list** (the owner's of 2026-10-29: it flipped between two layouts):

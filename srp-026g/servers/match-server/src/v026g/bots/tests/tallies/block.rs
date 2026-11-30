@@ -126,6 +126,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
+        quiet_steps: 0.0,
     }
 }
 
@@ -441,6 +442,7 @@ impl BlockTally {
                 seen_at: 0,
                 late_ms: 0,
                 known_at: 0,
+                quiet_steps: 0.0,
             }
         };
         let view = |places: Vec<PlaceView>| MatchView {

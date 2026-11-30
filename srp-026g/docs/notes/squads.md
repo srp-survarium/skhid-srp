@@ -93,8 +93,7 @@ movie's `SquadList`, `RoomsLook.squadTag`. Tests: `core_tests::rooms_tests::squa
   is the asker's own; a pair's Play that would queue offers no room of the other bracket (a
   loadout changes the asker's gear, not its mate's).
 - **Sides:** drawn at the start with the squad on one side (`rooms::sides`, as before), one
-  squad in the match (its id; the Tab list's icon). Its second member late (below) plays in no
-  match squad.
+  squad in the match (its id; the Tab list's icon). Late joiners: below.
 - **A pair alone plays no match** (the owner's of 2026-10-31): an open room whose only members
   who can play are one squad counts nobody for its start and waits as usual (no vote, no new
   text) until a third can play; then the pair is on one side. A private room plays its
@@ -104,10 +103,26 @@ movie's `SquadList`, `RoomsLook.squadTag`. Tests: `core_tests::rooms_tests::squa
   by its commander's turn. Two who wait together go in together, both places
   reserved at once at the match server (`append_players`, `join_running_group`), on a side
   with two places, or neither (one place on each side is none): they wait in the room, told
-  "The match is full.". A side's places count the places kept for players who may come back
+  "The match is full.". Two who go in together are a squad of their own in the
+  match (the smallest squad id none of its places has). One alone of a lobby squad plays in its
+  mate's squad when its mate's place is in the match, on its team, and the only live place of its
+  squad (a place given up keeps its id: a late join the match server let go, coming again,
+  takes its mate's squad as a new place; its old place's Tab row, read at a game's load, keeps
+  the letter, the name colour and the minimap compare live players only); else in
+  a squad of its own (T205, 2026-11-29), which its mate, coming later, takes. The same at the
+  match's start: one of a lobby squad whose mate is not in the match has a squad of its own. A
+  squad of one shows its letter after its name in the Tab list (`squad_state`,
+  `game_world_ui::initialize_match` 0x2352A3) and nothing else: the name over a mate's head
+  (`player::render_name` 0x1F2F8A) and the minimap's `is_squad_player`
+  (`update_minimap_players` 0x23989F) compare two places' ids; it counts for one alone in the
+  sides' strengths. Until 2026-11-29 every late joiner played in no squad (live 2026-11-28: no
+  squad icon). A side's places count the places kept for players who may come back
   (`rooms.md`, a side's places in a match being played), for anyone, alone or not.
 - **Leaving:** Leave takes only the one who leaves; its mate stays. A game gone keeps its
-  place about 90 s as anyone's. Leaving the squad moves nobody.
+  place about 90 s as anyone's. Leaving the squad moves nobody. Who leaves the squad and when:
+  "States" below. Until 2026-11-29 a new sign-in left the squad (live 2026-11-28: a game
+  restarted in its match came back in no squad, and the next match put the two on two teams),
+  and a game unheard of for 30 s left it in a match too (live 2026-11-28: 8 squads ended so).
 - **Ready** (`squad_ready`, the squad info's flag, `social.md` §2.2): the commander always: the
   game lets a commander press Play while one of the two is ready (itself), and greys a soldier's
   Play while its commander is ready, so the soldier's Play is greyed all the time. The soldier is
@@ -134,3 +149,68 @@ movie's `SquadList`, `RoomsLook.squadTag`. Tests: `core_tests::rooms_tests::squa
 - **Always on** (the owner's of 2026-10-31): `SRP_SQUADS` and `SRP_SQUADS_OFF_TEXT` are gone,
   there is no off mode. The live `.env`'s `SRP_SQUADS=off` is ignored now (no setting reads
   it); remove it at the release for tidiness. The lobby movie of this change ships with it.
+
+## States
+
+The owner's of 2026-11-29: a player whose game is gone during a match stays in its squad until
+that match ends (it leaves then if still gone); one whose game is gone outside a match ends the
+squad at once, its mate alone and free ("KISS"); so does one that leaves its match by its own
+word. Else a squad ends only by a member's word, the game's own sign-out or an operator's. The lobby never shows a squad the server does not
+have.
+
+One owner: `session::Squads`, changed only by `Squads::apply(Event)` (through
+`SessionStore::squad`), one transition from (squads, event) to the new squads and its actions:
+`Tell(account)` for every game that shows a squad that changed (both members, before and
+after), `Ended`. The lobby takes the tells on every pass (`squads_changed`) and sends each game
+in the lobby its squad as it is (0xA1, `social.md` §2.1); a game not in the lobby gets it at its
+sign-in. A squad is a pair (`Squad { commander, soldier }`): one is none, so a member who leaves
+ends it for both.
+
+A member's state is its `Presence`; its seat is the match's (`Matchmaking`), which the squad reads
+when its game goes, never keeps beside it:
+
+| member | its game | its seat | lobby (its game / its mate's) | match |
+|---|---|---|---|---|
+| `Here` | there | none, or a match's | the squad, both online / the squad | its seat's squad id |
+| `SeatHeld { match }` | gone (30 s unheard of, no other game) | kept in `match` | none (no game) / the squad, it offline | its place kept, its squad id |
+| (no squad) | | | no squad | 0, or a squad of its own (Late join) |
+
+| event | from | to, actions |
+|---|---|---|
+| invite accepted (chat type 3) | any | the invite kept; no change |
+| `4A 02` add | commander in no squad, the invited in none, accepted | a squad, both `Here`; tell both |
+| `4A 02` add | in a squad already, or not invited | refused (`Full`, `NotCommander`, `InASquad`, `NotInvited`): its game is sent the squad as it is |
+| `4A 04` leave, `4A 03` drop (commander), `4A 01` disband (commander) | any | the squad ends; tell both |
+| signed out by its game (`FA`), an operator's kick or ban, no other game of it | any | the squad ends; tell both |
+| left its match by its own word (its game's 0xE0, or removed as idle: `SessionStore::leave_match`, its seat given up) | any | the squad ends; tell both (a rejoin is a new place, maybe in other gear) |
+| gone (`drop_gone_players`), seat in a match being played | `Here` | `SeatHeld`; tell both |
+| gone, no seat (outside a match) | `Here` | the squad ends; tell both |
+| gone | `SeatHeld` | the same (found once) |
+| back: a new sign-in (a game started anew), a lobby or chat connection | any | `Here`; tell both if it changed |
+| a match ends | `SeatHeld` of it | the squad ends; tell both |
+| a match ends | anything else | no change |
+| session replaced (a newer game), lapsed (the lobby's wait over), turned away (too old) | any | no change |
+| match start, late join, rejoin (back to its seat) | any | no change: they read the squads for the seats' squad ids |
+| room changes (join, leave, queue, Play, the owner's kick), free for all | any | no change (a free for all zeroes the squads in the game; a room's Leave or kick gives up no seat: Play sends the player back to it) |
+| a late join the match server let go (`join_failed`, its seat given up) | any | no change |
+
+A seat's squad id is fixed when it is made: the games of a match know its squads from its start
+(the static info) and from each late joiner's install, and no message tells them a squad changed
+(that would take an exe change). So a lobby squad made or ended during a match shows from the
+next match on.
+
+The owner's example: Alpha and Bravo start a match M in squad S1 (both in squad 1 there).
+Alpha's game drops: 30 s later Alpha is `SeatHeld { M }`, S1 stays; Bravo's lobby shows Alpha
+offline. Alpha's new game signs in: `Here`, its lobby shows S1. Alpha leaves S1: S1 ends, both
+lobbies show no squad. Alpha makes S2 with Charlie: both lobbies show S2. Alpha goes back into M:
+its seat is the one it had, squad 1, Bravo's, so in M the two still show as one squad. Charlie
+going into M beside Alpha has a squad of its own (Alpha's squad 1 has two places). M ends:
+nothing changes (nobody `SeatHeld`): S2 is Alpha and Charlie, Bravo alone; the next queue takes
+Alpha and Charlie together. Had Alpha not come back before M's end, S1 would have ended then.
+`session` tests: `a_game_that_drops_makes_another_squad_and_goes_back_into_its_match`.
+
+The owner's picks of 2026-11-29: a member gone outside a match ends the squad; a member gone
+from its match stays until that match ends; one that leaves its match by its own word ends the squad
+(two mates who both leave to play elsewhere make it again); a newer game of the account keeps the squad, the
+game's own sign-out and an operator's kick end it; a squad changed during a match shows from the
+next one (no exe change); a squad of one's letter in the Tab list stays.

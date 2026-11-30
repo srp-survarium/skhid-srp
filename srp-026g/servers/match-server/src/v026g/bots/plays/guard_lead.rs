@@ -886,7 +886,7 @@ mod tests {
         let given = assign(asking, s.view.clock);
         let holding = given
             .iter()
-            .filter(|(_, a, _)| is_holder(a.kind, a.target, a.slot));
+            .filter(|d| is_holder(d.assignment.kind, d.assignment.target, d.assignment.slot));
         assert_eq!(holding.count(), 1, "{given:#?}");
         // Late and ahead: the two end-game guards and the holder.
         s.time_left(90.0).points(3, 2);

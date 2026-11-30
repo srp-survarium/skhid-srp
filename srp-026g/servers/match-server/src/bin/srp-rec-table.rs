@@ -198,9 +198,9 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
                         Some(revision) => players::state_at_revision(raw.state, revision)?,
                         None => std::borrow::Cow::Borrowed(raw.state),
                     };
-                    Motion::find(&state, time).map(|(_, motion)| (revision, state, motion))
+                    Motion::find(&state, time).map(|(items, motion)| (revision, items, state, motion))
                 });
-                let Some((revision, state, motion)) = found else {
+                let Some((revision, items, state, motion)) = found else {
                     unread += 1;
                     continue;
                 };
@@ -209,12 +209,8 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 read += 1;
                 let (c, f) = motion.body.as_ref().map_or(([f32::NAN; 3], [f32::NAN; 3]), |b| (b.position, b.feet()));
                 let speed = motion.damage.as_ref().map_or(f32::NAN, |d| d.linear_horizontal_speed);
-                // The stagger float: the 4 bytes before the recent hits' count, which ends the state but for the last bool.
-                let count_at = block.state.len().checked_sub(5 + 8 * motion.recent_hits.len());
-                let stagger = count_at
-                    .and_then(|at| at.checked_sub(4))
-                    .and_then(|at| block.state.get(at..at + 4))
-                    .map_or(f32::NAN, |b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+                let player_state = srp_validate::world::PlayerState::read(&state[..], items, None).ok();
+                let stagger = motion.stagger;
                 let flag = |b: bool| u8::from(b).to_string();
                 let (sprinting, jumping, colliding, can_stand, normal_y, fall_y) = motion.body.as_ref().map_or_else(
                     Default::default,
@@ -263,9 +259,7 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
                     )
                 });
                 let recent = motion.recent_hits.iter().map(|h| format!("{}:{:.4}", h.0, h.1)).collect::<Vec<_>>().join(";");
-                let stamina = Motion::find(&state[..], time)
-                    .and_then(|(items, _)| srp_validate::world::PlayerState::read(&state[..], items, None).ok())
-                    .map_or(",,,,".to_string(), |p| {
+                let stamina = player_state.map_or(",,,,".to_string(), |p| {
                         let bar = p.stamina();
                         format!(
                             "{:.4},{},{},{},{:.4}",

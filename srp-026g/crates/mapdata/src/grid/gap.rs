@@ -297,7 +297,7 @@ pub const SPRINT_PREPARE_M: [f32; 5] = [0.0, 1.64, 0.82, 0.41, 1.23];
 /// The prepare's root speed, m/s of clip time (5.455, PROVEN), and the
 /// body's speed meanwhile: the walk cap (3.5 m/s, PROVEN, FINDINGS §3.2).
 const SPRINT_PREPARE_ROOT_MS: f32 = 5.455;
-const WALK_CAP_MS: f32 = 3.5;
+const WALK_CAP_MS: f32 = crate::controller::jump::WALK_CAP_MS;
 /// After a jump's clip ends over a gap the body keeps going forward while
 /// it falls, m/s: a walking jump 3.0-3.6 (PROVEN, J0 g2b 2026-10-26, two
 /// tries: 3.1-3.6 m/s through a 6 m fall; the owner's 4fdb062b 195.8 s,

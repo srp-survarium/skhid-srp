@@ -4264,8 +4264,8 @@ pub(super) fn jumping(bot: &mut Bot, keys: u32, by: Option<&'static str>, feet: 
 const RISER_FACE_M: f32 = 0.38 + mapdata::CELL;
 /// [C2 riser] One input's walk: the walk cap 3.5 m/s (PROVEN, `kin`) over a tick (50 ms).
 const RISER_TICK_WALK_M: f32 = RISER_WALK_MPS * super::kin::TICK_S;
-/// The walk cap, m/s: 3.5 (PROVEN, `kin`).
-const RISER_WALK_MPS: f32 = 3.5;
+/// The walk cap, m/s: 3.71 (rev 76, `kin`).
+const RISER_WALK_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 /// [C2 riser] A walking jump is pressed this near the top (0.805 m): the press moves the body a tick later (the held-back input,
 /// `StepInput::Previous`, PROVEN), so it is pressed a tick's walk before the face, where the body is held and jumps up.
 const RISER_JUMP_M: f32 = RISER_FACE_M + RISER_TICK_WALK_M;
@@ -6555,6 +6555,7 @@ mod tests {
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
+            quiet_steps: 0.0,
         }
     }
 

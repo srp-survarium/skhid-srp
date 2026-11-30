@@ -69,14 +69,16 @@ pub struct Modifiers {
     pub weapon: f32,
     /// Skill 112 (a weapon value of 0 or less is not added).
     pub skill_112: bool,
-    /// The carried weight, kg, and what raises the weight cap: skill 209 levels (+2 kg each) and items' kg.
+    /// The carried weight, kg, and what raises the weight cap: skill 209 levels (+1 kg each, rev 75+) and items' kg.
     pub weight_kg: f32,
     pub skill_209: u8,
     pub item_capacity_kg: f32,
-    /// Skill 202 levels (-0.05 a level on the weight's slowdown).
+    /// Skill 202 levels (-0.03 a level on the weight's slowdown, rev 75+).
     pub skill_202: u8,
     /// Skill 214: no weight slowdown (and no sprint).
     pub skill_214: bool,
+    /// Armour and booster `movement_speed_modifier` rolls (`1110..1115`).
+    pub armour_movement: f32,
     pub legs: [Leg; 2],
     /// The stagger of hits younger than 0.5 s, as a positive amount (capped at 0.5).
     pub stagger: f32,
@@ -85,8 +87,12 @@ pub struct Modifiers {
     /// The artefact "spring": its passive (+0.02) and active (+0.1 for 10 s) parts.
     pub spring_passive: bool,
     pub spring_active: bool,
-    /// The aiming modifier sum `S20` (skill 102 is +0.01 a level, and has no effect: aiming takes `min(F, F + S20)`).
+    /// The aiming modifier sum `S20` (skill 102 +0.04/rank + boots mod 20 `1370..1374`; Patch 228 restored positive bonuses).
     pub aim_sum: f32,
+    /// Trousers crouch-walk speed bonus (`srp_crouch_speed_modifier`, `1380..1384`, +0.04..+0.12).
+    pub crouch_speed: f32,
+    /// Trousers backpedal speed bonus (`srp_backpedal_speed_modifier`, `1390..1394`, +0.04..+0.12).
+    pub backpedal_speed: f32,
 }
 
 /// `min_carried_weight` and `max_carried_weight` of `default.player`, kg, and the weight's full slowdown.
@@ -96,17 +102,17 @@ const WEIGHT_SLOWDOWN: f32 = -0.2;
 
 impl Modifiers {
     /// The weight's node 0x329B20: `(1 - t) * -m + m`, `t` the weight's share between free and cap (clamped; a NaN share is 1),
-    /// `m = -0.2 * max(0, 1 - 0.05 * skill 202)`; 0 with skill 214.
+    /// `m = -0.2 * max(0, 1 - 0.03 * skill 202)`; 0 with skill 214.
     pub fn weight_term(&self) -> f32 {
         if self.skill_214 {
             return 0.0;
         }
-        let cap = WEIGHT_CAP_KG + f32::from(self.skill_209) * 2.0 + self.item_capacity_kg;
+        let cap = WEIGHT_CAP_KG + f32::from(self.skill_209) * 1.0 + self.item_capacity_kg;
         let mut t = (self.weight_kg - WEIGHT_FREE_KG) / (cap - WEIGHT_FREE_KG);
         // comiss/jc: a NaN share passes this test and becomes 1 at the next.
         t = if 0.0 < t || t.is_nan() { t } else { 0.0 };
         t = if 1.0 >= t { t } else { 1.0 };
-        let m = WEIGHT_SLOWDOWN * (1.0 + f32::from(self.skill_202) * -0.05).max(0.0);
+        let m = WEIGHT_SLOWDOWN * (1.0 + f32::from(self.skill_202) * -0.03).max(0.0);
         (1.0 - t) * (-m) + m
     }
 
@@ -115,6 +121,7 @@ impl Modifiers {
         let weapon = if self.skill_112 && self.weapon <= 0.0 { 0.0 } else { self.weapon };
         f32::from(self.skill_208) * 0.01
             + weapon
+            + self.armour_movement
             + self.weight_term()
             + self.legs[0].term()
             + self.legs[1].term()
@@ -135,23 +142,23 @@ pub fn desired(gait: Gait) -> f32 {
     desired_minimal(gait).0
 }
 
-/// `default.player`'s `movement_speed`: (desired, minimal) m/s by state (PROVEN config).
+/// `default.player`'s `movement_speed` (rev 76+, +6%): (desired, minimal) m/s by state (PROVEN config).
 fn desired_minimal(gait: Gait) -> (f32, f32) {
     match gait {
-        Gait::Sprint => (5.0, 1.25),
+        Gait::Sprint => (5.3, 1.325),
         Gait::Move { stance, heading, aiming } => match (stance, aiming, heading) {
-            (Stance::Stand, false, Heading::Forward) => (3.5, 0.875),
-            (Stance::Stand, false, Heading::Side) => (2.5, 0.625),
-            (Stance::Stand, false, Heading::Back) => (3.0, 0.75),
-            (Stance::Stand, true, Heading::Forward) => (3.0, 0.75),
-            (Stance::Stand, true, Heading::Side) => (2.0, 0.5),
-            (Stance::Stand, true, Heading::Back) => (2.5, 0.625),
-            (Stance::Crouch, false, Heading::Forward) => (2.5, 0.625),
-            (Stance::Crouch, false, Heading::Side) => (2.0, 0.5),
-            (Stance::Crouch, false, Heading::Back) => (2.0, 0.5),
-            (Stance::Crouch, true, Heading::Forward) => (2.0, 0.5),
-            (Stance::Crouch, true, Heading::Side) => (1.5, 0.375),
-            (Stance::Crouch, true, Heading::Back) => (1.5, 0.375),
+            (Stance::Stand, false, Heading::Forward) => (3.71, 0.9275),
+            (Stance::Stand, false, Heading::Side) => (2.65, 0.6625),
+            (Stance::Stand, false, Heading::Back) => (3.18, 0.795),
+            (Stance::Stand, true, Heading::Forward) => (3.18, 0.795),
+            (Stance::Stand, true, Heading::Side) => (2.12, 0.53),
+            (Stance::Stand, true, Heading::Back) => (2.65, 0.6625),
+            (Stance::Crouch, false, Heading::Forward) => (2.65, 0.6625),
+            (Stance::Crouch, false, Heading::Side) => (2.12, 0.53),
+            (Stance::Crouch, false, Heading::Back) => (2.12, 0.53),
+            (Stance::Crouch, true, Heading::Forward) => (2.12, 0.53),
+            (Stance::Crouch, true, Heading::Side) => (1.59, 0.3975),
+            (Stance::Crouch, true, Heading::Back) => (1.59, 0.3975),
         },
     }
 }
@@ -166,14 +173,28 @@ pub fn cap(gait: Gait, f: f32) -> f32 {
     (d * f).max(m)
 }
 
-/// The ground speed of `gait` for a body with `modifiers`, m/s: the state's desired speed times `F` (aimed: times
-/// `min(F, max(0, F + S20))`), never under its minimal speed, never over the cap. The animation's blend between states (0.3 s)
+/// The ground speed of `gait` for a body with `modifiers`, m/s (rev 76–77, Patch 228):
+/// crouch and backpedal rolls scale both `desired` and `minimal` on non-sprint states; aimed speed scales by
+/// `max(0, 1 + S4 + S20)` (not clamped to `F`, nor to `max(0, 1 + S4) + S20`); the result stays at least `minimal`
+/// and at most `cap(gait, F)` (`max_speed` 0x2DC010 is unpatched). The animation's blend between states (0.3 s)
 /// is not in it.
 pub fn ground_speed(gait: Gait, modifiers: &Modifiers) -> f32 {
-    let f = modifiers.factor();
-    let (desired, minimal) = desired_minimal(gait);
+    let s4 = modifiers.sum();
+    let f = (1.0 + s4).max(0.0);
+    let (mut desired, mut minimal) = desired_minimal(gait);
+    if let Gait::Move { stance, heading, .. } = gait {
+        let mut roll = 1.0;
+        if stance == Stance::Crouch {
+            roll *= 1.0 + modifiers.crouch_speed;
+        }
+        if heading == Heading::Back {
+            roll *= 1.0 + modifiers.backpedal_speed;
+        }
+        desired *= roll;
+        minimal *= roll;
+    }
     let scale = match gait {
-        Gait::Move { aiming: true, .. } => f.min((f + modifiers.aim_sum).max(0.0)),
+        Gait::Move { aiming: true, .. } => (1.0 + s4 + modifiers.aim_sum).max(0.0),
         _ => f,
     };
     (desired * scale).max(minimal).min(cap(gait, f))
@@ -185,20 +206,43 @@ mod tests {
 
     const RUN: Gait = Gait::Move { stance: Stance::Stand, heading: Heading::Forward, aiming: false };
 
-    /// The bare body's speeds are the config's desired ones; a +0.05 weapon makes the sprint 5.25 (the 5.2-5.3 m/s seen in
-    /// recordings); skill 102 changes nothing.
+    /// The bare body's speeds are the rev 76+ config's desired ones; a +0.05 weapon makes the sprint 5.565;
+    /// Patch 228 restores positive `aim_sum` (capped at `walk_fwd * F`), crouch and backpedal stack on both
+    /// desired and minimal, and negative `1 + S4` still combines with `aim_sum` before clamping to 0.
     #[test]
     fn the_speeds_are_the_clients() {
         let bare = Modifiers::default();
-        assert_eq!(ground_speed(RUN, &bare), 3.5);
-        assert_eq!(ground_speed(Gait::Sprint, &bare), 5.0);
+        assert_eq!(ground_speed(RUN, &bare), 3.71);
+        assert_eq!(ground_speed(Gait::Sprint, &bare), 5.3);
         let crouch_side = Gait::Move { stance: Stance::Crouch, heading: Heading::Side, aiming: false };
-        assert_eq!(ground_speed(crouch_side, &bare), 2.0);
+        assert_eq!(ground_speed(crouch_side, &bare), 2.12);
         let smg = Modifiers { weapon: 0.05, ..bare };
-        assert!((ground_speed(Gait::Sprint, &smg) - 5.25).abs() < 1e-5);
+        assert!((ground_speed(Gait::Sprint, &smg) - 5.3 * 1.05).abs() < 1e-5);
+        // Aimed speed uses max(0, 1 + S4 + S20), capped at walk_fwd * F.
         let aimed = Gait::Move { stance: Stance::Stand, heading: Heading::Forward, aiming: true };
-        let skill_102 = Modifiers { aim_sum: 0.05, ..bare };
-        assert_eq!(ground_speed(aimed, &skill_102), ground_speed(aimed, &bare));
+        let skill_102 = Modifiers { aim_sum: 0.12, ..bare };
+        assert!((ground_speed(aimed, &skill_102) - 3.18 * 1.12).abs() < 1e-5);
+        let fast_aim = Modifiers { aim_sum: 0.26, ..bare };
+        assert!((ground_speed(aimed, &fast_aim) - 3.71).abs() < 1e-5, "max_speed still caps walk_aim_fwd");
+        // Negative (1 + S4): exe computes max(0, 1 + S4 + S20), not max(0, max(0, 1 + S4) + S20).
+        let crushed = Modifiers {
+            legs: [Leg::Broken, Leg::Broken],
+            stagger: 0.5,
+            weight_kg: 40.0,
+            weapon: -0.05,
+            aim_sum: 0.18,
+            ..bare
+        };
+        // 1 + S4 = 1 - 0.4 - 0.5 - 0.2 - 0.05 = -0.15; 1 + S4 + 0.18 = 0.03 -> 3.18 * 0.03 < minimal 0.795 -> minimal.
+        assert!((ground_speed(aimed, &crushed) - 0.795).abs() < 1e-5);
+        // Crouch + backpedal stack on both desired and minimal (and do not touch sprint).
+        let trousers = Modifiers { crouch_speed: 0.12, backpedal_speed: 0.12, ..bare };
+        let crouch_back = Gait::Move { stance: Stance::Crouch, heading: Heading::Back, aiming: false };
+        assert!((ground_speed(crouch_back, &trousers) - 2.12 * 1.12 * 1.12).abs() < 1e-5);
+        assert_eq!(ground_speed(Gait::Sprint, &trousers), 5.3);
+        // Minimal speed also scales with crouch/backpedal roll.
+        let crawled = Modifiers { legs: [Leg::Broken, Leg::Broken], stagger: 0.5, crouch_speed: 0.12, backpedal_speed: 0.12, ..bare };
+        assert!((ground_speed(crouch_back, &crawled) - 0.53 * 1.12 * 1.12).abs() < 1e-5);
     }
 
     /// The weight: nothing up to 20 kg, -0.2 at the 30 kg cap, half way at 25; none with skill 214; legs and hits add.
@@ -209,9 +253,12 @@ mod tests {
         assert!((at(25.0).weight_term() + 0.1).abs() < 1e-6);
         assert!((at(40.0).weight_term() + 0.2).abs() < 1e-6);
         assert_eq!(Modifiers { skill_214: true, ..at(40.0) }.weight_term(), 0.0);
-        let hurt = Modifiers { legs: [Leg::Hurt, Leg::Broken], stagger: 0.7, ..Modifiers::default() };
-        assert!((hurt.factor() - (1.0 - 0.3 - 0.5)).abs() < 1e-6);
+        // Skill 209: +1 kg/rank; skill 202: -0.03/rank on the weight slowdown.
+        let athlete = Modifiers { weight_kg: 35.0, skill_209: 5, skill_202: 5, ..Modifiers::default() };
+        assert!((athlete.weight_term() - (-0.2 * 0.85)).abs() < 1e-6);
+        let hurt = Modifiers { legs: [Leg::Hurt, Leg::Broken], stagger: 0.7, armour_movement: 0.02, ..Modifiers::default() };
+        assert!((hurt.factor() - (1.0 + 0.02 - 0.3 - 0.5)).abs() < 1e-6);
         // The cap: a fast body is held at the run's forward speed times F.
-        assert_eq!(cap(RUN, 1.0), 3.5);
+        assert_eq!(cap(RUN, 1.0), 3.71);
     }
 }

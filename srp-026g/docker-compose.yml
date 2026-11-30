@@ -154,7 +154,7 @@ services:
       # alongside SRP_PVB_MAX_MATCHES on larger hosts (e.g. 1536m for 5).
       # SRP_PVB_MAX_GEAR: the highest equipment level let in, 15 (every
       # level) when unset; the bots wear the player's tier's equipment
-      # (docs/notes/pvb-tiers.md). SRP_PVB_PAY (default 0.25): the share of
+      # (docs/notes/pvb-tiers.md). SRP_PVB_PAY (default 0.35): the share of
       # silver, experience and drop chance such a match gives, and only one
       # played to its own end (time or score) pays at all.
       - SRP_PVB=${SRP_PVB:-on}
@@ -233,7 +233,14 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    pids_limit: 512
+    # The login server's connections are a thread each, up to 1024 (and a
+    # second descriptor while one waits for its first bytes:
+    # servers/login-server/src/admission.rs), with room for the rest.
+    pids_limit: 1536
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     mem_limit: ${SRP26_MEMORY:-512m}
     cpus: ${SRP26_CPUS:-1}
     stop_grace_period: 20s

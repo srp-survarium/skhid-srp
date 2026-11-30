@@ -149,8 +149,8 @@ class Game:
         self.w(0x870118, RET + 0x100)
         u.mem_write(RET + 0x100, b'\xb8\x01\x00\x00\x00\xc3')
         # The shared frame hook also runs ragdolls. Supply a deterministic
-        # clock, and let rejected-history panics reach their real UD2 after
-        # the logger's file-open failure (no filesystem in the emulator).
+        # clock, and let a refused history's log line pass the logger's file-open
+        # failure (no filesystem in the emulator).
         for slot, stub, value in ((0x870158, RET + 0x120, 0), (0x870150, RET + 0x160, 6_000_000)):
             self.w(slot, stub)
             code = bytes.fromhex('8b442404c700') + struct.pack('<I', value)
@@ -408,6 +408,13 @@ class Game:
         assert self.run(0x321c50, args=(READER,), regs={UC_X86_REG_EAX: MANAGER}) == STACK + 8
         assert self.r(READER + 4) == BUFFER + len(data)
 
+    def load_kept(self, data):
+        """A history this map's lamps do not read: the load returns, the reader at the native read's end."""
+        self.u.mem_write(BUFFER, data)
+        self.w(READER, BUFFER); self.w(READER + 4, BUFFER); self.w(READER + 8, len(data))
+        assert self.run(0x321c50, args=(READER,), regs={UC_X86_REG_EAX: MANAGER}) == STACK + 8
+        assert self.r(READER + 4) == BUFFER + 16
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -501,16 +508,15 @@ def main():
         aimed.thrown(ray)
     print('ok: the game orients each burst along its ray, a finite frame, for pairs oriented to the normal '
           'or to the direction')
+    # A world's history that is not this map's: none (a bullets header alone), another fixture
+    # count (1: the world check takes 1 to 256 without the map's lamps), truncated or unknown. The
+    # load goes on with the lamps as they were, the reader where the game's own read left it.
     for invalid in (damaged[:-1], damaged[:16], damaged[:16] + bytes(12),
+                    damaged[:16] + b'LMP1' + struct.pack('<II', 1, 0),
                     damaged[:20] + struct.pack('<I', 256) + damaged[24:]):
-        try:
-            late.load(invalid)
-        except UcError:
-            pass
-        else:
-            raise AssertionError('invalid lamp history accepted')
+        late.load_kept(invalid)
         late.present(); assert late.active == broken
-    print('ok: truncated, unknown and mismatched histories rejected before lamp state changes')
+    print('ok: missing, truncated, unknown and mismatched histories leave the lamps as they were')
     g.shoot(length=5.); g.present(); assert g.active == {('model', 1), ('model', 3)}
     print('ok: late join/replay snapshot; two lamps on one unobstructed segment, the second with its ambient glow')
     print('ok: no glass decal on a broken fixture, after rollback, resimulation or a late join')

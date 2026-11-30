@@ -16,9 +16,11 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   lists of five: kills, assists, score, wins, hours; they open up to 20 or 50 each by the buttons
   at their heading, `&leaders=20|50`, the owner, 2026-11-20) and the all-time totals. Each view is drawn once empty in
   its final shape, then with its data, so nothing moves while it loads; match lists grow by
-  "Older matches" (`before=`). A list of players or clans sorts by a click on a column's
-  heading (the owner, 2026-11-20), largest first, and smallest first on a second click
-  (`&order=asc`); the players' list has no Level.
+  "Older matches" (`before=`). A list of players or clans, and a player's matches and weapons,
+  sort by a click on a column's heading (the owner, 2026-11-20; a player's matches 2026-11-29:
+  "cannot sort by hs% or others"), largest first, and smallest first on a second click
+  (`&order=asc`); a sort keeps as many pages open ("More players", "More matches"); the players'
+  list has no Level.
 - A player's page says the account's id first in Overall (the owner, 2026-11-20), then its
   earlier names (the owner, 2026-11-20: "we also need name history"): those it left (fifty at most; the last five shown, the rest behind a `+N` button), the
   last left first, each with its day on a hover; `?player=` finds a player by a name it left
@@ -274,7 +276,8 @@ marked `recording`.
   after it, and is listed among them by its end. Paging is by a match: `before=<id>` gives the
   matches that ended before the match `id` (a number of no match: before the latest match numbered
   under it); `next` is the value for the next page after a full one, `null` after a shorter one (a
-  full last page is followed by an empty one). `limit` is 1..50 (default 15).
+  full last page is followed by an empty one). `limit` is 1..50 (default 15). A player's matches
+  page by `after=` instead (below).
 
 Common objects:
 
@@ -338,9 +341,16 @@ account without a public match, as for no account.
            "score_avg":254.2}}
 ```
 
-### `GET /api/history/player/matches?id=<id>&before=<match>&limit=<n>`
+### `GET /api/history/player/matches?id=<id>&by=<key>&order=<desc|asc>&after=<n>&limit=<n>`
 
-A player's public matches, newest first: the match, the player's line and its kits.
+A player's public matches: the match, the player's line and its kits; the largest `by` first, or
+the smallest with `order=asc`, at most `limit` (1..50, default 15) after the first `after`
+(0..10000). `by`: `ended` (the default: the newest first, as every list of matches), `level`,
+`place`, `score`, `kills`, `deaths`, `kd`, `accuracy`, `assists`, `headshot_rate`, `rating`; ties
+newest first. A match without a value (no shot for `accuracy`, no kill for `headshot_rate`, a
+rating not known) comes last either way. `next` is the `after` of the next page after a full one,
+`null` after a shorter one. By their end the matches are read off the player's index; by another
+key all its lines are sorted (one player's: a few hundred).
 
 ```json
 {"matches":[{"id":5531,"replay_id":"rec026g_20261103-115320_5e1a09c3","ended_at":1793500000,"duration_s":845,"map_id":3,"map":"Vostok","map_key":"level_03",
@@ -353,7 +363,7 @@ A player's public matches, newest first: the match, the player's line and its ki
                       "armour":[{"slot":0,"id":301,"name":"Helmet"}]},
                      {"kit":2,"kills":2,"headshots":0,"shots":40,"hits":10,"accuracy":0.25,
                       "weapons":[{"slot":7,"id":170,"name":"SVD"}],"armour":[]}]}],
- "next":5498}
+ "by":"ended","order":"desc","next":15}
 ```
 
 ### `GET /api/history/player/equipment?id=<id>&limit=<n>`
@@ -375,8 +385,8 @@ What a player did with each weapon in its counted public matches, as its games c
 one), the largest `by` first, or the smallest with `order=asc` (ties: more kills, more shots,
 then the lower id), at most `limit`
 (1..50, default 50). `by`: `kills` (the default), `kd`, `kills_per_minute`, `headshot_rate`, `accuracy`,
-`kill_distance` (the average), `wall_kills`, `ricochet_kills`, `held`; a weapon without a kill
-(a shot, time in the hands) is the smallest by a ratio of them. `id`, `key`, `name` and `icon` are the item's, as in `player/equipment`. `deaths` are the player's
+`kill_distance` (the average), `wall_kills`, `wall_kill_rate` (through-wall kills divided by kills), `ricochet_kills`, `held`; a weapon without a kill
+(a shot, time in the hands) comes last by a ratio of them, either way. `id`, `key`, `name` and `icon` are the item's, as in `player/equipment`. `deaths` are the player's
 with it in the hands, and `kd` is by them; `kills_per_minute` is by the time in the hands,
 two decimals (`null` never held); `damage` is in enemies' whole pain pools;
 `kill_distance_m` is the kills' average (`null` without a kill), `longest_kill_m` the longest;
@@ -454,19 +464,21 @@ kept of the ask: the page asks again every two seconds while the answer is `prep
 ### `GET /api/history/top?by=<key>&order=<desc|asc>&after=<n>&limit=<n>`
 
 The top players by their totals. `by`: `rating`, `matches`, `wins`, `win_rate`, `kills`, `kd`,
-`score_avg`, `headshot_rate`, `accuracy` (default `rating`); `order`: `desc` (the largest first,
+`score_avg`, `headshot_rate`, `wall_kill_rate`, `accuracy` (default `rating`); `order`: `desc` (the largest first,
 the default) or `asc`, here and in `clans`; `limit` 1..50 (default 50); `after`: how many
 players of the list come before the page (0..10000, default 0), and `more` says whether one
 follows it (the page's "More players", the owner, 2026-11-20). The
-ratios `score_avg`, `win_rate`, `kd` and `headshot_rate` list only the players
+ratios `score_avg`, `win_rate`, `kd`, `headshot_rate` and `wall_kill_rate` list only the players
 with at least 5 counted matches (`SCORE_AVG_MIN_MATCHES`; the owner, 2026-11-20: it was 20). Players with
 a counted public match only. `accuracy` lists only the players with at least 1000 shots in their counted public
 matches (`ACCURACY_MIN_SHOTS`; a few lucky shots do not top it), best first; ties by account.
+A player's `wall_kill_rate` divides through-wall kills by all kills counted in the weapon records.
+It is null when those records contain no kills and sorts last in either direction.
 
 ```json
 {"by":"kills","order":"desc","after":0,"more":false,
  "players":[{"player":{"id":1042,"name":"Sheep","clan":{"id":7,"tag":"SKH"}},"level":34,
-             "rating":1180,"totals":{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,
+             "rating":1180,"wall_kill_rate":0.14,"totals":{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,
              "assists":210,"score":30500,"headshots":180,"grenade_kills":12,"melee_kills":3,
              "batteries":40,"captures":5.5,"artefacts":25,"shots":52000,"hits":15600,
              "accuracy":0.3,"kd":1.29,"win_rate":0.533,"score_avg":254.2}}]}

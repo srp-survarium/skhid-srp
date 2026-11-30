@@ -1101,7 +1101,7 @@ mod tests {
     /// counted counts once, and each man once.
     #[test]
     fn the_escape_counts_cut_offs_and_lanes_from_the_game_speeds() {
-        let (carrier, hunter) = (3.5, 4.9587);
+        let (carrier, hunter) = (mapdata::controller::jump::WALK_CAP_MS, mapdata::controller::jump::SPRINT_MS);
         let way: Vec<(f32, Vec3)> = (0..=25).map(|i| (i as f32 * 4.0, Vec3::new(100.0 - i as f32 * 4.0, 0.0, 0.0))).collect();
         assert!(cuts_off(Vec3::new(40.0, 0.0, 20.0), &way, carrier, hunter));
         assert!(!cuts_off(Vec3::new(50.0, 0.0, 150.0), &way, carrier, hunter));

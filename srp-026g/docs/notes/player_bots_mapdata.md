@@ -844,6 +844,35 @@ battery map:
 Tests on the game data: `SRP_RESOURCES_DB=<resources.db> cargo test -p
 mapdata --release -- --nocapture` (skipped without the variable).
 
+### The game's step and slope (2026-11-29)
+
+The body's step 0.6 -> 0.8 m and its steepest ground 60° -> 55° (cos 0.5 -> 0.57358), the
+game's own values (§2), `GRID_ALGO` 3 -> 4. The kept floors of the Team Deathmatch projects at
+0.25 m cells (each floor by its cell and height; release build of `mapdata`, a throwaway
+comparison of the two bodies over the same `.mapdata`; the v0.69 maps from a quick build of
+main with school-069d@9 and cologne-069d@3):
+
+| project | kept before | slope alone | step alone | both: kept | gained | lost |
+|---|---:|---:|---:|---:|---:|---:|
+| level_01/day_4 | 431 505 | -1 844 | +79 | 429 734 | 75 | 1 846 |
+| level_02/day_4 | 472 895 | -1 471 | +57 / -1 | 471 477 | 55 | 1 473 |
+| level_08/day_4 | 130 397 | -691 | +194 / -1 | 129 898 | 193 | 692 |
+| v069d_level_02/day_4 (School v0.69) | 428 016 | -1 680 | +37 / -5 | 426 362 | 31 | 1 685 |
+| v069d_level_08/day_4 (Cologne v0.69) | 130 008 | -406 | +167 | 129 769 | 167 | 406 |
+
+- 0.3-0.4 % of the floors go: faces between 55° and 60° (steep banks, roof slopes, rubble) are
+  no ground any more, as for a player. The taller step adds floors a 0.6 m step did not reach
+  (ledges, crates and kerbs between 0.6 and 0.8 m), most on Cologne.
+- Every spawn still stands on a kept floor and both teams reach all of them on all five; A* finds
+  25 of 25 spawn-to-spawn paths, as before.
+- The `.mapdata` files are geometry and do not change; the grids built from them do (the body is in
+  `grid_key`, and `GRID_ALGO` is raised so the release's dry run warns that `mapdata/built` is
+  rebuilt on each map's first match). What the benches measured on the old body
+  (`release/bot-data.tsv`, `player_bots_behaviour.md`) was measured on grids of the old body.
+- check-points and the STALKER FFA points tool check spawns with `Body::default()` too: a spawn check
+  run from now on judges reachability with the game's step and slope; the committed picks stay as
+  they were checked.
+
 ## 6. On the match server
 
 `match-server` `v026g::bots::maps`: a store of built worlds shared by

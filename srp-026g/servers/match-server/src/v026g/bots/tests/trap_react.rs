@@ -437,6 +437,7 @@ fn mate_at(place: usize, feet: Vec3, yaw: f32) -> PlaceView {
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
+        quiet_steps: 0.0,
     }
 }
 

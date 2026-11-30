@@ -1391,6 +1391,7 @@ mod tests {
             seen_at: 1_000,
             late_ms: 0,
             known_at: 1_000,
+            quiet_steps: 0.0,
         }
     }
 

@@ -45,6 +45,7 @@ fn place(feet: Vec3, keys: u32, velocity: [f32; 2], pitch: f32) -> PlaceView {
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
+        quiet_steps: 0.0,
     }
 }
 

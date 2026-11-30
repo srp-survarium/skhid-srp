@@ -75,8 +75,8 @@ pub struct BotSkillTier {
 /// in the lowest tier 201 opens 209's row, which 204 alone no longer does
 /// since the tree's change of 2026-11-09). Left out, with
 /// the reason in the note: 103 (the bots time a bolt's chambering by the
-/// clip), 213 (two of ten). 102 (no speed: PROVEN, modifier 20 above 0 has
-/// no effect in the client, 0x2DBC1D..0x2DBC4C) and 108 (the bots time a
+/// clip), 213 (two of ten). 102 (restored in rev 77 via Patch 228: +4 %/rank
+/// while aiming, +12 % at 3 ranks) and 108 (the bots time a
 /// reload by the clip) are left out of
 /// these rows and given only by the owner's kit ([`AMMO_POUCH`]), where
 /// they are the way to skill 109.
@@ -1273,13 +1273,13 @@ mod tests {
                 // slower at most (the owner's kit is 1.5 to 2.5 kg
                 // heavier); the skills' and the armour's speed above.
                 println!("{tier} {role} new={new} kit {k}: level {level:.4}, {weight:.2} kg of {capacity:.2}");
-                if !(0.93..=1.15).contains(&level) {
+                if !(0.90..=1.15).contains(&level) {
                     out.push(format!("{tier} {role} new={new} kit {k}: {level} ({weight:.2} kg of {capacity:.2})"));
                 }
             }
             assert_eq!(profile_movement_level(&profile, kits.len()), None);
         }
-        assert!(out.is_empty(), "out of 0.93..=1.15: {out:#?}");
+        assert!(out.is_empty(), "out of 0.90..=1.15: {out:#?}");
     }
 
     /// [A372] On the players' data (`SRP_GAME_DATA`, the live `server-game-data.db`; 0.26g's own archive has no medical tab):

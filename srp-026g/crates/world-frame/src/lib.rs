@@ -568,36 +568,27 @@ pub fn animation_validate(bytes: &[u8]) -> Result<(), AnimFault> {
     // times table holds exactly the modelled pops lets the native read one
     // entry below the buffer.
     let mut pops_times: u64 = 1;
-    let mut pops_floats: u64 = 0;
 
     // Tree header (0x3A99C0): node count, matrix count bit, channel mask.
     let nodes = b.read(6).ok_or(Short)?;
-    b.read(1).ok_or(Short)?; // the matrix count (1 or 2); not needed here
+    b.skip(1).ok_or(Short)?; // the matrix count (1 or 2); not needed here
     let channels = b.read(4).ok_or(Short)?.count_ones();
 
     // Base tracks (anim_read_node_base_tracks 0x3A8C10): two passes over the
     // nodes, not one interleaved pass. First pass: four bits and two popped
     // floats a node.
-    for _ in 0..nodes {
-        for _ in 0..4 {
-            b.read(1).ok_or(Short)?;
-        }
-        pops_floats = pops_floats.saturating_add(2);
-    }
+    b.skip((nodes as usize).checked_mul(4).ok_or(Short)?).ok_or(Short)?;
+    let mut pops_floats = u64::from(nodes).saturating_mul(2);
     // Second pass: a time track (0x3A8AF0) and a flag track (0x3A8BA0) a node.
     for _ in 0..nodes {
         // Time track: a 6-bit count, then a record when it is set.
         if b.read(6).ok_or(Short)? != 0 {
-            b.read(1).ok_or(Short)?;
-            b.read(8).ok_or(Short)?;
-            b.read(4).ok_or(Short)?;
+            b.skip(13).ok_or(Short)?;
             pops_times = pops_times.saturating_add(1);
             pops_floats = pops_floats.saturating_add(1);
         }
         // Flag track: two bits, a time when either is set.
-        let f0 = b.read(1).ok_or(Short)?;
-        let f1 = b.read(1).ok_or(Short)?;
-        if f0 != 0 || f1 != 0 {
+        if b.read(2).ok_or(Short)? != 0 {
             pops_times = pops_times.saturating_add(1);
         }
     }
@@ -608,20 +599,15 @@ pub fn animation_validate(bytes: &[u8]) -> Result<(), AnimFault> {
     // Node records (anim_read_node_record 0x3A8F40); sum the expression roots.
     let mut roots: u64 = 0;
     for _ in 0..nodes {
-        b.read(4).ok_or(Short)?;
-        b.read(1).ok_or(Short)?;
+        b.skip(5).ok_or(Short)?;
         // The M entry count is this bit plus one, so 0..=bit is M entries.
         let m = b.read(1).ok_or(Short)?;
-        for _ in 0..=m {
-            b.read(10).ok_or(Short)?;
-            b.read(1).ok_or(Short)?;
-        }
-        b.read(1).ok_or(Short)?;
+        // Each entry is an 11-bit value, followed by one flag for the whole list.
+        b.skip(if m == 0 { 12 } else { 23 }).ok_or(Short)?;
         channel_pick(&mut b, channels)?;
         channel_pick(&mut b, channels)?;
-        for width in [1usize, 5, 2, 1, 3, 3, 2, 1, 1] {
-            b.read(width).ok_or(Short)?;
-        }
+        // The fixed fields between the channel picks and the root count.
+        b.skip(1 + 5 + 2 + 1 + 3 + 3 + 2 + 1 + 1).ok_or(Short)?;
         roots = roots.saturating_add(u64::from(b.read(2).ok_or(Short)?));
     }
 
@@ -686,7 +672,9 @@ fn channel_pick(b: &mut Bits<'_>, channels: u32) -> Result<(), AnimFault> {
 /// same bit test as `srp-validate`'s `finite` (the exponent not all ones), so
 /// a crafted stream cannot put a non-number into a bone transform.
 fn finite_float(b: &mut Bits<'_>) -> Result<(), AnimFault> {
-    if b.read(32).ok_or(AnimFault::Short)? & 0x7F80_0000 != 0x7F80_0000 {
+    let sign_exponent = b.read(9).ok_or(AnimFault::Short)?;
+    b.skip(23).ok_or(AnimFault::Short)?;
+    if sign_exponent & 0xff != 0xff {
         Ok(())
     } else {
         Err(AnimFault::FloatNotNumber)

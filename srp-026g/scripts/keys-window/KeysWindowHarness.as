@@ -28,6 +28,8 @@ package
     // - a key's press with a selector: its request (the key, its code and text, its rows, every row, the
     //   kinds), its answer given to the exe (srp_bind_key "action code") and shown; UNBIND taking the key
     //   from its rows (srp_unbind_key "code");
+    // - a key on two rows (Next grenade's G as Item 5's hold): both rows' key greyed, the pointer over one lighting
+    //   both; greyed no more once the hold has another key;
     // - a kind's chip dims the keys and rows of the other kinds; Esc, the close button and a press beside the
     //   window close it, the Settings staying;
     // - every dictionary: the title, the chips, the rows' labels and the keys' texts inside their places.
@@ -39,6 +41,10 @@ package
         // check.sh's texts: the window's (title, five kinds, three headings), the rows' labels, the binder keys' texts.
         private static const TITLE:int = 0, KINDS:int = 1, HEADINGS:int = 6, LABELS:int = 9;
         private static const CHAT:int = 1, LOBBY:int = 0;
+        // The actions a hold may fire (hold_keys.rs' Hold::all): the quick uses, the item keys, the grenade, spot, the
+        // weapons, reload, use.
+        private static const HOLDS:Array = [0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50, 0x51,
+            0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x20, 0x22, 0x1D, 0x1E, 0x27, 0x35];
 
         private var loader:Loader = new Loader();
         private var frames:int = 0;
@@ -53,6 +59,8 @@ package
         private var steps:Array;
         private var last:int = 0;
         private var request:Object = null;
+        // The holds the stand-in gives (root.srp_keys' H lines: {action: key name}), or null for none.
+        private var holds:Object = null;
 
         public function KeysWindowHarness()
         {
@@ -71,6 +79,7 @@ package
                 [90, openWindow], [5, shot("window")], [5, checkWindow], [90, pressRow], [5, shot("binding")],
                 [90, answerRow], [3, checkRebound], [1, shot("rebound")], [90, pressKey], [3, checkPicked],
                 [10, clearKey], [3, checkCleared],
+                [10, shareKey], [5, shot("shared")], [5, checkShared], [5, shot("shared-hover")], [10, unshareKey],
                 [10, focusKind], [5, shot("focus")], [90, unfocus], [5, closings], [5, languages], [5, reopen], [10, end]];
         }
 
@@ -171,6 +180,11 @@ package
                 var lines:Array = [];
                 for each (var k:Array in binder) lines.push(["K", k[0], k[1], textOf(k[0])].join("\t"));
                 for each (var r:Object in rows) lines.push(["A", r.action_id, names[r.action_id]].join("\t"));
+                if (holds != null)
+                {
+                    lines.push(["T", "hold", "(hold)"].join("\t"));
+                    for each (var h:int in HOLDS) lines.push(["H", h, holds[h] || "", h == 0x35 ? 0 : 1].join("\t"));
+                }
                 menu.srp_keys(lines.join("\n") + "\n");
             }
         }
@@ -486,6 +500,48 @@ package
             var z:* = body.getChildByName(WINDOW + "_key_kZ");
             require(!texts_of(z).some(function(f:TextField, i:int, a:Array):Boolean { return f.text.indexOf(rowOfAction(0x4E).label) != -1; }),
                 "Z free again");
+        }
+
+        // Item 5's hold on G, Next grenade's own key: both rows' key greyed, Item 5's own (7) not.
+        private function shareKey():void
+        {
+            holds = {};
+            holds[0x3D] = names[0x20];
+            exe("srp_keys", null);
+        }
+
+        private function keyText(row:String):TextField
+        {
+            var fields:Array = texts_of(body.getChildByName(WINDOW + row));
+            return fields[fields.length - 1];
+        }
+
+        private function checkShared():void
+        {
+            var shared:uint = 0x8A8D90;   // SrpKeysWindow.SHARED_INK
+            var colour:Function = function(f:TextField):uint { return uint(f.getTextFormat().color); };
+            require(names[0x20] != "" && keyText("_hold_61").text == textOf(names[0x20]), "Item 5's hold shows "
+                + textOf(names[0x20]) + ": " + keyText("_hold_61").text);
+            require(colour(keyText("_row_32")) == shared && colour(keyText("_hold_61")) == shared,
+                "Next grenade's key and Item 5's hold greyed: " + colour(keyText("_row_32")).toString(16) + ", "
+                + colour(keyText("_hold_61")).toString(16));
+            require(colour(keyText("_row_61")) == 0xFFFFFF && colour(keyText("_row_59")) == 0xFFFFFF,
+                "Item 5's own key and Item 3's white");
+            // the pointer over the hold lights Next grenade's row too (left lit for the shot)
+            body.getChildByName(WINDOW + "_hold_61").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+            trace("KEYS shared: " + textOf(names[0x20]) + " greyed on Next grenade and Item 5 (hold)");
+        }
+
+        // The hold moved to a free key: nothing greyed.
+        private function unshareKey():void
+        {
+            body.getChildByName(WINDOW + "_hold_61").dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+            holds[0x3D] = names[4] == "kJ" ? "kK" : "kJ";
+            exe("srp_keys", null);
+            require(uint(keyText("_row_32").getTextFormat().color) == 0xFFFFFF
+                && uint(keyText("_hold_61").getTextFormat().color) == 0xFFFFFF, "a key on one row white again");
+            holds = null;
+            exe("srp_keys", null);
         }
 
         private function focusKind():void

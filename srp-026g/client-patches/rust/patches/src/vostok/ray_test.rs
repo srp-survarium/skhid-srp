@@ -18,11 +18,10 @@
 //!
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
-use core::sync::atomic::{AtomicU32, Ordering};
-
 use super::context::Context;
 use super::hook::Thread;
-use super::types::{GameTime, Place, Tick};
+use super::roster::Roster;
+use super::types::{GameTime, Tick};
 use super::world::{BodyId, floats, read, write_floats};
 use crate::raw;
 
@@ -245,26 +244,15 @@ impl<'t> RayTest<'t> {
         unsafe { Step::new(GameTime(read(core.time())), GameTime(read(self.bullet.now()))) }
     }
 
-    /// Each place's player whose hit model is in the physics world, in the
-    /// places' order (core_active_player 0x2D0AB0: the world's own, the
-    /// place's current kit; a reference added is given back at once, as
-    /// vostok::world's lookups do).
+    /// The hit models held by the active roster, in place order. This scan reads the
+    /// roster during the bullet job; the world's active places and its kit references
+    /// stay alive until the jobs finish. Body tests run after the scan.
     pub fn bodies(&self, mut each: impl FnMut(Body<'t>)) {
-        let Some(core) = self.core() else { return };
-        for place in Place::all() {
-            let mut out = None;
-            // SAFETY: the core's own lookup; it writes the player, a
-            // reference added, through `out`. The player stays the place's
-            // (the place holds its reference) for the hook; his hit model,
-            // its body and collision object and proxy, alive with him.
+        for player in Roster::of(self.thread, self.core()).iter() {
+            let player = player.get();
+            // SAFETY: the place owns this kit's player; his hit model, collision object,
+            // broadphase proxy and shape remain alive for the bullet job.
             unsafe {
-                raw::engine_core_active_player(Some(core), u32::from(place.get()), &mut out);
-                let Some(player) = out else { continue };
-                let count = player.references();
-                if AtomicU32::from_ptr(count).fetch_sub(1, Ordering::AcqRel) == 1 {
-                    raw::engine_release_object(Some(player), count);
-                    continue;
-                }
                 let Some(rigid) = player.hit_model().and_then(|model| model.body()) else { continue };
                 let Some(object) = rigid.object() else { continue };
                 let (Some(proxy), Some(shape)) = (object.broadphase(), object.shape()) else { continue };

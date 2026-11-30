@@ -92,12 +92,12 @@ impl KeepCounts {
 mod tests {
     use super::*;
 
-    /// The reach from the exe's numbers: 1.7 m of melee, the 0.38 m radius, 3.325 m/s for 0.2 s.
+    /// The reach from the exe's numbers: 1.7 m of melee, the 0.38 m radius, 3.71 * 0.95 m/s for 0.2 s.
     #[test]
     fn the_reach_is_the_melee_the_body_and_the_lunge() {
         assert_eq!(melee_distance_m(), 1.7, "every gun of the stock archive");
         let reach = reach_m(1.7, 0.38);
-        assert!((reach - (1.7 + 0.38 + 0.665)).abs() < 1e-4, "{reach}");
+        assert!((reach - (1.7 + 0.38 + 3.71 * 0.95 * 0.2)).abs() < 1e-4, "{reach}");
     }
 
     /// Inside the reach the nearest carrier gives a step out on the line from him; outside it, none.
