@@ -242,11 +242,9 @@ should mix them just as retail does")
   every game wears the copy alike. (Until patch 229 the mark was on player modifier 37,
   `use_artefact`, which no 0.26g code reads; 37 is unused again.)
 - The card: "Artifact wear per activation -50%" (property 178, made like 108: a percentage, lower
-  is better; `st_srp_artefact_wear` in the twelve languages), icon 28. The art comes from the retail 0.69d0 Artifact-master itself:
-  `artefact_booster` carries group 136, grade 1 (`artefact_passive_power_modifier`), whose
-  `ui_desc.icon` is 23. Its `flash_movies/textures/ui_icons/modifiers/23.png`
-  (SHA-256 `0268550000845e945f2b424934c826f8941dff4114ba0c66b6be4d3e312ee8ec`)
-  is scaled from 75×75 to 28×28 and centered in the 0.26g 38×38 modifier cell.
+  is better; `st_srp_artefact_wear` in the twelve languages), icon 28. It uses the 0.26g artefact silhouette from modifier cell 13,
+  with a segmented power bar beneath it. Like the backpedal icon, it uses the stock glyph's
+  alpha mask in white. The bar represents power retained across uses.
 - The quick slot: phase 6 (90 %) of `set_quick_slot_activity` in place of 5 (80 %); the hud
   computes the percent from the count at the phase's rate (`100% → 90%`).
 - The worn glow: the nearest by 8-bit intensity of the 23 pooled glows (artefact-glow@17 has
