@@ -581,6 +581,7 @@ fn the_lobby_knows_the_values_each_bonus_rolls() {
     assert!(expected.len() > 10, "{expected:?}");
     // The owner's example: +5 % damage is the best, +4 % is not.
     assert_eq!(expected[&1], [0.01, 0.02, 0.03, 0.04, 0.05]);
+    assert_eq!(expected[&105], [0.01, 0.01, 0.02, 0.02, 0.03]);
 
     let source =
         include_str!("../../../../../flash/lobby_menu/src/survarium/item/ModificationRolls.as");
@@ -1057,7 +1058,16 @@ fn without_a_bonus_place(data: &Modifications) -> Vec<String> {
 
 #[test]
 fn every_modification_line_has_a_place_in_the_lobbys_bonus_order() {
-    let missing = without_a_bonus_place(Modifications::shared());
+    let mut missing = without_a_bonus_place(Modifications::shared());
+    let order = lobby_bonus_order();
+    for (list, row) in appended_modifications() {
+        for prop in row["ui_desc"]["props_list"].as_array().unwrap() {
+            let id = u32::try_from(prop["prop_id"].as_u64().unwrap()).unwrap();
+            if !order.contains(&id) {
+                missing.push(format!("{list}: {} ({id})", row["id"]));
+            }
+        }
+    }
     assert!(missing.is_empty(), "no row in BonusOrder.tsv: {missing:?}");
 }
 
