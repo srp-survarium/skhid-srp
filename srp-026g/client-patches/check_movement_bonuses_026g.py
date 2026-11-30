@@ -17,14 +17,12 @@ gait 0x2F0980 picks (walk, crouch, forward, sideways and back, still, sprint; ai
 - the build gives the six crouch states' v and m times 1 + the kit's srp crouch-walk speed (the
   trousers'), the four backward states' (walk_back, walk_aim_back, crouch_back, crouch_aim_back)
   times 1 + its srp backpedal speed (a crouch back both), still, walking forward and sideways and
-  the sprint as the original, and aimed max(m, v x (1 + S4 + S20)) while movement_bonuses.rs's
-  AIMED_BONUS is true (off since revision 76: aimed as the original's);
+  the sprint as the original, and aimed max(m, v x (1 + S4 + S20));
 - the getter on list 42 (patch 54's stagger multiplier) takes the armour's node: x0.85;
 - without the armour's nodes, with the Artifact-master's srp mark alone, and with a slowing S20,
   the build gives the original's speeds;
 - EBX, ESI, EDI, EBP and ESP at the end as the original's.
 """
-import re
 import struct
 import sys
 
@@ -40,9 +38,6 @@ ADD_MODIFIERS, GETTER = 0x33F3A0, 0x2D5AE0
 ARMOUR_MADE = (0x33EAA0, 0x33EAAA)                            # armor::armor's entry and patch 229's span
 THREAD_SLOT = 0x870118
 ENGINE_TSV = "engine_026g.tsv"
-# Whether the build counts a bonus on modifier 20 aimed (movement_bonuses.rs's AIMED_BONUS).
-AIMED_BONUS = re.search(r"pub const AIMED_BONUS: bool = (true|false);",
-                        open("rust/patches/src/movement_bonuses.rs").read()).group(1) == "true"
 DATA, STACK, STUBS = 0x30000000, 0x21000000, 0x31000000
 FORBIDDEN, THREAD, GET_PLAYER, STOP = STUBS, STUBS + 0x10, STUBS + 0x20, STUBS + 0x30
 PLAYER, PROFILE, ARMOUR, INVENTORY, HOLDER, NODES, CONFIG = (DATA + n * 0x1000 for n in (0, 0x10, 0x20, 0x21, 0x22, 0x23, 0x40))
@@ -168,7 +163,7 @@ def expected(state, aimed, sums, patched):
     walked = v * max(0.0, 1.0 + sums.get(MOVEMENT, 0.0))
     if aimed:
         both = v * max(0.0, 1.0 + sums.get(MOVEMENT, 0.0) + sums.get(AIMED, 0.0))
-        walked = both if patched and AIMED_BONUS else min(walked, both)
+        walked = both if patched else min(walked, both)
     return max(m, walked)
 
 
@@ -239,7 +234,7 @@ def main():
     if failed:
         raise SystemExit(f"patch 228: {failed} failed")
     print("patch 228: the crouch states' speeds times 1 + the trousers' srp crouch-walk speed, the backward states' times "
-          "1 + their srp backpedal speed (patch 229), movement while aiming " + ("counted" if AIMED_BONUS else "as the original's") + "; walking forward and sideways, standing "
+          "1 + their srp backpedal speed (patch 229), movement while aiming counted; walking forward and sideways, standing "
           "still and the sprint as the original; registers the original's")
 
 

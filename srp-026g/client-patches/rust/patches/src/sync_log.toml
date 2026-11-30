@@ -20,6 +20,7 @@ handler = "on_tick"
 [[hook]]
 site = "sync.world_load"
 handler = "on_world_load"
+order = 0
 
 # update_minimap_players' test of an enemy, before every patch's verdict (replay_map 1, Artifact
 # Hunt 2, Freeze Tag 3): the map log's count of tests

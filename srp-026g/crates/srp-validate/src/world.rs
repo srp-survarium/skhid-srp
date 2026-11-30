@@ -22,7 +22,7 @@ pub use objects::{
 };
 mod inventory;
 pub use inventory::{
-    Affect, AffectKind, AfterItems, Ammo, Body, BodyPart, Chamber, Controller, DamageModel, Gun,
+    Affect, AffectKind, AfterItems, SharedSpringMovement, Ammo, Body, BodyPart, Chamber, Controller, DamageModel, Gun,
     GunState, Inventory, Item, ItemBody, ItemOwner, ItemState, ItemsAndRest, Left, List,
     Measure, Medkit, MedkitUse, OxygenTank, PartHit, RecentHit, SlotId, Usable,
 };

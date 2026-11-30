@@ -92,11 +92,27 @@ site = "battery.carrier_tick"
 handler = "on_movement_tick"
 order = 2
 
-# A world loaded: the shared movement history forgotten (its ticks are not the loaded world's).
+# Before any players load, discard samples for absent places in the restored world.
 [[hook]]
-site = "world_load.loaded"
-handler = "on_world_loaded"
+site = "sync.world_load"
+handler = "on_world_load"
+order = 1
+
+# After the carry and optional sight record, save or restore this life's last sample.
+[[hook]]
+site = "carry.save"
+handler = "on_movement_save"
 order = 2
+
+[[hook]]
+site = "carry.load"
+handler = "on_movement_load"
+order = 2
+
+[[hook]]
+site = "carry.construct"
+handler = "on_player_construct"
+order = 1
 
 [[hook]]
 site = "artefact.wear_init"
