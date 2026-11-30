@@ -3600,8 +3600,7 @@ fn drive_tick_inner(
         let noticed = bot.features.traps.react.field().clone();
         let refused_own = std::cell::Cell::new(false);
         let ask = |keys: u32, strafe: u32| {
-            // Always test the actual diagonal move vector (`unstick_step`), decoupling it from `clear_step_sees_lip`.
-            let to = me.feet + side_step(keys, strafe, me.yaw, true);
+            let to = me.feet + side_step(keys, strafe, me.yaw, tactics.clear_step_sees_lip);
             let ground = tactics.clear_step_seeing(me.feet, to, time, side, objective, sees_open);
             let own_clear = traps::step_keeps_clear(&own, me.feet, to);
             let noticed_clear = traps::step_keeps_clear(&noticed, me.feet, to);
@@ -3677,7 +3676,7 @@ fn drive_tick_inner(
             }
             let held_off = held_off || straight || bot.motor.precise.holds_line();
             let keys = decision.keys | away.key;
-            let to = me.feet + side_step(keys, away.key, me.yaw, true);
+            let to = me.feet + side_step(keys, away.key, me.yaw, tactics.clear_step_sees_lip);
             let sees_open = tuning.aim.combat.clear_step_sees_open;
             // [#2081] No step apart onto an own or noticed enemy trap (`traps::step_keeps_clear`).
             let own = bot.features.traps.field.clone();
@@ -3696,7 +3695,7 @@ fn drive_tick_inner(
             let tie = tuning.spacing.apart_tie && away.tie;
             let other_clear = !held_off && !clear && (cfg!(test) || tie) && {
                 let other = away.other_key();
-                let other_to = me.feet + side_step(decision.keys | other, other, me.yaw, true);
+                let other_to = me.feet + side_step(decision.keys | other, other, me.yaw, tactics.clear_step_sees_lip);
                 tactics.clear_step_seeing(me.feet, other_to, time, bot.side, intent.objective, sees_open)
                     && traps::step_keeps_clear(&own, me.feet, other_to)
                     && traps::step_keeps_clear(&noticed, me.feet, other_to)
@@ -5346,11 +5345,7 @@ fn take_off_near(route: &super::path::Route, feet: Vec3) -> Option<(&'static str
 /// Each held tick is still asked of the guard with the held keys.
 pub(super) const LIP_HOLD_TICKS: u32 = 4;
 
-/// Ticks a [`LipGuard::Braked`] or fast stop-swap (speed > [`LIP_GLIDE_MPS`]) is held in [`LipHold`] to prevent
-/// 20 Hz brake chatter against rims (3 ticks = 150 ms total including the trigger tick).
-const LIP_BRAKE_HOLD_TICKS: u32 = 3;
-
-/// [keys] What the lip guard's last swap or brake holds ([`LIP_HOLD_TICKS`], [`LIP_BRAKE_HOLD_TICKS`]).
+/// [keys] What the lip guard's last swap holds ([`LIP_HOLD_TICKS`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct LipHold {
     /// The crouch it swapped in, held to this time, ms.
@@ -5373,41 +5368,17 @@ const LIP_WALK_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | k
 
 impl LipHold {
     /// The swap the guard made this tick (to `to`, at `time`), held from the next tick.
-    #[cfg(test)]
     fn swapped(&mut self, to: u32, time: u32) {
-        self.swapped_at(to, time, 0.0);
-    }
-
-    /// The swap the guard made this tick (to `to`, at `time`, moving at `speed`), held from the next tick.
-    /// Walk-key swaps hold [`LIP_HOLD_TICKS`]; stop-swaps while moving faster than [`LIP_GLIDE_MPS`] hold
-    /// [`LIP_BRAKE_HOLD_TICKS`] to damp 20 Hz rim chatter.
-    fn swapped_at(&mut self, to: u32, time: u32, speed: f32) {
         let asked = self.unheld;
         let until = time + (LIP_HOLD_TICKS - 1) * super::anomalies::TICK_MS;
         if to & key::CROUCH != 0 && asked & key::CROUCH == 0 {
             self.crouch_until = Some(until);
         }
+        // A swap to no walk key (a stop) or a `LipGuard::Braked` reverse thrust is not held: holding either
+        // re-triggers `glide`/`Braked` loops on the next ticks, burns `LipWatch` into `GaveUp`, and causes
+        // unplanned falls. The motor's walk is asked again at once.
         let (asked, gave) = (asked & LIP_WALK_KEYS, to & LIP_WALK_KEYS);
-        if gave != asked {
-            if gave & !key::SPRINT != 0 {
-                self.walk = Some(LipWalk { asked, gave, until });
-            } else if speed > LIP_GLIDE_MPS {
-                let brake_until = time + (LIP_BRAKE_HOLD_TICKS - 1) * super::anomalies::TICK_MS;
-                self.walk = Some(LipWalk { asked, gave, until: brake_until });
-            }
-        }
-    }
-
-    /// A [`LipGuard::Braked`] intervention (to `to`, at `time`), held for [`LIP_BRAKE_HOLD_TICKS`] so the motor
-    /// does not immediately re-press the falling walk keys on the next tick and chatter at 20 Hz.
-    fn braked(&mut self, to: u32, time: u32) {
-        let asked = self.unheld;
-        let until = time + (LIP_BRAKE_HOLD_TICKS - 1) * super::anomalies::TICK_MS;
-        if to & key::CROUCH != 0 && asked & key::CROUCH == 0 {
-            self.crouch_until = Some(until);
-        }
-        let (asked, gave) = (asked & LIP_WALK_KEYS, to & LIP_WALK_KEYS);
-        if gave != asked {
+        if gave != asked && gave & !key::SPRINT != 0 {
             self.walk = Some(LipWalk { asked, gave, until });
         }
     }
@@ -5901,11 +5872,9 @@ fn guard_keys_at(
             motor::counts::guard_from(from, GUARD_FLOOR.get());
         }
     }
-    // [keys] The swap or brake is held its ticks (`LipHold`).
-    match guard {
-        LipGuard::Swapped(to) => bot.lip_hold.swapped_at(to, time, speed),
-        LipGuard::Braked(to) => bot.lip_hold.braked(to, time),
-        _ => {}
+    // [keys] The swap is held its ticks (`LipHold`).
+    if let LipGuard::Swapped(to) = guard {
+        bot.lip_hold.swapped(to, time);
     }
     if let LipGuard::Swapped(to) | LipGuard::Braked(to) = guard {
         let verdict = if matches!(guard, LipGuard::Braked(_)) { "braked" } else { "swapped" };
@@ -7726,33 +7695,20 @@ mod carrier_tests {
     }
 
     #[test]
-    fn lip_hold_holds_braked_and_fast_stop_swaps_without_chatter() {
+    fn lip_hold_holds_walk_swaps_but_not_stop_swaps() {
+        // Swapping FORWARD|SPRINT -> FORWARD (walk key remains) holds for LIP_HOLD_TICKS.
         let mut hold = LipHold::default();
-        // Motor asks FORWARD, lip guard brakes to 0 at t=1000.
-        assert_eq!(hold.hold(key::FORWARD, 1_000, false), key::FORWARD);
-        hold.braked(0, 1_000);
-        // Next two ticks (1050, 1100): motor still asks FORWARD, LipHold keeps brake (0) to damp 20 Hz chatter.
-        assert_eq!(hold.hold(key::FORWARD, 1_050, false), 0);
-        assert_eq!(hold.hold(key::FORWARD, 1_100, false), 0);
-        // After LIP_BRAKE_HOLD_TICKS window (1150): expires, motor's FORWARD is tested again.
-        assert_eq!(hold.hold(key::FORWARD, 1_150, false), key::FORWARD);
+        assert_eq!(hold.hold(key::FORWARD | key::SPRINT, 1_000, false), key::FORWARD | key::SPRINT);
+        hold.swapped(key::FORWARD, 1_000);
+        assert_eq!(hold.hold(key::FORWARD | key::SPRINT, 1_050, false), key::FORWARD);
+        assert_eq!(hold.hold(key::FORWARD | key::SPRINT, 1_150, false), key::FORWARD);
+        assert_eq!(hold.hold(key::FORWARD | key::SPRINT, 1_200, false), key::FORWARD | key::SPRINT);
 
-        // Changing motor keys releases the brake immediately.
-        hold.braked(0, 1_150);
-        assert_eq!(hold.hold(key::BACK, 1_200, false), key::BACK);
-
-        // Fast stop-swap (speed > LIP_GLIDE_MPS) is held; slow stop-swap (speed <= LIP_GLIDE_MPS) is not.
-        let mut fast = LipHold::default();
-        assert_eq!(fast.hold(key::FORWARD, 2_000, false), key::FORWARD);
-        fast.swapped_at(0, 2_000, LIP_GLIDE_MPS + 0.5);
-        assert_eq!(fast.hold(key::FORWARD, 2_050, false), 0);
-        assert_eq!(fast.hold(key::FORWARD, 2_100, false), 0);
-        assert_eq!(fast.hold(key::FORWARD, 2_150, false), key::FORWARD);
-
-        let mut slow = LipHold::default();
-        assert_eq!(slow.hold(key::FORWARD, 3_000, false), key::FORWARD);
-        slow.swapped_at(0, 3_000, LIP_GLIDE_MPS);
-        assert_eq!(slow.hold(key::FORWARD, 3_050, false), key::FORWARD);
+        // Swapping FORWARD -> 0 (stop) must NOT be held (holding 0 re-triggers glide/Braked loops).
+        let mut stop = LipHold::default();
+        assert_eq!(stop.hold(key::FORWARD, 2_000, false), key::FORWARD);
+        stop.swapped(0, 2_000);
+        assert_eq!(stop.hold(key::FORWARD, 2_050, false), key::FORWARD);
     }
 
     #[test]
