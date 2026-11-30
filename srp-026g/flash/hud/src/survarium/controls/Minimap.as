@@ -556,6 +556,7 @@ package survarium.controls
             else
             {
                trace("update::",_obj.player_id);
+               MinimapObjectPlayer(this._objects[_obj.player_id]).type = _obj.type;
                this.updateObjectPos(_obj.player_id,_obj.player_pos_x,_obj.player_pos_y,0,this._objects);
             }
             MinimapObjectPlayer(this._objects[_obj.player_id]).carrying = _obj.player_id == this._carrier;

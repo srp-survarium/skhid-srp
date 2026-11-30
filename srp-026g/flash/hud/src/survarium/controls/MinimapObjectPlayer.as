@@ -37,6 +37,10 @@ package survarium.controls
       // A frame of another class has another glyph: a frozen icon stays frozen.
       public function set type(value:int) : void
       {
+         if(value == this._type)
+         {
+            return;
+         }
          var frozen:Boolean = this.frozen;
          this.frozen = false;
          gotoAndStop(value);
