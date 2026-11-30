@@ -84,6 +84,9 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
+/// Slot key base for own-side `Camp | High` route vantage anchors (distinct from enemy exit indices).
+const CAMP_HIGH_SLOT_BASE: u32 = 10_000;
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let Some(enemy) = cx.bot.side.and_then(|side| cx.enemy_side(side)) else {
         return;
@@ -93,23 +96,30 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     }
     let running = match cx.bot.current {
-        Some((PlayKind::HoldExit, TargetRef::Exit(i), _)) => Some(i),
+        Some((PlayKind::HoldExit, target, _)) => Some(target),
         _ => None,
     };
     for (index, &exit) in cx.tactics.exits(enemy).iter().enumerate() {
+        let target = TargetRef::Exit(index);
         // Offered only where a spot is fine for it now: taking it to find
         // none ended it within the second (the audit's churn), and the
         // set-aside that followed let it be taken again 8 s later.
-        if running != Some(index) && !super::goals::fine_any::checked(super::goals::fine_any::Play::HoldExit, has_fine_spot(cx, exit), || !fine_spots(cx, exit).is_empty()) {
+        if running != Some(target) && !super::goals::fine_any::checked(super::goals::fine_any::Play::HoldExit, has_fine_spot(cx, exit), || !fine_spots(cx, exit).is_empty()) {
             continue;
         }
         out.extend(
-            cx.candidate(
-                PlayKind::HoldExit,
-                TargetRef::Exit(index),
-                Some(index as u32),
-            )
-            .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
+            cx.candidate(PlayKind::HoldExit, target, Some(index as u32))
+                .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
+        );
+    }
+    for (idx, anchor) in super::goals::camp_high_anchors(cx).into_iter().enumerate() {
+        let target = TargetRef::Point(anchor);
+        if running != Some(target) && !has_fine_spot(cx, anchor) {
+            continue;
+        }
+        out.extend(
+            cx.candidate(PlayKind::HoldExit, target, Some(CAMP_HIGH_SLOT_BASE + idx as u32))
+                .and_then(|c| weighed(cx, PlayKind::HoldExit, c)),
         );
     }
 }
@@ -436,5 +446,32 @@ mod tests {
             panic!("{state:?}")
         };
         assert!(!s.cx(0).no_way_lately(spot), "{first:?} {spot:?}");
+    }
+
+    #[test]
+    fn hold_exit_offers_own_side_camp_high_route_anchors_apart_from_exits() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0));
+        let base_count = holds(&s).len();
+        // Pick a vantage point >= 15 m from every enemy exit and outside spawn areas.
+        let vantage = Vec3::new(30.0, 0.0, 10.0);
+        assert!(s.tactics.exits(1).iter().all(|e| e.distance_xz(vantage) >= 15.0));
+        assert!(!s.tactics.in_spawn_area(vantage, None));
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 12,
+            reward: 2.0,
+            fight: 2.0,
+            points: vec![Vec3::new(15.0, 0.0, 10.0), vantage],
+            roles: vec![RouteRole::Camp, RouteRole::High],
+            ..Default::default()
+        }]);
+        let out = holds(&s);
+        assert_eq!(out.len(), base_count + 1, "{out:#?}");
+        assert!(
+            out.iter().any(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5)),
+            "expected Camp/High route vantage anchor in HoldExit candidates: {out:#?}"
+        );
     }
 }

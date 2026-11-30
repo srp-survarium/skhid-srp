@@ -342,6 +342,46 @@ impl Ctx<'_> {
     }
 }
 
+/// Maximum own-side `Camp | High` route vantage anchors added to hold plays (`HoldExit` / `Crossfire`).
+const CAMP_HIGH_ANCHORS_MAX: usize = 4;
+/// Minimum horizontal spacing (m) between a `Camp | High` route anchor and any enemy exit or another anchor.
+const CAMP_HIGH_APART_M: f32 = 15.0;
+
+/// Up to [`CAMP_HIGH_ANCHORS_MAX`] own-side `Camp | High` route vantage points (the final waypoint
+/// of each tagged route) that are `fine_goal`, outside spawn areas, and at least [`CAMP_HIGH_APART_M`]
+/// from existing enemy exits and from each other.
+pub(super) fn camp_high_anchors(cx: &Ctx) -> Vec<Vec3> {
+    use crate::v026g::bots::routes::RouteRole;
+    let Some(side) = cx.bot.side else {
+        return Vec::new();
+    };
+    let exits = cx
+        .enemy_side(side)
+        .map(|enemy| cx.tactics.exits(enemy))
+        .unwrap_or(&[]);
+    let mut anchors: Vec<Vec3> = Vec::new();
+    for route in cx.tactics.routes_of(side) {
+        if anchors.len() >= CAMP_HIGH_ANCHORS_MAX {
+            break;
+        }
+        if !route.has_any_role(&[RouteRole::Camp, RouteRole::High]) {
+            continue;
+        }
+        let Some(&vantage) = route.points.last() else {
+            continue;
+        };
+        if !cx.tactics.fine_goal(vantage, cx.now, Some(side))
+            || cx.tactics.in_spawn_area(vantage, None)
+            || exits.iter().any(|&e| e.distance_xz(vantage) < CAMP_HIGH_APART_M)
+            || anchors.iter().any(|&a| a.distance_xz(vantage) < CAMP_HIGH_APART_M)
+        {
+            continue;
+        }
+        anchors.push(vantage);
+    }
+    anchors
+}
+
 /// The spots a hold may pick from, with the humans' perches first for a share
 /// of the picks (V-S2b). Humans spend 4.0-8.1 % of their alive time on a
 /// perch (a run of 3 s or more above the map's p75 height); the stand-in bots

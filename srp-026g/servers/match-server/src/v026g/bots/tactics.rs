@@ -39,12 +39,10 @@ const ZONE_EXIT_SLACK_M: f32 = 1.0;
 /// … and looks for that floor within this height of its feet (one storey) and this far, metres.
 const ZONE_EXIT_STOREY_M: f32 = 2.5;
 const ZONE_EXIT_MAX_M: f32 = 64.0;
-/// How much height a spot earns [`SpotQuery::prefer_high`] for, metres: the
-/// reach of the old search (the grid's `locate` finds floors up to 2 m over
-/// the ring's point), so a spot on a storey above ranks with the best of the
-/// floor below, and what puts it first is its sight of the point, not its
-/// height.
-const HIGH_CREDIT_M: f32 = 2.0;
+/// How much height a spot earns [`SpotQuery::prefer_high`] for, metres: raised
+/// to 4.5 m so genuine 2nd-floor rooms, balconies, and ramparts at 3-5 m
+/// outscore 1.5 m ground crates while keeping extreme heights capped.
+const HIGH_CREDIT_M: f32 = 4.5;
 /// Floors of one storey are this far apart at least, metres: a spot search
 /// takes one floor a band of this height of a column.
 const STOREY_BAND_M: f32 = 2.0;
@@ -6251,6 +6249,35 @@ pub(super) mod tests {
             .filter(|s| s.at.y > 3.0)
             .count();
         assert_eq!(on_roof, 0);
+    }
+
+    #[test]
+    fn prefer_high_ranks_4m_platform_above_lower_ramp_and_crate_heights() {
+        let tactics = Tactics::new(platform_world(), 1.0);
+        let anchor = Vec3::new(26.0, 0.0, 24.0);
+        let query = SpotQuery {
+            prefer_high: 0.5,
+            up_m: 8.0,
+            sight_to: Some(anchor),
+            side: Some(0),
+            samples: 600,
+            ..SpotQuery::ring(anchor, 0.0, 14.0)
+        };
+        let spots = tactics.spots(&query, 0, 40, &mut Rng::new(3));
+        let best_high = spots
+            .iter()
+            .filter(|s| s.at.y > 3.5)
+            .map(|s| s.score)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let best_low = spots
+            .iter()
+            .filter(|s| s.at.y <= 2.0)
+            .map(|s| s.score)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            best_high > best_low + 0.5,
+            "4 m platform ({best_high:.2}) must clearly outscore <= 2 m crate/ramp ({best_low:.2}) with HIGH_CREDIT_M={HIGH_CREDIT_M}"
+        );
     }
 
     /// A ring round a point on the platform (4 m up) finds only the platform's own floor, and with `down_m` the ground

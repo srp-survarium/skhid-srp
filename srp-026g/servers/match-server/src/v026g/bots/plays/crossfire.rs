@@ -149,11 +149,20 @@ pub fn job_spot(cx: &Ctx, line: &HeldLine) -> bool {
         || has_peek_spot(cx, &choke)
 }
 
+/// Deterministic slot key offset for a `TargetRef::Point` choke (e.g. a `Camp | High` route anchor),
+/// staying strictly below `JOB_KEY / 2`.
+fn point_choke_key(at: Vec3) -> u32 {
+    let gx = (at.x.round() as i32 as u32).wrapping_mul(0x9E37_79B1);
+    let gz = (at.z.round() as i32 as u32).wrapping_mul(0x85EB_CA77);
+    2_000 + ((gx ^ gz) % 400_000)
+}
+
 /// The choke's number for its slots.
 fn choke_key(target: TargetRef) -> Option<u32> {
     match target {
         TargetRef::Exit(index) => Some(index as u32),
         TargetRef::Place(who) => Some(1_000 + who as u32),
+        TargetRef::Point(at) => Some(point_choke_key(at)),
         _ => None,
     }
 }
@@ -198,6 +207,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         chokes.extend((0..cx.tactics.exits(enemy).len()).map(TargetRef::Exit));
     }
     let far = cx.num(PlayKind::Crossfire, "enemy_choke_m");
+    let mut has_track_choke = false;
     for track in cx.memory.tracks() {
         // A last known place, not one seen now: the reflex has those.
         if cx.memory.seen(track.who, cx.now, cx.view.clock).is_none()
@@ -211,7 +221,13 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
                 bench::refused(cx.me.team);
                 continue;
             }
+            has_track_choke = true;
             chokes.push(TargetRef::Place(track.who));
+        }
+    }
+    if !has_track_choke {
+        for anchor in super::goals::camp_high_anchors(cx) {
+            chokes.push(TargetRef::Point(anchor));
         }
     }
     // The running one stays while it has a place.
@@ -1299,5 +1315,35 @@ mod tests {
         assert!(matches!(end, Step::Done("the pin from cover is off")), "{end:?}");
         let choke = Choke { target: TargetRef::ThreatSpot(9), at: him, job: s.team.threat.line(9) };
         assert!(!has_peek_spot(&s.cx(0), &choke));
+    }
+
+    #[test]
+    fn crossfire_offers_camp_high_route_anchors_when_no_track_choke_exists() {
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tuning.commit.crossfire_apart_mates = true;
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
+        s.bot(2, 0, Vec3::new(20.0, 0.0, 35.0));
+        let vantage = Vec3::new(30.0, 0.0, 10.0);
+        assert!(s.tactics.exits(1).iter().all(|e| e.distance_xz(vantage) >= 15.0));
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 12,
+            reward: 2.0,
+            fight: 2.0,
+            points: vec![Vec3::new(15.0, 0.0, 10.0), vantage],
+            roles: vec![RouteRole::High],
+            ..Default::default()
+        }]);
+        let out = crossfires(&s, 0);
+        assert!(
+            out.iter().any(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5)),
+            "expected Camp/High anchor in Crossfire without active track: {out:#?}"
+        );
+        // With an active enemy track choke present, Crossfire focuses on the track rather than route anchors.
+        s.enemy(1, 1, Vec3::new(45.0, 0.0, 30.0), Some(Source::Heard));
+        let with_track = crossfires(&s, 0);
+        assert!(with_track.iter().any(|c| c.target == TargetRef::Place(1)));
+        assert!(!with_track.iter().any(|c| matches!(c.target, TargetRef::Point(p) if p.distance_xz(vantage) < 0.5)));
     }
 }

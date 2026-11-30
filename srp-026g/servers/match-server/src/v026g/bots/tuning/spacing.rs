@@ -102,7 +102,7 @@ impl LaneDrawTuning {
 
 impl Default for LaneDrawTuning {
     fn default() -> Self {
-        Self { long_m: Metres::of(60.0), band: Positive::of(1.30), away_m: Metres::of(15.0), ends_m: Metres::of(25.0) }
+        Self { long_m: Metres::of(60.0), band: Positive::of(1.42), away_m: Metres::of(15.0), ends_m: Metres::of(25.0) }
     }
 }
 
