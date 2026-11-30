@@ -22,8 +22,22 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::view;
 use crate::v026g::drive::key;
+
+/// Route roles preferred for stealth approaches into the enemy container.
+const SNEAK_ROLES: &[RouteRole] = &[RouteRole::Sneak, RouteRole::Steal, RouteRole::Flank];
+/// Vertical storey band (m) for 3D enemy/hazard clearance along stealth routes.
+const FLOOR_BAND_M: f32 = 2.6;
+/// Maximum distance (m) from a stealth route's endpoint to the target container.
+const ROUTE_NEAR_GOAL_M: f32 = 45.0;
+/// Minimum same-floor horizontal clearance (m) from known enemies along a stealth route.
+const ROUTE_ENEMY_CLEAR_M: f32 = 18.0;
+/// Minimum same-floor horizontal clearance (m) from recent teammate deaths along a stealth route.
+const ROUTE_DEATH_CLEAR_M: f32 = 15.0;
+/// Relaxed behind-progress tolerance (0-1) so lateral stealth starts are not clipped.
+const ROUTE_BEHIND_TOL: f32 = 0.15;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     // The share of their team dead that opens the window...
@@ -116,6 +130,12 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
+    /// Along a 3D stealth route's waypoints before closing on their container.
+    Route {
+        points: Vec<Vec3>,
+        next: usize,
+        until: u32,
+    },
     /// To the waypoint off the straight way.
     Round { via: Vec3, until: u32 },
     /// To their container; `came` is where the way in came from.
@@ -133,7 +153,8 @@ pub enum State {
 impl State {
     fn until(&self) -> u32 {
         match *self {
-            Self::Round { until, .. }
+            Self::Route { until, .. }
+            | Self::Round { until, .. }
             | Self::Approach { until, .. }
             | Self::Steal { until, .. }
             | Self::Leave { until, .. } => until,
@@ -149,6 +170,151 @@ impl Ctx<'_> {
             .iter()
             .map(|t| t.at.distance_xz(at))
             .fold(1e6, f32::min)
+    }
+
+    /// Nearest known enemy to `at` on the same storey (ignoring enemies more than
+    /// [`FLOOR_BAND_M`] vertically apart when both heights are finite).
+    fn sneak_clearance_3d(&self, at: Vec3) -> f32 {
+        self.memory
+            .tracks()
+            .iter()
+            .filter(|t| {
+                !(at.y.is_finite()
+                    && t.at.y.is_finite()
+                    && (t.at.y - at.y).abs() > FLOOR_BAND_M)
+            })
+            .map(|t| t.at.distance_xz(at))
+            .fold(1e6, f32::min)
+    }
+
+    /// Own-side 3D stealth route (`Sneak | Steal | Flank`, or an off-center route in untagged
+    /// tables) passing within [`ROUTE_NEAR_GOAL_M`] of `goal` and clear of known same-floor
+    /// enemies and recent team deaths.
+    fn sneak_route(&self, goal: Vec3, rng: &mut Rng) -> Option<Vec<Vec3>> {
+        let side = self.bot.side?;
+        let num = |name| self.num(PlayKind::Sneak, name);
+        let me = self.me.feet;
+        let straight = me.distance_xz(goal);
+        if straight < num("sneak_m") * 1.5 {
+            return None;
+        }
+        let all: Vec<_> = self.tactics.routes_of(side).collect();
+        if all.is_empty() {
+            return None;
+        }
+        let has_tagged = all.iter().any(|r| r.has_any_role(SNEAK_ROLES));
+        let (dx, dz) = (goal.x - me.x, goal.z - me.z);
+        let line_len = dx.hypot(dz).max(1.0);
+        let off_axis = |p: Vec3| ((p.x - me.x) * dz - (p.z - me.z) * dx).abs() / line_len;
+        let min_off = num("detour_min_m") * 0.5;
+        let via_reach = num("via_reach_m");
+        let max_len = straight.max(30.0) * 2.2;
+        let floor = self.tactics.progress_at(me, side) - ROUTE_BEHIND_TOL;
+
+        let mut candidates: Vec<(f32, usize, Vec<Vec3>)> = all
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, route)| {
+                if has_tagged && !route.has_any_role(SNEAK_ROLES) {
+                    return None;
+                }
+                let end = (0..route.points.len())
+                    .min_by(|&a, &b| {
+                        route.points[a]
+                            .distance_xz(goal)
+                            .total_cmp(&route.points[b].distance_xz(goal))
+                    })
+                    .filter(|&i| route.points[i].distance_xz(goal) <= ROUTE_NEAR_GOAL_M)?;
+                let nearest = (0..=end).min_by(|&a, &b| {
+                    route.points[a]
+                        .distance_xz(me)
+                        .total_cmp(&route.points[b].distance_xz(me))
+                })?;
+                let start = (nearest..=end)
+                    .find(|&i| self.tactics.progress_at(route.points[i], side) >= floor)
+                    .unwrap_or(nearest);
+                let mut waypoints: Vec<Vec3> = route.points[start..=end]
+                    .iter()
+                    .copied()
+                    .filter(|&p| self.tactics.fine_goal(p, self.now, Some(side)))
+                    .collect();
+                while waypoints.len() > 1 && waypoints[0].distance_xz(me) <= via_reach * 1.5 {
+                    waypoints.remove(0);
+                }
+                if waypoints.is_empty() {
+                    return None;
+                }
+                if !has_tagged
+                    && waypoints
+                        .iter()
+                        .map(|&p| off_axis(p))
+                        .fold(0.0, f32::max)
+                        < min_off
+                {
+                    return None;
+                }
+                let min_clear = waypoints
+                    .iter()
+                    .map(|&p| self.sneak_clearance_3d(p))
+                    .fold(1e6, f32::min);
+                if min_clear < ROUTE_ENEMY_CLEAR_M {
+                    return None;
+                }
+                let near_death = self.team.danger_within(self.now, 20_000).any(|d| {
+                    waypoints.iter().any(|&p| {
+                        p.distance_xz(d.at) < ROUTE_DEATH_CLEAR_M
+                            && !(p.y.is_finite()
+                                && d.at.y.is_finite()
+                                && (d.at.y - p.y).abs() > FLOOR_BAND_M)
+                    })
+                });
+                if near_death {
+                    return None;
+                }
+                let len = me.distance_xz(waypoints[0])
+                    + waypoints
+                        .windows(2)
+                        .map(|w| w[0].distance_xz(w[1]))
+                        .sum::<f32>()
+                    + waypoints.last().unwrap().distance_xz(goal);
+                if len > max_len {
+                    return None;
+                }
+                let role_bonus = if route.has_any_role(&[RouteRole::Sneak, RouteRole::Steal]) {
+                    25.0
+                } else if route.has_role(RouteRole::Flank) {
+                    15.0
+                } else {
+                    0.0
+                };
+                let score = role_bonus + min_clear.min(60.0) - 0.35 * (len - straight).max(0.0);
+                Some((score, idx, waypoints))
+            })
+            .collect();
+
+        if candidates.is_empty() {
+            return None;
+        }
+        candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let top_score = candidates[0].0;
+        let pool = if candidates.len() >= 2 && candidates[1].0 >= top_score - 12.0 {
+            2
+        } else {
+            1
+        };
+        let pick = if pool == 2 && rng.unit() < 0.4 { 1 } else { 0 };
+        let (_, route_idx, waypoints) = candidates.into_iter().nth(pick)?;
+        log::debug!(
+            "sneak: bot {} picked 3D route {} ({} waypoints, tagged={}) toward ({:.1}, {:.1}) at {} ms",
+            self.me.place,
+            route_idx,
+            waypoints.len(),
+            has_tagged,
+            goal.x,
+            goal.z,
+            self.now
+        );
+        Some(waypoints)
     }
 
     /// The way in: a waypoint off the straight way to `goal`, the clearest
@@ -210,13 +376,21 @@ impl Ctx<'_> {
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let num = |name| cx.num(PlayKind::Sneak, name);
     let until = cx.now + (rng.range(num("give_up_min_s"), num("give_up_max_s")) * 1000.0) as u32;
-    let via = cx.point_of(target).and_then(|goal| cx.sneak_via(goal, rng));
-    match via {
-        Some(via) => State::Round { via, until },
-        None => State::Approach {
-            came: cx.me.feet,
-            until,
-        },
+    if let Some(goal) = cx.point_of(target) {
+        if let Some(points) = cx.sneak_route(goal, rng) {
+            return State::Route {
+                points,
+                next: 0,
+                until,
+            };
+        }
+        if let Some(via) = cx.sneak_via(goal, rng) {
+            return State::Round { via, until };
+        }
+    }
+    State::Approach {
+        came: cx.me.feet,
+        until,
     }
 }
 
@@ -258,6 +432,54 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
         *state = State::Leave { via, until };
     }
     match *state {
+        State::Route {
+            ref points,
+            ref mut next,
+            ..
+        } => {
+            if count == 0 {
+                return Step::Failed("their container is empty");
+            }
+            let via_reach = num("via_reach_m");
+            while *next < points.len() {
+                let p = points[*next];
+                if me.distance_xz(p) <= via_reach {
+                    *next += 1;
+                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.side) {
+                    log::debug!(
+                        "sneak: bot {} skipping unsafe route waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",
+                        cx.me.place,
+                        *next,
+                        points.len(),
+                        p.x,
+                        p.y,
+                        p.z,
+                        cx.now
+                    );
+                    *next += 1;
+                } else {
+                    break;
+                }
+            }
+            if let Some(&wp) = points.get(*next) {
+                let intent = if me.distance_xz(goal) < num("sneak_m") {
+                    Intent::to(wp, Pace::Sneak).hold_fire()
+                } else {
+                    Intent::to(wp, cx.pace_toward(wp))
+                };
+                Step::Continue(intent.within(via_reach * 0.7))
+            } else {
+                let came = points.last().copied().unwrap_or(me);
+                *state = State::Approach { came, until };
+                let d = me.distance_xz(goal);
+                let intent = if d < num("sneak_m") {
+                    Intent::to(goal, Pace::Sneak).hold_fire()
+                } else {
+                    Intent::to(goal, cx.pace_toward(goal))
+                };
+                Step::Continue(intent.within(reach * 0.7).into_base())
+            }
+        }
         State::Round { via, .. } => {
             if me.distance_xz(via) <= num("via_reach_m") {
                 *state = State::Approach { came: via, until };
@@ -518,5 +740,130 @@ mod tests {
             panic!("{state:?}");
         };
         assert_eq!(near.go, Go::Stay, "stays put within use_near_m: {near:?}");
+    }
+
+    #[test]
+    fn sneak_uses_3d_stealth_route_when_available_and_falls_back_otherwise() {
+        use crate::v026g::bots::routes::HumanRoute;
+        let target = TargetRef::Container(1);
+
+        // No routes: falls back cleanly to State::Round perpendicular probe.
+        let s_plain = scene();
+        let state_plain = start(target, &s_plain.cx(0), &mut Rng::new(3));
+        assert!(
+            matches!(state_plain, State::Round { .. }),
+            "without routes, Sneak must fall back to Round: {state_plain:?}"
+        );
+
+        // Tagged Sneak/Steal route present: Sneak selects State::Route and walks its waypoints.
+        let mut s = scene();
+        s.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 18,
+            reward: 2.0,
+            fight: 0.5,
+            battery: 0.75,
+            points: vec![
+                Vec3::new(30.0, 0.0, 6.0),
+                Vec3::new(45.0, 0.0, 6.0),
+                Vec3::new(50.0, 0.0, 14.0),
+            ],
+            roles: vec![RouteRole::Sneak, RouteRole::Steal],
+            name: Some("south_stealth".into()),
+            ..Default::default()
+        }]);
+        let mut rng = Rng::new(3);
+        let mut state = start(target, &s.cx(0), &mut rng);
+        let State::Route { ref points, next: 0, .. } = state else {
+            panic!("expected State::Route with stealth route: {state:?}");
+        };
+        assert_eq!(points.len(), 3, "{points:?}");
+        assert!(points[0].distance_xz(Vec3::new(30.0, 0.0, 6.0)) < 1.0);
+        // Step through waypoints and confirm clean transition to Approach.
+        let pts = points.clone();
+        for p in &pts {
+            let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else {
+                panic!("expected continue");
+            };
+            assert!(
+                matches!(intent.go, Go::To { at, .. } if at.distance_xz(*p) < 0.1),
+                "{intent:?} vs {p:?}"
+            );
+            s.view.places[0].feet = *p;
+        }
+        let _ = step(&mut state, target, &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Approach { .. }), "{state:?}");
+
+        // Same-floor enemy blocking the stealth route -> rejected, falls back to Round.
+        let mut s_blocked = scene();
+        s_blocked.tactics.set_routes(vec![HumanRoute {
+            team: 0,
+            lives: 18,
+            reward: 2.0,
+            points: vec![
+                Vec3::new(30.0, 0.0, 6.0),
+                Vec3::new(45.0, 0.0, 6.0),
+                Vec3::new(50.0, 0.0, 14.0),
+            ],
+            roles: vec![RouteRole::Sneak],
+            ..Default::default()
+        }]);
+        s_blocked.enemy(6, 1, Vec3::new(45.0, 0.0, 8.0), Some(Source::Heard));
+        let st_blocked = start(target, &s_blocked.cx(0), &mut Rng::new(3));
+        assert!(
+            matches!(st_blocked, State::Round { .. }),
+            "enemy on stealth route must reject it and fall back: {st_blocked:?}"
+        );
+    }
+
+    #[test]
+    fn sneak_route_skips_waypoint_inside_active_hazard() {
+        use crate::v026g::bots::anomalies::Control;
+        use crate::v026g::bots::hazards::Activity;
+        let target = TargetRef::Container(1);
+        let hazard_at = Vec3::new(35.0, 0.0, 8.0);
+        let safe_next = Vec3::new(52.0, 0.0, 10.0);
+        let mut s = scene();
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(
+            crate::v026g::bots::tactics::tests::field_with(|map| {
+                map.zones.push(mapdata::Zone {
+                    kind: mapdata::ZoneKind::Damage,
+                    name: "sneak_zone".into(),
+                    team: -1,
+                    position: hazard_at,
+                    protection: None,
+                    damage_type: "electro".into(),
+                    damage: Some(mapdata::Damage {
+                        max_hit: 0.6,
+                        parts: 2,
+                        continuous: true,
+                        ..mapdata::Damage::default()
+                    }),
+                    shapes: vec![mapdata::Shape {
+                        kind: mapdata::ShapeKind::Box,
+                        center: hazard_at + Vec3::new(0.0, 1.0, 0.0),
+                        rotation: mapdata::Rotation::IDENTITY,
+                        half: Vec3::new(3.0, 2.0, 3.0),
+                    }],
+                });
+            }),
+            1.0,
+        );
+        s.tactics.hazards.zones[0].control = Control::Timer;
+        s.tactics.hazards.zones[0].activity = Activity::Spans(vec![(10_000, u32::MAX)]);
+        s.view.clock = 12_000;
+        let mut state = State::Route {
+            points: vec![hazard_at, safe_next],
+            next: 0,
+            until: 60_000,
+        };
+        let mut rng = Rng::new(1);
+        let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else {
+            panic!("expected continue");
+        };
+        assert!(
+            matches!(intent.go, Go::To { at, .. } if at.distance_xz(safe_next) < 0.1),
+            "active hazard waypoint must be skipped in Sneak::Route: {intent:?}"
+        );
     }
 }

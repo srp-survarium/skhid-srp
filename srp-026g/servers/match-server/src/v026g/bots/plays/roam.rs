@@ -59,6 +59,53 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::routes::RouteRole;
+
+/// Maximum vertical gap (m) for a position to count as on the same floor as a
+/// route waypoint (storeys on stacked maps are >= 3.0 m apart).
+const FLOOR_BAND_M: f32 = 2.6;
+/// Roles whose wide lateral starts and slight wrap-around bends should not be
+/// heavily clipped by `join_ahead` / `behind_tol`.
+const WIDE_ROLES: &[RouteRole] = &[RouteRole::Flank, RouteRole::Perimeter, RouteRole::Sneak];
+const WIDE_BEHIND_TOL: f32 = 0.15;
+const WIDE_JOIN_MIN: f32 = 0.65;
+const HOLDER_HOLD_MIN: f32 = 1.3;
+
+/// Whether `at` lies within `radius_m` horizontally of `point` and on the same
+/// storey (vertical separation <= [`FLOOR_BAND_M`] when both heights are finite).
+fn on_same_floor(point: Vec3, at: Vec3, radius_m: f32) -> bool {
+    point.distance_xz(at) < radius_m
+        && !(point.y.is_finite() && at.y.is_finite() && (at.y - point.y).abs() > FLOOR_BAND_M)
+}
+
+/// Role-aware personality multiplier for route selection (1.0 for untagged routes).
+fn role_weight(
+    route: &crate::v026g::bots::routes::HumanRoute,
+    personality: &crate::v026g::bots::tuning::Personality,
+    fighter: bool,
+    sneaky: bool,
+    claimed_or_standing: usize,
+) -> f32 {
+    if route.roles.is_empty() {
+        return 1.0;
+    }
+    let mut mult = 1.0_f32;
+    if sneaky && route.has_any_role(WIDE_ROLES) {
+        mult *= 1.45;
+    }
+    if fighter && route.has_any_role(&[RouteRole::Attack, RouteRole::Flank]) {
+        mult *= 1.35;
+    }
+    if personality.hold >= HOLDER_HOLD_MIN
+        && route.has_any_role(&[RouteRole::Camp, RouteRole::High])
+    {
+        mult *= 1.45;
+    }
+    if route.has_role(RouteRole::High) && claimed_or_standing == 0 {
+        mult *= 1.25;
+    }
+    mult
+}
 
 pub const NUMBERS: &[(&str, f32)] = &[
     ("detour_min_m", 10.0),
@@ -390,7 +437,9 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
     let avoid_ms = cx.tuning.threat.concede.and_then(|c| c.refuse_fights).and_then(|r| r.roam_avoid).map(|a| a.window_ms());
     let by_death = |points: &[Vec3], ms: u32| {
         let bad = on * 0.75;
-        cx.team.danger_within(cx.now, ms).any(|d| points.iter().any(|p| p.distance_xz(d.at) < bad))
+        cx.team
+            .danger_within(cx.now, ms)
+            .any(|d| points.iter().any(|&p| on_same_floor(p, d.at, bad)))
     };
     // Test only: each route's weight without the fresh claims, and the claims it counted.
     #[cfg(test)]
@@ -400,8 +449,13 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
         .zip(&routes)
         .enumerate()
         .map(|(number, (route, points))| {
-            let Some(first) = start_index(cx, points, side, num("reach_m"), tol)
-            else {
+            let wide_role = route.has_any_role(WIDE_ROLES);
+            let route_tol = if tol.is_finite() && wide_role {
+                tol.max(WIDE_BEHIND_TOL)
+            } else {
+                tol
+            };
+            let Some(first) = start_index(cx, points, side, num("reach_m"), route_tol) else {
                 #[cfg(test)]
                 plain.push((0.0, 0));
                 return 0.0;
@@ -417,7 +471,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                 plain.push((0.0, 0));
                 return 0.0;
             }
-            let near = |at: Vec3| points.iter().any(|p| p.distance_xz(at) < on);
+            let near = |at: Vec3| points.iter().any(|&p| on_same_floor(p, at, on));
             let prior = num("prior_lives");
             let mut w = (task.value(route) * route.lives as f32 + mean * prior)
                 / (route.lives as f32 + prior);
@@ -463,11 +517,23 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             w *= num("friend_factor").powi(standing.len() as i32) * claimed;
             if num("join_ahead") > 0.5 {
                 let off = points[first].distance_xz(mine);
-                w *= (1.0 - off / num("join_m")).max(num("join_min"));
+                let floor = if wide_role {
+                    num("join_min").max(WIDE_JOIN_MIN)
+                } else {
+                    num("join_min")
+                };
+                w *= (1.0 - off / num("join_m")).max(floor);
             }
             if sneaky {
                 w *= 1.0 + 0.5 * width(points) / widest;
             }
+            w *= role_weight(
+                route,
+                cx.bot.personality,
+                fighter,
+                sneaky,
+                standing.len() + fresh,
+            );
             #[cfg(test)]
             plain.push((w / claimed, fresh));
             w.max(0.0)
@@ -489,7 +555,26 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
         })
         .or_else(|| weights.iter().rposition(|&w| w > 0.0))?;
     let points = &routes[index];
-    let first = start_index(cx, points, side, num("reach_m"), tol)?;
+    let chosen_tol = if tol.is_finite() && all[index].has_any_role(WIDE_ROLES) {
+        tol.max(WIDE_BEHIND_TOL)
+    } else {
+        tol
+    };
+    let first = start_index(cx, points, side, num("reach_m"), chosen_tol)?;
+    if !all[index].roles.is_empty() {
+        log::debug!(
+            "roam: bot {} drew route {} ({:?}, roles {:?}, weight {:.2}/{:.2}, start {}/{}) at {} ms",
+            cx.me.place,
+            index,
+            all[index].name.as_deref().unwrap_or(""),
+            all[index].roles,
+            weights[index],
+            total,
+            first,
+            points.len(),
+            cx.now
+        );
+    }
     #[cfg(test)]
     {
         let best = plain
@@ -544,7 +629,7 @@ fn turned_bad(cx: &Ctx, at: Vec3) -> bool {
     let on = cx.num(PlayKind::Roam, "on_route_m") * 0.75;
     cx.team
         .danger_within(cx.now, 10_000)
-        .any(|d| d.at.distance_xz(at) < on)
+        .any(|d| on_same_floor(at, d.at, on))
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
@@ -615,8 +700,25 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
             ..
         } => {
             let reach = cx.num(PlayKind::Roam, "reach_m");
-            while *next < points.len() && cx.me.feet.distance_xz(points[*next]) < reach {
-                *next += 1;
+            while *next < points.len() {
+                let p = points[*next];
+                if cx.me.feet.distance_xz(p) < reach {
+                    *next += 1;
+                } else if !cx.tactics.fine_goal(p, cx.now, cx.bot.side) {
+                    log::debug!(
+                        "roam: bot {} skipping unsafe waypoint {}/{} ({:.1}, {:.1}, {:.1}) at {} ms",
+                        cx.me.place,
+                        *next,
+                        points.len(),
+                        p.x,
+                        p.y,
+                        p.z,
+                        cx.now
+                    );
+                    *next += 1;
+                } else {
+                    break;
+                }
             }
             let Some(&at) = points.get(*next) else {
                 let look = rng.range(
@@ -1142,5 +1244,248 @@ mod tests {
         assert_eq!(steps.last(), Some(&Step::Done("looked about at its goal")));
         let end = s.view.places[0].feet;
         assert!(end.x > 45.0, "{end:?}");
+    }
+
+    #[test]
+    fn enemy_on_another_floor_does_not_block_upper_floor_route() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(
+            crate::v026g::bots::tactics::tests::platform_world(),
+            1.0,
+        );
+        // Set upper-floor route (y = 4.0 on platform x 20..32, z 33) and ground-floor route (y = 0.0, z 8).
+        let route = |points: Vec<Vec3>| HumanRoute {
+            team: 0,
+            lives: 20,
+            reward: 1.0,
+            fight: 1.0,
+            points,
+            ..Default::default()
+        };
+        s.tactics.set_routes(vec![
+            route(vec![
+                Vec3::new(22.0, 4.0, 33.0),
+                Vec3::new(26.0, 4.0, 33.0),
+                Vec3::new(30.0, 4.0, 33.0),
+            ]),
+            route(vec![
+                Vec3::new(22.0, 0.0, 8.0),
+                Vec3::new(26.0, 0.0, 8.0),
+                Vec3::new(30.0, 0.0, 8.0),
+            ]),
+        ]);
+        s.bot(0, 0, Vec3::new(5.0, 0.0, 20.0));
+        // Baseline without enemies.
+        let (upper_clear, _) = draws(&s, 400);
+        // Enemy standing directly below the upper-floor route (y = 0.0 vs y = 4.0 -> 4 m separation > 2.6 m).
+        s.enemy(1, 1, Vec3::new(26.0, 0.0, 33.0), Some(Source::Seen));
+        let (upper_below, _) = draws(&s, 400);
+        assert!(
+            (upper_below as i32 - upper_clear as i32).abs() <= 20,
+            "enemy 4 m below must not penalize upper floor: clear {upper_clear} below {upper_below}"
+        );
+        // Same-floor enemy on the upper platform (y = 4.0) DOES penalize the upper-floor route.
+        s.memory = crate::v026g::bots::know::Memory::default();
+        s.enemy(2, 1, Vec3::new(26.0, 4.0, 33.0), Some(Source::Seen));
+        let (upper_same, _) = draws(&s, 400);
+        assert!(
+            upper_same + 35 < upper_below,
+            "same-floor enemy must penalize upper floor: below {upper_below} same {upper_same}"
+        );
+        // Unit check on on_same_floor helper directly.
+        assert!(!on_same_floor(
+            Vec3::new(26.0, 4.0, 33.0),
+            Vec3::new(26.0, 0.0, 33.0),
+            20.0
+        ));
+        assert!(on_same_floor(
+            Vec3::new(26.0, 4.0, 33.0),
+            Vec3::new(26.0, 4.0, 33.0),
+            20.0
+        ));
+    }
+
+    #[test]
+    fn role_personality_weighting_boosts_matching_routes_and_unclaimed_high_routes() {
+        use crate::v026g::bots::tuning::{Personalities, Personality};
+
+        let make = |north_roles: Vec<RouteRole>, south_roles: Vec<RouteRole>, personality: Personality| {
+            let mut s = Scenario::field(Mode::TeamDeathmatch);
+            s.tuning.personalities = Personalities(vec![personality]);
+            s.personality = 0;
+            let route = |roles: Vec<RouteRole>, points: &[(f32, f32)]| HumanRoute {
+                team: 0,
+                lives: 20,
+                reward: 1.0,
+                fight: 1.0,
+                points: points.iter().map(|&(x, z)| Vec3::new(x, 0.0, z)).collect(),
+                roles,
+                ..Default::default()
+            };
+            // Symmetric north/south routes (same start distance, same width, same reward).
+            s.tactics.set_routes(vec![
+                route(north_roles, &[(20.0, 30.0), (35.0, 30.0), (50.0, 30.0)]),
+                route(south_roles, &[(20.0, 10.0), (35.0, 10.0), (50.0, 10.0)]),
+            ]);
+            s.bot(0, 0, Vec3::new(5.0, 0.0, 20.0));
+            s
+        };
+
+        // Sneak personality boosts Flank/Sneak/Perimeter over Attack.
+        let flanker = Personality {
+            sneak: 1.6,
+            ..Personality::default()
+        };
+        let (north, south) = draws(
+            &make(vec![RouteRole::Flank], vec![RouteRole::Attack], flanker),
+            500,
+        );
+        assert!(north > south + 40, "sneak should prefer Flank: {north} vs {south}");
+
+        // Push personality boosts Attack over Camp.
+        let rusher = Personality {
+            push: 1.6,
+            ..Personality::default()
+        };
+        let (north, south) = draws(
+            &make(vec![RouteRole::Attack], vec![RouteRole::Camp], rusher),
+            500,
+        );
+        assert!(north > south + 30, "push should prefer Attack: {north} vs {south}");
+
+        // Hold personality boosts Camp/High over Attack.
+        let camper = Personality {
+            hold: 1.8,
+            ..Personality::default()
+        };
+        let (north, south) = draws(
+            &make(vec![RouteRole::Camp], vec![RouteRole::Attack], camper),
+            500,
+        );
+        assert!(north > south + 40, "hold should prefer Camp: {north} vs {south}");
+
+        // Unclaimed High route gets a diversity lift even for a neutral personality.
+        let (north_unclaimed, south_plain) = draws(
+            &make(vec![RouteRole::High], vec![], Personality::default()),
+            1000,
+        );
+        assert!(
+            north_unclaimed > south_plain + 30,
+            "unclaimed High should get diversity lift: {north_unclaimed} vs {south_plain}"
+        );
+    }
+
+    #[test]
+    fn wide_flank_routes_keep_relaxed_join_ahead_and_behind_tol() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.number(PlayKind::Roam, "join_ahead", 1.0);
+        // Far lateral start (~45 m away) vs near start (~17 m away):
+        // With Flank tag, join_min is relaxed (0.65 vs 0.30) so north is drawn noticeably more
+        // than an identical untagged far route.
+        let make_far = |roles: Vec<RouteRole>| {
+            let mut sc = Scenario::field(Mode::TeamDeathmatch);
+            sc.number(PlayKind::Roam, "join_ahead", 1.0);
+            sc.number(PlayKind::Roam, "join_m", 60.0);
+            let route = |r: Vec<RouteRole>, points: &[(f32, f32)]| HumanRoute {
+                team: 0,
+                lives: 20,
+                reward: 1.0,
+                fight: 1.0,
+                points: points.iter().map(|&(x, z)| Vec3::new(x, 0.0, z)).collect(),
+                roles: r,
+                ..Default::default()
+            };
+            sc.tactics.set_routes(vec![
+                route(roles, &[(50.0, 30.0), (55.0, 33.0), (60.0, 33.0)]),
+                route(vec![], &[(20.0, 8.0), (30.0, 5.0), (52.0, 5.0)]),
+            ]);
+            sc.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
+            sc
+        };
+        let (untagged_far, _) = draws(&make_far(vec![]), 600);
+        let (flank_far, _) = draws(&make_far(vec![RouteRole::Flank]), 600);
+        assert!(
+            flank_far > untagged_far + 40,
+            "Flank join_min floor 0.65 should keep far lateral route viable: untagged {untagged_far} flank {flank_far}"
+        );
+
+        // Relaxed behind_tol (0.15 vs 0.05) keeps a slight wrap-around waypoint (~0.10 behind,
+        // > 3*reach = 15 m away laterally so it isn't skipped as already reached).
+        s.bot(0, 0, Vec3::new(35.0, 0.0, 18.0));
+        let wrap = vec![
+            Vec3::new(28.0, 0.0, 36.0),
+            Vec3::new(45.0, 0.0, 36.0),
+            Vec3::new(60.0, 0.0, 30.0),
+        ];
+        let cx = s.cx(0);
+        let delta = cx.tactics.progress_at(cx.me.feet, 0) - cx.tactics.progress_at(wrap[0], 0);
+        assert!(
+            delta > 0.05 && delta < 0.15,
+            "wrap waypoint should sit between 0.05 and 0.15 behind: delta={delta}"
+        );
+        // Tight behind_tol clips wrap[0]; relaxed WIDE_BEHIND_TOL keeps wrap[0].
+        assert_eq!(start_index(&cx, &wrap, 0, 5.0, 0.05), Some(1));
+        assert_eq!(start_index(&cx, &wrap, 0, 5.0, WIDE_BEHIND_TOL), Some(0));
+    }
+
+    #[test]
+    fn route_step_skips_waypoint_inside_active_hazard() {
+        use crate::v026g::bots::anomalies::Control;
+        use crate::v026g::bots::hazards::Activity;
+        let hazard_at = Vec3::new(35.0, 0.0, 33.0);
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(
+            crate::v026g::bots::tactics::tests::field_with(|map| {
+                map.zones.push(mapdata::Zone {
+                    kind: mapdata::ZoneKind::Damage,
+                    name: "dyn_zone".into(),
+                    team: -1,
+                    position: hazard_at,
+                    protection: None,
+                    damage_type: "electro".into(),
+                    damage: Some(mapdata::Damage {
+                        max_hit: 0.6,
+                        parts: 2,
+                        continuous: true,
+                        ..mapdata::Damage::default()
+                    }),
+                    shapes: vec![mapdata::Shape {
+                        kind: mapdata::ShapeKind::Box,
+                        center: hazard_at + Vec3::new(0.0, 1.0, 0.0),
+                        rotation: mapdata::Rotation::IDENTITY,
+                        half: Vec3::new(3.0, 2.0, 3.0),
+                    }],
+                });
+            }),
+            1.0,
+        );
+        // Anomaly turns ON at t = 10_000 ms.
+        s.tactics.hazards.zones[0].control = Control::Timer;
+        s.tactics.hazards.zones[0].activity = Activity::Spans(vec![(10_000, u32::MAX)]);
+        s.bot(0, 0, Vec3::new(5.0, 0.0, 30.0));
+        let next_safe = Vec3::new(50.0, 0.0, 33.0);
+        let mut state = State::Route {
+            points: vec![hazard_at, next_safe],
+            route: 0,
+            drawn: 0,
+            next: 0,
+            wait_until: 0,
+            headway: Headway::new(&s.cx(0)),
+        };
+        let mut rng = Rng::new(1);
+        // Before 10_000 ms, waypoint 0 is fine_goal -> bot walks toward it.
+        s.view.clock = 5_000;
+        let before = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
+        assert!(
+            matches!(before, Step::Continue(Intent { go: Go::To { at, .. }, .. }) if at.distance_xz(hazard_at) < 0.1),
+            "before anomaly activates, waypoint 0 is targeted: {before:?}"
+        );
+        // At 12_000 ms, anomaly is active -> waypoint 0 is skipped and bot heads to waypoint 1.
+        s.view.clock = 12_000;
+        let after = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
+        assert!(
+            matches!(after, Step::Continue(Intent { go: Go::To { at, .. }, .. }) if at.distance_xz(next_safe) < 0.1),
+            "active anomaly waypoint must be skipped: {after:?}"
+        );
     }
 }

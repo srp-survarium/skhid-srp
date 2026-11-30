@@ -86,7 +86,7 @@ enum Made {
 /// [`World::build_with_extras`] of `map` (`map_file`: the digest of its file's bytes, as the server's map store takes it), its
 /// grid and sight tree read from the run's cache when it has them (and written there when built); with no cache,
 /// `World::build_with_extras` itself.
-pub(super) fn world(
+pub(crate) fn world(
     map: MapData,
     map_file: u64,
     cell: f32,

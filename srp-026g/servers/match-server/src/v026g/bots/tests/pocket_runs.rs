@@ -558,6 +558,7 @@ fn a_route_point_over_a_shut_pit_lands_on_the_walkway_over_it() {
         battery: 0.0,
         died: 0.0,
         points: vec![at],
+        ..Default::default()
     }
     .on_floors(&grid);
     let [point] = route.points[..] else {

@@ -38,7 +38,18 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
+use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
+
+/// Enemy route roles eligible for reserved flanking/stealing cut slots beyond top central lanes.
+const CUT_FLANK_ROLES: &[RouteRole] = &[
+    RouteRole::Flank,
+    RouteRole::Perimeter,
+    RouteRole::Steal,
+    RouteRole::Sneak,
+];
+/// Minimum normalized weight for reserved flank/perimeter/steal/sneak cut corridors.
+const CUT_FLANK_WEIGHT_FLOOR: f32 = 0.25;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     // The cut point: this share of the way from their base to ours.
@@ -76,7 +87,7 @@ pub const NUMBERS: &[(&str, f32)] = &[
     // so two points 10 m apart are held from the same spots; 4 is the old
     // table's most ways a side.
     ("merge_m", 10.0),
-    ("most_cuts", 4.0),
+    ("most_cuts", 6.0),
 ];
 
 pub fn tuning() -> PlayTuning {
@@ -206,20 +217,56 @@ pub fn cuts(cx: &Ctx) -> Vec<(usize, Vec3, Vec3, f32)> {
         .enumerate()
         .filter_map(|(index, route)| {
             let (at, from) = cut_on(cx, route, (theirs, ours), min, side)?;
-            Some((index, at, from, worth(route) / best))
+            let is_flank = route.has_any_role(CUT_FLANK_ROLES);
+            Some((index, at, from, worth(route) / best, is_flank))
         })
         .collect::<Vec<_>>();
     all.sort_by(|a, b| b.3.total_cmp(&a.3).then(a.0.cmp(&b.0)));
     let merge = cx.num(PlayKind::Cut, "merge_m");
     let most = cx.num(PlayKind::Cut, "most_cuts").max(0.0) as usize;
+    let flank_reserve = most.saturating_sub(4).min(2);
+    let base_cap = most.saturating_sub(flank_reserve);
     let mut out: Vec<(usize, Vec3, Vec3, f32)> = Vec::new();
-    for cut in all {
+    let distinct = |out: &[(usize, Vec3, Vec3, f32)], at: Vec3| {
+        out.iter().all(|kept| kept.1.distance_xz(at) >= merge)
+    };
+    // Pass 1: top overall/central enemy highways up to `base_cap`.
+    for &(index, at, from, w, _) in &all {
+        if out.len() >= base_cap {
+            break;
+        }
+        if distinct(&out, at) {
+            out.push((index, at, from, w));
+        }
+    }
+    // Pass 2: reserve up to `flank_reserve` extra slots for distinct flank/perimeter/steal/sneak corridors.
+    let mut reserved_added = 0usize;
+    for &(index, at, from, w, is_flank) in &all {
+        if out.len() >= most || reserved_added >= flank_reserve {
+            break;
+        }
+        if is_flank && distinct(&out, at) {
+            out.push((index, at, from, w.clamp(CUT_FLANK_WEIGHT_FLOOR, 1.0)));
+            reserved_added += 1;
+        }
+    }
+    // Pass 3: fill any unused slots up to `most` with the next best distinct routes.
+    for &(index, at, from, w, _) in &all {
         if out.len() >= most {
             break;
         }
-        if out.iter().all(|kept| kept.1.distance_xz(cut.1) >= merge) {
-            out.push(cut);
+        if distinct(&out, at) {
+            out.push((index, at, from, w));
         }
+    }
+    if reserved_added > 0 {
+        log::trace!(
+            "cut: bot {} selected {} cuts ({} reserved flank/steal corridors) at {} ms",
+            cx.me.place,
+            out.len(),
+            reserved_added,
+            cx.now
+        );
     }
     out
 }
@@ -723,5 +770,47 @@ mod tests {
             panic!("{state:?}")
         };
         assert!(!s.cx(0).no_way_lately(spot), "{first:?} {spot:?}");
+    }
+
+    #[test]
+    fn cut_broadens_beyond_top_four_central_routes_to_include_distinct_flank_corridors() {
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));
+        // Use 5 m merge radius so 7 parallel corridors fit cleanly on the 40 m test field.
+        s.tuning
+            .plays
+            .entry(PlayKind::Cut)
+            .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Cut))
+            .numbers
+            .insert("merge_m".into(), 5.0);
+        let route = |lives: u32, z: f32, roles: Vec<RouteRole>| HumanRoute {
+            team: 1,
+            lives,
+            reward: 1.0,
+            fight: 1.0,
+            points: [65.0, 55.0, 45.0, 35.0, 25.0]
+                .iter()
+                .map(|&x| Vec3::new(x, 0.0, z))
+                .collect(),
+            roles,
+            ..Default::default()
+        };
+        // 5 high-lives central routes (indices 0..5) + 2 low-lives flank/steal routes (indices 5, 6).
+        s.tactics.set_routes(vec![
+            route(50, 9.0, vec![]),
+            route(45, 15.0, vec![]),
+            route(40, 21.0, vec![]),
+            route(35, 27.0, vec![]),
+            route(30, 33.0, vec![]),
+            route(8, 3.0, vec![RouteRole::Flank, RouteRole::Perimeter]),
+            route(6, 39.0, vec![RouteRole::Steal, RouteRole::Sneak]),
+        ]);
+        let found = cuts(&s.cx(0));
+        let ids: Vec<usize> = found.iter().map(|c| c.0).collect();
+        assert_eq!(found.len(), 6, "default most_cuts=6 should yield 6 cuts: {found:?}");
+        // Top 4 central routes + both reserved flank/steal corridors (dropping 5th central route 4).
+        assert_eq!(ids, vec![0, 1, 2, 3, 5, 6], "expected 4 central + 2 flank corridors: {ids:?}");
+        // Reserved flank corridors retain a competitive normalized weight floor.
+        assert!(found[4].3 >= CUT_FLANK_WEIGHT_FLOOR && found[5].3 >= CUT_FLANK_WEIGHT_FLOOR);
     }
 }

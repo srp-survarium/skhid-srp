@@ -2438,7 +2438,7 @@ pub fn start(target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
     }
 }
 
-pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
+pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let num = |name| cx.num(PlayKind::Collect, name);
     let every = (num("use_every_s") * 1000.0) as u32;
     let tries = num("tries") as u8;
@@ -2456,7 +2456,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     match state {
         State::Search | State::PushGather { .. } | State::Fetch | State::Take { .. } if cx.me.carrying.is_some() => {
             *state = State::Bring { via: None };
-            step(state, target, cx, _rng)
+            step(state, target, cx, rng)
         }
         State::PushGather { stand } => {
             let Some(at) = cx.point_of(target) else {
@@ -2473,7 +2473,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     cx.now
                 );
                 *state = State::Fetch;
-                return step(state, target, cx, _rng);
+                return step(state, target, cx, rng);
             }
             if let Some(cover) = *stand {
                 if cx.me.feet.distance_xz(cover) <= num("reach_m") {
@@ -2554,7 +2554,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             // Active Push taker stages at the gather ring while `Push::Gather` waits for escorts.
             let stage_m = push_stage_m(cx);
             if push_gathering(cx, target) && cx.me.feet.distance_xz(at) <= stage_m {
-                let cover = push_gather_cover(cx, at, _rng);
+                let cover = push_gather_cover(cx, at, rng);
                 log::debug!(
                     "collect: bot {} stages {:.1} m from {:?} for push gather (cover={:?}) at {} ms",
                     cx.me.place,
@@ -2564,7 +2564,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     cx.now
                 );
                 *state = State::PushGather { stand: cover };
-                return step(state, target, cx, _rng);
+                return step(state, target, cx, rng);
             }
             // A hazard switched on round it (the cloud's energy rose).
             let Some(stand) = cx.tactics.stand_to_take(at) else {
@@ -2591,7 +2591,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                         let entry = cx.tactics.world.grid.position(plan.way[0]);
                         if cx.me.feet.distance_xz(entry) <= num("reach_m") && (cx.me.feet.y - entry.y).abs() < 1.5 {
                             *state = State::ZoneTake(super::zone_take::Take::begin(cx, at, plan));
-                            return step(state, target, cx, _rng);
+                            return step(state, target, cx, rng);
                         }
                         if !cx.can_go(entry) {
                             super::zone_take::fetch_ended(cx, at, "no way to the entry (Ctx::can_go)");
@@ -2662,7 +2662,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 };
                 // [take.on_the_move] On the move: the take's first step at once, no stop.
                 if on_the_move {
-                    return step(state, target, cx, _rng);
+                    return step(state, target, cx, rng);
                 }
                 return Step::Continue(Intent::stay().looking(Look::At(at)));
             }
@@ -2756,7 +2756,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             super::zone_take::Next::Step(step) => step,
             super::zone_take::Next::Bring => {
                 *state = State::Bring { via: None };
-                step(state, target, cx, _rng)
+                step(state, target, cx, rng)
             }
         },
         State::Bring { via } => {
@@ -2821,7 +2821,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 let line = format!("carrier home: carrier at {} {words} at {:.1} s", crate::v026g::bots::nav_log::at(cx.me.feet), f64::from(cx.now) / 1_000.0);
                 cx.lines.push(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(crate::v026g::bots::nav_log::key(("carrier hold", key))), line);
                 *state = State::Stranded(strand);
-                return step(state, target, cx, _rng);
+                return step(state, target, cx, rng);
             }
             // In zones on all match with no way out (a crossing's take):
             // out first by the cheapest crossing, in a line. Not while its
@@ -2853,16 +2853,17 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     passed: Vec::new(),
                 };
             } else {
-                let points = via.get_or_insert_with(|| way_home(cx, home));
+                let points = via.get_or_insert_with(|| way_home(cx, home, rng));
                 // A point reached, one its search found no way to lately
-                // (`Ctx::no_way_lately`: else retried every replan), or one
-                // a teammate was killed by since: on to the next (the
-                // straight way home when none is left).
+                // (`Ctx::no_way_lately`: else retried every replan), one inside
+                // an active hazard, or one a teammate was killed by since: on
+                // to the next (the straight way home when none is left).
                 let reach = num("reach_m") * 3.0;
                 let near = num("home_danger_m") * 0.5;
                 while points.first().is_some_and(|&p| {
                     cx.me.feet.distance_xz(p) < reach
                         || cx.no_way_lately(p)
+                        || !cx.tactics.fine_goal(p, cx.now, cx.bot.side)
                         || cx
                             .team
                             .danger_within(cx.now, 10_000)
@@ -2912,7 +2913,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     tally(cx, crate::v026g::bots::hazards::damage_zone_fixes::Ev::HomeGateOpened, 1);
                 }
                 *state = State::Bring { via: None };
-                return step(state, target, cx, _rng);
+                return step(state, target, cx, rng);
             };
             match strand.next(cx.now, wait_ms) {
                 Some(next) => {
@@ -3038,16 +3039,30 @@ fn carry_ended(cx: &Ctx, target: TargetRef, home: &'static str) -> &'static str 
     }
 }
 
+/// Route roles eligible for widened stealth/flank escape routes when bringing a battery home.
+const ESCAPE_ROLES: &[crate::v026g::bots::routes::RouteRole] = &[
+    crate::v026g::bots::routes::RouteRole::Steal,
+    crate::v026g::bots::routes::RouteRole::Flank,
+    crate::v026g::bots::routes::RouteRole::Sneak,
+];
+/// Widened route-entry reach (m) for `Steal | Flank | Sneak` escape routes.
+const ESCAPE_ROUTE_M: f32 = 32.0;
+/// Widened detour allowance for stealth escape routes or carriers deep in enemy territory.
+const ESCAPE_DETOUR: f32 = 1.55;
+/// Vertical storey band (m) for 3D danger separation along escape legs.
+const ESCAPE_FLOOR_BAND_M: f32 = 2.6;
+
 /// A carrier's safer way home: the points, nearest the carrier first, of
 /// its side's human route (`routes.rs`, walked back toward its base) that
-/// passes within `home_route_m` of it, when the straight way home has known
-/// danger near it (enemies the bot knows of, teammates killed in the last
-/// 20 s, within `home_danger_m`) and that way less, at most `home_detour`
-/// times as long; of those the least dangerous, then the shortest. None
-/// (the straight way) otherwise. Points out of bounds for the side (a
-/// hazard, the enemy's spawn area), and those no way leads to now or the
-/// bot's search found none to lately, are left out.
-fn way_home(cx: &Ctx, home: Vec3) -> Vec<Vec3> {
+/// passes within `home_route_m` (widened to [`ESCAPE_ROUTE_M`] for
+/// `Steal | Flank | Sneak` routes) of it, when the straight way home has
+/// known danger near it (enemies the bot knows of, teammates killed in the
+/// last 20 s, within `home_danger_m`) or the carrier is deep in enemy
+/// territory and a safe stealth escape route exists; at most `home_detour`
+/// (up to [`ESCAPE_DETOUR`] for stealth/deep-enemy escapes) times as long.
+/// Prefers the lowest danger, then selects with modest variety among equally
+/// safe stealth escape routes. None (the straight way) otherwise.
+fn way_home(cx: &Ctx, home: Vec3, rng: &mut Rng) -> Vec<Vec3> {
     let num = |name| cx.num(PlayKind::Collect, name);
     let Some(side) = cx.bot.side else {
         return Vec::new();
@@ -3061,7 +3076,7 @@ fn way_home(cx: &Ctx, home: Vec3) -> Vec<Vec3> {
         .map(|t| t.at)
         .chain(cx.team.danger_within(cx.now, 20_000).map(|d| d.at))
         .collect();
-    // Known dangers within `near` of a way through these points.
+    // Known dangers within `near` (and on the same storey) of a way through these points.
     let danger_of = |way: &[Vec3]| {
         dangers
             .iter()
@@ -3075,6 +3090,13 @@ fn way_home(cx: &Ctx, home: Vec3) -> Vec<Vec3> {
                     } else {
                         0.0
                     };
+                    let leg_y = a.y + (b.y - a.y) * t;
+                    if d.y.is_finite()
+                        && leg_y.is_finite()
+                        && (d.y - leg_y).abs() > ESCAPE_FLOOR_BAND_M
+                    {
+                        return false;
+                    }
                     d.distance_xz(Vec3::new(a.x + dx * t, d.y, a.z + dz * t)) < near
                 })
             })
@@ -3086,21 +3108,46 @@ fn way_home(cx: &Ctx, home: Vec3) -> Vec<Vec3> {
             .sum::<f32>()
     };
     let direct = danger_of(&[me, home]);
-    if direct == 0 {
+    let deep_in_enemy = cx
+        .view
+        .containers
+        .iter()
+        .find(|c| c.team != cx.me.team)
+        .is_some_and(|c| me.distance_xz(c.at) <= 35.0)
+        || cx.tactics.progress_at(me, side) >= 0.65;
+    if direct == 0 && !deep_in_enemy {
         return Vec::new();
     }
     let to_home = me.distance_xz(home);
-    let most = num("home_detour") * to_home;
-    cx.tactics
+    let base_route_m = num("home_route_m");
+    let base_detour = num("home_detour");
+    let mut candidates: Vec<(usize, bool, f32, usize, Vec<Vec3>)> = cx
+        .tactics
         .routes_of(side)
-        .filter_map(|route| {
+        .enumerate()
+        .filter_map(|(route_idx, route)| {
+            let stealth = route.has_any_role(ESCAPE_ROLES);
+            if direct == 0 && !stealth {
+                return None;
+            }
+            let route_m = if stealth {
+                base_route_m.max(ESCAPE_ROUTE_M)
+            } else {
+                base_route_m
+            };
+            let detour = if stealth || deep_in_enemy {
+                base_detour.max(ESCAPE_DETOUR)
+            } else {
+                base_detour
+            };
+            let most = detour * to_home;
             let points = &route.points;
             let i = (0..points.len()).min_by(|&a, &b| {
                 points[a]
                     .distance_xz(me)
                     .total_cmp(&points[b].distance_xz(me))
             })?;
-            if points[i].distance_xz(me) > num("home_route_m") {
+            if points[i].distance_xz(me) > route_m {
                 return None;
             }
             // Back toward the base: the points nearer home than the bot.
@@ -3120,10 +3167,66 @@ fn way_home(cx: &Ctx, home: Vec3) -> Vec<Vec3> {
                 .chain(std::iter::once(home))
                 .collect();
             let (danger, long) = (danger_of(&way), length(&way));
-            (danger < direct && long <= most).then_some((danger, long, back))
+            let safer = if direct > 0 {
+                danger < direct
+            } else {
+                danger == 0
+            };
+            (safer && long <= most).then_some((danger, stealth, long, route_idx, back))
         })
-        .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
-        .map(|(_, _, back)| back)
+        .collect();
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    let min_danger = candidates.iter().map(|c| c.0).min().unwrap_or(0);
+    candidates.retain(|c| c.0 == min_danger);
+    if candidates.iter().any(|c| c.1) {
+        candidates.retain(|c| c.1);
+        candidates.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.3.cmp(&b.3)));
+        let shortest = candidates[0].2.max(1.0);
+        let pool: Vec<_> = candidates
+            .into_iter()
+            .take(3)
+            .filter(|c| c.2 <= shortest * 1.25)
+            .collect();
+        let chosen_idx = if pool.len() > 1 {
+            let weights: Vec<f32> = pool.iter().map(|c| (shortest / c.2.max(1.0)).powi(2)).collect();
+            let total: f32 = weights.iter().sum();
+            let mut pick_rng = Rng::new(
+                rng.next_u64()
+                    ^ (cx.me.place as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    ^ u64::from(cx.now / 1_000),
+            );
+            let mut draw = pick_rng.unit() * total;
+            weights
+                .iter()
+                .position(|&w| {
+                    draw -= w;
+                    w > 0.0 && draw < 0.0
+                })
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let pool_len = pool.len();
+        let (danger, _, long, route_idx, back) = pool.into_iter().nth(chosen_idx).unwrap();
+        log::debug!(
+            "collect: bot {} chose stealth way_home route {} (danger {}/{}, detour {:.2}x, deep={}, pool={}) at {} ms",
+            cx.me.place,
+            route_idx,
+            danger,
+            direct,
+            long / to_home.max(1.0),
+            deep_in_enemy,
+            pool_len,
+            cx.now
+        );
+        return back;
+    }
+    candidates
+        .into_iter()
+        .min_by(|a, b| a.2.total_cmp(&b.2).then(a.3.cmp(&b.3)))
+        .map(|(_, _, _, _, back)| back)
         .unwrap_or_default()
 }
 
@@ -6372,6 +6475,58 @@ mod tests {
         assert!(
             matches!(next.go, Go::To { at, .. } if at.distance_xz(Vec3::new(12.0, 0.0, 30.0)) < 1.0),
             "{next:?}"
+        );
+    }
+
+    #[test]
+    fn way_home_widens_reach_and_detour_for_steal_flank_escape_routes() {
+        use crate::v026g::bots::know::Source;
+        use crate::v026g::bots::routes::{HumanRoute, RouteRole};
+        let home = Vec3::new(12.0, 0.0, 30.0);
+        // Carrier at (56, 0, 30) heading to home (12, 0, 30) (direct distance = 44 m).
+        // Route runs along z = 9 (~21.1 m from carrier: outside 20 m default home_route_m,
+        // inside 32 m widened ESCAPE_ROUTE_M, with ~1.48x detour: > 1.40x, <= 1.55x).
+        let setup = |roles: Vec<RouteRole>, enemy: bool| {
+            let mut s = Scenario::field(Mode::Batteries);
+            s.tuning
+                .plays
+                .entry(PlayKind::Collect)
+                .or_insert_with(|| crate::v026g::bots::plays::default_tuning(PlayKind::Collect))
+                .numbers
+                .insert("home_danger_m".into(), 6.0);
+            s.tactics.set_routes(vec![HumanRoute {
+                team: 0,
+                lives: 20,
+                reward: 1.0,
+                fight: 1.0,
+                points: vec![
+                    Vec3::new(24.0, 0.0, 9.0),
+                    Vec3::new(36.0, 0.0, 9.0),
+                    Vec3::new(54.0, 0.0, 9.0),
+                ],
+                roles,
+                ..Default::default()
+            }]);
+            s.battery(BatteryState::Carried(Some(0)));
+            s.bot(0, 0, Vec3::new(56.0, 0.0, 30.0)).carrying = Some(0);
+            if enemy {
+                s.enemy(1, 1, Vec3::new(34.0, 0.0, 30.0), Some(Source::Seen));
+            }
+            s
+        };
+        let mut rng = Rng::new(1);
+        // Untagged route 21.1 m away exceeds 20 m home_route_m -> falls back to straight (empty).
+        let untagged = way_home(&setup(vec![], true).cx(0), home, &mut rng);
+        assert!(untagged.is_empty(), "untagged route 21 m off should be skipped: {untagged:?}");
+        // Same route tagged Steal/Flank within 32 m and <= 1.55x detour -> used for escape!
+        let stealth = way_home(
+            &setup(vec![RouteRole::Steal, RouteRole::Flank], true).cx(0),
+            home,
+            &mut rng,
+        );
+        assert!(
+            !stealth.is_empty() && stealth[0].z < 11.0,
+            "Steal/Flank route 21 m off should be selected when direct line has danger: {stealth:?}"
         );
     }
 
