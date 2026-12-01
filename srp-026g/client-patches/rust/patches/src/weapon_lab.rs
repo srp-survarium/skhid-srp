@@ -251,10 +251,19 @@ pub fn magazine_bound(thread: &Thread) -> MagazineBound {
     if on(thread) { MagazineBound::Clips } else { MagazineBound::Capacity }
 }
 
-/// The versions a world may name in this game (patch 87's check): none in a match without the lab.
-pub fn held(thread: &Thread) -> Option<[Option<Version>; weapon_lab::KEPT + 2]> {
+/// The versions a world may name in this game (patch 87's check), and how many: none in a match
+/// without the lab.
+pub fn held(thread: &Thread) -> Option<([Version; weapon_lab::KEPT + 2], usize)> {
     LAB.with(thread, |lab| match lab {
-        Lab::On(on) => Some(on.tables.versions()),
+        Lab::On(on) => {
+            let mut versions = [Version::GAME_DATA; weapon_lab::KEPT + 2];
+            let mut count = 0;
+            for (slot, version) in versions.iter_mut().zip(on.tables.versions().into_iter().flatten()) {
+                *slot = version;
+                count += 1;
+            }
+            Some((versions, count))
+        }
         Lab::Off => None,
     })
 }

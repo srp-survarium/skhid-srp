@@ -636,6 +636,7 @@ mod tests {
             inventory,
             dict_ids: None,
             artefact_hunt: None,
+            weapon_lab: crate::world::WeaponLab::Off,
         }
     }
     fn checked(records: &[u8], count: u32, context: &Context<'_>) -> Result<(), Refusal> {

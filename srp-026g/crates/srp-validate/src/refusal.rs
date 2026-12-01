@@ -485,6 +485,10 @@ pub enum Reason {
     LateJoinProposal,
     /// A weapon lab message (0xE4 `FF 'W' 'L' 1`) that does not decode.
     WeaponLabMessage,
+    /// A lab match's world without its version after the respawn rule's bytes.
+    NoWeaponLabVersion,
+    /// A lab match's world names a version the receiving game does not hold.
+    WeaponLabVersion { version: u32 },
     MessageLength {
         len: usize,
         wanted: usize,
@@ -925,6 +929,8 @@ impl fmt::Display for Reason {
                 f.write_str("a late join proposal of serial 0 or of the first place")
             }
             Reason::WeaponLabMessage => f.write_str("a weapon lab message that does not decode"),
+            Reason::NoWeaponLabVersion => f.write_str("a weapon lab match's world without its version record"),
+            Reason::WeaponLabVersion { version } => write!(f, "a weapon lab world of version {version}, not held"),
             Reason::MessageLength { len, wanted } => write!(f, "{len} bytes, not {wanted}"),
             Reason::MessageShort { len, least } => write!(f, "{len} bytes, under {least}"),
             Reason::PlacePast { place } => write!(f, "place {place}, past the 20 places"),

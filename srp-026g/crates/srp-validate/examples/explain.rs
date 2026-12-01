@@ -76,6 +76,7 @@ fn main() {
                         inventory: None,
                         dict_ids: None,
                         artefact_hunt: None,
+                        weapon_lab: srp_validate::world::WeaponLab::Off,
                     };
                     match world::validate(body, &context) {
                         Ok(()) => println!("  check: OK"),

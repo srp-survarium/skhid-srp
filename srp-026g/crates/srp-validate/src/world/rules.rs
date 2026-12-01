@@ -981,6 +981,7 @@ pub struct Rules<'a> {
     kills_deaths: [KillsDeaths; MAX_PLAYERS],
     places: usize,
     team_respawn: [bool; 2],
+    weapon_lab: Option<weapon_lab::Version>,
 }
 
 /// The parts of the section found from its two ends: the timelimit, the
@@ -1021,9 +1022,23 @@ impl<'a> Rules<'a> {
             middle,
         } = Self::ends(bytes, context).ok_or_else(unread)?;
         let head = Respawn::read_head(middle);
-        // The respawn rule's points end where the mode's rule starts.
+        // A lab match's version record is between the respawn rule's points and what follows them.
+        let lab = match context.weapon_lab {
+            super::WeaponLab::Off => 0,
+            super::WeaponLab::On { .. } => weapon_lab::world::LEN,
+        };
+        let version = core::cell::Cell::new(None);
+        // The respawn rule's points (and a lab's record) end where the mode's rule starts.
         let respawn_to = |end: usize| {
             let (respawn, head_len) = head?;
+            let end = match context.weapon_lab {
+                super::WeaponLab::Off => end,
+                super::WeaponLab::On { .. } => {
+                    let (at, read) = weapon_lab::world::read_back(middle.get(..end)?)?;
+                    version.set(Some(read));
+                    at
+                }
+            };
             let points = middle.get(head_len..end)?;
             let (points, rest) = points.as_chunks::<2>();
             rest.is_empty().then_some(Respawn { points, ..respawn })
@@ -1087,10 +1102,10 @@ impl<'a> Rules<'a> {
                     Some((_, head_len)) => match context.respawn_points {
                         Some(points) => points
                             .checked_mul(2)
-                            .and_then(|len| len.checked_add(head_len))
+                            .and_then(|len| len.checked_add(head_len)?.checked_add(lab))
                             .ok_or(GatherFault::Shape)
                             .and_then(read),
-                        None => (head_len..=middle.len())
+                        None => (head_len.saturating_add(lab)..=middle.len())
                             .step_by(2)
                             .map(read)
                             .find(|found| !matches!(found, Err(GatherFault::Shape)))
@@ -1105,8 +1120,17 @@ impl<'a> Rules<'a> {
             }
         };
         let Some(respawn) = respawn else {
-            return Err(refuse(Reason::NoRespawnAndModeRule));
+            return Err(refuse(match (context.weapon_lab, version.get()) {
+                (super::WeaponLab::On { .. }, None) => Reason::NoWeaponLabVersion,
+                _ => Reason::NoRespawnAndModeRule,
+            }));
         };
+        let weapon_lab = version.get();
+        if let (super::WeaponLab::On { held: Some(held) }, Some(version)) = (context.weapon_lab, weapon_lab)
+            && !held.contains(&version)
+        {
+            return Err(refuse(Reason::WeaponLabVersion { version: version.get() }));
+        }
         let mode_rule = mode_rule.ok_or_else(|| {
             refuse(match context.game_mode {
                 mode::TEAM_DEATHMATCH => Reason::NoTdmRule,
@@ -1124,6 +1148,7 @@ impl<'a> Rules<'a> {
             kills_deaths,
             places,
             team_respawn,
+            weapon_lab,
         })
     }
 
@@ -1175,6 +1200,11 @@ impl<'a> Rules<'a> {
 
     pub fn mode_rule(&self) -> &ModeRule {
         &self.mode_rule
+    }
+
+    /// A lab match's version in force (`weapon_lab::world`): none in another match.
+    pub fn weapon_lab(&self) -> Option<weapon_lab::Version> {
+        self.weapon_lab
     }
 
     /// By roster place.
@@ -1402,6 +1432,7 @@ mod tests {
             inventory: None,
             dict_ids: None,
             artefact_hunt: None,
+            weapon_lab: crate::world::WeaponLab::Off,
         }
     }
 
@@ -1630,6 +1661,36 @@ mod tests {
             (0, 3, true)
         );
         assert_eq!(read.team_respawn(), [true, true]);
+    }
+
+    #[test]
+    fn a_lab_world_has_its_version_right_after_the_respawn_points() {
+        use crate::world::WeaponLab;
+        use weapon_lab::Version;
+        let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
+        let record = weapon_lab::world::bytes(Version::new(3));
+        let read = |rule: &[u8], game_mode, points, lab| {
+            let bytes = bytes(rule);
+            Rules::read(&Section { at: 0, bytes: &bytes }, &Context { weapon_lab: lab, ..context(game_mode, points) })
+                .map(|read| (read.respawn().points().len(), read.weapon_lab()))
+                .map_err(|refusal| refusal.reason)
+        };
+        let any = WeaponLab::On { held: None };
+        let held = [Version::GAME_DATA, Version::new(3)];
+        // Team deathmatch: the tdm rule after the record.
+        let lab_tdm = [&record[..], &tdm].concat();
+        assert_eq!(read(&lab_tdm, mode::TEAM_DEATHMATCH, Some(3), any), Ok((3, Some(Version::new(3)))));
+        assert_eq!(read(&lab_tdm, mode::TEAM_DEATHMATCH, Some(3), WeaponLab::On { held: Some(&held) }),
+                   Ok((3, Some(Version::new(3)))));
+        assert_eq!(read(&lab_tdm, mode::TEAM_DEATHMATCH, Some(3), WeaponLab::On { held: Some(&held[..1]) }),
+                   Err(Reason::WeaponLabVersion { version: 3 }));
+        // Another match's world never has it; a lab match's always.
+        assert_eq!(read(&tdm, mode::TEAM_DEATHMATCH, Some(3), WeaponLab::Off), Ok((3, None)));
+        assert!(read(&lab_tdm, mode::TEAM_DEATHMATCH, Some(3), WeaponLab::Off).is_err());
+        assert_eq!(read(&tdm, mode::TEAM_DEATHMATCH, Some(3), any), Err(Reason::NoWeaponLabVersion));
+        // A free-for-all: its spawn history after the record.
+        let history = [&record[..], &SpawnHistory::EMPTY.bytes()].concat();
+        assert_eq!(read(&history, mode::FREE_FOR_ALL, Some(3), any), Ok((3, Some(Version::new(3)))));
     }
 
     #[test]

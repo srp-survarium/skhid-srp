@@ -51,7 +51,8 @@ impl Match {
 
     /// The world check's context: a mode-13 world takes the hunt's own
     /// parameters (none: refused as `NoArtefactHuntParams`).
-    fn context(self, time: u32, artefact_hunt: Option<&artefact_hunt_rule::Params>) -> world::Context<'_> {
+    fn context<'a>(self, time: u32, artefact_hunt: Option<&'a artefact_hunt_rule::Params>, weapon_lab: world::WeaponLab<'a>)
+        -> world::Context<'a> {
         let artefact_hunt = artefact_hunt.filter(|_| self.game_mode == srp_validate::mode::ARTEFACT_HUNT);
         world::Context {
             time, places: MAX_PLAYERS, game_mode: self.game_mode,
@@ -60,7 +61,7 @@ impl Match {
             // The native per-item bounds remain at their readers (patch 115).
             // Do not guess profile, swapped inventory or authored map objects.
             profiles: None, artefacts: None, objects: None, inventory: None, dict_ids: None,
-            artefact_hunt,
+            artefact_hunt, weapon_lab,
         }
     }
 }
@@ -68,17 +69,17 @@ impl Match {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure { NoTime, NoMatch, Invalid(Refusal) }
 
-fn parse<'s>(state: &'s [u8], game: Option<Match>, hunt: Option<&artefact_hunt_rule::Params>)
+fn parse<'s>(state: &'s [u8], game: Option<Match>, hunt: Option<&artefact_hunt_rule::Params>, lab: world::WeaponLab<'_>)
     -> Result<world::Frame<'s>, Failure> {
     let (time, body) = state.split_first_chunk::<4>().ok_or(Failure::NoTime)?;
-    let context = game.ok_or(Failure::NoMatch)?.context(u32::from_le_bytes(*time), hunt);
+    let context = game.ok_or(Failure::NoMatch)?.context(u32::from_le_bytes(*time), hunt, lab);
     let frame = world::frame(body, context.places).map_err(Failure::Invalid)?;
     world::validate_frame(&frame, &context).map_err(Failure::Invalid)?;
     Ok(frame)
 }
 
 pub fn verdict(state: &[u8], game: Option<Match>, hunt: Option<&artefact_hunt_rule::Params>) -> Result<(), Failure> {
-    parse(state, game, hunt).map(|_| ())
+    parse(state, game, hunt, world::WeaponLab::Off).map(|_| ())
 }
 
 pub fn on_unpacked(ctx: &mut Context<'_>) -> Flow<WorldCheckOnUnpackedExit> {
@@ -100,7 +101,13 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
     };
     // Patch 171: a hunt's world is read with the rule's own parameters.
     let hunt = crate::artefact_hunt::params(thread);
-    let parsed = parse(load.state(), load.match_context(), hunt.as_ref());
+    // Patch 270: a lab match's world names a version this game holds.
+    let held = crate::weapon_lab::held(thread);
+    let lab = match &held {
+        Some((versions, count)) => world::WeaponLab::On { held: versions.get(..*count) },
+        None => world::WeaponLab::Off,
+    };
+    let parsed = parse(load.state(), load.match_context(), hunt.as_ref(), lab);
     let state = load.state();
     breadcrumbs::record(load.thread(), Crumb::World {
         time: state.get(..4).map_or(0, |t| u32::from_le_bytes([t[0], t[1], t[2], t[3]])),
