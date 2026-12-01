@@ -25,6 +25,14 @@ const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRIN
 /// A body under this ground speed, m/s, is still: the motor's own let-go after a flown landing (`motor.rs` `STILL_MS`).
 pub const STILL_MS: f32 = 0.3;
 
+/// Minimum forward progress along the drop line, m, before `LetGo::At` may release: prevents early key-cuts while
+/// clearly behind the take-off (e.g. after a lip-guard slowdown on `at = 0.00 m` links).
+const RELEASE_MIN_ALONG_M: f32 = -0.05;
+
+/// Consecutive ticks standing still on the top edge during a `LetGo::At` release before aborting early (200 ms),
+/// instead of holding zero move keys for the full [`RELEASE_SETTLE_S`] (2,050 ms).
+const RELEASE_STILL_ON_TOP_TICKS: u8 = 4;
+
 /// Where the motor is in a walk-off at release.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum WalkOff {
@@ -34,8 +42,8 @@ pub enum WalkOff {
     /// On the link's leg past its take-off, short of the release: the route's walk, crouched when the press says.
     Approach { link: WalkOffRelease },
     /// The walk key let go at motor tick `since`, the body's feet `from` then, `along` m past the take-off and stepping `step`
-    /// m a tick, until it is down and still.
-    LetGo { link: WalkOffRelease, since: u32, from: Vec3, along: f32, step: f32 },
+    /// m a tick, until it is down and still (`still_on_top` counts consecutive still ticks on the top edge for `LetGo::At`).
+    LetGo { link: WalkOffRelease, since: u32, from: Vec3, along: f32, step: f32, still_on_top: u8 },
     /// The let-go of `link` ended (landed, overshot or timed out): the route's walk, and no new release of the same link while
     /// the body is still on its leg (a body down short of the landing's point is still on it).
     Done { link: WalkOffRelease },
@@ -52,6 +60,8 @@ pub struct Input {
     pub footing: Footing,
     /// Ground speed, m/s.
     pub speed: f32,
+    /// Planar velocity (x, z), m/s.
+    pub velocity: [f32; 2],
     /// The motor's tick.
     pub clock: u32,
 }
@@ -111,14 +121,26 @@ fn lets_go(along: f32, step: f32, at: f32) -> bool {
     along + 2.0 * step > at
 }
 
-/// [F2/F3] Whether the let-go of `link` is due this tick: a release's at its point ([`lets_go`]); a walked-off drop's on the first
-/// step the body stands at or under the height it has left the take-off by (`drop_check::left_take_off`, as
-/// `drop_check::walk_off_rest` flies it: that step keeps
-/// the full walk, the client's stop blend carries the next six).
-fn lets_go_now(link: WalkOffRelease, along: f32, step_m: f32, input: Input) -> bool {
+/// [F2/F3] Whether the let-go of `link` is due this tick, returning the step distance (m) used to trigger it:
+/// - a release's (`LetGo::At`) only when moving forward along the drop's line (`v_along > STILL_MS`) and not clearly behind
+///   its take-off (`along >= RELEASE_MIN_ALONG_M`), using the projected forward step `v_along * TICK_S` in [`lets_go`];
+/// - a walked-off drop's (`LetGo::Standing`) on the first step the body stands past the take-off (`along >= 0.0`) at or under
+///   the height it has left the take-off by (`drop_check::left_take_off`, as `drop_check::walk_off_rest` flies it).
+fn lets_go_now(link: WalkOffRelease, along: f32, input: Input) -> Option<f32> {
     match link.let_go {
-        LetGo::At(at) => lets_go(along, step_m, at),
-        LetGo::Standing => input.standing && input.feet.y <= mapdata::grid::drop_check::left_take_off(link.take_off.y, link.landing.y),
+        LetGo::At(at) => {
+            let [wx, wz] = link.line.way(link.take_off, link.landing).unwrap_or([0.0, 0.0]);
+            let v_along = input.velocity[0] * wx + input.velocity[1] * wz;
+            if v_along <= STILL_MS || along < RELEASE_MIN_ALONG_M {
+                return None;
+            }
+            let step_along = v_along * TICK_S;
+            lets_go(along, step_along, at).then_some(step_along)
+        }
+        LetGo::Standing => (input.standing
+            && along >= 0.0
+            && input.feet.y <= mapdata::grid::drop_check::left_take_off(link.take_off.y, link.landing.y))
+        .then_some(input.speed * TICK_S),
     }
 }
 
@@ -126,14 +148,15 @@ fn lets_go_now(link: WalkOffRelease, along: f32, step_m: f32, input: Input) -> b
 pub fn step(state: WalkOff, input: Input) -> (WalkOff, Effect) {
     let held = |link: WalkOffRelease| Effect { crouch: link.crouched, ..Effect::ROUTE };
     let let_go = |link: WalkOffRelease| Effect { crouch: link.crouched, let_go: true, ended: None };
-    let step_m = input.speed * TICK_S;
-    let begin = |link: WalkOffRelease, along: f32| {
-        (WalkOff::LetGo { link, since: input.clock, from: input.feet, along, step: step_m }, let_go(link))
+    let begin = |link: WalkOffRelease, along: f32, step_m: f32| {
+        (WalkOff::LetGo { link, since: input.clock, from: input.feet, along, step: step_m, still_on_top: 0 }, let_go(link))
     };
     match state {
         WalkOff::Idle | WalkOff::Approach { .. } => match input.on_leg {
-            Some((link, along)) if lets_go_now(link, along, step_m, input) => begin(link, along),
-            Some((link, _)) => (WalkOff::Approach { link }, held(link)),
+            Some((link, along)) => match lets_go_now(link, along, input) {
+                Some(step_m) => begin(link, along, step_m),
+                None => (WalkOff::Approach { link }, held(link)),
+            },
             None => (WalkOff::Idle, Effect::ROUTE),
         },
         WalkOff::Done { link } => match input.on_leg {
@@ -141,18 +164,26 @@ pub fn step(state: WalkOff, input: Input) -> (WalkOff, Effect) {
             // Off its leg: a release ahead (another link's) starts as from Idle.
             _ => step(WalkOff::Idle, input),
         },
-        WalkOff::LetGo { link, since, from, along, step } => {
+        WalkOff::LetGo { link, since, from, along, step, still_on_top } => {
             // A walked-off drop lets go once down already: still is enough; a release lets go on the top and must come down.
             let lower = match link.let_go {
                 LetGo::At(_) => input.feet.y < from.y - ARRIVE_HEIGHT_M,
                 LetGo::Standing => true,
             };
-            let down = input.footing == Footing::Ground && input.speed < STILL_MS && lower;
+            let still_ground = input.footing == Footing::Ground && input.speed < STILL_MS;
+            let down = still_ground && lower;
+            let still_on_top = if matches!(link.let_go, LetGo::At(_)) && still_ground && !lower {
+                still_on_top.saturating_add(1)
+            } else {
+                0
+            };
             let end = if down {
                 let on_landing =
                     input.feet.distance_xz(link.landing) <= ARRIVE_FLAT_M && (input.feet.y - link.landing.y).abs() <= ARRIVE_HEIGHT_M;
                 Some(if on_landing { End::Landed(input.feet) } else { End::Overshot(input.feet) })
-            } else if input.clock.wrapping_sub(since) as f32 * TICK_S > RELEASE_SETTLE_S {
+            } else if still_on_top >= RELEASE_STILL_ON_TOP_TICKS
+                || input.clock.wrapping_sub(since) as f32 * TICK_S > RELEASE_SETTLE_S
+            {
                 Some(End::TimedOut(input.feet))
             } else {
                 None
@@ -162,7 +193,7 @@ pub fn step(state: WalkOff, input: Input) -> (WalkOff, Effect) {
                     let after_ms = (input.clock.wrapping_sub(since) as f32 * TICK_S * 1000.0).round() as u32;
                     (WalkOff::Done { link }, Effect { ended: Some(Ended { link, from, along, step, after_ms, end }), ..Effect::ROUTE })
                 }
-                None => (state, let_go(link)),
+                None => (WalkOff::LetGo { link, since, from, along, step, still_on_top }, let_go(link)),
             }
         }
     }
@@ -213,7 +244,15 @@ mod tests {
     }
 
     fn input(on_leg: Option<f32>, feet: Vec3, footing: Footing, speed: f32, clock: u32) -> Input {
-        Input { on_leg: on_leg.map(|along| (link(), along)), standing: footing == Footing::Ground, feet, footing, speed, clock }
+        Input {
+            on_leg: on_leg.map(|along| (link(), along)),
+            standing: footing == Footing::Ground,
+            feet,
+            footing,
+            speed,
+            velocity: [speed, 0.0],
+            clock,
+        }
     }
 
     /// Crouched on the leg, let go at the release, no move key until down and still on the landing.
@@ -258,6 +297,7 @@ mod tests {
             feet,
             footing,
             speed,
+            velocity: [speed, 0.0],
             clock,
         };
         let (s, e) = step(WalkOff::Idle, at(Vec3::new(0.2, 2.0, 0.0), Footing::Ground, 3.5, 1));
@@ -275,20 +315,132 @@ mod tests {
         assert!(line(e.ended.unwrap()).contains("drop walk-off"));
     }
 
-    /// A body still on the top is not down: the let-go ends after the settle time.
+    /// A body still on the top aborts early (~200 ms) instead of freezing for the full settle time,
+    /// while a body still coasting or airborne waits normally until `RELEASE_SETTLE_S`.
     #[test]
     fn a_body_left_on_the_top_times_out() {
         let top = Vec3::new(0.3, 2.0, 0.0);
-        let (mut s, _) = step(WalkOff::Idle, input(Some(0.35), top, Footing::Ground, 0.0, 0));
-        let ticks = (RELEASE_SETTLE_S / TICK_S).ceil() as u32 + 1;
-        for t in 1..=ticks {
+        // Enters LetGo while moving forward over the release point.
+        let (mut s, e) = step(WalkOff::Idle, input(Some(0.35), top, Footing::Ground, 2.0, 0));
+        assert!(matches!(s, WalkOff::LetGo { .. }) && e.let_go);
+        // Stops still on top: aborts after RELEASE_STILL_ON_TOP_TICKS (4 ticks = 200 ms), well before 2,050 ms.
+        for t in 1..=RELEASE_STILL_ON_TOP_TICKS as u32 {
             let (next, e) = step(s, input(None, top, Footing::Ground, 0.0, t));
+            s = next;
+            if t < RELEASE_STILL_ON_TOP_TICKS as u32 {
+                assert!(e.ended.is_none(), "must not abort before {RELEASE_STILL_ON_TOP_TICKS} still ticks (t={t})");
+            } else {
+                let ended = e.ended.expect("must abort early when still on top");
+                assert!(matches!(ended.end, End::TimedOut(_)));
+                assert_eq!(ended.after_ms, 200);
+            }
+        }
+        // Coasting during stop blend or airborne must NOT abort early.
+        let (mut s, _) = step(WalkOff::Idle, input(Some(0.35), top, Footing::Ground, 2.0, 0));
+        for t in 1..=10 {
+            let (footing, speed) = if t <= 5 { (Footing::Ground, 1.0) } else { (Footing::Air, 0.0) };
+            let (next, e) = step(s, input(None, top, footing, speed, t));
+            s = next;
+            assert!(e.ended.is_none(), "coasting/airborne must not abort early at t={t}");
+        }
+        // Falls back to RELEASE_SETTLE_S if stuck airborne forever.
+        let ticks = (RELEASE_SETTLE_S / TICK_S).ceil() as u32 + 1;
+        let mut timed_out = false;
+        for t in 11..=ticks {
+            let (next, e) = step(s, input(None, top, Footing::Air, 0.0, t));
             s = next;
             if let Some(ended) = e.ended {
                 assert!(matches!(ended.end, End::TimedOut(_)));
-                return;
+                timed_out = true;
+                break;
             }
         }
-        panic!("no end");
+        assert!(timed_out, "airborne body must still time out at RELEASE_SETTLE_S");
+    }
+
+    /// `LetGo::At` uses projected forward speed along the drop line and never triggers while reversing,
+    /// moving sideways, stopped, or clearly behind the take-off (`along < -0.05`).
+    #[test]
+    fn release_requires_forward_velocity_and_not_behind_take_off() {
+        let zero_at = WalkOffRelease {
+            take_off: Vec3::new(0.0, 2.0, 0.0),
+            landing: Vec3::new(0.5, 1.0, 0.0),
+            let_go: LetGo::At(0.0),
+            crouched: true,
+            line: DropLine::ToLanding,
+        };
+        let top = Vec3::new(0.0, 2.0, 0.0);
+        let mk = |along: f32, velocity: [f32; 2]| Input {
+            on_leg: Some((zero_at, along)),
+            standing: true,
+            feet: top,
+            footing: Footing::Ground,
+            speed: velocity[0].hypot(velocity[1]),
+            velocity,
+            clock: 1,
+        };
+        // Reversing (lip-guard BACK swap) must NOT trigger LetGo::At.
+        let (s, e) = step(WalkOff::Idle, mk(0.05, [-2.5, 0.0]));
+        assert!(matches!(s, WalkOff::Approach { .. }) && !e.let_go, "reversing must stay in Approach");
+        // Pure sideways speed must NOT trigger LetGo::At.
+        let (s, e) = step(WalkOff::Idle, mk(0.05, [0.0, 2.5]));
+        assert!(matches!(s, WalkOff::Approach { .. }) && !e.let_go, "sideways motion must stay in Approach");
+        // Stopped on top must NOT trigger LetGo::At.
+        let (s, e) = step(WalkOff::Idle, mk(0.05, [0.0, 0.0]));
+        assert!(matches!(s, WalkOff::Approach { .. }) && !e.let_go, "stopped body must stay in Approach");
+        // Behind take-off (`along < -0.05`) must NOT trigger even with forward velocity.
+        let (s, e) = step(WalkOff::Idle, mk(-0.10, [2.5, 0.0]));
+        assert!(matches!(s, WalkOff::Approach { .. }) && !e.let_go, "behind take-off must stay in Approach");
+        // Forward velocity projected along drop triggers using `v_along * TICK_S`, not scalar speed.
+        // For `link()` (`at = 0.30`), at `along = 0.10`, scalar speed 3.0 m/s with only 1.0 m/s forward:
+        // `0.10 + 2 * (1.0 * 0.05) = 0.20 <= 0.30` -> held (scalar 3.0 would have given 0.40 > 0.30!).
+        let angled = Input {
+            on_leg: Some((link(), 0.10)),
+            standing: true,
+            feet: top,
+            footing: Footing::Ground,
+            speed: 3.0,
+            velocity: [1.0, 2.828],
+            clock: 2,
+        };
+        let (s, e) = step(WalkOff::Idle, angled);
+        assert!(matches!(s, WalkOff::Approach { .. }) && !e.let_go, "projected forward step must govern release");
+        // Once `along = 0.21` with `v_along = 1.0`: `0.21 + 2 * 0.05 = 0.31 > 0.30` -> releases with projected step 0.05.
+        let (s, e) = step(s, Input { on_leg: Some((link(), 0.21)), ..angled });
+        assert!(
+            matches!(s, WalkOff::LetGo { step, .. } if (step - 0.05).abs() < 1e-4) && e.let_go,
+            "expected LetGo with projected step 0.05, got {s:?}"
+        );
+    }
+
+    /// `LetGo::Standing` must not trigger while approaching uphill behind the take-off (`along < 0.0`),
+    /// and must trigger once `along >= 0.0` and under `left_take_off`.
+    #[test]
+    fn standing_walk_off_ignores_uphill_approach_behind_take_off() {
+        let drop = WalkOffRelease {
+            take_off: Vec3::new(0.0, 2.0, 0.0),
+            landing: Vec3::new(1.0, 0.0, 0.0),
+            let_go: LetGo::Standing,
+            crouched: false,
+            line: DropLine::ToLanding,
+        };
+        let mk = |along: f32, y: f32, clock: u32| Input {
+            on_leg: Some((drop, along)),
+            standing: true,
+            feet: Vec3::new(along, y, 0.0),
+            footing: Footing::Ground,
+            speed: 3.0,
+            velocity: [3.0, 0.0],
+            clock,
+        };
+        // Approaching uphill behind take-off (`along = -0.8`, `y = 1.0 <= left_take_off(2.0, 0.0)`): must NOT let go!
+        let (s, e) = step(WalkOff::Idle, mk(-0.8, 1.0, 1));
+        assert!(matches!(s, WalkOff::Approach { .. }) && !e.let_go, "uphill behind take-off must stay in Approach");
+        // Still behind at `along = -0.05`: must NOT let go.
+        let (s, e) = step(s, mk(-0.05, 1.2, 2));
+        assert!(matches!(s, WalkOff::Approach { .. }) && !e.let_go, "slightly behind take-off must stay in Approach");
+        // Past take-off (`along = 0.05 >= 0.0`) and under `left_take_off`: triggers LetGo!
+        let (s, e) = step(s, mk(0.05, 1.0, 3));
+        assert!(matches!(s, WalkOff::LetGo { .. }) && e.let_go, "past take-off below left_take_off must let go");
     }
 }
