@@ -53,3 +53,74 @@ A fifth run used the candidate executable with both updated movies mounted. It p
 4. **GPU post-processing.** Isolate the two `copy_image.ps` draws before replacing either of them. In the 1,720-frame high-settings trace, the two labels had median segment times of 0.138 and 0.048 ms at variable GPU clocks. Trace source, destination, format, gamma and later consumers on the target GPU. A separate check of six archived captures found that all 10,900 bloom-combine draws used the permutation that reads six bloom levels.
 
 Two smaller CPU experiments had low returns. On 571 Rudnya model boxes and 131 camera poses, inheriting a group's frustum planes increased median query time from 3.16 to 3.67 µs. Testing for rejection after each pair of planes saved 0.45 µs per query, about 2.7 µs at six queries per frame. Replacing the screen-factor phase's integer division by five helped a small hot array and slowed the 16,384-model case. The complete serial driver occupied 0.19–0.30% of the main thread's wall samples in three archived runs.
+
+## Revision 78 follow-up, 2026-12-01
+
+Baseline `a7a7ad300`, distributed executable SHA-256 `361d7a920a3dd0b39979e1cf35fddb90eed153ebce9f1cc52d2c26c54c38a82a`, HUD from content patch 77. The candidate changes the HUD and the render thread's pending texture removal loop.
+
+| Work unit | Revision 78 | Candidate |
+| --- | ---: | ---: |
+| 250 visible corner-map updates with 20 players, Tab closed | 44.5 ms | 36 ms |
+| 250 Tab-map updates with 20 players, corner map hidden | 48.5 ms | 34.5 ms |
+| One absent texture owner, scene writes / median TSC ticks | 10,423 / 269,985 | 2 / 224,174 |
+| One present texture owner, scene writes / median TSC ticks | 10,445 / 184,706 | 46 / 126,424 |
+| Eight texture owners, scene writes / median TSC ticks | 82,514 / 572,535 | 1,206 / 465,486 |
+
+The minimap icons retain their carry and reveal marks and look up the frozen glyph only on a state change. Four interleaved Ruffle trials per movie timed local-player and roster updates together. The visible corner saved 0.034 ms per update and the Tab map saved 0.056 ms. Both movies measured 0–1 ms per batch with both maps hidden.
+
+A texture removal now changes only the links needed to unlink matching instances. Unaffected records retain their order, including when there are consecutive matches. The i386 fixture used the linked executable code on the same core, ten alternating trials with 220 timed calls per trial, across 1,000 texture lists. Unicorn compared the full synthetic scene after each workload. The scene bytes matched in all three. Removal requests are event-driven, so the cost per call depends on the scene and the number of pending owners.
+
+The existing `texture-streaming` Unicorn harness now runs through `tools/check`. It matched the stock game's memory in all eight removal scenes and traps any write to the texture lists or records when the queued owner is absent. The `artefact-hunt-hud` and `freeze-names` checks passed. The patch crate passed 700 tests with three ignored. Clippy stopped at the previously recorded `hold_keys.rs:96` warning.
+
+### GPU frame tails
+
+The earlier RTX 3060 Ti captures also show where GPU timestamp intervals expanded during long frames. In two high-settings captures (1,720 and 889 frames), the shadow-mask Hi-Z copy averaged 0.057 and 0.152 ms in the middle fifth of frames ranked by summed intervals. In the slowest 1% it averaged 1.53 and 1.04 ms. The G-buffer pixel-shader intervals rose from 0.75 to 7.03 ms in the first capture and from 0.98 to 1.56 ms in the second. GPU clocks and submission gaps varied. These are candidates for a controlled capture of the depth readback and G-buffer submission.
+
+### CPU samples from revision 78
+
+Three separate captures sampled the released executable during match 4424, from the 34.550 s resync to the 74.550 s resync. The arena symbols were rebuilt from the baseline commit and matched the released arena byte for byte. Of 2,192, 2,056 and 2,127 render-thread wall samples respectively, 20, 16 and 24 landed in the frame-end model-tree moved-flag clearing hook. The pending texture removal hook accounted for 10, 14 and 3. This locates the removal work in an actual match. The model-tree clearing pass was the most frequently sampled arena routine on that thread in all three captures.
+
+### Displayed frame times
+
+Match 4424 ran headless at 1280×720 on a Ryzen 9 5900X restricted to four physical cores, with an RTX 3060 Ti, Wine/DXVK, VSync off and `-dump_hashes` enabled in every run. MangoHud logged each frame. The interval starts at the engine's first hash for match time 35.000 s and ends at 80.000 s, after the map loaded and the match started. The displayed-frame runs used no stack sampling. CPU and GPU load varied between runs. The MangoHud filename gives the start time with one-second precision.
+
+| Run in execution order | Player drawing | Frames | Median | 95th percentile | 99th percentile |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Released A1 | Serial, stock config | 2,007 | 21.920 ms | 26.258 ms | 29.524 ms |
+| Candidate C1 | Serial¹ | 2,003 | 21.858 ms | 26.342 ms | 30.586 ms |
+| Candidate B1 | Serial | 1,730 | 22.112 ms | 36.528 ms | 90.331 ms |
+| Candidate B2 | Serial | 1,662 | 27.775 ms | 32.535 ms | 35.977 ms |
+| Candidate C2 | Parallel | 1,857 | 22.608 ms | 31.556 ms | 35.550 ms |
+| Released A2 | Serial | 1,585 | 28.024 ms | 30.721 ms | 37.440 ms |
+| Candidate C3 | Parallel | 1,492 | 28.541 ms | 31.711 ms | 42.413 ms |
+
+¹ The first attempt to enable parallel drawing through `user.cfg` left the live engine byte at zero. C2 and C3 used a private overlay whose `startup.cfg` differed from the mounted baseline only in the value of `mt_player_draw`. An in-process read confirmed one during both matches and zero in C1, B1, B2 and A2.
+
+All six comparisons against A1 matched on all 895 common 50 ms simulation ticks in the measured window. The released build's own median varied by 6.10 ms. The candidate with serial drawing overlapped that range, with one run reaching 90.331 ms at the 99th percentile. Parallel drawing also produced mixed results. This replay establishes no repeatable reduction in displayed frame time and gives no reason to enable parallel drawing by default. Validation covered replay and automated HUD behavior. Human play and visual validation of parallel drawing were outside this pass.
+
+Private drivers, frame logs and detailed results are under `private/frame-pass-rev78/` in the main checkout (`replay-results.txt`, `summary.py`, `hud-bench.sh`, `stream-bench.py`, `gpu-stages.py`, `hotspots.py`). Candidate executable SHA-256 `f83e7d141614dcf24e21d41bb374d07cd726525a0f20a5da30916ae2d92bfd74`.
+
+## Small engine optimizations, 2026-12-01
+
+Baseline `1538ecd3c` includes the minimap and texture-list changes above. This pass covers visibility queries, footstep playback and shader constants. Both builds used the same HUD and serial player drawing.
+
+| Work unit | Previous pass | This pass |
+| --- | ---: | ---: |
+| Visibility query, 571 Rudnya model boxes and 131 camera poses | 2.358 µs | 2.258 µs |
+| Deepest stack write in a normal visibility query | 133,432 bytes | 1,752 bytes |
+| Played footstep event, sound emission stubbed | 169.8 ns | 106.3 ns |
+| Suppressed duplicate footstep event | 159.4 ns | 90.9 ns |
+| Set an unchanged four-byte shader constant | 17.16 TSC ticks | 7.62 TSC ticks |
+| Set an unchanged 1,024-byte shader constant | 163.41 TSC ticks | 143.34 TSC ticks |
+| Check a 1,024-byte constant buffer, already uploaded and identical | 151.37 TSC ticks | 132.39 TSC ticks |
+| Check and refresh the CPU copy of that buffer, differing at the first byte | 174.47 TSC ticks | 65.04 TSC ticks |
+
+Visibility now tests whole groups and visits only blocks inside accepted groups. A stale group's bounds are rebuilt when the query reaches it. Keeping the optional stock-versus-mirror comparison in a separate function eliminates its stack probes in ordinary queries. All 15,685 model results matched the previous build in the same order. A separate stock-versus-patched case covered 556 visible models delivered through three callback batches.
+
+Footstep processing updates the matching source in place. A new source uses the first empty slot or the same oldest slot when full. On a suppressed duplicate, the linked handler's memory writes including its stack fell from 5,507 to 343 bytes. The shader setter skips stores to equal data and handles short constants without saving the SIMD registers. The uploader finds the first differing chunk or tail byte and copies the remaining bytes once. The existing GPU Map policy is preserved. The 150-draw fixture still made 268 Maps and produced identical GPU contents after each update. Additional cases cover overlapping four-byte inputs, the first upload of an all-zero buffer and a change in the final partial chunk.
+
+The visibility and sound timings are medians of twelve interleaved trials of the linked i386 routines on core 9. The timed loop used the game's model tree with the test engine calls stubbed. Each query trial visited all 131 poses 100 times. Shader timings used the actual assembled routines, 500,000 calls per trial with the D3D upload stubbed. An experimental block-wise loop for clearing model movement flags reduced the number of instructions but measured 0.585 → 0.627 µs on 571 stationary models. The final build retains the previous loop. Its corresponding measurement was 0.615 → 0.648 µs despite identical instruction counts.
+
+The `constant-upload`, `footsteps` and `model-culling` checks passed. The patch crate passed 700 tests with three ignored. Clippy stopped at the pre-existing warning in `hold_keys.rs:96`. The microbenchmarks and per-run results are in `private/frame-pass-rev78/small-bench/` in the main checkout.
+
+The same 35–80 s window of match 4424 ran twice per executable using the headless configuration above. The previous pass measured 21.870 and 23.379 ms median, with 99th percentiles of 32.198 and 36.531 ms. The final candidate measured 23.352 and 22.826 ms median, with 99th percentiles of 35.320 and 35.901 ms. Each comparison against the first control matched on all 895 common simulation hashes. Neither median nor tail frame time improved consistently. These results cover a recorded match on one system. The executable tested was SHA-256 `f320a5d92ab4c68e6d453a6146cf7ea55eef2274440e579634176672fdd53736`.

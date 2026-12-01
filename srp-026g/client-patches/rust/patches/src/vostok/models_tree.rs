@@ -406,17 +406,11 @@ impl Mirror {
         })
     }
 
-    /// Every stale group's box anew from its objects.
-    fn bound_stale(&mut self) {
-        for group in 0..self.len.div_ceil(4 * GROUP) {
-            if let Group::Stale = self.groups.items()[group] {
-                self.bound(group);
-            }
+    /// Rebuild the group's box on its first visit after its contents changed.
+    fn bounds(&mut self, group: usize) -> Bounds {
+        if let Group::Bounded(bounds) = self.groups.items()[group] {
+            return bounds;
         }
-    }
-
-    /// The group's box anew from its objects.
-    fn bound(&mut self, group: usize) {
         let mut bounds = Bounds::default();
         let end = ((group + 1) * GROUP).min(self.len.div_ceil(4));
         let blocks = &self.blocks.items()[(group * GROUP).min(end)..end];
@@ -434,6 +428,7 @@ impl Mirror {
             }
         }
         self.groups.items()[group] = Group::Bounded(bounds);
+        bounds
     }
 
     /// The same objects in space order (by their boxes' centres on a 2^30
@@ -596,30 +591,30 @@ impl Mirror {
     /// whose box is outside is passed over: every box in it is.
     fn visit(&mut self, mask: u32, planes: &[Plane; 6], first: usize, mut found: impl FnMut(raw::TreeObject) -> bool) -> Option<usize> {
         let blocks = self.len.div_ceil(4);
-        let groups = self.groups.items();
-        let mut skipping = false;
-        for (index, block) in self.blocks.items()[..blocks].iter().enumerate().skip(first) {
-            if index % GROUP == 0 || index == first {
-                skipping = match groups[index / GROUP] {
-                    Group::Bounded(bounds) => bounds.outside(planes),
-                    Group::Stale => false,
-                };
-            }
-            if skipping {
+        // A callback can erase objects between batches and shrink the remaining range.
+        if first >= blocks {
+            return None;
+        }
+        for group in first / GROUP..blocks.div_ceil(GROUP) {
+            if self.bounds(group).outside(planes) {
                 continue;
             }
-            // SAFETY: SSE, which the game's own code uses everywhere (the
-            // arena is built for pentium4).
-            let inside = unsafe { block.inside(planes) };
-            let taken = inside & (0..4).filter(|&lane| block.kinds[lane] & mask != 0).fold(0, |bits, lane| bits | 1 << lane);
-            let mut more = true;
-            for lane in (0..4).filter(|lane| taken & 1 << lane != 0) {
-                if let Some(object) = block.objects[lane] {
-                    more &= found(object);
+            let start = first.max(group * GROUP);
+            let end = blocks.min((group + 1) * GROUP);
+            for (offset, block) in self.blocks.items()[start..end].iter().enumerate() {
+                // SAFETY: SSE, which the game's own code uses everywhere (the
+                // arena is built for pentium4).
+                let inside = unsafe { block.inside(planes) };
+                let taken = inside & (0..4).filter(|&lane| block.kinds[lane] & mask != 0).fold(0, |bits, lane| bits | 1 << lane);
+                let mut more = true;
+                for lane in (0..4).filter(|lane| taken & 1 << lane != 0) {
+                    if let Some(object) = block.objects[lane] {
+                        more &= found(object);
+                    }
                 }
-            }
-            if !more {
-                return Some(index + 1).filter(|&next| next < blocks);
+                if !more {
+                    return Some(start + offset + 1).filter(|&next| next < blocks);
+                }
             }
         }
         None
@@ -690,7 +685,6 @@ impl Mirrors {
             && let Some(sorted) = mirror.sorted(tree.thread) {
             *mirror = sorted;
         }
-        mirror.bound_stale();
         Some(mirror)
     }
 
@@ -801,6 +795,9 @@ impl Mirrors {
     /// The check (SKHID_CULLING_CHECK): `game`, the game's own query, fills
     /// `results`; the mirror's answer, gathered in a list of ours, is
     /// compared with what it added.
+    // Keep the diagnostic's large object lists out of the ordinary query's stack frame.
+    #[cold]
+    #[inline(never)]
     pub fn compare<'t>(&mut self, tree: &mut OctTree<'t>, mask: u32, cuboid: &TreeCuboid<'_>, results: &mut TreeResults<'_>,
                        game: impl FnOnce(&mut OctTree<'t>, &mut TreeResults<'_>) -> bool) -> (bool, Option<Compared>) {
         let before = results.end();
