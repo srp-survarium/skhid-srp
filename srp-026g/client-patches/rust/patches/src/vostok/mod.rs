@@ -40,6 +40,7 @@ pub mod freeze;
 pub mod desync;
 pub mod camera;
 pub mod carry_runtime;
+pub mod observer_turn;
 pub mod carry_ground;
 pub mod carry_flower;
 mod cell;

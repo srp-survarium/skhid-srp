@@ -2596,3 +2596,4 @@ va	status	ref_021d	name
 0x002aefc0	reviewed		survarium::scaleform_render_command_queue_impl::PushThreadCommand
 0x00020da0	observed		boost::function::manage_scaleform_command_binding [descriptive]
 0x00020dd0	observed		boost::function::invoke_scaleform_command_binding [descriptive]
+0x00072e90	verified		btCollisionObject::setCollisionShape

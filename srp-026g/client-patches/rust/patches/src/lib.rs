@@ -132,6 +132,7 @@ pub mod forest_glow;
 pub mod animation_id_log;
 pub mod input_check;
 pub mod subtick_hits;
+pub mod observer_turn;
 pub mod keyboard_layout;
 pub mod mouse_pitch;
 // patch 202: a line in the patches' log when the game cannot take the mouse
