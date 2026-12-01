@@ -30,7 +30,7 @@
 use srp_validate::world::freeze::FreezeTag;
 use std::collections::HashMap;
 
-use super::super::catch_battery::Holding;
+use super::super::catch_battery;
 use super::super::maps::{RuleMode, Sides};
 use srp_validate::world::SpawnHistory;
 use super::{MAX_PLAYERS, players, rules};
@@ -1440,14 +1440,15 @@ pub struct Rules {
     /// Mode 5: the bytes before the kd stats, as many as its units make.
     pub research: Option<Research>,
     /// Mode 8: the 40 bytes before the kd stats, exe patch 142's spawn
-    /// history.
+    /// history; mode 19: the 40 before its rule.
     pub free_for_all: Option<SpawnHistory>,
     pub freeze_tag: Option<FreezeTag>,
     /// Mode 13: the bytes before the kd stats that the rule's last byte
     /// counts.
     pub artefact_hunt: Option<ArtefactHunt>,
-    /// Mode 19: Catch the Battery's rule, as [`Holding::read_back`] reads it.
-    pub catch_the_battery: Option<Holding>,
+    /// Mode 19: Catch the Battery's rule, as [`catch_battery::read_back`] reads it (its lying
+    /// batteries' records are the world check's).
+    pub catch_the_battery: Option<catch_battery::Rule>,
     /// One for each roster place.
     pub kills_deaths: Vec<KillsDeaths>,
     /// The blackboard's `team_1_respawn`, `team_2_respawn`: whether each
@@ -1538,20 +1539,19 @@ impl Rules {
             Some((at, rule)) => (Some(at), Some(rule)),
             None => (None, None),
         };
-        let free_for_all = (game_mode == RuleMode::FreeForAll)
-            .then(|| middle.len().checked_sub(SpawnHistory::LEN))
-            .flatten()
-            .and_then(|at| SpawnHistory::read(&middle[at..]));
+        // Catch the Battery's rule, read from its end, and Free for all's spawn history before it.
+        let (catch_the_battery_at, catch_battery_spawns, catch_the_battery) =
+            match (game_mode == RuleMode::CatchTheBattery).then(|| catch_battery::read_back(middle)).flatten() {
+                Some((at, spawns, rule)) => (Some(at), Some(spawns), Some(rule)),
+                None => (None, None, None),
+            };
+        let free_for_all = match game_mode {
+            RuleMode::FreeForAll => middle.len().checked_sub(SpawnHistory::LEN).map(|at| &middle[at..]),
+            _ => catch_battery_spawns,
+        }
+        .and_then(SpawnHistory::read);
         let (artefact_hunt_at, artefact_hunt) = match (game_mode == RuleMode::ArtefactHunt)
             .then(|| ArtefactHunt::read_back(middle))
-            .flatten()
-        {
-            Some((at, rule)) => (Some(at), Some(rule)),
-            None => (None, None),
-        };
-        let (catch_the_battery_at, catch_the_battery) = match (game_mode
-            == RuleMode::CatchTheBattery)
-            .then(|| Holding::read_back(middle, players))
             .flatten()
         {
             Some((at, rule)) => (Some(at), Some(rule)),
@@ -1630,7 +1630,8 @@ impl Rules {
         if let Some(hunt) = &self.artefact_hunt {
             mode_rule.extend(hunt.bytes());
         }
-        // Catch the Battery's rule has no bytes yet ([`Holding::read_back`]).
+        // Catch the Battery's rule is not written: its lying batteries' records are the game's, which
+        // a read keeps none of ([`catch_battery::read_back`]).
         self.encode(&respawn, &mode_rule)
     }
 

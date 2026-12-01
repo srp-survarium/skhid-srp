@@ -178,7 +178,7 @@ pub const ARTEFACT_HUNT_WEIGHTS: [(usize, f32); 2] = [
 
 /// What Catch the Battery (mode 19) weighs otherwise: its rule counts event 20 (by ones) each
 /// time a place's held time crosses a mark of
-/// [`super::super::catch_battery::MARK_SECONDS`]; 5 each, 60 for a
+/// 10 s (`catch_battery_rule::MARK_MS`); 5 each, 60 for a
 /// whole win's 12 (`catch-the-battery.md`, "Score").
 pub const CATCH_BATTERY_WEIGHTS: [(usize, f32); 1] = [(event::PUT_VICTORY_ITEM_IN_CONTAINER, 5.0)];
 

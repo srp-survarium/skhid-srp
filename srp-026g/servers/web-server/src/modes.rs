@@ -311,7 +311,7 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
                 &[(
                     "0",
                     &span(
-                        maps.iter().filter_map(|map| map.catch_battery).map(|params| params.seconds_to_win.get()),
+                        maps.iter().filter_map(|map| map.catch_battery).map(|params| params.limits().target().seconds()),
                         clock,
                     ),
                 )],

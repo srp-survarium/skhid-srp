@@ -71,7 +71,7 @@ pub enum RuleMode {
     ArtefactHunt = 13,
     /// Catch the Battery: a free-for-all around the battery modes' battery, the first to hold
     /// one for `seconds_to_win` in all wins (`docs/notes/catch-the-battery.md`). Free for all's
-    /// sides, spawns and projects; its rule's state is [`super::catch_battery::Holding`].
+    /// sides, spawns and projects; its rule is the crate `catch_battery_rule`'s ([`super::catch_battery`]).
     CatchTheBattery = 19,
 }
 
@@ -430,7 +430,7 @@ pub struct MapMode {
     /// `mode` is [`GameMode::ArtefactHunt`].
     pub artefact_hunt: Option<&'static artefact_hunt_rule::Params>,
     /// Catch the Battery: its rule's parameters, as its cook reads them from the same config
-    /// ([`super::catch_battery::Params`]). Some exactly when `mode` is
+    /// ([`super::catch_battery::params_of_mode`]). Some exactly when `mode` is
     /// [`GameMode::CatchTheBattery`].
     pub catch_battery: Option<super::catch_battery::Params>,
     /// How many respawn points the project has: every entry of its
@@ -1078,7 +1078,7 @@ impl MapMode {
             _ => None,
         };
         let catch_battery = match rule_mode {
-            RuleMode::CatchTheBattery => Some(super::catch_battery::Params::of_mode(mode)?),
+            RuleMode::CatchTheBattery => Some(super::catch_battery::params_of_mode(mode)?),
             _ => None,
         };
         let objects = project

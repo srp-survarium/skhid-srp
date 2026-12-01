@@ -858,6 +858,7 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "binary-config-parser",
+ "catch-battery-rule",
  "encoding_rs",
  "log",
  "lzma-rust2",

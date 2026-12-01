@@ -1,5 +1,5 @@
 //! Catch the Battery's holding score pays within what one match can give: a place counts event 20
-//! once a mark of held time (`catch_battery::MARK_SECONDS`), and its rule counts no held time past
+//! once a mark of held time (`catch_battery_rule::MARK_MS`), and its rule counts no held time past
 //! the target, so no place counts more than a whole win's marks (12). Only the payment copy is cut:
 //! score, quests and rating keep the counters as played.
 

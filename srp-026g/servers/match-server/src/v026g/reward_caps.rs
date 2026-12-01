@@ -25,7 +25,7 @@ impl Objectives {
         match (map.mode.rules(), map.artefact_hunt, map.catch_battery) {
             (RuleMode::Research, _, _) => Self::Research,
             (RuleMode::ArtefactHunt, Some(params), _) => Self::ArtefactHunt { goal: params.goal() },
-            (RuleMode::CatchTheBattery, _, Some(params)) => Self::CatchBattery { marks: params.marks() },
+            (RuleMode::CatchTheBattery, _, Some(params)) => Self::CatchBattery { marks: survarium::v026g::catch_battery::marks(params.limits()) },
             _ => Self::None,
         }
     }

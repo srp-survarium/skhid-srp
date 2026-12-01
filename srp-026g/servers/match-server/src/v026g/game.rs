@@ -4373,13 +4373,13 @@ impl Game {
                     )
                 }),
                 // Catch the Battery's end is its rule's, derived: a place held a battery for
-                // the target (`catch_battery::Holding::reached`), the end delay after it.
+                // the goal (`catch_battery_rule::Rule::reached`), the end delay after it.
                 RuleMode::CatchTheBattery => decoded
                     .rules
                     .as_ref()
                     .and_then(|read| read.catch_the_battery.as_ref())
                     .zip(self.formed.played.map().catch_battery)
-                    .is_some_and(|(holding, params)| holding.reached(params)),
+                    .is_some_and(|(rule, params)| rule.reached(params.limits())),
                 RuleMode::Batteries | RuleMode::TimedBatteries => standing.is_some_and(|standing| {
                     rules::gather_finished(standing.points, self.batteries() as u32)
                 }),
@@ -4488,11 +4488,11 @@ impl Game {
         }
         // Catch the Battery's held times: none longer than the match was played, nor than the
         // target (its rule counts no further).
-        if let (Some(holding), Some(params)) = (
+        if let (Some(rule), Some(params)) = (
             decoded.rules.as_ref().and_then(|read| read.catch_the_battery.as_ref()),
             self.formed.played.map().catch_battery,
         ) {
-            holding.plausible(played, params)?;
+            survarium::v026g::catch_battery::plausible(rule, played, params)?;
         }
         if let Some(statistics) = &decoded.statistics {
             let total = |event: usize| -> u32 {
@@ -5409,7 +5409,8 @@ impl Game {
                         .cloned()
                         .unwrap_or_default(),
                     held: state
-                        .and_then(|state| state.rules.as_ref()?.catch_the_battery.as_ref()?.of(index)),
+                        .and_then(|state| state.rules.as_ref()?.catch_the_battery.as_ref())
+                        .map(|rule| rule.held(index)),
                 }
             })
             .collect();

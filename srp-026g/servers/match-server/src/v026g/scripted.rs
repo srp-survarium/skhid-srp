@@ -361,7 +361,7 @@ impl Sim {
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
                 .then_some(srp_validate::world::SpawnHistory::EMPTY),
             artefact_hunt: hunt.as_ref().map(snapshot::ArtefactHunt::of),
-            // Catch the Battery's rule has no bytes yet (`catch_battery::Holding::read_back`).
+            // Catch the Battery's rule is not written by the scripted clients.
             catch_the_battery: None,
             kills_deaths,
             team_respawn: self
