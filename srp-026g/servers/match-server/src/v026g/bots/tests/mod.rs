@@ -73,7 +73,6 @@ mod eye;
 mod false_walls;
 mod fights;
 mod fix_gap;
-mod flank_build;
 mod flight_look;
 pub(crate) mod grid_cache;
 mod grid_digests;

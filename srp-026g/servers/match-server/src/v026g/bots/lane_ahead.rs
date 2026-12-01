@@ -155,7 +155,7 @@ mod tests {
     /// within 15 s instead, a stale sense does not count.
     #[test]
     fn a_known_camper_is_two_deaths_at_a_remembered_spot() {
-        let k = crate::v026g::bots::tuning::ThreatLane::default().known();
+        let k = Known { kills: 2, within_ms: 300_000, presence: Presence::Remembered, one_place_m: Some(3.0) };
         let now = 400_000;
         assert!(k.holds(&lane(&[390_000, 150_000], Some(300_000)), now), "two deaths in 5 min, sensed 100 s ago");
         assert!(!k.holds(&lane(&[390_000], Some(399_000)), now), "one death");

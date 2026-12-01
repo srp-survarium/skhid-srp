@@ -46,7 +46,7 @@ use super::route_end::RouteEnd;
 use super::route_filter::RouteFilter;
 use super::think::Due;
 use super::trap_know::TrapField;
-use super::tuning::{LaneSource, PressClear, Stayer, TrapRelease, TrapTuning};
+use super::tuning::{LaneSource, PressClear, TrapRelease, TrapTuning};
 use super::view::PlaceView;
 use super::{Bot, TeamState};
 
@@ -1406,7 +1406,7 @@ pub mod probe {
         assert!(!halts_for_look(&on, looking, true, false, true), "an enemy within 15 m");
         let off = TrapTuning { halt_look: false, ..TrapTuning::default() };
         assert!(!halts_for_look(&off, looking, true, false, false));
-        assert!(TrapLegs::Halt.stay() && TrapLegs::AfterPress.stay() && !TrapLegs::Walk.stay());
+        assert!(TrapLegs::Halt.stay() && !TrapLegs::Walk.stay());
     }
 
     #[test]
@@ -3498,11 +3498,6 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .map(|p| (p.feet, p.velocity))
         .collect();
     let staying = is_staying(bot, me);
-    // [A292 S4c] A bot that stays puts none down with `stayer: never`.
-    if staying && t.stayer == Stayer::Never {
-        bot.features.traps.tally.stayer();
-        return;
-    }
     let in_spawn = |at: Vec3| due.tactics.in_spawn_area(at, None);
     // Where the head ray will meet the floor at the look it presses with, from the eye of the pose it has now
     // (a crouched holder lands 0.3 m nearer than a walker): none, and no trap, where no look reaches that far.
@@ -3553,17 +3548,10 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         own: &own,
         in_spawn: &in_spawn,
         wish,
-        homes: t.forward.zip(homes_of(&due.tactics.world.map, bot.side)).map(|(f, (own, enemy))| (own, enemy, f.min_share)),
+        homes: None,
     };
     let mut refused = [0; 9];
-    let mut chosen = choose_counted(&search, &mut refused);
-    // [A309] No spot far enough forward: the next best past the lower share, rather than none.
-    if chosen.is_none()
-        && let (Some(f), Some((own, enemy, _))) = (t.forward, search.homes)
-        && f.fallback_share < f.min_share
-    {
-        chosen = choose_counted(&Search { homes: Some((own, enemy, f.fallback_share)), ..search }, &mut [0; 9]);
-    }
+    let chosen = choose_counted(&search, &mut refused);
     bot.features.traps.tally.searched(&refused, chosen.is_some());
     // [A145] A spot of a killed holder ahead on the route that no candidate here is on yet: wait for the body to reach it.
     if let Some(wish) = wish {
@@ -4304,15 +4292,8 @@ pub(super) fn drive(
     over_heard: Option<OverHeard>,
 ) -> Option<TrapDrive> {
     let state = bot.features.traps.habit.state();
-    // [A292 S4a] From its press to the think that puts the trap in its field (and re-plans round it), the legs stay.
-    let hold = held_after_press(bot, now, t);
     if state == State::Idle {
-        return hold.then_some(TrapDrive {
-            look: None,
-            key: 0,
-            crouch: None,
-            legs: TrapLegs::AfterPress,
-        });
+        return None;
     }
     // [halt look] A walking placer halts for its look and its press, where the trap in passing is allowed: calm, no enemy known
     // within PASS_ENEMY_M (one seen is not calm), and not a bot that stays (its legs are its play's).
@@ -4511,9 +4492,7 @@ pub(super) fn drive(
         },
         Aim::Steepest | Aim::NoLook => LookAt::Point(look_point(me.eye(), yaw, STEEPEST.0)),
     });
-    let legs = if hold || (t.after_press.is_some() && out.placed.is_some()) {
-        TrapLegs::AfterPress
-    } else if halt && out.ended.is_none() {
+    let legs = if halt && out.ended.is_none() {
         TrapLegs::Halt
     } else {
         TrapLegs::Walk
@@ -4524,14 +4503,6 @@ pub(super) fn drive(
         crouch: out.hold_crouch,
         legs,
     })
-}
-
-/// [A292 S4a] Whether the legs stay this tick: within `AfterPress::hold_ms` of its last press (`BotState::pressed_at`). The
-/// think in between promises the trap to the team and re-plans the route round it; the reflex's own legs wait too.
-fn held_after_press(bot: &Bot, now: u32, t: &TrapTuning) -> bool {
-    t.after_press
-        .zip(bot.features.traps.pressed_at)
-        .is_some_and(|(a, at)| now.saturating_sub(at) <= a.hold_ms)
 }
 
 /// What the habit waits for this tick: the steepness of the look and whether a press would land right, from the
@@ -4575,16 +4546,6 @@ fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Optio
                 Err(why) => Press::Wait(why),
             };
             let landed = landed.ok();
-            // [A292 S4a] Not where the body itself runs on to over the next moment.
-            let press = match (press, t.after_press, landed) {
-                (Press::Ready, Some(a), Some(at)) if swept_m(me.feet, me.velocity, a.sweep_s, at) < a.clear_m => Press::Wait(Why::OnRoute),
-                (press, ..) => press,
-            };
-            // [A309] Nor while the body is slow: a slow placer stays by its trap (`traps.press_moving`).
-            let press = match (press, t.press_moving) {
-                (Press::Ready, Some(p)) if me.speed() < p.min_speed_ms => Press::Wait(Why::OnRoute),
-                (press, _) => press,
-            };
             // [A324] Nor on its own way: the client's trap is armed at once and takes its placer's foot (`traps.press_clear`).
             let press = match (press, landed) {
                 (Press::Ready, Some(at))
@@ -4661,8 +4622,6 @@ pub(super) struct TrapDrive {
 pub(super) enum TrapLegs {
     /// The play's walk.
     Walk,
-    /// [A292 S4a] They stay from the press until the next think re-plans the route round the trap (`TrapTuning::after_press`).
-    AfterPress,
     /// [halt look] They stay for the look and its press, the route kept (`TrapTuning::halt_look`).
     Halt,
 }
@@ -6405,13 +6364,12 @@ mod tests {
         assert!((forward_share(own, enemy, Vec3::new(25.0, 0.0, 10.0)) - 0.25).abs() < 1e-4);
         assert!((forward_share(own, enemy, Vec3::new(50.0, 0.0, 10.0)) - 0.5).abs() < 1e-4);
         let s = Scenario::field(Mode::TeamDeathmatch);
-        let mut tuning = t();
+        let tuning = t();
         let not_spawn = |_: Vec3| false;
         // The enemy's lane by the bot; the bot at a third of the way: no spot with the rule, the same spot without it.
         let feet = Vec3::new(30.0, 0.0, 10.0);
         let lanes = lanes_at(Vec3::new(33.0, 0.0, 10.0), 6, 100_000);
         let free = choose(&search(&s, &tuning, feet, &lanes, &not_spawn)).expect("a spot");
-        tuning.forward = Some(crate::v026g::bots::tuning::Forward { min_share: 0.5, fallback_share: 0.5 });
         assert_eq!(choose(&search(&s, &tuning, feet, &lanes, &not_spawn)), Some(free), "no homes: as before");
         let short = choose(&Search {
             homes: Some((Vec3::new(0.0, 0.0, 10.0), Vec3::new(100.0, 0.0, 10.0), 0.5)),
@@ -6507,25 +6465,6 @@ mod tests {
         assert!(tuning.check().is_ok());
         tuning.sensed_near = Some(SensedNear { within_m: 0.0 });
         assert!(tuning.check().is_err(), "no range");
-    }
-
-    /// A292 S4a: with `after_press` the legs stay from the press until the next think takes the trap (`placed`), at most
-    /// `hold_ms`; without it they never do.
-    #[test]
-    fn the_placer_stands_after_its_press_until_its_next_think() {
-        use crate::v026g::bots::tuning::AfterPress;
-        let full = crate::v026g::bots::tuning::Tuning::default();
-        let mut bot = Bot::new(1, 0, 0, None, &full);
-        let mut tuning = t();
-        bot.features.traps.pressed_at = Some(10_000);
-        assert!(!held_after_press(&bot, 10_100, &tuning), "off: no hold");
-        tuning.after_press = Some(AfterPress::default());
-        assert!(held_after_press(&bot, 10_100, &tuning));
-        assert!(held_after_press(&bot, 11_400, &tuning), "past the next think: the reflex's legs wait too");
-        assert!(!held_after_press(&bot, 10_000 + 1_501, &tuning), "the cap");
-        bot.features.traps.pressed_at = None;
-        assert!(!held_after_press(&bot, 10_100, &tuning), "never pressed");
-        assert!(tuning.check().is_ok());
     }
 
     /// A324: the client's trap is armed at once and takes its placer's foot within 0.6 m, so the press waits while the landing

@@ -135,13 +135,6 @@ pub(super) struct LookCounts {
     hits_seen: usize,
     kills_seen: usize,
     by_play: BTreeMap<u16, ByPlay>,
-    /// [threat.walk_watch] The walk steps by what they watched (`plays::watch::tally`): the thread's counts when this match
-    /// began, and the match's since, by team.
-    watch_from: Option<[[u64; 5]; 2]>,
-    watch: [[u64; 5]; 2],
-    /// [A290] The watched walk steps by `plays::watch::Near` (far: the route kept; watched; sights up), the same way.
-    near_from: Option<[[u64; 3]; 2]>,
-    near: [[u64; 3]; 2],
 }
 
 impl LookCounts {
@@ -271,20 +264,6 @@ impl Topic for LookCounts {
         for (t, victim) in deaths {
             self.close(victim, Some(t));
         }
-        let counted = crate::v026g::bots::plays::watch::tally::counted();
-        let from = *self.watch_from.get_or_insert(counted);
-        for (t, team) in self.watch.iter_mut().enumerate() {
-            for (k, n) in team.iter_mut().enumerate() {
-                *n = counted[t][k] - from[t][k];
-            }
-        }
-        let near = crate::v026g::bots::plays::watch::tally::near_counted();
-        let near_from = *self.near_from.get_or_insert(near);
-        for (t, team) in self.near.iter_mut().enumerate() {
-            for (k, n) in team.iter_mut().enumerate() {
-                *n = near[t][k] - near_from[t][k];
-            }
-        }
         let now = game.tick;
         let stale: Vec<Place> =
             (0..self.open.len()).filter(|&p| self.open[p].is_some_and(|h| now.saturating_sub(h.at) > FOLLOW_MS)).collect();
@@ -352,9 +331,10 @@ impl Topic for LookCounts {
                 c.lane_quick_deaths
             ));
         }
-        let kinds = crate::v026g::bots::plays::watch::tally::KINDS;
-        let by_team: serde_json::Map<String, serde_json::Value> = self
-            .watch
+        let kinds = ["lane", "known", "crossing", "carrying", "nothing"];
+        let watch = [[0_u64; 5]; 2];
+        let near = [[0_u64; 3]; 2];
+        let by_team: serde_json::Map<String, serde_json::Value> = watch
             .iter()
             .enumerate()
             .map(|(t, n)| {
@@ -363,8 +343,8 @@ impl Topic for LookCounts {
                 (format!("team{t}"), serde_json::Value::Object(counts))
             })
             .collect();
-        lines.push(format!("  walk watch (threat.walk_watch) steps by team {kinds:?}: {:?}", self.watch));
-        lines.push(format!("  walk watch near band (A290) watched steps by team [far, watch, sights_up]: {:?}", self.near));
+        lines.push(format!("  walk watch (threat.walk_watch) steps by team {kinds:?}: {watch:?}"));
+        lines.push(format!("  walk watch near band (A290) watched steps by team [far, watch, sights_up]: {near:?}"));
         vec![("look", Part::new(serde_json::json!({ "look": json, "walk_watch": by_team }), lines.join("\n")))]
     }
 }

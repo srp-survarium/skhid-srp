@@ -60,7 +60,7 @@ use mapdata::Vec3;
 use super::dead_links::FailedKind;
 use super::hazards::ZoneSet;
 use super::path::Route;
-use super::tuning::{StuckWindow, UnstickTuning};
+use super::tuning::UnstickTuning;
 use crate::v026g::drive::key;
 
 /// Worlds this far apart in time…
@@ -650,12 +650,8 @@ impl Stuck {
             return false;
         }
         self.walked_from = Some(fresh);
-        let meant_since = match rule.window {
-            StuckWindow::SinceAsked => way,
-            // A body every world between showed as still did not walk the way out and back: its keys turned on the spot.
-            StuckWindow::Walked if window.strayed.is_some_and(|m| m < STUCK_MOVED_M) => way,
-            StuckWindow::Walked => net.map(|net| net.x.hypot(net.z)).or(way),
-        };
+        let _ = net;
+        let meant_since = way;
         self.meant_checked = meant_since;
         #[cfg(test)]
         {
@@ -2572,58 +2568,6 @@ mod tests {
             Some(Recovery::BackOff),
             "meant 3 m"
         );
-    }
-
-    fn rule_walked() -> UnstickTuning {
-        let mut rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
-        rule.window = StuckWindow::Walked;
-        rule
-    }
-
-    /// A body that went 1.6 m out and came back on a new route, its keys meaning that way: as it was, stuck (a walk's length meant,
-    /// the body no further than it was); with the walked window, not (the keys meant to end where it is). A body whose keys meant
-    /// 1.6 m on, twice, is stuck either way, and so is one the world between showed still while its keys turned on the spot.
-    #[test]
-    fn a_way_out_and_back_is_no_stuck_with_the_walked_window() {
-        let spot = Vec3::new(10.0, 0.0, 10.0);
-        let out = Vec3::new(1.6, 0.0, 0.0);
-        let run = |window: StuckWindow, back: Vec3| {
-            let mut rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
-            rule.window = window;
-            let mut stuck = Stuck::default();
-            assert_eq!(stuck.walking_in(0, spot, Some(0.0), Some(Vec3::ZERO), 0, &rule), None);
-            assert_eq!(stuck.walking_in(1_000, spot + out, Some(1.6), Some(out), 0, &rule), None);
-            stuck.walking_in(2_000, spot + out + back, Some(1.6), Some(back), 0, &rule).map(|(recovery, _)| recovery)
-        };
-        let back = Vec3::new(-1.6, 0.0, 0.0);
-        assert_eq!(run(StuckWindow::SinceAsked, back), Some(Recovery::BackOff), "as it was");
-        assert_eq!(run(StuckWindow::Walked, back), None, "out and back");
-        let pinned = |window: StuckWindow| {
-            let mut rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
-            rule.window = window;
-            let mut stuck = Stuck::default();
-            stuck.walking_in(0, spot, Some(0.0), Some(Vec3::ZERO), 0, &rule);
-            stuck.walking_in(1_000, spot, Some(1.6), Some(out), 0, &rule);
-            stuck.walking_in(2_000, spot, Some(1.6), Some(out), 0, &rule).map(|(recovery, _)| recovery)
-        };
-        assert_eq!(pinned(StuckWindow::SinceAsked), Some(Recovery::BackOff));
-        assert_eq!(pinned(StuckWindow::Walked), Some(Recovery::BackOff), "pinned");
-        // Pinned while the keys turned on the spot (a net of none), the world between showing it still: stuck by the way.
-        let mut stuck = Stuck::default();
-        stuck.walking_in(0, spot, Some(0.0), Some(Vec3::ZERO), 0, &rule_walked());
-        stuck.walking_in(1_000, spot, Some(1.6), Some(out), 0, &rule_walked());
-        assert!(stuck.walking_in(2_000, spot, Some(1.6), Some(back), 0, &rule_walked()).is_some(), "turned on the spot");
-        // Out and back with no world between (the live worlds, 2 s apart): the net decides.
-        let mut stuck = Stuck::default();
-        stuck.walking_in(0, spot, Some(0.0), Some(Vec3::ZERO), 0, &rule_walked());
-        assert_eq!(stuck.walking_in(2_000, spot, Some(3.2), Some(Vec3::ZERO), 0, &rule_walked()), None, "no world between");
-        // A world with no reckoning: the way's length decides, as it was.
-        let mut rule = crate::v026g::bots::tuning::Tuning::all_off().unstick;
-        rule.window = StuckWindow::Walked;
-        let mut stuck = Stuck::default();
-        stuck.walking_in(0, spot, Some(0.0), Some(Vec3::ZERO), 0, &rule);
-        stuck.walking_in(1_000, spot + out, Some(1.6), None, 0, &rule);
-        assert!(stuck.walking_in(2_000, spot, Some(1.6), Some(back), 0, &rule).is_some(), "net not known");
     }
 
     /// Each time again at the spot it backs off another way.

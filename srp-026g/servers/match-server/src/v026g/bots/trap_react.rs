@@ -1427,7 +1427,6 @@ mod tests {
             last_commander: None,
             commander_deferred: 0,
             features: TeamFeatures::default(),
-            squads: None,
             suspended: Vec::new(),
         }
     }

@@ -13,7 +13,7 @@
 
 use mapdata::Vec3;
 
-use super::tuning::{Callouts, CheatTuning, SenseTuning};
+use super::tuning::{CheatTuning, SenseTuning};
 use super::view::{BatteryState, MatchView, Place};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -519,21 +519,6 @@ impl Memory {
     /// The clock a sight is read on: the information clock with the refresh, the tick's without.
     fn read_clock(&self, now: u32, sight_now: u32) -> u32 {
         if self.window.refresh { sight_now } else { now }
-    }
-
-    /// The enemy at `who` in sight now, noticed or not: [`Self::seen`]
-    /// without the noticing delay only, so still a live sight (seen,
-    /// `sight_since` set, tested within [`SIGHT_UNTESTED_MS`], not failed
-    /// longer ago than [`SIGHT_GRACE_MS`] at `sight_now`). Its one allowed
-    /// use: the reflex taking back its own last target, lost under
-    /// `CombatTuning::aim_carry_ms` ago (`CombatTuning::reacquire_keep`),
-    /// which noticed him already.
-    pub(super) fn in_sight(&self, who: Place, now: u32, sight_now: u32) -> Option<SeenTrack> {
-        let track = self.tracks.iter().find(|t| t.who == who)?;
-        track.sight_since?;
-        (track.source == Source::Seen
-            && track.sighted(self.read_clock(now, sight_now), self.window, self.target))
-        .then_some(SeenTrack(*track))
     }
 
     /// Every enemy seen now and noticed.
@@ -1217,18 +1202,12 @@ pub struct TeamKnowledge {
     /// point; the commander's, from the plays it handed out): their claimed spots are the bearings a new spot keeps apart from
     /// (`plays::goals::apart_from_posts`).
     pub posts: Vec<(Place, super::plays::PlayKind)>,
-    /// [A297 `tdm.group`] The team's bots in a fight now (the commander's, from each one's reflex target): the team hears
-    /// their shots and their callouts. Empty with the switch off or outside Team Deathmatch.
+    /// [fix-team 3 `threat.support`] The team's bots in a fight now (the commander's, from each one's reflex target): the team hears
+    /// their shots and their callouts.
     pub fighting: Vec<Fighting>,
-    /// [A297 `tdm.group`] Who answers which fight now: the commander's (`group::answerers`, [fix-team `threat.support_attackers`]
+    /// [fix-team 3 `threat.support`] Who answers which fight now: the commander's (`group::answerers`, [fix-team `threat.support_attackers`]
     /// `group::answer_each`).
     pub answers: Vec<Answer>,
-    /// [A297 v4] The team's movers approaching an enemy they know (as fights: (mover, enemy, since)), kept for `since`.
-    pub approaching: Vec<Fighting>,
-    /// [A297 v4] The movers holding short now, and the enemy's place each knows (it looks there).
-    pub holding: Vec<(Place, mapdata::Vec3)>,
-    /// [A310 `tdm.squad`] Each living squad member's leader now, (member, leader); empty with the switch off.
-    pub squad_leaders: Vec<(Place, Place)>,
     /// The team's deaths of the last [`LOSS_KEEP_MS`].
     pub losses: Vec<Loss>,
     /// [A324] The camper trap points the team wants a trap on, and their jobs (`traps::camper_tick`).
@@ -1280,8 +1259,8 @@ pub struct TeamKnowledge {
 impl TeamKnowledge {
     /// A bot of the team sensed something: its teammates know it after
     /// `delay_ms`. Only first-hand senses are called out.
-    pub fn call_out(&mut self, by: Place, percept: &Percept, delay_ms: u32, callouts: Callouts) {
-        if !matches!(percept.source, Source::Seen | Source::Heard) || (percept.source == Source::Heard && !callouts.tells_heard()) {
+    pub fn call_out(&mut self, by: Place, percept: &Percept, delay_ms: u32) {
+        if !matches!(percept.source, Source::Seen | Source::Heard) {
             return;
         }
         self.callouts.push((
@@ -1945,25 +1924,6 @@ mod tests {
         assert_eq!(team.carrier_still(1, 22_000, 20_000, 3.0), None);
     }
 
-    /// [`Memory::in_sight`] skips only the noticing delay: never a track
-    /// not seen, one only heard, or one out of sight over 450 ms.
-    #[test]
-    fn in_sight_is_a_live_sight_before_its_noticing() {
-        let mut memory = Memory::default();
-        assert!(memory.in_sight(3, 1_000, 1_000).is_none(), "never seen");
-        memory.update(&[seen(3, 1_000)], 1_000, |_| 300, 3_000, 20_000);
-        assert!(memory.seen(3, 1_100, 1_100).is_none());
-        assert_eq!(memory.in_sight(3, 1_100, 1_100).map(|t| t.who()), Some(3));
-        let heard = Percept {
-            source: Source::Heard,
-            ..seen(4, 1_000)
-        };
-        memory.update(&[heard], 1_000, |_| 300, 3_000, 20_000);
-        assert!(memory.in_sight(4, 1_100, 1_100).is_none(), "only heard");
-        memory.update(&[], 1_500, |_| 300, 3_000, 20_000);
-        assert!(memory.in_sight(3, 1_500, 1_500).is_none(), "out of sight over 400 ms");
-    }
-
     /// The noticing delay is asked when a sight begins, not at every report
     /// of it (a delay that costs, [`crate::v026g::bots::foliage`], is worked out once).
     #[test]
@@ -2255,33 +2215,17 @@ mod tests {
     #[test]
     fn callouts_reach_teammates_later_and_never_cheats() {
         let mut team = TeamKnowledge::default();
-        team.call_out(1, &seen(5, 1_000), 1_000, Callouts::default());
+        team.call_out(1, &seen(5, 1_000), 1_000);
         let cheat = Percept {
             source: Source::Cheat(CheatKind::Radar),
             ..seen(6, 1_000)
         };
-        team.call_out(1, &cheat, 1_000, Callouts::default());
+        team.call_out(1, &cheat, 1_000);
         assert!(team.heard_by(2, 1_500).is_empty());
         let heard = team.heard_by(2, 2_000);
         assert_eq!(heard.len(), 1);
         assert_eq!(heard[0].source, Source::Told { by: 1 });
         assert!(team.heard_by(1, 2_000).is_empty(), "not its own");
-    }
-
-    /// `spacing.callouts` SeenOnly: what a bot saw is told to its teammates, a sound it heard is its own; the
-    /// default tells both.
-    #[test]
-    fn seen_only_callouts_tell_a_sight_and_keep_a_sound_to_the_one_who_heard_it() {
-        let heard = Percept { source: Source::Heard, ..seen(5, 1_000) };
-        let told_to = |callouts: Callouts, percept: &Percept| {
-            let mut team = TeamKnowledge::default();
-            team.call_out(1, percept, 0, callouts);
-            team.heard_by(2, 2_000).len()
-        };
-        let only = Callouts::SeenOnly { steer_age_ms: 8_000 };
-        assert_eq!(told_to(Callouts::default(), &heard), 1, "today a sound is told");
-        assert_eq!(told_to(only, &heard), 0, "a sound stays with the bot that heard it");
-        assert_eq!(told_to(only, &seen(5, 1_000)), 1, "a sight is told");
     }
 
     /// Match 0x5402a730: the human's track in the enemy bots' memories was
@@ -2354,8 +2298,8 @@ mod tests {
     #[test]
     fn a_callout_is_heard_once_and_a_dead_enemys_not_at_all() {
         let mut team = TeamKnowledge::default();
-        team.call_out(1, &seen(5, 1_000), 1_000, Callouts::default());
-        team.call_out(1, &seen(6, 1_000), 1_000, Callouts::default());
+        team.call_out(1, &seen(5, 1_000), 1_000);
+        team.call_out(1, &seen(6, 1_000), 1_000);
         assert_eq!(team.heard_by(2, 2_000).len(), 2);
         assert!(team.heard_by(2, 2_200).is_empty(), "taken already");
         assert_eq!(team.heard_by(3, 2_200).len(), 2, "another bot's own");
@@ -2551,7 +2495,6 @@ mod tests {
         let last = 1_000 + SIGHT_UNTESTED_MS;
         assert!(memory.seen(3, last + 100, last).is_some());
         assert!(memory.seen(3, last + 100, last + 1).is_none());
-        assert!(memory.in_sight(3, last + 1, last + 1).is_none());
         // A look that found him is a test, a stall of the server or not:
         // the sight goes on (a second's stall, the target clear).
         memory.refresh_sight(3, Vec3::new(10.0, 0.0, 0.0), 2_000);
@@ -2623,7 +2566,6 @@ mod tests {
         let mut memory = sighted(3, 1_000);
         memory.fail_sight(3, Miss::Dead, 1_050);
         assert!(memory.seen(3, 1_050, 1_050).is_none());
-        assert!(memory.in_sight(3, 1_050, 1_050).is_none());
         memory.update(&[seen(3, 1_100)], 1_100, |_| 300, 3_000, 20_000);
         assert_eq!(memory.tracks()[0].sight_since, Some(1_100));
         assert!(memory.seen(3, 1_200, 1_200).is_none(), "noticed anew");
@@ -2721,8 +2663,6 @@ mod tests {
         memory.update(&[seen(3, 1_000)], 1_000, |_| 0, 3_000, 20_000);
         assert!(memory.seen(3, 1_400, 9_999).is_some(), "the clock of the read is the tick's");
         assert!(memory.seen(3, 1_401, 1_000).is_none());
-        assert!(memory.in_sight(3, 1_400, 9_999).is_some());
-        assert!(memory.in_sight(3, 1_401, 1_000).is_none());
         let before = memory.tracks().to_vec();
         memory.refresh_sight(3, Vec3::new(11.0, 0.0, 0.0), 1_300);
         memory.fail_sight(3, Miss::Dead, 1_300);

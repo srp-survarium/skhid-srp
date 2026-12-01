@@ -89,11 +89,6 @@ pub struct Kinematics {
     pub edge: Edge,
     /// [A318] Which input's keys and yaw move the reckoned body on a step ([`StepInput`]).
     pub step_input: StepInput,
-    /// [A269c] What a route adds to the cost of a walk onto a floor near an open side (with [`Edge::ClientWalksOff`], the grid's
-    /// table of open sides), times the walk's own: the route keeps a body's width in from an edge the capsule walks off where the
-    /// floor allows (`RouteFilter::weighing_open_sides`). 2 makes a cell's walk there cost 0.75 m, as a deep fall's edge does
-    /// (`mapdata::grid::FALL_EDGE_PENALTY`). 0: none, as it was.
-    pub open_edge_cost: f32,
     /// Where the reckoned body comes down off a ledge whose drop is an off-mesh walk-off ([`WalkOffLanding`]).
     pub walk_off_landing: WalkOffLanding,
     /// Which floor a world's feet are put on ([`FixFloor`]).
@@ -519,7 +514,6 @@ impl Default for Kinematics {
             jump_snap: JumpSnap::ByKeys,
             edge: Edge::Controller,
             step_input: StepInput::Previous,
-            open_edge_cost: 0.0,
             walk_off_landing: WalkOffLanding::BySpeed,
             fix_floor: FixFloor::UnderInAir,
             pitch_scale: PitchScale::Client,

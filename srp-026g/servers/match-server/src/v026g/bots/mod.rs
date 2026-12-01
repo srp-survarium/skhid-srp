@@ -35,7 +35,6 @@ pub mod arc;
 pub mod artefact_know;
 pub mod body;
 pub mod breach;
-pub mod camp_flank;
 pub mod carrier_ahead;
 pub mod carrier_home;
 pub mod carrier_strike;
@@ -53,11 +52,9 @@ pub mod crossing;
 pub mod curve;
 pub mod dead_links;
 pub mod death_log;
-pub mod doors;
 pub mod encode;
 pub mod escape;
 pub mod field_source;
-pub mod flight;
 pub mod foliage;
 pub mod friends;
 pub mod grass;
@@ -109,7 +106,6 @@ pub mod shot_reach;
 pub mod signals;
 pub mod smoke;
 pub mod sprint_gates;
-pub mod squad;
 pub mod stamina;
 pub mod stock;
 pub mod stuck;
@@ -368,9 +364,6 @@ pub struct Bot {
     smoke_threat: Arc<threat::Covered>,
     /// [smoke] The team's held lanes, told at the commander's ticks while `smoke.cross_lane` is on.
     lanes: Arc<[threat::HeldLane]>,
-    /// [A308 `smoke.threat_lane`] The team's remembered camp places as lanes (`ThreatSpots::camp_places`), told at the
-    /// commander's ticks while the switch is on.
-    camp_lanes: Arc<[threat::HeldLane]>,
     personality: usize,
     /// The skill it took at its last spawn.
     skill: f32,
@@ -724,7 +717,6 @@ impl Bot {
             sprint_threat: Arc::default(),
             smoke_threat: Arc::default(),
             lanes: Arc::from(Vec::new()),
-            camp_lanes: Arc::from(Vec::new()),
             personality,
             skill: tuning.skill.of_tier(BotTier::default()).start,
             life_key: 0,
@@ -1392,7 +1384,6 @@ impl Bots {
             last_commander: None,
             commander_deferred: 0,
             features: TeamFeatures::default(),
-            squads: None,
             suspended: Vec::new(),
         };
         let bots = teams
@@ -1665,7 +1656,6 @@ impl Bots {
         let tuning = self.tunings.match_wide();
         tactics.escape = tuning.hazard.escape;
         tactics.leave_islands = tuning.hazard.leave_islands;
-        tactics.clear_step_sees_lip = tuning.aim.combat.clear_step_sees_lip;
         // The anomalies that switch (level_03's electric pairs, level_02's
         // cloud) run on the match clock from the seed.
         self.bases = protection::Base::of_map(&tactics.world.map);
@@ -1898,17 +1888,6 @@ impl Bots {
         self.layers.perch_share = table.perch_share(self.level, self.mode.id());
     }
 
-    /// [A320 `threat.camp_flank`] The known camp spots of the match's map and mode and their flank routes
-    /// (`bot-flank-routes.json`); before [`Self::map_ready`].
-    pub fn set_flank_table(&mut self, table: &camp_flank::FlankTable) {
-        self.layers.camp_spots = table.for_map(self.level, self.mode.rules());
-    }
-
-    /// [A320] Whether a team's tuning uses the flank-route table (`threat.camp_flank`): the table is read only then.
-    pub fn uses_camp_flank(&self) -> bool {
-        (0..2).any(|team| self.tunings.of(team).threat.camp_flank.is_some())
-    }
-
     /// The map's bushes (`bot-foliage.json`); before [`Self::map_ready`].
     pub fn set_foliage(&mut self, foliage: foliage::Foliage) {
         self.layers.foliage = foliage;
@@ -2072,15 +2051,14 @@ impl Bots {
         let mut changes = Vec::new();
         for bot in self.bots.iter_mut().flatten() {
             let tuning = self.tunings.of(bot.team);
-            let exact = tuning.cheats.enemy_protection_exact;
             let mut list = if tuning.aim.combat.spawn_protection {
-                self.tracker.protected_enemies(bot.team, exact)
+                self.tracker.protected_enemies(bot.team, false)
             } else {
                 Vec::new()
             };
             // [item 4] An enemy its own senses (or its team's word) last put inside his team's base is protected for the
-            // base's duration after that: the fair rule (the exact one is the world's end, which holds the base's too).
-            if tuning.aim.combat.spawn_protection && !exact {
+            // base's duration after that: the fair rule.
+            if tuning.aim.combat.spawn_protection {
                 for track in bot.memory.tracks() {
                     let Some((at, time)) = track.own else {
                         continue;
@@ -2112,7 +2090,7 @@ impl Bots {
             let rule_off = protection::held::SHOT_RULE_OFF.load(std::sync::atomic::Ordering::Relaxed);
             #[cfg(not(test))]
             let rule_off = false;
-            if tuning.aim.combat.spawn_protection && !exact && !rule_off {
+            if tuning.aim.combat.spawn_protection && !rule_off {
                 self.shot_ends += bot.shots_known.end_protection(&mut list, |who| self.tracker.spawned_at(who));
             }
             #[cfg(test)]
@@ -2753,18 +2731,12 @@ impl Bots {
             return notes;
         };
         let Some((_, goal)) = bot.route.as_ref() else {
-            // No route to walk at this world: a pause. Under `unstick.window` walked the stuck watch starts again at the next
-            // walk's world; else its window keeps its first world from before the pause.
-            if self.tunings.of(bot.team).unstick.window == tuning::StuckWindow::Walked {
-                bot.stuck.reset();
-            }
             return notes;
         };
         let goal = *goal;
         let meant = self.tracker.body(place).and_then(|body| body.last_meant());
         let meant_net = self.tracker.body(place).and_then(|body| body.last_meant_net());
-        // The time since the world before: a long one is noted with the notes that follow it, counted, and (tuned)
-        // ends the stuck check, as the bot was not shown the body for that long.
+        // The time since the world before: a long one is noted with the notes that follow it and counted.
         let gap = self.tracker.body(place).and_then(|body| body.gap_of(time));
         #[cfg(test)]
         let after_gap = gap.is_some_and(|gap| gap >= stuck::FIX_GAP_MS);
@@ -2772,12 +2744,6 @@ impl Bots {
         if after_gap {
             stuck::fix_gaps::count(0);
         }
-        let ends_check = self
-            .tunings
-            .of(bot.team)
-            .unstick
-            .fix_gap_ms
-            .is_some_and(|ms| gap.is_some_and(|gap| gap > ms));
         // [pockets] A try at a pocket's exit runs up to its rim and jumps:
         // not stuck, and the try has its own clock (`escape::TRY_MS`). No
         // note, no spot for the team, no recovery fighting the try.
@@ -2795,10 +2761,6 @@ impl Bots {
         // match (`Stuck::failed_jump`). The watch's back-off dropped the route there and the planner handed back the same link
         // (the spot suite on b7463d977: 96 spots' first error a stuck back-off, 117 starts stuck at press-wait places).
         if trying || leg_held || bot.motor.letting_go() || bot.motor.lining_up() {
-            bot.stuck.reset();
-        } else if ends_check {
-            #[cfg(test)]
-            stuck::fix_gaps::count(3);
             bot.stuck.reset();
         } else if bot.control.reacts()
             && let Some((recovery, by_keys)) = bot.stuck.walking_in(time, feet, meant, meant_net, keys, &self.tunings.of(bot.team).unstick)

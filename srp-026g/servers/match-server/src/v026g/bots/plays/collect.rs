@@ -448,16 +448,10 @@ fn ring_stands(cx: &Ctx, at: Vec3, aim: Vec3, crossing: bool) -> Vec<(TakeStand,
     let grid = &cx.tactics.world.grid;
     let mut out: Vec<(TakeStand, f32)> = Vec::new();
     let ring_pitch = take_pitch_limits(cx).0;
-    // [take.far_stands] The ring's radii, then the far ones, each with its eye's reach.
-    let far = cx.tuning.take.far_stands;
-    let radii: Vec<(f32, f32)> = RING_M
-        .iter()
-        .map(|&r| (r, RING_USE_M))
-        .chain(far.into_iter().flat_map(|f| f.radii_m.map(|r| (r.get(), f.use_m.get()))))
-        .collect();
     for k in 0..8 {
         let a = k as f32 * std::f32::consts::FRAC_PI_4;
-        for &(r, use_m) in &radii {
+        for r in RING_M {
+            let use_m = RING_USE_M;
             let p = Vec3::new(at.x + r * a.cos(), at.y, at.z + r * a.sin());
             let Some(node) = grid.locate(p, 0.5) else {
                 continue;
@@ -571,36 +565,6 @@ pub const CONTRACT_NO_TAKE_STAND: &str = "the map's contract: no stand its use r
 pub const CONTRACT_NO_WAY_IN: &str = "the map's contract: no proven way in";
 pub const CONTRACT_NO_PUT_STAND: &str = "the map's contract: no put stand at our container";
 pub const CONTRACT_NO_WAY_HOME: &str = "the map's contract: no carrier's way home";
-
-/// A world younger than the arrival by less than this tells nothing yet of the stand, ms: the body's last steps onto it
-/// reach the client after the bot decided them (a bot leads the clock; a world is a second apart). GUESS.
-const WORLD_SETTLE_MS: u32 = 500;
-
-/// What the latest world says of a body at a take's stand ([take.world_stand]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum WorldAt {
-    /// The world puts the feet on the stand.
-    There,
-    /// No world since the arrival (and its settling).
-    Waiting,
-    /// The world puts the feet this far off it across, and up (+) or down (-), metres.
-    Off { across_m: f32, up_m: f32 },
-}
-
-/// [take.world_stand] What the world `world` (feet, time) says of a body that arrived at `stand` at `since`.
-fn world_at(world: Option<(Vec3, u32)>, stand: Vec3, since: u32, rule: crate::v026g::bots::tuning::WorldStand) -> WorldAt {
-    match world {
-        Some((feet, time)) if time >= since + WORLD_SETTLE_MS => {
-            let (across_m, up_m) = (feet.distance_xz(stand), feet.y - stand.y);
-            if across_m <= rule.across_m.get() && up_m.abs() <= rule.up_m.get() {
-                WorldAt::There
-            } else {
-                WorldAt::Off { across_m, up_m }
-            }
-        }
-        _ => WorldAt::Waiting,
-    }
-}
 
 /// The take's counters for the bench (`tests/tallies/take.rs`): presses checked against the world, stands the world put the
 /// body off, and the team's memory at work. Nothing counts outside the tests.
@@ -3785,33 +3749,6 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
             if cx.now < *last_use + every || !use_seen(cx, *last_use, 0) {
                 return Step::Continue(intent);
             }
-            // [take.world_stand] Pressed only where the latest world has the body at the stand: one that puts it elsewhere
-            // (lifted onto what lies by the battery, A281) gives the stand up, kept as failed; none yet waits a while.
-            if *tries < per_stand
-                && let Some(rule) = cx.tuning.take.world_stand
-            {
-                match world_at(cx.bot.world_feet, s.feet, arrived_at, rule) {
-                    WorldAt::There => take_counts::count(take_counts::Count::WorldThere),
-                    WorldAt::Waiting if cx.now < arrived_at + rule.wait_ms => return Step::Continue(intent),
-                    WorldAt::Waiting => take_counts::count(take_counts::Count::WorldNone),
-                    WorldAt::Off { across_m, up_m } => {
-                        take_counts::count(take_counts::Count::WorldOff);
-                        tried.push(s);
-                        *stand = None;
-                        return Step::Continue(Intent {
-                            failed_stand: Some(FailedStand {
-                                battery,
-                                at,
-                                feet: s.feet,
-                                crouch: s.crouch,
-                                until: cx.now + FAILED_KEEP_MS,
-                                why: StandFail::WorldOff { across_m, up_m },
-                            }),
-                            ..Intent::stay()
-                        });
-                    }
-                }
-            }
             if *tries < per_stand {
                 // Off the stand where no use reaches (it stopped past it,
                 // or was pushed): back onto it first, a while.
@@ -3902,9 +3839,6 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
     let through = crossing.is_some();
     let intent = match next_stand(cx, at, aim, tried, steep, &gave_up, through) {
         Some(s) => {
-            if cx.tuning.take.far_stands.is_some() && s.feet.distance_xz(at) > RING_M[RING_M.len() - 1] + 0.1 {
-                take_counts::count(take_counts::Count::FarStandUsed);
-            }
             *stand = Some(s);
             *since = cx.now + storey_walk_ms(cx, s.feet);
             *arrived = None;
@@ -6470,62 +6404,6 @@ mod tests {
         assert_ne!(intent.press & key::USE, 0);
     }
 
-    /// [take.world_stand] What the world says of a stand: nothing before the arrival has settled, the stand when its feet
-    /// are on it, and how far off when they are not (A281: lifted 1 m onto the root).
-    #[test]
-    fn the_world_tells_a_stand_held_from_one_it_is_off() {
-        use crate::v026g::bots::tuning::WorldStand;
-        let rule = WorldStand::default();
-        let stand = Vec3::new(10.0, 2.0, 10.0);
-        assert_eq!(world_at(None, stand, 1_000, rule), WorldAt::Waiting);
-        assert_eq!(world_at(Some((stand, 1_200)), stand, 1_000, rule), WorldAt::Waiting, "a world too soon after the arrival");
-        assert_eq!(world_at(Some((stand + Vec3::new(0.2, 0.1, 0.0), 1_600)), stand, 1_000, rule), WorldAt::There);
-        let WorldAt::Off { across_m, up_m } = world_at(Some((stand + Vec3::new(0.1, 1.05, 0.0), 1_600)), stand, 1_000, rule) else {
-            panic!("a body 1 m up is off the stand");
-        };
-        assert!((across_m - 0.1).abs() < 1e-4 && (up_m - 1.05).abs() < 1e-4);
-    }
-
-    /// [take.world_stand] At a stand by its own reckoning but put 1 m up by the latest world: no use is pressed, the stand is
-    /// given up (kept as failed, with the world's note) and the take goes to another. With no world yet it waits, and after
-    /// `wait_ms` presses as before. Off: it presses at once, as the old take.
-    #[test]
-    fn a_stand_the_world_puts_the_body_off_is_given_up_without_a_press() {
-        use crate::v026g::bots::tuning::WorldStand;
-        let aim = TAKE_AT + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
-        let feet = Vec3::new(25.7, 0.0, 12.0);
-        let target = TargetRef::Battery(0);
-        let mut rng = Rng::new(1);
-        // Off: a use at once.
-        let mut s = take_field(&[], feet);
-        stand_at(&mut s, feet, aim);
-        let mut state = fresh_take(&s, None);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0, "off: the old take presses");
-        // On, no world since the arrival: it waits; past `wait_ms` it presses.
-        s.tuning.take.world_stand = Some(WorldStand::default());
-        let mut state = fresh_take(&s, None);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(intent.press & key::USE, 0, "no world yet");
-        s.view.clock += 1_600;
-        stand_at(&mut s, feet, aim);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0, "no world in wait_ms: it presses on its reckoning");
-        // On, the world 1 m up: given up, no press.
-        let arrived = s.view.clock;
-        let mut state = fresh_take(&s, None);
-        intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        s.view.clock += 600;
-        s.world_feet = Some((feet + Vec3::new(0.0, 1.0, 0.0), arrived + 600));
-        stand_at(&mut s, feet, aim);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(intent.press & key::USE, 0, "no use where the world has the body off the stand");
-        let failed = intent.failed_stand.expect("the stand is kept as failed");
-        assert!(matches!(failed.why, StandFail::WorldOff { up_m, .. } if (up_m - 1.0).abs() < 1e-4), "{failed:?}");
-        assert!(failed.note().starts_with("left a stand"), "{}", failed.note());
-        assert!(matches!(state, State::Take { stand: None, ref tried, .. } if tried.len() == 1), "{state:?}");
-    }
-
     /// [take.team_memory] [A394] A battery's takes in the team's memory: two failed plays at one place set it aside for the
     /// team, whatever the failures (no stand left, stands left, no way, another); one is not enough; a battery found elsewhere
     /// is a new take; the aside ends after `aside_s`.
@@ -6586,24 +6464,6 @@ mod tests {
         assert!(s.cx(0).set_aside(PlayKind::Collect, target), "set aside for the team");
         s.tuning.take.team_memory = None;
         assert!(!s.cx(0).set_aside(PlayKind::Collect, target), "off: the team's aside is not read");
-    }
-
-    /// [take.far_stands] In the open the ring offers stands out to 1.2 m; with the far stands on, farther (1.35-1.45 m ways),
-    /// with the nearest still first.
-    #[test]
-    fn far_stands_add_the_human_distance_to_the_ring() {
-        use crate::v026g::bots::tuning::FarStands;
-        let feet = Vec3::new(20.0, 0.0, 12.0);
-        let aim = TAKE_AT + Vec3::new(0.0, BATTERY_AIM_M, 0.0);
-        let mut s = take_field(&[], feet);
-        // With `take.pitch` by the view's scale the 1.2 m stands pass and the far ones are the same stands (within
-        // `SAME_STAND_M`): far stands add nothing then (a follow-up). The fixed limits show what they add.
-        s.tuning.take.pitch = crate::v026g::bots::tuning::TakePitch::Fixed;
-        let far = |s: &Scenario| ring_stands(&s.cx(0), TAKE_AT, aim, false).iter().map(|(st, _)| st.feet.distance_xz(TAKE_AT)).fold(0.0f32, f32::max);
-        assert!(far(&s) <= 1.25, "{}", far(&s));
-        s.tuning.take.far_stands = Some(FarStands::default());
-        // The 1.45 m ways land on the grid's cells by the 1.35 m ones here (0.25 m cells): the farthest stands are ~1.38 m.
-        assert!(far(&s) > 1.3, "{}", far(&s));
     }
 
     /// [take.pitch] By the view's scale the limits sit under the client's stop (67.48 degrees down) by the fixed margins; the

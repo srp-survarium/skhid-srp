@@ -11,8 +11,82 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::v026g::bots::doors;
 use crate::v026g::bots::tests::door_walk::wall_distance;
+
+/// The middle of the doorway the leg from `a` to `b` crosses, if it crosses one: a narrowing of the floors
+/// across the leg to at most 1.15 m, wider by 0.4 m at 0.5 m before and after it.
+pub(super) fn door_centre_of(grid: &mapdata::grid::WalkGrid, a: Vec3, b: Vec3) -> Option<Vec3> {
+    const DOOR_SPAN_M: f32 = 1.15;
+    const REACH_M: f32 = 1.0;
+    const STEP_M: f32 = 0.0625;
+    const WIDER_BY_M: f32 = 0.4;
+    const BEYOND_M: f32 = 0.5;
+    const SAMPLE_M: f32 = 0.125;
+    const HEIGHT_M: f32 = 0.8;
+    const DIRECTIONS: usize = 8;
+
+    let floor_at = |at: Vec3| grid.floors_in([at.x, at.z, at.x, at.z]).any(|f| (grid.position(f).y - at.y).abs() <= HEIGHT_M);
+    let extent = |at: Vec3, dx: f32, dz: f32| -> Option<f32> {
+        let mut d = STEP_M;
+        while d <= REACH_M {
+            if !floor_at(Vec3::new(at.x + dx * d, at.y, at.z + dz * d)) {
+                return Some(d - STEP_M);
+            }
+            d += STEP_M;
+        }
+        None
+    };
+    let narrowest_span = |at: Vec3| -> Option<(f32, [f32; 2])> {
+        let mut best: Option<(f32, [f32; 2])> = None;
+        for k in 0..DIRECTIONS {
+            let angle = std::f32::consts::PI * k as f32 / DIRECTIONS as f32;
+            let (dx, dz) = (angle.cos(), angle.sin());
+            let (Some(forward), Some(back)) = (extent(at, dx, dz), extent(at, -dx, -dz)) else {
+                continue;
+            };
+            let width = forward + back;
+            if best.is_none_or(|(w, _)| width < w) {
+                let middle = 0.5 * (forward - back);
+                best = Some((width, [dx * middle, dz * middle]));
+            }
+        }
+        best
+    };
+
+    let length = a.distance_xz(b);
+    if length < 2.0 * BEYOND_M {
+        return None;
+    }
+    let (ux, uz) = ((b.x - a.x) / length, (b.z - a.z) / length);
+    let at = |t: f32| {
+        let s = (t / length).clamp(0.0, 1.0);
+        Vec3::new(a.x + ux * t, a.y + (b.y - a.y) * s, a.z + uz * t)
+    };
+    let steps = (length / SAMPLE_M).floor() as usize;
+    let spans: Vec<Option<(f32, [f32; 2])>> = (0..=steps).map(|k| narrowest_span(at(k as f32 * SAMPLE_M))).collect();
+    let narrowest = spans.iter().flatten().map(|s| s.0).fold(f32::MAX, f32::min);
+    if narrowest > DOOR_SPAN_M {
+        return None;
+    }
+    let as_narrow = |k: usize| spans[k].is_some_and(|s| s.0 <= narrowest + 0.1);
+    let first = (0..=steps).find(|&k| as_narrow(k))?;
+    let mut last = first;
+    while last < steps && as_narrow(last + 1) {
+        last += 1;
+    }
+    let wider = |t: f32| match narrowest_span(at(t)) {
+        None => true,
+        Some((w, _)) => w >= narrowest + WIDER_BY_M,
+    };
+    let (t0, t1) = (first as f32 * SAMPLE_M, last as f32 * SAMPLE_M);
+    if !(wider(t0 - BEYOND_M) && wider(t1 + BEYOND_M)) {
+        return None;
+    }
+    let mid = (first + last) / 2;
+    let (_, offset) = spans[mid]?;
+    let p = at(mid as f32 * SAMPLE_M);
+    Some(Vec3::new(p.x + offset[0], p.y, p.z + offset[1]))
+}
 
 /// A turn counts as a landing's from this angle (degrees), with a rise of this much (m) on a leg beside it.
 const LANDING_TURN_DEG: f32 = 60.0;
@@ -147,7 +221,7 @@ impl Passes {
         for w in points.windows(2) {
             let (a, b) = (w[0].at, w[1].at);
             let (qa, qb) = (quarter(a), quarter(b));
-            let centre = *self.legs.entry([qa[0], qa[1], qa[2], qb[0], qb[1], qb[2]]).or_insert_with(|| doors::centre_of(grid, a, b));
+            let centre = *self.legs.entry([qa[0], qa[1], qa[2], qb[0], qb[1], qb[2]]).or_insert_with(|| door_centre_of(grid, a, b));
             if let Some(at) = centre {
                 spots.push(Spot { kind: Kind::Door, at });
             }

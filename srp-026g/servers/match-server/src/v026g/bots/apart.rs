@@ -25,6 +25,7 @@ impl Away {
     const NONE: Self = Self { key: 0, tie: false };
 
     /// The key of the other side.
+    #[cfg(test)]
     pub(super) fn other_key(self) -> u32 {
         if self.key == key::LEFT { key::RIGHT } else { key::LEFT }
     }
@@ -83,82 +84,12 @@ pub enum Side {
     Right,
 }
 
-impl Side {
-    /// +1 for the left (a quarter turn from the heading), -1 for the right.
-    fn sign(self) -> f32 {
-        match self {
-            Self::Left => 1.0,
-            Self::Right => -1.0,
-        }
-    }
-}
-
-/// The line a bot walks (A175, `spacing.lane`): the route's own, or one beside it on a side until a time. The walk steers at the route's point shifted by [`Lane::offset`].
+/// The line a bot walks (A175): the route's own, or one beside it on a side until a time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Lane {
     #[default]
     Centre,
     Over { side: Side, until: u32 },
-}
-
-impl Lane {
-    /// The one transition: the lane after a tick at `now` (ms) in which a teammate in file was `in_file` (the side to move over to, none: nobody in file). From the centre a teammate
-    /// in file puts the bot over on that side; a bot over keeps its side while one is in file (the time runs from the last), and goes back to the centre `hold_ms` after the last.
-    pub(super) fn next(self, now: u32, in_file: Option<Side>, hold_ms: u32) -> Self {
-        match (self, in_file) {
-            (Self::Centre, Some(side)) => Self::Over { side, until: now.wrapping_add(hold_ms) },
-            (Self::Over { side, .. }, Some(_)) => Self::Over { side, until: now.wrapping_add(hold_ms) },
-            (Self::Over { until, .. }, None) if (now.wrapping_sub(until) as i32) >= 0 => Self::Centre,
-            (lane, None) => lane,
-        }
-    }
-
-    /// The signed offset of the steering point from the route's line, m (left positive); none in the centre.
-    pub(super) fn offset(self, offset_m: f32) -> Option<f32> {
-        match self {
-            Self::Centre => None,
-            Self::Over { side, .. } => Some(side.sign() * offset_m),
-        }
-    }
-}
-
-/// A bot walks the same way as a teammate when both go over this, m/s, and their directions are within 45 degrees.
-const FILE_MPS: f32 = 1.0;
-
-/// The side `me` moves over to when a living teammate walks his way in file: within `look_m` along his heading (ahead or behind) and `band_m` across it, on one floor. The side is
-/// away from the teammate (he is on the left: the right); one on the line (within 0.15 m across) is gone round on the left by the lower place and on the right by the higher, so the two
-/// never choose the same one. None: nobody in file, or `me` is not walking (a standing bot has no line).
-pub(super) fn in_file(me: &PlaceView, view: &MatchView, look_m: f32, band_m: f32) -> Option<Side> {
-    let speed = me.velocity[0].hypot(me.velocity[1]);
-    if speed < FILE_MPS {
-        return None;
-    }
-    let (ux, uz) = (me.velocity[0] / speed, me.velocity[1] / speed);
-    let mut best: Option<(f32, f32, &PlaceView)> = None;
-    for mate in view.team(me.team) {
-        if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
-            continue;
-        }
-        let mate_speed = mate.velocity[0].hypot(mate.velocity[1]);
-        if mate_speed < FILE_MPS || (mate.velocity[0] * ux + mate.velocity[1] * uz) / mate_speed < std::f32::consts::FRAC_PI_4.cos() {
-            continue;
-        }
-        let [mx, mz] = led(mate, me.known_at);
-        let (dx, dz) = (mx - me.feet.x, mz - me.feet.z);
-        // The left of the heading is a quarter turn: (-uz, ux).
-        let (along, left) = (dx * ux + dz * uz, -dx * uz + dz * ux);
-        if along.abs() <= look_m && left.abs() < band_m && best.is_none_or(|(a, _, _)| along.abs() < a) {
-            best = Some((along.abs(), left, mate));
-        }
-    }
-    let (_, left, mate) = best?;
-    Some(if left > 0.15 {
-        Side::Right
-    } else if left < -0.15 || me.place < mate.place {
-        Side::Left
-    } else {
-        Side::Right
-    })
 }
 
 /// What a lane did this tick, for the bench's counts by reason.
@@ -200,25 +131,6 @@ pub enum Unsafe {
     AtEdge,
     OtherFloor,
 }
-
-/// Whether the bot behind should ease off: a living teammate within `within_m`, ahead of it (in the cone of its heading) and moving along it at over 1 m/s. A teammate standing
-/// ahead is not waited for (a post held in a corridor would hold the bot for good).
-pub(super) fn ease(me: &PlaceView, view: &MatchView, within_m: f32) -> bool {
-    let [fx, fz] = kin::forward(me.yaw);
-    view.team(me.team).any(|mate| {
-        if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
-            return false;
-        }
-        let [mx, mz] = led(mate, me.known_at);
-        let (dx, dz) = (mx - me.feet.x, mz - me.feet.z);
-        let d = dx.hypot(dz);
-        let ahead = dx * fx + dz * fz;
-        d < within_m && ahead > 0.5 * d && mate.velocity[0] * fx + mate.velocity[1] * fz > EASE_MPS
-    })
-}
-
-/// A teammate moves along the bot's heading at over this, m/s, to be waited for.
-const EASE_MPS: f32 = 1.0;
 
 /// What the queue (A212, `spacing.queue`) asks of a walking bot this tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -512,73 +424,6 @@ mod tests {
         let mut p = at(place, 0, x, z);
         p.velocity = [0.0, speed];
         p
-    }
-
-    #[test]
-    fn a_bot_walking_in_file_goes_over_to_the_side_away_from_the_teammate_on_its_line() {
-        let me = walking(0, 0.0, 0.0, 4.0);
-        // Heading +z; the left of it is -x. A mate 3 m ahead and 0.4 m to the left: go right.
-        let view = view_of(vec![me.clone(), walking(1, -0.4, 3.0, 4.0)]);
-        assert_eq!(in_file(&me, &view, 8.0, 0.7), Some(Side::Right));
-        let view = view_of(vec![me.clone(), walking(1, 0.4, -3.0, 4.0)]);
-        assert_eq!(in_file(&me, &view, 8.0, 0.7), Some(Side::Left));
-        // On the line: the lower place goes left, the higher right.
-        let view = view_of(vec![me.clone(), walking(1, 0.0, 3.0, 4.0)]);
-        assert_eq!(in_file(&me, &view, 8.0, 0.7), Some(Side::Left));
-        let high = walking(2, 0.0, 0.0, 4.0);
-        let view = view_of(vec![walking(1, 0.0, 3.0, 4.0), high.clone()]);
-        assert_eq!(in_file(&high, &view, 8.0, 0.7), Some(Side::Right));
-        // Too far along, too far across, walking another way, standing, an enemy, a floor above: nobody in file.
-        for mate in [
-            walking(1, 0.0, 9.0, 4.0),
-            walking(1, 1.2, 3.0, 4.0),
-            walking(1, 0.0, 3.0, -4.0),
-            walking(1, 0.0, 3.0, 0.2),
-            PlaceView { team: 1, ..walking(1, 0.0, 3.0, 4.0) },
-            PlaceView { feet: Vec3::new(0.0, 3.0, 3.0), ..walking(1, 0.0, 3.0, 4.0) },
-        ] {
-            assert_eq!(in_file(&me, &view_of(vec![me.clone(), mate]), 8.0, 0.7), None);
-        }
-        // A bot that stands has no line.
-        let still = walking(0, 0.0, 0.0, 0.2);
-        assert_eq!(in_file(&still, &view_of(vec![still.clone(), walking(1, 0.0, 3.0, 4.0)]), 8.0, 0.7), None);
-    }
-
-    #[test]
-    fn a_lane_is_taken_kept_while_the_teammate_is_in_file_and_given_up_after_the_hold() {
-        let hold = 2_000;
-        let lane = Lane::Centre.next(1_000, Some(Side::Left), hold);
-        assert_eq!(lane, Lane::Over { side: Side::Left, until: 3_000 });
-        // Still in file on the other side's account: the side is kept, the time runs on.
-        let lane = lane.next(2_000, Some(Side::Right), hold);
-        assert_eq!(lane, Lane::Over { side: Side::Left, until: 4_000 });
-        // Nobody in file: kept until the hold is out, then the centre.
-        assert_eq!(lane.next(3_900, None, hold), lane);
-        assert_eq!(lane.next(4_000, None, hold), Lane::Centre);
-        assert_eq!(Lane::Centre.next(5_000, None, hold), Lane::Centre);
-        // The clock wraps.
-        let late = Lane::Centre.next(u32::MAX - 500, Some(Side::Right), hold);
-        assert_eq!(late.next(u32::MAX - 100, None, hold), late);
-        assert_eq!(late.next(1_600, None, hold), Lane::Centre);
-        assert_eq!(Lane::Over { side: Side::Left, until: 0 }.offset(0.9), Some(0.9));
-        assert_eq!(Lane::Over { side: Side::Right, until: 0 }.offset(0.9), Some(-0.9));
-        assert_eq!(Lane::Centre.offset(0.9), None);
-    }
-
-    #[test]
-    fn a_bot_eases_off_behind_a_teammate_walking_ahead_of_it_and_not_behind_one_standing_or_one_behind() {
-        let me = at(0, 0, 0.0, 0.0);
-        let mut walking = at(1, 0, 0.0, 0.9);
-        walking.velocity = [0.0, 4.0];
-        assert!(ease(&me, &view_of(vec![me.clone(), walking.clone()]), 1.1));
-        let standing = at(1, 0, 0.0, 0.9);
-        assert!(!ease(&me, &view_of(vec![me.clone(), standing]), 1.1));
-        let mut behind = at(1, 0, 0.0, -0.9);
-        behind.velocity = [0.0, 4.0];
-        assert!(!ease(&me, &view_of(vec![me.clone(), behind]), 1.1));
-        let mut away = at(1, 0, 0.0, 0.9);
-        away.velocity = [0.0, -4.0];
-        assert!(!ease(&me, &view_of(vec![me.clone(), away]), 1.1));
     }
 
     #[test]

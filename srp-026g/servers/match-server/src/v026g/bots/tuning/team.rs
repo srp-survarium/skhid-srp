@@ -16,10 +16,6 @@ pub struct ModTuning {
     pub smoothing: f32,
     pub min: f32,
     pub max: f32,
-    /// [A296 item 2] The team's plan from the score and the time (`team::TeamPlan`): off, each play scores alone.
-    pub team_plan: Option<TeamPlanRule>,
-    /// [A296 item 4] A team behind opens its raids and late denials earlier ([`BehindOpen`]). Off: the plays' own windows.
-    pub behind_open: Option<BehindOpen>,
     /// [A296 item 5] A raider waits for a teammate near before it goes in ([`RaidRegroup`]). Off: it goes in alone. On by default
     /// with [fix-team 4] as the comeback's gather (its own bench never ran alone: #1272 turned it on with `team_plan` and
     /// `behind_open`, #1284 took all three off together).
@@ -257,103 +253,6 @@ pub enum AttackGate {
     Drop,
 }
 
-/// [A296 item 2] A team plan from the HUD's score and the time left (the owner, 2026-11-04: "bots should give a challenge to
-/// winning team"; his match 0x33e42d77: the late steals came only from `LateDenial` in its last 4 minutes, `Raid` was taken 21
-/// times and stole once). Behind with `comeback_left_s` or less left, the team commits to the enemy's container: its attacks
-/// (`team::attack`: raid, sneak, late denial) weigh `attack_gain` times more, and while more than `bring_home_left_s` is left a
-/// raid (steal and bring home, a swing of 2) is preferred to a late denial (steal and drop, retaken in 20 s in that match): the
-/// late denial weighs `1 / attack_gain` then. A gap within `level_band` points is level. No plan for a team ahead: a hold (guard and
-/// escort weighed up, attacks down) cost the side using it wins -23.8 % (z -2.4) and delivered -3.7 % (z -2.3) in its by-side bench
-/// (168 pairs, A296; it pulled bots off collecting), so it was taken out.
-/// In a comeback a bot running an attack or a Collect keeps it against plays of its band until it ends (A298's play churn).
-/// Behaviour only: the plays, never aim or what the bots know.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct TeamPlanRule {
-    pub level_band: f32,
-    pub comeback_left_s: f32,
-    pub bring_home_left_s: f32,
-    pub attack_gain: f32,
-    /// What a Sneak weighs in a comeback: 1, as usual (#1222's bench: with `attack_gain` on it too the extra attack time was
-    /// crouched Sneak, Sneak calm walking +48 % z +4.4, Raid +18 %, attack takes -11.6 % z -3.9, no more steals). A comeback raid
-    /// walks its approach as any (running it was heard: `BehindOpen::run_in`).
-    pub sneak_gain: f32,
-}
-
-impl Default for TeamPlanRule {
-    fn default() -> Self {
-        // Comeback from 9 minutes left (the second half of a 15-minute match, A295 item 4's "earlier when behind");
-        // 90 s: a raid needs about a minute to come home (the players' raids, `raid.rs`).
-        Self {
-            level_band: 0.5,
-            comeback_left_s: 540.0,
-            bring_home_left_s: 90.0,
-            attack_gain: 1.6,
-            sneak_gain: 1.0,
-        }
-    }
-}
-
-impl TeamPlanRule {
-    pub(super) fn check(&self) -> Result<(), String> {
-        let ok = self.level_band >= 0.0
-            && self.comeback_left_s > 0.0
-            && self.bring_home_left_s >= 0.0
-            && self.attack_gain >= 1.0
-            && self.sneak_gain > 0.0;
-        if ok { Ok(()) } else { Err("mods.team_plan".into()) }
-    }
-}
-
-/// [A296 item 4] The owner: "earlier pushes and battery steals". A team behind by `by` points or more:
-/// - raids from `raid_after_s` of play (the play's own `after_s`, 120 s, waits for the batteries to reach the containers;
-///   a raid needs a battery in their container anyway);
-/// - reads the time left for the late denial (`Input::TimeLeftBehind`) as `time_left x (1 - share x min(1, gap / full_at))`
-///   (the signal's own: x (1 - 0.5 x gap / 3)): one point behind from about 340 s left, two from 600 s, against 290 and 360.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct BehindOpen {
-    pub by: f32,
-    pub raid_after_s: f32,
-    pub share: f32,
-    pub full_at: f32,
-    /// An early raid (before the play's own `after_s`) only while at most this many enemies are known within the play's
-    /// `guard_m` of their container: the first build's early raids walked into held containers (#1236: attack deaths +13 %,
-    /// steals 31 vs 38).
-    pub thin_guard: u32,
-    /// A team behind runs a raid's approach (`Pace::Run`) outside the play's `sneak_m`. Off by default: on, the 4+5 fix's
-    /// 112-pair gap bench had Raid sprinting +280 %, deaths after an audible sprint +126 % (z +8.8), sprint deaths to a killer
-    /// within 20 m +92 % (z +7.3) and attack deaths +14 % (z +3.3, a guard FAIL): a running raider is heard by the guards.
-    pub run_in: bool,
-}
-
-impl Default for BehindOpen {
-    fn default() -> Self {
-        // GUESS, by bench: one battery behind; a raid from 30 s; 0.6 of the time taken off at two behind.
-        Self { by: 1.0, raid_after_s: 30.0, share: 0.6, full_at: 2.0, thin_guard: 0, run_in: false }
-    }
-}
-
-impl BehindOpen {
-    pub fn check(&self) -> Result<(), String> {
-        if !(self.by > 0.0 && self.raid_after_s >= 0.0 && self.share >= 0.0 && self.share < 1.0 && self.full_at > 0.0) {
-            return Err("mods.behind_open".into());
-        }
-        Ok(())
-    }
-
-    /// Behind enough by `score_gap` (ours minus theirs).
-    pub fn behind(&self, score_gap: f32) -> bool {
-        score_gap <= -self.by
-    }
-
-    /// The late denial's time left, s, for `time_left_s` and `score_gap`.
-    pub fn time_left(&self, time_left_s: f32, score_gap: f32) -> f32 {
-        let gap = (-score_gap).max(0.0);
-        time_left_s * (1.0 - self.share * (gap / self.full_at).min(1.0))
-    }
-}
-
 /// [A296 item 5] Regroup before a raid: a raider first within `stage_m` of their container, with a teammate alive within
 /// `call_m` of it and none within `mate_m`, stops there (crouched, looking at the container) up to `wait_s` for one to come
 /// within `mate_m`, then goes in. A lone raider, or one with a mate already by him, goes in at once. With `call` a team behind
@@ -485,11 +384,6 @@ impl Default for ModTuning {
             smoothing: 0.2,
             min: 0.1,
             max: 1.0,
-            // A296 items 2, 4 and 5: OFF again. ON by #1272 on 112 pairs (behind side up, no guard FAIL); its 224-pair check turned
-            // down: behind points 810 vs 816, thefts suffered 111 vs 95, attack deaths +17.8 % (z +5.0, a guard FAIL): the
-            // comeback takes the behind team off defence (Raid time +81 %, Raid deaths +36 %, its container unheld +58 %).
-            team_plan: None,
-            behind_open: None,
             raid_regroup: Some(RaidRegroup::default()),
             raid_approach: Some(RaidApproach::default()),
             raid_replan: Some(RaidReplan::default()),
@@ -561,19 +455,8 @@ pub struct Concede {
     /// An objective play aimed into a conceded area: its score times this, so another objective goes first; never 0
     /// (design-p1c item 13: a conceded spot over the only battery does not stall the objective). GUESS.
     pub objective_weight: f32,
-    /// [item 15] A lone bot hit from a held spot's lane makes no second peek into it for a while ([`LonePeek`]). Off by its
-    /// by-side bench (battery camper, 128 pairs, concede on both teams: second-peek deaths 32 vs 30, z +0.82; camper kills
-    /// 373 vs 367): it refused 1,982 candidate plays against the like-last rule's 756,335 ahead of it in the same check,
-    /// since a death sets its lane's last try for `retry_s` and a hit then a peek mostly fall in a lane already tried.
-    pub lone_peek: Option<LonePeek>,
     /// A shooter's death keeps the tries on his areas for a while ([`KeepAfterDeath`]); none: his death opens them.
     pub keep_after_death: Option<KeepAfterDeath>,
-    /// The fight side ([`RefuseFights`]): fight and roam plays aimed into a conceded area, or like the last failed try,
-    /// are refused, no K2 job opens on such an area, and a job on an area conceded ends. None (the default, A256 look 4
-    /// P1): only the objective's plays are weighed. Off by its benches against the live-like camper (look 3, 256 pairs: the
-    /// camper's kills 307 vs 315, z -0.33, while its Roam fallback stood with a goal and no route +15.8 %, z +3.4; look 4
-    /// with [`RoamAvoid`], 256 pairs: camper kills 327 vs 327, the stand +6.5 %, z +1.6).
-    pub refuse_fights: Option<RefuseFights>,
 }
 
 impl Default for Concede {
@@ -584,48 +467,8 @@ impl Default for Concede {
             retry_deg: 45.0,
             retry_s: 30.0,
             objective_weight: 0.5,
-            lone_peek: None,
             keep_after_death: Some(KeepAfterDeath::default()),
-            refuse_fights: None,
         }
-    }
-}
-
-/// [`Concede::refuse_fights`]: the fight side of no feeding. Look 3 (A253, `fx-threat-obj-nofeed-bench.md`): the like-last
-/// rule refused 1.19 M fight and roam candidates, and a bot whose fight plays it refused fell back to a Roam of a side's
-/// route (`Roam None`, never weighed): the team held Roam 53.5 % longer, its Roams ended "the route turned bad" 489 vs 231
-/// times (a route's next point by a mate's death of the last 10 s, `plays/roam.rs`), and it stood with a goal and no
-/// route 15.8 % more (z +3.4).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct RefuseFights {
-    /// [A256 P2] A Roam the team draws skips the routes through a mate's recent death ([`RoamAvoid`]). None: as before (only
-    /// a route whose first point is by a death of the last 10 s is skipped; deaths of the last 20 s weigh a route down).
-    pub roam_avoid: Option<RoamAvoid>,
-}
-
-/// [A256 P2] While the team refuses fights into its tried areas, a Roam's route is drawn only among the routes with no point
-/// within the step's turned-bad reach of a mate's death of the last `window_s`: the bot whose fight plays were refused goes
-/// another way, as a human team does after a pick (no second swing at the same angle: another position, or wait), instead of
-/// walking a route into the ground it was refused.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct RoamAvoid {
-    /// How long a mate's death keeps the routes by it out of the draw, s: the like-last rule's window (`Concede::retry_s`;
-    /// humans' re-entry into a camper's lane p75 32 s). LIKELY.
-    pub window_s: f32,
-}
-
-impl Default for RoamAvoid {
-    fn default() -> Self {
-        Self { window_s: 30.0 }
-    }
-}
-
-impl RoamAvoid {
-    /// [`Self::window_s`] in ms.
-    pub fn window_ms(&self) -> u32 {
-        (self.window_s.max(0.0) * 1000.0) as u32
     }
 }
 
@@ -652,33 +495,6 @@ impl KeepAfterDeath {
     /// [`Self::keep_s`] in ms.
     pub fn keep_ms(&self) -> u32 {
         (self.keep_s.max(0.0) * 1000.0) as u32
-    }
-}
-
-/// design-p1c item 15: a bot hit by a shooter it sensed, his spot a held line, is refused (or, objective, weighed) a play back
-/// into that lane from the bearing the hit came from for `wait_s`, while no mate stands within `mate_m` of it (with a mate
-/// it goes: two peeking together, not one after another). The second peek on the bench: 16 of 144 kills of the static
-/// stand-in, 6 of 92 of the one by a battery, a median 11 s after the first hit (`fx-threat-obj-nofeed-bench.md`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct LonePeek {
-    /// How long after the hit, s: a human team's median re-entry into a camper's lane (`fx-threat-obj-human-note.md`).
-    /// LIKELY.
-    pub wait_s: f32,
-    /// A mate this near makes the bot not alone, m: a pair that can trade (design-p1c §1, 3-5 m apart when they go). GUESS.
-    pub mate_m: f32,
-}
-
-impl Default for LonePeek {
-    fn default() -> Self {
-        Self { wait_s: 12.0, mate_m: 10.0 }
-    }
-}
-
-impl LonePeek {
-    /// [`Self::wait_s`] in ms.
-    pub fn wait_ms(&self) -> u32 {
-        (self.wait_s.max(0.0) * 1000.0) as u32
     }
 }
 
@@ -804,70 +620,6 @@ pub struct GangRule {
     pub floor: f32,
 }
 
-/// A job's pin from cover inside the held spot's own lanes (Breach part 1, `plays/crossfire.rs`): with no pin spot out
-/// of the lanes, a peek spot in his own lanes (hidden from his eye crouched, seeing him standing), held crouched with a
-/// few short peeks at his spot.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct PinFromCover {
-    /// The peek spots' ring is sampled this many times as densely as the play's own: a peek spot is a narrow lip, and
-    /// the play's samples found one in 13 % of the polls, 4x in 36 % (`breach-plan.md`). PROVEN by the read.
-    pub samples_x: u32,
-    /// A peek stands this long, s: humans holding a spot stand up from a crouch for a median 1.15 s, p75 3.2 s
-    /// (`human-peeks.md`: 10 live matches of 6-10 players, 592 holds, PROVEN).
-    pub peek_s: f32,
-    /// Hidden between peeks from this to `hide_max_s`, s (the cycle then matches the humans' rate below).
-    pub hide_min_s: f32,
-    pub hide_max_s: f32,
-    /// At most this many peeks a play, then it ends (no peek pattern to read). GUESS.
-    pub peeks: u32,
-    /// At most this many peeks a minute: a cycle (peek and hide) is at least 60 / this long. Humans holding a spot
-    /// stand up 2.4 times a hold minute, 3.2 in holds they fired from (a hold's median 1.8, p75 5.7, p90 7.8; PROVEN,
-    /// `human-peeks.md`): 5 is about their p75, never their top.
-    pub per_minute: u32,
-    /// A peek spot is offered only if its walk fits the job it serves: its way (`Ctx::path_dist`) at `walk_mps` takes
-    /// at most this long, s. The jobs last a median 6.9 s (p75 13.3 s); with no cap 82 % of the walks needed longer
-    /// (median 27.6 s for 55.5 m) and only 11 of 104 arrived (`breach-plan.md`, gate 2); capped, 8 of 24 (gate 3).
-    /// PROVEN by the reads; 8 s GUESS.
-    pub peek_reach_s: f32,
-    /// The pinners' pace to a peek spot along their way, m/s: gate 3's capped walks went 1.1 m/s (14.1 m in a median
-    /// 12.6 s; they sneak near the spot). PROVEN by the read.
-    pub walk_mps: f32,
-}
-
-impl Default for PinFromCover {
-    fn default() -> Self {
-        Self { samples_x: 4, peek_s: 1.5, hide_min_s: 10.0, hide_max_s: 14.0, peeks: 4, per_minute: 5, peek_reach_s: 8.0, walk_mps: 1.1 }
-    }
-}
-
-/// [`PinFromCover`] parsed once for the play: the times in ms, the hide stretched so that no cycle beats the cap.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PinRule {
-    pub samples_x: u32,
-    pub peek_ms: u32,
-    pub hide_ms: (u32, u32),
-    pub peeks: u32,
-    /// The longest way to a peek spot, m (`peek_reach_s` at `walk_mps`).
-    pub reach_m: f32,
-}
-
-impl PinFromCover {
-    pub fn rule(&self) -> PinRule {
-        let ms = |s: f32| (s.max(0.0) * 1000.0) as u32;
-        let peek_ms = ms(self.peek_s).max(1);
-        let cycle_ms = 60_000 / self.per_minute.max(1);
-        let lo = ms(self.hide_min_s).max(cycle_ms.saturating_sub(peek_ms));
-        PinRule {
-            samples_x: self.samples_x.max(1),
-            peek_ms,
-            hide_ms: (lo, ms(self.hide_max_s).max(lo)),
-            peeks: self.peeks.max(1),
-            reach_m: self.peek_reach_s.max(0.0) * self.walk_mps.max(0.0),
-        }
-    }
-}
-
 /// The team's threat spots (K1, `threat.rs`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -908,14 +660,6 @@ pub struct ThreatTuning {
     /// costs), not with the covered floors shut (off: shut, the room's
     /// uncovered regions only, `RouteFilter::keeping_to`).
     pub lane_weighted: bool,
-    /// A3: a route walked is planned again when the covered regions change
-    /// and more than `threat::EXPOSED_M` of its way ahead is in them (off: a
-    /// route kept to its end whatever was held after it was planned).
-    /// OFF by default: its head-to-head (96 pairs, p1m 2026-10-29) cost
-    /// +17.5 % floors a match-second for the team (z +6.9) and the package
-    /// with it scored -2.0 % (z -1.4), while the package without it scored
-    /// +0.7 % (z +0.5) at the floors of OFF: CPU for no score.
-    pub replan: bool,
     /// A4: a held spot casts its lanes again when a kill comes from a
     /// bearing outside every lane cast (or the reach grows, or its centre
     /// moves), keeping the old cover until the new cast ends (off: cast
@@ -964,16 +708,10 @@ pub struct ThreatTuning {
     /// [`GroupUp::default`]; no such spot: it holds where it is, its view on him), and with the killer not known it does
     /// not trade. 120 of 243 trades started over 25 m away and 2 of them reached the killer (A396). Off: as before.
     pub trade_reach: bool,
-    /// [A302 #1] A trade in any mode goes to a cover spot round the death that sees the killer's known place from a second bearing,
-    /// off fresh deaths and their lanes (A297's [`GroupUp`] rules, `plays/trade.rs`), not onto the body; with the killer known and
-    /// no such spot, the bot holds where it is, its view on him. In 0x60217a42 the trades walked onto bodies 6-8 m from a camper
-    /// (the A297 spot was Team Deathmatch's only). `None`: off (TDM's `tdm.group` only).
-    pub trade_cover: Option<GroupUp>,
-    /// [fix-team 3] A mate's fight is answered in every mode where `tdm.group` and `tdm.squad` are off: the commander gives
+    /// [fix-team 3] A mate's fight is answered in every mode: the commander gives
     /// each fight (a teammate whose reflex holds a target) the nearest free bot within `answer_m` not holding an angle
-    /// (`answer`) and not on an objective or alarm play, and play 21's cover takes it to a spot round the mate with a line
-    /// on the mate's enemy from a second bearing, its view on him (the shared target), in the fight band (A297's cover was an
-    /// alarm and took the bots off their held angles). The rules are A297's v3 cover, with no pre-contact hold (`approach`).
+    /// and not on an objective or alarm play, and play 21's cover takes it to a spot round the mate with a line
+    /// on the mate's enemy from a second bearing, its view on him (the shared target), in the fight band.
     /// `None`: off, the trade after the mate's death only (16 local matches at 9694ea576: at 73 % of the human's kills no
     /// other enemy bot fired at or hit him; 67 % of a victim's mates within 15 m had no line to him in the 3 s before;
     /// `LOSING-TEAM-ROOT-CAUSE.md` L6).
@@ -1011,81 +749,34 @@ pub struct ThreatTuning {
     /// to the next (owner-16, 16 matches at 9694ea576: 719 of 750 roles on the human's spots were dropped so, 0.5 s after
     /// they were given; `LOSING-TEAM-ROOT-CAUSE.md` L3).
     pub job_role_needs_spot: bool,
-    /// K2: a role goes to a bot out of every held line (off: out of the
-    /// holds' only, `job_kills`; verify-703 should-fix 3). OFF by default:
-    /// alone against the four follow-ups off (96 pairs by side, 2026-10-29)
-    /// the team scored -1.4 % (z -1.4; -2.7 %, z -2.2 at 48) while its own
-    /// jobs did better (their shooters killed 247 vs 226, holders down 240
-    /// vs 273): not settled, cost seen, and no cause in the event files.
-    pub job_out_of_all_lines: bool,
     /// K2: a Crossfire finds its job's held line by the spot's id, its
     /// `TargetRef::ThreatSpot` (off: by the choke's point, so a plain
     /// Crossfire on an enemy's last place that is a held spot's centre was
     /// taken for the job's pin; verify-703 should-fix 5).
     pub job_line_by_id: bool,
-    /// Breach slice 0 cause 1: a job's flank and pin spot rings also take the floors of the storeys under and over
-    /// his height, within [`crate::v026g::bots::threat::JOB_LEVELS_M`] (the flank ring took only his own height, the
-    /// pin's only upward): a camper on a roof, an upper storey or a slope left the ring with no floor (26 % of each
-    /// role's unplayed roles). It fires as designed (js-mech-41ee0edb, v5: its class 150 -> 31 flanker, 148 -> 33
-    /// pinner unplayed roles, the roles unplayed -19 % / -17 %; bots' CPU 57.8 vs 58.3 ms/s). Off by default: on the
-    /// tip e9d6ad90 its own arm loses (js3-h2h-058fd2c7, 96 pairs: score -2.5 %, z -2.7; deaths +2.5 %, z +2.5;
-    /// 812a85d9 had it flat, -0.1 %). Named cause (event files): the roles it gets played die, and not to the camper:
-    /// deaths in job Flank +19 and job Crossfire +17, holders down to another enemy +16 (to the shooter 29 vs 31), the
-    /// Trades after them +32. A spot on another storey is a longer way across the map to it (LIKELY).
-    pub job_spot_levels: bool,
     /// [fix-team D5] A job's flank and pin spot queries take, for a probe with no floor at the held spot's height (the grid's
     /// window: 1.5 m under to 2 m over it), the floor of the probe's column nearest that height within `JOB_LEVELS_M` (8 m)
     /// (`SpotQuery::column_m`). Round 135 real held spots of the 16 own-play matches (Opus's D5 `none_sampled` lines), the
     /// job flank query on Rudnya came back empty 57 times in 96, 51.5 % of its samples lost to that window, every one with a
-    /// floor within 8 m in its column (the probe `tests/job_spot_stages.rs`). Not `job_spot_levels` (every storey's floor
-    /// over and under, which lost its h2h): only the one nearest floor, as the ground lies. Off: the window alone.
+    /// floor within 8 m in its column (the probe `tests/job_spot_stages.rs`). Off: the window alone.
     pub job_spot_column: bool,
     /// PR C item 20: the gang-up cap on the plays aimed at one enemy (the commander's assignment). `None` (off): the
     /// plays are handed out as before. On by default.
     pub gang_up: Option<GangUp>,
-    /// Breach part 1 (`breach-plan.md`): a job's pinner with no pin spot out of the lanes pins from cover inside his
-    /// own lanes ([`PinFromCover`]): 36 % of the pinners' unplayed roles had every pin spot in a held line, 91 % of
-    /// those in his own lanes. `None` (off): that role goes unplayed as before.
-    ///
-    /// OFF by default: the play needs a job that outlives the walk to its spot, and in the bench the jobs end in the
-    /// fight itself, a median 6.9-9.0 s (gates 2 and 3, 96 matches each: its shooter died 32 %, its Flanker went down
-    /// 24-27 %, its Pinner 13-16 %, the spot cleared 13 %, ran its time 0.3-0.6 %). The walks went 1.1 m/s: with no cap
-    /// 11 of 104 arrived; capped to a walk that fits the job, 8 of 24 (0.08 a match), and 0 kills or deaths at a peek
-    /// in 96 matches. A longer job would not help (they end in the fight, not on a timer); nearer spots cannot be
-    /// reached in time. Kept for a mode or an enemy whose spots outlive a walk (a sniper held for minutes).
-    pub pin_from_cover: Option<PinFromCover>,
-    /// Play 28 (the owner's X3 part 2, 2026-10-26): a free teammate whose weapon reaches a sensed enemy sniper (a rifle, a
-    /// sniper rifle) takes a spot that sees his last sensed place within its own reach, from a way hidden from him and out of
-    /// his lanes, and answers him from there. Off: no bot is offered the play. OFF by default, not settled (96 pairs by side,
-    /// 2026-10-30): score +1.5 % (z +0.9) on seeds 1-4, -1.5 % (z -1.0) on seeds 5-8; it fires (4.6 starts a match, 0.2 sniper
-    /// kills by answerers) but the snipers killed and the deaths to them do not move, and it scores plays +6 %. A210
-    /// (2026-11-01): its runs lasted 5 s (a quarter taken mid-walk by a play of its band, a third lapsing with the bot's own
-    /// 10 s sense of him); now its walk is a hold walking to its spot and it answers the sniper the team remembers.
-    pub answer_sniper: bool,
-    /// X3 (the owner, 2026-10-26: "keep to the task by a route out of the sniper's sight"): a sniper the team senses is a
-    /// threat spot at once, with lanes all round him (the ground he sees within his weapon's reach), so the routes of the team
-    /// keep out of his sight as they keep out of a shooter who has killed (`ThreatTuning::sprint` crosses where they cannot).
-    /// Off: a sniper is kept out of only after he has killed. OFF by default, not settled (96 pairs by side, 2026-10-30):
-    /// score +1.7 % (z +1.1) on seeds 1-4, -3.0 % (z -1.8) on seeds 5-8, deaths to snipers within 10 s of a sighting -16 % then
-    /// +10 %; it costs +9 % of the rays cast a second. A210 (2026-11-01): with `sniper_memory` on (the default) the sensed
-    /// snipers are spots whatever this says (its one read, `commander.rs`: `sniper_lanes || sniper_memory.is_some()`), so it
-    /// acts only with the memory off; it stays OFF.
-    pub sniper_lanes: bool,
-    /// #25b: a sensed sniper's spot remembered for about two minutes as his area ([`SniperMemory`]); it makes the spots
-    /// whether or not `sniper_lanes` is on. Off: `sniper_lanes`' spots as #836 made them (held 15 s after a sense), and no
-    /// objective play weighs them. ON by default (the coordinator's rule, 2026-10-31: TDM's deaths to snipers settled, no
+    /// #25b: a sensed sniper's spot remembered for about two minutes as his area ([`SniperMemory`]).
+    /// ON by default (the coordinator's rule, 2026-10-31: TDM's deaths to snipers settled, no
     /// cost in batteries or by the stand-in sniper; by side, memory with all its consumers vs off): TDM deaths to snipers
     /// -6 % (120 pairs, z -2.4; score +3.0 % z +2.0 on the 84 fresh), batteries score +0.2 % (120 pairs, z +0.2), the
     /// stand-in cell -0.4 % (384 pairs over both camper placements and two seed sets). An earlier -1.6 % on one seed set
     /// did not replicate. Its detours (+46-59 %) pass known enemies no more than the ways they replace, and die no more.
     pub sniper_memory: Option<SniperMemory>,
     /// design-p1c §3 "no feeding" and items 11, 15 ([`Concede`], `concede.rs`): a team's failed tries on a shooter's area
-    /// counted per area; after enough, the area is conceded for a while; a retry must differ from the last. ON by default
-    /// with its objective side only (`Concede::refuse_fights` none, A256 look 4 P1): an objective play aimed into a
+    /// counted per area; after enough, the area is conceded for a while; a retry must differ from the last. ON by default:
+    /// an objective play aimed into a
     /// conceded area, or like the last failed try there (the same lane within 30 s of a mate's death), is weighed down,
     /// never refused. By side against the live-like camper (`camper-cell-live.env`, 256 pairs, 512 matches): collectors
-    /// dying with their battery in a held lane of their team 198 vs 263 (-24.7 %, paired z -2.65; look 3, with the fight
-    /// side too: 168 vs 268, z -4.0), deliveries 853 vs 856, score -0.1 % (z -0.2), no guard flagged, stood with a goal and
+    /// dying with their battery in a held lane of their team 198 vs 263 (-24.7 %, paired z -2.65),
+    /// deliveries 853 vs 856, score -0.1 % (z -0.2), no guard flagged, stood with a goal and
     /// no route +4.7 % (z +1.5); the camper's kills 364 vs 368 (z -0.23).
     pub concede: Option<Concede>,
     /// design-p1c §1, items 13, 14, 16, 18 ([`Breach`], `breach.rs`): the group push on a held spot whose Flank failed or
@@ -1097,23 +788,6 @@ pub struct ThreatTuning {
     /// not only after a failed Flank; at the go the first crosser with a frag throws first at the spot (A170's held-spot
     /// throw, its roll not paced). Only with `breach` on. Off: as before.
     pub spawn_exit_breach: bool,
-    /// design-p1c §6, two campers covering one lane ([`PairTarget`]): of two holds whose lanes cover common ground, a job
-    /// opens only on the one with more kills. `None` (off): each hold gets its own job, up to `threat::JOBS_MAX`. OFF by
-    /// default: the bench has one stand-in camper, so no by-side bench of a pair yet.
-    pub pair_target: Option<PairTarget>,
-    /// A229 ([`WalkWatch`], `plays/watch.rs`): a play's walk with a known threat ahead looks at it (the spot of a held lane
-    /// the bot stands in; with `known`, an enemy's last known place) instead of along the route. OFF by default: by side
-    /// against the stand-in human (128 pairs, 2026-11-01) kills +0.4 % (z +0.3) and deaths -0.4 % (z -0.3), but a watched
-    /// walk takes no sprint, so the objective plays lost theirs (Intercept sprinting -59 %, Escort -43 %): delivered -8 %
-    /// (z -2.4), enemy carriers killed -24 % (z -3.1), own carriers lost +32 % (z +3.1)
-    /// (`traces-20261028/fx-threat-obj-a229-a231-note.md` §6).
-    pub walk_watch: Option<WalkWatch>,
-    /// A320 (`traces-20261028/fx-fights-a320-flank-routes-design.md`, `camp_flank.rs`): the job's flanker on a held spot
-    /// within 5 m of a known camp spot of the other side walks one of the routes made ahead of time round it (hidden from
-    /// the spot's eyes, from the side's ways in to a firing floor 8-25 m off his lane; the human winning paths first), the
-    /// next flanker of the job the next route; no such spot or no table (`bot-flank-routes.json`): the flank as before.
-    /// OFF until its by-side bench against the calibrated farming camper ([`CampFlank`]).
-    pub camp_flank: Option<CampFlank>,
     /// `threat.spot_follows_m` [A320 F7]: a kill spot whose shooter the team senses afresh (its own senses and callouts,
     /// `Track::own`) farther than this from it moves to him: its place and kept kills' place become his, its lanes are cast
     /// again (as a sensed sniper's spot follows him). Off: a kill spot stays where he killed from, held by its kills' strength
@@ -1136,124 +810,9 @@ pub struct ThreatTuning {
     /// `threat.replan_on_cue` [A342c]: when a held spot is first cued for the jobs, each of the team's bots looks once at its
     /// route ahead against the team's cover (A3's test: more than `EXPOSED_M` of it exposed) and re-plans it out of his lanes
     /// to the same goal (the owner's rule: change the approach, not the objective). fx-review A342 §5: 30 of 47 after-cue kills
-    /// were bots already in his lane when the cue came, who stayed (route costs apply only to a route drawn). A3 itself
-    /// (`replan`, every change of the cover) stays off for its cost; this looks once a cue. A bot holding a post with no route
+    /// were bots already in his lane when the cue came, who stayed (route costs apply only to a route drawn). A bot holding a post with no route
     /// is not moved. Off: as before.
     pub replan_on_cue: bool,
-}
-
-/// A320 [`ThreatTuning::camp_flank`]: the flank routes round the known camp spots, and what the flanker does when the camper
-/// dies before it arrives.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct CampFlank {
-    /// `threat.camp_flank.hold_ms`: the camper died with the flanker on its route or at its firing floor (B3d: before 17 of
-    /// 18 flankers arrived): the flanker goes on to the firing floor and holds it for his return this long after his death,
-    /// ms, crouched with its sights on the spot (humans wait for a camper they know to come back); it ends sooner when he
-    /// is sensed away from the spot or the bot carries a battery. None: the flank ends with the job, as before. GUESS 20 s.
-    pub hold_ms: Option<u32>,
-    /// `threat.camp_flank.alarm_near_fire_m`: a route walker this near its firing floor (metres of route left) is offered
-    /// its flank in the alarm band, so a Trade or another alarm play does not take it there (B3f8: 5 of 18 walks were
-    /// taken by a Trade); healing and retreat still do. None: its band as any job's.
-    pub alarm_near_fire_m: Option<f32>,
-    /// `threat.camp_flank.follow_m`: a route walker (or a flanker peeking at its firing floor) whose team senses the camper
-    /// (`Track::own`, its own senses and callouts, within 3 s) farther than this from the walked spot follows him: the
-    /// routes of the known camp spot at that place, else the walk ends (B3f6-B3f9: at 5 of 9 arrivals with him alive he
-    /// was 26-111 m away). None: the walk goes to the spot of its cue.
-    pub follow_m: Option<f32>,
-    /// `threat.camp_flank.inertia` [F1, commitment as momentum]: a route walker's flank is in the alarm band for its whole
-    /// walk with this much added to its score at its firing floor (in proportion to the share of the route walked), and is
-    /// not held by `commit.hold_to_arrival`: another alarm play (a Trade, B3f8: 5 of 18 walks) takes it only when it scores
-    /// more than the walk with its bonus by the commander's margin (utility AI's inertia, Dave Mark's IAUS). None: as before.
-    pub inertia: Option<f32>,
-    /// `threat.camp_flank.keep_old_flank` [F6]: the job's flanker takes a camp route only when it arrives no later than the
-    /// old flank's spot (its walk, straight-line metres), and a walk that ends because he moved where no known spot is goes
-    /// on as the old flank round the held spot: so the switch never flanks him less than the old flank (B3f12+B3f13: his
-    /// kills +26.7 %, most outside the walks, his deaths fewer; the old flank, 12-30 m from him, replaced by walks that
-    /// mostly ended early). Off: the camp route whenever there is one, and such a walk ends.
-    pub keep_old_flank: bool,
-    /// `threat.camp_flank.spare_flanker` [F8]: a job on a held spot at a known camp spot gives its flanker role to a spare,
-    /// not the front: the free mate nearest one of that spot's route starts, the mate nearest him left out (the job's pick
-    /// was the nearest free mate, the gun already on him, whom the walk then took off the front: with every walking variant
-    /// his kills rose 20-27 % while covered deaths stayed flat). Off: the nearest free mate, as before.
-    pub spare_flanker: bool,
-}
-
-/// A229 (`traces-20261028/fx-threat-obj-a229-a231-note.md`): a walk looks along its route, so a bot walks into a lane its
-/// team knows with the view where the route goes (bench, tip c31448aa: in a held lane of the team the view was on its spot
-/// 27 % of the walking ticks in batteries, 33 % in TDM, the spot behind 25 % / 15 %). A human clears the known angle as he
-/// walks toward it; Counter-Strike's bot looks at its path's encounter spots.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct WalkWatch {
-    /// A threat this far off the walk's heading or less is ahead, degrees: a lane walked across, not toward its spot,
-    /// keeps the route's view and the sprint. GUESS.
-    pub ahead_deg: f32,
-    /// Also an enemy's last known place ([`WatchKnown`]); `None`: only the held lanes' spots.
-    pub known: Option<WatchKnown>,
-    /// [A290] The watch only near the point watched, the sprint and the route's view kept farther, and the sights up nearer
-    /// ([`WatchNear`]); `None`: watched at any distance (A229 as merged, which lost the sprint on long walks: deliveries
-    /// -11.5 %, z -2.2).
-    pub near: Option<WatchNear>,
-}
-
-impl Default for WalkWatch {
-    fn default() -> Self {
-        Self { ahead_deg: 60.0, known: Some(WatchKnown::default()), near: Some(WatchNear::default()) }
-    }
-}
-
-/// [A290] [`WalkWatch::near`]: a human clears the angle he walks into, not one a field away. A287 (the owner's 8 local PvB
-/// matches, `traces-20261028/fx-fights-a287-owner-beats-bots.md`): half the bots he killed died before they could answer,
-/// 88 % of them knowing he was near (told, heard, seen), their view on their route; his kills at a median 15.5 m (p75 22.1 m).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct WatchNear {
-    /// The point watched is this near or nearer, m: farther, the walk keeps the route's view and its sprint. From A287's p75.
-    pub watch_m: f32,
-    /// This near or nearer, the sights are up too (the AIM key held), as a player walks into a fight, m. From A287's median.
-    pub aim_m: f32,
-}
-
-impl Default for WatchNear {
-    fn default() -> Self {
-        Self { watch_m: 25.0, aim_m: 15.0 }
-    }
-}
-
-/// [`WalkWatch::known`]: the last place the bot's or its team's own senses gave an enemy (`Track::own`), ahead and near.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct WatchKnown {
-    /// A place given within this is known, ms (as the detour count's `KNOWN_MS`). GUESS.
-    pub ms: u32,
-    /// At most this far, m: a rifle's fight range (A220: kills at about 15 m, A221 bands to 65 m). GUESS.
-    pub max_m: f32,
-}
-
-impl Default for WatchKnown {
-    fn default() -> Self {
-        Self { ms: 10_000, max_m: 60.0 }
-    }
-}
-
-/// design-p1c §6 (`traces-20261028/fx-threat-obj-two-campers-note.md`): a team that beats two campers covering one lane takes
-/// them one at a time (live, 373 pairs: the first falls a median 33 s after the pair's first kill, the second 43 s after him),
-/// and the one taken first is the one who had killed more when the pair formed (161 of 255, 63 %; the nearer 55 %, the one
-/// who began first 55 %). So of two holds whose lanes cover common ground, the job (K2) opens on the one with more kills
-/// (ties: sensed latest, then the lower id); the other has none while both hold, unless one runs on it already. Their lanes
-/// stay costed (K1), and a role's spot stays out of every held line, so nobody crosses ground both see.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct PairTarget {
-    /// The lanes are walked in steps this long for a point the other covers, m. GUESS.
-    pub step_m: f32,
-}
-
-impl Default for PairTarget {
-    fn default() -> Self {
-        Self { step_m: 5.0 }
-    }
 }
 
 /// How a bot commits to a play it has started (the commander's keep rule,
@@ -1320,14 +879,6 @@ pub struct CommitTuning {
     /// filler for one pass, then the Collect back: 35 flips within 3 s).
     /// On with `crossfire_apart_mates` (its bench): those flips 21 vs 38.
     pub held_in_pass: bool,
-    /// [A192] A Crossfire offer's score is taken times the chance it is
-    /// still wanted at arrival, `exp(-walk_s / tau)`, the walk at a run's
-    /// pace to the choke (the bench: of the takes that ended before the
-    /// spot, the walk's median time to the end was about 13 s). None: off,
-    /// the default: with 13 s the drop-one arm without it held more (arrivals
-    /// 409 vs 388, kills while holding 78 vs 56, takes a match 14.4 vs 12.7)
-    /// for deaths before arrival a take 0.268 vs 0.285 (`drop-a192-20261031T0043`).
-    pub crossfire_arrival_tau_s: Option<f32>,
 }
 
 /// [fix-team, multi-attacker support] A mate's attackers: the enemy his reflex fights, the one his last hit came from (the
@@ -1364,7 +915,6 @@ impl Default for CommitTuning {
             crossfire_point_s: 30.0,
             crossfire_apart_mates: true,
             held_in_pass: true,
-            crossfire_arrival_tau_s: None,
         }
     }
 }
@@ -1380,7 +930,6 @@ impl Default for ThreatTuning {
             lane_cost: 3.0,
             whole_route_floors: SEARCH_FLOORS_PER_POLL,
             lane_weighted: true,
-            replan: false,
             recast: true,
             area: true,
             job: true,
@@ -1391,8 +940,7 @@ impl Default for ThreatTuning {
             clear_by_look: true,
             trade_out_of_lines: true,
             trade_reach: true,
-            trade_cover: None,
-            support: Some(GroupUp { approach: None, ..GroupUp::default() }),
+            support: Some(GroupUp::default()),
             support_attackers: Some(SupportAttackers::default()),
             pair_up_hidden: true,
             crossfire_out_of_lines: true,
@@ -1401,21 +949,13 @@ impl Default for ThreatTuning {
             job_role_offer: true,
             job_strongest_first: true,
             job_role_needs_spot: true,
-            job_out_of_all_lines: false,
             job_line_by_id: true,
-            job_spot_levels: false,
             job_spot_column: true,
             gang_up: Some(GangUp::default()),
-            pin_from_cover: None,
-            answer_sniper: false,
-            sniper_lanes: false,
             sniper_memory: Some(SniperMemory::default()),
             concede: Some(Concede::default()),
             breach: Some(Breach::default()),
             spawn_exit_breach: true,
-            pair_target: None,
-            walk_watch: None,
-            camp_flank: None,
             spot_follows_m: None,
             lane_goal_weight: None,
             no_lone_m: None,
@@ -1527,11 +1067,6 @@ pub struct AvoidTuning {
     pub ahead_ms: u32,
     /// How often a bot that is not stepping looks again at the grenades, ms.
     pub look_ms: u32,
-    /// A step out of a blast is walked as a person walks out of one (register #30): the floor is the nearest outside the radius whose
-    /// planned route fits what the legs can count on over the fuse that is left (`hazards::escape_reach_m`, not the sprint over
-    /// all of it), the walk is `Pace::Escape(EscapeWhy::Grenade)` (the sprint on any route, the sights, crouch, side steps and
-    /// trigger let go). Off: the nearest floor by link distance at 5 m/s, `Pace::Run` with the sights up.
-    pub escape: bool,
 }
 
 impl Default for AvoidTuning {
@@ -1548,7 +1083,6 @@ impl Default for AvoidTuning {
             margin_m: 0.5,
             ahead_ms: 1_000,
             look_ms: 200,
-            escape: false,
         }
     }
 }
@@ -1611,12 +1145,6 @@ pub struct ThinkTuning {
     /// Plant TDM 690 -> 106); the all-off arm keeps it (its old value is the proven hold). Off: such a goal is asked every
     /// 0.5 s while the play keeps it.
     pub goal_off_floor_no_way: bool,
-    /// A walked leg of a bot's route that crosses a doorway gets a corner at the middle of the opening
-    /// ([`super::super::doors::centre_of`], `Route::door_centred`) and the walk steers at it before the corner after it
-    /// (`Route::gate_within`): the walk's look-ahead cuts the corner before a doorway and the body arrives off the route,
-    /// 0.32 m from the jamb on floors the grid keeps 0.3175 m from a wall, where the client's body holds 0.41 m (A66,
-    /// Chemical Plant's 717 door). Off: the route as the planner pulled it.
-    pub door_centres: bool,
     /// A pulled route's corners are kept where the capsule fits (`Route::wall_cleared`, A191b): a corner on a floor under 0.41 m
     /// from a wall moves to a floor within 0.5 m with room, and a leg that passes a wall under the capsule's 0.38 m gets a corner
     /// at a floor with room beside the dip. The grid keeps its floors 0.3175 m from walls, where a live capsule does not fit, and
@@ -1650,7 +1178,6 @@ impl Default for ThinkTuning {
             rest_off_lip: true,
             stranded_start: true,
             goal_off_floor_no_way: true,
-            door_centres: false,
             wall_clear_corners: true,
             stamina: true,
             stamina_rates: StaminaRates::Kit,

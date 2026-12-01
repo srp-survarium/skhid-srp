@@ -239,11 +239,7 @@ impl Bots {
                     // [threat.concede] And a failed try on his area (design-p1c §3, item 11): what the bot was doing on him.
                     if let Some(concede) = self.tunings.of(team as u8).threat.concede {
                         if held {
-                            let answering = self.bots.iter().flatten().find(|b| b.place == a.place).and_then(|b| b.assignment.as_ref()).is_some_and(|p| {
-                                p.kind == plays::PlayKind::Answer && p.target == plays::TargetRef::Place(killer)
-                            });
-                            let play = if answering { super::concede::TryKind::Answer } else { super::concede::TryKind::Peek };
-                            super::concede::died(&mut self.teams[team].features.threat, team as u8, a.place, death.at, killer, at, play, time, &concede.rules());
+                            super::concede::died(&mut self.teams[team].features.threat, team as u8, a.place, death.at, killer, at, super::concede::TryKind::Peek, time, &concede.rules());
                         } else {
                             super::concede::found(&mut self.teams[team].features.threat, team as u8, death.at, killer, at, time, &concede.rules());
                         }

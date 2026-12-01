@@ -15,7 +15,6 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::v026g::bots::doors;
 use crate::v026g::bots::kin::{Kinematics, TICK_S};
 use crate::v026g::bots::path::Route;
 
@@ -156,7 +155,7 @@ impl Turns {
                 let (a, b) = (w[0].at, w[1].at);
                 let (qa, qb) = (quarter(a), quarter(b));
                 let leg = [qa[0], qa[1], qa[2], qb[0], qb[1], qb[2]];
-                doorways.extend(*self.legs.entry(leg).or_insert_with(|| doors::centre_of(at.grid, a, b)));
+                doorways.extend(*self.legs.entry(leg).or_insert_with(|| super::passes::door_centre_of(at.grid, a, b)));
             }
             for &gate in route.gates() {
                 if !doorways.iter().any(|d: &Vec3| d.distance_xz(gate) < 1.0) {

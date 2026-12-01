@@ -27,7 +27,6 @@
   "jump_snap": "by_keys",
   "edge": "controller",
   "step_input": "previous",
-  "open_edge_cost": 0.0,
   "walk_off_landing": "by_speed",
   "fix_floor": "under_in_jump",
   "pitch_scale": "client",

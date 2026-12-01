@@ -16,94 +16,6 @@ use super::know::{Fighting, Loss};
 use super::tuning::GroupUp;
 use super::view::Place;
 
-/// A bot of the team at a commander pass: its place, its feet if alive, its partner now, and when that partner died (the
-/// kill feed) if it did.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Member {
-    pub place: Place,
-    pub feet: Option<Vec3>,
-    pub partner: Option<Place>,
-    pub partner_died: Option<u32>,
-}
-
-/// A bot's partner after [`pair`]: whom, and whether the partner has it for partner too.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Paired {
-    pub place: Place,
-    pub partner: Option<Place>,
-    pub mutual: bool,
-}
-
-/// A partner who died is kept this long, ms, so its living mate can trade the death (play 21's `fresh_s` is 3 s).
-pub const KEEP_DEAD_MS: u32 = 5_000;
-
-/// The team's bots paired by position (in place order of `members`):
-/// - a dead bot keeps its partner (nothing to pair);
-/// - a living bot whose partner died within [`KEEP_DEAD_MS`] keeps it (its trade);
-/// - a living pair that had each other and stands within `keep_m` stays;
-/// - the other living bots pair greedily, the nearest two first (ties by place);
-/// - an odd one out partners its nearest living mate one way, or keeps the one it had.
-pub fn pair(members: &[Member], now: u32, keep_m: f32) -> Vec<Paired> {
-    let mut out: Vec<Paired> = members
-        .iter()
-        .map(|m| Paired { place: m.place, partner: m.partner, mutual: false })
-        .collect();
-    let index = |place: Place| members.iter().position(|m| m.place == place);
-    let feet = |i: usize| members[i].feet;
-    let mut free: Vec<bool> = members.iter().map(|m| m.feet.is_some()).collect();
-    // Living bots trading a dead partner keep it.
-    for (i, m) in members.iter().enumerate() {
-        if m.feet.is_some() && m.partner_died.is_some_and(|t| now.saturating_sub(t) <= KEEP_DEAD_MS) {
-            free[i] = false;
-            out[i].mutual = false;
-        }
-    }
-    // Pairs that had each other and still stand together.
-    for i in 0..members.len() {
-        let Some(j) = members[i].partner.and_then(index) else { continue };
-        if j <= i || !free[i] || !free[j] || members[j].partner != Some(members[i].place) {
-            continue;
-        }
-        if let (Some(a), Some(b)) = (feet(i), feet(j))
-            && a.distance_xz(b) <= keep_m
-        {
-            free[i] = false;
-            free[j] = false;
-            out[i] = Paired { place: members[i].place, partner: Some(members[j].place), mutual: true };
-            out[j] = Paired { place: members[j].place, partner: Some(members[i].place), mutual: true };
-        }
-    }
-    // The rest, nearest two first.
-    let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
-    for i in 0..members.len() {
-        for j in i + 1..members.len() {
-            if let (true, true, Some(a), Some(b)) = (free[i], free[j], feet(i), feet(j)) {
-                pairs.push((a.distance_xz(b), i, j));
-            }
-        }
-    }
-    pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
-    for (_, i, j) in pairs {
-        if free[i] && free[j] {
-            free[i] = false;
-            free[j] = false;
-            out[i] = Paired { place: members[i].place, partner: Some(members[j].place), mutual: true };
-            out[j] = Paired { place: members[j].place, partner: Some(members[i].place), mutual: true };
-        }
-    }
-    // An odd one out: its nearest living mate, one way.
-    for i in 0..members.len() {
-        let Some(me) = feet(i).filter(|_| free[i]) else { continue };
-        let nearest = (0..members.len())
-            .filter(|&j| j != i)
-            .filter_map(|j| feet(j).map(|f| (f.distance_xz(me), j)))
-            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
-            .map(|(_, j)| members[j].place);
-        out[i] = Paired { place: members[i].place, partner: nearest.or(members[i].partner), mutual: false };
-    }
-    out
-}
-
 /// The team's fights now from each living bot's reflex target, `(mate, enemy)`: a fight that goes on keeps the time it began
 /// (from `before`), a new one begins `now`.
 pub fn fighting(targets: &[(Place, Place)], before: &[Fighting], now: u32) -> Vec<Fighting> {
@@ -347,30 +259,6 @@ pub fn holds(kind: super::plays::PlayKind) -> bool {
     matches!(kind, PlayKind::Crossfire | PlayKind::HoldExit | PlayKind::Cut | PlayKind::Ambush | PlayKind::GuardLead)
 }
 
-/// [A297 v4] Whether a mover on this play walks into an enemy alone when it goes on (the plays a hold may stop): a roam, a
-/// pair-up, a buddy's follow, a hunt, a flank. Holders and the cover itself never hold short.
-pub fn moves(kind: Option<super::plays::PlayKind>) -> bool {
-    use super::plays::PlayKind;
-    matches!(kind, None | Some(PlayKind::Roam | PlayKind::PairUp | PlayKind::Buddy | PlayKind::Hunt | PlayKind::Flank))
-}
-
-/// [A297 v4] A mover approaching an enemy: where it stands, where it knows him, and when the approach began.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Approaching {
-    pub at: Vec3,
-    pub enemy: Vec3,
-    pub since: u32,
-}
-
-/// [A297 v4] Whether the mover `a` holds short at `now`: within `hold_ms` of the approach's start, while its answerer (if any)
-/// does not stand within `ring_m` of it off its line to him (by `cover_ok`'s line test, no deaths counted).
-pub fn holds_short(a: Approaching, now: u32, hold_ms: u32, answerer: Option<Vec3>, ring_m: f32, rules: &GroupUp) -> bool {
-    if now.saturating_sub(a.since) >= hold_ms {
-        return false;
-    }
-    !answerer.is_some_and(|b| b.distance_xz(a.at) <= ring_m && cover_ok(b, a.at, a.enemy, &[], now, rules).is_ok())
-}
-
 /// The walk from `from` to `to`, m (Breach's `walk_m`): the regions' way between their floors, at least the straight line; the
 /// straight line where `from` has no floor under it; `None` where `to` has no floor or no way reaches it. The v3 bench's
 /// "stood with a goal and no route" rose 10 % with the covers (Trade 15,407 of those ticks): a cover spot must be walkable.
@@ -457,57 +345,6 @@ pub fn counted() -> [u64; COUNTS.len()] {
 mod tests {
     use super::*;
 
-    fn at(x: f32, z: f32) -> Option<Vec3> {
-        Some(Vec3::new(x, 0.0, z))
-    }
-
-    fn m(place: Place, feet: Option<Vec3>, partner: Option<Place>) -> Member {
-        Member { place, feet, partner, partner_died: None }
-    }
-
-    fn partner_of(out: &[Paired], place: Place) -> Option<Place> {
-        out.iter().find(|p| p.place == place).and_then(|p| p.partner)
-    }
-
-    #[test]
-    fn bots_pair_with_the_nearest_not_by_place_order() {
-        // Place order would pair 1-2 and 4-6; by position 1-4 and 2-6.
-        let members = [m(1, at(0.0, 0.0), None), m(2, at(100.0, 0.0), None), m(4, at(5.0, 0.0), None), m(6, at(95.0, 0.0), None)];
-        let out = pair(&members, 10_000, 35.0);
-        assert_eq!(partner_of(&out, 1), Some(4));
-        assert_eq!(partner_of(&out, 4), Some(1));
-        assert_eq!(partner_of(&out, 2), Some(6));
-        assert!(out.iter().all(|p| p.mutual));
-    }
-
-    #[test]
-    fn a_pair_within_keep_stays_even_when_another_mate_is_nearer() {
-        let members = [m(1, at(0.0, 0.0), Some(2)), m(2, at(30.0, 0.0), Some(1)), m(4, at(3.0, 0.0), None), m(6, at(60.0, 0.0), None)];
-        let out = pair(&members, 10_000, 35.0);
-        assert_eq!(partner_of(&out, 1), Some(2));
-        assert_eq!(partner_of(&out, 4), Some(6));
-        // Too far apart now: paired again.
-        let members = [m(1, at(0.0, 0.0), Some(2)), m(2, at(40.0, 0.0), Some(1)), m(4, at(3.0, 0.0), None), m(6, at(42.0, 0.0), None)];
-        let out = pair(&members, 10_000, 35.0);
-        assert_eq!(partner_of(&out, 1), Some(4));
-        assert_eq!(partner_of(&out, 2), Some(6));
-    }
-
-    #[test]
-    fn a_fresh_dead_partner_is_kept_for_the_trade_and_an_old_one_is_not() {
-        let mut a = m(1, at(0.0, 0.0), Some(2));
-        a.partner_died = Some(8_000);
-        let members = [a, m(2, None, Some(1)), m(4, at(3.0, 0.0), None)];
-        let out = pair(&members, 10_000, 35.0);
-        assert_eq!(partner_of(&out, 1), Some(2), "trading its partner's death");
-        assert_eq!(partner_of(&out, 2), Some(1), "the dead keep theirs");
-        assert_eq!(partner_of(&out, 4), Some(1), "odd one out: nearest living, one way");
-        assert!(!out[2].mutual);
-        let out = pair(&members, 20_000, 35.0);
-        assert_eq!(partner_of(&out, 1), Some(4));
-        assert_eq!(partner_of(&out, 4), Some(1));
-    }
-
     #[test]
     fn a_fight_keeps_its_start_and_a_new_one_starts_now() {
         let before = [Fighting { mate: 1, enemy: 9, since: 1_000 }, Fighting { mate: 2, enemy: 9, since: 2_000 }];
@@ -536,23 +373,6 @@ mod tests {
         // A death farther out on the same bearing: the spot is in the lane that killed.
         let far = Loss { at: Vec3::new(30.0, 0.0, 30.0), time: 5_000, spawner: None };
         assert_eq!(cover_ok(side, mate, enemy, &[far], 10_000, &rules), Err(NotCover::InKilledLane));
-    }
-
-    #[test]
-    fn a_lone_mover_holds_short_until_its_answerer_is_by_it_off_its_line_or_the_hold_runs_out() {
-        use crate::v026g::bots::plays::PlayKind;
-        let rules = GroupUp::default();
-        let a = Approaching { at: Vec3::new(20.0, 0.0, 0.0), enemy: Vec3::new(0.0, 0.0, 0.0), since: 1_000 };
-        // No answerer: holds for 3 s, then goes.
-        assert!(holds_short(a, 2_000, 3_000, None, 18.0, &rules));
-        assert!(!holds_short(a, 4_000, 3_000, None, 18.0, &rules));
-        // The answerer far off: holds; by it but behind it on its line: holds; by it off the line: goes.
-        assert!(holds_short(a, 2_000, 3_000, Some(Vec3::new(60.0, 0.0, 0.0)), 18.0, &rules));
-        assert!(holds_short(a, 2_000, 3_000, Some(Vec3::new(28.0, 0.0, 1.0)), 18.0, &rules));
-        assert!(!holds_short(a, 2_000, 3_000, Some(Vec3::new(18.0, 0.0, 10.0)), 18.0, &rules));
-        // Only movers hold.
-        assert!(moves(None) && moves(Some(PlayKind::Roam)) && moves(Some(PlayKind::PairUp)));
-        assert!(!moves(Some(PlayKind::Crossfire)) && !moves(Some(PlayKind::Trade)) && !moves(Some(PlayKind::Retreat)));
     }
 
     #[test]

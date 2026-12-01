@@ -6,25 +6,6 @@
 
 use super::*;
 
-/// A use is pressed at a stand only when the latest world puts the body there (A281 (a)): the reckoning had bots on the ground
-/// slot beside the battery while the client had lifted them 1 m onto the root, and they pressed 19 times from up there (PROVEN,
-/// the recording). The world's feet must be within `across_m` across and `up_m` up or down of the stand, in a world no older
-/// than the arrival; a world that says otherwise gives the stand up (the body cannot hold it); none yet waits up to `wait_ms`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct WorldStand {
-    pub across_m: Metres,
-    pub up_m: Metres,
-    pub wait_ms: u32,
-}
-
-impl Default for WorldStand {
-    fn default() -> Self {
-        // Across: the take's own "arrived" tolerance (`AT_STAND_M` twice); up: a stand is reached within 0.4 m up or down.
-        Self { across_m: Metres::of(0.5), up_m: Metres::of(0.4), wait_ms: 1_500 }
-    }
-}
-
 /// What a team remembers of its failed takes (A281 (b), A282, A394): the stands its bots gave up are the team's, not one bot's,
 /// for `keep_s`; [A394] a battery whose Collect plays failed `aside_after` times at one place, by any of the team's bots, for
 /// any reason and of any length ("could not take it", "no way to its goal", any other failure), is set aside for the whole team
@@ -49,26 +30,6 @@ impl Default for TeamMemory {
     }
 }
 
-/// Stands farther round a battery (A281 (c)): the ring's radii 0.45-1.2 m gain these, with the eye at most `use_m` from the
-/// battery's point (the client's ray is 1.80 m). Live humans take from 1.72 m across (median, 280 tries, p10 0.77 m) looking
-/// 15 degrees down; the near ring looks steeper and meets more of what lies over a battery. The nearest stand still comes first.
-/// With `pitch` by the view's scale (the default) the 1.2 m stands pass and these are the same stands (within the ring's
-/// 0.35 m `SAME_STAND_M`): they add nothing until the ring keeps one stand per radius (PROVEN by the far-stands test).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct FarStands {
-    pub radii_m: [Metres; 2],
-    pub use_m: Metres,
-}
-
-impl Default for FarStands {
-    fn default() -> Self {
-        // 1.45 m: a crouched eye (1.04 m) is 1.73 m from a floor battery's point there, under the client's 1.80 m ray; at 1.5 m
-        // it is 1.77 m, with no room for a body stopped a little off its stand.
-        Self { radii_m: [Metres::of(1.35), Metres::of(1.45)], use_m: Metres::of(1.78) }
-    }
-}
-
 /// The steepest look down a take's stand is judged by (A281 (d)). `ViewScale` is the default and the all-off arm keeps it
 /// (`KEPT_RIGHT`): the old constants assume a view that stops at 1 rad, while the client's stops at 67.48 degrees down
 /// (`bots/pitch.rs`, `PitchScale::Client`, #833; PROVEN), so they judged stands by a stop the game does not have. The owner,
@@ -83,14 +44,6 @@ pub enum TakePitch {
     #[default]
     ViewScale,
 }
-
-/// A crossing searched again from a zone floor (A282 (e)): a body that stepped onto a zone's floors by its crossing's edge
-/// searched with the plain search (which keeps off the zone) and, the regions saying a plain way is there, no crossing's search
-/// (`crossing::wanted`): no route, the goal "no way" (PROVEN, probe: 16-32 such floors by each edge). With this, a failed plain
-/// search from a floor zones on all match mark asks the crossing's search.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct CrossFromZone {}
 
 /// A battery the team believes lies where no floor can hold it is forgotten, and the team looks where it last lay on a floor (A296
 /// item 1, the owner's match 0x33e42d77): battery 2 fell through the floor where its carrier died (251-255 s, the HUD following it
@@ -260,11 +213,8 @@ impl ZoneSpend {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TakeTuning {
-    pub world_stand: Option<WorldStand>,
     pub team_memory: Option<TeamMemory>,
-    pub far_stands: Option<FarStands>,
     pub pitch: TakePitch,
-    pub cross_from_zone: Option<CrossFromZone>,
     /// ON by default and kept in the all-off arm (`KEPT_RIGHT`): believing a battery lies where no floor holds it is proven wrong
     /// (A298: Mamayev Kurgan's battery 2 lay 91 m under the map from 255 s to the end, and the team kept it "known" there). The
     /// owner, 2026-11-04 (quiz): "Yes, turn it ON", a belief-correctness fix like `pitch`. Its by-side bench was identical (168
@@ -315,11 +265,8 @@ pub struct TakeTuning {
 impl Default for TakeTuning {
     fn default() -> Self {
         Self {
-            world_stand: None,
             team_memory: Some(TeamMemory::default()),
-            far_stands: None,
             pitch: TakePitch::default(),
-            cross_from_zone: None,
             drop_impossible: Some(DropImpossible::default()),
             zone_look: Some(ZoneLook::default()),
             zone_take: Some(ZoneTake::default()),
@@ -337,11 +284,6 @@ impl TakeTuning {
             && memory.aside_after == 0
         {
             return Err("take.team_memory.aside_after".into());
-        }
-        if let Some(far) = self.far_stands
-            && (far.use_m.get() > 1.8 || far.radii_m.iter().any(|r| r.get() > far.use_m.get()))
-        {
-            return Err("take.far_stands".into());
         }
         if let Some(zone) = self.zone_take {
             if !(zone.in_mps > 0.0 && zone.in_mps <= 6.0) {

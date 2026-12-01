@@ -2533,29 +2533,6 @@ pub fn holds_merged(held: &[HeldLine], min_kills: u32, merge_m: f32) -> Vec<Held
     held.iter().filter(|l| kills(l) >= min_kills as usize).cloned().collect()
 }
 
-/// design-p1c §6 (`threat.pair_target`, `fx-threat-obj-two-campers-note.md`): the holds a job may open on when two campers
-/// cover one lane. Of two holds of two shooters that cover common ground ([`HeldLine::shares_ground`]), only the one that
-/// ranks first keeps its offer: more kills, then sensed latest, then the lower id (live humans take the one who had killed
-/// more first, 161 of 255 pairs). A hold whose job runs keeps it. The holds left out are counted ([`Count::PairLeftOut`]).
-pub fn one_of_each_pair(holds: Vec<HeldLine>, jobs: &[Job], step_m: f32) -> Vec<HeldLine> {
-    let rank = |l: &HeldLine| (l.kills, l.seen, std::cmp::Reverse(l.id));
-    let left_out: Vec<u32> = holds
-        .iter()
-        .filter(|l| {
-            !jobs.iter().any(|j| j.spot == l.id)
-                && holds.iter().any(|o| {
-                    o.shooter != l.shooter && rank(o) > rank(l) && (o.shares_ground(l, step_m) || l.shares_ground(o, step_m))
-                })
-        })
-        .map(|l| l.id)
-        .collect();
-    if left_out.is_empty() {
-        return holds;
-    }
-    count_n(Count::PairLeftOut, left_out.len() as u64);
-    holds.into_iter().filter(|l| !left_out.contains(&l.id)).collect()
-}
-
 /// The team's jobs at `now` (K2), and what changed:
 /// - a job ends when its spot is no longer held (`unheld` says why), when a
 ///   holder goes down (missing from `mates`: no refill of a dead holder in
@@ -3707,31 +3684,6 @@ mod tests {
         assert_eq!(ids(2), [5], "one kill and a sighting is no hold");
         assert_eq!(ids(1), [4, 5]);
         assert!(ids(3).is_empty());
-    }
-
-    #[test]
-    fn of_two_holds_covering_one_lane_only_the_one_with_more_kills_is_offered() {
-        // Two shooters 20 m apart who both see the ground round (10, 0, 30); a third whose lanes run the other way.
-        let target = Vec3::new(10.0, 0.0, 30.0);
-        let toward = |from: Vec3, n: usize| vec![bearing(from, target); n];
-        let a = HeldLine { shooter: 7, ..line(1, at(0.0), &toward(at(0.0), 3)) };
-        let b = HeldLine { shooter: 8, ..line(2, at(20.0), &toward(at(20.0), 2)) };
-        let back = Vec3::new(0.0, 0.0, -60.0);
-        let far = HeldLine { shooter: 9, ..line(3, back, &[bearing(back, Vec3::new(0.0, 0.0, -100.0))]) };
-        assert!(a.shares_ground(&b, 5.0) && b.shares_ground(&a, 5.0));
-        assert!(!a.shares_ground(&far, 5.0) && !far.shares_ground(&a, 5.0));
-        let ids = |holds: Vec<HeldLine>| holds.iter().map(|l| l.id).collect::<Vec<_>>();
-        let before = counted()[Count::PairLeftOut as usize];
-        assert_eq!(ids(one_of_each_pair(vec![b.clone(), a.clone(), far.clone()], &[], 5.0)), [1, 3], "b has fewer kills");
-        assert_eq!(counted()[Count::PairLeftOut as usize] - before, 1);
-        // Equal kills: the one sensed latest. A hold whose job runs keeps it.
-        let b3 = HeldLine { kills: 3, seen: Some(5_000), ..b.clone() };
-        assert_eq!(ids(one_of_each_pair(vec![a.clone(), b3.clone()], &[], 5.0)), [2]);
-        let job = Job { spot: 1, objective: false, shooter: 7, since: 0, flanker: None, pinner: None, passed: Vec::new() };
-        assert_eq!(ids(one_of_each_pair(vec![a.clone(), b3], &[job], 5.0)), [1, 2]);
-        // One shooter's two spots are no pair: he has one job already.
-        let moved = HeldLine { shooter: 7, ..b };
-        assert_eq!(ids(one_of_each_pair(vec![a, moved], &[], 5.0)), [1, 2]);
     }
 
     /// [A342d `threat.cue_merge_m`] A cue counts the kills of the shooter's held spots near each other.

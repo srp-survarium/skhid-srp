@@ -45,7 +45,6 @@ use super::{Bots, Game, Go, Landing, Note};
 use crate::v026g::bots::Bot;
 use crate::v026g::drive::key;
 
-mod answer;
 mod breach;
 mod campers;
 mod collect_at;
@@ -129,7 +128,6 @@ use live_list::*;
 use look::*;
 use metrics::*;
 use moving::*;
-use answer::*;
 use outcomes::*;
 use outranged::*;
 use pace::*;

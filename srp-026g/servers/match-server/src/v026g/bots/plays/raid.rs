@@ -162,25 +162,14 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
     let target = TargetRef::Container(theirs.id);
     let push_taker = is_push_taker(cx, target);
-    // [A296 item 4, `mods.behind_open`] A team behind raids from earlier, into a thin guard only;
-    // an active Push taker bypasses `after_s` so early deficits can mount a container push.
-    let behind = cx.tuning.mods.behind_open.filter(|open| open.behind(cx.sig.score_gap));
+    // An active Push taker bypasses `after_s` so early deficits can mount a container push.
     if !push_taker && elapsed < cx.num(PlayKind::Raid, "after_s") {
-        let Some(open) = behind else {
-            return;
-        };
-        let guard = cx.enemies_near(theirs.at, cx.num(PlayKind::Raid, "guard_m"));
-        if elapsed < open.raid_after_s || guard > open.thin_guard as usize {
-            return;
-        }
-        #[cfg(test)]
-        raid_counts::count(raid_counts::Count::EarlyOffered);
+        return;
     }
     out.extend(raid_candidate(cx, target, u32::from(theirs.id)));
     // Behind late: a second bot raids too (holding gains nothing then). [A296 item 5, `mods.raid_regroup.call`] Behind with the
     // regroup's call: the second slot too, a mate for the stop.
-    let call = cx.tuning.mods.raid_regroup.is_some_and(|r| r.call)
-        && cx.sig.score_gap <= -cx.tuning.mods.behind_open.map_or(1.0, |open| open.by);
+    let call = cx.tuning.mods.raid_regroup.is_some_and(|r| r.call) && cx.sig.score_gap <= -1.0;
     // [fix-team push, second taker] The push's two takers on their container: one a slot.
     let push_pair = cx.push_takers(target) >= 2;
     if (call || push_pair || cx.sig.behind_late() >= cx.num(PlayKind::Raid, "pair_behind")) && theirs.batteries >= 1 {
@@ -735,12 +724,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::use_box(at)).into_base());
             }
-            // [A296 item 4, `behind_open.run_in`] A team behind runs the approach outside `sneak_m`.
-            let run_in = cx.tuning.mods.behind_open.is_some_and(|open| open.run_in && open.behind(cx.sig.score_gap));
             let pace = if d < num("sneak_m") {
                 Pace::Sneak
-            } else if run_in {
-                Pace::Run
             } else {
                 cx.pace_toward(at)
             };
@@ -936,37 +921,6 @@ mod tests {
         let mut s = raid(1);
         s.time_left(100.0).points(3, 3);
         assert_eq!(slots(&s).len(), 1);
-    }
-
-    /// [mods.behind_open] 60 s into the match: no raid, level or behind, with the switch off; with it, a team one point behind
-    /// raids, a level one does not.
-    #[test]
-    fn a_team_behind_raids_early_with_behind_open() {
-        use crate::v026g::bots::tuning::BehindOpen;
-        let early = |ours: u32, theirs: u32, on: bool| {
-            let mut s = raid(1);
-            s.time_left(s.view.total_s - 60.0).points(ours, theirs);
-            s.tuning.mods.behind_open = on.then(BehindOpen::default);
-            !raids(&s).is_empty()
-        };
-        assert!(!early(0, 1, false), "off");
-        assert!(early(0, 1, true), "behind, on");
-        assert!(!early(1, 1, true), "level, on");
-        // An enemy known by their container: no early raid (a thin guard only).
-        let mut s = raid(1);
-        s.time_left(s.view.total_s - 60.0).points(0, 1);
-        s.tuning.mods.behind_open = Some(BehindOpen::default());
-        s.enemy(3, 1, Vec3::new(70.0, 0.0, 31.0), Some(Source::Seen));
-        assert!(raids(&s).is_empty(), "guarded");
-        // Behind with `run_in` (off by default: a running raider was heard), it runs the approach outside sneak_m.
-        let mut s = raid(1);
-        s.points(0, 1);
-        s.tuning.mods.behind_open = Some(BehindOpen { run_in: true, ..BehindOpen::default() });
-        let target = TargetRef::Container(1);
-        let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else { panic!("{state:?}") };
-        assert_eq!(intent.pace, Pace::Run, "{intent:?}");
     }
 
     /// [mods.raid_regroup.call] A team one point behind with the regroup on offers the raid's second slot (a mate for the

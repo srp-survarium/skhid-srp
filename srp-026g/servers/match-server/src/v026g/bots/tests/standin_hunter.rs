@@ -22,7 +22,6 @@ use super::*;
 use super::camper_move::nearest_known;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::plays::{Go, Intent, Look, Pace};
-use crate::v026g::bots::reflex::StandStrafe;
 use crate::v026g::bots::think::Due;
 
 /// What the stand-in human plays (`SRP_BENCH_HUMAN_PLAY`).
@@ -148,8 +147,6 @@ pub(crate) fn hunter_tuning_with(a: HunterAim) -> Tuning {
     aim.skill_curve = crate::v026g::bots::tuning::SkillCurve::Linear;
     aim.combat.zoom_error = crate::v026g::bots::reflex::ZoomError::Scopes;
     aim.combat.settle_k_low = 1.0;
-    // As the owner: the side steps whatever the crowd (no `StrafeCrowd`), as he was calibrated.
-    aim.combat.stand_strafe = Some(StandStrafe { crowd: None, ..StandStrafe::default() });
     tuning
 }
 
@@ -232,7 +229,6 @@ mod tests {
         assert_eq!(aim.error_deg.0, aim.error_deg.1);
         assert_eq!(aim.reaction_ms.0, aim.reaction_ms.1);
         assert_eq!(aim.notice.0, aim.notice.1);
-        assert_eq!(aim.combat.stand_strafe.map(|stand| stand.crowd), Some(None));
         // The rest of his tuning is the stand-in camper's.
         assert_eq!(tuning.sense, human_tuning().sense);
     }
