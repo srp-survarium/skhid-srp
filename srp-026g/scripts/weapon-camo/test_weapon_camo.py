@@ -45,21 +45,27 @@ class Test(unittest.TestCase):
         self.assertLess(np.abs(back - img).max(), 0.05)
 
     def test_a_texel_a_painted_triangle_covers_is_painted(self):
-        used = w.raster(corners([(0.1, 0.1, 0.9, 0.5)]), corners([(0.1, 0.4, 0.9, 0.9)]), (64, 64))
+        used = w.raster([(w.PAINTED, corners([(0.1, 0.1, 0.9, 0.5)])), (w.BARE, corners([(0.1, 0.4, 0.9, 0.9)]))], (64, 64))
         self.assertTrue((used[10, 8:56] == w.PAINTED).all() and (used[28, 8:56] == w.PAINTED).all())
         self.assertTrue((used[50, 8:56] == w.BARE).all() and not used[61].any())
-        self.assertFalse(w.raster(corners([]), corners([]), (64, 64)).any())
+        self.assertFalse(w.raster([], (64, 64)).any())
+
+    def test_a_cartridges_texels_stay_bare_under_a_painted_triangle(self):
+        # the rounds seen in a magazine are on the magazine's bone, drawn with a cartridge's texels
+        used = w.raster([(w.CARTRIDGE, corners([(0.2, 0.2, 0.4, 0.4)])), (w.PAINTED, corners([(0.1, 0.1, 0.9, 0.9)]))], (64, 64))
+        self.assertEqual((used[19, 19], used[40, 40]), (w.CARTRIDGE, w.PAINTED))
+        self.assertFalse(w.spread(used, 6)[19, 19])
 
     def test_a_part_whole_uvs_away_lands_where_it_samples(self):
-        used = w.raster(corners([(-5.8, 10.1, -5.6, 10.5)]), corners([]), (64, 64))   # the TOZ-66 lays parts out so
+        used = w.raster([(w.PAINTED, corners([(-5.8, 10.1, -5.6, 10.5)]))], (64, 64))   # the TOZ-66 lays parts out so
         self.assertTrue(used[19, 19] and not used[40, 40])     # u 0.2..0.4, v 0.1..0.5
 
     def test_a_strip_tiling_past_the_texture_takes_no_parts_texels(self):
-        used = w.raster(corners([(0, 0.1, 3, 0.5)]), corners([(0.5, 0.1, 0.9, 0.5)]), (64, 64))
+        used = w.raster([(w.PAINTED, corners([(0, 0.1, 3, 0.5)])), (w.BARE, corners([(0.5, 0.1, 0.9, 0.5)]))], (64, 64))
         self.assertTrue((used[10, :30] == w.PAINTED).all() and (used[10, 34:56] == w.BARE).all())
 
     def test_paint_spreads_into_unused_texels_not_onto_a_bare_part(self):
-        used = w.raster(corners([(0.25, 0.1, 0.5, 0.9)]), corners([(0.5 + 3 / 64, 0.1, 0.75, 0.9)]), (64, 64))
+        used = w.raster([(w.PAINTED, corners([(0.25, 0.1, 0.5, 0.9)])), (w.BARE, corners([(0.5 + 3 / 64, 0.1, 0.75, 0.9)]))], (64, 64))
         paint = w.spread(used, 6)
         self.assertTrue(paint[30, 10:35].all() and not paint[30, 35:].any() and not paint[30, :9].any())
         a = w.aoac(np.full((64, 64, 3), 0.3, np.float32), used)

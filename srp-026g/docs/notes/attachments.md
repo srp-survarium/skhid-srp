@@ -721,7 +721,7 @@ Unfit::NoGun | Unfit::Refused(Refusal)    Refusal is resolve's own: NoFit, NoSlo
   after it, or with this one if it is ready first.
 - **The remodel bodies' camouflage masks** are made inside the attachments pack by
   `scripts/weapon-camo/weapon_camo.py`: the whole gun painted but the parts a fit replaces and the
-  cartridges (`weapon-camo.md`, since weapon-modules@20).
+  cartridges (`weapon-camo.md`, since weapon-modules@21).
 
 **Who owns which file**
 

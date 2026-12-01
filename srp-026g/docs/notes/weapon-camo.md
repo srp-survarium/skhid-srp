@@ -9,9 +9,11 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
   body draws has its `_aoac` mask (239 textures; packs `weapon-modules` and `weapons-069-camo`).
 - **Where the paint goes.** [srp] The whole gun (the owner, 2026-11-20: "many guns are not fully
   camoed where they should"; 2026-12-01: "not all parts are applied"). Bare stay only
-  - what a fit replaces: the gun's own muzzle device, detachable suppressor and detachable sights,
-    as a fitted module is drawn plain (below). The gun's own handguard is painted, though a fit
-    replaces it;
+  - what a fit replaces: the gun's own muzzle device, detachable suppressor, detachable sights and
+    barrel nut, and the Glock 17's barrel, as a fitted module is drawn plain (below). The gun's own
+    handguard is painted, though a fit replaces it. The 9A-91's and the VSK-94's suppressor is
+    painted too: it is drawn with the texels of the receiver's cover, and one mask cannot paint the
+    one and leave the other;
   - cartridges, in a magazine, a belt or loose.
 
   The rule is read off the models (`scripts/weapon-camo/README.md`), the same for every gun. Until
@@ -268,7 +270,7 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   painted weapon in the lobby and in a match (its own relief under the paint, no weave), one with
   a decal and a camouflage, an AK-12 or an SKS with a decal and no camouflage (plain but for the
   decal), and armour as before.
-- The whole-gun masks (2026-12-01, `weapon-modules@20`, `weapons-069-camo@6`): software renders of
+- The whole-gun masks (2026-12-01, `weapon-modules@21`, `weapons-069-camo@7`): software renders of
   every gun with the game's bake formula; not seen in a game.
 - Sixteen surfaces a weapon (2026-12-01; eight before): emulated only. The four bodies with more
   than eight (the AKMSU, the HK416, the SCAR-H, the Glock 17) to look at in a game.

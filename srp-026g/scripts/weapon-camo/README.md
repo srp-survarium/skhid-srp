@@ -20,12 +20,19 @@ content manifest (`release/content.tsv`), never by hand:
 `weapon_camo.py` reads the rule off the models, with no table: the whole gun is painted. Bare are
 
 - a part a fit replaces: a surface of the whole body that the bare body lacks (a muzzle device, a
-  detachable suppressor, detachable sights), as every fitted module is drawn plain. The gun's own
-  handguard is such a part too and is painted: its module is one of `modules_069/forends_handguards`;
-- cartridges: a texture under `weapons/ammo/`, and the triangles on a cartridge's bone (`patron`,
-  `bn_patron03`, `patron_lenta2`, `lenta_in` ...).
+  detachable suppressor, detachable sights, a barrel nut, the Glock 17's barrel), as every fitted
+  module is drawn plain. The gun's own handguard is such a part too and is painted: its module is
+  one of `modules_069/forends_handguards`;
+- cartridges: a texture under `weapons/ammo/`, and the texels of the triangles on a cartridge's
+  bone (`patron`, `bn_patron03`, `patron_lenta2`, `lenta_in` ...). The rounds seen in a magazine
+  are on the magazine's bone and drawn with the same texels, so they stay bare with them.
 
-A texture several guns draw is painted wherever one of them paints it. Paint spreads six texels
+A texture is one mask for everything that draws it. Where a replaced part and the body use the
+same texels they are painted: a few square centimetres of the M4A1's and the Vepr's sights and of
+the Vityaz's muzzle brake. A replaced part that shares a quarter of its texels with its gun's body
+or more is painted whole, not in patches: the 9A-91's and the VSK-94's suppressor, drawn with the
+texels of the receiver's cover (31 %). A texture several guns draw is painted wherever one of them
+paints it. Paint spreads six texels
 into the texels nothing uses (the bake samples across a part's edge at lower mips), never onto a
 bare part's. Every texture gets a mask, one that paints nothing where nothing is painted: a
 surface of a camouflaged gun without its `_aoac` fails to load.
@@ -46,8 +53,8 @@ SKHID_PACKS_DIR=... ./make_packs.sh <weapon-modules version> <its new version> <
 It makes the masks over the source pack's models, writes `weapon-modules@<new>` (the source's
 files, its masks made again) and `weapons-069-camo@<new>`, and prints each pack.json's sha256 for
 its row of `release/content.tsv`. Needs Python with numpy and Pillow. 2026-12-01, from
-weapon-modules@19: 239 textures of 102 bodies, 207 in `weapon-modules@20` and 32 in
-`weapons-069-camo@6`; 24 are plain (cartridges, muzzle devices, detachable sights).
+weapon-modules@19: 239 textures of 102 bodies, 207 in `weapon-modules@21` and 32 in
+`weapons-069-camo@7`; 24 are plain (cartridges, muzzle devices, detachable sights).
 
 To look at the masks: `weapon_camo.py <bundle> <aoac .options> <out> --previews <folder> --camo
 <camouflage .dds>` writes, per texture, the plain texture, the mask and the bake the game makes

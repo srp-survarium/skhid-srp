@@ -23,10 +23,16 @@ usage: python3 -I weapon_camo.py <bundle> <aoac .options> <out folder>
 Which texels are painted (docs/notes/weapon-camo.md, "Where the paint goes"): the whole gun. Bare
 are only
 - a part a fit replaces (a surface of the whole body that the bare body lacks: a muzzle device,
-  detachable sights), as every fitted module is drawn plain; the gun's own handguard is such a part
-  too and is painted (its module is one of modules_069/forends_handguards);
-- cartridges: a texture under weapons/ammo/, and the triangles on a cartridge's bone.
-A texture several guns draw is painted wherever one of them paints it.
+  detachable sights, a barrel nut, the Glock 17's barrel), as every fitted module is drawn plain;
+  the gun's own handguard is such a part too and is painted (its module is one of
+  modules_069/forends_handguards);
+- cartridges: a texture under weapons/ammo/, and the texels of the triangles on a cartridge's bone
+  (the rounds seen in a magazine are on the magazine's bone and drawn with the same texels).
+A texture is one mask for everything that draws it. Where a replaced part and the body use the
+same texels, they are painted; a replaced part that shares a quarter of its texels with its gun's
+body or more is painted whole, not in patches (the 9A-91's and the VSK-94's suppressor, drawn
+with the texels of the receiver's cover). A texture several guns draw is painted wherever one of
+them paints it.
 
 The engine bakes a camouflage into a surface's textures (camouflage_decal_texture_type_baker_cook,
 bake_decal_composition.ps) only when `<diffuse>_aoac.dds` loads beside the diffuse:
@@ -54,7 +60,9 @@ FORENDS = 'forends_handguards'      # the kind of module (its folder under MODUL
 MODULES = 'models/weapons/modules_069'
 AMMO = 'weapons/ammo/'
 CARTRIDGE_BONE = re.compile(r'(bn_)?patron(_?\d+|2nd)?|cartridge|patron_lenta\d+|lenta_(in|out)')
-BARE, PAINTED = 1, 2
+BARE, PAINTED, CARTRIDGE = 1, 2, 3    # what uses a texel; of two, the greater has it
+SHARED = 0.25       # a replaced part with this much of its texels the body's is painted with it
+SHARED_SIZE = 512   # the raster that is measured on
 
 
 def config_value(buf, path):
@@ -118,14 +126,15 @@ def cartridge_triangles(tris, bone, names):
     return is_cartridge[np.minimum(bone, len(names))][tris].all(axis=1)
 
 
-def raster(painted, bare, size):
-    """A raster [h,w] of what uses each texel (0 nothing, BARE, PAINTED) for triangles' UV corners
-    ([t,3,2] each): a texel a painted triangle covers is painted."""
+def raster(parts, size):
+    """A raster [h,w] of what uses each texel (0 nothing, else BARE, PAINTED or CARTRIDGE) for
+    `parts`, [(kind, its triangles' UV corners [t,3,2])]: where kinds meet, the greater has the texel
+    (a painted triangle over a replaced part's, a cartridge's over a painted one)."""
     h, w = size
     out = np.zeros((h, w), dtype=np.uint8)
     # a part laid out whole UVs away (the TOZ-66's, u -6..11) samples the texture where its fraction
     # falls: move each triangle by the whole part of its centre
-    tris = [(c - np.floor(c.mean(0)), kind) for kind, group in ((BARE, bare), (PAINTED, painted)) for c in group]
+    tris = [(c - np.floor(c.mean(0)), kind) for kind, group in parts for c in group]
     # triangles inside 0..1 first; one that tiles past it (a barrel's repeated strip) only fills
     # texels nothing else uses, so it never takes a part's texels
     outside = lambda corners: float(np.maximum(0, np.abs(corners - 0.5) - 0.5).max()) > 1e-3
@@ -166,7 +175,8 @@ def lum(c):
 
 def spread(used, steps):
     """The painted texels of raster()'s `used`, spread `steps` texels into the texels nothing uses
-    around them (the bake samples across a part's edge at lower mips), never onto a bare part's."""
+    around them (the bake samples across a part's edge at lower mips), never onto a bare part's or
+    a cartridge's."""
     paint = used == PAINTED
     free = used == 0
     for _ in range(steps):
@@ -284,36 +294,44 @@ class Bundle:
         return self.module_kinds[max(names, key=len)] if names else None
 
     def textures(self):
-        """{diffuse texture: (the painted triangles' UV corners [t,3,2], the bare ones')} over every
-        gun's whole body."""
+        """{diffuse texture: raster()'s parts} over every gun's whole body."""
         out = {}
         for model, bare_model in self.guns:
             root = 'models/%s.skinned_model/' % model
             settings = self.read(root + 'settings')
             names = bone_names(self.read(root + 'render/bind_pose'))
             kept = set(self.surfaces(bare_model))
+            body, replaced = {}, []
             for surface in self.surfaces(model):
                 material = config_value(settings, 'material_settings/%s/material_name' % surface)
                 texture = config_value(self.read('material_instances/%s.material' % material),
                                        'material/g_stage/effect/texture_diffuse/value')
                 uv, tris, bone = mesh(self.read(root + 'render/%s/converted_model' % surface))
                 corners = uv[tris]
-                replaced = surface not in kept and self.module_kind(surface) != FORENDS
-                if replaced or texture.startswith(AMMO):
-                    plain = np.ones(len(tris), dtype=bool)
+                parts = out.setdefault(texture, {BARE: [], PAINTED: [], CARTRIDGE: []})
+                if texture.startswith(AMMO):
+                    parts[BARE].append(corners)
+                elif surface not in kept and self.module_kind(surface) != FORENDS:
+                    replaced.append((texture, corners))
                 else:
-                    plain = cartridge_triangles(tris, bone, names)
-                painted, bare = out.setdefault(texture, ([], []))
-                painted.append(corners[~plain])
-                bare.append(corners[plain])
-        return {texture: (np.concatenate(painted), np.concatenate(bare)) for texture, (painted, bare) in out.items()}
+                    cartridge = cartridge_triangles(tris, bone, names)
+                    parts[CARTRIDGE].append(corners[cartridge])
+                    parts[PAINTED].append(corners[~cartridge])
+                    body.setdefault(texture, []).append(corners[~cartridge])
+            for texture, corners in replaced:
+                size = (SHARED_SIZE, SHARED_SIZE)
+                part = raster([(BARE, corners)], size) > 0
+                shared = part & (raster([(PAINTED, np.concatenate(body[texture]))], size) > 0) if texture in body else part & False
+                out[texture][PAINTED if shared.sum() >= SHARED * part.sum() else BARE].append(corners)
+        return {texture: [(kind, np.concatenate(groups)) for kind, groups in sorted(parts.items()) if groups]
+                for texture, parts in out.items()}
 
 
 def make(job):
     """One texture's mask: (texture, the .dds, its painted share of the texels its guns use, a preview or None)."""
-    texture, plain, painted, bare, camo = job
+    texture, plain, parts, camo = job
     base = load_rgb(plain)
-    used = raster(painted, bare, base.shape[:2])
+    used = raster(parts, base.shape[:2])
     a = aoac(base, used)
     preview = None
     if camo is not None:
@@ -345,8 +363,8 @@ def main():
         sys.exit('%s: already there' % out)
     listed = {line.strip() for line in open(keep or skip)} if keep or skip else set()
     camo = load_rgb(open(camo_path, 'rb').read()) if camo_path else None
-    jobs = ((texture, bundle.read('textures/%s.dds' % texture), painted, bare, camo)
-            for texture, (painted, bare) in sorted(bundle.textures().items())
+    jobs = ((texture, bundle.read('textures/%s.dds' % texture), parts, camo)
+            for texture, parts in sorted(bundle.textures().items())
             if not (keep or skip) or (('textures/%s_aoac.dds' % texture) in listed) == bool(keep))
     written = []
     with Pool() as pool:
