@@ -59,14 +59,17 @@ Rudnya outdoor gun mix. The listener also hears the background bed of their room
   (`check_composite_nesting_026g.py`). No depth limit.
 - Gun mixes come from `gun-sounds-069d@3`. The conversion keeps the original tagged
   and untagged layers for both views, with the original muzzle-dependent event selection.
-- `room-acoustics@3` supplies indoor step reflections and room ambience. The material
-  edit routes 90 surface pairs through 53 composites and adds reflections to the
-  33 existing first-person run and sprint composites. Crouch keeps the dry surface sound.
-- The donor sound data predicts a third-person sprint about 19 dB louder at eight metres
-  than the previous 0.26g mix. The 0.26g adjustment is +3 dB on the dry observer
-  recordings. The generator follows the current walk, sprint and crouch material pairs
-  and scales each of their 630 samples once. The 45 samples also used by a local pair
-  get the same adjustment there. Distance curves and the quiet-boots modifier still apply.
+- `room-acoustics@4` supplies retail footstep recordings, distance curves and room
+  ambience. The material edit selects each donor pair by foot and surface name for
+  both views of ordinary movement, sprint and crouch. The two metal gratings take
+  thin metal through their donor base material. Silent pairs stay silent. Each
+  composite retains its surface, clothing and room layers, including the surfaces
+  where the donor uses no echo. Crouch uses the donor's crouch mixes.
+- Footstep levels come from each sample's donor gain and distance preset. The
+  roughly 19 dB sprint difference on ordinary ground at eight metres is a result
+  of that mix. The native foot guard plays each foot contact once. The movement
+  animations still supply 0.26g contact times. The 0.26g mixer also retains its
+  positional panning for the seven observer foliage recordings flagged 2D by the donor.
   For boots with a quiet-steps roll, patch 259 shifts the positional sound away
   from the listener to shorten its audible range. At a doorway that shifted
   emitter can be in the adjacent sound zone.

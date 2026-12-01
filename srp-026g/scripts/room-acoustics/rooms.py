@@ -2,8 +2,6 @@
 
 The configs' codec, the 0.69d files' reader and the naming of what comes from 0.69d are the 0.69d sound
 port's (sounds-069/port.py: every 0.69d sound under the segment `v069d`, each preset `v069d_<name>`).
-The composites this content makes itself, a 0.26g step collection with 0.69d's room layers, are at
-`step/rooms_069d/<kind>/<collection>`.
 """
 import math
 import sys
@@ -11,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'sounds-069'))
 from port import (RES_COLLECTION, RES_COMPOSITE, RES_SINGLE, Files, config_path,  # noqa: E402,F401
-                  moved, plain, serialize, typed)
+                  moved, plain)
 
 
 def composite_items(files, name):
@@ -29,79 +27,33 @@ MAX_MESHES = 256
 # weathers load the same rooms), at the same coordinates as 0.26g's maps of the same level.
 LEVELS = ('level_01', 'level_02', 'level_03', 'level_04', 'level_05', 'level_06', 'level_07', 'level_08',
           'level_09')
-# The 0.26g step kinds (material.pairs' mtrl_1) and the 0.69d room composite their 0.69d step composites
-# nest ({257, step/environment_<kind>} in step/run/<mat>, sprint, run_3rd, sprint_3rd). 0.69d has no
-# crouch room layer.
-STEP_ROOTS = {
-    'actor_local': 'step/environment_run',
-    'actor_local_sprint': 'step/environment_sprint',
-    'actor': 'step/environment_run_3rd',
-    'actor_sprint': 'step/environment_sprint_3rd',
-}
+FOOT_MATERIALS = {'actor', 'actor_sprint', 'actor_crouch', 'actor_local', 'actor_local_sprint', 'actor_local_crouch'}
+PAIRS = 'game_materials/material.pairs'
 
 
-def step_composite(kind, collection):
-    """The new composite of a step pair whose sound is a collection: the collection and the rooms."""
-    return f'step/rooms_069d/{STEP_ROOTS[kind].split("_", 1)[1]}/{collection}'
+def materials(files):
+    return {m['id']: m for m in plain(files.config('game_materials/game.materials'))['materials']
+            if not m.get('deleted')}
 
 
-def is_outdoor(room):
-    return room.endswith('_outdoor')
-
-
-def nest(outer, inner):
-    """An item of a composite played as an item of another (resource-porter weapons_026/reverb.rs
-    Play::nest): offsets add, distance windows intersect, enabled ANDed; None where they do not meet."""
-    play = {
-        'start_offset': outer.get('start_offset', 0) + inner.get('start_offset', 0),
-        'start_offset_max': outer.get('start_offset_max', 0) + inner.get('start_offset_max', 0),
-        'min_distance': max(outer.get('min_distance', 0), inner.get('min_distance', 0)),
-        'max_distance': min(outer['max_distance'], inner['max_distance']),
-        'enabled': outer.get('enabled', True) and inner.get('enabled', True),
-    }
-    return play if play['min_distance'] < play['max_distance'] else None
-
-
-def leaves(donor, item, room):
-    """The singles and collections an item of a 0.69d composite plays, flattened, each tagged with its
-    room (0.26g composites nest nothing)."""
-    if item.get('sound_environment', room) != room:
-        raise SystemExit(f'{item["filename"]}: tagged {item["sound_environment"]} inside {room}')
-    kind = item.get('resource_type', RES_SINGLE)
-    if kind != RES_COMPOSITE:
-        if kind not in (RES_SINGLE, RES_COLLECTION):
-            raise SystemExit(f'{item["filename"]}: resource type {kind}')
-        return [dict(item, resource_type=kind)]
-    out = []
-    for inner in composite_items(donor, item['filename']):
-        play = nest(item, inner)
-        if play is not None:
-            out += leaves(donor, dict(inner, **play), room)
-    return out
-
-
-def room_items(donor, root):
-    """The flattened, tagged items of a 0.69d room composite's indoor rooms, at their new paths, as
-    0.26g composite items. The outdoor rooms and the untagged items are left: 0.26g's own tails stay
-    the outdoor sound."""
-    out = []
-    for item in composite_items(donor, root):
-        room = item.get('sound_environment')
-        if room is None or is_outdoor(room):
+def step_assignments(donor, live):
+    """Match foot and surface by name. A donor non-slave surface uses its authored base material."""
+    target = materials(live)
+    source = materials(donor)
+    by_name = {m['name']: m for m in source.values()}
+    donor_pairs = {(p['mtrl_1_id'], p['mtrl_2_id']): p for p in plain(donor.config(PAIRS))['pairs']}
+    for current in plain(live.config(PAIRS))['pairs']:
+        foot = target[current['mtrl_1_id']]['name']
+        if foot not in FOOT_MATERIALS:
             continue
-        for leaf in leaves(donor, item, room):
-            out.append({
-                'enabled': leaf['enabled'],
-                'filename': moved(leaf['filename']),
-                'max_distance': leaf['max_distance'],
-                'min_distance': leaf.get('min_distance', 0),
-                'resource_type': leaf['resource_type'],
-                'sound_environment': room,
-                'start_offset': leaf.get('start_offset', 0),
-                'start_offset_max': leaf.get('start_offset_max', 0),
-                '_source': leaf['filename'],
-            })
-    return out
+        surface = target[current['mtrl_2_id']]['name']
+        if surface not in by_name:
+            continue  # No donor counterpart for this game's surface.
+        ground = by_name[surface]
+        if not ground['physic']['pair_slave']:
+            ground = by_name[ground['physic']['base_material']]
+        row = donor_pairs[by_name[foot]['id'], ground['id']]
+        yield current, row
 
 
 def rot(a):
@@ -179,29 +131,3 @@ def bed(donor, env):
     if kind == RES_COMPOSITE:
         return None, path, [i['filename'] for i in composite_items(donor, path)]
     raise SystemExit(f'{path}: bed resource type {kind}')
-
-
-def step_pairs(live):
-    """{(kind, resource type, sound)} of the live run and sprint pairs (material.pairs' mtrl_1 the kind)."""
-    names = {m['id']: m['name'] for m in plain(live.config('game_materials/game.materials'))['materials']}
-    out = set()
-    for p in plain(live.config('game_materials/material.pairs'))['pairs']:
-        kind = names.get(p['mtrl_1_id'])
-        if kind in STEP_ROOTS and p.get('collision_sound'):
-            out.add((kind, p['collision_sound_type'], p['collision_sound']))
-    return out
-
-
-def live_items(live, name):
-    """A live 0.26g composite's items, checked: it nests none and has no room items yet."""
-    items = composite_items(live, name)
-    if any(i.get('resource_type') == RES_COMPOSITE for i in items):
-        raise SystemExit(f'{name}: a 0.26g composite that nests one')
-    if any('sound_environment' in i for i in items):
-        raise SystemExit(f'{name}: has room items already')
-    return items
-
-
-def as_item(item):
-    """A room item as a 0.26g composite item (its keys sorted, the source path out)."""
-    return {k: v for k, v in sorted(item.items()) if not k.startswith('_')}

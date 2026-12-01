@@ -3,6 +3,21 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — retail footstep mix
+
+The corrected local preview uses the final 0.69d material pairs and sound resources.
+It replaces the experimental gain adjustment described below. All 240 footstep pairs,
+including 16 silent ones, matched the donor when read back from the mounted preview.
+The 630 previously adjusted 0.26g files matched their original bytes. The reachable
+mixes cover 81 composites, 148 collections and 1,871 recordings. Gains and the nine
+authored distance curves matched the retail data. The port bakes pitch into recordings
+because the 0.26g client lacks the donor playback pitch setting.
+
+Patch 101 suppresses duplicate first-pass contacts from the HUD and body clips.
+Six footstep model tests passed. Unicorn ran two same-timestamp events per foot in
+the original executable and local preview, producing two plays and one respectively.
+The local client and content builds completed. In-match listening and release are pending.
+
 ## 2026-12-01 — room acoustics and observer footsteps
 
 Patch 266 adds room-tag filtering for composite sounds, listener ambience and the

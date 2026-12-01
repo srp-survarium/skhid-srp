@@ -9,7 +9,9 @@
 //! (its effect keeps each foot's newest step time and plays a newer one at
 //! the next frame, 0x29AFA0).
 //!
-//! The rule here: a step past the played time plays, as before. A
+//! The body and HUD clips can both report the same foot at the same time.
+//! Data from the retail 0.69d foot effects (0x2002B5F05, 0x2002B5F43)
+//! starts the sound once. Track each foot separately on the first pass. A
 //! re-simulated step plays when it is within `SAME_STEP` ms of the newest
 //! played time and its foot played nothing in the `SAME_STEP` ms before it:
 //! the same step again (its time moved by the correction) stays single, a
@@ -63,7 +65,7 @@ impl Steps {
         let slot = self.slot(step.source);
         let last = &mut slot.last[step.foot.index()];
         let play = match step.pass {
-            Pass::First => true,
+            Pass::First => *last != Some(step.time),
             Pass::Again { newest } => {
                 newest.since(step.time) < SAME_STEP
                     && last.is_none_or(|played| step.time.since(played) >= SAME_STEP)
@@ -118,7 +120,7 @@ pub fn on_step_guard(ctx: &mut Context<'_>) -> Flow<FootstepsOnStepGuardExit> {
     if let Some(event) = event {
         log_event(event, match decision {
             Decision::Play => event.or_dropped("plays"),
-            Decision::Skip => "skipped (a re-simulated copy)",
+            Decision::Skip => "skipped (duplicate or old footstep)",
         });
     }
     match decision {
@@ -205,10 +207,13 @@ mod tests {
     }
 
     #[test]
-    fn first_pass_always_plays() {
+    fn first_pass_plays_each_foot_once_at_its_time() {
         let mut s = Steps::EMPTY;
         for t in [1000, 1010, 900] {
-            assert_eq!(s.decide(step(1, Foot::Left, t, Pass::First)), Decision::Play);
+            for (source, foot) in [(1, Foot::Left), (1, Foot::Right), (2, Foot::Left)] {
+                assert_eq!(s.decide(step(source, foot, t, Pass::First)), Decision::Play);
+                assert_eq!(s.decide(step(source, foot, t, Pass::First)), Decision::Skip);
+            }
         }
     }
 

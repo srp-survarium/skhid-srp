@@ -130,7 +130,9 @@ def main():
     for run in (old, new):
         assert run.event(0, 1000, 950) == [("step", EFFECT, LEFT)]
         assert run.event(1, 1300, 1250) == [("step", EFFECT, RIGHT)]
-    print("ok a step past the played time plays (both)")
+    assert old.event(1, 1300, 1250) == [("step", EFFECT, RIGHT)]
+    assert new.event(1, 1300, 1250) == []
+    print("ok the retail-style guard plays a step once when both clips report it")
 
     # the patched rule from a fresh state (the patch's table is in the image)
     new = Run(bytes(built))
