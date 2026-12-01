@@ -381,7 +381,7 @@ pub struct MapMode {
     /// 2026-11-22, of Military Warehouses: "should not be playable on general ffa, only ffa: racket
     /// and other variants"), or one twist alone (its name, `"racket"`; the owner, 2026-11-27, of
     /// Station: "make it racket only"). An open room's card on it draws so
-    /// ([`super::twist::draw`]); a private room plays it plain, as its every free-for-all (the
+    /// ([`super::twist::deal`]); a private room plays it plain, as its every free-for-all (the
     /// owner, 2026-11-27: "fine for pub lobbies, not for private ones").
     pub open_play: OpenPlay,
     /// Artifact Hunt: its rule's parameters, as the game's rule reads them

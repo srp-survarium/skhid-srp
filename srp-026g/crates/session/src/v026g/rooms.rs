@@ -1426,9 +1426,11 @@ impl Rooms {
     /// The vote's cards from the pool ([`Self::draw`]), each a map a match
     /// can be played on, and then, in a room behind `door`, each
     /// free-for-all's twist or none: an open room's (the server's) drawn by
-    /// its share after its map, armed for the room ([`twist::draw`]; the
+    /// its share after its map, armed for the room ([`twist::deal`]; the
     /// owner, 2026-11-15: "let's make saloon 20%"; a map played with a twist
-    /// only draws a twist), Racket with the gun of the room's max level
+    /// only draws a twist; no two free-for-all cards of a vote the same, the
+    /// owner, 2026-12-01: "same "twist" should never repeat"), Racket with
+    /// the gun of the room's max level
     /// ("racket on lvl10 room should not give AK-12 and instead AK74N"),
     /// Roulette with a band it allows and a hand of it
     /// (`docs/notes/ffa-roulette.md`), Pistols with such a band and a pair of
@@ -1442,16 +1444,12 @@ impl Rooms {
             .into_iter()
             .filter_map(maps::MatchMap::of)
             .collect();
-        maps.into_iter()
-            .map(|map| match door {
-                Door::Open { max_level } if map.mode() == maps::GameMode::FreeForAll => {
-                    twist::draw(map, max_level, below)
-                }
-                Door::Open { .. } | Door::Private { .. } | Door::WithBots { .. } => {
-                    Played::plain(map)
-                }
-            })
-            .collect()
+        match door {
+            Door::Open { max_level } => twist::deal(&maps, max_level, below),
+            Door::Private { .. } | Door::WithBots { .. } => {
+                maps.into_iter().map(Played::plain).collect()
+            }
+        }
     }
 
     /// The vote's maps from the pool, each drawn from pools without putting

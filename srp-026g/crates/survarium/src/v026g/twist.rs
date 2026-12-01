@@ -101,6 +101,41 @@ pub const SHARES: [(Pick, u32); 6] = [
     (Pick::Cowboy(Variation::Colt), 5),
 ];
 
+/// What an open room's free-for-all card on `map` may draw in a room of `max_level`, each with its
+/// share.
+fn choices(map: MatchMap, max_level: u8) -> impl Iterator<Item = (Pick, u32)> {
+    let open = map.map().open_play;
+    SHARES.into_iter().filter(move |&(pick, _)| {
+        open.allows(pick)
+            && match pick {
+                Pick::Roulette => Band::allowed(max_level).next().is_some(),
+                Pick::Pistols => pistols::Band::allowed(max_level).next().is_some(),
+                Pick::Plain | Pick::Racket | Pick::Cowboy(_) => true,
+            }
+    })
+}
+
+/// What the cards of a server's room of `max_level` play on `maps`, in their order: a
+/// free-for-all's the plain mode or a twist ([`draw`]), another mode's its map as it is. No two
+/// free-for-all cards of a vote play the same (the owner, 2026-12-01: "same "twist" should never
+/// repeat, every single FFA should be different"): the plain mode once, each twist once (Saloon
+/// of either variation one, Roulette of any band one), while their maps allow another. The card
+/// whose map allows the fewest draws first (Station's Racket before a map that plays anything),
+/// so each has one left.
+pub fn deal(maps: &[MatchMap], max_level: u8, below: &mut impl FnMut(usize) -> usize) -> Vec<Played> {
+    let mut cards: Vec<Played> = maps.iter().copied().map(Played::plain).collect();
+    let mut order: Vec<usize> = (0..maps.len())
+        .filter(|&at| maps[at].mode() == GameMode::FreeForAll)
+        .collect();
+    order.sort_by_key(|&at| choices(maps[at], max_level).count());
+    let mut taken = Vec::new();
+    for at in order {
+        cards[at] = draw(maps[at], max_level, &taken, below);
+        taken.push(cards[at].twist());
+    }
+    cards
+}
+
 /// What a free-for-all card of a server's room of `max_level` plays on `map`, drawn after it: the
 /// plain mode and each twist by its [`SHARES`], armed for the room (Racket with the room's gun,
 /// `racket::Gun::of_room`; Roulette with a band the room allows and a hand of it, Pistols with a
@@ -109,23 +144,26 @@ pub const SHARES: [(Pick, u32); 6] = [
 /// mode's taken out, so the map comes as often as any, always twisted), or its one twist; Roulette
 /// and Pistols only in a room that allows one of their bands ([`Band::allowed`],
 /// [`pistols::Band::allowed`]). `below(n)` is a roll below `n`.
+/// Nothing of `taken`, what the vote's other free-for-all cards play (`None` the plain mode), while
+/// the map allows another ([`deal`]).
 /// A private room's never draws: its free-for-all is plain, and its pool has no such map
 /// (`session::v026g::rooms`).
-pub fn draw(map: MatchMap, max_level: u8, below: &mut impl FnMut(usize) -> usize) -> Played {
-    let banded = Band::allowed(max_level).next().is_some();
-    let open = map.map().open_play;
-    let drawn = SHARES.iter().filter(|&&(pick, _)| {
-        open.allows(pick)
-            && match pick {
-                Pick::Roulette => banded,
-                Pick::Pistols => pistols::Band::allowed(max_level).next().is_some(),
-                Pick::Plain | Pick::Racket | Pick::Cowboy(_) => true,
-            }
-    });
-    let total: u32 = drawn.clone().map(|(_, share)| share).sum();
+pub fn draw(
+    map: MatchMap,
+    max_level: u8,
+    taken: &[Option<Twist>],
+    below: &mut impl FnMut(usize) -> usize,
+) -> Played {
+    let mut drawn: Vec<(Pick, u32)> = choices(map, max_level)
+        .filter(|(pick, _)| !taken.contains(&pick.twist()))
+        .collect();
+    if drawn.is_empty() {
+        drawn = choices(map, max_level).collect();
+    }
+    let total: u32 = drawn.iter().map(|(_, share)| share).sum();
     let mut roll = below(total as usize) as u32 % total;
     let mut picked = Pick::Plain;
-    for &(pick, share) in drawn {
+    for (pick, share) in drawn {
         if roll < share {
             picked = pick;
             break;
@@ -444,13 +482,13 @@ mod tests {
         // what each card plays, by its lobby number.
         let rolls = |map: MatchMap, max_level: u8| {
             let mut total = 0;
-            draw(map, max_level, &mut |below| {
+            draw(map, max_level, &[], &mut |below| {
                 total = total.max(below);
                 0
             });
             (0..total).map(move |roll| {
                 let mut first = Some(roll);
-                draw(map, max_level, &mut |_| first.take().unwrap_or(0)).lobby_number()
+                draw(map, max_level, &[], &mut |_| first.take().unwrap_or(0)).lobby_number()
             })
         };
         let plain = MatchMap::of(ffa.id).unwrap();
@@ -465,7 +503,7 @@ mod tests {
         assert_eq!(rolls(plain, 4).count(), 65);
         assert_eq!((count(plain, 4, 14), count(plain, 4, 18)), (0, 0));
         // Racket in a level-10 room: the AK-74N.
-        let racket = draw(plain, 10, &mut |n| if n == 100 { 30 } else { 0 }).armed();
+        let racket = draw(plain, 10, &[], &mut |n| if n == 100 { 30 } else { 0 }).armed();
         assert_eq!(racket, Some(Armed::Racket(Gun::Ak74n)));
         // A map played with a twist only: the twists alone, Roulette's and Pistols' too.
         let twisted = |open: OpenPlay| {
@@ -487,7 +525,7 @@ mod tests {
                 assert_eq!(count(map, max_level, 9), 30);
                 assert_eq!(count(map, max_level, 18), 0);
             }
-            assert_eq!(draw(map, 10, &mut |_| 0).armed(), Some(Armed::Racket(Gun::Ak74n)));
+            assert_eq!(draw(map, 10, &[], &mut |_| 0).armed(), Some(Armed::Racket(Gun::Ak74n)));
         }
         // Each twist as it arms its own number; none a mode's (nor Scarcity's 7, not on main, nor
         // the unmerged Instagib's 17).
@@ -497,6 +535,46 @@ mod tests {
             assert_eq!(mode.mode(), GameMode::FreeForAll, "{number}");
             assert_eq!(GameMode::of_lobby_number(number), None);
         }
+    }
+
+    /// A vote of free-for-alls alone (the lobby's own room's): no two cards play the same, whatever
+    /// the rolls and wherever the maps that play a twist only are; Station's is Racket, Military
+    /// Warehouses' a twist. Another mode's card is its map as it is.
+    #[test]
+    fn a_votes_free_for_alls_all_play_another() {
+        let of = |open: OpenPlay| {
+            let map = playable_in(GameMode::FreeForAll).find(|map| map.open_play == open).unwrap();
+            MatchMap::of(map.id).unwrap()
+        };
+        let other = maps::playable().find(|map| map.mode != GameMode::FreeForAll).unwrap();
+        let other = MatchMap::of(other.id).unwrap();
+        let (any, twisted, racket) = (of(OpenPlay::Any), of(OpenPlay::Twisted), of(OpenPlay::Only(Twist::Racket)));
+        let mut state = 0x5EED_u64;
+        let mut below = |n: usize| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as usize) % n.max(1)
+        };
+        for maps in [[any, any, any, any], [any, any, twisted, racket], [racket, twisted, any, other]] {
+            for _ in 0..2_000 {
+                let cards = deal(&maps, 15, &mut below);
+                let maps_dealt: Vec<MatchMap> = cards.iter().map(|card| card.match_map()).collect();
+                assert_eq!(maps_dealt, maps);
+                let ffa = cards.iter().filter(|card| card.mode() == GameMode::FreeForAll);
+                let twists: std::collections::HashSet<Option<Twist>> = ffa.clone().map(|card| card.twist()).collect();
+                assert_eq!(twists.len(), ffa.count(), "{cards:?}");
+                for card in &cards {
+                    match card.map().open_play {
+                        _ if card.mode() != GameMode::FreeForAll => assert_eq!(card.twist(), None),
+                        OpenPlay::Any => {}
+                        OpenPlay::Twisted => assert!(card.twist().is_some(), "{cards:?}"),
+                        OpenPlay::Only(only) => assert_eq!(card.twist(), Some(only)),
+                    }
+                }
+            }
+        }
+        // A room with fewer to play than cards (no band below level 5: plain, Racket, Saloon)
+        // plays one again, never a card fewer.
+        assert_eq!(deal(&[any; 4], 4, &mut below).len(), 4);
     }
 
     /// Over many cards of a level-15 room on a plain free-for-all map, drawn as the rooms draw them
@@ -515,7 +593,7 @@ mod tests {
         let mut seen = std::collections::BTreeMap::<u8, usize>::new();
         let mut bands = std::collections::BTreeMap::<u8, usize>::new();
         for _ in 0..CARDS {
-            let played = draw(map, 15, &mut below);
+            let played = draw(map, 15, &[], &mut below);
             *seen.entry(played.lobby_number()).or_default() += 1;
             if let Some(Armed::Pistols(pair)) = played.armed() {
                 *bands.entry(pair.band().top()).or_default() += 1;
