@@ -22,6 +22,18 @@ with upstream DXVK 3.1.1 reached a replay event at 146966 ms with the same
 two pool sizes (`boundary-11.23-dxvk311-aqhe42zo`). Both replay runs ended
 at the test timeout with the process alive.
 
+The same executable subsequently played the five most recent finished
+recordings retrieved from the live server on December 1. Each ran from
+the beginning at normal speed on Wine 11.23 Staging WoW64 and upstream
+DXVK 3.1.1 on the RTX 3060 Ti. The three 16-place and two 20-place
+recordings cover two maps and 4,326,600 ms of playback. All five timelines
+advanced to the end and automatically rewound. Four game logs also show
+events at or beyond the recording's final timestamp. All five reported
+512 MiB managed and 256 MiB unmanaged with no maximum set. There were
+no client crashes or Vulkan device-loss errors. The per-match observations
+and log directories are listed in
+`private/wine-startup-20261201/server-sample/tested.tsv`.
+
 The linked hook passed `tools/check startup-memory`. The client crate passed
 700 tests (3 ignored). Clippy stopped on the existing modulo expression in
 `hold_keys.rs:96`. The verification covers offline playback and startup.
