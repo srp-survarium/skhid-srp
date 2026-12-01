@@ -241,7 +241,8 @@ impl On {
     }
 
     /// The versions a world may name in this game: 0 and every held one.
-    pub fn holds(&self, version: Version) -> bool {
+    #[cfg(test)]
+    fn holds(&self, version: Version) -> bool {
         self.tables.get(version).is_some()
     }
 }

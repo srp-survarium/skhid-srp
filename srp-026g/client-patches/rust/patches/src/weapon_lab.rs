@@ -47,7 +47,9 @@ static TOLD: GameCell<Version> = GameCell::new(Version::GAME_DATA);
 /// The core time the guns were last brought to the version in force at (a tick's first place).
 static SYNCED: GameCell<Option<u32>> = GameCell::new(None);
 /// Announcements this game holds whose answer found no room yet.
-static UNANSWERED: GameCell<[Option<Serial>; 4]> = GameCell::new([None; 4]);
+static UNANSWERED: GameCell<[Option<Serial>; ANSWERS]> = GameCell::new([None; ANSWERS]);
+/// The tables a joiner gets at once (the kept ones and the one under way), with room.
+const ANSWERS: usize = weapon_lab::KEPT + 4;
 
 const FILE: &[u8] = b"..\\..\\..\\weapon-lab.txt\0";
 const CURRENT: &[u8] = b"..\\..\\..\\weapon-lab.current.txt\0";
@@ -83,7 +85,7 @@ fn options(ctx: &Context<'_>, options: Option<OptionsRead<'_>>) {
     WATCH.set(thread, (Watch::First, 0));
     TOLD.set(thread, Version::GAME_DATA);
     SYNCED.set(thread, None);
-    UNANSWERED.set(thread, [None; 4]);
+    UNANSWERED.set(thread, [None; ANSWERS]);
     if on {
         log::line(&[Text("weapon_lab: a lab match")]);
     }
@@ -242,6 +244,8 @@ pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
         && let Some(core) = native::loaded(ctx)
     {
         bring_all(&core, false);
+        // The ticks replayed from here bring the guns registered in them again.
+        SYNCED.set(ctx.thread(), None);
     }
     Flow::Continue
 }
@@ -270,10 +274,11 @@ pub fn held(thread: &Thread) -> Option<([Version; weapon_lab::KEPT + 2], usize)>
 
 /// A lab message of the server (patch 114's dispatch hands it over).
 pub fn on_message(thread: &Thread, message: LabMessage<'_>) {
-    let (Some((match_id, decoded)), Some(connection)) = (message.decoded, message.connection) else {
-        return log::line(&[Text("weapon_lab: a message that does not read, or no connection: dropped")]);
+    let Some((match_id, decoded)) = message.decoded else {
+        return log::line(&[Text("weapon_lab: a message that does not read: dropped")]);
     };
-    if match_id != connection.match_id() {
+    let connection = message.connection;
+    if connection.as_ref().is_some_and(|connection| match_id != connection.match_id()) {
         return log::line(&[Text("weapon_lab: a message of another match: dropped")]);
     }
     match step(thread, Event::Message(&decoded)) {
@@ -282,7 +287,10 @@ pub fn on_message(thread: &Thread, message: LabMessage<'_>) {
                 log::line(&[Text("weapon_lab: holds version "), Dec(version.get()), Text(" ("),
                             Dec(table.len() as u32), Text(" values)")]);
             }
-            answer(&connection, serial);
+            match &connection {
+                Some(connection) => answer(connection, serial),
+                None => wait_to_answer(thread, serial),
+            }
         }
         Action::Answered(answer) => {
             let mut line = Line::new();
@@ -305,13 +313,17 @@ pub fn on_message(thread: &Thread, message: LabMessage<'_>) {
 /// Tells the server this game holds an announcement; when the pool has no room, at a frame's.
 fn answer(connection: &Connection<'_>, serial: Serial) {
     if !connection.lab(&wire::holds(connection.match_id(), serial)) {
-        UNANSWERED.update(connection.thread(), |mut waiting| {
-            if let Some(slot) = waiting.iter_mut().find(|slot| slot.is_none()) {
-                *slot = Some(serial);
-            }
-            waiting
-        });
+        wait_to_answer(connection.thread(), serial);
     }
+}
+
+fn wait_to_answer(thread: &Thread, serial: Serial) {
+    UNANSWERED.update(thread, |mut waiting| {
+        if let Some(slot) = waiting.iter_mut().find(|slot| slot.is_none() || **slot == Some(serial)) {
+            *slot = Some(serial);
+        }
+        waiting
+    });
 }
 
 /// A line on the console and in the patch log.
@@ -345,7 +357,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let connection = Connection::at_game_tick(ctx);
     if let Some(connection) = &connection {
         let waiting = UNANSWERED.get(thread);
-        UNANSWERED.set(thread, [None; 4]);
+        UNANSWERED.set(thread, [None; ANSWERS]);
         waiting.into_iter().flatten().for_each(|serial| answer(connection, serial));
         send_parts(thread, connection, step(thread, Event::PartSent(false)));
     }
