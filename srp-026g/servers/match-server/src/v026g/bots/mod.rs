@@ -2925,7 +2925,6 @@ impl Bots {
                     }
                 }
             }
-            let world_keys = keys;
             let keys = stuck::unstick_keys(recovery, ledge.is_some(), escape);
             let kind = if dropped.is_some() {
                 UnstickKind::LedgeDrop
@@ -2963,7 +2962,6 @@ impl Bots {
                             from,
                             next,
                             by_keys,
-                            world_keys,
                             beside,
                             bot.hurt.last_hit_ms,
                         )

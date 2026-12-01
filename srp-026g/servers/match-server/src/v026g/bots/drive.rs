@@ -3089,7 +3089,7 @@ fn drive_tick_inner(
                     let under_body = matches!(leg_check, Some(path::LegCheck::FailsUnderBody { .. }));
                     let grid = &tactics.world.grid;
                     let laid = bot.route.as_ref().and_then(|(route, _)| route.relaid_leg(leg, grid, me.feet, &|a, b| grid.pull_walk_verdict(a, b)));
-                    apply_leg_relay(bot, grid, me.feet, from, to, under_body, laid, time)
+                    apply_leg_relay(bot, me.feet, from, to, under_body, laid, time)
                 }
                 _ => false,
             };
@@ -4250,12 +4250,10 @@ fn riser_refused_hold_ms(tuning: &Tuning) -> u32 {
 }
 
 /// Apply an in-place [`path::Route::relaid_leg`] result, refusing repeated relays on the same leg within
-/// [`RELAY_REPEAT_MS`] (both ends within [`RELAY_REPEAT_M`] flat) and locally shutting the current Walk segment
-/// so A* replans around unwalkable geometry.
-#[allow(clippy::too_many_arguments)]
+/// [`RELAY_REPEAT_MS`] (both ends within [`RELAY_REPEAT_M`] flat) so `FailsAhead`/`FailsUnderBody` cuts or ends
+/// the route and replans cleanly without locking out Walk links in `walk_shuts`.
 fn apply_leg_relay(
     bot: &mut Bot,
-    grid: &mapdata::WalkGrid,
     feet: Vec3,
     from: Vec3,
     to: Vec3,
@@ -4270,28 +4268,10 @@ fn apply_leg_relay(
     });
     match laid {
         Some(_) if repeat => {
-            let shut_seg = bot
-                .route
-                .as_ref()
-                .and_then(|(route, _)| {
-                    let points = route.points();
-                    let k = route.segment();
-                    Some((*points.get(k)?, *points.get(k + 1)?))
-                })
-                .filter(|&(from_wp, next_wp)| bot.stuck.shut_local_walk_leg(time, grid, feet, from_wp, next_wp));
             bot.last_relaid = Some((from, to, time));
             path::unverified::relay_none();
-            let shut_note = match shut_seg {
-                Some((from_wp, next_wp)) => format!(
-                    "; shut walk leg {} -> {} locally for {} s",
-                    from_wp.node,
-                    next_wp.node,
-                    stuck::WALK_SHUT_MS / 1_000
-                ),
-                None => String::new(),
-            };
             let line = format!(
-                "nav: route leg {} -> {} repeat relay refused ({}) at {}{shut_note}",
+                "nav: route leg {} -> {} repeat relay refused ({}) at {}",
                 super::nav_log::at(from),
                 super::nav_log::at(to),
                 if under_body { "the body on it" } else { "ahead" },
@@ -7440,49 +7420,43 @@ mod tests {
         assert_eq!(keys & key::SPRINT, 0, "must not sprint under low ceiling");
     }
 
-    /// Repeated in-place `relaid_leg` on the same leg within 5 s refuses the relay and locally shuts the current
-    /// Walk segment so A* replans around it; relays on a different leg or after > 5 s are still allowed.
+    /// Repeated in-place `relaid_leg` on the same leg within 5 s refuses the relay so the caller cuts/ends and
+    /// replans, without shutting Walk links in `walk_shuts`; relays on a different leg or after > 5 s are still allowed.
     #[test]
-    fn repeated_relaid_leg_refuses_and_shuts_local_walk_segment() {
-        let tri = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
-        let triangles = [
-            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0)),
-            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0), Vec3::new(0.0, 0.0, 10.0)),
-        ];
-        let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 10.0, 10.0], 0.5, mapdata::Body::default());
-        let a = grid.locate(Vec3::new(4.25, 0.0, 5.25), 0.5).expect("node a");
-        let (b, _) = grid.links(a).find(|&(_, k)| k == mapdata::LinkKind::Walk).expect("walk link");
-        let from_wp = path::Waypoint { at: grid.position(a), node: a, jump: None, low: false };
-        let next_wp = path::Waypoint { at: grid.position(b), node: b, jump: None, low: false };
+    fn repeated_relaid_leg_refuses_without_shutting_walk_shuts() {
+        let from = Vec3::new(4.25, 0.0, 5.25);
+        let to = Vec3::new(4.75, 0.0, 5.25);
+        let from_wp = path::Waypoint { at: from, node: 1, jump: None, low: false };
+        let next_wp = path::Waypoint { at: to, node: 2, jump: None, low: false };
         let tuning = crate::v026g::bots::tuning::Tuning::default();
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         let route = path::Route::new(vec![from_wp, next_wp]);
         bot.route = Some((route.clone(), route.end()));
 
-        let from = from_wp.at;
-        let to = next_wp.at;
-        let feet = from_wp.at;
-
         // First relay: accepted and recorded.
-        assert!(apply_leg_relay(&mut bot, &grid, feet, from, to, true, Some(route.clone()), 10_000));
+        assert!(apply_leg_relay(&mut bot, from, from, to, true, Some(route.clone()), 10_000));
         assert!(bot.stuck.shut_walks(10_000).is_none());
 
-        // Repeat within 5 s on the same leg (within 2 m): refused and locally shuts `(a, b)`.
+        // Repeat within 5 s on the same leg (within 2 m): refused without shutting Walk links.
         assert!(!apply_leg_relay(
             &mut bot,
-            &grid,
-            feet,
+            from,
             from + Vec3::new(0.5, 0.0, 0.0),
             to + Vec3::new(0.0, 0.0, 0.5),
             true,
             Some(route.clone()),
             13_000,
         ));
-        assert!(bot.stuck.shut_walks(13_000).is_some(), "current Walk segment must be shut locally");
-        assert!(bot.stuck.tell_failed_links().is_empty(), "must remain local and not poison DeadLinks");
+        assert!(bot.stuck.shut_walks(13_000).is_none(), "must not shut Walk links on repeat relay");
+        assert!(bot.stuck.tell_failed_links().is_empty());
 
-        // After > 5 s: allowed again.
-        assert!(apply_leg_relay(&mut bot, &grid, feet, from, to, true, Some(route), 18_500));
+        // Different leg (> 2 m away) within 5 s: allowed.
+        let other_from = Vec3::new(14.0, 0.0, 5.25);
+        let other_to = Vec3::new(15.0, 0.0, 5.25);
+        assert!(apply_leg_relay(&mut bot, other_from, other_from, other_to, false, Some(route.clone()), 14_000));
+
+        // Same leg after > 5 s: allowed again.
+        assert!(apply_leg_relay(&mut bot, other_from, other_from, other_to, true, Some(route), 19_500));
     }
 
     /// [NAV-7] `goal_is_on_landing` matches goals on the refused landing/riser top and rejects far or vertically off goals.

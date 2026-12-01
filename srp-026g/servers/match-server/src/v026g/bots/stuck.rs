@@ -793,20 +793,30 @@ impl Stuck {
         (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
     }
 
-    /// Shut a Walk leg `(from.node, next.node)` locally on `self.walk_shuts` for [`WALK_SHUT_MS`] when `feet` is
-    /// near `from.at` (within 1.0 m flat / 0.8 m vertical), `next.jump.is_none()`, and `(from.node, next.node)` is a
-    /// `LinkKind::Walk` in `grid`. Never pushes to team-wide `DeadLinks`. Returns true when the step was shut.
-    pub fn shut_local_walk_leg(
+    /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
+    /// capsule within [`BESIDE_M`], no combat hit within 2 s, and feet near the leg's start floor). Shuts locally on
+    /// `self.walk_shuts` for [`WALK_SHUT_MS`] only — never pushes `FailedKind::Walk` to team-wide `DeadLinks`.
+    /// Returns true when the step was shut.
+    #[allow(clippy::too_many_arguments)]
+    pub fn shut_walk_on_give_up(
         &mut self,
         time: u32,
         grid: &mapdata::WalkGrid,
         feet: Vec3,
         from: super::path::Waypoint,
         next: super::path::Waypoint,
+        by_keys: bool,
+        beside: Option<super::view::Beside>,
+        last_hit_ms: Option<u32>,
     ) -> bool {
+        const GIVE_UP_HIT_QUIET_MS: u32 = 2_000;
         const LEG_NEAR_FLAT_M: f32 = 1.0;
         const LEG_NEAR_UP_M: f32 = 0.8;
-        if next.jump.is_some()
+        if !by_keys
+            || beside.is_some_and(|b| b.enemy && b.distance_m <= BESIDE_M)
+            || last_hit_ms.is_some_and(|at| time.saturating_sub(at) < GIVE_UP_HIT_QUIET_MS)
+            || next.jump.is_some()
+            || next.at.y <= feet.y - mapdata::grid::LIP_DROP_M
             || feet.distance_xz(from.at) > LEG_NEAR_FLAT_M
             || (feet.y - from.at.y).abs() > LEG_NEAR_UP_M
             || !grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
@@ -819,37 +829,6 @@ impl Stuck {
             None => self.walk_shuts.push((from.node, next.node, time + WALK_SHUT_MS)),
         }
         true
-    }
-
-    /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (either `by_keys`, or
-    /// the faster `meant` reckoned detector while walk keys are held in `world_keys`, no close enemy capsule within
-    /// [`BESIDE_M`], no combat hit within 2 s, not a drop lip, and feet near the leg's start floor). Shuts locally on
-    /// `self.walk_shuts` for [`WALK_SHUT_MS`] only — never pushes `FailedKind::Walk` to team-wide `DeadLinks`.
-    /// Returns true when the step was shut.
-    #[allow(clippy::too_many_arguments)]
-    pub fn shut_walk_on_give_up(
-        &mut self,
-        time: u32,
-        grid: &mapdata::WalkGrid,
-        feet: Vec3,
-        from: super::path::Waypoint,
-        next: super::path::Waypoint,
-        by_keys: bool,
-        world_keys: u32,
-        beside: Option<super::view::Beside>,
-        last_hit_ms: Option<u32>,
-    ) -> bool {
-        const GIVE_UP_HIT_QUIET_MS: u32 = 2_000;
-        let meant_walking =
-            world_keys & HELD_KEYS != 0 && self.meant_checked.is_some_and(|m| m >= MEANT_M);
-        if !(by_keys || meant_walking)
-            || beside.is_some_and(|b| b.enemy && b.distance_m <= BESIDE_M)
-            || last_hit_ms.is_some_and(|at| time.saturating_sub(at) < GIVE_UP_HIT_QUIET_MS)
-            || next.at.y <= feet.y - mapdata::grid::LIP_DROP_M
-        {
-            return false;
-        }
-        self.shut_local_walk_leg(time, grid, feet, from, next)
     }
 
     /// [held fail-fast] Two worlds of one life showed this body at `before`, then at `feet`: a walk step shut to it (its own or the
@@ -3148,37 +3127,19 @@ mod tests {
 
         // Enemy capsule blocking: MUST NOT shut the walk leg.
         let mut st = Stuck::default();
-        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, key::FORWARD, enemy_beside, None));
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, enemy_beside, None));
         assert!(st.shut_walks(10_000).is_none());
         assert!(st.tell_failed_links().is_empty());
 
         // Recent combat hit (< 2 s): MUST NOT shut the walk leg.
-        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, key::FORWARD, None, Some(8_500)));
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(8_500)));
 
-        // Neither `by_keys` nor `meant_walking`: MUST NOT shut.
-        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, false, key::FORWARD, None, None));
+        // Not `by_keys`: MUST NOT shut.
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, false, None, None));
 
         // Genuine geometry `by_keys` give-up with no close enemy and hit quiet >= 2 s: shuts locally only (never DeadLinks).
-        assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, key::FORWARD, None, Some(7_000)));
+        assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(7_000)));
         assert!(st.shut_walks(10_000).is_some());
         assert!(st.tell_failed_links().is_empty(), "give-up walk shut must remain local and not poison DeadLinks");
-
-        // Faster `meant` reckoned GiveUp (1.5 s, `by_keys == false`) while holding walk keys: shuts locally too,
-        // while still respecting safety guards (walk keys held, no enemy beside, hit quiet).
-        let mut meant_st = Stuck::default();
-        for k in 0..3 {
-            let t = 10_000 + k * 3_000;
-            assert_eq!(meant_st.walking(t, feet, Some(0.0), key::FORWARD), None);
-            let res = meant_st.walking(t + STUCK_AFTER_MS, feet, Some(MEANT_M + 1.0), key::FORWARD);
-            assert_eq!(res.map(|(_, by_k)| by_k), Some(false), "reckoned detector fires before by_keys");
-        }
-        // Without walk keys held in the world, does not shut.
-        assert!(!meant_st.shut_walk_on_give_up(20_000, &grid, feet, from, next, false, 0, None, None));
-        // With enemy beside, does not shut.
-        assert!(!meant_st.shut_walk_on_give_up(20_000, &grid, feet, from, next, false, key::FORWARD, enemy_beside, None));
-        // With walk keys held and clean geometry, shuts locally only.
-        assert!(meant_st.shut_walk_on_give_up(20_000, &grid, feet, from, next, false, key::FORWARD, None, None));
-        assert!(meant_st.shut_walks(20_000).is_some());
-        assert!(meant_st.tell_failed_links().is_empty(), "meant give-up walk shut must remain local only");
     }
 }
