@@ -279,14 +279,15 @@ impl Ctx<'_> {
             ..SpotQuery::ring(container, num("spot_min_m"), num("spot_max_m"))
         };
         let pick = num("spot_pick") as usize;
-        // Facing keeps about a third of a ring's spots: ask for three times
-        // as many.
-        let ask = if face.is_some() { pick * 6 } else { pick * 2 };
+        // Ask up to `query.samples` so unreachable high ledges (`WayTo::Never`) cannot crowd out
+        // reachable ground spots when `prefer_high` ranks ledges first.
+        let ask = query.samples;
         let found: Vec<Vec3> = self
             .tactics
             .spots(&query, self.now, ask, rng)
             .into_iter()
             .map(|spot| spot.at)
+            .filter(|&at| self.reachable_spot(at))
             .filter(|&at| self.friends_near(at, num("apart_m")) == 0)
             .filter(|&at| !self.spot_taken(at, super::goals::APART_M))
             .filter(|&at| last.is_none_or(|last| last.distance_xz(at) >= num("move_apart_m")))
@@ -1147,5 +1148,58 @@ mod tests {
             step(&mut state, TargetRef::Container(0), &s.cx(0), &mut rng),
             Step::Done("the lead is gone")
         );
+    }
+
+    /// `GuardLead` skips high spots with `WayTo::Never` (disconnected platforms) and picks reachable ground spots
+    /// without spamming `goal refused` nav lines.
+    #[test]
+    fn guard_spot_skips_unreachable_way_to_never_platforms() {
+        use mapdata::{RayTree, Triangle, WalkGrid, WalkerBehaviour, World};
+
+        let mut s = scene();
+        let quad = |x0: f32, z0: f32, x1: f32, z1: f32, y: f32| {
+            let tri = |a, b, c| Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope };
+            [
+                tri(Vec3::new(x0, y, z0), Vec3::new(x1, y, z0), Vec3::new(x1, y, z1)),
+                tri(Vec3::new(x0, y, z0), Vec3::new(x1, y, z1), Vec3::new(x0, y, z1)),
+            ]
+        };
+        let mut triangles = quad(0.0, 0.0, 80.0, 60.0, 0.0).to_vec();
+        // Elevated disconnected roof 4 m above ground across the guard ring (12-20 m east of OURS at x=12, z=30):
+        // `prefer_high` ranks roof spots strictly above ground spots, but there is no way up (`WayTo::Never`).
+        triangles.extend(quad(24.0, 20.0, 32.0, 40.0, 4.0));
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 80.0, 60.0], 1.0, mapdata::Body::default());
+        let map = s.tactics.world.map.clone();
+        let world = std::sync::Arc::new(World::assemble(
+            map,
+            grid.into(),
+            RayTree::build(&triangles).into(),
+        ));
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
+        s.bot(0, 0, Vec3::new(16.0, 0.0, 30.0));
+
+        let cx = s.cx(0);
+        let roof = Vec3::new(28.0, 4.0, 30.0);
+        let ground = Vec3::new(28.0, 0.0, 30.0);
+        assert!(!cx.reachable_spot(roof), "disconnected 4 m roof must be WayTo::Never");
+        assert!(cx.reachable_spot(ground), "ground floor must be reachable");
+        assert!(cx.lines.take().is_empty(), "reachable_spot must not spam nav_log");
+
+        for seed in 1..=8 {
+            let mut rng = Rng::new(seed);
+            let state = start(
+                TargetRef::Container(0),
+                Some(SlotKey { kind: PlayKind::GuardLead, key: 0 }),
+                &s.cx(0),
+                &mut rng,
+            );
+            match state {
+                State::Going { spot, .. } => {
+                    assert!(spot.y < 1.0, "seed {seed}: picked unreachable roof spot {spot:?}");
+                    assert!(s.cx(0).reachable_spot(spot), "seed {seed}: picked spot must be reachable");
+                }
+                other => panic!("seed {seed}: expected reachable guard spot, got {other:?}"),
+            }
+        }
     }
 }

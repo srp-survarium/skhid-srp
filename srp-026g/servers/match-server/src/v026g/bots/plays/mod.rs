@@ -862,6 +862,31 @@ impl Ctx<'_> {
             })
     }
 
+    /// Whether `at` has a floor node reachable from this bot's current floor (or side spawn when
+    /// off-grid) even with every zone open (`WayTo::Never` excluded), without pushing a `goal refused`
+    /// line to `nav_log` on every candidate spot.
+    pub fn reachable_spot(&self, at: Vec3) -> bool {
+        let tactics = self.tactics;
+        let grid = &tactics.world.grid;
+        let Some(goal) = grid.locate(at, 3.0) else {
+            return false;
+        };
+        let from = grid.locate(self.me.feet, 1.5).or_else(|| {
+            tactics
+                .world
+                .map
+                .spawns
+                .iter()
+                .filter(|s| Some(s.team) == self.bot.side)
+                .find_map(|s| grid.locate(s.position, 1.5))
+        });
+        let Some(from) = from else {
+            return true;
+        };
+        tactics.reach(from, self.bot.side, false).way(goal)
+            != crate::v026g::bots::tactics::WayTo::Never
+    }
+
     /// [bot traps] Whether no way leads from `start` (with no floor under the feet, the side's own spawn) to `goal` for this bot's
     /// side, even with every zone off ([`Tactics::reach`]): a nav line once a goal region says so.
     fn never_a_way(&self, start: Option<mapdata::NodeId>, goal: mapdata::NodeId, objective: bool) -> bool {

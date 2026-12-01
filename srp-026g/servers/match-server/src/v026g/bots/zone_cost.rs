@@ -24,7 +24,7 @@ use mapdata::Vec3;
 use survarium::v026g::damage::{self, ArmourParams};
 
 use super::hazards::Hazard;
-use super::pools::Pools;
+use super::pools::{self, Pools};
 
 /// A walk's loss in each pool that can kill.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -168,21 +168,23 @@ impl Reserve {
     }
 
     /// [owner-5] The first pool that does not bear `cost` ([`Self::bears`], the same tests in the same order), as the log
-    /// writes it: the pool, its cost against the share it may take or the reserve it must leave. `None`: borne.
+    /// writes it: the pool, its cost against the share it may take or the reserve it must leave (`left` scaled by each
+    /// pool's max so `head` with `HEAD_MAX = 0.4` is compared on its own scale). `None`: borne.
     pub fn refusal(&self, cost: Cost, share: f32, left: f32) -> Option<String> {
-        let pool = |name: &str, value: f32, cost: f32| {
+        let pool = |name: &str, value: f32, cost: f32, max: f32| {
+            let min_left = left * max;
             if cost > share * value {
                 Some(format!("{name} pool: cost {cost:.3} over {share:.2} of {value:.3}"))
-            } else if value - cost < left {
-                Some(format!("{name} pool: cost {cost:.3} leaves {:.3}, under {left:.2}", value - cost))
+            } else if value - cost < min_left {
+                Some(format!("{name} pool: cost {cost:.3} leaves {:.3}, under {min_left:.2}", value - cost))
             } else {
                 None
             }
         };
-        pool("body", self.body, cost.body)
-            .or_else(|| (cost.head > 0.0).then(|| pool("head", self.head, cost.head)).flatten())
-            .or_else(|| (cost.infection > 0.0).then(|| pool("infection", self.infection, cost.infection)).flatten())
-            .or_else(|| (cost.pain > 0.0).then(|| pool("pain", self.pain, cost.pain)).flatten())
+        pool("body", self.body, cost.body, pools::BODY_MAX)
+            .or_else(|| (cost.head > 0.0).then(|| pool("head", self.head, cost.head, pools::HEAD_MAX)).flatten())
+            .or_else(|| (cost.infection > 0.0).then(|| pool("infection", self.infection, cost.infection, pools::INFECTION_MAX)).flatten())
+            .or_else(|| (cost.pain > 0.0).then(|| pool("pain", self.pain, cost.pain, pools::PAIN_MAX)).flatten())
     }
 
     /// The largest share of a pool `cost` takes (the body pool's with `max(1e-3)` under it, as the
@@ -201,10 +203,20 @@ impl Reserve {
     /// 27 of 27 refusals were at body 0.24-0.67, the crossing infection only, and a human's body stayed 1.000 in that zone.
     /// Whether the walk kills or cripples stays [`Self::bears`]'s (the body pool always asked, `left` kept in each).
     pub fn start_refusal(&self, cost: Cost, floor: f32) -> Option<String> {
-        [("body", self.body, cost.body), ("head", self.head, cost.head), ("infection", self.infection, cost.infection), ("pain", self.pain, cost.pain)]
-            .into_iter()
-            .find(|&(_, have, takes)| takes > 0.0 && have < floor)
-            .map(|(name, have, takes)| format!("{name} pool {have:.3} under {floor:.2} at the start (the walk takes {takes:.3} of it)"))
+        [
+            ("body", self.body, cost.body, pools::BODY_MAX),
+            ("head", self.head, cost.head, pools::HEAD_MAX),
+            ("infection", self.infection, cost.infection, pools::INFECTION_MAX),
+            ("pain", self.pain, cost.pain, pools::PAIN_MAX),
+        ]
+        .into_iter()
+        .find(|&(_, have, takes, max)| takes > 0.0 && have < floor * max)
+        .map(|(name, have, takes, max)| {
+            format!(
+                "{name} pool {have:.3} under {:.2} at the start (the walk takes {takes:.3} of it)",
+                floor * max
+            )
+        })
     }
 
     /// [zone start gate] The pools `cost` takes from and what the body has of each, for the log: `infection 0.544 of 1.000`.
@@ -217,12 +229,12 @@ impl Reserve {
         if parts.is_empty() { "none".to_string() } else { parts.join(", ") }
     }
 
-    /// Whether `cost` leaves at least `left` in every pool it takes from (the body pool always).
+    /// Whether `cost` leaves at least `left` of each pool's max in every pool it takes from (the body pool always).
     pub fn leaves(&self, cost: Cost, left: f32) -> bool {
-        self.body - cost.body >= left
-            && (cost.head <= 0.0 || self.head - cost.head >= left)
-            && (cost.infection <= 0.0 || self.infection - cost.infection >= left)
-            && (cost.pain <= 0.0 || self.pain - cost.pain >= left)
+        self.body - cost.body >= left * pools::BODY_MAX
+            && (cost.head <= 0.0 || self.head - cost.head >= left * pools::HEAD_MAX)
+            && (cost.infection <= 0.0 || self.infection - cost.infection >= left * pools::INFECTION_MAX)
+            && (cost.pain <= 0.0 || self.pain - cost.pain >= left * pools::PAIN_MAX)
     }
 }
 
@@ -784,10 +796,31 @@ mod tests {
         assert!(full.bears(Cost { infection: 0.45, ..Cost::ZERO }, 0.5, 0.4));
         let sick = Reserve { infection: 0.5, ..full };
         assert!(!sick.bears(Cost { infection: 0.3, ..Cost::ZERO }, 0.5, 0.4));
-        // A pool the walk does not take from is not asked (head 0.4 is under `left`).
+        // A pool the walk does not take from is not asked.
         assert!(full.bears(Cost::body(0.1), 0.5, 0.4));
         assert!(full.leaves(Cost { infection: 0.5, ..Cost::ZERO }, 0.4));
         assert!(!sick.leaves(Cost { infection: 0.3, ..Cost::ZERO }, 0.4));
+    }
+
+    /// `head` has max `HEAD_MAX = 0.40` (not 1.0): full-HP head must pass `start_refusal`, `refusal`, and `leaves`
+    /// for a small head cost, while injured head (50% of max = 0.20) fails `start_refusal(cost, 0.70)`.
+    #[test]
+    fn head_pool_thresholds_scale_by_head_max() {
+        let full = Reserve::of(&Pools::FULL);
+        let small = Cost { head: 0.05, ..Cost::ZERO };
+        assert_eq!(full.start_refusal(small, 0.70), None, "full head (0.40) meets 70% of HEAD_MAX (0.28)");
+        assert_eq!(full.refusal(small, 0.5, 0.4), None, "head 0.40 - 0.05 = 0.35 >= 0.4 * 0.40 = 0.16");
+        assert!(full.leaves(small, 0.4), "leaves 0.35 >= 0.16");
+
+        // Head cost that drops below 40% of HEAD_MAX (0.16) is refused by both `refusal` and `leaves`.
+        let heavy = Cost { head: 0.25, ..Cost::ZERO };
+        assert!(full.refusal(heavy, 1.0, 0.4).is_some_and(|m| m.contains("head pool") && m.contains("under 0.16")));
+        assert!(!full.leaves(heavy, 0.4));
+
+        // Injured head at 50% of HEAD_MAX (0.20) fails `start_refusal` at 0.70 (threshold 0.28).
+        let injured = Reserve { head: 0.20, ..full };
+        let gate = injured.start_refusal(small, 0.70).expect("injured head must fail 70% start floor");
+        assert!(gate.contains("head pool 0.200 under 0.28"), "{gate}");
     }
 
     /// The raw budget is the old rule: the body pool only, whatever the other pools.

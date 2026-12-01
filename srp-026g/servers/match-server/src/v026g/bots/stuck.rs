@@ -793,30 +793,20 @@ impl Stuck {
         (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
     }
 
-    /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
-    /// capsule within [`BESIDE_M`], no combat hit within 2 s, and feet near the leg's start floor). Shuts locally on
-    /// `self.walk_shuts` for [`WALK_SHUT_MS`] only — never pushes `FailedKind::Walk` to team-wide `DeadLinks`.
-    /// Returns true when the step was shut.
-    #[allow(clippy::too_many_arguments)]
-    pub fn shut_walk_on_give_up(
+    /// Shut a Walk leg `(from.node, next.node)` locally on `self.walk_shuts` for [`WALK_SHUT_MS`] when `feet` is
+    /// near `from.at` (within 1.0 m flat / 0.8 m vertical), `next.jump.is_none()`, and `(from.node, next.node)` is a
+    /// `LinkKind::Walk` in `grid`. Never pushes to team-wide `DeadLinks`. Returns true when the step was shut.
+    pub fn shut_local_walk_leg(
         &mut self,
         time: u32,
         grid: &mapdata::WalkGrid,
         feet: Vec3,
         from: super::path::Waypoint,
         next: super::path::Waypoint,
-        by_keys: bool,
-        beside: Option<super::view::Beside>,
-        last_hit_ms: Option<u32>,
     ) -> bool {
-        const GIVE_UP_HIT_QUIET_MS: u32 = 2_000;
         const LEG_NEAR_FLAT_M: f32 = 1.0;
         const LEG_NEAR_UP_M: f32 = 0.8;
-        if !by_keys
-            || beside.is_some_and(|b| b.enemy && b.distance_m <= BESIDE_M)
-            || last_hit_ms.is_some_and(|at| time.saturating_sub(at) < GIVE_UP_HIT_QUIET_MS)
-            || next.jump.is_some()
-            || next.at.y <= feet.y - mapdata::grid::LIP_DROP_M
+        if next.jump.is_some()
             || feet.distance_xz(from.at) > LEG_NEAR_FLAT_M
             || (feet.y - from.at.y).abs() > LEG_NEAR_UP_M
             || !grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
@@ -829,6 +819,37 @@ impl Stuck {
             None => self.walk_shuts.push((from.node, next.node, time + WALK_SHUT_MS)),
         }
         true
+    }
+
+    /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (either `by_keys`, or
+    /// the faster `meant` reckoned detector while walk keys are held in `world_keys`, no close enemy capsule within
+    /// [`BESIDE_M`], no combat hit within 2 s, not a drop lip, and feet near the leg's start floor). Shuts locally on
+    /// `self.walk_shuts` for [`WALK_SHUT_MS`] only — never pushes `FailedKind::Walk` to team-wide `DeadLinks`.
+    /// Returns true when the step was shut.
+    #[allow(clippy::too_many_arguments)]
+    pub fn shut_walk_on_give_up(
+        &mut self,
+        time: u32,
+        grid: &mapdata::WalkGrid,
+        feet: Vec3,
+        from: super::path::Waypoint,
+        next: super::path::Waypoint,
+        by_keys: bool,
+        world_keys: u32,
+        beside: Option<super::view::Beside>,
+        last_hit_ms: Option<u32>,
+    ) -> bool {
+        const GIVE_UP_HIT_QUIET_MS: u32 = 2_000;
+        let meant_walking =
+            world_keys & HELD_KEYS != 0 && self.meant_checked.is_some_and(|m| m >= MEANT_M);
+        if !(by_keys || meant_walking)
+            || beside.is_some_and(|b| b.enemy && b.distance_m <= BESIDE_M)
+            || last_hit_ms.is_some_and(|at| time.saturating_sub(at) < GIVE_UP_HIT_QUIET_MS)
+            || next.at.y <= feet.y - mapdata::grid::LIP_DROP_M
+        {
+            return false;
+        }
+        self.shut_local_walk_leg(time, grid, feet, from, next)
     }
 
     /// [held fail-fast] Two worlds of one life showed this body at `before`, then at `feet`: a walk step shut to it (its own or the
@@ -1608,9 +1629,13 @@ impl Facts {
         let Some(hopeless_ms) = self.hopeless.map(|h| self.now.saturating_sub(h.since)) else {
             return Some(SelfKillRefusal::NotHopeless);
         };
-        // [shut pocket] A bot in a pocket proven shut goes after `shut_pocket_kill_ms`: no fight and no time of the match makes
-        // a way out of it (the owner, 2026-11-24). The rest of the rules hold as for any hopeless bot.
-        let shut = rule.shut_pocket_kill_ms.filter(|_| self.hopeless.is_some_and(|h| matches!(h.why, HopelessWhy::ShutPocket(_))));
+        // [shut pocket] A bot in a pocket with no way out (proven shut or every exit tried and given up) goes after
+        // `shut_pocket_kill_ms`: no fight and no time of the match makes a way out of it (the owner, 2026-11-24). The rest
+        // of the rules hold as for any hopeless bot.
+        let shut = rule.shut_pocket_kill_ms.filter(|_| {
+            self.hopeless
+                .is_some_and(|h| matches!(h.why, HopelessWhy::ShutPocket(_) | HopelessWhy::Pocket))
+        });
         let after = shut.unwrap_or(after);
         // The quiet rule, or [A302] its waiver for a bot hopeless that much longer that no hit has come to lately.
         let loud = rule
@@ -2864,7 +2889,7 @@ mod tests {
     fn facts() -> Facts {
         Facts {
             now: 100_000,
-            hopeless: Some(Hopeless { since: 30_000, why: HopelessWhy::Pocket }),
+            hopeless: Some(Hopeless { since: 30_000, why: HopelessWhy::Ladder(Vec3::ZERO) }),
             quiet_ms: u32::MAX,
             hit_quiet_ms: u32::MAX,
             life_ms: 90_000,
@@ -2883,9 +2908,10 @@ mod tests {
         )
     }
 
-    /// [shut pocket] The owner's rule of 2026-11-24: a bot in a pocket proven shut goes 10 s after its escape gave up, with
-    /// an enemy sensed or hit just now and the match young (Vector Laboratory batteries' pit: 77 s and 90 s before); the rest
-    /// of the rules hold; a plain pocket still waits its 60 s and the quiet; off (`shut_pocket_kill_ms` none), it waits too.
+    /// [shut pocket] The owner's rule of 2026-11-24: a bot in a pocket with no way out (proven shut or gave up after
+    /// trying every exit) goes 10 s after its escape gave up, with an enemy sensed or hit just now and the match young
+    /// (Vector Laboratory batteries' pit: 77 s and 90 s before); the rest of the rules hold; a non-pocket ladder spot
+    /// still waits its 60 s and the quiet; off (`shut_pocket_kill_ms` none), pockets wait too.
     #[test]
     fn a_bot_in_a_proven_shut_pocket_kills_itself_after_10_s_in_a_fight_too() {
         let shut = |since| Facts {
@@ -2901,10 +2927,31 @@ mod tests {
         assert_eq!(shut(50_001).refusal(&rule(), false), Some(SelfKillRefusal::HopelessShort), "9.999 s");
         assert_eq!(Facts { carrying: true, ..shut(50_000) }.refusal(&rule(), false), Some(SelfKillRefusal::Carrying));
         assert_eq!(Facts { life_ms: 19_999, ..shut(50_000) }.refusal(&rule(), false), Some(SelfKillRefusal::LifeYoung));
-        let plain = Facts { hopeless: Some(Hopeless { since: 50_000, why: HopelessWhy::Pocket }), ..shut(50_000) };
-        assert_eq!(plain.refusal(&rule(), false), Some(SelfKillRefusal::HopelessShort), "a plain pocket waits its 60 s");
+        let ladder = Facts { hopeless: Some(Hopeless { since: 50_000, why: HopelessWhy::Ladder(Vec3::ZERO) }), ..shut(50_000) };
+        assert_eq!(ladder.refusal(&rule(), false), Some(SelfKillRefusal::HopelessShort), "a ladder spot waits its 60 s");
         let off = UnstickTuning { shut_pocket_kill_ms: None, ..rule() };
-        assert_eq!(shut(50_000).refusal(&off, false), Some(SelfKillRefusal::HopelessShort), "off: as any pocket");
+        assert_eq!(shut(50_000).refusal(&off, false), Some(SelfKillRefusal::HopelessShort), "off: waits suicide_after_ms");
+    }
+
+    /// A bot in a pocket where `Escape` already tried every exit and gave up (`HopelessWhy::Pocket`) uses
+    /// `shut_pocket_kill_ms` (bypassing `Fight` and `MatchYoung`) instead of standing motionless for 90 s.
+    #[test]
+    fn a_bot_in_a_gave_up_pocket_kills_itself_after_shut_pocket_kill_ms() {
+        let pocket = |since| Facts {
+            now: 60_000,
+            hopeless: Some(Hopeless { since, why: HopelessWhy::Pocket }),
+            quiet_ms: 0,
+            hit_quiet_ms: 0,
+            match_ms: 60_000,
+            life_ms: 58_000,
+            ..facts()
+        };
+        assert!(sends(SelfKill::Ready, &pocket(50_000)), "10 s in a gave-up pocket, enemy near, match young");
+        assert_eq!(pocket(50_001).refusal(&rule(), false), Some(SelfKillRefusal::HopelessShort), "9.999 s");
+        assert_eq!(Facts { carrying: true, ..pocket(50_000) }.refusal(&rule(), false), Some(SelfKillRefusal::Carrying));
+        assert_eq!(Facts { life_ms: 19_999, ..pocket(50_000) }.refusal(&rule(), false), Some(SelfKillRefusal::LifeYoung));
+        let off = UnstickTuning { shut_pocket_kill_ms: None, ..rule() };
+        assert_eq!(pocket(50_000).refusal(&off, false), Some(SelfKillRefusal::HopelessShort));
     }
 
     /// The owner's rule: 60 s of nothing left to try, no enemy or hit in
@@ -2918,7 +2965,7 @@ mod tests {
             self_kill_step(SelfKill::Ready, &ok, &rule()),
             (SelfKill::Sent { at: 100_000, tries: 1 }, Some(SelfKillAct::Send { again: false }))
         );
-        let hopeless = |since| Facts { hopeless: Some(Hopeless { since, why: HopelessWhy::Pocket }), ..ok };
+        let hopeless = |since| Facts { hopeless: Some(Hopeless { since, why: HopelessWhy::Ladder(Vec3::ZERO) }), ..ok };
         let stops: Vec<(&str, Facts)> = vec![
             ("no run", Facts { hopeless: None, ..ok }),
             ("59.9 s", hopeless(40_001)),
@@ -3101,19 +3148,37 @@ mod tests {
 
         // Enemy capsule blocking: MUST NOT shut the walk leg.
         let mut st = Stuck::default();
-        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, enemy_beside, None));
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, key::FORWARD, enemy_beside, None));
         assert!(st.shut_walks(10_000).is_none());
         assert!(st.tell_failed_links().is_empty());
 
         // Recent combat hit (< 2 s): MUST NOT shut the walk leg.
-        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(8_500)));
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, key::FORWARD, None, Some(8_500)));
 
-        // Not `by_keys`: MUST NOT shut.
-        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, false, None, None));
+        // Neither `by_keys` nor `meant_walking`: MUST NOT shut.
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, false, key::FORWARD, None, None));
 
         // Genuine geometry `by_keys` give-up with no close enemy and hit quiet >= 2 s: shuts locally only (never DeadLinks).
-        assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(7_000)));
+        assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, key::FORWARD, None, Some(7_000)));
         assert!(st.shut_walks(10_000).is_some());
         assert!(st.tell_failed_links().is_empty(), "give-up walk shut must remain local and not poison DeadLinks");
+
+        // Faster `meant` reckoned GiveUp (1.5 s, `by_keys == false`) while holding walk keys: shuts locally too,
+        // while still respecting safety guards (walk keys held, no enemy beside, hit quiet).
+        let mut meant_st = Stuck::default();
+        for k in 0..3 {
+            let t = 10_000 + k * 3_000;
+            assert_eq!(meant_st.walking(t, feet, Some(0.0), key::FORWARD), None);
+            let res = meant_st.walking(t + STUCK_AFTER_MS, feet, Some(MEANT_M + 1.0), key::FORWARD);
+            assert_eq!(res.map(|(_, by_k)| by_k), Some(false), "reckoned detector fires before by_keys");
+        }
+        // Without walk keys held in the world, does not shut.
+        assert!(!meant_st.shut_walk_on_give_up(20_000, &grid, feet, from, next, false, 0, None, None));
+        // With enemy beside, does not shut.
+        assert!(!meant_st.shut_walk_on_give_up(20_000, &grid, feet, from, next, false, key::FORWARD, enemy_beside, None));
+        // With walk keys held and clean geometry, shuts locally only.
+        assert!(meant_st.shut_walk_on_give_up(20_000, &grid, feet, from, next, false, key::FORWARD, None, None));
+        assert!(meant_st.shut_walks(20_000).is_some());
+        assert!(meant_st.tell_failed_links().is_empty(), "meant give-up walk shut must remain local only");
     }
 }
