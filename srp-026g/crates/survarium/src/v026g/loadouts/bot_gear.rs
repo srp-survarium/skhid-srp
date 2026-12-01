@@ -297,6 +297,22 @@ pub fn weapon_facts(dict_id: u16) -> Option<WeaponFacts> {
     })
 }
 
+/// The numbers at each (section, `/` between its levels, and key) of the
+/// weapon `dict_id`'s config; none where the game data has none.
+pub fn weapon_numbers(dict_id: u16, keys: &[(&str, &str)]) -> Vec<Option<f32>> {
+    let config = Dictionary::shared().item(dict_id).and_then(|item| {
+        ConfigValue::parse(super::super::game_data::shared().file(&item.cfg_name)?).ok()
+    });
+    keys.iter()
+        .map(|(section, key)| {
+            let section = section
+                .split('/')
+                .try_fold(config.as_ref()?, |value, level| value.get(level))?;
+            section.get(key)?.as_f32()
+        })
+        .collect()
+}
+
 /// What is wrong with a kit a bot would wear, by the rules a kit is held
 /// to: every item is one the game data has and fits its slot (the
 /// dictionary's `slots_restrictions`), one unit of an item that is no

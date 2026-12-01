@@ -194,7 +194,7 @@ pub fn kick_of(item: &str) -> &'static Kick {
 /// One weapon's kick as the client keeps it (0x331FF0's fields).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Recoil {
-    kick: &'static Kick,
+    kick: Kick,
     /// The side and the vertical kick, pitch units.
     at: [f32; 2],
     /// Their speeds, a second.
@@ -217,9 +217,9 @@ impl Default for Recoil {
 
 impl Recoil {
     /// The weapon of `kick` just taken in hand.
-    pub fn new(kick: &'static Kick) -> Self {
+    pub fn new(kick: &Kick) -> Self {
         Self {
-            kick,
+            kick: *kick,
             at: [0.0; 2],
             speed: [0.0; 2],
             error: [0.0; 2],
@@ -229,8 +229,14 @@ impl Recoil {
         }
     }
 
-    pub fn kick(&self) -> &'static Kick {
-        self.kick
+    pub fn kick(&self) -> &Kick {
+        &self.kick
+    }
+
+    /// A weapon lab switch: the same weapon's new `kick` from this tick
+    /// on; the kick under way goes on.
+    pub fn retune(&mut self, kick: &Kick) {
+        self.kick = *kick;
     }
 
     /// The vertical kick: the view is the base pitch plus this (pitch
@@ -253,7 +259,7 @@ impl Recoil {
     pub fn reset(&mut self) {
         *self = Self {
             ticked: self.ticked,
-            ..Self::new(self.kick)
+            ..Self::new(&self.kick)
         };
     }
 

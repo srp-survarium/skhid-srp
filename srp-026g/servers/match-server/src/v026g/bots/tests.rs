@@ -63,7 +63,7 @@ const USE_BOX_M: f32 = 0.6;
 struct Body {
     /// The weapon in hand (the bot's, as its last input was made), its
     /// kick and its trigger.
-    gun: &'static Gun,
+    gun: Gun,
     recoil: Recoil,
     cadence: Cadence,
     team: u8,
@@ -98,7 +98,7 @@ enum Lying {
 type Recorded = (u32, Vec<Fix>, Vec<f32>, WorldFacts);
 /// An input for a tick: the tick, the keys, the turn, the bot's target
 /// and weapon in hand.
-type Queued = (u32, u32, (f32, f32), Option<Place>, &'static Gun);
+type Queued = (u32, u32, (f32, f32), Option<Place>, Gun);
 
 /// A stolen battery: the team it was stolen from, and when (ms) and how
 /// (alive) it fell since, if it did.
@@ -1908,7 +1908,7 @@ fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (Vec<Made>, V
         let a = Instant::now();
         bots.think(index, &view, &mut rays, &mut notes);
         let b = Instant::now();
-        bots.ticks(index, &clock, &view, &mut made);
+        bots.ticks(index, &clock, &view, None, &mut made);
         think += (b - a).as_secs_f64();
         ticks += b.elapsed().as_secs_f64();
     }
