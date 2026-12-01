@@ -9,6 +9,19 @@ release that made it what it is now.
 
 ---
 
+## 1 Dec, 11:24 — TODO: the owner's words (update required)
+
+<!-- Revision 79 (026g-rev79), released 2026-12-01 11:24 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3012 srp-069d 0.2.1: lobby fixes and world host memory and CPU
+- TODO: #3014 Restore factory silencers and port 0.69 weapon firing sounds
+- TODO: #3013 Reduce repeated work in the HUD, streaming, visibility, footsteps and shader constants
+- TODO: #3015 Smooth third-person turns and sample animated hit shapes at bullet crossing
+- TODO: #3017 Check the last WoW64 memory block before sizing startup arenas
+- TODO: #3018 Avoid the initial heap allocation in compound convex sweeps and record allocation profiles
+- TODO: #3019 Port retail room acoustics and keep movement audio independent of visual contacts
+- TODO: #3024 Plant the feet and smooth the knees during standing turns
+
 ## 30 Nov, 14:18 — TODO: the owner's words (update required)
 
 <!-- Revision 78 (026g-rev78), released 2026-11-30 14:18 UTC. To be worded for players; what it shipped: -->
