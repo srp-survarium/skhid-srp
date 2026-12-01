@@ -66,6 +66,14 @@ impl<'t> ConfigValue<'t> {
     pub fn integer(self) -> Result<u32, ConfigError> {
         match self { Self::Integer(n) => Ok(n), _ => Err(ConfigError::WrongType) }
     }
+    /// A flag as the game's own readers take one (a test of the value's
+    /// data against 0): a boolean, or an integer that is not 0.
+    pub fn flag(self) -> Result<bool, ConfigError> {
+        match self {
+            Self::Boolean(flag) => Ok(flag), Self::Integer(n) => Ok(n != 0),
+            _ => Err(ConfigError::WrongType),
+        }
+    }
     pub fn number(self) -> Result<f32, ConfigError> {
         match self {
             Self::Integer(n) => Ok((n as i32) as f32), Self::Number(n) => Ok(n),

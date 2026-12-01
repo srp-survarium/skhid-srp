@@ -3,6 +3,75 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — audio review after the Rudnya listening match
+
+An 8v8 Rudnya game with 15 bots exercised the preview. Its trace selected two room tags absent from the map. The point-proxy constructor (0x5A7ED) now clears its cached room alongside HUD and cone construction. The trace reports selection before native distance and voice checks. The 14 edited clips keep body contacts on a visual-only channel and play retail audio independently. All seven imported layouts now copy the selected donor profile, including ambience class, path and fades. Profiles with the same echo and different ambience remain distinct. The earlier preview was played; the reviewed fixes are unreleased.
+
+On the tree integrated with main at `a9af48a66`, the native footsteps, room-acoustics (including nested gun layers), attachment, startup-memory and compound-ray-stack checks passed. The native contact fixture counted sound and visual branches separately on coincident, duplicate and ordinary events. Content editing and mapdata checks passed. All 123 environment records on the seven imported layouts matched complete donor profiles, with 80 ambient references resolving in the pinned pack. The patch crate passed 722 tests (three ignored); its Clippy check still flags the divisibility expression in `hold_keys.rs:96`, unchanged from main.
+
+## 2026-12-01 — room coverage and independent movement audio
+
+Patch 269 now reads each converted recording's pan flag, queries the authored
+ambience emitter class, and takes a quiet footstep's room at its physical source.
+The content manifest covers 299 match projects on 30 layouts. Earlier Survarium
+layouts use retail volumes fitted to their collision, including the −7.277 m
+Mamayev offset. Seven S.T.A.L.K.E.R. layouts use their own geometry and the
+nearest retail room mix. `room-acoustics@5` adds 66 ambience files. Every
+file from @4 is present with the same bytes.
+
+Patch 101 plays the 24-frame retail sprint cadence independently of the 18-frame
+body pose. The 46 mapped native clips retain their original bone data and native
+timing. Eight run and crouch clips change contacts, and six sprint clips drive the
+new sound clock. The two shared left-strafe clips select the left foot at frame
+13 for the rifle animation set and frame 14 for the pistol set. The retail
+equipment handler leaves domain-2 rustles silent, so
+run clothing still plays only through the donor mixes.
+
+The local executable and its focused native fixtures exercised the subscription,
+both sprint cadences, both strafe contacts, duplicate delivery, panning, layered
+ambience and quiet steps across a room boundary. All 299 packaged room tables
+matched their sources. The native parser accepted a mounted room table for each
+of the 30 layouts, including the 234 meshes on Military. All 5,946 mounted
+pack assets matched the pinned pack. The mounted clips preserved all 46 sets of
+bone curves and all non-audio channels.
+
+Local preview SHA-256 values are
+`54afa390f40869fdb8fe441b8dbe2c258e1f65d4cfb2d6855dec9dccd9c4b751`
+for the executable and
+`94f7ac70250009a04f8c38bb1307a510ce83c67d8d11af67e34b9d92e6a69f5c`
+for the quick content archive. In-match listening and release are pending.
+
+## 2026-12-01 — retail footstep mix
+
+The corrected local preview uses the final 0.69d material pairs and sound resources.
+It replaces the experimental gain adjustment described below. All 240 footstep pairs,
+including 16 silent ones, matched the donor when read back from the mounted preview.
+The 630 previously adjusted 0.26g files matched their original bytes. The reachable
+mixes cover 81 composites, 148 collections and 1,871 recordings. Gains and the nine
+authored distance curves matched the retail data. The port bakes pitch into recordings
+because the 0.26g client lacks the donor playback pitch setting.
+
+Patch 101 suppresses duplicate first-pass contacts from the HUD and body clips.
+Six footstep model tests passed. Unicorn ran two same-timestamp events per foot in
+the original executable and local preview, producing two plays and one respectively.
+The local client and content builds completed. In-match listening and release are pending.
+
+## 2026-12-01 — room acoustics and observer footsteps
+
+Patch 269 adds room-tag filtering for composite sounds, listener ambience and the
+donor's cross-room stereo behavior. The room-aware firing pack covers both views
+and the existing muzzle states. The room edit carries 64 environments across nine
+layouts and their matching donor ports. Observer footsteps have +3 dB of dry gain.
+
+All 19 room model tests passed. Unicorn exercised positional and HUD shots, room
+changes, map unload, ambience requests, cross-room stereo and nested composite
+selection in the local preview executable. The nested playback cases also ran against
+retail 0.69d. The client read all nine authored zone tables, including the 146-mesh
+Fort table. All 923 layers of the 200 packaged firing composites matched the donor
+on resource, tag, enabled state, distance limits and timing. The combined content
+build applied the room and footstep edit to 847 files with zero unexpected differences.
+`tools/check room-acoustics` passed. In-match listening and release are pending.
+
 ## 2026-12-01 — Wine 11.23 WoW64 startup
 
 Implemented the startup fix (now patch 267) in a local build from `a2ee4ed35`, test revision 78.

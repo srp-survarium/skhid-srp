@@ -7902,6 +7902,13 @@ batches per size and build had matching ordered callback hashes. The 67 live
 samples in this walker with the fired-bullet return address on their stack
 had at least 2,083,568 bytes of writable stack below ESP.
 
+## Room acoustics (patch 269, unreleased)
+
+The composite cook keeps the room tag on each item. Playback selects the emitter's
+room for a positional sound and the listener's room for a HUD sound. The project
+hooks load the map's sound zones and manage the listener's ambient bed. The room
+tags, map data, and mixer behavior are documented in [Room acoustics](../docs/notes/room-acoustics.md).
+
 ## Wine WoW64 startup memory (patch 267, unreleased)
 
 The 0.26g region filler checks the last 64 KiB of a reported free range

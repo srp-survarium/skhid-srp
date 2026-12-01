@@ -382,7 +382,20 @@ fn stepper(frame: raw::OnStepFrame, arguments: raw::OnStepArguments) -> Option<r
 /// Where the step's point sound plays for this game's listener
 /// (`step.sound`'s EDX): emit_and_play_once copies it into its proxy before
 /// it returns, so one place serves every step.
-static SOUND_AT: GameCell<[f32; 3]> = GameCell::new([0.0; 3]);
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct StepPlacement {
+    audible: [f32; 3],
+    physical: [f32; 3],
+}
+
+static SOUND_AT: GameCell<StepPlacement> = GameCell::new(StepPlacement { audible: [0.0; 3], physical: [0.0; 3] });
+
+/// Only a quiet step passes the address of our audible position. The sound
+/// user consumes it synchronously, before another step can replace the pair.
+pub(super) fn physical_step(thread: &Thread, position: *const f32) -> Option<[f32; 3]> {
+    core::ptr::eq(position, SOUND_AT.as_ptr(thread).cast()).then(|| SOUND_AT.get(thread).physical)
+}
 
 /// on_step at `step.sound`: the pair's sound about to be emitted at the
 /// ground ray's point (EDX, pushed next), a hud sound for the player's own
@@ -434,8 +447,8 @@ impl StepSound {
 
     /// The step's sound plays at `at` instead of the ray's point; the decal
     /// and particles stay at the point.
-    pub fn sound_at(self, ctx: &mut Context<'_>, at: [f32; 3]) {
-        SOUND_AT.set(ctx.thread(), at);
+    pub fn sound_at(self, ctx: &mut Context<'_>, at: [f32; 3], physical: [f32; 3]) {
+        SOUND_AT.set(ctx.thread(), StepPlacement { audible: at, physical });
         // EDX is what the replayed push hands emit_and_play_once: our place,
         // which it copies before it returns (the next step writes it again).
         ctx.set_reg(Reg::Edx, SOUND_AT.as_ptr(ctx.thread()) as u32);

@@ -27,6 +27,9 @@ released. No release is authorized by this plan.
 
 - Preserve current wire formats, deterministic gameplay and replay behavior
   during ports. Make intentional behavior changes separately.
+- Retail movement audio follows its own authored cadence. Keep the 0.26g body
+  clock, visual foot contacts and damage-bone timing in the native simulation. The sprint sound
+  clock is listener-side presentation state.
 - Migrate P2P early, keeping it opt-in. Complete the match runtime before the
   broader login/lobby and UI integration.
 - Use the existing Rust arena and generated hooks, with raw bindings confined to

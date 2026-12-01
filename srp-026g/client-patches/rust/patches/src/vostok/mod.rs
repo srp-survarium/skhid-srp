@@ -116,6 +116,7 @@ pub mod srp_modifiers;
 pub mod ray_test;
 mod rt;
 pub mod sound;
+pub mod room_sound;
 pub mod step;
 pub mod system;
 pub mod modules;
@@ -170,6 +171,8 @@ mod generated {
     use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
+    #[allow(unused_imports)]
+    use super::footstep::MovementEffect;
     #[allow(unused_imports)]
     use core::ffi::c_void;
     include!("../../../../hooks_026g.rs");

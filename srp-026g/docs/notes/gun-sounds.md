@@ -20,8 +20,7 @@ and a new pack directory as `--out`. It writes the config changes to
 `v069d/` sound namespace and their own distance presets. A sample with a pitch offset
 is resampled and its RMS envelope rebuilt so the 0.26g player hears that pitch.
 
-**Room acoustics.** On the current client the builder keeps the donor's untagged layers
-and its `rudnya_outdoor` response, including the distant gunshot layers. Once the
-client can select rooms, build a new pack version with `--room-zones --version <new>`.
-This preserves the original room tags and their complete resource trees. The weapon
-mappings and muzzle switching are shared between the two builds.
+**Room acoustics.** Build version 3 with `--room-zones --version 3` to preserve the
+donor room tags and their complete resource trees. Patch 269 selects the recorded
+response at playback. Both current views and all muzzle states use this path.
+See [Room acoustics](room-acoustics.md) for map coverage and fallback behavior.
