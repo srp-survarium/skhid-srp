@@ -1,9 +1,8 @@
 # Room acoustics in 0.26g
 
-Patch 266 selects the 0.69d room response for gunshots and for running and sprinting.
-The donor zones cover 183 client projects across the nine original layouts and the
-Rudnya, School, Vostok and Cologne 0.69d ports. Maps without authored zones use the
-Rudnya outdoor gun mix. The listener also hears the background bed of their room.
+Patch 266 selects room-specific recordings for shots and footsteps and plays the
+listener's room ambience. The content manifest assigns zones to all 299 mounted
+match projects across 30 layouts. The four lobby projects use their own audio.
 
 ## Which zone decides (0.69d's rule)
 
@@ -59,7 +58,7 @@ Rudnya outdoor gun mix. The listener also hears the background bed of their room
   (`check_composite_nesting_026g.py`). No depth limit.
 - Gun mixes come from `gun-sounds-069d@3`. The conversion keeps the original tagged
   and untagged layers for both views, with the original muzzle-dependent event selection.
-- `room-acoustics@4` supplies retail footstep recordings, distance curves and room
+- `room-acoustics@5` supplies retail footstep recordings, distance curves and room
   ambience. The material edit selects each donor pair by foot and surface name for
   both views of ordinary movement, sprint and crouch. The two metal gratings take
   thin metal through their donor base material. Silent pairs stay silent. Each
@@ -68,13 +67,48 @@ Rudnya outdoor gun mix. The listener also hears the background bed of their room
 - Footstep levels come from each sample's donor gain and distance preset. The
   roughly 19 dB sprint difference on ordinary ground at eight metres is a result
   of that mix. The native foot guard plays each foot contact once. The movement
-  animations still supply 0.26g contact times. The 0.26g mixer also retains its
-  positional panning for the seven observer foliage recordings flagged 2D by the donor.
-  For boots with a quiet-steps roll, patch 259 shifts the positional sound away
-  from the listener to shorten its audible range. At a doorway that shifted
-  emitter can be in the adjacent sound zone.
-- **Beds:** 0.69d's, per environment; a collection bed (Rudnya's houses and outdoors) plays its
-  first sample looped; Cologne's `rudnya_outdoor` bed (random bird calls, a composite) is left out.
+  animation edit uses the audible retail foot contacts by gait and direction. Retail
+  keeps the domain-2 clothing triggers silent (0x2002B52B4). The sound comes
+  from the footstep composites, so those triggers are omitted in the port.
+  Converted samples use their own retail `pan_3d` flag. This includes seven observer
+  foliage recordings that play in 2D even when emitted by a placed sound.
+- Quiet-step boots preserve the reduced audible range. The point proxy records the
+  physical foot's room and cross-room mono setting before moving the emitter for
+  attenuation. Stepping on either side of a doorway uses that side's acoustics.
+- Ambience uses the retail emitter class. Rudnya requests the original collections
+  and Cologne requests its bird composite with both randomized layers. Each room
+  keeps its own fade times.
+
+## Movement contacts
+
+The 0.26g client uses 46 tagged locomotion clips. The comparison in
+`scripts/room-acoustics/make_step_timing.py` uses the retail base player's
+first-person audio tracks for the corresponding gait, direction and weapon family.
+The 0.26g rig shares its contact track between the two listening perspectives.
+First-person and observer material pairs still select their respective retail mixes.
+The retail third-person diagonal rifle sprint clips also contain markers at 1 and
+13. The shared 0.26g clock follows the first-person rifle track at 2 and 14.
+Simultaneous first- and third-person delivery on those diagonals has not been
+compared in a running retail match.
+
+Eight run and crouch clips change the sounding foot or contact frame. The rifle
+and pistol tables share the 0.26g left and left-fire run clips. Their right foot
+sounds at frame 2. A separate channel selects the left contact at frame 13 for
+the native rifle animation family or frame 14 for the pistol family. An unknown
+animation family retains the original frame 14. Six sprint
+clips carry a dedicated `srp_sprint_beats` event channel. Their bones, other
+channels and 18-frame pose timing remain byte-identical to the mounted originals.
+Retail's 24-frame sprint audio loop has rifle contacts at frames 2 and 14,
+and pistol contacts at 1 and 13. The existing 0.26g clip supplies three markers
+spaced six animation frames apart. A per-player audio clock counts four such
+markers per sound loop. Over 72 frames the body completes four cycles and the
+sound completes three, following native playback speed through the markers.
+
+The held item registers the companion sound channels beside its normal sound
+subscription and unregisters them on deactivation. Entering sprint starts the clock. Equal or older
+marker times are ignored, including repeats during resimulation. The native
+foot handler receives the contact and still selects ground, view and equipment.
+Changing the audio channel touches neither the damage bones nor serialized state.
 
 ## A sound from another room (`force_mono`)
 
@@ -98,8 +132,8 @@ Rudnya outdoor gun mix. The listener also hears the background bed of their room
 - **In 0.26g:** the flag is a byte of the proxy (+8Ch, its tail padding), written at
   `sound_scene.emit` (0x5D000, emit_sound_propagators_impl) for every proxy before it has a
   propagator; `sound_scene.voice_matrix` (0x5C6C2, notify_listener2, where a voice's matrix is
-  ready) rewrites a stereo sample's. 0.26g's cook reads no `pan_3d`, so a placed sound's stereo
-  sample is mixed 3D and that matrix is the one met in a game.
+  ready) rewrites the stereo sample's matrix. The single-sound cook reads the donor's
+  panning flag at 0x6144E before the native mixer selects the 2D or 3D matrix at 0x5C35D.
 
 ## The bed
 
@@ -119,7 +153,8 @@ Rudnya outdoor gun mix. The listener also hears the background bed of their room
 
 - **Zones:** a top-level table `srp_sound_environments` of each map's client project (the edit
   list, every weather and mode of the map), read once at `project.insert`:
-  `version` 1; `environments.<name>`: `room`, optional `ambient_sound` (a single sound) with
+  `version` 1; `environments.<name>`: `room`, optional `ambient_sound` and its emitter class (256 single,
+  257 composite, 258 collection, absent defaults to single), with
   `fade_in`, `fade_out` (ms); `meshes.<name>`: `kind` (1 box, 2 cylinder, 0 sphere, 0.69d's),
   `x y z` (centre), `r00`..`r22` (rows: local = R (world - centre)), `hx hy hz` (half sizes;
   cylinder radius, half height; sphere radius). At most 32 environments and 256 meshes a map.
@@ -138,8 +173,24 @@ Rudnya outdoor gun mix. The listener also hears the background bed of their room
   Mamayev, Vector, Cologne, London) and the four 0.69d ports, from 0.69d's `day_tdm` projects
   (0.69d's other modes and weathers share them). All nine are at 0.69d's coordinates (the most
   common offset of matched models is 0 on each).
-- **Follow-up, no zones yet:** the STALKER and Dirty Bomb ports, the 0.21d and 0.11e maps; a zone
-  editor could come later.
+- Ten earlier Survarium layouts add 102 projects. The generator aligns identically
+  placed and oriented collision models against retail. All share retail's origin
+  except v0.21 Mamayev, whose vertical offset is −7.277 m (321 landmark votes).
+  Each indoor primitive must have floor and cover at three of five sample points
+  within its oriented footprint. This adapts the mapped rooms to earlier buildings.
+- Seven S.T.A.L.K.E.R. ports add 14 projects. The five Clear Sky MP archives and
+  the two community MP archives lack `level.snd_env`. Their room assignments are
+  authored for this port. The generator matches original CFORM faces to mounted
+  collision and uses the original material and sector of each face. On a two-metre
+  grid it finds standing space under architectural ceilings, groups connected cells
+  within each sector and storey, and fits existing retail indoor mixes by their
+  physical dimensions. Open ground uses the existing Rudnya outdoor mix. Doorways
+  and sloped ceilings have the precision of that grid.
+- To regenerate, export the mounted collision for each earlier layout's `day_4`
+  with `mapdata-acoustics --db <stock> --patch <layer> ... --out <dir> <project> ...`.
+  Run `scripts/room-acoustics/make_layout_edits.py --help` for the project, archive
+  inventory and CFORM inputs. It compares architecture across mode/weather files,
+  checks runtime limits and refuses an uncovered match project.
 
 ## Diagnostics
 
@@ -156,9 +207,10 @@ Rudnya outdoor gun mix. The listener also hears the background bed of their room
 
 ## Packaging
 
-The client hook and both packs ship together. Clients without the room filter would
-play all tagged layers at once. The source of the map and material edits is
-`scripts/room-acoustics/make_edits.py`.
+The client hook, both sound packs and the map and movement edits ship together. Clients without the room filter would
+play all tagged layers at once. The retail map and material edits come from
+`scripts/room-acoustics/make_edits.py`. The two companion generators in that
+folder produce the adapted layouts and movement tracks.
 
 ## 0.69d addresses (retail x64, base 0x200000000)
 

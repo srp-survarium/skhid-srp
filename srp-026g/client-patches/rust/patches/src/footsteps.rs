@@ -25,9 +25,9 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::footstep::{EventLine, Movement, Pass, SimTime, Step, StepSource};
+use crate::vostok::footstep::{EventLine, Foot, Movement, Pass, SimTime, SprintActor, MovementCue, MovementEffect, MovementSubscription, SprintMarker, Step, StepSource};
 use crate::vostok::log::{is_power_of_ten, line, parts, Piece::*};
-use crate::vostok::{Context, Flow, FootstepsOnFootMaterialExit, FootstepsOnStepGuardExit, GameCell, Thread};
+use crate::vostok::{Context, Flow, FootstepsOnFootMaterialExit, FootstepsOnStepGuardExit, GameCell, NoExit, Thread};
 
 /// Two steps of one foot closer than this are one step played twice: a foot
 /// steps once a cycle, 600 ms at the quickest (the sprint clips, 18 frames),
@@ -36,6 +36,68 @@ const SAME_STEP: i32 = 250;
 /// Sound effects remembered: three player objects a player (#148), 20 to
 /// 32 players a match.
 const SOURCES: usize = 128;
+
+/// Contacts alternate with a silent midpoint in the donor's 24-frame loop.
+#[derive(Clone, Copy)]
+enum SprintPhase {
+    Contact(Foot),
+    After(Foot),
+}
+
+impl SprintPhase {
+    fn next(self) -> Self {
+        match self {
+            Self::Contact(foot) => Self::After(foot),
+            Self::After(Foot::Right) => Self::Contact(Foot::Left),
+            Self::After(Foot::Left) => Self::Contact(Foot::Right),
+        }
+    }
+}
+
+/// Three six-frame markers per body loop cross four six-frame phases of the
+/// retail sound loop. Marker zero starts at frame 2 for rifles, 1 for pistols.
+#[derive(Clone, Copy, Default)]
+enum SprintCadence {
+    #[default]
+    Idle,
+    Started(SimTime),
+    Playing { time: SimTime, marker: SprintMarker, phase: SprintPhase },
+}
+
+impl SprintCadence {
+    fn begin(&mut self, time: SimTime) {
+        let last = match *self {
+            Self::Idle => None,
+            Self::Started(t) | Self::Playing { time: t, .. } => Some(t),
+        };
+        // A replay of an already heard transition keeps the audio frontier.
+        if last.is_none_or(|last| time.since(last) > 0) {
+            *self = Self::Started(time);
+        }
+    }
+
+    fn pulse(&mut self, time: SimTime, marker: SprintMarker) -> Option<Foot> {
+        let phase = match *self {
+            Self::Started(start) if time.since(start) < 0 => return None,
+            Self::Idle | Self::Started(_) => match marker {
+                SprintMarker::First => SprintPhase::Contact(Foot::Right),
+                SprintMarker::Second => SprintPhase::After(Foot::Right),
+                SprintMarker::Third => SprintPhase::Contact(Foot::Left),
+            },
+            Self::Playing { time: last, marker: previous, phase } => {
+                if time.since(last) <= 0 || marker == previous {
+                    return None;
+                }
+                if marker == previous.next() { phase.next() } else { phase.next().next() }
+            }
+        };
+        *self = Self::Playing { time, marker, phase };
+        match phase {
+            SprintPhase::Contact(foot) => Some(foot),
+            SprintPhase::After(_) => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Played {
@@ -105,6 +167,56 @@ pub fn decide(thread: &Thread, step: Step) -> Decision {
     let decision = steps.decide(step);
     STEPS.set(thread, steps);
     decision
+}
+
+// A place is the native u8. Only its current body owns the clock, so an
+// unequipped kit or a late teardown cannot advance another player's cadence.
+static SPRINT: [GameCell<Option<(SprintActor, SprintCadence)>>; 256] =
+    [const { GameCell::new(None) }; 256];
+
+fn cadence<T>(thread: &Thread, actor: SprintActor, f: impl FnOnce(&mut SprintCadence) -> T) -> T {
+    let slot = &SPRINT[usize::from(actor.place)];
+    let mut clock = slot.get(thread).filter(|(who, _)| *who == actor)
+        .map_or(SprintCadence::Idle, |(_, clock)| clock);
+    let result = f(&mut clock);
+    slot.set(thread, Some((actor, clock)));
+    result
+}
+
+pub fn on_sprint_listen(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(sub) = MovementSubscription::listening(ctx) {
+        sub.listen(crate::vostok::footsteps_on_sprint_beat_entry());
+    }
+    Flow::Continue
+}
+
+pub fn on_sprint_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(sub) = MovementSubscription::removing(ctx) {
+        sub.remove();
+        let actor = sub.actor();
+        SPRINT[usize::from(actor.place)].update(ctx.thread(), |slot| slot.filter(|(who, _)| *who != actor));
+    }
+    Flow::Continue
+}
+
+pub fn on_sprint_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some((actor, time)) = crate::vostok::footstep::sprint_start(ctx) {
+        cadence(ctx.thread(), actor, |clock| clock.begin(time));
+    }
+    Flow::Continue
+}
+
+pub fn on_sprint_beat(effect: &MovementEffect<'_>, event: &crate::vostok::reload::AnimationEvent<'_>) -> u32 {
+    if let Some(pulse) = effect.pulse(event) {
+        let foot = match pulse.cue {
+            MovementCue::Sprint(marker) => cadence(pulse.thread, pulse.actor, |clock| clock.pulse(pulse.time, marker)),
+            MovementCue::LeftStrafe => Some(Foot::Left),
+        };
+        if let Some(foot) = foot {
+            pulse.contact(foot);
+        }
+    }
+    0 // keep the native subscription
 }
 
 /// on_player_sound_event's time test (`player_sound.step_guard`).

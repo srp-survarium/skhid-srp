@@ -2133,3 +2133,15 @@ vostok::sound::sound_instance_proxy	force_mono	0x8C	u8	patch 266's: its stereo s
 vostok::sound::emit_order	repeat	0x28	u8	emit_sound_propagators_impl's order (its proxy +20h): 0 the proxy's play (queued at 0x5CEF0), 1 the repeat of a looped proxy as its longest propagator ends (execute_finished_callback 0x5CC38): then the new propagators follow the proxy's last (0x5D01D)
 vostok::sound::notify_frame	channels	0x13	u8	notify_listener2's frame at a voice's matrix (0x5C6C2): the sample's channels, 1 or 2 (the voice's emitter +120h, kept at 0x5C372)
 vostok::sound::notify_frame	matrix	0x4C	f32	the voice's output matrix, a float4 [left to left, right to left, left to right, right to right] (a mono sample's the first two: its gain to the left and to the right speaker): what set_output_matrix_impl 0x5DC40 is given (0x5C707), and what a new voice's source takes ([esp+54h], [esp+58h] at 0x5C6EA; its first two from xmm2 and xmm1, which a stereo sample's rule leaves as they are: the left gain and 0)
+vostok::sound::single_cook_frame	pan_3d	0x24	u8	The native default of one at 0x6129A, copied from options+10h at 0x615D1; selects positional panning at 0x5C35D.
+vostok::sound::single_cook_frame	options	0x28	obj<vostok::engine_cfg>	The complete options node copied at 0x61304..0x61327. Live up to config release at 0x6144E.
+vostok::sound::single_cook_frame	request_name	0x84	u8	Start of the bounded NUL-terminated request name copied by 0x12780, from the path chosen at 0x61234..0x61242.
+vostok::sound::sound_instance_proxy	foot_room	0x8D	u8	Physical room of a range-adjusted footfall, or zero. Cleared in both proxy constructors in unused tail padding, frozen before the point proxy is played.
+vostok::sound::sound_instance_proxy	foot_cross_room	0x8E	u8	Cross-room mono decision at the physical foot position, valid only with a foot_room.
+vostok::sound::play_once_arguments	position	0xC	ptr<f32>	emit_and_play_once frame by EBP. The caller's float3 pointer passed to set_position at 0x658DE.
+survarium::step_item	player	0x1F8	ptr<survarium::player>	Equipment sound subscription owner, read at 0x29560F and 0x2FF562.
+survarium::step_item	equipment	0x884	obj<survarium::player_equipment_sound_effect>	Member callback receiver bound at 0x295627.
+vostok::animation::animation_callback_params	size	0x28	size	Callback frame through the flags at +23h/+24h (0x30DB68, 0x30DB96); on_player_sound_event reads only object, time and domain.
+survarium::player_logic_state	animation_selector	0x18	ptr<survarium::locomotion_selector>	The state's selector, read at 0x336901 when choosing the two native sprint clips.
+survarium::locomotion_selector	clips	0x40	ptr<survarium::locomotion_clips>	The active weapon's locomotion clip set, passed to 0x2DEFA0 at 0x33690A.
+survarium::locomotion_clips	sprint_forward	0x468	ptr<vostok::resources::managed_resource>	First third-person sprint handle, loaded with six entries at 0x2CF8C7 and read at 0x2DEFFF (the HUD counterpart at +8F8h).

@@ -2614,3 +2614,7 @@ va	status	ref_021d	name
 0x0005a840	observed		vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (a hud proxy's: sound_type 3, 0x5A977)
 0x0005a9c0	observed		vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (sound_type 1 and its +84h, 0x5AAF7)
 0x00065100	observed	0x00048152	vostok::sound::sound_scene::new_hud_sound_instance_proxy
+0x00061220	observed	-	vostok::sound::single_sound_cook::on_raw_options_loaded
+0x00295600	observed		survarium::weapon_controller_client::subscribe_player_sound_events
+0x00336a10	observed		survarium::player_logic_stand_sprint_state::initialize
+0x002defa0	observed		survarium::user_animations::sprint_clip_pair

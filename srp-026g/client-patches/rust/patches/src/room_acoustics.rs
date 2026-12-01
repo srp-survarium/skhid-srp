@@ -28,7 +28,7 @@ use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::room_sound::{FirstEmit, ForcedStereo, Heard, ItemPlay, ItemRead, Listening};
 use crate::vostok::sound::{BusScene, Emitter, SoundTick, SoundUser, TrackPath, Voice, Volume};
 use crate::vostok::{Context, Flow, Lock, NoExit, RoomAcousticsOnItemPlayExit, Thread};
-use model::{Bed, BedEvent, Beds, Engine, Environment, FadeMs, Form, Geometry, ItemRoom, Mix, Place, RoomNames, Toward,
+use model::{Bed, BedEvent, BedSound, Beds, Engine, Environment, FadeMs, Form, Geometry, ItemRoom, Mix, Place, RoomNames, Toward,
             ZoneShape, Zones, SLOTS};
 
 /// The data's version (the edit list's `version`).
@@ -79,7 +79,7 @@ impl Trace {
             if played[word] & bit == 0 {
                 played[word] |= bit;
                 log::line(&[Text("room acoustics: a composite's item of room "), Text(name),
-                            Text(match heard { Heard::AtListener => " played (a hud sound)", Heard::AtSource(_) => " played (a placed sound)" })]);
+                            Text(match heard { Heard::AtListener => " played (a hud sound)", Heard::AtSource(_) | Heard::AtFoot(..) => " played (a placed sound)" })]);
             }
         }
     }
@@ -138,11 +138,18 @@ fn parse(root: ConfigValue<'_>, names: &mut RoomNames) -> Result<Option<Zones>, 
         let room = names.room(name.to_bytes()).ok_or(DataError::Value("a room name empty or past the table"))?;
         let bed = match environment.get(c"ambient_sound")? {
             None => None,
-            Some(sound) => Some(Bed {
-                sound: TrackPath::new(sound.text()?).ok_or(DataError::Value("a bed that is not a sound's path"))?,
-                fade_in: fade(&environment, c"fade_in")?,
-                fade_out: fade(&environment, c"fade_out")?,
-            }),
+            Some(sound) => {
+                let path = TrackPath::new(sound.text()?).ok_or(DataError::Value("invalid ambient sound path"))?;
+                // Older zone data requested single recordings.
+                let class = environment.get(c"ambient_sound_type")?.map(ConfigValue::integer).transpose()?;
+                let sound = match class {
+                    None | Some(256) => BedSound::Single(path),
+                    Some(257) => BedSound::Composite(path),
+                    Some(258) => BedSound::Collection(path),
+                    _ => return Err(DataError::Value("unknown ambient sound class")),
+                };
+                Some(Bed { sound, fade_in: fade(&environment, c"fade_in")?, fade_out: fade(&environment, c"fade_out")? })
+            }
         };
         // 0.69d's reader (0x20029FC31): absent is off
         let force_mono = match environment.get(c"force_mono")? {
@@ -235,6 +242,38 @@ pub fn on_project_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::room_sound::clear_foot_room(ctx, false);
+    Flow::Continue
+}
+
+pub fn on_construct_cone(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::room_sound::clear_foot_room(ctx, true);
+    Flow::Continue
+}
+
+/// Freeze the physical acoustic room before a quiet footfall's positional
+/// emitter is moved for attenuation and queued to the sound thread.
+pub fn on_place_once(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(foot) = crate::vostok::room_sound::QuietFoot::at(ctx) {
+        let (room, forced) = ROOMS.with(ctx.thread(), |rooms| match &rooms.map {
+            Map::Unzoned => (rooms.names.unzoned(), false),
+            Map::Zoned { zones, listener, .. } => {
+                let place = zones.place(foot.physical);
+                (zones.room(place, rooms.names.outdoors()), zones.forced_mono(place, *listener))
+            }
+        });
+        foot.keep(room.stored(), forced);
+    }
+    Flow::Continue
+}
+
+/// Honor the original sample's panning mode on a converted donor recording.
+pub fn on_single_options(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::room_sound::read_donor_panning(ctx);
+    Flow::Continue
+}
+
 /// A composite's item read: its room kept with it.
 pub fn on_item_read(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(item) = ItemRead::at(ctx) else { return Flow::Continue };
@@ -266,6 +305,7 @@ pub fn on_item_play(ctx: &mut Context<'_>) -> Flow<RoomAcousticsOnItemPlayExit> 
             Map::Zoned { zones, listener, .. } => match item.heard() {
                 Heard::AtListener => zones.room(*listener, outdoors),
                 Heard::AtSource(point) => zones.room(zones.place(point), outdoors),
+                Heard::AtFoot(room, _) => model::RoomTag::from_stored(room),
             },
         };
         let plays = room.plays_in(here);
@@ -283,6 +323,7 @@ pub fn on_proxy_emit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(emit) = FirstEmit::at(ctx) else { return Flow::Continue };
     let forced = match emit.heard() {
         Heard::AtListener => false,
+        Heard::AtFoot(_, forced) => forced,
         Heard::AtSource(point) => ROOMS.with(ctx.thread(), |rooms| match &rooms.map {
             Map::Unzoned => false,
             Map::Zoned { zones, listener, .. } => zones.forced_mono(zones.place(point), *listener),
@@ -356,7 +397,7 @@ static BEDS: Lock<Glue> = Lock::new(Glue::Waiting);
 /// may come at once).
 enum Query {
     Scenes,
-    Bed(Serial, TrackPath),
+    Bed(Serial, BedSound),
 }
 
 struct Game<'a> {
@@ -378,7 +419,7 @@ impl Engine for Game<'_> {
     type Emitter = Emitter;
     type Voice = Voice;
 
-    fn load(&mut self, sound: &TrackPath) -> Serial {
+    fn load(&mut self, sound: &BedSound) -> Serial {
         let serial = *self.serial;
         *self.serial = serial.next();
         self.ask(Query::Bed(serial, *sound));
@@ -412,8 +453,12 @@ fn ask(thread: &Thread, queries: [Option<Query>; SLOTS + 1]) {
                 }
             }
             Query::Bed(serial, sound) => {
-                resources::query_track(thread, sound.as_c_str(), serial,
-                                       crate::vostok::room_acoustics_on_query_done_entry())
+                let done = crate::vostok::room_acoustics_on_query_done_entry();
+                match sound {
+                    BedSound::Single(path) => resources::query_track(thread, path.as_c_str(), serial, done),
+                    BedSound::Composite(path) => resources::query_composite(thread, path.as_c_str(), serial, done),
+                    BedSound::Collection(path) => resources::query_collection(thread, path.as_c_str(), serial, done),
+                }
             }
         }
     }

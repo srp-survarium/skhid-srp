@@ -16,8 +16,8 @@ import rooms  # noqa: E402
 import port  # noqa: E402  (sounds-069/port.py, on the path by rooms)
 
 PACK_ID = 'room-acoustics'
-VERSION = '4'
-DONOR_SHA256 = 'ab49bd0b69fdb08cc86974dc6f9e91ba5b76bda7ab9d63a6af8792369d58d749'
+VERSION = '5'
+DONOR_SHA256 = '79b7d476cc95779471403a9f9a84768a16af0159f84a0785f86f35bc4776d012'
 
 
 def main():
@@ -39,14 +39,13 @@ def main():
     for level in rooms.LEVELS:
         envs, _ = rooms.environments(donor, level)
         for _, env, _ in envs:
-            found = rooms.bed(donor, env)
-            if found and found[0]:
-                pack.single(found[0])
-                beds[rooms.moved(found[0])] = found
-    for path, (_, source, samples) in sorted(beds.items()):
-        if len(path) > rooms.BED_PATH_MAX:
-            sys.exit(f'{path}: a bed path over {rooms.BED_PATH_MAX} bytes')
-        print(f'bed {path} (0.69d {source}{f", the first of {len(samples)}" if len(samples) > 1 else ""})')
+            found = rooms.bed(env)
+            if found:
+                kind, path = found
+                pack.sound(kind, path)
+                beds[path] = kind
+    for path, kind in sorted(beds.items()):
+        print(f'bed {rooms.moved(path)} (retail class {kind})')
     pack.finish()
 
     digest = donor.digest()

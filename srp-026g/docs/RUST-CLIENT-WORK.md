@@ -3,6 +3,38 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — room coverage and independent movement audio
+
+Patch 266 now reads each converted recording's pan flag, queries the authored
+ambience emitter class, and takes a quiet footstep's room at its physical source.
+The content manifest covers 299 match projects on 30 layouts. Earlier Survarium
+layouts use retail volumes fitted to their collision, including the −7.277 m
+Mamayev offset. Seven S.T.A.L.K.E.R. layouts use their own geometry and the
+nearest retail room mix. `room-acoustics@5` adds 66 ambience files. Every
+file from @4 is present with the same bytes.
+
+Patch 101 plays the 24-frame retail sprint cadence independently of the 18-frame
+body pose. The 46 mapped native clips retain their original bone data and native
+timing. Eight run and crouch clips change contacts, and six sprint clips drive the
+new sound clock. The two shared left-strafe clips select the left foot at frame
+13 for the rifle animation set and frame 14 for the pistol set. The retail
+equipment handler leaves domain-2 rustles silent, so
+run clothing still plays only through the donor mixes.
+
+The local executable and its focused native fixtures exercised the subscription,
+both sprint cadences, both strafe contacts, duplicate delivery, panning, layered
+ambience and quiet steps across a room boundary. All 299 packaged room tables
+matched their sources. The native parser accepted a mounted room table for each
+of the 30 layouts, including the 234 meshes on Military. All 5,946 mounted
+pack assets matched the pinned pack. The mounted clips preserved all 46 sets of
+bone curves and all non-audio channels.
+
+Local preview SHA-256 values are
+`54afa390f40869fdb8fe441b8dbe2c258e1f65d4cfb2d6855dec9dccd9c4b751`
+for the executable and
+`94f7ac70250009a04f8c38bb1307a510ce83c67d8d11af67e34b9d92e6a69f5c`
+for the quick content archive. In-match listening and release are pending.
+
 ## 2026-12-01 — retail footstep mix
 
 The corrected local preview uses the final 0.69d material pairs and sound resources.

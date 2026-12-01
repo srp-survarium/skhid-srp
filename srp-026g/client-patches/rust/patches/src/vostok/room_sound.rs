@@ -25,6 +25,29 @@ use crate::raw;
 /// listener is (calculate_3d_pan 0x57D88: 3 hud).
 const HUD: u32 = 3;
 
+/// Apply the retail panning flag only to samples under the converted sound namespace.
+pub fn read_donor_panning(ctx: &Context<'_>) {
+    // SAFETY: single_sound.options runs on the cook thread with the name copied and
+    // terminated in its frame and the complete options config still held by the cook.
+    let Some(frame) = (unsafe { raw::site::single_sound_options::frame(ctx) }) else { return };
+    for (offset, expected) in b"v069d/".iter().enumerate() {
+        // SAFETY: the cook copied a terminated name to the frame. A short name
+        // exits at its terminator before this loop could read past it.
+        if unsafe { frame.request_name().add(offset).read() } != *expected {
+            return;
+        }
+    }
+    // SAFETY: 0x61304..0x61327 copies the referenced config node into this frame.
+    let value = unsafe { ConfigValue::read(frame.options()) };
+    let flag = value.and_then(|node| node.table()?.get(c"pan_3d"));
+    if let Ok(Some(value)) = flag
+        && let Ok(pan) = value.boolean()
+    {
+        // SAFETY: this is the cook's initialized pan byte, private until publication.
+        unsafe { frame.pan_3d().write_volatile(u8::from(pan)) };
+    }
+}
+
 /// A composite's item as its cook reads it.
 pub struct ItemRead<'t> {
     tag: Option<&'t CStr>,
@@ -62,6 +85,51 @@ impl<'t> ItemRead<'t> {
     }
 }
 
+/// The constructor owns every byte of this proxy until it publishes it.
+pub fn clear_foot_room(ctx: &Context<'_>, cone: bool) {
+    // SAFETY: ESI is the proxy under construction at both sites.
+    let proxy = unsafe {
+        if cone { raw::site::sound_proxy_construct_cone::proxy(ctx) } else { raw::site::sound_proxy_construct::proxy(ctx) }
+    };
+    if let Some(proxy) = proxy {
+        // SAFETY: tail padding is ours. Zero means use the native position.
+        unsafe { proxy.foot_room().write(0) };
+    }
+}
+
+pub struct QuietFoot {
+    proxy: raw::SoundInstanceProxy,
+    pub physical: [f32; 3],
+}
+
+impl QuietFoot {
+    pub fn at(ctx: &Context<'_>) -> Option<Self> {
+        use raw::site::sound_proxy_place_once as site;
+        // SAFETY: EBP addresses the live call frame. Its position is only
+        // compared with the game's thread-local step scratch pointer.
+        let position = unsafe { site::arguments(ctx)?.position() };
+        let physical = super::step::physical_step(ctx.thread(), position)?;
+        // SAFETY: EBX owns the new proxy until after play at 0x658FD.
+        Some(Self { proxy: unsafe { site::proxy(ctx)? }, physical })
+    }
+
+    pub fn keep(&self, room: core::num::NonZeroU8, forced: bool) {
+        // SAFETY: this proxy has not been posted to the sound thread yet.
+        unsafe {
+            self.proxy.foot_cross_room().write(u8::from(forced));
+            self.proxy.foot_room().write(room.get());
+        }
+    }
+}
+
+/// Read on the sound thread after the play order has published this proxy.
+unsafe fn foot_room(proxy: raw::SoundInstanceProxy) -> Option<Heard> {
+    // SAFETY: both constructors initialize the tag, and a quiet step sets its
+    // mono decision before writing the tag and posting its play order.
+    let room = core::num::NonZeroU8::new(unsafe { read(proxy.foot_room()) })?;
+    Some(Heard::AtFoot(room, unsafe { read(proxy.foot_cross_room()) } != 0))
+}
+
 /// Where a sound is heard from, for its room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Heard {
@@ -69,6 +137,7 @@ pub enum Heard {
     AtListener,
     /// A placed sound: at its source.
     AtSource([f32; 3]),
+    AtFoot(core::num::NonZeroU8, bool),
 }
 
 /// A composite's item about to play.
@@ -89,7 +158,9 @@ impl ItemPlay {
             let offset = site::offset(ctx) as usize;
             let item = site::items(ctx)?.at(offset / raw::CompositeItem::SIZE);
             let proxy = frame.proxy()?;
-            let heard = if read(proxy.sound_type()) == HUD {
+            let heard = if let Some(foot) = foot_room(proxy) {
+                foot
+            } else if read(proxy.sound_type()) == HUD {
                 Heard::AtListener
             } else {
                 Heard::AtSource(floats(frame.emitter()))
@@ -128,7 +199,9 @@ impl FirstEmit {
             if read(site::order(ctx)?.repeat()) != 0 {
                 return None;
             }
-            let heard = if read(proxy.sound_type()) == HUD {
+            let heard = if let Some(foot) = foot_room(proxy) {
+                foot
+            } else if read(proxy.sound_type()) == HUD {
                 Heard::AtListener
             } else {
                 let mut position = [0.0_f32; 3];

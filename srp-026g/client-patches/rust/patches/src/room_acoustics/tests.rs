@@ -173,12 +173,12 @@ fn a_forced_stereo_sample_plays_its_left_channel_to_both_speakers() {
 }
 
 fn bed(name: &core::ffi::CStr, fade_in: u32, fade_out: u32) -> Bed {
-    Bed { sound: TrackPath::new(name).unwrap(), fade_in: FadeMs::new(fade_in), fade_out: FadeMs::new(fade_out) }
+    Bed { sound: BedSound::Single(TrackPath::new(name).unwrap()), fade_in: FadeMs::new(fade_in), fade_out: FadeMs::new(fade_out) }
 }
 
 #[derive(Default)]
 struct Game {
-    loads: Vec<TrackPath>,
+    loads: Vec<BedSound>,
     plays: Vec<usize>,
     fades: Vec<(usize, Toward, u32)>,
     cuts: Vec<usize>,
@@ -189,7 +189,7 @@ struct Game {
 impl Engine for Game {
     type Emitter = u32;
     type Voice = u32;
-    fn load(&mut self, sound: &TrackPath) -> Serial {
+    fn load(&mut self, sound: &BedSound) -> Serial {
         self.loads.push(*sound);
         let serial = self.serial.map_or(Serial::FIRST, Serial::next);
         self.serial = Some(serial);

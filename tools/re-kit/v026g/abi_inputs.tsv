@@ -2771,7 +2771,7 @@ va	name	location	role	basis
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	stack+16	selected player index	inferred
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	ECX	player_equipment_sound_effect (+3Ch player, +44h toe positions set); subscribed to the clip event channel player_sound_events of the player's animation player (player+750h) at 0x29562D..0x295658	observed
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	entry ESP+4	animation_callback_params& (+0 the animated object, must be the player; +10h time; byte +20h the channel domain value: 0 and 1 on_foot_step for one toe or the other, 2 0x2A6580 rustle by movement id, 3 0x2A6630, 4 0x2A66C0)	observed
-0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	ECX+3Ch->+120h	the player's world core: an event whose +10h time is at or before its maximum_time (+18FC4h, the newest tick simulated once) is dropped (0x2A6485..0x2A6493), so a re-simulated tick plays no event; none when +120h is 0 (patch 101 relaxes it for steps)	observed
+0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	at 0x2A6475	[ECX+3Ch]->+120h, the player's world core: an event whose +10h time is at or before its maximum_time (+18FC4h, the newest tick simulated once) is dropped (0x2A6485..0x2A6493), so a re-simulated tick plays no event; none when +120h is 0 (patch 101 relaxes it for steps)	observed
 0x002a6520	survarium::player_equipment_sound_effect::on_foot_step	ESI	player_equipment_sound_effect (+38h logic selector, +3Ch player, +40h world); foot material = player u16 [0F2C4h + 4*state+24h + 2*third_person], state+24h: 1 crouch walk, 2 stand run, 3 sprint, 4 jump (boots walk_/run_/sprint_/jump_{1st,3rd}_view_material_id, copied to player+0F2C8h)	observed
 0x002a6520	survarium::player_equipment_sound_effect::on_foot_step	entry ESP+4	foot position (float3*)	observed
 0x002a6520	survarium::player_equipment_sound_effect::on_foot_step	entry ESP+8	step direction (float3*)	observed
@@ -6845,7 +6845,7 @@ va	name	location	role	basis
 0x00391c40	vostok::animation::animation_player::subscribe_event_channel	entry ESP+8	the functor, a boost::function of the event (20h bytes: the tagged manager, a pad, the 24-byte buffer), copied into the subscription's record (0x390DC0)	observed
 0x00391c40	vostok::animation::animation_player::subscribe_event_channel	entry ESP+12	the subscriber, the key unsubscribe_event_channel finds the subscription by (the record's +2Ch, 0x390E05; the state 0x30DABB, the sound handler 0x2548DC)	observed
 0x00391c40	vostok::animation::animation_player::subscribe_event_channel	entry ESP+16	a resource pointer slot, the record's +20h (0x390DD7; every caller's holds null)	observed
-0x00391c40	vostok::animation::animation_player::subscribe_event_channel	entry ESP+20	a flag dword, the record's +24h (0x390E09; 0 from every caller)	observed
+0x00391c40	vostok::animation::animation_player::subscribe_event_channel	entry ESP+20	the animated-object filter (flag argument in the binding), stored at record+24h (0x390E09). The equipment callback passes its player at 0x295643. Reload and the alternate no-op subscriber pass 0	observed
 0x00246200	boost::detail::function::function_obj_invoker1<bind_t<callback_return_type, mf1<..., animation_end_aware_state, animation_callback_params&>>>::invoke [descriptive]	entry ESP+4	the functor's buffer: [0] the member function, [4] + [8] its this (0x246208..0x24620F)	observed
 0x00246200	boost::detail::function::function_obj_invoker1<bind_t<callback_return_type, mf1<..., animation_end_aware_state, animation_callback_params&>>>::invoke [descriptive]	entry ESP+8	the animation_callback_params, pushed for the member function (0x24620B)	observed
 0x001f36d0	survarium::player::apply_new_input	ECX	the player	observed
@@ -7055,3 +7055,13 @@ va	name	location	role	basis
 0x0005cea0	vostok::sound::sound_scene::emit_sound_propagators	entry ESP+8	the sound_instance_proxy (EBX; its world user +64h queues the order)	observed
 0x0005cc00	vostok::sound::new_sound_propagator::execute_finished_callback	entry ESP+4	the propagator that ended (+8 its proxy, +20h its end delay)	observed
 0x0005a840	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (a hud proxy's: sound_type 3, 0x5A977)	ESI	the proxy's memory, 90h bytes (new_helper 0x65450); the last field written the float at +88h	observed
+0x00061220	vostok::sound::single_sound_cook::on_raw_options_loaded	ESP+4	completed raw options query results (flags +40h, config +12Ch)	observed
+0x00061220	vostok::sound::single_sound_cook::on_raw_options_loaded	ESP+8	original single-sound query (resolved path +FCh, fallback +F8h)	observed
+0x0005a840	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal	at 0x5A981	ESI the unpublished proxy, its type set and final native float at +88h	observed
+0x0005a9c0	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal	at 0x5AB07	ESI the unpublished cone proxy, same 90h allocation and final float at +88h	observed
+0x000657c0	vostok::sound::sound_emitter::emit_and_play_once	at 0x658D3	EBX the new point proxy, [EBP+0Ch] its position argument, before set_position and play	observed
+0x00295600	survarium::weapon_controller_client::subscribe_player_sound_events	at 0x29565D	EDI the subscribing item, EBP its player, after the real callback subscription. The alternate subscriber binds 0x300040, a no-op.	observed
+0x002ff4a0	survarium::weapon_controller_core::deactivate	at 0x2FF562	EBP the item, [EBP+1F8h] the player whose animation channels are at +750h, EBP the key for unsubscribe.	observed
+0x00336a10	survarium::player_logic_stand_sprint_state::initialize	at 0x336A3D	EAX the player from state+1Ch, CL 1 written to player+748h.	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	EAX	sprint clip index (forward 0, right 2, left 4), reads managed handles from the set +8F8h and +468h	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	entry ESP+4	the active clip set from the state selector +40h at 0x336904	observed

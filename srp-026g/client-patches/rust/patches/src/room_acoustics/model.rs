@@ -37,6 +37,14 @@ pub const SLOTS: usize = 4;
 pub struct RoomTag(NonZeroU8);
 
 impl RoomTag {
+    pub fn from_stored(value: NonZeroU8) -> Self {
+        Self(value)
+    }
+
+    pub fn stored(self) -> NonZeroU8 {
+        self.0
+    }
+
     /// Its number, 1 the outdoors'.
     pub fn number(self) -> u8 {
         self.0.get()
@@ -327,10 +335,18 @@ impl FadeMs {
     }
 }
 
+/// A room's emitter. Resource identity includes its class as well as its path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BedSound {
+    Single(TrackPath),
+    Composite(TrackPath),
+    Collection(TrackPath),
+}
+
 /// An environment's background sound and its fades.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bed {
-    pub sound: TrackPath,
+    pub sound: BedSound,
     pub fade_in: FadeMs,
     pub fade_out: FadeMs,
 }
@@ -436,7 +452,7 @@ pub trait Engine {
     type Emitter;
     type Voice;
     /// Asks for a bed's sound; it arrives as [`BedEvent::Arrived`].
-    fn load(&mut self, sound: &TrackPath) -> Serial;
+    fn load(&mut self, sound: &BedSound) -> Serial;
     /// The sound playing, looped, in the slot's scene (silent until faded in).
     fn play(&mut self, slot: usize, emitter: &Self::Emitter) -> Option<Self::Voice>;
     /// The slot's volume moves toward `toward` over `ms` from silence to full.
@@ -451,12 +467,12 @@ pub trait Engine {
 /// so it stops before its sound is let go).
 pub enum Slot<E, V> {
     Free,
-    Loading { sound: TrackPath, serial: Serial },
-    Sounding { sound: TrackPath, _voice: V, _emitter: E },
+    Loading { sound: BedSound, serial: Serial },
+    Sounding { sound: BedSound, _voice: V, _emitter: E },
 }
 
 impl<E, V> Slot<E, V> {
-    fn sound(&self) -> Option<TrackPath> {
+    fn sound(&self) -> Option<BedSound> {
         match self {
             Slot::Free => None,
             Slot::Loading { sound, .. } | Slot::Sounding { sound, .. } => Some(*sound),
@@ -490,7 +506,7 @@ impl<E, V> Beds<E, V> {
         Beds { slots: [const { Slot::Free }; SLOTS], toward: [Toward::Silence; SLOTS] }
     }
 
-    fn slot_of(&self, sound: TrackPath) -> Option<usize> {
+    fn slot_of(&self, sound: BedSound) -> Option<usize> {
         self.slots.iter().position(|s| s.sound() == Some(sound))
     }
 

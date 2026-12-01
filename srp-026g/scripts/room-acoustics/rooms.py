@@ -8,16 +8,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'sounds-069'))
-from port import (RES_COLLECTION, RES_COMPOSITE, RES_SINGLE, Files, config_path,  # noqa: E402,F401
+from port import (RES_COLLECTION, RES_COMPOSITE, RES_SINGLE, Files,  # noqa: E402,F401
                   moved, plain)
-
-
-def composite_items(files, name):
-    return plain(files.config(config_path(RES_COMPOSITE, name)))['composite_sound']['sound_items']
-
-
-def collection_items(files, name):
-    return plain(files.config(config_path(RES_COLLECTION, name)))['collection']['sound_items']
 
 
 BED_PATH_MAX = 63          # the exe's bed path buffer (64 bytes with its NUL)
@@ -113,21 +105,13 @@ def environments(donor, level):
     return out, scripted
 
 
-def bed(donor, env):
-    """An environment's bed as the exe plays it, a looping single sound: (its 0.69d single path or
-    None, the 0.69d resource, its samples), or None for an environment without one. A collection
-    plays its first sample; a composite (0.69d's Cologne outdoor birds, two random layers of short
-    calls) has no single sound that loops, and is left out (None for its single)."""
-    path, kind = env.get('ambient_sound', ['', 0])
-    if not path or not kind:
+def bed(env):
+    """The retail scene requests the authored emitter, including collections and composites."""
+    name, kind = env.get('ambient_sound', ['', 0])
+    if not name or not kind:
         return None
-    if kind == RES_SINGLE:
-        return path, path, [path]
-    if kind == RES_COLLECTION:
-        items = collection_items(donor, path)
-        if any(i.get('resource_type', RES_SINGLE) != RES_SINGLE for i in items):
-            raise SystemExit(f'{path}: a bed collection of other than singles')
-        return items[0]['filename'], path, [i['filename'] for i in items]
-    if kind == RES_COMPOSITE:
-        return None, path, [i['filename'] for i in composite_items(donor, path)]
-    raise SystemExit(f'{path}: bed resource type {kind}')
+    if kind not in (RES_SINGLE, RES_COLLECTION, RES_COMPOSITE):
+        raise ValueError(f'{name}: unsupported ambient sound class {kind}')
+    if len(moved(name)) > BED_PATH_MAX:
+        raise ValueError(f'{name}: ambient sound path exceeds {BED_PATH_MAX} bytes')
+    return kind, name

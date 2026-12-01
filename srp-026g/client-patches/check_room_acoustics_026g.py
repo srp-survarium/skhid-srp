@@ -214,6 +214,16 @@ class Game:
         expect = {**given, UC_X86_REG_ESP: sp, **changed(sp)}
         return {r: self.emu.reg_read(r) for r in expect} == expect
 
+    def sample_pan(self, name, options):
+        frame = bytearray(0x84)
+        frame[0x24] = 1
+        frame[0x28:0x40] = self.emu.mem_read(self.cfg(options), 24)
+        frame.extend(name.encode() + b"\0")
+        kept = self.site(0x6144E, 0x61454, {UC_X86_REG_EBX: BINARY}, bytes(frame),
+                         lambda sp: {UC_X86_REG_EAX: BINARY + 0xD0})
+        assert kept
+        return self.emu.mem_read(STACK - 0x8000 + 0x24, 1)[0]
+
     def item_room(self, tag):
         """The cook's item site on an item of `tag` (None: no sound_environment): the room byte it keeps."""
         item = {"filename": "x", "enabled": 1} if tag is None else {"filename": "x", "sound_environment": tag}
@@ -223,10 +233,11 @@ class Game:
                          bytes(0x55) + b"\xEE", lambda sp: {UC_X86_REG_ESI: 0, UC_X86_REG_ECX: sp + 0x44})
         return kept, self.emu.mem_read(sp + 0x55, 1)[0]
 
-    def emit(self, rooms, source, hud=False):
+    def emit(self, rooms, source, hud=False, keep_proxy=False):
         """emit_sound_propagators on a composite of items with these room bytes: which items played."""
         self.source = source
-        self.emu.mem_write(PROXY, bytes(0x100))
+        if not keep_proxy:
+            self.emu.mem_write(PROXY, bytes(0x100))
         self.word(PROXY + 0x68, HEAP + 0x3E000)
         self.word(PROXY + 0x80, 3 if hud else 0)
         for i, room in enumerate(rooms):
@@ -242,11 +253,12 @@ class Game:
         assert self.emu.reg_read(UC_X86_REG_ESP) == sp + 0x14, "ret 10h"
         return self.plays
 
-    def first_emit(self, source, hud=False, repeat=False):
+    def first_emit(self, source, hud=False, repeat=False, keep_proxy=False):
         """The emit site on a proxy at `source` whose force_mono byte is 77h: the registers as the span
         leaves them, and the byte after."""
         self.source = source
-        self.emu.mem_write(PROXY, bytes(0x100))
+        if not keep_proxy:
+            self.emu.mem_write(PROXY, bytes(0x100))
         self.word(PROXY + 0x70, 0x0E0E1770)             # its emitter: what the span reads
         self.word(PROXY + 0x80, 3 if hud else 0)
         self.emu.mem_write(PROXY + 0x8C, b"\x77")
@@ -257,6 +269,32 @@ class Game:
         kept = self.site(EMIT_PROXY, EMIT_PROXY + EMIT_PROXY_SPAN, {UC_X86_REG_EBX: PROXY, UC_X86_REG_EAX: ORDER}, b"",
                          lambda sp: {UC_X86_REG_EDX: 0x0E0E1770, UC_X86_REG_EDI: 0x0C0C0C0C, UC_X86_REG_ESP: sp - 8})
         return kept, self.emu.mem_read(PROXY + 0x8C, 1)[0]
+
+    def quiet_step_proxy(self, foot, listener):
+        player, boots, manager, scene, args = (HEAP + 0x90000 + i * 0x1000 for i in range(5))
+        self.word(player + 0x6B8, player + 0x800)
+        self.word(manager + 4, GAME_WORLD)
+        self.word(GAME_WORLD + 0x94, scene)
+        self.emu.mem_write(scene + 0x2FA, b"\x01")
+        config = self.cfg({"parameters": {"srp_quiet_steps_modifier": 0.15}})
+        self.site(0x33EAA0, 0x33EAAA, {}, struct.pack("<III", DONE, boots, config))
+        self.site(0x33F3B4, 0x33F3BC, {UC_X86_REG_EDI: boots, UC_X86_REG_EAX: player})
+        self.word(args + 4, 0x23FC31)  # landing's call, saved EDI its player
+        self.listener = listener
+        frame = bytearray(0x60)
+        struct.pack_into("<I", frame, 4, player)
+        struct.pack_into("<3f", frame, 0x34, *foot)
+        get_user = STUBS + 0x700
+        self.emu.mem_write(get_user, b"\xc3")
+        self.word(scene + 8, get_user)
+        sp = STACK - 0x8000
+        self.site(0x248BEC, 0x248BF2, {UC_X86_REG_ESI: manager, UC_X86_REG_EBP: args,
+                                      UC_X86_REG_EDX: sp + 0x34, UC_X86_REG_EAX: scene}, bytes(frame))
+        position = self.read(sp - 4)
+        shifted = struct.unpack("<3f", self.emu.mem_read(position, 12))
+        self.word(args + 0xC, position)
+        self.site(0x658D3, 0x658D8, {UC_X86_REG_EBX: PROXY, UC_X86_REG_EBP: args})
+        return shifted
 
     def voice(self, forced):
         """A propagator with a voice, of a proxy with this force_mono byte."""
@@ -280,6 +318,20 @@ class Game:
         self.emu.reg_write(UC_X86_REG_ESP, sp)
         self.emu.emu_start(PANNED, MATRIX + MATRIX_SPAN, count=5_000_000)
         assert self.emu.reg_read(UC_X86_REG_ESP) == sp
+        return struct.unpack("<4f", self.emu.mem_read(sp + 0x4C, 16))
+
+    def unpanned_stereo(self, forced, pan):
+        """Start at the engine's per-sample switch on a placed proxy."""
+        self.voice(forced)
+        sample = HEAP + 0x3E000
+        self.emu.mem_write(sample + 0x10, bytes([pan]))
+        self.emu.reg_write(UC_X86_REG_EDX, sample)
+        self.emu.reg_write(UC_X86_REG_EDI, PROPAGATOR)
+        self.emu.reg_write(UC_X86_REG_ECX, 2)
+        sp = STACK - 0x8000
+        self.emu.reg_write(UC_X86_REG_ESP, sp)
+        self.emu.emu_start(0x5C35D, MATRIX + MATRIX_SPAN, count=5_000_000)
+        assert self.emu.reg_read(UC_X86_REG_EIP) == MATRIX + MATRIX_SPAN
         return struct.unpack("<4f", self.emu.mem_read(sp + 0x4C, 16))
 
     def matrix_site(self, forced, channels, matrix):
@@ -330,9 +382,9 @@ def zones(version=1, geometry=True):
     return {"srp_sound_environments": {
         "version": version,
         "environments": {
-            "class": {"room": "school_class", "force_mono": True, "ambient_sound": "scapes/rooms_069d/test_class",
+            "class": {"room": "school_class", "ambient_sound_type": 258, "force_mono": True, "ambient_sound": "scapes/rooms_069d/test_class",
                       "fade_in": 250, "fade_out": 300, "meshes": classes},
-            "hall": {"room": "school_hall", "ambient_sound": "scapes/rooms_069d/test_hall", "fade_in": 200,
+            "hall": {"room": "school_hall", "ambient_sound_type": 257, "ambient_sound": "scapes/rooms_069d/test_hall", "fade_in": 200,
                      "fade_out": 200, "meshes": {"m0": hall}},
         }}}
 
@@ -355,6 +407,17 @@ def main():
     old, new = Game(original), Game(bytes(built))
     for game in (old, new):
         sounds(game)
+
+    for name, options, expected in (
+        ("v069d/foliage", {"pan_3d": False}, 0), ("v069d/soil", {"pan_3d": True}, 1),
+        ("v069d/absent", {}, 1), ("v", {"pan_3d": False}, 1), ("stock/soil", {"pan_3d": False}, 1),
+    ):
+        check(old.sample_pan(name, options) == 1 and new.sample_pan(name, options) == expected,
+              f"{name}, {options}: cooked positional pan {expected}")
+
+    pan = new.sample_pan("v069d/foliage", {"pan_3d": False})
+    check(new.unpanned_stereo(False, pan) == (1, 0, 0, 1), "placed non-panned sample keeps its stereo image")
+    check(new.unpanned_stereo(True, pan) == (1, 0, 1, 0), "the cross-room rule still selects its left channel")
 
     print("the cook's items:")
     kept, class_byte = new.item_room("school_class")
@@ -383,15 +446,26 @@ def main():
     check(new.emit(rooms, below) == [0, 1], "one under the box: the ray meets its floor, the classroom")
     check(new.emit(rooms, inside, hud=True) == [0, 2], "a hud sound: the listener's room, outdoors yet")
 
+    # The foot is inside the room but the listener-dependent quiet position
+    # crosses its wall at x=4. Both composite layers and stereo use the foot.
+    shifted = new.quiet_step_proxy((3.5, 4.5, 1.0), (-10.0, 4.5, 1.0))
+    check(shifted[0] > 4 and new.emit(rooms, shifted, keep_proxy=True) == [0, 1],
+          "quiet boot crosses the wall for attenuation; its physical classroom layer plays")
+    check(new.first_emit(shifted, keep_proxy=True)[1] == 1, "quiet boot keeps the physical cross-room mono setting")
+    for ctor in (0x5A981, 0x5AB07):
+        new.emu.mem_write(PROXY + 0x8D, b"\xee")
+        check(new.site(ctor, ctor + 8, {UC_X86_REG_ESI: PROXY}) and new.read(PROXY + 0x8D, 1) == b"\0",
+              f"reused proxy cleared by constructor at {ctor:#x}")
+
     print("the listener and the beds:")
     kept, queries = new.frame((30.0, 1.7, 30.0))
     check(kept, "the listener site returns with the registers as they were")
     check(queries == [("sound_scene", 38, 1)] * 4, f"the first frame asks the beds' four scenes ({queries})")
     kept, queries = new.frame((1.0, 4.0, 1.0))
-    check(queries == [("scapes/rooms_069d/test_class", 256, 1)], f"into the classroom: its bed asked ({queries})")
+    check(queries == [("scapes/rooms_069d/test_class", 258, 1)], f"into the classroom: its bed asked ({queries})")
     check(new.emit(rooms, outside, hud=True) == [0, 1], "a hud sound now plays the classroom's")
     check(new.frame((1.0, 4.0, 2.0))[1] == [], "within the room: nothing asked")
-    check(new.frame((20.0, 4.0, 0.0))[1] == [("scapes/rooms_069d/test_hall", 256, 1)], "the hall: its bed asked")
+    check(new.frame((20.0, 4.0, 0.0))[1] == [("scapes/rooms_069d/test_hall", 257, 1)], "the hall: its bed asked")
     check(new.frame((30.0, 1.7, 30.0))[1] == [], "outdoors: nothing asked")
 
     print("a sound forced to mono (0.69d's force_mono):")

@@ -54,3 +54,18 @@ order = 2
 [[hook]]
 site = "resources.query_done"
 handler = "on_query_done"
+
+# A donor recording selects its own 2D or 3D panning before the mixer sees it.
+[[hook]]
+site = "single_sound.options"
+handler = "on_single_options"
+
+[[hook]]
+site = "sound_proxy.construct"
+handler = "on_construct"
+[[hook]]
+site = "sound_proxy.construct_cone"
+handler = "on_construct_cone"
+[[hook]]
+site = "sound_proxy.place_once"
+handler = "on_place_once"
