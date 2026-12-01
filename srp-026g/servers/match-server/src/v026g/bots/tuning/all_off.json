@@ -84,8 +84,7 @@
     "comeback": null,
     "push": null,
     "raid_approach": null,
-    "raid_regroup": null,
-    "raid_replan": null
+    "raid_regroup": null
   },
   "tdm": {
     "behind_holds": null,

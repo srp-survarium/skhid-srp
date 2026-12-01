@@ -48,16 +48,15 @@ pub struct Comeback {
     /// outnumbered there. A start value: Days Gone presses from "confident" and falls back below "neutral", and no source
     /// gives a number.
     pub start_confidence: f32,
-    /// A running attack is let go only under this: 0.67, its group decimated or the target held by clearly more known enemies
-    /// (Killzone 3's squads report a decimated attack). A start value. Between the two a started attack goes on.
+    /// A running attack is let go only under this: 0.45, its group decimated or the target held by clearly more known enemies
+    /// (Killzone 3's squads report a decimated attack). Between the two a started attack goes on.
     pub drop_confidence: f32,
     /// A kill or a loss at the attack counts `exp(-age / fade_s)`, s: 20, a start value (Days Gone's outcomes that fade).
     pub fade_s: f32,
     /// The team's players within this of the bot or of a mate attacking the same container are on the attack, m: 25, a start
     /// value.
     pub group_m: f32,
-    /// Known enemies, kills and losses within this of the container or of a raider's straight way to it count there, m: 30,
-    /// a start value.
+    /// Known enemies, kills and losses within this of the container or of a raider's straight way to it count there, m: 20.
     pub enemy_m: f32,
     /// The container holder is not offered from this `behind_late` on: 0.5, where the raid sends its second raider
     /// (`raid.rs` `pair_behind`), so the team that pairs its raids keeps no bot at home.
@@ -66,7 +65,7 @@ pub struct Comeback {
 
 impl Default for Comeback {
     fn default() -> Self {
-        Self { start_confidence: 1.0, drop_confidence: 0.67, fade_s: 20.0, group_m: 25.0, enemy_m: 30.0, holder_off_behind_late: 0.5 }
+        Self { start_confidence: 1.0, drop_confidence: 0.45, fade_s: 20.0, group_m: 25.0, enemy_m: 20.0, holder_off_behind_late: 0.5 }
     }
 }
 
@@ -385,7 +384,7 @@ impl Default for ModTuning {
             max: 1.0,
             raid_regroup: Some(RaidRegroup::default()),
             raid_approach: Some(RaidApproach::default()),
-            raid_replan: Some(RaidReplan::default()),
+            raid_replan: None,
             comeback: Some(Comeback::default()),
             push: Some(PushRule::default()),
         }

@@ -10,11 +10,11 @@ switches ON traps: enabled
 switches ON unstick: blind_stop_ms=4500 home_gate_max_ms=90000 home_no_way_ms=20000 progress_ms=6000 shut_pocket_kill_ms=10000 suicide_after_ms=60000
 switches OFF cheats: batteries
 switches OFF grid: capsule_steps give_back_in_cell jump_window_cut keep_last_resorts landing_walk_on
-switches OFF mods: risk_alive.invert
+switches OFF mods: raid_replan risk_alive.invert
 switches OFF threat: cue_merge_m lane_goal_weight no_lone_m replan_on_cue spot_follows_m
 switch values calibration: source=PR #1089 (A243's skill-1 sweep and per-class ladders, weighed to the live shots, 2026-11-02; tiers pooled, the sweep made non-increasing) and A267(a) (fx-fights, 2026-11-02: per-type skill-1 points down to factor 0.40 and lines at skill 0 / 0.5 / 1, the same settings and estimator; MGs and pistols on forced kits)
 switch values kit: frags=support_and_camper medkit=military smoke=radio_place
-switch values mods: comeback={"drop_confidence":0.6700000166893005,"enemy_m":30.0,"fade_s":20.0,"group_m":... push={"behind_by":1.0,"gather_m":15.0,"gather_s":20.0,"group_m":25.0,"home_m":6.0,... raid_approach={"bearings":8,"death_m":20.0,"enemy_m":30.0,"known_s":20.0,"lane_m":12.0,"ris... raid_regroup={"call_m":50.0,"mate_m":12.0,"stage_m":40.0,"wait_s":10.0} raid_replan={"every_s":2.0,"lock_m":15.0,"margin":0.25}
+switch values mods: comeback={"drop_confidence":0.44999998807907104,"enemy_m":20.0,"fade_s":20.0,"group_m"... push={"behind_by":1.0,"gather_m":15.0,"gather_s":20.0,"group_m":25.0,"home_m":6.0,... raid_approach={"bearings":8,"death_m":20.0,"enemy_m":30.0,"known_s":20.0,"lane_m":12.0,"ris... raid_regroup={"call_m":50.0,"mate_m":12.0,"stage_m":40.0,"wait_s":10.0}
 switch values skill: tactics={"crossfire":{"floor":0.30000001192092896,"top":1.2999999523162842},"cut":{"f...
 switch values smoke: wait_for_cloud.who=crossers
 switch values spacing: lane_draw={"away_m":15.0,"band":1.4199999570846558,"ends_m":25.0,"long_m":60.0}

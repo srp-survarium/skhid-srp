@@ -2192,7 +2192,8 @@ mod tests {
         let rule = Comeback::default();
         assert_eq!(rule.gate(1.0), AttackGate::Open);
         assert_eq!(rule.gate(0.8), AttackGate::NoStart, "outnumbered: none started, a running one goes on");
-        assert_eq!(rule.gate(0.5), AttackGate::Drop, "decimated: let go");
+        assert_eq!(rule.gate(0.5), AttackGate::NoStart, "above 0.45 drop_confidence: a running attack keeps going");
+        assert_eq!(rule.gate(0.4), AttackGate::Drop, "decimated: let go");
         assert!(rule.check().is_ok() && Comeback { drop_confidence: 1.5, ..rule }.check().is_err());
     }
 
