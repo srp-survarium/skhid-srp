@@ -2922,3 +2922,4 @@ va	name	source	ret_cleanup	result
 0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	manual	4	void (tail-jumps through engine vtable slot 0; game::execute_scaleform_command returns with ret 4 at 0x1E9BD1)
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
 0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
+0x00072e90	btCollisionObject::setCollisionShape	manual	4	none; writes the shape to m_collisionShape +CCh and m_rootCollisionShape +D4h

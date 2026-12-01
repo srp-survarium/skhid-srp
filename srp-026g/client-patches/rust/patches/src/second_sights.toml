@@ -16,6 +16,7 @@ order = -1
 [[hook]]
 site = "sights.press"
 handler = "on_press"
+order = 0
 
 [[hook]]
 site = "sights.tick"
