@@ -22,6 +22,11 @@
 //!   the world's ([`SpawnHistory`], saved after the respawn rule's bytes
 //!   and loaded with them), so clients, late joiners and replays choose
 //!   from the same world's inputs.
+//! - **Catch the Battery** (tag 10 `{10, 1, 1}` in srp's block, in place of
+//!   tag 3): a match of own sides with no kill target. Its spawns, their
+//!   history and the voice are this patch's as a free-for-all's; the kill
+//!   freeze, the progress and the messages are tag 3's alone
+//!   ([`catch_the_battery`] tells patch `catch_battery`).
 //! - **The kill target:** srp's block after the match's options holds tag 3,
 //!   `kills_to_win` (u16), in a free-for-all only. The hud movie is told
 //!   `root.set_ffa_progress(own, top, target)`: the kills of the place the
@@ -326,6 +331,9 @@ pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
 const SRPX: [u8; 4] = *b"SRPX";
 /// The free-for-all entry: `kills_to_win`, a u16.
 const TAG_KILLS_TO_WIN: u8 = 3;
+/// Catch the Battery's entry, `{10, 1, 1}`: each place its own side, no
+/// kill target (docs/notes/catch-the-battery.md, "Free for all's part").
+const TAG_CATCH_THE_BATTERY: u8 = 10;
 /// The hud's messages stay this long, as the game's welcome (0x23B35B).
 const MESSAGE_MS: u32 = 6000;
 /// Where a text has the kill target.
@@ -346,6 +354,29 @@ fn kills_to_win_in(mut rest: Reader) -> Option<NonZeroU16> {
         }
     }
     target
+}
+
+/// Whether srp's block has Catch the Battery's entry (stepped over as the
+/// kill target's).
+fn catch_the_battery_in(mut rest: Reader) -> bool {
+    if rest.array::<4>() != Some(SRPX) {
+        return false;
+    }
+    let mut found = false;
+    while let (Some(tag), Some(len)) = (rest.u8(), rest.u8()) {
+        let Some(entry) = rest.take(usize::from(len)) else { break };
+        found |= (tag, entry) == (TAG_CATCH_THE_BATTERY, &[1][..]);
+    }
+    found
+}
+
+/// What decides a match of own sides: Free for all's kills, or Catch the
+/// Battery's held time (its own patch's rule; this patch gives it the
+/// spawns, their history and the voice, nothing of the kills).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Goal {
+    Kills(NonZeroU16),
+    Holding,
 }
 
 /// What the hud movie shows of the standing.
@@ -431,10 +462,12 @@ fn step(phase: Phase, clock: MatchClock, standing: Standing, target: NonZeroU16)
 /// second, unsaved winner flag. The death which reaches the target still
 /// runs the complete native handler (both the death and the kill).
 pub fn on_kill_event(ctx: &mut Context) -> Flow<FreeForAllOnKillEventExit> {
-    let Match::FreeForAll(game) = MATCH.get(ctx.thread()) else { return Flow::Continue };
+    let Match::FreeForAll(FreeForAll { goal: Goal::Kills(target), .. }) = MATCH.get(ctx.thread()) else {
+        return Flow::Continue;
+    };
     let Some(event) = crate::vostok::match_rules::KillEvent::at(ctx) else { return Flow::Continue };
     let Some((clock, top)) = event.standing() else { return Flow::Continue };
-    if matches!(clock, MatchClock::Playing { .. }) && top < game.target.get() {
+    if matches!(clock, MatchClock::Playing { .. }) && top < target.get() {
         Flow::Continue
     } else {
         Flow::Exit(FreeForAllOnKillEventExit::Done)
@@ -444,7 +477,7 @@ pub fn on_kill_event(ctx: &mut Context) -> Flow<FreeForAllOnKillEventExit> {
 /// A free-for-all match, from its options' read to the next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct FreeForAll {
-    target: NonZeroU16,
+    goal: Goal,
     /// Each place's last two spawn points: the world's (saved and loaded
     /// with the respawn rule), empty at the options' read.
     spawns: SpawnHistory,
@@ -464,16 +497,26 @@ enum Match {
 
 static MATCH: GameCell<Match> = GameCell::new(Match::Other);
 
-/// The match the options last read is a free-for-all (patch 66: its voice
-/// reaches every player of it).
+/// The match the options last read is one of own sides, a free-for-all or
+/// Catch the Battery (patch 66: its voice reaches every player of it).
 pub fn running(thread: &Thread) -> bool {
     matches!(MATCH.get(thread), Match::FreeForAll(_))
 }
 
+/// The match the options last read is Catch the Battery (its entry, read
+/// here with Free for all's).
+pub fn catch_the_battery(thread: &Thread) -> bool {
+    matches!(MATCH.get(thread), Match::FreeForAll(FreeForAll { goal: Goal::Holding, .. }))
+}
+
 fn options_read(thread: &Thread, read: Option<OptionsRead>) -> Flow<NoExit> {
     let game = read.and_then(|read| {
-        let target = kills_to_win_in(read.rest())?;
-        Some(FreeForAll { target, spawns: SpawnHistory::EMPTY, phase: Phase::Before, told: None })
+        let goal = match kills_to_win_in(read.rest()) {
+            Some(target) => Goal::Kills(target),
+            None if catch_the_battery_in(read.rest()) => Goal::Holding,
+            None => return None,
+        };
+        Some(FreeForAll { goal, spawns: SpawnHistory::EMPTY, phase: Phase::Before, told: None })
     });
     MATCH.set(thread, game.map_or(Match::Other, Match::FreeForAll));
     Flow::Continue
@@ -537,11 +580,13 @@ pub fn with_number<'o>(text: &[u8], number: u16, out: &'o mut [u8; 0x200]) -> &'
 /// update_ui's mark of the welcome message (0x23B36A), once a world as its
 /// countdown ends: the game has no text for this mode, so ours is shown.
 pub fn on_welcome(ctx: &mut Context) -> Flow<NoExit> {
-    let Match::FreeForAll(game) = MATCH.get(ctx.thread()) else { return Flow::Continue };
+    let Match::FreeForAll(FreeForAll { goal: Goal::Kills(target), .. }) = MATCH.get(ctx.thread()) else {
+        return Flow::Continue;
+    };
     let Some(ui) = GameWorldUi::at_welcome(ctx) else { return Flow::Continue };
     let (mut translated, mut text) = ([0; 0x200], [0; 0x200]);
     let welcome = ui.translate(c"st_start_match_welcome_message_8", &mut translated);
-    let welcome = with_number(welcome.to_bytes(), game.target.get(), &mut text);
+    let welcome = with_number(welcome.to_bytes(), target.get(), &mut text);
     if let Some(movie) = ui.hud_movie() {
         movie.show_message(welcome, MESSAGE_MS);
     }
@@ -554,17 +599,18 @@ pub fn on_welcome(ctx: &mut Context) -> Flow<NoExit> {
 pub fn on_update_icons(ctx: &mut Context) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Match::FreeForAll(mut game) = MATCH.get(thread) else { return Flow::Continue };
+    let Goal::Kills(target) = game.goal else { return Flow::Continue };
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
     let Some(movie) = ui.hud_movie() else { return Flow::Continue };
     let Some(places) = ui.places() else { return Flow::Continue };
     let Some(clock) = ui.clock() else { return Flow::Continue };
     let standing = Standing::of(&ui, places);
     let now = (movie.id(), standing.progress());
-    let numbers = [u32::from(now.1.own), u32::from(now.1.top), u32::from(game.target.get())];
+    let numbers = [u32::from(now.1.own), u32::from(now.1.top), u32::from(target.get())];
     if game.told != Some(now) && movie.invoke_uints(c"root.set_ffa_progress", &numbers) {
         game.told = Some(now);
     }
-    let (phase, verdict) = step(game.phase, clock, standing, game.target);
+    let (phase, verdict) = step(game.phase, clock, standing, target);
     // A message the movie does not take is owed at the next frame.
     let shown = verdict.is_none_or(|verdict| {
         let mut text = [0; 0x200];
@@ -1091,6 +1137,9 @@ mod tests {
         assert_eq!(target(b"SRPX\x03\x01\x1e"), None);
         assert_eq!(target(b"SRPX\x03\x02\x1e"), None);
         assert_eq!(target(b"SRPY\x03\x02\x1e\x00"), None);
+        assert!(catch_the_battery_in(Reader::new(b"SRPX\x04\x02\x58\x02\x0a\x01\x01")));
+        assert!(!catch_the_battery_in(Reader::new(b"SRPX\x0a\x01\x00")));
+        assert!(!catch_the_battery_in(Reader::new(b"SRPX\x03\x02\x1e\x00")));
     }
 
     const TARGET: NonZeroU16 = NonZeroU16::new(30).unwrap();
