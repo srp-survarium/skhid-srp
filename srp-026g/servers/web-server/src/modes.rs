@@ -158,6 +158,7 @@ fn anchor(mode: LobbyMode) -> &'static str {
         LobbyMode::Plain(GameMode::FreeForAll) => "free-for-all",
         LobbyMode::Plain(GameMode::FreezeTag) => "freeze-tag",
         LobbyMode::Plain(GameMode::ArtefactHunt) => "artifact-hunt",
+        LobbyMode::Plain(GameMode::CatchTheBattery) => "catch-the-battery",
         LobbyMode::Racket => "racket",
         LobbyMode::Cowboy(Variation::Colt) => "saloon",
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => "saloon-winchester",
@@ -172,7 +173,7 @@ const PLAIN_VERSION: &str = "plain";
 
 /// The modes in the order the lobby lists them: the protective device's
 /// kinds, then the rest.
-const MODES: [GameMode; 8] = [
+const MODES: [GameMode; 9] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
     GameMode::Blackout,
@@ -181,6 +182,7 @@ const MODES: [GameMode; 8] = [
     GameMode::FreeForAll,
     GameMode::FreezeTag,
     GameMode::ArtefactHunt,
+    GameMode::CatchTheBattery,
 ];
 
 /// Distinct values as one: `a`, or `least–most`.
@@ -300,6 +302,16 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             respawn_line,
             lang.t("Public rooms: each FFA card draws a version."),
             lang.t("Private rooms: plain FFA only."),
+        ],
+        GameMode::CatchTheBattery => vec![
+            lang.t("Every player for himself."),
+            lang.t("Carry a battery: your held time counts, through deaths and drops."),
+            lang.tf(
+                "First to hold a battery for {0} in all wins.",
+                &[("0", &span(maps.iter().map(|map| map.seconds_to_win), clock))],
+            ),
+            lang.tf("Time limit {0}: the longest held time wins.", &[("0", &time)]),
+            respawn_line,
         ],
         GameMode::FreezeTag => vec![
             lang.t("A lethal hit freezes you in place."),

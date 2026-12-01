@@ -1509,6 +1509,9 @@ impl SrpBlock {
             maps::GameMode::FreeForAll => Self::FreeForAll {
                 kills_to_win: u16::try_from(map.map().kills_to_win).unwrap_or(u16::MAX),
             },
+            // NOT DESIGNED: Catch the Battery's entry (its seconds to win for the hud, say) is the
+            // exe's design; until then its options have none.
+            maps::GameMode::CatchTheBattery => Self::Plain,
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries
             | maps::GameMode::TeamDeathmatch
@@ -1519,17 +1522,17 @@ impl SrpBlock {
 }
 
 /// A place's team as its match's mode has it: one of the two teams, or in a
-/// free-for-all the place's own side ([`maps::free_for_all_team`]). With no
-/// mode known (a profile read alone), either.
+/// mode of each for himself ([`maps::Sides::Own`]) the place's own side
+/// ([`maps::free_for_all_team`]). With no mode known (a profile read alone), either.
 fn check_team(
     player: usize,
     team: u8,
     mode: Option<maps::GameMode>,
 ) -> Result<(), StaticInfoError> {
     let own = team == maps::free_for_all_team(player);
-    let fits = match mode {
-        Some(maps::GameMode::FreeForAll) => own,
-        Some(_) => team <= 1,
+    let fits = match mode.map(maps::GameMode::sides) {
+        Some(maps::Sides::Own) => own,
+        Some(maps::Sides::Teams) => team <= 1,
         None => team <= 1 || own,
     };
     if fits {

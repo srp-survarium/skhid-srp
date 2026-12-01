@@ -488,6 +488,9 @@ Time limit {0}: more points wins.	Zeitlimit {0}: mehr Punkte gewinnt.
 Every player for himself.	Jeder gegen jeden.
 First to {0} kills wins.	Wer zuerst {0} Kills hat, gewinnt.
 Time limit {0}: most kills wins.	Zeitlimit {0}: die meisten Kills gewinnen.
+Carry a battery: your held time counts, through deaths and drops.	Trage eine Batterie: Die gehaltene Zeit zählt und bleibt nach Tod und Verlust der Batterie erhalten.
+First to hold a battery for {0} in all wins.	Wer zuerst insgesamt {0} eine Batterie hält, gewinnt.
+Time limit {0}: the longest held time wins.	Zeitlimit {0}: die längste gehaltene Zeit gewinnt.
 Public rooms: each FFA card draws a version.	Öffentliche Räume: jede FFA-Karte zieht eine Variante.
 Private rooms: plain FFA only.	Private Räume: nur normales FFA.
 A lethal hit freezes you in place.	Ein tödlicher Treffer friert dich an Ort und Stelle ein.
@@ -1007,6 +1010,7 @@ Protective device: blackout	Schutzeinrichtung: Blackout
 Free for all	Jeder gegen jeden
 Freeze Tag	Fang den Frost
 Artifact Hunt	Artefaktsuche
+Catch the Battery	Fang die Batterie
 FFA: Racket	FFA: Radau
 FFA: Saloon	FFA: Saloon
 FFA: Saloon (Winchester)	FFA: Saloon (Winchester)

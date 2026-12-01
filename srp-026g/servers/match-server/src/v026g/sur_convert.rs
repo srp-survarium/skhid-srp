@@ -268,7 +268,10 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
     let config = config(map.map().config)
         .ok_or_else(|| format!("the game data has no mode config {}", map.map().config))?;
     let nobody = static_info::MatchProfile {
-        team: if map.mode() == maps::GameMode::FreeForAll { maps::free_for_all_team(0) } else { 0 },
+        team: match map.mode().sides() {
+            maps::Sides::Own => maps::free_for_all_team(0),
+            maps::Sides::Teams => 0,
+        },
         name: "capture".into(),
         clan_tag: String::new(),
         protection: static_info::NO_PROTECTION,

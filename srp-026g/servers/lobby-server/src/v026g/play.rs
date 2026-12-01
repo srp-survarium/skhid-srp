@@ -309,8 +309,8 @@ pub(super) struct Running {
 pub(super) enum Side {
     /// A match of two teams: the team the lobby seated the place on.
     Team(u8),
-    /// A free-for-all (`docs/notes/ffa.md`): the place alone. The team the
-    /// lobby seated it on is only its seating.
+    /// A mode of each for himself (a free-for-all, `docs/notes/ffa.md`; Catch the Battery): the
+    /// place alone. The team the lobby seated it on is only its seating.
     Alone(usize),
 }
 
@@ -319,9 +319,9 @@ impl Running {
     /// not.
     pub(super) fn side(&self, place: usize) -> Option<Side> {
         let &(_, team) = self.seats.get(place)?;
-        Some(match self.map.mode() {
-            maps::GameMode::FreeForAll => Side::Alone(place),
-            _ => Side::Team(team),
+        Some(match self.map.mode().sides() {
+            maps::Sides::Own => Side::Alone(place),
+            maps::Sides::Teams => Side::Team(team),
         })
     }
 }
@@ -1206,13 +1206,10 @@ impl Core<'_> {
             (None, Some(played)) => (played.map().id, Some(played)),
             // Neither a room's nor against bots: a map of the pool drawn at
             // random, never Blackout (a room's mode only, by its card) nor a
-            // free-for-all (this match is of two teams, up to 20 players).
+            // mode of each for himself (this match is of two teams, up to 20 players).
             (None, None) => {
                 let drawn = |map: &&maps::MapMode| {
-                    !matches!(
-                        map.mode,
-                        maps::GameMode::Blackout | maps::GameMode::FreeForAll
-                    )
+                    map.mode != maps::GameMode::Blackout && map.mode.sides() == maps::Sides::Teams
                 };
                 let pool: Vec<maps::MapId> = self
                     .settings
