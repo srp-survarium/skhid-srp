@@ -18,6 +18,12 @@ from 6.79 to 1.85 cm. Both versions use the same timeline and player inputs.
   the largest knee displacement over 12 ms fell from 26.43 to 10.13 cm
   left and from 9.01 to 6.26 cm right. See the [angle and collision
   comparisons](notes/standing-turn.md).
+- **Render cadence.** Repeating the final replay at a 45 FPS cap gave 875
+  distinct draws (median 22 ms) versus 1,640 draws at the 120 FPS cap
+  (median 12 ms). Both produced 389 damage poses at 50 ms intervals. Across
+  the standing-angle trials, the two runs agreed to 0.001 mm at all 73
+  common draw times and 353 common damage times, at both ankles, both knees,
+  the hips and the head.
 - **Checked.** The linked subtick-hit test passed (`dba15690c9c0`). All 708
   executed Rust tests passed (3 ignored), including the new near-extension
   and thigh-axis regression. Clippy still reports the existing
@@ -31,6 +37,13 @@ from 6.79 to 1.85 cm. Both versions use the same timeline and player inputs.
   recorded worlds. The final executable loaded and saved all 12 dumps on
   each of two fresh kit configurations and over preceding worlds. The dumps
   include recent yaw and a settling foot transfer.
+
+- **Historical corpus.** The server checker accepted 43,093 of 47,227
+  checked worlds. The 4,134 refusals and 20 unchecked cases match the
+  earlier baseline. In a separate comparison the native and host validators
+  agreed on all 25,636 sampled worlds and their mutated copies (20 chunks).
+  The check runner reported that inputs changed during this run and left
+  the pass uncached. The final match above was checked separately.
 
 ## 2026-12-01 — planted boots and hip weight transfer on the stock 0.26 rig
 
