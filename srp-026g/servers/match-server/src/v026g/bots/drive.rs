@@ -1260,6 +1260,10 @@ impl motor::PressFlyer for PressFlyer<'_> {
         self.body.is_some() && self.world.is_some()
     }
 
+    fn has_token(&self) -> bool {
+        self.press.token.available()
+    }
+
     fn body(&self) -> Option<body::Estimate> {
         self.body
     }

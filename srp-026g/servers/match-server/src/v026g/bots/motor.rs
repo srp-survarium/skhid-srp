@@ -962,6 +962,10 @@ struct PressWait {
 pub trait PressFlyer {
     /// Whether it can forecast at all (a reckoned body, a grid with the client's walker): with none the motor presses as before.
     fn ready(&self) -> bool;
+    /// Whether this poll's shared forecast token is currently free without consuming it.
+    fn has_token(&self) -> bool {
+        true
+    }
     /// The body as reckoned before this tick's decision.
     fn body(&self) -> Option<Estimate>;
     /// `keys` held with no turn for `ticks` ticks from `from` (`body::press_chain`), `from` first; none when the poll's forecast
@@ -1225,6 +1229,9 @@ struct PressCast {
     /// The motor's tick the body last reached the lock in this try, or was last pushed off the plan's chain
     /// ([`PLAN_DEADLINE_S`]); none while it is out of the lock.
     since: Option<u32>,
+    /// [press forecast] Consecutive ticks at the lock denied the poll's shared `PressToken` since the last forecast or
+    /// deadline reset (capped at [`MAX_STARVE_GRACE_TICKS`]).
+    starved_ticks: u32,
     state: CastState,
     /// The moving pass's last reason for no press, for the line of the try spent after it.
     why: Option<CastWhy>,
@@ -1241,6 +1248,23 @@ struct PressCast {
 impl PressCast {
     /// The longest a try's notes grow, chars; past it the rest is cut ([`Self::note`]).
     const NOTES_MAX: usize = 900;
+
+    fn reset_since(&mut self, since: Option<u32>) {
+        self.since = since;
+        self.starved_ticks = 0;
+    }
+
+    /// [press forecast] Credits one tick of `PressToken` starvation so `PLAN_DEADLINE_S` does not burn down while
+    /// another bot holds the poll's single token, bounded by [`MAX_STARVE_GRACE_TICKS`].
+    fn note_starved(&mut self, clock: u32) {
+        if let Some(since) = self.since.as_mut()
+            && self.starved_ticks < MAX_STARVE_GRACE_TICKS
+            && since.wrapping_sub(clock) != 1
+        {
+            *since = since.wrapping_add(1);
+            self.starved_ticks += 1;
+        }
+    }
 
     /// A plan's word for this try's line.
     fn note(&mut self, text: &str) {
@@ -1476,6 +1500,9 @@ const CAST_PURSUIT_SIDES: f32 = 2.0;
 const CHAIN_TICKS_MAX: u32 = 24;
 /// [press forecast] A plan not pressed this long after the body first reached the lock spends the try, s (design §3.4 step 5).
 const PLAN_DEADLINE_S: f32 = 2.0;
+/// [press forecast] Most ticks of `PressToken` starvation credited to [`PLAN_DEADLINE_S`] (40 ticks = 2.0 s at 50 ms/tick),
+/// keeping the total hard deadline bounded at `PLAN_DEADLINE_S + 2.0 s`.
+const MAX_STARVE_GRACE_TICKS: u32 = 40;
 /// [press forecast] A rest within this of one asked, m, is that rest again.
 const SAME_REST_M: f32 = 0.05;
 /// [take-off rest] A rest within this of the stored press's rest along the line, m, is on it. The rev-75 local test of
@@ -4114,6 +4141,7 @@ impl Motor {
                 landing: link.landing,
                 tries: jump.tries,
                 since: None,
+                starved_ticks: 0,
                 state: CastState::Approach,
                 why: None,
                 rests: Vec::new(),
@@ -4124,7 +4152,7 @@ impl Motor {
         };
         if cast.tries != jump.tries {
             cast.tries = jump.tries;
-            cast.since = None;
+            cast.reset_since(None);
             cast.state = CastState::Approach;
             cast.why = None;
             cast.taps = 0;
@@ -4148,16 +4176,19 @@ impl Motor {
         // teammate at a crowded take-off, off the line's band or off its level) starts it again when it is back. batt-m3's spawn
         // exit: tries spent "no press 2 s after the lock" 2-4 m out while teammates held the body back, then the landing shut.
         if !at_lock && cast.since.is_some() {
-            cast.since = None;
+            cast.reset_since(None);
             cast.note(&format!("deadline restarted: off the lock at {before:.2} m out (the lock from {:.2} m)", link.lock_from));
         }
         if at_lock && cast.since.is_none() {
-            cast.since = Some(self.clock);
+            cast.reset_since(Some(self.clock));
         }
         if cast.since.is_some_and(|since| self.since(since) > PLAN_DEADLINE_S) {
             self.cast_spend(cast, jump, link, body, CastWhy::Deadline);
             return CastKeys::Approach;
         }
+        // Snapshot before this tick's own forecast calls so a second call after our own `chain`/`fly` is not
+        // miscounted as cross-bot token starvation.
+        let token_free = flyer.has_token();
         let speed = body.velocity[0].hypot(body.velocity[1]);
         // The body must come to rest short of the zone's near end from here on (design §3.4 step 1).
         let bail = before <= link.zone.0 + let_go_travel_m(speed) + speed * TICK_S;
@@ -4192,24 +4223,31 @@ impl Motor {
                 if bail { (CastState::Stopping, CastKeys::Stand) } else { (CastState::Approach, line) }
             }
             CastState::Approach => match flyer.chain(body, link.gait.keys(), link.chain_ticks(before)) {
-                None if bail => (CastState::Stopping, CastKeys::Stand),
-                None => (CastState::Approach, line),
-                Some(chain) => match Plan::new(self.clock, Ask::Moving { zone: link.zone, gait: link.gait }, press_casts::chained_with(chain), |p| link.before(p)) {
-                    Some(plan) => {
-                        press_casts::count(press_casts::Slot::Planned);
-                        if link.gait == CastGait::Sprint {
-                            press_casts::count(press_casts::Slot::SprintPlanned);
+                None => {
+                    if !token_free {
+                        cast.note_starved(self.clock);
+                    }
+                    if bail { (CastState::Stopping, CastKeys::Stand) } else { (CastState::Approach, line) }
+                }
+                Some(chain) => {
+                    cast.starved_ticks = 0;
+                    match Plan::new(self.clock, Ask::Moving { zone: link.zone, gait: link.gait }, press_casts::chained_with(chain), |p| link.before(p)) {
+                        Some(plan) => {
+                            press_casts::count(press_casts::Slot::Planned);
+                            if link.gait == CastGait::Sprint {
+                                press_casts::count(press_casts::Slot::SprintPlanned);
+                            }
+                            self.cast_planned(cast, link, body, plan, flyer, bail, token_free)
                         }
-                        self.cast_planned(cast, link, body, plan, flyer, bail)
+                        None => {
+                            press_casts::count(press_casts::Slot::NoZone);
+                            cast.note(&format!("{walk_in}: no tick in the zone from {before:.2} m out at {speed:.2} m/s"));
+                            if bail { (CastState::Stopping, CastKeys::Stand) } else { (CastState::Approach, line) }
+                        }
                     }
-                    None => {
-                        press_casts::count(press_casts::Slot::NoZone);
-                        cast.note(&format!("{walk_in}: no tick in the zone from {before:.2} m out at {speed:.2} m/s"));
-                        if bail { (CastState::Stopping, CastKeys::Stand) } else { (CastState::Approach, line) }
-                    }
-                },
+                }
             },
-            CastState::Planned(plan) => self.cast_planned(cast, link, body, plan, flyer, bail),
+            CastState::Planned(plan) => self.cast_planned(cast, link, body, plan, flyer, bail, token_free),
             // At rest: the stop blend's last step leaves no speed (a body still creeping would leave the chain's first place).
             CastState::Stopping if speed > super::press_plan::SAME_VELOCITY_MS => (CastState::Stopping, CastKeys::Stand),
             // At rest: turned to the way first, so the walk-up goes along the line (the ask flies the body as it faces).
@@ -4229,33 +4267,47 @@ impl Motor {
                     (CastState::Approach, CastKeys::Approach)
                 }
                 TakeOffNeed::Ask(place) => match flyer.chain(body, key::FORWARD, link.rest_ticks(cast.asks)) {
-                    None => (CastState::Stopping, CastKeys::Stand),
-                    Some(chain) => match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)).map(|plan| link.stored_plan(plan, cast.asks)) {
-                        Some(plan) => {
-                            press_casts::count(press_casts::Slot::RestAsk);
-                            press_casts::chained();
-                            // [Slow(5)] A stored 5-step walk-up asked with its 6th step, the late neighbour.
-                            if link.rest_ticks(cast.asks) > super::press_plan::REST_STEPS_MAX {
-                                takeoff_rests::count(takeoff_rests::Slot::Slow5Asked);
-                                cast.note("stored press Slow(5): asked with its 6th step, the late neighbour");
-                            }
-                            cast.asks += 1;
-                            match place {
-                                RestPlace::OnTakeOff => takeoff_rests::count(takeoff_rests::Slot::AskedOn),
-                                RestPlace::Off => takeoff_rests::count(takeoff_rests::Slot::AskedOff),
-                                RestPlace::Unplaced => {}
-                            }
-                            (CastState::Asking(plan), CastKeys::Hold)
+                    None => {
+                        if !token_free {
+                            cast.note_starved(self.clock);
                         }
-                        None => (CastState::Stopping, CastKeys::Stand),
-                    },
+                        (CastState::Stopping, CastKeys::Stand)
+                    }
+                    Some(chain) => {
+                        cast.starved_ticks = 0;
+                        match Plan::new(self.clock, Ask::Rest, chain, |p| link.before(p)).map(|plan| link.stored_plan(plan, cast.asks)) {
+                            Some(plan) => {
+                                press_casts::count(press_casts::Slot::RestAsk);
+                                press_casts::chained();
+                                // [Slow(5)] A stored 5-step walk-up asked with its 6th step, the late neighbour.
+                                if link.rest_ticks(cast.asks) > super::press_plan::REST_STEPS_MAX {
+                                    takeoff_rests::count(takeoff_rests::Slot::Slow5Asked);
+                                    cast.note("stored press Slow(5): asked with its 6th step, the late neighbour");
+                                }
+                                cast.asks += 1;
+                                match place {
+                                    RestPlace::OnTakeOff => takeoff_rests::count(takeoff_rests::Slot::AskedOn),
+                                    RestPlace::Off => takeoff_rests::count(takeoff_rests::Slot::AskedOff),
+                                    RestPlace::Unplaced => {}
+                                }
+                                (CastState::Asking(plan), CastKeys::Hold)
+                            }
+                            None => (CastState::Stopping, CastKeys::Stand),
+                        }
+                    }
                 },
             },
             // [take-off rest] A tap's length sized at rest, one forecast a poll; a body that moves meanwhile comes to rest again.
             CastState::Sizing(_) if speed > super::press_plan::SAME_VELOCITY_MS => (CastState::Stopping, CastKeys::Stand),
             CastState::Sizing(sizing) => match flyer.tap(body, sizing.keys, sizing.held) {
-                None => (CastState::Sizing(sizing), CastKeys::Stand),
+                None => {
+                    if !token_free {
+                        cast.note_starved(self.clock);
+                    }
+                    (CastState::Sizing(sizing), CastKeys::Stand)
+                }
                 Some(rest) => {
+                    cast.starved_ticks = 0;
                     press_casts::chained();
                     match sizing.step(link, body.feet, rest.feet) {
                         SizeStep::Longer(next) => (CastState::Sizing(next), CastKeys::Stand),
@@ -4273,7 +4325,7 @@ impl Motor {
                                 sizing.at
                             ));
                             // [try deadline] A tap starts it again, as an arrival at the lock: the taps are bounded ([`TAKEOFF_TAPS_MAX`]).
-                            cast.since = Some(self.clock);
+                            cast.reset_since(Some(self.clock));
                             (CastState::Placing { keys: sizing.keys, until: self.clock + held }, CastKeys::Tap(sizing.keys))
                         }
                         SizeStep::None { held, to } => {
@@ -4302,20 +4354,20 @@ impl Motor {
                 ));
                 (CastState::Creeping(Creep::Seen), CastKeys::Hold)
             }
-            CastState::Creeping(creep) => self.cast_creep(cast, jump, link, body, creep, flyer, bail),
+            CastState::Creeping(creep) => self.cast_creep(cast, jump, link, body, creep, flyer, bail, token_free),
             CastState::Asking(mut plan) => {
                 if !same_body(body, plan.at(0)) {
                     press_casts::count(press_casts::Slot::Moved);
                     cast.note(&format!("rest moved off ({:.2}, {:.2}): asked again", plan.at(0).feet.x, plan.at(0).feet.z));
                     (CastState::Stopping, CastKeys::Stand)
                 } else {
-                    self.cast_fly(&mut plan, link, flyer);
+                    self.cast_fly(cast, &mut plan, link, flyer, token_free);
                     match plan.decide(self.clock) {
                         Choice::Pending => (CastState::Asking(plan), CastKeys::Hold),
                         Choice::Press { .. } => {
                             cast.note(&format!("rest at ({:.2}, {:.2}, {:.2}), {:.2} m out: steps {}", body.feet.x, body.feet.y, body.feet.z, before, plan.text()));
                             plan.start(self.clock);
-                            self.cast_planned(cast, link, body, plan, flyer, bail)
+                            self.cast_planned(cast, link, body, plan, flyer, bail, token_free)
                         }
                         Choice::NoLanding { flown, longest, .. } => {
                             if (1..MIN_RUN).contains(&longest) {
@@ -4366,12 +4418,21 @@ impl Motor {
         creep: Creep,
         flyer: &mut dyn PressFlyer,
         bail: bool,
+        token_free: bool,
     ) -> (CastState, CastKeys) {
         let held = |state: Creep| (CastState::Creeping(state), CastKeys::Hold);
         match creep {
             Creep::Seen => match flyer.chain(body, 0, CREEP_HOLD_TICKS) {
-                None => held(Creep::Seen),
-                Some(path) => held(Creep::Held(Hold { lock: self.clock, path: press_casts::chained_with(path) })),
+                None => {
+                    if !token_free {
+                        cast.note_starved(self.clock);
+                    }
+                    held(Creep::Seen)
+                }
+                Some(path) => {
+                    cast.starved_ticks = 0;
+                    held(Creep::Held(Hold { lock: self.clock, path: press_casts::chained_with(path) }))
+                }
             },
             Creep::Held(hold) | Creep::Asking(hold, _) if !hold.follows(body, self.clock) => {
                 press_casts::count(press_casts::Slot::Moved);
@@ -4379,20 +4440,28 @@ impl Motor {
                 held(Creep::Seen)
             }
             Creep::Held(hold) => match flyer.chain(hold.end(), key::FORWARD, link.rest_ticks(cast.asks)) {
-                None => held(Creep::Held(hold)),
-                Some(chain) => match Plan::new(hold.end_tick(), Ask::Rest, press_casts::chained_with(chain), |p| link.before(p))
-                    .map(|plan| link.stored_plan(plan, cast.asks))
-                {
-                    Some(plan) => {
-                        press_casts::count(press_casts::Slot::RestAsk);
-                        cast.asks += 1;
-                        held(Creep::Asking(hold, plan))
+                None => {
+                    if !token_free {
+                        cast.note_starved(self.clock);
                     }
-                    None => (CastState::Stopping, CastKeys::Stand),
-                },
+                    held(Creep::Held(hold))
+                }
+                Some(chain) => {
+                    cast.starved_ticks = 0;
+                    match Plan::new(hold.end_tick(), Ask::Rest, press_casts::chained_with(chain), |p| link.before(p))
+                        .map(|plan| link.stored_plan(plan, cast.asks))
+                    {
+                        Some(plan) => {
+                            press_casts::count(press_casts::Slot::RestAsk);
+                            cast.asks += 1;
+                            held(Creep::Asking(hold, plan))
+                        }
+                        None => (CastState::Stopping, CastKeys::Stand),
+                    }
+                }
             },
             Creep::Asking(hold, mut plan) => {
-                self.cast_fly(&mut plan, link, flyer);
+                self.cast_fly(cast, &mut plan, link, flyer, token_free);
                 let end = *hold.end();
                 let rest = |plan: &Plan| {
                     format!(
@@ -4408,7 +4477,7 @@ impl Motor {
                     Choice::Press { .. } if self.clock == hold.end_tick() => {
                         cast.note(&rest(&plan));
                         plan.start(self.clock);
-                        self.cast_planned(cast, link, body, plan, flyer, bail)
+                        self.cast_planned(cast, link, body, plan, flyer, bail, token_free)
                     }
                     Choice::Press { .. } | Choice::Pending if self.clock < hold.end_tick() => held(Creep::Asking(hold, plan)),
                     Choice::Press { .. } | Choice::Pending => {
@@ -4434,7 +4503,17 @@ impl Motor {
     }
 
     /// [press forecast] A live plan's tick: the body where its chain put it, the next flight flown, and the press rule's word.
-    fn cast_planned(&mut self, cast: &mut PressCast, link: &CastLink, body: &Estimate, mut plan: Plan, flyer: &mut dyn PressFlyer, bail: bool) -> (CastState, CastKeys) {
+    #[allow(clippy::too_many_arguments)]
+    fn cast_planned(
+        &mut self,
+        cast: &mut PressCast,
+        link: &CastLink,
+        body: &Estimate,
+        mut plan: Plan,
+        flyer: &mut dyn PressFlyer,
+        bail: bool,
+        token_free: bool,
+    ) -> (CastState, CastKeys) {
         let rest = plan.ask() == Ask::Rest;
         let gait = plan.gait();
         let walk_in = match gait {
@@ -4453,10 +4532,10 @@ impl Motor {
             cast.why = Some(CastWhy::Moved);
             // [try deadline] Pushed off the plan's chain: the deadline starts again from here (the chain test above, no margin of
             // its own), as from a new arrival at the lock.
-            cast.since = Some(self.clock);
+            cast.reset_since(Some(self.clock));
             return if rest || bail { (CastState::Stopping, CastKeys::Stand) } else { (CastState::Approach, CastKeys::Line(link.gait)) };
         }
-        self.cast_fly(&mut plan, link, flyer);
+        self.cast_fly(cast, &mut plan, link, flyer, token_free);
         let tick = self.clock.wrapping_sub(plan.lock());
         match plan.decide(self.clock) {
             Choice::Press { j, run } if j == tick => {
@@ -4560,13 +4639,16 @@ impl Motor {
     }
 
     /// [press forecast] The plan's next flight, when the poll's forecast is free.
-    fn cast_fly(&mut self, plan: &mut Plan, link: &CastLink, flyer: &mut dyn PressFlyer) {
-        if let Some(j) = plan.next_flight(self.clock)
-            && let Some(outcome) = flyer.fly(plan.at(j), &link.press(plan.gait()))
-        {
-            press_casts::count(press_casts::Slot::Flights);
-            press_casts::flown();
-            plan.record(j, outcome);
+    fn cast_fly(&mut self, cast: &mut PressCast, plan: &mut Plan, link: &CastLink, flyer: &mut dyn PressFlyer, token_free: bool) {
+        if let Some(j) = plan.next_flight(self.clock) {
+            if let Some(outcome) = flyer.fly(plan.at(j), &link.press(plan.gait())) {
+                cast.starved_ticks = 0;
+                press_casts::count(press_casts::Slot::Flights);
+                press_casts::flown();
+                plan.record(j, outcome);
+            } else if !token_free {
+                cast.note_starved(self.clock);
+            }
         }
     }
 
@@ -4599,7 +4681,7 @@ impl Motor {
             link.landing.y,
             link.landing.z
         ));
-        cast.since = None;
+        cast.reset_since(None);
         cast.why = None;
         cast.notes.clear();
         cast.state = CastState::Approach;
@@ -9958,6 +10040,10 @@ mod tests {
             true
         }
 
+        fn has_token(&self) -> bool {
+            self.free
+        }
+
         fn body(&self) -> Option<Estimate> {
             Some(self.body)
         }
@@ -10730,5 +10816,47 @@ mod tests {
         assert!(!is_up(Vec3::new(1.0, 0.55, 0.0), up_take_off, up_landing), "0.45 m below upward ledge must not count as up");
         assert!(is_up(Vec3::new(1.0, 0.70, 0.0), up_take_off, up_landing), "0.30 m below upward ledge counts as up");
         let _ = take_off;
+    }
+
+    /// [press forecast] Starvation of the match's single `PressToken` pauses `PLAN_DEADLINE_S` up to
+    /// `MAX_STARVE_GRACE_TICKS` (2.0 s) so a bot waiting at the lock does not falsely hit `CastWhy::Deadline` at 2.0 s,
+    /// while prolonged starvation past `PLAN_DEADLINE_S + 2.0 s` still terminates cleanly with `CastWhy::Deadline`.
+    #[test]
+    fn press_token_starvation_pauses_deadline_with_bounded_grace() {
+        let slow = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) < 1.3 && (-2.0..=-0.4).contains(&at.feet.x);
+
+        // Starved for 50 ticks (2.5 s > PLAN_DEADLINE_S = 2.0 s), then token becomes available:
+        // must NOT hit CastWhy::Deadline and must press cleanly on try 1.
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(-0.8, 0.0, slow);
+        stub.busy = |tick| tick < 50;
+        let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 100);
+        assert!(pressed.is_some(), "should press once token frees at 2.5 s: ends={ends:?} lines={lines:?}");
+        assert!(
+            lines.iter().all(|l| !l.contains("no press 2 s after the lock")),
+            "must not spend a try by deadline during 2.5 s token starvation: {lines:?}"
+        );
+        let watch = motor.cast_watch.as_ref().map(|w| w.text.clone()).unwrap_or_default();
+        assert!(watch.contains("try 1 pressed from rest"), "{watch}");
+
+        // Prolonged starvation past PLAN_DEADLINE_S + MAX_STARVE_GRACE_TICKS (> 4.0 s):
+        // must NOT spend at 2.5 s, and MUST spend cleanly with CastWhy::Deadline shortly after 4.0 s.
+        let mut motor = cast_motor(true);
+        let mut route = cast_route();
+        let mut stub = Stub::new(-0.8, 0.0, slow);
+        stub.busy = |_| true;
+        let (pressed, _, early_lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 55);
+        assert_eq!(pressed, None);
+        assert!(
+            early_lines.is_empty(),
+            "should still be inside starvation grace at 2.75 s: {early_lines:?}"
+        );
+        let (pressed, _, late_lines) = cast_walk_lines(&mut motor, &mut route, &mut stub, 45);
+        assert_eq!(pressed, None);
+        assert!(
+            late_lines.iter().any(|l| l.contains("spent: no press 2 s after the lock")),
+            "prolonged starvation past 4.0 s must still hit CastWhy::Deadline: {late_lines:?}"
+        );
     }
 }

@@ -107,6 +107,10 @@ pub const SIBLINGS_MAX: usize = 16;
 /// live entries, the new link is dropped and counted (`cap_drops`).
 pub const DEAD_LINKS_MAX: usize = 64;
 
+/// The distinct links made before any failure (`made_first`, `[unstick.link_made]`) kept at most: past it the oldest
+/// entry is evicted FIFO and counted (`made_first_evictions`).
+pub const MADE_FIRST_MAX: usize = 512;
+
 /// A single-failure `Failing` entry older than this, ms, may be evicted when [`DEAD_LINKS_MAX`] is reached.
 pub const FAILING_STALE_MS: u32 = 60_000;
 
@@ -141,12 +145,14 @@ pub struct DeadLinks {
     /// [`unstick.link_made`] The links a world showed a body up before the match heard any of them failed: (the link, when,
     /// by whom). A failure of one later enters [`Self::links`] made, so the order of the two never makes a link dead on the
     /// model's word. Kept apart from the failed links (every route jump made would crowd them out), at most
-    /// [`DEAD_LINKS_MAX`] (past it a new one is not kept: its later failures count as before).
+    /// [`MADE_FIRST_MAX`] (past it the oldest entry is evicted FIFO and counted in `made_first_evictions`).
     made_first: Vec<(FailedLink, u32, usize)>,
     /// Stale 1-failure `Failing` entries evicted at [`DEAD_LINKS_MAX`] to make room for newer failures/siblings.
     cap_evictions: u32,
     /// Entries dropped because all [`DEAD_LINKS_MAX`] slots held `Shut`, `Made`, or fresh `Failing` entries.
     cap_drops: u32,
+    /// Oldest `made_first` entries evicted FIFO when [`MADE_FIRST_MAX`] was reached.
+    made_first_evictions: u32,
 }
 
 /// A link just shut for the match, for the log ([`DeadLinks::learn`]).
@@ -261,7 +267,25 @@ impl DeadLinks {
     /// none, as one already made.
     pub fn made(&mut self, time: u32, place: usize, link: &FailedLink) -> Option<NewlyMade> {
         let Some(known) = self.links.iter_mut().find(|known| known.link.same(link)) else {
-            if !self.made_first.iter().any(|(made, _, _)| made.same(link)) && self.made_first.len() < DEAD_LINKS_MAX {
+            if !self.made_first.iter().any(|(made, _, _)| made.same(link)) {
+                if self.made_first.len() >= MADE_FIRST_MAX {
+                    let (evicted, at, _) = self.made_first.remove(0);
+                    self.made_first_evictions += 1;
+                    if self.made_first_evictions == 1 {
+                        log::warn!(
+                            "made_first cap ({MADE_FIRST_MAX}) reached at {time} ms: evicted oldest {} (made at {at} ms) for {}",
+                            ends(&evicted),
+                            ends(link)
+                        );
+                    } else {
+                        log::debug!(
+                            "made_first cap ({MADE_FIRST_MAX}) reached at {time} ms: evicted oldest {} (made at {at} ms) for {} (evictions {})",
+                            ends(&evicted),
+                            ends(link),
+                            self.made_first_evictions
+                        );
+                    }
+                }
                 log::debug!(
                     "link made first: {:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}) by player {place} at {time} ms, before any failure: never shut",
                     link.kind,
@@ -366,10 +390,17 @@ impl DeadLinks {
                 ))
             })
             .collect();
+        let mut stats = Vec::new();
         if self.cap_evictions > 0 || self.cap_drops > 0 {
-            format!("{} [{}] (cap evictions {}, drops {})", shut.len(), shut.join("; "), self.cap_evictions, self.cap_drops)
-        } else {
+            stats.push(format!("cap evictions {}, drops {}", self.cap_evictions, self.cap_drops));
+        }
+        if self.made_first_evictions > 0 {
+            stats.push(format!("made_first evictions {}", self.made_first_evictions));
+        }
+        if stats.is_empty() {
             format!("{} [{}]", shut.len(), shut.join("; "))
+        } else {
+            format!("{} [{}] ({})", shut.len(), shut.join("; "), stats.join("; "))
         }
     }
 
@@ -381,6 +412,11 @@ impl DeadLinks {
     /// How many stale 1-failure entries were evicted at the cap, and how many new entries were dropped at saturation.
     pub fn cap_stats(&self) -> (u32, u32) {
         (self.cap_evictions, self.cap_drops)
+    }
+
+    /// How many oldest `made_first` entries were evicted FIFO at [`MADE_FIRST_MAX`].
+    pub fn made_first_evictions(&self) -> u32 {
+        self.made_first_evictions
     }
 }
 
@@ -752,5 +788,48 @@ mod tests {
         assert_eq!(links.cap_stats(), (1, 5));
         assert!(links.links.iter().any(|l| l.link.same(&first) && matches!(l.state, LinkState::Shut { .. })), "Shut link must never be evicted");
         assert!(links.links.iter().any(|l| l.link.same(&newer)), "new link kept after evicting stale Failing");
+    }
+
+    /// More than [`DEAD_LINKS_MAX`] distinct made links are kept (up to [`MADE_FIRST_MAX`]), so `[unstick.link_made]`
+    /// protection is preserved in large matches; past [`MADE_FIRST_MAX`], the oldest entries are evicted FIFO and counted.
+    #[test]
+    fn made_first_keeps_over_64_distinct_links_and_evicts_fifo_past_cap() {
+        let tuning = DeadLinksTuning::default();
+        let jump_i = |i: usize| FailedLink {
+            kind: FailedKind::Jump,
+            take_off: Vec3::new(i as f32 * 3.0, 0.0, 0.0),
+            landing: Vec3::new(i as f32 * 3.0, 1.0, 1.0),
+        };
+
+        // 100 distinct links (> DEAD_LINKS_MAX = 64) are all retained and protected against shutting.
+        let mut links = DeadLinks::default();
+        for i in 0..100 {
+            assert!(links.made(1_000 + i as u32, 1, &jump_i(i)).is_none());
+        }
+        assert_eq!(links.made_first.len(), 100);
+        assert_eq!(links.made_first_evictions(), 0);
+        assert!(!links.list().contains("made_first evictions"));
+        for idx in [0, 64, 99] {
+            let link = jump_i(idx);
+            assert!(
+                links.learn(5_000, 2, &[link, link], &tuning).is_empty(),
+                "made link #{idx} must never be shut"
+            );
+        }
+        assert_eq!(links.count(), 0);
+
+        // Exceeding MADE_FIRST_MAX evicts oldest entries FIFO and reports telemetry.
+        let mut full = DeadLinks::default();
+        for i in 0..MADE_FIRST_MAX + 3 {
+            assert!(full.made(1_000 + i as u32, 1, &jump_i(i)).is_none());
+        }
+        assert_eq!(full.made_first.len(), MADE_FIRST_MAX);
+        assert_eq!(full.made_first_evictions(), 3);
+        assert!(full.list().contains("made_first evictions 3"), "{}", full.list());
+        // Oldest entry (#0) was evicted, so failing it twice now shuts it.
+        assert_eq!(full.learn(10_000, 2, &[jump_i(0), jump_i(0)], &tuning).len(), 1);
+        // Oldest surviving (#3) and newest (#MADE_FIRST_MAX + 2) stay protected.
+        assert!(full.learn(11_000, 2, &[jump_i(3), jump_i(3)], &tuning).is_empty());
+        assert!(full.learn(12_000, 2, &[jump_i(MADE_FIRST_MAX + 2), jump_i(MADE_FIRST_MAX + 2)], &tuning).is_empty());
     }
 }

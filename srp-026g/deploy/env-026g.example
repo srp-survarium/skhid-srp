@@ -148,15 +148,17 @@ RUST_LOG=info
 
 # "Player vs Bots": one player against the server's own bots, chosen in
 # the changed lobby movie (servers/lobby-server/src/v026g/pvb.rs). On by
-# default (in the code and the compose file); `off` switches it off. The most
-# such matches at once (the server keeps a bots' map in memory for each,
-# 35-150 MB: with 5, give SRP26_MEMORY about 750 MB more), the share of
-# silver, experience and drop chance they give (only a match played to its
-# own end pays at all), and the seconds after which a match whose player
-# uploads no world it is asked for is over. The highest equipment level let
-# in and the team sizes are game data (`pvb/max_gear`, `pvb/sizes` of rooms.tsv).
+# default (in the code and the compose file); `off` switches it off.
+# SRP_PVB_MAX_MATCHES defaults to 1 in docker-compose.yml (matching the
+# default 512m SRP26_MEMORY limit); raising it (e.g. to 5) requires raising
+# SRP26_MEMORY (e.g. 1536m+) because each concurrent map holds ~180-250 MB
+# in RAM. SRP_PVB_PAY is the share of silver, experience and drop chance
+# they give (only a match played to its own end pays at all), and
+# SRP_PVB_STALL_S is the seconds after which a match whose player uploads no
+# world it is asked for is over. The highest equipment level let in and the
+# team sizes are game data (`pvb/max_gear`, `pvb/sizes` of rooms.tsv).
 # SRP_PVB=off  (on when unset)
-# SRP_PVB_MAX_MATCHES=5
+# SRP_PVB_MAX_MATCHES=1
 # SRP_PVB_PAY=0.35
 # SRP_PVB_STALL_S=60
 # The kit the rusher bots of the tiers 9-10 and 13-15 wear
