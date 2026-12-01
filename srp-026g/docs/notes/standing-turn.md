@@ -1,5 +1,33 @@
 # Stationary third-person turns
 
+**Revision 79's planted step is gone** (the owner, 2026-12-01, after a day of
+live play: "legs movement doesn't follow the body"). The standing layer was
+meant to fade out as the player moved, by the controller's velocity (+2C770h).
+That field is the fall and slide velocity alone: `step_down` zeroes it on
+walkable ground, so it is 0 for a player walking, running or sprinting. Every
+upright player on the ground was "standing", and for a second after each
+camera turn his boots were held on the turn's foot targets while he ran
+(MASLENOK666's Bath match: the right ankle 67 cm in one 25 ms draw while the
+capsule moved 3 cm).
+
+What replaced it is MASLENOK666's remark: the stock rig stands behind the
+axis the player turns around. Over 781 moving draws of a rifle match the
+pelvis is 21 cm behind the middle of the capsule, the chest 24 cm, the head
+20 cm (24, 27 and 23 cm standing still), so every turn swung the whole body
+around a point in front of it. The body is now drawn and hit 22 cm further
+forward (`observer_turn.rs`, `ON_AXIS`), and the legs turn with it as one
+rigid pose. The clips agree with the recordings (each evaluated over its
+loop, relative to `object_movement`; the rifle set's clips are every weapon's
+body): the pelvis is 23.8 cm behind in the standing and crouched idles, 18.5
+running forward, 22 to 24.5 backward and sideways, 24.4 sprinting, 26 to 37
+in the crouch walks; weighted by how much each is seen, pelvis and chest
+together are 22.2 cm behind. After the shift no stance has the pelvis more
+than 8 cm in front of the axis (the diagonal sprint 5, the forward run 3.5);
+the crouch walks keep it 4 to 15 cm behind, and the diagonal sprint stands
+18 cm to the side, which a forward shift does not touch. The camera, the capsule and what a player's own view shows are
+where they were; the eased turn of revision 79 stays. What follows is the
+record of the revision 79 experiment.
+
 The test character uses the stock 0.26 rifle stance. The front ankle is about
 16 cm from the axis of the player. The rear ankle is 53 cm from it. Rotating
 the entire pose at mouse speed therefore gives two very different boot speeds.

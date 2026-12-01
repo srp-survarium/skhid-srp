@@ -2,10 +2,7 @@
 //! turn trajectory reconstructed from applied inputs, including on restore.
 #![forbid(unsafe_code)]
 
-use ::ragdoll::math::sin_cos;
-use crate::footwork::Transfer;
-use srp_validate::world::turn::{FOOT_MS, FootStart};
-use crate::standing_turn::{Correction, Motion};
+use ::ragdoll::math::{Pose, Quat, Vec3};
 use srp_validate::world::turn::{HISTORY_MS, TURN_MS, TurnRecord};
 use crate::vostok::{Context, Flow, Lock, NoExit};
 use crate::vostok::carry_runtime::{self, Key, PlayerSite};
@@ -66,101 +63,36 @@ struct Sample { time: GameTime, radians: f32 }
 struct History {
     samples: [Sample; HISTORY_MS as usize],
     len: usize,
-    preceding: Option<Transfer>,
-    // Computed at input application. Drawing another frame only samples it.
-    latest: Option<Transfer>,
 }
 
 impl History {
     const EMPTY: Self = Self {
-        samples: [Sample { time: GameTime(0), radians: 0.0 }; HISTORY_MS as usize], len: 0, preceding: None, latest: None,
+        samples: [Sample { time: GameTime(0), radians: 0.0 }; HISTORY_MS as usize], len: 0,
     };
 
     fn record(&mut self, time: GameTime, radians: f32) {
         if radians == 0.0 { return }
         // A corrected application can revisit an earlier time between saves.
         // Discard the superseded future before pruning against the new clock.
-        let old_len = self.len;
         self.len = self.samples[..self.len].partition_point(|s| s.time.not_after(time));
         let samples = &mut self.samples[..self.len];
         if let Some(last) = samples.last_mut() && last.time == time {
             last.radians += radians;
-            self.latest=self.plan_through(time);
             return
         }
-        let previous = if self.len == old_len {
-            self.latest.or(self.preceding)
-        } else {
-            samples.iter().filter(|s| s.radians != 0.0).fold(self.preceding, |p,s| Some(Transfer::input(p,s.time,s.radians)))
-        };
         let expired = samples.partition_point(|s| time.since(s.time) >= HISTORY_MS);
-        for s in samples[..expired].iter().filter(|s| s.radians != 0.0) {
-            self.preceding = Some(Transfer::input(self.preceding, s.time, s.radians));
-        }
         samples.copy_within(expired.., 0);
         self.len -= expired;
         self.samples[self.len] = Sample { time, radians };
         self.len += 1;
-        self.latest = Some(Transfer::input(previous,time,radians));
     }
 
     fn iter(&self) -> impl Iterator<Item = Sample> + '_ {
         self.samples[..self.len].iter().copied()
     }
 
-    fn plan_through(&self, end: GameTime) -> Option<Transfer> {
-        self.iter().take_while(|s| s.time.not_after(end))
-            .filter(|s| s.radians != 0.0)
-            .fold(self.preceding.filter(|p| p.time.not_after(end)), |plan, s| Some(Transfer::input(plan, s.time, s.radians)))
-    }
-
-    fn feet(&self, end: GameTime) -> Option<FootStart> {
-        let last = self.latest.or(self.preceding)?;
-        let plan = if last.time.not_after(end) { last } else { self.plan_through(end)? };
-        (end.since(plan.time) < FOOT_MS).then(|| plan.at(end))
-    }
-
     fn save<'a>(&self, now: GameTime, bytes: &'a mut [u8; TurnRecord::MAX_BYTES]) -> &'a [u8] {
-        let mut plan = self.preceding;
-        let mut recent = self.iter().filter(|s| s.time.not_after(now) && s.radians != 0.0).peekable();
-        while recent.peek().is_some_and(|s| now.since(s.time) >= HISTORY_MS) {
-            let s = recent.next().unwrap();
-            plan = Some(Transfer::input(plan, s.time, s.radians));
-        }
-        let first = recent.peek().map_or(now, |s| s.time);
-        let seed = plan.filter(|p| first.since(p.time) < FOOT_MS).map(|p| (p.time.0, p.start));
-        TurnRecord::encode_with_feet(now.0, recent.map(|s| (s.time.0,s.radians)), seed, bytes)
-    }
-
-    /// Reconstruct the translation of an off-axis joint independently of its
-    /// facing. Each input changes its two endpoint coordinates. Accumulating
-    /// those differences in the final model frame also handles reversals.
-    fn motion(&self, end: GameTime) -> Option<Motion> {
-        let recent = self.samples[..self.len].iter().rev().filter(|s| end.since(s.time) < TURN_MS);
-        let feet = self.feet(end)?;
-        if recent.clone().next().is_none() {
-            if feet == FootStart::default() { return None }
-            return Some(Motion { angle: 0.0, head_path: [1.0, 0.0], feet });
-        }
-        let (fast,slow) = self.paths(end, 0.0);
-        let angle = Self::heading(fast,slow);
-        let mix = if fast == slow { 0.0 } else { ((angle-fast)/(slow-fast)).clamp(0.0,1.0) };
-        let mut newer = 0.0;
-        let mut direction = [1.0,0.0];
-        let mut chord = direction;
-
-        for sample in recent {
-            let age = end.since(sample.time) as f32;
-            let fast_weight = (1.0 - age/50.0).clamp(0.0,1.0);
-            let weight = fast_weight + mix*(remaining_turn(age)-fast_weight);
-            newer += sample.radians;
-            let (s,c) = sin_cos(phase(newer));
-            chord[0] += weight*(c-direction[0]);
-            chord[1] += weight*(s-direction[1]);
-            direction = [c,s];
-
-        }
-        Some(Motion { angle, feet, head_path: chord })
+        TurnRecord::encode(now.0, self.iter().filter(|s| s.time.not_after(now)).map(|s| (s.time.0, s.radians)), bytes)
     }
 
     /// The difference from the native end heading to the visible heading
@@ -277,7 +209,6 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
             LIVES[key.index].with(ctx.thread(), |slot| {
                 *slot = record.map(|r| {
                     let mut history = History::EMPTY;
-                    history.preceding = r.feet().map(|(time,start)| Transfer { time: GameTime(time), start });
                     for (t, delta) in r.samples() { history.record(GameTime(t), delta); }
                     Life { key, history }
                 });
@@ -301,35 +232,56 @@ pub fn phase(angle: f32) -> f32 {
     magnitude.copysign(angle)
 }
 
-fn correction(bones: &DrawnBones<'_>) -> Option<Correction> {
+/// The stock rig stands behind the player's axis: standing, running and
+/// sprinting the pelvis and the chest are 18 to 24 cm behind the middle of
+/// the capsule (22.2 over the stances; docs/notes/standing-turn.md), so a
+/// turn swings the whole body around a point in front of it. Drawn and hit,
+/// the body stands this far forward: on the axis.
+const ON_AXIS: Vec3 = Vec3::new(0.0, 0.0, 0.22);
+
+/// What a draw or a hit test adds to the authored pose: the body on the
+/// player's axis, turned back by the part of a turn still to come.
+fn correction(bones: &DrawnBones<'_>) -> Pose {
     let player = bones.player();
-    if !player.alive() { return None }
-    let key=player.carry_key()?;
-    let time=GameTime(player.carry_time().0);
-    let motion=LIVES[key.index].with(player.thread(), |slot| {
-        slot.as_ref().filter(|life| life.key==key)?.history.motion(time)
-    })?;
-    Some(Correction::from_bones(bones,motion))
+    let time = GameTime(player.carry_time().0);
+    let pending = player.carry_key().filter(|_| player.alive()).map_or(0.0, |key| {
+        LIVES[key.index].with(player.thread(), |slot| {
+            slot.as_ref().filter(|life| life.key == key).map_or(0.0, |life| life.history.residual(time, 0.0))
+        })
+    });
+    let turn = Quat::from_axis_angle(Vec3::Y, phase(pending)).normalized();
+    Pose::new(turn, turn.rotate(ON_AXIS))
 }
 
 /// Render attachments are submitted before the skeleton. Take the identical
-/// chest correction from the authored matrices before either is transformed.
-pub fn attached_hand(bones: &DrawnBones<'_>, hand: ::ragdoll::math::Pose) -> ::ragdoll::math::Pose {
+/// correction from the authored matrices before either is transformed.
+pub fn attached_hand(bones: &DrawnBones<'_>, hand: Pose) -> Pose {
     if !bones.renders_world_clips() { return hand }
-    correction(bones).map_or(hand, |p| p.hand().then(hand))
+    correction(bones).then(hand)
 }
 
-fn pose(bones: DrawnBones<'_>) {
-    if let Some(p) = correction(&bones) { p.apply(&bones); }
+fn pose(bones: &DrawnBones<'_>) {
+    let pose = correction(bones);
+    for index in 0..bones.count() {
+        if !bones.computed(index) { continue }
+        let Some(mut m) = bones.get(index) else { continue };
+        for (i, row) in m.chunks_exact_mut(4).enumerate() {
+            let mut v = pose.rotation.rotate(Vec3::new(row[0], row[1], row[2]));
+            if i == 3 { v += pose.position; }
+            row[..3].copy_from_slice(&[v.x, v.y, v.z]);
+        }
+        bones.set(index, m);
+    }
 }
 
-pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(bones) = DrawnBones::at(ctx) && bones.renders_world_clips() { pose(bones); }
-    Flow::Continue
+/// mt_draw's bones, after the held artefact took its hand from the authored
+/// pose and before a corpse's ragdoll reads the pose that is drawn.
+pub fn draw(bones: &DrawnBones<'_>) {
+    if bones.renders_world_clips() { pose(bones); }
 }
 
 pub fn on_damage(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(bones) = DrawnBones::at_damage(ctx) { pose(bones); }
+    if let Some(bones) = DrawnBones::at_damage(ctx) { pose(&bones); }
     Flow::Continue
 }
 
@@ -384,69 +336,6 @@ mod tests {
         }
         assert_eq!(whole.residual(start.after(TURN_MS), 0.0), 0.0);
         assert!(whole.residual(start.after(TURN_MS), 50.0) > 0.0);
-    }
-
-    #[test]
-    fn head_path_survives_the_signed_half_turn_boundary() {
-        for degrees in [-720.0_f32, -360.0, -180.0, -135.0, -90.0, 3.0, 90.0, 135.0, 180.0, 360.0, 720.0] {
-            let mut h = History::EMPTY;
-            let start = GameTime(u32::MAX-100);
-            let d = degrees.to_radians();
-            h.record(start, d);
-            let (sa,ca) = sin_cos(phase(d));
-            let mut last = [ca,sa];
-            for t in 0..TURN_MS {
-                let motion = h.motion(start.after(t)).unwrap();
-                let w = h.residual(start.after(t),0.0)/d;
-                assert!((motion.head_path[0]-(1.0+(ca-1.0)*w)).abs() < 2e-5);
-                assert!((motion.head_path[1]-sa*w).abs() < 2e-5);
-                assert!((motion.head_path[0]-last[0]).abs() < 0.05);
-                assert!(motion.feet.yaw.iter().all(|v| v.is_finite()));
-                last = motion.head_path;
-            }
-            assert!(h.motion(start.after(FOOT_MS)).is_none());
-        }
-    }
-
-    #[test]
-    fn planted_glance_and_interrupted_transfers_survive_save_and_restore() {
-        let start = GameTime(u32::MAX-420);
-        let mut h = History::EMPTY;
-        let glance = 94.0_f32.to_radians();
-        h.record(start, glance);
-        for ms in [0,50,175,250] {
-            let at = h.feet(start.after(ms)).unwrap();
-            assert!((at.yaw[0]-glance).abs()<2e-6 && (at.yaw[1]-glance).abs()<2e-6);
-            assert_eq!(at.lift,[0.0;2]);
-        }
-        h.record(start.after(250),-glance);
-        for ms in [250,310,500,700,860,1100] {
-            let at=h.feet(start.after(ms)).unwrap();
-            assert!(at.yaw.iter().all(|d| d.abs()<2e-6));
-            assert!(at.lift.iter().all(|d| d.abs()<2e-6));
-        }
-        let mut h=History::EMPTY;
-        for (t,d) in [(0,180.0_f32),(470,-60.),(490,15.),(490,-15.),(540,45.)] {
-            h.record(start.after(t),d.to_radians());
-        }
-        for snapshot in [540,570,740,766,900,1200,1550] {
-            let now=start.after(snapshot);
-            let mut out=[0;TurnRecord::MAX_BYTES];
-            let encoded=h.save(now,&mut out);
-            let mut restored=History::EMPTY;
-            if !encoded.is_empty() {
-                let (r,size)=TurnRecord::prefix(encoded).expect("a native foot record");
-                assert_eq!(size,encoded.len());
-                assert_eq!(TurnRecord::strip_end(encoded),Some(&[][..]));
-                restored.preceding=r.feet().map(|(time,start)|Transfer{time:GameTime(time),start});
-                for (time,delta) in r.samples(){restored.record(GameTime(time),delta);}
-            }
-            for dt in 0..=1000 {
-                let t=now.after(dt);
-                assert_eq!(h.feet(t).unwrap_or_default(),restored.feet(t).unwrap_or_default());
-                assert_eq!(h.residual(t,0.0),restored.residual(t,0.0));
-            }
-        }
     }
 
     #[test]
