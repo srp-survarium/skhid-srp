@@ -1120,11 +1120,10 @@ impl<'a> Rules<'a> {
             // Its last field says where it starts, the spawn history before
             // it: what does not read is the rule's own refusal.
             mode::CATCH_THE_BATTERY => {
-                // The map's batteries (`batteries`); held time is bounded by
-                // play's length in the check after, the goal is srp's.
-                let limits = u32::try_from(context.batteries)
-                    .ok()
-                    .and_then(|batteries| catch_battery_rule::Limits::new(catch_battery_rule::Limits::MAX_SECONDS, batteries))
+                // The map's goal and batteries: what the game's own reader
+                // takes (patch 270's slot 16).
+                let limits = context
+                    .catch_the_battery
                     .ok_or_else(|| refuse(Reason::NoCatchTheBatteryLimits))?;
                 match CatchTheBattery::read_back(middle, limits) {
                     Ok((at, rule)) => (respawn_to(at), Some(ModeRule::CatchTheBattery(rule))),
@@ -1508,6 +1507,7 @@ mod tests {
             inventory: None,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
         }
     }
 
@@ -1915,6 +1915,7 @@ mod tests {
 
         fn checked(section: &[u8], params: Option<&Params>) -> Result<(), Refusal> {
             let context = Context {
+            catch_the_battery: None,
                 artefact_hunt: params,
                 ..context(mode::ARTEFACT_HUNT, Some(3))
             };

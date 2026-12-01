@@ -218,6 +218,8 @@ pub fn with_contexts<R>(
             dict_ids: Some(dict_ids()),
             // The mode config's, as the game's rule reads them.
             artefact_hunt: map.artefact_hunt,
+            // The mode config's goal and batteries, as the game's rule reads them.
+            catch_the_battery: map.catch_battery.map(|params| params.limits()),
         })
         .collect();
     read(&contexts)

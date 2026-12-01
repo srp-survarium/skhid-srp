@@ -1605,6 +1605,7 @@ mod tests {
             inventory: None,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
         }
     }
 
@@ -2039,6 +2040,7 @@ mod tests {
         let context = Context {
             inventory: Some(&inventory),
             dict_ids: None,
+            catch_the_battery: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
         };
@@ -2125,6 +2127,7 @@ mod tests {
         };
         let context = Context {
             inventory: Some(&inventory),
+            catch_the_battery: None,
             dict_ids: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
@@ -2436,6 +2439,7 @@ mod tests {
             let kits: [[&[Item]; crate::KITS]; 1] = [[&[], &[], &[]]];
             let inventory = Inventory { kits: &kits, body_parts: BODY_PARTS };
             let context = Context {
+            catch_the_battery: None,
                 inventory: Some(&inventory),
                 dict_ids: None,
                 artefact_hunt: None,

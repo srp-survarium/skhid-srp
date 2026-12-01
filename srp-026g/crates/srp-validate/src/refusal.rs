@@ -259,8 +259,8 @@ pub enum Reason {
     /// The statistics' `m_team_points` or `m_winner_team` are not the
     /// rule's scores and leader.
     ArtefactHuntStanding,
-    /// A world of mode 19 checked without the map's batteries (1 to 3,
-    /// `Context::batteries`): its rule cannot be read.
+    /// A world of mode 19 checked without the map's Catch the Battery limits
+    /// (`Context::catch_the_battery`): its rule cannot be read.
     NoCatchTheBatteryLimits,
     /// Catch the Battery's rule bytes are no state of the map's rule (the
     /// crate's refusal, or a lying battery's record that does not read).
@@ -735,7 +735,7 @@ impl fmt::Display for Reason {
                 "the statistics' team points or winner are not the artifact hunt rule's",
             ),
             Reason::NoCatchTheBatteryLimits => {
-                f.write_str("a catch the battery world checked without its map's batteries")
+                f.write_str("a catch the battery world checked without its map's limits")
             }
             Reason::CatchTheBatteryRule { error } => {
                 write!(f, "the catch the battery rule does not read: {error:?}")

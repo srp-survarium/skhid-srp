@@ -119,6 +119,11 @@ pub struct Context<'a> {
     /// config's, `Params::parse`). A world of mode 13 without them is
     /// refused: its rule cannot be read.
     pub artefact_hunt: Option<&'a artefact_hunt_rule::Params>,
+    /// Mode 19: the map's Catch the Battery limits (its goal and its
+    /// batteries), which its rule's bytes are read with, as the game's own
+    /// reader reads them (the game: its rule's own; the server: the mode
+    /// config's). A world of mode 19 without them is refused.
+    pub catch_the_battery: Option<catch_battery_rule::Limits>,
 }
 
 /// What a world's player block is checked against.
