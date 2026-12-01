@@ -2660,14 +2660,19 @@ fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bool, grid: &
         .filter(|d| d.distance_xz(feet) < reach && (d.y - feet.y).abs() < OTHER_FLOOR_M)
         .min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)))?;
     let away = (feet.z - disc.z).atan2(feet.x - disc.x);
+    let min_step = super::motor::ARRIVE_M + 0.15;
+    let out_r = (reach + STEP_OUT_PAST_M).max(disc.distance_xz(feet) + min_step);
     let from = grid.locate(feet, 1.5)?;
     let point = |at: Vec3, node| Waypoint { at, node, jump: None, low: false };
     STEP_OUT_TURNS_DEG.iter().find_map(|turn| {
         let a = away + turn.to_radians();
-        let want = Vec3::new(disc.x + a.cos() * (reach + STEP_OUT_PAST_M), feet.y, disc.z + a.sin() * (reach + STEP_OUT_PAST_M));
+        let want = Vec3::new(disc.x + a.cos() * out_r, feet.y, disc.z + a.sin() * out_r);
         let to = grid.locate(want, 0.6)?;
         let end = grid.position(to);
-        ((end.y - feet.y).abs() < 1.0 && clear(end) && keeps_clear(&[feet, end], field.discs(), feet, reach))
+        ((end.y - feet.y).abs() < 1.0
+            && end.distance_xz(feet) > super::motor::ARRIVE_M + 0.05
+            && clear(end)
+            && keeps_clear(&[feet, end], field.discs(), feet, reach))
             .then(|| Route::new(vec![point(feet, from), point(end, to)]))
     })
 }
@@ -6930,6 +6935,54 @@ mod tests {
         assert_eq!(bot.features.traps.taken_at_contact, Some(1_000));
         assert!(cut.end().distance_xz(trap1) >= CUT_SHORT_M - 0.01);
         assert!(off_route_m(&route_points(&cut, start, f32::MAX), trap2) >= FALLBACK_REACH_M - CLEAR_SLACK_M);
+    }
+
+    #[test]
+    fn step_out_from_near_clear_edge_never_ends_within_motor_arrive_m() {
+        let (sc, mut bot, trap) = lockout_scenario();
+        let grid = &sc.tactics.world.grid;
+        let field = TrapField::round_within(vec![trap], grid, OWN_TRAP_CLEAR_M);
+        bot.features.traps.field = field.clone().into();
+        // 1.30 m from an own trap (< OWN_TRAP_CLEAR_M = 1.47 m): previously reach + STEP_OUT_PAST_M
+        // (1.77 m) placed the endpoint only 0.47 m from feet, inside motor::ARRIVE_M (0.60 m).
+        let feet = trap + Vec3::new(-1.30, 0.0, 0.0);
+        let min_end = crate::v026g::bots::motor::ARRIVE_M + 0.05;
+
+        let direct = step_out(&field, feet, |_| true, grid).expect("open floor step_out");
+        let direct_end = direct.end();
+        assert!(
+            direct_end.distance_xz(feet) > min_end,
+            "step_out endpoint {:.3} m from feet must exceed {:.3} m",
+            direct_end.distance_xz(feet),
+            min_end,
+        );
+        assert!(direct_end.distance_xz(trap) >= OWN_TRAP_CLEAR_M);
+
+        let over = straight_way(feet, trap + Vec3::new(5.0, 0.0, 0.0));
+        let via_route = own_trap_route(&mut bot, feet, Some(over), 1_000, &sc.tactics, false)
+            .expect("own_trap_route step_out");
+        assert!(
+            via_route.end().distance_xz(feet) > min_end,
+            "own_trap_route step_out endpoint {:.3} m from feet must exceed {:.3} m",
+            via_route.end().distance_xz(feet),
+            min_end,
+        );
+
+        // Tight corridor ending 0.40 m behind `feet` (x in [0.30, 5.0], z in [1.5, 2.5]):
+        // `grid.locate(want, 0.6)` snaps straight-away `want` back onto the floor within `ARRIVE_M + 0.05`.
+        // `step_out` must reject snapped-back endpoints rather than returning an immediately-arrived route.
+        let narrow_tris = crate::v026g::bots::body::tests::floor(0.30, 1.5, 5.0, 2.5, 0.0);
+        let narrow_grid = WalkGrid::build(&narrow_tris, [0.0, 0.0, 6.0, 4.0], 0.25, mapdata::Body::default());
+        let narrow_trap = Vec3::new(2.0, 0.0, 2.0);
+        let narrow_feet = Vec3::new(0.70, 0.0, 2.0);
+        assert!(narrow_grid.locate(narrow_feet, 1.5).is_some());
+        let narrow_field = TrapField::round_within(vec![narrow_trap], &narrow_grid, OWN_TRAP_CLEAR_M);
+        let narrow_out = step_out(&narrow_field, narrow_feet, |_| true, &narrow_grid);
+        assert!(
+            narrow_out.as_ref().is_none_or(|r| r.end().distance_xz(narrow_feet) > min_end),
+            "step_out must never return an endpoint snapped within ARRIVE_M + 0.05: {:?}",
+            narrow_out.map(|r| (r.end(), r.end().distance_xz(narrow_feet))),
+        );
     }
 }
 
