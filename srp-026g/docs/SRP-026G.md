@@ -251,6 +251,9 @@ Each is an escape hatch for one thing not proven against a live client.
 | `SRP_BOT_MAPS_BUILD_AT_LOAD` | off | `on` (local servers only): a map whose built files are not there is built at load and written to `SRP_MAPDATA_BUILT`. Off, it is not built: an ERROR line, and the lobby offers against bots only maps whose files are there |
 | `SRP_MAPDATA_KEEP` | 1 | Built maps kept that no match holds |
 | `SRP_MAPDATA_AT_ONCE` | 1 | The most bots' maps in memory at once (with `SRP_PVB=on`, at least `SRP_PVB_MAX_MATCHES`) |
+| `SRP_BOT_ROUTES` | `<SRP_MAPDATA_DIR>/bot-routes.json` when present | Optional human-routes table for play 17 (`bots/routes.rs`). A path overrides the file; empty or `off` disables it (bots roam to exits) |
+| `SRP_BOT_FOLIAGE` | `<SRP_MAPDATA_DIR>/bot-foliage.json` when present | Optional bush-occlusion boxes (`bots/foliage.rs`, made by `scripts/foliage-volumes/foliage_volumes.py`). A path overrides the file; empty or `off` disables bush occlusion |
+| `SRP_BOT_GRASS` | `<SRP_MAPDATA_DIR>/bot-grass.json` when present | Optional grass-occlusion cells (`bots/grass.rs`, made by `scripts/foliage-volumes/foliage_volumes.py --grass`). A path overrides the file; empty or `off` disables grass occlusion |
 | `SRP_ENTRY_STATE_SECONDS` | 4 | How long the first world of a game that has none yet is kept on its way before its sync starts over; 2 to 5, and less for an old snapshot (the ticks on the wire reach 6.35 s from the clock the game waits at). A game that plays is resynced within 1.75 s |
 | `SRP_RELAY_PACK_MS` | 15 | How long a relay or a drop order may wait for others to share its datagram (at most 50; 0: each goes at once). Anything else queued, a full datagram or an ack due sends them at once (since 2026-10-14; `docs/notes/transport.md` section 11.1) |
 

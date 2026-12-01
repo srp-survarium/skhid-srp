@@ -14,9 +14,10 @@
 # file and takes format 1 only, routes-3d.json is format 2, so the file is put
 # in the volume now and read once the bots' tiers branch lands (its default file
 # <MAPDATA>/bot-routes.json, formats 1 and 2); the 16 .mapdata files take effect
-# at once), and later the foliage (#544: mapdata/bot-foliage.json). Add a file with
-# `release/bot-data add <folder> <path>[=<name>]`, change one with --replace,
-# and commit the list with the change that was benched.
+# at once), the foliage (#544: mapdata/bot-foliage.json) and the grass
+# (mapdata/bot-grass.json, made by scripts/foliage-volumes/foliage_volumes.py --grass).
+# Add a file with `release/bot-data add <folder> <path>[=<name>]`, change one
+# with --replace, and commit the list with the change that was benched.
 mapdata/level_01_day_2.mapdata	1d7e4ef837f2eab231f34b911bd2b6d0d4b7131eac32876b2409836242ac4e17	9998467
 mapdata/level_01_day_4.mapdata	4501e7aa33e00e0facf061b2d1efa6c845b62a99e76b05a0a9472bad65fb0b42	9491255
 mapdata/level_02_day_2.mapdata	e0962cc8fde55d3b18875989d01336f10b6c3074c8d0ebe1dbda09b3af19d1f4	9844862

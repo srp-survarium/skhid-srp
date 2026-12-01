@@ -4,6 +4,11 @@ Tools for `bot-routes.json`, the human-routes table of play 17 (`bots/routes.rs`
 tables it is made from are private (they come from the players' saved worlds); nothing here holds
 data.
 
+- `extract_routes.py`: builds a format-2 `bot-routes.json` directly from one or more
+  `srp-rec-table` output directories (`rec_head.txt`, `rec_levels.csv`, `rec_worlds.csv`).
+- `test_extract_routes.py`: its tests on synthetic match tables
+  (`python3 -m unittest discover -s srp-026g/scripts/bot-routes -p 'test_*.py'`, registered as
+  `tools/check bot-routes`).
 - `perches.py`: adds the human perches (`perches`, `perch_maps`) to the table. Format, method,
   checks and numbers: `docs/notes/player_bots_mapdata.md`, "Human perches". Inputs are the routes
   tool's `matches.json` and `positions.csv`.
@@ -14,12 +19,58 @@ data.
 - `test_walked_floors.py`: its tests on made-up data (`python -m unittest test_walked_floors`).
 
 ```
-python perches.py matches.json positions.csv --routes routes.json --out routes-perches.json --print
+# extract routes from srp-rec-table output folders
+SRP_GAME_DATA=... target/release/srp-rec-table match.srprec rec-out/match1
+python3 -I extract_routes.py rec-out/* --out routes-3d.json
+
+python perches.py matches.json positions.csv --routes routes-3d.json --out routes-perches.json --print
 
 # the verdicts, then the table with them applied (see the test's doc comment for the variables)
-SRP_MAPDATA_DIR=... SRP_BOT_ROUTES=routes.json SRP_ROUTES_HUMAN_DIR=... SRP_ROUTES_WALKED_OUT=verdicts.tsv   cargo test --release -p match-server route_points_stand_where_the_players_stood -- --ignored --nocapture
-python walked_floors.py routes.json verdicts.tsv routes-walked.json changes.txt
+SRP_MAPDATA_DIR=... SRP_BOT_ROUTES=routes-3d.json SRP_ROUTES_HUMAN_DIR=... SRP_ROUTES_WALKED_OUT=verdicts.tsv   cargo test --release -p match-server route_points_stand_where_the_players_stood -- --ignored --nocapture
+python walked_floors.py routes-3d.json verdicts.tsv routes-walked.json changes.txt
 ```
+
+## Schema (`bot-routes.json`, format 2)
+
+Read by `servers/match-server/src/v026g/bots/routes.rs`:
+
+```json
+{
+  "format": 2,
+  "routes": [
+    {
+      "level": "level_01",
+      "mode": 2,
+      "team": 1,
+      "lives": 22,
+      "reward": 3.3,
+      "fight": 2.5,
+      "battery": 0.4,
+      "kd": 2.9,
+      "died": 0.9,
+      "points": [[-22.7, -81.2], [4.6, -69.4]],
+      "heights": [20.6, null],
+      "roles": ["flank"],
+      "name": "optional-label"
+    }
+  ],
+  "perches": [
+    {"level": "level_01", "x": 12.0, "y": 8.4, "z": -14.5, "rate": 4.2, "dwell": 10.0, "n": 15}
+  ],
+  "perch_maps": [
+    {"level": "level_01", "p75": 6.5, "share": 0.14, "share_batteries": 0.12, "share_tdm": 0.17}
+  ]
+}
+```
+
+- `routes` (required): one entry per clustered route for `(level, mode, team)` (`mode` is `2`
+  Batteries, `3` Timed Batteries, or `4` Team Deathmatch; `team` is spawn side `1` or `2`).
+  `points` is a list of `[x, z]` coordinates ordered from own base outward; optional `heights`
+  matches `points` element-for-element with feet height `y` (or `null` when unknown); optional
+  `roles` accepts `"flank"`, `"attack"`, `"camp"`, `"steal"`, `"sneak"`, `"cut"`, `"high"`,
+  `"perimeter"`.
+- `perches` and `perch_maps` (optional): high-ground dwell spots and per-level p75 share metadata
+  produced by `perches.py`.
 
 ## The checks on the real maps (ignored tests, `bots/routes.rs`)
 

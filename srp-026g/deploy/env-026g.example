@@ -205,6 +205,12 @@ RUST_LOG=info
 # SRP_MAPDATA_BUILT=/srv/srp/data/mapdata/built
 # SRP_MAPDATA_KEEP=1
 # SRP_MAPDATA_AT_ONCE=1
+# Optional bot data files inside SRP_MAPDATA_DIR (unset reads the default file
+# name in SRP_MAPDATA_DIR when present; a path overrides it; empty or `off`
+# disables it):
+# SRP_BOT_ROUTES=/srv/srp/data/mapdata/bot-routes.json
+# SRP_BOT_FOLIAGE=/srv/srp/data/mapdata/bot-foliage.json
+# SRP_BOT_GRASS=/srv/srp/data/mapdata/bot-grass.json
 
 # Players who must accept before a clan is registered. The code's default is
 # 1; the game's own text (`st_clan_creation_info_description`) says "you need
