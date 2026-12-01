@@ -195,10 +195,44 @@ TYPES["FingerCorrector"] = {
     "orig_type": "&mut FingerCorrector", "orig_raw": "Some({n}.raw())",
     "pass": "&mut {n}", "null": "{a}",
 }
+# Patch 205's reload commit (vostok::reload): the state a reload_commit event is
+# delivered to (its subscription's object: only a magazine reload's) and the event.
+TYPES["ReloadEventState"] = {
+    "raw": "Option<AnimationEndAwareState>",
+    "binding": "let {n} = unsafe {{ ReloadEventState::from_raw(&thread, {a}) }};",
+    "orig_type": "&ReloadEventState", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
+}
+TYPES["MovementEffect"] = {
+    "raw": "Option<PlayerEquipmentSoundEffect>",
+    "binding": "let {n} = unsafe {{ MovementEffect::from_raw(&thread, {a}) }};",
+    "orig_type": "&MovementEffect", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
+}
+TYPES["AnimationEvent"] = {
+    "raw": "Option<AnimationCallbackParams>",
+    "binding": "let {n} = unsafe {{ AnimationEvent::from_raw(&thread, {a}) }};",
+    "orig_type": "&AnimationEvent", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
+}
 TYPES["PredicateBuffer"] = {
     "raw": "Option<PredicateBuffer>",
     "binding": "let {n} = unsafe {{ PredicateBuffer::from_raw(&thread, {a}) }};",
     "orig_type": "&PredicateBuffer", "orig_raw": "-", "pass": "{n}", "null": "{a}",
+}
+# Patch 234's model tree (vostok::models_tree): the tree our vtable copy is on,
+# the object its insert, erase and move are given (with its transform), and
+# a query's frustum and results (an object vector or a callback).
+for _view, _kind, _how in (("OctTree", "LooseOctTree", "&mut"), ("TreeObject", "TreeObject", "&"),
+                           ("TreeCuboid", "Cuboid", "&"), ("TreeResults", "TreeResults", "&mut"),
+                           ("TreeCallback", "TreeCallback", "&mut")):
+    TYPES[_view] = {
+        "raw": f"Option<{_kind}>", "fallible": True,
+        "build": f"{_view}::from_raw(&thread, {{a}})",
+        "orig_type": f"{_how}{' ' if _how == '&mut' else ''}{_view}", "orig_raw": "Some({n}.raw())",
+        "pass": "&mut {n}" if _how == "&mut" else "&{n}", "null": "{a}",
+    }
+TYPES["TreeTransform"] = {
+    "raw": "*const f32",
+    "binding": "let {n} = unsafe {{ TreeTransform::from_raw(&thread, {a}) }};",
+    "orig_type": "&TreeTransform", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
 }
 
 # A handler result, mapped to F's: the raw result engine_026g.tsv must give,
@@ -890,7 +924,7 @@ def rs_text(hs, tables=()):
             t = TYPES[v]
             if t.get("fallible"):
                 lines += [
-                    f"    let Some(mut {n}) = (unsafe {{ {t['build'].format(a=f'a{i}')} }}) else {{",
+                    f"    let Some({'mut ' if '&mut' in t['pass'] else ''}{n}) = (unsafe {{ {t['build'].format(a=f'a{i}')} }}) else {{",
                     f"        // a null {v} never happens at this site; take the unpatched path.",
                     f"        return {null_ret};",
                     "    };",
@@ -994,9 +1028,34 @@ def asm_text(hs, tables=(), exe=None):
 
 
 def outputs(tomls=None, functions=None, sites=None, exe=None):
+    tomls = read_tomls() if tomls is None else tomls
     hs = hooks(tomls, functions, sites, exe)
     tables = runtime_vtables(tomls, hs)
-    return {RS: rs_text(hs, tables).encode(), ASM: asm_text(hs, tables, exe).encode()}
+    rust, asm = rs_text(hs, tables), asm_text(hs, tables, exe)
+    # Windows calls these on a 4-byte-aligned stack. RUST_CALL aligns it for
+    # Rust, preserves EAX as the result and pops the stdcall arguments.
+    signatures = {"ThreadProc": ["*mut c_void"], "LowLevelHookProc": ["i32", "u32", "*const c_void"]}
+    for patch in tomls:
+        for row in patch.get("windows_callback", ()):
+            name, handler = patch["name"], row["handler"]
+            params = signatures.get(row["signature"])
+            if params is None or not re.fullmatch(r"[a-z][a-z0-9_]*", handler):
+                raise Bad(f"{name}: invalid Windows callback {row}")
+            entry = f"{name}_{handler}"
+            args = ", ".join(f"a{i}: {ty}" for i, ty in enumerate(params))
+            passed = ", ".join(f"a{i}" for i in range(len(params)))
+            asm += f"\nsection .text\nglobal {entry}\n{entry}:\n    RUST_CALL hook_{entry}, {len(params)}, {4 * len(params)}\n"
+            rust += f'''
+unsafe extern "stdcall" {{ pub(super) fn {entry}({args}) -> u32; }}
+/// # Safety
+/// Only the aligned Windows callback entry above may call this shim.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hook_{entry}({args}) -> u32 {{
+    // SAFETY: the entry forwards the OS callback's original arguments.
+    unsafe {{ super::{name}::{handler}({passed}) }}
+}}
+'''
+    return {RS: rust.encode(), ASM: asm.encode()}
 
 
 def installs(exe=None, tomls=None, functions=None, sites=None):

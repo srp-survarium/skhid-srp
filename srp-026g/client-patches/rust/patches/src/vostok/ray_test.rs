@@ -18,11 +18,12 @@
 //!
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
-use core::sync::atomic::{AtomicU32, Ordering};
-
+use ::ragdoll::math::{Pose, Quat, Vec3};
+use super::carry_runtime::Key;
 use super::context::Context;
 use super::hook::Thread;
-use super::types::{GameTime, Place, Tick};
+use super::roster::Roster;
+use super::types::{GameTime, Tick};
 use super::world::{BodyId, floats, read, write_floats};
 use crate::raw;
 
@@ -129,7 +130,84 @@ pub struct Body<'t> {
     _thread: &'t Thread,
 }
 
+/// Feet-relative hit shapes in Bullet world axes, in native compound-child order.
+#[derive(Clone, Copy)]
+pub struct HitPose {
+    parts: [Pose; 32],
+    count: usize,
+}
+
+impl HitPose {
+    /// Capture every authored primitive or use the native compound path for the whole body.
+    unsafe fn of(object: raw::BtCollisionObject, shape: raw::BtCollisionShape) -> Option<Self> {
+        // SAFETY: the live hit model owns the shape and the compound's child array.
+        let mut root = unsafe { super::shape::pose(object.transform()) };
+        if unsafe { read(shape.shape_type()) } != 31 { return None }
+        // SAFETY: verified compound. Its size bounds all accesses to the array below.
+        let (count, first) = unsafe { (read(shape.compound().child_count()) as usize, shape.compound().children()?) };
+        let mut pose = Self { parts: [Pose::IDENTITY; 32], count };
+        let parts = pose.parts.get_mut(..count)?;
+        root.position = Vec3::ZERO;
+        for (i, part) in parts.iter_mut().enumerate() {
+            // SAFETY: i is below the compound's count. Primitive shapes use the child's index
+            // and part kind 1 in the native callback (0xA1060).
+            unsafe {
+                let child = first.at(i);
+                if !matches!(read(child.shape()?.shape_type()), 0 | 8 | 10 | 11 | 13) { return None }
+                *part = root.then(super::shape::pose(child.transform()));
+            }
+        }
+        Some(pose)
+    }
+}
+
+/// The previous endpoint is sampled before base_player::tick advances the animation.
+pub fn step_start(ctx: &Context<'_>) -> Option<(Key, Step, HitPose)> {
+    use raw::site::freeze_player_tick as site;
+    // SAFETY: this is the live player and target time at base_player::tick entry.
+    let (p, end) = unsafe { (site::player(ctx)?, GameTime(read(site::frame(ctx)?.time()))) };
+    // bullet_manager only runs at completed grid times. A render prediction
+    // and an input-only substep need no additional native bone evaluation.
+    if !end.0.is_multiple_of(Tick::MS) { return None }
+    let player = super::world::Player::of(ctx, Some(p))?;
+    let key = player.carry_key()?;
+    let from = GameTime(player.carry_time().0);
+    let step = Step::new(from, end)?;
+    Some((key, step, damage_pose(&player)?))
+}
+
+pub fn step_end<'t>(ctx: &'t Context<'_>) -> Option<super::world::Player<'t>> {
+    use raw::site::observer_turn_end as site;
+    // SAFETY: assign_physics_transform's live player and frame at the epilogue.
+    unsafe {
+        if read(site::frame(ctx)?.ends_tick()) == 0 { return None }
+        super::world::Player::of(ctx, site::player(ctx))
+    }
+}
+
+pub fn damage_pose(player: &super::world::Player<'_>) -> Option<HitPose> {
+    if !player.alive() || !player.inserted() || player.core_skeleton().is_none() { return None }
+    let p = player.this;
+    // SAFETY: a living inserted player with a held item and initialized skeleton is eligible
+    // for the same evaluation as a ray. Recompute even if prediction evaluated this time
+    // before load. No patch lock is held during the native call or its nested bone hook.
+    unsafe {
+        p.held_item()?;
+        let object = p.hit_model()?.body()?.object()?;
+        p.damage_pose_time().write(read(p.time()).wrapping_sub(1));
+        raw::engine_pose_damage(Some(p), core::ptr::null());
+        HitPose::of(object, object.root_shape()?)
+    }
+}
+
 impl Body<'_> {
+    pub fn life(&self) -> Option<Key> {
+        let player = super::world::Player { this: self.player, thread: self._thread };
+        player.alive().then(|| player.carry_key()).flatten()
+    }
+
+    pub fn thread(&self) -> &Thread { self._thread }
+
     pub fn id(&self) -> BodyId {
         BodyId(self.rigid.address())
     }
@@ -245,29 +323,18 @@ impl<'t> RayTest<'t> {
         unsafe { Step::new(GameTime(read(core.time())), GameTime(read(self.bullet.now()))) }
     }
 
-    /// Each place's player whose hit model is in the physics world, in the
-    /// places' order (core_active_player 0x2D0AB0: the world's own, the
-    /// place's current kit; a reference added is given back at once, as
-    /// vostok::world's lookups do).
+    /// The hit models held by the active roster, in place order. This scan reads the
+    /// roster during the bullet job; the world's active places and its kit references
+    /// stay alive until the jobs finish. Body tests run after the scan.
     pub fn bodies(&self, mut each: impl FnMut(Body<'t>)) {
-        let Some(core) = self.core() else { return };
-        for place in Place::all() {
-            let mut out = None;
-            // SAFETY: the core's own lookup; it writes the player, a
-            // reference added, through `out`. The player stays the place's
-            // (the place holds its reference) for the hook; his hit model,
-            // its body and collision object and proxy, alive with him.
+        for player in Roster::of(self.thread, self.core()).iter() {
+            let player = player.get();
+            // SAFETY: the place owns this kit's player; his hit model, collision object,
+            // broadphase proxy and shape remain alive for the bullet job.
             unsafe {
-                raw::engine_core_active_player(Some(core), u32::from(place.get()), &mut out);
-                let Some(player) = out else { continue };
-                let count = player.references();
-                if AtomicU32::from_ptr(count).fetch_sub(1, Ordering::AcqRel) == 1 {
-                    raw::engine_release_object(Some(player), count);
-                    continue;
-                }
                 let Some(rigid) = player.hit_model().and_then(|model| model.body()) else { continue };
                 let Some(object) = rigid.object() else { continue };
-                let (Some(proxy), Some(shape)) = (object.broadphase(), object.shape()) else { continue };
+                let (Some(proxy), Some(shape)) = (object.broadphase(), object.root_shape().or_else(|| object.shape())) else { continue };
                 each(Body { player, rigid, object, proxy, shape, _thread: self.thread });
             }
         }
@@ -309,7 +376,7 @@ impl<'t> RayTest<'t> {
     /// it is (none: where it is), its bones as they are posed at the step's
     /// end: a hit closer than the result's (if it has one) replaces it.
     /// Whether it did.
-    pub fn trace_body(&mut self, body: &Body<'_>, back: Option<[f32; 3]>) -> bool {
+    pub fn trace_body(&mut self, body: &Body<'_>, back: Option<[f32; 3]>, sample: Option<(Step, f32)>) -> bool {
         let (from, to) = self.ends();
         let mut callback = Aligned(raw::ClosestRayResultCallbackStorage::zeroed());
         let mut from_t = Aligned(raw::BtTransformStorage::zeroed());
@@ -351,8 +418,60 @@ impl<'t> RayTest<'t> {
                     moved
                 }
             };
-            raw::engine_ray_test_single(Some(from_t), Some(to_t), Some(body.object), Some(body.shape), Some(world),
-                                        Some(callback));
+            let temporal = sample.is_some_and(|(step, crossed)| {
+                let Some(key) = body.life() else { return false };
+                let Some((start, end)) = crate::observer_turn::endpoints(body.thread(), key, step, |a, b| (*a, *b)) else { return false };
+                if start.count == 0 || start.count != end.count { return false }
+                let (start_turn, crossing_turn) = crate::observer_turn::crossing_turns(body.thread(), key, step, crossed);
+                let turn = |radians: f32| {
+                    // Bullet mirrors the game's Z, reversing the handedness of yaw.
+                    Pose::new(Quat::from_axis_angle(Vec3::Y, crate::observer_turn::phase(-radians)), Vec3::ZERO)
+                };
+                let start_to_end = turn(start_turn).inverse();
+                let at = turn(crossing_turn);
+                let centre: [f32; 4] = floats(world.origin());
+                if read(body.shape.shape_type()) != 31 { return false }
+                let compound = body.shape.compound();
+                if read(compound.child_count()) as usize != end.count { return false }
+                let Some(first) = compound.children() else { return false };
+                let mut target = Aligned(raw::RayTargetStorage::zeroed());
+                let object = target.0.handle().object();
+                object.set_broadphase(Some(body.proxy));
+                object.set_user(body.object.user());
+                for i in 0..end.count {
+                    let child = first.at(i);
+                    let Some(shape) = child.shape() else { continue };
+                    let a = start_to_end.then(start.parts[i]);
+                    let b = end.parts[i];
+                    let local = Pose::new(b.rotation.nlerp(a.rotation, crossed), b.position.lerp(a.position, crossed));
+                    let pose = at.then(local);
+                    let basis = crate::ragdoll::matrix_of(pose);
+                    let transform = object.transform();
+                    write_floats(transform.basis(), [
+                        basis[0], basis[4], basis[8], 0.0, basis[1], basis[5], basis[9], 0.0,
+                        basis[2], basis[6], basis[10], 0.0,
+                    ]);
+                    write_floats(transform.origin(), [
+                        centre[0] + pose.position.x, centre[1] + pose.position.y, centre[2] + pose.position.z, 0.0,
+                    ]);
+                    // A primitive callback tests this child's own odd-user filter.
+                    // Give it a private object. Only the real game user escapes into the result.
+                    object.set_shape(Some(shape));
+                    let cutoff = read(callback.fraction());
+                    raw::engine_ray_test_single(Some(from_t), Some(to_t), Some(object), Some(shape), Some(transform), Some(callback));
+                    if read(callback.fraction()) < cutoff {
+                        *callback.part() = i as u32;
+                    }
+                }
+                // The callback points into the loop's stack storage. Replace that pointer
+                // with the live body before leaving the scope, preserving its game user.
+                if callback.object().is_some() { callback.set_object(Some(body.object)); }
+                true
+            });
+            if !temporal {
+                raw::engine_ray_test_single(Some(from_t), Some(to_t), Some(body.object), Some(body.shape), Some(world),
+                                            Some(callback));
+            }
             let Some(hit) = callback.object() else { return false };
             // as ray_test writes its result (0x75F8F..0x760A9)
             write_floats(self.result.point(), from_bullet(floats(callback.point())));

@@ -17,15 +17,29 @@
 //! - "cook of '' [quid N][class 107] failed": the camouflage baker's type
 //!   query for a type it bakes nothing for asks with no name and fails at
 //!   once, one or two a baked surface (client_patch.md, patch 70). A failed
-//!   cook of anything else is written.
+//!   cook of anything else is written;
+//! - Scaleform's "Missing \"<font>\" glyph '<c>' (0x<code>) in \"<field>\""
+//!   after its first time: Scaleform writes it at every layout of a text
+//!   with a letter its font has not, every frame for a player's name over
+//!   his head that moves (a name may hold any letter; its own once-a-text
+//!   flag does not hold over a layout), five console lines a frame for good.
+//!   Each font, letter and field is written once (the last 256 kept).
 
 #![forbid(unsafe_code)]
 
+use crate::vostok::crc32;
 use crate::vostok::game_log::{self, Line};
-use crate::vostok::{Context, Flow, QuietLogOnMessageExit};
+use crate::vostok::{Context, Flow, Lock, QuietLogOnMessageExit};
+
+/// The missing glyphs written, by their line's CRC-32 (any thread logs).
+static WRITTEN: Lock<Written> = Lock::new(Written { lines: [None; WRITTEN_LINES], next: 0 });
 
 pub fn on_message(ctx: &mut Context<'_>) -> Flow<QuietLogOnMessageExit> {
-    if quiet(game_log::line(ctx)) {
+    let quiet = match game_log::line(ctx) {
+        Line::MissingGlyph { glyph } => !WRITTEN.with(ctx.thread(), |written| written.first_time(glyph)),
+        line => quiet(line),
+    };
+    if quiet {
         Flow::Exit(QuietLogOnMessageExit::Quiet)
     } else {
         Flow::Continue
@@ -41,9 +55,31 @@ fn quiet(line: Line<'_>) -> bool {
         | Line::UnboundOption
         | Line::BakedTextureLoaded => true,
         Line::CookFailed { query } => nameless_type_query(query),
-        Line::Other => false,
+        Line::MissingGlyph { .. } | Line::Other => false,
     }
 }
+
+const WRITTEN_LINES: usize = 256;
+
+/// The last lines written of a kind, by their CRC-32.
+struct Written {
+    lines: [Option<u32>; WRITTEN_LINES],
+    next: usize,
+}
+
+impl Written {
+    /// Whether `line` is not one of the kept, which it becomes.
+    fn first_time(&mut self, line: &[u8]) -> bool {
+        let hash = crc32::update(u32::MAX, line);
+        if self.lines.contains(&Some(hash)) {
+            return false;
+        }
+        self.lines[self.next] = Some(hash);
+        self.next = (self.next + 1) % WRITTEN_LINES;
+        true
+    }
+}
+
 
 /// A camouflage_decal_texture_type_baker_cook's query (class 107, 6Bh) with
 /// no name: `'' [quid N][class 107]`.
@@ -63,6 +99,16 @@ mod tests {
         assert!(!cook("'resources/textures/a' [quid 3][class 107]"));
         assert!(!cook("'' [quid 3][class 1070]"));
         assert!(!quiet(Line::Other));
+        assert!(!quiet(Line::MissingGlyph { glyph: b"Missing" }));
         assert!(quiet(Line::DisplayMode));
+    }
+
+    #[test]
+    fn a_missing_glyph_is_written_once() {
+        let mut written = Written { lines: [None; WRITTEN_LINES], next: 0 };
+        let line = b"Missing \"Open Sans\" glyph 'x' (0x158) in \"_root1.instance30.instance31.textField\".";
+        assert!(written.first_time(line));
+        assert!(!written.first_time(line));
+        assert!(written.first_time(b"Missing \"Open Sans\" glyph 'x' (0x159) in \"_root1.instance30.instance31.textField\"."));
     }
 }

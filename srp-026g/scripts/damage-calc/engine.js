@@ -1,11 +1,15 @@
-// The 0.26g client's damage path, as tools/re-kit/v026g/damage/formula.txt
-// recovers it. Health is in the game's units (body 1.0); the page shows x100.
+// The 0.26g client's damage path, as its hit code computes it (re-kit names:
+// bullet::bullet 0x32BA60, bullet::compute_damage_speed 0x32C520,
+// bullet::try_pierce 0x32D960, body_part_parameters::hit_by_type 0x329FF0;
+// docs/notes/pierce_line.md and armour-params.md). Health is in the game's
+// units (body 1.0); the page shows x100.
 // Pure functions only, so tools can run them under node as well.
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A modifier sum S applied to a base B: B*max(0,1+S), or B+S for the indices
-// the client adds (formula.txt section 4).
+// the client adds (player_params_modifiers_container::apply_modifier
+// 0x2D5AE0, its additive list 0x927E08).
 function applyModifier(base, sum, additive) {
   return additive ? base + sum : base * Math.max(0, 1 + sum);
 }
@@ -26,7 +30,10 @@ function speedAt(v0, drag, r) {
 function bulletAt(w, a, distance, wall = null) {
   const W = w.bullet_damage, Q = w.bullet_pierce, m = w.min_damage_amount;
   const Dmax = W * a.k_damage;
-  const Dmin = W * m * a.k_min_damage_amount * a.k_damage;
+  // A bullet is born at Dmax (bullet::bullet 0x32BB38) and every move keeps the smaller of its
+  // damage and Dmin + (Dmax − Dmin) u (update_bullet_position 0x32F0E0): a floor above Dmax (a
+  // 0.7 weapon firing 12 mm slugs, k_min_damage_amount 1.5) leaves the damage at Dmax.
+  const Dmin = Math.min(Dmax, W * m * a.k_min_damage_amount * a.k_damage);
   // Penetration does not fall with distance (exe patch 173).
   const Pmax = Q * a.k_arp;
   const v0 = a.muzzle_speed, drag = a.air_resistance;

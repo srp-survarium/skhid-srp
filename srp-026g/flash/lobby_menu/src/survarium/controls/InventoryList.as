@@ -160,7 +160,7 @@ package survarium.controls
       
       // The lists' one order (the owner, 2026-11-02: "it should always be per level"; there is no sort
       // to choose): what can be bought first, then by level, the price last.
-      private static const LIST_ORDER:Array = ["buyValue","itemLevel","superCategory","category","dictId","rank","value","broken","price","factionId"];
+      private static const LIST_ORDER:Array = ["buyValue","itemLevel","superCategory","category","dictId","rank","value","price","factionId"];
 
       // The search box (docs/notes/item-search.md), always there under the grid: the grid is
       // SEARCH_ROW shorter (the fade at its foot moves up with it), and the box sits in that row,
@@ -1034,7 +1034,7 @@ package survarium.controls
                propPostFix = propDescription.modifier_type == ModifierType.ADD ? propDescription.postfix : "%";
                propPrefix = modifierProp.prop_value >= 0 ? "+" : "";
                style = ModificationRolls.style(propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
-               propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : modifierProp.prop_value * 100;
+               propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
                propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + ((propPostFix) ? propPostFix : ""),style);
                modifier.textValue += propHintTx + "\n";
             }
@@ -1090,7 +1090,7 @@ package survarium.controls
                   propPostFix = propDescription.modifier_type == ModifierType.ADD ? propDescription.postfix : "%";
                   propPrefix = modifierProp.prop_value >= 0 ? "+" : "";
                   style = ModificationRolls.styleOn(value,propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
-                  propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : modifierProp.prop_value * 100;
+                  propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
                   propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + ((propPostFix) ? propPostFix : ""),style);
                   modifiers[i].textValue += propHintTx + "\n";
                }
@@ -1112,8 +1112,7 @@ package survarium.controls
                   propDescription.modifier_type = ModifierType.INVALID;
                   propDescription.modifier_type = modifierProp.modifier_type;
                }
-               propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : modifierProp.prop_value * 100;
-               propValue = Math.round(propValue / 0.01) * 0.01;
+               propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
                style = ModificationRolls.styleOn(value,propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
                propHint = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + propPostFix,style);
                if(!modifierProp.modifier.textValue)
@@ -1667,15 +1666,15 @@ package survarium.controls
          return this._inventoryItemsDict[itemId];
       }
       
-      // The first item of the inventory of a dictionary id, or null (the weapon kit names its
-      // attachments by dictionary id: UpgradeWindow.kitUpgrades).
-      public function getInventoryItemOf(dictId:int) : ItemData
+      // The first item of the inventory of a dictionary id whose item id is not in `except`, or null
+      // (the weapon kit names its attachments by dictionary id: UpgradeWindow.kitUpgrades).
+      public function getInventoryItemOf(dictId:int, except:Array = null) : ItemData
       {
          var item:ItemData = null;
          var found:ItemData = null;
          for each(item in this._inventoryItemsDict)
          {
-            if(Boolean(item) && int(item.dictId) == dictId && (found == null || item.itemId < found.itemId))
+            if(Boolean(item) && int(item.dictId) == dictId && !(Boolean(except) && except.indexOf(uint(item.itemId)) != -1) && (found == null || item.itemId < found.itemId))
             {
                found = item;
             }
@@ -2106,15 +2105,18 @@ package survarium.controls
          dispatchEvent(new Event(Events.CRAFFT_ITEM));
       }
       
-      protected function sellElement(event:Event = null) : void
+      // The menu's Sell: the owned item the menu was opened on (a row of the inventory, a kit's
+      // item), as the inventory has it. Not the list's selected row: in the shop the list holds
+      // only the shop's entries and a kit item has no row there, so Sell sold nothing (as Buy
+      // bought another item, buyMenuItem).
+      protected function sellMenuItem(event:Event = null) : void
       {
-         var position:Number = itemsTileList.getActualScrollPosition();
-         var item:* = itemsTileList.getRendererAt(itemsTileList.selectedIndex,position);
-         if(!item || !item.data || !item.data.enabled)
+         var item:ItemData = this._menuItem;
+         if(item == null || item.descriptor > ItemPlace.INVENTORY || !this.owns(item.itemId))
          {
             return;
          }
-         this.sellObject(item.data);
+         this.sellObject(this.ownedCopy(item));
       }
       
       override protected function configureInventoryTab() : void
@@ -3672,11 +3674,17 @@ package survarium.controls
                   });
                }
             }
-            if((itemData.descriptor <= ItemPlace.INVENTORY && itemData.enabled || itemData.isStack) && !this.isShop)
+            // Sell: every owned item, a row of the inventory or a kit's item, in the inventory and in
+            // the shop alike (the owner, 2026-11-27: "when in shop rmb on equipment there is no sell
+            // button"; the shop shows the kits since shop-character-menu.md, and the menu left Sell
+            // out there). A shop entry or a bundle (not owned: the shop's list holds only those)
+            // offers Buy only. An item a kit wears is sold as from the inventory: the server takes
+            // it off every kit (rules::sell), and the sale's question names the loadouts using it.
+            if(owned && itemData.descriptor <= ItemPlace.INVENTORY)
             {
                options.push({
                   name:LocalizationData.getName("sell"),
-                  click_function:this.sellElement
+                  click_function:this.sellMenuItem
                });
             }
             if((options.length))
@@ -3805,7 +3813,7 @@ package survarium.controls
                filteredItems.push(itemData);
             }
          }
-         filteredItems.sortOn(["buyValue","superCategory","category","dictId","rank","value","broken","factionId"],Array.NUMERIC);
+         filteredItems.sortOn(["buyValue","superCategory","category","dictId","rank","value","factionId"],Array.NUMERIC);
          trace("fillItems::",filteredItems.length);
          itemsTileList.dataProvider = new DataProvider(filteredItems);
          itemsTileList.validateNow();

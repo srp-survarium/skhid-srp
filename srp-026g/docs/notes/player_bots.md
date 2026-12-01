@@ -1,6 +1,7 @@
 # Player bots driven by the server (0.26g)
 
-Status 2026-10-14: **planned**. Stage 0 (a test bot that sends inputs,
+Status 2026-10-14: **planned** (since then stages 1 to 3 are built, §6, and the bots play in
+"Player vs Bots", §8). Stage 0 (a test bot that sends inputs,
 `srp-bot --drive`) is built and not yet run against a real client. Tags:
 PROVEN (code, bytes or data read), LIKELY (strong inference or a few real
 samples), GUESS.
@@ -147,7 +148,8 @@ zones, and the placed collision objects (`collision_objects[]`: library
 name, position, rotation, scale, group and mask); the meshes are in the
 models' `collision` / `walker_collision` entries (vertices, triangles, a
 u16 per face whose top 2 bits are the walker behaviour: 0 ground up to
-60°, 1 always ground, 2 never ground). Many walker meshes are hard links in
+55° (`cc_max_slope_angle_cos 0.57358`, startup.cfg), 1 always ground, 2
+never ground). Many walker meshes are hard links in
 the archive's index: a loader must follow them.
 
 - The walking body (group 4, mask 2) meets objects with `cgroup & 2`;
@@ -159,8 +161,9 @@ the archive's index: a loader must follow them.
   level_01/day_4 land within -0.04..+0.12 m of a walking surface this way.
   (The 0.100b srp's `combat/collision.rs` applies the scale twice.)
 - Body: capsule 0.76 m wide, 1.8 m standing, 1.1 m crouched; walk 3.5,
-  sprint 5.5 m/s (`default.player`); step 0.6 m (PROVEN). Jump height:
-  GUESS.
+  sprint 5.5 m/s (`default.player`); step 0.8 m (startup.cfg's
+  `cc_step_height 0.80`; the exe's default is 0.6, `player_bots_mapdata.md`
+  §2). PROVEN. Jump height: GUESS.
 - A walk grid from the walker mesh (Recast-style, 0.25-0.5 m cells) builds
   in 0.2-1.4 s per map; a ray tree on the bullet mesh in 0.2 s, 1-2 µs a
   ray. On level_01/day_4 all 43 spawns connect with jumps; on
@@ -258,8 +261,9 @@ the archive's index: a loader must follow them.
      witness of the world (`is_bot`); a match left to bots ends as one
      left by everyone.
    - The queue's roster (`Matchmaking::add_bots`) has the bots' seats, so
-     a late joiner's place counts from past them; the rewards move no
-     rating in a match with one and keep nothing for account 0.
+     a late joiner's place counts from past them; the rewards keep nothing
+     for account 0, and a match against bots (`PaidAs::WithBots`) moves
+     no rating, whoever is in its places.
    - Tests: `match-server` `tests/driven.rs`, lobby
      `the_servers_bots_take_the_places_after_the_players`,
      `a_server_bot_wears_its_roles_kit_and_a_client_reads_it` and
@@ -513,13 +517,21 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   bots (stage 1's places, `play::server_bot`), N − 1 on its side: 6, 8 or
   10 a side, on one of 16 maps (the day of each level, batteries and Team
   Deathmatch). Its teams are fixed: no late joiner.
-  `MatchSetup::vs_bots` marks it for the match server and the rewards.
+  `MatchKind::WithBots` marks it for the match server and the rewards, as a room with bots.
 - **Every equipment level (the owner's, 2026-10-26).** Any equipment
   level plays (`pvb/max_gear` of `rooms.tsv`, 15; 5 before), and the bots wear kits
   of the player's (`matchmaking::gear_level`; a match of several players:
-  their mean), the top players' (`session::v026g::bot_kits`):
+  their mean), the best players' and a few lower ones'
+  (`session::v026g::bot_kits`; the owner's, 2026-11-29: "not only take
+  best, also best different kits and sometimes a few other lower random
+  players", "so weapons are always different"):
   - whose: accounts put in a match 5 times or more, by rating; for each
-    level and role the 10 best with a kit of the role there;
+    level and role the best with a kit of the role there, taken until
+    their kits have 10 different weapons or the accounts run out (a kit:
+    what a bot takes, its weapon, ammo and armour; one kit of several
+    players is one, its weights summed; kits of one weapon each their
+    own under it); each account below them keeps its heaviest kit there, and
+    each match draws 2 of these at random beside the best's;
   - which: their three kits that can play and their presets' kits; a bot
     takes of one its weapon of the role's category (SMGs; assault rifles
     and machine guns; shotguns; sniper rifles), the ammo the kit holds
@@ -529,9 +541,14 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
     medkit (bandages under level 3), grenades, the radio, as far as the
     armour opens pockets and the kit's level lets in; the match server's
     heal and grenade plays use what is there;
-  - the pick: the kits weighted by use (the kit an account plays 2, any
-    other or a preset's 1), the `k`-th bot of a role in the match takes
-    the `k`-th of a smooth weighted round robin: no randomness;
+  - the pick, weapons first: the kits weighted by use (the kit an account
+    plays 2, any other or a preset's 1), a weapon by its kits' sum; the
+    match's weapons of a role in an order drawn by weight, its `k`-th bot
+    of the role takes the `k`-th weapon (from the first again once all
+    are taken: a weapon repeats only with more bots than weapons), and of
+    that weapon's kits the pick of a smooth weighted round robin; the
+    draws are of a seed of the match, in the log, so the same table and
+    seed give the same kits;
   - too few players: the nearest level with a kit of the role (the lower
     of two); none at all: the role's fixed kit (§6, stage 1);
   - the second kit: the backup role's pick, its weapon and ammo with the
@@ -542,8 +559,9 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
     the profile (`Bots::wear`), the weapon's facts from its config
     (`bots::guns::derived_guns`);
   - the log: the table's players by level and role at each gathering (at
-    most every 5 minutes), and a line per bot with its level, where its
-    kit is from and its items (no account of it);
+    most every 5 minutes; best+lower), the match's seed, and a line per
+    bot with its level, where its kit is from (the best players', a
+    random lower player's, or fixed) and its items (no account of it);
   - in the sides' counts a bot counts for its gear level, as a player of
     level 0 with no rating.
 - **One witness.** The player's game is the only one that simulates: its
@@ -556,8 +574,10 @@ chosen in srp's changed lobby movie ("Player vs Bots"; the wire is
   ends it by `BOTS_ALONE` (45 s), one that waits for a world by the lost
   world rule, as before.
 - **Its pay.** Half the silver and experience (`SRP_PVB_PAY`), no quest,
-  no daily bonus; and as every match with a server's bot it moves no
-  rating and no balance rating. The one witness could fake its numbers
+  no daily bonus; and as every match against bots (a room's with bots too,
+  `rooms.md`) it moves no rating and no balance rating. Its one player
+  has no farm caps (`reward_caps.rs` `Farming`); a match against bots
+  with a second human in it has them. The one witness could fake its numbers
   within what the server's checks allow: that is why it pays less.
 - **Maps in memory.** Each match against bots may be on another map, and a
   bot match without its map plays on the script (stage 0) until it gets

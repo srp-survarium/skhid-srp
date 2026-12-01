@@ -16,9 +16,11 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   lists of five: kills, assists, score, wins, hours; they open up to 20 or 50 each by the buttons
   at their heading, `&leaders=20|50`, the owner, 2026-11-20) and the all-time totals. Each view is drawn once empty in
   its final shape, then with its data, so nothing moves while it loads; match lists grow by
-  "Older matches" (`before=`). A list of players or clans sorts by a click on a column's
-  heading (the owner, 2026-11-20), largest first, and smallest first on a second click
-  (`&order=asc`); the players' list has no Level.
+  "Older matches" (`before=`). A list of players or clans, and a player's matches and weapons,
+  sort by a click on a column's heading (the owner, 2026-11-20; a player's matches 2026-11-29:
+  "cannot sort by hs% or others"), largest first, and smallest first on a second click
+  (`&order=asc`); a sort keeps as many pages open ("More players", "More matches"); the players'
+  list has no Level.
 - A player's page says the account's id first in Overall (the owner, 2026-11-20), then its
   earlier names (the owner, 2026-11-20: "we also need name history"): those it left (fifty at most; the last five shown, the rest behind a `+N` button), the
   last left first, each with its day on a hover; `?player=` finds a player by a name it left
@@ -32,6 +34,15 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   its heading, the tooltip's "Current value" of the ranks taken. Nothing in it can be changed.
   Anyone sees anyone's. The build is the saved one (`g26_skills`), so a change shows after the
   server's next save of the account.
+- A player's (and a clan's) "In matches" panel has Kills/min and Experience/min after K/D (the
+  owner, 2026-11-26: "important stuff: kills/minute and experience/minute"). A minute there is
+  the player's own time in its counted public matches (`played_ms`, the sum of its stays in each:
+  from coming in to leaving or the end), not the matches' length and not the time between them;
+  a clan's is its members' time added up. Kills/min is the totals' kills by it (two decimals,
+  as the Weapons list's, whose minute is a weapon's time in the hands). Experience/min is the
+  experience those matches paid for the play (`experience` below: no daily bonus) by the time of
+  the matches that kept it alone. Each is `—` without a minute to divide by (an Experience/min
+  of a player all of whose matches came before migration 25).
 - A match's teams (a free-for-all's one list) come by place and sort in the page by a click on
   a heading, each team alone; they have no Level and no Captures (the owner, 2026-11-20).
 - The tables keep to few numbers (the owner, 2026-11-20): the average score, never the total;
@@ -48,6 +59,47 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   piece, its card in the wiki. A map's name leads to the map in the wiki's Maps page. A match's
   two teams are in the Maps page's colours. A match with a replay has one Download: pressed, the
   replay is prepared if it has to be, and its file then downloads by itself.
+- The Maps and Modes boards (`?board=maps`, `?board=modes`; the owner, 2026-11-26: "add in stats
+  maps and modes: which winrate on each map side, how often which modes are played and which are
+  most popular"), over a period of their own (`&period=day|week|month`, else all time: the last 24
+  hours, 7 days, 30 days). They count the counted public matches, as the totals do.
+  - Maps: one table, its columns fixed (what opens moves none), a row a map, the maps in the order
+    of the rooms' create window (the owner, 2026-11-26: "sorted in the same order they are sorted
+    in room creation"; `maps::in_room_order` over the lobby's pool and experimental maps, the one
+    rule the lobby's room list uses), the maps it does not list after it by build and level, a
+    map gone from the game data last. A map is its level (`match_making_params.map_id`, as the
+    create window has it): every ported version its own map, "Rudnya (v0.69)" apart from Rudnya
+    (the owner: "those are separate maps with separate balancing"; the rooms' vote still takes a
+    map's versions as one, `maps::Place`). A map's row is its team matches, the free-for-alls
+    left out (the owner: "a map just shows general team 1 vs team 2"): their count, average
+    length and sides, a soft bar (the owner: "blue and red lines are a bit too strong": the
+    teams' colours at 60%, the draws a neutral grey, 6 px) of team 1's wins from the left and
+    team 2's from the right, the draws (and any match of no known end) between, over each one's
+    share and count in full colour. The game names the sides Team 1 and Team 2 on every map (no
+    factions). For more, its *Modes (n)* opens each mode played on it (a free-for-all's too, with
+    no bar) in the create window's order, with its own, and a mode's *Weathers (n)* its weathers
+    (each map id: day, evening, rain); everything closed at first, the maps close together.
+  - Modes and weathers are named by the site's own words (`launcher::lobby_mode_name`, the
+    weathers' `weather` context): the game's texts the rooms name them by
+    (`client-patches/localization`, `st_srp_mode_*`, `st_srp_weather_*`), held equal to them in
+    every language by a test, so a name never hangs on the game data having it (the owner,
+    2026-11-26: the preview said "mode 2"). A mode srp no longer knows is "Mode N".
+  - The stats count every free-for-all (plain, the Racket, the Saloon, the Roulette's bands) as one
+    Free for all (the owner, 2026-11-26), its variants under it behind its *Variants (n)* (the
+    Roulette's bands one): on the Modes board each with its matches, share and trend; under a map
+    each with its weathers. The map + mode pairs take them as one. The match lists still name a
+    match by its own mode. Modes come in the
+    create window's order (`RoomsCreate.as`'s `MODE_ORDER`, which a test reads: the protective
+    device's three kinds together, Blackout with them; then Team Deathmatch, Research, Freeze Tag,
+    the free-for-all, Artifact Hunt; its variants plain first, then by their lobby numbers).
+  - Modes: each mode as the lobby calls it with its matches, its share of all of them, its popularity's rank (`#`) and its trend, in that
+    order; the trend is
+    the period's hours (a day), days (7 or 30) or weeks (all time: the last 26, from Mondays, UTC),
+    a column each as tall as its share of the mode's busiest. Then the ten most played map + mode
+    pairs (a map's weathers one pair, its ported versions apart), each leading to the map in the
+    Maps page.
+  - A map's picture is never stretched (the owner, 2026-11-26): it covers a box of its own shape
+    (16:9) at every width; the check holds it, on a phone too.
 - `scripts/stats/check_history.mjs` exercises it in an isolated Firefox over the site's own
   endpoints: the preview (`cargo test -p web-server serve_wiki_preview -- --ignored --nocapture`,
   port 24583) keeps a made-up history (`history::tests::preview`); the script serves it again on
@@ -68,7 +120,11 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 - Banned accounts are left out of the top lists and the best scores.
 - Every request is cheap (one vCPU runs the game too): indexed lookups, results of at most 50 rows
   (`player/days`: up to 90 days; a clan card's members: up to 105), totals kept up to date when a
-  match is recorded, never added up per request. Four requests read at once, the rest wait.
+  match is recorded, never added up per request. Four requests read at once, the rest wait. The
+  Maps and Modes boards are added up from the matches' rows (two `GROUP BY`s of a few hundred
+  rows at most; the period's matches by `g26_matches_by_end`, all time's every match), and kept
+  by `MatchHistory::plays` until a match is written: an ask while none was is the newest
+  match's id and the kept answer (no scan of the matches on every view).
 
 ## What is kept
 
@@ -91,8 +147,19 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 - `g26_match_players`: one row a player who was in the match (finished or left): team, place in
   its team by score (from 1; of a free-for-all, where each is its own team, among everyone by
   kills), its roster place (`seat`), rating after the match, clan at the time,
-  score, kills, deaths, the counters below, how long it was in the match, and what the match
-  was for it (`outcome`).
+  score, kills, deaths, the counters below, how long it was in the match (`played_ms`: the
+  match server's `time_in_match_ms`, its stays added up, in match time), what the match
+  was for it (`outcome`), and the `experience` the match paid it (migration 25).
+- A line's `experience` is the rewards' `Reward::played_experience`: the screen's three rows and
+  the items' bonus, without the daily bonus's second pay of the rows (`rewards.rs`; a per-minute
+  rate measures the play, not the day's first three victories), and not the quests' or the
+  levels' pay. A line written before migration 25 has none (NULL): it cannot be worked out
+  again, as the items' bonus of the kits then, the experience rate then (`SRP_EXPERIENCE_RATE`
+  and its changes) and whether the match was one of the day's first three victories are not kept.
+  The totals keep `experience` and `experience_played_ms` (the time of the lines that have
+  it) beside `played_ms`, so the rate leaves those lines out rather than diluting them. The
+  card's `experience` is the account's whole (`exp_total`: its start, every match of every kind,
+  an administrator's changes), not this.
 - A line's `outcome` is said once, when the match is settled (`rewards`), as its rating took it:
   `won` for one who stayed to the end on the winning team (in a free-for-all: with the most
   kills), `lost` for everyone else of a match that had a winner (one who left lost whatever its
@@ -149,6 +216,53 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   none), skills.
 - What happened inside a match (kills in time order) and the game's own lists (Watch, Replays)
   are #1537's, on top of this.
+- Each match says where it comes from (`source`, migration 27): `live`, written by srp at its end,
+  or `recording`, made again later from its recording (below). A line keeps its match's end
+  (`ended_at`) for the order of a player's and a clan's matches.
+
+## Matches of before the history
+
+The history began with revision 68 (2026-11-20 16:57 UTC). The matches of before it that a kept
+recording gives (`*.srprec`, `SRP_RECORD_DIR`: every match of six players or more) are made again
+from it, the owner's go of 2026-11-27 ("can we collect older stats too?"), and added to srp.db once,
+marked `recording`.
+
+- What exists (2026-11-27): the recordings of 14 Oct 09:04 to 18 Oct 04:16 UTC (all of them: the
+  live host's backup of 2026-10-18 on the jump host), and of 25 Oct and 2 to 17 Nov kept off the live
+  host by the corpora of `private/` (2 to 4 Nov nearly every match, the days after a part). The live
+  host keeps three days of recordings (`SRP_RECORD_MAX_MB`): 18 Oct to 1 Nov and 18 to 20 Nov are
+  gone. An archive of those used is on the owner's external drive.
+- `srp-history-backfill extract` reads each recording with one server game data (the kits of the
+  match options are read with it): the header, the result note, and the world srp trusted last (the
+  upload of the result's `trusted_snapshot_ms`). That world must say every place's kills and
+  deaths as the result does, or the match is left out; a free-for-all's counters may be ahead of its
+  standing by two (its standing is its first terminal world's, kept through the closing delay,
+  `game.rs::observe`). The games of before exe patch 92 wrote a battery's record without its
+  progress and held steps (`snapshot::BatteryRecords::BeforePatch92`): read so only here, never by a
+  live match.
+- `srp-history-backfill bundle` makes each match as srp's settlement had it (`MatchResult`, its
+  latest place of an account that came back, `rewards::Judged`) and writes it by the code srp writes
+  a match with (`rewards::history_record`, `GameRepository::record_match`), into a copy of srp.db.
+  Its eligibility, outcome, places, totals by player, clan and item are srp's own by that. The
+  bundle holds those rows and what they added to the totals.
+- `scripts/history-backfill/apply.py` adds the bundle to srp.db at a release, with srp stopped (the
+  release's one-off scripts): a dry run first, on the newest copy, whose numbers the owner sees. It
+  never touches the accounts, their ratings, the balance, `level_stats`, `map_plays`, rewards or
+  quests: those took the matches when they were played. `--undo` takes them out again.
+- Left out: a match of a room with a PIN (its report says so; a recording does not), one against
+  the server's bots, a free-for-all from revision 59 (2026-11-14 15:39 UTC; its twist, Racket or
+  Saloon, is not recorded), a recording that stopped before the match's end.
+- What a line lacks: its rating after unless a report of the srp.db copies (`g26_results`) or srp's
+  settle line in the logs says it (`null` else); its experience (`null`: the pay of then is not kept);
+  weapons (no game of before exe patch 165, 2026-11-22, counted them). A kit is the one the match
+  gave (the options), not the account's as the match ended; a player that did nothing has no kit
+  (srp kept the kit it played); where the options do not read with today's game data (their srp block
+  of then), a kit has no items and a line no clan.
+- The check against srp itself: the recordings of 94 matches srp wrote live, made again into a copy
+  whose history was emptied, compared by `scripts/history-backfill/compare_live.py`: 1223 lines,
+  every number equal (score, kills, deaths, every counter, place, seat, presence, outcome, time); 70
+  lines without their clan (the 12 matches whose options did not read); 1995 kits with their
+  counters equal, 1653 of the 1776 with items the same items; 5 free-for-alls of a twist (left out).
 
 ## The API
 
@@ -157,9 +271,13 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   non-public one (a list of an unknown player is `200` with no matches), `503 {"error":"no history"}`
   when srp keeps no database (`SRP_DB=off`), `500 {"error":"failed"}` when its read fails (logged).
 - No settings of its own: it reads the `srp.db` srp writes.
-- Paging is by match number: `before=<id>` gives the matches older than `id`; `next` is the value
-  for the next page after a full one, `null` after a shorter one (a full last page is followed by
-  an empty one). `limit` is 1..50 (default 15).
+- Every list of matches is in the order they ended, newest first (`ended_at`, the number breaking a
+  tie): a match of before the history written later (below) has a higher number than the matches
+  after it, and is listed among them by its end. Paging is by a match: `before=<id>` gives the
+  matches that ended before the match `id` (a number of no match: before the latest match numbered
+  under it); `next` is the value for the next page after a full one, `null` after a shorter one (a
+  full last page is followed by an empty one). `limit` is 1..50 (default 15). A player's matches
+  page by `after=` instead (below).
 
 Common objects:
 
@@ -168,10 +286,14 @@ Common objects:
 - Totals: `{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,"assists":210,
   "score":30500,"headshots":180,"grenade_kills":12,"melee_kills":3,"batteries":40,"captures":5.5,
   "artefacts":25,"shots":52000,"hits":15600,"accuracy":0.3,"kd":1.29,"win_rate":0.533,
-  "score_avg":254.2,"played_s":93600}`. `kd` = kills / deaths (deaths 0 counts as 1), two decimals; `win_rate`
+  "score_avg":254.2,"played_s":93600,"kills_per_minute":0.58,"experience":180000,
+  "experience_per_minute":115.4}`. `kd` = kills / deaths (deaths 0 counts as 1), two decimals; `win_rate`
   0..1, three decimals; `score_avg` one decimal; `accuracy` = hits / shots (0 with no shot), 0..1,
   three decimals. `matches` - `wins` - `losses` were draws or had no known winner. `played_s`:
-  seconds in those matches.
+  seconds in those matches, the players' own (each line's stays). `kills_per_minute`: kills by
+  them, two decimals. `experience`: what those matches paid for the play (a line's
+  `experience`), of the lines that have it; `experience_per_minute`: that by those lines' time
+  alone, one decimal. Both rates are `null` without a millisecond to divide by.
 - A match: `{"id":5531,"replay_id":"rec026g_20261103-115320_5e1a09c3","ended_at":1793500000,"duration_s":845,"map_id":3,"map":"Vostok",
   "map_key":"level_03","mode":"Protective device","rules":2,"level":12,"winner":0,"team_points":[5,3],"players":12,
   "eligibility":"counted"}`. `winner` is 0 or 1, `"draw"`, `"free_for_all"` (no team wins one:
@@ -185,7 +307,8 @@ Common objects:
   "score":310,"kills":14,"deaths":6,"kd":2.33,"assists":4,"headshots":3,"grenade_kills":1,
   "melee_kills":0,"batteries":2,"captures":0,"artefacts":1,"shots":420,"hits":130,
   "accuracy":0.31,"kits":[...]`. `outcome` is `"won"`, `"lost"` or `"neither"`; a line has its
-  `played_s` too.
+  `played_s` and `experience` too (`null` before migration 25). `rating` is `null` when not known
+  (a match made again from its recording that no report or log said it of).
 - A kit of a line (`kits`, the kits the player used, by place): `{"kit":0,"kills":12,
   "headshots":3,"shots":380,"hits":120,"accuracy":0.316,"weapons":[{"slot":7,"id":155,
   "key":"ak_74m","name":"AK-74M"},{"slot":10,"id":60,"name":"TT-33"}],"armour":[{"slot":0,"id":301,
@@ -218,9 +341,16 @@ account without a public match, as for no account.
            "score_avg":254.2}}
 ```
 
-### `GET /api/history/player/matches?id=<id>&before=<match>&limit=<n>`
+### `GET /api/history/player/matches?id=<id>&by=<key>&order=<desc|asc>&after=<n>&limit=<n>`
 
-A player's public matches, newest first: the match, the player's line and its kits.
+A player's public matches: the match, the player's line and its kits; the largest `by` first, or
+the smallest with `order=asc`, at most `limit` (1..50, default 15) after the first `after`
+(0..10000). `by`: `ended` (the default: the newest first, as every list of matches), `level`,
+`place`, `score`, `kills`, `deaths`, `kd`, `accuracy`, `assists`, `headshot_rate`, `rating`; ties
+newest first. A match without a value (no shot for `accuracy`, no kill for `headshot_rate`, a
+rating not known) comes last either way. `next` is the `after` of the next page after a full one,
+`null` after a shorter one. By their end the matches are read off the player's index; by another
+key all its lines are sorted (one player's: a few hundred).
 
 ```json
 {"matches":[{"id":5531,"replay_id":"rec026g_20261103-115320_5e1a09c3","ended_at":1793500000,"duration_s":845,"map_id":3,"map":"Vostok","map_key":"level_03",
@@ -233,7 +363,7 @@ A player's public matches, newest first: the match, the player's line and its ki
                       "armour":[{"slot":0,"id":301,"name":"Helmet"}]},
                      {"kit":2,"kills":2,"headshots":0,"shots":40,"hits":10,"accuracy":0.25,
                       "weapons":[{"slot":7,"id":170,"name":"SVD"}],"armour":[]}]}],
- "next":5498}
+ "by":"ended","order":"desc","next":15}
 ```
 
 ### `GET /api/history/player/equipment?id=<id>&limit=<n>`
@@ -255,8 +385,8 @@ What a player did with each weapon in its counted public matches, as its games c
 one), the largest `by` first, or the smallest with `order=asc` (ties: more kills, more shots,
 then the lower id), at most `limit`
 (1..50, default 50). `by`: `kills` (the default), `kd`, `kills_per_minute`, `headshot_rate`, `accuracy`,
-`kill_distance` (the average), `wall_kills`, `ricochet_kills`, `held`; a weapon without a kill
-(a shot, time in the hands) is the smallest by a ratio of them. `id`, `key`, `name` and `icon` are the item's, as in `player/equipment`. `deaths` are the player's
+`kill_distance` (the average), `wall_kills`, `wall_kill_rate` (through-wall kills divided by kills), `ricochet_kills`, `held`; a weapon without a kill
+(a shot, time in the hands) comes last by a ratio of them, either way. `id`, `key`, `name` and `icon` are the item's, as in `player/equipment`. `deaths` are the player's
 with it in the hands, and `kd` is by them; `kills_per_minute` is by the time in the hands,
 two decimals (`null` never held); `damage` is in enemies' whole pain pools;
 `kill_distance_m` is the kills' average (`null` without a kill), `longest_kill_m` the longest;
@@ -334,19 +464,21 @@ kept of the ask: the page asks again every two seconds while the answer is `prep
 ### `GET /api/history/top?by=<key>&order=<desc|asc>&after=<n>&limit=<n>`
 
 The top players by their totals. `by`: `rating`, `matches`, `wins`, `win_rate`, `kills`, `kd`,
-`score_avg`, `headshot_rate`, `accuracy` (default `rating`); `order`: `desc` (the largest first,
+`score_avg`, `headshot_rate`, `wall_kill_rate`, `accuracy` (default `rating`); `order`: `desc` (the largest first,
 the default) or `asc`, here and in `clans`; `limit` 1..50 (default 50); `after`: how many
 players of the list come before the page (0..10000, default 0), and `more` says whether one
 follows it (the page's "More players", the owner, 2026-11-20). The
-ratios `score_avg`, `win_rate`, `kd` and `headshot_rate` list only the players
+ratios `score_avg`, `win_rate`, `kd`, `headshot_rate` and `wall_kill_rate` list only the players
 with at least 5 counted matches (`SCORE_AVG_MIN_MATCHES`; the owner, 2026-11-20: it was 20). Players with
 a counted public match only. `accuracy` lists only the players with at least 1000 shots in their counted public
 matches (`ACCURACY_MIN_SHOTS`; a few lucky shots do not top it), best first; ties by account.
+A player's `wall_kill_rate` divides through-wall kills by all kills counted in the weapon records.
+It is null when those records contain no kills and sorts last in either direction.
 
 ```json
 {"by":"kills","order":"desc","after":0,"more":false,
  "players":[{"player":{"id":1042,"name":"Sheep","clan":{"id":7,"tag":"SKH"}},"level":34,
-             "rating":1180,"totals":{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,
+             "rating":1180,"wall_kill_rate":0.14,"totals":{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,
              "assists":210,"score":30500,"headshots":180,"grenade_kills":12,"melee_kills":3,
              "batteries":40,"captures":5.5,"artefacts":25,"shots":52000,"hits":15600,
              "accuracy":0.3,"kd":1.29,"win_rate":0.533,"score_avg":254.2}}]}
@@ -379,11 +511,16 @@ accounts left out. A day's lines are read (its matches by their end, each one's 
 ### `GET /api/history/totals`
 
 Everything counted, added up: the players with a counted match, the counted matches, and those
-players' totals together.
+players' totals together. `since`: when the history began (the end of the first public match srp
+wrote, Unix seconds; `null` before one); `recorded`: the public matches of before it made again from
+their recordings and the first one's end (`null` with none). The page says both under All time
+("History since 20 Nov 2026, plus 1,007 earlier matches made again from their recordings, from 14
+Oct 2026 on; the matches of before 20 Nov 2026 are not all there").
 
 ```json
 {"players":812,"matches":5120,"kills":415000,"assists":96000,"shots":21400000,"hits":5560000,
- "accuracy":0.26,"played_s":41000000}
+ "accuracy":0.26,"played_s":41000000,"since":1795194723,
+ "recorded":{"matches":1007,"since":1791976000}}
 ```
 
 ### `GET /api/history/clans?by=<key>&order=<desc|asc>&limit=<n>`
@@ -398,6 +535,46 @@ Registered clans by their totals. `by`: `matches`, `wins`, `kills` (default `mat
            "score":98000,"headshots":610,"grenade_kills":40,"melee_kills":9,"batteries":150,
            "captures":12.25,"artefacts":90,"shots":180000,"hits":52000,"accuracy":0.289,
            "kd":1.24,"win_rate":0.575,"score_avg":245}}]}
+```
+
+### `GET /api/history/maps?period=<day|week|month|all>`
+
+The counted public matches of the period (default `all`; `day`: the 24 hours to the current
+one's end, `week`/`month`: the 7 or 30 UTC days to today's) by map (its level: every ported
+version its own), in the rooms' create window's order. A map's `matches`, `duration_s` and `sides`
+are its team matches' (no free-for-all: `sides` `null` without one); `modes`: each mode played
+on it, every free-for-all one, in the window's mode order, each with its own and its weathers
+(map ids), day, evening, rain; the free-for-all's `versions`: its variants, each with its own and
+its weathers. `duration_s`: the matches' average length. `sides`: how the team matches ended, `wins`
+team 1's and team 2's, as `team_points` (`win_rates`, `draw_rate`: shares of them, three
+decimals; `unknown`: a match no trusted snapshot told the end of); `null` for a free-for-all.
+`map_key` of a mode: its first weather's. `weather`: the rooms' word, `null` without one. A mode
+srp no longer knows: `"Mode N"`, its `mode_url` and `rules` `null`.
+
+```json
+{"period":"all","matches":120,
+ "maps":[{"map":"Rudnya","map_key":"level_01","map_icon":"/wiki/icons/maps/1_1.webp?v=…","matches":36,"duration_s":845,
+          "sides":{"wins":[17,15],"draws":4,"unknown":0,"win_rates":[0.472,0.417],"draw_rate":0.111},
+          "modes":[{"mode":"Protective device","mode_url":"/wiki/modes?lang=en#protective-device","rules":2,"map_key":"level_01",
+                    "matches":30,"duration_s":860,
+                    "sides":{"wins":[14,12],"draws":4,"unknown":0,"win_rates":[0.467,0.4],"draw_rate":0.133},
+                    "weathers":[{"map_id":3,"weather":"day","map_key":"level_01","map_icon":"…",
+                                 "matches":20,"duration_s":850,"sides":{…}}]}]}]}
+```
+
+### `GET /api/history/modes?period=<day|week|month|all>`
+
+The counted public matches of the period by mode (every free-for-all one, its variants in its
+`versions`, each with its matches, share, average length and trend), in the create
+window's order, each with its popularity's `rank` (1: the most played; ties: that order), its
+`share` of them all (three decimals), average length and `trend`: its matches in
+each step of `steps` (each step's start, Unix seconds; `step`: `hour` for a day, `day` for 7 or
+30 days, `week` for all time, the last 26). `pairs`: the ten most played map + mode pairs.
+
+```json
+{"period":"week","matches":60,"step":"day","steps":[1793059200,…],
+ "modes":[{"mode":"Team Deathmatch","mode_url":"…","rules":4,"rank":1,"matches":24,"share":0.4,"duration_s":840,"trend":[2,5,3,4,3,4,3]}],
+ "pairs":[{"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Team Deathmatch","mode_url":"…","rules":4,"matches":9,"share":0.15}]}
 ```
 
 ### `GET /api/history/clan?id=<clan>` or `?tag=<tag>`

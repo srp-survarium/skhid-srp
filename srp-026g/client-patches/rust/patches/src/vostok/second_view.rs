@@ -737,8 +737,11 @@ impl Lens {
             raw::engine_context_om_set_depth_stencil_state(c, depth_state, stencil);
             raw::engine_context_rs_set_state(c, raster);
             raw::engine_context_rs_set_viewports(c, count, viewports.as_ptr().cast());
-            for got in [Some(target_view), depth_view, layout, vs, ps, gs, vcb[0], pcb[0], srv[0], srv[1], smp[0], blend, depth_state, raster].into_iter().flatten() {
+            for got in [Some(target_view), depth_view, layout, vs, ps, gs, vcb[0], pcb[0], srv[0], srv[1], smp[0], blend, raster].into_iter().flatten() {
                 raw::engine_d3d_resource_release(Some(got));
+            }
+            if depth_state.is_some() {
+                raw::engine_depth_stencil_state_release(depth_state);
             }
         }
         Some(if depth.is_some() { Tested::Depth } else { Tested::Not })

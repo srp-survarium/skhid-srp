@@ -20,6 +20,8 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod checks;
+pub mod input_report;
 pub mod memory;
 pub mod messages;
 pub mod modules;
@@ -27,6 +29,7 @@ pub mod recovery;
 pub mod reader;
 pub mod refusal;
 pub mod report;
+pub mod system_report;
 pub mod executable;
 pub mod transport;
 pub mod world;

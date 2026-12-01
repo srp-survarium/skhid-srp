@@ -452,9 +452,21 @@ pub enum Reason {
     },
     /// The carry snapshot is of another version.
     TailCarry,
+    /// Bytes after the carry snapshot that are no second sights' record
+    /// (client patch 206, `second_sight::Record`).
+    TailSights,
+    /// Invalid tag or movement value in the shared Spring sample.
+    TailSharedSpring,
+    TailTurn,
     TailWeaponAmmo {
         ammo: u8,
         count: u8,
+    },
+    /// Two sections of a world say different things of `place`
+    /// (`world::relations`).
+    Relation {
+        what: &'static str,
+        place: u8,
     },
     /// A field of a player's state holds a value its writer never
     /// produces (`world::PlayerState` and the views it hands out).
@@ -487,13 +499,13 @@ pub enum Reason {
     RotationNotSane {
         half: u16,
     },
-    /// An input's actions with bit 29 or 30, which no stock client sets.
-    UnusedActions {
-        actions: u32,
-    },
     /// 0xE8's compressed flag: srp sends 0 or 1.
     SnapshotFlag {
         flag: u8,
+    },
+    /// 0xF6 of two bytes whose first is not 1 (`messages::UploadRequest`).
+    UploadRequestForm {
+        first: u8,
     },
 
     // 0xE4's options.
@@ -892,12 +904,16 @@ impl fmt::Display for Reason {
             Reason::TailAffect { kind } => write!(f, "a body part affect of type {kind}"),
             Reason::TailBool { at } => write!(f, "a bool at {at} that is not 0x00 or 0xFF"),
             Reason::TailCarry => f.write_str("a carry snapshot of another version"),
+            Reason::TailSharedSpring => f.write_str("invalid saved shared Spring movement"),
+            Reason::TailTurn => f.write_str("invalid saved body turn"),
+            Reason::TailSights => f.write_str("bytes after the carry snapshot that are no second sights' record"),
             Reason::TailWeaponAmmo { ammo, count } => {
                 write!(
                     f,
                     "a weapon's current ammo id {ammo}, past its {count} ammo"
                 )
             }
+            Reason::Relation { what, place } => write!(f, "{what} (place {place})"),
             Reason::TailField { at, field, value } => {
                 write!(f, "{field} at {at} is {value:#x}, no value its writer saves")
             }
@@ -913,12 +929,11 @@ impl fmt::Display for Reason {
                 f,
                 "a rotation half {half:#06x} that is no number under 1024"
             ),
-            Reason::UnusedActions { actions } => write!(
-                f,
-                "actions {actions:#010x} with bit 29 or 30, which no client sets"
-            ),
             Reason::SnapshotFlag { flag } => {
                 write!(f, "a compressed flag of {flag:#04x}, not 0 or 1")
+            }
+            Reason::UploadRequestForm { first } => {
+                write!(f, "an upload request of form {first:#04x}, not 1")
             }
             Reason::OptionsTooLarge { len } => {
                 write!(f, "{len} bytes, over the client's 0x578a0")

@@ -231,7 +231,8 @@ The content side (the porter's `port-modules` and the remodel, sub-branch `feat/
 and the client's runtime meet in these, and nowhere else:
 
 1. **The table**: the archive's file `gameplay/weapon_modules.srpm` in the pack and in the server
-   game data, `weapon_modules::encode`'s bytes, version 2. The game asks for it as
+   game data, `weapon_modules::encode`'s bytes, version 3 (`table::VERSION`; 2 until
+   2026-11-21). The game asks for it as
    `resources/gameplay/weapon_modules.srpm` (raw data): `resources/` is the request's prefix, as for
    the dictionary itself (asked for as `resources/gameplay/db_static_dictionaries`, 0xA0E8CC; the
    archive's `gameplay/db_static_dictionaries`).
@@ -278,16 +279,16 @@ changes for them):
   alone, the fire point from a fitted device or a carrier (the P90's forend). The crate allows a
   stock part to set them (0.69d0's HK416 takes its eye from its rear sight, the crate's test); the
   content does not use it, and the client needs nothing else.
-- **A gun's built-in suppressor needs no new rule, and is measured, not listed.** Where 0.69d0
-  links a suppressor to the gun and it lies on the live mesh (median gap 1.5 mm at most), it is
-  the gun's own part in its muzzle slot (a stock row whose attach adds the bracket's slot), and
-  the bracket is the grip's carrier in that slot. `resolve` seats a carrier on a slot a stock part
-  brings, and with no muzzle fit nothing takes the suppressor's place
-  (`a_grip_hangs_on_a_built_in_suppressor_through_its_bracket`). Measured over the 102 guns: only
-  the VSK-94 and its premium item qualify (a 0.69d0 default there already). The 9A-91's linked
-  suppressor does not lie on the live mesh, and the OTs-14 and the SR-3M carry a brake in that
-  slot and show no suppressor today, so eight clamp grips stay refused (9A-91 three, OTs-14
-  three, SR-3M two), with that reason: a row would put a suppressor on a gun that has none.
+- **Built-in suppressors.** The VSK-94 and its premium use the donor suppressor that matches
+  their original meshes within 1.5 mm. Its rail takes the bracket for their clamp grips.
+  The 9A-91, KRISS Vector, both SR-3Ms, both suppressed MP7s and both VSK-94s keep their factory
+  silencer with an empty muzzle slot, including when a grip or an optic is fitted. A fitted
+  muzzle replaces it.
+- **Factory muzzle sounds.** A fitted device adds `data/srp_muzzle`. If its weapon declares
+  `data/srp_muzzle_shot`, the item cook changes the first composite shot in both views before
+  publishing the private loadout config (0x2F1FD3). All eight factory-silenced guns use their donor's suppressed mix by
+  default. Replacing the muzzle selects the donor's normal mix for both shooter and observers.
+  The firing lists and their source recordings are described in [Gun sounds](gun-sounds.md).
 - **A gun with a default optic.** The game draws that optic itself (the scope item
   `addons/rifle_scope_dict_id` names) at the body's `scope_point`, with nothing fitted and with
   only a device or a grip fitted alike, since no scope's frame is written then. So a default optic
@@ -377,7 +378,9 @@ models of their own: asked for by the weapon cook's own query, and put in the sc
   the flash at each draw).
 - **Drawn as the weapon's model is.** Each draw copies the two bytes that put the gun in the
   first-person pass and make it movable (`weapon::set_foreground` 0x243D40,
-  `set_movable_static` 0x243CB0) to each part before it is added or updated.
+  `set_movable_static` 0x243CB0) to each part before it is added or updated. The parts and the
+  optics are static models: patch 215 gives their motion vectors the gun's (none), so TAA keeps
+  them whole (renderer-026g.md 10.1).
 - **A written bone is bounded by the game's own model**: where the records are written, the
   model's bone count (its skeleton render model's inverse binds) must be the table's gun's or more;
   else the weapon is forgotten with a line.
@@ -529,12 +532,13 @@ Not done:
    its own k (the line of sight) to the plane through the plane slot's origin normal to its k:
    `s = (P.c - M.c)·P.k / M.k·P.k`, `M.c += s·M.k` when `s >= -2.0` m; a line along the plane or a
    plane over 2 m behind leaves the locator whole. `aim_offset` is added after, along the same k.
-   So a collimator gives the line of sight and the gun keeps its own eye relief. Today's table
-   (version 2) writes such a module's `aim` whole: the eye is nearer the optic than in 0.69d0, the
+   So a collimator gives the line of sight and the gun keeps its own eye relief. The table
+   before version 3 wrote such a module's `aim` whole: the eye is nearer the optic than in 0.69d0, the
    reticle's centre the same.
    - Decided (the coordinator): one value on an attach's eye that `resolve` applies with the gun's
      own eye, not per-gun rows.
-   - On the branch `feat/attachments-table-v3` (one commit over c81ada3df, NOT merged): version 3
+   - On the branch `feat/attachments-table-v3` (one commit over c81ada3df; not merged then, it
+     landed as this item's heading says): version 3
      of the table (a gun record has its own eye, `body_aim`, 84 bytes; a point of kind 2 is an eye
      at the gun's plane), `AttachEye::Own | InGunPlane`, `Gun::body_aim`, `resolve`'s
      `in_gun_plane` in the aimed idle pose, the sample at version 3; the crate's 20 tests pass.
@@ -588,7 +592,7 @@ Not done:
   clip and the scopes lane checks the centre with the camera oracle for every fit.
 - The two patches write one record, the weapon's aim locator (+7A8h): this one once, when the
   weapon is cooked; patch 172 on aimed frames at rest, from what it finds there. No Unicorn case
-  runs them together yet (#2294 is not in this branch).
+  runs them together yet (#2294 was not in the attachments branch when this was written).
 
 **The fingers: the grip's own matrices, whole. Settled 2026-11-21; the switch is gone.**
 

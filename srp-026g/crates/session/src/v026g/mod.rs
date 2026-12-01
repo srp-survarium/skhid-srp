@@ -47,6 +47,7 @@ pub mod mode_intro;
 pub mod moderation;
 pub mod names;
 pub mod notices;
+pub mod number_decals;
 pub mod pay;
 pub mod persist;
 pub mod premium;
@@ -107,6 +108,17 @@ impl SkillTakers {
     /// How many accounts have at least one point in `skill`.
     pub fn of(&self, skill: u16) -> u32 {
         self.0.get(&skill).copied().unwrap_or(0)
+    }
+}
+
+/// [`GameAccounts::wearers`]: how often each item is worn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Wearers(HashMap<u16, u32>);
+
+impl Wearers {
+    /// How many kits of the players' active presets hold an item of `dict_id`.
+    pub fn of(&self, dict_id: u16) -> u32 {
+        self.0.get(&dict_id).copied().unwrap_or(0)
     }
 }
 
@@ -276,14 +288,7 @@ impl GameAccounts {
     /// `SRP_DATA_DIR`, or in memory with `SRP_DB=off`.
     pub fn from_env() -> Result<Self, PersistError> {
         match SqliteGameRepository::from_env()? {
-            Some(mut repository) => {
-                if let Some(paid) =
-                    repository.pay_back_once(&crate::persist::data_dir().join("backups"))?
-                {
-                    log_paid_back(&paid);
-                }
-                Self::with_repository(Box::new(repository))
-            }
+            Some(repository) => Self::with_repository(Box::new(repository)),
             None => Ok(Self::new()),
         }
     }
@@ -336,6 +341,15 @@ impl GameAccounts {
             Account::new(name)
         };
         tutorial::signup_grant_with(&mut account, wear_kit);
+        if let Some(dict_id) = number_decals::give_new(
+            &mut account,
+            account_id,
+            survarium::v026g::dictionary::Dictionary::shared(),
+        ) {
+            log::info!(
+                "Account {account_id} got its number decal ({dict_id}) with its 0.26g account"
+            );
+        }
         let account = Arc::new(Mutex::new(account));
         accounts.insert(account_id, account.clone());
         drop(accounts);
@@ -497,6 +511,34 @@ impl GameAccounts {
             }
         }
         SkillTakers(takers)
+    }
+
+    /// How many times each item is in the kits of the players' active presets
+    /// (the kits, [`presets`]), a kit holding it twice counting twice, for the
+    /// wiki's equipment page: accounts that played a match, test bots
+    /// ([`bots`]) not counted. Locks each account in turn: call it with none
+    /// locked.
+    pub fn wearers(&self) -> Wearers {
+        let accounts: Vec<Arc<Mutex<Account>>> = self.accounts.locked().values().cloned().collect();
+        let bots = self.bots.locked().clone();
+        let mut wearers = HashMap::new();
+        for account in accounts {
+            let account = account.locked();
+            if account.map_plays.iter().all(|&(_, plays)| plays == 0)
+                || bots.contains(&account.name.to_ascii_lowercase())
+            {
+                continue;
+            }
+            let worn = account
+                .kits
+                .iter()
+                .flat_map(|kit| kit.slots.iter().flatten())
+                .filter_map(|slot| account.item(slot.item_id));
+            for item in worn {
+                *wearers.entry(item.dict_id).or_insert(0) += 1;
+            }
+        }
+        Wearers(wearers)
     }
 
     /// The server's bots' kits of every level from the accounts' kits and
@@ -774,38 +816,6 @@ impl GameAccounts {
         actions.truncate(limit);
         Ok(actions)
     }
-}
-
-/// The release log of [`persist::SqliteGameRepository::pay_back_once`]: a
-/// line for each account it paid, and the totals.
-fn log_paid_back(paid: &[persist::PaidBack]) {
-    let (mut gold, mut silver, mut vouchers) = (0_u64, 0_u64, [0_u64; 3]);
-    for account in paid {
-        log::info!(
-            "Paid back {} (account {}): {} gold, {} repair kits, {} rename vouchers, {} \
-             premium-day vouchers: worth {} silver (a balance stops at 4294967295)",
-            account.name,
-            account.account_id,
-            account.gold,
-            account.vouchers[0],
-            account.vouchers[1],
-            account.vouchers[2],
-            account.silver()
-        );
-        gold += account.gold;
-        silver += account.silver();
-        for (total, count) in vouchers.iter_mut().zip(account.vouchers) {
-            *total += count;
-        }
-    }
-    log::info!(
-        "Gold and the vouchers but the drop card are gone, paid back once: {} accounts, {gold} \
-         gold, {} repair kits, {} rename vouchers, {} premium-day vouchers, {silver} silver given",
-        paid.len(),
-        vouchers[0],
-        vouchers[1],
-        vouchers[2]
-    );
 }
 
 #[cfg(test)]
@@ -1108,6 +1118,40 @@ mod tests {
         assert_eq!((takers.of(101), takers.of(102), takers.of(103)), (2, 1, 0));
         store.set_bots(&["bob".to_owned()]);
         assert_eq!(store.skill_takers().of(101), 1);
+    }
+
+    #[test]
+    fn wearers_sum_the_kits_of_the_active_presets() {
+        let store = GameAccounts::new();
+        let wear = |id: u32, name: &str, kits: &[&[u16]], played: bool| {
+            let account = store.get_or_create(id, name);
+            let mut account = account.locked();
+            account.kits.clear();
+            for (at, dict_ids) in kits.iter().enumerate() {
+                let mut kit = Kit::empty(at as u32 + 1);
+                for (slot, &dict_id) in dict_ids.iter().enumerate() {
+                    let item_id = 100 + (at * 10 + slot) as u32;
+                    account.inventory.push(Item {
+                        item_id,
+                        dict_id,
+                        condition_or_stack: 0,
+                        modifications: Vec::new(),
+                        upgrades: Vec::new(),
+                        reroll: Default::default(),
+                    });
+                    kit.slots[slot] = Some(KitSlot { item_id, count: 1 });
+                }
+                account.kits.push(kit);
+            }
+            account.map_plays = if played { vec![(1, 3)] } else { Vec::new() };
+        };
+        wear(1, "Alice", &[&[10], &[11]], true);
+        wear(2, "Bob", &[&[10], &[10]], true);
+        wear(3, "Eve", &[&[10]], false);
+        let wearers = store.wearers();
+        assert_eq!((wearers.of(10), wearers.of(11), wearers.of(12)), (3, 1, 0));
+        store.set_bots(&["bob".to_owned()]);
+        assert_eq!(store.wearers().of(10), 1);
     }
 
     fn admin_action(account_id: u32, change: &str) -> AdminAction {

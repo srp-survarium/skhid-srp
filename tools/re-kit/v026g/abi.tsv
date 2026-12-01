@@ -8,6 +8,7 @@ va	name	source	ret_cleanup	result
 0x000148b0	on_mounted_user_data	manual	0	
 0x0001b7b0	vostok::timing::timer::elapsed_ticks	manual	0	EDX:EAX: (QueryPerformanceCounter - [esi+8]) x [esi+10h] (_ftol2 0x424B86) + [esi]
 0x0001c410	vostok::memory::mt_free	manual	0	
+0x0001c450	vostok::engine::scaleform_log_output	manual	0	none; cdecl (unsigned char kind, const char *text), its __FUNCSIG__ string 0x9DBF98: Scaleform's log callback (initialize_system 0x2AE59C stores it at 0x1F1DA0C; the GFx log 0x2AE640 calls it with 2 for an error, 3 for a warning, 1 for the rest, which it drops); kind 2 and 3 copy the text into a buffer_string of 800h and write it through logging::log_message 0x111ED0 (channel "scaleform", format "%s", file ".\engine_scaleform_initialize.cpp" 0x9DBF60) at verbosity 3 and 2
 0x0001c6a0	vostok::memory::mt_allocate	manual	0	EAX: the memory; 0 when [1F1D61Bh] is set or the MT allocator has none
 0x0001ef10	vostok::render::one_way_render_channel::one_way_render_channel	manual	0	EAX: receiver pointer
 0x0001f090	vostok::render::one_way_render_channel::~one_way_render_channel	manual	0	
@@ -186,8 +187,11 @@ va	name	source	ret_cleanup	result
 0x0007a390	vostok::physics::create_primitive_shape	manual	0	EAX: the bt_collision_shape (118h bytes, vtable 0x9E31EC; +108h the btCollisionShape, +110h the u16 material, +0D0h reference count), from the physics allocator [0x1F1D384]
 0x0007ab30	vostok::network_core::mutable_buffer::resize	manual	4	
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	manual	0	
+0x000b4fe0	btDbvtBroadphase::rayTest	manual	20	none; rayTestInternal 0xB5CA0 over m_sets[0] (+4 its root) then m_sets[1] (+2Ch), each when its root is not null, with the callback's m_rayDirectionInverse (+10h), m_signs (+20h) and m_lambda_max (+2Ch, by value)
+0x000b5ca0	btDbvt::rayTestInternal	manual	32	none; depth first, childs[1] before childs[0], each leaf whose box grown by the cast box passes btRayAabb2 (lambda_min 0) to the tester's callback process (vtable +4, thiscall, its proxy node+24h); the stack a btAlignedAlloc of 128 pointers ([0xA7AAF0]), doubled when full, freed at the end ([0xA7AAF4])
 0x000e0ae0	vostok::shared_string::destroy	manual	4	
 0x000e0b50	vostok::shared_string::create	manual	4	EAX: the shared string of the text (its count at +0)
+0x000e45d0	vostok::buffer_string::appendf_va_list	manual	8	EAX the string; _vsnprintf_s (0x420EF7) into capacity - begin bytes of the stack (count the same), each byte written copied at the end, a NUL after them (a -1, an output that does not fit, copies towards the end of memory)
 0x000eb590	vostok::memory::mt_allocator::call_realloc	manual	24	EAX: the block, or 0
 0x000eb5b0	vostok::memory::mt_allocator::call_free	manual	16	
 0x0007ac10	vostok::network_core::buffer_writer::w	manual	8	
@@ -961,6 +965,7 @@ va	name	source	ret_cleanup	result
 0x00209f60	survarium::chat_handler::close_conversation	manual	0	
 0x00209ff0	survarium::chat_handler::add_squad_tab	manual	0	
 0x0020a070	survarium::chat_handler::remove_squad_tab	manual	0	
+0x0020b410	vostok::fixed_string<32>::createf	manual	0	EAX the string: {+0 begin = +0Ch, +4 end, +8 begin + 20h, +0Ch 32 bytes}, empty, then appendf_va_list of the format and its arguments
 0x00219990	survarium::network_client::match_options	manual	0	EAX = [client+1F1C48h]+0Ch, the match options (+577B5h the places' count, u8); the network client's vtable 0x9FFB14 +34h
 0x0021c970	survarium::lobby_menu::input_handler	manual	0	EAX: Null-preserving input-handler subobject pointer adjustment
 0x0021d2e0	survarium::lobby_menu::on_activate	manual	0	
@@ -1003,8 +1008,8 @@ va	name	source	ret_cleanup	result
 0x00240050	survarium::player_input_handler::process_toggle_action	manual	4	
 0x00240170	survarium::player_input_handler::process_dependent_actions	manual	12	
 0x00240200	survarium::player_input_handler::on_mouse_move	manual	16	AL 0; mode +358h 4 (spectator) turns nothing; else s = +94h (the fov factor) * option sensitivity 0xA74AEC * 0.1 (journal playback, journal_usage 2: +94h * 0xA9F638 / 0xA9F63C), yaw +338h (half) -= x/180*pi (0xA2D7E8, 0x9CC970) * s radians; pitch +33Ah (half) -= y/180*pi * s * h/w * invert (+-1, mouse_invertion 0x1F1D9D3) * 3/pi (0xA2DAC4, as 0.10b's 0.95492965) look-pitch units, h/w the render window's (game+5348h vtable+1Ch, floats, 0x2402B0); +348h -= z * 0.001. A unit is 60 deg of view up, 67.5 down (0x2FBF90): pitch rad / yaw rad = h/w up, 1.125 h/w down (0.75 at 4:3, 0.5625 at 16:9); patch 112 puts 16:9's 0.5625 in place of h/w while "Lock vertical sensitivity" is ticked, and unticked 1 up, 60/67.5 down (by the local player's +48Ch look pitch), pi/3 in mode 3 (the warmup's orbit, radians): 1:1
-0x00241090	survarium::player_input_handler::on_before_processing	manual	4	
-0x00241170	survarium::player_input_handler::on_after_processing	manual	4	
+0x00241090	survarium::player_input_handler::on_before_processing	manual	4	no result; each frame before the key events: the actions mask +33Ch := 0 (0x2410D1), the turn +338h two halves of 0.0, the distance +348h 0.0: process_first_person_mode 0x241250 builds the mask anew (observed)
+0x00241170	survarium::player_input_handler::on_after_processing	manual	4	no result; with +35Dh set, mode +358h 0 builds the input (process_first_person_mode 0x241250 with 1, 0x2411CE), 2 process_third_person_mode 0x2421C0 (which builds it too), 3 process_warmup_mode 0x242200; with +35Dh clear the turn is zeroed (observed)
 0x00241200	survarium::player_input_handler::alt_is_held	manual	0	EAX: 1 when the left or the right Alt key is down
 0x00241250	survarium::player_input_handler::process_first_person_mode	manual	8	
 0x002421c0	survarium::player_input_handler::process_third_person_mode	manual	0	
@@ -1036,7 +1041,7 @@ va	name	source	ret_cleanup	result
 0x002449e0		auto	0	
 0x00244a00	survarium::weapon::serialize	manual	8	
 0x00244a40		auto	12	
-0x00244ab0		auto	4	
+0x00244ab0	survarium::weapon::tick	manual	4	none; the client weapon's tick: weapon_core::tick, then its scope view +181Eh (abi_inputs.tsv)
 0x00244b60	survarium::weapon::add_aimed_rifle_scope_to_scene	manual	0	
 0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	manual	0	
 0x00244e10	survarium::weapon::draw	manual	16	ECX client weapon, four stack arguments world transform/bones/count/optional UI state; world transform forwarded unchanged to renderer22280
@@ -1067,6 +1072,8 @@ va	name	source	ret_cleanup	result
 0x00264960	survarium::lobby_character::pick_decal_place	manual	20	AL = hit; point and normal written
 0x00264a10	survarium::lobby_character::decal_value	manual	0	EDX:EAX the u64 of +D530h (point), -(+D53Ch) (direction), +D518h (size), +D51Ch (roll)
 0x00264cf0	survarium::lobby_character::query_decal_host	manual	0	
+0x00264ea0	survarium::lobby_character::on_decal_host_loaded	manual	4	
+0x00264f80	survarium::lobby_character::query_decal_textures	manual	4	
 0x00265860	survarium::lobby_character::show_decal_preview	manual	4	
 0x00265980	survarium::lobby_character::update_decal_preview	manual	0	
 0x00267a40	survarium::timelimit_rule::timelimit_rule	manual	4	EAX: this; the vtable 0xA06E8C (RTTI timelimit_rule) stored at 0x267A61 over the core's 0xA06E2C
@@ -1167,7 +1174,9 @@ va	name	source	ret_cleanup	result
 0x002cea30	survarium::animation_analysis_result_cook::translate_query	manual	4	
 0x002d09c0		auto	0	
 0x002d0ab0	survarium::game_world_core::active_player_ptr	manual	0	EAX = EDI; [EDI] := [[core+18458h]+place*30h+4*[..+0Ch]] (reference added), 0 when the place is past the count or not in [core+18FD8h]
+0x002d0b30	survarium::game_world_core::event_horizon_history_item	manual	0	EAX: the history item a hash (0xDF) and an upload (0xF6, client patch 3.4) are of: with the server-mode byte [core+18FDDh] the newest ([core+2FC0h]), else the newest whose time +0xC0BB0 is at most [core+18FC4h] - [core+18FB4h] (now less the horizon), walking back by +0xC0BA8; 0 if none
 0x002d0b70		auto	16	
+0x002d1070	survarium::game_world_core::is_there_event_horizon_item	manual	0	AL: 1 if there is an event-horizon item that came from no snapshot (+0xC0BB9 clear) and is at least the horizon old; 0 with no history ([core+2FBCh] null)
 0x002d1100		auto	20	
 0x002d1470	survarium::game_world_core::enter_match	manual	8	
 0x002d18a0	survarium::game_world_core::leave_match	manual	8	
@@ -1303,7 +1312,7 @@ va	name	source	ret_cleanup	result
 0x003053c0	survarium::booby_trap_core::deserialize	manual	12	
 0x0030d750	survarium::computed_show_animation_time_scale	manual	0	XMM0 low32: (end - start) x (1/30) / time, the animation's length over the wanted time
 0x0030da60	survarium::weapon_core_animation_end_aware_state::initialize	manual	0	
-0x0030db60	survarium::weapon_core_animation_end_aware_state::on_animation_end	manual	4	
+0x0030db60	survarium::weapon_core_animation_end_aware_state::on_animation_end	manual	4	EAX: the callback_return_type, 0 (0x30DBA8)
 0x0030dbb0	survarium::weapon_core_animation_end_aware_state::deserialize	manual	12	
 0x0030dc90	survarium::weapon_core_animation_end_aware_state::serialize	manual	8	
 0x0030e910	survarium::weapon_core_fire_state_base::initialize	manual	0	
@@ -1314,6 +1323,7 @@ va	name	source	ret_cleanup	result
 0x0030ebf0	survarium::weapon_core_fire_state_base::on_shot_event	manual	4	the fire state's subscriber of its user's animation event `shoot` (frame 0 of the item's fire clip); calls instant_fire at 0x30EC7E, the only call of it in the image (no E8/E9 nor absolute reference else)
 0x003100f0	survarium::pistol_weapon_core_fire_state::initialize	manual	0	
 0x00310170	survarium::pistol_weapon_core_fire_state::on_animation_end_impl	manual	8	
+0x00310350	survarium::grenade_substate_hands_lexeme	manual	8	EAX
 0x003108d0	survarium::weapon_core_melee_state::initialize	manual	0	
 0x00310900	survarium::weapon_core_melee_state::finalize	manual		
 0x00310980	survarium::weapon_core_melee_state::serialize	manual	8	
@@ -1388,6 +1398,9 @@ va	name	source	ret_cleanup	result
 0x0031ebb0	survarium::weapon_core_base_state::deserialize	manual	12	
 0x00321b90	survarium::bullet_manager::serialize	manual	4	
 0x00321c50	survarium::bullet_manager::deserialize	manual	4	
+0x00322920	survarium::bullet_manager::destroy_all_bullets	manual	0	no result used by bullet_manager::deserialize at 0x321C91
+0x00322ee0	survarium::bullet_manager::compact_and_free_stopped_bullets	manual	0	EAX: first slot after the retained pointers, copied in order (0x322F30..0x322F3E)
+0x00322f50	survarium::bullet_manager::find_and_free_first_stopped_bullet	manual	0	EAX: pointer slot of the first bullet freed at 0x323088, or the supplied end when none has three ordered zero velocity components (+34h, +38h, +3Ch)
 0x003237e0	survarium::kd_stats_rule::on_event	manual	12	
 0x00323870	survarium::kd_stats_rule::serialize	manual	4	
 0x00323910	survarium::kd_stats_rule::deserialize	manual	8	
@@ -1407,7 +1420,7 @@ va	name	source	ret_cleanup	result
 0x00324ad0	survarium::game_state_history_item::clear_buffers	manual	4	
 0x00324be0	survarium::game_state_history_item::serialize	manual	12	
 0x00324d80	survarium::game_state_history_item::deserialize	manual	8	
-0x00325150	survarium::game_state_history_item::hash	manual	4	
+0x00325150	survarium::game_state_history_item::hash	manual	4	EAX: the boost CRC-32 of the item serialized with its players mask (0x324BE0 into a stack buffer by EBP: data -10h, size -8h), cached at +0C0BB4h with the flag +0C0BB8h (set at once, 0x32517B; a cached item returns at 0x325164 with no serialize)
 0x00325a60		auto	16	
 0x00329120	survarium::stamina_base_parameters::load	manual	4	
 0x00329310	survarium::player_stamina::serialize	manual	0	
@@ -1423,9 +1436,9 @@ va	name	source	ret_cleanup	result
 0x0032afe0	survarium::body_part_parameters::deserialize	manual	12	
 0x0032b9f0	survarium::hit_info::hit_info	manual	32	
 0x0032bec0		auto	4	
-0x0032c950	survarium::bullet::compute_parabolic_velocity	manual	8	
+0x0032c950	survarium::bullet::compute_parabolic_velocity	manual	8	EAX returns the destination, EDX keeps gravity, ECX returns the bullet, XMM7 survives for the caller at 0x32CAC2
 0x0032ca60	survarium::bullet::compute_trajectory_velocity	manual	4	
-0x0032cb10	survarium::bullet::compute_parabolic_position	manual	8	
+0x0032cb10	survarium::bullet::compute_parabolic_position	manual	8	EAX returns the destination, EDX keeps gravity, ECX returns the bullet
 0x0032ccc0	survarium::bullet::compute_trajectory_position	manual	4	
 0x0032d4e0		auto	24	
 0x0032d960		auto	16	
@@ -1488,8 +1501,8 @@ va	name	source	ret_cleanup	result
 0x0033e010	survarium::oxygen_tank::oxygen_tank	manual	4	
 0x0033e2a0	survarium::oxygen_tank::`scalar deleting destructor'	manual	4	
 0x0033e2c0	survarium::oxygen_tank::~oxygen_tank	manual	0	
-0x0033e3a0	survarium::oxygen_tank::action	manual	8	
-0x0033e400	survarium::oxygen_tank::set_active	manual	0	
+0x0033e3a0	survarium::oxygen_tank::action	manual	8	no result; a press (the byte at ESP+4 set) with air left (+26Ch not 0) calls set_active 0x33E400 with AL = (+268h == 0): a toggle, on when off and off when on; a release or an empty tank does nothing (observed)
+0x0033e400	survarium::oxygen_tank::set_active	manual	0	no result; +268h := AL (m_active), then the tank registered in (on) or taken out of (off) its world's ticked objects (+248h the core world, +188A0h..+188A8h; off: 0x2D2DB0) and its influences linked or unlinked (observed)
 0x0033e5d0	survarium::oxygen_tank::tick	manual	12	
 0x0033e6f0	survarium::oxygen_tank::reduce_damage	manual	12	the damage at stack+8 in place: 0 below the matching influence's threshold (+88h), else (damage - threshold) x hit_coeff (+84h); unchanged without a match (observed)
 0x0033e740	survarium::oxygen_tank::get_item_props	manual	4	
@@ -1703,6 +1716,7 @@ va	name	source	ret_cleanup	result
 0x003d0a20	vostok::render::res_texture::desc_update	manual	0	
 0x003d0b40	vostok::render::res_texture::width	manual	0	
 0x003d0b60	vostok::render::res_texture::height	manual	0	
+0x003d0b80	vostok::render::res_texture::create_shader_resource_view	manual	0	EAX: the new ID3D11ShaderResourceView (set_hw_texture stores it at res_texture+1B4h, 0x3D0E34); 0 when stack+8 is set or the resource is no 2D texture; a failed CreateShaderResourceView asserts (res_texture.cpp line 259, int3 0x3D0D2B)
 0x003d0d70	vostok::render::res_texture::set_hw_texture	manual	20	
 0x003d0f80	vostok::render::res_texture::map2D	manual	8	EAX: the mapped data; 0 when not mapped (no resource, not a staging, or still drawing with the no-wait byte)
 0x003d1000	vostok::render::res_texture::clone	manual	0	
@@ -2478,7 +2492,7 @@ va	name	source	ret_cleanup	result
 0x001ed430	survarium::game::on_fullscreen_alttab	manual	0	
 0x001ed450	survarium::game::on_alttab	manual	0	
 0x00129bb0	vostok::buffer_string::assign_config_text	manual	0	void; keeps EAX, ECX and ESI (push ecx / pop ecx, push esi / pop esi), EDX not; writes [EAX]'s text from its start: copies [ECX]'s C string while end < capacity, then the zero at end (a full one's zero at its capacity)
-0x00204500	survarium::profile_skin_visual_cook::model_folder	manual	0	EAX: ESI, a buffer_string over its 104h bytes holding the folder of [EAX]'s path (up to its last '/'), its +110h byte '/'
+0x00204500	survarium::profile_skin_visual_cook::model_folder	manual	0	EAX: ESI, a buffer_string over its 104h bytes holding the file name of [EAX]'s path (the text after its last '/', all of it without one: 0x204505..0x204547), its +110h byte '/'
 0x003c5510	stlp_std::find<vostok::resources::resource_ptr<survarium::flash_movie_resource,vostok::resources::unmanaged_intrusive_base>*,vostok::resources::resource_ptr<survarium::flash_movie_resource,vostok::resources::unmanaged_intrusive_base> >	manual	0	EAX: the first element equal to *EDI, or ESI (last) when none is (four-way unrolled, as stlport __find)
 0x002acc20	vostok::buffer_vector<survarium::particle_game_effect_presenter::effect_data>::push_back	manual	4	none; asserts "buffer overflow" (the int3 0x2ACC7F, branch 0x2ACC2B) when end == capacity end: m_effects never grows (six inline in a presenter, its constructors 0x297570 / 0x2971C0)
 0x002010e0	survarium::game_options::process_key_input	manual	4	AL: 1 the key wait ends here (Esc, DIK 1, at once 0x2010F2; a key without a conflict, given by assign_binding 0x201384), the caller then calls finish_binding or its copy; 0 it goes on (a key with no name, 0x20110F) or a conflict's message ended it (root.show_reassign_message, +10h shown, +3Ch 48h: 0x20133D..0x20134F)
@@ -2737,7 +2751,7 @@ va	name	source	ret_cleanup	result
 0x00318620	survarium::serialize_local_time	manual	0
 0x00318690	survarium::deserialize_local_time	manual	0	EAX: time in ms
 0x0023c050	survarium::game_world_ui::set_player_icon_position	manual	4	
-0x002dda80	survarium::game_effect_player::resolve_link	manual	8	
+0x002dda80	survarium::game_effect_player::resolve_link	manual	8	the wrapper's cell set to the last of the player's effects (+2Ch, next +4Ch) whose resource (+10h) is the wrapper's (+4), its child +8 when not -1; 0 when none or the wrapper's resource is 0
 0x002e5cf0	survarium::game_effect_ptr_wrapper::deserialize	manual	4	
 0x002ac290	survarium::particle_game_effect_presenter::play_effect	manual	8	
 0x002ac310	survarium::particle_game_effect_presenter::update_effect	manual	8	
@@ -2839,4 +2853,107 @@ va	name	source	ret_cleanup	result
 0x00297630		manual	0	third_person_game_effects_presenter vtable +14h, the presenter's tick (from 0x2DDA6B): when +4 is set (a player's +3A4h, written by vtable +24h 0x31E810 from player::set_effect_presenter 0x1F3769), its +4's object's vfn +14h (the player's own default presenter, +3ACh through +3A8h), then the particle (+8h) and sound (+0B4h) presenters' vfn +14h. Neither +4 nor +10h is cleared when that player takes another holder: a place's presenter last given to a lobby character's player (its player::initialize takes the place's, 0x1F2580, before on_player_ready 0x285085 gives it its own +D2CCh) reaches that player after it is destroyed: _purecall at 0x297642 (rev40 crash 2026-11-01)
 0x0031e810		manual	4	game effects presenters' vtable +24h (the third-person one's, 0xA0B644): +4 := the argument (player::set_effect_presenter passes the player's +3A4h)
 0x002dda40		manual	0	a game_effect_player's presenter tick: each node of its list (+2Ch, next +4Ch) through 0x2DE3A0, then its holder's (+38h) presenter's vfn +14h (0x2DDA6B); base_player::tick 0x2DAB28 (EDI the player +358h), game_world::tick 0x1F7FAF, lobby_menu::tick 0x21D700, game_world_core 0x2D1CF2
+0x00222330	survarium::lobby_menu::on_profile_changed	manual	0	none; the kit shown to the lobby movie: root.select_player_profile, root.fill_player_profile_items (0x222A23: the kit's items value [esp+58h], its profileId and items), the ammo bags and quick slot size, then root.update_profile_slots_count (0x222CD6: containers [esp+0Fh], modifier 0Eh; pockets lobby_menu+3121h, modifier 0Fh; their sum held to six, 0x222B18..0x222B5A) and the weight (0x2221E0); the only caller of both Invokes; called by on_client_status_received (0x21D813) and process_succeeded_inventory_action (0x2762BE)
+0x003b9680	vostok::input::platform::mouse::execute	manual	0	none; the poll, under the mouse's spin lock (+30h): GetDeviceState(DIMOUSESTATE2, 14h bytes; device vtable+24h) into a local, copied into +4..+13h by 0x3B9610 (the last poll's state to +14h..+23h first); on DIERR_NOTACQUIRED or DIERR_INPUTLOST, Acquire (vtable+1Ch, 0x3B971A) and one more read, its "mouse device is lost" line (0x3B97D2) when that one is lost too; a failed Acquire (0x3B971E) or any other failed read (0x3B9704) returns with no input and no line
+0x003b9800	vostok::input::platform::mouse::set_exclusive [descriptive]	manual	4	AL: 1 when SetCooperativeLevel (vtable+34h, 0x3B9846) and Acquire (vtable+1Ch, 0x3B9860) succeeded, else 0; the device Unacquired first (vtable+20h, 0x3B982A), under the mouse's spin lock
+0x00020310	vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::ctor	manual	12	EAX command
+0x00028460	vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::execute	manual	0	void
+0x00028620	vostok::render::functor_with_big_buffer_to_copy_command<draw_scene_params>::on_defer_execution	manual	0	void; vtable 0x9DC800 slot 1: calls the +78h functor with the command itself (push ecx), never a copy; the draw_scene command (0x1F8EE) is made with an empty one (+10h 0)
+0x00310e40	survarium::weapon_core_reload_state_base::on_animation_end_impl	manual	8	
+0x00391c40	vostok::animation::animation_player::subscribe_event_channel	manual	20	
+0x003921a0	vostok::animation::animation_player::unsubscribe_event_channel	manual	8	
+0x00246200	boost::detail::function::function_obj_invoker1<bind_t<callback_return_type, mf1<..., animation_end_aware_state, animation_callback_params&>>>::invoke [descriptive]	manual	0	EAX: the member function's result
+0x001f36d0	survarium::player::apply_new_input	manual	8	no result; the client player's override: copies the input into its input handler (+F470h, when its state +358h is 0 or 2), then base_player::apply_new_input (0x1F372C, return 0x1F3731)
+0x002d8ee0	survarium::base_player::tick_animations	manual	8	no result; ticks the animation player (+750h) and the stamina (player_stamina::tick at 0x2D8FC2) to its second argument
+0x00270950	survarium::lobby_client::send_apply_decal	manual	24	void: writes 46 05 {kit, host, cosmetic, u64 value} on the lobby link (0x37A0E0 begin, 0x379640 send), then the value into the inventory's record of the cosmetic in the host (0x270A1A..0x270AC6: the host by find_item_by_id, the first record whose item id is the cosmetic's; nothing when either is missing) and copy_account_items (0x270ACC); checks no connection itself
+0x0028c2c0	survarium::lobby_menu::scaleform_callback	manual	16	EAX: lobby_menu_logic::call's AL (GFx's caller 0x2AF969 drops it)
+0x002812e0	survarium::lobby_menu_logic::call	manual	8	AL: the named handler's answer, 0 for a name none of its 70h names (0x281308, logged when the log asks: 0x281351)
+0x002346e0	survarium::game_world_ui::set_localization_data	manual	4	void; the hud movie (+8) gets root.set_localization_data of an object: each row of flash_movies_localizations.options' hud_strings (0xA03320) under its UI key, its dictionary key translated (translate_text 0x1FF0F0, so its {NAME}s expanded)
+0x00286260	survarium::lobby_menu::set_localization_data	manual	4	void; the lobby movie (+690h) gets root.set_localization_data of its lobby_menu_strings (0xA0A0A8) rows, translated as the hud's
+0x00220a00	survarium::lobby_menu::update_ui	manual	4	void
+0x001b1840	vostok::render::stage_postprocess::is_not_motion_vector_surface [descriptive]	manual	4	AL: 1 leaves the surface out (accumulate_motion_vectors' remove_if 0x1B66B0 / 0x1B65D0): no G-buffer effect (effects +2Ch 0), or a skinned key (render surface +48h 8, 10h, 20h, 40h) that the list does not keep or a static one that it does not
+0x0034d7d0	vostok::render::vertex_input_type_index [descriptive]	manual	0	EAX: the bit number of a one-bit vertex key, 0 to 14 (1 to 4000h), which is the key's place in the default material's effects (0x1E1B7BC) and CONFIG_VERTEX_INPUT_TYPE of the shaders' permutations; 4000h for any other value
+0x003cd480	vostok::render::options::motion_blur_scale [descriptive]	manual	0	XMM0: motion_blur_scale_parameter of motion_blur.ps by r_motion_blur_quality (options +0E4h): 0 at 0, 0.2 at 1 (0xA2D768), 0.6 at 2 (0xA2D764), 1.0 at 3 and above
+0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	none; every item's moved flag (+2Ch) cleared through 0x396B0 (0x3A890 walks the tree); renderer::render calls it on the scene's tree (scene +9B7664h, vtable +34h) at the end of each frame (0x13DE6B)
+0x005298c0	Scaleform::Render::FilterPrimitive::SetCacheResults	manual	12	void; writes the state (+18h), takes up to two of the results (AddRef) into +1Ch/+20h and lets the old ones go (Release), 0 for the rest
+0x002ac6c0	survarium::particle_game_effect_presenter::effect_data::operator=	manual	0	EAX: the entry written (ESI)
+0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	manual	4	AL 1: a static caster the cascade cache keeps; 0 a dynamic one (model +115h, material kind 8/10h/20h/40h, material +5 in cascade 0)
+0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	manual	0	AL 1: the cascade was flushed (+80C7Ch) or its scroll offset moved 0.001 or more in an axis
+0x001741f0	vostok::render::stage_shadow_direct::is_cascade_updated_this_frame	manual	0	EAX 1 unless r_csm_intermittent_update skips the cascade this frame
+0x002bd2f0	Scaleform::Render::D3D1x::MappedTexture::Map	manual	12	AL: mapped
+0x002bd720	Scaleform::Render::D3D1x::MappedTexture::Unmap	manual	4	
+0x002bcd70	Scaleform::Render::D3D1x::Texture::ReleaseHWTextures	manual	4	
+0x002f0980	survarium::player_movement_speeds::ratio [descriptive]	manual	0	XMM0: the state's ratio of the table ESI: sprint_fwd (+30h) for the mode 3; 1.0 for a direction of no move; else walk (+0..+14h) or, the posture not 0, crouch (+18h..+2Ch) fwd/side/back, aimed (+0Ch / +24h on) with AL
+0x002f0b00	survarium::player_movement_speeds::load [descriptive]	manual	4	EAX: the out table: per state of 0xA122CC (walk_fwd .. sprint_fwd, 13), +i x 4 desired / default and +34h + i x 4 minimal / default of player/movement_speed; +6Ch.. and +8Ch..+98h raw values
+0x000f1fd0	vostok::math::aabb::modify	manual	0	EAX: the box (modified in place); ECX, EDX the sign bits (0 or 1) of the last two terms k.z*size.z, k.y*size.z
+0x000f2bc0	vostok::math::cuboid::test_inexact	manual	4	EAX: 1 inside, 2 outside, 3 intersect
+0x001073b0	vostok::math::aabb_plane::test	manual	0	EAX: 1 inside, 2 outside, 3 intersect
+0x001072e0	vostok::math::aabb_plane::normalize [descriptive]	manual	0	none; the normal and d divided by the normal's length, +10h the corner bits: far | (far ^ 7) << 3, far's bit k set where the normal's k sign bit is clear
+0x0033efe0	survarium::armor::~armor	manual	0	frees its nodes (+838h) without unlinking them; called only by its scalar deleting destructor 0x33EFC0
+0x0033f850	survarium::booster::~booster	manual	0	frees its nodes (+268h) without unlinking them; called only by its scalar deleting destructor 0x33F830
+0x0033f690	survarium::booster::booster	manual	0	EAX = the booster; its 68 floats' nonzero ones become nodes {prev, next, index, value} at +268h, their count +26Ch
+0x0033f990	survarium::booster::add_modifiers	manual	0	appends each node (+268h, +26Ch of them) to the list of its index of the holder's current kit (inventory +174h slot 0Ch the player; profile +6B8h, kit +115h): kit +204h + index x 14h
+0x002f7bb0	survarium::profile_kit_record::profile_kit_record	manual	0	EAX = the record; its 68 lists empty (0x2D59A0 each, +1ACh..), its 68 floats (+9Ch) zero
+0x002d59a0	survarium::modifier_list::modifier_list	manual	0	EAX = the list: count, first, last 0, sorted byte (+10h) 1
+0x00039420	vostok::collision::loose_oct_tree::`scalar deleting destructor'	manual	4	EAX the tree
+0x00039e30	vostok::collision::loose_oct_tree::insert	manual	8	void
+0x0003a1b0	vostok::collision::loose_oct_tree::erase	manual	4	void
+0x0003a1c0	vostok::collision::loose_oct_tree::move	manual	8	void
+0x0003a360	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: the results grew (0 when the tree is empty)
+0x0003a400	vostok::collision::loose_oct_tree::cuboid_query	manual	12	AL: 0 (cuboid_object::process counts no vector)
+0x000396c0	vostok::collision::loose_oct_tree::unmove_all	manual	0	void
+0x0003c4e0	vostok::buffer_vector<vostok::collision::object const *>::push_back	manual	4	void
+0x0010e2a0	boost::function1<void,vostok::collision::object const &>::operator() [descriptive]	manual	4	void
+0x00058b70	vostok::math::transpose	manual	0	EAX = the result (the source transposed, built a row at a time through the stack); only XMM0 changed (the last 8 bytes written, upper half 0)
+0x000eea10	vostok::math::mul4x4	manual	0	EAX = the out matrix = EDX * ECX (4x4; each element ((l0 r0 + l1 r1) + l2 r2) + l3 r3); caller pops; XMM0..7 changed
+0x000ee040	vostok::math::float4x4::try_invert	manual	4	AL 1 with the inverse written to ESP+4 (4x3 invert, through a stack copy), else 0 with it left as it was; the source may be the result (set_w 0x149D8F)
+0x003d3010	vostok::render::texture_pool::add_texture	manual	12	EAX: the texture made; no soft failure: a failed CreateTexture2D asserts (0x3D30D8; int3 0x3D30F1 to break) and then AddRefs the texture it did not get (0x3D30F2), a push past the slots' room asserts (0x3D35C2)
+0x0023a200	survarium::game_world_ui::update_quick_slot	manual	4	
+0x0023a380	survarium::game_world_ui::clear_quick_slot	manual	4	none; draws quick cell [esp+4] empty: zero item info to 0x239CC0 (the movie's slot object) and root.<0xA038E0>, as update_quick_slot does for an empty slot, without writing the cell's cache (+1B5Ch + cell x 8); its one call: the hud's reset loop 0x23B5C1 (all six, then the caches zeroed at 0x23B5D7)
+0x001eede0	survarium::game_world::change_local_input [descriptive]	manual	12	the local player's input given to game_world_core::change_input 0x1FAB50 (0x1EEE0F) of the world's core (its world +1F8h): the same path a relayed input takes; game_world::tick 0x1F7923 its one caller (observed)
+0x002e41d0	survarium::weapon_core::set_ammo_slots	manual	20	
+0x0023a9d0	survarium::game_world_ui::show_replay_ui	manual	4	
+0x00242580	survarium::player_input_handler::events_push_back	manual	0	
+0x00242640	survarium::player_input_handler::events_find	manual	0	EAX: the out iterator (entry ESP+4) with the index of the first event of that action from the first iterator on, the second's index when none; cdecl, the caller pops (add esp,18h at 0x2424AC)
+0x000c2ff0	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay	manual	24	void; offers each accepted leaf to the node callback in traversal order
+0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C16
+0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C27
+0x000a54a0	btDbvt::rayTest<btCollisionWorld::rayTestSingle::RayTester>	manual	0	void, overlapping children in traversal order
+0x000a10b0	btCollisionWorld::rayTestSingle::RayTester::Process	manual	0	void, ray cast against the compound child
+0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	manual	4	void (tail-jumps through engine vtable slot 0; game::execute_scaleform_command returns with ret 4 at 0x1E9BD1)
+0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
+0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
+0x00060860	vostok::sound::composite_sound_cook::create_resource (reads composite_sound.sound_items: filename, resource_type, start_offset, start_offset_max, min_distance, max_distance, enabled; use_master_layer_index, master_layer_index)	manual	8	none; the composite built in place (constructor 0x63CB0 at 0x60988), each item through add_item 0x63F30 with the struct {start_offset, start_offset_max, min_distance (0), max_distance (FLT_MAX 0xA2DC20), enabled byte (1)} at esp+44h of the loop: its byte +11h (patch 269 room tag) is never written by the game
+0x00063f30	vostok::sound::composite_sound::add_item (the item struct copied whole, 14h bytes, after its sound)	manual		none; 5 dwords of the struct (movq, movq, mov), so an item's +15h..+17h are the struct's +11h..+13h
+0x00063d60	vostok::sound::composite_sound::emit_sound_propagators	manual	16	none; per item: sound present, enabled (+14h), min_distance <= |listener - proxy| <= max_distance, then the item's emitter vtable slot 0 with its start offset; no room test (0.69d's at composite_sound::play 0x200635F70)
+0x00064280	vostok::sound::single_sound::emit_sound_propagators	manual	16	none; a propagator made (create_sound_propagator 0x5D2A0, the proxy's scene +68h in EAX), its start delay +1Ch and end delay +20h set, its end +28h = length +2Ch + start (FFFFFFFFh for a stream, +10h), then linked last in the proxy's list (+58h first, +5Ch last, +50h the count; next at +0)
+0x00063cb0	vostok::sound::composite_sound::composite_sound	manual	8	EAX: the composite (ESI); vtables 9E1F98h and, at +108h, 9E1FC0h; +10Ch master layer index FFFFh; +110h/+114h/+118h its items' first, end and capacity (EDI the storage, the count 18h-byte items); +11Ch the seed
+0x0005cff0	vostok::sound::sound_scene::emit_sound_propagators_impl	manual	8	none; the proxy's emitter (+70h) asked for its propagators (vtable slot 0 at 0x5D10E: the proxy, the order's +18h, its +1Ch start plus the proxy's time, end delay 0), then the one that ends last flagged (+34h, 0x5D146); with none made an order of 0x5B5B0 is queued at once (0x5D185); sound_scene.emit (patch 269) is its 0x5D000
+0x0005cea0	vostok::sound::sound_scene::emit_sound_propagators	manual		none; queues emit_sound_propagators_impl 0x5CFF0 for the proxy with the order's repeat byte 0 (0x5CEF0)
+0x0005cc00	vostok::sound::new_sound_propagator::execute_finished_callback	manual	4	none; a looped proxy (mode +2Ch 1): emit_sound_propagators_impl again at once with the order's repeat byte 1 and its start the propagator's end delay (0x5CC38); else an order of 0x5B5B0 queued for the proxy (0x5CC83)
+0x00061220	vostok::sound::single_sound_cook::on_raw_options_loaded	manual	8	reads the raw options result, then requests encoded audio and its RMS with the cooked options
+0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	manual	4	EAX: callback_return_type 0, ret 4 at 0x2A6500
+0x00072e90	btCollisionObject::setCollisionShape	manual	4	none; writes the shape to m_collisionShape +CCh and m_rootCollisionShape +D4h
+0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	manual	0	AL boolean; failure leaves caller regions unchanged, partial resource reservation freed; success copies both region descriptors
+0x000e9f60	iterate_regions<regions_filler>	manual	0	void; appends 16-byte eligible free-region descriptors via E2280
+0x0005a6b0	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (point)	manual	16	EAX: the initialized proxy (ESI)
+0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	manual	16	EAX: decoded bytes
+0x00065ea0	ogg_malloc_impl	manual	0	EAX: sound arena allocation, return at 0x65EB6
+0x00065ec0	ogg_calloc_impl	manual	0	EAX: zeroed sound arena allocation, allocator returns at 0x65EE4
+0x000660c0	vostok::sound::ogg_utils::decompress	manual	0	EAX: total decoded bytes
+0x00074410	bullet_alloc	manual	0	EAX: physics allocator result, return at 0x74433
+0x00074440	bullet_free	manual	0	none
+0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	manual	12	none, moves the tail down in 118h-byte steps then destroys the old tail
+0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	manual	12	none, moves the tail down in 124h-byte steps then destroys the old tail
+0x00402b60	ov_pcm_seek	manual	0	EAX: seek status
+0x004037c0	ov_pcm_tell	manual	0	EDX:EAX: PCM sample at +50h or OV_EINVAL if state at +58h is below OPENED
+0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	manual	0	EAX: first record whose +110h texture matches, or end
+0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	manual	0	EAX: destination after copying the path, retaining the references and copying the remaining fields
+0x0008a130	btAlignedAllocDefault	manual	0	EAX: aligned allocation with original pointer at -4, or null
+0x000684c9	vorbis_staticbook_unpack	manual	0	EAX: unpacked static codebook, or null on failure
+0x0006cd6c	res0_look	manual	0	EAX: initialized residue lookup
+0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	manual	8	none, calls Process on overlapping leaves
+0x000a2c30	btCollisionWorld::objectQuerySingle::VolumeTester::Process	manual	0	none, queries one child of the compound shape
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	manual	0	EAX: first 148h-byte record whose texture at +114h matches, or end
+0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	manual	0	none, destroys the ready entries from begin up to end
 0x0026df70	survarium::base_local_network_client::follow_place_first_person	manual	8	thiscall: ECX the client, ESP+4 the game world, ESP+8 the place (low byte); ret 8. Follows the place in first person only when get_active_player 0x26D6A0 has it; the replay client vtable 0x9FF344 +7Ch (select_player view 0, 0x233EEF..0x233EFF)

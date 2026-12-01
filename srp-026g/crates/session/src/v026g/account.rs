@@ -9,6 +9,7 @@
 //! instance id and how many of it the kit takes; the item itself (its
 //! condition or count, modifications, upgrades) is kept once.
 
+use quick_order::Order as QuickOrder;
 use survarium::v021d;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::faces::Face;
@@ -118,6 +119,10 @@ pub struct Kit {
     pub slots: [Option<KitSlot>; KIT_SLOTS],
     /// What the kit makes of each perk's slot ([`Account::set_perk_slot`]).
     pub perks: KitPerks,
+    /// Which quick place each quick key uses (`quick-slots.md`): the lobby sets it whole, srp
+    /// keeps it, the match gets it (`MatchKit::ordered`). The kit's contents never rewrite it:
+    /// [`QuickOrder::keys`] is what it means for whatever the kit holds.
+    pub quick_order: QuickOrder,
 }
 
 impl Kit {
@@ -128,6 +133,7 @@ impl Kit {
             revision: 1,
             slots: [None; KIT_SLOTS],
             perks: KitPerks::default(),
+            quick_order: QuickOrder::DEFAULT,
         }
     }
 
@@ -159,7 +165,7 @@ pub struct Account {
     /// The clan abbreviation; empty without a clan.
     pub clan_tag: String,
     /// Silver, the one currency (gold was removed 2026-11-08: the balances
-    /// were paid back in silver once, `persist::SqliteGameRepository::pay_back_once`).
+    /// were paid back in silver once, `persist::PAID_BACK`).
     pub generic_money: u32,
     /// All the experience earned; the level follows from it ([`level_at`]).
     pub exp_total: u32,
@@ -201,8 +207,9 @@ pub struct Account {
     /// The settings of the last room it made by hand, its create window's
     /// start ([`super::room_settings`]); none before its first.
     pub room_settings: Option<super::room_settings::RoomSettings>,
-    /// Account-wide, persistent allowances for the first three introductions to each mode.
-    pub mode_introductions: super::mode_intro::Allowances,
+    /// Its matches of each mode the hud introduces with a notice, up to
+    /// three: its first three of a mode show it ([`super::mode_intro`]).
+    pub mode_introductions: super::mode_intro::Introductions,
     /// The matches whose results screen it used a drop card on, sorted,
     /// of those whose reports are kept: one card a match
     /// ([`super::rewards::Results::use_drop_card`]). Kept with the account,
@@ -346,7 +353,7 @@ impl Account {
             room_settings: None,
             mode_introductions: Default::default(),
             drop_cards: Vec::new(),
-            presets: [None; super::presets::PRESETS],
+            presets: [const { None }; super::presets::PRESETS],
             active_preset: super::presets::FIRST_PRESET,
             face: Face::DEFAULT,
         };
@@ -715,7 +722,7 @@ impl Account {
     pub fn change_skills(&mut self, skills: Vec<(u16, u8)>, tree: &SkillsTree) {
         let skills_before = std::mem::replace(&mut self.skills, skills);
         let kits_before: Vec<KitPerks> = self.kits.iter().map(|kit| kit.perks).collect();
-        let presets_before = self.presets.map(|preset| preset.map(|preset| preset.perks));
+        let presets_before = self.presets.each_ref().map(|preset| preset.as_ref().map(|preset| preset.perks));
         self.forget_perk_slots();
         let modifiers_of = |skills: &[(u16, u8)], perks: KitPerks| tree.modifiers(&perks.skills_taken(skills));
         for (index, &perks_before) in kits_before.iter().enumerate() {
@@ -734,7 +741,7 @@ impl Account {
             kit.slots = slots;
             kit.revision = kit.revision.wrapping_add(1);
         }
-        let mut presets = self.presets;
+        let mut presets = self.presets.clone();
         for (preset, before) in presets.iter_mut().zip(presets_before) {
             let (Some(preset), Some(perks_before)) = (preset, before) else {
                 continue;
@@ -776,9 +783,10 @@ impl Account {
         let base = self.layout_of(item_ids, &tree.modifiers(&without.skills_taken(skills)));
         let chosen = |perk: SlotPerk| perk_owned(skills, perk).then(|| perks.get(perk));
         KitPockets::new(
-            base.pockets(),
+            base.pockets_before_tank(),
             chosen(SlotPerk::WeaponPocket),
             chosen(SlotPerk::ArtifactContainer),
+            base.oxygen_tank(),
         )
     }
 
@@ -864,6 +872,15 @@ impl Account {
         kit.slots = slots;
         kit.revision = kit.revision.wrapping_add(1);
         Ok(true)
+    }
+
+    /// The kit at `kit_index` gets the quick keys `order` (the lobby's pick, `quick-slots.md`): the
+    /// order whole, as the lobby made it for what the kit holds; nothing else of the kit changes
+    /// and no revision is made (the kit the client draws is the same). Whether it changed; none for
+    /// a kit the account lacks.
+    pub fn set_quick_order(&mut self, kit_index: usize, order: QuickOrder) -> Option<bool> {
+        let kit = self.kits.get_mut(kit_index)?;
+        Some(std::mem::replace(&mut kit.quick_order, order) != order)
     }
 
     /// The slots of the kit at `kit_index`, `slots`, held to its layout: what its worn items and
@@ -1564,6 +1581,8 @@ mod tests {
                     row,
                     levels: vec![Vec::new(); levels_amount.into()],
                     unknown_modifiers: Vec::new(),
+                    name: String::new(),
+                    description: String::new(),
                 },
             )
             .collect();
@@ -1848,7 +1867,7 @@ mod tests {
         account.change_skills(vec![(DEEP_POCKETS, 1)], &tree);
         assert_eq!(account.kits[0].perks, declined(SlotPerk::WeaponPocket));
         assert!(account.kits[1..].iter().all(|kit| kit.perks == KitPerks::default()));
-        assert_eq!(account.presets[1].map(|preset| preset.is_empty()), Some(true));
+        assert_eq!(account.presets[1].as_ref().map(Preset::is_empty), Some(true));
 
         // A saved account with a choice and no skill (an admin's refund) is repaired so too.
         account.kits[2].perks = declined(CONTAINER);

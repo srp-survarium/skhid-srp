@@ -95,8 +95,6 @@ Not found.	Nije pronađeno.
 Too many wrong tokens; wait a minute.	Previše pogrešnih tokena; sačekajte minut.
 Wrong token.	Pogrešan token.
 No such user.	Nema takvog korisnika.
-Silver and gold are whole numbers, + or -, or empty.	Srebro i zlato su celi brojevi, + ili -, ili prazno.
-{user}: now {silver_now} silver and {gold_now} gold.	{user}: sada {silver_now} srebra i {gold_now} zlata.
 New accounts are taken again.	Novi nalozi se ponovo primaju.
 New accounts are refused; existing players sign in as before.	Novi nalozi se ne primaju; postojeći igrači se prijavljuju kao i ranije.
 Maintenance cancelled.	Održavanje je otkazano.
@@ -138,9 +136,8 @@ Q:	P:
 A:	O:
 If something goes wrong	Ako nešto pođe naopako
 Download the files	Preuzmi datoteke
-Download the game	Preuzmi igru
 The download link is coming soon.	Link za preuzimanje stiže uskoro.
-Can't download? Run {script}: it downloads the whole game into a Survarium folder beside it.	Ne možete da preuzmete? Pokrenite {script}: preuzima celu igru u folder Survarium pored sebe.
+Chrome or your antivirus refuses the download? Try this script: {script}. It downloads the whole game into a Survarium folder beside it.	Chrome ili antivirus ne dozvoljava preuzimanje? Probajte ovu skriptu: {script}. Preuzima celu igru u folder Survarium pored sebe.
 Get the game	Nabavi igru
 The link is coming soon.	Link stiže uskoro.
 Get the original Survarium 0.26g (build 2777) and unpack it.	Nabavite originalni Survarium 0.26g (build 2777) i raspakujte ga.
@@ -155,10 +152,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Pokrenite <code>Skhid.bat</cod
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows upozorava na nepoznatog izdavača? Dozvolite pokretanje.<br>Linux: <code>bash Skhid.sh launcher</code>, pogledajte <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows upozorava na nepoznatog izdavača? Dozvolite pokretanje.<br>Linux: <code>bash Skhid.sh</code>, pogledajte <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Pokrenite <code>play_skhid.bat</code> u folderu <code>game\\binaries\\x86</code>.
-Start it with this command line:	Pokrenite igru ovom komandom:
-english	english
-server address	adresa servera
-language: english, russian, ukrainian	jezik: english, russian, ukrainian
 Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (ukrajinski „istok“) je server zajednice na kom klijent Survarium {version} ponovo može da se prijavi, trguje, okuplja odrede i igra mečeve.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord projekta: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Rani test server.
@@ -167,7 +160,6 @@ How to play	Kako igrati
 Download our files and unpack them into an empty folder (e.g. D:\\Survarium). <b>You do this only once.</b>	Preuzmite naše datoteke i raspakujte ih u prazan folder (npr. D:\\Survarium). <b>Ovo radite samo jednom.</b>
 Download our files and unpack them into the game's folder, the one with the <code>game</code> folder, replacing files. <b>You do this only once.</b>	Preuzmite naše datoteke i raspakujte ih u folder igre, onaj sa folderom <code>game</code>, uz zamenu datoteka. <b>Ovo radite samo jednom.</b>
 Download our files and unpack them over the game's <code>game</code> folder.	Preuzmite naše datoteke i raspakujte ih preko foldera <code>game</code> igre.
-Download the patched game and unpack it.	Preuzmite izmenjenu igru i raspakujte je.
 Sign in with any name and password: a new name registers itself. Remember the password.	Prijavite se bilo kojim imenom i lozinkom: novo ime se samo registruje. Zapamtite lozinku.
 New accounts are taken.	Novi nalozi se primaju.
 Stop new registrations	Zaustavi nove registracije
@@ -177,7 +169,6 @@ Shown once the token is right.	Prikazuje se kada je token ispravan.
 Password	Lozinka
 User name	Korisničko ime
 Silver, + or -	Srebro, + ili -
-Gold, + or -	Zlato, + ili -
 Change	Promeni
 Admin	Administrator
 Token	Token
@@ -408,6 +399,7 @@ Kills	Ubistva
 Deaths	Smrti
 K/D	K/D
 Kills/min	Ubistva/min
+Experience/min	Iskustvo/min
 Assists	Asistencije
 Score	Rezultat	stats
 Avg score	Prosečan rezultat
@@ -436,6 +428,7 @@ Draw	Nerešeno
 Left	Izašao
 won	je pobedio
 More players	Još igrača
+More matches	Još mečeva
 Older matches	Stariji mečevi
 Hours played	Odigrani sati
 Replay	Snimak
@@ -456,6 +449,7 @@ Favourite equipment	Omiljena oprema
 HS %	U glavu %
 Avg distance	Prosečna udaljenost
 Through walls	Kroz zidove
+WALLS %	ZIDOVI %
 Ricochets	Rikošetom
 No weapons counted yet.	Još nije prebrojano nijedno oružje.
 No public matches yet.	Još nema javnih mečeva.
@@ -470,7 +464,6 @@ Nobody yet.	Još niko.
 Modes	Režimi
 Every mode: its rules, numbers and maps.	Svaki režim: pravila, brojevi i mape.
 Versions	Varijante
-Public rooms only	Samo javne sobe
 Private rooms only	Samo privatne sobe
 Not offered now	Trenutno se ne nudi
 Respawn after {0} s.	Ponovno oživljavanje posle {0} s.
@@ -511,10 +504,10 @@ Bring it to your own base: 1 point, and the round ends.	Donesite ga u svoju bazu
 The carrier is slower and seen by everyone.	Nosilac je sporiji i svi ga vide.
 Respawn in waves every {0} s.	Oživljavanje u talasima na svakih {0} s.
 Time limit {0}: the higher score wins; a tie plays {1} of sudden death without respawns.	Vremensko ograničenje {0}: pobeđuje veći rezultat; kod nerešenog {1} iznenadne smrti bez oživljavanja.
-Sniper rifles, silenced guns and guns without automatic fire are replaced.	Snajperske puške, oružje sa prigušivačem i oružje bez automatske paljbe se zamenjuju.
-Rooms up to level {0}: {1}.	Sobe do nivoa {0}: {1}.
-Other rooms: {0}.	Ostale sobe: {0}.
-Sight: {0}.	Nišan: {0}.
+Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).	Svi se bore jurišnim puškama: snajperske puške, oružje s prigušivačem i oružje bez automatske paljbe zamenjuju se sa {0} (sobe do nivoa {1}) ili {2} (više sobe).
+Each comes with an {0}.	Svaka ima {0}.
+a revolver	revolver
+a lever-action rifle	puška sa polužnim zatvaračem
 Every kit: {0} only.	Svaki komplet: samo {0}.
 Every kit: {0} and {1}.	Svaki komplet: {0} i {1}.
 Everyone plays the same {0} random kits.	Svi igraju iste {0} nasumične komplete.
@@ -522,9 +515,14 @@ Level bands: {0}.	Opsezi nivoa: {0}.
 A room draws bands up to its level.	Soba izvlači opsege do svog nivoa.
 Each kit a gun of another class, with random bonuses and attachments.	U svakom kompletu oružje druge klase, sa nasumičnim bonusima i dodacima.
 {0} % of deals: pistols only.	{0} % deljenja: samo pištolji.
-Plain FFA: {0} % of FFA cards.	Obični FFA: {0} % FFA karata.
+Everyone plays his own kits.	Svako igra svojim kompletima.
+Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Svi igraju iste {0} nasumična kompleta, svaki sa jednim pištoljem; treći komplet ostaje prazan.
+Pistols of levels {0}: {1}.	Pištolji nivoa {0}: {1}.
+A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Soba izvlači opsege do svog nivoa; soba iznad nivoa 10 igra 0–5 ili 6–10.
+Two different pistols of the band, with random armour, bonuses and attachments.	Dva različita pištolja opsega, sa nasumičnim oklopom, bonusima i dodacima.
 {0} % of FFA cards.	{0} % FFA karata.
 FFA: Roulette	FFA: Rulet
+FFA: Pistols	FFA: Pištolji
 
 # The wiki's weapons and simulators (pages built at a release: scripts/site-texts)
 Search weapons	Pretraga oružja
@@ -565,6 +563,7 @@ No effect fully aimed.	Ne deluje pri potpunom nišanjenju.
 Spread while walking {v} per rank, from the hip or aiming in. Not crouch-walking.	Rasipanje pri hodanju {v} po rangu, sa boka ili pri ulasku u nišanjenje. Ne važi pri hodanju u čučnju.
 Spread from broken arms {v} per rank.	Rasipanje zbog slomljenih ruku {v} po rangu.
 This weapon's kick ranges, up and sideways. Not the camera shake.	Opsezi trzaja ovog oružja, nagore i u stranu. Bez podrhtavanja kamere.
+This weapon's base spread, in every shot: all of the spread fully aimed, little of it from the hip. Not the stance's spread or a shot's.	Osnovno rasipanje ovog oružja, u svakom hicu: celo rasipanje pri potpunom nišanjenju, mali njegov deo sa boka. Ne rasipanje od stava ni od hica.
 The stance's spread and each shot's. No effect sprinting, jumping or fully aimed.	Rasipanje od stava i od svakog hica. Ne deluje pri sprintu, skoku ni potpunom nišanjenju.
 Each shot's kick with any weapon: up, sideways and the camera shake.	Trzaj svakog hica iz bilo kog oružja: nagore, u stranu i podrhtavanje kamere.
 Base	Osnovno
@@ -717,6 +716,9 @@ Battery spawn	Pojavljivanje baterije
 Charger	Punjač
 Research unit	Istraživačka jedinica
 Spawn	Pojavljivanje
+Glow of the Forest	Sjaj Šume
+Bases	Baze
+Base	Baza	hunt
 
 # The damage calculator (a page built at a release: scripts/site-texts)
 Feet	Stopala	parts
@@ -728,7 +730,7 @@ Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration make
 {drug}: {pool} takes ×{k} for {s} s after use ({delay} s to kick in).	{drug}: {pool} prima ×{k} tokom {s} s posle upotrebe (deluje posle {delay} s).
 Inside an anomaly: damage ×{k}, before armour.	U anomaliji: šteta ×{k}, pre oklopa.
 This weapon takes no damage bonuses.	Ovo oružje ne prima bonuse štete.
-Come with the weapon; cannot be changed.	Dolaze sa oružjem; ne mogu se menjati.
+Comes with the weapon; cannot be changed.	Dolazi sa oružjem; ne može se menjati.
 An item holds at most 3 modifications. Bonuses on one stat add up before they apply.	Predmet ima najviše 3 modifikacije. Bonusi na istu osobinu se sabiraju pre primene.
 This item takes no armour bonuses.	Ovaj predmet ne prima bonuse oklopa.
 Nothing worn covers the {part}.	Ništa od opreme ne štiti: {part}.
@@ -920,3 +922,133 @@ Healing	Lečenje
 Previous shot	Prethodni hitac
 Next shot	Sledeći hitac
 Damage calculator	Kalkulator štete Survarium	title
+# The wiki's artefacts (src/artefacts.rs)
+Every artefact: what it gives carried and fired, how copies stack, where it is found.	Svaki artefakt: šta daje kad se nosi i kad se aktivira, kako se kopije slažu, gde se nalazi.
+Artefact	Artefakt
+Passive	Pasivni
+Active	Aktivni
+Active time	Trajanje
+Cooldown	Hlađenje
+Skill	Veština
+Rules	Pravila
+Movement speed	Brzina kretanja
+Stamina regeneration	Obnova energije
+Stamina use	Potrošnja energije
+Slowdown from hits	Usporavanje od pogodaka
+Against	Protiv
+Body parts	Delovi tela
+Penetration	Probojnost
+Health	Zdravlje
+Cures injuries	Leči povrede
+Regeneration	Regeneracija
+Regeneration delay	Kašnjenje regeneracije
+Regenerates up to	Obnavlja se do
+HP	HP	unit
+Carried in a container: passive. A death leaves them in that kit.	U kontejneru: pasiv. Posle smrti ostaju u tom kompletu.
+A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Taster aktivira svaku spremnu kopiju svoje vrste i ponovo pokreće hlađenje onih koje se još hlade.
+Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopije iste vrste se sabiraju (pasiv Oniksa se množi); računaju se najviše 4.
+Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Aktivacija Federa i Živokosta dodaje se pasivu; Oniksova ga zamenjuje.
+Onyx fired together: one reduction, 1 s longer per extra copy.	Oniksi aktivirani zajedno: jedno smanjenje, 1 s duže za svaku dodatnu kopiju.
+Power per activation	Snaga po aktivacijama
+Activations	Aktivacije
+Power	Snaga	artefact
+Next activation	Sledeća aktivacija
+Regeneration limit	Granica regeneracije
+Missing health restored	Vraćeno izgubljeno zdravlje
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Svaka aktivacija ostavlja artefaktu 80% snage: 100 → 80 → 64 → 51%…, a 90% dok njegov nosilac ima {booster} u džepu: 100 → 90 → 81 → 73%… Nikad se ne istroši, a aktivacije ostaju uz tu kopiju dok ne dobiješ novu.
+Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Svaki red: posle toliko aktivacija po 80% — pasiv sada i sledeća aktivacija. Slabe samo kopije koje taster aktivira.
+It still cures injuries on every activation.	I dalje leči povrede pri svakoj aktivaciji.
+Its skills work at its power: {skills}.	Njegove veštine deluju njegovom snagom: {skills}.
+Regeneration limit adds to each body part's own limit, never past full.	Granica regeneracije dodaje se sopstvenoj granici svakog dela tela, nikad preko punog.
+
+# The maps' anomalies (scripts/maps-tab/ui.js)
+Anomalies	Anomalije
+Anomaly	Anomalija
+Artefacts come from the anomalies. Each anomaly puts one of its artefacts into one of its free containers, one per time window, until its maximum lies uncollected; a pickup starts the window again. It gives only those of its artefacts that no player is carrying. Point at an anomaly or an artefact (or tap it) for its numbers.	Artefakti dolaze iz anomalija. Svaka anomalija stavlja jedan od svojih artefakata u jedan od svojih slobodnih kontejnera, jedan po vremenskom prozoru, dok ne leži njen maksimum nesakupljenih; podizanje artefakta pokreće prozor iznova. Daje samo one svoje artefakte koje ne nosi nijedan igrač. Pokažite na anomaliju ili artefakt (ili ga dodirnite) za njene brojke.
+{s} s	{s} s
+{a}–{b} s	{a}–{b} s
+Holds	Sadrži
+First one	Prvi
+Then every	Zatim svakih
+Chance	Šansa
+Max uncollected	Najviše nesakupljenih
+Search	Pretraga	artefact
+Zones switch every	Zone se smenjuju svakih
+After a pickup the next one comes {next} later; that container stays empty for {cooldown}.	Posle podizanja sledeći dolazi za {next}; taj kontejner ostaje prazan {cooldown}.
+Its own zone does no damage.	Njena sopstvena zona ne nanosi štetu.
+Searching a container takes {search}; after a pickup it stays empty for {cooldown}.	Pretraga kontejnera traje {search}; posle podizanja ostaje prazan {cooldown}.
+After a pickup the next one comes {next} later.	Posle podizanja sledeći dolazi za {next}.
+whole body	celo telo
+{n} % a hit, at most every {t}	{n} % po pogotku, najviše svakih {t}
+deadly	smrtonosno
+{n} % a second	{n} % u sekundi
+Damage is a share of each body part's health, before armour.	Šteta je udeo zdravlja svakog dela tela, pre oklopa.
+It gives no artefacts.	Ne daje artefakte.
+
+# The stats' Maps and Modes boards.
+Last 7 days	Poslednjih 7 dana
+Last 24 hours	Poslednja 24 sata
+Avg length	Prosečno trajanje
+Sides	Strane
+No result	Bez rezultata
+Share	Udeo
+Trend	Kretanje
+by hour	po satima
+by day	po danima
+by week	po nedeljama
+Most played maps and modes	Najigranije mape i režimi
+
+# The modes and weathers as the game names them (client-patches/localization: the stats' Maps and Modes boards, the match lists).
+Protective device	Zaštitni uređaj
+Protective device: chargers	Zaštitni uređaj: punjači
+Team Deathmatch	Timska eliminacija
+Research	Istraživanje
+Protective device: blackout	Zaštitni uređaj: zamračenje
+Free for all	Svako protiv svakoga
+Freeze Tag	Zamrzavanje
+Artifact Hunt	Lov na artefakt
+FFA: Racket	FFA: Galama
+FFA: Saloon	FFA: Salun
+FFA: Saloon (Winchester)	FFA: Salun (Winchester)
+Mode {0}	Režim {0}
+day	dan	weather
+rain	kiša	weather
+evening	veče	weather
+night	noć	weather
+before rain	pred kišu	weather
+Weathers	Vreme
+Variants	Varijante
+History since {0}.	Istorija od {0}.
+History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there.	Istorija od {0}, i još {1} ranijih mečeva obnovljenih iz njihovih snimaka, od {2}; mečevi pre {0} nisu svi tu.
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Kamuflaže
+Decals	Oznake
+Every camouflage: how to get it.	Svaka kamuflaža: kako se dobija.
+Every decal: how to get it.	Svaka oznaka: kako se dobija.
+Given to account {0}	Dodeljuje se nalogu {0}
+Premium	Premijum
+Flags	Zastave
+Coats of arms and emblems	Grbovi i amblemi
+{count} items, each given to the account of the same id	Komada: {count}; svaki se dodeljuje nalogu sa istim ID-jem
+Sold by the factions	Prodaju frakcije
+Badges	Bedževi
+Drops	Dropovi
+Given	Dodeljuju se
+Each faction sells its own for silver.	Svaka frakcija prodaje svoje za srebro.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Prodaju se za srebro: bedž frakcije prodaje ta frakcija od čina koji nosi u imenu, ostale svaki trgovac.
+Sold for silver by every trader.	Prodaju se za srebro kod svakog trgovca.
+Found in drops, never one you already have.	Ispadaju u dropu, nikad one koje već imaš.
+Each is given to one account.	Svaki predmet se dodeljuje jednom nalogu.
+In players' kits	U kompletima igrača
+A user name: 1 to 99 bytes, no control or invisible characters.	Ime za prijavu: od 1 do 99 bajtova, bez kontrolnih i nevidljivih znakova.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Nalog #{account_id} napravljen: ime za prijavu {login}, prikazuje se kao {name}. Prva prijava postavlja lozinku; ako se ne iskoristi, ističe {at} UTC.
+An account signs in with that user name already.	Nalog sa tim imenom za prijavu već postoji.
+Create	Napravi
+Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Pravi nalog i kad su registracije zatvorene. Nema lozinku: postavlja je prva prijava igrača sa ovim imenom. Ako se {hours} sati ne iskoristi, ističe i niko više ne može da se prijavi na njega.
+New account	Novi nalog
+Not signed in yet	Još se nisu prijavili
+Shown name (empty: from the user name)	Prikazano ime (prazno: iz imena za prijavu)
+User name the player will sign in with	Ime za prijavu kojim će se igrač prijavljivati
+expired {0} UTC	isteklo {0} UTC
+until {0} UTC	do {0} UTC

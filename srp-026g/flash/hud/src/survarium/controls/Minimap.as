@@ -10,7 +10,8 @@ package survarium.controls
    import scaleform.clik.layout.LayoutData;
    import survarium.modes.ArtefactHuntState;
    import survarium.modes.FrozenPlaces;
-   
+   import survarium.modes.RevealedPlaces;
+
    // Whether a minimap shows is its owner's (the HUD: the setting's position, and the map): a
    // Minimap never sets its own visible. It says whether it has a map (hasMap) and dispatches
    // MAP_LOADED when setProps loads one.
@@ -30,8 +31,6 @@ package survarium.controls
       public var compass_border:MovieClip;
       
       private const to_dir:Number = 57.29577951308232;
-      
-      private var level_03_map:BitmapData = new minimap_base();
       
       protected var _cx:Number = 1;
       
@@ -68,32 +67,36 @@ package survarium.controls
          "artefact_hunt_artefact":ArtefactMinimapPoint
       };
       
-      protected var _levels:Object = {
-         "level_01":new minimap_rudnya(),
-         "level_02":new minimap_school(),
-         "level_03":level_03_map,
-         "level_04":new minimap_zavod(),
-         "test":level_03_map,
-         "level_03_evn":level_03_map,
-         "level_03_rain":level_03_map,
-         "level_05":new minimap_fort(),
-         "level_06":new Map_06(),
-         "level_07":new Map_07(),
-         "level_08":new Map_08(),
-         "level_09":new Map_09(),
-         "v032a_level_09":new Map_09(),
-         "v044a_level_09":new minimap_v044a_level_09(),
-         "v011e_level_04":new minimap_zv11e(),
-         "v011e_level_03":new minimap_bv11(),
-         "cs_mp_bath":new minimap_cs_mp_bath(),
-         "cs_mp_military_1":new minimap_cs_mp_military_1(),
-         "cs_training_camp":new minimap_cs_training_camp(),
-         "cs_mp_rembasa":new minimap_cs_mp_rembasa(),
-         "soc_ug_station":new minimap_soc_ug_station(),
-         "soc_ug_depository":new minimap_soc_ug_depository(),
-         "cs_mp_firestation":new minimap_cs_mp_firestation()
+      private static const MAP_CLASSES:Object = {
+         "level_01":minimap_rudnya,
+         "level_02":minimap_school,
+         "level_03":minimap_base,
+         "level_04":minimap_zavod,
+         "test":minimap_base,
+         "level_03_evn":minimap_base,
+         "level_03_rain":minimap_base,
+         "level_05":minimap_fort,
+         "level_06":Map_06,
+         "level_07":Map_07,
+         "level_08":Map_08,
+         "level_09":Map_09,
+         "v032a_level_09":Map_09,
+         "v044a_level_09":minimap_v044a_level_09,
+         "v011e_level_04":minimap_zv11e,
+         "v011e_level_03":minimap_bv11,
+         "cs_mp_bath":minimap_cs_mp_bath,
+         "cs_mp_military_1":minimap_cs_mp_military_1,
+         "cs_training_camp":minimap_cs_training_camp,
+         "cs_mp_rembasa":minimap_cs_mp_rembasa,
+         "soc_ug_station":minimap_soc_ug_station,
+         "soc_ug_depository":minimap_soc_ug_depository,
+         "cs_mp_firestation":minimap_cs_mp_firestation
       };
       
+      // The corner and Tab maps display the same unmodified bitmap. Keep only the current map
+      // in this HUD movie, including when two level names use the same image.
+      private static var currentMap:BitmapData;
+
       protected var _objects:Dictionary = new Dictionary(true);
       
       protected var _objects_static:Dictionary = new Dictionary(true);
@@ -130,10 +133,15 @@ package survarium.controls
       // Artifact Hunt: the carrier's place (an icon's player_id), -1 none; his icon is marked
       // (MinimapObjectPlayer.carrying).
       protected var _carrier:int = -1;
+      private var _localRing:CarryRing;
 
       // Freeze Tag (HUD.freeze_tag_rows): the places frozen; a frozen teammate's icon is ice blue
       // (MinimapObjectPlayer.frozen), an enemy's as it is.
       protected var _frozen:FrozenPlaces = FrozenPlaces.NONE;
+
+      // Freeze Tag (HUD.freeze_tag_revealed): the places revealed, a team's last one fighting; an
+      // enemy's icon of one is marked red (MinimapObjectPlayer.revealed). The HUD tells the Tab map, and the corner minimap by HUD.REVEALED_ON_MINIMAP.
+      protected var _revealed:RevealedPlaces = RevealedPlaces.NONE;
 
       // The players' names by place (setPlayerNames: the Tab list's rows, id the place, which is an
       // icon's player_id) and whether they show over the icons (namesShown: the Tab map while Alt is
@@ -142,7 +150,7 @@ package survarium.controls
 
       protected var _namesShown:Boolean = false;
 
-      // A map not shown (the Tab map while its list is closed) is held: it draws no update, it keeps
+      // A map hidden by its setting or by Tab is held for player updates. It keeps
       // the last players' (setPlayersData) and the local player's (updatePlayerPos) and draws them
       // when it shows again. Null while the map follows every update.
       private var _held:HeldUpdates = null;
@@ -299,6 +307,8 @@ package survarium.controls
          if(value)
          {
             _held = new HeldUpdates();
+            // A carrier or a frozen/revealed place can change before the next player update.
+            _held.players = this._data;
             return;
          }
          var updates:HeldUpdates = this._held;
@@ -429,7 +439,7 @@ package survarium.controls
             }
          }
          this.setObjectData(this._exeObjects);
-         CarryRing.mark(this.minimap.player,state != null && state.viewerCarries);
+         this._localRing = CarryRing.update(this.minimap.player,this._localRing,state != null && state.viewerCarries);
          if(carrier != this._carrier)
          {
             this._carrier = carrier;
@@ -483,6 +493,19 @@ package survarium.controls
          }
       }
       
+      public function set revealed(places:RevealedPlaces) : void
+      {
+         if(places == this._revealed)
+         {
+            return;
+         }
+         _revealed = places;
+         if(this._data && !this._held)
+         {
+            this.setData(this._data);
+         }
+      }
+
       public function clear_minimap() : void
       {
          var _inst:MinimapObject = null;
@@ -534,10 +557,12 @@ package survarium.controls
             else
             {
                trace("update::",_obj.player_id);
+               MinimapObjectPlayer(this._objects[_obj.player_id]).type = _obj.type;
                this.updateObjectPos(_obj.player_id,_obj.player_pos_x,_obj.player_pos_y,0,this._objects);
             }
             MinimapObjectPlayer(this._objects[_obj.player_id]).carrying = _obj.player_id == this._carrier;
             MinimapObjectPlayer(this._objects[_obj.player_id]).frozen = this.frozenTeammate(_obj);
+            MinimapObjectPlayer(this._objects[_obj.player_id]).revealed = this.revealedEnemy(_obj);
             i++;
          }
          this.clear_objects(this._objects);
@@ -546,6 +571,12 @@ package survarium.controls
             this.showNames();
          }
          this.update_objects();
+      }
+
+      // An enemy of the local player who is revealed (the exe lists him whatever his spotted time).
+      private function revealedEnemy(player:Object) : Boolean
+      {
+         return player.team != this._my_team && this._revealed.has(player.player_id);
       }
 
       // A teammate of the local player (not himself) who is frozen.
@@ -706,7 +737,12 @@ package survarium.controls
          }
          this._map_sx = _obj.size * 2;
          this._map_sy = _obj.size * 2;
-         var _mapb:BitmapData = this._levels[value.map];
+         var mapClass:Class = MAP_CLASSES[value.map];
+         if(!(currentMap is mapClass))
+         {
+            currentMap = new mapClass();
+         }
+         var _mapb:BitmapData = currentMap;
          this._cx = _mapb.width / this._map_sx;
          this._cy = _mapb.height / this._map_sy;
          if(this._centerPlayer)
@@ -726,8 +762,11 @@ package survarium.controls
             this.sizeBitmap.width = max_size;
             this.sizeBitmap.height = max_size;
          }
-         this._mapVisibleRectangle = _mapb.getColorBoundsRect(16777215,0,false);
-         this._mapBitmap.bitmapData = _mapb;
+         if(this._mapBitmap.bitmapData !== _mapb)
+         {
+            this._mapVisibleRectangle = null;
+            this._mapBitmap.bitmapData = _mapb;
+         }
          dispatchEvent(new Event(MAP_LOADED));
       }
       
@@ -748,14 +787,15 @@ package survarium.controls
       
       public function getVisibleRectangle() : Rectangle
       {
-         if(Boolean(this._mapVisibleRectangle) && Boolean(this._mapBitmap.bitmapData) && this._mapVisibleRectangle.width == 0)
+         // Only the Tab layout needs the cropped bounds, and only once per image.
+         var bitmap:BitmapData = this._mapBitmap.bitmapData;
+         if(this._mapVisibleRectangle == null && bitmap != null)
          {
-            this._mapVisibleRectangle = this._mapBitmap.bitmapData.rect;
-            trace("new_mapVisibleRectangle",this._mapVisibleRectangle);
-         }
-         else
-         {
-            trace("cur_mapVisibleRectangle",this._mapVisibleRectangle);
+            this._mapVisibleRectangle = bitmap.getColorBoundsRect(16777215,0,false);
+            if(this._mapVisibleRectangle.width == 0)
+            {
+               this._mapVisibleRectangle = bitmap.rect;
+            }
          }
          return this._mapVisibleRectangle;
       }

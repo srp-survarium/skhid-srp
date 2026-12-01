@@ -21,6 +21,7 @@ package survarium.rooms
     import survarium.controls.TopMenu;
     import survarium.constants.JoinHold;
     import survarium.constants.RoomCode;
+    import survarium.constants.RoomKind;
     import survarium.constants.RoomPhase;
     import survarium.constants.ChatChannel;
     import survarium.constants.ChatTab;
@@ -92,8 +93,19 @@ package survarium.rooms
         internal var _room:Object = null;
         internal var _roomAt:int = 0;
         internal var _code:int = RoomCode.NONE;
+        // The pool's entries a private room may hold (`offered`): the create
+        // window's tiles, each by its bit (`index`).
         internal var _pool:Array = [];
+        // The maps only an open room's card shows (a free-for-all played
+        // with a twist only: Military Warehouses), in no create window: the
+        // cards, rooms and matches on them are named and drawn by these.
+        internal var _onlyShown:Array = [];
+        // Both lists' rows.
         internal var _poolTotal:int = -1;
+        // The team sizes a room with bots may have, and the one its create
+        // window shows first (the pool's header, `S1;M`).
+        internal var _botSizes:Array = [];
+        internal var _botSize:int = 0;
         // The create window's start (RoomsCreate.formOf): the player's last
         // room made by hand, or the defaults (`S1;F`), fitted by the server
         // to the pool and the gear. Asked as the lobby comes up (the pool
@@ -237,11 +249,12 @@ package survarium.rooms
             return _room != null;
         }
 
-        // In a room with a PIN, whose matches take no drop card
-        // (LobbyMenu.fill_victory_screen; a PIN is the room's for life).
-        public function get inPinRoom():Boolean
+        // Whether the results screen of the match just played takes a drop card: any but a match of
+        // the asker's room when that is a private one (LobbyMenu.fill_victory_screen; a room's kind
+        // is its own for life).
+        public function get matchTakesDropCard():Boolean
         {
-            return _room != null && _room.pin;
+            return _room == null || RoomKind.takesDropCard(_room.kind);
         }
 
         // LobbyMenu.set_equipment_level: the player's own level.
@@ -813,7 +826,7 @@ package survarium.rooms
         // Every page of the pool is in.
         private function poolIn():Boolean
         {
-            return _poolTotal >= 0 && _pool.length >= _poolTotal;
+            return _poolTotal >= 0 && _pool.length + _onlyShown.length >= _poolTotal;
         }
 
         // The form is wanted anew: asked now if the pool is in (it names
@@ -884,13 +897,13 @@ package survarium.rooms
                     var f:Array = RoomsWire.fields(rows[i]);
                     _rooms.push({"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
                         "players": int(f[4]), "phase": int(f[5]), "secs": int(f[6]), "map": int(f[7]),
-                        "pin": f[8] != "0", "bots": f[8] == "2", "name": f.slice(9).join(";")});
+                        "kind": RoomsWire.listKind(f[8]), "name": f.slice(9).join(";")});
                 }
                 var sig:String = "";
                 for (var q:int = 0; q < _rooms.length; q++)
                 {
                     var r0:Object = _rooms[q];
-                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.pin, r0.name].join(",") + "|";
+                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name].join(",") + "|";
                 }
                 sig += _total;
                 // A squad's soldier has Join and New room greyed: drawn
@@ -909,17 +922,31 @@ package survarium.rooms
             {
                 _poolTotal = int(head[2]);
                 var page:int = int(head[3]);
+                if (head.length > 5)
+                {
+                    _botSizes = [];
+                    var sizes:Array = String(head[4]).split(".");
+                    for (var bs:int = 0; bs < sizes.length; bs++)
+                        if (int(sizes[bs]) > 0)
+                            _botSizes.push(int(sizes[bs]));
+                    _botSize = int(head[5]);
+                }
                 if (page == 0)
+                {
                     _pool = [];
+                    _onlyShown = [];
+                }
                 for (var j:int = 1; j < rows.length; j++)
                 {
                     var p:Array = RoomsWire.fields(rows[j]);
                     if (p.length < 6 || hasEntry(int(p[0])))
                         continue;
-                    _pool.push({"index": int(p[0]), "map": int(p[1]), "level": int(p[2]), "weather": int(p[3]),
-                        "mode": int(p[4]), "extra": p[5] == "1", "bots": p[6] == "1"});
+                    // `offered` 0: only shown; a server before it offers every row.
+                    var offered:Boolean = p.length < 8 || p[7] != "0";
+                    (offered ? _pool : _onlyShown).push({"index": int(p[0]), "map": int(p[1]), "level": int(p[2]),
+                        "weather": int(p[3]), "mode": int(p[4]), "extra": p[5] == "1", "bots": p[6] == "1"});
                 }
-                if (_pool.length < _poolTotal && rows.length > 1)
+                if (_pool.length + _onlyShown.length < _poolTotal && rows.length > 1)
                     ask(RoomsWire.POOL + page + 1, RoomsWire.POOL_ASK_ROWS);
                 else
                 {
@@ -1015,9 +1042,8 @@ package survarium.rooms
                 var was:Object = _room;
                 _room = {"key": int(head[2]), "level": int(head[3]), "max": int(head[4]), "size": int(head[5]),
                     "wait": int(head[6]), "phase": int(head[7]), "secs": int(head[8]), "owner": head[9] == "1",
-                    "pool": int(head[10]), "serial": int(head[12]), "pin": head[13] == "1", "next": int(head[14]), "min": int(head[15]),
-                    "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null,
-                    "bots": false};
+                    "pool": int(head[10]), "serial": int(head[12]), "kind": RoomsWire.stateKind(head[13], rows), "next": int(head[14]), "min": int(head[15]),
+                    "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null};
                 var squads:String = "";
                 _roomAt = getTimer();
                 // A new vote (another room, or after its match): its alert
@@ -1048,9 +1074,6 @@ package survarium.rooms
                     // A private room's teams, a digit a member (its owner's).
                     else if (r[0] == "A")
                         _room.teams = String(r[1]);
-                    // A private room with bots: its matches are filled with them.
-                    else if (r[0] == "B")
-                        _room.bots = true;
                     // Its squads' marks, a character a member (0: none).
                     else if (r[0] == "S")
                         squads = String(r[1]);
@@ -1117,19 +1140,24 @@ package survarium.rooms
             return say("st_srp_rooms_waiting_short");
         }
 
+        // A row of the pool by its index, either list's.
         internal function hasEntry(index:int):Boolean
         {
-            for (var i:int = 0; i < _pool.length; i++)
-                if (_pool[i].index == index)
-                    return true;
+            for each (var list:Array in [_pool, _onlyShown])
+                for (var i:int = 0; i < list.length; i++)
+                    if (list[i].index == index)
+                        return true;
             return false;
         }
 
+        // A map by its maps_dict id: a private room's or one only an open
+        // room shows (a card, a room's next or last map); null for none.
         internal function entry(id:int):Object
         {
-            for (var i:int = 0; i < _pool.length; i++)
-                if (_pool[i].map == id)
-                    return _pool[i];
+            for each (var list:Array in [_pool, _onlyShown])
+                for (var i:int = 0; i < list.length; i++)
+                    if (list[i].map == id)
+                        return list[i];
             return null;
         }
 

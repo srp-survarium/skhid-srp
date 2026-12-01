@@ -1,7 +1,8 @@
 # London (v0.32)
 
 The live London rebuilt from 0.32a4's own projects (the owner, 2026-11-20: "I think we want london 0.32
-in the game and london 0.42 in the game"; `london.md`, "Name and build"). Content pack `london-v032@2`,
+in the game and london 0.42 in the game"; `london.md`, "Name and build"). Content pack
+`london-v032` (@4 in `release/content.tsv`),
 made by resource-porter's `build-survarium-near-map` in the same one pass as London (v0.42)
 (`ports/survarium-032a4-london-to-026g.json`, `docs/near-builds.md` there), and the forward effects as
 0.44a5 and 0.32a4 draw them with client patch 169 (pack `forward-effects@1`).
@@ -75,6 +76,15 @@ team projects):
   the matrix with `create_rotation` 0x725E0 and takes the angles of its k row, 0xEE370), so a rotation
   `(pi, a, pi)`, which most of the map editor's points have, faces the opposite way to `(0, a, 0)`, as the site's
   map tab draws it (`scripts/maps-tab/build.py`, `heading`).
+
+## Free for All at the owner's picks more
+
+The owner, 2026-11-27: 26 `where` places more on Free for All's `v032a_level_09/day_8` (map 163, its only
+weather). `ffa-london-v032-picks-1.json` (`scripts/ffa-mode/make_picks_edits.py london-v032`, from
+`london-v032-picks.tsv`, check-points `picks --add --shift 1.5`): 26 new solo points 70-95 after the 50
+`ffa-london-v032-1` gives the project, those 50 as they are; 50 -> 76. Each on its ground, body clear, 2 m from
+harmful zones, pick 24 0.75 m off his place onto the floor the walk grid reaches; `ffa.md` has the rest. Its row
+is after `london-v032-red-spawns-1`, and so after `ffa-london-v032-1`, which makes the project.
 
 ## Checked
 

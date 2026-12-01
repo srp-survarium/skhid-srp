@@ -1,8 +1,11 @@
 """The maps of the released game, as the site's builds read them from the
 files released.py extracts (`raw`, '/' as '__'): which maps can be played and
 their modes, and each project's HUD minimap. Shared by the Maps tab
-(srp-026g/scripts/maps-tab/build.py) and the top-down renders
-(srp-026g/scripts/damage-calc/assets/maps/tools/build_maps.py).
+(srp-026g/scripts/maps-tab/build.py), the calculator's data
+(srp-026g/scripts/damage-calc/gen_calc_data.py) and the skills page
+(srp-026g/scripts/skills-tab/build.py). The calculator's maps are made by
+srp-026g/scripts/damage-calc/assets/maps/tools/ (build_all.py, then
+make_json.py; --only adds maps to an existing maps.json).
 
     maps = playable(raw)                      # {folder: {"map_name", "build", "modes": {(mode, layout): {...}}}}
     minimaps = hud_minimaps(ffdec, raw, work)  # {project_name: (frame, bitmap png)}
@@ -21,10 +24,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "site-texts"))
 from texts import DICTIONARIES  # noqa: E402
 
 # The modes a match can be (2 batteries, 3 batteries with chargers, 4 team
-# deathmatch, 5 Research, 8 free for all), as the server plays them
-# (crates/survarium/src/v026g/maps.rs, `RuleMode`).
+# deathmatch, 5 Research, 8 free for all, 12 Freeze Tag, 13 Artifact Hunt),
+# as the server plays them (crates/survarium/src/v026g/maps.rs, `RuleMode`).
 FREE_FOR_ALL = 8
-MODES = (2, 3, 4, 5, FREE_FOR_ALL)
+MODES = (2, 3, 4, 5, FREE_FOR_ALL, 12, 13)
 # How each language's pickup hint names an artefact ("Onyx artifact. ...", "Артефакт Онікс. ..."):
 # the game ships no names for the artefacts' configs.
 ARTEFACT_HINT = {"en": r"(.+?) artifact\.", "uk": r"Артефакт (.+?)\.", "ru": r"Артефакт (.+?)\.",
@@ -55,7 +58,8 @@ def playable(raw):
     variants (`mode.srp_variant`: Blackout's configs are mode 2, under
     their own ids) and whose project (`match_making_params.map_name`)
     exists. Of each map: the name key
-    (`map_name`) and per mode and layout the ids, their projects and configs,
+    (`map_name`) and per mode and layout the ids, their projects and configs
+    (each with its `artefact_hunt`, Artifact Hunt's spawns and bases),
     the mode's name key, parameters and rules. A layout is a mode's configs
     of the same Research units (`parameters.capture_zones`): 0 the first the
     dictionary gives, which every mode without units has alone."""
@@ -82,7 +86,7 @@ def playable(raw):
         entry_mode["projects"].append(project_path)
         entry_mode["configs"].append({"id": entry["id"], "config": entry["cfg_mode_name"], "name": mode.get("name"),
                                       "weather": mode["match_making_params"].get("map_weather_id"),
-                                      "project": project_path})
+                                      "project": project_path, "artefact_hunt": mode.get("artefact_hunt")})
         entry_mode["mode_name"] = mode["ui"]["mode_name"]
         entry_mode["parameters"] = mode.get("parameters") or {}
         entry_mode["rules"] = set(mode.get("rules") or [])
@@ -107,10 +111,25 @@ def _number(text):
     return int(v) if v == int(v) else v
 
 
+def minimap_classes(source):
+    """Project name to bitmap class in the ActionScript exported from the released HUD."""
+    classes = re.search(r"\bMAP_CLASSES:Object = \{(.*?)\};", source, re.S)
+    if classes:
+        return dict(re.findall(r'"(\w+)":(\w+)', classes.group(1)))
+
+    # Through revision 76, the HUD held bitmap instances or references to instance fields.
+    block = re.search(r"_levels(?::Object)? = \{(.*?)\};", source, re.S)
+    if not block:
+        die("hud.swf: Minimap has no bitmap table")
+    fields = dict(re.findall(r"private var (\w+):BitmapData = new (\w+)\(\);", source))
+    return {key: cls or fields[field] for key, cls, field in
+            re.findall(r'"(\w+)":(?:new (\w+)\(\)|this\.(\w+))', block.group(1))}
+
+
 def hud_minimaps(ffdec, raw, work):
     """{project_name: (frame {size, posX, posY}, bitmap png path)} from
     hud.swf's class survarium.controls.Minimap: `_minimapProps` (the frame:
-    2*size metres around posX, posY) and `_levels` (the bitmap), both keyed by
+    2*size metres around posX, posY) and its bitmap table, both keyed by
     the project_name the engine passes. Exported with FFDec into `work`."""
     swf = Path(raw) / "flash_movies__hud.swf"
     work = Path(work)
@@ -126,16 +145,9 @@ def hud_minimaps(ffdec, raw, work):
                                   + r",\s*\"posY\":" + num, source)}
     for alias, of in re.findall(r"_minimapProps\.(\w+) = this\._minimapProps\.(\w+);", source):
         props[alias] = props[of]
-    fields = dict(re.findall(r"private var (\w+):BitmapData = new (\w+)\(\);", source))
-    levels = {}
-    block = re.search(r"_levels(?::Object)? = \{(.*?)\};", source, re.S)
-    if not block:
-        die("hud.swf: Minimap has no _levels table")
-    for key, cls, field in re.findall(r"\"(\w+)\":(?:new (\w+)\(\)|this\.(\w+))", block.group(1)):
-        levels[key] = cls or fields[field]
     images = os.listdir(work / "image")
     out = {}
-    for key, cls in levels.items():
+    for key, cls in minimap_classes(source).items():
         found = [n for n in images if re.fullmatch(rf"\d+_{re.escape(cls)}(_.*)?\.png", n)]
         if len(found) != 1 or key not in props:
             continue

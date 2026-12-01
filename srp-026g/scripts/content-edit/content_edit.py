@@ -40,9 +40,11 @@ Edits (edits.json):
                                                        value (a stale base is refused), `to` appended
   "edit_text":      [{"file", "path", "from", "to"}]   in one text (UTF-8, as the localization tables
                                                        keep it), its one `from` becomes `to`
-  "add_entry":      [{"files", "list", "after", "like", "values", "only_if", "expected_files"}]
+  "add_entry":      [{"files", "list", "after" | "at_end", "like", "values", "only_if", "expected_files"}]
                     a new entry of the indexed table `list` (a lobby card's `ui_desc/props_list`, the
-                    card lines' `ui_properties`) after the entry whose keys match `after`, made like
+                    card lines' `ui_properties`) after the entry whose keys match `after` (with
+                    "at_end": true instead, after its last entry: a project's new visuals, whose
+                    last may have a twin), made like
                     the entry matching `like` with `values` set; a value "{a/b}" is that number of
                     the same file, a list of numbers a vector (a position), a list of vectors an
                     indexed table of vectors (a wire's points) made anew; a key of `values` may be a
@@ -62,7 +64,14 @@ Edits (edits.json):
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
                     weapon-stats.tsv. Private hands/item clips and event times follow the pair;
                     declare source .b-spline and .bones_names dependencies in _inputs.
-  "append_entry":   [{"file", "list", "expected_count", "unique_key", "value"}]
+  "reload_commit":  [{"files" (glob)}]               each item reload clip of a magazine reload
+                    (state 303, 311, 314) gets the `reload_commit` channel: one knot, domain 1, at
+                    the clip's own seat sound (reload_seat: the last sound event of a magazine,
+                    belt, shell or stripper going in), where client patch 205 counts the new
+                    ammunition; a clip two guns read at two seats, or one without a seat sound,
+                    stops it. After retime_reload (it reads the clips as they are); declare the
+                    clips in _inputs (docs/notes/reload-commit.md).
+  "append_entry":  [{"file", "list", "expected_count", "unique_key", "value"}]
                     append a new indexed record, refusing stale counts and duplicate identities;
                     "unique_key": null for a list whose entries are known by their index (the
                     game reads them by it: a battery's `states`), the count check alone;
@@ -140,6 +149,8 @@ Edits (edits.json):
                                                        is its live event channels, `add` one more after them,
                                                        each {"name", "type", "knots", "domains"}; the bone
                                                        tracks stay byte for byte (see clip_parse)
+  "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
+                                                       frames, knots and domains at both ends are explicit.
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -468,16 +479,16 @@ def filled(buf, text):
 
 
 def add_entry(buf, path, after, like, values):
-    """A new entry of the indexed table `path` after the one matching `after`: the entry matching
-    `like` copied (its keys, types and order), the keys of `values` set. Its records and the table's
-    new array are appended; the old array stays, unreferenced. Returns the new entry's index, or None
-    when the file has no such table or entry."""
+    """A new entry of the indexed table `path` after the one matching `after` (None: after its last):
+    the entry matching `like` copied (its keys, types and order), the keys of `values` set. Its
+    records and the table's new array are appended; the old array stays, unreferenced. Returns the
+    new entry's index, or None when the file has no such table or entry."""
     try:
         lst = find(buf, path)
     except KeyError:
         return None
     kids = children(buf, lst)
-    at = [i for i, e in enumerate(kids) if matches(buf, e, after)]
+    at = [len(kids) - 1] if after is None else [i for i, e in enumerate(kids) if matches(buf, e, after)]
     model = [e for e in kids if matches(buf, e, like)]
     if not at or not model:
         return None
@@ -1388,17 +1399,24 @@ STATS = {
             'level': 'parameters/item_level', 'mm_level': 'parameters/match_making_level',
             'rarity': 'parameters/base_rarity_level', 'mods': 'parameters/available_modifications_mask',
             # built-in bonuses, a column a kind: the modification's id; an item's default list is kept
-            # in this order (sort_built_ins), the card's lines too: what it carries (ammo bags first),
-            # then the body, the gun, the rest
+            # in this order (sort_built_ins), the lobby card's one order of its lines (flash/lobby_menu/
+            # tables/survarium/data/BonusOrder.tsv): what it carries (ammo bags first), then the body,
+            # the gun, the rest
             'ammo_bags': default_modification(105),
             'pockets': default_modification(103),
             'slot_size': default_modification(117),
             'artefact_slots': default_modification(104),
             'max_weight': default_modification(112),
             'movement': default_modification(111),
+            'aim_move': default_modification(137),
+            'crouch': default_modification(138),
+            'backpedal': default_modification(139),
+            'quiet_steps': default_modification(141),
             'stamina_spend': default_modification(116),
             'stamina_regen': default_modification(110),
             'health_regen': default_modification(109),
+            'hit_slow': default_modification(136),
+            'blast': default_modification(140),
             'accuracy': default_modification(107),
             'aim': default_modification(108),
             'reload_speed': default_modification(114),
@@ -1410,9 +1428,16 @@ STATS = {
             # scope sway (breath vibration), the NVD's alone among the gear (the aiming booster has 1210)
             'sway': default_modification(121),
         },
+        # a bonus cell of a piece with no built-in list makes its default_modifications (Renaissance
+        # 12 boots, stock without one, move while aiming), as a gun's does
+        'add': {'ammo_bags', 'pockets', 'slot_size', 'artefact_slots', 'max_weight', 'movement', 'aim_move',
+                'crouch', 'backpedal', 'quiet_steps', 'stamina_spend', 'stamina_regen', 'health_regen', 'hit_slow',
+                'blast', 'accuracy', 'aim', 'reload_speed', 'recoil', 'artefact_search', 'experience', 'rep_scav',
+                'rep_bm', 'sway'},
         'match': {'armor', 'ano', 'arms', 'back', 'weight', 'oxygen_s', 'pockets', 'artefact_slots', 'ammo_bags',
                   'accuracy', 'aim', 'max_weight', 'health_regen', 'stamina_regen', 'movement', 'artefact_search',
-                  'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway'},
+                  'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway', 'aim_move', 'crouch',
+                  'backpedal', 'quiet_steps', 'hit_slow', 'blast'},
         'cards': armour_card,
     },
     'medicines': {
@@ -1449,12 +1474,15 @@ STATS = {
             # after a hit (seconds) and to its limit (a fraction of the maximum, at most all of it)
             'regen_delay': default_modification(129),
             'regen_limit': default_modification(130),
-            # srp's player modifier 29, which the exe never reads (force-protein-knockback-1.json): the
+            # srp's own modifier srp_melee_knockback (exe patch 229; force-protein-knockback-1.json): the
             # ragdoll (patch 76, visual only) pushes a gun-stock kill's body 1 + it times as hard
             'knockback': default_modification(133),
+            # srp's own modifier srp_artefact_wear (exe patch 229; artefact-master-wear-1.json): above 0,
+            # its holder's artefacts keep 90 % per activation, not 80 % (exe patch 109)
+            'artefact_wear': default_modification(135),
         },
         'match': {'weight', 'artefact_cooldown', 'regen_delay', 'regen_limit', 'health_regen', 'stamina_regen', 'movement', 'max_weight',
-                  'artefact_search', 'sway', 'respawn'},
+                  'artefact_search', 'sway', 'respawn', 'artefact_wear'},
     },
     'character': {'configs': 'gameplay/players/default.player', 'match': {'player'}},
     'battery': {'configs': 'gameplay/victory_items/default.options', 'match': {'parameters', 'states'}},
@@ -2037,7 +2065,7 @@ CLIP_BONE, CLIP_EVENT = 0x48, 0x10
 CLIP_NAME_MAX = 31  # the engine copies a channel's name into 32 bytes (0x3A84CA)
 
 
-def clip_parse(b):
+def clip_parse(b, *, event_header=CLIP_EVENT):
     """A `.b-spline` clip, the memory image the engine fixes up on load (vostok's
     create_baked_animation_in_place): u16 bones, u8 event channels, u8 type; per bone nine 8-byte
     track pointers, per event channel a 16-byte header (8-byte knots pointer, u16 knots, u8 domains,
@@ -2048,8 +2076,8 @@ def clip_parse(b):
     tracks, the channels, their padding); clip_bytes makes the same bytes again."""
     bones, events, _ = CLIP_HEAD.unpack_from(b, 0)
     heads_at = CLIP_HEAD.size + bones * CLIP_BONE
-    heads = [bytes(b[heads_at + CLIP_EVENT * i:heads_at + CLIP_EVENT * (i + 1)]) for i in range(events)]
-    off = tracks_at = heads_at + CLIP_EVENT * events
+    heads = [bytes(b[heads_at + event_header * i:heads_at + event_header * (i + 1)]) for i in range(events)]
+    off = tracks_at = heads_at + event_header * events
     for _ in range(bones * 9):
         off += 4 + 8 * struct.unpack_from('<I', b, off)[0]
     tracks = bytes(b[tracks_at:off])
@@ -2199,6 +2227,59 @@ def retime_reload(config, weapon, read_asset):
     return assets, written
 
 
+RELOAD_COMMIT = 'reload_commit'  # the channel client patch 205 subscribes a magazine reload to
+RELOAD_COMMIT_SEATED = 1         # its one domain value: the new ammunition is in the gun
+RELOAD_COMMIT_TYPE = 2           # an event channel's type, as the clips' own (sound_events, shoot)
+# The reload states whose end loads the magazine (weapon_core_reload_state_base::on_animation_end_impl
+# 0x310E40): 303 one clip, 314 a tactical and an empty one, 311 a double barrel's two.
+RELOAD_COMMIT_STATES = (303, 311, 314)
+# A sound of the new ammunition going in: a magazine in or set (not its _ready or _start), a belt laid,
+# a shell loaded, a revolver's shells or a stripper's rounds in.
+SEAT_SOUND = re.compile(r'(mag_(in|set|slide_in|in_set|set_in|in_rnd|power_set)|belt_(set|on)|(^|_)load_\d'
+                        r'|shells_in|bullets_in)(_\d+)?$')
+
+
+def reload_sounds(config):
+    """The reload state's first-view sounds (their last path part), in the list's order."""
+    return [value_of(config, children(config, sound)[1]).rsplit('/', 1)[-1]
+            for sound in children(config, find(config, 'states/reload/sounds/first_view'))]
+
+
+def reload_seat(channels, sounds):
+    """The frame of a reload clip's seat: its last sound event whose sound is SEAT_SOUND's. A knot of
+    domain 255 plays the list's next sound (weapon_sound_effect::on_sound_event 0x297D11: the index
+    from 0FFh, a byte, then modulo the list), any other the sound of that index. None without one."""
+    events = [c for c in channels if c['name'] == 'sound_events']
+    if len(events) != 1 or not sounds:
+        return None
+    seat, index = None, 0xff
+    for knot, domain in zip(events[0]['knots'], events[0]['domains']):
+        index = ((index + 1) & 0xff) % len(sounds) if domain == 255 else domain
+        if index < len(sounds) and SEAT_SOUND.search(sounds[index]):
+            seat = knot
+    return seat
+
+
+def reload_commit_seats(config, read_clip):
+    """{item reload clip: its seat frame} of a magazine reload's config; {} for another reload."""
+    try:
+        state = value_of(config, find(config, 'states/reload/state_type'))
+    except KeyError:
+        return {}
+    if state not in RELOAD_COMMIT_STATES:
+        return {}
+    sounds = reload_sounds(config)
+    seats = {}
+    for off in children(config, find(config, 'states/reload/animations')):
+        clip = value_of(config, off).removeprefix('resources/') + '.b-spline'
+        _, _, tracks, channels, _ = clip_parse(read_clip(clip))
+        seat = reload_seat(channels, sounds)
+        if seat is None or not 0 <= seat < clip_end(tracks):
+            raise ValueError(f'{clip}: no seat sound in {sounds}')
+        seats[clip] = seat
+    return seats
+
+
 def f32(values):
     return [struct.unpack('<f', struct.pack('<f', v))[0] for v in values]
 
@@ -2225,6 +2306,32 @@ def add_event_channel(buf, frm, add):
             or t2 != tracks or c2 != channels + [new] or p2[:-1] != pads:
         sys.exit('add_event_channel: the edited clip reads back otherwise')
     buf[:] = out
+
+
+def movement_sound_track(source, old, target):
+    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    index, = (i for i, c in enumerate(channels) if c['name'] == 'player_sound_events' and c['type'] == 2)
+    if old != dict(frames=clip_end(tracks), knots=channels[index]['knots'], domains=channels[index]['domains']):
+        raise ValueError(f'movement sound track differs from {old}')
+    frames, knots, domains = target['frames'], target['knots'], target['domains']
+    if (not math.isfinite(frames) or frames <= 0 or not knots or len(knots) != len(domains)
+            or not all(0 <= k < frames for k in knots) or sorted(set(knots)) != knots
+            or not all(d in range(7) for d in domains) or len(knots) > 255):
+        raise ValueError(f'invalid movement sound track {target}')
+    if frames != old['frames']:
+        raise ValueError('an audio edit cannot retime the body')
+    if target['channel'] != 'srp_movement_audio' or any(d not in (0, 1) for d in old['domains']):
+        raise ValueError('movement split needs a retail audio track and native left/right body contacts')
+    # Preserve the body's contact knots. Distinct event domains let the shared
+    # native callback recognize visual contacts even during animation blends.
+    body = channels[index]
+    body['name'] = 'srp_body_contacts'
+    body['domains'] = [7 + side for side in body['domains']]
+    pads[index] = bytes(-(len(body['domains']) + len(body['name']) + 1) % 4)
+    separated = bytearray(clip_bytes(start, heads, tracks, channels, pads))
+    add_event_channel(separated, channels, dict(name=target['channel'], type=2, knots=knots, domains=domains))
+    return bytes(separated)
 
 
 def game_path(name):
@@ -2656,7 +2763,9 @@ def main():
                 if p not in pierced:
                     continue
                 values = dict(values, prop_value=pierced[p])
-            at = add_entry(b, e['list'], e['after'], e['like'], values)
+            if ('after' in e) == bool(e.get('at_end')):
+                raise ValueError('add_entry %s of %s: "after" or "at_end", one of them' % (e['list'], e['files']))
+            at = add_entry(b, e['list'], None if e.get('at_end') else e['after'], e['like'], values)
             if at is None:
                 continue
             bufs[p] = b
@@ -2670,8 +2779,8 @@ def main():
             grown[p][lst] += 1
         if 'expected_files' in e and n != e['expected_files']:
             raise ValueError('add_entry %s of %s after %s: %d files took it, not %d'
-                             % (e['list'], e['files'], e['after'], n, e['expected_files']))
-        print('entry %s after %s: %d files' % (e['list'], e['after'], n))
+                             % (e['list'], e['files'], e.get('after', 'its end'), n, e['expected_files']))
+        print('entry %s after %s: %d files' % (e['list'], e.get('after', 'its end'), n))
     for e in edits.get('append_entry', []):
         if 'files' in e:
             if len(e['files']) != len(e['expected_counts']):
@@ -2774,6 +2883,27 @@ def main():
             allowed.setdefault(p, set()).update(written)
             clips.update(assets)
             print('retimed reload %s: %d private animation resources' % (p, len(assets)))
+    for e in edits.get('reload_commit', []):
+        paths = sorted(fnmatch.filter(files, e['files']))
+        if not paths:
+            raise ValueError('reload_commit: no matching weapons')
+        live_clip = lambda path: bytes(clips[path]) if path in clips else open(files[path], 'rb').read()
+        seats = {}  # clip: (its seat, the first config that reads it)
+        for p in paths:
+            config = bufs[p] if p in bufs else bytearray(open(files[p], 'rb').read())
+            for clip, seat in reload_commit_seats(config, live_clip).items():
+                first = seats.setdefault(clip, (seat, p))
+                if first[0] != seat:
+                    raise ValueError('reload_commit: %s seats at %g for %s, %g for %s' % (clip, first[0], first[1], seat, p))
+        if not seats:
+            raise ValueError('reload_commit: no magazine reload')
+        for clip, (seat, _) in sorted(seats.items()):
+            buf = bytearray(live_clip(clip))
+            live = clip_parse(buf)[3]
+            add_event_channel(buf, live, {'name': RELOAD_COMMIT, 'type': RELOAD_COMMIT_TYPE, 'knots': [seat],
+                                          'domains': [RELOAD_COMMIT_SEATED]})
+            clips[clip] = buf
+        print('reload commit: %d clips of %d configs' % (len(seats), len(paths)))
     for e in edits.get('make_held_flower', []):
         made = make_held_flower({p: open(files[p], 'rb').read() for p in e['files']}, e)
         for p, data in made.items():
@@ -2818,6 +2948,13 @@ def main():
             clips[p] = bytearray(open(files[p], 'rb').read())
         add_event_channel(clips[p], e['from'], e['add'])
         print('event channel %s: %s knots %s domains %s' % (p, e['add']['name'], e['add']['knots'], e['add']['domains']))
+
+    for entry in edits.get('movement_sound_track', []):
+        path = entry['file']
+        if path in clips or path in bufs:
+            raise ValueError(f'conflicting movement sound track edit: {path}')
+        clips[path] = movement_sound_track(Path(files[path]).read_bytes(), entry['from'], entry['to'])
+        print(f'movement sound track {path}: {entry["to"]}')
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

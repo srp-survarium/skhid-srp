@@ -244,7 +244,8 @@ fn answered(world: &mut World, index: usize, start: u32, count: u8) -> Vec<Vec<(
 #[test]
 fn a_reserved_start_the_server_does_not_know_gets_no_answer() {
     use survarium::v026g::lobby::rooms::ROOMS_LIST;
-    use survarium::v026g::lobby::{REPLAY_START, RESERVED_START};
+    use survarium::v026g::lobby::presets::{QUICK_KEYS_BASE, QUICK_KEYS_KIT};
+    use survarium::v026g::lobby::{REPLAY_START, RESERVED_START, limits};
 
     let mut world = World::new();
     let alice = world.connect("Alice");
@@ -252,8 +253,9 @@ fn a_reserved_start_the_server_does_not_know_gets_no_answer() {
     for start in [
         RESERVED_START,
         RESERVED_START + 1,
-        2_100_000_000,
-        2_100_000_001,
+        // the first starts past the kits' quick keys (`presets::preset_request`)
+        QUICK_KEYS_BASE + QUICK_KEYS_KIT * limits::KITS as u32,
+        QUICK_KEYS_BASE + QUICK_KEYS_KIT * limits::KITS as u32 + 1,
         REPLAY_START + 1,
         3_000_000_000,
         u32::MAX,
@@ -468,7 +470,7 @@ fn an_unknown_or_ended_session_is_refused() {
     assert!(world.client(unknown).decoded.is_empty());
 
     let ids = signed_in(world.store, "Alice");
-    assert!(world.store.end_session(ids.1));
+    assert!(world.store.end_session(ids.1, session::SessionEnd::SignedOut));
     let ended = world.connect_session(ids);
     assert!(world.client(ended).disconnected);
     assert!(world.client(ended).decoded.is_empty());
@@ -625,17 +627,38 @@ fn skills_are_answered_with_the_skills_and_the_kits_that_carry_them() {
     };
     assert!(own.body.kits[0].modifiers.iter().any(|value| *value != 0.0));
 
-    // Taking a point back is refused, and the skills are sent as they are.
+    // A point taken back (the owner, 2026-11-27): free, answered as a set
+    // spent is, with the kits that no longer carry it.
+    let silver = world.account(alice).generic_money;
     world.ask(alice, request::skills(&[]));
+    assert_eq!(world.client(alice).ids, [0x8C, 0x89, 0x87, 0x8B]);
+    let decoded = world.take(alice);
+    assert!(matches!(
+        &decoded[0],
+        Decoded::Skills { skills, .. } if skills.is_empty()
+    ));
+    let Decoded::Account(own) = &decoded[2] else {
+        panic!("{:?}", decoded[2]);
+    };
+    assert!(own.body.kits[0].modifiers.iter().all(|value| *value == 0.0));
+    assert_eq!(world.account(alice).generic_money, silver);
+
+    // A set the tree refuses is refused, and the skills are sent as they are.
+    world.ask(alice, request::skills(&[(101, 1)]));
+    world.take(alice);
+    world.ask(alice, request::skills(&[(101, 1), (999, 1)]));
     assert_eq!(world.client(alice).ids, [0x84, 0x8C]);
     let decoded = world.take(alice);
     assert_eq!(
         denial(&decoded, 0x48).as_deref(),
         Some("st_player_skills_check_failed")
     );
+    assert!(matches!(
+        &decoded[1],
+        Decoded::Skills { skills, .. } if *skills == [(101, 1)]
+    ));
 
     // A reset of the branch, free.
-    let silver = world.account(alice).generic_money;
     world.ask(alice, request::reset_skills(0, 0));
     let decoded = world.take(alice);
     assert!(matches!(
@@ -1691,7 +1714,7 @@ fn an_accepted_squad_invite_reaches_the_inviter_in_either_order() {
             .squads()
             .of(world.ids[alice].0)
             .expect("a squad");
-        assert_eq!(squad.members, [world.ids[alice].0, world.ids[bob].0]);
+        assert_eq!(squad.members(), [world.ids[alice].0, world.ids[bob].0]);
     }
 }
 
@@ -1739,7 +1762,7 @@ fn a_squad_invite_that_waits_is_sent_again() {
     assert_eq!(importants(&world.take(alice), 3, "Bob").len(), 1);
     world.ask(alice, request::add_squad_member("Bob"));
     let squad = world.store.squads().of(alice_id).expect("a squad");
-    assert_eq!(squad.members, [alice_id, bob_id]);
+    assert_eq!(squad.members(), [alice_id, bob_id]);
 }
 
 #[test]
@@ -1887,7 +1910,7 @@ fn a_squad_of_two_forms_shows_each_mate_and_plays_together() {
     assert_eq!(body.kits.len(), 1);
     assert_eq!(body.kits[0].id, bob_kit);
     let listed = world.store.squads().of(alice_id).unwrap();
-    assert_eq!(listed.members, [alice_id, bob_id]);
+    assert_eq!(listed.members(), [alice_id, bob_id]);
     // Somebody outside the squad is not shown.
     world.ask(carol, request::squad_member(bob_id, bob_kit));
     assert!(
@@ -2319,8 +2342,7 @@ impl World {
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
             players,
-            vs_bots: setup.kind.vs_bots(),
-            private: setup.kind.private(),
+            paid_as: setup.kind.paid_as(),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2393,8 +2415,7 @@ impl World {
             trusted_snapshot_ms: None,
             trusted_by: 0,
             players,
-            vs_bots: setup.kind.vs_bots(),
-            private: setup.kind.private(),
+            paid_as: setup.kind.paid_as(),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2860,7 +2881,7 @@ mod faces_tests;
 mod feedback_tests;
 mod gear_tests;
 mod items_tests;
-mod mode_intro_tests;
+mod mode_notice_tests;
 mod patch_check_tests;
 mod presets_tests;
 mod pvb_tests;
@@ -2954,7 +2975,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
     // The same account, the same day, again: the window is not opened a
     // second time.
     let ids = world.ids[alice];
-    world.store.end_session(ids.1);
+    world.store.end_session(ids.1, session::SessionEnd::SignedOut);
     world.advance(Duration::from_secs(2));
     let session = world.new_session(ids.0);
     let again = world.connect_session((ids.0, session));

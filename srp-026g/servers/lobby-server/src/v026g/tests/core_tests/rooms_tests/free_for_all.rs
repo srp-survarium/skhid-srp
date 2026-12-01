@@ -4,7 +4,9 @@
 //! the room's size, 20 at the most); a private room's owner starts one alone.
 
 use std::collections::HashSet;
+use survarium::v026g::game_data::{TEST_RACKET_ONLY, TEST_TWISTS_ONLY};
 use survarium::v026g::maps::MapId;
+use survarium::v026g::twist::{Armed, LobbyMode, OpenPlay, Twist};
 
 use super::*;
 use crate::v026g::MatchSetup;
@@ -186,7 +188,8 @@ fn a_room_with_bots_fills_a_free_for_all_as_a_match_of_two_teams() {
     assert_eq!(bots, 14);
     // The members first, the bots after them.
     assert!(setup.players[..2].iter().all(|player| !player.driven));
-    assert_eq!(setup.kind, session::v026g::match_kind::MatchKind::VsBots);
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Room));
 }
 
 /// A private room's owner starts a free-for-all alone: a match of one, the
@@ -288,4 +291,150 @@ fn a_team_line_in_a_free_for_all_reaches_its_sender_only() {
         assert_eq!(heard(&mut world, other), 1);
     }
     world.assert_clean();
+}
+
+/// A map played with a twist only (`MapMode::open_play`: Military Warehouses in the live data,
+/// the test data's [`TEST_TWISTS_ONLY`]) in a private room: the create window lists it, a
+/// private room made with it alone holds it, and its owner's Start plays it plain (the owner,
+/// 2026-11-27: "we removed FFA from them, which is fine for pub lobbies, not for private ones").
+#[test]
+fn a_private_room_plays_a_map_played_with_a_twist_only_plain() {
+    let twisted = TEST_TWISTS_ONLY;
+    let map = maps::map_mode(twisted).expect("its config");
+    assert_eq!(map.open_play, OpenPlay::Twisted);
+    let mut world = world_of(vec![twisted]);
+    let (key, members) = private_room(&mut world, 1);
+    let pool = rows(&mut world, members[0], ROOM_POOL_BASE, 255);
+    // Offered (the last field): the create window lists it.
+    let row = format!("0;{twisted};{};{};8;0;0;1", map.level, map.weather);
+    assert!(pool[0].starts_with("S1;M;1;0;"), "{pool:?}");
+    assert_eq!((pool.len(), pool[1].as_str()), (2, row.as_str()), "{pool:?}");
+    assert_eq!(world.core.rooms.get(key).unwrap().pool, [twisted]);
+    sent_to_match(&press_start(&mut world, members[0])).expect("a match");
+    let setup = last_setup(&world);
+    assert_eq!(setup.played.map().id, twisted);
+    assert_eq!(setup.played.armed(), None, "plain");
+    assert_eq!(setup.played.lobby_number(), maps::GameMode::FreeForAll.lobby_number());
+}
+
+/// The same map in an open room: every card on it is a twist, and the match it wins plays it.
+#[test]
+fn an_open_rooms_card_on_a_map_played_with_a_twist_only_is_a_twist() {
+    let twisted = TEST_TWISTS_ONLY;
+    let plain = maps::GameMode::FreeForAll.lobby_number();
+    let mut world = world_of(vec![twisted]);
+    let players: Vec<usize> = ["Alice", "Bob", "Carol"]
+        .into_iter()
+        .map(|name| world.connect(name))
+        .collect();
+    let key = create(&mut world, players[0], spec(6), None);
+    for &index in &players[1..] {
+        rows(&mut world, index, ROOM_JOIN_BASE + key, 1);
+    }
+    world.advance(Duration::from_secs(1));
+    let voting = state(&mut world, players[0]);
+    let modes: Vec<(MapId, u8)> = voting
+        .iter()
+        .filter(|row| row.starts_with("C;"))
+        .map(|row| {
+            let fields: Vec<&str> = row.split(';').collect();
+            (fields[2].parse().unwrap(), fields[5].parse().unwrap())
+        })
+        .collect();
+    assert!(!modes.is_empty(), "{voting:?}");
+    for &(map, mode) in &modes {
+        assert_eq!(map, twisted);
+        assert_ne!(mode, plain, "a card on it plain: {voting:?}");
+    }
+    for &index in &players {
+        rows(&mut world, index, ROOM_VOTE_BASE, 1);
+    }
+    room_match_starts(&mut world, &players, VOTE_AND_WAIT);
+    let setup = last_setup(&world);
+    assert_eq!(setup.played.map().id, twisted);
+    assert!(setup.played.armed().is_some(), "a twist");
+    assert_eq!(setup.played.lobby_number(), modes[0].1);
+}
+
+/// A map played with Racket alone (`OpenPlay::Only`: Station in the live data, the test data's
+/// [`TEST_RACKET_ONLY`]; the owner, 2026-11-27: "make it racket only"): an open room's every card
+/// on it is FFA: Racket, its entry in the pool sent (the card's picture and name), and the match
+/// it wins plays Racket.
+#[test]
+fn an_open_rooms_card_on_a_map_played_with_racket_alone_is_racket() {
+    let racket = TEST_RACKET_ONLY;
+    let map = maps::map_mode(racket).expect("its config");
+    assert_eq!(map.open_play, OpenPlay::Only(Twist::Racket));
+    let mut world = world_of(vec![racket]);
+    let players: Vec<usize> = ["Alice", "Bob", "Carol"]
+        .into_iter()
+        .map(|name| world.connect(name))
+        .collect();
+    let pool = rows(&mut world, players[0], ROOM_POOL_BASE, 255);
+    let row = format!("0;{racket};{};{};8;0;0;1", map.level, map.weather);
+    assert!(pool[0].starts_with("S1;M;1;0;"), "{pool:?}");
+    assert_eq!((pool.len(), pool[1].as_str()), (2, row.as_str()), "{pool:?}");
+    let key = create(&mut world, players[0], spec(6), None);
+    for &index in &players[1..] {
+        rows(&mut world, index, ROOM_JOIN_BASE + key, 1);
+    }
+    world.advance(Duration::from_secs(1));
+    let voting = state(&mut world, players[0]);
+    let cards: Vec<(MapId, u8)> = voting
+        .iter()
+        .filter(|row| row.starts_with("C;"))
+        .map(|row| {
+            let fields: Vec<&str> = row.split(';').collect();
+            (fields[2].parse().unwrap(), fields[5].parse().unwrap())
+        })
+        .collect();
+    assert!(!cards.is_empty(), "{voting:?}");
+    for &(map, mode) in &cards {
+        assert_eq!((map, mode), (racket, LobbyMode::Racket.number()), "{voting:?}");
+    }
+    for &index in &players {
+        rows(&mut world, index, ROOM_VOTE_BASE, 1);
+    }
+    room_match_starts(&mut world, &players, VOTE_AND_WAIT);
+    let setup = last_setup(&world);
+    assert_eq!(setup.played.map().id, racket);
+    assert!(matches!(setup.played.armed(), Some(Armed::Racket(_))), "Racket");
+}
+
+/// The lobby's own room (the owner's of 2026-12-01; `rooms.md`, "The lobby's
+/// own room"): there from the first tick with nobody in it, "FFA-only" in
+/// the list, max level 15, every card a free-for-all. Play makes its own
+/// room beside it; a Join goes in; it stays when its last member leaves.
+#[test]
+fn the_lobbys_own_room_is_always_there_and_only_joined() {
+    let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    world.advance(Duration::from_secs(1));
+    let own = world.core.rooms.standing().expect("made at the first tick").key;
+    let list = rows(&mut world, alice, ROOMS_LIST, 32);
+    assert_eq!(list[0], "S1;L;1;0");
+    // key;level;max level;size;players;phase;secs;map;pin;name
+    let row: Vec<&str> = list[1].split(';').collect();
+    assert_eq!(
+        (row[0], row[2], row[3], row[4], row[8], row[9]),
+        (own.to_string().as_str(), "15", "8", "0", "0", "FFA-only"),
+        "{list:?}"
+    );
+
+    assert_ne!(play_into_room(&mut world, alice), own.to_string(), "Play's own room");
+    assert_eq!(world.core.rooms.len(), 2);
+
+    let joined = rows(&mut world, bob, ROOM_JOIN_BASE + own, 1);
+    assert_eq!(header(&joined)[KEY], own.to_string(), "{joined:?}");
+    let offered = cards(&joined);
+    assert_eq!(offered.len(), session::v026g::rooms::CARDS, "{joined:?}");
+    for card in offered {
+        assert_eq!(maps::map_mode(card).map(|map| map.mode), Some(maps::GameMode::FreeForAll));
+    }
+
+    rows(&mut world, bob, ROOM_LEAVE, 1);
+    world.advance(Duration::from_secs(1));
+    let room = world.core.rooms.standing().expect("it stays");
+    assert_eq!((room.key, room.members.len()), (own, 0));
 }

@@ -1,24 +1,19 @@
 //! A small website for the people running srp.
 //!
 //! - `/` is a home page: what the project is and where it came from.
-//! - `/exchange` (the 0.26g page only, `GET`) says that there is no gold:
-//!   everything is bought with silver. The SHOP button of the launchers
-//!   already in players' hands opens it ([`v026g::no_gold`]). Nothing is
-//!   exchanged on the page; on the 0.21d page it is "not found".
-//! - `/launcher/…` and `/api/client-files` (the 0.26g page only) are for the
-//!   patched game launcher and its updater ([`launcher`]): the page it shows
-//!   in its window, and which archive `/download` hands out now.
-//! - `/torrent` and `/Skhid-get.bat` (the 0.26g page only): the download
-//!   file's torrent and the bootstrap script, when there are ([`torrent`]).
-//! - `/patches` (the 0.26g page only) is the list of `resources.db`'s patches
-//!   the updater keeps in the game folder: those the server's game data was
-//!   made of ([`patches`]).
-//! - `/resources/<sha256>` (the 0.26g page only) is a blob from the folder
-//!   `resources` beside the download file ([`resource_file`]): the originals
-//!   of the `resources.db` regions earlier updaters wrote, which the
-//!   updater fetches to put the stock db back once when it kept no copy.
-//! - `/replays/<token>` (the 0.26g page only) is the replay file of the
-//!   match a token of the lobby's "Watch replay" is for
+//! - `/exchange` (`GET`) says that there is no gold: everything is bought
+//!   with silver. The SHOP button of the launchers already in players' hands
+//!   opens it ([`v026g::no_gold`]). Nothing is exchanged on the page.
+//! - `/launcher/…` and `/api/client-files` are for the patched game launcher
+//!   and its updater ([`launcher`]): the page it shows in its window, and
+//!   which archive `/download` hands out now.
+//! - `/torrent` and `/Skhid-get.bat`: the download file's torrent and the
+//!   bootstrap script, when there are ([`torrent`]).
+//! - `/patches` is the list of `resources.db`'s patches the updater keeps in
+//!   the game folder: those the server's game data was made of ([`patches`]);
+//!   `/patch-sizes` their sizes, for the updater's bar over all it downloads.
+//! - `/replays/<token>` is the replay file of the match a token of the
+//!   lobby's "Watch replay" is for
 //!   (`session::v026g::replays`): `SRP_REPLAY_DIR/<id:08x>.sur`, named from
 //!   the token's match id alone ([`replay_file`]); anything else under
 //!   `/replays` is one and the same "not found", and an address that fails
@@ -37,12 +32,13 @@
 //! its own credentials, so there are no cookies and nothing to forge across
 //! sites.
 //!
-//! The page is of one game version, by how it is started: [`run`] is the
-//! 0.21d page (balances of `session::Account::game`, `-client=`), and
-//! [`run_026g`] the 0.26g one ([`v026g`]: the 0.26g accounts, the lobby told
-//! of every change, `-server=`). `srp` starts the 0.26g one.
+//! It is the 0.26g game's page ([`run_026g`], [`v026g`]: the 0.26g
+//! accounts, the lobby told of every change), as `srp` starts it. The 0.21d
+//! page is in `srp-021d/servers/web-server`.
 
+mod artefacts;
 mod built;
+mod cosmetics;
 mod damage;
 mod equipment;
 mod history;
@@ -53,6 +49,7 @@ mod maps;
 mod moderation;
 mod modes;
 mod modifiers;
+mod new_account;
 mod password_reset;
 mod patches;
 mod quests;
@@ -85,8 +82,6 @@ use survarium::v026g::localization::Language;
 
 /// What the home page tells a new player, fixed at start-up.
 struct Connect {
-    /// The login server as the client is told to reach it (`host:port`).
-    address: String,
     /// `SRP_DOWNLOAD_URL`: where the patched game can be had.
     download_url: Option<String>,
     /// `SRP_DOWNLOAD_SHA256`: its checksum.
@@ -107,7 +102,7 @@ struct Connect {
 }
 
 /// Downloads of that file at one time; more get "busy, try again". The
-/// blobs of `/resources/` have as many slots again, of their own: they never
+/// replays of `/replays/` have as many slots again, of their own: they never
 /// take the archive's.
 const MAX_DOWNLOADS: u32 = 5;
 /// A download slower than this for a minute is cut, so slow readers cannot
@@ -283,37 +278,23 @@ struct Stats {
     /// The minutes to a planned maintenance.
     maintenance: Option<u32>,
     registrations_open: bool,
-    /// The 0.26g page.
-    v026g: bool,
-    /// The download holds the launcher (0.26g): the page tells players to
+    /// The download holds the launcher: the page tells players to
     /// start that, and keeps the start script for those who want it.
     launcher: bool,
-    /// The download's launcher brings the original game itself (0.26g):
+    /// The download's launcher brings the original game itself:
     /// the page tells players to unpack into an empty folder, and names
     /// the game's own archive only as the way out when that fails.
     installs_game: bool,
 }
 
 enum Form {
-    None,
     Home(Stats),
     Admin(Box<AdminView>),
-    /// The 0.26g page's "not found".
+    /// "Not found".
     None26,
-    /// The 0.26g page's `/exchange`: no gold, in the launcher's
-    /// language ([`v026g::launcher_code`]).
+    /// `/exchange`: no gold, in the launcher's language
+    /// ([`v026g::launcher_code`]).
     InTheGame26(&'static str),
-}
-
-impl Form {
-    fn is_026g(&self) -> bool {
-        match self {
-            Self::None => false,
-            Self::None26 | Self::InTheGame26(_) => true,
-            Self::Home(stats) => stats.v026g,
-            Self::Admin(view) => view.g26,
-        }
-    }
 }
 
 /// The admin page as shown: before the token (all empty), or after it.
@@ -330,16 +311,17 @@ struct AdminView {
     maintenance: String,
     /// Whether new accounts are taken, for the form's buttons.
     registrations_open: bool,
-    /// The 0.26g page: the account, item and text tabs too.
-    g26: bool,
-    /// The operator's text that stands (0.26g, after the token only).
+    /// The operator's text that stands (after the token only).
     admin_text: Option<(String, String)>,
     /// The password tab: the account to confirm, or the user name typed.
     reset: password_reset::ResetView,
-    /// The 0.26g Money tab: the change previewed or made.
+    /// The Money tab: the change previewed or made.
     money: moderation::MoneyView,
-    /// The 0.26g Take items tab: the listing, the take previewed or made.
+    /// The Take items tab: the listing, the take previewed or made.
     items: moderation::ItemsView,
+    /// The accounts the admin made that nobody signed in to yet (after the
+    /// token only): id, user name, shown name, deadline.
+    unclaimed: Vec<(u32, String, String, u64)>,
 }
 
 /// Why the admin token was not taken.
@@ -356,28 +338,6 @@ impl Drop for Slot<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::AcqRel);
     }
-}
-
-/// The file of `/resources/<name>` beside the download file `download`:
-/// `<its folder>/resources/<name>`, for a name of 64 lower-case hex digits
-/// (the SHA-256 of the blob; `client/updater`, "Resources") and no other.
-/// No other part of a request's path ever names a file.
-fn resource_file(path: &str, download: &Path) -> Option<PathBuf> {
-    let name = path.strip_prefix("/resources/")?;
-    if name.len() != 64 || !name.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')) {
-        return None;
-    }
-    Some(download.parent()?.join("resources").join(name))
-}
-
-/// The blob a request asks for: a `GET` or `HEAD` of `/resources/<name>`
-/// on the 0.26g page (`v026g`), when there is a download file. Anything
-/// else is the page's to answer, as before there were blobs.
-fn resource_request(v026g: bool, request: &Request, download: Option<&Path>) -> Option<PathBuf> {
-    if !v026g || !matches!(request.method.as_str(), "GET" | "HEAD") {
-        return None;
-    }
-    resource_file(&request.path, download?)
 }
 
 /// Where the replays are handed out: `/replays/<token>` (the 0.26g page;
@@ -529,8 +489,6 @@ struct Web {
     token_failures: Mutex<(u32, Option<Instant>)>,
     connections: AtomicU32,
     downloads: AtomicU32,
-    /// Downloads of `/resources/` blobs now.
-    resource_downloads: AtomicU32,
     /// Downloads of `/replays/` files now: slots of their own.
     replay_downloads: AtomicU32,
     /// Failed `/replays/` lookups by address ([`REPLAY_FAILURES`]).
@@ -539,8 +497,8 @@ struct Web {
     replay_asks: Mutex<HashMap<Option<IpAddr>, ReplayAsks>>,
     /// The admin's moderation previews waiting for their confirm.
     plans: moderation::Plans,
-    /// `Some`: the page of the 0.26g stack.
-    game: Option<Game>,
+    /// The 0.26g stack the page is of.
+    game: Game,
 }
 
 /// Who may use the admin page, and how.
@@ -556,26 +514,11 @@ pub struct Admin {
     pub trust_proxy: bool,
 }
 
-/// The 0.21d page, as the environment asks for it.
-pub fn run(store: Arc<SessionStore>) -> io::Result<()> {
-    run_from_env(store, None)
-}
-
-/// The 0.26g page, as the environment asks for it (the same settings).
+/// The page, as the environment asks for it.
 pub fn run_026g(store: Arc<SessionStore>, game: Game) -> io::Result<()> {
-    run_from_env(store, Some(game))
-}
-
-fn run_from_env(store: Arc<SessionStore>, game: Option<Game>) -> io::Result<()> {
     let bind = std::env::var("SRP_WEB_BIND").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("SRP_WEB_PORT").unwrap_or_else(|_| "8088".into());
-    let address = vostok::config::load().map_or_else(
-        |_| "127.0.0.1:1234".into(),
-        |config| config.login_server.public_addr(),
-    );
-    log::info!("Home page tells players to connect to {address}");
     let _ = CONNECT.set(Connect {
-        address,
         download_url: env_text("SRP_DOWNLOAD_URL").filter(|url| url.starts_with("https://")),
         download_file: env_text("SRP_DOWNLOAD_FILE").map(PathBuf::from),
         sha256: env_text("SRP_DOWNLOAD_SHA256")
@@ -635,25 +578,20 @@ fn run_from_env(store: Arc<SessionStore>, game: Option<Game>) -> io::Result<()> 
     )
 }
 
-/// Serve the page on `listener` until it fails: the 0.26g page with a
-/// `game`, else the 0.21d one. (What the home page tells of the address and
-/// the download comes from the environment, through [`run`] / [`run_026g`]
-/// only.)
+/// Serve the page on `listener` until it fails. (What the home page tells
+/// of the address and the download comes from the environment, through
+/// [`run_026g`] only.)
 pub fn serve_on(
     listener: &TcpListener,
     store: Arc<SessionStore>,
     admin: Admin,
-    game: Option<Game>,
+    game: Game,
 ) -> io::Result<()> {
     let admin_state = match (&admin.token, &admin.path) {
         (Some(_), Some(_)) => format!("admin on for {} address(es)", admin.ips.len()),
         _ => "admin off: SRP_ADMIN_TOKEN and SRP_ADMIN_PATH are needed".to_owned(),
     };
-    log::info!(
-        "Web server on {} ({} page, {admin_state})",
-        listener.local_addr()?,
-        if game.is_some() { "0.26g" } else { "0.21d" }
-    );
+    log::info!("Web server on {} ({admin_state})", listener.local_addr()?);
     let web = Arc::new(Web {
         store,
         token: admin.token,
@@ -663,7 +601,6 @@ pub fn serve_on(
         token_failures: Mutex::new((0, None)),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
-        resource_downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
         replay_failures: Mutex::new(HashMap::new()),
         replay_asks: Mutex::new(HashMap::new()),
@@ -747,6 +684,29 @@ struct Response {
     body: String,
 }
 
+/// The file at `path` (the target before any `?`) that the pages load, sent to be kept: the
+/// calculator's, the Maps tab's, the wiki's, the stats' and the skills' files, the icons, and the
+/// calculator's fonts, which every page uses.
+fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
+    damage::file(path)
+        .or_else(|| maps::file(path))
+        .or_else(|| wiki::file(path))
+        .or_else(|| history::file(path))
+        .or_else(|| skills::file(path))
+        .or_else(|| icons::file(path))
+}
+
+/// The address of the file at `path` ([`static_file`]) with its version (`?v=`, as the
+/// pages name their files), if there is one.
+fn versioned(path: &str) -> Option<String> {
+    let (_, bytes) = static_file(path)?;
+    let version: String = openssl::sha::sha256(bytes)[..6]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Some(format!("{path}?v={version}"))
+}
+
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
@@ -774,7 +734,7 @@ impl Web {
         } else {
             connection
         };
-        if self.game.is_some() && replay_route(&request) {
+        if replay_route(&request) {
             self.replay(&mut stream, &request, Instant::now());
             return;
         }
@@ -785,8 +745,7 @@ impl Web {
             self.download(&mut stream, &request, file);
             return;
         }
-        if let Some(game) = &self.game
-            && request.path == torrent::PATH
+        if request.path == torrent::PATH
             && matches!(request.method.as_str(), "GET" | "HEAD")
             && let Some(found) = available_download().and_then(|file| torrent::in_zip(file))
         {
@@ -794,45 +753,26 @@ impl Web {
                 &mut stream,
                 request.method == "HEAD",
                 &found,
-                game.min_patch_revision,
+                self.game.min_patch_revision,
             );
             return;
         }
-        if self.game.is_some()
-            && request.path == torrent::BOOTSTRAP_PATH
+        if request.path == torrent::BOOTSTRAP_PATH
             && matches!(request.method.as_str(), "GET" | "HEAD")
             && let Some(script) = torrent::BOOTSTRAP
         {
             torrent::send_bootstrap(&mut stream, request.method == "HEAD", script);
             return;
         }
-        if let Some(file) = resource_request(
-            self.game.is_some(),
-            &request,
-            available_download().map(PathBuf::as_path),
-        ) {
-            self.resource(&mut stream, &request, &file);
+        if matches!(request.method.as_str(), "GET" | "HEAD")
+            && let Some((content_type, bytes)) = static_file(&request.path)
+        {
+            damage::send(&mut stream, request.method == "HEAD", content_type, bytes);
             return;
-        }
-        // The calculator's, the Maps tab's and the skills' files on the 0.26g site; the
-        // calculator's fonts, which every page uses, on both.
-        let site_file = self.game.is_some() || request.path.starts_with(damage::FONTS);
-        if site_file && matches!(request.method.as_str(), "GET" | "HEAD") {
-            let file = damage::file(&request.path)
-                .or_else(|| self.game.as_ref().and_then(|_| maps::file(&request.path)))
-                .or_else(|| self.game.as_ref().and_then(|_| wiki::file(&request.path)))
-                .or_else(|| self.game.as_ref().and_then(|_| history::file(&request.path)))
-                .or_else(|| self.game.as_ref().and_then(|_| skills::file(&request.path)))
-                .or_else(|| self.game.as_ref().and_then(|_| icons::file(&request.path)));
-            if let Some((content_type, bytes)) = file {
-                damage::send(&mut stream, request.method == "HEAD", content_type, bytes);
-                return;
-            }
         }
         // A page's address from before it was the wiki's: the page where it
         // is now, in the same language (the browser keeps a `#` itself).
-        if self.game.is_some()
-            && matches!(request.method.as_str(), "GET" | "HEAD")
+        if matches!(request.method.as_str(), "GET" | "HEAD")
             && let Some(path) = wiki::moved(&request.path)
         {
             let head = format!(
@@ -846,27 +786,28 @@ impl Web {
             return;
         }
         let response = self.route(&request, &peer);
-        let policy = if self.game.is_some() && launcher::serves(&request.path) {
+        let policy = if launcher::serves(&request.path) {
             launcher::policy()
-        } else if self.game.is_some() && request.path == damage::PATH {
+        } else if request.path == damage::PATH {
             damage::POLICY
-        } else if self.game.is_some() && request.path == maps::PATH {
+        } else if request.path == maps::PATH {
             maps::POLICY
-        } else if self.game.is_some() && request.path == history::PATH {
+        } else if request.path == history::PATH {
             history::POLICY
-        } else if self.game.is_some()
-            && matches!(
-                request.path.as_str(),
-                wiki::PATH
-                    | wiki::WEAPONS
-                    | wiki::SIMULATORS
-                    | wiki::MODIFIERS
-                    | wiki::EQUIPMENT
-                    | skills::PATH
-                    | quests::PATH
-                    | modes::PATH
-            )
-        {
+        } else if matches!(
+            request.path.as_str(),
+            wiki::PATH
+                | wiki::WEAPONS
+                | wiki::SIMULATORS
+                | wiki::MODIFIERS
+                | wiki::EQUIPMENT
+                | cosmetics::CAMOUFLAGES
+                | cosmetics::DECALS
+                | artefacts::PATH
+                | skills::PATH
+                | quests::PATH
+                | modes::PATH
+        ) {
             damage::POLICY
         } else {
             POLICY
@@ -893,18 +834,6 @@ impl Web {
         self.send_file(stream, request, file, &self.downloads, "application/zip");
     }
 
-    /// Hands out a blob of `/resources/` as the download file is handed
-    /// out, in slots of its own; "not found" when there is no such file.
-    fn resource(&self, stream: &mut TcpStream, request: &Request, file: &Path) {
-        self.send_file(
-            stream,
-            request,
-            file,
-            &self.resource_downloads,
-            "application/octet-stream",
-        );
-    }
-
     /// `/replays/<token>`: the replay file of the token's match, as the
     /// download file is handed out (a `Range` resumes), in slots of its own;
     /// each `GET` takes one of the token's downloads, and a token has one
@@ -921,7 +850,7 @@ impl Web {
             );
             return;
         }
-        let replays = self.game.as_ref().and_then(|game| game.replays.as_deref());
+        let replays = self.game.replays.as_deref();
         let token = replay_token(&request.method, &request.target);
         let taken = match replays.zip(token) {
             Some((replays, token)) => replays
@@ -1135,106 +1064,73 @@ impl Web {
     }
 
     fn route(&self, request: &Request, peer: &str) -> Response {
-        if let Some(game) = &self.game {
-            if request.method == "GET" {
-                match request.path.as_str() {
-                    "/api/stats" => return stats::response(&self.store, game),
-                    history::PATH => return stats_page(request.lang, &request.target),
-                    history::REPLAY
-                        if !self.replay_ask_allowed(request.client, Instant::now()) =>
-                    {
-                        return history::too_many();
-                    }
-                    path if path.starts_with(history::PREFIX) => {
-                        let query = request
-                            .target
-                            .split_once('?')
-                            .map_or("", |(_, query)| query);
-                        return history::response(
-                            path,
-                            query,
-                            request.lang,
-                            &self.store,
-                            game,
-                            unix_now(),
-                        );
-                    }
-                    "/patches" => return patches::response(&game.downloads),
-                    "/game" => {
-                        if let Some(response) = patches::game_response(&game.downloads) {
-                            return response;
-                        }
-                    }
-                    "/api/client-files" => {
-                        return launcher::client_files(game.min_patch_revision);
-                    }
-                    damage::PATH => return damage_page(request.lang),
-                    maps::PATH => return maps_page(request.lang),
-                    path @ (wiki::PATH
-                    | wiki::WEAPONS
-                    | wiki::SIMULATORS
-                    | wiki::MODIFIERS
-                    | wiki::EQUIPMENT
-                    | skills::PATH
-                    | quests::PATH
-                    | modes::PATH) => {
-                        return wiki_page(path, &request.target, request.lang, game);
-                    }
-                    path if path.starts_with(launcher::FRESH) => {
-                        return launcher::fresh(
-                            launcher::language(path, request.lang),
-                            &self.store,
-                            game,
-                        );
-                    }
-                    path if path.starts_with(launcher::FRESH_BEFORE) => {
-                        return launcher::fresh_before(
-                            launcher::language(path, request.lang),
-                            &self.store,
-                            game,
-                        );
-                    }
-                    path if launcher::serves(path) => {
-                        return launcher::page(
-                            launcher::language(path, request.lang),
-                            &self.store,
-                            game,
-                        );
-                    }
-                    _ => {}
+        let game = &self.game;
+        if request.method == "GET" {
+            match request.path.as_str() {
+                "/api/stats" => return stats::response(&self.store, game),
+                history::PATH => return stats_page(request.lang, &request.target),
+                history::REPLAY
+                    if !self.replay_ask_allowed(request.client, Instant::now()) =>
+                {
+                    return history::too_many();
                 }
+                path if path.starts_with(history::PREFIX) => {
+                    let query = request
+                        .target
+                        .split_once('?')
+                        .map_or("", |(_, query)| query);
+                    return history::response(
+                        path,
+                        query,
+                        request.lang,
+                        &self.store,
+                        game,
+                        unix_now(),
+                    );
+                }
+                "/patches" => return patches::response(&game.downloads),
+                "/patch-sizes" => return patches::sizes_response(&game.downloads),
+                "/game" => {
+                    if let Some(response) = patches::game_response(&game.downloads) {
+                        return response;
+                    }
+                }
+                "/api/client-files" => {
+                    return launcher::client_files(game.min_patch_revision);
+                }
+                damage::PATH => return damage_page(request.lang),
+                maps::PATH => return maps_page(request.lang),
+                path @ (wiki::PATH
+                | wiki::WEAPONS
+                | wiki::SIMULATORS
+                | wiki::MODIFIERS
+                | wiki::EQUIPMENT
+                | cosmetics::CAMOUFLAGES
+                | cosmetics::DECALS
+                | artefacts::PATH
+                | skills::PATH
+                | quests::PATH
+                | modes::PATH) => {
+                    return wiki_page(path, &request.target, request.lang, game);
+                }
+                path if path.starts_with(launcher::FRESH) => {
+                    return launcher::fresh(
+                        launcher::language(path, request.lang),
+                        &self.store,
+                        game,
+                    );
+                }
+                path if launcher::serves(path) => {
+                    return launcher::page(
+                        launcher::language(path, request.lang),
+                        &self.store,
+                        game,
+                    );
+                }
+                _ => {}
             }
-            return self.route_026g(request, peer);
         }
-        match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/") => page(
-                request.lang,
-                Form::Home(Stats {
-                    registered: self.store.registered_accounts(),
-                    online: self.store.players_present(),
-                    maintenance: self.store.minutes_to_maintenance(),
-                    registrations_open: self.store.registrations_open(),
-                    v026g: false,
-                    launcher: false,
-                    installs_game: false,
-                }),
-                "",
-            ),
-            ("GET", path) if self.is_admin_page(path, request) => {
-                page(request.lang, Form::Admin(Box::default()), "")
-            }
-            ("POST", path) if self.is_admin_page(path, request) => self.admin(request, peer),
-            _ => Response {
-                status: "404 Not Found",
-                content_type: ContentType::Html,
-                body: page(
-                    request.lang,
-                    Form::None,
-                    &request.lang.t("Not found."),
-                )
-                .body,
-            },
-        }
+        self.route_026g(request, peer)
     }
 
     /// Whether `path` is the admin page and `request` may see it.
@@ -1255,16 +1151,14 @@ impl Web {
         let lang = request.lang;
         // The tab the form was on says what to do: Enter in any field
         // submits the form, whichever button that presses.
-        let g26 = self.game.is_some();
         let tab = match request.field("tab") {
-            tab @ ("money" | "ban" | "unban" | "bans" | "maint" | "signups" | "password") => tab,
-            tab @ ("account" | "item" | "items" | "text" | "mute" | "rename") if g26 => tab,
+            tab @ ("money" | "ban" | "unban" | "bans" | "maint" | "signups" | "password"
+            | "account" | "item" | "items" | "text" | "mute" | "rename" | "new") => tab,
             _ => "money",
         };
         let refused = |message: String| {
             let view = AdminView {
                 tab: tab.to_owned(),
-                g26,
                 ..AdminView::default()
             };
             page(lang, Form::Admin(Box::new(view)), &message)
@@ -1303,12 +1197,12 @@ impl Web {
             "text" => self.admin_text_026g(request, peer),
             "mute" => self.admin_chat_mute(request, peer),
             "rename" => self.admin_rename(request, peer),
-            _ if g26 => {
+            "new" => self.admin_new_account(request, peer),
+            _ => {
                 let (message, view) = self.admin_moderate_money(request, peer);
                 money = view;
                 message
             }
-            _ => self.admin_money(request, peer),
         };
         let view = AdminView {
             token: given.to_owned(),
@@ -1316,11 +1210,11 @@ impl Web {
             bans: bans_table(lang, &self.store),
             maintenance: maintenance_line(lang, &self.store),
             registrations_open: self.store.registrations_open(),
-            g26,
-            admin_text: self.game.as_ref().and_then(|game| game.lobby.admin_text()),
+            admin_text: self.game.lobby.admin_text(),
             reset,
             money,
             items,
+            unclaimed: self.store.unclaimed_accounts(),
         };
         page(lang, Form::Admin(Box::new(view)), &message)
     }
@@ -1340,37 +1234,6 @@ impl Web {
         }
         *locked(&self.token_failures) = (0, None);
         Ok(())
-    }
-
-    fn admin_money(&self, request: &Request, peer: &str) -> String {
-        let lang = request.lang;
-        let user = request.field("user").trim();
-        let no_such = lang.t("No such user.");
-        let Some(account_id) = self.store.find_account(user) else {
-            return no_such;
-        };
-        let (Some(silver), Some(gold)) =
-            (delta(request.field("silver")), delta(request.field("gold")))
-        else {
-            return lang.t("Silver and gold are whole numbers, + or -, or empty.");
-        };
-        let Some(account) = self.store.account(account_id) else {
-            return no_such;
-        };
-        let (silver_now, gold_now) = {
-            let mut account = locked(&account);
-            let game = &mut account.game;
-            game.generic_money = apply(game.generic_money, silver);
-            game.premium_money = apply(game.premium_money, gold);
-            (game.generic_money, game.premium_money)
-        };
-        self.store.mark_dirty(account_id);
-        self.store.save_soon();
-        log::info!(
-            "Admin from {peer}: {user:?} silver {silver:+}, gold {gold:+} \
-             (now {silver_now} silver, {gold_now} gold)"
-        );
-        lang.tf("{user}: now {silver_now} silver and {gold_now} gold.", &[("user", &user), ("silver_now", &silver_now), ("gold_now", &gold_now)])
     }
 
     /// Open or close registration of new accounts.
@@ -1758,7 +1621,7 @@ fn stats_page(lang: Lang, target: &str) -> Response {
     let connect = CONNECT.get();
     let test = connect.is_some_and(|connect| connect.test_server);
     let other_url = connect.and_then(|connect| connect.other_url.as_deref());
-    let (header, notice) = site_header(lang, true, test, other_url, history::PATH);
+    let (header, notice) = site_header(lang, test, other_url, history::PATH);
     let query = target.split_once('?').map_or("", |(_, query)| query);
     history::page(lang, &format!("{header}{notice}"), query)
 }
@@ -1767,7 +1630,7 @@ fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
     let connect = CONNECT.get();
     let test = connect.is_some_and(|connect| connect.test_server);
     let other_url = connect.and_then(|connect| connect.other_url.as_deref());
-    let (header, notice) = site_header(lang, true, test, other_url, wiki::PATH);
+    let (header, notice) = site_header(lang, test, other_url, wiki::PATH);
     if path == modes::PATH {
         return wiki::framed(
             lang,
@@ -1775,6 +1638,15 @@ fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
             &lang.t("Skhid wiki"),
             &format!("{header}{notice}"),
             &modes::body(lang, &game.pools),
+        );
+    }
+    if path == wiki::EQUIPMENT {
+        return wiki::framed(
+            lang,
+            &lang.t("Equipment"),
+            &lang.t("Skhid wiki"),
+            &format!("{header}{notice}"),
+            &equipment::body(lang, &game.accounts.wearers()),
         );
     }
     let query = target.split_once('?').map_or("", |(_, query)| query);
@@ -1795,7 +1667,7 @@ fn tool_header(lang: Lang, name: &str) -> String {
     let connect = CONNECT.get();
     let test = connect.is_some_and(|connect| connect.test_server);
     let other_url = connect.and_then(|connect| connect.other_url.as_deref());
-    let (header, test_notice) = site_header(lang, true, test, other_url, wiki::PATH);
+    let (header, test_notice) = site_header(lang, test, other_url, wiki::PATH);
     format!(
         "<div class=site><style>{}</style>{header}{test_notice}\
          <p class=breadcrumb><a href=\"{}?lang={}\">{}</a> / {}</p></div>",
@@ -1807,11 +1679,10 @@ fn tool_header(lang: Lang, name: &str) -> String {
     )
 }
 
-/// Every page's header (the 0.26g site's or the 0.21d's), and what a test
-/// server says under it. `current`: the path of the tab shown, if one is.
+/// Every page's header, and what a test server says under it. `current`:
+/// the path of the tab shown, if one is.
 fn site_header(
     lang: Lang,
-    v026g: bool,
     test: bool,
     other_url: Option<&str>,
     current: &str,
@@ -1835,7 +1706,6 @@ fn site_header(
         "<details class=lang><summary>{}</summary><div>{others}</div></details>",
         lang.native()
     );
-    let other_version = if v026g { "0.21d" } else { "0.26g" };
     // A test server names the other server in its notice, as the players'.
     let (other_link, badge, test_notice) = if test {
         (
@@ -1845,13 +1715,12 @@ fn site_header(
         )
     } else {
         (
-            other_server_link(lang, other_version, other_url),
+            other_server_link(lang, "0.21d", other_url),
             String::new(),
             String::new(),
         )
     };
-    // The wiki (the calculator and the maps are in it) and the stats are the
-    // 0.26g game's.
+    // The wiki (the calculator and the maps are in it) and the stats.
     let tab = |path: &str, name: &str| {
         format!(
             "<a href=\"{path}?lang={code}\"{}>{name}</a>",
@@ -1863,11 +1732,7 @@ fn site_header(
         )
     };
     let home_link = tab("/", &lang.t("Home"));
-    let wiki_link = if v026g {
-        tab(wiki::PATH, &lang.t("Wiki")) + &tab(history::PATH, &lang.t("Stats"))
-    } else {
-        String::new()
-    };
+    let wiki_link = tab(wiki::PATH, &lang.t("Wiki")) + &tab(history::PATH, &lang.t("Stats"));
     let header = format!(
         "<header><a class=brand href=\"/?lang={code}\">СХІД</a>{badge}\
          <span class=tag>{}</span>\
@@ -1885,18 +1750,17 @@ fn page_as(lang: Lang, form: Form, message: &str, test: bool, other_url: Option<
         format!("<p class=note>{}</p>", escape(message))
     };
     let code = lang.code();
-    let version = if form.is_026g() { "0.26g" } else { "0.21d" };
     let current = if matches!(form, Form::Home(_)) {
         "/"
     } else {
         ""
     };
-    let (header, test_notice) = site_header(lang, form.is_026g(), test, other_url, current);
+    let (header, test_notice) = site_header(lang, test, other_url, current);
     let body = match form {
         Form::InTheGame26(code) => v026g::no_gold(code),
         Form::Admin(view) => admin_form(lang, &view),
         Form::Home(stats) => home(lang, stats),
-        Form::None | Form::None26 => String::new(),
+        Form::None26 => String::new(),
     };
     let disclaimer = lang.t("Community server, unofficial. Not affiliated with or endorsed by Vostok Games. Survarium is a trademark of its owners.");
     Response {
@@ -1909,7 +1773,7 @@ fn page_as(lang: Lang, form: Form, message: &str, test: bool, other_url: Option<
              {header}\
              <main>{test_notice}{notice}{body}</main>\
              <footer>{}</footer></html>",
-            escape(&page_title(lang, version, test)),
+            escape(&page_title(lang, "0.26g", test)),
             damage::font_faces(),
             escape(&disclaimer),
         ),
@@ -1928,6 +1792,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.4rem;padding:.
 .brand{font:700 1.5rem var(--display);letter-spacing:.24em;color:var(--accent);text-decoration:none}.tag{font:.72rem var(--data);color:var(--ink-3);flex:1;min-width:12rem}\
 nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}nav a{font:700 .85rem var(--display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
 nav a+a{border-left:2px solid var(--ink-3)}nav a:first-child{padding-left:0}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--accent)}\
+.stats-opener{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline}.stats-opener:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.stats-opener[aria-expanded=true]::after,[open]>summary.stats-opener::after{content:' \\25B4'}.stats-opener[aria-expanded=false]::after,details:not([open])>summary.stats-opener::after{content:' \\25BE'}\
 .lang{position:relative;font:.8rem var(--body)}.lang summary{list-style:none;cursor:pointer;color:var(--ink-2);border:1px solid var(--rule);background:var(--bg);padding:.15rem .7rem;border-radius:999px}.lang summary::-webkit-details-marker{display:none}.lang summary::after{content:'';display:inline-block;width:.36em;height:.36em;margin:0 0 .2em .55em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.lang[open] summary::after{margin-bottom:0;transform:rotate(-135deg)}.lang summary:hover,.lang[open] summary{border-color:var(--ink-3);color:var(--ink)}.lang div{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:grid;min-width:9.5rem;background:var(--bg);border:1px solid var(--ink-3);padding:.25rem 0}.lang div a{color:var(--ink-2);text-decoration:none;padding:.3rem .8rem}.lang div a:hover{color:var(--ink);background:var(--rule)}\
 main{max-width:46rem;margin:22px auto;padding:0 16px;display:grid;gap:22px}a{color:var(--accent)}\
 h1,h2,h3{font-family:var(--display);font-weight:700;margin:0;text-transform:uppercase;letter-spacing:.06em;color:var(--ink)}h1{font-size:1.35rem}h2{font-size:1.15rem}\
@@ -1950,7 +1815,7 @@ label.check{display:flex;gap:.5rem;align-items:center;font:inherit;font-size:.85
 .tabs>label{display:inline-block;margin:0 .25rem 0 0;padding:.45rem .9rem;border:1px solid var(--rule);border-bottom:0;border-radius:2px 2px 0 0;cursor:pointer;color:var(--ink-2);background:var(--bg)}\
 .tabs>input:checked+label{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}\
 .panel{display:none;border:1px solid var(--rule);border-top:2px solid var(--accent);padding:.2rem 1rem 1rem;background:var(--panel)}\
-#tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
+#tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename,#tab-new:checked~.p-new{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
 button.quiet{background:0;color:var(--accent);border:1px solid var(--accent)}button.quiet:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}\
 table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
 th{font:700 .72rem var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}\
@@ -2003,16 +1868,10 @@ fn faq(lang: Lang) -> String {
 /// (download, start, sign in) and nothing more, then, with the launcher,
 /// what to do when something goes wrong ([`faq`]).
 fn home(lang: Lang, stats: Stats) -> String {
-    let v026g = stats.v026g;
     let with_launcher = stats.launcher;
     let installs_game = with_launcher && stats.installs_game;
     let connect = CONNECT.get();
-    let address = connect.map_or("127.0.0.1:1234", |connect| connect.address.as_str());
-    let download_label = if v026g {
-        lang.t("Download the files")
-    } else {
-        lang.t("Download the game")
-    };
+    let download_label = lang.t("Download the files");
     let download = match connect.and_then(|connect| connect.download_url.as_deref()) {
         _ if available_download().is_some() => {
             format!("<a class=button href=\"/download\">{download_label}</a>")
@@ -2034,24 +1893,24 @@ fn home(lang: Lang, stats: Stats) -> String {
         ),
         None => String::new(),
     };
-    // 0.26g: for a browser or an antivirus that refuses the ZIP, the script
-    // that gets it all by itself, when there is one.
-    let bootstrap = if v026g && torrent::BOOTSTRAP.is_some() {
+    // For a browser or an antivirus that refuses the ZIP, the script that
+    // gets it all by itself, when there is one.
+    let bootstrap = if torrent::BOOTSTRAP.is_some() {
         let script = format!("<a href=\"{}\">Skhid-get.bat</a>", torrent::BOOTSTRAP_PATH);
         format!(
             "<small>{}</small>",
             lang.tf(
-                "Can't download? Run {script}: it downloads the whole game into a Survarium folder beside it.",
+                "Chrome or your antivirus refuses the download? Try this script: {script}. It downloads the whole game into a Survarium folder beside it.",
                 &[("script", &script)]
             )
         )
     } else {
         String::new()
     };
-    // 0.26g: the game itself comes from elsewhere (step one); this server
-    // hands out only the files that go over it. A download whose launcher
-    // brings the game has no such step.
-    let original = if v026g && !installs_game {
+    // The game itself comes from elsewhere (step one); this server hands
+    // out only the files that go over it. A download whose launcher brings
+    // the game has no such step.
+    let original = if !installs_game {
         let link = match connect.and_then(|connect| connect.game_url.as_deref()) {
             Some(url) => format!(
                 "<div class=dl><a class=button href=\"{}\" rel=noopener>{}</a></div>",
@@ -2095,10 +1954,9 @@ fn home(lang: Lang, stats: Stats) -> String {
         stats.registered,
         lang.t("registered"),
     );
-    let version = if v026g { "0.26g" } else { "0.21d" };
-    // With the launcher a player starts that and types nothing. 0.21d: the
-    // start command, typed by hand (0.26g's exe has the server and the memory
-    // sizes built in, so its page names no command line).
+    // With the launcher a player starts that and types nothing (the exe has
+    // the server and the memory sizes built in, so the page names no command
+    // line).
     let start = if with_launcher {
         format!(
             "{}<p><small>{}</small></p>",
@@ -2113,19 +1971,10 @@ fn home(lang: Lang, stats: Stats) -> String {
                 lang.t("Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.")
             },
         )
-    } else if v026g {
+    } else {
         format!(
             "<p>{}</p>",
             lang.t("Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.")
-        )
-    } else {
-        format!(
-            "{}<pre>survarium.exe -localization={} -client={}</pre><ul class=opts><li><code>-client</code> {}</li><li><code>-localization</code> {}</li></ul>",
-            lang.t("Start it with this command line:"),
-            lang.t("english"),
-            escape(address),
-            lang.t("server address"),
-            lang.t("language: english, russian, ukrainian"),
         )
     };
     let faq = if with_launcher {
@@ -2136,7 +1985,7 @@ fn home(lang: Lang, stats: Stats) -> String {
     format!(
         "<section class=card><h1>{}</h1><p>{}</p><p>{}</p><p class=note><b>{}</b> {}</p>{stats}</section> <section class=card><h2>{}</h2><ol> {original}<li>{}<div class=dl>{download}{hash}{bootstrap}</div></li> <li>{start}</li> <li>{}</li></ol></section>{faq}",
         lang.t("Skhid"),
-        lang.tf("Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.", &[("version", &version)]),
+        lang.tf("Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.", &[("version", &"0.26g")]),
         lang.t("Project Discord: <a href=\"https://discord.gg/pxywZfaxRQ\">discord.gg/pxywZfaxRQ</a>"),
         lang.t("Early test server."),
         lang.t("It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this."),
@@ -2145,10 +1994,8 @@ fn home(lang: Lang, stats: Stats) -> String {
             lang.t("Download our files and unpack them into an empty folder (e.g. D:\\Survarium). <b>You do this only once.</b>")
         } else if with_launcher {
             lang.t("Download our files and unpack them into the game's folder, the one with the <code>game</code> folder, replacing files. <b>You do this only once.</b>")
-        } else if v026g {
-            lang.t("Download our files and unpack them over the game's <code>game</code> folder.")
         } else {
-            lang.t("Download the patched game and unpack it.")
+            lang.t("Download our files and unpack them over the game's <code>game</code> folder.")
         },
         lang.t("Sign in with any name and password: a new name registers itself. Remember the password."),
     )
@@ -2192,30 +2039,11 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
     } else {
         view.bans.clone()
     };
-    let (extra_tabs, extra_panels) = if view.g26 {
-        admin_extras_026g(lang, view, &tab)
-    } else {
-        (String::new(), String::new())
-    };
+    let (extra_tabs, extra_panels) = admin_extras_026g(lang, view, &tab);
     let password_tab = tab("password", lang.t("Password"));
     let password_panel = password_reset::panel(lang, view);
-    // The 0.26g page's money is moderation's: a reason, a preview, a
-    // confirm. The 0.21d page's changes at once, for testing.
-    let money_panel = if view.g26 {
-        moderation::money_panel(lang, view)
-    } else {
-        format!(
-            "<div class=\"panel p-money\">\
-             <label for=u>{}</label><input id=u name=user maxlength=99>\
-             <label for=s>{}</label><input id=s name=silver placeholder=+10000>\
-             <label for=g>{}</label><input id=g name=gold placeholder=+500>\
-             <button>{}</button></div>",
-            lang.t("User name"),
-            lang.t("Silver, + or -"),
-            lang.t("Gold, + or -"),
-            lang.t("Change"),
-        )
-    };
+    // The money is moderation's: a reason, a preview, a confirm.
+    let money_panel = moderation::money_panel(lang, view);
     format!(
         "<h1>{}</h1><form method=post action=\"\" autocomplete=off>\
          <input type=hidden name=lang value={code}>\
@@ -2274,13 +2102,14 @@ fn admin_extras_026g(
     tab: &dyn Fn(&str, String) -> String,
 ) -> (String, String) {
     let tabs = format!(
-        "{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}",
         tab("account", lang.t("Account")),
         tab("item", lang.t("Give item")),
         tab("items", lang.t("Take items")),
         tab("text", lang.t("Text")),
         tab("mute", lang.t("Mute chat")),
         tab("rename", lang.t("Rename")),
+        tab("new", lang.t("New account")),
     );
     let standing = match &view.admin_text {
         Some((first, second)) => format!(
@@ -2333,7 +2162,7 @@ fn admin_extras_026g(
         moderation::items_panel(lang, view),
         moderation::mute_panel(lang),
     );
-    (tabs, panels + &rename::panel(lang))
+    (tabs, panels + &rename::panel(lang) + &new_account::panel(lang, view))
 }
 
 /// What is planned, as a line for the admin and the home page.
@@ -2488,12 +2317,11 @@ mod tests {
             token_failures: Mutex::new((0, None)),
             connections: AtomicU32::new(0),
             downloads: AtomicU32::new(0),
-            resource_downloads: AtomicU32::new(0),
-            replay_downloads: AtomicU32::new(0),
+                replay_downloads: AtomicU32::new(0),
             replay_failures: Mutex::new(HashMap::new()),
             replay_asks: Mutex::new(HashMap::new()),
             plans: Default::default(),
-            game: None,
+            game: crate::replay_tests::quiet_game(),
         }
     }
 
@@ -2519,63 +2347,6 @@ mod tests {
             form: Vec::new(),
             ..post(path, &[])
         }
-    }
-
-    fn balances(web: &Web, user: &str) -> (u32, u32) {
-        let id = web.store.account_id_by_name(user).unwrap();
-        let account = web.store.account(id).unwrap();
-        let account = locked(&account);
-        (account.game.generic_money, account.game.premium_money)
-    }
-
-    #[test]
-    fn the_0_21d_page_has_no_exchange() {
-        let web = web(None);
-        web.store.sign_in("fighter", b"secret").unwrap();
-        let before = balances(&web, "fighter");
-        assert_eq!(web.route(&get("/exchange"), "t").status, "404 Not Found");
-        let sent = web.route(
-            &post(
-                "/exchange",
-                &[("user", "fighter"), ("password", "secret"), ("gold", "1")],
-            ),
-            "t",
-        );
-        assert_eq!(sent.status, "404 Not Found");
-        assert_eq!(balances(&web, "fighter"), before);
-        let home = web.route(&get("/"), "t").body;
-        assert!(!home.contains("/exchange"), "{home}");
-    }
-
-    #[test]
-    fn the_admin_needs_its_token_and_changes_balances() {
-        let web = web(Some("tok"));
-        web.store.sign_in("tester", b"secret").unwrap();
-        let (silver, gold) = balances(&web, "tester");
-        let refused = web.admin(
-            &post(
-                "/hidden",
-                &[("token", "bad"), ("user", "tester"), ("gold", "+9")],
-            ),
-            "t",
-        );
-        assert!(refused.body.contains("Wrong token"));
-        assert_eq!(balances(&web, "tester"), (silver, gold));
-
-        let done = web.admin(
-            &post(
-                "/hidden",
-                &[
-                    ("token", "tok"),
-                    ("user", "tester"),
-                    ("gold", "+500"),
-                    ("silver", "-999999999"),
-                ],
-            ),
-            "t",
-        );
-        assert!(done.body.contains("now 0 silver"), "{}", done.body);
-        assert_eq!(balances(&web, "tester"), (0, gold + 500));
     }
 
     #[test]
@@ -2724,8 +2495,9 @@ mod tests {
             .account(id)
             .unwrap()
             .locked()
-            .password_hash
-            .clone()
+            .password
+            .hash()
+            .map(str::to_owned)
     }
 
     #[test]
@@ -3033,7 +2805,7 @@ mod tests {
             assert_eq!(lang.game() as usize, Lang::ALL.iter().position(|l| *l == lang).unwrap());
         }
         // The header offers every other language, each by its own name.
-        let (header, _) = site_header(Lang::Pl, true, false, None, "/");
+        let (header, _) = site_header(Lang::Pl, false, None, "/");
         assert!(header.contains("<summary>Polski</summary>"));
         assert!(header.contains("<a href=\"?lang=ru\" lang=ru hreflang=ru>Русский</a>"));
         assert!(!header.contains("hreflang=pl"));
@@ -3041,13 +2813,13 @@ mod tests {
 
     #[test]
     fn a_test_server_says_so_on_every_page() {
-        let plain = page_as(Lang::En, Form::None, "", false, None).body;
-        assert!(plain.contains("<title>Skhid · Survarium 0.21d community server</title>"));
+        let plain = page_as(Lang::En, Form::None26, "", false, None).body;
+        assert!(plain.contains("<title>Skhid · Survarium 0.26g community server</title>"));
         assert!(!plain.contains("class=badge>"));
         assert!(!plain.contains("Test server."));
 
         let url = Some("https://skhid.link");
-        for form in [Form::None, Form::InTheGame26("en"), Form::None26] {
+        for form in [Form::InTheGame26("en"), Form::None26] {
             let test = page_as(Lang::En, form, "", true, url).body;
             assert!(test.contains(" TEST server</title>"), "{test}");
             assert!(test.contains("<span class=badge>TEST</span>"));
@@ -3072,31 +2844,10 @@ mod tests {
     }
 
     #[test]
-    fn the_damage_calculator_is_the_026g_sites_only() {
-        let web = web(None);
-        assert_eq!(web.route(&get(damage::PATH), "t").status, "404 Not Found");
-        let home = web.route(&get("/"), "t").body;
-        assert!(!home.contains("href=\"/wiki"));
-        // The site's fonts are the calculator's, served on both servers.
+    fn every_page_has_the_calculators_fonts() {
+        let home = web(None).route(&get("/"), "t").body;
         assert!(home.contains("src: url(\"/damage/fonts/pt-sans-regular.woff2?v="));
         assert!(crate::damage::file("/damage/fonts/pt-sans-regular.woff2").is_some());
-    }
-
-    #[test]
-    fn the_maps_are_the_026g_sites_only() {
-        let web = web(None);
-        assert_eq!(web.route(&get(maps::PATH), "t").status, "404 Not Found");
-        // The old address leads nowhere either.
-        assert_eq!(web.route(&get("/maps"), "t").status, "404 Not Found");
-    }
-
-    #[test]
-    fn the_wiki_is_only_on_the_026g_site() {
-        let web = web(None);
-        for path in ["/wiki", "/wiki/weapons"] {
-            assert_eq!(web.route(&get(path), "t").status, "404 Not Found");
-        }
-        assert!(!web.route(&get("/"), "t").body.contains("href=\"/wiki"));
     }
 
     #[test]
@@ -3116,9 +2867,9 @@ mod tests {
         );
         // Without the setting the pages are as they were.
         assert!(
-            !page(Lang::En, Form::None, "")
+            !page(Lang::En, Form::None26, "")
                 .body
-                .contains("Survarium 0.26g</a>")
+                .contains("Survarium 0.21d</a>")
         );
     }
 
@@ -3152,63 +2903,6 @@ mod tests {
         assert_eq!(counter.load(Ordering::Acquire), 0);
     }
 
-    const BLOB: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-
-    #[test]
-    fn a_blob_is_named_by_its_checksum_and_nothing_else() {
-        let download = Path::new("/srv/download/files.zip");
-        let blob = format!("/resources/{BLOB}");
-        assert_eq!(
-            resource_file(&blob, download),
-            Some(PathBuf::from("/srv/download/resources").join(BLOB))
-        );
-        for path in [
-            "/resources/".to_owned(),
-            "/resources".to_owned(),
-            format!("/resources/{}", &BLOB[1..]),
-            format!("/resources/{BLOB}0"),
-            format!("/resources/{BLOB}/"),
-            format!("/resources/{}", BLOB.to_ascii_uppercase()),
-            format!("/resources/{}g", &BLOB[1..]),
-            format!("/resources/../{}", &BLOB[3..]),
-            format!("/resources/%2e%2e%2f{}", &BLOB[9..]),
-            format!("/resources//{}", &BLOB[1..]),
-            format!("/Resources/{BLOB}"),
-            format!("/download/{BLOB}"),
-            format!("{blob}.zip"),
-            "/resources/..".to_owned(),
-            // The replays' hostile list (`replay_tests`), here too.
-            format!("/resources/{}\\..", &BLOB[3..]),
-            format!("/resources/{}%5c", &BLOB[3..]),
-            format!("/resources/{}%00", &BLOB[3..]),
-            format!("/resources/{}\0", &BLOB[1..]),
-            format!("/resources/{BLOB}.json"),
-            format!("/resources/{BLOB}#x"),
-            format!("/resources/./{BLOB}"),
-            format!("/resources/{}", "a".repeat(2000)),
-        ] {
-            assert_eq!(resource_file(&path, download), None, "{path}");
-        }
-        // Only a GET or a HEAD of the 0.26g page, with a download file.
-        let get_blob = get(&blob);
-        assert!(resource_request(true, &get_blob, Some(download)).is_some());
-        let head = Request {
-            method: "HEAD".into(),
-            ..get(&blob)
-        };
-        assert!(resource_request(true, &head, Some(download)).is_some());
-        assert_eq!(resource_request(false, &get_blob, Some(download)), None);
-        assert_eq!(resource_request(true, &get_blob, None), None);
-        assert_eq!(
-            resource_request(true, &post(&blob, &[]), Some(download)),
-            None
-        );
-        assert_eq!(
-            resource_request(true, &get("/download"), Some(download)),
-            None
-        );
-    }
-
     /// What `answer` writes to a connection, as a client reads it.
     fn answered(answer: impl FnOnce(&mut TcpStream)) -> Vec<u8> {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -3226,75 +2920,59 @@ mod tests {
     }
 
     #[test]
-    fn a_blob_is_handed_out_as_the_download_is_in_slots_of_its_own() {
-        let dir = std::env::temp_dir().join(format!("srp-web-resources-{}", std::process::id()));
+    fn the_download_is_handed_out_whole_or_in_part_in_its_slots() {
+        let dir = std::env::temp_dir().join(format!("srp-web-download-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("resources")).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
         let download = dir.join("files.zip");
         std::fs::write(&download, b"the archive").unwrap();
-        let file = resource_file(&format!("/resources/{BLOB}"), &download).unwrap();
-        std::fs::write(&file, b"abc").unwrap();
         let web = web(None);
-        let request = get(&format!("/resources/{BLOB}"));
-        let whole = answered(|stream| web.resource(stream, &request, &file));
+        let request = get("/download");
+        let whole = answered(|stream| web.download(stream, &request, &download));
         assert_eq!(
             String::from_utf8(whole).unwrap(),
-            format!(
-                "HTTP/1.0 200 OK\r\nContent-Type: application/octet-stream\r\n\
-                 Content-Disposition: attachment; filename=\"{BLOB}\"\r\n\
-                 Accept-Ranges: bytes\r\nContent-Length: 3\r\n\
-                 X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\nabc"
-            )
-        );
-        // HEAD: the head alone. A range: that part.
-        let head = Request {
-            method: "HEAD".into(),
-            ..get(&format!("/resources/{BLOB}"))
-        };
-        let answer = answered(|stream| web.resource(stream, &head, &file));
-        assert!(answer.ends_with(
-            b"Content-Length: 3\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
-        ));
-        let part = Request {
-            range: "bytes=1-".into(),
-            ..get(&format!("/resources/{BLOB}"))
-        };
-        let answer =
-            String::from_utf8(answered(|stream| web.resource(stream, &part, &file))).unwrap();
-        assert!(
-            answer.starts_with("HTTP/1.0 206 Partial Content\r\n"),
-            "{answer}"
-        );
-        assert!(
-            answer.contains("Content-Range: bytes 1-2/3\r\n") && answer.ends_with("\r\n\r\nbc")
-        );
-        // A name of the pattern with no file, or a folder: not found.
-        let missing = dir.join("resources").join(BLOB.replace('a', "0"));
-        for path in [&missing, &dir.join("resources")] {
-            let answer = answered(|stream| web.resource(stream, &request, path));
-            assert_eq!(
-                answer,
-                b"HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-            );
-        }
-        // Its slots are its own: full, it is busy, and the archive is not.
-        web.resource_downloads
-            .store(MAX_DOWNLOADS, Ordering::Release);
-        let answer = answered(|stream| web.resource(stream, &request, &file));
-        assert!(answer.starts_with(b"HTTP/1.0 503 Service Unavailable\r\nRetry-After: 60\r\n"));
-        let archive = answered(|stream| web.download(stream, &get("/download"), &download));
-        assert_eq!(
-            String::from_utf8(archive).unwrap(),
             "HTTP/1.0 200 OK\r\nContent-Type: application/zip\r\n\
              Content-Disposition: attachment; filename=\"files.zip\"\r\n\
              Accept-Ranges: bytes\r\nContent-Length: 11\r\n\
              X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\nthe archive"
         );
-        assert_eq!(web.downloads.load(Ordering::Acquire), 0);
-        assert_eq!(
-            web.resource_downloads.load(Ordering::Acquire),
-            MAX_DOWNLOADS
+        // HEAD: the head alone. A range: that part.
+        let head = Request {
+            method: "HEAD".into(),
+            ..get("/download")
+        };
+        let answer = answered(|stream| web.download(stream, &head, &download));
+        assert!(answer.ends_with(
+            b"Content-Length: 11\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
+        ));
+        let part = Request {
+            range: "bytes=4-".into(),
+            ..get("/download")
+        };
+        let answer =
+            String::from_utf8(answered(|stream| web.download(stream, &part, &download))).unwrap();
+        assert!(
+            answer.starts_with("HTTP/1.0 206 Partial Content\r\n"),
+            "{answer}"
         );
+        assert!(
+            answer.contains("Content-Range: bytes 4-10/11\r\n")
+                && answer.ends_with("\r\n\r\narchive")
+        );
+        // No such file, or a folder: not found.
+        for path in [&dir.join("gone.zip"), &dir] {
+            let answer = answered(|stream| web.download(stream, &request, path));
+            assert_eq!(
+                answer,
+                b"HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+        }
+        assert_eq!(web.downloads.load(Ordering::Acquire), 0);
+        // Its slots full: busy, and the slots are left as they were.
+        web.downloads.store(MAX_DOWNLOADS, Ordering::Release);
+        let answer = answered(|stream| web.download(stream, &request, &download));
+        assert!(answer.starts_with(b"HTTP/1.0 503 Service Unavailable\r\nRetry-After: 60\r\n"));
+        assert_eq!(web.downloads.load(Ordering::Acquire), MAX_DOWNLOADS);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

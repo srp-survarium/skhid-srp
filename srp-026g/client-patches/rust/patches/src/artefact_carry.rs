@@ -42,7 +42,16 @@ static OWNERS: Lock<Owners> = Lock::new(Owners([None; 60]));
 static HIDDEN: Lock<HiddenWeapons> = Lock::new(HiddenWeapons::NEW);
 static CHORD: GameCell<carry::Chord> = GameCell::new(carry::Chord::Idle);
 static CARRY_KEY: GameCell<CarryKey> = GameCell::new(CarryKey::Up);
-static HINT: GameCell<Option<(usize, bool)>> = GameCell::new(None);
+/// The offer the hud movie (by its id) was told last: None for none told to it.
+static HINT: GameCell<Option<(usize, Option<Offer>)>> = GameCell::new(None);
+
+/// What the prompt offers, in on_hud's order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Offer {
+    Grenade(crate::technical_return_to_sender::Prompt),
+    Teammate,
+    Gun(crate::weapon_pickup::Prompt),
+}
 
 fn machine(player: &Player<'_>, ctx: &Context<'_>) -> Carry {
     player.carry_key().and_then(|key| OWNERS.with(ctx.thread(), |o| o.get(key).map(|o| o.carry))).unwrap_or_default()
@@ -72,7 +81,7 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
         event(&player, ctx, Event::Gone);
     }
     let artefact = QuickSlot::from_actions(actions).filter(|_| allowed)
-        .and_then(|slot| player.inventory()?.quick_artefact(slot.get()));
+        .and_then(|slot| player.inventory()?.quick_artefact(slot));
     event(&player, ctx, Event::Input { now, actions, artefact });
     if hunt == crate::artefact_hunt::Input::Used {
         consume_use(&player, ctx);
@@ -252,32 +261,49 @@ pub fn on_hud(ctx: &Context<'_>) {
     let grenade = crate::technical_return_to_sender::aim(ctx, local.as_ref());
     let carry = grenade.is_none() && local.as_ref().is_some_and(|p| target(p, ctx).is_some() || ground_target(p).is_some());
     let gun = crate::weapon_pickup::aim(ctx, local.as_ref().filter(|_| !carry && grenade.is_none()));
-    let visible = grenade.is_some() || carry || gun.is_some();
+    let offer = match grenade {
+        Some(grenade) => Some(Offer::Grenade(grenade)),
+        None if carry => Some(Offer::Teammate),
+        None => gun.map(Offer::Gun),
+    };
     let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return };
     if let Some(movie) = ui.hud_movie() {
+        // Told when it changes: the movie keeps it, and shows or hides it
+        // itself as the chat and the kits come and go. A movie never told
+        // shows none.
         let previous = HINT.get(ctx.thread());
-        let next = Some((movie.id(), visible));
-        // Refresh visible prompts while chat/profile visibility changes in
-        // the movie, even if the world target itself did not change.
-        if !visible && previous.is_none_or(|(id, shown)| id != movie.id() || !shown) { return; }
+        if previous == Some((movie.id(), offer)) || (offer.is_none() && previous.is_none_or(|(id, _)| id != movie.id())) {
+            return;
+        }
         let mut text = [0u8; 0x200];
-        let shown = if let Some(crate::technical_return_to_sender::Prompt(name)) = &grenade {
-            let name = if name.get().is_empty() { c"" } else { ui.translate(name.get(), &mut text) };
-            movie.invoke_strings(c"root.show_artefact_offer", &[c"st_weapon_pick_up", name])
-        } else {
-            match gun {
-                _ if carry => movie.invoke_text(c"root.show_artefact_offer", c"st_artefact_take_teammate"),
-                Some(crate::weapon_pickup::Prompt::Take(name)) => {
-                    let name = if name.get().is_empty() { c"" } else { ui.translate(name.get(), &mut text) };
-                    movie.invoke_strings(c"root.show_artefact_offer", &[c"st_weapon_pick_up", name])
-                }
-                // Why it cannot be taken (none is silent).
-                Some(crate::weapon_pickup::Prompt::Cannot(key)) => movie.invoke_text(c"root.show_artefact_offer", key),
-                None => movie.invoke_text(c"root.show_artefact_offer", c""),
+        let shown = match offer {
+            Some(Offer::Grenade(crate::technical_return_to_sender::Prompt(name))) => {
+                let name = if name.get().is_empty() { c"" } else { ui.translate(name.get(), &mut text) };
+                movie.invoke_strings(c"root.show_artefact_offer", &[c"st_weapon_pick_up", name])
             }
+            Some(Offer::Teammate) => movie.invoke_text(c"root.show_artefact_offer", c"st_artefact_take_teammate"),
+            Some(Offer::Gun(crate::weapon_pickup::Prompt::Take(name))) => {
+                let name = if name.get().is_empty() { c"" } else { ui.translate(name.get(), &mut text) };
+                movie.invoke_strings(c"root.show_artefact_offer", &[c"st_weapon_pick_up", name])
+            }
+            // Why it cannot be taken (none is silent).
+            Some(Offer::Gun(crate::weapon_pickup::Prompt::Cannot(key))) => movie.invoke_text(c"root.show_artefact_offer", key),
+            None => movie.invoke_text(c"root.show_artefact_offer", c""),
         };
-        if shown { HINT.set(ctx.thread(), next); }
+        if shown { HINT.set(ctx.thread(), Some((movie.id(), offer))); }
     }
+}
+
+/// Another offer told to the movie (Artifact Hunt's), or the movie's own
+/// emptied at a match's start: on_hud tells its own again.
+pub fn forget_offer(thread: &Thread) {
+    HINT.set(thread, None);
+}
+
+/// initialize_match's start: its `root.reset` empties the movie's offer.
+pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    forget_offer(ctx.thread());
+    Flow::Continue
 }
 
 fn v([x, y, z]: [f32; 3]) -> Vec3 { Vec3::new(x, y, z) }

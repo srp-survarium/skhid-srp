@@ -161,8 +161,7 @@ fn use_from(cx: &Ctx, stand: TakeStand, aim: Vec3, max_m: f32, max_pitch: f32) -
             .tactics
             .world
             .sight
-            .ray_cast(eye, d * (1.0 / length), length - USE_LINE_SLACK_M)
-            .is_some()
+            .ray_hits(eye, d * (1.0 / length), length - USE_LINE_SLACK_M)
     {
         return UseFrom::Blocked;
     }

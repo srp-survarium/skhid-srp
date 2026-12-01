@@ -1,0 +1,128 @@
+//! The admin's new account (`docs/notes/password-reset.md`): an account
+//! made from the page, whether sign-ups are open or not. It has no password:
+//! the player's first sign-in with its user name sets it, as after a reset
+//! (`SessionStore::create_account`). An account nobody signs in to within
+//! `session::UNCLAIMED_LIMIT` signs in no more; the panel lists them.
+
+use session::v026g::moderation::{AdminAction, clean_reason};
+use session::v026g::names::Nickname;
+use session::{CreateAccountError, NewAccount, UNCLAIMED_LIMIT, UserName};
+
+use crate::{Lang, Request, Web, clock_utc, date_utc, escape, moderation, unix_now};
+
+impl Web {
+    /// The New account tab's form: the user name, the shown name (empty:
+    /// as a registration makes it) and the reason. Audited and logged.
+    pub(crate) fn admin_new_account(&self, request: &Request, peer: &str) -> String {
+        let lang = request.lang;
+        let login = request.field("new_login");
+        let name = request.field("new_name").trim();
+        let reason = request.field("new_reason");
+        if login.is_empty() && name.is_empty() && reason.is_empty() {
+            return String::new();
+        }
+        let name = if name.is_empty() {
+            None
+        } else {
+            let Ok(name) = Nickname::parse(name) else {
+                return lang.t("Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.");
+            };
+            Some(name)
+        };
+        let Some(reason) = clean_reason(reason) else {
+            return lang.t("A reason is required.");
+        };
+        // The user name as sign-in takes it.
+        let Ok(login) = login.parse::<UserName>() else {
+            return lang.t("A user name: 1 to 99 bytes, no control or invisible characters.");
+        };
+        let made = match self.store.create_account(&login, name.as_ref()) {
+            Ok(made) => made,
+            Err(CreateAccountError::UserNameTaken) => {
+                return lang.t("An account signs in with that user name already.");
+            }
+            Err(CreateAccountError::NameTaken) => {
+                return lang.t("That nickname or a Cyrillic/Latin lookalike is already taken.");
+            }
+        };
+        let NewAccount {
+            id,
+            login,
+            name,
+            until,
+            written,
+        } = made;
+        let action = AdminAction {
+            at: unix_now(),
+            admin: peer.to_owned(),
+            account_id: id,
+            account: name.clone(),
+            kind: "account".to_owned(),
+            change: "account made".to_owned(),
+            reason,
+            before: String::new(),
+            after: format!("{login}, unclaimed until {until}"),
+        };
+        log::warn!(
+            "Admin from {peer}: made account {id} {login:?} shown as {name:?}, \
+             unclaimed until {until}; reason {:?}",
+            action.reason,
+        );
+        let audit = self.game.accounts.write_admin(id, action);
+        moderation::log_write(peer, "new account", &written);
+        moderation::log_write(peer, "new account audit", &audit);
+        let at = format!("{} {}", date_utc(until), clock_utc(until));
+        lang.tf("Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.", &[("account_id", &id), ("login", &login), ("name", &name), ("at", &at)])
+            + &moderation::written_note(lang, &written)
+            + &moderation::written_note(lang, &audit)
+    }
+}
+
+/// The New account tab's panel, with the accounts made that nobody signed
+/// in to yet.
+pub(crate) fn panel(lang: Lang, view: &crate::AdminView) -> String {
+    let now = unix_now();
+    let rows: String = view
+        .unclaimed
+        .iter()
+        .map(|(id, login, name, until)| {
+            let until = *until;
+            let at = format!("{} {}", date_utc(until), clock_utc(until));
+            let state = if now < until {
+                lang.tf("until {0} UTC", &[("0", &at)])
+            } else {
+                lang.tf("expired {0} UTC", &[("0", &at)])
+            };
+            format!(
+                "<tr><td>{id}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                escape(login),
+                escape(name),
+                escape(&state)
+            )
+        })
+        .collect();
+    let waiting = if rows.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<p>{}</p><div class=scroll><table><tr><th>{}</th><th>{}</th><th>{}</th><th></th></tr>{rows}</table></div>",
+            lang.t("Not signed in yet"),
+            lang.t("Account id"),
+            lang.tc("sign-in", "User name"),
+            lang.t("Character"),
+        )
+    };
+    let hours = UNCLAIMED_LIMIT.as_secs() / 3600;
+    format!(
+        "<div class=\"panel p-new\">\
+         <label for=new-login>{}</label><input id=new-login name=new_login maxlength=99>\
+         <label for=new-name>{}</label><input id=new-name name=new_name maxlength=63>\
+         <label for=new-reason>{}</label><input id=new-reason name=new_reason maxlength=300>\
+         <p><small>{}</small></p><button>{}</button>{waiting}</div>",
+        lang.t("User name the player will sign in with"),
+        lang.t("Shown name (empty: from the user name)"),
+        lang.t("Reason (admin history only)"),
+        lang.tf("Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.", &[("hours", &hours)]),
+        lang.t("Create"),
+    )
+}

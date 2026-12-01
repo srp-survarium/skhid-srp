@@ -16,7 +16,6 @@ const RAW: RawParams = RawParams {
     round_countdown_time: 5,
     score: 5,
     respawn_time: 15,
-    time_needed_to_respawn: 7,
     vi_spawn_time: 60,
     vi_spawn_variation: 10,
     vi_not_picked_ttl: 120,
@@ -231,7 +230,7 @@ impl Match {
 
     /// When somebody dead now would come back.
     fn respawn(&self) -> Option<Time> {
-        self.rule.respawn_at(&self.params, t(self.now), Shift::NONE)
+        self.rule.respawn_at(&self.params, t(self.now))
     }
 
     fn die(&mut self, raw: u8, x: f32) -> Vec<Action> {
@@ -689,6 +688,56 @@ fn a_carriers_death_and_leaving_drop_it() {
     assert!(matches!(game.artefact(), Artefact::Waiting { .. }));
 }
 
+/// A carrier who leaves and comes back (live, 2026-11-26, match 0x45331d4d):
+/// the artefact lies where he stood, the other team may take it, and he comes
+/// back at his base with nothing to deliver. The rule needs the leave for it:
+/// an entry of a place still on its side changes nothing, so a leave the game
+/// never gave the rule (patch 171 took slot 9's place dword whole, its upper
+/// bytes another argument's) let him spawn at his base still the carrier, and
+/// the use key there scored.
+#[test]
+fn a_carrier_who_leaves_and_comes_back_comes_back_without_it() {
+    let mut game = Match::started(1);
+    game.spawned();
+    game.take(2);
+    game.run_for(5_000);
+    game.send(Event::Left {
+        place: place(2),
+        now: t(game.now),
+        ground: Some(at(44.0)),
+    });
+    assert!(
+        matches!(game.artefact(), Artefact::Lying { spot: Spot::Dropped(p), .. } if p.mm() == [44_000, 130, 0])
+    );
+    assert_eq!(game.rule.carrier(), None);
+    assert_eq!(game.rule.sides().team_of(place(2)), None);
+    game.run_for(2_000);
+    game.send(Event::Entered {
+        place: place(2),
+        team: Team::Zero,
+        now: t(game.now),
+    });
+    assert_eq!(game.rule.sides().team_of(place(2)), Some(Team::Zero));
+    assert_eq!(game.rule.carrier(), None);
+    assert!(game.deliver(2).is_empty(), "his base takes nothing");
+    assert_eq!(game.rule.score(), [0, 0]);
+    // The other team takes it where he left it.
+    game.take(12);
+    assert_eq!(game.rule.carrier(), Some(place(12)));
+
+    // Without the leave, his entry again is nothing to the rule: he is still
+    // the carrier wherever the game spawns him.
+    let mut game = Match::started(1);
+    game.spawned();
+    game.take(2);
+    game.send(Event::Entered {
+        place: place(2),
+        team: Team::Zero,
+        now: t(game.now),
+    });
+    assert_eq!(game.rule.carrier(), Some(place(2)));
+}
+
 #[test]
 fn a_delivery_ends_the_round_3_s_then_a_fade_then_a_frozen_countdown() {
     let mut game = Match::started(1);
@@ -1075,40 +1124,38 @@ fn the_match_time_ends_in_a_hunt_only() {
 }
 
 #[test]
-fn respawns_come_in_waves_of_15_s_never_sooner_than_7_s() {
+fn respawns_come_in_waves_of_15_s_after_the_deaths_step() {
     let game = Match::started(1);
-    let respawn = |death: u32, shift: i32| {
-        let at = game
-            .rule
-            .respawn_at(&game.params, t(START + death), Shift::new(shift));
+    // `death` is the event's time: the step before the death's own.
+    let respawn = |death: u32| {
+        let at = game.rule.respawn_at(&game.params, t(START + death));
         at.expect("a death in play respawns").ms() - START
     };
-    // The first wave at or after the death + 7 s.
-    assert_eq!(respawn(0, 0), 15_000);
-    assert_eq!(respawn(8_000, 0), 15_000);
-    assert_eq!(respawn(8_001, 0), 30_000);
-    assert_eq!(respawn(23_000, 0), 30_000);
-    assert_eq!(respawn(100_000, 0), 120_000);
-    // The modifier's part of 15 s (-20 %: 3 s) moves the wave, never under the 7 s.
-    assert_eq!(respawn(0, -3_000), 12_000);
-    assert_eq!(respawn(7_000, -3_000), 14_000);
+    // The first wave after the death's step.
+    assert_eq!(respawn(0), 15_000);
+    assert_eq!(respawn(8_001), 15_000);
     assert_eq!(
-        respawn(8_000, -3_000),
+        respawn(11_000),
         15_000,
-        "wave 15 s - 3 s is sooner than death + 7 s"
+        "the owner's report: dead 4 s before a wave, back in it (0.46c2: 30 s)"
     );
-    assert_eq!(respawn(0, 7_500), 22_500);
-    assert_eq!(respawn(0, -15_000), 7_000);
-    assert_eq!(respawn(1_010, i32::MIN), 8_010);
+    assert_eq!(respawn(14_900), 15_000, "dead in the step before the wave's");
+    assert_eq!(
+        respawn(14_950),
+        30_000,
+        "dead in the wave's own step, after its respawn tick"
+    );
+    assert_eq!(respawn(23_000), 30_000);
+    assert_eq!(respawn(100_000), 105_000);
     // A death a step before the start (an event's time is the step before).
     assert_eq!(
         game.rule
-            .respawn_at(&game.params, t(START - 50), Shift::NONE),
+            .respawn_at(&game.params, t(START - 50)),
         Some(t(START + 15_000))
     );
     // Before the start and after the end the respawn rule's own time stands.
     assert_eq!(
-        Rule::new(1).respawn_at(&game.params, t(5), Shift::NONE),
+        Rule::new(1).respawn_at(&game.params, t(5)),
         None
     );
     let mut over = Match::at_time(1, 899_950, [1, 0]);
@@ -1126,10 +1173,13 @@ fn the_hud_counts_to_the_wave_a_death_now_would_wait_for() {
     assert_eq!(left(&game, 14_999), Some((1, 15_000)));
     assert_eq!(left(&game, 15_000), Some((15_000, 15_000)), "this step's wave has come");
     assert_eq!(left(&game, 21_500), Some((8_500, 15_000)));
-    // The shown wave is the one a death at least 7 s before it gets.
-    let death = 21_500 - 7_000;
-    let at = game.rule.respawn_at(&game.params, t(START + death), Shift::NONE).unwrap();
-    assert_eq!(at.ms() - START, 30_000);
+    // A death in any step comes back at the wave shown at that step (its
+    // event's time is the step before).
+    for step in (50..=60_000).step_by(50) {
+        let shown = left(&game, step).unwrap().0;
+        let at = game.rule.respawn_at(&game.params, t(START + step - 50)).unwrap();
+        assert_eq!(at.ms() - START, step + shown, "a death in the step at {step}");
+    }
     // None in a round's restart (respawns held), back with the next hunt.
     game.point_for(0);
     assert_eq!(wave(&game, game.now - START), None, "the 3 s after a delivery");
@@ -1143,6 +1193,117 @@ fn the_hud_counts_to_the_wave_a_death_now_would_wait_for() {
     let mut game = Match::at_time(1, 899_900, [1, 0]);
     game.run_to(900_000);
     assert_eq!(wave(&game, 900_000), None, "over");
+}
+
+
+/// The rule's params with waves of `respawn_time` s in a match of
+/// `match_time` s.
+fn waves_of(respawn_time: u32, match_time: u32) -> Params {
+    let raw = RawParams {
+        respawn_time,
+        match_time,
+        ..RAW
+    };
+    Params::parse(&raw, &spawners(), &BASES).unwrap()
+}
+
+/// Every ms of a whole wave cycle from `from` (ms of the match time): the
+/// clock and the wave show the same second (the clock's less the wave's is
+/// a multiple of the wave), the wave turns to its whole length as the
+/// clock turns to a multiple, and a death in the step before comes back
+/// there.
+fn clock_and_wave_agree(game: &Match, from: u32) {
+    let wave_ms = game.params.respawn_wave.get();
+    let wave_s = wave_ms / 1000;
+    let mut came = 0;
+    for at in from..=from + wave_ms {
+        let hud = game.rule.hud(&game.params, t(START + at));
+        let wave = hud.wave.expect("a wave comes");
+        let (clock, left) = (hud.clock_seconds(), wave.seconds());
+        assert_eq!(
+            (clock - left) % wave_s,
+            0,
+            "at {at} ms: the clock {}:{:02} beside the wave's {left}",
+            clock / 60,
+            clock % 60
+        );
+        assert!((1..=wave_s).contains(&left), "at {at} ms: {left}");
+        if left == wave_s && wave.left_ms == wave_ms {
+            // This very moment's wave has come: the clock is on a multiple.
+            assert_eq!(hud.clock_ms % wave_ms, 0, "at {at} ms");
+            came += 1;
+        }
+        if at % TICK == 0 && at >= TICK {
+            let back = game.rule.respawn_at(&game.params, t(START + at - TICK)).unwrap();
+            let shown = hud.clock_ms - wave.left_ms;
+            let then = game.rule.hud(&game.params, back);
+            assert_eq!(then.clock_ms, shown, "a death at {at} ms: back at the wave shown");
+            assert_eq!(then.clock_ms % wave_ms, 0, "a death at {at} ms: on the clock's multiple");
+        }
+    }
+    assert!(came >= 1, "one wave in a cycle from {from}");
+}
+
+#[test]
+fn the_wave_and_the_match_clock_show_the_same_second() {
+    // The owner, 2026-11-27: the clock 14:53 beside the wave's 14 (the
+    // clock rounded down, the wave up).
+    let game = Match::started_with(1, waves_of(20, 900));
+    let hud = game.rule.hud(&game.params, t(START + 6_500));
+    assert_eq!((hud.clock_seconds(), hud.wave.unwrap().seconds()), (894, 14), "14:54 and 14");
+    let hud = game.rule.hud(&game.params, t(START + 7_000));
+    assert_eq!((hud.clock_seconds(), hud.wave.unwrap().seconds()), (893, 13), "14:53 and 13");
+    let hud = game.rule.hud(&game.params, t(START + 20_000));
+    assert_eq!((hud.clock_seconds(), hud.wave.unwrap().seconds()), (880, 20), "14:40: the wave");
+    for game in [
+        Match::started_with(1, waves_of(20, 900)),
+        Match::started_with(1, waves_of(15, 900)),
+        // A match time no multiple of the wave: the waves stay on the clock's.
+        Match::started_with(1, waves_of(7, 900)),
+    ] {
+        clock_and_wave_agree(&game, 0);
+        clock_and_wave_agree(&game, 123_456);
+    }
+    let game = Match::started_with(1, waves_of(7, 900));
+    assert_eq!(game.rule.respawn_at(&game.params, t(START)), Some(t(START + 4_000)), "15:00 less 14:56");
+}
+
+#[test]
+fn after_a_round_restart_the_wave_and_the_clock_still_agree() {
+    for params in [waves_of(20, 900), waves_of(7, 900)] {
+        let mut game = Match::started_with(1, params);
+        game.run_to(33_350);
+        game.point_for(0);
+        assert_eq!(game.rule.hud(&game.params, t(game.now)).wave, None, "held in the restart");
+        game.next_round();
+        clock_and_wave_agree(&game, game.now - START);
+        // A second round, later.
+        game.point_for(10);
+        game.next_round();
+        clock_and_wave_agree(&game, game.now - START);
+    }
+}
+
+#[test]
+fn both_teams_respawn_in_one_wave_and_see_one_timer() {
+    let mut game = Match::started_with(1, waves_of(20, 900));
+    game.run_to(41_000);
+    game.die(1, 10.0);
+    let first = game.respawn().unwrap();
+    game.run_to(47_350);
+    game.die(12, 90.0);
+    let second = game.respawn().unwrap();
+    game.run_to(59_900);
+    game.die(13, 90.0);
+    let last = game.respawn().unwrap();
+    assert_eq!(first, t(START + 60_000), "14:00");
+    assert_eq!((first, first), (second, last), "team 0's and team 1's deaths, one wave");
+    // One hud for every viewer, whatever team: the same wave whoever died.
+    let hud = game.rule.hud(&game.params, t(game.now));
+    assert_eq!(hud.wave.unwrap().left_ms, 100);
+    let mut other = Match::started_with(1, waves_of(20, 900));
+    other.run_to(59_900);
+    assert_eq!(other.rule.hud(&other.params, t(other.now)).wave, hud.wave, "no team's death moves it");
 }
 
 #[test]

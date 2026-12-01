@@ -70,13 +70,13 @@ fn a_client_cannot_create_a_public_room_or_leave_its_room_by_trying() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     assert_eq!(
-        rows(&mut world, alice, create_start(spec(8)), 1),
+        rows(&mut world, alice, create_start(spec(8), RoomKind::Open), 1),
         ["S1;N;16;0;0"]
     );
     assert!(world.core.rooms.is_empty());
     play(&mut world, alice);
     let room = key(&world, alice);
-    let refused = rows(&mut world, alice, create_start(spec(8)), 1);
+    let refused = rows(&mut world, alice, create_start(spec(8), RoomKind::Open), 1);
     assert_eq!(header(&refused)[CODE], "16");
     assert_eq!(key(&world, alice), room);
     let private = create(&mut world, alice, spec(8), Some(1234));

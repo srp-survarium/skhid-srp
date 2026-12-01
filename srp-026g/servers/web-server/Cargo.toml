@@ -8,6 +8,8 @@ workspace = true
 
 [dependencies]
 log = { workspace = true }
+# An item's icon cell (`ui_desc.icon`) in its config, for the wiki's camouflages and decals.
+binary-config-parser = { workspace = true }
 # SHA-1: the digest the 0.26g client gives for a password.
 openssl = { workspace = true }
 # The URLs the players' updater takes (`server::is_url`), for `mirrors.tsv`.
@@ -19,8 +21,9 @@ srp-validate = { workspace = true }
 
 session = { workspace = true }
 survarium = { workspace = true }
-vostok = { workspace = true }
 
 [dev-dependencies]
 # Sessions without a sign-in, for the tests (`SessionStore::create_session`).
 session = { workspace = true, features = ["test-support"] }
+# Maps laid over the test data (ported versions of a level) for the stats' Maps board.
+survarium = { workspace = true, features = ["fixtures"] }

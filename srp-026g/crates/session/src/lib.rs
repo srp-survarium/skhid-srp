@@ -33,12 +33,13 @@ mod identity;
 pub use identity::AdminRename;
 mod nickname_key;
 pub mod chat_mutes;
+pub mod client_text;
+pub use client_text::{UserName, UserNameError};
 pub mod limits;
 mod matchmaking;
 pub mod matchmaking_policy;
 pub mod password;
 pub mod persist;
-mod reports;
 mod squads;
 pub mod utc;
 // The 0.26g account model, beside the 0.21d one (`resources/notes/v026g/`).
@@ -46,11 +47,14 @@ pub mod v026g;
 pub use bans::{Ban, IpBan, Net};
 pub use matchmaking::{
     DEFAULT_GATHER_WINDOW, FormedMatch, Level, MAX_PLAYERS_PER_MATCH, Matchmaking, Player,
-    QueuePool, QueueState, Seat, Strength, fill_from_env, gather_window_from_env, quiet_from_env,
+    QueuePool, QueueState, Seat, Strength, fill_from_env, quiet_from_env,
 };
 use persist::{AccountRecord, AccountRepository, PersistError, StoredSession};
-pub use reports::{MatchReport, Reports};
-pub use squads::{MAX_SQUAD_MEMBERS, Squad, SquadError, Squads};
+use v026g::names::Nickname;
+pub use squads::{
+    Action as SquadAction, Event as SquadEvent, MAX_SQUAD_MEMBERS, Member as SquadMember, Presence,
+    Squad, SquadError, Squads,
+};
 
 /// The `on`/`off` setting `name` of the environment ([`switch_value`]).
 pub fn switch(name: &str, default: bool) -> bool {
@@ -109,13 +113,20 @@ pub const SAVE_INTERVAL: Duration = Duration::from_secs(2);
 pub const MAX_FAILED_SIGN_INS: u32 = 5;
 /// How long it waits, from its last wrong password.
 pub const SIGN_IN_LOCKOUT: Duration = Duration::from_secs(60);
+/// Names and addresses whose wrong passwords are counted, at most (about
+/// 250 bytes each); past it, those older than [`SIGN_IN_LOCKOUT`] go. Each
+/// wrong password costs a hash ([`password::MAX_HASHES_AT_ONCE`]), so far
+/// fewer can come in a [`SIGN_IN_LOCKOUT`].
+const MAX_FAILURE_KEYS: usize = 16_384;
+/// How long an account the admin made waits for its first sign-in
+/// ([`SessionStore::create_account`]): from then on nobody signs in to it.
+pub const UNCLAIMED_LIMIT: Duration = Duration::from_secs(24 * 3600);
 
-/// Why a sign-in was refused. The client is told the same for all three
-/// (`invalid_user_name_or_password`), so nothing tells a guesser which.
+/// Why a sign-in was refused. The client is told the same for the first
+/// two as for a name no account can have (`invalid_user_name_or_password`),
+/// so nothing tells a guesser which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInError {
-    /// Empty, or longer than the client sends.
-    InvalidUserName,
     WrongPassword,
     /// [`MAX_FAILED_SIGN_INS`] wrong passwords in a row, less than
     /// [`SIGN_IN_LOCKOUT`] ago.
@@ -128,6 +139,55 @@ pub enum SignInError {
     RegistrationLimit,
     /// New accounts are not taken now ([`SessionStore::set_registrations_open`]).
     RegistrationsClosed,
+    /// The admin made the account, and nobody signed in to it before its
+    /// deadline ([`Password::Unclaimed`]).
+    Expired,
+}
+
+/// What an account's sign-in is checked against.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Password {
+    /// The argon2id hash of its password ([`password`]).
+    Hash(String),
+    /// None (the admin reset it): its next sign-in sets it.
+    Unset,
+    /// The admin made the account and nobody signed in to it yet: its first
+    /// sign-in before `until` (Unix seconds) sets it; from `until` on, none
+    /// does ([`UNCLAIMED_LIMIT`]).
+    Unclaimed { until: u64 },
+}
+
+impl Password {
+    /// The hash, once a sign-in set one.
+    pub fn hash(&self) -> Option<&str> {
+        match self {
+            Self::Hash(hash) => Some(hash),
+            Self::Unset | Self::Unclaimed { .. } => None,
+        }
+    }
+}
+
+/// Why the admin's new account was refused ([`SessionStore::create_account`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreateAccountError {
+    /// An account signs in with that user name already.
+    UserNameTaken,
+    /// The shown name, or one like it, is another account's.
+    NameTaken,
+}
+
+/// The account the admin made ([`SessionStore::create_account`]).
+#[derive(Debug)]
+pub struct NewAccount {
+    pub id: u32,
+    /// The user name it signs in with, in lower case.
+    pub login: String,
+    /// The name other players see.
+    pub name: String,
+    /// Unix seconds: its first sign-in must come before.
+    pub until: u64,
+    /// Whether it is in the database.
+    pub written: ResetWrite,
 }
 
 /// What a player did in one match, for the lobby to reward and charge when
@@ -148,11 +208,10 @@ pub struct MatchResult {
 pub struct Account {
     pub id: u32,
     /// The user name it signs in with, in lower case
-    /// ([`persist::user_name_key`]).
+    /// ([`UserName::key`]).
     pub login: String,
-    /// The argon2id hash of its password ([`password`]); `None` until a
-    /// sign-in sets one.
-    pub password_hash: Option<String>,
+    /// What its sign-in is checked against.
+    pub password: Password,
     name: String,
     /// Profiles, inventory, money and reputations, as 0.21d has them.
     pub game: v021d::account::Account,
@@ -251,7 +310,7 @@ impl Account {
         Self {
             id,
             login: String::new(),
-            password_hash: None,
+            password: Password::Unset,
             game: v021d::account::Account::new(&name, Dictionary::shared()),
             name,
             friends: Vec::new(),
@@ -289,6 +348,22 @@ pub const SESSION_IDLE_LIMIT: Duration = Duration::from_secs(600);
 /// Its chat connection stays open through a match, and one dropped comes back
 /// within seconds (the client retries every 3 s).
 pub const GONE_AFTER: Duration = Duration::from_secs(30);
+
+/// Why a session ends ([`SessionStore::end_session`]); its squad keeps a
+/// member whose game may come back (`squads.md`, "States").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionEnd {
+    /// Its game signed out by its own word (its menu's exit or sign-out):
+    /// it leaves its squad.
+    SignedOut,
+    /// An operator ended it (a kick, a ban): it leaves its squad.
+    Kicked,
+    /// A newer game of the account took its place.
+    Replaced,
+    /// Its game did not come back in time (the lobby's wait), or was turned
+    /// away as too old for the server: it may come back.
+    Lapsed,
+}
 /// A kept session's last sighting is written again at most this often: a
 /// client pings every second, and that must not write every second.
 pub const SESSION_SAVE_INTERVAL: Duration = Duration::from_secs(60);
@@ -399,14 +474,13 @@ pub type BannedAccount = (u32, String, String, Ban, Option<IpAddr>);
 /// session is written; the saver's sets of sessions are taken alone.
 pub struct SessionStore {
     accounts: Mutex<HashMap<u32, Arc<Mutex<Account>>>>,
-    /// Account ids by [`persist::login_key`]; also the name-transaction lock.
+    /// Account ids by [`UserName::key`]; also the name-transaction lock.
     logins: Mutex<HashMap<String, u32>>,
     next_account_id: AtomicU32,
     failures: Mutex<HashMap<String, Failures>>,
     persistence: Option<Persistence>,
     sessions: Mutex<HashMap<u32, Session>>,
     matchmaking: Matchmaking,
-    reports: Reports,
     /// Match results not yet given to the lobby, by account.
     match_results: Mutex<HashMap<u32, Vec<MatchResult>>>,
     squads: Squads,
@@ -472,7 +546,6 @@ impl SessionStore {
             persistence: None,
             sessions: Mutex::new(HashMap::new()),
             matchmaking: Matchmaking::new(gather),
-            reports: Reports::default(),
             match_results: Mutex::new(HashMap::new()),
             squads: Squads::default(),
             ip_bans: Mutex::new(Vec::new()),
@@ -621,18 +694,22 @@ impl SessionStore {
     /// 0.21d has no separate sign-up, so the first sign-in is it. An account
     /// without a password (one whose password was cleared) takes this one.
     /// Returns the account id. Hashing takes a while: no lock is held then.
+    /// For tests: `user_name` must be a [`UserName`].
+    #[cfg(any(test, feature = "test-support"))]
     pub fn sign_in(&self, user_name: &str, password: &[u8]) -> Result<u32, SignInError> {
         self.sign_in_at(user_name, password, Instant::now())
     }
 
     /// [`Self::sign_in`] at `now`, for the wrong-password lockout.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn sign_in_at(
         &self,
         user_name: &str,
         password: &[u8],
         now: Instant,
     ) -> Result<u32, SignInError> {
-        self.authenticate(user_name, password, None, now)
+        let user_name = user_name.parse().expect("a test's user name");
+        self.authenticate(&user_name, password, None, now)
             .map(|signed_in| signed_in.account_id)
     }
 
@@ -643,7 +720,7 @@ impl SessionStore {
     /// its session with [`Self::create_signed_in_session`].
     pub fn sign_in_from(
         &self,
-        user_name: &str,
+        user_name: &UserName,
         password: &[u8],
         ip: IpAddr,
         now: Instant,
@@ -658,7 +735,7 @@ impl SessionStore {
     /// that is not such a digest is a wrong password, and counts as none.
     pub fn sign_in_with_digest_from(
         &self,
-        user_name: &str,
+        user_name: &UserName,
         digest: &[u8],
         ip: IpAddr,
         now: Instant,
@@ -671,18 +748,22 @@ impl SessionStore {
 
     /// The id of the account signing in as `user_name`, if there is one.
     pub fn account_id_by_name(&self, user_name: &str) -> Option<u32> {
-        let key = persist::user_name_key(user_name)?;
-        self.logins.locked().get(&key).copied()
+        self.account_id_of(&user_name.parse().ok()?)
+    }
+
+    /// The id of the account of `user_name`, if there is one.
+    pub fn account_id_of(&self, user_name: &UserName) -> Option<u32> {
+        self.logins.locked().get(&user_name.key()).copied()
     }
 
     fn authenticate(
         &self,
-        user_name: &str,
+        user_name: &UserName,
         password: &[u8],
         ip: Option<IpAddr>,
         now: Instant,
     ) -> Result<SignedIn, SignInError> {
-        let key = persist::user_name_key(user_name).ok_or(SignInError::InvalidUserName)?;
+        let key = user_name.key();
         // Wrong passwords count per name and address: a guesser locks out
         // only itself.
         let failure_key = match ip {
@@ -709,22 +790,18 @@ impl SessionStore {
                 if !self.registrations_open() {
                     return Err(SignInError::RegistrationsClosed);
                 }
-                // A name others will see: no control characters.
-                if user_name.chars().any(char::is_control) {
-                    return Err(SignInError::InvalidUserName);
-                }
                 if let Some(ip) = ip
                     && !self.limits.may_register(ip, now)
                 {
                     return Err(SignInError::RegistrationLimit);
                 }
                 let hash = password::hash(password).ok_or(SignInError::WrongPassword)?;
-                let (account_id, created) = self.find_or_create(&key, user_name.trim(), Some(hash));
+                let (account_id, created) = self.find_or_create(user_name, Password::Hash(hash));
                 if let Some(password_epoch) = created {
                     if let Some(ip) = ip {
                         self.limits.registered(ip, now);
                     }
-                    log::info!("Registered new account {}", user_name.trim());
+                    log::info!("Registered new account {user_name}");
                     return Ok(SignedIn {
                         account_id,
                         password_epoch,
@@ -739,11 +816,16 @@ impl SessionStore {
         // with no lock held, and the admin may reset it meanwhile.
         let (stored, password_epoch) = {
             let account = account.locked();
-            (account.password_hash.clone(), account.password_epoch)
+            (account.password.clone(), account.password_epoch)
         };
         let checked = match stored {
-            Some(stored) => password::verify(&stored, password),
-            None => self.adopt_password(&account, password, password_epoch),
+            Password::Hash(stored) => password::verify(&stored, password),
+            Password::Unclaimed { until } if unix_now() >= until => {
+                return Err(SignInError::Expired);
+            }
+            Password::Unset | Password::Unclaimed { .. } => {
+                self.adopt_password(&account, password, password_epoch)
+            }
         };
         #[cfg(test)]
         self.hook(HookPoint::PasswordChecked);
@@ -764,10 +846,15 @@ impl SessionStore {
             })
         } else {
             let mut failures = self.failures.locked();
-            if failures.len() >= 100_000 {
+            if failures.len() >= MAX_FAILURE_KEYS && !failures.contains_key(&failure_key) {
                 failures.retain(|_, failure| {
                     now.saturating_duration_since(failure.last) < SIGN_IN_LOCKOUT
                 });
+                // All recent: this one is not counted (its address's
+                // password checks still are, `limits`).
+                if failures.len() >= MAX_FAILURE_KEYS {
+                    return Err(SignInError::WrongPassword);
+                }
             }
             let failure = failures.entry(failure_key).or_insert(Failures {
                 count: 0,
@@ -780,8 +867,8 @@ impl SessionStore {
     }
 
     /// An account without a password takes `password`; `false` if another
-    /// sign-in set a different one meanwhile, or the admin reset it again
-    /// (its epoch is no longer `password_epoch`).
+    /// sign-in set a different one meanwhile, the admin reset it again (its
+    /// epoch is no longer `password_epoch`), or its deadline passed.
     fn adopt_password(
         &self,
         account: &Mutex<Account>,
@@ -795,16 +882,28 @@ impl SessionStore {
         if locked.password_epoch != password_epoch {
             return false;
         }
-        if let Some(stored) = locked.password_hash.clone() {
-            drop(locked);
-            return password::verify(&stored, password);
+        match &locked.password {
+            Password::Hash(stored) => {
+                let stored = stored.clone();
+                drop(locked);
+                return password::verify(&stored, password);
+            }
+            Password::Unclaimed { until } if unix_now() >= *until => return false,
+            Password::Unset | Password::Unclaimed { .. } => {}
         }
-        locked.password_hash = Some(new_hash);
+        locked.password = Password::Hash(new_hash);
         let (account_id, login) = (locked.id, locked.login.clone());
         drop(locked);
         log::info!("Account {login} takes the password it signed in with");
-        self.mark_dirty(account_id);
-        self.save_soon();
+        // On disk before the sign-in goes on, as the account's creation: a
+        // restart must not make it claimable again, nor expire it.
+        match self.write_now(account_id, &[]) {
+            ResetWrite::Written => {}
+            ResetWrite::Pending => log::info!("Account {login}'s password is left to the saver"),
+            ResetWrite::Failed(error) => {
+                log::warn!("Account {login}'s password is not saved yet: {error}");
+            }
+        }
         true
     }
 
@@ -824,53 +923,156 @@ impl SessionStore {
 
     /// Resolve the account for a client, creating a default one, with no
     /// password, if there is none. The account is found by its user name
-    /// ([`persist::login_key`]); an empty one falls back to the address.
+    /// ([`UserName::key`]); one no account can have (an empty one) falls
+    /// back to the address.
     #[cfg(any(test, feature = "test-support"))]
     pub fn get_or_create_account(&self, ip: IpAddr, user_name: &str) -> u32 {
-        let key = persist::login_key(ip, user_name);
-        self.find_or_create(&key, user_name.trim(), None).0
+        match user_name.parse::<UserName>() {
+            Ok(user_name) => self.find_or_create(&user_name, Password::Unset).0,
+            Err(_) => {
+                self.find_or_create_by(&format!("ip:{ip}"), "", Password::Unset)
+                    .0
+            }
+        }
+    }
+
+    /// The account of `user_name` ([`Self::find_or_create_by`] its key,
+    /// shown by the part of it before an `@`).
+    fn find_or_create(&self, user_name: &UserName, password: Password) -> (u32, Option<u64>) {
+        self.find_or_create_by(&user_name.key(), user_name.shown(), password)
     }
 
     /// The account of `key`, made if there is none: its id, and the password
     /// epoch it was made with if it was made here (read from the account as
     /// built, before anyone else can reach it, so a reset right after it is
-    /// not taken for the password it was made with). Ids are
-    /// handed out in order. Other players see the display name, so a user
-    /// name with an `@` shows only its part before it; with nothing there,
-    /// the name falls back to a value derived from the id. A name that is
-    /// another account's gets the id after it
-    /// ([`Self::sign_up_name_locked`]), under the lock every claim of a name
-    /// holds.
-    fn find_or_create(
+    /// not taken for the password it was made with). Ids are handed out in
+    /// order; the display name is [`Self::default_name_locked`]'s.
+    fn find_or_create_by(
         &self,
         key: &str,
-        user_name: &str,
-        password_hash: Option<String>,
+        shown: &str,
+        password: Password,
     ) -> (u32, Option<u64>) {
         let mut logins = self.logins.locked();
         if let Some(&account_id) = logins.get(key) {
             return (account_id, None);
         }
         let account_id = self.next_account_id.fetch_add(1, Ordering::Relaxed);
-        let shown = user_name.split('@').next().unwrap_or_default();
+        let name = self.default_name_locked(&logins, shown, account_id);
+        let password_epoch = self.insert_locked(&mut logins, account_id, key, name, password);
+        drop(logins);
+        self.mark_dirty(account_id);
+        self.save_soon();
+        (account_id, Some(password_epoch))
+    }
+
+    /// The display name a new account `account_id` gets: `shown`, what
+    /// other players are first shown of its user name ([`UserName::shown`]);
+    /// with nothing there, a name derived from the id. A name that is
+    /// another account's gets the id after it ([`Self::sign_up_name_locked`]),
+    /// under the lock every claim of a name holds.
+    fn default_name_locked(
+        &self,
+        logins: &HashMap<String, u32>,
+        shown: &str,
+        account_id: u32,
+    ) -> String {
         let name = if shown.is_empty() {
             format!("player_{account_id:08x}")
         } else {
             v021d::account::cap(shown)
         };
-        let name = self.sign_up_name_locked(&logins, name, account_id);
+        self.sign_up_name_locked(logins, name, account_id)
+    }
+
+    /// The new account `account_id`, in the store: its password epoch.
+    fn insert_locked(
+        &self,
+        logins: &mut HashMap<String, u32>,
+        account_id: u32,
+        key: &str,
+        name: String,
+        password: Password,
+    ) -> u64 {
         let mut account = Account::new(account_id, name);
         account.login = key.to_owned();
-        account.password_hash = password_hash;
+        account.password = password;
         let password_epoch = account.password_epoch;
         self.accounts
             .locked()
             .insert(account_id, Arc::new(Mutex::new(account)));
         logins.insert(key.to_owned(), account_id);
+        password_epoch
+    }
+
+    /// The admin makes an account signing in as `user_name`, whether new
+    /// accounts are taken or not, shown as `name` or, without one, as a
+    /// registration would show it. It has no password: its first sign-in
+    /// sets it, as after a reset, if it comes within [`UNCLAIMED_LIMIT`];
+    /// after that nobody signs in to it ([`Password::Unclaimed`]). It is
+    /// written at once, as a reset is ([`ResetWrite`]).
+    pub fn create_account(
+        &self,
+        user_name: &UserName,
+        name: Option<&Nickname>,
+    ) -> Result<NewAccount, CreateAccountError> {
+        self.create_account_at(user_name, name, unix_now())
+    }
+
+    /// [`Self::create_account`] at `now` (Unix seconds).
+    fn create_account_at(
+        &self,
+        user_name: &UserName,
+        name: Option<&Nickname>,
+        now: u64,
+    ) -> Result<NewAccount, CreateAccountError> {
+        let key = user_name.key();
+        let mut logins = self.logins.locked();
+        if logins.contains_key(&key) {
+            return Err(CreateAccountError::UserNameTaken);
+        }
+        if let Some(name) = name
+            && self.nickname_taken_locked(&logins, name.as_str(), None)
+        {
+            return Err(CreateAccountError::NameTaken);
+        }
+        let account_id = self.next_account_id.fetch_add(1, Ordering::Relaxed);
+        let name = match name {
+            Some(name) => name.as_str().to_owned(),
+            None => self.default_name_locked(&logins, user_name.shown(), account_id),
+        };
+        let until = now.saturating_add(UNCLAIMED_LIMIT.as_secs());
+        let password = Password::Unclaimed { until };
+        self.insert_locked(&mut logins, account_id, &key, name.clone(), password);
         drop(logins);
-        self.mark_dirty(account_id);
-        self.save_soon();
-        (account_id, Some(password_epoch))
+        log::info!("Made account {key} ({account_id:#x}) for the admin, unclaimed until {until}");
+        let written = self.write_now(account_id, &[]);
+        Ok(NewAccount {
+            id: account_id,
+            login: key,
+            name,
+            until,
+            written,
+        })
+    }
+
+    /// The accounts the admin made that nobody signed in to yet: id, user
+    /// name, shown name and deadline, by id. Those past their deadline sign
+    /// in no more.
+    pub fn unclaimed_accounts(&self) -> Vec<(u32, String, String, u64)> {
+        let accounts: Vec<_> = self.accounts.locked().values().cloned().collect();
+        let mut unclaimed: Vec<_> = accounts
+            .iter()
+            .filter_map(|account| {
+                let account = account.locked();
+                let Password::Unclaimed { until } = account.password else {
+                    return None;
+                };
+                Some((account.id, account.login.clone(), account.name.clone(), until))
+            })
+            .collect();
+        unclaimed.sort_by_key(|row| row.0);
+        unclaimed
     }
 
     /// The account changed: the saver writes it on its next pass. Never
@@ -1118,31 +1320,6 @@ impl SessionStore {
         found
     }
 
-    /// Every account by rating, best first (then by name): the ranking.
-    /// Locks each account in turn, so the caller must hold none.
-    pub fn ranking(&self) -> Vec<survarium::v021d::lobby::Ranked> {
-        let accounts: Vec<_> = self.accounts.locked().values().cloned().collect();
-        let mut rows: Vec<_> = accounts
-            .iter()
-            .map(|account| {
-                let account = account.locked();
-                survarium::v021d::lobby::Ranked {
-                    account_id: account.id,
-                    name: account.name.clone(),
-                    rating: account.game.rating,
-                    rating_before: account.game.rating_before,
-                }
-            })
-            .collect();
-        rows.sort_by(|lhs, rhs| {
-            rhs.rating
-                .cmp(&lhs.rating)
-                .then_with(|| lhs.name.cmp(&rhs.name))
-                .then(lhs.account_id.cmp(&rhs.account_id))
-        });
-        rows
-    }
-
     /// A session bound to `account_id` without a sign-in: tests (and other
     /// crates' tests, with the `test-support` feature) only. A real
     /// sign-in's session is [`Self::create_signed_in_session`]. The saver
@@ -1184,10 +1361,11 @@ impl SessionStore {
 
     /// Put a session in, then keep it only if `stands`. One refused is
     /// taken out again before it touched anything else: it is not saved,
-    /// and the account keeps its squad and its place in the queue. One
-    /// kept is a new game: a squad the account is in is one of the game
-    /// before, which quit or crashed without leaving it (Alt+F4 says
-    /// nothing), and a place in the queue is that game's too.
+    /// and the account keeps its place in the queue. One kept is a new
+    /// game: a place in the queue is the game before's, which quit or
+    /// crashed without leaving it (Alt+F4 says nothing). Its squad stays,
+    /// as its room and its seat in a match do: its game is back
+    /// ([`SquadEvent::Back`]; the new game is sent the squad).
     fn new_session(
         &self,
         account_id: u32,
@@ -1224,7 +1402,6 @@ impl SessionStore {
             self.sessions.locked().remove(&session_id);
             return None;
         }
-        self.leave_squad(account_id, "it signed in again");
         let before: Vec<u32> = self
             .sessions
             .locked()
@@ -1238,6 +1415,7 @@ impl SessionStore {
             self.matchmaking.leave_queue(other);
         }
         self.sessions_made(&[session_id]);
+        let _ = self.squad(SquadEvent::Back { account_id });
         Some(session_id)
     }
 
@@ -1309,7 +1487,11 @@ impl SessionStore {
             .filter(|session| !session.ended)?;
         session.connections += 1;
         session.last_seen = Instant::now();
-        session.gone = false;
+        let back = std::mem::replace(&mut session.gone, false).then_some(session.account_id);
+        drop(sessions);
+        if let Some(account_id) = back {
+            let _ = self.squad(SquadEvent::Back { account_id });
+        }
         Some(SessionHold {
             store: self,
             session_id,
@@ -1317,12 +1499,14 @@ impl SessionStore {
         })
     }
 
-    /// End a session: signed out, or idle too long. It leaves the queue, and
-    /// no new connection can use it. A session in a match or held by a
-    /// connection is kept, ended, until neither; then it is forgotten. Its
-    /// kept row goes at once, so a restart doesn't bring it back.
+    /// End a session, for `why`. It leaves the queue, and no new connection
+    /// can use it; its squad only when its game signed out or an operator
+    /// ended it, and no other game of the account is there. A session in a
+    /// match or held by a connection is kept, ended, until neither; then it
+    /// is forgotten. Its kept row goes at once, so a restart doesn't bring
+    /// it back.
     /// `false` if it was unknown or had ended already.
-    pub fn end_session(&self, session_id: u32) -> bool {
+    pub fn end_session(&self, session_id: u32, why: SessionEnd) -> bool {
         let account_id = match self.sessions.locked().get_mut(&session_id) {
             Some(session) if !session.ended => {
                 session.ended = true;
@@ -1332,8 +1516,9 @@ impl SessionStore {
         };
         self.sessions_ended(&[(session_id, account_id)]);
         self.matchmaking.leave_queue(session_id);
-        if !self.plays_on_elsewhere(account_id, session_id, Instant::now()) {
-            self.leave_squad(account_id, "its session ended (signed out)");
+        let leaves = matches!(why, SessionEnd::SignedOut | SessionEnd::Kicked);
+        if leaves && !self.plays_on_elsewhere(account_id, session_id, Instant::now()) {
+            let _ = self.squad(SquadEvent::SignedOut { account_id });
         }
         self.forget_if_done(session_id);
         true
@@ -1342,11 +1527,11 @@ impl SessionStore {
     /// Players whose game is gone ([`GONE_AFTER`] without a lobby or chat
     /// connection or any other sign of it). A game closed without signing
     /// out (Alt+F4, a crash, a lost connection) says nothing: its session
-    /// kept its place in the queue until it ended for being idle (10 min),
-    /// and its squad for good, so the mates saw it in theirs and it found
-    /// the squad again when it signed in. Each leaves the queue, and its
-    /// squad unless the account plays on under another session; the mates'
-    /// lobbies show the squad without it on their next update. Returns
+    /// kept its place in the queue until it ended for being idle (10 min).
+    /// Each leaves the queue; unless the account plays on under another
+    /// session, its squad has it gone ([`SquadEvent::Gone`], with the seat
+    /// it keeps in a match being played): it stays in the squad, shown
+    /// offline, until that match ends; with no seat its squad ends. Returns
     /// their session ids, each once.
     pub fn drop_gone_players(&self, now: Instant) -> Vec<u32> {
         let gone: Vec<(u32, u32)> = self
@@ -1367,10 +1552,8 @@ impl SessionStore {
         for &(session_id, account_id) in &gone {
             self.matchmaking.leave_queue(session_id);
             if !self.plays_on_elsewhere(account_id, session_id, now) {
-                self.leave_squad(
-                    account_id,
-                    "its game is gone (no lobby or chat connection, nor anything else from it, for 30 s)",
-                );
+                let seat = self.matchmaking.seated_match(account_id);
+                let _ = self.squad(SquadEvent::Gone { account_id, seat });
             }
         }
         gone.into_iter().map(|(session_id, _)| session_id).collect()
@@ -1387,18 +1570,38 @@ impl SessionStore {
         })
     }
 
-    /// The account leaves its squad, if it is in one; `why` goes to the log.
-    fn leave_squad(&self, account_id: u32, why: &str) {
-        let Some(squad) = self.squads.of(account_id) else {
-            return;
-        };
-        if self.squads.leave(account_id).is_ok() {
-            let name = self.account(account_id).map_or_else(
-                || format!("account {account_id}"),
-                |account| account.locked().name.clone(),
-            );
-            log::info!("{name} left squad {}: {why}", squad.id);
+    /// A change of the squads, the one way they change
+    /// ([`Squads::apply`]); a squad that ends goes to the log.
+    pub fn squad(&self, event: SquadEvent) -> Result<(), SquadError> {
+        let actions = self.squads.apply(event)?;
+        for action in actions {
+            if let SquadAction::Ended { squad, by } = action {
+                let name = self.account(by).map_or_else(
+                    || format!("account {by}"),
+                    |account| account.locked().name.clone(),
+                );
+                log::info!("Squad {squad} ended by {name}: {event:?}");
+            }
         }
+        Ok(())
+    }
+
+    /// The match is over: its seats are free ([`Matchmaking::end_match`]),
+    /// and a squad member gone from it leaves its squad
+    /// ([`SquadEvent::MatchEnded`]).
+    pub fn end_match(&self, match_id: u32) {
+        self.matchmaking.end_match(match_id);
+        let _ = self.squad(SquadEvent::MatchEnded { match_id });
+    }
+
+    /// The account's player left its match by its own word
+    /// ([`Matchmaking::leave_match`]): its seat is given up, and it leaves
+    /// its squad ([`SquadEvent::LeftMatch`]: a rejoin is a new place, maybe
+    /// in other gear, the owner's of 2026-11-29). Returns the match.
+    pub fn leave_match(&self, account_id: u32) -> Option<u32> {
+        let match_id = self.matchmaking.leave_match(account_id)?;
+        let _ = self.squad(SquadEvent::LeftMatch { account_id });
+        Some(match_id)
     }
 
     /// End the sessions unseen for longer than `idle` at `now` which no
@@ -1473,11 +1676,6 @@ impl SessionStore {
     /// The queue and the matches being played.
     pub fn matchmaking(&self) -> &Matchmaking {
         &self.matchmaking
-    }
-
-    /// Finished matches' results.
-    pub fn reports(&self) -> &Reports {
-        &self.reports
     }
 
     /// How many matches are being played.
@@ -1612,7 +1810,7 @@ impl SessionStore {
         let account = self.account(account_id)?;
         let (login, last_ip) = {
             let mut account = account.locked();
-            account.password_hash = None;
+            account.password = Password::Unset;
             account.password_epoch += 1;
             (account.login.clone(), account.last_ip)
         };
@@ -1789,7 +1987,7 @@ impl SessionStore {
             .collect();
         let mut ended = Vec::new();
         for session_id in picked {
-            if self.end_session(session_id) {
+            if self.end_session(session_id, SessionEnd::Kicked) {
                 ended.push(session_id);
             }
             self.matchmaking.leave_queue(session_id);
@@ -1957,6 +2155,10 @@ mod tests {
         IpAddr::V4(Ipv4Addr::new(a, b, c, d))
     }
 
+    fn user(text: &str) -> UserName {
+        text.parse().unwrap()
+    }
+
     #[test]
     fn a_switch_takes_on_and_off_and_keeps_its_default_otherwise() {
         assert!(switch_value("X", None, true) && switch_value("X", Some(" ON "), false));
@@ -2005,7 +2207,7 @@ mod tests {
             (account.name.as_str(), account.login.as_str()),
             ("stepan", "stepan")
         );
-        let hash = account.password_hash.clone().unwrap();
+        let hash = account.password.hash().unwrap().to_owned();
         assert!(hash.starts_with("$argon2id$"));
         assert!(!hash.contains("test-password-1"));
     }
@@ -2027,15 +2229,10 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_or_over_long_user_name_is_refused() {
+    fn the_longest_name_signs_in_and_one_no_account_can_have_finds_none() {
         let store = SessionStore::new();
-        for refused in ["", "   ", &"x".repeat(persist::MAX_USER_NAME_LEN + 1)] {
-            assert_eq!(
-                store.sign_in(refused, b"test-password-1"),
-                Err(SignInError::InvalidUserName)
-            );
-        }
-        let longest = "x".repeat(persist::MAX_USER_NAME_LEN);
+        assert_eq!(store.account_id_by_name("a\nb"), None);
+        let longest = "x".repeat(client_text::MAX_USER_NAME_LEN);
         assert!(store.sign_in(&longest, b"test-password-1").is_ok());
         assert_eq!(store.account(1).unwrap().locked().name.len(), 63);
     }
@@ -2162,7 +2359,7 @@ mod tests {
         let from: IpAddr = "203.0.113.4".parse().unwrap();
         let start = Instant::now();
         let signed_in = store
-            .sign_in_from("Forgetful", b"old-password", from, start)
+            .sign_in_from(&user("Forgetful"), b"old-password", from, start)
             .unwrap();
         let id = signed_in.account_id;
         store.signed_in_from(id, from);
@@ -2173,15 +2370,15 @@ mod tests {
         // does not count it as ended now.
         let earlier = store.create_session(id);
         let earlier_held = store.hold(earlier).unwrap();
-        assert!(store.end_session(earlier));
+        assert!(store.end_session(earlier, SessionEnd::SignedOut));
         let other = store.sign_in("bystander", b"pw").unwrap();
         let other_session = store.create_session(other);
         // The player tried the passwords they remembered and is locked out.
         for _ in 0..MAX_FAILED_SIGN_INS {
-            let _ = store.sign_in_from("forgetful", b"guess", from, start);
+            let _ = store.sign_in_from(&user("forgetful"), b"guess", from, start);
         }
         assert_eq!(
-            store.sign_in_from("forgetful", b"old-password", from, start),
+            store.sign_in_from(&user("forgetful"), b"old-password", from, start),
             Err(SignInError::TooManyAttempts)
         );
 
@@ -2193,19 +2390,19 @@ mod tests {
             "{:?}",
             reset.written
         );
-        assert_eq!(store.account(id).unwrap().locked().password_hash, None);
+        assert_eq!(store.account(id).unwrap().locked().password, Password::Unset);
         assert!(store.has_ended(session));
         assert!(store.hold(session).is_none());
         assert!(!store.has_ended(other_session));
         drop((held, earlier_held));
         // Not locked out any more; any password is taken, then it alone.
         let again = store
-            .sign_in_from("FORGETFUL", b"new-password", from, start)
+            .sign_in_from(&user("FORGETFUL"), b"new-password", from, start)
             .unwrap();
         assert_eq!(again.account_id, id);
         assert!(store.create_signed_in_session(again, 0).is_some());
         assert_eq!(
-            store.sign_in_from("forgetful", b"old-password", from, start),
+            store.sign_in_from(&user("forgetful"), b"old-password", from, start),
             Err(SignInError::WrongPassword)
         );
         assert_eq!(store.sign_in("forgetful", b"new-password"), Ok(id));
@@ -2224,25 +2421,25 @@ mod tests {
         let from: IpAddr = "203.0.113.4".parse().unwrap();
         let start = Instant::now();
         let id = store
-            .sign_in_from("forgetful", b"old-password", from, start)
+            .sign_in_from(&user("forgetful"), b"old-password", from, start)
             .unwrap()
             .account_id;
         store.signed_in_from(id, from);
         // Another name from that address uses its other two checks.
-        assert!(store.sign_in_from("sibling", b"pw", from, start).is_ok());
+        assert!(store.sign_in_from(&user("sibling"), b"pw", from, start).is_ok());
         assert!(
             store
-                .sign_in_from("sibling", b"guess", from, start)
+                .sign_in_from(&user("sibling"), b"guess", from, start)
                 .is_err()
         );
         assert_eq!(
-            store.sign_in_from("forgetful", b"anything", from, start),
+            store.sign_in_from(&user("forgetful"), b"anything", from, start),
             Err(SignInError::TooManyFromAddress)
         );
         store.reset_password(id).unwrap();
         assert_eq!(
             store
-                .sign_in_from("forgetful", b"new-password", from, start)
+                .sign_in_from(&user("forgetful"), b"new-password", from, start)
                 .map(|signed_in| signed_in.account_id),
             Ok(id)
         );
@@ -2271,18 +2468,18 @@ mod tests {
         //    counting as a wrong password.
         hook(HookPoint::PasswordChecked);
         assert_eq!(
-            store.sign_in_from("victim", b"old-password", from, now),
+            store.sign_in_from(&user("victim"), b"old-password", from, now),
             Err(SignInError::WrongPassword)
         );
         assert!(store.test_hook.locked().is_none(), "the hook ran");
         assert!(store.failures.locked().is_empty());
         // It did not take the cleared password either.
-        assert_eq!(store.account(id).unwrap().locked().password_hash, None);
+        assert_eq!(store.account(id).unwrap().locked().password, Password::Unset);
 
         // 2. The reset comes after the check, before the session: no
         //    session is made, and nothing is left of it.
         let stale = store
-            .sign_in_from("victim", b"new-password", from, now)
+            .sign_in_from(&user("victim"), b"new-password", from, now)
             .unwrap();
         store.reset_password(id).unwrap();
         let sessions = store.session_count();
@@ -2292,7 +2489,7 @@ mod tests {
         // 3. The reset comes once the session is in, before its check: the
         //    session is taken out again.
         let racing = store
-            .sign_in_from("victim", b"newer-password", from, now)
+            .sign_in_from(&user("victim"), b"newer-password", from, now)
             .unwrap();
         hook(HookPoint::SessionInserted);
         assert_eq!(store.create_signed_in_session(racing, 0), None);
@@ -2302,23 +2499,22 @@ mod tests {
         // A refused session leaves the account's squad and queue alone: the
         // player who signed in after the reset keeps them.
         let stale = store
-            .sign_in_from("victim", b"newest-password", from, now)
+            .sign_in_from(&user("victim"), b"newest-password", from, now)
             .unwrap();
         store.reset_password(id).unwrap();
         let player = store
-            .sign_in_from("victim", b"the-real-one", from, now)
+            .sign_in_from(&user("victim"), b"the-real-one", from, now)
             .unwrap();
         let session = store.create_signed_in_session(player, 0).unwrap();
         let mate = store.get_or_create_account(ip(127, 0, 0, 1), "mate");
         store.create_session(mate);
-        store.squads().invite_accepted(id, mate);
-        store.squads().add(id, mate).unwrap();
+        pair(&store, id, mate);
         assert_eq!(store.create_signed_in_session(stale, 0), None);
         assert!(store.squads().of(id).is_some());
         assert!(!store.has_ended(session));
 
         // A new account reset before its first session: refused too.
-        let newcomer = store.sign_in_from("newcomer", b"pw", from, now).unwrap();
+        let newcomer = store.sign_in_from(&user("newcomer"), b"pw", from, now).unwrap();
         store.reset_password(newcomer.account_id).unwrap();
         assert_eq!(store.create_signed_in_session(newcomer, 0), None);
     }
@@ -2331,17 +2527,17 @@ mod tests {
         let from = ip(127, 0, 0, 1);
         let now = Instant::now();
         let id = store
-            .sign_in_with_digest_from("stepan", DIGEST, from, now)
+            .sign_in_with_digest_from(&user("stepan"), DIGEST, from, now)
             .unwrap()
             .account_id;
         assert_eq!(
             store
-                .sign_in_with_digest_from("Stepan", DIGEST, from, now)
+                .sign_in_with_digest_from(&user("Stepan"), DIGEST, from, now)
                 .map(|signed_in| signed_in.account_id),
             Ok(id)
         );
         assert_eq!(
-            store.sign_in_with_digest_from("stepan", OTHER, from, now),
+            store.sign_in_with_digest_from(&user("stepan"), OTHER, from, now),
             Err(SignInError::WrongPassword)
         );
         // Kept as an argon2id hash of the digest, never the digest itself.
@@ -2349,9 +2545,10 @@ mod tests {
             .account(id)
             .unwrap()
             .locked()
-            .password_hash
-            .clone()
-            .unwrap();
+            .password
+            .hash()
+            .unwrap()
+            .to_owned();
         assert!(hash.starts_with("$argon2id$"));
         assert!(!hash.contains(std::str::from_utf8(DIGEST).unwrap()));
         assert!(password::verify(&hash, DIGEST));
@@ -2359,14 +2556,14 @@ mod tests {
         // Not a digest: refused, nothing registered, no wrong password counted.
         for _ in 0..=MAX_FAILED_SIGN_INS {
             assert_eq!(
-                store.sign_in_with_digest_from("newcomer", b"test-password-1", from, now),
+                store.sign_in_with_digest_from(&user("newcomer"), b"test-password-1", from, now),
                 Err(SignInError::WrongPassword)
             );
         }
         assert_eq!(store.account_id_by_name("newcomer"), None);
         assert!(
             store
-                .sign_in_with_digest_from("newcomer", DIGEST, from, now)
+                .sign_in_with_digest_from(&user("newcomer"), DIGEST, from, now)
                 .is_ok()
         );
     }
@@ -2409,6 +2606,93 @@ mod tests {
     }
 
     #[test]
+    fn the_admin_makes_an_account_whose_first_sign_in_sets_the_password() {
+        let store = SessionStore::new();
+        store.set_registrations_open(false);
+        let made = store.create_account(&user(" Given@Mail.example "), None).unwrap();
+        assert_eq!(made.login, "given@mail.example");
+        assert_eq!(made.name, "Given");
+        assert!(matches!(made.written, ResetWrite::Written));
+        assert!(made.until >= unix_now() + UNCLAIMED_LIMIT.as_secs() - 5);
+        assert_eq!(
+            store.account(made.id).unwrap().locked().password,
+            Password::Unclaimed { until: made.until }
+        );
+        assert_eq!(
+            store.unclaimed_accounts(),
+            [(made.id, made.login.clone(), made.name.clone(), made.until)]
+        );
+        // Sign-ups closed: only a new name is refused.
+        assert_eq!(
+            store.sign_in("other", b"pw"),
+            Err(SignInError::RegistrationsClosed)
+        );
+        // The first sign-in sets the password; the next must give it.
+        let from: IpAddr = "203.0.113.4".parse().unwrap();
+        let signed_in = store
+            .sign_in_from(&user("GIVEN@mail.example"), b"chosen", from, Instant::now())
+            .unwrap();
+        assert_eq!(signed_in.account_id(), made.id);
+        assert!(store.create_signed_in_session(signed_in, 0).is_some());
+        assert!(
+            store.account(made.id).unwrap().locked().password.hash().is_some()
+        );
+        assert!(store.unclaimed_accounts().is_empty());
+        assert_eq!(
+            store.sign_in("given@mail.example", b"guess"),
+            Err(SignInError::WrongPassword)
+        );
+        assert_eq!(store.sign_in("given@mail.example", b"chosen"), Ok(made.id));
+    }
+
+    #[test]
+    fn an_unclaimed_account_expires_after_its_limit() {
+        let store = SessionStore::new();
+        let limit = UNCLAIMED_LIMIT.as_secs();
+        // Made a minute short of the limit ago: still open.
+        let open = store
+            .create_account_at(&user("early"), None, unix_now() - limit + 60)
+            .unwrap();
+        assert_eq!(store.sign_in("early", b"pw"), Ok(open.id));
+        // Made the limit ago: nobody signs in, with any password, and it
+        // stays unclaimed, a wrong password not counted.
+        let late = store
+            .create_account_at(&user("late"), None, unix_now() - limit)
+            .unwrap();
+        for _ in 0..=MAX_FAILED_SIGN_INS {
+            assert_eq!(store.sign_in("late", b"pw"), Err(SignInError::Expired));
+        }
+        assert_eq!(
+            store.account(late.id).unwrap().locked().password,
+            Password::Unclaimed { until: late.until }
+        );
+        assert_eq!(store.unclaimed_accounts().len(), 1);
+    }
+
+    #[test]
+    fn the_admin_is_refused_a_taken_user_or_shown_name() {
+        let store = SessionStore::new();
+        let id = store.sign_in("Taken", b"pw").unwrap();
+        assert_eq!(
+            store.create_account(&user("TAKEN"), None).unwrap_err(),
+            CreateAccountError::UserNameTaken
+        );
+        // A shown name of another account, or like it, is refused; without
+        // one the account gets a name of its own, as a registration does.
+        let taken = Nickname::parse("taken").unwrap();
+        assert_eq!(
+            store.create_account(&user("fresh"), Some(&taken)).unwrap_err(),
+            CreateAccountError::NameTaken
+        );
+        let given = Nickname::parse("Newcomer").unwrap();
+        let named = store.create_account(&user("fresh"), Some(&given)).unwrap();
+        assert_eq!(named.name, "Newcomer");
+        let unnamed = store.create_account(&user("taken@elsewhere"), None).unwrap();
+        assert_ne!(unnamed.name.to_lowercase(), "taken");
+        assert_eq!(store.account_id_by_name("taken"), Some(id));
+    }
+
+    #[test]
     fn maintenance_counts_minutes_up_and_ends_at_zero() {
         let store = SessionStore::new();
         assert_eq!(store.minutes_to_maintenance(), None);
@@ -2430,32 +2714,26 @@ mod tests {
         for n in 0..limits::DEFAULT_REGISTRATIONS {
             assert!(
                 store
-                    .sign_in_from(&format!("bot{n}"), b"pw", spammer, now)
+                    .sign_in_from(&user(&format!("bot{n}")), b"pw", spammer, now)
                     .is_ok()
             );
         }
         assert_eq!(
-            store.sign_in_from("bot_more", b"pw", spammer, now),
+            store.sign_in_from(&user("bot_more"), b"pw", spammer, now),
             Err(SignInError::RegistrationLimit)
         );
         assert_eq!(store.account_id_by_name("bot_more"), None);
         // Its accounts still sign in; others still register.
-        assert!(store.sign_in_from("bot0", b"pw", spammer, now).is_ok());
+        assert!(store.sign_in_from(&user("bot0"), b"pw", spammer, now).is_ok());
         assert!(
             store
-                .sign_in_from("friend", b"pw", ip(203, 0, 113, 6), now)
+                .sign_in_from(&user("friend"), b"pw", ip(203, 0, 113, 6), now)
                 .is_ok()
         );
         assert!(
             store
-                .sign_in_from("local", b"pw", ip(127, 0, 0, 1), now)
+                .sign_in_from(&user("local"), b"pw", ip(127, 0, 0, 1), now)
                 .is_ok()
-        );
-        // Names with control characters are not taken.
-        let bad = format!("bad{}name", char::from(7));
-        assert_eq!(
-            store.sign_in_from(&bad, b"pw", ip(198, 51, 100, 1), now),
-            Err(SignInError::InvalidUserName)
         );
     }
 
@@ -2465,22 +2743,22 @@ mod tests {
         let now = Instant::now();
         let owner = ip(198, 51, 100, 7);
         let guesser = ip(203, 0, 113, 9);
-        let id = store.sign_in_from("victim", b"right", owner, now).unwrap();
+        let id = store.sign_in_from(&user("victim"), b"right", owner, now).unwrap();
         for _ in 0..MAX_FAILED_SIGN_INS {
             assert_eq!(
-                store.sign_in_from("victim", b"guess", guesser, now),
+                store.sign_in_from(&user("victim"), b"guess", guesser, now),
                 Err(SignInError::WrongPassword)
             );
         }
         assert_eq!(
-            store.sign_in_from("victim", b"right", guesser, now),
+            store.sign_in_from(&user("victim"), b"right", guesser, now),
             Err(SignInError::TooManyAttempts)
         );
-        assert_eq!(store.sign_in_from("victim", b"right", owner, now), Ok(id));
+        assert_eq!(store.sign_in_from(&user("victim"), b"right", owner, now), Ok(id));
         // However many names it tries, an address gets so many checks.
         let mut refused = 0;
         for n in 0..limits::DEFAULT_ATTEMPTS + 5 {
-            if store.sign_in_from(&format!("victim{n}"), b"x", ip(192, 0, 2, 1), now)
+            if store.sign_in_from(&user(&format!("victim{n}")), b"x", ip(192, 0, 2, 1), now)
                 == Err(SignInError::TooManyFromAddress)
             {
                 refused += 1;
@@ -2645,8 +2923,8 @@ mod tests {
         let store = SessionStore::new();
         let session = signed_in(&store, "leaver");
         assert!(store.touch(session));
-        assert!(store.end_session(session));
-        assert!(!store.end_session(session));
+        assert!(store.end_session(session, SessionEnd::SignedOut));
+        assert!(!store.end_session(session, SessionEnd::SignedOut));
         assert!(!store.touch(session));
         assert!(store.hold(session).is_none());
         assert!(store.account_for_session(session).is_none());
@@ -2729,7 +3007,7 @@ mod tests {
         let store = SessionStore::new();
         let session = signed_in(&store, "quitter");
         seat(&store, session);
-        assert!(store.end_session(session));
+        assert!(store.end_session(session, SessionEnd::SignedOut));
         assert!(store.account_for_session(session).is_none());
         assert!(store.session_account(session).is_some());
         assert_eq!(store.session_count(), 1);
@@ -2737,7 +3015,7 @@ mod tests {
         // The match server records it; the match ends and lets it go.
         store.record_match_result(session, MatchResult::default());
         let (match_id, _) = store.matchmaking().seat(session).unwrap();
-        store.matchmaking().end_match(match_id);
+        store.end_match(match_id);
         store.seen_in_match(session);
         assert_eq!(store.session_count(), 0);
         let again = signed_in(&store, "quitter");
@@ -2756,11 +3034,21 @@ mod tests {
         };
         store.matchmaking().queue(&[player], false, Instant::now());
         let _hold = store.hold(first).unwrap();
-        assert!(store.end_session(first));
+        assert!(store.end_session(first, SessionEnd::SignedOut));
         assert_eq!(store.matchmaking().poll(first, Instant::now()), None);
         // Still held by its connection, but no new one gets in.
         assert_eq!(store.session_count(), 2);
         assert!(store.hold(first).is_none());
+    }
+
+    /// `commander` and `member` make a squad, as the chat and the lobby do.
+    fn pair(store: &SessionStore, commander: u32, member: u32) {
+        let invite = SquadEvent::InviteAccepted {
+            inviter: commander,
+            invited: member,
+        };
+        store.squad(invite).unwrap();
+        store.squad(SquadEvent::Add { commander, member }).unwrap();
     }
 
     /// Two accounts' sessions with a squad of them; the first commands.
@@ -2768,55 +3056,211 @@ mod tests {
         let a = store.get_or_create_account(ip(127, 0, 0, 1), "alpha");
         let b = store.get_or_create_account(ip(127, 0, 0, 1), "bravo");
         let (sa, sb) = (store.create_session(a), store.create_session(b));
-        store.squads().invite_accepted(a, b);
-        store.squads().add(a, b).unwrap();
+        pair(store, a, b);
         ((a, sa), (b, sb))
     }
 
-    #[test]
-    fn a_new_sign_in_leaves_the_squad_of_the_game_before() {
-        let store = SessionStore::new();
-        let ((a, _), (b, _)) = squad_of_two(&store);
-        // Alpha closed the game without a word and signs in again.
-        store.create_session(a);
-        assert_eq!(store.squads().of(a), None);
-        assert_eq!(store.squads().of(b), None);
+    fn presence(store: &SessionStore, account_id: u32) -> Presence {
+        let squad = store.squads().of(account_id).unwrap();
+        [squad.commander, squad.soldier]
+            .into_iter()
+            .find(|member| member.account_id == account_id)
+            .unwrap()
+            .presence
     }
 
-    #[test]
-    fn signing_out_leaves_the_squad() {
-        let store = SessionStore::new();
-        let ((a, sa), (b, _)) = squad_of_two(&store);
-        assert!(store.end_session(sa));
-        assert_eq!(store.squads().of(a), None);
-        assert_eq!(store.squads().of(b), None);
+    fn player(session_id: u32, account_id: u32) -> Player {
+        Player {
+            session_id,
+            account_id,
+            profile_id: 1,
+        }
     }
 
+    /// A match of the two, as a squad (1), against a third.
+    fn squad_match(store: &SessionStore, (a, sa): (u32, u32), (b, sb): (u32, u32)) -> u32 {
+        let squad_of = |account_id: u32| u8::from(account_id == a || account_id == b);
+        let pair = [player(sa, a), player(sb, b)];
+        let other = [player(0x7000, 0x7000)];
+        store
+            .matchmaking()
+            .seat_sides_in_pool(
+                [&pair, &other],
+                Instant::now(),
+                QueuePool::GrowingRoster,
+                &squad_of,
+            )
+            .unwrap()
+    }
+
+    fn after_gone() -> Instant {
+        Instant::now() + GONE_AFTER + Duration::from_secs(1)
+    }
+
+    /// Its game's word or an operator's takes it out; a session that lapses
+    /// or that a new game replaced does not.
     #[test]
-    fn a_game_gone_without_a_word_leaves_its_squad_and_the_queue() {
+    fn a_session_ending_leaves_the_squad_only_by_a_word() {
+        for (why, leaves) in [
+            (SessionEnd::SignedOut, true),
+            (SessionEnd::Kicked, true),
+            (SessionEnd::Replaced, false),
+            (SessionEnd::Lapsed, false),
+        ] {
+            let store = SessionStore::new();
+            let ((a, sa), (b, _)) = squad_of_two(&store);
+            assert!(store.end_session(sa, why));
+            assert_eq!(store.squads().of(a).is_none(), leaves, "{why:?}");
+            assert_eq!(store.squads().of(b).is_none(), leaves, "{why:?}");
+        }
+    }
+
+    /// The owner's of 2026-11-29: a game gone outside a match ends its
+    /// squad; its mate is alone and free, and its game is told.
+    #[test]
+    fn a_game_gone_outside_a_match_ends_its_squad_and_leaves_the_queue() {
         let store = SessionStore::new();
         let ((a, sa), (b, sb)) = squad_of_two(&store);
-        let players: Vec<Player> = [(sa, a), (sb, b)]
-            .into_iter()
-            .map(|(session_id, account_id)| Player {
-                session_id,
-                account_id,
-                profile_id: 1,
-            })
-            .collect();
+        let players = [player(sa, a), player(sb, b)];
         store.matchmaking().queue(&players, true, Instant::now());
+        store.squads().take_to_tell();
         // Bravo plays on; Alpha's game is closed.
         let _b = store.hold(sb).unwrap();
         let soon = Instant::now() + GONE_AFTER / 2;
         assert!(store.drop_gone_players(soon).is_empty());
-        let later = Instant::now() + GONE_AFTER + Duration::from_secs(1);
-        assert_eq!(store.drop_gone_players(later), [sa]);
-        // A squad of one is none.
+        assert_eq!(store.drop_gone_players(after_gone()), [sa]);
         assert_eq!(store.squads().of(b), None);
-        // The squad is out of the queue with it.
-        assert_eq!(store.matchmaking().poll(sb, later), None);
+        // Both games are told; the pair is out of the queue.
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+        assert_eq!(store.matchmaking().poll(sb, after_gone()), None);
         // Once.
-        assert!(store.drop_gone_players(later).is_empty());
+        assert!(store.drop_gone_players(after_gone()).is_empty());
+        // Back, it is in no squad.
+        let _a = store.hold(sa).unwrap();
+        assert_eq!(store.squads().of(a), None);
+    }
+
+    #[test]
+    fn a_game_gone_from_its_match_leaves_its_squad_when_the_match_ends() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let _bravo = store.hold(sb).unwrap();
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        assert_eq!(store.drop_gone_players(after_gone()), [sa]);
+        assert_eq!(presence(&store, a), Presence::SeatHeld { match_id });
+        store.squads().take_to_tell();
+        store.end_match(match_id);
+        assert_eq!(store.squads().of(b), None);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+    }
+
+    #[test]
+    fn a_game_back_in_its_match_keeps_its_squad_after_it() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let _bravo = store.hold(sb).unwrap();
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        store.drop_gone_players(after_gone());
+        // Its game started anew, back in its seat.
+        let sa2 = store.create_session(a);
+        assert_eq!(presence(&store, a), Presence::Here);
+        assert!(store.matchmaking().back_to_seat(player(sa2, a)));
+        store.end_match(match_id);
+        assert_eq!(store.squads().of(b).unwrap().members(), [a, b]);
+    }
+
+    /// The owner's of 2026-11-29: Alpha and Bravo play a match as a squad;
+    /// Alpha's game drops, its new game leaves the squad, makes one with
+    /// Charlie and goes back into the match.
+    #[test]
+    fn a_game_that_drops_makes_another_squad_and_goes_back_into_its_match() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let c = store.get_or_create_account(ip(127, 0, 0, 1), "charlie");
+        let sc = store.create_session(c);
+        let (_bravo, _charlie) = (store.hold(sb).unwrap(), store.hold(sc).unwrap());
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        let squad_in_match = |account_id: u32| {
+            let seats = store.matchmaking().formed_match(match_id).unwrap().seats;
+            let seat = seats
+                .iter()
+                .rev()
+                .find(|seat| seat.player.account_id == account_id);
+            seat.unwrap().squad
+        };
+        assert_eq!(store.drop_gone_players(after_gone()), [sa]);
+        assert_eq!(presence(&store, a), Presence::SeatHeld { match_id });
+        // Its new game: back, in the squad still.
+        let sa2 = store.create_session(a);
+        let _alpha = store.hold(sa2).unwrap();
+        assert_eq!(presence(&store, a), Presence::Here);
+        store.squads().take_to_tell();
+        // It leaves: the squad ends, for both games.
+        store.squad(SquadEvent::Leave { account_id: a }).unwrap();
+        assert_eq!(store.squads().of(b), None);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+        pair(&store, a, c);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, c]));
+        // Back in its seat, in the squad the match gave it: Bravo's.
+        assert!(store.matchmaking().back_to_seat(player(sa2, a)));
+        assert_eq!(squad_in_match(a), squad_in_match(b));
+        // Charlie, coming in beside it, has a squad of its own: Alpha's is
+        // Bravo's too.
+        let late = [(player(sc, c), 0)];
+        assert!(
+            store
+                .matchmaking()
+                .append_players(match_id, &late, Some(a), |_, _| true)
+        );
+        assert_ne!(squad_in_match(c), squad_in_match(a));
+        assert_ne!(squad_in_match(c), 0);
+        // The match ends: Alpha and Charlie are the squad, Bravo alone.
+        store.end_match(match_id);
+        assert_eq!(store.squads().of(c).unwrap().members(), [a, c]);
+        assert_eq!(store.squads().of(b), None);
+    }
+
+    /// The owner's of 2026-11-29: leaving the match by its own word ends
+    /// the squad; back in, it is a new place, in no squad or its new one.
+    #[test]
+    fn leaving_the_match_by_its_word_ends_the_squad() {
+        let store = SessionStore::new();
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let c = store.get_or_create_account(ip(127, 0, 0, 1), "charlie");
+        store.create_session(c);
+        let match_id = squad_match(&store, (a, sa), (b, sb));
+        let squad_in_match = |account_id: u32| {
+            let seats = store.matchmaking().formed_match(match_id).unwrap().seats;
+            let seat = seats
+                .iter()
+                .rev()
+                .find(|seat| seat.player.account_id == account_id);
+            seat.unwrap().squad
+        };
+        store.squads().take_to_tell();
+        assert_eq!(store.leave_match(a), Some(match_id));
+        assert_eq!(store.squads().of(b), None);
+        assert_eq!(store.squads().take_to_tell(), HashSet::from([a, b]));
+        // Back in alone, in no squad: none in the match.
+        let late = [(player(sa, a), 0)];
+        let mate = store.squads().mate_of(a);
+        assert!(
+            store
+                .matchmaking()
+                .append_players(match_id, &late, mate, |_, _| true)
+        );
+        assert_eq!(squad_in_match(a), 0);
+        // Out again, in a squad with Charlie now: one of its own.
+        assert_eq!(store.leave_match(a), Some(match_id));
+        pair(&store, a, c);
+        let mate = store.squads().mate_of(a);
+        assert!(
+            store
+                .matchmaking()
+                .append_players(match_id, &late, mate, |_, _| true)
+        );
+        assert_ne!(squad_in_match(a), 0);
+        assert_ne!(squad_in_match(a), squad_in_match(b));
     }
 
     #[test]
@@ -2829,24 +3273,24 @@ mod tests {
         assert!(store.touch(sb));
         let later = Instant::now() + GONE_AFTER - Duration::from_secs(1);
         assert!(store.drop_gone_players(later).is_empty());
-        assert!(store.squads().of(a).is_some());
+        assert_eq!(presence(&store, a), Presence::Here);
     }
 
+    /// Live 2026-11-28: a game started anew in its match came back with no
+    /// squad, and the next match put the two on two teams.
     #[test]
-    fn an_old_game_found_gone_leaves_the_new_ones_squad_alone() {
+    fn a_game_started_anew_keeps_its_squad() {
         let store = SessionStore::new();
-        let ((a, sa), _) = squad_of_two(&store);
-        // Alpha signs in again and forms a new squad with Charlie.
+        let ((a, sa), (b, sb)) = squad_of_two(&store);
+        let _bravo = store.hold(sb).unwrap();
+        // Alpha's game closed without a word; it signs in again, and the
+        // lobby signs the old one out (or finds it gone).
         let sa2 = store.create_session(a);
-        let c = store.get_or_create_account(ip(127, 0, 0, 1), "charlie");
-        let sc = store.create_session(c);
-        store.squads().invite_accepted(a, c);
-        store.squads().add(a, c).unwrap();
         let _hold = store.hold(sa2).unwrap();
-        let _charlie = store.hold(sc).unwrap();
-        let later = Instant::now() + GONE_AFTER + Duration::from_secs(1);
-        assert!(store.drop_gone_players(later).contains(&sa));
-        assert_eq!(store.squads().of(a).unwrap().members, [a, c]);
+        assert!(store.end_session(sa, SessionEnd::Replaced));
+        assert!(store.drop_gone_players(after_gone()).is_empty());
+        assert_eq!(store.squads().of(a).unwrap().members(), [a, b]);
+        assert_eq!(presence(&store, a), Presence::Here);
     }
 
     #[test]

@@ -172,6 +172,19 @@ def check_larkspur(data, kit):
             g.call(ACTION, (pressed, 2234), ecx=item)
             close(g.float(stamina + 0x6C), 10.0)
         outcomes.append((payload, kind, filled))
+    # A worn copy (2 uses spent: it fires at 0.8 ** 2) adds its power's share of the whole bar, capped.
+    for start, expected in [(10.0, 10.0 + 64.0), (50.0, 100.0)]:
+        g = MedicalGame(data)
+        g.emu.mem_write(PLAYER + 0x115, bytes([kit]))
+        g.ranks(LARKSPUR_II, RANKS)
+        g.word(DM, g.read(PLAYER + 0x2E0))
+        item = artefact(g, inventory(g), 13, LIFEBONE_ACTIVE, 3)
+        g.emu.mem_write(item + 0x286, bytes([2, 0]))
+        stamina = PLAYER + 0x6C0
+        g.word(stamina, bits(100.0))
+        g.word(stamina + 0x6C, bits(start))
+        g.call(ACTION, (1, 1234), ecx=item)
+        close(g.float(stamina + 0x6C), expected)
     print(f"Larkspur II kit {kit}: a Larkspur's activation fills the stamina with the skill only; "
           "a repeated press, a key-up, another kind and a refused payload do nothing: PASS")
     return outcomes
@@ -429,7 +442,7 @@ LOADED, LOADED_END = 0x27C116, 0x27C11B   # world_load.loaded: a world loaded (E
 
 def world_loaded(m):
     """The game loads a world: the world_load.loaded site run (a network client with no
-    connection, so patch 97 sends nothing; patch 109 forgets the shared movement)."""
+    connection; this receipt must preserve the deserialized movement sample)."""
     g = m.g
     client = 0x30000000                          # zeroed: no connection, no options holder (+1F1C48h)
     if not getattr(m, 'client_mapped', False):
@@ -483,51 +496,131 @@ def check_resonance_movement(data):
     step(1000, False, base)            # out of reach: nothing shared, nothing to select
     step(1050, False, base)
     at(near)
+    # One client predicts the carrier in reach between saved ticks. Its getter
+    # sees the Spring immediately. The frame must leave tick 1050's sample intact.
+    step(1083, False, shared)
     step(1100, True, shared)           # A in reach: selected again, the new speed
     step(1150, False, shared)          # no change
     step(1200, False, shared)
     at(far)
+    step(1249, False, base)            # a predicted loss must not erase tick 1200's Spring
     step(1250, True, base)             # A left
     at(near)
     step(1300, True, shared)
     g.emu.mem_write(a + 0x33C, b'\0')
     step(1350, True, base)             # A died
     step(1400, False, base)
-    # A re-simulation of 1100..1150 (A alive and near again): each tick as at first.
-    g.emu.mem_write(a + 0x33C, b'\1')
-    step(1100, True, shared)
-    step(1150, False, shared)
-    # A world load mid-match: the games that went on and a loading game set +33Eh alike on the
-    # next ticks. The game that went on: A near from 1100 (steady at 1150..1200), leaves at 1250.
-    def game(first_near):
-        m = Match(data)
-        a = m.player(1, 0, near if first_near else far, RESONANCE)
-        m.spring(a, 3)
-        return m, a
-    went_on, a_on = game(False)
-    seen_on = [tick(went_on, PLAYER, 1000), tick(went_on, PLAYER, 1050)]
-    went_on.g.emu.mem_write(a_on + 0x43C, struct.pack('<fff', *near))
-    seen_on += [tick(went_on, PLAYER, time) for time in (1100, 1150, 1200)]
-    went_on.g.emu.mem_write(a_on + 0x43C, struct.pack('<fff', *far))
-    seen_on += [tick(went_on, PLAYER, 1250)]
-    assert seen_on == [False, False, True, False, False, True], seen_on
-    # A late joiner: a new game whose first tick is 1150, A near in the world it loaded.
-    joined, a_joined = game(True)
-    world_loaded(joined)
-    seen = [tick(joined, PLAYER, time) for time in (1150, 1200)]
-    joined.g.emu.mem_write(a_joined + 0x43C, struct.pack('<fff', *far))
-    seen += [tick(joined, PLAYER, 1250)]
-    assert seen == seen_on[3:], (seen, seen_on)
-    # A resync: a game whose own world had A far until 1100 loads the world with A near at 1150.
-    resynced, a_resynced = game(False)
-    for time in (1000, 1050, 1100):
-        tick(resynced, PLAYER, time)
-    world_loaded(resynced)
-    resynced.g.emu.mem_write(a_resynced + 0x43C, struct.pack('<fff', *near))
-    seen = [tick(resynced, PLAYER, time) for time in (1150, 1200)]
-    resynced.g.emu.mem_write(a_resynced + 0x43C, struct.pack('<fff', *far))
-    seen += [tick(resynced, PLAYER, 1250)]
-    assert seen == seen_on[3:], (seen, seen_on)
+    # Exercise the player snapshot hooks (native carry, optional sights, Spring).
+    # Both worlds see the same carrier on the first tick after restore.
+    def recipient(nearby):
+        match = Match(data)
+        g = match.g
+        # GetEnvironmentVariableA returns missing for the sync log. The carry
+        # breadcrumb reads QueryPerformanceCounter. Both use their stdcall ABI.
+        for slot, stub in [(0x8701B4, "31 c0 c2 0c 00"), (0x870158, "c2 04 00")]:
+            address = g.block(8)
+            g.emu.mem_write(address, bytes.fromhex(stub))
+            g.word(slot, address)
+        carrier = match.player(1, 0, near if nearby else far, RESONANCE)
+        match.spring(carrier, 3)
+        return match, carrier
+
+    def save(match):
+        g = match.g
+        data = bytearray()
+        def write(emu, address, size, user):
+            data.extend(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), 1))
+            sp = emu.reg_read(UC_X86_REG_ESP)
+            emu.reg_write(UC_X86_REG_EIP, g.read(sp))
+            emu.reg_write(UC_X86_REG_ESP, sp + 24)
+        hook = g.emu.hook_add(UC_HOOK_CODE, write, begin=0x1F3DE0, end=0x1F3DE0)
+        try:
+            g.emu.reg_write(UC_X86_REG_EBX, PLAYER)
+            g.emu.reg_write(UC_X86_REG_EDI, g.block(16))
+            g.emu.reg_write(UC_X86_REG_EBP, STACK - 0x80)
+            g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
+            g.emu.emu_start(0x2DB47E, 0x2DB483, count=500_000)
+            assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2DB483
+        finally:
+            g.emu.hook_del(hook)
+        return bytes(data)
+
+    def begin_restore(match):
+        # The core's deserialize entry precedes the per-player records for this mask.
+        g = match.g
+        sp = STACK - 0x100
+        g.word(sp + 4, g.core)
+        g.emu.reg_write(UC_X86_REG_ESP, sp)
+        g.emu.emu_start(0x2D2770, 0x2D2778, count=500_000)
+        assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2D2778
+
+    def load(match, snapshot):
+        g = match.g
+        buf, reader = g.block(len(snapshot)), g.block(12)
+        g.emu.mem_write(buf, snapshot)
+        g.emu.mem_write(reader, struct.pack('<III', buf, buf, len(snapshot)))
+        g.emu.reg_write(UC_X86_REG_EBX, PLAYER)
+        g.emu.reg_write(UC_X86_REG_ESI, reader)
+        g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
+        g.emu.emu_start(0x2DBAB5, 0x2DBABC, count=500_000)
+        assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2DBABC
+        assert g.read(reader + 4) == buf + len(snapshot)
+
+    for was_near in (False, True):
+        for now_near in (False, True):
+            original, carrier = recipient(was_near)
+            fresh = save(original)
+            assert not tick(original, PLAYER, 1050)
+            snapshot = save(original)
+            assert snapshot == fresh + struct.pack('<fB', SPRING_PASSIVE[4] if was_near else 0.0, 0x53)
+            expected = was_near != now_near
+            position = struct.pack('<fff', *(near if now_near else far))
+            original.g.emu.mem_write(carrier + 0x43C, position)
+            assert tick(original, PLAYER, 1100) == expected
+            # New client, then existing client with incompatible local history.
+            other, _ = recipient(now_near)
+            for age in (0, 4, 70):
+                for step in range(age):
+                    tick(other, PLAYER, 1100 + step * 50)
+                begin_restore(other)
+                assert save(other) == fresh  # a place omitted by the mask has no old sample
+                load(other, snapshot)
+                if age == 0:
+                    world_loaded(other)  # network load receipt follows player deserialize
+                assert save(other) == snapshot
+                assert tick(other, PLAYER, 1100) == expected
+            # An old world with no sample discards any local value and round trips.
+            load(other, snapshot[:-5])
+            assert save(other) == snapshot[:-5]
+            assert not tick(other, PLAYER, 1100)
+            g = other.g
+            g.word(PLAYER + 0x328, 1200)  # same object, a new spawn
+            assert save(other) == fresh
+            assert not tick(other, PLAYER, 1200)
+            g.emu.mem_write(PLAYER + 0x115, bytes([1]))  # a different kit at the same place
+            assert save(other) == fresh
+            assert not tick(other, PLAYER, 1250)
+            g.emu.mem_write(PLAYER + 0x115, bytes([0]))
+            assert save(other) == fresh
+            assert not tick(other, PLAYER, 1300)
+            sp = STACK - 0x100
+            g.word(sp + 4, PLAYER)
+            g.emu.reg_write(UC_X86_REG_ESP, sp)
+            g.emu.emu_start(0x2D6990, 0x2D6995, count=500_000)
+            assert g.emu.reg_read(UC_X86_REG_EIP) == 0x2D6995
+            assert save(other) == fresh  # object constructed again at the same address
+
+    # Compare saved samples with a known zero under both native floating-point modes.
+    for mxcsr in (0x1F80, 0x1F80 | 0x8040):  # ordinary, then DAZ and FTZ
+        match, _ = recipient(False)
+        match.g.emu.reg_write(UC_X86_REG_MXCSR, mxcsr)
+        empty = save(match)
+        for bits, present, changed in ((0x80000000, True, False), (1, True, True), (0x80000001, False, False)):
+            snapshot = empty + struct.pack('<IB', bits, 0x53)
+            load(match, snapshot)
+            assert save(match) == (snapshot if present else empty), (mxcsr, hex(bits))
+            assert tick(match, PLAYER, 1100) == changed, (mxcsr, hex(bits))
+
     # An enemy's Spring and a Spring without the skill: nothing shared, nothing selected.
     m = Match(data)
     e = m.player(1, 1, (3.0, 0.0, 0.0), RESONANCE)
@@ -908,7 +1001,7 @@ def check_active_cap(data):
     assert press(m4, four, 0) == [4] * 4
     want = sums(m4)
     for index, value in zip(SPRING_LISTS + [20, 2], want):
-        close(value, max(0.0, 1 + spring_sum(index, 4, 4)))
+        close(value, max(0.0, 1 + spring_sum(index, 4 * .8, 4)))
     for at in (0, 4):
         m, five = springs_match([3] * 5)
         assert press(m, five, at) == [4, 4, 4, 4, 3], ('Spring', at)
@@ -957,7 +1050,7 @@ def check_active_cap(data):
             m.spring(at, state)
         have = sums(m)
         for index, value in zip(SPRING_LISTS + [20, 2], have):
-            close(value, max(0.0, 1 + spring_sum(index, own, own + shared)))
+            close(value, max(0.0, 1 + spring_sum(index, own * .8, own + shared)))
         outcomes.append(('Cascade', own, shared))
 
     # A carrier shares only its copies that count for it: five Springs, the fifth active (loaded
@@ -1257,6 +1350,81 @@ def check_cascade_seconds(data):
           "another kind, a teammate out of reach then, or an enemy: PASS")
 
 
+def check_wear(data):
+    m = Match(data)
+    g = m.g
+    item = m.spring(PLAYER, 3)
+    # Install the stub for the engine's byte writer. The outer writer normally
+    # supplies the state byte immediately after our optional prefix.
+    save(m, item)
+    writer = g.block(0x20)
+    for uses in range(1, 36):
+        power = .8 ** (uses - 1)
+        g.call(0x313300, (1, 1000 * uses), ecx=item)
+        assert g.read(item + 0x280) == 4
+        assert int.from_bytes(g.emu.mem_read(item + 0x286, 2), 'little') == uses
+        g.call(0x313300, (0, 1000 * uses), ecx=item)
+        g.call(0x313300, (1, 1000 * uses + 1), ecx=item)
+        assert int.from_bytes(g.emu.mem_read(item + 0x286, 2), 'little') == uses
+        remaining = power * .8
+        close(m.getter(4), 1 + .05 * remaining + .1 * power)
+        # Native writer's state local, then the loader's dispatch and a second save.
+        for state in (4, 3, 5, 6):
+            m.saved.clear()
+            g.step(0x3136a3, 5, eax=state, esi=item, edi=writer)
+            wire = bytes(m.saved) + bytes(g.emu.mem_read(STACK - 0x100 + 0x1f, 1))
+            assert wire == (bytes([(uses << 3) | state]) if uses < 32 else b'\xff' + uses.to_bytes(2, 'little') + bytes([state]))
+            restored, reader, tail = g.block(0x400), g.block(12), g.block(4)
+            g.emu.mem_write(tail, wire[1:] + b'\x00')
+            for off, value in ((0, tail), (4, tail), (8, len(wire) - 1)):
+                g.word(reader + off, value)
+            g.step(0x3137a0, 6, eax=wire[0], ebx=restored, edi=reader)
+            assert g.read(restored + 0x280) == state
+            assert int.from_bytes(g.emu.mem_read(restored + 0x286, 2), 'little') == uses
+            assert g.read(reader + 4) == tail + len(wire) - 1
+        g.call(0x311970, ecx=item)
+        g.word(item + 0x280, 3)
+        g.word(item + 0x28c, 500)
+        g.call(0x313300, (1, 1000 * uses + 10), ecx=item)
+        assert int.from_bytes(g.emu.mem_read(item + 0x286, 2), 'little') == uses
+        g.word(item + 0x28c, 0)
+        close(m.getter(4), 1 + .05 * remaining)
+    g.step(0x3134c0, 7, eax=item)
+    assert g.emu.mem_read(item + 0x286, 2) == bytes(2)
+    # A very worn copy and a fresh sibling both fire and each advances independently.
+    g.emu.mem_write(item + 0x286, (255).to_bytes(2, 'little'))
+    fresh = m.spring(PLAYER, 3)
+    g.word(fresh, g.read(item))
+    g.call(ACTION, (1, 40000), ecx=item)
+    assert g.read(fresh + 0x280) == 4 and g.emu.mem_read(fresh + 0x286, 2) == bytes([1, 0])
+    assert g.read(item + 0x280) == 4 and g.emu.mem_read(item + 0x286, 2) == bytes([0, 1])
+    # A worn Onyx scales the benefit (damage prevented), including its absorb cap.
+    for uses in range(1, 12):
+        m = Match(data)
+        stone = onyx(m, PLAYER, 3)
+        full = native_protect(m, stone, 4, 7, 100.0, .4)
+        m.g.emu.mem_write(stone + 0x286, uses.to_bytes(2, 'little'))
+        have = native_protect(m, stone, 4, 7, 100.0, .4)
+        for before, after, actual in zip((100.0, .4), full, have):
+            close(actual, before + (after - before) * .8 ** (uses - 1))
+    # Both the holder and a Cascade recipient regain the same fraction of each pool's deficit.
+    m = Match(data)
+    g = m.g
+    ally = m.player(1, 0, (1., 0., 0.))
+    g.word(DM, g.read(PLAYER + 0x2E0))
+    g.ranks(1 << 20, 43)
+    bone = m.artefact(PLAYER, LIFEBONE_ACTIVE, 3)
+    g.emu.mem_write(bone + 0x286, bytes([8, 0]))
+    for at in (PLAYER, ally):
+        for pool in g.pools[at].values():
+            g.word(pool + 0xa0, bits(g.float(pool + 0x9c) / 2))
+    g.call(ACTION, (1, 1234), ecx=bone)
+    for at in (PLAYER, ally):
+        for pool in g.pools[at].values():
+            close(g.float(pool + 0xa0), g.float(pool + 0x9c) * (.5 + .5 * .8 ** 8))
+    print('35 real Spring activations, progressive passive and active strength, ignored presses, spawn and compact/extended codec: PASS')
+
+
 def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
@@ -1264,6 +1432,7 @@ def main():
     assert check_resistance(patched, 0) == check_resistance(patched, 2)
     assert check_onyx(patched, 0) == check_onyx(patched, 2)
     assert check_larkspur(patched, 0) == check_larkspur(patched, 2)
+    check_wear(patched)
     check_spring(patched)
     print('Artefact skills: identical outcomes on two kits: PASS')
     check_resonance_springs(patched)

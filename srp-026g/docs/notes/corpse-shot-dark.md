@@ -5,7 +5,7 @@ sounds and blackens the camera, also add from 0.21 death sound there too"; the s
 in the environment"; "at respawn all sounds are back, radio is heard/usable even when dead".
 Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the step are patch 76's
 (`ragdoll.rs`), the black view the hud movie's (`death-eyes.md`), the cut patch 144's
-(`game-volume.md`), the sound the pack `death-sound-021d@1`. Not part of PR #1618.
+(`game-volume.md`), the sound the pack `death-sound-021d@7`. Not part of PR #1618.
 
 ## When and who
 
@@ -34,13 +34,23 @@ Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the st
 
 ## The effect
 
-- **The sound, everyone:** each game plays 0.21's death sound once at the skull of its own drawn
-  corpse of that death, a point sound of the world (heard as far as its presets carry: the fall to
-  5 m, the scream to 9 m), by the shooter, the dead player, bystanders and spectators alike. A game
-  that draws no ragdoll of it plays nothing.
+- **The sound, everyone:** each game plays 0.21's death scream once at the skull of its own drawn
+  corpse of that death, a point sound of the world (heard as far as its preset carries: 9 m),
+  by the shooter, the dead player, bystanders and spectators alike. A game that draws no ragdoll
+  of it plays nothing. The scream alone, 0.21's composite without its body fall (the owner,
+  2026-11-23: the drop cut out; `@1` had it, its thud 1.1 s in; no scream take has an impact).
+- **"Колбаску", 3%** (the owner, 2026-11-29: "this single phrase at 3%"): in the scream's stead,
+  0.69d's Black Market voice `vo/npc_ru/black_market/bm_01/death/death_05` (`resources.02.db`,
+  2.69 s, byte for byte), "...колбаску не наел!" (no subtitle of it in 0.69d's texts; told by
+  Whisper's transcript of it, the only one of 0.69d's 50 Russian NPC death takes with the word).
+  The collection draws each of its items alike (0.10b's `sound_collection::get_sound`), so each
+  scream fills 97 of its 400 items and the line 12; the line plays with the screams' options
+  (the 9 m preset). Each game draws its own, as it draws one of the four screams: a sound,
+  nothing a match computes (no `simulation_changes.tsv` row). `@3` to `@6` were tests of a wider
+  mix (branch `content/rare-pve-corpse-voices`), never live.
 - **The dead player's own game:** the screen black at once (the hud movie's black view, under the
   hud: the respawn countdown and the kill feed stay); the game's sounds cut once 0.21's sound has
-  played (3 s, its longest take), so he hears it (my reading: it plays before the cut).
+  played (3 s, its longest take; the 3% line is 2.69 s), so he hears it (my reading: it plays before the cut).
 - **The cut** is patch 144's Game slider's share set to 0 (every scene but the music's): the world's
   sounds and the menus' interface sounds. The volume sliders' own values are untouched.
 - **The radio** (the voice chat, patch 66) plays outside the engine and XAudio2 altogether, on its
@@ -69,7 +79,7 @@ Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the st
 
 ## Release
 
-- The exe (patch 196), the hud movie (`root.set_dead_black`), the pack `death-sound-021d@1` (its
+- The exe (patch 196), the hud movie (`root.set_dead_black`), the pack `death-sound-021d@7` (its
   row in `release/content.tsv`), and the server (its refusal of a victim of no place; an older
   server relays one).
 - **No `simulation_changes.tsv` row:** patch 78's filter takes the marker and the quick bits out of

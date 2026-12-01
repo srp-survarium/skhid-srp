@@ -10,6 +10,21 @@
 //! the game reads only from it is here. PROVEN unless marked, every layout
 //! read to the exact end of the captured states.
 //!
+//! WHICH SHAPE A WEAPON HAS
+//!
+//! A weapon saves its hands' part (the ammo switch to the portable object)
+//! only while it has a user (`interactive_object::m_user`, +8h), and the
+//! reader reads that part only when its own object has one (0x2E35B1): the
+//! stream does not say. A gun has a user exactly while it is its player's
+//! `m_current_active_object`: the switch that puts it away calls
+//! `weapon_core::deactivate(1)`, which clears the user (0x2E2EE0), and the
+//! state's reader does the same for the object it replaces and sets the user
+//! of the one the state names before it reads the inventory
+//! (`base_player::deserialize` 0x2DB65E..0x2DB67B). So the walk is told which
+//! gun the state's player has in its hands ([`Owner::in_hands`], from the
+//! state's own `m_current_active_object`) and reads that gun, and no other,
+//! with its hands' part: the shape the game reads it in.
+//!
 //! FIELD MAP
 //!
 //! Each view's reader takes its record's bytes once: it turns every field
@@ -278,11 +293,16 @@ impl SlotId {
     }
 }
 
-/// What the walk needs of the state's place.
-pub(super) struct Owner<'a> {
-    /// The places of the match and, by place, whose kits have a player.
-    pub places: usize,
-    pub usable: &'a dyn Fn(u8, u8) -> bool,
+/// What the walk needs of the state's player.
+pub(super) struct Owner {
+    /// Its place and the kit it uses: every item of its state is that
+    /// kit's (`inventory_item::serialize` 0x2FFDF0 writes the inventory the
+    /// item is in, the one whose slots the state's reader walks).
+    pub place: u8,
+    pub kit: u8,
+    /// The weapon slot of the gun in its hands, if it holds one: the one
+    /// its `m_current_active_object` names (the module doc).
+    pub in_hands: Option<u8>,
 }
 
 /// An object the walk expects in a slot.
@@ -405,25 +425,6 @@ impl OxygenTank {
     }
 }
 
-/// An `m_active` of a medkit or an oxygen tank: active only with an owner,
-/// whose inventory its reader takes with no null check (0x33DCFE,
-/// 0x33E860).
-fn active(reader: &mut Reader, owned: bool) -> Result<bool, Fault> {
-    let at = reader.at();
-    let active = flag(reader)?;
-    if active && !owned {
-        return Err((
-            at,
-            Reason::TailField {
-                at,
-                field: "an unowned item's m_active",
-                value: 0xFF,
-            },
-        ));
-    }
-    Ok(active)
-}
-
 /// An oxygen tank's use toward Oxygen Rush: below 20 000 ms (the patch keeps it so).
 fn tank_use(reader: &mut Reader) -> Result<technical_skills::TankUse, Fault> {
     let at = reader.at();
@@ -517,18 +518,19 @@ impl<'a> ItemState<'a> {
         Ok((left, Some(ItemOwner { place, kit, slot })))
     }
 
-    /// The body of `body` in the weapon shape `shape`, after a header with
-    /// an owner or (`owned` false) without.
+    /// The body of `body` in the weapon shape `shape`, after its header (an
+    /// item of a state has its owner, [`ItemState::check`]: an active
+    /// medkit's and oxygen tank's readers take the owner's inventory with no
+    /// null check, 0x33DCFE, 0x33E860).
     fn read_body(
         reader: &mut Reader<'a>,
         body: Body<'_>,
         shape: Shape,
-        owned: bool,
     ) -> Result<ItemBody<'a>, Fault> {
         Ok(match body {
             Body::None | Body::GrenadeSet => ItemBody::None,
             Body::Medkit { influences } => {
-                let active = if active(reader, owned)? {
+                let active = if flag(reader)? {
                     let activity_time_ms = u32(reader)?;
                     let delay_ms = u32(reader)?;
                     let from = *reader;
@@ -546,7 +548,7 @@ impl<'a> ItemState<'a> {
                 ItemBody::Medkit(Medkit { active })
             }
             Body::OxygenTank => ItemBody::OxygenTank(OxygenTank {
-                active: active(reader, owned)?,
+                active: flag(reader)?,
                 amount_ms: u32(reader)?,
                 oxygen_rush: technical_skills::OxygenRush::parse(u32(reader)?),
                 oxygen_rush_use: tank_use(reader)?,
@@ -560,7 +562,7 @@ impl<'a> ItemState<'a> {
     fn of(chosen: &Chosen<'a, '_>) -> Option<Self> {
         let mut reader = Reader::new(chosen.bytes, chosen.at);
         let (left, owner) = Self::header(&mut reader, chosen.item.measure).ok()?;
-        let body = Self::read_body(&mut reader, chosen.item.body, chosen.shape, owner.is_some()).ok()?;
+        let body = Self::read_body(&mut reader, chosen.item.body, chosen.shape).ok()?;
         Some(Self {
             at: chosen.at,
             bytes: chosen.bytes,
@@ -570,8 +572,13 @@ impl<'a> ItemState<'a> {
         })
     }
 
-    /// The rules the match sets on a read header at `at`: its owner is a
-    /// player object of the match, and the item is in its own slot.
+    /// The rules the match sets on a read header at `at`: its owner is the
+    /// state's own player object (its place, the kit it uses), and the item
+    /// is in its own slot. An item of a player's inventory always has that
+    /// inventory as its owner: `inventory::set_item` 0x2FC620 sets it
+    /// (`set_owner`, the item's vtable +28h) and `remove_item` 0x2FC680
+    /// clears it as it empties the slot. With no owner a weapon's reader
+    /// takes its ammunition from a null inventory (0x2E3530..0x2E3536).
     fn check(
         at: usize,
         left: Left,
@@ -579,15 +586,21 @@ impl<'a> ItemState<'a> {
         item: &Item,
         owner: &Owner,
     ) -> Result<(), Fault> {
-        let Some(own) = own else {
-            return Ok(());
-        };
         let owner_at = at.saturating_add(match left {
             Left::Amount(_) => 2,
             Left::Condition(_) => 4,
         });
+        let Some(own) = own else {
+            return Err((
+                owner_at,
+                Reason::TailItemOwner {
+                    player_id: 0xFF,
+                    profile_id: 0xFF,
+                },
+            ));
+        };
         let (place, kit) = (own.place.get(), own.kit.get());
-        if usize::from(place) >= owner.places || !(owner.usable)(place, kit) {
+        if place != owner.place || kit != owner.kit {
             return Err((
                 owner_at,
                 Reason::TailItemOwner {
@@ -686,7 +699,7 @@ pub(super) fn items_and_rest<'a, 'k>(
 struct Walk<'w, 'a, 'k> {
     alive: bool,
     body_parts: usize,
-    owner: &'w Owner<'w>,
+    owner: &'w Owner,
     /// The furthest fault of the shapes tried.
     furthest: Option<Fault>,
     /// By slot, the item of the shapes being tried.
@@ -702,9 +715,8 @@ fn body_end<'a>(
     mut reader: Reader<'a>,
     body: Body<'_>,
     shape: Shape,
-    owned: bool,
 ) -> Result<Reader<'a>, Fault> {
-    ItemState::read_body(&mut reader, body, shape, owned).map(|_| reader)
+    ItemState::read_body(&mut reader, body, shape).map(|_| reader)
 }
 
 impl<'a, 'k> Walk<'_, 'a, 'k> {
@@ -737,9 +749,10 @@ impl<'a, 'k> Walk<'_, 'a, 'k> {
         }
     }
 
-    /// Every shape the items can have (a weapon with a user or without, a
-    /// picked gun's two ammo-list layouts): `true` when one reads the state
-    /// to its exact end, the rest kept.
+    /// Every shape the items can have (a picker's ammo slot with a stack or
+    /// without, a picked gun's two ammo-list layouts): `true` when one reads
+    /// the state to its exact end, the rest kept. A weapon is read with its
+    /// hands' part exactly when it is the gun in its player's hands.
     fn walk(&mut self, reader: Reader<'a>, items: &[Option<Slot<'k>>]) -> bool {
         let Some((&slot, rest)) = items.split_first() else {
             return self.finish(reader);
@@ -755,34 +768,30 @@ impl<'a, 'k> Walk<'_, 'a, 'k> {
                 item
             }
         };
+        let in_hands = self.owner.in_hands == Some(item.slot);
         let shapes = match item.body {
             Body::Weapon(Gun {
                 ammo: Ammo::Kit(list),
                 ..
-            }) => [Some(Shape::User { list }), Some(Shape::NoUser), None],
+            }) if in_hands => [Some(Shape::User { list }), None],
             Body::Weapon(Gun {
                 ammo: Ammo::Picked, ..
-            }) => [
+            }) if in_hands => [
                 Some(Shape::User { list: 1 }),
                 Some(Shape::User { list: MAX_AMMO }),
-                Some(Shape::NoUser),
             ],
-            _ => [Some(Shape::NoUser), None, None],
+            _ => [Some(Shape::NoUser), None],
         };
         let at = reader.at();
         let mut after_header = reader;
-        let header = ItemState::header(&mut after_header, item.measure).and_then(|(left, own)| {
-            ItemState::check(at, left, own, &item, self.owner).map(|()| own.is_some())
-        });
-        let owned = match header {
-            Ok(owned) => owned,
-            Err(fault) => {
-                self.keep(fault);
-                return false;
-            }
-        };
+        let header = ItemState::header(&mut after_header, item.measure)
+            .and_then(|(left, own)| ItemState::check(at, left, own, &item, self.owner));
+        if let Err(fault) = header {
+            self.keep(fault);
+            return false;
+        }
         for shape in shapes.into_iter().flatten() {
-            match body_end(after_header, item.body, shape, owned) {
+            match body_end(after_header, item.body, shape) {
                 Ok(tried) => {
                     let chosen = Chosen {
                         at,
@@ -1202,6 +1211,48 @@ impl RecentHit {
     }
 }
 
+/// Last shared Spring movement observed by the player's animation update.
+#[derive(Clone, Copy, Debug, Eq)]
+pub struct SharedSpringMovement(Finite);
+
+impl PartialEq for SharedSpringMovement {
+    fn eq(&self, other: &Self) -> bool {
+        // Both values are nonnegative. The sign can differ only for zero.
+        self.0.bits() & 0x7fff_ffff == other.0.bits() & 0x7fff_ffff
+    }
+}
+
+impl SharedSpringMovement {
+    /// Four little-endian float bytes followed by the Spring record tag.
+    pub const BYTES: usize = 5;
+    const TAG: u8 = 0x53;
+
+    pub fn from_value(value: f32) -> Option<Self> {
+        Self::from_bits(value.to_bits())
+    }
+
+    fn from_bits(bits: u32) -> Option<Self> {
+        // All sign-set encodings above negative zero represent negative values or NaNs.
+        // Reading the bits preserves subnormals even when the game flushes floats to zero.
+        if bits > (-0.0f32).to_bits() {
+            return None;
+        }
+        Finite::of_bits(bits).map(Self)
+    }
+
+    pub fn encode(self) -> [u8; Self::BYTES] {
+        let [a, b, c, d] = self.0.bits().to_le_bytes();
+        [a, b, c, d, Self::TAG]
+    }
+
+    pub fn decode([a, b, c, d, tag]: [u8; Self::BYTES]) -> Option<Self> {
+        if tag != Self::TAG {
+            return None;
+        }
+        Self::from_bits(u32::from_le_bytes([a, b, c, d]))
+    }
+}
+
 /// Everything after the items, to the state's exact end
 /// (`base_player::serialize` 0x2DAF60 after `inventory::serialize`),
 /// borrowed from the world: its body parts and its recent hits are handed
@@ -1225,6 +1276,10 @@ impl RecentHit {
 /// u32   m_recent_hits.size(), each u32 timestamp, f32 stopping_speed
 /// bool  m_respawn_disabled
 /// 32    patch 78's carry snapshot, version 2
+/// 11    patch 206's second sights (`second_sight::Record`), when the game
+///       that wrote it kept them: none in an older game's state, nor in one
+///       a game writes after it loaded such a state for that player's life
+/// 5     optional last shared Spring movement sampled at a tick boundary
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AfterItems<'a> {
@@ -1240,6 +1295,9 @@ pub struct AfterItems<'a> {
     recent_hits: &'a [u8],
     respawn_disabled: bool,
     carry: &'a [u8; CARRY_SNAPSHOT],
+    sights: Option<second_sight::Record>,
+    shared_spring: Option<SharedSpringMovement>,
+    turn: Option<super::turn::TurnRecord<'a>>,
 }
 
 impl<'a> AfterItems<'a> {
@@ -1303,10 +1361,26 @@ impl<'a> AfterItems<'a> {
         self.respawn_disabled
     }
 
+    /// Signed input still needed to reconstruct the body heading and bullet crossings.
+    pub fn turn(&self) -> Option<super::turn::TurnRecord<'a>> { self.turn }
+
     /// Patch 78's carry snapshot (`artefact_carry::carry::Carry::snapshot`),
     /// version 2.
     pub fn carry(&self) -> &'a [u8; CARRY_SNAPSHOT] {
         self.carry
+    }
+
+    /// Patch 206's second sights of the player's two weapon slots: what
+    /// each weapon's sights are, settled or switching since a press. `None`
+    /// in a state without them.
+    pub fn sights(&self) -> Option<second_sight::Record> {
+        self.sights
+    }
+
+    /// The sample restored before the next animation update. Absent in older
+    /// worlds and before the first sample of this life.
+    pub fn shared_spring(&self) -> Option<SharedSpringMovement> {
+        self.shared_spring
     }
 
     fn read(mut reader: Reader<'a>, alive: bool, body_parts: usize) -> Result<Self, Fault> {
@@ -1370,6 +1444,12 @@ impl<'a> AfterItems<'a> {
         let recent_hits = reader.since(&hits);
         let respawn_disabled = flag(reader)?;
         let at = reader.at();
+        let turn = if super::turn::TurnRecord::present(reader.rest()) {
+            let (record, size) = super::turn::TurnRecord::prefix(reader.rest()).ok_or((at, Reason::TailTurn))?;
+            reader.skip(size).map_err(short)?;
+            Some(record)
+        } else { None };
+        let at = reader.at();
         let carry: &'a [u8; CARRY_SNAPSHOT] = reader
             .take(CARRY_SNAPSHOT)
             .map_err(short)?
@@ -1378,6 +1458,20 @@ impl<'a> AfterItems<'a> {
         if carry.first() != Some(&CARRY_VERSION) {
             return Err((at, Reason::TailCarry));
         }
+        let at = reader.at();
+        let sights = if reader.is_done() || reader.rest().len() == SharedSpringMovement::BYTES {
+            None
+        } else {
+            let bytes = reader.array().map_err(|_| (at, Reason::TailSights))?;
+            Some(second_sight::Record::decode(&bytes).ok_or((at, Reason::TailSights))?)
+        };
+        let shared_spring = if reader.rest().len() == SharedSpringMovement::BYTES {
+            let at = reader.at();
+            let bytes = reader.array().map_err(short)?;
+            Some(SharedSpringMovement::decode(bytes).ok_or((at, Reason::TailSharedSpring))?)
+        } else {
+            None
+        };
         if !reader.is_done() {
             let at = reader.at();
             return Err((at, Reason::TailUnread { at }));
@@ -1395,6 +1489,9 @@ impl<'a> AfterItems<'a> {
             recent_hits,
             respawn_disabled,
             carry,
+            sights,
+            shared_spring,
+            turn,
         })
     }
 }

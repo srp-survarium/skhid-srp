@@ -13,9 +13,9 @@ package
    // fed as the game feeds it: a match's start (set_game_type 13, the map, the players, the Tab
    // list), then root.artefact_hunt_update with made-up states, each one as the whole state. Checks
    // what each state shows (the bars, the row under them, the round's texts, the fade, the minimaps'
-   // bases, artefact and carrier, the Tab list's carrier row), that a late join draws a state as a
-   // game that saw everything before it does, that a call outside the contract changes nothing, and
-   // that another mode after it shows none of it. Each state is held while check.sh takes its
+   // bases, artefact and carrier), that a late join draws a state as a game that saw everything
+   // before it does, that a call outside the contract changes nothing, and that another mode after
+   // it shows none of it. Each state is held while check.sh takes its
    // screenshot ("HUNT SHOT <name>"). Ends with "HUNT RESULT pass" or "HUNT RESULT fail: ...".
    public class HuntHudHarness extends Sprite
    {
@@ -104,6 +104,100 @@ package
          return {id:id,name:name,team:ally ? 1 : 2,kills:kills,deaths:2,rank:kills * 10,score:kills * 10,ping:40};
       }
 
+      private function ground(map:*) : BitmapData
+      {
+         var children:DisplayObjectContainer = map.minimap.map_ground;
+         for(var i:int = 0; i < children.numChildren; i++)
+         {
+            var image:Bitmap = children.getChildAt(i) as Bitmap;
+            if(image != null) return image.bitmapData;
+         }
+         return null;
+      }
+
+      private function checkMapImages() : void
+      {
+         var tab:* = hud.player_list.minimap;
+         check(!hud.minimap.hasMap && !tab.hasMap,"both maps start empty");
+         hud.set_minimap_props({map:"cs_training_camp"});
+         var camp:BitmapData = ground(tab);
+         check(camp != null && camp === ground(hud.minimap) && getQualifiedClassName(camp) == "minimap_cs_training_camp",
+            "both maps show the Training Camp bitmap");
+         var bounds:Rectangle = camp.getColorBoundsRect(0xffffff,0,false);
+         if(bounds.width == 0) bounds = camp.rect;
+         check(tab.getVisibleRectangle().equals(bounds),"the Tab map crops to the Training Camp image");
+         hud.set_minimap_props({map:"level_09"});
+         var london:BitmapData = ground(tab);
+         check(london != null && london !== camp && london === ground(hud.minimap) && getQualifiedClassName(london) == "Map_09",
+            "a new match replaces both map images");
+         hud.set_minimap_props({map:"v032a_level_09"});
+         check(ground(tab) === london,"the London alias reuses London");
+         hud.set_minimap_props({map:"unlisted_map"});
+         check(ground(tab) === london && ground(hud.minimap) === london,"an unknown map falls back to London");
+      }
+
+      private function playerIcons(map:*) : Array
+      {
+         var icons:DisplayObjectContainer = map.minimap._players;
+         var playerClass:Class = domain.getDefinition("survarium.controls.MinimapObjectPlayer") as Class;
+         var found:Array = [];
+         for(var i:int = 0; i < icons.numChildren; i++)
+         {
+            if(icons.getChildAt(i) is playerClass) found.push(icons.getChildAt(i));
+         }
+         return found;
+      }
+
+      private function checkHiddenMap() : void
+      {
+         var corner:* = hud.minimap;
+         var tab:* = hud.player_list.minimap;
+         hud.set_minimap_position(1);
+         hud.show_player_list(false);
+         hud.update_local_player(0,0,0,0);
+         hud.update_players([player(1,0,0,0)]);
+         var first:* = playerIcons(corner)[0];
+         hud.set_minimap_position(2);
+         hud.update_local_player(2,3,0,0);
+         hud.update_players([player(2,0,2,3)]);
+         hud.show_player_list(true);
+         hud.update_local_player(4,5,0,1);
+         hud.update_players([player(3,1,10,12)]);
+         var icons:Array = playerIcons(corner);
+         check(!corner.visible && corner.held && icons.length == 1 && icons[0] === first,
+            "a hidden corner map keeps its displayed player icons");
+         var tabIcon:* = playerIcons(tab)[0];
+         check(!tab.held && tabIcon.index == 3 && getQualifiedClassName(tabIcon) == "PlayerBlue",
+            "the open Tab map follows the latest player and team");
+         hud.set_minimap_position(0);
+         icons = playerIcons(corner);
+         var icon:* = icons[0];
+         check(corner.visible && !corner.held && icons.length == 1 && icon.index == 3 &&
+            getQualifiedClassName(icon) == "PlayerBlue" && icon.xx == 10 && icon.yy == 12 &&
+            Math.abs(corner.playerX - 4) < 0.001 && Math.abs(corner.playerY - 5) < 0.001,
+            "showing the corner map applies the last position, team and player roster");
+         hud.set_minimap_position(2);
+         hud.freeze_tag_rows(1 << 3);
+         hud.set_minimap_position(1);
+         check(icon.frozen,"a status-only update while hidden draws on reveal");
+         hud.set_minimap_position(2);
+         hud.update_players([]);
+         var replacement:Object = player(3,1,10,12);
+         replacement.type = 2;
+         hud.update_players([replacement]);
+         hud.set_minimap_position(1);
+         icon = playerIcons(corner)[0];
+         check(icon.index == 3 && icon.currentFrame == 2 && icon.frozen,
+            "a place reused while hidden shows its new class and frozen tint");
+         hud.freeze_tag_rows(0);
+         hud.set_minimap_position(2);
+         hud.update_players([player(4,0,3,7)]);
+         hud.clear_minimap();
+         hud.set_minimap_position(1);
+         check(playerIcons(corner).length == 0,"a match clear discards a hidden map's pending players");
+         hud.show_player_list(false);
+      }
+
       private function matchStart() : void
       {
          hud.set_localization_data(HuntText.DATA.english);
@@ -152,22 +246,6 @@ package
          for(var i:int = 0; i < clip.numChildren; i++)
             if(getQualifiedClassName(clip.getChildAt(i)).indexOf("CarryRing") >= 0) return true;
          return false;
-      }
-
-      // The Tab list's marked rows' names.
-      private function markedRows() : String
-      {
-         var names:Array = [];
-         for each(var list:* in [hud.player_list.players.team1list,hud.player_list.players.team2list])
-         {
-            list.validateNow();
-            for(var i:int = 0; i < 20; i++)
-            {
-               var r:* = list.getRendererAt(i);
-               if(r != null && r.carrierMarked && r.data) names.push(r.data.name);
-            }
-         }
-         return names.join();
       }
 
       private function rowTexts() : Object
@@ -230,16 +308,14 @@ package
          });
          shot("tab-ally-carrier",{phase:4,art:2,carrier:1,carrierTeam:0},function():void
          {
-            check(rowTexts().caption == "[WLF] Wolf","carried by a teammate: his name under the orb: " + rowTexts().caption);
+            check(rowTexts().caption == "","carried by a teammate: no name under the orb: " + rowTexts().caption);
             check(minimapState(hud.minimap).objects == "Base,BaseEnemy","carried: no artefact on the map");
             check(minimapState(hud.minimap).rings == "1" && minimapState(hud.player_list.minimap).rings == "1","the carrier's dot ringed on both maps");
-            check(markedRows() == "[WLF] Wolf","his row marked in the Tab list: " + markedRows());
          },function():void { hud.show_player_list(true); });
          shot("enemy-carrier",{phase:4,art:2,carrier:11,carrierTeam:1},function():void
          {
-            check(rowTexts().caption == "[BOT] Marauder","carried by an enemy: his name: " + rowTexts().caption);
+            check(rowTexts().caption == "","carried by an enemy: no name: " + rowTexts().caption);
             check(minimapState(hud.minimap).rings == "11","the enemy carrier's dot ringed");
-            check(markedRows() == "[BOT] Marauder","his row marked, the teammate's no more: " + markedRows());
          },function():void { hud.show_player_list(false); });
          shot("you-carry",{phase:4,art:2,carrier:0,carrierTeam:0,me:1},function():void
          {
@@ -348,7 +424,7 @@ package
       {
          var m:Object = minimapState(hud.minimap);
          var t:Object = rowTexts();
-         return [bars(),hud.huntRow.visible,t.wave,t.caption,t.sudden,t.banner,m.objects,m.rings,markedRows(),fade()].join("|");
+         return [bars(),hud.huntRow.visible,t.wave,t.caption,t.sudden,t.banner,m.objects,m.rings,fade()].join("|");
       }
 
       // The wave right after the match time, on its line, clear of both bars.
@@ -420,7 +496,7 @@ package
          hud.update_players([player(0,0,-20,0,true),player(11,1,55,-10)]);
          trace("HUNT another mode: checks");
          var m:Object = minimapState(hud.minimap);
-         check(!hud.huntRow.visible && m.objects == "" && m.rings == "" && fade() == 0 && markedRows() == "",
+         check(!hud.huntRow.visible && m.objects == "" && m.rings == "" && fade() == 0,
             "Team Deathmatch after it: nothing of the mode (" + describe() + ")");
          hud.set_tickets_required(150);
          hud.set_game_progress(150,120);
@@ -440,6 +516,8 @@ package
                hud = loader.content;
                domain = loader.contentLoaderInfo.applicationDomain;
                trace("HUNT pending texts (the dictionaries lack them yet): " + HuntText.PENDING.join(", "));
+               checkMapImages();
+               checkHiddenMap();
                matchStart();
                plan();
                return;
