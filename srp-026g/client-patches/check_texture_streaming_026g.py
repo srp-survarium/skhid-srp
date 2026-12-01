@@ -40,7 +40,7 @@ import random
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_EDI, UC_X86_REG_EIP,
                                UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_FPCW, UC_X86_REG_FPSW)
 
@@ -361,6 +361,12 @@ def main():
         states = []
         for exe in (original, patched):
             machine = Machine(exe, memory)
+            if seed == 0 and exe is patched:
+                # Only an absent owner was queued. The fixture allocated every texture,
+                # proxy and instance before the scene, whose queue still needs clearing.
+                def unexpected_store(emu, access, address, size, value, user):
+                    raise AssertionError(f"absent texture owner caused a store at {address:#x}")
+                machine.emu.hook_add(UC_HOOK_MEM_WRITE, unexpected_store, begin=DATA, end=at - 1)
             machine.call(REMOVE, 0, argument=at)
             states.append(machine.memory())
         assert states[0] == states[1], (seed, differences(states[0][0], states[1][0]))
