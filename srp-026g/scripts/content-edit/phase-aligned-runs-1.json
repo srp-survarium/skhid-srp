@@ -101,42 +101,42 @@
     "animations/single/weapons/ak/player/stand/3rd_view/run/right_fire.b-spline",
     "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_right.b-spline"
    ],
-   "frames": 7,
+   "frames": 6,
    "moved": [
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_right.b-spline",
      "player_sound_events",
-     7.0,
+     8.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_right.b-spline",
      "player_sound_events",
-     19.0,
+     20.0,
      14.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/right.b-spline",
      "player_sound_events",
-     7.0,
+     8.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/right.b-spline",
      "player_sound_events",
-     19.0,
+     20.0,
      14.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/right_fire.b-spline",
      "player_sound_events",
-     7.0,
+     8.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/right_fire.b-spline",
      "player_sound_events",
-     19.0,
+     20.0,
      14.0
     ]
    ]
@@ -146,115 +146,115 @@
     "animations/single/weapons/ak/player/stand/3rd_view/run/backward*.b-spline",
     "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward*.b-spline"
    ],
-   "frames": 13,
+   "frames": 15,
    "moved": [
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward.b-spline",
      "player_sound_events",
-     1.0,
-     2.0
+     11.0,
+     14.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward.b-spline",
      "player_sound_events",
-     13.0,
-     14.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_left.b-spline",
-     "player_sound_events",
-     1.0,
+     23.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_left.b-spline",
      "player_sound_events",
-     13.0,
+     11.0,
      14.0
     ],
     [
-     "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_right.b-spline",
+     "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_left.b-spline",
      "player_sound_events",
-     1.0,
+     23.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_right.b-spline",
      "player_sound_events",
-     13.0,
+     11.0,
      14.0
     ],
     [
-     "animations/single/weapons/ak/player/stand/3rd_view/run/backward.b-spline",
+     "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_right.b-spline",
      "player_sound_events",
-     1.0,
+     23.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/backward.b-spline",
      "player_sound_events",
-     13.0,
+     11.0,
      14.0
     ],
     [
-     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_fire.b-spline",
+     "animations/single/weapons/ak/player/stand/3rd_view/run/backward.b-spline",
      "player_sound_events",
-     1.0,
+     23.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/backward_fire.b-spline",
      "player_sound_events",
-     13.0,
+     11.0,
      14.0
     ],
     [
-     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left.b-spline",
+     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_fire.b-spline",
      "player_sound_events",
-     1.0,
+     23.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left.b-spline",
      "player_sound_events",
-     13.0,
+     11.0,
      14.0
     ],
     [
-     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left_fire.b-spline",
+     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left.b-spline",
      "player_sound_events",
-     1.0,
+     23.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left_fire.b-spline",
      "player_sound_events",
-     13.0,
+     11.0,
      14.0
     ],
     [
-     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right.b-spline",
+     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left_fire.b-spline",
      "player_sound_events",
-     1.0,
+     23.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right.b-spline",
      "player_sound_events",
-     13.0,
+     11.0,
      14.0
     ],
     [
-     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right_fire.b-spline",
+     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right.b-spline",
      "player_sound_events",
-     1.0,
+     23.0,
      2.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right_fire.b-spline",
      "player_sound_events",
-     13.0,
+     11.0,
      14.0
+    ],
+    [
+     "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right_fire.b-spline",
+     "player_sound_events",
+     23.0,
+     2.0
     ]
    ]
   },
