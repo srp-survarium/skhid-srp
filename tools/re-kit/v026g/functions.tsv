@@ -2598,3 +2598,6 @@ va	status	ref_021d	name
 0x00020da0	observed		boost::function::manage_scaleform_command_binding [descriptive]
 0x00020dd0	observed		boost::function::invoke_scaleform_command_binding [descriptive]
 0x00072e90	verified		btCollisionObject::setCollisionShape
+0x000e8c10	verified		try_to_allocate_arenas(regions,managed,unmanaged,only_resources)
+0x000e8430	observed		allocate_arenas(regions,resource_regions,start_address,only_resources)
+0x000e9f60	verified		iterate_regions<regions_filler>

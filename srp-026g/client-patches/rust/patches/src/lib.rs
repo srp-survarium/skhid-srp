@@ -246,3 +246,4 @@ pub mod quick_keys;
 pub mod replay_controls;
 // patch 259: quiet steps, the boots' roll: a walker's step sounds farther from each listener
 pub mod quiet_steps;
+pub mod startup_memory;

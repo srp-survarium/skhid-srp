@@ -7037,3 +7037,11 @@ va	name	location	role	basis
 0x001f2640	survarium::player::first_third_person_animations_resolver	branch at 0x1F265B	selects the alternate world clip resolver for a living player with +F4E3h zero when +F470h is null or both the console byte 0x1F1D9CA is zero and the handler mode +358h is outside {0,4}; all other cases return the default resolver	observed
 0x00072e90	btCollisionObject::setCollisionShape	ECX	the collision object	observed
 0x00072e90	btCollisionObject::setCollisionShape	entry ESP+4	the shape, written to both fields	observed
+0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	entry ESP+4	fixed arenas buffer_vector; already allocated when only_resources is true	verified
+0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	entry ESP+8	managed region pointer: u64 size, address at +8, identity at +12	verified
+0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	entry ESP+12	unmanaged region pointer; same 16-byte layout	verified
+0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	entry ESP+16	only_resources bool; true skips fixed arena allocations at E8C59/E8C73	verified
+0x000e9f60	iterate_regions<regions_filler>	entry ESP+4	start address, advanced by aligned VirtualQuery region sizes	verified
+0x000e9f60	iterate_regions<regions_filler>	entry ESP+8	allocation granularity, saved in EBP	verified
+0x000e9f60	iterate_regions<regions_filler>	entry ESP+12	minimum eligible region size, u64 at ESP+12/+16	verified
+0x000e9f60	iterate_regions<regions_filler>	entry ESP+20	regions_filler pointer, first field is the output vector	verified

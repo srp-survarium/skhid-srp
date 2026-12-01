@@ -3,6 +3,51 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — Wine 11.23 WoW64 startup
+
+Implemented the startup fix (now patch 267) in a local build from `a2ee4ed35`, test revision 78.
+Client SHA-256 `6dd3d9234356fb012e4645303fe0a5357a33c493bed11bf9070db8caad1e55d8`.
+The region filler probes the final 64 KiB of a candidate ending at 0xffff0000
+and counts it only when the OS can reserve it. The shipping exe failed twice
+at that boundary on this workstation. [Allocation note](notes/startup_memory.md)
+
+Native-tested in fresh prefixes on an RTX 3060 Ti, DXVK 2.7.1, with
+`-minimum_resources_memory_size=768` and no maximum. Wine 11.23 Staging
+ran recorded match `m4424.sur` past simulation time 124508 ms. Wine 11.8
+Staging reached the login screen. Each initialized 536870912 and 268435456
+bytes for managed and unmanaged resources. Logs are in
+`private/wine-startup-20261201/boundary-11.23-replay-5k_iognc` and
+`boundary-11.8-menu-yixtbujv` under the same directory. A second 160-second launch on Wine 11.23
+with upstream DXVK 3.1.1 reached a replay event at 146966 ms with the same
+two pool sizes (`boundary-11.23-dxvk311-aqhe42zo`). Both replay runs ended
+at the test timeout with the process alive.
+
+The same executable subsequently played the five most recent finished
+recordings retrieved from the live server on December 1. Each ran from
+the beginning at normal speed on Wine 11.23 Staging WoW64 and upstream
+DXVK 3.1.1 on the RTX 3060 Ti. The three 16-place and two 20-place
+recordings cover two maps and 4,326,600 ms of playback. All five timelines
+advanced to the end and automatically rewound. Four game logs also show
+events at or beyond the recording's final timestamp. All five reported
+512 MiB managed and 256 MiB unmanaged with no maximum set. There were
+no client crashes or Vulkan device-loss errors. The per-match observations
+and log directories are listed in
+`private/wine-startup-20261201/server-sample/tested.tsv`.
+
+The linked hook passed `tools/check startup-memory`. The client crate passed
+700 tests (3 ignored). Clippy stopped on the existing modulo expression in
+`hold_keys.rs:96`. The verification covers offline playback and startup.
+Live play, the reported GTX 1650 / GE-DXVK renderer abort, and native
+Windows remain unverified. Local build only.
+
+After integration with `8625674cc`, client build `c5be76d44` reached network
+client creation on Wine 11.23 Staging and DXVK 3.1.1 with the same 512 MiB
+and 256 MiB pools. The client was still running when the 40-second check ended.
+Logs are in `private/wine-startup-20261201/merged-11.23-menu-q40rn3w0`.
+Both linked checks passed (`startup-memory` and `subtick-hits`). The combined
+crate passed 703 tests with 3 ignored. Clippy still reported the existing
+`hold_keys.rs:96` warning.
+
 ## 2026-12-01 — easing large observer turns after the two-client trial
 
 In match `19ef827e` the observer still saw large flicks snap with the first
