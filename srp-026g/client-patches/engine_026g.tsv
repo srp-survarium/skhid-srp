@@ -416,3 +416,4 @@ engine_texture_pool_add	0x3d3010	EAX:key ESP+4:pool ESP+8:occupied ESP+12:textur
 engine_action_push	0x242580	ECX:ring EDX:event	void engine_action_push(struct action_ring *ring, const unsigned int *event)	thunk	
 engine_dependent_actions	0x240170	ESP+4:receiver ESP+8:mapped ESP+12:state	void engine_dependent_actions(struct player_input_handler *handler, unsigned int action, unsigned int state)	stdcall	
 engine_player_sound_event	0x2a6470	ECX:player_equipment_sound_effect ESP+4:animation_callback_params	unsigned int engine_player_sound_event(struct player_equipment_sound_effect *effect, struct animation_callback_params *event)	thiscall	effect: MovementEffect, event: AnimationEvent -> u32
+engine_pose_damage	0x2da5b0	ECX:player ESP+4:requester	unsigned int engine_pose_damage(struct player *player, const void *requester)	thiscall

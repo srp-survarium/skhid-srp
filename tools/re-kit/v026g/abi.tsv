@@ -2932,3 +2932,6 @@ va	name	source	ret_cleanup	result
 0x0005cc00	vostok::sound::new_sound_propagator::execute_finished_callback	manual	4	none; a looped proxy (mode +2Ch 1): emit_sound_propagators_impl again at once with the order's repeat byte 1 and its start the propagator's end delay (0x5CC38); else an order of 0x5B5B0 queued for the proxy (0x5CC83)
 0x00061220	vostok::sound::single_sound_cook::on_raw_options_loaded	manual	8	reads the raw options result, then requests encoded audio and its RMS with the cooked options
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	manual	4	EAX: callback_return_type 0, ret 4 at 0x2A6500
+0x00072e90	btCollisionObject::setCollisionShape	manual	4	none; writes the shape to m_collisionShape +CCh and m_rootCollisionShape +D4h
+0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	manual	0	AL boolean; failure leaves caller regions unchanged, partial resource reservation freed; success copies both region descriptors
+0x000e9f60	iterate_regions<regions_filler>	manual	0	void; appends 16-byte eligible free-region descriptors via E2280

@@ -27,7 +27,7 @@
 
 use crate::vostok::footstep::{EventLine, Foot, Movement, Pass, SimTime, SprintActor, MovementCue, MovementEffect, MovementSubscription, SprintMarker, Step, StepSource};
 use crate::vostok::log::{is_power_of_ten, line, parts, Piece::*};
-use crate::vostok::{Context, Flow, FootstepsOnFootMaterialExit, FootstepsOnStepGuardExit, GameCell, NoExit, Thread};
+use crate::vostok::{Context, Flow, FootstepsOnFootMaterialExit, FootstepsOnStepGuardExit, GameCell, Lock, NoExit, Thread};
 
 /// Two steps of one foot closer than this are one step played twice: a foot
 /// steps once a cycle, 600 ms at the quickest (the sprint clips, 18 frames),
@@ -106,7 +106,6 @@ struct Played {
     last: [Option<SimTime>; 2],
 }
 
-#[derive(Clone, Copy)]
 struct Steps {
     played: [Option<Played>; SOURCES],
     /// The slot a new source takes when every one is in use.
@@ -144,18 +143,17 @@ impl Steps {
     /// The source's record; a source not seen takes a free slot, or the
     /// oldest taken (a player object gone).
     fn slot(&mut self, source: StepSource) -> &mut Played {
-        let known = self.played.iter().position(|p| p.is_some_and(|p| p.source == source));
-        let at = known.unwrap_or_else(|| {
-            let at = self.played.iter().position(Option::is_none).unwrap_or(self.next);
+        // Entries fill in order and are only ever replaced once the table is full.
+        let at = self.played.iter().position(|p| p.is_none_or(|p| p.source == source)).unwrap_or(self.next);
+        if self.played[at].is_none_or(|p| p.source != source) {
             self.next = (at + 1) % SOURCES;
-            self.played[at] = None;
-            at
-        });
-        self.played[at].get_or_insert(Played { source, last: [None; 2] })
+            self.played[at] = Some(Played { source, last: [None; 2] });
+        }
+        self.played[at].as_mut().expect("the slot holds this source")
     }
 }
 
-static STEPS: GameCell<Steps> = GameCell::new(Steps::EMPTY);
+static STEPS: Lock<Steps> = Lock::new(Steps::EMPTY);
 
 /// Whether `step` plays, by the rule above, and the step kept when it does:
 /// the feet's steps here, and a patch's own steps of a player (a ladder's,
@@ -163,10 +161,7 @@ static STEPS: GameCell<Steps> = GameCell::new(Steps::EMPTY);
 /// re-simulated tick makes again as it makes the feet's. Its own steps'
 /// source is the player, so they never meet the feet's (the effects').
 pub fn decide(thread: &Thread, step: Step) -> Decision {
-    let mut steps = STEPS.get(thread);
-    let decision = steps.decide(step);
-    STEPS.set(thread, steps);
-    decision
+    STEPS.with(thread, |steps| steps.decide(step))
 }
 
 // A place is the native u8. Only its current body owns the clock, so an

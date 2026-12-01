@@ -457,6 +457,7 @@ pub enum Reason {
     TailSights,
     /// Invalid tag or movement value in the shared Spring sample.
     TailSharedSpring,
+    TailTurn,
     TailWeaponAmmo {
         ammo: u8,
         count: u8,
@@ -904,6 +905,7 @@ impl fmt::Display for Reason {
             Reason::TailBool { at } => write!(f, "a bool at {at} that is not 0x00 or 0xFF"),
             Reason::TailCarry => f.write_str("a carry snapshot of another version"),
             Reason::TailSharedSpring => f.write_str("invalid saved shared Spring movement"),
+            Reason::TailTurn => f.write_str("invalid saved body turn"),
             Reason::TailSights => f.write_str("bytes after the carry snapshot that are no second sights' record"),
             Reason::TailWeaponAmmo { ammo, count } => {
                 write!(

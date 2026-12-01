@@ -386,6 +386,18 @@ def main():
     check(r["tree_methods"][1] != ORIGINAL_METHODS and r["differ"] == 0 and r["same_objects"]
           and r["after"] == [ORIGINAL_METHODS, ORIGINAL_METHODS],
           f"the new tree mirrored anew: {r['queries']} queries, {r['differ']} differ, the objects the same")
+    # More than two callback batches, with a partial final block. Only the models
+    # in the unit frustum are expected. Every added model initially counts as moved.
+    identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    visible = [MODELS + i * MODEL_SIZE for i in range(603) if i % 13]
+    for exe in (original, built):
+        run = Run(bytes(exe))
+        run.make_tree()
+        for i in range(603):
+            transform = identity.copy()
+            transform[12:15] = [4 if i % 13 == 0 else (i % 7) / 10, 0, 0.5]
+            run.add(run.model(i, transform, [-0.01] * 3 + [0.01] * 3))
+        check(run.select(identity, True) == visible, "moved-only query returns every visible model across three batches")
     print("an object that is not a render model's among them:")
     r = scene(232, 120, 100, 200, 0.2, foreign={40})
     check(r["tree_methods"][1] != ORIGINAL_METHODS and not r["mirrored"] and r["differ"] == 0 and r["same_objects"],

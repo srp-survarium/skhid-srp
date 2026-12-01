@@ -23,7 +23,7 @@ over the bytes it owns in a recorded world:
   the guns its records name that this game has no copy of);
 - in each place's state, as base_player::deserialize reaches them:
   `pickup.load` (0x2DB4CF) at offset 2, patch 85's record, and `carry.load`
-  (0x2DBAB5) at its tail: the carry (32 bytes), optional second sights
+  (0x2DBAB5) at its tail: optional signed turns, the carry (32 bytes), optional second sights
   (11 bytes) and optional shared Spring sample (5 bytes). Then, as
   base_player::serialize does, each place's `pickup.save` (0x2DAF70) and
   `carry.save` (0x2DB47E), with the game's byte writer (0x1F3DE0).
@@ -312,7 +312,7 @@ def walk(body):
     return states
 
 
-def tail_at(state):
+def carry_at(state):
     """Find the carry version before either optional player snapshot extension."""
     def sights(record):
         tags_ok = all(record[at] < 4 and (record[at] >= 2 or record[at + 1:at + 5] == bytes(4)) for at in (0, 5))
@@ -331,12 +331,27 @@ def tail_at(state):
     raise ValueError("missing carry record")
 
 
-def with_extensions(body, now, sights, spring):
+def tail_at(state):
+    carry = carry_at(state)
+    if state[carry - 1] == 0x54:
+        count = state[carry - 2]
+        start = carry - (8 + 5 * count)
+        if start < 0 or state[start:start + 2] != bytes([0x54, count]):
+            raise ValueError("invalid turn record before carry")
+        return start
+    return carry
+
+
+def with_extensions(body, now, sights, spring, turn):
     """Exercise the optional records independently, including a known zero Spring sample."""
     out, at = bytearray(body[:4]), 4
     for place, start, end in walk(body):
         state = bytes(body[start:end])
-        state = state[:tail_at(state) + CARRY]
+        carry = carry_at(state)
+        prefix = state[:tail_at(state)]
+        if turn:
+            prefix += struct.pack("<BBIBfBfBB", 0x54, 2, now, 224, 1.5, 5, -0.75, 2, 0x54)
+        state = prefix + state[carry:carry + CARRY]
         if sights:
             first, second = ((1, 0), (2, now - 30)) if place % 2 == 0 else ((3, now - 30), (0, 0))
             state += struct.pack("<BIBIB", *first, *second, 1)
@@ -640,10 +655,10 @@ def main():
     loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
     variants = [("recorded player tails", loaded)]
-    for sights, spring in itertools.product((False, True), repeat=2):
-        fixtures = [(name, now, with_extensions(body, now, sights, spring)) for name, now, body in loaded]
+    for sights, spring, turn in itertools.product((False, True), repeat=3):
+        fixtures = [(name, now, with_extensions(body, now, sights, spring, turn)) for name, now, body in loaded]
         if fixtures != loaded:
-            variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}", fixtures))
+            variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}, turn {turn}", fixtures))
     for tail, worlds_of in variants:
         resync = Game(patched, OWN_KITS["fresh A"])
         for what in [*games, "resync"]:

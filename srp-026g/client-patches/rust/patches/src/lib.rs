@@ -133,6 +133,7 @@ pub mod forest_glow;
 pub mod animation_id_log;
 pub mod input_check;
 pub mod subtick_hits;
+pub mod observer_turn;
 pub mod keyboard_layout;
 pub mod mouse_pitch;
 // patch 202: a line in the patches' log when the game cannot take the mouse
@@ -246,3 +247,4 @@ pub mod quick_keys;
 pub mod replay_controls;
 // patch 259: quiet steps, the boots' roll: a walker's step sounds farther from each listener
 pub mod quiet_steps;
+pub mod startup_memory;

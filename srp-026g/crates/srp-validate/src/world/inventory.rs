@@ -1297,6 +1297,7 @@ pub struct AfterItems<'a> {
     carry: &'a [u8; CARRY_SNAPSHOT],
     sights: Option<second_sight::Record>,
     shared_spring: Option<SharedSpringMovement>,
+    turn: Option<super::turn::TurnRecord<'a>>,
 }
 
 impl<'a> AfterItems<'a> {
@@ -1359,6 +1360,9 @@ impl<'a> AfterItems<'a> {
     pub fn respawn_disabled(&self) -> bool {
         self.respawn_disabled
     }
+
+    /// Signed input still needed to reconstruct the body heading and bullet crossings.
+    pub fn turn(&self) -> Option<super::turn::TurnRecord<'a>> { self.turn }
 
     /// Patch 78's carry snapshot (`artefact_carry::carry::Carry::snapshot`),
     /// version 2.
@@ -1440,6 +1444,12 @@ impl<'a> AfterItems<'a> {
         let recent_hits = reader.since(&hits);
         let respawn_disabled = flag(reader)?;
         let at = reader.at();
+        let turn = if super::turn::TurnRecord::present(reader.rest()) {
+            let (record, size) = super::turn::TurnRecord::prefix(reader.rest()).ok_or((at, Reason::TailTurn))?;
+            reader.skip(size).map_err(short)?;
+            Some(record)
+        } else { None };
+        let at = reader.at();
         let carry: &'a [u8; CARRY_SNAPSHOT] = reader
             .take(CARRY_SNAPSHOT)
             .map_err(short)?
@@ -1481,6 +1491,7 @@ impl<'a> AfterItems<'a> {
             carry,
             sights,
             shared_spring,
+            turn,
         })
     }
 }

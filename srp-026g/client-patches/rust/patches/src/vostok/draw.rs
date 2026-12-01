@@ -138,6 +138,9 @@ impl<'t> DrawnBones<'t> {
             player, bones: unsafe { bones.value() }.cast(), count })
     }
     pub fn computed(&self, index: u32) -> bool { self.skeleton.bone_computed(index + 1, self.pass.layer()) }
+    pub fn renders_world_clips(&self) -> bool {
+        matches!(self.pass, BonePass::Render) && super::observer_turn::draws_world_clips(&self.player)
+    }
     pub fn skeleton(&self) -> &Skeleton<'t> { &self.skeleton }
 
     pub fn player(&self) -> Player<'t> {

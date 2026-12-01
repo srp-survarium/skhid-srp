@@ -14,6 +14,17 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The 32-bit startup region filler now probes the upper reservation boundary.
+  Wine 11.23 played five complete server recordings across two maps with the
+  standard pools in a local client build. [Startup memory](notes/startup_memory.md) and the work
+  log record the test scope.
+
+- The standalone observer-turn change puts recent signed yaw in the player
+  snapshot. The 225 ms history covers eased turns and earlier bullet crossings.
+  The Rust client uses it for third-person draw, damage bones and
+  bullet crossings on the existing simulation clock. Build and play evidence
+  is in the December 1 [work log](RUST-CLIENT-WORK.md).
+
 - Preserve current wire formats, deterministic gameplay and replay behavior
   during ports. Make intentional behavior changes separately.
 - Retail movement audio follows its own authored cadence. Keep the 0.26g body

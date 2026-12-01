@@ -2145,3 +2145,12 @@ vostok::animation::animation_callback_params	size	0x28	size	Callback frame throu
 survarium::player_logic_state	animation_selector	0x18	ptr<survarium::locomotion_selector>	The state's selector, read at 0x336901 when choosing the two native sprint clips.
 survarium::locomotion_selector	clips	0x40	ptr<survarium::locomotion_clips>	The active weapon's locomotion clip set, passed to 0x2DEFA0 at 0x33690A.
 survarium::locomotion_clips	sprint_forward	0x468	ptr<vostok::resources::managed_resource>	First third-person sprint handle, loaded with six entries at 0x2CF8C7 and read at 0x2DEFFF (the HUD counterpart at +8F8h).
+survarium::player	damage_pose_time	0x344	u32	Recompute_damage_collision_bones compares its last evaluation to player time at 0x2DA605 and updates it at 0x2DA613.
+skhid::ray_target	object	0x0	obj<vostok::physics::bt_collision_object>	Stack query object for a single convex child. addSingleResult reads transform, broadphase and shape at 0x75C53..0x75D18.
+skhid::ray_target	size	0x100	size	Query-local storage through the user pointer at +0F8h, aligned by the caller.
+survarium::player	default_animation_view	0xF4E3	u8	Nonzero selects the default clip resolver in first_third_person_animations_resolver at 0x1F265B. The hit model uses the alternate world clip resolver.
+vostok::render::console_flags	default_camera_animations	0x2	u8	At 0x1F266E, a camera handler with this flag set uses the default clip resolver.
+vostok::physics::bt_collision_object	root_shape	0xD4	ptr<vostok::physics::bt_collision_shape>	Permanent shape set with +CCh at 0x72E94; native compound ray casts temporarily exchange +CCh only at 0xA142A..0xA14B2.
+vostok::free_region_frame	base	0x2C	u32	VirtualQuery's BaseAddress in the region filler at E9FE8
+vostok::free_region_frame	minimum_low	0x54	u32	minimum eligible region size, low word (E9FAA)
+vostok::free_region_frame	minimum_high	0x58	u32	minimum eligible region size, high word (E9FA2)

@@ -66,6 +66,115 @@ on resource, tag, enabled state, distance limits and timing. The combined conten
 build applied the room and footstep edit to 847 files with zero unexpected differences.
 `tools/check room-acoustics` passed. In-match listening and release are pending.
 
+## 2026-12-01 — Wine 11.23 WoW64 startup
+
+Implemented the startup fix (now patch 267) in a local build from `a2ee4ed35`, test revision 78.
+Client SHA-256 `6dd3d9234356fb012e4645303fe0a5357a33c493bed11bf9070db8caad1e55d8`.
+The region filler probes the final 64 KiB of a candidate ending at 0xffff0000
+and counts it only when the OS can reserve it. The shipping exe failed twice
+at that boundary on this workstation. [Allocation note](notes/startup_memory.md)
+
+Native-tested in fresh prefixes on an RTX 3060 Ti, DXVK 2.7.1, with
+`-minimum_resources_memory_size=768` and no maximum. Wine 11.23 Staging
+ran recorded match `m4424.sur` past simulation time 124508 ms. Wine 11.8
+Staging reached the login screen. Each initialized 536870912 and 268435456
+bytes for managed and unmanaged resources. Logs are in
+`private/wine-startup-20261201/boundary-11.23-replay-5k_iognc` and
+`boundary-11.8-menu-yixtbujv` under the same directory. A second 160-second launch on Wine 11.23
+with upstream DXVK 3.1.1 reached a replay event at 146966 ms with the same
+two pool sizes (`boundary-11.23-dxvk311-aqhe42zo`). Both replay runs ended
+at the test timeout with the process alive.
+
+The same executable subsequently played the five most recent finished
+recordings retrieved from the live server on December 1. Each ran from
+the beginning at normal speed on Wine 11.23 Staging WoW64 and upstream
+DXVK 3.1.1 on the RTX 3060 Ti. The three 16-place and two 20-place
+recordings cover two maps and 4,326,600 ms of playback. All five timelines
+advanced to the end and automatically rewound. Four game logs also show
+events at or beyond the recording's final timestamp. All five reported
+512 MiB managed and 256 MiB unmanaged with no maximum set. There were
+no client crashes or Vulkan device-loss errors. The per-match observations
+and log directories are listed in
+`private/wine-startup-20261201/server-sample/tested.tsv`.
+
+The linked hook passed `tools/check startup-memory`. The client crate passed
+700 tests (3 ignored). Clippy stopped on the existing modulo expression in
+`hold_keys.rs:96`. The verification covers offline playback and startup.
+Live play, the reported GTX 1650 / GE-DXVK renderer abort, and native
+Windows remain unverified. Local build only.
+
+After integration with `8625674cc`, client build `c5be76d44` reached network
+client creation on Wine 11.23 Staging and DXVK 3.1.1 with the same 512 MiB
+and 256 MiB pools. The client was still running when the 40-second check ended.
+Logs are in `private/wine-startup-20261201/merged-11.23-menu-q40rn3w0`.
+Both linked checks passed (`startup-memory` and `subtick-hits`). The combined
+crate passed 703 tests with 3 ignored. Clippy still reported the existing
+`hold_keys.rs:96` warning.
+
+## 2026-12-01 — easing large observer turns after the two-client trial
+
+In match `19ef827e` the observer still saw large flicks snap with the first
+50 ms implementation. The revised trajectory keeps small corrections on that
+path and eases larger accumulated turns for up to 175 ms. The snapshot now
+retains 225 ms to cover the same pose at a bullet crossing.
+
+- **Measured with stock 0.26 animations.** Replayed two signed 94° inputs sent
+  to the observer 250 ms apart. At a 45 FPS cap the largest measured change
+  in projected head heading was 60.2° over 32 ms before and 21.8° over 36 ms
+  after. Interpolating each measured heading trace to compare equal 22.22 ms
+  intervals gave peaks of 41.8° and 13.5°. On the recorded consecutive turns
+  during a jump, the respective equal-interval peaks were 41.6° and 31.9°.
+- **Compared with the 0.69 movement branch.** On the same jumping input, the
+  50 ms build's peak of 50.7° in 27 ms became 34.6° in 24 ms. The revised
+  render and damage head centres agreed within 0.008 mm at 142 measured
+  timestamps. The five timestamps shared exactly with the previous build
+  had bit-identical root position and horizontal facing.
+- **Crossing accuracy.** The linked native convex-ray test hits the curved
+  path of a 94° flick in the following step and misses its chord. In an
+  independent check, 14 stock standing-turn frames held out between pairs
+  of measured endpoints agreed within 0.01 mm at the head. Across 51
+  holdouts including jumping and landing, p95 was 1.53 cm and the maximum
+  4.94 cm, at landing. The latter is a reconstruction of animated body
+  motion between samples. Full-roster cost and network corrections remain
+  unmeasured.
+- **Played and restored.** Two local stock clients exercised turns, jumping
+  reversals, strafing and shots in match `043eedcb`. All 18 uploads and
+  dumps passed the server checker. Ten dumps round-tripped natively on two
+  fresh kit configurations and over preceding worlds. All optional-record
+  combinations passed with a 224 ms old turn in the linked fixture.
+- **Checks and release.** The final linked bullet regression passed
+  (`19820be2ea5c`). Client unit tests passed (703, with 3 ignored). Clippy
+  reports the existing `manual_is_multiple_of` warning in `hold_keys.rs`.
+  These are local test builds.
+
+## 2026-12-01 — first 50 ms third-person turn build and bullet crossing poses
+
+- **Implemented on the 0.26g client.** The third-person skeleton and damage
+  skeleton share a 50 ms turn. The bullet query interpolates each hit shape
+  between two poses captured on the simulation thread. The world carries the
+  recent turn history for resync. [Implementation and crossing rules](notes/subtick_bullet_hits.md#rapid-third-person-turns-and-animated-hit-shapes-patch-266).
+- **Native-tested.** `tools/check subtick-hits` passed, including a planted
+  target moving into and out of a shot, the arc of a signed turn, body-part
+  identity and wall occlusion. The stock-fixture world round-trip passed all
+  combinations of turn, sights and Spring on fresh clients and resync.
+- **Played with stock clips.** Two local clients entered Military Warehouses
+  match `2e0b483c` and exercised turns, reversals, crouches, jumps and shots.
+  The server checker accepted all 8 recorded uploads and 10 local dumps. The
+  34,550 ms dump contains a signed turn in place 1. The ten dumps round-tripped
+  natively on two fresh kit configurations and over preceding worlds using
+  the map's free-for-all respawn context.
+- **Tested with the separate 0.69 movement branch** at `6e170e93e`. Two clients played the same input trial in match
+  `1a34da89` with the combined client and server. On the
+  same recorded jumping turn, original presentation moved the projected head
+  92.9° over 22 ms. The combined build's largest sampled change was 50.7°
+  over 27 ms. Across 138 matched draw and damage timestamps, the largest
+  head-centre difference was 0.0067 mm. All 23 timestamps shared with the
+  baseline had bit-identical root XYZ and horizontal facing. Between-sample
+  hitbox reconstruction has separate error. Full-roster frame cost and
+  replication under packet loss are open measurements.
+- **Release status.** Local test builds only. The feature has its own pending
+  simulation change and requires integration testing again if either PR moves.
+
 ## 2026-12-01 — donor firing sounds and both factory-silenced SR-3Ms
 
 Both SR-3Ms now use the same factory-muzzle rule as the 9A-91, Vector, suppressed

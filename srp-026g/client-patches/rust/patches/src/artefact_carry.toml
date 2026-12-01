@@ -69,6 +69,7 @@ handler = "on_rattle"
 [[hook]]
 site = "carry.damage_bones"
 handler = "on_damage_bones"
+order = 0
 
 [[hook]]
 site = "carry.flower_query"

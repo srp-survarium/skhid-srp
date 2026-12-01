@@ -7907,3 +7907,11 @@ The composite cook keeps the room tag on each item. Playback selects the emitter
 room for a positional sound and the listener's room for a HUD sound. The project
 hooks load the map's sound zones and manage the listener's ambient bed. The room
 tags, map data, and mixer behavior are documented in [Room acoustics](../docs/notes/room-acoustics.md).
+
+## Wine WoW64 startup memory (patch 267, unreleased)
+
+The 0.26g region filler checks the last 64 KiB of a reported free range
+ending at 0xffff0000 before the arena allocator relies on it. Wine 11.23
+can reject reservations touching that block. The client can then use the
+rest of the range with its normal memory settings.
+[Allocation trace and regression check](../docs/notes/startup_memory.md)
