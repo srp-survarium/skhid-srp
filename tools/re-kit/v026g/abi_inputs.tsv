@@ -6805,6 +6805,8 @@ va	name	location	role	basis
 0x002d43b0	survarium::game_world_core::new_world_event	EAX	the core's world events (core+12740h)	observed
 0x00233770	survarium::game_world_ui::on_kill_cross_event	entry ESP+4	&game_world+564h, the last kill-cross time ([+4] the game_world_ui); a sealed event of any type writes its time (+24h) there (0x2337FA..0x233804), so a kill a re-simulation makes at or before an event already walked is never shown	observed
 0x00233770	survarium::game_world_ui::on_kill_cross_event	entry ESP+8	sealed (bool): the event is at or below the walker's bound	observed
+0x0015e470	vostok::render::environment_properties::operator=	ESI	the destination environment (engine::world::set_environment_properties: a scene view +118h, add esi,118h at 0x118F3B)	observed
+0x0015e470	vostok::render::environment_properties::operator=	EDI	the source environment_properties, read field by field (its resource pointers +0, +4, ... counted, 0x15E470..0x15E4E6)	observed
 0x003a19f0	vostok::animation::mixing::n_ary_tree::tick	entry ESP+4	the tree (animation player +E100h, its reference added by animation_player::tick 0x3917F8); not null	observed
 0x003a19f0	vostok::animation::mixing::n_ary_tree::tick	entry ESP+8	the time in ms (animation_player::tick's argument)	observed
 0x003a19f0	vostok::animation::mixing::n_ary_tree::tick	entry ESP+0Ch	&the first subscribed channel (animation player +E108h)	observed
@@ -7121,3 +7123,6 @@ va	name	location	role	basis
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EAX	first ready-texture entry to destroy	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EDI	pointer to the past-last entry pointer	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	ECX	the replay client (vtable 0x9FF344)	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	entry ESP+4	the game world (select_player pushes the ui's +18h, 0x233EEC)	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	entry ESP+8	the roster place (low byte)	observed

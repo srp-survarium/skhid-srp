@@ -41,6 +41,7 @@ handler = "on_loaded"
 [[hook]]
 site = "attachments.draw"
 handler = "on_draw"
+order = 1
 
 [[hook]]
 site = "attachments.culled"
@@ -49,6 +50,7 @@ handler = "on_culled"
 [[hook]]
 site = "attachments.hidden"
 handler = "on_hidden"
+order = 1
 
 [[hook]]
 site = "attachments.hands"

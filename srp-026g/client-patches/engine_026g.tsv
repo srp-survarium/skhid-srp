@@ -85,6 +85,7 @@ engine_play_sound	0x3222f0	ESP+4:manager ESP+8:sound ESP+12:position	void engine
 engine_user_data_directory	0x018bd0	-	const char *engine_user_data_directory(void)	thunk	
 engine_match_options	survarium::base_network_client+0x34	ECX:client	struct match_options *engine_match_options(struct network_client *client)	virtual
 engine_active_player	survarium::base_network_client+0x50	ECX:client ESP+4:out ESP+8:place	struct player **engine_active_player(struct network_client *client, struct player **out, unsigned int place)	virtual
+engine_follow_first_person	survarium::base_network_client+0x7c	ECX:client ESP+4:world ESP+8:place	void engine_follow_first_person(struct network_client *client, struct game_world *world, unsigned int place)	virtual
 engine_bullet_player	survarium::bullet_manager_engine+0x24	ECX:engine ESP+4:place	struct player *engine_bullet_player(struct bullet_manager_engine *engine, unsigned int place)	virtual
 engine_query_performance_counter	0x870158	-	unsigned int engine_query_performance_counter(unsigned int *count)	import	
 engine_query_performance_frequency	0x870150	-	unsigned int engine_query_performance_frequency(unsigned int *frequency)	import	
@@ -296,6 +297,7 @@ engine_get_last_error	0x87005c	-	unsigned int engine_get_last_error(void)	import
 engine_create_process_w	-	-	unsigned int engine_create_process_w(const unsigned short *application, unsigned short *command, void *process_security, void *thread_security, unsigned int inherit, unsigned int flags, void *environment, const unsigned short *folder, void *startup, void *information)	dynamic	
 engine_swap_chain_get_buffer	IDXGISwapChain+0x24	-	unsigned int engine_swap_chain_get_buffer(struct swap_chain *chain, unsigned int buffer, const void *iid, struct hw_resource **surface)	com	
 engine_texture2d_get_desc	ID3D11Texture2D+0x28	-	void engine_texture2d_get_desc(struct hw_resource *texture, void *desc)	com	
+engine_buffer_get_desc	ID3D11Buffer+0x28	-	void engine_buffer_get_desc(struct hw_resource *buffer, void *desc)	com	
 engine_device_child_get_device	ID3D11DeviceChild+0xc	-	void engine_device_child_get_device(struct hw_resource *child, struct d3d_device **device)	com	
 engine_device_create_texture2d	ID3D11Device+0x14	-	unsigned int engine_device_create_texture2d(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **texture)	com	
 engine_context_copy_resource	ID3D11DeviceContext+0xbc	-	void engine_context_copy_resource(struct immediate_context *context, struct hw_resource *destination, struct hw_resource *source)	com	
@@ -417,3 +419,53 @@ engine_action_push	0x242580	ECX:ring EDX:event	void engine_action_push(struct ac
 engine_dependent_actions	0x240170	ESP+4:receiver ESP+8:mapped ESP+12:state	void engine_dependent_actions(struct player_input_handler *handler, unsigned int action, unsigned int state)	stdcall	
 engine_player_sound_event	0x2a6470	ECX:player_equipment_sound_effect ESP+4:animation_callback_params	unsigned int engine_player_sound_event(struct player_equipment_sound_effect *effect, struct animation_callback_params *event)	thiscall	effect: MovementEffect, event: AnimationEvent -> u32
 engine_pose_damage	0x2da5b0	ECX:player ESP+4:requester	unsigned int engine_pose_damage(struct player *player, const void *requester)	thiscall
+engine_create_window_ex_a	0xaefefc	-	void *engine_create_window_ex_a(unsigned int ex_style, const char *class_name, const char *title, unsigned int style, unsigned int x, unsigned int y, unsigned int width, unsigned int height, void *parent, void *menu, void *instance, void *parameter)	import	
+engine_scene_view_construct	0x15df00	EDI:storage	struct scene_view *engine_scene_view_construct(void *storage)	thunk	
+engine_output_window_construct	0x1198b0	EDI:owner ESP+4:properties	struct render_output_window *engine_output_window_construct(void *storage, const struct output_window_configuration *configuration)	thunk	
+engine_environment_assign	0x15e470	ESI:destination EDI:source	void engine_environment_assign(struct environment_properties *destination, const struct environment_properties *source)	thunk	
+engine_set_view_matrix	0x219d0	ESP+4:renderer ESP+8:view ESP+12:matrix	void engine_set_view_matrix(struct scene_renderer *renderer, const struct scene_view_ref *view, const float *matrix)	stdcall	
+engine_set_projection_matrix	0x21b50	ESP+4:renderer ESP+8:view ESP+12:matrix	void engine_set_projection_matrix(struct scene_renderer *renderer, const struct scene_view_ref *view, const float *matrix)	stdcall	
+engine_draw_scene	0x1f7f0	EAX:scene ESP+4:renderer ESP+8:view ESP+12:window EDX:viewport ESP+16:font	void engine_draw_scene(const struct scene_ref *scene, struct renderer *renderer, const struct scene_view_ref *view, const struct output_window_ref *window, const struct viewport *viewport, const void *font)	thunk	
+engine_render_flash_ui	0x13ced0	ESP+4:renderer ESP+8:window	void engine_render_flash_ui(unsigned int renderer, unsigned int window)	stdcall	renderer: u32, window: u32 ->
+engine_context_copy_subresource_region	ID3D11DeviceContext+0xb8	-	void engine_context_copy_subresource_region(struct immediate_context *context, struct hw_resource *destination, unsigned int destination_subresource, unsigned int x, unsigned int y, unsigned int z, struct hw_resource *source, unsigned int source_subresource, const void *box)	com	
+engine_device_create_query	ID3D11Device+0x60	-	unsigned int engine_device_create_query(struct d3d_device *device, const void *desc, struct hw_resource **query)	com	
+engine_context_begin	ID3D11DeviceContext+0x6c	-	void engine_context_begin(struct immediate_context *context, struct hw_resource *query)	com	
+engine_context_end	ID3D11DeviceContext+0x70	-	void engine_context_end(struct immediate_context *context, struct hw_resource *query)	com	
+engine_context_get_data	ID3D11DeviceContext+0x74	-	unsigned int engine_context_get_data(struct immediate_context *context, struct hw_resource *query, void *data, unsigned int size, unsigned int flags)	com	
+engine_device_create_buffer	ID3D11Device+0xc	-	unsigned int engine_device_create_buffer(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **buffer)	com	
+engine_device_create_vertex_shader	ID3D11Device+0x30	-	unsigned int engine_device_create_vertex_shader(struct d3d_device *device, const void *code, unsigned int size, void *linkage, struct hw_resource **shader)	com	
+engine_device_create_pixel_shader	ID3D11Device+0x3c	-	unsigned int engine_device_create_pixel_shader(struct d3d_device *device, const void *code, unsigned int size, void *linkage, struct hw_resource **shader)	com	
+engine_device_create_sampler_state	ID3D11Device+0x5c	-	unsigned int engine_device_create_sampler_state(struct d3d_device *device, const void *desc, struct hw_resource **sampler)	com	
+engine_device_create_blend_state	ID3D11Device+0x50	-	unsigned int engine_device_create_blend_state(struct d3d_device *device, const void *desc, struct hw_resource **state)	com	
+engine_device_create_shader_resource_view	ID3D11Device+0x1c	-	unsigned int engine_device_create_shader_resource_view(struct d3d_device *device, struct hw_resource *resource, const void *desc, struct hw_resource **view)	com	
+engine_context_vs_set_constant_buffers	ID3D11DeviceContext+0x1c	-	void engine_context_vs_set_constant_buffers(struct immediate_context *context, unsigned int first, unsigned int count, struct hw_resource *const *buffers)	com	
+engine_context_ps_set_shader_resources	ID3D11DeviceContext+0x20	-	void engine_context_ps_set_shader_resources(struct immediate_context *context, unsigned int first, unsigned int count, struct hw_resource *const *views)	com	
+engine_context_ps_set_shader	ID3D11DeviceContext+0x24	-	void engine_context_ps_set_shader(struct immediate_context *context, struct hw_resource *shader, void *const *instances, unsigned int count)	com	
+engine_context_ps_set_samplers	ID3D11DeviceContext+0x28	-	void engine_context_ps_set_samplers(struct immediate_context *context, unsigned int first, unsigned int count, struct hw_resource *const *samplers)	com	
+engine_context_vs_set_shader	ID3D11DeviceContext+0x2c	-	void engine_context_vs_set_shader(struct immediate_context *context, struct hw_resource *shader, void *const *instances, unsigned int count)	com	
+engine_context_draw	ID3D11DeviceContext+0x34	-	void engine_context_draw(struct immediate_context *context, unsigned int count, unsigned int first)	com	
+engine_context_ps_set_constant_buffers	ID3D11DeviceContext+0x40	-	void engine_context_ps_set_constant_buffers(struct immediate_context *context, unsigned int first, unsigned int count, struct hw_resource *const *buffers)	com	
+engine_context_ia_set_input_layout	ID3D11DeviceContext+0x44	-	void engine_context_ia_set_input_layout(struct immediate_context *context, struct hw_resource *layout)	com	
+engine_context_gs_set_shader	ID3D11DeviceContext+0x5c	-	void engine_context_gs_set_shader(struct immediate_context *context, struct hw_resource *shader, void *const *instances, unsigned int count)	com	
+engine_context_ia_set_primitive_topology	ID3D11DeviceContext+0x60	-	void engine_context_ia_set_primitive_topology(struct immediate_context *context, unsigned int topology)	com	
+engine_context_om_set_render_targets	ID3D11DeviceContext+0x84	-	void engine_context_om_set_render_targets(struct immediate_context *context, unsigned int count, struct hw_resource *const *views, struct hw_resource *depth)	com	
+engine_context_om_set_blend_state	ID3D11DeviceContext+0x8c	-	void engine_context_om_set_blend_state(struct immediate_context *context, struct hw_resource *state, const float *factor, unsigned int mask)	com	
+engine_context_rs_set_state	ID3D11DeviceContext+0xac	-	void engine_context_rs_set_state(struct immediate_context *context, struct hw_resource *state)	com	
+engine_context_rs_set_viewports	ID3D11DeviceContext+0xb0	-	void engine_context_rs_set_viewports(struct immediate_context *context, unsigned int count, const void *viewports)	com	
+engine_context_vs_get_constant_buffers	ID3D11DeviceContext+0x120	-	void engine_context_vs_get_constant_buffers(struct immediate_context *context, unsigned int first, unsigned int count, struct hw_resource **buffers)	com	
+engine_context_ps_get_shader_resources	ID3D11DeviceContext+0x124	-	void engine_context_ps_get_shader_resources(struct immediate_context *context, unsigned int first, unsigned int count, struct hw_resource **views)	com	
+engine_context_ps_get_shader	ID3D11DeviceContext+0x128	-	void engine_context_ps_get_shader(struct immediate_context *context, struct hw_resource **shader, void **instances, unsigned int *count)	com	
+engine_context_ps_get_samplers	ID3D11DeviceContext+0x12c	-	void engine_context_ps_get_samplers(struct immediate_context *context, unsigned int first, unsigned int count, struct hw_resource **samplers)	com	
+engine_context_vs_get_shader	ID3D11DeviceContext+0x130	-	void engine_context_vs_get_shader(struct immediate_context *context, struct hw_resource **shader, void **instances, unsigned int *count)	com	
+engine_context_ps_get_constant_buffers	ID3D11DeviceContext+0x134	-	void engine_context_ps_get_constant_buffers(struct immediate_context *context, unsigned int first, unsigned int count, struct hw_resource **buffers)	com	
+engine_context_ia_get_input_layout	ID3D11DeviceContext+0x138	-	void engine_context_ia_get_input_layout(struct immediate_context *context, struct hw_resource **layout)	com	
+engine_context_gs_get_shader	ID3D11DeviceContext+0x148	-	void engine_context_gs_get_shader(struct immediate_context *context, struct hw_resource **shader, void **instances, unsigned int *count)	com	
+engine_context_ia_get_primitive_topology	ID3D11DeviceContext+0x14c	-	void engine_context_ia_get_primitive_topology(struct immediate_context *context, unsigned int *topology)	com	
+engine_context_om_get_render_targets	ID3D11DeviceContext+0x164	-	void engine_context_om_get_render_targets(struct immediate_context *context, unsigned int count, struct hw_resource **views, struct hw_resource **depth)	com	
+engine_context_om_get_blend_state	ID3D11DeviceContext+0x16c	-	void engine_context_om_get_blend_state(struct immediate_context *context, struct hw_resource **state, float *factor, unsigned int *mask)	com	
+engine_context_om_get_depth_stencil_state	ID3D11DeviceContext+0x170	-	void engine_context_om_get_depth_stencil_state(struct immediate_context *context, struct depth_stencil_state **state, unsigned int *stencil)	com	
+engine_depth_stencil_state_release	IUnknown+0x8	-	unsigned int engine_depth_stencil_state_release(struct depth_stencil_state *state)	com	
+engine_view_get_resource	ID3D11View+0x1c	-	void engine_view_get_resource(struct hw_resource *view, struct hw_resource **resource)	com	
+engine_context_rs_get_state	ID3D11DeviceContext+0x178	-	void engine_context_rs_get_state(struct immediate_context *context, struct hw_resource **state)	com	
+engine_context_rs_get_viewports	ID3D11DeviceContext+0x17c	-	void engine_context_rs_get_viewports(struct immediate_context *context, unsigned int *count, void *viewports)	com	
+engine_weapon_first_person	0x243940	EAX:weapon	unsigned char engine_weapon_first_person(struct weapon *weapon)	thunk	
