@@ -333,10 +333,11 @@ def carry_at(state):
 
 def tail_at(state):
     carry = carry_at(state)
-    if state[carry - 1] == 0x54:
+    tag = state[carry - 1]
+    if tag in (0x54, 0x55, 0x56):
         count = state[carry - 2]
-        start = carry - (8 + 5 * count)
-        if start < 0 or state[start:start + 2] != bytes([0x54, count]):
+        start = carry - (8 + 5 * count + {0x54: 0, 0x55: 18, 0x56: 34}[tag])
+        if start < 0 or state[start:start + 2] != bytes([tag, count]):
             raise ValueError("invalid turn record before carry")
         return start
     return carry
@@ -349,7 +350,14 @@ def with_extensions(body, now, sights, spring, turn):
         state = bytes(body[start:end])
         carry = carry_at(state)
         prefix = state[:tail_at(state)]
-        if turn:
+        if turn == "feet":
+            prefix += struct.pack("<BBIBfBfH8fBB", 0x56, 2, now, 224, 1.5, 5, -0.75,
+                                  340, 1.75, 0.8, 0.0, 0.3, -0.07, 0.2, -0.1, 0.3, 2, 0x56)
+        elif turn == "step":
+            prefix += struct.pack("<BBIHffffBB", 0x55, 0, now, 350, 1.0, 1.0, 0.1, 0.0, 0, 0x55)
+        elif turn == "settling":
+            prefix += struct.pack("<BBIH8fBB", 0x56, 0, now, 444, -1.5, -1.5, 0.0, 0.0, 0.01, 0.02, 0.03, 0.04, 0, 0x56)
+        elif turn:
             prefix += struct.pack("<BBIBfBfBB", 0x54, 2, now, 224, 1.5, 5, -0.75, 2, 0x54)
         state = prefix + state[carry:carry + CARRY]
         if sights:
@@ -655,7 +663,7 @@ def main():
     loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
     variants = [("recorded player tails", loaded)]
-    for sights, spring, turn in itertools.product((False, True), repeat=3):
+    for sights, spring, turn in itertools.product((False, True), (False, True), (False, True, "step", "feet", "settling")):
         fixtures = [(name, now, with_extensions(body, now, sights, spring, turn)) for name, now, body in loaded]
         if fixtures != loaded:
             variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}, turn {turn}", fixtures))

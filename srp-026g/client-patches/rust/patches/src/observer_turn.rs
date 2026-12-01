@@ -3,6 +3,9 @@
 #![forbid(unsafe_code)]
 
 use ::ragdoll::math::sin_cos;
+use crate::footwork::Transfer;
+use srp_validate::world::turn::{FOOT_MS, FootStart};
+use crate::standing_turn::{Correction, Motion};
 use srp_validate::world::turn::{HISTORY_MS, TURN_MS, TurnRecord};
 use crate::vostok::{Context, Flow, Lock, NoExit};
 use crate::vostok::carry_runtime::{self, Key, PlayerSite};
@@ -63,38 +66,112 @@ struct Sample { time: GameTime, radians: f32 }
 struct History {
     samples: [Sample; HISTORY_MS as usize],
     len: usize,
+    preceding: Option<Transfer>,
+    // Computed at input application. Drawing another frame only samples it.
+    latest: Option<Transfer>,
 }
 
 impl History {
     const EMPTY: Self = Self {
-        samples: [Sample { time: GameTime(0), radians: 0.0 }; HISTORY_MS as usize], len: 0,
+        samples: [Sample { time: GameTime(0), radians: 0.0 }; HISTORY_MS as usize], len: 0, preceding: None, latest: None,
     };
 
     fn record(&mut self, time: GameTime, radians: f32) {
         if radians == 0.0 { return }
         // A corrected application can revisit an earlier time between saves.
         // Discard the superseded future before pruning against the new clock.
+        let old_len = self.len;
         self.len = self.samples[..self.len].partition_point(|s| s.time.not_after(time));
         let samples = &mut self.samples[..self.len];
         if let Some(last) = samples.last_mut() && last.time == time {
             last.radians += radians;
+            self.latest=self.plan_through(time);
             return
         }
+        let previous = if self.len == old_len {
+            self.latest.or(self.preceding)
+        } else {
+            samples.iter().filter(|s| s.radians != 0.0).fold(self.preceding, |p,s| Some(Transfer::input(p,s.time,s.radians)))
+        };
         let expired = samples.partition_point(|s| time.since(s.time) >= HISTORY_MS);
+        for s in samples[..expired].iter().filter(|s| s.radians != 0.0) {
+            self.preceding = Some(Transfer::input(self.preceding, s.time, s.radians));
+        }
         samples.copy_within(expired.., 0);
         self.len -= expired;
         self.samples[self.len] = Sample { time, radians };
         self.len += 1;
+        self.latest = Some(Transfer::input(previous,time,radians));
     }
 
     fn iter(&self) -> impl Iterator<Item = Sample> + '_ {
         self.samples[..self.len].iter().copied()
     }
 
+    fn plan_through(&self, end: GameTime) -> Option<Transfer> {
+        self.iter().take_while(|s| s.time.not_after(end))
+            .filter(|s| s.radians != 0.0)
+            .fold(self.preceding.filter(|p| p.time.not_after(end)), |plan, s| Some(Transfer::input(plan, s.time, s.radians)))
+    }
+
+    fn feet(&self, end: GameTime) -> Option<FootStart> {
+        let last = self.latest.or(self.preceding)?;
+        let plan = if last.time.not_after(end) { last } else { self.plan_through(end)? };
+        (end.since(plan.time) < FOOT_MS).then(|| plan.at(end))
+    }
+
+    fn save<'a>(&self, now: GameTime, bytes: &'a mut [u8; TurnRecord::MAX_BYTES]) -> &'a [u8] {
+        let mut plan = self.preceding;
+        let mut recent = self.iter().filter(|s| s.time.not_after(now) && s.radians != 0.0).peekable();
+        while recent.peek().is_some_and(|s| now.since(s.time) >= HISTORY_MS) {
+            let s = recent.next().unwrap();
+            plan = Some(Transfer::input(plan, s.time, s.radians));
+        }
+        let first = recent.peek().map_or(now, |s| s.time);
+        let seed = plan.filter(|p| first.since(p.time) < FOOT_MS).map(|p| (p.time.0, p.start));
+        TurnRecord::encode_with_feet(now.0, recent.map(|s| (s.time.0,s.radians)), seed, bytes)
+    }
+
+    /// Reconstruct the translation of an off-axis joint independently of its
+    /// facing. Each input changes its two endpoint coordinates. Accumulating
+    /// those differences in the final model frame also handles reversals.
+    fn motion(&self, end: GameTime) -> Option<Motion> {
+        let recent = self.samples[..self.len].iter().rev().filter(|s| end.since(s.time) < TURN_MS);
+        let feet = self.feet(end)?;
+        if recent.clone().next().is_none() {
+            if feet == FootStart::default() { return None }
+            return Some(Motion { angle: 0.0, head_path: [1.0, 0.0], feet });
+        }
+        let (fast,slow) = self.paths(end, 0.0);
+        let angle = Self::heading(fast,slow);
+        let mix = if fast == slow { 0.0 } else { ((angle-fast)/(slow-fast)).clamp(0.0,1.0) };
+        let mut newer = 0.0;
+        let mut direction = [1.0,0.0];
+        let mut chord = direction;
+
+        for sample in recent {
+            let age = end.since(sample.time) as f32;
+            let fast_weight = (1.0 - age/50.0).clamp(0.0,1.0);
+            let weight = fast_weight + mix*(remaining_turn(age)-fast_weight);
+            newer += sample.radians;
+            let (s,c) = sin_cos(phase(newer));
+            chord[0] += weight*(c-direction[0]);
+            chord[1] += weight*(s-direction[1]);
+            direction = [c,s];
+
+        }
+        Some(Motion { angle, feet, head_path: chord })
+    }
+
     /// The difference from the native end heading to the visible heading
     /// at a crossing up to one tick earlier. Future turns contribute their
     /// entire signed delta until their input time.
     fn residual(&self, end: GameTime, before_ms: f32) -> f32 {
+        let (fast, slow) = self.paths(end,before_ms);
+        Self::heading(fast,slow)
+    }
+
+    fn paths(&self, end: GameTime, before_ms: f32) -> (f32,f32) {
         let mut fast = 0.0;
         let mut slow = 0.0;
         for s in self.iter() {
@@ -105,6 +182,10 @@ impl History {
             slow += s.radians * remaining_turn(elapsed);
         }
 
+        (fast,slow)
+    }
+
+    fn heading(fast: f32, slow: f32) -> f32 {
         // Combine the two signed paths *after* accumulating inputs. Splitting
         // a turn across input records must not turn a flick into small nudges.
         // Follow the fast path exactly when the two headings are close.
@@ -122,7 +203,7 @@ impl History {
 
 /// Fraction still unapplied on the long path. Integrate a constant turn
 /// speed with 20 ms of acceleration and deceleration at each end.
-fn remaining_turn(elapsed: f32) -> f32 {
+pub(crate) fn remaining_turn(elapsed: f32) -> f32 {
     const RAMP: f32 = 20.0;
     const END: f32 = TURN_MS as f32;
     const TRAVEL: f32 = END - RAMP;
@@ -136,12 +217,6 @@ fn remaining_turn(elapsed: f32) -> f32 {
 
 struct Life { key: Key, history: History }
 static LIVES: [Lock<Option<Life>>; 60] = [const { Lock::new(None) }; 60];
-
-fn residual(thread: &Thread, key: Key, end: GameTime, before_ms: f32) -> f32 {
-    LIVES[key.index].with(thread, |life| {
-        life.as_ref().filter(|l| l.key == key).map_or(0.0, |l| l.history.residual(end, before_ms))
-    })
-}
 
 /// Sample both signed corrections from the same history and step-end pose.
 pub fn crossing_turns(thread: &Thread, key: Key, step: Step, crossed: f32) -> (f32, f32) {
@@ -187,7 +262,7 @@ pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let time = player.carry_time().0;
         let len = LIVES[key.index].with(ctx.thread(), |slot| {
             let Some(life) = slot.as_ref().filter(|l| l.key == key) else { return 0 };
-            TurnRecord::encode(time, life.history.iter().map(|s| (s.time.0, s.radians)), &mut bytes).len()
+            life.history.save(GameTime(time), &mut bytes).len()
         });
         crate::vostok::second_sight::write(ctx, &bytes[..len]);
     }
@@ -202,6 +277,7 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
             LIVES[key.index].with(ctx.thread(), |slot| {
                 *slot = record.map(|r| {
                     let mut history = History::EMPTY;
+                    history.preceding = r.feet().map(|(time,start)| Transfer { time: GameTime(time), start });
                     for (t, delta) in r.samples() { history.record(GameTime(t), delta); }
                     Life { key, history }
                 });
@@ -225,39 +301,26 @@ pub fn phase(angle: f32) -> f32 {
     magnitude.copysign(angle)
 }
 
-fn body_angle(bones: &DrawnBones<'_>) -> f32 {
+fn correction(bones: &DrawnBones<'_>) -> Option<Correction> {
     let player = bones.player();
-    if !player.alive() { return 0.0 }
-    let Some(key) = player.carry_key() else { return 0.0 };
-    phase(residual(player.thread(), key, GameTime(player.carry_time().0), 0.0))
+    if !player.alive() { return None }
+    let key=player.carry_key()?;
+    let time=GameTime(player.carry_time().0);
+    let motion=LIVES[key.index].with(player.thread(), |slot| {
+        slot.as_ref().filter(|life| life.key==key)?.history.motion(time)
+    })?;
+    Some(Correction::from_bones(bones,motion))
 }
 
-/// The render attachment is submitted before the skeleton. Give its hand
-/// the same model-space rotation as the upcoming render-bones hook.
+/// Render attachments are submitted before the skeleton. Take the identical
+/// chest correction from the authored matrices before either is transformed.
 pub fn attached_hand(bones: &DrawnBones<'_>, hand: ::ragdoll::math::Pose) -> ::ragdoll::math::Pose {
-    use ::ragdoll::math::{Pose, Quat, Vec3};
     if !bones.renders_world_clips() { return hand }
-    let angle = body_angle(bones);
-    if angle == 0.0 { return hand }
-    Pose::new(Quat::from_axis_angle(Vec3::Y, angle), Vec3::ZERO).then(hand)
+    correction(bones).map_or(hand, |p| p.hand().then(hand))
 }
 
 fn pose(bones: DrawnBones<'_>) {
-    let angle = body_angle(&bones);
-    if angle == 0.0 { return }
-    let (sin, cos) = sin_cos(angle);
-    for i in 0..bones.count() {
-        if bones.computed(i) && let Some(mut matrix) = bones.get(i) {
-            // Rotate the basis vectors and translation about the model's Y
-            // axis. Preserve authored bone scale, handedness and padding.
-            for row in matrix.chunks_exact_mut(4) {
-                let (x, z) = (row[0], row[2]);
-                row[0] = cos * x + sin * z;
-                row[2] = cos * z - sin * x;
-            }
-            bones.set(i, matrix);
-        }
-    }
+    if let Some(p) = correction(&bones) { p.apply(&bones); }
 }
 
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -321,6 +384,69 @@ mod tests {
         }
         assert_eq!(whole.residual(start.after(TURN_MS), 0.0), 0.0);
         assert!(whole.residual(start.after(TURN_MS), 50.0) > 0.0);
+    }
+
+    #[test]
+    fn head_path_survives_the_signed_half_turn_boundary() {
+        for degrees in [-720.0_f32, -360.0, -180.0, -135.0, -90.0, 3.0, 90.0, 135.0, 180.0, 360.0, 720.0] {
+            let mut h = History::EMPTY;
+            let start = GameTime(u32::MAX-100);
+            let d = degrees.to_radians();
+            h.record(start, d);
+            let (sa,ca) = sin_cos(phase(d));
+            let mut last = [ca,sa];
+            for t in 0..TURN_MS {
+                let motion = h.motion(start.after(t)).unwrap();
+                let w = h.residual(start.after(t),0.0)/d;
+                assert!((motion.head_path[0]-(1.0+(ca-1.0)*w)).abs() < 2e-5);
+                assert!((motion.head_path[1]-sa*w).abs() < 2e-5);
+                assert!((motion.head_path[0]-last[0]).abs() < 0.05);
+                assert!(motion.feet.yaw.iter().all(|v| v.is_finite()));
+                last = motion.head_path;
+            }
+            assert!(h.motion(start.after(FOOT_MS)).is_none());
+        }
+    }
+
+    #[test]
+    fn planted_glance_and_interrupted_transfers_survive_save_and_restore() {
+        let start = GameTime(u32::MAX-420);
+        let mut h = History::EMPTY;
+        let glance = 94.0_f32.to_radians();
+        h.record(start, glance);
+        for ms in [0,50,175,250] {
+            let at = h.feet(start.after(ms)).unwrap();
+            assert!((at.yaw[0]-glance).abs()<2e-6 && (at.yaw[1]-glance).abs()<2e-6);
+            assert_eq!(at.lift,[0.0;2]);
+        }
+        h.record(start.after(250),-glance);
+        for ms in [250,310,500,700,860,1100] {
+            let at=h.feet(start.after(ms)).unwrap();
+            assert!(at.yaw.iter().all(|d| d.abs()<2e-6));
+            assert!(at.lift.iter().all(|d| d.abs()<2e-6));
+        }
+        let mut h=History::EMPTY;
+        for (t,d) in [(0,180.0_f32),(470,-60.),(490,15.),(490,-15.),(540,45.)] {
+            h.record(start.after(t),d.to_radians());
+        }
+        for snapshot in [540,570,740,766,900,1200,1550] {
+            let now=start.after(snapshot);
+            let mut out=[0;TurnRecord::MAX_BYTES];
+            let encoded=h.save(now,&mut out);
+            let mut restored=History::EMPTY;
+            if !encoded.is_empty() {
+                let (r,size)=TurnRecord::prefix(encoded).expect("a native foot record");
+                assert_eq!(size,encoded.len());
+                assert_eq!(TurnRecord::strip_end(encoded),Some(&[][..]));
+                restored.preceding=r.feet().map(|(time,start)|Transfer{time:GameTime(time),start});
+                for (time,delta) in r.samples(){restored.record(GameTime(time),delta);}
+            }
+            for dt in 0..=1000 {
+                let t=now.after(dt);
+                assert_eq!(h.feet(t).unwrap_or_default(),restored.feet(t).unwrap_or_default());
+                assert_eq!(h.residual(t,0.0),restored.residual(t,0.0));
+            }
+        }
     }
 
     #[test]

@@ -38,6 +38,20 @@ pub fn draws_world_clips(player: &Player<'_>) -> bool {
     }
 }
 
+/// Blend the standing pose out as the controller moves or takes off.
+/// All quantities belong to the same restored native simulation state.
+pub fn standing_weight(player: &Player<'_>) -> f32 {
+    // SAFETY: the live player owns both controller wrappers for this hook.
+    let Some(c) = (unsafe { player.this.character_controller().and_then(|w| w.controller()) }) else { return 0.0 };
+    // SAFETY: these bounded scalar/float3 fields are on this live controller.
+    let (crouch, jump, up, velocity) = unsafe {
+        (read(c.effective_crouch()), read(c.jump_flag()), super::world::floats::<3>(c.support_normal())[1],
+         super::world::floats::<3>(c.velocity()))
+    };
+    if crouch != 0 || jump != 0 || up < 0.642_787_6 { return 0.0 }
+    (1.0 - velocity.iter().map(|v| v*v).sum::<f32>() / 0.25).clamp(0.0, 1.0)
+}
+
 pub fn load(ctx: &Context<'_>, restore: impl FnOnce(Option<TurnRecord<'_>>)) {
     // SAFETY: ESI is the bounded player reader immediately before the carry.
     let Some(reader) = (unsafe { raw::site::carry_load::reader(ctx) }) else { return };

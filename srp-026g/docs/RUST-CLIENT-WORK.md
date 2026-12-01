@@ -3,6 +3,88 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — planted boots and hip weight transfer on the stock 0.26 rig
+
+The native solver holds the feet during a quick glance, steps after a held
+turn and pivots through large turns. At an interruption it retains each
+boot's current yaw, height and horizontal pivot offset. A two-link solve
+preserves the stock thigh and shin lengths. A bounded hip shift distributes
+the large-turn motion between the pelvis and spine. All inputs are causal.
+World save and load now preserve a foot transfer past the end of yaw history.
+
+- **Replayed.** The instrumented weighted client drew 1,536 poses across 19.443 s
+  (median 12 ms, range 8–18 ms). It evaluated 389 damage poses at exactly
+  50 ms intervals.
+  Both directions of 30°, 60°, 94°, 135°, 180° and 360°, twelve consecutive
+  30° inputs and a 94° glance reversed after 250 ms exercised the same code.
+  The six traced joint origins agreed to 0.001 mm at all 32 common draw and
+  damage times. At intermediate draws, reconstructing joint origins using
+  the two damage samples and measured head yaw differed by up to 4.59 cm at
+  the head and 10.30 cm at an ankle on single-input spins. This is a joint
+  position diagnostic. See the [solver comparison](notes/standing-turn.md).
+- **Native and host checks.** The linked subtick bullet regression passed
+  (`74997e13e1a6`), as did `cargo:srp-validate` (`4162c7884efc`) and
+  707 client tests (3 ignored). Clippy reported the existing
+  `manual_is_multiple_of` diagnostic in `hold_keys.rs`. The updated native
+  round-trip fixture passed all extension combinations on the moving-pivot
+  build. The weighted variant uses the same snapshot encoding.
+- **Played.** The two-client local matches `4c86713e` and `5f46af67`
+  exercised the original and moving-pivot variants. The server checker
+  accepted all 18 recorded worlds. Two clients then played the weighted build
+  (`survarium_skhid.standingweight.exe`) on Military Warehouses in match
+  `40c05f7e`. Both ran the same executable hash. Turns, strafes, jumps and
+  shots were exercised. All 13 recorded worlds passed. Of 22 player states
+  in 12 dumps, two carried a foot transfer (0x55), one carried recent yaw
+  (0x54) and 19 had settled. All 12 dumps also round-tripped in the final
+  executable with fresh kits and resync, with every optional snapshot
+  combination (283 s, native harness with the recorded FFA rule).
+  The full historical server check still refused 4,134 worlds, with 20
+  unchecked, the same totals as before this experiment. These builds are local.
+
+## 2026-12-01 — standing-turn experiment and pose cadence
+
+- **Native implementation.** On branch `experiment/standing-turn`, the local
+  0.26 client gives the standing hips and upper body separate turn rotations.
+  The lower spine can bring the stock head sphere toward a path reconstructed
+  from signed input. The chest retains weapon facing. Draw, damage and carried
+  items use the same correction function. This first build used the authored
+  legs. The subsequent native footwork trial is recorded above.
+- **Reference games.** Bodycam Steam build 26975234, plugin `ALS_AnimBP`,
+  calls `RInterpTo` in `UpdateAimingValues`. `TurnInPlaceCheck` compares angle
+  and aim yaw rate and maps the angle to a delay. `TurnInPlace` selects signed
+  90° and 180° clips using normalized yaw. Its multiplayer rate is unverified.
+  Dirty Bomb build 3461293 configures `IpDrv.TcpNetDriver.NetServerMaxTickRate`
+  to 60. The two-handed male and female turns cover 90° in 19 samples over
+  0.60 s, the heavy variants in 25 samples over 0.80 s. They all store 30
+  intervals per second. The 100 Hz value belongs to the demo driver.
+- **Offline comparison.** On the stock rifle stance, the original 360° quick
+  return produced a 22.9 cm head discontinuity at the signed half-turn.
+  Signed quarter-turns, adaptive quarter/half turns, delayed planted turns
+  and continuous swivels give different foot paths. In the scripted family
+  trial, linearly interpolating the head centre from 20/60 Hz samples differed
+  from the 1 ms trajectory by up to 1.63/0.31 cm for 180° and 8.21/2.46 cm for
+  the single-input 360°. Both tests reversed the input after 250 ms and sampled
+  ten phases of each cadence. The bullet code uses signed-arc reconstruction.
+  These numbers measure linear sampling error on the preview.
+- **Instrumented native replay.** At 800×600 with a 120 FPS cap, the local
+  experimental build produced 275 distinct draw timestamps in the measured
+  3.35 s window, median spacing 12 ms. The damage skeleton had 67 timestamps
+  at 50 ms intervals. The first 175 ms of the 94° turn contained 14 draw
+  timestamps. The head advanced at 606°/s through the middle of the turn.
+  The standing correction ran on both paths. At seven exact timestamp matches
+  including movement the head centres matched. On the standing out-and-back,
+  36 intermediate draw samples were held out. Reconstructing head position
+  from neighbouring damage poses relative to the player, with measured head
+  yaw, gave 0.55 cm maximum error. Holding the preceding pose gave 5.54 cm.
+  This compares pose paths; the experiment did not measure a new two-client
+  shot or a full roster under load.
+
+- **Validation.** Native linked `subtick-hits` passed (5c17b1343077).
+  Host tests passed (705, 3 ignored). Clippy still reports the previously
+  recorded `manual_is_multiple_of` diagnostic in `hold_keys.rs`. Built
+  the separately named `survarium_skhid.standingturn.exe` for local testing.
+  The experiment has no release.
+
 ## 2026-12-01 — easing large observer turns after the two-client trial
 
 In match `19ef827e` the observer still saw large flicks snap with the first
