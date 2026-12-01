@@ -271,22 +271,20 @@ impl Walkers {
                 }))
                 .collect::<Vec<_>>()
         );
-        let by_data = tuning.aim.combat.fire.weapon_class_by_data;
         let weapons = formed
             .profiles
             .iter()
-            .map(|profile| weapon_of(profile, by_data))
+            .map(|profile| weapon_of(profile, true))
             .collect();
-        let all_kits = tuning.avoid.kit_in_use;
         let throws = formed
             .profiles
             .iter()
             .zip(&driven)
-            .map(|(profile, &driven)| Throws::of_profile(profile, Player::of(driven), all_kits))
+            .map(|(profile, &driven)| Throws::of_profile(profile, Player::of(driven), true))
             .collect();
         let pantries = formed.profiles.iter().map(crate::v026g::bots::stock::Pantry::of_profile).collect();
         let reach: Vec<Option<f32>> = formed.profiles.iter().map(shot_reach_of).collect();
-        let held_weapons = vec![tuning.aim.combat.weapon_in_hands.then_some((0u8, 7u8, None)); formed.profiles.len()];
+        let held_weapons = vec![Some((0u8, 7u8, None)); formed.profiles.len()];
         let picked = vec![None; formed.profiles.len()];
         let armours: Vec<_> = formed.profiles.iter().map(|profile| zone_armour_of(profile, 0)).collect();
         let armour_kits = vec![0; armours.len()];
@@ -303,10 +301,6 @@ impl Walkers {
             .iter()
             .map(|profile| survarium::v026g::bot_skills::profile_movement_candidates(profile, 0))
             .collect();
-        // Only for the computed level ([`crate::v026g::bots::kin::LevelSource::Computed`]); else the measured one, as it was.
-        let computed_levels = tuning.kin.level_source == crate::v026g::bots::kin::LevelSource::Computed;
-        let speed_candidates: Vec<Option<Vec<f32>>> =
-            speed_candidates.into_iter().map(|c| c.filter(|_| computed_levels)).collect();
         let speed_kits = speed_candidates.iter().map(|c| c.as_ref().map(|_| (0u8, None))).collect();
         Some(Self {
             bots: Bots::new_with(
@@ -333,12 +327,12 @@ impl Walkers {
             hold: MapHold::NotYet,
             #[cfg(test)]
             handover: Handover::Now,
-            kit_in_use: all_kits,
+            kit_in_use: true,
             speed_kits,
             armour_kits,
             held_weapons,
             picked,
-            weapon_by_data: by_data,
+            weapon_by_data: true,
         })
         .map(|mut walkers| {
             walkers.bots.set_weapons(weapons);

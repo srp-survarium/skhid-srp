@@ -29,10 +29,7 @@ fn row(kind: &'static str, category: u8, auto: bool, bolt: bool) -> WeaponParams
 }
 
 fn on() -> FireTuning {
-    FireTuning {
-        weapon_class_by_data: true,
-        ..Tuning::all_off().aim.combat.fire
-    }
+    Tuning::all_off().aim.combat.fire
 }
 
 /// `Gun::class` before the data's class: the category, the sniper category
@@ -92,39 +89,7 @@ fn the_83_live_weapons_have_the_class_the_data_says_and_the_one_their_category_g
 }
 
 #[test]
-fn with_the_switch_off_every_weapon_goes_by_its_category_as_before() {
-    let fire = Tuning::all_off().aim.combat.fire;
-    assert!(!fire.weapon_class_by_data);
-    for gun in guns::guns() {
-        assert_eq!(gun.class(), class_before(gun), "{}", gun.item);
-        assert_eq!(fire.class_of(gun), gun.by_category, "{}", gun.item);
-        // The bursts' table is the category 15's.
-        if let Handling::Burst(legacy) = gun.handling {
-            let smg = gun.category == 15;
-            assert_eq!(legacy == AutoClass::Smg, smg, "{}", gun.item);
-            assert_eq!(fire.auto_class(gun, legacy), legacy, "{}", gun.item);
-        }
-        // The crouch and side-step shares are the old ones.
-        let marksman = gun.handling == Handling::Semi && matches!(gun.category, 8 | 13);
-        let crouch = match gun.handling {
-            Handling::Bolt => 0.5,
-            Handling::Burst(_) if gun.category == 16 => fire.crouch_machine_gun,
-            Handling::Burst(_) => fire.crouch_auto,
-            _ if marksman => fire.crouch_marksman,
-            _ => fire.crouch_other,
-        };
-        assert_eq!(fire.crouch_chance(gun, 0.5), crouch, "{}", gun.item);
-        let strafe = match gun.handling {
-            Handling::Bolt => fire.strafe_bolt,
-            _ if marksman => fire.strafe_marksman,
-            _ => 1.0,
-        };
-        assert_eq!(fire.strafe_chance(gun), strafe, "{}", gun.item);
-    }
-}
-
-#[test]
-fn with_the_switch_on_the_ak_74u_is_an_smg() {
+fn the_ak_74u_is_an_smg_by_data() {
     let ak = guns::gun("ak_74u").unwrap();
     assert_eq!(ak.by_category, WeaponClass::Rifle);
     assert_eq!(ak.class, WeaponClass::Smg);
@@ -133,14 +98,12 @@ fn with_the_switch_on_the_ak_74u_is_an_smg() {
     // The SMG's bursts' table, the SMG's band, the SMG's range floor.
     assert_eq!(fire.auto_class(ak, AutoClass::Rifle), AutoClass::Smg);
     assert_eq!(WeaponKind::of_class(ak.class), WeaponKind::Smg);
-    let off = Tuning::all_off().aim.combat;
-    let by_data = CombatTuning {
+    let combat = CombatTuning {
         fire,
         ..Tuning::all_off().aim.combat
     };
-    assert_eq!(off.fire_range_m(ak, 200.0), off.range_floor_rifle_m);
-    assert_eq!(by_data.fire_range_m(ak, 200.0), by_data.range_floor_smg_m);
-    assert!(by_data.range_floor_smg_m < off.range_floor_rifle_m);
+    assert_eq!(combat.fire_range_m(ak, 200.0), combat.range_floor_smg_m);
+    assert!(combat.range_floor_smg_m < combat.range_floor_rifle_m);
 }
 
 #[test]
@@ -199,10 +162,8 @@ fn a_weapon_of_a_type_nobody_knows_takes_the_class_of_its_category() {
     assert_eq!(Gun::of(&row("wpn_new", 13, false, true)).class, WeaponClass::Bolt);
 }
 
-fn bots_with(fire_on: bool, roles: &[Option<&str>]) -> (Bots, Arc<Tuning>) {
-    let mut tuning = Tuning::all_off();
-    tuning.aim.combat.fire.weapon_class_by_data = fire_on;
-    let tuning = Arc::new(tuning);
+fn bots_with(roles: &[Option<&str>]) -> (Bots, Arc<Tuning>) {
+    let tuning = Arc::new(Tuning::all_off());
     let teams: Vec<u8> = (0..roles.len()).map(|place| (place % 2) as u8).collect();
     let driven = vec![true; roles.len()];
     let bots = Bots::new(
@@ -218,35 +179,30 @@ fn bots_with(fire_on: bool, roles: &[Option<&str>]) -> (Bots, Arc<Tuning>) {
     (bots, tuning)
 }
 
-/// The flanker has the Vityaz, then the AK-74U, then the MP-153: with the
-/// switch on its kind follows the kit it wears (an SMG, an SMG, a shotgun);
-/// off, it is the flanker's role's, an SMG, whatever it holds.
+/// The flanker has the Vityaz, then the AK-74U, then the MP-153: its kind follows the kit it wears (an SMG, an SMG, a
+/// shotgun); the support's AK-74U is an SMG by the data.
 #[test]
-fn the_kind_follows_the_held_weapon_with_the_switch_on_and_the_role_with_it_off() {
-    for (fire_on, third) in [(true, WeaponKind::Shotgun), (false, WeaponKind::Smg)] {
-        let (mut bots, tuning) = bots_with(fire_on, &[Some("flanker")]);
-        let bot = bots.bots[0].as_mut().unwrap();
-        let held = |bot: &super::super::Bot| (bot.reflex.held_gun().item, bot.weapon(&[], &tuning));
-        assert_eq!(held(bot), ("vityaz", Some(WeaponKind::Smg)));
-        // The kit changes at the next life, as `a_bot_with_its_first_kit_empty_picks_the_fullest`.
-        bot.kit_chosen = 2;
-        bot.new_life(0.5, None, Vec3::ZERO);
-        assert_eq!(held(bot), ("mp_153", Some(third)), "{fire_on}");
-    }
-    // The support's AK-74U: a rifle by its role, an SMG by the data.
-    let (bots, tuning) = bots_with(true, &[Some("support")]);
+fn the_kind_follows_the_held_weapon() {
+    let (mut bots, tuning) = bots_with(&[Some("flanker")]);
+    let bot = bots.bots[0].as_mut().unwrap();
+    let held = |bot: &super::super::Bot| (bot.reflex.held_gun().item, bot.weapon(&[], &tuning));
+    assert_eq!(held(bot), ("vityaz", Some(WeaponKind::Smg)));
+    // The kit changes at the next life, as `a_bot_with_its_first_kit_empty_picks_the_fullest`.
+    bot.kit_chosen = 2;
+    bot.new_life(0.5, None, Vec3::ZERO);
+    assert_eq!(held(bot), ("mp_153", Some(WeaponKind::Shotgun)));
+    // The support's AK-74U: an SMG by the data.
+    let (bots, tuning) = bots_with(&[Some("support")]);
     let bot = bots.bots[0].as_ref().unwrap();
     assert_eq!(bot.reflex.held_gun().item, "ak_74u");
     assert_eq!(bot.weapon(&[], &tuning), Some(WeaponKind::Smg));
-    let (bots, tuning) = bots_with(false, &[Some("support")]);
-    assert_eq!(bots.bots[0].as_ref().unwrap().weapon(&[], &tuning), Some(WeaponKind::Rifle));
 }
 
 /// The activity counter: the bots whose class or band the data's class
 /// changes.
 #[test]
 fn the_counts_say_which_bots_the_data_changes() {
-    let (bots, _) = bots_with(false, &[Some("support"), Some("flanker"), Some("camper")]);
+    let (bots, _) = bots_with(&[Some("support"), Some("flanker"), Some("camper")]);
     let counts = bots.class_counts();
     assert_eq!(counts.bots, 3);
     // Only the support's AK-74U (the rifle band and tables, then the SMG's).
@@ -254,9 +210,6 @@ fn the_counts_say_which_bots_the_data_changes() {
     // The band: the support's rifle to an SMG; the flanker's Vityaz and the
     // camper's Mosin stay.
     assert_eq!(counts.band, 1);
-    // The same with the switch on: the count is of what the data would change.
-    let (bots, _) = bots_with(true, &[Some("support"), Some("flanker"), Some("camper")]);
-    assert_eq!(bots.class_counts(), counts);
 }
 
 /// What the type alone says (the family of its `parameters.type`), where it

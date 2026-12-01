@@ -1,6 +1,5 @@
 {
   "gap_links": true,
-  "floor_paths": true,
   "client_numbers": true,
   "exact_erosion": true,
   "honest_drops": true,
@@ -40,8 +39,6 @@
   "fall_stops_on_solids": true,
   "walk_every_link": true,
   "jump_air_steps": true,
-  "pull_walk": false,
-  "walker_shapes": false,
   "share0_drop": false,
   "rim_walk_on": false,
   "walk_gait": false,

@@ -39,8 +39,8 @@ fn vector_laboratorys_box_top_has_no_link_up_the_pillars_side_and_no_way_to_its_
         wall_clearance: t.needs_wall_clearance(),
         open_sides: t.needs_open_sides(),
         pull_hold: None,
-        pull_walk: t.grid.pull_walk,
-        walker_shapes: t.grid.walker_shapes,
+        pull_walk: true,
+        walker_shapes: true,
     };
     let world = super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras);
     let grid = &world.grid;

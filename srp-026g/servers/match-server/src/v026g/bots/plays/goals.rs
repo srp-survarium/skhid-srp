@@ -330,7 +330,7 @@ impl Ctx<'_> {
         seen.iter().any(|&enemy| {
             (1..=steps).any(|k| {
                 let p = self.me.feet + (to - self.me.feet) * (k as f32 / steps as f32);
-                self.tactics.shot_reaches(self.tuning.cover.rule(), still_eye(enemy, false), still_eye(p, false))
+                self.tactics.shot_reaches(Some(self.tuning.cover.rule()), still_eye(enemy, false), still_eye(p, false))
             })
         })
     }
@@ -831,13 +831,9 @@ mod tests {
         // The crate shuts his sight.
         let (him, me) = (Vec3::new(20.0, 1.6, 24.0), Vec3::new(14.0, 1.6, 24.0));
         assert!(!s.tactics.sees(him, me));
-        // With the cover rule on (the default; a scenario's tuning has the options off) his bullets reach: exposed.
+        // The cover rule sees through thin wood: his bullets reach, so exposed.
         s.tuning.cover = crate::v026g::bots::tuning::CoverTuning::default();
-        assert!(s.tuning.cover.pierce.is_some());
         assert_eq!(s.cx(0).exposed_to(25.0, 1000, 15.0), Some(5));
-        // This bot's tuning with the rule off: the crate is cover again, as it was.
-        s.tuning.cover.pierce = None;
-        assert_eq!(s.cx(0).exposed_to(25.0, 1000, 15.0), None);
     }
 
     #[test]

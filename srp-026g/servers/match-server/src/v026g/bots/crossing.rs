@@ -111,7 +111,7 @@ impl CrossBody {
         pools: Option<super::pools::Pools>,
         armour: &std::sync::Arc<ZoneArmour>,
     ) -> Self {
-        let budget = Budget::of_bot(tuning.hazard.zone_pools, me.health, pools, armour);
+        let budget = Budget::of_bot(me.health, pools, armour);
         let rows = super::plays::collect::zone_spend_rows(tuning);
         let spend = rows.spend(super::plays::collect::zone_errand(view, me));
         Self { budget, share: spend.share, left: spend.left, give_up_left: rows.give_up_left }

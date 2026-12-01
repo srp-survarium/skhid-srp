@@ -36,7 +36,14 @@
 
 use super::*;
 use mapdata::{DamageShare, FaceArmor, Load};
-use super::super::pitch::{Pitch, PitchScale};
+use super::super::pitch::Pitch;
+
+/// How the stand-in's body pitch unit maps to elevation: unit tests default to radians, bench runs to the client's unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PitchScale {
+    Radian,
+    Client,
+}
 
 /// [A313] Whether a stand-in body walks at the client's legs term of its speed factor (`SRP_BENCH_STAND_IN_LEGS`, on unless `off`):
 /// the client slows a body 0.1 a leg under 20 % of its pool and 0.2 a leg at 0 (`mapdata::controller::speed`, read from the 0.26g
@@ -127,7 +134,7 @@ pub(crate) fn client_step(grid: &mapdata::WalkGrid) -> f32 {
 /// else the old capped slide; the rise is [`client_step`].
 pub(crate) fn walk_slide(grid: &mapdata::WalkGrid, node: NodeId, from: Vec3, to: Vec3) -> (NodeId, Vec3, bool) {
     if stand_in_edge() {
-        body::slide_supported_with(grid, node, from, to, client_step(grid), body::SUPPORT_M, stand_in_bridges(), stand_in_walls())
+        body::slide_supported_with(grid, node, from, to, client_step(grid), body::SUPPORT_M, stand_in_bridges())
     } else {
         slide_capped(grid, node, from, to, client_step(grid))
     }
@@ -467,7 +474,11 @@ impl Body {
 
     /// The elevation the view looks along, radians: the pitch and the weapon's kick (0x2E0F60) through the unit's scale.
     pub(crate) fn view_elevation(&self) -> f32 {
-        Pitch::view(self.pitch, self.recoil.y()).elevation(self.scale)
+        let p = Pitch::view(self.pitch, self.recoil.y());
+        match self.scale {
+            PitchScale::Radian => p.units(),
+            PitchScale::Client => p.elevation(),
+        }
     }
 }
 
@@ -1333,7 +1344,7 @@ impl Game {
                 // The honest stand-in's jump: the keys and the facing at
                 // the press pick its clip and way; in the air only the
                 // air control steers (`SRP_BENCH_STAND_IN_AIR`).
-                let late = super::standin_jump::stand_in_step_input() == super::super::kin::StepInput::Previous;
+                let late = super::standin_jump::stand_in_previous_step_input();
                 if late && jump && body.alive && body.node.is_some() && body.flight.is_none() && !body.client.is_some_and(|c| c.flying()) {
                     let staggered = body.last_hit != 0 && tick < body.last_hit + STAND_IN_STAGGER_MS;
                     // [2e] With the client's sprint gates, a busy weapon or the sights coming down take the sprint jump too.
@@ -1514,12 +1525,12 @@ impl Game {
             // its walk speed with the sprint keys held; the bar is spent on
             // the keys all the same.
             // [A318] The client moves a tick with the input before the one it takes on that tick (`kin.step_input`).
-            let step_input = super::standin_jump::stand_in_step_input();
-            let (moving, moving_yaw) = match (step_input, body.held) {
-                (super::super::kin::StepInput::Previous, Some(held)) => held,
+            let prev = super::standin_jump::stand_in_previous_step_input();
+            let (moving, moving_yaw) = match (prev, body.held) {
+                (true, Some(held)) => held,
                 _ => (body.keys, body.yaw),
             };
-            body.held = (step_input == super::super::kin::StepInput::Previous).then_some((body.keys, body.yaw));
+            body.held = prev.then_some((body.keys, body.yaw));
             // [A364 P11] A leg's `leg_damage` affect (8 s) takes the sprint as it takes the jump: `can_sprint` 0x2DBF40 (PROVEN,
             // `docs/notes/stagger_and_legs.md`), and what the bench's worlds show the bots. [legs] Both legs' take the move too
             // (`legs::LegGate::keys`, the bots' port: F42).
@@ -1570,7 +1581,7 @@ impl Game {
                 Some(travel) => [travel, 0.0],
                 None => self.kin.target_local(keys, level),
             };
-            let local = body.blend.tick_mixed(target, self.kin.blend_ticks, super::standin_jump::stand_in_mixer());
+            let local = body.blend.tick(target, self.kin.blend_ticks);
             // [A364 P11] The client's step cap (`max_speed` 0x2DC010 in 0x2D9060: the sprint's 5.0 x F in the sprint state, else the
             // walk's 3.5 x F), not in a jump: a change of F (a stagger, a released sprint) reaches a gait at its cap at once, and the
             // 0.3 s blend only the gaits under it and the way back (PROVEN, `docs/notes/stagger_and_legs.md`: walking forward 0.664 of

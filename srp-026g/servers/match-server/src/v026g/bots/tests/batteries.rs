@@ -83,13 +83,9 @@ pub(crate) fn a_body_right_over_a_battery_cannot_use_it_and_one_a_step_off_can()
 pub(crate) fn a_bot_standing_on_a_battery_steps_off_and_takes_it() {
     // [A318] The 7 s is the old stand-in's blend: with the client's (`kin::Mixer::Layers`, the stand-in's default) the step off
     // takes 8.25 s, the bot's own reckoning either way. The step's short taps are the motor's (fx-gear-2 told).
-    let _mixer = super::standin_jump::OldMixer::scope();
-    // [A318] And the stand-in's step order before the client's (its pinned timing is the old one's).
-    let _step = super::standin_jump::OldStepInput::scope();
     let world = soak_world();
     let mut tuning = Tuning::default();
     tuning.cheats.batteries = true;
-    tuning.kin.step_input = crate::v026g::bots::kin::StepInput::Same;
     let teams = [0u8, 1];
     let mut bots = Bots::new(
         0x7A6E,
@@ -550,14 +546,6 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
     // which the fight goes that way; with the table's taps the bot's
     // random sequence differs and it kills him at 2.65 s, by the container.
     tuning.aim.combat.fire.rifle = vec![];
-    // Likewise the shots before the sights are up (`aim_in_first` off):
-    // with the aim-in first it kills him at 2.95 s, before the take.
-    tuning.aim.combat.aim_in_first = false;
-    // And the aim led to the input's tick (2026-10-24): with it the bot
-    // kills him at 2.6 s, before the take.
-    tuning.aim.combat.lead_target = false;
-    tuning.aim.combat.lead_own = false;
-    tuning.aim.combat.turn_feed = false;
     if let Some(weight) = look_weight {
         tuning
             .plays
@@ -1110,7 +1098,7 @@ pub(crate) fn a_bot_takes_a_battery_on_the_move_as_its_eye_enters_the_use_ray() 
 /// only, and a take passed or failed on the harness, not on the bots.
 fn client_pitch(game: &mut Game) {
     for body in &mut game.bodies {
-        body.scale = crate::v026g::bots::pitch::PitchScale::Client;
+        body.scale = super::standin::PitchScale::Client;
     }
 }
 
@@ -1170,12 +1158,10 @@ fn the_use_stands_made_at_map_load_are_the_first_asks() {
     let _reset = Reset;
     let world = soak_world();
     let mut made = Vec::new();
-    for live in [true, false] {
+    for ray_m in [1.8, 2.4] {
         let mut tuning = Tuning::default();
-        tuning.aim.combat.live_eye = live;
-        tuning.sense.use_ray_m = 1.8;
-        // The thread's flags other than the tuning's: the load sets its own.
-        set_live_eye(!live);
+        tuning.sense.use_ray_m = ray_m;
+        // The thread's flag other than the tuning's: the load sets its own.
         set_use_ray_m(mapdata::stands::USE_RAY_M);
         let teams = [0u8, 1];
         let mut bots = Bots::new(
@@ -1192,14 +1178,13 @@ fn the_use_stands_made_at_map_load_are_the_first_asks() {
         assert!(line.contains("use stands prewarmed in"), "{line}");
         assert!(bots.memo.use_stands_built(), "made at load");
         let tactics = bots.tactics.as_ref().expect("the map");
-        // A first ask as the poll makes it: the tuning's flags set, a memo with nothing kept.
-        set_live_eye(live);
-        set_use_ray_m(1.8);
+        // A first ask as the poll makes it: the tuning's flag set, a memo with nothing kept.
+        set_use_ray_m(ray_m);
         let lazy = super::plays::memo::Memo::default();
         let (loaded, asked) = (bots.memo.use_stands(tactics), lazy.use_stands(tactics));
         assert!(!loaded.of(0).is_empty() && !loaded.of(1).is_empty(), "both boxes have stands");
-        assert_eq!(format!("{loaded:?}"), format!("{asked:?}"), "live eye {live}");
+        assert_eq!(format!("{loaded:?}"), format!("{asked:?}"), "use_ray_m {ray_m}");
         made.push(format!("{loaded:?}"));
     }
-    assert_ne!(made[0], made[1], "the eyes give other stands: the load's are the tuning's");
+    assert_ne!(made[0], made[1], "the rays give other stands: the load's are the tuning's");
 }

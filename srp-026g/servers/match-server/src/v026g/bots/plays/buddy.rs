@@ -56,8 +56,6 @@ pub const NUMBERS: &[(&str, f32)] = &[
     // 13 % of the time, `push-record.md` R1).
     ("rejoin_m", 40.0),
     ("leader_settle_s", 20.0),
-    // The switch for that rule (0 off, the old behaviour; 1 on, the default).
-    ("respawn_rule", 1.0),
     ("give_up_s", 90.0),
     // Near him: the direction it watches, off his facing, is drawn again
     // this often, seconds. GUESS, cover_human's.
@@ -88,7 +86,7 @@ pub fn tuning() -> PlayTuning {
                 },
             ),
         ],
-        numbers: super::named(PlayKind::Buddy, &["respawn_rule"]),
+        numbers: Default::default(),
     }
 }
 
@@ -118,8 +116,7 @@ pub fn leader<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
 /// so the follower always followed.
 fn just_respawned(cx: &Ctx, leader: &PlaceView) -> bool {
     let num = |name| cx.num(PlayKind::Buddy, name);
-    let just = num("respawn_rule") > 0.5
-        && cx.me.feet.distance_xz(leader.feet) > num("rejoin_m")
+    let just = cx.me.feet.distance_xz(leader.feet) > num("rejoin_m")
         && (cx.tactics.in_spawn_area(leader.feet, None)
             || cx.now.saturating_sub(leader.spawned) < (num("leader_settle_s") * 1000.0) as u32);
     #[cfg(test)]
@@ -147,9 +144,6 @@ pub fn lagging<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.tuning.spacing.buddy {
-        return;
-    }
     if cx.me.carrying.is_some() || given_up(cx) {
         return;
     }
@@ -161,7 +155,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 /// Given up in its pocket (`think.shut_in_gate`): it cannot follow anyone out of it, so it is not
 /// offered the play (taken, it ended at its first step, and the next poll took it again).
 fn given_up(cx: &Ctx) -> bool {
-    cx.tuning.think.shut_in_gate && cx.trapped().is_some_and(|t| t.gave_up)
+    cx.trapped().is_some_and(|t| t.gave_up)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -376,26 +370,15 @@ mod tests {
         assert!(lagging(&s.cx(0)).is_none());
     }
 
-    /// A bot given up in its pocket is not offered the follow (`think.shut_in_gate`): offered, it took the play,
+    /// A bot given up in its pocket is not offered the follow: offered, it took the play,
     /// the step ended it, and the next poll took it again (Buddy to Buddy, 817 times in 8 matches of the train).
-    /// `spacing.buddy` off: the follower is not offered the follow (the diagnosis arm: does Buddy gather the bots).
-    #[test]
-    fn with_the_buddy_switch_off_the_follow_is_not_offered() {
-        let mut s = pair(40.0);
-        assert!(s.candidates(2).iter().any(|c| c.kind == PlayKind::Buddy));
-        s.tuning.spacing.buddy = false;
-        assert!(s.candidates(2).iter().all(|c| c.kind != PlayKind::Buddy), "{:#?}", s.candidates(2));
-    }
-
     #[test]
     fn a_bot_given_up_in_its_pocket_is_not_offered_the_follow() {
         use crate::v026g::bots::escape::Trapped;
         let offers_buddy = |s: &Scenario| s.candidates(2).iter().any(|c| c.kind == PlayKind::Buddy);
-        let mut s = pair(40.0);
+        let s = pair(40.0);
         let since = s.view.clock;
         s.tactics.escapes.set_trapped_for_test(2, Some(Trapped { since, gave_up: true, shut: None }));
-        assert!(offers_buddy(&s), "switch off: the old offer");
-        s.tuning.think.shut_in_gate = true;
         assert!(!offers_buddy(&s), "given up: no offer");
         s.tactics.escapes.set_trapped_for_test(2, Some(Trapped { since, gave_up: false, shut: None }));
         assert!(offers_buddy(&s), "still trying: offered");
@@ -498,10 +481,6 @@ mod tests {
         );
         // 21 s on, out of the area: followed again.
         at_home(&mut s, now.saturating_sub(21_000));
-        assert!(leader(&s.cx(2)).is_some());
-        // Switched off: followed, as before.
-        at_home(&mut s, now.saturating_sub(2_000));
-        s.number(PlayKind::Buddy, "respawn_rule", 0.0);
         assert!(leader(&s.cx(2)).is_some());
     }
 

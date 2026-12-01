@@ -98,10 +98,6 @@ impl Bots {
 
     pub fn facts(&mut self, mut facts: WorldFacts) -> Vec<Note> {
         let mut notes = Vec::new();
-        // [Gap 9] The kill times date deaths with `think.kill_time` only.
-        if !self.tunings.match_wide().think.kill_time {
-            facts.kill_times.clear();
-        }
         let time = facts.time;
         let at = |clock| Clock {
             clock,
@@ -129,14 +125,6 @@ impl Bots {
         #[cfg(not(test))]
         let dial_human: Option<Place> = None;
         let is_bot = |p: &view::PlaceView| p.bot && dial_human != Some(p.place);
-        let kills_by = |bot: bool| {
-            after
-                .places
-                .iter()
-                .zip(&before.places)
-                .any(|(a, b)| is_bot(a) == bot && a.kills > b.kills)
-        };
-        let (human_kills, bot_kills) = (kills_by(false), kills_by(true));
         for (a, b) in after.places.iter().zip(&before.places) {
             if a.deaths <= b.deaths {
                 continue;
@@ -177,11 +165,7 @@ impl Bots {
             // Threat spots (K1): the killer the team sensed lately, if the
             // kill feed gave one (one enemy's kills rose), is where this
             // death adds to a spot; a dead shooter's spots keep half.
-            // A team's spots are kept by its own tuning: the dead's enemies drop the dead shooter's, the dead's team
-            // adds where its killer was.
-            if self.tunings.of(1 - team as u8).threat.spots {
-                self.teams[1 - team].features.threat.spots.shooter_died(a.place, time);
-            }
+            self.teams[1 - team].features.threat.spots.shooter_died(a.place, time);
             // [threat.breach] The killing team's kill feed: the enemy it killed, and its killer when one's kills rose.
             let winners = self.tunings.of(1 - team as u8);
             if winners.threat.breach.is_some() {
@@ -207,7 +191,7 @@ impl Bots {
             if let Some(concede) = self.tunings.of(1 - team as u8).threat.concede {
                 super::concede::shooter_died(&mut self.teams[1 - team].features.threat, 1 - team as u8, a.place, time, &concede.rules());
             }
-            if self.tunings.of(team as u8).threat.spots {
+            {
                 let killers: Vec<Place> = after
                     .places
                     .iter()
@@ -263,40 +247,35 @@ impl Bots {
                 .map(|(now, _)| (now.place, is_bot(now)))
                 .collect();
             let killed_by = |bots: bool| !killers.is_empty() && killers.iter().all(|&(_, bot)| bot == bots);
-            let by_killer = |side: usize| self.tunings.of(side as u8).skill.duel_by_killer;
             if is_bot(a) {
-                let (booked, by) = if by_killer(team) { (killed_by(false), true) } else { (human_kills, false) };
+                let booked = killed_by(false);
                 if booked {
                     self.teams[team].skill.duel(Duel {
                         time,
                         bot_won: false,
                     });
                 }
-                if by {
-                    log::debug!(
-                        "team {team} at {time} ms: bot {} died, killers {:?}: duel {}",
-                        a.place,
-                        killers,
-                        if booked { "booked (a human killed it)" } else { "not booked" }
-                    );
-                }
+                log::debug!(
+                    "team {team} at {time} ms: bot {} died, killers {:?}: duel {}",
+                    a.place,
+                    killers,
+                    if booked { "booked (a human killed it)" } else { "not booked" }
+                );
             } else {
                 let winners = 1 - team;
-                let (booked, by) = if by_killer(winners) { (killed_by(true), true) } else { (bot_kills, false) };
+                let booked = killed_by(true);
                 if booked {
                     self.teams[winners].skill.duel(Duel {
                         time,
                         bot_won: true,
                     });
                 }
-                if by {
-                    log::debug!(
-                        "team {winners} at {time} ms: human {} died, killers {:?}: duel {}",
-                        a.place,
-                        killers,
-                        if booked { "booked (a bot killed him)" } else { "not booked" }
-                    );
-                }
+                log::debug!(
+                    "team {winners} at {time} ms: human {} died, killers {:?}: duel {}",
+                    a.place,
+                    killers,
+                    if booked { "booked (a bot killed him)" } else { "not booked" }
+                );
             }
             for bot in self.bots.iter_mut().flatten() {
                 bot.memory.forget(a.place);
@@ -318,11 +297,11 @@ impl Bots {
             if self.tunings.of(team).cheats.batteries {
                 continue;
             }
-            let drop = self.tunings.of(team).take.drop_impossible;
+            let rule = self.tunings.of(team).take.drop_impossible;
             let grid = self.tactics.as_ref().map(|t| &t.world.grid);
             // [take.drop_impossible] A floor holds a battery lying at `at`: some floor within `box_m` across lies no more than
             // `below_m` above it.
-            let on_floor = drop.zip(grid).map(|(rule, grid)| {
+            let on_floor = grid.map(|grid| {
                 move |at: Vec3| {
                     let b = rule.box_m.get();
                     grid.floors_in([at.x - b, at.z - b, at.x + b, at.z + b])

@@ -36,9 +36,6 @@ pub struct AimTuning {
     /// From noticing an enemy to the first shot, ms (drawn ±15 % per
     /// target).
     pub reaction_ms: (f32, f32),
-    /// [A243] How the skill mixes the aim's angles (`error_deg`, `wander_deg`,
-    /// `settled_wander_deg`) and the class factors ([`ClassAim`]).
-    pub skill_curve: SkillCurve,
     /// [A243] Each gun class's factors on the aim's angles at skill 0 and at
     /// skill 1: each class has its own bar (the owner, 2026-11-01).
     pub class_aim: ClassAim,
@@ -77,7 +74,6 @@ impl Default for AimTuning {
             pause_ms: (150, 700),
             range_m: 80.0,
             reaction_ms: (450.0, 120.0),
-            skill_curve: SkillCurve::default(),
             class_aim: ClassAim::default(),
             combat: super::super::reflex::CombatTuning::default(),
             friends: super::super::friends::FriendlyFireTuning::default(),
@@ -87,55 +83,39 @@ impl Default for AimTuning {
 
 impl AimTuning {
     /// An aim angle (`range`: at skill 0, at skill 1) at `skill` with a gun of
-    /// `class`: the curve's mix times the class's factor.
+    /// `class`: the geometric mix times the class's factor.
     pub fn angle(&self, range: (f32, f32), skill: f32, class: WeaponClass) -> f32 {
-        self.skill_curve.mix(range, skill) * self.class_factor(skill, class)
+        mix_geometric(range, skill) * self.class_factor(skill, class)
     }
 
-    /// The class's factor at `skill` ([`ClassAim`], mixed by the curve on each half). It also scales a scoped gun's settle
+    /// The class's factor at `skill` ([`ClassAim`], mixed geometrically on each half). It also scales a scoped gun's settle
     /// bound (`CombatTuning::settle_k`): the shot waits until the error it expects fits that bound, so a factor on the angles
     /// alone would only lengthen the wait; on both, it is the error at the shot that the factor scales, for every class.
     pub fn class_factor(&self, skill: f32, class: WeaponClass) -> f32 {
-        self.skill_curve.mix_halves(self.class_aim.of(class), skill)
+        mix_halves_geometric(self.class_aim.of(class), skill)
     }
 }
 
-/// [A243] How the skill mixes an aim angle between skill 0 and skill 1.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SkillCurve {
-    /// A straight line in degrees (before A243; `all_off.json` keeps it). The
-    /// hit rate it gives is convex in the skill: the angle falls by the same
-    /// degrees each step and the hits climb steeply only as it nears the body's
-    /// angular size (A242, rifles + SMGs at the stand-in human: 12.8 / 14.0 /
-    /// 14.6 / 20.1 / 23.2 % at 0.2 / 0.4 / 0.6 / 0.8 / 1.0).
-    Linear,
-    /// The same factor each step (`a0 * (a1 / a0)^skill`), so the middle skills
-    /// aim tighter than the straight line and the hit rate runs nearer the
-    /// owner's straight line of hit rates; an end at 0 falls back to the line.
-    #[default]
-    Geometric,
+/// [A243] Mixes an aim angle between skill 0 and skill 1 geometrically
+/// (`a0 * (a1 / a0)^skill`), so the middle skills aim tighter than a straight
+/// line and the hit rate runs nearer the owner's straight line of hit rates;
+/// an end at 0 falls back to a straight line.
+pub(crate) fn mix_geometric(range: (f32, f32), skill: f32) -> f32 {
+    if range.0 > 0.0 && range.1 > 0.0 {
+        range.0 * (range.1 / range.0).powf(skill.clamp(0.0, 1.0))
+    } else {
+        super::super::signals::mix(range, skill)
+    }
 }
 
-impl SkillCurve {
-    pub fn mix(self, range: (f32, f32), skill: f32) -> f32 {
-        match self {
-            Self::Geometric if range.0 > 0.0 && range.1 > 0.0 => {
-                range.0 * (range.1 / range.0).powf(skill.clamp(0.0, 1.0))
-            }
-            Self::Linear | Self::Geometric => super::super::signals::mix(range, skill),
-        }
-    }
-
-    /// A value given at skill 0, 0.5 and 1: the curve's mix on each half. A middle on the curve between the ends (the
-    /// geometric one's `sqrt(low * high)`) gives the same values as [`Self::mix`] of the ends.
-    pub fn mix_halves(self, (low, middle, high): (f32, f32, f32), skill: f32) -> f32 {
-        let skill = skill.clamp(0.0, 1.0);
-        if skill <= 0.5 {
-            self.mix((low, middle), skill * 2.0)
-        } else {
-            self.mix((middle, high), skill * 2.0 - 1.0)
-        }
+/// A value given at skill 0, 0.5 and 1: the geometric mix on each half. A middle on the curve between the ends
+/// (`sqrt(low * high)`) gives the same values as [`mix_geometric`] of the ends.
+pub(crate) fn mix_halves_geometric((low, middle, high): (f32, f32, f32), skill: f32) -> f32 {
+    let skill = skill.clamp(0.0, 1.0);
+    if skill <= 0.5 {
+        mix_geometric((low, middle), skill * 2.0)
+    } else {
+        mix_geometric((middle, high), skill * 2.0 - 1.0)
     }
 }
 
@@ -497,12 +477,12 @@ impl ClassCalibration {
         Some((low + self.offset(), high + self.offset()))
     }
 
-    /// The class's line with `factors` (skill 0, 0.5, 1) mixed by `curve`: `None` unless the ladder was measured so (the
-    /// geometric curve, its skill-0 and 0.5 factors) and the skill-1 factor is within the sweep.
-    pub fn line(&self, curve: SkillCurve, (low, middle, high): (f32, f32, f32)) -> Option<Line<'_>> {
+    /// The class's line with `factors` (skill 0, 0.5, 1): `None` unless the ladder was measured with those
+    /// skill-0 and 0.5 factors and the skill-1 factor is within the sweep.
+    pub fn line(&self, (low, middle, high): (f32, f32, f32)) -> Option<Line<'_>> {
         let same = |a: f32, b: f32| (a - b).abs() <= 1e-5;
         let (ladder_low, ladder_middle, _) = self.ladder_factors;
-        if curve != SkillCurve::Geometric || !same(low, ladder_low) || !same(middle, ladder_middle) {
+        if !same(low, ladder_low) || !same(middle, ladder_middle) {
             return None;
         }
         let shift = self.at_skill_1(high)? - self.on_ladder(1.0);
@@ -620,13 +600,6 @@ pub struct SkillTuning {
     pub window_s: u32,
     /// Fewer kills and deaths than this in the window say nothing.
     pub min_events: u32,
-    /// [A392] A duel is booked only when its killer is known to be the other side: a bot's death when every enemy whose
-    /// kills rose since the last world is a human, a human's death when every one is a bot (the kill feed's one interval;
-    /// mixed or no killers: none). Off: any death in a world where any human's (any bot's) kills rose, of either team.
-    pub duel_by_killer: bool,
-    /// [A392] A step one way sets the other way's step count back to 0, so the first step back is a full `step`. Off: the
-    /// counts never reset, each further step the same way smaller over the match.
-    pub step_reset: bool,
     /// [fix-team 5] The skill scales how often a bot uses the advanced tactics (`LOSING-TEAM-ROOT-CAUSE.md` §6, the design
     /// chosen 2026-11-18): the team play (job roles, the hold of a started play, the support, the comeback) is the same at
     /// every skill; the advanced tactics are used as today at `today` (0.6, the High tier's start), less below it down to each
@@ -740,8 +713,6 @@ impl Default for SkillTuning {
             every_s: 30,
             window_s: 300,
             min_events: 4,
-            duel_by_killer: true,
-            step_reset: true,
             tactics: Some(SkillTactics::default()),
         }
     }
@@ -861,7 +832,7 @@ impl Check for AimTuning {
             "aim.combat.recoil_pull",
         )?;
         check(c.worth.valid(), "aim.combat.worth")?;
-        check(c.fire.burst_human.as_ref().is_none_or(|h| h.valid()), "aim.combat.fire.burst_human")?;
+        check(c.fire.burst_human.valid(), "aim.combat.fire.burst_human")?;
         Ok(())
     }
 }
@@ -1026,7 +997,7 @@ mod tests {
     fn the_line_is_the_ladder_at_its_factors_and_moves_its_upper_half_with_skill_1() {
         let calibration = AimCalibration::default();
         let automatics = calibration.of(WeaponClass::Rifle).unwrap();
-        let line = |high: f32| automatics.line(SkillCurve::Geometric, (0.40, 0.77, high)).unwrap();
+        let line = |high: f32| automatics.line((0.40, 0.77, high)).unwrap();
         let shipped = line(1.32);
         for &(skill, rate) in &automatics.ladder {
             assert!((shipped.at(skill) - rate).abs() < 1e-4, "{skill}: {}", shipped.at(skill));
@@ -1041,25 +1012,21 @@ mod tests {
         for skill in [0.0, 0.2, 0.4, 0.5] {
             assert_eq!(nineteen.at(skill), shipped.at(skill), "{skill}");
         }
-        // The straight curve, other factors at skill 0 or 0.5 (`all_off.json`'s), a skill-1 factor outside the sweep: none.
-        assert!(automatics.line(SkillCurve::Linear, (0.40, 0.77, 1.32)).is_none());
-        assert!(automatics.line(SkillCurve::Geometric, (1.0, 1.0, 1.0)).is_none());
-        assert!(automatics.line(SkillCurve::Geometric, (0.40, 0.8, 1.32)).is_none());
-        assert!(automatics.line(SkillCurve::Geometric, (0.40, 0.77, 2.5)).is_none());
+        // Other factors at skill 0 or 0.5 (`all_off.json`'s), a skill-1 factor outside the sweep: none.
+        assert!(automatics.line((1.0, 1.0, 1.0)).is_none());
+        assert!(automatics.line((0.40, 0.8, 1.32)).is_none());
+        assert!(automatics.line((0.40, 0.77, 2.5)).is_none());
     }
 
     #[test]
     fn the_geometric_curve_keeps_the_ends_and_tightens_the_middle() {
         let error = (6.0, 0.9);
-        for curve in [SkillCurve::Linear, SkillCurve::Geometric] {
-            assert!((curve.mix(error, 0.0) - 6.0).abs() < 1e-5);
-            assert!((curve.mix(error, 1.0) - 0.9).abs() < 1e-5);
-        }
-        // Halfway: the line's 3.45 degrees, the same factor twice 2.32 (6 x sqrt(0.15)).
-        assert!((SkillCurve::Linear.mix(error, 0.5) - 3.45).abs() < 1e-4);
-        assert!((SkillCurve::Geometric.mix(error, 0.5) - 6.0 * 0.15f32.sqrt()).abs() < 1e-4);
+        assert!((mix_geometric(error, 0.0) - 6.0).abs() < 1e-5);
+        assert!((mix_geometric(error, 1.0) - 0.9).abs() < 1e-5);
+        // Halfway: the same factor twice 2.32 (6 x sqrt(0.15)).
+        assert!((mix_geometric(error, 0.5) - 6.0 * 0.15f32.sqrt()).abs() < 1e-4);
         // An end at 0 (the settled wander at skill 1): the straight line.
-        assert!((SkillCurve::Geometric.mix((1.5, 0.0), 0.5) - 0.75).abs() < 1e-6);
+        assert!((mix_geometric((1.5, 0.0), 0.5) - 0.75).abs() < 1e-6);
     }
 
     #[test]
@@ -1078,19 +1045,18 @@ mod tests {
 
     #[test]
     fn the_middle_factor_bends_each_half_and_on_the_curve_changes_nothing() {
-        let curve = SkillCurve::Geometric;
         // A middle on the geometric curve between the ends: the same as the two ends alone at every skill.
         let (low, high) = (0.4f32, 1.32f32);
         for i in 0..=10 {
             let s = i as f32 / 10.0;
-            assert!((curve.mix_halves((low, (low * high).sqrt(), high), s) - curve.mix((low, high), s)).abs() < 1e-5, "{s}");
+            assert!((mix_halves_geometric((low, (low * high).sqrt(), high), s) - mix_geometric((low, high), s)).abs() < 1e-5, "{s}");
         }
         // Off the curve: the ends and the middle are kept, each half its own geometric mix.
-        assert!((curve.mix_halves((0.4, 0.8, 1.6), 0.0) - 0.4).abs() < 1e-6);
-        assert!((curve.mix_halves((0.4, 0.8, 1.6), 0.5) - 0.8).abs() < 1e-6);
-        assert!((curve.mix_halves((0.4, 0.8, 1.6), 0.25) - 0.4 * 2f32.sqrt()).abs() < 1e-5);
-        assert!((curve.mix_halves((0.4, 0.8, 1.6), 0.75) - 0.8 * 2f32.sqrt()).abs() < 1e-5);
-        assert!((curve.mix_halves((0.4, 0.8, 1.6), 1.0) - 1.6).abs() < 1e-6);
+        assert!((mix_halves_geometric((0.4, 0.8, 1.6), 0.0) - 0.4).abs() < 1e-6);
+        assert!((mix_halves_geometric((0.4, 0.8, 1.6), 0.5) - 0.8).abs() < 1e-6);
+        assert!((mix_halves_geometric((0.4, 0.8, 1.6), 0.25) - 0.4 * 2f32.sqrt()).abs() < 1e-5);
+        assert!((mix_halves_geometric((0.4, 0.8, 1.6), 0.75) - 0.8 * 2f32.sqrt()).abs() < 1e-5);
+        assert!((mix_halves_geometric((0.4, 0.8, 1.6), 1.0) - 1.6).abs() < 1e-6);
     }
 
     #[test]

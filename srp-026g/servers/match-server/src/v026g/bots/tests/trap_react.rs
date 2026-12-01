@@ -7,10 +7,7 @@ use crate::v026g::bots::tuning::ReactTuning;
 use survarium::v026g::match_msgs::traps::{PlacedTrap, TrapState};
 
 fn t() -> ReactTuning {
-    ReactTuning {
-        on: true,
-        ..Tuning::all_off().traps.react
-    }
+    Tuning::all_off().traps.react
 }
 
 fn trap(x: f32, z: f32) -> PlacedTrap {
@@ -48,9 +45,7 @@ pub(crate) fn the_chance_is_p0_near_falls_to_nothing_far_and_shrinks_in_a_fight(
     assert_eq!(chance(t.far_m, false, &t), 0.0);
     assert_eq!(chance(t.far_m + 5.0, false, &t), 0.0);
     assert!((chance(1.0, true, &t) - t.p0 / t.fight_div).abs() < 1e-6);
-    // Defaults: off, and the numbers are the guesses of the design.
     let d = Tuning::all_off().traps.react;
-    assert!(!d.on);
     assert_eq!((d.p0, d.near_m, d.far_m, d.roll_s), (0.05, 3.0, 8.0, 20.0));
 }
 
@@ -219,11 +214,7 @@ pub(crate) fn only_armed_traps_are_the_worlds_to_roll_for() {
 pub(crate) fn off_nothing_is_rolled_and_on_a_bot_near_a_trap_rolls() {
     use super::traps::run_with;
     let trap_at = Vec3::new(18.0, 0.0, 12.0);
-    let (_, off) = run_with(None, Tuning::all_off(), 12, Some(trap_at));
-    assert_eq!(off.react_counts(), Default::default());
-
     let mut on = Tuning::all_off();
-    on.traps.react.on = true;
     on.traps.react.p0 = 1.0;
     on.traps.react.cone_deg = 360.0;
     on.traps.react.far_m = 20.0;
@@ -234,12 +225,11 @@ pub(crate) fn off_nothing_is_rolled_and_on_a_bot_near_a_trap_rolls() {
     assert!(c.noticed >= 1, "{c:?}");
 }
 
-/// A train turns the response on with a tuning patch, `traps.react`; a name
+/// A train tunes the response with a tuning patch, `traps.react`; a name
 /// the section does not have is refused, and a bad value is named.
 #[test]
 pub(crate) fn a_tuning_patch_turns_it_on_and_bad_ones_are_refused() {
-    let on: Tuning = serde_json::from_str(r#"{"traps":{"react":{"on":true,"p0":0.1}}}"#).unwrap();
-    assert!(on.traps.react.on);
+    let on: Tuning = serde_json::from_str(r#"{"traps":{"react":{"p0":0.1}}}"#).unwrap();
     assert_eq!(on.traps.react.p0, 0.1);
     assert_eq!(on.traps.react.far_m, 8.0);
     assert!(serde_json::from_str::<Tuning>(r#"{"traps":{"react":{"shoot":true}}}"#).is_err());
@@ -255,11 +245,7 @@ use crate::v026g::bots::trap_react::{
 };
 
 fn shoot_t() -> ReactTuning {
-    ReactTuning {
-        on: true,
-        shot: true,
-        ..Tuning::all_off().traps.react
-    }
+    Tuning::all_off().traps.react
 }
 
 fn tick(now: u32) -> Tick {
@@ -499,15 +485,15 @@ pub(crate) fn a_noticed_trap_is_shot_a_few_times_and_given_up() {
     use super::traps::run_with;
     let trap_at = Vec3::new(18.0, 0.0, 12.0);
     let mut on = Tuning::all_off();
-    on.traps.react.on = true;
     on.traps.react.p0 = 1.0;
     on.traps.react.cone_deg = 360.0;
     on.traps.react.far_m = 20.0;
-    let (_, quiet) = run_with(None, on.clone(), 12, Some(trap_at));
+    let mut quiet_t = on.clone();
+    quiet_t.traps.react.shoot_m = 0.0;
+    let (_, quiet) = run_with(None, quiet_t, 12, Some(trap_at));
     assert!(quiet.react_counts().noticed >= 1);
     assert_eq!(quiet.react_counts().shoot_started, 0);
 
-    on.traps.react.shot = true;
     let (sent, bots) = run_with(None, on, 14, Some(trap_at));
     let c = bots.react_counts();
     assert!(c.shoot_started >= 1, "{c:?}");
@@ -536,60 +522,29 @@ fn on_the_route(ahead: f32) -> impl FnMut(&Bots) -> Option<Vec3> {
 
 fn noticing() -> Tuning {
     let mut on = Tuning::all_off();
-    on.traps.react.on = true;
     on.traps.react.p0 = 1.0;
     on.traps.react.cone_deg = 360.0;
     on.traps.react.far_m = 20.0;
+    on.traps.react.shoot_m = 0.0;
+    on.traps.react.defuse_p = 0.0;
     on
 }
 
-/// A trap on a noticing bot's own route: with only the notice the bot walks
-/// over it; with `pass` it takes a way round (the floors round the trap are a
-/// soft part of its filter); with only `jump` it walks the route and jumps
-/// once, a little before the trap; the same bot with both goes round and has
-/// no use for the jump. Counters: `trap_passed`, `trap_jumped`.
+/// A trap on a noticing bot's own route is gone round (the floors round the trap are a soft part of its filter)
+/// so it does not walk through or need to jump over it.
 #[test]
-pub(crate) fn a_noticed_trap_on_the_route_is_gone_round_or_jumped() {
+pub(crate) fn a_noticed_trap_on_the_route_is_gone_round() {
     use super::traps::run_on;
-    let run = |pass: bool, jump: bool| {
-        let mut on = noticing();
-        on.traps.react.pass = pass;
-        on.traps.react.jump = jump;
-        let (_, bots) = run_on(None, on, 40, on_the_route(5.0));
-        bots
-    };
-    let counts = |bots: &Bots| bots.react_counts();
-    let plain = run(false, false);
-    let c = counts(&plain);
-    assert_eq!(
-        (
-            c.through[Class::Noticed as usize],
-            c.trap_passed,
-            c.trap_jumped
-        ),
-        (1, 0, 0),
-        "{c:?}"
-    );
-    assert!(plain.bots[0].as_ref().unwrap().features.traps.react.private().is_empty());
-
-    let round = run(true, false);
-    let c = counts(&round);
+    let (_, bots) = run_on(None, noticing(), 40, on_the_route(5.0));
+    let c = bots.react_counts();
     assert_eq!(
         (c.through_all(), c.trap_passed, c.trap_jumped),
         (0, 1, 0),
         "{c:?}"
     );
-    let bot = round.bots[0].as_ref().unwrap();
+    let bot = bots.bots[0].as_ref().unwrap();
     assert_eq!(bot.features.traps.react.private().len(), 1);
     assert!(!bot.features.traps.react.field().is_empty());
-
-    let hop = run(false, true);
-    let c = counts(&hop);
-    assert_eq!((c.trap_jumped, c.trap_passed), (1, 0), "{c:?}");
-
-    let both = run(true, true);
-    let c = counts(&both);
-    assert_eq!((c.through_all(), c.trap_jumped), (0, 0), "{c:?}");
 }
 
 /// A trap that went off right after a pass within a foot of it is counted as
@@ -642,8 +597,7 @@ pub(crate) fn a_noticed_trap_that_goes_off_at_the_pass_is_counted_as_caught() {
 pub(crate) fn a_trap_that_goes_off_under_a_body_is_given_to_the_ears() {
     use super::traps::{objects_with, run_with};
     use crate::v026g::bots::view::SoundKind;
-    let mut hear = Tuning::all_off();
-    hear.traps.react.hear = true;
+    let hear = Tuning::all_off();
     let (_, mut bots) = run_with(None, hear, 5, None);
     bots.entered(1, true, 0);
     let human = Vec3::new(70.0, 0.0, 12.0);
@@ -682,12 +636,6 @@ pub(crate) fn a_trap_that_goes_off_under_a_body_is_given_to_the_ears() {
     bots.traps_from_world(&objects_with(empty, 1, 3_000), 11_000);
     bots.traps_from_world(&objects_with(empty, 2, 3_000), 12_000);
     assert_eq!(bots.snaps_heard(), 1);
-    // Off: armed then fired makes none.
-    let (_, mut off) = run_with(None, Tuning::all_off(), 5, None);
-    off.traps_from_world(&objects_with(under, 1, 1_000), 6_000);
-    off.traps_from_world(&objects_with(under, 2, 1_000), 7_000);
-    assert_eq!(off.snaps_heard(), 0);
-    assert!(snaps(&mut off, 7_100).is_empty());
 }
 
 // ---- R4: the hand defuse --------------------------------------------------
@@ -710,10 +658,7 @@ fn at_stand(since: u32) -> Reaction {
 }
 
 fn defusing() -> ReactTuning {
-    ReactTuning {
-        defuse: true,
-        ..shoot_t()
-    }
+    shoot_t()
 }
 
 #[test]
@@ -872,23 +817,26 @@ pub(crate) fn a_mate_beside_the_trap_looking_at_it_and_standing_is_a_defuse_in_h
 pub(crate) fn a_bot_that_decides_to_defuse_walks_up_crouches_and_holds_use() {
     use super::traps::run_on;
     let mut on = noticing();
-    on.traps.react.defuse = true;
     on.traps.react.defuse_p = 1.0;
     let (sent, bots) = run_on(None, on.clone(), 40, on_the_route(5.0));
     let c = bots.react_counts();
     assert_eq!(c.defuse_started, 1, "{c:?}");
     assert_eq!(c.defuse_gave_up, 1, "{c:?}");
-    // Inputs are sent when the keys change: the hold is from the first input
-    // with USE to the first without it.
+    // Inputs are sent when the keys change or the view turns: each continuous
+    // hold runs from its first input with USE to the next input without USE.
     let first = sent
         .iter()
         .position(|s| s.1 & key::USE != 0)
         .expect("a USE press");
-    let released = sent[first..]
-        .iter()
-        .find(|s| s.1 & key::USE == 0)
-        .expect("USE let go");
-    let held_ms = released.0 - sent[first].0;
+    let mut held_ms = 0;
+    let mut run_start = None;
+    for &(t, a, _) in &sent {
+        if a & key::USE != 0 {
+            run_start.get_or_insert(t);
+        } else if let Some(s) = run_start.take() {
+            held_ms = held_ms.max(t - s);
+        }
+    }
     assert!(
         (4_900..=7_000).contains(&held_ms),
         "USE held {held_ms} ms (the 5 s, the settle and the slack)"

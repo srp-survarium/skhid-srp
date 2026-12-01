@@ -115,7 +115,7 @@ fn top_player(cx: &Ctx) -> Option<Place> {
 /// standing in a held spot's lanes (K3: joining him there is walking into
 /// the line the team died in).
 fn mate<'a>(cx: &Ctx<'a>, at: Vec3) -> Option<&'a PlaceView> {
-    mate_where(cx, at, cx.tuning.threat.pair_up_hidden)
+    mate_where(cx, at, true)
 }
 
 /// [`mate`], keeping out of the held lines or not (`hidden`).
@@ -226,7 +226,7 @@ pub struct Join {
 fn hidden_near(cx: &Ctx, around: Vec3, min_m: f32, max_m: f32, him: Vec3, rng: &mut Rng) -> Option<Vec3> {
     let query = SpotQuery {
         out_of_fire_of: Some(him),
-        cover: cx.tuning.cover.rule(),
+        cover: Some(cx.tuning.cover.rule()),
         side: cx.bot.side,
         samples: HIDE_SAMPLES,
         ..SpotQuery::ring(around, min_m, max_m)
@@ -244,7 +244,6 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let him = cx.point_of(target);
     // The bench's count: the teammate it would have joined stands in a held line.
     if let Some(at) = him
-        && cx.tuning.threat.pair_up_hidden
         && mate_where(cx, at, false).map(|p| p.place) != mate(cx, at).map(|p| p.place)
     {
         count(Count::PairUpMateRefused);
@@ -256,9 +255,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             cx.num(PlayKind::PairUp, "wait_min_s"),
             cx.num(PlayKind::PairUp, "wait_max_s"),
         );
-        let hide = him
-            .filter(|_| cx.tuning.threat.pair_up_hidden)
-            .and_then(|him| hidden_near(cx, cx.me.feet, 0.0, HIDE_M, him, rng));
+        let hide = him.and_then(|him| hidden_near(cx, cx.me.feet, 0.0, HIDE_M, him, rng));
         if hide.is_some() {
             count(Count::PairUpWaitHidden);
         }
@@ -295,42 +292,32 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             };
             let pair = num("pair_m");
             // [F3] By him, out of the top player's sight and the held lanes.
-            if cx.tuning.threat.pair_up_hidden {
-                if join.is_none_or(|j| j.mate_at.distance_xz(mate) > REJOIN_M) {
-                    use crate::v026g::bots::threat::{Count, count};
-                    let spot = hidden_near(cx, mate, 0.0, pair, him, rng);
-                    count(if spot.is_some() { Count::PairUpJoinHidden } else { Count::PairUpJoinNone });
-                    *join = Some(Join { spot, mate_at: mate });
+            if join.is_none_or(|j| j.mate_at.distance_xz(mate) > REJOIN_M) {
+                use crate::v026g::bots::threat::{Count, count};
+                let spot = hidden_near(cx, mate, 0.0, pair, him, rng);
+                count(if spot.is_some() { Count::PairUpJoinHidden } else { Count::PairUpJoinNone });
+                *join = Some(Join { spot, mate_at: mate });
+            }
+            if let Some(Join { spot: Some(spot), .. }) = *join {
+                if cx.me.feet.distance_xz(spot) <= SPOT_REACH_M {
+                    return Step::Continue(Intent::stay().looking(Look::At(him)));
                 }
-                if let Some(Join { spot: Some(spot), .. }) = *join {
-                    if cx.me.feet.distance_xz(spot) <= SPOT_REACH_M {
-                        return Step::Continue(Intent::stay().looking(Look::At(him)));
-                    }
-                    return Step::Continue(
-                        Intent::to(spot, cx.pace_toward(spot))
-                            .within(SPOT_REACH_M * 0.7)
-                            .looking(Look::At(him)),
-                    );
-                }
-                // [F3] No covered spot near this teammate: do not walk onto his exposed feet.
-                log::debug!(
-                    "PairUp bot {} at {} ms: no covered join spot near teammate at ({:.1}, {:.1}, {:.1}); ending pair",
-                    cx.me.place,
-                    cx.now,
-                    mate.x,
-                    mate.y,
-                    mate.z
+                return Step::Continue(
+                    Intent::to(spot, cx.pace_toward(spot))
+                        .within(SPOT_REACH_M * 0.7)
+                        .looking(Look::At(him)),
                 );
-                return Step::Done("no hidden join spot by teammate");
             }
-            if cx.me.feet.distance_xz(mate) <= pair {
-                return Step::Continue(Intent::stay().looking(Look::At(him)));
-            }
-            Step::Continue(
-                Intent::to(mate, cx.pace_toward(mate))
-                    .within(pair * 0.6)
-                    .looking(Look::At(him)),
-            )
+            // [F3] No covered spot near this teammate: do not walk onto his exposed feet.
+            log::debug!(
+                "PairUp bot {} at {} ms: no covered join spot near teammate at ({:.1}, {:.1}, {:.1}); ending pair",
+                cx.me.place,
+                cx.now,
+                mate.x,
+                mate.y,
+                mate.z
+            );
+            Step::Done("no hidden join spot by teammate")
         }
         State::Wait { until, hide } => {
             if let Some(m) = mate(cx, him) {
@@ -426,30 +413,20 @@ mod tests {
 
     #[test]
     fn it_joins_the_nearer_teammate_and_waits_when_there_is_none() {
-        // With pair_up_hidden off, joins the nearer teammate directly even on an open field.
-        let mut s = top();
-        s.tuning.threat.pair_up_hidden = false;
-        let steps = s.run(0, PlayKind::PairUp, TargetRef::Place(1), 20, 300, 3.5);
-        let mate = Vec3::new(32.0, 0.0, 33.0);
-        assert!(s.view.places[0].feet.distance_xz(mate) <= 8.0, "{steps:?}");
-        assert!(
-            matches!(steps.last(), Some(Step::Continue(i)) if i.go == Go::Stay && i.look == Look::At(Vec3::new(50.0, 0.0, 32.0))),
-            "{steps:?}"
-        );
-        // With pair_up_hidden on and no covered spot on an open field: refuses walking onto exposed mate.feet.
-        let mut s = top();
-        s.tuning.threat.pair_up_hidden = true;
+        // With no covered spot on an open field: refuses walking onto exposed mate.feet.
+        let s = top();
         let mut rng = Rng::new(1);
         let mut state = start(TargetRef::Place(1), &s.cx(0), &mut rng);
         assert_eq!(state, State::Pair { mate: 2, join: None });
         let st = step(&mut state, TargetRef::Place(1), &s.cx(0), &mut rng);
         assert_eq!(st, Step::Done("no hidden join spot by teammate"));
-        // Beside him a step nearer the top player than he is (pair_up_hidden off): kept.
+        // Beside him at a covered join spot a step nearer the top player than he is: kept.
         let mut s = top();
-        s.tuning.threat.pair_up_hidden = false;
         let mut rng = Rng::new(1);
-        let mut state = start(TargetRef::Place(1), &s.cx(0), &mut rng);
-        assert_eq!(state, State::Pair { mate: 2, join: None });
+        let mut state = State::Pair {
+            mate: 2,
+            join: Some(Join { spot: Some(Vec3::new(34.0, 0.0, 34.0)), mate_at: s.view.places[2].feet }),
+        };
         s.view.places[0].feet = Vec3::new(34.0, 0.0, 34.0);
         assert!(super::mate(&s.cx(0), Vec3::new(50.0, 0.0, 32.0)).is_none());
         let st = step(&mut state, TargetRef::Place(1), &s.cx(0), &mut rng);

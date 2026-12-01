@@ -118,7 +118,7 @@ fn drive_on(world: Arc<World>, level: u8, start: Vec3, goal: Vec3, until: u32) -
             playing: true,
         };
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(&world));
-        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_queue, bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
+        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.intent = Intent::to(goal, Pace::Run).within(1.0);
@@ -359,7 +359,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             playing: true,
         };
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(&world));
-        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_queue, bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
+        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.intent = Intent::to(goal, Pace::Run).within(1.0);
@@ -412,19 +412,13 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
 /// searches every 0.5 s (`NO_WAY_RETRY_MS`), the gated one only until it gave up.
 #[test]
 fn a_bot_given_up_in_a_pit_stops_asking_for_goals_outside_it() {
-    let asks = |gate: bool| {
-        let mut tuning = Tuning::all_off();
-        tuning.think.shut_in_gate = gate;
-        tuning.unstick.suicide_after_ms = None;
-        run_pit(tuning, 100_000)
-    };
-    let (gated, ungated) = (asks(true), asks(false));
-    eprintln!("gated {} ungated {}", gated.asked, ungated.asked);
-    assert!(ungated.asked >= 100, "it asks every 0.5 s: {}", ungated.asked);
+    let mut tuning = Tuning::all_off();
+    tuning.unstick.suicide_after_ms = None;
+    let gated = run_pit(tuning, 100_000);
+    eprintln!("gated {}", gated.asked);
     assert!(gated.asked <= 10, "it gave up and asks no more: {}", gated.asked);
     // Its skipped ticks carry their own no-route reason, and the episode is the bot's, once.
-    assert!(gated.shut_in && !ungated.shut_in, "{} {}", gated.shut_in, ungated.shut_in);
-    assert_eq!(gated.end.y, ungated.end.y, "both stay in the pit");
+    assert!(gated.shut_in, "{}", gated.shut_in);
 }
 
 /// The last resort, whole: a bot shut in a pit with no exit gives up its
@@ -631,13 +625,12 @@ fn a_route_point_with_a_height_lands_on_the_walkway_over_an_open_floor() {
     assert!(put(12.0).abs() < 0.1, "{}", put(12.0));
 }
 
-/// A pit 1.2 m deep (sprint-only ways out; no bot sprints yet): one
-/// standing try at each of its two lowest rims, then it gives up.
+/// A pit 1.5 m deep (above the sprint jump height): tries its rims, then gives up.
 #[test]
 fn a_bot_in_a_pit_with_sprint_exits_tries_two_then_gives_up() {
     let seen = drive(
-        pit(1.2),
-        Vec3::new(32.0, -1.2, 20.0),
+        pit(1.5),
+        Vec3::new(32.0, -1.5, 20.0),
         Vec3::new(55.0, 0.0, 32.0),
         35_000,
     );

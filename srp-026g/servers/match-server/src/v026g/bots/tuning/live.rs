@@ -412,7 +412,7 @@ fn line_of(tuning: &Tuning, class: WeaponClass, points: &[RatePoint]) -> ClassLi
         TypeCalibration::Pooled(numbers) => (numbers, true),
         TypeCalibration::Own(numbers) => (numbers, false),
     };
-    match calibration.line(tuning.aim.skill_curve, tuning.aim.class_aim.of(class)) {
+    match calibration.line(tuning.aim.class_aim.of(class)) {
         Some(line) => {
             let rates = points.iter().map(|point| line.at(point.skill)).collect();
             if pooled { ClassLine::Pooled(rates) } else { ClassLine::Own(rates) }
@@ -1118,7 +1118,7 @@ mod tests {
             ("{", "not JSON"),
             (r#"{"skill":{"kd_low":2,"kd_high":1}}"#, "skill.kd_*"),
             (r#"{"grid":{"gap_links":false}}"#, "needs a restart"),
-            (r#"{"kit":{"pocket_store":false}}"#, "needs a restart"),
+            (r#"{"kit":{"frags":"off"}}"#, "needs a restart"),
         ] {
             std::fs::write(&path, bad).unwrap();
             assert_eq!(live.for_match(), taken, "{bad}");
@@ -1373,10 +1373,9 @@ mod tests {
         assert!(rates.classes.iter().all(|class| matches!(class.line, ClassLine::Own(_))), "{rates:?}");
         let mg = rates.classes.iter().find(|class| class.label.en == "Machine guns").unwrap();
         assert_eq!(mg.bar.as_deref(), Some("21.6 % at skill 1, above its bar 18–20 %"));
-        // On `all_off.json`'s factors (every class 1, the straight curve) the bench's line is not the class's: none shown.
+        // On uniform class aim factors (every class 1) the bench's line is not the class's: none shown.
         let mut off = Tuning::default();
         off.aim.class_aim = super::super::ClassAim::same();
-        off.aim.skill_curve = super::super::SkillCurve::Linear;
         assert!(super::rates(&off).classes.iter().all(|class| matches!(class.line, ClassLine::Unknown(_))));
     }
 

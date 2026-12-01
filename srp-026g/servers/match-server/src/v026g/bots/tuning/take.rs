@@ -30,21 +30,6 @@ impl Default for TeamMemory {
     }
 }
 
-/// The steepest look down a take's stand is judged by (A281 (d)). `ViewScale` is the default and the all-off arm keeps it
-/// (`KEPT_RIGHT`): the old constants assume a view that stops at 1 rad, while the client's stops at 67.48 degrees down
-/// (`bots/pitch.rs`, `PitchScale::Client`, #833; PROVEN), so they judged stands by a stop the game does not have. The owner,
-/// 2026-11-03 (quiz): "ON as a correctness fix". Its by-side bench, 672 fresh pairs (seeds 8-35, 8 battery maps x 6/8/10,
-/// tier 9-10): level, score -0.4 % z -0.5, wins 501 vs 501, deliveries -0.1 %, no guard FAIL; short use presses -66 % z -6.1.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TakePitch {
-    /// The constants set when the view was taken to stop at 1 rad (a ring stand 0.95 rad, where it stopped 0.98).
-    Fixed,
-    /// From the view's real stop, `kin.pitch_scale`'s (67.48 degrees down for the client's): the same margins under it.
-    #[default]
-    ViewScale,
-}
-
 /// A battery the team believes lies where no floor can hold it is forgotten, and the team looks where it last lay on a floor (A296
 /// item 1, the owner's match 0x33e42d77): battery 2 fell through the floor where its carrier died (251-255 s, the HUD following it
 /// down to y -91.5) and the team kept it "known" there for 570 s, every bot refusing it "no stand to take it from" and none
@@ -213,84 +198,37 @@ impl ZoneSpend {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TakeTuning {
-    pub team_memory: Option<TeamMemory>,
-    pub pitch: TakePitch,
-    /// ON by default and kept in the all-off arm (`KEPT_RIGHT`): believing a battery lies where no floor holds it is proven wrong
-    /// (A298: Mamayev Kurgan's battery 2 lay 91 m under the map from 255 s to the end, and the team kept it "known" there). The
-    /// owner, 2026-11-04 (quiz): "Yes, turn it ON", a belief-correctness fix like `pitch`. Its by-side bench was identical (168
-    /// pairs: the bench world drops no battery under a floor).
-    pub drop_impossible: Option<DropImpossible>,
-    /// ON by default with `zone_take` (A296 6a+6b): their joint by-side bench, 168 pairs (8 battery maps x 6/8/10, seeds 1-7,
-    /// tier 9-10): wins 132 vs 124 (+6.5 %, z +0.7), delivered +2.2 % (z +1.2), points +2.0 %, zone takes +18 % (z +1.8), hits
-    /// level; no guard FAIL. Alone, `zone_look` was worse (wins -18.6 %, z -2.1): it walked to batteries no bot then took.
-    pub zone_look: Option<ZoneLook>,
-    pub zone_take: Option<ZoneTake>,
-    /// [A353] A take's first press is made on the move (`collect::FirstPress`): walked in upright at the route's pace,
-    /// looking at the battery, pressed on the first tick the bot's view ray meets the box within the client's 1.80 m use
-    /// ray; the crouch, the settle wait and the ring of stands only after a press that started nothing. The client starts a
-    /// use on the key's down edge when one ray meets the shape, with no angle, stance, movement or look-settle test
-    /// (`using_the_world.md`, PROVEN). Off: the last stretch walked crouched, a press only once the view settled (0.06 rad
-    /// or 1.5 s); the live recordings had 2.66 s median from 3 m to the press against a player's 0.45 s, 73 % of the bots'
-    /// presses crouched against none of the player's (the batteries findings of 2026-11-14, C1).
-    pub on_the_move: bool,
-    /// [take.known_threats] A take reads the enemies it knows of by the battery, not only the ones it sees now. On: an enemy
-    /// whose last spot the bot's or its team's own senses gave (seen, heard, told: `Track::own`, never a cheat's) within
-    /// his track's life (`sense.drop_ms`: a player remembers where a man was until he sees otherwise), unless the team saw
-    /// that spot empty (`Ctx::spot_lives`), and within the take's `exposed_m` of
-    /// the battery is a threat of the take as one seen now is (`Ctx::take_threat`): within `hold_near_m` the take waits,
-    /// looking at his spot, until he is dead (the kill feed), reloading (heard), seen and kept busy by a mate whose line
-    /// to him no cloud hides, or his spot fades (a man known only by his spot is kept busy by nobody); `commit.finish_take` does not hold such a take; and the battery's score reads each
-    /// such enemy within `hold_near_m` as the battery held (`ENEMIES_OUT` alone), any other as one, as the count. Off: only an enemy seen within 700 ms with a line eye to
-    /// eye is a threat, and every remembered enemy within 25 m weighs one on the score. The live recordings of 2026-11-13
-    /// (`owner-5/own-base-smoke-and-bait-findings.md`, part 2): 13 bots killed walking to a battery a player stood by, all
-    /// 13 knowing of him (heard 8, told 3, seen 2), none aiming at him, 7 never firing, at a median 3.4 m.
-    pub known_threats: bool,
+    pub team_memory: TeamMemory,
+    pub drop_impossible: DropImpossible,
+    pub zone_look: ZoneLook,
+    pub zone_take: ZoneTake,
     /// [take.clear_first] Every play's walk at a loose battery a man holds whom the bot knows by his spot alone
-    /// (`Ctx::held_battery`, the take's own threat by it; needs `known_threats`, and `threat.breach` for the Breach): a walk
-    /// that would bring the bot nearer him does not walk in. The team makes his spot a held line of no lanes due a Breach at
-    /// once (two crossers out of his sight, one throws first, go together); the bot waits out of his sight, sights up on
-    /// him, while the Breach runs, else at most `breach::DUE_MS`, then its play walks on (`plays::clear_first`). It ends
-    /// when he is dead, reloading, seen or faded. A carrier, a heal, a retreat and a Breach's bots are left alone. Off: each
-    /// play walks in as before (only Collect's take waits, `known_threats`). The live recordings of 2026-11-13: of the 13
-    /// bots killed by a man standing by a loose battery, 7 were walking there on plays other than Collect.
+    /// (`Ctx::held_battery`, the take's own threat by it; needs `threat.breach` for the Breach): a walk
+    /// that would bring the bot nearer him does not walk in. Off: each play walks in as before (only Collect's take waits).
     pub clear_first: bool,
-    /// [anomaly batteries] A battery whose stand lies in an energy core's zones that switch (level_02's fruit cloud; no
-    /// crossing reaches it) is taken by its own way in, stand and way out when the core's energy forecast lets it: rule (a),
-    /// no zone that switches comes on over the plan and the low states' cost is borne, or rule (b), the team behind and the
-    /// whole plan's damage borne with the crossings' spend (`plays::zone_take`, `switch_take`). Off: such a battery is not
-    /// taken ("no crossing to its zone").
-    pub switch_take: bool,
 }
 
 impl Default for TakeTuning {
     fn default() -> Self {
         Self {
-            team_memory: Some(TeamMemory::default()),
-            pitch: TakePitch::default(),
-            drop_impossible: Some(DropImpossible::default()),
-            zone_look: Some(ZoneLook::default()),
-            zone_take: Some(ZoneTake::default()),
-            on_the_move: true,
-            known_threats: true,
+            team_memory: TeamMemory::default(),
+            drop_impossible: DropImpossible::default(),
+            zone_look: ZoneLook::default(),
+            zone_take: ZoneTake::default(),
             clear_first: true,
-            switch_take: true,
         }
     }
 }
 
 impl TakeTuning {
     pub(super) fn check(&self) -> Result<(), String> {
-        if let Some(memory) = self.team_memory
-            && memory.aside_after == 0
-        {
+        if self.team_memory.aside_after == 0 {
             return Err("take.team_memory.aside_after".into());
         }
-        if let Some(zone) = self.zone_take {
-            if !(zone.in_mps > 0.0 && zone.in_mps <= 6.0) {
-                return Err("take.zone_take.in_mps".into());
-            }
-            zone.spend.check()?;
+        if !(self.zone_take.in_mps > 0.0 && self.zone_take.in_mps <= 6.0) {
+            return Err("take.zone_take.in_mps".into());
         }
+        self.zone_take.spend.check()?;
         Ok(())
     }
 }

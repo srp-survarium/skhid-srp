@@ -55,11 +55,9 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
     let mut team0 = Tuning::default();
     team0.think.commander_ms = 2_000;
     team0.think.think_ms = (100, 100);
-    team0.think.stamina = false;
     let mut team1 = team0.clone();
     team1.think.commander_ms = 9_000;
     team1.think.think_ms = (700, 700);
-    team1.think.stamina = true;
     let (bots, now) = after_one_poll(team0, team1);
     // The commander (`commander.rs`): when its team's next pass is.
     assert_eq!(bots.teams[0].next_commander, now + 2_000);
@@ -71,16 +69,13 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
     for place in [2, 3] {
         assert_eq!(bots.bots[place].as_ref().unwrap().next_think, now + 700, "team 1 bot {place}");
     }
-    // The drive (`drive_tick`, from `START_AFTER_MS` past the bot's entry on): the stamina gauge is the team's switch.
+    // The drive (`drive_tick`, from `START_AFTER_MS` past the bot's entry on): every bot has its stamina gauge.
     let mut bots = bots;
     for clock in (now + 100..=2_900).step_by(100) {
         bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
     }
-    for place in [0, 1] {
-        assert!(bots.bots[place].as_ref().unwrap().motor.gauge.is_none(), "team 0 bot {place} has no stamina");
-    }
-    for place in [2, 3] {
-        assert!(bots.bots[place].as_ref().unwrap().motor.gauge.is_some(), "team 1 bot {place} has stamina");
+    for place in 0..4 {
+        assert!(bots.bots[place].as_ref().unwrap().motor.gauge.is_some(), "bot {place} has stamina");
     }
 }
 
@@ -209,41 +204,32 @@ fn the_bench_reads_every_bodys_pockets_from_its_profile() {
     }
 }
 
-/// The kits of a bench team are built with its own tuning's pocket store (`kit.pocket_store`): team 1 on the old store has
-/// profiles whose stacks are stored at the count, the stand-in's drugs and the bots' prior follow them, and team 0 keeps the
-/// store of 100.
+/// The kits of a bench team are built with the pocket store of 100: profiles store stacks behind the slot, and the
+/// stand-in's drugs and the bots' prior follow them.
 #[test]
-fn the_kits_of_team_1_are_built_with_team_1s_pocket_store() {
+fn the_kits_are_built_with_the_pocket_store() {
     use crate::v026g::bots::stock::{Drug, Pantry};
     use survarium::v026g::loadouts::{BotEquipment, BotTier, RusherKits};
-    let mut team1 = Tuning::default();
-    team1.kit.pocket_store = false;
     let teams = [0u8, 0, 1, 1];
     let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
-    let roster = bench_roster(&teams, equipment, &tunings(Tuning::default(), team1));
-    for (place, &team) in teams.iter().enumerate() {
+    let roster = bench_roster(&teams, equipment, &tunings(Tuning::default(), Tuning::default()));
+    for place in 0..teams.len() {
         let pantry = Pantry::of_profile(&roster.profiles[place]);
-        let per_life = team == 0;
-        // The medkits of the kit: 2 in the slot, 100 behind it (team 0) or 2 (team 1).
-        assert_eq!(pantry.total(Drug::Medkit), if per_life { 100 } else { 2 }, "place {place}");
+        assert_eq!(pantry.total(Drug::Medkit), 100, "place {place}");
         let heal = crate::v026g::bots::tests::standin_heal::Heal::of_profile(&roster.profiles[place]);
-        assert_eq!(heal.store_of(Drug::Medkit), if per_life { 100 } else { 2 }, "place {place}");
-        // The frag the stand-in carries (the support's) has the same store.
+        assert_eq!(heal.store_of(Drug::Medkit), 100, "place {place}");
         for kits in &roster.grenades[place] {
-            assert!(kits.stored == 0 || kits.stored == if per_life { 100 } else { kits.count }, "place {place} {kits:?}");
+            assert!(kits.stored == 0 || kits.stored == 100, "place {place} {kits:?}");
         }
     }
 }
 
 /// What each team's avoidance made of the throw keys of its first bots, with `throws` given to every place: both teams' first
-/// bots press the throw key, a mate of each stands where it comes to rest. Team 0's tuning reads the bots' pockets
-/// (`avoid.bot_pockets`), team 1's does not.
+/// bots press the throw key, a mate of each stands where it comes to rest.
 fn grenade_probe(throws: impl Fn() -> crate::v026g::bots::live_grenades::Throws) -> [[crate::v026g::bots::grenade_threat::AvoidStats; 4]; 2] {
     use crate::v026g::bots::live_grenades::Phase;
     use crate::v026g::drive::key;
-    let mut team1 = Tuning::default();
-    team1.avoid.bot_pockets = false;
-    let (mut bots, mut now) = after_one_poll(Tuning::default(), team1);
+    let (mut bots, mut now) = after_one_poll(Tuning::default(), Tuning::default());
     bots.set_throws((0..4).map(|_| throws()).collect());
     let fix = |time: u32, feet: Vec3, keys: u32| Fix { fall: None, controller: None, gates: None, jump: None,
         time,
@@ -275,25 +261,22 @@ fn grenade_probe(throws: impl Fn() -> crate::v026g::bots::live_grenades::Throws)
     bots.grenade_counts()
 }
 
-/// The avoidance of a grenade the live list holds from a bot's key with its pockets read and empty is each team's own switch
-/// (`avoid.bot_pockets`): the team whose tuning reads the bots' pockets (team 0) refuses it, the team whose tuning does not
-/// (team 1) knows of it, as its mates are told from the launch.
+/// An assumed grenade (from a bot's throw key with pockets read and empty) is refused by both teams.
 #[test]
-fn an_assumed_grenade_is_refused_by_the_team_whose_tuning_reads_the_bots_pockets() {
+fn an_assumed_grenade_is_refused_by_bots_reading_pockets() {
     use crate::v026g::bots::live_grenades::{Pocketed, Pockets, Throws, Whose};
     let medkit = || Throws::Bot(Pockets::new([Some((Pocketed::Other, 1)), None, None, None, None, None]).into());
     let counts = grenade_probe(medkit);
     let assumed = Whose::Assumed.index();
     let noticed = |team: usize| counts[team].iter().map(|a| a.noticed.iter().sum::<u32>()).sum::<u32>();
-    assert_eq!(noticed(0), 0, "team 0 reads the bots' pockets: it knows of none");
-    assert!(counts[0][assumed].refused >= 1, "and it counts what it refused: {counts:?}");
-    assert!(noticed(1) >= 1, "team 1 knows of its own: {counts:?}");
-    assert_eq!(counts[1][assumed].refused, 0);
-    assert!(counts[1][assumed].noticed_mate >= 1, "a teammate's, told from the launch");
+    for team in 0..2 {
+        assert_eq!(noticed(team), 0, "team {team} reads the bots' pockets: it knows of none");
+        assert!(counts[team][assumed].refused >= 1, "team {team} counts what it refused: {counts:?}");
+    }
 }
 
 /// A throw key of a bot whose pockets were never read (the bench's bots, which do not call `set_throws`) may throw a frag: every
-/// team dodges it, the team that reads the bots' pockets too, and none is counted as refused. The bench is then as the tip.
+/// team dodges it, and none is counted as refused.
 #[test]
 fn a_grenade_of_a_bot_with_unread_pockets_is_dodged_by_every_team() {
     use crate::v026g::bots::live_grenades::{Throws, Whose};
@@ -307,40 +290,17 @@ fn a_grenade_of_a_bot_with_unread_pockets_is_dodged_by_every_team() {
 }
 
 /// The frag cap's wiring through `Bots::poll`: each poll hands every bot the frags its kit holds (`Throws::frags_left`), none for
-/// a kit nobody read, and the cap itself is the team's own tuning (`aim.combat.grenade_kit_cap`).
+/// a kit nobody read.
 #[test]
-fn the_frags_a_kit_holds_reach_the_reflex_of_each_bot_and_the_cap_is_a_team_switch() {
+fn the_frags_a_kit_holds_reach_the_reflex_of_each_bot() {
     use crate::v026g::bots::live_grenades::{Pocketed, Pockets, Throws};
-    let mut team1 = Tuning::default();
-    team1.aim.combat.grenade_kit_cap = false;
-    let (mut bots, now) = after_one_poll(Tuning::default(), team1);
+    let (mut bots, now) = after_one_poll(Tuning::default(), Tuning::default());
     let medkit = || Throws::Bot(Pockets::new([Some((Pocketed::Other, 1)), None, None, None, None, None]).into());
     let frags = || Throws::Bot(Pockets::new([None, Some((Pocketed::Frag, 2)), None, None, None, None]).into());
     bots.set_throws(vec![medkit(), frags(), medkit(), Throws::GrenadeKeyIsFrag]);
     bots.poll(Clock { clock: now + 100, time_left_s: 600.0, total_s: 900.0, playing: true });
     let held: Vec<_> = (0..4).map(|place| bots.bots[place].as_ref().unwrap().reflex.frags_left()).collect();
     assert_eq!(held, [Some(0), Some(2), Some(0), None]);
-    assert!(bots.tunings.of(0).aim.combat.grenade_kit_cap && !bots.tunings.of(1).aim.combat.grenade_kit_cap);
-}
-
-/// The walk out of a damage zone (`feel.zone_lines`, A136) is the rule of the team whose bot walks: team 1's off, team 0's on.
-#[test]
-fn the_zone_walk_is_the_rule_of_the_team_whose_bot_walks() {
-    let mut team1 = Tuning::default();
-    team1.feel.zone_lines = false;
-    let teams = [0u8, 1];
-    let bots = Bots::new_with(
-        0x7EA5,
-        Mode::TeamDeathmatch,
-        0,
-        &teams,
-        &[true; 2],
-        &[None; 2],
-        tunings(Tuning::default(), team1),
-        Trace::none(0),
-    );
-    assert!(bots.bots[0].as_ref().unwrap().motor.feel.zone_lines);
-    assert!(!bots.bots[1].as_ref().unwrap().motor.feel.zone_lines);
 }
 
 /// The facts of a world (`facts.rs`): a team whose battery cheat is on has no HUD of the batteries. Team 1's dropped battery is
@@ -380,186 +340,15 @@ fn the_facts_read_the_battery_cheat_of_the_team_they_are_for() {
     assert!(!hud_of_team_1(false, true), "team 1's cheat is on: no HUD, whatever team 0's is");
 }
 
-/// A battery lies in a zone so wide that no straight walk crosses to it, which only the motor's own route over the zone
-/// offers (`route_crossing` `total`); how many bots of each team go for it, when team 0's and team 1's tunings are the
-/// arguments (the HUD shows the lying battery, the way out is not priced: a walk of 26 m through the zone would be). A bot
-/// goes for it when it holds the play at any poll of the last 5 s: the four stand 12 to 20 m from the enemy with no world
-/// to end the fight, so a bot that goes for it is between two of its plays now and then, and one moment's read flips with
-/// any change of the fight's timing (A277: the reloads' moments).
-fn collectors_of_a_wide_zone(damage: mapdata::Damage, mut team0: Tuning, mut team1: Tuning) -> [usize; 2] {
-    use mapdata::{Rotation, Shape, ShapeKind, Zone, ZoneKind};
-    let at = Vec3::new(25.0, 0.0, 32.0);
-    let world = super::tactics::tests::field_with(|map| {
-        for (id, team, x) in [(0, 0, 12.0), (1, 1, 68.0)] {
-            let position = Vec3::new(x, 0.0, 30.0);
-            map.containers.push(mapdata::Container {
-                position,
-                team,
-                id,
-                use_shapes: vec![Shape {
-                    kind: ShapeKind::Box,
-                    center: position + Vec3::new(0.0, 1.0, 0.0),
-                    rotation: Rotation::IDENTITY,
-                    half: Vec3::new(1.0, 0.85, 0.65),
-                }],
-            });
-        }
-        map.battery_spawners = vec![mapdata::BatterySpawner { position: at, item: at, layer: "default".into() }];
-        map.zones.push(Zone {
-            kind: ZoneKind::Damage,
-            name: "toxic".into(),
-            team: -1,
-            position: Vec3::new(25.0, 0.0, 32.0),
-            protection: None,
-            damage_type: "toxic".into(),
-            damage: Some(damage),
-            shapes: vec![Shape {
-                kind: ShapeKind::Sphere,
-                center: Vec3::new(25.0, 1.0, 32.0),
-                rotation: Rotation::IDENTITY,
-                half: Vec3::new(26.0, 26.0, 26.0),
-            }],
-        });
-    });
-    team0.cheats.batteries = false;
-    team1.cheats.batteries = false;
-    team0.hazard.price_way_out = false;
-    team1.hazard.price_way_out = false;
-    // [take.known_threats] Each team stands 15-16 m from the battery in the other's sight, which scores it out by the
-    // enemies' distance: this test reads the crossing rule alone.
-    team0.take.known_threats = false;
-    team1.take.known_threats = false;
-    let teams = [0u8, 0, 1, 1];
-    let mut bots = Bots::new_with(
-        0x7EA6,
-        Mode::Batteries,
-        0,
-        &teams,
-        &[true; 4],
-        &[None; 4],
-        tunings(team0, team1),
-        Trace::none(0),
-    );
-    bots.map_ready(world);
-    let spots = [(10.0, 10.0), (10.0, 14.0), (10.0, 26.0), (10.0, 30.0)];
-    for place in 0..4 {
-        bots.entered(place, true, 0);
-    }
-    let mut went = [false; 4];
-    for clock in (100..=20_000u32).step_by(100) {
-        if clock % 1_000 == 0 {
-            for (place, (x, z)) in spots.into_iter().enumerate() {
-                let fix = Fix { fall: None, controller: None, gates: None, jump: None,
-                    time: clock,
-                    alive: true,
-                    inserted: 100,
-                    feet: Some(Vec3::new(x, 0.0, z)),
-                    yaw: 0.0,
-                    pitch: 0.0,
-                    keys: 0,
-                    speed: Some(0.0),
-                };
-                bots.fixed(place, fix, Some(1.0));
-            }
-            bots.facts(WorldFacts { time: clock, batteries: vec![BatteryState::Free(at)], marks: vec![0], ..WorldFacts::default() });
-        }
-        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
-        if clock > 15_000 {
-            for (place, went) in went.iter_mut().enumerate() {
-                *went |= bots.bots[place]
-                    .as_ref()
-                    .and_then(|bot| bot.assignment.as_ref())
-                    .is_some_and(|a| a.kind == PlayKind::Collect);
-            }
-        }
-    }
-    let mut count = [0usize; 2];
-    for (place, team) in teams.iter().enumerate() {
-        count[usize::from(*team)] += usize::from(went[place]);
-    }
-    count
-}
-
-/// The plays' reads of the hazard switches (`Ctx::tuning`, `plays/collect.rs`): a battery lies in a zone so wide that no straight
-/// walk crosses to it, which only the motor's own route over the zone offers (`route_crossing` `total`). Team 0's switch is on,
-/// team 1's off, so only team 0's bots go for the battery: the same situation, two answers by tuning. Swapped, the answers
-/// swap.
-#[test]
-fn the_crossing_rule_is_read_from_the_tuning_of_the_bots_team() {
-    use crate::v026g::bots::tuning::RouteCrossing;
-    let goes_for_it = |route0: RouteCrossing, route1: RouteCrossing| -> [usize; 2] {
-        let (mut team0, mut team1) = (Tuning::default(), Tuning::default());
-        team0.hazard.route_crossing = route0;
-        team1.hazard.route_crossing = route1;
-        let damage = mapdata::Damage { max_hit: 0.01, interval_ms: 1000, parts: 2, ..mapdata::Damage::default() };
-        collectors_of_a_wide_zone(damage, team0, team1)
-    };
-    let [t0, t1] = goes_for_it(RouteCrossing::Total, RouteCrossing::Off);
-    assert!(t0 > 0 && t1 == 0, "team 0 (routes) {t0} collect, team 1 (off) {t1}");
-    let [t0, t1] = goes_for_it(RouteCrossing::Off, RouteCrossing::Total);
-    assert!(t0 == 0 && t1 > 0, "swapped: team 0 (off) {t0} collect, team 1 (routes) {t1}");
-}
-
-/// The price of a zone's hit by its place in the zone (`zone_intensity`) is a team's: a zone that falls off from its centre to
-/// nothing at its rim, whose hit at the full price is more than the bots can bear on the way to a battery at its centre, is
-/// crossed for it by the team whose tuning says so and refused by the other, the same situation; swapped, the answers swap.
-#[test]
-fn the_zone_intensity_rule_is_read_from_the_tuning_of_the_bots_team() {
-    let goes_for_it = |intensity0: bool, intensity1: bool| -> [usize; 2] {
-        let (mut team0, mut team1) = (Tuning::default(), Tuning::default());
-        team0.hazard.zone_intensity = intensity0;
-        team1.hazard.zone_intensity = intensity1;
-        // Both teams at the old half-and-0.4 spend in every class (`ZoneSpend`): the test is the price, not the class.
-        for team in [&mut team0, &mut team1] {
-            if let Some(rule) = team.take.zone_take.as_mut() {
-                let half = crate::v026g::bots::tuning::Spend { share: 0.5, left: 0.4 };
-                let s = &mut rule.spend;
-                (s.opening, s.after_opening, s.last_batteries, s.carrier, s.late_carrier, s.deciding_carry) = (half, half, half, half, half, half);
-            }
-        }
-        let damage = mapdata::Damage {
-            // 0.028 a second at the centre: the walk in, the walk out and the take cost 25 times that at the full hit (0.7 of
-            // the health, over the half a crossing may take), 14 times that at the intensity (0.4, borne).
-            max_hit: 0.014,
-            interval_ms: 1000,
-            parts: 2,
-            hit_curve: vec![(0.0, 1.0), (1.0, 0.0)],
-            ..mapdata::Damage::default()
-        };
-        collectors_of_a_wide_zone(damage, team0, team1)
-    };
-    let [t0, t1] = goes_for_it(true, false);
-    assert!(t0 > 0 && t1 == 0, "team 0 (intensity) {t0} collect, team 1 (full hit) {t1}");
-    let [t0, t1] = goes_for_it(false, true);
-    assert!(t0 == 0 && t1 > 0, "swapped: team 0 (full hit) {t0} collect, team 1 (intensity) {t1}");
-}
-
-/// The cover rule (`cover.pierce`) is a team's: team 1 tests cover as bullets (a crate is no cover from them) when team 1's
-/// tuning says so, whatever team 0's is, and the other way round. The rule reaches the plays and the reflex through
-/// `Bots::think`'s one `tuning_of(team)` (`Due::tuning`, `Situation::cover`), the same place the probes above exercise; no
-/// play of the soak field asks a cover question, so the rule is read where a think takes it from.
+/// The cover rule's spot cost is a team's tuning: team 1 and team 0 each read their own `cover.spot_cost`.
 #[test]
 fn the_cover_rule_is_the_rule_of_the_team_that_asks() {
-    let rules = |team0_pierce: bool, team1_pierce: bool| {
-        let (mut team0, mut team1) = (Tuning::default(), Tuning::default());
-        if !team0_pierce {
-            team0.cover.pierce = None;
-        }
-        if !team1_pierce {
-            team1.cover.pierce = None;
-        }
-        let (bots, _) = after_one_poll(team0, team1);
-        [0u8, 1].map(|team| bots.tuning_of(team).cover.rule().is_some())
-    };
-    // The spot cost is a team's too: team 1 weighs its hiding spots, team 0 only filters them.
     let (mut team0, mut team1) = (Tuning::default(), Tuning::default());
-    team0.cover.spot_cost = None;
-    team1.cover.spot_cost = crate::v026g::bots::tuning::SpotCost::try_from(1.0).ok();
+    team0.cover.spot_cost = crate::v026g::bots::tuning::SpotCost::of(0.5);
+    team1.cover.spot_cost = crate::v026g::bots::tuning::SpotCost::of(1.0);
     let (bots, _) = after_one_poll(team0, team1);
-    let costs = [0u8, 1].map(|team| bots.tuning_of(team).cover.rule().and_then(|rule| rule.spot_cost).map(|c| c.get()));
-    assert_eq!(costs, [None, Some(1.0)], "each team's own spot cost");
-    assert_eq!(rules(false, true), [false, true], "team 1 pierce-aware, team 0 solid");
-    assert_eq!(rules(true, false), [true, false], "team 1 solid, team 0 pierce-aware");
+    let costs = [0u8, 1].map(|team| bots.tuning_of(team).cover.rule().spot_cost.get());
+    assert_eq!(costs, [0.5, 1.0], "each team's own spot cost");
 }
 
 /// Two bots a side, 30 m apart across x = 35 on the soak field, each facing the other team, in play.
@@ -610,15 +399,10 @@ fn across_middle(pours: u32) -> crate::v026g::bots::smoke::Cloud {
     }
 }
 
-/// Smoke (`smoke.sight`): team 0 reads the clouds, team 1 does not. A cloud between the teams, two bots a side facing
-/// each other 30 m apart on the soak field, polled through the real think for 3 s: team 0's bots never see team 1's,
-/// team 1's see team 0's through it.
+/// Smoke blocks sight for both teams when a cloud lies between them.
 #[test]
-fn a_cloud_blocks_the_sight_of_the_team_whose_tuning_reads_smoke_only() {
-    let team0 = Tuning::default();
-    let mut team1 = Tuning::default();
-    team1.smoke.sight = false;
-    let mut bots = facing_bots(team0, team1, 0x5E0C);
+fn a_cloud_blocks_sight_between_teams() {
+    let mut bots = facing_bots(Tuning::default(), Tuning::default(), 0x5E0C);
     bots.tracker.add_cloud(across_middle(0));
     for clock in (1_100..=4_000).step_by(100) {
         bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
@@ -627,11 +411,8 @@ fn a_cloud_blocks_the_sight_of_the_team_whose_tuning_reads_smoke_only() {
         let bot = bots.bots[place].as_ref().unwrap();
         bot.memory.all_seen(4_000, 4_000).iter().map(|t| t.who()).collect::<Vec<_>>()
     };
-    for place in [0, 1] {
-        assert!(seen(place).is_empty(), "team 0 bot {place} saw {:?} through the smoke", seen(place));
-    }
-    for place in [2, 3] {
-        assert!(!seen(place).is_empty(), "team 1 bot {place} (smoke not read) saw nobody");
+    for place in 0..4 {
+        assert!(seen(place).is_empty(), "bot {place} saw {:?} through the smoke", seen(place));
     }
 }
 
@@ -665,14 +446,13 @@ fn the_smoke_counts_fire_when_a_cloud_comes_between_two_fighting_teams() {
     }
 }
 
-/// The spacing switches are a team's too: team 1 plays without Buddy, team 0 as today. The switches reach the plays through
-/// `Bots::think`'s one `tuning_of(team)` (`Due::tuning`), the place the probes above exercise.
+/// The spacing switches are a team's too: team 1 and team 0 each read their own `spacing.lane_draw`.
 #[test]
 fn the_spacing_switches_are_the_switches_of_the_team_that_asks() {
     let (team0, mut team1) = (Tuning::default(), Tuning::default());
-    team1.spacing.buddy = false;
+    team1.spacing.lane_draw = None;
     let (bots, _) = after_one_poll(team0, team1);
-    assert_eq!([0u8, 1].map(|team| bots.tuning_of(team).spacing.buddy), [true, false]);
+    assert_eq!([0u8, 1].map(|team| bots.tuning_of(team).spacing.lane_draw.is_some()), [true, false]);
 }
 
 /// The gang-up cap (PR C item 20) is a team's switch: team 0 as today (on), team 1 without it. The commander of a team builds
@@ -685,53 +465,32 @@ fn the_gang_up_switch_is_the_switch_of_the_team_that_asks() {
     assert_eq!([0u8, 1].map(|team| bots.tuning_of(team).threat.gang_rule().is_some()), [true, false]);
 }
 
-/// The edge watch (`smoke.react_watch`) through the real poll, one team's switch on: a cloud of each team between them
-/// from the start, nobody sees anybody. Only the team whose tuning has it watches, and only the other team's cloud
-/// (its own is told after `told_ms`); its bots look at the edge on the cloud's floor (a note a cloud).
+/// Edge watch through the real poll: a cloud of each team between them from the start, nobody sees anybody.
+/// Each team watches only the other team's cloud, looking at the edge on the cloud's floor (a note per bot).
 #[test]
-fn only_the_team_whose_tuning_reads_react_watch_watches_a_clouds_near_edge() {
+fn each_team_watches_only_the_other_teams_clouds_near_edge() {
     use crate::v026g::bots::smoke::tally::{self, Event};
-    let run = |on: u8| {
-        let before = tally::counts();
-        let (mut team0, mut team1) = (Tuning::default(), Tuning::default());
-        // On by default: both off, then one team's on.
-        team0.smoke.react_watch = false;
-        team1.smoke.react_watch = false;
-        if on == 0 {
-            team0.smoke.react_watch = true;
-        } else {
-            team1.smoke.react_watch = true;
-        }
-        let mut bots = facing_bots(team0, team1, 0x5E0F);
-        // Team 1's cloud (thrown by place 2) across the middle; team 0's (place 0) beside it.
-        bots.tracker.add_cloud(across_middle(0));
-        bots.tracker.add_cloud(crate::v026g::bots::smoke::Cloud {
-            by: 0,
-            team: 0,
-            centre: Vec3::new(35.0, 0.0, 42.0),
-            ..across_middle(0)
-        });
-        let mut notes = Vec::new();
-        for clock in (1_100..=6_000).step_by(100) {
-            let (_, polled) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
-            notes.extend(polled);
-        }
-        let after = tally::counts();
-        let watched = [0, 1].map(|team| after[team][Event::EdgeWatch as usize] - before[team][Event::EdgeWatch as usize]);
-        let edges: Vec<String> = notes.iter().filter(|n| n.text.contains("watches the edge")).map(|n| n.text.clone()).collect();
-        (watched, edges)
-    };
-    let (watched, edges) = run(0);
-    assert!(watched[0] > 0 && watched[1] == 0, "{watched:?}");
-    assert_eq!(edges.len(), 2, "one note per bot of team 0: {edges:?}");
-    for edge in &edges {
-        assert!(edge.contains("player 2's smoke"), "only the other team's cloud: {edge}");
-        // On the cloud's floor (y 0): the glance looks a chest's height over it.
-        assert!(edge.contains(", 0.0, "), "{edge}");
+    let before = tally::counts();
+    let mut bots = facing_bots(Tuning::default(), Tuning::default(), 0x5E0F);
+    // Team 1's cloud (thrown by place 2) across the middle; team 0's (place 0) beside it.
+    bots.tracker.add_cloud(across_middle(0));
+    bots.tracker.add_cloud(crate::v026g::bots::smoke::Cloud {
+        by: 0,
+        team: 0,
+        centre: Vec3::new(35.0, 0.0, 42.0),
+        ..across_middle(0)
+    });
+    let mut notes = Vec::new();
+    for clock in (1_100..=6_000).step_by(100) {
+        let (_, polled) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        notes.extend(polled);
     }
-    let (watched, edges) = run(1);
-    assert!(watched[1] > 0 && watched[0] == 0, "{watched:?}");
-    assert!(edges.iter().all(|edge| edge.contains("player 0's smoke")), "{edges:?}");
+    let after = tally::counts();
+    let watched = [0, 1].map(|team| after[team][Event::EdgeWatch as usize] - before[team][Event::EdgeWatch as usize]);
+    let edges: Vec<String> = notes.iter().filter(|n| n.text.contains("watches the edge")).map(|n| n.text.clone()).collect();
+    assert!(watched[0] > 0 && watched[1] > 0, "{watched:?}");
+    assert!(edges.iter().any(|e| e.contains("player 2's smoke") && e.contains(", 0.0, ")), "{edges:?}");
+    assert!(edges.iter().any(|e| e.contains("player 0's smoke") && e.contains(", 0.0, ")), "{edges:?}");
 }
 
 /// The kit smoke (`kit.smoke`) of a bench team is built with its own tuning: team 1 on carries a `rdg-m` in its profiles,
@@ -901,13 +660,10 @@ fn a_hit_is_a_teams_own_by_its_own_credit_window() {
 }
 
 /// [Gap 14] A bot's fight decisions go by its last hit only when the worlds show it was an enemy's (its received damage
-/// grew in that world's interval): a zone's or a fall's hit leaves the last enemy hit as it was. With `combat.hit_kind`
-/// off (team 1) any hit counts, as before.
+/// grew in that world's interval): a zone's or a fall's hit leaves the last enemy hit as it was.
 #[test]
 fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
     use crate::v026g::bots::motor::Hurt;
-    let mut off = Tuning::default();
-    off.aim.combat.hit_kind = false;
     let mut bots = Bots::new_with(
         0x14A,
         Mode::Batteries,
@@ -915,7 +671,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
         &[0, 1],
         &[true, true],
         &[None, None],
-        tunings(Tuning::default(), off),
+        tunings(Tuning::default(), Tuning::default()),
         Trace::none(0),
     );
     let world = |bots: &mut Bots, time: u32, last_hit: u32, received: [f32; 2]| {
@@ -930,10 +686,10 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
     // A bullet at 3.1 s: the received damage grew.
     world(&mut bots, 4_000, 3_100, [20.0, 20.0]);
     assert_eq!((fight_hit(&bots, 0), fight_hit(&bots, 1)), (Some(3_100), Some(3_100)));
-    // A zone's hit at 5.5 s: no growth. Team 0 keeps the enemy's hit; team 1 (off) takes any.
+    // A zone's hit at 5.5 s: no growth. Both bots keep the enemy's hit.
     world(&mut bots, 6_000, 5_500, [20.0, 20.0]);
-    assert_eq!((fight_hit(&bots, 0), fight_hit(&bots, 1)), (Some(3_100), Some(5_500)));
-    // A world with no statistics: that world's last hit is taken as any hit (the old rule), and the world counted.
+    assert_eq!((fight_hit(&bots, 0), fight_hit(&bots, 1)), (Some(3_100), Some(3_100)));
+    // A world with no statistics: that world's last hit is taken as any hit, and the world counted.
     bots.received_damage(None);
     bots.hurt(0, Hurt::of([None, None], 7_000, 8_000));
     bots.hit_kind(0, 8_000);

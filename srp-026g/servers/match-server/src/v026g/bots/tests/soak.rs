@@ -240,30 +240,25 @@ pub(crate) fn soak_volume(
 #[ignore]
 fn aim_last_known_soaks() {
     for volume in [HitVolume::Disc, HitVolume::ON] {
-        let mut sums = [[0u64; 4]; 2];
+        let mut sums = [0u64; 4];
         for seed in 1..=12u64 {
-            for (arm, on) in [false, true].into_iter().enumerate() {
-                let mut tuning = bench_tuning();
-                tuning.aim.combat.aim_last_known = on;
-                let before = super::aimpoint::fallback_aims();
-                let out = soak_volume(4, 0, 12, None, 120, seed, tuning, volume);
-                let after = super::aimpoint::fallback_aims();
-                let (n, metres) = (after.0 - before.0, after.1 - before.1);
-                sums[arm][0] += u64::from(out.shots);
-                sums[arm][1] += u64::from(out.hits);
-                sums[arm][2] += n;
-                sums[arm][3] += (metres * 10.0) as u64;
-                println!(
-                    "{volume:?} seed {seed} on {on}: shots {} hits {} kills {:?} walled {} hidden {}; fallback aims {n}, mean {:.1} m off his chest",
-                    out.shots, out.hits, out.kills, out.walled, out.hidden, if n > 0 { metres / n as f64 } else { 0.0 }
-                );
-            }
-        }
-        for (arm, s) in sums.iter().enumerate() {
+            let tuning = bench_tuning();
+            let before = super::aimpoint::fallback_aims();
+            let out = soak_volume(4, 0, 12, None, 120, seed, tuning, volume);
+            let after = super::aimpoint::fallback_aims();
+            let (n, metres) = (after.0 - before.0, after.1 - before.1);
+            sums[0] += u64::from(out.shots);
+            sums[1] += u64::from(out.hits);
+            sums[2] += n;
+            sums[3] += (metres * 10.0) as u64;
             println!(
-                "{volume:?} on {}: shots {} hits {} rate {:.3}; fallback aims {} mean {:.1} m",
-                arm == 1, s[0], s[1], s[1] as f64 / s[0].max(1) as f64, s[2], s[3] as f64 / 10.0 / s[2].max(1) as f64
+                "{volume:?} seed {seed}: shots {} hits {} kills {:?} walled {} hidden {}; fallback aims {n}, mean {:.1} m off his chest",
+                out.shots, out.hits, out.kills, out.walled, out.hidden, if n > 0 { metres / n as f64 } else { 0.0 }
             );
         }
+        println!(
+            "{volume:?}: shots {} hits {} rate {:.3}; fallback aims {} mean {:.1} m",
+            sums[0], sums[1], sums[1] as f64 / sums[0].max(1) as f64, sums[2], sums[3] as f64 / 10.0 / sums[2].max(1) as f64
+        );
     }
 }

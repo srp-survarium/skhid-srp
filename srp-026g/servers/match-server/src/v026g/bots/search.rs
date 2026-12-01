@@ -1,5 +1,4 @@
 use super::*;
-use super::tuning::SearchQueue;
 
 /// A goal no way was found to is not planned to again for this long, ms.
 pub(super) const NO_WAY_RETRY_MS: u32 = 500;
@@ -33,32 +32,21 @@ pub(super) const SEARCHES_PER_POLL: u32 = 2;
 ///
 /// The one owner of the drive's budget: a search starts only through
 /// [`Self::grant`], goes on only through [`Self::resume`], and the floors it
-/// spends are booked when its [`Grant`] drops. How the match's bots share it
-/// is [`SearchQueue`]:
-/// - `FirstCome` (as it was): one pool and one search under way for the
-///   whole match, taken by place order, so the first places (team 0 on the
-///   bench, the first to join live) claim first, and one bot's long search
-///   holds every other bot's;
-/// - `Fair`: the poll's searches are the match's, but the bots go in turn
-///   by team, one of each, the team that did not get the last search first,
-///   and each team round robin from the bot after its last served one (a
-///   bot that keeps asking is served within its team's size of grants); the
-///   floors are each team's by its living bots (a team's costly searches
-///   starve only its own bots), a team whose bots have all gone lending the
-///   rest to the other; each team has its own search under way, which after
-///   the poll's bots goes on with what both teams left.
+/// spends are booked when its [`Grant`] drops. The poll's searches are the
+/// match's, and the bots go in turn by team, one of each, the team that did
+/// not get the last search first, and each team round robin from the bot after
+/// its last served one (a bot that keeps asking is served within its team's
+/// size of grants); the floors are each team's by its living bots (a team's
+/// costly searches starve only its own bots), a team whose bots have all gone
+/// lending the rest to the other; each team has its own search under way,
+/// which after the poll's bots goes on with what both teams left.
 pub(super) struct Searching {
-    queue: Queue,
-}
-
-/// [`Searching`]'s state by [`SearchQueue`].
-enum Queue {
-    /// One pool: the poll's searches and floors left, the match's search
-    /// under way.
-    FirstCome { left: u32, floors: usize, pending: Option<Box<Pending>> },
-    /// The poll's searches left (the match's), each team's part, and the
-    /// team that goes first (the one that did not get the last search).
-    Fair { left: u32, teams: [Share; 2], first: u8 },
+    /// The poll's searches left (the match's).
+    left: u32,
+    /// Each team's part.
+    teams: [Share; 2],
+    /// The team that goes first (the one that did not get the last search).
+    first: u8,
 }
 
 /// A team's part of a fair queue.
@@ -167,7 +155,7 @@ pub mod queue {
 
 impl Default for Searching {
     fn default() -> Self {
-        Self { queue: Queue::FirstCome { left: SEARCHES_PER_POLL, floors: 0, pending: None } }
+        Self { left: SEARCHES_PER_POLL, teams: [Share::new(), Share::new()], first: 0 }
     }
 }
 
@@ -214,24 +202,16 @@ impl Drop for Grant<'_> {
             queue::add(self.team, queue::FLOORS, spent as u64);
             queue::add(self.team, queue::OVERDRAWN, self.overdraft.0 as u64);
         }
-        let past = match &mut self.searching.queue {
-            Queue::FirstCome { floors, .. } => {
-                let taken = spent.min(*floors);
-                *floors -= taken;
-                spent - taken
-            }
-            Queue::Fair { teams, .. } => {
-                let own = usize::from(self.team & 1);
-                let from_own = spent.min(teams[own].floors);
-                teams[own].floors -= from_own;
-                let rest = spent - from_own;
-                let from_other = rest.min(teams[1 - own].floors);
-                teams[1 - own].floors -= from_other;
-                #[cfg(test)]
-                queue::add(self.team, queue::HANDED_OVER, from_other as u64);
-                rest - from_other
-            }
-        };
+        let own = usize::from(self.team & 1);
+        let teams = &mut self.searching.teams;
+        let from_own = spent.min(teams[own].floors);
+        teams[own].floors -= from_own;
+        let rest = spent - from_own;
+        let from_other = rest.min(teams[1 - own].floors);
+        teams[1 - own].floors -= from_other;
+        #[cfg(test)]
+        queue::add(self.team, queue::HANDED_OVER, from_other as u64);
+        let past = rest - from_other;
         // Past both teams' floors: past the poll's cap (the bench's count).
         #[cfg(test)]
         queue::add(self.team, queue::OVER_POLL, past as u64);
@@ -241,38 +221,27 @@ impl Drop for Grant<'_> {
 }
 
 impl Searching {
-    /// A new poll's searches and `floors` by `queue`, for the living bots of
-    /// each team `living` (`Fair` shares the floors by them; a team with none,
+    /// A new poll's searches and `floors`, for the living bots of
+    /// each team `living` (shares the floors by them; a team with none,
     /// such as the humans' side of a PvB match, has none and is done).
-    pub(super) fn new_poll(&mut self, queue: SearchQueue, floors: usize, living: [usize; 2]) {
-        let left = SEARCHES_PER_POLL;
-        match (queue, &mut self.queue) {
-            (SearchQueue::FirstCome, Queue::FirstCome { left: l, floors: f, .. }) => (*l, *f) = (left, floors),
-            (SearchQueue::FirstCome, _) => self.queue = Queue::FirstCome { left, floors, pending: None },
-            (SearchQueue::Fair, Queue::FirstCome { .. }) => {
-                self.queue = Queue::Fair { left, teams: [Share::new(), Share::new()], first: 0 };
-                self.new_poll(queue, floors, living);
-            }
-            (SearchQueue::Fair, Queue::Fair { left: l, teams, .. }) => {
-                *l = left;
-                let all = living[0] + living[1];
-                let zero = (floors * living[0]).checked_div(all).unwrap_or(0);
-                let shares = [zero, if all == 0 { 0 } else { floors - zero }];
-                for (t, share) in teams.iter_mut().enumerate() {
-                    share.floors = shares[t];
-                    share.going = if living[t] == 0 { Going::Done } else { Going::Going };
-                    #[cfg(test)]
-                    {
-                        share.starved = false;
-                    }
-                }
+    pub(super) fn new_poll(&mut self, floors: usize, living: [usize; 2]) {
+        self.left = SEARCHES_PER_POLL;
+        let all = living[0] + living[1];
+        let zero = (floors * living[0]).checked_div(all).unwrap_or(0);
+        let shares = [zero, if all == 0 { 0 } else { floors - zero }];
+        for (t, share) in self.teams.iter_mut().enumerate() {
+            share.floors = shares[t];
+            share.going = if living[t] == 0 { Going::Done } else { Going::Going };
+            #[cfg(test)]
+            {
+                share.starved = false;
             }
         }
     }
 
-    /// The places of `bots` in the order the poll takes them: by place
-    /// (`FirstCome`); in turn by team, one of each, the team that goes first
-    /// first, each team from its round robin's place on (`Fair`).
+    /// The places of `bots` in the order the poll takes them: in turn by team,
+    /// one of each, the team that goes first first, each team from its round
+    /// robin's place on.
     pub(super) fn order(&self, bots: &[Option<Bot>]) -> Vec<usize> {
         let teams: Vec<Option<u8>> = bots.iter().map(|b| b.as_ref().map(|b| b.team & 1)).collect();
         self.order_of(&teams)
@@ -280,17 +249,14 @@ impl Searching {
 
     /// [`Self::order`] for each place's team (`None`: no bot there).
     fn order_of(&self, place_teams: &[Option<u8>]) -> Vec<usize> {
-        let Queue::Fair { teams, first, .. } = &self.queue else {
-            return (0..place_teams.len()).collect();
-        };
         let by_team = [0u8, 1].map(|team| {
             let mut places: Vec<usize> = (0..place_teams.len()).filter(|&p| place_teams[p] == Some(team)).collect();
-            let cursor = teams[usize::from(team)].cursor;
+            let cursor = self.teams[usize::from(team)].cursor;
             let k = places.iter().position(|&p| p >= cursor).unwrap_or(0);
             places.rotate_left(k);
             places
         });
-        let first = usize::from(*first & 1);
+        let first = usize::from(self.first & 1);
         let (a, b) = (&by_team[first], &by_team[1 - first]);
         let mut order = Vec::with_capacity(place_teams.len());
         for i in 0..a.len().max(b.len()) {
@@ -300,77 +266,48 @@ impl Searching {
         order
     }
 
-    /// Team `team`'s bots have all gone this poll: its rest is the other's to draw on (`Fair`).
+    /// Team `team`'s bots have all gone this poll: its rest is the other's to draw on.
     pub(super) fn team_done(&mut self, team: u8) {
-        if let Queue::Fair { teams, .. } = &mut self.queue {
-            teams[usize::from(team & 1)].going = Going::Done;
-        }
+        self.teams[usize::from(team & 1)].going = Going::Done;
     }
 
-    /// The searches under way's slots: one (the match's) or one a team.
+    /// The searches under way's slots: one a team.
     pub(super) fn slots(&self) -> u8 {
-        match self.queue {
-            Queue::FirstCome { .. } => 1,
-            Queue::Fair { .. } => 2,
-        }
+        2
     }
 
     /// The search under way of team `team`'s queue.
     fn slot_mut(&mut self, team: u8) -> &mut Option<Box<Pending>> {
-        match &mut self.queue {
-            Queue::FirstCome { pending, .. } => pending,
-            Queue::Fair { teams, .. } => &mut teams[usize::from(team & 1)].pending,
-        }
+        &mut self.teams[usize::from(team & 1)].pending
     }
 
     fn slot(&self, team: u8) -> Option<&Pending> {
-        match &self.queue {
-            Queue::FirstCome { pending, .. } => pending.as_deref(),
-            Queue::Fair { teams, .. } => teams[usize::from(team & 1)].pending.as_deref(),
-        }
+        self.teams[usize::from(team & 1)].pending.as_deref()
     }
 
-    /// The floors a search of team `team` may draw now: the match's
-    /// (`FirstCome`); its team's, with the other's rest once that team's bots
-    /// have all gone (`Fair`).
+    /// The floors a search of team `team` may draw now: its team's, with the
+    /// other's rest once that team's bots have all gone.
     fn available(&self, team: u8) -> usize {
-        match &self.queue {
-            Queue::FirstCome { floors, .. } => *floors,
-            Queue::Fair { teams, .. } => {
-                let (own, other) = (&teams[usize::from(team & 1)], &teams[usize::from(!team & 1)]);
-                own.floors + if other.going == Going::Done { other.floors } else { 0 }
-            }
-        }
-    }
-
-    fn left_mut(&mut self) -> &mut u32 {
-        match &mut self.queue {
-            Queue::FirstCome { left, .. } | Queue::Fair { left, .. } => left,
-        }
+        let (own, other) = (&self.teams[usize::from(team & 1)], &self.teams[usize::from(!team & 1)]);
+        own.floors + if other.going == Going::Done { other.floors } else { 0 }
     }
 
     /// Whether a search of team `team` may start now: a search and floors
     /// left to it, and no search of its queue under way.
     pub(super) fn may_start(&self, team: u8) -> bool {
-        let left = match self.queue {
-            Queue::FirstCome { left, .. } | Queue::Fair { left, .. } => left,
-        };
-        left > 0 && self.available(team) > 0 && self.slot(team).is_none()
+        self.left > 0 && self.available(team) > 0 && self.slot(team).is_none()
     }
 
     /// A search for team `team`'s bot at `place`, if one may start
-    /// ([`Self::may_start`]): one of the poll's searches is taken, and in a
-    /// fair queue its team's round robin moves past `place` and the other
-    /// team goes first next.
+    /// ([`Self::may_start`]): one of the poll's searches is taken, its team's
+    /// round robin moves past `place`, and the other team goes first next.
     pub(super) fn grant(&mut self, team: u8, place: Place) -> Option<Grant<'_>> {
         if !self.may_start(team) {
             return None;
         }
-        *self.left_mut() -= 1;
-        if let Queue::Fair { teams, first, .. } = &mut self.queue {
-            teams[usize::from(team & 1)].cursor = place + 1;
-            *first = !team & 1;
-        }
+        self.left -= 1;
+        self.teams[usize::from(team & 1)].cursor = place + 1;
+        self.first = !team & 1;
         let lent = self.available(team);
         Some(Grant { searching: self, team, lent, floors: lent, overdraft: Overdraft::default() })
     }
@@ -380,16 +317,15 @@ impl Searching {
         self.slot_mut(slot).take().map(|pending| *pending)
     }
 
-    /// The search under way of team `team` (or the match's), taken back
-    /// when there is no search left to this poll, else given one of the
-    /// poll's searches and its team's floors to go on with (the bot's
-    /// `team`, for the books).
+    /// The search under way of team `team`, taken back when there is no search
+    /// left to this poll, else given one of the poll's searches and its team's
+    /// floors to go on with (the bot's `team`, for the books).
     pub(super) fn resume(&mut self, slot: u8, team: u8, pending: Pending) -> Option<(Pending, Grant<'_>)> {
-        if *self.left_mut() == 0 {
+        if self.left == 0 {
             *self.slot_mut(slot) = Some(Box::new(pending));
             return None;
         }
-        *self.left_mut() -= 1;
+        self.left -= 1;
         let lent = self.available(team);
         Some((pending, Grant { searching: self, team, lent, floors: lent, overdraft: Overdraft::default() }))
     }
@@ -409,27 +345,23 @@ impl Searching {
     /// The bench's: a bot of team `team` wanted a search and had none.
     #[cfg(test)]
     pub(super) fn starved(&mut self, team: u8) {
-        if let Queue::Fair { teams, .. } = &mut self.queue {
-            teams[usize::from(team & 1)].starved = true;
-        }
+        self.teams[usize::from(team & 1)].starved = true;
     }
 
     /// The bench's count at a poll's end: floors left while a team had demand.
     #[cfg(test)]
     pub(super) fn count_idle(&self) {
-        if let Queue::Fair { teams, .. } = &self.queue {
-            for (t, share) in teams.iter().enumerate() {
-                if share.floors > 0 && (share.starved || share.pending.is_some()) {
-                    queue::add(t as u8, queue::IDLE_WITH_DEMAND, share.floors as u64);
-                }
+        for (t, share) in self.teams.iter().enumerate() {
+            if share.floors > 0 && (share.starved || share.pending.is_some()) {
+                queue::add(t as u8, queue::IDLE_WITH_DEMAND, share.floors as u64);
             }
         }
     }
 
     /// Whether the poll's end gives the searches under way another go on
-    /// what both teams left (`Fair`).
+    /// what both teams left.
     pub(super) fn goes_on_at_poll_end(&self) -> bool {
-        matches!(self.queue, Queue::Fair { .. })
+        true
     }
 }
 
@@ -873,30 +805,12 @@ pub(super) mod asks {
 mod queue_tests {
     use super::*;
 
-    /// As it was: one pool of the poll's searches and floors for both teams, one search under way, places in order.
-    #[test]
-    fn first_come_is_one_pool_one_search_under_way_and_the_place_order() {
-        let mut s = Searching::default();
-        s.new_poll(SearchQueue::FirstCome, 10_000, [3, 3]);
-        assert_eq!(s.slots(), 1);
-        assert_eq!(s.order_of(&[Some(1), None, Some(0), Some(1)]), [0, 1, 2, 3]);
-        let g = s.grant(1, 0).expect("a search");
-        assert_eq!(g.floors, 10_000);
-        drop(g);
-        let mut g = s.grant(0, 2).expect("the second");
-        g.floors -= 4_000;
-        drop(g);
-        assert!(!s.may_start(0) && !s.may_start(1), "one pool: both searches spent for both teams");
-        s.new_poll(SearchQueue::FirstCome, 10_000, [3, 3]);
-        assert_eq!(s.order_of(&[Some(1), Some(0), Some(0)]), [0, 1, 2], "no rotation");
-    }
-
     /// Fair: the floors by living bots; a team's rest lent once its bots are done; a botless team none; a grant books
     /// its floors off its own first.
     #[test]
     fn fair_shares_by_the_living_and_lends_a_done_teams_rest() {
         let mut s = Searching::default();
-        s.new_poll(SearchQueue::Fair, 10_000, [3, 7]);
+        s.new_poll(10_000, [3, 7]);
         assert_eq!(s.slots(), 2);
         assert_eq!((s.available(0), s.available(1)), (3_000, 7_000));
         let mut g = s.grant(0, 0).expect("team 0");
@@ -912,7 +826,7 @@ mod queue_tests {
         assert_eq!(s.available(1), 6_500, "taken off team 1's rest");
         assert!(!s.may_start(0) && !s.may_start(1), "both searches spent");
         // A botless team (the humans' side of a PvB match): the other's floors are the whole, and it is done.
-        s.new_poll(SearchQueue::Fair, 10_000, [4, 0]);
+        s.new_poll(10_000, [4, 0]);
         assert_eq!((s.available(0), s.available(1)), (10_000, 0), "a botless team never draws");
     }
 
@@ -927,7 +841,7 @@ mod queue_tests {
                 let mut s = Searching::default();
                 let mut served: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
                 for _ in 0..2 * (n0 + n1) {
-                    s.new_poll(SearchQueue::Fair, 10_000, [n0, n1]);
+                    s.new_poll(10_000, [n0, n1]);
                     for place in s.order_of(&place_teams) {
                         let team = place_teams[place].unwrap();
                         if let Some(mut g) = s.grant(team, place) {
@@ -958,7 +872,7 @@ mod queue_tests {
     #[test]
     fn fair_starts_with_each_teams_slot_free() {
         let mut s = Searching::default();
-        s.new_poll(SearchQueue::Fair, 10_000, [2, 2]);
+        s.new_poll(10_000, [2, 2]);
         assert!(s.own_under_way(0, 0).is_none() && s.may_start(0) && s.may_start(1));
     }
 
@@ -1023,7 +937,7 @@ mod queue_tests {
             super::super::Trace::none(0),
         );
         bots.tactics = Some(tactics);
-        bots.features.searching.new_poll(SearchQueue::Fair, 10_000, [1, 0]);
+        bots.features.searching.new_poll(10_000, [1, 0]);
         {
             let mut grant = bots.features.searching.grant(0, 0).expect("grant");
             grant.leave_under_way(Pending {
@@ -1042,7 +956,7 @@ mod queue_tests {
                 was_unshut: false,
             });
         }
-        bots.features.searching.new_poll(SearchQueue::Fair, 50_000, [1, 0]);
+        bots.features.searching.new_poll(50_000, [1, 0]);
         bots.go_on_searching();
         let found = bots.bots[0]
             .as_mut()
@@ -1063,7 +977,7 @@ mod queue_tests {
             .unwrap()
             .start_route(from, to, 2_000, Some(0), false, &closed, &mut tiny2)
             .expect_err("1-floor budget leaves search pending");
-        bots.features.searching.new_poll(SearchQueue::Fair, 10_000, [1, 0]);
+        bots.features.searching.new_poll(10_000, [1, 0]);
         {
             let mut grant = bots.features.searching.grant(0, 0).expect("grant");
             grant.leave_under_way(Pending {
@@ -1084,7 +998,7 @@ mod queue_tests {
         }
         let mut found2 = None;
         for _ in 0..8 {
-            bots.features.searching.new_poll(SearchQueue::Fair, 50_000, [1, 0]);
+            bots.features.searching.new_poll(50_000, [1, 0]);
             bots.go_on_searching();
             if let Some(ans) = bots.bots[0].as_mut().unwrap().features.crossing.found.take() {
                 found2 = Some(ans);

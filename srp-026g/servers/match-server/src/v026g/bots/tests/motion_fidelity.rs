@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::super::kin::{Blend, Kinematics, Local, Mixer, SpeedCap, to_world};
+use super::super::kin::{Blend, Kinematics, Local, cap_speed, to_world};
 
 /// The body-motion entry points the guard counts: each is a way a layer makes, steps or places a body's feet by its own code.
 /// The pattern is matched as a call (`pattern(`), outside comments and outside the line that defines it; a pattern whose name other
@@ -351,8 +351,8 @@ impl Tally {
 /// kit's mixer, capped by the sprint state of the input one ahead of the keys (`cap_keys`).
 fn model_step(kin: &Kinematics, blend: &mut Blend, keys: u32, cap_keys: u32, level: f32, yaw: f32) -> [f32; 2] {
     let target = kin.target_local(keys, level);
-    let local: Local = blend.tick_mixed(target, kin.blend_ticks, kin.mixer);
-    let local = SpeedCap::Client.capped(local, cap_keys, level);
+    let local: Local = blend.tick(target, kin.blend_ticks);
+    let local = cap_speed(local, cap_keys, level);
     let v = to_world(local, yaw);
     [v[0] * 0.05, v[1] * 0.05]
 }
@@ -397,7 +397,6 @@ fn walk_truth() {
         return;
     };
     let kin = Kinematics::default();
-    assert_eq!(kin.mixer, Mixer::Layers, "the reckoning's mixer");
     let mut out = std::env::var("SRP_MOTION_WALK_OUT").ok().filter(|v| !v.is_empty()).map(|p| {
         let mut f = std::io::BufWriter::new(std::fs::File::create(&p).unwrap_or_else(|e| panic!("{p}: {e}")));
         use std::io::Write as _;

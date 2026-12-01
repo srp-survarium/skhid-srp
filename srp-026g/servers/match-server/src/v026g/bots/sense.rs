@@ -21,7 +21,7 @@ use super::aimpoint::{Part, PartsLook};
 use super::know::{KnownBattery, LookOutcome, Miss, Percept, Source, TeamKnowledge};
 use super::smoke::Veil;
 use super::rng::Rng;
-use super::tuning::{CheatTuning, HearingRanges, SenseTuning, ShotRanges};
+use super::tuning::{CheatTuning, SenseTuning};
 use super::view::{MatchView, Place, PlaceView, SoundKind};
 
 /// A step's and a sprint's cull in the data, metres (`steps.spl`, where its
@@ -55,23 +55,19 @@ pub fn shots_heard() -> [u64; 3] {
     SHOTS_HEARD.with(|c| c.get())
 }
 
-/// How far from `from` a sound at `at` is, by the ranges in force.
-fn hearing_distance(ranges: HearingRanges, from: Vec3, at: Vec3) -> f32 {
-    match ranges {
-        HearingRanges::Flat => from.distance_xz(at),
-        HearingRanges::Game { .. } => (from - at).length(),
-    }
+/// How far from `from` a sound at `at` is, in 3D.
+fn hearing_distance(from: Vec3, at: Vec3) -> f32 {
+    (from - at).length()
 }
 
 /// The range a sound of `kind` carries: `base` times the hearing cheat,
-/// and under the game's ranges never past the sound's cull.
-fn sound_range(ranges: HearingRanges, kind: SoundKind, base: f32, hearing: f32) -> f32 {
+/// capped at the sound's cull distance in the game data.
+fn sound_range(kind: SoundKind, base: f32, hearing: f32) -> f32 {
     let range = hearing * base;
-    match (ranges, kind) {
-        (HearingRanges::Flat, _) => range,
-        (HearingRanges::Game { .. }, SoundKind::Sprint | SoundKind::Jump | SoundKind::Trap) => range.min(STEP_CULL_M),
-        (HearingRanges::Game { .. }, SoundKind::Reload | SoundKind::Switch) => range.min(RELOAD_CULL_M),
-        (HearingRanges::Game { .. }, _) => range,
+    match kind {
+        SoundKind::Sprint | SoundKind::Jump | SoundKind::Trap => range.min(STEP_CULL_M),
+        SoundKind::Reload | SoundKind::Switch => range.min(RELOAD_CULL_M),
+        _ => range,
     }
 }
 
@@ -358,21 +354,6 @@ pub fn sense_looks_through(
         if enemy.team == me.team {
             continue;
         }
-        if !tuning.sight_refresh {
-            // As before the refresh: an enemy in the view and in range is tested with the rays of the
-            // poll's budget, and a refusal is a negative; no look is told.
-            if !enemy.alive || !enemy.present || reach(me, enemy, tuning).is_err() {
-                continue;
-            }
-            let eye = me.eye();
-            let looked = super::aimpoint::look_parts(eye, enemy, sight, veil, || rays.take(me.place, me.team));
-            if looked == PartsLook::Shows {
-                #[cfg(test)]
-                super::smoke::tally::record_seen(me, enemy, view.clock);
-                out.push(seen_percept(enemy, view));
-            }
-            continue;
-        }
         if !enemy.alive || !enemy.present {
             looks.push((who, LookOutcome::Failed(Miss::Dead)));
             continue;
@@ -413,20 +394,19 @@ pub fn sense_looks_through(
             SoundKind::Trap => tuning.step_m,
         };
         // A shot by its weapon's reach (never farther: the cheat adds none
-        // past the game's), else by the flat range.
-        let mut range = match (sound.kind, tuning.shots) {
-            (SoundKind::Shot, ShotRanges::ByWeapon { unknown_m }) => sound.reach_m.unwrap_or(unknown_m),
-            _ => sound_range(tuning.ranges, sound.kind, base, hearing),
+        // past the game's).
+        let mut range = match sound.kind {
+            SoundKind::Shot => sound.reach_m.unwrap_or(tuning.shots.unknown_m),
+            _ => sound_range(sound.kind, base, hearing),
         };
         // Quiet steps (`#2937`, mods `1410..1414`): linear `(1.0 - q)` range scale on footsteps & landings only.
         if matches!(sound.kind, SoundKind::Sprint | SoundKind::Jump) {
             range *= 1.0 - enemy.quiet_steps;
         }
-        let distance = hearing_distance(tuning.ranges, me.feet, sound.at);
-        let by_reach = matches!((sound.kind, tuning.shots), (SoundKind::Shot, ShotRanges::ByWeapon { .. }));
+        let distance = hearing_distance(me.feet, sound.at);
+        let by_reach = sound.kind == SoundKind::Shot;
         if distance > range
             && !by_reach
-            && matches!(tuning.ranges, HearingRanges::Game { .. })
             && me.feet.distance_xz(sound.at) <= hearing * base
         {
             rays.heard_by_team[usize::from(me.team & 1)].sounds_refused += 1;
@@ -449,10 +429,9 @@ pub fn sense_looks_through(
         }
         #[cfg(test)]
         if sound.kind == SoundKind::Shot {
-            let by_weapon = matches!(tuning.shots, ShotRanges::ByWeapon { .. });
             shot_heard(
-                by_weapon && sound.reach_m.is_some(),
-                by_weapon && sound.reach_m.is_none(),
+                sound.reach_m.is_some(),
+                sound.reach_m.is_none(),
                 distance > tuning.shot_m,
             );
         }
@@ -471,18 +450,10 @@ pub fn sense_looks_through(
     // not seen and not heard otherwise at this think.
     if tuning.step_m > 0.0 {
         for enemy in &view.places {
-            let distance = hearing_distance(tuning.ranges, me.feet, enemy.feet);
-            // A crouched mover is heard only under the game's ranges, within
-            // the crouched step's; one upright within `step_m`.
+            let distance = hearing_distance(me.feet, enemy.feet);
+            // A crouched mover is heard within `crouch_step_m`; one upright within `step_m`.
             let crouched = enemy.keys & crate::v026g::drive::key::CROUCH != 0;
-            let step_m = match (tuning.ranges, crouched) {
-                (_, false) => Some(tuning.step_m),
-                (HearingRanges::Flat, true) => None,
-                (HearingRanges::Game { crouch_step_m }, true) => Some(crouch_step_m),
-            };
-            let Some(step_m) = step_m else {
-                continue;
-            };
+            let step_m = if crouched { tuning.ranges.crouch_step_m } else { tuning.step_m };
             if !enemy.alive
                 || !enemy.present
                 || enemy.team == me.team
@@ -492,10 +463,10 @@ pub fn sense_looks_through(
                 continue;
             }
             let heard = &mut rays.heard_by_team[usize::from(me.team & 1)];
-            let step_range = sound_range(tuning.ranges, SoundKind::Sprint, step_m, hearing) * (1.0 - enemy.quiet_steps);
+            let step_range = sound_range(SoundKind::Sprint, step_m, hearing) * (1.0 - enemy.quiet_steps);
             if distance > step_range {
                 let flat_m = me.feet.distance_xz(enemy.feet);
-                heard.steps_refused += u64::from(matches!(tuning.ranges, HearingRanges::Game { .. }) && flat_m <= hearing * step_m);
+                heard.steps_refused += u64::from(flat_m <= hearing * step_m);
                 continue;
             }
             heard.steps += u64::from(!crouched);
@@ -812,22 +783,6 @@ mod tests {
         assert_eq!((percepts[0].who, percepts[0].source), (1, Source::Seen));
         assert_eq!((percepts[1].who, percepts[1].source), (2, Source::Heard));
         assert!(percepts[1].error_m > 0.0 && percepts[1].busy);
-        // No rays left in the poll, the refresh off (the default, the tip's): nothing is seen, and the
-        // refusals are counted.
-        let mut none = RayBudget::new(0);
-        let percepts = sense(
-            &me,
-            &view,
-            &sight,
-            &off().sense,
-            &off().cheats,
-            500,
-            &[1, 2],
-            &mut none,
-            &mut Rng::new(1),
-        );
-        assert!(percepts.iter().all(|p| p.source != Source::Seen));
-        assert_eq!((none.left, none.starved() > 0, none.exempt), (0, true, 0));
         // With the refresh an enemy in view is tested all the same (outside the budget, counted apart),
         // and nothing is starved.
         let mut none = RayBudget::new(0);
@@ -949,7 +904,7 @@ mod tests {
         );
         let tuning = SenseTuning {
             step_m: 8.0,
-            ranges: HearingRanges::Flat,
+            ranges: crate::v026g::bots::tuning::HearingRanges { crouch_step_m: 0.0 },
             ..off().sense
         };
         let percepts = sense(
@@ -988,12 +943,12 @@ mod tests {
         assert!(percepts.is_empty(), "{percepts:?}");
     }
 
-    /// The places heard (not seen) by bot 0 at the origin, by `ranges`, with
+    /// The places heard (not seen) by bot 0 at the origin, with
     /// the hearing cheat at `hearing`.
-    fn heard_by(ranges: HearingRanges, hearing: f32, view: &MatchView, who: &[Place]) -> Vec<Place> {
+    fn heard_by(crouch_step_m: f32, hearing: f32, view: &MatchView, who: &[Place]) -> Vec<Place> {
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let tuning = SenseTuning {
-            ranges,
+            ranges: crate::v026g::bots::tuning::HearingRanges { crouch_step_m },
             ..SenseTuning::default()
         };
         let cheats = CheatTuning {
@@ -1017,17 +972,15 @@ mod tests {
         .collect()
     }
 
-    /// H1b: under the game's ranges a crouched mover is heard within the
-    /// crouched step's range, by the distance in 3D; flat, never.
+    /// H1b: a crouched mover is heard within the crouched step's range, by the distance in 3D.
     #[test]
-    fn a_crouched_mover_is_heard_within_the_crouched_steps_range_in_3d_only_under_the_game_ranges() {
+    fn a_crouched_mover_is_heard_within_the_crouched_steps_range_in_3d() {
         let crouch = crate::v026g::drive::key::CROUCH;
         let mover = |p: Place, at: Vec3, keys: u32| PlaceView {
             velocity: [2.5, 0.0],
             keys,
             ..place(p, 1, at, 0.0)
         };
-        let game = HearingRanges::Game { crouch_step_m: 4.5 };
         let view = view(
             vec![
                 place(0, 0, Vec3::ZERO, 0.0),
@@ -1041,13 +994,11 @@ mod tests {
             vec![],
         );
         let all = [1, 2, 3, 4, 5];
-        assert_eq!(heard_by(game, 1.0, &view, &all), vec![1, 4]);
-        // Flat: the crouched are never heard, the upright within 8 m by the ground distance.
-        assert_eq!(heard_by(HearingRanges::Flat, 1.0, &view, &all), vec![4]);
+        assert_eq!(heard_by(4.5, 1.0, &view, &all), vec![1, 4]);
     }
 
     /// A122: the budget's hearing counts say what the game's ranges did: the steps heard (upright, crouched), and the sounds and
-    /// steps the flat ranges would have carried that they refused; flat, the crouched and the refused are 0.
+    /// steps the flat ranges would have carried that they refused.
     #[test]
     fn the_hearing_counts_say_what_the_game_ranges_did() {
         let crouch = crate::v026g::drive::key::CROUCH;
@@ -1070,29 +1021,26 @@ mod tests {
             ],
             vec![sprint],
         );
-        let counts = |ranges: HearingRanges| {
-            let tuning = SenseTuning { ranges, ..SenseTuning::default() };
-            let cheats = CheatTuning { hearing: 1.25, ..CheatTuning::default() };
-            let mut rays = RayBudget::new(10);
-            let me = place(0, 0, Vec3::ZERO, 0.0);
-            sense(&me, &view, &RayTree::build(&[]), &tuning, &cheats, 500, &[1, 2, 3, 4, 5, 6], &mut rays, &mut Rng::new(1));
-            rays.heard_by_team
+        let tuning = SenseTuning {
+            ranges: crate::v026g::bots::tuning::HearingRanges { crouch_step_m: 4.5 },
+            ..SenseTuning::default()
         };
-        let game = counts(HearingRanges::Game { crouch_step_m: 4.5 });
+        let cheats = CheatTuning { hearing: 1.25, ..CheatTuning::default() };
+        let mut rays = RayBudget::new(10);
+        let me = place(0, 0, Vec3::ZERO, 0.0);
+        sense(&me, &view, &RayTree::build(&[]), &tuning, &cheats, 500, &[1, 2, 3, 4, 5, 6], &mut rays, &mut Rng::new(1));
+        let game = rays.heard_by_team;
         assert_eq!(
             game[0],
             HeardCounts { steps: 1, steps_crouched: 1, sounds_refused: 1, steps_refused: 1 },
             "the upright mover at 7 m, the crouched at 4 m; the sprint at 17.5 m past its 17 m cull, the crouched below the floor"
         );
         assert_eq!(game[1], HeardCounts::default(), "counted for the hearer's team");
-        let flat = counts(HearingRanges::Flat);
-        assert_eq!(flat[0], HeardCounts { steps: 1, ..HeardCounts::default() });
     }
 
-    /// H1b: the cheat's 1.25 never takes a sound past its cull under the
-    /// game's ranges (a sprint 17 m, a reload 9 m); flat, it does.
+    /// H1b: the cheat's 1.25 never takes a sound past its cull (a sprint 17 m, a reload 9 m).
     #[test]
-    fn the_hearing_cheat_stops_at_the_cull_under_the_game_ranges() {
+    fn the_hearing_cheat_stops_at_the_cull() {
         let sound = |kind: SoundKind, z: f32| Sound {
             from: 1,
             kind,
@@ -1101,23 +1049,19 @@ mod tests {
             reach_m: None,
         };
         let view = |sounds: Vec<Sound>| view(vec![place(0, 0, Vec3::ZERO, 0.0), place(1, 1, Vec3::new(0.0, 0.0, -50.0), 0.0)], sounds);
-        let game = HearingRanges::Game { crouch_step_m: 4.5 };
-        let heard = |ranges, kind, z| !heard_by(ranges, 1.25, &view(vec![sound(kind, z)]), &[1]).is_empty();
-        // A sprint at 16.5 m is heard (15 x 1.25 = 18.75 flat, 17 under the game's), one at 17.5 only flat.
-        assert!(heard(game, SoundKind::Sprint, 16.5));
-        assert!(!heard(game, SoundKind::Sprint, 17.5));
-        assert!(heard(HearingRanges::Flat, SoundKind::Sprint, 17.5));
-        // A reload at 8.5 m is heard, at 9.5 m only flat (10 x 1.25 = 12.5).
-        assert!(heard(game, SoundKind::Reload, 8.5));
-        assert!(!heard(game, SoundKind::Reload, 9.5));
-        assert!(heard(HearingRanges::Flat, SoundKind::Reload, 9.5));
+        let heard = |kind, z| !heard_by(4.5, 1.25, &view(vec![sound(kind, z)]), &[1]).is_empty();
+        // A sprint at 16.5 m is heard (17 m cull), one at 17.5 is not.
+        assert!(heard(SoundKind::Sprint, 16.5));
+        assert!(!heard(SoundKind::Sprint, 17.5));
+        // A reload at 8.5 m is heard, at 9.5 m is not (9 m cull).
+        assert!(heard(SoundKind::Reload, 8.5));
+        assert!(!heard(SoundKind::Reload, 9.5));
     }
 
     /// H1c: a shot is heard as far as its weapon's reach (the cheat adds
-    /// none past it), an unknown weapon's at the fallback; flat, the flat
-    /// range times the cheat.
+    /// none past it), an unknown weapon's at the fallback.
     #[test]
-    fn a_shot_is_heard_as_far_as_its_weapons_reach_when_asked() {
+    fn a_shot_is_heard_as_far_as_its_weapons_reach() {
         let shot = |reach_m: Option<f32>, z: f32| Sound {
             from: 1,
             kind: SoundKind::Shot,
@@ -1125,14 +1069,14 @@ mod tests {
             time: 600,
             reach_m,
         };
-        let heard = |shots: ShotRanges, reach_m: Option<f32>, z: f32| {
+        let heard = |unknown_m: f32, reach_m: Option<f32>, z: f32| {
             let view = view(
                 vec![place(0, 0, Vec3::ZERO, 0.0), place(1, 1, Vec3::new(0.0, 0.0, -300.0), 0.0)],
                 vec![shot(reach_m, z)],
             );
             let me = place(0, 0, Vec3::ZERO, 0.0);
             let tuning = SenseTuning {
-                shots,
+                shots: crate::v026g::bots::tuning::ShotRanges { unknown_m },
                 ..SenseTuning::default()
             };
             let cheats = CheatTuning {
@@ -1142,16 +1086,12 @@ mod tests {
             !sense(&me, &view, &RayTree::build(&[]), &tuning, &cheats, 500, &[1], &mut RayBudget::new(10), &mut Rng::new(1))
                 .is_empty()
         };
-        let by_weapon = ShotRanges::ByWeapon { unknown_m: 150.0 };
-        assert!(heard(by_weapon, Some(150.0), 140.0));
-        assert!(!heard(by_weapon, Some(150.0), 160.0), "the cheat adds none past the reach");
-        assert!(!heard(by_weapon, Some(55.0), 70.0), "a suppressed weapon");
-        assert!(heard(by_weapon, Some(200.0), 190.0), "a bolt rifle");
-        assert!(heard(by_weapon, None, 140.0), "an unknown weapon at the fallback");
-        assert!(!heard(by_weapon, None, 160.0));
-        // Flat: 60 m x 1.25 = 75 m for every shot, whatever its reach.
-        assert!(heard(ShotRanges::Flat, Some(200.0), 70.0));
-        assert!(!heard(ShotRanges::Flat, Some(200.0), 80.0));
+        assert!(heard(150.0, Some(150.0), 140.0));
+        assert!(!heard(150.0, Some(150.0), 160.0), "the cheat adds none past the reach");
+        assert!(!heard(150.0, Some(55.0), 70.0), "a suppressed weapon");
+        assert!(heard(150.0, Some(200.0), 190.0), "a bolt rifle");
+        assert!(heard(150.0, None, 140.0), "an unknown weapon at the fallback");
+        assert!(!heard(150.0, None, 160.0));
     }
 
     fn spawner(x: f32, z: f32) -> mapdata::BatterySpawner {
@@ -1390,12 +1330,8 @@ mod tests {
         assert!(!in_view(Vec3::ZERO, 0.0, Vec3::new(0.0, 0.0, -5.0), 90.0));
     }
 
-    /// The senses with the sight refresh on (it is off by default).
     fn refreshed() -> SenseTuning {
-        SenseTuning {
-            sight_refresh: true,
-            ..SenseTuning::default()
-        }
+        SenseTuning::default()
     }
 
     fn enemy_ahead(z: f32) -> PlaceView {
@@ -1482,23 +1418,15 @@ mod tests {
             (seen, looks.first().map(|l| l.1))
         };
         let on = SmokeTuning::default();
-        let off_switch = SmokeTuning {
-            sight: false,
-            ..SmokeTuning::default()
-        };
-        for tuning in [refreshed(), off().sense] {
-            assert!(looks(&view, &on, &tuning).0, "no cloud: seen");
-            view.smoke = Clouds::new(vec![cloud(0.0)]);
-            let (seen, look) = looks(&view, &on, &tuning);
-            assert!(!seen);
-            if tuning.sight_refresh {
-                assert_eq!(look, Some(LookOutcome::Failed(Miss::Smoke)));
-            }
-            assert!(looks(&view, &off_switch, &tuning).0, "the switch off: seen through");
-            view.smoke = Clouds::new(vec![cloud(12.0)]);
-            assert!(looks(&view, &on, &tuning).0, "a cloud 12 m aside: seen");
-            view.smoke = Clouds::default();
-        }
+        let tuning = refreshed();
+        assert!(looks(&view, &on, &tuning).0, "no cloud: seen");
+        view.smoke = Clouds::new(vec![cloud(0.0)]);
+        let (seen, look) = looks(&view, &on, &tuning);
+        assert!(!seen);
+        assert_eq!(look, Some(LookOutcome::Failed(Miss::Smoke)));
+        view.smoke = Clouds::new(vec![cloud(12.0)]);
+        assert!(looks(&view, &on, &tuning).0, "a cloud 12 m aside: seen");
+        view.smoke = Clouds::default();
     }
 
     /// A look is the sight's test and nothing else: the same rays as a
@@ -1735,8 +1663,7 @@ mod tests {
 
     #[test]
     fn switch_sound_is_capped_by_reload_cull_under_game_ranges() {
-        let game = HearingRanges::Game { crouch_step_m: 10.0 };
-        let range = sound_range(game, SoundKind::Switch, 50.0, 2.0);
+        let range = sound_range(SoundKind::Switch, 50.0, 2.0);
         assert_eq!(range, RELOAD_CULL_M);
     }
 
@@ -1745,7 +1672,7 @@ mod tests {
         // Place enemy behind `me` (yaw = 0 faces +z, enemy at -z) so sight never triggers.
         let me = place(0, 0, Vec3::ZERO, 0.0);
         let tuning = SenseTuning {
-            ranges: HearingRanges::Game { crouch_step_m: 10.0 },
+            ranges: crate::v026g::bots::tuning::HearingRanges { crouch_step_m: 10.0 },
             step_m: 17.0,
             sprint_m: 17.0,
             shot_m: 20.0,

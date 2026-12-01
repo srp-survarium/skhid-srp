@@ -138,8 +138,7 @@ pub const NEAR_TRADE_M: f32 = 25.0;
 /// the 3 s pair the owner kills (18 % of his kills against 3.5-3.9 % live,
 /// `an-anticamper.md` §8.2).
 fn in_held_line(cx: &Ctx, at: Vec3) -> bool {
-    cx.tuning.threat.trade_out_of_lines
-        && at.distance_xz(cx.me.feet) > NEAR_TRADE_M
+    at.distance_xz(cx.me.feet) > NEAR_TRADE_M
         && cx.team.threat.held.iter().any(|l| l.kills >= PROVEN_KILLS && l.covers(at))
 }
 
@@ -151,9 +150,9 @@ fn in_held_line(cx: &Ctx, at: Vec3) -> bool {
 pub const TRADE_REACH_M: f32 = 25.0;
 
 /// [A396] Whether the bot is within [`TRADE_REACH_M`] of the trade's spot `body`, by the straight ground distance as the finding
-/// measured it (`threat.trade_reach`; off: always).
+/// measured it.
 fn reaches_in_time(cx: &Ctx, body: Vec3) -> bool {
-    !cx.tuning.threat.trade_reach || cx.me.feet.distance_xz(body) <= TRADE_REACH_M
+    cx.me.feet.distance_xz(body) <= TRADE_REACH_M
 }
 
 /// [fix-team 3 `threat.support`] The mate whose fight this bot answers, if one is due, and this bot is in no fight itself:
@@ -741,7 +740,6 @@ mod tests {
             other => panic!("{other:?}"),
         };
         let near = widowed(1_000);
-        assert!(near.tuning.threat.trade_reach);
         assert_eq!(from(&near), None, "10.2 m from the body: onto it");
         let mut far = widowed(1_000);
         far.view.places[0].feet = SPOT + Vec3::new(-30.0, 0.0, 0.0);
@@ -750,8 +748,6 @@ mod tests {
         assert!(spot.distance_xz(SPOT) > 1.0, "{spot:?}");
         far.memory = Memory::default();
         assert!(trades(&far).is_empty(), "the killer not known: no trade");
-        far.tuning.threat.trade_reach = false;
-        assert_eq!(trades(&far).len(), 1, "off: as before");
     }
 
     /// Bot 0 at (28, 0, 35), its partner 2 at (38, 0, 33) fighting enemy 1, whom bot 0 heard at (58, 0, 34).

@@ -167,9 +167,9 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     }
     out.extend(raid_candidate(cx, target, u32::from(theirs.id)));
-    // Behind late: a second bot raids too (holding gains nothing then). [A296 item 5, `mods.raid_regroup.call`] Behind with the
-    // regroup's call: the second slot too, a mate for the stop.
-    let call = cx.tuning.mods.raid_regroup.is_some_and(|r| r.call) && cx.sig.score_gap <= -1.0;
+    // Behind late: a second bot raids too (holding gains nothing then). [A296 item 5] Behind with the
+    // regroup: the second slot too, a mate for the stop.
+    let call = cx.tuning.mods.raid_regroup.is_some() && cx.sig.score_gap <= -1.0;
     // [fix-team push, second taker] The push's two takers on their container: one a slot.
     let push_pair = cx.push_takers(target) >= 2;
     if (call || push_pair || cx.sig.behind_late() >= cx.num(PlayKind::Raid, "pair_behind")) && theirs.batteries >= 1 {

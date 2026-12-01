@@ -1133,7 +1133,7 @@ mod tests {
             let now = 1_300 + k * 50;
             memory.update(&[seen(now)], now, |_| 300, 3_000, 20_000);
             view.clock = now;
-            let kick = reflex.weapon_tick(&me, now, crate::v026g::bots::pitch::PitchScale::Radian);
+            let kick = reflex.weapon_tick(&me, now);
             me.pitch = base + kick;
             reflex.look(&me, &view, world, &mut memory, &SenseTuning::default(), now);
             let o = reflex.tick(&me, &view, &memory, now, true, aim, 1.0, &mut rng);
@@ -1221,9 +1221,12 @@ mod tests {
         }]);
         let tuning = Tuning::default();
         let (mut aim, sense) = (tuning.aim.clone(), tuning.sense.clone());
-        // The best players' rows: the duel needs fire going when the cloud comes, which the humans' draw (with its pauses)
-        // does not time; the burst draw is tested in `reflex.rs`.
-        aim.combat.fire.burst_human = None;
+        // Hold a single long burst so fire is going when the cloud comes; the burst draw is tested in `reflex.rs`.
+        let steady = crate::v026g::bots::reflex::HeldGroups {
+            typical: vec![crate::v026g::bots::reflex::HeldPoint { at_m: 20.0, q: [3_000; 13] }],
+            best: vec![crate::v026g::bots::reflex::HeldPoint { at_m: 20.0, q: [3_000; 13] }],
+        };
+        aim.combat.fire.burst_human = crate::v026g::bots::reflex::HumanBursts { smg: steady.clone(), rifle: steady };
         let mut memory = Memory::default();
         memory.set_sight_window(SightWindow::of(&sense, &tuning.cheats));
         let mut reflex = Reflex::default();
@@ -1277,19 +1280,12 @@ mod tests {
     fn smoke_hides_him_and_only_fire_already_going_sprays_his_last_spot_for_a_moment() {
         use crate::v026g::bots::tuning::SmokeTuning;
         let on = SmokeTuning::default();
-        let off = SmokeTuning {
-            sight: false,
-            ..SmokeTuning::default()
-        };
         let no_spray = SmokeTuning {
             spray_ms: 0,
             ..SmokeTuning::default()
         };
         let hides_at = 2_500;
-        // The switch off: the smoke is not read, it fires to the end.
-        let (blind, _) = smoke_duel(&off, hides_at, false);
-        assert!(blind.iter().any(|&t| t > hides_at + 1_000), "{blind:?}");
-        // On: it fires before the smoke, sprays at most `spray_ms` after it last saw him, then stops. With the live
+        // It fires before the smoke, sprays at most `spray_ms` after it last saw him, then stops. With the live
         // sight window the memory lets him go once its grace after the failed look ends, so the spray is shorter
         // than `spray_ms`: its length is printed.
         let (fired, _) = smoke_duel(&on, hides_at, false);
@@ -1330,7 +1326,11 @@ mod tests {
                 crate_tris.iter().flatten().copied().collect::<Vec<_>>().chunks(3).map(|t| ([t[0], t[2], t[1]], FaceArmor::Material(Armor::new(armor).unwrap()))),
             )),
         });
-        let rule = CoverRule { pierce: mapdata::Pierce::new(0.3125).unwrap(), max_share: 0.5, spot_cost: None };
+        let rule = CoverRule {
+            pierce: mapdata::Pierce::new(0.3125).unwrap(),
+            max_share: 0.5,
+            spot_cost: crate::v026g::bots::tuning::SpotCost::of(0.5),
+        };
         let eye = body(0, 0, Vec3::ZERO, false).eye();
         let share = shut.sight.follow(eye, Vec3::new(0.0, Part::Belly.height(false), 20.0), rule.pierce, 0.0).share.value();
         let enemy = body(1, 1, Vec3::new(0.0, 0.0, 20.0), false);
@@ -1673,11 +1673,7 @@ mod tests {
         use crate::v026g::bots::sense::{RayBudget, sense};
         use crate::v026g::bots::tuning::CheatTuning;
         let aim = AimTuning::default();
-        // The sight refresh on: these are its tests.
-        let senses = SenseTuning {
-            sight_refresh: true,
-            ..SenseTuning::default()
-        };
+        let senses = SenseTuning::default();
         let mut memory = Memory::default();
         memory.set_sight_window(crate::v026g::bots::know::SightWindow::refreshed());
         let mut reflex = Reflex::default();
@@ -1928,11 +1924,9 @@ mod tests {
         late: u32,
     ) -> impl Fn(u32) -> Enemy {
         use crate::v026g::bots::body::Fix;
-        use crate::v026g::bots::kin::{Kinematics, StepInput};
+        use crate::v026g::bots::kin::Kinematics;
         use crate::v026g::bots::view::{Clock, Tracker};
-        // [A318] The sight timings below (300 ms kept, 400 lost by phase) are set on the old step timing; the step's own timing has
-        // its test in `body` (`the_step_moves_with_the_input_before`).
-        let kin = Kinematics { step_input: StepInput::Same, ..Kinematics::default() };
+        let kin = Kinematics::default();
         let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Batteries, &[0, 1], &[true, false], vec![]);
         tracker.entered(1, true);
         let start = Fix { fall: None, controller: None, gates: None, jump: None,
@@ -2022,7 +2016,7 @@ mod tests {
                 assert_eq!(lost(stop, late), None, "late {late}, stop {stop}");
             }
         }
-        assert!(lost(4_000, 400).is_some() || lost(4_050, 400).is_some());
+        assert!(lost(4_000, 450).is_some() || lost(4_050, 450).is_some());
         assert!(lost(4_000, 1_000).is_some() && lost(4_050, 1_000).is_some());
     }
 }

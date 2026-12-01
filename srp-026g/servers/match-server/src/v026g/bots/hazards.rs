@@ -456,15 +456,11 @@ impl HurtTest {
     /// drifts `band_drift_m * sqrt(2/pi)` on average (half-normal), so it is inside that share of the band's width of
     /// the time (at most all of it).
     pub fn of(tuning: &super::tuning::HazardTuning, radius: f32) -> Self {
-        let floors = if tuning.hurt_by_shape {
-            let band = tuning.margin_m.get() - radius;
-            let mean_drift = tuning.band_drift_m.get() * (2.0 / std::f32::consts::PI).sqrt();
-            let share = if band > 0.0 { (mean_drift / band).min(1.0) } else { 1.0 };
-            HurtFloors::Shape { band_permille: (share * 1000.0).round() as u16 }
-        } else {
-            HurtFloors::Margin
-        };
-        Self { floors, by_intensity: tuning.zone_intensity }
+        let band = tuning.margin_m.get() - radius;
+        let mean_drift = tuning.band_drift_m.get() * (2.0 / std::f32::consts::PI).sqrt();
+        let share = if band > 0.0 { (mean_drift / band).min(1.0) } else { 1.0 };
+        let floors = HurtFloors::Shape { band_permille: (share * 1000.0).round() as u16 };
+        Self { floors, by_intensity: true }
     }
 
     /// The share of a zone's hit a body on a floor only the margin marks loses.
@@ -546,15 +542,9 @@ impl CapsuleUse {
 }
 
 impl Marking {
-    /// The marking `tuning` asks for (`HazardTuning::capsule_exits`, `capsule_goals`, `margin_m`).
+    /// The marking `tuning` asks for (`HazardTuning::margin_m`).
     pub fn of(tuning: &super::tuning::HazardTuning) -> Self {
-        let band = tuning.margin_m.get();
-        match (tuning.capsule_exits, tuning.capsule_goals) {
-            (false, false) => Self::Margin(band),
-            (true, false) => Self::Capsule { band, uses: CapsuleUse::Exits },
-            (false, true) => Self::Capsule { band, uses: CapsuleUse::Goals },
-            (true, true) => Self::Capsule { band, uses: CapsuleUse::Both },
-        }
+        Self::Capsule { band: tuning.margin_m.get(), uses: CapsuleUse::Both }
     }
 
     /// The capsule's uses, none under the margin's rule.
@@ -1538,9 +1528,6 @@ mod tests {
             panic!("on by default");
         };
         assert_eq!(band_permille, (1000.0 * 0.283 * (2.0f32 / std::f32::consts::PI).sqrt() / 0.62).round() as u16);
-        // The all-off arm keeps the zone's curve (`zone_intensity`, PROVEN: A223), not the margin's full hit.
-        let off = super::super::tuning::Tuning::all_off().hazard;
-        assert_eq!(HurtTest::of(&off, 0.38), HurtTest { by_intensity: true, ..HurtTest::MARGIN });
     }
 
     #[test]

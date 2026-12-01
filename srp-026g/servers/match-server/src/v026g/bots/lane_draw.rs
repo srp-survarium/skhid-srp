@@ -934,7 +934,7 @@ pub(super) fn draw(
     }
     // Metres of a way's links into the regions the team's held shooters see (none known: 0).
     let exposed = |way: &RegionWay| {
-        if tuning.threat.spots && !bot.threat.is_empty() { way.into_covered(|r| bot.threat.region(r)) } else { 0.0 }
+        if !bot.threat.is_empty() { way.into_covered(|r| bot.threat.region(r)) } else { 0.0 }
     };
     let leaps1 = first.leaps(tactics);
     let second = second.and_then(|(way, c2, shut)| {

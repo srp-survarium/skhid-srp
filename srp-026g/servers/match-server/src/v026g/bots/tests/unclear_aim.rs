@@ -17,11 +17,10 @@ struct Walk {
 
 /// The J0 runner's walk (`Go::To` the start, exact arrive) on the stand-in, the bot's inputs reaching the body `delay` ms late
 /// (a live body's lag: its reckoning and the body disagree), for `until` ms.
-fn school_walk(world: &Arc<World>, delay: u32, unclear_aim: bool, until: u32) -> Walk {
+fn school_walk(world: &Arc<World>, delay: u32, until: u32) -> Walk {
     let start = Vec3::new(22.355, 16.114, 179.641);
     let goal = Vec3::new(2.2, 16.32, 105.72);
-    let mut tuning = Tuning::default();
-    tuning.feel.unclear_aim = unclear_aim;
+    let tuning = Tuning::default();
     let teams = [0u8, 1];
     let mut bots = Bots::new(
         0x6E07,
@@ -58,7 +57,7 @@ fn school_walk(world: &Arc<World>, delay: u32, unclear_aim: bool, until: u32) ->
         }
         let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
-        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_queue, bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
+        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.intent = Intent {
@@ -103,20 +102,17 @@ fn school_walk_with_late_inputs() {
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_02/day_4"))).unwrap();
     let links = Tuning::default().grid.off_mesh_links();
     let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
-    let mut stuck = [0usize; 2];
+    let mut stuck = 0usize;
     for delay in [0, 150, 300, 500] {
-        for unclear_aim in [false, true] {
-            let walk = school_walk(&world, delay, unclear_aim, 60_000);
-            println!(
-                "delay {delay:3} ms, rule {}: stuck {} {:?}; at the start {:?}; unclear {:?}",
-                if unclear_aim { "on " } else { "off" },
-                walk.stuck.len(),
-                walk.stuck.iter().map(|(t, at)| (*t, at.x.round(), at.z.round())).collect::<Vec<_>>(),
-                walk.reached,
-                walk.unclear
-            );
-            stuck[usize::from(unclear_aim)] += walk.stuck.len();
-        }
+        let walk = school_walk(&world, delay, 60_000);
+        println!(
+            "delay {delay:3} ms: stuck {} {:?}; at the start {:?}; unclear {:?}",
+            walk.stuck.len(),
+            walk.stuck.iter().map(|(t, at)| (*t, at.x.round(), at.z.round())).collect::<Vec<_>>(),
+            walk.reached,
+            walk.unclear
+        );
+        stuck += walk.stuck.len();
     }
-    println!("stuck notes over the four delays: rule off {}, on {}", stuck[0], stuck[1]);
+    println!("stuck notes over the four delays: {stuck}");
 }

@@ -317,7 +317,7 @@ pub fn take_off_line(
 /// jumps down (a landing a lip's height or more under the take-off).
 fn route_drops(route: &super::path::Route) -> Vec<Vec3> {
     let points = route.points();
-    let mut drops = route.drop_landings(0.0, route.length(), super::path::DropTruth::Links);
+    let mut drops = route.drop_landings(0.0, route.length());
     drops.extend(points.windows(2).filter_map(|w| {
         let gap = matches!(w[1].jump, Some(super::path::Leap::Gap(_) | super::path::Leap::SprintGap(_)));
         (gap && w[0].at.y - w[1].at.y >= mapdata::grid::LIP_DROP_M).then_some(w[1].at)
@@ -338,7 +338,7 @@ fn next_link(route: &super::path::Route) -> NextLink {
         Some(Leap::SprintLedge) => LinkHow::SprintJump,
         Some(Leap::Gap(_)) => LinkHow::Gap,
         Some(Leap::SprintGap(_)) => LinkHow::SprintGap,
-        None if route.drop_landings(0.0, route.length(), super::path::DropTruth::Links).contains(&to.at) => LinkHow::Drop,
+        None if route.drop_landings(0.0, route.length()).contains(&to.at) => LinkHow::Drop,
         None => LinkHow::Walk,
     };
     NextLink::Link { from: from.at, to: to.at, how }

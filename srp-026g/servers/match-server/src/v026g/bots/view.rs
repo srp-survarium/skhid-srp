@@ -739,9 +739,9 @@ impl Tracker {
         self.walker = Some(walls);
     }
 
-    /// [A318] The jump arc's walls for `world` while `kin.jump_arc` is on (none while off: nothing is built).
-    fn arc_walls(&mut self, kin: &Kinematics, world: Option<&World>) -> Option<Arc<RayTree>> {
-        let world = world.filter(|_| kin.jump_arc)?;
+    /// [A318] The jump arc's walls for `world`.
+    fn arc_walls(&mut self, world: Option<&World>) -> Option<Arc<RayTree>> {
+        let world = world?;
         Some(self.walker.get_or_insert_with(|| body::walker_walls(world)).clone())
     }
 
@@ -1183,7 +1183,7 @@ impl Tracker {
             Some((kin, own)) => (kin, Some(&**own)),
             None => (kin, world),
         };
-        let walls = self.arc_walls(kin, world);
+        let walls = self.arc_walls(world);
         let Some(state) = self.places.get_mut(place) else {
             return;
         };
@@ -1703,7 +1703,7 @@ impl Tracker {
         });
     }
 
-    pub fn held_sounds(&mut self, clock: u32, sprint_body_mps: Option<f32>) {
+    pub fn held_sounds(&mut self, clock: u32, sprint_body_mps: f32) {
         for (place, state) in self.places.iter_mut().enumerate() {
             let Some(at) = state.body.estimate().map(|e| e.feet) else {
                 continue;
@@ -1720,13 +1720,8 @@ impl Tracker {
                 });
             }
             let held = state.keys & key::SPRINT != 0 && state.keys & key::FORWARD != 0;
-            let sprinting = match sprint_body_mps {
-                None => held,
-                Some(least) => {
-                    let [vx, vz] = state.body.estimate().map_or([0.0; 2], |e| e.velocity);
-                    Kinematics::sprints(state.keys) && vx.hypot(vz) >= least
-                }
-            };
+            let [vx, vz] = state.body.estimate().map_or([0.0; 2], |e| e.velocity);
+            let sprinting = Kinematics::sprints(state.keys) && vx.hypot(vz) >= sprint_body_mps;
             let heard_lately = self
                 .sounds
                 .iter()
@@ -1780,11 +1775,11 @@ impl Tracker {
             Some((kin, own)) => (kin, Some(&**own)),
             None => (kin, world),
         };
-        let walls = self.arc_walls(kin, world);
+        let walls = self.arc_walls(world);
         // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
         // move its body at a run, and its level is read against the run.
         let carrying = self.carries.iter().any(|carry| carry.carrier == Some(place));
-        if kin.carrier_sprint == super::kin::CarrierSprint::Refused && carrying {
+        if carrying {
             fix.keys &= !key::SPRINT;
         }
         let Some(state) = self.places.get_mut(place) else {
@@ -2495,7 +2490,7 @@ mod tests {
     /// A human's body at place 1 that holds `keys` for `ms` ms from 1.05 s
     /// on, then `held_sounds` at its end with `by_body`: the sprint sounds
     /// made in all.
-    fn sprint_sounds(keys: u32, ms: u32, by_body: Option<f32>) -> usize {
+    fn sprint_sounds(keys: u32, ms: u32, by_body: f32) -> usize {
         sprint_tracker(keys, ms, by_body)
             .sounds
             .iter()
@@ -2504,7 +2499,7 @@ mod tests {
     }
 
     /// The tracker [`sprint_sounds`] counts in.
-    fn sprint_tracker(keys: u32, ms: u32, by_body: Option<f32>) -> Tracker {
+    fn sprint_tracker(keys: u32, ms: u32, by_body: f32) -> Tracker {
         let kin = Kinematics::default();
         let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
         tracker.entered(1, true);
@@ -2518,8 +2513,7 @@ mod tests {
         tracker
     }
 
-    /// A122: the sprint sounds made and the held sprint keys kept quiet by the body are counted for the body's team; with
-    /// `sprint_body_mps` off the keys alone make the sound and none is quiet.
+    /// A122: the sprint sounds made and the held sprint keys kept quiet by the body are counted for the body's team.
     #[test]
     fn the_sprint_rule_counts_the_sounds_made_and_the_keys_it_kept_quiet() {
         let sprint = key::SPRINT | key::FORWARD;
@@ -2528,10 +2522,9 @@ mod tests {
             assert_eq!(activity[0], SenseActivity::default(), "place 1 is on team 1");
             (activity[1].sprint_sounds, activity[1].sprint_quiet)
         };
-        assert_eq!(by(sprint, 0, None), (1, 0));
-        assert_eq!(by(sprint, 0, Some(4.6)), (0, 1), "keys held, the body not moving yet");
-        assert_eq!(by(sprint, 800, Some(4.6)), (1, 0));
-        assert_eq!(by(key::FORWARD, 800, Some(4.6)), (0, 0), "no sprint key held: nothing to keep quiet");
+        assert_eq!(by(sprint, 0, 4.6), (0, 1), "keys held, the body not moving yet");
+        assert_eq!(by(sprint, 800, 4.6), (1, 0));
+        assert_eq!(by(key::FORWARD, 800, 4.6), (0, 0), "no sprint key held: nothing to keep quiet");
     }
 
     /// A122: a carrier guess that reads a use press is counted for the press's team, and again when the press's ray ended
@@ -2558,17 +2551,15 @@ mod tests {
     }
 
     #[test]
-    fn the_sprint_sound_follows_the_keys_by_default_and_the_body_when_asked() {
+    fn the_sprint_sound_follows_the_body_speed() {
         let sprint = key::SPRINT | key::FORWARD;
-        // Off (`None`): the keys make it, a body that has not moved yet too.
-        assert_eq!(sprint_sounds(sprint, 0, None), 1);
-        // On: the key rule and the speed (5.0 m/s sprinting after the blend).
-        assert_eq!(sprint_sounds(sprint, 0, Some(4.6)), 0, "not moving yet");
-        assert_eq!(sprint_sounds(sprint, 800, Some(4.6)), 1, "sprinting");
+        // The key rule and the speed (5.0 m/s sprinting after the blend).
+        assert_eq!(sprint_sounds(sprint, 0, 4.6), 0, "not moving yet");
+        assert_eq!(sprint_sounds(sprint, 800, 4.6), 1, "sprinting");
         // A body that walks (FORWARD alone, 3.5 m/s) or holds FIRE makes none.
-        assert_eq!(sprint_sounds(key::FORWARD, 800, Some(4.6)), 0);
-        assert_eq!(sprint_sounds(sprint | key::FIRE, 800, Some(4.6)), 0);
-        assert_eq!(sprint_sounds(sprint | key::CROUCH, 800, Some(4.6)), 0);
+        assert_eq!(sprint_sounds(key::FORWARD, 800, 4.6), 0);
+        assert_eq!(sprint_sounds(sprint | key::FIRE, 800, 4.6), 0);
+        assert_eq!(sprint_sounds(sprint | key::CROUCH, 800, 4.6), 0);
     }
 
     #[test]
@@ -2592,7 +2583,7 @@ mod tests {
             &kin,
             None,
         );
-        tracker.held_sounds(1_100, None);
+        tracker.held_sounds(1_100, 4.6);
         let clock = Clock {
             clock: 3_000,
             time_left_s: 600.0,
@@ -3271,8 +3262,7 @@ mod tests {
 
     #[test]
     fn human_low_stamina_gates_sprint_projection() {
-        let mut kin = Kinematics::default();
-        kin.sprint_gates = super::super::kin::SprintGates::Client;
+        let kin = Kinematics::default();
         let run = |low_stamina: bool| {
             let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
             tracker.entered(1, true);

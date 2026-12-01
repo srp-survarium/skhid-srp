@@ -219,44 +219,13 @@ pub(crate) fn stand_in_bridges() -> body::Bridges {
     }
 }
 
-/// [A318] Along what the stand-in body's step the grid stops goes on (`SRP_BENCH_STAND_IN_WALLS`, `round` unless `axes` or
-/// `diagonal`): the client's capsule slides along walls, corners and thin posts too ([`crate::v026g::bots::kin::WallSlide`]).
-pub(crate) fn stand_in_walls() -> crate::v026g::bots::kin::WallSlide {
-    use crate::v026g::bots::kin::WallSlide;
-    static WALLS: std::sync::OnceLock<WallSlide> = std::sync::OnceLock::new();
-    *WALLS.get_or_init(|| match bench_settings().var("SRP_BENCH_STAND_IN_WALLS").as_deref() {
-        Ok("axes") => WallSlide::Axes,
-        Ok("diagonal") => WallSlide::Diagonal,
-        _ => WallSlide::Round,
-    })
-}
-
-/// [A318] How the stand-in body's blend goes on when its keys change again before it is over (`SRP_BENCH_STAND_IN_MIXER`,
-/// `layers` unless `frozen`): the client's lexeme stack ([`kin::Mixer::Layers`], fitted on the client's speed at the worlds of 15
-/// client-test recordings); `frozen` moves it as before.
-pub(crate) fn stand_in_mixer() -> crate::v026g::bots::kin::Mixer {
-    static FROZEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if OLD_MIXER.get() || *FROZEN.get_or_init(|| bench_settings().var("SRP_BENCH_STAND_IN_MIXER").is_ok_and(|v| v == "frozen")) {
-        crate::v026g::bots::kin::Mixer::Frozen
-    } else {
-        crate::v026g::bots::kin::Mixer::Layers
-    }
-}
-
 thread_local! {
-    static OLD_MIXER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static OLD_STEP_INPUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// [A318] The stand-in's step order: the bench tuning's ([`crate::v026g::bots::kin::StepInput`], `SRP_BENCH_TUNING`, so an
-/// identity run's OFF arm is the old game on both sides), or the old same-tick one under [`OldStepInput`].
-pub(crate) fn stand_in_step_input() -> crate::v026g::bots::kin::StepInput {
-    static TUNED: std::sync::OnceLock<crate::v026g::bots::kin::StepInput> = std::sync::OnceLock::new();
-    if OLD_STEP_INPUT.get() {
-        crate::v026g::bots::kin::StepInput::Same
-    } else {
-        *TUNED.get_or_init(|| super::bench::bench_tuning().kin.step_input)
-    }
+/// [A318] Whether the stand-in uses the client's previous-tick step order (default true, or false under [`OldStepInput`]).
+pub(crate) fn stand_in_previous_step_input() -> bool {
+    !OLD_STEP_INPUT.get()
 }
 
 /// [A364 P9] Whether every ground step of the stand-in's walk is the client's own controller kept across the body's steps
@@ -341,23 +310,6 @@ impl OldStepInput {
 impl Drop for OldStepInput {
     fn drop(&mut self) {
         OLD_STEP_INPUT.set(false);
-    }
-}
-
-/// The stand-in's old blend ([`crate::v026g::bots::kin::Mixer::Frozen`]) for this thread while it lives (tests whose pinned
-/// numbers predate A318).
-pub(crate) struct OldMixer(());
-
-impl OldMixer {
-    pub(crate) fn scope() -> Self {
-        OLD_MIXER.set(true);
-        Self(())
-    }
-}
-
-impl Drop for OldMixer {
-    fn drop(&mut self) {
-        OLD_MIXER.set(false);
     }
 }
 

@@ -338,57 +338,14 @@ pub(crate) fn with_the_switch_off_the_eye_is_the_old_constants() {
     assert_eq!(still_eye(Vec3::ZERO, false).y, 1.6);
 }
 
-/// A bot set built with `live_eye` off reads the eye its tuning says at each call, and the default
-/// is on.
+/// A bot set runs with live eye heights enabled, and a soak with them is deterministic.
 #[test]
-pub(crate) fn the_bots_tuning_sets_the_eye_of_its_thread() {
-    assert!(Tuning::all_off().aim.combat.live_eye);
-    for on in [false, true, false] {
-        let mut tuning = Tuning::all_off();
-        tuning.aim.combat.live_eye = on;
-        let mut bots = Bots::new(
-            1,
-            survarium::v026g::maps::RuleMode::TeamDeathmatch,
-            0,
-            &[0, 1],
-            &[true, true],
-            &[None, None],
-            Arc::new(tuning),
-            Trace::none(0),
-        );
-        bots.poll(Clock {
-            clock: 100,
-            time_left_s: 100.0,
-            total_s: 100.0,
-            playing: true,
-        });
-        assert_eq!(super::view::live_eye(), on);
-    }
-    super::view::set_live_eye(true);
-}
-
-/// With the switch off (`SRP_BENCH_COMBAT=live_eye=false`) the eye is the old one wherever the crate reads it. Every
-/// read goes through [`super::view::live_eye`]: [`super::view::eye_height`] (the one eye of the crate: a body's, a
-/// head in a sight test, a cover spot's), the look's re-look on a moved eye (`aimpoint`, `LOOK_EYE_MOVED_M`), the use
-/// stands (`memo::use_stands`: the guessed heights) and the stand-in's shot order (`standin`). Their off branches are
-/// the old constants ([`with_the_switch_off_the_eye_is_the_old_constants`]). So a soak with the switch off is one
-/// match (the same counts twice), and not the soak with it on (the switch reaches the play).
-///
-/// Until 2026-11-15 this test pinned the counts of seeds 3, 7 and 12 to those of 2174f9e6 (2026-10-26). Every
-/// behaviour change since moved them whether it touched the eye or not (seed 3: #1981 kept them, #1988 changed them),
-/// and a proven fix that is always on, as the all-off rules have it, could not be listed off. The pin tested the
-/// whole bot, not the switch.
-#[test]
-pub(crate) fn with_the_switch_off_a_soak_is_one_match_and_not_the_live_eyes() {
-    let counts = |on: bool| {
-        let mut tuning = bench_tuning();
-        tuning.aim.combat.live_eye = on;
-        let out = soak_tuned(4, 3, 0, None, 120, 3, tuning);
+pub(crate) fn a_soak_with_live_eyes_is_deterministic() {
+    let counts = || {
+        let out = soak_tuned(4, 3, 0, None, 120, 3, bench_tuning());
         (out.shots, out.hits, out.kills, out.walled, out.hidden, out.delivered, out.rays_per_bot_s.to_bits())
     };
-    let off = counts(false);
-    assert!(off.0 > 0, "shots fired: {off:?}");
-    assert_eq!(off, counts(false), "the same match twice");
-    assert_ne!(off, counts(true), "the switch reaches the play");
-    super::view::set_live_eye(true);
+    let first = counts();
+    assert!(first.0 > 0, "shots fired: {first:?}");
+    assert_eq!(first, counts(), "the same match twice");
 }

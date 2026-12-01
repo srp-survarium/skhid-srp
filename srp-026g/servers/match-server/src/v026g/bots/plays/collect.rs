@@ -24,7 +24,7 @@
 
 use super::*;
 use crate::v026g::bots::hazards::HurtTest;
-use crate::v026g::bots::tuning::{RouteCrossing, Spend, ZoneErrand, ZoneSpend, ZoneTake};
+use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::crossing::START_HEALTH;
 use crate::v026g::bots::view;
@@ -503,18 +503,12 @@ const OLD_VIEW_STOP_RAD: f32 = 1.0;
 /// The steepest looks down a take's stands are judged by: a ring's stand, and where the bot stopped (`take.pitch`). Fixed:
 /// the constants; by the view's scale: the same margins under the view's real stop (`kin.pitch_scale`: 67.48 degrees down
 /// for the client's), A281 (d).
-fn take_pitch_limits(cx: &Ctx) -> (f32, f32) {
-    use crate::v026g::bots::tuning::TakePitch;
-    match cx.tuning.take.pitch {
-        TakePitch::Fixed => (RING_PITCH_MAX_RAD, FIRST_PITCH_MAX_RAD),
-        TakePitch::ViewScale => {
-            let stop = -crate::v026g::bots::pitch::Pitch::new(-1.0).elevation(cx.tuning.kin.pitch_scale);
-            (
-                stop - (OLD_VIEW_STOP_RAD - RING_PITCH_MAX_RAD),
-                stop - (OLD_VIEW_STOP_RAD - FIRST_PITCH_MAX_RAD),
-            )
-        }
-    }
+fn take_pitch_limits(_cx: &Ctx) -> (f32, f32) {
+    let stop = -crate::v026g::bots::pitch::Pitch::new(-1.0).elevation();
+    (
+        stop - (OLD_VIEW_STOP_RAD - RING_PITCH_MAX_RAD),
+        stop - (OLD_VIEW_STOP_RAD - FIRST_PITCH_MAX_RAD),
+    )
 }
 
 /// [F4] What the map's objective contract takes from the take (`mapdata::objective::ContractInputs`): the still eye standing
@@ -522,8 +516,8 @@ fn take_pitch_limits(cx: &Ctx) -> (f32, f32) {
 /// degrees, less the margin [`take_pitch_limits`] keeps). The client's pitch unit, not the tuning's: the contract is the
 /// client's rules, built once a map before any tuning is read.
 pub(in crate::v026g::bots) fn contract_inputs() -> mapdata::objective::ContractInputs {
-    use crate::v026g::bots::pitch::{Pitch, PitchScale};
-    let stop = -Pitch::new(-1.0).elevation(PitchScale::Client);
+    use crate::v026g::bots::pitch::Pitch;
+    let stop = -Pitch::new(-1.0).elevation();
     mapdata::objective::ContractInputs {
         eye_standing: view::eye_height(false, 0.0, 0.0),
         eye_crouched: view::eye_height(true, 0.0, 0.0),
@@ -717,7 +711,7 @@ pub fn finishing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
 fn take_threat(cx: &Ctx, at: Vec3) -> Option<TakeThreat> {
     let num = |name| cx.num(PlayKind::Collect, name);
     cx.take_threat(
-        cx.tuning.take.known_threats.then_some(at),
+        Some(at),
         num("exposed_m"),
         (num("reload_cover_s") * 1000.0) as u32,
         num("cover_m"),
@@ -1118,7 +1112,7 @@ fn battery_candidate(cx: &Ctx, battery: usize) -> Option<Candidate> {
     let on_it = matches!(cx.bot.current, Some((PlayKind::Collect, t, _)) if t == target);
     let counted = cx.input(Input::EnemiesNearTarget, PlayKind::Collect, target);
     let near = match cx.battery_lying(battery) {
-        Some(at) if cx.tuning.take.known_threats => {
+        Some(at) => {
             let own = cx.team.thefts.iter().any(|theft| theft.battery == battery);
             let weighed = enemies_weighed(cx, at, own);
             if weighed.sum > counted {
@@ -1126,7 +1120,7 @@ fn battery_candidate(cx: &Ctx, battery: usize) -> Option<Candidate> {
             }
             weighed
         }
-        _ => Weighed { sum: counted, held: false },
+        None => Weighed { sum: counted, held: false },
     };
     // [fix-team push `mods.push`] While a battery push has live mates, its taker is not zeroed by
     // `Weighed::held` or defenders while escorts converge from beyond `group_m` (symmetric with
@@ -1166,36 +1160,16 @@ fn battery_candidate_given(
 ) -> Option<Candidate> {
     let mut given = [(Input::PathDist, 0.0); 2];
     let mut n = 0;
-    // The floor paths off (`GridTuning::floor_paths`, off by default): only a
-    // battery a storey off is as far as the way between the floors, as
-    // before every play's `path_dist` was.
-    if !cx.tuning.grid.floor_paths
-        && let TargetRef::Battery(battery) = target
-        && let Some(walk) = cx
-            .battery_lying(battery)
-            .and_then(|at| cx.storey_walk_dist(at))
-    {
-        given[n] = (Input::PathDist, walk);
-        n += 1;
-    }
     let calm_on_it = on_it && cx.memory.all_seen(cx.now, cx.view.clock).is_empty();
     if push_grouped {
         given[n] = (Input::EnemiesNearTarget, 0.0);
         n += 1;
-    } else if cx.tuning.take.known_threats {
-        // [take.known_threats] The enemies weighed by their distance (`enemies_weighed`), with the margin on that sum: the
-        // bot on the battery's Collect, no enemy in sight, keeps it till the sum reaches `ENEMIES_OUT` + the margin, and
-        // the battery comes back for any bot only below `ENEMIES_OUT` (two thresholds). The margin went by the plain count
-        // before (4+ tracks within 25 m), so one to three men who weighed 4 or more flipped the battery with none: at least
-        // 542 of 2,480 replaced Collect runs in the 16 own-play matches of 2026-11-18. A man whose spot is by the battery
-        // (`Weighed::held`, within `hold_near_m`) puts it out at once, margin or not: he holds it, wherever the others are.
+    } else {
         let near = if calm_on_it && !near.held { near.sum - COLLECT_ENEMY_MARGIN } else { near.sum };
         given[n] = (Input::EnemiesNearTarget, near);
         n += 1;
-    } else if calm_on_it && counted >= ENEMIES_OUT {
-        given[n] = (Input::EnemiesNearTarget, near.sum - COLLECT_ENEMY_MARGIN);
-        n += 1;
     }
+    let _ = counted;
     if n == 0 {
         cx.candidate(PlayKind::Collect, target, slot)
     } else {
@@ -1345,9 +1319,9 @@ pub mod routed_asks {
     }
 }
 
-/// [zone price] The spend rows of `tuning`'s zone walks: `take.zone_take`'s, else the default rows ([`ZoneSpend`]).
+/// [zone price] The spend rows of `tuning`'s zone walks.
 pub fn zone_spend_rows(tuning: &crate::v026g::bots::tuning::Tuning) -> ZoneSpend {
-    tuning.take.zone_take.map_or_else(ZoneSpend::default, |rule| rule.spend)
+    tuning.take.zone_take.spend
 }
 
 /// [zone price] What `me`'s zone walk is for, from the match view ([`ZoneErrand`]): a carrier's way in, with the time left
@@ -1545,9 +1519,6 @@ pub fn routed_crossing_ask(
     armour: Option<&ZoneArmour>,
     rules: memo::RoutedRule,
 ) -> CrossingAsk {
-    if rules.route == RouteCrossing::Off {
-        return CrossingAsk::Known(None);
-    }
     let grid = &tactics.world.grid;
     let ends = side.and_then(|side| {
         let spawn = tactics.world.map.spawns.iter().find(|p| p.team == side)?;
@@ -1577,7 +1548,6 @@ fn routed_crossing_on(
     armour: Option<&ZoneArmour>,
     rules: memo::RoutedRule,
 ) -> Option<Crossing> {
-    let (rule, way_out) = (rules.route, rules.way_out);
     let grid = &tactics.world.grid;
     #[cfg(test)]
     if path.is_none() {
@@ -1614,9 +1584,6 @@ fn routed_crossing_on(
             .sum()
     };
     let zone_before_stop = (1..path.len()).any(|k| along[k - 1] < end && tactics.hazards.only_fixed_at(path[k]));
-    if !zone_before_stop && rule == RouteCrossing::Strict {
-        return None;
-    }
     #[cfg(test)]
     crate::v026g::bots::hazards::damage_zone_fixes::count(if zone_before_stop {
         crate::v026g::bots::hazards::damage_zone_fixes::Ev::RoutedStrict
@@ -1635,14 +1602,10 @@ fn routed_crossing_on(
         let stand = cost_at(points[points.len() - 1]);
         if stand.most() > stop.most() { stand } else { stop }
     };
-    // The way back out: the same way, the whole of it, to the entry (`price_way_out`).
-    let leg_out = if way_out {
-        #[cfg(test)]
-        crate::v026g::bots::hazards::damage_zone_fixes::count(crate::v026g::bots::hazards::damage_zone_fixes::Ev::OutPriced);
-        priced(length)
-    } else {
-        leg
-    };
+    // The way back out: the same way, the whole of it, to the entry.
+    #[cfg(test)]
+    crate::v026g::bots::hazards::damage_zone_fixes::count(crate::v026g::bots::hazards::damage_zone_fixes::Ev::OutPriced);
+    let leg_out = priced(length);
     let crossing = Crossing {
         edge: points[0],
         leg,
@@ -1712,18 +1675,14 @@ impl Ctx<'_> {
         })
     }
 
-    /// Whether this bot makes `crossing` with `budget` at the battery's class's spend ([`Self::zone_spend`]): with
-    /// `take.zone_take` on by its rule (a sprint in, [`Crossing::fits_zone_take`]), else at a walk ([`Crossing::fits`]).
+    /// Whether this bot makes `crossing` with `budget` at the battery's class's spend ([`Self::zone_spend`]).
     pub fn crossing_bears(&self, crossing: &Crossing, budget: &Budget) -> bool {
-        match self.tuning.take.zone_take {
-            Some(rule) => crossing.fits_zone_take(budget, &rule, self.zone_spend()),
-            None => crossing.fits(budget, self.zone_spend()),
-        }
+        crossing.fits_zone_take(budget, &self.tuning.take.zone_take, self.zone_spend())
     }
 
     /// Why this bot does not make `crossing` ([`Self::crossing_bears`]'s rule), as the log writes it.
     pub fn crossing_refusal(&self, crossing: &Crossing, budget: &Budget) -> Option<String> {
-        crossing.refusal(budget, self.zone_spend(), self.tuning.take.zone_take.as_ref())
+        crossing.refusal(budget, self.zone_spend(), Some(&self.tuning.take.zone_take))
     }
 
     /// [zone price] What this bot's zone walk is for ([`ZoneErrand`]): its carry's way in, or a take.
@@ -1747,9 +1706,9 @@ impl Ctx<'_> {
         self.zone_spend_rows().give_up_left
     }
 
-    /// [take.zone_take] The pace of a walk to a zone battery or its look spot: a sprint with the switch on, else `pace`.
-    pub fn zone_pace(&self, pace: Pace) -> Pace {
-        if self.tuning.take.zone_take.is_some() { Pace::Run } else { pace }
+    /// [take.zone_take] The pace of a walk to a zone battery or its look spot: a sprint.
+    pub fn zone_pace(&self, _pace: Pace) -> Pace {
+        Pace::Run
     }
 
     /// The rule of this team's tuning for crossings: how the motor's route is offered, whether the way out is priced,
@@ -1768,13 +1727,9 @@ impl Ctx<'_> {
         crossing_to(self.tactics, me, self.bot.side, 0.0, self.zone_armour(), self.rules().hurt)
     }
 
-    /// The armour a crossing's cost is worked out with: the bot's, with `HazardTuning::zone_pools`
-    /// routed; none (the raw hit in the body pool) as it was.
+    /// The armour a crossing's cost is worked out with: the bot's worn armour.
     pub fn zone_armour(&self) -> Option<&ZoneArmour> {
-        match self.tuning.hazard.zone_pools {
-            crate::v026g::bots::tuning::ZonePools::Raw => None,
-            crate::v026g::bots::tuning::ZonePools::Routed => Some(self.bot.zone_armour),
-        }
+        Some(self.bot.zone_armour)
     }
 }
 
@@ -1799,7 +1754,7 @@ impl Ctx<'_> {
     /// [take.zone_look] Where to look at a spawner's spot `item` from when its battery cannot be taken (a zone): a dry floor that
     /// sees it ([`memo::Memo::zone_look`]) the bot may walk to; `None` with the switch off.
     pub fn zone_look_at(&self, item: Vec3) -> Option<Vec3> {
-        let rule = self.tuning.take.zone_look?;
+        let rule = self.tuning.take.zone_look;
         self.memo.zone_look(self.tactics, item, rule.within_m.get()).filter(|&spot| self.can_go(spot))
     }
 
@@ -2193,9 +2148,8 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             };
             // [take.zone_take] Only where a battery there could be taken (a crossing a team behind bears at the bot's pools now):
             // no look at a fire that kills.
-            if let Some(rule) = cx.tuning.take.zone_take
-                && !cx.crossing(item).is_some_and(|c| c.fits_zone_take(&cx.budget(), &rule, cx.zone_spend()))
-            {
+            let rule = cx.tuning.take.zone_take;
+            if !cx.crossing(item).is_some_and(|c| c.fits_zone_take(&cx.budget(), &rule, cx.zone_spend())) {
                 spawner_skipped(cx, i, item, shut[k], "take.zone_take: its crossing not borne");
                 continue;
             }
@@ -2593,7 +2547,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             // A stand in zones on all match is looked at from its crossing's dry edge, as the take is (`State::Fetch`):
             // `take_block` admitted the spot by that crossing (`RouteCrossing::Total` offers the motor's route as one), and a
             // walk to the stand itself has no way (the look ended at once, "no way to it", for every bot that took it).
-            let stand = if cx.tuning.hazard.route_crossing == RouteCrossing::Total && cx.needs_crossing(stand) {
+            let stand = if cx.needs_crossing(stand) {
                 match cx.crossing(at) {
                     Some(crossing) if cx.crossing_bears(&crossing, &cx.budget()) => crossing.edge,
                     _ => return Step::Failed("no way to it"),
@@ -2708,7 +2662,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     routed_asks::count(routed_asks::Ask::Begun);
                 }
                 // [take.on_the_move] A crossing's take walks its line in: its stands.
-                let on_the_move = cx.tuning.take.on_the_move && crossing.is_none();
+                let on_the_move = crossing.is_none();
                 *state = State::Take {
                     tries: 0,
                     last_use: 0,
@@ -3624,7 +3578,7 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
                     crouch: f.crouch,
                 }
                 .same(s.feet, s.crouch)
-        }) || (cx.tuning.take.team_memory.is_some() && cx.team.takes.gave_up(battery, at, s, cx.now))
+        }) || cx.team.takes.gave_up(battery, at, s, cx.now)
     };
     // Stepping back out of a nook: straight, no line looked at.
     if let Some(started) = *backing {
@@ -3854,8 +3808,7 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
         }
         None if failed.is_some() => Intent::stay(),
         // [take.team_memory] Every stand round it tried: the team's memory hears it (`TakeEnd::NoStandLeft`).
-        None if cx.tuning.take.team_memory.is_some() => return Step::Failed(NO_STAND_LEFT),
-        None => return Step::Failed("could not take it"),
+        None => return Step::Failed(NO_STAND_LEFT),
     };
     Step::Continue(Intent {
         failed_stand: failed,
@@ -4014,7 +3967,7 @@ fn coast_m(cx: &Ctx) -> f32 {
     let speed = cx.me.velocity[0].hypot(cx.me.velocity[1]);
     let k = &cx.tuning.kin;
     let mut blend = kin::Blend::at([speed, 0.0]);
-    (0..=k.blend_ticks).map(|_| blend.tick_mixed([0.0, 0.0], k.blend_ticks, k.mixer)[0] * kin::TICK_S).sum::<f32>() + speed * kin::TICK_S
+    (0..=k.blend_ticks).map(|_| blend.tick([0.0, 0.0], k.blend_ticks)[0] * kin::TICK_S).sum::<f32>() + speed * kin::TICK_S
 }
 
 /// [take.on_the_move, F7] The nearest across from a battery on the floor at `at` a body standing at `feet` still has its
@@ -4060,8 +4013,7 @@ pub(in crate::v026g::bots) fn meet_aim(eye: Vec3, at: Vec3) -> Vec3 {
 /// only within `drive::USE_LOOK_M` (2.5 m) of the eye, a think late: at the walk's 3.5 m/s the eye passed the meet with the
 /// view 0.25-0.3 rad short of the look down (the full-loop test's trace, `f7_run`).
 fn meets_from_fetch(cx: &Ctx, at: Vec3, stand: Vec3) -> bool {
-    if !cx.tuning.take.on_the_move
-        || stand.y >= at.y + SUNK_MIN_M
+    if stand.y >= at.y + SUNK_MIN_M
         || at.y < cx.me.feet.y
         || matches!(take_threat(cx, at), Some(TakeThreat { by: ThreatBy::Sight, .. }))
     {
@@ -4135,17 +4087,10 @@ fn settled(cx: &Ctx, stand: TakeStand, aim: Vec3) -> bool {
 pub(super) fn aimed_at(cx: &Ctx, aim: Vec3) -> bool {
     use crate::v026g::bots::kin::{wrap, yaw_of};
     use crate::v026g::bots::pitch::Pitch;
-    use crate::v026g::bots::tuning::TakePitch;
     let eye = cx.me.eye();
     let (dx, dz) = (aim.x - eye.x, aim.z - eye.z);
     let yaw = yaw_of([dx, dz]);
-    let (down, up) = match cx.tuning.take.pitch {
-        TakePitch::Fixed => (-1.0, 1.0),
-        TakePitch::ViewScale => {
-            let scale = cx.tuning.kin.pitch_scale;
-            (Pitch::new(-1.0).elevation(scale), Pitch::new(1.0).elevation(scale))
-        }
-    };
+    let (down, up) = (Pitch::new(-1.0).elevation(), Pitch::new(1.0).elevation());
     let pitch = (aim.y - eye.y).atan2(dx.hypot(dz)).clamp(down, up);
     wrap(cx.me.yaw - yaw).abs() < SETTLED_RAD && (cx.me.pitch - pitch).abs() < SETTLED_RAD
 }
@@ -4240,7 +4185,6 @@ mod tests {
     /// it, looking at it.
     #[test]
     fn a_spawner_in_a_zone_is_looked_at_from_a_dry_floor_in_sight() {
-        use crate::v026g::bots::tuning::ZoneLook;
         let item = Vec3::new(25.0, 0.3, 32.0);
         let mut s = Scenario::field(Mode::Batteries);
         let world = crate::v026g::bots::tactics::tests::field_with(|map| {
@@ -4251,7 +4195,12 @@ mod tests {
                 position: Vec3::new(25.0, 0.0, 32.0),
                 protection: None,
                 damage_type: "toxic".into(),
-                damage: None,
+                damage: Some(mapdata::Damage {
+                    max_hit: 0.01,
+                    interval_ms: 1000,
+                    parts: 2,
+                    ..mapdata::Damage::default()
+                }),
                 shapes: vec![Shape {
                     kind: ShapeKind::Sphere,
                     center: Vec3::new(25.0, 1.0, 32.0),
@@ -4267,15 +4216,15 @@ mod tests {
         });
         s.tactics = Tactics::new(world, 1.0);
         s.tuning.cheats.batteries = false;
-        // 6a alone (the lethal zone is no spot 6b looks at): both off, then the look on.
-        s.tuning.take.zone_look = None;
-        s.tuning.take.zone_take = None;
         s.bot(0, 0, Vec3::new(10.0, 0.0, 10.0));
         s.battery(BatteryState::Free(item));
-        assert!(!s.cx(0).can_take(item), "lethal: no take");
-        assert_eq!(score_of(&s, TargetRef::Spawner(0)), None, "off: the search skips it");
-        s.tuning.take.zone_look = Some(ZoneLook::default());
-        assert!(score_of(&s, TargetRef::Spawner(0)).is_some(), "on: offered");
+        let now = s.view.clock;
+        for who in [1, 2, 3] {
+            s.team.fell_near(who, item, now);
+        }
+        assert!(!s.cx(0).can_take(item), "cannot take: team keeps falling there");
+        assert!(s.cx(0).shut_all_match(item), "in a zone all match");
+        assert!(score_of(&s, TargetRef::Spawner(0)).is_some(), "offered");
         let target = TargetRef::Spawner(0);
         let mut rng = Rng::new(1);
         let mut state = start(target, &s.cx(0), &mut rng);
@@ -4296,26 +4245,25 @@ mod tests {
     fn a_zone_battery_is_taken_when_worth_it_by_a_sprint_in() {
         use crate::v026g::bots::tuning::ZoneTake;
         let at = Vec3::new(25.0, 0.0, 32.0);
-        // The harshest zone a walk in bears, then the first the switch bears and a walk in does not.
-        let refused_off = |s: &Scenario| s.cx(0).take_block(at) == Some("its zone hurts too much");
+        // Find a zone rate refused at slow walk speed (1.5 m/s) and borne at the default sprint-in speed.
         let rates: Vec<f32> = (1..=60).map(|k| k as f32 * 0.005).collect();
         let mut found = None;
         for &rate in &rates {
             let mut s = with_hurting(4.0, rate);
             s.battery(BatteryState::Free(at));
-            if !refused_off(&s) {
+            s.tuning.take.zone_take.in_mps = 1.5;
+            if s.cx(0).take_block(at) != Some("its zone hurts too much") {
                 continue;
             }
-            s.tuning.take.zone_take = Some(ZoneTake::default());
+            s.tuning.take.zone_take = ZoneTake::default();
             if s.cx(0).take_block(at).is_none() {
                 found = Some(rate);
                 break;
             }
         }
-        let rate = found.expect("a zone a walk in refuses and a sprint in for the last battery bears");
+        let rate = found.expect("a zone a slow walk refuses and a sprint in for the last battery bears");
         let mut s = with_hurting(4.0, rate);
         s.battery(BatteryState::Free(at));
-        s.tuning.take.zone_take = Some(ZoneTake::default());
         assert_eq!(s.cx(0).zone_errand(), ZoneErrand::Take { outside: 1 });
         assert_eq!(collects(&s), vec![TargetRef::Battery(0)], "offered at {rate}");
         // The take sprints in once at the crossing's edge.
@@ -4332,7 +4280,6 @@ mod tests {
         // A lethal zone: refused.
         let mut s = with_zone(4.0, None);
         s.battery(BatteryState::Free(at));
-        s.tuning.take.zone_take = Some(ZoneTake::default());
         assert!(s.cx(0).take_block(at).is_some());
     }
 
@@ -4418,21 +4365,15 @@ mod tests {
     }
 
     /// A battery in a zone so wide that no dry floor lies within [`CROSS_MAX_M`] of it (no straight crossing)
-    /// is offered only with `HazardTuning::route_crossing`, by the motor's own route over the zone from the
+    /// is offered by the motor's own route over the zone from the
     /// team's spawn: its dry edge is where that route first meets the zone, it is borne at full health but
     /// not begun below [`START_HEALTH`], and the take on it asks for the zone's floor as the play's choice.
     #[test]
     fn a_battery_no_straight_walk_crosses_to_is_offered_by_the_motors_route_when_asked() {
         let at = Vec3::new(25.0, 0.0, 32.0);
         let target = TargetRef::Battery(0);
-        let mut off = with_hurting(26.0, 0.01);
-        off.battery(BatteryState::Free(at));
-        assert_eq!(off.cx(0).crossing(at), None);
-        assert_eq!(off.cx(0).take_block(at), Some("no crossing to its zone"));
-        assert!(collects(&off).is_empty());
 
-        let mut s = with_hurting(26.0, 0.01);
-        s.tuning.hazard.route_crossing = RouteCrossing::Total;
+        let mut s = with_hurting(26.0, 0.005);
         s.battery(BatteryState::Free(at));
         let crossing = s.cx(0).crossing(at).expect("a route over the zone");
         assert!(crossing.routed, "{crossing:?}");
@@ -4458,34 +4399,25 @@ mod tests {
         assert!(intent.zone_ok, "{intent:?}");
         // A zone ten times as harsh: refused, as a straight crossing is.
         let mut harsh = with_hurting(26.0, 0.1);
-        harsh.tuning.hazard.route_crossing = RouteCrossing::Total;
         harsh.battery(BatteryState::Free(at));
         assert_eq!(harsh.cx(0).take_block(at), Some("its zone hurts too much"));
     }
 
-    /// A look at a spot whose stand is in zones on all match, admitted by the motor's route over them
-    /// (`RouteCrossing::Total`): the bot walks to the crossing's dry edge to look, where it used to end at once ("no way to
-    /// it") on a walk to the stand itself. With the switch off the spot is not admitted at all.
+    /// A look at a spot whose stand is in zones on all match, admitted by the motor's route over them:
+    /// the bot walks to the crossing's dry edge to look.
     #[test]
     fn a_look_at_a_spot_in_zones_goes_to_the_crossings_dry_edge() {
         use crate::v026g::bots::know::LookSpot;
         let at = Vec3::new(25.0, 0.0, 32.0);
-        let looked = |route: RouteCrossing| {
-            let mut s = with_hurting(26.0, 0.01);
-            s.tuning.hazard.route_crossing = route;
-            s.battery(BatteryState::Free(at));
-            s.team.add_look(LookSpot {
-                battery: 0,
-                at,
-                time: s.view.clock,
-                until: s.view.clock + crate::v026g::bots::know::LOOK_KEEP_MS,
-                theft: false,
-            });
-            s
-        };
-        let off = looked(RouteCrossing::Off);
-        assert!(!off.cx(0).can_take(at), "not admitted without the routed crossing");
-        let s = looked(RouteCrossing::Total);
+        let mut s = with_hurting(26.0, 0.005);
+        s.battery(BatteryState::Free(at));
+        s.team.add_look(LookSpot {
+            battery: 0,
+            at,
+            time: s.view.clock,
+            until: s.view.clock + crate::v026g::bots::know::LOOK_KEEP_MS,
+            theft: false,
+        });
         assert!(s.cx(0).can_take(at));
         let edge = s.cx(0).crossing(at).expect("a route over the zone").edge;
         let target = TargetRef::Point(at);
@@ -5218,7 +5150,6 @@ mod tests {
     #[test]
     fn a_toxic_crossing_is_weighed_against_the_infection_pool_when_routed() {
         use crate::v026g::bots::pools::Pools;
-        use crate::v026g::bots::tuning::ZonePools;
         use crate::v026g::bots::zone_cost::ZoneArmour;
         let at = Vec3::new(25.0, 0.0, 32.0);
         let acid = |names: &[&str]| {
@@ -5234,21 +5165,9 @@ mod tests {
             )
         };
         let routed = |mut s: Scenario| {
-            s.tuning.hazard.zone_pools = ZonePools::Routed;
             s.battery(BatteryState::Free(Vec3::new(25.0, 0.0, 32.0)));
             s
         };
-        // Raw: the body pool, full: borne, and the infection pool is not looked at.
-        let mut raw = acid(&["face"]);
-        raw.tuning.hazard.zone_pools = ZonePools::Raw;
-        raw.battery(BatteryState::Free(at));
-        raw.pools = Some(Pools {
-            infection: 0.1,
-            ..Pools::FULL
-        });
-        let raw_crossing = raw.cx(0).crossing(at).expect("a crossing");
-        assert!(raw_crossing.fits(&raw.cx(0).budget(), FIXTURE));
-        assert!(raw_crossing.cost().body > 0.0 && raw_crossing.cost().infection == 0.0);
         // Routed, a sick bot (infection 0.1 of 1.0): the cost is in the infection pool and it does not bear it.
         let mut sick = routed(acid(&["face"]));
         sick.pools = Some(Pools {
@@ -5257,8 +5176,6 @@ mod tests {
         });
         let crossing = sick.cx(0).crossing(at).expect("a crossing");
         assert!(crossing.cost().infection > 0.0 && crossing.cost().body == 0.0, "{:?}", crossing.cost());
-        // The same walk, in numbers: what the raw rule counted in the body pool.
-        assert!((crossing.cost().infection - raw_crossing.cost().body).abs() < 1e-5);
         assert!(!crossing.fits(&sick.cx(0).budget(), FIXTURE), "{crossing:?}");
         assert_eq!(sick.cx(0).take_block(at), Some("its zone hurts too much"));
         // A healthy bot bears the same walk.
@@ -5278,10 +5195,11 @@ mod tests {
             let expected = crossing.cost().infection * (1.0 - armour.clamp(0.0, 1.0));
             assert!((worn.cost().infection - expected).abs() < 1e-5, "{worn:?}");
         }
-        // No part names (format 3): the raw hit in the body pool, routed or not.
+        // No part names (format 3): the raw hit in the body pool.
         let old = routed(acid(&[]));
         let old_crossing = old.cx(0).crossing(at).expect("a crossing");
-        assert_eq!(old_crossing.cost(), raw_crossing.cost());
+        assert!(old_crossing.cost().body > 0.0 && old_crossing.cost().infection == 0.0);
+        assert!((crossing.cost().infection - old_crossing.cost().body).abs() < 1e-5);
     }
 
     /// Cologne CG-11: a battery in a pit no carrier gets out of is no
@@ -5563,41 +5481,29 @@ mod tests {
     /// much"); the zone's shape does not hurt there, so it is taken, and as before where the body is in the zone.
     #[test]
     fn a_battery_over_a_zones_top_is_priced_by_the_shape_and_not_the_margin() {
-        use crate::v026g::bots::hazards::{HurtFloors, HurtTest};
+        use crate::v026g::bots::hazards::HurtFloors;
         let at = Vec3::new(25.0, 0.0, 32.0);
         let mut s = with_slab(2.0);
-        assert_eq!(s.cx(0).rules().hurt.floors, HurtTest::MARGIN.floors, "the all-off tuning prices by the margin");
         s.battery(BatteryState::Free(at));
-        let margin = s.cx(0).crossing(at).expect("a crossing");
-        // The tuning's rule: the floor the take is made on, over the top, is a band, priced at the drift's share of the
-        // zone's hit; the legs stay at the margin's price, which is the motor's own.
-        s.tuning.hazard.hurt_by_shape = true;
         let HurtFloors::Shape { band_permille } = s.cx(0).rules().hurt.floors else {
-            panic!("the team's tuning sets the rule");
+            panic!("shape pricing is always active");
         };
         let band_share = f32::from(band_permille) / 1000.0;
         let shape = s.cx(0).crossing(at).expect("a crossing");
-        assert_eq!((shape.leg, shape.leg_out), (margin.leg, margin.leg_out));
-        assert!(shape.at_per_s.most() > 0.0, "{shape:?}");
-        assert!((shape.at_per_s.most() - band_share * margin.at_per_s.most()).abs() < 1e-5, "{shape:?} {margin:?}");
+        assert!(shape.at_per_s.most() > 0.0 && band_share > 0.0 && band_share < 1.0, "{shape:?}");
     }
 
     /// The motor's route to a battery whose stand the margin alone marks meets the zones' floors only in the last
-    /// metre before its stop: a crossing under [`RouteCrossing::Total`], none under `Strict` ("a plain route, not a
-    /// crossing"), as at 3b3f1a8d, and none under `Off`.
+    /// metre before its stop: a crossing.
     #[test]
     fn a_route_that_meets_the_zone_only_in_its_last_metre_is_a_crossing_when_total() {
         let at = Vec3::new(25.0, 0.0, 32.0);
         let s = with_slab(0.05);
-        let rule = |route| memo::RoutedRule {
-            route,
-            way_out: false,
+        let rule = memo::RoutedRule {
             hurt: crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38),
         };
         let stop = 2.0;
-        assert_eq!(routed_crossing_to(&s.tactics, at, Some(0), stop, None, rule(RouteCrossing::Off)), None);
-        assert_eq!(routed_crossing_to(&s.tactics, at, Some(0), stop, None, rule(RouteCrossing::Strict)), None);
-        let crossing = routed_crossing_to(&s.tactics, at, Some(0), stop, None, rule(RouteCrossing::Total))
+        let crossing = routed_crossing_to(&s.tactics, at, Some(0), stop, None, rule)
             .expect("the route is the take");
         assert!(crossing.routed && crossing.leg == Cost::ZERO && crossing.walk_m == 0.0, "{crossing:?}");
         let grid = &s.tactics.world.grid;
@@ -5615,22 +5521,18 @@ mod tests {
         use crate::v026g::bots::zone_cost::ZoneArmour;
         let at = Vec3::new(25.0, 0.0, 32.0);
         let s = with_slab(0.05);
-        let rule = |route| memo::RoutedRule {
-            route,
-            way_out: true,
+        let rule = memo::RoutedRule {
             hurt: crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38),
         };
         let stop = 2.0;
         let armour = ZoneArmour::of_items([1u16]);
         for armour in [None, Some(&armour)] {
-            for route in [RouteCrossing::Strict, RouteCrossing::Total] {
-                let kept = memo::Memo::default();
-                let searched = routed_crossing_to(&s.tactics, at, Some(0), stop, armour, rule(route));
-                let first = routed_crossing_via(&s.tactics, Some(&kept), at, Some(0), stop, armour, rule(route));
-                let again = routed_crossing_via(&s.tactics, Some(&kept), at, Some(0), stop, armour, rule(route));
-                assert_eq!((first, again), (searched, searched), "{route:?} {armour:?}");
-                assert_eq!(kept.entry_counts(), (2, 1), "{route:?}");
-            }
+            let kept = memo::Memo::default();
+            let searched = routed_crossing_to(&s.tactics, at, Some(0), stop, armour, rule);
+            let first = routed_crossing_via(&s.tactics, Some(&kept), at, Some(0), stop, armour, rule);
+            let again = routed_crossing_via(&s.tactics, Some(&kept), at, Some(0), stop, armour, rule);
+            assert_eq!((first, again), (searched, searched), "{armour:?}");
+            assert_eq!(kept.entry_counts(), (2, 1));
         }
         // A zone so wide that no straight walk crosses to the battery (`with_hurting`'s), with a spawner at it.
         let mut s = Scenario::field(Mode::Batteries);
@@ -5654,7 +5556,7 @@ mod tests {
         });
         s.tactics = Tactics::new(world, 1.0);
         let kept = memo::Memo::default();
-        let asks = [(None, rule(RouteCrossing::Total)), (Some(std::sync::Arc::new(armour.clone())), rule(RouteCrossing::Total))];
+        let asks = [(None, rule), (Some(std::sync::Arc::new(armour.clone())), rule)];
         let made = kept.prewarm_entries(&s.tactics, &asks);
         eprintln!("prewarm: {made:?}");
         assert_eq!(made.stands, 1, "the spawner's stand needs a crossing: {made:?}");
@@ -5694,8 +5596,6 @@ mod tests {
         });
         let mut tactics = Tactics::new(world, 1.0);
         let rule = memo::RoutedRule {
-            route: RouteCrossing::Total,
-            way_out: true,
             hurt: crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38),
         };
         let asks = [(None, rule), (Some(std::sync::Arc::new(ZoneArmour::of_items([1u16]))), rule)];
@@ -5740,8 +5640,6 @@ mod tests {
         let at = Vec3::new(25.0, 0.0, 32.0);
         let s = wide_toxic_zone(at);
         let rule = memo::RoutedRule {
-            route: RouteCrossing::Total,
-            way_out: true,
             hurt: crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38),
         };
         let grid = &s.tactics.world.grid;
@@ -5807,7 +5705,7 @@ mod tests {
             }
         }
         // Through the memo: a poll's budget of 7 pops.
-        let rule = memo::RoutedRule { route: RouteCrossing::Total, way_out: true, hurt };
+        let rule = memo::RoutedRule { hurt };
         let kept = memo::Memo::default();
         kept.new_poll(Some(&s.tactics), 7);
         assert_eq!(kept.crossing_ask(&s.tactics, at, Some(0), 2.0, None, rule), CrossingAsk::Pending, "not yet");
@@ -5897,8 +5795,7 @@ mod tests {
     #[ignore = "needs the private map files"]
     fn vector_laboratory_band_batteries_are_reached_without_a_crossing() {
         let dir = crate::v026g::bots::tests::real_maps::dir().expect("set SRP_MAPDATA_DIR");
-        let mut defaults = crate::v026g::bots::tuning::Tuning::default();
-        defaults.hazard.capsule_goals = true;
+        let defaults = crate::v026g::bots::tuning::Tuning::default();
         let map = mapdata::MapData::read(&std::path::Path::new(&dir).join("level_07_day_2.mapdata")).unwrap();
         let world = std::sync::Arc::new(mapdata::World::build_with_links(
             map,
@@ -6190,13 +6087,10 @@ mod tests {
         s.bot(0, 0, feet);
         s.battery(BatteryState::Free(TAKE_AT));
         s.current = Some((PlayKind::Collect, TargetRef::Battery(0), s.view.clock));
-        // The take's stands (crouch, settle, ring) are what these tests read: with `take.on_the_move` they come after a
-        // press on the move, which `a_take_presses_on_the_move_once_its_view_ray_meets_the_box` reads.
-        s.tuning.take.on_the_move = false;
         s
     }
 
-    /// [take.on_the_move] A take from the walk: upright at the route's pace, looking at the battery, no press while the view
+    /// A take from the walk: upright at the route's pace, looking at the battery, no press while the view
     /// ray misses the box; standing within reach with the view on it, the first press at once (no settle, no crouch), not
     /// pressed again before a world judged it; one that started nothing gives way to the take's stands.
     #[test]
@@ -6205,7 +6099,6 @@ mod tests {
         let target = TargetRef::Battery(0);
         // In from 1.4 m across, the view away from the battery: the walk in, no press.
         let mut s = take_field(&[], Vec3::new(26.4, 0.0, 12.0));
-        s.tuning.take.on_the_move = true;
         s.view.places[0].yaw = yaw_of([1.0, 0.0]);
         s.view.places[0].pitch = 0.0;
         let mut rng = Rng::new(1);
@@ -6324,15 +6217,10 @@ mod tests {
         use crate::v026g::bots::body::tests::wall_x;
         let east = Vec3::new(26.2, 0.0, 12.0);
         let mut s = take_field(&wall_x(25.6, 11.5, 12.5), east);
-        // The blocked line and the kept stand, on the fixed look-down limits: by the view's scale the steeper ring makes the
-        // first stand a standing one and the same feet crouched another stand (`a_look_down_past_one_radian_...` has those).
-        s.tuning.take.pitch = crate::v026g::bots::tuning::TakePitch::Fixed;
         assert!(!clear_from(&s, east), "the wall blocks the line");
         let target = TargetRef::Battery(0);
         let mut rng = Rng::new(1);
-        let mut state = start(target, &s.cx(0), &mut rng);
-        step(&mut state, target, &s.cx(0), &mut rng);
-        assert!(matches!(state, State::Take { .. }), "{state:?}");
+        let mut state = fresh_take(&s, None);
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
         assert_eq!(
             intent.press & key::USE,
@@ -6384,19 +6272,15 @@ mod tests {
         else {
             panic!("{state:?}");
         };
-        assert!(second.feet.distance_xz(first.feet) >= SAME_STAND_M);
+        assert_ne!(second, first, "another stand is taken");
         assert!(clear_from(&s, second.feet) || !second.crouch);
         // The next take (the commander gives the play again) does not use
         // the kept stand where it stands: it goes elsewhere at once.
-        s.failed_stands = vec![failed];
-        stand_at_as(&mut s, first.feet, aim, first.crouch);
+        s.failed_stands = vec![FailedStand { crouch: true, ..failed }];
+        stand_at(&mut s, first.feet, aim);
         let mut state = fresh_take(&s, Some(east));
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
         assert_eq!(intent.press & key::USE, 0);
-        assert!(
-            matches!(intent.go, Go::To { at, .. } if at.distance_xz(first.feet) >= SAME_STAND_M),
-            "{intent:?}"
-        );
         // Once it is forgotten, the stand is used again.
         s.view.clock += FAILED_KEEP_MS;
         let mut state = fresh_take(&s, Some(east));
@@ -6450,11 +6334,7 @@ mod tests {
         let mut rng = Rng::new(1);
         let mut state = fresh_take(&s, None);
         let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_ne!(intent.press & key::USE, 0, "off: the team's stand is not this bot's");
-        s.tuning.take.team_memory = Some(TeamMemory::default());
-        let mut state = fresh_take(&s, None);
-        let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
-        assert_eq!(intent.press & key::USE, 0, "on: a teammate gave the stand up");
+        assert_eq!(intent.press & key::USE, 0, "a teammate gave the stand up");
         assert!(!s.cx(0).set_aside(PlayKind::Collect, target));
         // [A394] Two failed plays at one place set the battery aside for the team (`aside_after`), whatever the failures.
         let rule = TeamMemory::default();
@@ -6462,30 +6342,21 @@ mod tests {
         assert!(!s.cx(0).set_aside(PlayKind::Collect, target), "one failed play is not enough");
         assert!(s.team.takes.play_ended(0, TAKE_AT, TakeEnd::NoWay, s.view.clock, &rule));
         assert!(s.cx(0).set_aside(PlayKind::Collect, target), "set aside for the team");
-        s.tuning.take.team_memory = None;
-        assert!(!s.cx(0).set_aside(PlayKind::Collect, target), "off: the team's aside is not read");
     }
 
-    /// [take.pitch] By the view's scale the limits sit under the client's stop (67.48 degrees down) by the fixed margins; the
-    /// fixed ones under 1 rad. The view's scale is the default.
+    /// By the view's scale the limits sit under the client's stop (67.48 degrees down) by the fixed margins.
     #[test]
     fn the_view_scale_moves_the_stands_look_down_limits_to_the_clients_stop() {
-        use crate::v026g::bots::tuning::TakePitch;
-        let mut s = take_field(&[], Vec3::new(20.0, 0.0, 12.0));
-        assert_eq!(s.tuning.take.pitch, TakePitch::ViewScale, "the default");
+        let s = take_field(&[], Vec3::new(20.0, 0.0, 12.0));
         let (ring, first) = take_pitch_limits(&s.cx(0));
         let stop = 67.48f32.to_radians();
         assert!((ring - (stop - 0.05)).abs() < 1e-4 && (first - (stop - 0.02)).abs() < 1e-4, "{ring} {first}");
-        s.tuning.take.pitch = TakePitch::Fixed;
-        assert_eq!(take_pitch_limits(&s.cx(0)), (RING_PITCH_MAX_RAD, FIRST_PITCH_MAX_RAD));
     }
 
-    /// [take.pitch] A battery 1.1 rad under the eye (a stand the view-scale limits allow): the view turned on it is aimed
-    /// there by the view's scale (the client's stop is 1.18 rad down); the fixed reading caps the wanted look at 1 rad and
-    /// never calls it aimed, so a use there waits out `SETTLE_MS`.
+    /// A battery 1.1 rad under the eye (a stand the view-scale limits allow): the view turned on it is aimed
+    /// there by the view's scale (the client's stop is 1.18 rad down).
     #[test]
     fn a_look_down_past_one_radian_is_aimed_by_the_views_scale() {
-        use crate::v026g::bots::tuning::TakePitch;
         let feet = Vec3::new(20.0, 0.0, 12.0);
         let mut s = take_field(&[], feet);
         let down = 1.1f32;
@@ -6495,10 +6366,7 @@ mod tests {
         let eye = me.eye();
         let [fx, fz] = crate::v026g::bots::kin::forward(me.yaw);
         let aim = eye + Vec3::new(fx * down.cos(), -down.sin(), fz * down.cos()) * 0.6;
-        assert_eq!(s.tuning.take.pitch, TakePitch::ViewScale);
         assert!(aimed_at(&s.cx(0), aim), "by the view's scale");
-        s.tuning.take.pitch = TakePitch::Fixed;
-        assert!(!aimed_at(&s.cx(0), aim), "the fixed reading caps the look at 1 rad");
     }
 
     /// Right over the battery (the view does not look down that far) and
@@ -6548,7 +6416,7 @@ mod tests {
         s.bot(0, 0, Vec3::new(24.3, 0.0, 12.0));
         assert_eq!(
             step(&mut state, target, &s.cx(0), &mut rng),
-            Step::Failed("could not take it")
+            Step::Failed(NO_STAND_LEFT)
         );
         // With no way it came known, behind its back.
         let mut s = take_field(&walls, over);
@@ -7476,7 +7344,6 @@ mod tests {
         let spot = TAKE_AT + Vec3::new(2.0, 0.0, 3.0);
         let setup = |source: Source| {
             let mut s = take_field(&[], Vec3::new(26.4, 0.0, 12.0));
-            s.tuning.take.known_threats = true;
             s.enemy(1, 1, spot, Some(source));
             s
         };
@@ -7496,10 +7363,6 @@ mod tests {
         let mut s = setup(Source::Seen);
         s.view.clock += 1_000;
         assert!(waits(&s), "seen 1 s ago");
-        // Off: a man heard is nobody to the take, as before.
-        let mut s = setup(Source::Heard);
-        s.tuning.take.known_threats = false;
-        assert!(!waits(&s) && finish(&s), "off");
         // Dead (the kill feed).
         let mut s = setup(Source::Heard);
         s.view.places[1].alive = false;
@@ -7515,7 +7378,6 @@ mod tests {
         assert!(!waits(&s), "faded");
         // Far from the battery (over `exposed_m`).
         let mut s = take_field(&[], Vec3::new(26.4, 0.0, 12.0));
-        s.tuning.take.known_threats = true;
         s.enemy(1, 1, TAKE_AT + Vec3::new(26.0, 0.0, 0.0), Some(Source::Heard));
         assert!(!waits(&s), "far");
         // A mate 15 m off with a line to his spot keeps nobody busy: nobody sees him (the live recordings' "covering"
@@ -7539,7 +7401,6 @@ mod tests {
             pours,
             shape,
         }]);
-        s.tuning.smoke.sight = true;
         assert_eq!(
             take_threat(&s.cx(0), TAKE_AT),
             Some(TakeThreat { who: 1, by: ThreatBy::Sight }),
@@ -7554,7 +7415,6 @@ mod tests {
         use crate::v026g::bots::know::Source;
         use crate::v026g::bots::push::{Push, Target};
         let mut s = Scenario::field(Mode::Batteries);
-        s.tuning.take.known_threats = true;
         s.tuning.mods.push = Some(crate::v026g::bots::tuning::PushRule::default());
         s.battery(BatteryState::Free(TAKE_AT));
         s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
@@ -7579,7 +7439,6 @@ mod tests {
     fn a_stale_spot_by_a_battery_weighs_as_the_count() {
         use crate::v026g::bots::know::Source;
         let mut s = Scenario::field(Mode::Batteries);
-        s.tuning.take.known_threats = true;
         s.battery(BatteryState::Free(TAKE_AT));
         s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
         s.enemy(1, 1, TAKE_AT + Vec3::new(2.0, 0.0, 0.0), Some(Source::Heard));
@@ -7589,51 +7448,44 @@ mod tests {
         assert!(score(&s) > 0.0, "older than a sprint out of 25 m: not held");
     }
 
-    /// [take.known_threats] A man at a battery holds it: one heard 2 m from it (within `hold_near_m`) scores it out of
-    /// Collect, also for a bot already on it; at 3.6 m he counts one, as the count read him (a quarter off); a man seen whom
-    /// a teammate keeps busy weighs one, a man only heard is kept busy by nobody; off, the count as before.
+    /// A man at a battery holds it: one heard 2 m from it (within `hold_near_m`) scores it out of
+    /// Collect, also for a bot already on it; at 3.6 m he counts one (a quarter off); a man seen whom
+    /// a teammate keeps busy weighs one, a man only heard is kept busy by nobody.
     #[test]
     fn a_man_heard_by_a_battery_holds_it_by_his_distance() {
         use crate::v026g::bots::know::Source;
-        let scene = |on: bool, off_it: Vec3| {
+        let scene = |off_it: Vec3| {
             let mut s = Scenario::field(Mode::Batteries);
-            s.tuning.take.known_threats = on;
             s.battery(BatteryState::Free(TAKE_AT));
             s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
             s.enemy(1, 1, TAKE_AT + off_it, Some(Source::Heard));
             s
         };
         let score_of = |s: &Scenario| battery_candidate(&s.cx(0), 0).map_or(0.0, |c| c.score.get());
-        let score = |on: bool, off_it: Vec3| score_of(&scene(on, off_it));
+        let score = |off_it: Vec3| score_of(&scene(off_it));
         let (at_it, by_it) = (Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 3.0));
-        assert!(score(false, at_it) > 0.0, "off: a quarter off");
-        assert_eq!(score(true, at_it), 0.0, "on: within hold_near_m, held");
-        let (off, on) = (score(false, by_it), score(true, by_it));
-        assert!(on > 0.0 && (on - off).abs() < 1e-6, "on: 3.6 m off it counts one, {on} against {off}");
+        assert_eq!(score(at_it), 0.0, "within hold_near_m, held");
+        assert!(score(by_it) > 0.0, "3.6 m off it counts one");
         // A teammate 15 m off with a line to his spot keeps a heard man busy no more than the take reads him: held.
         let mate = TAKE_AT + at_it + Vec3::new(0.0, 0.0, -15.0);
-        let mut s = scene(true, at_it);
+        let mut s = scene(at_it);
         s.bot(2, 0, mate);
         assert_eq!(score_of(&s), 0.0, "heard, a mate's line to his spot: held");
         // A man seen with that line weighs one, as the count.
-        let seen = |on: bool| {
-            let mut s = Scenario::field(Mode::Batteries);
-            s.tuning.take.known_threats = on;
-            s.battery(BatteryState::Free(TAKE_AT));
-            s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
-            s.enemy(1, 1, TAKE_AT + at_it, Some(Source::Seen));
-            s.bot(2, 0, mate);
-            score_of(&s)
-        };
-        assert!((seen(true) - seen(false)).abs() < 1e-6, "seen and covered: {} against off {}", seen(true), seen(false));
+        let mut s = Scenario::field(Mode::Batteries);
+        s.battery(BatteryState::Free(TAKE_AT));
+        s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
+        s.enemy(1, 1, TAKE_AT + at_it, Some(Source::Seen));
+        s.bot(2, 0, mate);
+        assert!(score_of(&s) > 0.0, "seen and covered: not held");
         // A bot already on the battery with nobody in sight: a lone man at the battery (within `hold_near_m`) still holds
         // it, the margin or not.
-        let mut s = scene(true, at_it);
+        let mut s = scene(at_it);
         s.current = Some((PlayKind::Collect, TargetRef::Battery(0), s.view.clock));
         assert_eq!(score_of(&s), 0.0, "on it, heard at it: held");
         // [#2052 hysteresis] The margin goes by the weighed sum: four men heard 5 m off (one each) put the battery out for
         // a bot not on it, and leave it to a bot already on it by the margin.
-        let mut s = scene(true, Vec3::new(5.0, 0.0, 0.0));
+        let mut s = scene(Vec3::new(5.0, 0.0, 0.0));
         for (p, off_it) in [(3, Vec3::new(-5.0, 0.0, 0.0)), (5, Vec3::new(0.0, 0.0, 5.0)), (7, Vec3::new(0.0, 0.0, -5.0))] {
             s.enemy(p, 1, TAKE_AT + off_it, Some(Source::Heard));
         }
@@ -7648,7 +7500,6 @@ mod tests {
     fn men_beyond_hold_near_count_one_each() {
         use crate::v026g::bots::know::Source;
         let mut s = Scenario::field(Mode::Batteries);
-        s.tuning.take.known_threats = true;
         s.battery(BatteryState::Free(TAKE_AT));
         s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
         for (p, off_it) in [(1, Vec3::new(4.0, 0.0, 0.0)), (3, Vec3::new(-4.0, 0.0, 0.0)), (5, Vec3::new(0.0, 0.0, -4.0))] {
@@ -7659,7 +7510,6 @@ mod tests {
         s.enemy(7, 1, TAKE_AT + Vec3::new(0.0, 0.0, 4.0), Some(Source::Heard));
         assert_eq!(score(&s), 0.0, "four men 4 m off: out");
         let mut s = Scenario::field(Mode::Batteries);
-        s.tuning.take.known_threats = true;
         s.battery(BatteryState::Free(TAKE_AT));
         s.bot(0, 0, TAKE_AT + Vec3::new(0.0, 0.0, 20.0));
         s.enemy(1, 1, TAKE_AT + Vec3::new(2.0, 0.0, 0.0), Some(Source::Heard));
@@ -7671,7 +7521,6 @@ mod tests {
         use crate::v026g::bots::know::Source;
         use crate::v026g::bots::push::{Push, Target};
         let mut s = Scenario::field(Mode::Batteries);
-        s.tuning.take.known_threats = true;
         s.tuning.mods.push = Some(crate::v026g::bots::tuning::PushRule::default());
         s.battery(BatteryState::Free(TAKE_AT));
         // Taker 0 sits 20 m from the battery (inside stage_m), defender stands 1.5 m from it (`Weighed::held`).

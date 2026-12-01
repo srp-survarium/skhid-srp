@@ -254,9 +254,6 @@ fn own_battery(cx: &Ctx, kind: PlayKind) -> Option<usize> {
 /// [`Ctx::held_battery`] for one battery: lying within the take's `exposed_m` of the bot, with the take's own threat by it
 /// ([`Ctx::take_threat`] with Collect's numbers). None with `take.known_threats` off.
 fn held_at(cx: &Ctx, battery: usize) -> Option<HeldBattery> {
-    if !cx.tuning.take.known_threats {
-        return None;
-    }
     let num = |name| cx.num(PlayKind::Collect, name);
     let (exposed_m, reload_ms, cover_m) = (num("exposed_m"), (num("reload_cover_s") * 1000.0) as u32, num("cover_m"));
     let at = cx.battery_lying(battery).filter(|&at| cx.me.feet.distance_xz(at) <= exposed_m)?;
@@ -397,7 +394,6 @@ mod tests {
         s.bot(0, 0, ME);
         s.current = Some((PlayKind::Intercept, TargetRef::Place(1), s.view.clock));
         s.enemy(1, 1, HIM, Some(Source::Heard));
-        s.tuning.take.known_threats = true;
         s.tuning.take.clear_first = true;
         s
     }

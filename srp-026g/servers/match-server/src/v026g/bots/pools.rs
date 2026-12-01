@@ -9,12 +9,12 @@
 //! `game/driven.rs`), like its hurts ([`super::motor::Hurt`]): it is its own
 //! state and nobody else's.
 
-/// [Gap 4] A bot's own health for its decisions: with `lethal` (`HealTuning::lethal_health`) and its pools known, the
+/// [Gap 4] A bot's own health for its decisions: with its pools known, the
 /// lethal pool nearest its end ([`Pools::lethal_share`]); else `body`, the body pool alone (`PlaceView::health`).
-pub fn own_health(pools: Option<Pools>, body: f32, lethal: bool) -> f32 {
+pub fn own_health(pools: Option<Pools>, body: f32) -> f32 {
     match pools {
-        Some(pools) if lethal => pools.lethal_share(),
-        _ => body,
+        Some(pools) => pools.lethal_share(),
+        None => body,
     }
 }
 
@@ -172,9 +172,8 @@ mod tests {
         assert_eq!(Pools { body: 0.0, ..Pools::FULL }.lethal_share(), 0.0);
         // A decision's health: the pools' with the switch on and the pools known, else the body pool.
         let pained = Some(Pools { pain: 0.3, ..Pools::FULL });
-        assert_eq!(own_health(pained, 0.9, true), 0.3);
-        assert_eq!(own_health(pained, 0.9, false), 0.9);
-        assert_eq!(own_health(None, 0.9, true), 0.9);
+        assert_eq!(own_health(pained, 0.9), 0.3);
+        assert_eq!(own_health(None, 0.9), 0.9);
     }
 
     #[test]

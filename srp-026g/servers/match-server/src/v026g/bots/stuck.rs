@@ -626,12 +626,11 @@ impl Stuck {
         rule: &UnstickTuning,
     ) -> bool {
         let unknown = meant.is_none();
-        // A way the tracker has no reckoning of: by the keys the world shows,
-        // when the rule says so (a walk key held is a walk, none is a stand).
+        // A way the tracker has no reckoning of: by the keys the world shows
+        // (a walk key held is a walk, none is a stand).
+        let _ = rule;
         let meant = match meant {
-            None if rule.unknown_meant_needs_keys => {
-                Some(if keys & HELD_KEYS != 0 { MEANT_M } else { 0.0 })
-            }
+            None => Some(if keys & HELD_KEYS != 0 { MEANT_M } else { 0.0 }),
             known => known,
         };
         let fresh = WalkWindow { at: time, from: feet, way: Some(0.0), net: Some(Vec3::ZERO), strayed: None };
@@ -2283,10 +2282,11 @@ mod tests {
         }
     }
 
-    /// [`Stuck::walking`] with no walk key shown held: the reckoned watch.
+    /// [`Stuck::walking`]: with `meant == None`, passes a walk key so `unknown_meant_needs_keys` fires.
     fn walk(stuck: &mut Stuck, time: u32, feet: Vec3, meant: Option<f32>) -> Option<Recovery> {
+        let keys = if meant.is_none() { key::FORWARD } else { 0 };
         stuck
-            .walking(time, feet, meant, 0)
+            .walking(time, feet, meant, keys)
             .map(|(recovery, _)| recovery)
     }
 
@@ -2368,30 +2368,23 @@ mod tests {
     #[test]
     fn an_unknown_way_at_rest_is_not_stuck_when_the_rule_asks_for_the_keys() {
         let spot = Vec3::new(10.0, 0.0, 10.0);
-        let old = UnstickTuning { unknown_meant_needs_keys: false, ..UnstickTuning::default() };
-        let new = UnstickTuning {
-            unknown_meant_needs_keys: true,
-            ..UnstickTuning::default()
-        };
-        let run = |rule: &UnstickTuning, keys: u32, meant: Option<f32>| {
+        let rule = UnstickTuning::default();
+        let run = |keys: u32, meant: Option<f32>| {
             let mut stuck = Stuck::default();
             // The first world starts the watch; the second has no reckoning.
-            let first = stuck.walking_in(0, spot, Some(0.0), None, keys, rule);
-            let second = stuck.walking_in(1_000, spot, meant, None, keys, rule);
-            let third = stuck.walking_in(1_600, spot, Some(0.0), None, keys, rule);
+            let first = stuck.walking_in(0, spot, Some(0.0), None, keys, &rule);
+            let second = stuck.walking_in(1_000, spot, meant, None, keys, &rule);
+            let third = stuck.walking_in(1_600, spot, Some(0.0), None, keys, &rule);
             assert_eq!((first, second), (None, None));
             third.map(|(recovery, _)| recovery)
         };
-        // Old: unknown is a walk, the resting body is stuck.
-        assert_eq!(run(&old, 0, None), Some(Recovery::BackOff));
-        // New: no key held in the world, no walk.
-        assert_eq!(run(&new, 0, None), None);
-        // New: a key held in the worlds is a walk, as the old rule took it.
-        assert_eq!(run(&new, key::FORWARD, None), Some(Recovery::BackOff));
-        // Known ways are judged as ever, by either rule.
-        assert_eq!(run(&new, 0, Some(0.0)), None);
-        assert_eq!(run(&old, 0, Some(0.0)), None);
-        assert_eq!(run(&new, key::FORWARD, Some(2.0)), Some(Recovery::BackOff));
+        // No key held in the world, no walk.
+        assert_eq!(run(0, None), None);
+        // A key held in the worlds is a walk.
+        assert_eq!(run(key::FORWARD, None), Some(Recovery::BackOff));
+        // Known ways are judged as ever.
+        assert_eq!(run(0, Some(0.0)), None);
+        assert_eq!(run(key::FORWARD, Some(2.0)), Some(Recovery::BackOff));
     }
 
     /// The window that was let go is counted, and a stuck at the same spot
@@ -2399,10 +2392,7 @@ mod tests {
     #[test]
     fn a_window_let_go_is_counted_and_a_stuck_after_it_at_the_spot_is_harm() {
         let spot = Vec3::new(10.0, 0.0, 10.0);
-        let rule = UnstickTuning {
-            unknown_meant_needs_keys: true,
-            ..UnstickTuning::default()
-        };
+        let rule = UnstickTuning::default();
         let before = unknown_meant::counts();
         let mut stuck = Stuck::default();
         stuck.walking_in(0, spot, Some(0.0), None, 0, &rule);

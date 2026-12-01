@@ -541,80 +541,27 @@ pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     let prefix = if side1 { "SRP_BENCH_SIDE1_" } else { "SRP_BENCH_" };
     let var = |name: &str| settings.var(&format!("{prefix}{name}"));
     let mut tuning = serde_json::to_value(Tuning::default()).expect("the tuning is JSON");
-    // The floor-aware path distance on (`1`) or off (`0`, the default): `GridTuning::floor_paths`.
-    if let Ok(v) = settings.var("SRP_BENCH_FLOOR_PATHS") {
-        set(&mut tuning, "/grid/floor_paths", (v != "0").into());
-    }
     // The lip guard (2 ticks held) and the short look-ahead on lips (0.8 m) on: both are off by default
     // (`Feel::lip_guard_ticks`, `lip_look_ahead_m`).
     if settings.var("SRP_BENCH_LIP_GUARD").is_ok_and(|v| v == "on" || v == "1") {
         set(&mut tuning, "/feel/lip_guard_ticks", 2.into());
         set(&mut tuning, "/feel/lip_look_ahead_m", 0.8.into());
     }
-    // A walk with no point of the route it walks to in a line steers at a clear one back of it, or plans again
-    // (`Feel::unclear_aim`; off by default: it steers at the unclear point).
-    if settings.var("SRP_BENCH_UNCLEAR_AIM").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/feel/unclear_aim", true.into());
-    }
-    // The walk's tests of the ground at the route's floor heights, not the line between each leg's ends
-    // (`Feel::floor_height_clear`; on by default since A261: the setting keeps it on in a tuning that turned it off).
-    if settings.var("SRP_BENCH_FLOOR_HEIGHT").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/feel/floor_height_clear", true.into());
-    }
-    // Routes of a carrier over the jump links up to the standing jump only (`Feel::carrier_jump_m`; off by default:
-    // every jump link of the grid).
+    // Routes of a carrier over the jump links up to the standing jump only (`Feel::carrier_jump_m`).
     if settings.var("SRP_BENCH_CARRIER_JUMP").is_ok_and(|v| v == "on" || v == "1") {
         set(&mut tuning, "/feel/carrier_jump_m", mapdata::grid::STANDING_JUMP_M.into());
     }
-    // The maps' grids built with the numbers the clients run (`GridTuning::client_numbers`; off by default).
+    // The maps' grids built with the numbers the clients run (`GridTuning::client_numbers`).
     if settings.var("SRP_BENCH_CLIENT_NUMBERS").is_ok_and(|v| v == "on" || v == "1") {
         set(&mut tuning, "/grid/client_numbers", true.into());
     }
-    // The bot's reckoned stamina steers its sprint and jumps (`ThinkTuning::stamina`; off by default).
-    if settings.var("SRP_BENCH_BOT_STAMINA").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/think/stamina", true.into());
-    }
-    // The floors nearer a wall than the body's radius are taken exactly after the cell rounds (`GridTuning::exact_erosion`; off by default).
+    // The floors nearer a wall than the body's radius are taken exactly after the cell rounds (`GridTuning::exact_erosion`).
     if settings.var("SRP_BENCH_EXACT_EROSION").is_ok_and(|v| v == "on" || v == "1") {
         set(&mut tuning, "/grid/exact_erosion", true.into());
     }
-    // A Drop link is kept only where the body that walks off comes down within the harmless fall (`GridTuning::honest_drops`; off by default).
+    // A Drop link is kept only where the body that walks off comes down within the harmless fall (`GridTuning::honest_drops`).
     if settings.var("SRP_BENCH_HONEST_DROPS").is_ok_and(|v| v == "on" || v == "1") {
         set(&mut tuning, "/grid/honest_drops", true.into());
-    }
-    // What a route's drop is for all its readers (`Feel::drop_truth`; the height test by default).
-    if settings.var("SRP_BENCH_DROP_TRUTH").is_ok_and(|v| v == "links") {
-        set(&mut tuning, "/feel/drop_truth", "links".into());
-    }
-    // Which jump links the reckoned body takes up after a press (`Kinematics::jump_snap`; any by default).
-    match settings.var("SRP_BENCH_RECKON_JUMP_CAP").as_deref() {
-        Ok("on" | "1") => set(&mut tuning, "/kin/jump_snap", "by_keys".into()),
-        Ok("never") => set(&mut tuning, "/kin/jump_snap", "never".into()),
-        _ => {}
-    }
-    // A planned drop unsafe at a sprint is walked off at a walk, no sprint into the air (`Feel::drop_walk`; off by default).
-    if settings.var("SRP_BENCH_DROP_WALK").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/feel/drop_walk", true.into());
-    }
-    // A sprint-band ledge jump is pressed only at speed with sprint held (`Feel::band_jump_gate`; off by default).
-    if settings.var("SRP_BENCH_BAND_JUMP_GATE").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/feel/band_jump_gate", true.into());
-    }
-    // The sprint gap links are run up to at a sprint and pressed at speed (`Feel::sprint_gaps`; off by default).
-    if settings.var("SRP_BENCH_SPRINT_GAPS").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/feel/sprint_gaps", true.into());
-    }
-    // A body on no floor plans from the floor it drops to, up to 5 m below (`ThinkTuning::stranded_start`; off by default).
-    if settings.var("SRP_BENCH_STRANDED_START").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/think/stranded_start", true.into());
-    }
-    // A rest point on a lip moved inward (`ThinkTuning::rest_off_lip`; off by default).
-    if settings.var("SRP_BENCH_REST_OFF_LIP").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/think/rest_off_lip", true.into());
-    }
-    // The stuck watch keeps quiet while a body that landed from 6 m or more cannot move (`ThinkTuning::fall_lock`; off by default).
-    if settings.var("SRP_BENCH_FALL_LOCK").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/think/fall_lock", true.into());
     }
     // The battery cheat instead of the fair battery knowledge.
     if settings.flag("SRP_BENCH_CHEAT") {
@@ -629,14 +576,6 @@ pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     // A landing run against the way and the path, or into a wall, is braked (`Feel::landing_cancel_deg`; 0 off).
     if let Some(d) = settings.number::<f32>("SRP_BENCH_LANDING_CANCEL_DEG") {
         set(&mut tuning, "/feel/landing_cancel_deg", d.into());
-    }
-    // The landing cancel covers a planned drop too (`Feel::landing_cancel_drops`; off by default).
-    if settings.var("SRP_BENCH_LANDING_CANCEL_DROPS").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/feel/landing_cancel_drops", true.into());
-    }
-    // The teammates led to the tick decided (`FriendlyFireTuning::lead`): 0 off, 1 on; and the lead's extra, ms.
-    if let Ok(v) = settings.var("SRP_BENCH_FF_LEAD") {
-        set(&mut tuning, "/aim/friends/lead", (v != "0").into());
     }
     // Teammates this far past the target count (`FriendlyFireTuning::past_target_m`).
     if let Some(m) = settings.number::<f32>("SRP_BENCH_FF_PAST_M") {
@@ -702,22 +641,8 @@ pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
                 .insert(key.to_owned(), value);
         }
     }
-    // The team's threat spots (K1): `0` off, else on; its parts, and the search's floors.
-    if let Ok(v) = settings.var("SRP_BENCH_THREAT") {
-        set(&mut tuning, "/threat/spots", (v != "0").into());
-    }
-    if let Ok(v) = settings.var("SRP_BENCH_THREAT_DETOUR") {
-        set(&mut tuning, "/threat/detour", (v != "0").into());
-    }
-    if let Ok(v) = settings.var("SRP_BENCH_THREAT_SPRINT") {
-        set(&mut tuning, "/threat/sprint", (v != "0").into());
-    }
     if let Some(n) = settings.number::<u32>("SRP_BENCH_THREAT_FLOORS") {
         set(&mut tuning, "/threat/search_floors", n.into());
-    }
-    // A way out of a zone stays under its start's strength (`HazardTuning::escape`; the flag reads as the old key did): `0` off.
-    if let Ok(v) = settings.var("SRP_BENCH_ESCAPE_CEILING") {
-        set(&mut tuning, "/hazard/escape", (v != "0").into());
     }
     // The humans' perches in the hold plays (V-S2b): `0` off, else on; the share's multiplier.
     if let Ok(v) = settings.var("SRP_BENCH_PERCH") {
@@ -726,27 +651,11 @@ pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     if let Some(x) = settings.number::<f32>("SRP_BENCH_PERCH_P") {
         set(&mut tuning, "/perch/p_scale", x.into());
     }
-    // A battery's crossing of a damage zone weighed against the pools the zone's hits take from and the bot's armour
-    // (`HazardTuning::zone_pools`): `routed`; else (the default) the body pool and the raw hit.
-    if let Ok(v) = settings.var("SRP_BENCH_ZONE_POOLS") {
-        set(&mut tuning, "/hazard/zone_pools", if v == "routed" { "routed" } else { "raw" }.into());
-    }
-    // A battery no straight walk crosses to is offered when the motor's own route over the zones' floors is borne
-    // (`HazardTuning::route_crossing`): `1` on; else (the default) only the straight crossings.
-    if let Ok(v) = settings.var("SRP_BENCH_ROUTE_CROSSING") {
-        set(&mut tuning, "/hazard/route_crossing", (v != "0").into());
-    }
     // The anomaly fields of the worlds are the bots' live zones (`Tuning::live_zones`): `0` off.
     if let Ok(v) = settings.var("SRP_BENCH_LIVE_ZONES") {
         set(&mut tuning, "/hazard/live_zones", (v != "0").into());
     }
-    // The sight refresh, all of it (`SenseTuning::sight_refresh`, off by default) with the hold of the cheat
-    // (`CheatTuning::sight_hold_ms`: 450 to the bot's next think); `SRP_BENCH_SIGHT_HOLD` then picks another
-    // hold: `think` (that one), `0` (none) or a fixed number of ms (the A/B of 250 and 450).
-    if settings.var("SRP_BENCH_SIGHT_REFRESH").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/sense/sight_refresh", true.into());
-        set(&mut tuning, "/cheats/sight_hold_ms", super::know::SIGHT_HOLD_MS.into());
-    }
+    // `SRP_BENCH_SIGHT_HOLD` picks the hold (`CheatTuning::sight_hold_ms`): `think`, `0`, or a fixed number of ms.
     match settings.var("SRP_BENCH_SIGHT_HOLD").as_deref() {
         Err(_) => {}
         Ok("think") => {
@@ -883,7 +792,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let mut think = 0.0;
     let mut rays = RayBudget::new(bots.match_wide_tuning().think.rays_per_poll);
     rays.thinks_left = bots.thinks_due(&view);
-    let claims_on = [0u8, 1].map(|team| bots.tuning_of(team).number(super::plays::PlayKind::Roam, "fresh_claims") > 0.5);
+    let claims_on = [true, true];
     // The poll's own loop (`Bots::each_bot`: the route-search queue's order, its poll and the searches under way),
     // each bot's think timed; the ticks are the rest of the loop, the searches under way with them (they are drive
     // work, as the drive's own searches are).
@@ -1125,8 +1034,8 @@ pub(crate) fn real_bot_cost() {
             wall_clearance: bench_wall_clearance(),
             open_sides: bench_open_sides(),
             pull_hold: None,
-            pull_walk: bench_tuning().grid.pull_walk,
-            walker_shapes: bench_tuning().grid.walker_shapes,
+            pull_walk: true,
+            walker_shapes: true,
         };
         // From the cache of built grids and sight trees when the run has one (`SRP_BENCH_GRID_CACHE`), else built.
         let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, bench_tuning().grid_body(), links, extras));
@@ -1404,7 +1313,7 @@ pub(crate) fn real_bot_cost() {
             game.flight = standin_hitbox::BulletPath::bench();
             // Bullets go through cover by the client's rule when either side's cover tests go by it (the stand-in's physics
             // is shared by both sides of a head-to-head); with `cover.pierce` off on both, the first surface stops them.
-            game.pierce = [0u8, 1].iter().any(|&team| bots.tuning_of(team).cover.pierce.is_some());
+            game.pierce = true;
             // As the game does (`gather_victory_items_rule::select_spawners`):
             // this many batteries at spawners drawn at random (the mode's
             // count is 10), not one at every spawner.
@@ -1598,10 +1507,8 @@ pub(crate) fn real_bot_cost() {
                 game.set_speed_levels(&levels);
                 bots.set_speed_levels(&levels);
                 // [A331] The kit's computed speed factors, as the server hands them (`game/driven.rs`); the stand-in human has its own.
-                let computed = bots.tunings.match_wide().kin.level_source == super::kin::LevelSource::Computed;
                 for (place, profile) in roster.profiles.iter().enumerate() {
-                    if computed
-                        && Some(place) != bots.bench_human
+                    if Some(place) != bots.bench_human
                         && let Some(candidates) = survarium::v026g::bot_skills::profile_movement_candidates(profile, 0)
                     {
                         bots.set_speed_candidates(place, candidates);
@@ -1677,7 +1584,7 @@ pub(crate) fn real_bot_cost() {
             // `notes-effects.md` 1.3): off, the bench decides as before.
             let zone_damage = bench_settings().var("SRP_BENCH_ZONE_DAMAGE").is_ok_and(|v| v == "1");
             let anomaly_energy = bench_settings().var("SRP_BENCH_ANOMALY_ENERGY").is_ok_and(|v| v == "1");
-            game.zone_routed = bots.match_wide_tuning().hazard.zone_pools == super::tuning::ZonePools::Routed;
+            game.zone_routed = true;
             // The client's zone rule (a hit at the body's place in the zone, the interval included; bots in live lose exactly
             // that): on unless `SRP_BENCH_ZONE_INTENSITY=0` (the flat full hit the stand-in had).
             game.zone_intensity = bench_settings().var("SRP_BENCH_ZONE_INTENSITY").is_ok_and(|v| v != "0");
@@ -2934,9 +2841,7 @@ pub(crate) fn real_bot_cost() {
                 "  search: {:.0} bot-s at spawners' spots, {search_deaths} deaths in it",
                 search_ticks as f64 * f64::from(TICK_MS) / 1000.0
             );
-            if (0..2).any(|team| bots.tunings.of(team).aim.combat.fire.weapon_class_by_data) {
-                // The switch's activity and harm (the held weapons whose class,
-                // bursts' table, range floor or band the data's class changes).
+            {
                 let c = bots.class_counts();
                 eprintln!(
                     "  weapon class by data: {} holding, {} differ, {} burst table, {} range floor, {} band",
@@ -3376,14 +3281,13 @@ fn frag_pockets(kit: &survarium::v026g::loadouts::Loadout) -> standin_grenade::K
 /// ([`super::live_grenades::Throws::of_profile`]), with the kit-in-use rule of the match-wide tuning (`avoid.kit_in_use`).
 pub(crate) fn bench_throws(
     roster: &BenchRoster,
-    tunings: &super::tuning::TeamTunings,
+    _tunings: &super::tuning::TeamTunings,
 ) -> Vec<super::live_grenades::Throws> {
     use super::live_grenades::{Player, Throws};
-    let all_kits = tunings.match_wide().avoid.kit_in_use;
     roster
         .profiles
         .iter()
-        .map(|profile| Throws::of_profile(profile, Player::Bot, all_kits))
+        .map(|profile| Throws::of_profile(profile, Player::Bot, true))
         .collect()
 }
 
@@ -3514,11 +3418,6 @@ mod tuning_tests {
         {
             tuning.aim.friends.near_m = m;
         }
-        // The teammates led to the tick decided (`FriendlyFireTuning::lead`):
-        // 0 off, 1 on; and the lead's extra, ms.
-        if let Ok(v) = settings.var("SRP_BENCH_FF_LEAD") {
-            tuning.aim.friends.lead = v != "0";
-        }
         // Teammates this far past the target count
         // (`FriendlyFireTuning::past_target_m`).
         if let Some(m) = settings.number("SRP_BENCH_FF_PAST_M")
@@ -3594,12 +3493,6 @@ mod tuning_tests {
             }
             tuning.sense = serde_json::from_value(sense).expect("SRP_BENCH_SENSE: known names");
         }
-        // A way out of a zone stays under its start's strength
-        // (`HazardTuning::escape`): `0` off.
-        if let Ok(v) = settings.var("SRP_BENCH_ESCAPE_CEILING") {
-            tuning.hazard.escape =
-                if v != "0" { super::tuning::EscapeRule::UnderStartZone } else { super::tuning::EscapeRule::Nearest };
-        }
         if let Ok(floors) = settings.var("SRP_BENCH_SEARCH_FLOORS") {
             tuning.think.search_floors_per_poll = if floors == "max" {
                 u32::MAX
@@ -3622,37 +3515,31 @@ mod tuning_tests {
     fn a_one_sided_run_is_refused_when_its_sides_differ_in_a_match_wide_key() {
         let apart = settings(&[
             ("SRP_BENCH_ONE_SIDE", "1"),
-            ("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"search_queue": "first_come"}, "kin": {"slope_speed": "planar"}}"#),
+            ("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"rays_per_poll": 20}, "grid": {"gap_links": false}}"#),
         ]);
         let refusal = one_sided_refusal(&apart).expect("refused");
-        assert!(refusal.contains("think.search_queue (team 0 \"fair\", team 1 \"first_come\")"), "{refusal}");
-        assert!(refusal.contains("kin.slope_speed"), "{refusal}");
+        assert!(refusal.contains("think.rays_per_poll (team 0 400, team 1 20)"), "{refusal}");
+        assert!(refusal.contains("grid.gap_links"), "{refusal}");
         assert!(refusal.contains("2 match-wide key(s)"), "{refusal}");
-        let per_team = settings(&[("SRP_BENCH_ONE_SIDE", "1"), ("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"stamina": false}}"#)]);
+        let per_team = settings(&[("SRP_BENCH_ONE_SIDE", "1"), ("SRP_BENCH_SIDE1_TUNING", r#"{"take": {"clear_first": false}}"#)]);
         assert_eq!(one_sided_refusal(&per_team), None);
-        let match_only = settings(&[("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"search_queue": "first_come"}}"#)]);
+        let match_only = settings(&[("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"rays_per_poll": 20}}"#)]);
         assert_eq!(one_sided_refusal(&match_only), None, "not one-sided: SIDE1 is not read");
     }
 
-    /// The sight refresh is on with no setting (the defaults), `SRP_BENCH_SIGHT_REFRESH` on is the same, and the
-    /// patch is what turns it off; `SRP_BENCH_SIGHT_HOLD` picks the hold.
+    /// `SRP_BENCH_SIGHT_HOLD` picks the hold; default matches `Tuning::default()`.
     #[test]
-    fn the_sight_refresh_setting_is_the_default_and_the_patch_turns_it_off() {
+    fn the_sight_hold_setting_picks_the_hold() {
         let on = tuning_from(&settings(&[]), false);
-        assert!(on.sense.sight_refresh);
         let hold = super::super::know::SIGHT_HOLD_MS;
         assert_eq!(on.cheats.sight_hold_ms, hold);
         assert_eq!(on, Tuning::default());
-        for value in ["1", "on", "0"] {
-            assert_eq!(tuning_from(&settings(&[("SRP_BENCH_SIGHT_REFRESH", value)]), false), on);
-        }
         let mut off = Tuning::default();
-        off.sense.sight_refresh = false;
         off.cheats.sight_hold_ms = 0;
-        let patched = settings(&[("SRP_BENCH_TUNING", r#"{"sense":{"sight_refresh":false},"cheats":{"sight_hold_ms":0}}"#)]);
+        let patched = settings(&[("SRP_BENCH_TUNING", r#"{"cheats":{"sight_hold_ms":0}}"#)]);
         assert_eq!(tuning_from(&patched, false), off);
         let with_hold = |hold: &str| {
-            tuning_from(&settings(&[("SRP_BENCH_SIGHT_REFRESH", "1"), ("SRP_BENCH_SIGHT_HOLD", hold)]), false).cheats
+            tuning_from(&settings(&[("SRP_BENCH_SIGHT_HOLD", hold)]), false).cheats
         };
         assert_eq!((with_hold("250").sight_hold_ms, with_hold("250").sight_hold_to_next_think), (250, false));
         assert_eq!((with_hold("think").sight_hold_ms, with_hold("think").sight_hold_to_next_think), (hold, true));
@@ -3667,20 +3554,19 @@ mod tuning_tests {
             vec![("SRP_BENCH_CHEAT", "")],
             vec![("SRP_BENCH_BATTERY_SIGHT_M", "12.5"), ("SRP_BENCH_FRIEND_NEAR_M", "0.8")],
             vec![
-                ("SRP_BENCH_FF_LEAD", "0"),
                 ("SRP_BENCH_FF_PAST_M", "3"),
                 ("SRP_BENCH_FF_TOUCH_M", "0"),
                 ("SRP_BENCH_FF_LEAD_MS", "40"),
             ],
             vec![("SRP_BENCH_COLLECT", "look_weight=0.5,search_weight=0.3"), ("SRP_BENCH_CUT", "weight_tdm=0.4")],
-            vec![("SRP_BENCH_COMBAT", "band_legs=false,range_floor_rifle_m=70")],
-            vec![("SRP_BENCH_COMBAT", "hide_m=[1,2];band_legs=false")],
+            vec![("SRP_BENCH_COMBAT", "range_floor_rifle_m=70")],
+            vec![("SRP_BENCH_COMBAT", "hide_m=[1,2];range_floor_rifle_m=70")],
             vec![("SRP_BENCH_AIM", "wander_s=3;burst_ms=[10,20]")],
             vec![("SRP_BENCH_SENSE", "touch_m=1.5")],
-            vec![("SRP_BENCH_ESCAPE_CEILING", "0"), ("SRP_BENCH_SEARCH_FLOORS", "max")],
+            vec![("SRP_BENCH_SEARCH_FLOORS", "max")],
             vec![("SRP_BENCH_SEARCH_FLOORS", "100")],
             vec![
-                ("SRP_BENCH_SIDE1_COMBAT", "band_legs=false"),
+                ("SRP_BENCH_SIDE1_COMBAT", "range_floor_rifle_m=65"),
                 ("SRP_BENCH_SIDE1_CUT", "weight_tdm=0.4"),
                 ("SRP_BENCH_COMBAT", "range_floor_rifle_m=70"),
             ],
@@ -3699,13 +3585,12 @@ mod tuning_tests {
     /// over them when both name a thing.
     #[test]
     fn the_patch_is_the_older_switches_in_one_setting() {
-        let patch = r#"{"escape_ceiling": false, "aim": {"combat": {"band_legs": false}},
+        let patch = r#"{"aim": {"combat": {"range_floor_rifle_m": 65.0}},
                         "plays": {"cut": {"numbers": {"weight_tdm": 0.5}}}}"#;
         let by_patch = tuning_from(&settings(&[("SRP_BENCH_TUNING", patch)]), false);
         let by_switches = tuning_from(
             &settings(&[
-                ("SRP_BENCH_ESCAPE_CEILING", "0"),
-                ("SRP_BENCH_COMBAT", "band_legs=false"),
+                ("SRP_BENCH_COMBAT", "range_floor_rifle_m=65"),
                 ("SRP_BENCH_CUT", "weight_tdm=0.5"),
             ]),
             false,
@@ -3714,13 +3599,13 @@ mod tuning_tests {
         assert_ne!(by_patch, Tuning::default());
         // The keys of the fields that moved into a section (`tuning/legacy.rs`) still work in a patch, and are the new ones.
         let old = tuning_from(
-            &settings(&[("SRP_BENCH_TUNING", r#"{"hazard_margin": 2.5, "escape_ceiling": false, "gap_links": true}"#)]),
+            &settings(&[("SRP_BENCH_TUNING", r#"{"hazard_margin": 2.5, "gap_links": true}"#)]),
             false,
         );
         let new = tuning_from(
             &settings(&[(
                 "SRP_BENCH_TUNING",
-                r#"{"hazard": {"margin_m": 2.5, "escape": "nearest"}, "grid": {"gap_links": true}}"#,
+                r#"{"hazard": {"margin_m": 2.5}, "grid": {"gap_links": true}}"#,
             )]),
             false,
         );
@@ -3733,20 +3618,20 @@ mod tuning_tests {
         assert_eq!(tuning_from(&settings(&[("SRP_BENCH_SIDE1_TUNING", patch)]), false), Tuning::default());
         // The patch wins over an older switch naming the same thing.
         let both = tuning_from(
-            &settings(&[("SRP_BENCH_COMBAT", "band_legs=true"), ("SRP_BENCH_TUNING", patch)]),
+            &settings(&[("SRP_BENCH_COMBAT", "range_floor_rifle_m=70"), ("SRP_BENCH_TUNING", patch)]),
             false,
         );
-        assert!(!both.aim.combat.band_legs);
+        assert_eq!(both.aim.combat.range_floor_rifle_m, 65.0);
         // A patch changes only what it names, and keeps what an older switch set elsewhere.
         let kept = tuning_from(
             &settings(&[
                 ("SRP_BENCH_COMBAT", "range_floor_rifle_m=70"),
-                ("SRP_BENCH_TUNING", r#"{"aim":{"combat":{"band_legs":false}}}"#),
+                ("SRP_BENCH_TUNING", r#"{"aim":{"combat":{"range_floor_smg_m":45.0}}}"#),
             ]),
             false,
         );
         assert_eq!(kept.aim.combat.range_floor_rifle_m, 70.0);
-        assert!(!kept.aim.combat.band_legs);
+        assert_eq!(kept.aim.combat.range_floor_smg_m, 45.0);
     }
 
     /// A name the tuning does not have, a value of the wrong kind, a value its limits refuse, and text
@@ -3755,7 +3640,7 @@ mod tuning_tests {
     fn a_patch_that_is_wrong_refuses_the_run() {
         for bad in [
             r#"{"aim": {"combat": {"no_such_switch": true}}}"#,
-            r#"{"escape_ceiling": "yes"}"#,
+            r#"{"hazard_margin": "yes"}"#,
             r#"{"sense": {"view_deg": 0}}"#,
             "{not json",
         ] {

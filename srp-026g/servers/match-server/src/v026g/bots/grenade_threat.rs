@@ -561,10 +561,10 @@ fn pick_threat(
         let Some((how, first)) = knows(me, g, saw, (launched, lands, rest, bounced), now, c, around) else {
             continue;
         };
-        // A team that reads the bots' pockets (`bot_pockets`) does not dodge a grenade the list holds from a bot's
-        // key whose pockets were read and held none: the client throws nothing then. Counted once for each such
-        // grenade a bot would have known of. A key of a bot whose pockets are unread may throw a frag: dodged.
-        if g.whose == Whose::Assumed && c.bot_pockets {
+        // Do not dodge a grenade the list holds from a bot's key whose pockets were read and held none:
+        // the client throws nothing then. Counted once for each such grenade a bot would have known of.
+        // A key of a bot whose pockets are unread may throw a frag: dodged.
+        if g.whose == Whose::Assumed {
             stats.refused += u32::from(refusals.refuse(GrenadeId::of(g)));
             continue;
         }
@@ -968,7 +968,6 @@ mod tests {
 
     fn tuning() -> AvoidTuning {
         AvoidTuning {
-            grenade_avoid: true,
             told_ms: (300, 300),
             notice_ms: (600, 600),
             ..AvoidTuning::default()
@@ -998,11 +997,10 @@ mod tests {
 
     const OUT: Vec3 = Vec3::new(0.0, 0.0, -2.0);
 
-    /// A grenade listed from a bot's key alone (the client throws nothing) is dodged only by a team that does not read
-    /// the bots' pockets (`bot_pockets` off, the old behaviour); a team with it on does not notice it. The counts are
-    /// split by whose grenade it was.
+    /// A grenade listed from a bot's key alone (the client throws nothing) is refused and not noticed; a human grenade is
+    /// noticed and dodged, and counts are split by whose grenade it was and sum to the total.
     #[test]
-    fn an_assumed_grenade_is_dodged_only_with_bot_pockets_off_and_counted_apart() {
+    fn an_assumed_grenade_is_refused_and_counts_are_split_by_owner() {
         let me = view(0, Vec3::new(0.0, 0.0, 9.0), [0.0, 0.0]);
         let around = Around {
             sees: false,
@@ -1012,38 +1010,40 @@ mod tests {
             whose: Whose::Assumed,
             ..grenade()
         }];
-        let tick = |c: &AvoidTuning, avoid: &mut Avoid, now: u32| {
+        let human = [LiveGrenade {
+            whose: Whose::Human,
+            ..grenade()
+        }];
+        let tick = |c: &AvoidTuning, avoid: &mut Avoid, grenades: &[LiveGrenade], now: u32| {
             let mut rng = Rng::new(1);
-            avoid.tick(Tick { now, me: &me, grenades: &assumed, bodies: &[] }, c, &mut rng, &around)
+            avoid.tick(Tick { now, me: &me, grenades, bodies: &[] }, c, &mut rng, &around)
         };
         let on = tuning();
-        let off = AvoidTuning { bot_pockets: false, ..tuning() };
-        assert!(on.bot_pockets);
         let mut avoid = Avoid::default();
         let mut decided = Vec::new();
         for now in [2_200, 2_500, 3_000] {
-            assert_eq!(tick(&on, &mut avoid, now), Action::None);
+            assert_eq!(tick(&on, &mut avoid, &assumed, now), Action::None);
             decided.push(avoid.decided);
         }
-        assert_eq!(avoid.stats.noticed, [0, 0, 0], "not noticed with bot_pockets on");
+        assert_eq!(avoid.stats.noticed, [0, 0, 0], "assumed grenade is refused");
         // The refusal is counted once for the grenade, under the bot-key basis, and decided once.
         assert_eq!(avoid.stats.refused, 1);
         assert_eq!(avoid.by_whose[Whose::Assumed.index()].refused, 1);
         assert!(matches!(decided[0], Some(Decision::Refused(_))), "{decided:?}");
         assert_eq!(decided[1..], [None, None]);
         let mut avoid = Avoid::default();
-        tick(&off, &mut avoid, 2_200);
-        assert!(matches!(avoid.decided, Some(Decision::Noticed(k)) if k.thrower == Thrower::Mate && k.whose == Whose::Assumed));
-        assert_eq!(tick(&off, &mut avoid, 2_500), Action::Go(OUT));
+        tick(&on, &mut avoid, &human, 2_200);
+        assert!(matches!(avoid.decided, Some(Decision::Noticed(k)) if k.thrower == Thrower::Mate && k.whose == Whose::Human));
+        assert_eq!(tick(&on, &mut avoid, &human, 2_500), Action::Go(OUT));
         assert!(matches!(avoid.decided, Some(Decision::Stepping(_))));
         assert_eq!(avoid.decided.map(|d| d.trace()["decision"].clone()), Some(serde_json::json!("stepping")));
         assert_eq!(avoid.stats.noticed, [1, 0, 0]);
         assert_eq!(avoid.stats.noticed_mate, 1, "the thrower's team is the bot's");
         assert_eq!(avoid.stats.refused, 0);
         // The counts sit under the grenade's owner and sum to the total.
-        assert_eq!(avoid.by_whose[Whose::Assumed.index()].noticed, [1, 0, 0]);
-        assert_eq!(avoid.by_whose[Whose::Assumed.index()].stepped, [1, 0, 0]);
-        assert_eq!(avoid.by_whose[Whose::Human.index()], AvoidStats::default());
+        assert_eq!(avoid.by_whose[Whose::Human.index()].noticed, [1, 0, 0]);
+        assert_eq!(avoid.by_whose[Whose::Human.index()].stepped, [1, 0, 0]);
+        assert_eq!(avoid.by_whose[Whose::Assumed.index()], AvoidStats::default());
         let mut sum = AvoidStats::default();
         for each in &avoid.by_whose {
             sum.add(each);
@@ -1069,12 +1069,12 @@ mod tests {
         }
         let me = view(0, Vec3::new(0.0, 0.0, 9.0), [0.0, 0.0]);
         let around = Reach(std::cell::Cell::new(0.0), std::cell::Cell::new(false));
-        let off = AvoidTuning { bot_pockets: false, ..tuning() };
-        let assumed = [LiveGrenade { whose: Whose::Assumed, ..grenade() }];
+        let on = tuning();
+        let human = [LiveGrenade { whose: Whose::Human, ..grenade() }];
         let mut avoid = Avoid::default();
         let mut rng = Rng::new(1);
-        avoid.tick(Tick { now: 2_200, me: &me, grenades: &assumed, bodies: &[] }, &off, &mut rng, &around);
-        let acts = avoid.tick(Tick { now: 2_500, me: &me, grenades: &assumed, bodies: &[] }, &off, &mut rng, &around);
+        avoid.tick(Tick { now: 2_200, me: &me, grenades: &human, bodies: &[] }, &on, &mut rng, &around);
+        let acts = avoid.tick(Tick { now: 2_500, me: &me, grenades: &human, bodies: &[] }, &on, &mut rng, &around);
         assert_eq!(acts, Action::Go(OUT));
         let Some(Decision::Stepping(known)) = avoid.decided else { panic!("{:?}", avoid.decided) };
         assert_eq!(around.0.get(), ARRIVE_MPS * (known.blast_at - 2_500) as f32 / 1000.0);
@@ -1119,7 +1119,6 @@ mod tests {
         let around = Around { sees: false, out: Some(OUT) };
         let unread = [LiveGrenade { whose: Whose::Unread, ..grenade() }];
         let on = tuning();
-        assert!(on.bot_pockets);
         let mut avoid = Avoid::default();
         let mut rng = Rng::new(1);
         avoid.tick(Tick { now: 2_200, me: &me, grenades: &unread, bodies: &[] }, &on, &mut rng, &around);

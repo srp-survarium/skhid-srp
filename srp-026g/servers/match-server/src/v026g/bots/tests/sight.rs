@@ -1,39 +1,32 @@
 use super::*;
 
-/// The tuning with the whole sight refresh on (what `SRP_BENCH_SIGHT_REFRESH=1` makes): it is off by default.
+/// The tuning with the sight hold enabled (all_off otherwise).
 pub(crate) fn refreshed_tuning() -> Tuning {
     let mut tuning = Tuning::all_off();
-    tuning.sense.sight_refresh = true;
     tuning.cheats.sight_hold_ms = crate::v026g::bots::know::SIGHT_HOLD_MS;
     tuning
 }
 
-/// The ray budget of a poll is the batteries' with the refresh (an enemy in view is tested outside it, whole),
-/// and is shared by the thinks due only when it binds (`sense::fair_share`): a match whose budget does not bind
-/// is decided the same whatever the budget (400 rays a poll or ten times that), shot for shot. Without the
-/// refresh the enemies in view take the poll's rays, and a match whose budget does not bind is the same.
+/// The ray budget of a poll is shared by the thinks due only when it binds (`sense::fair_share`): a match whose budget
+/// does not bind is decided the same whatever the budget (400 rays a poll or ten times that), shot for shot.
 #[test]
 pub(crate) fn a_budget_that_does_not_bind_changes_no_decision() {
-    for refresh in [false, true] {
+    for hold in [false, true] {
         let run = |rays_per_poll: u32| {
-            let mut tuning = if refresh { refreshed_tuning() } else { Tuning::all_off() };
+            let mut tuning = if hold { refreshed_tuning() } else { Tuning::all_off() };
             tuning.think.rays_per_poll = rays_per_poll;
             let out = soak_tuned(4, 3, 0, None, 60, 4, tuning);
             (out.kills, out.shots, out.hits, out.walled, out.hidden)
         };
         let usual = run(Tuning::all_off().think.rays_per_poll);
-        assert_eq!(usual, run(4_000), "refresh {refresh}: {usual:?}");
-        // A budget with nothing in it does bind (the batteries are not looked
-        // at, and without the refresh nor are the enemies), and it is felt.
-        assert_ne!(usual, run(0), "refresh {refresh}: {usual:?}");
+        assert_eq!(usual, run(4_000), "hold {hold}: {usual:?}");
+        assert_ne!(usual, run(0), "hold {hold}: {usual:?}");
     }
 }
 
-/// The switch is a switch: off is the old bots (not the default now) and is not the refresh (the bots decide otherwise with it on),
-/// and each state is the same match twice.
+/// `cheats.sight_hold_ms` changes the soak when enabled over `all_off`, and each state is deterministic.
 #[test]
-pub(crate) fn the_sight_refresh_off_is_the_old_bots_and_changes_the_soak_when_on() {
-    assert!(!Tuning::all_off().sense.sight_refresh);
+pub(crate) fn the_sight_hold_changes_the_soak_when_on() {
     assert_eq!(Tuning::all_off().cheats.sight_hold_ms, 0);
     let run = |tuning: Tuning| {
         let out = soak_tuned(4, 3, 0, None, 60, 4, tuning);

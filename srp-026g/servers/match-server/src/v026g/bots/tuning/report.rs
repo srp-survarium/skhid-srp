@@ -226,7 +226,7 @@ mod tests {
         let report = Tuning::default().switch_report();
         let on: Vec<String> = report.on.iter().map(name).collect();
         assert!(on.contains(&"unstick.suicide_after_ms=60000".to_owned()), "{on:?}");
-        assert!(on.contains(&"heal.on".to_owned()) && on.contains(&"grid.gap_links".to_owned()), "{on:?}");
+        assert!(on.contains(&"take.clear_first".to_owned()) && on.contains(&"grid.gap_links".to_owned()), "{on:?}");
         assert!(!report.changed.is_empty());
     }
 
@@ -238,23 +238,22 @@ mod tests {
         Tuning::apply_patch(
             &mut value,
             serde_json::json!({
-                "heal": {"on": true},
+                "take": {"clear_first": true},
                 "unstick": {"suicide_after_ms": 60000},
                 "feel": {"lip_guard_ticks": 2},
-                "hazard": {"route_crossing": "total"},
-                "traps": {"on_the_pass": {"gain": 1.0, "route_ahead_m": 12.0}},
+                "kit": {"frags": "support_two"},
+                "traps": {"camper_job": {"near_m": 4.0}},
             }),
         )
         .unwrap();
         let tuning = Tuning::from_value(value).unwrap();
         let lines = tuning.switch_report().lines();
         let line = |prefix: &str| lines.iter().find(|l| l.starts_with(prefix)).unwrap_or_else(|| panic!("no `{prefix}` in {lines:?}"));
-        // `lethal_health` is kept right by the all-off patch (`KEPT_RIGHT`).
-        assert!(line("switches ON heal:").contains("interrupt lethal_health on"), "{lines:?}");
+        assert!(line("switches ON take:").contains("clear_first"), "{lines:?}");
         assert!(line("switches ON unstick:").contains("suicide_after_ms=60000"), "{lines:?}");
-        assert!(line("switches OFF heal:").contains("bandages"), "{lines:?}");
-        assert!(line("switch values hazard:").contains("route_crossing=total"), "{lines:?}");
-        assert!(line("switch values traps:").contains("on_the_pass={\"gain\""), "{lines:?}");
+        assert!(line("switches OFF feel:").contains("press_forecast"), "{lines:?}");
+        assert!(line("switch values kit:").contains("frags=support_two"), "{lines:?}");
+        assert!(line("switch values traps:").contains("camper_job={"), "{lines:?}");
         assert!(line("changed numbers feel:").contains("lip_guard_ticks=2 (default 0)"), "{lines:?}");
     }
 
@@ -276,11 +275,11 @@ mod tests {
         assert_eq!(section_lines("switches ON", &Entries::new()), ["switches ON: none"]);
         // One switch flipped: the lines that differ are those of its own section.
         let mut value = serde_json::to_value(Tuning::all_off()).unwrap();
-        Tuning::apply_patch(&mut value, serde_json::json!({"heal": {"on": true}})).unwrap();
+        Tuning::apply_patch(&mut value, serde_json::json!({"take": {"clear_first": true}})).unwrap();
         let flipped = Tuning::from_value(value).unwrap().switch_report().lines();
         let base = Tuning::all_off().switch_report().lines();
         let moved: Vec<&String> = flipped.iter().filter(|l| !base.contains(l)).collect();
-        assert!(moved.iter().all(|l| l.contains(" heal:") || l.ends_with(": none")), "{moved:?}");
+        assert!(moved.iter().all(|l| l.contains(" take:") || l.ends_with(": none")), "{moved:?}");
     }
 
     /// Every option the all-off reference keeps (kept right, no cheats) is in the default tuning's report, whatever its kind: a
@@ -297,16 +296,20 @@ mod tests {
         }
     }
 
-    /// A324: a kept-right option the all-off reference has set too shows with its value when set, and not when none.
+    /// A324: a kept value the all-off reference shares shows in ON when unchanged, and moves to changed when altered.
     #[test]
     fn a_kept_right_option_shows_when_set() {
         let on = Tuning::default().switch_report().lines();
-        assert!(on.iter().any(|l| l.starts_with("switches ON traps:") && l.contains("press_clear={")), "{on:?}");
+        assert!(on.iter().any(|l| l.starts_with("switches ON sense:") && l.contains("bush_notice=0.5")), "{on:?}");
         let mut tuning = Tuning::default();
-        tuning.traps.press_clear = None;
-        let off = tuning.switch_report().lines();
-        assert!(off.iter().all(|l| !l.contains("press_clear=")), "{off:?}");
-        assert_eq!(on.iter().filter(|l| l.starts_with("switches ON traps:")).count(), 1, "one line a section");
+        tuning.sense.bush_notice = 0.25;
+        let changed = tuning.switch_report().lines();
+        assert!(changed.iter().any(|l| l.starts_with("changed numbers sense:") && l.contains("bush_notice=0.25")), "{changed:?}");
+        assert!(
+            changed.iter().filter(|l| l.starts_with("switches ON sense:")).all(|l| !l.contains("bush_notice=")),
+            "{changed:?}"
+        );
+        assert_eq!(on.iter().filter(|l| l.starts_with("switches ON sense:")).count(), 1, "one line a section");
     }
 
     /// The default tuning's report lines, as the logs carry them (against the tuning with the owner's options off): a

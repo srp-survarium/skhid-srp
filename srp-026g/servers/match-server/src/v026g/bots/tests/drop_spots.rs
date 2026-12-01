@@ -112,7 +112,6 @@ fn run(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Vec3, until: u3
         let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
-            bots.match_wide_tuning().think.search_queue,
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
             crate::v026g::bots::search::living(&bots.bots, &view),
         );
@@ -182,8 +181,8 @@ fn drop_spots() {
             wall_clearance: t.needs_wall_clearance(),
             open_sides: t.needs_open_sides(),
             pull_hold: None,
-            pull_walk: t.grid.pull_walk,
-            walker_shapes: t.grid.walker_shapes,
+            pull_walk: true,
+            walker_shapes: true,
         };
         let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
         let grid = &world.grid;
@@ -257,8 +256,8 @@ fn strip_rim_walks_stay_on_the_top() {
         wall_clearance: t.needs_wall_clearance(),
         open_sides: t.needs_open_sides(),
         pull_hold: None,
-        pull_walk: t.grid.pull_walk,
-        walker_shapes: t.grid.walker_shapes,
+        pull_walk: true,
+        walker_shapes: true,
     };
     let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
     let gun = Arms::fallback().primary.0;

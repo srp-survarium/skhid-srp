@@ -151,16 +151,12 @@ fn threat_tick(
         return;
     }
     let eye = Vec3::new(0.0, view::eye_height(false, 0.0, 0.0), 0.0);
-    // [threat.clear_by_look] Who may see a spot empty: each teammate's eye, and with the switch on his view cone.
+    // Who may see a spot empty: each teammate's eye and his view cone.
     let watchers: Vec<threat::Watcher> = view
         .team(team)
         .map(|p| threat::Watcher {
             eye: p.feet + eye,
-            view: if tuning.threat.clear_by_look {
-                threat::View::Facing { yaw: p.yaw, view_deg: tuning.sense.view_deg }
-            } else {
-                threat::View::Around
-            },
+            view: threat::View::Facing { yaw: p.yaw, view_deg: tuning.sense.view_deg },
         })
         .collect();
     // [threat.concede.keep_after_death] A shooter sensed back in an area whose tries his death kept takes them up.
@@ -192,13 +188,9 @@ fn threat_tick(
             }
         }
     }
-    // The lanes cast by the team's bullets (#705's cover rule), else by sight as it was.
-    if tuning.threat.lanes_pierce {
-        let eyes = threat::FireEyes { tactics, cover: tuning.cover.rule() };
-        threat.spots.tick(now, &watchers, &enemies, &eyes, rules);
-    } else {
-        threat.spots.tick(now, &watchers, &enemies, tactics, rules);
-    }
+    // The lanes cast by the team's bullets (#705's cover rule).
+    let eyes = threat::FireEyes { tactics, cover: Some(tuning.cover.rule()) };
+    threat.spots.tick(now, &watchers, &enemies, &eyes, rules);
     // [take.clear_first] The men held off from at a loose battery (`know::keep_hold`): kept while each track lives, moved to a
     // newer sensing by the battery, dropped when he is dead or sensed elsewhere, cleared when the team sees his spot empty for
     // `CLEAR_MS` (the held spots' rule); each one not cleared a held line of no lanes for a Breach.
@@ -233,12 +225,10 @@ fn threat_tick(
         .filter(|h| h.look != know::HoldLook::Cleared)
         .map(threat::HeldLine::at_battery)
         .collect();
-    // [smoke] The held lanes, for a smoke across one (`smoke.cross_lane`).
-    if tuning.smoke.cross_lane {
-        let lanes: Arc<[threat::HeldLane]> = threat.spots.lanes_kept(now, kept.smoke).into();
-        for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
-            bot.lanes = lanes.clone();
-        }
+    // [smoke] The held lanes, for a smoke across one.
+    let lanes: Arc<[threat::HeldLane]> = threat.spots.lanes_kept(now, kept.smoke).into();
+    for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+        bot.lanes = lanes.clone();
     }
     for event in threat.spots.take_events() {
         notes.push(Note {
@@ -270,7 +260,7 @@ fn threat_tick(
         }
         None => super::concede::Offers::default(),
     };
-    if tuning.threat.job {
+    {
         let mates: Vec<threat::Mate> = bots
             .iter()
             .flatten()
@@ -297,8 +287,7 @@ fn threat_tick(
                 // those below the job health gate (0.40) when not already playing a role, and those locked
                 // into a non-job Commit::Held play (Collect, Raid, LateDenial, CoverHuman, active pincer).
                 let held_other = playing.is_none()
-                    && ((tuning.commit.hold_started
-                        && b.assignment.as_ref().is_some_and(|a| super::team::held(a.kind, a.target, a.since, now)))
+                    && (b.assignment.as_ref().is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
                         || (b.assignment.is_some()
                             && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In)));
                 let low_health = playing.is_none() && p.health <= 0.4;
@@ -344,19 +333,19 @@ fn threat_tick(
             objective_areas: &areas,
             breach_roles,
             flank_from: None,
-            role_offer: tuning.threat.job_role_offer,
-            strongest_first: tuning.threat.job_strongest_first,
+            role_offer: true,
+            strongest_first: true,
             spot: &threat::any_spot,
         };
         let spots = &threat.spots;
         let unheld = |id| spots.unheld_why(id, now);
         let lanes = &holds[..];
-        let opening = if tuning.threat.job_open_staffed { threat::Opening::Staffed } else { threat::Opening::ThenDropped };
-        // [fix-team 1 `threat.job_role_needs_spot`] The staffing asks each mate the role play's own spot test, as the play
+        let opening = threat::Opening::Staffed;
+        // [fix-team 1] The staffing asks each mate the role play's own spot test, as the play
         // pass after it will (the bot's own `Ctx`), with this tick's held lines in the picture it reads (restored after: the
         // rest of the tick reads the picture as before; the tick's end publishes it).
         let held_now: Vec<threat::HeldLine> = held.iter().chain(&battery_lines).cloned().collect();
-        let picture_before = (tuning.threat.job_role_needs_spot && state.knowledge.threat.held != held_now).then(|| {
+        let picture_before = (state.knowledge.threat.held != held_now).then(|| {
             let now_picture = threat::Picture { held: held_now, ..(*state.knowledge.threat).clone() };
             std::mem::replace(&mut state.knowledge.threat, Arc::new(now_picture))
         });
@@ -393,7 +382,7 @@ fn threat_tick(
             }
         };
         let job_team = threat::JobTeam {
-            spot: if tuning.threat.job_role_needs_spot { &mate_spot } else { &threat::any_spot },
+            spot: &mate_spot,
             ..job_team
         };
         let events = threat::jobs_tick(&mut threat.jobs, &mut threat.rested, &holds, lanes, opening, &job_team, &unheld, now);
@@ -494,9 +483,9 @@ fn threat_tick(
                 .filter(|b| b.reflex.target().is_some() || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS)))
                 .map(|b| b.place)
                 .collect();
-            // [A391 `threat.spawn_exit_breach`] A held spot of `job_kills` kills or more (a hold, PROVEN: `an-anticamper.md` §8.4)
+            // [A391] A held spot of `job_kills` kills or more (a hold, PROVEN: `an-anticamper.md` §8.4)
             // whose lanes cover one of the team's own spawn points (the way out of its spawn) is due a Breach at once.
-            if tuning.threat.spawn_exit_breach {
+            {
                 let own: Vec<Vec3> =
                     tactics.world.map.spawns.iter().filter(|s| Some(s.team) == side).map(|s| s.position).collect();
                 for line in held.iter().filter(|l| l.kills >= tuning.threat.job_kills as usize) {
@@ -580,10 +569,10 @@ fn threat_tick(
     if *state.knowledge.threat != picture {
         state.knowledge.threat = Arc::new(picture);
     }
-    // [smoke.spot_rules] A region a cloud hides from the spot's shooter is not his while it stands: routes cross under it
+    // [smoke] A region a cloud hides from the spot's shooter is not his while it stands: routes cross under it
     // (the detour weighs the lanes) and no lane smoke is planned for it.
     let planning = view.smoke.planning(now, team, super::smoke::Forming::of(&tuning.smoke));
-    let mut regions = if tuning.smoke.spot_rules && !planning.is_empty() {
+    let mut regions = if !planning.is_empty() {
         let (grid, map) = (&tactics.world.grid, tactics.regions());
         let chest = Vec3::new(0.0, 1.3, 0.0);
         let (covered, opened) = threat.spots.covered_regions_smoked(now, threat::KeptOut::All, |at, r| {
@@ -598,19 +587,6 @@ fn threat_tick(
         let _ = opened;
         covered
     } else {
-        // [bench] With the rules off the crossings under a cloud are counted all the same (count, don't act), so the
-        // two arms of a head-to-head read alike; the covered regions are #801's.
-        #[cfg(test)]
-        if !planning.is_empty() {
-            let (grid, map) = (&tactics.world.grid, tactics.regions());
-            let chest = Vec3::new(0.0, 1.3, 0.0);
-            let (_, opened) = threat.spots.covered_regions_smoked(now, threat::KeptOut::All, |at, r| {
-                planning.covers(now, &tuning.smoke, super::lane_ahead::camper_eye(at), grid.position(map.middle(r)) + chest)
-            });
-            if !opened.is_empty() {
-                under_cloud(bots, team, grid, map, &opened, tuning, now);
-            }
-        }
         threat.spots.covered_regions(now)
     };
     regions.sort_unstable();
@@ -618,7 +594,7 @@ fn threat_tick(
     // [threat.sniper_memory] The regions of the kill spots alone, for a consumer whose switch keeps the sensed snipers'
     // spots out of it (none with the memory off).
     let kills_regions = kept.any_kills_only().then(|| {
-        let mut r = if tuning.smoke.spot_rules && !planning.is_empty() {
+        let mut r = if !planning.is_empty() {
             let (grid, map) = (&tactics.world.grid, tactics.regions());
             let chest = Vec3::new(0.0, 1.3, 0.0);
             threat.spots.covered_regions_smoked(now, threat::KeptOut::KillsOnly, |at, r| {
@@ -675,12 +651,8 @@ struct Kept {
 }
 
 impl Kept {
-    fn of(t: &tuning::ThreatTuning) -> Self {
-        let of = |on: bool| if on { threat::KeptOut::All } else { threat::KeptOut::KillsOnly };
-        match t.sniper_memory {
-            Some(m) => Self { routes: of(m.routes), sprint: of(m.sprint), smoke: of(m.smoke) },
-            None => Self { routes: threat::KeptOut::All, sprint: threat::KeptOut::All, smoke: threat::KeptOut::All },
-        }
+    fn of(_t: &tuning::ThreatTuning) -> Self {
+        Self { routes: threat::KeptOut::All, sprint: threat::KeptOut::All, smoke: threat::KeptOut::All }
     }
 
     fn any_kills_only(self) -> bool {
@@ -811,9 +783,9 @@ impl Bots {
         }
         state.knowledge.forget_old(now);
         state.knowledge.settle_looks(team, view);
-        state.refresh_traps(&tactics.world.grid, tuning.traps.ring_m, tuning.traps.keep_off);
+        state.refresh_traps(&tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
         for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
-            super::traps::take_fields(bot, state, &tactics.world.grid, tuning.traps.ring_m, tuning.traps.keep_off);
+            super::traps::take_fields(bot, state, &tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
         }
         // What a bot of the team proved no way to lately, the whole team
         // leaves for longer, from the proof on.
@@ -835,9 +807,6 @@ impl Bots {
             // [unstick.link_made] The links a world showed its bots up: a link known failed is made for the match (a shut
             // one opened), before the failures of this tick are heard.
             for made in bot.stuck.tell_made_links() {
-                if !tuning.unstick.link_made {
-                    continue;
-                }
                 let Some(newly) = dead.made(now, bot.place, &made) else {
                     continue;
                 };
@@ -925,7 +894,7 @@ impl Bots {
             .fold(1e6, f32::min);
         // [Gap 13] A dead place whose respawn time the worlds gave has come is back.
         let tracker = &self.tracker;
-        let back = |p: &PlaceView| tuning.think.respawn_times && tracker.back(view, team, p, false);
+        let back = |p: &PlaceView| tracker.back(view, team, p, false);
         state.signals = MatchSignals::read_full_at(view, team, since_theft, back, tuning.tdm.gap_full_tickets.map(|t| t.get()));
         state.mods.update(&state.signals, &tuning.mods);
         // A team that can no longer respawn (Team Deathmatch, its tickets
@@ -1038,7 +1007,7 @@ impl Bots {
         let rank_of = |kind: plays::PlayKind| tuning.plays.get(&kind).map_or_else(|| plays::default_tuning(kind).rank, |play| play.rank);
         let may_support = |b: &Bot| {
             support.is_none()
-                || team::may_support(b.assignment.as_ref().map(|a| (a, rank_of(a.kind))), tuning.commit.hold_started, now)
+                || team::may_support(b.assignment.as_ref().map(|a| (a, rank_of(a.kind))), true, now)
         };
         // [fix-team `threat.support_attackers`] With the support on, every enemy attacking a mate is a fight of its own.
         let attackers = tuning.threat.support_attackers.filter(|_| support.is_some());
@@ -1176,23 +1145,22 @@ impl Bots {
         let faces_humans = view.places.iter().any(|p| p.present && (p.team & 1) != (team & 1) && !p.bot);
         let traps = &mut self.teams[usize::from(team)].features.traps;
         if traps.faces_humans != Some(faces_humans) {
-            let source = tuning.traps.lanes.source(faces_humans);
+            let source = super::tuning::LaneSource::facing(faces_humans);
             let why = if faces_humans { "an enemy human in the match" } else { "enemy bots only" };
             notes.push(Note {
                 place: usize::MAX,
                 time: now,
-                text: format!("team {team}: trap lanes {source:?} ({why}; traps.lanes {:?})", tuning.traps.lanes),
+                text: format!("team {team}: trap lanes {source:?} ({why})"),
             });
             traps.faces_humans = Some(faces_humans);
         }
         // [A292 S1] The trap habit's own lanes of every sensed enemy.
-        if tuning.traps.lanes.source(faces_humans) == super::tuning::LaneSource::Enemies {
+        if super::tuning::LaneSource::facing(faces_humans) == super::tuning::LaneSource::Enemies {
             let tracks = self.bots.iter().flatten().filter(|b| b.team == team).flat_map(|b| b.memory.tracks());
             traps::learn_enemy_lanes(&mut self.teams[usize::from(team)].features.traps.lanes, team, view, tracks);
         }
-        // Where a shooter kills from, and the regions his line covers
-        // (K1).
-        if tuning.threat.spots {
+        // Where a shooter kills from, and the regions his line covers (K1).
+        {
             // The bench's stand-in camper's place (`SRP_BENCH_CAMPER`); none live.
             #[cfg(test)]
             let camper = self.bench_camper.as_ref().map(|c| c.place());
@@ -1231,8 +1199,7 @@ impl Bots {
                         || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
                     let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
                         || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
-                    let finishing = tuning.commit.finish_take
-                        && b.assignment.as_ref().is_some_and(|a| {
+                    let finishing = b.assignment.as_ref().is_some_and(|a| {
                             a.kind == plays::PlayKind::Collect
                                 && b.running.as_ref().is_some_and(|r| {
                                     let no_way = team_no_way(b, &team_state.features.stuck.no_way_to, now);
@@ -1593,15 +1560,12 @@ impl Bots {
             {
                 // Coordinated TDM strike: hold the active strike play (`Gather`/`Commit`) against all but Survival/Alarm.
                 commits.push((bot.place, team::Commit::Held));
-            } else if tuning.commit.finish_take
-                && let Some(a) = bot.assignment.as_ref()
+            } else if let Some(a) = bot.assignment.as_ref()
                 && bot.running.as_ref().is_some_and(|r| r.finishing_take(a.target, &cx))
             {
                 // [A394 (b)] A take within reach, unseen, before its first press: finished first.
                 commits.push((bot.place, team::Commit::Finish));
-            } else if tuning.commit.hold_started
-                && let Some(s) = state.suspended.iter().find(|s| s.place == bot.place)
-            {
+            } else if let Some(s) = state.suspended.iter().find(|s| s.place == bot.place) {
                 // [fix-team 2] Its held play waits for the interrupter it runs to be over.
                 commits.push((bot.place, team::Commit::Resumes { kind: s.kind, target: s.target }));
             } else if bot.assignment.is_some()
@@ -1610,14 +1574,10 @@ impl Bots {
                 // [pincer] A pincer under way holds its play as a started play is held: against all but a named interrupter, while
                 // its play is still a candidate (`pincer`).
                 commits.push((bot.place, team::Commit::Held));
-            } else if tuning.commit.hold_started
-                && bot.assignment.as_ref().is_some_and(|a| team::held(a.kind, a.target, a.since, now))
-            {
+            } else if bot.assignment.as_ref().is_some_and(|a| team::held(a.kind, a.target, a.since, now)) {
                 // [fix-team 2] A started raid, job or Breach role, cover of a human (its first seconds) or Collect run: held.
                 commits.push((bot.place, team::Commit::Held));
-            } else if tuning.commit.hold_to_arrival
-                && bot.running.as_ref().is_some_and(plays::Running::travelling)
-            {
+            } else if bot.running.as_ref().is_some_and(plays::Running::travelling) {
                 // A hold still walking to its spot (no way lately: not).
                 commits.push((bot.place, team::Commit::Band));
             }
@@ -1798,7 +1758,7 @@ impl Bots {
             gap,
             &given_up,
             &shaky,
-            team::Pass { gang: gang.as_ref(), held_in_pass: tuning.commit.held_in_pass },
+            team::Pass { gang: gang.as_ref(), held_in_pass: true },
         ) {
             let Some(me) = view.place(place) else {
                 continue;
@@ -1808,7 +1768,7 @@ impl Bots {
             };
             // [fix-team 2] A held play an interrupter took is suspended; a suspension lasts while the bot's play is the
             // interrupter's, and ends with the play resumed or another taken.
-            if tuning.commit.hold_started {
+            {
                 let suspended = &mut self.teams[usize::from(team)].suspended;
                 if assignment.reason != team::INTERRUPT_REASON {
                     suspended.retain(|s| s.place != place);
@@ -1911,11 +1871,9 @@ impl Bots {
                 &mut rng,
             );
             // A Crossfire on an enemy's last known place keeps the place
-            // when the memory forgets him (`commit.crossfire_point`).
+            // when the memory forgets him.
             let held_choke = match (assignment.kind, assignment.target) {
-                (plays::PlayKind::Crossfire, plays::TargetRef::Place(who))
-                    if tuning.commit.crossfire_point =>
-                {
+                (plays::PlayKind::Crossfire, plays::TargetRef::Place(who)) => {
                     cx.point_of(assignment.target).map(|at| (who, at, now))
                 }
                 _ => None,
@@ -1993,17 +1951,15 @@ impl Bots {
             bot.next_think = bot.next_think.min(now);
             #[cfg(test)]
             super::intent_counts::count(super::intent_counts::GIVEN);
-            if tuning.number(plays::PlayKind::Roam, "fresh_claims") > 0.5 {
-                let knowledge = &mut self.teams[usize::from(team)].knowledge;
-                match (claim, bot.side) {
-                    (Some((route, drawn)), Some(side)) => {
-                        knowledge.claim_route(place, side, route, drawn, now);
-                        // For the log: which path drew the route, the start countdown's opening pass or the commander's pass in play.
-                        let how = if self.opening_pass { "opening pass in the countdown" } else { "fresh claim in play" };
-                        bot.note(notes, now, format!("draws route {route} of side {side} ({how})"));
-                    }
-                    _ => knowledge.release_route(place),
+            let knowledge = &mut self.teams[usize::from(team)].knowledge;
+            match (claim, bot.side) {
+                (Some((route, drawn)), Some(side)) => {
+                    knowledge.claim_route(place, side, route, drawn, now);
+                    // For the log: which path drew the route, the start countdown's opening pass or the commander's pass in play.
+                    let how = if self.opening_pass { "opening pass in the countdown" } else { "fresh claim in play" };
+                    bot.note(notes, now, format!("draws route {route} of side {side} ({how})"));
                 }
+                _ => knowledge.release_route(place),
             }
         }
         // Why known batteries left a bot's Collect candidates, when it
@@ -2110,9 +2066,8 @@ fn push_escape(
     };
     let (way, way_m) = match memo.route(tactics, from, home, now, side) {
         Some(route) => {
-            let height = if tuning.feel.floor_height_clear { RouteHeight::Floor } else { RouteHeight::Chord };
             let length = route.length();
-            (along(length, &|s| route.at(s, height)), length)
+            (along(length, &|s| route.at(s, RouteHeight::Floor)), length)
         }
         None => {
             let (straight, factor) = (from.distance_xz(home), num("path_factor"));

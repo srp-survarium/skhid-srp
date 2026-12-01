@@ -28,7 +28,6 @@ use std::sync::Arc;
 use mapdata::{NodeId, Vec3, World};
 
 use super::super::body::{self, BodyTrack, Fix};
-use super::super::kin::LegDamageGate;
 use super::super::legs::LegDamage;
 use super::bench::bench_tuning;
 
@@ -110,8 +109,8 @@ fn cached_world(project: &str) -> Arc<World> {
         wall_clearance: t.needs_wall_clearance(),
         open_sides: t.needs_open_sides(),
         pull_hold: None,
-        pull_walk: t.grid.pull_walk,
-        walker_shapes: t.grid.walker_shapes,
+        pull_walk: true,
+        walker_shapes: true,
     };
     Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras))
 }
@@ -199,7 +198,7 @@ fn drift_on_a_real_match() {
     // `SRP_A304_FREE=1`: the reckoning with no walk grid (free space), to weigh what the grid adds.
     let grid: Option<&mapdata::WalkGrid> = var("SRP_A304_FREE").is_none().then_some(&*world.grid);
     // [A318] The jump arc's walls, as a match's view keeps them (`Tracker::arc_walls`): the walker mesh, while the switch is on.
-    let arc_walls = (grid.is_some() && kin.jump_arc).then(|| body::walker_walls(&world));
+    let arc_walls = grid.is_some().then(|| body::walker_walls(&world));
     // The inputs, by time; the worlds, by the time they reach the bots.
     let mut ticks: Vec<(u32, usize, u32, (f32, f32))> = read_csv(&inputs)
         .iter()
@@ -343,12 +342,9 @@ fn drift_on_a_real_match() {
         for (&place, levels) in levels.iter().filter(|(place, _)| !humans.contains(place)) {
             let track = tracks.entry(place).or_default();
             track.set_prior_level(levels.first().copied());
-            // [A331] The computed level picks among the kit's values ([`super::super::kin::LevelSource::Computed`]).
-            if kin.level_source == super::super::kin::LevelSource::Computed {
-                track.set_speed_candidates(levels.clone());
-                // Sent for kit 0 with the hands unknown, as the server starts.
-                hands_sent.insert(place, (0, None));
-            }
+            track.set_speed_candidates(levels.clone());
+            // Sent for kit 0 with the hands unknown, as the server starts.
+            hands_sent.insert(place, (0, None));
         }
         eprintln!("A332 levels: {} places from {path}", levels.len());
     }
@@ -662,9 +658,7 @@ fn drift_on_a_real_match() {
             track.set_speed_candidates(speeds.clone());
         }
         // [A325f] The world's leg state, as `game/driven.rs` hands it (`Bots::hurt`).
-        if kin.leg_damage == LegDamageGate::Client
-            && let Some(ends) = leg_ends.get(&(w.place, w.time))
-        {
+        if let Some(ends) = leg_ends.get(&(w.place, w.time)) {
             track.set_leg_damage(LegDamage::of(ends, w.time));
         }
         // [2e] The world's recent hits on the body, as `game/driven.rs` hands them (`Bots::hits`).

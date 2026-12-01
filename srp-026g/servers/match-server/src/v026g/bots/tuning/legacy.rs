@@ -7,8 +7,6 @@ use serde_json::Value;
 /// `(old pointer, new pointer)`, RFC 6901. A value keeps its form (the new field reads what the old one did).
 pub(super) const MOVED: &[(&str, &str)] = &[
     ("/hazard_margin", "/hazard/margin_m"),
-    ("/escape_ceiling", "/hazard/escape"),
-    ("/floor_paths", "/grid/floor_paths"),
     ("/gap_links", "/grid/gap_links"),
 ];
 
@@ -73,24 +71,13 @@ mod tests {
             assert_eq!(Tuning::from_value(old_form).unwrap(), Tuning::from_value(new_form).unwrap(), "{old}");
         }
         // And a changed value lands where the new key puts it.
-        let t = tuning_of(r#"{"hazard_margin": 2.5, "escape_ceiling": false}"#).unwrap();
+        let t = tuning_of(r#"{"hazard_margin": 2.5}"#).unwrap();
         assert_eq!(t.hazard.margin_m.get(), 2.5);
-        assert_eq!(t.hazard.escape, super::super::EscapeRule::Nearest);
-        // An old flag and a new name are the same rule.
-        assert_eq!(tuning_of(r#"{"hazard":{"escape":"nearest"}}"#).unwrap(), t_with_nearest());
-        assert_eq!(tuning_of(r#"{"escape_ceiling": true}"#).unwrap(), defaults);
-    }
-
-    fn t_with_nearest() -> Tuning {
-        let mut t = Tuning::default();
-        t.hazard.escape = super::super::EscapeRule::Nearest;
-        t
     }
 
     #[test]
     fn the_old_and_the_new_key_together_are_refused() {
         assert!(tuning_of(r#"{"hazard_margin": 2, "hazard": {"margin_m": 3}}"#).is_err());
-        assert!(tuning_of(r#"{"escape_ceiling": "yes"}"#).is_err());
         assert!(tuning_of(r#"{"hazard_margin": -1}"#).is_err());
     }
 }

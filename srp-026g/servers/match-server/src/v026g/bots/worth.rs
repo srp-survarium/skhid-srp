@@ -27,34 +27,13 @@ const BODY_REGEN_CAP: f32 = 0.5;
 /// The hits of a wound kept, at most.
 const HITS_KEPT: usize = 32;
 
-/// Where an enemy's "hurt" is read from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HurtFrom {
-    /// The enemy's true body pool (the tip's rule: a fact no player sees, and blind to pain and limbs).
-    Body,
-    /// What the bot and its team saw land ([`Wounds`]).
-    #[default]
-    Seen,
-}
-
 /// The numbers of the target's worth and of the finishing push (`CombatTuning::worth`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WorthTuning {
-    /// Where "hurt" comes from. `CombatTuning::wounded_bonus_m` is the worth of a fully hurt enemy. `Body` is the
-    /// tip's rule (the enemy's true body pool, which no player sees); `Seen` is the estimate from the bullets the team
-    /// saw land ([`Wounds`]): the switch of the tip's own read as well as of mine.
-    pub hurt_from: HurtFrom,
     /// A bullet hit counts as the team's when one of its bots fired at the enemy this long before it, ms (the world
     /// that shows the hit reaches the bots up to 1.5 s late).
     pub credit_ms: u32,
-    /// [Gap 9] A bullet hit counts as a bot's only when the world shows its own hit marker went: its statistics' enemy
-    /// hit event (event 23, `on_player_damaged` 0x2F5450, from `generate_hit_event` 0x2D9F40: one for each of its hits on
-    /// an enemy) rose since the world before. A player sees his own hit marker. Off: any bot that fired at the enemy
-    /// within `credit_ms` before his last hit (a zone's or a fall's too) is credited. That old value is wrong by the
-    /// client, so it is on by default and the all-off patch keeps it (`KEPT_RIGHT`).
-    pub hit_marker: bool,
     /// A teammate bot's hit is known to the others this long after it, ms (a callout; `avoid.told_ms` is 200-400).
     pub told_ms: u32,
     /// At most this many bots of a team push on one hurt enemy.
@@ -64,9 +43,7 @@ pub struct WorthTuning {
 impl Default for WorthTuning {
     fn default() -> Self {
         Self {
-            hurt_from: HurtFrom::Seen,
             credit_ms: 2_000,
-            hit_marker: true,
             told_ms: 400,
             push_bots: 2,
         }
@@ -329,22 +306,15 @@ impl Worth<'_> {
     /// Why `who` is worth more than his distance: a hurt enemy as the team saw him get hurt.
     pub fn why(&self, who: Place) -> Option<Why> {
         let _ = self.view.place(who)?;
-        // The tip's own wounded-enemy rule (the body pool) is no reason of this module's: no count, no note, so the switches
-        // off leave the tip's logs as they were.
-        (self.tuning.hurt_from == HurtFrom::Seen && self.hurt_m > 0.0 && self.of(who) > 0.0)
-            .then_some(Why::Hurt)
+        (self.hurt_m > 0.0 && self.of(who) > 0.0).then_some(Why::Hurt)
     }
 
     /// Metres of nearness `who` counts for: his hurt.
     pub fn of(&self, who: Place) -> f32 {
-        let Some(place) = self.view.place(who) else {
+        if self.view.place(who).is_none() {
             return 0.0;
-        };
-        let known = self.known.iter().find(|k| k.who == who);
-        let hurt = match self.tuning.hurt_from {
-            HurtFrom::Body => 1.0 - place.health.clamp(0.0, 1.0),
-            HurtFrom::Seen => known.map_or(0.0, |k| k.hurt),
-        };
+        }
+        let hurt = self.known.iter().find(|k| k.who == who).map_or(0.0, |k| k.hurt);
         self.hurt_m * hurt
     }
 }

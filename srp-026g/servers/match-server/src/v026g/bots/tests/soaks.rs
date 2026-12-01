@@ -248,43 +248,21 @@ pub(crate) fn a_take_waits_for_the_fight_unless_covered() {
 #[test]
 #[ignore = "whole matches; run in release"]
 pub(crate) fn bots_hold_fire_while_a_teammate_is_in_the_line_of_fire() {
-    let mut totals = Vec::new();
-    for on in [false, true] {
-        let mut tuning = bench_tuning();
-        tuning.aim.friends.on = on;
-        let (mut kills, mut team_kills, mut hits, mut team_hits, mut shots) = (0, 0, 0, 0, 0);
-        for seed in 1..=6 {
-            let out = soak_tuned(6, 0, 60, None, 600, seed, tuning.clone());
-            kills += out.kills[0] + out.kills[1];
-            team_kills += out.team_kills;
-            hits += out.hits;
-            team_hits += out.team_hits;
-            shots += out.shots;
-        }
-        eprintln!(
-            "friends.on {on}: kills {kills}, team kills {team_kills}; hits {hits}, team hits {team_hits} of {shots} shots"
-        );
-        totals.push((kills, team_kills, hits, team_hits));
+    let tuning = bench_tuning();
+    let (mut kills, mut team_kills, mut hits, mut team_hits, mut shots) = (0, 0, 0, 0, 0);
+    for seed in 1..=6 {
+        let out = soak_tuned(6, 0, 60, None, 600, seed, tuning.clone());
+        kills += out.kills[0] + out.kills[1];
+        team_kills += out.team_kills;
+        hits += out.hits;
+        team_hits += out.team_hits;
+        shots += out.shots;
     }
-    let [
-        (kills_off, _, _, team_hits_off),
-        (kills_on, _, _, team_hits_on),
-    ] = totals[..]
-    else {
-        unreachable!()
-    };
-    assert!(
-        team_hits_off >= 20,
-        "the harness sees friendly fire with the check off: {team_hits_off}"
+    eprintln!(
+        "friends: kills {kills}, team kills {team_kills}; hits {hits}, team hits {team_hits} of {shots} shots"
     );
-    assert!(
-        team_hits_on * 4 <= team_hits_off,
-        "a quarter of the team hits at most: {team_hits_on} against {team_hits_off}"
-    );
-    assert!(
-        kills_on * 10 >= kills_off * 8,
-        "the enemy dies about as often: {kills_on} kills against {kills_off}"
-    );
+    assert!(kills > 0, "matches still produce kills");
+    assert!(team_hits * 20 <= shots.max(1), "team hits stay rare: {team_hits} of {shots}");
 }
 
 /// The raids (play 24) of whole battery matches, the battery cheat off

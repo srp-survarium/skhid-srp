@@ -1072,7 +1072,7 @@ impl Bot {
         weapons: &[Option<reflex::WeaponKind>],
         tuning: &Tuning,
     ) -> Option<reflex::WeaponKind> {
-        self.weapon_by(weapons, tuning, tuning.aim.combat.fire.weapon_class_by_data)
+        self.weapon_by(weapons, tuning, true)
     }
 
     /// [`Self::weapon`] with the choice made: `by_data` or not.
@@ -1653,9 +1653,6 @@ impl Bots {
     pub fn tactics_ready(&mut self, mut tactics: Tactics) -> String {
         std::mem::take(&mut self.layers).attach(&mut tactics);
         self.tracker.set_walker_walls(tactics.walker_walls());
-        let tuning = self.tunings.match_wide();
-        tactics.escape = tuning.hazard.escape;
-        tactics.leave_islands = tuning.hazard.leave_islands;
         // The anomalies that switch (level_03's electric pairs, level_02's
         // cloud) run on the match clock from the seed.
         self.bases = protection::Base::of_map(&tactics.world.map);
@@ -1663,10 +1660,7 @@ impl Bots {
         tactics.hazards.attach(anomalies);
         // [bot CPU] The parts off the floors no zone opens, made here at load and not at a commander's first ask.
         let _ = tactics.never_open_parts();
-        self.features.artefacts = tuning
-            .hazard
-            .artefact_know
-            .then(|| artefact_know::ArtefactKnow::of(&tactics.world.map));
+        self.features.artefacts = Some(artefact_know::ArtefactKnow::of(&tactics.world.map));
         let teams = self.container_teams;
         let mut containers: Vec<(u8, Vec3)> = Vec::new();
         for container in &tactics.world.map.containers {
@@ -1724,11 +1718,11 @@ impl Bots {
         // stands; the routed crossings' entries), run by the polls before the bots enter. The use stands are made at the
         // match-wide tuning's eye and ray, which every poll sets before the bots run (the tunings are fixed from `Bots::new`),
         // so they are those of the first ask; the flags are set here too, as the load did.
-        let (live_eye, ray_m) = (self.tunings.match_wide().aim.combat.live_eye, self.tunings.match_wide().sense.use_ray_m);
-        view::set_live_eye(live_eye);
+        let ray_m = self.tunings.match_wide().sense.use_ray_m;
+        view::set_live_eye(true);
         view::set_use_ray_m(ray_m);
         let asks = self.crossing_asks(&tactics);
-        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(live_eye), ray_m);
+        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(true), ray_m);
         self.loading = Some(Box::new(Loading { tactics, work }));
         format!("{summary}; the map's load runs in the polls before the bots enter")
     }
@@ -1751,7 +1745,7 @@ impl Bots {
         if self.loading.is_none() {
             return Vec::new();
         }
-        view::set_live_eye(self.tunings.match_wide().aim.combat.live_eye);
+        view::set_live_eye(true);
         view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         let mut notes = Vec::new();
         self.load_poll(now, &mut notes);
@@ -1866,10 +1860,7 @@ impl Bots {
             let rule = plays::memo::RoutedRule::of(&tuning.hazard, radius);
             let kits = self.kit_armours.get(place).map_or(&[][..], Vec::as_slice);
             for armour in std::iter::once(&bot.features.crossing.armour).chain(kits) {
-                let armour = match tuning.hazard.zone_pools {
-                    tuning::ZonePools::Raw => None,
-                    tuning::ZonePools::Routed => Some(armour.clone()),
-                };
+                let armour = Some(armour.clone());
                 let key = (armour.as_deref().map_or(0, zone_cost::ZoneArmour::key), rule);
                 if !keys.contains(&key) {
                     keys.push(key);
@@ -1967,8 +1958,8 @@ impl Bots {
         if self.is_bot(place) {
             return;
         }
-        view::set_live_eye(self.tunings.match_wide().aim.combat.live_eye);
-        arc::set_rest_flown(self.tunings.match_wide().aim.combat.grenade_rest_flown);
+        view::set_live_eye(true);
+        arc::set_rest_flown(true);
         view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         self.tracker.lateness(place, late_ms);
         let r = input.rotation;
@@ -2002,16 +1993,7 @@ impl Bots {
     /// A trusted world's word on one place's hurts (with its body's,
     /// [`Self::fixed`]): what its jumps may do ([`Hurt::may_jump`]).
     pub fn hurt(&mut self, place: Place, hurt: Hurt) {
-        // [A313] The legs' term of the speed factor for the body's reckoning, with `kin.speed_terms` legs.
-        let legs = matches!(self.tunings.match_wide().kin.speed_terms, kin::SpeedTerms::Legs | kin::SpeedTerms::LegsStagger)
-            .then(|| hurt.legs_factor());
-        self.tracker.set_legs(place, legs);
-        // [A325f] The legs' `leg_damage` gate on the moves of the place's reckoned body and of a bot's own keys.
-        let hurt = if self.tunings.match_wide().kin.leg_damage == kin::LegDamageGate::Client {
-            hurt
-        } else {
-            hurt.with_leg_damage(legs::LegDamage::Sound)
-        };
+        self.tracker.set_legs(place, Some(hurt.legs_factor()));
         self.tracker.set_leg_damage(place, hurt.leg_damage);
         if let Some(Some(bot)) = self.bots.get_mut(place) {
             bot.hurt = hurt;
@@ -2050,37 +2032,30 @@ impl Bots {
     pub fn share_protection(&mut self) -> Vec<(Place, Place, u8, u32)> {
         let mut changes = Vec::new();
         for bot in self.bots.iter_mut().flatten() {
-            let tuning = self.tunings.of(bot.team);
-            let mut list = if tuning.aim.combat.spawn_protection {
-                self.tracker.protected_enemies(bot.team, false)
-            } else {
-                Vec::new()
-            };
+            let mut list = self.tracker.protected_enemies(bot.team, false);
             // [item 4] An enemy its own senses (or its team's word) last put inside his team's base is protected for the
             // base's duration after that: the fair rule.
-            if tuning.aim.combat.spawn_protection {
-                for track in bot.memory.tracks() {
-                    let Some((at, time)) = track.own else {
-                        continue;
-                    };
-                    let Some(team) = self.tracker.living_team(track.who).filter(|&team| team != bot.team) else {
-                        continue;
-                    };
-                    let Some(until) = protection::base_until(&self.bases, team, at, time) else {
-                        continue;
-                    };
-                    match list.iter_mut().find(|(place, _)| *place == track.who) {
-                        Some((_, was)) if *was >= until => {}
-                        Some((_, was)) => {
-                            *was = until;
-                            self.base_counts.1 += 1;
-                            changes.push((bot.place, track.who, team, until));
-                        }
-                        None => {
-                            list.push((track.who, until));
-                            self.base_counts.0 += 1;
-                            changes.push((bot.place, track.who, team, until));
-                        }
+            for track in bot.memory.tracks() {
+                let Some((at, time)) = track.own else {
+                    continue;
+                };
+                let Some(team) = self.tracker.living_team(track.who).filter(|&team| team != bot.team) else {
+                    continue;
+                };
+                let Some(until) = protection::base_until(&self.bases, team, at, time) else {
+                    continue;
+                };
+                match list.iter_mut().find(|(place, _)| *place == track.who) {
+                    Some((_, was)) if *was >= until => {}
+                    Some((_, was)) => {
+                        *was = until;
+                        self.base_counts.1 += 1;
+                        changes.push((bot.place, track.who, team, until));
+                    }
+                    None => {
+                        list.push((track.who, until));
+                        self.base_counts.0 += 1;
+                        changes.push((bot.place, track.who, team, until));
                     }
                 }
             }
@@ -2090,7 +2065,7 @@ impl Bots {
             let rule_off = protection::held::SHOT_RULE_OFF.load(std::sync::atomic::Ordering::Relaxed);
             #[cfg(not(test))]
             let rule_off = false;
-            if tuning.aim.combat.spawn_protection && !rule_off {
+            if !rule_off {
                 self.shot_ends += bot.shots_known.end_protection(&mut list, |who| self.tracker.spawned_at(who));
             }
             #[cfg(test)]
@@ -2156,8 +2131,7 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
-        let on = self.tunings.of(bot.team).aim.combat.hands_from_world;
-        bot.reflex.set_hands(if on { hands } else { hands::Hands::Free });
+        bot.reflex.set_hands(hands);
     }
 
     /// [Gap 7] The hands' regeneration delay of the body at `place`: a bot's from its Metabolism.
@@ -2175,10 +2149,6 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return notes;
         };
-        let tuning = self.tunings.of(bot.team);
-        if !tuning.aim.combat.worn_kit_from_world {
-            return notes;
-        }
         let was = bot.kit;
         if !bot.wear(usize::from(kit)) {
             return notes;
@@ -2186,10 +2156,8 @@ impl Bots {
         // Keep the bot's drug pantry in sync with the world's worn kit so subsequent
         // world course/stock updates apply to the active kit.
         bot.features.stock.pantry.new_life(bot.kit);
-        // The bar's rates of the kit this life is in (`think.stamina_rates`), as at a spawn in it.
-        if tuning.think.stamina_rates == tuning::StaminaRates::Kit {
-            bot.stamina.set_rates(bot.kit_rates.get(bot.kit).copied().unwrap_or(stamina::Rates::LIGHT));
-        }
+        // The bar's rates of the kit this life is in, as at a spawn in it.
+        bot.stamina.set_rates(bot.kit_rates.get(bot.kit).copied().unwrap_or(stamina::Rates::LIGHT));
         log::debug!("bot place {place} synced worn kit {} (was {}) and pantry", bot.kit + 1, was + 1);
         bot.note(&mut notes, time, format!("wears kit {} (the world's), not kit {}", bot.kit + 1, was + 1));
         notes
@@ -2205,9 +2173,6 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
-        if !self.tunings.of(bot.team).aim.combat.stacks_from_world {
-            return;
-        }
         let trap = survarium::v026g::loadouts::BOT_TRAP.name;
         if let Some((_, stack)) = world.slots.iter().flatten().find(|(name, _)| *name == trap) {
             bot.features.traps.habit.read(time, stack.in_hand);
@@ -2216,16 +2181,12 @@ impl Bots {
     }
 
     /// [Gap 3] A trusted world made at `at` shows a bot's weapon reloading with the reload clip `clip`
-    /// ([`guns::ReloadClip`], `combat.reload_end_from_world`): its ledger's reload ends at the clip's end
+    /// ([`guns::ReloadClip`]): its ledger's reload ends at the clip's end
     /// ([`reflex::Reflex::reload_clip`]). Returns the ledger's end before and after when it moved, for the log.
     pub fn reload_clip(&mut self, place: Place, at: u32, clip: guns::ReloadClip) -> Option<(u32, u32)> {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return None;
         };
-        let combat = &self.tunings.of(bot.team).aim.combat;
-        if !combat.reload_end_from_world || (matches!(clip, guns::ReloadClip::Foretold(_)) && !combat.reload_end_from_knot) {
-            return None;
-        }
         bot.reflex.reload_clip(at, clip)
     }
 
@@ -2233,7 +2194,7 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
-        if !self.tunings.of(bot.team).aim.combat.gun_from_world || usize::from(gun.kit) != bot.kit {
+        if usize::from(gun.kit) != bot.kit {
             return;
         }
         bot.reflex.gun_world(gun);
@@ -2354,22 +2315,17 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
-        let on = self.tunings.of(bot.team).aim.combat.hit_kind;
         let had_baseline = bot.hit_kind.has_reading();
         (bot.fight_hit_ms, bot.fight_hit_source) = match received {
             Some(received) => {
                 bot.hit_kind.world(time, bot.hurt.last_hit_ms, received);
-                if on {
-                    let enemy_hit_ms = bot.hit_kind.enemy_hit_ms();
-                    let source = if had_baseline {
-                        reflex::HitSource::EnemyOnly { enemy_hit_ms }
-                    } else {
-                        reflex::HitSource::HealthFallback
-                    };
-                    (enemy_hit_ms, source)
+                let enemy_hit_ms = bot.hit_kind.enemy_hit_ms();
+                let source = if had_baseline {
+                    reflex::HitSource::EnemyOnly { enemy_hit_ms }
                 } else {
-                    (bot.hurt.last_hit_ms, reflex::HitSource::HealthFallback)
-                }
+                    reflex::HitSource::HealthFallback
+                };
+                (enemy_hit_ms, source)
             }
             None => {
                 bot.hit_kind.unread += 1;
@@ -2430,9 +2386,8 @@ impl Bots {
         for bot in self.bots.iter().flatten() {
             let team = usize::from(bot.team & 1);
             let window = self.tunings.of(bot.team & 1).aim.combat.worth.credit_ms;
-            // [Gap 9] Its own hit marker went in the interval (`worth.hit_marker`).
-            let marked = !self.tunings.of(bot.team & 1).aim.combat.worth.hit_marker
-                || self.hit_marked.get(bot.place).copied().unwrap_or(false);
+            // [Gap 9] Its own hit marker went in the interval.
+            let marked = self.hit_marked.get(bot.place).copied().unwrap_or(false);
             if marked
                 && let Some((at, share)) = bot.reflex.shot_landed(victim, hit_ms, window)
                 && best[team].is_none_or(|(last, ..)| at > last)
@@ -2463,9 +2418,6 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return Vec::new();
         };
-        if !self.tunings.of(bot.team).heal.course_from_world {
-            return Vec::new();
-        }
         bot.features.stock.pantry.courses(time, kit, shown)
     }
 
@@ -2499,8 +2451,8 @@ impl Bots {
 
     /// A trusted world's word on one place's body.
     pub fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
-        view::set_live_eye(self.tunings.match_wide().aim.combat.live_eye);
-        arc::set_rest_flown(self.tunings.match_wide().aim.combat.grenade_rest_flown);
+        view::set_live_eye(true);
+        arc::set_rest_flown(true);
         view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         let mut notes = Vec::new();
         let (time, feet, keys) = (fix.time, fix.feet, fix.keys);
@@ -2573,7 +2525,7 @@ impl Bots {
                 bot.motor.link_up_seen(route.take_off, route.landing);
                 // [unstick.link_made] No failure on the model's word: a jump given up that this world shows made is taken back
                 // (its shut, its failure not told), and the match hears it made (`dead_links.rs`).
-                if self.tunings.of(bot.team).unstick.link_made && bot.stuck.link_made(route.take_off, route.landing) {
+                if bot.stuck.link_made(route.take_off, route.landing) {
                     log::debug!(
                         "link made: player {place} up ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}) at {time} ms: its failure taken back",
                         route.take_off.x,
@@ -2598,7 +2550,6 @@ impl Bots {
             if !new_life
                 && let Some(world) = world.as_deref()
                 && let Some((_, from)) = before
-                && self.tunings.of(bot.team).unstick.link_made
             {
                 let passed = bot.stuck.walk_passed(&world.grid, from, feet);
                 if passed > 0 {
@@ -2680,7 +2631,7 @@ impl Bots {
                     bot.drift.world(None);
                 }
             }
-            bot.stuck.track_fall(time, feet, self.tunings.of(bot.team).think.fall_lock);
+            bot.stuck.track_fall(time, feet, true);
         }
         // A world ends a blind stop (`UnstickTuning::blind_stop_ms`); its reckoning is put right by the world itself.
         if bot.blind_since.is_some() && self.tracker.body(place).and_then(|body| body.fix()).is_some_and(|last| last.time == time) {
@@ -2705,19 +2656,17 @@ impl Bots {
                 bot.bench_life = Some(life_start::Life::new(time));
             }
             // [A362] The life has no play: the commander chooses one at its next poll, not at its own tick.
-            if self.tunings.of(bot.team).think.life_wakes_commander {
+            {
                 let state = &mut self.teams[team];
                 state.next_commander = state.next_commander.min(time);
             }
-            // The bar's rates of the kit this life is in (`think.stamina_rates`); the light kit's by default.
-            if self.tunings.of(bot.team).think.stamina_rates == tuning::StaminaRates::Kit {
-                bot.stamina.set_rates(bot.kit_rates.get(bot.kit).copied().unwrap_or(stamina::Rates::LIGHT));
-            }
+            // The bar's rates of the kit this life is in; the light kit's by default.
+            bot.stamina.set_rates(bot.kit_rates.get(bot.kit).copied().unwrap_or(stamina::Rates::LIGHT));
             // The sprint's gate and this life's bar reserve (`pace.rs`).
             bot.pace.new_life();
             // Drawn from a stream of its own (the spawn's time and the place), so the bot's own random numbers, which every decision shares, are the same with or without the reserve.
             let mut draw = Rng::new(u64::from(time).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ place as u64);
-            bot.motor.reserve_for_life(self.tunings.of(bot.team).pace.reserve.as_ref(), &mut draw);
+            bot.motor.reserve_for_life(Some(&self.tunings.of(bot.team).pace.reserve), &mut draw);
             // A life begins: the frags its kit in use holds (the tracker refilled it with the world that began the life).
             bot.frag_lives.spawn(self.tracker.frags_left(place));
             bot.note(
@@ -2855,9 +2804,9 @@ impl Bots {
                 .body(place)
                 .and_then(|body| body.estimate())
                 .map(|at| at.yaw);
-            // [unstick] With `escape_floor`, also a floor under the way the keys go for as long as they are held (0.5-1.3 s at a
+            // Also a floor under the way the keys go for as long as they are held (0.5-1.3 s at a
             // walk, the sidestep's jump: `stuck::ESCAPE_REACH`), not over an edge or into a wall (A271).
-            let floor = self.tunings.of(bot.team).unstick.escape_floor;
+            let floor = true;
             // [ledge-drop escape] Given up at a lip (the third stop at the spot, a back-off and a sidestep gone first), a way down
             // off the edge within the harmless fall onto ground the routes go on from is tried before the floor-kept ways
             // (`Tactics::drop_free_step`): the step off a human takes. The m6 ledge (48.93, 37.05, 157.10), v65 batt-m6-s5: a
@@ -3373,9 +3322,6 @@ impl Bots {
     /// zones of this match (`Tuning::live_zones`; off: nothing is read and nothing changes). Returns the fields the
     /// board holds.
     pub fn fields_from_world(&mut self, time: u32) -> usize {
-        if !self.tunings.match_wide().hazard.live_zones {
-            return 0;
-        }
         self.clocked_tactics().map_or(0, |tactics| {
             let fields = tactics
                 .hazards
@@ -3388,12 +3334,8 @@ impl Bots {
     }
 
     /// The bench's source (`standin_fields`): the fields of a world as the generator lists them, with no world bytes.
-    /// As [`Self::fields_from_world`], off with `Tuning::live_zones`.
     #[cfg(test)]
     pub fn fields_given(&mut self, fields: &[live_zones::WorldField], time: u32) -> usize {
-        if !self.tunings.match_wide().hazard.live_zones {
-            return 0;
-        }
         self.clocked_tactics().map_or(0, |tactics| {
             tactics.hazards.set_fields(fields, &tactics.world.grid, time);
             tactics.hazards.live.fields().len()
@@ -3421,7 +3363,7 @@ impl Bots {
         let state = &mut self.teams[usize::from(team)];
         state.knowledge.traps.promise(by, at, released);
         if let Some(tactics) = self.tactics.as_ref() {
-            state.refresh_traps(&tactics.world.grid, ring_m, keep_off);
+            state.refresh_traps(&tactics.world.grid, ring_m, Some(keep_off));
         }
     }
 
@@ -3436,7 +3378,7 @@ impl Bots {
         bot.features.traps.mine.promise(place, at, released);
         let tuning = self.tunings.of(bot.team).clone();
         if let Some(tactics) = self.tactics.as_ref() {
-            traps::take_fields(bot, &self.teams[usize::from(bot.team)], &tactics.world.grid, tuning.traps.ring_m, tuning.traps.keep_off);
+            traps::take_fields(bot, &self.teams[usize::from(bot.team)], &tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
         }
     }
 
@@ -3446,8 +3388,6 @@ impl Bots {
     /// that human's team. Returns the traps the world shows (0 while no bot or
     /// human trap tracking is active).
     pub fn traps_from_world(&mut self, objects: &[u8], time: u32) -> usize {
-        let react = self.tunings.match_wide().traps.react.on;
-        let hear = self.tunings.match_wide().traps.react.hear;
         let own = self.teams.iter().any(|team| !team.knowledge.traps.all().is_empty());
         // [G61] A bot that put down traps only it knows (the bench's stand-in human).
         let mine = self.bots.iter().flatten().any(|bot| !bot.features.traps.mine.all().is_empty());
@@ -3462,27 +3402,18 @@ impl Bots {
         };
         // [A302] For the match log, whatever the tuning, before the teams drop what went off.
         self.log_went_off(&found, time);
-        if !own && !mine && !react && !hear && !human_armed {
-            return 0;
-        }
-        if hear {
-            self.hear_snaps(&found, time);
-        }
-        // The armed traps of the world, for the bots' notice (off: none).
-        let armed = Arc::new(if react {
-            trap_react::armed_of(&found)
-        } else {
-            Vec::new()
-        });
+        self.hear_snaps(&found, time);
+        // The armed traps of the world, for the bots' notice.
+        let armed = Arc::new(trap_react::armed_of(&found));
         let mut went_off: Vec<(u8, Vec3)> = Vec::new();
-        let matches = [self.tuning_of(0).traps.promise_match.metres(), self.tuning_of(1).traps.promise_match.metres()];
+        let match_m = 2.0 * trap_know::DEPLOY_M;
         let rings = [
-            (self.tuning_of(0).traps.ring_m, self.tuning_of(0).traps.keep_off),
-            (self.tuning_of(1).traps.ring_m, self.tuning_of(1).traps.keep_off),
+            (self.tuning_of(0).traps.ring_m, Some(self.tuning_of(0).traps.keep_off)),
+            (self.tuning_of(1).traps.ring_m, Some(self.tuning_of(1).traps.keep_off)),
         ];
         for (team, state) in self.teams.iter_mut().enumerate() {
             if own {
-                let fired = state.knowledge.traps.sync(time, &found, matches[team & 1]);
+                let fired = state.knowledge.traps.sync(time, &found, match_m);
                 went_off.extend(fired.into_iter().map(|at| (team as u8, at)));
                 if let Some(tactics) = self.tactics.as_ref() {
                     state.refresh_traps(&tactics.world.grid, rings[team & 1].0, rings[team & 1].1);
@@ -3501,7 +3432,7 @@ impl Bots {
         // count: they are not the bots').
         if mine {
             for bot in self.bots.iter_mut().flatten().filter(|bot| !bot.features.traps.mine.all().is_empty()) {
-                bot.features.traps.mine.sync(time, &found, matches[usize::from(bot.team) & 1]);
+                bot.features.traps.mine.sync(time, &found, match_m);
             }
         }
         // Attribute newly appeared armed traps not promised by any bot to a nearby alive human's team
@@ -3553,7 +3484,7 @@ impl Bots {
                     continue;
                 }
                 let state = &mut self.teams[team];
-                let _ = state.knowledge.traps.sync(time, &found, matches[team]);
+                let _ = state.knowledge.traps.sync(time, &found, match_m);
                 if let Some(tactics) = self.tactics.as_ref() {
                     state.refresh_traps(&tactics.world.grid, rings[team].0, rings[team].1);
                 }
@@ -3841,8 +3772,8 @@ impl Bots {
     pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
         #[cfg(test)]
         bench_work::set(bench_work::Who::Shared);
-        view::set_live_eye(self.tunings.match_wide().aim.combat.live_eye);
-        arc::set_rest_flown(self.tunings.match_wide().aim.combat.grenade_rest_flown);
+        view::set_live_eye(true);
+        arc::set_rest_flown(true);
         view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
@@ -3852,9 +3783,7 @@ impl Bots {
         }
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         self.tracker.held_sounds(now, self.tunings.match_wide().sense.sprint_body_mps);
-        // The live list's notes are written while one of its switches is on (the match-wide tuning's: the list is one for all).
-        let avoid = &self.tunings.match_wide().avoid;
-        self.tracker.note_listings(avoid.bot_pockets || avoid.kit_in_use);
+        self.tracker.note_listings(true);
         self.tell_kit();
         self.tracker.launch_grenades(now, world.as_deref());
         if let Some(tactics) = self.clocked_tactics() {
@@ -3876,7 +3805,7 @@ impl Bots {
         }
         let mut rays = RayBudget::new(self.tunings.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);
-        let claims_on = [0u8, 1].map(|team| self.tuning_of(team).number(PlayKind::Roam, "fresh_claims") > 0.5);
+        let claims_on = [true, true];
         self.each_bot(&view, |bots, index| {
             // Before play begins: no plays, no routes, only rest.
             if clock.playing {
@@ -3927,9 +3856,8 @@ impl Bots {
     /// the poll's end on what both teams left (`SearchQueue::Fair`). The one
     /// loop of [`Self::poll`] and of the bench's timed copy of it.
     pub(super) fn each_bot(&mut self, view: &MatchView, mut each: impl FnMut(&mut Bots, usize)) {
-        let think = &self.tunings.match_wide().think;
-        let (queue, floors) = (think.search_queue, think.search_floors_per_poll as usize);
-        self.features.searching.new_poll(queue, floors, search::living(&self.bots, view));
+        let floors = self.tunings.match_wide().think.search_floors_per_poll as usize;
+        self.features.searching.new_poll(floors, search::living(&self.bots, view));
         // [CPU] The bench's split of a poll (`bench_cpu`): the queue's slices. Timing only.
         #[cfg(test)]
         let queue_span = bench_cpu::Span::begin();
@@ -4003,7 +3931,6 @@ impl Bots {
         }
         // Once, when the team's bots are in the match (alive in the view), not before.
         let opening = !self.opened[usize::from(team)]
-            && self.tuning_of(team).number(PlayKind::Roam, "fresh_claims") > 0.5
             && self
                 .bots
                 .iter()
@@ -4304,8 +4231,7 @@ mod live_vision_tests {
 
     #[test]
     fn bots_stamina_propagates_low_stamina_to_human_tracker() {
-        let mut tuning = Tuning::default();
-        tuning.kin.sprint_gates = kin::SprintGates::Client;
+        let tuning = Tuning::default();
         let run = |low: bool| {
             let mut bots = Bots::new(
                 0x9001,

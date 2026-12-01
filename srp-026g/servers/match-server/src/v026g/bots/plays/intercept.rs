@@ -385,8 +385,7 @@ impl Ctx<'_> {
         };
         let points = match route {
             Some(route) => {
-                let height = if self.tuning.feel.floor_height_clear { RouteHeight::Floor } else { RouteHeight::Chord };
-                along(advance_m, route.length(), &|s| (s - advance_m, route.at(s, height)))
+                along(advance_m, route.length(), &|s| (s - advance_m, route.at(s, RouteHeight::Floor)))
             }
             None => {
                 // No route known: the straight way, with a detour factor.

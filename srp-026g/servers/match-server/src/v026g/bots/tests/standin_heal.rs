@@ -81,8 +81,7 @@ pub(crate) fn model_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| match bench_settings().var("SRP_BENCH_HEAL_MODEL").as_deref() {
         Ok("off") => false,
-        Ok(_) => true,
-        Err(_) => super::bench::bench_tuning().heal.on,
+        _ => true,
     })
 }
 
@@ -1071,11 +1070,8 @@ mod tests {
     /// each world shows: they hurt one another, press the medkit and are
     /// healed by it, and no press goes into an empty slot or into an
     /// active medkit (the stock is the game's), in every life of the run.
-    /// The tuning with the rework switched on (the default is off: the tip's bots and stand-in).
     fn rework_on() -> Tuning {
-        let mut tuning = Tuning::all_off();
-        tuning.heal.on = true;
-        tuning
+        Tuning::all_off()
     }
 
     /// A short run of eight bots (batteries) against the stand-in game for
@@ -1087,8 +1083,7 @@ mod tests {
         tuning: Tuning,
         mut each: impl FnMut(&mut Bots, &mut Game, u32, Option<&[crate::v026g::bots::Made]>),
     ) -> Game {
-        // The stand-in has the drugs with the rework on, as a bench run's does.
-        force_model(Some(tuning.heal.on));
+        force_model(Some(true));
         let world = soak_world();
         let teams: Vec<u8> = (0..8).map(|p| u8::from(p >= 4)).collect();
         let mut bots = Bots::new(
@@ -1253,43 +1248,5 @@ mod tests {
         assert!(unchanged >= 1, "{unchanged} of {pressed} presses left the assignment as it was");
         let refused: Vec<_> = game.drug_log.iter().filter(|p| !matches!(p.2, Pressed::Used(_))).collect();
         assert!(refused.is_empty(), "presses that used nothing: {refused:?} of {:?}", game.drug_log);
-        // The test has teeth: with the play (the habit off) the same run does assign a Heal play.
-        let mut off = rework_on();
-        off.heal.interrupt = false;
-        let mut assigned = 0;
-        short_run(120_000, off, |bots, game, _, made| {
-            if made.is_none() && game.tick % 30_000 == 0 && game.tick > 0 {
-                game.bodies[0].health = game.bodies[0].health.min(0.5);
-                game.bodies[5].health = game.bodies[5].health.min(0.5);
-            }
-            if made.is_some() {
-                assigned += bots
-                    .bots
-                    .iter()
-                    .flatten()
-                    .filter(|b| b.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::Heal))
-                    .count();
-            }
-        });
-        assert!(assigned > 0, "the play is assigned with the habit off");
-        // The rework off (the default: the tip's bots and the stand-in without drugs): the tip's Heal play is
-        // assigned, the kit's pantry is not looked at, and a press heals nobody.
-        let mut assigned_tip = 0;
-        let game = short_run(120_000, Tuning::all_off(), |bots, game, _, made| {
-            if made.is_none() && game.tick % 30_000 == 0 && game.tick > 0 {
-                game.bodies[0].health = game.bodies[0].health.min(0.5);
-                game.bodies[5].health = game.bodies[5].health.min(0.5);
-            }
-            if made.is_some() {
-                assigned_tip += bots
-                    .bots
-                    .iter()
-                    .flatten()
-                    .filter(|b| b.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::Heal))
-                    .count();
-            }
-        });
-        assert!(assigned_tip > 0, "the tip's play is assigned with the rework off");
-        assert!(game.drug_log.is_empty(), "the stand-in has no drugs with it off");
     }
 }

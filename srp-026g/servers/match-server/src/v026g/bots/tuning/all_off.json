@@ -10,87 +10,32 @@
       "smg": [1.0, 1.0, 1.0]
     },
     "combat": {
-      "aim_sway_counter": false,
-      "reload_in_cover": false,
-      "kit_recoil": false,
       "recoil_pull_low": 0.5,
-      "sights_up": null,
-      "fire": {
-        "burst_pause": null,
-        "burst_human": null,
-        "weapon_class_by_data": false
-      },
       "fire_through_ms": 0,
-      "gate_from_client": null,
-      "grenade_at_held": null,
       "grenade_chance": 0.15,
-      "grenade_claim": false,
       "grenade_friend_m": 6.0,
-      "grenade_held_reach": false,
-      "grenade_held_recheck": false,
       "grenade_land_m": 12.0,
       "grenade_lead_s": 4.0,
-      "grenade_repick": false,
-      "grenade_commit": false,
-      "grenade_search": false,
       "grenade_track_chance": 0.08,
-      "grenade_tracks": false,
       "grenade_wall_m": 18.0,
-      "settle": "off",
-      "settle_k_low": 1.0,
-      "zoom_error": "off"
-    },
-    "skill_curve": "linear"
-  },
-  "avoid": {
-    "bot_pockets": false,
-    "grenade_avoid": false,
-    "kit_in_use": false
+      "settle_k_low": 1.0
+    }
   },
   "cheats": {
     "sight_hold_ms": 0
   },
-  "commit": {
-    "crossfire_apart_mates": false,
-    "crossfire_point": false,
-    "cut_given_crowd": false,
-    "finish_take": false,
-    "held_in_pass": false,
-    "hold_started": false,
-    "hold_to_arrival": false
-  },
-  "cover": {
-    "hold_exposure": null,
-    "spot_cost": null
-  },
   "feel": {
-    "band_from_grid": false,
-    "band_jump_gate": false,
-    "carrier_jump_m": null,
-    "drop_aim": false,
-    "drop_truth": "height",
-    "drop_walk": false,
     "landing_cancel_deg": 0.0,
-    "landing_cancel_drops": false,
-    "lip_guard_full": false,
     "lip_guard_ticks": 0,
     "lip_look_ahead_m": 0.0,
     "max_turn_speed_top": 5.0,
-    "precise_tops": false,
-    "press_forecast": false,
-    "sprint_by": "facing",
-    "sprint_gaps": false,
-    "sprint_through": false,
-    "unclear_aim": false,
-    "view_rule": "free",
-    "zone_lines": false
+    "press_forecast": false
   },
   "grid": {
     "client_controller": false,
     "crouch_floors": false,
     "drop_room_walk_faces": false,
     "exact_erosion": false,
-    "floor_paths": false,
     "gap_links": false,
     "honest_drops": false,
     "jump_cap_m": 1.05,
@@ -98,51 +43,22 @@
     "ramp_faces": false,
     "walk_off_lips": false
   },
-  "hazard": {
-    "artefact_know": false,
-    "escort_dry_post": false,
-    "escort_reach": false,
-    "hurt_by_shape": false,
-    "live_zones": false,
-    "price_way_out": false,
-    "route_crossing": "off",
-    "run_out": false
-  },
-  "heal": {
-    "bandages": false,
-    "on": false
-  },
-  "kin": {
-    "slope_speed": "planar",
-    "walk_bridges": false
-  },
   "kit": {
     "frags": "off",
     "medkit": "medikit",
-    "pocket_store": false,
     "smoke": "off"
   },
   "pace": {
-    "calm_sprint": false,
-    "goal_clause": false,
     "leave_m": 34.0,
     "old_rule_plays": ["collect"],
-    "reserve": null,
     "ring_m": 30.0,
     "track_age_ms": 20000
   },
   "spacing": {
-    "apart": false,
-    "lane_draw": null,
-    "queue": null
-  },
-  "sense": {
-    "sight_refresh": false
+    "lane_draw": null
   },
   "skill": {
-    "duel_by_killer": false,
     "tactics": null,
-    "step_reset": false,
     "tiers": {
       "13-15": {
         "max": 1.0,
@@ -161,24 +77,8 @@
       }
     }
   },
-  "smoke": {
-    "anti_sniper": false,
-    "cross_lane": false,
-    "forming_client": false,
-    "react_watch": false,
-    "shooter_spot": null,
-    "spot_rules": false,
-    "throw_keeps_route": false,
-    "wait_for_cloud": null
-  },
   "take": {
-    "clear_first": false,
-    "known_threats": false,
-    "on_the_move": false,
-    "switch_take": false,
-    "team_memory": null,
-    "zone_look": null,
-    "zone_take": null
+    "clear_first": false
   },
   "mods": {
     "comeback": null,
@@ -193,62 +93,20 @@
     "strike": null
   },
   "threat": {
-    "area": false,
     "breach": null,
-    "clear_by_look": false,
-    "spawn_exit_breach": false,
-    "job_role_offer": false,
-    "job_role_needs_spot": false,
-    "job_spot_column": false,
     "support": null,
     "support_attackers": null,
-    "job_strongest_first": false,
     "concede": null,
-    "crossfire_out_of_lines": false,
     "gang_up": null,
-    "job": false,
-    "job_line_by_id": false,
-    "job_objective": false,
-    "job_open_staffed": false,
-    "lane_weighted": false,
-    "lanes_pierce": false,
-    "pair_up_hidden": false,
-    "recast": false,
-    "sniper_memory": null,
-    "trade_out_of_lines": false,
-    "whole_route": false,
-    "whole_route_booked": false
-  },
-  "think": {
-    "fall_lock": false,
-    "life_wakes_commander": false,
-    "rest_off_lip": false,
-    "search_queue": "first_come",
-    "shut_in_gate": false,
-    "stamina": false,
-    "stranded_start": false,
-    "wall_clear_corners": false
+    "sniper_memory": null
   },
   "traps": {
     "camper_job": null,
-    "halt_look": false,
-    "look_over_heard": false,
     "chance": 0.35,
     "enemy_near_m": 50.0,
     "enemy_quiet_s": 4.0,
-    "lanes": "humans",
     "min_score": 0.2,
-    "on_the_pass": null,
-    "press_landing_m": null,
-    "ring_m": 0.0,
-    "react": {
-      "defuse": false,
-      "hear": false,
-      "jump": false,
-      "on": false,
-      "pass": false,
-      "shot": false
-    }
+    "ring_m": 0.0
   },
   "unstick": {
     "blind_stop_ms": null,
@@ -256,25 +114,9 @@
     "drop_shut": null,
     "home_gate_max_ms": null,
     "home_no_way_ms": null,
-    "link_made": false,
     "progress_ms": null,
     "suicide_after_ms": null,
     "shut_pocket_kill_ms": null,
-    "suicide_loud": null,
-    "unknown_meant_needs_keys": false
-  },
-  "plays": {
-    "roam": {
-      "numbers": {
-        "fresh_claims": 0,
-        "join_ahead": 0,
-        "leader_eases": 0
-      }
-    },
-    "buddy": {
-      "numbers": {
-        "respawn_rule": 0
-      }
-    }
+    "suicide_loud": null
   }
 }

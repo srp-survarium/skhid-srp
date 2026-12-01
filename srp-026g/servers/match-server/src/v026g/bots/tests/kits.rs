@@ -359,10 +359,4 @@ pub(crate) fn a_life_the_world_shows_in_another_kit_takes_that_kits_arms() {
     bot.new_life(0.5, None, Vec3::ZERO);
     assert_eq!((bot.kits[0].1, bot.kits[1].1), (storage[0], storage[1] - 20));
     assert_eq!((bot.kit, bot.reflex.held_gun().item), (0, "vityaz"));
-    // Off: the life keeps the arms of its choice.
-    let mut off = Tuning::default();
-    off.aim.combat.worn_kit_from_world = false;
-    let mut bots = new(off);
-    assert!(bots.worn_kit(0, 1, 1_000).is_empty());
-    assert_eq!(bots.bots[0].as_ref().unwrap().reflex.held_gun().item, "vityaz");
 }

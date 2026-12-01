@@ -273,9 +273,9 @@ impl Forming {
         }
     }
 
-    /// The team's rule by its smoke tuning.
-    pub fn of(tuning: &super::tuning::SmokeTuning) -> Self {
-        if tuning.forming_client { Self::Client } else { Self::OfShape }
+    /// The team's rule by its smoke tuning (always [`Forming::Client`]).
+    pub fn of(_tuning: &super::tuning::SmokeTuning) -> Self {
+        Self::Client
     }
 }
 
@@ -420,12 +420,12 @@ impl Clouds {
         self.veil(clock, tuning).hides(eye, point)
     }
 
-    /// What a team's eyes go by at `clock` (match ms): the clouds if its tuning has `smoke.sight` on and one
-    /// has smoke now, else [`Veil::Clear`] (no line is tested).
+    /// What a team's eyes go by at `clock` (match ms): the clouds if one has smoke now,
+    /// else [`Veil::Clear`] (no line is tested).
     pub fn veil(&self, clock: u32, tuning: &super::tuning::SmokeTuning) -> Veil<'_> {
         let at = MatchMs(clock);
         let forming = Forming::of(tuning);
-        if !tuning.sight || !self.0.iter().any(|c| c.radius_formed(at, forming).is_some()) {
+        if !self.0.iter().any(|c| c.radius_formed(at, forming).is_some()) {
             return Veil::Clear;
         }
         Veil::Smoke {
@@ -1008,7 +1008,7 @@ impl CloudWait {
         waits_for: WaitsFor,
         hold: Vec3,
     ) -> Option<Self> {
-        let w = tuning.wait_for_cloud?;
+        let w = tuning.wait_for_cloud;
         if waits_for == WaitsFor::Mates && w.who != super::tuning::CloudWaiters::Crossers {
             return None;
         }
@@ -2257,13 +2257,12 @@ mod tests {
         assert_eq!(c.radius_formed(at(1_000), Forming::Client), None, "the client's: still forming");
         assert_eq!(c.radius_formed(at(CLIENT_FORMING_MS), Forming::Client), Some(8.0));
         assert_eq!(c.radius_formed(at(17_499), Forming::Client), c.radius_formed(at(17_499), Forming::OfShape));
-        // A line through its middle 1 s after the blast: seen with the client's forming, hidden without.
-        let tuning = |client: bool| SmokeTuning { forming_client: client, ..SmokeTuning::default() };
+        // A line through its middle 1 s after the blast: seen while forming, hidden once formed.
+        let tuning = SmokeTuning::default();
         let clouds = Clouds::new(vec![c]);
         let (a, b) = (Vec3::new(-20.0, 1.5, 0.0), Vec3::new(20.0, 1.5, 0.0));
-        assert!(clouds.covers(pours + 1_000, &tuning(false), a, b));
-        assert!(!clouds.covers(pours + 1_000, &tuning(true), a, b));
-        assert!(clouds.covers(pours + 1_300, &tuning(true), a, b));
+        assert!(!clouds.covers(pours + 1_000, &tuning, a, b));
+        assert!(clouds.covers(pours + 1_300, &tuning, a, b));
     }
 
     #[test]
@@ -2308,17 +2307,12 @@ mod tests {
     }
 
     #[test]
-    fn the_veil_is_clear_with_the_switch_off_before_the_smoke_and_after_it() {
+    fn the_veil_is_clear_before_the_smoke_and_after_it() {
         let c = cloud(Vec3::ZERO);
         let clouds = Clouds::new(vec![c]);
         let on = SmokeTuning::default();
-        let off = SmokeTuning {
-            sight: false,
-            ..SmokeTuning::default()
-        };
         let full = c.pours.0 + Forming::of(&on).ms(&c.shape);
         assert!(!clouds.veil(full, &on).is_clear());
-        assert!(clouds.veil(full, &off).is_clear());
         assert!(clouds.veil(c.thrown.0, &on).is_clear(), "still in the air");
         assert!(clouds.veil(c.ends().0, &on).is_clear(), "gone");
         assert!(Clouds::default().veil(full, &on).is_clear());
@@ -2492,10 +2486,7 @@ mod scenarios {
     fn looks(view: &MatchView) -> (LookOutcome, bool) {
         let smoke = SmokeTuning::default();
         let veil = view.smoke.veil(view.clock, &smoke);
-        let sense = SenseTuning {
-            sight_refresh: true,
-            ..SenseTuning::default()
-        };
+        let sense = SenseTuning::default();
         let me = &view.places[0];
         let (_, looks) = sense::sense_looks_through(
             me,
