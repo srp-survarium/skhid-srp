@@ -926,6 +926,8 @@ struct JumpTry {
     band: BandTry,
     /// This try was backed off from once for a walk that would not carry the jump to its landing ([`Feel::walk_jump_reach`]).
     faced: bool,
+    /// Free single back-off already taken on an angled `SprintGap` approach that lined up too close to the edge.
+    backed_once: bool,
     /// [A386] A slow press's walk-up from a stand ([`WalkPress::Slow`]).
     walk_up: WalkUp,
     /// [loops] The wait at the press point under way, if any ([`PressWait`]).
@@ -1044,9 +1046,9 @@ enum CastState {
     Planned(Plan),
     /// No press from the moving pass: no key until the body is at rest.
     Stopping,
-    /// [take-off rest] At rest off a take-off rest ([`CastLink::rest_at`]): `keys` held up to the motor's tick `until`, then
-    /// no key to the next rest ([`Self::Stopping`]), which is asked or tapped again.
-    Placing { keys: u32, until: u32 },
+    /// [take-off rest] At rest off a take-off rest ([`CastLink::rest_at`]): `keys` held up to `press_until`, then no key
+    /// until `settle_until` to drain the client body's 2-tick input-lag pipeline before entering [`Self::Stopping`].
+    Placing { keys: u32, press_until: u32, settle_until: u32 },
     /// [take-off rest] At rest off the take-off rest: a tap's length forecast, one a poll ([`Sizing`]).
     Sizing(Sizing),
     /// At rest: its steps flown ([`Ask::Rest`]), no key meanwhile.
@@ -1442,6 +1444,21 @@ impl CastLink {
     }
 }
 
+/// Smooth heading onto a forecast press line: steers toward `aim_yaw` when far off the line,
+/// blends progressively toward `yaw_of(way)` starting at [`LOCK_BLEND_SIDE_M`], and holds
+/// `yaw_of(way)` inside [`LOCK_SIDE_M`] so yaw is already aligned when entering the lock strip.
+fn line_heading(way: [f32; 2], aim_yaw: f32, side: f32) -> f32 {
+    let way_yaw = yaw_of(way);
+    if side <= LOCK_SIDE_M {
+        way_yaw
+    } else if side < LOCK_BLEND_SIDE_M {
+        let t = (side - LOCK_SIDE_M) / (LOCK_BLEND_SIDE_M - LOCK_SIDE_M);
+        wrap(way_yaw + wrap(aim_yaw - way_yaw) * t)
+    } else {
+        aim_yaw
+    }
+}
+
 /// [press forecast] The ticks of travel at the pass's pace before the press zone at which the body locks on the line (design §3.2).
 const LOCK_TICKS: u32 = 6;
 /// [press forecast, sprint pass] A sprint walk-in's press zone, m before the take-off: the builder's sprint presses, from the take-off
@@ -1464,9 +1481,15 @@ const ZONE_NEAR_SLACK_M: f32 = 0.2;
 /// 6-step blend at the walk cap, `let_go_travel_m(3.5)` 0.61 m).
 const CAST_RUN_UP_M: f32 = 0.65;
 /// [press forecast] Facing the line's way within this, rad, the body locks and turns no more (the plan's chain has no turn).
-const LOCK_YAW_RAD: f32 = 0.01;
+const LOCK_YAW_RAD: f32 = 0.02;
 /// [press forecast] Within this of the press's line to either side, m, the body locks; farther off it the walk steers onto it.
-const LOCK_SIDE_M: f32 = 0.03;
+const LOCK_SIDE_M: f32 = 0.06;
+/// [press forecast] Side distance from the press's line where heading begins blending smoothly toward `yaw_of(way)` so
+/// yaw is already aligned when entering the [`LOCK_SIDE_M`] strip.
+const LOCK_BLEND_SIDE_M: f32 = 0.12;
+/// [press forecast] Ticks of `Stand` held after releasing a tap in [`CastState::Placing`] so the client body's 2-tick
+/// input-lag pipeline drains before `Stopping` checks `speed <= SAME_VELOCITY_MS`.
+const TAP_LAG_DRAIN_TICKS: u32 = 2;
 /// [press forecast] The walk onto the press's line aims this far ahead along it, m (a 0.2 m offset closes in about 0.3 s at the cap).
 const LINE_CONVERGE_M: f32 = 1.0;
 /// [press forecast] A body off the line before the lock aims at least this many times its distance off it ahead along it (the
@@ -2885,11 +2908,11 @@ impl Motor {
                     yaw_of([dx, dz]) + sway
                 };
                 // [press forecast] Turning to the line's way, then held: a locked plan's chain has no turn.
-                let heading = match jump.and_then(|jump| jump.cast.map(|cast| (cast, jump.way))) {
-                    Some((CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold | CastKeys::Tap(_), _)) => pose.yaw,
-                    // On the line (within [`LOCK_SIDE_M`]) the view turns to its way for the lock; off it the walk steers onto it (the aim).
-                    Some((CastKeys::Line(_), way)) if jump.is_some_and(|jump| jump.side <= LOCK_SIDE_M) => yaw_of(way),
-                    Some((CastKeys::Stand, way)) => yaw_of(way),
+                let heading = match jump.and_then(|jump| jump.cast.map(|cast| (cast, jump.way, jump.side))) {
+                    Some((CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold | CastKeys::Tap(_), _, _)) => pose.yaw,
+                    // Smoothly blend toward `yaw_of(way)` starting at `LOCK_BLEND_SIDE_M` so yaw is aligned upon entering `LOCK_SIDE_M`.
+                    Some((CastKeys::Line(_), way, side)) => line_heading(way, heading, side),
+                    Some((CastKeys::Stand, way, _)) => yaw_of(way),
                     _ => heading,
                 };
                 let turn = self.turn_toward(pose, heading, 0.0);
@@ -2960,7 +2983,7 @@ impl Motor {
                     Some(jump) => {
                         let yaw = match jump.cast {
                             Some(CastKeys::Walk(_) | CastKeys::Press(_) | CastKeys::Hold | CastKeys::Tap(_)) => pose.yaw,
-                            Some(CastKeys::Line(_)) if jump.side > LOCK_SIDE_M && dx.abs() + dz.abs() >= 1e-3 => yaw_of([dx, dz]),
+                            Some(CastKeys::Line(_)) if dx.abs() + dz.abs() >= 1e-3 => line_heading(jump.way, yaw_of([dx, dz]), jump.side),
                             _ => yaw_of(jump.way),
                         };
                         self.turn_toward(pose, yaw, aim_pitch)
@@ -3046,6 +3069,10 @@ impl Motor {
                     return (Decision { keys: 0, turn }, Walked::JumpRefused(take_off));
                 }
                 None => {}
+            }
+            if jump.approach == Approach::SprintGap && self.sprint_refused(pose) {
+                let take_off = self.jump_try.map(|t| t.take_off).unwrap_or(jump.aim);
+                return (Decision { keys: 0, turn }, Walked::JumpRefused(take_off));
             }
             keys |= self.jump_key(&jump, still, pose);
             // [press forecast] A forecast press's keys are its plan's: its gait's (forward, or forward and the sprint) and the press,
@@ -3588,6 +3615,7 @@ impl Motor {
                 sprint_counted: false,
                 band: BandTry::Approaching,
                 faced: false,
+                backed_once: false,
                 walk_up: WalkUp::ToRest,
                 wait: None,
                 hold: None,
@@ -3842,13 +3870,16 @@ impl Motor {
                     may_press: !pose.no_jump && !self.carrying && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S)),
                     after: if let_go { super::body::AfterLanding::Hold } else { super::body::AfterLanding::WalkOn },
                     takeoff: match leap {
-                        Leap::Gap(GapPress { lead, walk: WalkPress::Slow(steps), .. }) => Some(StoredRest {
-                            lead: lead.metres() + mapdata::controller::jump::blend_steps_m(cap, steps),
-                            steps: u32::from(steps),
-                        }),
-                        // A press flown at the walk cap is not made from rest; the others are not pressed by the forecast (`flyer`
-                        // above: gap and rim links alone, not sprinting).
-                        Leap::Gap(GapPress { walk: WalkPress::Cap, .. }) | Leap::Ledge | Leap::SprintLedge | Leap::SprintGap(_) => None,
+                        Leap::Gap(GapPress { lead, walk: WalkPress::Slow(steps), share, .. })
+                            if share != mapdata::Share::UNFLOWN =>
+                        {
+                            Some(StoredRest {
+                                lead: lead.metres() + mapdata::controller::jump::blend_steps_m(cap, steps),
+                                steps: u32::from(steps),
+                            })
+                        }
+                        // Unflown synthetic `stand_ledge` links, walk-cap presses, and non-forecast links have no stored rest.
+                        Leap::Gap(_) | Leap::Ledge | Leap::SprintLedge | Leap::SprintGap(_) => None,
                     },
                 };
                 Some(self.cast_tick(&mut jump, &link, pose, flyer))
@@ -3875,10 +3906,13 @@ impl Motor {
             let past = 3.0f32.max(take_off.distance_xz(landing) + 1.0);
             Vec3::new(feet.x + way[0] * past, landing.y, feet.z + way[1] * past)
         } else if lined && matches!(cast, Some(CastKeys::Line(_))) {
-            // [press forecast] Onto the press's line (the side window's middle) before the lock: a point on it [`LINE_CONVERGE_M`]
-            // ahead of the feet's own place along it. Map 91: bodies locked at their side came to rest 0.12-0.21 m to the left,
-            // where the exe's presses come down short (#2277) and the forecast said so; no press was found from those rests.
-            let m = along + LINE_CONVERGE_M;
+            // [press forecast] Onto the press's line before the lock: scale look-ahead with gait so faster walk-ins
+            // converge smoothly without oscillating across the narrow lock strip.
+            let converge = match cast {
+                Some(CastKeys::Line(CastGait::Sprint)) => LINE_CONVERGE_M * 2.2,
+                _ => LINE_CONVERGE_M * 1.5,
+            };
+            let m = along + converge.max(CAST_PURSUIT_SIDES * side);
             Vec3::new(line_from.x + way[0] * m, landing.y, line_from.z + way[1] * m)
         } else if lined {
             // Along the jump's way, past the landing (a gap link's lands
@@ -4234,7 +4268,6 @@ impl Motor {
                                 takeoff_rests::count(takeoff_rests::Slot::Slow5Asked);
                                 cast.note("stored press Slow(5): asked with its 6th step, the late neighbour");
                             }
-                            cast.asks += 1;
                             match place {
                                 RestPlace::OnTakeOff => takeoff_rests::count(takeoff_rests::Slot::AskedOn),
                                 RestPlace::Off => takeoff_rests::count(takeoff_rests::Slot::AskedOff),
@@ -4269,7 +4302,14 @@ impl Motor {
                             ));
                             // [try deadline] A tap starts it again, as an arrival at the lock: the taps are bounded ([`TAKEOFF_TAPS_MAX`]).
                             cast.since = Some(self.clock);
-                            (CastState::Placing { keys: sizing.keys, until: self.clock + held }, CastKeys::Tap(sizing.keys))
+                            (
+                                CastState::Placing {
+                                    keys: sizing.keys,
+                                    press_until: self.clock + held,
+                                    settle_until: self.clock + held + TAP_LAG_DRAIN_TICKS,
+                                },
+                                CastKeys::Tap(sizing.keys),
+                            )
                         }
                         SizeStep::None { held, to } => {
                             cast.note(&format!(
@@ -4285,7 +4325,12 @@ impl Motor {
                     }
                 }
             },
-            CastState::Placing { keys, until } if self.clock < until => (CastState::Placing { keys, until }, CastKeys::Tap(keys)),
+            CastState::Placing { keys, press_until, settle_until } if self.clock < press_until => {
+                (CastState::Placing { keys, press_until, settle_until }, CastKeys::Tap(keys))
+            }
+            CastState::Placing { keys, press_until, settle_until } if self.clock < settle_until => {
+                (CastState::Placing { keys, press_until, settle_until }, CastKeys::Stand)
+            }
             CastState::Placing { .. } => (CastState::Stopping, CastKeys::Stand),
             CastState::Asking(plan) if !same_body(body, plan.at(0)) && creeps(body, plan.at(0)) => {
                 press_casts::count(press_casts::Slot::Creeps);
@@ -4317,7 +4362,10 @@ impl Motor {
                                 press_casts::count(press_casts::Slot::Narrow);
                             }
                             cast.note(&format!("rest at ({:.2}, {:.2}, {:.2}), {:.2} m out: steps {}", body.feet.x, body.feet.y, body.feet.z, before, plan.text()));
-                            cast.rests.push(body.feet);
+                            if !plan.is_stored() {
+                                cast.rests.push(body.feet);
+                            }
+                            cast.asks += 1;
                             if Self::rest_found_none(cast, link, body.feet) {
                                 (CastState::Stopping, CastKeys::Stand)
                             } else {
@@ -4380,7 +4428,6 @@ impl Motor {
                 {
                     Some(plan) => {
                         press_casts::count(press_casts::Slot::RestAsk);
-                        cast.asks += 1;
                         held(Creep::Asking(hold, plan))
                     }
                     None => (CastState::Stopping, CastKeys::Stand),
@@ -4415,7 +4462,10 @@ impl Motor {
                             press_casts::count(press_casts::Slot::Narrow);
                         }
                         cast.note(&rest(&plan));
-                        cast.rests.push(end.feet);
+                        if !plan.is_stored() {
+                            cast.rests.push(end.feet);
+                        }
+                        cast.asks += 1;
                         if Self::rest_found_none(cast, link, end.feet) {
                             (CastState::Stopping, CastKeys::Stand)
                         } else {
@@ -4463,7 +4513,7 @@ impl Motor {
                     press_casts::count(press_casts::Slot::SprintPressed);
                 }
                 if rest {
-                    if cast.asks >= 2 && link.rest_place(plan.at(0).feet, link.rest_at(cast.asks - 1)) == RestPlace::OnTakeOff {
+                    if cast.asks >= 1 && link.rest_place(plan.at(0).feet, link.rest_at(cast.asks)) == RestPlace::OnTakeOff {
                         takeoff_rests::count(takeoff_rests::Slot::PressedOn);
                         if cast.taps > 0 {
                             takeoff_rests::count(takeoff_rests::Slot::PressedAfterTaps);
@@ -4771,11 +4821,23 @@ impl Motor {
         // [A386] A sprint link not at the client's sprint at its press: no press (the short jump the client would play is not the
         // link's), and at the press a back-off for another run-up; the try is spent, so it is no loop ([`JUMP_TRIES`]).
         if ahead.approach == Approach::SprintGap && !sprinted {
+            if self.sprint_refused(pose) {
+                #[cfg(test)]
+                self.bench_hold(PressHeld::SprintGapNotSprinted);
+                return 0;
+            }
             let lead = match ahead.leap {
                 Leap::SprintGap(press) => press.lead.metres(),
                 _ => 0.0,
             };
-            if ahead.lined && press_due(ahead.before, lead, along) {
+            if ahead.lined && !self.sprinting && ahead.before < ahead.run_up && jump.tries == 0 && !jump.backed_once {
+                // Angled approach lined up too close to the edge to build sprint speed: allow 1 free run-up back-off.
+                jump.backed_once = true;
+                jump.back = true;
+                self.keep_try(jump);
+                self.links.backed_off();
+                sprint_gaps::backed_off();
+            } else if ahead.lined && press_due(ahead.before, lead, along) {
                 jump.tries += 1;
                 jump.back = true;
                 self.keep_try(jump);
@@ -5567,14 +5629,19 @@ pub fn on_top(grid: &mapdata::WalkGrid, feet: Vec3, take_off: Vec3, landing: Vec
     on(at) && walk_joined(grid, top, at, on)
 }
 
+/// Log-only vertical tolerance for judging whether feet landed on a downward route jump's floor
+/// ([`on_landing`], [`on_landing_floor`]): wider than [`UP_M`] so sloped or stepped down-landings
+/// are not mislabelled `not down`, without touching [`UP_M`] or [`is_up`].
+const DOWN_LAND_Y_M: f32 = 0.60;
+
 /// [fix-lip] Whether a world's `feet` stand on the floor a route jump down to `landing` lands on, judged on the walk grid: the floor
-/// under the feet (within the capsule's radius) is joined to the landing's floor by Walk links, every floor on the way within [`UP_M`]
+/// under the feet (within the capsule's radius) is joined to the landing's floor by Walk links, every floor on the way within [`DOWN_LAND_Y_M`]
 /// of the landing's height and no farther from it than a sprint goes in `since_s` (as [`on_top`]). [`on_landing`] asked for the feet
 /// within [`UP_NEAR_M`] of the landing point, and a world comes every 2 s: a body that landed and walked on before the next world was
 /// "not down" (the spot suite's S408 at 887697d4a: on the landing at 8.10-8.15 s, the world at 9.0 s 1.8 m on at the same level).
 /// Read only by the jump's log line; decides nothing.
 pub fn on_landing_floor(grid: &mapdata::WalkGrid, feet: Vec3, landing: Vec3, since_s: f32) -> bool {
-    let level = |y: f32| (y - landing.y).abs() <= UP_M;
+    let level = |y: f32| (y - landing.y).abs() <= DOWN_LAND_Y_M;
     let reach = UP_NEAR_M.max(super::stamina::SPRINT_MPS * since_s);
     if !level(feet.y) || feet.distance_xz(landing) > reach {
         return false;
@@ -5612,12 +5679,12 @@ pub fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
     client_body::verdict::up(feet, take_off, landing)
 }
 
-/// Whether feet stand on a jump's landing: within [`UP_NEAR_M`] of it across and within [`UP_M`] of its floor's height either
+/// Whether feet stand on a jump's landing: within [`UP_NEAR_M`] of it across and within [`DOWN_LAND_Y_M`] of its floor's height either
 /// way. Unlike [`is_up`] it has an upper bound, so feet still on the take-off of a jump down (a gap link to a lower floor) are
 /// not on its landing (A293: 38 of 45 downward route jumps the log called `up` never left the top). Read only by the jump's log
 /// line ([`super::nav_log`]); decides nothing.
 pub fn on_landing(feet: Vec3, landing: Vec3) -> bool {
-    feet.distance_xz(landing) <= UP_NEAR_M && (feet.y - landing.y).abs() <= UP_M
+    feet.distance_xz(landing) <= UP_NEAR_M && (feet.y - landing.y).abs() <= DOWN_LAND_Y_M
 }
 
 /// The unit vector of (`dx`, `dz`), if it is not (near) zero.
@@ -10193,7 +10260,7 @@ mod tests {
     /// [take-off rest] A gap link whose stored press is a standing one 0.1 m before its take-off (`Slow(0)`, as the builder stores
     /// a plain ledge's).
     fn stand_route() -> Route {
-        gap_route(Leap::Gap(GapPress { lead: mapdata::PressLead::from_metres(0.1), walk: WalkPress::Slow(0), share: mapdata::Share::UNFLOWN, aim: PressAim::STRAIGHT, way: None }))
+        gap_route(Leap::Gap(GapPress { lead: mapdata::PressLead::from_metres(0.1), walk: WalkPress::Slow(0), share: mapdata::Share::FULL, aim: PressAim::STRAIGHT, way: None }))
     }
 
     /// [take-off rest] A link whose stored press is a standing one ([`stand_route`]) and whose presses land only from a stand on
@@ -10672,5 +10739,76 @@ mod tests {
         assert!(target.x <= 1.5);
         // 4.0 (false) -> 2.4 (false) -> 1.44 (true) = 3 calls total.
         assert_eq!(calls.get(), 3, "shortening look-ahead must call `clear` once per candidate");
+    }
+
+    #[test]
+    fn cast_asks_increments_only_on_no_landing_and_placing_drains_two_tick_lag() {
+        let mut motor = cast_motor(true);
+        let mut route = stand_route();
+        // Body moves mid-Asking on the first rest: `cast.asks` must NOT double-increment on Moved abort.
+        let mut stub = Stub::new(-1.5, 0.0, |_| false);
+        stub.back = true;
+        // Tick 1: Stopping -> Asking (cast.asks stays 0 while Asking is in flight).
+        let _ = cast_walk(&mut motor, &mut route, &mut stub, 2, None);
+        assert_eq!(motor.cast.as_ref().map(|c| c.asks), Some(0), "cast.asks must not pre-increment on Asking entry");
+        // Nudge the body off its rest while Asking is still in flight -> Moved aborts back to Stopping.
+        stub.body.feet.x -= 0.05;
+        let _ = cast_walk(&mut motor, &mut route, &mut stub, 1, None);
+        assert_eq!(motor.cast.as_ref().map(|c| c.asks), Some(0), "aborted Asking must not increment cast.asks");
+
+        // Verify CastState::Placing outputs Tap for `held` ticks, then Stand for 2 lag-drain ticks before Stopping.
+        let mut motor2 = cast_motor(true);
+        let mut route2 = stand_route();
+        let mut stub2 = Stub::new(0.12, 0.0, on_the_take_off);
+        stub2.back = true;
+        // Advance tick-by-tick until Placing is entered (tapping back from 0.12 m onto take-off),
+        // then verify 2 ticks of Stand lag drain before Stopping.
+        let mut saw_tap = false;
+        let mut stand_ticks_in_placing = 0u32;
+        for _ in 0..80 {
+            stub2.free = true;
+            let pose = Pose {
+                feet: stub2.body.feet,
+                yaw: stub2.body.yaw,
+                speed: stub2.body.velocity[0].hypot(stub2.body.velocity[1]),
+                velocity: stub2.body.velocity,
+                ..Default::default()
+            };
+            let (dec, _) = motor2.walk_with(&mut route2, &pose, 5.0, |_| true, None, Some(&mut stub2));
+            if let Some(cast) = motor2.cast.as_ref() {
+                match cast.state {
+                    CastState::Placing { press_until, settle_until, .. } => {
+                        assert_eq!(settle_until - press_until, TAP_LAG_DRAIN_TICKS);
+                        if motor2.clock < press_until {
+                            saw_tap = true;
+                        } else {
+                            assert_eq!(dec.keys, 0, "lag-drain tick in Placing must output Stand");
+                            stand_ticks_in_placing += 1;
+                        }
+                    }
+                    CastState::Stopping if saw_tap => break,
+                    _ => {}
+                }
+            }
+            stub2.body = stub2.step(&stub2.body, dec.keys, dec.turn.0);
+        }
+        assert!(saw_tap, "expected Placing tap state");
+        assert_eq!(stand_ticks_in_placing, TAP_LAG_DRAIN_TICKS, "expected 2 Stand lag-drain ticks in Placing before Stopping");
+    }
+
+    #[test]
+    fn down_land_y_m_accepts_sloped_down_landing_without_weakening_is_up() {
+        let take_off = Vec3::new(0.0, 2.0, 0.0);
+        let down_landing = Vec3::new(2.0, 0.0, 0.0);
+        // 0.50 m below/above a downward landing is within DOWN_LAND_Y_M (0.60 m), outside UP_M (0.35 m).
+        assert!(on_landing(Vec3::new(2.0, 0.50, 0.0), down_landing));
+        assert!(on_landing(Vec3::new(2.0, -0.50, 0.0), down_landing));
+        assert!(!on_landing(Vec3::new(2.0, 0.65, 0.0), down_landing));
+        // Upward `is_up` MUST remain strictly governed by UP_M = 0.35 m.
+        let up_take_off = Vec3::new(0.0, 0.0, 0.0);
+        let up_landing = Vec3::new(1.0, 1.0, 0.0);
+        assert!(!is_up(Vec3::new(1.0, 0.55, 0.0), up_take_off, up_landing), "0.45 m below upward ledge must not count as up");
+        assert!(is_up(Vec3::new(1.0, 0.70, 0.0), up_take_off, up_landing), "0.30 m below upward ledge counts as up");
+        let _ = take_off;
     }
 }

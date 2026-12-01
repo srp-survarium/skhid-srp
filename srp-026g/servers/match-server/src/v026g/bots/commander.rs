@@ -803,6 +803,7 @@ impl Bots {
         // to every search of the team's bots for the rest of the match, and the map's list goes to the log.
         let dead_tuning = tuning.unstick.dead_links.unwrap_or_default();
         let dead = &mut self.features.dead_links;
+        let mut newly_shut: Vec<super::dead_links::FailedLink> = Vec::new();
         for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
             // [unstick.link_made] The links a world showed its bots up: a link known failed is made for the match (a shut
             // one opened), before the failures of this tick are heard.
@@ -840,6 +841,10 @@ impl Bots {
             for newly in dead.learn(now, bot.place, &bot.stuck.tell_failed_links(), &dead_tuning) {
                 // [ledge siblings] Its ledge's parallel links die with it, each with its line naming the link that shut it.
                 let siblings = dead.shut_siblings(now, &newly.link, &tactics.world.grid);
+                if tuning.unstick.dead_links.is_some() {
+                    newly_shut.push(newly.link);
+                    newly_shut.extend(siblings.iter().copied());
+                }
                 let (from, to) = (newly.link.take_off, newly.link.landing);
                 notes.push(Note {
                     place: usize::MAX,
@@ -882,9 +887,38 @@ impl Bots {
         let dead_shut = if tuning.unstick.dead_links.is_some() { dead.shut() } else { Vec::new() };
         // [held fail-fast] The match's dead walks, as steps shut one way.
         let dead_walks = if tuning.unstick.dead_links.is_some() { dead.shut_walks(&tactics.world.grid) } else { Vec::new() };
+        const MAX_INVALIDATED_PER_TICK: usize = 2;
+        let mut invalidated = 0usize;
         for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
             bot.stuck.share_dead(dead_shut.clone());
             bot.stuck.share_dead_walks(dead_walks.clone());
+            if !newly_shut.is_empty()
+                && invalidated < MAX_INVALIDATED_PER_TICK
+                && bot.control.reacts()
+                && !bot.motor.letting_go()
+                && bot.motor.jumped().is_none()
+                && bot.features.crossing.goal.is_none()
+                && bot.zone_walk.is_none()
+                && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
+                && bot.route.as_ref().is_some_and(|(route, _)| {
+                    let points = route.points();
+                    let start = route.segment();
+                    points.get(start..).is_some_and(|rem| {
+                        rem.windows(2).any(|leg| {
+                            let (a, b) = (leg[0].at, leg[1].at);
+                            newly_shut.iter().any(|link| {
+                                a.distance_xz(link.take_off) <= 0.35
+                                    && (a.y - link.take_off.y).abs() <= 0.5
+                                    && b.distance_xz(link.landing) <= 0.35
+                                    && (b.y - link.landing.y).abs() <= 0.5
+                            })
+                        })
+                    })
+                })
+            {
+                bot.end_route(super::route_end::RouteEnd::LegUnwalked, now);
+                invalidated += 1;
+            }
         }
         let since_theft = state
             .knowledge

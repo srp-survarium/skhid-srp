@@ -729,6 +729,10 @@ pub struct Search<'a> {
     pub lanes: &'a HumanLanes,
     /// Where the team's standing traps are.
     pub own: &'a [Vec3],
+    /// Base containers on the map: no trap within [`CONTAINER_KEEP_OUT_M`] on the same floor.
+    pub containers: &'a [Vec3],
+    /// Battery spawners on the map: no trap within [`SPAWNER_KEEP_OUT_M`] on the same floor.
+    pub spawners: &'a [Vec3],
     /// Whether a point is in a spawn area.
     pub in_spawn: &'a dyn Fn(Vec3) -> bool,
     /// [A145] The spots of killed holders this bot's route passes.
@@ -1790,13 +1794,22 @@ pub fn off_route_m(points: &[Vec3], at: Vec3) -> f32 {
     best
 }
 
+/// Minimum ground clearance of an own trap from any base container (same floor), metres.
+pub const CONTAINER_KEEP_OUT_M: f32 = 3.0;
+
+/// Minimum ground clearance of an own trap from any battery spawner (same floor), metres.
+pub const SPAWNER_KEEP_OUT_M: f32 = 2.0;
+
+/// Vertical window for objective keep-out checks around containers and spawners, metres.
+const OBJECTIVE_FLOOR_M: f32 = 2.0;
+
 /// The best spot of the eight round the bot, if one passes.
 pub fn choose(s: &Search) -> Option<Chosen> {
-    choose_counted(s, &mut [0; 9])
+    choose_counted(s, &mut [0; tally::Candidate::ALL.len()])
 }
 
 /// [`choose`], counting each refused candidate by [`tally::Candidate`] into `refused` (counts only: the pick is the same).
-pub fn choose_counted(s: &Search, refused: &mut [u32; 9]) -> Option<Chosen> {
+pub fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len()]) -> Option<Chosen> {
     use tally::Candidate;
     let mut refuse = |c: Candidate| refused[c.index()] += 1;
     let t = s.t;
@@ -1854,6 +1867,16 @@ pub fn choose_counted(s: &Search, refused: &mut [u32; 9]) -> Option<Chosen> {
                     defeated::count(defeated::R_SPAWN);
                 }
             }
+            continue;
+        }
+        if s.containers
+            .iter()
+            .any(|c| (c.y - spot.y).abs() < OBJECTIVE_FLOOR_M && c.distance_xz(spot) < CONTAINER_KEEP_OUT_M)
+            || s.spawners
+                .iter()
+                .any(|sp| (sp.y - spot.y).abs() < OBJECTIVE_FLOOR_M && sp.distance_xz(spot) < SPAWNER_KEEP_OUT_M)
+        {
+            refuse(Candidate::Objective);
             continue;
         }
         if s.own.iter().any(|own| own.distance_xz(spot) < t.near_own_m) {
@@ -2444,24 +2467,33 @@ pub(super) fn own_trap_route_checked(
     // stand or way instead of the same goal at every retry. A body inside a disc still steps out first.
     if let Some((disc, at)) = goal_in_disc(field.discs(), route.end()) {
         let end = route.end();
-        if let Some(cut) = cut_short(&route, field.discs(), &tactics.world.grid)
-            && route_keeps_clear(&route_points(&cut, feet, f32::MAX), field.discs(), feet, Some(cut.end()), reach)
-        {
-            let off = cut.end().distance_xz(disc);
-            own_trap_decision_note(
-                bot,
-                now,
-                format!(
-                    "a goal {at:.2} m from an own trap at ({:.1}, {:.1}, {:.1}): its way cut {:.2} m short, ending {off:.2} m from the trap, {:+.2} m over it",
-                    disc.x,
-                    disc.y,
-                    disc.z,
-                    route.length() - cut.length(),
-                    cut.end().y - disc.y
-                ),
-            );
-            bot.features.traps.refusing.retain(|r| !r.is_to(end));
-            return OwnTrapRoute::Keep(cut);
+        if let Some(cut) = cut_short(&route, field.discs(), &tactics.world.grid) {
+            let cut_points = route_points(&cut, feet, f32::MAX);
+            let clear_at_reach = route_keeps_clear(&cut_points, field.discs(), feet, Some(cut.end()), reach);
+            let clear_at_contact = !clear_at_reach
+                && within.is_none()
+                && route_keeps_clear(&cut_points, field.discs(), feet, Some(cut.end()), FALLBACK_REACH_M);
+            if clear_at_reach || clear_at_contact {
+                let off = cut.end().distance_xz(disc);
+                own_trap_decision_note(
+                    bot,
+                    now,
+                    format!(
+                        "a goal {at:.2} m from an own trap at ({:.1}, {:.1}, {:.1}): its way cut {:.2} m short, ending {off:.2} m from the trap, {:+.2} m over it{}",
+                        disc.x,
+                        disc.y,
+                        disc.z,
+                        route.length() - cut.length(),
+                        cut.end().y - disc.y,
+                        if clear_at_contact { " (at contact reach)" } else { "" },
+                    ),
+                );
+                if clear_at_contact {
+                    bot.features.traps.taken_at_contact = Some(now);
+                }
+                bot.features.traps.refusing.retain(|r| !r.is_to(end));
+                return OwnTrapRoute::Keep(cut);
+            }
         }
         own_trap_decision_note(
             bot,
@@ -2555,6 +2587,13 @@ fn refused_run(runs: &mut Vec<RefusedWay>, end: Vec3, now: u32) -> RefusedWay {
 /// The bench's v117 batt-m7-s8 (a7e1f5ba6): a bot 2.99 m from the trap it had just put down, its every way out passing it 1.35 m
 /// off (the clearance 1.42 m), refused 100 times and stood 50 s.
 pub const REFUSED_HOLD_MS: u32 = 1_500;
+
+/// Whether `at` lies within `radius_m` (flat, on the same floor) of any standing own trap in `discs`.
+pub fn near_own_trap(discs: &[Vec3], at: Vec3, radius_m: f32) -> bool {
+    discs
+        .iter()
+        .any(|d| (d.y - at.y).abs() < OTHER_FLOOR_M && d.distance_xz(at) < radius_m)
+}
 
 /// [bot traps] The own trap on `end`'s floor that a way to `end` can never end clear of: `end` nearer to it than [`INSIDE_FLOOR_M`],
 /// the least [`clearance_for`] asks of a goal at any reach from the guard's contact ([`FALLBACK_REACH_M`]) to the clearance. Its
@@ -3514,6 +3553,21 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .standing()
         .map(|trap| trap.at)
         .collect();
+    let containers: Vec<Vec3> = due
+        .view
+        .containers
+        .iter()
+        .map(|c| c.at)
+        .chain(due.tactics.world.map.containers.iter().map(|c| c.position))
+        .collect();
+    let spawners: Vec<Vec3> = due
+        .tactics
+        .world
+        .map
+        .battery_spawners
+        .iter()
+        .map(|sp| sp.item)
+        .collect();
     // [A324] A sent bot's point is the one wished spot (the calm habit wishes none: a camper's place is the job's); [bot traps
     // T1] a passing bot's, the open points its walk passes.
     let job_spots: Vec<Vec3> = if job.is_some() { job.map(|(at, _)| at).into_iter().collect() } else { passing.clone() };
@@ -3534,11 +3588,13 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         mates: &mates,
         lanes: lanes_of(t, state),
         own: &own,
+        containers: &containers,
+        spawners: &spawners,
         in_spawn: &in_spawn,
         wish,
         homes: None,
     };
-    let mut refused = [0; 9];
+    let mut refused = [0; tally::Candidate::ALL.len()];
     let chosen = choose_counted(&search, &mut refused);
     bot.features.traps.tally.searched(&refused, chosen.is_some());
     // [A145] A spot of a killed holder ahead on the route that no candidate here is on yet: wait for the body to reach it.
@@ -4814,10 +4870,12 @@ pub mod tally {
         NoLane,
         /// Some lane presence, but the score under `min_score`.
         LowScore,
+        /// Too close to a base container or battery spawner.
+        Objective,
     }
 
     impl Candidate {
-        pub const ALL: [Self; 9] = [
+        pub const ALL: [Self; 10] = [
             Self::Floor,
             Self::NoLook,
             Self::Spawn,
@@ -4827,6 +4885,7 @@ pub mod tally {
             Self::Friend,
             Self::NoLane,
             Self::LowScore,
+            Self::Objective,
         ];
 
         pub const fn index(self) -> usize {
@@ -4840,6 +4899,7 @@ pub mod tally {
                 Self::Friend => 6,
                 Self::NoLane => 7,
                 Self::LowScore => 8,
+                Self::Objective => 9,
             }
         }
 
@@ -4854,6 +4914,7 @@ pub mod tally {
                 Self::Friend => "a mate",
                 Self::NoLane => "no enemy lane",
                 Self::LowScore => "score too low",
+                Self::Objective => "container or spawner",
             }
         }
     }
@@ -4978,7 +5039,7 @@ pub mod tally {
         searched: u32,
         no_spot: u32,
         /// Every refused candidate of the searches, by [`Candidate`].
-        candidates: [u32; 9],
+        candidates: [u32; Candidate::ALL.len()],
         planned: u32,
         pressed: u32,
         /// Presses whose head ray met no floor (nothing put down).
@@ -5046,7 +5107,7 @@ pub mod tally {
         }
 
         /// A search ran ([`super::choose`]): its refused candidates, and whether it found a spot.
-        pub fn searched(&mut self, refused: &[u32; 9], found: bool) {
+        pub fn searched(&mut self, refused: &[u32; Candidate::ALL.len()], found: bool) {
             self.searched += 1;
             for (sum, n) in self.candidates.iter_mut().zip(refused) {
                 *sum += n;
@@ -5420,6 +5481,8 @@ mod tests {
             mates: &[],
             lanes,
             own: &[],
+            containers: &[],
+            spawners: &[],
             in_spawn,
             wish: None,
             homes: None,
@@ -6824,6 +6887,49 @@ mod tests {
         );
         assert_eq!(res, OwnTrapGuard::Clear);
         assert_eq!(calls.get(), 0, "standing bot with trap at 4.5 m must not invoke path_of");
+    }
+
+    #[test]
+    fn trap_spots_near_containers_and_spawners_are_excluded_and_cut_short_uses_fallback_reach() {
+        let s = Scenario::field(Mode::Batteries);
+        let tuning = t();
+        let feet = Vec3::new(30.0, 0.0, 10.0);
+        let not_spawn = |_: Vec3| false;
+        let lanes = lanes_at(Vec3::new(33.0, 0.0, 10.0), 6, 100_000);
+        let base = search(&s, &tuning, feet, &lanes, &not_spawn);
+        let chosen = choose(&base).expect("clear spot chosen");
+
+        // A container within 3.0 m on the same floor refuses all spots within CONTAINER_KEEP_OUT_M.
+        let mut refused = [0; tally::Candidate::ALL.len()];
+        let near_container = choose_counted(
+            &Search { containers: &[feet], ..base },
+            &mut refused,
+        );
+        assert!(near_container.is_none(), "spots within 3 m of a container must be refused");
+        assert!(refused[tally::Candidate::Objective.index()] > 0);
+
+        // A container on another floor (|dy| >= 2.0 m) does not exclude the spot.
+        assert!(choose(&Search { containers: &[feet + Vec3::new(0.0, 2.5, 0.0)], ..base }).is_some());
+
+        // A spawner right at the chosen spot (< 2.0 m) refuses that spot (picking another clear one or none).
+        let mut sp_refused = [0; tally::Candidate::ALL.len()];
+        let sp_pick = choose_counted(&Search { spawners: &[chosen.spot], ..base }, &mut sp_refused);
+        assert!(sp_refused[tally::Candidate::Objective.index()] > 0);
+        assert!(sp_pick.is_none_or(|c| c.spot.distance_xz(chosen.spot) >= SPAWNER_KEEP_OUT_M));
+
+        // cut_short fallback clearance: when a route to a trapped goal passes 1.1 m from a second own trap
+        // (< OWN_TRAP_CLEAR_M = 1.47 m, >= FALLBACK_REACH_M = 0.90 m), cut_short keeps it at contact reach.
+        let (sc, mut bot, trap1) = lockout_scenario();
+        let trap2 = trap1 + Vec3::new(3.0, 0.0, 1.1);
+        bot.features.traps.field = TrapField::round_within(vec![trap1, trap2], &sc.tactics.world.grid, OWN_TRAP_CLEAR_M).into();
+        let start = trap1 + Vec3::new(6.0, 0.0, 0.0);
+        let end = trap1 + Vec3::new(0.5, 0.0, 0.0);
+        let way = straight_way(start, end);
+        let cut = own_trap_route(&mut bot, start, Some(way), 1_000, &sc.tactics, false)
+            .expect("cut_short should succeed at FALLBACK_REACH_M");
+        assert_eq!(bot.features.traps.taken_at_contact, Some(1_000));
+        assert!(cut.end().distance_xz(trap1) >= CUT_SHORT_M - 0.01);
+        assert!(off_route_m(&route_points(&cut, start, f32::MAX), trap2) >= FALLBACK_REACH_M - CLEAR_SLACK_M);
     }
 }
 

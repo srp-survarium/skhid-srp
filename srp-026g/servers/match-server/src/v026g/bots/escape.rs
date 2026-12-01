@@ -123,6 +123,12 @@ impl Escape {
     pub fn trying(&self) -> bool {
         self.trying.is_some()
     }
+
+    /// Whether the escape is on the final try (`left == 1`) of its current pocket exit:
+    /// allows a pocket-only last-resort blind jump if `press_forecast` found no press.
+    pub fn last_resort(&self) -> bool {
+        self.trying.is_some() && self.exits.get(self.at).is_some_and(|&(_, left)| left == 1)
+    }
 }
 
 /// What the escape did this tick, for the trace.
@@ -476,7 +482,9 @@ fn step(
                         *route = None;
                     }
                 }
-                board.set_trapped(place, Some(state.trapped()));
+                if !state.exits.is_empty() || state.gave_up {
+                    board.set_trapped(place, Some(state.trapped()));
+                }
             }
             None => {
                 *escape = None;
@@ -579,13 +587,21 @@ fn step(
                     _ => STANDING_TRIES,
                 };
                 events.push(Event::Try(exit, tries - left + 1));
-                board.set_trapped(place, Some(state.trapped()));
+                if !state.exits.is_empty() || state.gave_up {
+                    board.set_trapped(place, Some(state.trapped()));
+                }
                 return Out {
                     goal: Some(landing),
                     events,
                 };
             }
             None => {
+                // Debounce 0-exit pocket give-up so brief drop-brushes off a lip do not
+                // fire false pocket alarms on tick 1.
+                const ZERO_EXIT_DEBOUNCE_MS: u32 = 1_500;
+                if state.exits.is_empty() && time < state.since.saturating_add(ZERO_EXIT_DEBOUNCE_MS) {
+                    return Out { goal: None, events };
+                }
                 state.gave_up = true;
                 events.push(Event::GaveUp);
                 #[cfg(test)]

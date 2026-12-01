@@ -2263,6 +2263,33 @@ fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
     }
 }
 
+/// Alternate clear `use_stand` around our container when an own trap sits near `home` and blocks the direct home goal:
+/// returns the nearest standing use-stand that stays outside [`crate::v026g::bots::traps::FALLBACK_REACH_M`] of every own
+/// trap, is a valid goal (`fine_goal`, never an active anomaly), and has not failed search lately.
+fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
+    use crate::v026g::bots::traps;
+    let discs: Vec<Vec3> = cx.team.traps.standing().map(|t| t.at).collect();
+    if !traps::near_own_trap(&discs, home, traps::OWN_TRAP_CLEAR_M + 0.5) {
+        return None;
+    }
+    let container = cx.view.container_of(cx.me.team)?.id;
+    cx.use_stands(container)
+        .iter()
+        .filter(|stand| {
+            stand.fits(UsePose::Standing)
+                && !traps::near_own_trap(&discs, stand.feet, traps::FALLBACK_REACH_M)
+                && !cx.no_way_lately(stand.feet)
+                && cx.tactics.fine_goal(stand.feet, cx.now, cx.bot.side)
+        })
+        .min_by(|a, b| {
+            cx.path_dist(a.feet)
+                .total_cmp(&cx.path_dist(b.feet))
+                .then(a.feet.x.total_cmp(&b.feet.x))
+                .then(a.feet.z.total_cmp(&b.feet.z))
+        })
+        .copied()
+}
+
 /// The damage-zone fixes' tally of a carrier's wait (`n` more of `ev`, under its team).
 #[cfg(test)]
 fn tally(cx: &Ctx, ev: crate::v026g::bots::hazards::damage_zone_fixes::Ev, n: u64) {
@@ -2313,6 +2340,8 @@ pub enum State {
         over_since: Option<u32>,
         /// [take.on_the_move] Where its first press is.
         first: FirstPress,
+        /// Since when the take has been waiting on an out-of-sight `ThreatBy::Spot`, so it aborts cleanly instead of freezing forever.
+        wait_since: Option<u32>,
     },
     /// [anomaly batteries] A take inside an energy core's zones that switch, by its own way in and out (`zone_take`).
     ZoneTake(super::zone_take::Take),
@@ -2675,6 +2704,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     crossing,
                     over_since: None,
                     first: if on_the_move { FirstPress::OnTheMove } else { FirstPress::Stands { pressed: false } },
+                    wait_since: None,
                 };
                 // [take.on_the_move] On the move: the take's first step at once, no stop.
                 if on_the_move {
@@ -2782,7 +2812,14 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             let Some(home) = home else {
                 return Step::Failed("no container of ours");
             };
-            // Every search for the way home fails: wait for a way for a bound, then let go (`Stranded`).
+            // Every search for the way home fails: if an own trap blocks `home`, try a clear alternate `use_stand`
+            // around the container first; otherwise wait for a way for a bound, then let go (`Stranded`).
+            if no_way_home(cx, home)
+                && cx.me.feet.distance_xz(home) > num("reach_m") + 0.5
+                && let Some(stand) = clear_home_stand(cx, home)
+            {
+                return Step::Continue(Intent::to(stand.feet, Pace::Walk).within(0.4).hold_fire());
+            }
             if let Some(wait_ms) = cx.tuning.unstick.home_no_way_ms
                 && no_way_home(cx, home)
             {
@@ -3018,7 +3055,27 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                 } else {
                     *arrived = None;
                     if stand.is_none() {
-                        *stand = cx.nearest_use_stand(container, UsePose::Standing, passed);
+                        let discs: Vec<Vec3> = cx.team.traps.standing().map(|t| t.at).collect();
+                        *stand = cx
+                            .use_stands(container)
+                            .iter()
+                            .filter(|s| {
+                                s.fits(UsePose::Standing)
+                                    && !passed.contains(&s.feet)
+                                    && !crate::v026g::bots::traps::near_own_trap(
+                                        &discs,
+                                        s.feet,
+                                        crate::v026g::bots::traps::FALLBACK_REACH_M,
+                                    )
+                            })
+                            .min_by(|a, b| {
+                                cx.path_dist(a.feet)
+                                    .total_cmp(&cx.path_dist(b.feet))
+                                    .then(a.feet.x.total_cmp(&b.feet.x))
+                                    .then(a.feet.z.total_cmp(&b.feet.z))
+                            })
+                            .copied()
+                            .or_else(|| cx.nearest_use_stand(container, UsePose::Standing, passed));
                     }
                     let Some(at) = *stand else {
                         return Step::Failed("no stand to put it in from");
@@ -3495,6 +3552,7 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
         backing,
         crossing,
         first,
+        wait_since,
         ..
     } = state
     else {
@@ -3539,11 +3597,20 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
     // the client starts the use on the key's down edge with the ray on the box and carries it on with no key or look
     // (0x2D88B1, 0x300830), so a wait there only keeps the bot by the battery longer, empty-handed. A man seen still comes
     // first; the walk in to a battery a man is known to hold is `take.clear_first`'s (`plays::clear_first`).
+    const TAKE_WAIT_MAX_MS: u32 = 8_000;
     let first_on_the_move = matches!(*first, FirstPress::OnTheMove);
     if me.distance_xz(at) <= num("hold_near_m")
         && let Some(threat) = take_threat(cx, at)
         && !(first_on_the_move && matches!(threat.by, ThreatBy::Spot { .. }))
     {
+        if matches!(threat.by, ThreatBy::Spot { .. }) {
+            let started = *wait_since.get_or_insert(cx.now);
+            if cx.now.saturating_sub(started) >= TAKE_WAIT_MAX_MS {
+                return Step::Failed("battery held by known enemy");
+            }
+        } else {
+            *wait_since = None;
+        }
         *since = cx.now;
         *arrived = None;
         return Step::Continue(match threat {
@@ -3561,6 +3628,7 @@ fn take(state: &mut State, target: TargetRef, cx: &Ctx) -> Step {
             }
         });
     }
+    *wait_since = None;
     // The use's ray from the eye must hit the battery: at it, not a metre
     // over it as at a place (`Look::At`), which from a crouch passes over
     // a battery on the floor.
@@ -6168,6 +6236,7 @@ mod tests {
             crossing: None,
             over_since: None,
             first: FirstPress::Stands { pressed: false },
+            wait_since: None,
         }
     }
 
@@ -7152,6 +7221,7 @@ mod tests {
             crossing: None,
             over_since: None,
             first: FirstPress::Stands { pressed: false },
+            wait_since: None,
         };
         let mut rng = Rng::new(1);
         let step = step(&mut state, target, &s.cx(0), &mut rng);
@@ -7847,5 +7917,68 @@ mod tests {
             "stranded LetGo must fail with NO_WAY_HOME_FROM_IT so set_aside marks the dropped battery"
         );
         assert!(fails_aside(NO_WAY_HOME_FROM_IT));
+    }
+
+    #[test]
+    fn take_wait_ignores_distant_behind_wall_spot_and_aborts_on_close_spot_timeout() {
+        use crate::v026g::bots::know::Source;
+        let target = TargetRef::Battery(0);
+        // Solid wall at x = 32 between battery (25, 0, 12) and distant enemy at (40, 0, 12) (15 m away > 10 m).
+        let tri = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
+        let wall = [
+            tri(Vec3::new(32.0, 0.0, 0.0), Vec3::new(32.0, 0.0, 24.0), Vec3::new(32.0, 4.0, 24.0)),
+            tri(Vec3::new(32.0, 0.0, 0.0), Vec3::new(32.0, 4.0, 24.0), Vec3::new(32.0, 4.0, 0.0)),
+        ];
+        let mut s = take_field(&wall, Vec3::new(26.4, 0.0, 12.0));
+        s.enemy(1, 1, TAKE_AT + Vec3::new(15.0, 0.0, 0.0), Some(Source::Heard));
+        assert_eq!(
+            take_threat(&s.cx(0), TAKE_AT),
+            None,
+            "15 m behind solid wall must not freeze take_wait"
+        );
+
+        // Close enemy (3.6 m away, same storey) still triggers take_wait and aborts cleanly after 8 s.
+        let mut s2 = take_field(&[], Vec3::new(26.4, 0.0, 12.0));
+        let close_spot = TAKE_AT + Vec3::new(2.0, 0.0, 3.0);
+        s2.enemy(1, 1, close_spot, Some(Source::Heard));
+        let mut rng = Rng::new(1);
+        let mut state = fresh_take(&s2, None);
+        let first = step(&mut state, target, &s2.cx(0), &mut rng);
+        assert!(matches!(first, Step::Continue(ref i) if matches!(i.look, Look::At(at) if at == close_spot) && i.press == 0));
+        // Advance 4 s: still waiting, not grabbing.
+        s2.view.clock += 4_000;
+        let mid = step(&mut state, target, &s2.cx(0), &mut rng);
+        assert!(matches!(mid, Step::Continue(ref i) if i.press == 0));
+        // Advance past 8 s cap: aborts cleanly with Step::Failed instead of blind-grabbing!
+        s2.view.clock += 4_100;
+        assert_eq!(
+            step(&mut state, target, &s2.cx(0), &mut rng),
+            Step::Failed("battery held by known enemy"),
+            "bounded take_wait must abort cleanly instead of blind-grabbing"
+        );
+    }
+
+    #[test]
+    fn carrier_with_trapped_home_uses_alternate_clear_use_stand_instead_of_stranding() {
+        let mut s = Scenario::field(Mode::Batteries);
+        let home = s.view.container_of(0).expect("team 0 container").at;
+        s.battery(BatteryState::Carried(Some(0)));
+        s.bot(0, 0, home + Vec3::new(10.0, 0.0, 0.0)).carrying = Some(0);
+        // Own trap sits 0.75 m east of container, blocking direct `home` (recorded in `no_way_to`).
+        let trap_at = home + Vec3::new(0.75, 0.0, 0.0);
+        s.team.traps.promise(2, trap_at, s.view.clock);
+        s.no_way_to = vec![(home, s.view.clock + crate::v026g::bots::search::NO_WAY_KEEP_MS)];
+        let mut state = State::Bring { via: None };
+        let mut rng = Rng::new(1);
+        let out = step(&mut state, TargetRef::Battery(0), &s.cx(0), &mut rng);
+        assert!(matches!(state, State::Bring { .. }), "must stay in Bring using clear stand, not Stranded: {state:?}");
+        let intent = intent_of(out);
+        let Go::To { at: goal, .. } = intent.go else {
+            panic!("expected Go::To alternate use_stand, got {intent:?}");
+        };
+        assert!(
+            goal.distance_xz(trap_at) >= crate::v026g::bots::traps::FALLBACK_REACH_M,
+            "alternate stand {goal:?} must stay clear of own trap at {trap_at:?}"
+        );
     }
 }

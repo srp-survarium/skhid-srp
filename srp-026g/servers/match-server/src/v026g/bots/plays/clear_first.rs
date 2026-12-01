@@ -157,11 +157,13 @@ pub fn clear_first(
         _ => false,
     };
     // The same man at the same battery: by the bot's own threat, or the team's hold of him (kept while his track lives, not
-    // cleared), so a release outlives a moment the bot's own sense of him lapses.
+    // cleared), so a release outlives a moment the bot's own sense of him lapses; dropped immediately if he is dead.
+    let alive = |who: Place| cx.view.place(who).is_some_and(|p| p.alive && p.present);
     let still = |c: &Clearing| {
         let (battery, who) = c.of();
-        held.is_some_and(|(h, _)| (h.battery, h.threat.who) == (battery, who))
-            || cx.team.battery_holds.iter().any(|h| h.who == who && h.battery == battery && h.look != HoldLook::Cleared)
+        alive(who)
+            && (held.is_some_and(|(h, _)| (h.battery, h.threat.who) == (battery, who))
+                || cx.team.battery_holds.iter().any(|h| h.who == who && h.battery == battery && h.look != HoldLook::Cleared))
     };
     let Some((held, (spot, _))) = held.filter(|(h, (spot, _))| {
         if on_job_for(h.threat.who) {
@@ -714,5 +716,27 @@ mod tests {
         s.bot(4, 0, ME);
         let (outsider, _) = clear_first(&s.cx(4), PlayKind::Intercept, &mut None, &mut Rng::new(1), walk_in);
         assert!(matches!(outsider.go, Go::Stay) && waits_on_him(&outsider), "non-member still waits: {outsider:?}");
+    }
+
+    #[test]
+    fn dead_enemy_is_pruned_from_battery_holds_and_releases_clear_first_immediately() {
+        let mut team = TeamKnowledge::default();
+        team.hold_battery(BatteryHold::new(1, HIM, 1_000, 0, BATTERY));
+        team.hold_battery(BatteryHold::new(2, HIM, 1_000, 0, BATTERY));
+        team.forget_callouts(1);
+        assert!(team.battery_holds.iter().all(|h| h.who != 1), "dead enemy pruned immediately");
+        assert!(team.battery_holds.iter().any(|h| h.who == 2), "other living enemy kept");
+
+        // Even before a commander tick prunes `team.battery_holds`, a dead `who` in `view` releases `clear_first`.
+        let mut s = scene(&[]);
+        let walk_in = walk_to(BATTERY);
+        let mut memory = None;
+        let (waiting, hold) = run(&s, PlayKind::Collect, &mut memory, walk_in);
+        assert!(matches!(waiting.go, Go::Stay), "living enemy holds: {waiting:?}");
+        s.team.hold_battery(hold.expect("hold recorded"));
+        s.view.places[1].alive = false;
+        let (released, _) = run(&s, PlayKind::Collect, &mut memory, walk_in);
+        assert_eq!(released, walk_in, "dead enemy must immediately release clear_first");
+        assert_eq!(memory, None);
     }
 }

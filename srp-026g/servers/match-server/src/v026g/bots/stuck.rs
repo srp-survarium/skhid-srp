@@ -790,8 +790,58 @@ impl Stuck {
         (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
     }
 
+    /// Shut an active Walk leg on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
+    /// capsule within [`BESIDE_M`], no combat hit within 2 s, and feet near the leg's start floor). Shuts locally for
+    /// [`WALK_SHUT_MS`] and reports to `DeadLinks` only when no player is within [`BESIDE_M`] and the step was not
+    /// already reported by `held_fail_fast`. Returns true when the step was shut.
+    #[allow(clippy::too_many_arguments)]
+    pub fn shut_walk_on_give_up(
+        &mut self,
+        time: u32,
+        grid: &mapdata::WalkGrid,
+        feet: Vec3,
+        from: super::path::Waypoint,
+        next: super::path::Waypoint,
+        by_keys: bool,
+        beside: Option<super::view::Beside>,
+        last_hit_ms: Option<u32>,
+    ) -> bool {
+        const GIVE_UP_HIT_QUIET_MS: u32 = 2_000;
+        const LEG_NEAR_FLAT_M: f32 = 1.0;
+        const LEG_NEAR_UP_M: f32 = 0.8;
+        if !by_keys
+            || beside.is_some_and(|b| b.enemy && b.distance_m <= BESIDE_M)
+            || last_hit_ms.is_some_and(|at| time.saturating_sub(at) < GIVE_UP_HIT_QUIET_MS)
+            || next.jump.is_some()
+            || next.at.y <= feet.y - mapdata::grid::LIP_DROP_M
+            || feet.distance_xz(from.at) > LEG_NEAR_FLAT_M
+            || (feet.y - from.at.y).abs() > LEG_NEAR_UP_M
+            || !grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
+        {
+            return false;
+        }
+        self.walk_shuts.retain(|&(_, _, until)| until > time);
+        let already_shut = self.walk_shuts.iter().any(|&(a, b, _)| (a, b) == (from.node, next.node));
+        match self.walk_shuts.iter_mut().find(|(a, b, _)| (*a, *b) == (from.node, next.node)) {
+            Some(shut) => shut.2 = time + WALK_SHUT_MS,
+            None => self.walk_shuts.push((from.node, next.node, time + WALK_SHUT_MS)),
+        }
+        if !already_shut && beside.is_none_or(|b| b.distance_m > BESIDE_M) {
+            let link = super::dead_links::FailedLink {
+                kind: super::dead_links::FailedKind::Walk,
+                take_off: grid.position(from.node),
+                landing: grid.position(next.node),
+            };
+            if !self.failed_links.iter().any(|f| f.same(&link)) {
+                self.failed_links.push(link);
+            }
+        }
+        true
+    }
+
     /// [held fail-fast] Two worlds of one life showed this body at `before`, then at `feet`: a walk step shut to it (its own or the
-    /// match's) that the way between them crossed is a walk the client makes. Crossed: the line `before` -> `feet` passes within
+    /// match's) that the way between them crossed is a walk the client makes. Crossed: forward motion along `p -> q` of at least
+    /// `(step_len * 0.5).max(0.25)` crossing the step's midpoint plane from the `p`-side to the `q`-side, passing within
     /// [`WALK_PASSED_M`] of the step's middle (flat), `before` at its start floor's height and `feet` at its end's (within
     /// [`WALK_PASSED_UP_M`]). Its own shut of each is lifted, and each is told to the match as made ([`Self::tell_made_links`],
     /// `DeadLinks::made`: a dead walk opened, its siblings with it). Gives how many were.
@@ -801,8 +851,23 @@ impl Stuck {
         }
         let crossed = |(a, b): (mapdata::NodeId, mapdata::NodeId)| {
             let (p, q) = (grid.position(a), grid.position(b));
+            let (sx, sz) = (q.x - p.x, q.z - p.z);
+            let step_len = sx.hypot(sz);
+            let (mx, mz) = (feet.x - before.x, feet.z - before.z);
+            let move_len = mx.hypot(mz);
+            let dot = mx * sx + mz * sz;
             let middle = Vec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
-            (before.y - p.y).abs() < WALK_PASSED_UP_M
+            step_len > 1e-3
+                && move_len >= (step_len * 0.5).max(0.25)
+                && dot > 0.0
+                && {
+                    let (ux, uz) = (sx / step_len, sz / step_len);
+                    let proj_before = (before.x - p.x) * ux + (before.z - p.z) * uz;
+                    let proj_feet = (feet.x - p.x) * ux + (feet.z - p.z) * uz;
+                    let mid = step_len * 0.5;
+                    proj_before <= mid && proj_feet >= mid
+                }
+                && (before.y - p.y).abs() < WALK_PASSED_UP_M
                 && (feet.y - q.y).abs() < WALK_PASSED_UP_M
                 && flat_to_segment(middle, before, feet) < WALK_PASSED_M
         };
@@ -2974,5 +3039,88 @@ mod tests {
         assert_eq!(self_kill_step(sent, &fight, &rule), (SelfKill::Ready, None));
         let carrying = Facts { carrying: true, ..at(104_000) };
         assert_eq!(self_kill_step(sent, &carrying, &rule), (SelfKill::Ready, None));
+    }
+
+    #[test]
+    fn walk_passed_rejects_stationary_jitter_backward_and_accepts_real_crossings() {
+        let tri = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
+        let triangles = [
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0)),
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0), Vec3::new(0.0, 0.0, 10.0)),
+        ];
+        let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 10.0, 10.0], 0.5, mapdata::Body::default());
+        let a = grid.locate(Vec3::new(4.25, 0.0, 5.25), 0.5).expect("node a");
+        let (b, _) = grid
+            .links(a)
+            .find(|&(to, k)| k == mapdata::LinkKind::Walk && grid.position(to).x > grid.position(a).x + 0.1)
+            .expect("east walk link");
+        let (p, q) = (grid.position(a), grid.position(b));
+        let make_stuck = || {
+            let mut st = Stuck::default();
+            st.share_dead_walks(vec![(a, b)]);
+            st
+        };
+
+        // 1. 0.000 m stationary at `p`: must NOT reopen.
+        let mut st = make_stuck();
+        assert_eq!(st.walk_passed(&grid, p, p), 0, "stationary must not reopen");
+        assert!(st.tell_made_links().is_empty());
+
+        // 2. < 0.25 m jitter around `p`: must NOT reopen.
+        let mut st = make_stuck();
+        assert_eq!(st.walk_passed(&grid, p, p + Vec3::new(0.20, 0.0, 0.0)), 0, "< 0.25 m jitter must not reopen");
+
+        // 3. Backward motion `q -> p`: must NOT reopen.
+        let mut st = make_stuck();
+        assert_eq!(st.walk_passed(&grid, q + Vec3::new(0.5, 0.0, 0.0), p - Vec3::new(0.5, 0.0, 0.0)), 0, "backward motion must not reopen");
+
+        // 4. Normal 4.0 m 1-second crossing across the 0.5 m walk step: MUST reopen!
+        let mut st = make_stuck();
+        assert_eq!(
+            st.walk_passed(&grid, p - Vec3::new(1.0, 0.0, 0.0), p + Vec3::new(3.0, 0.0, 0.0)),
+            1,
+            "4.0 m 1 s crossing must reopen"
+        );
+        assert_eq!(st.tell_made_links().len(), 1);
+
+        // 5. Slow 0.5 m crossing ending right at `q`: MUST reopen!
+        let mut st = make_stuck();
+        assert_eq!(st.walk_passed(&grid, p, q), 1, "slow p -> q crossing must reopen");
+    }
+
+    #[test]
+    fn give_up_shuts_walk_leg_only_for_genuine_geometry_never_for_enemy_capsule() {
+        let tri = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
+        let triangles = [
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0)),
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0), Vec3::new(0.0, 0.0, 10.0)),
+        ];
+        let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 10.0, 10.0], 0.5, mapdata::Body::default());
+        let a = grid.locate(Vec3::new(4.25, 0.0, 5.25), 0.5).expect("node a");
+        let (b, _) = grid
+            .links(a)
+            .find(|&(_, k)| k == mapdata::LinkKind::Walk)
+            .expect("walk link");
+        let from = crate::v026g::bots::path::Waypoint { at: grid.position(a), node: a, jump: None, low: false };
+        let next = crate::v026g::bots::path::Waypoint { at: grid.position(b), node: b, jump: None, low: false };
+        let feet = from.at;
+        let enemy_beside = Some(crate::v026g::bots::view::Beside { place: 2, distance_m: 0.85, enemy: true });
+
+        // Enemy capsule blocking: MUST NOT shut the walk leg.
+        let mut st = Stuck::default();
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, enemy_beside, None));
+        assert!(st.shut_walks(10_000).is_none());
+        assert!(st.tell_failed_links().is_empty());
+
+        // Recent combat hit (< 2 s): MUST NOT shut the walk leg.
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(8_500)));
+
+        // Not `by_keys`: MUST NOT shut.
+        assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, false, None, None));
+
+        // Genuine geometry `by_keys` give-up with no close enemy and hit quiet >= 2 s: shuts locally & tells DeadLinks.
+        assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(7_000)));
+        assert!(st.shut_walks(10_000).is_some());
+        assert_eq!(st.tell_failed_links().len(), 1);
     }
 }

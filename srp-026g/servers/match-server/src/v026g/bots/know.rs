@@ -1424,9 +1424,11 @@ impl TeamKnowledge {
 
     /// The enemy at `who` died: no callout about him is heard any more (he
     /// is not where he was; a callout of the moment before his death would
-    /// bring him back to the memories that forgot him).
+    /// bring him back to the memories that forgot him), and any battery hold
+    /// attributed to him is pruned immediately.
     pub fn forget_callouts(&mut self, who: Place) {
         self.callouts.retain(|(_, percept, _)| percept.who != who);
+        self.battery_holds.retain(|h| h.who != who);
     }
 
     /// Where the team believes battery `battery` lies.

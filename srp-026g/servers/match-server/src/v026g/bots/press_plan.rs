@@ -248,6 +248,11 @@ impl Plan {
         self.outcomes.iter().filter(|v| v.is_some()).count() as u32
     }
 
+    /// Whether this rest plan is restricted to a link's stored press ([`Self::stored`]).
+    pub(super) fn is_stored(&self) -> bool {
+        self.stored.is_some()
+    }
+
     /// [take-off rest] A rest plan of the link's stored press (`jump::Kind::Slow(steps)`, the body on the stored press's own rest):
     /// only the walk-up of `steps` is pressed, and only by the forecast's own rule from rest, its neighbours landing too: steps
     /// `steps - 1` to `steps + 1`, and for the standing press (no input before it: the press one input early is itself) steps 0
