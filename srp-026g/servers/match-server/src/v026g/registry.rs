@@ -26,7 +26,7 @@ use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
 use survarium::v026g::match_msgs::static_info::score_weights as static_info_weights;
 use survarium::v026g::match_msgs::static_info::{
-    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, StaticInfo, StaticInfoError,
+    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, StaticInfo, StaticInfoError, WeaponLab,
 };
 
 /// Set in every [`static_id`], clear in every match id.
@@ -224,6 +224,8 @@ pub(crate) struct Formed {
     /// Keeper of the Artifacts' kind, drawn once when the match is made and written into every
     /// kit of every profile, a late joiner's too (`survarium::v026g::keeper`).
     pub keeper: keeper::Kind,
+    /// A weapon lab match (`SRP_WEAPON_LAB`, `weapon-lab.md`): its options carry the entry.
+    pub weapon_lab: WeaponLab,
 }
 
 /// How far a match is.
@@ -421,6 +423,8 @@ impl std::error::Error for JoinError {}
 pub struct MatchRegistry {
     host: String,
     port: u16,
+    /// `SRP_WEAPON_LAB`: every match it makes is a lab match, or none.
+    weapon_lab: WeaponLab,
     inner: Mutex<Inner>,
 }
 
@@ -430,11 +434,18 @@ impl MatchRegistry {
         Self {
             host: host.to_owned(),
             port,
+            weapon_lab: WeaponLab::Off,
             inner: Mutex::new(Inner {
                 last_id: random() | 1,
                 ..Inner::default()
             }),
         }
+    }
+
+    /// Every match it makes a weapon lab match, or none (`SRP_WEAPON_LAB`).
+    pub fn with_weapon_lab(mut self, weapon_lab: WeaponLab) -> Self {
+        self.weapon_lab = weapon_lab;
+        self
     }
 
     /// The registry of the configured match server (`SRP_PUBLIC_HOST`,
@@ -569,6 +580,7 @@ impl MatchRegistry {
             match_level: setup.match_level,
             score_weights,
             privacy: privacy(setup.kind),
+            weapon_lab: self.weapon_lab,
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -602,6 +614,7 @@ impl MatchRegistry {
                 kind: setup.kind,
                 room_minimum: setup.room_minimum,
                 keeper,
+                weapon_lab: self.weapon_lab,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -732,6 +745,7 @@ impl MatchRegistry {
                 match_level: next.match_level,
                 score_weights: next.score_weights,
                 privacy: privacy(next.kind),
+                weapon_lab: next.weapon_lab,
             },
             Dictionary::shared(),
         )

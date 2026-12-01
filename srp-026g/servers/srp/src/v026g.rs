@@ -421,6 +421,8 @@ pub struct Options {
     /// the match server and voice take a peer's address from a PROXY header
     /// only when it comes from one of these tunnel addresses.
     pub relays: Result<udp_transport::relay::Relays, String>,
+    /// The weapon lab (`SRP_WEAPON_LAB`, default off, `weapon-lab.md`): every match a lab match.
+    pub weapon_lab: survarium::v026g::match_msgs::static_info::WeaponLab,
 }
 
 impl Options {
@@ -441,6 +443,7 @@ impl Options {
             voice: matches::voice::enabled_from_env(),
             relays: udp_transport::relay::Relays::from_env()
                 .map_err(|error| format!("SRP_RELAYS: {error}")),
+            weapon_lab: matches::weapon_lab::from_env(),
         }
     }
 
@@ -457,6 +460,7 @@ impl Options {
             replays: None,
             voice: false,
             relays: Ok(udp_transport::relay::Relays::default()),
+            weapon_lab: survarium::v026g::match_msgs::static_info::WeaponLab::Off,
         }
     }
 }
@@ -519,10 +523,9 @@ impl Stack {
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
-        let registry = Arc::new(MatchRegistry::new(
-            &options.match_public_host,
-            match_addr.port(),
-        ));
+        let registry = Arc::new(
+            MatchRegistry::new(&options.match_public_host, match_addr.port()).with_weapon_lab(options.weapon_lab),
+        );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {
             let port = matches::voice::port_for(match_addr.port()).ok_or_else(|| {

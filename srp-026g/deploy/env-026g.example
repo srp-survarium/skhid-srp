@@ -42,6 +42,9 @@ SRP_WEB_TRUST_PROXY=off
 # A test server: every page says that it is one, and SRP_OTHER_SERVER_URL
 # is then named in the notice as the players' server.
 # SRP_TEST_SERVER=on
+# The weapon lab (docs/notes/weapon-lab.md): every match a lab match, whose
+# players change weapon values from a text file. For a test server only.
+# SRP_WEAPON_LAB=on
 
 # The download the home page offers: a zip in ./download, or a https link.
 # SRP_DOWNLOAD_FILE=/srv/srp/download/Survarium-0.26g-srp-files.zip

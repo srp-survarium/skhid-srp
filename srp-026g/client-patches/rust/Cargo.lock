@@ -63,6 +63,7 @@ dependencies = [
  "quick-order",
  "second-sight",
  "technical-skills",
+ "weapon-lab",
  "weapon-pickup",
  "world-frame",
 ]

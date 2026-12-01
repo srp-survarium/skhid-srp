@@ -418,8 +418,10 @@ impl Server {
                 formed.played.lobby_number(),
                 formed.places.len()
             );
+            // A lab match would not play out with its values from a recording.
+            let recorded = formed.weapon_lab == survarium::v026g::match_msgs::static_info::WeaponLab::Off;
             let mut game = Game::new(formed, self.port, self.settings.clone(), now);
-            if let Some(recorder) = &self.recorder {
+            if let Some(recorder) = self.recorder.as_ref().filter(|_| recorded) {
                 game.start_recording(recorder, now);
             }
             self.games.insert(seat.match_id, game);

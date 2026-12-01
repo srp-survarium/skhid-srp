@@ -494,6 +494,7 @@ dependencies = [
  "udp-transport",
  "voice-abi",
  "vostok",
+ "weapon-lab",
  "weapon-pickup",
  "world-frame",
 ]
@@ -824,6 +825,7 @@ dependencies = [
  "second-sight",
  "survarium",
  "technical-skills",
+ "weapon-lab",
  "weapon-pickup",
  "world-frame",
 ]
@@ -866,6 +868,7 @@ dependencies = [
  "technical-skills",
  "udp-transport",
  "weapon-kit",
+ "weapon-lab",
  "weapon-modules",
  "weapon-pickup",
 ]
@@ -922,6 +925,7 @@ dependencies = [
  "libc",
  "log",
  "srp-validate",
+ "weapon-lab",
 ]
 
 [[package]]

@@ -483,6 +483,8 @@ pub enum Reason {
     NeverSent,
     /// A late join proposal (0xE4 `FF 'L' 'J' 1`) of serial 0 or place 0.
     LateJoinProposal,
+    /// A weapon lab message (0xE4 `FF 'W' 'L' 1`) that does not decode.
+    WeaponLabMessage,
     MessageLength {
         len: usize,
         wanted: usize,
@@ -922,6 +924,7 @@ impl fmt::Display for Reason {
             Reason::LateJoinProposal => {
                 f.write_str("a late join proposal of serial 0 or of the first place")
             }
+            Reason::WeaponLabMessage => f.write_str("a weapon lab message that does not decode"),
             Reason::MessageLength { len, wanted } => write!(f, "{len} bytes, not {wanted}"),
             Reason::MessageShort { len, least } => write!(f, "{len} bytes, under {least}"),
             Reason::PlacePast { place } => write!(f, "place {place}, past the 20 places"),
