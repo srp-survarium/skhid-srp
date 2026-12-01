@@ -248,7 +248,7 @@ pub enum State {
     Regroup { until: u32 },
     /// In after a regroup (or with no mate to wait for): no second stop.
     GoIn,
-    Take { tries: u8, last_use: u32 },
+    Take { tries: u8, last_use: u32, arrived: Option<u32> },
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
@@ -722,6 +722,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 *state = State::Take {
                     tries: 0,
                     last_use: 0,
+                    arrived: None,
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::use_box(at)).into_base());
             }
@@ -739,12 +740,13 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         State::PushGather | State::Regroup { .. } | State::Via { .. } => {
             Step::Continue(Intent::stay().crouched().looking(Look::At(at)))
         }
-        State::Take { tries, last_use } => {
+        State::Take { tries, last_use, arrived } => {
             if *tries >= num("tries") as u8 {
                 return Step::Failed("took nothing: blocked");
             }
-            let (mut intent, in_reach) = container_steal_intent(cx, target, at, num("use_near_m"));
-            if in_reach && cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
+            let (mut intent, ready) =
+                container_steal_intent(cx, target, at, num("use_near_m"), arrived);
+            if ready && cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
                 *tries += 1;
                 *last_use = cx.now;
                 intent = intent.pressing(key::USE);
@@ -754,18 +756,25 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     }
 }
 
+/// Settle timeout (ms) before pressing `key::USE` if the bot's view has not yet finished
+/// turning onto `Look::Use(aim)` (mirrors `Collect::PutIn`).
+const USE_SETTLE_MS: u32 = 350;
+
 /// Build the positioning and aim intent for taking a battery out of an enemy container and
-/// report whether the bot's eye is currently in valid `key::USE` reach.
+/// report whether the bot is in valid `key::USE` reach and aimed/settled (mirroring
+/// `Collect::PutIn`).
 ///
-/// On real maps where the container has `use_shapes`, checks `use_press` from the crouched
-/// eye first and then the standing eye, walking to the nearest valid `UseStand` when out of
-/// reach. On synthetic test maps without `use_shapes`, falls back to the `use_near_m`
-/// distance check against the box center.
+/// On real maps where the container has `use_shapes`, checks `use_press` from the bot's live
+/// `cx.me.eye()` first, stands up in place if crouched and standing eye reaches, and otherwise
+/// walks briskly (`Pace::Walk`, `within(0.25)`) to the nearest valid standing (or crouched)
+/// `UseStand`. On synthetic test maps without `use_shapes`, falls back to the `use_near_m`
+/// distance check from `cx.me.eye()` against the box center.
 pub(super) fn container_steal_intent(
     cx: &Ctx,
     target: TargetRef,
     at: Vec3,
     use_near_m: f32,
+    arrived: &mut Option<u32>,
 ) -> (Intent, bool) {
     let container_id = match target {
         TargetRef::Container(id) => Some(id),
@@ -782,44 +791,58 @@ pub(super) fn container_steal_intent(
     if has_use_shapes
         && let Some(id) = container_id
     {
-        if let Some(aim) = cx.use_press(view::still_eye(cx.me.feet, true), id) {
-            return (Intent::stay().crouched().looking(Look::Use(aim)).into_base(), true);
+        if let Some(aim) = cx.use_press(cx.me.eye(), id) {
+            let keep_crouched = cx.me.crouched()
+                && cx.use_press(view::still_eye(cx.me.feet, true), id).is_some();
+            let mut intent = Intent::stay().looking(Look::Use(aim)).into_base();
+            if keep_crouched {
+                intent = intent.crouched();
+            }
+            let since = *arrived.get_or_insert(cx.now);
+            let ready =
+                super::collect::aimed_at(cx, aim) || cx.now >= since.saturating_add(USE_SETTLE_MS);
+            return (intent, ready);
         }
-        if let Some(aim) = cx.use_press(view::still_eye(cx.me.feet, false), id) {
-            return (Intent::stay().looking(Look::Use(aim)).into_base(), true);
+        if cx.me.crouched()
+            && let Some(aim) = cx.use_press(view::still_eye(cx.me.feet, false), id)
+        {
+            *arrived = None;
+            return (Intent::stay().looking(Look::Use(aim)).into_base(), false);
         }
-        let intent = if let Some(stand) = cx.nearest_use_stand(id, UsePose::Crouched, &[]) {
-            Intent::to(stand.feet, Pace::Sneak)
-                .within(0.4)
-                .crouched()
+        *arrived = None;
+        let intent = if let Some(stand) = cx.nearest_use_stand(id, UsePose::Standing, &[]) {
+            Intent::to(stand.feet, Pace::Walk)
+                .within(0.25)
                 .looking(Look::Use(stand.aim))
                 .into_base()
-        } else if let Some(stand) = cx.nearest_use_stand(id, UsePose::Standing, &[]) {
+        } else if let Some(stand) = cx.nearest_use_stand(id, UsePose::Crouched, &[]) {
             Intent::to(stand.feet, Pace::Walk)
-                .within(0.4)
+                .within(0.25)
+                .crouched()
                 .looking(Look::Use(stand.aim))
                 .into_base()
         } else {
-            Intent::to(at, Pace::Sneak)
-                .within(0.5)
-                .crouched()
+            Intent::to(at, Pace::Walk)
+                .within(0.4)
                 .looking(Look::use_box(at))
                 .into_base()
         };
         return (intent, false);
     }
-    let eye = view::still_eye(cx.me.feet, true);
-    let in_reach = (at + Vec3::new(0.0, 1.0, 0.0) - eye).length() <= use_near_m;
-    let intent = if in_reach {
-        Intent::stay().crouched().looking(Look::use_box(at)).into_base()
+    let in_reach = (at + Vec3::new(0.0, 1.0, 0.0) - cx.me.eye()).length() <= use_near_m;
+    if in_reach {
+        arrived.get_or_insert(cx.now);
+        (Intent::stay().crouched().looking(Look::use_box(at)).into_base(), true)
     } else {
-        Intent::to(at, Pace::Sneak)
-            .within(0.5)
-            .crouched()
-            .looking(Look::use_box(at))
-            .into_base()
-    };
-    (intent, in_reach)
+        *arrived = None;
+        (
+            Intent::to(at, Pace::Walk)
+                .within(0.4)
+                .looking(Look::use_box(at))
+                .into_base(),
+            false,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -1098,14 +1121,22 @@ mod tests {
         // Scenario::field container has half.x = 1.0, so 3.2 m from center is beyond use_ray_m (1.8 m).
         s.view.places[0].feet = box_at - Vec3::new(3.2, 0.0, 0.0);
         let mut rng = Rng::new(1);
-        let mut state = State::Take { tries: 0, last_use: 0 };
+        let mut state = State::Take { tries: 0, last_use: 0, arrived: None };
         let Step::Continue(intent) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
-        assert!(matches!(intent.go, Go::To { .. }), "{intent:?}");
+        assert!(
+            matches!(intent.go, Go::To { within_m, .. } if (within_m - 0.25).abs() < 1e-4),
+            "must walk to stand with tight 0.25 m arrival: {intent:?}"
+        );
+        assert_eq!(intent.pace, Pace::Walk, "step-in walks briskly instead of crawling: {intent:?}");
         assert!(intent.objective, "step-in to use stand must set into_base: {intent:?}");
         assert_eq!(intent.press & key::USE, 0, "must not press USE while out of reach");
-        assert_eq!(state, State::Take { tries: 0, last_use: 0 }, "must not burn tries while out of reach");
+        assert_eq!(
+            state,
+            State::Take { tries: 0, last_use: 0, arrived: None },
+            "must not burn tries while out of reach"
+        );
     }
 
     #[test]
@@ -1164,14 +1195,15 @@ mod tests {
             1.0,
         );
         s.view.places[0].feet = box_at - Vec3::new(1.9, 0.0, 0.0);
-        let mut state = State::Take { tries: 0, last_use: 0 };
+        let mut state = State::Take { tries: 0, last_use: 0, arrived: None };
         for _ in 0..6 {
             s.view.clock += 2_000;
             let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else {
                 panic!("out-of-reach Take must not fail: {state:?}");
             };
+            assert_eq!(intent.pace, Pace::Walk);
             assert_eq!(intent.press & key::USE, 0);
-            assert_eq!(state, State::Take { tries: 0, last_use: 0 });
+            assert_eq!(state, State::Take { tries: 0, last_use: 0, arrived: None });
         }
         // Step inside use_near_m: stays crouched and presses USE.
         s.view.places[0].feet = box_at - Vec3::new(1.2, 0.0, 0.0);
@@ -1182,9 +1214,10 @@ mod tests {
         assert_eq!(in_reach.go, Go::Stay);
         assert!(in_reach.crouch);
         assert_ne!(in_reach.press & key::USE, 0);
-        assert!(matches!(state, State::Take { tries: 1, .. }), "{state:?}");
+        assert!(matches!(state, State::Take { tries: 1, arrived: Some(_), .. }), "{state:?}");
 
-        // 2. Real map geometry with use_shapes: uses use_press (crouched, then standing) and nearest_use_stand.
+        // 2. Real map geometry with use_shapes: uses live cx.me.eye(), settle/aimed_at gate,
+        //    and Pace::Walk stand walk when out of reach.
         let mut s = raid(1);
         s.tactics = crate::v026g::bots::tactics::Tactics::new(
             crate::v026g::bots::tactics::tests::field_with(|map| {
@@ -1202,29 +1235,48 @@ mod tests {
             }),
             1.0,
         );
-        // Out of use_press reach: walks to a stand with into_base, does not press USE or increment tries.
+        // Out of use_press reach: walks briskly (Pace::Walk, within 0.25) to a stand with into_base.
         s.view.places[0].feet = box_at - Vec3::new(2.5, 0.0, 0.0);
-        let mut state = State::Take { tries: 0, last_use: 0 };
+        let mut state = State::Take { tries: 0, last_use: 0, arrived: None };
         let Step::Continue(approach_stand) = step(&mut state, target, &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
-        assert!(matches!(approach_stand.go, Go::To { .. }), "{approach_stand:?}");
+        assert!(
+            matches!(approach_stand.go, Go::To { within_m, .. } if (within_m - 0.25).abs() < 1e-4),
+            "{approach_stand:?}"
+        );
+        assert_eq!(approach_stand.pace, Pace::Walk);
         assert!(approach_stand.objective);
         assert_eq!(approach_stand.press & key::USE, 0);
-        assert_eq!(state, State::Take { tries: 0, last_use: 0 });
+        assert_eq!(state, State::Take { tries: 0, last_use: 0, arrived: None });
 
-        // Inside crouched use_press reach: stays crouched with Look::Use and presses USE.
+        // Inside crouched use_press reach while facing away (yaw = PI): waits for view settle,
+        // keeps crouch, does not fire USE on arrival tick, then fires USE after USE_SETTLE_MS.
         s.view.places[0].feet = box_at - Vec3::new(1.0, 0.0, 0.0);
-        let Step::Continue(crouched_use) = step(&mut state, target, &s.cx(0), &mut rng) else {
+        s.view.places[0].keys |= key::CROUCH;
+        s.view.places[0].yaw = std::f32::consts::PI;
+        let t_arrive = s.view.clock;
+        let Step::Continue(settling) = step(&mut state, target, &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
-        assert_eq!(crouched_use.go, Go::Stay);
-        assert!(crouched_use.crouch);
-        assert!(matches!(crouched_use.look, Look::Use(_)), "{crouched_use:?}");
-        assert_ne!(crouched_use.press & key::USE, 0);
+        assert_eq!(settling.go, Go::Stay);
+        assert!(settling.crouch, "stays crouched when crouched eye reaches box: {settling:?}");
+        assert!(matches!(settling.look, Look::Use(_)), "{settling:?}");
+        assert_eq!(settling.press & key::USE, 0, "must wait for view aim/settle before USE");
+        assert_eq!(state, State::Take { tries: 0, last_use: 0, arrived: Some(t_arrive) });
+
+        s.view.clock = t_arrive + USE_SETTLE_MS;
+        let Step::Continue(settled_use) = step(&mut state, target, &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(settled_use.go, Go::Stay);
+        assert!(settled_use.crouch);
+        assert_ne!(settled_use.press & key::USE, 0, "presses USE once USE_SETTLE_MS elapses");
         assert!(matches!(state, State::Take { tries: 1, .. }), "{state:?}");
 
-        // 3. Elevated use_shapes reachable only standing (not crouched): falls back to standing use_press.
+        // 3. Elevated use_shapes reachable only standing (not crouched):
+        //    while crouched, stands up in place WITHOUT pressing USE on that tick; once standing
+        //    and aimed, presses USE immediately (no 350 ms wait needed when aimed_at is true).
         let mut s = raid(1);
         s.tactics = crate::v026g::bots::tactics::Tactics::new(
             crate::v026g::bots::tactics::tests::field_with(|map| {
@@ -1243,17 +1295,36 @@ mod tests {
             1.0,
         );
         s.view.places[0].feet = box_at - Vec3::new(0.6, 0.0, 0.0);
-        assert!(s.cx(0).use_press(view::still_eye(s.view.places[0].feet, true), 1).is_none());
-        assert!(s.cx(0).use_press(view::still_eye(s.view.places[0].feet, false), 1).is_some());
-        let mut state = State::Take { tries: 0, last_use: 0 };
+        s.view.places[0].keys |= key::CROUCH;
+        assert!(s.cx(0).use_press(s.cx(0).me.eye(), 1).is_none());
+        let aim_standing = s
+            .cx(0)
+            .use_press(view::still_eye(s.view.places[0].feet, false), 1)
+            .expect("standing eye reaches elevated box");
+        let mut state = State::Take { tries: 0, last_use: 0, arrived: None };
+        let Step::Continue(stand_up) = step(&mut state, target, &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(stand_up.go, Go::Stay);
+        assert!(!stand_up.crouch, "must stand up in place when only standing eye reaches: {stand_up:?}");
+        assert!(matches!(stand_up.look, Look::Use(_)), "{stand_up:?}");
+        assert_eq!(stand_up.press & key::USE, 0, "must not press USE while still crouched");
+        assert_eq!(state, State::Take { tries: 0, last_use: 0, arrived: None });
+
+        // Next tick: bot is now standing and looking at `aim_standing` -> presses USE immediately.
+        s.view.places[0].keys &= !key::CROUCH;
+        let eye = s.view.places[0].eye();
+        let d = aim_standing - eye;
+        s.view.places[0].yaw = crate::v026g::bots::kin::yaw_of([d.x, d.z]);
+        s.view.places[0].pitch = d.y.atan2(d.x.hypot(d.z));
         let Step::Continue(standing_use) = step(&mut state, target, &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
         assert_eq!(standing_use.go, Go::Stay);
-        assert!(!standing_use.crouch, "must stand when only standing eye reaches use_shapes: {standing_use:?}");
-        assert!(matches!(standing_use.look, Look::Use(_)), "{standing_use:?}");
-        assert_ne!(standing_use.press & key::USE, 0);
-        assert!(matches!(state, State::Take { tries: 1, .. }), "{state:?}");
+        assert!(!standing_use.crouch);
+        assert!(matches!(standing_use.look, Look::Use(_)));
+        assert_ne!(standing_use.press & key::USE, 0, "presses USE immediately once standing and aimed");
+        assert!(matches!(state, State::Take { tries: 1, arrived: Some(_), .. }), "{state:?}");
     }
 
     #[test]

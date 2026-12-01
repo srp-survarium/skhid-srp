@@ -106,7 +106,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
     Approach,
-    Steal { tries: u8, last_use: u32 },
+    Steal { tries: u8, last_use: u32, arrived: Option<u32> },
     Drop { pressed: u32 },
 }
 
@@ -135,6 +135,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 *state = State::Steal {
                     tries: 0,
                     last_use: 0,
+                    arrived: None,
                 };
                 return Step::Continue(Intent::stay().crouched().looking(Look::use_box(at)));
             }
@@ -154,13 +155,13 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             Step::Continue(Intent::stay().pressing(key::DROP).let_go())
         }
         State::Steal { .. } if count == 0 => Step::Done("container emptied"),
-        State::Steal { tries, last_use } => {
+        State::Steal { tries, last_use, arrived } => {
             if *tries >= num("tries") as u8 {
                 return Step::Failed("took nothing: empty or blocked");
             }
-            let (mut intent, in_reach) =
-                super::raid::container_steal_intent(cx, target, at, num("use_near_m"));
-            if in_reach && cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
+            let (mut intent, ready) =
+                super::raid::container_steal_intent(cx, target, at, num("use_near_m"), arrived);
+            if ready && cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
                 *tries += 1;
                 *last_use = cx.now;
                 intent = intent.pressing(key::USE);
@@ -181,6 +182,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             *state = State::Steal {
                 tries: 0,
                 last_use: 0,
+                arrived: None,
             };
             Step::Continue(Intent::stay().crouched().looking(Look::use_box(at)))
         }
@@ -229,21 +231,26 @@ mod tests {
         s.bot(0, 0, box_at - Vec3::new(1.9, 0.0, 0.0));
         s.container_count(1, 2);
         let mut rng = Rng::new(1);
-        let mut state = State::Steal { tries: 0, last_use: 0 };
+        let mut state = State::Steal { tries: 0, last_use: 0, arrived: None };
         let Step::Continue(far) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
         assert!(matches!(far.go, Go::To { at, .. } if at == box_at), "steps in at 1.9 m: {far:?}");
+        assert_eq!(far.pace, Pace::Walk);
         assert!(far.objective, "step-in allows entering enemy base: {far:?}");
         assert_eq!(far.press & key::USE, 0, "must not press USE while out of reach");
-        assert_eq!(state, State::Steal { tries: 0, last_use: 0 }, "must not burn tries out of reach");
+        assert_eq!(
+            state,
+            State::Steal { tries: 0, last_use: 0, arrived: None },
+            "must not burn tries out of reach"
+        );
         s.view.places[0].feet = box_at - Vec3::new(1.2, 0.0, 0.0);
         let Step::Continue(near) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
         assert_eq!(near.go, Go::Stay, "stays put within use_near_m: {near:?}");
         assert_ne!(near.press & key::USE, 0, "presses USE once in reach");
-        assert!(matches!(state, State::Steal { tries: 1, .. }), "{state:?}");
+        assert!(matches!(state, State::Steal { tries: 1, arrived: Some(_), .. }), "{state:?}");
     }
 
     #[test]
@@ -282,22 +289,37 @@ mod tests {
         };
         assert_eq!(near.pace, Pace::Sneak, "4 m from container sneaks: {near:?}");
 
-        // Steal with use_shapes: out of reach walks to stand without pressing USE; in reach presses USE.
+        // Steal with use_shapes: out of reach walks briskly (Pace::Walk, within 0.25) to stand without pressing USE.
         s.view.places[0].feet = box_at - Vec3::new(2.5, 0.0, 0.0);
-        let mut state = State::Steal { tries: 0, last_use: 0 };
+        let mut state = State::Steal { tries: 0, last_use: 0, arrived: None };
         let Step::Continue(out_of_reach) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
-        assert!(matches!(out_of_reach.go, Go::To { .. }) && out_of_reach.objective);
+        assert!(
+            matches!(out_of_reach.go, Go::To { within_m, .. } if (within_m - 0.25).abs() < 1e-4)
+                && out_of_reach.pace == Pace::Walk
+                && out_of_reach.objective
+        );
         assert_eq!(out_of_reach.press & key::USE, 0);
-        assert_eq!(state, State::Steal { tries: 0, last_use: 0 });
+        assert_eq!(state, State::Steal { tries: 0, last_use: 0, arrived: None });
 
+        // In reach while facing away: settles first, then presses USE after 350 ms.
         s.view.places[0].feet = box_at - Vec3::new(1.0, 0.0, 0.0);
+        s.view.places[0].yaw = std::f32::consts::PI;
+        let t_arrive = s.view.clock;
+        let Step::Continue(settling) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(settling.go, Go::Stay);
+        assert!(matches!(settling.look, Look::Use(_)));
+        assert_eq!(settling.press & key::USE, 0);
+        assert_eq!(state, State::Steal { tries: 0, last_use: 0, arrived: Some(t_arrive) });
+
+        s.view.clock = t_arrive + 350;
         let Step::Continue(in_reach) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
         assert_eq!(in_reach.go, Go::Stay);
-        assert!(in_reach.crouch);
         assert!(matches!(in_reach.look, Look::Use(_)));
         assert_ne!(in_reach.press & key::USE, 0);
         assert!(matches!(state, State::Steal { tries: 1, .. }), "{state:?}");
@@ -322,7 +344,7 @@ mod tests {
 
         // State::Steal -> State::Drop presses DROP, then after DROP_AGAIN_MS falls back to FIRE.
         let mut rng = Rng::new(1);
-        let mut state = State::Steal { tries: 1, last_use: 0 };
+        let mut state = State::Steal { tries: 1, last_use: 0, arrived: None };
         let Step::Continue(first) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };

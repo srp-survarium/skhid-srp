@@ -11052,7 +11052,6 @@ mod tests {
                 sniper_regions: Vec::new(),
                 snipers: Vec::new(),
                 concede: Default::default(),
-                battery_refused: Vec::new(),
             });
             team
         };
@@ -11121,7 +11120,6 @@ mod tests {
             sniper_regions: Vec::new(),
             snipers: Vec::new(),
             concede: Default::default(),
-            battery_refused: Vec::new(),
         });
         let aim = AimTuning {
             combat: CombatTuning {
@@ -11189,7 +11187,6 @@ mod tests {
                 sniper_regions: Vec::new(),
                 snipers: Vec::new(),
                 concede: Default::default(),
-                battery_refused: Vec::new(),
             });
             let aim = AimTuning {
                 combat: CombatTuning {
@@ -11232,7 +11229,6 @@ mod tests {
                 sniper_regions: Vec::new(),
                 snipers: Vec::new(),
                 concede: Default::default(),
-                battery_refused: Vec::new(),
             });
             team
         };

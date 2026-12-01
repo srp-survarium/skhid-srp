@@ -565,14 +565,7 @@ fn threat_tick(
     let sniper_regions = if tuning.threat.sniper_memory.is_some() { threat.spots.sniper_regions(now) } else { Vec::new() };
     // [take.clear_first] The plays read a battery's held line as any (a crosser's target, a pinner's spot).
     let held = held.into_iter().chain(battery_lines).collect();
-    let picture = threat::Picture {
-        held,
-        jobs: threat.jobs.clone(),
-        sniper_regions,
-        snipers: Vec::new(),
-        concede,
-        battery_refused: threat.battery_refused.clone(),
-    };
+    let picture = threat::Picture { held, jobs: threat.jobs.clone(), sniper_regions, snipers: Vec::new(), concede };
     if *state.knowledge.threat != picture {
         state.knowledge.threat = Arc::new(picture);
     }
