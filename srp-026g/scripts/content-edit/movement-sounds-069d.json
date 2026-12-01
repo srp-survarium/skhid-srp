@@ -223,7 +223,6 @@
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint.b-spline",
-   "donor": "animations/single/weapons/base/player/1st_view/run/sprint_forward.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -237,22 +236,19 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "srp_movement_audio",
+    "channel": "player_sound_events",
     "knots": [
-     2,
-     8,
-     14
+     8.5,
+     17.9
     ],
     "domains": [
      0,
-     1,
-     2
+     1
     ]
    }
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
-   "donor": "animations/single/weapons/base/player/1st_view/run/sprint_forward_left.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -266,22 +262,19 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "srp_movement_audio",
+    "channel": "player_sound_events",
     "knots": [
-     2,
-     8,
-     14
+     8.6,
+     17.9
     ],
     "domains": [
      0,
-     1,
-     2
+     1
     ]
    }
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_right.b-spline",
-   "donor": "animations/single/weapons/base/player/1st_view/run/sprint_forward_right.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -295,22 +288,19 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "srp_movement_audio",
+    "channel": "player_sound_events",
     "knots": [
-     2,
-     8,
-     14
+     8.5,
+     17.9
     ],
     "domains": [
      0,
-     1,
-     2
+     1
     ]
    }
   },
   {
    "file": "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint.b-spline",
-   "donor": "animations/single/weapons/base/player/1st_view/run/pistol/sprint_forward.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -324,22 +314,19 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "srp_movement_audio",
+    "channel": "player_sound_events",
     "knots": [
-     1,
-     7,
-     13
+     8.5,
+     17.9
     ],
     "domains": [
      0,
-     1,
-     2
+     1
     ]
    }
   },
   {
    "file": "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_left.b-spline",
-   "donor": "animations/single/weapons/base/player/1st_view/run/pistol/sprint_forward_left.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -353,22 +340,19 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "srp_movement_audio",
+    "channel": "player_sound_events",
     "knots": [
-     1,
-     7,
-     13
+     8.6,
+     17.9
     ],
     "domains": [
      0,
-     1,
-     2
+     1
     ]
    }
   },
   {
    "file": "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_right.b-spline",
-   "donor": "animations/single/weapons/base/player/1st_view/run/pistol/sprint_forward_right.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -382,16 +366,14 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "srp_movement_audio",
+    "channel": "player_sound_events",
     "knots": [
-     1,
-     7,
-     13
+     8.5,
+     17.9
     ],
     "domains": [
      0,
-     1,
-     2
+     1
     ]
    }
   }

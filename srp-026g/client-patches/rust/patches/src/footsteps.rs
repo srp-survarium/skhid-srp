@@ -155,13 +155,11 @@ pub fn on_sprint_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The movement channels' contacts: a sprint clip's own (its markers on
-/// `srp_movement_audio`, domains 0..2, are nothing), and the run and crouch
-/// clips' that #3019 retimed.
+/// The movement channels' contacts of the run and crouch clips that #3019
+/// retimed (the sprint clips have theirs on the native channel).
 pub fn on_sprint_beat(effect: &MovementEffect<'_>, event: &crate::vostok::reload::AnimationEvent<'_>) -> u32 {
     if let Some(pulse) = effect.pulse(event) {
         match pulse.cue {
-            MovementCue::Sprint(foot) => Contact::Combined.deliver(&pulse, foot),
             MovementCue::LeftStrafe => Contact::Audio.deliver(&pulse, Foot::Left),
             MovementCue::Audio(foot) => Contact::Audio.deliver(&pulse, foot),
             MovementCue::Body(foot) => Contact::Body.deliver(&pulse, foot),

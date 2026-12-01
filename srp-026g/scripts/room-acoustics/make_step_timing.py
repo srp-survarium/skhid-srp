@@ -2,12 +2,14 @@
 """Read the mounted 0.26g locomotion clips (after crouch-steps-2) and the retail 0.69d clips."""
 import argparse
 import json
-from math import gcd
 from pathlib import Path
 import sys
 
+import numpy as np
+
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / 'content-edit'))
+sys.path[:0] = [str(HERE.parent / 'content-edit'), str(HERE.parent / 'battery-hit')]
+import clips
 import content_edit as edit
 
 ROOT = Path('animations/single/weapons')
@@ -38,17 +40,26 @@ def sound_track(path, header, *, retail=False):
     return dict(frames=edit.clip_end(tracks), knots=list(knots), domains=list(domains))
 
 
-def sprint_beats(body, donor):
-    # The native pose loops every 18 frames. Three six-frame callbacks on that
-    # loop also visit every contact of the independent 24-frame sound loop.
-    cycle = int(donor['frames'])
-    right, left = donor['knots']
-    if (body['frames'] != 18 or cycle != 24 or donor['domains'] != [1, 0]
-            or left - right != cycle / 2 or right not in (1, 2)):
-        raise ValueError(f'unexpected sprint timing: {body} / {donor}')
-    spacing = gcd(int(body['frames']), cycle // 2)
-    return dict(frames=body['frames'], channel='srp_movement_audio',
-                knots=list(range(int(right), int(body['frames']), spacing)), domains=[0, 1, 2])
+def boot_contacts(live, clip):
+    """Each boot's contact in a loop, from the clip's own bone curves (root motion included): the
+    first moment, on a tenth-of-a-frame grid, at which both its ankle and its toe are within 1 cm of
+    their lowest heights in the loop. The native player_sound_events track with its knots there."""
+    data = (live / clip).read_bytes()
+    names = clips.parse_names((live / clip.with_suffix('.bones_names')).read_bytes())
+    parents = clips.skeleton_parents((live / 'animations/skeletons/scavengers_01.skeleton').read_bytes())
+    channels = clips.parse_clip(data)[0]
+    frames = clips.clip_end(channels)
+    times = [i / 10 for i in range(round(frames * 10))]
+    poses = [clips.world_pose(clips.local_pose(channels, names, t), parents, names) for t in times]
+    events = []
+    for domain, side in ((0, 'Left'), (1, 'Right')):
+        heights = [np.array([pose[side + bone][1][1] for pose in poses]) for bone in ('Foot', 'Toe')]
+        down = np.maximum(*(h - h.min() for h in heights)) <= 0.01
+        frame, = (times[i] for i in range(len(times)) if down[i] and not down[i - 1])
+        events.append((frame, domain))
+    events.sort()
+    return dict(frames=frames, channel='player_sound_events', knots=[k for k, _ in events],
+                domains=[d for _, d in events])
 
 
 def shared_strafe(rifle, pistol):
@@ -72,12 +83,17 @@ def main():
         target = ROOT / (live + '.b-spline')
         source = ROOT / 'base/player/1st_view' / (donor + '.b-spline')
         before = sound_track(args.live / target, 16)
+        if '/sprint/' in live:
+            # The sprint loops' contacts are the boots' own: the 24-frame retail
+            # sound loop has no common beat with the 18-frame body.
+            after = boot_contacts(args.live, target)
+            if before != after:
+                entries.append(dict(file=str(target), **{'from': before, 'to': after}))
+            continue
         after = sound_track(args.donor / source, 12, retail=True)
         if donor in ('run/left', 'run/left_fire'):
             pistol = ROOT / 'base/player/1st_view/run/pistol' / (donor.split('/')[-1] + '.b-spline')
             after = shared_strafe(after, sound_track(args.donor / pistol, 12, retail=True))
-        elif '/sprint/' in live:
-            after = sprint_beats(before, after)
         elif before != after:
             after = dict(after, channel='srp_movement_audio', domains=[5 + side for side in after['domains']])
         if before != after:

@@ -292,9 +292,6 @@ impl<'t> MovementSubscription<'t> {
 /// A contact of the movement channels. The native rifle and pistol sets both
 /// select the AK left-strafe clip.
 pub enum MovementCue {
-    /// A sprint clip's own contact (its native one, `srp_body_contacts`) while
-    /// the state is a sprint's: sound, decal and particles.
-    Sprint(Foot),
     LeftStrafe,
     Audio(Foot),
     Body(Foot),
@@ -341,8 +338,6 @@ impl<'t> MovementEffect<'t> {
             }
             let state = effect.logic()?.state()?;
             let cue = match (read(state.movement()), read(params.domain())) {
-                (3, 7) => MovementCue::Sprint(Foot::Left),
-                (3, 8) => MovementCue::Sprint(Foot::Right),
                 (1..=4, 5) => MovementCue::Audio(Foot::Left),
                 (1..=4, 6) => MovementCue::Audio(Foot::Right),
                 (1..=4, 7) => MovementCue::Body(Foot::Left),

@@ -93,27 +93,28 @@ sounds at frame 2. A separate channel selects the left contact at frame 13 for
 the native rifle animation family or frame 14 for the pistol family. An unknown
 animation family retains the original frame 14.
 
-The six sprint clips (`ak` and `tt33`, forward and the two diagonals) carry
-#3019's `srp_movement_audio` markers (three, six frames apart) and their own
-contacts on `srp_body_contacts`: right 1, left 10 (9 for the pistol) of 18 frames,
-the stock ones. While sprinting a step sounds on those contacts, with its decal
-and particles (`MovementCue::Sprint`); the markers play nothing. Retail's 24-frame
-sprint sound loop (#3019, rev79: a clock counting four markers a sound loop) put
-three sound cycles on four strides, off the feet, and restarted at every sprint.
+The six sprint clips (`ak` and `tt33`, forward and the two diagonals) keep their
+native `player_sound_events` channel with its two contacts moved to where each
+boot is down: the first moment, on a tenth-of-a-frame grid, at which both its
+ankle and its toe bone are within 1 cm of their lowest heights in the loop, from
+the clip's own curves with its root motion (`boot_contacts` in
+`make_step_timing.py`). Left 8.5 (8.6 on `sprint_left`), right 17.9 of 18 frames,
+in all six: their legs are the same. The ankle is within 1 cm at about 8.1 and
+16; the foot stops sliding at 9 and 18 (`anim_intervals` marks 9 and 0). The stock
+contacts were right 1 and left 10 (9 for the pistol), 0.5 to 1.5 frames after the
+boot is down. The game's own handler plays each contact's sound, decal and
+particles together, in first and third person (both views animate these clips).
+A knot at 18 is not possible and one at 0 is skipped where the loop wraps (0.10b
+`n_ary_tree_animation_event_iterator`: a knot at an interval's start fires only
+when the animation starts). Retail's 24-frame sprint sound loop (#3019, rev79: a
+clock counting four markers a sound loop) put three sound cycles on four strides,
+off the feet, and restarted at every sprint.
 
-Where the boots are down, from the clips' own curves with their root motion (the
-first moment, on a tenth-of-a-frame grid, at which a foot's ankle and toe bones
-are both within 1 cm of their lowest heights in the loop): left 8.5 (8.6 on
-`sprint_left`), right 17.9, in all six (their legs are the same). The ankle is
-within 1 cm at about 8.1 and 16; the foot stops sliding at 9 and 18
-(`anim_intervals` marks 9 and 0). So the stock contacts are 0.5 to 1.5 frames
-(17 to 50 ms at 30 frames a second) after the boot is down.
-
-The clips stay as rev79 has them: moving or removing a knot of a channel the
-player subscribes changes what a match computes. The animation tree ticks to each
-such event (0.10b `n_ary_tree::tick`) and sets the clip's time there, and the
-pose feeds the simulation. A replay of a recorded v79 match with the same exe
-and clips whose sprint and strafe event knots alone differed (the bones byte for
+Moving or removing a knot of a channel the player subscribes changes what a
+match computes (`simulation_changes.tsv`). The animation tree ticks to each such
+event (0.10b `n_ary_tree::tick`) and sets the clip's time there, and the pose
+feeds the simulation. A replay of a recorded v79 match with the same exe and
+clips whose sprint and strafe event knots alone differed (the bones byte for
 byte) put a player 7.4 m off within 615 ticks; repacked identical clips, and a
 changed exe alone, 0.
 

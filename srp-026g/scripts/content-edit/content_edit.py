@@ -150,7 +150,9 @@ Edits (edits.json):
                                                        each {"name", "type", "knots", "domains"}; the bone
                                                        tracks stay byte for byte (see clip_parse)
   "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
-                                                       frames, knots and domains at both ends are explicit.
+                                                       frames, knots and domains at both ends are explicit;
+                                                       a `player_sound_events` target moves the native
+                                                       contacts in place.
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -2309,7 +2311,9 @@ def add_event_channel(buf, frm, add):
 
 
 def movement_sound_track(source, old, target):
-    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte."""
+    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte.
+    A `player_sound_events` target moves the native contacts themselves (as many, each foot 0 or 1):
+    the game's own handler then plays each one's sound, decal and particles together."""
     start, heads, tracks, channels, pads = clip_parse(source)
     index, = (i for i, c in enumerate(channels) if c['name'] == 'player_sound_events' and c['type'] == 2)
     if old != dict(frames=clip_end(tracks), knots=channels[index]['knots'], domains=channels[index]['domains']):
@@ -2321,6 +2325,11 @@ def movement_sound_track(source, old, target):
         raise ValueError(f'invalid movement sound track {target}')
     if frames != old['frames']:
         raise ValueError('an audio edit cannot retime the body')
+    if target['channel'] == 'player_sound_events':
+        if len(knots) != len(old['knots']) or any(d not in (0, 1) for d in domains):
+            raise ValueError('moved native contacts keep their count and are feet (0 or 1)')
+        channels[index] = dict(channels[index], knots=f32(knots), domains=list(domains))
+        return bytes(clip_bytes(start, heads, tracks, channels, pads))
     if target['channel'] != 'srp_movement_audio' or any(d not in (0, 1) for d in old['domains']):
         raise ValueError('movement split needs a retail audio track and native left/right body contacts')
     # Preserve the body's contact knots. Distinct event domains let the shared

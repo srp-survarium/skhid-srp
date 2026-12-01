@@ -179,12 +179,11 @@ def sprint_audio(built):
         node = run.read(node + 4)
     assert set(bindings) == {b"srp_movement_audio", b"srp_body_contacts"}
     binding = bindings[b"srp_movement_audio"]
-    # In a sprint #3019's markers (the movement channel's domains 0..2) are
-    # nothing; its clips' own contacts (srp_body_contacts) are the steps.
+    # A sprint's contacts are its clips' native ones; the movement channel's
+    # domains 0..2 (#3019's sprint markers) are nothing.
     for domain in (0, 1, 2):
         assert run.event(domain, 1000 + domain, 950, effect=effect, binding=binding) == []
     body = bindings[b"srp_body_contacts"]
-    assert run.event(8, 1100, 1050, effect=effect, binding=body) == [("step", effect, RIGHT)]
     # A blend into a sprint (the state a sprint's): the two clips' contacts of
     # a foot less than 250 ms apart are one; out of it (a run's), the same.
     step = lambda foot: [("step", effect, foot)]
@@ -222,10 +221,10 @@ def sprint_audio(built):
     assert outputs() == (2, 2), "ordinary contact after scoped callbacks produces both outputs"
     run.word(state + 0x24, 3)
     run.event(7, 13000, 12950, effect=effect, binding=body)
-    assert outputs() == (3, 3), "a sprint clip's own contact in a sprint: its sound and its ground marks"
+    assert outputs() == (2, 3), "a run clip's ground contact in a blend into a sprint: its ground marks only"
     site(0x2FF562, 0x2FF568, [(UC_X86_REG_EBP, item)])
     assert all(run.read(r) == 0 for r in bindings.values())  # native unsubscribe released both functors
-    print("ok movement channel subscription lifecycle, a sprint's steps on its clips' own contacts, one contact a foot"
+    print("ok movement channel subscription lifecycle, one contact a foot"
           " through a blend into and out of a sprint, weapon-specific left strafe and split sound and ground contacts")
 
 
