@@ -4,7 +4,7 @@
 # the engine's side vostok/second_view.rs.
 name = "pip_scopes"
 patch = 198
-uses = ["hud_options"]
+uses = ["hud_options", "attachments"]
 
 # game::tick before its scene's draw: the second view's draw first
 [[hook]]

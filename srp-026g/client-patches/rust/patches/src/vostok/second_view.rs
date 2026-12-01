@@ -903,14 +903,17 @@ impl Frame<'_> {
     }
 }
 
-/// Which of the frame's first-person surfaces stay, at
-/// `forward.execute_foreground`: only `model`'s (its lens surface, `except`,
-/// left out too), or all but them.
+/// Which of the frame's first-person surfaces stay: only `model`'s that
+/// are none of `except` ([`outside_glass`]: its lens surface and its body),
+/// or all but `model`'s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keep {
-    Only { model: ModelId, except: Option<u32> },
+    Only { model: ModelId, except: [Option<u32>; EXCEPT] },
     AllBut(ModelId),
 }
+
+/// The most surfaces a [`Keep::Only`] leaves out.
+pub const EXCEPT: usize = 8;
 
 /// The first-person surfaces of the drawn view kept as `keep` says: the
 /// foreground list (+0C4B8h, forward's) and the first-person entries of the
@@ -958,7 +961,7 @@ pub fn filter_foreground(ctx: &Context<'_>, at: Stage22, keep: Keep) -> Filtered
         let stays = |surface: u32| {
             let ours = (first..past).contains(&surface);
             match keep {
-                Keep::Only { except, .. } => ours && except != Some(surface),
+                Keep::Only { except, .. } => ours && !except.contains(&Some(surface)),
                 Keep::AllBut(_) => !ours,
             }
         };
@@ -970,6 +973,10 @@ pub fn filter_foreground(ctx: &Context<'_>, at: Stage22, keep: Keep) -> Filtered
             Stage22::Gbuffer => {
                 // the other drawn list's first-person surfaces too (an optic's see-through glass is there)
                 filtered.foreground = compact(view.forward_first(), view.forward_end(), |surface| !first_person(surface) || stays(surface));
+                // and the first-person list here already: stage_forward::execute (0x1AB900) draws it
+                // too (it copies +0C4B8h..+0C4BCh at 0x1AB9B6, with the first-person projection),
+                // before execute_foreground: a reticle's dot and an optic's coated glass
+                let _ = compact(view.foreground_first(), view.foreground_end(), stays);
                 (view.opaque_first(), view.opaque_end())
             }
         };
@@ -1538,9 +1545,9 @@ pub unsafe fn model_at(model: raw::ModelInstance) -> Result<ModelId, UnknownMode
     unsafe { ModelId::parse(model) }
 }
 
-/// Diagnostics: the vectors of the drawn scene view (at `forward.execute_foreground`)
-/// holding any of `model`'s records: each one's offset, its entries of them, all its entries.
-pub fn lists_holding(ctx: &Context<'_>, model: ModelId) -> ([(u32, u32, u32); 12], usize) {
+/// Diagnostics: the vectors of the drawn scene view (at `at`'s site) holding
+/// any of `model`'s records: each one's offset, its entries of them, all its entries.
+pub fn lists_holding(ctx: &Context<'_>, at: Stage22, model: ModelId) -> ([(u32, u32, u32); 12], usize) {
     let mut found = [(0, 0, 0); 12];
     let mut count = 0;
     // SAFETY: the stage's scene view, 1DE40h bytes; each candidate vector read
@@ -1549,7 +1556,11 @@ pub fn lists_holding(ctx: &Context<'_>, model: ModelId) -> ([(u32, u32, u32); 12
         let Some((first, records)) = surfaces(model) else { return (found, 0) };
         let first = first.address();
         let past = first + records as u32 * raw::RenderSurfaceInstance::SIZE as u32;
-        let Some(view) = raw::site::forward_execute_foreground::stage(ctx).and_then(|s| s.context()).and_then(|c| c.scene_view()) else {
+        let context = match at {
+            Stage22::Forward => raw::site::forward_execute_foreground::stage(ctx).and_then(|s| s.context()),
+            Stage22::Gbuffer => raw::site::gbuffer_models::stage(ctx).and_then(|s| s.context()),
+        };
+        let Some(view) = context.and_then(|c| c.scene_view()) else {
             return (found, 0);
         };
         let base = view.address() as usize as *const u32;
@@ -1776,6 +1787,28 @@ pub fn records(model: ModelId) -> ([Option<raw::RenderSurfaceInstance>; SEEN], u
         }
         (out, count.min(SEEN))
     }
+}
+
+/// What the picture's draw leaves out of the aimed model: its glass (the
+/// lens surface, which would cover the whole picture) and every surface
+/// whose bound sphere is larger than the glass's, its body: what lies
+/// within the glass (the reticle, the dot) is smaller, and the body,
+/// narrowed as the picture is, would stand in the picture. Its glass alone
+/// before the renderer placed the spheres.
+pub fn outside_glass(model: ModelId) -> [Option<u32>; EXCEPT] {
+    let mut out = [None; EXCEPT];
+    let Some(glass) = glass_record(model) else { return out };
+    out[0] = Some(glass.address());
+    let within = sphere_radius(glass).filter(|radius| radius.is_finite() && *radius > 0.0);
+    let (records, count) = records(model);
+    let body = records.iter().take(count).flatten().filter(|record| {
+        record.address() != glass.address()
+            && matches!((within, sphere_radius(**record)), (Some(glass), Some(radius)) if radius.is_finite() && radius > glass)
+    });
+    for (slot, record) in out[1..].iter_mut().zip(body) {
+        *slot = Some(record.address());
+    }
+    out
 }
 
 /// The aimed model's glass record (its [`GLASS_MESH`]).

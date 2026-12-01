@@ -26,6 +26,7 @@
 
 use weapon_modules::Relief;
 
+use crate::pip_scopes::LensView;
 use crate::vostok::log::{Piece, line, line_of};
 use crate::vostok::{Context, Flow, Lock, NoExit, attachments::WeaponId, trig, weapon_view as engine};
 use crate::weapon_view_options::{Projection, Scale, SightDistance, ViewOptions, thousandths};
@@ -285,10 +286,40 @@ pub fn on_view_no_gun(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The lens of the command the game's thread just made. The frame's own view
+/// takes what is held's. With the picture-in-picture lens at work
+/// (pip_scopes) the frame's world is unzoomed and the scope's zoom is in the
+/// glass alone, so what is held is drawn as without it (its own lens, else
+/// the zoomed world's scale it would have had), and in the picture's own
+/// draw narrowed as the picture is: the reticle the size it has on the screen.
 pub fn on_view_submit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let sample = CAMERA.with(ctx.thread(), |camera| *camera);
-    engine::submit(ctx, sample);
+    let thread = ctx.thread();
+    let camera = CAMERA.with(thread, |camera| *camera);
+    let lens = crate::pip_scopes::lens_view(thread);
+    engine::submit(ctx, |view| {
+        let own = camera.filter(|(id, _)| Some(*id) == view).map(|(_, focal)| focal);
+        match lens {
+            None => own,
+            Some(LensView::Frame { zoomed }) => own.or(Focal::decode(zoomed)),
+            Some(LensView::Picture { zoomed, lens }) => {
+                Focal::decode(camera.map_or(zoomed, |(_, focal)| focal.value()) / lens)
+            }
+        }
+    });
     Flow::Continue
+}
+
+/// `world` with the scale terms what is held is drawn with in the draw the
+/// render thread runs (`weapon_view.foreground` gives the foreground pass the
+/// same): where a part of the held gun stands on the screen.
+pub(crate) fn held_projection(thread: &crate::vostok::Thread, world: &[f32; 16]) -> [f32; 16] {
+    let mut held = *world;
+    if let Some(focal) = DRAW.with(thread, |draw| *draw) {
+        let [x, y] = focal.diagonal(world[0], world[5]);
+        held[0] = x;
+        held[5] = y;
+    }
+    held
 }
 
 pub fn on_view_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {

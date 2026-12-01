@@ -491,10 +491,6 @@ static UNTESTED_SAID: AtomicBool = AtomicBool::new(false);
 static PICTURE_DRAWN: AtomicU32 = AtomicU32::new(0);
 
 
-/// The aimed model's lens surface the last frame found: the second view
-/// leaves it out (its glass would cover the whole picture).
-static LENS_SURFACE: Lock<Option<u32>> = Lock::new(None);
-
 /// The radius of the lens's last place, of the half height, for the next
 /// second view's field of view and its picture's size (None before a lens was placed).
 static LENS_SIZE: Lock<Option<f32>> = Lock::new(None);
@@ -667,9 +663,29 @@ pub fn on_zoom(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// What the lens asks of what is held (the weapon view's projection,
+/// attachments/view.rs) in the draws the game's thread queues this frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum LensView {
+    /// The frame's, its world unzoomed: what is held as without the lens,
+    /// `zoomed` the world's vertical scale term the game zoomed this frame to.
+    Frame { zoomed: f32 },
+    /// The picture's own: narrowed with it, to the lens (`lens` of the frame's half height).
+    Picture { zoomed: f32, lens: f32 },
+}
+
+/// The draw being queued (the game's thread): none without a lens this frame.
+static LENS_VIEW: Lock<Option<LensView>> = Lock::new(None);
+
+/// What the lens asks of the draw the game's thread queues now.
+pub(crate) fn lens_view(thread: &Thread) -> Option<LensView> {
+    LENS_VIEW.with(thread, |view| *view)
+}
+
 /// game::tick before it draws its scene: the second view's draw queued first.
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    LENS_VIEW.with(thread, |view| *view = None);
     let mut probe = read_probe(thread);
     let entered = timed(probe).then(|| second_view::cpu_ms(thread));
     if let Some(now) = entered {
@@ -747,10 +763,14 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 }),
             };
             let shown = scoped.scope_view && reticle_of(thread, scoped.weapon);
+            let zoomed = projection[5];
             if shown {
                 // from the aim itself: the reticle's centre is where a shot goes
+                LENS_VIEW.with(thread, |view| *view = Some(LensView::Picture { zoomed, lens: size }));
                 frame.draw_second(&picture, &invert_affine(&scoped.eye), &lens, &view, &main_projection);
             }
+            // the frame's own draw follows
+            LENS_VIEW.with(thread, |view| *view = Some(LensView::Frame { zoomed }));
             let aimed = scoped.aimed.and_then(Result::ok).filter(|_| shown);
             if NOTED_AIM.with(thread, |noted| core::mem::replace(noted, aimed)) != aimed
                 && let Some(model) = aimed
@@ -1147,14 +1167,14 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let aimed = AIMED.with(ctx.thread(), |aimed| *aimed);
     match (SECOND_PASS.load(Ordering::Relaxed), aimed) {
         (true, Some(aimed)) => {
-            let except = LENS_SURFACE.with(ctx.thread(), |kept| *kept);
+            let except = second_view::outside_glass(aimed);
             let filtered = second_view::filter_foreground(ctx, Stage22::Forward, Keep::Only { model: aimed, except });
             if SECOND_SEEN.load(Ordering::Relaxed) == 30 && LOG_ON.load(Ordering::Relaxed) {
                 for (name, model) in [("aimed", Some(aimed)), ("idle", IDLE.with(ctx.thread(), |idle| *idle))] {
                     let Some(model) = model else { continue };
-                    let (found, count) = second_view::lists_holding(ctx, model);
+                    let (found, count) = second_view::lists_holding(ctx, Stage22::Forward, model);
                     let mut note = Note::new("pip: second view's lists holding the ");
-                    note.text(name).text(" model (offset, its entries, all):");
+                    note.text(name).text(" model after its filters (offset, its entries, all):");
                     for (offset, ours, all) in found.iter().take(count) {
                         note.text(" ").hex(*offset).text(" ").dec(*ours).text("/").dec(*all);
                     }
@@ -1177,10 +1197,11 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
             let camera = DRAWN_CAMERA.with(thread, |camera| *camera);
             let idle = IDLE.with(thread, |idle| *idle);
             let disc = camera.and_then(|(view, projection)| {
+                // the optic is drawn with what is held's projection, the lens placed on it with the same
+                let projection = crate::attachments::held_projection(thread, &projection);
                 let placed = place_lens(thread, aimed, idle?, &view, &projection)?;
                 Some(Placed { depth: second_view::foreground_depth(ctx, &projection), ..placed })
             });
-            LENS_SURFACE.with(thread, |kept| *kept = second_view::glass_record(aimed).map(|r| r.address()));
             // an aim's first frame and its thirtieth (its surfaces placed by then)
             let frame = SEEN_AIM.with(thread, |seen| {
                 let frame = match *seen {
@@ -1270,7 +1291,19 @@ pub fn on_gbuffer(ctx: &mut Context<'_>) -> Flow<NoExit> {
         return Flow::Continue;
     };
     if SECOND_PASS.load(Ordering::Relaxed) {
-        let except = LENS_SURFACE.with(thread, |kept| *kept);
+        if SECOND_SEEN.load(Ordering::Relaxed) == 30 && LOG_ON.load(Ordering::Relaxed) {
+            for (name, model) in [("aimed", Some(aimed)), ("idle", IDLE.with(thread, |idle| *idle))] {
+                let Some(model) = model else { continue };
+                let (found, count) = second_view::lists_holding(ctx, Stage22::Gbuffer, model);
+                let mut note = Note::new("pip: second view's lists holding the ");
+                note.text(name).text(" model before its filters (offset, its entries, all):");
+                for (offset, ours, all) in found.iter().take(count) {
+                    note.text(" ").hex(*offset).text(" ").dec(*ours).text("/").dec(*all);
+                }
+                note.send();
+            }
+        }
+        let except = second_view::outside_glass(aimed);
         let filtered = second_view::filter_foreground(ctx, Stage22::Gbuffer, Keep::Only { model: aimed, except });
         if SECOND_SEEN.load(Ordering::Relaxed) == 30 {
             let mut note = Note::new("pip: second view's other drawn list ");
