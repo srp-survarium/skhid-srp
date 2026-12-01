@@ -2936,3 +2936,22 @@ va	name	source	ret_cleanup	result
 0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	manual	0	AL boolean; failure leaves caller regions unchanged, partial resource reservation freed; success copies both region descriptors
 0x000e9f60	iterate_regions<regions_filler>	manual	0	void; appends 16-byte eligible free-region descriptors via E2280
 0x0005a6b0	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (point)	manual	16	EAX: the initialized proxy (ESI)
+0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	manual	16	EAX: decoded bytes
+0x00065ea0	ogg_malloc_impl	manual	0	EAX: sound arena allocation, return at 0x65EB6
+0x00065ec0	ogg_calloc_impl	manual	0	EAX: zeroed sound arena allocation, allocator returns at 0x65EE4
+0x000660c0	vostok::sound::ogg_utils::decompress	manual	0	EAX: total decoded bytes
+0x00074410	bullet_alloc	manual	0	EAX: physics allocator result, return at 0x74433
+0x00074440	bullet_free	manual	0	none
+0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	manual	12	none, moves the tail down in 118h-byte steps then destroys the old tail
+0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	manual	12	none, moves the tail down in 124h-byte steps then destroys the old tail
+0x00402b60	ov_pcm_seek	manual	0	EAX: seek status
+0x004037c0	ov_pcm_tell	manual	0	EDX:EAX: PCM sample at +50h or OV_EINVAL if state at +58h is below OPENED
+0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	manual	0	EAX: first record whose +110h texture matches, or end
+0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	manual	0	EAX: destination after copying the path, retaining the references and copying the remaining fields
+0x0008a130	btAlignedAllocDefault	manual	0	EAX: aligned allocation with original pointer at -4, or null
+0x000684c9	vorbis_staticbook_unpack	manual	0	EAX: unpacked static codebook, or null on failure
+0x0006cd6c	res0_look	manual	0	EAX: initialized residue lookup
+0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	manual	8	none, calls Process on overlapping leaves
+0x000a2c30	btCollisionWorld::objectQuerySingle::VolumeTester::Process	manual	0	none, queries one child of the compound shape
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	manual	0	EAX: first 148h-byte record whose texture at +114h matches, or end
+0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	manual	0	none, destroys the ready entries from begin up to end

@@ -200,6 +200,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/compound_ray_stack.toml`, `compound_ray_stack_026g.asm`, `check_compound_ray_stack_026g.py` | Patch 264 starts each compound-child ray traversal with 128 pending-node pointers in its frame. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
+| `rust/patches/src/compound_sweep_stack.toml`, `compound_sweep_stack_026g.asm`, `check_compound_sweep_stack_026g.py` | Patch 268 gives compound convex sweeps 64 frame-local pending-node slots and retains heap growth. |
 | `rust/patches/src/dbvt_ray.toml`, `dbvt_ray_026g.asm`, `check_dbvt_ray_026g.py` | Patch 225: btDbvt::rayTestInternal (0xB5CA0), the broadphase walk of every ray test and convex sweep, with its stack on the stack (no btAlignedAlloc, zeroing and free a call) and the boxes in registers: the same leaves to the callback in the same order; its check runs btDbvtBroadphase::rayTest whole in both exes on 3000 made-up trees and rays and 340 deep trees, the patch made to recurse (needs Unicorn) |
 | `rust/patches/src/v021d_render.rs`, `src/v021d_render.toml`, `src/vostok/render_stage.rs`, `src/vostok/effect_compile.rs`, `check_rain_v021d_026g.py` | Patch 130: the ported 0.21 maps render the 0.21 way: effect_wet_surface and effect_rain compile 0.21 twins of their techniques after their own (the wet pass with `wet_surface_v021d.ps`, the drops with `ported/v021d/engine/rain_drop`), and on the scene of a project whose config says `srp_renderer_v021d` the wet pass runs at any shading quality with its twin, the drops with theirs and 0.21d's half-float rain_drops_parameters1.zw; a material with `srp_grass_v021d` takes the 0.21 grass vertex shaders, one with `srp_water_v021d` the 0.21 wave normals; the sky stage's god-rays pass is skipped on that scene; fourteen lohooks; its check runs both compiles whole, the map's sites, the god-rays pass's entry, compile_begin and the water's compile in both exes, 0.21d's drop parameters in its own (needs Unicorn; `../docs/notes/client_patch.md` section 3.82) |
 | `rust/patches/src/material_shaders.rs`, `src/material_shaders.toml`, `src/vostok/names.rs`, `src/vostok/effect_compile.rs`, `check_material_shaders_026g.py` | Patch 221: a material draws with the shaders, textures and constants its own config names: `srp_pixel_shader = { from, to }` swaps the PS family at compile_begin's begin_pass (every material effect), `srp_constants` (float4s by name) are sent at compile_begin's end, `srp_textures` (`{ slot, texture_path }`) bound at an effect class's texture site (the forward water's t_normal_map, in a chain with patch 130's); names a config gives are kept in an arena pool; a material without the keys compiles as before. Ported 0.69d water draws with resource-porter's `forward_water_069d.ps` (pack `water-069d`). Three lohooks; its check runs compile_begin whole and the water's compile to its t_normal_map in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.116) |
@@ -7915,3 +7916,18 @@ ending at 0xffff0000 before the arena allocator relies on it. Wine 11.23
 can reject reservations touching that block. The client can then use the
 rest of the range with its normal memory settings.
 [Allocation trace and regression check](../docs/notes/startup_memory.md)
+
+## Compound convex sweeps (patch 268)
+
+The compound-shape specialization of Bullet's `btDbvt::collideTV` (0xA58F0)
+starts with 64 pending-node pointers in its own aligned frame. The game
+tests the query box, pushes the two children and invokes `VolumeTester::Process`
+in their original order. Popping a node makes one slot available, so only
+the second child can require growth. The game copies the pending nodes and
+takes ownership of the larger heap block. The two cleanup hooks distinguish
+the frame array by its address, including when a callback starts another sweep.
+The final detour displaces the relocation at 0xA5AEC.
+
+`tools/check compound-sweep-stack` runs the original and linked walker on the
+same trees. It checks ordered callbacks, register and stack restoration,
+allocation counters, nested sweeps, repeated growth and rebased cleanup.

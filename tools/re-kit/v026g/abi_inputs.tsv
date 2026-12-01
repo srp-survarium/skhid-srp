@@ -7077,3 +7077,47 @@ va	name	location	role	basis
 0x000e9f60	iterate_regions<regions_filler>	entry ESP+12	minimum eligible region size, u64 at ESP+12/+16	verified
 0x000e9f60	iterate_regions<regions_filler>	entry ESP+20	regions_filler pointer, first field is the output vector	verified
 0x0005a6b0	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (point)	ESI	unpublished point proxy through the final float write at 0x5A7ED	observed
+0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	ECX	sound object with OggVorbis_File at +130h	observed
+0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	entry ESP+4	destination PCM buffer	observed
+0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	entry ESP+8	starting PCM sample	observed
+0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	entry ESP+0Ch	next PCM sample output pointer	observed
+0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	entry ESP+10h	requested bytes	observed
+0x00065ea0	ogg_malloc_impl	entry ESP+4	allocation size in bytes	observed
+0x00065ec0	ogg_calloc_impl	entry ESP+4	element count multiplied at 0x65ED7	observed
+0x00065ec0	ogg_calloc_impl	entry ESP+8	element size in bytes	observed
+0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+4	OggVorbis_File pointer passed to seek, read and tell	observed
+0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+8	destination PCM bytes	observed
+0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+0Ch	PCM position pointer, read before seek and updated after tell	observed
+0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+10h	requested bytes	observed
+0x00074410	bullet_alloc	entry ESP+4	allocation size in bytes	observed
+0x00074440	bullet_free	entry ESP+4	physics allocation to free, null accepted	observed
+0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+4	requested-texture vector	observed
+0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+8	pointer to first iterator	observed
+0x00155fe0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase	entry ESP+0Ch	pointer to past-last iterator	observed
+0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	entry ESP+4	ready-texture vector	observed
+0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	entry ESP+8	pointer to first iterator	observed
+0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	entry ESP+0Ch	pointer to past-last iterator	observed
+0x00402b60	ov_pcm_seek	entry ESP+4	OggVorbis_File pointer	observed
+0x00402b60	ov_pcm_seek	entry ESP+8	target PCM sample, low 32 bits	observed
+0x00402b60	ov_pcm_seek	entry ESP+0Ch	target PCM sample, high 32 bits	observed
+0x004037c0	ov_pcm_tell	entry ESP+4	OggVorbis_File pointer	observed
+0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	EAX	first 118h-byte request in the range	observed
+0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	entry ESP+4	past-last request	observed
+0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	entry ESP+8	texture passed by value with a retained reference, released on return	observed
+0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	ESI	destination ready entry	observed
+0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	EDI	source ready entry	observed
+0x0008a130	btAlignedAllocDefault	entry ESP+4	allocation size before alignment overhead	observed
+0x0008a130	btAlignedAllocDefault	entry ESP+8	alignment used to round the result	observed
+0x000684c9	vorbis_staticbook_unpack	EAX	oggpack_buffer used for the 24-bit codebook sync at 0x684E8	observed
+0x0006cd6c	res0_look	entry ESP+4	vorbis_dsp_state used to obtain the codec setup	observed
+0x0006cd6c	res0_look	entry ESP+8	residue information used to build the decode table	observed
+0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	EAX	32-byte query volume copied at entry	observed
+0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	entry ESP+4	non-null tree root pushed onto the traversal stack	observed
+0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	entry ESP+8	volume tester passed to the leaf callback	observed
+0x000a2c30	btCollisionWorld::objectQuerySingle::VolumeTester::Process	ESI	volume tester, parameters at +0 and compound shape at +4	observed
+0x000a2c30	btCollisionWorld::objectQuerySingle::VolumeTester::Process	EDX	child index used to select the compound shape's 50h-byte record	observed
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	ECX	first streamable texture record	observed
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	EDI	past-last streamable texture record	observed
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed
+0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EAX	first ready-texture entry to destroy	observed
+0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EDI	pointer to the past-last entry pointer	observed
