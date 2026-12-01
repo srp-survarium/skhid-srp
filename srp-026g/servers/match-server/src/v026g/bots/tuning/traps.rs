@@ -18,77 +18,20 @@ pub struct TrapTuning {
     /// is 2.0 m (PROVEN) and the view looks down at most 1.0 rad
     /// (`body::MAX_PITCH`), so at the eye's 1.6 m the floor is hit 1.0 m out.
     pub reach_m: f32,
-    /// The trap lands at least this far from the placer's feet, metres: the habit looks down only so steeply that
-    /// the head ray meets the floor this far out from the eye the body has (`view::eye_height`: crouched it is
-    /// 0.3 m lower and the steepest look lands 0.55 m out, on the feet), presses only when the landing predicted
-    /// from the pose at that moment is this far from the feet and, off the bot's own route ahead, by `lateral_m`,
-    /// and plans its spot at the distance that look reaches (`reach_m` at least). The trigger reaches 0.6 m from
-    /// a foot point (PROVEN, `bear_traps.md`: 565 of 566 catches), a foot is about 0.2 m, and 0.2 m is margin.
-    /// `None`: the habit as it was, the planned spot 1 m out for the standing eye of 1.6 m, so a crouched placer
-    /// caught itself (74 % of the stand-in's catches were the placer's, the players' 4 %).
-    pub press_landing_m: Option<f32>,
+    /// The trap lands at least this far from the placer's feet, metres.
+    pub press_landing_m: f32,
     /// The least the trap lies off the bot's own route ahead, metres: the
     /// placer was the victim in 4.2 % of catches, 3 s after placing (PROVEN).
     pub lateral_m: f32,
     /// How far ahead the route is kept clear of it, metres.
     pub route_ahead_m: f32,
-    /// Place on the pass (A169): the habit looks along the carrier's route ahead for the cell with the most enemy
-    /// lane presence and, when that is richer than the spot at its feet by `gain`, waits and places when the body
-    /// passes it, instead of putting the trap where it happens to stand. No goal, route or play changes. `None`: the
-    /// habit as it was (the best of the eight yaws round the feet at once). On by default (A169, with
-    /// `enemy_near_m` 20): see `enemy_near_m`.
-    pub on_the_pass: Option<PassTuning>,
-    /// [keep_off] The team's searches keep every known trap of the team at `hard_m`, hard, instead of `FIELD_M` (0.75 m) and the
-    /// soft ring; where that leaves no way (a corridor), the search falls back to `FIELD_M`. At the defaults the habit caught its own
-    /// side as often as the enemy (A318 check, every bench's OFF arm: 123 own vs 106 enemy catches): 72 % were mates, most 10 s or
-    /// more after the press, walking a route past a known trap with only 0.75 m against a 0.6 m trigger and the body's drift. A bot
-    /// already within `hard_m` of a trap (its placer) may still take the floors farther from it than its feet. [A324] **On by
-    /// default**, kept right (`KEPT_RIGHT`), at the size the client's trigger reach and the measured walk give (`KeepOff::hard_m`):
-    /// the old 0.75 m lets a route pass inside the reach where a body touches the trap; of 23 own-team catches on the
-    /// farming-camper probe (seed 5) 9 were routes passing a known trap 0.62-0.83 m off.
-    pub keep_off: Option<KeepOff>,
-    /// [A324] How a world's trap confirms a bot's promise (`trap_know::TrapList::sync`). Reach by default, kept right
-    /// (`KEPT_RIGHT`): on the farming-camper probe 3 of 8 promises dropped unconfirmed had a real trap placed at the very release
-    /// millisecond 1.50-2.11 m away, which then stood unknown to the team (5 of 23 own-team catches were of traps the victim's
-    /// team did not know).
-    pub promise_match: PromiseMatch,
-    /// [A324] Where the habit counts a released trap as lying, and so when it lets the key go. The client places a trap on
-    /// the key's release where a ray from the head along the view meets the walk geometry (the walker's objects, not the
-    /// bullet mesh: `Tactics::trap_mesh`) within 2.0 m, on flat ground only
-    /// (normal.y at least cos 30 deg), not on another trap's sensor (`try_to_place_trap` 0x305EA0, `docs/notes/bear_traps.md`,
-    /// PROVEN); otherwise nothing is placed and the trap stays in the pocket. `plane` (the old value) met the flat plane at the
-    /// planned spot's height: on the farming-camper bench 15 of 54 releases (28 %) put no trap down while the bot counted its
-    /// life's trap spent and the team kept a promise of it for 20 s (A324). That is wrong by the client, so `client` is the
-    /// default and the all-off patch keeps it (`KEPT_RIGHT`).
-    pub release: TrapRelease,
-    /// [A324] The camper trap job: a place an enemy holds (a held spot the team has a K2 job on, the 2-kill cue; a man it holds
-    /// off from at a loose battery), while he holds it, gets a bot with a trap SENT
-    /// to put one on his way in (the way from his side's spawns, `near_m`..`far_m` before the place, where a crouched placer and
-    /// he cannot see each other, `traps::out_of_his_sight`). It walks there in its own play (`TrapSpot`, crouched where that
-    /// hides it and at the point) and places with the job's own gate (an enemy seen, not one only known near; no chance roll).
-    /// Live (`docs/notes/bear_traps.md`, "Human traps at a holder's place"): of 91 human traps at an enemy's killing hold in the
-    /// live traps record, the 8 on his way in caught him 3 times, the 83 others never (small n). The calm habit's no-detour wish,
-    /// which near such a place its enemy gate refuses first, is gone (A324 root cause), and so are the sends after a holder's
-    /// death (the old `at_defeated` and `at_cleared`): they were 68 of the 78 deaths of sent bots on the bench (87 %), sent at
-    /// his death into the area of the kill, and the human holder catches all came from traps laid before his hold. On by default; every point, sending,
-    /// letting go and trap is a note, and a let-go or trap note gives the gate's "enemy seen" refusals at the point by whom and
-    /// pose.
+    /// Place on the pass (A169): look along the carrier's route ahead for a richer enemy lane cell.
+    pub on_the_pass: PassTuning,
+    /// [keep_off] How far the team's searches keep off every known trap of the team.
+    pub keep_off: KeepOff,
+    /// [A324] The camper trap job: send a bot with a trap to put one on a holder's way in.
     pub camper_job: Option<CamperJob>,
-    /// [traps.look_over_heard] The trap look takes the view over a glance, or over the reflex's sights-up aim at an enemy only
-    /// heard or told of (A393), while the gate's own enemy-near check is clear; a seen target, a threat look (a hit, a near
-    /// shot), fire, legs or a use still win at once (`traps::trap_calm`). Root cause: on the plain bench (no stand-in camper,
-    /// 600 s, Rudnya) the habit planned about 56 traps a match and placed under one; of 392 looks called away 294 were that
-    /// sights-up aim and 85 a glance, after the gate had passed: the plan and the reflex disagreed on "an enemy near". A glance
-    /// already gives way to a use, a carry or a run (`drive.rs`). Each look that takes the view over one is a note (range, age).
-    /// On by default; off: every reflex look calls the trap look away, as before.
-    pub look_over_heard: bool,
-    /// The ring round a standing own trap the team's searches keep out as a preference (soft: a way round where
-    /// that is not much longer, else through), metres from its centre; a route that runs within it is searched
-    /// again once for each change of the traps. The hard field (0.75 m) is not enough: of the mates' bodies that
-    /// came within 3 m of a standing trap of their team's, 33 % of those whose route cleared it by under 0.8 m,
-    /// 13 % under 1.0 m, 4.6 % under 1.3 m and under 1 % beyond were caught (A165): a body walks 0.2-0.7 m off its
-    /// route and a foot point 0.6 m from the centre sets it off. On at 1.3 m (112 pairs, v5 map data: the mates'
-    /// catches -70 %, the placer's -62 %, the enemies' +66 %, no cost in play); 0: none (the field as it was).
+    /// The ring round a standing own trap the team's searches keep out as a preference, metres.
     pub ring_m: f32,
     /// A mate's place, or where it is in 2 and 4 s, this near the spot
     /// forbids it, metres.
@@ -128,42 +71,12 @@ pub struct TrapTuning {
     pub cooldown_s: f32,
     /// The response to a trap that is not the team's (`bots/trap_react.rs`).
     pub react: ReactTuning,
-    /// [A292 S1] Whose lanes the spot's score reads: `humans` (today: `know::HumanLanes`, the enemy humans only, so in Player vs
-    /// Bots the human's own team never places and the bots' team places only on his sensed path) or `enemies` (a team map of every
-    /// enemy the team sensed, bots and humans, by the same rule: its own senses, 6 m cells, 180 s half life; kept apart from
-    /// `HumanLanes`, whose other readers stay as they are). A human in a bot's place knows where any enemy he saw or heard walked.
-    /// [fix-team PvB traps] `facing` by default: the humans' lanes for a team that faces an enemy human, every enemy's for a team
-    /// that faces bots only ([`TrapLanes::Facing`]).
-    pub lanes: TrapLanes,
-    /// [A292 S2] The enemy-near gate's "sensed lately" part only for an enemy sensed this near (`None`: anywhere, today). The
-    /// tally of #1207 on the bench: of the thinks the enemy gate stopped, about 70 % were "sensed lately" (a shot or a step
-    /// heard across the map counted). Seen now and known within `enemy_near_m` stay as they are. **On by default**, kept right
-    /// (`KEPT_RIGHT`): a step or shot heard across the map is no enemy near (A292 by-side bench, 256 pairs, both modes: traps
-    /// placed x2, enemy catches 9 vs 3, own-team catches 3 vs 2, the whole match level, no guard worse, the coordinator's go).
-    pub sensed_near: Option<SensedNear>,
-    /// [halt look] A walking placer halts for its look: from the plan to the release the legs stay and the route is kept, where the
-    /// trap in passing is allowed (no enemy within 15 m, `traps::PASS_ENEMY_M`), as a player stops to put a trap down. Walking on,
-    /// the look's view takes 0.65 s (p50; 0.78 p90) to come onto its yaw while the body goes on 2-3 m at 3 m/s, so the landing leaves
-    /// the vetted spot and the press rules refuse it (on its route ahead, a slope): 39 of 91 looks gave up in 16 cells (8 maps
-    /// x both modes, seed 1, tip ef9e69d9a). A body halted at the look's first tick lands on the vetted spot, and its press was
-    /// ready in 30 of the 39 (the halt probe, `traps::placing::Ctx::halt`). Off: the placer walks on through its look.
-    pub halt_look: bool,
-    /// [A309] For `for_ms` after its press the placer's routes come no nearer its fresh trap than its feet are (within `ring_m`
-    /// of it): it walks away from it, never back over it. In the A309 bench the placer caught itself 14 times, median 2.5 s
-    /// after the press (the after-press stand ends at 1.5 s), more often than its traps caught an enemy. [#2081] **On by default**,
-    /// kept right (`KEPT_RIGHT`): walking back over one's own fresh trap is wrong by the client (`booby_trap_core::on_enter`
-    /// 0x304BD0 takes its placer too); it was off (A309) because it shuts floors only, and the straight leg between two open floors
-    /// and the body's drift still took the placer over its trap about 2 s after the press: the one clearance (`traps::keeps_clear`,
-    /// the route's own legs) and the motor's own-trap guard close those. In the #2081 plain bench 6 of 11 own catches were the
-    /// placer within 7 s of its press.
-    pub fresh_ring: Option<FreshRing>,
-    /// [A324] The press waits until the landing clears the placer's own path over the next moment (its feet plus its velocity
-    /// times 0 to `sweep_s`) by `clear_m`. The client arms a trap at once and it takes any foot within 0.6 m, its placer's too
-    /// (`docs/notes/bear_traps.md`: `booby_trap_core::on_enter` 0x304BD0 lets a same-team body go only with the skill
-    /// `friendly_trap`, modifier 44, at 0x304CFE..0x304D58; no time test), while the bot's legs keep their course until its next
-    /// think (200-400 ms) puts the trap in its field. Without it a walker presses with the landing on its own way and steps on
-    /// it 0.1-0.6 s later. **On by default**, kept right (`KEPT_RIGHT`): pressing onto its own path is wrong by the client.
-    pub press_clear: Option<PressClear>,
+    /// [A292 S2] The enemy-near gate's "sensed lately" part only for an enemy sensed this near.
+    pub sensed_near: SensedNear,
+    /// [A309] For `for_ms` after its press the placer's routes come no nearer its fresh trap than its feet are.
+    pub fresh_ring: FreshRing,
+    /// [A324] The press waits until the landing clears the placer's own path over the next moment.
+    pub press_clear: PressClear,
 }
 
 /// [keep_off] How far the team keeps off its own known traps (`TrapTuning::keep_off`).
@@ -186,47 +99,8 @@ impl Default for KeepOff {
     }
 }
 
-/// [A324] How near a promise a world's trap of the same time confirms it (`TrapTuning::promise_match`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PromiseMatch {
-    /// Within 1.5 m of the promise (`trap_know::MATCH_M`): the old rule, which misses a trap the client put down farther from the
-    /// bot's reckoned landing.
-    Near,
-    /// Within the client's reach of it: the promise and the real trap both lie within the item's `max_deploy_distance` (2.0 m,
-    /// `[set+0x284]`, `docs/notes/bear_traps.md`) of the placer's eye, so at most twice that apart; the nearest trap placed within
-    /// `MATCH_MS` of the release is taken.
-    #[default]
-    Reach,
-}
-
-impl PromiseMatch {
-    /// The distance a confirming trap may lie from the promise, metres.
-    pub fn metres(self) -> f32 {
-        match self {
-            Self::Near => super::super::trap_know::MATCH_M,
-            Self::Reach => 2.0 * super::super::trap_know::DEPLOY_M,
-        }
-    }
-}
-
-/// [A292 S1] Whose lanes the trap habit's spot score reads (`TrapTuning::lanes`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TrapLanes {
-    /// The enemy humans' lanes (`know::HumanLanes`): today's habit.
-    #[default]
-    Humans,
-    /// Every enemy the team sensed (`trap_know::TeamTraps::lanes`).
-    Enemies,
-    /// [fix-team PvB traps] `humans` for a team that faces an enemy human, `enemies` for a team that faces bots only. With
-    /// `humans` for every team, Player vs Bots' human's bot mates face no enemy human, their humans' lanes are empty all match
-    /// and the spot score's presence is 0 everywhere: in 14 local matches that side planned 4 traps (all camper jobs) against the
-    /// bots' side's 262 (`pins-wall-traps-20261122.md` row 14, PROVEN; the skill gate was not it, its share 0.95 at skill 0.5).
-    Facing,
-}
-
-/// [fix-team PvB traps] The lanes a team's trap spot score reads, for this match ([`TrapLanes::source`]).
+/// [fix-team PvB traps] The lanes a team's trap spot score reads, for this match:
+/// `Humans` for a team facing an enemy human, `Enemies` for a team facing bots only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaneSource {
     /// The enemy humans' lanes (`know::HumanLanes`).
@@ -235,15 +109,10 @@ pub enum LaneSource {
     Enemies,
 }
 
-impl TrapLanes {
+impl LaneSource {
     /// The lanes a team reads: `faces_humans`, whether an enemy human is in the match.
-    pub fn source(self, faces_humans: bool) -> LaneSource {
-        match self {
-            TrapLanes::Humans => LaneSource::Humans,
-            TrapLanes::Enemies => LaneSource::Enemies,
-            TrapLanes::Facing if faces_humans => LaneSource::Humans,
-            TrapLanes::Facing => LaneSource::Enemies,
-        }
+    pub fn facing(faces_humans: bool) -> Self {
+        if faces_humans { Self::Humans } else { Self::Enemies }
     }
 }
 
@@ -290,19 +159,6 @@ impl Default for PressClear {
     fn default() -> Self {
         Self { clear_m: 1.0, sweep_s: 1.0 }
     }
-}
-
-/// [A324] How the habit reckons where a released trap lies (`TrapTuning::release`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TrapRelease {
-    /// The head ray meets the flat plane at the planned spot's height: the old guess, which releases where the client
-    /// places nothing.
-    Plane,
-    /// The client's rule on the map's walker mesh (`Tactics::trap_mesh`): the head ray within 2.0 m, flat ground, no known
-    /// trap's sensor; the key is held back (the look goes on) where the client would refuse.
-    #[default]
-    Client,
 }
 
 /// [A324] The camper trap job's rule (`TrapTuning::camper_job`). The numbers are placement choices (the owner: only where to trap
@@ -371,8 +227,6 @@ impl Default for PassTuning {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ReactTuning {
-    /// Whether a bot rolls for the traps it comes near, and counts its passes.
-    pub on: bool,
     /// The chance of noticing a trap within `near_m` (once a roll).
     pub p0: f32,
     /// Within this the chance is `p0`, metres.
@@ -386,8 +240,6 @@ pub struct ReactTuning {
     pub roll_s: f32,
     /// The chance is divided by this while the bot is in a fight.
     pub fight_div: f32,
-    /// Whether a noticed trap is shot (needs `on`).
-    pub shot: bool,
     /// A trap farther than this is not shot at, metres.
     pub shoot_m: f32,
     /// The view must be this near the trap's centre to fire, radians.
@@ -411,26 +263,13 @@ pub struct ReactTuning {
     pub claim_ms: u32,
     pub claim_m: f32,
     pub claim_yaw_deg: f32,
-    /// Whether a bot's routes keep off the traps it noticed: round them where
-    /// that is not much longer, else over them (needs `on`).
-    pub pass: bool,
-    /// Whether a bot whose route runs over a trap it noticed jumps it, with
-    /// the motor's jump (needs `on`).
-    pub jump: bool,
     /// The jump is pressed this far before the trap, metres along the route
     /// (a GUESS: the body clears 0.22 m for about 0.6 m beyond the trap at a
     /// run).
     pub jump_before_m: f32,
-    /// Whether a trap that goes off is heard by the enemies of the body that
-    /// set it off, as a sound of the loudness of footsteps (`sense.step_m`).
-    /// Independent of `on`. A disarm makes no sound.
-    pub hear: bool,
     /// The body nearest a trap that went off, within this, is the one that
     /// set it off, metres (the worlds show no name).
     pub snap_near_m: f32,
-    /// Whether a bot that noticed a trap and does not shoot it walks up and
-    /// defuses it by hand: USE held on it, crouched beside it (needs `on`).
-    pub defuse: bool,
     /// The chance a noticing bot decides to defuse, rolled once a trap and a
     /// life (a GUESS: the players' hand defuses are about 3 % of traps).
     pub defuse_p: f32,
@@ -453,14 +292,12 @@ pub struct ReactTuning {
 impl Default for ReactTuning {
     fn default() -> Self {
         Self {
-            on: true,
             p0: 0.05,
             near_m: 3.0,
             far_m: 8.0,
             cone_deg: 140.0,
             roll_s: 20.0,
             fight_div: 3.0,
-            shot: true,
             shoot_m: 14.0,
             aim_ok_rad: 0.012,
             aim_settle_ms: 250,
@@ -472,12 +309,8 @@ impl Default for ReactTuning {
             claim_ms: 1500,
             claim_m: 6.0,
             claim_yaw_deg: 40.0,
-            pass: true,
-            jump: true,
             jump_before_m: 1.1,
-            hear: true,
             snap_near_m: 3.0,
-            defuse: true,
             defuse_p: 0.3,
             defuse_walk_m: 10.0,
             defuse_walk_s: 8.0,
@@ -496,15 +329,12 @@ impl Default for TrapTuning {
             per_life: 1,
             cap_team: 4,
             reach_m: 1.0,
-            press_landing_m: Some(1.0),
+            press_landing_m: 1.0,
             lateral_m: 0.9,
             route_ahead_m: 12.0,
-            on_the_pass: Some(PassTuning::default()),
-            keep_off: Some(KeepOff::default()),
-            promise_match: PromiseMatch::Reach,
-            release: TrapRelease::Client,
+            on_the_pass: PassTuning::default(),
+            keep_off: KeepOff::default(),
             camper_job: Some(CamperJob::default()),
-            look_over_heard: true,
             ring_m: 1.3,
             friend_m: 2.5,
             near_own_m: 4.0,
@@ -522,11 +352,9 @@ impl Default for TrapTuning {
             look_ms: 900,
             cooldown_s: 20.0,
             react: ReactTuning::default(),
-            lanes: TrapLanes::Facing,
-            sensed_near: Some(SensedNear { within_m: 40.0 }),
-            halt_look: true,
-            fresh_ring: Some(FreshRing::default()),
-            press_clear: Some(PressClear::default()),
+            sensed_near: SensedNear { within_m: 40.0 },
+            fresh_ring: FreshRing::default(),
+            press_clear: PressClear::default(),
         }
     }
 }
@@ -538,14 +366,14 @@ impl Check for TrapTuning {
             "traps.reach_m",
         )?;
         check(
-            self.press_landing_m
-                .is_none_or(|m| m >= super::super::traps::TRIGGER_M)
+            self.press_landing_m >= super::super::traps::TRIGGER_M
                 && super::super::traps::press_reachable(self),
             "traps.press_landing_m",
         )?;
         check(
-            self.on_the_pass
-                .is_none_or(|p| p.route_ahead_m >= 2.0 && p.route_ahead_m <= self.route_ahead_m && p.gain >= 0.0),
+            self.on_the_pass.route_ahead_m >= 2.0
+                && self.on_the_pass.route_ahead_m <= self.route_ahead_m
+                && self.on_the_pass.gain >= 0.0,
             "traps.on_the_pass",
         )?;
         check(
@@ -578,13 +406,13 @@ impl Check for TrapTuning {
         check(self.tolerance_rad > 0.0 && self.look_ms > 0, "traps.look")?;
         check(
             // Under `enemy_near_m` it is harmless: an enemy sensed that near is also known that near.
-            self.sensed_near.is_none_or(|n| n.within_m > 0.0 && n.within_m <= 200.0),
+            self.sensed_near.within_m > 0.0 && self.sensed_near.within_m <= 200.0,
             "traps.sensed_near",
         )?;
-        check(self.keep_off.is_none_or(|k| (0.75..=4.0).contains(&k.hard_m)), "traps.keep_off")?;
-        check(self.fresh_ring.is_none_or(|f| f.for_ms <= 60_000), "traps.fresh_ring")?;
+        check((0.75..=4.0).contains(&self.keep_off.hard_m), "traps.keep_off")?;
+        check(self.fresh_ring.for_ms <= 60_000, "traps.fresh_ring")?;
         check(
-            self.press_clear.is_none_or(|c| (0.6..=3.0).contains(&c.clear_m) && (0.0..=3.0).contains(&c.sweep_s)),
+            (0.6..=3.0).contains(&self.press_clear.clear_m) && (0.0..=3.0).contains(&self.press_clear.sweep_s),
             "traps.press_clear",
         )?;
         let r = &self.react;

@@ -12,12 +12,6 @@ pub struct GridTuning {
     /// (`SRP_BOT_TUNING`, read once at its start: `Maps::configured`), the
     /// bench's this run's tuning (`SRP_BENCH_TUNING`).
     pub gap_links: bool,
-    /// `Ctx::path_dist` is the regions' walk between floors when a target
-    /// is a storey off; off, the straight
-    /// ground distance whatever the floor, with Collect's batteries a storey
-    /// off priced by the walk as before (the bench's switch,
-    /// `SRP_BENCH_FLOOR_PATHS=1` on). On by default..
-    pub floor_paths: bool,
     /// Whether the maps' walk grids are built with the numbers the 0.26g clients run
     /// ([`mapdata::Body::client`]: step 0.8 and ground walked up to 55°, `startup.cfg`), not the exe's
     /// defaults (0.6, 50°): the pile of barrels the owner walks up from one side, and no jump onto ground
@@ -303,22 +297,6 @@ pub struct GridTuning {
     /// nor the sprint. The exe's walk agrees with the exe on 55 of 57 links. Exe-proven, so ON and kept by `all_off`. A grid is
     /// the map's.
     pub walk_gait: bool,
-    /// [A334] Whether a route's straight legs (the pull, `path.rs`) are walked by the client's walk tick (the grid's walker,
-    /// `mapdata::WalkGrid::pull_walk_verdict`: the controller pass's walk test with the exe's collision rules), and a leg it does
-    /// not walk is pulled back a floor at a time to one it walks (or to the path's next floor). With the client-tick stand-in
-    /// 93 % of the routes stuck are on pulled legs over several cells (fx-zones' route-stuck table on 65c6990b: 290 of 314).
-    /// Only a risky leg is walked (a floor under the wall hold or a step), shortened to 11.4 m first, with the walks of a poll
-    /// in a budget of walk ticks (`path::PULL_WALK_TICKS_A_POLL`): the worst poll is no worse than with it off. Not a build
-    /// input: the grids and their key are the same either way. OFF: with the stand-in human pinned (#1460) the bots' own harm
-    /// is worse at jumps (16 matches: jumps failed 52 -> 124, jumps wrong +35 %, stuck s +10 %). That was the press from below a
-    /// ledge's take-off (#1805). ON since: harm-pullwalk3 on 5455d2bd (8 maps x 2 seeds, TDM + batt) no pooled harm; its one
-    /// harm row (map 3) is the rim jumps' press, which fails with it off too (A386).
-    pub pull_walk: bool,
-    /// [A388] Whether the client's walker the reckoning's kept controller walks (and the pulled legs' walk, the client step) is
-    /// the game's shapes met by the exe's own cast (`mapdata::controller::Collision::build_exe`: exactness row 4, the port's
-    /// step equals the exe's on 265 of 276 rim steps there, against 83 of 276 on the walker triangles with the Bullet caster), not
-    /// the walker triangles. Not a build input: the grids and their key are the same either way. On (a correctness fix, `KEPT_RIGHT`).
-    pub walker_shapes: bool,
     /// [nav-pocket (a)] Whether the maps' walk grids count a pocket's exit toward its way out only where a client press flown from
     /// its take-off (every press the rim jumps fly, on the game's shapes) comes to rest on a floor out of the pocket with 0.2 m
     /// of landing leads through it (`mapdata::Body::exits_flown`, `mapdata::grid::narrow`). A pocket with none is shut, and no
@@ -385,7 +363,6 @@ impl Default for GridTuning {
     fn default() -> Self {
         Self {
             gap_links: true,
-            floor_paths: true,
             client_numbers: true,
             exact_erosion: true,
             honest_drops: true,
@@ -428,8 +405,6 @@ impl Default for GridTuning {
             share0_drop: true,
             rim_walk_on: true,
             walk_gait: true,
-            pull_walk: true,
-            walker_shapes: true,
             exits_flown: true,
             jump_window_cut: false,
             jump_window_taught: true,

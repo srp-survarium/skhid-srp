@@ -213,8 +213,7 @@ impl PaceState {
             return Some((Found::Feet, by));
         }
         // The destination, for the last stretch to it (the plays' own rule's goal clause).
-        if tuning.goal_clause
-            && let Some(goal) = goal
+        if let Some(goal) = goal
             && feet.distance_xz(goal) < tuning.goal_walk_m.get()
             && let Some(by) = near(goal)
         {
@@ -373,7 +372,7 @@ mod tests {
     fn the_goal_clause_walks_only_the_last_stretch_to_a_destination_near_a_known_danger() {
         let memory = memory_with(&[(at(100.0, 0.0), Source::Seen, 0)]);
         let goal = Some(at(90.0, 0.0));
-        let with = PaceTuning { goal_clause: true, ..tuning() };
+        let with = tuning();
         // 70 m from the destination, 30 m from the danger: nothing in the ring of the feet (100 m off) or of the 12 m ahead.
         let mut state = PaceState::default();
         assert_eq!(state.decide(&with, 100, at(20.0, 0.0), &[], goal, &memory), Gate::Run);
@@ -381,14 +380,12 @@ mod tests {
         let mut near = PaceState::default();
         let gate = near.decide(&with, 200, at(65.0, 0.0), &[], goal, &memory);
         assert!(matches!(gate, Gate::Walk(Walk::Ring { at: Found::Goal, .. }) | Gate::Walk(Walk::Ring { at: Found::Feet, .. })), "{gate:?}");
-        // Without the clause, or with no destination: the same bot runs while the feet and the path are clear.
-        let mut off = PaceState::default();
+        // With no destination: the same bot runs while the feet and the path are clear.
         let clear = PaceTuning { ring_m: crate::v026g::bots::tuning::Metres::of(20.0), leave_m: crate::v026g::bots::tuning::Metres::of(22.0), ..tuning() };
-        assert_eq!(off.decide(&PaceTuning { goal_clause: false, ..clear.clone() }, 300, at(65.0, 0.0), &[], goal, &memory), Gate::Run);
         let mut none = PaceState::default();
-        assert_eq!(none.decide(&PaceTuning { goal_clause: true, ..clear.clone() }, 300, at(65.0, 0.0), &[], None, &memory), Gate::Run);
+        assert_eq!(none.decide(&clear, 300, at(65.0, 0.0), &[], None, &memory), Gate::Run);
         let mut found = PaceState::default();
-        let gate = found.decide(&PaceTuning { goal_clause: true, ..clear }, 300, at(65.0, 0.0), &[], goal, &memory);
+        let gate = found.decide(&clear, 300, at(65.0, 0.0), &[], goal, &memory);
         assert!(matches!(gate, Gate::Walk(Walk::Ring { at: Found::Goal, .. })), "{gate:?}");
     }
 

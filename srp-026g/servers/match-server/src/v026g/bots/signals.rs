@@ -267,14 +267,14 @@ impl Skill {
         }
         let before = self.skill;
         if kd > tuning.kd_high {
-            if tuning.step_reset && self.steps_up > 0 {
+            if self.steps_up > 0 {
                 self.reset = Some((StepWay::Up, self.steps_up));
                 self.steps_up = 0;
             }
             self.steps_down += 1;
             self.skill -= tuning.step / self.steps_down.min(10) as f32;
         } else if kd < tuning.kd_low {
-            if tuning.step_reset && self.steps_down > 0 {
+            if self.steps_down > 0 {
                 self.reset = Some((StepWay::Down, self.steps_down));
                 self.steps_down = 0;
             }

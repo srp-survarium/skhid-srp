@@ -1,7 +1,8 @@
 use crate::v026g::bots::arc;
 use crate::v026g::bots::grenade_threat::AvoidStats;
 use crate::v026g::bots::live_grenades::{LiveGrenade, Phase, ThrowCounts};
-use crate::v026g::bots::pitch::{Pitch, PitchScale};
+use crate::v026g::bots::pitch::Pitch;
+use crate::v026g::bots::tests::standin::PitchScale;
 use crate::v026g::bots::reflex::GrenadeStats;
 use crate::v026g::bots::tests::standin_grenade;
 
@@ -537,10 +538,10 @@ fn blast_rest_with_view(scale: PitchScale, pitch: f32) -> Vec3 {
 pub(crate) fn the_blast_goes_off_where_the_views_elevation_sends_it_in_the_clients_unit() {
     let elevation = 0.5;
     let by_radians = blast_rest_with_view(PitchScale::Radian, elevation);
-    let by_unit = blast_rest_with_view(PitchScale::Client, Pitch::of_elevation(elevation, PitchScale::Client).units());
+    let by_unit = blast_rest_with_view(PitchScale::Client, Pitch::of_elevation(elevation).units());
     assert!(by_radians.distance_xz(by_unit) < 1e-3, "{by_radians:?} against {by_unit:?}");
     // The unit taken for a radian is a different throw.
-    let taken_for_radian = blast_rest_with_view(PitchScale::Radian, Pitch::of_elevation(elevation, PitchScale::Client).units());
+    let taken_for_radian = blast_rest_with_view(PitchScale::Radian, Pitch::of_elevation(elevation).units());
     assert!(by_radians.distance_xz(taken_for_radian) > 0.3, "{by_radians:?} against {taken_for_radian:?}");
 }
 

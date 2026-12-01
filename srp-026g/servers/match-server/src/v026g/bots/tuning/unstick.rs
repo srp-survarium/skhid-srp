@@ -43,14 +43,6 @@ pub struct UnstickTuning {
     pub suicide_wait_ms: u32,
     /// The bit is held this many ticks (the J0 run's, `SUICIDE_TICKS`).
     pub suicide_ticks: u8,
-    /// A world the bot has no reckoning of (`BodyTrack::last_meant` none: it
-    /// came newer than every tick the bot decided, as in a burst) says how far
-    /// the bot's keys meant to move it only by the keys that world shows: a
-    /// walk key held means a walk, none means the bot stood. Off,
-    /// an unknown way is a walk, and a body at rest is flagged stuck
-    /// (`stuck::Stuck::walking`; School 12a83438 2:38.2: four resting bots at
-    /// once).
-    pub unknown_meant_needs_keys: bool,
     /// A body that held walk keys this long, ms, without getting [`PROGRESS_M`](super::super::stuck::PROGRESS_M) further along
     /// its route is not getting there (it goes round a post it cannot pass: J0 0cec7eab, the notch of the team 0 deck, 95 s):
     /// the leg it fails on is kept clear of for the spot's time and the route is planned again. None: the watch is off (the
@@ -78,51 +70,11 @@ pub struct UnstickTuning {
     /// Plant's spawn ledge: 9 live bots held 1-9 minutes). On by default: the by-side bench of the 16 offered maps (192
     /// pairs) had 16.6 stuck notes a bot-hour against 19.6 (z -4.8), no self-kill either side, no cost to score or deliveries.
     pub drop_shut: Option<DropShut>,
-    /// A drop shut ([`Self::drop_shut`]) keeps a search off its landing only while the body stands over the landing by more than
-    /// the least a drop off a top falls below the feet (`stuck::DROP_SHUT_BELOW_M`, 0.2 m): the drop was shut at its top, and a
-    /// body that got down to the landing's height anyway (a fall, a slide, another way) walks on those floors. A251, PROVEN by
-    /// the route search's checks one by one: Vector Laboratory, a body at 11.6 whose only way out lay over the landings of the
-    /// drops it had shut (11.59; each new shut lengthened them, to 184 s) had no way for 63 s, 635 of the 64 matches' 4,311
-    /// no-way ticks. On by default (A251's bench, both switches, 64 matches: no-way ticks 4,311 -> 2,970, Vector Laboratory day 2
-    /// 720 -> 144, stuck notes 146 -> 143); the all-off arm keeps it (its old value is the proven trap). Off: every shut drop's
-    /// landing is kept off, wherever the body is.
-    pub drop_shut_from_top: bool,
-    /// A search that finds no way while the body holds drops it shut ([`Self::drop_shut`]) searches once more without them, in
-    /// the same poll: a way found is taken (the shut drops are its only way, so it takes one again, as a stuck spot is gone
-    /// through when there is no way round), and no way without them either proves the goal has none for the plays. A275,
-    /// PROVEN by the failed searches searched again (A93's cells, Vector Laboratory and Chemical Plant, 192 matches an arm): the
-    /// largest class of failed searches (443 of 1,010 with A93's five switches at their old values, 887 of 1,657 with them on)
-    /// had a way without the body's own shut drops, all on Chemical Plant batteries' walkway beams (x 64-66, z 62-68), where a
-    /// bot fallen in at the match's start stood about 45 s with no way and no proof (its play kept the goal, searched every
-    /// 0.5 s). On by default (A275's benches: those cells, 192 matches an arm, both teams: time held at that ledge 500 s ->
-    /// 68 s, the longest 55 s -> 13 s, failed searches 1,658 -> 631, A123's gap_failed_above 198 -> 97, stuck seconds -6.9 %
-    /// (z -2.8), kills and deliveries level; by side, 8 maps x 6/8/10, 288 pairs: every outcome level); the all-off arm keeps
-    /// it (its old value is the proven trap). Off: a shut drop is kept off for its whole time, whatever is left.
-    pub drop_shut_last_resort: bool,
     /// [owner-14 row 3] A jump or drop the bodies of this match failed [`DeadLinksTuning::after`] times, whichever bots (a
     /// jump the motor gave up, `stuck::Stuck::failed_jump`; a drop held at its top, [`Self::drop_shut`]), is shut to every
     /// search of every bot of the team for the rest of the match, and the map's dead-link list is written to the log
-    /// (`dead_links.rs`). PROVEN need (the owner's 14 matches, 2026-11-11): one drop off Vector Laboratory's raised spawn
-    /// platform failed 95 times out of 95, by 18 bots, each learning it alone for 45 s. Its safety is
-    /// [`Self::drop_shut_last_resort`]: a search with no way while dead links are shut searches again without them. None:
-    /// each bot remembers only its own failures, for their own time (as before).
+    /// (`dead_links.rs`). None: each bot remembers only its own failures, for their own time.
     pub dead_links: Option<DeadLinksTuning>,
-    /// [A351 change] No link is failed or dead on the model's word when a world shows the body up it: a route jump the motor
-    /// gave up (`stuck::Stuck::failed_jump`) whose watched world then shows the body on the top's floors (`motor::on_top`,
-    /// A387's judge, which already starts the motor's tries again) is taken back: its shut to the body's searches lifted,
-    /// its failure not told to the match; and a link the match knew failed is made for the rest of it ([`Self::dead_links`]:
-    /// a shut one opened, none shut by later failures). The owner-14 review's 12 dead links held 2 the client makes (the
-    /// model's wrong "short"). Off: a failure stands whatever the next world shows.
-    pub link_made: bool,
-    /// The stuck recovery's back-off and sidestep keys (`Bots::fixed`'s escapes) are taken only where the way they go has a
-    /// floor under it all along ([`Tactics::floor_free_step`](super::super::tactics::Tactics::floor_free_step)): no edge
-    /// over a lip's drop, no wall above a step; with none left the recovery takes no walk key (the sidestep's jump in place).
-    /// A271, PROVEN by the A265 walk: on Station 705's 0.10 m rail top the sidestep's back-diagonal jump carried a bot 3.3 m
-    /// off the rail to the ground, its escape checked against the zones only. On by default (A271's bench, whole match, the
-    /// 16 offered maps x seeds 5-8, 64 matches an arm: falls off the route that began in a recovery's keys 17 -> 4, falls off
-    /// the route 357 -> 287, stuck again at a spot 28 -> 20, stuck notes 169 -> 155; kills, deaths, deliveries within 1.5 %);
-    /// the all-off arm keeps it (its old value is the proven fall). Off: the zones alone, as before.
-    pub escape_floor: bool,
 }
 
 /// [`UnstickTuning::suicide_loud`]: a hopeless bot may kill itself with enemies sensed around it, once it has been hopeless
@@ -187,17 +139,12 @@ impl Default for UnstickTuning {
             suicide_min_tickets: 5,
             suicide_wait_ms: 4_000,
             suicide_ticks: 3,
-            unknown_meant_needs_keys: true,
             progress_ms: Some(6_000),
             blind_stop_ms: Some(4_500),
             home_no_way_ms: Some(20_000),
             home_gate_max_ms: Some(90_000),
             drop_shut: Some(DropShut::default()),
-            drop_shut_from_top: true,
-            drop_shut_last_resort: true,
             dead_links: Some(DeadLinksTuning::default()),
-            link_made: true,
-            escape_floor: true,
         }
     }
 }

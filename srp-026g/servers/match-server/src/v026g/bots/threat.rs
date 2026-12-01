@@ -1013,8 +1013,8 @@ pub struct SpotRules {
 impl SpotRules {
     pub fn of(tuning: &crate::v026g::bots::tuning::ThreatTuning) -> Self {
         Self {
-            model: if tuning.area { SpotModel::Area { m: AREA_M } } else { SpotModel::Point },
-            recast: tuning.recast,
+            model: SpotModel::Area { m: AREA_M },
+            recast: true,
             sniper: match tuning.sniper_memory {
                 Some(m) => SniperLife::Remembered { memory_ms: (m.memory_s.max(0.0) * 1000.0) as u32 },
                 None => SniperLife::WhileSensed,

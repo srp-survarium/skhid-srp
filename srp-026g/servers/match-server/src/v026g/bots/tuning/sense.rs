@@ -1,34 +1,31 @@
 use super::*;
 
-/// How far sounds are heard: the flat ranges or the game's (the default).
+/// The game's hearing ranges (H1b, `sense.rs`): 3D distance, crouched movement heard within `crouch_step_m`,
+/// and no range past the sound's cull in the data.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HearingRanges {
-    /// The ranges of `SenseTuning` as they are, by the ground distance; a
-    /// crouched enemy is never heard.
-    Flat,
-    /// The game's (H1b, `sense.rs`): a distance in 3D (a sound is not
-    /// damped by a floor, LIKELY: the sound module's emit path has no ray,
-    /// 0x5CFF0); an enemy moving crouched is heard within `crouch_step_m`
-    /// (the walking step's curve at 0.4 x the volume: crouch-steps-2, live
-    /// since revision 31; the ratio PROVEN, so the range follows from the
-    /// walking `step_m`, which is the one GUESS: 2.3 m at 6, 4.5 at 8, 5.5
-    /// at 10); no range past the sound's cull in the data, a step or a
-    /// sprint 17 m (`steps.spl`) and a reload 9 m (`weapons_reloading.spl`),
-    /// whatever the hearing cheat multiplies.
-    Game { crouch_step_m: f32 },
+#[serde(default, deny_unknown_fields)]
+pub struct HearingRanges {
+    pub crouch_step_m: f32,
 }
 
-/// How far a shot is heard: the flat range or the shooter's weapon's.
+impl Default for HearingRanges {
+    fn default() -> Self {
+        Self { crouch_step_m: 4.5 }
+    }
+}
+
+/// Shots heard by the shooter's weapon reach (`shot_reach.rs`: 55, 100, 150 or 200 m),
+/// falling back to `unknown_m` when the weapon is unknown.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ShotRanges {
-    /// `SenseTuning::shot_m` for every shot, times the hearing cheat.
-    Flat,
-    /// The weapon's own reach (`shot_reach.rs`: 55, 100, 150 or 200 m, the
-    /// game's sound data), `unknown_m` where the shooter's weapon is not
-    /// known; the hearing cheat takes a shot no farther than that.
-    ByWeapon { unknown_m: f32 },
+#[serde(default, deny_unknown_fields)]
+pub struct ShotRanges {
+    pub unknown_m: f32,
+}
+
+impl Default for ShotRanges {
+    fn default() -> Self {
+        Self { unknown_m: 150.0 }
+    }
 }
 
 /// What a bot sees and hears (`player_bots_behaviour.md` §2).
@@ -97,15 +94,9 @@ pub struct SenseTuning {
     /// Shots heard at the flat range or by the weapon
     /// ([`ShotRanges`], H1c, the default).
     pub shots: ShotRanges,
-    /// The sprint sound follows the body (H1a). `None` (off): a
-    /// bot or player holding SPRINT and FORWARD makes the sprint sound, as it
-    /// was. `Some(m/s)`: only when the body also moves that fast, so a body
-    /// the client keeps out of the sprint state (`base_player::can_sprint`
-    /// 0x2DBF40: a battery in hand, overburdened, low stamina) is heard as
-    /// the walking step it plays (3.5 m/s walk, 5.0 sprint, `kin`; the gap
-    /// between them is the threshold). PROVEN rule, the threshold a GUESS in
-    /// 4.25 (the middle) to 4.6; a body slowed by its kit can sprint under it.
-    pub sprint_body_mps: Option<f32>,
+    /// The sprint sound follows the body (H1a): only when the body moves at least this fast (m/s),
+    /// so a body kept out of sprint by the client is heard as walking steps.
+    pub sprint_body_mps: f32,
     /// A heard position's error per metre of distance.
     pub heard_error: f32,
     /// What one bot senses its teammates know this much later, ms.
@@ -128,15 +119,6 @@ pub struct SenseTuning {
     /// Timed batteries: a station's spawner seen this long ago is worth a
     /// look again, ms.
     pub spawner_recheck_ms: u32,
-    /// The sight refresh as a whole, **on by default; with it off the bots are the old tip's** (a sight is
-    /// stamped with the poll clock and read on the tick clock for 400 ms after the think that sensed it, by
-    /// that think alone; the enemies in view take the poll's rays and a poll's order turns; no look, grace or
-    /// hold is used). On: one information clock for every sight (`MatchView::clock`), the target's sight
-    /// refreshed by the aim's own look every 100 ms, a failed look ending a sight only after
-    /// `sight_grace_ms`, an untested one kept to `sight_untested_ms`, the enemies in view tested outside the
-    /// poll's rays, a binding poll's rays shared by `fair_share`, and the hold below when set
-    /// (`CheatTuning::sight_hold_ms`). `SRP_BENCH_SIGHT_REFRESH=1` is the one bench setting for all of it.
-    pub sight_refresh: bool,
     /// A sight no look has tested goes on this long, ms on the information
     /// clock (`know::SIGHT_UNTESTED_MS`): the longest think gap and a tick.
     pub sight_untested_ms: u32,
@@ -172,10 +154,10 @@ impl Default for SenseTuning {
             use_m: 8.0,
             step_m: 8.0,
             step_speed: 1.5,
-            ranges: HearingRanges::Game { crouch_step_m: 4.5 },
+            ranges: HearingRanges::default(),
             use_ray_m: 1.8,
-            shots: ShotRanges::ByWeapon { unknown_m: 150.0 },
-            sprint_body_mps: Some(4.6),
+            shots: ShotRanges::default(),
+            sprint_body_mps: 4.6,
             heard_error: 0.15,
             callout_ms: 1_000,
             forget_ms: 3_000,
@@ -185,7 +167,6 @@ impl Default for SenseTuning {
             battery_rays: 3,
             battery_moved_m: 0.2,
             spawner_recheck_ms: 45_000,
-            sight_refresh: true,
             sight_untested_ms: crate::v026g::bots::know::SIGHT_UNTESTED_MS,
             sight_grace_ms: crate::v026g::bots::know::SIGHT_GRACE_MS,
         }
@@ -262,21 +243,15 @@ impl Check for SenseTuning {
             self.bush_notice >= 0.0 && self.grass_notice >= 0.0 && self.foliage_cap >= 1.0,
             "sense.bush_notice, grass_notice, foliage_cap",
         )?;
-        check(self.sprint_body_mps.is_none_or(|v| v > 0.0), "sense.sprint_body_mps")?;
+        check(self.sprint_body_mps > 0.0, "sense.sprint_body_mps")?;
         check(self.use_ray_m >= 0.1 && self.use_ray_m <= 5.0, "sense.use_ray_m")?;
         check(
-            match self.shots {
-                ShotRanges::Flat => true,
-                ShotRanges::ByWeapon { unknown_m } => unknown_m > 0.0,
-            },
-            "sense.shots.by_weapon.unknown_m",
+            self.shots.unknown_m > 0.0,
+            "sense.shots.unknown_m",
         )?;
         check(
-            match self.ranges {
-                HearingRanges::Flat => true,
-                HearingRanges::Game { crouch_step_m } => crouch_step_m > 0.0 && crouch_step_m <= self.step_m,
-            },
-            "sense.ranges.game.crouch_step_m",
+            self.ranges.crouch_step_m > 0.0 && self.ranges.crouch_step_m <= self.step_m,
+            "sense.ranges.crouch_step_m",
         )?;
         check(
             self.sight_grace_ms >= 150 && self.sight_untested_ms >= self.sight_grace_ms,

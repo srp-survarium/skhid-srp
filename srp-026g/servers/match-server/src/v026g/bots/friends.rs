@@ -72,7 +72,7 @@ use serde::{Deserialize, Serialize};
 
 use survarium::v026g::weapons::{Stance, character_dispersion};
 
-use super::guns::{Gun, Handling, SHOTGUN_CATEGORY};
+use super::guns::{Gun, SHOTGUN_CATEGORY};
 use super::kin::forward;
 use super::view::{MatchView, Place, PlaceView};
 use crate::v026g::drive::key;
@@ -81,19 +81,13 @@ use crate::v026g::drive::key;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FriendlyFireTuning {
-    /// Off: the bot fires whoever is in the way (as before 2026-10-23).
-    pub on: bool,
     /// The body's half width, metres (the upper body capsule's 0.215 m
     /// and the arms).
     pub body_m: f32,
     /// Added for a human teammate, whose body is reckoned between his
     /// inputs, metres.
     pub human_m: f32,
-    /// Where the spread of the shot comes from ([`SpreadSource`]).
-    pub spread_source: SpreadSource,
-    /// The spread of the shot by handling, degrees from the line, for
-    /// [`SpreadSource::Constants`]: an automatic weapon's bloom over a burst,
-    /// one round of a semi-automatic or bolt weapon, a shotgun's pellets.
+    /// Legacy handling spread constants (unused; spread always comes from weapon data).
     pub spread_deg: SpreadDeg,
     /// Teammates this far past the target count too, metres: a miss goes
     /// on, and so do the rounds after a kill (in 0x60aeff4f two bots were
@@ -105,12 +99,6 @@ pub struct FriendlyFireTuning {
     /// from a teammate a few metres on, and the game's bullet met him
     /// there (0: none).
     pub near_m: f32,
-    /// Each teammate is also taken where his velocity puts him at the
-    /// tick being decided: a bot decides its input up to two ticks before
-    /// the game plays it, from a view of the teammates as of the clock (a
-    /// human's reckoned to the clock from his last input). Off: where the
-    /// view has him.
-    pub lead: bool,
     /// Added to that lead, ms. GUESS.
     pub lead_extra_ms: u32,
     /// A teammate whose feet are this near the shooter's, metres, blocks
@@ -121,20 +109,6 @@ pub struct FriendlyFireTuning {
     /// bot's picture, and one beside or in front of it can be behind it
     /// there (0: off).
     pub touch_m: f32,
-}
-
-/// Where [`FriendlyFireTuning::spread`] takes the spread of a shot from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SpreadSource {
-    /// The weapon's own `dispersion` block and the player's character dispersion, as the game's shot reads them
-    /// (`get_dispersed_bullet_direction` 0x2E1D50, PROVEN, `player_bots_weapons.md` §9): the line a bullet takes
-    /// is within half the cone of the aim, the cone being the base alone once the sights are in and the base, the
-    /// stance's part and the bloom before; a shotgun's pellets turn again by up to half the ammunition's
-    /// `buck_dispersion` (`get_dispersed_buckshot_direction` 0x2E2120, PROVEN).
-    Data,
-    /// [`FriendlyFireTuning::spread_deg`], by handling (the numbers before the data was read; GUESS).
-    Constants,
 }
 
 /// How the shooter's sights are, for the cone of the shot ([`FriendlyFireTuning::spread`]).
@@ -176,10 +150,8 @@ pub struct SpreadDeg {
 impl Default for FriendlyFireTuning {
     fn default() -> Self {
         Self {
-            on: true,
             body_m: 0.35,
             human_m: 0.25,
-            spread_source: SpreadSource::Data,
             spread_deg: SpreadDeg {
                 auto: 3.0,
                 semi: 1.5,
@@ -188,7 +160,6 @@ impl Default for FriendlyFireTuning {
             },
             past_target_m: 15.0,
             near_m: 0.63,
-            lead: true,
             lead_extra_ms: 0,
             touch_m: 2.0,
         }
@@ -196,27 +167,9 @@ impl Default for FriendlyFireTuning {
 }
 
 impl FriendlyFireTuning {
-    /// The spread of `gun`'s shot, radians from the line, with the sights as `sights`: by the weapon's data
-    /// ([`SpreadSource::Data`]) or, by handling, a shotgun's (category 14) pellets whatever its action, else its
-    /// handling ([`SpreadSource::Constants`]).
+    /// The spread of `gun`'s shot, radians from the line, with the sights as `sights`: by the weapon's data.
     pub fn spread(&self, gun: &Gun, sights: Sights) -> f32 {
-        let deg = match self.spread_source {
-            SpreadSource::Data => spread_of_data(gun, sights),
-            SpreadSource::Constants => self.spread_of_handling(gun),
-        };
-        deg.to_radians()
-    }
-
-    fn spread_of_handling(&self, gun: &Gun) -> f32 {
-        if gun.category == SHOTGUN_CATEGORY {
-            self.spread_deg.shotgun
-        } else {
-            match gun.handling {
-                Handling::Burst(_) => self.spread_deg.auto,
-                Handling::Semi | Handling::Barrels => self.spread_deg.semi,
-                Handling::Bolt => self.spread_deg.bolt,
-            }
-        }
+        spread_of_data(gun, sights).to_radians()
     }
 }
 
@@ -309,9 +262,6 @@ pub fn blocking_with(
     t: &FriendlyFireTuning,
     mut sees: impl FnMut(Vec3, Vec3) -> bool,
 ) -> Option<Blocked> {
-    if !t.on {
-        return None;
-    }
     let eye = me.eye();
     let mut best: Option<(f32, Place, f32)> = None;
     for other in mates(me, view) {
@@ -348,9 +298,6 @@ pub fn closest(
     ahead_s: f32,
     t: &FriendlyFireTuning,
 ) -> Option<Near> {
-    if !t.on {
-        return None;
-    }
     mates(me, view)
         .flat_map(|other| assess(me, other, dirs, distance, spread, ahead_s, t))
         .min_by(|a, b| a.room().total_cmp(&b.room()))
@@ -547,13 +494,12 @@ mod tests {
 
     /// The spread from the data is half the game's cone (`player_bots_weapons.md` §9): the base alone with the sights
     /// in; from the hip the stance's part times the weapon's hip multiplier too; a shotgun's pellets turn again by
-    /// half the ammunition's cone. The constants stay one switch away, as they were.
+    /// half the ammunition's cone.
     #[test]
     fn the_spread_is_read_from_the_weapons_data() {
         use survarium::v026g::weapons::weapon_named;
         let gun = |name: &str| Gun::of(weapon_named(name).unwrap());
         let t = FriendlyFireTuning::default();
-        assert_eq!(t.spread_source, SpreadSource::Data);
         let deg = |g: &Gun, s: Sights| t.spread(g, s).to_degrees();
         let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
         let (uzi, mosin, toz) = (gun("uzi"), gun("mosin_nagant"), gun("toz_34"));
@@ -571,12 +517,6 @@ mod tests {
         assert!(close(deg(&uzi, Sights::of(false, key::FORWARD | key::BACK, false)), (0.3 + 5.0) / 2.0));
         // A shotgun adds its pellets' cone (the buckshot's 4 degrees).
         assert!(close(deg(&toz, Sights::AimedIn), (1.0 + 4.0) / 2.0));
-        let constants = FriendlyFireTuning { spread_source: SpreadSource::Constants, ..t };
-        for sights in [Sights::AimedIn, idle] {
-            assert!(close(constants.spread(&uzi, sights).to_degrees(), 3.0));
-            assert!(close(constants.spread(&mosin, sights).to_degrees(), 0.75));
-            assert!(close(constants.spread(&toz, sights).to_degrees(), 4.0));
-        }
     }
 
     fn body(place: Place, team: u8, feet: Vec3, bot: bool) -> PlaceView {

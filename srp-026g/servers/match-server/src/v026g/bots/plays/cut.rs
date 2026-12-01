@@ -303,8 +303,8 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             continue;
         }
         // A Cut the bot runs is not judged by the crowd that has come to its
-        // point (the friends there are the cut): `commit.cut_given_crowd`.
-        let given: &[(Input, f32)] = if runs && cx.tuning.commit.cut_given_crowd {
+        // point (the friends there are the cut).
+        let given: &[(Input, f32)] = if runs {
             &[(Input::FriendsNearTarget, 0.0)]
         } else {
             &[]
@@ -666,11 +666,8 @@ mod tests {
                 .any(|c| c.kind == PlayKind::Cut && c.target == TargetRef::Point(at))
         };
         assert!(!offered(&s));
-        // The bot runs it already: off, the crowd still ends it ...
+        // The bot runs it already: the crowd is no reason to leave it.
         s.current = Some((PlayKind::Cut, TargetRef::Point(at), 0));
-        assert!(!offered(&s));
-        // ... on, the crowd is no reason to leave it.
-        s.tuning.commit.cut_given_crowd = true;
         assert!(offered(&s));
         // And a Cut it does not run is still not started into the crowd.
         s.current = None;

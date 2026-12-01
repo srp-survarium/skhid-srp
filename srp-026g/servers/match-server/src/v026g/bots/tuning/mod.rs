@@ -113,7 +113,6 @@ pub use aim::AimTuning;
 pub use aim::Calibration;
 pub use aim::ClassAim;
 pub use aim::ClassCalibration;
-pub use aim::SkillCurve;
 pub use aim::SkillTactics;
 pub use aim::SkillTuning;
 pub use aim::Tactic;
@@ -130,12 +129,7 @@ pub use cover::Share;
 pub use cover::SpotCost;
 pub use grid::GridTuning;
 pub use grid::PULL_HOLD_M;
-pub use hazard::EscapeRule;
 pub use hazard::HazardTuning;
-pub use hazard::RouteCrossing;
-pub use hazard::ZonePools;
-pub use heal::DrugAmounts;
-pub use heal::DrugStops;
 pub use heal::HealTuning;
 pub use heal::NeedWeights;
 pub use kit::KitTuning;
@@ -164,7 +158,6 @@ pub use spacing::LaneDrawTuning;
 pub use spacing::SpacingTuning;
 pub use take::DropImpossible;
 pub use take::Spend;
-pub use take::TakePitch;
 pub use take::TakeTuning;
 pub use take::TeamMemory;
 pub use take::ZoneErrand;
@@ -190,10 +183,8 @@ pub use team::RaidApproach;
 pub use team::RaidRegroup;
 pub use team::RaidReplan;
 pub use team::SEARCH_FLOORS_PER_POLL;
-pub use team::SearchQueue;
 pub use team::SecondTaker;
 pub use team::SniperMemory;
-pub use team::StaminaRates;
 pub use team::ThinkTuning;
 pub use team::ThreatTuning;
 pub use teams::TeamTunings;
@@ -203,11 +194,8 @@ pub use traps::KeepOff;
 pub use traps::LaneSource;
 pub use traps::PassTuning;
 pub use traps::PressClear;
-pub use traps::PromiseMatch;
 pub use traps::ReactTuning;
 pub use traps::SensedNear;
-pub use traps::TrapLanes;
-pub use traps::TrapRelease;
 pub use traps::TrapTuning;
 pub use unstick::DeadLinksTuning;
 pub use unstick::DropShut;
@@ -361,19 +349,18 @@ impl Tuning {
             wall_clearance: self.needs_wall_clearance(),
             open_sides: self.needs_open_sides(),
             pull_hold: None,
-            pull_walk: self.grid.pull_walk,
-            walker_shapes: self.grid.walker_shapes,
+            pull_walk: true,
+            walker_shapes: true,
         }
     }
 
     pub fn needs_wall_clearance(&self) -> bool {
-        self.think.wall_clear_corners
+        true
     }
 
-    /// The support at a ledge the maps' grids make their table of open sides for (`mapdata::WalkGrid::open_toward`), if this tuning
-    /// needs it ([`super::kin::Edge::ClientWalksOff`]): the one place that says it, as [`Self::needs_wall_clearance`].
+    /// Always `None`: `Edge::ClientWalksOff` is removed and the kept controller handles edges.
     pub fn needs_open_sides(&self) -> Option<f32> {
-        (self.kin.edge == super::kin::Edge::ClientWalksOff).then_some(super::body::SUPPORT_M)
+        None
     }
 
     /// The hash of the tuning as it runs (its JSON), for the traces.
@@ -497,32 +484,6 @@ impl LoadedTuning {
 /// the all-off arm keeps the default. Each field's doc gives its proof. An old value that is only weaker (a habit, a
 /// guard, less information) is no bug and stays in the patch. The switch report shows each with its value ([`Tuning::switch_report`]).
 pub(super) const KEPT_RIGHT: &[&str] = &[
-    "/aim/combat/empty_reload",
-    "/aim/combat/grenade_kit_cap",
-    "/aim/combat/gun_from_world",
-    "/aim/combat/hands_from_world",
-    "/aim/combat/hit_kind",
-    "/aim/combat/reload_end_from_world",
-    "/aim/combat/reload_end_from_knot",
-    "/aim/combat/grenade_rest_flown",
-    "/aim/combat/spawn_protection",
-    "/aim/combat/stacks_from_world",
-    "/aim/combat/worn_kit_from_world",
-    "/aim/combat/hit_cover_reach",
-    "/aim/combat/live_eye",
-    "/aim/combat/weapon_in_hands",
-    "/aim/combat/worth/hit_marker",
-    "/think/kill_time",
-    "/aim/combat/mirror_gated",
-    "/aim/friends/spread_source",
-    "/cover/pierce",
-    "/feel/carry_jumps",
-    "/feel/walk_jump_reach",
-    // [fix-move, owner-16 row 29] A plain ledge up to the standing top pressed at the walk misses in the exe where the standing
-    // press lands (owner-16 report 10b, class (b/c)).
-    "/feel/ledge_press",
-    "/feel/floor_height_clear",
-    "/feel/past_drop",
     "/grid/client_numbers",
     "/grid/crack_bridges",
     "/grid/drop_check",
@@ -553,64 +514,18 @@ pub(super) const KEPT_RIGHT: &[&str] = &[
     "/grid/walk_every_link",
     "/grid/walk_face_stands",
     "/grid/walk_start_clear",
-    "/grid/walker_shapes",
     "/grid/wall_give_back",
     "/grid/wall_held_tops",
     "/grid/window_leads_flown",
-    "/hazard/capsule_exits",
-    "/hazard/capsule_goals",
-    "/hazard/leave_islands",
-    "/hazard/zone_intensity",
-    "/hazard/zone_pools",
-    "/heal/amounts",
-    "/heal/course_from_world",
-    "/heal/drug_stops",
-    "/heal/lethal_health",
-    "/kin/carrier_sprint",
-    "/kin/fix_floor",
-    "/kin/jump_arc",
-    "/kin/jump_flight",
-    "/kin/jump_snap",
-    "/kin/leg_damage",
-    "/kin/level_source",
-    "/kin/pitch_scale",
-    "/kin/speed_cap",
-    "/kin/speed_terms",
-    "/kin/aim_gates",
-    "/kin/sprint_gates",
-    "/kin/step_input",
-    "/kin/walk_off_landing",
-    "/sense/ranges",
-    "/sense/shots",
-    "/sense/sprint_body_mps",
     "/sense/use_ray_m",
-    "/smoke/aim_point",
-    "/take/drop_impossible",
-    "/take/pitch",
-    "/think/goal_off_floor_no_way",
-    "/think/respawn_times",
-    "/think/stamina_rates",
-    "/traps/fresh_ring",
-    "/traps/keep_off",
-    "/traps/press_clear",
-    "/traps/promise_match",
-    "/traps/release",
-    "/traps/sensed_near",
-    "/unstick/drop_shut_from_top",
-    "/unstick/drop_shut_last_resort",
-    "/unstick/escape_floor",
 ];
 
 /// [A234] JSON pointers the all-off patch never names either.
 /// Switches whose old value is a cheat, information no player has (A234, the owner: "Yes, drop cheats"; the rule
 /// "smarter, never cheaters"): the patch never names them either, so the all-off arm keeps the default.
 pub(super) const NO_CHEATS: &[&str] = &[
-    "/aim/combat/aim_last_known",
-    "/aim/combat/band_carrier_seen_ms",
-    "/aim/combat/worth/hurt_from",
     "/sense/bush_notice",
     "/sense/grass_notice",
-    "/smoke/sight",
 ];
 
 #[cfg(test)]
@@ -649,7 +564,7 @@ mod tests {
             r#"{"hazard_margin":-1}"#,
             r#"{"feel":{"hop_every_s":0}}"#,
             r#"{"feel":{"hop_rise_m":[1,0.5]}}"#,
-            r#"{"hazard":{"escape":"sideways"}}"#,
+            r#"{"kit":{"frags":"sideways"}}"#,
         ] {
             std::fs::write(&path, bad).unwrap();
             assert!(Tuning::load(&path).is_err(), "{bad}");
@@ -679,8 +594,7 @@ mod tests {
         // The defaults are at the caps, and a longer think gap moves them.
         let at_the_cap = Tuning::default();
         assert_eq!(at_the_cap.sense.sight_untested_ms, at_the_cap.think.think_ms.1 + 50);
-        // The refresh and the hold are on by default, the hold at the cap too (and so is the alias's).
-        assert!(at_the_cap.sense.sight_refresh);
+        // The hold is on by default at the cap too (and so is the alias's).
         assert_eq!(at_the_cap.cheats.sight_hold_ms, at_the_cap.sense.sight_untested_ms);
         assert_eq!(crate::v026g::bots::know::SIGHT_HOLD_MS, at_the_cap.sense.sight_untested_ms);
         assert!(wrong(|t| t.sense.sight_untested_ms = 450).is_ok());
@@ -749,25 +663,16 @@ mod tests {
     #[test]
     fn the_defaults_are_the_options_the_owner_turned_on() {
         let on = Tuning::default();
-        assert!(on.heal.on && on.heal.bandages);
-        assert!(on.traps.react.on && on.traps.react.shot && on.traps.react.pass);
-        assert!(on.traps.react.jump && on.traps.react.hear && on.traps.react.defuse);
+        assert!(on.traps.enabled);
         assert_eq!((on.traps.per_life, on.traps.cap_team), (1, 4));
-        assert!(on.grid.gap_links && on.grid.floor_paths && on.grid.client_numbers);
+        assert!(on.grid.gap_links && on.grid.client_numbers);
         assert!(on.grid.exact_erosion && on.grid.honest_drops);
-        assert_eq!(on.kin.jump_snap, crate::v026g::bots::kin::JumpSnap::ByKeys);
-        assert_eq!(on.feel.drop_truth, crate::v026g::bots::path::DropTruth::Links);
-        assert_eq!(on.hazard.zone_pools, ZonePools::Routed);
         assert_eq!(on.cheats.sight_hold_ms, 450);
         assert_eq!(on.unstick.progress_ms, Some(6_000));
         assert_eq!(on.unstick.suicide_after_ms, Some(SUICIDE_AFTER_OWNER_MS));
         // The switches that stay off, each for its recorded reason.
         assert!(!on.cheats.batteries);
         // A number a default tuning names is the table's own.
-        let roam = &on.plays[&PlayKind::Roam].numbers;
-        assert_eq!(roam.len(), 3);
-        assert_eq!(on.number(PlayKind::Roam, "fresh_claims"), 1.0);
-        assert_eq!(on.number(PlayKind::Buddy, "respawn_rule"), 1.0);
         for kind in PlayKind::ALL.iter() {
             for (name, value) in &on.plays[kind].numbers {
                 let table = plays::numbers(*kind).iter().find(|(known, _)| known == name);
@@ -781,9 +686,8 @@ mod tests {
     #[test]
     fn the_file_is_a_merge_patch_over_the_defaults() {
         let defaults = Tuning::default();
-        let kept = Tuning::parse(r#"{"plays":{"roam":{"numbers":{"join_ahead":0}}}}"#).unwrap();
-        assert_eq!(kept.number(PlayKind::Roam, "join_ahead"), 0.0);
-        assert_eq!(kept.number(PlayKind::Roam, "fresh_claims"), 1.0);
+        let kept = Tuning::parse(r#"{"plays":{"roam":{"numbers":{"look_min_s":5}}}}"#).unwrap();
+        assert_eq!(kept.number(PlayKind::Roam, "look_min_s"), 5.0);
         assert_eq!(kept.plays[&PlayKind::Roam].rank, defaults.plays[&PlayKind::Roam].rank);
         assert_eq!(kept.plays[&PlayKind::Roam].considerations, defaults.plays[&PlayKind::Roam].considerations);
         assert_eq!(kept.plays[&PlayKind::Buddy], defaults.plays[&PlayKind::Buddy]);
@@ -793,33 +697,28 @@ mod tests {
         assert_eq!(Tuning::parse("{}").unwrap().hash(), defaults.hash());
         // `null` for an optional field that has a value switches it off, and the rest is the defaults.
         let off = Tuning::parse(
-            r#"{"unstick":{"progress_ms":null,"blind_stop_ms":null,"suicide_after_ms":null},"feel":{"carrier_jump_m":null},"sense":{"sprint_body_mps":null}}"#,
+            r#"{"unstick":{"progress_ms":null,"blind_stop_ms":null,"suicide_after_ms":null}}"#,
         )
         .unwrap();
         assert_eq!(off.unstick.progress_ms, None);
         assert_eq!(off.unstick.blind_stop_ms, None);
         assert_eq!(off.unstick.suicide_after_ms, None);
-        assert_eq!(off.feel.carrier_jump_m, None);
-        assert_eq!(off.sense.sprint_body_mps, None);
-        assert_eq!(off.unstick.unknown_meant_needs_keys, defaults.unstick.unknown_meant_needs_keys);
-        // A section on in the defaults (`threat.concede`, A256): a `null` inside it is none, a field left out keeps the
+        assert_eq!(off.unstick.drop_shut, defaults.unstick.drop_shut);
+        // A section on in the defaults (`threat.concede`, A256): a field left out keeps the
         // default, a `null` for the section is none.
         assert_eq!(defaults.threat.concede, Some(Concede::default()));
-        let keep_off = Tuning::parse(r#"{"threat":{"concede":{"keep_after_death":null}}}"#).unwrap();
-        assert_eq!(keep_off.threat.concede, Some(Concede { keep_after_death: None, ..Concede::default() }));
         let fails = Tuning::parse(r#"{"threat":{"concede":{"fails":3}}}"#).unwrap();
         assert_eq!(fails.threat.concede, Some(Concede { fails: 3, ..Concede::default() }));
-        assert!(Concede::default().keep_after_death.is_some());
         assert_eq!(Tuning::parse(r#"{"threat":{"concede":null}}"#).unwrap().threat.concede, None);
         // The same through `apply_patch` over another base (the bench's way): over all-off too, where the section is none.
         let mut value = serde_json::to_value(Tuning::all_off()).unwrap();
-        Tuning::apply_patch(&mut value, serde_json::json!({"threat": {"concede": {"keep_after_death": null}}})).unwrap();
+        Tuning::apply_patch(&mut value, serde_json::json!({"threat": {"concede": {"fails": 3}}})).unwrap();
         let read = Tuning::from_value(value).unwrap();
-        assert_eq!(read.threat.concede, Some(Concede { keep_after_death: None, ..Concede::default() }));
+        assert_eq!(read.threat.concede, Some(Concede { fails: 3, ..Concede::default() }));
         // A `null` for a field that cannot be none, or for a name the tuning does not have, is refused, whichever way
         // it is said.
         for bad in [
-            r#"{"heal":{"on":null}}"#,
+            r#"{"heal":{"start_need":null}}"#,
             r#"{"sense":null}"#,
             r#"{"plays":{"roam":null}}"#,
             r#"{"threat":{"concede":{"fails":null}}}"#,
@@ -844,14 +743,14 @@ mod tests {
             std::fs::write(&path, text).unwrap();
             LoadedTuning::from_file(&path)
         };
-        let ok = loaded(r#"{"plays":{"roam":{"numbers":{"join_ahead":0}}}}"#).unwrap();
-        assert_eq!(ok.tuning().number(PlayKind::Roam, "join_ahead"), 0.0);
+        let ok = loaded(r#"{"plays":{"roam":{"numbers":{"look_min_s":5}}}}"#).unwrap();
+        assert_eq!(ok.tuning().number(PlayKind::Roam, "look_min_s"), 5.0);
         assert!(ok.data_line().contains("bots.json sha256:"), "{}", ok.data_line());
         assert_ne!(ok, LoadedTuning::default());
         assert_eq!(loaded("{}").unwrap().tuning().hash(), LoadedTuning::default().tuning().hash());
         assert_eq!(LoadedTuning::default().data_line(), "tuning=defaults");
         // The first form of the old failure: a play with numbers only, in a file that is a full tuning but for that.
-        assert!(loaded(r#"{"plays":{"roam":{"numbers":{"join_ahead":1}},"buddy":{"numbers":{"respawn_rule":1}}}}"#).is_ok());
+        assert!(loaded(r#"{"plays":{"roam":{"numbers":{"look_min_s":4}},"buddy":{"numbers":{"look_m":5}}}}"#).is_ok());
         for bad in ["", "{not json", r#"{"sense":{"no_such":1}}"#, r#"{"plays":{"roam":{"numbers":{"no_such":1}}}}"#, r#"{"sense":{"view_deg":0}}"#] {
             let why = loaded(bad).unwrap_err();
             assert!(why.starts_with("SRP_BOT_TUNING ") && why.contains("bots.json"), "{bad}: {why}");
@@ -907,11 +806,8 @@ mod tests {
             assert!(on.as_ref().is_some_and(|on| on != off), "{pointer} is {on:?} by default, the patch says {off}");
         }
         let off = Tuning::patched(patch).unwrap();
-        assert!(!off.heal.on && !off.traps.react.on && !off.grid.gap_links && !off.think.stamina);
-        assert_eq!(off.number(PlayKind::Roam, "fresh_claims"), 0.0);
-        assert_eq!(off.number(PlayKind::Buddy, "respawn_rule"), 0.0);
+        assert!(!off.take.clear_first && !off.grid.gap_links && !off.feel.press_forecast);
         assert_eq!(off.unstick.progress_ms, None);
-        assert_eq!(off.feel.carrier_jump_m, None);
         let off = serde_json::to_value(off).unwrap();
         for pointer in KEPT_RIGHT.iter().chain(NO_CHEATS) {
             assert_eq!(off.pointer(pointer), defaults.pointer(pointer), "{pointer}");
@@ -941,16 +837,16 @@ mod tests {
         };
         assert_eq!(wrong(|t| t.sense.view_deg = 0.0), "sense.view_deg");
         assert_eq!(wrong(|t| t.sense.notice_near_ms = t.sense.notice_far_ms + 1), "sense.notice_*_ms");
-        assert_eq!(wrong(|t| t.sense.sprint_body_mps = Some(0.0)), "sense.sprint_body_mps");
+        assert_eq!(wrong(|t| t.sense.sprint_body_mps = 0.0), "sense.sprint_body_mps");
         assert_eq!(wrong(|t| t.sense.use_ray_m = 0.0), "sense.use_ray_m");
         assert_eq!(wrong(|t| t.sense.use_ray_m = 5.5), "sense.use_ray_m");
         assert_eq!(
-            wrong(|t| t.sense.shots = ShotRanges::ByWeapon { unknown_m: 0.0 }),
-            "sense.shots.by_weapon.unknown_m"
+            wrong(|t| t.sense.shots = ShotRanges { unknown_m: 0.0 }),
+            "sense.shots.unknown_m"
         );
         assert_eq!(
-            wrong(|t| t.sense.ranges = HearingRanges::Game { crouch_step_m: t.sense.step_m + 1.0 }),
-            "sense.ranges.game.crouch_step_m"
+            wrong(|t| t.sense.ranges = HearingRanges { crouch_step_m: t.sense.step_m + 1.0 }),
+            "sense.ranges.crouch_step_m"
         );
         assert_eq!(wrong(|t| t.think.think_ms = (0, 5)), "think.think_ms");
         assert_eq!(wrong(|t| t.think.commander_ms = 10), "think.commander_ms");

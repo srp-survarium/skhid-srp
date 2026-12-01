@@ -63,17 +63,15 @@ impl Bots {
             tactics,
             tuning: &tuning,
         };
-        // With the sight refresh: a poll that binds (a late one has six or seven thinks due) shares
+        // A poll that binds (a late one has six or seven thinks due) shares
         // its rays among them, not by bot index (`sense::fair_share`).
-        if tuning.sense.sight_refresh {
-            let thinks_left = rays.thinks_left;
-            rays.thinks_left = thinks_left.saturating_sub(1);
-            rays.allow(sense::fair_share(
-                rays.left,
-                thinks_left,
-                sense::think_most(tuning.sense.battery_rays),
-            ));
-        }
+        let thinks_left = rays.thinks_left;
+        rays.thinks_left = thinks_left.saturating_sub(1);
+        rays.allow(sense::fair_share(
+            rays.left,
+            thinks_left,
+            sense::think_most(tuning.sense.battery_rays),
+        ));
         // [dead tracks] No percept of a dead man is shared or remembered (`know::living`): its own senses', and the
         // callouts and sounds made before he died.
         let mut sensed = sense(&due, bot, rays);
@@ -85,8 +83,9 @@ impl Bots {
         remember(&due, bot, &percepts);
         // [A393, fix-move] The sights-up enemy: the memory's track lifetime, the bot's own weapon's shot reach, the last corner
         // (his place in sight of the eye or of a corner of the route within the window's lead: a sight ray each, from the budget).
-        let pick = match (tuning.aim.combat.sights_up, self.tracker.shot_reach_of(bot.place)) {
-            (Some(window), Some(reach_m)) if me.carrying.is_none() => {
+        let pick = match self.tracker.shot_reach_of(bot.place) {
+            Some(reach_m) if me.carrying.is_none() => {
+                let window = tuning.aim.combat.sights_up;
                 let corners: Vec<Vec3> = bot.route.as_ref().map_or_else(Vec::new, |(route, _)| {
                     route.points().iter().skip(route.segment() + 1).take(reflex::SIGHTS_CORNERS).map(|point| point.at).collect()
                 });
@@ -365,23 +364,13 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
     } = *due;
     let enemies: Vec<Place> = view.enemies_of(bot.team).map(|p| p.place).collect();
     let live: Vec<(Place, u32)> = bot.memory.live_sights().collect();
-    let order = if tuning.sense.sight_refresh {
-        // The sights it has are looked at again first, then the enemies it has
-        // not looked at the longest (research B5).
-        sense::look_order(
-            &enemies,
-            |who| live.iter().any(|&(live, _)| live == who),
-            |who| bot.tested.get(who).copied().unwrap_or(0),
-        )
-    } else {
-        // As before the refresh: the order turns each think, so no enemy waits long for a ray.
-        let mut order = enemies;
-        if !order.is_empty() {
-            let k = (now / 100) as usize % order.len();
-            order.rotate_left(k);
-        }
-        order
-    };
+    // The sights it has are looked at again first, then the enemies it has
+    // not looked at the longest (research B5).
+    let order = sense::look_order(
+        &enemies,
+        |who| live.iter().any(|&(live, _)| live == who),
+        |who| bot.tested.get(who).copied().unwrap_or(0),
+    );
     // Smoke hides what is behind it, as the team's tuning reads it (`smoke.rs`).
     let veil = view.smoke.veil(view.clock, &tuning.smoke);
     let (percepts, looks) = sense::sense_looks_through(
@@ -434,9 +423,7 @@ pub(super) fn sense(due: &Due, bot: &mut Bot, rays: &mut RayBudget) -> Sensed {
             bot.tested[who] = now;
         }
     }
-    if tuning.sense.sight_refresh {
-        tell_looks(&mut bot.memory, &live, &looks, view, me.feet);
-    }
+    tell_looks(&mut bot.memory, &live, &looks, view, me.feet);
     let quiet = percepts.is_empty() && bot.memory.all_seen(now, view.clock).is_empty();
     Sensed { percepts, quiet }
 }
@@ -690,7 +677,7 @@ fn smoke_react(due: &Due, bot: &mut Bot, notes: &mut Vec<Note>) {
     } = *due;
     let t = &tuning.smoke;
     // No reader of what the bot knows of clouds is on: nothing learnt, no ray cast.
-    if !t.react_watch || view.smoke.is_empty() {
+    if view.smoke.is_empty() {
         return;
     }
     let (eye, feet, yaw, view_deg) = (me.eye(), me.feet, me.yaw, tuning.sense.view_deg);
@@ -770,11 +757,10 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     }
     // [diagnosis] Outranged by a sniper it saw within 15 s, whatever the kit and the hands.
     #[cfg(test)]
-    if t.anti_sniper
-        && bot
-            .reflex
-            .outranged_by()
-            .is_some_and(|out| view.clock.saturating_sub(out.seen_at) <= smoke::FAIR_SENSED_MS)
+    if bot
+        .reflex
+        .outranged_by()
+        .is_some_and(|out| view.clock.saturating_sub(out.seen_at) <= smoke::FAIR_SENSED_MS)
     {
         smoke::tally::add(bot.team, smoke::tally::Event::OutrangedAny);
     }
@@ -807,7 +793,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     };
     // [A208] Under a mate's cloud (`CloudWaiters::Crossers`): a bot, a carrier too, whose route enters a held lane ahead
     // that a team cloud in the air or forming will hide but does not hide yet holds short of it until it does.
-    if t.wait_for_cloud.is_some_and(|w| w.who == super::tuning::CloudWaiters::Crossers)
+    if t.wait_for_cloud.who == super::tuning::CloudWaiters::Crossers
         && !bot.reflex.holds_for_cloud()
         && !bot.smoke_threat.is_empty()
         && !bot.lanes.is_empty()
@@ -856,7 +842,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     // A carrier throws nothing: the battery is in its hands, and the client ignores the quick keys then
     // (`process_quick_slots` 0x2D8BB0: the hands object's byte +0Eh, 0 for a battery, stops the quick pockets and the
     // grenade key; observed, LIKELY for the battery, as for the heal habit).
-    if !(t.cross_lane || t.anti_sniper) || !bot.reflex.can_smoke() || me.carrying.is_some() {
+    if !bot.reflex.can_smoke() || me.carrying.is_some() {
         return;
     }
     // The smoke's hold (`smoke_hold_ms`, `Reflex::smoke_throwing`): its launch after the press.
@@ -871,12 +857,12 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         },
     };
     let thin = t.thin_m.get();
-    // Smoke there already: with `spot_rules` every cloud live or forming and the team's own in the air, at full size.
+    // Smoke there already: every cloud live or forming and the team's own in the air, at full size.
     let planning = view.smoke.planning(view.clock, bot.team, smoke::Forming::of(t));
     let smoke_there = |eye: Vec3, point: Vec3| {
-        let there = if t.spot_rules { planning.covers(view.clock, t, eye, point) } else { view.smoke.covers(view.clock, t, eye, point) };
+        let there = planning.covers(view.clock, t, eye, point);
         #[cfg(test)]
-        if there && t.spot_rules {
+        if there {
             smoke::tally::add(bot.team, smoke::tally::Event::CloudThere);
         }
         there
@@ -918,26 +904,14 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             .filter(|&p| eyes.iter().all(|&eye| tactics.sees(eye, p)))
             .collect()
     };
-    // The smoke on the line from `eyes[0]` to the crossing: by `smoke.aim_point` (A291: mid-line or near the shooter), else the first point
-    // from the threat's end; with the stretch it was judged on (the counters' own with the switch off, tests only).
+    // The smoke on the line from `eyes[0]` to the crossing: by `smoke.aim_point` (A291).
     let plan_line = |eyes: &[Vec3], crossing_s: f32, crossing: Vec3, for_use: SmokeUse| -> Option<(smoke::SmokePlan, Vec<Vec3>)> {
-        let planned = match t.aim_point {
-            Some(rule) => {
-                let stretch = stretch_of(eyes, crossing_s, rule.stretch_m());
-                smoke::smoke_aimed(&reach, eyes[0], crossing, &stretch, thin, for_use, Some(rule)).map(|plan| (plan, stretch))
-            }
-            None => smoke::smoke_between(&reach, eyes[0], crossing, thin, for_use).map(|plan| {
-                let stretch = if cfg!(test) {
-                    stretch_of(eyes, crossing_s, super::tuning::MidLine::default().stretch_m.get())
-                } else {
-                    Vec::new()
-                };
-                (plan, stretch)
-            }),
-        };
+        let stretch = stretch_of(eyes, crossing_s, t.aim_point.stretch_m());
+        let planned = smoke::smoke_aimed(&reach, eyes[0], crossing, &stretch, thin, for_use, Some(t.aim_point))
+            .map(|plan| (plan, stretch));
         // [A291 `smoke.shooter_spot`] No landing covers his line: a smoke on his own spot, if a throw rests there.
         let planned = planned.or_else(|| {
-            let spot = smoke::smoke_on_shooter(&reach, eyes[0], crossing, for_use, t.shooter_spot?)?;
+            let spot = smoke::smoke_on_shooter(&reach, eyes[0], crossing, for_use, t.shooter_spot)?;
             #[cfg(test)]
             smoke::tally::add(bot.team, smoke::tally::Event::ShooterSpotPlan);
             Some((spot, Vec::new()))
@@ -961,7 +935,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         view.clock.saturating_sub(out.seen_at) <= t.lane_sensed_ms
             && !smoke::died_since(&view.deaths, out.who, out.seen_at, t.lane_sensed_ms)
     });
-    let sniper_crossing = outranged.filter(|_| t.anti_sniper || cfg!(test)).and_then(|out| {
+    let sniper_crossing = outranged.and_then(|out| {
         let eyes = sniper_eyes(me.feet, out, t.sniper_eye_spread_m.get());
         let in_his_sight = eyes.iter().any(|&e| tactics.sees(e, me.feet + chest_over));
         if sprinting {
@@ -989,7 +963,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         smoke::tally::sniper_crossing(bot.place, out.who, view.clock);
     }
     let sniper = || {
-        if !t.anti_sniper || bot.reflex.sniper_smokes() >= t.snipers_a_life {
+        if bot.reflex.sniper_smokes() >= t.snipers_a_life {
             return None;
         }
         let (out, eyes, crossing_s, crossing, in_his_sight) = sniper_crossing?;
@@ -1013,14 +987,13 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             // [A208] Behind cover, hold short until the cloud blooms; when caught
             // in the open, throw defensively without freezing in his line of sight.
             let hold = (!in_his_sight)
-                .then(|| t.wait_for_cloud.map(|_| hold_short(crossing_s, &|p| eyes.iter().any(|&e| tactics.sees(e, p + chest_over)))))
-                .flatten();
+                .then(|| hold_short(crossing_s, &|p| eyes.iter().any(|&e| tactics.sees(e, p + chest_over))));
             (plan, why, eye, hold, Some(out.who), stretch)
         })
     };
     let mut sniper = sniper();
     #[cfg(test)]
-    if t.anti_sniper && outranged.is_some() {
+    if outranged.is_some() {
         smoke::tally::add(
             bot.team,
             if sniper.is_some() { smoke::tally::Event::Outranged } else { smoke::tally::Event::OutrangedNoPlan },
@@ -1028,7 +1001,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     }
     // Across the first held lane its route enters ahead, before it steps in.
     let lane = || {
-        if !t.cross_lane || bot.smoke_threat.is_empty() || bot.lanes.is_empty() || bot.reflex.lane_smokes() >= t.lanes_a_life {
+        if bot.smoke_threat.is_empty() || bot.lanes.is_empty() || bot.reflex.lane_smokes() >= t.lanes_a_life {
             return None;
         }
         let grid = &tactics.world.grid;
@@ -1064,7 +1037,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
                 held.shooter, held.at.x, held.at.y, held.at.z, crossing.x, crossing.y, crossing.z
             );
             // [A208] Short of it, out of the held lanes.
-            let hold = t.wait_for_cloud.map(|_| hold_short(crossing_s, &|p| bot.smoke_threat.exposed_at(grid, p)));
+            let hold = Some(hold_short(crossing_s, &|p| bot.smoke_threat.exposed_at(grid, p)));
             (plan, why, camper_eye(held.at), hold, Some(held.shooter), stretch)
         })
     };
@@ -1095,7 +1068,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             return None;
         }
         let stretch = vec![chest];
-        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::Breach, t.aim_point)
+        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::Breach, Some(t.aim_point))
             .or_else(|| {
                 smoke::smoke_on(&reach, eye, chest, SmokeUse::Breach)
                     .filter(|p| p.covers_m > thin + smoke::PLAN_MARGIN_M)
@@ -1155,11 +1128,11 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         if smoke_there(eye, chest) {
             return None;
         }
-        if t.spot_rules && knowledge.smoke_claimed(bot.place, crossing, eye, now, 15.0, t.claim_ms) {
+        if knowledge.smoke_claimed(bot.place, crossing, eye, now, 15.0, t.claim_ms) {
             return None;
         }
         let stretch = vec![chest];
-        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::ObjectiveActor, t.aim_point)?;
+        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::ObjectiveActor, Some(t.aim_point))?;
         let why = format!(
             "Push escort screening {label} from player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
             held.shooter, held.at.x, held.at.y, held.at.z, crossing.x, crossing.y, crossing.z
@@ -1177,8 +1150,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     // sniper's line, `8-16 m` ahead of us) instead of at his distant feet. Strictly O(1) geometric
     // pre-filter over `knowledge.threat.held` (zero raycasts unless a candidate matches).
     let proactive_sniper = || {
-        if !t.anti_sniper
-            || sprinting
+        if sprinting
             || bot.reflex.target().is_some()
             || bot.reflex.sniper_smokes() >= t.snipers_a_life
             || knowledge.threat.held.is_empty()
@@ -1230,14 +1202,14 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         if smoke_there(eye, chest) {
             return None;
         }
-        if t.spot_rules && knowledge.smoke_claimed(bot.place, crossing, eye, now, t.claim_m.get(), t.claim_ms) {
+        if knowledge.smoke_claimed(bot.place, crossing, eye, now, t.claim_m.get(), t.claim_ms) {
             return None;
         }
         if !tactics.sees(eye, chest) {
             return None;
         }
         let plan = smoke::smoke_to_cross(&reach, eye, crossing, me.feet, thin, SmokeUse::AntiSniper)?;
-        let hold = t.wait_for_cloud.map(|_| hold_short(crossing_s, &|p| line.covers(p)));
+        let hold = Some(hold_short(crossing_s, &|p| line.covers(p)));
         let why = format!(
             "proactive crossing choke against held sniper player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
             line.shooter, line.at.x, line.at.y, line.at.z, crossing.x, crossing.y, crossing.z
@@ -1295,13 +1267,13 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         if planning.all().iter().any(|c| c.centre.distance_xz(target) <= 12.0) {
             return None;
         }
-        if t.spot_rules && knowledge.smoke_claimed(bot.place, target, against, now, 12.0, t.claim_ms) {
+        if knowledge.smoke_claimed(bot.place, target, against, now, 12.0, t.claim_ms) {
             return None;
         }
         let plan = smoke::smoke_on(&reach, target + chest_over, against, SmokeUse::ObjectiveActor)
             .or_else(|| smoke::smoke_on(&reach, against, against, SmokeUse::ObjectiveActor))?;
         if planning.all().iter().any(|c| c.centre.distance_xz(plan.at) <= 12.0)
-            || (t.spot_rules && knowledge.smoke_claimed(bot.place, plan.at, against, now, 12.0, t.claim_ms))
+            || knowledge.smoke_claimed(bot.place, plan.at, against, now, 12.0, t.claim_ms)
         {
             return None;
         }
@@ -1382,7 +1354,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             None => {
                 // Check mate smoke claims inside the priority loop so an already-claimed high-priority
                 // plan does not shadow lower-priority unclaimed smoke plans.
-                if t.spot_rules && knowledge.smoke_claimed(bot.place, plan.at, *against, now, t.claim_m.get(), t.claim_ms) {
+                if knowledge.smoke_claimed(bot.place, plan.at, *against, now, t.claim_m.get(), t.claim_ms) {
                     #[cfg(test)]
                     smoke::tally::add(bot.team, smoke::tally::Event::ClaimRefused);
                     continue;
@@ -1432,9 +1404,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     // [A208] Its cloud first: the hold after the launch (`smoke.wait_for_cloud`).
     let wait = hold.and_then(|hold| smoke::CloudWait::of(t, &reach.grenade, plan.line, threat, smoke::WaitsFor::Own(plan.for_use), hold));
     if bot.reflex.start_smoke(plan, now, wait) {
-        if t.spot_rules {
-            knowledge.claim_smoke(know::SmokeClaim { who: bot.place, at: plan.at, against, time: now });
-        }
+        knowledge.claim_smoke(know::SmokeClaim { who: bot.place, at: plan.at, against, time: now });
         #[cfg(test)]
         {
             smoke::tally::set_role(bot.role.map_or(0, |role| role as usize));
@@ -1528,11 +1498,11 @@ pub(super) fn react(
         partner: bot.partner,
         weapon: bot.weapon(weapons, tuning),
         weapons,
-        retreat: tuning.avoid.grenade_avoid.then_some(reflex::Retreat {
+        retreat: Some(reflex::Retreat {
             margin_m: tuning.avoid.margin_m,
             told_ms: tuning.avoid.told_ms.1,
         }),
-        cover: tuning.cover.rule(),
+        cover: Some(tuning.cover.rule()),
         hit_source: bot.fight_hit_source,
         tempo,
     };
@@ -1896,10 +1866,9 @@ pub(super) fn decide(
                 bot.features.memory.failed_stands.push(failed);
                 bot.note(notes, now, failed.note());
                 // [take.team_memory] The team knows the stand too.
-                if let Some(rule) = tuning.take.team_memory {
-                    plays::collect::take_counts::count(plays::collect::take_counts::Count::TeamStandShared);
-                    state.knowledge.takes.stand_failed(failed, now, (rule.keep_s.get() * 1000.0) as u32);
-                }
+                let rule = tuning.take.team_memory;
+                plays::collect::take_counts::count(plays::collect::take_counts::Count::TeamStandShared);
+                state.knowledge.takes.stand_failed(failed, now, (rule.keep_s.get() * 1000.0) as u32);
             }
             #[cfg(test)]
             if !bot.intent_is_current() {
@@ -1965,9 +1934,7 @@ fn take_ended(
     now: u32,
     notes: &mut Vec<Note>,
 ) {
-    let Some(rule) = tuning.take.team_memory else {
-        return;
-    };
+    let rule = tuning.take.team_memory;
     let plays::TargetRef::Battery(battery) = target else {
         return;
     };
@@ -2125,7 +2092,8 @@ mod phase_tests {
     #[test]
     fn an_smg_rusher_is_an_smg_whatever_its_role_is_called() {
         let tuning = Tuning::all_off();
-        let rusher = Bot::new(1, 3, 0, Some("rusher"), &tuning);
+        let mut rusher = Bot::new(1, 3, 0, Some("rusher"), &tuning);
+        rusher.reflex = reflex::Reflex::armed(None);
         assert_eq!(tuning.personalities[rusher.personality].name, "rusher");
         let mut weapons = vec![None; 4];
         assert_eq!(
@@ -2199,8 +2167,6 @@ mod phase_tests {
         // Open field with an outranging sniper seeing the bot directly: smoke_uses must NOT self-cancel.
         let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
         let (mut bot, mut tuning) = bot(Some(0), 2_000);
-        tuning.smoke.anti_sniper = true;
-        tuning.smoke.wait_for_cloud = Some(Default::default());
         tuning.skill.tactics = None;
         bot.reflex.set_smoke_key(Some(key::QUICK[3]));
         let mut me = us();
@@ -2259,7 +2225,6 @@ mod phase_tests {
         let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
         let mut tuning = Tuning::default();
         tuning.skill.tactics = None;
-        tuning.smoke.spot_rules = true;
         let spot_at = Vec3::new(35.0, 0.0, 20.0);
         let cover_a = Vec3::new(22.0, 0.0, 16.0);
         let cover_b = Vec3::new(22.0, 0.0, 24.0);
@@ -2320,7 +2285,6 @@ mod phase_tests {
         let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
         let mut tuning = Tuning::default();
         tuning.skill.tactics = None;
-        tuning.smoke.spot_rules = true;
         tuning.mods.push = Some(super::super::tuning::PushRule::default());
         // Use z = 32 (past the field's x = 40, z in 0..25 wall) so the held shooter sees the target.
         let target_at = Vec3::new(35.0, 0.0, 32.0);
@@ -2383,8 +2347,6 @@ mod phase_tests {
         let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
         let mut tuning = Tuning::default();
         tuning.skill.tactics = None;
-        tuning.smoke.anti_sniper = true;
-        tuning.smoke.spot_rules = true;
         // Open west half of the field (no walls in x in 0..38):
         // Sniper holds from (10, 0, 36) shooting south along x = 10; bot starts out of his lane
         // at (28, 0, 10) (~31.6 m away, 34.7° off lane) and walks west across the lane to (4, 0, 10).
@@ -2454,7 +2416,6 @@ mod phase_tests {
         let tactics = super::super::tactics::Tactics::new(world, 1.0);
         let mut tuning = Tuning::default();
         tuning.skill.tactics = None;
-        tuning.smoke.spot_rules = true;
 
         let container_at = Vec3::new(30.0, 0.0, 32.0);
         let mut b0 = Bot::new(1, 0, 0, None, &tuning);
@@ -2542,7 +2503,6 @@ mod phase_tests {
         let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
         let mut tuning = Tuning::default();
         tuning.skill.tactics = None;
-        tuning.smoke.anti_sniper = true;
         let sniper_at = Vec3::new(10.0, 0.0, 36.0);
         let mut knowledge = know::TeamKnowledge::default();
         let line = threat::HeldLine::for_test(

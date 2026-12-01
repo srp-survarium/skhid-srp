@@ -15,44 +15,17 @@
 //!
 //! The policy goes by the expected error ([`error_rms_deg`], what a player knows of his own hand), not by the draw of the tick.
 
-use serde::{Deserialize, Serialize};
 use survarium::v026g::weapons::Optic;
 
-/// Whether the aim settles and the shots wait for it (on in the game; the bench's arms and `all_off.json` turn it off).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Settle {
-    /// The wander is the skill's whatever the time on target, shots do not wait (before A182 #29).
-    Off,
-    /// The wander settles with time on target.
-    Wander,
-    /// The wander settles, and a shot waits for the error to be small enough for the target's size at his distance.
-    #[default]
-    WanderAndPolicy,
-}
-
-impl Settle {
-    pub fn settles(self) -> bool {
-        self != Self::Off
-    }
-
-    pub fn holds_fire(self) -> bool {
-        self == Self::WanderAndPolicy
-    }
-}
-
-/// `settle` for a gun with these sights: only scoped guns settle.
-pub fn settle_for(settle: Settle, optic: Optic) -> Settle {
-    match optic {
-        Optic::Iron { .. } => Settle::Off,
-        Optic::Scope { .. } => settle,
-    }
+/// Whether a gun with these sights settles and holds fire for the error: only scoped guns settle.
+pub fn settles(optic: Optic) -> bool {
+    matches!(optic, Optic::Scope { .. })
 }
 
 /// The wander's spread, degrees (standard deviation, yaw), `t_s` seconds after the target was taken: `wander` today and at the
 /// moment he is taken, `settled` (at most `wander`) with the time constant `tau_s` later.
-pub fn wander_deg(settle: Settle, wander: f32, settled: f32, tau_s: f32, t_s: f32) -> f32 {
-    if !settle.settles() {
+pub fn wander_deg(scoped: bool, wander: f32, settled: f32, tau_s: f32, t_s: f32) -> f32 {
+    if !scoped {
         return wander;
     }
     let settled = settled.clamp(0.0, wander);
@@ -67,10 +40,10 @@ pub fn error_rms_deg(error_deg: f32, fade: f32, wander_deg: f32, zoom: f32) -> f
     (start * start + wander_deg * wander_deg + floor * floor).sqrt() * zoom
 }
 
-/// Whether a shot at a target `distance` m away waits: the policy is on, the error to expect is larger than `k` times the angular half
+/// Whether a shot at a target `distance` m away waits: scoped, the error to expect is larger than `k` times the angular half
 /// width of a body of half width `half_m` there, and the target has been taken for less than `max_wait_ms`.
-pub fn waits(settle: Settle, rms_deg: f32, distance: f32, half_m: f32, k: f32, waited_ms: u32, max_wait_ms: u32) -> bool {
-    settle.holds_fire()
+pub fn waits(scoped: bool, rms_deg: f32, distance: f32, half_m: f32, k: f32, waited_ms: u32, max_wait_ms: u32) -> bool {
+    scoped
         && waited_ms < max_wait_ms
         && rms_deg > k * half_m.atan2(distance.max(0.5)).to_degrees()
 }
@@ -79,16 +52,16 @@ pub fn waits(settle: Settle, rms_deg: f32, distance: f32, half_m: f32, k: f32, w
 mod tests {
     use super::*;
 
-    /// Off, the wander is the skill's at every time; on, it starts there and settles to the floor with the time constant, and a floor
+    /// Unscoped, the wander is the skill's at every time; scoped, it starts there and settles to the floor with the time constant, and a floor
     /// above the wander is the wander.
     #[test]
     fn the_wander_settles_from_its_value_to_the_floor() {
-        assert_eq!(wander_deg(Settle::Off, 1.35, 0.0, 1.5, 9.0), 1.35);
-        assert!((wander_deg(Settle::Wander, 1.35, 0.3, 1.5, 0.0) - 1.35).abs() < 1e-6);
-        let after_tau = wander_deg(Settle::Wander, 1.35, 0.3, 1.5, 1.5);
+        assert_eq!(wander_deg(false, 1.35, 0.0, 1.5, 9.0), 1.35);
+        assert!((wander_deg(true, 1.35, 0.3, 1.5, 0.0) - 1.35).abs() < 1e-6);
+        let after_tau = wander_deg(true, 1.35, 0.3, 1.5, 1.5);
         assert!((after_tau - (0.3 + 1.05 / std::f32::consts::E)).abs() < 1e-5, "{after_tau}");
-        assert!((wander_deg(Settle::WanderAndPolicy, 1.35, 0.3, 1.5, 60.0) - 0.3).abs() < 1e-3);
-        assert_eq!(wander_deg(Settle::Wander, 0.8, 2.0, 1.0, 5.0), 0.8, "a floor above the wander is no settling");
+        assert!((wander_deg(true, 1.35, 0.3, 1.5, 60.0) - 0.3).abs() < 1e-3);
+        assert_eq!(wander_deg(true, 0.8, 2.0, 1.0, 5.0), 0.8, "a floor above the wander is no settling");
     }
 
     /// The error to expect is the three parts in quadrature times the zoom.
@@ -106,25 +79,22 @@ mod tests {
     fn the_settling_applies_to_scoped_guns_only() {
         let iron = Optic::Iron { zoom: 0.909 };
         let scope = Optic::Scope { zoom: 0.25 };
-        assert_eq!(settle_for(Settle::WanderAndPolicy, iron), Settle::Off);
-        assert_eq!(settle_for(Settle::WanderAndPolicy, scope), Settle::WanderAndPolicy);
-        assert_eq!(settle_for(Settle::Off, scope), Settle::Off);
+        assert!(!settles(iron));
+        assert!(settles(scope));
     }
 
     /// The same rule at every range: an error to expect of 1.2 degrees fits the body at 10 m (its half width is 1.43 degrees
-    /// there) and not at 60 m (0.24), where the shot waits until the error has settled, up to the cap, and with the policy
-    /// off none waits.
+    /// there) and not at 60 m (0.24), where the shot waits until the error has settled, up to the cap, and unscoped none waits.
     #[test]
     fn a_shot_waits_for_the_error_to_fit_the_body_at_its_distance() {
         let half = 0.25;
-        let near = waits(Settle::WanderAndPolicy, 1.2, 10.0, half, 1.0, 450, 5_000);
-        let far = waits(Settle::WanderAndPolicy, 1.2, 60.0, half, 1.0, 450, 5_000);
+        let near = waits(true, 1.2, 10.0, half, 1.0, 450, 5_000);
+        let far = waits(true, 1.2, 60.0, half, 1.0, 450, 5_000);
         assert!(!near && far, "near {near} far {far}");
-        assert!(!waits(Settle::WanderAndPolicy, 0.18, 60.0, half, 1.0, 3_000, 5_000), "settled");
-        assert!(!waits(Settle::WanderAndPolicy, 1.2, 60.0, half, 1.0, 5_000, 5_000), "the cap");
-        assert!(waits(Settle::WanderAndPolicy, 0.3, 60.0, half, 1.0, 450, 5_000));
-        assert!(!waits(Settle::WanderAndPolicy, 0.3, 60.0, half, 2.0, 450, 5_000), "a larger k lets it go");
-        assert!(!waits(Settle::Wander, 1.2, 60.0, half, 1.0, 450, 5_000), "the policy is off");
-        assert!(!waits(Settle::Off, 1.2, 60.0, half, 1.0, 450, 5_000));
+        assert!(!waits(true, 0.18, 60.0, half, 1.0, 3_000, 5_000), "settled");
+        assert!(!waits(true, 1.2, 60.0, half, 1.0, 5_000, 5_000), "the cap");
+        assert!(waits(true, 0.3, 60.0, half, 1.0, 450, 5_000));
+        assert!(!waits(true, 0.3, 60.0, half, 2.0, 450, 5_000), "a larger k lets it go");
+        assert!(!waits(false, 1.2, 60.0, half, 1.0, 450, 5_000));
     }
 }

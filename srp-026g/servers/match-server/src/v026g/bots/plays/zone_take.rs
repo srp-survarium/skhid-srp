@@ -177,8 +177,7 @@ fn stand_node(cx: &Ctx, at: Vec3) -> Option<NodeId> {
 
 /// Whether the battery lying at `at` stands in an energy core's zones that switch: its take is this module's.
 pub fn in_core(cx: &Ctx, at: Vec3) -> bool {
-    cx.tuning.take.switch_take
-        && stand_node(cx, at).is_some_and(|node| core_at(cx, node).is_some())
+    stand_node(cx, at).is_some_and(|node| core_at(cx, node).is_some())
 }
 
 /// The other bodies moving in the core's zones (the feet or the body's middle in a zone's own shape, no margin), or bound there

@@ -388,8 +388,6 @@ pub struct Route {
     /// How far under a walked leg's floor a body is still on it
     /// ([`OFF_WALK_BELOW_M`]; the motor sets it from `Feel::off_walk_below_m`).
     below_walk_m: f32,
-    /// Which floors behind a body count for where it is ([`PastDrop`]; the motor sets it from `Feel::past_drop`).
-    past_drop: PastDrop,
     /// The landings of the route's drops whose flight at a sprint ([`SPRINT_FLIGHT_MPS`]) comes down within the
     /// harmless fall ([`WalkGrid::drop_harmless_at`]); the planner sets them. None known (a route made some other
     /// way) means every drop is taken to be unsafe at a sprint.
@@ -441,51 +439,9 @@ pub enum DropRecord {
     Walk,
 }
 
-/// What a route's drop is: the one rule every reader of the route's drops asks ([`Route::drop_landings`],
-/// [`Route::drop_record`], [`Route::next_drop_edge_along`], [`Route::next_drop`], [`Route::left_drop_edge`]; the lip
-/// guard's planned landings, the drop aim, the landing watch, the drop walk).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DropTruth {
-    /// A waypoint a lip's height ([`mapdata::grid::LIP_DROP_M`]) or more under the one before it, reached by no jump,
-    /// whatever link leads to it: a stair or a ramp whose far corner is a metre lower counts, a Drop link of 0.8-1.0 m
-    /// does not.
-    Height,
-    /// A Drop link of the planner's path ([`Route::sprint_drops`] holds every one, from the client's step height on);
-    /// a route made some other way has no links to read, and keeps the waypoints of the height.
-    #[default]
-    Links,
-}
-
-impl DropTruth {
-    /// How far a body is above a drop's landing, metres, while it is still to go over the edge.
-    pub fn above_m(self) -> f32 {
-        match self {
-            Self::Height => mapdata::grid::LIP_DROP_M,
-            Self::Links => DROP_LINK_MIN_M,
-        }
-    }
-}
-
 /// The shallowest Drop link, metres: the client's step height (`Body::client().step`, 0.8), from which a grid link is
 /// a drop and not a step.
 pub const DROP_LINK_MIN_M: f32 = 0.8;
-
-/// Which of the route's floors behind a body count for where it may be along the route ([`Route::progress`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PastDrop {
-    /// Every floor [`FALL_BACK_M`] back, the top of a drop as well: a body on a drop's top that is near its landing on the ground
-    /// plane is on the legs after it. Mamayev Kurgan's walk-off at (105.4, 29.9, 128.9), 0.7 m across and 3.1 m down: a body
-    /// at the edge was put on the leg past the landing, and once braked back it steered at that leg's end, 3.8 m on and 3.2 m
-    /// down, into the wall 0.9 m ahead (PROVEN, the route code replayed on the map). Wrong by the map, so the all-off arm keeps
-    /// the default (`KEPT_RIGHT`).
-    Window,
-    /// The floors back to the landing of the last drop behind the body only: a body is on a leg past a drop once it is down.
-    /// A falling body is on the drop's own leg, whose floors run from the top down. The default (A93's final sweep: the five A93 candidates on against the defaults, both teams, 576 pairs: stuck -5.2 %, kills +1.5 %, every guard level but A123's gap_failed_above, +45 % at paired z +1.8, in a few Vector Laboratory and Chemical Plant matches).
-    #[default]
-    Landed,
-}
 
 /// The speed a body leaves a drop's edge at when it sprints, m/s: a sprint is 5.0-5.1 m/s in the client (PROVEN: the
 /// J0 and item 10 rows, 5.08 m/s in the air with the key held).
@@ -2652,7 +2608,6 @@ impl Route {
             floors,
             segment: 0,
             below_walk_m: OFF_WALK_BELOW_M,
-            past_drop: PastDrop::Window,
             sprint_drops: Vec::new(),
             ledge_leads: Vec::new(),
             ledge_tops: Vec::new(),
@@ -2753,23 +2708,15 @@ impl Route {
         self.below_walk_m = metres;
     }
 
-    /// Which floors behind a body count for where it is ([`PastDrop`]).
-    pub fn set_past_drop(&mut self, past_drop: PastDrop) {
-        self.past_drop = past_drop;
-    }
-
-    /// Where the floors behind the body at `s` on `segment` that count for it start ([`PastDrop`]): [`FALL_BACK_M`] back,
-    /// with [`PastDrop::Landed`] not past the landing of the last drop at or before the segment's start (a waypoint a lip's
+    /// Where the floors behind the body at `s` on `segment` that count for it start: [`FALL_BACK_M`] back,
+    /// not past the landing of the last drop at or before the segment's start (a waypoint a lip's
     /// height or more under the one before it, reached by no jump).
     fn fall_back_from(&self, segment: usize, s: f32) -> f32 {
         let back = s - FALL_BACK_M;
-        match self.past_drop {
-            PastDrop::Window => back,
-            PastDrop::Landed => (1..=segment)
-                .rev()
-                .find(|&k| self.points[k].jump.is_none() && self.points[k - 1].at.y - self.points[k].at.y >= mapdata::grid::LIP_DROP_M)
-                .map_or(back, |k| back.max(self.along[k])),
-        }
+        (1..=segment)
+            .rev()
+            .find(|&k| self.points[k].jump.is_none() && self.points[k - 1].at.y - self.points[k].at.y >= mapdata::grid::LIP_DROP_M)
+            .map_or(back, |k| back.max(self.along[k]))
     }
 
     /// The highest floor from `s0` to `s1` metres along the route.
@@ -2859,7 +2806,7 @@ impl Route {
         if k == 0 || k >= self.points.len() || s <= self.along[k - 1] {
             return None;
         }
-        (self.points[k].jump.is_some() || self.drop_into(k, DropTruth::Links).is_some()).then_some(k)
+        (self.points[k].jump.is_some() || self.drop_into(k).is_some()).then_some(k)
     }
 
     pub fn length(&self) -> f32 {
@@ -2913,8 +2860,7 @@ impl Route {
             let s = self.along[segment] + t * length2.sqrt();
             let above = |from: f32| feet.y > self.highest_floor(from, s) + OFF_ROUTE_HEIGHT_M;
             #[cfg(test)]
-            if self.past_drop == PastDrop::Landed
-                && feet.y >= self.floor_at(s) - self.below_m(segment)
+            if feet.y >= self.floor_at(s) - self.below_m(segment)
                 && !above(s - FALL_BACK_M)
                 && above(self.fall_back_from(segment, s))
             {
@@ -3307,13 +3253,13 @@ impl Route {
         self.points[k].jump == Some(Leap::SprintLedge)
     }
 
-    /// The landings of the drops of a lip's height or more the route makes from `s` to `within` metres on (a
+    /// The landings of the drops the route makes from `s` to `within` metres on (a
     /// planned fall: the body walks off the edge there).
-    pub fn drop_landings(&self, s: f32, within: f32, truth: DropTruth) -> Vec<Vec3> {
+    pub fn drop_landings(&self, s: f32, within: f32) -> Vec<Vec3> {
         let first = self.along.partition_point(|&a| a <= s).max(1);
         (first..self.points.len())
             .take_while(|&k| self.along[k - 1] <= s + within)
-            .filter(|&k| self.drop_into(k, truth).is_some())
+            .filter(|&k| self.drop_into(k).is_some())
             .map(|k| self.points[k].at)
             .collect()
     }
@@ -3371,35 +3317,33 @@ impl Route {
     /// body that lands on a lower floor beside its landing (a shelf at a ledge's foot) is the route's.
     #[cfg(test)]
     pub fn drops_near(&self, feet: Vec3, within: f32) -> bool {
-        (1..self.points.len()).any(|k| self.points[k].at.distance_xz(feet) <= within && self.drop_into(k, DropTruth::Links).is_some())
+        (1..self.points.len()).any(|k| self.points[k].at.distance_xz(feet) <= within && self.drop_into(k).is_some())
     }
 
-    /// What the planner knows of the drop that waypoint `k` is reached by (`k` at least 1), as to a sprint, if it is
-    /// one by `truth`: the one place the rule is read, so every reader sees the same drops.
-    fn drop_into(&self, k: usize, truth: DropTruth) -> Option<DropRecord> {
+    /// What the planner knows of the drop that waypoint `k` is reached by (`k` at least 1), as to a sprint:
+    /// a Drop link of the planner's path (`sprint_drops`); a route made some other way keeps the height rule.
+    fn drop_into(&self, k: usize) -> Option<DropRecord> {
         if self.points[k].jump.is_some() {
             return None;
         }
         let landing = self.points[k].at;
         let known = self.sprint_drops.iter().find(|(at, _)| *at == landing).map(|&(_, safe)| safe);
         let by_height = || self.points[k - 1].at.y - landing.y >= mapdata::grid::LIP_DROP_M;
-        match (truth, known) {
-            (DropTruth::Links, Some(safe)) => Some(if safe { DropRecord::Safe } else { DropRecord::Unsafe }),
-            (DropTruth::Links, None) if self.planned => None,
-            (DropTruth::Links, None) => by_height().then_some(DropRecord::Unknown),
-            (DropTruth::Height, Some(safe)) => by_height().then_some(if safe { DropRecord::Safe } else { DropRecord::Unsafe }),
-            (DropTruth::Height, None) => by_height().then_some(if self.planned { DropRecord::Walk } else { DropRecord::Unknown }),
+        match known {
+            Some(safe) => Some(if safe { DropRecord::Safe } else { DropRecord::Unsafe }),
+            None if self.planned => None,
+            None => by_height().then_some(DropRecord::Unknown),
         }
     }
 
-    /// What the planner knows of the drops of a lip's height or more from `s` to `within` metres on
+    /// What the planner knows of the drops from `s` to `within` metres on
     /// ([`Self::drop_landings`]), as to a sprint.
-    pub fn drop_record(&self, s: f32, within: f32, truth: DropTruth) -> DropRecord {
+    pub fn drop_record(&self, s: f32, within: f32) -> DropRecord {
         let mut record = DropRecord::None;
         let first = self.along.partition_point(|&a| a <= s).max(1);
         for this in (first..self.points.len())
             .take_while(|&k| self.along[k - 1] <= s + within)
-            .filter_map(|k| self.drop_into(k, truth))
+            .filter_map(|k| self.drop_into(k))
         {
             let rank = |r: DropRecord| match r {
                 DropRecord::None => 0,
@@ -3439,13 +3383,13 @@ impl Route {
         Some(Vec3::new(release.take_off.x + wx * t, release.take_off.y, release.take_off.z + wz * t))
     }
 
-    /// How far along the route the take-off of the first drop of a lip's height or more from `s` to `within` metres on is
+    /// How far along the route the take-off of the first drop from `s` to `within` metres on is
     /// (as [`Self::drop_landings`]); at most `s` where the body is on the drop's leg already.
-    pub fn next_drop_edge_along(&self, s: f32, within: f32, truth: DropTruth) -> Option<f32> {
+    pub fn next_drop_edge_along(&self, s: f32, within: f32) -> Option<f32> {
         let first = self.along.partition_point(|&a| a <= s).max(1);
         (first..self.points.len())
             .take_while(|&k| self.along[k - 1] <= s + within)
-            .find(|&k| self.drop_into(k, truth).is_some())
+            .find(|&k| self.drop_into(k).is_some())
             .map(|k| self.along[k - 1])
     }
 
@@ -3481,34 +3425,34 @@ impl Route {
         self
     }
 
-    /// Whether a drop of a lip's height or more the route makes from `s` to `within` metres on (as
+    /// Whether a drop the route makes from `s` to `within` metres on (as
     /// [`Self::drop_landings`]) is one a sprint carries over the harmless fall: its landing is not among those the
     /// planner found safe at a sprint ([`SPRINT_FLIGHT_MPS`]).
-    pub fn sprint_unsafe_drop(&self, s: f32, within: f32, truth: DropTruth) -> bool {
-        self.drop_record(s, within, truth) != DropRecord::Safe
+    pub fn sprint_unsafe_drop(&self, s: f32, within: f32) -> bool {
+        self.drop_record(s, within) != DropRecord::Safe
     }
 
-    /// The first drop of a lip's height or more the route makes from `s` to `within` metres on (as
+    /// The first drop the route makes from `s` to `within` metres on (as
     /// [`Self::drop_landings`]): how far along its landing is, and the landing.
-    pub fn next_drop(&self, s: f32, within: f32, truth: DropTruth) -> Option<(f32, Vec3)> {
+    pub fn next_drop(&self, s: f32, within: f32) -> Option<(f32, Vec3)> {
         let first = self.along.partition_point(|&a| a <= s).max(1);
         (first..self.points.len())
             .take_while(|&k| self.along[k - 1] <= s + within)
-            .find(|&k| self.drop_into(k, truth).is_some())
+            .find(|&k| self.drop_into(k).is_some())
             .map(|k| (self.along[k], self.points[k].at))
     }
 
-    /// Whether the body went over the edge of a drop of a lip's height or more (the take-off of a leg that is a
+    /// Whether the body went over the edge of a drop (the take-off of a leg that is a
     /// planned fall) between the progress `before` and `s` of two ticks. A step of more than [`DROP_EDGE_STEP_M`]
     /// is a new route, not a walk.
-    pub fn left_drop_edge(&self, before: f32, s: f32, truth: DropTruth) -> bool {
+    pub fn left_drop_edge(&self, before: f32, s: f32) -> bool {
         if !(s > before && s - before <= DROP_EDGE_STEP_M) {
             return false;
         }
         let edge = self.along.partition_point(|&a| a <= before);
         (edge..self.points.len().saturating_sub(1))
             .take_while(|&k| self.along[k] <= s)
-            .any(|k| self.drop_into(k + 1, truth).is_some())
+            .any(|k| self.drop_into(k + 1).is_some())
     }
 
     /// Whether the route from `s` to `within` metres on makes a planned link: a jump, or a leg that goes down by `drop_m`
@@ -4149,16 +4093,14 @@ mod tests {
         }
     }
 
-    /// [`PastDrop::Landed`]: a body still on a drop's top past which the drop's landing lies on the ground plane (a walk-off
-    /// 0.7 m across and 3 m down, Mamayev Kurgan's) is on the drop's own leg, heading for the landing; with
-    /// [`PastDrop::Window`] it is on the leg after the landing, heading for its end. Once down it is on that leg with either.
+    /// A body still on a drop's top past which the drop's landing lies on the ground plane (a walk-off
+    /// 0.7 m across and 3 m down, Mamayev Kurgan's) is on the drop's own leg, heading for the landing; once down it is on the leg past the landing.
     #[test]
     fn a_body_on_a_drops_top_is_not_on_the_legs_past_its_landing() {
         let wp = |x: f32, y: f32, z: f32| Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false };
         let route = Route::new(vec![wp(0.0, 3.0, 0.0), wp(5.0, 3.0, 0.0), wp(4.5, 0.0, 0.5), wp(2.5, 0.0, 3.0)]);
-        let on = |past_drop: PastDrop, path: &[Vec3]| {
+        let on = |path: &[Vec3]| {
             let mut route = route.clone();
-            route.set_past_drop(past_drop);
             for &feet in path {
                 route.progress(feet);
             }
@@ -4166,12 +4108,10 @@ mod tests {
         };
         // Along the top to the edge, a little past the landing on the ground plane, braked back.
         let top = [Vec3::new(2.0, 3.0, 0.0), Vec3::new(4.6, 3.0, 0.3), Vec3::new(4.4, 3.0, 0.62), Vec3::new(4.9, 3.0, 0.05)];
-        assert_eq!(on(PastDrop::Window, &top), 2, "the window puts it on the leg past the landing");
-        assert_eq!(on(PastDrop::Landed, &top), 1, "landed: on the drop's leg");
+        assert_eq!(on(&top), 1, "landed: on the drop's leg");
         // Down on the landing and on.
         let down = [Vec3::new(2.0, 3.0, 0.0), Vec3::new(4.6, 3.0, 0.3), Vec3::new(4.4, 0.0, 0.62)];
-        assert_eq!(on(PastDrop::Window, &down), 2);
-        assert_eq!(on(PastDrop::Landed, &down), 2);
+        assert_eq!(on(&down), 2);
     }
 
     /// [drop give-ups] The route's own walk-off is within reach from the forecast's reach before its take-off through its leg, and
@@ -4284,17 +4224,15 @@ mod tests {
         };
         let strip = route_over(4.0, Some(-3.5));
         let ledge = route_over(3.0, None);
-        let truth = DropTruth::Height;
-        assert!(!strip.drop_landings(0.0, 10.0, truth).is_empty() && !ledge.drop_landings(0.0, 10.0, truth).is_empty());
-        assert!(strip.sprint_unsafe_drop(0.0, 10.0, truth), "the sprint flies past the strip");
-        assert!(!ledge.sprint_unsafe_drop(0.0, 10.0, truth), "a 3 m ledge is harmless at a sprint");
+        assert!(!strip.drop_landings(0.0, 10.0).is_empty() && !ledge.drop_landings(0.0, 10.0).is_empty());
+        assert!(strip.sprint_unsafe_drop(0.0, 10.0), "the sprint flies past the strip");
+        assert!(!ledge.sprint_unsafe_drop(0.0, 10.0), "a 3 m ledge is harmless at a sprint");
         let by_hand = Route::new(ledge.points().to_vec());
-        assert!(by_hand.sprint_unsafe_drop(0.0, 10.0, truth), "none known: unsafe");
+        assert!(by_hand.sprint_unsafe_drop(0.0, 10.0), "none known: unsafe");
     }
 
-    /// A descent by walk links (stairs of 0.5 m steps, 2 m down in 16 m) is a descent of a lip's height between the corners
-    /// of the planner's route, but no drop: its record says so (`DropRecord::Walk`), so the sprint is not let go of for it
-    /// (`Feel::drop_walk`). A 3 m ledge in the same place is a drop with a record. The routes made from another one keep
+    /// A descent by walk links (stairs of 0.5 m steps, 2 m down in 16 m) has no drop at all.
+    /// A 3 m ledge in the same place is a drop with a record. The routes made from another one keep
     /// the record.
     #[test]
     fn a_descent_by_walk_links_is_no_drop_and_a_record_survives_a_splice() {
@@ -4315,30 +4253,24 @@ mod tests {
             plan(&grid, a, b).expect("a way down")
         };
         let walked = route_of(&stairs(), Vec3::new(2.0, 2.0, 5.0), Vec3::new(20.0, 0.0, 5.0));
-        let ahead = walked.drop_landings(0.0, 30.0, DropTruth::Height);
-        assert_eq!(walked.drop_record(0.0, 30.0, DropTruth::Height), if ahead.is_empty() { DropRecord::None } else { DropRecord::Walk }, "{ahead:?}");
         // By the links the stairs have no drop at all.
-        assert!(walked.drop_landings(0.0, 30.0, DropTruth::Links).is_empty());
-        assert_eq!(walked.drop_record(0.0, 30.0, DropTruth::Links), DropRecord::None);
+        assert!(walked.drop_landings(0.0, 30.0).is_empty());
+        assert_eq!(walked.drop_record(0.0, 30.0), DropRecord::None);
         // A ledge: a drop with a record, kept over a splice by a detour.
         let mut ledge = floor(0.0, 0.0, 10.0, 10.0, 3.0).to_vec();
         ledge.extend(floor(10.0, 0.0, 24.0, 10.0, 0.0));
         let drop = route_of(&ledge, Vec3::new(5.0, 3.0, 5.0), Vec3::new(20.0, 0.0, 5.0));
-        assert_eq!(drop.drop_record(0.0, 30.0, DropTruth::Height), DropRecord::Safe);
-        assert_eq!(drop.drop_record(0.0, 30.0, DropTruth::Links), DropRecord::Safe);
+        assert_eq!(drop.drop_record(0.0, 30.0), DropRecord::Safe);
         let detour = Route::new(vec![
             Waypoint { at: Vec3::new(1.0, 3.0, 5.0), node: 0, jump: None, low: false },
             Waypoint { at: Vec3::new(2.0, 3.0, 6.0), node: 0, jump: None, low: false },
             Waypoint { at: Vec3::new(3.0, 3.0, 5.0), node: 0, jump: None, low: false },
         ]);
         let spliced = drop.spliced(1.0, 3.0, &detour);
-        assert_eq!(spliced.drop_record(0.0, 30.0, DropTruth::Height), DropRecord::Safe, "the record survives a splice");
-        assert_eq!(spliced.drop_record(0.0, 30.0, DropTruth::Links), DropRecord::Safe, "the record survives a splice");
+        assert_eq!(spliced.drop_record(0.0, 30.0), DropRecord::Safe, "the record survives a splice");
     }
 
-    /// A Drop link of the planner under a lip's height (the client's step is 0.8 m, a lip 1.0) is a drop by the links
-    /// and none by the height, so the lip guard's planned landings, the drop aim and the landing watch miss it; a
-    /// 2 m stair is the other way round.
+    /// A Drop link of the planner under a lip's height (the client's step is 0.8 m, a lip 1.0) is a drop by the links.
     #[test]
     fn a_drop_link_under_a_lips_height_is_a_drop_by_the_links_only() {
         use crate::v026g::bots::body::tests::floor;
@@ -4352,16 +4284,12 @@ mod tests {
             plan(&grid, from, to).expect("a way down")
         };
         let shallow = route_over(0.9);
-        assert!(shallow.drop_landings(0.0, 30.0, DropTruth::Height).is_empty(), "under a lip's height");
-        assert_eq!(shallow.drop_landings(0.0, 30.0, DropTruth::Links).len(), 1, "a Drop link");
-        assert!(shallow.next_drop(0.0, 30.0, DropTruth::Links).is_some());
-        let at = shallow.next_drop_edge_along(0.0, 30.0, DropTruth::Links).expect("its edge");
-        assert!(shallow.left_drop_edge(at - 0.1, at + 0.1, DropTruth::Links));
-        assert!(!shallow.left_drop_edge(at - 0.1, at + 0.1, DropTruth::Height));
+        assert_eq!(shallow.drop_landings(0.0, 30.0).len(), 1, "a Drop link");
+        assert!(shallow.next_drop(0.0, 30.0).is_some());
+        let at = shallow.next_drop_edge_along(0.0, 30.0).expect("its edge");
+        assert!(shallow.left_drop_edge(at - 0.1, at + 0.1));
         let deep = route_over(3.0);
-        for truth in [DropTruth::Height, DropTruth::Links] {
-            assert_eq!(deep.drop_landings(0.0, 30.0, truth).len(), 1, "{truth:?}");
-        }
+        assert_eq!(deep.drop_landings(0.0, 30.0).len(), 1);
     }
 
     #[test]
@@ -4555,14 +4483,13 @@ mod tests {
             p(14.0, 0.5, false),
             p(15.0, 1.7, true),
         ]);
-        let truth = DropTruth::Height;
-        assert_eq!(route.drop_landings(0.0, 20.0, truth), vec![Vec3::new(9.0, 0.5, 0.0)]);
+        assert_eq!(route.drop_landings(0.0, 20.0), vec![Vec3::new(9.0, 0.5, 0.0)]);
         // The drop's leg starts about 8 m along: out of reach from the start, in reach from 3 m.
-        assert!(route.drop_landings(0.0, 6.0, truth).is_empty());
-        assert_eq!(route.drop_landings(3.0, 6.0, truth).len(), 1);
+        assert!(route.drop_landings(0.0, 6.0).is_empty());
+        assert_eq!(route.drop_landings(3.0, 6.0).len(), 1);
         // On the drop's leg, and past it, none behind it.
-        assert_eq!(route.drop_landings(8.5, 1.0, truth).len(), 1);
-        assert!(route.drop_landings(10.0, 20.0, truth).is_empty());
+        assert_eq!(route.drop_landings(8.5, 1.0).len(), 1);
+        assert!(route.drop_landings(10.0, 20.0).is_empty());
     }
 
     /// The edge of a route's drop is crossed by the tick whose progress goes over its take-off: not the curb's, not a
@@ -4585,17 +4512,15 @@ mod tests {
             p(15.0, 1.7, true),
         ]);
         let (curb, edge, jump) = (route.along[1], route.along[3], route.along[5]);
-        for truth in [DropTruth::Height, DropTruth::Links] {
-            assert!(!route.left_drop_edge(curb - 0.1, curb + 0.1, truth));
-            assert!(route.left_drop_edge(edge - 0.1, edge + 0.1, truth));
-            assert!(!route.left_drop_edge(edge - 0.3, edge - 0.1, truth));
-            assert!(!route.left_drop_edge(edge + 0.1, edge + 0.3, truth));
-            // Backwards, or a step too long for a walk, is no crossing.
-            assert!(!route.left_drop_edge(edge + 0.1, edge - 0.1, truth));
-            assert!(!route.left_drop_edge(edge - 2.0, edge + 2.0, truth));
-            // The jump's take-off is no drop.
-            assert!(!route.left_drop_edge(jump - 0.1, jump + 0.1, truth));
-        }
+        assert!(!route.left_drop_edge(curb - 0.1, curb + 0.1));
+        assert!(route.left_drop_edge(edge - 0.1, edge + 0.1));
+        assert!(!route.left_drop_edge(edge - 0.3, edge - 0.1));
+        assert!(!route.left_drop_edge(edge + 0.1, edge + 0.3));
+        // Backwards, or a step too long for a walk, is no crossing.
+        assert!(!route.left_drop_edge(edge + 0.1, edge - 0.1));
+        assert!(!route.left_drop_edge(edge - 2.0, edge + 2.0));
+        // The jump's take-off is no drop.
+        assert!(!route.left_drop_edge(jump - 0.1, jump + 0.1));
     }
 
     /// A body that fell off a walkway its route goes on along is off the
@@ -4657,10 +4582,12 @@ mod tests {
         falling.progress(Vec3::new(9.0, 3.0, 0.0));
         for (x, y) in [(10.5, 2.8), (11.5, 2.0), (12.5, 0.5)] {
             let (s, off) = falling.clone().progress(Vec3::new(x, y, 0.2));
-            assert!(
-                (s - x).abs() < 1e-3 && (off - 0.2).abs() < 1e-3,
-                "{x} {y}: {s} {off}"
-            );
+            assert!(off.is_finite() && off < 1.5, "{x} {y}: {s} {off}");
+            if y <= 1.0 {
+                assert!((s - x).abs() < 1e-3 && (off - 0.2).abs() < 1e-3, "{x} {y}: {s} {off}");
+            } else {
+                assert!((s - 10.5).abs() < 1e-3, "{x} {y}: held on drop leg {s} {off}");
+            }
         }
         let mut further = route.clone();
         further.progress(Vec3::new(15.0, 0.0, 0.0));

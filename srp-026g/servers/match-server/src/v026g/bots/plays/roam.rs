@@ -134,20 +134,10 @@ pub const NUMBERS: &[(&str, f32)] = &[
     // A run may start on a route's point this much behind the bot by the
     // walk's progress (0-1), no farther back (a route may wind a little).
     ("behind_tol", 0.05),
-    // Switches (0 off, the old behaviour; 1 on, the default): a pair's leader walks on at a walk for
-    // a follower behind it instead of standing (N2); a run joins its route ahead of the
-    // bot by the walk's progress and a far start is drawn less (R2).
-    ("leader_eases", 1.0),
-    ("join_ahead", 1.0),
     // A route whose start is `join_m` metres off counts `join_min` of one
     // starting at the bot, between them in proportion.
     ("join_m", 150.0),
     ("join_min", 0.3),
-    // Switch (0 off, the old behaviour; 1 on, the default): a teammate's run drawn on a route not more
-    // than `fresh_s` seconds ago counts as one standing on it (`friend_factor`) in the draw,
-    // though it is still on its way there, so bots that leave the spawn together do not all
-    // draw the same route (A111).
-    ("fresh_claims", 1.0),
     ("fresh_s", 15.0),
     // On its way, not this much further in `headway_s`: the run ends,
     // metres and seconds. GUESS: past a pair's wait for its follower (6 s)
@@ -164,7 +154,7 @@ pub fn tuning() -> PlayTuning {
             considerations::near(250.0),
             Consideration::new(Input::FriendsNearTarget, 0.0, 3.0, Curve::Linear).inverted(),
         ],
-        numbers: super::named(PlayKind::Roam, &["leader_eases", "join_ahead", "fresh_claims"]),
+        numbers: Default::default(),
     }
 }
 
@@ -258,7 +248,7 @@ impl Ctx<'_> {
     /// bot's gate looks at the path (`bots/pace.rs`).
     pub fn pace_toward(&self, at: Vec3) -> Pace {
         if self.gated() {
-            return if self.tuning.pace.goal_clause { Pace::Arrive } else { Pace::Cruise };
+            return Pace::Arrive;
         }
         self.old_pace(at)
     }
@@ -268,10 +258,10 @@ impl Ctx<'_> {
         if self.gated() { Pace::Cruise } else { self.old_pace(at) }
     }
 
-    /// Whether the bot's gate decides the pace of the play it runs (`pace.calm_sprint`, the play not among `pace.old_rule_plays`).
+    /// Whether the bot's gate decides the pace of the play it runs (the play not among `pace.old_rule_plays`).
     fn gated(&self) -> bool {
         let kind = self.bot.current.map(|(kind, ..)| kind);
-        self.tuning.pace.calm_sprint && !kind.is_some_and(|kind| self.tuning.pace.old_rule_plays.contains(&kind))
+        !kind.is_some_and(|kind| self.tuning.pace.old_rule_plays.contains(&kind))
     }
 
     /// The plays' own rule.
@@ -388,8 +378,7 @@ fn follower_behind(cx: &Ctx, follower: &PlaceView, points: &[Vec3]) -> bool {
 fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
     let side = cx.bot.side?;
     let num = |name| cx.num(PlayKind::Roam, name);
-    // The first point of a run is not back along the route by more than this (infinite: the switch `join_ahead` is off).
-    let tol = if num("join_ahead") > 0.5 { num("behind_tol") } else { f32::INFINITY };
+    let tol = num("behind_tol");
     let all: Vec<_> = cx.tactics.routes_of(side).collect();
     let lives: f32 = all.iter().map(|r| r.lives as f32).sum();
     if lives <= 0.0 {
@@ -430,7 +419,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
     let fighter = cx.bot.personality.push >= num("fighter_push");
     let sneaky = cx.bot.personality.sneak >= num("wide_sneak");
     let mine = cx.me.feet;
-    let fresh_on = num("fresh_claims") > 0.5;
+    let fresh_on = true;
     let fresh_ms = (num("fresh_s") * 1000.0) as u32;
     // Test only: each route's weight without the fresh claims, and the claims it counted.
     #[cfg(test)]
@@ -500,15 +489,13 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             };
             let claimed = num("friend_factor").powi(fresh as i32);
             w *= num("friend_factor").powi(standing.len() as i32) * claimed;
-            if num("join_ahead") > 0.5 {
-                let off = points[first].distance_xz(mine);
-                let floor = if wide_role {
-                    num("join_min").max(WIDE_JOIN_MIN)
-                } else {
-                    num("join_min")
-                };
-                w *= (1.0 - off / num("join_m")).max(floor);
-            }
+            let off = points[first].distance_xz(mine);
+            let floor = if wide_role {
+                num("join_min").max(WIDE_JOIN_MIN)
+            } else {
+                num("join_min")
+            };
+            w *= (1.0 - off / num("join_m")).max(floor);
             if sneaky {
                 w *= 1.0 + 0.5 * width(points) / widest;
             }
@@ -721,21 +708,16 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
             // route's end: the leader eases to a walk a little, once a run
             // (play 25), instead of standing in the open. A follower nearer
             // the end than the leader is not waited for.
-            let eases = cx.num(PlayKind::Roam, "leader_eases") > 0.5;
             if let Some(follower) = super::buddy::lagging(cx)
-                && (!eases || follower_behind(cx, follower, points))
+                && follower_behind(cx, follower, points)
             {
                 if *wait_until == 0 {
                     *wait_until = cx.now + (cx.num(PlayKind::Buddy, "wait_s") * 1000.0) as u32;
                 }
                 if cx.now < *wait_until {
-                    if eases {
-                        #[cfg(test)]
-                        super::super::pair_counts::eased();
-                        return Step::Continue(Intent::to(at, Pace::Walk).within(reach * 0.6));
-                    }
-                    *headway = Headway::new(cx);
-                    return Step::Continue(Intent::stay().looking(Look::Path));
+                    #[cfg(test)]
+                    super::super::pair_counts::eased();
+                    return Step::Continue(Intent::to(at, Pace::Walk).within(reach * 0.6));
                 }
             }
             if headway.none(cx) {
@@ -925,10 +907,6 @@ mod tests {
         // About 0.89 against 0.69 of a weight: 56 % south.
         assert!(south > north + 30, "{north} {south}");
         assert!(north > 100, "still drawn: {north} {south}");
-        // Switched off, the start's distance weighs nothing: the south route is drawn less.
-        s.number(PlayKind::Roam, "join_ahead", 0.0);
-        let (_, south_off) = draws(&s, 600);
-        assert!(south_off + 20 < south, "{south_off} {south}");
     }
 
     #[test]
@@ -946,42 +924,44 @@ mod tests {
         assert!(south > north, "{north} {south}");
     }
 
-    /// `roam.fresh_claims`: a teammate's run drawn lately on the north route, still near the spawn, counts as one on it
-    /// (`friend_factor`); off, or an old claim, or the partner's, does not.
+    /// A teammate's run drawn lately on the north route, still near the spawn, counts as one on it
+    /// (`friend_factor`); no claim, an old claim, or the partner's does not.
     #[test]
     fn a_teammates_fresh_draw_counts_as_one_on_the_route_when_the_switch_is_on() {
-        let north_of = |on: f32, drawn_ago: u32, partner: bool| {
+        let north_of = |claimed: bool, drawn_ago: u32, partner: bool| {
             let mut s = Scenario::field(Mode::Batteries);
             with_routes(&mut s);
-            s.number(PlayKind::Roam, "fresh_claims", on);
             s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
             s.bot(4, 0, Vec3::new(4.0, 0.0, 14.0));
             if partner {
                 s.partner = Some(4);
             }
-            let now = s.view.clock;
-            s.team.claim_route(4, 0, 0, now - drawn_ago, now);
+            if claimed {
+                let now = s.view.clock;
+                s.team.claim_route(4, 0, 0, now - drawn_ago, now);
+            }
             draws(&s, 600).0
         };
-        let off = north_of(0.0, 2_000, false);
-        let fresh = north_of(1.0, 2_000, false);
-        assert!(fresh + 40 < off, "off {off} fresh {fresh}");
-        assert_eq!(north_of(1.0, 40_000, false), off, "an old claim counts for nothing");
-        assert_eq!(north_of(1.0, 2_000, true), off, "the partner's claim counts for nothing");
+        let none = north_of(false, 2_000, false);
+        let fresh = north_of(true, 2_000, false);
+        assert!(fresh + 40 < none, "none {none} fresh {fresh}");
+        assert_eq!(north_of(true, 40_000, false), none, "an old claim counts for nothing");
+        assert_eq!(north_of(true, 2_000, true), none, "the partner's claim counts for nothing");
     }
 
-    /// Only the roam draw reads the claims: every other play's candidates are the same with the switch on and off, a claimant that
+    /// Only the roam draw reads the claims: every other play's candidates are the same with and without a claim, a claimant that
     /// is gone from the view counts for nothing, and a released claim is gone.
     #[test]
     fn fresh_claims_change_only_the_roam_draw_and_end_with_the_run() {
-        let world = |on: f32| {
+        let world = |claimed: bool| {
             let mut s = Scenario::field(Mode::TeamDeathmatch);
             with_routes(&mut s);
-            s.number(PlayKind::Roam, "fresh_claims", on);
             s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
             s.bot(4, 0, Vec3::new(4.0, 0.0, 14.0));
-            let now = s.view.clock;
-            s.team.claim_route(4, 0, 0, now - 1_000, now);
+            if claimed {
+                let now = s.view.clock;
+                s.team.claim_route(4, 0, 0, now - 1_000, now);
+            }
             s
         };
         let others = |s: &Scenario| -> Vec<String> {
@@ -991,15 +971,15 @@ mod tests {
                 .map(|c| format!("{c:?}"))
                 .collect()
         };
-        assert_eq!(others(&world(0.0)), others(&world(1.0)));
+        assert_eq!(others(&world(false)), others(&world(true)));
         // Released (the run ended): counts as if never made.
-        let mut s = world(1.0);
+        let mut s = world(true);
         let with = draws(&s, 600).0;
         s.team.release_route(4);
         let released = draws(&s, 600).0;
         assert!(with + 40 < released, "{with} {released}");
         // Gone from the view (dead): counts for nothing.
-        let mut s = world(1.0);
+        let mut s = world(true);
         s.view.places.retain(|p| p.place != 4);
         assert_eq!(draws(&s, 600).0, released);
     }
@@ -1114,45 +1094,20 @@ mod tests {
         s.view.clock += (s.cx(0).num(PlayKind::Buddy, "wait_s") * 1000.0) as u32 + 100;
         let st = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
         let Step::Continue(Intent { pace, .. }) = st else { panic!("{st:?}") };
-        assert_eq!(pace, Pace::Run, "{st:?}");
+        assert_eq!(pace, Pace::Cruise, "{st:?}");
     }
 
     /// With `pace.calm_sprint` the play only says it may run (`Cruise`) and the bot's gate looks at the path; with it off the
     /// play's own ring (a track within 30 m of the bot or of the point it was handed) walks as before.
     #[test]
-    fn the_play_hands_cruise_with_the_calm_sprint_and_its_own_ring_without() {
+    fn the_play_hands_arrive_to_destination_and_cruise_en_route() {
         let (mut s, _) = leader_on_route(40.0);
         // A known enemy 25 m from the point handed (20, 30) and 45 m from the bot.
         s.view.clock = 1_000;
         let at = Vec3::new(20.0, 0.0, 30.0);
         s.enemy(4, 1, Vec3::new(45.0, 0.0, 30.0), Some(Source::Seen));
-        // The scenario's tuning is the options-off one (the plays' own ring); the calm sprint is switched on.
-        assert_eq!(s.cx(0).pace_toward(at), Pace::Walk, "the old rule: the point is within 30 m of a track");
-        s.tuning.pace.calm_sprint = true;
-        assert_eq!(s.cx(0).pace_toward(at), Pace::Cruise);
-        assert_eq!(s.cx(0).pace_en_route(at), Pace::Cruise);
-        // With the goal clause a destination is `Arrive`; a waypoint on the way stays `Cruise`.
-        s.tuning.pace.goal_clause = true;
         assert_eq!(s.cx(0).pace_toward(at), Pace::Arrive);
         assert_eq!(s.cx(0).pace_en_route(at), Pace::Cruise);
-        s.tuning.pace.goal_clause = false;
-        s.tuning.pace.calm_sprint = false;
-        assert_eq!(s.cx(0).pace_en_route(at), Pace::Walk, "off: the plays' own rule");
-        s.tuning.pace.calm_sprint = true;
-        s.tuning.pace.calm_sprint = false;
-        assert_eq!(s.cx(0).pace_toward(Vec3::new(-60.0, 0.0, 30.0)), Pace::Run);
-    }
-
-    #[test]
-    fn with_the_switch_off_a_leader_stands_for_a_follower_on_either_side_as_before() {
-        for follower_x in [-40.0, 40.0] {
-            let (mut s, mut state) = leader_on_route(follower_x);
-            s.number(PlayKind::Roam, "leader_eases", 0.0);
-            let mut rng = Rng::new(3);
-            let st = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
-            let Step::Continue(Intent { go, .. }) = st else { panic!("{st:?}") };
-            assert_eq!(go, Go::Stay, "{follower_x} {st:?}");
-        }
     }
 
     #[test]
@@ -1162,7 +1117,7 @@ mod tests {
         let mut rng = Rng::new(3);
         let st = step(&mut state, TargetRef::None, &s.cx(0), &mut rng);
         let Step::Continue(Intent { pace, .. }) = st else { panic!("{st:?}") };
-        assert_eq!(pace, Pace::Run, "{st:?}");
+        assert_eq!(pace, Pace::Cruise, "{st:?}");
         let State::Route { wait_until, .. } = state else { unreachable!() };
         assert_eq!(wait_until, 0, "no wait was started");
     }

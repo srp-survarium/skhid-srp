@@ -24,31 +24,17 @@
 use super::*;
 
 /// The match-wide keys: a dotted path into the tuning's JSON, a section's name standing for every key under it.
-const MATCH_WIDE: [&str; 23] = [
+const MATCH_WIDE: [&str; 9] = [
     "grid",
     "kin",
     "hazard.margin_m",
-    "hazard.escape",
-    "hazard.leave_islands",
-    "hazard.artefact_know",
-    "hazard.live_zones",
-    "hazard.zone_pools",
-    "aim.combat.live_eye",
-    "aim.combat.grenade_rest_flown",
-    "aim.combat.fire.weapon_class_by_data",
     // [press forecast] One forecast of a press a poll for the whole match (`body::PressToken`): a side's switch takes the other's.
     "feel.press_forecast",
     "sense.use_ray_m",
     "sense.sprint_body_mps",
-    "traps.react.on",
-    "traps.react.hear",
     "traps.react.snap_near_m",
-    "avoid.bot_pockets",
-    "avoid.kit_in_use",
     "think.rays_per_poll",
-    "think.search_queue",
     "think.search_floors_per_poll",
-    "think.kill_time",
 ];
 
 /// Keys only the tests' tallies read from the match-wide tuning, as a measure: not refused in a one-sided run.
@@ -138,7 +124,7 @@ fn every_read_of_the_match_wide_tuning_in_the_source_is_listed() {
             }
         }
     }
-    assert!(reads.contains("think.search_queue"), "the scan finds the reads: {reads:?}");
+    assert!(reads.contains("think.search_floors_per_poll"), "the scan finds the reads: {reads:?}");
     let listed: Vec<&str> = MATCH_WIDE.iter().chain(&MATCH_WIDE_MEASURES).copied().collect();
     let unlisted: Vec<&String> = reads
         .iter()
@@ -156,34 +142,23 @@ fn every_read_of_the_match_wide_tuning_in_the_source_is_listed() {
 #[test]
 fn the_defaults_and_all_off_differ_in_these_match_wide_keys() {
     let keys: Vec<String> = match_wide_differences(&Tuning::default(), &Tuning::all_off()).into_iter().map(|d| d.0).collect();
-    assert!(keys.contains(&"think.search_queue".to_owned()), "{keys:?}");
+    assert!(keys.contains(&"feel.press_forecast".to_owned()), "{keys:?}");
     assert_eq!(keys, ALL_OFF_MATCH_WIDE, "update ALL_OFF_MATCH_WIDE (and the bench's OFF-arm notes) with all_off.json");
 }
 
 /// The match-wide keys all_off.json sets apart from the defaults (pinned by the test above).
-const ALL_OFF_MATCH_WIDE: [&str; 22] = [
+const ALL_OFF_MATCH_WIDE: [&str; 11] = [
     "grid.client_controller",
     "grid.crouch_floors",
     "grid.drop_room_walk_faces",
     "grid.exact_erosion",
-    "grid.floor_paths",
     "grid.gap_links",
     "grid.honest_drops",
     "grid.jump_cap_m",
     "grid.landing_carry",
     "grid.ramp_faces",
     "grid.walk_off_lips",
-    "kin.slope_speed",
-    "kin.walk_bridges",
-    "hazard.artefact_know",
-    "hazard.live_zones",
-    "aim.combat.fire.weapon_class_by_data",
     "feel.press_forecast",
-    "traps.react.on",
-    "traps.react.hear",
-    "avoid.bot_pockets",
-    "avoid.kit_in_use",
-    "think.search_queue",
 ];
 
 /// The differences are named leaf by leaf, with both values; equal tunings have none.
@@ -191,8 +166,8 @@ const ALL_OFF_MATCH_WIDE: [&str; 22] = [
 fn a_match_wide_difference_is_named_with_both_values() {
     assert!(match_wide_differences(&Tuning::default(), &Tuning::default()).is_empty());
     let mut other = Tuning::default();
-    other.think.search_queue = tuning::SearchQueue::FirstCome;
-    other.think.stamina = !other.think.stamina;
+    other.feel.press_forecast = !other.feel.press_forecast;
+    other.take.clear_first = !other.take.clear_first;
     let diffs = match_wide_differences(&Tuning::default(), &other);
-    assert_eq!(diffs, vec![("think.search_queue".to_owned(), "\"fair\"".to_owned(), "\"first_come\"".to_owned())]);
+    assert_eq!(diffs, vec![("feel.press_forecast".to_owned(), "true".to_owned(), "false".to_owned())]);
 }

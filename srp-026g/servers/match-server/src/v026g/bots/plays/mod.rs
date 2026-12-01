@@ -674,7 +674,7 @@ impl Ctx<'_> {
     /// [Gap 4] Its own health for a decision: the lethal pool nearest its end with `heal.lethal_health` and its pools
     /// known, else the body pool ([`super::pools::own_health`]).
     pub fn health(&self) -> f32 {
-        super::pools::own_health(self.bot.pools, self.me.health, self.tuning.heal.lethal_health)
+        super::pools::own_health(self.bot.pools, self.me.health)
     }
 
     /// The play's tuning.
@@ -695,7 +695,7 @@ impl Ctx<'_> {
     /// were, or, with `HazardTuning::zone_pools` routed, the pools the bot has and the armour it wears.
     pub fn budget(&self) -> super::zone_cost::Budget {
         // The body pool is the world's latest (enemy fire counts); the others the pools' last.
-        super::zone_cost::Budget::of_bot(self.tuning.hazard.zone_pools, self.me.health, self.bot.pools, self.bot.zone_armour)
+        super::zone_cost::Budget::of_bot(self.me.health, self.bot.pools, self.bot.zone_armour)
     }
 
     /// The point a target stands for, if it has one.
@@ -840,9 +840,8 @@ impl Ctx<'_> {
         }
         // Given up in its pocket (every exit tried): nothing outside it is
         // reachable, whatever the grid's links say of the floors round it
-        // (`drive`'s search would end at once, `shut_in_gate`).
-        if self.tuning.think.shut_in_gate
-            && self.trapped().is_some_and(|t| t.gave_up)
+        // (`drive`'s search would end at once).
+        if self.trapped().is_some_and(|t| t.gave_up)
             && start.and_then(|s| grid.pocket_of(s)) != grid.pocket_of(goal)
         {
             return false;
@@ -1047,7 +1046,7 @@ impl Ctx<'_> {
             .filter_map(|t| enemy_of(t.who))
             .filter(|enemy| {
                 let at = enemy.eye();
-                (at - eye).length() <= exposed_m && self.tactics.shot_reaches(self.tuning.cover.rule(), at, eye)
+                (at - eye).length() <= exposed_m && self.tactics.shot_reaches(Some(self.tuning.cover.rule()), at, eye)
             })
             .map(|enemy| (TakeThreat { who: enemy.place, by: ThreatBy::Sight }, enemy.eye()));
         let mut threats: Vec<(TakeThreat, Vec3)> = seen.collect();
@@ -1086,9 +1085,6 @@ impl Ctx<'_> {
     /// own threat by it ([`Self::take_threat`] with Collect's numbers: seen and not kept busy, or known by his spot), the
     /// one place every play reads it from ([`clear_first::clear_first`]). None with `take.known_threats` off.
     pub fn held_battery(&self) -> Option<HeldBattery> {
-        if !self.tuning.take.known_threats {
-            return None;
-        }
         let num = |name| self.num(PlayKind::Collect, name);
         let (exposed_m, reload_ms, cover_m) = (num("exposed_m"), (num("reload_cover_s") * 1000.0) as u32, num("cover_m"));
         (0..self.view.batteries.len())
@@ -1212,9 +1208,6 @@ impl Ctx<'_> {
     /// ([`Ctx::storey_walk_dist`]): a target a floor up or down is as far
     /// as its stairs, not as the ground between.
     pub fn path_dist(&self, at: Vec3) -> f32 {
-        if !self.tuning.grid.floor_paths {
-            return self.straight_dist(at);
-        }
         self.storey_walk_dist(at)
             .unwrap_or_else(|| self.straight_dist(at))
     }
@@ -1447,11 +1440,10 @@ impl Ctx<'_> {
     }
 
     /// A team job's candidate (K2, `threat::Job`): scored by the role, `ThreatTuning::job_score` times the
-    /// health gate `health` (a play's own gate), in the objective band with `job_objective`.
+    /// health gate `health` (a play's own gate), in the objective band.
     pub fn job_candidate(&self, kind: PlayKind, target: TargetRef, slot: u32, health: f32) -> Option<Candidate> {
         let gate = [considerations::health_above(health)];
-        let rank_override = self.tuning.threat.job_objective.then_some(Rank::Objective);
-        let mut c = self.candidate_with_rank(kind, target, Some(slot), &gate, &[], rank_override)?;
+        let mut c = self.candidate_with_rank(kind, target, Some(slot), &gate, &[], Some(Rank::Objective))?;
         c.score = Score::new(c.score.get() * self.tuning.threat.job_score);
         (!c.score.is_zero()).then_some(c)
     }
@@ -1504,7 +1496,6 @@ impl Ctx<'_> {
     pub fn set_aside(&self, kind: PlayKind, target: TargetRef) -> bool {
         self.bot.set_aside.iter().any(|&(k, t, until)| k == kind && t == target && self.now < until)
             || (kind == PlayKind::Collect
-                && self.tuning.take.team_memory.is_some()
                 && matches!(target, TargetRef::Battery(b) if self.team.battery(b).is_some_and(|known| self.team.takes.aside(b, known.at, self.now))))
     }
 
@@ -1887,17 +1878,6 @@ pub fn step(running: &mut Running, target: TargetRef, cx: &Ctx, rng: &mut Rng) -
         Running::Breach(s) => breach::step(s, target, cx, rng),
         Running::TrapSpot(s) => trap_spot::step(s, target, cx, rng),
     }
-}
-
-/// The numbers a play's default tuning names, each at its [`numbers`] value: the switches that ship on. A number a
-/// tuning does not name is read at that value too ([`Tuning::number`]); naming it makes the default tuning's JSON, and so
-/// its hash, the same as that of a file that switches it on.
-fn named(kind: PlayKind, names: &[&str]) -> std::collections::BTreeMap<String, f32> {
-    numbers(kind)
-        .iter()
-        .filter(|(known, _)| names.contains(known))
-        .map(|&(name, value)| (name.to_owned(), value))
-        .collect()
 }
 
 /// A play's default tuning.

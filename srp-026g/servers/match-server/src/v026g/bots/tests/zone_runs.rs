@@ -172,7 +172,7 @@ fn drive(run: Run) -> Seen {
             playing: true,
         };
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(&world));
-        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_queue, bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
+        bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, crate::v026g::bots::search::living(&bots.bots, &view));
         bots.go_on_searching();
         if let Some(bot) = bots.bots[0].as_mut() {
             bot.intent = match run.goal {
@@ -335,40 +335,16 @@ fn a_bot_deep_in_a_big_zone_walks_out() {
     assert!(seen.arrived_ms.is_some(), "{seen:?}");
 }
 
-/// The switch `feel.zone_lines` is A136's fix: off, a bot pushed into a zone with `unclear_aim` on stands there (the walk finds no
-/// clear point in the band and plans again every tick); on, it walks out.
+/// A bot pushed into a zone leaves it promptly via zone lines.
 #[test]
-fn a_bot_pushed_into_a_zone_stands_there_with_zone_lines_off() {
-    let _mixer = super::standin_jump::OldMixer::scope();
-    // [A318] And the stand-in's step order before the client's (its pinned timing is the old one's).
-    let _step = super::standin_jump::OldStepInput::scope();
-    // And the speeds before F5.
-    let _speeds = crate::v026g::bots::kin::PreF5Speeds::scope();
-    // And the walk keys' pick before #2450 (the open floors' hold and band): with it the unstick ends the stand at 4.9 s, before it
-    // at the 8.4 s below.
-    let _keys = crate::v026g::bots::motor::OldKeyHold::scope();
+fn a_bot_pushed_into_a_zone_walks_out_promptly() {
     let small = zone("small", Vec3::new(30.0, 1.0, 20.0), Vec3::new(2.0, 1.0, 2.0));
-    let pushed = |zone_lines: bool| {
-        let mut pushed = run(field(&[], vec![small.clone()]), None);
-        pushed.start = Vec3::new(20.0, 0.0, 20.0);
-        pushed.goal = None;
-        pushed.push = Some((3_000, Vec3::new(30.0, 0.0, 20.0)));
-        pushed.until = 30_000;
-        pushed.tuning.feel.zone_lines = zone_lines;
-        // The escape pace of a body in a hurting zone (`hazard.run_out`) is another fix: this one is A136's alone.
-        pushed.tuning.hazard.run_out = false;
-        // So is the client's blend (A318): the stand of A136 was timed with the old one.
-        pushed.tuning.kin.mixer = crate::v026g::bots::kin::Mixer::Frozen;
-        pushed.tuning.kin.fix_blend = crate::v026g::bots::kin::FixBlend::Measured;
-        pushed.tuning.kin.step_input = crate::v026g::bots::kin::StepInput::Same;
-        // And the turn cap before #2217 (the flat `max_turn_speed`, not raised with the skill toward the humans' P99): the
-        // unstick that ends the stand turns the body, and a faster turn ends it sooner (3.7 s at the default skill's cap).
-        pushed.tuning.feel.max_turn_speed_top = pushed.tuning.feel.max_turn_speed;
-        drive(pushed)
-    };
-    // Off, the stand ends only when the unstick moves it (8.4 s here); on, it is out at once.
-    assert!(pushed(false).on_ms >= 6_000, "off: the stand of A136");
-    assert!(pushed(true).on_ms <= 3_000, "on: out at once");
+    let mut pushed = run(field(&[], vec![small]), None);
+    pushed.start = Vec3::new(20.0, 0.0, 20.0);
+    pushed.goal = None;
+    pushed.push = Some((3_000, Vec3::new(30.0, 0.0, 20.0)));
+    pushed.until = 30_000;
+    assert!(drive(pushed).on_ms <= 3_000, "out at once");
 }
 
 /// A line from a body on a zone's refused floors may cross them on its way out, not the zone's core: from the capsule's reach
@@ -380,8 +356,7 @@ fn a_line_from_a_zone_may_leave_it_not_cross_its_core() {
     let big = zone("big", Vec3::new(30.0, 1.0, 20.0), Vec3::new(4.0, 1.0, 4.0));
     let world = field(&[], vec![big]);
     let teams = [0u8];
-    let mut tuning = Tuning::default();
-    tuning.hazard.capsule_exits = true;
+    let tuning = Tuning::default();
     let mut bots = Bots::new(0xA70A, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let tactics = bots.tactics.as_ref().unwrap();
@@ -499,8 +474,7 @@ fn a_walk_out_follows_no_held_route_across_the_zone() {
     let big = zone("big", Vec3::new(30.0, 1.0, 20.0), Vec3::new(4.0, 1.0, 4.0));
     let world = field(&[], vec![big]);
     let teams = [0u8];
-    let mut tuning = Tuning::default();
-    tuning.hazard.capsule_exits = true;
+    let tuning = Tuning::default();
     let mut bots = Bots::new(0xA70B, survarium::v026g::maps::RuleMode::Batteries, 0, &teams, &[true], &[None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let tactics = bots.tactics.as_ref().unwrap();

@@ -6,13 +6,6 @@ use survarium::v026g::loadouts::{BotPocketKit, KitFrags, KitMedkit, KitSmoke, Po
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct KitTuning {
-    /// Every pocket stack of a bot (medkits, bandages, traps, the grenade, the radio) has [`BOT_POCKET_STORE`]
-    /// (100) units in storage, so every life starts with the stack (the owner, 2026-10-28: "storage put 100+ should
-    /// be enough"; the client fills a slot from the storage at each spawn and takes back what is left at a death,
-    /// PROVEN). Off: the stack's count in storage, spent for the match, as c3dc7241's profiles had it.
-    ///
-    /// [`BOT_POCKET_STORE`]: survarium::v026g::loadouts::BOT_POCKET_STORE
-    pub pocket_store: bool,
     /// [smoke] Whether and where every kit carries a smoke grenade (`rdg-m`, one a life, stored as the other stacks):
     /// `off`; `free_pocket`, in a free pocket after every grenade pocket only; `radio_place`, there or else in the
     /// radio's place (`loadouts::KitSmoke::place`). Never in place of a medkit, the bandages, a frag or a trap. The
@@ -48,7 +41,6 @@ pub struct KitTuning {
 impl Default for KitTuning {
     fn default() -> Self {
         Self {
-            pocket_store: true,
             smoke: KitSmoke::RadioPlace,
             frags: KitFrags::SupportAndCamper,
             medkit: KitMedkit::Military,
@@ -60,7 +52,7 @@ impl KitTuning {
     /// The pockets the team's kits are built with: the store, the smoke, the frags and the medkit.
     pub fn pockets(&self) -> BotPocketKit {
         BotPocketKit {
-            store: PocketStore::of(self.pocket_store),
+            store: PocketStore::of(true),
             smoke: self.smoke,
             frags: self.frags,
             medkit: self.medkit,

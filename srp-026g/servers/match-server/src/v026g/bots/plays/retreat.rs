@@ -491,7 +491,8 @@ mod tests {
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
         // Both medkits used this life: it falls back.
-        s.medkits_used = 2;
+        s.pantry.pressed(0, 0);
+        s.pantry.pressed(0, 0);
         assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat));
         // Healthy enough: not.
         s.view.places[0].health = 0.5;
@@ -608,19 +609,17 @@ mod tests {
 
     /// The rework on: the kit's medkits counted for the match (`stock.rs`) take the place of the tip's count a life.
     #[test]
-    fn with_the_rework_on_it_falls_back_when_the_kit_has_no_medkit_left() {
+    fn it_falls_back_when_the_kit_has_no_medkit_left() {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         with_zones(&mut s);
-        s.tuning.heal.on = true;
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
         s.pantry.pressed(0, 0);
         s.pantry.pressed(0, 0);
         assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat));
-        // The tip's count a life is not looked at then: a bot that "used" two this life but whose kit still has them.
+        // The tip's count a life is not looked at: a bot that "used" two this life but whose kit still has them.
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         with_zones(&mut s);
-        s.tuning.heal.on = true;
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
         s.medkits_used = 2;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
@@ -639,13 +638,13 @@ mod tests {
         assert!(matches!(step(&mut state, TargetRef::None, &s.cx(0), &mut rng), Step::Continue(_)));
         // Healed to >= 0.75 with a medkit still left: exits Retreat immediately.
         s.view.places[0].health = 0.80;
-        s.medkits_used = 1;
+        s.pantry.pressed(0, 0);
         assert_eq!(
             step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
             Step::Done("healed before resupply")
         );
         // Healed to >= 0.75 but with 0 medkits left: keeps retreating to resupply.
-        s.medkits_used = 2;
+        s.pantry.pressed(0, 0);
         assert!(matches!(
             step(&mut state, TargetRef::None, &s.cx(0), &mut rng),
             Step::Continue(_)
@@ -658,9 +657,9 @@ mod tests {
 
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         with_zones(&mut s);
-        s.tuning.heal.on = false;
         s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.25;
-        s.medkits_used = 2; // dry on medkits
+        s.pantry.pressed(0, 0);
+        s.pantry.pressed(0, 0); // dry on medkits
         s.sig.time_left_s = 30.0;
         s.sig.score_gap = -2.0;
 
@@ -689,9 +688,9 @@ mod tests {
         // Push::Commit member within 25 m of push target with health >= 0.20 holds fight.
         let mut b = Scenario::field(Mode::Batteries);
         with_zones(&mut b);
-        b.tuning.heal.on = false;
         b.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.24;
-        b.medkits_used = 2;
+        b.pantry.pressed(0, 0);
+        b.pantry.pressed(0, 0);
         b.sig.time_left_s = 300.0;
         b.sig.score_gap = -1.0;
         let target = Target::Container { id: 1, at: Vec3::new(60.0, 0.0, 32.0), batteries: 2 };

@@ -8,15 +8,12 @@ use crate::v026g::bots::plays::{PlayKind, Rank, Running, default_tuning};
 use crate::v026g::bots::routes::HumanRoute;
 
 /// Six bots of team 0 (three pairs: the leaders draw routes, the followers follow) and one of team 1 on the field with two routes for side 0.
-fn bots_on(fresh: bool, seed: u32) -> (Bots, Game, Arc<World>) {
+fn bots_on(seed: u32) -> (Bots, Game, Arc<World>) {
     let world = soak_world();
     let mut tuning = Tuning::all_off();
     // The field's exits make the hold plays the best picks: Roam is put first so the picks are route draws.
     let roam = tuning.plays.entry(PlayKind::Roam).or_insert_with(|| default_tuning(PlayKind::Roam));
     roam.rank = Rank::Alarm;
-    if fresh {
-        roam.numbers.insert("fresh_claims".into(), 1.0);
-    }
     let teams = [0u8, 0, 0, 0, 0, 0, 1];
     let mut bots = Bots::new(0xA111 + seed, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true; 7], &[None; 7], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
@@ -72,7 +69,7 @@ fn claimed(bots: &Bots, now: u32) -> usize {
 
 #[test]
 fn the_commander_picks_the_opening_plays_in_the_countdown_and_the_bots_rest() {
-    let (mut bots, mut game, _) = bots_on(true, 1);
+    let (mut bots, mut game, _) = bots_on(1);
     let mut notes = Vec::new();
     for clock in (0..=3_000).step_by(25) {
         notes.extend(poll(&mut bots, &mut game, clock, false));
@@ -87,39 +84,28 @@ fn the_commander_picks_the_opening_plays_in_the_countdown_and_the_bots_rest() {
         let intent = &bots.bots[place].as_ref().unwrap().intent;
         assert_eq!(format!("{intent:?}"), format!("{:?}", crate::v026g::bots::plays::Intent::stay()), "bot {place} rests before go");
     }
-    // Off: no pick before go.
-    let (mut bots, mut game, _) = bots_on(false, 1);
-    for clock in (0..=3_000).step_by(25) {
-        poll(&mut bots, &mut game, clock, false);
-    }
-    assert_eq!(routes_run(&bots).iter().flatten().count(), 0);
-    assert_eq!(claimed(&bots, 3_000), 0);
 }
 
 #[test]
 fn the_opening_picks_spread_over_the_routes_each_seeing_the_picks_before_it() {
-    let all_one = |fresh: bool| {
-        (0..40)
-            .filter(|&seed| {
-                let (mut bots, mut game, _) = bots_on(fresh, seed);
-                for clock in (0..=3_000).step_by(25) {
-                    poll(&mut bots, &mut game, clock, false);
-                }
-                // Play begins: the commander's pass of play (the whole pass for the switch off).
-                poll(&mut bots, &mut game, 3_025, true);
-                let runs = routes_run(&bots);
-                let routes: Vec<usize> = runs.into_iter().flatten().collect();
-                routes.len() >= 3 && routes.iter().all(|r| *r == routes[0])
-            })
-            .count()
-    };
-    let (off, on) = (all_one(false), all_one(true));
-    assert!(on + 3 < off, "all four on one route in {off} of 40 openings off, {on} on");
+    let all_one = (0..40)
+        .filter(|&seed| {
+            let (mut bots, mut game, _) = bots_on(seed);
+            for clock in (0..=3_000).step_by(25) {
+                poll(&mut bots, &mut game, clock, false);
+            }
+            poll(&mut bots, &mut game, 3_025, true);
+            let runs = routes_run(&bots);
+            let routes: Vec<usize> = runs.into_iter().flatten().collect();
+            routes.len() >= 3 && routes.iter().all(|r| *r == routes[0])
+        })
+        .count();
+    assert!(all_one < 12, "all leaders on one route in {all_one} of 40 openings");
 }
 
 #[test]
 fn the_claims_go_with_the_runs() {
-    let (mut bots, mut game, _) = bots_on(true, 3);
+    let (mut bots, mut game, _) = bots_on(3);
     for clock in (0..=3_000).step_by(25) {
         poll(&mut bots, &mut game, clock, false);
     }
@@ -140,7 +126,7 @@ fn the_claims_go_with_the_runs() {
 
 #[test]
 fn without_a_countdown_the_same_rule_runs_at_the_commanders_pass_in_play() {
-    let (mut bots, mut game, _) = bots_on(true, 2);
+    let (mut bots, mut game, _) = bots_on(2);
     let mut notes = Vec::new();
     for clock in (25..=1_500).step_by(25) {
         notes.extend(poll(&mut bots, &mut game, clock, true));

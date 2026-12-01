@@ -84,7 +84,7 @@ use super::*;
 use super::bench::{bench_client_sway, bench_equipment, bench_open_sides, bench_roster, bench_throws, bench_tuning, bench_wall_clearance};
 use super::settings::bench_settings;
 use crate::v026g::bots::nav_log::JumpOutcome;
-use crate::v026g::bots::path::{DropTruth, Leap, Route, Waypoint};
+use crate::v026g::bots::path::{Leap, Route, Waypoint};
 use crate::v026g::bots::tactics::Tactics;
 
 /// The starts: this far from P across the ground, m.
@@ -195,8 +195,8 @@ fn world_of(project: &str) -> Arc<World> {
         wall_clearance: bench_wall_clearance(),
         open_sides: bench_open_sides(),
         pull_hold: None,
-        pull_walk: bench_tuning().grid.pull_walk,
-        walker_shapes: bench_tuning().grid.walker_shapes,
+        pull_walk: true,
+        walker_shapes: true,
     };
     Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, bench_tuning().grid_body(), links, extras))
 }
@@ -917,7 +917,7 @@ fn leg_kind(points: &[Waypoint], k: usize, drops: &[Vec3]) -> LegKind {
 
 /// The route's drop landings from the leg the body was last found on to its end.
 fn drops_ahead(route: &Route) -> Vec<Vec3> {
-    route.drop_landings(route.walked(), route.length(), DropTruth::Links)
+    route.drop_landings(route.walked(), route.length())
 }
 
 /// [lip rule] The take-offs of the drop and jump links of the route's leg the body was last found on and the next.
@@ -1154,9 +1154,8 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
         let levels = super::standin_level::levels(&roster.upgrades, None);
         game.set_speed_levels(&levels);
         bots.set_speed_levels(&levels);
-        let computed = bots.tunings.match_wide().kin.level_source == super::kin::LevelSource::Computed;
         for (place, profile) in roster.profiles.iter().enumerate() {
-            if computed && let Some(candidates) = survarium::v026g::bot_skills::profile_movement_candidates(profile, 0) {
+            if let Some(candidates) = survarium::v026g::bot_skills::profile_movement_candidates(profile, 0) {
                 bots.set_speed_candidates(place, candidates);
             }
         }

@@ -226,9 +226,8 @@ impl Bots {
         bot.reflex = Reflex::armed_carrying(Some(arms), bot.life_carried);
         // His weapon as the match knows it: live gives a human the weapon of his kit (`game/driven.rs` `weapon_of`), so
         // the long gun, not his place's role's (a flanker's SMG at place 0), or no one is ever outranged by him.
-        let by_data = self.match_wide_tuning().aim.combat.fire.weapon_class_by_data;
         if let Some(known) = self.features.weapons.get_mut(place) {
-            *known = Some(super::reflex::WeaponKind::of_class(arms.primary.0.class_for(by_data)));
+            *known = Some(super::reflex::WeaponKind::of_class(arms.primary.0.class_for(true)));
         }
     }
 }
@@ -583,18 +582,10 @@ fn stand_in_camper_with(seed: u64, tuning: Tuning, options: CamperOptions) -> ([
 /// never does.
 #[test]
 pub(crate) fn the_watching_camper_holds_the_scope_at_its_spot_and_the_old_one_does_not() {
-    // [A318] Pinned to the old step order (bots and stand-in): with the client's (`kin::StepInput::Previous` both sides) a bot's own
-    // keys act a tick later and the motor does not plan for it yet; the motor follow-up (fx-zones, after #1435) lifts this.
-    let _step = super::standin_jump::OldStepInput::scope();
-    let old_step = || {
-        let mut tuning = Tuning::default();
-        tuning.kin.step_input = crate::v026g::bots::kin::StepInput::Same;
-        tuning
-    };
-    let (held, scoped) = stand_in_camper_with(1, old_step(), CamperOptions { watch: Watch::Lane, ..CamperOptions::OFF });
+    let (held, scoped) = stand_in_camper_with(1, Tuning::default(), CamperOptions { watch: Watch::Lane, ..CamperOptions::OFF });
     assert!(held[0].0 >= 50 && f64::from(held[0].1) >= 0.9 * f64::from(held[0].0), "{held:?}");
     assert!(scoped >= held[0].0 / 4, "scoped {scoped} of {} ticks at the spot", held[0].0);
-    let (_, never) = stand_in_camper_with(1, old_step(), CamperOptions::OFF);
+    let (_, never) = stand_in_camper_with(1, Tuning::default(), CamperOptions::OFF);
     assert!(never < scoped / 4, "the old one scoped {never} against {scoped}");
 }
 
@@ -602,12 +593,7 @@ pub(crate) fn the_watching_camper_holds_the_scope_at_its_spot_and_the_old_one_do
 /// goes to its spot and holds it; its teammate (the near miss) roams.
 #[test]
 pub(crate) fn the_stand_in_camper_holds_its_spot_and_a_teammate_does_not() {
-    // [A318] Pinned to the old step order (bots and stand-in): with the client's (`kin::StepInput::Previous` both sides) a bot's own
-    // keys act a tick later and the motor does not plan for it yet; the motor follow-up (fx-zones, after #1435) lifts this.
-    let _step = super::standin_jump::OldStepInput::scope();
-    let mut tuning = Tuning::default();
-    tuning.kin.step_input = crate::v026g::bots::kin::StepInput::Same;
-    let held = stand_in_camper_run(1, tuning);
+    let held = stand_in_camper_run(1, Tuning::default());
     // The camper got there and held it while alive (3 s of it at least: how
     // soon it arrives depends on the match's draws); its mate spent little of
     // its life there. Its play never walks it off; its reflex may, in a fight

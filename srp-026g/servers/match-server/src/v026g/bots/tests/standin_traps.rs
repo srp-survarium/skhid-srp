@@ -901,6 +901,7 @@ mod tests {
             game.bodies[place].feet = at;
         }
         bots.entered(0, true, 0);
+        bots.entered(1, true, 0);
         bots.bots[0].as_mut().unwrap().features.traps.habit = Habit::carry(TrapKit { count: 2, key: KEY });
         // The team has known enemy humans all over this half of the field for a while.
         let mut who = 100;

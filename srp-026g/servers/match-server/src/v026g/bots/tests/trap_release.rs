@@ -39,7 +39,7 @@ fn a_trap_let_go_by_the_plane_rule_lies_nowhere_this_often() {
         return;
     };
     let t = Tuning::default().traps;
-    let run_m = traps::wanted_m(&t, t.press_landing_m.unwrap_or(1.0));
+    let run_m = traps::wanted_m(&t, t.press_landing_m);
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| e.ok().map(|e| e.path()))

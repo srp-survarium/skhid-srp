@@ -93,7 +93,7 @@ pub(super) const STRAFE_CLEAR_M: f32 = 1.5;
 fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
     let refused = bot.stuck.shut_landings(time).any(|shut| shut.kind == super::stuck::ShutKind::Refused);
     let sprint = if me.carrying.is_some() || refused {
-        mapdata::SprintReach::Cannot { max_rise: bot.motor.feel.carrier_jump_m.map(f32::from) }
+        mapdata::SprintReach::Cannot { max_rise: Some(f32::from(bot.motor.feel.carrier_jump_m)) }
     } else {
         mapdata::SprintReach::Can
     };
@@ -432,10 +432,9 @@ impl grenade_threat::Surroundings for BlastAround<'_> {
     }
 }
 
-/// A planned route with its corners kept where the capsule fits when `ThinkTuning::wall_clear_corners` is on
-/// ([`Route::wall_cleared`]).
-fn door_route(route: Route, tuning: &Tuning, grid: &mapdata::grid::WalkGrid) -> Route {
-    if tuning.think.wall_clear_corners { route.wall_cleared(grid) } else { route }
+/// A planned route with its corners kept where the capsule fits ([`Route::wall_cleared`]).
+fn door_route(route: Route, _tuning: &Tuning, grid: &mapdata::grid::WalkGrid) -> Route {
+    route.wall_cleared(grid)
 }
 
 /// A route planned from the floor a stranded body drops to ([`path::stranded_floor`]): the body's own place first.
@@ -587,9 +586,9 @@ pub(super) fn drive_tick(
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
     let reloading = bot.reflex.reload_note().is_some_and(|reload| reload.at <= time && time < reload.until);
     bot.stamina.tick(time, bot.sent_keys, me.carrying.is_some(), reloading);
-    bot.motor.gauge = tuning.think.stamina.then(|| bot.stamina.gauge());
+    bot.motor.gauge = Some(bot.stamina.gauge());
     // [2d] In a carried route jump no other jump is pressed (`jump_carry`).
-    bot.motor.carrying = tuning.feel.carry_jumps && bot.carry.holds(time);
+    bot.motor.carrying = bot.carry.holds(time);
     // [S6] The closed drops of this bot's searches only.
     drop(mapdata::take_falls_closed());
     bot.key_tick = super::key_sources::Tick::default();
@@ -624,13 +623,13 @@ pub(super) fn drive_tick(
     bot.key_tick.begun_or(super::key_sources::Stage::Unstick, decision.keys);
     log_falls_closed(bot, &tactics.world.grid, time);
     // The motor turned the view's elevation; the input carries the game's pitch unit (`pitch.rs`).
-    decision.turn.1 = Pitch::view(me.pitch, bot.reflex.kick_before()).turn_for(tuning.kin.pitch_scale, decision.turn.1);
+    decision.turn.1 = Pitch::view(me.pitch, bot.reflex.kick_before()).turn_for(decision.turn.1);
     // [A277] At the clip end of the shot that emptied the weapon: the count's reload and its key, the sprint taken off.
     decision.keys = bot.reflex.keys_sent(time, decision.keys);
     bot.key_tick.after(super::key_sources::Stage::Sent, decision.keys);
     // [2d] A route jump that went out this tick is carried through the client's clip, and the carry has the last word on the
-    // walk's keys and the view's yaw, whatever path of the tick made them (`jump_carry`, `feel.carry_jumps`).
-    if tuning.feel.carry_jumps {
+    // walk's keys and the view's yaw, whatever path of the tick made them (`jump_carry`).
+    {
         let press = bot
             .jump_watch
             .filter(|watch| watch.at == time && watch.by == "route")
@@ -652,8 +651,6 @@ pub(super) fn drive_tick(
             bot.nav_log.push_once(super::nav_log::Kind::Jump, super::nav_log::key(("carry fired", watch.at)), time, line);
         }
         decision = bot.carry.hold(time, me.yaw, decision);
-    } else {
-        bot.carry = jump_carry::JumpCarry::Free;
     }
     bot.key_tick.after(super::key_sources::Stage::Carry, decision.keys);
     // [A325f] The legs' `leg_damage` gate (`kin.leg_damage`; the world's affects, `legs`): the bot does not ask for a move, sprint
@@ -1408,14 +1405,13 @@ fn drive_tick_inner(
     // [recoil] The weapon's update first, as the client's; the view is the
     // base pitch and the kick the last tick left (the reflex takes back
     // this tick's rise itself, `Override::pull`).
-    let kick = bot.reflex.weapon_tick(me, time, tuning.kin.pitch_scale);
-    bot.reflex.gate_mirror(tuning.aim.combat.mirror_gated);
-    bot.reflex.kit_recoil(tuning.aim.combat.kit_recoil);
+    let kick = bot.reflex.weapon_tick(me, time);
+    bot.reflex.gate_mirror(true);
     // Only this tick's walk to the play's own exact spot sets it (below).
     bot.motor.exact_end = None;
     // The view's pitch is the game's unit; the geometry below reckons in elevations (`pitch.rs`).
     let me = &PlaceView {
-        pitch: Pitch::view(me.pitch, kick).elevation(tuning.kin.pitch_scale),
+        pitch: Pitch::view(me.pitch, kick).elevation(),
         ..me.clone()
     };
     // [stale intent] An intent made for a play before the one it has now goes nowhere: no search, no walk for the old goal
@@ -1437,8 +1433,8 @@ fn drive_tick_inner(
         pitch: me.pitch,
         speed: me.speed(),
         velocity: me.velocity,
-        no_jump: !bot.hurt.may_jump(time) || (tuning.think.stamina && !bot.stamina.may_jump()),
-        sprint_block: sprint_block(bot, me, time, tuning.think.stamina),
+        no_jump: !bot.hurt.may_jump(time) || !bot.stamina.may_jump(),
+        sprint_block: sprint_block(bot, me, time, true),
         urgent: false,
         gait: motor::Gait::Walk,
         // [keys] The floor under the feet, for the motor's key hold (`Motor::pick_keys`): open only where the grid knows it is away
@@ -1466,20 +1462,14 @@ fn drive_tick_inner(
     }
     // [S5] The mode is this tick's walk's: none until the walk sets it.
     bot.motor.precise = super::precise::Precise::Off;
-    // The reflex sees and aims from the eye where this tick's move puts it
-    // (`CombatTuning::lead_own`): the shot leaves from there.
-    let led_me;
-    let aiming_me = if tuning.aim.combat.lead_own {
-        let ahead = time.saturating_sub(me.known_at).min(LEAD_OWN_MOST_MS) as f32 / 1000.0;
-        led_me = PlaceView {
-            feet: me.feet + Vec3::new(me.velocity[0] * ahead, 0.0, me.velocity[1] * ahead),
-            known_at: time,
-            ..me.clone()
-        };
-        &led_me
-    } else {
-        me
+    // The reflex sees and aims from the eye where this tick's move puts it: the shot leaves from there.
+    let ahead = time.saturating_sub(me.known_at).min(LEAD_OWN_MOST_MS) as f32 / 1000.0;
+    let led_me = PlaceView {
+        feet: me.feet + Vec3::new(me.velocity[0] * ahead, 0.0, me.velocity[1] * ahead),
+        known_at: time,
+        ..me.clone()
     };
+    let aiming_me = &led_me;
     bot.memory
         .set_sight_window(know::SightWindow::of(&tuning.sense, &tuning.cheats));
     // [aimpoint] What of its target shows, before the reflex aims.
@@ -1591,7 +1581,7 @@ fn drive_tick_inner(
     let before = bot.view;
     let ask = view_schedule::Ask {
         look: aim.is_some(),
-        urgent: look_urgent || tuning.feel.view_rule == motor::ViewRule::Free,
+        urgent: look_urgent,
         walking: walks,
     };
     let (looked, take) = before.step(ask, time);
@@ -1683,7 +1673,7 @@ fn drive_tick_inner(
     // [#24] The fight's stand gives way to the play's walk for the objective (a take's walk and use, a press, the way into their base).
     let play = bot.assignment.as_ref().map(|a| a.kind);
     let legs = over.legs.filter(|legs| !using && !held && !Gates::stand_yields(legs, &intent, play));
-    let keeps_route = Gates::keeps_route(legs, tuning.smoke.throw_keeps_route) || trap_legs == traps::TrapLegs::Halt;
+    let keeps_route = Gates::keeps_route(legs) || trap_legs == traps::TrapLegs::Halt;
     if let Some(legs) = legs {
         intent.go = Go::To {
             at: legs.at,
@@ -1729,7 +1719,6 @@ fn drive_tick_inner(
     // still aims and fires); `grenade_threat.rs`. The state is read while a
     // grenade is listed or it is not unaware of the last one.
     if reacts
-        && tuning.avoid.grenade_avoid
         && (!view.grenades.is_empty()
             || !matches!(bot.features.avoid.state, grenade_threat::GrenadeThreat::Unaware { .. }))
     {
@@ -1772,7 +1761,7 @@ fn drive_tick_inner(
     // [zones] On a floor a zone hurts on now, the legs escape (`HazardTuning::run_out`, `Pace::Escape(EscapeWhy::Zone)`): the walk out is at the legs' top speed, the
     // sprint on any route, and the fight goes on (`escape_legs`). The zones kill by a pool that runs out in 4-5 s; a player runs out of a toxic cloud.
     let zone_legs_free = over.legs.is_none_or(|l| matches!(l.why, LegsWhy::Stand));
-    if reacts && tuning.hazard.run_out {
+    if reacts {
         let hurt = here.is_some_and(|node| {
             tactics.hazards.on_at(node, time) || tactics.hazards.hits_feet(&tactics.world.grid, node, me.feet, time)
         });
@@ -1816,16 +1805,15 @@ fn drive_tick_inner(
         log::debug!("bot {} keeping pinned throw aim during EscapeWhy::Grenade", bot.place);
     }
     let aim = resolved.aim;
-    // A rest point on a lip is moved inward (`ThinkTuning::rest_off_lip`): the walk ends with the centre on the floor.
+    // A rest point on a lip is moved inward: the walk ends with the centre on the floor.
     if reacts
-        && tuning.think.rest_off_lip
         && let Go::To { at, within_m } = intent.go
         && let Some(shifted) = path::off_lip(&tactics.world.grid, at)
     {
         path::rests::count();
         intent.go = Go::To { at: shifted, within_m };
     }
-    // A body at rest on a lip, wherever its rest came from, steps inward once (`rest`); counted whether on or off.
+    // A body at rest on a lip, wherever its rest came from, steps inward once (`rest`).
     {
         if intent.go != cached_go {
             cached_go = intent.go;
@@ -1834,7 +1822,7 @@ fn drive_tick_inner(
         let resting = over.legs.is_none()
             && over.look_at.is_none()
             && cached_arrival == Arrival::Rests;
-        if let Some(to) = bot.rest.tick(time, resting, me.speed(), me.feet, &tactics.world.grid, tuning.think.rest_off_lip)
+        if let Some(to) = bot.rest.tick(time, resting, me.speed(), me.feet, &tactics.world.grid, true)
             && reacts
         {
             intent.go = Go::To { at: to, within_m: super::rest::STEP_ARRIVE_M };
@@ -1863,7 +1851,6 @@ fn drive_tick_inner(
     // "bots should still continue accomplish their tasks"). Not in a fight
     // (the reflex's legs), not crouched.
     if reacts
-        && tuning.threat.sprint
         && goal.is_some()
         && over.legs.is_none()
         && intent.pace == Pace::Walk
@@ -1888,7 +1875,6 @@ fn drive_tick_inner(
         None
     };
     if zone_out.is_some()
-        && tuning.hazard.run_out
         && Gates::runs_out(intent.pace, true, zone_legs_free)
     {
         intent.pace = Pace::Escape(EscapeWhy::Zone);
@@ -2105,7 +2091,6 @@ fn drive_tick_inner(
             // [A342c] A new cue asks for one look, A3's switch off.
             let cue_due = std::mem::take(&mut bot.features.threat.cue_due) && tuning.threat.replan_on_cue;
             let threat_ahead = !replan
-                && tuning.threat.spots
                 && cue_due
                 && !bot.threat.is_empty()
                 && changed(&bot.features.threat.planned_with)
@@ -2203,12 +2188,11 @@ fn drive_tick_inner(
             // Given up in its pocket, its goal outside it: no search (the grid
             // has no way, and the next goal is no different): the bot stays, the
             // escape's tries are spent (`escape.rs`, `stuck::SelfKill` at the end).
-            let shut_in = tuning.think.shut_in_gate
-                && bot
-                    .stuck
-                    .escape
-                    .as_ref()
-                    .is_some_and(|escape| escape.trapped().gave_up)
+            let shut_in = bot
+                .stuck
+                .escape
+                .as_ref()
+                .is_some_and(|escape| escape.trapped().gave_up)
                 && {
                     let grid = &tactics.world.grid;
                     let from = here.and_then(|n| grid.pocket_of(n));
@@ -2266,7 +2250,7 @@ fn drive_tick_inner(
                         _ => why::PLAIN,
                     };
                 }
-                let stranded = tuning.think.stranded_start && here.is_none();
+                let stranded = here.is_none();
                 let route = route.map(|route| if stranded { stranded_leg(route, me.feet) } else { route });
                 bot.set_route(route.map(|route| (door_route(route, tuning, &tactics.world.grid), goal)), time);
                 if fallback {
@@ -2350,16 +2334,12 @@ fn drive_tick_inner(
                 // through them (a second search only when there are any).
                 // The landings of jumps it gave up: shut to all its searches
                 // (a fact about this body, not a preference like the spots).
-                log_dead_drops_kept(bot, me.feet, time, tuning.unstick.drop_shut_from_top);
+                log_dead_drops_kept(bot, me.feet, time, true);
                 let landings: Vec<stuck::Shut> =
-                    bot.stuck.shut_landings_from(time, me.feet, tuning.unstick.drop_shut_from_top).collect();
+                    bot.stuck.shut_landings_from(time, me.feet, true).collect();
                 // [unstick.drop_shut_last_resort] A275: the landings less the drops it shut, for a search that finds no way
                 // with them (below); only while it holds a drop shut.
-                let unshut_landings = tuning
-                    .unstick
-                    .drop_shut_last_resort
-                    .then(|| bot.stuck.last_resort(&landings))
-                    .flatten();
+                let unshut_landings = bot.stuck.last_resort(&landings);
                 let hard_with = |landings, trap_filter: fn(&Bot, Vec<stuck::Shut>, Option<NodeId>) -> RouteFilter| {
                     let hard = trap_filter(bot, landings, here);
                     // [S6] A carrier's body ([`body_reach`]).
@@ -2383,7 +2363,7 @@ fn drive_tick_inner(
                 // On no floor (the top of an object, 2.5 m or more above the floors): plans from the floor it
                 // drops to (`ThinkTuning::stranded_start`), its first leg the drop off the edge.
                 let on_floor = here;
-                let stranded = tuning.think.stranded_start && on_floor.is_none();
+                let stranded = on_floor.is_none();
                 let start_floor = on_floor.or_else(|| stranded.then(|| path::stranded_floor(grid, me.feet)).flatten());
                 let ends = start_floor.zip(path::goal_floor(grid, at));
                 // Already on the goal's floor (the nearest to a goal on none):
@@ -2581,7 +2561,7 @@ fn drive_tick_inner(
                 // clearance keep_off holds the route to, which dropped it at the next think while the body walked it, onto the
                 // trap (the bench's own catches). A way is kept only at the one clearance (`traps::own_trap_route`).
                 #[cfg(test)]
-                if tuning.traps.keep_off.is_some() && ends.is_some() && !escaping && !there {
+                if ends.is_some() && !escaping && !there {
                     traps::keep_off_counts::count(traps::keep_off_counts::SEARCHES);
                 }
                 if route.is_none()
@@ -2623,7 +2603,7 @@ fn drive_tick_inner(
                     && let Some((from, to)) = ends
                 {
                     let narrow = traps::fallback_field(bot, grid);
-                    let landings: Vec<stuck::Shut> = bot.stuck.shut_landings_from(time, me.feet, tuning.unstick.drop_shut_from_top).collect();
+                    let landings: Vec<stuck::Shut> = bot.stuck.shut_landings_from(time, me.feet, true).collect();
                     let fb = traps::filter_within(bot, &narrow, landings, here).with_reach(body_reach(bot, me, time)).shutting_walks(bot.stuck.shut_walks(time));
                     match tactics.start_route(from, to, time, side, objective, &fb, floors) {
                         Ok(Some(way)) => {
@@ -2653,15 +2633,12 @@ fn drive_tick_inner(
                     && !there
                     && left.is_none()
                     && bot.control.reacts()
-                    && tuning.threat.spots
                     && !bot.threat.is_empty()
                     && let Some(plain) = route.as_ref()
                 {
                     let seen = threat::exposure(plain, bot.motor.heights(), |p| bot.threat.exposed_at(grid, p), &[me.feet, at]);
                     threat::checked(&seen);
                     if seen.metres > threat::EXPOSED_M
-                        && tuning.threat.detour
-                        && tuning.threat.whole_route
                         && let Some((n0, n1)) = ends
                         && n0 != n1
                     {
@@ -2702,20 +2679,15 @@ fn drive_tick_inner(
                                 threat::spent(0, seen.metres, seen.metres);
                             } else {
                             // The plain route's soft rules (the stuck spots, the
-                            // traps it noticed), kept to the room; with
-                            // `lane_weighted` the fine search weighs the lanes
-                            // and the soft rules as costs, else shuts them.
+                            // traps it noticed), kept to the room; the fine search
+                            // weighs the lanes and the soft rules as costs.
                             let soft = traps::soften(
                                 bot,
                                 hard.clone().avoiding(bot.stuck.avoided_for(time, at).collect()),
                                 Some(n0),
                             )
                             .keeping_to(Arc::new(room), tactics.region_lookup());
-                            let avoid = if tuning.threat.lane_weighted {
-                                soft.weighing_threat(bot.threat.clone(), start, grid.position(n1), tuning.threat.lane_cost)
-                            } else {
-                                soft
-                            };
+                            let avoid = soft.weighing_threat(bot.threat.clone(), start, grid.position(n1), tuning.threat.lane_cost);
                             // Its own floors (`whole_route_floors`), not what the
                             // poll's other searches left: with the remainder it ran
                             // out in 29 of 30 searches at about 1,900 floors (p1-bench,
@@ -2727,11 +2699,7 @@ fn drive_tick_inner(
                             #[cfg(test)]
                             let _k1 = path::tag::Scope::new(path::tag::K1);
                             let way = tactics.start_route(n0, n1, time, side, objective, &avoid, &mut mine);
-                            if tuning.threat.whole_route_booked {
-                                overdraft.spend(floors, cap - mine);
-                            } else {
-                                *floors = floors.saturating_sub(cap - mine);
-                            }
+                            overdraft.spend(floors, cap - mine);
                             let mut kept_m = seen.metres;
                             match way {
                                 Ok(Some(round)) if stuck::worth_round(round.length(), plain.length()) => {
@@ -2763,60 +2731,6 @@ fn drive_tick_inner(
                             }
                         } else {
                             threat::searched(threat::Searched::NoWay);
-                        }
-                    } else if seen.metres > threat::EXPOSED_M
-                        && tuning.threat.detour
-                        && !tuning.threat.whole_route
-                        && let Some(&(first, last)) = seen.spans.first()
-                    {
-                        let s0 = (first - threat::DETOUR_MARGIN_M).max(0.0);
-                        let s1 = (last + threat::DETOUR_MARGIN_M).min(plain.length());
-                        let ends = grid
-                            .locate(plain.at(s0, bot.motor.heights()), 1.5)
-                            .zip(grid.locate(plain.at(s1, bot.motor.heights()), 1.5));
-                        if let Some((n0, n1)) = ends
-                            && n0 != n1
-                            && !plain.jumps_between(s0, s1 + 3.0)
-                        {
-                            let free = threat::free_regions(&bot.threat, tactics, n0, n1);
-                            let avoid = hard
-                                .clone()
-                                .avoiding(bot.stuck.avoided_for(time, at).collect())
-                                .avoiding_threat(bot.threat.clone(), grid.position(n0), grid.position(n1), free);
-                            // At most `ThreatTuning::search_floors` of the
-                            // poll's floors: a search with no way round walks
-                            // the whole map first, and the other bots'
-                            // searches wait for what it takes.
-                            let cap = (*floors).min(tuning.threat.search_floors as usize);
-                            let mut mine = cap;
-                            let way = tactics.start_route(n0, n1, time, side, objective, &avoid, &mut mine);
-                            *floors -= cap - mine;
-                            match way {
-                                Ok(Some(local)) if stuck::worth_round(local.length(), s1 - s0) => {
-                                    threat::searched(threat::Searched::Round);
-                                    #[cfg(test)]
-                                    {
-                                        use threat::detour_path_tally as dp;
-                                        let known = known_enemies(bot, time, dp::KNOWN_MS);
-                                        let h = bot.motor.heights();
-                                        let lm = local.length();
-                                        let near = (dp::near_m(plain, h, s0, s1, &known), dp::near_m(&local, h, 0.0, lm, &known));
-                                        dp::record(bot.team, s1 - s0, lm, near.0, near.1);
-                                    }
-                                    threat::rounded(bot.place, time, local.length() - (s1 - s0));
-                                    detour = Some(plain.spliced(s0, s1, &local));
-                                }
-                                Ok(Some(_)) => threat::searched(threat::Searched::TooLong),
-                                Ok(None) => threat::searched(threat::Searched::NoWay),
-                                Err(_) => threat::searched(threat::Searched::Budget),
-                            }
-                            #[cfg(test)]
-                            {
-                                let kept = detour.as_ref().map_or(seen.metres, |d| {
-                                    threat::exposure(d, bot.motor.heights(), |p| bot.threat.exposed_at(grid, p), &[me.feet, at]).metres
-                                });
-                                threat::spent(cap - mine, seen.metres, kept);
-                            }
                         }
                     }
                 }
@@ -3015,9 +2929,9 @@ fn drive_tick_inner(
                         };
                         no_way_line(bot, tactics, (start_floor, ends.map(|(_, to)| to)), at, path::last_end(), retried, (time, side, objective));
                     }
-                    // With `think.goal_off_floor_no_way`: a goal on no floor near it (`path::goal_floor`), from a start floor,
+                    // A goal on no floor near it (`path::goal_floor`), from a start floor,
                     // has no way either: no search reaches it.
-                    let off_floor = tuning.think.goal_off_floor_no_way && start_floor.is_some() && ends.is_none();
+                    let off_floor = start_floor.is_some() && ends.is_none();
                     #[cfg(test)]
                     if off_floor && route.is_none() && bot.stuck.no_way_is_proof(time) {
                         path::off_floor_goals::count();
@@ -3180,7 +3094,7 @@ fn drive_tick_inner(
                     // refused floors" for the walk: `Hazards::allowed`, the refusal `clear_line_for` goes by. With the
                     // capsule's marking (A395a) the walk out of a zone starts only on the floors the client's zone lists a
                     // standing body on; on the margin's band the body leaves the band, its lines over no hurt floor.
-                    let leaving = bot.motor.feel.zone_lines.then(|| tactics.zone_exit(me.feet, time)).flatten();
+                    let leaving = tactics.zone_exit(me.feet, time);
                     match (bot.zone_walk, leaving) {
                         (None, Some(exit)) => {
                             bot.zone_walk = Some(super::ZoneWalk { since: time, route: super::tactics::WalkRoute::Held, hurt_ticks: 0 });
@@ -3252,13 +3166,13 @@ fn drive_tick_inner(
                     // [S5, feel.precise_tops] On or onto a held thin top (the grid's line tops): the walk steers on its line and
                     // nothing steps sideways (`precise.rs`).
                     bot.motor.precise = match route.points().get(route.segment() + 1) {
-                        Some(next) if bot.motor.feel.precise_tops => {
+                        Some(next) => {
                             let line_of = |node: NodeId| grid.line_top(node).and_then(super::precise::Line::of);
                             let here_line = here.and_then(line_of);
                             let bounds = super::precise::Bounds { step: grid.body().step, run: bot.motor.feel.look_ahead_m };
                             super::precise::Precise::of(here_line, me.feet, line_of(next.node), next.at, bot.motor.precise_kept, bounds)
                         }
-                        _ => super::precise::Precise::Off,
+                        None => super::precise::Precise::Off,
                     };
                     bot.motor.precise_kept = bot.motor.precise.kept(bot.motor.precise_kept);
                     match bot.motor.precise {
@@ -3511,7 +3425,7 @@ fn drive_tick_inner(
         None
     } else if aiming_still {
         Some(decision.keys | over.strafe)
-    } else if walking_aimed && tuning.aim.combat.strafe_walking {
+    } else if walking_aimed {
         weave(decision.keys, over.strafe)
     } else {
         None
@@ -3592,12 +3506,10 @@ fn drive_tick_inner(
     }
     // Whether the side step was taken this tick (the queue's abreast order waits only where the two do not part sideways).
     let mut stepped = false;
-    if tuning.spacing.apart {
+    {
         let away = apart::key_away(me, view, tuning.spacing.apart_m.get());
         if away.key != 0 {
-            let follows = !tuning.spacing.apart_follow
-                && bot.assignment.as_ref().is_some_and(|a| matches!(a.kind, PlayKind::Escort | PlayKind::Buddy | PlayKind::PairUp | PlayKind::CoverHuman));
-            let held_off = follows || tight || intent.hold != 0 || over.strafe != 0 || over.fire || using || decision.keys & (key::LEFT | key::RIGHT) != 0;
+            let held_off = tight || intent.hold != 0 || over.strafe != 0 || over.fire || using || decision.keys & (key::LEFT | key::RIGHT) != 0;
             if jump_line && !held_off {
                 motor::straight_jumps::add(motor::straight_jumps::Slot::ApartAdded);
             }
@@ -3649,7 +3561,8 @@ fn drive_tick_inner(
     {
         bot.bench_queue = apart::QueueUse::Idle;
     }
-    if let Some(queue) = tuning.spacing.queue {
+    {
+        let queue = tuning.spacing.queue;
         let (next_hold, give) = apart::queue_step(
             bot.queue_hold,
             me,
@@ -3729,10 +3642,9 @@ fn drive_tick_inner(
     bot.pace.saw(intent.pace);
     match intent.pace {
         Pace::Run | Pace::Escape(_) => bot.pace.unasked(),
-        Pace::Cruise | Pace::Arrive if tuning.pace.calm_sprint => {
+        Pace::Cruise | Pace::Arrive => {
             let raw_gate = pace_gate(bot, me.feet, &intent, tuning, time);
-            let dash_held_line = tuning.threat.sprint
-                && !intent.crouch
+            let dash_held_line = !intent.crouch
                 && !over.fire
                 && over.keys & (key::AIM | key::RELOAD | key::GRENADE | key::CROUCH) == 0
                 && pose.sprint_block.is_none()
@@ -3751,8 +3663,6 @@ fn drive_tick_inner(
             let stripped = apply_calm_sprint_gate(&mut decision.keys, gate, bot.motor.keeps_sprint());
             bot.pace.caused(stripped, bot.motor.released_by_bar());
         }
-        // A play that hands `Cruise` with the gate off is a play that may run.
-        Pace::Cruise | Pace::Arrive => bot.pace.unasked(),
         Pace::Walk | Pace::Sneak => {
             decision.keys &= !key::SPRINT;
             bot.pace.unasked();
@@ -3762,14 +3672,14 @@ fn drive_tick_inner(
     // hands' item byte +0x388 != 0, fx-review A332; PROVEN: the battery item's `can_sprint` returns false, vtable 0xA13DBC,
     // and carrying rows sprinting 0 of 56,753 and 0 of 44,093, grid/aim-gates/FINDINGS.md, exactness 2026-11-12T16:20Z): the
     // bot does not ask for it while it carries.
-    decision.keys = carrier_keys(decision.keys, me.carrying.is_some() && tuning.kin.carrier_sprint == kin::CarrierSprint::Refused);
+    decision.keys = carrier_keys(decision.keys, me.carrying.is_some());
     // [#2081] On a fallback route by a team trap, no sprint: the tight walk (`traps::walks_tight`).
     if tight {
         decision.keys &= !key::SPRINT;
     }
     let lift_paced = decision.keys & lift_wants == lift_wants;
     // The pull is the kick's part taken back, in the game's pitch unit: as a rise of the elevation at this pitch (`pitch.rs`).
-    decision.turn.1 += Pitch::of_elevation(me.pitch, tuning.kin.pitch_scale).rise(over.pull, tuning.kin.pitch_scale);
+    decision.turn.1 += Pitch::of_elevation(me.pitch).rise(over.pull);
     if over.fire && !using {
         decision.keys |= key::FIRE;
         decision.keys &= !key::SPRINT;
@@ -4248,7 +4158,7 @@ impl RiserFace {
 /// does not lift ([`RiserFace`]): from then on the riser is played as for a body that may not sprint (its press, or its refusal and
 /// a new plan), with the hold as the log's reason. Before, the body pushed at a sprint until the stuck watch backed it off (S284:
 /// keys 0x201 for 3.5 s, 0.38 m from a top 1.17 m up; the exe held it there too).
-fn riser_gait(bot: &mut Bot, me: &PlaceView, keys: &mut u32, time: u32, tuning: &Tuning) -> Option<RiserStep> {
+fn riser_gait(bot: &mut Bot, me: &PlaceView, keys: &mut u32, time: u32, _tuning: &Tuning) -> Option<RiserStep> {
     let riser = bot.route.as_ref().and_then(|(route, _)| route.riser_ahead(me.feet, RISER_SPRINT_M));
     let Some(riser) = riser.filter(|_| *keys & key::FORWARD != 0) else {
         bot.riser_face = None;
@@ -4256,7 +4166,7 @@ fn riser_gait(bot: &mut Bot, me: &PlaceView, keys: &mut u32, time: u32, tuning: 
     };
     let top = riser.top;
     let leg_free = bot.hurt.leg_damage.at(time) == super::legs::LegGate::Free;
-    let block = sprint_block(bot, me, time, tuning.think.stamina);
+    let block = sprint_block(bot, me, time, true);
     let held = *keys & (key::CROUCH | key::AIM | key::FIRE | key::BACK);
     let may_sprint = block.is_none() && leg_free && held == 0;
     bot.riser_face = RiserFace::next(bot.riser_face, top, may_sprint && top.distance_xz(me.feet) <= RISER_JUMP_M, time);
@@ -4276,7 +4186,7 @@ fn riser_gait(bot: &mut Bot, me: &PlaceView, keys: &mut u32, time: u32, tuning: 
         }
         None => format!("sprint refused: keys {held:#x} held"),
     };
-    let may_jump = bot.hurt.may_jump(time) && (!tuning.think.stamina || bot.stamina.may_jump());
+    let may_jump = bot.hurt.may_jump(time) && bot.stamina.may_jump();
     let refused = |no: &str| {
         Some(RiserStep::Refused {
             top,
@@ -4949,9 +4859,7 @@ fn lip_guard_detail(
     let speed = me.velocity[0].hypot(me.velocity[1]);
     // On a lip's floors, or about to be (the glide of a stop is a stride or more).
     let ahead = Vec3::new(me.feet.x + me.velocity[0] * LIP_LOOK_S, me.feet.y, me.feet.z + me.velocity[1] * LIP_LOOK_S);
-    // With [`kin::Edge::ClientWalksOff`] the floors near an open side count as a lip's: the body walks off there too.
-    let open = kin.edge == kin::Edge::ClientWalksOff;
-    let on_lip = |node: Option<NodeId>| node.is_some_and(|node| grid.near_lip(node) || grid.is_lip(node) || (open && grid.near_open_side(node)));
+    let on_lip = |node: Option<NodeId>| node.is_some_and(|node| grid.near_lip(node) || grid.is_lip(node));
     let glide = full && keys & MOVE == 0 && speed > LIP_GLIDE_MPS;
     if (keys & MOVE == 0 && !glide) || hold == 0 {
         return clear;
@@ -4967,12 +4875,6 @@ fn lip_guard_detail(
     if !(plain || about) {
         return clear;
     }
-    // Asked only because of an open side: no lip's floor under the body, ahead of it or about it.
-    #[cfg(test)]
-    let open_only = open && {
-        let lip = |node: Option<NodeId>| node.is_some_and(|node| grid.near_lip(node) || grid.is_lip(node));
-        !lip(node) && !lip(ahead_node.or_else(|| grid.locate(ahead, 1.0)))
-    };
     #[cfg(test)]
     {
         if glide {
@@ -4980,15 +4882,7 @@ fn lip_guard_detail(
         } else if about {
             motor::counts::lip_gap(2);
         }
-        if open_only {
-            motor::counts::open_guard(false);
-        }
-        let fall = |node: Option<NodeId>| node.is_some_and(|node| grid.near_fall(node));
-        GUARD_FLOOR.set(match open_only {
-            false => 0,
-            true if fall(node) || fall(ahead_node.or_else(|| grid.locate(ahead, 1.0))) => 1,
-            true => 2,
-        });
+        GUARD_FLOOR.set(0);
     }
     // [lip client] The centre forecast starts from the bot's client reckoned body at its own level where it has one (the client's
     // body is the exe's: the exe replays of 2026-11-26), else from the view. The side bodies are the view's, moved a reckoning's
@@ -5100,9 +4994,6 @@ fn lip_guard_detail(
         } else if about {
             motor::counts::lip_gap(3);
         }
-        if open_only {
-            motor::counts::open_guard(true);
-        }
     }
     LipOutcome { guard, plain_falls: plain && !centre_up, has_sides }
 }
@@ -5213,13 +5104,12 @@ fn lip_ok_of<'a>(
             return true;
         }
         let planned = planned.get_or_insert_with(|| {
-            let truth = bot.motor.feel.drop_truth;
             bot.route.as_mut().map_or_else(Vec::new, |(route, _)| {
                 let (walked, _) = route_prog.of(route, me.feet);
-                route.drop_landings(walked, PLANNED_DROP_M, truth)
+                route.drop_landings(walked, PLANNED_DROP_M)
             })
         });
-        let full = bot.motor.feel.lip_guard_full;
+        let full = true;
         let kept = bot.reckoned_kept;
         let client = client_estimate(bot);
         let margin = bot.reckon_error.margin_m(me.speed());
@@ -5236,9 +5126,9 @@ const TAKE_OFF_NOTE_M: f32 = 2.0;
 /// [fix-lip] The take-off of a jump or drop link of the route's leg the body is on or the next, within [`TAKE_OFF_NOTE_M`] across
 /// of `feet`: the link's word and its take-off (the nearest).
 fn take_off_near(route: &super::path::Route, feet: Vec3) -> Option<(&'static str, Vec3)> {
-    use super::path::{DropTruth, Leap};
+    use super::path::Leap;
     let points = route.points();
-    let drops = route.drop_landings(route.walked(), route.length(), DropTruth::Links);
+    let drops = route.drop_landings(route.walked(), route.length());
     (route.segment() + 1..points.len())
         .take(2)
         .filter_map(|k| {
@@ -5497,7 +5387,6 @@ fn guard_keys_at(
         }
         return;
     }
-    let truth = bot.motor.feel.drop_truth;
     // [drop give-ups] The route's own drop, from the stop forecast's reach before its take-off to its landing: the body goes over
     // this lip by the drop's own script (walked on along its line, let go: the walk the builder proved lands on the drop's landing,
     // `drop_check` / `drop_lands`), which the forecast of a stop does not play. The stop's fall at the lip was judged unplanned
@@ -5527,7 +5416,7 @@ fn guard_keys_at(
         || (Vec::new(), OwnDrop::NoRoute, None),
         |(route, _)| {
             let (walked, off) = route_prog.of(route, me.feet);
-            let planned = route.drop_landings(walked, PLANNED_DROP_M, truth);
+            let planned = route.drop_landings(walked, PLANNED_DROP_M);
             // [fix-lip] A body already over the edge of the route's own walk-off (its take-off behind, within reach, and no ground of the
             // client's walker within a step under the feet: the walk-off came, `body::kept_off_ground`'s test) is down the drop: a brake
             // there is the air control against it.
@@ -5569,7 +5458,7 @@ fn guard_keys_at(
         }
         return;
     }
-    let full = bot.motor.feel.lip_guard_full;
+    let full = true;
     // [fix-lip] The stop forecast's margin: the reckoning's error the bot measured at its last worlds, at most `RECKONING_M`.
     let margin = bot.reckon_error.margin_m(me.speed());
     let hold = bot.motor.feel.lip_guard_ticks;
@@ -5998,12 +5887,8 @@ impl Gates {
     /// Whether the route stays while the legs stand with no goal: standing to throw a smoke, with
     /// `smoke.throw_keeps_route` (the walk goes on along the route its crossing was planned for), and holding for a
     /// cloud short of the crossing (`smoke.wait_for_cloud`: the walk goes on through it).
-    pub(super) fn keeps_route(legs: Option<Legs>, switch: bool) -> bool {
-        legs.is_some_and(|legs| match legs.why {
-            LegsWhy::ThrowingSmoke => switch,
-            LegsWhy::WaitingForCloud | LegsWhy::PincerHold => true,
-            _ => false,
-        })
+    pub(super) fn keeps_route(legs: Option<Legs>) -> bool {
+        legs.is_some_and(|legs| matches!(legs.why, LegsWhy::ThrowingSmoke | LegsWhy::WaitingForCloud | LegsWhy::PincerHold))
     }
 }
 
@@ -6098,7 +5983,7 @@ fn pincer_tick(
                 let len = route.length();
                 let points: Vec<Vec3> = route.points().iter().map(|w| w.at).collect();
                 // Off a held shooter's cover too (the lane draw's exposure, `threat::Covered`).
-                let covered = |p: Vec3| tuning.threat.spots && bot.threat.exposed_at(grid, p);
+                let covered = |p: Vec3| bot.threat.exposed_at(grid, p);
                 let on = pincer::stage_on(&points, |a, b| tactics.sees(a, b), covered);
                 bot.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::stage(p.mate, on, len));
                 if on.is_none() {
@@ -6127,7 +6012,7 @@ fn pincer_tick(
         }
         Phase::Staged { .. } => {
             // Its stage under a held shooter's cover since it staged: it lets go.
-            if tuning.threat.spots && bot.threat.exposed_at(grid, me.feet) {
+            if bot.threat.exposed_at(grid, me.feet) {
                 bot.reflex.release_pincer(time);
                 let _ = bot.reflex.take_pincer_end();
                 end_pincer(bot, lanes, time, &pincer::lines::exposed(p.mate, me.feet));
@@ -6396,16 +6281,15 @@ mod tests {
         );
     }
 
-    /// Standing to throw a smoke keeps the route with the switch on; any other stand, and the switch off, drop it.
+    /// Standing to throw a smoke or hold for a cloud keeps the route; any other stand drops it.
     #[test]
-    fn standing_to_throw_a_smoke_keeps_the_route_with_the_switch() {
+    fn standing_to_throw_a_smoke_keeps_the_route() {
         let legs = |why| Some(Legs { at: Vec3::ZERO, within_m: 1.0, run: false, crouch: false, why });
-        assert!(Gates::keeps_route(legs(LegsWhy::ThrowingSmoke), true));
-        assert!(!Gates::keeps_route(legs(LegsWhy::ThrowingSmoke), false));
-        assert!(Gates::keeps_route(legs(LegsWhy::WaitingForCloud), false), "a hold for a cloud walks on through the crossing");
-        assert!(!Gates::keeps_route(legs(LegsWhy::Throwing), true), "a frag throw drops it as before");
-        assert!(!Gates::keeps_route(legs(LegsWhy::Range), true));
-        assert!(!Gates::keeps_route(None, true));
+        assert!(Gates::keeps_route(legs(LegsWhy::ThrowingSmoke)));
+        assert!(Gates::keeps_route(legs(LegsWhy::WaitingForCloud)), "a hold for a cloud walks on through the crossing");
+        assert!(!Gates::keeps_route(legs(LegsWhy::Throwing)), "a frag throw drops it as before");
+        assert!(!Gates::keeps_route(legs(LegsWhy::Range)));
+        assert!(!Gates::keeps_route(None));
     }
 
     /// The fight's stand gives way to a take's walk (its use look), a straight step and the way into their base; not to a
@@ -6978,11 +6862,10 @@ mod tests {
         assert_eq!(guarded(&mut bot), key::FORWARD, "a forecast press in its flight");
     }
 
-    /// [`kin::Edge::ClientWalksOff`] (A269): a slab 6 m over the field, deeper than the harmless drop, so no link leaves its rim and
-    /// no floor of it is a lip. With the client edge the guard does not look (the body model holds the body there as at a wall); with
-    /// the grid's open sides it looks and holds a walk whose stop carries the body over, and leaves one walking away alone.
+    /// A slab 6 m over the field, deeper than the harmless drop, so no link leaves its rim and no floor of it is a lip:
+    /// under the controller edge the guard does not look (the body model holds the body there as at a wall).
     #[test]
-    fn a_walk_off_a_rim_with_no_link_is_held_with_the_open_sides() {
+    fn a_walk_at_a_rim_with_no_link_is_clear_under_controller_edge() {
         let floor = crate::v026g::bots::body::tests::floor;
         let mut triangles: Vec<mapdata::Triangle> = floor(40.0, 20.0, 70.0, 46.0, 0.0).to_vec();
         triangles.extend(floor(50.0, 30.0, 56.0, 36.0, 6.0));
@@ -6994,10 +6877,6 @@ mod tests {
         assert!(!grid.is_lip(rim) && !grid.near_lip(rim) && grid.near_open_side(rim), "an open rim, no lip");
         let client = kin::Kinematics::default();
         assert_eq!(lip_guard(&grid, &client, &at_rim, 0.0, key::FORWARD, &[], HOLD), LipGuard::Clear);
-        let walks_off = kin::Kinematics { edge: kin::Edge::ClientWalksOff, ..client };
-        assert!(matches!(lip_guard(&grid, &walks_off, &at_rim, 0.0, key::FORWARD, &[], HOLD), LipGuard::Swapped(_) | LipGuard::Braked(_)));
-        let away = PlaceView { feet: Vec3::new(55.4, 6.0, 33.0), ..on_the_slab(55.4, -toward, 3.5) };
-        assert_eq!(lip_guard(&grid, &walks_off, &away, 0.0, key::FORWARD, &[], HOLD), LipGuard::Safe);
     }
 
     /// A sprint at a rim is stopped before it, never doomed: with the stop forecast's margin at the body's edge (A93), which falls
@@ -7067,7 +6946,6 @@ mod tests {
         let world = slab();
         let grid = &world.grid;
         let body = kin::Kinematics::default();
-        assert_eq!(body.edge, kin::Edge::Controller, "the default (A388 step 2)");
         let held = |guard: LipGuard| matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_) | LipGuard::Doomed);
         let walk = |kin: &kin::Kinematics, x: f32, yaw: f32, full: bool| lip_guard_with(grid, kin, &on_the_slab(x, yaw, 3.5), 0.0, key::FORWARD, &[], HOLD, full, None, body::RECKONING_M, None);
         // Along the rim on its last floor.
@@ -7222,8 +7100,8 @@ mod tests {
         let world = slab();
         let tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
         let tuning = crate::v026g::bots::tuning::Tuning::default();
-        // Locate a slab floor node and pick two points inside the same cell > 0.25 m apart.
-        let cell = world.grid.locate(Vec3::new(52.125, 2.0, 33.125), 1.5).expect("slab floor");
+        // Locate a reachable ground floor node and pick two points inside the same cell > 0.25 m apart.
+        let cell = world.grid.locate(Vec3::new(30.125, 0.0, 30.125), 1.5).expect("ground floor");
         let center = world.grid.position(cell);
         let feet = Vec3::new(center.x - 0.11, center.y, center.z - 0.11);
         let goal = Vec3::new(center.x + 0.11, center.y, center.z + 0.11);
@@ -7253,7 +7131,7 @@ mod tests {
             smoke: super::smoke::Clouds::default(),
         };
         let mut searching = Searching::default();
-        searching.new_poll(tuning.think.search_queue, 10_000, [1, 0]);
+        searching.new_poll(10_000, [1, 0]);
         let mut press = body::PressMatch::default();
         let mut lanes = lane_draw::TeamLanes::default();
         let mut route_prog = RouteProgressCache::default();
@@ -7274,7 +7152,7 @@ mod tests {
         assert_ne!(decision.keys & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT), 0, "must micro-step toward goal: {:#x}", decision.keys);
 
         // Off-grid goal (no floor under goal): must NOT micro-step.
-        let off_grid = Vec3::new(center.x + 10.0, center.y, center.z);
+        let off_grid = Vec3::new(-5.0, center.y, -5.0);
         let off_intent = Intent { go: Go::To { at: off_grid, within_m: 0.20 }, ..Intent::stay() };
         assert_eq!(can_there_step(&off_intent, off_grid, feet, motor::ARRIVE_M, &tactics, 1_000, None), None);
     }

@@ -892,7 +892,7 @@ const SHOOT_HEALTH: f32 = 0.4;
 
 /// [Gap 4] The bot's own health for the trap gates ([`super::pools::own_health`], `heal.lethal_health`).
 fn own_health(bot: &Bot, due: &Due) -> f32 {
-    super::pools::own_health(bot.features.stock.pools, due.me.health, due.tuning.heal.lethal_health)
+    super::pools::own_health(bot.features.stock.pools, due.me.health)
 }
 /// A shooter is remembered this long, ms (a second one starting on the same
 /// trap within it is a double shooter).
@@ -903,7 +903,7 @@ const SHOOTER_KEEP_MS: u32 = 1_500;
 pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState) {
     let t = &due.tuning.traps.react;
     let me = due.me;
-    if !t.on || !me.alive {
+    if !me.alive {
         return;
     }
     // The team's traps, and those only this bot knows ([G61] `traps::BotState::mine`): not others' to notice.
@@ -964,10 +964,10 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState) {
         let rng = &mut bot.rng;
         bot.features.traps.react.roll(&look, trap, t, || rng.unit(), |_, _| true);
     }
-    if t.shot && bot.features.traps.react.reaction == Reaction::Idle && !fighting {
+    if bot.features.traps.react.reaction == Reaction::Idle && !fighting {
         start_shot(bot, due, &others);
     }
-    if t.defuse && bot.features.traps.react.reaction == Reaction::Idle && !fighting {
+    if bot.features.traps.react.reaction == Reaction::Idle && !fighting {
         start_defuse(bot, due, &others);
     }
     refresh_private(bot, due, &others);
@@ -1050,22 +1050,17 @@ fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]
 /// shooting. A route that runs over one that is new to the set is let go of,
 /// to be searched again round it.
 fn refresh_private(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) {
-    let t = &due.tuning.traps.react;
     // Keep the target trap in the guard field during `Reaction::Walk` so the motor's own-trap guard
     // stops the bot from stepping onto the trap while approaching the defuse stand.
     let target = match bot.features.traps.react.reaction {
         Reaction::Walk { .. } => None,
         r => r.target().map(|(key, _)| key),
     };
-    let want: Vec<(TrapKey, Vec3)> = if t.pass || t.jump {
-        others
-            .iter()
-            .filter(|(_, key, _)| bot.features.traps.react.noticed(*key, due.now) && Some(*key) != target)
-            .map(|&(_, key, at)| (key, at))
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let want: Vec<(TrapKey, Vec3)> = others
+        .iter()
+        .filter(|(_, key, _)| bot.features.traps.react.noticed(*key, due.now) && Some(*key) != target)
+        .map(|&(_, key, at)| (key, at))
+        .collect();
     if want == bot.features.traps.react.private {
         return;
     }
@@ -1080,7 +1075,7 @@ fn refresh_private(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec
     let react = &mut bot.features.traps.react;
     react.blocked.retain(|key| react.private.iter().any(|(k, _)| k == key));
     react.rebuild_blocked(&due.tactics.world.grid);
-    if t.pass && !bot.features.traps.react.field.is_empty() {
+    if !bot.features.traps.react.field.is_empty() {
         let field = bot.features.traps.react.field.clone();
         if super::traps::route_hits(bot, &field, due.me.feet) {
             #[cfg(test)]
@@ -1118,9 +1113,7 @@ pub(super) fn run_up(bot: &Bot, me: &PlaceView, now: u32, t: &ReactTuning) -> Ve
 /// The noticed traps the route passes over (within [`FIELD_M`]) the press window's near end to `jump_before_m` + 1 m ahead, with
 /// the trap and how far ahead along the route, for a bot that may jump.
 fn jumps_ahead(bot: &Bot, me: &PlaceView, now: u32, t: &ReactTuning) -> Vec<(TrapKey, (Vec3, f32))> {
-    if !t.on
-        || !t.jump
-        || bot.features.traps.react.private.is_empty()
+    if bot.features.traps.react.private.is_empty()
         || bot.jump_hold > 0
         || me.speed() < JUMP_MIN_SPEED
         || !bot.hurt.may_jump(now)
@@ -1436,12 +1429,11 @@ mod tests {
         // Wall at x = 40 (z 0..25): bot at (35, 0, 10) facing +x (yaw = pi/2).
         let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
         let mut tuning = Tuning::default();
-        tuning.traps.react.on = true;
         tuning.traps.react.p0 = 1.0;
         tuning.traps.react.far_m = 15.0;
         tuning.traps.react.near_m = 15.0;
-        tuning.traps.react.shot = false;
-        tuning.traps.react.defuse = false;
+        tuning.traps.react.shoot_m = 0.0;
+        tuning.traps.react.defuse_p = 0.0;
 
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         bot.entered = Some(0);
@@ -1469,13 +1461,10 @@ mod tests {
     fn start_defuse_uses_safe_stand_distance_and_keeps_target_in_guard_field_while_walking() {
         let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
         let mut tuning = Tuning::default();
-        tuning.traps.react.on = true;
         tuning.traps.react.p0 = 1.0;
-        tuning.traps.react.shot = false;
-        tuning.traps.react.defuse = true;
+        tuning.traps.react.shoot_m = 0.0;
         tuning.traps.react.defuse_p = 1.0;
         tuning.traps.react.defuse_stand_m = 0.85;
-        tuning.traps.react.pass = true;
 
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
         bot.entered = Some(0);

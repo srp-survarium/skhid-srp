@@ -7,27 +7,13 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SpacingTuning {
-    /// The Buddy play (a follower within trading reach of its leader) is offered. Today: yes.
-    pub buddy: bool,
-    /// A175 (the owner 2026-10-30: they should NOT stack, "too close to each other or maybe even inside each other, as there is no collision for teammates"; 0.87 % of the
-    /// bench's living teammate pair-seconds are within 1 m against the live players' 0.09 %, two thirds of it two bodies walking the same way in file): a bot with a living teammate
-    /// inside `apart_m` steps aside, away from him, where the ground that side is clear for a stride (`bots/apart.rs`, the fight's own side-step test). Off: the bots go through each other.
-    pub apart: bool,
-    /// The distance inside which a teammate is in the way, metres on the ground (and less than 2 m apart in height). The live players are within 1 m of a teammate in 0.38 % of the world samples.
+    /// The distance inside which a teammate is in the way, metres on the ground (and less than 2 m apart in height).
     pub apart_m: Metres,
-    /// The follow plays (Escort, Buddy, PairUp, CoverHuman) hold a teammate at a short distance on purpose: with this off they do not step aside (the carrier's escort stays at its post).
-    pub apart_follow: bool,
-    /// A212 (the owner: bots stand inside each other, "before release"): at a match's opening a team's bodies leave adjacent spawn points together and close up on the way out,
-    /// 83 % of the overlap in a life's first 20 s; in 55 % of it the bot behind walks on into a teammate ahead of it, and the side step is refused in 57 % (no clear ground that side;
-    /// `traces-20261028/fx-zones-a212.md`). With a queue a bot with a teammate just ahead on its way gives way (`bots/apart.rs` [`apart::queue`]): it drops its sprint inside
-    /// `gap_m` and lets go of forward inside `stop_m` (Reynolds' "queuing at a doorway"). Off: nothing keeps a gap along the path. On by default (#956's by-side gate, 192
-    /// pairs: the young 1 m overlap -44 % z -12.5, the 4v4 opening 26.4 -> 11.4 per 1,000 pair-seconds against the live humans' 12.7, score +0.9 % z +0.6, no guard failed).
-    pub queue: Option<QueueTuning>,
-    /// [lane draw] (the lane-spreading root cause, 2026-11-26: every play but Roam walked the one least-cost way, so between the same
-    /// start and end a team's bots and lives took one lane; top lane share 0.878 against the live humans' 0.846): at the start of a
-    /// walk to a new goal over `long_m`, a second lane kept `away_m` off the first is searched, and one of the two is taken: the one
-    /// more teammates walk now, else drawn per life by the humans' lanes' share at its cost within `band` and against teammates' deaths on it (`bots/lane_draw.rs`). Off: every walk
-    /// takes the least-cost way.
+    /// A212: queuing settings for giving way to a teammate just ahead along the path (`apart::queue`).
+    pub queue: QueueTuning,
+    /// [lane draw] (the lane-spreading root cause, 2026-11-26): at the start of a walk to a new goal over `long_m`,
+    /// a second lane kept `away_m` off the first is searched, and one of the two is taken (`bots/lane_draw.rs`).
+    /// Off: every walk takes the least-cost way.
     pub lane_draw: Option<LaneDrawTuning>,
 }
 
@@ -89,11 +75,8 @@ impl Default for QueueTuning {
 impl Default for SpacingTuning {
     fn default() -> Self {
         Self {
-            buddy: true,
-            apart: true,
             apart_m: Metres::of(1.1),
-            apart_follow: true,
-            queue: Some(QueueTuning::default()),
+            queue: QueueTuning::default(),
             lane_draw: Some(LaneDrawTuning::default()),
         }
     }

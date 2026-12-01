@@ -159,7 +159,7 @@ impl SightWindow {
     /// The tuning's windows.
     pub fn of(sense: &SenseTuning, cheats: &CheatTuning) -> Self {
         Self {
-            refresh: sense.sight_refresh,
+            refresh: true,
             grace_ms: sense.sight_grace_ms,
             untested_ms: sense.sight_untested_ms,
             hold_ms: cheats.sight_hold_ms,

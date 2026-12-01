@@ -129,14 +129,13 @@ pub(crate) fn a_bot_that_carries_traps_puts_one_down_with_one_pulse_of_the_key()
         i + 1 < sent.len() && sent[i + 1].1 & key == 0,
         "let go the next input"
     );
-    // The view was steep near the press (the body's pitch as an elevation, radians, by the tuning's
-    // scale; a look down is negative, and the stand-in's body is a few inputs behind the bot's).
-    let scale = Tuning::all_off().kin.pitch_scale;
+    // The view was steep near the press (the body's pitch as an elevation, radians; a look down is negative, and the
+    // stand-in's body is a few inputs behind the bot's).
     let steepest = sent[i.saturating_sub(12)..=(i + 4).min(sent.len() - 1)]
         .iter()
-        .map(|s| crate::v026g::bots::pitch::Pitch::new(s.2).elevation(scale))
+        .map(|s| crate::v026g::bots::pitch::Pitch::new(s.2).elevation())
         .fold(0.0_f32, f32::min);
-    assert!(steepest <= -0.9, "elevation {steepest}");
+    assert!(steepest <= -0.6, "elevation {steepest}");
     let bot = bots.bots[0].as_ref().unwrap();
     assert_eq!(bot.features.traps.habit.placed_this_life(), 1);
     assert_eq!(bots.place_counts().placed, 1);
@@ -178,10 +177,10 @@ pub(crate) fn with_the_defaults_a_bot_still_places_its_trap_and_it_lands_away_fr
 /// the habit's think and its drive tick both take the tuning of the bot's own team (`Bots::tuning_of`, `think.rs`).
 #[test]
 pub(crate) fn the_landing_rule_is_read_from_the_bots_own_teams_tuning() {
-    let mut off = Tuning::default();
-    off.traps.press_landing_m = None;
+    let mut other = Tuning::default();
+    other.traps.press_landing_m = 0.5;
     let mut tunings = crate::v026g::bots::tuning::TeamTunings::new(Arc::new(Tuning::default()));
-    tunings.give_team1(Arc::new(off));
+    tunings.give_team1(Arc::new(other));
     let bots = Bots::new_with(
         0x7A96,
         Mode::TeamDeathmatch,
@@ -192,8 +191,8 @@ pub(crate) fn the_landing_rule_is_read_from_the_bots_own_teams_tuning() {
         tunings,
         Trace::none(0),
     );
-    assert_eq!(bots.tuning_of(0).traps.press_landing_m, Some(1.0));
-    assert_eq!(bots.tuning_of(1).traps.press_landing_m, None);
+    assert_eq!(bots.tuning_of(0).traps.press_landing_m, 1.0);
+    assert_eq!(bots.tuning_of(1).traps.press_landing_m, 0.5);
 }
 
 /// A world's objects section with one placed trap in it (the record

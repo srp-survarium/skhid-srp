@@ -77,7 +77,6 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, until: u32) -> Run {
         let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
-            bots.match_wide_tuning().think.search_queue,
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
             crate::v026g::bots::search::living(&bots.bots, &view),
         );
@@ -136,8 +135,8 @@ fn a_bot_refused_the_sprint_at_schools_gap_walks_round_with_no_sprint_jump() {
         wall_clearance: t.needs_wall_clearance(),
         open_sides: t.needs_open_sides(),
         pull_hold: None,
-        pull_walk: t.grid.pull_walk,
-        walker_shapes: t.grid.walker_shapes,
+        pull_walk: true,
+        walker_shapes: true,
     };
     let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
     let grid = &world.grid;
@@ -145,7 +144,7 @@ fn a_bot_refused_the_sprint_at_schools_gap_walks_round_with_no_sprint_jump() {
     assert!(matches!(sprint.press, mapdata::grid::gap::Takeoff::Sprint(_)), "{:?}", sprint.press);
     let (a, b) = (grid.position(sprint.from), grid.position(sprint.to));
     // The no-sprint way from the take-off, as the bot plans it after the refusal (a carrier's reach).
-    let no_sprint = mapdata::Reach::no_sprint(t.feel.carrier_jump_m.map(f32::from));
+    let no_sprint = mapdata::Reach::no_sprint(Some(t.feel.carrier_jump_m.get()));
     let walk_round = path::plan_where_reaching(grid, sprint.from, sprint.to, |_| true, no_sprint).expect("a no-sprint way up");
     eprintln!("REFUSED sprint link {:?} walk {:?}; no-sprint way {:.2} m", sprint.press, sprint.walk, walk_round.length());
     let mut starts: Vec<Vec3> = Vec::new();

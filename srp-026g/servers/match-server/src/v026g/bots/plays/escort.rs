@@ -101,15 +101,8 @@ impl Ctx<'_> {
     /// `HazardTuning::escort_dry_post`; off: his own feet, which no route leads
     /// to). `None`: no dry floor that a walk reaches sees him.
     fn escort_post(&self, from: Vec3, dir: (f32, f32), m: f32) -> Option<Vec3> {
-        self.escort_post_by(self.tuning.hazard.escort_reach, from, dir, m)
-    }
-
-    /// [`Self::escort_post`] by the rule `reach` says (`HazardTuning::escort_reach`): a post on his line must be a floor the
-    /// escort's walk reaches too ([`Self::reaches`]), else it is none and the next one in, then the carrier's own floor if
-    /// that is one, then the dry floor on the zone's edge that sees him.
-    fn escort_post_by(&self, reach: bool, from: Vec3, dir: (f32, f32), m: f32) -> Option<Vec3> {
         let wanted = |m: f32| Vec3::new(from.x + dir.0 * m, from.y, from.z + dir.1 * m);
-        let goal = |p: Vec3| self.tactics.fine_goal(p, self.now, self.bot.side) && (!reach || self.reaches(p));
+        let goal = |p: Vec3| self.tactics.fine_goal(p, self.now, self.bot.side) && self.reaches(p);
         let mut at = m;
         while at > 1.0 {
             if goal(wanted(at)) {
@@ -117,7 +110,7 @@ impl Ctx<'_> {
             }
             at *= 0.5;
         }
-        if !self.tuning.hazard.escort_dry_post || goal(from) {
+        if goal(from) {
             return Some(from);
         }
         let target = wanted(m);
@@ -172,8 +165,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     };
     let home_m = cx.num(PlayKind::Escort, "near_home_m");
     // A bot that stands in a pocket of zones on all match walks to no post outside it.
-    let reach = cx.tuning.hazard.escort_reach;
-    let stuck_in_pocket = reach && !cx.reaches(cx.me.feet);
+    let stuck_in_pocket = !cx.reaches(cx.me.feet);
     for carrier in cx.objective_actors() {
         let Some(battery) = carrier.carrying else {
             continue;
@@ -192,19 +184,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         let ahead = ((home.x - carrier.feet.x) / left, (home.z - carrier.feet.z) / left);
         let post_ok = |dir: (f32, f32), numbers: &str| {
             let m = cx.num(PlayKind::Escort, numbers);
-            let ok = !stuck_in_pocket && cx.escort_post(carrier.feet, dir, m).is_some();
-            // What the old rule would have offered and this one refuses, for the bench's tally.
-            #[cfg(test)]
-            if reach && !ok && cx.escort_post_by(false, carrier.feet, dir, m).is_some() {
-                crate::v026g::bots::hazards::damage_zone_fixes::asked_by(cx.me.team, || {
-                    crate::v026g::bots::hazards::damage_zone_fixes::count_once(
-                        crate::v026g::bots::hazards::damage_zone_fixes::Ev::EscortUnreachable,
-                        carrier.place as u32 * 64 + cx.me.place as u32,
-                        cx.now,
-                    );
-                });
-            }
-            ok
+            !stuck_in_pocket && cx.escort_post(carrier.feet, dir, m).is_some()
         };
         let key = carrier.place as u32 * 2;
         if post_ok(ahead, "ahead_min_m") {
@@ -508,7 +488,6 @@ mod tests {
             });
         });
         s.tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
-        s.tuning.hazard.escort_dry_post = true;
         s
     }
 
@@ -529,10 +508,6 @@ mod tests {
         let far = cx.escort_post(CARRIER, back, 8.0).expect("a post");
         assert!(far.distance_xz(Vec3::new(CARRIER.x + 8.0, 0.0, CARRIER.z)) < 0.01, "{far:?}");
         assert_eq!(escorts(&s, 0).len(), 2);
-        // Off: the carrier's own feet, as it was.
-        let mut off = carrier_in_a_zone(3.0);
-        off.tuning.hazard.escort_dry_post = false;
-        assert_eq!(off.cx(0).escort_post(CARRIER, back, 2.0), Some(CARRIER));
         // A zone wider than the search: no dry floor sees him, so no escort is offered.
         let mut wide = carrier_in_a_zone(POST_SEARCH_M + 6.0);
         assert_eq!(wide.cx(0).escort_post(CARRIER, back, 8.0), None);
@@ -566,39 +541,25 @@ mod tests {
             }
         });
         s.tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
-        s.tuning.hazard.escort_dry_post = true;
         s.view.places[1].feet = island;
         s
     }
 
-    /// A carrier on a dry island inside zones on all match: a post on his line that is on the island is a goal no walk reaches
-    /// (the bench's "no way to its goal"), so with `escort_reach` the post is the dry floor outside the ring that sees him
-    /// (the zone's edge); off, the island's, as it was. A bot standing on the island itself walks to no post outside it.
+    /// A carrier on a dry island inside zones on all match: a post on his line that is on the island is a goal no walk reaches,
+    /// so the post is the dry floor outside the ring that sees him (the zone's edge). A bot standing on the island itself walks
+    /// to no post outside it.
     #[test]
     fn a_post_for_a_carrier_on_a_dry_island_is_outside_the_zones_when_the_escort_must_reach_it() {
         let island = Vec3::new(50.0, 0.0, 10.0);
-        let mut on = carrier_on_an_island();
-        on.tuning.hazard.escort_reach = true;
-        let mut off = carrier_on_an_island();
-        off.tuning.hazard.escort_reach = false;
-        // Behind him, 2 m east along the island: on it.
-        let (cx_on, cx_off) = (on.cx(0), off.cx(0));
-        let old = cx_off.escort_post(island, (1.0, 0.0), 1.5).expect("a post");
-        assert!(old.distance_xz(island) < 3.0, "the island's: {old:?}");
-        assert!(!cx_off.reaches(old), "and no walk reaches it");
+        let on = carrier_on_an_island();
+        let cx_on = on.cx(0);
         let new = cx_on.escort_post(island, (1.0, 0.0), 1.5).expect("a post outside");
         assert!(cx_on.reaches(new) && cx_on.tactics.fine_goal(new, cx_on.now, cx_on.bot.side), "{new:?}");
         assert!(new.distance_xz(island) > 4.0, "outside the ring: {new:?}");
-        // The escort offered by the old rule (bot 0 stands outside) is offered still, with the new post; one standing on
-        // the island is offered none.
+        // Bot 0 stands outside: offered with the reachable post; one standing on the island is offered none.
         assert_eq!(escorts(&on, 0).len(), 2);
         let mut inside = carrier_on_an_island();
-        inside.tuning.hazard.escort_reach = true;
         inside.view.places[0].feet = Vec3::new(49.0, 0.0, 9.0);
         assert!(escorts(&inside, 0).is_empty(), "a bot on the island walks to no post outside it");
-        let mut inside_off = carrier_on_an_island();
-        inside_off.tuning.hazard.escort_reach = false;
-        inside_off.view.places[0].feet = Vec3::new(49.0, 0.0, 9.0);
-        assert_eq!(escorts(&inside_off, 0).len(), 2);
     }
 }

@@ -1028,7 +1028,7 @@ fn build(
                 // [A346] The tables the tuning in force needs ([`Tuning::needs_wall_clearance`], [`Tuning::needs_open_sides`]) and
                 // the client's walker, in neither the cached file nor the key: by the one step every world uses
                 // ([`mapdata::GridExtras::apply`]; the bench's and the tests' worlds through `World::build_with_extras`).
-                let grid = mapdata::GridExtras { wall_clearance, open_sides, pull_hold: None, pull_walk: grid_tuning.pull_walk, walker_shapes: grid_tuning.walker_shapes }
+                let grid = mapdata::GridExtras { wall_clearance, open_sides, pull_hold: None, pull_walk: true, walker_shapes: true }
                     .apply(grid, &walker, &map);
                 let grid = Arc::new(grid);
                 lock(cache).grids.insert(grid_key, Arc::downgrade(&grid));
@@ -1620,38 +1620,31 @@ mod tests {
         let built = temp_dir("bench-world-built");
         tiny_map("tiny/day_4").write(&dir.join(mapdata::format::file_name("tiny/day_4"))).unwrap();
         let wait = Duration::from_secs(10);
-        let mut tables = crate::v026g::bots::tuning::Tuning::default();
-        tables.think.wall_clear_corners = true;
-        tables.kin.edge = crate::v026g::bots::kin::Edge::ClientWalksOff;
-        // [A334] And the pulled legs walked.
-        let mut held = tables.clone();
-        held.grid.pull_walk = true;
-        for tuning in [crate::v026g::bots::tuning::Tuning::default(), tables, held] {
-            let (wall_clearance, open_sides) = (tuning.needs_wall_clearance(), tuning.needs_open_sides());
-            let bench =
-                World::build_with_extras(tiny_map("tiny/day_4"), mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras());
-            // Built by the store, then read back from its built file by a second store.
-            for _ in 0..2 {
-                let store = Maps::configured_for(
-                    Some(dir.clone()),
-                    KEEP,
-                    AT_ONCE,
-                    Some(built.clone()),
-                    tuning.grid.clone(),
-                    wall_clearance,
-                    open_sides,
-                    AtLoad::Build,
-                );
-                let served = wait_ready(&store, "tiny/day_4", wait);
-                assert_eq!(served.world.grid.digest(), bench.grid.digest());
-                assert_eq!(mapdata::GridExtras::held_by(&served.world.grid), mapdata::GridExtras::held_by(&bench.grid));
-            }
-            let (clearances, sides, walker, hold, pull_walk) = mapdata::GridExtras::held_by(&bench.grid);
-            assert_eq!((clearances, sides), (wall_clearance, open_sides.is_some()));
-            assert!(hold.is_none());
-            assert_eq!(pull_walk, tuning.grid.pull_walk);
-            assert!(walker > 0, "the client's walker is always kept");
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let (wall_clearance, open_sides) = (tuning.needs_wall_clearance(), tuning.needs_open_sides());
+        let bench =
+            World::build_with_extras(tiny_map("tiny/day_4"), mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras());
+        // Built by the store, then read back from its built file by a second store.
+        for _ in 0..2 {
+            let store = Maps::configured_for(
+                Some(dir.clone()),
+                KEEP,
+                AT_ONCE,
+                Some(built.clone()),
+                tuning.grid.clone(),
+                wall_clearance,
+                open_sides,
+                AtLoad::Build,
+            );
+            let served = wait_ready(&store, "tiny/day_4", wait);
+            assert_eq!(served.world.grid.digest(), bench.grid.digest());
+            assert_eq!(mapdata::GridExtras::held_by(&served.world.grid), mapdata::GridExtras::held_by(&bench.grid));
         }
+        let (clearances, sides, walker, hold, pull_walk) = mapdata::GridExtras::held_by(&bench.grid);
+        assert_eq!((clearances, sides), (wall_clearance, open_sides.is_some()));
+        assert!(hold.is_none());
+        assert!(pull_walk);
+        assert!(walker > 0, "the client's walker is always kept");
         let _ = std::fs::remove_dir_all(dir);
         let _ = std::fs::remove_dir_all(built);
     }

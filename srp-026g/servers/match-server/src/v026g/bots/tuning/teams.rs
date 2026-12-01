@@ -63,9 +63,9 @@ mod tests {
         let mut tunings = TeamTunings::new(Arc::new(Tuning::default()));
         assert!(Arc::ptr_eq(tunings.of(0), tunings.of(1)));
         let mut other = Tuning::default();
-        other.think.stamina = !other.think.stamina;
+        other.feel.press_forecast = !other.feel.press_forecast;
         tunings.give_team1(Arc::new(other));
-        assert_ne!(tunings.of(0).think.stamina, tunings.of(1).think.stamina);
-        assert_eq!(tunings.match_wide().think.stamina, tunings.of(0).think.stamina);
+        assert_ne!(tunings.of(0).feel.press_forecast, tunings.of(1).feel.press_forecast);
+        assert_eq!(tunings.match_wide().feel.press_forecast, tunings.of(0).feel.press_forecast);
     }
 }

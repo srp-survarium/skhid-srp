@@ -138,11 +138,7 @@ pub(crate) fn force_by_data(on: Option<bool>) {
 /// and the stand-in's idea of a weapon change together. Off: the stand-in's
 /// own rule (`parameters.type` first for an SMG, the category for the rest).
 fn by_data() -> bool {
-    if let Some(on) = FORCED_BY_DATA.with(std::cell::Cell::get) {
-        return on;
-    }
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| super::bench::bench_tuning().aim.combat.fire.weapon_class_by_data)
+    FORCED_BY_DATA.with(std::cell::Cell::get).unwrap_or(true)
 }
 
 /// Where the hits of each class of weapon land: shares of a class's hits on the torso, the head, an arm and a leg, **counted

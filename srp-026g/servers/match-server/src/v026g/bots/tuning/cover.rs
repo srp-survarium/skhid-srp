@@ -202,46 +202,38 @@ impl Default for PierceCover {
 pub struct CoverRule {
     pub pierce: mapdata::Pierce,
     pub max_share: f32,
-    /// A hiding spot's score falls by this much for each whole share of the bullet that reaches it (A142: the
-    /// spots under `max_share` are not all as good); none: any spot under `max_share` is as good as another.
-    pub spot_cost: Option<SpotCost>,
+    /// A hiding spot's score falls by this much for each whole share of the bullet that reaches it (A142).
+    pub spot_cost: SpotCost,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CoverTuning {
-    /// What the bots' danger tests of cover go by (a spot out of an enemy's fire, an exposed climb, the step to
-    /// heal cover, "am I exposed to a known enemy"). `Some`: a line is open to fire when the bullet that reaches its
-    /// end keeps more than `max_share` (cover is what stops bullets). `None` (off): every triangle of the bullet mesh is
-    /// cover, as it was (the mesh had no materials). Tests of sight (will he fire at me, is this spot out of his
-    /// sight) do not read it. On by default.
-    pub pierce: Option<PierceCover>,
-    /// Hiding spots (`SpotQuery::out_of_fire_of`: the outranged hide, the heal cover) are weighed, not only filtered
-    /// (Killzone's cover evaluation weighs partial cover by degree): of the spots under `pierce.max_share`, the one
-    /// that a smaller share of the enemy's bullet reaches scores higher, by this much for a whole share. `None`
-    /// (off): every spot under `max_share` is as good as the next, the nearest first. Reads `pierce`: with that off
-    /// there is no share to weigh. On by default.
-    pub spot_cost: Option<SpotCost>,
+    /// What the bots' danger tests of cover go by: a line is open to fire when the bullet that reaches its
+    /// end keeps more than `max_share` (cover is what stops bullets).
+    pub pierce: PierceCover,
+    /// Hiding spots (`SpotQuery::out_of_fire_of`: the outranged hide) are weighed by the share of the enemy's
+    /// bullet that reaches them, by this much for a whole share.
+    pub spot_cost: SpotCost,
     /// The spots HoldExit and Crossfire hold are weighed by how many bearings the enemy's human routes can see them
-    /// from (A195, `SpotQuery::exposure`). `None` (off): the order is by height and nearness, as it was. On by default (#908: score +2.9 %
-    /// z +2.4, kills +3.2 %, deaths -3.0 % in the by-side bench).
-    pub hold_exposure: Option<Exposure>,
+    /// from (A195, `SpotQuery::exposure`).
+    pub hold_exposure: Exposure,
 }
 
 impl Default for CoverTuning {
     fn default() -> Self {
-        Self { pierce: Some(PierceCover::default()), spot_cost: Some(SpotCost::of(0.5)), hold_exposure: Some(Exposure::measured()) }
+        Self { pierce: PierceCover::default(), spot_cost: SpotCost::of(0.5), hold_exposure: Exposure::measured() }
     }
 }
 
 impl CoverTuning {
-    /// The rule the cover tests go by, or none (cover is whatever the mesh shows).
-    pub fn rule(&self) -> Option<CoverRule> {
-        self.pierce.map(|cover| CoverRule {
-            pierce: cover.pierce.0,
-            max_share: cover.max_share.get(),
+    /// The rule the cover tests go by.
+    pub fn rule(&self) -> CoverRule {
+        CoverRule {
+            pierce: self.pierce.pierce.0,
+            max_share: self.pierce.max_share.get(),
             spot_cost: self.spot_cost,
-        })
+        }
     }
 }
 
@@ -249,19 +241,17 @@ impl CoverTuning {
 mod tests {
     use super::*;
 
-    /// [A195] The exposure term is on by default with the measured numbers; a file that names it with no numbers gets the same, a weight that
-    /// is not positive and finite, or a name it does not know, is refused, and `null` turns it off.
+    /// [A195] The exposure term defaults to the measured numbers; a file that names it with no numbers gets the same, and
+    /// a weight that is not positive and finite, or an unknown field name, is refused.
     #[test]
     fn the_hold_exposure_is_on_by_default_and_a_file_gets_the_measured_numbers() {
-        assert_eq!(CoverTuning::default().hold_exposure, Some(Exposure::measured()));
+        assert_eq!(CoverTuning::default().hold_exposure, Exposure::measured());
         let on: CoverTuning = serde_json::from_str(r#"{"hold_exposure": {}}"#).unwrap();
-        assert_eq!(on.hold_exposure, Some(Exposure::measured()));
+        assert_eq!(on.hold_exposure, Exposure::measured());
         let tuned: CoverTuning = serde_json::from_str(r#"{"hold_exposure": {"weight": 1.0}}"#).unwrap();
-        assert_eq!(tuned.hold_exposure.map(|e| e.weight.get()), Some(1.0));
+        assert_eq!(tuned.hold_exposure.weight.get(), 1.0);
         for bad in [r#"{"hold_exposure": {"weight": 0.0}}"#, r#"{"hold_exposure": {"weight": -1.0}}"#, r#"{"hold_exposure": {"wait": 1.0}}"#] {
             assert!(serde_json::from_str::<CoverTuning>(bad).is_err(), "{bad}");
         }
-        let off: CoverTuning = serde_json::from_str(r#"{"hold_exposure": null}"#).unwrap();
-        assert!(off.hold_exposure.is_none());
     }
 }

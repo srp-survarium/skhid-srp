@@ -126,9 +126,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // [K2] The team's job on a held spot gives this bot the flank: the
     // kills tell where he is and which way he faces, not his keys (a human
     // camper stands and peeks, RC1). The gate below stays a second trigger.
-    if cx.tuning.threat.job
-        && let Some((job, Role::Flanker, line)) = cx.team.threat.job_of(cx.me.place)
-    {
+    if let Some((job, Role::Flanker, line)) = cx.team.threat.job_of(cx.me.place) {
         let has_spot = job_spot(cx, line);
         #[cfg(test)]
         if !has_spot {
@@ -337,9 +335,8 @@ fn flank_spots(cx: &Ctx, him: Vec3, facing: [f32; 2], yaw: f32, rng: &mut Rng) -
 fn flank_query(cx: &Ctx, him: Vec3, centre: Vec3, job: Option<&crate::v026g::bots::threat::HeldLine>) -> SpotQuery {
     let num = |name| cx.num(PlayKind::Flank, name);
     let (lo, hi) = (num("spot_min_m"), num("spot_max_m"));
-    let threat = &cx.tuning.threat;
-    // [fix-team D5 `threat.job_spot_column`] A job's flank spots on the ground round him, not only at his height.
-    let column = if job.is_some() && threat.job_spot_column { crate::v026g::bots::threat::JOB_LEVELS_M } else { 0.0 };
+    // [fix-team D5] A job's flank spots on the ground round him, not only at his height.
+    let column = if job.is_some() { crate::v026g::bots::threat::JOB_LEVELS_M } else { 0.0 };
     SpotQuery {
         sight_to: Some(him),
         up_m: 0.0,
@@ -606,11 +603,7 @@ fn round(cx: &Ctx, him: Vec3, facing: [f32; 2], spots: &[Vec3], rng: &mut Rng) -
     // not across his line.
     let via_query = SpotQuery {
         unseen_by: Some(him),
-        column_m: if cx.tuning.threat.job_spot_column {
-            crate::v026g::bots::threat::JOB_LEVELS_M
-        } else {
-            0.0
-        },
+        column_m: crate::v026g::bots::threat::JOB_LEVELS_M,
         side: cx.bot.side,
         samples: num("samples") as usize,
         ..SpotQuery::ring(spot, num("via_min_m"), num("via_max_m"))
@@ -868,7 +861,6 @@ mod tests {
         let line = HeldLine::for_test(7, 15, him, &[Vec3::new(45.0, 0.0, 12.0)], Some(now));
         let job = Job::of(7, 15, Some(Holder { place: 0, since: now }), None);
         s.team.threat = std::sync::Arc::new(Picture { held: vec![line], jobs: vec![job], ..Picture::default() });
-        s.tuning.threat.job = true;
         let mut log = NavLog::default();
         for _ in 0..3 {
             let cx = s.cx(0);

@@ -21,25 +21,18 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
 use crate::v026g::bots::hazards::HurtTest;
-use crate::v026g::bots::tuning::RouteCrossing;
 
-/// What a crossing's question asks of the zones and the motor's route over them: a team's tuning
-/// (`HazardTuning::route_crossing`, `price_way_out`, `hurt_by_shape`), so a question is kept per rule.
+/// What a crossing's question asks of the zones: a team's tuning, so a question is kept per rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RoutedRule {
-    pub route: RouteCrossing,
-    pub way_out: bool,
     pub hurt: HurtTest,
 }
 
 impl RoutedRule {
     /// The rule of `tuning` for a body of `radius` metres.
     pub fn of(tuning: &crate::v026g::bots::tuning::HazardTuning, radius: f32) -> Self {
-        Self { route: tuning.route_crossing, way_out: tuning.price_way_out, hurt: HurtTest::of(tuning, radius) }
+        Self { hurt: HurtTest::of(tuning, radius) }
     }
-
-    /// Only the straight crossings, priced by the margin.
-    pub const OFF: Self = Self { route: RouteCrossing::Off, way_out: false, hurt: HurtTest::MARGIN };
 }
 use crate::v026g::bots::hazards::Hazards;
 use crate::v026g::bots::tactics::Tactics;
@@ -695,9 +688,6 @@ impl Memo {
                     continue;
                 };
                 for (armour, rule) in asks {
-                    if rule.route == RouteCrossing::Off {
-                        continue;
-                    }
                     let armour = armour.as_deref();
                     let straight = quiet(|| crossing_to(tactics, stand, Some(side), stop_m, armour, rule.hurt));
                     if straight.is_some() {
@@ -1651,9 +1641,6 @@ impl MapLoad {
                 continue;
             };
             for (ask, (armour, rule)) in asks.iter().enumerate() {
-                if rule.route == RouteCrossing::Off {
-                    continue;
-                }
                 let key = (from, goal, side, armour.as_deref().map_or(0, ZoneArmour::key), rule.hurt);
                 checks.push_back((stand, stop_m, key, ask));
             }
@@ -2045,10 +2032,11 @@ mod tests {
             map.containers.push(mapdata::Container { position: ours, team: 0, id: 0, use_shapes: vec![body] });
         });
         let built = |on: bool| {
-            set_live_eye(on);
+            set_live_eye(true);
             let mut s = Scenario::field(Mode::Batteries);
             s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
             s.tactics = Tactics::new(world.clone(), 1.0);
+            set_live_eye(on);
             s.cx(0).use_stands(0).to_vec()
         };
         let (off, on) = (built(false), built(true));
@@ -2080,7 +2068,7 @@ mod tests {
         for round in 0..2 {
             for &(to, side, stop) in &asks {
                 assert_eq!(
-                    memo.crossing(&tactics, to, side, stop, None, RoutedRule::OFF),
+                    memo.crossing(&tactics, to, side, stop, None, RoutedRule { hurt: HurtTest::MARGIN }),
                     crossing_to(&tactics, to, side, stop, None, HurtTest::MARGIN),
                     "round {round}: {to:?} {side:?} {stop}"
                 );
@@ -2096,7 +2084,7 @@ mod tests {
         let mut tactics = hurting(0.01);
         let memo = Memo::default();
         let mild = memo
-            .crossing(&tactics, IN_ZONE, Some(0), 1.0, None, RoutedRule::OFF)
+            .crossing(&tactics, IN_ZONE, Some(0), 1.0, None, RoutedRule { hurt: HurtTest::MARGIN })
             .expect("a crossing");
         // Harsher.
         tactics.hazards.zones[0].damage = Some(mapdata::Damage {
@@ -2105,7 +2093,7 @@ mod tests {
             parts: 2,
             ..mapdata::Damage::default()
         });
-        let harsh = memo.crossing(&tactics, IN_ZONE, Some(0), 1.0, None, RoutedRule::OFF);
+        let harsh = memo.crossing(&tactics, IN_ZONE, Some(0), 1.0, None, RoutedRule { hurt: HurtTest::MARGIN });
         assert_eq!(harsh, crossing_to(&tactics, IN_ZONE, Some(0), 1.0, None, HurtTest::MARGIN));
         assert!(
             harsh.is_some_and(|h| h.leg.body > mild.leg.body),
@@ -2116,7 +2104,7 @@ mod tests {
         // past the zones on all match now, and so a crossing's edge may be.
         tactics.hazards.zones[0].control = Control::Timer;
         assert_eq!(
-            memo.crossing(&tactics, IN_ZONE, Some(0), 1.0, None, RoutedRule::OFF),
+            memo.crossing(&tactics, IN_ZONE, Some(0), 1.0, None, RoutedRule { hurt: HurtTest::MARGIN }),
             crossing_to(&tactics, IN_ZONE, Some(0), 1.0, None, HurtTest::MARGIN)
         );
         assert_eq!(memo.crossings_kept(), 1);
@@ -2203,19 +2191,12 @@ mod tests {
         let mut s = Scenario::field(Mode::Batteries);
         s.bot(0, 0, Vec3::new(45.0, 0.0, 30.0));
         s.tactics = Tactics::new(world, 1.0);
-        // It ships off; this is the switch on.
-        assert!(!crate::v026g::bots::tuning::Tuning::all_off().grid.floor_paths);
-        s.tuning.grid.floor_paths = true;
         let battery = Vec3::new(50.0, 3.4, 30.0);
         let cx = s.cx(0);
         let walk = cx.storey_walk_dist(battery).expect("a storey apart");
         assert!(walk > 40.0, "the way up is the ramp's: {walk}");
         assert!(cx.straight_dist(battery) < 10.0);
         assert_eq!(cx.path_dist(battery), walk, "path_dist is the floor-aware walk");
-        // The bench's switch off: the straight ground distance.
-        s.tuning.grid.floor_paths = false;
-        assert_eq!(s.cx(0).path_dist(battery), s.cx(0).straight_dist(battery));
-        s.tuning.grid.floor_paths = true;
         // On the platform, one level: the straight guess stands.
         s.view.places[0].feet = Vec3::new(45.0, 3.4, 30.0);
         assert_eq!(s.cx(0).storey_walk_dist(battery), None);

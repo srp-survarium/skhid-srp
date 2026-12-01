@@ -46,7 +46,7 @@ use super::route_end::RouteEnd;
 use super::route_filter::RouteFilter;
 use super::think::Due;
 use super::trap_know::TrapField;
-use super::tuning::{LaneSource, PressClear, TrapRelease, TrapTuning};
+use super::tuning::{LaneSource, PressClear, TrapTuning};
 use super::view::PlaceView;
 use super::{Bot, TeamState};
 
@@ -324,7 +324,7 @@ pub fn step(state: State, tick: Tick, t: &TrapTuning) -> (State, Out) {
                     Out {
                         look_yaw: Some(yaw),
                         key_down: true,
-                        hold_crouch: t.press_landing_m.is_some().then_some(tick.crouched),
+                        hold_crouch: Some(tick.crouched),
                         ..Out::default()
                     },
                 ),
@@ -348,7 +348,7 @@ pub fn step(state: State, tick: Tick, t: &TrapTuning) -> (State, Out) {
                 look_yaw: Some(yaw),
                 key_down: false,
                 placed: Some(spot),
-                hold_crouch: t.press_landing_m.is_some().then_some(crouched),
+                hold_crouch: Some(crouched),
                 ended: Some(Ended::Placed),
             },
         ),
@@ -1395,7 +1395,6 @@ pub mod probe {
         use super::{halts_for_look, State, TrapLegs, TrapTuning};
         use mapdata::Vec3;
         let on = TrapTuning::default();
-        assert!(on.halt_look, "on by default");
         let looking = State::Looking { yaw: 0.0, spot: Vec3::ZERO, since: 0, last: None };
         let down = State::Down { yaw: 0.0, spot: Vec3::ZERO, crouched: false };
         assert!(halts_for_look(&on, looking, true, false, false));
@@ -1404,8 +1403,6 @@ pub mod probe {
         assert!(!halts_for_look(&on, looking, false, false, false), "called away: not calm");
         assert!(!halts_for_look(&on, looking, true, true, false), "a bot that stays keeps its play's legs");
         assert!(!halts_for_look(&on, looking, true, false, true), "an enemy within 15 m");
-        let off = TrapTuning { halt_look: false, ..TrapTuning::default() };
-        assert!(!halts_for_look(&off, looking, true, false, false));
         assert!(TrapLegs::Halt.stay() && !TrapLegs::Walk.stay());
     }
 
@@ -1700,8 +1697,8 @@ pub(super) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, team: u8, view: &sup
 
 /// The lanes the spot score reads (`TrapTuning::lanes`; [fix-team PvB traps] `facing` by whether the team faces an enemy human, the
 /// humans' lanes before the commander's first tick).
-fn lanes_of<'a>(t: &TrapTuning, state: &'a TeamState) -> &'a HumanLanes {
-    match t.lanes.source(state.features.traps.faces_humans.unwrap_or(true)) {
+fn lanes_of<'a>(_t: &TrapTuning, state: &'a TeamState) -> &'a HumanLanes {
+    match LaneSource::facing(state.features.traps.faces_humans.unwrap_or(true)) {
         LaneSource::Humans => &state.knowledge.humans,
         LaneSource::Enemies => &state.features.traps.lanes,
     }
@@ -2003,7 +2000,7 @@ const ITEM_AHEAD_CROUCHED_M: [f32; 11] = [0.117, 0.108, 0.098, 0.086, 0.073, 0.0
 /// radians, up positive; the client's unit by `PitchScale::Client`), straight between the rows; a look up as level.
 pub(crate) fn item_ahead_m(crouched: bool, view_pitch: f32) -> f32 {
     let rows = if crouched { &ITEM_AHEAD_CROUCHED_M } else { &ITEM_AHEAD_STANDING_M };
-    let units = super::pitch::Pitch::of_elevation(view_pitch, super::pitch::PitchScale::Client).units().clamp(-1.0, 0.0);
+    let units = super::pitch::Pitch::of_elevation(view_pitch).units().clamp(-1.0, 0.0);
     let at = (units + 1.0) * 10.0;
     let i = (at.floor() as usize).min(rows.len() - 2);
     let f = at - i as f32;
@@ -2081,10 +2078,8 @@ pub(crate) fn wanted_m(t: &TrapTuning, min_m: f32) -> f32 {
 /// Whether `t`'s landing rule can be met from both poses on a level floor: some look reaches the distance it aims at.
 /// Always so with the rule off.
 pub fn press_reachable(t: &TrapTuning) -> bool {
-    t.press_landing_m.is_none_or(|min_m| {
-        let wanted = wanted_m(t, min_m);
-        [false, true].iter().all(|&crouched| press_look(crouched, wanted, 0.0).is_some())
-    })
+    let wanted = wanted_m(t, t.press_landing_m);
+    [false, true].iter().all(|&crouched| press_look(crouched, wanted, 0.0).is_some())
 }
 
 impl super::Bots {
@@ -2108,9 +2103,7 @@ pub fn press_of(
     staying: bool,
     ahead: impl FnOnce() -> Vec<Vec3>,
 ) -> Press {
-    let Some(min_m) = t.press_landing_m else {
-        return Press::Ready;
-    };
+    let min_m = t.press_landing_m;
     let Some(at) = landing else {
         return Press::Wait(Why::NoFloor);
     };
@@ -2906,7 +2899,7 @@ pub(super) fn guard_own_traps_at(
     // A noticed trap its route jumps is left to the jump's run-up (`trap_react::jump_due` presses it 0.3-1.1 m before the trap,
     // where a run's stop forecast already touches it).
     let run_up = super::trap_react::run_up(bot, me, now, &tuning.traps.react);
-    let discs = guard_discs(bot, tuning.traps.promise_match.metres(), me.known_at.saturating_sub(me.seen_at), &run_up);
+    let discs = guard_discs(bot, 2.0 * super::trap_know::DEPLOY_M, me.known_at.saturating_sub(me.seen_at), &run_up);
     if discs.is_empty() {
         bot.features.traps.guard_stall = None;
         return None;
@@ -3270,12 +3263,7 @@ fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super
 /// floors farther from that trap than the feet (+0.1 m), so a placer by its own trap walks out of the disc and nobody inside it is cut
 /// off; none without `keep_off`.
 fn keep_off_open(bot: &mut Bot, due: &Due, t: &TrapTuning) {
-    let Some(k) = t.keep_off else {
-        if !bot.features.traps.keep_off_open.is_empty() {
-            bot.features.traps.keep_off_open = Default::default();
-        }
-        return;
-    };
+    let k = t.keep_off;
     let feet = due.me.feet;
     let grid = &due.tactics.world.grid;
     let mut open: Vec<NodeId> = Vec::new();
@@ -3347,13 +3335,13 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     // the field built again, the bot keeping off it from this think on.
     if let Some((at, released)) = bot.features.traps.placed.take() {
         state.knowledge.traps.promise(bot.place, at, released);
-        state.refresh_traps(&due.tactics.world.grid, t.ring_m, t.keep_off);
+        state.refresh_traps(&due.tactics.world.grid, t.ring_m, Some(t.keep_off));
     }
     // [#2081] A trap the team's field has and this bot's does not: taken at this think when the bot is its placer or sees its
     // placer now (the game draws an armed trap for every team, 0x247EF0; a mate who watches the placer sees it put down); every
     // other bot takes the team's field at the commander tick.
     if knows_a_new_trap(bot, due, state) {
-        take_fields(bot, state, &due.tactics.world.grid, t.ring_m, t.keep_off);
+        take_fields(bot, state, &due.tactics.world.grid, t.ring_m, Some(t.keep_off));
     }
     fresh_shut(bot, due, t.ring_m);
     keep_off_open(bot, due, t);
@@ -3418,7 +3406,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         now: due.now,
         play: bot.assignment.as_ref().map(|a| a.kind).filter(|_| !task_waived),
         carrying: me.carrying.is_some(),
-        health: super::pools::own_health(bot.features.stock.pools, me.health, due.tuning.heal.lethal_health),
+        health: super::pools::own_health(bot.features.stock.pools, me.health),
         enemy: if job.is_some() {
             !bot.memory.all_seen(due.now, due.view.clock).is_empty()
         } else if !passing.is_empty() {
@@ -3502,7 +3490,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     // Where the head ray will meet the floor at the look it presses with, from the eye of the pose it has now
     // (a crouched holder lands 0.3 m nearer than a walker): none, and no trap, where no look reaches that far.
     let crouched = bot.intent.crouch;
-    let press = t.press_landing_m.map(|min_m| (crouched, wanted_m(t, min_m)));
+    let press = Some((crouched, wanted_m(t, t.press_landing_m)));
     let reach_m = match press {
         None => t.reach_m,
         Some((crouched, wanted)) => match press_look(crouched, wanted, 0.0) {
@@ -3581,7 +3569,8 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     let lanes = lanes_of(t, state);
     let here = chosen.map(|c| presence(lanes, c.spot, due.now));
     // Place on the pass: a cell ahead on the route that is richer in enemy lanes than this spot is waited for.
-    if let Some(pass) = t.on_the_pass.filter(|_| !staying && !wished) {
+    if !staying && !wished {
+        let pass = t.on_the_pass;
         let last = (pass.route_ahead_m as usize).min(ahead.len().saturating_sub(1));
         let cells: Vec<(usize, f32)> = (PASS_FIRST_M..=last)
             .step_by(PASS_STRIDE_M)
@@ -4215,7 +4204,7 @@ pub struct CalmFacts<'a> {
 /// `enemy_near_m`); a seen target, a threat look, fire, legs or a use still win at once. Root cause (the plain bench, 8 matches,
 /// 392 looks called away): the sights-up aim 294 (75 %), a glance 85 (22 %), a seen target 10, a threat look 1; the gate had
 /// passed, so the plan and the reflex disagreed on "an enemy near".
-pub fn trap_calm(f: CalmFacts, t: &TrapTuning) -> (bool, Option<OverHeard>) {
+pub fn trap_calm(f: CalmFacts, _t: &TrapTuning) -> (bool, Option<OverHeard>) {
     let over = f.over;
     // Defer 1 tick whenever another quick-slot key (e.g. heal consumable) is already being pressed.
     let others = !over.fire
@@ -4226,7 +4215,7 @@ pub fn trap_calm(f: CalmFacts, t: &TrapTuning) -> (bool, Option<OverHeard>) {
     let Some(look) = over.look_at else {
         return (others, None);
     };
-    if !t.look_over_heard || f.threat || f.enemy_near || !others {
+    if f.threat || f.enemy_near || !others {
         return (false, None);
     }
     let heard = match over.heard_aim {
@@ -4237,9 +4226,9 @@ pub fn trap_calm(f: CalmFacts, t: &TrapTuning) -> (bool, Option<OverHeard>) {
     (heard.is_some(), heard)
 }
 
-/// The gate's "sensed lately": within `enemy_quiet_s`, and with `sensed_near` (A292 S2) only this near.
+/// The gate's "sensed lately": within `enemy_quiet_s` and within `sensed_near.within_m` (A292 S2).
 fn sensed_lately(t: &TrapTuning, track: &Track, feet: Vec3, now: u32, quiet: u32) -> bool {
-    now < track.time + quiet && t.sensed_near.is_none_or(|n| track.at.distance_xz(feet) < n.within_m)
+    now < track.time + quiet && track.at.distance_xz(feet) < t.sensed_near.within_m
 }
 
 /// [A292] Which part of [`enemy_near`] holds, the first of seen / sensed lately / known near (for the counts only).
@@ -4418,17 +4407,17 @@ pub(super) fn drive(
         // since (1.8 m off at 3 m/s); a ray too short puts nothing down.
         // With the landing rule the eye is the held pose's.
         // [fix-team trap pose] From the client's ray start, the `Item` bone ahead of the feet ([`item_eye`]).
-        let eye = if t.press_landing_m.is_some() { item_eye(me.feet, me.yaw, crouched, me.speed(), me.pitch) } else { me.eye() };
+        let eye = item_eye(me.feet, me.yaw, crouched, me.speed(), me.pitch);
         // [A324] By the client's rule: no promise where the client puts nothing, and the promise on the trap itself.
-        let landed = match (t.release, mesh) {
-            (TrapRelease::Client, Some(mesh)) => client_landing(mesh, eye, me.yaw, me.pitch, bot.features.traps.field.discs()).ok(),
-            _ => landing(eye, me.yaw, me.pitch, planned.y),
+        let landed = match mesh {
+            Some(mesh) => client_landing(mesh, eye, me.yaw, me.pitch, bot.features.traps.field.discs()).ok(),
+            None => landing(eye, me.yaw, me.pitch, planned.y),
         };
         bot.features.traps.placed = landed.map(|at| (at, now));
         bot.features.traps.pressed_at = landed.map(|_| now);
         // [A309] The placer keeps off its fresh trap for a while (`traps.fresh_ring`).
-        if let (Some(at), Some(f)) = (landed, t.fresh_ring) {
-            bot.features.traps.fresh = Some((at, now.saturating_add(f.for_ms)));
+        if let Some(at) = landed {
+            bot.features.traps.fresh = Some((at, now.saturating_add(t.fresh_ring.for_ms)));
         }
         #[cfg(test)]
         if let Some(at) = landed {
@@ -4509,10 +4498,7 @@ pub(super) fn drive(
 /// pose the bot has (it may have changed since the plan: the walk, a crouch). Worked out only while looking and
 /// pressing; with `press_landing_m` off always the steepest look and no condition.
 fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Option<&mapdata::RayTree>) -> Aim {
-    let Some(min_m) = t.press_landing_m else {
-        return Aim::Steepest;
-    };
-    let wanted = wanted_m(t, min_m);
+    let wanted = wanted_m(t, t.press_landing_m);
     match bot.features.traps.habit.state() {
         State::Looking { spot, .. } => {
             // The look for the spot's own floor: a ramp or a stair changes how far the ray reaches.
@@ -4525,9 +4511,9 @@ fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Optio
             let feet = me.feet + lead;
             let view = (me.pitch - PRESS_SLACK).max(-STEEPEST.0);
             let eye = eye_for(feet, me.yaw, crouched, view);
-            // [A324] Where the client puts it, or why it puts nothing there (`traps.release`).
-            let landed = match (t.release, mesh) {
-                (TrapRelease::Client, Some(mesh)) => {
+            // [A324] Where the client puts it, or why it puts nothing there.
+            let landed = match mesh {
+                Some(mesh) => {
                     let discs = bot.features.traps.field.discs();
                     // [fix-team trap pose] It holds from the feet [`FEET_ERROR_M`] back and forth along the view too: the
                     // reckoned feet are that far off the client's (the landing promised is the middle one's).
@@ -4539,7 +4525,7 @@ fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Optio
                         Ok(at)
                     })
                 }
-                _ => landing(eye, me.yaw, view, spot.y).ok_or(Why::NoFloor),
+                None => landing(eye, me.yaw, view, spot.y).ok_or(Why::NoFloor),
             };
             let press = match landed {
                 Ok(at) => press_of(t, Some(at), feet, staying, || route_ahead(bot, me, t).0),
@@ -4549,7 +4535,7 @@ fn aim_of(bot: &Bot, me: &PlaceView, crouched: bool, t: &TrapTuning, mesh: Optio
             // [A324] Nor on its own way: the client's trap is armed at once and takes its placer's foot (`traps.press_clear`).
             let press = match (press, landed) {
                 (Press::Ready, Some(at))
-                    if !clears_own_path(t.press_clear, me.feet, me.velocity, at, || {
+                    if !clears_own_path(Some(t.press_clear), me.feet, me.velocity, at, || {
                         if staying { Vec::new() } else { route_ahead(bot, me, t).0 }
                     }) =>
                 {
@@ -4635,8 +4621,8 @@ impl TrapLegs {
 
 /// [halt look] Whether a placer halts this tick (`TrapTuning::halt_look`): while it looks and presses, calm, not a bot that stays
 /// (its legs are its play's), and no enemy known within [`PASS_ENEMY_M`] (the trap in passing's own rule).
-fn halts_for_look(t: &TrapTuning, state: State, calm: bool, staying: bool, enemy_near: bool) -> bool {
-    t.halt_look && matches!(state, State::Looking { .. } | State::Down { .. }) && calm && !staying && !enemy_near
+fn halts_for_look(_t: &TrapTuning, state: State, calm: bool, staying: bool, enemy_near: bool) -> bool {
+    matches!(state, State::Looking { .. } | State::Down { .. }) && calm && !staying && !enemy_near
 }
 
 /// Where the view is turned.
@@ -5193,10 +5179,10 @@ mod item_eye_tests {
     /// measure 0.135-0.17 m), less as the view rises, about none level; straight up by `view::eye_height`.
     #[test]
     fn the_trap_ray_starts_ahead_of_the_feet_by_the_view() {
-        let stop = super::super::pitch::Pitch::new(-1.0).elevation(super::super::pitch::PitchScale::Client);
+        let stop = super::super::pitch::Pitch::new(-1.0).elevation();
         assert!((item_ahead_m(false, stop) - 0.159).abs() < 1e-3);
         assert!((item_ahead_m(true, stop) - 0.117).abs() < 1e-3);
-        let mid = super::super::pitch::Pitch::new(-0.75).elevation(super::super::pitch::PitchScale::Client);
+        let mid = super::super::pitch::Pitch::new(-0.75).elevation();
         assert!((item_ahead_m(false, mid) - 0.137).abs() < 1e-3, "{}", item_ahead_m(false, mid));
         assert!(item_ahead_m(false, 0.3).abs() < 0.05);
         let feet = Vec3::new(1.0, 2.0, 3.0);
@@ -5642,7 +5628,7 @@ mod tests {
         s.bot(0, 0, trap + Vec3::new(1.2, 0.0, 0.0));
         let grid = &s.tactics.world.grid;
         let tuning = crate::v026g::bots::tuning::Tuning::default();
-        let keep = tuning.traps.keep_off.expect("keep_off is on by default");
+        let keep = tuning.traps.keep_off;
         let mut list = TrapList::default();
         list.promise(0, trap, 500);
         let field = field_of(&list, grid, 0.0, Some(keep));
@@ -5675,7 +5661,7 @@ mod tests {
         let goal = Vec3::new(50.0, 0.0, 30.0);
         s.bot(0, 0, feet);
         let tuning = crate::v026g::bots::tuning::Tuning::default();
-        let keep = tuning.traps.keep_off.expect("keep_off is on by default");
+        let keep = tuning.traps.keep_off;
         let mut list = TrapList::default();
         list.promise(0, trap, 500);
         let grid = &s.tactics.world.grid;
@@ -5737,7 +5723,7 @@ mod tests {
         let feet = Vec3::new(21.5, 0.0, 14.0);
         s.bot(0, 0, feet);
         let tuning = crate::v026g::bots::tuning::Tuning::default();
-        let keep = tuning.traps.keep_off.expect("keep_off is on by default");
+        let keep = tuning.traps.keep_off;
         let mut list = TrapList::default();
         list.promise(0, trap, 500);
         let grid = &s.tactics.world.grid;
@@ -5773,7 +5759,7 @@ mod tests {
         let trap = Vec3::new(20.0, 0.0, 20.0);
         s.bot(0, 0, Vec3::new(26.0, 0.0, 14.0));
         let tuning = crate::v026g::bots::tuning::Tuning::default();
-        let keep = tuning.traps.keep_off.expect("keep_off is on by default");
+        let keep = tuning.traps.keep_off;
         let mut list = TrapList::default();
         list.promise(0, trap, 500);
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
@@ -5885,7 +5871,7 @@ mod tests {
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         s.bot(0, 0, feet);
         let tuning = crate::v026g::bots::tuning::Tuning::default();
-        let keep = tuning.traps.keep_off.expect("keep_off is on by default");
+        let keep = tuning.traps.keep_off;
         let mut list = TrapList::default();
         list.promise(0, trap, 500);
         let me = s.view.places[0].clone();
@@ -6129,21 +6115,20 @@ mod tests {
     }
 
     #[test]
-    fn the_pass_rule_is_on_by_default_off_in_the_all_off_patch_validated_and_read_from_a_patch() {
+    fn the_pass_rule_is_validated_and_read_from_a_patch() {
         use crate::v026g::bots::tuning::{PassTuning, Tuning};
-        assert_eq!(Tuning::default().traps.on_the_pass, Some(PassTuning::default()));
-        assert_eq!(Tuning::all_off().traps.on_the_pass, None);
+        assert_eq!(Tuning::default().traps.on_the_pass, PassTuning::default());
         assert_eq!(Tuning::default().traps.enemy_near_m, 20.0);
         assert_eq!(Tuning::all_off().traps.enemy_near_m, 50.0);
         let mut tuning = Tuning::all_off();
-        tuning.traps.on_the_pass = Some(PassTuning::default());
+        tuning.traps.on_the_pass = PassTuning::default();
         tuning.validate().unwrap();
-        tuning.traps.on_the_pass = Some(PassTuning { route_ahead_m: 30.0, gain: 1.0 });
+        tuning.traps.on_the_pass = PassTuning { route_ahead_m: 30.0, gain: 1.0 };
         assert!(tuning.validate().is_err(), "further than the route ahead the habit reads");
-        tuning.traps.on_the_pass = Some(PassTuning { route_ahead_m: 12.0, gain: -1.0 });
+        tuning.traps.on_the_pass = PassTuning { route_ahead_m: 12.0, gain: -1.0 };
         assert!(tuning.validate().is_err());
         let patched = Tuning::parse(r#"{"traps":{"on_the_pass":{"route_ahead_m":8.0,"gain":0.5}}}"#).unwrap();
-        assert_eq!(patched.traps.on_the_pass, Some(PassTuning { route_ahead_m: 8.0, gain: 0.5 }));
+        assert_eq!(patched.traps.on_the_pass, PassTuning { route_ahead_m: 8.0, gain: 0.5 });
     }
 
     #[test]
@@ -6169,11 +6154,11 @@ mod tests {
         assert_eq!(bad.validate().unwrap_err(), "traps.reach_m");
         // A landing no pose reaches (the standing eye reaches 1.3 m with the ray's 2.0 m) is refused, not planned for.
         let mut far = crate::v026g::bots::tuning::Tuning::default();
-        far.traps.press_landing_m = Some(1.2);
+        far.traps.press_landing_m = 1.2;
         assert!(far.validate().is_ok());
-        far.traps.press_landing_m = Some(1.5);
+        far.traps.press_landing_m = 1.5;
         assert_eq!(far.validate().unwrap_err(), "traps.press_landing_m");
-        far.traps.press_landing_m = Some(0.5);
+        far.traps.press_landing_m = 0.5;
         assert_eq!(far.validate().unwrap_err(), "traps.press_landing_m");
     }
 
@@ -6235,7 +6220,7 @@ mod tests {
     #[test]
     fn every_ready_press_lands_a_metre_from_the_feet_at_the_release() {
         let t = TrapTuning::default();
-        let min_m = t.press_landing_m.expect("on by default");
+        let min_m = t.press_landing_m;
         let mut presses = 0;
         for crouched in [false, true] {
             for floor in [0.2, 0.0, if crouched { -0.3 } else { -0.15 }] {
@@ -6278,7 +6263,7 @@ mod tests {
     /// route ahead (unless the bot stays), nowhere.
     #[test]
     fn a_press_waits_for_the_landing_and_the_steepness_and_says_why() {
-        let mut t = TrapTuning::default();
+        let t = TrapTuning::default();
         let feet = Vec3::ZERO;
         let route = || -> Vec<Vec3> { (0..=12).map(|k| Vec3::new(k as f32, 0.0, 0.0)).collect() };
         let far = Some(Vec3::new(0.0, 0.0, 1.2));
@@ -6293,9 +6278,6 @@ mod tests {
         let never = || -> Vec<Vec3> { panic!("a bot that stays reads no route") };
         assert_eq!(press_of(&t, Some(Vec3::new(3.0, 0.0, 1.2)), Vec3::new(3.0, 0.0, 0.0), true, never), Press::Ready);
         assert_eq!(press_of(&t, Some(Vec3::new(0.0, 0.0, 0.5)), feet, true, never), Press::Wait(Why::TooNear));
-        // Off: whatever the landing.
-        t.press_landing_m = None;
-        assert_eq!(press_of(&t, None, feet, false, route), Press::Ready);
         // The step: on the yaw and the look but a bad landing, no key and the reason kept; a good one, the key.
         let looking = State::Looking { yaw: 1.0, spot: Vec3::ZERO, since: 1_000, last: None };
         let aim = |press| Aim::Look { pitch: Down(0.7), press };
@@ -6313,15 +6295,12 @@ mod tests {
         // Not on the yaw yet.
         let (state, _) = step(looking, Tick { yaw: 2.0, ..go }, &t);
         assert!(matches!(state, State::Looking { last: Some(Why::Yaw), .. }));
-        // With the landing rule the pose of the press is held through the release; without it nothing is held.
+        // The pose of the press is held through the release.
         let on = TrapTuning::default();
         let (_, out) = step(looking, Tick { crouched: true, ..go }, &on);
         assert_eq!(out.hold_crouch, Some(true));
         let (_, out) = step(State::Down { yaw: 1.0, spot: Vec3::ZERO, crouched: true }, go, &on);
         assert_eq!((out.hold_crouch, out.ended), (Some(true), Some(Ended::Placed)));
-        let off = TrapTuning { press_landing_m: None, ..TrapTuning::default() };
-        let (_, out) = step(looking, Tick { aim: Aim::Steepest, pitch: -1.0, ..go }, &off);
-        assert!(out.key_down && out.hold_crouch.is_none());
         // Every look ends once, with the last thing that kept it back.
         let stuck = State::Looking { yaw: 1.0, spot: Vec3::ZERO, since: 1_000, last: Some(Why::OnRoute) };
         let late = Tick { now: 1_000 + t.look_ms + 1, ..wait };
@@ -6423,26 +6402,17 @@ mod tests {
         assert!(lanes.humans.iter().all(|h| h.cells.len() == 1), "{lanes:?}");
         assert!(presence(&lanes, Vec3::new(21.0, 0.0, 10.0), 1_000) > 0.5);
         assert_eq!(presence(&lanes, Vec3::new(90.0, 0.0, 10.0), 1_000), 0.0);
-        // [fix-team PvB traps] The default reads the humans' lanes for a team facing a human, the trap map for one facing bots
-        // only; `humans` and `enemies` read theirs whatever it faces.
-        use crate::v026g::bots::tuning::TrapLanes;
-        let mut tuning = crate::v026g::bots::tuning::Tuning::default().traps;
-        assert_eq!(tuning.lanes, TrapLanes::Facing);
-        assert_eq!((tuning.lanes.source(true), tuning.lanes.source(false)), (LaneSource::Humans, LaneSource::Enemies));
-        assert_eq!(TrapLanes::Humans.source(false), LaneSource::Humans);
-        assert_eq!(TrapLanes::Enemies.source(true), LaneSource::Enemies);
-        tuning.lanes = TrapLanes::Enemies;
+        let tuning = crate::v026g::bots::tuning::Tuning::default().traps;
         assert!(tuning.check().is_ok());
     }
 
-    /// A292 S2: `sensed_near` keeps a far enemy sensed lately from the enemy gate; a near one, or the default, still stops it.
+    /// A292 S2: `sensed_near` keeps a far enemy sensed lately from the enemy gate; a near one still stops it.
     #[test]
     fn sensed_near_lets_a_far_sound_pass_the_gate() {
         use crate::v026g::bots::know::Source;
         use crate::v026g::bots::tuning::SensedNear;
         let mut tuning = crate::v026g::bots::tuning::Tuning::default().traps;
-        assert_eq!(tuning.sensed_near, Some(SensedNear::default()), "on by default (A292)");
-        tuning.sensed_near = None;
+        assert_eq!(tuning.sensed_near, SensedNear::default(), "on by default (A292)");
         let quiet = (tuning.enemy_quiet_s * 1000.0) as u32;
         let at = |x: f32| Track {
             who: 1,
@@ -6457,13 +6427,11 @@ mod tests {
             held_until: 0,
         };
         let lately = |tuning: &TrapTuning, x: f32| sensed_lately(tuning, &at(x), Vec3::ZERO, 100_000, quiet);
-        assert!(lately(&tuning, 150.0), "the old gate: at any distance");
-        assert!(!sensed_lately(&tuning, &at(150.0), Vec3::ZERO, 99_000 + quiet, quiet), "not lately");
-        tuning.sensed_near = Some(SensedNear::default());
+        assert!(!sensed_lately(&tuning, &at(30.0), Vec3::ZERO, 99_000 + quiet, quiet), "not lately");
         assert!(!lately(&tuning, 150.0));
         assert!(lately(&tuning, 30.0));
         assert!(tuning.check().is_ok());
-        tuning.sensed_near = Some(SensedNear { within_m: 0.0 });
+        tuning.sensed_near = SensedNear { within_m: 0.0 };
         assert!(tuning.check().is_err(), "no range");
     }
 
@@ -6472,8 +6440,7 @@ mod tests {
     /// (2.3 m/s, its landing about 1.1 m ahead); a landing aside or behind, or a standing body, presses.
     #[test]
     fn the_press_waits_while_the_landing_lies_on_the_bodys_own_way() {
-        let clear = t().press_clear;
-        assert!(clear.is_some(), "on by default");
+        let clear = Some(t().press_clear);
         let feet = Vec3::new(0.0, 0.0, 0.0);
         let walking = [2.3, 0.0];
         let none = Vec::new;
@@ -6492,7 +6459,7 @@ mod tests {
         assert!(clears_own_path(clear, feet, walking, Vec3::new(6.0, 0.0, 1.2), far_on), "past the second's reach");
         let mut tuning = t();
         assert!(tuning.check().is_ok());
-        tuning.press_clear = Some(PressClear { clear_m: 0.5, sweep_s: 1.0 });
+        tuning.press_clear = PressClear { clear_m: 0.5, sweep_s: 1.0 };
         assert!(tuning.check().is_err(), "inside the client's trigger");
     }
 
@@ -6743,7 +6710,6 @@ mod tests {
     fn the_trap_look_survives_a_heard_aim_and_a_glance_and_a_seen_target_or_a_hit_takes_it_back() {
         use crate::v026g::bots::reflex::Override;
         let t = TrapTuning::default();
-        assert!(t.look_over_heard);
         let feet = Vec3::ZERO;
         let heard = Override { look_at: Some(Vec3::new(30.0, 1.3, 0.0)), heard_aim: Some((Vec3::new(30.0, 0.0, 0.0), 1_000)), ..Override::default() };
         let glance = Override { look_at: Some(Vec3::new(0.0, 1.4, 25.0)), glance: true, ..Override::default() };
@@ -6765,9 +6731,6 @@ mod tests {
         ] {
             assert_eq!(trap_calm(f, &t), (false, None), "{why}");
         }
-        let off = TrapTuning { look_over_heard: false, ..t.clone() };
-        assert_eq!(trap_calm(facts(&heard), &off), (false, None));
-        assert_eq!(trap_calm(facts(&glance), &off), (false, None));
         // A look not calm is called away at once (the habit's step).
         let looking = State::Looking { yaw: 0.0, spot: Vec3::ZERO, since: 0, last: None };
         let (_, out) = step(looking, Tick { now: 100, yaw: 0.0, pitch: 0.0, calm: false, crouched: false, aim: Aim::Steepest }, &t);

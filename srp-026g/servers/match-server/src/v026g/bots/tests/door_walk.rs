@@ -114,7 +114,6 @@ fn walk(world: &Arc<World>, start: Vec3, goal: Vec3, door: Vec3, until: u32) -> 
         let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
-            bots.match_wide_tuning().think.search_queue,
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
             crate::v026g::bots::search::living(&bots.bots, &view),
         );

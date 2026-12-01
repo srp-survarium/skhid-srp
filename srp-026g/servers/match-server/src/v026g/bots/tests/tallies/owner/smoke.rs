@@ -155,10 +155,9 @@ pub(super) struct SmokeCounts {
 }
 
 /// The fairness judges' eyes: the default smoke tuning with a forming cloud hiding from the client's
-/// [`smoke::CLIENT_FORMING_MS`] (`smoke.forming_client`), what a human's client lets him see through, whatever the
-/// bots' own switch: a bot's sighting through a cloud the client still shows is no sighting through smoke.
+/// [`smoke::CLIENT_FORMING_MS`], what a human's client lets him see through.
 fn client_eyes() -> SmokeTuning {
-    SmokeTuning { forming_client: true, ..SmokeTuning::default() }
+    SmokeTuning::default()
 }
 
 impl SmokeCounts {
@@ -927,7 +926,7 @@ mod tests {
     /// The fairness counts in a real loop (the stand-in game, the bots' poll, the owner tally): 2 against 2 for 60 s on
     /// the soak field, three clouds that never end across its open passage (x 36-44, z 24-41; the wall closes the rest).
     /// With `smoke.sight` off the bots see and fire through them, so the counts read above 0 (they count); on, 0.
-    fn fairness_in_a_loop(sight: bool, seed: u64) -> ([u32; 2], [u32; 2]) {
+    fn fairness_in_a_loop(seed: u64) -> ([u32; 2], [u32; 2]) {
         use std::sync::Arc;
 
         use crate::v026g::bots::smoke::{CloudShape, Placed};
@@ -937,8 +936,7 @@ mod tests {
         use crate::v026g::drive::half_value;
         let teams = [0u8, 0, 1, 1];
         let world = crate::v026g::bots::tests::soak_world();
-        let mut tuning = Tuning::default();
-        tuning.smoke.sight = sight;
+        let tuning = Tuning::default();
         let mut bots = Bots::new(
             0x5E0E + seed as u32,
             survarium::v026g::maps::RuleMode::TeamDeathmatch,
@@ -1011,7 +1009,7 @@ mod tests {
         let counts = owner.topic::<SmokeCounts>();
         SEEN_CASES.with(|c| {
             for case in c.borrow_mut().drain(..) {
-                println!("seen through (sight {sight}): {case:?}");
+                println!("seen through: {case:?}");
             }
         });
         let seen = [counts.seen_through[0] + counts.seen_unlooked[0], counts.seen_through[1] + counts.seen_unlooked[1]];
@@ -1019,17 +1017,11 @@ mod tests {
     }
 
     #[test]
-    fn in_a_real_loop_the_fairness_counts_read_0_with_smoke_on_and_count_with_it_off() {
-        let (mut off_seen, mut off_fire) = (0, 0);
+    fn in_a_real_loop_the_fairness_counts_read_0() {
         for seed in [1, 2] {
-            let (seen, fire) = fairness_in_a_loop(false, seed);
-            off_seen += seen[0] + seen[1];
-            off_fire += fire[0] + fire[1];
-            let (seen, fire) = fairness_in_a_loop(true, seed);
-            assert_eq!((seen, fire), ([0, 0], [0, 0]), "seed {seed}: smoke on");
+            let (seen, fire) = fairness_in_a_loop(seed);
+            assert_eq!((seen, fire), ([0, 0], [0, 0]), "seed {seed}: smoke");
         }
-        println!("smoke off: seen through {off_seen}, fire through {off_fire}");
-        assert!(off_seen > 0 && off_fire > 0, "off: seen {off_seen} fire {off_fire}");
     }
 
     /// The fairness count: a `Seen` sensing whose look, replayed, the cloud hid counts once (a refreshed track), not
