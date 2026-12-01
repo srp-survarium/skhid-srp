@@ -5,20 +5,23 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
 
 ## Rules
 
-- **Which weapons.** Every weapon (all 83 weapon configs, pistols and 0.29a3 ports included):
-  91 textures, 111 `_aoac` files with the premium copies (`scripts/weapon-camo/guns.tsv`,
-  `scripts/content-edit/weapon-camo-1.json`). Not their barrels, sights, suppressors and
-  attachments when those have textures of their own, nor the 12-gauge shell, the SV-98's net or
-  the premium-only `_camo` textures.
-- **Where the paint goes.** On some parts of a weapon, never the whole: the parts (UV islands)
-  `scripts/weapon-camo/parts.tsv` names, chosen by hand in the picker page (all 91 textures,
-  2026-10-21: 22 by the owner, the rest after them): the body (receiver, covers, handguard,
-  stock, grip, magazine); not barrels, muzzles, sights, rails, bolts, triggers, pins, nor a
-  magazine inside a pistol's grip. A weapon without a line there gets the suggestion: the large parts its premium painted (each at least 2 % of the
-  texture's parts: receiver, covers, handguard, stock, magazine); with no premium (65 textures),
-  the large parts, which can take in a barrel (the TOZ-66's): pick those before a release. Small parts (triggers, bolts,
-  pins, sights, screws) stay bare. Most premiums were repainted as a whole, so "where the premium
-  painted" alone would cover nearly the whole weapon (97 % of the AK-12's parts).
+- **Which weapons.** Every weapon: each draws its 0.69d0 body (`remodel-069.md`), and every texture a
+  body draws has its `_aoac` mask (239 textures; packs `weapon-modules` and `weapons-069-camo`).
+- **Where the paint goes.** [srp] The whole gun (the owner, 2026-11-20: "many guns are not fully
+  camoed where they should"; 2026-12-01: "not all parts are applied"). Bare stay only
+  - what a fit replaces: the gun's own muzzle device, detachable suppressor and detachable sights,
+    as a fitted module is drawn plain (below). The gun's own handguard is painted, though a fit
+    replaces it;
+  - cartridges, in a magazine, a belt or loose.
+
+  The rule is read off the models (`scripts/weapon-camo/README.md`), the same for every gun. Until
+  2026-12-01 a body's mask painted each texture's large UV islands: some guns whole, barrels
+  included (the AK-74M), others in patches (half of the MP5's and the A-545's receiver, the P90's
+  top, the CZ 75's slide bare). Before the 0.69d0 bodies the parts were picked by hand: the body,
+  not barrels, sights, bolts or triggers.
+- **A fitted module** (a scope, a muzzle device, a grip, a second sight, the handguard a grip
+  brings) is a model of its own, not a surface of the gun: no bake, plain under a camouflage (the
+  owner's decision for now).
 - **Which camouflage.** Any camouflage item (category 25) that goes on armour; one at a time.
 - **Slot.** [srp] A weapon's camouflage is in upgrade slot 2: slot 3 holds its scope, 0 its decal
   (`WEAPON_CAMO_SLOT`, `modifications::camo_slot`). A scope and a camouflage are worn together.
@@ -222,25 +225,13 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
 
 ## The masks (`scripts/weapon-camo/`)
 
-- Donors: the camouflaged textures of the premium weapons in our data (ported from 0.29a3 in
-  patch 19) and in 0.28a2's resources.db, on the same UVs as ours (same base texture, or same
-  mesh UVs; checked for the Lancaster's ported model).
-- Two donors (Uzi, SKS, AKMN, Lancaster, AK-74N wooden stock): texels both leave alike are bare;
-  a part is painted when they differ on most of it and each differs from the plain texture
-  (uzi_camo_st only tints the Uzi's grips blue: not paint).
-- One donor (the other 21): a part is painted when the premium differs from the plain texture on
-  a fifth of it or more (bare parts differ on under 6 %, a dark camouflage over a dark part on
-  about 44 %).
-- From the donors' parts, the suggestion keeps the large ones (`MIN_PART`); parts.tsv overrides
-  it per texture (a UV point on each painted part; a point on no part stops the build).
-- The picker (`weapon_camo.py --picker page.html --camos <items>`): each texture with its parts
-  outlined and the weapon in 3D beside it, the painted parts under the camouflage as the bake
-  makes it, any of the game's 50 camouflage items; a click on either paints a part or leaves it
-  bare; the premium texture can be shown beneath; the page gives the parts.tsv lines (kept in the
-  browser meanwhile).
+- `weapon_camo.py` makes every mask from the bodies themselves: a surface of the whole body that
+  the bare body lacks is a part a fit replaces (plain, but a handguard); a triangle on a
+  cartridge's bone and a texture under `weapons/ammo/` are cartridges (plain); the rest is painted.
 - The aoac: G the mask, B the plain texture's fine shading on painted parts (×4, 0.5 elsewhere),
   R its broad shading (to 0.3, 1 elsewhere), so the camouflage keeps the part's wear and edges.
   DXT1 with mips, the stock files' header.
+- `make_packs.sh` makes both packs again from a `weapon-modules` pack when only the masks change.
 
 ## Checked
 
@@ -273,13 +264,12 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   painted weapon in the lobby and in a match (its own relief under the paint, no weave), one with
   a decal and a camouflage, an AK-12 or an SKS with a decal and no camouflage (plain but for the
   decal), and armour as before.
-- A decal on a camouflaged weapon's surface that has no `_aoac` (above): every surface needs a
-  mask, one that paints nothing where nothing is painted (`weapon_camo.py --bare-masks`, as the
-  weapon packs have), in a new `weapon-camo` pack.
+- The whole-gun masks (2026-12-01, `weapon-modules@20`, `weapons-069-camo@6`): software renders of
+  every gun with the game's bake formula; not seen in a game.
+- The bake paints a weapon's first 8 surfaces (`MAX_SURFACES`; #973 makes it 16): of the bodies,
+  the AKMSU (11), the HK416, the SCAR-H and the Glock 17 (9 each) have more, and a surface past the
+  eighth stays plain whatever its mask says.
 - The two-page window (arrows, places, the inventory's filter on a turn, the new texts): built,
   not seen in a game.
-- The other 69 textures' picks were made after the owner's 22, by looking (the MP7 black copies the owner's MP7): worth a pass in the picker.
-- One-donor masks look coarse: the AK-12, the Vepr-12 and the VSS / SR-3M textures; to look at
-  every `guns.tsv` preview with the owner. If the 4.0 tiling looks too big on a weapon, give it
-  its own `data/camo_scale`.
+- If the 4.0 tiling looks too big on a weapon, give it its own `data/camo_scale`.
 - A second decal on scoped guns: done by the weapon kit (patch 68, [weapon-kit.md](weapon-kit.md)).

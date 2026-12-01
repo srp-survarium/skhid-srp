@@ -719,10 +719,9 @@ Unfit::NoGun | Unfit::Refused(Refusal)    Refusal is resolve's own: NoFit, NoSlo
   lane's legacy pairs. Being built on the branch `feat/attachments-pack2` and the porter's
   `feat/attachments-069d`. Table version 3 (`plane_slot`, "Not done" 7) comes with the version
   after it, or with this one if it is ready first.
-- **The remodel bodies' camouflage masks** are made inside the attachments pack, by the mask maker
-  main has today over `scripts/remodel-069/camo.tsv`: every gun gets a remodel body, so without them
-  every owned camouflage would change with this PR. The one-rule masks of #2314 (parked) remake them
-  when that lands, as every other gun's. Open until the next pack version is built.
+- **The remodel bodies' camouflage masks** are made inside the attachments pack by
+  `scripts/weapon-camo/weapon_camo.py`: the whole gun painted but the parts a fit replaces and the
+  cartridges (`weapon-camo.md`, since weapon-modules@20).
 
 **Who owns which file**
 
