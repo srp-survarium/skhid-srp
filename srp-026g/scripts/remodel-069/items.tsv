@@ -46,7 +46,7 @@ mosin_nagant	gameplay/items/weapons/wpn_mosin_nagant.options	weapons/mosin_nagan
 mp443	gameplay/items/weapons/wpn_mp443.options	weapons/pistols/mp_443	mp443	weapons/remodel_069/mp443/mp443
 mp5a1	gameplay/items/weapons/wpn_mp5a1.options	weapons/smg/mp5a1/mp5a1	mp5a1	weapons/remodel_069/mp5a1/mp5a1
 mp7	gameplay/items/weapons/wpn_mp7.options	weapons/hk_mp7/hk_mp7	mp7	weapons/remodel_069/mp7/mp7
-mp7_silencer	gameplay/items/weapons/wpn_mp7_silencer.options	weapons/hk_mp7/hk_mp7_silencer	mp7_silencer	weapons/remodel_069/mp7_silencer/mp7_silencer
+mp7_silencer	gameplay/items/weapons/wpn_mp7_silencer.options	weapons/hk_mp7/hk_mp7_silencer	mp7_silencer	weapons/remodel_069/mp7_silencer/mp7_silencer_factory
 mp_153	gameplay/items/weapons/wpn_mp_153.options	weapons/mp153/mp153	mp_153	weapons/remodel_069/mp_153/mp_153
 msbs_carbine	gameplay/items/weapons/wpn_msbs_carbine.options	weapons/msbs/msbs_carbine	msbs_carbine	weapons/remodel_069/msbs_carbine/msbs_carbine
 neostead	gameplay/items/weapons/wpn_neostead.options	weapons/neostead_camo/neostead_camo	neostead	weapons/remodel_069/neostead/neostead
@@ -72,8 +72,8 @@ soc_vepr	gameplay/items/weapons/wpn_soc_vepr.options	weapons/soc_vepr/soc_vepr	s
 socom16	gameplay/items/weapons/wpn_socom16.options	weapons/socom16/socom16	socom16	weapons/remodel_069/socom16/socom16
 spas_12	gameplay/items/weapons/wpn_spas_12.options	weapons/spas_12/spas_12	spas_12	weapons/remodel_069/spas_12/spas_12
 sr2m	gameplay/items/weapons/wpn_sr2m.options	weapons/sr2m/sr2m	sr2m	weapons/remodel_069/sr2m/sr2m
-sr3m	gameplay/items/weapons/wpn_sr3m.options	weapons/sr3m/sr3m	sr3m	weapons/remodel_069/sr3m/sr3m
-sr3m_premium	gameplay/items/weapons/wpn_sr3m_premium.options	weapons/sr3m/sr3m	sr3m_premium	weapons/remodel_069/sr3m_premium/sr3m_premium
+sr3m	gameplay/items/weapons/wpn_sr3m.options	weapons/sr3m/sr3m	sr3m	weapons/remodel_069/sr3m/sr3m_factory
+sr3m_premium	gameplay/items/weapons/wpn_sr3m_premium.options	weapons/sr3m/sr3m	sr3m_premium	weapons/remodel_069/sr3m_premium/sr3m_premium_factory
 sv_98	gameplay/items/weapons/wpn_sv_98.options	weapons/sv98/sv_98	sv_98	weapons/remodel_069/sv_98/sv_98
 svd	gameplay/items/weapons/wpn_svd.options	weapons/svd_riffle/svd	svd	weapons/remodel_069/svd/svd
 svu_a	gameplay/items/weapons/wpn_svu_a.options	weapons/sniper/svu_a/svu_a	svu_a	weapons/remodel_069/svu_a/svu_a
@@ -94,12 +94,12 @@ vepr_premium	gameplay/items/weapons/wpn_vepr_premium.options	weapons/vepr_camo/v
 vhs_2	gameplay/items/weapons/wpn_vhs_2.options	weapons/vhs_2/vhs_2	vhs_2	weapons/remodel_069/vhs_2/vhs_2
 vityaz	gameplay/items/weapons/wpn_vityaz.options	weapons/vityaz/vityaz	vityaz	weapons/remodel_069/vityaz/vityaz
 vityaz_premium	gameplay/items/weapons/wpn_vityaz_premium.options	weapons/vityaz/vityaz	vityaz_premium	weapons/remodel_069/vityaz_premium/vityaz_premium
-vsk_94	gameplay/items/weapons/wpn_vsk_94.options	weapons/vsk_94/vsk_94	vsk_94	weapons/remodel_069/vsk_94/vsk_94
-vsk_94_premium	gameplay/items/weapons/wpn_vsk_94_premium.options	weapons/vsk_94/vsk_94_camo	vsk_94_premium	weapons/remodel_069/vsk_94_premium/vsk_94_premium
+vsk_94	gameplay/items/weapons/wpn_vsk_94.options	weapons/vsk_94/vsk_94	vsk_94	weapons/remodel_069/vsk_94/vsk_94_factory
+vsk_94_premium	gameplay/items/weapons/wpn_vsk_94_premium.options	weapons/vsk_94/vsk_94_camo	vsk_94_premium	weapons/remodel_069/vsk_94_premium/vsk_94_premium_factory
 vss	gameplay/items/weapons/wpn_vss.options	weapons/vss/vss	vss	weapons/remodel_069/vss/vss
 vss_premium	gameplay/items/weapons/wpn_vss_premium.options	weapons/vss/vss	vss_premium	weapons/remodel_069/vss_premium/vss_premium
 vssk	gameplay/items/weapons/wpn_vssk.options	weapons/vssk/vssk	vssk	weapons/remodel_069/vssk/vssk
 vssk_camo	gameplay/items/weapons/wpn_vssk_camo.options	weapons/vssk/vssk_camo_red	vssk_camo	weapons/remodel_069/vssk_camo/vssk_camo
 vz58	gameplay/items/weapons/wpn_vz58.options	weapons/vz58/vz58	vz58	weapons/remodel_069/vz58/vz58
 winchester_1894	gameplay/items/weapons/wpn_winchester_1894.options	weapons/winchester_1894	winchester_1894	weapons/remodel_069/winchester_1894/winchester_1894
-wpn_mp7_silencer_special	gameplay/items/weapons/wpn_mp7_silencer_special.options	weapons/hk_mp7/hk_mp7_silencer	mp7_silencer	weapons/remodel_069/mp7_silencer/mp7_silencer
+wpn_mp7_silencer_special	gameplay/items/weapons/wpn_mp7_silencer_special.options	weapons/hk_mp7/hk_mp7_silencer	mp7_silencer	weapons/remodel_069/mp7_silencer/mp7_silencer_factory

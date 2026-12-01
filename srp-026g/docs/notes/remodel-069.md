@@ -46,10 +46,12 @@ Built 2026-11-20 (pack weapon-modules@1); not played.
   sniper rifles) the whole body has its sights folded and no part in a slot an optic takes, as 0.69d0
   draws a gun under one; the game draws that optic itself. The second `_optic` bodies and the scope
   variants' copies of 2026-11-07 are gone: a fitted scope is the table's.
-- The sidecar names donor silencers for the 9A-91, KRISS Vector, suppressed MP7A1 and Legend,
-  and both SR-3M variants. The 9A-91 and Vector set `replaceable_suppressor` to their factory
-  muzzle. Their bare body omits it, and the modules table restores it whenever the muzzle slot
-  is empty. The MP7s, both SR-3Ms and both VSK-94s keep the silencer in both bodies.
+- The 9A-91, KRISS Vector, both suppressed MP7s and both VSK-94s set `replaceable_suppressor`
+  to the factory muzzle. Their bare body omits it, and the modules table restores it whenever
+  the muzzle slot is empty. The premium SR-3M keeps its silencer in both bodies.
+- The SR-3M and VSK-94 variants and the suppressed MP7 use fresh whole and bare model paths.
+  The renderer enumerates the mounted render directory. A brake left by an earlier patch
+  alongside a replacement silencer causes it to reject the settings for the entire model.
 - The Uzi's 0.69d0 rear sight stands taller than ours: its aim is on 0.69d0's own sight line
   (`AIM_069`, still a typed set in sidecar.py).
 - A 0.69d0 material or texture at a path the players have with other bytes gets a `_069` name; the same

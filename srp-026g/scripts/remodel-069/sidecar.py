@@ -21,7 +21,7 @@ for their bare bodies). For each 0.69d0 item:
   whole body as 0.69d0 shows the gun; separable: every other attachment (default optics, the
   premium items' bundled optics, lasers, brakes and grips): the scopes' and the kit's;
 - fixed: the suppressor the live gun has built in, where 0.69d0 links it only in another shape
-  (BUILT_IN), with its slot. FACTORY_MUZZLES names the two whose silencer a fitted device
+  (BUILT_IN), with its slot. FACTORY_MUZZLES names the guns whose silencer a fitted device
   displaces. The others keep it in both bodies; a default in that slot (the MP7's brake) leaves the body. port-modules finds the
   others by laying each linked suppressor on the live mesh (the VSK-94's);
 - model_path: weapons/remodel_069/<item>/<item>, new to the players' files; the bare body (without
@@ -45,9 +45,11 @@ AIM_069 = {'uzi', 'uzi_premium', 'uzi_premium_2'}
 # links it only in another shape, so it lies off the live mesh (the 9A-91's VSK can 4.6 mm, the
 # KRISS's Defiance 16 mm), or gives the item of that name none (0.69d0's "MP7 silencer" is a
 # camouflaged MP7 with a brake; the MP7's B&T can takes the brake's thread). Lost with revision 69.
-FACTORY_MUZZLES = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor'}
-BUILT_IN = {**FACTORY_MUZZLES, 'mp7_silencer': 'bandt_mp7_lock_suppressor',
-            'sr3m': 'sr3m_suppressor', 'sr3m_premium': 'sr3m_suppressor'}
+BUILT_IN = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor',
+            'mp7_silencer': 'bandt_mp7_lock_suppressor', 'sr3m_premium': 'sr3m_suppressor'}
+# The VSK variants retain the suppressor and grip rail identified on each donor mesh.
+FACTORY_MUZZLES = {w: m for w, m in BUILT_IN.items() if w != 'sr3m_premium'}
+FACTORY_MUZZLES.update(vsk_94='vsk_94_suppressor', vsk_94_premium='vsk_94_camo_suppressor')
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'sight-alignment'))
 import model as cfgs  # noqa: E402
@@ -95,6 +97,10 @@ def main():
         cfg = cfgs.config(live / r['cfg_name'])
         live_model = cfg['object']['model']
         model_path = f'weapons/remodel_069/{w}/{w}'
+        # Mounted archives merge render directories. A retired surface from an older
+        # body makes the renderer reject every material on the new one.
+        if w in ('sr3m', 'sr3m_premium', 'mp7_silencer', 'vsk_94', 'vsk_94_premium'):
+            model_path += '_factory'
         rows.append(f"{name}\t{r['cfg_name']}\t{live_model}\t{w}\t{model_path}")
         if w in guns:
             continue

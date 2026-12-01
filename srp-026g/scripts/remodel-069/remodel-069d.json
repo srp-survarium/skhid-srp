@@ -472,7 +472,8 @@
     "hkmp7_camo_muzzlebrake"
    ],
    "bake": [],
-   "model_path": "weapons/remodel_069/mp7_silencer/mp7_silencer",
+   "model_path": "weapons/remodel_069/mp7_silencer/mp7_silencer_factory",
+   "replaceable_suppressor": "bandt_mp7_lock_suppressor",
    "fixed": [
     [
      "bandt_mp7_lock_suppressor",
@@ -724,17 +725,11 @@
    "rig": {
     "live": "models/weapons/sr3m/sr3m.skinned_model"
    },
-   "separable": [
+   "separable": [],
+   "bake": [
     "sr3m_muzzlebrake"
    ],
-   "bake": [],
-   "model_path": "weapons/remodel_069/sr3m/sr3m",
-   "fixed": [
-    [
-     "sr3m_suppressor",
-     "m24x15_muzzle"
-    ]
-   ]
+   "model_path": "weapons/remodel_069/sr3m/sr3m_factory"
   },
   "sr3m_premium": {
    "rig": {
@@ -747,7 +742,7 @@
     "sr3m_camo_muzzlebrake"
    ],
    "bake": [],
-   "model_path": "weapons/remodel_069/sr3m_premium/sr3m_premium",
+   "model_path": "weapons/remodel_069/sr3m_premium/sr3m_premium_factory",
    "fixed": [
     [
      "sr3m_suppressor",
@@ -966,7 +961,8 @@
    },
    "separable": [],
    "bake": [],
-   "model_path": "weapons/remodel_069/vsk_94/vsk_94",
+   "model_path": "weapons/remodel_069/vsk_94/vsk_94_factory",
+   "replaceable_suppressor": "vsk_94_suppressor",
    "optic": true
   },
   "vsk_94_premium": {
@@ -979,7 +975,8 @@
     "gandp_ris_foregrip"
    ],
    "bake": [],
-   "model_path": "weapons/remodel_069/vsk_94_premium/vsk_94_premium",
+   "model_path": "weapons/remodel_069/vsk_94_premium/vsk_94_premium_factory",
+   "replaceable_suppressor": "vsk_94_camo_suppressor",
    "optic": true
   },
   "vss": {

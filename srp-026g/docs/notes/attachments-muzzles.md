@@ -88,16 +88,19 @@ not change (no device changes a sound in 0.69d0's data either).
 **No muzzle fit, as in 0.69d0:** Jackhammer, KS-23, Magnum, OTs-14, both PPSh, SVU-A, VAL, both VSS,
 Winchester. **Refused by 0.69d0's own slots** (it links the device and gives the gun no such
 thread): the Defcon 1 M16x1 on the G3, both Remington 700 and the SOCOM 16.
-The 9A-91 and KRISS Vector take other muzzle devices in place of their factory silencers.
-An empty muzzle slot restores the factory model and sound. The suppressed MP7A1 and Legend,
-both VSK-94s and both SR-3Ms keep their integrated silencers.
+The 9A-91, KRISS Vector, suppressed MP7A1 and Legend, and both VSK-94s take other muzzle
+devices in place of their factory silencers. Clearing the muzzle slot restores the factory model
+and sound. The premium SR-3M has an integrated silencer. The standard SR-3M takes muzzle devices.
 
 ## The shot effects
 
 A weapon has one `particles/shoot`; a device's modification sets it (type 0) when 0.69d0 gives the
 device an effect, and the flash plays at the device's fire point, which the client takes from the
 table. Seven devices name none (the chokes, three duckbills, the KKM brake): the gun's own flash at
-the device's fire point. The AKS-74U's and AKMSU's devices name the stock `fx/weapons/ak_74`.
+the device's fire point. The shot edit gives all flash hiders the smoke-only
+`gas_small` effect, including the AKS-74U and AKMSU devices. The two shotgun brakes whose
+donor effects emit smoke and light without flame use the stock shotgun flash. The MSBS uses
+its donor rifle flash. A silencer keeps the stock smoke-only `9x39` effect.
 
 Twelve effects come with the pack, `fx/weapons/attach/`: `gas_small` (the flash hiders'),
 `pp_arrest1`, `pp_suppr`, `dtk1_2`, `dtk3_7`, `dtk4_6`, `dtk5`, `dtk8`, `dtk9`, `dtk11`, `dtk12`,

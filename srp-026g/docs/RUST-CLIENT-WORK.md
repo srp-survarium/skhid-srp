@@ -3,6 +3,16 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — SR-3M variants and replacement muzzle effects
+
+The standard SR-3M has its original shot mix and nine muzzle devices. The premium
+uses the Val shot mix and smoke. The two suppressed MP7s and both VSK-94s now
+switch shot mixes with the same item-cook hook as the 9A-91 and KRISS Vector.
+Unicorn exercised 28 loadouts with the packaged weapon configs and local client
+executable, reading the selected sound for both the shooter and observers.
+The mounted content audit covered 103 weapon configs, 54 muzzle devices and
+204 whole and bare model configurations. Live firing and release are pending.
+
 ## 2026-11-30 — factory muzzle shot sounds
 
 Implemented in patch 161's attachment hooks. The item cook selects the first-person and observer

@@ -1,25 +1,7 @@
 {
- "_about": "Both SR-3Ms always use the suppressed 9x39 shot. The 9A-91 and Vector keep their original suppressed shots with the factory muzzle. When another muzzle is fitted, the item cook selects their plain mixes. Their 0.69d0 plain shots use the SR-3M and MP7 main samples.",
+ "_about": "The premium SR-3M always uses the suppressed 9x39 shot. The other factory silencers use their original shots until a replacement muzzle selects the donor gun's plain sound family. Silencers and flash hiders use smoke. The standard MSBS and the two shotgun brakes use visible muzzle flashes.",
  "set_string": [
   {
-   "file": "gameplay/items/weapons/wpn_sr3m.options",
-   "path": "states/fire/sounds/first_view[0][1]",
-   "from": "weapons/sr3m",
-   "to": "weapons/val"
-  },
-  {
-   "file": "gameplay/items/weapons/wpn_sr3m.options",
-   "path": "states/fire/sounds/third_view[0][1]",
-   "from": "weapons/sr2m_m",
-   "to": "weapons/val_m"
-  },
-  {
-   "file": "gameplay/items/weapons/wpn_sr3m.options",
-   "path": "particles/shoot",
-   "from": "fx/weapons/ak_74",
-   "to": "fx/weapons/9x39"
-  },
-  {
    "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
    "path": "states/fire/sounds/first_view[0][1]",
    "from": "weapons/sr3m",
@@ -36,12 +18,44 @@
    "path": "particles/shoot",
    "from": "fx/weapons/ak_74",
    "to": "fx/weapons/9x39"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_msbs_carbine.options",
+   "path": "particles/shoot",
+   "from": "fx/weapons/9x39",
+   "to": "fx/weapons/rifles"
+  },
+  {
+   "file": "gameplay/items/muzzle_devices/srp_muzzle_akmsu_m24x15_muzzlebrake.options",
+   "path": "modifications[0]/modifiers[1]/value",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/attach/gas_small"
+  },
+  {
+   "file": "gameplay/items/muzzle_devices/srp_muzzle_aks74u_m24x15_muzzlebrake.options",
+   "path": "modifications[0]/modifiers[1]/value",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/attach/gas_small"
+  },
+  {
+   "file": "gameplay/items/muzzle_devices/srp_muzzle_redheat_ilgynagk01_m22x075_muzzlebrake.options",
+   "path": "modifications[0]/modifiers[1]/value",
+   "from": "fx/weapons/attach/dtk8",
+   "to": "fx/weapons/shotguns"
+  },
+  {
+   "file": "gameplay/items/muzzle_devices/srp_muzzle_gunsru_custom_m22x075_muzzlebrake.options",
+   "path": "modifications[0]/modifiers[1]/value",
+   "from": "fx/weapons/attach/dtk12",
+   "to": "fx/weapons/shotguns"
   }
  ],
  "add_value": [
   {
    "files": [
-    "gameplay/items/weapons/wpn_a9_91.options"
+    "gameplay/items/weapons/wpn_a9_91.options",
+    "gameplay/items/weapons/wpn_vsk_94.options",
+    "gameplay/items/weapons/wpn_vsk_94_premium.options"
    ],
    "table": "data",
    "key": "srp_muzzle_shot",
@@ -52,7 +66,9 @@
   },
   {
    "files": [
-    "gameplay/items/weapons/wpn_kriss_vector.options"
+    "gameplay/items/weapons/wpn_kriss_vector.options",
+    "gameplay/items/weapons/wpn_mp7_silencer.options",
+    "gameplay/items/weapons/wpn_mp7_silencer_special.options"
    ],
    "table": "data",
    "key": "srp_muzzle_shot",

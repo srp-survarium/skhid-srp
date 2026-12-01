@@ -281,20 +281,14 @@ changes for them):
   content does not use it, and the client needs nothing else.
 - **Built-in suppressors.** The VSK-94 and its premium use the donor suppressor that matches
   their original meshes within 1.5 mm. Its rail takes the bracket for their clamp grips.
-  The 9A-91, KRISS Vector and suppressed MP7A1 (including the Legend) lost their suppressors
-  in revision 69 because the donor parts have different shapes. The remodel sidecar identifies
-  those three parts explicitly. The 9A-91 and Vector have factory muzzle devices. Each keeps
-  its silencer with an empty muzzle slot, including when a grip or optic is fitted. A replacement
-  muzzle displaces the silencer. Taking that muzzle off restores it.
-  The two suppressed MP7s, the VSK-94s and both SR-3Ms have integrated silencers in both bodies.
-  Existing muzzle devices on a gun that now has an integrated silencer detach at account load
-  through `items_rules::make_safe`.
-- **Factory muzzle sounds.** The empty slot uses the gun's original first- and third-person
-  shots. A muzzle item's modification adds `data/srp_muzzle`. If the weapon also declares
+  The 9A-91, KRISS Vector, both suppressed MP7s and both VSK-94s keep their factory
+  silencer with an empty muzzle slot, including when a grip or an optic is fitted. A fitted
+  muzzle replaces it. Only the premium SR-3M keeps its silencer in both bodies.
+- **Factory muzzle sounds.** A fitted device adds `data/srp_muzzle`. If its weapon declares
   `data/srp_muzzle_shot`, the item cook changes the first composite shot in both views before
-  publishing the private loadout config (0x2F1FD3). The bare 9A-91 uses the SR-3M first-person
-  and SR-2M observer mixes. The bare Vector uses the MP7 pair. Those families contain the donor
-  guns' unsuppressed main samples. The SR-3M and its premium use the Val pair in every loadout.
+  publishing the private loadout config (0x2F1FD3). The unsuppressed 9A-91 and VSKs use the
+  SR-3M and SR-2M mixes. The Vector and MP7s use the MP7 pair. The standard SR-3M keeps
+  its original shots. The premium uses the Val pair in every loadout.
 - **A gun with a default optic.** The game draws that optic itself (the scope item
   `addons/rifle_scope_dict_id` names) at the body's `scope_point`, with nothing fitted and with
   only a device or a grip fitted alike, since no scope's frame is written then. So a default optic
