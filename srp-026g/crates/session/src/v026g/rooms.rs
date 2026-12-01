@@ -641,9 +641,12 @@ impl Rooms {
     }
 
     /// A line in room `key`'s chat, kept with its last [`CHAT_KEPT`]; none
-    /// for a room that is gone.
+    /// for a room that is gone or has nobody in it (its last member's "left"
+    /// is nobody's to read).
     pub fn say(&mut self, key: u32, line: ChatLine) {
-        if let Some(room) = self.rooms.get_mut(&key) {
+        if let Some(room) = self.rooms.get_mut(&key)
+            && !room.members.is_empty()
+        {
             if room.chat.len() >= CHAT_KEPT {
                 room.chat.pop_front();
             }
@@ -786,9 +789,13 @@ impl Rooms {
         if !spec.door.lets_in(gear) {
             return Err(Refused::GearTooHigh);
         }
+        // At the most: only a maker whose leaving frees its room's place
+        // makes another (not the lobby's own, which stays).
         if self.rooms.len() >= most_rooms
             && self.of(owner).is_none_or(|room| {
-                room.members.len() > 1 || (room.is_open() && self.queue_len(room.key) > 0)
+                room.members.len() > 1
+                    || room.stays()
+                    || (room.is_open() && self.queue_len(room.key) > 0)
             })
         {
             return Err(Refused::TooMany);
@@ -980,6 +987,10 @@ impl Rooms {
         room.came_in_match.remove(&account_id);
         room.serial = serial;
         let kept = room.stays() || (room.is_open() && self.queues.contains_key(&key));
+        if room.members.is_empty() {
+            // Its chat was theirs: who comes into it next starts with none.
+            room.chat.clear();
+        }
         if room.members.is_empty() && !kept {
             self.rooms.remove(&key);
             // Its queue goes with it: nobody waits for a room that is gone.
@@ -1161,7 +1172,7 @@ impl Rooms {
                 if self
                     .rooms
                     .get(&key)
-                    .is_some_and(|room| room.members.is_empty())
+                    .is_some_and(|room| room.members.is_empty() && !room.stays())
                 {
                     self.rooms.remove(&key);
                 }
@@ -2579,13 +2590,33 @@ mod tests {
         assert_eq!(rooms.enqueue_play(3, 0, key, now), Err(Refused::Bad));
         assert_eq!(rooms.enqueue(3, 0, key, now), Ok(1));
         assert!(rooms.public_queue().is_empty());
-        rooms.dequeue(3);
+        let line = ChatLine {
+            from: 1,
+            name: "Alice".to_owned(),
+            tag: String::new(),
+            body: "hi".to_owned(),
+        };
+        rooms.say(key, line.clone());
 
-        rooms.leave(1);
+        // Nobody in it, and its last waiter gone too: it stays, its chat
+        // gone with its members.
         rooms.leave(2);
+        rooms.leave(1);
+        rooms.say(key, line);
+        rooms.dequeue(3);
         assert!(rooms.tick(now, &mut first, |_| true).is_empty());
         let room = rooms.standing().expect("still there");
         assert_eq!((room.key, room.members.len(), room.stage), (key, 0, Stage::Waiting));
+        assert!(room.chat.is_empty());
+        // Alone in it, nobody waiting: leaving it frees no place, so its
+        // member makes no room past the most.
+        rooms.join(1, 0, key, now).unwrap();
+        let pool = [MapId::new(61)];
+        assert_eq!(
+            rooms.create(1, 0, spec(8, Some(42)), &pool, &pool, &[], 1, now, &mut first),
+            Err(Refused::TooMany)
+        );
+        rooms.leave(1);
         assert_eq!(rooms.disband(key), Vec::<u32>::new());
         assert!(rooms.standing().is_none());
     }

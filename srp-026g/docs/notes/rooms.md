@@ -34,7 +34,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   lvl 15 which is just ffa everywhere", "it should be named FFA-only and should be join
   only"; `Host::Lobby`, `Rooms::stand`, the lobby's `room_stand`):
   - One, always there: made at the lobby's first tick with nobody in it, and it stays when
-    its last member leaves. Its name in the list is "FFA-only" (a player's room has its
+    its last member leaves and when its last waiter does; its chat goes with its members (who
+    comes into it empty reads none of theirs). Its name in the list is "FFA-only" (a player's room has its
     maker's), the same in every language.
   - Open, no PIN, max level 15 (`level_most`); otherwise as a room Play makes: 8 v 8 places
     (16 players), from 2 players, the 15 s vote and the 30 s wait, paid as any open room.
@@ -51,7 +52,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - A maintenance near: disbanded with the other rooms (after its match, if one is played);
     it is made again by the restart, or at once if the maintenance does not come.
   - No Free for All map in the match pool (`SRP_MATCH_MODES`, `SRP_MATCH_MAPS`): no such room.
-  - It counts as one of the rooms (`rooms_most`, the site's room count).
+  - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
+    frees no room's place: with the most rooms there, its only member makes no other.
 - **Making one:** players may create private rooms only, with a required 4-digit
   PIN and a chosen map/mode pool. No team-size, minimum, max-level or countdown
   controls. The server refuses a public CREATE request (code 16), including from
