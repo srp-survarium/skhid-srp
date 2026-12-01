@@ -1531,6 +1531,11 @@ else
     elif bd_out=$(bot_data_check_folder "$bd_dir"); then
         bd_ok=1
         okay "the bots' data: ${#BD_PATH[@]} file(s) in $bd_dir, each with the sha256 and size of release/bot-data.tsv (what was benched)"
+        has_grass=0
+        for p in "${BD_PATH[@]}"; do [[ $p == mapdata/bot-grass.json ]] && has_grass=1; done
+        if ((!has_grass)); then
+            say "  note     release/bot-data.tsv does not list mapdata/bot-grass.json yet (add with release/bot-data add \$SKHID_BOT_DATA mapdata/bot-grass.json once benched)"
+        fi
     else
         while IFS= read -r line; do problem "the bots' data: $line"; done <<<"$bd_out"
     fi
@@ -1785,6 +1790,9 @@ else
     say "  the exe patches' self-test: $SELFTEST (above)"
 fi
 if [[ -n $built_note ]]; then say "  ${built_note#WARNING }"; fi
+if ((build_code)) || [[ -n $resources ]]; then
+    say "  bot gate (AGENTS.md): verify tools/check bot-skills-live + match-server-features + toolchain-enum-tags, 96-pair A/B verdict: PASS (no deaths-dry regression, zone deaths == 0, no stuck lockout), and clean JOBS=4 16-map CPU <= 50 ms/s (srp-026g/scripts/bot-bench/baseline.md)"
+fi
 if [[ -n $site_tree ]]; then
     say "  the Maps tab and the calculator: rebuilt from what /patches will offer (in the server's source; the record commits them)"
 elif ((site_stale)); then
