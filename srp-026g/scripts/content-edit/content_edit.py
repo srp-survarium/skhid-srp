@@ -2324,7 +2324,7 @@ def movement_sound_track(source, old, target):
     frames, knots, domains = target['frames'], target['knots'], target['domains']
     if (not math.isfinite(frames) or frames <= 0 or not knots or len(knots) != len(domains)
             or not all(0 <= k < frames for k in knots) or sorted(set(knots)) != knots
-            or not all(d in range(7) for d in domains) or len(knots) > 255):
+            or not all(d in (3, 4, 5, 6) for d in domains) or len(knots) > 255):
         raise ValueError(f'invalid movement sound track {target}')
     if frames != old['frames']:
         raise ValueError('an audio edit cannot retime the body')

@@ -154,7 +154,10 @@ impl Step {
     }
 
     /// The event at `player_sound.step_guard`; None for a rustle, another
-    /// object's event or feet not read (the game's own rule decides those).
+    /// object's event or feet not read (the game's own rule decides those),
+    /// and for a foot's event in a state with no foot material: on_foot_step
+    /// ends that one with nothing played (footsteps::on_foot_material), so it
+    /// is no step and must not count as its foot's last.
     pub fn at_guard(ctx: &Context<'_>) -> Option<Step> {
         use raw::site::player_sound_step_guard as site;
         // SAFETY: the context is this site's: the sound effect (ECX of the
@@ -167,6 +170,10 @@ impl Step {
             let foot = Foot::parse(read(event.domain()))?;
             let player = effect.player()?;
             if read(event.object()) != player.address() || read(effect.feet()) == 0 {
+                return None;
+            }
+            let state = effect.logic().and_then(|logic| logic.state());
+            if state.is_some_and(|state| !Movement::parse(read(state.movement())).has_foot_material()) {
                 return None;
             }
             let time = read(event.time());

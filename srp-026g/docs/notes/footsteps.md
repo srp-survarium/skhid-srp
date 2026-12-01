@@ -45,7 +45,7 @@ One lohook at the test (`player_sound.step_guard`, 0x2A6485, 14 bytes), Rust `fo
   before it: then it is that contact again, from the body and the HUD clips at one time, or from
   a blend's outgoing and incoming clips (into or out of a sprint, a change of direction), which
   both report their own for 0.3 s (`room-acoustics.md`, "Movement contacts"). An earlier time is
-  a match clock started again and plays. Until rev79 only the same time was dropped;
+  a match clock started again and plays. Through rev79 only the same time was dropped;
 - a step at or before it (a re-simulation): plays when it is less than 250 ms before
   `maximum_time` and the same foot of the same effect played nothing in the 250 ms before it;
   otherwise it is the step already played, its time moved by the correction, or an old step of a
