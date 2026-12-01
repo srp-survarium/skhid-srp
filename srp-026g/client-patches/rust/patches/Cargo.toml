@@ -39,3 +39,5 @@ quick-order = { path = "../../../crates/quick-order" }
 artefact-hunt-rule = { path = "../../../crates/artefact-hunt-rule" }
 # patch 206: the second sight's switch, the machine and the world's record srp-validate reads too
 second-sight = { path = "../../../crates/second-sight" }
+# the weapon lab: its values, file, messages and world record, which srp speaks too
+weapon-lab = { path = "../../../crates/weapon-lab" }

@@ -1,0 +1,8 @@
+[package]
+name = "weapon-lab"
+version.workspace = true
+edition.workspace = true
+description = "The weapon lab's values, its file and its messages (docs/notes/weapon-lab.md)"
+
+[lints]
+workspace = true

@@ -11,6 +11,7 @@ members = [
   "crates/artefact-carry",
   "crates/weapon-pickup",
   "crates/second-sight",
+  "crates/weapon-lab",
   "crates/technical-skills",
   "crates/quick-order",
   "crates/ragdoll",
