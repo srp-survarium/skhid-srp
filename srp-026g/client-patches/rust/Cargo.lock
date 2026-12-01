@@ -15,12 +15,17 @@ name = "ban-reason"
 version = "0.1.0"
 
 [[package]]
+name = "catch-battery-rule"
+version = "0.1.0"
+
+[[package]]
 name = "patches"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",
+ "catch-battery-rule",
  "quick-order",
  "ragdoll",
  "second-sight",
@@ -59,6 +64,7 @@ version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
+ "catch-battery-rule",
  "quick-order",
  "second-sight",
  "technical-skills",

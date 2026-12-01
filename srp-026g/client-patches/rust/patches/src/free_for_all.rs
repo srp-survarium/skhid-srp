@@ -25,8 +25,8 @@
 //! - **Catch the Battery** (tag 10 `{10, 1, 1}` in srp's block, in place of
 //!   tag 3): a match of own sides with no kill target. Its spawns, their
 //!   history and the voice are this patch's as a free-for-all's; the kill
-//!   freeze, the progress and the messages are tag 3's alone
-//!   ([`catch_the_battery`] tells patch `catch_battery`).
+//!   freeze, the progress and the messages are tag 3's alone (patch 270,
+//!   `catch_battery`, has its own).
 //! - **The kill target:** srp's block after the match's options holds tag 3,
 //!   `kills_to_win` (u16), in a free-for-all only. The hud movie is told
 //!   `root.set_ffa_progress(own, top, target)`: the kills of the place the
@@ -501,12 +501,6 @@ static MATCH: GameCell<Match> = GameCell::new(Match::Other);
 /// Catch the Battery (patch 66: its voice reaches every player of it).
 pub fn running(thread: &Thread) -> bool {
     matches!(MATCH.get(thread), Match::FreeForAll(_))
-}
-
-/// The match the options last read is Catch the Battery (its entry, read
-/// here with Free for all's).
-pub fn catch_the_battery(thread: &Thread) -> bool {
-    matches!(MATCH.get(thread), Match::FreeForAll(FreeForAll { goal: Goal::Holding, .. }))
 }
 
 fn options_read(thread: &Thread, read: Option<OptionsRead>) -> Flow<NoExit> {
