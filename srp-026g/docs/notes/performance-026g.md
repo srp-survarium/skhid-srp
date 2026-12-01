@@ -99,3 +99,28 @@ Match 4424 ran headless at 1280×720 on a Ryzen 9 5900X restricted to four physi
 All six comparisons against A1 matched on all 895 common 50 ms simulation ticks in the measured window. The released build's own median varied by 6.10 ms. The candidate with serial drawing overlapped that range, with one run reaching 90.331 ms at the 99th percentile. Parallel drawing also produced mixed results. This replay establishes no repeatable reduction in displayed frame time and gives no reason to enable parallel drawing by default. Validation covered replay and automated HUD behavior. Human play and visual validation of parallel drawing were outside this pass.
 
 Private drivers, frame logs and detailed results are under `private/frame-pass-rev78/` in the main checkout (`replay-results.txt`, `summary.py`, `hud-bench.sh`, `stream-bench.py`, `gpu-stages.py`, `hotspots.py`). Candidate executable SHA-256 `f83e7d141614dcf24e21d41bb374d07cd726525a0f20a5da30916ae2d92bfd74`.
+
+## Small engine optimizations, 2026-12-01
+
+Baseline `1538ecd3c` includes the minimap and texture-list changes above. This pass covers visibility queries, footstep playback and shader constants. Both builds used the same HUD and serial player drawing.
+
+| Work unit | Previous pass | This pass |
+| --- | ---: | ---: |
+| Visibility query, 571 Rudnya model boxes and 131 camera poses | 2.358 µs | 2.258 µs |
+| Deepest stack write in a normal visibility query | 133,432 bytes | 1,752 bytes |
+| Played footstep event, sound emission stubbed | 169.8 ns | 106.3 ns |
+| Suppressed duplicate footstep event | 159.4 ns | 90.9 ns |
+| Set an unchanged four-byte shader constant | 17.16 TSC ticks | 7.62 TSC ticks |
+| Set an unchanged 1,024-byte shader constant | 163.41 TSC ticks | 143.34 TSC ticks |
+| Check a 1,024-byte constant buffer, already uploaded and identical | 151.37 TSC ticks | 132.39 TSC ticks |
+| Check and refresh the CPU copy of that buffer, differing at the first byte | 174.47 TSC ticks | 65.04 TSC ticks |
+
+Visibility now tests whole groups and visits only blocks inside accepted groups. A stale group's bounds are rebuilt when the query reaches it. Keeping the optional stock-versus-mirror comparison in a separate function eliminates its stack probes in ordinary queries. All 15,685 model results matched the previous build in the same order. A separate stock-versus-patched case covered 556 visible models delivered through three callback batches.
+
+Footstep processing updates the matching source in place. A new source uses the first empty slot or the same oldest slot when full. On a suppressed duplicate, the linked handler's memory writes including its stack fell from 5,507 to 343 bytes. The shader setter skips stores to equal data and handles short constants without saving the SIMD registers. The uploader finds the first differing chunk or tail byte and copies the remaining bytes once. The existing GPU Map policy is preserved. The 150-draw fixture still made 268 Maps and produced identical GPU contents after each update. Additional cases cover overlapping four-byte inputs, the first upload of an all-zero buffer and a change in the final partial chunk.
+
+The visibility and sound timings are medians of twelve interleaved trials of the linked i386 routines on core 9. The timed loop used the game's model tree with the test engine calls stubbed. Each query trial visited all 131 poses 100 times. Shader timings used the actual assembled routines, 500,000 calls per trial with the D3D upload stubbed. An experimental block-wise loop for clearing model movement flags reduced the number of instructions but measured 0.585 → 0.627 µs on 571 stationary models. The final build retains the previous loop. Its corresponding measurement was 0.615 → 0.648 µs despite identical instruction counts.
+
+The `constant-upload`, `footsteps` and `model-culling` checks passed. The patch crate passed 700 tests with three ignored. Clippy stopped at the pre-existing warning in `hold_keys.rs:96`. The microbenchmarks and per-run results are in `private/frame-pass-rev78/small-bench/` in the main checkout.
+
+The same 35–80 s window of match 4424 ran twice per executable using the headless configuration above. The previous pass measured 21.870 and 23.379 ms median, with 99th percentiles of 32.198 and 36.531 ms. The final candidate measured 23.352 and 22.826 ms median, with 99th percentiles of 35.320 and 35.901 ms. Each comparison against the first control matched on all 895 common simulation hashes. Neither median nor tail frame time improved consistently. These results cover a recorded match on one system. The executable tested was SHA-256 `f320a5d92ab4c68e6d453a6146cf7ea55eef2274440e579634176672fdd53736`.
