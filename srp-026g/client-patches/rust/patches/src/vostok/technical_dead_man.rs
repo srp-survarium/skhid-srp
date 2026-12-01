@@ -356,6 +356,13 @@ impl FrameEnd {
         unsafe { self.queue(kit, self.time) };
     }
 
+    /// Queues the weapon lab's switch (`weapon_lab::wire::INPUT`) at the grid's next time, as the
+    /// Dead Man's Switch's.
+    pub fn send_weapon_lab(&self) -> bool {
+        // SAFETY: the site's live game.
+        unsafe { self.queue(weapon_lab::wire::INPUT, on_grid(self.time)) }
+    }
+
     /// Queues the switch at the grid's next time ([`on_grid`]): the wire carries a profile input's
     /// tick alone, so a time off the grid would be another here than in the other games.
     pub fn send_switch(&self) -> bool {

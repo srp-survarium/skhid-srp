@@ -33,6 +33,7 @@ handler = "on_made"
 [[hook]]
 site = "sights.destroyed"
 handler = "on_destroyed"
+order = 0
 
 [[hook]]
 site = "sights.bullet_aim"

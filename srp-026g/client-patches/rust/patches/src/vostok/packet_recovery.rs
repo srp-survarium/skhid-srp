@@ -223,6 +223,12 @@ impl<'a> Connection<'a> {
         })
     }
 
+    /// One weapon lab carrier (`weapon_lab::wire`: a save's part, an answer that a table is held),
+    /// plain and resent until acked: `false` when it did not go (no room, the link not the match's).
+    pub(crate) fn lab(&self, bytes: &[u8]) -> bool {
+        self.live() && self.room_for(1) && self.carry(bytes)
+    }
+
     /// The hook's thread.
     pub(crate) fn thread(&self) -> &'a Thread { self.thread }
 

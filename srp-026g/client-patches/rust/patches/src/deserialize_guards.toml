@@ -1,6 +1,7 @@
 # Native bounds used even where item bodies cannot be statically parsed.
 name = "deserialize_guards"
 patch = 115
+uses = ["weapon_lab"]
 
 [[hook]]
 site = "deserialize.fsm_selected"

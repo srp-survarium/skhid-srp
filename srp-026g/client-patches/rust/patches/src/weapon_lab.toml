@@ -1,0 +1,65 @@
+# Patch 270: the weapon lab (docs/notes/weapon-lab.md). The logic is weapon_lab.rs, the native
+# side vostok/weapon_lab.rs; the values, file, messages and world record are crates/weapon-lab's.
+name = "weapon_lab"
+patch = 270
+
+# A match's options: on with the lab's entry (srp's block, tag 10)
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 10
+
+[[hook]]
+site = "replay.options_read"
+handler = "on_replay_options"
+order = 10
+
+[[hook]]
+site = "game_world.finish"
+handler = "on_finish"
+order = 2
+
+# Every frame: answers and a save's parts that waited for room, the file's looks, a new version told
+[[hook]]
+site = "game.tick"
+handler = "on_frame"
+order = 11
+
+# The frame's end: the switch queued as the saver's profile input (after the Dead Man's Switch's)
+[[hook]]
+site = "game.frame_end"
+handler = "on_frame_end"
+order = 1
+
+# Every game, every replay of a tick: the switch input played; new guns to the version in force
+[[hook]]
+site = "technical.place_tick"
+handler = "on_place_tick"
+order = 1
+
+# A gun bound to the match: its baseline and the version in force
+[[hook]]
+site = "weapon.bound"
+handler = "on_bound"
+
+[[hook]]
+site = "sights.destroyed"
+handler = "on_destroyed"
+order = 1
+
+# The version in force, right after the respawn rule's own bytes (before patch 142's and 160's)
+[[hook]]
+site = "respawn.save"
+handler = "on_save"
+order = -1
+
+[[hook]]
+site = "respawn.load"
+handler = "on_load"
+order = -1
+
+# Every world's load's end: the guns to its version (after artefact_keeper's)
+[[hook]]
+site = "keeper.world_loaded"
+handler = "on_world_loaded"
+order = 1

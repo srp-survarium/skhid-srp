@@ -20,3 +20,4 @@ order = 4
 [[hook]]
 site = "keeper.world_loaded"
 handler = "on_world_loaded"
+order = 0
