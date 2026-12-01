@@ -219,13 +219,47 @@ fn a_bot_given_up_in_a_pit_gives_up_once_as_its_goal_moves() {
             .iter()
             .filter(|e| **e == escape::Event::GaveUp)
             .count();
-        assert!(
-            board.trapped(0).is_some_and(|t| t.gave_up),
-            "at {k}: {:?}",
-            board.trapped(0)
-        );
+        if k * 500 < 1_500 {
+            assert!(
+                board.trapped(0).is_none_or(|t| !t.gave_up),
+                "debounced before 1.5 s at {k}: {:?}",
+                board.trapped(0)
+            );
+        } else if k >= 4 {
+            assert!(
+                board.trapped(0).is_some_and(|t| t.gave_up),
+                "at {k}: {:?}",
+                board.trapped(0)
+            );
+        }
     }
     assert_eq!(gave_up, 1);
+}
+
+/// A brief (< 1.5 s) drop-brush into a 0-exit pocket emits zero `Event::GaveUp` alarms and leaves
+/// `board.trapped` unset; staying >= 1.5 s emits `Event::GaveUp` once.
+#[test]
+fn zero_exit_pocket_is_debounced_for_brief_drop_brushes() {
+    let world = pit(1.6);
+    let grid = &world.grid;
+    let board = escape::Board::default();
+    let in_pit = Vec3::new(32.0, -1.6, 20.0);
+    let out_of_pit = Vec3::new(55.0, 0.0, 32.0);
+    let (mut state, mut route) = (None, None);
+    // Brush the pit for 1.0 s then step back out: zero GaveUp events.
+    for t in [0, 500, 1_000] {
+        let out = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, t, true, mapdata::Reach::FULL);
+        assert!(out.events.is_empty(), "must be debounced at {t} ms: {:?}", out.events);
+        assert!(board.trapped(0).is_none(), "board.trapped must stay unset during debounce at {t} ms");
+    }
+    let left = escape::tick(&mut state, &mut route, grid, &board, 0, 0, out_of_pit, out_of_pit, 1_200, true, mapdata::Reach::FULL);
+    assert!(left.events.is_empty());
+    assert!(board.trapped(0).is_none());
+    // Staying in the 0-exit pit for >= 1.5 s emits GaveUp.
+    let _ = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, 2_000, true, mapdata::Reach::FULL);
+    let fired = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, 3_500, true, mapdata::Reach::FULL);
+    assert_eq!(fired.events, vec![escape::Event::GaveUp]);
+    assert!(board.trapped(0).is_some_and(|t| t.gave_up));
 }
 
 /// A way out is known once the team got out by one (`Board::learn`):

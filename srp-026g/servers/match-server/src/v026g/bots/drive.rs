@@ -940,7 +940,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let Held::Holding(hold) = bot.held else {
         return;
     };
-    let Some((_, next)) = hold.leg else {
+    let Some((from, next)) = hold.leg else {
         return;
     };
     #[cfg(test)]
@@ -963,7 +963,14 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     if !walk_leg || jump_approach || !free || arrived {
         return;
     }
-    let steps = crossing_steps(grid, hold.at, next.at);
+    let mut steps = crossing_steps(grid, hold.at, next.at);
+    if steps.is_empty()
+        && hold.at.distance_xz(from.at) <= 1.0
+        && (hold.at.y - from.at.y).abs() <= 0.8
+        && grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
+    {
+        steps.push((from.node, next.node));
+    }
     let Some(&(a, b)) = steps.first() else {
         return;
     };
@@ -3191,13 +3198,22 @@ fn drive_tick_inner(
                     }
                     let walks_the_route = aim.is_none();
                     // [press forecast] The body model the motor asks when to press a route jump (`Feel::press_forecast`).
+                    // On a pocket escape's final try (`left == 1`), bypass the forecast for a pocket-only blind-jump last resort.
+                    let pocket_last_resort = bot
+                        .stuck
+                        .escape
+                        .as_ref()
+                        .is_some_and(super::escape::Escape::last_resort);
                     let mut flyer = PressFlyer {
                         body: bot.reckoned.map(|(at, _)| at),
-                        world: bot.reckoned.filter(|_| tactics.world.grid.has_client_walker()).map(|(_, level)| body::PressWorld {
-                            kin: &tuning.kin,
-                            level,
-                            grid: &tactics.world.grid,
-                        }),
+                        world: bot
+                            .reckoned
+                            .filter(|_| !pocket_last_resort && tactics.world.grid.has_client_walker())
+                            .map(|(_, level)| body::PressWorld {
+                                kin: &tuning.kin,
+                                level,
+                                grid: &tactics.world.grid,
+                            }),
                         press,
                     };
                     let (decision, walked) = match aim {
@@ -3616,6 +3632,17 @@ fn drive_tick_inner(
     // go for one that stops on the floor, unless the route drops there. Every unplanned fall of the bench was
     // off a lip (`WalkGrid::near_lip`), with the body's keys pushing it over or its glide carrying it.
     bot.key_tick.after(super::key_sources::Stage::Queue, decision.keys);
+    // Enemy-on-enemy capsule deadlock separation (physical contact only, stalled while pushing into
+    // an enemy capsule): runs before `guard_keys_at` and `guard_own_traps_at` so both guards protect it.
+    if let Some(unblocked) = enemy_unblock_keys(me, view, decision.keys, bot.motor.on_jump_line(), |cand| {
+        let step_key = cand & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT);
+        let to = me.feet + side_step(cand, step_key, me.yaw, tactics.clear_step_sees_lip);
+        tactics.clear_step_seeing(me.feet, to, time, bot.side, intent.objective, false)
+            && traps::step_keeps_clear(&bot.features.traps.field, me.feet, to)
+            && traps::step_keeps_clear(bot.features.traps.react.field(), me.feet, to)
+    }) {
+        decision.keys = unblocked;
+    }
     let lift_stepped = decision.keys & lift_wants == lift_wants;
     lip_held(bot, &mut decision, time);
     // [CPU] The bench's split of the ticks' time (`bench_cpu`): timing only.
@@ -3803,6 +3830,84 @@ pub(super) struct JumpWatch {
     pub(super) start: Option<f32>,
 }
 
+/// Physical-contact enemy capsule separation: when stalled (`speed < 0.25 m/s`) while actively
+/// pushing into a living enemy capsule within `0.95 m` XZ (`|dy| < 1.5 m`) and not on a jump line,
+/// drop the keys pushing into the enemy and inject a clear perpendicular strafe (head-on keep-right).
+/// Leaves `apart::key_away` untouched; runs before `guard_keys_at` and `guard_own_traps_at`.
+fn enemy_unblock_keys(
+    me: &PlaceView,
+    view: &MatchView,
+    keys: u32,
+    on_jump_line: bool,
+    clear: impl Fn(u32) -> bool,
+) -> Option<u32> {
+    const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
+    const CONTACT_M: f32 = 0.95;
+    const FLOOR_M: f32 = 1.5;
+    const STALL_MPS: f32 = 0.25;
+    const PUSH_DOT: f32 = 0.35;
+
+    if on_jump_line || keys & MOVE == 0 || me.speed() >= STALL_MPS {
+        return None;
+    }
+    let fwd = f32::from(u8::from(keys & key::FORWARD != 0)) - f32::from(u8::from(keys & key::BACK != 0));
+    let left = f32::from(u8::from(keys & key::LEFT != 0)) - f32::from(u8::from(keys & key::RIGHT != 0));
+    let ilen = fwd.hypot(left);
+    if ilen < 1e-3 {
+        return None;
+    }
+    let intended = super::kin::to_world([fwd / ilen, left / ilen], me.yaw);
+    let blocker = view
+        .places
+        .iter()
+        .filter(|p| {
+            p.alive
+                && p.present
+                && p.team != me.team
+                && p.place != me.place
+                && (p.feet.y - me.feet.y).abs() < FLOOR_M
+        })
+        .filter_map(|p| {
+            let (ex, ez) = (p.feet.x - me.feet.x, p.feet.z - me.feet.z);
+            let d = ex.hypot(ez);
+            if d > CONTACT_M {
+                return None;
+            }
+            let pushing = d <= 1e-3 || (intended[0] * ex + intended[1] * ez) / d > PUSH_DOT;
+            pushing.then_some((d, ex, ez))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))?;
+
+    let (d, ex, ez) = blocker;
+    let f = super::kin::forward(me.yaw);
+    let l = super::kin::to_world([0.0, 1.0], me.yaw);
+    let (to_fwd, to_left): (f32, f32) = if d > 1e-3 {
+        ((ex * f[0] + ez * f[1]) / d, (ex * l[0] + ez * l[1]) / d)
+    } else {
+        (1.0, 0.0)
+    };
+    let candidates: [u32; 2] = if to_fwd.abs() >= to_left.abs() {
+        // Enemy ahead or behind: strafe perpendicular (away from offset, head-on keep-right).
+        if to_left < -0.15 {
+            [key::LEFT, key::RIGHT]
+        } else {
+            [key::RIGHT, key::LEFT]
+        }
+    } else {
+        // Enemy to the side: step forward or back perpendicular to the contact.
+        if to_fwd > 0.15 {
+            [key::BACK, key::FORWARD]
+        } else {
+            [key::FORWARD, key::BACK]
+        }
+    };
+    let base = keys & !(MOVE | key::SPRINT);
+    candidates
+        .into_iter()
+        .map(|c| base | c)
+        .find(|&cand| clear(cand))
+}
+
 /// [fix-lip] How a world showed a route jump down's feet on its landing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Landed {
@@ -3810,6 +3915,8 @@ pub(super) enum Landed {
     Near,
     /// On the landing's floor this far (m, flat) from it ([`motor::on_landing_floor`]).
     Floor { off_m: f32 },
+    /// Seen on the landing by the reckoned body only (O(1) [`motor::on_landing`]).
+    Reckoned,
 }
 
 impl Bot {
@@ -3848,6 +3955,9 @@ impl Bot {
             // [fix-lip] A jump down seen only on its landing's floor says so.
             let line = match watch.landed {
                 Some((_, Landed::Floor { off_m })) => format!("{line}; seen on the landing's floor {off_m:.1} m from it"),
+                Some((at, Landed::Reckoned)) => {
+                    format!("{line}; down by the reckoning only, {} ms after the press", at.saturating_sub(watch.at))
+                }
                 _ => line,
             };
             self.nav_log.push(super::nav_log::Kind::Jump, time, line);
@@ -3888,10 +3998,16 @@ impl Bot {
             && let Some(route) = watch.route
             && time > watch.at
             && on_ground
-            && watch.up_reckoned.is_none()
-            && motor::is_up(feet, route.take_off, route.landing)
         {
-            watch.up_reckoned = Some(time);
+            if watch.up_reckoned.is_none() && motor::is_up(feet, route.take_off, route.landing) {
+                watch.up_reckoned = Some(time);
+            }
+            if route.landing.y < route.take_off.y
+                && watch.landed.is_none()
+                && motor::on_landing(feet, route.landing)
+            {
+                watch.landed = Some((time, Landed::Reckoned));
+            }
         }
     }
 
@@ -3906,7 +4022,9 @@ impl Bot {
             if watch.up.is_none() && motor::is_up(feet, route.take_off, route.landing) {
                 watch.up = Some(time);
             }
-            if watch.landed.is_none() && motor::on_landing(feet, route.landing) {
+            if matches!(watch.landed, None | Some((_, Landed::Reckoned)))
+                && motor::on_landing(feet, route.landing)
+            {
                 watch.landed = Some((time, Landed::Near));
             }
         }
@@ -5542,6 +5660,14 @@ fn guard_keys_at(
             bot.lip_watch = watch;
             match may {
                 LipMay::Keys => (guard, false),
+                // Given up on a stationary (`held & MOVE == 0`) self-induced brake loop: stop applying `glide`
+                // brakes forever, while still braking genuine glides when `GaveUp` was entered while moving.
+                LipMay::Glide
+                    if decision.keys & MOVE == 0
+                        && matches!(bot.lip_watch, LipWatch::GaveUp { keys: held, .. } if held & MOVE == 0) =>
+                {
+                    (LipGuard::Clear, false)
+                }
                 // Given up: only the glide of a tick with no move key is still asked.
                 LipMay::Glide if decision.keys & MOVE == 0 && matches!(guard, LipGuard::Swapped(_) | LipGuard::Braked(_)) => {
                     #[cfg(test)]
@@ -7334,6 +7460,94 @@ mod tests {
         assert_eq!(carrier_bot.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
         assert!(carrier_bot.no_way_to.is_empty());
         assert!(carrier_bot.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
+    }
+
+    #[test]
+    fn enemy_unblock_strafes_when_deadlocked_nose_to_nose_and_is_noop_at_combat_range() {
+        let yaw_east = kin::yaw_of([1.0, 0.0]);
+        let make_view = |enemy_x: f32, my_vel: [f32; 2]| {
+            let me = PlaceView {
+                place: 0,
+                team: 0,
+                alive: true,
+                present: true,
+                feet: Vec3::new(10.0, 0.0, 10.0),
+                yaw: yaw_east,
+                velocity: my_vel,
+                ..on_the_slab(10.0, yaw_east, 0.0)
+            };
+            let enemy = PlaceView {
+                place: 1,
+                team: 1,
+                alive: true,
+                present: true,
+                feet: Vec3::new(enemy_x, 0.0, 10.0),
+                yaw: kin::yaw_of([-1.0, 0.0]),
+                velocity: [0.0, 0.0],
+                ..on_the_slab(enemy_x, kin::yaw_of([-1.0, 0.0]), 0.0)
+            };
+            let view = MatchView {
+                clock: 1_000,
+                mode: super::view::Mode::Batteries,
+                time_left_s: 600.0,
+                total_s: 600.0,
+                points: [0, 0],
+                places: vec![me.clone(), enemy],
+                batteries: Vec::new(),
+                marks: Vec::new(),
+                containers: Vec::new(),
+                sounds: Vec::new(),
+                deaths: Vec::new(),
+                world_time: 1_000,
+                can_respawn: [true, true],
+                next_battery: None,
+                grenades: Vec::new(),
+                smoke: super::smoke::Clouds::default(),
+            };
+            (me, view)
+        };
+
+        // Nose-to-nose at 0.80 m, stalled (0.0 m/s), pushing forward into enemy: injects perpendicular strafe (keep-right).
+        let (me, view) = make_view(10.80, [0.0, 0.0]);
+        let out = enemy_unblock_keys(&me, &view, key::FORWARD | key::FIRE, false, |_| true);
+        assert_eq!(out, Some(key::RIGHT | key::FIRE), "head-on deadlock must strafe right while preserving fire");
+
+        // Normal combat distance (> 0.95 m): no-op.
+        let (me_far, view_far) = make_view(11.50, [0.0, 0.0]);
+        assert_eq!(enemy_unblock_keys(&me_far, &view_far, key::FORWARD, false, |_| true), None);
+
+        // Moving bot (>= 0.25 m/s): no-op.
+        let (me_mov, view_mov) = make_view(10.80, [1.0, 0.0]);
+        assert_eq!(enemy_unblock_keys(&me_mov, &view_mov, key::FORWARD, false, |_| true), None);
+
+        // On jump line: no-op.
+        assert_eq!(enemy_unblock_keys(&me, &view, key::FORWARD, true, |_| true), None);
+    }
+
+    #[test]
+    fn stationary_gave_up_breaks_glide_brake_loop_while_moving_gave_up_still_brakes_glide() {
+        let world = slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let toward = -std::f32::consts::FRAC_PI_2;
+        let me = on_the_slab(55.4, toward, 3.5);
+        let feet = me.feet;
+        let here = world.grid.locate(feet, 1.0);
+        let mut route_prog = RouteProgressCache::default();
+
+        // Stationary `GaveUp { keys: 0 }` (entered on self-induced wall-brake loop): glide brake is suppressed.
+        let mut bot_stat = Bot::new(0, 0, 0, None, &tuning);
+        bot_stat.lip_watch = LipWatch::GaveUp { feet, keys: 0 };
+        let mut dec_stat = crate::v026g::bots::Decision { keys: 0, turn: (0.0, 0.0) };
+        guard_keys_at(&mut bot_stat, &mut dec_stat, &me, here, &tactics, &tuning, 1_000, &mut route_prog);
+        assert_eq!(dec_stat.keys, 0, "stationary GaveUp must suppress infinite glide brake loop");
+
+        // Moving `GaveUp { keys: key::FORWARD }` when bot releases keys while genuinely gliding: still brakes!
+        let mut bot_mov = Bot::new(0, 0, 0, None, &tuning);
+        bot_mov.lip_watch = LipWatch::GaveUp { feet, keys: key::FORWARD };
+        let mut dec_mov = crate::v026g::bots::Decision { keys: 0, turn: (0.0, 0.0) };
+        guard_keys_at(&mut bot_mov, &mut dec_mov, &me, here, &tactics, &tuning, 1_000, &mut route_prog);
+        assert_ne!(dec_mov.keys, 0, "genuine glide after moving GaveUp must still be braked");
     }
 }
 

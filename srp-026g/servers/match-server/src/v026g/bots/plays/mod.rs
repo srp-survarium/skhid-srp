@@ -1051,6 +1051,9 @@ impl Ctx<'_> {
             .map(|enemy| (TakeThreat { who: enemy.place, by: ThreatBy::Sight }, enemy.eye()));
         let mut threats: Vec<(TakeThreat, Vec3)> = seen.collect();
         if let Some(battery) = battery {
+            const SPOT_CLOSE_M: f32 = 10.0;
+            const SPOT_SAME_STOREY_M: f32 = 3.0;
+            let battery_eye = Self::standing_eye(battery);
             for track in self.memory.tracks() {
                 let Some((at, time)) = track.own else { continue };
                 if threats.iter().any(|(threat, _)| threat.who == track.who)
@@ -1060,8 +1063,16 @@ impl Ctx<'_> {
                 {
                     continue;
                 }
+                let close_same_storey =
+                    at.distance_xz(battery) <= SPOT_CLOSE_M && (at.y - battery.y).abs() < SPOT_SAME_STOREY_M;
+                let spot_eye = Self::standing_eye(at);
+                let has_sightline =
+                    self.tactics.shot_reaches(Some(self.tuning.cover.rule()), spot_eye, battery_eye);
+                if !close_same_storey && !has_sightline {
+                    continue;
+                }
                 fairness::read(self.me.team, fairness::Site::Near, track, self.now);
-                threats.push((TakeThreat { who: track.who, by: ThreatBy::Spot { at, sensed: time } }, Self::standing_eye(at)));
+                threats.push((TakeThreat { who: track.who, by: ThreatBy::Spot { at, sensed: time } }, spot_eye));
             }
         }
         if threats.is_empty() {
