@@ -3,7 +3,9 @@
 Weapon values changed while a match runs, from a text file, for everyone in the match. The
 owner's rules (2026-12-01); the code and the tests follow this list.
 
-Status: specification. Nothing of it is built yet.
+Status: the shared crate `crates/weapon-lab` (values, file, messages, world record) and the
+server are built and tested on the host (`cargo test -p weapon-lab`, the match server's
+`tests/weapon_lab.rs`); the game's side is being built. Nothing is played yet.
 
 ## The owner's rules
 
@@ -78,7 +80,12 @@ All of a weapon's match values, by their `weapon-stats.tsv` names:
 - sway: `sway_h`, `sway_v`, `sway_period`.
 
 Each value has a range (a closed set of names, each a number in its own bounds; `magazine` a
-whole number 1..255, the times above zero). A value outside it refuses the file.
+whole number 1..255, the times, the fire rate, the shake time and the sway period above zero,
+chambering from zero: guns that chamber nothing have 0). The bounds are `Stat::domain` in
+`crates/weapon-lab`, wide of every gun of the game data. A value outside it refuses the file.
+A value equal to the game data's (to the bit) is no override: the template, read back, is the
+game data. Numbers are plain decimals (sign, digits, point, digits); the game writes the
+shortest that reads back to the same bits.
 
 Not in the lab, and why:
 
@@ -115,6 +122,26 @@ state, switched at one tick:
 - **Numbers travel as bits:** the saver's game is the only one that reads text. The table on
   the wire is (weapon, value name, 32-bit float) entries; the server and the other games
   check and use those bits as they are.
+- **A table holds 512 overrides at most** (a few values of a few dozen guns at a time): a save
+  goes to the server in 8 carriers at most, a table to the games in one message.
+- **A change that ends before its switch** (its saver left) switched nothing: the next change
+  takes its version number, announced again with its own table. Each announcement has a
+  serial of its own; a game keeps, for a version, the table of the newest serial, and answers
+  by serial. So the switch input means "the next version" and never skips one.
+- **What the saver is told** besides the switch: its save waits for a change under way; a
+  newer save took the waiting place; or the table names an item the server has no weapon of.
+- **Kept tables:** the server and each game keep the table in force and the three before it.
+  A world for a late join or a resync is seconds old, and each change waits for every game,
+  so no world names an older one; a game that joins gets those tables, and the one under way,
+  once it has loaded the level.
+- **On the wire:** the save goes in 0xE0 carriers of their own impossible prefix
+  (`ff ff ff ff ff ff 05 00`), resent until acked, a game's answer that it holds a table too;
+  the server's tables, the switch and its answers to the saver are 0xE4s of `ff 'W' 'L' 01`,
+  kept until acked (`weapon_lab::wire`). The switch is the saver's profile input 0x81 (beside
+  the Dead Man's Switch's 0x80); the server relays it only when it is the one awaited and
+  discards any other. A game gets the kept tables when it has loaded the level, before its
+  first world; the server checks that a table names weapons of its data
+  (`gameplay/items/weapons/wpn_*`).
 
 ## What a switch does in a game
 
@@ -135,6 +162,8 @@ state, switched at one tick:
 - A bot's fire pace, magazine, reload and draw times and its recoil model come from the
   match's table: the game data's values with the version in force over them, from the switch
   tick. Their hits are the games' own, like everyone's.
+- On the server the match's `weapon_lab::Lab` owns them: `in_force_at(t)` is the version and
+  table in force at a tick, a switch its event.
 
 ## Offline lab (the branch of 2026-11-17)
 

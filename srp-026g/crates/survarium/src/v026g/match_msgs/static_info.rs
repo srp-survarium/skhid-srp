@@ -672,6 +672,8 @@ pub struct MatchOptions {
     /// Whose room the match is: a room's with a PIN carries srp's private
     /// room entry (tag 8; exe patch 156: the collision view).
     pub privacy: Privacy,
+    /// A weapon lab match carries srp's lab entry ([`SRPX_WEAPON_LAB`]).
+    pub weapon_lab: WeaponLab,
 }
 
 /// Whose room a match is, as its games are told (`collision-view.md`).
@@ -684,6 +686,17 @@ pub enum Privacy {
     /// A room's with a PIN, with bots or without (`rooms.md`): the entry
     /// [`SRPX_PRIVATE_ROOM`].
     PrivateRoom,
+}
+
+/// Whether a match is a weapon lab match (`weapon-lab.md`): every match of a
+/// server with `SRP_WEAPON_LAB=on`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WeaponLab {
+    /// No entry: the games read no lab file and take no lab message.
+    #[default]
+    Off,
+    /// The entry [`SRPX_WEAPON_LAB`].
+    On,
 }
 
 /// srp's block after the options: its magic, then tagged entries
@@ -722,6 +735,8 @@ pub const SRPX_PRIVATE_ROOM: u8 = 8;
 pub const SRPX_QUICK_KEYS: u8 = 9;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
 pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
+/// The weapon lab entry ([`WeaponLab::On`]): one byte, 1 (`weapon_lab::wire::OPTIONS_ENTRY`).
+pub const SRPX_WEAPON_LAB: u8 = weapon_lab::wire::OPTIONS_TAG;
 
 /// Why options cannot go to a client, or why bytes are no options.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -990,7 +1005,7 @@ pub(super) fn profile_bytes(
     check_sent(player, profile, dictionary)?;
     let mut bytes = Vec::new();
     write_profile(profile, dictionary, &mut bytes);
-    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, &mut bytes);
+    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, WeaponLab::Off, &mut bytes);
     Ok(bytes)
 }
 
@@ -1003,8 +1018,8 @@ pub(super) fn parse_profile(
 ) -> Result<MatchProfile, StaticInfoError> {
     let mut reader = Reader { bytes };
     let mut profile = read_profile(&mut reader, player, dictionary)?;
-    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy } = read_srp_block(&mut reader, 1)?;
-    if wide.is_some() || mode != SrpBlock::Plain || notices.is_some() || quick_keys.is_some() || privacy != Privacy::Public {
+    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy, weapon_lab } = read_srp_block(&mut reader, 1)?;
+    if wide.is_some() || mode != SrpBlock::Plain || notices.is_some() || quick_keys.is_some() || privacy != Privacy::Public || weapon_lab != WeaponLab::Off {
         return Err(StaticInfoError::SrpBlock);
     }
     if let Some([face]) = faces.as_deref() {
@@ -1054,7 +1069,7 @@ pub fn options_bytes(
         .notice()
         .map(|_| options.players.iter().map(|profile| profile.notice).collect());
     let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
-    write_srp_block(Some(map_id), SrpBlock::of(options.map), &faces, notices.as_deref(), Some(&quick_keys), options.privacy, &mut out);
+    write_srp_block(Some(map_id), SrpBlock::of(options.map), &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.weapon_lab, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
     }
@@ -1289,7 +1304,7 @@ pub fn parse_options(
         *weight = reader.f32()?;
     }
     let squads = reader.take(MAX_PLAYERS)?;
-    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy } = read_srp_block(&mut reader, roster)?;
+    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy, weapon_lab } = read_srp_block(&mut reader, roster)?;
     if !reader.bytes.is_empty() {
         return Err(StaticInfoError::Trailing(reader.bytes.len()));
     }
@@ -1341,6 +1356,7 @@ pub fn parse_options(
         match_level,
         score_weights,
         privacy,
+        weapon_lab,
     })
 }
 
@@ -1359,6 +1375,8 @@ struct SrpEntries {
     quick_keys: Option<Vec<[Order; MAX_KITS]>>,
     /// A private room's match when the entry is there ([`SRPX_PRIVATE_ROOM`]).
     privacy: Privacy,
+    /// A weapon lab match when the entry is there ([`SRPX_WEAPON_LAB`]).
+    weapon_lab: WeaponLab,
 }
 
 /// srp's block after the options or a late joiner's profile, if any: as
@@ -1371,13 +1389,13 @@ struct SrpEntries {
 /// is read with.
 fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, StaticInfoError> {
     if reader.bytes.is_empty() {
-        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public });
+        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, weapon_lab: WeaponLab::Off });
     }
     if reader.take(4).map_err(|_| StaticInfoError::SrpBlock)? != SRPX_MAGIC {
         return Err(StaticInfoError::SrpBlock);
     }
     let (mut wide, mut block, mut faces, mut notices, mut privacy) = (None, None, None, None, None);
-    let mut quick_keys = None;
+    let (mut quick_keys, mut weapon_lab) = (None, None);
     while !reader.bytes.is_empty() {
         let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
         let len = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
@@ -1406,6 +1424,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
                 read.is_some_and(|read| notices.replace(read).is_none())
             }
             (SRPX_PRIVATE_ROOM, [1]) => privacy.replace(Privacy::PrivateRoom).is_none(),
+            (SRPX_WEAPON_LAB, [1]) => weapon_lab.replace(WeaponLab::On).is_none(),
             (SRPX_QUICK_KEYS, entry) if entry.len() == roster * QUICK_KEYS_PLACE => {
                 let read: Option<Vec<[Order; MAX_KITS]>> = entry
                     .chunks_exact(QUICK_KEYS_PLACE)
@@ -1428,11 +1447,12 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
         }
     }
     // A block of no entries: never sent.
-    if (wide, block, privacy) == (None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
+    if (wide, block, privacy, weapon_lab) == (None, None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
         return Err(StaticInfoError::SrpBlock);
     }
     let privacy = privacy.unwrap_or(Privacy::Public);
-    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy })
+    let weapon_lab = weapon_lab.unwrap_or(WeaponLab::Off);
+    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy, weapon_lab })
 }
 
 /// srp's block after the options, or after a late joiner's profile (no
@@ -1448,6 +1468,7 @@ fn write_srp_block(
     notices: Option<&[Notice]>,
     quick_keys: Option<&[[Order; MAX_KITS]]>,
     privacy: Privacy,
+    weapon_lab: WeaponLab,
     out: &mut Vec<u8>,
 ) {
     let mut entries = Vec::new();
@@ -1479,6 +1500,10 @@ fn write_srp_block(
     match privacy {
         Privacy::Public => {}
         Privacy::PrivateRoom => entries.extend([SRPX_PRIVATE_ROOM, 1, 1]),
+    }
+    match weapon_lab {
+        WeaponLab::Off => {}
+        WeaponLab::On => entries.extend(weapon_lab::wire::OPTIONS_ENTRY),
     }
     if !entries.is_empty() {
         out.extend(SRPX_MAGIC);
@@ -1621,6 +1646,7 @@ mod tests {
             match_level: 3,
             score_weights: SCORE_WEIGHTS,
             privacy: Privacy::Public,
+            weapon_lab: WeaponLab::Off,
         }
     }
 
@@ -1649,6 +1675,25 @@ mod tests {
         assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
+    /// A weapon lab match: its entry (tag 10) last, read back; twice, of another value, or in a
+    /// late joiner's profile: refused.
+    #[test]
+    fn a_weapon_lab_matchs_options_end_with_its_entry_and_read_back() {
+        let plain = options(vec![alice()]);
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        let lab = MatchOptions { weapon_lab: WeaponLab::On, privacy: Privacy::PrivateRoom, ..plain.clone() };
+        let bytes = options_bytes(&lab, dictionary()).unwrap();
+        assert_eq!(bytes[without.len()..], b"SRPX\x08\x01\x01\x0A\x01\x01"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(lab));
+        for bad in [&b"SRPX\x0A\x01\x00"[..], b"SRPX\x0A\x01\x01\x0A\x01\x01", b"SRPX\x0A\x02\x01\x01"] {
+            assert_eq!(parse_options(&[&without[..], bad].concat(), dictionary()), Err(StaticInfoError::SrpBlock), "{bad:?}");
+        }
+        let mut profile = Vec::new();
+        write_profile(&alice(), dictionary(), &mut profile);
+        profile.extend(b"SRPX\x0A\x01\x01");
+        assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
+    }
+
     /// A Blackout map of the test data.
     fn blackout_map() -> maps::MatchMap {
         maps::playable()
@@ -1661,9 +1706,9 @@ mod tests {
     fn freeze_tag_options_have_a_versioned_mode_entry() {
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, &mut block);
+        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, WeaponLab::Off, &mut block);
         assert_eq!(block, b"SRPX\x06\x01\x01");
-        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public }));
+        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, weapon_lab: WeaponLab::Off }));
         for bytes in [b"SRPX\x06\x01\x00".as_slice(), b"SRPX\x06\x01", b"SRPX\x06\x02\x01\x01", b"SRPX\x06\x01\x01\x02\x01\x01"] {
             assert_eq!(read(bytes), Err(StaticInfoError::SrpBlock), "{bytes:?}");
         }
@@ -1813,16 +1858,16 @@ mod tests {
         let wide = MapId::new(300);
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, &mut block);
+        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, WeaponLab::Off, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01");
-        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public });
+        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, weapon_lab: WeaponLab::Off });
         assert_eq!(read(&block), entries(SrpBlock::Plain));
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, &mut block);
+        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, WeaponLab::Off, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01\x03\x02\x1e\x00");
         assert_eq!(read(&block), entries(SrpBlock::FreeForAll { kills_to_win: 30 }));
         let mut block = Vec::new();
-        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, &mut block);
+        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, WeaponLab::Off, &mut block);
         assert!(block.is_empty());
         // The entry of an id of a byte, twice, short, or a block of none:
         // refused.

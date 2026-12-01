@@ -494,6 +494,7 @@ dependencies = [
  "udp-transport",
  "voice-abi",
  "vostok",
+ "weapon-lab",
  "weapon-pickup",
  "world-frame",
 ]
@@ -824,6 +825,7 @@ dependencies = [
  "second-sight",
  "survarium",
  "technical-skills",
+ "weapon-lab",
  "weapon-pickup",
  "world-frame",
 ]
@@ -866,6 +868,7 @@ dependencies = [
  "technical-skills",
  "udp-transport",
  "weapon-kit",
+ "weapon-lab",
  "weapon-modules",
  "weapon-pickup",
 ]
@@ -885,6 +888,7 @@ dependencies = [
 name = "technical-skills"
 version = "0.1.0"
 dependencies = [
+ "weapon-lab",
  "weapon-pickup",
 ]
 
@@ -921,6 +925,7 @@ dependencies = [
  "libc",
  "log",
  "srp-validate",
+ "weapon-lab",
 ]
 
 [[package]]
@@ -974,6 +979,10 @@ checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
 name = "weapon-kit"
+version = "0.1.0"
+
+[[package]]
+name = "weapon-lab"
 version = "0.1.0"
 
 [[package]]

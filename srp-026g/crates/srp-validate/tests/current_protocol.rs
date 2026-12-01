@@ -45,6 +45,7 @@ fn options(blackout: bool) -> info::MatchOptions {
         match_level: 3,
         score_weights: info::SCORE_WEIGHTS,
         privacy: info::Privacy::Public,
+        weapon_lab: info::WeaponLab::Off,
     }
 }
 
@@ -385,6 +386,29 @@ fn a_private_rooms_entry_passes_in_every_mode() {
         let native = info::options_bytes(&public, data.0).unwrap();
         assert_eq!(messages::options(&native, &data), Ok(1), "without: as before");
         for bad in [&b"\x08\x01\x00"[..], b"\x08\x01\x01\x08\x01\x01", b"\x08\x02\x01\x01"] {
+            let bad = [&bytes[..bytes.len() - 3], bad].concat();
+            assert!(messages::options(&bad, &data).is_err(), "{bad:?}");
+            assert!(info::parse_options(&bad, data.0).is_err(), "{bad:?}");
+        }
+    }
+}
+
+/// A weapon lab match's entry (tag 10) passes the games' check in every mode, alone or after
+/// the others; twice or of another value: refused, by the check and by the server's reader alike.
+#[test]
+fn a_weapon_lab_entry_passes_in_every_mode() {
+    let data = Data(Dictionary::shared());
+    let free_for_all = maps::playable()
+        .find(|map| map.mode == maps::GameMode::FreeForAll)
+        .and_then(|map| maps::MatchMap::of(map.id))
+        .expect("a free-for-all map");
+    for plain in [options(false), options(true), options_on(free_for_all)] {
+        let lab = info::MatchOptions { weapon_lab: info::WeaponLab::On, ..plain };
+        let bytes = info::options_bytes(&lab, data.0).unwrap();
+        assert!(bytes.ends_with(&weapon_lab::wire::OPTIONS_ENTRY));
+        assert_eq!(messages::options(&bytes, &data), Ok(1));
+        assert_eq!(info::parse_options(&bytes, data.0).unwrap(), lab);
+        for bad in [&b"\x0A\x01\x00"[..], b"\x0A\x01\x01\x0A\x01\x01", b"\x0A\x02\x01\x01"] {
             let bad = [&bytes[..bytes.len() - 3], bad].concat();
             assert!(messages::options(&bad, &data).is_err(), "{bad:?}");
             assert!(info::parse_options(&bad, data.0).is_err(), "{bad:?}");
