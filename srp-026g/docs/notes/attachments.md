@@ -279,16 +279,16 @@ changes for them):
   alone, the fire point from a fitted device or a carrier (the P90's forend). The crate allows a
   stock part to set them (0.69d0's HK416 takes its eye from its rear sight, the crate's test); the
   content does not use it, and the client needs nothing else.
-- **A gun's built-in suppressor needs no new rule, and is measured, not listed.** Where 0.69d0
-  links a suppressor to the gun and it lies on the live mesh (median gap 1.5 mm at most), it is
-  the gun's own part in its muzzle slot (a stock row whose attach adds the bracket's slot), and
-  the bracket is the grip's carrier in that slot. `resolve` seats a carrier on a slot a stock part
-  brings, and with no muzzle fit nothing takes the suppressor's place
-  (`a_grip_hangs_on_a_built_in_suppressor_through_its_bracket`). Measured over the 102 guns: only
-  the VSK-94 and its premium item qualify (a 0.69d0 default there already). The 9A-91's linked
-  suppressor does not lie on the live mesh, and the OTs-14 and the SR-3M carry a brake in that
-  slot and show no suppressor today, so eight clamp grips stay refused (9A-91 three, OTs-14
-  three, SR-3M two), with that reason: a row would put a suppressor on a gun that has none.
+- **Built-in suppressors.** The VSK-94 and its premium use the donor suppressor that matches
+  their original meshes within 1.5 mm. Its rail takes the bracket for their clamp grips.
+  The 9A-91, KRISS Vector, both SR-3Ms, both suppressed MP7s and both VSK-94s keep their factory
+  silencer with an empty muzzle slot, including when a grip or an optic is fitted. A fitted
+  muzzle replaces it.
+- **Factory muzzle sounds.** A fitted device adds `data/srp_muzzle`. If its weapon declares
+  `data/srp_muzzle_shot`, the item cook changes the first composite shot in both views before
+  publishing the private loadout config (0x2F1FD3). All eight factory-silenced guns use their donor's suppressed mix by
+  default. Replacing the muzzle selects the donor's normal mix for both shooter and observers.
+  The firing lists and their source recordings are described in [Gun sounds](gun-sounds.md).
 - **A gun with a default optic.** The game draws that optic itself (the scope item
   `addons/rifle_scope_dict_id` names) at the body's `scope_point`, with nothing fitted and with
   only a device or a grip fitted alike, since no scope's frame is written then. So a default optic

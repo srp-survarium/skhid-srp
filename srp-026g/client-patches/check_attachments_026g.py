@@ -97,7 +97,8 @@ VIEW_ENDS = (VIEW_CAMERA + 6, VIEW_NO_GUN + 6, VIEW_SUBMIT + 6, VIEW_BEGIN + 8, 
 CONFIGS_START, CONFIGS_START_END = 0x1EA210, 0x1EA216     # on_configs_loaded's start, after its replayed prologue
 ALIGN, ALIGNED = 0x295AA5, 0x295AB8                       # process_hands_ik before calculate_aim_alignment; after
 LIST_HEAD = 0x1F1D66C                                     # the console's list of variables
-ENDS = VIEW_ENDS + (CONFIGS_START_END, ALIGNED, DICT_QUERY_END, DICT_CONFIGS_END, COOK_WEAPON, ASKED_END, READY_END, LOADED_END, DRAW_END, CULLED_END,
+COOKED_SHOT, COOKED_SHOT_END = 0x2F1FD3, 0x2F1FD8
+ENDS = VIEW_ENDS + (COOKED_SHOT_END, CONFIGS_START_END, ALIGNED, DICT_QUERY_END, DICT_CONFIGS_END, COOK_WEAPON, ASKED_END, READY_END, LOADED_END, DRAW_END, CULLED_END,
         HIDDEN_END, HANDS_END, FINGERS_VIEW_END, SHELLS_END, RELEASE_END, SCOPE_RESULT_END, SCOPE_RESULT_SCOPED)
 
 AK_ID = 3        # the sample's AK-74M
@@ -880,6 +881,47 @@ def weapon_view_settings(original, built, report):
     report(stopped == ALIGNED and ours == theirs, "a weapon the camera did not sample: its alignment the original's")
 
 
+def factory_muzzle_shots(built, report):
+    """Run the hook on distinct private loadout configs, just before publication."""
+    run = Run(built)
+    def array(nodes):
+        children = run.block(0x18 * len(nodes))
+        for index, node in enumerate(nodes):
+            run.emu.mem_write(children + 0x18 * index, bytes(run.emu.mem_read(node, 0x18)))
+        return run.node(4, children, len(nodes))
+
+    for gun, fitted, muzzle_data, expected in (
+        ('factory', {}, True, 'quiet'),
+        ('factory with an optic', {'srp_scope': 2101}, True, 'quiet'),
+        ('replacement', {'srp_muzzle': 2634}, True, 'loud'),
+        ('factory after removal', {}, True, 'quiet'),
+        ('ordinary gun', {'srp_muzzle': 2634}, False, 'quiet'),
+        ('missing observer mix', {'srp_muzzle': 2634}, 'partial', 'quiet'),
+    ):
+        data = {k: run.node(T_INT, v) for k, v in fitted.items()}
+        views = ('first_view', 'third_view')
+        if muzzle_data:
+            alternatives = {v: run.text_node('loud_' + v) for v in views}
+            if muzzle_data == 'partial':
+                del alternatives['third_view']
+            data['srp_muzzle_shot'] = run.table(alternatives)
+        sound_nodes, destinations = {}, {}
+        for v in views:
+            event = array([run.node(T_INT, 257), run.text_node('quiet_' + v)])
+            destinations[v] = run.u32(event) + 0x18
+            sound_nodes[v] = array([event])
+        fire = run.table({'sounds': run.table(sound_nodes)})
+        root = run.table({'states': run.table({'fire': fire}), 'data': run.table(data)})
+        resource = run.block(0x110)
+        run.u32(resource + 0x108, root)
+        run.run(COOKED_SHOT, [COOKED_SHOT_END], STACK, esi=resource)
+        def selected(v):
+            node = destinations[v]
+            return bytes(run.emu.mem_read(run.u32(node), run.u16(node + 0x16)))
+        report(all(selected(v) == (expected + '_' + v).encode() + bytes(1) for v in views),
+               f'{gun}: both firing views keep the correct sound in the cooked config')
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -899,6 +941,7 @@ def main():
     for data, patched in [(original, False), (built, True)]:
         weapon_projection(data, patched, report)
     weapon_view_settings(original, built, report)
+    factory_muzzle_shots(built, report)
 
     def with_table(data=built):
         run = Run(data)
