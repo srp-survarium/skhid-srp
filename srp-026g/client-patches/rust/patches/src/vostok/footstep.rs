@@ -247,14 +247,14 @@ pub struct MovementSubscription<'t> {
 
 impl<'t> MovementSubscription<'t> {
     pub fn listening(ctx: &'t Context<'_>) -> Option<Self> {
-        use raw::site::sprint_audio_listen as site;
+        use raw::site::movement_audio_listen as site;
         // SAFETY: EDI owns the active effect and EBP is its player through this call.
         unsafe { Some(Self { item: site::item(ctx)?, player: site::player(ctx)?, _thread: ctx.thread() }) }
     }
 
     pub fn removing(ctx: &'t Context<'_>) -> Option<Self> {
         // SAFETY: deactivate reads this same item's player immediately after the site.
-        let item = unsafe { raw::site::sprint_audio_remove::item(ctx)? };
+        let item = unsafe { raw::site::movement_audio_remove::item(ctx)? };
         Some(Self { item, player: unsafe { item.player()? }, _thread: ctx.thread() })
     }
 
@@ -292,9 +292,6 @@ impl<'t> MovementSubscription<'t> {
 /// A contact of the movement channels. The native rifle and pistol sets both
 /// select the AK left-strafe clip.
 pub enum MovementCue {
-    /// A sprint clip's own contact (its native one, `srp_body_contacts`) while
-    /// the state is a sprint's: sound, decal and particles.
-    Sprint(Foot),
     LeftStrafe,
     Audio(Foot),
     Body(Foot),
@@ -341,8 +338,6 @@ impl<'t> MovementEffect<'t> {
             }
             let state = effect.logic()?.state()?;
             let cue = match (read(state.movement()), read(params.domain())) {
-                (3, 7) => MovementCue::Sprint(Foot::Left),
-                (3, 8) => MovementCue::Sprint(Foot::Right),
                 (1..=4, 5) => MovementCue::Audio(Foot::Left),
                 (1..=4, 6) => MovementCue::Audio(Foot::Right),
                 (1..=4, 7) => MovementCue::Body(Foot::Left),

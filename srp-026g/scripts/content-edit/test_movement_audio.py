@@ -18,3 +18,12 @@ class MovementAudio(unittest.TestCase):
         body, audio = after[3][1:]
         self.assertEqual(body, dict(original, name='srp_body_contacts', domains=[8, 7]))
         self.assertEqual(audio, dict(name='srp_movement_audio', type=2, knots=[2, 8, 14], domains=[0, 1, 2]))
+
+    def test_native_track_stays_as_the_base_has_it(self):
+        source = bytearray(clip(18, [4]))
+        editor.add_event_channel(source, editor.clip_parse(source)[3],
+                                 dict(name='player_sound_events', type=2, knots=[1, 10], domains=[1, 0]))
+        old = dict(frames=18, knots=[1, 10], domains=[1, 0])
+        self.assertEqual(editor.movement_sound_track(source, old, dict(old, channel='player_sound_events')), bytes(source))
+        with self.assertRaises(ValueError):
+            editor.movement_sound_track(source, old, dict(old, channel='player_sound_events', knots=[1, 9]))

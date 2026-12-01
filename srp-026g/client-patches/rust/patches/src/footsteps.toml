@@ -18,16 +18,16 @@ site = "player_sound.foot_material"
 handler = "on_foot_material"
 
 [[hook]]
-site = "sprint_audio.listen"
-handler = "on_sprint_listen"
+site = "movement_audio.listen"
+handler = "on_movement_listen"
 
 [[hook]]
-site = "sprint_audio.remove"
-handler = "on_sprint_remove"
+site = "movement_audio.remove"
+handler = "on_movement_remove"
 
 [[hook]]
-site = "sprint_audio.beat"
-handler = "on_sprint_beat"
+site = "movement_audio.contact"
+handler = "on_movement_contact"
 
 [[hook]]
 site = "step.contact_sound"

@@ -141,27 +141,26 @@ pub fn decide(thread: &Thread, step: Step) -> Decision {
     STEPS.with(thread, |steps| steps.decide(step))
 }
 
-pub fn on_sprint_listen(ctx: &mut Context<'_>) -> Flow<NoExit> {
+pub fn on_movement_listen(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(sub) = MovementSubscription::listening(ctx) {
-        sub.listen(crate::vostok::footsteps_on_sprint_beat_entry());
+        sub.listen(crate::vostok::footsteps_on_movement_contact_entry());
     }
     Flow::Continue
 }
 
-pub fn on_sprint_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
+pub fn on_movement_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(sub) = MovementSubscription::removing(ctx) {
         sub.remove();
     }
     Flow::Continue
 }
 
-/// The movement channels' contacts: a sprint clip's own (its markers on
-/// `srp_movement_audio`, domains 0..2, are nothing), and the run and crouch
-/// clips' that #3019 retimed.
-pub fn on_sprint_beat(effect: &MovementEffect<'_>, event: &crate::vostok::reload::AnimationEvent<'_>) -> u32 {
+/// The movement channels' contacts of the run and crouch clips that #3019
+/// retimed (`movement-sounds-069d.json`); the sprint clips keep their native
+/// ones (room-acoustics.md).
+pub fn on_movement_contact(effect: &MovementEffect<'_>, event: &crate::vostok::reload::AnimationEvent<'_>) -> u32 {
     if let Some(pulse) = effect.pulse(event) {
         match pulse.cue {
-            MovementCue::Sprint(foot) => Contact::Combined.deliver(&pulse, foot),
             MovementCue::LeftStrafe => Contact::Audio.deliver(&pulse, Foot::Left),
             MovementCue::Audio(foot) => Contact::Audio.deliver(&pulse, foot),
             MovementCue::Body(foot) => Contact::Body.deliver(&pulse, foot),

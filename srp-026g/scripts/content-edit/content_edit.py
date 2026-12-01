@@ -150,7 +150,8 @@ Edits (edits.json):
                                                        each {"name", "type", "knots", "domains"}; the bone
                                                        tracks stay byte for byte (see clip_parse)
   "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
-                                                       frames, knots and domains at both ends are explicit.
+                                                       frames, knots and domains at both ends are explicit;
+                                                       a player_sound_events target keeps the native one.
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -2309,11 +2310,17 @@ def add_event_channel(buf, frm, add):
 
 
 def movement_sound_track(source, old, target):
-    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte."""
+    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte.
+    A `player_sound_events` target is the native track itself, as `old` (the clip as the base has
+    it: a loop whose subscribed knots must stay where they are, room-acoustics.md)."""
     start, heads, tracks, channels, pads = clip_parse(source)
     index, = (i for i, c in enumerate(channels) if c['name'] == 'player_sound_events' and c['type'] == 2)
     if old != dict(frames=clip_end(tracks), knots=channels[index]['knots'], domains=channels[index]['domains']):
         raise ValueError(f'movement sound track differs from {old}')
+    if target['channel'] == 'player_sound_events':
+        if dict(target, channel=None) != dict(old, channel=None):
+            raise ValueError(f'a native movement sound track stays as it is: {target} is not {old}')
+        return bytes(source)
     frames, knots, domains = target['frames'], target['knots'], target['domains']
     if (not math.isfinite(frames) or frames <= 0 or not knots or len(knots) != len(domains)
             or not all(0 <= k < frames for k in knots) or sorted(set(knots)) != knots
