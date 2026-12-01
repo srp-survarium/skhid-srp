@@ -554,13 +554,15 @@ def record_version(data):
     return record[0], len(record)
 
 
-def round_trip(game, name, now, body):
+def round_trip(game, name, now, body, saved_as):
     """Failures of `game` loading `body` and saving it at once: [(what, the bytes that differ, the world, the
-    line)]."""
+    line)]. It saves what it read, but for a turn record's foot transfer (SAVED_AS): the tails of `saved_as`."""
     game.log = []
     read = game.load(now, body)
+    tails = {place: saved_as[start + tail_at(saved_as[start:end]):end] for place, start, end in walk(saved_as)}
     failures = []
-    for place, (player, record, carry) in read.items():
+    for place, (player, record, _) in read.items():
+        carry = tails[place]
         saved = game.save(player)
         for what, loaded, written in (("record", record, saved[0]), ("carry", carry, saved[1])):
             where = f"{name} place {place} {what}"
@@ -572,6 +574,11 @@ def round_trip(game, name, now, body):
                                                  f"saved {written.hex()}"))
     failures += [("log", (), name, f"{name}: {line}") for line in game.log if NOT_MATCHING.search(line)]
     return failures
+
+
+# Revision 79 saved a foot transfer with the turn record (tags 55h and 56h). The game reads such a record,
+# keeps its samples alone and saves them as a plain record (54h), or none when it has no samples.
+SAVED_AS = {"feet": True, "step": False, "settling": False}
 
 
 def summary(failures, worlds):
@@ -662,20 +669,22 @@ def main():
     recorded = worlds(args.worlds)
     loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
-    variants = [("recorded player tails", loaded)]
+    variants = [("recorded player tails", [(name, now, body, body) for name, now, body in loaded])]
     for sights, spring, turn in itertools.product((False, True), (False, True), (False, True, "step", "feet", "settling")):
-        fixtures = [(name, now, with_extensions(body, now, sights, spring, turn)) for name, now, body in loaded]
-        if fixtures != loaded:
+        fixtures = [(name, now, with_extensions(body, now, sights, spring, turn),
+                     with_extensions(body, now, sights, spring, SAVED_AS.get(turn, turn)))
+                    for name, now, body in loaded]
+        if fixtures != variants[0][1]:
             variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}, turn {turn}", fixtures))
     for tail, worlds_of in variants:
         resync = Game(patched, OWN_KITS["fresh A"])
         for what in [*games, "resync"]:
             failures = []
-            for name, now, body in worlds_of:
+            for name, now, body, saved_as in worlds_of:
                 game = resync if what == "resync" else games[what]()
                 if args.contexts:
                     game.validation_context = contexts[name]
-                failures += round_trip(game, name, now, body)
+                failures += round_trip(game, name, now, body, saved_as)
             for _, _, _, line in failures[:args.show]:
                 print(f"  FAIL  {what}: {line}")
             print(f"  {'FAIL' if failures else 'ok'}  {what}: {len(worlds_of)} worlds loaded and saved at once "
