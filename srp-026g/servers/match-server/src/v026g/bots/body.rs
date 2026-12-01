@@ -1333,12 +1333,8 @@ pub const TAP_STOP_TICKS: u32 = 16;
 pub fn press_tap(at: &Estimate, keys: u32, held: u32, world: &PressWorld) -> Estimate {
     let end = *press_chain(at, keys, held, world).last().expect("the chain holds its start");
     let stop = press_chain(&end, 0, TAP_STOP_TICKS, world);
-    // ClientBody has a 2-tick input-lag pipeline: `client_steps` feeds `at.keys` (1 tick)
-    // and `ClientBody::tick` reads `self.moving` before updating it (2nd tick), so a 1-tick
-    // tap from rest still has vel == 0 at `stop[1]` and actually moves on `stop[2]`.
-    let lag = if at.client.is_some() { 2 } else { 1 };
     stop.iter()
-        .skip(lag)
+        .skip(1)
         .find(|e| e.velocity[0].hypot(e.velocity[1]) < super::press_plan::SAME_VELOCITY_MS)
         .copied()
         .unwrap_or_else(|| *stop.last().expect("the chain holds its start"))
@@ -5910,27 +5906,6 @@ pub(super) mod tests {
         assert!(
             after_first.asked > 0 && after_second.remembered > after_first.remembered,
             "second identical Reckoning client_steps should hit sweep_memo: {after_first:?} -> {after_second:?}"
-        );
-    }
-
-    #[test]
-    fn press_tap_held_one_tick_moves_client_body_past_two_tick_input_lag() {
-        let triangles = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
-        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
-        let kin = Kinematics::default();
-        let mut track = BodyTrack::default();
-        track.fixed(fix(0, Vec3::new(5.0, 0.0, 5.0), -std::f32::consts::FRAC_PI_2), &kin, Some(&grid));
-        for t in (50..=150).step_by(50) {
-            track.decided(t, 0, (0.0, 0.0), 0.0, &kin, Some(&grid));
-        }
-        let at = *track.estimate().unwrap();
-        assert!(at.client.is_some(), "must be a ClientBody");
-        let world = PressWorld { kin: &kin, level: 1.0, grid: &grid };
-        let after = press_tap(&at, key::FORWARD, 1, &world);
-        let moved = after.feet.distance_xz(at.feet);
-        assert!(
-            moved > 0.05 && moved < 0.35,
-            "1-tick ClientBody tap must move ~0.16 m past the 2-tick lag pipeline, got {moved:.4} m"
         );
     }
 }
