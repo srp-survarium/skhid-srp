@@ -46,6 +46,11 @@
 //!   Full rooms queue newcomers; three ready waiters in the same bracket
 //!   (Play's or a public room's Queue alike) open another room.
 //!   Only private rooms may be created by a client.
+//! - **Its own room.** One open room is the lobby's ([`STANDING_NAME`],
+//!   `room_stand`; the owner's of 2026-12-01): there from the start with
+//!   nobody in it, max level the highest, its pool the match pool's Free
+//!   for All maps alone. Play never fills it and its queue opens no other
+//!   room (`Room::is_public`): Join and its Queue alone.
 //! - **Squads** (two at most; the owner's of 2026-10-31,
 //!   `docs/notes/squads.md`): Play, Join and a queue take the mate along
 //!   when it is free in the lobby ([`Core::room_mate`]), into the same room
@@ -88,7 +93,9 @@ use std::time::Instant;
 use session::matchmaking_policy::{self as policy, Closed, Worth};
 use session::v026g::presets::{self, Offer};
 use session::v026g::room_settings::{self, RoomSettings};
-use session::v026g::rooms::{self as model, Door, Due, QueueChoice, Refused, Spec, Stage, Waiting};
+use session::v026g::rooms::{
+    self as model, Door, Due, Host, QueueChoice, Refused, Spec, Stage, Waiting,
+};
 use session::v026g::{matchmaking, quests, rules};
 use session::{LockExt, QueuePool, Strength};
 use survarium::v026g::lobby::presets::PresetDone;
@@ -105,6 +112,10 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use super::MAINTENANCE_WINDOW;
 use super::core::{Core, Who};
 use super::play::{MatchPlayer, Running, match_profile};
+
+/// The name of the lobby's own room in the list, where a player's has its
+/// maker's (the owner's of 2026-12-01: "it should be named FFA-only").
+const STANDING_NAME: &str = "FFA-only";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PublicBracket {
@@ -136,7 +147,7 @@ impl PublicBracket {
     }
 
     fn contains(self, room: &model::Room) -> bool {
-        room.is_open() && room.max_level() == self.max_level()
+        room.is_public() && room.max_level() == self.max_level()
     }
 }
 /// The rooms' settings in the lobby.
@@ -1390,7 +1401,7 @@ impl Core<'_> {
         });
         Member {
             gear,
-            owner: account_id == room.owner,
+            owner: room.owner() == Some(account_id),
             me: account_id == who.account_id,
             in_match: room.in_match.contains(&account_id),
             fit: self.member_fit(account_id),
@@ -1484,7 +1495,7 @@ impl Core<'_> {
             wait: room.spec.wait,
             phase,
             secs,
-            owner: room.owner == who.account_id,
+            owner: room.owner() == Some(who.account_id),
             pool: room.pool.len() as u16,
             serial: room.serial,
             kind: room.spec.door.kind(),
@@ -1660,7 +1671,7 @@ impl Core<'_> {
             max_level: best.max_level(),
             players: best.members.len() as u8,
             size: best.spec.size,
-            name: self.name_of(best.maker).unwrap_or_default(),
+            name: self.room_name(best),
         })
     }
 
@@ -1732,12 +1743,65 @@ impl Core<'_> {
                     secs,
                     map_id,
                     kind: room.spec.door.kind(),
-                    name: self.name_of(room.maker).unwrap_or_default(),
+                    name: self.room_name(room),
                 }
             })
             .collect();
         let my_key = self.rooms.key_of(who.account_id).unwrap_or(0);
         wire::room_list(&rows, rows.len(), my_key, count)
+    }
+
+    /// A room's name: its maker's, the lobby's own [`STANDING_NAME`].
+    fn room_name(&self, room: &model::Room) -> String {
+        match room.host {
+            Host::Player(maker) => self.name_of(maker).unwrap_or_default(),
+            Host::Lobby => STANDING_NAME.to_owned(),
+        }
+    }
+
+    /// The lobby's own room is there (the owner's of 2026-12-01: "one
+    /// always open room on lvl 15 which is just ffa everywhere", "join
+    /// only"): made with nobody in it at the first tick, and again after a
+    /// maintenance that did not come (it is disbanded with the others when
+    /// one is near). Open to the highest equipment level, as big and as
+    /// quick as a room Play makes, its pool the match pool's Free for All
+    /// maps: every card a free-for-all, each with its twist as any open
+    /// room's. None while the match pool has no such map.
+    fn room_stand(&mut self) {
+        if self.rooms.standing().is_some() || self.maintenance_is_near() {
+            return;
+        }
+        let free_for_all = maps::GameMode::FreeForAll.lobby_number();
+        let pool: Vec<maps::MapId> = self
+            .room_entries()
+            .iter()
+            .filter(|entry| !entry.extra && entry.mode == free_for_all)
+            .map(|entry| entry.map_id)
+            .collect();
+        let rules = wire::rules();
+        let spec = Spec {
+            size: rules.default.size,
+            wait: rules.default.wait,
+            door: Door::Open {
+                max_level: rules.level_most,
+            },
+            min_players: 2 * rules.default.min_side,
+        };
+        let maps = pool.len();
+        let rng = &mut self.rng;
+        if let Ok(key) = self
+            .rooms
+            .stand(spec, pool, &mut |bound| rng.below(bound as u32) as usize)
+        {
+            log::info!(
+                "Room {key}: the lobby's own, \"{STANDING_NAME}\": {} v {}, max level {}, wait {} s, \
+                 {maps} Free for All maps",
+                spec.size,
+                spec.size,
+                rules.level_most,
+                spec.wait
+            );
+        }
     }
 
     /// A room's level: the level its match would have with its members now
@@ -2086,6 +2150,7 @@ impl Core<'_> {
     /// over start, and members free in the lobby while their room's match
     /// is played go into it.
     pub(super) fn room_tick(&mut self, now: Instant) {
+        self.room_stand();
         // What the site shows of the rooms.
         self.store.set_room_counts(session::RoomCounts {
             rooms: self.rooms.len(),

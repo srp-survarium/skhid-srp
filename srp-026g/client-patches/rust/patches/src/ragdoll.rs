@@ -911,6 +911,7 @@ enum Cull {
 pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::artefact_carry::on_bones(ctx);
     if let Some(bones) = DrawnBones::at(ctx) {
+        crate::observer_turn::draw(&bones);
         STATE.with(ctx.thread(), |state| apply(state, &bones));
     }
     Flow::Continue

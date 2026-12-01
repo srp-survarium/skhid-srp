@@ -712,6 +712,9 @@ and spatial review; they still need multiplayer playtesting for balance.
 
 - **Rooms:** a mode of the pool, as Research is: in every room's default pool, a mode tick of the
   create window.
+  - **The "FFA-only" room** (the owner, 2026-12-01): the lobby's own open room, always there,
+    max level 15, whose pool is the free-for-all maps alone; entered by Join, never by Play
+    (`rooms.md`, "The lobby's own room").
   - **A mode of the general pool, on one card at the most** (the owner, 2026-11-22: "all columns
     should draw from a general pool", "there can only be one ffa (or none)", "first choose ffa,
     then its version"): every vote, public or private, draws each card's mode alike among the
@@ -795,6 +798,11 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     based on this"): "FFA: Saloon (Winchester)" and "FFA: Saloon" (the Colt alone).
 
   Won, the card's match plays its twist.
+- **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist" should
+  never repeat, every single FFA should be different"; `twist::deal`, `rooms.md`, "A free-for-all
+  card's twist"): the plain mode and each twist once a vote, Saloon of either variation one,
+  Roulette of any band one. It shows in a vote of several free-for-alls: the lobby's own room's
+  ("FFA-only", four of them).
 - **Military Warehouses: a twist only** (the owner, 2026-11-22: "military warehouses should not be
   playable on general ffa, only ffa: racket and other variants"). A property of the map's data, not
   of the code: srp's key `mode.srp_twists_only = true` in its Free for All config
