@@ -350,7 +350,7 @@ def with_extensions(body, now, sights, spring, turn):
         carry = carry_at(state)
         prefix = state[:tail_at(state)]
         if turn:
-            prefix += struct.pack("<BBIBfBfBB", 0x54, 2, now, 45, 1.5, 5, -0.75, 2, 0x54)
+            prefix += struct.pack("<BBIBfBfBB", 0x54, 2, now, 224, 1.5, 5, -0.75, 2, 0x54)
         state = prefix + state[carry:carry + CARRY]
         if sights:
             first, second = ((1, 0), (2, now - 30)) if place % 2 == 0 else ((3, now - 30), (0, 0))

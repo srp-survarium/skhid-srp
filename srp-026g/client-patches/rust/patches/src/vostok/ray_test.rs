@@ -422,14 +422,13 @@ impl<'t> RayTest<'t> {
                 let Some(key) = body.life() else { return false };
                 let Some((start, end)) = crate::observer_turn::endpoints(body.thread(), key, step, |a, b| (*a, *b)) else { return false };
                 if start.count == 0 || start.count != end.count { return false }
-                let end_time = step.from().after(step.ms());
-                let turn = |share| {
-                    let radians = crate::observer_turn::crossing_turn(body.thread(), key, end_time, share * step.ms() as f32);
+                let (start_turn, crossing_turn) = crate::observer_turn::crossing_turns(body.thread(), key, step, crossed);
+                let turn = |radians: f32| {
                     // Bullet mirrors the game's Z, reversing the handedness of yaw.
                     Pose::new(Quat::from_axis_angle(Vec3::Y, crate::observer_turn::phase(-radians)), Vec3::ZERO)
                 };
-                let start_to_end = turn(1.0).inverse();
-                let at = turn(crossed);
+                let start_to_end = turn(start_turn).inverse();
+                let at = turn(crossing_turn);
                 let centre: [f32; 4] = floats(world.origin());
                 if read(body.shape.shape_type()) != 31 { return false }
                 let compound = body.shape.compound();

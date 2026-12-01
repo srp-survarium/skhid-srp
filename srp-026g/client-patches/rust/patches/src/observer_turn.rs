@@ -1,9 +1,9 @@
-//! Applied mouse turns reach the third-person model over one simulation
-//! tick. Rendering and damage use the same timeline, including on restore.
+//! Rendering, damage and fractional bullet crossings share a third-person
+//! turn trajectory reconstructed from applied inputs, including on restore.
 #![forbid(unsafe_code)]
 
 use ::ragdoll::math::sin_cos;
-use srp_validate::world::turn::{HISTORY_MS, TurnRecord, WINDOW_MS};
+use srp_validate::world::turn::{HISTORY_MS, TURN_MS, TurnRecord};
 use crate::vostok::{Context, Flow, Lock, NoExit};
 use crate::vostok::carry_runtime::{self, Key, PlayerSite};
 use crate::vostok::draw::DrawnBones;
@@ -95,13 +95,43 @@ impl History {
     /// at a crossing up to one tick earlier. Future turns contribute their
     /// entire signed delta until their input time.
     fn residual(&self, end: GameTime, before_ms: f32) -> f32 {
-        self.iter().map(|s| {
+        let mut fast = 0.0;
+        let mut slow = 0.0;
+        for s in self.iter() {
             let age = end.since(s.time);
-            if age >= HISTORY_MS { return 0.0 }
-            let remaining = (WINDOW_MS as f32 - age as f32 + before_ms).clamp(0.0, WINDOW_MS as f32);
-            s.radians * (remaining / WINDOW_MS as f32)
-        }).sum()
+            if age >= HISTORY_MS { continue }
+            let elapsed = age as f32 - before_ms;
+            fast += s.radians * (1.0 - elapsed / 50.0).clamp(0.0, 1.0);
+            slow += s.radians * remaining_turn(elapsed);
+        }
+
+        // Combine the two signed paths *after* accumulating inputs. Splitting
+        // a turn across input records must not turn a flick into small nudges.
+        // Follow the fast path exactly when the two headings are close.
+        let lead = slow - fast;
+        let magnitude = lead.abs();
+        const KNEE: f32 = 3.0_f32.to_radians();
+        if magnitude <= KNEE { return fast }
+        // Join the identity to a bounded 6-degree lead with matching slopes
+        // at both ends. Reversals can cross the knee in either direction.
+        let u = (magnitude - KNEE).min(2.0 * KNEE);
+        let advance = KNEE + u * (1.0 - u / (4.0 * KNEE));
+        slow - advance.copysign(lead)
     }
+}
+
+/// Fraction still unapplied on the long path. Integrate a constant turn
+/// speed with 20 ms of acceleration and deceleration at each end.
+fn remaining_turn(elapsed: f32) -> f32 {
+    const RAMP: f32 = 20.0;
+    const END: f32 = TURN_MS as f32;
+    const TRAVEL: f32 = END - RAMP;
+    if elapsed <= 0.0 { return 1.0 }
+    if elapsed >= END { return 0.0 }
+    if elapsed < RAMP { return 1.0 - elapsed * elapsed / (2.0 * RAMP * TRAVEL) }
+    let left = END - elapsed;
+    if left < RAMP { return left * left / (2.0 * RAMP * TRAVEL) }
+    (left - RAMP * 0.5) / TRAVEL
 }
 
 struct Life { key: Key, history: History }
@@ -113,12 +143,15 @@ fn residual(thread: &Thread, key: Key, end: GameTime, before_ms: f32) -> f32 {
     })
 }
 
-/// Difference between the visible headings at the two times, expressed as
-/// a correction from the step-end damage pose in the game's coordinate frame.
-pub fn crossing_turn(thread: &Thread, key: Key, end: GameTime, before_ms: f32) -> f32 {
+/// Sample both signed corrections from the same history and step-end pose.
+pub fn crossing_turns(thread: &Thread, key: Key, step: Step, crossed: f32) -> (f32, f32) {
     LIVES[key.index].with(thread, |life| {
-        life.as_ref().filter(|l| l.key == key).map_or(0.0, |l|
-            l.history.residual(end, before_ms) - l.history.residual(end, 0.0))
+        let Some(life) = life.as_ref().filter(|l| l.key == key) else { return (0.0, 0.0) };
+        let end = step.from().after(step.ms());
+        let duration = step.ms() as f32;
+        let reference = life.history.residual(end, 0.0);
+        (life.history.residual(end, duration) - reference,
+         life.history.residual(end, crossed * duration) - reference)
     })
 }
 
@@ -247,25 +280,55 @@ mod tests {
         h.record(start, 1.5);
         h.record(start, 0.5);
         h.record(start.after(25), -1.0);
-        assert_eq!(h.residual(start.after(25), 0.0), 0.0);
-        assert!((h.residual(start.after(50), 12.5) + 0.25).abs() < 1e-6);
+        let at_reversal = h.residual(start.after(25), 0.0);
+        let mut before = History::EMPTY;
+        before.record(start, 2.0);
+        assert!((at_reversal - (before.residual(start.after(25), 0.0) - 1.0)).abs() < 1e-6);
+        for ms in [1.25, 12.5, 35.75] {
+            let same_time = h.residual(start.after(50), ms);
+            assert!((same_time - h.residual(start.after(51), ms + 1.0)).abs() < 1e-6);
+        }
         let mut bytes = [0; TurnRecord::MAX_BYTES];
         let saved = TurnRecord::encode(start.after(25).0, h.iter().map(|s| (s.time.0, s.radians)), &mut bytes);
         let mut restored = History::EMPTY;
         for (t, radians) in TurnRecord::prefix(saved).unwrap().0.samples() {
             restored.record(GameTime(t), radians);
         }
-        for ms in 25..=100 {
+        for ms in 25..=HISTORY_MS {
             assert_eq!(h.residual(start.after(ms), 0.0), restored.residual(start.after(ms), 0.0));
         }
+    }
+
+    #[test]
+    fn small_corrections_and_large_flicks_at_render_times() {
+        let start = GameTime(500);
+        let mut small = History::EMPTY;
+        small.record(start, 2.0_f32.to_radians());
+        assert!((small.residual(start.after(25), 0.0).to_degrees() - 1.0).abs() < 1e-5);
+        assert_eq!(small.residual(start.after(50), 0.0), 0.0);
+        let flick = 94.0_f32.to_radians();
+        let mut whole = History::EMPTY;
+        whole.record(start, flick);
+        let mut split = History::EMPTY;
+        split.record(start, flick * 0.5);
+        split.record(start, flick * 0.5);
+        for ms in 0..=TURN_MS {
+            let t = start.after(ms);
+            let now = whole.residual(t, 0.0);
+            assert_eq!(now, split.residual(t, 0.0));
+            let later = whole.residual(t.after(22), 0.0);
+            assert!(later <= now && (now - later).to_degrees() < 14.0);
+        }
+        assert_eq!(whole.residual(start.after(TURN_MS), 0.0), 0.0);
+        assert!(whole.residual(start.after(TURN_MS), 50.0) > 0.0);
     }
 
     #[test]
     fn dense_input_and_long_idle() {
         let mut h = History::EMPTY;
         for t in 0..300 { h.record(GameTime(t), 1.0); }
-        assert_eq!(h.len, 100);
-        assert!((h.residual(GameTime(299), 0.0) - 25.5).abs() < 1e-4);
+        assert_eq!(h.len, HISTORY_MS as usize);
+        assert!((h.residual(GameTime(299), 0.0) - (88.0 - 6.0_f32.to_radians())).abs() < 1e-4);
         h.record(GameTime(800), -1.0);
         assert_eq!(h.len, 1);
     }

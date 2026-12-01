@@ -3,7 +3,43 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
-## 2026-12-01 — third-person turns and bullet crossing poses
+## 2026-12-01 — easing large observer turns after the two-client trial
+
+In match `19ef827e` the observer still saw large flicks snap with the first
+50 ms implementation. The revised trajectory keeps small corrections on that
+path and eases larger accumulated turns for up to 175 ms. The snapshot now
+retains 225 ms to cover the same pose at a bullet crossing.
+
+- **Measured with stock 0.26 animations.** Replayed two signed 94° inputs sent
+  to the observer 250 ms apart. At a 45 FPS cap the largest measured change
+  in projected head heading was 60.2° over 32 ms before and 21.8° over 36 ms
+  after. Interpolating each measured heading trace to compare equal 22.22 ms
+  intervals gave peaks of 41.8° and 13.5°. On the recorded consecutive turns
+  during a jump, the respective equal-interval peaks were 41.6° and 31.9°.
+- **Compared with the 0.69 movement branch.** On the same jumping input, the
+  50 ms build's peak of 50.7° in 27 ms became 34.6° in 24 ms. The revised
+  render and damage head centres agreed within 0.008 mm at 142 measured
+  timestamps. The five timestamps shared exactly with the previous build
+  had bit-identical root position and horizontal facing.
+- **Crossing accuracy.** The linked native convex-ray test hits the curved
+  path of a 94° flick in the following step and misses its chord. In an
+  independent check, 14 stock standing-turn frames held out between pairs
+  of measured endpoints agreed within 0.01 mm at the head. Across 51
+  holdouts including jumping and landing, p95 was 1.53 cm and the maximum
+  4.94 cm, at landing. The latter is a reconstruction of animated body
+  motion between samples. Full-roster cost and network corrections remain
+  unmeasured.
+- **Played and restored.** Two local stock clients exercised turns, jumping
+  reversals, strafing and shots in match `043eedcb`. All 18 uploads and
+  dumps passed the server checker. Ten dumps round-tripped natively on two
+  fresh kit configurations and over preceding worlds. All optional-record
+  combinations passed with a 224 ms old turn in the linked fixture.
+- **Checks and release.** The final linked bullet regression passed
+  (`19820be2ea5c`). Client unit tests passed (703, with 3 ignored). Clippy
+  reports the existing `manual_is_multiple_of` warning in `hold_keys.rs`.
+  These are local test builds.
+
+## 2026-12-01 — first 50 ms third-person turn build and bullet crossing poses
 
 - **Implemented on the 0.26g client.** The third-person skeleton and damage
   skeleton share a 50 ms turn. The bullet query interpolates each hit shape
@@ -30,6 +66,7 @@ Statuses distinguish implementation, host/native testing, real play and release.
   replication under packet loss are open measurements.
 - **Release status.** Local test builds only. The feature has its own pending
   simulation change and requires integration testing again if either PR moves.
+
 ## 2026-12-01 — donor firing sounds and both factory-silenced SR-3Ms
 
 Both SR-3Ms now use the same factory-muzzle rule as the 9A-91, Vector, suppressed

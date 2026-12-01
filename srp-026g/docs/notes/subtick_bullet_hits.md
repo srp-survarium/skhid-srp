@@ -57,12 +57,19 @@ recorded before it play out otherwise and are refused (`simulation_changes.tsv` 
 
 ## Rapid third-person turns and animated hit shapes (patch 266)
 
-A mouse turn changes the player's aim immediately. The world model applies
-each signed turn over the next 50 ms, including when a second turn reverses
-the first one. The draw and damage skeletons apply the same rotation about
+A mouse turn changes the player's aim immediately. The world model follows
+small corrections over 50 ms. For a flick it can take up to 175 ms to reach
+the new heading. The draw and damage skeletons apply the same rotation about
 the feet after evaluating the active movement clip. The carried artefact
 follows the same hand. First-person look, movement, jumping and the 20 Hz
 simulation retain their existing timing.
+
+Both paths accumulate signed inputs on the same clock. The longer path ramps
+turn speed up and down over 20 ms at either end. When the two headings are
+within 3°, the fast heading wins. Beyond that point its lead tapers to a
+maximum of 6°. Applying the blend to the accumulated headings lets several
+smaller inputs produce one fluid turn and lets a reversal take effect during
+a previous turn. Signed turns can accumulate past a full rotation.
 
 For a simulation step ending on the bullet grid, the client captures the
 damage shapes before advancing the player and again after assigning the
@@ -74,14 +81,14 @@ the part, point and normal. The existing nearest-wall and shooter filters
 still apply. A spawn or unavailable pose pair uses the existing collision
 path. An input that splits a step still bounds the rewind to the last part.
 
-A world can carry the last 100 ms of signed yaw, one aggregate per occupied
-millisecond. Fifty milliseconds cover the visible turn and the preceding
-fifty cover a bullet crossing earlier in the step. The optional record sits
+A world can carry the last 225 ms of signed yaw, one aggregate per occupied
+millisecond. The visible turn needs up to 175 ms, and a bullet can cross up
+to 50 ms earlier in the current step. The optional record sits
 immediately before the carry state. Restoring a world rebuilds the turn
 history and discards cached damage shapes. Older snapshots start with an
 empty turn history. The simulation change is listed for the next release.
 
 The linked-client regression cases include a planted head crossing a shot,
-a miss at its later position, a quarter-turn arc, body-part identity and a
+a miss at its later position, the continuing arc of a 94° flick during the next step, body-part identity and a
 nearer wall. These cases test crossing geometry. Comparing the rendered head
 with the damage head on a recorded turn is a separate measurement.

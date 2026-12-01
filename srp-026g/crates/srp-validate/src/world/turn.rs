@@ -1,9 +1,10 @@
-//! Signed yaw applied in the last two 50 ms simulation intervals. The
-//! second interval covers a bullet crossing before the current pose.
+//! Signed yaw still needed to evaluate a world pose or a bullet crossing
+//! in the preceding 50 ms simulation step.
 use crate::reader::Reader;
 
-pub const WINDOW_MS: u32 = 50;
-pub const HISTORY_MS: u32 = 2 * WINDOW_MS;
+pub const TURN_MS: u32 = 175;
+pub const HISTORY_MS: u32 = TURN_MS + 50;
+const _: () = assert!(HISTORY_MS <= u8::MAX as u32);
 pub const MAX_BYTES: usize = 8 + HISTORY_MS as usize * SAMPLE_BYTES;
 const TAG: u8 = 0x54;
 const SAMPLE_BYTES: usize = 5;

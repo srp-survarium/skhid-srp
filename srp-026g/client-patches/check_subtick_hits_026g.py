@@ -393,31 +393,34 @@ def check_turning_target(data):
     wall = w.wall((0.0, 1.2, 5.0), 0.3)
     check(shoot(0.0)["object"] == wall["game"], "wall in front of animated target wins")
 
-    # A signed quarter turn about planted feet. Interpolating the two world
-    # positions directly would put the centre on the chord at x=0.125.
-    # Moving the ray beyond both edges of that chord distinguishes the arc.
+    # Replay a 94-degree planted flick. Between ages 50 and 100 ms the body
+    # follows the constant-speed portion, with the fast lead fully applied.
+    # Orient the fixture relative to the starting heading. A small convex
+    # child one metre from the pivot separates its arc from the chord.
     w.floats(wall["object"] + 0x40, [9.0, 1.2, -5.0, 0.0])
-    w.floats(sphere + 0x20, [0.02])
-    w.floats(sphere + 0x30, [0.02])
+    w.floats(sphere + 0x20, [0.012])
+    w.floats(sphere + 0x30, [0.012])
+    w.emu.reg_write(UC_X86_REG_ESP, esp)
+    w.emu.reg_write(UC_X86_REG_EDI, player)
+    w.emu.reg_write(UC_X86_REG_EBP, esp + 0x80)
+    w.u32(esp + 0x88, G - 100)
+    w.u32(esp + 0x24, 0)
+    angle = struct.pack("<e", math.radians(94))
+    w.emu.mem_write(player + 0x32C, angle + bytes(2))
+    w.emu.emu_start(0x2D877C, 0x2D8782, count=200000)
+    assert w.emu.reg_read(UC_X86_REG_EIP) == 0x2D8782
     w.u32(player + 0x324, G - 50)
-    w.floats(children + 0x50 + 0x30, [0.25, 1.2, 0.0, 0.0])
+    w.floats(children + 0x50 + 0x30, [1.0, 1.2, 0.0, 0.0])
     w.u32(esp + 4, G)
     w.emu.reg_write(UC_X86_REG_ECX, player)
     w.emu.reg_write(UC_X86_REG_ESP, esp)
     w.emu.emu_start(0x2DAA60, 0x2DAA65, count=200000)
-    w.emu.reg_write(UC_X86_REG_ESP, esp)
-    w.emu.reg_write(UC_X86_REG_EDI, player)
-    w.emu.reg_write(UC_X86_REG_EBP, esp + 0x80)
-    w.u32(esp + 0x88, G - 50)
-    w.u32(esp + 0x24, 0)
-    w.emu.mem_write(player + 0x32C, struct.pack("<ee", math.pi / 2, 0.0))
-    w.emu.emu_start(0x2D877C, 0x2D8782, count=200000)
-    assert w.emu.reg_read(UC_X86_REG_EIP) == 0x2D8782
     w.u32(player + 0x324, G)
-    w.floats(children + 0x50 + 0x30, [0.0, 1.2, -0.25, 0.0])
+    turn = struct.unpack("<e", angle)[0] * 50 / (175 - 20)
+    w.floats(children + 0x50 + 0x30, [math.cos(turn), 1.2, -math.sin(turn), 0.0])
     publish()
-    check(shoot(math.sqrt(0.5) * 0.25)["part"] == 1 and shoot(0.125)["object"] == 0,
-          "signed input turns the sampled target on the body arc")
+    check(shoot(math.cos(turn / 2))["part"] == 1 and shoot((1 + math.cos(turn)) / 2)["object"] == 0,
+          "94-degree flick still follows the curved hit-target path in the next simulation step")
 
 
 def main():
