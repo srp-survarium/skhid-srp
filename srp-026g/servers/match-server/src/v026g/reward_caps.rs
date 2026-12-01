@@ -3,7 +3,7 @@
 use session::v026g::match_kind::MatchKind;
 use survarium::v026g::{maps::MapMode, maps::RuleMode, match_msgs::snapshot::Statistics};
 
-use super::{artefact_hunt_cap, kill_cap, research_cap};
+use super::{artefact_hunt_cap, catch_battery_cap, kill_cap, research_cap};
 
 /// The objective rule a match's pay is held to, by its mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,13 +15,17 @@ pub(super) enum Objectives {
     Research,
     /// Puts and brings, within `goal` deliveries a team (`artefact_hunt_cap`).
     ArtefactHunt { goal: u8 },
+    /// Catch the Battery's held-time marks, within a whole win's `marks` a place
+    /// (`catch_battery_cap`).
+    CatchBattery { marks: u32 },
 }
 
 impl Objectives {
     pub fn of(map: &MapMode) -> Self {
-        match (map.mode.rules(), map.artefact_hunt) {
-            (RuleMode::Research, _) => Self::Research,
-            (RuleMode::ArtefactHunt, Some(params)) => Self::ArtefactHunt { goal: params.goal() },
+        match (map.mode.rules(), map.artefact_hunt, map.catch_battery) {
+            (RuleMode::Research, _, _) => Self::Research,
+            (RuleMode::ArtefactHunt, Some(params), _) => Self::ArtefactHunt { goal: params.goal() },
+            (RuleMode::CatchTheBattery, _, Some(params)) => Self::CatchBattery { marks: params.marks() },
             _ => Self::None,
         }
     }
@@ -76,6 +80,7 @@ impl Payment {
                 Objectives::ArtefactHunt { goal } => {
                     artefact_hunt_cap::cap(&mut payment.statistics, goal)
                 }
+                Objectives::CatchBattery { marks } => catch_battery_cap::cap(&mut payment.statistics, marks),
             };
         }
         payment

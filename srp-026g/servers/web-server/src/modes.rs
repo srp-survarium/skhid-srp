@@ -308,7 +308,13 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             lang.t("Carry a battery: your held time counts, through deaths and drops."),
             lang.tf(
                 "First to hold a battery for {0} in all wins.",
-                &[("0", &span(maps.iter().map(|map| map.seconds_to_win), clock))],
+                &[(
+                    "0",
+                    &span(
+                        maps.iter().filter_map(|map| map.catch_battery).map(|params| params.seconds_to_win.get()),
+                        clock,
+                    ),
+                )],
             ),
             lang.tf("Time limit {0}: the longest held time wins.", &[("0", &time)]),
             respawn_line,

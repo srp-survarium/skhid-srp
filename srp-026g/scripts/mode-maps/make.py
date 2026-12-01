@@ -59,8 +59,8 @@ has every Free for All list of release/content.tsv applied and not this one:
   the data has, in its weathers, the maps played with a twist only too (a Catch the Battery map has no
   twist): a copy of the Free for All config under gameplay/game_modes/catch_battery/ (the same file
   name), playing its Free for All project unchanged: mode 19, ui.icon 11 (SrvGameModeIcons frame 12),
-  the mode's names (st_mode_19_name, st_mode_19_description), parameters.seconds_to_win SECONDS_TO_WIN
-  in place of the kill target (kills_to_win), no srp_twists_only, its rule classes CTB_RULES; its
+  the mode's names (st_mode_19_name, st_mode_19_description), the rule's CTB_PARAMETERS in place of
+  the kill target (kills_to_win), no srp_twists_only, its rule classes CTB_RULES; its
   maps_dict row of ids.tsv (CTB_FIRST_ID for the first). Free for All's own configs and projects are
   not touched. Its rows go after the dictionary's last row.
 """
@@ -89,12 +89,17 @@ CTB_EDITS = 'catch-the-battery-maps-1.json'
 PACK_ID, VERSION = 'artefact-hunt-maps', '5'
 FT_MODE, AH_MODE, TDM, FFA, CTB_MODE = 12, 13, 4, 8, 19
 FT_ICON = 4
-# Catch the Battery's loading-screen icon (SrvGameModeIcons frame 12) and what wins it.
-CTB_ICON, SECONDS_TO_WIN = 11, 120
-# Its rule classes, in the world's order: the one place they are set for its configs. Free for all's
-# until the exe's rule is designed; the server's are survarium::v026g::catch_battery::RULE_CLASSES,
-# and it refuses data whose differ.
-CTB_RULES = [93, 91, 94]
+# Catch the Battery's loading-screen icon (SrvGameModeIcons frame 12).
+CTB_ICON = 11
+# Its rule's parameters (docs/notes/catch-the-battery.md, "The exe"): the batteries its cook makes
+# (the most a match plays), the held seconds that win, one battery for every this many players
+# begun, the seconds a battery nobody carries lies before it appears elsewhere. The server's
+# reading of them is survarium::v026g::catch_battery::Params.
+CTB_PARAMETERS = {'victory_items_count': 3, 'seconds_to_win': 120, 'players_per_battery': 7, 'return_after_s': 60}
+# Its rule classes, in the world's order: the time rule, the respawn rule, the mode's rule (class
+# 482), the kd stats. The one place they are set for its configs; the server's are
+# survarium::v026g::catch_battery::RULE_CLASSES, and it refuses data whose differ.
+CTB_RULES = [93, 91, 482, 94]
 # The first ids of a mode ids.tsv has none of: past Artifact Hunt's 300-326, over a byte (exe patch
 # 154); Freeze Tag's apart, with room for Artifact Hunt's to grow; Catch the Battery's past every id
 # taken on 2026-12-01 (552, Vostok Radar Station v0.69's Free for All).
@@ -275,14 +280,13 @@ def free_for_alls(base, dictionary):
 
 
 def rules_edits(target, have, want):
-    """remove_item and append_item edits that make the rule list `have` `want`: its items after the
-    two lists' common start out, `want`'s after it in."""
-    common = 0
-    while common < min(len(have), len(want)) and have[common] == want[common]:
-        common += 1
+    """set, remove_item and append_item edits that make the rule list `have` `want`: each item both
+    have that differs set in place, `have`'s past `want`'s length out, `want`'s past `have`'s in."""
     path = 'mode/rules'
-    return ([{'file': target, 'path': path, 'value': value} for value in have[common:]],
-            [{'file': target, 'path': path, 'value': value} for value in want[common:]])
+    sets = [{'file': target, 'path': f'{path}[{at}]', 'from': old, 'to': new}
+            for at, (old, new) in enumerate(zip(have, want)) if old != new]
+    return (sets, [{'file': target, 'path': path, 'value': value} for value in have[len(want):]],
+            [{'file': target, 'path': path, 'value': value} for value in want[len(have):]])
 
 
 def catch_battery_edits(free, anchor, ids):
@@ -294,20 +298,23 @@ def catch_battery_edits(free, anchor, ids):
         name = cfg.rsplit('/', 1)[-1]
         target = f'{MODES_DIR}catch_battery/{name}'
         parameters, ui = mode['parameters'], mode['ui']
-        if ui.get('icon') != 5 or ui.get('mode_name') != 'st_mode_08_name' or 'kills_to_win' not in parameters:
-            sys.exit(f'{cfg}: not the Free for All config this list copies (icon 5, its names, kills_to_win)')
+        if (ui.get('icon') != 5 or ui.get('mode_name') != 'st_mode_08_name' or 'kills_to_win' not in parameters
+                or set(parameters) & set(CTB_PARAMETERS)):
+            sys.exit(f'{cfg}: not the Free for All config this list copies (icon 5, its names, kills_to_win, '
+                     'none of the rule\'s parameters)')
         edits['copy'].append({'files': MODES_DIR + cfg, 'from': MODES_DIR + cfg.rsplit(name, 1)[0],
                               'to': f'{MODES_DIR}catch_battery/'})
         edits['set'] += [{'file': target, 'path': 'mode/mode', 'from': FFA, 'to': CTB_MODE},
                          {'file': target, 'path': 'mode/ui/icon', 'from': 5, 'to': CTB_ICON}]
-        # The kill target out, the seconds to win in its place.
+        # The kill target out, the rule's parameters in its place.
         gone = ['mode/parameters/kills_to_win'] + (['mode/srp_twists_only'] if 'srp_twists_only' in mode else [])
         edits['remove_key'].append({'files': target, 'keys': gone})
-        edits['add_value'].append({'files': [target], 'table': 'mode/parameters', 'key': 'seconds_to_win',
-                                   'value': SECONDS_TO_WIN})
+        edits['add_value'] += [{'files': [target], 'table': 'mode/parameters', 'key': key, 'value': value}
+                               for key, value in CTB_PARAMETERS.items()]
         edits['replace_string'] += [{'files': target, 'from': 'st_mode_08_name', 'to': 'st_mode_19_name'},
                                     {'files': target, 'from': 'st_mode_08_description', 'to': 'st_mode_19_description'}]
-        out, into = rules_edits(target, mode['rules'], CTB_RULES)
+        sets, out, into = rules_edits(target, mode['rules'], CTB_RULES)
+        edits['set'] += sets
         edits['remove_item'] += out
         edits['append_item'] += into
         rows.append((ids.of(key, CTB_MODE, f'catch_battery/{name}'), f'catch_battery/{name}',
@@ -317,8 +324,10 @@ def catch_battery_edits(free, anchor, ids):
         f'Catch the Battery (mode 19, docs/notes/catch-the-battery.md) on every Free for All map, {len(rows)} '
         'maps in their weathers: each a copy of the map\'s Free for All config under '
         'gameplay/game_modes/catch_battery/, playing its Free for All project unchanged (mode 19, ui.icon '
-        f'{CTB_ICON}, st_mode_19_name and st_mode_19_description, parameters.seconds_to_win {SECONDS_TO_WIN} in '
-        f'place of kills_to_win, no srp_twists_only, rules {CTB_RULES}), maps_dict {spans(r[0] for r in rows)}. '
+        f'{CTB_ICON}, st_mode_19_name and st_mode_19_description, the rule\'s parameters '
+        + ', '.join(f'{key} {value}' for key, value in CTB_PARAMETERS.items())
+        + f' in place of kills_to_win, no srp_twists_only, rules {CTB_RULES} with the rule\'s class 482), '
+        f'maps_dict {spans(r[0] for r in rows)}. '
         'Free for All\'s own configs and projects untouched. Generated by scripts/mode-maps/make.py '
         '--catch-battery, after every list that makes or edits a Free for All config (its rows after the '
         'dictionary\'s last).')

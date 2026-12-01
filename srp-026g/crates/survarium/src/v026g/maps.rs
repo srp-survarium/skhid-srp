@@ -417,9 +417,6 @@ pub struct MapMode {
     pub resources_count: u32,
     /// A free-for-all: the kills that win (`kills_to_win`, 30).
     pub kills_to_win: u32,
-    /// Catch the Battery: the seconds a place must hold a battery in all to win
-    /// (`seconds_to_win`, 120; [`super::catch_battery`]).
-    pub seconds_to_win: u32,
     /// What an open room's card on a free-for-all plays (srp's `mode.srp_twists_only`, refused on
     /// another mode's config): the plain mode or any twist, any twist alone (`true`; the owner,
     /// 2026-11-22, of Military Warehouses: "should not be playable on general ffa, only ffa: racket
@@ -432,6 +429,10 @@ pub struct MapMode {
     /// from the same config ([`artefact_hunt_params`]). Some exactly when
     /// `mode` is [`GameMode::ArtefactHunt`].
     pub artefact_hunt: Option<&'static artefact_hunt_rule::Params>,
+    /// Catch the Battery: its rule's parameters, as its cook reads them from the same config
+    /// ([`super::catch_battery::Params`]). Some exactly when `mode` is
+    /// [`GameMode::CatchTheBattery`].
+    pub catch_battery: Option<super::catch_battery::Params>,
     /// How many respawn points the project has: every entry of its
     /// `server_objects.respawn_points`, whatever its team or layer, is
     /// loaded (`player_respawn_rule_cook` 0x2C6910), so this is how many
@@ -1076,6 +1077,10 @@ impl MapMode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
         };
+        let catch_battery = match rule_mode {
+            RuleMode::CatchTheBattery => Some(super::catch_battery::Params::of_mode(mode)?),
+            _ => None,
+        };
         let objects = project
             .map(|project| {
                 ProjectObjects::from_project(project, rule_mode.has_batteries(), data, dictionary)
@@ -1120,9 +1125,9 @@ impl MapMode {
             tickets_count: int(p, "tickets_count")?,
             resources_count: int(p, "resources_count")?,
             kills_to_win: int(p, "kills_to_win")?,
-            seconds_to_win: int(p, "seconds_to_win")?,
             open_play,
             artefact_hunt,
+            catch_battery,
             respawn_points: objects.respawn_points,
             solo_respawn_points: objects.solo_respawn_points,
             container_teams: objects
@@ -1158,13 +1163,9 @@ impl MapMode {
                     row.project
                 )));
             }
-            if rule_mode == RuleMode::CatchTheBattery
-                && (row.seconds_to_win == 0 || row.solo_respawn_points == 0)
-            {
+            if rule_mode == RuleMode::CatchTheBattery && row.solo_respawn_points == 0 {
                 return Err(ConfigError(format!(
-                    "it is Catch the Battery with {} seconds to win and {} team-2 respawn points in {}",
-                    row.seconds_to_win,
-                    row.solo_respawn_points,
+                    "it is Catch the Battery with no team-2 respawn points in {}",
                     row.project
                 )));
             }
