@@ -84,6 +84,7 @@ impl Correction {
                 let d = hips.apply(joints.thigh) - target.position;
                 let reach =
                     (joints.knee - joints.thigh).length() + (joints.ankle - joints.knee).length();
+                let reach = reach - joints.extension_band(reach);
                 Some((d.y - sqrt(reach * reach - d.x * d.x - d.z * d.z)).max(0.0))
             })
             .fold(0.0_f32, f32::max)
@@ -218,6 +219,15 @@ struct Leg {
     ankle: Vec3,
 }
 
+impl Leg {
+    // Leave room to bend the knee before reaching full extension. A rig
+    // authored with straighter legs keeps at least half its original slack.
+    fn extension_band(self, length: f32) -> f32 {
+        let slack = (length - (self.ankle - self.thigh).length()).max(0.0);
+        (0.024 * length).min(0.5 * slack).max(1e-6)
+    }
+}
+
 fn leg(bones: &DrawnBones<'_>, index: &BoneIndex, side: usize) -> Option<Leg> {
     let get = |n: usize| {
         let i = u32::from(index[n + side * 6]);
@@ -286,16 +296,23 @@ fn leg_corrections(hips: Pose, j: Leg, target: Pose) -> Option<[Pose; 3]> {
     }
     let to_ankle = target.position - thigh;
     let axis = to_ankle.direction()?;
-    let reach = to_ankle
-        .length()
-        .max((a - b).abs() + 1e-6)
-        .min(a + b - 1e-6);
+    let distance = to_ankle.length().max((a - b).abs() + 1e-6);
+    let band = j.extension_band(a + b);
+    let start = a + b - band;
+    // At full extension a tiny ankle displacement can move the knee by
+    // centimetres. Ease into the limit with a matching first derivative.
+    let extra = (distance - start).max(0.0);
+    let reach = distance.min(start) + band * extra / (band + extra);
     let along = (a * a - b * b + reach * reach) / (2.0 * reach);
-    let bend = hips
-        .rotation
-        .rotate(upper)
-        .reject(axis)
-        .direction_or(axis.any_perpendicular());
+    // Transport the authored knee plane with the whole thigh-to-ankle
+    // direction. Projecting the thigh onto the new plane can flip the knee
+    // when the thigh crosses the new axis during a reversal.
+    let authored_axis = (j.ankle - j.thigh).direction()?;
+    let authored_bend = upper
+        .reject(authored_axis)
+        .direction_or(authored_axis.any_perpendicular());
+    let transport = align(hips.rotation.rotate(authored_axis), axis)?;
+    let bend = transport.rotate(hips.rotation.rotate(authored_bend));
     let knee = thigh + axis * along + bend * sqrt(a * a - along * along);
     let ankle = thigh + axis * reach;
     let rigid = |r: Quat, old, new| Pose::new(r, new - r.rotate(old));
@@ -347,6 +364,32 @@ mod tests {
             assert!((foot.apply(leg.ankle) - goal.position).length() < 1e-5);
             assert_eq!(foot.rotation, goal.rotation);
         }
+    }
+
+    #[test]
+    fn knee_follows_the_ankle_through_the_thigh_axis_and_full_extension() {
+        let leg = Leg {
+            thigh: Vec3::new(0.0, 0.90, 0.0),
+            knee: Vec3::new(0.0, 0.46, 0.10),
+            ankle: Vec3::new(0.0, 0.08, 0.0),
+        };
+        let upper = leg.knee - leg.thigh;
+        let length = upper.length() + (leg.ankle - leg.knee).length();
+        let knee_at = |offset| {
+            let foot = Pose::new(Quat::IDENTITY, leg.thigh + offset);
+            let [_, shin, _] = leg_corrections(Pose::IDENTITY, leg, foot).unwrap();
+            shin.apply(leg.knee)
+        };
+        let axis = upper.direction().unwrap();
+        let either_side = Vec3::Z * 0.0001;
+        assert!(
+            (knee_at(axis * 0.65 + either_side) - knee_at(axis * 0.65 - either_side)).length()
+                < 0.001
+        );
+        assert!(
+            (knee_at(axis * (length - 0.0005)) - knee_at(axis * (length + 0.0005))).length()
+                < 0.003
+        );
     }
 
     #[test]

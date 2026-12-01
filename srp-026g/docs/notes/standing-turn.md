@@ -122,3 +122,51 @@ was 2.99 / 1.25 / 1.25 cm. On the 98 swept-spin holdouts it was
 1.28 / 0.65 / 0.65 cm. Some selected reference draws coincide at the two
 higher rates. This capture resolves the improvement from adding a sample.
 Comparing exact 40 Hz and 60 Hz would require separately evaluated poses.
+
+## Knee motion near extension
+
+The fine-angle check starts with an actual resting rifle pose from the
+replay and holds the authored pose fixed to isolate the solver. It evaluates
+the Rust turn, foot-target and leg functions at 1 ms intervals, for every
+integer input from −360° to +360°. Each turn is tested alone and with its
+opposite input applied 50, 175, 250 or 450 ms later. The table gives the
+largest displacement of either knee between consecutive samples, across all
+721 angles. These are offline joint measurements.
+
+| Reversal delay | Moving pivot with hip transfer | With the revised knee |
+| --- | ---: | ---: |
+| Held | 4.16 cm | 1.02 cm |
+| 50 ms | 1.10 cm | 1.05 cm |
+| 175 ms | 4.73 cm | 1.85 cm |
+| 250 ms | 5.28 cm | 1.02 cm |
+| 450 ms | 6.79 cm | 1.07 cm |
+
+The original projection became unstable when the ankle approached the line
+of the thigh. The refined solver transports the original knee plane along
+the change in thigh-to-ankle direction. As a leg approaches full extension,
+the pelvis allows a little more bend, and the ankle approaches the reachable
+limit gradually. The transition starts within 2.4% of the combined thigh
+and shin length, capped at half the original leg's spare reach. The authored
+lengths are maintained throughout. A regression test crosses the thigh axis
+and the extension limit with submillimetre movements of the ankle target.
+
+Two additional native replays applied identical inputs to the weighted and
+refined clients. The table takes the larger displacement of the two knee
+joints over any 12 ms interval, from 25 ms before to 470 ms after the
+reversal. Positions are in player-relative world axes and interpolated to
+equal time intervals. The left/right order follows the on-screen turn.
+
+| Reversed input | When reversed | Original knee, left / right | Refined knee, left / right |
+| --- | ---: | ---: | ---: |
+| 113° | 250 ms | 3.60 / 2.80 cm | 1.20 / 1.76 cm |
+| 148° | 175 ms | 4.59 / 3.62 cm | 2.50 / 3.47 cm |
+| 356° | 450 ms | 26.43 / 9.01 cm | 10.13 / 6.26 cm |
+
+On the 356° left reversal, peak change in knee velocity over adjacent 12 ms
+intervals fell from 22.77 to 5.84 m/s. On the right it fell from 5.63 to
+2.86 m/s. In the primary angle sweep the new build still completed both spins
+and kept both boots planted on the 94° glance. All six joint origins agreed
+at the 29 timestamps shared by drawing and damage evaluation. Repeating the
+extra collision-sample experiment on its single-input spins (146 held-out
+draws) reduced peak head-joint error from 4.55 to 2.05 cm and ankle error
+from 8.53 to 4.51 cm. Runtime collision sampling remains at 20 Hz.

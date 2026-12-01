@@ -3,6 +3,35 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — continuous knee bend for mid-step reversals
+
+The local 0.26 client transports each authored knee plane with the leg and
+eases into full extension. A fixed-rig sweep evaluated all 721 integral
+headings from −360° to +360° alone and with reversals at 50, 175, 250 and
+450 ms. The worst knee displacement across adjacent 1 ms evaluations fell
+from 6.79 to 1.85 cm. Both versions use the same timeline and player inputs.
+
+- **Replayed.** The final angle sweep drew 1,640 poses with a median spacing
+  of 12 ms (range 10–15 ms), alongside 389 damage poses 50 ms apart. At
+  all 29 common times, six joint origins agreed to 0.001 mm. Two further
+  replays confirmed the fix in the client. On 356° out-and-back turns,
+  the largest knee displacement over 12 ms fell from 26.43 to 10.13 cm
+  left and from 9.01 to 6.26 cm right. See the [angle and collision
+  comparisons](notes/standing-turn.md).
+- **Checked.** The linked subtick-hit test passed (`dba15690c9c0`). All 708
+  executed Rust tests passed (3 ignored), including the new near-extension
+  and thigh-axis regression. Clippy still reports the existing
+  `manual_is_multiple_of` diagnostic in `hold_keys.rs`. Local playable
+  executable: `survarium_skhid.standingknee.exe`. No release.
+
+- **Played.** Both clients used SHA-256
+  `0652344437505e9b2007a8a279eecd522f6b05622db030fc7fe07f9dcba5f3d2`
+  in local Military Warehouses match `123d54a6` for standing flicks,
+  strafing, jumping, crouching and shots. The server checker accepted all 12
+  recorded worlds. The final executable loaded and saved all 12 dumps on
+  each of two fresh kit configurations and over preceding worlds. The dumps
+  include recent yaw and a settling foot transfer.
+
 ## 2026-12-01 — planted boots and hip weight transfer on the stock 0.26 rig
 
 The native solver holds the feet during a quick glance, steps after a held
