@@ -2798,32 +2798,12 @@ impl Bots {
             };
             // Each time again at the spot it backs off another way; not
             // into a zone that is on (none of the four: it only jumps).
-            let mut escapes = bot.stuck.escapes(side, other);
+            let escapes = bot.stuck.escapes(side, other);
             let yaw = self
                 .tracker
                 .body(place)
                 .and_then(|body| body.estimate())
                 .map(|at| at.yaw);
-            // When blocked by a close enemy capsule, prefer escape directions away from or perpendicular
-            // to the enemy first while keeping all four directions as fallback if cornered.
-            if let Some(b) = beside.filter(|b| b.enemy && b.distance_m <= 1.2)
-                && let Some(yaw) = yaw
-                && let Some(enemy_at) = self
-                    .tracker
-                    .body(b.place)
-                    .and_then(|body| body.fix())
-                    .and_then(|fix| fix.feet)
-            {
-                let (ax, az) = (feet.x - enemy_at.x, feet.z - enemy_at.z);
-                let al = ax.hypot(az);
-                if al > 1e-3 {
-                    let (ux, uz) = (ax / al, az / al);
-                    escapes.sort_by_key(|&k| {
-                        let way = unstick_step(k, yaw);
-                        i32::from(way.x * ux + way.z * uz <= 0.25)
-                    });
-                }
-            }
             // Also a floor under the way the keys go for as long as they are held (0.5-1.3 s at a
             // walk, the sidestep's jump: `stuck::ESCAPE_REACH`), not over an edge or into a wall (A271).
             let floor = true;

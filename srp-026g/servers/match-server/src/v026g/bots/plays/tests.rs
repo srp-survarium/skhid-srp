@@ -54,6 +54,7 @@ pub struct Scenario {
     pub pools: Option<Pools>,
     pub zone_armour: std::sync::Arc<crate::v026g::bots::zone_cost::ZoneArmour>,
     pub no_way_to: Vec<(Vec3, u32)>,
+    pub no_way: Option<(Vec3, u32)>,
     pub dry: bool,
     /// `BotFacts::hit` (item 15).
     pub hit: Option<crate::v026g::bots::concede::Hit>,
@@ -154,6 +155,7 @@ impl Scenario {
             pools: None,
             zone_armour: Default::default(),
             no_way_to: Vec::new(),
+            no_way: None,
             dry: false,
             hit: None,
             ammo: Default::default(),
@@ -324,6 +326,7 @@ impl Scenario {
                 pools: self.pools,
                 zone_armour: &self.zone_armour,
                 no_way_to: &self.no_way_to,
+                no_way: self.no_way,
                 set_aside: &[],
                 failed_stands: &self.failed_stands,
                 world_feet: self.world_feet,

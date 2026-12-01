@@ -2264,8 +2264,8 @@ fn no_way_home(cx: &Ctx, home: Vec3) -> bool {
 }
 
 /// Alternate clear `use_stand` around our container when an own trap sits near `home` and blocks the direct home goal:
-/// returns the nearest standing use-stand that stays outside [`crate::v026g::bots::traps::FALLBACK_REACH_M`] of every own
-/// trap, is a valid goal (`fine_goal`, never an active anomaly), and has not failed search lately.
+/// returns the nearest standing use-stand that stays outside [`crate::v026g::bots::traps::OWN_TRAP_CLEAR_M`] of every own
+/// trap, is a valid goal (`fine_goal`, never an active anomaly), and has not failed search or been backed off (`Bot::no_way`).
 fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
     use crate::v026g::bots::traps;
     let discs: Vec<Vec3> = cx.team.traps.standing().map(|t| t.at).collect();
@@ -2277,8 +2277,10 @@ fn clear_home_stand(cx: &Ctx, home: Vec3) -> Option<UseStand> {
         .iter()
         .filter(|stand| {
             stand.fits(UsePose::Standing)
-                && !traps::near_own_trap(&discs, stand.feet, traps::FALLBACK_REACH_M)
+                && !traps::near_own_trap(&discs, stand.feet, traps::OWN_TRAP_CLEAR_M)
                 && !cx.no_way_lately(stand.feet)
+                && !cx.no_way_failing(stand.feet)
+                && !cx.no_way_backing_off(stand.feet)
                 && cx.tactics.fine_goal(stand.feet, cx.now, cx.bot.side)
         })
         .min_by(|a, b| {
@@ -7977,8 +7979,43 @@ mod tests {
             panic!("expected Go::To alternate use_stand, got {intent:?}");
         };
         assert!(
-            goal.distance_xz(trap_at) >= crate::v026g::bots::traps::FALLBACK_REACH_M,
-            "alternate stand {goal:?} must stay clear of own trap at {trap_at:?}"
+            goal.distance_xz(trap_at) >= crate::v026g::bots::traps::OWN_TRAP_CLEAR_M,
+            "alternate stand {goal:?} must stay outside OWN_TRAP_CLEAR_M of own trap at {trap_at:?}"
         );
+
+        // A stand within OWN_TRAP_CLEAR_M (even outside FALLBACK_REACH_M) must be skipped.
+        let near_trap = goal + Vec3::new(1.1, 0.0, 0.0);
+        assert!(near_trap.distance_xz(goal) > crate::v026g::bots::traps::FALLBACK_REACH_M);
+        assert!(near_trap.distance_xz(goal) < crate::v026g::bots::traps::OWN_TRAP_CLEAR_M);
+        s.team.traps.promise(3, near_trap, s.view.clock);
+        let next_stand = clear_home_stand(&s.cx(0), home);
+        assert_ne!(
+            next_stand.map(|st| st.feet),
+            Some(goal),
+            "clear_home_stand must skip stands within OWN_TRAP_CLEAR_M"
+        );
+
+        // A stand where `cx.no_way_failing` is true must be skipped.
+        if let Some(stand2) = next_stand {
+            s.no_way_to.push((stand2.feet, s.view.clock + crate::v026g::bots::search::NO_WAY_KEEP_MS));
+            assert!(s.cx(0).no_way_failing(stand2.feet));
+            let after_fail = clear_home_stand(&s.cx(0), home);
+            assert_ne!(
+                after_fail.map(|st| st.feet),
+                Some(stand2.feet),
+                "clear_home_stand must skip stands with no_way_failing"
+            );
+
+            // A stand refused via `bot.no_way` (e.g. own_trap_route_checked) must also be skipped immediately.
+            if let Some(stand3) = after_fail {
+                s.no_way = Some((stand3.feet, s.view.clock + crate::v026g::bots::traps::OWN_TRAP_NO_WAY_MS));
+                let after_backoff = clear_home_stand(&s.cx(0), home);
+                assert_ne!(
+                    after_backoff.map(|st| st.feet),
+                    Some(stand3.feet),
+                    "clear_home_stand must skip stands currently backed off in bot.no_way"
+                );
+            }
+        }
     }
 }

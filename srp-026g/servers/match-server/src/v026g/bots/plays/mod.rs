@@ -519,6 +519,8 @@ pub struct BotFacts<'a> {
     pub zone_armour: &'a std::sync::Arc<super::zone_cost::ZoneArmour>,
     /// Goals its searches proved no way to lately, and until when.
     pub no_way_to: &'a [(Vec3, u32)],
+    /// Goal the motor is currently backing off after a failed or own-trap-refused search (`Bot::no_way`).
+    pub no_way: Option<(Vec3, u32)>,
     /// Plays that failed at once at a target, and until when they are
     /// not taken there again ([`SET_ASIDE_MS`]).
     pub set_aside: &'a [(PlayKind, TargetRef, u32)],
@@ -1000,6 +1002,13 @@ impl Ctx<'_> {
     /// search, while [`Self::no_way_lately`] keeps it [`NO_WAY_KEEP_MS`] after the last whether or not a way was found since.
     pub fn no_way_failing(&self, at: Vec3) -> bool {
         goals::no_way_failing(self.bot.no_way_to, at, self.now)
+    }
+
+    /// Whether the motor is currently backing off a failed or own-trap-refused search to `at` (`Bot::no_way`).
+    pub fn no_way_backing_off(&self, at: Vec3) -> bool {
+        self.bot.no_way.is_some_and(|(goal, until)| {
+            self.now < until && goal.distance_xz(at) <= crate::v026g::bots::drive::REPLAN_MOVED_M
+        })
     }
 
     /// The enemy a use here would be made under the eyes of, if any (a
