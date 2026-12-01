@@ -25,7 +25,6 @@
 //! through the considerations and the commander.
 
 pub mod ambush;
-pub mod answer;
 pub mod breach;
 pub mod buddy;
 pub mod clear_first;
@@ -53,7 +52,6 @@ pub mod sneak;
 pub mod station;
 pub mod trade;
 pub mod trap_spot;
-pub mod watch;
 pub mod zone_take;
 
 use std::borrow::Cow;
@@ -137,8 +135,6 @@ pub enum PlayKind {
     Cut,
     /// Play 27: hold USE on the team's resupply box when short of rounds.
     Resupply,
-    /// Play 28: a teammate whose weapon reaches him answers a sniper the team sensed.
-    Answer,
     /// A crosser of a Breach on a held spot (`threat.breach`, design-p1c §1): gather out of his lanes, go on one tick, hold.
     Breach,
     /// [A324] The camper trap job's bot (`traps.camper_job`): to the way in of a place an enemy holds, crouched where that hides
@@ -147,7 +143,7 @@ pub enum PlayKind {
 }
 
 impl PlayKind {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 24] = [
         Self::Roam,
         Self::Collect,
         Self::Ambush,
@@ -170,7 +166,6 @@ impl PlayKind {
         Self::Buddy,
         Self::Cut,
         Self::Resupply,
-        Self::Answer,
         Self::Breach,
         Self::TrapSpot,
     ];
@@ -179,7 +174,7 @@ impl PlayKind {
     /// consideration reads.
     pub fn family(self) -> Family {
         match self {
-            Self::Ambush | Self::HoldExit | Self::GuardLead | Self::Crossfire | Self::Cut | Self::Answer => {
+            Self::Ambush | Self::HoldExit | Self::GuardLead | Self::Crossfire | Self::Cut => {
                 Family::Hold
             }
             Self::Intercept | Self::Trade | Self::LateDenial | Self::Hunt | Self::Breach => Family::Push,
@@ -215,7 +210,6 @@ impl PlayKind {
                 | Self::Trade
                 | Self::Hunt
                 | Self::Cut
-                | Self::Answer
                 | Self::Breach
         )
     }
@@ -547,10 +541,6 @@ pub struct BotFacts<'a> {
     /// Where its Crossfire's enemy was when the play began, and when
     /// (`commit.crossfire_point`).
     pub held_choke: Option<(Place, Vec3, u32)>,
-    /// [A320 `threat.camp_flank`] Its flank route's metres left to its firing floor (`Running::route_left_m`), if it walks one.
-    pub route_left_m: Option<f32>,
-    /// [A320] Its flank route's whole length, m (`Running::route_total_m`), if it walks one.
-    pub route_total_m: Option<f32>,
     /// [threat.concede, item 15] Its last hit from a shooter it sensed (`Reflex::last_hit`).
     pub hit: Option<super::concede::Hit>,
 }
@@ -755,13 +745,10 @@ impl Ctx<'_> {
         if p.team == self.me.team {
             return p.alive.then_some(p.feet);
         }
-        // With `spacing.callouts` SeenOnly a place older than its steering age steers nothing.
-        let steer_age = self.tuning.spacing.callouts.steer_age_ms();
         self.memory
             .tracks()
             .iter()
             .find(|t| t.who == place)
-            .filter(|t| steer_age.is_none_or(|age| self.now.saturating_sub(t.time) <= age))
             .inspect(|t| fairness::read(self.me.team, fairness::Site::Place, t, self.now))
             .map(|t| t.at)
             .or_else(|| {
@@ -1398,8 +1385,7 @@ impl Ctx<'_> {
     }
 
     /// [threat.concede] A play's share of its score for aiming into a conceded area (design-p1c §3: its target within the
-    /// shooter's area or in his lanes, `Picture::conceded_at`): a fight or roam play is refused (0), so the bot plays
-    /// elsewhere (with `Concede::refuse_fights` on; off, it is not weighed); an objective or alarm play is weighed by
+    /// shooter's area or in his lanes, `Picture::conceded_at`): an objective or alarm play is weighed by
     /// `Concede::objective_weight`, never refused, so another objective
     /// goes first and the only one is not stalled (item 13). 1 with the switch off, nothing conceded, no place for the
     /// target, or a play for the bot itself (Retreat, Heal, Resupply).
@@ -1412,9 +1398,11 @@ impl Ctx<'_> {
         let Some(concede) = self.tuning.threat.concede else {
             return 1.0;
         };
+        if !matches!(rank, Rank::Objective | Rank::Alarm) {
+            return 1.0;
+        }
         let offers = &self.team.threat.concede;
-        let lone_hit = concede.lone_peek.zip(self.bot.hit).is_some_and(|(lone, hit)| self.now < hit.at.saturating_add(lone.wait_ms()));
-        if (offers.conceded.is_empty() && offers.tried.is_empty() && !lone_hit)
+        if (offers.conceded.is_empty() && offers.tried.is_empty())
             || self.team.threat.held.is_empty()
             || matches!(kind, PlayKind::Retreat | PlayKind::Heal | PlayKind::Resupply)
         {
@@ -1423,45 +1411,18 @@ impl Ctx<'_> {
         let Some(to) = self.point_of(target) else {
             return 1.0;
         };
-        let try_kind = if kind == PlayKind::Answer { TryKind::Answer } else { TryKind::Peek };
         let rules = concede.rules();
-        let (refused, weighed) = if self.team.threat.conceded_at(to).is_some() {
-            (Tally::PlayRefused, Tally::ObjectiveWeighed)
+        let weighed = if self.team.threat.conceded_at(to).is_some() {
+            Tally::ObjectiveWeighed
         } else if !matches!(target, TargetRef::ThreatSpot(_))
-            && like_last(&self.team.threat, to, self.me.feet, try_kind, self.now, &rules)
+            && like_last(&self.team.threat, to, self.me.feet, TryKind::Peek, self.now, &rules)
         {
-            (Tally::PlayRefusedLike, Tally::ObjectiveWeighedLike)
-        } else if let Some(lone) = concede.lone_peek
-            && let Some(hit) = self.bot.hit
-            && self.now < hit.at.saturating_add(lone.wait_ms())
-            && !matches!(target, TargetRef::ThreatSpot(_))
-            && super::concede::into_hit_lane(&self.team.threat, &hit, to, self.me.feet, &rules)
-        {
-            // Item 15: back into the lane it was hit from; with a mate near it goes (two together).
-            let mate_near = self
-                .view
-                .team(self.me.team)
-                .any(|p| p.place != self.me.place && p.alive && p.feet.distance_xz(self.me.feet) <= lone.mate_m);
-            if mate_near {
-                tally(self.me.team, Tally::LonePeekWithMate);
-                return 1.0;
-            }
-            (Tally::LonePeekRefused, Tally::LonePeekRefused)
+            Tally::ObjectiveWeighedLike
         } else {
             return 1.0;
         };
-        match rank {
-            Rank::Objective | Rank::Alarm => {
-                tally(self.me.team, weighed);
-                concede.objective_weight()
-            }
-            // The fight side off (A256 P1): the objective's plays only are weighed.
-            Rank::Fight | Rank::Roam if concede.refuse_fights.is_none() => 1.0,
-            Rank::Fight | Rank::Roam => {
-                tally(self.me.team, refused);
-                0.0
-            }
-        }
+        tally(self.me.team, weighed);
+        concede.objective_weight()
     }
 
     /// [threat.sniper_memory] The metres of the straight way from the bot to `to` that lie in the held sensed snipers'
@@ -1685,32 +1646,11 @@ pub enum Running {
     Buddy(buddy::State),
     Cut(cut::State),
     Resupply(resupply::State),
-    Answer(answer::State),
     Breach(breach::State),
     TrapSpot(trap_spot::State),
 }
 
 impl Running {
-    /// Whether the play is a hold still walking to the spot it holds from
-    /// (`commit.hold_to_arrival`). Play 28's walk to the spot it answers a
-    /// sniper from is one (A210: 198 of 826 runs were taken on the way by a
-    /// play of its own band, the runs 5 s long on average).
-    /// [A320] A flank route's metres left to its firing floor (`flank::route_left_m`), if this is one.
-    pub fn route_left_m(&self, tactics: &crate::v026g::bots::tactics::Tactics, feet: Vec3) -> Option<f32> {
-        match self {
-            Self::Flank(state) => flank::route_left_m(state, tactics, feet),
-            _ => None,
-        }
-    }
-
-    /// [A320] A flank route's length to its firing floor (`flank::route_total_m`), if this is one.
-    pub fn route_total_m(&self, tactics: &crate::v026g::bots::tactics::Tactics) -> Option<f32> {
-        match self {
-            Self::Flank(state) => flank::route_total_m(state, tactics),
-            _ => None,
-        }
-    }
-
     /// [anomaly batteries] Whether this is a Collect take inside an energy core's zones (`team::Commit::ZoneWalk`).
     pub fn in_zone_take(&self) -> bool {
         matches!(self, Self::Collect(collect::State::ZoneTake(_)))
@@ -1721,21 +1661,14 @@ impl Running {
         matches!(self, Self::Collect(state) if collect::finishing(state, target, cx))
     }
 
-    /// [A320] Whether this is a flank route's walk or hold (`threat.camp_flank`).
-    pub fn camp_flank_walk(&self) -> bool {
-        matches!(self, Self::Flank(flank::State::Route { .. } | flank::State::Hold { .. }))
-    }
-
+    /// Whether the play is a hold still walking to the spot it holds from
+    /// (`commit.hold_to_arrival`).
     pub fn travelling(&self) -> bool {
         matches!(
             self,
-            Self::Crossfire(crossfire::State::Going { .. } | crossfire::State::PeekGoing { .. })
+            Self::Crossfire(crossfire::State::Going { .. })
                 | Self::HoldExit(hold_exit::State::Going { .. })
                 | Self::Cut(cut::State::Going { .. })
-                | Self::Answer(answer::State::Via { .. } | answer::State::Approach { .. })
-                // [A320 `threat.camp_flank`] A flank route to its firing floor (B3g6: 18 of 42 walks were taken mid-way by a
-                // play of the same band: Collect, Escort, Trade, PairUp).
-                | Self::Flank(flank::State::Route { .. })
         )
     }
 
@@ -1771,7 +1704,6 @@ impl Running {
             Self::Buddy(_) => PlayKind::Buddy,
             Self::Cut(_) => PlayKind::Cut,
             Self::Resupply(_) => PlayKind::Resupply,
-            Self::Answer(_) => PlayKind::Answer,
             Self::Breach(_) => PlayKind::Breach,
             Self::TrapSpot(_) => PlayKind::TrapSpot,
         }
@@ -1814,19 +1746,17 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     buddy::candidates(cx, out);
     cut::candidates(cx, out);
     resupply::candidates(cx, out);
-    answer::candidates(cx, out);
     breach::candidates(cx, out);
     trap_spot::candidates(cx, out);
     behind_holds(cx, out);
-    squad_holds(cx, out);
     skill_shares(cx, out);
     #[cfg(test)]
     super::bench_work::add(super::bench_work::Work::Plays, (out.len() - scored_before) as u64);
 }
 
-/// [fix-team 5] The advanced tactic a candidate of `kind` on `target` is (`LOSING-TEAM-ROOT-CAUSE.md` §6.4 T1-T5), if it is
+/// [fix-team 5] The advanced tactic a candidate of `kind` on `target` is (`LOSING-TEAM-ROOT-CAUSE.md` §6.4 T1-T4), if it is
 /// one: a flank or a crossfire of the bot's own (a job's flanker or pinner and a Breach's pin are on a held spot: team play,
-/// not scaled), a cut or an ambush, a sneak, the answer to a sniper.
+/// not scaled), a cut or an ambush, a sneak.
 pub fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tuning::Tactic> {
     use crate::v026g::bots::tuning::Tactic;
     match (kind, target) {
@@ -1835,7 +1765,6 @@ pub fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots:
         (PlayKind::Crossfire, _) => Some(Tactic::Crossfire),
         (PlayKind::Cut | PlayKind::Ambush, _) => Some(Tactic::Cut),
         (PlayKind::Sneak, _) => Some(Tactic::Sneak),
-        (PlayKind::Answer, _) => Some(Tactic::Answer),
         _ => None,
     }
 }
@@ -1859,38 +1788,6 @@ fn skill_shares(cx: &Ctx, out: &mut [Candidate]) {
             // [review of #2189] Over 1 the miss shrinks instead: monotone, at most 1, no ties at the cap, the score itself at 1.
             c.score = Score::new(1.0 - (1.0 - c.score.get()) / share);
         }
-    }
-}
-
-/// [A310 `tdm.squad` S2] A squad member's holds: within the radius of its living leader `with_anchor` times, farther `away`
-/// times (the leader's own are left as they are).
-fn squad_holds(cx: &Ctx, out: &mut [Candidate]) {
-    let Some(rule) = cx.tuning.tdm.squad else {
-        return;
-    };
-    let Some(leader) = cx
-        .team
-        .squad_leaders
-        .iter()
-        .find(|(member, _)| *member == cx.me.place)
-        .and_then(|&(_, leader)| cx.view.place(leader).filter(|p| p.alive))
-    else {
-        return;
-    };
-    for c in out.iter_mut().filter(|c| super::group::holds(c.kind)) {
-        if let Some(at) = hold_point(cx, c.target) {
-            let factor = if at.distance_xz(leader.feet) <= rule.radius_m.get() { rule.with_anchor } else { rule.away };
-            c.score = Score::new(c.score.get() * factor);
-        }
-    }
-}
-
-/// Where a hold candidate's target lies: its point, or the enemy base's exit.
-fn hold_point(cx: &Ctx, target: TargetRef) -> Option<Vec3> {
-    match target {
-        TargetRef::Point(at) => Some(at),
-        TargetRef::Exit(i) => cx.bot.side.and_then(|side| cx.enemy_side(side)).and_then(|enemy| cx.tactics.exits(enemy).get(i).copied()),
-        _ => None,
     }
 }
 
@@ -1957,45 +1854,13 @@ pub fn start(
         PlayKind::Buddy => Running::Buddy(buddy::start(target, cx, rng)),
         PlayKind::Cut => Running::Cut(cut::start(target, cx, rng)),
         PlayKind::Resupply => Running::Resupply(resupply::start(target, cx, rng)),
-        PlayKind::Answer => Running::Answer(answer::start(target, cx, rng)),
         PlayKind::Breach => Running::Breach(breach::start(target, cx, rng)),
         PlayKind::TrapSpot => Running::TrapSpot(trap_spot::start(target, cx, rng)),
     }
 }
 
-/// A step of the running play. [A297 v4 `tdm.group.approach`] A mover the commander has holding short (it approaches a known
-/// enemy alone, its answerer not yet by it) stays, its view on his place, instead of its play's walk (`group::moves`).
+/// A step of the running play.
 pub fn step(running: &mut Running, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let step = step_play(running, target, cx, rng);
-    let moves = super::group::moves(Some(running.kind()));
-    match (step, cx.team.holding.iter().find(|(bot, _)| *bot == cx.me.place)) {
-        (Step::Continue(_), Some(&(_, enemy))) if moves => Step::Continue(Intent::stay().looking(Look::At(enemy))),
-        (Step::Continue(intent), None) if moves => Step::Continue(squad_return(cx).map_or(intent, |at| Intent::to(at, Pace::Cruise))),
-        (step, _) => step,
-    }
-}
-
-/// [A310 `tdm.squad`] Where a moving squad member farther than the radius from its living leader walks back to: beside him
-/// (`squad::beside`); `None` when the switch is off, it leads, its leader is dead, or it is within the radius.
-fn squad_return(cx: &Ctx) -> Option<Vec3> {
-    let rule = cx.tuning.tdm.squad?;
-    let &(_, leader) = cx.team.squad_leaders.iter().find(|(member, _)| *member == cx.me.place)?;
-    let leader = cx.view.place(leader).filter(|p| p.alive)?;
-    if leader.feet.distance_xz(cx.me.feet) <= rule.radius_m.get() {
-        return None;
-    }
-    // Not into the leader's fight, nor onto a fresh death by him: the squad's cover answers a fight with its spacing (S3).
-    let fresh_ms = (rule.dead_s.get() * 1000.0) as u32;
-    if cx.team.fighting.iter().any(|f| f.mate == leader.place)
-        || cx.team.losses.iter().any(|l| l.time <= cx.now && cx.now - l.time <= fresh_ms && l.at.distance_xz(leader.feet) <= rule.dead_m.get())
-    {
-        return None;
-    }
-    super::group::count(super::group::Count::SquadReturn);
-    Some(super::squad::beside(leader.feet, cx.me.feet, rule.close_m.get()))
-}
-
-fn step_play(running: &mut Running, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     match running {
         Running::Roam(s) => roam::step(s, target, cx, rng),
         Running::Collect(s) => collect::step(s, target, cx, rng),
@@ -2019,7 +1884,6 @@ fn step_play(running: &mut Running, target: TargetRef, cx: &Ctx, rng: &mut Rng) 
         Running::Buddy(s) => buddy::step(s, target, cx, rng),
         Running::Cut(s) => cut::step(s, target, cx, rng),
         Running::Resupply(s) => resupply::step(s, target, cx, rng),
-        Running::Answer(s) => answer::step(s, target, cx, rng),
         Running::Breach(s) => breach::step(s, target, cx, rng),
         Running::TrapSpot(s) => trap_spot::step(s, target, cx, rng),
     }
@@ -2061,7 +1925,6 @@ pub fn default_tuning(kind: PlayKind) -> PlayTuning {
         PlayKind::Buddy => buddy::tuning(),
         PlayKind::Cut => cut::tuning(),
         PlayKind::Resupply => resupply::tuning(),
-        PlayKind::Answer => answer::tuning(),
         PlayKind::Breach => breach::tuning(),
         PlayKind::TrapSpot => trap_spot::tuning(),
     }
@@ -2092,7 +1955,6 @@ pub fn numbers(kind: PlayKind) -> &'static [(&'static str, f32)] {
         PlayKind::Buddy => buddy::NUMBERS,
         PlayKind::Cut => cut::NUMBERS,
         PlayKind::Resupply => resupply::NUMBERS,
-        PlayKind::Answer => answer::NUMBERS,
         PlayKind::Breach => breach::NUMBERS,
         PlayKind::TrapSpot => trap_spot::NUMBERS,
     }

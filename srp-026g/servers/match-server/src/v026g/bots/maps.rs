@@ -1028,9 +1028,7 @@ fn build(
                 // [A346] The tables the tuning in force needs ([`Tuning::needs_wall_clearance`], [`Tuning::needs_open_sides`]) and
                 // the client's walker, in neither the cached file nor the key: by the one step every world uses
                 // ([`mapdata::GridExtras::apply`]; the bench's and the tests' worlds through `World::build_with_extras`).
-                // [A333] With the pull's hold for the routes' straight legs when `grid.wall_clear_pull` is on.
-                let pull_hold = grid_tuning.wall_clear_pull.then_some(crate::v026g::bots::tuning::PULL_HOLD_M);
-                let grid = mapdata::GridExtras { wall_clearance, open_sides, pull_hold, pull_walk: grid_tuning.pull_walk, walker_shapes: grid_tuning.walker_shapes }
+                let grid = mapdata::GridExtras { wall_clearance, open_sides, pull_hold: None, pull_walk: grid_tuning.pull_walk, walker_shapes: grid_tuning.walker_shapes }
                     .apply(grid, &walker, &map);
                 let grid = Arc::new(grid);
                 lock(cache).grids.insert(grid_key, Arc::downgrade(&grid));
@@ -1625,10 +1623,8 @@ mod tests {
         let mut tables = crate::v026g::bots::tuning::Tuning::default();
         tables.think.wall_clear_corners = true;
         tables.kin.edge = crate::v026g::bots::kin::Edge::ClientWalksOff;
-        // [A333] And the pull's hold.
-        let mut held = tables.clone();
-        held.grid.wall_clear_pull = true;
         // [A334] And the pulled legs walked.
+        let mut held = tables.clone();
         held.grid.pull_walk = true;
         for tuning in [crate::v026g::bots::tuning::Tuning::default(), tables, held] {
             let (wall_clearance, open_sides) = (tuning.needs_wall_clearance(), tuning.needs_open_sides());
@@ -1652,7 +1648,7 @@ mod tests {
             }
             let (clearances, sides, walker, hold, pull_walk) = mapdata::GridExtras::held_by(&bench.grid);
             assert_eq!((clearances, sides), (wall_clearance, open_sides.is_some()));
-            assert_eq!(hold.is_some(), tuning.grid.wall_clear_pull);
+            assert!(hold.is_none());
             assert_eq!(pull_walk, tuning.grid.pull_walk);
             assert!(walker > 0, "the client's walker is always kept");
         }

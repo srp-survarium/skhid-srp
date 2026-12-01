@@ -107,7 +107,6 @@ fn flank_queries(t: &Tuning, him: Vec3, yaw: f32, side: Option<i32>) -> Vec<Spot
     let num = |name| t.number(PlayKind::Flank, name);
     let (lo, hi) = (num("spot_min_m"), num("spot_max_m"));
     let bearing = (num("off_facing_deg") + num("flank_extra_deg")).min(170.0);
-    let levels = if t.threat.job_spot_levels { JOB_LEVELS_M } else { 0.0 };
     [1.0_f32, -1.0]
         .iter()
         .map(|sign| {
@@ -116,8 +115,8 @@ fn flank_queries(t: &Tuning, him: Vec3, yaw: f32, side: Option<i32>) -> Vec<Spot
             let centre = Vec3::new(him.x + dir[0] * mid, him.y, him.z + dir[1] * mid);
             SpotQuery {
                 sight_to: Some(him),
-                up_m: levels,
-                down_m: levels,
+                up_m: 0.0,
+                down_m: 0.0,
                 column_m: if t.threat.job_spot_column { JOB_LEVELS_M } else { 0.0 },
                 side,
                 samples: num("samples") as usize / 2,
@@ -135,7 +134,7 @@ fn pin_query(t: &Tuning, him: Vec3, reach_m: f32, side: Option<i32>) -> SpotQuer
         sight_to: Some(him),
         prefer_high: num("prefer_high"),
         up_m: num("up_m"),
-        down_m: if t.threat.job_spot_levels { JOB_LEVELS_M } else { 0.0 },
+        down_m: 0.0,
         column_m: if t.threat.job_spot_column { JOB_LEVELS_M } else { 0.0 },
         side,
         samples: num("samples") as usize,
@@ -186,7 +185,7 @@ fn job_spot_stages() {
         let extras = mapdata::GridExtras {
             wall_clearance: t.needs_wall_clearance(),
             open_sides: t.needs_open_sides(),
-            pull_hold: t.grid.wall_clear_pull.then_some(crate::v026g::bots::tuning::PULL_HOLD_M),
+            pull_hold: None,
             pull_walk: t.grid.pull_walk,
             walker_shapes: t.grid.walker_shapes,
         };

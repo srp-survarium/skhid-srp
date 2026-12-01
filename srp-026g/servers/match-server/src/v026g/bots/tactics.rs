@@ -256,9 +256,6 @@ pub struct Tactics {
     /// their share of alive time (V-S2b); empty without the table's keys.
     pub perches: Vec<super::routes::Perch>,
     pub perch_share: Option<super::routes::PerchShare>,
-    /// [A320 `threat.camp_flank`] The known camp spots of this map and mode and their flank routes, on its floors
-    /// (`camp_flank.rs`); empty without the table.
-    pub camp_spots: Arc<Vec<super::camp_flank::CampSpot>>,
     /// [`Self::past_fixed_zones`]'s regions, and the zones it was made for
     /// ([`Hazards::fixed_zones`]): made again only when they change (at
     /// the anomalies' attach).
@@ -1666,7 +1663,6 @@ impl Tactics {
             routes: Vec::new(),
             perches: Vec::new(),
             perch_share: None,
-            camp_spots: Default::default(),
             past_fixed: Default::default(),
             walk_hits: Default::default(),
             walk_misses: Default::default(),
@@ -1745,22 +1741,6 @@ impl Tactics {
             })
             .collect();
         self.perch_share = share;
-    }
-
-    /// [A320] The camp spots of this map and mode, their routes put on its floors (a route that does not fit is left
-    /// out, a spot left with none is dropped); the routes left out, for the map's line.
-    pub fn set_camp_spots(&mut self, rows: Vec<super::camp_flank::SpotRow>) -> usize {
-        let mut refused = 0;
-        let spots = rows
-            .iter()
-            .filter_map(|row| {
-                let (spot, out) = row.on_grid(&self.world.grid);
-                refused += out.len();
-                (!spot.routes.is_empty()).then_some(spot)
-            })
-            .collect();
-        self.camp_spots = Arc::new(spots);
-        refused
     }
 
     /// The human routes out of `side`'s base.
@@ -4412,22 +4392,6 @@ impl Tactics {
     #[allow(dead_code)]
     pub(crate) fn exposure_approach(&self, side: Option<i32>) -> Vec<Vec3> {
         self.exposure_approach_arc(side).as_ref().clone()
-    }
-
-    /// [A195] Weigh `spots` in place by [`Self::spot_exposure`] around `around` and sort best first (matching [`Self::spots`]).
-    pub(crate) fn weigh_spots_exposure(&self, around: Vec3, side: Option<i32>, exposure: &Exposure, spots: &mut [Spot]) {
-        if spots.is_empty() {
-            return;
-        }
-        let approach = self.exposure_approach_arc(side);
-        if approach.is_empty() {
-            return;
-        }
-        for spot in spots.iter_mut() {
-            let bearings = self.spot_exposure_for_node(spot.node, spot.at, around, side, &approach, exposure);
-            spot.score -= exposure.weight.get() * f32::from(bearings);
-        }
-        spots.sort_by(|a, b| b.score.total_cmp(&a.score));
     }
 
     /// 12-bit mask of 30-degree sectors strictly outside `anchor_deg` of the bearing from `spot` to `anchor`.

@@ -38,7 +38,7 @@
 use mapdata::Vec3;
 
 use super::arc;
-use super::hazards::{ARRIVE_MPS, escape_reach_m};
+use super::hazards::ARRIVE_MPS;
 use super::tactics::StepOutPick;
 use super::kin;
 use super::live_grenades::{LiveGrenade, Phase, Whose};
@@ -769,10 +769,8 @@ fn attempt(
     };
     let left_ms = known.blast_at.saturating_sub(now);
     let far_m = ARRIVE_MPS * left_ms as f32 / 1000.0;
-    let routed = c.escape;
-    let reach_m = if routed { escape_reach_m(left_ms) } else { far_m };
     let k = known.how.index();
-    match around.way_out(me, &blast, reach_m, far_m, routed) {
+    match around.way_out(me, &blast, far_m, far_m, false) {
         Some((to, pick)) => {
             stats.way[pick as usize] += 1;
             if !first_try {
@@ -1071,7 +1069,7 @@ mod tests {
         }
         let me = view(0, Vec3::new(0.0, 0.0, 9.0), [0.0, 0.0]);
         let around = Reach(std::cell::Cell::new(0.0), std::cell::Cell::new(false));
-        let off = AvoidTuning { bot_pockets: false, escape: true, ..tuning() };
+        let off = AvoidTuning { bot_pockets: false, ..tuning() };
         let assumed = [LiveGrenade { whose: Whose::Assumed, ..grenade() }];
         let mut avoid = Avoid::default();
         let mut rng = Rng::new(1);
@@ -1079,18 +1077,8 @@ mod tests {
         let acts = avoid.tick(Tick { now: 2_500, me: &me, grenades: &assumed, bodies: &[] }, &off, &mut rng, &around);
         assert_eq!(acts, Action::Go(OUT));
         let Some(Decision::Stepping(known)) = avoid.decided else { panic!("{:?}", avoid.decided) };
-        let left = known.blast_at - 2_500;
-        assert_eq!(around.0.get(), escape_reach_m(left));
-        assert!(around.0.get() < 5.0 * left as f32 / 1000.0, "less than the sprint's pace over all of it");
-        assert_eq!(avoid.stats.way, [0, 1, 0]);
-        assert!(around.1.get(), "by the planned route");
-        // With the escape off: the sprint's pace over all the time left, by link distance, as it was.
-        let old = AvoidTuning { escape: false, ..off };
-        let mut avoid = Avoid::default();
-        avoid.tick(Tick { now: 2_200, me: &me, grenades: &assumed, bodies: &[] }, &old, &mut rng, &around);
-        avoid.tick(Tick { now: 2_500, me: &me, grenades: &assumed, bodies: &[] }, &old, &mut rng, &around);
-        let Some(Decision::Stepping(known)) = avoid.decided else { panic!("{:?}", avoid.decided) };
         assert_eq!(around.0.get(), ARRIVE_MPS * (known.blast_at - 2_500) as f32 / 1000.0);
+        assert_eq!(avoid.stats.way, [0, 1, 0]);
         assert!(!around.1.get());
     }
 

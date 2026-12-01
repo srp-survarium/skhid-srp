@@ -303,15 +303,6 @@ pub struct GridTuning {
     /// nor the sprint. The exe's walk agrees with the exe on 55 of 57 links. Exe-proven, so ON and kept by `all_off`. A grid is
     /// the map's.
     pub walk_gait: bool,
-    /// [A333] Whether a route's straight legs (the pull, `path.rs`) cross a floor nearer a wall than the client's body holds
-    /// ([`PULL_HOLD_M`], the grid's table of wall clearances) only as a floor of the route's own path
-    /// (`mapdata::WalkGrid::with_pull_hold`): a leg pulled past a wall's corner or along a wall keeps to the cells the search
-    /// took. Off: the pull's line may graze a wall at the grid's 0.3175 m and cut corners there, where the client's body stops
-    /// (A333: of the 278 stuck notes with the client-tick stand-in, 51 hard stops on pulled legs over several cells). Not a
-    /// build input: the grids and their key are the same either way. OFF: harm-batch2 on the client-true stand-in (c7a6d66d)
-    /// stuck 207 -> 194 and stuck s 2,111 -> 1,994, failed jumps 85 -> 67, but routes stuck 260 -> 326 and missed jumps 37 ->
-    /// 62; nav-quick2-v6 the same (the lab replays clients, no routes).
-    pub wall_clear_pull: bool,
     /// [A334] Whether a route's straight legs (the pull, `path.rs`) are walked by the client's walk tick (the grid's walker,
     /// `mapdata::WalkGrid::pull_walk_verdict`: the controller pass's walk test with the exe's collision rules), and a leg it does
     /// not walk is pulled back a floor at a time to one it walks (or to the path's next floor). With the client-tick stand-in
@@ -437,7 +428,6 @@ impl Default for GridTuning {
             share0_drop: true,
             rim_walk_on: true,
             walk_gait: true,
-            wall_clear_pull: false,
             pull_walk: true,
             walker_shapes: true,
             exits_flown: true,

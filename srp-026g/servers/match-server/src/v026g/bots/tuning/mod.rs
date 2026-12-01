@@ -154,91 +154,64 @@ pub use sense::SenseTuning;
 pub use sense::ShotRanges;
 pub use smoke::AimPoint;
 pub use smoke::BestCover;
-pub use smoke::CamperPresence;
 pub use smoke::CloudWaiters;
 pub use smoke::MidLine;
 pub use smoke::NearShooter;
-pub use smoke::ObjectiveSmoke;
 pub use smoke::ShooterSpot;
 pub use smoke::SmokeTuning;
-pub use smoke::ThreatLane;
 pub use smoke::WaitForCloud;
-pub use spacing::Callouts;
 pub use spacing::LaneDrawTuning;
 pub use spacing::SpacingTuning;
-pub use take::CrossFromZone;
 pub use take::DropImpossible;
-pub use take::FarStands;
 pub use take::Spend;
 pub use take::TakePitch;
 pub use take::TakeTuning;
 pub use take::TeamMemory;
-pub use take::WorldStand;
 pub use take::ZoneErrand;
 pub use take::ZoneLook;
 pub use take::ZoneSpend;
 pub use take::ZoneTake;
-pub use tdm::Answer;
-pub use tdm::Approach;
 pub use tdm::GroupUp;
-pub use tdm::Squad;
 pub use tdm::TdmStrikeTuning;
 pub use tdm::TdmTuning;
 pub use team::AttackGate;
 pub use team::AvoidTuning;
-pub use team::BehindOpen;
-pub use team::CampFlank;
 pub use team::Comeback;
 pub use team::CommitTuning;
 pub use team::Concede;
 pub use team::GangRule;
 pub use team::GangUp;
-pub use team::LonePeek;
 pub use team::ModTuning;
-pub use team::PairTarget;
 pub use team::PerchTuning;
 pub use team::Personalities;
 pub use team::Personality;
-pub use team::PinFromCover;
-pub use team::PinRule;
 pub use team::PushRule;
 pub use team::RaidApproach;
 pub use team::RaidRegroup;
 pub use team::RaidReplan;
-pub use team::RefuseFights;
-pub use team::RoamAvoid;
 pub use team::SEARCH_FLOORS_PER_POLL;
 pub use team::SearchQueue;
 pub use team::SecondTaker;
 pub use team::SniperMemory;
 pub use team::StaminaRates;
-pub use team::TeamPlanRule;
 pub use team::ThinkTuning;
 pub use team::ThreatTuning;
-pub use team::WalkWatch;
-pub use team::WatchKnown;
-pub use team::WatchNear;
 pub use teams::TeamTunings;
-pub use traps::AfterPress;
 pub use traps::CamperJob;
-pub use traps::Forward;
 pub use traps::FreshRing;
 pub use traps::KeepOff;
 pub use traps::LaneSource;
 pub use traps::PassTuning;
 pub use traps::PressClear;
-pub use traps::PressMoving;
 pub use traps::PromiseMatch;
 pub use traps::ReactTuning;
 pub use traps::SensedNear;
-pub use traps::Stayer;
 pub use traps::TrapLanes;
 pub use traps::TrapRelease;
 pub use traps::TrapTuning;
 pub use unstick::DeadLinksTuning;
 pub use unstick::DropShut;
 pub use unstick::SUICIDE_AFTER_OWNER_MS;
-pub use unstick::StuckWindow;
 pub use unstick::UnstickTuning;
 
 /// `patch` merged into `target` as RFC 7386 merges, but for its `null`: an object merges key by key, a `null` is
@@ -355,12 +328,6 @@ impl Tuning {
         if let Some(draw) = self.spacing.lane_draw {
             draw.check()?;
         }
-        if let Some(plan) = self.mods.team_plan {
-            plan.check()?;
-        }
-        if let Some(open) = self.mods.behind_open {
-            open.check()?;
-        }
         if let Some(regroup) = self.mods.raid_regroup {
             regroup.check()?;
         }
@@ -393,14 +360,14 @@ impl Tuning {
         mapdata::GridExtras {
             wall_clearance: self.needs_wall_clearance(),
             open_sides: self.needs_open_sides(),
-            pull_hold: self.grid.wall_clear_pull.then_some(PULL_HOLD_M),
+            pull_hold: None,
             pull_walk: self.grid.pull_walk,
             walker_shapes: self.grid.walker_shapes,
         }
     }
 
     pub fn needs_wall_clearance(&self) -> bool {
-        self.think.wall_clear_corners || self.grid.wall_clear_pull
+        self.think.wall_clear_corners
     }
 
     /// The support at a ledge the maps' grids make their table of open sides for (`mapdata::WalkGrid::open_toward`), if this tuning
@@ -796,8 +763,6 @@ mod tests {
         assert_eq!(on.unstick.suicide_after_ms, Some(SUICIDE_AFTER_OWNER_MS));
         // The switches that stay off, each for its recorded reason.
         assert!(!on.cheats.batteries);
-        assert!(!on.aim.combat.grenade_push_tracks);
-        assert!(!on.aim.combat.grenade_volley);
         // A number a default tuning names is the table's own.
         let roam = &on.plays[&PlayKind::Roam].numbers;
         assert_eq!(roam.len(), 3);
@@ -837,14 +802,6 @@ mod tests {
         assert_eq!(off.feel.carrier_jump_m, None);
         assert_eq!(off.sense.sprint_body_mps, None);
         assert_eq!(off.unstick.unknown_meant_needs_keys, defaults.unstick.unknown_meant_needs_keys);
-        // Under a section that is none in the defaults (`threat.walk_watch`): a `null` inside it is none too, a field
-        // left out is the section's own default, and a `null` for the section is none. (`known`: on in the section's
-        // default, so its `null` is the case.)
-        assert_eq!(defaults.threat.walk_watch, None);
-        let known_off = Tuning::parse(r#"{"threat":{"walk_watch":{"known":null}}}"#).unwrap();
-        assert_eq!(known_off.threat.walk_watch, Some(WalkWatch { known: None, ..WalkWatch::default() }));
-        let none = Tuning::parse(r#"{"threat":{"walk_watch":null}}"#).unwrap();
-        assert_eq!(none.hash(), defaults.hash());
         // A section on in the defaults (`threat.concede`, A256): a `null` inside it is none, a field left out keeps the
         // default, a `null` for the section is none.
         assert_eq!(defaults.threat.concede, Some(Concede::default()));
@@ -852,12 +809,6 @@ mod tests {
         assert_eq!(keep_off.threat.concede, Some(Concede { keep_after_death: None, ..Concede::default() }));
         let fails = Tuning::parse(r#"{"threat":{"concede":{"fails":3}}}"#).unwrap();
         assert_eq!(fails.threat.concede, Some(Concede { fails: 3, ..Concede::default() }));
-        // [A256] The look 4 arms: P1 the fight side off; P2 its roam avoid on.
-        let p1 = Tuning::parse(r#"{"threat":{"concede":{"refuse_fights":null}}}"#).unwrap();
-        assert_eq!(p1.threat.concede, Some(Concede { refuse_fights: None, ..Concede::default() }));
-        let p2 = Tuning::parse(r#"{"threat":{"concede":{"refuse_fights":{"roam_avoid":{}}}}}"#).unwrap();
-        let avoid = RefuseFights { roam_avoid: Some(RoamAvoid::default()) };
-        assert_eq!(p2.threat.concede, Some(Concede { refuse_fights: Some(avoid), ..Concede::default() }));
         assert!(Concede::default().keep_after_death.is_some());
         assert_eq!(Tuning::parse(r#"{"threat":{"concede":null}}"#).unwrap().threat.concede, None);
         // The same through `apply_patch` over another base (the bench's way): over all-off too, where the section is none.
@@ -941,7 +892,7 @@ mod tests {
         }
         // Switches that are off by default and already named in the patch, so that the change of their default to on cannot
         // leave them on in the all-off arm (A195 `cover.hold_exposure`). Once a default is on the entry is a real one: take it off here.
-        const OFF_BY_DEFAULT: &[&str] = &["/feel/sprint_turns", "/spacing/apart_tie", "/spacing/lane"];
+        const OFF_BY_DEFAULT: &[&str] = &[];
         for (pointer, off) in changes {
             if OFF_BY_DEFAULT.contains(&pointer.as_str()) {
                 assert_eq!(defaults.pointer(&pointer), Some(off), "{pointer} is on by default now: take it off OFF_BY_DEFAULT");
@@ -961,7 +912,6 @@ mod tests {
         assert_eq!(off.number(PlayKind::Buddy, "respawn_rule"), 0.0);
         assert_eq!(off.unstick.progress_ms, None);
         assert_eq!(off.feel.carrier_jump_m, None);
-        assert!(off.aim.combat.grenade_push_tracks);
         let off = serde_json::to_value(off).unwrap();
         for pointer in KEPT_RIGHT.iter().chain(NO_CHEATS) {
             assert_eq!(off.pointer(pointer), defaults.pointer(pointer), "{pointer}");
@@ -1010,8 +960,6 @@ mod tests {
         assert_eq!(wrong(|t| t.aim.wander_s = 0.0), "aim.wander_s");
         assert_eq!(wrong(|t| t.aim.combat.strafe_run_ms = (0, 5)), "aim.combat.strafe_run_ms");
         assert_eq!(wrong(|t| t.aim.combat.recoil_pull = 2.0), "aim.combat.recoil_pull");
-        assert_eq!(wrong(|t| t.aim.combat.band_cross_deg = Some(95.0)), "aim.combat.band_cross_deg");
-        assert_eq!(wrong(|t| t.aim.combat.band_cross_deg = Some(-5.0)), "aim.combat.band_cross_deg");
         assert_eq!(wrong(|t| t.personalities.clear()), "personalities: shares must sum to 1");
         // Several wrong at once: the first section in the sorted list says so.
         assert_eq!(

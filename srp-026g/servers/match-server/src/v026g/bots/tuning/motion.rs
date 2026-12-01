@@ -5,13 +5,8 @@
 use super::*;
 
 impl Check for Feel {
-    /// How far under a walked leg's floor a body is still on the route; the sprint by the turns' angles are a half turn
-    /// at most.
+    /// How far under a walked leg's floor a body is still on the route.
     fn check(&self) -> Result<(), String> {
-        check(self.off_walk_below_m >= 0.6, "feel.off_walk_below_m")?;
-        check(
-            self.sprint_turns.is_none_or(|t| t.sharp_deg.get() <= 180.0 && t.keep_facing_deg.get() <= 180.0),
-            "feel.sprint_turns.*_deg",
-        )
+        check(self.off_walk_below_m >= 0.6, "feel.off_walk_below_m")
     }
 }

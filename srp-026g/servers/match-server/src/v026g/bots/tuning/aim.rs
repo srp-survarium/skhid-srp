@@ -660,8 +660,6 @@ pub struct SkillTactics {
     pub cut: TacticRow,
     /// T4, a sneak (play 4).
     pub sneak: TacticRow,
-    /// T5, the answer to a sniper (play 28).
-    pub answer: TacticRow,
     /// T6, a smoke for itself (across a lane, against a sniper, a Breach thrower's): the share of lives that throw one.
     pub smoke: TacticRow,
     /// T7, a frag at a held spot (A170): the throw's chance times the share.
@@ -680,7 +678,6 @@ impl Default for SkillTactics {
             crossfire: row(0.3, 1.3),
             cut: row(0.4, 1.15),
             sneak: row(0.4, 1.15),
-            answer: row(0.4, 1.2),
             smoke: row(0.3, 1.0),
             frags: row(0.3, 1.0),
             traps: row(0.3, 1.0),
@@ -688,17 +685,16 @@ impl Default for SkillTactics {
     }
 }
 
-/// [fix-team 5] An advanced tactic ([`SkillTactics`]'s rows).
+/// [fix-team 5] An advanced tactic ([`SkillTactics`]'s rows; discriminants kept stable for `signals::life_uses` hashes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tactic {
-    Flank,
-    Crossfire,
-    Cut,
-    Sneak,
-    Answer,
-    Smoke,
-    Frags,
-    Traps,
+    Flank = 0,
+    Crossfire = 1,
+    Cut = 2,
+    Sneak = 3,
+    Smoke = 5,
+    Frags = 6,
+    Traps = 7,
 }
 
 impl SkillTactics {
@@ -709,7 +705,6 @@ impl SkillTactics {
             Tactic::Crossfire => self.crossfire,
             Tactic::Cut => self.cut,
             Tactic::Sneak => self.sneak,
-            Tactic::Answer => self.answer,
             Tactic::Smoke => self.smoke,
             Tactic::Frags => self.frags,
             Tactic::Traps => self.traps,
@@ -721,8 +716,8 @@ impl SkillTactics {
         crate::v026g::bots::signals::tactic_share(skill, self.today, self.top_at, self.row(tactic))
     }
 
-    fn rows(&self) -> [TacticRow; 8] {
-        [self.flank, self.crossfire, self.cut, self.sneak, self.answer, self.smoke, self.frags, self.traps]
+    fn rows(&self) -> [TacticRow; 7] {
+        [self.flank, self.crossfire, self.cut, self.sneak, self.smoke, self.frags, self.traps]
     }
 }
 
@@ -867,7 +862,6 @@ impl Check for AimTuning {
         )?;
         check(c.worth.valid(), "aim.combat.worth")?;
         check(c.fire.burst_human.as_ref().is_none_or(|h| h.valid()), "aim.combat.fire.burst_human")?;
-        check(c.band_cross_deg.is_none_or(|deg| (0.0..90.0).contains(&deg)), "aim.combat.band_cross_deg")?;
         Ok(())
     }
 }

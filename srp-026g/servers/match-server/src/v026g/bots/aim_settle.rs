@@ -41,24 +41,11 @@ impl Settle {
     }
 }
 
-/// The guns it applies to: the ones with a reference in the recordings (the bolt actions and the marksman rifles with a scope: the
-/// humans wait the longer the farther), or every gun (an automatic rifle's first shot waits for no body width the humans were
-/// measured to: A182 #29 bench, tier 9-10, delays them past the cap and lifts their hit rate over the tier bar).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SettleGuns {
-    #[default]
-    Scoped,
-    All,
-}
-
-impl SettleGuns {
-    /// `settle` for a gun with these sights.
-    pub fn settle(self, settle: Settle, optic: Optic) -> Settle {
-        match (self, optic) {
-            (Self::Scoped, Optic::Iron { .. }) => Settle::Off,
-            _ => settle,
-        }
+/// `settle` for a gun with these sights: only scoped guns settle.
+pub fn settle_for(settle: Settle, optic: Optic) -> Settle {
+    match optic {
+        Optic::Iron { .. } => Settle::Off,
+        Optic::Scope { .. } => settle,
     }
 }
 
@@ -114,15 +101,14 @@ mod tests {
         assert!((error_rms_deg(2.175, fade, 1.35, 0.25) - rms * 0.25).abs() < 1e-6);
     }
 
-    /// Scoped: only a gun with a scope settles; All: every gun.
+    /// Only a gun with a scope settles.
     #[test]
-    fn the_settling_applies_to_the_guns_its_switch_names() {
+    fn the_settling_applies_to_scoped_guns_only() {
         let iron = Optic::Iron { zoom: 0.909 };
         let scope = Optic::Scope { zoom: 0.25 };
-        assert_eq!(SettleGuns::Scoped.settle(Settle::WanderAndPolicy, iron), Settle::Off);
-        assert_eq!(SettleGuns::Scoped.settle(Settle::WanderAndPolicy, scope), Settle::WanderAndPolicy);
-        assert_eq!(SettleGuns::All.settle(Settle::Wander, iron), Settle::Wander);
-        assert_eq!(SettleGuns::Scoped.settle(Settle::Off, scope), Settle::Off);
+        assert_eq!(settle_for(Settle::WanderAndPolicy, iron), Settle::Off);
+        assert_eq!(settle_for(Settle::WanderAndPolicy, scope), Settle::WanderAndPolicy);
+        assert_eq!(settle_for(Settle::Off, scope), Settle::Off);
     }
 
     /// The same rule at every range: an error to expect of 1.2 degrees fits the body at 10 m (its half width is 1.43 degrees

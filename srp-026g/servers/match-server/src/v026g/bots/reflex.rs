@@ -88,7 +88,7 @@ use mapdata::Vec3;
 use serde::{Deserialize, Serialize};
 use survarium::v026g::weapons::Optic;
 
-use super::aim_settle::{self, Settle, SettleGuns};
+use super::aim_settle::{self, Settle};
 use super::arc;
 use super::guns::{
     Arms, AutoClass, Gun, GunAt, GunReads, GunWorld, Handling, Hands, Kept, KeptReload, LoopEnd, MG_CATEGORY,
@@ -103,12 +103,10 @@ use super::plays::heal::Wish as HealWish;
 use super::recoil::{Cadence, Recoil};
 use super::rng::Rng;
 use super::signals::mix;
-use super::hazards::ARRIVE_MPS;
-use super::route_filter::RouteFilter;
 use super::tactics::{SpotQuery, Tactics};
 use super::tuning::{AimTuning, SenseTuning};
 use super::view::{CHEST, MatchView, Place, PlaceView, SoundKind, still_eye};
-use super::worth::{Known, Worth, WorthStats, WorthTuning};
+use super::worth::{Known, Worth, WorthStats};
 use crate::v026g::drive::key;
 
 /// A weapon's kind as the matchup (play 11) reads it.
@@ -224,15 +222,6 @@ impl ZoomError {
     }
 }
 
-/// [close] How a roll that has only close places is paced (`CombatTuning::grenade_close_pace`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ClosePace {
-    /// The wait for the next roll, ms.
-    pub roll_ms: u32,
-    /// The chance a roll says yes.
-    pub chance: f32,
-}
-
 /// The reflex's numbers besides the aim (`AimTuning::combat`). None of
 /// them is mixed by skill but the pull against the kick (`recoil_pull_low`
 /// to `recoil_pull`): play 23 changes only aim and reaction.
@@ -288,18 +277,6 @@ pub struct CombatTuning {
     /// (only with `band_legs`).
     pub band_slack_m: f32,
     pub band_step_m: f32,
-    /// The range step is taken across the line to him by this angle, degrees (none: along it, as it was): a step in or back
-    /// out of the band that goes to one side of the line, longer by 1 / cos so that the way in or out is the same, and
-    /// the side the other way at every new step (the bench's bots crossed the shooter's line at 1.07 m/s while a range
-    /// step ran, the live humans' aimed-in 1.95: `gun_shots` by_driver, register #24). The step the side's floor refuses
-    /// goes to the other side, else along the line.
-    pub band_cross_deg: Option<f32>,
-    /// Aimed in and firing at a target in range, it stands on its feet and steps to the side only (no forward or back from its
-    /// route or a range step), for [`StandStrafe::hold_ms`] after the last tick the fight was on; then the play's way goes on
-    /// ([`Gait`]). The live players' side-key shots are 69 % pure side steps, the bench bots' 18 % (`gun_shots` aimed_run:
-    /// 82 % of theirs walk forward or back as well, and a diagonal crosses the line at 0.7 of its ground speed), register #24.
-    /// `None`: off (the play's way while it fights, as before).
-    pub stand_strafe: Option<StandStrafe>,
     pub band_legs: bool,
     /// Play 19: the bots' own spacing of spots, ms (the stock game's 3 s
     /// cooldown; client patch 38 has none); the same enemy is spotted
@@ -406,34 +383,11 @@ pub struct CombatTuning {
     /// places (17 were the thrower's blast, 1 the place, 1 a floor);
     /// `grenade_wall_m=0` turns it off for a paired bench.
     pub grenade_wall_m: f32,
-    /// [A260] The start of the arc is not known to the decimetre: where the bot reckons its own body was 0.1 to 0.7 m (once
-    /// 1.5 m) from the body in the bench at the let-go of throws that came down at the thrower's feet, and the hand's place
-    /// ([`arc::release_point`]) is a median of standing throwers. So the same view from starts moved this far forward, back and to either side, and half
-    /// as far up and down, must not meet anything within `grenade_land_m` of the start either ([`grazes_near`]): an arc that
-    /// clears a face at arm's reach by centimetres is refused as the thrower's blast. A start the eye cannot reach (a face
-    /// between them) is left out. None: not asked (only the arc from the eye).
-    ///
-    /// OFF by default (A260): at 0.5 m on top of `grenade_commit` (192 pairs, smoke maps 10 a side, tiers 4-5/9-10/13-15)
-    /// the thrower's own damage halved again (9.3 -> 4.5, z -2.1), but 15 % fewer grenades were let go (z -5.1), the
-    /// enemies took 16 % less grenade damage (z -2.1), and the zone deaths on Vector Laboratory TDM rose (+11 there; +7
-    /// on fresh seeds 5-12, 26 -> 33) by no traced path: those deaths are route walks through its zones 0 and 13. It waits
-    /// for that link traced, or a smaller margin benched.
-    pub grenade_start_margin_m: Option<f32>,
     /// The first contact farther than this from the place the throw is at:
     /// not thrown, metres (the arc met something on its way). GUESS: the
     /// blast's lethal reach is 2.4 m and its 10 m splash is wide, the
     /// roll's median is 2 m.
     pub grenade_off_m: f32,
-    /// [A187 R31] ... and, when set, the first contact's height more than this from the place's: not thrown, metres (the arc
-    /// came down on another storey or a ledge; `grenade_off_m` is on the ground plane only). A place is a body's feet or a spot's
-    /// floor; a floor is 3 m up. Of 151 smoke blasts 42 (28 %) went off more than 2.5 m above the place they were thrown at
-    /// (p75 +2.9 m, p90 +4.9 m). None: not asked (the throw as it was).
-    ///
-    /// Bench (smoke preset, 10 a side, 16 maps, seeds 1-8, the team with 2.5 m against the team without, sides swapped, 128 pairs, built on
-    /// the fixed tally of #859): the switch holds back the throws that would land on another storey (82 against 35 "lands off the place"
-    /// in 64 pairs, 414 throws against 476) and the team takes 20 % less `damage other` (144.1 against 180.6, z -3.0), but the outcome is
-    /// not moved: score +0.6 % (z +0.4), kills +0.9 %, deaths -1.0 %, and the by-side table disagrees (side A +11.8, side B -10.0). OFF.
-    pub grenade_off_y_m: Option<f32>,
     /// How many places a roll weighs, nearest first, before it gives the
     /// throw up: the first that passes every check is thrown at, none that
     /// fails is loosened. One arc trace a weighing. GUESS: the places are
@@ -567,95 +521,6 @@ pub struct CombatTuning {
     /// let-go to the launch too. Off: as before (a refusal in the hold lets the key go and the view free, and nothing weighs
     /// the view between the let-go and the launch).
     pub grenade_commit: bool,
-    /// After a throw the legs go at its place from the blast for 2 s
-    /// (`grenade_push_after_blast`) also when the place came from a track
-    /// (G1: where an enemy was last sensed), as for a held angle or a camp.
-    /// The push was built for an enemy that stays. Off: no push after a
-    /// throw at a track's place. On (as before): look 1 of the combined arm
-    /// had reversals +3.2 % (z 2.3), in 10v10 only; the push is the
-    /// candidate cause (`grenades-record.md` 13). Swept: this switch.
-    pub grenade_push_tracks: bool,
-    /// [C20 volley] After a throw is let go, a second grenade at the same
-    /// place while the first is still in the air or on the ground: from
-    /// `grenade_volley_ms.0` after the let-go until `.1` after it or the
-    /// first one's blast, whichever is first, a roll every
-    /// `grenade_volley_every_ms` at `grenade_volley_chance`, with the
-    /// first throw's own checks (no target in view, a clear blast, the
-    /// thrower's own blast floor), and the grenades of the kit left
-    /// (`grenades`). Root cause of the few second throws (57 of 1,269 in
-    /// the G1 + G2 + claim arm, look 1): nothing in the roll knows that a
-    /// throw was just made, so a second one is decided as a first, after
-    /// `grenade_roll_ms`, a chance of 0.15 and a place that passes again.
-    /// Humans threw a second within 6 s in 71 % of the lives that threw two
-    /// (the gap's P50 is 3.0 s; `grenades-record.md` 15, `c20-design.md`
-    /// 1). Off: as before. Swept: this switch, and the chance (0.2, 0.35).
-    pub grenade_volley: bool,
-    /// ... the chance of a volley roll: GUESS, a share of the human second
-    /// throw (about half of the lives that threw two did within 3 s, less
-    /// the repeated pulls that are not throws).
-    pub grenade_volley_chance: f32,
-    /// ... the window after the let-go, ms: the second press can follow the
-    /// first about 1.5 s after it (the launch animation is 1.1 s, LIKELY;
-    /// the data's P10 gap is 1.6 s), and 6 s covers the lives that threw
-    /// two within 6 s.
-    pub grenade_volley_ms: (u32, u32),
-    /// ... a roll this often, ms.
-    pub grenade_volley_every_ms: u32,
-    /// [A187 #10] The second grenade by evidence (only with `grenade_volley`): a roll in the window throws only when an enemy has
-    /// been sensed since the first was let go within `grenade_volley_near_m` of its place (a track of his, not in sight now, no
-    /// older than `grenade_volley_age_ms`), and at his place (a lost or heard one), not at the first's; with none the roll is no
-    /// throw and the frag is kept. The window runs to `grenade_volley_ms.1` after the let-go, past the first blast. Root cause of
-    /// the volley adding nothing (A181 #10, 4 seeds, 16 maps): it threw at the first's place 3.4 s later whatever had happened
-    /// there; the humans' second throw (5,101 lives with a throw, 2,054 pairs within 6 s) kills 14.7 per 100 when an enemy is within
-    /// 10 m of the blast and 4.5 when none is, 18.9 against 3.8 at the gaps of 3-4 s. Off: the volley as it was.
-    ///
-    /// Bench (A187 #10, smoke preset, 10 a side, 16 maps; OFF is the verdict, so both switches stay off): the enemy of the bench
-    /// is a bot that dodges (it moves a median 6.1-6.9 m between the two blasts, the humans' enemy 1.9 m) and the second grenade
-    /// lands on empty ground. By side (the team with the switch against the team without, sides swapped, 64 pairs): targets with
-    /// the avoidance on, score z +0.2 (D +0.74, SE 3.23); targets without it, a human stand-in, z +0.4 (D +1.17, SE 2.73): not
-    /// settled either way. Six seeds, avoidance off for both: enemy kills per 100 throws 11.6 without the volley, 9.5 with it
-    /// (the same place), 8.5 with the evidence; the thrower killed 0.2 / 0.0 / 0.4 and mates 1.3 / 0.8 / 0.8 per 100 throws. Against
-    /// a still hidden camper (64 map-runs an arm): 0 camper deaths at blasts in all three arms, second grenades near him 1 / 2 / 0;
-    /// the limit there is the first grenade's place.
-    pub grenade_volley_track: bool,
-    /// ... the evidence is within this of the first grenade's place, metres (the blast's reach).
-    pub grenade_volley_near_m: f32,
-    /// ... and is no older than this, ms.
-    pub grenade_volley_age_ms: u32,
-    /// [C20 G3] The thrower's own blast floor (`grenade_land_m`, 12 m) is
-    /// lowered to this for a place whose first contact is nearer than the
-    /// floor and not nearer than this, when the thrower can walk out of the
-    /// blast after the launch: the way out the avoidance (`grenade_avoid`)
-    /// takes for any grenade it knows of, [`Tactics::step_out`], to a floor
-    /// `AvoidTuning::margin_m` past the blast's radius within the walk
-    /// that is left (`ARRIVE_MPS` for the fuse less the launch and the
-    /// slower of the look held and the told reaction). Needs
-    /// `grenade_avoid` on (no retreat is known otherwise): with it off the
-    /// floor stays. At `grenade_land_m` or above: off. Humans threw 60 % of
-    /// their grenades inside 12 m of the thrower, and the thrower died at
-    /// the blast in 0.83 of 100 of them (`grenades-record.md` 2.4); the
-    /// bots' own floor refused 1,738 of about 2,500 weighed places. Swept:
-    /// 9 m and 6 m.
-    pub grenade_near_m: f32,
-    /// [close] A grenade at a place under the floor's range, 4-12 m, that an enemy not in sight was sensed at (a lost or heard
-    /// track, a camp, a held spot), with no hp lost by a teammate or the thrower, by construction: the arc lands not nearer the
-    /// thrower than `grenade_close_m.0`; the thrower has a way out (the avoidance's own walk, never toward the landing) to a
-    /// floor `grenade_close_margin_m` past the blast's radius from the rest point and from any point of the roll's worst case;
-    /// every teammate was seen within `grenade_close_fresh_ms` and, predicted along his velocity for `grenade_lead_s`, is
-    /// that far (radius and the margin) from the rest point and the roll's worst case, with no credit for a wall. The places
-    /// of `grenade_m` are thrown at first. Needs `grenade_avoid` on (no way out is known otherwise). Humans threw 14.5 % of
-    /// their grenades at an enemy under 12 m (9.3 enemy kills, 1.0 teammates and 1.2 throwers killed per 100); off.
-    pub grenade_close: bool,
-    /// ... the place's ground distance from the thrower, m: from, to.
-    pub grenade_close_m: (f32, f32),
-    /// ... past the blast's radius, m (the way out's floor, a teammate).
-    pub grenade_close_margin_m: f32,
-    /// ... a teammate's position is no older than this, ms: an older one refuses the throw.
-    pub grenade_close_fresh_ms: u32,
-    /// ... a roll that has only close places waits this long for the next, ms, and says yes at this chance (none: the roll's own
-    /// `grenade_roll_ms` and chance). An enemy 4-12 m off out of sight is not where the track says 4 s later, and a "no" of the
-    /// chance costs the whole lockout.
-    pub grenade_close_pace: Option<ClosePace>,
     /// The view not on the throw by this, ms: given up.
     pub grenade_give_up_ms: u32,
     /// After a throw, the legs go at the place from/until this, ms.
@@ -803,20 +668,6 @@ pub struct CombatTuning {
     /// reflex's own AIM did that to 38 % of the SPAS-12's reloads (PROVEN by
     /// counts, eight matches). Off: the sights go as the branches ask.
     pub reload_aim_control: bool,
-    /// ... except that with a target seen or a threat on, the sights can be
-    /// pressed to end the loop at this many rounds put in (the rounds that
-    /// load are counted by the client's own clock, [`super::guns::Load`]):
-    /// the weapon is ready `finish` after that round (2.4 s for one, 2.75 s
-    /// for two, against 5.0 s for eight), the aim-in running in that clip.
-    /// 0: always the whole load, **the default**: the design's 3
-    /// (`fighting-record.md` 3.1) failed the smoke on the bench's real kits
-    /// (tier 9-10, 64 matches, 120 s): the shotgun bots reloaded 40 % more
-    /// often (3 rounds a load instead of 4-8) and reloads in an enemy's line
-    /// rose 16.6 % (z 4.6); with 0 they fell 1.9 % (z -0.7). The players do
-    /// not cut either: 1 of 99 reloads held AIM (0 of 15 in matches of 12 or
-    /// more) and they load fully (6.3 rounds at the next world). Left as a
-    /// row for a bench variant (2-4), GUESS.
-    pub reload_rounds_in_view: u32,
     /// A weapon that fires one round a press: the trigger held this long,
     /// ms, and never past half its shot (so it is up before the fire state
     /// is over, [`super::guns`]); the next press after the weapon's cycle
@@ -890,16 +741,6 @@ pub struct CombatTuning {
     /// tiers 4-5 to 13-15) its K/D went up 0.18-0.29 in every cell.
     pub aim_carry: bool,
     pub aim_carry_ms: u32,
-    /// Fire-gates PR B: a target taken again within `aim_carry_ms` of
-    /// losing him keeps what it had of him (the error settled so far, the
-    /// reaction already waited, the stance drawn for him), where it was
-    /// taken as a fresh one (the error three times the skill's again, a
-    /// new reaction). PR A's measure: the reaction again and the aim-in
-    /// again at a target lost a moment held 1.5 % and 16 % of the on-view
-    /// ticks with no shot. Off: one-sided on the bench its K/D moved
-    /// 0.02-0.04, within the noise, and it is the one exception to the
-    /// noticing wait ([`Memory::in_sight`]).
-    pub reacquire_keep: bool,
     /// Fire-gates PR C: the trigger's range by the class of the weapon in
     /// hand ([`Self::range_floor_m`]), where it was `AimTuning::range_m`
     /// for all but the bolt actions (target choice keeps that); never past
@@ -934,23 +775,6 @@ pub struct CombatTuning {
     pub range_floor_marksman_m: f32,
     pub range_floor_bolt_m: f32,
     pub body_half_m: f32,
-    /// Audit issue 8: fire only once the view is within `fire_body_share`
-    /// of his body's half width (`body_half_m`) at his distance of where
-    /// it means to aim, as a player waits for the crosshair to arrive, at
-    /// least `fire_within_min_deg` and at most the aim's
-    /// `fire_within_deg`; 0: off (the flat `fire_within_deg`). Off: at 3 it
-    /// raised the hit rate 1.6 points alone but with `aim_in_first` cost
-    /// 11.5 kills a seed on the bench. Why (A228, by side against the tip,
-    /// tier 9-10, 8 seeds: wins -24 %, hits dealt -5 %): the error's floor
-    /// is drawn anew every tick and the view carries the last tick's draw,
-    /// so a bound under the floor's tick-to-tick spread refuses shots by
-    /// the draw, not by where they go (the shots it let go hit no better
-    /// at any view offset); it cut 15 % of the shots in bursts and 25 % of
-    /// those at 40-65 m. [A263] So the gate tests the view against the error
-    /// it carries (the one it was turned to the tick before, on the same
-    /// target), not this tick's fresh draw.
-    pub fire_body_share: f32,
-    pub fire_within_min_deg: f32,
     /// Standing to aim at a seen target, the legs step side to side: runs
     /// of `strafe_run_ms` one way then the other, a still moment of
     /// `strafe_still_ms` between with `strafe_still_chance`; a hit turns
@@ -965,21 +789,6 @@ pub struct CombatTuning {
     /// 84.5 % of the time while finishing a kill, the others 66.6 %;
     /// players strafe 41 % of the time).
     pub strafe_walking: bool,
-    /// The side step and the weave are tested over the lip band too
-    /// (`Tactics::clear_step_for`): not ending in it, and the move tested is
-    /// the one the keys make. OFF: falls and pockets only, the pure side
-    /// step, as it was.
-    pub clear_step_sees_lip: bool,
-    /// With `clear_step_sees_lip`: a side step of the reflex's own that is
-    /// refused is taken to the other side if that is clear (the bot keeps
-    /// strafing, away from the edge); both refused, it stands. OFF: it
-    /// stands.
-    pub clear_step_slides_along: bool,
-    /// [A269c] The side step, the weave and the step apart are tested over the floors near an open side too (with
-    /// `kin.edge = client_walks_off`, the grid's table of open sides: `Tactics::clear_step_seeing`): not ending on one, not crossing
-    /// one unless it starts there, and a floor under the whole way no more than a lip's drop down (`Tactics::floor_free_step`). OFF:
-    /// as it was.
-    pub clear_step_sees_open: bool,
     /// With a bolt-action weapon, it crouches to fire at a target with
     /// this chance (drawn per target); other weapons: `fire.crouch_*`.
     pub sniper_crouch_chance: f32,
@@ -1000,18 +809,6 @@ pub struct CombatTuning {
     pub switch_share: f32,
     pub switch_near_m: f32,
     pub switch_margin_m: f32,
-    /// Audit issue 4 (the owner's matches of 2026-10-23: a bot aimed at bots
-    /// 44-46 m away with the owner in its sight at 22-28 m; a farther enemy
-    /// aimed at meanwhile in 2-14 % of contacts): the rules but the much
-    /// nearer one wait `switch_hold_ms` on a target (no flicking between
-    /// two); a seen enemy facing the bot (his view within
-    /// `switch_facing_deg` of it) and `switch_facing_margin_m` nearer takes
-    /// the target from one not facing it (0: off). Both off: on the
-    /// real-map bench neither changed a measure by 2 standard errors
-    /// (300 ms and 20 degrees tried, `player_bots_behaviour.md` §2.5).
-    pub switch_hold_ms: u32,
-    pub switch_facing_deg: f32,
-    pub switch_facing_margin_m: f32,
     /// A switch is weighed at every tick, not only at a think (an enemy
     /// noticed between two thinks who presses more is taken at once, as one
     /// with no target is). Bench, tiers 9-10: without it contacts never
@@ -1028,26 +825,6 @@ pub struct CombatTuning {
     /// (`player_bots_behaviour.md` §2.12): with the pings, +1.1 points of hit
     /// rate alone.
     pub lead_target: bool,
-    /// The lead also covers the bullet's flight (`flight.rs`): the aim is at the place he reaches by the time the
-    /// ammunition gets there, along his velocity as the bot's picture has it, and the drop on the way is aimed over.
-    /// Before, the aim was where he is: the game's bullet flies (`bullet::tick` 0x32C180) and a target
-    /// strafing at 2.6 m/s is half a torso off at 23-28 m for the slow ammunition and at 65-78 m for the rifles'
-    /// (`player_bots_weapons.md`, "The bullet's flight"). Needs `lead_target`; no reaction, aim error or skill changes.
-    ///
-    /// Off, and why (bench 2026-10-31, TDM 10v10, flown bullets, head to head by side, 12 pairs a tier, `shot_bands`): the lead fires as
-    /// designed (a strafer's shot line at 40-65 m trails him by 0.07 m instead of 0.21) but the far hit rate does not rise: 20-65 m pooled
-    /// over tiers 4-5, 9-10 and 13-15, 10.05 % on against 10.59 % off (2650/26382 against 2768/26136 shots, z -2.1; 40-65 m alone 5.5/6.0,
-    /// 6.9/7.1 and 8.0/8.6 %, none significant). The lines miss by far more than the lead moves them: at 40-65 m only 8-9 % of the shots
-    /// pass within 0.25 m across and 0.45 m high of his chest and 36 % pass over 1 m across (the aim error: the skill dial). The pooled
-    /// dip itself shows no cause in the counters (GUESS: strafers that turn back inside a flight are led the wrong way).
-    pub lead_flight: bool,
-    /// The aim is also raised by the bullet's drop on the way to him (`flight.rs`), whether or not he is led ([`Self::lead_flight`]).
-    ///
-    /// Off, and why: it adds the drop to a line the bots' recoil handling already leaves 0.13-0.35 m above the chest at 20-80 m (the
-    /// kick the pull does not take back, by skill: `recoil_pull`), which the drop used to bring back onto the torso by accident. Where
-    /// the climb is large it costs hits (tier 9-10, 35-50 m: 6.2 % on against 9.1 % off, z -4.2); where it is small it is neutral (tier
-    /// 13-15, lateral lead and drop together, 40-65 m: 8.1 against 8.5 %, 20-40 m 13.9 against 14.3 %, kills +1.6 %, z +0.3).
-    pub lead_drop: bool,
     /// [recoil, register #28] The bot's mirror of its weapon's kick counts the shots the client's weapon fires, not every tick the fire key
     /// is down: the client starts a shot only from the idle state (state 6) with a round in the weapon, and the state of the last shot
     /// (its fire clip, and a bolt's chamber) and a reload keep it from idle (`weapon_core::fire_pred` 0x2E3CB0 reads the fire bit of the
@@ -1073,11 +850,6 @@ pub struct CombatTuning {
     /// the owner's rule "smarter, never cheaters"). ON by default, and `all_off.json` keeps it on too (A234: no cheat
     /// comes back in the all-off arm).
     pub aim_last_known: bool,
-    /// [A302 #3] With no target seen, the view goes to the nearest enemy it heard or was told of lately ([`PreAimHeard`]), weapon
-    /// not fired until he is seen: a camper firing from one spot is turned to before he hits (0x60217a42: of 10 victims only 4 ever
-    /// aimed at him, each 0-1.2 s before death). Only Heard and Told tracks (what a player hears and is told). `None`: off (the
-    /// last target's last seen spot only).
-    pub pre_aim_heard: Option<PreAimHeard>,
     /// [A393] Sights up at the last corner: with no target seen and an enemy heard or told of, the bot walks aimed (the
     /// aim key held) at his bearing, so its sights are up when he shows: raising them takes the weapon's aim time
     /// (`aim_time`, the client's 0x2E1B50), and 38 % of a reference player's victims died with the weapon down (A393).
@@ -1130,8 +902,6 @@ pub struct CombatTuning {
     /// GUESS 1.0) and its cap `settle_max_wait_ms` after the target was taken (GUESS 5 s, the humans' aim-held q75 of a
     /// bolt action at 40-80 m).
     pub settle: Settle,
-    /// Which guns it applies to (the scoped ones).
-    pub settle_guns: SettleGuns,
     pub settle_k: f32,
     /// [A243] `settle_k` at skill 0 (`settle_k` is skill 1's), mixed by the skill: a weak player fires before his aim fits the
     /// body as well as a strong one waits for. 2.0: skill 0 fires at twice the error skill 1 waits for, so the scoped classes'
@@ -1166,51 +936,19 @@ pub struct CombatTuning {
     /// target): a threat not made by a hit, looked at `glance_ms`.
     pub glance_heard_m: f32,
     pub glance_heard_share: f32,
-    /// ... and any heard within this whatever the target's distance, as a
-    /// player checks a noise at arm's length (audit issue 4: match 0x4da3b51d
-    /// at 190-199 s, two bots 1-4 m apart for 8 s, neither hurt). Off: 6 m
-    /// changed no measure on the bench (the steps heard, `SenseTuning::step_m`,
-    /// did that case's work).
-    pub glance_close_m: f32,
-    /// No target: a teammate's callout (a told track) at most
-    /// `glance_told_fresh_ms` old (from the sense that made it) within
-    /// `glance_told_m`, from outside the view, is glanced at for
-    /// `glance_ms`, at most once every `glance_told_every_ms`. OFF (0) by
-    /// default: the bots-only bench lost 1.5-4 deliveries a seed (of 124)
-    /// with it on, at 20-30 m and every 4-8 s.
-    pub glance_told_m: f32,
+    /// No target: a teammate's "shot from there" callout (`hit_told_m`) at most
+    /// `glance_told_fresh_ms` old, from outside the view, is glanced at for
+    /// `glance_ms`, at most once every `glance_told_every_ms`.
     pub glance_told_fresh_ms: u32,
     pub glance_told_every_ms: u32,
     pub glance_ms: u32,
-    /// Hit with no shooter sensed: the direction the HUD's hit marker
-    /// shows (0.26g has one; direction only), drawn within
-    /// `hit_bearing_error_deg` of the true one. The world we read names no
-    /// shooter of a hit, so the shooter is the enemy who fired in the last
-    /// `hit_shot_ms` with his view on the bot (within `hit_aim_deg`); only
-    /// the direction to him is used, never his place or distance. OFF by
-    /// default: the bots-only bench (no shooter past 80 m in it) lost 2-4
-    /// deliveries a seed (of 124) with it on, kills +2-4; its worth
-    /// against a far human sniper is not measured. `hit_shot_ms` is also how
-    /// long after a hit the trigger's range is the ceiling, not the weapon
-    /// class's ([`Self::range_by_weapon`]).
-    pub hit_bearing: bool,
-    /// ... also with a target seen (else it keeps on its target).
-    pub hit_bearing_with_target: bool,
+    /// `hit_shot_ms` is how long after a hit the trigger's range is the ceiling,
+    /// not the weapon class's ([`Self::range_by_weapon`]).
     pub hit_bearing_error_deg: f32,
     pub hit_shot_ms: u32,
     pub hit_aim_deg: f32,
     /// A seen enemy within this of the marker's direction is the shooter.
     pub hit_match_deg: f32,
-    /// [A227b] With `hit_bearing`, the marker is taken from the shot that meets the bot, not from the health its next world
-    /// shows (a median 0.95-1.2 s later on the bench: the clients upload a world every 2 s, `game/driven.rs`), as a player's
-    /// HUD shows it at the hit ([`HitAtShot`]). OFF (none) by default: a shot whose line meets the bot is not a hit (the spread is
-    /// the clients'), so of the 318 marks it took against the stand-in human 70 were confirmed by a health drop within 3 s and
-    /// 209 never were, where the HUD shows hits only; by side (288 matches with the stand-in human, 192 with the stand-in
-    /// camper) the outcomes were level (score +0.2 % z +0.1, -0.1 % z -0.0) and the hits from a shooter not sensed faced
-    /// within 1 s 50 vs 58 % and 53 vs 52 % (`traces-20261028/a227-hit-bearing.md`).
-    pub hit_at_shot: Option<HitAtShot>,
-    /// [A274] Which enemy a hit is taken from when some enemy was sensed firing ([`HitShooter`]). `Nearest` by default.
-    pub hit_shooter: HitShooter,
     /// With `hit_cover`, it takes cover from the marker's direction: a
     /// spot whose rays from the standing eyes along it (and the marker's
     /// error either side) meet the world within `hit_cover_m`, metres.
@@ -1253,75 +991,15 @@ pub struct CombatTuning {
     /// the open in a sniper's sight -47 to -70 %, deaths to snipers -8 to -12 %) but the bot out of the fight is out of
     /// its shots: the 40-60 deaths saved cost more than that in hits and in carries.
     pub outranged_hide: bool,
-    pub outranged_cover: bool,
     pub outranged_aimed_deg: f32,
-    pub outranged_again_ms: u32,
-    /// A glance (`Override::glance`) gives way to a play that runs
-    /// somewhere as well as to a use or a carry.
-    pub glance_run_yields: bool,
     /// Play 11 holds its ground at a target seen carrying a battery (he
     /// cannot shoot): no step back out of the band (match 0x15aa5b99: a
     /// Mosin bot backed off a carrier at 9-23 m, and he walked home).
     pub band_hold_on_carrier: bool,
 }
 
-/// [A227b] The hit marker from the shot ([`CombatTuning::hit_at_shot`]). The client's HUD marker
-/// (`game_world_ui::on_hit_from_pos`, 0x2372F0, called from `on_world_event` 0x23B5F0 for a hit event whose receiver is the
-/// local player, PROVEN) draws the exact direction from the view to where the hit came from, at the hit, in the client's own
-/// simulation. The match server sees no hit until a client uploads a world, so the bot's earliest equal is the relayed shot
-/// (`view::held_sounds`) whose line meets its body: an enemy it does not sense, his view within `line_m` across of its feet,
-/// nothing in the way by its sight data.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct HitAtShot {
-    /// The shooter's view line passes this near the bot's feet, across, on the ground plane, metres (the body's 0.38 m
-    /// radius and a little of the shot's spread).
-    pub line_m: f32,
-    /// The marker is taken this long after the shot, ms: the bullet's way and the relay to a client (about 100 ms), then a
-    /// human's turn to a cue seen (about 250 ms, Game AI Pro ch. 5 "Agent Reaction Time").
-    pub delay_ms: u32,
-}
-
-impl Default for HitAtShot {
-    fn default() -> Self {
-        Self { line_m: 0.6, delay_ms: 350 }
-    }
-}
-
 /// An enemy sensed firing lately ([`Reflex::threats`]): who, where, the place's error, seen now.
 type Sensed = (Place, Vec3, f32, bool);
-
-/// [A274] Which enemy a hit is taken from when some enemy was sensed firing lately ([`Reflex::threats`]). The HUD's hit marker
-/// (`game_world_ui::on_hit_from_pos`, see [`HitAtShot`]) shows every player the direction each hit came from; the trace of
-/// `traces-20261028/a274-fire-back.md` found that 46 % of the bots hit by an enemy they were not already shooting never shot at
-/// him in 10 s, their first threat after the hit on him in only 6-13 % (another enemy their target 0.9-2.2 s, he out of
-/// their sight 1.7-2.4 s).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HitShooter {
-    /// The nearest enemy sensed firing lately; none if that is the target it sees (it keeps on it).
-    #[default]
-    Nearest,
-    /// The marker's direction ([`hit_bearing`]: the enemy who fired at it with his view on it, the direction only, drawn
-    /// within `hit_bearing_error_deg`): the threat along it, so a seen enemy within `hit_match_deg` of it is the target before
-    /// any other; none seen there, the look along it, unless a seen target is kept (`hit_bearing_with_target` off). No marker
-    /// (no such shot): as `Nearest`.
-    Marked,
-}
-
-/// [A227b] A hit marker taken from a shot ([`CombatTuning::hit_at_shot`]): none; due at `shows`, along `toward` (the shot's
-/// direction with the marker's error drawn); shown at `at` (a health drop within [`SHOT_MARK_CONFIRM_MS`] confirms it).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum ShotMark {
-    #[default]
-    None,
-    Due { shows: u32, toward: f32 },
-    Shown { at: u32 },
-}
-
-/// [A227b] A marker taken from a shot is confirmed by a health drop this soon after it (the bench's count only): a world
-/// shows it within 2 s and its think within one more.
-const SHOT_MARK_CONFIRM_MS: u32 = 3_000;
 
 /// [hold] The live humans' frag-key holds, ms, as `(share, hold)` knots of their distribution: the frag throws of the
 /// live recordings (PvB and PvP, matches of 6+ players) whose press and release the relayed keys hold, 5,959 throws
@@ -1981,8 +1659,6 @@ impl Default for CombatTuning {
             close_on_sniper_m: 30.0,
             band_slack_m: 3.0,
             band_step_m: 6.0,
-            band_cross_deg: None,
-            stand_strafe: None,
             band_legs: true,
             spot_cooldown_ms: 3_000,
             spot_again_ms: 15_000,
@@ -2005,9 +1681,7 @@ impl Default for CombatTuning {
             grenade_look_after_ms: 300,
             grenade_land_m: 10.0,
             grenade_wall_m: 10.0,
-            grenade_start_margin_m: None,
             grenade_off_m: 8.0,
-            grenade_off_y_m: None,
             grenade_places: 3,
             grenade_tracks: true,
             grenade_track_ms: 4_000,
@@ -2026,20 +1700,6 @@ impl Default for CombatTuning {
             grenade_claim_ms: 6_000,
             grenade_repick: true,
             grenade_commit: true,
-            grenade_push_tracks: false,
-            grenade_volley: false,
-            grenade_volley_chance: 0.2,
-            grenade_volley_ms: (1_600, 6_000),
-            grenade_volley_every_ms: 500,
-            grenade_volley_track: false,
-            grenade_volley_near_m: 10.0,
-            grenade_volley_age_ms: 2_000,
-            grenade_near_m: 12.0,
-            grenade_close: false,
-            grenade_close_m: (4.0, 12.0),
-            grenade_close_margin_m: 2.0,
-            grenade_close_fresh_ms: 1_500,
-            grenade_close_pace: None,
             grenade_give_up_ms: 1_500,
             grenade_push_ms: (1_500, 3_500),
             grenade_push_after_blast: true,
@@ -2064,7 +1724,6 @@ impl Default for CombatTuning {
             spawn_protection: true,
             stacks_from_world: true,
             reload_aim_control: true,
-            reload_rounds_in_view: 0,
             press_ms: 100,
             press_gap_ms: 50,
             recoil_pull: 1.0,
@@ -2077,7 +1736,6 @@ impl Default for CombatTuning {
             hip_cone_share: 0.58,
             aim_carry: true,
             aim_carry_ms: LOST_MS,
-            reacquire_keep: false,
             range_by_weapon: true,
             range_floor_rifle_m: 65.0,
             range_floor_smg_m: 58.0,
@@ -2087,32 +1745,21 @@ impl Default for CombatTuning {
             range_floor_marksman_m: 74.0,
             range_floor_bolt_m: 105.0,
             body_half_m: 0.25,
-            fire_body_share: 0.0,
-            fire_within_min_deg: 0.5,
             strafe_run_ms: (250, 700),
             strafe_still_chance: 0.5,
             strafe_still_ms: (150, 450),
             strafe_walking: true,
-            clear_step_sees_lip: false,
-            clear_step_slides_along: false,
-            clear_step_sees_open: false,
             sniper_crouch_chance: 0.25,
             fire: FireTuning::default(),
             worth: super::worth::WorthTuning::default(),
             switch_share: 0.65,
             switch_near_m: 25.0,
             switch_margin_m: 5.0,
-            switch_hold_ms: 0,
-            switch_facing_deg: 0.0,
-            switch_facing_margin_m: 10.0,
             switch_between_thinks: true,
             lead_target: true,
-            lead_flight: false,
-            lead_drop: false,
             mirror_gated: true,
             kit_recoil: true,
             aim_last_known: true,
-            pre_aim_heard: None,
             sights_up: Some(SightsUpWindow::default()),
             gate_from_client: Some(ClientGate { sprint_out_ms: 300, jump_ms: 1_200 }),
             lead_most_ms: 300,
@@ -2121,7 +1768,6 @@ impl Default for CombatTuning {
             turn_feed: true,
             zoom_error: ZoomError::All,
             settle: Settle::WanderAndPolicy,
-            settle_guns: SettleGuns::Scoped,
             settle_k: 1.0,
             settle_k_low: 2.0,
             settle_max_wait_ms: 5_000,
@@ -2136,19 +1782,13 @@ impl Default for CombatTuning {
             sound_again_ms: 1_500,
             glance_heard_m: 10.0,
             glance_heard_share: 0.5,
-            glance_close_m: 0.0,
-            glance_told_m: 0.0,
             glance_told_fresh_ms: 3_000,
             glance_told_every_ms: 4_000,
             glance_ms: 1_000,
-            hit_bearing: false,
-            hit_bearing_with_target: false,
             hit_bearing_error_deg: 8.0,
             hit_shot_ms: 3_000,
             hit_aim_deg: 8.0,
             hit_match_deg: 15.0,
-            hit_at_shot: None,
-            hit_shooter: HitShooter::Nearest,
             hit_cover: true,
             hit_cover_m: 30.0,
             hit_cover_reach: true,
@@ -2160,11 +1800,8 @@ impl Default for CombatTuning {
             hit_told_m: 40.0,
             still_wait_ms: (2_000, 4_000),
             outranged_hide: true,
-            outranged_cover: false,
             outranged_aimed_deg: 180.0,
-            outranged_again_ms: 6_000,
             band_hold_on_carrier: true,
-            glance_run_yields: false,
         }
     }
 }
@@ -2434,38 +2071,15 @@ impl Default for ClientGate {
     }
 }
 
-/// [`CombatTuning::pre_aim_heard`]: which heard or told enemy the view goes to with no target seen.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct PreAimHeard {
-    /// Sensed (heard, or told by a mate) at most this long ago, ms.
-    pub fresh_ms: u32,
-    /// At most this far from the bot, m.
-    pub max_m: f32,
-}
-
-impl Default for PreAimHeard {
-    fn default() -> Self {
-        Self { fresh_ms: 6_000, max_m: 40.0 }
-    }
-}
-
-impl PreAimHeard {
-    /// The place to look at: the nearest Heard or Told track sensed within `fresh_ms` and within `max_m` of `feet`.
-    pub fn place(&self, memory: &Memory, feet: Vec3, now: u32) -> Option<Vec3> {
-        self.nearest(memory, feet, now).map(|(at, _)| at)
-    }
-
-    /// [`Self::place`] with the time the track was sensed.
-    pub fn nearest(&self, memory: &Memory, feet: Vec3, now: u32) -> Option<(Vec3, u32)> {
-        memory
-            .tracks()
-            .iter()
-            .filter(|t| matches!(t.source, Source::Heard | Source::Told { .. }))
-            .filter(|t| now.saturating_sub(t.time) <= self.fresh_ms && t.at.distance_xz(feet) <= self.max_m)
-            .min_by(|a, b| a.at.distance_xz(feet).total_cmp(&b.at.distance_xz(feet)))
-            .map(|t| (t.at, t.time))
-    }
+/// The nearest Heard or Told track sensed within `fresh_ms` and within `max_m` of `feet`, with the time it was sensed.
+fn nearest_heard_or_told(memory: &Memory, feet: Vec3, now: u32, fresh_ms: u32, max_m: f32) -> Option<(Vec3, u32)> {
+    memory
+        .tracks()
+        .iter()
+        .filter(|t| matches!(t.source, Source::Heard | Source::Told { .. }))
+        .filter(|t| now.saturating_sub(t.time) <= fresh_ms && t.at.distance_xz(feet) <= max_m)
+        .min_by(|a, b| a.at.distance_xz(feet).total_cmp(&b.at.distance_xz(feet)))
+        .map(|t| (t.at, t.time))
 }
 
 /// [fix-move, owner-16 rows 1-3] [`CombatTuning::sights_up`]'s last corner, from live players (`wsl-out/routes/hr12`: the AIM,
@@ -2535,7 +2149,7 @@ impl SightsUp {
         now: u32,
         mut sees: impl FnMut(Vec3, Vec3) -> bool,
     ) -> Option<SightsUp> {
-        let (at, sensed) = PreAimHeard { fresh_ms, max_m: reach_m.min(window.max_m) }.nearest(memory, feet, now)?;
+        let (at, sensed) = nearest_heard_or_told(memory, feet, now, fresh_ms, reach_m.min(window.max_m))?;
         let target = at + Vec3::new(0.0, SIGHTS_CHEST_M, 0.0);
         let until = sensed.saturating_add(fresh_ms);
         if sees(eye, target) {
@@ -2607,82 +2221,6 @@ pub mod sights_up_counts {
     pub fn counts() -> ([u64; 3], [u64; 2], [u64; 2]) {
         let load = |a: &AtomicU64| a.load(Ordering::Relaxed);
         (PICKS.each_ref().map(load), AIMED.each_ref().map(load), YIELDS.each_ref().map(load))
-    }
-}
-
-/// [`CombatTuning::stand_strafe`]: how long the stand holds after the fight, and when it does not stand at all.
-///
-/// [register #24] The stand's side step is aimed in, so it moves at the client's aimed side speed: 2.0 m/s desired
-/// (`default.player` `movement_speed` `walk_aim_side`), 1.9947 on traced steady steps (`kin::Kinematics::default`, F5), times
-/// the body's factor `F` (`mapdata::controller::speed`), the aim state being the weapon's (`weapon_core::is_aimed`, PROVEN at
-/// 0x2E1110). The live players' 2.7-3.0 m/s with a side key and AIM held (keys, not the aim state) would need `F` 1.35-1.5 as a
-/// pure aimed side step, so it is no target speed for this stand until it is split by the aim state (open: a recordings read).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct StandStrafe {
-    /// It stands and strafes this long after the last tick the fight was on, ms.
-    pub hold_ms: u32,
-    /// [A290] Not with this many enemies around it ([`StrafeCrowd`]): it takes the play's way and the reflex's legs (a range step,
-    /// breaking sight, a re-peek), as a player who is outnumbered does not stand in the open; `None`: whatever the crowd.
-    pub crowd: Option<StrafeCrowd>,
-}
-
-impl Default for StandStrafe {
-    fn default() -> Self {
-        Self { hold_ms: 400, crowd: Some(StrafeCrowd::default()) }
-    }
-}
-
-/// [A290] [`StandStrafe::crowd`]: enemies the bot itself knows of (its memory's tracks: seen, heard, told), sensed within
-/// `fresh_ms` and within `near_m` of it. By side vs the hunter stand-in (160 pairs) the stand without it put the teams' top bots
-/// into crowds: their deaths with 3+ enemies within 30 m 61 % vs 48 % (z +3.5; live tops 41-45 %, the other bots 62 % either way).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct StrafeCrowd {
-    /// This many enemies or more: no stand. The guard's crowd (`feel`: 3 within 30 m).
-    pub enemies: usize,
-    pub near_m: f32,
-    pub fresh_ms: u32,
-}
-
-impl Default for StrafeCrowd {
-    fn default() -> Self {
-        Self { enemies: 3, near_m: 30.0, fresh_ms: 3_000 }
-    }
-}
-
-impl StrafeCrowd {
-    /// Whether `memory` (at `now`, the bot at `feet`) holds a crowd.
-    pub fn holds(&self, memory: &Memory, feet: Vec3, now: u32) -> bool {
-        memory
-            .tracks()
-            .iter()
-            .filter(|t| now.saturating_sub(t.time) <= self.fresh_ms && t.at.distance_xz(feet) <= self.near_m)
-            .count()
-            >= self.enemies
-    }
-}
-
-/// How the legs go while the bot fights (`CombatTuning::stand_strafe`). One state, not a flag: what the legs do in a fight is
-/// either the play's way or the stand-and-strafe, and the transition is total over the tick's one fact.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Gait {
-    /// The play's route, a range step, a weave on a walk.
-    #[default]
-    Route,
-    /// On its feet with the side step only, until this tick of the game's clock unless the fight is still on.
-    StandStrafe { until: u32 },
-}
-
-impl Gait {
-    /// The gait after a tick in which the fight was on (aimed in, a round in, the target in range, the play's word to fire) or
-    /// not: stands and strafes for `hold_ms` after the last tick it was on.
-    fn next(self, fight_on: bool, now: u32, hold_ms: u32) -> Self {
-        match (self, fight_on) {
-            (_, true) => Self::StandStrafe { until: now + hold_ms },
-            (Self::StandStrafe { until }, false) if now < until => self,
-            (_, false) => Self::Route,
-        }
     }
 }
 
@@ -2946,18 +2484,6 @@ struct Throw {
     pick: ArcPick,
     /// Where its place came from.
     source: PlaceSource,
-    /// What decided it: a roll, or the second grenade of a volley.
-    kind: ThrowKind,
-    /// [G3] Decided under the lowered floor (`grenade_near_m`): where the
-    /// thrower stood when the way out of the blast was found. The lowered
-    /// floor holds only while he stays within [`NEAR_STAY_M`] of it; farther
-    /// off the throw is weighed by the floor of `grenade_land_m`, which a
-    /// near place does not pass.
-    near: Option<Vec3>,
-    /// [close] Decided as a close throw (`grenade_close`): where the thrower stood when the way out of the blast was found.
-    /// The close rule (`close_floor`) holds while he stays within [`NEAR_STAY_M`] of it; farther off the throw is weighed by
-    /// the floor of `grenade_land_m`, which a close place does not pass.
-    close: Option<Vec3>,
     /// [A170] The held spot (`threat::HeldLine::id`) a [`PlaceSource::Spot`] throw is at: the throw is given up when the team's
     /// picture drops it (`grenade_held_recheck`).
     spot: Option<u32>,
@@ -3049,57 +2575,6 @@ enum SmokePhase {
     Held(u32),
     /// Let go at this time: the look kept until the launch.
     Released(u32),
-}
-
-/// What decided a throw.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ThrowKind {
-    Roll,
-    /// [C20] The second grenade at the place of the first.
-    Volley,
-}
-
-/// [G3] A near throw keeps its lowered floor while the thrower is within
-/// this of where he stood when the way out was found, metres: the way out
-/// is from that floor.
-const NEAR_STAY_M: f32 = 1.5;
-
-/// [C20] The window for a second grenade at the place of a throw let go.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Volley {
-    at: Vec3,
-    source: PlaceSource,
-    /// When the first was let go: evidence is a track sensed after it (`grenade_volley_track`).
-    since: u32,
-    /// The next roll not before, and the window's end (the first's blast or
-    /// `grenade_volley_ms.1`), ms.
-    next: u32,
-    until: u32,
-}
-
-/// [A187 #10] The place of a second grenade by evidence (`grenade_volley_track`): the freshest track of an enemy the senses gave
-/// since the first grenade was let go, not in sight now, within `grenade_volley_near_m` of the first's place, no older than
-/// `grenade_volley_age_ms` and in the places' range; none if there is no such track or a teammate stands in its blast's reach.
-fn volley_evidence(look: &RollView, volley: &Volley, c: &CombatTuning) -> Option<(Vec3, PlaceSource)> {
-    let RollView { me, sit, memory, now } = *look;
-    memory
-        .tracks()
-        .iter()
-        .filter_map(|track| {
-            let (at, sensed) = track.own?;
-            let fits = sensed >= volley.since
-                && now.saturating_sub(sensed) <= c.grenade_volley_age_ms
-                && track.error_m <= c.grenade_track_error_m
-                && at.distance_xz(volley.at) <= c.grenade_volley_near_m
-                && (c.grenade_m.0..=c.grenade_m.1).contains(&at.distance_xz(me.feet))
-                && friend_in_blast(me, sit.view, at, c).is_none();
-            fits.then(|| {
-                let source = if track.sight_since.is_some() || track.source == Source::Seen { PlaceSource::Lost } else { PlaceSource::Heard };
-                (sensed, (at, source))
-            })
-        })
-        .max_by_key(|(sensed, _)| *sensed)
-        .map(|(_, place)| place)
 }
 
 /// [G3] What the thrower's way out of his own blast is judged by: the
@@ -3613,49 +3088,14 @@ fn weigh_view(
     if landing.contact.is_wall() && thrower < c.grenade_wall_m {
         return Err(Refuse::Wall);
     }
-    if off_m.is_some_and(|off_m| {
-        landing.contact.point.distance_xz(at) > off_m
-            || c.grenade_off_y_m.is_some_and(|off_y| (landing.contact.point.y - at.y).abs() > off_y)
-    }) {
+    if off_m.is_some_and(|off_m| landing.contact.point.distance_xz(at) > off_m) {
         return Err(Refuse::Off);
     }
     let mate = mates.then(|| mate_in_blast(me, view, &landing, c));
     match mate.flatten() {
         Some((mate, zone_m)) => Err(Refuse::Mate(mate, Some((zone_m * 10.0).round() as u16))),
-        // [A260] Last, as it takes six short traces: the same view from a start off by the margin.
-        None if c
-            .grenade_start_margin_m
-            .is_some_and(|m| grazes_near(&by, (yaw + error.0, pitch + error.1), m, c, ground)) =>
-        {
-            Err(Refuse::Thrower)
-        }
         None => Ok(()),
     }
-}
-
-/// [A260] Whether the view `(yaw, pitch)` thrown from a start `margin_m` off the release point (forward, back, to either
-/// side; half that up and down) meets anything within `grenade_land_m` of that start
-/// ([`CombatTuning::grenade_start_margin_m`]): the flight's first `grenade_land_m` metres of path. A start with a face
-/// between it and the release point is left out (the hand is not behind a wall).
-fn grazes_near(
-    thrower: &arc::Thrower,
-    (yaw, pitch): (f32, f32),
-    margin_m: f32,
-    c: &CombatTuning,
-    ground: &dyn arc::Ground,
-) -> bool {
-    let [x, z] = forward(yaw);
-    let ahead = Vec3::new(x, 0.0, z);
-    let side = Vec3::new(z, 0.0, -x);
-    let within_s = c.grenade_land_m / arc::Grenade::bots().speed;
-    let hand = thrower.release(yaw);
-    [ahead, ahead * -1.0, side, side * -1.0, Vec3::Y * 0.5, Vec3::Y * -0.5]
-        .into_iter()
-        .filter(|dir| ground.cast(hand, *dir * (1.0 / dir.length()), dir.length() * margin_m).is_none())
-        .any(|dir| {
-            let moved = arc::Thrower { feet: thrower.feet + dir * margin_m, ..*thrower };
-            arc::Flight::thrown(&moved, yaw, pitch).first_contact(ground, within_s).is_some()
-        })
 }
 
 /// [G2] Where the flat arc to `at` is refused for the thrower's blast, a
@@ -3818,159 +3258,6 @@ fn pick_place_noting(
         }
     }
     Err(first.expect("a place was weighed"))
-}
-
-/// [G3] Whether the thrower, once he has let the grenade go, can walk out of
-/// its blast at `rest`: the avoidance's own walk ([`Tactics::step_out`], the
-/// floors he may stand on), to a floor whose chest is `margin_m` past the
-/// blast's radius, within what the fuse leaves. The legs are held until
-/// `grenade_look_after_ms` after the launch and the told reaction takes up
-/// to `told_ms` of the same time; the walk is at [`ARRIVE_MPS`], the pace the
-/// avoidance reckons with. From a floor hemmed in (a pocket, a ledge) no
-/// floor is in reach: no.
-#[allow(clippy::too_many_arguments)]
-fn can_retreat(
-    me: &PlaceView,
-    tactics: &Tactics,
-    side: Option<i32>,
-    retreat: Retreat,
-    rest: Vec3,
-    now: u32,
-    c: &CombatTuning,
-    hold_ms: u32,
-) -> bool {
-    let Some(fuse) = grenade_fuse_ms() else {
-        return false;
-    };
-    let free_ms = planned_thrower(me, hold_ms).launch_ms + c.grenade_look_after_ms.max(retreat.told_ms);
-    let reach_m = ARRIVE_MPS * fuse.saturating_sub(free_ms) as f32 / 1000.0;
-    let Some(from) = tactics.world.grid.locate(me.feet, 1.5) else {
-        return false;
-    };
-    let radius = arc::Grenade::bots().splash_m + retreat.margin_m;
-    tactics
-        .step_out(from, rest, radius, reach_m, now, side, false, &RouteFilter::open())
-        .is_some_and(|out| (out + Vec3::new(0.0, CHEST, 0.0) - rest).length() >= radius)
-}
-
-/// [G3] `c` with the thrower's blast floor lowered to `grenade_near_m`, and
-/// the margin on a steep wall (`grenade_wall_m`, a guard beyond the floor)
-/// no farther than that: the way out of the blast is what keeps the thrower
-/// safe, for a floor or a wall alike.
-fn near_floor(c: &CombatTuning) -> CombatTuning {
-    CombatTuning {
-        grenade_land_m: c.grenade_near_m,
-        grenade_wall_m: c.grenade_wall_m.min(c.grenade_near_m),
-        ..c.clone()
-    }
-}
-
-/// [G3] Of the places the floor refused alone (`by_floor`, indices into
-/// `spots`), the first that passes every check under the lowered floor
-/// `grenade_near_m` and whose blast the thrower can walk out of
-/// ([`can_retreat`]). None with the avoidance off, no map, or the lowered
-/// floor not below the floor.
-#[allow(clippy::too_many_arguments)]
-fn near_place(
-    look: &RollView,
-    c: &CombatTuning,
-    hold_ms: u32,
-    spots: &[Vec3],
-    by_floor: &[usize],
-    error: (f32, f32),
-    ground: &dyn arc::Ground,
-    stats: &mut GrenadeStats,
-) -> Option<(Vec3, ArcPick)> {
-    let RollView { me, sit, now, .. } = *look;
-    let (retreat, tactics) = (sit.retreat?, sit.tactics?);
-    if c.grenade_near_m >= c.grenade_land_m {
-        return None;
-    }
-    let lowered = near_floor(c);
-    for &i in by_floor {
-        let at = spots[i];
-        stats.near[0] += 1;
-        let Ok(pick) = weigh_place(me, sit.view, at, error, &lowered, hold_ms, ground) else {
-            continue;
-        };
-        let landing = throw_view_of(me, at, &lowered, hold_ms, pick).and_then(|(yaw, pitch)| {
-            arc::Flight::thrown(&planned_thrower(me, hold_ms), yaw + error.0, pitch + error.1).landing(ground)
-        });
-        if landing.is_some_and(|landing| {
-            can_retreat(me, tactics, sit.side, retreat, landing.rest, now, c, hold_ms)
-        }) {
-            stats.near[1] += 1;
-            return Some((at, pick));
-        }
-    }
-    None
-}
-
-/// [close] A teammate's body is fixed no longer ago than `grenade_close_fresh_ms`, or the throw is refused for him: a mate
-/// whose place is not known is one whose blast cannot be ruled out.
-fn close_fresh(me: &PlaceView, view: &MatchView, c: &CombatTuning) -> Result<(), Refuse> {
-    match view
-        .team(me.team)
-        .filter(|p| p.place != me.place)
-        .find(|p| view.clock.saturating_sub(p.seen_at) > c.grenade_close_fresh_ms)
-    {
-        Some(mate) => Err(Refuse::Mate(mate.place, None)),
-        None => Ok(()),
-    }
-}
-
-/// [close] The lead of a teammate's walk in a close throw's check, s: to the blast and a little past it.
-const CLOSE_LEAD_S: f32 = 3.0;
-
-/// [close] `c` for a throw at a close place: no floor but the nearest landing (`grenade_close_m.0`, the walk out of the blast
-/// replaces it), and a teammate looked for as far as the radius and the margin from the rest point and from any point of the
-/// roll's worst case ([`mate_in_blast`], no credit for a wall), along his walk for up to [`CLOSE_LEAD_S`].
-fn close_floor(c: &CombatTuning) -> CombatTuning {
-    let clear = arc::Grenade::bots().splash_m + c.grenade_close_margin_m;
-    CombatTuning {
-        grenade_land_m: c.grenade_close_m.0,
-        grenade_wall_m: c.grenade_wall_m.min(c.grenade_close_m.0),
-        grenade_friend_m: c.grenade_friend_m.max(clear),
-        grenade_lead_s: c.grenade_lead_s.max(CLOSE_LEAD_S),
-        grenade_recheck: true,
-        ..c.clone()
-    }
-}
-
-/// [close] Whether the thrower can walk out of the blast wherever it goes off: at the first contact, the rest point and the
-/// ends of the usual and the worst spread along the heading ([`arc::Landing::blast_points`]). Each is [`can_retreat`]'s walk (the floors he may
-/// stand on, within what the fuse leaves, at [`ARRIVE_MPS`]) to a floor whose chest is past the radius, by more than the
-/// avoidance's margin (`grenade_close_margin_m`), and the way never leads nearer the blast than he stands
-/// ([`Tactics::step_out_where`]): no walk toward the landing and back out.
-#[allow(clippy::too_many_arguments)]
-fn close_way_out(
-    me: &PlaceView,
-    tactics: &Tactics,
-    side: Option<i32>,
-    retreat: Retreat,
-    landing: &arc::Landing,
-    now: u32,
-    c: &CombatTuning,
-    hold_ms: u32,
-) -> bool {
-    let Some(fuse) = grenade_fuse_ms() else {
-        return false;
-    };
-    let free_ms = planned_thrower(me, hold_ms).launch_ms + c.grenade_look_after_ms.max(retreat.told_ms);
-    let reach_m = ARRIVE_MPS * fuse.saturating_sub(free_ms) as f32 / 1000.0;
-    let Some(from) = tactics.world.grid.locate(me.feet, 1.5) else {
-        return false;
-    };
-    let radius = arc::Grenade::bots().splash_m + retreat.margin_m.max(c.grenade_close_margin_m);
-    let open = RouteFilter::open();
-    landing
-        .blast_points()
-        .into_iter()
-        .all(|blast| {
-            tactics
-                .step_out_where(from, blast, radius, reach_m, now, side, false, &open, true)
-                .is_some_and(|out| (out + Vec3::new(0.0, CHEST, 0.0) - blast).length() >= radius)
-        })
 }
 
 /// An enemy sensed staying at one place.
@@ -4398,15 +3685,8 @@ pub struct Reflex {
     /// Hit with no shooter sensed: where it stood and the marker's
     /// direction, for its team's callout ([`Self::take_hit_note`]).
     hit_note: Option<(Vec3, f32)>,
-    /// [A227b] The marker taken from a shot, and the time up to which the shots were read ([`Self::marks_from_shots`]).
-    shot_mark: ShotMark,
-    shots_read_to: u32,
     /// [threat.concede, item 15] Its last hit from a shooter it sensed ([`Self::last_hit`]).
     last_hit: Option<super::concede::Hit>,
-    /// Outranged by the target (play 11's band); the next hide from it
-    /// not before `next_outranged`.
-    outranged: bool,
-    next_outranged: u32,
     /// No shot at the target before this: noticed + the reaction delay.
     first_shot_at: u32,
     /// The last tick it fired, and at whom: a spray into smoke is only fire already going ([`SPRAY_FIRING_MS`]).
@@ -4424,8 +3704,6 @@ pub struct Reflex {
     burst_open: Option<OpenBurst>,
     /// [A241] Whether the client sways its aimed automatic shots, as its host says ([`Self::set_client_sway`]).
     client_sway: super::recoil::ClientSway,
-    /// [A263] The error its view was last turned to, and at whom: what the view carries at the next tick (`fire_body_share`'s gate).
-    view_error: Option<(Place, (f32, f32))>,
     /// The aim's last fresh look found its target behind smoke; the aim sprays at the last point seen now (each
     /// a note when it begins); the notes not yet taken.
     smoke_lost: bool,
@@ -4484,11 +3762,7 @@ pub struct Reflex {
     band: Option<(f32, f32)>,
     /// A step into the band.
     range_step: Option<Vec3>,
-    /// How the legs go in a fight (`stand_strafe`).
-    gait: Gait,
     strafe_stats: StrafeStats,
-    /// Which side of the line the last range step went to (`band_cross_deg`): the next new step takes the other.
-    range_right: bool,
     spot_pending: Option<Place>,
     last_spot: Option<u32>,
     spotted: Vec<(Place, u32)>,
@@ -4506,8 +3780,6 @@ pub struct Reflex {
     /// The bench's counts: heal presses made, cover walks begun.
     pub heal_presses: u32,
     pub heal_walks: u32,
-    /// [A217] A press held while hits land (`DrugStops::Wait`): until when (none: no hold under way).
-    heal_hold: Option<u32>,
     /// [A217] The bench's counts: holds begun, and presses made at the end of a hold.
     pub heal_holds: u32,
     pub heal_held_presses: u32,
@@ -4529,13 +3801,10 @@ pub struct Reflex {
     last_fired: Option<(Place, u32)>,
     /// What the team's knowledge made of each enemy at the last think ([`Known`]).
     known: Vec<Known>,
-    /// [measure] What the worth, the push and the flank glance did this life, and the bot notes owed
+    /// [measure] What the worth and the push did this life, and the bot notes owed
     /// ([`Reflex::take_worth_notes`]).
     worth_stats: WorthStats,
     worth_notes: Vec<String>,
-    /// How far the weapon in hand reaches (the upper end of its band and the slack), as the last think had it: the reach of an
-    /// objective actor's worth ([`WorthTuning::objective_in_band`]); none: no weapon known.
-    reach_m: Option<f32>,
     /// The bullet the bot's cover tests go by, as the last think had it (`Situation::cover`): fire through cover asks the
     /// share of a shot's damage that reaches a place.
     cover_rule: Option<super::tuning::CoverRule>,
@@ -4545,17 +3814,9 @@ pub struct Reflex {
     through_stats: ThroughStats,
     /// [measure] What the outranged rule saw and did this life.
     outranged_stats: OutrangedStats,
-    /// The enemy who hit it last (the threat's shooter it took) and until when it is kept as the target whatever the
-    /// worth of the others (`worth.hurter_keep_ms`).
-    hurter: Option<(Place, u32)>,
     /// The time of the last bullet that hit it, a limb's too (the world's `m_last_hit_time_ms`): `hit_at` sees only a fall of the
     /// body's health.
     bullet_hit_at: Option<u32>,
-    /// Not before this, a flank glance ([`Reflex::flank_glance`]); the threat looks have their own pace.
-    next_flank_glance: u32,
-    /// [C20] The window for a second grenade at the place of the last one
-    /// let go (`grenade_volley`).
-    volley: Option<Volley>,
     /// When the last grenade was let go.
     last_throw: Option<u32>,
     /// [play 20] Throws made and given up since the last think, for the
@@ -4632,11 +3893,6 @@ pub struct Reflex {
     aimed_target: Option<Place>,
     lost: Option<(Place, u32)>,
     reacquired: bool,
-    /// The lost target's take: since, the error, the first shot's time
-    /// (`CombatTuning::reacquire_keep`).
-    lost_take: (u32, (f32, f32), u32),
-    /// The target was taken back before he was noticed again.
-    retaken: bool,
     /// An enemy last seen (a seen track) at.
     last_seen: u32,
     /// Empty with a target seen and no cover found: reload where it is.
@@ -4790,58 +4046,10 @@ fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool 
         || spot.distance_xz(last) >= c.repeek_min_m
 }
 
-/// `from` moved `m` metres on the ground toward `to` (away if negative).
-/// [`step_toward`] turned `angle` radians off the line to one side (`right`: the bot's right when facing `to`), `m` still the
-/// way along the line (so the step is `m / cos(angle)` long).
-fn step_across(from: Vec3, to: Vec3, m: f32, angle: f32, right: bool) -> Vec3 {
-    let (dx, dz) = (to.x - from.x, to.z - from.z);
-    let d = dx.hypot(dz).max(1e-3);
-    let (ux, uz) = (dx / d, dz / d);
-    // The left normal of the line is (-uz, ux) in x/z with z forward; the right one is its opposite.
-    let side = if right { -1.0 } else { 1.0 };
-    let (nx, nz) = (-uz * side, ux * side);
-    let (along, across) = (m, m * angle.tan());
-    Vec3::new(from.x + ux * along + nx * across, from.y, from.z + uz * along + nz * across)
-}
-
 fn step_toward(from: Vec3, to: Vec3, m: f32) -> Vec3 {
     let (dx, dz) = (to.x - from.x, to.z - from.z);
     let d = dx.hypot(dz).max(1e-3);
     Vec3::new(from.x + dx / d * m, from.y, from.z + dz / d * m)
-}
-
-/// The direction the HUD's hit marker shows a bot `me` just hit, from the
-/// shots of the last `hit_shot_ms`: the enemy whose view is on the bot
-/// (within `hit_aim_deg`, or the bot's width) is the shooter, the nearest
-/// to his line first. Only the direction from the bot to him comes out,
-/// with the marker's error drawn in.
-fn hit_bearing(
-    me: &PlaceView,
-    view: &MatchView,
-    now: u32,
-    c: &CombatTuning,
-    rng: &mut Rng,
-) -> Option<f32> {
-    let mut best: Option<(f32, f32)> = None;
-    for sound in &view.sounds {
-        if sound.kind != SoundKind::Shot || sound.time + c.hit_shot_ms < now {
-            continue;
-        }
-        let Some(shooter) = view.place(sound.from).filter(|p| p.team != me.team) else {
-            continue;
-        };
-        let d = sound.at.distance_xz(me.feet);
-        if d < 1.0 {
-            continue;
-        }
-        let off = wrap(shooter.yaw - bearing(sound.at, me.feet)).abs();
-        let within = c.hit_aim_deg.to_radians().max(1.5f32.atan2(d));
-        if off <= within && best.is_none_or(|(o, _)| off < o) {
-            best = Some((off, bearing(me.feet, sound.at)));
-        }
-    }
-    let error = c.hit_bearing_error_deg.to_radians();
-    best.map(|(_, b)| wrap(b + rng.range(-error, error)))
 }
 
 /// Audit issue 8: whether `gun`'s cone from the hip (the weapon's base and
@@ -4878,14 +4086,10 @@ fn hip_cone_fits(me: &PlaceView, gun: &Gun, strafing: bool, distance: f32, c: &C
 /// `switch_margin_m` nearer, or facing the bot (his view within
 /// `switch_facing_deg` of it, as a player sees which way a man looks) and
 /// `switch_facing_margin_m` nearer while the kept one does not face it.
-#[allow(clippy::too_many_arguments)]
 fn presses_more(
     me: &PlaceView,
-    view: Option<&MatchView>,
-    worth: Option<&Worth>,
     kept: &SeenTrack,
     other: &SeenTrack,
-    held_ms: u32,
     shoot_range_m: f32,
     c: &CombatTuning,
 ) -> bool {
@@ -4906,30 +4110,7 @@ fn presses_more(
     if near < far * c.switch_share {
         return true;
     }
-    if held_ms < c.switch_hold_ms {
-        return false;
-    }
-    // Worth more by the margin (an objective actor who cannot shoot back, a thief of the team's battery): after the
-    // hold, not in the middle of a duel.
-    if let Some(worth) = worth
-        && worth.tuning.switch_m > 0.0
-        && worth.of(other.who()) - worth.of(kept.who()) >= worth.tuning.switch_m
-        && worth.pays(other.who(), kept.who(), near, far)
-    {
-        return true;
-    }
-    if near < c.switch_near_m && near + c.switch_margin_m <= far {
-        return true;
-    }
-    let faces = |who: Place, at: Vec3| {
-        c.switch_facing_deg > 0.0
-            && view.and_then(|v| v.place(who)).is_some_and(|p| {
-                wrap(p.yaw - bearing(at, me.feet)).abs() <= c.switch_facing_deg.to_radians()
-            })
-    };
-    near + c.switch_facing_margin_m <= far
-        && faces(other.who(), other.at())
-        && !faces(kept.who(), kept.at())
+    near < c.switch_near_m && near + c.switch_margin_m <= far
 }
 
 /// A point `m` metres from `from` along the yaw `bearing`.
@@ -5200,20 +4381,7 @@ impl Reflex {
         self.gate_note.take()
     }
 
-    /// Its last target `who`, lost a moment ago, taken back as it had him
-    /// (`CombatTuning::reacquire_keep`): the error settled, the reaction
-    /// waited; seen in sight before he is noticed again.
-    fn retake(&mut self, who: Place) {
-        self.reacquired = true;
-        self.retaken = true;
-        self.target = Some(who);
-        (self.since, self.error, self.first_shot_at) = self.lost_take;
-        self.sound = None;
-    }
-
-    /// The target as seen: noticed ([`Memory::seen`]); taken back before
-    /// he is noticed again ([`Self::retake`]), in sight
-    /// ([`Memory::in_sight`]).
+    /// The target as seen: noticed ([`Memory::seen`]).
     fn seen_target(
         &self,
         memory: &Memory,
@@ -5221,20 +4389,14 @@ impl Reflex {
         now: u32,
         sight_now: u32,
     ) -> Option<SeenTrack> {
-        memory.seen(target, now, sight_now).or_else(|| {
-            self.retaken
-                .then(|| memory.in_sight(target, now, sight_now))
-                .flatten()
-        })
+        memory.seen(target, now, sight_now)
     }
 
     /// The target is no more (none seen): [measure] noted as lost at `now`.
     fn lose_target(&mut self, now: u32) {
-        self.retaken = false;
         self.anti_preaim_until = None;
         if let Some(who) = self.target.take() {
             self.lost = Some((who, now));
-            self.lost_take = (self.since, self.error, self.first_shot_at);
         }
     }
 
@@ -5537,16 +4699,7 @@ impl Reflex {
         }
         self.known = Known::of_enemies(sit.view, sit.team, (me.team, me.place), now, c.worth.told_ms);
         self.cover_rule = sit.cover;
-        self.reach_m = c.worth.objective_in_band.then(|| {
-            let own = if self.hands().pistol_out { Some(WeaponKind::Pistol) } else { sit.weapon };
-            own.map(|kind| c.band(kind).1 + c.band_slack_m)
-        }).flatten();
-        if c.hit_bearing
-            && let Some(at_shot) = c.hit_at_shot
-        {
-            self.marks_from_shots(me, sit, memory, now, hit, (c, at_shot), rng);
-        }
-        self.threats(me, sit.view, memory, now, hit, c, rng);
+        self.threats(me, sit.view, memory, now, hit, c);
         self.choose(me, Some(sit.view), sit.tactics, sit.team, memory, now, aim, skill, rng);
         self.glances(me, sit, memory, now, c);
         if self.target.is_some() || hit {
@@ -5589,20 +4742,6 @@ impl Reflex {
         self.reload_in_cover(me, sit, memory, now, c, rng);
         self.cover_steps(me, sit, now, c, rng);
         self.matchup(me, sit, memory, now, c);
-        // Outranged: out of his sight, and wait (no re-peek); a carrier
-        // keeps its way home.
-        if self.outranged && sit.view.objective().is_actor(me) {
-            self.outranged_stats.task_kept += 1;
-        }
-        if self.outranged
-            && now >= self.next_outranged
-            && !sit.view.objective().is_actor(me)
-            && !matches!(self.cover, Cover::Hiding { .. })
-        {
-            self.next_outranged = now + c.outranged_again_ms;
-            self.outranged_stats.hides += 1;
-            self.break_sight(me, sit, memory, now, false, false, c.hide_m, c, rng);
-        }
         let look = RollView {
             me,
             sit,
@@ -6245,22 +5384,11 @@ impl Reflex {
         rng: &mut Rng,
     ) {
         let c = &aim.combat;
-        // Hit a moment ago: the fight is with whoever is hitting the bot, and the worth's own terms steer nothing in it (an
-        // objective actor neither frees the target nor outscores the others: `worth.hurter_keep_ms`, 0: the tip's one think).
-        // The wounded enemy's bonus is the tip's and stays.
-        let hit_lately = c.worth.hurter_keep_ms > 0
-            && self
-                .hit_at
-                .into_iter()
-                .chain(self.bullet_hit_at)
-                .any(|hit| now < hit.saturating_add(c.worth.hurter_keep_ms));
-        let in_a_fight = WorthTuning { objective_actor_m: 0.0, objective_threat_m: 0.0, switch_m: 0.0, ..c.worth.clone() };
         let worth = view.map(|view| Worth {
             view,
             known: &self.known,
-            tuning: if hit_lately { &in_a_fight } else { &c.worth },
+            tuning: &c.worth,
             hurt_m: c.wounded_bonus_m,
-            reach: self.reach_m.map(|reach| (me.feet, reach)),
         });
         let sight_now = view.map_or(now, |v| v.clock);
         let mut seen = memory.all_seen(now, sight_now);
@@ -6282,14 +5410,12 @@ impl Reflex {
         let d = |t: &SeenTrack| t.at().distance_xz(me.feet);
         // The present target, unless another seen enemy presses more
         // ([`Self::presses_more`]).
-        let held_ms = now.saturating_sub(self.since);
         let keep = self
             .target
             .and_then(|target| seen.iter().filter(in_range).find(|t| t.who() == target))
             .filter(|kept| {
                 !seen.iter().filter(in_range).any(|t| {
-                    t.who() != kept.who()
-                        && presses_more(me, view, worth.as_ref(), kept, t, held_ms, shoot_range_m, c)
+                    t.who() != kept.who() && presses_more(me, kept, t, shoot_range_m, c)
                 })
             });
         // A threat's shooter seen: him before any other.
@@ -6313,23 +5439,11 @@ impl Reflex {
         if shooter.is_some() {
             self.threat = None;
         }
-        // Nearer counts, and so does what he is worth (a carrier, a thief of the team's
-        // battery, a hurt enemy: [`Worth::of`]).
+        // Nearer counts, and so does what he is worth (a hurt enemy: [`Worth::of`]).
         let score = |t: &SeenTrack| {
-            t.at().distance_xz(me.feet)
-                - worth.as_ref().map_or(0.0, |w| w.of(t.who()) - w.gap_of(t.who()))
+            t.at().distance_xz(me.feet) - worth.as_ref().map_or(0.0, |w| w.of(t.who()))
         };
-        // The enemy who hit it stays its target a while: the worth neither frees him nor outscores him.
-        if let Some(shooter) = shooter
-            && c.worth.hurter_keep_ms > 0
-        {
-            self.hurter = Some((shooter.who(), now + c.worth.hurter_keep_ms));
-        }
-        let hurter = self
-            .hurter
-            .filter(|&(_, until)| now < until)
-            .and_then(|(who, _)| seen.iter().filter(in_range).find(|t| t.who() == who));
-        let choice = shooter.or(hurter).or(keep).or_else(|| {
+        let choice = shooter.or(keep).or_else(|| {
             seen.iter().filter(in_range).min_by(|a, b| {
                 let a_out = d(a) > shoot_range_m;
                 let b_out = d(b) > shoot_range_m;
@@ -6337,18 +5451,6 @@ impl Reflex {
             })
         });
         match choice {
-            Some(track)
-                if Some(track.who()) != self.target
-                    && c.reacquire_keep
-                    && self.target.is_none()
-                    && self
-                        .lost
-                        .is_some_and(|(who, at)| who == track.who() && now <= at + c.aim_carry_ms) =>
-            {
-                // Taken again a moment after he was lost: as it had him.
-                self.retake(track.who());
-                self.retaken = false;
-            }
             Some(track) if Some(track.who()) != self.target => {
                 // Taken for what he is worth, not for being the nearest: counted and noted once.
                 let nearest = seen
@@ -6370,12 +5472,6 @@ impl Reflex {
                         d(near),
                     ));
                 }
-                if let Some(w) = worth.as_ref()
-                    && seen.iter().filter(in_range).any(|t| w.out_of_reach(t.who()))
-                {
-                    self.worth_stats.out_of_reach += 1;
-                }
-                self.retaken = false;
                 self.smoke_lost = false;
                 self.reacquired = self
                     .lost
@@ -6498,147 +5594,12 @@ impl Reflex {
         }
     }
 
-    /// [A227b] The hit marker from a shot ([`CombatTuning::hit_at_shot`]): each new shot of an enemy it does not sense
-    /// (neither seen nor heard, as [`Self::threats`] has it) whose view line passes within `line_m` of its feet, with nothing
-    /// in the way by its sight data, makes the marker due `delay_ms` after the shot, along the shot's direction with the
-    /// marker's error drawn. Due, it is taken as a hit's marker is ([`Self::threats`]): unless a threat holds the look or a
-    /// seen target is kept (`hit_bearing_with_target` off). A health drop within [`SHOT_MARK_CONFIRM_MS`] of a taken one
-    /// confirms it (counted).
-    #[allow(clippy::too_many_arguments)]
-    fn marks_from_shots(
-        &mut self,
-        me: &PlaceView,
-        sit: &Situation,
-        memory: &Memory,
-        now: u32,
-        hit: bool,
-        (c, at_shot): (&CombatTuning, HitAtShot),
-        rng: &mut Rng,
-    ) {
-        use hit_marks::Mark;
-        let view = sit.view;
-        self.shot_mark = match self.shot_mark {
-            ShotMark::Shown { at } if hit && now <= at + SHOT_MARK_CONFIRM_MS => {
-                hit_marks::add(me.team, Mark::ShotConfirmed);
-                ShotMark::None
-            }
-            ShotMark::Shown { at } if now > at + SHOT_MARK_CONFIRM_MS => {
-                hit_marks::add(me.team, Mark::ShotUnconfirmed);
-                ShotMark::None
-            }
-            kept => kept,
-        };
-        let read_to = self.shots_read_to;
-        for sound in &view.sounds {
-            if sound.kind != SoundKind::Shot || sound.time <= read_to || sound.time > now || sound.time + c.threat_shot_ms < now {
-                continue;
-            }
-            self.shots_read_to = self.shots_read_to.max(sound.time);
-            if !matches!(self.shot_mark, ShotMark::None) {
-                continue;
-            }
-            let Some(shooter) = view.place(sound.from).filter(|p| p.team != me.team && p.alive) else {
-                continue;
-            };
-            let sensed = memory.seen(sound.from, now, view.clock).is_some()
-                || memory
-                    .tracks()
-                    .iter()
-                    .any(|t| t.who == sound.from && t.source == Source::Heard && t.time + c.threat_shot_ms >= now);
-            if sensed {
-                continue;
-            }
-            // His view line meets the body: ahead of him, within `line_m` across.
-            let (dx, dz) = (me.feet.x - sound.at.x, me.feet.z - sound.at.z);
-            let [fx, fz] = forward(shooter.yaw);
-            let ahead = dx * fx + dz * fz;
-            let across = (dx * fz - dz * fx).abs();
-            if ahead <= 1.0 || across > at_shot.line_m {
-                continue;
-            }
-            if sit.tactics.is_some_and(|tactics| !super::rays::visible(&tactics.world.sight, shooter.eye(), me.chest())) {
-                continue;
-            }
-            let error = c.hit_bearing_error_deg.to_radians();
-            let toward = wrap(bearing(me.feet, sound.at) + rng.range(-error, error));
-            hit_marks::add(me.team, Mark::ShotDue);
-            if !super::sense::in_view(me.feet, me.yaw, sound.at, c.threat_off_deg * 2.0) {
-                hit_marks::add(me.team, Mark::ShotDueOutOfView);
-            }
-            self.shot_mark = ShotMark::Due { shows: sound.time + at_shot.delay_ms, toward };
-        }
-        if let ShotMark::Due { shows, toward } = self.shot_mark
-            && now >= shows
-        {
-            let target_seen = self.target.and_then(|target| memory.seen(target, now, view.clock)).is_some();
-            let look_free = self.threat.is_none_or(|t| now >= t.until) && now >= self.next_threat;
-            self.shot_mark = if look_free && (c.hit_bearing_with_target || !target_seen) {
-                self.threat = Some(Threat {
-                    at: along(me.feet, toward, c.hit_look_m),
-                    error_m: 0.0,
-                    until: now + c.threat_ms,
-                    hit: true,
-                    bearing: Some(toward),
-                });
-                self.next_threat = now + c.threat_ms + c.threat_again_ms;
-                self.hit_note = Some((me.feet, toward));
-                hit_marks::add(me.team, Mark::ShotShown);
-                ShotMark::Shown { at: now }
-            } else {
-                hit_marks::add(me.team, Mark::ShotNotShown);
-                ShotMark::None
-            };
-        }
-    }
-
-    /// [A274] A hit with a shooter sensed under `hit_shooter` marked: the threat along the marker's direction `toward`, so the
-    /// target choice takes a seen enemy within `hit_match_deg` of it before any other; with none seen there, the look along it,
-    /// unless a seen target is kept (`hit_bearing_with_target` off). The concede's hit is the sensed shooter nearest along it.
-    fn marked_hit(
-        &mut self,
-        me: &PlaceView,
-        memory: &Memory,
-        clock: u32,
-        now: u32,
-        (toward, shooters, target_seen): (f32, &[Sensed], bool),
-        c: &CombatTuning,
-    ) {
-        use hit_marks::Mark;
-        let d = |at: Vec3| at.distance_xz(me.feet);
-        let on_mark = |at: Vec3| wrap(bearing(me.feet, at) - toward).abs() <= c.hit_match_deg.to_radians();
-        let marked = shooters.iter().filter(|s| on_mark(s.1)).min_by(|a, b| d(a.1).total_cmp(&d(b.1)));
-        let nearest = shooters.iter().min_by(|a, b| d(a.1).total_cmp(&d(b.1)));
-        if marked.map(|s| s.0) != nearest.map(|s| s.0) {
-            hit_marks::add(me.team, Mark::MarkNotNearest);
-        }
-        if let Some(&(_, at, _, _)) = marked {
-            self.last_hit = Some(super::concede::Hit { shooter_at: at, from: me.feet, at: now });
-            super::concede::tally(me.team, super::concede::Tally::LoneHit);
-        }
-        let seen_along = memory.all_seen(now, clock).iter().any(|t| on_mark(t.at()));
-        if !(seen_along || c.hit_bearing_with_target || !target_seen) {
-            hit_marks::add(me.team, Mark::MarkKept);
-            return;
-        }
-        self.threat = Some(Threat {
-            at: along(me.feet, toward, c.hit_look_m),
-            error_m: 0.0,
-            until: now + c.threat_ms,
-            hit: true,
-            bearing: Some(toward),
-        });
-        self.next_threat = now + c.threat_ms + c.threat_again_ms;
-        self.hit_note = Some((me.feet, toward));
-        hit_marks::add(me.team, if seen_along { Mark::MarkSeen } else { Mark::MarkLook });
-    }
-
     /// The threat to turn to at this think (`CombatTuning::threat_*`): hit,
     /// the nearest enemy it sensed firing lately unless that is the target
     /// it sees; not hit, a shot heard near from outside its view and nearer
     /// than its target. By its own senses only: a shot sound of an enemy
     /// it sees now, or whose place it heard (a heard track as new as the
     /// shot window).
-    #[allow(clippy::too_many_arguments)]
     fn threats(
         &mut self,
         me: &PlaceView,
@@ -6647,7 +5608,6 @@ impl Reflex {
         now: u32,
         hit: bool,
         c: &CombatTuning,
-        rng: &mut Rng,
     ) {
         if self.threat.is_some_and(|t| now >= t.until) {
             self.threat = None;
@@ -6684,15 +5644,6 @@ impl Reflex {
             .target
             .and_then(|target| memory.seen(target, now, view.clock))
             .map(|t| t.at());
-        // [A274] Hit with a shooter sensed: the HUD's marker shows where it came from, and the shooter is the one along it.
-        if hit
-            && !shooters.is_empty()
-            && c.hit_shooter == HitShooter::Marked
-            && let Some(toward) = hit_bearing(me, view, now, c, rng)
-        {
-            self.marked_hit(me, memory, view.clock, now, (toward, &shooters, target_at.is_some()), c);
-            return;
-        }
         let pick = if hit {
             shooters
                 .iter()
@@ -6723,8 +5674,6 @@ impl Reflex {
             self.next_threat = now + c.threat_ms + c.threat_again_ms;
             return;
         }
-        // Hit, and no shooter sensed at all: the HUD's hit marker gives
-        // the direction alone.
         if hit {
             use hit_marks::Mark;
             let carrying = me.carrying.is_some();
@@ -6733,28 +5682,6 @@ impl Reflex {
                 if carrying {
                     hit_marks::add(me.team, Mark::UnsensedCarrying);
                 }
-            }
-            if shooters.is_empty()
-                && c.hit_bearing
-                && (c.hit_bearing_with_target || target_at.is_none())
-                && let Some(toward) = hit_bearing(me, view, now, c, rng)
-            {
-                self.threat = Some(Threat {
-                    at: along(me.feet, toward, c.hit_look_m),
-                    error_m: 0.0,
-                    until: now + c.threat_ms,
-                    hit: true,
-                    bearing: Some(toward),
-                });
-                self.next_threat = now + c.threat_ms + c.threat_again_ms;
-                self.hit_note = Some((me.feet, toward));
-                hit_marks::add(me.team, Mark::Marked);
-                if carrying {
-                    hit_marks::add(me.team, Mark::MarkedCarrying);
-                }
-            } else if shooters.is_empty() && c.hit_bearing {
-                let kept = !(c.hit_bearing_with_target || target_at.is_none());
-                hit_marks::add(me.team, if kept { Mark::KeptTarget } else { Mark::NoShooter });
             }
             return;
         }
@@ -6767,8 +5694,7 @@ impl Reflex {
                     && t.time + c.threat_shot_ms >= now
                     && d(t.at) <= c.glance_heard_m
                     && !super::sense::in_view(me.feet, me.yaw, t.at, c.threat_off_deg * 2.0)
-                    && (d(t.at) <= c.glance_close_m
-                        || target_at.is_none_or(|at| d(t.at) < d(at) * c.glance_heard_share))
+                    && target_at.is_none_or(|at| d(t.at) < d(at) * c.glance_heard_share)
             })
             .min_by(|a, b| d(a.at).total_cmp(&d(b.at)));
         if let Some(track) = heard {
@@ -6780,89 +5706,15 @@ impl Reflex {
                 bearing: None,
             });
             self.next_threat = now + c.glance_ms + c.threat_again_ms;
-            return;
-        }
-        self.flank_glance(me, memory, now, target_at, c);
-    }
-
-    /// How long the trigger stays up from `now`, ms: between bursts the rest of the pause (none in a burst), for a weapon
-    /// pressed a round at a time the time to the next press.
-    fn trigger_free_ms(&mut self, now: u32) -> u32 {
-        let handling = self.hands().held().gun.handling;
-        match handling {
-            Handling::Burst(_) if now < self.burst_until => 0,
-            Handling::Burst(_) => self.pause_until.saturating_sub(now),
-            _ => self.next_press.saturating_sub(now),
         }
     }
 
-    /// R4: a target held, and a teammate's callout says an enemy is near on a side the view does not
-    /// cover: a moment's look there. A player holding a man in his sights hears his mate shout; the tip
-    /// looked at a callout only with no target (and a step heard has its own look above, with its own
-    /// distances, which this leaves as they are). Not in a close duel
-    /// (`flank_glance_min_m`) nor within a second and a half of a hit (the hit's own look is the answer).
-    fn flank_glance(
-        &mut self,
-        me: &PlaceView,
-        memory: &Memory,
-        now: u32,
-        target_at: Option<Vec3>,
-        c: &CombatTuning,
-    ) {
-        let w = &c.worth;
-        let d = |at: Vec3| at.distance_xz(me.feet);
-        let Some(target_at) = target_at.filter(|_| w.flank_glance_m > 0.0) else {
-            return;
-        };
-        if now < self.next_flank_glance || d(target_at) <= w.flank_glance_min_m || self.hit_at.is_some_and(|hit| now < hit + 1_500) {
-            return;
-        }
-        let flank = memory
-            .tracks()
-            .iter()
-            .filter(|t| {
-                Some(t.who) != self.target
-                    && matches!(t.source, Source::Told { .. })
-                    && t.time + c.glance_told_fresh_ms >= now
-                    && d(t.at) <= w.flank_glance_m
-                    && !super::sense::in_view(me.feet, me.yaw, t.at, c.threat_off_deg * 2.0)
-            })
-            .min_by(|a, b| d(a.at).total_cmp(&d(b.at)));
-        // The look lasts the pause of the trigger, so it costs no shot.
-        let free_ms = self.trigger_free_ms(now);
-        if w.flank_glance_min_pause_ms > 0 && free_ms < w.flank_glance_min_pause_ms {
-            return;
-        }
-        let look_ms = if w.flank_glance_min_pause_ms > 0 { w.flank_glance_ms.min(free_ms) } else { w.flank_glance_ms };
-        if let Some(track) = flank {
-            super::fairness::read(me.team, super::fairness::Site::Glance, track, now);
-            self.worth_stats.glances += 1;
-            self.worth_notes.push(format!(
-                "glances at the callout of {} at ({:.0}, {:.0}), {:.0} m away, holding a target {:.0} m away",
-                track.who,
-                track.at.x,
-                track.at.z,
-                d(track.at),
-                d(target_at),
-            ));
-            self.threat = Some(Threat {
-                at: track.at,
-                error_m: track.error_m,
-                until: now + look_ms,
-                hit: false,
-                bearing: None,
-            });
-            self.next_flank_glance = now + look_ms + w.flank_glance_again_ms;
-        }
-    }
-
-    /// No target: a glance at a teammate's callout near (a told track, or
-    /// a "shot from there" along its direction), outside the view.
+    /// No target: a glance at a teammate's "shot from there" callout along its direction, outside the view.
     fn glances(
         &mut self,
         me: &PlaceView,
         sit: &Situation,
-        memory: &Memory,
+        _memory: &Memory,
         now: u32,
         c: &CombatTuning,
     ) {
@@ -6901,22 +5753,7 @@ impl Reflex {
                 self.glance = Some((at, now + c.glance_ms));
                 self.next_told = now + c.glance_told_every_ms;
                 hit_marks::add(me.team, hit_marks::Mark::CalloutGlance);
-                return;
             }
-        }
-        let told = memory
-            .tracks()
-            .iter()
-            .filter(|t| {
-                matches!(t.source, Source::Told { .. })
-                    && t.time + c.glance_told_fresh_ms >= now
-                    && d(t.at) <= c.glance_told_m
-                    && outside(t.at)
-            })
-            .min_by(|a, b| d(a.at).total_cmp(&d(b.at)));
-        if let Some(track) = told {
-            self.glance = Some((track.at, now + c.glance_ms));
-            self.next_told = now + c.glance_told_every_ms;
         }
     }
 
@@ -7079,26 +5916,18 @@ impl Reflex {
         {
             return;
         }
-        let paired_urgency = if w.push_m > 0.0 {
-            false
-        } else {
-            let can_respawn = sit.view.objective().has_homes()
-                || sit.view.can_respawn[usize::from(me.team & 1)];
-            let urgent = sit.tempo.behind_late >= PAIRED_FINISH_BEHIND_LATE || sit.tempo.in_push_commit;
-            let mate_near = sit
-                .view
-                .team(me.team)
-                .any(|p| p.place != me.place && p.feet.distance_xz(me.feet) <= PAIRED_FINISH_MATE_M);
-            if !(can_respawn && urgent && mate_near) {
-                return;
-            }
-            true
-        };
-        let (push_m, push_ms, push_hurt) = if paired_urgency {
-            (PAIRED_FINISH_PUSH_M, PAIRED_FINISH_PUSH_MS, PAIRED_FINISH_HURT)
-        } else {
-            (w.push_m, w.push_ms, w.push_hurt)
-        };
+        let can_respawn = sit.view.objective().has_homes()
+            || sit.view.can_respawn[usize::from(me.team & 1)];
+        let urgent = sit.tempo.behind_late >= PAIRED_FINISH_BEHIND_LATE || sit.tempo.in_push_commit;
+        let mate_near = sit
+            .view
+            .team(me.team)
+            .any(|p| p.place != me.place && p.feet.distance_xz(me.feet) <= PAIRED_FINISH_MATE_M);
+        if !(can_respawn && urgent && mate_near) {
+            return;
+        }
+        let (push_m, push_ms, push_hurt) =
+            (PAIRED_FINISH_PUSH_M, PAIRED_FINISH_PUSH_MS, PAIRED_FINISH_HURT);
         let (Some(team), Some((victim, fired))) = (sit.team, self.last_fired) else {
             return;
         };
@@ -7129,14 +5958,12 @@ impl Reflex {
         if at.distance_xz(me.feet) > push_m {
             return;
         }
-        if paired_urgency
-            && team.threat.held.iter().any(|l| {
-                l.kills >= PAIRED_FINISH_HELD_KILLS
-                    && (l.shooter == victim
-                        || l.covers(at)
-                        || l.at.distance_xz(at) <= PAIRED_FINISH_HELD_NEAR_M)
-            })
-        {
+        if team.threat.held.iter().any(|l| {
+            l.kills >= PAIRED_FINISH_HELD_KILLS
+                && (l.shooter == victim
+                    || l.covers(at)
+                    || l.at.distance_xz(at) <= PAIRED_FINISH_HELD_NEAR_M)
+        }) {
             return;
         }
         if sit.tactics.is_some_and(|t| !t.fine_goal(at, now, sit.side)) {
@@ -7151,14 +5978,12 @@ impl Reflex {
             why: LegsWhy::Finish(victim),
         });
         self.worth_stats.pushes += 1;
-        if paired_urgency {
-            self.debug_notes.push(format!(
-                "paired urgency finish push on wounded enemy {victim} ({:.1} m, behind_late={:.2}, commit={})",
-                at.distance_xz(me.feet),
-                sit.tempo.behind_late,
-                sit.tempo.in_push_commit,
-            ));
-        }
+        self.debug_notes.push(format!(
+            "paired urgency finish push on wounded enemy {victim} ({:.1} m, behind_late={:.2}, commit={})",
+            at.distance_xz(me.feet),
+            sit.tempo.behind_late,
+            sit.tempo.in_push_commit,
+        ));
         self.worth_notes.push(format!("pushes on hurt enemy {victim}"));
     }
 
@@ -7506,9 +6331,7 @@ impl Reflex {
         c: &CombatTuning,
     ) {
         self.band = None;
-        let stepping = self.range_step.is_some();
         self.range_step = None;
-        self.outranged = false;
         // Retain `outranged_by` for `OUTRANGED_MEMORY_MS` so anti-sniper smoke
         // still remembers the sniper after ducking behind cover; expire on timeout,
         // kill-feed death, or when holding a sniper rifle ourselves.
@@ -7560,7 +6383,6 @@ impl Reflex {
                 wrap(him.yaw - bearing(track.at(), me.feet)).abs()
                     <= c.outranged_aimed_deg.to_radians()
             });
-            self.outranged = c.outranged_cover && facing;
             self.outranged_stats.sightings += 1;
             self.outranged_stats.facing += u32::from(facing);
             self.outranged_stats.exposed += u32::from(!matches!(self.cover, Cover::Hiding { .. }));
@@ -7591,20 +6413,7 @@ impl Reflex {
             None
         };
         let fine = |at: &Vec3| sit.tactics.is_some_and(|tactics| tactics.fine_goal(*at, now, sit.side));
-        // A step goes across the line when `band_cross_deg` says so, to the side after the last one's, else the other, else along it.
-        let right_first = if stepping { self.range_right } else { !self.range_right };
-        let step = along.map(|m| {
-            if let Some(deg) = c.band_cross_deg {
-                for right in [right_first, !right_first] {
-                    let at = step_across(me.feet, track.at(), m, deg.to_radians(), right);
-                    if fine(&at) {
-                        self.range_right = right;
-                        return at;
-                    }
-                }
-            }
-            step_toward(me.feet, track.at(), m)
-        });
+        let step = along.map(|m| step_toward(me.feet, track.at(), m));
         self.range_step = step.filter(fine);
     }
 
@@ -7636,17 +6445,6 @@ impl Reflex {
         let c = &aim.combat;
         self.grenade_stats.thinks += 1;
         let no_frag = c.grenade_kit_cap && self.frags_left == Some(0);
-        // [C20] The window of a throw let go: a second grenade at its place.
-        if let Some(volley) = self.volley {
-            if !c.grenade_volley || self.thrown >= c.grenades || now >= volley.until || no_frag {
-                // A second grenade the kit cannot give is a refused roll, counted once as the window closes.
-                self.refused_no_frag += u32::from(no_frag && c.grenade_volley && self.thrown < c.grenades && now < volley.until);
-                self.volley = None;
-            } else if self.throw.is_none() && self.target.is_none() && now >= volley.next {
-                self.volley_roll(&look, volley, aim, skill, rng);
-                return;
-            }
-        }
         // [A170] A throw at a held spot the team has dropped since the roll is given up while the key is not yet let go
         // ([A260] with `grenade_commit`, only before the press: once the key has gone down the throw goes).
         if c.grenade_held_recheck
@@ -7663,13 +6461,6 @@ impl Reflex {
                 throw.at.x, throw.at.y, throw.at.z
             ));
         }
-        // [close] A place within the close band by position alone, for the funnel of why the close throw is rare.
-        let in_band = |at: Vec3| (c.grenade_close_m.0..=c.grenade_close_m.1).contains(&at.distance_xz(me.feet));
-        let present = c.grenade_close
-            && (self.held.iter().any(|(_, at, _)| in_band(*at))
-                || self.camps.iter().any(|camp| camp.last >= camp.since + c.camp_ms && in_band(camp.at))
-                || (c.grenade_tracks && memory.tracks().iter().any(|track| track.own.is_some_and(|(at, _)| in_band(at)))));
-        self.grenade_stats.close_gate[0] += u32::from(present);
         let busy = if self.throw.is_some() {
             Some(0)
         } else if self.target.is_some() {
@@ -7682,7 +6473,6 @@ impl Reflex {
             None
         };
         if let Some(reason) = busy {
-            self.grenade_stats.close_gate[1 + reason] += u32::from(present);
             // [measure] A sensed held spot that this think could not roll for.
             if c.grenade_at_held.is_some()
                 && team.is_some_and(|team| {
@@ -7726,14 +6516,6 @@ impl Reflex {
         let claimed = |at: Vec3| claims.iter().any(|k| k.distance_xz(at) < c.grenade_claim_m);
         let mut dropped = 0;
         let sensed: Vec<(Vec3, PlaceSource)> = held.chain(camps).collect();
-        // [close] The places at close range, for a roll no far place is thrown at: the same sources.
-        let near_range = c.grenade_close && c.grenade_trace && sit.retreat.is_some() && sit.tactics.is_some();
-        let in_close = |at: Vec3| near_range && (c.grenade_close_m.0..=c.grenade_close_m.1).contains(&at.distance_xz(me.feet));
-        let mut close: Vec<(Vec3, PlaceSource)> = sensed
-            .iter()
-            .copied()
-            .filter(|(at, _)| in_close(*at) && !claimed(*at))
-            .collect();
         let mut places: Vec<(Vec3, PlaceSource)> = sensed
             .into_iter()
             .filter(|(at, _)| {
@@ -7755,26 +6537,6 @@ impl Reflex {
                     continue;
                 };
                 let age = now.saturating_sub(sensed);
-                if present && in_band(at) {
-                    let gate = &mut self.grenade_stats.close_gate;
-                    gate[11] += u32::from(age < c.grenade_track_gap_ms);
-                    gate[12] += u32::from(age > c.grenade_track_ms);
-                    gate[13] += u32::from(track.error_m > c.grenade_track_error_m);
-                }
-                if in_close(at)
-                    && age >= c.grenade_track_gap_ms
-                    && age <= c.grenade_track_ms
-                    && track.error_m <= c.grenade_track_error_m
-                    && !close.iter().any(|(near, _)| near.distance_xz(at) < c.camp_m)
-                    && !claimed(at)
-                {
-                    let source = if track.sight_since.is_some() || track.source == Source::Seen {
-                        PlaceSource::Lost
-                    } else {
-                        PlaceSource::Heard
-                    };
-                    close.push((at, source));
-                }
                 if age < c.grenade_track_gap_ms
                     || age > c.grenade_track_ms
                     || track.error_m > c.grenade_track_error_m
@@ -7876,13 +6638,10 @@ impl Reflex {
             }
         }
         self.grenade_stats.claimed += dropped;
-        if places.is_empty() && close.is_empty() {
-            self.grenade_stats.close_gate[6] += u32::from(present);
-            self.grenade_stats.close_gate[10] += u32::from(present && !near_range);
+        if places.is_empty() {
             return;
         }
         if no_frag {
-            self.grenade_stats.close_gate[5] += u32::from(present);
             // A roll with a place in range that the kit cannot throw: refused (counted once), and the next one waits as a
             // roll would have.
             self.refused_no_frag += 1;
@@ -7897,182 +6656,32 @@ impl Reflex {
                 .then(a.0.distance_xz(me.feet).total_cmp(&b.0.distance_xz(me.feet)))
         };
         places.sort_by(order);
-        close.sort_by(order);
-        // [close] A roll with close places only is paced by `grenade_close_pace` when it is set.
-        let pace = c.grenade_close_pace.filter(|_| places.is_empty());
-        self.next_grenade_roll = now + pace.map_or(c.grenade_roll_ms, |pace| pace.roll_ms);
+        self.next_grenade_roll = now + c.grenade_roll_ms;
         self.grenade_stats.rolls += 1;
         for (_, source) in &places {
             self.grenade_stats.places[source.index()] += 1;
         }
-        let Some(&(_, lead)) = places.first().or(close.first()) else {
+        let Some(&(_, lead)) = places.first() else {
             return;
         };
-        let chance = match pace {
-            Some(pace) => pace.chance,
-            None => match (lead, c.grenade_at_held) {
-                // [fix-team 5 T7] Times the skill's share: no new draw (the roll below is the one there was).
-                (PlaceSource::Spot, Some(chance)) => chance * self.held_frag_share.0,
-                (source, _) if source.is_track() => c.grenade_track_chance,
-                _ => c.grenade_chance,
-            },
+        let chance = match (lead, c.grenade_at_held) {
+            // [fix-team 5 T7] Times the skill's share: no new draw (the roll below is the one there was).
+            (PlaceSource::Spot, Some(chance)) => chance * self.held_frag_share.0,
+            (source, _) if source.is_track() => c.grenade_track_chance,
+            _ => c.grenade_chance,
         };
         if rng.unit() >= chance {
             self.grenade_stats.chance_no += 1;
-            self.grenade_stats.close_gate[7] += u32::from(!close.is_empty());
             return;
         }
         let hold_ms = c.grenade_hold.draw(rng);
         let floor = mix(aim.error_deg, skill).to_radians();
         let error = (floor * (rng.unit() - 0.5), floor * 0.5 * (rng.unit() - 0.5));
-        if !places.is_empty() {
-            self.start_throw(&look, c, &places, error, hold_ms, ThrowKind::Roll);
-        }
-        // [close] No far place was thrown at: the close ones.
-        self.grenade_stats.close_gate[8] += u32::from(self.throw.is_some() && !close.is_empty());
-        self.grenade_stats.close_gate[9] += u32::from(self.throw.is_none() && !close.is_empty());
-        if self.throw.is_none() && !close.is_empty() {
-            self.start_close(&look, c, &close, error, hold_ms);
-        }
-    }
-
-    /// [close] The first of `places` (at close range) whose throw passes every check of a close throw ([`close_floor`]: the
-    /// arc, the landing not nearer than `grenade_close_m.0`, every teammate seen lately and out of reach of the blast), and
-    /// whose blast the thrower can walk out of wherever it goes off ([`close_way_out`]), begun as a throw. A refusal makes no
-    /// note: the roll comes again.
-    fn start_close(
-        &mut self,
-        look: &RollView,
-        c: &CombatTuning,
-        places: &[(Vec3, PlaceSource)],
-        error: (f32, f32),
-        hold_ms: u32,
-    ) {
-        let RollView { me, sit, now, .. } = *look;
-        let (Some(retreat), Some(tactics)) = (sit.retreat, sit.tactics) else {
-            return;
-        };
-        let view = sit.view;
-        let lowered = close_floor(c);
-        let mesh = self.sight.ground();
-        let stats = &mut self.grenade_stats;
-        let mut notes: Vec<String> = Vec::new();
-        stats.close[0] += 1;
-        let picked = over_ground(mesh.as_deref(), places[0].0.y, |ground| {
-            for &(at, source) in places.iter().take(c.grenade_places.max(1) as usize) {
-                stats.close[1] += 1;
-                if close_fresh(me, view, &lowered).is_err() {
-                    stats.close[3] += 1;
-                    return None;
-                }
-                let pick = match weigh_place(me, view, at, error, &lowered, hold_ms, ground) {
-                    Ok(pick) => pick,
-                    Err(refuse) => {
-                        stats.close[2] += 1;
-                        stats.close_gate[14 + refuse.index()] += 1;
-                        continue;
-                    }
-                };
-                let landing = throw_view_of(me, at, &lowered, hold_ms, pick).and_then(|(yaw, pitch)| {
-                    arc::Flight::thrown(&planned_thrower(me, hold_ms), yaw + error.0, pitch + error.1).landing(ground)
-                });
-                if !landing.is_some_and(|landing| close_way_out(me, tactics, sit.side, retreat, &landing, now, &lowered, hold_ms)) {
-                    stats.close[4] += 1;
-                    continue;
-                }
-                stats.close[5] += 1;
-                // The bench reads the landing, and where the walk out of the blast leads, from this note.
-                if let Some(landing) = landing {
-                    let out = tactics.world.grid.locate(me.feet, 1.5).and_then(|from| {
-                        tactics.step_out_where(from, landing.rest, arc::Grenade::bots().splash_m + retreat.margin_m, 20.0, now, sit.side, false, &RouteFilter::open(), true)
-                    });
-                    notes.push(format!(
-                        "decides a close grenade at ({:.1}, {:.1}, {:.1}): contact ({:.1}, {:.1}, {:.1}), rest ({:.1}, {:.1}, {:.1}), heading ({:.2}, {:.2}), way out {}",
-                        at.x, at.y, at.z, landing.contact.point.x, landing.contact.point.y, landing.contact.point.z,
-                        landing.rest.x, landing.rest.y, landing.rest.z, landing.heading.x, landing.heading.z,
-                        out.map_or("none".to_owned(), |o| format!("({:.1}, {:.1}, {:.1})", o.x, o.y, o.z)),
-                    ));
-                }
-                return Some((at, source, pick));
-            }
-            None
-        });
-        self.throw_notes.append(&mut notes);
-        if let Some((at, source, pick)) = picked {
-            self.throw_claim = Some(at);
-            self.throw = Some(Throw {
-                at,
-                started: now,
-                hold_ms,
-                pressed: None,
-                error,
-                released: false,
-                pitch: None,
-                pick,
-                source,
-                kind: ThrowKind::Roll,
-                near: None,
-                close: Some(me.feet),
-                spot: None,
-                push_safe: look.sit.tactics.is_none_or(|t| t.fine_goal(at, now, look.sit.side)),
-            });
-        }
-    }
-
-    /// [C20] The window of a throw let go (`grenade_volley`): when it is
-    /// due, with nothing seen and no throw under way, a roll at the chance
-    /// for a second grenade at the first one's place, weighed as any throw
-    /// (a teammate in its blast, the thrower's own floor, the arc). A
-    /// refusal makes no note: the roll comes again.
-    fn volley_roll(&mut self, look: &RollView, volley: Volley, aim: &AimTuning, skill: f32, rng: &mut Rng) {
-        // [Gap 7] No grenade with both hands broken (0x2E40EC).
-        if self.hands_broken(look.now) {
-            return;
-        }
-        let c = &aim.combat;
-        self.volley = Some(Volley {
-            next: look.now + c.grenade_volley_every_ms,
-            ..volley
-        });
-        self.grenade_stats.volley[1] += 1;
-        // [A187 #10] By evidence: the place is where an enemy was sensed by the first's place since it was let go.
-        let place = if c.grenade_volley_track {
-            match volley_evidence(look, &volley, c) {
-                Some(place) => {
-                    self.grenade_stats.volley[4] += 1;
-                    place
-                }
-                None => {
-                    self.grenade_stats.volley[5] += 1;
-                    return;
-                }
-            }
-        } else {
-            (volley.at, volley.source)
-        };
-        if rng.unit() >= c.grenade_volley_chance {
-            self.grenade_stats.volley[2] += 1;
-            return;
-        }
-        let hold_ms = c.grenade_hold.draw(rng);
-        let floor = mix(aim.error_deg, skill).to_radians();
-        let error = (floor * (rng.unit() - 0.5), floor * 0.5 * (rng.unit() - 0.5));
-        // The lowered floor is for a throw from rest: a volley is made while the first grenade is in
-        // the air, and the way out of its blast is the first throw's.
-        let sit = Situation {
-            retreat: None,
-            ..*look.sit
-        };
-        let look = RollView { sit: &sit, ..*look };
-        self.start_throw(&look, c, &[place], error, hold_ms, ThrowKind::Volley);
+        self.start_throw(&look, c, &places, error, hold_ms);
     }
 
     /// Play 20: the first of `places` (nearest first) whose throw passes
-    /// every check, begun as a throw, else the nearest place's note. With
-    /// the avoidance on (`Situation::retreat`) and `grenade_near_m` below
-    /// the floor, the places refused by the floor alone are weighed again
-    /// under the lowered one, for a thrower with a way out of the blast
-    /// ([`can_retreat`]).
+    /// every check, begun as a throw, else the nearest place's note.
     fn start_throw(
         &mut self,
         look: &RollView,
@@ -8080,37 +6689,26 @@ impl Reflex {
         places: &[(Vec3, PlaceSource)],
         error: (f32, f32),
         hold_ms: u32,
-        kind: ThrowKind,
     ) {
         let RollView { me, sit, now, .. } = *look;
         let view = sit.view;
         let mesh = self.sight.ground();
         let spots: Vec<Vec3> = places.iter().map(|(at, _)| *at).collect();
         let stats = &mut self.grenade_stats;
-        let mut by_floor: Vec<usize> = Vec::new();
         let picked = over_ground(mesh.as_deref(), spots[0].y, |ground| {
-            let first = pick_place_noting(me, view, &spots, error, c, hold_ms, ground, |i, verdict| {
+            pick_place_noting(me, view, &spots, error, c, hold_ms, ground, |i, verdict| {
                 let source = places[i].1.index();
                 stats.weighed[source] += 1;
                 match verdict {
                     Ok(pick) => stats.passed[source][pick.kind()] += 1,
                     Err(why) => {
                         stats.refused[source][why.index()] += 1;
-                        if why == Refuse::Thrower {
-                            by_floor.push(i);
-                        }
                     }
                 }
-            });
-            match first {
-                Ok((at, pick)) => Ok((at, pick, None)),
-                Err(refused) => near_place(look, c, hold_ms, &spots, &by_floor, error, ground, stats)
-                    .map(|(at, pick)| (at, pick, Some(me.feet)))
-                    .ok_or(refused),
-            }
+            })
         });
         match picked {
-            Ok((at, pick, near)) => {
+            Ok((at, pick)) => {
                 self.throw_claim = Some(at);
                 let source = places
                     .iter()
@@ -8126,9 +6724,6 @@ impl Reflex {
                     pitch: None,
                     pick,
                     source,
-                    kind,
-                    near,
-                    close: None,
                     spot: self
                         .spot_shooters
                         .iter()
@@ -8138,8 +6733,7 @@ impl Reflex {
                     push_safe: look.sit.tactics.is_none_or(|t| t.fine_goal(at, now, look.sit.side)),
                 });
             }
-            Err((at, why)) if kind == ThrowKind::Roll => self.hold_back(at, why),
-            Err(_) => {}
+            Err((at, why)) => self.hold_back(at, why),
         }
     }
 
@@ -8297,20 +6891,6 @@ impl Reflex {
             self.throw = None;
             return None;
         };
-        // [G3] A near throw is weighed by the lowered floor while the thrower stands where the way
-        // out of the blast was found.
-        let lowered;
-        let c = match (throw.near, throw.close) {
-            (Some(from), _) if me.feet.distance_xz(from) <= NEAR_STAY_M => {
-                lowered = near_floor(c);
-                &lowered
-            }
-            (_, Some(from)) if me.feet.distance_xz(from) <= NEAR_STAY_M => {
-                lowered = close_floor(c);
-                &lowered
-            }
-            _ => c,
-        };
         // The pitch for the place from where the thrower stands now. Once the
         // key is let go the grenade leaves at the launch whatever he does:
         // the last pitch is held, not the look given back (a thrower who
@@ -8330,10 +6910,7 @@ impl Reflex {
         throw.pitch = Some(pitch);
         let mesh = self.sight.ground();
         let weigh = |mates: bool, pick: ArcPick| {
-            // A close throw weighs the teammates every time, and refuses for one not seen lately.
-            let mates = mates || throw.close.is_some();
-            let seen = if throw.close.is_some() { close_fresh(me, view, c) } else { Ok(()) };
-            seen.and_then(|()| over_ground(mesh.as_deref(), throw.at.y, |ground| match pick {
+            over_ground(mesh.as_deref(), throw.at.y, |ground| match pick {
                 ArcPick::Flat => weigh_throw(me, view, throw.at, throw.error, c, throw.hold_ms, mates, ground),
                 ArcPick::Pitch { .. } | ArcPick::Yawed { .. } | ArcPick::Away { .. } => throw_view_of(me, throw.at, c, throw.hold_ms, pick)
                     .ok_or(Refuse::Reach)
@@ -8344,7 +6921,7 @@ impl Reflex {
                         };
                         weigh_view(me, view, throw.at, v, throw.error, c, throw.hold_ms, mates, ground, off_m)
                     }),
-            }))
+            })
         };
         let eye = me.eye();
         let mut keys = 0;
@@ -8415,36 +6992,13 @@ impl Reflex {
                         _ => 2,
                     }] += 1;
                     self.last_throw = Some(now);
-                    // [C20] A second grenade at this place, while this one lies or flies.
-                    self.volley = (c.grenade_volley && self.thrown < c.grenades).then(|| Volley {
-                        at: throw.at,
-                        source: throw.source,
-                        since: now,
-                        next: now + c.grenade_volley_ms.0,
-                        // By evidence the window runs past the first's blast: the enemy who stays or comes back is the point.
-                        until: if c.grenade_volley_track { now + c.grenade_volley_ms.1 } else { (now + c.grenade_volley_ms.1).min(blast) },
-                    });
-                    if self.volley.is_some() {
-                        self.grenade_stats.volley[0] += 1;
-                    }
-                    if throw.kind == ThrowKind::Volley {
-                        self.grenade_stats.volley[3] += 1;
-                    }
-                    if throw.near.is_some() {
-                        self.grenade_stats.near[2] += 1;
-                    }
-                    if throw.close.is_some() {
-                        self.grenade_stats.close[6] += 1;
-                        // The bench's own-side damage is counted by the throws it knows to be close.
-                        self.throw_notes.push(format!("throws a close grenade, blast at {blast}"));
-                    }
                     let from = if c.grenade_push_after_blast {
                         blast + c.grenade_push_after_ms
                     } else {
                         now + c.grenade_push_ms.0
                     };
                     if !throw.push_safe
-                        || (throw.source.is_track() && !c.grenade_push_tracks)
+                        || throw.source.is_track()
                         || throw.source == PlaceSource::Spot
                     {
                         self.grenade_stats.pushes_skipped += 1;
@@ -9186,7 +7740,6 @@ impl Reflex {
 
     fn heal_press(&mut self, over: &mut Override, me: &PlaceView, now: u32) {
         let Some(wish) = self.heal_wish.take() else {
-            self.heal_hold = None;
             return;
         };
         if me.carrying.is_some() || self.throw.is_some() || self.smoke_throw.is_some() {
@@ -9197,18 +7750,6 @@ impl Reflex {
                 self.smoke_throw.is_some()
             );
             return;
-        }
-        // [A217] Hits land: no press, the cover walk now (a hit in the item's delay would throw the unit away).
-        if let Some(until) = wish.wait_until {
-            if self.heal_hold.is_none() {
-                self.heal_holds += 1;
-            }
-            self.heal_hold = Some(until);
-            self.heal_walk = Some((wish, now));
-            return;
-        }
-        if self.heal_hold.take().is_some() {
-            self.heal_held_presses += 1;
         }
         over.keys |= wish.key;
         self.heal_presses += 1;
@@ -9318,28 +7859,10 @@ impl Reflex {
     /// is to end the loop ([`CombatTuning::reload_rounds_in_view`],
     /// [`super::guns::Load::cut_from`]). A magazine's reload takes no key but a weapon
     /// switch, and is left alone.
-    fn keep_loop_going(&mut self, over: &mut Override, now: u32, c: &CombatTuning) {
-        let in_view = self.last_seen == now || self.threat.is_some_and(|t| now < t.until);
-        // A grenade throw under way has the hands (play 20, `Self::throwing`):
-        // its keys are the grenade key alone, and the sights are not pressed
-        // into them for a loop's early cut.
-        let cut = self.throw.is_none()
-            && self.smoke_throw.is_none()
-            && in_view
-            && c.reload_rounds_in_view > 0
-            && self
-                .hands()
-                .held()
-                .cut_from(c.reload_rounds_in_view)
-                .is_some_and(|from| now >= from);
+    fn keep_loop_going(&mut self, over: &mut Override, _now: u32, c: &CombatTuning) {
         if c.reload_aim_control && self.hands().held().loading() {
-            if cut {
-                over.keys |= key::AIM;
-                self.aim_since = Some(self.aim_since.unwrap_or(now));
-            } else {
-                over.keys &= !key::AIM;
-                self.aim_since = None;
-            }
+            over.keys &= !key::AIM;
+            self.aim_since = None;
         }
     }
 
@@ -9411,15 +7934,6 @@ impl Reflex {
         // noticed already: taken back as it had him, before he is noticed
         // again (`reacquire_keep`).
         let ceiling_m = self.target_ceiling_m(aim);
-        if c.reacquire_keep
-            && self.target.is_none()
-            && let Some((who, _)) = self.lost.filter(|(_, at)| now <= at + c.aim_carry_ms)
-            && memory
-                .in_sight(who, now, view.clock)
-                .is_some_and(|t| t.at().distance_xz(me.feet) <= ceiling_m)
-        {
-            self.retake(who);
-        }
         if self.target.is_none()
             && memory
                 .all_seen(now, view.clock)
@@ -9435,20 +7949,12 @@ impl Reflex {
             // Likewise an enemy noticed since the last think who presses
             // more than the target (a man stepping out beside it): him at
             // once, not a think later.
-            let held_ms = now.saturating_sub(self.since);
             let shoot_range_m = self.shoot_range_m(now, aim);
             let seen = memory.all_seen(now, view.clock);
-            let worth = Worth {
-                view,
-                known: &self.known,
-                tuning: &c.worth,
-                hurt_m: c.wounded_bonus_m,
-                reach: self.reach_m.map(|reach| (me.feet, reach)),
-            };
             if seen.iter().any(|t| {
                 t.who() != kept.who()
                     && t.at().distance_xz(me.feet) <= ceiling_m
-                    && presses_more(me, Some(view), Some(&worth), &kept, t, held_ms, shoot_range_m, c)
+                    && presses_more(me, &kept, t, shoot_range_m, c)
             }) {
                 self.choose(me, Some(view), None, None, memory, now, aim, skill, rng);
             }
@@ -9601,15 +8107,6 @@ impl Reflex {
                                 ..Override::default()
                             }
                         }
-                        None => match c.pre_aim_heard.and_then(|pre| pre.place(memory, me.feet, now)) {
-                        // [A302 #3] The nearest enemy heard or told of lately: a glance, so a use or a carry keeps the view.
-                        Some(at) => Override {
-                            look_at: Some(at + Vec3::new(0.0, 1.4, 0.0)),
-                            keys: reload,
-                            legs,
-                            glance: true,
-                            ..Override::default()
-                        },
                         None => Override {
                             // [aimpoint] Where the last target was last seen.
                             look_at: self.sight.pre_aim(now),
@@ -9617,7 +8114,6 @@ impl Reflex {
                             legs,
                             ..Override::default()
                         },
-                    },
                     },
                 },
             };
@@ -9647,25 +8143,12 @@ impl Reflex {
         }
         // Where he will be at the tick decided (`lead_target`): only a body seen.
         let led = body.filter(|_| aimed.sees_body() && c.lead_target);
-        // And where the bullet will find him (`lead_flight`): the held weapon's ammunition, from the eye.
-        let flight = self.hands().held().gun.flight.filter(|_| c.lead_flight || c.lead_drop);
-        let point = led.map_or(aimed.point(), |body| {
-            let at = aimed.point() + lead(body, now, c.lead_most_ms);
-            let ahead = flight
-                .and_then(|flight| flight.ahead(me.eye(), at, body.velocity))
-                .unwrap_or_default();
-            // The parts of it the switches ask for: along his velocity, and up by the drop.
-            at + Vec3::new(
-                if c.lead_flight { ahead.x } else { 0.0 },
-                if c.lead_drop { ahead.y } else { 0.0 },
-                if c.lead_flight { ahead.z } else { 0.0 },
-            )
-        });
+        let point = led.map_or(aimed.point(), |body| aimed.point() + lead(body, now, c.lead_most_ms));
         // The error settles from its start toward the skill's, never to 0,
         // and wanders slowly about him as a player's tracking does.
         let t = now.saturating_sub(self.since) as f32 / 1000.0;
         let fade = (-t / settle_s).exp();
-        let settle = c.settle_guns.settle(c.settle, self.hands().held().gun.optic);
+        let settle = aim_settle::settle_for(c.settle, self.hands().held().gun.optic);
         let wander_deg = aim_settle::wander_deg(
             settle,
             aim.angle(aim.wander_deg, skill, class),
@@ -9733,23 +8216,8 @@ impl Reflex {
         // the weapon takes it); the weapon's trigger turns that into
         // presses and counts the rounds.
         let distance = point.distance_xz(me.feet);
-        let within_deg = if c.fire_body_share > 0.0 {
-            (c.fire_body_share * c.body_half_m)
-                .atan2(distance.max(0.5))
-                .to_degrees()
-                .clamp(c.fire_within_min_deg, aim.fire_within_deg)
-        } else {
-            aim.fire_within_deg
-        };
-        // [A263] The target-size gate tests the view against the error it carries: it was turned the tick before to that
-        // tick's draw, and the floor is drawn anew each tick (A228: testing this tick's draw refused shots by the draw, not by
-        // where they go). A new target: this tick's.
-        let gate_off = match self.view_error {
-            Some((who, carried)) if c.fire_body_share > 0.0 && who == track.who() => off_by(me, point, carried),
-            _ => off,
-        };
-        self.view_error = Some((track.who(), error));
-        let within = gate_off <= within_deg.to_radians();
+        let within_deg = aim.fire_within_deg;
+        let within = off <= within_deg.to_radians();
         let bolt = gun.handling == Handling::Bolt;
         // Down the sights at him, unless it runs for cover (a bolt action
         // always, else from `ads_near_m` or as drawn, and with
@@ -9798,13 +8266,6 @@ impl Reflex {
                 now.saturating_sub(self.since),
                 c.settle_max_wait_ms,
             );
-        // [#24] The fight is on: aimed in on a target in range with a round in and the play's word to fire.
-        let fight_on = c.stand_strafe.is_some_and(|stand| stand.crowd.is_none_or(|crowd| !crowd.holds(memory, me.feet, now)))
-            && fire_allowed
-            && aimed_in
-            && distance <= range_m
-            && self.hands().held().rounds > 0;
-        self.gait = self.gait.next(fight_on, now, c.stand_strafe.map_or(0, |stand| stand.hold_ms));
         // [measure] Each gate that fails ([`gate`]); the play's word and the
         // jump hold are the bot's ([`Self::outer_gates`]).
         let mut failed = 0;
@@ -9939,18 +8400,11 @@ impl Reflex {
             keys |= key::CROUCH;
         }
         let mut strafe = 0;
-        // [#24] In a fight the legs stand and the side step goes on; a hide, a push or a throw keeps its legs.
-        let stand = matches!(self.gait, Gait::StandStrafe { .. }) && legs.is_none_or(|l| l.why == LegsWhy::Range && !l.run);
-        let legs = if stand {
-            Some(Legs { at: me.feet, within_m: 1.0, run: false, crouch: me.crouched() && !stood_up, why: LegsWhy::Stand })
-        } else {
-            legs
-        };
         // A bolt action stands still for its aimed shot, and any gun with the view on him stands still while the shot waits for the aim to settle.
         let aiming_the_shot = (bolt && (fire || now + c.fire.bolt_still_ms >= self.next_press)) || (settling && within);
         if !self.strafe_fire || aiming_the_shot {
             self.strafe = 0;
-        } else if stand || legs.is_none() || (c.strafe_walking && !running) {
+        } else if legs.is_none() || (c.strafe_walking && !running) {
             strafe = self.side_step(now, c, rng);
         }
         if let Some(friend) = friend.filter(|_| !running) {
@@ -9958,10 +8412,9 @@ impl Reflex {
         }
         let strafe_away = friend.is_some_and(|friend| !running && friend.away != 0);
         if aimed_in {
-            let can_step = stand || legs.is_none() || (c.strafe_walking && !running);
+            let can_step = legs.is_none() || (c.strafe_walking && !running);
             let st = &mut self.strafe_stats;
             st.ticks += 1;
-            st.stand += u32::from(stand);
             if friend.is_some() && !running {
                 st.friend_away += 1;
             } else if !self.strafe_fire {
@@ -10559,40 +9012,6 @@ mod tests {
         assert_eq!(fire.burst_pause, Some(BurstPause::players()));
     }
 
-    /// The gait stands and strafes while the fight is on and for the hold after it, then the route again.
-    #[test]
-    fn the_gait_stands_for_the_fight_and_its_hold_then_goes_back_to_the_route() {
-        let g = Gait::Route;
-        assert_eq!(g.next(false, 1_000, 400), Gait::Route);
-        let g = g.next(true, 1_000, 400);
-        assert_eq!(g, Gait::StandStrafe { until: 1_400 });
-        // Fight off, hold running: stays, until unchanged.
-        assert_eq!(g.next(false, 1_200, 400), Gait::StandStrafe { until: 1_400 });
-        // Fight on again: the hold starts anew.
-        assert_eq!(g.next(true, 1_300, 400), Gait::StandStrafe { until: 1_700 });
-        // Hold over: back to the route.
-        assert_eq!(g.next(false, 1_400, 400), Gait::Route);
-    }
-
-    /// A range step across the line goes the same way along it as the straight one and sideways by `m tan(angle)`, to the
-    /// side asked, in or back out (`band_cross_deg`).
-    #[test]
-    fn a_range_step_across_the_line_keeps_its_way_along_it() {
-        let (from, to) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 30.0));
-        let angle = 45f32.to_radians();
-        for (m, along) in [(6.0, 6.0), (-6.0, -6.0)] {
-            let straight = step_toward(from, to, m);
-            let left = step_across(from, to, m, angle, false);
-            let right = step_across(from, to, m, angle, true);
-            assert!((left.z - straight.z).abs() < 1e-4 && (right.z - straight.z).abs() < 1e-4, "the way along the line is kept");
-            assert!((left.z - along).abs() < 1e-4);
-            assert!((left.x.abs() - 6.0).abs() < 1e-3 && (right.x.abs() - 6.0).abs() < 1e-3, "tan 45 = 1: sideways m");
-            assert!(left.x * right.x < 0.0, "the two sides are opposite");
-        }
-        // Angle 0 is the straight step.
-        assert_eq!(step_across(from, to, 6.0, 0.0, true), step_toward(from, to, 6.0));
-    }
-
     use crate::v026g::bots::guns;
     use crate::v026g::bots::know::{DangerSpot, Percept};
     use crate::v026g::bots::view::{Mode, Sound};
@@ -10961,56 +9380,6 @@ mod tests {
         out
     }
 
-    /// Where the bot `item` in hand looks at an enemy `z` m ahead moving `speed` m/s along x, as the view has him this tick, with the
-    /// flight lead `on` or off: the last of a few ticks' aim point.
-    fn aim_at_strafer(item: &'static str, z: f32, speed: f32, on: bool) -> Vec3 {
-        let arms: &'static Arms = Box::leak(Box::new(Arms {
-            primary: (guns::gun(item).unwrap(), 300),
-            pistol: None,
-            reserve: 600,
-        }));
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let aim = AimTuning {
-            combat: CombatTuning { lead_flight: on, lead_drop: on, ..CombatTuning::default() },
-            range_m: 150.0,
-            ..AimTuning::default()
-        };
-        let mut memory = Memory::default();
-        let mut reflex = Reflex::armed(Some(arms));
-        let mut rng = Rng::new(9);
-        let mut at = Vec3::ZERO;
-        for k in 0..12 {
-            let now = 1_000 + k * 50;
-            let mut enemy = body(1, 1, Vec3::new(0.0, 0.0, z), 0.0);
-            enemy.velocity = [speed, 0.0];
-            enemy.known_at = now;
-            let view = view_of(vec![me.clone(), enemy.clone()]);
-            sense(&mut memory, &[percept(1, enemy.feet, now, Source::Seen)], now);
-            if k % 5 == 0 {
-                reflex.think_with(&me, &Situation::of(&view), &memory, now, &aim, 1.0, &mut rng);
-            }
-            reflex.outer_gates(now, false, false);
-            at = reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng).look_at.unwrap_or(at);
-        }
-        at
-    }
-
-    /// `lead_flight`: the aim at a strafer goes along his velocity by the ammunition's flight time and up by its drop; the
-    /// switch off leaves the aim where it was. Fast and slow ammunition differ as the notes' table says.
-    #[test]
-    fn the_aim_leads_a_strafer_for_the_flight_of_the_ammunition() {
-        let (z, speed) = (40.0, 2.6);
-        let off = aim_at_strafer("ump45", z, speed, false);
-        let slow = aim_at_strafer("ump45", z, speed, true) - off;
-        // .45 ACP (260 m/s): 168 ms to 40 m, a bit more to the place he reaches: 2.6 m/s x ~0.17 s, and 0.35 m of drop at 60 m
-        // is 0.14 m here.
-        assert!((slow.x - 0.45).abs() < 0.05, "{slow:?}");
-        assert!((slow.y - 0.14).abs() < 0.03 && slow.z.abs() < 0.01, "{slow:?}");
-        // The rifle's bullet (5.45x39, 800 m/s) is in the air a third of that.
-        let fast = aim_at_strafer("ak_74u", z, speed, true) - aim_at_strafer("ak_74u", z, speed, false);
-        assert!(fast.x > 0.1 && fast.x < slow.x / 2.0 && fast.y < slow.y / 4.0, "{fast:?} against {slow:?}");
-    }
-
     /// X1: each class fires out to its range and not past it: a target 3 m
     /// inside is fired at, one 3 m beyond is held back by the range alone;
     /// the flag off keeps the 80 m (the bolt's 120 m) ceiling.
@@ -11151,121 +9520,6 @@ mod tests {
         let (held, bits) = run(false);
         assert!(!held);
         assert_ne!(bits & gate::AIMING_AGAIN, 0, "{:?}", gate::names(bits));
-    }
-
-    /// [PR B] With `reacquire_keep`, a target taken again a moment after
-    /// he was lost keeps the reaction already waited and the error settled:
-    /// no second reaction; without it a fresh reaction is waited.
-    #[test]
-    fn a_target_taken_again_a_moment_after_keeps_what_it_had_of_him() {
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let enemy = body(1, 1, Vec3::new(0.0, 0.0, 30.0), 0.0);
-        let view = view_of(vec![me.clone(), enemy]);
-        let sight = |time| percept(1, Vec3::new(0.0, 0.0, 30.0), time, Source::Seen);
-        // (keep) -> (gates once taken again, the error then)
-        let run = |keep: bool| {
-            let aim = AimTuning {
-                combat: CombatTuning {
-                    reacquire_keep: keep,
-                    ..CombatTuning::default()
-                },
-                ..AimTuning::default()
-            };
-            let mut memory = Memory::default();
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(9);
-            sense(&mut memory, &[sight(1_000)], 1_000);
-            reflex.think(&me, &memory, 1_000, &aim, 1.0, &mut rng);
-            sense(&mut memory, &[sight(1_300)], 1_300);
-            reflex.think(&me, &memory, 1_300, &aim, 1.0, &mut rng);
-            let mut now = 1_300;
-            while now < 3_300 {
-                sense(&mut memory, &[sight(now)], now);
-                reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng);
-                now += 50;
-            }
-            let settled = reflex.error;
-            let lost_at = now;
-            while now < lost_at + 500 {
-                sense(&mut memory, &[], now);
-                reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng);
-                now += 50;
-            }
-            assert_eq!(reflex.target(), None);
-            let mut bits = 0;
-            let mut again = None;
-            for _ in 0..20 {
-                sense(&mut memory, &[sight(now)], now);
-                reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng);
-                if reflex.target() == Some(1) {
-                    again.get_or_insert(reflex.error);
-                    bits |= reflex.gates().bits;
-                }
-                now += 50;
-            }
-            (bits, settled, again.expect("taken again"))
-        };
-        let (bits, settled, again) = run(true);
-        assert_eq!(bits & (gate::REACTION | gate::REACTION_AGAIN), 0, "{:?}", gate::names(bits));
-        assert_eq!(again, settled);
-        let (bits, _, _) = run(false);
-        assert_ne!(bits & gate::REACTION_AGAIN, 0, "{:?}", gate::names(bits));
-    }
-
-    /// [PR B] `reacquire_keep` skips the noticing only for its own last
-    /// target: another enemy who comes into sight then still waits his.
-    #[test]
-    fn another_enemy_in_sight_still_waits_his_noticing() {
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let first = Vec3::new(0.0, 0.0, 30.0);
-        let other = Vec3::new(5.0, 0.0, 25.0);
-        let mut view = view_of(vec![me.clone(), body(1, 1, first, 0.0), body(2, 1, other, 0.0)]);
-        let aim = AimTuning {
-            combat: CombatTuning {
-                reacquire_keep: true,
-                ..CombatTuning::default()
-            },
-            ..AimTuning::default()
-        };
-        let mut memory = Memory::default();
-        let mut reflex = Reflex::default();
-        let mut rng = Rng::new(9);
-        let mut now = 1_000;
-        while now < 3_000 {
-            sense(&mut memory, &[percept(1, first, now, Source::Seen)], now);
-            if now % 250 == 0 {
-                reflex.think(&me, &memory, now, &aim, 1.0, &mut rng);
-            }
-            view.clock = now;
-            reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng);
-            now += 50;
-        }
-        assert_eq!(reflex.target(), Some(1));
-        // He goes out of sight; a moment later the other comes into it.
-        let lost_at = now;
-        while now < lost_at + 500 {
-            sense(&mut memory, &[], now);
-            view.clock = now;
-            reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng);
-            now += 50;
-        }
-        assert_eq!(reflex.target(), None);
-        let came = now;
-        sense(&mut memory, &[percept(2, other, now, Source::Seen)], now);
-        reflex.think(&me, &memory, now, &aim, 1.0, &mut rng);
-        view.clock = now;
-        reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng);
-        assert_eq!(reflex.target(), None, "not before his noticing");
-        assert!(memory.seen(2, now, now).is_none());
-        // Once noticed, he is taken.
-        while memory.seen(2, now, now).is_none() {
-            now += 50;
-            sense(&mut memory, &[percept(2, other, now, Source::Seen)], now);
-            assert!(now < came + 2_000);
-        }
-        view.clock = now;
-        reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng);
-        assert_eq!(reflex.target(), Some(2));
     }
 
     #[test]
@@ -11805,48 +10059,6 @@ mod tests {
         assert!((low..=high).contains(&mean), "mean taken back {mean} deg, the table {low}-{high}");
     }
 
-    /// [A263] With the target-size gate (`fire_body_share`) a view its motor keeps on its aim (the last tick's look and error)
-    /// fires as often as with the flat gate: the gate tests the error the view carries, not the tick's fresh draw (A228: at
-    /// skill 0 the floor's redraw alone moves the aim by degrees from tick to tick, and a tight bound refused by it).
-    #[test]
-    fn a_tight_gate_lets_a_view_on_its_aim_fire() {
-        let fires = |share: f32| {
-            let aim = AimTuning {
-                combat: CombatTuning { fire_body_share: share, ..CombatTuning::default() },
-                ..AimTuning::default()
-            };
-            let mut me = body(0, 0, Vec3::ZERO, 0.0);
-            let at = Vec3::new(0.0, 0.0, 30.0);
-            let enemy = body(1, 1, at, 0.0);
-            facing(&mut me, enemy.chest());
-            let view = view_of(vec![me.clone(), enemy]);
-            let mut memory = Memory::default();
-            let mut reflex = Reflex::armed(Arms::of_test_role("support"));
-            let mut rng = Rng::new(11);
-            let mut fired = 0u32;
-            for k in 0..200 {
-                let now = 1_000 + k * 50;
-                sense(&mut memory, &[percept(1, at, now, Source::Seen)], now);
-                if k % 5 == 0 {
-                    reflex.think_with(&me, &Situation::of(&view), &memory, now, &aim, 0.0, &mut rng);
-                }
-                let o = reflex.tick(&me, &view, &memory, now, true, &aim, 0.0, &mut rng);
-                fired += u32::from(o.fire);
-                // A motor that arrives: the view on the look, with its error.
-                if let Some(look) = o.look_at {
-                    facing(&mut me, look);
-                    me.yaw += o.error.0;
-                    me.pitch += o.error.1;
-                }
-            }
-            fired
-        };
-        let flat = fires(0.0);
-        let tight = fires(0.5);
-        assert!(flat > 0, "the flat gate fires");
-        assert!(tight * 10 >= flat * 9, "the tight gate fired {tight} times, the flat {flat}");
-    }
-
     fn facing_fight(
         role: &str,
         distance: f32,
@@ -11953,10 +10165,6 @@ mod tests {
         // reload between is the whole load: the early cut is another test's.
         let aim = AimTuning {
             fire_within_deg: 180.0,
-            combat: CombatTuning {
-                reload_rounds_in_view: 0,
-                ..CombatTuning::default()
-            },
             ..AimTuning::default()
         };
         let mosin = guns::gun("mosin_nagant").unwrap();
@@ -11989,19 +10197,45 @@ mod tests {
         }
     }
 
-    /// A gun whose shot waits for the aim to settle ([`Settle::WanderAndPolicy`], here on every gun) stands still while it waits, as a player
-    /// steadies for a long shot; the same bot with the settling off fires at once and side-steps between its bursts.
+    /// A scoped gun whose shot waits for the aim to settle ([`Settle::WanderAndPolicy`]) stands still while it waits, as a player
+    /// steadies for a long shot; the same bot with the settling off fires at once and side-steps between its shots.
     #[test]
     fn a_shot_waiting_for_the_aim_to_settle_is_not_a_side_step() {
-        let aim = |settle| AimTuning {
-            fire_within_deg: 180.0,
-            // `settle_k` small: the error to expect never fits the body, so the shot waits for the cap.
-            combat: CombatTuning { settle, settle_guns: SettleGuns::All, settle_k: 0.1, ..CombatTuning::default() },
-            ..AimTuning::default()
+        let svd_arms: &'static Arms = Box::leak(Box::new(Arms {
+            primary: (guns::gun("svd").unwrap(), 50),
+            pistol: None,
+            reserve: 50,
+        }));
+        let fight = |settle| {
+            let mut aim = AimTuning {
+                fire_within_deg: 180.0,
+                // `settle_k` small: the error to expect never fits the body, so the shot waits for the cap.
+                combat: CombatTuning { settle, settle_k: 0.1, ..CombatTuning::default() },
+                ..AimTuning::default()
+            };
+            aim.combat.fire.strafe_marksman = 1.0;
+            let mut me = body(0, 0, Vec3::ZERO, 0.0);
+            let at = Vec3::new(0.0, 0.0, 30.0);
+            let enemy = body(1, 1, at, 0.0);
+            facing(&mut me, enemy.chest());
+            let view = view_of(vec![me.clone(), enemy]);
+            let mut memory = Memory::default();
+            let mut reflex = Reflex::armed(Some(svd_arms));
+            let mut rng = Rng::new(11);
+            let mut out = Vec::new();
+            for k in 0..60 {
+                let now = 1_000 + k * 50;
+                sense(&mut memory, &[percept(1, at, now, Source::Seen)], now);
+                if k % 5 == 0 {
+                    reflex.think_with(&me, &Situation::of(&view), &memory, now, &aim, 1.0, &mut rng);
+                }
+                out.push((now, reflex.tick(&me, &view, &memory, now, true, &aim, 1.0, &mut rng)));
+            }
+            out
         };
-        let waiting = facing_fight("support", 30.0, &aim(Settle::WanderAndPolicy), 60);
+        let waiting = fight(Settle::WanderAndPolicy);
         assert!(waiting.iter().all(|(_, o)| !o.fire && o.strafe == 0), "{:?}", waiting.iter().filter(|(_, o)| o.fire || o.strafe != 0).count());
-        let free = facing_fight("support", 30.0, &aim(Settle::Off), 60);
+        let free = fight(Settle::Off);
         assert!(free.iter().any(|(_, o)| o.fire), "the same bot fires within 3 s with the settling off");
         assert!(free.iter().any(|(_, o)| o.strafe != 0), "and side-steps");
     }
@@ -12712,13 +10946,7 @@ mod tests {
             }
             out
         };
-        let aim = AimTuning {
-            combat: CombatTuning {
-                stand_strafe: None,
-                ..CombatTuning::default()
-            },
-            ..AimTuning::default()
-        };
+        let aim = AimTuning::default();
         let ticks = walk(&aim);
         let walking: Vec<&Override> = ticks
             .iter()
@@ -12730,7 +10958,6 @@ mod tests {
         let still = AimTuning {
             combat: CombatTuning {
                 strafe_walking: false,
-                stand_strafe: None,
                 ..CombatTuning::default()
             },
             ..AimTuning::default()
@@ -13209,14 +11436,7 @@ mod tests {
         assert_eq!(reflex.grenades_thrown(), 0);
     }
 
-    /// A bot that saw a camper 18 m off and lost him, through 12 s: the
-    /// times a grenade was let go, and the counts.
-    fn volley_run(combat: CombatTuning) -> (Vec<u32>, GrenadeStats) {
-        let (throws, stats, _) = kit_run(combat, None);
-        (throws, stats)
-    }
-
-    /// [`volley_run`] with the kit's frags now known to the reflex (`set_frags_left`), and the rolls it refused for them.
+    /// The kit's frags now known to the reflex (`set_frags_left`), and the rolls it refused for them.
     fn kit_run(combat: CombatTuning, frags: Option<u16>) -> (Vec<u32>, GrenadeStats, u32) {
         kit_run_heard(combat, frags, None)
     }
@@ -13287,341 +11507,6 @@ mod tests {
         assert_eq!((throws.len(), refused), (1, 0), "a kit not read goes by `grenades`");
         let (throws, _, refused) = kit_run(combat(true), Some(2));
         assert_eq!((throws.len(), refused), (1, 0), "a kit with frags throws");
-    }
-
-    /// [C20] With the roll's lockout out of the way, a second grenade
-    /// comes only with the volley: after the first is let go (not before
-    /// `grenade_volley_ms.0`), at its place, before its blast.
-    #[test]
-    fn a_second_grenade_follows_the_first_at_its_place_only_with_the_volley() {
-        let combat = |volley| CombatTuning {
-            grenade_chance: 1.0,
-            grenade_roll_ms: 60_000,
-            grenade_volley: volley,
-            grenade_volley_chance: 1.0,
-            ..CombatTuning::default()
-        };
-        let (throws, stats) = volley_run(combat(false));
-        assert_eq!(throws.len(), 1, "{throws:?}");
-        assert_eq!(stats.volley, [0; 6], "{stats:?}");
-        let (throws, stats) = volley_run(combat(true));
-        assert_eq!(throws.len(), 2, "{throws:?}");
-        let gap = throws[1] - throws[0];
-        assert!((1_600..=6_000).contains(&gap), "{gap}");
-        assert_eq!(stats.nth, [1, 1, 0], "{stats:?}");
-        assert_eq!((stats.volley[0], stats.volley[3]), (1, 1), "{stats:?}");
-        assert!(stats.volley[1] >= 1, "{stats:?}");
-        // The chance can say no: no second grenade, the rolls counted.
-        let (throws, stats) = volley_run(CombatTuning {
-            grenade_volley_chance: 0.0,
-            ..combat(true)
-        });
-        assert_eq!(throws.len(), 1, "{throws:?}");
-        assert_eq!((stats.volley[0], stats.volley[3]), (1, 0), "{stats:?}");
-        assert_eq!(stats.volley[1], stats.volley[2], "{stats:?}");
-        assert!(stats.volley[1] >= 1, "{stats:?}");
-    }
-
-    /// [A187 #10] The second grenade by evidence: with `grenade_volley_track` it is thrown only when an enemy is sensed by the first's
-    /// place once the first is let go, and then at where he is sensed; with no one sensed the rolls are counted as without evidence
-    /// and the frag is kept; with the switch off the volley is as it was.
-    #[test]
-    fn the_second_grenade_follows_an_enemy_sensed_by_the_first_place_when_asked_to() {
-        let combat = |track| CombatTuning {
-            grenade_chance: 1.0,
-            grenade_roll_ms: 60_000,
-            grenade_volley: true,
-            grenade_volley_chance: 1.0,
-            grenade_volley_track: track,
-            ..CombatTuning::default()
-        };
-        // Nobody sensed after the first: no second, rolls without evidence.
-        let (throws, stats, _) = kit_run_heard(combat(true), None, None);
-        assert_eq!(throws.len(), 1, "{throws:?}");
-        assert_eq!(stats.volley[3], 0, "{stats:?}");
-        assert!(stats.volley[5] >= 1 && stats.volley[4] == 0, "{stats:?}");
-        // An enemy heard 2 m from the first's place from 4 s on (the first is let go about 2.5 s in): a second, rolls with evidence.
-        let (throws, stats, _) = kit_run_heard(combat(true), None, Some(4_000));
-        assert_eq!(throws.len(), 2, "{throws:?} {stats:?}");
-        assert_eq!((stats.volley[3], stats.nth), (1, [1, 1, 0]), "{stats:?}");
-        assert!(stats.volley[4] >= 1, "{stats:?}");
-        // The switch off: the volley as it was, heard or not.
-        let (throws, stats, _) = kit_run_heard(combat(false), None, None);
-        assert_eq!(throws.len(), 2, "{throws:?}");
-        assert_eq!(stats.volley[4] + stats.volley[5], 0, "{stats:?}");
-    }
-
-    /// [C20] The window ends with the kit's grenades (`grenades`), and with
-    /// the first one's blast: no second after it has gone off.
-    #[test]
-    fn the_volley_window_closes_at_the_blast_and_with_the_last_grenade() {
-        let combat = CombatTuning {
-            grenade_chance: 1.0,
-            grenade_roll_ms: 60_000,
-            grenade_volley: true,
-            grenade_volley_chance: 1.0,
-            // The window is open longer than the fuse: the blast is what closes it.
-            grenade_volley_ms: (5_000, 60_000),
-            ..CombatTuning::default()
-        };
-        let (throws, stats) = volley_run(combat.clone());
-        // First released at about 2.9 s, its blast about 6.2 s: a roll is due only at 7.9 s.
-        assert_eq!(throws.len(), 1, "{throws:?}");
-        assert_eq!(stats.volley[1], 0, "{stats:?}");
-        let (throws, stats) = volley_run(CombatTuning {
-            grenades: 1,
-            grenade_volley_ms: (1_600, 6_000),
-            ..combat
-        });
-        assert_eq!(throws.len(), 1, "{throws:?}");
-        assert_eq!(stats.volley, [0; 6], "the kit had no second grenade: {stats:?}");
-    }
-
-    /// [G3] A place whose arc comes down inside the thrower's blast floor is
-    /// thrown at under `grenade_near_m` when the avoidance is on and he can
-    /// walk out of the blast; and only while he stays where he was.
-    #[test]
-    fn a_place_inside_the_floor_is_thrown_at_when_the_thrower_can_walk_out_of_the_blast() {
-        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
-        let place = Vec3::new(20.0, 0.0, 19.0);
-        let me = body(0, 0, Vec3::new(20.0, 0.0, 10.0), 0.0);
-        let view = view_of(vec![me.clone()]);
-        let memory = Memory::default();
-        let near = CombatTuning {
-            grenade_near_m: 6.0,
-            ..combat_off()
-        };
-        let retreat = Retreat {
-            margin_m: 0.5,
-            told_ms: 400,
-        };
-        let start = |combat: &CombatTuning, retreat: Option<Retreat>| {
-            let sit = Situation {
-                tactics: Some(&tactics),
-                side: Some(0),
-                retreat,
-                ..Situation::of(&view)
-            };
-            let look = RollView {
-                me: &me,
-                sit: &sit,
-                memory: &memory,
-                now: 5_000,
-            };
-            let mut reflex = Reflex::default();
-            reflex.start_throw(&look, combat, &[(place, PlaceSource::Held)], (0.0, 0.0), 600, ThrowKind::Roll);
-            reflex
-        };
-        // The floor as it was: the place is refused for the thrower's blast.
-        let reflex = start(&combat_off(), Some(retreat));
-        assert!(reflex.throw.is_none());
-        assert_eq!((reflex.grenade_stats().refused[0][0], reflex.grenade_stats().near), (1, [0; 3]));
-        // Lowered, with no avoidance (no retreat known): the same.
-        let reflex = start(&near, None);
-        assert!(reflex.throw.is_none());
-        assert_eq!(reflex.grenade_stats().near, [0; 3]);
-        // Lowered, with the avoidance: thrown at, from where he stands.
-        let reflex = start(&near, Some(retreat));
-        let throw = reflex.throw.expect("a way out of the blast was found");
-        assert_eq!(throw.near, Some(me.feet));
-        assert_eq!(reflex.grenade_stats().near, [1, 1, 0]);
-        // Through to the let-go: the throw is made where he stands, and given up when he walked off.
-        let go = |shift: f32| {
-            let mut reflex = start(&near, Some(retreat));
-            let mut me = me.clone();
-            me.feet.x += shift;
-            let aim = AimTuning {
-                combat: near.clone(),
-                ..AimTuning::default()
-            };
-            let mut rng = Rng::new(3);
-            for k in 0..100 {
-                let o = reflex.tick(&me, &view, &memory, 5_000 + k * 50, true, &aim, 0.5, &mut rng);
-                // The throw has the look: the view goes to it (no aim error is drawn here).
-                if let Some(look) = o.look_at {
-                    facing(&mut me, look);
-                }
-            }
-            (reflex.grenades_thrown(), reflex.grenade_stats())
-        };
-        let (thrown, stats) = go(0.0);
-        assert_eq!((thrown, stats.near[2]), (1, 1), "{stats:?}");
-        let (thrown, stats) = go(3.0);
-        assert_eq!((thrown, stats.near[2], stats.given_up[0]), (0, 0, 1), "{stats:?}");
-    }
-
-    /// [G3] The way out is the avoidance's walk: a floor past the blast's radius within what the
-    /// fuse leaves after the launch, the look held and the told reaction.
-    #[test]
-    fn the_way_out_of_the_blast_needs_the_walk_the_fuse_leaves() {
-        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
-        let me = body(0, 0, Vec3::new(20.0, 0.0, 10.0), 0.0);
-        let rest = Vec3::new(20.0, 0.0, 13.0);
-        let c = CombatTuning::default();
-        let can = |told_ms: u32| {
-            can_retreat(&me, &tactics, Some(0), Retreat { margin_m: 0.5, told_ms }, rest, 5_000, &c, HOLD_MS)
-        };
-        // 10.5 m from the rest point is 7.5 m of walking from here: 2.5 s at 5 m/s leaves 12.5 m.
-        assert!(can(400));
-        // A reaction that takes up the fuse leaves none.
-        assert!(!can(3_000));
-        // A thrower already outside the radius needs no walk.
-        let far = Vec3::new(20.0, 0.0, 30.0);
-        assert!(can_retreat(&me, &tactics, Some(0), Retreat { margin_m: 0.5, told_ms: 3_800 }, far, 5_000, &c, HOLD_MS));
-    }
-
-    /// [close] A place at 8 m is thrown at as a close throw only when the thrower has a way out of the blast wherever it goes
-    /// off, and every teammate was seen lately and is the radius and the margin (12 m) from the rest point and the roll's
-    /// worst case, along his walk too; a refusal is counted by what refused it.
-    #[test]
-    fn a_close_place_is_thrown_at_only_with_a_way_out_and_every_teammate_seen_and_far() {
-        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
-        let place = Vec3::new(20.0, 0.0, 18.0);
-        let me = body(0, 0, Vec3::new(20.0, 0.0, 10.0), 0.0);
-        let close = CombatTuning {
-            grenade_close: true,
-            ..combat_off()
-        };
-        let retreat = Retreat {
-            margin_m: 0.5,
-            told_ms: 400,
-        };
-        // (the mate's place, velocity and when his body was fixed, the view's clock, the retreat) -> the reflex after the roll
-        let start = |mate: Option<(Vec3, [f32; 2], u32)>, clock: u32, retreat: Option<Retreat>| {
-            let mut places = vec![me.clone()];
-            if let Some((feet, velocity, seen_at)) = mate {
-                let mut mate = body(1, 0, feet, 0.0);
-                mate.velocity = velocity;
-                mate.seen_at = seen_at;
-                places.push(mate);
-            }
-            let view = MatchView { clock, ..view_of(places) };
-            let memory = Memory::default();
-            let sit = Situation {
-                tactics: Some(&tactics),
-                side: Some(0),
-                retreat,
-                ..Situation::of(&view)
-            };
-            let look = RollView {
-                me: &me,
-                sit: &sit,
-                memory: &memory,
-                now: 5_000,
-            };
-            let mut reflex = Reflex::default();
-            reflex.start_close(&look, &close, &[(place, PlaceSource::Lost)], (0.0, 0.0), 600);
-            reflex
-        };
-        // No teammate: thrown at, from where he stands, counted as decided.
-        let reflex = start(None, 5_000, Some(retreat));
-        let throw = reflex.throw.expect("a way out of every blast was found");
-        assert_eq!(throw.close, Some(me.feet));
-        assert_eq!(reflex.grenade_stats().close, [1, 1, 0, 0, 0, 1, 0]);
-        // No avoidance, no way out known: no throw.
-        assert!(start(None, 5_000, None).throw.is_none());
-        // A mate 11 m from the place (across, so off the roll's lane) is refused for; at 13 m he is not.
-        let refused = start(Some((Vec3::new(31.0, 0.0, 18.0), [0.0, 0.0], 5_000)), 5_000, Some(retreat));
-        assert!(refused.throw.is_none());
-        assert_eq!(refused.grenade_stats().close, [1, 1, 1, 0, 0, 0, 0]);
-        assert!(start(Some((Vec3::new(33.0, 0.0, 18.0), [0.0, 0.0], 5_000)), 5_000, Some(retreat)).throw.is_some());
-        // The same mate at 13 m walking in (5 m/s for the 3 s of the lead): refused.
-        assert!(start(Some((Vec3::new(33.0, 0.0, 18.0), [-5.0, 0.0], 5_000)), 5_000, Some(retreat)).throw.is_none());
-        // A mate 13 m off and fixed 2 s ago (the limit is 1.5 s): his place is not known, refused for him.
-        let stale = start(Some((Vec3::new(33.0, 0.0, 18.0), [0.0, 0.0], 3_000)), 5_000, Some(retreat));
-        assert!(stale.throw.is_none());
-        assert_eq!(stale.grenade_stats().close, [1, 1, 0, 1, 0, 0, 0]);
-        // A reaction that takes up the fuse leaves no walk.
-        let slow = start(None, 5_000, Some(Retreat { margin_m: 0.5, told_ms: 3_500 }));
-        assert!(slow.throw.is_none());
-        assert_eq!(slow.grenade_stats().close, [1, 1, 0, 0, 1, 0, 0]);
-    }
-
-    /// [close] A roll with only a close place waits `grenade_close_pace.roll_ms` for the next and says yes at its chance; with the
-    /// pace unset it waits `grenade_roll_ms`.
-    #[test]
-    fn a_roll_with_only_a_close_place_is_paced_by_the_close_pace() {
-        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
-        let me = body(0, 0, Vec3::new(20.0, 0.0, 10.0), 0.0);
-        let retreat = Retreat { margin_m: 0.5, told_ms: 400 };
-        let roll = |pace: Option<ClosePace>| {
-            let combat = CombatTuning { grenade_close: true, grenade_trace: true, grenade_close_pace: pace, ..combat_off() };
-            let aim = AimTuning { combat, ..super::super::tuning::Tuning::all_off().aim };
-            let view = view_of(vec![me.clone()]);
-            let memory = Memory::default();
-            let sit = Situation { tactics: Some(&tactics), side: Some(0), retreat: Some(retreat), ..Situation::of(&view) };
-            let look = RollView { me: &me, sit: &sit, memory: &memory, now: 5_000 };
-            let mut reflex = Reflex::default();
-            reflex.held.push((9, Vec3::new(20.0, 0.0, 18.0), 4_000));
-            reflex.grenade_roll(look, &aim, 1.0, &mut Rng::new(1));
-            reflex
-        };
-        let paced = roll(Some(ClosePace { roll_ms: 1_000, chance: 1.0 }));
-        assert_eq!(paced.next_grenade_roll, 6_000);
-        assert_eq!(paced.grenade_stats().close[0], 1, "the roll reached the close throw at its chance");
-        let own = roll(None);
-        assert_eq!(own.next_grenade_roll, 5_000 + combat_off().grenade_roll_ms);
-    }
-
-    /// [close] The throw is made where the way out was found, and given up when he walked off it: the floor of a close
-    /// place is not the floor of `grenade_land_m`.
-    #[test]
-    fn a_close_throw_is_let_go_from_where_the_way_out_was_found() {
-        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
-        let place = Vec3::new(20.0, 0.0, 18.0);
-        let me = body(0, 0, Vec3::new(20.0, 0.0, 10.0), 0.0);
-        let view = view_of(vec![me.clone()]);
-        let memory = Memory::default();
-        let close = CombatTuning {
-            grenade_close: true,
-            ..combat_off()
-        };
-        let retreat = Retreat {
-            margin_m: 0.5,
-            told_ms: 400,
-        };
-        let go = |shift: f32| {
-            let sit = Situation {
-                tactics: Some(&tactics),
-                side: Some(0),
-                retreat: Some(retreat),
-                ..Situation::of(&view)
-            };
-            let look = RollView {
-                me: &me,
-                sit: &sit,
-                memory: &memory,
-                now: 5_000,
-            };
-            let mut reflex = Reflex::default();
-            reflex.start_close(&look, &close, &[(place, PlaceSource::Lost)], (0.0, 0.0), 600);
-            assert!(reflex.throw.is_some());
-            let mut me = me.clone();
-            me.feet.x += shift;
-            let aim = AimTuning {
-                combat: close.clone(),
-                ..AimTuning::default()
-            };
-            let mut rng = Rng::new(3);
-            for k in 0..100 {
-                let o = reflex.tick(&me, &view, &memory, 5_000 + k * 50, true, &aim, 0.5, &mut rng);
-                if let Some(look) = o.look_at {
-                    facing(&mut me, look);
-                }
-            }
-            (reflex.grenades_thrown(), reflex.grenade_stats(), reflex.take_throw_notes())
-        };
-        let (thrown, stats, notes) = go(0.0);
-        assert_eq!((thrown, stats.close[6]), (1, 1), "{stats:?}");
-        assert!(notes.iter().any(|n| n.starts_with("throws a close grenade, blast at ")), "{notes:?}");
-        let (thrown, stats, _) = go(3.0);
-        assert_eq!((thrown, stats.close[6], stats.given_up[0]), (0, 0, 1), "{stats:?}");
-    }
-
-    /// [close] The switch is off by default, and a roll never makes a close throw with it off.
-    #[test]
-    fn close_throws_are_off_by_default() {
-        assert!(!CombatTuning::default().grenade_close);
     }
 
     /// [close] The close counts are summed over lives and read as a change since the last reading.
@@ -14190,9 +12075,6 @@ mod tests {
             pitch: None,
             pick: ArcPick::Pitch { pitch: 0.5 },
             source: PlaceSource::Heard,
-            kind: ThrowKind::Roll,
-            near: None,
-            close: None,
             spot: None,
             push_safe: true,
         };
@@ -14724,43 +12606,6 @@ mod tests {
         assert_eq!(run.stats.committed[3], 0);
     }
 
-    /// [A260] The start margin: the flat arc to a place 20 m out over a parapet 1.5 m ahead whose top is 8 cm under the
-    /// arc's path (the grenade's radius is 5 cm) passes from the eye alone, and is refused as the thrower's blast with the
-    /// margin (from a start half a metre back it meets the parapet); one a metre under the path passes either way. In the
-    /// open the margin refuses nothing.
-    #[test]
-    fn an_arc_that_clears_a_face_at_arms_reach_by_centimetres_is_refused_with_the_start_margin() {
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let view = view_of(vec![me.clone()]);
-        let at = Vec3::new(0.0, 0.0, 20.0);
-        let off = CombatTuning::default();
-        assert_eq!(off.grenade_start_margin_m, None, "off by default");
-        let on = CombatTuning {
-            grenade_start_margin_m: Some(0.5),
-            ..off.clone()
-        };
-        let view_yp = throw_view(&me, at, &on, HOLD_MS).expect("in reach");
-        let flight = arc::Flight::thrown(&planned_thrower(&me, HOLD_MS), view_yp.0, view_yp.1);
-        let over = flight.points().find(|p| p.z >= 1.5).expect("the arc passes the parapet").y;
-        let weigh = |c: &CombatTuning, top: f32| {
-            let (low, high) = (Vec3::new(-100.0, -1.0, 1.5), Vec3::new(100.0, top, 1.5));
-            let world = floor_and(&[
-                [low, Vec3::new(high.x, low.y, low.z), high],
-                [low, high, Vec3::new(low.x, high.y, low.z)],
-            ]);
-            weigh_view(&me, &view, at, view_yp, (0.0, 0.0), c, HOLD_MS, false, &arc::Mesh(&world.sight), Some(c.grenade_off_m))
-        };
-        assert_eq!(weigh(&off, over - 0.08), Ok(()));
-        assert_eq!(weigh(&on, over - 0.08), Err(Refuse::Thrower));
-        assert_eq!(weigh(&off, over - 1.0), Ok(()));
-        assert_eq!(weigh(&on, over - 1.0), Ok(()));
-        let open = floor_and(&[]);
-        assert_eq!(
-            weigh_view(&me, &view, at, view_yp, (0.0, 0.0), &on, HOLD_MS, false, &arc::Mesh(&open.sight), Some(on.grenade_off_m)),
-            Ok(())
-        );
-    }
-
     /// [A260] From the let-go to the launch the view is weighed again: a thrower who steps 0.8 m down behind a parapet
     /// 1.2 m ahead after the let-go would launch into it at arm's reach. Committed, the view is turned to an arc over it
     /// (away from the place, which no arc over it lands near); off, nothing weighs the view after the let-go.
@@ -15217,9 +13062,6 @@ mod tests {
         let up = Vec3::new(0.0, 2.0, 20.0);
         let floor = arc::Floor { y: 0.0 };
         assert_eq!(weigh_throw(&me, &view, up, (0.0, 0.0), &c, HOLD_MS, true, &floor), Ok(()));
-        let asked = CombatTuning { grenade_off_y_m: Some(1.5), ..c.clone() };
-        assert_eq!(weigh_throw(&me, &view, up, (0.0, 0.0), &asked, HOLD_MS, true, &floor), Err(Refuse::Off));
-        assert_eq!(weigh_throw(&me, &view, at, (0.0, 0.0), &asked, HOLD_MS, true, &floor), Ok(()));
         // A first contact on a wall 19 m out (clear of the thrower) for a
         // place at 27 m: off the place.
         let wall = |from: Vec3, dir: Vec3, max_t: f32| {
@@ -15516,10 +13358,6 @@ mod tests {
         // The whole load of five: the early cut is another test's.
         let aim = AimTuning {
             fire_within_deg: 180.0,
-            combat: CombatTuning {
-                reload_rounds_in_view: 0,
-                ..CombatTuning::default()
-            },
             ..AimTuning::default()
         };
         let mosin = guns::gun("mosin_nagant").unwrap();
@@ -15796,10 +13634,7 @@ mod tests {
             "shotgunner",
             loop_ms + 100,
             None,
-            CombatTuning {
-                reload_rounds_in_view: 0,
-                ..CombatTuning::default()
-            },
+            CombatTuning::default(),
             u32::MAX,
         );
         // It fought down the sights before the reload ...
@@ -15879,83 +13714,6 @@ mod tests {
             .filter(|(at, _)| *at > press && *at < reloads[1])
             .count();
         assert_eq!(shots, 1, "{reloads:?} {fired:?}");
-    }
-
-    /// The design's early cut, off by default.
-    fn cutting() -> CombatTuning {
-        CombatTuning {
-            reload_rounds_in_view: 3,
-            ..CombatTuning::default()
-        }
-    }
-
-    #[test]
-    fn with_a_target_in_view_the_sights_end_the_loop_at_the_third_round() {
-        // Seen all the while: the sights are pressed in the middle of the
-        // span before the third round-end (1.0 s + 3 x 0.375 s), the client
-        // goes on to its finish clip with three rounds, and the weapon is
-        // free at the clip's end, not at the whole load's 5.0 s.
-        let (ticks, press, mut reflex) =
-            first_reload("shotgunner", 4_500, None, cutting(), u32::MAX);
-        let end = reflex.loop_end().expect("the loop ended");
-        assert_eq!((end.at, end.loaded, end.target), (press, 3, 8));
-        assert!(end.cut());
-        assert_eq!(end.ended, press + 1_000 + 3 * 375);
-        let ready = end.ended + 1_000 + guns::CLIENT_LAG_MS;
-        assert_eq!(end.ready, ready);
-        // Down until the middle of the span, up from it.
-        let from = press + 1_000 + 2 * 375 + 187;
-        assert!(
-            ticks
-                .iter()
-                .filter(|t| t.0 >= press && t.0 < from)
-                .all(|t| t.2 & key::AIM == 0)
-        );
-        assert!(
-            ticks
-                .iter()
-                .filter(|t| t.0 >= from && t.0 <= end.ended)
-                .all(|t| t.2 & key::AIM != 0)
-        );
-        // The first shot comes when the weapon is free, not before.
-        let fired: Vec<u32> = ticks
-            .iter()
-            .filter(|t| t.1 && t.0 > press)
-            .map(|t| t.0)
-            .collect();
-        assert!(
-            fired[0] >= ready && fired[0] < ready + 1_000,
-            "{fired:?} {ready}"
-        );
-        // Three rounds in it: the shots it fires are of them.
-        let shots = runs(&ticks).iter().filter(|(at, _)| *at > press).count() as u32;
-        assert_eq!(reflex.hands().held().rounds + shots, 3);
-    }
-
-    #[test]
-    fn with_nothing_in_view_or_the_rule_off_the_whole_load_goes_in() {
-        let loop_of = |combat: CombatTuning, seen_until: u32| {
-            let (_, press, reflex) = first_reload("shotgunner", 6_500, None, combat, seen_until);
-            let end = reflex.loop_end().expect("the loop ended");
-            assert_eq!(end.at, press);
-            end
-        };
-        // A tactical reload with nothing seen for a while: more rounds to
-        // load than the three, all of them.
-        let end = loop_of(cutting(), 4_500);
-        assert!(end.target > 3 && !end.cut(), "{end:?}");
-        // In view, with the rule at 0 (the default: the cut failed the
-        // smoke) the whole load; at 8 or more, which is the last round-end
-        // anyway, likewise.
-        assert_eq!(CombatTuning::default().reload_rounds_in_view, 0);
-        for rule in [0, 8, 20] {
-            let combat = CombatTuning {
-                reload_rounds_in_view: rule,
-                ..CombatTuning::default()
-            };
-            let end = loop_of(combat, u32::MAX);
-            assert_eq!((end.loaded, end.target), (8, 8), "{rule}");
-        }
     }
 
     #[test]
@@ -16655,79 +14413,6 @@ mod tests {
         }
     }
 
-    /// Match 0x15aa5b99 at 270-277 s: a bot walked past the owner at 13 m,
-    /// told of him by a teammate, and never looked. With no target, a
-    /// callout near from outside the view is glanced at for `glance_ms`,
-    /// again only after `glance_told_every_ms`; a far one or one in the
-    /// view is not.
-    #[test]
-    fn with_no_target_a_callout_near_is_glanced_at_now_and_then() {
-        let aim = AimTuning {
-            combat: CombatTuning {
-                glance_told_m: 30.0,
-                ..CombatTuning::default()
-            },
-            ..AimTuning::default()
-        };
-        let c = &aim.combat;
-        for (told_at, glances) in [
-            (Vec3::new(-13.0, 0.0, -2.0), true),
-            (Vec3::new(-36.0, 0.0, -2.0), false),
-            (Vec3::new(1.0, 0.0, 13.0), false),
-        ] {
-            // Facing +z (yaw 0).
-            let me = body(0, 0, Vec3::ZERO, 0.0);
-            let view = view_of(vec![me.clone(), body(1, 1, told_at, 0.0)]);
-            let mut memory = Memory::default();
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(42);
-            let mut looks = Vec::new();
-            let mut now = 1_000;
-            while now <= 7_000 {
-                // Told again and again (the teammate keeps seeing him).
-                if now % 500 == 0 {
-                    let told = percept(1, told_at, now - 200, Source::Told { by: 5 });
-                    sense(&mut memory, &[told], now);
-                }
-                if now % 250 == 0 {
-                    reflex.think_with(
-                        &me,
-                        &Situation::of(&view),
-                        &memory,
-                        now,
-                        &aim,
-                        0.5,
-                        &mut rng,
-                    );
-                }
-                let o = reflex.tick(&me, &view, &memory, now, true, &aim, 0.5, &mut rng);
-                assert!(!o.fire);
-                if o.look_at.is_some_and(|p| p.distance_xz(told_at) < 0.5) {
-                    assert!(o.glance);
-                    looks.push(now);
-                }
-                now += 50;
-            }
-            assert_eq!(!looks.is_empty(), glances, "{told_at:?}");
-            if glances {
-                // Glances of `glance_ms`, starting `glance_told_every_ms`
-                // apart.
-                let starts: Vec<u32> = looks
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, t)| *i == 0 || looks[i - 1] + 50 != **t)
-                    .map(|(_, t)| *t)
-                    .collect();
-                assert!(starts.len() >= 2, "{starts:?}");
-                for pair in starts.windows(2) {
-                    assert!(pair[1] - pair[0] >= c.glance_told_every_ms, "{starts:?}");
-                }
-                let longest = looks.len() as u32 * 50 / starts.len() as u32;
-                assert!(longest <= c.glance_ms + 50, "{looks:?}");
-            }
-        }
-    }
-
     /// The far-shooter case behind cover the shooter's bullet goes through (a crate, a car): with `hit_cover_reach` that is not
     /// cover, so no spot behind it is taken; with the switch off any surface of the mesh is cover, as it was.
     #[test]
@@ -16747,310 +14432,37 @@ mod tests {
         };
         let start = Vec3::new(38.0, 0.0, 30.0);
         let shooter_at = Vec3::new(158.0, 0.0, 30.0);
+        let truth = bearing(start, shooter_at);
         let hides = |reach: bool| {
             let aim = AimTuning {
-                combat: CombatTuning { hit_bearing: true, hit_cover_reach: reach, ..CombatTuning::default() },
+                combat: CombatTuning { hit_cover_reach: reach, ..CombatTuning::default() },
                 ..AimTuning::default()
             };
             (0..6)
                 .filter(|&seed| {
-                    let mut me = body(0, 0, start, std::f32::consts::FRAC_PI_2);
-                    let mut view = view_of(vec![me.clone(), body(1, 1, shooter_at, bearing(shooter_at, start))]);
-                    fn sit<'a>(view: &'a MatchView, tactics: &'a Tactics, rule: super::super::tuning::CoverRule) -> Situation<'a> {
-                        Situation { tactics: Some(tactics), side: Some(0), cover: Some(rule), ..Situation::of(view) }
-                    }
+                    let me = body(0, 0, start, std::f32::consts::FRAC_PI_2);
+                    let view = view_of(vec![me.clone(), body(1, 1, shooter_at, bearing(shooter_at, start))]);
+                    let sit = Situation { tactics: Some(&tactics), side: Some(0), cover: Some(rule), ..Situation::of(&view) };
                     let memory = Memory::default();
-                    let mut reflex = Reflex::default();
+                    let mut reflex = Reflex {
+                        duel_until: 5_000,
+                        threat: Some(Threat {
+                            at: along(start, truth, aim.combat.hit_look_m),
+                            error_m: 0.0,
+                            until: 5_000,
+                            hit: true,
+                            bearing: Some(truth),
+                        }),
+                        ..Reflex::default()
+                    };
                     let mut rng = Rng::new(50 + seed);
-                    reflex.think_with(&me, &sit(&view, &tactics, rule), &memory, 1_000, &aim, 0.5, &mut rng);
-                    view.sounds = vec![shot(1, shooter_at, 1_300)];
-                    me.health = 0.7;
-                    reflex.think_with(&me, &sit(&view, &tactics, rule), &memory, 1_600, &aim, 0.5, &mut rng);
+                    reflex.break_sight(&me, &sit, &memory, 1_600, true, true, aim.combat.hide_m, &aim.combat, &mut rng);
                     reflex.tick(&me, &view, &memory, 1_650, true, &aim, 0.5, &mut rng).legs.is_some()
                 })
                 .count()
         };
         assert_eq!(hides(true), 0, "a wall it shoots through is no cover");
         assert!(hides(false) >= 5, "the mesh alone: any surface is cover");
-    }
-
-    /// [A274] Hit from aside while the nearer enemy it targets fires too (at someone else): by default the hit goes to the
-    /// nearest enemy sensed firing, its own seen target, so nothing changes; with `hit_shooter` marked the HUD marker's
-    /// direction makes the enemy along it, the one whose view is on it, the target.
-    #[test]
-    fn a_hit_goes_to_the_enemy_along_the_marker_with_hit_shooter_marked() {
-        let near_at = Vec3::new(0.0, 0.0, 15.0);
-        let far_at = Vec3::new(30.0, 0.0, 0.0);
-        let near = body(1, 1, near_at, bearing(near_at, Vec3::new(0.0, 0.0, 100.0)));
-        let far = body(2, 1, far_at, bearing(far_at, Vec3::ZERO));
-        let target_at_hit = |hit_shooter: HitShooter| {
-            let aim = AimTuning { combat: CombatTuning { hit_shooter, ..CombatTuning::default() }, ..AimTuning::default() };
-            let mut me = body(0, 0, Vec3::ZERO, 0.0);
-            facing(&mut me, near.chest());
-            let mut memory = Memory::default();
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(7);
-            let mut before = None;
-            // Both seen for 2 s (past the noticing), then the hit.
-            for k in 0..=40u32 {
-                let now = 1_000 + k * 50;
-                sense(&mut memory, &[percept(1, near_at, now, Source::Seen), percept(2, far_at, now, Source::Seen)], now);
-                let mut view = view_of(vec![me.clone(), near.clone(), far.clone()]);
-                if k == 40 {
-                    view.sounds = vec![shot(1, near_at, now - 100), shot(2, far_at, now - 50)];
-                    me.health = 0.7;
-                    before = reflex.target();
-                }
-                if k % 5 == 0 {
-                    reflex.think_with(&me, &Situation::of(&view), &memory, now, &aim, 0.5, &mut rng);
-                }
-            }
-            (before, reflex.target())
-        };
-        assert_eq!(target_at_hit(HitShooter::Nearest), (Some(1), Some(1)), "the nearest firing is its own target: kept");
-        assert_eq!(target_at_hit(HitShooter::Marked), (Some(1), Some(2)), "the marker's direction: the one aside");
-    }
-
-    /// The far-shooter case (match report section 10): hit from 120 m by
-    /// a shooter it neither sees nor hears. The HUD's marker gives the
-    /// direction alone: it runs to a spot with cover that way (the wall),
-    /// looks that way a moment (at a fixed point, not at him), calls the
-    /// direction out to its team, waits there and does not peek back.
-    #[test]
-    fn hit_by_an_unseen_far_shooter_it_takes_cover_from_the_markers_direction() {
-        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
-        // The field: a wall across x = 40 from z = 0 to 25. The bot west of
-        // it past its end; the shooter 120 m east, out of hearing and sight.
-        let start = Vec3::new(38.0, 0.0, 30.0);
-        let shooter_at = Vec3::new(158.0, 0.0, 30.0);
-        let aim = AimTuning {
-            combat: CombatTuning {
-                hit_bearing: true,
-                ..CombatTuning::default()
-            },
-            ..AimTuning::default()
-        };
-        let c = &aim.combat;
-        let truth = bearing(start, shooter_at);
-        let mut hid = 0;
-        for seed in 0..6 {
-            let mut me = body(0, 0, start, std::f32::consts::FRAC_PI_2);
-            let mut view = view_of(vec![
-                me.clone(),
-                body(1, 1, shooter_at, bearing(shooter_at, start)),
-            ]);
-            let sit = Situation {
-                tactics: Some(&tactics),
-                side: Some(0),
-                ..Situation::of(&view)
-            };
-            let memory = Memory::default();
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(50 + seed);
-            reflex.think_with(&me, &sit, &memory, 1_000, &aim, 0.5, &mut rng);
-            view.sounds = vec![shot(1, shooter_at, 1_300)];
-            let sit = Situation {
-                tactics: Some(&tactics),
-                side: Some(0),
-                ..Situation::of(&view)
-            };
-            me.health = 0.7;
-            reflex.think_with(&me, &sit, &memory, 1_600, &aim, 0.5, &mut rng);
-            assert_eq!(reflex.target(), None);
-            // The callout: where it stood, the direction within the error.
-            let (at, toward) = reflex.take_hit_note().expect("a callout");
-            assert_eq!(at, start);
-            let error = wrap(toward - truth).abs();
-            assert!(
-                error <= c.hit_bearing_error_deg.to_radians() + 1e-4,
-                "{error}"
-            );
-            assert!(reflex.take_hit_note().is_none(), "once");
-            // It looks that way at a fixed point, never at his distance.
-            let o = reflex.tick(&me, &view, &memory, 1_650, true, &aim, 0.5, &mut rng);
-            let look = o.look_at.expect("looks");
-            assert!(
-                (look.distance_xz(start) - c.hit_look_m).abs() < 0.1,
-                "{look:?}"
-            );
-            assert!(wrap(bearing(start, look) - toward).abs() < 1e-3);
-            assert!(o.glance, "a use or a carry keeps its look");
-            assert!(!o.fire);
-            let Some(legs) = o.legs else {
-                continue;
-            };
-            hid += 1;
-            assert_eq!(legs.why, LegsWhy::BreakSight);
-            // Cover that way: the rays toward him meet the wall.
-            let eye = still_eye(legs.at, false);
-            let [fx, fz] = forward(truth);
-            let blocked = tactics
-                .world
-                .sight
-                .ray_cast(eye, Vec3::new(fx, 0.0, fz), c.hit_cover_m);
-            assert!(blocked.is_some(), "{:?}", legs.at);
-            let d = legs.at.distance_xz(start);
-            assert!((c.hide_m.0..=c.hide_m.1 + 0.5).contains(&d), "{d}");
-            // There: it waits, then only goes back to its play.
-            me.feet = legs.at;
-            let mut now = 2_000;
-            while now < 9_000 {
-                reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
-                let o = reflex.tick(&me, &view, &memory, now, true, &aim, 0.5, &mut rng);
-                assert_ne!(o.legs.map(|l| l.why), Some(LegsWhy::RePeek), "{now}");
-                if now < 2_000 + c.still_wait_ms.0 {
-                    assert_eq!(o.legs.map(|l| l.why), Some(LegsWhy::BreakSight), "{now}");
-                }
-                now += 250;
-            }
-        }
-        assert!(hid >= 5, "{hid} of 6");
-
-        // A carrier keeps its way home (it looks, it does not hide); a hit
-        // nobody fired at it (the shooter faces away) gives no direction.
-        for (carrying, facing_me) in [(Some(0), true), (None, false)] {
-            let mut me = body(0, 0, start, std::f32::consts::FRAC_PI_2);
-            me.carrying = carrying;
-            let yaw = bearing(shooter_at, start) + if facing_me { 0.0 } else { 1.0 };
-            let mut view = view_of(vec![me.clone(), body(1, 1, shooter_at, yaw)]);
-            view.sounds = vec![shot(1, shooter_at, 1_300)];
-            let sit = Situation {
-                tactics: Some(&tactics),
-                side: Some(0),
-                ..Situation::of(&view)
-            };
-            let memory = Memory::default();
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(60);
-            reflex.think_with(&me, &sit, &memory, 1_000, &aim, 0.5, &mut rng);
-            me.health = 0.7;
-            reflex.think_with(&me, &sit, &memory, 1_600, &aim, 0.5, &mut rng);
-            let o = reflex.tick(&me, &view, &memory, 1_650, true, &aim, 0.5, &mut rng);
-            assert!(o.legs.is_none(), "{carrying:?} {facing_me}: {o:?}");
-            assert_eq!(reflex.take_hit_note().is_some(), facing_me);
-        }
-    }
-
-    /// [A227b] With `hit_at_shot`, a shot from behind whose line meets the bot marks it `delay_ms` after the shot, before
-    /// any health drop, along the shot's direction (within the marker's error); a health drop then confirms it. A shot whose
-    /// line passes 3 m beside it marks nothing, and with the switch off the marker waits for the health drop.
-    #[test]
-    fn with_hit_at_shot_a_shot_that_meets_it_marks_it_before_the_health_drop() {
-        use hit_marks::Mark;
-        let start = Vec3::new(0.0, 0.0, 0.0);
-        let shooter_at = Vec3::new(0.0, 0.0, -40.0);
-        let away = bearing(start, Vec3::new(0.0, 0.0, 40.0));
-        let truth = bearing(start, shooter_at);
-        let on = AimTuning {
-            combat: CombatTuning { hit_bearing: true, hit_at_shot: Some(HitAtShot::default()), ..CombatTuning::default() },
-            ..AimTuning::default()
-        };
-        let off = AimTuning { combat: CombatTuning { hit_bearing: true, ..CombatTuning::default() }, ..AimTuning::default() };
-        let delay = HitAtShot::default().delay_ms;
-        let count = |mark: Mark| hit_marks::counted()[0][mark as usize];
-        // (the tuning, the shooter's aim point): whether the marker was taken before the health drop.
-        let run = |aim: &AimTuning, aim_at: Vec3| {
-            let mut me = body(0, 0, start, away);
-            let mut view = view_of(vec![me.clone(), body(1, 1, shooter_at, bearing(shooter_at, aim_at))]);
-            let memory = Memory::default();
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(70);
-            reflex.think_with(&me, &Situation::of(&view), &memory, 1_000, aim, 0.5, &mut rng);
-            view.sounds = vec![shot(1, shooter_at, 1_100)];
-            reflex.think_with(&me, &Situation::of(&view), &memory, 1_100 + delay - 50, aim, 0.5, &mut rng);
-            assert!(reflex.take_hit_note().is_none(), "not before the delay");
-            reflex.think_with(&me, &Situation::of(&view), &memory, 1_100 + delay, aim, 0.5, &mut rng);
-            let note = reflex.take_hit_note();
-            if let Some((_, toward)) = note {
-                assert!(wrap(toward - truth).abs() <= aim.combat.hit_bearing_error_deg.to_radians() + 1e-4, "{toward} {truth}");
-                let o = reflex.tick(&me, &view, &memory, 1_100 + delay, true, aim, 0.5, &mut rng);
-                let look = o.look_at.expect("looks along the marker");
-                assert!(wrap(bearing(start, look) - toward).abs() < 1e-3);
-                assert!(!o.fire);
-            }
-            // The world's health drop a second later.
-            me.health = 0.7;
-            reflex.think_with(&me, &Situation::of(&view), &memory, 2_300, aim, 0.5, &mut rng);
-            note.is_some()
-        };
-        let (due, out_of_view, shown, confirmed) =
-            (count(Mark::ShotDue), count(Mark::ShotDueOutOfView), count(Mark::ShotShown), count(Mark::ShotConfirmed));
-        assert!(run(&on, start), "a shot that meets it marks it at the shot");
-        assert_eq!(count(Mark::ShotDue) - due, 1);
-        assert_eq!(count(Mark::ShotDueOutOfView) - out_of_view, 1, "from behind");
-        assert_eq!(count(Mark::ShotShown) - shown, 1);
-        assert_eq!(count(Mark::ShotConfirmed) - confirmed, 1, "the health drop confirms it");
-        assert!(!run(&on, Vec3::new(3.0, 0.0, 0.0)), "a line 3 m beside it marks nothing");
-        assert!(!run(&off, start), "off: the marker waits for the health drop");
-    }
-
-    /// Seen afterwards near the marker's direction, the shooter is taken
-    /// as the target (if in range).
-    #[test]
-    fn an_enemy_seen_near_the_markers_direction_is_the_shooter() {
-        let start = Vec3::new(0.0, 0.0, 0.0);
-        let shooter_at = Vec3::new(0.0, 0.0, 60.0);
-        let near_at = Vec3::new(-20.0, 0.0, 10.0);
-        let me = body(0, 0, start, 0.0);
-        let mut me_hit = me.clone();
-        me_hit.health = 0.7;
-        let mut view = view_of(vec![
-            me.clone(),
-            body(1, 1, shooter_at, bearing(shooter_at, start)),
-            body(2, 1, near_at, 0.0),
-        ]);
-        let aim = AimTuning {
-            combat: CombatTuning {
-                hit_bearing: true,
-                ..CombatTuning::default()
-            },
-            ..AimTuning::default()
-        };
-        let mut memory = Memory::default();
-        let mut reflex = Reflex::default();
-        let mut rng = Rng::new(61);
-        reflex.think_with(
-            &me,
-            &Situation::of(&view),
-            &memory,
-            1_000,
-            &aim,
-            0.5,
-            &mut rng,
-        );
-        view.sounds = vec![shot(1, shooter_at, 1_300)];
-        reflex.think_with(
-            &me_hit,
-            &Situation::of(&view),
-            &memory,
-            1_600,
-            &aim,
-            0.5,
-            &mut rng,
-        );
-        assert!(reflex.take_hit_note().is_some());
-        // Both seen and noticed a moment later: the one that way, though
-        // the other is much nearer.
-        for now in [1_700, 2_000] {
-            sense(
-                &mut memory,
-                &[
-                    percept(1, shooter_at, now, Source::Seen),
-                    percept(2, near_at, now, Source::Seen),
-                ],
-                now,
-            );
-            reflex.think_with(
-                &me_hit,
-                &Situation::of(&view),
-                &memory,
-                now,
-                &aim,
-                0.5,
-                &mut rng,
-            );
-        }
-        assert_eq!(reflex.target(), Some(1));
     }
 
     /// A teammate's "shot from there" callout near: with no target, a
@@ -17104,49 +14516,19 @@ mod tests {
     }
 
     /// Report section 10 (c): an Uzi, a TOZ-34 or an AK-74U that sees a
-    /// sniper beyond its own weapon's band does not step in at him; with
-    /// `outranged_cover` (off by default: the bench lost kills) it breaks
-    /// sight and waits (no re-peek); against another weapon it steps in as
-    /// before; a carrier keeps its way.
+    /// sniper beyond its own weapon's band does not step in at him; against
+    /// another weapon it steps in as before; a carrier keeps its way.
     #[test]
     fn outranged_by_a_seen_sniper_a_short_weapon_hides_instead_of_stepping_in() {
         let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
-        for cover in [true, false] {
-            outranged_case(&tactics, cover);
-        }
-    }
-
-    fn outranged_case(tactics: &Tactics, cover: bool) {
-        let aim = AimTuning {
-            combat: CombatTuning {
-                outranged_cover: cover,
-                ..CombatTuning::default()
-            },
-            ..AimTuning::default()
-        };
-        let c = &aim.combat;
+        let aim = AimTuning::default();
         // 46 m: past the SMG's and the shotgun's bands, in the rifle's.
         let start = Vec3::new(24.0, 0.0, 30.0);
         let enemy_at = Vec3::new(70.0, 0.0, 30.0);
         for (own, enemy, carrying, want) in [
-            (
-                WeaponKind::Smg,
-                WeaponKind::Sniper,
-                false,
-                Some(LegsWhy::BreakSight),
-            ),
-            (
-                WeaponKind::Shotgun,
-                WeaponKind::Sniper,
-                false,
-                Some(LegsWhy::BreakSight),
-            ),
-            (
-                WeaponKind::Smg,
-                WeaponKind::Rifle,
-                false,
-                Some(LegsWhy::Range),
-            ),
+            (WeaponKind::Smg, WeaponKind::Sniper, false, None),
+            (WeaponKind::Shotgun, WeaponKind::Sniper, false, None),
+            (WeaponKind::Smg, WeaponKind::Rifle, false, Some(LegsWhy::Range)),
             (WeaponKind::Rifle, WeaponKind::Rifle, false, None),
             (WeaponKind::Sniper, WeaponKind::Sniper, false, None),
             (WeaponKind::Smg, WeaponKind::Sniper, true, None),
@@ -17156,7 +14538,7 @@ mod tests {
             let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
             let weapons = [Some(own), Some(enemy)];
             let sit = Situation {
-                tactics: Some(tactics),
+                tactics: Some(&tactics),
                 side: Some(0),
                 weapon: Some(own),
                 weapons: &weapons,
@@ -17171,27 +14553,7 @@ mod tests {
             }
             let o = reflex.tick(&me, &view, &memory, 1_350, true, &aim, 0.5, &mut rng);
             let why = o.legs.map(|l| l.why);
-            let want = want.filter(|w| cover || *w != LegsWhy::BreakSight);
-            assert_eq!(
-                why, want,
-                "{own:?} at {enemy:?}, carrying {carrying}, cover {cover}"
-            );
-            if want == Some(LegsWhy::BreakSight) {
-                let eye = |p: Vec3| still_eye(p, false);
-                let hide = o.legs.unwrap().at;
-                assert!(!tactics.sees(eye(enemy_at), eye(hide)), "{hide:?}");
-                // There it waits, still seen or not, and never re-peeks.
-                me.feet = hide;
-                let mut now = 1_500;
-                while now < 6_000 {
-                    reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
-                    let o = reflex.tick(&me, &view, &memory, now, true, &aim, 0.5, &mut rng);
-                    assert_ne!(o.legs.map(|l| l.why), Some(LegsWhy::RePeek));
-                    assert_ne!(o.legs.map(|l| l.why), Some(LegsWhy::Range));
-                    now += 250;
-                }
-                assert!(c.outranged_again_ms >= c.still_wait_ms.1);
-            }
+            assert_eq!(why, want, "{own:?} at {enemy:?}, carrying {carrying}");
         }
     }
 
@@ -17254,13 +14616,6 @@ mod tests {
         }
     }
 
-    /// The aim with the worth, the keep of the enemy who hit the bot and the push on ([`WorthTuning::parts_on`]): off by default.
-    fn worth_on() -> AimTuning {
-        let mut aim = AimTuning::default();
-        aim.combat.worth = WorthTuning::parts_on();
-        aim
-    }
-
     /// The target the reflex takes after a few thinks, with `enemies` seen as (place, feet, carrying).
     fn target_among(
         enemies: &[(Place, Vec3, Option<usize>)],
@@ -17299,165 +14654,6 @@ mod tests {
         reflex
     }
 
-    /// The enemy who hit the bot stays its target for `hurter_keep_ms`: a carrier farther out takes him neither by the
-    /// worth gap nor by the score. With the keep off (the tip: the shooter goes first for one think) the carrier takes the target
-    /// at the next think.
-    #[test]
-    fn the_enemy_who_hit_the_bot_is_not_given_up_for_a_carrier() {
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let hurter_at = Vec3::new(0.0, 0.0, 25.0);
-        let carrier_at = Vec3::new(0.0, 0.0, 30.0);
-        let mut carrier = body(2, 1, carrier_at, 0.0);
-        carrier.carrying = Some(1);
-        let view = view_of(vec![me.clone(), body(1, 1, hurter_at, 0.0), carrier]);
-        let sit = Situation::of(&view);
-        let run = |keep_ms: u32| {
-            let mut aim = worth_on();
-            aim.combat.worth.hurter_keep_ms = keep_ms;
-            let mut memory = Memory::default();
-            let mut reflex = Reflex { threat: Some(Threat { at: hurter_at, error_m: 1.0, until: 5_000, hit: true, bearing: None }), ..Reflex::default() };
-            let mut rng = Rng::new(25);
-            let mut targets = Vec::new();
-            for now in [1_000, 1_300, 1_600, 1_900, 2_200, 2_500, 2_800] {
-                let seen = [percept(1, hurter_at, now, Source::Seen), percept(2, carrier_at, now, Source::Seen)];
-                sense(&mut memory, &seen, now);
-                reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
-                targets.push(reflex.target());
-            }
-            targets
-        };
-        let kept = run(3_000);
-        assert!(kept.iter().flatten().all(|&t| t == 1) && kept.last() == Some(&Some(1)), "the hurter is kept: {kept:?}");
-        let off = run(0);
-        assert!(off.contains(&Some(1)) && off.last() == Some(&Some(2)), "the shooter first, then the carrier: {off:?}");
-        // Hit a moment ago by someone it could not place: the worth steers nothing in the fight (the nearer enemy is taken),
-        // and after the window the carrier is.
-        let after_hit = |keep_ms: u32| {
-            let mut aim = worth_on();
-            aim.combat.worth.hurter_keep_ms = keep_ms;
-            let mut memory = Memory::default();
-            let mut reflex = Reflex { hit_at: Some(900), ..Reflex::default() };
-            let mut rng = Rng::new(26);
-            let mut targets = Vec::new();
-            for now in [1_000, 1_300, 1_600, 1_900, 4_500, 4_800] {
-                let seen = [percept(1, hurter_at, now, Source::Seen), percept(2, carrier_at, now, Source::Seen)];
-                sense(&mut memory, &seen, now);
-                reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
-                targets.push(reflex.target());
-            }
-            targets
-        };
-        let kept = after_hit(3_000);
-        assert!(kept[..4].iter().flatten().all(|&t| t == 1) && kept.last() == Some(&Some(2)), "{kept:?}");
-        assert_eq!(after_hit(0).last(), Some(&Some(2)));
-    }
-
-    /// The target after a few thinks, a bot with a rifle (reach 53 m) among `enemies` seen as (place, feet, carrying).
-    fn rifle_target(enemies: &[(Place, Vec3, Option<usize>)], worth: WorthTuning) -> (Option<Place>, WorthStats) {
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let mut places = vec![me.clone()];
-        for &(who, at, carrying) in enemies {
-            let mut enemy = body(who, 1, at, 0.0);
-            enemy.carrying = carrying;
-            places.push(enemy);
-        }
-        let view = view_of(places);
-        let sit = Situation { weapon: Some(WeaponKind::Rifle), ..Situation::of(&view) };
-        let mut aim = AimTuning::default();
-        aim.combat.worth = worth;
-        let mut memory = Memory::default();
-        let rifle_arms: &'static Arms = Box::leak(Box::new(Arms {
-            primary: (guns::gun("ak_74m").unwrap(), 90),
-            pistol: None,
-            reserve: 270,
-        }));
-        let mut reflex = Reflex::armed(Some(rifle_arms));
-        let mut rng = Rng::new(21);
-        for now in [1_000, 1_300, 1_600, 1_900] {
-            let seen: Vec<_> = enemies.iter().map(|&(who, at, _)| percept(who, at, now, Source::Seen)).collect();
-            sense(&mut memory, &seen, now);
-            reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
-        }
-        (reflex.target(), reflex.worth_stats())
-    }
-
-    /// A carrier past the reach of the bot's weapon is worth nothing to it: the nearer enemy is its target (a mate inside the reach
-    /// takes the carrier); inside the reach he is worth what he was.
-    #[test]
-    fn a_carrier_past_the_reach_of_the_weapon_is_no_reason_for_a_target() {
-        let (plain, far_carrier) = ((1, Vec3::new(0.0, 0.0, 45.0), None), (2, Vec3::new(0.0, 0.0, 62.0), Some(1)));
-        let on = WorthTuning { objective_in_band: true, ..WorthTuning::parts_on() };
-        assert_eq!(rifle_target(&[plain, far_carrier], WorthTuning::parts_on()).0, Some(2), "without the reach 62 m - 25 m is nearer than 45 m");
-        let (target, stats) = rifle_target(&[plain, far_carrier], on.clone());
-        assert_eq!(target, Some(1));
-        assert_eq!((stats.actor, stats.out_of_reach), (0, 1));
-        let inside = (2, Vec3::new(0.0, 0.0, 52.0), Some(1));
-        assert_eq!(rifle_target(&[plain, inside], on).0, Some(2), "52 m is inside the 50 m band and its slack");
-    }
-
-    /// The real gap: the carrier's extra distance must be paid by the worth with the gap to spare, in a plain choice and in a switch.
-    #[test]
-    fn a_carrier_takes_the_target_only_by_a_real_gap_over_the_nearer_enemy() {
-        let (plain, carrier) = ((1, Vec3::new(0.0, 0.0, 30.0), None), (2, Vec3::new(0.0, 0.0, 45.0), Some(1)));
-        let with = |gap: Option<f32>| WorthTuning { switch_gap_m: gap, ..WorthTuning::parts_on() };
-        assert_eq!(rifle_target(&[plain, carrier], with(None)).0, Some(2), "45 - 25 = 20 m beats 30 m");
-        assert_eq!(rifle_target(&[plain, carrier], with(Some(5.0))).0, Some(2), "20 + 5 still beats 30");
-        assert_eq!(rifle_target(&[plain, carrier], with(Some(12.0))).0, Some(1), "20 + 12 does not");
-    }
-
-    /// A target taken for his worth is counted once and noted once, with the numbers; one that is the
-    /// nearest anyway is neither.
-    #[test]
-    fn a_target_taken_for_his_worth_is_counted_and_noted_once() {
-        let aim = worth_on();
-        let plain = (1, Vec3::new(0.0, 0.0, 12.0), None);
-        let carrier = (2, Vec3::new(0.0, 0.0, 18.0), Some(1));
-        let mut reflex = reflex_among(&[plain, carrier], None, &aim);
-        let notes = reflex.take_worth_notes();
-        assert_eq!(reflex.target(), Some(2));
-        assert_eq!(reflex.worth_stats().actor, 1);
-        assert_eq!(reflex.worth_stats().total(), 1);
-        assert_eq!(notes.len(), 1, "{notes:?}");
-        assert!(notes[0].contains("targets 2 (objective actor (carrier)) over the nearer 1"), "{notes:?}");
-        let mut near = reflex_among(&[(1, Vec3::new(0.0, 0.0, 12.0), Some(1)), (2, Vec3::new(0.0, 0.0, 30.0), None)], None, &aim);
-        assert_eq!(near.worth_stats().total(), 0, "the carrier is the nearest anyway");
-        assert!(near.take_worth_notes().is_empty());
-    }
-
-    /// The Cologne steal (match 0x72dafb5b, 80-103 s): a carrier walked past ten bots who shot his
-    /// escorts. A carrier cannot shoot back and a thief is on the HUD: both come before a nearer plain
-    /// enemy, the thief before a carrier of the enemy's own battery; with the worth off, the nearest.
-    #[test]
-    fn a_carrier_and_a_thief_are_shot_before_a_nearer_plain_enemy() {
-        let (plain, carrier, thief) = (
-            (1, Vec3::new(0.0, 0.0, 12.0), None),
-            (2, Vec3::new(0.0, 0.0, 18.0), Some(1)),
-            (3, Vec3::new(5.0, 0.0, 24.0), Some(0)),
-        );
-        let on = worth_on();
-        let mut off = AimTuning::default();
-        off.combat.worth = crate::v026g::bots::worth::WorthTuning {
-            objective_actor_m: 0.0,
-            objective_threat_m: 0.0,
-            switch_m: 0.0,
-            ..off.combat.worth
-        };
-        let mut team = TeamKnowledge::default();
-        team.thefts.push(crate::v026g::bots::know::Theft {
-            battery: 0,
-            at: Vec3::ZERO,
-            time: 900,
-            thief: Some(3),
-        });
-        assert_eq!(target_among(&[plain, carrier], None, &on), Some(2));
-        assert_eq!(target_among(&[plain, carrier], None, &off), Some(1));
-        assert_eq!(target_among(&[plain, carrier, thief], Some(&team), &on), Some(3));
-        assert_eq!(target_among(&[plain, carrier, thief], Some(&team), &off), Some(1));
-        // No theft noticed: he is a carrier like the other, and the nearer one is taken.
-        team.thefts.clear();
-        assert_eq!(target_among(&[plain, carrier, thief], Some(&team), &on), Some(2));
-    }
-
     /// An enemy the team saw hit to pain (a hand and a leg: the body pool shows nothing) counts nearer;
     /// one the team saw nothing land on does not, whatever his true pools are.
     #[test]
@@ -17476,108 +14672,6 @@ mod tests {
         assert_eq!(target_among(&[near, hurt], Some(&team), &tip), Some(1));
     }
 
-    /// A hurt enemy this bot fired at breaks sight within 30 m: it goes on his last place, two bots at
-    /// most; a bot that did not fire at him, a whole enemy, and a team already at the cap do not.
-    #[test]
-    fn a_bot_that_hit_a_hurt_enemy_goes_after_him_two_at_most() {
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let enemy_at = Vec3::new(0.0, 0.0, 20.0);
-        let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
-        let aim = worth_on();
-        let run = |share: f32, fired: Option<(Place, u32)>, others: usize| {
-            let mut team = TeamKnowledge::default();
-            team.wounds.landed(1, 0, share, 0, 1_000);
-            for other in 0..others {
-                team.wounds.push_claim(1, 10 + other, 6_000);
-            }
-            let sit = Situation { team: Some(&team), ..Situation::of(&view) };
-            let mut memory = Memory::default();
-            sense(&mut memory, &[percept(1, enemy_at, 1_100, Source::Heard)], 1_100);
-            let mut reflex = Reflex { last_fired: fired, ..Reflex::default() };
-            let mut rng = Rng::new(22);
-            reflex.think_with(&me, &sit, &memory, 1_500, &aim, 0.5, &mut rng);
-            let legs = reflex.tick(&me, &view, &memory, 1_550, true, &aim, 0.5, &mut rng).legs;
-            (reflex.pushing(), legs.map(|l| (l.why, l.at)))
-        };
-        let (claim, legs) = run(0.9, Some((1, 990)), 1);
-        assert_eq!(claim, Some((1, 7_000)));
-        assert_eq!(legs, Some((LegsWhy::Finish(1), enemy_at)));
-        assert_eq!(run(0.9, Some((1, 990)), 2).0, None, "two bots push already");
-        assert_eq!(run(0.9, None, 0).0, None, "it did not fire at him");
-        assert_eq!(run(0.9, Some((3, 990)), 0).0, None, "it fired at another");
-        assert_eq!(run(0.2, Some((1, 990)), 0).0, None, "not hurt enough");
-    }
-
-    /// Fairness: an enemy no sense of the team gave (a cheat's radar place only) is not pushed on, however hurt the team saw him
-    /// get, nor is one last sensed more than 15 s ago; and a hurt enemy who is not in sight changes no choice of a target.
-    #[test]
-    fn the_worth_and_the_push_use_only_what_the_team_sensed() {
-        use crate::v026g::bots::know::CheatKind;
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let enemy_at = Vec3::new(0.0, 0.0, 20.0);
-        let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
-        let aim = worth_on();
-        let pushes = |source: Source, sensed_at: u32| {
-            let mut team = TeamKnowledge::default();
-            team.wounds.landed(1, 0, 0.9, 0, 1_000);
-            let sit = Situation { team: Some(&team), ..Situation::of(&view) };
-            let mut memory = Memory::default();
-            sense(&mut memory, &[percept(1, enemy_at, sensed_at, source)], sensed_at);
-            let mut reflex = Reflex { last_fired: Some((1, 990)), ..Reflex::default() };
-            let mut rng = Rng::new(24);
-            reflex.think_with(&me, &sit, &memory, 1_500, &aim, 0.5, &mut rng);
-            reflex.pushing().is_some()
-        };
-        assert!(pushes(Source::Heard, 1_100), "heard by the team: the push");
-        assert!(!pushes(Source::Cheat(CheatKind::Radar), 1_100), "a cheat's place is not a sense");
-        let mut team = TeamKnowledge::default();
-        team.wounds.landed(1, 0, 0.9, 0, 1_000);
-        // A hurt enemy nobody sees: the target among the seen ones is the nearest, with no note of a worth.
-        let seen = (2, Vec3::new(0.0, 0.0, 30.0), None);
-        let mut reflex = reflex_among(&[seen], Some(&team), &aim);
-        assert_eq!(reflex.target(), Some(2));
-        assert!(reflex.take_worth_notes().is_empty());
-        assert_eq!(reflex.worth_stats().total(), 0);
-    }
-
-    /// A target held, a mate's callout of an enemy behind: a glance there; off, none.
-    #[test]
-    fn a_bot_holding_a_target_glances_at_a_callout_behind() {
-        let me = body(0, 0, Vec3::ZERO, 0.0);
-        let ahead = Vec3::new(0.0, 0.0, 25.0);
-        let behind = Vec3::new(0.0, 0.0, -15.0);
-        let view = view_of(vec![me.clone(), body(1, 1, ahead, 0.0), body(2, 1, behind, 0.0)]);
-        let sit = Situation::of(&view);
-        let run = |aim: &AimTuning| {
-            let mut memory = Memory::default();
-            let mut reflex = Reflex { pause_until: 100_000, next_press: 100_000, ..Reflex::default() };
-            let mut rng = Rng::new(23);
-            for now in [1_000, 1_300, 1_600, 1_900] {
-                sense(
-                    &mut memory,
-                    &[
-                        percept(1, ahead, now, Source::Seen),
-                        percept(2, behind, now, Source::Told { by: 5 }),
-                    ],
-                    now,
-                );
-                reflex.think_with(&me, &sit, &memory, now, aim, 0.5, &mut rng);
-            }
-            (reflex.target(), reflex.threat.map(|t| (t.at, t.hit)))
-        };
-        // Off by default (no source found for it, and no effect of its own in the bench); on at 40 m.
-        assert_eq!(run(&AimTuning::default()), (Some(1), None));
-        let mut on = worth_on();
-        on.combat.worth.flank_glance_m = 40.0;
-        assert_eq!(run(&on), (Some(1), Some((behind, false))));
-        // In a pause shorter than the least, none; with the least off, at any time.
-        let mut short = on.clone();
-        short.combat.worth.flank_glance_min_pause_ms = 200_000;
-        assert_eq!(run(&short), (Some(1), None));
-        short.combat.worth.flank_glance_min_pause_ms = 0;
-        assert_eq!(run(&short), (Some(1), Some((behind, false))));
-    }
-
     /// Audit issue 4's numbers, explicit (the tests hold whatever the
     /// defaults become).
     fn issue_4_aim() -> AimTuning {
@@ -17586,13 +14680,9 @@ mod tests {
                 switch_share: 0.5,
                 switch_near_m: 15.0,
                 switch_margin_m: 5.0,
-                switch_hold_ms: 300,
-                switch_facing_deg: 20.0,
-                switch_facing_margin_m: 10.0,
                 switch_between_thinks: true,
                 glance_heard_m: 10.0,
                 glance_heard_share: 0.5,
-                glance_close_m: 6.0,
                 ..CombatTuning::default()
             },
             ..AimTuning::default()
@@ -17642,102 +14732,6 @@ mod tests {
                 assert_eq!(taken, Some(1_700), "taken at the tick he is noticed");
             } else {
                 assert_eq!(taken, None, "a think later");
-            }
-        }
-    }
-
-    /// Audit issue 4 (match 0x130b8388 at 129.8 s): a bot aimed at a bot
-    /// 45 m away with the owner in its sight at 25 m. One facing the bot
-    /// and 10 m nearer takes the target from one who does not face it,
-    /// once the target was held `switch_hold_ms`; one not facing it does
-    /// not.
-    #[test]
-    fn a_nearer_enemy_facing_the_bot_takes_the_target_from_one_who_does_not() {
-        let aim = issue_4_aim();
-        let (far, other) = (Vec3::new(0.0, 0.0, 45.0), Vec3::new(10.0, 0.0, 23.0));
-        let mut me = body(0, 0, Vec3::ZERO, 0.0);
-        facing(&mut me, far + Vec3::new(0.0, 1.3, 0.0));
-        // The far one looks away (+z, yaw 0); the other at the bot or away.
-        let toward_me = bearing(other, me.feet);
-        for (other_yaw, switches) in [(toward_me, true), (toward_me + 1.2, false)] {
-            let view = view_of(vec![
-                me.clone(),
-                body(1, 1, far, 0.0),
-                body(2, 1, other, other_yaw),
-            ]);
-            let mut memory = Memory::default();
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(51);
-            for now in [1_000, 1_300] {
-                sense(&mut memory, &[percept(1, far, now, Source::Seen)], now);
-                let sit = Situation::of(&view);
-                reflex.think_with(&me, &sit, &memory, now, &aim, 0.6, &mut rng);
-            }
-            assert_eq!(reflex.target(), Some(1));
-            for now in [1_600, 1_900, 2_200] {
-                let seen = [
-                    percept(1, far, now, Source::Seen),
-                    percept(2, other, now, Source::Seen),
-                ];
-                sense(&mut memory, &seen, now);
-                let sit = Situation::of(&view);
-                reflex.think_with(&me, &sit, &memory, now, &aim, 0.6, &mut rng);
-            }
-            let want = if switches { 2 } else { 1 };
-            assert_eq!(reflex.target(), Some(want), "facing the bot: {switches}");
-            // The hold: just short of it, the facing one does not press.
-            if switches {
-                let (kept, by) = (memory.seen(1, 2_200, 2_200), memory.seen(2, 2_200, 2_200));
-                let (kept, by) = (kept.unwrap(), by.unwrap());
-                let c = &aim.combat;
-                assert!(presses_more(&me, Some(&view), None, &kept, &by, c.switch_hold_ms, aim.range_m, c));
-                assert!(!presses_more(&me, Some(&view), None, &kept, &by, c.switch_hold_ms - 1, aim.range_m, c));
-            }
-        }
-    }
-
-    /// Audit issue 4: steps heard 5 m behind a bot holding a target 9 m
-    /// away (not under half its distance) turn it for a glance, as a
-    /// player checks a noise at arm's length; at 7 m they do not, nor with
-    /// the close glance off.
-    #[test]
-    fn steps_heard_within_six_metres_are_glanced_at_while_holding_a_target() {
-        let target_at = Vec3::new(0.0, 0.0, 9.0);
-        for (heard_at, close_m, turns) in [
-            (Vec3::new(0.5, 0.0, -5.0), 6.0, true),
-            (Vec3::new(0.5, 0.0, -7.0), 6.0, false),
-            (Vec3::new(0.5, 0.0, -5.0), 0.0, false),
-        ] {
-            let mut aim = issue_4_aim();
-            aim.combat.glance_close_m = close_m;
-            let mut me = body(0, 0, Vec3::ZERO, 0.0);
-            facing(&mut me, target_at + Vec3::new(0.0, 1.3, 0.0));
-            let view = view_of(vec![
-                me.clone(),
-                body(1, 1, target_at, 0.0),
-                body(2, 1, heard_at, 0.0),
-            ]);
-            let mut memory = Memory::default();
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(53);
-            for now in [1_000, 1_300] {
-                sense(&mut memory, &[percept(1, target_at, now, Source::Seen)], now);
-                let sit = Situation::of(&view);
-                reflex.think_with(&me, &sit, &memory, now, &aim, 0.6, &mut rng);
-            }
-            assert_eq!(reflex.target(), Some(1));
-            let percepts = [
-                percept(1, target_at, 1_600, Source::Seen),
-                percept(2, heard_at, 1_600, Source::Heard),
-            ];
-            sense(&mut memory, &percepts, 1_600);
-            let sit = Situation::of(&view);
-            reflex.think_with(&me, &sit, &memory, 1_600, &aim, 0.6, &mut rng);
-            let o = reflex.tick(&me, &view, &memory, 1_650, true, &aim, 0.6, &mut rng);
-            let looks = o.look_at.is_some_and(|p| p.distance_xz(heard_at) < 0.5);
-            assert_eq!(looks, turns, "{heard_at:?} {close_m}: {o:?}");
-            if turns {
-                assert!(o.glance && !o.fire, "{o:?}");
             }
         }
     }
@@ -17811,7 +14805,6 @@ mod tests {
             key: key::QUICK[0],
             reach_m,
             enemy_m: 10.0,
-            wait_until: None,
         }
     }
 
@@ -17849,23 +14842,6 @@ mod tests {
             assert_eq!(a.keys & !key::QUICK[0], b.keys, "no other key changes");
             assert_eq!((a.fire, a.legs, a.look_at), (b.fire, b.legs, b.look_at));
         }
-    }
-
-    /// [A217] A wish held while hits land presses no key and counts one hold however many ticks it lasts; the press
-    /// that ends it counts as a held press.
-    #[test]
-    fn a_held_heal_wish_presses_nothing_until_it_is_quiet() {
-        let enemy_at = Vec3::new(55.0, 0.0, 30.0);
-        let aim = AimTuning::default();
-        let (mut reflex, me, view, memory, mut rng) = heal_duel(enemy_at, false);
-        let held = HealWish { wait_until: Some(1_500), ..wish(7.0) };
-        let mut keys = Vec::new();
-        for (now, wished) in [(1_350, held), (1_400, held), (1_500, wish(7.0)), (1_550, wish(7.0))] {
-            reflex.set_heal((now != 1_550).then_some(wished));
-            keys.push(reflex.tick(&me, &view, &memory, now, true, &aim, 0.5, &mut rng).keys & key::QUICK[0]);
-        }
-        assert_eq!(keys, [0, 0, key::QUICK[0], 0]);
-        assert_eq!((reflex.heal_holds, reflex.heal_held_presses, reflex.heal_presses), (1, 1, 1));
     }
 
     #[test]
@@ -17939,35 +14915,6 @@ mod tests {
         assert_eq!(walk(1.0, enemy_at, 1_600).3.map(|n| n.why), Some(HealWhy::ShortReach));
         assert_eq!(walk(7.0, enemy_at, 2_300).1, 0);
         assert_eq!(walk(7.0, enemy_at, 2_300).3.map(|n| n.why), Some(HealWhy::Late));
-    }
-
-    /// [A302 #3] With no target seen, the view goes to the enemy heard 2 s ago 20 m off with `pre_aim_heard` on; off, or heard too
-    /// long ago, it does not; a seen enemy is never needed for it, and nothing is fired. No grenades: a throw at a heard place
-    /// (`grenade_tracks`) would take the view first.
-    #[test]
-    fn with_no_target_the_view_goes_to_an_enemy_heard_lately() {
-        let me = body(0, 0, Vec3::new(0.0, 0.0, 0.0), 0.0);
-        let heard_at = Vec3::new(0.0, 0.0, 20.0);
-        let view = view_of(vec![me.clone(), body(1, 1, heard_at, 0.0)]);
-        let look = |aim: &AimTuning, heard: u32, now: u32| {
-            let mut memory = Memory::default();
-            sense(&mut memory, &[percept(1, heard_at, heard, Source::Heard)], heard);
-            let mut reflex = Reflex::default();
-            let mut rng = Rng::new(7);
-            reflex.think_with(&me, &Situation::of(&view), &memory, now, aim, 0.5, &mut rng);
-            reflex.tick(&me, &view, &memory, now, true, aim, 0.5, &mut rng)
-        };
-        let off = AimTuning { combat: CombatTuning { grenades: 0, ..CombatTuning::default() }, ..AimTuning::default() };
-        let on = AimTuning {
-            combat: CombatTuning { pre_aim_heard: Some(PreAimHeard::default()), ..off.combat.clone() },
-            ..off.clone()
-        };
-        let o = look(&on, 5_000, 7_000);
-        let at = o.look_at.expect("a look at the heard enemy");
-        assert!(at.distance_xz(heard_at) < 0.01, "{o:?}");
-        assert!(o.glance && !o.fire, "{o:?}");
-        assert!(look(&on, 5_000, 12_000).look_at.is_none_or(|at| at.distance_xz(heard_at) > 0.01), "heard 7 s ago: stale");
-        assert!(look(&off, 5_000, 7_000).look_at.is_none_or(|at| at.distance_xz(heard_at) > 0.01), "off");
     }
 
     /// [fix-move] The sights-up pick: an enemy heard 20 m off whose place the eye sees is picked from the eye; one it does not see
@@ -18051,22 +14998,6 @@ mod tests {
         assert!(look(&aim, None, 11_001).keys & key::AIM == 0, "past the track's time");
         let off = AimTuning { combat: CombatTuning { sights_up: None, ..aim.combat.clone() }, ..aim.clone() };
         assert!(look(&off, None, 7_000).keys & key::AIM == 0, "off");
-    }
-
-    #[test]
-    fn the_stand_strafe_crowd_counts_the_enemies_the_bot_knows_near() {
-        use crate::v026g::bots::know::{Percept, Source};
-        let crowd = StrafeCrowd::default();
-        let mut memory = Memory::default();
-        let now = 10_000;
-        let at = |who, x: f32| Percept { who, at: Vec3::new(x, 0.0, 0.0), error_m: 0.0, time: now, source: Source::Seen, busy: false };
-        let me = Vec3::new(0.0, 0.0, 0.0);
-        memory.update(&[at(1, 10.0), at(2, 20.0)], now, |_| 200, 3_000, 20_000);
-        assert!(!crowd.holds(&memory, me, now), "two enemies near");
-        memory.update(&[at(3, 25.0)], now, |_| 200, 3_000, 20_000);
-        assert!(crowd.holds(&memory, me, now), "three within 30 m");
-        assert!(!crowd.holds(&memory, me, now + 3_001), "sensed too long ago");
-        assert!(!crowd.holds(&memory, Vec3::new(100.0, 0.0, 0.0), now), "far from them");
     }
 
     /// [Gap 3] A support kit's reflex (the AK-74U, 30 a magazine) with `rounds` in the magazine and `spare` to load, its
@@ -18281,7 +15212,6 @@ mod tests {
             key: key::QUICK[0],
             reach_m: 4.0,
             enemy_m: 12.0,
-            wait_until: None,
         }));
         let at = Vec3::new(0.0, 0.0, 10.0);
         r.smoke_throw = Some(SmokeThrowing {
@@ -18337,9 +15267,6 @@ mod tests {
             pitch: None,
             pick: ArcPick::Flat,
             source: PlaceSource::Spot,
-            kind: ThrowKind::Roll,
-            near: None,
-            close: None,
             spot: None,
             push_safe: true,
         };
@@ -18592,17 +15519,15 @@ mod tests {
             reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
         }
         assert_eq!(reflex.target(), Some(2), "shootable 28 m enemy must beat unshootable 70 m target");
-        // Verify presses_more prefers in-range over out-of-range even at held_ms = 0.
+        // Verify presses_more prefers in-range over out-of-range.
         let kept_70 = memory.seen(1, 1_700, 1_700).unwrap();
         let near_28 = memory.seen(2, 1_700, 1_700).unwrap();
-        assert!(presses_more(&me, Some(&view), None, &kept_70, &near_28, 0, 35.0, &aim.combat));
-        assert!(!presses_more(&me, Some(&view), None, &near_28, &kept_70, 5_000, 35.0, &aim.combat));
+        assert!(presses_more(&me, &kept_70, &near_28, 35.0, &aim.combat));
+        assert!(!presses_more(&me, &near_28, &kept_70, 35.0, &aim.combat));
 
-        // Fresh choose with both visible (even with huge worth on the 70 m carrier): picks the shootable 28 m enemy.
+        // Fresh choose with both visible: picks the shootable 28 m enemy.
         let mut fresh = Reflex::armed(Some(shotgun_arms));
-        let mut worth_aim = aim.clone();
-        worth_aim.combat.worth = WorthTuning::parts_on();
-        fresh.think_with(&me, &sit, &memory, 1_700, &worth_aim, 0.5, &mut rng);
+        fresh.think_with(&me, &sit, &memory, 1_700, &aim, 0.5, &mut rng);
         assert_eq!(fresh.target(), Some(2), "choose must prefer in-range enemy over out-of-range carrier");
     }
 
@@ -18724,7 +15649,6 @@ mod tests {
     #[test]
     fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_and_held_line() {
         let c = CombatTuning::default();
-        assert_eq!(c.worth.push_m, 0.0, "global worth.push_m defaults off");
 
         let me = body(0, 0, Vec3::new(30.0, 0.0, 35.0), 0.0);
         let mate_near = body(2, 0, Vec3::new(42.0, 0.0, 35.0), 0.0); // 12 m away (<= 20 m)
@@ -18913,9 +15837,6 @@ mod tests {
             pitch: None,
             pick: ArcPick::Flat,
             source: PlaceSource::Spot,
-            kind: ThrowKind::Roll,
-            near: None,
-            close: None,
             spot: Some(42),
             push_safe: true,
         };
@@ -19096,9 +16017,6 @@ mod tests {
             pitch: None,
             pick: ArcPick::Flat,
             source: PlaceSource::Spot,
-            kind: ThrowKind::Roll,
-            near: None,
-            close: None,
             spot: None,
             push_safe: true,
         });

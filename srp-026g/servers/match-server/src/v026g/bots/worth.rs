@@ -13,9 +13,7 @@
 //!   bleeding or a teammate human's bullet are never counted. The estimate mends as the game's pools do, after
 //!   their 8 s timeout (`body_part::regenerate` 0x32A4B0, PROVEN; `standin_damage.rs`).
 
-use super::objective_actor;
 use super::view::{MatchView, Place};
-use mapdata::Vec3;
 use serde::{Deserialize, Serialize};
 
 use super::know::TeamKnowledge;
@@ -48,26 +46,6 @@ pub struct WorthTuning {
     /// tip's rule (the enemy's true body pool, which no player sees); `Seen` is the estimate from the bullets the team
     /// saw land ([`Wounds`]): the switch of the tip's own read as well as of mine.
     pub hurt_from: HurtFrom,
-    /// An enemy who is an objective actor now (a carrier, in the battery modes: [`objective_actor::is_actor`]) counts
-    /// this much nearer, metres; 0: no worth for it.
-    pub objective_actor_m: f32,
-    /// ... an enemy acting against the team's objective (a thief of its battery, while the theft notice holds:
-    /// [`objective_actor::acts_against`]), in place of `objective_actor_m`.
-    pub objective_threat_m: f32,
-    /// Another seen enemy takes the target from the kept one when he is worth this much more, metres of
-    /// nearness (an objective actor 25 over a plain enemy takes it, a hurt one over a whole one does not until he is
-    /// fully hurt: `wounded_bonus_m` is 20); 0: worth never takes a target.
-    pub switch_m: f32,
-    /// An objective actor or a thief is worth something only inside the reach of the bot's own weapon (the upper end of its
-    /// band and the slack: `CombatTuning::band`); farther he is the bot's target only as the nearest enemy, and the band's step
-    /// closes in on him. A mate inside the reach takes him. The A158 trace: half of the switches onto a carrier were at the top of
-    /// the rifle band or past it, where a hit is rare. `false`: the worth has no reach.
-    pub objective_in_band: bool,
-    /// A real gap (A158: the enemy a carrier was taken over was nearer by 9 m at the median): the extra distance of an objective
-    /// actor over the one he is taken from must be paid by the worth with this much to spare, metres: a switch to him needs
-    /// `worth - extra distance >= gap` and a plain choice counts the gap against his worth. `None`: the worth alone, as the
-    /// first version had it.
-    pub switch_gap_m: Option<f32>,
     /// A bullet hit counts as the team's when one of its bots fired at the enemy this long before it, ms (the world
     /// that shows the hit reaches the bots up to 1.5 s late).
     pub credit_ms: u32,
@@ -79,79 +57,26 @@ pub struct WorthTuning {
     pub hit_marker: bool,
     /// A teammate bot's hit is known to the others this long after it, ms (a callout; `avoid.told_ms` is 200-400).
     pub told_ms: u32,
-    /// The enemy who hit the bot last stays its target this long, ms, whatever the worth of the others (the hurter
-    /// is not given up for a carrier mid-duel); 0: the tip's one think.
-    pub hurter_keep_ms: u32,
-    /// The push on a hurt enemy who broke sight: `push_m` is how far his last place may be, metres; 0 is off.
-    pub push_m: f32,
-    /// ... he must be this hurt (`[0, 1]`), and the push goes on this long at most from the hit, ms (the pain
-    /// refills from 8 s after it).
-    pub push_hurt: f32,
-    pub push_ms: u32,
-    /// ... at most this many bots of a team push on one enemy.
+    /// At most this many bots of a team push on one hurt enemy.
     pub push_bots: u8,
-    /// A teammate's callout of an enemy turns a bot that holds a target to look toward him for a moment (a
-    /// glance to the flank), when he is within this, metres and outside the view; 0 is off, the default: no source found
-    /// for it and no effect of its own in the bench (40 m was benched).
-    pub flank_glance_m: f32,
-    /// ... and only when the target is farther than this, metres (a close duel is no time to look away).
-    pub flank_glance_min_m: f32,
-    /// ... and only in a pause of the trigger (between bursts, before the next press) of at least this long, ms: the look
-    /// lasts the pause, at most `flank_glance_ms`. A glance in a burst costs shots in a duel (the head-to-head of the first
-    /// version lost 11 % of its K/D to 2779 glances); 0: at any time.
-    pub flank_glance_min_pause_ms: u32,
-    /// ... at most once in this long, ms, and for this long.
-    pub flank_glance_again_ms: u32,
-    pub flank_glance_ms: u32,
 }
 
 impl Default for WorthTuning {
     fn default() -> Self {
         Self {
             hurt_from: HurtFrom::Seen,
-            objective_actor_m: 0.0,
-            objective_threat_m: 0.0,
-            switch_m: 0.0,
-            objective_in_band: false,
-            switch_gap_m: None,
             credit_ms: 2_000,
             hit_marker: true,
             told_ms: 400,
-            hurter_keep_ms: 0,
-            push_m: 0.0,
-            push_hurt: 0.5,
-            push_ms: 6_000,
             push_bots: 2,
-            flank_glance_m: 0.0,
-            flank_glance_min_m: 12.0,
-            flank_glance_min_pause_ms: 250,
-            flank_glance_again_ms: 2_500,
-            flank_glance_ms: 500,
         }
     }
 }
 
 impl WorthTuning {
-    /// The numbers the worth, the keep of the enemy who hit the bot and the push were benched with (OFF by default: no gain
-    /// on the tip `1ed94752`, 192 pairs score -2.0 %, z -1.4, carriers killed level).
-    pub fn parts_on() -> Self {
-        Self {
-            objective_actor_m: 25.0,
-            objective_threat_m: 45.0,
-            switch_m: 20.0,
-            hurter_keep_ms: 3_000,
-            push_m: 30.0,
-            ..Self::default()
-        }
-    }
-
-    /// Whether the numbers make sense: metres finite and not negative, the hurt a share, a credit window.
+    /// Whether the numbers make sense: a positive credit window.
     pub fn valid(&self) -> bool {
-        let metres = [self.objective_actor_m, self.objective_threat_m, self.switch_m, self.push_m, self.flank_glance_m];
-        metres.iter().all(|m| m.is_finite() && *m >= 0.0)
-            && self.switch_gap_m.is_none_or(|gap| gap.is_finite() && gap >= 0.0)
-            && (0.0..=1.0).contains(&self.push_hurt)
-            && self.credit_ms > 0
+        self.credit_ms > 0
     }
 }
 
@@ -295,8 +220,6 @@ impl Wounds {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Known {
     pub who: Place,
-    /// He acts against the team's objective now ([`objective_actor::acts_against`]).
-    pub threat: bool,
     /// How hurt the asking bot knows him ([`Wounds::hurt`]), `[0, 1]`.
     pub hurt: f32,
 }
@@ -314,7 +237,6 @@ impl Known {
             .filter(|enemy| enemy.alive)
             .map(|enemy| Self {
                 who: enemy.place,
-                threat: objective_actor::acts_against(enemy, team, now),
                 hurt: team.map_or(0.0, |team| {
                     team.wounds.hurt(enemy.place, enemy.spawned, now, asker, told_ms)
                 }),
@@ -332,8 +254,6 @@ pub struct Worth<'a> {
     pub tuning: &'a WorthTuning,
     /// Worth of a fully hurt enemy, metres (`CombatTuning::wounded_bonus_m`).
     pub hurt_m: f32,
-    /// The asking bot's feet and the reach of its weapon, metres, for `objective_in_band`; `None`: no weapon, no reach.
-    pub reach: Option<(Vec3, f32)>,
 }
 
 /// What made the worth of a chosen enemy, the first of these that applies.
@@ -406,54 +326,16 @@ impl WorthStats {
 }
 
 impl Worth<'_> {
-    /// Why `who` is worth more than his distance: the first of a thief, a carrier and a hurt enemy (as the team saw
-    /// him get hurt) that applies and has a number.
+    /// Why `who` is worth more than his distance: a hurt enemy as the team saw him get hurt.
     pub fn why(&self, who: Place) -> Option<Why> {
-        let place = self.view.place(who)?;
-        let known = self.known.iter().find(|k| k.who == who);
-        if objective_actor::is_actor(place) && !self.out_of_reach(who) {
-            if known.is_some_and(|k| k.threat) && self.tuning.objective_threat_m > 0.0 {
-                return Some(Why::Threat);
-            }
-            if self.tuning.objective_actor_m > 0.0 {
-                return Some(Why::Actor);
-            }
-        }
+        let _ = self.view.place(who)?;
         // The tip's own wounded-enemy rule (the body pool) is no reason of this module's: no count, no note, so the switches
         // off leave the tip's logs as they were.
-        (self.tuning.hurt_from == HurtFrom::Seen && self.hurt_m > 0.0 && self.of(who) - self.acting(who) > 0.0)
+        (self.tuning.hurt_from == HurtFrom::Seen && self.hurt_m > 0.0 && self.of(who) > 0.0)
             .then_some(Why::Hurt)
     }
 
-    /// Whether `who` is an objective actor (or a thief) whom the reach of the asking bot's weapon leaves out
-    /// (`objective_in_band`): his worth is withheld, he is only the nearest enemy to it.
-    pub fn out_of_reach(&self, who: Place) -> bool {
-        let (Some((at, reach)), true) = (self.reach, self.tuning.objective_in_band) else {
-            return false;
-        };
-        self.view
-            .place(who)
-            .is_some_and(|place| objective_actor::is_actor(place) && place.feet.distance_xz(at) > reach)
-    }
-
-    /// The part of the worth that being an objective actor gives.
-    fn acting(&self, who: Place) -> f32 {
-        let known = self.known.iter().find(|k| k.who == who);
-        match self.view.place(who) {
-            Some(_) if self.out_of_reach(who) => 0.0,
-            Some(place) if objective_actor::is_actor(place) => {
-                if known.is_some_and(|k| k.threat) {
-                    self.tuning.objective_threat_m
-                } else {
-                    self.tuning.objective_actor_m
-                }
-            }
-            _ => 0.0,
-        }
-    }
-
-    /// Metres of nearness `who` counts for: his hurt, and an objective actor's (an enemy acting against the team's own
-    /// objective over a plain actor's).
+    /// Metres of nearness `who` counts for: his hurt.
     pub fn of(&self, who: Place) -> f32 {
         let Some(place) = self.view.place(who) else {
             return 0.0;
@@ -463,24 +345,7 @@ impl Worth<'_> {
             HurtFrom::Body => 1.0 - place.health.clamp(0.0, 1.0),
             HurtFrom::Seen => known.map_or(0.0, |k| k.hurt),
         };
-        self.acting(who) + self.hurt_m * hurt
-    }
-
-    /// Metres the choice counts against an objective actor's worth (`switch_gap_m`): the gap he must clear over the nearer
-    /// enemy before he is taken first.
-    pub fn gap_of(&self, who: Place) -> f32 {
-        match self.tuning.switch_gap_m {
-            Some(gap) if self.acting(who) > 0.0 => gap,
-            _ => 0.0,
-        }
-    }
-
-    /// Whether `other`, `near_m` from the bot, pays for the extra distance over the kept `kept`, `far_m` from it, with the gap to
-    /// spare (`switch_gap_m`); without the gap, the worth alone decides.
-    pub fn pays(&self, other: Place, kept: Place, near_m: f32, far_m: f32) -> bool {
-        self.tuning.switch_gap_m.is_none_or(|gap| {
-            self.of(other) - self.of(kept) - (near_m - far_m).max(0.0) >= gap
-        })
+        self.hurt_m * hurt
     }
 }
 

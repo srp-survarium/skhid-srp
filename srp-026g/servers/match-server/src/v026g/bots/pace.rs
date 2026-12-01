@@ -23,7 +23,6 @@ use mapdata::Vec3;
 use super::know::CheatKind;
 use super::know::Memory;
 use super::know::Source;
-use super::know::TeamKnowledge;
 use super::path::Route;
 use super::plays::Pace;
 use super::tuning::PaceTuning;
@@ -33,9 +32,6 @@ pub const SAMPLE_M: f32 = 4.0;
 
 /// The most points sampled ahead (the look-ahead is capped at `MAX_AHEAD * SAMPLE_M` = 20 m).
 pub const MAX_AHEAD: usize = 5;
-
-/// The team's death spots count for this long, ms (the plays' rule's).
-const DANGER_MS: u32 = 20_000;
 
 /// How old the track that walked the bot is, for the counts: under 5 s, 5-10 s, over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,8 +126,6 @@ pub struct PaceState {
     ring: Ring,
     last: Gate,
     cause: Cause,
-    /// The team's death spots of the last [`DANGER_MS`] that count for the ring (`ring_death_spots`), as of the last [`Self::learn_spots`].
-    spots: Vec<Vec3>,
     pace: Option<Pace>,
 }
 
@@ -141,15 +135,6 @@ impl PaceState {
         self.ring = Ring::Clear;
         self.last = Gate::Unasked;
         self.cause = Cause::Map;
-    }
-
-    /// The team's death spots that walk the bot now (none when `ring_death_spots` is off): taken before the tick, so the gate reads
-    /// the bot's own list.
-    pub fn learn_spots(&mut self, knowledge: &TeamKnowledge, now: u32, ring_death_spots: bool) {
-        self.spots.clear();
-        if ring_death_spots {
-            self.spots.extend(knowledge.danger_within(now, DANGER_MS).map(|d| d.at));
-        }
     }
 
     /// The gate's answer in the tick that was decided last.
@@ -197,7 +182,7 @@ impl PaceState {
             Ring::Clear => enter,
             Ring::Walking { .. } => leave,
         };
-        let found = Self::find(tuning, now, radius, &Look { feet, ahead, goal }, memory, &self.spots);
+        let found = Self::find(tuning, now, radius, &Look { feet, ahead, goal }, memory);
         let gate = match (found, self.ring) {
             (Some((at, by)), _) => {
                 self.ring = Ring::Walking { last_seen: now };
@@ -214,15 +199,14 @@ impl PaceState {
     }
 
     /// The first danger within `radius` of the feet, else of a point ahead.
-    fn find(tuning: &PaceTuning, now: u32, radius: f32, look: &Look, memory: &Memory, spots: &[Vec3]) -> Option<(Found, Danger)> {
+    fn find(tuning: &PaceTuning, now: u32, radius: f32, look: &Look, memory: &Memory) -> Option<(Found, Danger)> {
         let Look { feet, ahead, goal } = *look;
         let dangers = || {
-            let tracks = memory.tracks().iter().filter_map(move |t| {
+            memory.tracks().iter().filter_map(move |t| {
                 let radar = matches!(t.source, Source::Cheat(CheatKind::Radar));
                 let age_ms = now.saturating_sub(t.time);
-                ((tuning.ring_radar || !radar) && age_ms <= tuning.track_age_ms).then_some((t.at, Danger::Track { age: Age::of(age_ms), radar }))
-            });
-            tracks.chain(spots.iter().map(|&at| (at, Danger::DeathSpot)))
+                (!radar && age_ms <= tuning.track_age_ms).then_some((t.at, Danger::Track { age: Age::of(age_ms), radar }))
+            })
         };
         let near = |p: Vec3| dangers().find(|(at, _)| at.distance_xz(p) < radius).map(|(_, by)| by);
         if let Some(by) = near(feet) {
@@ -374,42 +358,13 @@ mod tests {
         assert_eq!(state.decide(&tuning(), 2_000, feet, &[], None, &edge), Gate::Run);
     }
 
-    /// `ring_radar` and `ring_death_spots` take the radar cheat's tracks and the death spots out of the ring.
+    /// Radar cheat tracks do not walk the bot.
     #[test]
-    fn the_radar_and_the_death_spots_count_only_while_their_switches_are_on() {
+    fn radar_tracks_do_not_trigger_the_ring() {
         let feet = at(0.0, 0.0);
         let radar = memory_with(&[(at(10.0, 0.0), Source::Cheat(CheatKind::Radar), 0)]);
-        let mut state = PaceState::default();
-        assert!(matches!(
-            state.decide(&tuning(), 100, feet, &[], None, &radar),
-            Gate::Walk(Walk::Ring { by: Danger::Track { radar: true, .. }, .. })
-        ));
         let mut strict = PaceState::default();
-        let t = PaceTuning { ring_radar: false, ..tuning() };
-        assert_eq!(strict.decide(&t, 100, feet, &[], None, &radar), Gate::Run);
-    }
-
-    /// A teammate's death spot of the last 20 s walks the bot while `ring_death_spots` is on, and is not even taken up with it off.
-    #[test]
-    fn a_death_spot_walks_the_bot_for_twenty_seconds_unless_its_switch_is_off() {
-        use crate::v026g::bots::know::DangerSpot;
-        let mut knowledge = TeamKnowledge::default();
-        knowledge.danger.push(DangerSpot { at: at(10.0, 0.0), time: 1_000, victim: 3 });
-        let memory = Memory::default();
-        let feet = at(0.0, 0.0);
-        let mut state = PaceState::default();
-        state.learn_spots(&knowledge, 5_000, true);
-        assert!(matches!(
-            state.decide(&tuning(), 5_000, feet, &[], None, &memory),
-            Gate::Walk(Walk::Ring { at: Found::Feet, by: Danger::DeathSpot })
-        ));
-        // Over 20 s old: gone.
-        let mut late = PaceState::default();
-        late.learn_spots(&knowledge, 21_500, true);
-        assert_eq!(late.decide(&tuning(), 21_500, feet, &[], None, &memory), Gate::Run);
-        let mut off = PaceState::default();
-        off.learn_spots(&knowledge, 5_000, false);
-        assert_eq!(off.decide(&tuning(), 5_000, feet, &[], None, &memory), Gate::Run);
+        assert_eq!(strict.decide(&tuning(), 100, feet, &[], None, &radar), Gate::Run);
     }
 
     /// The goal clause: with it, a bot within `goal_walk_m` of its destination walks when a known danger is within the ring of the destination, and not before; without it,

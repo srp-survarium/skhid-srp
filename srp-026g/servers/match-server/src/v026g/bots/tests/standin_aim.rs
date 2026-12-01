@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn an_arm_grid_switch_leaves_the_campers_grid_alone() {
         let mut arm = Tuning::default();
-        arm.grid.wall_clear_pull = !arm.grid.wall_clear_pull;
+        arm.grid.pull_walk = !arm.grid.pull_walk;
         let human = human_tuning();
         assert_eq!(human.grid, human_grid());
         assert_ne!(arm.grid, human.grid, "the arm's flip is a grid change");

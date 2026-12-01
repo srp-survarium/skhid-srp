@@ -217,7 +217,6 @@ impl Bots {
                         ..me.clone()
                     };
                     {
-                        bot.pace.learn_spots(&self.teams[usize::from(team)].knowledge, time, tuning.pace.ring_death_spots);
                         #[cfg(test)]
                         path::take_last_no_route();
                         bot.reckoned_creep = at.creep;
@@ -512,7 +511,7 @@ pub(super) fn share(
         }
         state
             .knowledge
-            .call_out(bot.place, percept, tuning.sense.callout_ms, tuning.spacing.callouts);
+            .call_out(bot.place, percept, tuning.sense.callout_ms);
         // An enemy seen carrying a battery (it is in his hands).
         if percept.source == Source::Seen
             && let Some(battery) = view.place(percept.who).and_then(|p| p.carrying)
@@ -1027,60 +1026,6 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             if sniper.is_some() { smoke::tally::Event::Outranged } else { smoke::tally::Event::OutrangedNoPlan },
         );
     }
-    // [A308] A sprint's top ground speed, m/s (5.0-5.1, PROVEN: `motor.rs` `SPRINT_PRESS_SPEED_MS`'s note).
-    const CAMPER_SPRINT_M_S: f32 = 5.1;
-    // [A308 `smoke.threat_lane`] A known camper's lane (a held lane that killed two of ours lately, its shooter remembered on
-    // it, `CamperPresence`): the first point of the route he sees from his spot (`lane_ahead`, his own 3D eye
-    // test), far enough ahead that a cloud thrown now hides his line when the bot gets there at its gait (the fuse and the
-    // client's forming at the walk cap, PROVEN 3.5 m/s, or a sprint's 5.1), and not so far it is another crossing. Nobody holds.
-    let camper = || {
-        let rule = t.threat_lane?;
-        if !t.cross_lane || bot.camp_lanes.is_empty() || bot.reflex.lane_smokes() >= t.lanes_a_life {
-            return None;
-        }
-        let (route, _) = bot.route.as_ref()?;
-        let heights = bot.motor.heights();
-        let lead_ms = grenade.cloud.fuse_ms + smoke::Forming::of(t).ms(&grenade.cloud);
-        // At its gait: a sprint is 5.0-5.1 m/s (PROVEN, `motor.rs`), so a sprinting bot is smoked for farther ahead, not skipped
-        // (the lane smoke skips it: its 10 m are crossed before any cloud).
-        let speed = if sprinting { CAMPER_SPRINT_M_S } else { super::plays::crossfire::WALK_M_S };
-        let lead_m = lead_ms as f32 / 1000.0 * speed;
-        let start = route.walked();
-        let end = (start + lead_m + rule.window_m.get()).min(route.length());
-        let known = rule.known();
-        let ahead = super::lane_ahead::known_lane_ahead(
-            &bot.camp_lanes,
-            known,
-            view.clock,
-            me.feet,
-            |s| route.at(s, heights),
-            (start, end, 2.0),
-            |a, b| tactics.sees(a, b),
-        )?;
-        // In his sight already, or the crossing nearer than the cloud can be up: the run-through (`threat.sprint`) is the answer.
-        if ahead.in_line || ahead.crossing_s - start < lead_m {
-            return None;
-        }
-        let eye = super::lane_ahead::camper_eye(ahead.lane.at);
-        let crossing = ahead.crossing;
-        if smoke_there(eye, crossing + chest_over) || !open_from(&[eye], ahead.crossing_s) {
-            return None;
-        }
-        plan_line(&[eye], ahead.crossing_s, crossing, SmokeUse::CrossLane).map(|(plan, stretch)| {
-            let why = format!(
-                "a known camper: the lane of player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1}), {:.0} m ahead",
-                ahead.lane.shooter,
-                ahead.lane.at.x,
-                ahead.lane.at.y,
-                ahead.lane.at.z,
-                crossing.x,
-                crossing.y,
-                crossing.z,
-                ahead.crossing_s - start
-            );
-            (plan, why, eye, None, Some(ahead.lane.shooter), stretch)
-        })
-    };
     // Across the first held lane its route enters ahead, before it steps in.
     let lane = || {
         if !t.cross_lane || bot.smoke_threat.is_empty() || bot.lanes.is_empty() || bot.reflex.lane_smokes() >= t.lanes_a_life {
@@ -1110,20 +1055,10 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         if smoke_there(camper_eye(held.at), chest) {
             return None;
         }
-        // [A291 `smoke.objective`] A route that ends in the lane (its goal: it stops there in his sight) is smoked though the
-        // stretch after the crossing is short: the objective smoke.
-        let for_use = if open_from(&[camper_eye(held.at)], crossing_s) {
-            SmokeUse::CrossLane
-        } else if t.objective.is_some()
-            && bot.route.as_ref().is_some_and(|(route, _)| {
-                bot.smoke_threat.exposed_at(grid, route.at(route.length(), bot.motor.heights()))
-            })
-        {
-            SmokeUse::ObjectiveActor
-        } else {
+        if !open_from(&[camper_eye(held.at)], crossing_s) {
             return None;
-        };
-        plan_line(&[camper_eye(held.at)], crossing_s, crossing, for_use).map(|(plan, stretch)| {
+        }
+        plan_line(&[camper_eye(held.at)], crossing_s, crossing, SmokeUse::CrossLane).map(|(plan, stretch)| {
             let why = format!(
                 "the lane of player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
                 held.shooter, held.at.x, held.at.y, held.at.z, crossing.x, crossing.y, crossing.z
@@ -1132,56 +1067,6 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             let hold = t.wait_for_cloud.map(|_| hold_short(crossing_s, &|p| bot.smoke_threat.exposed_at(grid, p)));
             (plan, why, camper_eye(held.at), hold, Some(held.shooter), stretch)
         })
-    };
-    // [A291 `smoke.objective`] Our carrier near: the first held lane on his way home (a carrier cannot throw), its cloud
-    // between the shooter and his way. No hold: the thrower crosses nothing.
-    let carrier = || {
-        let rule = t.objective?;
-        if bot.smoke_threat.is_empty() || bot.lanes.is_empty() || sprinting || !view.objective().has_homes() {
-            return None;
-        }
-        let home = view.container_of(bot.team).map(|c| c.at)?;
-        let grid = &tactics.world.grid;
-        let him = view
-            .team(bot.team)
-            .filter(|p| p.place != me.place && view.objective().is_actor(p) && p.feet.distance_xz(me.feet) <= rule.mate_m.get())
-            .min_by(|a, b| a.feet.distance_xz(me.feet).total_cmp(&b.feet.distance_xz(me.feet)))?;
-        let left = him.feet.distance_xz(home);
-        if left < 1.0 || bot.smoke_threat.exposed_at(grid, him.feet) {
-            return None;
-        }
-        let way = |d: f32| {
-            let f = (d / left).min(1.0);
-            Vec3::new(him.feet.x + (home.x - him.feet.x) * f, him.feet.y, him.feet.z + (home.z - him.feet.z) * f)
-        };
-        let ahead = rule.ahead_m.get().min(left);
-        let crossing_d = (1..).map(|k| k as f32).take_while(|&d| d <= ahead).find(|&d| bot.smoke_threat.exposed_at(grid, way(d)))?;
-        let crossing = grid.locate(way(crossing_d), 1.5).map_or(way(crossing_d), |n| grid.position(n));
-        let chest = crossing + chest_over;
-        let now_there = |sensed: u32| view.clock.saturating_sub(sensed) <= t.lane_sensed_ms;
-        let held = bot
-            .lanes
-            .iter()
-            .filter(|l| l.sensed.is_some_and(now_there) && l.at.distance_xz(crossing) <= l.reach_m)
-            .filter(|l| tactics.sees(camper_eye(l.at), chest))
-            .min_by(|a, b| a.at.distance_xz(crossing).total_cmp(&b.at.distance_xz(crossing)))?;
-        let eye = camper_eye(held.at);
-        if smoke_there(eye, chest) {
-            return None;
-        }
-        let judged = t.aim_point.map_or(super::tuning::MidLine::default().stretch_m.get(), |r| r.stretch_m());
-        let stretch: Vec<Vec3> = (0..)
-            .map(|k| crossing_d + k as f32)
-            .take_while(|&d| d <= crossing_d + judged && d <= left)
-            .map(|d| way(d) + chest_over)
-            .filter(|&p| tactics.sees(eye, p))
-            .collect();
-        let plan = smoke::smoke_aimed(&reach, eye, crossing, &stretch, thin, SmokeUse::ObjectiveActor, t.aim_point)?;
-        let why = format!(
-            "our carrier player {} on his way home, the lane of player {} at ({:.1}, {:.1}, {:.1}), crossing at ({:.1}, {:.1}, {:.1})",
-            him.place, held.shooter, held.at.x, held.at.y, held.at.z, crossing.x, crossing.y, crossing.z
-        );
-        Some((plan, why, eye, None, Some(held.shooter), stretch))
     };
     // Coordinated Breach execute smoke (`SmokeUse::Breach`): a Breach crosser or pinner carrying
     // smoke screens the held spot during Gather or Go (max 1 smoke per Breach via `smoke_claimed`).
@@ -1463,21 +1348,17 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         AntiSniper,
         Breach,
         ProactiveAntiSniper,
-        KnownCamper,
         HeldLane,
         PushEscort,
         EnemyContainer,
-        OurCarrier,
     }
     let checks = [
         (SmokeCheck::AntiSniper, smoke::SmokeRule::AntiSniper),
         (SmokeCheck::Breach, smoke::SmokeRule::HeldLane),
         (SmokeCheck::ProactiveAntiSniper, smoke::SmokeRule::AntiSniper),
-        (SmokeCheck::KnownCamper, smoke::SmokeRule::KnownCamper),
         (SmokeCheck::HeldLane, smoke::SmokeRule::HeldLane),
         (SmokeCheck::PushEscort, smoke::SmokeRule::OurCarrier),
         (SmokeCheck::EnemyContainer, smoke::SmokeRule::OurCarrier),
-        (SmokeCheck::OurCarrier, smoke::SmokeRule::OurCarrier),
     ];
     let mut chosen = None;
     let mut refused = None;
@@ -1486,11 +1367,9 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             SmokeCheck::AntiSniper => sniper.take(),
             SmokeCheck::Breach => breach_smoke(),
             SmokeCheck::ProactiveAntiSniper => proactive_sniper(),
-            SmokeCheck::KnownCamper => camper(),
             SmokeCheck::HeldLane => lane(),
             SmokeCheck::PushEscort => push_escort_smoke(),
             SmokeCheck::EnemyContainer => enemy_container_smoke(),
-            SmokeCheck::OurCarrier => carrier(),
         };
         let Some(found) = found else {
             continue;
@@ -1931,8 +1810,6 @@ pub(super) fn decide(
             ammo: bot.ammo(),
             crossing: walks_crossing(bot),
             held_choke: bot.held_choke,
-            route_left_m: running.route_left_m(tactics, me.feet),
-            route_total_m: running.route_total_m(tactics),
         },
         memory: &bot.memory,
         team: &state.knowledge,
@@ -1957,8 +1834,6 @@ pub(super) fn decide(
     let (step, claim) = match step {
         Step::Continue(intent) => {
             let (intent, claim) = plays::goals::keep_apart(&cx, &mut bot.features.memory.apart, running.kind(), intent);
-            // [threat.walk_watch] A229: a walk with a known threat ahead looks at it.
-            let intent = plays::watch::walk_watch(&cx, intent);
             // [take.clear_first] A walk at a loose battery a man holds waits out of his sight for a Breach on him.
             let (intent, hold) =
                 plays::clear_first::clear_first(&cx, running.kind(), &mut bot.features.memory.clearing, &mut rng, intent);
@@ -2327,7 +2202,6 @@ mod phase_tests {
         tuning.smoke.anti_sniper = true;
         tuning.smoke.wait_for_cloud = Some(Default::default());
         tuning.skill.tactics = None;
-        tuning.aim.combat.outranged_cover = false;
         bot.reflex.set_smoke_key(Some(key::QUICK[3]));
         let mut me = us();
         me.feet = me_feet;
@@ -2447,7 +2321,6 @@ mod phase_tests {
         let mut tuning = Tuning::default();
         tuning.skill.tactics = None;
         tuning.smoke.spot_rules = true;
-        tuning.smoke.objective = None; // Global smoke.objective stays OFF!
         tuning.mods.push = Some(super::super::tuning::PushRule::default());
         // Use z = 32 (past the field's x = 40, z in 0..25 wall) so the held shooter sees the target.
         let target_at = Vec3::new(35.0, 0.0, 32.0);

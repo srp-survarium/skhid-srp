@@ -56,11 +56,6 @@ pub struct UnstickTuning {
     /// the leg it fails on is kept clear of for the spot's time and the route is planned again. None: the watch is off (the
     /// held-keys watch only sees a body that stays within half a metre).
     pub progress_ms: Option<u32>,
-    /// A world this long after the one before it, ms, ends the stuck check (the watch starts again at the next
-    /// world, no note, no recovery, no spot for the team): the bot was not shown the body for that long, so a body
-    /// that "did not move" is not known to have been stuck. None: the check goes on (the default: 32 of the 35
-    /// stuck notes after a 3 s gap in the J0 matches were bodies really pinned).
-    pub fix_gap_ms: Option<u32>,
     /// A bot whose last world is this old, ms, stands still (no walk key, no sprint) until another world comes: its
     /// reckoning is all it has, and with no world a body that the reckoning walks on may be pinned or fallen (J0 0146be4a:
     /// 72 s of sprint into a fence panel on a reckoning frozen at one mid-fall world). None: it walks on.
@@ -119,9 +114,6 @@ pub struct UnstickTuning {
     /// a shut one opened, none shut by later failures). The owner-14 review's 12 dead links held 2 the client makes (the
     /// model's wrong "short"). Off: a failure stands whatever the next world shows.
     pub link_made: bool,
-    /// What the reckoned stuck watch (`stuck::Stuck::walking_in`: two worlds 1.5 s+ apart, the body moved under 0.4 m while the keys
-    /// meant 1.2 m) judges a window by (A240b).
-    pub window: StuckWindow,
     /// The stuck recovery's back-off and sidestep keys (`Bots::fixed`'s escapes) are taken only where the way they go has a
     /// floor under it all along ([`Tactics::floor_free_step`](super::super::tactics::Tactics::floor_free_step)): no edge
     /// over a lip's drop, no wall above a step; with none left the recovery takes no walk key (the sidestep's jump in place).
@@ -131,22 +123,6 @@ pub struct UnstickTuning {
     /// the route 357 -> 287, stuck again at a spot 28 -> 20, stuck notes 169 -> 155; kills, deaths, deliveries within 1.5 %);
     /// the all-off arm keeps it (its old value is the proven fall). Off: the zones alone, as before.
     pub escape_floor: bool,
-}
-
-/// What the reckoned stuck watch judges a window by ([`UnstickTuning::window`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StuckWindow {
-    /// As it was: from the first world it was asked at since its last check, however long before (a world with no route to walk
-    /// does not ask it), against the length of the way the keys meant.
-    #[default]
-    SinceAsked,
-    /// The walk's own: a world with no route starts it again (a pause, as the watch's doc has it), and what the keys meant is
-    /// their net move over it, the reckoning's from each world to the next (a way out and back means none, however long), unless
-    /// every world between showed the body still (keys that turned on the spot: the way's length, as it was). The
-    /// bench's tip (A240b, defaults, 16 maps x 6/8/10, seeds 5-7): the keys meant under 1.2 m net in most of the stuck notes, the
-    /// body's own way over the window out and back or walked on, the window spanning a route that began inside it.
-    Walked,
 }
 
 /// [`UnstickTuning::suicide_loud`]: a hopeless bot may kill itself with enemies sensed around it, once it has been hopeless
@@ -213,7 +189,6 @@ impl Default for UnstickTuning {
             suicide_ticks: 3,
             unknown_meant_needs_keys: true,
             progress_ms: Some(6_000),
-            fix_gap_ms: None,
             blind_stop_ms: Some(4_500),
             home_no_way_ms: Some(20_000),
             home_gate_max_ms: Some(90_000),
@@ -222,7 +197,6 @@ impl Default for UnstickTuning {
             drop_shut_last_resort: true,
             dead_links: Some(DeadLinksTuning::default()),
             link_made: true,
-            window: StuckWindow::SinceAsked,
             escape_floor: true,
         }
     }

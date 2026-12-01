@@ -194,7 +194,7 @@ fn world_of(project: &str) -> Arc<World> {
     let extras = mapdata::GridExtras {
         wall_clearance: bench_wall_clearance(),
         open_sides: bench_open_sides(),
-        pull_hold: bench_tuning().grid.wall_clear_pull.then_some(crate::v026g::bots::tuning::PULL_HOLD_M),
+        pull_hold: None,
         pull_walk: bench_tuning().grid.pull_walk,
         walker_shapes: bench_tuning().grid.walker_shapes,
     };

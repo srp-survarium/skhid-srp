@@ -109,7 +109,7 @@ fn cached_world(project: &str) -> Arc<World> {
     let extras = mapdata::GridExtras {
         wall_clearance: t.needs_wall_clearance(),
         open_sides: t.needs_open_sides(),
-        pull_hold: t.grid.wall_clear_pull.then_some(super::super::tuning::PULL_HOLD_M),
+        pull_hold: None,
         pull_walk: t.grid.pull_walk,
         walker_shapes: t.grid.walker_shapes,
     };

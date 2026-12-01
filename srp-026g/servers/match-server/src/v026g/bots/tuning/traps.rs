@@ -141,10 +141,6 @@ pub struct TrapTuning {
     /// (`KEPT_RIGHT`): a step or shot heard across the map is no enemy near (A292 by-side bench, 256 pairs, both modes: traps
     /// placed x2, enemy catches 9 vs 3, own-team catches 3 vs 2, the whole match level, no guard worse, the coordinator's go).
     pub sensed_near: Option<SensedNear>,
-    /// [A292 S4a] The placer stands from its trap's press until its next think has put the trap in its field and re-planned its
-    /// route round it, at most `hold_ms`. Without it the bot walks on its old route for that time: in the S1 bench 13 of 298
-    /// traps caught their own placer 0-3 s after the press, landing 0.85-1.25 m from its feet. Off by default.
-    pub after_press: Option<AfterPress>,
     /// [halt look] A walking placer halts for its look: from the plan to the release the legs stay and the route is kept, where the
     /// trap in passing is allowed (no enemy within 15 m, `traps::PASS_ENEMY_M`), as a player stops to put a trap down. Walking on,
     /// the look's view takes 0.65 s (p50; 0.78 p90) to come onto its yaw while the body goes on 2-3 m at 3 m/s, so the landing leaves
@@ -152,16 +148,6 @@ pub struct TrapTuning {
     /// x both modes, seed 1, tip ef9e69d9a). A body halted at the look's first tick lands on the vetted spot, and its press was
     /// ready in 30 of the 39 (the halt probe, `traps::placing::Ctx::halt`). Off: the placer walks on through its look.
     pub halt_look: bool,
-    /// [A292 S4c] Whether a bot that stays (holds a spot, no route ahead) puts a trap down: `place` (today) or `never`. A stayer's
-    /// trap lands about a metre from its feet (its look reaches no farther), and the reflex's side steps and peeks do not keep off
-    /// the team's trap field: in the S1 + `after_press` + ring 2.0 bench 17 of 23 self-catches were stayers 4-32 s after their
-    /// press. `place` by default until its bench decides.
-    pub stayer: Stayer,
-    /// [A309] A spot is taken only this far forward on the way from the bot's side's home (its spawns' centre) to the enemy's:
-    /// `d_own / (d_own + d_enemy)` at least `min_share`. In the A309 bench (the owner's trap set, 224 pairs against the hunter)
-    /// 411 traps caught 13 enemies: 11 of them were 80 m or more from the placer's home, 1 of the 253 traps placed 40-80 m
-    /// from it. Off by default.
-    pub forward: Option<Forward>,
     /// [A309] For `for_ms` after its press the placer's routes come no nearer its fresh trap than its feet are (within `ring_m`
     /// of it): it walks away from it, never back over it. In the A309 bench the placer caught itself 14 times, median 2.5 s
     /// after the press (the after-press stand ends at 1.5 s), more often than its traps caught an enemy. [#2081] **On by default**,
@@ -171,10 +157,6 @@ pub struct TrapTuning {
     /// the route's own legs) and the motor's own-trap guard close those. In the #2081 plain bench 6 of 11 own catches were the
     /// placer within 7 s of its press.
     pub fresh_ring: Option<FreshRing>,
-    /// [A309] The press waits until the body moves at `min_speed_ms` or more: a slow placer (one holding a spot in a fight play)
-    /// stays by its trap and steps onto it. Over three A309 benches (835 presses) the presses under 2 m/s caught 8 enemies,
-    /// their placer 10 times and a mate 6; those at 2 m/s or more 31 enemies, the placer 13 times, a mate 5. Off by default.
-    pub press_moving: Option<PressMoving>,
     /// [A324] The press waits until the landing clears the placer's own path over the next moment (its feet plus its velocity
     /// times 0 to `sweep_s`) by `clear_m`. The client arms a trap at once and it takes any foot within 0.6 m, its placer's too
     /// (`docs/notes/bear_traps.md`: `booby_trap_core::on_enter` 0x304BD0 lets a same-team body go only with the skill
@@ -279,27 +261,6 @@ impl Default for SensedNear {
     }
 }
 
-/// [A309] How far forward a spot must lie (`TrapTuning::forward`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Forward {
-    /// The least share of the way from home to the enemy's home, 0-1: 0.5 is the middle of the map. A GUESS from the A309
-    /// bench's distances (80 m and more from home caught, 40-80 m did not); the bench decides.
-    pub min_share: f32,
-    /// When no spot past `min_share` passes, the search is made again past this share (at most `min_share`): the owner wants
-    /// more traps, not fewer (the coordinator, 2026-11-05: the first fix cut them from 411 to 113 in the A309 bench).
-    pub fallback_share: f32,
-}
-
-impl Default for Forward {
-    fn default() -> Self {
-        Self {
-            min_share: 0.5,
-            fallback_share: 0.3,
-        }
-    }
-}
-
 /// [A309] How long the placer keeps off its fresh trap (`TrapTuning::fresh_ring`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -311,20 +272,6 @@ pub struct FreshRing {
 impl Default for FreshRing {
     fn default() -> Self {
         Self { for_ms: 8_000 }
-    }
-}
-
-/// [A309] How fast the placer must move to press (`TrapTuning::press_moving`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct PressMoving {
-    /// Ground speed at the press, m/s.
-    pub min_speed_ms: f32,
-}
-
-impl Default for PressMoving {
-    fn default() -> Self {
-        Self { min_speed_ms: 2.0 }
     }
 }
 
@@ -356,41 +303,6 @@ pub enum TrapRelease {
     /// trap's sensor; the key is held back (the look goes on) where the client would refuse.
     #[default]
     Client,
-}
-
-/// [A292 S4c] Whether a bot that stays puts a trap down (`TrapTuning::stayer`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Stayer {
-    /// It does, at its feet's ring of spots: today's habit.
-    #[default]
-    Place,
-    /// It does not: only a bot on its way places.
-    Never,
-}
-
-/// [A292 S4a] How long the placer may stand after its press (`TrapTuning::after_press`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct AfterPress {
-    /// At most this, ms: a GUESS margin over the few hundred ms between two thinks of a bot.
-    pub hold_ms: u32,
-    /// The press also waits until the landing lies this far from the body's own path over the next `sweep_s` (its feet plus its
-    /// velocity times 0 to `sweep_s`), metres: the trigger reaches 0.6 m from a foot point, a foot is about 0.2 m, so 1.0 keeps a
-    /// slowing walker off it (in the S1 bench 6 walkers were caught 0.4-0.6 s after the press, 1.1-1.2 m from their feet, their
-    /// route 0.9 m off the trap but their body running on).
-    pub clear_m: f32,
-    pub sweep_s: f32,
-}
-
-impl Default for AfterPress {
-    fn default() -> Self {
-        Self {
-            hold_ms: 1_500,
-            clear_m: 1.0,
-            sweep_s: 1.0,
-        }
-    }
 }
 
 /// [A324] The camper trap job's rule (`TrapTuning::camper_job`). The numbers are placement choices (the owner: only where to trap
@@ -612,12 +524,8 @@ impl Default for TrapTuning {
             react: ReactTuning::default(),
             lanes: TrapLanes::Facing,
             sensed_near: Some(SensedNear { within_m: 40.0 }),
-            after_press: None,
             halt_look: true,
-            stayer: Stayer::Place,
-            forward: None,
             fresh_ring: Some(FreshRing::default()),
-            press_moving: None,
             press_clear: Some(PressClear::default()),
         }
     }
@@ -673,18 +581,8 @@ impl Check for TrapTuning {
             self.sensed_near.is_none_or(|n| n.within_m > 0.0 && n.within_m <= 200.0),
             "traps.sensed_near",
         )?;
-        check(
-            self.after_press
-                .is_none_or(|a| a.hold_ms > 0 && a.hold_ms <= 5_000 && (0.0..=1.3).contains(&a.clear_m) && (0.0..=3.0).contains(&a.sweep_s)),
-            "traps.after_press",
-        )?;
         check(self.keep_off.is_none_or(|k| (0.75..=4.0).contains(&k.hard_m)), "traps.keep_off")?;
-        check(
-            self.forward.is_none_or(|f| (0.0..=1.0).contains(&f.min_share) && (0.0..=f.min_share).contains(&f.fallback_share)),
-            "traps.forward",
-        )?;
         check(self.fresh_ring.is_none_or(|f| f.for_ms <= 60_000), "traps.fresh_ring")?;
-        check(self.press_moving.is_none_or(|p| (0.0..=8.0).contains(&p.min_speed_ms)), "traps.press_moving")?;
         check(
             self.press_clear.is_none_or(|c| (0.6..=3.0).contains(&c.clear_m) && (0.0..=3.0).contains(&c.sweep_s)),
             "traps.press_clear",

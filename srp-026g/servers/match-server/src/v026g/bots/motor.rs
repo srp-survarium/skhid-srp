@@ -242,24 +242,12 @@ pub struct Feel {
     /// A body in a fight or a rush (an enemy known near, or bound for the enemy base, at a run: [`Pose::urgent`]) climbs
     /// a low top of its route by the sprint lift, not a jump (the owner's rule, 2026-10-26: "jump only out of fights"):
     /// it runs into the face at a sprint with no press, and the client carries it up (a rise up to [`LIFT_MAX_RISE_M`],
-    /// a top [`LIFT_TOP_M`] deep, a run of [`LIFT_RUN_UP_M`]); the lift that has not got it up [`LIFT_WAIT_S`] after the
-    /// face is given up for the jump. A calm body jumps as before. Off (the default): it jumps in a fight too. Off because
-    /// a body in a fight is the one the client takes no sprint of (it aims, fires, is hit): in the bench 114 of 136 faces
-    /// were refused for that, and of the 21 lifts that reached the face 2 got up, the whole face (0.8-1.2 m) taking as
-    /// long and giving up as often with the lift as without it. On to measure it again (`SRP_BENCH_TUNING`).
-    pub fight_lift: bool,
     /// A body that runs keeps its sprint into the walking jump up a ledge whose top is deep enough for the sprint jump
     /// ([`mapdata::grid::SPRINT_TOP_M`] past the face, `Route::ledge_top`) and presses it on the move, instead of letting go
     /// of the sprint to line up at a walk (humans keep it: the sprint is held at 58 % of their jump presses and kept after
     /// 88 % of those). The sprint jump carries the body about 3 m past the face (the 8f rows, PROVEN), which that top holds.
     /// Off: a walking jump is lined up at a walk, as before.
     pub sprint_through: bool,
-    /// No side key is added to the walk on a route jump's line ([`Motor::on_jump_line`]): the reflex's side step woven into
-    /// a walk that aims (`combat.strafe_walking`) and the step apart from a teammate (`spacing.apart`) are held off from
-    /// [`STRAIGHT_JUMP_M`] before the take-off until the jump's landing. A jump pressed with forward and a side key goes the
-    /// diagonal, off the jump's line: at Vostok Radar Station's take-off 17 of 31 failed bench presses held a side key,
-    /// against 5 of 40 that got up (A198). Off: the side keys as before (counted, `straight_jumps`).
-    pub straight_jumps: bool,
     /// [2d, owner-14 row 13] A route jump pressed is carried through the client's clip whatever the reckoning says
     /// (`jump_carry`): from the press to the clip's end (0.80 s, a sprint jump's 0.955 s) the tick's final keys are forward
     /// (and the sprint as pressed), no back, side or crouch key and no other jump, and the view stays within [`JUMP_FACING`]
@@ -291,73 +279,6 @@ pub struct Feel {
     /// Each try writes one nav line (`Motor::take_cast_line`): every plan's candidates and verdicts, the press or the reason
     /// none was made, and 2.5 s after a press where the body is against the forecast's rest.
     pub press_forecast: bool,
-    /// [A198] At the take-off's place (along the jump's way) under its floor and out of reach of any jump its approach makes, the
-    /// jump is given up and the route planned again. Off (A262: given up 17 -> 104 with the stand-in's air control). The hold of
-    /// such a press, and following the route up to the take-off instead of lining up under it, are always on (`under_reach`:
-    /// the client's jump rises from where it is pressed, PROVEN).
-    pub press_in_reach: bool,
-    /// The sprint on short legs and through turns (A207, [`SprintTurns`]) for the legs that may run: a sprint is taken up on
-    /// any leg with room before a sharp turn or the route's end, kept through the turns under [`SprintTurns::sharp_deg`]
-    /// and let go of [`SprintTurns::release_m`] before a sharper one. Live humans sprint 59 % of their calm ticks with under
-    /// 3.5 m of straight way ahead and 57 % before a turn of 60-90 degrees within 3 m; the live bots 4 % and 2 %
-    /// (`a199-sprint`). Off by default (A207 ON's by-side bench, 288 matches): the bench bots' 6 % sprint under 3.5 m of
-    /// straight way became 20 %, but the corners walked right after a sprint was let go of fell more (falls off the route
-    /// 943 vs 794, z +2.6; a corner taken at a sprint fell 6 times in 5,702) with no outcome gained; let go of 1.5 m before
-    /// every turn over 34 degrees they fell more still (falls at turns +41 %), 3.5 m before them the sprint was back at the
-    /// old rule's share and the wins fewer (z -2.3). None: [`Feel::sprint_from_m`] of straight way to start and
-    /// [`Feel::sprint_until_m`] before every corner over [`Feel::corner`], as before.
-    pub sprint_turns: Option<SprintTurns>,
-}
-
-/// The sprint on short legs and through turns ([`Feel::sprint_turns`]): the turn ahead decides the pace, not the length of
-/// the straight way, as a path follower takes its speed from the curve ahead (Unity's corner speed, the curvature-based
-/// target speed of de Schaetzen and Sestini, CoG 2023). The client turns the velocity with the view at once
-/// (`kin.rs`, PROVEN), so what limits a sprint at a corner is the view's turning speed, not a skid.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct SprintTurns {
-    /// The legs it is for.
-    pub gaits: SprintGaits,
-    /// A turn of the way sharper than this, degrees ([`Route::turn_through`]), is not sprinted through ...
-    pub sharp_deg: Positive,
-    /// ... the sprint is let go of this far before it, metres (a walk's second to turn on: humans sprint 45 % of the ticks
-    /// before a turn of 90-135 degrees within 3 m, 33 % before one of 135-180).
-    pub release_m: Metres,
-    /// A turn is read over its corner and the legs starting this far after it, metres: a doorway's centre and the corner
-    /// past it are one turn.
-    pub merge_m: Metres,
-    /// A sprint is taken up only with this much way left before the point it is let go of (a sharp turn's release, or
-    /// [`Feel::sprint_until_m`] before the route's end, which stays), metres: under it the sprint would not reach its speed
-    /// (the client blends a change of speed over 0.3 s).
-    pub min_run_m: Metres,
-    /// A sprint held is let go of when the view is this far off the way, degrees (the old rule's twice
-    /// [`Feel::sprint_facing`], 20): the view lags the way a little through a turn at a sprint.
-    pub keep_facing_deg: Positive,
-}
-
-impl Default for SprintTurns {
-    fn default() -> Self {
-        Self {
-            gaits: SprintGaits::RunAndCruise,
-            sharp_deg: Positive::of(115.0),
-            release_m: Metres::of(1.5),
-            merge_m: Metres::of(2.0),
-            min_run_m: Metres::of(1.5),
-            keep_facing_deg: Positive::of(30.0),
-        }
-    }
-}
-
-/// Which legs [`SprintTurns`] is for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SprintGaits {
-    /// A play's run ([`Gait::Run`]) only.
-    Run,
-    /// A play's run and the legs the pace gate decides ([`Gait::Cruise`]): 60 % of the bots' calm moving ticks on the
-    /// tip's bench, the run 22 %.
-    #[default]
-    RunAndCruise,
 }
 
 /// [A416, human-steering part D] What a walk's sprint asks of the way faced ([`Feel::sprint_by`]).
@@ -450,15 +371,11 @@ impl Default for Feel {
             landing_cancel_deg: 60.0,
             landing_cancel_drops: true,
             drop_truth: DropTruth::Links,
-            fight_lift: false,
             sprint_through: true,
-            straight_jumps: false,
             carry_jumps: true,
             walk_jump_reach: true,
             ledge_press: LedgePress::Stand,
             press_forecast: true,
-            press_in_reach: false,
-            sprint_turns: None,
         }
     }
 }
@@ -790,17 +707,12 @@ pub const LIFT_TOP_M: f32 = 0.35;
 /// The least clear run before the face for a lift, metres: the box +1.00 lifted 19 of 20 from 1, 2, 3 and 4 m (PROVEN).
 /// The run is walked into from [`SPRINT_RUN_UP_M`] behind the take-off where that is clear, else from this.
 pub const LIFT_RUN_UP_M: f32 = 1.0;
-/// A lift is at its face from this near the take-off along the jump, metres (the client holds 0.15-0.3 s there before it
-/// lifts, PROVEN).
-const LIFT_FACE_M: f32 = 0.5;
 /// A lift that has stood at the face this long, seconds, and is not up is given up for the jump; so is one whose sprint the
 /// client no longer takes (a shot, an aim). [fix-move] PROVEN on the exe (rig_real_v3, the game's own objects, 2026-11-22): a
 /// sprinting body at a face was lifted within 0.85 s at each of the 13 faces it was lifted at (S219 from 0.2 m back at its
 /// tick 10, S262 on the bot's own keys at tick 17), and never later in runs of 2-3 s; S284 and S008 were held for the whole
 /// run. The riser gait gives its sprint up after the same wait (`drive::RISER_LIFT_WAIT_MS`).
 pub(super) const LIFT_WAIT_S: f32 = 1.0;
-/// A lift at its face that the walk has not asked for in this long is left: it is counted left, and the jump is the way up.
-const LIFT_RESUME_S: f32 = 0.5;
 /// A sprint-band press needs the body's velocity within this of the jump's way, degrees, and its speed along that way
 /// at the press speed ([`SPRINT_PRESS_SPEED_MS`]): a body moving at 45 degrees to the way carries 3.5 m/s of 5 into the
 /// face. Quetoo's bot jumps only when its velocity points within 30 degrees of the target node
@@ -1218,15 +1130,6 @@ struct JumpTry {
     sprint_counted: bool,
     /// A sprint-band jump's own state ([`BandTry`]).
     band: BandTry,
-    /// The sprint lift up this face ([`Feel::fight_lift`]).
-    lift: LiftTry,
-    /// What kept the lift from a face of its band is in the counts ([`lifts::refused`]).
-    lift_noted: bool,
-    /// The motor's tick the lift was last at this face: a lift not at it for [`TRY_KEPT_S`] is a new one.
-    lift_seen: Option<u32>,
-    /// What refused the lift at the face after it had reached it (the walk aims, the bar is spent...): the jump is the way
-    /// up from then, and a lift not taken up again within [`LIFT_RESUME_S`] is counted left for this ([`lifts::left`]).
-    lift_refused_at_face: Option<lifts::Refused>,
     /// This try was backed off from once for a walk that would not carry the jump to its landing ([`Feel::walk_jump_reach`]).
     faced: bool,
     /// [A386] A slow press's walk-up from a stand ([`WalkPress::Slow`]).
@@ -1804,8 +1707,6 @@ enum PressHeld {
     Carrying,
     /// The sprint lift: no press.
     Lift,
-    /// Under the take-off out of reach of any jump: given up ([`Feel::press_in_reach`]).
-    GaveUpUnder,
     /// A sprint gap link not at the client's sprint: no press (a back-off at its press point).
     SprintGapNotSprinted,
     /// A sprint approach still running up before the take-off.
@@ -1881,18 +1782,6 @@ enum WalkUp {
     Walking,
 }
 
-/// The sprint lift up a face ([`Feel::fight_lift`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum LiftTry {
-    /// Not lifting: a jump is pressed as it always was.
-    #[default]
-    Open,
-    /// Run into the face at a sprint with no press; `at_face` is the motor's tick it first stood at the face.
-    Lifting { at_face: Option<u32> },
-    /// The lift did not get up in [`LIFT_WAIT_S`]: the jump is pressed.
-    GaveUp,
-}
-
 /// What a lining up is for ([`Motor::lining`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Lining {
@@ -1929,15 +1818,6 @@ impl SprintFacing {
         match self {
             SprintFacing::View { still } => still > 2.0 * feel.sprint_facing,
             SprintFacing::Keys { forward } => !forward,
-        }
-    }
-
-    /// The angle the turn rule ([`Motor::sprint_by_the_turns`]) reads: the view's, or none off a forward key set.
-    fn still(self) -> f32 {
-        match self {
-            SprintFacing::View { still } => still,
-            SprintFacing::Keys { forward: true } => 0.0,
-            SprintFacing::Keys { forward: false } => PI,
         }
     }
 }
@@ -2677,9 +2557,7 @@ impl Motor {
 
     /// Whether the lift has reached its face and is held there ([`Feel::fight_lift`]).
     pub fn lift_at_face(&self) -> bool {
-        self.jump_try.is_some_and(|t| {
-            matches!(t.lift, LiftTry::Lifting { at_face: Some(_) }) && t.lift_seen == Some(self.clock)
-        })
+        false
     }
 
     /// The route walked ended for this reason ([`link_time::Watch::route_ended`]).
@@ -2776,9 +2654,6 @@ impl Motor {
         }
         if jump.band != BandTry::Approaching {
             text.push_str(&format!(", band {:?}", jump.band));
-        }
-        if jump.lift != LiftTry::Open {
-            text.push_str(&format!(", lift {:?}", jump.lift));
         }
         if jump.walk_up != WalkUp::ToRest {
             text.push_str(&format!(", walk-up {:?}", jump.walk_up));
@@ -3221,7 +3096,6 @@ impl Motor {
         }
         self.under_jump(route, pose.feet);
         self.follow_band_press(pose.feet);
-        self.follow_lift(pose.feet);
         self.links.tick(self.clock, pose.feet, pose.speed, self.link_why);
         route.set_below_walk(self.feel.off_walk_below_m);
         route.set_past_drop(self.feel.past_drop);
@@ -3307,7 +3181,7 @@ impl Motor {
                     SprintBy::Facing => SprintFacing::View { still },
                     SprintBy::Keys => SprintFacing::Keys { forward: still <= SPRINT_KEYS_RAD },
                 };
-                let (low, turns, straight) = self.sprint_gate(route, pose, s, jump, facing);
+                let low = self.sprint_gate(route, pose, s, jump, facing);
                 self.activate_lined_sprint(jump, pose, still);
                 // [F5] The key trace's steering of this tick (decides nothing).
                 self.steer = Some((self.clock, super::key_sources::Steer {
@@ -3338,9 +3212,6 @@ impl Motor {
                     }
                     if low {
                         keys |= key::CROUCH;
-                    }
-                    if turns.is_some() {
-                        sprint_turns::walked(self.sprinting, straight, &self.feel);
                     }
                 } else {
                     self.key_hold = None;
@@ -3424,7 +3295,7 @@ impl Motor {
                             jump.is_none() && route.low_ahead(s, LOW_AHEAD_M)
                         }
                         SprintBy::Keys => {
-                            let (low, _, _) = self.sprint_gate(route, pose, s, jump, SprintFacing::Keys { forward: self.walking && forward_set(keys) });
+                            let low = self.sprint_gate(route, pose, s, jump, SprintFacing::Keys { forward: self.walking && forward_set(keys) });
                             if self.sprinting && self.walking && forward_set(keys) {
                                 keys |= key::SPRINT;
                             }
@@ -3607,45 +3478,6 @@ impl Motor {
         self.released_by_bar
     }
 
-    /// [`Feel::sprint_turns`] when it is on for legs of `gait`.
-    fn sprint_turns_for(&self, gait: Gait) -> Option<SprintTurns> {
-        let turns = self.feel.sprint_turns?;
-        match (gait, turns.gaits) {
-            (Gait::Run, _) | (Gait::Cruise, SprintGaits::RunAndCruise) => Some(turns),
-            _ => None,
-        }
-    }
-
-    /// The sprint by the turn ahead ([`Feel::sprint_turns`]): taken up, facing the way as before, with
-    /// [`SprintTurns::min_run_m`] of way left before the point it is let go of, which is [`SprintTurns::release_m`] before
-    /// the next turn sharper than [`SprintTurns::sharp_deg`] or a jump, or [`Feel::sprint_until_m`] before the route's end;
-    /// kept through the turns under it while the view is within [`SprintTurns::keep_facing_deg`] of the way.
-    fn sprint_by_the_turns(&mut self, route: &Route, s: f32, turns: SprintTurns, settled: bool, still: f32) {
-        let (to, sharp) = route.sharp_ahead(s, turns.sharp_deg.get().to_radians(), turns.merge_m.get());
-        let room = to - if sharp.is_some() { turns.release_m.get() } else { self.feel.sprint_until_m };
-        if !self.sprinting {
-            if settled && room >= turns.min_run_m.get() {
-                self.sprinting = true;
-            } else if settled {
-                sprint_turns::no_room(sharp.is_some());
-            }
-            return;
-        }
-        let end = if !self.walking {
-            Some(sprint_turns::End::Standing)
-        } else if room < 0.0 {
-            Some(if sharp.is_some() { sprint_turns::End::Sharp } else { sprint_turns::End::RouteEnd })
-        } else if still > turns.keep_facing_deg.get().to_radians() {
-            Some(sprint_turns::End::Facing)
-        } else {
-            None
-        };
-        if let Some(end) = end {
-            self.sprinting = false;
-            sprint_turns::ended(end);
-        }
-    }
-
     /// The sprint by the reckoned bar ([`Motor::gauge`]): let go of at an empty bar (the client walks it under the low flag
     /// whatever the keys, A364 P10) and not taken up again before the bar is back over [`stamina::CLEAR_ABOVE`]; and let go of
     /// when a jump of the route within [`STAMINA_LOOKAHEAD_M`] would find the bar short of what the sprint there, its
@@ -3804,10 +3636,10 @@ impl Motor {
         self.walk_route(route, pose, off_m, clear, WalkView::Aim(aim), flyer)
     }
 
-    /// The sprint's own rules for a walk, as [`Self::walk_in_lane`] has always had them: a long straight (or [`Feel::sprint_turns`]),
+    /// The sprint's own rules for a walk, as [`Self::walk_in_lane`] has always had them: a long straight,
     /// no low passage, no jump's line-up, the reckoned bar, a planned drop walked off; and the way faced by `facing` ([`SprintFacing`]).
-    /// Gives whether the leg ahead is low (crouched), the turn rule taken and the straight's length.
-    fn sprint_gate(&mut self, route: &Route, pose: &Pose, s: f32, jump: Option<Ahead>, facing: SprintFacing) -> (bool, Option<SprintTurns>, f32) {
+    /// Gives whether the leg ahead is low (crouched).
+    fn sprint_gate(&mut self, route: &Route, pose: &Pose, s: f32, jump: Option<Ahead>, facing: SprintFacing) -> bool {
         // Sprint on a long straight stretch, facing the way.
         let (straight, _) = route.straight_ahead(s, self.feel.corner);
         if self.walking && facing.faced(&self.feel) {
@@ -3823,25 +3655,7 @@ impl Motor {
         } else {
             self.facing_ticks as f32 * TICK_S >= self.feel.sprint_after_s
         };
-        // The legs that may run, with `sprint_turns` on: by the turn ahead, not the straight way's length. At an edge the
-        // old rule decides: a long straight to start, let go before a corner. So it does within `sprint_from_m` of a jump: the
-        // jump's line-up and run-up are walked into as before (a sprint jump's press is timed on the run-up's speed; reached at
-        // a sprint, it came a tick early and failed at every try).
-        let near_jump = route.next_jump(s).is_some_and(|(_, to)| to < self.feel.sprint_from_m);
-        let turns = match (self.sprint_turns_for(pose.gait), pose.floor) {
-            (Some(_), Floor::Edge) => {
-                sprint_turns::at_edge(self.sprinting);
-                None
-            }
-            (Some(_), Floor::Open) if near_jump => {
-                sprint_turns::near_jump(self.sprinting);
-                None
-            }
-            (turns, _) => turns,
-        };
-        if let Some(turns) = turns {
-            self.sprint_by_the_turns(route, s, turns, settled, facing.still());
-        } else if !self.sprinting && settled && (escaping || straight >= self.feel.sprint_from_m) {
+        if !self.sprinting && settled && (escaping || straight >= self.feel.sprint_from_m) {
             self.sprinting = true;
         } else if self.sprinting
             && (!self.walking
@@ -3850,8 +3664,6 @@ impl Motor {
         {
             self.sprinting = false;
         }
-        // The releases after the turn rule still win over a sprint it holds: counted when they let it go.
-        let mut held = turns.is_some() && self.sprinting;
         // Crouched where a standing body does not fit (a low passage):
         // no sprint there. Lining up for a jump: neither (a crouched body
         // does not jump).
@@ -3859,16 +3671,8 @@ impl Motor {
         if low || jump.is_some() {
             self.sprinting = false;
         }
-        if held && !self.sprinting {
-            sprint_turns::overruled(if low { sprint_turns::Overrule::Low } else { sprint_turns::Overrule::Jump });
-            held = false;
-        }
         // The reckoned bar: let go of the sprint at the empty bar, and short of the bar for a jump ahead.
         self.sprint_by_the_bar(route, s);
-        if held && !self.sprinting {
-            sprint_turns::overruled(sprint_turns::Overrule::Bar);
-            held = false;
-        }
         // A planned drop is a link too: timed from the lining up to it.
         if let Some(&landing) = route.drop_landings(s, DROP_WALK_AHEAD_M, self.feel.drop_truth).first() {
             let link = link_time::Link { kind: link_time::Kind::Drop, take_off: pose.feet, landing, top: None };
@@ -3897,9 +3701,6 @@ impl Motor {
                 super::path::DropRecord::Walk | super::path::DropRecord::None => drop_walks::skipped_as_descent(),
             }
         }
-        if held && !self.sprinting {
-            sprint_turns::overruled(sprint_turns::Overrule::Drop);
-        }
         if let Some(release) = self.release {
             match release.edge {
                 None if self.sprinting => {
@@ -3918,7 +3719,7 @@ impl Motor {
                 _ => {}
             }
         }
-        (low, turns, straight)
+        low
     }
 
     /// The route's next jump, if its take-off is within [`LINE_UP_FROM_M`]
@@ -3965,19 +3766,11 @@ impl Motor {
         let sprint_gap = self.feel.sprint_gaps && matches!(leap, Leap::SprintGap(_));
         let sprint = sprint_ledge || sprint_gap;
         let band = self.feel.band_jump_gate && sprint_ledge && self.over_walk_top(landing.y - take_off.y);
-        // A body in a fight or a rush climbs a low top by the sprint lift ([`Feel::fight_lift`]); the face, the run and
-        // the bar are asked below.
-        let lift_open = self.feel.fight_lift
-            && pose.urgent
-            && !pose.no_jump
-            && matches!(leap, Leap::Ledge | Leap::SprintLedge)
-            && landing.y - take_off.y <= LIFT_MAX_RISE_M;
         // [fix-move, owner-16 row 29] A plain jump link (no press stored) up to the standing jump's top, walked to: pressed from a
         // stand at its lead ([`LEDGE_STAND_LEAD_M`]), as the slow press of A386 is (rest at the point, then the press).
         let stand_ledge = self.feel.ledge_press == LedgePress::Stand
             && matches!(leap, Leap::Ledge)
             && !sprint
-            && !lift_open
             && landing.y - take_off.y <= STANDING_JUMP_M;
         let leap = if stand_ledge {
             Leap::Gap(GapPress {
@@ -3994,7 +3787,7 @@ impl Motor {
         // forecast ([`Feel::press_forecast`]); lined up from as far as a sprint jump, so its lock is [`LOCK_TICKS`] before the zone
         // and its run-up behind that.
         let flyer = flyer.filter(|flyer| self.feel.press_forecast && flyer.ready() && matches!(leap, Leap::Gap(_)) && !sprint);
-        if before_route > if sprint || lift_open || flyer.is_some() { SPRINT_LINE_UP_FROM_M } else { LINE_UP_FROM_M } {
+        if before_route > if sprint || flyer.is_some() { SPRINT_LINE_UP_FROM_M } else { LINE_UP_FROM_M } {
             self.links.lost(link_time::Lost::Far);
             return None;
         }
@@ -4066,7 +3859,6 @@ impl Motor {
                 && (t.landing - landing).length() < 0.3
                 && t.pressed.is_none_or(|at| self.since(at) < TRY_KEPT_S)
                 && t.band.last().is_none_or(|at| self.since(at) < TRY_KEPT_S)
-                && t.lift_seen.is_none_or(|at| self.since(at) < TRY_KEPT_S)
         };
         let mut jump = match self.jump_try {
             Some(t) if same(&t) => t,
@@ -4080,10 +3872,6 @@ impl Motor {
                 counted: false,
                 sprint_counted: false,
                 band: BandTry::Approaching,
-                lift: LiftTry::Open,
-                lift_noted: false,
-                lift_seen: None,
-                lift_refused_at_face: None,
                 faced: false,
                 walk_up: WalkUp::ToRest,
                 wait: None,
@@ -4169,55 +3957,25 @@ impl Motor {
             if stand_ledge { Leap::Ledge } else { leap },
             take_off.y - feet.y,
             landing.y - feet.y,
-            if sprint || lift_open { SPRINT_JUMP_LOW_M } else { STANDING_JUMP_M },
+            if sprint { SPRINT_JUMP_LOW_M } else { STANDING_JUMP_M },
         );
-        // The sprint lift: up this face, with the top deep enough, a clear run before it and a body the client lets sprint.
-        let mut lifting = lift_open && jump.lift != LiftTry::GaveUp;
-        if lifting {
-            let why = if !route.ledge_top(k).is_some_and(|depth| depth >= LIFT_TOP_M) {
-                Some(lifts::Refused::TopShort)
-            } else if pose.sprint_block.is_some() || self.tired {
-                // The client takes no sprint now (aiming, firing, a reload, a hit, the bar, a battery), or the bar is spent for
-                // the motor: the lift needs the sprint held against the face for the client's hold, so the jump is the way up.
-                Some(lifts::Refused::Blocked)
-            } else if !matches!(jump.lift, LiftTry::Lifting { at_face: Some(_) }) && !clear(at(LIFT_RUN_UP_M)) {
-                // Asked before the face only: `clear` is the body's line to the point, and from the face the run is run (the
-                // bench: half the lifts left at their face were left for this).
-                Some(lifts::Refused::NoRunUp)
-            } else {
-                None
-            };
-            if let Some(why) = why {
-                lifting = false;
-                if matches!(jump.lift, LiftTry::Lifting { at_face: Some(_) }) {
-                    jump.lift_refused_at_face = Some(why);
-                } else if !jump.lift_noted {
-                    jump.lift_noted = true;
-                    lifts::refused(why);
-                }
-            } else {
-                jump.lift_refused_at_face = None;
-            }
-        }
         // A running body keeps its sprint into a walking jump up a deep top: the sprint jump carries it up and on.
         let through = self.feel.sprint_through
-            && !lifting
             && pose.gait.runs()
             && !pose.no_jump
             && pose.sprint_block.is_none()
             && leap == Leap::Ledge
             && route.ledge_top(k).is_some_and(|depth| depth >= mapdata::grid::SPRINT_TOP_M)
             && clear(at(SPRINT_RUN_UP_M));
-        let sprint = sprint || lifting || through;
-        if lifting || through {
+        let sprint = sprint || through;
+        if through {
             self.lining = Lining::Sprint;
         }
         // A gap link is pressed at its own point: the run-up starts
         // [`mapdata::grid::gap::GAP_RUN_UP_M`] behind it, or the jump is
         // walked into from wherever the line is clear (it presses there).
         let run_up = match leap {
-            // A lift is run up to from the sprint jump's run where it is clear, else from the least the lift needs.
-            Leap::Ledge | Leap::SprintLedge if lifting || through => {
+            Leap::Ledge | Leap::SprintLedge if through => {
                 [SPRINT_RUN_UP_M, LIFT_RUN_UP_M].into_iter().find(|&m| clear(at(m))).unwrap_or(LIFT_RUN_UP_M)
             }
             // A band jump runs up over the grid's run (the floor it proved straight behind the take-off), not less. The
@@ -4295,25 +4053,6 @@ impl Motor {
         let (dx, dz) = (feet.x - line_from.x, feet.z - line_from.z);
         let along = dx * way[0] + dz * way[1];
         let side = (dx * way[1] - dz * way[0]).abs();
-        if lifting {
-            // The lift stands at the face while the client holds it, then goes up; one that is not up in time is a jump.
-            let mut at_face = match jump.lift {
-                LiftTry::Lifting { at_face } => at_face,
-                _ => None,
-            };
-            if at_face.is_none() && -along <= LIFT_FACE_M {
-                at_face = Some(self.clock);
-                lifts::tried(landing.y - take_off.y);
-            }
-            jump.lift_seen = Some(self.clock);
-            if at_face.is_some_and(|at| self.since(at) > LIFT_WAIT_S || pose.sprint_block.is_some()) {
-                jump.lift = LiftTry::GaveUp;
-                lifts::failed(landing.y - take_off.y, pose.sprint_block.is_some());
-                lifting = false;
-            } else {
-                jump.lift = LiftTry::Lifting { at_face };
-            }
-        }
         let on_line =
             !under && side <= LINED_SIDE_M && along <= LINED_PAST_M && along >= -(run_up + LINED_BEHIND_M);
         if jump.back && !in_the_air {
@@ -4412,11 +4151,7 @@ impl Motor {
         };
         // A sprint gap link is lined up only over its last metres: the run before it follows the route and may turn onto
         // the jump's way (the run along a rail, the jump across it).
-        // A lift that has reached its face is on the jump's line until it is up: the climb carries the body past the
-        // take-off, which is no reason to turn it back to the run-up.
-        let climbing = lifting && matches!(jump.lift, LiftTry::Lifting { at_face: Some(_) });
         let lined = in_the_air
-            || climbing
             || match cast {
                 Some(cast) => cast != CastKeys::Approach && on_line && !jump.back,
                 None => on_line && !jump.back && (!slow || jump.walk_up == WalkUp::Walking),
@@ -4482,7 +4217,6 @@ impl Motor {
             });
         self.keep_try(jump);
         let kind = match leap {
-            Leap::Ledge | Leap::SprintLedge if lifting => link_time::Kind::Lift,
             Leap::Ledge if through => link_time::Kind::Through,
             Leap::Ledge => link_time::Kind::Walking,
             Leap::SprintLedge => link_time::Kind::SprintBand,
@@ -4502,9 +4236,7 @@ impl Motor {
             stand,
             let_go,
             leap,
-            approach: if lifting {
-                Approach::Lift
-            } else if stand_ledge {
+            approach: if stand_ledge {
                 Approach::Stand
             } else if through {
                 Approach::Through
@@ -5304,18 +5036,7 @@ impl Motor {
             self.bench_hold(PressHeld::Lift);
             return 0;
         }
-        // At the take-off's place (along the jump's way) under its floor, out of reach of any jump, and not in a jump:
-        // another floor, so the jump is given up and the route planned again ([`Feel::press_in_reach`]).
-        let landed = jump.pressed.is_none_or(|at| self.since(at) >= CARRY_S);
         let most = if ahead.approach.sprints() { SPRINT_JUMP_LOW_M } else { STANDING_JUMP_M };
-        if !forecast && self.feel.press_in_reach && landed && ahead.before <= 0.0 && ahead.out_of_reach(most) {
-            jump.tries = JUMP_TRIES;
-            self.keep_try(jump);
-            low_presses::gave_up();
-            #[cfg(test)]
-            self.bench_hold(PressHeld::GaveUpUnder);
-            return 0;
-        }
         // A sprint jump is pressed at speed with sprint held (or, past its take-off, as it is: the try counts).
         let band = self.feel.band_jump_gate
             && ahead.approach.sprints()
@@ -5780,24 +5501,6 @@ impl Motor {
             && (t.landing - landing).length() < 0.3
         {
             t.tries = 0;
-        }
-    }
-
-    fn follow_lift(&mut self, feet: Vec3) {
-        let clock = self.clock;
-        let since = |at: u32| clock.wrapping_sub(at) as f32 * TICK_S;
-        if let Some(t) = self.jump_try.as_mut()
-            && let LiftTry::Lifting { at_face: Some(_) } = t.lift
-        {
-            if is_up(feet, t.take_off, t.landing) {
-                t.lift = LiftTry::Open;
-                lifts::up(t.landing.y - t.take_off.y);
-            } else if t.lift_seen.is_some_and(|at| since(at) > LIFT_RESUME_S) {
-                // The walk has not asked for the lift at this face for a while (a refusal that stayed, or the route went
-                // on to another leg): its outcome is counted and the jump is the way up.
-                t.lift = LiftTry::GaveUp;
-                lifts::left(t.landing.y - t.take_off.y, t.lift_refused_at_face);
-            }
         }
     }
 
@@ -8686,21 +8389,6 @@ mod tests {
         (route, ledge)
     }
 
-    /// A body in a fight runs at the face of a low top with the sprint held and presses no jump: the client lifts it
-    /// (`Feel::fight_lift`). The lift is counted tried and up, by its band.
-    #[test]
-    fn a_body_in_a_fight_lifts_a_low_top_with_no_jump() {
-        let (mut route, ledge) = lift_route();
-        let before = lifts::counts();
-        let climb = climb_ledge_urgent(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 400, false, 0, Feel { fight_lift: true, ..Feel::default() }, true);
-        assert!(climb.presses.is_empty(), "no press: {:?}", climb.presses);
-        assert!(climb.up, "{:?}", climb.poses.last());
-        let after = lifts::counts();
-        let band = 2; // 0.95-1.05
-        assert!(after[0][band] > before[0][band], "tried");
-        assert!(after[1][band] > before[1][band], "up");
-    }
-
     /// A trace (not a check): a running body on a long straight to a 1.0 m ledge, speed and keys by tick, `--nocapture`.
     #[test]
     #[ignore = "a trace for reading, not a check"]
@@ -8709,7 +8397,7 @@ mod tests {
         let mut route = Route::new(vec![p(0.0, 0.0, false), p(20.0, 0.0, false), p(20.4, 1.0, true), p(40.0, 1.0, false)])
             .with_ledge_top(Vec3::new(20.4, 1.0, 0.0), 1.0);
         let ledge = Ledge { take_off: Vec3::new(20.0, 0.0, 0.0), way: [1.0, 0.0], face: 0.2, reach: 1.6, gets_up: true, lifts: false };
-        let feel = Feel { sprint_through: false, fight_lift: false, ..Feel::default() };
+        let feel = Feel { sprint_through: false, ..Feel::default() };
         let climb = climb_ledge_urgent(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 700, false, 0, feel, false);
         for (t, (pose, d)) in climb.poses.iter().zip(&climb.decisions).enumerate() {
             if pose.feet.x > 12.0 {
@@ -8726,7 +8414,7 @@ mod tests {
         let (route, ledge) = lift_route();
         let pressed_at = |top: f32, through: bool| {
             let mut route = Route::new(route.points().to_vec()).with_ledge_top(Vec3::new(8.4, 1.0, 0.0), top);
-            let feel = Feel { sprint_through: through, fight_lift: false, ..Feel::default() };
+            let feel = Feel { sprint_through: through, ..Feel::default() };
             let mut ledge = Ledge { lifts: false, ..ledge_copy(&ledge) };
             ledge.reach = 1.6;
             let climb = climb_ledge_urgent(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 500, false, 0, feel, false);
@@ -8759,125 +8447,13 @@ mod tests {
         assert!(after[3][2] > before[3][2], "a calm jump");
     }
 
-    /// With the switch off a body in a fight jumps too.
+    /// A body in a fight jumps too.
     #[test]
     fn a_fight_lift_switched_off_is_a_jump() {
         let (mut route, ledge) = lift_route();
-        let feel = Feel { fight_lift: false, ..Feel::default() };
-        let climb = climb_ledge_urgent(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 400, false, 0, feel, true);
+        let climb = climb_ledge_urgent(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 400, false, 0, Feel::default(), true);
         assert_eq!(climb.presses.len(), 1, "{:?}", climb.presses);
         assert!(climb.up);
-    }
-
-    /// A top the planner did not find deep enough or did not measure, a body the client lets take no sprint: jumped, not
-    /// lifted, and the refusal counted.
-    #[test]
-    fn a_fight_does_not_lift_what_the_client_does_not() {
-        let jumped = |route: &mut Route, ledge: &Ledge, block: Option<SprintBlock>| {
-            let mut rng = Rng::new(17);
-            let mut motor = Motor::new(Feel { sway: 0.0, fight_lift: true, ..Feel::default() }, &mut rng);
-            let mut pose = Pose { feet: Vec3::ZERO, yaw: yaw_of([1.0, 0.0]), urgent: true, sprint_block: block, ..Default::default() };
-            let mut blend = crate::v026g::bots::kin::Blend::default();
-            let kin = Kinematics::default();
-            let mut pressed = false;
-            for _ in 0..300 {
-                let (decision, _) = motor.walk(route, &pose, 5.0, |_| true);
-                pressed |= decision.keys & key::JUMP != 0;
-                pose.yaw = wrap(pose.yaw + decision.turn.0);
-                let local = blend.tick(kin.target_local(decision.keys, 1.0), kin.blend_ticks);
-                let velocity = crate::v026g::bots::kin::to_world(local, pose.yaw);
-                let x = (pose.feet.x + velocity[0] * TICK_S).min(ledge.take_off.x + ledge.face);
-                pose.speed = (x - pose.feet.x).abs() / TICK_S;
-                pose.velocity = velocity;
-                pose.feet.x = x;
-                if pressed {
-                    break;
-                }
-            }
-            pressed
-        };
-        let (route, ledge) = lift_route();
-        let before = lifts::refusals();
-        let mut shallow = Route::new(route.points().to_vec()).with_ledge_top(Vec3::new(8.4, 1.0, 0.0), 0.2);
-        assert!(jumped(&mut shallow, &ledge, None), "a shallow top is jumped");
-        let mut unknown = Route::new(route.points().to_vec());
-        assert!(jumped(&mut unknown, &ledge, None), "an unmeasured top is jumped");
-        let mut carried = route.clone();
-        assert!(jumped(&mut carried, &ledge, Some(SprintBlock::Carrying)), "a carrier jumps");
-        let after = lifts::refusals();
-        assert!(after[0] >= before[0] + 2, "top short counted: {before:?} {after:?}");
-        assert!(after[1] > before[1], "blocked counted: {before:?} {after:?}");
-    }
-
-    /// A body with no clear run before the face does not lift: the jump is pressed from where it stands.
-    #[test]
-    fn a_fight_with_no_run_before_the_face_jumps() {
-        let (mut route, ledge) = lift_route();
-        let mut rng = Rng::new(17);
-        let mut motor = Motor::new(Feel { sway: 0.0, fight_lift: true, ..Feel::default() }, &mut rng);
-        motor.walking = true;
-        let pose = Pose { feet: ledge.take_off, yaw: yaw_of([1.0, 0.0]), speed: 1.0, urgent: true, ..Default::default() };
-        let before = lifts::refusals();
-        let mut pressed = false;
-        for _ in 0..60 {
-            let (decision, _) = motor.walk(&mut route, &pose, 5.0, |p| p.x >= ledge.take_off.x - 0.5);
-            pressed |= decision.keys & key::JUMP != 0;
-        }
-        assert!(pressed, "a body with no run jumps");
-        assert!(lifts::refusals()[2] > before[2], "no run counted");
-    }
-
-    /// A lift that has stood at the face for [`LIFT_WAIT_S`] and is not up is given up for the jump, counted failed.
-    #[test]
-    fn a_lift_that_does_not_get_up_is_a_jump_after_a_second() {
-        let (mut route, mut ledge) = lift_route();
-        ledge.lifts = false; // the client does not lift here
-        let before = lifts::counts();
-        let climb = climb_ledge_urgent(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 600, false, 0, Feel { fight_lift: true, ..Feel::default() }, true);
-        assert_eq!(climb.presses.len(), 1, "the jump is pressed after the lift: {:?}", climb.presses);
-        assert!(climb.up, "and gets up: {:?}", climb.poses.last());
-        let after = lifts::counts();
-        assert!(after[2][2] > before[2][2], "failed");
-        assert!(after[4][2] > before[4][2], "the jump pressed in a fight");
-    }
-
-    /// A lift that reached its face and is not asked for again (the walk aims, the route goes on) is left after
-    /// [`LIFT_RESUME_S`]: counted left with its cause, the jump is the way up, and it is no longer a lift at its face.
-    #[test]
-    fn a_lift_not_asked_for_again_is_left_with_its_cause() {
-        let mut rng = Rng::new(3);
-        let mut motor = Motor::new(Feel::default(), &mut rng);
-        let (take_off, landing) = (Vec3::new(8.0, 0.0, 0.0), Vec3::new(8.4, 1.0, 0.0));
-        motor.jump_try = Some(JumpTry {
-            take_off,
-            landing,
-            tries: 0,
-            pressed: None,
-            back: false,
-            counted: false,
-            sprint_counted: false,
-            band: BandTry::Approaching,
-            lift: LiftTry::Lifting { at_face: Some(0) },
-            lift_noted: false,
-            lift_seen: Some(0),
-            lift_refused_at_face: Some(lifts::Refused::Blocked),
-            faced: false,
-            walk_up: WalkUp::ToRest,
-            wait: None,
-            hold: None,
-        });
-        let before = lifts::left_counts();
-        let band = 2; // 0.95-1.05
-        motor.follow_lift(take_off);
-        assert_eq!(lifts::left_counts(), before, "just seen: not left yet");
-        motor.clock = (LIFT_RESUME_S / TICK_S) as u32 + 2;
-        assert!(!motor.lift_at_face(), "not seen this tick: no lift at its face");
-        motor.follow_lift(take_off);
-        let after = lifts::left_counts();
-        assert_eq!(after[1][band], before[1][band] + 1, "left for a blocked sprint");
-        assert_eq!(motor.jump_try.map(|t| t.lift), Some(LiftTry::GaveUp));
-        motor.follow_lift(take_off);
-        assert_eq!(lifts::left_counts(), after, "counted once");
     }
 
     /// A walking jump up a ledge with a short top is pressed farther before its take-off, when the route knows
@@ -9945,34 +9521,29 @@ mod tests {
 
     /// A ledge whose take-off is 0.6 m over the floor the body walks (the route's take-off on a step the body is not
     /// on, as at Vostok Radar Station and Mamayev Kurgan, A198): the landing is 1.5 m over the feet, out of any jump's
-    /// reach. It is never pressed, the switch on or off (the hold is always on); with `press_in_reach` it is given up at the
-    /// take-off's place; off, the walk goes on up the route's legs, and a body held still there with its walk held has the
-    /// try's deadline ([`Motor::jump_key`], the stuck watch left to the motor at a link): the link fails after [`JUMP_TRIES`]
-    /// waits of [`PRESS_WAIT_S`], not before, where it was held forever. An ordinary ledge is climbed the same with the switch
-    /// on and off.
+    /// reach. It is never pressed (the hold is always on): the walk goes on up the route's legs, and a body held still
+    /// there with its walk held has the try's deadline ([`Motor::jump_key`], the stuck watch left to the motor at a link):
+    /// the link fails after [`JUMP_TRIES`] waits of [`PRESS_WAIT_S`], not before, where it was held forever. An ordinary
+    /// ledge is climbed as before.
     #[test]
-    fn a_jump_out_of_reach_of_the_feet_is_not_pressed_with_press_in_reach() {
+    fn a_jump_out_of_reach_of_the_feet_is_not_pressed() {
         let p = |x: f32, y: f32, jump: bool| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump: jump.then_some(ledge_to(y)), low: false };
         let high = || {
             let route = Route::new(vec![p(0.0, 0.0, false), p(4.6, 0.6, false), p(5.0, 1.5, true), p(10.0, 1.5, false)]);
             let ledge = Ledge { take_off: Vec3::new(4.6, 0.0, 0.0), way: [1.0, 0.0], face: 0.2, reach: 1.2, gets_up: false, lifts: false };
             (route, ledge)
         };
-        for on in [false, true] {
-            let feel = Feel { press_in_reach: on, ..Feel::default() };
-            let (mut route, ledge) = high();
-            let climb = climb_ledge_feel(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 800, false, 0, feel.clone());
-            assert!(climb.presses.is_empty(), "on {on}: {:?}", climb.presses);
-            assert_eq!(climb.walked, Walked::JumpFailed(Vec3::new(4.6, 0.6, 0.0)), "on {on}: {:?}", climb.poses.last());
-            if !on {
-                let held_s = climb.poses.len() as f32 * TICK_S;
-                assert!(held_s >= JUMP_TRIES as f32 * PRESS_WAIT_S, "the deadline's waits, not sooner: {held_s:.2} s");
-            }
-            let (mut route, ledge) = up_a_ledge(false);
-            let climb = climb_ledge_feel(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 300, false, 0, feel);
-            assert!(climb.up, "on {on}: {:?}", climb.poses.last());
-            assert_eq!(climb.presses.len(), 1, "on {on}: {:?}", climb.presses);
-        }
+        let feel = Feel::default();
+        let (mut route, ledge) = high();
+        let climb = climb_ledge_feel(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 800, false, 0, feel.clone());
+        assert!(climb.presses.is_empty(), "{:?}", climb.presses);
+        assert_eq!(climb.walked, Walked::JumpFailed(Vec3::new(4.6, 0.6, 0.0)), "{:?}", climb.poses.last());
+        let held_s = climb.poses.len() as f32 * TICK_S;
+        assert!(held_s >= JUMP_TRIES as f32 * PRESS_WAIT_S, "the deadline's waits, not sooner: {held_s:.2} s");
+        let (mut route, ledge) = up_a_ledge(false);
+        let climb = climb_ledge_feel(&mut route, &ledge, Vec3::ZERO, yaw_of([1.0, 0.0]), 300, false, 0, feel);
+        assert!(climb.up, "{:?}", climb.poses.last());
+        assert_eq!(climb.presses.len(), 1, "{:?}", climb.presses);
     }
 
     /// A body a floor under a ledge jump's take-off (the route's walk steps up to it not yet walked), out of reach of the jump,
@@ -10224,8 +9795,7 @@ mod tests {
     }
 
     /// Out of a blast (register #30) the sprint is taken on a 6 m route, facing the way, with no 10 m straight stretch and no
-    /// facing time to wait for; the same route at a walk is not sprinted before its end, nor a run (`Gait::Run`) under the old
-    /// rule (the default); a run with `feel.sprint_turns` sprints it.
+    /// facing time to wait for; the same route at a walk is not sprinted before its end, nor a run (`Gait::Run`).
     #[test]
     fn an_escape_sprints_on_a_short_route_and_a_walk_does_not() {
         let sprinted = |gait: Gait, feel: Feel| {
@@ -10233,94 +9803,16 @@ mod tests {
             let (decisions, _) = walk_feel(feel, &mut route, Vec3::new(0.0, 0.0, 0.0), yaw_of([1.0, 0.0]), 80, (gait, Floor::Open), &mut Vec::new());
             decisions.iter().filter(|d| d.keys & key::SPRINT != 0).count()
         };
-        let old = Feel { sprint_turns: None, ..Feel::default() };
-        let turns = Feel { sprint_turns: Some(SprintTurns::default()), ..Feel::default() };
-        assert!(sprinted(Gait::Escape, old.clone()) >= 5, "an escape sprints: {}", sprinted(Gait::Escape, old.clone()));
-        assert_eq!(sprinted(Gait::Walk, turns.clone()), 0);
-        assert_eq!(sprinted(Gait::Run, old), 0, "a run needs the long straight under the old rule");
-        assert!(sprinted(Gait::Run, turns) > 0, "with sprint_turns a run sprints the short leg");
+        let feel = Feel::default();
+        assert!(sprinted(Gait::Escape, feel.clone()) >= 5, "an escape sprints: {}", sprinted(Gait::Escape, feel.clone()));
+        assert_eq!(sprinted(Gait::Walk, feel.clone()), 0);
+        assert_eq!(sprinted(Gait::Run, feel), 0, "a run needs the long straight");
     }
 
     /// An escape is the legs running: the sprint into a walking jump is kept as for `Gait::Run`.
     #[test]
     fn an_escape_and_a_run_both_run() {
         assert!(Gait::Escape.runs() && Gait::Run.runs() && !Gait::Walk.runs() && !Gait::Cruise.runs());
-    }
-
-    /// The ticks a body walking `points` from the first, faced along the first leg, holds the sprint keys within `near_m`
-    /// of `at` on its way there (up to and with its nearest to `at`); and in all.
-    fn sprinted_near(feel: &Feel, gait: Gait, points: &[(f32, f32)], at: (f32, f32), near_m: f32) -> (usize, usize) {
-        sprinted_near_on(feel, (gait, Floor::Open), points, at, near_m)
-    }
-
-    /// [`sprinted_near`] on a floor of the kind given all the way.
-    fn sprinted_near_on(feel: &Feel, legs: (Gait, Floor), points: &[(f32, f32)], at: (f32, f32), near_m: f32) -> (usize, usize) {
-        let mut r = route(points);
-        let mut feet = Vec::new();
-        let yaw = yaw_of([points[1].0 - points[0].0, points[1].1 - points[0].1]);
-        let start = Vec3::new(points[0].0, 0.0, points[0].1);
-        let (decisions, _) = walk_feel(feel.clone(), &mut r, start, yaw, 400, legs, &mut feet);
-        let at = Vec3::new(at.0, 0.0, at.1);
-        let nearest = (0..feet.len()).min_by(|&a, &b| feet[a].distance_xz(at).total_cmp(&feet[b].distance_xz(at))).unwrap_or(0);
-        let sprint = |k: &usize| decisions[*k].keys & key::SPRINT != 0;
-        let near = (0..=nearest).filter(sprint).filter(|&k| feet[k].distance_xz(at) <= near_m).count();
-        (near, (0..decisions.len()).filter(sprint).count())
-    }
-
-    /// A leg of `first` metres along +x, then a turn of `deg` degrees (to the left) and `then` metres on.
-    fn turning(first: f32, deg: f32, then: f32) -> [(f32, f32); 3] {
-        let a = deg.to_radians();
-        [(0.0, 0.0), (first, 0.0), (first + then * a.cos(), then * a.sin())]
-    }
-
-    /// `feel.sprint_turns` (A207): a run, and the legs the pace gate decides, sprint a 6 m leg and on through a turn of 60
-    /// degrees, and of 90; the walk does not, nor the gate's legs when the switch is for the run only, nor a run with the
-    /// switch off (the old rule asks 10 m of straight way).
-    #[test]
-    fn with_sprint_turns_a_run_sprints_a_short_leg_and_through_a_turn() {
-        let on = Feel { sprint_turns: Some(SprintTurns::default()), ..Feel::default() };
-        let run_only = Feel {
-            sprint_turns: Some(SprintTurns { gaits: SprintGaits::Run, ..SprintTurns::default() }),
-            ..Feel::default()
-        };
-        for deg in [60.0, 90.0] {
-            let points = turning(6.0, deg, 8.0);
-            let near = |feel: &Feel, gait| sprinted_near(feel, gait, &points, points[1], 2.0).0;
-            assert!(near(&on, Gait::Run) >= 5, "{deg}: a run into the turn: {}", near(&on, Gait::Run));
-            assert!(near(&on, Gait::Cruise) >= 5, "{deg}: the gate's legs: {}", near(&on, Gait::Cruise));
-            // And on through it: the second leg's first metres are sprinted too.
-            let after = (points[1].0 + 1.5 * deg.to_radians().cos(), 1.5 * deg.to_radians().sin());
-            assert!(sprinted_near(&on, Gait::Run, &points, after, 1.0).0 >= 1, "{deg}: through the turn");
-            assert_eq!(near(&on, Gait::Walk), 0, "{deg}: a walk");
-            assert_eq!(near(&run_only, Gait::Cruise), 0, "{deg}: the switch for the run only");
-            assert_eq!(near(&Feel { sprint_turns: None, ..Feel::default() }, Gait::Run), 0, "{deg}: the old rule");
-        }
-    }
-
-    /// `feel.sprint_turns`: a turn sharper than `sharp_deg` is not sprinted into: the sprint of the leg before it is let go
-    /// of `release_m` before it; and the route's end keeps the old rule's release ([`Feel::sprint_until_m`]).
-    #[test]
-    fn with_sprint_turns_the_sprint_is_let_go_of_before_a_sharp_turn_and_the_end() {
-        let on = Feel { sprint_turns: Some(SprintTurns::default()), ..Feel::default() };
-        let points = turning(12.0, 150.0, 12.0);
-        let (at_turn, all) = sprinted_near(&on, Gait::Run, &points, points[1], 0.8);
-        assert!(all >= 20, "the leg before is sprinted: {all}");
-        assert_eq!(at_turn, 0, "not into the sharp turn");
-        let (at_end, _) = sprinted_near(&on, Gait::Run, &points, points[2], 2.5);
-        assert_eq!(at_end, 0, "not into the route's end");
-    }
-
-    /// On an edge's floor ([`Floor::Edge`]) the old rule decides: the 6 m leg into a turn of 60 degrees is not sprinted, a
-    /// leg of 14 m is, and let go of before its corner.
-    #[test]
-    fn with_sprint_turns_the_old_rule_decides_at_an_edge() {
-        let on = Feel { sprint_turns: Some(SprintTurns::default()), ..Feel::default() };
-        let short = turning(6.0, 60.0, 8.0);
-        assert!(sprinted_near_on(&on, (Gait::Run, Floor::Open), &short, short[1], 2.0).0 >= 5, "open: sprinted");
-        assert_eq!(sprinted_near_on(&on, (Gait::Run, Floor::Edge), &short, short[1], 2.0).1, 0, "edge: a short leg is walked");
-        let long = turning(14.0, 60.0, 8.0);
-        let (into, all) = sprinted_near_on(&on, (Gait::Run, Floor::Edge), &long, long[1], 2.0);
-        assert!(all >= 10 && into == 0, "edge: the long leg is sprinted ({all}), let go before the corner ({into})");
     }
 
     /// A doorway's centre and the corner 1 m past it turn the way by 100 degrees together: one turn, read through

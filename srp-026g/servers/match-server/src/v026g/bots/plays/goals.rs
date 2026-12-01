@@ -234,11 +234,10 @@ pub(crate) mod fine_any {
     pub(crate) enum Play {
         Cut,
         HoldExit,
-        CrossfirePeek,
     }
 
-    static CHECKS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
-    static FOUND: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+    static CHECKS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+    static FOUND: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
     #[cfg(test)]
     static SAME: AtomicU64 = AtomicU64::new(0);
     #[cfg(test)]
@@ -258,9 +257,13 @@ pub(crate) mod fine_any {
         found
     }
 
-    /// (checks, found) by play (Cut, HoldExit, Crossfire's peek spots) since the last take, and zero again.
+    /// (checks, found) by play (Cut, HoldExit, and legacy 0 slot) since the last take, and zero again.
     pub(crate) fn take() -> [(u64, u64); 3] {
-        [0, 1, 2].map(|i| (CHECKS[i].swap(0, Relaxed), FOUND[i].swap(0, Relaxed)))
+        [
+            (CHECKS[0].swap(0, Relaxed), FOUND[0].swap(0, Relaxed)),
+            (CHECKS[1].swap(0, Relaxed), FOUND[1].swap(0, Relaxed)),
+            (0, 0),
+        ]
     }
 
     /// TEST ONLY: the dual run's (same, differ) since the last take, and zero again.
@@ -835,23 +838,6 @@ mod tests {
         // This bot's tuning with the rule off: the crate is cover again, as it was.
         s.tuning.cover.pierce = None;
         assert_eq!(s.cx(0).exposed_to(25.0, 1000, 15.0), None);
-    }
-
-    /// `spacing.callouts` SeenOnly: a play aimed at a place follows a track no older than the steering age; today any age.
-    #[test]
-    fn a_track_older_than_the_steering_age_steers_no_play_when_callouts_are_seen_only() {
-        use crate::v026g::bots::know::Source;
-        use crate::v026g::bots::tuning::Callouts;
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
-        s.bot(0, 0, Vec3::new(14.0, 0.0, 24.0));
-        s.enemy(5, 1, Vec3::new(40.0, 0.0, 24.0), Some(Source::Heard));
-        assert!(s.cx(0).known_place(5).is_some());
-        s.tuning.spacing.callouts = Callouts::SeenOnly { steer_age_ms: 8_000 };
-        assert!(s.cx(0).known_place(5).is_some(), "just heard");
-        s.view.clock += 9_000;
-        assert!(s.cx(0).known_place(5).is_none(), "9 s old: past the age");
-        s.tuning.spacing.callouts = Callouts::SeenAndHeard;
-        assert!(s.cx(0).known_place(5).is_some(), "today: any age");
     }
 
     #[test]

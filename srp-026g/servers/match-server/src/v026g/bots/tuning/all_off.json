@@ -30,7 +30,6 @@
       "grenade_held_recheck": false,
       "grenade_land_m": 12.0,
       "grenade_lead_s": 4.0,
-      "grenade_push_tracks": true,
       "grenade_repick": false,
       "grenade_commit": false,
       "grenade_search": false,
@@ -82,7 +81,6 @@
     "sprint_by": "facing",
     "sprint_gaps": false,
     "sprint_through": false,
-    "sprint_turns": null,
     "unclear_aim": false,
     "view_rule": "free",
     "zone_lines": false
@@ -135,8 +133,6 @@
   },
   "spacing": {
     "apart": false,
-    "apart_tie": false,
-    "lane": null,
     "lane_draw": null,
     "queue": null
   },

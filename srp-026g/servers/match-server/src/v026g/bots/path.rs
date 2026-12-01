@@ -1792,18 +1792,14 @@ pub mod unverified {
         [&KEPT, &WALKED, &FAILED_AHEAD, &FAILED_ON_LEG, &PASSED].map(|c| c.swap(0, Relaxed))
     }
 
-    static CARRIED_GATES: AtomicU64 = AtomicU64::new(0);
     static CARRIED_SPLICE: AtomicU64 = AtomicU64::new(0);
     static CUT_SPLICE: AtomicU64 = AtomicU64::new(0);
     static CARRIED_JUMP_STAND: AtomicU64 = AtomicU64::new(0);
 
-    /// Legs carried into a route made from another: through its door gates ([`super::Route::door_centred`]), a splice
+    /// Legs carried into a route made from another: through a splice
     /// ([`super::Route::spliced`]: a threat detour or a relay, the route's own legs on both sides and the detour's), a jump or a
     /// stand put on it ([`super::Route::then_jump`], [`super::Route::from_stand`]); and the route's own legs a splice replaced
     /// with its stretch (the detour's legs in their place).
-    pub(super) fn carried_gates(n: usize) {
-        CARRIED_GATES.fetch_add(n as u64, Relaxed);
-    }
     pub(super) fn carried_splice(n: usize) {
         CARRIED_SPLICE.fetch_add(n as u64, Relaxed);
     }
@@ -1813,10 +1809,15 @@ pub mod unverified {
     pub(super) fn carried_jump_stand(n: usize) {
         CARRIED_JUMP_STAND.fetch_add(n as u64, Relaxed);
     }
-    /// Those counts, set back to 0: carried through door gates, through a splice, through a jump or a stand; cut with a
+    /// Those counts, set back to 0: carried through door gates (always 0), through a splice, through a jump or a stand; cut with a
     /// spliced stretch.
     pub fn take_carried() -> [u64; 4] {
-        [&CARRIED_GATES, &CARRIED_SPLICE, &CARRIED_JUMP_STAND, &CUT_SPLICE].map(|c| c.swap(0, Relaxed))
+        [
+            0,
+            CARRIED_SPLICE.swap(0, Relaxed),
+            CARRIED_JUMP_STAND.swap(0, Relaxed),
+            CUT_SPLICE.swap(0, Relaxed),
+        ]
     }
 }
 
@@ -2482,75 +2483,6 @@ impl Route {
                 (new_at[k - 1] + (d - self.along[k - 1]) * scale, y)
             })
             .collect()
-    }
-
-    /// This route with the middle of each doorway it crosses as a corner and a gate (`doors::centre_of`, [`Route::gate_within`]):
-    /// a walked leg that crosses a doorway gets a corner at its middle, kept where both new legs are straight walks over the
-    /// floors. The floors' heights keep their places along the legs. Legs of a jump, a drop or under a low floor are left as
-    /// they are.
-    pub fn door_centred(self, grid: &WalkGrid) -> Self {
-        let n = self.points.len();
-        if n < 2 {
-            return self;
-        }
-        let mut points: Vec<Waypoint> = Vec::with_capacity(n + 2);
-        // Per old leg (the one into point k): the corner put in it, if any.
-        let mut corner: Vec<Option<Vec3>> = vec![None; n];
-        for k in 0..n {
-            if k > 0 {
-                let (a, b) = (self.points[k - 1], self.points[k]);
-                // [walk lane] Not on a lane walk's legs (its side step, its line): the line is the walk check's own.
-                let lane_leg = self.lane_walks.iter().any(|&(foot, top, _)| a.node == foot && (b.node == top || b.node == foot));
-                if b.jump.is_none() && !b.low && b.at.y - a.at.y > -DROP_LINK_MIN_M
-                    && !lane_leg
-                    && let Some(c) = super::doors::centre_of(grid, a.at, b.at)
-                    && let Some(node) = grid.locate(c, 0.3)
-                    && straight(grid, a.node, node)
-                    && straight(grid, node, b.node)
-                {
-                    points.push(Waypoint { at: c, node, jump: None, low: false });
-                    corner[k] = Some(c);
-                }
-            }
-            points.push(self.points[k]);
-        }
-        if corner.iter().all(Option::is_none) {
-            return self;
-        }
-        let mut new_at = Vec::with_capacity(n);
-        let mut total = 0.0f32;
-        for k in 0..n {
-            if k > 0 {
-                let (a, b) = (self.points[k - 1].at, self.points[k].at);
-                total += corner[k].map_or(a.distance_xz(b), |c| a.distance_xz(c) + c.distance_xz(b));
-            }
-            new_at.push(total);
-        }
-        let floors = self.rescaled_floors(&new_at);
-        let Self {
-            sprint_drops, ledge_leads, ledge_tops, mut gates, risers, crouch_climbs, planned, below_walk_m, past_drop, walk_offs, lane_walks, unverified, leg_paths, ..
-        } = self;
-        gates.extend(corner.iter().flatten());
-        // [pull unknown] The unverified legs end at the same waypoints, now after the gates put in before them. A gate put in on
-        // such a leg splits it: the leg is still tested by its own floors (`a`, `b`) before the body walks to its end, and laid
-        // again from them ([`Route::relaid_leg`] finds its start by its first floor).
-        let shift = |to: usize| to + corner[..=to].iter().filter(|c| c.is_some()).count();
-        let mut route = Self::with_floors(points, floors);
-        route.unverified = unverified.into_iter().map(|leg| UnverifiedLeg { to: shift(leg.to), ..leg }).collect();
-        route.leg_paths = leg_paths;
-        unverified::carried_gates(route.unverified.len());
-        route.walk_offs = walk_offs;
-        route.lane_walks = lane_walks;
-        route.sprint_drops = sprint_drops;
-        route.ledge_leads = ledge_leads;
-        route.ledge_tops = ledge_tops;
-        route.gates = gates;
-        route.risers = risers;
-        route.crouch_climbs = crouch_climbs;
-        route.planned = planned;
-        route.below_walk_m = below_walk_m;
-        route.past_drop = past_drop;
-        route
     }
 
     /// This route with a jump from its end onto `to` (on floor `node`): a
@@ -3893,41 +3825,6 @@ mod tests {
             let floors = &route.leg_paths[first..first + count];
             assert_eq!((floors[0].0, floors[count - 1].0), (leg.a, leg.b), "{leg:?}");
         }
-    }
-
-    /// [pull unknown] The door gates ([`Route::door_centred`], on every found route when `door_centres` is on) keep the route's
-    /// unverified legs, each ending on the waypoint it ended on, now after the gates put in before it; a gate on such a leg splits
-    /// it, and the leg is still tested before the body walks to its end and laid again from its floors when it fails. Dropping
-    /// them walked the legs untested (the round bench of 2026-11-27: 170,687 legs kept, 12,899 walked and 12,432 failed).
-    #[test]
-    fn door_gates_keep_the_unverified_legs() {
-        use crate::v026g::bots::body::tests::floor;
-        // Two rooms joined by a 1 m doorway at x 8-9.
-        let mut triangles = floor(0.0, 0.0, 8.0, 6.0, 0.0).to_vec();
-        triangles.extend(floor(8.0, 2.5, 9.0, 3.5, 0.0));
-        triangles.extend(floor(9.0, 0.0, 17.0, 6.0, 0.0));
-        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 17.0, 6.0], 0.25, mapdata::Body::default()).with_pull_walk();
-        let at = |x: f32| grid.locate(Vec3::new(x, 0.0, 3.0), 0.3).unwrap();
-        let kept = pull_straight(&grid, grid.path(at(2.0), at(15.0)).unwrap(), |_| true, &|_, _| false, &|_, _| PullWalk::Unknown, &|_, _| false, &|| {});
-        assert!(!kept.unverified.is_empty(), "its legs wait for their test: {:?}", kept.points);
-        let centred = kept.clone().door_centred(&grid);
-        assert!(!centred.gates().is_empty() && centred.points.len() > kept.points.len(), "a gate in the doorway: {:?}", centred.points);
-        assert_eq!(centred.unverified.len(), kept.unverified.len(), "every unverified leg kept");
-        assert_eq!(centred.leg_paths, kept.leg_paths);
-        assert_legs_hold(&centred);
-        // Tested before the body walks them: one the client walks goes from the list.
-        let mut walked = centred.clone();
-        assert_eq!(walked.verify_ahead(&mut |_, _| PullWalk::Walks), LegCheck::Clear);
-        assert!(walked.unverified.len() < centred.unverified.len());
-        // One that fails is the answer, and is laid again from its floors.
-        let first = centred.unverified[0];
-        let mut failing = centred.clone();
-        let check = failing.verify_ahead(&mut |a, b| if (a, b) == (first.a, first.b) { PullWalk::Fails } else { PullWalk::Unknown });
-        assert!(matches!(check, LegCheck::FailsAhead { leg, .. } | LegCheck::FailsUnderBody { leg, .. } if leg == first), "{check:?}");
-        let feet = centred.points[0].at;
-        let relaid = centred.relaid_leg(first, &grid, feet, &|_, _| PullWalk::Walks).expect("laid again from its floors");
-        assert!(relaid.points.windows(2).all(|w| (w[0].node, w[1].node) != (first.a, first.b)));
-        assert_legs_hold(&relaid);
     }
 
     /// [pull unknown] A threat detour spliced into a route ([`Route::spliced`], `threat.rs`) keeps the route's unverified legs before

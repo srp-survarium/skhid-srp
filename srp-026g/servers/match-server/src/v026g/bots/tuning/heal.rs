@@ -113,30 +113,12 @@ pub enum DrugStops {
     /// A drug that a hit stopped is known stopped: it heals no more in the reckoning, and the item may be pressed
     /// again at once. The press itself is as before (at once, the cover walk in its delay). The default.
     Known,
-    /// [`Self::Known`], and the press waits while hits land: no drug is pressed within `quiet_ms` of the last hit
-    /// that took health, and the bot walks to cover meanwhile, as it does in a press's delay ("break the line of
-    /// sight, then heal": a press under fire is a unit a hit in the next 2 s throws away). Off: its by-side bench
-    /// against [`Self::Known`] (A217, 192 pairs, quiet 1.5 s) wasted fewer drugs in their delay (848 stops against
-    /// 1512) and gained nothing (score -1.8 %, z -1.5; delivered -4.0 %, z -1.6; deaths +1.6 %, z +1.4): the hold
-    /// keeps a hurt body unhealed for `quiet_ms` more and walks it off the fight at every think meanwhile.
-    Wait {
-        /// GUESS: 1.5 s, under the medkit's 2 s delay; the bot learns of a hit a world late.
-        quiet_ms: u32,
-    },
 }
 
 impl DrugStops {
     /// Whether a drug a hit stopped is known stopped.
     pub fn known(self) -> bool {
         !matches!(self, Self::Unknown)
-    }
-
-    /// How long after the last hit that took health a press waits, ms (none: it does not wait).
-    pub fn quiet_ms(self) -> Option<u32> {
-        match self {
-            Self::Wait { quiet_ms } => Some(quiet_ms),
-            Self::Unknown | Self::Known => None,
-        }
     }
 }
 
@@ -215,7 +197,6 @@ impl Check for HealTuning {
             "heal.cover_*",
         )?;
         check((0.0..=1.0).contains(&self.bandage_pain_weight), "heal.bandage_pain_weight")?;
-        check(self.drug_stops.quiet_ms().is_none_or(|ms| ms <= 10_000), "heal.drug_stops.wait.quiet_ms")?;
         check((0.0..=10.0).contains(&self.walk_mps), "heal.walk_mps")
     }
 }

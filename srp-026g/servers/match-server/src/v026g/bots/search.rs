@@ -605,8 +605,6 @@ impl Bots {
         // The log's line of a crossing found and not taken (`crossing::choose`).
         let mut crossing_line: Option<String> = None;
         let (from, to) = pending.ends;
-        // [take.cross_from_zone] The team's tuning asks a crossing's search from a zone floor.
-        let from_zone_on = self.tunings.of(team).take.cross_from_zone.is_some();
         let long_kept = self
             .bots
             .get(pending.place)
@@ -698,20 +696,13 @@ impl Bots {
             }
             // No way, or a long one past zones on all match: a crossing's
             // search (`crossing.rs`).
-            let mut from_zone = false;
             let mut past_shuts = false;
             if !(route.is_some() && long_kept)
                 && (crossing::wanted(tactics, route.as_ref(), from, to, side, objective, &body) || {
-                    from_zone = from_zone_on && crossing::wanted_from_zone(tactics, route.as_ref(), from, to);
-                    from_zone
-                } || {
                     past_shuts = crossing::wanted_past_shuts(tactics, route.as_ref(), from, to, time, side, objective, &filter, held_off);
                     past_shuts
                 })
             {
-                if from_zone {
-                    super::plays::collect::take_counts::count(super::plays::collect::take_counts::Count::ZoneSearchAsked);
-                }
                 #[cfg(test)]
                 if past_shuts {
                     crossing::past_shuts::count(crossing::past_shuts::ASKED);
@@ -722,9 +713,6 @@ impl Bots {
                     tactics, from, to, time, side, objective, &body, &filter, floors,
                 ) {
                     Ok(crossing_route) => {
-                        if from_zone && crossing_route.is_some() {
-                            super::plays::collect::take_counts::count(super::plays::collect::take_counts::Count::ZoneSearchFound);
-                        }
                         #[cfg(test)]
                         if past_shuts && crossing_route.is_some() {
                             crossing::past_shuts::count(crossing::past_shuts::FOUND);

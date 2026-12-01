@@ -40,10 +40,6 @@ pub struct PaceTuning {
     /// A track older than this does not walk the bot, ms (the plays' rule read tracks of any age up to the memory's `sense.drop_ms`: 20 s). A
     /// human who last saw an enemy 10 s ago does not walk for him.
     pub track_age_ms: u32,
-    /// The radar cheat's tracks (`CheatTuning`, owner-approved) count for the ring as they did for the plays' rule.
-    pub ring_radar: bool,
-    /// The team's death spots (a teammate's last place on the minimap) count for the ring.
-    pub ring_death_spots: bool,
     /// Plays that keep the plays' own pace rule (the ring of the feet and of the point handed) with `calm_sprint` on. Default: Collect. Its approach to a battery is
     /// walked whenever a known danger is near the battery, and sprinting it (the gate sees 12 m ahead) cost the batteries modes 5-7 % of the score and 8-10 % of the
     /// deliveries in the head-to-head (N1, `bench` arms A and B/C: the play alone carries the swing). Empty: every play that may run hands `Cruise`.
@@ -68,8 +64,6 @@ impl PaceTuning {
             leave_m: Metres::of(34.0),
             track_age_ms: 20_000,
             goal_clause: false,
-            ring_radar: true,
-            ring_death_spots: true,
             old_rule_plays: vec![PlayKind::Collect],
             ..Self::default()
         }
@@ -87,8 +81,6 @@ impl Default for PaceTuning {
             track_age_ms: 5_000,
             goal_clause: true,
             goal_walk_m: Metres::of(30.0),
-            ring_radar: false,
-            ring_death_spots: false,
             old_rule_plays: Vec::new(),
             reserve: Some(Reserve { stop: Span::of(10.0, 25.0), gap: Span::of(15.0, 30.0) }),
         }

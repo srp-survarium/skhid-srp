@@ -11,9 +11,6 @@ pub(super) const LEAD_OWN_MOST_MS: u32 = 100;
 /// A body farther than this off its route plans again, metres.
 pub(super) const OFF_ROUTE_M: f32 = 3.0;
 
-/// A lane's shifted steering point is on the route's floor when its grid floor is within this of the route point's height, m.
-const LANE_FLOOR_M: f32 = 0.5;
-
 /// A goal that moved this much is planned to again, metres.
 pub(super) const REPLAN_MOVED_M: f32 = 2.0;
 
@@ -435,11 +432,9 @@ impl grenade_threat::Surroundings for BlastAround<'_> {
     }
 }
 
-/// A planned route with the middle of each doorway it crosses as a corner when `ThinkTuning::door_centres` is on
-/// ([`Route::door_centred`]), then its corners kept where the capsule fits when `ThinkTuning::wall_clear_corners` is
+/// A planned route with its corners kept where the capsule fits when `ThinkTuning::wall_clear_corners` is on
 /// ([`Route::wall_cleared`]).
 fn door_route(route: Route, tuning: &Tuning, grid: &mapdata::grid::WalkGrid) -> Route {
-    let route = if tuning.think.door_centres { route.door_centred(grid) } else { route };
     if tuning.think.wall_clear_corners { route.wall_cleared(grid) } else { route }
 }
 
@@ -1555,9 +1550,7 @@ fn drive_tick_inner(
     let mut cached_go = intent.go;
     let mut cached_arrival = Arrival::of(intent.go, me.feet, &tactics.world.grid);
     let walks = cached_arrival.goal().is_some();
-    let running = tuning.aim.combat.glance_run_yields && matches!(intent.pace, Pace::Run | Pace::Cruise | Pace::Arrive) && walks;
-    let glance_yields =
-        over.glance && (matches!(intent.look, Look::Use(_)) || me.carrying.is_some() || running);
+    let glance_yields = over.glance && (matches!(intent.look, Look::Use(_)) || me.carrying.is_some());
     // [A227] The look along a hit marker's direction: taken with the legs going or standing, or given way.
     #[cfg(test)]
     if over.glance && bot.reflex.marker(time).is_some() {
@@ -1771,7 +1764,7 @@ fn drive_tick_inner(
                 within_m: AVOID_ARRIVE_M,
             };
             intent.crouch = false;
-            intent.pace = if tuning.avoid.escape { Pace::Escape(EscapeWhy::Grenade) } else { Pace::Run };
+            intent.pace = Pace::Run;
             intent.objective = false;
             intent.straight = false;
         }
@@ -2113,7 +2106,7 @@ fn drive_tick_inner(
             let cue_due = std::mem::take(&mut bot.features.threat.cue_due) && tuning.threat.replan_on_cue;
             let threat_ahead = !replan
                 && tuning.threat.spots
-                && (tuning.threat.replan || cue_due)
+                && cue_due
                 && !bot.threat.is_empty()
                 && changed(&bot.features.threat.planned_with)
                 && changed(&bot.features.threat.clear_with)
@@ -2368,14 +2361,9 @@ fn drive_tick_inner(
                     .then(|| bot.stuck.last_resort(&landings))
                     .flatten();
                 let hard_with = |landings, trap_filter: fn(&Bot, Vec<stuck::Shut>, Option<NodeId>) -> RouteFilter| {
-                    let mut hard = trap_filter(bot, landings, here);
+                    let hard = trap_filter(bot, landings, here);
                     // [S6] A carrier's body ([`body_reach`]).
-                    hard = hard.with_reach(body_reach(bot, me, time));
-                    // [kin.open_edge_cost] A269c: the way keeps a body's width in from an open side where the floor allows.
-                    if tuning.kin.open_edge_cost > 0.0 {
-                        hard = hard.weighing_open_sides(1.0 + tuning.kin.open_edge_cost);
-                    }
-                    hard
+                    hard.with_reach(body_reach(bot, me, time))
                 };
                 let hard_of = |landings| hard_with(landings, traps::filter);
                 // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
@@ -2636,10 +2624,7 @@ fn drive_tick_inner(
                 {
                     let narrow = traps::fallback_field(bot, grid);
                     let landings: Vec<stuck::Shut> = bot.stuck.shut_landings_from(time, me.feet, tuning.unstick.drop_shut_from_top).collect();
-                    let mut fb = traps::filter_within(bot, &narrow, landings, here).with_reach(body_reach(bot, me, time)).shutting_walks(bot.stuck.shut_walks(time));
-                    if tuning.kin.open_edge_cost > 0.0 {
-                        fb = fb.weighing_open_sides(1.0 + tuning.kin.open_edge_cost);
-                    }
+                    let fb = traps::filter_within(bot, &narrow, landings, here).with_reach(body_reach(bot, me, time)).shutting_walks(bot.stuck.shut_walks(time));
                     match tactics.start_route(from, to, time, side, objective, &fb, floors) {
                         Ok(Some(way)) => {
                             route = Some(way);
@@ -2844,8 +2829,6 @@ fn drive_tick_inner(
                 let mut second = None;
                 // [zone price] The body its crossings are weighed for: the battery's class's spend (`CrossBody::of`).
                 let cross_body = crossing::CrossBody::of(tuning, view, me, bot.features.stock.pools, &bot.features.crossing.armour);
-                // [take.cross_from_zone] Asked from a zone floor though `wanted` says no.
-                let mut from_zone = false;
                 // [no-way crossing] Asked for a no-way its shut landings may make (`crossing::wanted_past_shuts`).
                 let mut past_shuts = false;
                 if left.is_none()
@@ -2862,18 +2845,11 @@ fn drive_tick_inner(
                         objective,
                         &cross_body,
                     ) || {
-                        from_zone = tuning.take.cross_from_zone.is_some()
-                            && crossing::wanted_from_zone(tactics, route.as_ref(), from, to);
-                        from_zone
-                    } || {
                         let held_off = crossing::past_shuts_held_off(&bot.features.crossing, time);
                         past_shuts = crossing::wanted_past_shuts(tactics, route.as_ref(), from, to, time, side, objective, &hard, held_off);
                         past_shuts
                     })
                 {
-                    if from_zone {
-                        plays::collect::take_counts::count(plays::collect::take_counts::Count::ZoneSearchAsked);
-                    }
                     #[cfg(test)]
                     if past_shuts {
                         crossing::past_shuts::count(crossing::past_shuts::ASKED);
@@ -2885,9 +2861,6 @@ fn drive_tick_inner(
                     )
                     {
                         Ok(crossing_route) => {
-                            if from_zone && crossing_route.is_some() {
-                                plays::collect::take_counts::count(plays::collect::take_counts::Count::ZoneSearchFound);
-                            }
                             #[cfg(test)]
                             if past_shuts && crossing_route.is_some() {
                                 crossing::past_shuts::count(crossing::past_shuts::FOUND);
@@ -3272,11 +3245,9 @@ fn drive_tick_inner(
                     };
                     // On a lip's floors the walk keeps to the route's line: a line to a point further on cuts the
                     // corner it turns at over the rim.
-                    // The same floor tells the sprint through turns an edge (`Feel::sprint_turns`): there its old rule decides.
                     let grid = &tactics.world.grid;
                     let cap = bot.motor.feel.lip_look_ahead_m.get();
-                    let turns = bot.motor.feel.sprint_turns.is_some();
-                    let floor = (cap > 0.0 || turns).then_some(here).flatten();
+                    let floor = (cap > 0.0).then_some(here).flatten();
                     bot.motor.ahead_cap = (cap > 0.0 && floor.is_some_and(|node| grid.near_lip(node) || grid.is_lip(node))).then_some(cap);
                     // [S5, feel.precise_tops] On or onto a held thin top (the grid's line tops): the walk steers on its line and
                     // nothing steps sideways (`precise.rs`).
@@ -3300,29 +3271,11 @@ fn drive_tick_inner(
                         super::precise::Precise::Guard => super::precise::counts::add(super::precise::counts::Slot::Guard),
                         super::precise::Precise::Off => {}
                     }
-                    if turns {
-                        pose.floor = match floor {
-                            Some(node) if grid.is_lip(node) || grid.near_lip(node) || grid.near_fall(node) => motor::Floor::Edge,
-                            _ => motor::Floor::Open,
-                        };
-                    }
                     #[cfg(test)]
                     {
                         bot.bench_walk = if aim.is_some() { 2 } else { 1 };
                     }
                     let walks_the_route = aim.is_none();
-                    // [spacing.lane] A teammate in file on the bot's line: the walk steers at a point beside the route's, where the ground there is the route's own floor.
-                    let lane_offset = match tuning.spacing.lane {
-                        Some(lane) => {
-                            let band = match bot.lane {
-                                apart::Lane::Centre => lane.line_m.get(),
-                                apart::Lane::Over { .. } => lane.line_m.get() + 2.0 * lane.offset_m.get(),
-                            };
-                            bot.lane = bot.lane.next(time, apart::in_file(me, view, lane.look_m.get(), band), lane.hold_ms);
-                            bot.lane.offset(lane.offset_m.get())
-                        }
-                        None => None,
-                    };
                     // [press forecast] The body model the motor asks when to press a route jump (`Feel::press_forecast`).
                     let mut flyer = PressFlyer {
                         body: bot.reckoned.map(|(at, _)| at),
@@ -3338,25 +3291,7 @@ fn drive_tick_inner(
                             walking_aimed = true;
                             bot.motor.walk_aiming_with(route, &pose, OFF_ROUTE_M, clear, aim, Some(&mut flyer))
                         }
-                        None => match lane_offset {
-                            Some(offset_m) => {
-                                let grid = &tactics.world.grid;
-                                let off_edge = |node: NodeId| !(grid.near_lip(node) || grid.is_lip(node) || grid.near_fall(node));
-                                let body = match here {
-                                    None => Err(apart::Unsafe::BodyNoFloor),
-                                    Some(node) if !off_edge(node) => Err(apart::Unsafe::BodyAtEdge),
-                                    Some(_) => Ok(()),
-                                };
-                                let safe = |shifted: Vec3, target: Vec3| match grid.locate(shifted, 0.6) {
-                                    None => Err(apart::Unsafe::NoFloor),
-                                    Some(node) if !off_edge(node) => Err(apart::Unsafe::AtEdge),
-                                    Some(node) if (grid.position(node).y - target.y).abs() >= LANE_FLOOR_M => Err(apart::Unsafe::OtherFloor),
-                                    Some(_) => Ok(()),
-                                };
-                                bot.motor.walk_with(route, &pose, OFF_ROUTE_M, clear, Some(motor::LaneAim { offset_m, body, safe: &safe }), Some(&mut flyer))
-                            }
-                            None => bot.motor.walk_with(route, &pose, OFF_ROUTE_M, clear, None, Some(&mut flyer)),
-                        },
+                        None => bot.motor.walk_with(route, &pose, OFF_ROUTE_M, clear, None, Some(&mut flyer)),
                     };
                     #[cfg(test)]
                     {
@@ -3581,27 +3516,24 @@ fn drive_tick_inner(
     } else {
         None
     };
-    // [feel.straight_jumps] On a route jump's line no side key: the jump goes the way of the keys.
     let jump_line = bot.motor.on_jump_line();
-    let straight = tuning.feel.straight_jumps && jump_line;
     if jump_line && over.strafe != 0 && stepped.is_some() {
-        motor::straight_jumps::add(if straight { motor::straight_jumps::Slot::WeaveHeld } else { motor::straight_jumps::Slot::WeaveAdded });
+        motor::straight_jumps::add(motor::straight_jumps::Slot::WeaveAdded);
     }
     // [S5] On or onto a thin top no side key either: a step sideways is off it.
-    if stepped.is_some() && !straight && bot.motor.precise.holds_line() {
+    if stepped.is_some() && bot.motor.precise.holds_line() {
         super::precise::counts::add(super::precise::counts::Slot::SideStep);
     }
-    let stepped = stepped.filter(|_| !straight && !bot.motor.precise.holds_line());
+    let stepped = stepped.filter(|_| !bot.motor.precise.holds_line());
     if let Some(keys) = stepped.filter(|_| over.strafe != 0 && !using) {
         let (side, objective) = (bot.side, intent.objective);
-        let sees_open = tuning.aim.combat.clear_step_sees_open;
         // [#2081] No side step onto an own or noticed enemy trap (`traps::step_keeps_clear`).
         let own = bot.features.traps.field.clone();
         let noticed = bot.features.traps.react.field().clone();
         let refused_own = std::cell::Cell::new(false);
         let ask = |keys: u32, strafe: u32| {
             let to = me.feet + side_step(keys, strafe, me.yaw, tactics.clear_step_sees_lip);
-            let ground = tactics.clear_step_seeing(me.feet, to, time, side, objective, sees_open);
+            let ground = tactics.clear_step_seeing(me.feet, to, time, side, objective, false);
             let own_clear = traps::step_keeps_clear(&own, me.feet, to);
             let noticed_clear = traps::step_keeps_clear(&noticed, me.feet, to);
             if ground && !own_clear {
@@ -3609,13 +3541,12 @@ fn drive_tick_inner(
             }
             ground && own_clear && noticed_clear
         };
-        let slides = tuning.aim.combat.clear_step_slides_along;
         let (step, other_clear) = choose_step(
             keys,
             over.strafe,
             over.strafe_away,
             tactics.clear_step_sees_lip,
-            slides,
+            false,
             cfg!(test),
             ask,
         );
@@ -3667,21 +3598,19 @@ fn drive_tick_inner(
             let follows = !tuning.spacing.apart_follow
                 && bot.assignment.as_ref().is_some_and(|a| matches!(a.kind, PlayKind::Escort | PlayKind::Buddy | PlayKind::PairUp | PlayKind::CoverHuman));
             let held_off = follows || tight || intent.hold != 0 || over.strafe != 0 || over.fire || using || decision.keys & (key::LEFT | key::RIGHT) != 0;
-            // [feel.straight_jumps] Not on a route jump's line.
             if jump_line && !held_off {
-                motor::straight_jumps::add(if straight { motor::straight_jumps::Slot::ApartHeld } else { motor::straight_jumps::Slot::ApartAdded });
+                motor::straight_jumps::add(motor::straight_jumps::Slot::ApartAdded);
             }
-            if !held_off && !straight && bot.motor.precise.holds_line() {
+            if !held_off && bot.motor.precise.holds_line() {
                 super::precise::counts::add(super::precise::counts::Slot::Apart);
             }
-            let held_off = held_off || straight || bot.motor.precise.holds_line();
+            let held_off = held_off || bot.motor.precise.holds_line();
             let keys = decision.keys | away.key;
             let to = me.feet + side_step(keys, away.key, me.yaw, tactics.clear_step_sees_lip);
-            let sees_open = tuning.aim.combat.clear_step_sees_open;
             // [#2081] No step apart onto an own or noticed enemy trap (`traps::step_keeps_clear`).
             let own = bot.features.traps.field.clone();
             let noticed = bot.features.traps.react.field().clone();
-            let ground = !held_off && tactics.clear_step_seeing(me.feet, to, time, bot.side, intent.objective, sees_open);
+            let ground = !held_off && tactics.clear_step_seeing(me.feet, to, time, bot.side, intent.objective, false);
             let own_clear = traps::step_keeps_clear(&own, me.feet, to);
             let noticed_clear = traps::step_keeps_clear(&noticed, me.feet, to);
             if ground && !own_clear {
@@ -3691,32 +3620,24 @@ fn drive_tick_inner(
             if clear {
                 decision.keys = keys;
             }
-            // The other side, when this one is refused: tried for a teammate on the line (`apart_tie`), and in the bench for the count of the refused steps whose other side was clear.
-            let tie = tuning.spacing.apart_tie && away.tie;
-            let other_clear = !held_off && !clear && (cfg!(test) || tie) && {
+            // The other side, when this one is refused: in the bench for the count of the refused steps whose other side was clear.
+            #[cfg(test)]
+            let other_clear = !held_off && !clear && {
                 let other = away.other_key();
                 let other_to = me.feet + side_step(decision.keys | other, other, me.yaw, tactics.clear_step_sees_lip);
-                tactics.clear_step_seeing(me.feet, other_to, time, bot.side, intent.objective, sees_open)
+                tactics.clear_step_seeing(me.feet, other_to, time, bot.side, intent.objective, false)
                     && traps::step_keeps_clear(&own, me.feet, other_to)
                     && traps::step_keeps_clear(&noticed, me.feet, other_to)
             };
-            let tied = tie && other_clear;
-            if tied {
-                decision.keys |= away.other_key();
-            }
-            stepped = clear || tied;
+            stepped = clear;
             #[cfg(test)]
             if stepped {
                 bot.bench_keys_from = 2;
             }
-            let eased = !held_off && !clear && !tied && tuning.spacing.apart_ease && apart::ease(me, view, tuning.spacing.apart_m.get());
-            if eased {
-                decision.keys &= !(key::FORWARD | key::SPRINT);
-            }
             #[cfg(test)]
             {
-                // A refused step (2) whose other side is clear is 5: the bot is against a wall on the side away from him, not in a corridor; 6 is the step to the other side (`apart_tie`).
-                bot.bench_apart = if held_off { 3 } else if clear { 1 } else if tied { 6 } else if eased { 4 } else if other_clear { 5 } else { 2 };
+                // A refused step (2) whose other side is clear is 5: the bot is against a wall on the side away from him, not in a corridor.
+                bot.bench_apart = if held_off { 3 } else if clear { 1 } else if other_clear { 5 } else { 2 };
             }
         }
     }
@@ -6407,17 +6328,6 @@ mod tests {
             let moved = side_step(key::LEFT | key::RIGHT, key::LEFT, yaw, true);
             assert!(near(moved, pure(yaw, true)));
         }
-    }
-
-    /// The merge is switched off: the tuning's default (and the tactics') is the old step.
-    #[test]
-    fn the_lip_step_switch_is_off_by_default() {
-        assert!(!Tuning::default().aim.combat.clear_step_sees_lip);
-        let patched: Tuning = serde_json::from_value(
-            serde_json::json!({"aim": {"combat": {"clear_step_sees_lip": true}}}),
-        )
-        .unwrap();
-        assert!(patched.aim.combat.clear_step_sees_lip);
     }
 
     /// The fight's side step: its own side if clear; refused at a lip, the other side when `slides`, else it

@@ -38,7 +38,7 @@ fn vector_laboratorys_box_top_has_no_link_up_the_pillars_side_and_no_way_to_its_
     let extras = mapdata::GridExtras {
         wall_clearance: t.needs_wall_clearance(),
         open_sides: t.needs_open_sides(),
-        pull_hold: t.grid.wall_clear_pull.then_some(crate::v026g::bots::tuning::PULL_HOLD_M),
+        pull_hold: None,
         pull_walk: t.grid.pull_walk,
         walker_shapes: t.grid.walker_shapes,
     };

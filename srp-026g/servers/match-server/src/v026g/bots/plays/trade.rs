@@ -143,12 +143,6 @@ fn in_held_line(cx: &Ctx, at: Vec3) -> bool {
         && cx.team.threat.held.iter().any(|l| l.kills >= PROVEN_KILLS && l.covers(at))
 }
 
-/// [A297 `tdm.group`] The switch's rules in Team Deathmatch, none elsewhere or off.
-fn group(cx: &Ctx) -> Option<GroupUp> {
-    // [A310 `tdm.squad` S3] The squads answer their fights with `tdm.group`'s cover (its default rules).
-    cx.tuning.tdm.group.or_else(|| cx.tuning.tdm.squad.map(|_| GroupUp::default())).filter(|_| !cx.view.objective().has_homes())
-}
-
 /// [A396] A trade reaches the killer from at most this distance to the body, m: the A396 finding's own cut (of 243 trades in
 /// the five reference matches, 120 started over 25 m away and 2 of those reached the killer; the A396 row of `TASKS.md`). The
 /// finding measured the trader's straight ground distance to the trade's spot at the take (`math.hypot` over x and z,
@@ -162,66 +156,16 @@ fn reaches_in_time(cx: &Ctx, body: Vec3) -> bool {
     !cx.tuning.threat.trade_reach || cx.me.feet.distance_xz(body) <= TRADE_REACH_M
 }
 
-/// How the team answers a mate's fight with a cover ([`State::Cover`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Answering {
-    /// [A297 `tdm.group`, A310 `tdm.squad`] Team Deathmatch's grouping: the cover is an alarm, as the play's band.
-    Group(GroupUp),
-    /// [fix-team 3 `threat.support`] Every mode, where the grouping is off: the cover is a support play in the fight band, so
-    /// it takes a free or roaming bot and never one on an objective, an alarm or a held angle (A297 v2: the cover in the
-    /// alarm band took about a quarter of the bots' time off their held angles, and the hunter died less).
-    Support(GroupUp),
-}
-
-impl Answering {
-    fn rules(self) -> GroupUp {
-        match self {
-            Answering::Group(rules) | Answering::Support(rules) => rules,
-        }
-    }
-
-    /// The cover's candidate in its band.
-    fn ranked(self, mut c: Candidate) -> Candidate {
-        if let Answering::Support(_) = self {
-            c.rank = Rank::Fight;
-        }
-        c
-    }
-}
-
-/// How this bot's team answers a mate's fight now, if it does.
-fn answering(cx: &Ctx) -> Option<Answering> {
-    group(cx).map(Answering::Group).or_else(|| cx.tuning.threat.support.map(Answering::Support))
-}
-
-/// The rules of a trade's cover spot: TDM's `tdm.group`, else [A302 #1] `threat.trade_cover` in any mode.
-fn cover_rules(cx: &Ctx) -> Option<GroupUp> {
-    group(cx).or(cx.tuning.threat.trade_cover)
-}
-
-/// [A297 `tdm.group`] The mate whose fight this bot answers, if one is due, and this bot is in no fight itself:
-/// - [`Answer::Partner`]: its partner, in a fight, alive within `answer_m`;
-/// - [`Answer::Nearest`], [`Answer::NearestMover`]: the fight the commander gave this bot (`TeamKnowledge::answers`: each fight
-///   the nearest free bot within `answer_m`, with nearest_mover none holding an angle).
+/// [fix-team 3 `threat.support`] The mate whose fight this bot answers, if one is due, and this bot is in no fight itself:
+/// the fight the commander gave this bot (`TeamKnowledge::answers`: each fight the nearest free mover within `answer_m`).
 ///
 /// The enemy's place is the bot's own memory's ([`Ctx::known_place`]); not known, no cover (counted).
-fn fight_to_answer(cx: &Ctx, rules: &GroupUp) -> Option<Place> {
-    use crate::v026g::bots::tuning::Answer;
+fn fight_to_answer(cx: &Ctx) -> Option<Place> {
     let fighting = &cx.team.fighting;
     if fighting.iter().any(|f| f.mate == cx.me.place) {
         return None;
     }
-    let mate = match rules.answer {
-        Answer::Partner => {
-            let partner = cx.bot.partner.filter(|p| fighting.iter().any(|f| f.mate == *p))?;
-            if cx.known_place(partner)?.distance_xz(cx.me.feet) > rules.answer_m.get() {
-                count(Count::CoverFar);
-                return None;
-            }
-            partner
-        }
-        Answer::Nearest | Answer::NearestMover => cx.team.answers.iter().find(|a| a.bot == cx.me.place)?.mate,
-    };
+    let mate = cx.team.answers.iter().find(|a| a.bot == cx.me.place)?.mate;
     let enemy = answer_enemy(cx, mate)?;
     if cx.known_place(enemy).is_none() {
         count(Count::CoverUnknown);
@@ -323,16 +267,20 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     };
     let running_strike = strike_target.is_some()
         && matches!(cx.bot.current, Some((PlayKind::Trade, t, _)) if Some(t) == strike_target);
-    // [A297 `tdm.group`, fix-team 3 `threat.support`] A mate's fight, answered before his death: the cover goes to a spot
+    // [fix-team 3 `threat.support`] A mate's fight, answered before his death: the cover goes to a spot
     // with a line on the mate's enemy and looks at him, the target the mate fights; a running cover stays a candidate until
     // its step ends it. Do not churn a running coordinated TDM strike `Trade` with a competing cover offer.
-    if !running_strike && let Some(answering) = answering(cx) {
+    if !running_strike && cx.tuning.threat.support.is_some() {
+        let fight_rank = |mut c: Candidate| {
+            c.rank = Rank::Fight;
+            c
+        };
         if let Some((PlayKind::Trade, target @ TargetRef::Place(_), _)) = cx.bot.current {
-            out.extend(cx.candidate(PlayKind::Trade, target, None).map(|c| answering.ranked(c)));
+            out.extend(cx.candidate(PlayKind::Trade, target, None).map(fight_rank));
             return;
         }
-        if let Some(mate) = fight_to_answer(cx, &answering.rules()) {
-            out.extend(cx.candidate(PlayKind::Trade, TargetRef::Place(mate), None).map(|c| answering.ranked(c)));
+        if let Some(mate) = fight_to_answer(cx) {
+            out.extend(cx.candidate(PlayKind::Trade, TargetRef::Place(mate), None).map(fight_rank));
             return;
         }
     }
@@ -407,44 +355,36 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             _ => {}
         }
     }
-    if let (Some(answering), TargetRef::Place(mate)) = (answering(cx), target) {
-        return start_cover(cx, &answering.rules(), mate, rng);
+    if let (Some(rules), TargetRef::Place(mate)) = (cx.tuning.threat.support, target) {
+        return start_cover(cx, &rules, mate, rng);
     }
     let s = rng.range(
         cx.num(PlayKind::Trade, "trade_min_s"),
         cx.num(PlayKind::Trade, "trade_max_s"),
     );
-    // [A396] Too far to reach the killer in the trade's time: from a spot that sees his known place, with the trade cover's
-    // rules (or the default ones), else where it stands, its view on him.
+    // [A396] Too far to reach the killer in the trade's time: from a spot that sees his known place,
+    // else where it stands, its view on him.
     let far = cx
         .point_of(target)
         .and_then(|body| killer_near(cx, body).map(|killer| (body, killer)))
         .filter(|&(body, _)| !reaches_in_time(cx, body));
-    let from = match (cover_rules(cx), cx.point_of(target), far) {
-        (rules, _, Some((body, killer))) => {
-            let rules = rules.unwrap_or_default();
-            let spot = cover_spot(cx, &rules, body, killer, rng).unwrap_or(cx.me.feet);
-            crate::v026g::bots::threat::count(crate::v026g::bots::threat::Count::TradeFromCover);
-            log::debug!(
-                "player {} (the server's bot) at {} ms: trade too far ({:.0} m to the body, the killer's known place ({:.1}, {:.1})): \
-                 from ({:.1}, {:.1})",
-                cx.me.place,
-                cx.now,
-                cx.me.feet.distance_xz(body),
-                killer.x,
-                killer.z,
-                spot.x,
-                spot.z
-            );
-            Some(spot)
-        }
-        (Some(rules), Some(body), None) => killer_near(cx, body).and_then(|killer| {
-            // [A302 #1] With the killer known and no spot that covers him, the bot holds where it is, its view on him: the
-            // body's spot is in his sight (TDM's rule as before: onto the body).
-            cover_spot(cx, &rules, body, killer, rng).or_else(|| cx.tuning.threat.trade_cover.map(|_| cx.me.feet))
-        }),
-        _ => None,
-    };
+    let from = far.map(|(body, killer)| {
+        let rules = GroupUp::default();
+        let spot = cover_spot(cx, &rules, body, killer, rng).unwrap_or(cx.me.feet);
+        crate::v026g::bots::threat::count(crate::v026g::bots::threat::Count::TradeFromCover);
+        log::debug!(
+            "player {} (the server's bot) at {} ms: trade too far ({:.0} m to the body, the killer's known place ({:.1}, {:.1})): \
+             from ({:.1}, {:.1})",
+            cx.me.place,
+            cx.now,
+            cx.me.feet.distance_xz(body),
+            killer.x,
+            killer.z,
+            spot.x,
+            spot.z
+        );
+        spot
+    });
     State::Trade {
         until: cx.now + (s * 1000.0) as u32,
         from,
@@ -471,13 +411,6 @@ fn cover_spot(cx: &Ctx, rules: &GroupUp, mate: Vec3, enemy: Vec3, rng: &mut Rng)
     };
     let spots = cx.tactics.spots(&query, cx.now, query.samples, rng);
     let mut why = None;
-    let mut off_lines = 0;
-    // [v4] Walkable from the bot, and not much farther than the straight line (the v3 bench's "stood with a goal and no
-    // route" +10 % came with the covers).
-    let walkable = |at: Vec3| {
-        crate::v026g::bots::group::walk_m(cx.tactics, cx.me.feet, at)
-            .is_some_and(|walk| walk <= 2.0 * cx.me.feet.distance_xz(at) + 10.0)
-    };
     let best = spots
         .into_iter()
         .map(|s| s.at)
@@ -489,12 +422,9 @@ fn cover_spot(cx: &Ctx, rules: &GroupUp, mate: Vec3, enemy: Vec3, rng: &mut Rng)
                 false
             }
         })
-        .inspect(|_| off_lines += 1)
-        .filter(|at| rules.approach.is_none() || walkable(*at))
         .min_by(|a, b| a.distance_xz(cx.me.feet).total_cmp(&b.distance_xz(cx.me.feet)));
     if best.is_none() {
         count(match why {
-            _ if off_lines > 0 => Count::NoWalkableSpot,
             Some(NotCover::InFile) => Count::OnlyInFile,
             Some(NotCover::OnDeath | NotCover::InKilledLane) => Count::OnlyDeadLanes,
             None => Count::NoSightSpot,
@@ -532,7 +462,7 @@ fn start_cover(cx: &Ctx, rules: &GroupUp, mate: Place, rng: &mut Rng) -> State {
 /// [A297 `tdm.group`] A cover's step: to the spot (run, then walk the last `walk_m`), the view on the enemy's known place;
 /// over when the mate died (his death is the next poll's trade), his fight has been over `linger_s`, or at `max_s`.
 fn step_cover(state: &mut State, cx: &Ctx) -> Step {
-    let Some(rules) = answering(cx).map(Answering::rules) else {
+    let Some(rules) = cx.tuning.threat.support else {
         return Step::Failed("not grouping");
     };
     let State::Cover { mate, enemy, spot, until, quiet_since } = state else {
@@ -801,23 +731,6 @@ mod tests {
         assert!(s.view.places[0].feet.distance_xz(SPOT) < 6.0);
     }
 
-    /// [A302 #1] A battery match, the killer heard 10 m from the body: with `threat.trade_cover` the trade starts from a spot
-    /// that is not the body's (a cover spot, or where the bot stands); off, from the body; a killer not known leaves it on the body.
-    #[test]
-    fn with_trade_cover_a_trade_does_not_walk_onto_the_body() {
-        let from = |s: &Scenario| match start(TargetRef::Point(SPOT), &s.cx(0), &mut Rng::new(3)) {
-            State::Trade { from, .. } => from,
-            other => panic!("{other:?}"),
-        };
-        let mut s = widowed(1_000);
-        assert_eq!(from(&s), None, "off: on the body");
-        s.tuning.threat.trade_cover = Some(GroupUp::default());
-        let spot = from(&s).expect("a spot off the body");
-        assert!(spot.distance_xz(SPOT) > 1.0, "{spot:?}");
-        s.memory = Memory::default();
-        assert_eq!(from(&s), None, "no killer known: on the body");
-    }
-
     /// [A396] The bound is the straight ground distance to the body (the finding's measure): bot 0 10.2 m from it (20.0 m from
     /// the killer, 25.0 m of `path_dist`) walks onto the body; 30 m off it starts from a spot that sees the killer, and with
     /// the killer not known it does not trade; with `threat.trade_reach` off, as before.
@@ -841,8 +754,8 @@ mod tests {
         assert_eq!(trades(&far).len(), 1, "off: as before");
     }
 
-    /// [A297] TDM: bot 0 at (28, 0, 35), its partner 2 at (38, 0, 33) fighting enemy 1, whom bot 0 heard at (58, 0, 34).
-    fn covering(on: bool) -> Scenario {
+    /// Bot 0 at (28, 0, 35), its partner 2 at (38, 0, 33) fighting enemy 1, whom bot 0 heard at (58, 0, 34).
+    fn covering() -> Scenario {
         use crate::v026g::bots::know::Fighting;
         let mut s = Scenario::field(Mode::TeamDeathmatch);
         s.bot(0, 0, Vec3::new(28.0, 0.0, 35.0));
@@ -851,45 +764,17 @@ mod tests {
         s.partner = Some(2);
         s.team.fighting = vec![Fighting { mate: 2, enemy: 1, since: s.view.clock - 500 }];
         s.team.answers = vec![crate::v026g::bots::know::Answer { mate: 2, enemy: 1, bot: 0 }];
-        s.tuning.tdm.group = on.then(GroupUp::default);
-        // [fix-team 3] The grouping alone (the support answers where it is off).
         s.tuning.threat.support = None;
         s
     }
 
-    #[test]
-    fn with_the_switch_a_partners_fight_is_answered_before_his_death_and_without_it_is_not() {
-        let out = trades(&covering(true));
-        assert_eq!(out.len(), 1, "{out:#?}");
-        assert_eq!(out[0].target, TargetRef::Place(2));
-        assert_eq!(out[0].rank, Rank::Alarm);
-        assert!(trades(&covering(false)).is_empty(), "off: no trade before a death");
-        // Not when the bot fights itself, nor in a battery match.
-        let mut s = covering(true);
-        s.team.fighting.push(crate::v026g::bots::know::Fighting { mate: 0, enemy: 1, since: s.view.clock });
-        assert!(trades(&s).is_empty());
-        let mut s = covering(true);
-        s.view.mode = Mode::Batteries;
-        assert!(trades(&s).is_empty());
-        // Not when the commander gave its fight to another bot.
-        let mut s = covering(true);
-        s.team.answers = vec![crate::v026g::bots::know::Answer { mate: 2, enemy: 1, bot: 3 }];
-        assert!(trades(&s).is_empty());
-        // answer = partner: not when the partner fights farther than answer_m.
-        use crate::v026g::bots::tuning::{Answer, Metres};
-        let mut s = covering(true);
-        s.tuning.tdm.group = Some(GroupUp { answer: Answer::Partner, ..GroupUp::default() });
-        assert_eq!(trades(&s).len(), 1);
-        s.tuning.tdm.group = Some(GroupUp { answer: Answer::Partner, answer_m: Metres::of(5.0), ..GroupUp::default() });
-        assert!(trades(&s).is_empty());
-    }
-
     /// [fix-team 3] With `threat.support` (the default) the fight is answered in every mode, in the fight band, by the bot the
-    /// commander gave it; the grouping in TDM keeps its alarm; off, no cover before a death.
+    /// commander gave it; off, no cover before a death.
     #[test]
     fn the_support_answers_a_mates_fight_in_every_mode_in_the_fight_band() {
+        assert!(trades(&covering()).is_empty(), "off: no trade before a death");
         for mode in [Mode::Batteries, Mode::TeamDeathmatch] {
-            let mut s = covering(false);
+            let mut s = covering();
             s.view.mode = mode;
             s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
             assert!(s.tuning.threat.support.is_some(), "on by default");
@@ -906,10 +791,6 @@ mod tests {
             s.team.answers = vec![crate::v026g::bots::know::Answer { mate: 2, enemy: 1, bot: 3 }];
             assert!(trades(&s).is_empty());
         }
-        // The grouping in TDM: its alarm, as before.
-        let mut s = covering(true);
-        s.tuning.threat.support = crate::v026g::bots::tuning::Tuning::default().threat.support;
-        assert_eq!(trades(&s)[0].rank, Rank::Alarm);
     }
 
     #[test]

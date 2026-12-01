@@ -421,9 +421,6 @@ pub struct Wish {
     pub reach_m: f32,
     /// No walk with a known enemy this near, m (`HealTuning::enemy_m`).
     pub enemy_m: f32,
-    /// [A217] Hits land: the press waits until this time, ms, and the bot walks to cover meanwhile
-    /// (`DrugStops::Wait`). None: press now.
-    pub wait_until: Option<u32>,
 }
 
 /// The press the bot wants now, from its own knowledge alone (pools, kit,
@@ -432,15 +429,13 @@ pub struct Wish {
 /// 0x2D8DA0, so a press would be counted as used and heal nothing), when
 /// no need reaches `start_need`, or while the item is active. The pantry
 /// counts the press as it goes out (`drive.rs`), so the next tick wishes
-/// the next item or none: one hurt is not answered twice. With
-/// `DrugStops::Wait` a hit that took health (`last_hit_ms`, the world's)
-/// within `quiet_ms` holds the press (`Wish::wait_until`).
+/// the next item or none: one hurt is not answered twice.
 #[allow(clippy::too_many_arguments)]
 pub fn wish(
     pools: Option<Pools>,
     health: f32,
     world_time: u32,
-    last_hit_ms: Option<u32>,
+    _last_hit_ms: Option<u32>,
     carrying: bool,
     pantry: &Pantry,
     heal: &HealTuning,
@@ -457,17 +452,10 @@ pub fn wish(
         heal.amounts,
     );
     let (held, _) = choose_of(&pools, pantry, heal, now)?;
-    let wait_until = heal
-        .drug_stops
-        .quiet_ms()
-        .zip(last_hit_ms)
-        .map(|(quiet, hit)| hit.saturating_add(quiet))
-        .filter(|&until| now < until);
     Some(Wish {
         key: key::QUICK[held.quick],
         reach_m: heal.walk_mps * item(held.drug).delay_for(pantry.factors()),
         enemy_m: heal.enemy_m,
-        wait_until,
     })
 }
 
@@ -1169,11 +1157,8 @@ mod tests {
             let heal = HealTuning { drug_stops: stops, ..on() };
             wish(None, 0.5, now, Some(11_000), false, &pantry, &heal, now)
         };
-        assert!(at(DrugStops::Known, 11_500).is_some_and(|w| w.wait_until.is_none()), "pressed again at once");
+        assert!(at(DrugStops::Known, 11_500).is_some(), "pressed again at once");
         assert_eq!(at(DrugStops::Unknown, 11_500), None, "the key believed busy");
-        let wait = DrugStops::Wait { quiet_ms: 1_500 };
-        assert_eq!(at(wait, 11_500).and_then(|w| w.wait_until), Some(12_500), "hits land: held");
-        assert!(at(wait, 12_500).is_some_and(|w| w.wait_until.is_none()), "quiet: pressed");
     }
 
     #[test]

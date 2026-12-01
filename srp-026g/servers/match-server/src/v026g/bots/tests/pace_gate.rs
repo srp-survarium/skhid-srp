@@ -49,13 +49,10 @@ pub(crate) fn a_cruise_walks_for_a_danger_along_its_route_and_runs_when_the_way_
     // One at 40 m: the 12 m look-ahead's end is 28 m from it, in the ring.
     bot.memory = Memory::with_tracks(vec![track(2, 40.0, 0.0, Source::Seen)]);
     assert!(matches!(pace_gate(bot, feet, &intent, &tuning, 1_200), Gate::Walk(Walk::Ring { at: Found::Path, .. })));
-    // The radar cheat's track, and the strict reading.
+    // The radar cheat's track does not walk the bot.
     bot.pace.new_life();
     bot.memory = Memory::with_tracks(vec![track(2, 40.0, 0.0, Source::Cheat(CheatKind::Radar))]);
-    assert!(matches!(pace_gate(bot, feet, &intent, &tuning, 1_300), Gate::Walk(_)));
-    let strict = Tuning { pace: crate::v026g::bots::tuning::PaceTuning { ring_radar: false, ..tuning.pace.clone() }, ..Tuning::default() };
-    bot.pace.new_life();
-    assert_eq!(pace_gate(bot, feet, &intent, &strict, 1_400), Gate::Run);
+    assert_eq!(pace_gate(bot, feet, &intent, &tuning, 1_300), Gate::Run);
     // No route: the line to the goal (50 m east) is looked along, the same.
     bot.pace.new_life();
     bot.route = None;
