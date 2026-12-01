@@ -179,11 +179,14 @@ inside one step") reads the world and acts; nothing else of the patch changes th
 - **Start**: the first tick with the time rule in play (state 3, core+18FE4h) and no battery in play
   puts `wanted` batteries in (below). A world loaded later has them in play already; a rollback to the
   countdown has none.
-- **The carriers** (PROVEN): the battery's `initialize` (the take's start) sets the user's
-  `inventory+178h` (0x300B81); the drop clears it (0x300FE0); `can_use` refuses a player who carries
-  one (0x30071D). A place carries at a tick when its player (core+18458h, as 0x31416E..0x314187) is
+- **The carriers** (PROVEN): the battery's `initialize` (0x300B20, when the take is done) sets the
+  user's `inventory+178h`: a lying battery's through its slot +BCh (the client's 0x246AE0) in
+  `picked_up_by_player` (0x300D19), one from a container at 0x300B81; the drop clears it (0x300FE0);
+  `can_use` refuses a player who carries one (0x30071D). During the take (the use's 0.5 s) the
+  battery has no user yet but its usable object's users (+3Ch, emptied at 0x300CE3..0x300D01): the
+  tick takes it for held then too, so it does not return from under the taker. A place carries at a tick when its player (core+18458h, as 0x31416E..0x314187) is
   alive (+33Ch), in the world (+33Fh) and `[[player+10Ch]+178h]` is set. Each such place's held time
-  gains the tick's dt (LIKELY ms: Artifact Hunt's tick has `(dt, time, step)`, dt unused there),
+  gains the tick's dt (the ms since the step before: atomic_tick's argument, 0x2D22D6..0x2D22E2),
   at most the target. Held time is a place's, never reset: kd's kills are kept at a leave and a
   return too (`entered`/`left` 0x3239F0/0x323A00 only set `online`).
 - **Score**: each 10 s mark a place's held time crosses counts event 20 (put in, by ones) for the
@@ -345,9 +348,15 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
   - the rule's bytes end with `m_size` (u16), as Artifact Hunt's end with theirs: the records'
     length is the game's, so the writer's count is read before and after them
     (`[[writer+14h]+0Ch]`, w<u8> 0x1F3E7B);
-  - srp-validate takes no new field: the batteries are the map's `Context::batteries` (as modes 2
-    and 3), and a place's held time is bounded by how long play has lasted (the timelimit's start
-    to the world's time), the goal by the server (`Holding::plausible`);
+  - srp-validate reads the rule with `Context::catch_the_battery`, the map's goal and batteries, as
+    the game's own reader (slot 16) does: the server gives the mode config's
+    (`MapMode::catch_battery`), the game its rule's (`catch_battery::limits`, patch 87); a held time
+    past the goal is refused there, not left to `Holding::plausible`; a place's held time is also
+    bounded by how long play has lasted (the timelimit's start to the world's time). (2026-12-02,
+    after the clean-room review: until then the goal was the server's alone, so a world with a held
+    time between the goal and the time played passed both checks and crashed every game that loaded
+    it.)
+  - a battery being taken (its usable users, +3Ch) is held for the 60 s return, as above;
   - a battery is put upright, 0.3 m over the point, the point's facing not used;
   - the tick's dt is the ms since the step before (PROVEN: atomic_tick's argument, 0x2D22D6..
     0x2D22E2, given on to every delegate, 0x2D1E54..0x2D1E5C);
@@ -367,6 +376,13 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
   a resync's world (the trailer, the reconcile); patch 87 taking the worlds.
 
 ### Not proven
+
+- A world loaded with fewer batteries in play than the loading game has, while one of its players
+  carries one of the extra batteries: slot 16 takes out of the world only batteries that are in it;
+  whether the player's own load clears that battery's user and his `inventory+178h` first is not
+  read.
+- What the take does when its battery is moved under it: no longer reached (a battery being taken
+  is held for the return), but not traced.
 
 - Class 482 free against the 32 cook registrations no scan decoded (the run-time guard covers it).
 - The results handler's finish: the argument shapes of `set_unmanaged_resource` 0xF0080 and

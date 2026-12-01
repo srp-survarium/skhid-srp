@@ -68,6 +68,12 @@ fn with_rule<R>(rule: &CtbRule<'_>, f: impl FnOnce(&mut Catch) -> R) -> Option<R
     CATCH.with(rule.thread(), |catch| catch.as_mut().filter(|catch| catch.rule == key).map(f))
 }
 
+/// The limits of the match being played, for patch 87's check of a world
+/// (srp_validate::world::Context::catch_the_battery).
+pub fn limits(thread: &Thread) -> Option<catch_battery_rule::Limits> {
+    playing(thread).map(|(_, catch)| catch.params.limits())
+}
+
 /// The state of the rule playing in the match being played.
 fn playing(thread: &Thread) -> Option<(CatchWorld<'_>, Catch)> {
     let world = CatchWorld::of_match(thread)?;
@@ -246,7 +252,9 @@ fn tick_of(world: &CatchWorld<'_>, rule: &CtbRule<'_>, state: &Rule, dt: u32, no
     });
     let mut batteries = [BatteryNow::Lying; MAX_BATTERIES];
     for (number, now) in batteries.iter_mut().enumerate().take(usize::from(state.batteries())) {
-        if rule.battery(number as u8).is_some_and(|battery| battery.held()) {
+        // A battery being taken is no lying one either: its return would move
+        // it from under the taker.
+        if rule.battery(number as u8).is_some_and(|battery| battery.held() || battery.being_taken()) {
             *now = BatteryNow::Held;
         }
     }

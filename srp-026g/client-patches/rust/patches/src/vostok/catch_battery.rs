@@ -283,6 +283,13 @@ impl<'t> Battery<'t> {
         unsafe { self.native.user().is_some() }
     }
 
+    /// A player is taking it: its usable object's users (+3Ch), from the use's
+    /// start to the take's end, before its user is set.
+    pub fn being_taken(&self) -> bool {
+        // SAFETY: the live battery's users count.
+        unsafe { read(self.native.users()) != 0 }
+    }
+
     /// It is in the world (its body in the physics world, +2C8h).
     pub fn inserted(&self) -> bool {
         // SAFETY: the live battery's flag.
@@ -338,7 +345,7 @@ impl<'t> Battery<'t> {
 
 impl Player<'_> {
     /// It has a battery in its hands (its inventory's m_carried_item, set
-    /// at the take's start: the minimap's is_carrying_item).
+    /// when the take is done: the minimap's is_carrying_item).
     pub fn carries_battery(&self) -> bool {
         // SAFETY: the live player's inventory and its carried pointer.
         unsafe { self.this.inventory().is_some_and(|inventory| inventory.carried().is_some()) }
