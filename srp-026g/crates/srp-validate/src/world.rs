@@ -26,6 +26,7 @@ pub use inventory::{
     GunState, Inventory, Item, ItemBody, ItemOwner, ItemState, ItemsAndRest, Left, List,
     Measure, Medkit, MedkitUse, OxygenTank, PartHit, RecentHit, SlotId, Usable,
 };
+pub mod turn;
 mod player_tail;
 pub use player_tail::{
     ArtefactSlots, BatteryAnimation, BatteryMotion, BatteryState, BatteryStrike, CarriedBattery,

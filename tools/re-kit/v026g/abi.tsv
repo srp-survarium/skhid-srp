@@ -2922,5 +2922,6 @@ va	name	source	ret_cleanup	result
 0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	manual	4	void (tail-jumps through engine vtable slot 0; game::execute_scaleform_command returns with ret 4 at 0x1E9BD1)
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
 0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	manual	0	void; caller cleans stack
+0x00072e90	btCollisionObject::setCollisionShape	manual	4	none; writes the shape to m_collisionShape +CCh and m_rootCollisionShape +D4h
 0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	manual	0	AL boolean; failure leaves caller regions unchanged, partial resource reservation freed; success copies both region descriptors
 0x000e9f60	iterate_regions<regions_filler>	manual	0	void; appends 16-byte eligible free-region descriptors via E2280

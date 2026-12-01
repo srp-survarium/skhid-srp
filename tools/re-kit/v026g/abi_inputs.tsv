@@ -7034,6 +7034,9 @@ va	name	location	role	basis
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+8	destination function_buffer	observed
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+12	manager operation; clone 0, move 1, destroy 2, type queries 3 and 4	observed
 0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	entry ESP+4	function_buffer: member function, engine world this, ThreadCommand pointer	observed
+0x001f2640	survarium::player::first_third_person_animations_resolver	branch at 0x1F265B	selects the alternate world clip resolver for a living player with +F4E3h zero when +F470h is null or both the console byte 0x1F1D9CA is zero and the handler mode +358h is outside {0,4}; all other cases return the default resolver	observed
+0x00072e90	btCollisionObject::setCollisionShape	ECX	the collision object	observed
+0x00072e90	btCollisionObject::setCollisionShape	entry ESP+4	the shape, written to both fields	observed
 0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	entry ESP+4	fixed arenas buffer_vector; already allocated when only_resources is true	verified
 0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	entry ESP+8	managed region pointer: u64 size, address at +8, identity at +12	verified
 0x000e8c10	try_to_allocate_arenas(regions,managed,unmanaged,only_resources)	entry ESP+12	unmanaged region pointer; same 16-byte layout	verified

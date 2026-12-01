@@ -1,5 +1,5 @@
 name = "startup_memory"
-patch = 266
+patch = 267
 
 [[hook]]
 site = "memory.free_region"

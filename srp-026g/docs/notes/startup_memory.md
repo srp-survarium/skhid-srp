@@ -23,7 +23,7 @@ WoW64 programs. The game's queried range overlaps it by 64 KiB.
 
 ## Client change
 
-Patch 266 checks the candidate at 0xE9FE8, after the free-region iterator
+Patch 267 checks the candidate at 0xE9FE8, after the free-region iterator
 has advanced to the next range and before it records the descriptor.
 When a candidate ends at 0xffff0000 on a system with 64 KiB allocation
 granularity, the hook asks VirtualAlloc to reserve its last block without
