@@ -967,8 +967,8 @@ pub(super) const CROSSING_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
 /// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route's walk leg (its next point reached by no jump, no lip's drop under
 /// the feet), the body free to walk (no pocket escape's try, legs not held, no carried jump, the motor not letting go at a walk-off)
-/// and on no jump's approach (`Motor::lining_up`, `Motor::on_jump_line`, `Motor::at_takeoff_rest`: the cast's taps at a take-off
-/// move a held body centimetres by design), and not at its route's end (`motor::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
+/// and on no jump's straight line or take-off rest (`Motor::on_jump_line`, `Motor::at_takeoff_rest`: the cast's taps at a take-off
+/// move a held body centimetres by design; early `Motor::lining_up` on an earlier walk leg is not exempted), and not at its route's end (`motor::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
 /// the leg is failed at once, where the world's watch took 3 s and more to its first back-off (owner-20261128 REPORT 8f). The walk
 /// steps that cross the face ([`crossing_steps`]) are shut to this body one way (`Stuck::held_walk`), the leg's step is told to the
 /// match as failed, the keys are let go for a tick and the route dropped: the next search goes round them, the way back stays open,
@@ -992,7 +992,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let walk_leg = bot.route.as_ref().is_some_and(|(route, _)| route.points().get(route.segment() + 1).is_some_and(|p| p.jump.is_none()))
         && next.at.y > hold.at.y - mapdata::grid::LIP_DROP_M;
     let at_end = bot.route.as_ref().is_some_and(|(route, _)| route.segment() + 2 == route.points().len());
-    let jump_approach = bot.motor.lining_up() || bot.motor.on_jump_line() || bot.motor.at_takeoff_rest();
+    let jump_approach = bot.motor.on_jump_line() || bot.motor.at_takeoff_rest();
     let free = bot.control.reacts()
         && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
         && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
@@ -1219,6 +1219,67 @@ mod held_tests {
         (held, done) = held.next(4_150 + HELD_BREAK_MS + 50, run(1, at), fw, None, None);
         assert_eq!(done.map(|d| d.end), Some(HeldEnd::Break));
         assert!(matches!(held, Held::Holding(Hold { ticks: 1, leg: None, .. })));
+    }
+
+    /// [held fail-fast] A bot stuck on an earlier Walk leg while `Motor::lining_up` has already turned on for an upcoming
+    /// jump must still trigger `held_fail_fast`; once actually on the jump's straight line (`on_jump_line`) or holding at a
+    /// take-off rest (`at_takeoff_rest`), `held_fail_fast` still skips.
+    #[test]
+    fn held_fail_fast_fires_during_early_lining_up_but_skips_on_jump_line_or_takeoff_rest() {
+        let grid = step_grid();
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let feet = Vec3::new(9.875, 0.0, 5.125);
+        let a = grid.locate(feet, 0.5).unwrap();
+        let b = grid.locate(Vec3::new(10.375, 0.3, 5.125), 0.5).unwrap();
+        let c = grid.locate(Vec3::new(13.0, 0.3, 5.125), 0.5).unwrap();
+        let wp = |node, jump| super::super::path::Waypoint { at: grid.position(node), node, jump, low: false };
+        let route = super::super::path::Route::new(vec![
+            wp(a, None),
+            wp(b, None),
+            wp(c, Some(super::super::path::Leap::Ledge)),
+        ]);
+        let make_bot = || {
+            let mut bot = Bot::new(1, 0, 0, None, &tuning);
+            bot.route = Some((route.clone(), route.end()));
+            bot.held = Held::Holding(Hold {
+                since: 1_000,
+                last: 1_400,
+                ticks: HELD_FAIL_TICKS,
+                at: feet,
+                keys: key::FORWARD,
+                leg: Some((wp(a, None), wp(b, None))),
+                steer: None,
+                failed: None,
+            });
+            bot
+        };
+
+        // Early `lining_up()` on a Walk leg (NOT `on_jump_line`, NOT `at_takeoff_rest`): MUST fire.
+        let mut bot = make_bot();
+        bot.motor.test_line_up();
+        assert!(bot.motor.lining_up() && !bot.motor.on_jump_line() && !bot.motor.at_takeoff_rest());
+        held_fail_fast(&mut bot, &grid, 1_400);
+        assert!(bot.route.is_none(), "held_fail_fast must drop the route when only lining_up() is set");
+        assert!(matches!(bot.held, Held::Holding(Hold { failed: Some(_), .. })));
+        assert!(bot.stuck.shut_walks(1_400).is_some(), "crossing walk steps must be shut");
+
+        // On the jump's straight line (`on_jump_line()`): MUST skip.
+        let mut bot = make_bot();
+        bot.motor.test_line_up();
+        bot.motor.test_on_jump_line();
+        assert!(bot.motor.on_jump_line());
+        held_fail_fast(&mut bot, &grid, 1_400);
+        assert!(bot.route.is_some(), "held_fail_fast must skip when on_jump_line()");
+        assert!(matches!(bot.held, Held::Holding(Hold { failed: None, .. })));
+
+        // Holding at a take-off rest (`at_takeoff_rest()`): MUST skip.
+        let mut bot = make_bot();
+        bot.motor.test_line_up();
+        bot.motor.test_at_takeoff_rest();
+        assert!(bot.motor.at_takeoff_rest());
+        held_fail_fast(&mut bot, &grid, 1_400);
+        assert!(bot.route.is_some(), "held_fail_fast must skip when at_takeoff_rest()");
+        assert!(matches!(bot.held, Held::Holding(Hold { failed: None, .. })));
     }
 }
 

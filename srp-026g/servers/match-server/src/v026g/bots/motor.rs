@@ -1398,12 +1398,20 @@ impl CastLink {
     }
 
     /// [sprint pass] The walk-in's gait, its press zone and its pace for a link rising `rise` m: a sprint where the rise is over the
-    /// client's standing jump ([`STANDING_JUMP_M`], 0.998, PROVEN) and the body may sprint (`may_sprint`: the client's sprint, its
-    /// run-up clear) and no sprint walk-in found a run here this match (`learned`). A sprint is pressed anywhere in the builder's
-    /// sprint press range ([`SPRINT_PASS_ZONE`]); a walk in `walk_zone`.
-    fn pass(rise: f32, may_sprint: bool, learned: LinkLearned, walk_zone: (f32, f32), cap: f32) -> (CastGait, (f32, f32), f32) {
-        if rise > STANDING_JUMP_M && may_sprint && learned.sprint_in != WalkIn::NoRun {
-            (CastGait::Sprint, SPRINT_PASS_ZONE, mapdata::controller::jump::Flight { cap, dy: 0.0 }.sprint_ms())
+    /// client's standing jump ([`STANDING_JUMP_M`], 0.998, PROVEN) or the gap is wide (`wide_gap`: horizontal span at least
+    /// [`WIDE_GAP_SPRINT_M`] and not a steep drop), the body may sprint (`may_sprint`: the client's sprint, its run-up clear)
+    /// and no sprint walk-in found a run here this match (`learned`). A sprint is pressed in `sprint_zone`; a walk in `walk_zone`.
+    fn pass(
+        rise: f32,
+        wide_gap: bool,
+        may_sprint: bool,
+        learned: LinkLearned,
+        walk_zone: (f32, f32),
+        sprint_zone: (f32, f32),
+        cap: f32,
+    ) -> (CastGait, (f32, f32), f32) {
+        if (rise > STANDING_JUMP_M || wide_gap) && may_sprint && learned.sprint_in != WalkIn::NoRun {
+            (CastGait::Sprint, sprint_zone, mapdata::controller::jump::Flight { cap, dy: 0.0 }.sprint_ms())
         } else {
             (CastGait::Walk, walk_zone, cap)
         }
@@ -1472,6 +1480,14 @@ const LOCK_TICKS: u32 = 6;
 /// to [`mapdata::grid::gap::SPRINT_PRESS_MAX_M`] before it (`grid::gap`'s sprint press sweep: the client's sprint jump runs its
 /// prepare on the ground after the press, so its presses lie up to 3 m out).
 const SPRINT_PASS_ZONE: (f32, f32) = (0.0, mapdata::grid::gap::SPRINT_PRESS_MAX_M);
+/// [press forecast, sprint pass] Minimum horizontal span, m, of a level, rising, or shallow-drop gap link that tries a sprint
+/// walk-in before falling back to a walk-in or rest ([`CastLink::pass`]). Steep drops (`rise < WIDE_GAP_MIN_RISE_M`) carry
+/// far enough on a walking jump and stay on `CastGait::Walk`.
+const WIDE_GAP_SPRINT_M: f32 = 2.2;
+const WIDE_GAP_MIN_RISE_M: f32 = -1.0;
+/// [press forecast] Vertical rise, m, above which no jump can land (human max sprint jump is ~1.30-1.40 m): a rest ask with
+/// `NoLanding { longest: 0 }` exhausts tries on try 1 instead of burning all [`JUMP_TRIES`] tries.
+const IMPOSSIBLE_RISE_M: f32 = 1.60;
 /// [press forecast] A forecast press's run-up point, m before the take-off, for its lock `lock_from`: [`CAST_RUN_UP_M`] behind it,
 /// within the line-up's reach.
 fn cast_run_up_m(lock_from: f32) -> f32 {
@@ -2400,6 +2416,30 @@ impl Motor {
     #[cfg(test)]
     pub(crate) fn test_line_up(&mut self) {
         self.lining = Lining::Walk;
+    }
+
+    /// Tests: on a jump's straight line within [`STRAIGHT_JUMP_M`] ([`Self::on_jump_line`]).
+    #[cfg(test)]
+    pub(crate) fn test_on_jump_line(&mut self) {
+        self.jump_line = Some(0.5);
+    }
+
+    /// Tests: forecast cast holding at a take-off rest ([`Self::at_takeoff_rest`]).
+    #[cfg(test)]
+    pub(crate) fn test_at_takeoff_rest(&mut self) {
+        self.cast = Some(PressCast {
+            take_off: Vec3::ZERO,
+            landing: Vec3::new(1.0, 1.0, 0.0),
+            tries: 0,
+            since: None,
+            starved_ticks: 0,
+            state: CastState::Stopping,
+            why: None,
+            rests: Vec::new(),
+            taps: 0,
+            asks: 0,
+            notes: String::new(),
+        });
     }
 
     /// [press forecast] Tests: a forecast press in its flight ([`Self::press_flight`]).
@@ -3776,14 +3816,29 @@ impl Motor {
         let cast_zone = forecast_here.then(|| {
             let lead = match leap {
                 Leap::Gap(press) => press.lead.metres(),
+                Leap::SprintGap(press) => press.lead.metres(),
                 _ => 0.0,
             };
             let (least, most) = leap.window().map_or((lead, lead), |window| window.lead_m);
             let cap = pose.walk_cap.ms();
+            let sprint_ms = mapdata::controller::jump::Flight { cap, dy: 0.0 }.sprint_ms();
+            let rise = landing.y - take_off.y;
+            let span = take_off.distance_xz(landing);
+            let wide_gap = span >= WIDE_GAP_SPRINT_M && rise >= WIDE_GAP_MIN_RISE_M;
             let walk_zone = ((least - ZONE_NEAR_SLACK_M).max(0.0), most + cap * ZONE_LAG_S + ZONE_FAR_EXTRA_M);
-            let sprint_lock = SPRINT_PASS_ZONE.1 + LOCK_TICKS as f32 * mapdata::controller::jump::Flight { cap, dy: 0.0 }.sprint_ms() * TICK_S;
-            let may_sprint = may_sprint && clear(at(cast_run_up_m(sprint_lock)));
-            let (gait, zone, pace) = CastLink::pass(landing.y - take_off.y, may_sprint, learned, walk_zone, cap);
+            let full_lock = SPRINT_PASS_ZONE.1 + LOCK_TICKS as f32 * sprint_ms * TICK_S;
+            let (sprint_zone, sprint_clear) = if clear(at(cast_run_up_m(full_lock))) {
+                (SPRINT_PASS_ZONE, true)
+            } else if wide_gap {
+                let far = (most + sprint_ms * ZONE_LAG_S + ZONE_FAR_EXTRA_M).min(SPRINT_PASS_ZONE.1);
+                let stored_sprint_zone = ((least - ZONE_NEAR_SLACK_M).clamp(0.0, far), far);
+                let stored_lock = stored_sprint_zone.1 + LOCK_TICKS as f32 * sprint_ms * TICK_S;
+                (stored_sprint_zone, clear(at(cast_run_up_m(stored_lock))))
+            } else {
+                (SPRINT_PASS_ZONE, false)
+            };
+            let may_sprint = may_sprint && sprint_clear;
+            let (gait, zone, pace) = CastLink::pass(rise, wide_gap, may_sprint, learned, walk_zone, sprint_zone, cap);
             (zone, zone.1 + LOCK_TICKS as f32 * pace * TICK_S, cap, gait, pace)
         });
         let run_up = match cast_zone {
@@ -4378,6 +4433,9 @@ impl Motor {
                             if Self::rest_found_none(cast, link, body.feet) {
                                 (CastState::Stopping, CastKeys::Stand)
                             } else {
+                                if longest == 0 && (link.landing.y - link.take_off.y) > IMPOSSIBLE_RISE_M {
+                                    jump.tries = jump.tries.max(JUMP_TRIES.saturating_sub(1));
+                                }
                                 self.cast_spend(cast, jump, link, body, CastWhy::NoPressFromRest { flown, longest });
                                 (CastState::Approach, CastKeys::Approach)
                             }
@@ -4493,6 +4551,9 @@ impl Motor {
                         if Self::rest_found_none(cast, link, end.feet) {
                             (CastState::Stopping, CastKeys::Stand)
                         } else {
+                            if longest == 0 && ((link.landing.y - link.take_off.y) > IMPOSSIBLE_RISE_M || jump.tries >= 1) {
+                                jump.tries = jump.tries.max(JUMP_TRIES.saturating_sub(1));
+                            }
                             self.cast_spend(cast, jump, link, body, CastWhy::NoPressFromRest { flown, longest });
                             (CastState::Approach, CastKeys::Approach)
                         }
@@ -10857,6 +10918,161 @@ mod tests {
         assert!(
             late_lines.iter().any(|l| l.contains("spent: no press 2 s after the lock")),
             "prolonged starvation past 4.0 s must still hit CastWhy::Deadline: {late_lines:?}"
+        );
+    }
+
+    /// [sprint pass] A wide level or moderate-rise gap (`span >= WIDE_GAP_SPRINT_M` and `rise >= WIDE_GAP_MIN_RISE_M`)
+    /// selects `CastGait::Sprint` in `CastLink::pass` even when `rise <= STANDING_JUMP_M`, and falls back to
+    /// `CastGait::Walk` when sprint is refused or `learned.sprint_in == WalkIn::NoRun`.
+    #[test]
+    fn wide_gap_pass_selects_sprint_and_falls_back_on_refusal_or_learned_no_run() {
+        let cap = mapdata::controller::jump::WALK_CAP_MS;
+        let sprint_ms = mapdata::controller::jump::Flight { cap, dy: 0.0 }.sprint_ms();
+        let walk_zone = (0.4, 1.6);
+        let stored_sprint = (0.4, 1.95);
+
+        // Wide gap with rise = 0.0 and rise = 0.69 (<= STANDING_JUMP_M): picks CastGait::Sprint with sprint_zone.
+        assert_eq!(
+            CastLink::pass(0.0, true, true, LinkLearned::default(), walk_zone, stored_sprint, cap),
+            (CastGait::Sprint, stored_sprint, sprint_ms)
+        );
+        assert_eq!(
+            CastLink::pass(0.69, true, true, LinkLearned::default(), walk_zone, SPRINT_PASS_ZONE, cap),
+            (CastGait::Sprint, SPRINT_PASS_ZONE, sprint_ms)
+        );
+        // Refused sprint (`!may_sprint`) or learned sprint `NoRun`: falls back to CastGait::Walk.
+        assert_eq!(
+            CastLink::pass(0.0, true, false, LinkLearned::default(), walk_zone, stored_sprint, cap),
+            (CastGait::Walk, walk_zone, cap)
+        );
+        let no_sprint = LinkLearned { sprint_in: WalkIn::NoRun, ..Default::default() };
+        assert_eq!(
+            CastLink::pass(0.69, true, true, no_sprint, walk_zone, SPRINT_PASS_ZONE, cap),
+            (CastGait::Walk, walk_zone, cap)
+        );
+        // Narrow gap with rise <= STANDING_JUMP_M stays CastGait::Walk.
+        assert_eq!(
+            CastLink::pass(0.69, false, true, LinkLearned::default(), walk_zone, SPRINT_PASS_ZONE, cap),
+            (CastGait::Walk, walk_zone, cap)
+        );
+
+        // End-to-end: 3.0 m wide gap with rise = +0.69 m (<= STANDING_JUMP_M) where only sprint speed (> 4 m/s) lands.
+        let leap = Leap::Gap(GapPress {
+            lead: mapdata::PressLead::from_metres(0.6),
+            walk: WalkPress::Cap,
+            share: mapdata::Share::UNFLOWN,
+            aim: PressAim::STRAIGHT,
+            way: None,
+        });
+        let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
+        let mut route = Route::new(vec![p(-10.0, 0.0, None), p(0.0, 0.0, None), p(3.0, 0.69, Some(leap)), p(6.0, 0.69, None)]);
+        let fast = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) > 4.0 && (-2.0..=-1.0).contains(&at.feet.x);
+        let mut motor = cast_motor(true);
+        let mut stub = Stub::new(-6.0, 3.5, fast);
+        stub.sprints = true;
+        let (pressed, ends) = cast_walk(&mut motor, &mut route, &mut stub, 80, None);
+        let (feet, speed) = pressed.unwrap_or_else(|| panic!("wide gap should press sprinting: {ends:?}"));
+        assert!((-2.0..=-1.0).contains(&feet.x) && speed > 4.0, "pressed at {feet:?} {speed}");
+        let line = motor.cast_watch.as_ref().map(|w| w.text.clone()).unwrap_or_default();
+        assert!(line.contains("press forecast: try 1 pressed sprinting at plan tick"), "{line}");
+    }
+
+    /// [sprint pass] On a shorter balcony where the full `SPRINT_PASS_ZONE` run-up (~5.2 m) is blocked
+    /// (`clear(at(5.2)) == false`) but the stored sprint zone run-up (~4.18 m) is clear, a wide gap still
+    /// picks `CastGait::Sprint` with the stored sprint zone instead of falling back to `CastGait::Walk`.
+    #[test]
+    fn wide_gap_on_short_balcony_uses_stored_sprint_zone() {
+        let leap = Leap::Gap(GapPress {
+            lead: mapdata::PressLead::from_metres(0.6),
+            walk: WalkPress::Cap,
+            share: mapdata::Share::UNFLOWN,
+            aim: PressAim::STRAIGHT,
+            way: None,
+        });
+        let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
+        let fast = |at: &Estimate| at.velocity[0].hypot(at.velocity[1]) > 4.0 && (-1.8..=-0.6).contains(&at.feet.x);
+
+        // Balcony clear back to x = -4.5 (blocks ~5.2 m full run-up, clears ~4.18 m stored sprint run-up).
+        let mut route = Route::new(vec![p(-4.5, 0.0, None), p(0.0, 0.0, None), p(3.0, 0.0, Some(leap)), p(6.0, 0.0, None)]);
+        let mut motor = cast_motor(true);
+        let mut stub = Stub::new(-4.4, 3.5, fast);
+        stub.sprints = true;
+        let mut pressed = None;
+        for tick in 0..80 {
+            stub.poll = tick;
+            stub.free = true;
+            let b = stub.body;
+            let speed = b.velocity[0].hypot(b.velocity[1]);
+            let pose = Pose { feet: b.feet, yaw: b.yaw, speed, velocity: b.velocity, ..Default::default() };
+            let (decision, walked) = motor.walk_with(&mut route, &pose, 5.0, |pt| pt.x >= -4.5, None, Some(&mut stub));
+            assert_eq!(walked, Walked::OnTheWay, "tick {tick}: {walked:?}");
+            if decision.keys & key::JUMP != 0 {
+                pressed = Some((b.feet, speed));
+                break;
+            }
+            stub.body = stub.step(&stub.body, motor.lined_keys(decision.keys) & (key::FORWARD | key::SPRINT), decision.turn.0);
+        }
+        let (feet, speed) = pressed.expect("short balcony wide gap should still press sprinting via stored sprint zone");
+        assert!((-1.8..=-0.6).contains(&feet.x) && speed > 4.0, "pressed at {feet:?} {speed}");
+        let line = motor.cast_watch.as_ref().map(|w| w.text.clone()).unwrap_or_default();
+        assert!(line.contains("pressed sprinting"), "{line}");
+
+        // Balcony too short even for the stored sprint run-up (x >= -3.0): falls back to Walk (no sprint press).
+        let mut route = Route::new(vec![p(-3.0, 0.0, None), p(0.0, 0.0, None), p(3.0, 0.0, Some(leap)), p(6.0, 0.0, None)]);
+        let mut motor = cast_motor(true);
+        let mut stub = Stub::new(-2.9, 3.5, fast);
+        stub.sprints = true;
+        let mut pressed_short = None;
+        for tick in 0..80 {
+            stub.poll = tick;
+            stub.free = true;
+            let b = stub.body;
+            let speed = b.velocity[0].hypot(b.velocity[1]);
+            let pose = Pose { feet: b.feet, yaw: b.yaw, speed, velocity: b.velocity, ..Default::default() };
+            let (decision, _) = motor.walk_with(&mut route, &pose, 5.0, |pt| pt.x >= -3.0, None, Some(&mut stub));
+            if decision.keys & key::JUMP != 0 {
+                pressed_short = Some((b.feet, speed));
+                break;
+            }
+            stub.body = stub.step(&stub.body, motor.lined_keys(decision.keys) & (key::FORWARD | key::SPRINT), decision.turn.0);
+        }
+        assert_eq!(pressed_short, None, "insufficient run-up for stored sprint zone must fall back to Walk");
+    }
+
+    /// [press forecast] Impossible rises (`rise > IMPOSSIBLE_RISE_M`) with `NoLanding { longest: 0 }` exhaust tries on
+    /// try 1, and creeping rests (`cast_creep`) with `NoLanding { longest: 0 }` exhaust after try 2 instead of burning a 3rd try.
+    #[test]
+    fn impossible_rise_exhausts_on_try_1_and_creeping_zero_exhausts_after_try_2() {
+        let leap = Leap::Gap(GapPress {
+            lead: mapdata::PressLead::from_metres(0.6),
+            walk: WalkPress::Cap,
+            share: mapdata::Share::UNFLOWN,
+            aim: PressAim::STRAIGHT,
+            way: None,
+        });
+        let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
+
+        // Impossible rise (1.80 m > IMPOSSIBLE_RISE_M): fails immediately after 1 spent try.
+        let mut high_route = Route::new(vec![p(-10.0, 0.0, None), p(0.0, 0.0, None), p(1.0, 1.80, Some(leap)), p(4.0, 1.80, None)]);
+        let mut motor = cast_motor(true);
+        let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| false);
+        let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut high_route, &mut stub, 200);
+        assert_eq!(pressed, None);
+        assert!(matches!(ends.first(), Some(Walked::JumpFailed(_))), "expected JumpFailed: {ends:?}");
+        assert_eq!(lines.len(), 1, "impossible rise must exhaust on try 1: {lines:#?}");
+
+        // Creeping floor on normal rise (0.50 m <= IMPOSSIBLE_RISE_M) with longest == 0: fails after 2 spent tries.
+        let mut creep_route = Route::new(vec![p(-10.0, 0.0, None), p(0.0, 0.0, None), p(1.0, 0.50, Some(leap)), p(4.0, 0.50, None)]);
+        let mut motor = cast_motor(true);
+        let mut stub = Stub::new(-4.4, 3.5, |_: &Estimate| false);
+        stub.creep = -0.0037;
+        let (pressed, ends, lines) = cast_walk_lines(&mut motor, &mut creep_route, &mut stub, 400);
+        assert_eq!(pressed, None);
+        assert!(matches!(ends.first(), Some(Walked::JumpFailed(_))), "expected JumpFailed: {ends:?}");
+        assert_eq!(lines.len(), 2, "creeping longest == 0 must exhaust after try 2: {lines:#?}");
+        assert!(
+            lines.iter().all(|l| l.contains("rest at the hold's end")),
+            "both tries should exercise cast_creep: {lines:#?}"
         );
     }
 }
