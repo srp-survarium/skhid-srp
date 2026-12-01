@@ -3082,34 +3082,14 @@ fn drive_tick_inner(
             // (no step on toward the leg's lip).
             let leg_check = bot.route.as_mut().map(|(route, _)| route.verify_ahead(&mut |a, b| tactics.world.grid.pull_walk_verdict(a, b)));
             // [pull unknown] A failing leg laid again in place from the search's own floors of it (`Route::relaid_leg`): the route
-            // goes on, no search. Only when it cannot be (no floors kept, no way between them) the handling below.
+            // goes on, no search. Only when it cannot be (no floors kept, no way between them) — or when it repeats a recent relay
+            // on the same leg — the handling below.
             let relaid = match leg_check {
                 Some(path::LegCheck::FailsAhead { leg, from, to, .. }) | Some(path::LegCheck::FailsUnderBody { leg, from, to }) => {
                     let under_body = matches!(leg_check, Some(path::LegCheck::FailsUnderBody { .. }));
                     let grid = &tactics.world.grid;
                     let laid = bot.route.as_ref().and_then(|(route, _)| route.relaid_leg(leg, grid, me.feet, &|a, b| grid.pull_walk_verdict(a, b)));
-                    match laid {
-                        Some(new) => {
-                            path::unverified::relaid(under_body);
-                            let line = format!(
-                                "nav: route leg {} -> {} unwalked by the client's walk ({}): laid again from its floors in place ({} points), walked on from {}",
-                                super::nav_log::at(from),
-                                super::nav_log::at(to),
-                                if under_body { "the body on it" } else { "ahead" },
-                                new.points().len(),
-                                super::nav_log::at(me.feet)
-                            );
-                            bot.nav_log.push(super::nav_log::Kind::Route, time, line);
-                            if let Some((route, _)) = bot.route.as_mut() {
-                                *route = new;
-                            }
-                            true
-                        }
-                        None => {
-                            path::unverified::relay_none();
-                            false
-                        }
-                    }
+                    apply_leg_relay(bot, me.feet, from, to, under_body, laid, time)
                 }
                 _ => false,
             };
@@ -3809,7 +3789,7 @@ fn drive_tick_inner(
         by.or_else(|| (bot.control.reacts() && trap_react::jump_due(bot, me, time, &tuning.traps.react)).then_some("trap"))
     };
     // [C2 riser] A route's walk up a 0.76-0.80 m riser (`WalkGait::SprintOrJump`): sprint into it, else a walking jump at it.
-    let by = match riser_gait(bot, me, &mut decision.keys, time, tuning) {
+    let by = match riser_gait(bot, me, &mut decision.keys, time, Some(&tactics.world.grid), tuning) {
         Some(RiserStep::Press(line)) if by.is_none() && !bot.motor.carrying => {
             // [S6] The riser's press and why it is pressed, not sprinted into, for the log.
             bot.nav_log.push(super::nav_log::Kind::Jump, time, line);
@@ -4257,7 +4237,74 @@ impl RiserFace {
 /// does not lift ([`RiserFace`]): from then on the riser is played as for a body that may not sprint (its press, or its refusal and
 /// a new plan), with the hold as the log's reason. Before, the body pushed at a sprint until the stuck watch backed it off (S284:
 /// keys 0x201 for 3.5 s, 0.38 m from a top 1.17 m up; the exe held it there too).
-fn riser_gait(bot: &mut Bot, me: &PlaceView, keys: &mut u32, time: u32, _tuning: &Tuning) -> Option<RiserStep> {
+/// Window within which a second in-place `relaid_leg` on the same leg is treated as a repeat loop and refused, ms.
+const RELAY_REPEAT_MS: u32 = 5_000;
+/// Flat distance tolerance for matching a repeated `relaid_leg` endpoint, metres.
+const RELAY_REPEAT_M: f32 = 2.0;
+
+/// Apply an in-place [`path::Route::relaid_leg`] result, refusing repeated relays on the same leg within
+/// [`RELAY_REPEAT_MS`] (both ends within [`RELAY_REPEAT_M`] flat) so `FailsAhead`/`FailsUnderBody` cuts or ends
+/// the route and replans cleanly without locking out Walk links in `walk_shuts`.
+fn apply_leg_relay(
+    bot: &mut Bot,
+    feet: Vec3,
+    from: Vec3,
+    to: Vec3,
+    under_body: bool,
+    laid: Option<path::Route>,
+    time: u32,
+) -> bool {
+    let repeat = bot.last_relaid.is_some_and(|(prev_from, prev_to, prev_at)| {
+        time.saturating_sub(prev_at) <= RELAY_REPEAT_MS
+            && from.distance_xz(prev_from) <= RELAY_REPEAT_M
+            && to.distance_xz(prev_to) <= RELAY_REPEAT_M
+    });
+    match laid {
+        Some(_) if repeat => {
+            bot.last_relaid = Some((from, to, time));
+            path::unverified::relay_none();
+            let line = format!(
+                "nav: route leg {} -> {} repeat relay refused ({}) at {}",
+                super::nav_log::at(from),
+                super::nav_log::at(to),
+                if under_body { "the body on it" } else { "ahead" },
+                super::nav_log::at(feet)
+            );
+            bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+            false
+        }
+        Some(new) => {
+            bot.last_relaid = Some((from, to, time));
+            path::unverified::relaid(under_body);
+            let line = format!(
+                "nav: route leg {} -> {} unwalked by the client's walk ({}): laid again from its floors in place ({} points), walked on from {}",
+                super::nav_log::at(from),
+                super::nav_log::at(to),
+                if under_body { "the body on it" } else { "ahead" },
+                new.points().len(),
+                super::nav_log::at(feet)
+            );
+            bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+            if let Some((route, _)) = bot.route.as_mut() {
+                *route = new;
+            }
+            true
+        }
+        None => {
+            path::unverified::relay_none();
+            false
+        }
+    }
+}
+
+fn riser_gait(
+    bot: &mut Bot,
+    me: &PlaceView,
+    keys: &mut u32,
+    time: u32,
+    grid: Option<&mapdata::WalkGrid>,
+    _tuning: &Tuning,
+) -> Option<RiserStep> {
     let riser = bot.route.as_ref().and_then(|(route, _)| route.riser_ahead(me.feet, RISER_SPRINT_M));
     let Some(riser) = riser.filter(|_| *keys & key::FORWARD != 0) else {
         bot.riser_face = None;
@@ -4266,7 +4313,14 @@ fn riser_gait(bot: &mut Bot, me: &PlaceView, keys: &mut u32, time: u32, _tuning:
     let top = riser.top;
     let leg_free = bot.hurt.leg_damage.at(time) == super::legs::LegGate::Free;
     let block = sprint_block(bot, me, time, true);
-    let held = *keys & (key::CROUCH | key::AIM | key::FIRE | key::BACK);
+    let mut held = *keys & (key::CROUCH | key::AIM | key::FIRE | key::BACK);
+    // On a standable floor, clear a crouch key so the body stands and sprints cleanly up the riser instead of
+    // stalling crouched at its face; crouch-only floors (`!can_stand`) keep crouching and refuse.
+    let can_stand = grid.is_none_or(|g| g.locate(me.feet, 1.5).is_none_or(|node| g.can_stand(node)));
+    if block.is_none() && leg_free && held == key::CROUCH && can_stand {
+        *keys &= !key::CROUCH;
+        held = 0;
+    }
     let may_sprint = block.is_none() && leg_free && held == 0;
     bot.riser_face = RiserFace::next(bot.riser_face, top, may_sprint && top.distance_xz(me.feet) <= RISER_JUMP_M, time);
     let held_ms = bot.riser_face.map_or(0, |face| face.held_ms(time));
@@ -6627,7 +6681,7 @@ mod tests {
                 .with_riser(path::RiserUp { top, take_off: Vec3::new(52.2, 2.0, 33.0), press });
             bot.route = Some((route.clone(), route.end()));
             let mut keys = keys;
-            let step = riser_gait(&mut bot, &me, &mut keys, 1_000, &tuning);
+            let step = riser_gait(&mut bot, &me, &mut keys, 1_000, None, &tuning);
             (step, keys)
         };
         let (step, keys) = gait(path::RiserPress::NoPress, key::FORWARD);
@@ -6666,7 +6720,7 @@ mod tests {
         };
         let tick = |bot: &mut Bot, me: &PlaceView, time: u32| {
             let mut keys = key::FORWARD;
-            let step = riser_gait(bot, me, &mut keys, time, &tuning);
+            let step = riser_gait(bot, me, &mut keys, time, None, &tuning);
             (step, keys & key::SPRINT)
         };
         let start = 1_000;
@@ -7293,11 +7347,11 @@ mod tests {
         let start = 1_000;
         for time in (start..start + RISER_LIFT_WAIT_MS).step_by(50) {
             let mut keys = key::FORWARD;
-            assert_eq!(riser_gait(&mut bot, &pinned_me, &mut keys, time, &tuning), None);
+            assert_eq!(riser_gait(&mut bot, &pinned_me, &mut keys, time, None, &tuning), None);
             assert_ne!(keys & key::SPRINT, 0);
         }
         let mut keys = key::FORWARD;
-        match riser_gait(&mut bot, &pinned_me, &mut keys, start + RISER_LIFT_WAIT_MS, &tuning) {
+        match riser_gait(&mut bot, &pinned_me, &mut keys, start + RISER_LIFT_WAIT_MS, None, &tuning) {
             Some(RiserStep::Refused { top: at, .. }) => assert_eq!(at, top),
             other => panic!("expected RiserStep::Refused after lift wait, got {other:?}"),
         }
@@ -7307,7 +7361,94 @@ mod tests {
         let mut bot = make_bot();
         let near_face = PlaceView { feet: Vec3::new(take_off.x - 0.05, take_off.y, take_off.z), velocity: [0.0, 0.0], ..pinned_me };
         let mut keys = key::FORWARD | key::AIM;
-        assert!(matches!(riser_gait(&mut bot, &near_face, &mut keys, start, &tuning), Some(RiserStep::Refused { top: at, .. }) if at == top));
+        assert!(matches!(riser_gait(&mut bot, &near_face, &mut keys, start, None, &tuning), Some(RiserStep::Refused { top: at, .. }) if at == top));
+    }
+
+    /// Standable floor with `key::CROUCH` at a riser clears crouch and sprints over the riser;
+    /// crouch-only floor (`!can_stand`) stays crouched and refuses.
+    #[test]
+    fn riser_gait_clears_crouch_on_standable_floor() {
+        let tri = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
+        // Ground slab across x in [0, 10], z in [0, 10], y = 0; low ceiling slab at y = 1.4 over x in [5, 10]
+        // (stand height is ~1.8 m, crouch height is ~1.1 m -> x < 5 standable, x > 5 crouch-only).
+        let triangles = [
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0)),
+            tri(Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0), Vec3::new(0.0, 0.0, 10.0)),
+            tri(Vec3::new(5.0, 1.4, 0.0), Vec3::new(10.0, 1.4, 10.0), Vec3::new(10.0, 1.4, 0.0)),
+            tri(Vec3::new(5.0, 1.4, 0.0), Vec3::new(5.0, 1.4, 10.0), Vec3::new(10.0, 1.4, 10.0)),
+        ];
+        let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 10.0, 10.0], 0.5, mapdata::Body::default());
+        let stand_node = grid.locate(Vec3::new(2.25, 0.0, 5.25), 0.5).expect("standable node");
+        let low_node = grid.locate(Vec3::new(7.75, 0.0, 5.25), 0.5).expect("low-ceiling node");
+        assert!(grid.can_stand(stand_node), "open floor must be standable");
+        assert!(!grid.can_stand(low_node), "under low ceiling must be crouch-only");
+
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let toward = -std::f32::consts::FRAC_PI_2;
+        let run_case = |node: mapdata::NodeId| {
+            let feet = grid.position(node);
+            let top = Vec3::new(feet.x + 0.6, feet.y + 0.8, feet.z);
+            let way = |x: f32| path::Waypoint { at: Vec3::new(x, feet.y, feet.z), node, jump: None, low: false };
+            let mut bot = Bot::new(1, 0, 0, None, &tuning);
+            let route = path::Route::new(vec![way(feet.x), way(feet.x + 4.0)])
+                .with_riser(path::RiserUp { top, take_off: feet, press: path::RiserPress::NoPress });
+            bot.route = Some((route.clone(), route.end()));
+            let me = PlaceView { feet, velocity: [0.0, 0.0], ..on_the_slab(feet.x, toward, 0.0) };
+            let mut keys = key::FORWARD | key::CROUCH;
+            let step = riser_gait(&mut bot, &me, &mut keys, 1_000, Some(&grid), &tuning);
+            (step, keys, top)
+        };
+
+        // Standable floor: crouch cleared and sprint set.
+        let (step, keys, _) = run_case(stand_node);
+        assert_eq!(step, None, "standable floor clears crouch and sprints over riser");
+        assert_eq!(keys & key::CROUCH, 0, "CROUCH must be cleared");
+        assert_ne!(keys & key::SPRINT, 0, "SPRINT must be set");
+
+        // Crouch-only floor: crouch kept and riser refused.
+        let (step, keys, top) = run_case(low_node);
+        assert!(matches!(step, Some(RiserStep::Refused { top: at, .. }) if at == top), "crouch-only floor still refuses: {step:?}");
+        assert_ne!(keys & key::CROUCH, 0, "CROUCH must remain held under low ceiling");
+        assert_eq!(keys & key::SPRINT, 0, "must not sprint under low ceiling");
+    }
+
+    /// Repeated in-place `relaid_leg` on the same leg within 5 s refuses the relay so the caller cuts/ends and
+    /// replans, without shutting Walk links in `walk_shuts`; relays on a different leg or after > 5 s are still allowed.
+    #[test]
+    fn repeated_relaid_leg_refuses_without_shutting_walk_shuts() {
+        let from = Vec3::new(4.25, 0.0, 5.25);
+        let to = Vec3::new(4.75, 0.0, 5.25);
+        let from_wp = path::Waypoint { at: from, node: 1, jump: None, low: false };
+        let next_wp = path::Waypoint { at: to, node: 2, jump: None, low: false };
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        let route = path::Route::new(vec![from_wp, next_wp]);
+        bot.route = Some((route.clone(), route.end()));
+
+        // First relay: accepted and recorded.
+        assert!(apply_leg_relay(&mut bot, from, from, to, true, Some(route.clone()), 10_000));
+        assert!(bot.stuck.shut_walks(10_000).is_none());
+
+        // Repeat within 5 s on the same leg (within 2 m): refused without shutting Walk links.
+        assert!(!apply_leg_relay(
+            &mut bot,
+            from,
+            from + Vec3::new(0.5, 0.0, 0.0),
+            to + Vec3::new(0.0, 0.0, 0.5),
+            true,
+            Some(route.clone()),
+            13_000,
+        ));
+        assert!(bot.stuck.shut_walks(13_000).is_none(), "must not shut Walk links on repeat relay");
+        assert!(bot.stuck.tell_failed_links().is_empty());
+
+        // Different leg (> 2 m away) within 5 s: allowed.
+        let other_from = Vec3::new(14.0, 0.0, 5.25);
+        let other_to = Vec3::new(15.0, 0.0, 5.25);
+        assert!(apply_leg_relay(&mut bot, other_from, other_from, other_to, false, Some(route.clone()), 14_000));
+
+        // Same leg after > 5 s: allowed again.
+        assert!(apply_leg_relay(&mut bot, other_from, other_from, other_to, true, Some(route), 19_500));
     }
 
     /// [NAV-7] `goal_is_on_landing` matches goals on the refused landing/riser top and rejects far or vertically off goals.

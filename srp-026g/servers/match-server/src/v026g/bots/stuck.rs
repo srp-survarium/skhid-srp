@@ -1608,9 +1608,13 @@ impl Facts {
         let Some(hopeless_ms) = self.hopeless.map(|h| self.now.saturating_sub(h.since)) else {
             return Some(SelfKillRefusal::NotHopeless);
         };
-        // [shut pocket] A bot in a pocket proven shut goes after `shut_pocket_kill_ms`: no fight and no time of the match makes
-        // a way out of it (the owner, 2026-11-24). The rest of the rules hold as for any hopeless bot.
-        let shut = rule.shut_pocket_kill_ms.filter(|_| self.hopeless.is_some_and(|h| matches!(h.why, HopelessWhy::ShutPocket(_))));
+        // [shut pocket] A bot in a pocket with no way out (proven shut or every exit tried and given up) goes after
+        // `shut_pocket_kill_ms`: no fight and no time of the match makes a way out of it (the owner, 2026-11-24). The rest
+        // of the rules hold as for any hopeless bot.
+        let shut = rule.shut_pocket_kill_ms.filter(|_| {
+            self.hopeless
+                .is_some_and(|h| matches!(h.why, HopelessWhy::ShutPocket(_) | HopelessWhy::Pocket))
+        });
         let after = shut.unwrap_or(after);
         // The quiet rule, or [A302] its waiver for a bot hopeless that much longer that no hit has come to lately.
         let loud = rule
@@ -2864,7 +2868,7 @@ mod tests {
     fn facts() -> Facts {
         Facts {
             now: 100_000,
-            hopeless: Some(Hopeless { since: 30_000, why: HopelessWhy::Pocket }),
+            hopeless: Some(Hopeless { since: 30_000, why: HopelessWhy::Ladder(Vec3::ZERO) }),
             quiet_ms: u32::MAX,
             hit_quiet_ms: u32::MAX,
             life_ms: 90_000,
@@ -2883,9 +2887,10 @@ mod tests {
         )
     }
 
-    /// [shut pocket] The owner's rule of 2026-11-24: a bot in a pocket proven shut goes 10 s after its escape gave up, with
-    /// an enemy sensed or hit just now and the match young (Vector Laboratory batteries' pit: 77 s and 90 s before); the rest
-    /// of the rules hold; a plain pocket still waits its 60 s and the quiet; off (`shut_pocket_kill_ms` none), it waits too.
+    /// [shut pocket] The owner's rule of 2026-11-24: a bot in a pocket with no way out (proven shut or gave up after
+    /// trying every exit) goes 10 s after its escape gave up, with an enemy sensed or hit just now and the match young
+    /// (Vector Laboratory batteries' pit: 77 s and 90 s before); the rest of the rules hold; a non-pocket ladder spot
+    /// still waits its 60 s and the quiet; off (`shut_pocket_kill_ms` none), pockets wait too.
     #[test]
     fn a_bot_in_a_proven_shut_pocket_kills_itself_after_10_s_in_a_fight_too() {
         let shut = |since| Facts {
@@ -2901,10 +2906,31 @@ mod tests {
         assert_eq!(shut(50_001).refusal(&rule(), false), Some(SelfKillRefusal::HopelessShort), "9.999 s");
         assert_eq!(Facts { carrying: true, ..shut(50_000) }.refusal(&rule(), false), Some(SelfKillRefusal::Carrying));
         assert_eq!(Facts { life_ms: 19_999, ..shut(50_000) }.refusal(&rule(), false), Some(SelfKillRefusal::LifeYoung));
-        let plain = Facts { hopeless: Some(Hopeless { since: 50_000, why: HopelessWhy::Pocket }), ..shut(50_000) };
-        assert_eq!(plain.refusal(&rule(), false), Some(SelfKillRefusal::HopelessShort), "a plain pocket waits its 60 s");
+        let ladder = Facts { hopeless: Some(Hopeless { since: 50_000, why: HopelessWhy::Ladder(Vec3::ZERO) }), ..shut(50_000) };
+        assert_eq!(ladder.refusal(&rule(), false), Some(SelfKillRefusal::HopelessShort), "a ladder spot waits its 60 s");
         let off = UnstickTuning { shut_pocket_kill_ms: None, ..rule() };
-        assert_eq!(shut(50_000).refusal(&off, false), Some(SelfKillRefusal::HopelessShort), "off: as any pocket");
+        assert_eq!(shut(50_000).refusal(&off, false), Some(SelfKillRefusal::HopelessShort), "off: waits suicide_after_ms");
+    }
+
+    /// A bot in a pocket where `Escape` already tried every exit and gave up (`HopelessWhy::Pocket`) uses
+    /// `shut_pocket_kill_ms` (bypassing `Fight` and `MatchYoung`) instead of standing motionless for 90 s.
+    #[test]
+    fn a_bot_in_a_gave_up_pocket_kills_itself_after_shut_pocket_kill_ms() {
+        let pocket = |since| Facts {
+            now: 60_000,
+            hopeless: Some(Hopeless { since, why: HopelessWhy::Pocket }),
+            quiet_ms: 0,
+            hit_quiet_ms: 0,
+            match_ms: 60_000,
+            life_ms: 58_000,
+            ..facts()
+        };
+        assert!(sends(SelfKill::Ready, &pocket(50_000)), "10 s in a gave-up pocket, enemy near, match young");
+        assert_eq!(pocket(50_001).refusal(&rule(), false), Some(SelfKillRefusal::HopelessShort), "9.999 s");
+        assert_eq!(Facts { carrying: true, ..pocket(50_000) }.refusal(&rule(), false), Some(SelfKillRefusal::Carrying));
+        assert_eq!(Facts { life_ms: 19_999, ..pocket(50_000) }.refusal(&rule(), false), Some(SelfKillRefusal::LifeYoung));
+        let off = UnstickTuning { shut_pocket_kill_ms: None, ..rule() };
+        assert_eq!(pocket(50_000).refusal(&off, false), Some(SelfKillRefusal::HopelessShort));
     }
 
     /// The owner's rule: 60 s of nothing left to try, no enemy or hit in
@@ -2918,7 +2944,7 @@ mod tests {
             self_kill_step(SelfKill::Ready, &ok, &rule()),
             (SelfKill::Sent { at: 100_000, tries: 1 }, Some(SelfKillAct::Send { again: false }))
         );
-        let hopeless = |since| Facts { hopeless: Some(Hopeless { since, why: HopelessWhy::Pocket }), ..ok };
+        let hopeless = |since| Facts { hopeless: Some(Hopeless { since, why: HopelessWhy::Ladder(Vec3::ZERO) }), ..ok };
         let stops: Vec<(&str, Facts)> = vec![
             ("no run", Facts { hopeless: None, ..ok }),
             ("59.9 s", hopeless(40_001)),

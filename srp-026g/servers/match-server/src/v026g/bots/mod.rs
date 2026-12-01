@@ -566,6 +566,9 @@ pub struct Bot {
     /// ([`path::LegCheck::FailsAhead`]): a plan from the body is due at once, the cut route walked meanwhile; none once a
     /// route is set or ends.
     leg_cut: Option<u32>,
+    /// Last in-place relayed route leg `(from, to, time)` in `drive.rs`: repeated relays on the same leg within
+    /// `5_000 ms` are refused so the route cuts/ends and replans around unwalkable geometry.
+    last_relaid: Option<(Vec3, Vec3, u32)>,
     /// [press forecast] Its own reckoned body before this tick's decision and its speed level ([`body::BodyTrack::level`]): what
     /// the motor's forecast presses fly from (`motor::PressFlyer`).
     reckoned: Option<(body::Estimate, f32)>,
@@ -830,6 +833,7 @@ impl Bot {
             reckoned_kept: None,
             in_flight_since: None,
             leg_cut: None,
+            last_relaid: None,
             reckoned: None,
             reckoned_creep: body::Creep::Unknown,
             reckon_error: body::MeasuredError::default(),
@@ -1169,6 +1173,7 @@ impl Bot {
         self.route_set_ms = 0;
         self.off_spin.clear();
         self.leg_cut = None;
+        self.last_relaid = None;
         self.set_intent(Intent::stay());
         if self.motor.new_life() {
             log::debug!("bot {} new_life cleared active motor stay/walk_off state", self.place);
