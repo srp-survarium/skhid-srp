@@ -67,6 +67,9 @@ Rudnya outdoor gun mix. The listener also hears the background bed of their room
   recordings. The generator follows the current walk, sprint and crouch material pairs
   and scales each of their 630 samples once. The 45 samples also used by a local pair
   get the same adjustment there. Distance curves and the quiet-boots modifier still apply.
+  For boots with a quiet-steps roll, patch 259 shifts the positional sound away
+  from the listener to shorten its audible range. At a doorway that shifted
+  emitter can be in the adjacent sound zone.
 - **Beds:** 0.69d's, per environment; a collection bed (Rudnya's houses and outdoors) plays its
   first sample looped; Cologne's `rudnya_outdoor` bed (random bird calls, a composite) is left out.
 

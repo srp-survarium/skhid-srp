@@ -14,9 +14,10 @@ All 19 room model tests passed. Unicorn exercised positional and HUD shots, room
 changes, map unload, ambience requests, cross-room stereo and nested composite
 selection in the local preview executable. The nested playback cases also ran against
 retail 0.69d. The client read all nine authored zone tables, including the 146-mesh
-Fort table. The focused content comparison applied the edits to one project of each
-layout and every affected step resource (673 files, zero unexpected differences).
-In-match listening and release are pending.
+Fort table. All 923 layers of the 200 packaged firing composites matched the donor
+on resource, tag, enabled state, distance limits and timing. The combined content
+build applied the room and footstep edit to 847 files with zero unexpected differences.
+`tools/check room-acoustics` passed. In-match listening and release are pending.
 
 ## 2026-12-01 — donor firing sounds and both factory-silenced SR-3Ms
 
