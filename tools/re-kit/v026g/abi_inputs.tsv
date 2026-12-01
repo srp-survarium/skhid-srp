@@ -7084,3 +7084,6 @@ va	name	location	role	basis
 0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	entry ESP+8	volume tester passed to the leaf callback	observed
 0x000a2c30	btCollisionWorld::objectQuerySingle::VolumeTester::Process	ESI	volume tester, parameters at +0 and compound shape at +4	observed
 0x000a2c30	btCollisionWorld::objectQuerySingle::VolumeTester::Process	EDX	child index used to select the compound shape's 50h-byte record	observed
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	ECX	first streamable texture record	observed
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	EDI	past-last streamable texture record	observed
+0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed

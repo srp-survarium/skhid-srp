@@ -2618,3 +2618,4 @@ va	status	ref_021d	name
 0x0006cd6c	reviewed		res0_look
 0x000a58f0	reviewed		btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>
 0x000a2c30	reviewed		btCollisionWorld::objectQuerySingle::VolumeTester::Process
+0x00156a80	observed		vostok::render::find_streamable_texture_info [descriptive]

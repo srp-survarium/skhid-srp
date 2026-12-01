@@ -174,6 +174,8 @@ Following the allocation wrappers one more level on a separate 40.060-second rep
 
 Three baseline render-thread profiles had zero direct instruction samples in the ready consumer, its erase loop, the request search or the ready-entry copy over 6,375 samples in that match window. That limited sampling misses short bursts. A separate counter build observed 275 ready entries consumed and 839 successor moves in 39.983 seconds. From game start the queue reached 153 entries, so loading and warm play have quite different costs. Batched erasure would need to preserve entry order, resource releases, callbacks that may append entries, and the time budget.
 
+The registration path has a second quadratic case. In the 0.10b source, each material texture looks through the scene's existing texture records before inserting a missing one. In the measured executable the gather call at 0x1550E3 still searches that vector, four 328-byte records at a time (0x156A80). A miss falls through to the append at 0x155217. Registering N distinct textures in an empty scene takes N(N−1)/2 comparisons. The three warm render traces contained zero direct samples in this lookup, so its cold-load cost is still unmeasured.
+
 **Frame cost.** With the heap profiler switched off, a private build timed the six history-constructor allocations and the initial allocation and final free of the compound sweep stack. Two replays covered 1,541 and 1,396 displayed frames in the same 40-second segment. The timings use serialized TSC reads, calibrated against wall time during each run (3.693 GHz). Each figure is the sum of elapsed call times divided by the number of displayed frames.
 
 | Timed calls | First run | Second run |
