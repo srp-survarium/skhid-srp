@@ -61,3 +61,97 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
 - A total of 2:00 held, or 2:00 in one hold.
 - A marker in the world over a lying battery for everyone, or the map alone.
 - Its share of the rooms' vote.
+
+## Names (the owner picks)
+
+The mode's name in each dictionary (`st_mode_19_name`, the room card's `st_srp_mode_catch_the_battery`
+the same), with each language's own word for the battery as its texts have it
+(`st_bring_item_to_base`), and the site's (`servers/web-server/words`):
+
+| language | name | the battery |
+| --- | --- | --- |
+| English | Catch the Battery | battery |
+| Russian | Поймай батарею | батарея |
+| Ukrainian | Злови батарею | батарея |
+| Belarusian | Злаві батарэю | батарэя |
+| German | Fang die Batterie | Batterie |
+| Polish | Złap baterię | bateria |
+| Czech | Chyť baterii | baterie |
+| Croatian | Uhvati bateriju | baterija |
+| Serbian | Uhvati bateriju | baterija |
+| Hungarian | Kapd el az akkumulátort | akkumulátor |
+| Finnish | Nappaa akku | akku |
+| Portuguese (Brazil) | Pegue a bateria | bateria |
+
+The other texts, in all twelve: `st_mode_19_description` (the loading screen), `st_srp_hud_catch_battery_start`
+("Catch the Battery. Hold a battery for 2:00 to win", for the hud's start line), and the game's end
+messages by mode, `st_finish_match_mode_19_winner_message` ("Victory! You held a battery the longest")
+and `_loser_message` ("Defeat. Someone held a battery longer than you").
+
+## srp
+
+Built (server, lobby, site, content), not played:
+
+- **The mode:** `maps::RuleMode::CatchTheBattery` (19) and `GameMode::CatchTheBattery`, lobby number 19
+  (`LobbyMode::Plain`, `st_srp_mode_catch_the_battery`). A config of it needs `seconds_to_win` and
+  team-2 respawn points (`MapMode::seconds_to_win`, `from_config`); its rule classes are
+  `catch_battery::RULE_CLASSES`, Free for all's for now.
+- **Each for himself, one question:** `maps::Sides` (`RuleMode::sides`, `GameMode::sides`: `Teams` or
+  `Own`). Free for all and Catch the Battery answer `Own`; every place that asked "is this a free-for-all"
+  for sides asks it: the match server's sides and squads (`registry::own_side`), radio
+  (`RadioChannel::of`), the start's sides (`game/start.rs`), late joins' balance (`late_join.rs`), the
+  bots' sides (`bots::view::Sides`), the lobby's seating and squads (`rooms.rs`), its `play::Side` (chat,
+  late joins), plain Play's draw (never a mode of `Own`), the options' team check
+  (`static_info::check_team`), the snapshot's standing (none), a recording's capture team
+  (`sur_convert`), the site's live table (players in all), the results (below).
+- **The seam:** `survarium::v026g::catch_battery`. `Holding` is the rule's state as a trusted snapshot has
+  it: each roster place's `HeldMs` (ms of match time, by steps) and its `Phase` (`Running`, `Ended`).
+  `Holding::read_back(middle, places) -> Option<(usize, Holding)>` reads it from the rules section's
+  bytes between the timelimit and the kd stats (where it starts, as `FreezeTag::read_back`); it is the
+  one place that reads it and returns `None` until the exe's rule is designed.
+  `snapshot::Rules::catch_the_battery` holds what it read.
+- **The end:** a trusted snapshot whose `Holding` is `Ended` ends the match after the end delay
+  (`game.rs`, `observe`); its first terminal world owns the results, as a free-for-all's. A state is
+  plausible when no place held longer than play lasted, nor than the goal and the end delay, and it is
+  `Ended` exactly when a place reached the goal (`Holding::plausible`).
+- **Results:** each result row carries its held time (`PlayerResult::held`, the match server's and the
+  lobby's). The winners are the longest held time, a step at least, ties sharing
+  (`catch_battery::top_held`, `rewards::Winners::LongestHeld`); pay and rating are Free for all's with
+  them (`Winners::solo`). The ranking (`catch_battery::SoloRank`: held time, kills, score, fewer deaths,
+  place) orders the results screen's columns (`rewards::solo_columns`, Free for all's the same with no
+  held time) and the history's places; the screen's win is the player's own settlement
+  (`solo_screen`). The history's `Winner::MostKills` is `Winner::Solo` (kept as `most_kills`).
+- **Where it is played:** a mode of its own in every pool (`DEFAULT_MODES`; a live `SRP_MATCH_MODES`
+  must name 19), not in the lobby's FFA-only room, never with bots (`pvb::bot_maps`), private rooms
+  plain (no twist), not in plain Play or clan matches. Its share of the vote is a mode of its own's, as
+  Freeze Tag's and Artifact Hunt's: each card's mode is drawn alike among the pool's modes no card
+  shows (`session::v026g::rooms::Left::take`), so with the nine modes of the default pool it is on one
+  card of 4/9 of the votes (44 %), never on two while another mode is left.
+- **Maps:** `scripts/mode-maps/make.py --catch-battery` writes `catch-the-battery-maps-1.json`, the last
+  row of `release/content.tsv`: the 49 Free for All configs copied under `game_modes/catch_battery/`,
+  mode 19, ui.icon 11, `st_mode_19_*`, `parameters.seconds_to_win` 120 in place of `kills_to_win`, no
+  `srp_twists_only` (Station and Military Warehouses play it too), on the map's Free for All project
+  unchanged; maps_dict 600-648 (`ids.tsv`). Its rule classes are the script's `CTB_RULES`, one place.
+  The pool grows to about 390 playable ids of the create window's 512.
+- **The lobby movie:** `GameMode.CATCH_THE_BATTERY`, the create window's last mode, its card name and
+  colour (lime), and its loading-screen icon, `SrvGameModeIcons` frame 12 (`GameModeIconCatchTheBattery`:
+  a battery with a bolt, mine, for the owner to replace).
+- **The site:** its name, its section of the wiki's modes page (`catch-the-battery`), the boards'
+  order, in its twelve languages.
+
+Waits for the exe's design:
+
+- What the game saves of the rule (held times, the batteries, the 60 s, the count of batteries), the
+  body of `Holding::read_back`, and the world check's reading of mode 19 (`srp_validate::world::rules`
+  has no mode 19: its worlds are refused until then).
+- Its options entry (`static_info::SrpBlock::of` gives none, marked): the game's own options check
+  (`srp_validate::messages::options`) refuses a roster of own sides without a mode entry, so the entry
+  and that check change together.
+- Its rule classes (`catch_battery::RULE_CLASSES` and `make.py`'s `CTB_RULES`, the same list).
+- The holding score (5 a 10 s): a statistics event and its weight (`static_info::weights_of`), and its
+  cap in pay (`reward_caps::Objectives`).
+- The hud: the held times, the start line (`st_srp_hud_catch_battery_start` is there), the end
+  messages; what the results screen does with `game_mode` 19, and a row's held time on it (the
+  screen's row has no field for it: the server ranks by it).
+- The wiki's icon (`servers/web-server/wiki/icons/modes/12.webp`, `scripts/wiki/build_icons.py`).
+- A `next` row of `simulation_changes.tsv` with the exe's rule.
