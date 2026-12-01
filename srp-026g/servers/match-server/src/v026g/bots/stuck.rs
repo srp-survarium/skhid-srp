@@ -735,9 +735,10 @@ impl Stuck {
     /// grid's walk `steps` there crossing the face that holds it: the leg failed at once. Gives the fast try's number at this spot,
     /// or none past [`HELD_FAST_TRIES`] at one spot ([`near`]) within [`AGAIN_MS`] of the last: the world's watch and its ladder
     /// ([`Self::walking_in`]: back off, side step, give up) take it then, as before. Taken: each step is shut to this body's searches
-    /// one way for [`WALK_SHUT_MS`] (its way back stays open, and no floor is kept out), and `told` (the step its leg took) is told
-    /// to the match as a link it failed (`dead_links.rs`: two failures, whichever bots, shut it for the match with its siblings).
-    pub fn held_walk(&mut self, time: u32, feet: Vec3, steps: &[(mapdata::NodeId, mapdata::NodeId)], told: super::dead_links::FailedLink) -> Option<u32> {
+    /// one way for [`WALK_SHUT_MS`] (its way back stays open, and no floor is kept out), and when `told` is `Some` (a step directly
+    /// from `crossing_steps`) it is told to the match as a link it failed (`dead_links.rs`: two failures, whichever bots, shut it for
+    /// the match with its siblings); fallback legs pass `None` to stay local only.
+    pub fn held_walk(&mut self, time: u32, feet: Vec3, steps: &[(mapdata::NodeId, mapdata::NodeId)], told: Option<super::dead_links::FailedLink>) -> Option<u32> {
         self.held_spots.retain(|&(_, last, _)| last + AGAIN_MS > time);
         let times = match self.held_spots.iter_mut().find(|(at, _, _)| near(*at, feet)) {
             Some((_, last, times)) => {
@@ -760,7 +761,9 @@ impl Stuck {
                 None => self.walk_shuts.push((from, to, time + WALK_SHUT_MS)),
             }
         }
-        self.failed_links.push(told);
+        if let Some(told) = told {
+            self.failed_links.push(told);
+        }
         #[cfg(test)]
         {
             self.last_fast = Some(time);
@@ -790,10 +793,10 @@ impl Stuck {
         (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
     }
 
-    /// Shut an active Walk leg on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
-    /// capsule within [`BESIDE_M`], no combat hit within 2 s, and feet near the leg's start floor). Shuts locally for
-    /// [`WALK_SHUT_MS`] and reports to `DeadLinks` only when no player is within [`BESIDE_M`] and the step was not
-    /// already reported by `held_fail_fast`. Returns true when the step was shut.
+    /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
+    /// capsule within [`BESIDE_M`], no combat hit within 2 s, and feet near the leg's start floor). Shuts locally on
+    /// `self.walk_shuts` for [`WALK_SHUT_MS`] only — never pushes `FailedKind::Walk` to team-wide `DeadLinks`.
+    /// Returns true when the step was shut.
     #[allow(clippy::too_many_arguments)]
     pub fn shut_walk_on_give_up(
         &mut self,
@@ -821,20 +824,9 @@ impl Stuck {
             return false;
         }
         self.walk_shuts.retain(|&(_, _, until)| until > time);
-        let already_shut = self.walk_shuts.iter().any(|&(a, b, _)| (a, b) == (from.node, next.node));
         match self.walk_shuts.iter_mut().find(|(a, b, _)| (*a, *b) == (from.node, next.node)) {
             Some(shut) => shut.2 = time + WALK_SHUT_MS,
             None => self.walk_shuts.push((from.node, next.node, time + WALK_SHUT_MS)),
-        }
-        if !already_shut && beside.is_none_or(|b| b.distance_m > BESIDE_M) {
-            let link = super::dead_links::FailedLink {
-                kind: super::dead_links::FailedKind::Walk,
-                take_off: grid.position(from.node),
-                landing: grid.position(next.node),
-            };
-            if !self.failed_links.iter().any(|f| f.same(&link)) {
-                self.failed_links.push(link);
-            }
         }
         true
     }
@@ -2182,16 +2174,17 @@ mod tests {
         let steps = [(185_159, 183_624), (185_159, 185_156), (185_159, 186_672)];
         let mut stuck = Stuck::default();
         assert!(stuck.shut_walks(608_000).is_none(), "none shut: the search as it was");
-        assert_eq!(stuck.held_walk(608_000, feet, &steps, told), Some(1));
+        assert_eq!(stuck.held_walk(608_000, feet, &steps, Some(told)), Some(1));
         let shut = stuck.shut_walks(608_100).expect("shut");
         assert!(steps.iter().all(|&(a, b)| shut.shut_walk_is(a, b) && !shut.shut_walk_is(b, a)), "one way: {shut:?}");
         assert_eq!(stuck.avoided(608_100).count(), 0, "no spot kept clear");
         assert_eq!(stuck.tell_failed_links(), vec![told]);
         assert!(stuck.shut_walks(608_000 + WALK_SHUT_MS).is_none(), "for the shut's time");
-        assert_eq!(stuck.held_walk(612_000, feet + Vec3::new(0.1, 0.0, 0.1), &steps, told), Some(2));
-        assert_eq!(stuck.held_walk(615_000, feet, &steps, told), None, "past the fast tries: the ladder's");
+        assert_eq!(stuck.held_walk(612_000, feet + Vec3::new(0.1, 0.0, 0.1), &steps, Some(told)), Some(2));
+        assert_eq!(stuck.held_walk(615_000, feet, &steps, Some(told)), None, "past the fast tries: the ladder's");
         assert_eq!(stuck.tell_failed_links().len(), 1, "only the taken one told");
-        assert_eq!(stuck.held_walk(615_000 + AGAIN_MS + 1, feet, &steps, told), Some(1), "a new run of tries");
+        assert_eq!(stuck.held_walk(615_000 + AGAIN_MS + 1, feet, &steps, None), Some(1), "a new run of tries (local-only)");
+        assert!(stuck.tell_failed_links().is_empty(), "local-only fallback must not report to DeadLinks");
         // The match's dead walks are shut with its own; a step it shares is told once.
         stuck.share_dead_walks(vec![(161_582, 160_036)]);
         let shut = stuck.shut_walks(615_000 + AGAIN_MS + 2).expect("shut");
@@ -3118,9 +3111,9 @@ mod tests {
         // Not `by_keys`: MUST NOT shut.
         assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, false, None, None));
 
-        // Genuine geometry `by_keys` give-up with no close enemy and hit quiet >= 2 s: shuts locally & tells DeadLinks.
+        // Genuine geometry `by_keys` give-up with no close enemy and hit quiet >= 2 s: shuts locally only (never DeadLinks).
         assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(7_000)));
         assert!(st.shut_walks(10_000).is_some());
-        assert_eq!(st.tell_failed_links().len(), 1);
+        assert!(st.tell_failed_links().is_empty(), "give-up walk shut must remain local and not poison DeadLinks");
     }
 }

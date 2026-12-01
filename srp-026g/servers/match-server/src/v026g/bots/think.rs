@@ -1771,6 +1771,7 @@ pub(super) fn decide(
             pools: bot.features.stock.pools,
             zone_armour: &bot.features.crossing.armour,
             no_way_to: &no_way_to,
+            no_way: bot.no_way,
             set_aside: &bot.features.memory.set_aside,
             failed_stands: &bot.features.memory.failed_stands,
             world_feet: bot.world_feet,

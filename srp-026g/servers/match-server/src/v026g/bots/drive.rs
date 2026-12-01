@@ -964,7 +964,8 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         return;
     }
     let mut steps = crossing_steps(grid, hold.at, next.at);
-    if steps.is_empty()
+    let from_crossing = !steps.is_empty();
+    if !from_crossing
         && hold.at.distance_xz(from.at) <= 1.0
         && (hold.at.y - from.at.y).abs() <= 0.8
         && grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
@@ -974,7 +975,11 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     let Some(&(a, b)) = steps.first() else {
         return;
     };
-    let told = super::dead_links::FailedLink { kind: super::dead_links::FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) };
+    let told = from_crossing.then(|| super::dead_links::FailedLink {
+        kind: super::dead_links::FailedKind::Walk,
+        take_off: grid.position(a),
+        landing: grid.position(b),
+    });
     let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps, told) else {
         return;
     };
@@ -1103,7 +1108,7 @@ mod held_tests {
             landing: grid.position(b),
         };
         let mut stuck = super::super::stuck::Stuck::default();
-        stuck.held_walk(1_000, feet, &[(a, b)], told);
+        stuck.held_walk(1_000, feet, &[(a, b)], Some(told));
         assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
         assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
         let (p, q) = (grid.position(a), grid.position(b));
@@ -2944,13 +2949,14 @@ fn drive_tick_inner(
                         path::off_floor_goals::count();
                     }
                     // Both ends on floors, from one it may walk on, and no way:
-                    // proven, for the plays (also with the drops it shut opened again: `unshut_proof`).
+                    // proven, for the plays (also with the drops it shut opened again: `unshut_proof`,
+                    // or `off_floor` where `goal_floor == None` cannot be caused by shut walks).
                     if route.is_none()
                         && !own_trap_refused
                         && (ends.is_some() || off_floor)
                         && !escaping
                         && !there
-                        && (bot.stuck.no_way_is_proof(time) || unshut_proof)
+                        && (bot.stuck.no_way_is_proof(time) || unshut_proof || off_floor)
                     {
                         bot.no_way_to.retain(|&(goal, until)| {
                             time < until && goal.distance_xz(at) > REPLAN_MOVED_M
@@ -3632,17 +3638,6 @@ fn drive_tick_inner(
     // go for one that stops on the floor, unless the route drops there. Every unplanned fall of the bench was
     // off a lip (`WalkGrid::near_lip`), with the body's keys pushing it over or its glide carrying it.
     bot.key_tick.after(super::key_sources::Stage::Queue, decision.keys);
-    // Enemy-on-enemy capsule deadlock separation (physical contact only, stalled while pushing into
-    // an enemy capsule): runs before `guard_keys_at` and `guard_own_traps_at` so both guards protect it.
-    if let Some(unblocked) = enemy_unblock_keys(me, view, decision.keys, bot.motor.on_jump_line(), |cand| {
-        let step_key = cand & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT);
-        let to = me.feet + side_step(cand, step_key, me.yaw, tactics.clear_step_sees_lip);
-        tactics.clear_step_seeing(me.feet, to, time, bot.side, intent.objective, false)
-            && traps::step_keeps_clear(&bot.features.traps.field, me.feet, to)
-            && traps::step_keeps_clear(bot.features.traps.react.field(), me.feet, to)
-    }) {
-        decision.keys = unblocked;
-    }
     let lift_stepped = decision.keys & lift_wants == lift_wants;
     lip_held(bot, &mut decision, time);
     // [CPU] The bench's split of the ticks' time (`bench_cpu`): timing only.
@@ -3828,84 +3823,6 @@ pub(super) struct JumpWatch {
     /// [jump start] The reckoned move of the step ending a tick before the press (m/s; player+334h when the jump state starts), once
     /// the bot's reckoned feet at the two ticks before the press are known ([`Bot::jump_reckoned`]): the log's line says it.
     pub(super) start: Option<f32>,
-}
-
-/// Physical-contact enemy capsule separation: when stalled (`speed < 0.25 m/s`) while actively
-/// pushing into a living enemy capsule within `0.95 m` XZ (`|dy| < 1.5 m`) and not on a jump line,
-/// drop the keys pushing into the enemy and inject a clear perpendicular strafe (head-on keep-right).
-/// Leaves `apart::key_away` untouched; runs before `guard_keys_at` and `guard_own_traps_at`.
-fn enemy_unblock_keys(
-    me: &PlaceView,
-    view: &MatchView,
-    keys: u32,
-    on_jump_line: bool,
-    clear: impl Fn(u32) -> bool,
-) -> Option<u32> {
-    const MOVE: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
-    const CONTACT_M: f32 = 0.95;
-    const FLOOR_M: f32 = 1.5;
-    const STALL_MPS: f32 = 0.25;
-    const PUSH_DOT: f32 = 0.35;
-
-    if on_jump_line || keys & MOVE == 0 || me.speed() >= STALL_MPS {
-        return None;
-    }
-    let fwd = f32::from(u8::from(keys & key::FORWARD != 0)) - f32::from(u8::from(keys & key::BACK != 0));
-    let left = f32::from(u8::from(keys & key::LEFT != 0)) - f32::from(u8::from(keys & key::RIGHT != 0));
-    let ilen = fwd.hypot(left);
-    if ilen < 1e-3 {
-        return None;
-    }
-    let intended = super::kin::to_world([fwd / ilen, left / ilen], me.yaw);
-    let blocker = view
-        .places
-        .iter()
-        .filter(|p| {
-            p.alive
-                && p.present
-                && p.team != me.team
-                && p.place != me.place
-                && (p.feet.y - me.feet.y).abs() < FLOOR_M
-        })
-        .filter_map(|p| {
-            let (ex, ez) = (p.feet.x - me.feet.x, p.feet.z - me.feet.z);
-            let d = ex.hypot(ez);
-            if d > CONTACT_M {
-                return None;
-            }
-            let pushing = d <= 1e-3 || (intended[0] * ex + intended[1] * ez) / d > PUSH_DOT;
-            pushing.then_some((d, ex, ez))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0))?;
-
-    let (d, ex, ez) = blocker;
-    let f = super::kin::forward(me.yaw);
-    let l = super::kin::to_world([0.0, 1.0], me.yaw);
-    let (to_fwd, to_left): (f32, f32) = if d > 1e-3 {
-        ((ex * f[0] + ez * f[1]) / d, (ex * l[0] + ez * l[1]) / d)
-    } else {
-        (1.0, 0.0)
-    };
-    let candidates: [u32; 2] = if to_fwd.abs() >= to_left.abs() {
-        // Enemy ahead or behind: strafe perpendicular (away from offset, head-on keep-right).
-        if to_left < -0.15 {
-            [key::LEFT, key::RIGHT]
-        } else {
-            [key::RIGHT, key::LEFT]
-        }
-    } else {
-        // Enemy to the side: step forward or back perpendicular to the contact.
-        if to_fwd > 0.15 {
-            [key::BACK, key::FORWARD]
-        } else {
-            [key::FORWARD, key::BACK]
-        }
-    };
-    let base = keys & !(MOVE | key::SPRINT);
-    candidates
-        .into_iter()
-        .map(|c| base | c)
-        .find(|&cand| clear(cand))
 }
 
 /// [fix-lip] How a world showed a route jump down's feet on its landing.
@@ -7460,68 +7377,6 @@ mod tests {
         assert_eq!(carrier_bot.no_way, Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
         assert!(carrier_bot.no_way_to.is_empty());
         assert!(carrier_bot.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
-    }
-
-    #[test]
-    fn enemy_unblock_strafes_when_deadlocked_nose_to_nose_and_is_noop_at_combat_range() {
-        let yaw_east = kin::yaw_of([1.0, 0.0]);
-        let make_view = |enemy_x: f32, my_vel: [f32; 2]| {
-            let me = PlaceView {
-                place: 0,
-                team: 0,
-                alive: true,
-                present: true,
-                feet: Vec3::new(10.0, 0.0, 10.0),
-                yaw: yaw_east,
-                velocity: my_vel,
-                ..on_the_slab(10.0, yaw_east, 0.0)
-            };
-            let enemy = PlaceView {
-                place: 1,
-                team: 1,
-                alive: true,
-                present: true,
-                feet: Vec3::new(enemy_x, 0.0, 10.0),
-                yaw: kin::yaw_of([-1.0, 0.0]),
-                velocity: [0.0, 0.0],
-                ..on_the_slab(enemy_x, kin::yaw_of([-1.0, 0.0]), 0.0)
-            };
-            let view = MatchView {
-                clock: 1_000,
-                mode: super::view::Mode::Batteries,
-                time_left_s: 600.0,
-                total_s: 600.0,
-                points: [0, 0],
-                places: vec![me.clone(), enemy],
-                batteries: Vec::new(),
-                marks: Vec::new(),
-                containers: Vec::new(),
-                sounds: Vec::new(),
-                deaths: Vec::new(),
-                world_time: 1_000,
-                can_respawn: [true, true],
-                next_battery: None,
-                grenades: Vec::new(),
-                smoke: super::smoke::Clouds::default(),
-            };
-            (me, view)
-        };
-
-        // Nose-to-nose at 0.80 m, stalled (0.0 m/s), pushing forward into enemy: injects perpendicular strafe (keep-right).
-        let (me, view) = make_view(10.80, [0.0, 0.0]);
-        let out = enemy_unblock_keys(&me, &view, key::FORWARD | key::FIRE, false, |_| true);
-        assert_eq!(out, Some(key::RIGHT | key::FIRE), "head-on deadlock must strafe right while preserving fire");
-
-        // Normal combat distance (> 0.95 m): no-op.
-        let (me_far, view_far) = make_view(11.50, [0.0, 0.0]);
-        assert_eq!(enemy_unblock_keys(&me_far, &view_far, key::FORWARD, false, |_| true), None);
-
-        // Moving bot (>= 0.25 m/s): no-op.
-        let (me_mov, view_mov) = make_view(10.80, [1.0, 0.0]);
-        assert_eq!(enemy_unblock_keys(&me_mov, &view_mov, key::FORWARD, false, |_| true), None);
-
-        // On jump line: no-op.
-        assert_eq!(enemy_unblock_keys(&me, &view, key::FORWARD, true, |_| true), None);
     }
 
     #[test]
