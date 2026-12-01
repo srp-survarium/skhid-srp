@@ -132,8 +132,8 @@ own projects are not changed" rules it out, and it is no cheaper.
     the project's containers), +10Ch the type 7 (the base's type, written by 0x313900 at 0x31394F;
     the game's types: 0 respawn, 1 gather, 2 time, 3 kd, 4 tdm, 5 Research, 6 Artifact Hunt);
   - slot 10 `size`: ours;
-  - slot 11 the results: the battery part of 0x2F2880 (0x2F29EB..0x2F2AC3, without slot 20) and the
-    finish of 0x2F2F50 (0x2F3082..0x2F30EE). No project key is read.
+  - slot 11 the results stays the game's (0x2F2880); at its two reads of the project our cook's are
+    skipped and the query finished there ("The implementation" below). No project key is read.
   A config the cook cannot parse (`seconds_to_win` and the others, below) stops the game, as
   Artifact Hunt's. LIKELY class 482 is free (Artifact Hunt's scan, artefact_hunt.md); the run-time
   guard (`cooks[482] != 0`: not registered) as Research's.
@@ -148,7 +148,8 @@ own projects are not changed" rules it out, and it is no cheaper.
     tick delegate at the end of the world's list 1 (core+18850h), as the time rule's 0x318050 and
     Artifact Hunt's;
   - slot 13 `on_match_ready`: 0x75AF0 (`ret 4`): no battery in the world before the start;
-  - slots 15 and 16: serialize and deserialize ("Wire").
+  - slots 15 and 16: serialize and deserialize ("Wire");
+  - slot 20 `select_spawners`: nothing (no spawners).
 - **What a battery asks of its rule** (PROVEN, every read of battery+2ACh): +158h the core (the take
   0x300B2E, the drop 0x300FE6, `set_spotted` 0x301C65), slot 7 with event 2 (only for a container,
   0x300B93, 0x30106B), +130h the containers (only for a container id other than FFh, 0x3014E1,
@@ -285,6 +286,7 @@ rule's bytes, little-endian, one definition in the crate for the game's serializ
 | u32 x 20 | `m_held[place]`: held ms | at most `seconds_to_win` x 1000 |
 | u16 | `items_mask`: bit i, battery i lies (in play, no user, in the world) | no bit at or past `m_batteries` |
 | | each masked battery's `victory_item_core::serialize` (0x301470) | srp-validate's `read_battery`, its container FFh |
+| u16 | `m_size`: the rule's bytes before it (the records' length is the game's) | the rule starts there |
 
 - Read back: our deserialize reads the same, then each masked battery's deserialize (vtable +5Ch,
   as 0x313E46..0x313E55: inserted if it was not), then takes out of the world any battery at or past
@@ -292,7 +294,7 @@ rule's bytes, little-endian, one definition in the crate for the game's serializ
   and not masked is carried; the player's state restores that (its inventory names the battery's
   registry id, 0x2FE3A6..0x2FE3F3; the battery's deserialize takes a carried one out of the world,
   0x3016EF..0x301700), whichever section loads first.
-- srp-validate: `ModeRule::CatchBattery`, mode 19, named by the rule's type 7 in patch 87's
+- srp-validate: `ModeRule::CatchTheBattery`, mode 19, named by the rule's type 7 in patch 87's
   `world_context` (as 5 and 6); the batteries' registry ids 120.. (its `Registry`, with the map's
   count for mode 19); and the one cross-check the format allows: a battery in play is either masked
   or exactly one player's carried battery, one not in play neither.
@@ -312,6 +314,56 @@ rule's bytes, little-endian, one definition in the crate for the game's serializ
   time limit, the longest run as the winner's measure; about as cheap.
 - **The native gather rule (88) as the batteries' owner** against our own: see above; dearer and it
   needs projects of the mode's own.
+
+### The implementation (patch 270)
+
+Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, `patch_026g.py`);
+`cargo check` of the client crate, the rule's crate and srp-validate. No check of any kind was run
+(no Unicorn, no `cargo test`), and nothing in a game.
+
+- **Built:** the crate `catch-battery-rule` (params, the step, the point's draw, the wire with
+  `Rule::read_back`); srp-validate's options entry `{10, 1, 1}` and `ModeRule::CatchTheBattery`;
+  patch 142 for a match of own sides without a kill target (`Goal::Holding`: spawns, history, voice);
+  patch 270 (`client-patches/rust/patches/src/catch_battery.rs`, `vostok/catch_battery.rs`): the
+  cook, the rule's slots, the tick, the score events, the statistics' guard, the carrier's dot,
+  `catch_battery_update` / `catch_battery_held`, the start and end messages; mode 19 in patch 87's
+  world check; the `next` row of `simulation_changes.tsv` (the pending one, extended).
+- **Otherwise than above:**
+  - the cook's results are the game's own (0x2F2880), not ours: our create (slot 9, as 0x206310)
+    and size (10) are called by them, and two lohooks act for our cook alone (its address in the
+    function's frame, `[ebp-40h]`): `gather_cook.spawners` at 0x2F2900 leaves for 0x2F29EB (no
+    project spawners read), our rule's slot 20 (`select_spawners`) does nothing, the batteries are
+    taken and pushed by the native loop (0x2F2A0A..0x2F2AC3), and `gather_cook.containers` at
+    0x2F2AD9 (past two moves of absolute addresses at 0x2F2AC9 and the allocation name's call, which
+    a span may not hold) finishes the query as 0x2F2F50 does (a reference on the rule,
+    `set_unmanaged_resource` 0xF0080 with the image's allocator 0x21E76C8 and our size,
+    `finish_query_impl` 0xF0D00 with 3, 1, 0) and leaves for 0x2F2D93 (the project's reference let
+    go, `lea esp,[ebp-0A0h]`, the epilogue). So the cook writes no results handler of its own and
+    reads no project key;
+  - the rule's slots 11, 13, 15, 16 and 20 are ours, 18 the native (false); slot 13 does nothing;
+  - the rule's bytes end with `m_size` (u16), as Artifact Hunt's end with theirs: the records'
+    length is the game's, so the writer's count is read before and after them
+    (`[[writer+14h]+0Ch]`, w<u8> 0x1F3E7B);
+  - srp-validate takes no new field: the batteries are the map's `Context::batteries` (as modes 2
+    and 3), and a place's held time is bounded by how long play has lasted (the timelimit's start
+    to the world's time), the goal by the server (`Holding::plausible`);
+  - a battery is put upright, 0.3 m over the point, the point's facing not used;
+  - the tick's dt is the ms since the step before (PROVEN: atomic_tick's argument, 0x2D22D6..
+    0x2D22E2, given on to every delegate, 0x2D1E54..0x2D1E5C);
+  - the hud's update is always ten numbers (the count says how many batteries follow), the held
+    times twenty uints, a place's whole seconds;
+  - the minimap's handler is order 4 at `minimap.enemy_spotted`, after Freeze Tag's 3; the hud's
+    order 7 at `player_icons.update_start`, 5 at `hud.initialize_match`, 3 at the welcome; Artifact
+    Hunt's registration took order 0 at `game.query_base_resources`, ours 1.
+- **Not done:** `check_catch_battery_026g.py`, the Unicorn check the patch's two vtable copies name
+  (rust_patches.md: a slot's proof is its native dispatch check); it is for the release's checks.
+- **What only the first local match shows:** the cook's query finished from the results (the
+  loading screen ends, the rule exists, three batteries in its items); a battery appearing at the
+  countdown's end at a Free for all point and settling on the floor; the take, carry, strike, Drop
+  and the drops at a death and a leave with no statistics event; the held time and the score on the
+  Tab list; the returns after 60 s; the batteries' count growing with players; the carrier's dot
+  for everyone and the lying batteries on both maps; the start and end messages; a late joiner's and
+  a resync's world (the trailer, the reconcile); patch 87 taking the worlds.
 
 ### Not proven
 
