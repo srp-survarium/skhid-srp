@@ -26,6 +26,7 @@
 //! The members' attack gates count the guard net of the push's own (`Ctx::push_net`, P1).
 
 use mapdata::Vec3;
+use survarium::v026g::loadouts::BotRole;
 
 use super::plays::{ENEMIES_NEAR_M, PlayKind, TargetRef};
 use super::tuning::{PushRule, SecondTaker};
@@ -70,6 +71,10 @@ pub struct Member {
     pub carrying: bool,
     /// Free to be recruited into a new push (not in a fight, zone walk, Finish, or Breach).
     pub free: bool,
+    /// Optional loadout archetype for role preference (None in standalone tests).
+    pub role: Option<BotRole>,
+    /// Whether this bot currently carries an unused frag grenade.
+    pub has_frag: bool,
 }
 
 /// An escort carrying within this ground distance of the push's target is counted as having
@@ -170,6 +175,8 @@ pub struct Picture<'a> {
     pub home: Vec3,
     /// What a push may take, each with the enemies the team knows within 25 m of it.
     pub targets: &'a [(Target, usize)],
+    /// Weak-side scores (`RegionField::weak_side_score`) parallel to `targets` for tie-breaking.
+    pub target_weakness: &'a [f32],
     /// [second taker] The escape from the push's target, when its tick may pick a second taker ([`Push::second_wanted`]).
     pub escape: Option<Escape>,
     /// [fix-team logging] The enemies alive, where the worlds put them (the truth, not the team's knowledge): the push's lines
@@ -180,6 +187,14 @@ pub struct Picture<'a> {
 impl Picture<'_> {
     fn bot(&self, place: Place) -> Option<&Member> {
         self.bots.iter().find(|b| b.place == place)
+    }
+
+    fn weakness_of(&self, target: Target) -> f32 {
+        self.targets
+            .iter()
+            .position(|(t, _)| t.same(target))
+            .and_then(|i| self.target_weakness.get(i).copied())
+            .unwrap_or(0.0)
     }
 
     /// [fix-team logging] By `target`: our live bots within 25 m of it, of them the members of `push`, and the enemies alive
@@ -532,8 +547,20 @@ impl Push {
                     Err(done) => done,
                     Ok(Group { target, taker, mut escorts, second }) => {
                         let defenders = p.defenders(target).unwrap_or(0);
-                        let strength = 1 + near_taker(taker, escorts.iter().copied().chain(second.map(|s| s.place)), p, rule.group_m);
-                        let short_since = match (strength < defenders, short_since) {
+                        let strength = commit_strength(
+                            taker,
+                            escorts.iter().copied().chain(second.map(|s| s.place)),
+                            target.at(),
+                            p,
+                            rule.group_m,
+                        );
+                        let near_target = p.bot(taker).is_some_and(|t| t.at.distance_xz(target.at()) <= 15.0)
+                            || second.is_some_and(|s| p.bot(s.place).is_some_and(|b| b.at.distance_xz(s.target.at()) <= 15.0));
+                        let outnumbered = !near_target
+                            && p.time_left_s > 60.0
+                            && strength < defenders
+                            && (strength <= 1 || defenders >= strength + 2);
+                        let short_since = match (outnumbered, short_since) {
                             (true, Some(since)) if p.now >= since.saturating_add(ms(rule.short_s)) => return end(End::Outnumbered),
                             (true, since) => Some(since.unwrap_or(p.now)),
                             (false, _) => None,
@@ -582,6 +609,14 @@ fn near_taker(taker: Place, of: impl Iterator<Item = Place>, p: &Picture, m: f32
         return 0;
     };
     of.filter_map(|e| p.bot(e)).filter(|e| e.at.distance_xz(t.at) <= m).count()
+}
+
+/// Active committed group strength within `m` of either the taker or `target_at`.
+fn commit_strength(taker: Place, of: impl Iterator<Item = Place>, target_at: Vec3, p: &Picture, m: f32) -> usize {
+    let taker_at = p.bot(taker).map(|t| t.at);
+    let near_either = |at: Vec3| at.distance_xz(target_at) <= m || taker_at.is_some_and(|ta| at.distance_xz(ta) <= m);
+    usize::from(taker_at.is_some())
+        + of.filter_map(|e| p.bot(e)).filter(|e| near_either(e.at)).count()
 }
 
 /// A gathering or committed group after this tick's deaths.
@@ -784,6 +819,26 @@ fn home(carrier: Place, other: Option<Other>, mut escorts: Vec<Place>, p: &Pictu
     }
 }
 
+fn taker_rank_dist(b: &Member, target_at: Vec3) -> f32 {
+    let raw = b.at.distance_xz(target_at);
+    let bias = match (b.role, b.has_frag) {
+        (Some(BotRole::Rusher), _) => -4.0,
+        (Some(BotRole::Support), true) => 3.0,
+        _ => 0.0,
+    };
+    (raw + bias).max(0.0)
+}
+
+fn escort_rank_dist(b: &Member, target_at: Vec3) -> f32 {
+    let raw = b.at.distance_xz(target_at);
+    let bias = if b.role == Some(BotRole::Support) && b.has_frag {
+        -4.0
+    } else {
+        0.0
+    };
+    (raw + bias).max(0.0)
+}
+
 /// A push from idle: behind, no enemy carrier, a target, and the bots for it.
 fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
     if !p.behind || p.enemy_carrier {
@@ -791,6 +846,7 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
     }
     let mut free: Vec<&Member> = p.bots.iter().filter(|b| !b.carrying && b.free).collect();
     if free.len() >= 4
+        && p.time_left_s > 120.0
         && let Some(guard) = (0..free.len()).min_by(|&a, &b| free[a].at.distance_xz(p.home).total_cmp(&free[b].at.distance_xz(p.home)))
     {
         free.remove(guard);
@@ -802,13 +858,16 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
     // A lying battery nobody is known to defend is plain Collect's, not a push's.
     let contested = |&&(t, defenders): &&(Target, usize)| !matches!(t, Target::Battery { .. }) || defenders > 0;
     let Some(&(target, defenders)) = p.targets.iter().filter(contested).min_by(|a, b| {
-        a.1.cmp(&b.1).then(a.0.at().distance_xz(centre).total_cmp(&b.0.at().distance_xz(centre)))
+        a.1.cmp(&b.1)
+            .then(p.weakness_of(a.0).total_cmp(&p.weakness_of(b.0)))
+            .then(a.0.at().distance_xz(centre).total_cmp(&b.0.at().distance_xz(centre)))
     }) else {
         return (Push::Idle, Vec::new());
     };
     let min_group = rule.effective_min_group(p.behind, p.time_left_s);
-    let need = usize::from(min_group).max(defenders);
-    if free.len() < need {
+    let min_launch = usize::from(min_group);
+    let want = min_launch.max(defenders).saturating_add(1);
+    if free.len() < min_launch {
         return (Push::Idle, Vec::new());
     }
     if min_group < rule.min_group && free.len() < usize::from(rule.min_group) {
@@ -821,12 +880,27 @@ fn start(p: &Picture, rule: &PushRule) -> (Push, Vec<Event>) {
             p.time_left_s
         );
     }
-    free.sort_by(|a, b| a.at.distance_xz(target.at()).total_cmp(&b.at.distance_xz(target.at())));
-    free.truncate(need + 1);
-    let Some(taker) = free.iter().find(|b| b.health > rule.taker_health).map(|b| b.place) else {
+    free.sort_by(|a, b| a.at.distance_xz(target.at()).total_cmp(&b.at.distance_xz(target.at())).then(a.place.cmp(&b.place)));
+    free.truncate(want);
+    let Some(taker) = free
+        .iter()
+        .filter(|b| b.health > rule.taker_health)
+        .min_by(|a, b| {
+            taker_rank_dist(a, target.at())
+                .total_cmp(&taker_rank_dist(b, target.at()))
+                .then(a.place.cmp(&b.place))
+        })
+        .map(|b| b.place)
+    else {
         return (Push::Idle, Vec::new());
     };
-    let escorts: Vec<Place> = free.iter().map(|b| b.place).filter(|&b| b != taker).collect();
+    let mut escort_members: Vec<&Member> = free.into_iter().filter(|b| b.place != taker).collect();
+    escort_members.sort_by(|a, b| {
+        escort_rank_dist(a, target.at())
+            .total_cmp(&escort_rank_dist(b, target.at()))
+            .then(a.place.cmp(&b.place))
+    });
+    let escorts: Vec<Place> = escort_members.into_iter().map(|b| b.place).collect();
     let event = Event::Started { target, taker, group: escorts.len() + 1, defenders };
     (Push::Gather { target, taker, escorts, since: p.now }, vec![event])
 }
@@ -839,7 +913,7 @@ mod tests {
     const THEIRS: Target = Target::Container { id: 1, at: Vec3::new(100.0, 0.0, 0.0), batteries: 1 };
 
     fn bot(place: Place, x: f32) -> Member {
-        Member { place, at: Vec3::new(x, 0.0, 0.0), health: 1.0, carrying: false, free: true }
+        Member { place, at: Vec3::new(x, 0.0, 0.0), health: 1.0, carrying: false, free: true, role: None, has_frag: false }
     }
 
     fn picture<'a>(now: u32, bots: &'a [Member], targets: &'a [(Target, usize)]) -> Picture<'a> {
@@ -852,6 +926,7 @@ mod tests {
             bots,
             home: HOME,
             targets,
+            target_weakness: &[],
             escape: None,
             enemies: &[],
         }
@@ -1283,5 +1358,64 @@ mod tests {
         let (ended, events) = push.next(&picture(4_000, &dead_taker, &targets), &rule);
         assert_eq!(events, vec![Event::Ended(End::NoTaker)]);
         assert!(matches!(ended, Push::Resting { .. }));
+    }
+
+    #[test]
+    fn push_breaks_deadlocks_counts_strength_at_target_and_prefers_roles() {
+        let rule = PushRule::default();
+        assert!((rule.short_s - 12.0).abs() < 1e-4, "short_s raised to 12 s");
+
+        // 1. Late guard release at <= 120 s (4 bots -> guard reserved at 121 s, released at 120 s).
+        let four = [bot(1, 5.0), bot(2, 40.0), bot(3, 50.0), bot(4, 70.0)];
+        let (p_keep, _) = Push::Idle.next(&Picture { time_left_s: 121.0, ..picture(0, &four, &[(THEIRS, 2)]) }, &rule);
+        let Push::Gather { escorts: e_keep, .. } = p_keep else { panic!("{p_keep:?}") };
+        assert_eq!(e_keep.len(), 2, "guard retained at 121 s -> 3 in push");
+        let (p_release, _) = Push::Idle.next(&Picture { time_left_s: 120.0, ..picture(0, &four, &[(THEIRS, 2)]) }, &rule);
+        let Push::Gather { escorts: e_release, .. } = p_release else { panic!("{p_release:?}") };
+        assert_eq!(e_release.len(), 3, "guard released at <= 120 s -> all 4 in push");
+
+        // 2. 3v4 launch with min_launch = min_group (3) vs 4 defenders (decoupled from want).
+        let three = [bot(2, 40.0), bot(3, 50.0), bot(4, 70.0)];
+        let (p_3v4, ev_3v4) = Push::Idle.next(&picture(0, &three, &[(THEIRS, 4)]), &rule);
+        assert!(matches!(p_3v4, Push::Gather { .. }), "3 free bots launch vs 4 defenders: {p_3v4:?} {ev_3v4:?}");
+
+        // 3. weak_side_score tie-breaking prefers weaker side when defenders tie.
+        let alt_box = Target::Container { id: 2, at: Vec3::new(100.0, 0.0, 20.0), batteries: 1 };
+        let tied = [(THEIRS, 1), (alt_box, 1)];
+        let weak_pic = Picture { target_weakness: &[1.4, -0.6], ..picture(0, &three, &tied) };
+        let (p_weak, _) = Push::Idle.next(&weak_pic, &rule);
+        assert_eq!(p_weak.target(), Some(alt_box), "weakest weak_side_score breaks defender ties");
+
+        // 4. Commit strength counts members near taker OR target.at(), only aborts when decisively outnumbered,
+        //    and suppresses Outnumbered inside 15 m of target or final 60 s.
+        let spread = [bot(3, 82.0), bot(4, 52.0)]; // 30 m apart, but bot 3 is within 25 m of target (x=100)
+        let c = commit(THEIRS, 4, vec![3]);
+        // 2v3 (strength 2, defenders 3): NOT decisively outnumbered (3 < 2 + 2 and strength > 1).
+        let (c_2v3, _) = c.clone().next(&picture(1_000, &spread, &[(THEIRS, 3)]), &rule);
+        assert!(matches!(c_2v3, Push::Commit { short_since: None, .. }), "2v3 must not start outnumbered timer");
+        // 2v4 (defenders >= strength + 2): starts short_since, aborts only after 12 s.
+        let (c_2v4, ev) = c.next(&picture(1_000, &spread, &[(THEIRS, 4)]), &rule);
+        assert!(matches!(c_2v4, Push::Commit { short_since: Some(1_000), .. }) && ev.is_empty());
+        // Within 15 m of target or final 60 s resets short_since and suppresses abort.
+        let close_taker = [bot(3, 82.0), bot(4, 86.0)];
+        let (c_close, _) = c_2v4.clone().next(&picture(13_000, &close_taker, &[(THEIRS, 5)]), &rule);
+        assert!(matches!(c_close, Push::Commit { short_since: None, .. }));
+        let (c_late, _) = c_2v4.clone().next(&Picture { time_left_s: 60.0, ..picture(13_000, &spread, &[(THEIRS, 5)]) }, &rule);
+        assert!(matches!(c_late, Push::Commit { short_since: None, .. }));
+        let (ended, ev_end) = c_2v4.next(&picture(13_000, &spread, &[(THEIRS, 4)]), &rule);
+        assert_eq!(ev_end, vec![Event::Ended(End::Outnumbered)]);
+        assert!(matches!(ended, Push::Resting { .. }));
+
+        // 5. Archetype preference: Rusher beats slightly closer Support+frag as taker, Support+frag ranks ahead in escorts.
+        let role_bots = [
+            Member { role: Some(BotRole::Camper), ..bot(1, 5.0) },
+            Member { role: Some(BotRole::Support), has_frag: true, ..bot(2, 68.0) },
+            Member { role: Some(BotRole::Rusher), ..bot(3, 66.0) },
+            Member { role: Some(BotRole::Flanker), ..bot(4, 70.0) },
+        ];
+        let (p_role, _) = Push::Idle.next(&picture(0, &role_bots, &[(THEIRS, 1)]), &rule);
+        let Push::Gather { taker, escorts, .. } = p_role else { panic!("{p_role:?}") };
+        assert_eq!(taker, 3, "Rusher preferred for taker: {taker}");
+        assert_eq!(escorts[0], 2, "Support with frag prioritized in escort slots: {escorts:?}");
     }
 }

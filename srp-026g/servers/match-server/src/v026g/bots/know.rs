@@ -1254,6 +1254,168 @@ pub struct TeamKnowledge {
     throws: Vec<ThrowClaim>,
     /// [smoke.spot_rules] The smokes the team's bots planned ([`SmokeClaim`]).
     smoke_claims: Vec<SmokeClaim>,
+    /// Compact per-region decayed combat danger & live presence field.
+    pub region_field: RegionField,
+    /// Post-wipe respawn wave muster state.
+    pub muster: super::muster::Muster,
+    /// Teammates actively running `PlayKind::Raid` with their current goal/entry point.
+    pub raiders: Vec<(Place, Vec3)>,
+}
+
+/// Half-life of per-region combat danger decay, seconds.
+pub const REGION_DANGER_HALF_LIFE_S: f32 = 20.0;
+const REGION_TRACK_WINDOW_MS: u32 = 12_000;
+const REGION_TRACK_STAMP_INTERVAL_MS: u32 = 1_000;
+const REGION_DANGER_CAP: f32 = 8.0;
+
+/// Compact per-region tactical field maintained on each 500 ms commander tick (`~1–2 KB`).
+/// `enemy_danger` decays exponentially (~20 s half-life) and stamps teammate losses, heavy hits,
+/// and fresh `Track::own` contacts; `friendly_presence` & `enemy_presence` rebuild each tick
+/// with 1-hop neighbor bleed and zero raycasts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RegionField {
+    pub enemy_danger: Vec<f32>,
+    pub friendly_presence: Vec<f32>,
+    pub enemy_presence: Vec<f32>,
+    last_decay_ms: Option<u32>,
+    last_loss_ms: Option<u32>,
+    last_hit_ms: Option<u32>,
+    stamped_tracks: Vec<(Place, u32)>,
+}
+
+fn stamp_region(
+    field: &mut [f32],
+    regions: &mapdata::regions::Regions,
+    region: u32,
+    direct: f32,
+    bleed: f32,
+    cap: Option<f32>,
+) {
+    let add = |slot: &mut f32, delta: f32| {
+        let next = *slot + delta;
+        *slot = cap.map_or(next, |c| next.min(c));
+    };
+    if let Some(slot) = field.get_mut(region as usize) {
+        add(slot, direct);
+    }
+    if bleed <= 0.0 {
+        return;
+    }
+    let out = regions.out(region);
+    for (i, &(nbr, _)) in out.iter().enumerate() {
+        if nbr == region || out[..i].iter().any(|&(prev, _)| prev == nbr) {
+            continue;
+        }
+        if let Some(slot) = field.get_mut(nbr as usize) {
+            add(slot, bleed);
+        }
+    }
+}
+
+impl RegionField {
+    /// Decayed enemy combat danger in `region_id` (O(1)).
+    pub fn region_danger(&self, region_id: u32) -> f32 {
+        self.enemy_danger.get(region_id as usize).copied().unwrap_or(0.0)
+    }
+
+    /// Weak-side score (`enemy_danger - 0.5 * friendly_presence`) in `region_id` (O(1)).
+    pub fn weak_side_score(&self, region_id: u32) -> f32 {
+        let danger = self.region_danger(region_id);
+        let friendly = self.friendly_presence.get(region_id as usize).copied().unwrap_or(0.0);
+        danger - 0.5 * friendly
+    }
+
+    /// Decay `enemy_danger`, rebuild `friendly_presence` & `enemy_presence`, and stamp new
+    /// losses, heavy hits, and fresh enemy `Track::own` contacts with 1-hop neighbor bleed.
+    pub fn update(
+        &mut self,
+        tactics: &super::tactics::Tactics,
+        now: u32,
+        friendlies: &[Vec3],
+        tracks: &[(Place, Vec3, u32)],
+        losses: &[Loss],
+        heavy_hits: &[(Vec3, u32)],
+    ) {
+        let regions = tactics.regions();
+        let n = regions.len();
+        if n == 0 {
+            return;
+        }
+        if self.enemy_danger.len() != n {
+            self.enemy_danger.resize(n, 0.0);
+            self.friendly_presence.resize(n, 0.0);
+            self.enemy_presence.resize(n, 0.0);
+        }
+        if let Some(prev) = self.last_decay_ms
+            && now > prev
+        {
+            let dt_s = (now - prev) as f32 / 1000.0;
+            let decay = 0.5_f32.powf(dt_s / REGION_DANGER_HALF_LIFE_S);
+            for d in &mut self.enemy_danger {
+                *d *= decay;
+            }
+        }
+        self.last_decay_ms = Some(now);
+        self.friendly_presence.fill(0.0);
+        self.enemy_presence.fill(0.0);
+
+        let region_of = |at: Vec3| tactics.world.grid.locate(at, 3.0).map(|node| regions.of(node));
+        for &at in friendlies {
+            if let Some(r) = region_of(at) {
+                stamp_region(&mut self.friendly_presence, regions, r, 1.0, 0.35, None);
+            }
+        }
+        self.stamped_tracks
+            .retain(|&(_, t)| now.saturating_sub(t) <= 15_000);
+        for &(who, at, time) in tracks {
+            if time > now || now.saturating_sub(time) > REGION_TRACK_WINDOW_MS {
+                continue;
+            }
+            let Some(r) = region_of(at) else {
+                continue;
+            };
+            stamp_region(&mut self.enemy_presence, regions, r, 1.0, 0.35, None);
+            let should_stamp = match self.stamped_tracks.iter().position(|&(p, _)| p == who) {
+                Some(idx) => {
+                    let prev = self.stamped_tracks[idx].1;
+                    if time > prev && time >= prev.saturating_add(REGION_TRACK_STAMP_INTERVAL_MS) {
+                        self.stamped_tracks[idx].1 = time;
+                        true
+                    } else {
+                        false
+                    }
+                }
+                None => {
+                    self.stamped_tracks.push((who, time));
+                    true
+                }
+            };
+            if should_stamp {
+                stamp_region(&mut self.enemy_danger, regions, r, 0.6, 0.2, Some(REGION_DANGER_CAP));
+            }
+        }
+        let mut max_loss = self.last_loss_ms;
+        for loss in losses {
+            if loss.time <= now && self.last_loss_ms.is_none_or(|prev| loss.time > prev) {
+                if let Some(r) = region_of(loss.at) {
+                    stamp_region(&mut self.enemy_danger, regions, r, 1.5, 0.5, Some(REGION_DANGER_CAP));
+                }
+                max_loss = Some(max_loss.map_or(loss.time, |m| m.max(loss.time)));
+            }
+        }
+        self.last_loss_ms = max_loss;
+
+        let mut max_hit = self.last_hit_ms;
+        for &(at, time) in heavy_hits {
+            if time <= now && self.last_hit_ms.is_none_or(|prev| time > prev) {
+                if let Some(r) = region_of(at) {
+                    stamp_region(&mut self.enemy_danger, regions, r, 0.9, 0.3, Some(REGION_DANGER_CAP));
+                }
+                max_hit = Some(max_hit.map_or(time, |m| m.max(time)));
+            }
+        }
+        self.last_hit_ms = max_hit;
+    }
 }
 
 impl TeamKnowledge {
@@ -1801,6 +1963,69 @@ impl TeamKnowledge {
                 .carriers_seen
                 .iter()
                 .any(|s| s.who == who && s.battery == battery)
+    }
+
+    /// Whether an enemy currently carries a battery stolen from OUR container (`self.thefts`).
+    /// Ignores neutral spawner batteries carried by enemies so `Push` never deadlocks on neutral pickups.
+    pub fn has_stolen_carrier(&self, view: &MatchView, team: u8) -> bool {
+        self.thefts.iter().any(|theft| {
+            matches!(
+                view.batteries.get(theft.battery),
+                Some(BatteryState::Carried(carrier))
+                    if carrier.is_none_or(|p| view.place(p).is_some_and(|v| v.alive && v.team != team))
+            )
+        })
+    }
+
+    /// Decayed enemy combat danger in `region_id` (O(1)).
+    pub fn region_danger(&self, region_id: u32) -> f32 {
+        self.region_field.region_danger(region_id)
+    }
+
+    /// Weak-side score (`enemy_danger - 0.5 * friendly_presence`) in `region_id` (O(1)).
+    pub fn weak_side_score(&self, region_id: u32) -> f32 {
+        self.region_field.weak_side_score(region_id)
+    }
+
+    /// Decayed enemy combat danger at `at` (0.0 if off the grid or uninitialized).
+    pub fn danger_at(&self, tactics: &super::tactics::Tactics, at: Vec3) -> f32 {
+        if self.region_field.enemy_danger.is_empty() {
+            return 0.0;
+        }
+        tactics
+            .world
+            .grid
+            .locate(at, 3.0)
+            .map_or(0.0, |node| self.region_danger(tactics.regions().of(node)))
+    }
+
+    /// Weak-side score at `at` (0.0 if off the grid or uninitialized).
+    pub fn weak_side_at(&self, tactics: &super::tactics::Tactics, at: Vec3) -> f32 {
+        if self.region_field.enemy_danger.is_empty() && self.region_field.friendly_presence.is_empty() {
+            return 0.0;
+        }
+        tactics
+            .world
+            .grid
+            .locate(at, 3.0)
+            .map_or(0.0, |node| self.weak_side_score(tactics.regions().of(node)))
+    }
+
+    /// Step the team's decaying per-region danger & presence field.
+    pub fn update_region_field(
+        &mut self,
+        tactics: &super::tactics::Tactics,
+        now: u32,
+        friendlies: &[Vec3],
+        tracks: &[(Place, Vec3, u32)],
+        heavy_hits: &[(Vec3, u32)],
+    ) {
+        let Self {
+            losses,
+            region_field,
+            ..
+        } = self;
+        region_field.update(tactics, now, friendlies, tracks, losses, heavy_hits);
     }
 
     /// Where the team looks for `battery`, dropped by a carrier it lost.
@@ -2704,5 +2929,80 @@ mod tests {
         assert!(!team.smoke_claimed(2, Vec3::new(30.0, 0.0, 0.0), Vec3::new(0.0, 1.6, 50.0), 2_000, 8.0, 3_000), "apart");
         assert!(!team.smoke_claimed(1, at, against, 2_000, 8.0, 3_000), "its own");
         assert!(!team.smoke_claimed(2, at, against, 4_500, 8.0, 3_000), "after its window");
+    }
+
+    #[test]
+    fn region_field_decays_at_20s_half_life_bleeds_neighbors_and_throttles_tracks() {
+        let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let grid = &tactics.world.grid;
+        let regions = tactics.regions();
+        let at_a = Vec3::new(20.0, 0.0, 20.0);
+        let r_a = regions.of(grid.locate(at_a, 3.0).unwrap());
+        let nbr = regions
+            .out(r_a)
+            .iter()
+            .map(|&(n, _)| n)
+            .find(|&n| n != r_a)
+            .expect("neighbor region on field");
+
+        let mut field = RegionField::default();
+        let friendlies = [at_a];
+        let fresh_track = [(5, at_a, 1_000)];
+        let losses = [Loss { at: at_a, time: 1_000, spawner: None }];
+        let hits = [(at_a, 1_000)];
+        field.update(&tactics, 1_000, &friendlies, &fresh_track, &losses, &hits);
+
+        // Loss (1.5) + heavy hit (0.9) + fresh Track::own (0.6) = 3.0; neighbor bleed: 0.5 + 0.3 + 0.2 = 1.0.
+        assert!((field.region_danger(r_a) - 3.0).abs() < 1e-4, "{}", field.region_danger(r_a));
+        assert!((field.region_danger(nbr) - 1.0).abs() < 1e-4, "{}", field.region_danger(nbr));
+        assert!((field.friendly_presence[r_a as usize] - 1.0).abs() < 1e-4);
+        assert!((field.friendly_presence[nbr as usize] - 0.35).abs() < 1e-4);
+        assert!((field.weak_side_score(r_a) - 2.5).abs() < 1e-4);
+
+        // 400 ms later, same enemy track is throttled (< 1_000 ms interval) and loss/hit are not double-counted;
+        // exponential decay applies cleanly over 400 ms.
+        let dt_400 = 0.5_f32.powf(0.4 / REGION_DANGER_HALF_LIFE_S);
+        field.update(&tactics, 1_400, &[], &[(5, at_a, 1_400)], &losses, &hits);
+        assert!((field.region_danger(r_a) - 3.0 * dt_400).abs() < 1e-4, "{}", field.region_danger(r_a));
+        assert_eq!(field.friendly_presence[r_a as usize], 0.0, "presence rebuilt each tick");
+
+        // At +20 s (half-life) with stale track (> 12 s): enemy_danger halves and enemy_presence clears.
+        let before_decay = field.region_danger(r_a);
+        field.update(&tactics, 21_400, &[], &[(5, at_a, 1_400)], &losses, &hits);
+        assert!((field.region_danger(r_a) - before_decay * 0.5).abs() < 1e-3, "{} vs {}", field.region_danger(r_a), before_decay * 0.5);
+        assert_eq!(field.enemy_presence[r_a as usize], 0.0);
+    }
+
+    #[test]
+    fn has_stolen_carrier_ignores_neutral_spawner_batteries_and_dead_thieves() {
+        let mut view = battery_view(vec![
+            BatteryState::Carried(Some(1)), // battery 0: neutral spawner pickup by enemy 1
+            BatteryState::Free(Vec3::new(10.0, 0.0, 10.0)), // battery 1: not yet stolen
+        ]);
+        let mut team = TeamKnowledge::default();
+        // Even if we saw enemy 1 carrying neutral battery 0, it is NOT a stolen carrier.
+        team.carriers_seen.push(CarrierSeen { who: 1, battery: 0, at: Vec3::new(30.0, 0.0, 30.0), time: 9_000 });
+        assert!(!team.has_stolen_carrier(&view, 0));
+
+        // Theft of battery 1 from our container while still carried by living enemy 1 -> true.
+        team.thefts.push(Theft {
+            battery: 1,
+            at: Vec3::new(12.0, 0.0, 30.0),
+            time: 9_500,
+            thief: Some(1),
+        });
+        view.batteries[1] = BatteryState::Carried(Some(1));
+        assert!(team.has_stolen_carrier(&view, 0));
+
+        // Enemy 1 died or battery carried by our teammate 0 or dropped -> false.
+        view.places[1].alive = false;
+        assert!(!team.has_stolen_carrier(&view, 0));
+        view.batteries[1] = BatteryState::Carried(Some(0));
+        assert!(!team.has_stolen_carrier(&view, 0));
+        view.batteries[1] = BatteryState::Free(Vec3::new(20.0, 0.0, 20.0));
+        assert!(!team.has_stolen_carrier(&view, 0));
+        // Unattributed enemy carrier on a known theft -> true.
+        view.batteries[1] = BatteryState::Carried(None);
+        assert!(team.has_stolen_carrier(&view, 0));
     }
 }

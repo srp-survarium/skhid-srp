@@ -159,8 +159,8 @@ pub fn tuning() -> PlayTuning {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    // A pair's follower keeps with its leader instead (play 25).
-    if super::buddy::leader(cx).is_some() {
+    // A pair's follower keeps with its leader instead (play 25), unless currently held by spawn wave muster.
+    if !cx.team.muster.holds(cx.me.place) && super::buddy::leader(cx).is_some() {
         return;
     }
     // Human routes: one candidate; the route is drawn when it starts.
@@ -655,6 +655,15 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 }
 
 pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+    if let Some(exit) = cx.team.muster.hold_look(cx.me.place) {
+        match state {
+            State::Route { headway, .. } | State::Via { headway, .. } | State::Going { headway, .. } => {
+                *headway = Headway::new(cx);
+            }
+            State::Looking { .. } => {}
+        }
+        return Step::Continue(Intent::stay().crouched().looking(Look::At(exit)));
+    }
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (cx.num(PlayKind::Roam, "give_up_s") * 1000.0) as u32
     {
@@ -1397,6 +1406,42 @@ mod tests {
         assert!(
             matches!(after, Step::Continue(Intent { go: Go::To { at, .. }, .. }) if at.distance_xz(next_safe) < 0.1),
             "active anomaly waypoint must be skipped: {after:?}"
+        );
+    }
+
+    #[test]
+    fn muster_hold_crouches_watches_exit_and_refreshes_headway() {
+        use crate::v026g::bots::muster::Muster;
+        let mut s = Scenario::field(Mode::Batteries);
+        s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
+        let goal = Vec3::new(50.0, 0.0, 15.0);
+        let exit = Vec3::new(25.0, 0.0, 28.0);
+        let mut state = State::Going {
+            goal,
+            headway: Headway::new(&s.cx(0)),
+        };
+        let mut rng = Rng::new(1);
+
+        // Hold for 12 s while stationary: stays crouched watching spawn exit and refreshes headway.
+        s.team.muster = Muster::Holding {
+            since: s.view.clock,
+            until: s.view.clock + 5_000,
+            held: vec![(0, exit)],
+        };
+        s.view.clock += 12_000;
+        let st_held = step(&mut state, TargetRef::Exit(0), &s.cx(0), &mut rng);
+        assert_eq!(
+            st_held,
+            Step::Continue(Intent::stay().crouched().looking(Look::At(exit)))
+        );
+
+        // Release muster right after 12 s hold -> must NOT fail immediately on stale headway!
+        s.team.muster = Muster::Cooldown { until: s.view.clock + 12_000 };
+        s.view.clock += 500;
+        let st_released = step(&mut state, TargetRef::Exit(0), &s.cx(0), &mut rng);
+        assert!(
+            matches!(st_released, Step::Continue(Intent { go: Go::To { .. }, .. })),
+            "headway refreshed during muster hold so bot walks on immediately: {st_released:?}"
         );
     }
 }

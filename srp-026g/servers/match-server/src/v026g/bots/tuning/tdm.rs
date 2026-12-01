@@ -139,15 +139,15 @@ impl Default for TdmStrikeTuning {
             late_tickets: 2.0,
             late_left_s: 180.0,
             min_group: 2,
-            max_group: 3,
+            max_group: 4,
             min_health: 0.60,
             gather_m: 14.0,
             gather_s: 10.0,
             commit_s: 15.0,
             rest_s: 12.0,
             sensed_s: 10.0,
-            start_confidence: 1.0,
-            drop_confidence: 0.67,
+            start_confidence: 0.75,
+            drop_confidence: 0.45,
             bearing_min_deg: 30.0,
         }
     }

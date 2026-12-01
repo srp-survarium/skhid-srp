@@ -32,8 +32,10 @@ const RAID_FLANK_ROLES: &[RouteRole] = &[RouteRole::Steal, RouteRole::Flank, Rou
 const RAID_FLANK_BEHIND_TOL: f32 = 0.15;
 /// Effective-cost preference multiplier for `Steal | Flank | Sneak` raid routes.
 const RAID_FLANK_COST_BONUS: f32 = 0.82;
-/// Effective-cost penalty per teammate already on or freshly claiming a raid route.
-const RAID_MATE_COST_PENALTY: f32 = 1.25;
+/// Effective-cost multiplier applied when a raid route is already claimed by teammates.
+const RAID_ROUTE_CLAIM_PENALTY: f32 = 3.0;
+/// Effective-cost multiplier when a route's entry bearing is within 45 deg of a teammate raider.
+const RAID_BEARING_OVERLAP_PENALTY: f32 = 2.0;
 /// Number of top low-risk raid route candidates included in weighted diversification.
 const RAID_DIVERSIFY_TOP_K: usize = 3;
 /// Maximum effective-cost ratio over the best route to stay in the top-k diversification pool.
@@ -241,7 +243,7 @@ pub enum State {
     Approach,
     /// [fix-team `mods.raid_approach`] On its chosen approach: to `points[next]`, the last its gather point; there it regroups
     /// (`mods.raid_regroup`) or goes in. `priced`: when it was last priced ([fix-team `mods.raid_replan`]).
-    Via { points: Vec<Vec3>, next: usize, priced: u32 },
+    Via { points: Vec<Vec3>, next: usize, priced: u32, route: Option<usize> },
     /// Active Push taker staged at the gather/approach ring while `Push::Gather` waits for escorts.
     PushGather,
     /// [A296 item 5, `mods.raid_regroup`] Stopped short of their container for a teammate to come, to `until`.
@@ -254,7 +256,7 @@ pub enum State {
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     match (cx.tuning.mods.raid_approach, cx.point_of(target)) {
         (Some(rule), Some(container)) => match approach(cx, container, &rule, rng) {
-            Some(points) => State::Via { points, next: 0, priced: cx.now },
+            Some((route, points)) => State::Via { points, next: 0, priced: cx.now, route },
             None => State::Approach,
         },
         _ => State::Approach,
@@ -308,39 +310,149 @@ fn way_risk(cx: &Ctx, way: &[Vec3], rule: &crate::v026g::bots::tuning::RaidAppro
 /// the route's point nearest the bot to its point nearest the container) where there are any, else among `bearings` points
 /// round the container at `stage_m` (the regroup's ring) on a floor the bot can go to. Each priced as its length plus
 /// `risk_m` times its risk ([`way_risk`]) over the whole way, the last leg to the container included. None: no approach.
-fn approach(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach, rng: &mut Rng) -> Option<Vec<Vec3>> {
-    let (best, kind) = choose_approach(cx, container, rule, Some(rng))?;
-    raid_counts::count(kind);
-    Some(best.1)
+fn role_danger_weight(cx: &Ctx) -> f32 {
+    let p = cx.bot.personality;
+    if p.name == "rusher" || p.push >= 1.3 {
+        0.40
+    } else if p.name == "flanker" || p.sneak >= 1.2 {
+        1.65
+    } else if p.name == "support" || p.support >= 1.2 {
+        1.35
+    } else {
+        1.0
+    }
+}
+
+/// Role-weighted decayed per-region `enemy_danger` cost along approach waypoints.
+fn route_danger_cost(cx: &Ctx, points: &[Vec3], rule: &crate::v026g::bots::tuning::RaidApproach) -> f32 {
+    if cx.team.region_field.enemy_danger.is_empty() || points.is_empty() {
+        return 0.0;
+    }
+    let grid = &cx.tactics.world.grid;
+    let regions = cx.tactics.regions();
+    let mut sum = 0.0_f32;
+    let mut peak = 0.0_f32;
+    let mut count = 0u32;
+    let mut last: Option<u32> = None;
+    for &p in points {
+        let Some(node) = grid.locate(p, 3.0) else {
+            continue;
+        };
+        let r = regions.of(node);
+        if last == Some(r) {
+            continue;
+        }
+        last = Some(r);
+        let d = cx.team.region_danger(r);
+        sum += d;
+        peak = peak.max(d);
+        count += 1;
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    let combined = 0.5 * (sum / count as f32) + 0.5 * peak;
+    rule.risk_m * 4.0 * role_danger_weight(cx) * combined
+}
+
+fn entry_point(points: &[Vec3], container: Vec3) -> Option<Vec3> {
+    points
+        .iter()
+        .rev()
+        .find(|p| p.distance_xz(container) >= 5.0)
+        .copied()
+        .or_else(|| points.last().copied())
+        .filter(|p| p.distance_xz(container) >= 5.0)
+}
+
+fn teammate_raider_entries(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach) -> Vec<Vec3> {
+    let mut entries: Vec<Vec3> = cx
+        .team
+        .raiders
+        .iter()
+        .filter(|&&(who, pt)| who != cx.me.place && pt.distance_xz(container) >= 5.0)
+        .map(|&(_, pt)| pt)
+        .collect();
+    for claim in cx.team.claims_of_others(cx.me.place, cx.now) {
+        if Some(claim.who) != cx.bot.partner
+            && claim.at.distance_xz(container) >= 5.0
+            && claim.at.distance_xz(container) <= rule.route_near_m.max(rule.stage_m)
+        {
+            entries.push(claim.at);
+        }
+    }
+    if let Some(side) = cx.bot.side {
+        for (route_idx, route) in cx.tactics.routes_of(side).enumerate() {
+            let claimed = cx
+                .team
+                .route_claims_of_others(cx.me.place, side, route_idx, cx.now, 15_000)
+                .any(|c| Some(c.who) != cx.bot.partner && cx.view.team(cx.me.team).any(|p| p.place == c.who && p.alive));
+            if !claimed {
+                continue;
+            }
+            if let Some(gather) = (0..route.points.len())
+                .min_by(|&a, &b| route.points[a].distance_xz(container).total_cmp(&route.points[b].distance_xz(container)))
+                .filter(|&i| route.points[i].distance_xz(container) <= rule.route_near_m)
+                && let Some(pt) = entry_point(&route.points[..=gather], container)
+            {
+                entries.push(pt);
+            }
+        }
+    }
+    entries
+}
+
+struct ChosenApproach {
+    cost: f32,
+    route: Option<usize>,
+    points: Vec<Vec3>,
+    kind: raid_counts::Count,
+}
+
+fn approach(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach, rng: &mut Rng) -> Option<(Option<usize>, Vec<Vec3>)> {
+    let best = choose_approach(cx, container, rule, Some(rng))?;
+    raid_counts::count(best.kind);
+    Some((best.route, best.points))
 }
 
 /// [fix-team `mods.raid_approach`] The price of walking `points` (an approach's points, the last its gather point) from the bot
 /// to the container: the bot's path distance to the first point (as `Input::PathDist`), the approach's own legs and the last
-/// leg to the container, and `risk_m` times the whole way's risk ([`way_risk`]). One price for an approach chosen at the start
-/// and for one priced again on the way ([`replan`]).
+/// leg to the container, `risk_m` times the whole way's risk ([`way_risk`]), plus the role-weighted `RegionField` danger along
+/// waypoints. One price for an approach chosen at the start and for one priced again on the way ([`replan`]).
 fn price(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach, points: &[Vec3]) -> f32 {
     let way: Vec<Vec3> = std::iter::once(cx.me.feet).chain(points.iter().copied()).chain(std::iter::once(container)).collect();
     let length = cx.path_dist(points[0]) + way[1..].windows(2).map(|w| w[0].distance_xz(w[1])).sum::<f32>();
-    length + rule.risk_m * way_risk(cx, &way, rule)
+    length + rule.risk_m * way_risk(cx, &way, rule) + route_danger_cost(cx, points, rule)
 }
 
-/// [fix-team `mods.raid_approach`] The cheapest approach from where the bot is ([`approach`]'s candidates, [`price`]), with its
-/// price and whether it is a route's or the ring's.
-fn cheapest(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach) -> Option<((f32, Vec<Vec3>), raid_counts::Count)> {
+/// [fix-team `mods.raid_approach`] The cheapest approach from where the bot is ([`approach`]'s candidates, [`price`]).
+fn cheapest(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots::tuning::RaidApproach) -> Option<ChosenApproach> {
     choose_approach(cx, container, rule, None)
 }
 
 /// Choose a raid approach from where the bot stands: when `rng` is `Some`, performs a
 /// deterministic-seeded weighted pick across up to [`RAID_DIVERSIFY_TOP_K`] low-risk route
-/// candidates (favoring `Steal | Flank | Sneak` routes and penalizing teammate-claimed lanes);
-/// when `rng` is `None` (`replan`), returns the strictly lowest-priced candidate.
+/// candidates (favoring `Steal | Flank | Sneak` routes, 3.0x penalizing teammate-claimed lanes,
+/// and 2.0x penalizing entry bearings within 45 deg of teammate raiders); when `rng` is `None`
+/// (`replan`), returns the strictly lowest-priced candidate.
 fn choose_approach(
     cx: &Ctx,
     container: Vec3,
     rule: &crate::v026g::bots::tuning::RaidApproach,
     rng: Option<&mut Rng>,
-) -> Option<((f32, Vec<Vec3>), raid_counts::Count)> {
+) -> Option<ChosenApproach> {
     let feet = cx.me.feet;
+    let mate_entries = teammate_raider_entries(cx, container, rule);
+    let bearing_penalty = |pts: &[Vec3]| -> f32 {
+        let Some(my_entry) = entry_point(pts, container) else {
+            return 1.0;
+        };
+        let my_b = super::super::pincer::bearing_in(my_entry, container);
+        let overlap = mate_entries.iter().any(|&me| {
+            super::super::pincer::apart_deg(my_b, super::super::pincer::bearing_in(me, container)) < 45.0
+        });
+        if overlap { RAID_BEARING_OVERLAP_PENALTY } else { 1.0 }
+    };
     let mut route_candidates: Vec<(f32, f32, usize, bool, Vec<Vec3>)> = cx
         .bot
         .side
@@ -429,8 +541,12 @@ fn choose_approach(
             } else {
                 1.0
             };
-            let eff_cost =
-                raw_cost * role_mult * hazard_mult * RAID_MATE_COST_PENALTY.powi(mates as i32);
+            let claim_mult = if mates > 0 {
+                RAID_ROUTE_CLAIM_PENALTY.powi(mates as i32)
+            } else {
+                1.0
+            };
+            let eff_cost = raw_cost * role_mult * hazard_mult * claim_mult * bearing_penalty(&points);
             Some((eff_cost, raw_cost, route_idx, is_flank, points))
         })
         .collect();
@@ -471,12 +587,22 @@ fn choose_approach(
                 weights.len(),
                 cx.now
             );
-            return Some(((raw_cost, points), raid_counts::Count::ApproachRoute));
+            return Some(ChosenApproach {
+                cost: raw_cost,
+                route: Some(route_idx),
+                points,
+                kind: raid_counts::Count::ApproachRoute,
+            });
         }
-        let (_, raw_cost, _, _, points) = route_candidates
+        let (_, raw_cost, route_idx, _, points) = route_candidates
             .into_iter()
             .min_by(|a, b| a.1.total_cmp(&b.1).then(a.2.cmp(&b.2)))?;
-        return Some(((raw_cost, points), raid_counts::Count::ApproachRoute));
+        return Some(ChosenApproach {
+            cost: raw_cost,
+            route: Some(route_idx),
+            points,
+            kind: raid_counts::Count::ApproachRoute,
+        });
     }
     // The ring's points round the container (none where no floor the bot can go to), by bearing; none for a bot already
     // inside the ring (going out to it would be going back).
@@ -512,11 +638,16 @@ fn choose_approach(
             })
             .collect()
     };
-    let best = ring()
+    let (cost, points) = ring()
         .into_iter()
-        .map(|p| (price(cx, container, rule, &p), p))
+        .map(|p| (price(cx, container, rule, &p) * bearing_penalty(&p), p))
         .min_by(|a, b| a.0.total_cmp(&b.0))?;
-    Some((best, raid_counts::Count::ApproachRing))
+    Some(ChosenApproach {
+        cost,
+        route: None,
+        points,
+        kind: raid_counts::Count::ApproachRing,
+    })
 }
 
 /// [fix-team `mods.raid_replan`] Whether the lane of the way `way` turned bad since `since`: an enemy the team's own senses put
@@ -532,7 +663,7 @@ fn lane_turned(cx: &Ctx, way: &[Vec3], since: u32, rule: &crate::v026g::bots::tu
 /// [fix-team `mods.raid_replan`] The approach on the way: priced again every `every_s` or at once when its lane turned bad
 /// ([`lane_turned`]), never within `lock_m` of its gather point; another approach from where the bot is taken when it costs at
 /// most `1 - margin` of what is left of this one (any cheaper one when the lane turned bad). True when it switched.
-fn replan(cx: &Ctx, container: Vec3, points: &mut Vec<Vec3>, next: &mut usize, priced: &mut u32) -> bool {
+fn replan(cx: &Ctx, container: Vec3, points: &mut Vec<Vec3>, next: &mut usize, priced: &mut u32, route: &mut Option<usize>) -> bool {
     let (Some(rule), Some(again)) = (cx.tuning.mods.raid_approach, cx.tuning.mods.raid_replan) else {
         return false;
     };
@@ -550,16 +681,33 @@ fn replan(cx: &Ctx, container: Vec3, points: &mut Vec<Vec3>, next: &mut usize, p
     *priced = cx.now;
     raid_counts::count(raid_counts::Count::Repriced);
     let left = price(cx, container, &rule, rest);
-    let Some(((cost, best), _)) = cheapest(cx, container, &rule) else {
+    let Some(best) = cheapest(cx, container, &rule) else {
         return false;
     };
     let margin = if turned { 0.0 } else { again.margin };
-    if cost < left * (1.0 - margin) && best != rest {
+    if best.cost < left * (1.0 - margin) && best.points != rest {
         raid_counts::count(if turned { raid_counts::Count::SwitchedLane } else { raid_counts::Count::Switched });
-        (*points, *next) = (best, 0);
+        (*points, *next, *route) = (best.points, 0, best.route);
         return true;
     }
     false
+}
+
+fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
+    let my_bearing = super::super::pincer::bearing_in(cx.me.feet, at);
+    let call_m = cx.tuning.mods.raid_regroup.map_or(50.0, |r| r.call_m);
+    let check_pt = |pt: Vec3| {
+        pt.distance_xz(at) >= 5.0
+            && super::super::pincer::apart_deg(my_bearing, super::super::pincer::bearing_in(pt, at)) >= 45.0
+    };
+    cx.team.raiders.iter().any(|&(who, pt)| who != cx.me.place && check_pt(pt))
+        || cx.view.team(cx.me.team).any(|p| {
+            p.place != cx.me.place
+                && p.alive
+                && p.feet.distance_xz(cx.me.feet) <= call_m
+                && p.feet.distance_xz(at) <= stage_m + 35.0
+                && check_pt(p.feet)
+        })
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
@@ -609,7 +757,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         *state = State::GoIn;
     }
     // [fix-team `mods.raid_approach`] Its chosen approach first; at its gather point the push gather, regroup (or in).
-    if let State::Via { points, next, priced } = state {
+    if let State::Via { points, next, priced, route } = state {
         let reach = num("reach_m");
         while *next < points.len() {
             let p = points[*next];
@@ -637,7 +785,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                 break;
             }
         }
-        replan(cx, at, points, next, priced);
+        replan(cx, at, points, next, priced, route);
         if let Some(&p) = points.get(*next) {
             return Step::Continue(Intent::to(p, cx.pace_toward(p)).within(reach * 0.7).into_base());
         }
@@ -660,7 +808,11 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
             };
             *state = match cx.tuning.mods.raid_regroup {
-                Some(rule) if mate_by(rule.call_m) && !mate_by(rule.mate_m) => {
+                Some(rule)
+                    if mate_by(rule.call_m)
+                        && !mate_by(rule.mate_m)
+                        && !on_disjoint_prong(cx, at, stage_m) =>
+                {
                     raid_counts::count(raid_counts::Count::RegroupStop);
                     State::Regroup { until: cx.now + (rule.wait_s * 1000.0) as u32 }
                 }
@@ -696,7 +848,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         };
         match *state {
             State::Approach if d <= rule.stage_m => {
-                *state = if mate_by(rule.call_m) && !mate_by(rule.mate_m) {
+                *state = if mate_by(rule.call_m)
+                    && !mate_by(rule.mate_m)
+                    && !on_disjoint_prong(cx, at, stage_m)
+                {
                     #[cfg(test)]
                     raid_counts::count(raid_counts::Count::RegroupStop);
                     State::Regroup { until: cx.now + (rule.wait_s * 1000.0) as u32 }
@@ -704,7 +859,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
                     State::GoIn
                 };
             }
-            State::Regroup { until } if cx.now >= until || mate_by(rule.mate_m) => {
+            State::Regroup { until }
+                if cx.now >= until || mate_by(rule.mate_m) || on_disjoint_prong(cx, at, stage_m) =>
+            {
                 #[cfg(test)]
                 raid_counts::count(if mate_by(rule.mate_m) { raid_counts::Count::RegroupMate } else { raid_counts::Count::RegroupTimedOut });
                 *state = State::GoIn;
@@ -917,13 +1074,13 @@ mod tests {
         let t0 = s.view.clock;
         // A detour: far north, then a gather point north of the container, 40 m off it.
         let detour = vec![Vec3::new(5.0, 0.0, 90.0), Vec3::new(68.0, 0.0, 90.0), Vec3::new(68.0, 0.0, 70.0)];
-        let mut state = State::Via { points: detour.clone(), next: 0, priced: t0 };
+        let mut state = State::Via { points: detour.clone(), next: 0, priced: t0, route: None };
         s.view.clock = t0 + 500;
         let _ = step(&mut state, target, &s.cx(0), &mut rng);
         assert!(matches!(&state, State::Via { points, priced, .. } if *points == detour && *priced == t0), "kept before every_s: {state:?}");
         s.view.clock = t0 + 2_000;
         let _ = step(&mut state, target, &s.cx(0), &mut rng);
-        let State::Via { points, next: 0, priced } = &state else { panic!("{state:?}") };
+        let State::Via { points, next: 0, priced, .. } = &state else { panic!("{state:?}") };
         assert_ne!(*points, detour, "the detour left");
         assert_eq!(*priced, t0 + 2_000);
         // A team death on the lane since: priced at once, before `every_s`.
@@ -1501,6 +1658,7 @@ mod tests {
             points: vec![hazard_at, safe_next],
             next: 0,
             priced: 12_000,
+            route: None,
         };
         let mut rng = Rng::new(1);
         let Step::Continue(intent) = step(&mut state, target, &s.cx(0), &mut rng) else {
@@ -1510,5 +1668,107 @@ mod tests {
             matches!(intent.go, Go::To { at, .. } if at.distance_xz(safe_next) < 0.1),
             "active hazard waypoint must be skipped in Raid::Via: {intent:?}"
         );
+    }
+
+    #[test]
+    fn region_danger_and_route_claims_drive_role_weighted_two_prong_raids() {
+        use crate::v026g::bots::know::Loss;
+        use crate::v026g::bots::routes::HumanRoute;
+        use crate::v026g::bots::tuning::RaidApproach;
+
+        let target = TargetRef::Container(1);
+        let box_at = Vec3::new(68.0, 0.0, 30.0);
+        let mk_route = |z: f32| HumanRoute {
+            team: 0,
+            lives: 20,
+            reward: 1.0,
+            fight: 1.0,
+            battery: 0.5,
+            points: vec![
+                Vec3::new(25.0, 0.0, z),
+                Vec3::new(38.0, 0.0, z),
+                Vec3::new(50.0, 0.0, z),
+            ],
+            ..Default::default()
+        };
+        let setup = |personality: usize| {
+            let mut s = raid(2);
+            s.personality = personality;
+            s.tuning.mods.raid_approach = Some(RaidApproach::default());
+            s.tuning.mods.raid_regroup = None;
+            s.view.places[0].feet = Vec3::new(15.0, 0.0, 15.0);
+            // Distinct north (z=36) and south (z=6) prongs, both ending at x=50 outside enemy spawn area (>20 m).
+            s.tactics.set_routes(vec![mk_route(36.0), mk_route(6.0)]);
+            s
+        };
+        let pick_north_share = |s: &Scenario, n: u64| {
+            let mut north = 0usize;
+            for seed in 0..n {
+                let State::Via { points, route, .. } = start(target, &s.cx(0), &mut Rng::new(seed)) else {
+                    panic!("expected Via state");
+                };
+                assert!(route.is_some());
+                if points[0].z > 20.0 {
+                    north += 1;
+                }
+            }
+            north
+        };
+
+        // 1. Expose route claim from Running::Raid::Via.
+        let base_s = setup(0);
+        let via = start(target, &base_s.cx(0), &mut Rng::new(1));
+        assert!(matches!(via, State::Via { route: Some(_), .. }));
+        let running = crate::v026g::bots::plays::Running::Raid(via);
+        assert!(running.route_claim().is_some());
+
+        // 2. Role-weighted RegionField danger on North route pushes Flanker away while Rusher weights danger lighter.
+        let mut flanker_s = setup(0); // personality 0 = flanker
+        let mut rusher_s = setup(2); // personality 2 = rusher
+        let now = flanker_s.view.clock;
+        let north_losses = vec![
+            Loss { at: Vec3::new(38.0, 0.0, 36.0), time: now - 500, spawner: None },
+            Loss { at: Vec3::new(50.0, 0.0, 36.0), time: now - 400, spawner: None },
+        ];
+        let north_hits = [
+            (Vec3::new(38.0, 0.0, 36.0), now - 300),
+            (Vec3::new(50.0, 0.0, 36.0), now - 200),
+            (Vec3::new(25.0, 0.0, 36.0), now - 100),
+        ];
+        flanker_s.team.region_field.update(&flanker_s.tactics, now, &[], &[], &north_losses, &north_hits);
+        rusher_s.team.region_field.update(&rusher_s.tactics, now, &[], &[], &north_losses, &north_hits);
+
+        let flanker_north = pick_north_share(&flanker_s, 100);
+        let rusher_north = pick_north_share(&rusher_s, 100);
+        assert!(flanker_north < 25, "flanker avoids deadly North region_field: {flanker_north}/100");
+        assert!(rusher_north > flanker_north, "rusher weights danger lighter ({rusher_north}) vs flanker ({flanker_north})");
+
+        // 3. Teammate route claim + raider entry within 45 deg steers Bot 0 onto alternate route.
+        let mut split_s = setup(2);
+        split_s.bot(4, 0, Vec3::new(35.0, 0.0, 36.0));
+        split_s.team.claim_route(4, 0, 0, now - 500, now);
+        split_s.team.raiders = vec![(4, Vec3::new(50.0, 0.0, 36.0))];
+        let with_mate_north = pick_north_share(&split_s, 100);
+        assert!(with_mate_north < 15, "teammate claiming route 0 pushes Bot 0 to route 1: {with_mate_north}/100");
+
+        // 4. Disjoint prong skips raid_regroup while same-side approach triggers Regroup.
+        let mut regroup_s = raid(1);
+        regroup_s.tuning.mods.raid_regroup = Some(crate::v026g::bots::tuning::RaidRegroup::default());
+        regroup_s.view.places[0].feet = Vec3::new(68.0, 0.0, 2.0); // bearing -90 deg into container (68, 30)
+        // Mate 2 at (35, 30) -> bearing 0 deg (>= 45 deg apart, distance 43.2 <= call_m 50, > mate_m 12).
+        regroup_s.bot(2, 0, Vec3::new(35.0, 0.0, 30.0));
+        regroup_s.team.raiders = vec![(2, Vec3::new(35.0, 0.0, 30.0))];
+        let mut st_disjoint = State::Approach;
+        let _ = step(&mut st_disjoint, target, &regroup_s.cx(0), &mut Rng::new(1));
+        assert_eq!(st_disjoint, State::GoIn, "disjoint >=45 deg prong skips Regroup");
+
+        // Same prong: Mate 2 directly along South line (68, 2 -> 68, -5? Use container West prong!).
+        regroup_s.view.places[0].feet = Vec3::new(40.0, 0.0, 30.0); // bearing 0 deg
+        regroup_s.view.places[2].feet = Vec3::new(10.0, 0.0, 30.0); // same bearing 0 deg, 30 m away
+        regroup_s.team.raiders = vec![(2, Vec3::new(10.0, 0.0, 30.0))];
+        let _ = box_at;
+        let mut st_same = State::Approach;
+        let _ = step(&mut st_same, target, &regroup_s.cx(0), &mut Rng::new(1));
+        assert!(matches!(st_same, State::Regroup { .. }), "same-prong mate triggers Regroup: {st_same:?}");
     }
 }

@@ -19,6 +19,7 @@
 //!   `Resting { until: now + rest_s }`.
 
 use mapdata::Vec3;
+use survarium::v026g::loadouts::BotRole;
 
 use super::plays::{PlayKind, TargetRef};
 use super::team::to_segment;
@@ -31,6 +32,10 @@ const LOCAL_ENEMY_M: f32 = 30.0;
 const LOCAL_MATE_M: f32 = 18.0;
 /// Outcome decay constant for local kills/losses, s (matches `Comeback::fade_s`).
 const FADE_S: f32 = 20.0;
+/// Grace window (ms) in `Commit` before a momentary confidence dip below `drop_confidence` aborts.
+const COMMIT_SHORT_MS: u32 = 3_000;
+/// Max distance (m) for live cluster target handoff during `Commit` if primary enemy dies/leaves.
+const CLUSTER_HANDOFF_M: f32 = 18.0;
 
 /// What a TDM strike targets.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,6 +85,10 @@ pub struct Member {
     pub free: bool,
     /// Currently seeing an enemy (or actively exposed in a duel).
     pub in_enemy_sight: bool,
+    /// Optional loadout archetype for entry vs overwatch preference (None in standalone tests).
+    pub role: Option<BotRole>,
+    /// Whether this bot currently carries an unused frag grenade.
+    pub has_frag: bool,
 }
 
 /// Commander-tick snapshot for [`TdmStrike::next`].
@@ -116,6 +125,23 @@ impl Picture<'_> {
             .find(|&&(enemy, _)| enemy == target.enemy())
             .map(|&(_, at)| target.with_at(at))
     }
+
+    fn handoff_target(&self, dead: StrikeTarget) -> Option<StrikeTarget> {
+        let origin = dead.at();
+        if let Some((next, _)) = self
+            .targets
+            .iter()
+            .filter(|(t, _)| t.at().distance_xz(origin) <= CLUSTER_HANDOFF_M)
+            .min_by(|a, b| a.0.at().distance_xz(origin).total_cmp(&b.0.at().distance_xz(origin)))
+        {
+            return Some(*next);
+        }
+        self.known_enemies
+            .iter()
+            .filter(|&&(_, at)| at.distance_xz(origin) <= CLUSTER_HANDOFF_M)
+            .min_by(|a, b| a.1.distance_xz(origin).total_cmp(&b.1.distance_xz(origin)))
+            .map(|&(enemy, at)| StrikeTarget::Cluster { enemy, at })
+    }
 }
 
 /// Team-level coordinated TDM strike state machine.
@@ -137,6 +163,7 @@ pub enum TdmStrike {
         anchor: Vec3,
         members: Vec<Place>,
         since: u32,
+        short_since: Option<u32>,
     },
     /// Cooldown between strikes to prevent trickling.
     Resting {
@@ -321,14 +348,57 @@ impl TdmStrike {
                     .filter(|b| b.free && b.health >= rule.min_health)
                     .collect();
                 eligible.sort_by(|a, b| {
-                    a.at.distance_xz(target.at())
-                        .total_cmp(&b.at.distance_xz(target.at()))
+                    let recruit_d = |m: &Member| {
+                        let raw = m.at.distance_xz(target.at());
+                        let bias = if m.role == Some(BotRole::Rusher) || (m.role == Some(BotRole::Support) && m.has_frag) {
+                            -3.5
+                        } else {
+                            0.0
+                        };
+                        (raw + bias).max(0.0)
+                    };
+                    recruit_d(a)
+                        .total_cmp(&recruit_d(b))
                         .then(a.place.cmp(&b.place))
                 });
-                let members: Vec<Place> = eligible.into_iter().take(max_group).map(|b| b.place).collect();
-                if members.len() < min_group {
+                eligible.truncate(max_group);
+                if eligible.len() < min_group {
                     return (Self::Idle, None);
                 }
+                let entry_idx = (0..eligible.len())
+                    .min_by(|&a, &b| {
+                        let entry_d = |m: &Member| {
+                            let raw = m.at.distance_xz(target.at());
+                            let bias = match (m.role, m.has_frag) {
+                                (Some(BotRole::Rusher), _) => -5.0,
+                                (Some(BotRole::Support), true) => 3.0,
+                                _ => 0.0,
+                            };
+                            (raw + bias).max(0.0)
+                        };
+                        entry_d(eligible[a])
+                            .total_cmp(&entry_d(eligible[b]))
+                            .then(eligible[a].place.cmp(&eligible[b].place))
+                    })
+                    .unwrap_or(0);
+                let entry = eligible.remove(entry_idx);
+                eligible.sort_by(|a, b| {
+                    let flank_d = |m: &Member| {
+                        let raw = m.at.distance_xz(target.at());
+                        let bias = if matches!(m.role, Some(BotRole::Flanker)) || (m.role == Some(BotRole::Support) && m.has_frag) {
+                            -3.5
+                        } else {
+                            0.0
+                        };
+                        (raw + bias).max(0.0)
+                    };
+                    flank_d(a)
+                        .total_cmp(&flank_d(b))
+                        .then(a.place.cmp(&b.place))
+                });
+                let mut members = Vec::with_capacity(eligible.len() + 1);
+                members.push(entry.place);
+                members.extend(eligible.into_iter().map(|b| b.place));
                 let conf = local_confidence(pic, &members, target.at());
                 if conf < rule.drop_confidence {
                     return (Self::Idle, None);
@@ -364,7 +434,7 @@ impl TdmStrike {
                         confidence: conf,
                     };
                     return (
-                        Self::Commit { target, anchor: target.at(), members, since: pic.now },
+                        Self::Commit { target, anchor: target.at(), members, since: pic.now, short_since: None },
                         Some(event),
                     );
                 }
@@ -373,7 +443,7 @@ impl TdmStrike {
                 }
                 (Self::Gather { target, members, gather_at, since }, None)
             }
-            Self::Commit { target, anchor, mut members, since } => {
+            Self::Commit { target, anchor, mut members, since, short_since } => {
                 if !pic.tdm_can_respawn {
                     return rest(AbortReason::CannotRespawn);
                 }
@@ -381,17 +451,23 @@ impl TdmStrike {
                 if members.is_empty() {
                     return rest(AbortReason::NotEnoughMembers);
                 }
-                let Some(target) = pic.refresh_target(target) else {
+                let Some(target) = pic.refresh_target(target).or_else(|| pic.handoff_target(target)) else {
                     return rest(AbortReason::TargetGone);
                 };
                 let conf = local_confidence(pic, &members, target.at());
-                if conf < rule.drop_confidence {
-                    return rest(AbortReason::LowConfidence);
-                }
+                let short_since = if conf < rule.drop_confidence {
+                    let s = short_since.unwrap_or(pic.now);
+                    if pic.now >= s.saturating_add(COMMIT_SHORT_MS) {
+                        return rest(AbortReason::LowConfidence);
+                    }
+                    Some(s)
+                } else {
+                    None
+                };
                 if pic.now.saturating_sub(since) >= commit_ms {
                     return rest(AbortReason::CommitTimedOut);
                 }
-                (Self::Commit { target, anchor, members, since }, None)
+                (Self::Commit { target, anchor, members, since, short_since }, None)
             }
         }
     }
@@ -408,6 +484,8 @@ mod tests {
             health: 1.0,
             free: true,
             in_enemy_sight: false,
+            role: None,
+            has_frag: false,
         }
     }
 
@@ -524,32 +602,39 @@ mod tests {
         let (state, _) = TdmStrike::Idle.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }));
 
-        // Suddenly 3 enemies are sensed near the target (2 vs 3 -> confidence 0.667 < 0.67): aborts to Resting!
-        let three_enemies = [
-            (10, Vec3::new(50.0, 0.0, 50.0)),
-            (11, Vec3::new(52.0, 0.0, 48.0)),
-            (12, Vec3::new(48.0, 0.0, 52.0)),
-        ];
-        let p = pic(11_000, true, -3.0, 299.0, &bots, &targets, &three_enemies);
-        let (state, event) = state.next(&p, &rule);
-        assert_eq!(state, TdmStrike::Resting { until: 23_000 });
-        assert_eq!(event, Some(Event::Ended { reason: AbortReason::LowConfidence }));
-
-        // 3 strikers vs 4 enemies (confidence 0.75: >= 0.67 drop, < 1.0 start): holds in Gather, never commits!
-        let three_bots = [bot(0, 28.0, 50.0), bot(1, 27.0, 52.0), bot(2, 29.0, 48.0)];
-        let four_enemies = [
+        // 2 vs 5 enemies (confidence 0.40 < 0.45 drop_confidence): aborts to Resting!
+        let five_enemies = [
             (10, Vec3::new(50.0, 0.0, 50.0)),
             (11, Vec3::new(52.0, 0.0, 48.0)),
             (12, Vec3::new(48.0, 0.0, 52.0)),
             (13, Vec3::new(51.0, 0.0, 53.0)),
+            (14, Vec3::new(49.0, 0.0, 47.0)),
         ];
-        let p = pic(30_000, true, -3.0, 280.0, &three_bots, &targets, &four_enemies);
+        let p = pic(11_000, true, -3.0, 299.0, &bots, &targets, &five_enemies);
+        let (state, event) = state.next(&p, &rule);
+        assert_eq!(state, TdmStrike::Resting { until: 23_000 });
+        assert_eq!(event, Some(Event::Ended { reason: AbortReason::LowConfidence }));
+
+        // 2 strikers vs 4 enemies (confidence 0.50: >= 0.45 drop, < 0.75 start): holds in Gather!
+        let two_bots = [bot(0, 28.0, 50.0), bot(1, 27.0, 52.0)];
+        let four_enemies = &five_enemies[..4];
+        let p = pic(30_000, true, -3.0, 280.0, &two_bots, &targets, four_enemies);
         let (state, _) = TdmStrike::Idle.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }));
-        let p = pic(31_000, true, -3.0, 279.0, &three_bots, &targets, &four_enemies);
+        let p = pic(31_000, true, -3.0, 279.0, &two_bots, &targets, four_enemies);
         let (state, event) = state.next(&p, &rule);
-        assert!(matches!(state, TdmStrike::Gather { .. }), "confidence 0.75 < 1.0 must not commit");
+        assert!(matches!(state, TdmStrike::Gather { .. }), "confidence 0.50 < 0.75 must not commit");
         assert!(event.is_none());
+
+        // 3 strikers vs 4 enemies (confidence 0.75 >= 0.75 start_confidence): commits!
+        let three_bots = [bot(0, 28.0, 50.0), bot(1, 27.0, 52.0), bot(2, 29.0, 48.0)];
+        let p = pic(40_000, true, -3.0, 270.0, &three_bots, &targets, four_enemies);
+        let (state, _) = TdmStrike::Idle.next(&p, &rule);
+        assert!(matches!(state, TdmStrike::Gather { .. }));
+        let p = pic(41_000, true, -3.0, 269.0, &three_bots, &targets, four_enemies);
+        let (state, event) = state.next(&p, &rule);
+        assert!(matches!(state, TdmStrike::Commit { .. }), "confidence 0.75 >= 0.75 should launch 3v4 commit: {state:?}");
+        assert!(matches!(event, Some(Event::Committed { ready: 3, .. })));
     }
 
     #[test]
@@ -592,5 +677,67 @@ mod tests {
         assert!((a - b).abs() >= 30.0);
         assert!((a - c).abs() >= 30.0);
         assert!((b - c).abs() >= 30.0);
+    }
+
+    #[test]
+    fn handles_4v5_launch_commit_short_grace_cluster_handoff_and_role_priority() {
+        let rule = TdmStrikeTuning::default();
+        assert_eq!(rule.max_group, 4);
+        assert!((rule.start_confidence - 0.75).abs() < 1e-4);
+        assert!((rule.drop_confidence - 0.45).abs() < 1e-4);
+
+        let targets = [(held_target(), gather_spot())];
+        let four_bots = [
+            Member { role: Some(BotRole::Support), has_frag: true, ..bot(0, 29.0, 50.0) },
+            Member { role: Some(BotRole::Flanker), ..bot(1, 27.0, 50.0) },
+            Member { role: Some(BotRole::Rusher), ..bot(2, 26.0, 50.0) },
+            Member { role: Some(BotRole::Camper), ..bot(3, 25.0, 50.0) },
+        ];
+        let five_enemies = [
+            (10, Vec3::new(50.0, 0.0, 50.0)),
+            (11, Vec3::new(52.0, 0.0, 48.0)),
+            (12, Vec3::new(48.0, 0.0, 52.0)),
+            (13, Vec3::new(51.0, 0.0, 53.0)),
+            (14, Vec3::new(49.0, 0.0, 47.0)),
+        ];
+
+        // 1. 4v5 (confidence 0.80 >= 0.75) launches into Commit, preferring Rusher as entry (members[0]).
+        let p = pic(10_000, true, -3.0, 300.0, &four_bots, &targets, &five_enemies);
+        let (st, _) = TdmStrike::Idle.next(&p, &rule);
+        let TdmStrike::Gather { members, .. } = &st else { panic!("{st:?}") };
+        assert_eq!(members.len(), 4);
+        assert_eq!(members[0], 2, "Rusher preferred as Commit entry: {members:?}");
+        let p = pic(11_000, true, -3.0, 299.0, &four_bots, &targets, &five_enemies);
+        let (st, ev) = st.next(&p, &rule);
+        let TdmStrike::Commit { anchor, .. } = st else { panic!("{st:?}") };
+        assert!(matches!(ev, Some(Event::Committed { ready: 4, .. })));
+
+        // 2. Cluster handoff within 18.0 m keeps Commit alive & preserves fixed anchor when primary enemy 10 dies.
+        let cluster_target = StrikeTarget::Cluster { enemy: 10, at: Vec3::new(50.0, 0.0, 50.0) };
+        let mut st_cluster = TdmStrike::Commit {
+            target: cluster_target,
+            anchor,
+            members: vec![2, 0, 1, 3],
+            since: 11_000,
+            short_since: None,
+        };
+        let near_backup = [(11, Vec3::new(62.0, 0.0, 50.0))]; // 12 m <= 18 m handoff
+        let p_handoff = pic(12_000, true, -3.0, 298.0, &four_bots, &[], &near_backup);
+        (st_cluster, _) = st_cluster.next(&p_handoff, &rule);
+        assert!(matches!(
+            st_cluster,
+            TdmStrike::Commit { target: StrikeTarget::Cluster { enemy: 11, .. }, anchor: a, .. } if a == anchor
+        ), "cluster handoff should switch enemy while preserving fixed anchor: {st_cluster:?}");
+
+        // 3. Commit confidence drop (< 0.45) uses 3_000 ms grace: holds briefly, resets if strength returns, else aborts.
+        let one_alive = [four_bots[0]];
+        let p_dip = pic(13_000, true, -3.0, 297.0, &one_alive, &[], &five_enemies[..3]); // 1/3 = 0.33 < 0.45
+        let (st_short, ev_dip) = st_cluster.next(&p_dip, &rule);
+        assert!(ev_dip.is_none() && matches!(st_short, TdmStrike::Commit { short_since: Some(13_000), .. }));
+        // Aborts after >= 3_000 ms short grace.
+        let p_abort = pic(16_000, true, -3.0, 294.0, &one_alive, &[], &five_enemies[..3]);
+        let (st_rest, ev_abort) = st_short.next(&p_abort, &rule);
+        assert_eq!(ev_abort, Some(Event::Ended { reason: AbortReason::LowConfidence }));
+        assert!(matches!(st_rest, TdmStrike::Resting { .. }));
     }
 }

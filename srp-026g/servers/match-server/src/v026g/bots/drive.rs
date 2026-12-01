@@ -2529,10 +2529,21 @@ fn drive_tick_inner(
                         let start = grid.position(ends.0);
                         let open = |r: u32| tactics.region_allowed_from(r, time, side, objective, start) && filter.region_open(r);
                         let play = bot.assignment.as_ref().map(|a| a.kind);
-                        let objective = bot
-                            .assignment
-                            .as_ref()
-                            .map(|a| super::pincer::Objective::of(a.target, at));
+                        let objective = bot.assignment.as_ref().map(|a| {
+                            lanes
+                                .swing_of(bot.place)
+                                .filter(|obj| match obj {
+                                    super::pincer::Objective::Strike(_) => {
+                                        matches!(a.kind, plays::PlayKind::Trade | plays::PlayKind::Flank)
+                                    }
+                                    super::pincer::Objective::Push(_) => matches!(
+                                        a.kind,
+                                        plays::PlayKind::Raid | plays::PlayKind::Collect | plays::PlayKind::CoverHuman
+                                    ),
+                                    _ => false,
+                                })
+                                .unwrap_or_else(|| super::pincer::Objective::of(a.target, at))
+                        });
                         let walk = lane_draw::Walk { ends, goal: at, time, open: &open, play, objective };
                         match plan {
                             lane_draw::Replan::Draw => lane_draw::draw(bot, me, view, tactics, tuning, set, walk, lanes),
@@ -6170,6 +6181,7 @@ fn pincer_tick(
         return;
     };
     let mate = lanes.mate_state(bot.place);
+    let cap_ms = lanes.hold_cap_ms(bot.place);
     let away = tuning.spacing.lane_draw.map_or(15.0, |set| set.away_m.get());
     match p.phase {
         Phase::ToStage { found } => {
@@ -6185,7 +6197,7 @@ fn pincer_tick(
                 Some("hit")
             } else if near_fight {
                 Some("a fight nearer than its stage")
-            } else if view.time_left_s * 1000.0 <= pincer::HOLD_CAP_MS as f32 {
+            } else if view.time_left_s * 1000.0 <= cap_ms as f32 {
                 Some("the round's end")
             } else if p.flank && bot.features.lane.walking() != Some(true) {
                 Some("its flank lane dropped")
@@ -6227,7 +6239,7 @@ fn pincer_tick(
                     bot.features.lane.pincer_phase(Phase::Staged { since: time });
                     lanes.share(bot.place, Shared::Staged);
                     let look = p.goal + Vec3::new(0.0, pincer::EYE_M, 0.0);
-                    bot.reflex.hold_for_pincer(stage, look, time, pincer::HOLD_CAP_MS);
+                    bot.reflex.hold_for_pincer(stage, look, time, cap_ms);
                     bot.nav_log.push(super::nav_log::Kind::Lane, time, pincer::lines::staged(stage));
                 }
             }
@@ -6240,7 +6252,7 @@ fn pincer_tick(
                 end_pincer(bot, lanes, time, &pincer::lines::exposed(p.mate, me.feet));
             } else if let Some((why, held)) = bot.reflex.take_pincer_end() {
                 end_pincer(bot, lanes, time, &pincer::lines::ended(p.mate, why, held));
-            } else if matches!(mate, Shared::Go | Shared::Gone) || view.time_left_s * 1000.0 <= pincer::HOLD_CAP_MS as f32 {
+            } else if matches!(mate, Shared::Go | Shared::Gone) || view.time_left_s * 1000.0 <= cap_ms as f32 {
                 bot.reflex.release_pincer(time);
                 let (why, held) = bot.reflex.take_pincer_end().unwrap_or((super::reflex::PincerEnd::Released, 0));
                 let line = format!("{} (b{} {:?})", pincer::lines::ended(p.mate, why, held), p.mate, mate);

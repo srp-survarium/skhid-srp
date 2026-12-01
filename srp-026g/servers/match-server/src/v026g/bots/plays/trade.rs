@@ -240,12 +240,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             Some(crate::v026g::bots::tdm_strike::Role::Commit { anchor, slot_index: 0, .. }) => {
                 let target = TargetRef::Point(anchor);
                 strike_owned_target = Some(target);
-                let running = matches!(cx.bot.current, Some((PlayKind::Trade, t, _)) if t == target);
-                if !cx.set_aside(PlayKind::Trade, target)
-                    && (running
-                        || (cx.can_go(anchor)
-                            && cx.tactics.world.grid.locate(anchor, 3.0).is_some()))
-                {
+                if !cx.set_aside(PlayKind::Trade, target) {
                     out.push(Candidate {
                         kind: PlayKind::Trade,
                         target,
@@ -283,8 +278,11 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             return;
         }
     }
+    let in_committed_push = matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. })
+        && cx.team.push.role(cx.me.place).is_some();
     let reach = reach(cx.tuning, cx.bot.current.map(|(kind, _, _)| kind));
-    if let Some((at, time)) = partner_death(cx)
+    if !in_committed_push
+        && let Some((at, time)) = partner_death(cx)
         && at.distance_xz(cx.me.feet) <= reach
         && !shot_from_afar(cx, at, time)
     {
@@ -301,7 +299,8 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // The running trade stays a candidate until its step ends it, or its
     // spot turns out to be in a held line (skipping the strike point handled above,
     // unreachable points, and stale strike points after phase transitions).
-    if let Some((PlayKind::Trade, target, _)) = cx.bot.current
+    if !in_committed_push
+        && let Some((PlayKind::Trade, target, _)) = cx.bot.current
         && Some(target) != strike_owned_target
         && cx.point_of(target).is_none_or(|at| !in_held_line(cx, at) && cx.can_go(at))
     {
@@ -313,6 +312,9 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         }
     }
 }
+
+const STRIKE_COMMIT_REPICK_MS: u32 = 3_000;
+const STRIKE_COMMIT_DRIFT_M: f32 = 10.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
@@ -327,7 +329,7 @@ pub enum State {
     /// Coordinated TDM strike: staging at `gather_at` out of enemy sight.
     StrikeGather { gather_at: Vec3, target_at: Vec3 },
     /// Coordinated TDM strike commit (lead striker): advancing to firing `spot` covering `target_at`.
-    StrikeCommit { enemy: Place, spot: Vec3, target_at: Vec3, until: u32 },
+    StrikeCommit { enemy: Place, spot: Vec3, target_at: Vec3, repick_at: u32, until: u32 },
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
@@ -348,6 +350,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
                     enemy: st.enemy(),
                     spot,
                     target_at: st.at(),
+                    repick_at: cx.now.saturating_add(STRIKE_COMMIT_REPICK_MS),
                     until: cx.now.saturating_add((rule.commit_s * 1000.0) as u32),
                 };
             }
@@ -526,14 +529,18 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             let pace = if d > 10.0 { Pace::Cruise } else { Pace::Walk };
             return Step::Continue(Intent::to(*gather_at, pace).within(2.0).looking(look));
         }
-        State::StrikeCommit { enemy, spot, target_at, until } => {
+        State::StrikeCommit { enemy, spot, target_at, repick_at, until } => {
             if cx.now >= *until || !cx.team.tdm_strike.is_committed(cx.me.place) {
                 return Step::Done("tdm strike commit ended");
+            }
+            if let Some(st) = cx.team.tdm_strike.target() {
+                *enemy = st.enemy();
             }
             let look_at = cx
                 .known_place(*enemy)
                 .or_else(|| cx.team.tdm_strike.target().map(|t| t.at()))
                 .unwrap_or(*target_at);
+            let drifted = cx.now >= *repick_at && look_at.distance_xz(*target_at) > STRIKE_COMMIT_DRIFT_M;
             if !cx.can_go(*spot) {
                 match strike_commit_spot(cx, look_at, None, 16, rng) {
                     Some(alt) => {
@@ -545,8 +552,23 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                             cx.now
                         );
                         *spot = alt;
+                        *target_at = look_at;
+                        *repick_at = cx.now.saturating_add(STRIKE_COMMIT_REPICK_MS);
                     }
                     None => return Step::Failed("no reachable strike commit spot"),
+                }
+            } else if drifted {
+                *target_at = look_at;
+                *repick_at = cx.now.saturating_add(STRIKE_COMMIT_REPICK_MS);
+                if let Some(alt) = strike_commit_spot(cx, look_at, None, 16, rng) {
+                    log::debug!(
+                        "trade: bot {} strike commit repicked spot ({:.1}, {:.1}) after >10 m target drift at {} ms",
+                        cx.me.place,
+                        alt.x,
+                        alt.z,
+                        cx.now
+                    );
+                    *spot = alt;
                 }
             }
             let look = Look::At(look_at);
@@ -832,5 +854,67 @@ mod tests {
             out.is_empty(),
             "unreachable gather_at must not be offered or leaked to Rank::Alarm: {out:#?}"
         );
+    }
+
+    #[test]
+    fn committed_push_suppresses_new_and_running_non_strike_trades() {
+        use crate::v026g::bots::push::{Push, Target};
+        let target = Target::Container { id: 1, at: Vec3::new(68.0, 0.0, 30.0), batteries: 2 };
+        let mut s = widowed(1_000);
+        assert_eq!(trades(&s).len(), 1, "baseline partner death offers Trade");
+
+        // During Push::Gather: new partner death Trade still fires.
+        s.team.push = Push::Gather { target, taker: 0, escorts: vec![4], since: s.view.clock };
+        assert_eq!(trades(&s).len(), 1);
+
+        // During Push::Commit when bot 0 is in Push: both new and running partner Trades are suppressed!
+        s.team.push = Push::Commit { target, taker: 0, escorts: vec![4], short_since: None, second: None };
+        assert!(trades(&s).is_empty(), "new partner death Trade suppressed in Push::Commit");
+        s.current = Some((PlayKind::Trade, TargetRef::Point(SPOT), s.view.clock - 500));
+        assert!(trades(&s).is_empty(), "running non-strike Trade continuation suppressed in Push::Commit");
+
+        // Non-member bot keeps partner death Trade.
+        s.team.push = Push::Commit { target, taker: 4, escorts: vec![6], short_since: None, second: None };
+        assert_eq!(trades(&s).len(), 1, "non-member still trades partner");
+    }
+
+    #[test]
+    fn strike_commit_ignores_unroutable_anchor_and_repicks_after_target_drift() {
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        let mut s = Scenario::field(Mode::TeamDeathmatch);
+        s.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+        s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0));
+        let enemy_at = Vec3::new(50.0, 0.0, 32.0);
+        s.enemy(1, 1, enemy_at, Some(Source::Seen));
+        let offgrid_anchor = Vec3::new(500.0, 0.0, 500.0);
+        s.team.tdm_strike = TdmStrike::Commit {
+            target: StrikeTarget::Cluster { enemy: 1, at: enemy_at },
+            anchor: offgrid_anchor,
+            members: vec![0, 2],
+            since: s.view.clock,
+            short_since: None,
+        };
+        s.no_way_to = vec![(offgrid_anchor, s.view.clock + 10_000)];
+        let out = trades(&s);
+        assert!(
+            out.iter().any(|c| c.target == TargetRef::Point(offgrid_anchor) && c.rank == Rank::Objective),
+            "fixed strike Commit anchor must bypass no_way/grid gate: {out:#?}"
+        );
+
+        let mut rng = Rng::new(3);
+        let mut st = start(TargetRef::Point(offgrid_anchor), &s.cx(0), &mut rng);
+        let State::StrikeCommit { repick_at, target_at, .. } = st else {
+            panic!("expected StrikeCommit, got {st:?}");
+        };
+        assert_eq!(target_at, enemy_at);
+
+        // Enemy drifts > 10 m; before repick_at it holds, at repick_at it updates target_at & repick_at.
+        let drifted = Vec3::new(62.0, 0.0, 32.0);
+        s.enemy(1, 1, drifted, Some(Source::Seen));
+        let _ = step(&mut st, TargetRef::Point(offgrid_anchor), &s.cx(0), &mut rng);
+        assert!(matches!(st, State::StrikeCommit { target_at: t, .. } if t == enemy_at));
+        s.view.clock = repick_at;
+        let _ = step(&mut st, TargetRef::Point(offgrid_anchor), &s.cx(0), &mut rng);
+        assert!(matches!(st, State::StrikeCommit { target_at: t, repick_at: next, .. } if t == drifted && next > repick_at));
     }
 }

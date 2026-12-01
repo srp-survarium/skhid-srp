@@ -80,6 +80,7 @@ pub mod live_grenades;
 pub mod live_zones;
 pub mod maps;
 pub mod motor;
+pub mod muster;
 pub mod nav_drift;
 pub mod nav_log;
 pub mod objective;

@@ -984,6 +984,7 @@ mod tests {
             anchor: him,
             members: vec![2, 0], // bot 0 is slot_index = 1 (flanker)
             since: s.view.clock,
+            short_since: None,
         };
         let cand = flank_of(&s).expect("commit flanker should be offered Flank");
         assert_eq!(cand.target, TargetRef::Place(1));
@@ -1012,6 +1013,7 @@ mod tests {
             anchor: him,
             members: vec![2, 0],
             since: s.view.clock,
+            short_since: None,
         };
         assert!(flank_of(&s).is_some(), "healthy reachable target is offered");
 

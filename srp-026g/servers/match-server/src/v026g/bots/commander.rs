@@ -1034,6 +1034,22 @@ impl Bots {
             .filter_map(|b| b.assignment.as_ref().filter(|a| plays::goals::POSTS.contains(&a.kind)).map(|a| (b.place, a.kind)))
             .collect();
         self.teams[usize::from(team)].knowledge.posts = posts;
+        let raiders = self
+            .bots
+            .iter()
+            .flatten()
+            .filter(|b| b.team == team)
+            .filter_map(|b| {
+                b.assignment.as_ref().filter(|a| a.kind == plays::PlayKind::Raid)?;
+                let p = view.place(b.place).filter(|p| p.alive)?;
+                let at = match b.intent.go {
+                    Go::To { at, .. } => at,
+                    Go::Stay => p.feet,
+                };
+                Some((b.place, at))
+            })
+            .collect();
+        self.teams[usize::from(team)].knowledge.raiders = raiders;
         // [fix-team 3 `threat.support`] A mate's fight is answered in every mode by
         // the support rules (play 21's cover in the fight band, `plays/trade.rs`).
         let support = tuning.threat.support;
@@ -1175,6 +1191,35 @@ impl Bots {
         self.teams[usize::from(team)]
             .knowledge
             .learn_humans_as(team, view, tracks, now, self.bench_enemy_human_lanes(team));
+        // Compact per-region danger & live presence map (exponential ~20 s half-life decay, zero raycasts).
+        {
+            let friendlies: Vec<Vec3> = view.team(team).filter(|p| p.alive).map(|p| p.feet).collect();
+            let mut region_tracks: Vec<(Place, Vec3, u32)> = Vec::new();
+            let mut heavy_hits: Vec<(Vec3, u32)> = Vec::new();
+            for bot in self.bots.iter().flatten().filter(|b| b.team == team) {
+                for t in bot.memory.tracks() {
+                    if let Some((at, time)) = t.own
+                        && now.saturating_sub(time) <= 12_000
+                        && view.place(t.who).is_some_and(|p| p.alive && p.team != team)
+                    {
+                        match region_tracks.iter_mut().find(|r| r.0 == t.who) {
+                            Some(r) if r.2 < time => *r = (t.who, at, time),
+                            Some(_) => {}
+                            None => region_tracks.push((t.who, at, time)),
+                        }
+                    }
+                }
+                if let Some(hit_ms) = bot.fight_hit_ms
+                    && now.saturating_sub(hit_ms) <= 2_000
+                    && let Some(p) = view.place(bot.place).filter(|p| p.alive && p.health <= 0.65)
+                {
+                    heavy_hits.push((p.feet, hit_ms));
+                }
+            }
+            self.teams[usize::from(team)]
+                .knowledge
+                .update_region_field(tactics, now, &friendlies, &region_tracks, &heavy_hits);
+        }
         // [fix-team PvB traps] Whether an enemy human is in the match: `traps.lanes = facing` reads the humans' lanes then, every
         // enemy's otherwise. A line when it is first known (the match's start) and when it changes.
         let faces_humans = view.places.iter().any(|p| p.present && (p.team & 1) != (team & 1) && !p.bot);
@@ -1218,6 +1263,78 @@ impl Bots {
         }
         // [fix-team 2] A suspended play goes with its bot's life.
         self.teams[usize::from(team)].suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
+        // Post-wipe respawn wave muster (`Muster`): holds 1..3 fresh respawners briefly in spawn on a 3+ death wipe.
+        {
+            let can_respawn = view.can_respawn[usize::from(team & 1)];
+            let time_left_s = self.teams[usize::from(team)].signals.time_left_s;
+            let stolen_carrier = self.teams[usize::from(team)].knowledge.has_stolen_carrier(view, team);
+            let side = self.bots.iter().flatten().find(|b| b.team == team).and_then(|b| b.side);
+            let own_exits = side.map(|s| tactics.exits(s)).unwrap_or(&[]);
+            let nearest_exit = |feet: Vec3| {
+                own_exits
+                    .iter()
+                    .copied()
+                    .min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)))
+                    .unwrap_or(feet)
+            };
+            let spawn_breach_active = {
+                let team_state = &self.teams[usize::from(team)];
+                team_state
+                    .features
+                    .threat
+                    .breach_due
+                    .iter()
+                    .any(|d| d.kind == breach::DueKind::SpawnExit)
+                    || tactics.world.map.spawns.iter().any(|s| {
+                        Some(s.team) == side
+                            && team_state.knowledge.breaches.iter().any(|b| {
+                                !b.phase.ended()
+                                    && team_state
+                                        .knowledge
+                                        .threat
+                                        .held
+                                        .iter()
+                                        .any(|l| l.id == b.spot && l.covers(s.position))
+                            })
+                    })
+            };
+            let dead_mates = view.team(team).filter(|p| p.present && !p.alive).count();
+            let spawners: Vec<super::muster::FreshSpawner> = self
+                .bots
+                .iter()
+                .flatten()
+                .filter(|b| b.team == team && b.entered.is_some())
+                .filter_map(|b| {
+                    let p = view.place(b.place).filter(|p| p.alive)?;
+                    let in_fight = b.reflex.target().is_some()
+                        || b.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS));
+                    Some(super::muster::FreshSpawner {
+                        place: p.place,
+                        feet: p.feet,
+                        spawn_age_ms: now.saturating_sub(p.spawned),
+                        in_spawn: tactics.in_spawn_area(p.feet, side),
+                        carrying: p.carrying.is_some(),
+                        in_fight,
+                        exit: nearest_exit(p.feet),
+                    })
+                })
+                .collect();
+            let muster_enemies: Vec<Vec3> = self.known_enemies_by(team).into_iter().map(|(_, at)| at).collect();
+            let state = &mut self.teams[usize::from(team)];
+            let prev = std::mem::take(&mut state.knowledge.muster);
+            let inputs = super::muster::Inputs {
+                now,
+                can_respawn,
+                time_left_s,
+                stolen_carrier,
+                spawn_breach_active,
+                dead_mates,
+                spawners: &spawners,
+                losses: &state.knowledge.losses,
+                enemies: &muster_enemies,
+            };
+            state.knowledge.muster = prev.step(&inputs);
+        }
         // [fix-team push `mods.push`] The team's push: its picture this tick and its one transition (`push::Push::next`).
         if let Some(rule) = tuning.mods.push {
             let team_state = &self.teams[usize::from(team)];
@@ -1234,6 +1351,7 @@ impl Bots {
                         || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
                     let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
                         || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
+                    let in_muster = team_state.knowledge.muster.holds(b.place);
                     let finishing = b.assignment.as_ref().is_some_and(|a| {
                             a.kind == plays::PlayKind::Collect
                                 && b.running.as_ref().is_some_and(|r| {
@@ -1256,10 +1374,10 @@ impl Bots {
                                     r.finishing_take(a.target, &cx)
                                 })
                         });
-                    let free = !in_fight && !zone_walk && !in_breach && !finishing;
+                    let free = !in_fight && !zone_walk && !in_breach && !in_muster && !finishing;
                     if !free && p.carrying.is_none() {
                         log::trace!(
-                            "commander: team {team} bot {} excluded from push recruitment at {now} ms (in_fight={in_fight} zone_walk={zone_walk} breach={in_breach} finish={finishing})",
+                            "commander: team {team} bot {} excluded from push recruitment at {now} ms (in_fight={in_fight} zone_walk={zone_walk} breach={in_breach} muster={in_muster} finish={finishing})",
                             b.place
                         );
                     }
@@ -1269,6 +1387,8 @@ impl Bots {
                         health: p.health,
                         carrying: p.carrying.is_some(),
                         free,
+                        role: bot_archetype(b, &tuning),
+                        has_frag: b.reflex.frags_left().is_some_and(|n| n > 0),
                     })
                 })
                 .collect();
@@ -1301,24 +1421,13 @@ impl Bots {
                 let near = enemies.iter().filter(|e| e.distance_xz(at) < plays::ENEMIES_NEAR_M).count();
                 Some((super::push::Target::Battery { index: i, at }, near))
             }));
-            let mut hidden_enemy_carrier = false;
-            let enemy_carrier = view.places.iter().any(|p| {
-                if p.team == team || !p.alive {
-                    return false;
-                }
-                let Some(battery) = p.carrying else {
-                    return false;
-                };
-                if tuning.cheats.batteries || self.teams[usize::from(team)].knowledge.knew_carrying(p.place, battery) {
-                    true
-                } else {
-                    hidden_enemy_carrier = true;
-                    false
-                }
-            });
-            if !enemy_carrier && hidden_enemy_carrier {
-                log::debug!("team {team} push: unseen enemy carrier withheld from push picture at {now} ms");
-            }
+            let target_weak_sides: Vec<f32> = targets
+                .iter()
+                .map(|(t, _)| self.teams[usize::from(team)].knowledge.weak_side_at(tactics, t.at()))
+                .collect();
+            let enemy_carrier = self.teams[usize::from(team)]
+                .knowledge
+                .has_stolen_carrier(view, team);
             let home = view.container_of(team).map(|c| c.at);
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
             let wanted = self.teams[usize::from(team)].knowledge.push.second_wanted(&targets, &rule);
@@ -1339,6 +1448,7 @@ impl Bots {
                 bots: &bots,
                 home: home.unwrap_or(Vec3::new(0.0, 0.0, 0.0)),
                 targets: &targets,
+                target_weakness: &target_weak_sides,
                 escape,
                 enemies: &alive_enemies,
             };
@@ -1382,14 +1492,17 @@ impl Bots {
                             || b.running.as_ref().is_some_and(plays::Running::in_zone_take);
                         let in_breach = b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Breach)
                             || breach::role_in(&team_state.knowledge.breaches, b.place).is_some();
+                        let in_muster = team_state.knowledge.muster.holds(b.place);
                         let in_enemy_sight = b.reflex.target().is_some()
                             || !b.memory.all_seen(now, view.clock).is_empty();
                         Some(super::tdm_strike::Member {
                             place: p.place,
                             at: p.feet,
                             health: p.health,
-                            free: !in_fight && !zone_walk && !in_breach,
+                            free: !in_fight && !zone_walk && !in_breach && !in_muster,
                             in_enemy_sight,
+                            role: bot_archetype(b, &tuning),
+                            has_frag: b.reflex.frags_left().is_some_and(|n| n > 0),
                         })
                     })
                     .collect();
@@ -1497,6 +1610,23 @@ impl Bots {
                 state.knowledge.tdm_strike = next;
             }
         }
+        {
+            let state = &mut self.teams[usize::from(team)];
+            let mut swing = Vec::new();
+            if let super::push::Push::Commit { target, .. } = &state.knowledge.push {
+                let obj = super::pincer::Objective::of_push(*target);
+                for m in state.knowledge.push.members() {
+                    swing.push((m, obj));
+                }
+            }
+            if let super::tdm_strike::TdmStrike::Commit { target, ref members, .. } = state.knowledge.tdm_strike {
+                let obj = super::pincer::Objective::Strike(target.enemy());
+                for &m in members {
+                    swing.push((m, obj));
+                }
+            }
+            state.features.lanes.set_swing(swing);
+        }
         let state = &self.teams[usize::from(team)];
         let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
         let mut asked_lines: Vec<(Place, Vec<super::nav_log::Line>)> = Vec::new();
@@ -1582,9 +1712,15 @@ impl Bots {
                 || goal.into_iter().chain(target).any(|at| cx.no_way_lately(at))
             {
                 shaky.push(bot.place);
-            } else if let Some(commit) = push_role.and_then(|role| push_commit(role, bot.assignment.as_ref()?)) {
+            } else if let Some(commit) = push_role.and_then(|role| {
+                push_commit(
+                    matches!(state.knowledge.push, super::push::Push::Commit { .. }),
+                    role,
+                    bot.assignment.as_ref()?,
+                )
+            }) {
                 // [fix-team push] A member's push play is held: the taker's take against all but a named interrupter (an alarm,
-                // survival), an escort's cover of the taker against its band.
+                // survival), an escort's cover of the taker Held in Push::Commit and Band in Push::Gather.
                 commits.push((bot.place, commit));
             } else if let Some(role) = tuning.tdm.strike.and(state.knowledge.tdm_strike.role(bot.place))
                 && bot.assignment.as_ref().is_some_and(|a| (a.kind, a.target) == role.play())
@@ -1735,6 +1871,24 @@ impl Bots {
                             c.rank = plays::Rank::Roam;
                         }
                     }
+                }
+            }
+        }
+        // Post-wipe wave muster (`Muster`): keep held spawners on `Roam` (outweighted against non-alarm plays).
+        for (place, candidates, _) in &mut asked {
+            if !state.knowledge.muster.holds(*place) {
+                continue;
+            }
+            commits.retain(|(p, _)| p != place);
+            for c in candidates.iter_mut() {
+                if c.kind == plays::PlayKind::Roam {
+                    c.rank = c.rank.max(plays::Rank::Objective);
+                    c.score = super::curve::Score::new(c.score.get().max(0.90));
+                } else if c.rank < plays::Rank::Alarm
+                    && !matches!(c.kind, plays::PlayKind::Heal | plays::PlayKind::Retreat)
+                {
+                    c.rank = plays::Rank::Roam;
+                    c.score = super::curve::Score::new(0.0);
                 }
             }
         }
@@ -2114,15 +2268,24 @@ fn push_escape(
     super::push::Escape::of(&way, way_m, known, &covering, kin.walk[0], kin.sprint)
 }
 
+fn bot_archetype(bot: &Bot, tuning: &Tuning) -> Option<survarium::v026g::loadouts::BotRole> {
+    use survarium::v026g::loadouts::BotRole;
+    bot.role.or_else(|| {
+        let name = bot.personality(tuning).name.as_str();
+        BotRole::ALL.into_iter().find(|r| r.name() == name)
+    })
+}
+
 /// [fix-team push] How a push member's running play `a` is held (`team::Commit`), if it is its push play: the taker's take
-/// [`team::Commit::Held`], an escort's cover of the taker [`team::Commit::Band`]; a member escorting our carrier home runs
-/// Escort's own plays (the alarm band), none.
-fn push_commit(role: super::push::Role, a: &Assignment) -> Option<team::Commit> {
+/// [`team::Commit::Held`], an escort's cover of the taker [`team::Commit::Held`] during `Push::Commit` (anti-shatter) or
+/// [`team::Commit::Band`] during `Push::Gather`; a member escorting our carrier home runs Escort's own plays, none.
+fn push_commit(committed: bool, role: super::push::Role, a: &Assignment) -> Option<team::Commit> {
     use super::push::Role;
     match role {
         Role::Taker(target) => ((a.kind, a.target) == target.play()).then_some(team::Commit::Held),
         Role::Escort { taker } => {
-            (a.kind == plays::PlayKind::CoverHuman && a.target == plays::TargetRef::Place(taker)).then_some(team::Commit::Band)
+            (a.kind == plays::PlayKind::CoverHuman && a.target == plays::TargetRef::Place(taker))
+                .then_some(if committed { team::Commit::Held } else { team::Commit::Band })
         }
         Role::Home { .. } => None,
     }
@@ -2632,5 +2795,16 @@ mod tests {
         assert_eq!(calls, 3, "must skip 1 invalid target, pick next 2 valid targets, and stop lazily");
         assert_eq!(selected[0].0.enemy(), 2);
         assert_eq!(selected[1].0.enemy(), 3);
+    }
+
+    #[test]
+    fn push_commit_upgrades_escort_to_held_during_commit() {
+        let a = assign_of(PlayKind::CoverHuman, TargetRef::Place(5));
+        let role = Role::Escort { taker: 5 };
+        assert_eq!(push_commit(false, role, &a), Some(team::Commit::Band));
+        assert_eq!(push_commit(true, role, &a), Some(team::Commit::Held));
+        // Escorting someone other than the push taker returns None.
+        let other = assign_of(PlayKind::CoverHuman, TargetRef::Place(9));
+        assert_eq!(push_commit(true, role, &other), None);
     }
 }

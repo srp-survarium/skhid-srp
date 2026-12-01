@@ -1708,10 +1708,11 @@ impl Running {
         )
     }
 
-    /// The human route a Roam run is on: the side's route number and when it was drawn.
+    /// The human route a Roam or Raid::Via run is on: the side's route number and when it was drawn/priced.
     pub fn route_claim(&self) -> Option<(usize, u32)> {
         match self {
             Self::Roam(roam::State::Route { route, drawn, .. }) => Some((*route, *drawn)),
+            Self::Raid(raid::State::Via { route: Some(route), priced, .. }) => Some((*route, *priced)),
             _ => None,
         }
     }

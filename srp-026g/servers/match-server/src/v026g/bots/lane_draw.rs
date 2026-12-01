@@ -628,6 +628,8 @@ impl LaneHold {
 #[derive(Clone, Debug, Default)]
 pub struct TeamLanes {
     claims: Vec<Claim>,
+    /// Active coordinated double-swing objectives (`Push::Commit` / `TdmStrike::Commit`) keyed by member place.
+    swing: Vec<(Place, super::pincer::Objective)>,
 }
 
 #[derive(Clone, Debug)]
@@ -737,12 +739,37 @@ impl TeamLanes {
         self.live(who).is_some()
     }
 
+    /// Update active coordinated double-swing objectives for members currently in `Push::Commit` or `TdmStrike::Commit`.
+    pub fn set_swing(&mut self, swing: impl IntoIterator<Item = (Place, super::pincer::Objective)>) {
+        self.swing.clear();
+        self.swing.extend(swing);
+    }
+
+    /// Coordinated double-swing objective for `who`, if currently active in `Push::Commit` or `TdmStrike::Commit`.
+    pub fn swing_of(&self, who: Place) -> Option<super::pincer::Objective> {
+        self.swing.iter().find(|&&(p, _)| p == who).map(|&(_, obj)| obj)
+    }
+
+    /// Pincer hold cap (ms) for `who`'s active claimed walk (`SWING_HOLD_CAP_MS` for `Strike`/`Push`, else `HOLD_CAP_MS`).
+    pub fn hold_cap_ms(&self, who: Place) -> u32 {
+        self.live(who)
+            .and_then(|c| c.objective)
+            .map_or(super::pincer::HOLD_CAP_MS, super::pincer::Objective::cap_ms)
+    }
+
     /// [pincer] A teammate's walk (not `who`'s) under way to the same objective as `objective` (`same`), of a pincer's play, in no
     /// pincer yet, its route published, its walker in no fight: its walker, goal, route facts and the lane it walks.
     pub fn pincer_mate(&self, who: Place, same: impl Fn(super::pincer::Objective) -> bool) -> Option<(Place, Vec3, Ahead, Vec<Vec3>)> {
         self.claims
             .iter()
-            .filter(|c| c.who != who && c.died.is_none() && c.pincer.is_none() && !c.fighting && c.play.is_some_and(super::pincer::plays))
+            .filter(|c| {
+                c.who != who
+                    && c.died.is_none()
+                    && c.pincer.is_none()
+                    && !c.fighting
+                    && c.play
+                        .is_some_and(|k| super::pincer::plays_objective(k, c.objective))
+            })
             .find_map(|c| c.objective.filter(|o| same(*o)).and(c.ahead).map(|a| (c.who, c.goal, a, c.points().to_vec())))
     }
 
@@ -890,15 +917,20 @@ pub(super) fn draw(
         let c1 = first.cost_between(tactics, ends[0], ends[1]);
         (first, c1)
     });
-    // [pincer] A teammate's walk to the same objective: the flank lane, when one is within the caps.
+    // [pincer] A teammate's walk to the same objective: the flank lane, when one is within the caps,
+    // or the zero-A* fast-path when Bot B's goal approach is already >= 30 deg apart on a swing.
     if let Some((way, c1)) = first.as_ref()
         && let Some(room) = flank(bot, me, view, tactics, set, &walk, lanes, way, *c1)
     {
-        return Some(room);
+        return room;
     }
     let long = first.as_ref().is_some_and(|&(_, c1)| c1 > set.long_m.get());
     // [pincer] A short walk of a pincer's play is claimed too (its one lane), for a teammate's flank to pair with.
-    let short = (!long && walk.play.is_some_and(super::pincer::plays) && walk.objective.is_some())
+    let short = (!long
+        && walk
+            .play
+            .is_some_and(|k| super::pincer::plays_objective(k, walk.objective))
+        && walk.objective.is_some())
         .then(|| first.as_ref().map_or_else(|| vec![ends[0], ends[1]], |(way, _)| way.points(tactics)));
     let Some((mut first, mut c1)) = first.filter(|_| long) else {
         bot.features.lane.drawn(walk.goal, None);
@@ -1000,26 +1032,60 @@ fn flank(
     lanes: &mut TeamLanes,
     first: &RegionWay,
     c1: f32,
-) -> Option<Room> {
+) -> Option<Option<Room>> {
     use super::pincer::{self, Phase, Pincer};
     let (away, band) = (set.away_m.get(), set.band.get());
-    let kind = walk.play.filter(|&k| pincer::plays(k))?;
     let objective = walk.objective?;
+    let kind = walk.play.filter(|&k| pincer::plays_objective(k, Some(objective)))?;
+    let cap_ms = objective.cap_ms();
     if me.carrying.is_some()
         || bot.reflex.target().is_some()
-        || view.time_left_s * 1000.0 <= pincer::HOLD_CAP_MS as f32
+        || view.time_left_s * 1000.0 <= cap_ms as f32
         || bot.features.lane.refused_for(walk.goal, away)
     {
         return None;
     }
     let enemy_at = |p: Place| view.enemies_of(me.team).find(|e| e.place == p).map(|e| e.feet);
     let near = |a: Place, b: Place| enemy_at(a).zip(enemy_at(b)).is_some_and(|(x, y)| x.distance_xz(y) <= pincer::CLUSTER_M);
-    let (mate, _, ahead, mate_lane) = lanes.pincer_mate(bot.place, |o| objective.same(o, near, away))?;
+    let (mate, mate_goal, ahead, mate_lane) = lanes.pincer_mate(bot.place, |o| objective.same(o, near, away))?;
     let (grid, regions) = (&tactics.world.grid, tactics.regions());
     let (from, to) = (regions.of(walk.ends.0), regions.of(walk.ends.1));
     let ends = [grid.position(walk.ends.0), grid.position(walk.ends.1)];
-    let shut = shut_flank(tactics, &mate_lane, ends, to, set);
     let leaps1 = first.leaps(tactics);
+    // Zero-A* fast-path for Strike / Push double-swings when Bot B's goal approach is already >= 30 deg apart.
+    if objective.is_swing() {
+        let mate_start = view
+            .place(mate)
+            .map(|p| p.feet)
+            .or_else(|| mate_lane.first().copied());
+        if let Some(mate_start) = mate_start
+            && pincer::apart_deg(
+                pincer::bearing_in(ends[0], walk.goal),
+                pincer::bearing_in(mate_start, mate_goal),
+            ) >= pincer::SWING_APART_DEG
+        {
+            let gap_s = (c1 - ahead.to_end_m).abs() / pincer::SPEED_MPS;
+            if gap_s * 1000.0 > cap_ms as f32 {
+                let why = format!("arrivals {gap_s:.1} s apart: {c1:.1} m against b{mate}'s {:.1} m", ahead.to_end_m);
+                bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, pincer::lines::shared(kind, mate, &why));
+                return None;
+            }
+            bot.features.lane.drawn(walk.goal, None);
+            lanes.claim(bot.place, Arc::new([first.points(tactics), Vec::new()]), false, walk.walk_for());
+            lanes.pair(mate, bot.place);
+            bot.features.lane.start_pincer(Pincer {
+                mate,
+                goal: walk.goal,
+                phase: Phase::ToStage { found: None },
+                flank: false,
+                since: walk.time,
+            });
+            let line = pincer::lines::paired(kind, mate, walk.goal, (c1, leaps1), (c1, leaps1), ahead.to_end_m, gap_s);
+            bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, line);
+            return Some(None);
+        }
+    }
+    let shut = shut_flank(tactics, &mate_lane, ends, to, set);
     let way = region_way(tactics, from, to, |r| !shut[r as usize] && (walk.open)(r))
         .map(|way| {
             let cf = way.cost_between(tactics, ends[0], ends[1]);
@@ -1034,7 +1100,7 @@ fn flank(
         return None;
     };
     let gap_s = (cf - ahead.to_end_m).abs() / pincer::SPEED_MPS;
-    if gap_s * 1000.0 > pincer::HOLD_CAP_MS as f32 {
+    if gap_s * 1000.0 > cap_ms as f32 {
         let why = format!("arrivals {gap_s:.1} s apart: {cf:.1} m against b{mate}'s {:.1} m", ahead.to_end_m);
         bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, pincer::lines::shared(kind, mate, &why));
         return None;
@@ -1047,7 +1113,7 @@ fn flank(
     bot.features.lane.start_pincer(Pincer { mate, goal: walk.goal, phase: Phase::ToStage { found: None }, flank: true, since: walk.time });
     let line = pincer::lines::paired(kind, mate, walk.goal, (cf, leaps), (c1, leaps1), ahead.to_end_m, gap_s);
     bot.nav_log.push(super::nav_log::Kind::Lane, walk.time, line);
-    Some(room)
+    Some(Some(room))
 }
 
 /// A held L2's room from where the bot is now (`walk.ends`) to the walk's goal now: its way on the regions kept out of `shut`, its
@@ -1453,5 +1519,146 @@ mod tests {
         assert!(over_cap_line(goal, 100.0, 1, near).ends_with("lane draw: L2 to (100.0, 0.0) over its cap: 100.0 m against 90.0 m, 1 leaps against L1's 0, walks L1"));
         hold.drop_lane();
         assert!(!hold.second_for(goal, 15.0));
+    }
+
+    #[test]
+    fn swing_zero_astar_fast_path_pairs_disjoint_approaches_and_enforces_4s_cap() {
+        use super::super::pincer::{Objective, SWING_HOLD_CAP_MS};
+        use super::super::plays::PlayKind;
+        use super::super::view::{MatchView, Mode, PlaceView};
+        use crate::v026g::bots::{Bot, tuning::Tuning};
+
+        let pv = |place: Place, team: u8, feet: Vec3| PlaceView {
+            place,
+            team,
+            bot: true,
+            present: true,
+            alive: true,
+            feet,
+            yaw: 0.0,
+            pitch: 0.0,
+            velocity: [0.0, 0.0],
+            keys: 0,
+            health: 1.0,
+            spawned: 0,
+            kills: 0,
+            deaths: 0,
+            streak: 0,
+            carrying: None,
+            seen_at: 0,
+            late_ms: 0,
+            known_at: 0,
+            quiet_steps: 0.0,
+        };
+        let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
+        let tactics = Tactics::new(world, 1.0);
+        let grid = &tactics.world.grid;
+        let tuning = Tuning::default();
+        let set = LaneDrawTuning::default();
+
+        let goal = Vec3::new(68.0, 0.0, 30.0);
+        let mate_feet = Vec3::new(35.0, 0.0, 38.0); // bearing ~ -13.6 deg
+        let fast_feet = Vec3::new(68.0, 0.0, 2.0); // bearing +90 deg (>= 30 deg apart)
+        let goal_gap = Vec3::new(70.0, 0.0, 10.0);
+        let mate_gap_feet = Vec3::new(10.0, 0.0, 10.0);
+        let same_feet = Vec3::new(15.0, 0.0, 10.0); // bearing 0 deg (< 30 deg apart) through single gap
+
+        let view = MatchView {
+            clock: 10_000,
+            world_time: 10_000,
+            mode: Mode::Batteries,
+            time_left_s: 300.0,
+            total_s: 600.0,
+            points: [0, 1],
+            places: vec![
+                pv(0, 1, Vec3::ZERO),
+                pv(1, 0, mate_feet),
+                pv(2, 0, fast_feet),
+                pv(3, 0, same_feet),
+                pv(4, 0, mate_gap_feet),
+            ],
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: Default::default(),
+        };
+
+        let setup_lanes = |mate: Place, goal_at: Vec3, pts: Vec<Vec3>, ahead_m: f32| {
+            let mut lanes = TeamLanes::default();
+            let lane = Arc::new([pts, Vec::new()]);
+            lanes.claim(mate, lane, false, WalkFor {
+                play: Some(PlayKind::Raid),
+                goal: goal_at,
+                objective: Some(Objective::Push(1)),
+            });
+            lanes.publish(mate, Some(Ahead { to_end_m: ahead_m }), false);
+            lanes
+        };
+
+        // 1. Disjoint prong (>= 30 deg) with close arrival (gap <= 4.0 s):
+        //    succeeds on 1-gap field via zero-A* fast-path (`flank: false`, returns None Room).
+        let open = |_: u32| true;
+        let regions = tactics.regions();
+        let ends_fast = (grid.locate(fast_feet, 1.5).unwrap(), grid.locate(goal, 1.5).unwrap());
+        let fast_way = region_way(&tactics, regions.of(ends_fast.0), regions.of(ends_fast.1), open).unwrap();
+        let fast_c1 = fast_way.cost_between(&tactics, grid.position(ends_fast.0), grid.position(ends_fast.1));
+        let mut bot2 = Bot::new(1, 2, 0, None, &tuning);
+        let mut lanes = setup_lanes(1, goal, vec![mate_feet, goal], fast_c1);
+        let walk = Walk {
+            ends: ends_fast,
+            goal,
+            time: 10_000,
+            open: &open,
+            play: Some(PlayKind::CoverHuman),
+            objective: Some(Objective::Push(1)),
+        };
+        let room = draw(&mut bot2, &view.places[2], &view, &tactics, &tuning, &set, walk, &mut lanes);
+        assert!(room.is_none(), "fast-path requires no extra L2 Room A* filter");
+        assert!(lanes.paired(2).is_some(), "Bot 2 paired with Mate 1 via zero-A* fast-path");
+        assert_eq!(lanes.hold_cap_ms(2), SWING_HOLD_CAP_MS);
+        let pincer = bot2.features.lane.pincer().expect("fast-path started pincer");
+        assert!(!pincer.flank, "fast-path preserves L1 pincer without flank room");
+        assert!(matches!(pincer.phase, super::super::pincer::Phase::ToStage { .. }));
+
+        // 2. Same bearing (< 30 deg) on 1-gap field cannot take fast-path -> falls back to shut_flank and refuses.
+        let ends_mate_gap = (grid.locate(mate_gap_feet, 1.5).unwrap(), grid.locate(goal_gap, 1.5).unwrap());
+        let mate_gap_way = region_way(&tactics, regions.of(ends_mate_gap.0), regions.of(ends_mate_gap.1), open).unwrap();
+        let ends_same = (grid.locate(same_feet, 1.5).unwrap(), grid.locate(goal_gap, 1.5).unwrap());
+        let same_way = region_way(&tactics, regions.of(ends_same.0), regions.of(ends_same.1), open).unwrap();
+        let same_c1 = same_way.cost_between(&tactics, grid.position(ends_same.0), grid.position(ends_same.1));
+        let mut bot3 = Bot::new(2, 3, 0, None, &tuning);
+        let mut lanes_same = setup_lanes(4, goal_gap, mate_gap_way.points(&tactics), same_c1);
+        let walk_same = Walk {
+            ends: ends_same,
+            goal: goal_gap,
+            time: 10_000,
+            open: &open,
+            play: Some(PlayKind::CoverHuman),
+            objective: Some(Objective::Push(1)),
+        };
+        let _ = draw(&mut bot3, &view.places[3], &view, &tactics, &tuning, &set, walk_same, &mut lanes_same);
+        assert!(lanes_same.paired(3).is_none(), "same-bearing prong has no fast-path and no 2nd gap on 1-gap field");
+        assert!(bot3.features.lane.refused_for(goal_gap, 15.0));
+
+        // 3. Disjoint prong with arrival gap > 4.0 s (fast_c1 + 20 m -> ~6.5 s > 4.0 s):
+        //    rejected by tight SWING_HOLD_CAP_MS even though < 10.6 s.
+        let mut bot2_late = Bot::new(3, 2, 0, None, &tuning);
+        let mut lanes_late = setup_lanes(1, goal, vec![mate_feet, goal], fast_c1 + 20.0);
+        let walk_late = Walk {
+            ends: ends_fast,
+            goal,
+            time: 10_000,
+            open: &open,
+            play: Some(PlayKind::CoverHuman),
+            objective: Some(Objective::Push(1)),
+        };
+        let _ = draw(&mut bot2_late, &view.places[2], &view, &tactics, &tuning, &set, walk_late, &mut lanes_late);
+        assert!(lanes_late.paired(2).is_none(), "arrival gap > SWING_HOLD_CAP_MS must not pair");
+        assert!(bot2_late.features.lane.pincer().is_none());
     }
 }
