@@ -6,6 +6,7 @@ members = [
   "crates/mapdata",
   "crates/research-rule",
   "crates/artefact-hunt-rule",
+  "crates/catch-battery-rule",
   "crates/resources-db",
   "crates/session",
   "crates/artefact-carry",
@@ -84,6 +85,7 @@ resources-db = { path = "crates/resources-db" }
 # kept beside the in-tree crate above under its own name.
 vostok-resources-db = { package = "resources-db", git = "https://github.com/srp-survarium/vostok-resources-db", rev = "9498aca14014ef74460429f51eb41a6af333522c" }
 artefact-hunt-rule = { path = "crates/artefact-hunt-rule" }
+catch-battery-rule = { path = "crates/catch-battery-rule" }
 ban-reason = { path = "crates/ban-reason" }
 sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }
