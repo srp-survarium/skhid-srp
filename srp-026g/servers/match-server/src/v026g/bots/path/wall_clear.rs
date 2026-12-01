@@ -307,6 +307,7 @@ impl Route {
             lane_walks,
             unverified,
             leg_paths,
+            stranded,
         } = self;
         // [pull unknown] The unverified legs end at the same waypoints, now after the corners put in before them (a corner put in
         // on such a leg splits it: the leg is still tested by its own floors before the body walks to its end).
@@ -333,6 +334,7 @@ impl Route {
             lane_walks,
             unverified,
             leg_paths,
+            stranded,
         }
     }
 }
@@ -498,5 +500,19 @@ mod tests {
         let landing = Waypoint { jump: Some(Leap::Ledge), ..waypoint(&grid, 9.125, 4.625) };
         let route = Route::new(vec![waypoint(&grid, 2.125, 4.625), waypoint(&grid, 8.125, 4.625), landing]);
         assert_eq!(route.wall_cleared(&grid).points().len(), 3, "no corner in the run-up");
+    }
+
+    #[test]
+    fn stranded_flag_survives_wall_cleared() {
+        let mut tris = floor();
+        tris.extend(block(5.0, 0.0, 5.5, 10.0));
+        let grid = grid_of(&tris);
+        let low = waypoint(&grid, 4.625, 5.125);
+        let route = Route::new(vec![waypoint(&grid, 1.125, 2.125), low, waypoint(&grid, 1.125, 8.125)])
+            .from_stand(Vec3::new(1.125, 3.0, 2.125));
+        assert!(route.is_stranded());
+        let cleared = route.wall_cleared(&grid);
+        assert_ne!(cleared.points()[2].at, low.at, "wall_cleared rebuilt the route");
+        assert!(cleared.is_stranded(), "stranded flag must survive wall_cleared");
     }
 }

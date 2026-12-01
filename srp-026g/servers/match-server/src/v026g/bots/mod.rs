@@ -386,6 +386,10 @@ pub struct Bot {
     intent_for: u32,
     /// The route and the goal it was planned to.
     route: Option<(Route, Vec3)>,
+    /// When the current route was installed (ms, always tracked for off-route spin backoff).
+    route_set_ms: u32,
+    /// Consecutive immediate `RouteEnd::Off` tracker at a single spot (`drive::OffSpin`).
+    off_spin: drive::OffSpin,
     /// When the route was put in place, and how the last one ended with its
     /// age in ms (the bench's counts and the jump test's log, `route_end.rs`).
     #[cfg(any(test, feature = "jump-test"))]
@@ -729,6 +733,8 @@ impl Bot {
             plays_given: 0,
             intent_for: 0,
             route: None,
+            route_set_ms: 0,
+            off_spin: drive::OffSpin::default(),
             #[cfg(any(test, feature = "jump-test"))]
             route_born: 0,
             #[cfg(any(test, feature = "jump-test"))]
@@ -1160,6 +1166,8 @@ impl Bot {
         self.running = None;
         self.assignment = None;
         self.route = None;
+        self.route_set_ms = 0;
+        self.off_spin.clear();
         self.leg_cut = None;
         self.set_intent(Intent::stay());
         if self.motor.new_life() {

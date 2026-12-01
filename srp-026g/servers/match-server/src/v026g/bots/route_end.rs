@@ -103,6 +103,9 @@ impl RouteEnd {
 impl Bot {
     /// Drops its route, if it has one, because of `why`.
     pub(super) fn end_route(&mut self, why: RouteEnd, now: u32) {
+        if why != RouteEnd::Off {
+            self.off_spin.clear();
+        }
         // [pull unknown] A cut route's plan is no longer due once the route ends.
         self.leg_cut = None;
         // [lane draw] The walk's lane ends with the walk (`lane_draw::ends_walk`), with a route or before one was found.
@@ -123,6 +126,7 @@ impl Bot {
             super::intent_counts::count(super::intent_counts::ROUTES);
         }
         if self.route.is_some() {
+            self.off_spin.clear();
             self.motor.link_route_ended(RouteEnd::Replanned as usize);
             self.route_ended(RouteEnd::Replanned, now);
         }
@@ -130,6 +134,9 @@ impl Bot {
         #[cfg(test)]
         {
             self.bench_on_partial = false;
+        }
+        if route.is_some() {
+            self.route_set_ms = now;
         }
         #[cfg(any(test, feature = "jump-test"))]
         if route.is_some() {

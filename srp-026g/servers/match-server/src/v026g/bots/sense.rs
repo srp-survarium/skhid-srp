@@ -635,7 +635,19 @@ pub fn sense_batteries(
         // How it was seen, for the note: near, or the height of the first
         // clear line (the ones before it blocked).
         let seen = if near(at) {
-            Some("near".to_string())
+            let mut seen = None;
+            for &up in heights {
+                let point = at + Vec3::new(0.0, up, 0.0);
+                if veil.hides(eye, point) {
+                    continue;
+                }
+                rays.exempt += 1;
+                if super::aimpoint::sight_line(sight, eye, point) {
+                    seen = Some("near".to_string());
+                    break;
+                }
+            }
+            seen
         } else {
             if cast >= tuning.battery_rays {
                 break;
@@ -1318,6 +1330,63 @@ mod tests {
         let mut none = RayBudget::new(0);
         sense_batteries_clear(&stand, &view, &sight, &[], &tuning, &mut team, |_| true, &mut none);
         assert_eq!(team.battery(0).map(|k| k.at), Some(moved));
+    }
+
+    #[test]
+    fn a_near_battery_behind_a_wall_or_smoke_is_not_seen() {
+        use crate::v026g::bots::smoke::{Cloud, Clouds, MatchMs, Placed, SmokeGrenade};
+        use crate::v026g::bots::tuning::SmokeTuning;
+        use crate::v026g::bots::view::BatteryState;
+
+        let me = place(0, 0, Vec3::ZERO, 0.0);
+        let mut v = view(vec![me.clone()], vec![]);
+        v.mode = Mode::Batteries;
+        v.clock = 5_000;
+        // 2 m ahead: within `battery_near_m` (3 m).
+        v.batteries = vec![BatteryState::Free(Vec3::new(0.0, 0.3, 2.0))];
+        let tuning = SenseTuning::default();
+
+        // Solid wall at z = 1.0 blocks all three battery heights.
+        let (a, b, c, d) = (
+            Vec3::new(-2.0, -1.0, 1.0),
+            Vec3::new(2.0, -1.0, 1.0),
+            Vec3::new(2.0, 3.0, 1.0),
+            Vec3::new(-2.0, 3.0, 1.0),
+        );
+        let near_wall = RayTree::from_corners([[a, b, c], [a, c, d], [c, b, a], [d, c, a]]);
+        let mut team = TeamKnowledge::default();
+        let mut rays = RayBudget::new(100);
+        sense_batteries_clear(&me, &v, &near_wall, &[], &tuning, &mut team, |_| true, &mut rays);
+        assert!(team.battery(0).is_none(), "near battery behind wall must not be seen");
+        assert_eq!(rays.left, 100, "near checks are exempt from RayBudget");
+        assert_eq!(rays.exempt, BATTERY_HEIGHTS.len() as u32);
+
+        // Smoke cloud between eye and battery hides it without casting rays.
+        let open = RayTree::build(&[]);
+        v.smoke = Clouds::new(vec![Cloud {
+            by: 1,
+            team: 1,
+            placed: Placed::Arc,
+            centre: Vec3::new(0.0, 0.0, 1.0),
+            thrown: MatchMs(0),
+            pours: MatchMs(0),
+            shape: SmokeGrenade::RDG_M.cloud,
+        }]);
+        let smoke_tuning = SmokeTuning::default();
+        let veil = v.smoke.veil(v.clock, &smoke_tuning);
+        let mut team = TeamKnowledge::default();
+        let mut rays = RayBudget::new(100);
+        sense_batteries(&me, &v, &open, veil, &[], &tuning, &mut team, |_| true, &mut rays);
+        assert!(team.battery(0).is_none(), "near battery behind smoke must not be seen");
+        assert_eq!(rays.left, 100);
+        assert_eq!(rays.exempt, 0);
+
+        // Clear unsmoked near battery is seen even with an empty RayBudget.
+        let mut team = TeamKnowledge::default();
+        let mut empty_budget = RayBudget::new(0);
+        sense_batteries_clear(&me, &v, &open, &[], &tuning, &mut team, |_| true, &mut empty_budget);
+        assert!(team.battery(0).is_some(), "clear near battery is seen");
+        assert_eq!((empty_budget.left, empty_budget.exempt), (0, 1));
     }
 
     #[test]
