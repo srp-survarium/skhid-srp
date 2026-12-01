@@ -130,6 +130,13 @@ package survarium.controls
 
       public static const HUNT_ARTEFACT_ID:int = 0x7110;
 
+      // Catch the Battery's lying batteries: CATCH_BATTERY_ID + the battery's number.
+      public static const CATCH_BATTERY_ID:int = 0x7120;
+
+      // Catch the Battery (HUD.set_game_type with mode 19): every player who carries a battery (the
+      // exe lists him for everyone, is_carrying_item) has the carrier's dot, whatever his side.
+      private var _catchBattery:Boolean = false;
+
       // Artifact Hunt: the carrier's place (an icon's player_id), -1 none; his icon is marked
       // (MinimapObjectPlayer.carrying).
       protected var _carrier:int = -1;
@@ -450,6 +457,42 @@ package survarium.controls
          }
       }
 
+      public function get catchBattery() : Boolean
+      {
+         return this._catchBattery;
+      }
+
+      // A change draws the players again.
+      public function set catchBattery(value:Boolean) : void
+      {
+         if(value == this._catchBattery)
+         {
+            return;
+         }
+         _catchBattery = value;
+         if(this._data && !this._held)
+         {
+            this.setData(this._data);
+         }
+      }
+
+      // Catch the Battery (HUD.catch_battery_update): the lying batteries ({x, y}, the exe's minimap
+      // coordinates), drawn as the battery modes' own ("artifact", update_objects'); [] takes them away.
+      public function setCatchBattery(batteries:Array) : void
+      {
+         this._modeObjects = [];
+         for(var i:int = 0; i < batteries.length; i++)
+         {
+            this._modeObjects.push({
+               "id":CATCH_BATTERY_ID + i,
+               "type":"artifact",
+               "pos_x":batteries[i].x,
+               "pos_y":batteries[i].y
+            });
+         }
+         this.setObjectData(this._exeObjects);
+      }
+
       public function setObjectData(exeObjects:Object) : void
       {
          var _obj:Object = null;
@@ -596,6 +639,11 @@ package survarium.controls
          if(ally && Boolean(player.is_carrying_item))
          {
             return player.is_squad_player == true ? "player_carry_squad" : "player_carry";
+         }
+         // Catch the Battery: a battery's carrier, of any side, in the battery's look.
+         if(this._catchBattery && Boolean(player.is_carrying_item))
+         {
+            return "player_carry";
          }
          if(player.is_squad_player == true)
          {
