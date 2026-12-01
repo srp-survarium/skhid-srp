@@ -37,6 +37,8 @@ use std::io::{self, Read, Write};
 pub mod bots;
 /// The room status query ([`status::HostStatus`]).
 pub mod status;
+/// Available memory: MemAvailable and the own cgroup's room, the smaller ([`memavail::available`]).
+pub mod memavail;
 
 /// Version carried by `Create`. A host that does not speak it answers `Fault`.
 /// 2: `PlayerStats` has `keys_spent` / `gold_spent` (PvE paid respawns).

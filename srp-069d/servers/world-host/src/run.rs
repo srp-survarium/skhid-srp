@@ -99,6 +99,45 @@ pub fn abort_run(code: i32) -> ! {
     unsafe { libc::_exit(code) }
 }
 
+/// The host's own malloc heaps (glibc, every arena): (bytes taken from the system, in use, free) in kB.
+fn malloc_kb() -> (u64, u64, u64) {
+    let m = unsafe { libc::mallinfo2() };
+    (((m.arena + m.hblkhd) / 1024) as u64, ((m.uordblks + m.hblkhd) / 1024) as u64, (m.fordblks / 1024) as u64)
+}
+
+/// This process's Private_Dirty and Anonymous (kB, /proc/self/smaps_rollup; 0 when unreadable).
+fn private_anon_kb() -> (u64, u64) {
+    let r = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+    let get = |k: &str| r.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)?.parse().ok()).unwrap_or(0);
+    (get("Private_Dirty:"), get("Anonymous:"))
+}
+
+/// Gives the free pages of the host's own malloc heaps back to the system (glibc `malloc_trim(0)`: whole free pages in
+/// every arena, not only the top). Only the host's Rust allocations live there: the exe's HeapAlloc / VirtualAlloc
+/// stand-ins and arenas are the host's own low mappings (mem.rs), so no exe byte changes. Logged with the malloc
+/// heaps and this process's Private_Dirty / Anonymous before and after.
+pub fn host_heap_trim(label: &str) {
+    let t0 = std::time::Instant::now();
+    let (m0, p0) = (malloc_kb(), private_anon_kb());
+    let released = unsafe { libc::malloc_trim(0) };
+    let (m1, p1) = (malloc_kb(), private_anon_kb());
+    hlog!(
+        "host heap trim [{label}]: malloc heaps {} kB (in use {}, free {}) -> {} kB (free {}); Private_Dirty {} -> {} kB, \
+         Anonymous {} -> {} kB; malloc_trim {}; {} us",
+        m0.0,
+        m0.1,
+        m0.2,
+        m1.0,
+        m1.2,
+        p0.0,
+        p1.0,
+        p0.1,
+        p1.1,
+        if released != 0 { "released pages" } else { "nothing to release" },
+        t0.elapsed().as_micros()
+    );
+}
+
 pub fn mem_snapshot(label: &str) {
     let st = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let pick = |k: &str| st.lines().find(|l| l.starts_with(k)).map(|l| l.split_whitespace().nth(1).unwrap_or("?").to_string()).unwrap_or("?".into());
@@ -125,6 +164,8 @@ pub fn mem_snapshot(label: &str) {
 /// The memory lines of the diagnosis switches (`HOST_PAGEMAP`, `HOST_NULL_RES_GUARD`); nothing without them.
 pub fn diag_memory(label: &str) {
     crate::pagemap::report(label);
+    crate::arenastats::report(label);
+    crate::bulletstats::report(label);
     crate::nullcook::guard_report(label);
 }
 
@@ -1098,6 +1139,7 @@ pub(crate) fn step3_base() -> Result<(), String> {
         32 << 20,
         Box::new(move || {
             teb::setup_current_thread();
+            crate::prio::exe_thread_started("game creation");
             teb::run_tls_callbacks(2);
             hlog!("game-creation thread {} starts the factory (reports thread id {world_tid})", teb::gettid());
             crate::k32::REPORTED_TID.with(|t| t.set(world_tid));
@@ -2347,6 +2389,7 @@ pub fn fork_world(kind: ForkKind, child_log: Option<&std::path::Path>) -> Result
     let stale = match kind {
         ForkKind::Match => {
             gate.child();
+            crate::prio::after_fork_match();
             None
         }
         ForkKind::Zygote => Some(gate.child_keep()),
@@ -2391,7 +2434,7 @@ const FORK_CENSUS_WAIT: std::time::Duration = std::time::Duration::from_millis(2
 
 /// The handle table's lock, taken once every known timer-loop thread is in its idle wait (or after
 /// FORK_CENSUS_WAIT); logs the census. Returns the lock and whether every known one was in its idle wait.
-fn fork_census() -> (std::sync::MutexGuard<'static, Option<crate::handles::State>>, bool) {
+pub fn fork_census() -> (std::sync::MutexGuard<'static, Option<crate::handles::State>>, bool) {
     let t0 = std::time::Instant::now();
     loop {
         let g = crate::handles::lock();
@@ -2600,6 +2643,18 @@ pub fn main() -> i32 {
     if crate::pagemap::on() {
         hlog!("diagnosis: HOST_PAGEMAP=1: PAGEMAP lines (private pages per region) at the base's cut, at zygote ready, at a match's Ready and end");
     }
+    if crate::ringguard::init_from_env() {
+        hlog!("diagnosis: HOST_RING_GUARD=1: the job-slot ring pages the trim would give back become inaccessible in a match instead; a first access is logged and let through (also a HOST_NULL_RES_GUARD fault)");
+    }
+    if crate::stepsplit::init_from_env() {
+        hlog!("diagnosis: HOST_STEP_SPLIT=1: STEPSPLIT lines (a match's world-thread CPU per loop phase, world steps per move, thread times) at a match's end");
+    }
+    if crate::bulletstats::init_from_env() {
+        hlog!("diagnosis: HOST_BULLET_STATS=1: BULLET lines (a match creation's Bullet allocations, its pools' lowest free counts) at a match's Ready and end");
+    }
+    if crate::arenastats::init_from_env() {
+        hlog!("diagnosis: HOST_ARENA_STATS=1: ARENA lines (each Doug Lea arena's free chunks and their resident pages) at the base's cut, at zygote ready, at a match's Ready and end");
+    }
     if let Some(note) = crate::nullcook::guard_init_from_env() {
         hlog!("diagnosis: {note}");
     }
@@ -2614,6 +2669,10 @@ pub fn main() -> i32 {
     let linger_ms = get("--linger").and_then(|s| s.parse().ok());
     let pump_ms = get("--pump-ms").and_then(|s| s.parse().ok()).unwrap_or(3000);
     let base_fd = get("--base-fd").and_then(|s| s.parse().ok());
+    if base_fd.is_some() {
+        // before the world thread exists: it, the zygotes and the match children take this thread's nice value
+        crate::prio::base_start();
+    }
     let o = Opts { exe, exe_win, out, steps, fma, level, cmdline_extra, linger_ms, pump_ms, base_fd };
     // the world thread runs exe code: its stack must be below 2^44 as well
     let (tx, rx) = std::sync::mpsc::channel();

@@ -1,6 +1,6 @@
 //! One connected peer (UDP address): its transport, the account it signed in as and the per-connection state.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
 use std::time::Instant;
 
@@ -70,6 +70,12 @@ pub struct Peer {
     pub rejoin_check: bool,
     /// The peer's first datagram (the sign-in deadline counts from it).
     pub since: Instant,
+    /// The squad AEs on this connection that the client has not acked yet (transport send marks).
+    pub ae_open: Vec<u64>,
+    /// The newest squad AE on this connection until the client acks it: its send mark, the members it lists and whether
+    /// it counts ("clean": queued after the lobby-load handshake, with every earlier AE acked; see
+    /// `squads::ae_delivered`).
+    pub ae_last: Option<(u64, BTreeSet<AccountId>, bool)>,
 }
 
 impl Peer {
@@ -89,6 +95,8 @@ impl Peer {
             server_mask: u32::MAX,
             server_pings: Vec::new(),
             rejoin_check: false,
+            ae_open: Vec::new(),
+            ae_last: None,
         }
     }
 
@@ -96,12 +104,28 @@ impl Peer {
     pub fn push(&mut self, m: &S2c) {
         match m.encode_payload() {
             Ok(payload) => {
-                if let Err(e) = self.transport.send(m.id(), &payload) {
-                    log::warn!("{}: send {:#04x} failed: {e:?}", self.addr, m.id());
+                let mark = self.transport.next_mark();
+                match self.transport.send(m.id(), &payload) {
+                    Ok(_) if matches!(m, S2c::Squad(_)) => self.sent_ae(mark, m),
+                    Ok(_) => {}
+                    Err(e) => log::warn!("{}: send {:#04x} failed: {e:?}", self.addr, m.id()),
                 }
             }
             Err(e) => log::error!("{}: encode {:#04x} failed: {e}", self.addr, m.id()),
         }
+    }
+
+    /// A squad AE went into the transport as send `mark`. AE is a unique-class message: the client drops a duplicate
+    /// but applies them in arrival order, so an AE still unacked when a later one is queued could arrive after it; the
+    /// later one is then not "clean". Neither is an AE queued before the lobby-load `5B 02`: the client acks while it
+    /// still loads, and whether the 88 handler's character slots exist before the lobby scene is not traced, so the
+    /// list counts from the handshake AE onward.
+    fn sent_ae(&mut self, mark: u64, m: &S2c) {
+        let t = &self.transport;
+        self.ae_open.retain(|k| !t.acked(*k));
+        let clean = self.ae_open.is_empty() && self.handshake_5b;
+        self.ae_open.push(mark);
+        self.ae_last = Some((mark, crate::squads::ae_members(m), clean));
     }
 
     pub fn reply(&mut self, r: Reply) {

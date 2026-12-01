@@ -9,6 +9,12 @@ release that made it what it is now.
 
 ---
 
+## 30 Nov, 14:18 — TODO: the owner's words (update required)
+
+<!-- Revision 78 (026g-rev78), released 2026-11-30 14:18 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3005 Retain Scaleform thread commands while queued for rendering
+
 ## 30 Nov, 13:14 — TODO: the owner's words (update required)
 
 <!-- Revision 77 (026g-rev77), released 2026-11-30 13:14 UTC. To be worded for players; what it shipped: -->

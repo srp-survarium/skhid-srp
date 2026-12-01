@@ -315,7 +315,7 @@ fn skipped(m: &Mapping) -> bool {
 const CHUNK: usize = 1 << 16;
 
 /// Whether bit 56 shows on a page this process just wrote (it must: the page is mapped by this process only).
-fn bit56_works(f: &std::fs::File) -> bool {
+pub fn bit56_works(f: &std::fs::File) -> bool {
     unsafe {
         let p = libc::mmap(std::ptr::null_mut(), PAGE, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1, 0);
         if p == libc::MAP_FAILED {
@@ -328,6 +328,30 @@ fn bit56_works(f: &std::fs::File) -> bool {
         let e = decode(u64::from_le_bytes(b));
         ok && e.present && e.exclusive
     }
+}
+
+/// Present and private pages (as [`is_private`]) in [lo, hi) (page-aligned), read from the open pagemap `f`.
+pub fn count_range(f: &std::fs::File, lo: usize, hi: usize, bit56: bool) -> (u64, u64) {
+    let (mut present, mut private) = (0, 0);
+    let mut buf = vec![0u8; CHUNK * 8];
+    let mut a = lo;
+    while a < hi {
+        let n = ((hi - a) / PAGE).min(CHUNK);
+        if f.read_exact_at(&mut buf[..n * 8], (a / PAGE * 8) as u64).is_err() {
+            break;
+        }
+        for i in 0..n {
+            let e = decode(u64::from_le_bytes(buf[i * 8..i * 8 + 8].try_into().unwrap()));
+            if e.present {
+                present += 1;
+            }
+            if is_private(e, bit56) {
+                private += 1;
+            }
+        }
+        a += n * PAGE;
+    }
+    (present, private)
 }
 
 #[derive(Default)]
@@ -343,7 +367,57 @@ struct Walk {
     /// stand-ins per class
     standins: BTreeMap<u32, usize>,
     block: Option<usize>,
+    /// per arena, private pages: (new: not present in the zygote at the fork, copied: present there)
+    split: BTreeMap<u8, (u64, u64)>,
+    /// whether the zygote's snapshot ([`snapshot_before_fork`]) was there to split by
+    split_by: bool,
     ms: u128,
+}
+
+/// The zygote's present pages of the arena block right before it forks a match (one bit per page), for the child's
+/// new-against-copied split: (block start, pages, bits). Taken only with the switch on.
+static PARENT_PRESENT: std::sync::Mutex<Option<(usize, usize, Vec<u64>)>> = std::sync::Mutex::new(None);
+
+/// HOST_PAGEMAP=1, in a zygote right before it forks a match: which pages of the arena block are present now (the
+/// child inherits the bitmap). A private arena page of the child that was present here is a copy of a zygote page; one
+/// that was not is new. Logged once per zygote with its time.
+pub fn snapshot_before_fork() {
+    if !on() {
+        return;
+    }
+    let t0 = std::time::Instant::now();
+    let regions = crate::mem::virtual_alloc_regions();
+    let Some((a, b)) = regions.iter().copied().filter(|r| r.1 - r.0 >= 1 << 30).max_by_key(|r| r.1 - r.0) else { return };
+    let Ok(f) = std::fs::File::open("/proc/self/pagemap") else { return };
+    let pages = (b - a) / PAGE;
+    let mut bits = vec![0u64; pages.div_ceil(64)];
+    let mut buf = vec![0u8; CHUNK * 8];
+    let mut p = 0;
+    while p < pages {
+        let n = (pages - p).min(CHUNK);
+        if f.read_exact_at(&mut buf[..n * 8], ((a / PAGE + p) * 8) as u64).is_err() {
+            break;
+        }
+        for i in 0..n {
+            if decode(u64::from_le_bytes(buf[i * 8..i * 8 + 8].try_into().unwrap())).present {
+                bits[(p + i) / 64] |= 1 << ((p + i) % 64);
+            }
+        }
+        p += n;
+    }
+    let present: u32 = bits.iter().map(|w| w.count_ones()).sum();
+    let mut g = PARENT_PRESENT.lock().unwrap();
+    if g.is_none() {
+        hlog!("PAGEMAP [zygote: before a match fork] arena block {a:#x}: {} kB present (snapshot for the child's new / copied split, {} ms)", u64::from(present) * 4, t0.elapsed().as_millis());
+    }
+    *g = Some((a, pages, bits));
+}
+
+/// Whether page `addr` was present in the zygote's snapshot (None without one or outside its block).
+fn parent_present(snap: &Option<(usize, usize, Vec<u64>)>, addr: usize) -> Option<bool> {
+    let (a, pages, bits) = snap.as_ref()?;
+    let p = addr.checked_sub(*a)? / PAGE;
+    (p < *pages).then(|| bits[p / 64] >> (p % 64) & 1 == 1)
 }
 
 fn walk() -> Result<Walk, String> {
@@ -385,6 +459,8 @@ fn walk() -> Result<Walk, String> {
         *w.standins.entry(s.2).or_default() += 1;
     }
     let classes = page_classes(&standins);
+    let snap = PARENT_PRESENT.lock().unwrap().clone();
+    w.split_by = snap.is_some();
     let mut buf = vec![0u8; CHUNK * 8];
     for m in maps.lines().filter_map(parse_maps_line) {
         if skipped(&m) {
@@ -428,6 +504,14 @@ fn walk() -> Result<Walk, String> {
                 if is_private(e, w.bit56) {
                     s.1 += 1;
                     w.ranges.entry(addr >> 16).or_insert((0, r)).0 += 1;
+                    if let (Region::Arena(i), Some(was)) = (r, parent_present(&snap, addr)) {
+                        let x = w.split.entry(i).or_default();
+                        if was {
+                            x.1 += 1;
+                        } else {
+                            x.0 += 1;
+                        }
+                    }
                 }
             }
             a += n * PAGE;
@@ -512,6 +596,33 @@ pub fn report(label: &str) {
         _ => None,
     }) {
         hlog!("PAGEMAP [{label}] exe VirtualAlloc block {:#x} by the engine's arena table (private kB): {s}", w.block.unwrap_or(0));
+        let present: Vec<String> = w
+            .sums
+            .iter()
+            .filter_map(|(r, &(p, _))| match r {
+                Region::Arena(i) if p > 0 => Some(format!("{}:{}", ARENAS[usize::from(*i)].0.replace(' ', "_"), kb(p))),
+                _ => None,
+            })
+            .collect();
+        hlog!("PAGEMAP [{label}] exe arenas (present kB): {}", present.join(" "));
+        if w.split_by && label.starts_with("child") {
+            let (mut n, mut c) = (0, 0);
+            let parts: Vec<String> = w
+                .split
+                .iter()
+                .map(|(i, &(a, b))| {
+                    n += a;
+                    c += b;
+                    format!("{}:{}/{}", ARENAS[usize::from(*i)].0.replace(' ', "_"), kb(a), kb(b))
+                })
+                .collect();
+            hlog!(
+                "PAGEMAP [{label}] exe arenas private kB new/copied (against the zygote's present pages at the fork): {}; total {}/{}",
+                parts.join(" "),
+                kb(n),
+                kb(c)
+            );
+        }
     }
     for r in [Region::VirtualAllocOther, Region::HostHeap, Region::LowStack, Region::LowOther, Region::HostBinary, Region::HostLibs, Region::HostAnon] {
         if let Some(&(p, x)) = w.sums.get(&r) {
