@@ -1246,6 +1246,11 @@ impl PressToken {
         self.poll = poll;
     }
 
+    /// Whether this poll's forecast is still free without consuming it.
+    pub fn available(&self) -> bool {
+        self.taken != Some(self.poll)
+    }
+
     /// Takes this poll's forecast: false when one was taken in it already.
     pub fn take(&mut self) -> bool {
         if self.taken == Some(self.poll) {

@@ -606,9 +606,24 @@ pub fn sense_batteries(
             consider(BatteryLook::Spawner(index, spawner.item), spawner.item);
         }
     }
+    let sees_near = |at: Vec3, heights: &[f32], rays: &mut RayBudget| {
+        for &up in heights {
+            let point = at + Vec3::new(0.0, up, 0.0);
+            if veil.hides(eye, point) {
+                continue;
+            }
+            rays.exempt += 1;
+            if super::aimpoint::sight_line(sight, eye, point) {
+                return true;
+            }
+        }
+        false
+    };
     // A spot where an enemy carrier died is looked at once a bot of the
-    // team stands by it: what lies there it sees within `battery_near_m`.
-    team.looks.retain(|look| !near(look.at));
+    // team stands by it with a clear unsmoked line of sight: what lies
+    // there it sees within `battery_near_m`.
+    team.looks
+        .retain(|look| !(near(look.at) && sees_near(look.at, &BATTERY_HEIGHTS, rays)));
     if looks.is_empty() {
         return;
     }
@@ -635,19 +650,7 @@ pub fn sense_batteries(
         // How it was seen, for the note: near, or the height of the first
         // clear line (the ones before it blocked).
         let seen = if near(at) {
-            let mut seen = None;
-            for &up in heights {
-                let point = at + Vec3::new(0.0, up, 0.0);
-                if veil.hides(eye, point) {
-                    continue;
-                }
-                rays.exempt += 1;
-                if super::aimpoint::sight_line(sight, eye, point) {
-                    seen = Some("near".to_string());
-                    break;
-                }
-            }
-            seen
+            sees_near(at, heights, rays).then(|| "near".to_string())
         } else {
             if cast >= tuning.battery_rays {
                 break;
@@ -1386,6 +1389,71 @@ mod tests {
         let mut empty_budget = RayBudget::new(0);
         sense_batteries_clear(&me, &v, &open, &[], &tuning, &mut team, |_| true, &mut empty_budget);
         assert!(team.battery(0).is_some(), "clear near battery is seen");
+        assert_eq!((empty_budget.left, empty_budget.exempt), (0, 1));
+    }
+
+    #[test]
+    fn a_near_look_spot_behind_a_wall_or_smoke_is_not_erased() {
+        use crate::v026g::bots::know::LookSpot;
+        use crate::v026g::bots::smoke::{Cloud, Clouds, MatchMs, Placed, SmokeGrenade};
+        use crate::v026g::bots::tuning::SmokeTuning;
+
+        let me = place(0, 0, Vec3::ZERO, 0.0);
+        let mut v = view(vec![me.clone()], vec![]);
+        v.mode = Mode::Batteries;
+        v.clock = 5_000;
+        let tuning = SenseTuning::default();
+        let spot = LookSpot {
+            battery: 0,
+            at: Vec3::new(0.0, 0.3, 2.0),
+            time: 4_000,
+            until: 20_000,
+            theft: false,
+        };
+
+        // Solid wall at z = 1.0 blocks all three battery heights: LookSpot must stay.
+        let (a, b, c, d) = (
+            Vec3::new(-2.0, -1.0, 1.0),
+            Vec3::new(2.0, -1.0, 1.0),
+            Vec3::new(2.0, 3.0, 1.0),
+            Vec3::new(-2.0, 3.0, 1.0),
+        );
+        let near_wall = RayTree::from_corners([[a, b, c], [a, c, d], [c, b, a], [d, c, a]]);
+        let mut team = TeamKnowledge::default();
+        team.add_look(spot);
+        let mut rays = RayBudget::new(100);
+        sense_batteries_clear(&me, &v, &near_wall, &[], &tuning, &mut team, |_| false, &mut rays);
+        assert_eq!(team.looks.len(), 1, "near look spot behind wall must not be erased");
+        assert_eq!(rays.left, 100, "near look-spot checks are exempt from RayBudget");
+        assert_eq!(rays.exempt, BATTERY_HEIGHTS.len() as u32);
+
+        // Smoke cloud between eye and spot hides it without casting rays: LookSpot must stay.
+        let open = RayTree::build(&[]);
+        v.smoke = Clouds::new(vec![Cloud {
+            by: 1,
+            team: 1,
+            placed: Placed::Arc,
+            centre: Vec3::new(0.0, 0.0, 1.0),
+            thrown: MatchMs(0),
+            pours: MatchMs(0),
+            shape: SmokeGrenade::RDG_M.cloud,
+        }]);
+        let smoke_tuning = SmokeTuning::default();
+        let veil = v.smoke.veil(v.clock, &smoke_tuning);
+        let mut team = TeamKnowledge::default();
+        team.add_look(spot);
+        let mut rays = RayBudget::new(100);
+        sense_batteries(&me, &v, &open, veil, &[], &tuning, &mut team, |_| false, &mut rays);
+        assert_eq!(team.looks.len(), 1, "near look spot behind smoke must not be erased");
+        assert_eq!(rays.left, 100);
+        assert_eq!(rays.exempt, 0);
+
+        // Clear unsmoked LOS within battery_near_m erases the LookSpot even with an empty RayBudget.
+        let mut team = TeamKnowledge::default();
+        team.add_look(spot);
+        let mut empty_budget = RayBudget::new(0);
+        sense_batteries_clear(&me, &v, &open, &[], &tuning, &mut team, |_| false, &mut empty_budget);
+        assert!(team.looks.is_empty(), "clear near look spot must be erased");
         assert_eq!((empty_budget.left, empty_budget.exempt), (0, 1));
     }
 

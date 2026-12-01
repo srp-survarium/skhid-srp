@@ -138,6 +138,10 @@ impl PressFlyer for MapFlyer<'_> {
         true
     }
 
+    fn has_token(&self) -> bool {
+        self.press.token.available()
+    }
+
     fn body(&self) -> Option<Estimate> {
         Some(self.body)
     }
