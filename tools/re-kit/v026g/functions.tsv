@@ -2601,3 +2601,5 @@ va	status	ref_021d	name
 0x000e8c10	verified		try_to_allocate_arenas(regions,managed,unmanaged,only_resources)
 0x000e8430	observed		allocate_arenas(regions,resource_regions,start_address,only_resources)
 0x000e9f60	verified		iterate_regions<regions_filler>
+0x000a58f0	reviewed		btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>
+0x000a2c30	reviewed		btCollisionWorld::objectQuerySingle::VolumeTester::Process

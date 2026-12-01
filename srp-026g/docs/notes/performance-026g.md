@@ -124,3 +124,22 @@ The visibility and sound timings are medians of twelve interleaved trials of the
 The `constant-upload`, `footsteps` and `model-culling` checks passed. The patch crate passed 700 tests with three ignored. Clippy stopped at the pre-existing warning in `hold_keys.rs:96`. The microbenchmarks and per-run results are in `private/frame-pass-rev78/small-bench/` in the main checkout.
 
 The same 35–80 s window of match 4424 ran twice per executable using the headless configuration above. The previous pass measured 21.870 and 23.379 ms median, with 99th percentiles of 32.198 and 36.531 ms. The final candidate measured 23.352 and 22.826 ms median, with 99th percentiles of 35.320 and 35.901 ms. Each comparison against the first control matched on all 895 common simulation hashes. Neither median nor tail frame time improved consistently. These results cover a recorded match on one system. The executable tested was SHA-256 `f320a5d92ab4c68e6d453a6146cf7ea55eef2274440e579634176672fdd53736`.
+
+## Compound convex sweep allocation, 2026-12-01
+
+On Cologne match 4424, a previous 40.060-second capture attributed 86,491 of 106,982 Bullet allocation calls to the 256-byte pending-node array in the compound sweep. Timing the initial allocation and final free alone gave 0.0099 and 0.0132 ms per displayed frame on two runs. Patch 268 moves those 64 slots into each invocation's frame. Trees that exceed 64 pending nodes grow on the heap.
+
+The native instruction-level comparison matched 2,113 ordered child callbacks across 171 cases. Every invocation saved one allocation. The corpus included unaligned query boxes, missed subtrees, depths across the 64- and 128-slot boundaries and callbacks that ran two further sweeps. The stock and patched runs preserved the calling convention and balanced all heap allocations and frees.
+
+A native i386 fixture timed the linked walker on six constructed trees with 11 query boxes taken from an earlier collision capture. Each batch ran 2,200 sweeps with a counting leaf callback and i386 glibc aligned allocations. The table gives median TSC ticks per sweep across 32 batches per build, alternating the build order. The callback count and order hash agreed in every batch.
+
+| Tree nodes | Control | Local stack |
+| ---: | ---: | ---: |
+| 1 | 89.5 | 44.5 |
+| 7 | 113.5 | 76.6 |
+| 31 | 345.3 | 296.1 |
+| 127 | 1,129.3 | 1,071.0 |
+| 511 | 4,588.2 | 4,540.7 |
+| 1,023 | 9,519.5 | 9,563.7 |
+
+Two control and two candidate replays ran with serial drawing in control–candidate–candidate–control order. Over the same 35–80 s window, median/p99 displayed frame times were 22.853/32.518 and 23.859/34.521 ms for the control, 23.811/31.551 and 22.885/34.200 ms for the candidate. All 895 common simulation hashes matched in every comparison with the first control. Run-to-run frame variation exceeded the earlier estimate of direct allocation cost. Local revision 78 build SHA-256 values were `d72583cfafa0a8cee58ff2fca61b807d625072e0ee3b4061420f96227f285226` (control) and `ea8fc31740f4602ea392293764e7ff2a9ea2108a9c6fb5d050b5fa98cc9f065c` (candidate). The capture inputs and timings are in the main checkout's `private/frame-pass-rev78/sweep-bench/`.
