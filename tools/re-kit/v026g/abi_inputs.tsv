@@ -7144,3 +7144,23 @@ va	name	location	role	basis
 0x002f5570	survarium::shared_statistics::on_victory_item_event	entry ESP+0Ch	the battery	observed
 0x00300900	survarium::victory_item_core::insert	ECX	the battery	observed
 0x00300900	survarium::victory_item_core::insert	entry ESP+4	the transform, a float4x4 (on_match_ready passes a spawner's +18h)	observed
+0x00313970	survarium::gather_victory_items_rule_core::gather_victory_items_rule_core	ESI	this, the rule's room (170h; the client's create 0x206335)	observed
+0x00313970	survarium::gather_victory_items_rule_core::gather_victory_items_rule_core	entry ESP+4	the query: [query] the match options, whose +577B0h seeds the rule's +140h (0x3139DD..0x3139E5)	observed
+0x00206310	survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]	ECX	the cook: +20h the client's game (0x206339)	observed
+0x00206310	survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]	entry ESP+4	the query, given on to the constructor 0x313970	observed
+0x00206300	survarium::gather_victory_items_rule_cook::client_rule_size [descriptive]	ECX	the cook (not read)	observed
+0x00313f50	survarium::gather_victory_items_rule::set_game_world_core	ECX	the rule	observed
+0x00313f50	survarium::gather_victory_items_rule::set_game_world_core	entry ESP+4	the core, kept at +158h	observed
+0x00313b40	survarium::gather_victory_items_rule_core::select_spawners [descriptive]	ECX	the rule	observed
+0x00313b40	survarium::gather_victory_items_rule_core::select_spawners [descriptive]	entry ESP+4	the count of spawners to choose (the items')	observed
+0x00300690	survarium::victory_item_core::deactivate_physics [descriptive]	ECX	the battery	observed
+0x00246680	survarium::victory_item::insert [descriptive]	ECX	the battery	observed
+0x00246680	survarium::victory_item::insert [descriptive]	entry ESP+4	the transform, a float4x4	observed
+0x002466e0	survarium::victory_item::remove [descriptive]	ECX	the battery	observed
+0x00301470	survarium::victory_item_core::serialize	ECX	the battery	observed
+0x00301470	survarium::victory_item_core::serialize	entry ESP+4	the writer	observed
+0x00301470	survarium::victory_item_core::serialize	entry ESP+8	a context, given on to a carried one's state (0 from the gather rule's serialize 0x313D91)	observed
+0x00301660	survarium::victory_item_core::deserialize	ECX	the battery	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+4	the reader (+4 its cursor)	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+8	a context, given on to a carried one's state (0 from the gather rule's deserialize 0x313E52)	observed
+0x00301660	survarium::victory_item_core::deserialize	entry ESP+12	the dword the rule's deserialize was given (0x313E46)	observed

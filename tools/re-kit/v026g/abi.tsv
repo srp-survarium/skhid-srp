@@ -2972,3 +2972,10 @@ va	name	source	ret_cleanup	result
 0x003348a0	survarium::victory_item_event_manager::clear [descriptive]	manual	4	none: every record zeroed, +A38h (the battery rule) and +A3Ch 0; called by shared_statistics::clear 0x2F4C20 and finish_match 0x2F4E9A
 0x00300900	survarium::victory_item_core::insert	manual	4	none: set_transform (vtable +A4h) to the matrix, the usable object in (0x2F8300), the body in (+4Ch's +20h), +2C8h 1, the last safe transform (+1C4h) the new one; battery vtable +9Ch
 0x00301140	survarium::victory_item_core::update_from_body [descriptive]	manual	12	none: while in the world (+2C8h), +204h from the body's transform; below y -128 (+238h against 0xA2DB04) the last safe transform (+1C4h) again (0x3011E1..0x301226)
+0x00313970	survarium::gather_victory_items_rule_core::gather_victory_items_rule_core	manual	4	EAX: this (the rule)
+0x00206310	survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]	manual	4	EAX: the rule
+0x00206300	survarium::gather_victory_items_rule_cook::client_rule_size [descriptive]	manual	0	EAX: 170h, the client gather rule's size
+0x00246680	survarium::victory_item::insert [descriptive]	manual	4	none: victory_item_core::insert 0x300900, then the battery's model into the scene (0x2466CC)
+0x002466e0	survarium::victory_item::remove [descriptive]	manual	0	none: victory_item_core's remove 0x300690, then the battery's models out of the scene
+0x00301470	survarium::victory_item_core::serialize	manual	8	none: m_spotted_mask, the user's place or FFh, the container's id or FFh, then a carried one's state or a lying one's transforms, velocities, deactivation time, activation and users
+0x00301660	survarium::victory_item_core::deserialize	manual	12	none: reads what 0x301470 writes; a battery with no user and no container is put into the world when it is not (0x301709..0x301726), one with either taken out (0x3016EF..0x301700)

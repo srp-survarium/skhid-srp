@@ -243,3 +243,11 @@ vtable	slot	va	class	base	basis
 0x009e1f98	0x0	0x00063d00	vostok::sound::composite_sound	vostok::sound::sound_emitter	observed: the composite's resource vtable, written by its constructor (0x63CCF); slot 0 its deleting destructor
 0x009e1f98	0x1c	0x001f17b0	vostok::sound::composite_sound	vostok::sound::sound_emitter	observed: slot +1Ch its propagator emitter, `lea eax,[ecx+108h]` (a folded getter, 0 for 0): what a composite's emit asks each item's sound for (0x63E18), so an item may be a composite
 0x009e1fc0	0x0	0x00063d60	vostok::sound::composite_sound	vostok::sound::sound_propagator_emitter	observed: the composite's propagator emitter (at +108h, written at 0x63CD5); slot 0 emit_sound_propagators, called for an item at 0x63E7F with the same proxy and the start delay summed: a nested composite's play (run in check_composite_nesting_026g.py)
+0x00a13dbc	0x58	0x00301470	survarium::victory_item_core	survarium::victory_item_core	observed: serialize, called by the gather rule's serialize (0x313D94) and the inventory's for a carried one (0x2FE3F3)
+0x00a13dbc	0x5c	0x00301660	survarium::victory_item_core	survarium::victory_item_core	observed: deserialize (the gather rule's 0x313E55)
+0x00a13dbc	0x9c	0x00300900	survarium::victory_item_core	survarium::victory_item_core	observed: insert(transform), called by on_match_ready (0x314037), mode 3's tick and the drop (0x300E93)
+0x00a13dbc	0xa0	0x00300690	survarium::victory_item_core	survarium::victory_item_core	observed: remove, called by remove_items (0x31408F) and the take (0x300D0E)
+0x00a042ac	0x58	0x00301470	survarium::victory_item	survarium::victory_item_core	observed: the client's battery keeps the core's serialize
+0x00a042ac	0x5c	0x00301660	survarium::victory_item	survarium::victory_item_core	observed: the client's battery keeps the core's deserialize
+0x00a042ac	0x9c	0x00246680	survarium::victory_item	survarium::victory_item_core	observed: the client's insert: the core's, then its model into the scene
+0x00a042ac	0xa0	0x002466e0	survarium::victory_item	survarium::victory_item_core	observed: the client's remove: the core's, then its models out of the scene
