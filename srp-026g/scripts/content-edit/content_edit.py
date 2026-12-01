@@ -150,7 +150,8 @@ Edits (edits.json):
                                                        each {"name", "type", "knots", "domains"}; the bone
                                                        tracks stay byte for byte (see clip_parse)
   "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
-                                                       frames, knots and domains at both ends are explicit.
+                                                       frames, knots and domains at both ends are explicit;
+                                                       a player_sound_events target keeps the native one.
   "rotate_clip": [{"files", "frames", "moved"}]        a looping clip started `frames` later (rotate_clip):
                                                        every `.b-spline` a glob (or a list of globs) matches (its `.bones_names` beside
                                                        it); `moved` each event knot the bones carried away
@@ -2315,15 +2316,21 @@ def add_event_channel(buf, frm, add):
 
 
 def movement_sound_track(source, old, target):
-    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte."""
+    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte.
+    A `player_sound_events` target is the native track itself, as `old` (the clip as the base has
+    it: a loop whose subscribed knots must stay where they are, room-acoustics.md)."""
     start, heads, tracks, channels, pads = clip_parse(source)
     index, = (i for i, c in enumerate(channels) if c['name'] == 'player_sound_events' and c['type'] == 2)
     if old != dict(frames=clip_end(tracks), knots=channels[index]['knots'], domains=channels[index]['domains']):
         raise ValueError(f'movement sound track differs from {old}')
+    if target['channel'] == 'player_sound_events':
+        if dict(target, channel=None) != dict(old, channel=None):
+            raise ValueError(f'a native movement sound track stays as it is: {target} is not {old}')
+        return bytes(source)
     frames, knots, domains = target['frames'], target['knots'], target['domains']
     if (not math.isfinite(frames) or frames <= 0 or not knots or len(knots) != len(domains)
             or not all(0 <= k < frames for k in knots) or sorted(set(knots)) != knots
-            or not all(d in range(7) for d in domains) or len(knots) > 255):
+            or not all(d in (3, 4, 5, 6) for d in domains) or len(knots) > 255):
         raise ValueError(f'invalid movement sound track {target}')
     if frames != old['frames']:
         raise ValueError('an audio edit cannot retime the body')

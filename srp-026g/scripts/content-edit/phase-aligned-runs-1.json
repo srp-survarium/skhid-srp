@@ -267,183 +267,75 @@
    "moved": [
     [
      "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_body_contacts",
+     "player_sound_events",
      3.0,
      1.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_body_contacts",
-     12.0,
-     10.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_movement_audio",
-     4.0,
-     2.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_movement_audio",
-     10.0,
-     8.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_movement_audio",
-     16.0,
-     14.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_body_contacts",
-     3.0,
-     1.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_body_contacts",
+     "player_sound_events",
      12.0,
      10.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_movement_audio",
-     4.0,
-     2.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_movement_audio",
-     10.0,
-     8.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_movement_audio",
-     16.0,
-     14.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_body_contacts",
+     "player_sound_events",
      3.0,
      1.0
     ],
     [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_body_contacts",
+     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
+     "player_sound_events",
      12.0,
      10.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_movement_audio",
-     4.0,
-     2.0
+     "player_sound_events",
+     3.0,
+     1.0
     ],
     [
      "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_movement_audio",
-     10.0,
-     8.0
-    ],
-    [
-     "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_movement_audio",
-     16.0,
-     14.0
+     "player_sound_events",
+     12.0,
+     10.0
     ],
     [
      "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_body_contacts",
+     "player_sound_events",
      3.0,
      1.0
     ],
     [
      "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_body_contacts",
-     11.0,
-     9.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_movement_audio",
-     3.0,
-     1.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_movement_audio",
-     9.0,
-     7.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint.b-spline",
-     "srp_movement_audio",
-     15.0,
-     13.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_body_contacts",
-     3.0,
-     1.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_body_contacts",
+     "player_sound_events",
      11.0,
      9.0
     ],
     [
      "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_movement_audio",
+     "player_sound_events",
      3.0,
      1.0
     ],
     [
      "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_movement_audio",
-     9.0,
-     7.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_left.b-spline",
-     "srp_movement_audio",
-     15.0,
-     13.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_body_contacts",
-     3.0,
-     1.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_body_contacts",
+     "player_sound_events",
      11.0,
      9.0
     ],
     [
      "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_movement_audio",
+     "player_sound_events",
      3.0,
      1.0
     ],
     [
      "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_movement_audio",
-     9.0,
-     7.0
-    ],
-    [
-     "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_right.b-spline",
-     "srp_movement_audio",
-     15.0,
-     13.0
+     "player_sound_events",
+     11.0,
+     9.0
     ]
    ]
   },
