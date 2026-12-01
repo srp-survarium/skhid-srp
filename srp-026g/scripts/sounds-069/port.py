@@ -3,8 +3,8 @@
 Resources live under v069d so the port can retain its original samples and mix settings.
 0.26g has no per-sample pitch reader. Bake pitch into the Vorbis recording and regenerate
 its .high.rms envelope. The encoder needs ffmpeg with libsoxr and oggdec (vorbis-tools).
-The 0.26g sound engine has no map room selector. Keep the donor's untagged layers and the
-Rudnya outdoor response, including its near and distant observer layers.
+The patched client reads donor room tags. The historical outdoor-only conversion selects
+the Rudnya outdoor response while building the pack.
 """
 import collections
 import concurrent.futures
@@ -235,7 +235,7 @@ class Port:
     `single` take a 0.69d sound and all it reaches; `finish` bakes the pitched samples and adds the
     presets."""
 
-    def __init__(self, donor, previous, fallback_room):
+    def __init__(self, donor, previous=None, fallback_room=None):
         self.donor = donor
         self.previous = previous
         self.fallback_room = fallback_room
@@ -270,7 +270,7 @@ class Port:
         if len(moved(name)) > SINGLE_NAME_MAX:
             raise SystemExit(f'{moved(name)}: a sample name over {SINGLE_NAME_MAX} bytes')
         base, new = SINGLE + name, SINGLE + moved(name)
-        if self.previous.has(new + '.high.ogg'):
+        if self.previous is not None and self.previous.has(new + '.high.ogg'):
             for ext in ('.raw_options', '.high.ogg', '.high.rms'):
                 self.add(new + ext, self.previous.bytes(new + ext))
             options = plain(parse(self.files[new + '.raw_options']))['options']
@@ -311,7 +311,7 @@ class Port:
         if config_path(kind, moved(name)) in self.files:
             return
         converted = config_path(kind, moved(name))
-        already_converted = self.previous.has(converted)
+        already_converted = self.previous is not None and self.previous.has(converted)
         tree = self.previous.config(converted) if already_converted else self.donor.config(config_path(kind, name))
         config = dict(dict(tree[1])[key][1])
         items = config['sound_items']
@@ -358,7 +358,11 @@ class Port:
                 self.add(SINGLE + moved(name) + '.high.rms', rms)
         for name in sorted(self.presets - {EXE_PRESET}):
             path = f'{SPL}{preset(name)}.spl'
-            self.add(path, self.previous.bytes(path) if self.previous.has(path) else serialize(self.donor.config(f'{SPL}{name}.spl')))
+            if self.previous is not None and self.previous.has(path):
+                data = self.previous.bytes(path)
+            else:
+                data = serialize(self.donor.config(f'{SPL}{name}.spl'))
+            self.add(path, data)
 
     def digest(self):
         """The sha256 of the list of the pack's files and their sha256 (a line each, sorted)."""

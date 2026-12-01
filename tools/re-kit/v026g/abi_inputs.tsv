@@ -7034,3 +7034,24 @@ va	name	location	role	basis
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+8	destination function_buffer	observed
 0x00020da0	boost::function::manage_scaleform_command_binding [descriptive]	entry ESP+12	manager operation; clone 0, move 1, destroy 2, type queries 3 and 4	observed
 0x00020dd0	boost::function::invoke_scaleform_command_binding [descriptive]	entry ESP+4	function_buffer: member function, engine world this, ThreadCommand pointer	observed
+0x00063d60	vostok::sound::composite_sound::emit_sound_propagators	ECX	the composite's emitter interface (composite +108h): +4h master layer index (word, FFFFh none), +8h/+0Ch the 18h-byte items, +14h the random seed	observed
+0x00063d60	vostok::sound::composite_sound::emit_sound_propagators	entry ESP+4	the emitting sound_instance_proxy (+58h/+5Ch its propagators, +68h its scene, +80h its sound_type; get_position 0x5C1F0)	observed
+0x00063d60	vostok::sound::composite_sound::emit_sound_propagators	entry ESP+8	the user argument, passed on to every item's emit	observed
+0x00063d60	vostok::sound::composite_sound::emit_sound_propagators	entry ESP+0Ch	the start delay, ms: each item's emit gets it plus the item's offset (start_offset, or a draw in [start_offset, start_offset_max): seed = seed x 8088405h + 1, the high dword of seed x range), 0x63E47..0x63E72	observed
+0x00063d60	vostok::sound::composite_sound::emit_sound_propagators	entry ESP+10h	the end delay, passed on unchanged	observed
+0x00064280	vostok::sound::single_sound::emit_sound_propagators	ECX	the single sound's emitter interface (the sound +108h)	observed
+0x00064280	vostok::sound::single_sound::emit_sound_propagators	entry ESP+4	the emitting sound_instance_proxy	observed
+0x00064280	vostok::sound::single_sound::emit_sound_propagators	entry ESP+8	the user argument (create_sound_propagator's)	observed
+0x00064280	vostok::sound::single_sound::emit_sound_propagators	entry ESP+0Ch	the start delay, ms (the propagator's +1Ch)	observed
+0x00064280	vostok::sound::single_sound::emit_sound_propagators	entry ESP+10h	the end delay, ms (the propagator's +20h)	observed
+0x00060860	vostok::sound::composite_sound_cook::create_resource (reads composite_sound.sound_items: filename, resource_type, start_offset, start_offset_max, min_distance, max_distance, enabled; use_master_layer_index, master_layer_index)	entry ESP+4	the items' query results, 2E0h bytes each: the first's +38h their count and +20h the parent query, each one's +12Ch its sound (0 kept as an item with no sound: no test)	observed
+0x00060860	vostok::sound::composite_sound_cook::create_resource (reads composite_sound.sound_items: filename, resource_type, start_offset, start_offset_max, min_distance, max_distance, enabled; use_master_layer_index, master_layer_index)	entry ESP+8	the composite's config resource (+108h its root, +0D0h its references: one let go at the end)	observed
+0x00063cb0	vostok::sound::composite_sound::composite_sound	ESI	the composite's memory (120h bytes, then its items)	observed
+0x00063cb0	vostok::sound::composite_sound::composite_sound	EDI	its items' storage (the memory +120h)	observed
+0x00063cb0	vostok::sound::composite_sound::composite_sound	entry ESP+4	the items' count	observed
+0x00063cb0	vostok::sound::composite_sound::composite_sound	entry ESP+8	the seed (GetTickCount at 0x6097A)	observed
+0x0005cff0	vostok::sound::sound_scene::emit_sound_propagators_impl	ECX	the sound scene (its listener set +2FAh: else the proxy's position is given to it first, 0x5D029)	observed
+0x0005cff0	vostok::sound::sound_scene::emit_sound_propagators_impl	entry ESP+4	the order: +18h the user argument, +1Ch the start delay, +20h the sound_instance_proxy, +28h the repeat byte (1 from execute_finished_callback: the new propagators are those after the proxy's last, 0x5D01D)	observed
+0x0005cea0	vostok::sound::sound_scene::emit_sound_propagators	entry ESP+8	the sound_instance_proxy (EBX; its world user +64h queues the order)	observed
+0x0005cc00	vostok::sound::new_sound_propagator::execute_finished_callback	entry ESP+4	the propagator that ended (+8 its proxy, +20h its end delay)	observed
+0x0005a840	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (a hud proxy's: sound_type 3, 0x5A977)	ESI	the proxy's memory, 90h bytes (new_helper 0x65450); the last field written the float at +88h	observed

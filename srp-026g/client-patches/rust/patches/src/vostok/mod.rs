@@ -115,6 +115,7 @@ pub mod srp_modifiers;
 pub mod ray_test;
 mod rt;
 pub mod sound;
+pub mod room_sound;
 pub mod step;
 pub mod system;
 pub mod modules;
