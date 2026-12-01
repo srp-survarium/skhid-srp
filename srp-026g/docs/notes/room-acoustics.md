@@ -1,6 +1,6 @@
 # Room acoustics in 0.26g
 
-Patch 266 selects room-specific recordings for shots and footsteps and plays the
+Patch 269 selects room-specific recordings for shots and footsteps and plays the
 listener's room ambience. The content manifest assigns zones to all 299 mounted
 match projects across 30 layouts. The four lobby projects use their own audio.
 
@@ -96,7 +96,7 @@ and pistol tables share the 0.26g left and left-fire run clips. Their right foot
 sounds at frame 2. A separate channel selects the left contact at frame 13 for
 the native rifle animation family or frame 14 for the pistol family. An unknown
 animation family retains the original frame 14. Six sprint
-clips carry a dedicated `srp_sprint_beats` event channel. Their bones, other
+clips carry a dedicated `srp_movement_audio` event channel. Their bones, other
 channels and 18-frame pose timing remain byte-identical to the mounted originals.
 Retail's 24-frame sprint audio loop has rifle contacts at frames 2 and 14,
 and pistol contacts at 1 and 13. The existing 0.26g clip supplies three markers
@@ -104,7 +104,12 @@ spaced six animation frames apart. A per-player audio clock counts four such
 markers per sound loop. Over 72 frames the body completes four cycles and the
 sound completes three, following native playback speed through the markers.
 
-The held item registers the companion sound channels beside its normal sound
+The 14 edited clips keep their original left and right visual contacts on
+`srp_body_contacts`. A native contact from that channel selects the ground and
+plays its decal and particles. The retail-timed audio contact uses the same ground
+lookup and plays only its sound. Each stream has its own duplicate guard.
+
+The held item registers the companion channels beside its normal sound
 subscription and unregisters them on deactivation. Entering sprint starts the clock. Equal or older
 marker times are ignored, including repeats during resimulation. The native
 foot handler receives the contact and still selects ground, view and equipment.
@@ -184,7 +189,8 @@ Changing the audio channel touches neither the damage bones nor serialized state
   collision and uses the original material and sector of each face. On a two-metre
   grid it finds standing space under architectural ceilings, groups connected cells
   within each sector and storey, and fits existing retail indoor mixes by their
-  physical dimensions. Open ground uses the existing Rudnya outdoor mix. Doorways
+  physical dimensions. Each selection retains its donor ambience, fades and mono setting,
+  including silent rooms. Open ground uses the Rudnya outdoor mix and its ambience collection. Doorways
   and sloped ceilings have the precision of that grid.
 - To regenerate, export the mounted collision for each earlier layout's `day_4`
   with `mapdata-acoustics --db <stock> --patch <layer> ... --out <dir> <project> ...`.
@@ -197,7 +203,7 @@ Changing the audio channel touches neither the damage bones nor serialized state
 - `srp_patches.log` says each zoned map's counts (environments, meshes) as it loads, and a map's
   data it refuses and why.
 - `SKHID_ROOM_LOG=on` (read as a zoned map loads; off by default): each room the listener enters
-  (and whether its bed is asked), and once a room a map, its first composite item played.
+  (and whether its bed is asked), and once a room a map, its first composite item selected by the room filter, before native distance and voice checks.
 
 ## Replays, spectating, the death camera
 

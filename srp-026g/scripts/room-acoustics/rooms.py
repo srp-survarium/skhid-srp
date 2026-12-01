@@ -1,4 +1,4 @@
-"""rooms.py: what make_pack.py and make_edits.py share (exe patch 266, room acoustics).
+"""rooms.py: what make_pack.py and make_edits.py share (exe patch 269, room acoustics).
 
 The configs' codec, the 0.69d files' reader and the naming of what comes from 0.69d are the 0.69d sound
 port's (sounds-069/port.py: every 0.69d sound under the segment `v069d`, each preset `v069d_<name>`).

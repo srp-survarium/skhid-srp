@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 266 (rust/patches/src/room_acoustics.rs, the room acoustics,
+"""Run patch 269 (rust/patches/src/room_acoustics.rs, the room acoustics,
 ../docs/notes/room-acoustics.md) in the default build on made-up game objects.
 
     python check_room_acoustics_026g.py <original survarium.exe> [--patched <exe>]
@@ -452,7 +452,7 @@ def main():
     check(shifted[0] > 4 and new.emit(rooms, shifted, keep_proxy=True) == [0, 1],
           "quiet boot crosses the wall for attenuation; its physical classroom layer plays")
     check(new.first_emit(shifted, keep_proxy=True)[1] == 1, "quiet boot keeps the physical cross-room mono setting")
-    for ctor in (0x5A981, 0x5AB07):
+    for ctor in (0x5A7ED, 0x5A981, 0x5AB07):
         new.emu.mem_write(PROXY + 0x8D, b"\xee")
         check(new.site(ctor, ctor + 8, {UC_X86_REG_ESI: PROXY}) and new.read(PROXY + 0x8D, 1) == b"\0",
               f"reused proxy cleared by constructor at {ctor:#x}")
@@ -509,7 +509,7 @@ def main():
     new.emit(rooms, inside)
     new.emit(rooms, inside)
     check(b"the listener in room school_class, its bed asked" in new.logged, "on: the listener's room logged")
-    check(new.logged.count(b"item of room school_class played (a placed sound)") == 1,
+    check(new.logged.count(b"item of room school_class selected (a placed sound)") == 1,
           "on: a room's first item played logged once")
     new.environment.clear()
 

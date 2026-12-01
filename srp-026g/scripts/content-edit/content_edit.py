@@ -2317,21 +2317,21 @@ def movement_sound_track(source, old, target):
     frames, knots, domains = target['frames'], target['knots'], target['domains']
     if (not math.isfinite(frames) or frames <= 0 or not knots or len(knots) != len(domains)
             or not all(0 <= k < frames for k in knots) or sorted(set(knots)) != knots
-            or not all(d in range(5) for d in domains) or len(knots) > 255):
+            or not all(d in range(7) for d in domains) or len(knots) > 255):
         raise ValueError(f'invalid movement sound track {target}')
     if frames != old['frames']:
         raise ValueError('an audio edit cannot retime the body')
-    name = target.get('channel', channels[index]['name'])
-    if name not in ('player_sound_events', 'srp_sprint_beats'):
-        raise ValueError(f'unknown movement audio channel {name}')
-    channels[index] = dict(channels[index], name=name, knots=knots, domains=domains)
-    head = bytearray(heads[index])
-    struct.pack_into('<HB', head, 8, len(knots), len(domains))
-    heads[index] = head
-    tail_size = len(domains) + len(channels[index]['name']) + 1
-    if len(pads[index]) != -tail_size % 4:
-        pads[index] = bytes(-tail_size % 4)
-    return clip_bytes(start, heads, tracks, channels, pads)
+    if target['channel'] != 'srp_movement_audio' or any(d not in (0, 1) for d in old['domains']):
+        raise ValueError('movement split needs a retail audio track and native left/right body contacts')
+    # Preserve the body's contact knots. Distinct event domains let the shared
+    # native callback recognize visual contacts even during animation blends.
+    body = channels[index]
+    body['name'] = 'srp_body_contacts'
+    body['domains'] = [7 + side for side in body['domains']]
+    pads[index] = bytes(-(len(body['domains']) + len(body['name']) + 1) % 4)
+    separated = bytearray(clip_bytes(start, heads, tracks, channels, pads))
+    add_event_channel(separated, channels, dict(name=target['channel'], type=2, knots=knots, domains=domains))
+    return bytes(separated)
 
 
 def game_path(name):

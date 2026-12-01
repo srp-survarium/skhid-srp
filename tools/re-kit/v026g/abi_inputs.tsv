@@ -7076,3 +7076,4 @@ va	name	location	role	basis
 0x000e9f60	iterate_regions<regions_filler>	entry ESP+8	allocation granularity, saved in EBP	verified
 0x000e9f60	iterate_regions<regions_filler>	entry ESP+12	minimum eligible region size, u64 at ESP+12/+16	verified
 0x000e9f60	iterate_regions<regions_filler>	entry ESP+20	regions_filler pointer, first field is the output vector	verified
+0x0005a6b0	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (point)	ESI	unpublished point proxy through the final float write at 0x5A7ED	observed

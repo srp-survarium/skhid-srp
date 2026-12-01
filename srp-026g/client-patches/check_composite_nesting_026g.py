@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Cook and play nested composites, shaped as 0.69d's guns', in 0.26g: the original exe and the
-default build with patch 266 (../docs/notes/room-acoustics.md).
+default build with patch 269 (../docs/notes/room-acoustics.md).
 
     python check_composite_nesting_026g.py <original survarium.exe> [<retail 0.69d survarium.exe>] [--patched <exe>]
 
@@ -538,13 +538,13 @@ def main():
     nested(old, {"anywhere": (1.0, 4.5, 1.0)}, False, "0.26g")
 
     print("the patched exe, a map with no zones:")
-    nested(new, UNZONED, True, "patch 266")
+    nested(new, UNZONED, True, "patch 269")
     tree = trees()[1]
     check(new.play(tree, (1.0, 4.5, 1.0), 10.0, hud=True) == reference(tree, 10.0, "rudnya_outdoor"),
           "a hud sound's nested root: the same room")
     print("the patched exe, a map with zones:")
     check(new.insert(rooms.zones()), "the map's project inserted")
-    nested(new, ZONED, True, "patch 266")
+    nested(new, ZONED, True, "patch 269")
 
     if args.retail:
         print("retail 0.69d (composite_sound::play 0x200635F70):")

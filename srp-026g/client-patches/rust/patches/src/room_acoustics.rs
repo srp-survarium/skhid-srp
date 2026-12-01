@@ -1,4 +1,4 @@
-//! Patch 266: room acoustics, as 0.69d has them (docs/notes/room-acoustics.md).
+//! Patch 269: room acoustics, as 0.69d has them (docs/notes/room-acoustics.md).
 //! A map's sound environments (its client project's `srp_sound_environments`,
 //! read once as it is inserted) group geometric primitives. The nearest surface
 //! above a point determines its room. A composite's item tagged
@@ -79,7 +79,7 @@ impl Trace {
             if played[word] & bit == 0 {
                 played[word] |= bit;
                 log::line(&[Text("room acoustics: a composite's item of room "), Text(name),
-                            Text(match heard { Heard::AtListener => " played (a hud sound)", Heard::AtSource(_) | Heard::AtFoot(..) => " played (a placed sound)" })]);
+                            Text(match heard { Heard::AtListener => " selected (a hud sound)", Heard::AtSource(_) | Heard::AtFoot(..) => " selected (a placed sound)" })]);
             }
         }
     }
@@ -242,13 +242,18 @@ pub fn on_project_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+pub fn on_construct_point(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::room_sound::clear_foot_room(ctx, crate::vostok::room_sound::Constructor::Point);
+    Flow::Continue
+}
+
 pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::room_sound::clear_foot_room(ctx, false);
+    crate::vostok::room_sound::clear_foot_room(ctx, crate::vostok::room_sound::Constructor::Hud);
     Flow::Continue
 }
 
 pub fn on_construct_cone(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::room_sound::clear_foot_room(ctx, true);
+    crate::vostok::room_sound::clear_foot_room(ctx, crate::vostok::room_sound::Constructor::Cone);
     Flow::Continue
 }
 

@@ -21,6 +21,6 @@ and a new pack directory as `--out`. It writes the config changes to
 is resampled and its RMS envelope rebuilt so the 0.26g player hears that pitch.
 
 **Room acoustics.** Build version 3 with `--room-zones --version 3` to preserve the
-donor room tags and their complete resource trees. Patch 266 selects the recorded
+donor room tags and their complete resource trees. Patch 269 selects the recorded
 response at playback. Both current views and all muzzle states use this path.
 See [Room acoustics](room-acoustics.md) for map coverage and fallback behavior.

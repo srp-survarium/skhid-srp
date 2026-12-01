@@ -381,4 +381,3 @@ edit	suppressor-shots-1.json	-	Factory SR-3M icons and smoke, flash hider smoke 
 edit	room-acoustics-1.json	-	Map sound zones and the retail 0.69d material-pair sounds for both views of each footstep gait, after the 0.26g surface edits.
 edit	room-layouts-1.json	-	Room zones on earlier Survarium and imported S.T.A.L.K.E.R. layouts, from their mounted geometry.
 edit	movement-sounds-069d.json	-	Retail foot-contact timing and foot selection, after crouch-steps-2.
-edit	movement-strafe-069d.json	-	The retail rifle and pistol left-foot contacts on the two shared strafe clips, after movement-sounds-069d.

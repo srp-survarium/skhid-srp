@@ -32,3 +32,11 @@ handler = "on_sprint_begin"
 [[hook]]
 site = "sprint_audio.beat"
 handler = "on_sprint_beat"
+
+[[hook]]
+site = "step.contact_sound"
+handler = "on_contact_sound"
+
+[[hook]]
+site = "step.contact_visuals"
+handler = "on_contact_visuals"

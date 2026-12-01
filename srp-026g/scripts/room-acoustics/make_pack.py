@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the 0.69d footstep recordings, mixes, distance curves and room ambience for patch 266.
+"""Build the 0.69d footstep recordings, mixes, distance curves and room ambience for patch 269.
 
 --donor contains the final retail sound resources, game_materials and the nine day_tdm projects.
 --live contains the target game_materials before room-acoustics-1.json. Both use game paths.

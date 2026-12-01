@@ -154,6 +154,40 @@ impl Steps {
 }
 
 static STEPS: Lock<Steps> = Lock::new(Steps::EMPTY);
+static BODY_STEPS: Lock<Steps> = Lock::new(Steps::EMPTY);
+
+/// Native contacts on an unedited animation still emit both kinds of effect.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Contact { Combined, Audio, Body }
+
+static CONTACT: GameCell<Contact> = GameCell::new(Contact::Combined);
+
+impl Contact {
+    fn deliver(self, pulse: &crate::vostok::footstep::MovementPulse<'_>, foot: Foot) {
+        let previous = CONTACT.get(pulse.thread);
+        CONTACT.set(pulse.thread, self);
+        pulse.contact(foot);
+        CONTACT.set(pulse.thread, previous);
+    }
+}
+
+/// A visual-only event skips acquiring the material sound reference.
+pub fn on_contact_sound(ctx: &mut Context<'_>) -> Flow<crate::vostok::FootstepsOnContactSoundExit> {
+    if CONTACT.get(ctx.thread()) == Contact::Body {
+        Flow::Exit(crate::vostok::FootstepsOnContactSoundExit::Visuals)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// A retail audio event goes straight to the native sound-reference cleanup.
+pub fn on_contact_visuals(ctx: &mut Context<'_>) -> Flow<crate::vostok::FootstepsOnContactVisualsExit> {
+    if CONTACT.get(ctx.thread()) == Contact::Audio {
+        Flow::Exit(crate::vostok::FootstepsOnContactVisualsExit::Cleanup)
+    } else {
+        Flow::Continue
+    }
+}
 
 /// Whether `step` plays, by the rule above, and the step kept when it does:
 /// the feet's steps here, and a patch's own steps of a player (a ladder's,
@@ -206,9 +240,14 @@ pub fn on_sprint_beat(effect: &MovementEffect<'_>, event: &crate::vostok::reload
         let foot = match pulse.cue {
             MovementCue::Sprint(marker) => cadence(pulse.thread, pulse.actor, |clock| clock.pulse(pulse.time, marker)),
             MovementCue::LeftStrafe => Some(Foot::Left),
+            MovementCue::Audio(foot) => Some(foot),
+            MovementCue::Body(foot) => {
+                Contact::Body.deliver(&pulse, foot);
+                return 0;
+            }
         };
         if let Some(foot) = foot {
-            pulse.contact(foot);
+            Contact::Audio.deliver(&pulse, foot);
         }
     }
     0 // keep the native subscription
@@ -223,7 +262,11 @@ pub fn on_step_guard(ctx: &mut Context<'_>) -> Flow<FootstepsOnStepGuardExit> {
         }
         return Flow::Continue;
     };
-    let decision = decide(ctx.thread(), step);
+    let decision = if CONTACT.get(ctx.thread()) == Contact::Body {
+        BODY_STEPS.with(ctx.thread(), |steps| steps.decide(step))
+    } else {
+        decide(ctx.thread(), step)
+    };
     if let Some(event) = event {
         log_event(event, match decision {
             Decision::Play => event.or_dropped("plays"),

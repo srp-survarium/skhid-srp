@@ -63,6 +63,7 @@ class Run:
             self.word(effect + 0x3C, PLAYER)
             emu.mem_write(effect + 0x44, b"\x01")
         self.word(PLAYER + 0x120, CORE)
+        self.probe_outputs = False
         self.calls = []
         for stub in (FOOT_STEP,) + RUSTLES:
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=stub, end=stub)
@@ -79,12 +80,30 @@ class Run:
         if address == FOOT_STEP:                 # ESI the effect; position, direction; ret 8
             effect = emu.reg_read(UC_X86_REG_ESI)
             self.calls.append(("step", effect, self.read(sp + 4) - effect))
+            if self.probe_outputs:
+                emu.reg_write(UC_X86_REG_EIP, STUBS + 0x100)
+                return
             pops = 8
         else:
             self.calls.append(("rustle", RUSTLES.index(address)))
             pops = 4 if address == RUSTLES[1] else 0
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
+
+    def count_contact_outputs(self):
+        """Keep the two production routing hooks; count the sound and graphics blocks they enter."""
+        sound_count, visual_count = STUBS + 0x200, STUBS + 0x204
+        def redirect(at, prefix, target):
+            branch = struct.pack("<i", target - (at + len(prefix) + 5))
+            self.emu.mem_write(at, prefix + b"\xe9" + branch)
+        # Stand in for ground and material lookup, and preserve the native callee's registers.
+        setup = b"\x60\x83\xec\x20\xbf" + struct.pack("<I", DATA) + b"\xbb" + struct.pack("<I", DATA)
+        redirect(STUBS + 0x100, setup, 0x248BA7)
+        redirect(0x248BB1, b"\xff\x05" + struct.pack("<I", sound_count), 0x248BFC)
+        redirect(0x248C03, b"\xff\x05" + struct.pack("<I", visual_count), 0x248CB9)
+        self.emu.mem_write(0x248CB9, bytes.fromhex("83c42061c20800"))
+        self.probe_outputs = True
+        return lambda: (self.read(sound_count), self.read(visual_count))
 
     def done(self, emu, address, size, _):
         emu.emu_stop()
@@ -156,8 +175,8 @@ def sprint_audio(built):
         assert (run.read(record + 0x20), run.read(record + 0x24), run.read(record + 0x2C)) == (0, PLAYER, item)
         bindings[name] = record
         node = run.read(node + 4)
-    assert set(bindings) == {b"srp_sprint_beats", b"srp_strafe_contact"}
-    binding = bindings[b"srp_sprint_beats"]
+    assert set(bindings) == {b"srp_movement_audio", b"srp_body_contacts"}
+    binding = bindings[b"srp_movement_audio"]
     for start, offset in ((1000, 2), (4000, 1)):
         run.word(PLAYER + 0x324, start)
         site(0x336A3D, 0x336A43, [(UC_X86_REG_EAX, PLAYER), (UC_X86_REG_ECX, 1)])
@@ -183,9 +202,18 @@ def sprint_audio(built):
         contacts = []
         for frame, tag in ((13, 3), (14, 4)):
             time = start + round(frame * 1000 / 30)
-            calls = run.event(tag, time, time - 50, effect=effect, binding=bindings[b"srp_strafe_contact"])
+            calls = run.event(tag, time, time - 50, effect=effect, binding=binding)
             contacts.extend((frame, which) for what, _, which in calls if what == 'step')
         assert contacts == [(expected, LEFT)], (family, contacts)
+    outputs = run.count_contact_outputs()
+    for channel, domain, expected in (
+        (b"srp_body_contacts", 7, (0, 1)), (b"srp_movement_audio", 5, (1, 1)),
+        (b"srp_body_contacts", 7, (1, 1)), (b"srp_movement_audio", 5, (1, 1)),
+    ):
+        run.event(domain, 11000, 10950, effect=effect, binding=bindings[channel])
+        assert outputs() == expected, (channel, outputs(), expected)
+    run.event(1, 12000, 11950, effect=effect)
+    assert outputs() == (2, 2), "ordinary contact after scoped callbacks produces both outputs"
     site(0x2FF562, 0x2FF568, [(UC_X86_REG_EBP, item)])
     assert all(run.read(r) == 0 for r in bindings.values())  # native unsubscribe released both functors
     print("ok sprint subscription lifecycle, 18-frame body, independent 24-frame rifle and pistol contacts, repeated events and weapon-specific left strafe")

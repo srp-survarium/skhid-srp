@@ -1,4 +1,4 @@
-//! The rooms of patch 266 as 0.69d has them (docs/notes/room-acoustics.md):
+//! The rooms of patch 269 as 0.69d has them (docs/notes/room-acoustics.md):
 //! room names, the zones of a map and the upward ray that finds a point's
 //! zone, the composite items' room rule, the rule of a sound forced to mono,
 //! and the beds' state machine. No game memory or native handles.

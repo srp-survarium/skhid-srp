@@ -2610,7 +2610,7 @@ va	status	ref_021d	name
 0x0005cff0	observed	0x00042d0e	vostok::sound::sound_scene::emit_sound_propagators_impl
 0x0005cea0	observed	0x00042c06	vostok::sound::sound_scene::emit_sound_propagators
 0x0005cc00	observed	0x00042a3c	vostok::sound::new_sound_propagator::execute_finished_callback
-0x0005a6b0	observed	0x0004102a	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal
+0x0005a6b0	observed	0x0004102a	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (point source, sound_type 0 at 0x5A7E7)
 0x0005a840	observed		vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (a hud proxy's: sound_type 3, 0x5A977)
 0x0005a9c0	observed		vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (sound_type 1 and its +84h, 0x5AAF7)
 0x00065100	observed	0x00048152	vostok::sound::sound_scene::new_hud_sound_instance_proxy

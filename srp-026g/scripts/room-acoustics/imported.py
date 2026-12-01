@@ -144,7 +144,7 @@ def donor_rooms(catalog):
             for mesh in env['meshes'].values():
                 if mesh['kind'] == 1:
                     width, length = sorted((2*mesh['hx'], 2*mesh['hz']))
-                    candidates.append(((width, length, 2*mesh['hy']), env['room'], env['force_mono']))
+                    candidates.append(((width, length, 2*mesh['hy']), {k: v for k, v in env.items() if k != 'meshes'}))
     return candidates
 
 
@@ -163,8 +163,10 @@ def imported_layout(path, cform, catalog, cell=2):
     # surface seen from open ground by the same upward ray as on retail maps.
     x0, _, z0 = np.floor(triangles.min(axis=(0, 1))).tolist()
     x1, _, z1 = np.ceil(triangles.max(axis=(0, 1))).tolist()
-    envs = {'outdoors': {'room': 'rudnya_outdoor', 'force_mono': False,
-                         'meshes': {'m0': box(x0, x1, z0, z1, top, top+1, 0)}}}
+    outdoors = next(env for level in catalog for env in level['environments'].values()
+                    if env['room'] == 'rudnya_outdoor' and env.get('ambient_sound'))
+    envs = {'outdoors': {**outdoors, 'meshes': {'m0': box(x0, x1, z0, z1, top, top+1, 0)}}}
+    profiles = {}
     rooms = 0
     for region in components(interiors):
         if len(region) < 2:
@@ -174,8 +176,11 @@ def imported_layout(path, cform, catalog, cell=2):
         dims = (*sorted(((np.ptp(xs)+1)*cell, (np.ptp(zs)+1)*cell)), np.median(roofs-floors))
         def distance(candidate):
             return sum(log(a/b)**2 for a, b in zip(dims, candidate[0]))
-        _, room, mono = min(candidates, key=distance)
-        env = envs.setdefault(room, {'room': room, 'force_mono': mono, 'meshes': {}})
+        _, profile = min(candidates, key=distance)
+        # Retail reuses echo names across maps with different ambience or mono settings.
+        signature = tuple(sorted(profile.items()))
+        key = profiles.setdefault(signature, f"room_{len(profiles):02d}")
+        env = envs.setdefault(key, {**profile, 'meshes': {}})
         # Each rectangle covers occupied cells within this sector and storey.
         # Use the median floor and ceiling of its own sampled footprint.
         for left, right, near, far in rectangles(points):

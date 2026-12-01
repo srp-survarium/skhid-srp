@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_edits.py: the edit list of the room acoustics (exe patch 266), content-edit/room-acoustics-1.json.
+"""make_edits.py: the edit list of the room acoustics (exe patch 269), content-edit/room-acoustics-1.json.
 
 usage: python3 -I make_edits.py --donor <folder> --live <folder> --paths <file> [--out <edit list>]
 

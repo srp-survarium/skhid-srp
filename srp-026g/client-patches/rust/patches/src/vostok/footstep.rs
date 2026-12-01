@@ -236,7 +236,7 @@ impl EventLine {
     }
 }
 
-const MOVEMENT_CHANNELS: [&[u8]; 2] = [b"srp_sprint_beats\0", b"srp_strafe_contact\0"];
+const MOVEMENT_CHANNELS: [&[u8]; 2] = [b"srp_movement_audio\0", b"srp_body_contacts\0"];
 
 /// The three equally spaced knots on each unaltered 18-frame sprint pose.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -347,6 +347,8 @@ pub fn sprint_start(ctx: &Context<'_>) -> Option<(SprintActor, SimTime)> {
 pub enum MovementCue {
     Sprint(SprintMarker),
     LeftStrafe,
+    Audio(Foot),
+    Body(Foot),
 }
 
 /// # Safety
@@ -391,7 +393,11 @@ impl<'t> MovementEffect<'t> {
             }
             let state = effect.logic()?.state()?;
             let cue = match (read(state.movement()), read(params.domain())) {
-                (3, domain) => MovementCue::Sprint(SprintMarker::parse(domain)?),
+                (3, domain @ 0..=2) => MovementCue::Sprint(SprintMarker::parse(domain)?),
+                (1..=4, 5) => MovementCue::Audio(Foot::Left),
+                (1..=4, 6) => MovementCue::Audio(Foot::Right),
+                (1..=4, 7) => MovementCue::Body(Foot::Left),
+                (1..=4, 8) => MovementCue::Body(Foot::Right),
                 // Unknown sets retain the original 0.26 frame (14).
                 (2, 3) if rifle_contacts(state) => MovementCue::LeftStrafe,
                 (2, 4) if !rifle_contacts(state) => MovementCue::LeftStrafe,

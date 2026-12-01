@@ -3,9 +3,13 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — audio review after the Rudnya listening match
+
+An 8v8 Rudnya game with 15 bots exercised the preview. Its trace selected two room tags absent from the map. The point-proxy constructor (0x5A7ED) now clears its cached room alongside HUD and cone construction. The trace reports selection before native distance and voice checks. The 14 edited clips keep body contacts on a visual-only channel and play retail audio independently. All seven imported layouts now copy the selected donor profile, including ambience class, path and fades. Profiles with the same echo and different ambience remain distinct. The earlier preview was played; the reviewed fixes are unreleased.
+
 ## 2026-12-01 — room coverage and independent movement audio
 
-Patch 266 now reads each converted recording's pan flag, queries the authored
+Patch 269 now reads each converted recording's pan flag, queries the authored
 ambience emitter class, and takes a quiet footstep's room at its physical source.
 The content manifest covers 299 match projects on 30 layouts. Earlier Survarium
 layouts use retail volumes fitted to their collision, including the −7.277 m
@@ -52,7 +56,7 @@ The local client and content builds completed. In-match listening and release ar
 
 ## 2026-12-01 — room acoustics and observer footsteps
 
-Patch 266 adds room-tag filtering for composite sounds, listener ambience and the
+Patch 269 adds room-tag filtering for composite sounds, listener ambience and the
 donor's cross-room stereo behavior. The room-aware firing pack covers both views
 and the existing muzzle states. The room edit carries 64 environments across nine
 layouts and their matching donor ports. Observer footsteps have +3 dB of dry gain.

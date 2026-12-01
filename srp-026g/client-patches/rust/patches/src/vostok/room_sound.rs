@@ -1,4 +1,4 @@
-//! The sites of patch 266, the room acoustics (docs/notes/room-acoustics.md):
+//! The sites of patch 269, the room acoustics (docs/notes/room-acoustics.md):
 //!
 //! - [`ItemRead`]: `composite_sound.item_read`, a composite's item as its
 //!   cook reads it: its `sound_environment` tag, and the byte of the item
@@ -86,10 +86,16 @@ impl<'t> ItemRead<'t> {
 }
 
 /// The constructor owns every byte of this proxy until it publishes it.
-pub fn clear_foot_room(ctx: &Context<'_>, cone: bool) {
-    // SAFETY: ESI is the proxy under construction at both sites.
+pub enum Constructor { Point, Hud, Cone }
+
+pub fn clear_foot_room(ctx: &Context<'_>, constructor: Constructor) {
+    // SAFETY: ESI is the proxy under construction at all three sites.
     let proxy = unsafe {
-        if cone { raw::site::sound_proxy_construct_cone::proxy(ctx) } else { raw::site::sound_proxy_construct::proxy(ctx) }
+        match constructor {
+            Constructor::Point => raw::site::sound_proxy_construct_point::proxy(ctx),
+            Constructor::Hud => raw::site::sound_proxy_construct::proxy(ctx),
+            Constructor::Cone => raw::site::sound_proxy_construct_cone::proxy(ctx),
+        }
     };
     if let Some(proxy) = proxy {
         // SAFETY: tail padding is ours. Zero means use the native position.
@@ -124,7 +130,7 @@ impl QuietFoot {
 
 /// Read on the sound thread after the play order has published this proxy.
 unsafe fn foot_room(proxy: raw::SoundInstanceProxy) -> Option<Heard> {
-    // SAFETY: both constructors initialize the tag, and a quiet step sets its
+    // SAFETY: all three constructors initialize the tag, and a quiet step sets its
     // mono decision before writing the tag and posting its play order.
     let room = core::num::NonZeroU8::new(unsafe { read(proxy.foot_room()) })?;
     Some(Heard::AtFoot(room, unsafe { read(proxy.foot_cross_room()) } != 0))

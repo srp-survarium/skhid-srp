@@ -1,8 +1,8 @@
-# Patch 266: room acoustics, as 0.69d has them (docs/notes/room-acoustics.md).
+# Patch 269: room acoustics, as 0.69d has them (docs/notes/room-acoustics.md).
 # Only the decisions: which sites, and the handlers. The sites are
 # sites_026g.tsv's; the logic is room_acoustics.rs.
 name = "room_acoustics"
-patch = 266
+patch = 269
 
 # a composite's item as its cook reads it: its sound_environment kept with it
 [[hook]]
@@ -69,3 +69,7 @@ handler = "on_construct_cone"
 [[hook]]
 site = "sound_proxy.place_once"
 handler = "on_place_once"
+
+[[hook]]
+site = "sound_proxy.construct_point"
+handler = "on_construct_point"
