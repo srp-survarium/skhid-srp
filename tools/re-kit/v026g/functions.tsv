@@ -2597,4 +2597,47 @@ va	status	ref_021d	name
 0x002aefc0	reviewed		survarium::scaleform_render_command_queue_impl::PushThreadCommand
 0x00020da0	observed		boost::function::manage_scaleform_command_binding [descriptive]
 0x00020dd0	observed		boost::function::invoke_scaleform_command_binding [descriptive]
+0x00060860	observed		vostok::sound::composite_sound_cook::create_resource (reads composite_sound.sound_items: filename, resource_type, start_offset, start_offset_max, min_distance, max_distance, enabled; use_master_layer_index, master_layer_index)
+0x00063f30	observed		vostok::sound::composite_sound::add_item (the item struct copied whole, 14h bytes, after its sound)
+0x00064070	observed		vostok::sound::composite_sound::item::item
+0x00063ff0	observed		vostok::sound::composite_sound::items::push_back (18h-byte items)
+0x00063d60	observed	0x000474fb	vostok::sound::composite_sound::emit_sound_propagators
+0x00063cb0	observed	0x0004744b	vostok::sound::composite_sound::composite_sound
+0x00063d00	observed		vostok::sound::composite_sound::~composite_sound (scalar deleting: every item's sound released, 0x64120)
+0x000606b0	observed		vostok::sound::composite_sound_cook::on_config_loaded (asks for each item's sound: {filename, resource_type}, the class as the config gives it; its callback create_resource 0x60860)
+0x00064280	observed	0x00047766	vostok::sound::single_sound::emit_sound_propagators
+0x0005d2a0	observed	0x00042ef4	vostok::sound::sound_scene::create_sound_propagator
+0x0005cff0	observed	0x00042d0e	vostok::sound::sound_scene::emit_sound_propagators_impl
+0x0005cea0	observed	0x00042c06	vostok::sound::sound_scene::emit_sound_propagators
+0x0005cc00	observed	0x00042a3c	vostok::sound::new_sound_propagator::execute_finished_callback
+0x0005a6b0	observed	0x0004102a	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (point source, sound_type 0 at 0x5A7E7)
+0x0005a840	observed		vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (a hud proxy's: sound_type 3, 0x5A977)
+0x0005a9c0	observed		vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal (sound_type 1 and its +84h, 0x5AAF7)
+0x00065100	observed	0x00048152	vostok::sound::sound_scene::new_hud_sound_instance_proxy
+0x00061220	observed	-	vostok::sound::single_sound_cook::on_raw_options_loaded
+0x00295600	observed		survarium::weapon_controller_client::subscribe_player_sound_events
+0x00336a10	observed		survarium::player_logic_stand_sprint_state::initialize
+0x002defa0	observed		survarium::user_animations::sprint_clip_pair
 0x00072e90	verified		btCollisionObject::setCollisionShape
+0x000e8c10	verified		try_to_allocate_arenas(regions,managed,unmanaged,only_resources)
+0x000e8430	observed		allocate_arenas(regions,resource_regions,start_address,only_resources)
+0x000e9f60	verified		iterate_regions<regions_filler>
+0x00064ed0	reviewed	0x00047f8d	vostok::sound::ogg_encoded_sound_interface::decompress
+0x00065ea0	reviewed	0x000488a6	ogg_malloc_impl
+0x00065ec0	reviewed	0x000488bf	ogg_calloc_impl
+0x000660c0	reviewed	0x00048a31	vostok::sound::ogg_utils::decompress
+0x00074410	reviewed	0x000559db	bullet_alloc
+0x00074440	reviewed	0x000559fc	bullet_free
+0x00155fe0	reviewed		vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase
+0x00156690	reviewed		vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase
+0x00402b60	reviewed		ov_pcm_seek
+0x004037c0	reviewed		ov_pcm_tell
+0x00156930	observed		vostok::render::find_requested_streamable_texture [descriptive]
+0x00156d10	reviewed		vostok::render::streaming_ready_texture::streaming_ready_texture
+0x0008a130	reviewed		btAlignedAllocDefault
+0x000684c9	reviewed		vorbis_staticbook_unpack
+0x0006cd6c	reviewed		res0_look
+0x000a58f0	reviewed		btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>
+0x000a2c30	reviewed		btCollisionWorld::objectQuerySingle::VolumeTester::Process
+0x00156a80	observed		vostok::render::find_streamable_texture_info [descriptive]
+0x00153730	reviewed		vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)

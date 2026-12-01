@@ -9,7 +9,9 @@
 //! (its effect keeps each foot's newest step time and plays a newer one at
 //! the next frame, 0x29AFA0).
 //!
-//! The rule here: a step past the played time plays, as before. A
+//! The body and HUD clips can both report the same foot at the same time.
+//! Data from the retail 0.69d foot effects (0x2002B5F05, 0x2002B5F43)
+//! starts the sound once. Track each foot separately on the first pass. A
 //! re-simulated step plays when it is within `SAME_STEP` ms of the newest
 //! played time and its foot played nothing in the `SAME_STEP` ms before it:
 //! the same step again (its time moved by the correction) stays single, a
@@ -23,9 +25,9 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::footstep::{EventLine, Movement, Pass, SimTime, Step, StepSource};
+use crate::vostok::footstep::{EventLine, Foot, Movement, Pass, SimTime, SprintActor, MovementCue, MovementEffect, MovementSubscription, SprintMarker, Step, StepSource};
 use crate::vostok::log::{is_power_of_ten, line, parts, Piece::*};
-use crate::vostok::{Context, Flow, FootstepsOnFootMaterialExit, FootstepsOnStepGuardExit, GameCell, Lock, Thread};
+use crate::vostok::{Context, Flow, FootstepsOnFootMaterialExit, FootstepsOnStepGuardExit, GameCell, Lock, NoExit, Thread};
 
 /// Two steps of one foot closer than this are one step played twice: a foot
 /// steps once a cycle, 600 ms at the quickest (the sprint clips, 18 frames),
@@ -34,6 +36,68 @@ const SAME_STEP: i32 = 250;
 /// Sound effects remembered: three player objects a player (#148), 20 to
 /// 32 players a match.
 const SOURCES: usize = 128;
+
+/// Contacts alternate with a silent midpoint in the donor's 24-frame loop.
+#[derive(Clone, Copy)]
+enum SprintPhase {
+    Contact(Foot),
+    After(Foot),
+}
+
+impl SprintPhase {
+    fn next(self) -> Self {
+        match self {
+            Self::Contact(foot) => Self::After(foot),
+            Self::After(Foot::Right) => Self::Contact(Foot::Left),
+            Self::After(Foot::Left) => Self::Contact(Foot::Right),
+        }
+    }
+}
+
+/// Three six-frame markers per body loop cross four six-frame phases of the
+/// retail sound loop. Marker zero starts at frame 2 for rifles, 1 for pistols.
+#[derive(Clone, Copy, Default)]
+enum SprintCadence {
+    #[default]
+    Idle,
+    Started(SimTime),
+    Playing { time: SimTime, marker: SprintMarker, phase: SprintPhase },
+}
+
+impl SprintCadence {
+    fn begin(&mut self, time: SimTime) {
+        let last = match *self {
+            Self::Idle => None,
+            Self::Started(t) | Self::Playing { time: t, .. } => Some(t),
+        };
+        // A replay of an already heard transition keeps the audio frontier.
+        if last.is_none_or(|last| time.since(last) > 0) {
+            *self = Self::Started(time);
+        }
+    }
+
+    fn pulse(&mut self, time: SimTime, marker: SprintMarker) -> Option<Foot> {
+        let phase = match *self {
+            Self::Started(start) if time.since(start) < 0 => return None,
+            Self::Idle | Self::Started(_) => match marker {
+                SprintMarker::First => SprintPhase::Contact(Foot::Right),
+                SprintMarker::Second => SprintPhase::After(Foot::Right),
+                SprintMarker::Third => SprintPhase::Contact(Foot::Left),
+            },
+            Self::Playing { time: last, marker: previous, phase } => {
+                if time.since(last) <= 0 || marker == previous {
+                    return None;
+                }
+                if marker == previous.next() { phase.next() } else { phase.next().next() }
+            }
+        };
+        *self = Self::Playing { time, marker, phase };
+        match phase {
+            SprintPhase::Contact(foot) => Some(foot),
+            SprintPhase::After(_) => None,
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Played {
@@ -62,7 +126,7 @@ impl Steps {
         let slot = self.slot(step.source);
         let last = &mut slot.last[step.foot.index()];
         let play = match step.pass {
-            Pass::First => true,
+            Pass::First => *last != Some(step.time),
             Pass::Again { newest } => {
                 newest.since(step.time) < SAME_STEP
                     && last.is_none_or(|played| step.time.since(played) >= SAME_STEP)
@@ -90,6 +154,40 @@ impl Steps {
 }
 
 static STEPS: Lock<Steps> = Lock::new(Steps::EMPTY);
+static BODY_STEPS: Lock<Steps> = Lock::new(Steps::EMPTY);
+
+/// Native contacts on an unedited animation still emit both kinds of effect.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Contact { Combined, Audio, Body }
+
+static CONTACT: GameCell<Contact> = GameCell::new(Contact::Combined);
+
+impl Contact {
+    fn deliver(self, pulse: &crate::vostok::footstep::MovementPulse<'_>, foot: Foot) {
+        let previous = CONTACT.get(pulse.thread);
+        CONTACT.set(pulse.thread, self);
+        pulse.contact(foot);
+        CONTACT.set(pulse.thread, previous);
+    }
+}
+
+/// A visual-only event skips acquiring the material sound reference.
+pub fn on_contact_sound(ctx: &mut Context<'_>) -> Flow<crate::vostok::FootstepsOnContactSoundExit> {
+    if CONTACT.get(ctx.thread()) == Contact::Body {
+        Flow::Exit(crate::vostok::FootstepsOnContactSoundExit::Visuals)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// A retail audio event goes straight to the native sound-reference cleanup.
+pub fn on_contact_visuals(ctx: &mut Context<'_>) -> Flow<crate::vostok::FootstepsOnContactVisualsExit> {
+    if CONTACT.get(ctx.thread()) == Contact::Audio {
+        Flow::Exit(crate::vostok::FootstepsOnContactVisualsExit::Cleanup)
+    } else {
+        Flow::Continue
+    }
+}
 
 /// Whether `step` plays, by the rule above, and the step kept when it does:
 /// the feet's steps here, and a patch's own steps of a player (a ladder's,
@@ -98,6 +196,61 @@ static STEPS: Lock<Steps> = Lock::new(Steps::EMPTY);
 /// source is the player, so they never meet the feet's (the effects').
 pub fn decide(thread: &Thread, step: Step) -> Decision {
     STEPS.with(thread, |steps| steps.decide(step))
+}
+
+// A place is the native u8. Only its current body owns the clock, so an
+// unequipped kit or a late teardown cannot advance another player's cadence.
+static SPRINT: [GameCell<Option<(SprintActor, SprintCadence)>>; 256] =
+    [const { GameCell::new(None) }; 256];
+
+fn cadence<T>(thread: &Thread, actor: SprintActor, f: impl FnOnce(&mut SprintCadence) -> T) -> T {
+    let slot = &SPRINT[usize::from(actor.place)];
+    let mut clock = slot.get(thread).filter(|(who, _)| *who == actor)
+        .map_or(SprintCadence::Idle, |(_, clock)| clock);
+    let result = f(&mut clock);
+    slot.set(thread, Some((actor, clock)));
+    result
+}
+
+pub fn on_sprint_listen(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(sub) = MovementSubscription::listening(ctx) {
+        sub.listen(crate::vostok::footsteps_on_sprint_beat_entry());
+    }
+    Flow::Continue
+}
+
+pub fn on_sprint_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(sub) = MovementSubscription::removing(ctx) {
+        sub.remove();
+        let actor = sub.actor();
+        SPRINT[usize::from(actor.place)].update(ctx.thread(), |slot| slot.filter(|(who, _)| *who != actor));
+    }
+    Flow::Continue
+}
+
+pub fn on_sprint_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some((actor, time)) = crate::vostok::footstep::sprint_start(ctx) {
+        cadence(ctx.thread(), actor, |clock| clock.begin(time));
+    }
+    Flow::Continue
+}
+
+pub fn on_sprint_beat(effect: &MovementEffect<'_>, event: &crate::vostok::reload::AnimationEvent<'_>) -> u32 {
+    if let Some(pulse) = effect.pulse(event) {
+        let foot = match pulse.cue {
+            MovementCue::Sprint(marker) => cadence(pulse.thread, pulse.actor, |clock| clock.pulse(pulse.time, marker)),
+            MovementCue::LeftStrafe => Some(Foot::Left),
+            MovementCue::Audio(foot) => Some(foot),
+            MovementCue::Body(foot) => {
+                Contact::Body.deliver(&pulse, foot);
+                return 0;
+            }
+        };
+        if let Some(foot) = foot {
+            Contact::Audio.deliver(&pulse, foot);
+        }
+    }
+    0 // keep the native subscription
 }
 
 /// on_player_sound_event's time test (`player_sound.step_guard`).
@@ -109,11 +262,15 @@ pub fn on_step_guard(ctx: &mut Context<'_>) -> Flow<FootstepsOnStepGuardExit> {
         }
         return Flow::Continue;
     };
-    let decision = decide(ctx.thread(), step);
+    let decision = if CONTACT.get(ctx.thread()) == Contact::Body {
+        BODY_STEPS.with(ctx.thread(), |steps| steps.decide(step))
+    } else {
+        decide(ctx.thread(), step)
+    };
     if let Some(event) = event {
         log_event(event, match decision {
             Decision::Play => event.or_dropped("plays"),
-            Decision::Skip => "skipped (a re-simulated copy)",
+            Decision::Skip => "skipped (duplicate or old footstep)",
         });
     }
     match decision {
@@ -200,10 +357,13 @@ mod tests {
     }
 
     #[test]
-    fn first_pass_always_plays() {
+    fn first_pass_plays_each_foot_once_at_its_time() {
         let mut s = Steps::EMPTY;
         for t in [1000, 1010, 900] {
-            assert_eq!(s.decide(step(1, Foot::Left, t, Pass::First)), Decision::Play);
+            for (source, foot) in [(1, Foot::Left), (1, Foot::Right), (2, Foot::Left)] {
+                assert_eq!(s.decide(step(source, foot, t, Pass::First)), Decision::Play);
+                assert_eq!(s.decide(step(source, foot, t, Pass::First)), Decision::Skip);
+            }
         }
     }
 

@@ -77,18 +77,17 @@ def pending(case, count):
     return root
 
 
-def relocated_cleanup(original, image, built):
-    # All four detours consist of complete stock instructions. Only the
-    # displaced inc [gNumAlignedFree] has a HIGHLOW relocation in its bytes.
+def relocated_cleanup(original, image, built, sites, local_offset, local_exit, heap_exit):
+    # Only the last detour displaces inc [gNumAlignedFree] and its HIGHLOW operand.
+    site = sites[-1][0]
     before, after = relocations(original), relocations(image)
-    for first, length in ((WALK, 6), (0xA55EE, 6), (0xA5822, 8), (0xA58D0, 6)):
+    for first, length in sites:
         addresses = range(first - 3, first + length)
-        assert [a for a in addresses if before.get(a) == 3] == ([0xA58D2] if first == 0xA58D0 else [])
+        assert [a for a in addresses if before.get(a) == 3] == ([site + 2] if first == site else [])
         assert not any(after.get(a) == 3 for a in addresses)
 
-    # Move the cleanup detour, its target, and the free counter together. The
-    # linked instructions must find the counter at that base on the heap path.
-    site, delta = 0xA58D0, 0x10000000
+    # Move the cleanup detour, its target, and the free counter together.
+    delta = 0x10000000
     jump = bytes(built.emu.mem_read(site, 6))
     target = site + 5 + struct.unpack_from("<i", jump, 1)[0]
     cpu = Uc(UC_ARCH_X86, UC_MODE_32)
@@ -97,10 +96,10 @@ def relocated_cleanup(original, image, built):
     cpu.mem_map(dbvt.STACK, 8192)
     cpu.mem_write(site + delta, jump)
     cpu.mem_write(target + delta, bytes(built.emu.mem_read(target, 32)))
-    for local, end, expected in ((True, 0xA58E0, 0), (False, 0xA58D6, 1)):
+    for local, end, expected in ((True, local_exit, 0), (False, heap_exit, 1)):
         sp = dbvt.STACK + 1024
         cpu.reg_write(x.UC_X86_REG_ESP, sp)
-        cpu.reg_write(x.UC_X86_REG_EDI, sp + 0x90 if local else dbvt.HEAP)
+        cpu.reg_write(x.UC_X86_REG_EDI, sp + local_offset if local else dbvt.HEAP)
         cpu.emu_start(site + delta, end + delta, count=32)
         assert cpu.reg_read(x.UC_X86_REG_EIP) == end + delta
         assert cpu.reg_read(x.UC_X86_REG_ESP) == sp
@@ -113,7 +112,8 @@ def main():
     image, _ = p.build(original, "section", Path(p.default_bin("section")).read_bytes(), None,
                        Path(p.late_join_bin()).read_bytes())
     stock, patched = Compound(original), Compound(image)
-    relocated_cleanup(original, image, patched)
+    relocated_cleanup(original, image, patched, ((WALK, 6), (0xA55EE, 6), (0xA5822, 8), (0xA58D0, 6)),
+                      0x90, 0xA58E0, 0xA58D6)
     rng = random.Random(264)
     total = 0
     for n in range(180):

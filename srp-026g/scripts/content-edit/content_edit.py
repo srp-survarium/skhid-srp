@@ -149,6 +149,8 @@ Edits (edits.json):
                                                        is its live event channels, `add` one more after them,
                                                        each {"name", "type", "knots", "domains"}; the bone
                                                        tracks stay byte for byte (see clip_parse)
+  "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
+                                                       frames, knots and domains at both ends are explicit.
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -2063,7 +2065,7 @@ CLIP_BONE, CLIP_EVENT = 0x48, 0x10
 CLIP_NAME_MAX = 31  # the engine copies a channel's name into 32 bytes (0x3A84CA)
 
 
-def clip_parse(b):
+def clip_parse(b, *, event_header=CLIP_EVENT):
     """A `.b-spline` clip, the memory image the engine fixes up on load (vostok's
     create_baked_animation_in_place): u16 bones, u8 event channels, u8 type; per bone nine 8-byte
     track pointers, per event channel a 16-byte header (8-byte knots pointer, u16 knots, u8 domains,
@@ -2074,8 +2076,8 @@ def clip_parse(b):
     tracks, the channels, their padding); clip_bytes makes the same bytes again."""
     bones, events, _ = CLIP_HEAD.unpack_from(b, 0)
     heads_at = CLIP_HEAD.size + bones * CLIP_BONE
-    heads = [bytes(b[heads_at + CLIP_EVENT * i:heads_at + CLIP_EVENT * (i + 1)]) for i in range(events)]
-    off = tracks_at = heads_at + CLIP_EVENT * events
+    heads = [bytes(b[heads_at + event_header * i:heads_at + event_header * (i + 1)]) for i in range(events)]
+    off = tracks_at = heads_at + event_header * events
     for _ in range(bones * 9):
         off += 4 + 8 * struct.unpack_from('<I', b, off)[0]
     tracks = bytes(b[tracks_at:off])
@@ -2304,6 +2306,32 @@ def add_event_channel(buf, frm, add):
             or t2 != tracks or c2 != channels + [new] or p2[:-1] != pads:
         sys.exit('add_event_channel: the edited clip reads back otherwise')
     buf[:] = out
+
+
+def movement_sound_track(source, old, target):
+    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    index, = (i for i, c in enumerate(channels) if c['name'] == 'player_sound_events' and c['type'] == 2)
+    if old != dict(frames=clip_end(tracks), knots=channels[index]['knots'], domains=channels[index]['domains']):
+        raise ValueError(f'movement sound track differs from {old}')
+    frames, knots, domains = target['frames'], target['knots'], target['domains']
+    if (not math.isfinite(frames) or frames <= 0 or not knots or len(knots) != len(domains)
+            or not all(0 <= k < frames for k in knots) or sorted(set(knots)) != knots
+            or not all(d in range(7) for d in domains) or len(knots) > 255):
+        raise ValueError(f'invalid movement sound track {target}')
+    if frames != old['frames']:
+        raise ValueError('an audio edit cannot retime the body')
+    if target['channel'] != 'srp_movement_audio' or any(d not in (0, 1) for d in old['domains']):
+        raise ValueError('movement split needs a retail audio track and native left/right body contacts')
+    # Preserve the body's contact knots. Distinct event domains let the shared
+    # native callback recognize visual contacts even during animation blends.
+    body = channels[index]
+    body['name'] = 'srp_body_contacts'
+    body['domains'] = [7 + side for side in body['domains']]
+    pads[index] = bytes(-(len(body['domains']) + len(body['name']) + 1) % 4)
+    separated = bytearray(clip_bytes(start, heads, tracks, channels, pads))
+    add_event_channel(separated, channels, dict(name=target['channel'], type=2, knots=knots, domains=domains))
+    return bytes(separated)
 
 
 def game_path(name):
@@ -2920,6 +2948,13 @@ def main():
             clips[p] = bytearray(open(files[p], 'rb').read())
         add_event_channel(clips[p], e['from'], e['add'])
         print('event channel %s: %s knots %s domains %s' % (p, e['add']['name'], e['add']['knots'], e['add']['domains']))
+
+    for entry in edits.get('movement_sound_track', []):
+        path = entry['file']
+        if path in clips or path in bufs:
+            raise ValueError(f'conflicting movement sound track edit: {path}')
+        clips[path] = movement_sound_track(Path(files[path]).read_bytes(), entry['from'], entry['to'])
+        print(f'movement sound track {path}: {entry["to"]}')
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

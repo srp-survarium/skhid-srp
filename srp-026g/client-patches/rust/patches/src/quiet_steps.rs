@@ -35,7 +35,7 @@ pub fn on_step_sound(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(sound) = StepSound::at(ctx) else { return Flow::Continue };
     let reach = sound.walker(ctx.thread()).and_then(|walker| Reach::of(walker.srp_modifier(SrpModifier::QuietSteps)));
     if let (Some(reach), Some((listener, at))) = (reach, sound.listener_and_point(ctx.thread())) {
-        sound.sound_at(ctx, reach.place(listener, at));
+        sound.sound_at(ctx, reach.place(listener, at), at);
     }
     Flow::Continue
 }

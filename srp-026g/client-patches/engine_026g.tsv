@@ -284,6 +284,7 @@ engine_respawn_point_clear	0x2f4800	ESI:point ESP+4:team ESP+8:players	unsigned 
 engine_respawn_points_push	0x3174c0	ESI:vector ESP+4:point	void engine_respawn_points_push(struct respawn_point_vector *vector, struct respawn_point_core *const *point)	thunk	
 engine_sound_pan	0x057d70	ESP+4:scene ESP+8:panning ESP+12:sound_type ESP+16:position ESP+20:distance ESP+24:matrix ESP+28:coefficient	void engine_sound_pan(struct sound_scene *scene, struct panning_lut *table, struct sound_instance_proxy *proxy, const float *position, float distance, float *matrix, float *coefficient)	thunk	
 engine_listener_position	0x057560	EAX:scene ESI:out	float *engine_listener_position(struct sound_scene *scene, float *out)	thunk	
+engine_proxy_position	0x05c1f0	EAX:proxy ESI:out	float *engine_proxy_position(struct sound_instance_proxy *proxy, float *out)	thunk
 engine_battery_take_state	0x338940	ESI:room ESP+4:battery ESP+8:clips ESP+12:time	struct battery_state *engine_battery_take_state(void *room, struct victory_item_core *battery, const struct battery_clips *clips, float time)	thunk	
 engine_battery_carry_state	0x338be0	EAX:battery ESP+4:room ESP+8:clips	struct battery_state *engine_battery_carry_state(struct victory_item_core *battery, void *room, const struct battery_clips *clips)	thunk	
 engine_fsm_append_transition	0x38c970	ESP+4:source ESP+8:destination ESP+12:predicate	void engine_fsm_append_transition(struct battery_state *source, struct battery_state *destination, const struct fsm_predicate *predicate)	stdcall	
@@ -414,4 +415,5 @@ engine_clear_quick_slot	0x23a380	ESI:ui ESP+4:cell	void engine_clear_quick_slot(
 engine_texture_pool_add	0x3d3010	EAX:key ESP+4:pool ESP+8:occupied ESP+12:texture	void *engine_texture_pool_add(const void *key, struct texture_pool *pool, unsigned int occupied, unsigned int no_texture)	thunk	
 engine_action_push	0x242580	ECX:ring EDX:event	void engine_action_push(struct action_ring *ring, const unsigned int *event)	thunk	
 engine_dependent_actions	0x240170	ESP+4:receiver ESP+8:mapped ESP+12:state	void engine_dependent_actions(struct player_input_handler *handler, unsigned int action, unsigned int state)	stdcall	
+engine_player_sound_event	0x2a6470	ECX:player_equipment_sound_effect ESP+4:animation_callback_params	unsigned int engine_player_sound_event(struct player_equipment_sound_effect *effect, struct animation_callback_params *event)	thiscall	effect: MovementEffect, event: AnimationEvent -> u32
 engine_pose_damage	0x2da5b0	ECX:player ESP+4:requester	unsigned int engine_pose_damage(struct player *player, const void *requester)	thiscall

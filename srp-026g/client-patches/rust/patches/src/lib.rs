@@ -90,6 +90,7 @@ pub mod map_names;
 pub mod world_check;
 pub mod weapon_kit;
 pub mod music;
+pub mod room_acoustics;
 // patch 144: the Settings' Game slider
 pub mod game_volume;
 pub mod sound_voices;
@@ -248,3 +249,4 @@ pub mod quick_keys;
 pub mod replay_controls;
 // patch 259: quiet steps, the boots' roll: a walker's step sounds farther from each listener
 pub mod quiet_steps;
+pub mod startup_memory;
