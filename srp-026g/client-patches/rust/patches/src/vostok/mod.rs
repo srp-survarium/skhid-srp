@@ -172,8 +172,6 @@ mod generated {
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]
-    use super::footstep::MovementEffect;
-    #[allow(unused_imports)]
     use core::ffi::c_void;
     include!("../../../../hooks_026g.rs");
 }

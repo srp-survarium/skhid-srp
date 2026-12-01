@@ -209,10 +209,6 @@ pub struct AnimationEvent<'t> {
 }
 
 impl<'t> AnimationEvent<'t> {
-    pub(super) fn parameters(&self) -> Option<raw::AnimationCallbackParams> {
-        self.params
-    }
-
     /// # Safety
     /// The parameters the game passes the callback, alive for it.
     pub(in crate::vostok) unsafe fn from_raw(thread: &'t Thread, params: Option<raw::AnimationCallbackParams>) -> AnimationEvent<'t> {

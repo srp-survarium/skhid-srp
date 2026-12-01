@@ -149,10 +149,9 @@ Edits (edits.json):
                                                        is its live event channels, `add` one more after them,
                                                        each {"name", "type", "knots", "domains"}; the bone
                                                        tracks stay byte for byte (see clip_parse)
-  "movement_sound_track": [{"file", "from", "to"}]     replace the sound channel of a movement loop;
-                                                       frames, knots and domains at both ends are explicit;
-                                                       a `player_sound_events` target moves the native
-                                                       contacts in place.
+  "movement_sound_track": [{"file", "from", "to"}]     move a movement loop's native step contacts
+                                                       (player_sound_events) in place; frames, knots and
+                                                       feet at both ends are explicit.
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -2311,36 +2310,20 @@ def add_event_channel(buf, frm, add):
 
 
 def movement_sound_track(source, old, target):
-    """Replace one audio channel, keeping the native bone tracks and other channels byte for byte.
-    A `player_sound_events` target moves the native contacts themselves (as many, each foot 0 or 1):
-    the game's own handler then plays each one's sound, decal and particles together."""
+    """Move a movement loop's native step contacts (`player_sound_events`, each a foot: 0 left, 1
+    right) to `target`'s knots and feet, as many as `old`; the bone tracks and the other channels
+    stay byte for byte. The game's own handler plays each contact's sound, decal and particles."""
     start, heads, tracks, channels, pads = clip_parse(source)
     index, = (i for i, c in enumerate(channels) if c['name'] == 'player_sound_events' and c['type'] == 2)
     if old != dict(frames=clip_end(tracks), knots=channels[index]['knots'], domains=channels[index]['domains']):
         raise ValueError(f'movement sound track differs from {old}')
     frames, knots, domains = target['frames'], target['knots'], target['domains']
-    if (not math.isfinite(frames) or frames <= 0 or not knots or len(knots) != len(domains)
-            or not all(0 <= k < frames for k in knots) or sorted(set(knots)) != knots
-            or not all(d in range(7) for d in domains) or len(knots) > 255):
-        raise ValueError(f'invalid movement sound track {target}')
-    if frames != old['frames']:
-        raise ValueError('an audio edit cannot retime the body')
-    if target['channel'] == 'player_sound_events':
-        if len(knots) != len(old['knots']) or any(d not in (0, 1) for d in domains):
-            raise ValueError('moved native contacts keep their count and are feet (0 or 1)')
-        channels[index] = dict(channels[index], knots=f32(knots), domains=list(domains))
-        return bytes(clip_bytes(start, heads, tracks, channels, pads))
-    if target['channel'] != 'srp_movement_audio' or any(d not in (0, 1) for d in old['domains']):
-        raise ValueError('movement split needs a retail audio track and native left/right body contacts')
-    # Preserve the body's contact knots. Distinct event domains let the shared
-    # native callback recognize visual contacts even during animation blends.
-    body = channels[index]
-    body['name'] = 'srp_body_contacts'
-    body['domains'] = [7 + side for side in body['domains']]
-    pads[index] = bytes(-(len(body['domains']) + len(body['name']) + 1) % 4)
-    separated = bytearray(clip_bytes(start, heads, tracks, channels, pads))
-    add_event_channel(separated, channels, dict(name=target['channel'], type=2, knots=knots, domains=domains))
-    return bytes(separated)
+    if (target['channel'] != 'player_sound_events' or frames != old['frames'] or len(knots) != len(old['knots'])
+            or len(domains) != len(knots) or not all(0 <= k < frames for k in knots)
+            or sorted(set(knots)) != knots or any(d not in (0, 1) for d in domains)):
+        raise ValueError(f'invalid movement sound track {target} for {old}')
+    channels[index] = dict(channels[index], knots=f32(knots), domains=list(domains))
+    return bytes(clip_bytes(start, heads, tracks, channels, pads))
 
 
 def game_path(name):

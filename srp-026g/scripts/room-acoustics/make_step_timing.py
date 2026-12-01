@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Read the mounted 0.26g locomotion clips (after crouch-steps-2) and the retail 0.69d clips."""
+"""Each locomotion loop's step contacts where its boots come down, from the mounted 0.26g clips' own
+curves (after crouch-steps-2); the retail 0.69d clips' only where those curves do not tell."""
 import argparse
 import json
 from pathlib import Path
@@ -41,9 +42,11 @@ def sound_track(path, header, *, retail=False):
 
 
 def boot_contacts(live, clip):
-    """Each boot's contact in a loop, from the clip's own bone curves (root motion included): the
-    first moment, on a tenth-of-a-frame grid, at which both its ankle and its toe are within 1 cm of
-    their lowest heights in the loop. The native player_sound_events track with its knots there."""
+    """Each boot's contact in a loop, from the clip's own bone curves (root motion included). Where
+    both its ankle and its toe are within 1 cm of their lowest heights in the loop, on a
+    tenth-of-a-frame grid, the longest stretch is the boot on the ground and its first moment the
+    contact. None when a foot's longest stretch is not twice its next: the toe scuffs the ground in
+    the swing as low as it stands, and the curves do not tell."""
     data = (live / clip).read_bytes()
     names = clips.parse_names((live / clip.with_suffix('.bones_names')).read_bytes())
     parents = clips.skeleton_parents((live / 'animations/skeletons/scavengers_01.skeleton').read_bytes())
@@ -55,21 +58,28 @@ def boot_contacts(live, clip):
     for domain, side in ((0, 'Left'), (1, 'Right')):
         heights = [np.array([pose[side + bone][1][1] for pose in poses]) for bone in ('Foot', 'Toe')]
         down = np.maximum(*(h - h.min() for h in heights)) <= 0.01
-        frame, = (times[i] for i in range(len(times)) if down[i] and not down[i - 1])
-        events.append((frame, domain))
+        n = len(times)
+        stretches = []
+        for i in range(n):
+            if down[i] and not down[i - 1]:
+                length = 1
+                while length < n and down[(i + length) % n]:
+                    length += 1
+                stretches.append((length, times[i]))
+        stretches.sort(reverse=True)
+        if len(stretches) > 1 and stretches[1][0] * 2 > stretches[0][0]:
+            return None
+        events.append((stretches[0][1], domain))
     events.sort()
     return dict(frames=frames, channel='player_sound_events', knots=[k for k, _ in events],
                 domains=[d for _, d in events])
 
 
-def shared_strafe(rifle, pistol):
-    right, rifle_left = rifle['knots']
-    pistol_right, pistol_left = pistol['knots']
-    if (rifle['domains'] != [1, 0] or pistol['domains'] != [1, 0] or right != pistol_right
-            or not right < rifle_left < pistol_left or rifle['frames'] != pistol['frames']):
-        raise ValueError(f'unexpected left strafe tracks: {rifle} / {pistol}')
-    return dict(frames=rifle['frames'], channel='srp_movement_audio',
-                knots=[right, rifle_left, pistol_left], domains=[6, 3, 4])
+def settled(native, contacts):
+    """Each native contact is its foot's, at most a frame after the boot comes down."""
+    down = dict(zip(contacts['domains'], contacts['knots']))
+    return sorted(native['domains']) == [0, 1] and all(
+        (knot - down[foot]) % native['frames'] <= 1 for knot, foot in zip(native['knots'], native['domains']))
 
 
 def main():
@@ -81,23 +91,18 @@ def main():
     entries = []
     for live, donor in loops():
         target = ROOT / (live + '.b-spline')
-        source = ROOT / 'base/player/1st_view' / (donor + '.b-spline')
         before = sound_track(args.live / target, 16)
-        if '/sprint/' in live:
-            # The sprint loops' contacts are the boots' own: the 24-frame retail
-            # sound loop has no common beat with the 18-frame body.
-            after = boot_contacts(args.live, target)
-            if before != after:
-                entries.append(dict(file=str(target), **{'from': before, 'to': after}))
+        after = boot_contacts(args.live, target)
+        if after is None:
+            # The retail clip's contacts (what #3019 played), on the clip's own channel.
+            retail = sound_track(args.donor / ROOT / 'base/player/1st_view' / (donor + '.b-spline'), 12, retail=True)
+            if retail['frames'] != before['frames']:
+                raise ValueError(f'{live}: the retail loop is {retail["frames"]} frames, not {before["frames"]}')
+            after = dict(retail, channel='player_sound_events')
+        elif settled(before, after):
             continue
-        after = sound_track(args.donor / source, 12, retail=True)
-        if donor in ('run/left', 'run/left_fire'):
-            pistol = ROOT / 'base/player/1st_view/run/pistol' / (donor.split('/')[-1] + '.b-spline')
-            after = shared_strafe(after, sound_track(args.donor / pistol, 12, retail=True))
-        elif before != after:
-            after = dict(after, channel='srp_movement_audio', domains=[5 + side for side in after['domains']])
-        if before != after:
-            entries.append(dict(file=str(target), donor=str(source), **{'from': before, 'to': after}))
+        if dict(after, channel=None) != dict(before, channel=None):
+            entries.append(dict(file=str(target), **{'from': before, 'to': after}))
     args.out.write_text(json.dumps({'_about': __doc__, 'movement_sound_track': entries}, indent=1) + '\n')
     print(f'{len(entries)} movement clips changed out of {len(list(loops()))}')
 

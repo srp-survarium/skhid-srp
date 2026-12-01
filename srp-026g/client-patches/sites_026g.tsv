@@ -626,13 +626,8 @@ single_sound.options	0x6144E	lohook	-	6	-	frame=ESP:vostok::sound::single_cook_f
 sound_proxy.construct	0x5A981	lohook	-	8	-	proxy=ESI:vostok::sound::sound_instance_proxy	First proxy constructor, after its native sound type is set and before the object escapes. Replays movss [esi+88h],xmm0.
 sound_proxy.construct_cone	0x5AB07	lohook	-	8	-	proxy=ESI:vostok::sound::sound_instance_proxy	Other proxy constructor, same final field write and lifetime.
 sound_proxy.place_once	0x658D3	lohook	-	5	-	proxy=EBX:vostok::sound::sound_instance_proxy arguments=EBP:vostok::sound::play_once_arguments	emit_and_play_once has a new placed proxy, before putting its position in the proxy and posting its play. Replays mov edx,[ebx] / mov eax,[ebp+0Ch].
-sprint_audio.listen	0x29565D	lohook	-	6	-	item=EDI:survarium::step_item player=EBP:survarium::player	After subscribing the real equipment sound callback at 0x295658. The alternate no-op subscriber skips this site.
-sprint_audio.remove	0x2FF562	lohook	-	6	-	item=EBP:survarium::step_item	Weapon controller deactivation immediately before removing its player_sound_events subscription with the held item key.
-sprint_audio.beat	0x2A6470	callback	engine_player_sound_event	-	-	-	A member callback with the same ABI as on_player_sound_event. Installed on the movement audio and body contact channels of the retimed run and crouch clips.
 memory.free_region	0xE9FE8	lohook	-	8	next@0xEA013	frame=ESP:vostok::free_region_frame	eligible MEM_FREE region, cursor already advanced: ECX size, EBP allocation granularity; next skips inserting this descriptor
 sound_proxy.construct_point	0x5A7ED	lohook	-	8	-	proxy=ESI:vostok::sound::sound_instance_proxy	Point proxy constructor, after writing sound type 0, before publishing the proxy. Replays movss [esi+88h],xmm0.
-step.contact_sound	0x248BA7	lohook	-	10	visuals@0x248BFC	-	Material has a sound, scratch reference is still null. Skip its acquisition and playback for a body-only contact.
-step.contact_visuals	0x248BFC	lohook	-	7	cleanup@0x248CB9	-	Before both the decal and particle blocks. Cleanup releases the optional sound reference.
 compound_sweep.enter	0xA58F0	code	-	6	array@0xA5949	-	Compound convex sweep entry. Build the aligned frame with 64 pending-node slots and use the stock root push.
 compound_sweep.spill	0xA5A9A	code	-	6	heap@0xA5AA0;adopt@0xA5AB2	-	After copying the full pending array, release the previous array only if it was on the heap.
 compound_sweep.done	0xA5AEA	code	-	6	heap@0xA5AF0;return@0xA5AFA	-	Final non-null array. Return for frame storage or count and free the final heap block.
