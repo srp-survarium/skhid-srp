@@ -3742,3 +3742,4 @@ va	status	ref_021d	name
 0x002d59a0	inferred-high		survarium::modifier_list::modifier_list [descriptive]
 0x002d59c0	inferred-medium		survarium::modifier_list::sort [descriptive]
 0x0023a9d0	inferred-high		survarium::game_world_ui::show_replay_ui
+0x002d5a90	inferred-medium		survarium::player_params_modifiers_container::link_node [descriptive]

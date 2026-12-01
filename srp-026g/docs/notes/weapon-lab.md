@@ -142,3 +142,35 @@ state, switched at one tick:
   HUD panel, console commands and target dummies. Its findings of where a weapon keeps its
   values come over; its exe, panel and commands do not. Alone, the lab is a local server
   with bots.
+
+## Where a weapon keeps each value (the exe)
+
+A weapon reads none of these from its config in a match: its object holds them, set when it is
+built (the ctor `weapon_core::weapon_core` 0x2DF0D0 and its loaders, `load_config_parameters`
+0x30AB40, the states' constructors from the block of `query_weapon_states` 0x30B2B0). Rows of
+`fields_026g.tsv`; every one below is read live where the match uses it (the addresses there).
+
+| values | where | encoding |
+|---|---|---|
+| damage, pierce, stopping, stamina_damage, near_m, far_m, far_damage | weapon +51Ch..+534h | as in the config |
+| melee | +544h (the stock's bullet data +53Ch, its +8) | as in the config |
+| spread, shot_spread, reload_spread, aim_speed, spread_growth, max_spread, hip_spread, aim_spread | +3D8h..+3F4h | as in the config |
+| left_min/max, right_min/max | +430h..+43Ch | config / 21.48 |
+| top_min/max | +440h, +444h | config / 63.735 |
+| shake_min/max, shake_time, recoil | +448h..+454h | as in the config |
+| pid_p, pid_i, pid_d | +458h..+460h and the PID's copy +4B0h..+4B8h | as in the config |
+| sway_h, sway_v, sway_period | +27Ch..+284h | as in the config |
+| aim_time | +5F8h | as in the config |
+| zoom | +5B4h | 1 / config |
+| rpm | +464h (60 / rpm); each fire state's clip scale +138h (len / 30 x rpm / 60) | |
+| reload | the reload state's +138h (len / 30 / time); a tube reload's one-round substate +14Ch (len / 30 x magazine / time) | |
+| reload_start, reload_end | a tube reload's start and finish substates +14Ch | len / 30 / time |
+| show_time, hide_time | the show and hide states' +150h | len / 30 / time |
+| chamber | the chamber state's +138h | len / 30 / time |
+| magazine | +5E4h (u8); a tube reload's one-round scale | |
+| weight | the weapon's inventory item +218h; its inventory's weight is recomputed when +184h is set | as in the config |
+| movement | the item's modifier 4 (+118h) and the weapon's node value +61Ch, linked into its user's kit list 4 | as in the config |
+
+A weapon's states are the list at +328h (next at +4), each known by its vtable (the image rows of
+`fields_026g.tsv`, a plain class and its sound handler's); a tube reload holds its three
+substates at +130h..+138h.

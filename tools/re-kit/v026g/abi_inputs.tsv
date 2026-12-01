@@ -7121,3 +7121,5 @@ va	name	location	role	basis
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EAX	first ready-texture entry to destroy	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EDI	pointer to the past-last entry pointer	observed
+0x002d5a90	survarium::player_params_modifiers_container::link_node [descriptive]	ECX	the node {prev, next, index +8, value +0Ch}: appended to list [index] of the container, the list's sorted flag (+10h) cleared when the previous node's value is greater (0x2D5AD5)	observed
+0x002d5a90	survarium::player_params_modifiers_container::link_node [descriptive]	EDX	the container (a kit's, profile kit +0F4h)	observed
