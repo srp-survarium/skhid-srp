@@ -102,7 +102,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::catch_battery::Holding;
 use survarium::v026g::maps::{RuleMode, Sides};
 use survarium::v026g::match_msgs::client_model::EVENT_HORIZON_MS;
 use survarium::v026g::match_msgs::players::{self, Supplies};
@@ -4373,13 +4372,14 @@ impl Game {
                         self.formed.played.map().kills_to_win,
                     )
                 }),
-                // Catch the Battery's end is its rule's: a place held a battery for
-                // `seconds_to_win` (`catch_battery::Holding`), the end delay after it.
+                // Catch the Battery's end is its rule's, derived: a place held a battery for
+                // the goal (`catch_battery_rule::Rule::reached`), the end delay after it.
                 RuleMode::CatchTheBattery => decoded
                     .rules
                     .as_ref()
                     .and_then(|read| read.catch_the_battery.as_ref())
-                    .is_some_and(Holding::ended),
+                    .zip(self.formed.played.map().catch_battery)
+                    .is_some_and(|(rule, params)| rule.reached(params.limits())),
                 RuleMode::Batteries | RuleMode::TimedBatteries => standing.is_some_and(|standing| {
                     rules::gather_finished(standing.points, self.batteries() as u32)
                 }),
@@ -4487,13 +4487,12 @@ impl Game {
             }
         }
         // Catch the Battery's held times: none longer than the match was played, nor than the
-        // goal and the end delay after it.
-        if let Some(holding) = decoded.rules.as_ref().and_then(|read| read.catch_the_battery.as_ref()) {
-            holding.plausible(
-                played,
-                self.formed.played.map().seconds_to_win,
-                self.settings.timing.end_delay_ms,
-            )?;
+        // target (its rule counts no further).
+        if let (Some(rule), Some(params)) = (
+            decoded.rules.as_ref().and_then(|read| read.catch_the_battery.as_ref()),
+            self.formed.played.map().catch_battery,
+        ) {
+            survarium::v026g::catch_battery::plausible(rule, played, params)?;
         }
         if let Some(statistics) = &decoded.statistics {
             let total = |event: usize| -> u32 {
@@ -5410,7 +5409,8 @@ impl Game {
                         .cloned()
                         .unwrap_or_default(),
                     held: state
-                        .and_then(|state| state.rules.as_ref()?.catch_the_battery.as_ref()?.of(index)),
+                        .and_then(|state| state.rules.as_ref()?.catch_the_battery.as_ref())
+                        .map(|rule| rule.held(index)),
                 }
             })
             .collect();

@@ -51,6 +51,7 @@ package
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
+   import survarium.modes.CatchBatteryState;
    import survarium.modes.FfaProgress;
    import survarium.modes.FrozenPlaces;
    import survarium.modes.RevealedPlaces;
@@ -260,6 +261,15 @@ package
       protected const GAME_MODE_FREE_FOR_ALL:uint = 8;
 
       private var _ffaProgress:FfaProgress = new FfaProgress();
+
+      // Catch the Battery (mode 19, docs/notes/catch-the-battery.md "The hud and the messages"): a
+      // free-for-all's Tab list and chat, ranked by held time (catch_battery_held); in the top bar
+      // Team Deathmatch's two bars, full at the target: the viewed player's held time (blue) and the
+      // leader's (red), each as m:ss; the lying batteries on both minimaps, a carrier's dot in the
+      // battery's look. All of it from the last root.catch_battery_update (_catch).
+      protected const GAME_MODE_CATCH_BATTERY:uint = 19;
+
+      protected var _catch:CatchBatteryState = null;
 
       // Artifact Hunt (mode 13, docs/notes/artefact_hunt.md "HUD calls"): the teams' points in Team
       // Deathmatch's bars as Research's, the artefact under them (huntRow), the bases, the artefact and
@@ -1912,10 +1922,22 @@ package
          {
             this.endArtefactHunt();
          }
-         this.player_list.players.ranked = type == this.GAME_MODE_FREE_FOR_ALL;
+         if(type != this.GAME_MODE_CATCH_BATTERY)
+         {
+            this.endCatchBattery();
+         }
+         var solo:Boolean = type == this.GAME_MODE_FREE_FOR_ALL || type == this.GAME_MODE_CATCH_BATTERY;
+         this.player_list.players.ranked = solo;
          // a free for all has no team: its chat has no team tab (GameChat.teamChannel)
-         this.chat.teamChannel = type != this.GAME_MODE_FREE_FOR_ALL;
+         this.chat.teamChannel = !solo;
          this._ffaProgress.hide();
+         if(type == this.GAME_MODE_CATCH_BATTERY)
+         {
+            this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
+            this.minimap.catchBattery = this.tabMinimap.catchBattery = true;
+            this.drawCatchBattery();
+            return;
+         }
          if(type == this.GAME_MODE_FREE_FOR_ALL)
          {
             // Reuse the timer's frame, hiding every team counter.
@@ -2178,7 +2200,8 @@ package
       private function matchTime() : Object
       {
          if(this._gameType == this.GAME_MODE_TEAMDEATHMATCH || this._gameType == this.GAME_MODE_RESEARCH
-            || this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == 12 || this._gameType == this.GAME_MODE_ARTEFACT_HUNT)
+            || this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == 12 || this._gameType == this.GAME_MODE_ARTEFACT_HUNT
+            || this._gameType == this.GAME_MODE_CATCH_BATTERY)
          {
             return this.progress_indicator.match_time_2_tdm;
          }
@@ -2398,6 +2421,11 @@ package
             // the update's (own team first, sudden death's last players)
             this.drawHuntBars();
          }
+         else if(this._gameType == this.GAME_MODE_CATCH_BATTERY)
+         {
+            // the update's held times, not the teams'
+            this.drawCatchBattery();
+         }
          else
          {
             this.set_artifacts_progress(Team.FIRST,team1);
@@ -2475,6 +2503,84 @@ package
          }
          this._hunt = state;
          this.drawArtefactHunt();
+      }
+
+      // Catch the Battery (mode 19), told by the exe patch when it changed and after
+      // hud.initialize_match: own, top, target (held seconds), the lying batteries' count and their
+      // places (CatchBatteryState). A call outside the contract's domains is refused and changes nothing.
+      public function catch_battery_update(... values) : void
+      {
+         var state:CatchBatteryState = CatchBatteryState.parse(values);
+         if(state == null)
+         {
+            return;
+         }
+         if(this._gameType != this.GAME_MODE_CATCH_BATTERY)
+         {
+            this.set_game_type(this.GAME_MODE_CATCH_BATTERY);
+         }
+         this._catch = state;
+         this.drawCatchBattery();
+      }
+
+      // Catch the Battery: each roster place's held seconds (s0..s19), for the Tab list's ranking and
+      // its rows.
+      public function catch_battery_held(... values) : void
+      {
+         var held:Array = [];
+         for(var i:int = 0; i < values.length; i++)
+         {
+            var seconds:Number = Number(values[i]);
+            if(!isFinite(seconds) || seconds < 0 || seconds > CatchBatteryState.MOST_SECONDS)
+            {
+               trace("catch_battery_held refused: place " + i + " (" + values + ")");
+               return;
+            }
+            held.push(int(seconds));
+         }
+         this.player_list.players.held = held;
+      }
+
+      // The bars and the minimaps from _catch; the bars empty before the first update.
+      private function drawCatchBattery() : void
+      {
+         if(this._gameType != this.GAME_MODE_CATCH_BATTERY)
+         {
+            return;
+         }
+         var bar:SrvMatchProgress = this.progress_indicator;
+         var state:CatchBatteryState = this._catch;
+         if(bar.team_1_score)
+         {
+            var target:int = state == null ? 1 : state.target;
+            var own:int = state == null ? 0 : state.own;
+            var top:int = state == null ? 0 : state.top;
+            bar.team1Progress.visible = bar.team_1_score.visible = true;
+            bar.team2Progress.visible = bar.team_2_score.visible = true;
+            bar.team1LastPlayers.visible = bar.team2LastPlayers.visible = false;
+            bar.team_1_score.maximum = bar.team_2_score.maximum = target;
+            bar.team_1_score.value = own;
+            bar.team_2_score.value = top;
+            bar.team1Progress.text = CatchBatteryState.clock(own);
+            bar.team2Progress.text = CatchBatteryState.clock(top);
+         }
+         var batteries:Array = state == null ? [] : state.batteries;
+         this.minimap.setCatchBattery(batteries);
+         this.tabMinimap.setCatchBattery(batteries);
+      }
+
+      // The mode's state forgotten and nothing of it shown (another mode, a new match).
+      private function endCatchBattery() : void
+      {
+         if(this._catch == null && !this.minimap.catchBattery)
+         {
+            return;
+         }
+         this._catch = null;
+         this.player_list.players.held = null;
+         this.minimap.catchBattery = this.tabMinimap.catchBattery = false;
+         this.minimap.setCatchBattery([]);
+         this.tabMinimap.setCatchBattery([]);
       }
 
       // Everything of the mode from _hunt; nothing without one.

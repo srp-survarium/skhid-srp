@@ -1122,7 +1122,7 @@ pub struct PlayerResult {
     /// was trusted, or its games count none.
     pub weapons: Vec<WeaponCounts>,
     /// Catch the Battery: its held time in the last trusted snapshot whose rule read
-    /// (`catch_battery::Holding`). `None`: another mode, or no such snapshot.
+    /// (`catch_battery::read_back`). `None`: another mode, or no such snapshot.
     pub held: Option<HeldMs>,
 }
 

@@ -176,6 +176,12 @@ pub const ARTEFACT_HUNT_WEIGHTS: [(usize, f32); 2] = [
     (event::BRING_VICTORY_ITEM, 50.0),
 ];
 
+/// What Catch the Battery (mode 19) weighs otherwise: its rule counts event 20 (by ones) each
+/// time a place's held time crosses a mark of
+/// 10 s (`catch_battery_rule::MARK_MS`); 5 each, 60 for a
+/// whole win's 12 (`catch-the-battery.md`, "Score").
+pub const CATCH_BATTERY_WEIGHTS: [(usize, f32); 1] = [(event::PUT_VICTORY_ITEM_IN_CONTAINER, 5.0)];
+
 /// What Freeze Tag (mode 12) weighs otherwise: a thaw (event 14, counted
 /// for each fighting teammate within reach of the body thawed) scores as a
 /// kill (the owner, 2026-11-21: "kill rn is fine").
@@ -186,7 +192,8 @@ pub const FREEZE_TAG_WEIGHTS: [(usize, f32); 1] = [(event::THAW, SCORE_WEIGHTS[e
 pub const TDM_KILL_FACTOR: f32 = 3.0;
 
 /// The weights of a match of `game_mode`: `weights`, with Research's own
-/// in mode 5, Freeze Tag's in mode 12, Artifact Hunt's in mode 13 and a Team Deathmatch kill
+/// in mode 5, Freeze Tag's in mode 12, Artifact Hunt's in mode 13, Catch the Battery's in mode 19
+/// and a Team Deathmatch kill
 /// [`TDM_KILL_FACTOR`] times its weight in mode 4. The other modes play
 /// with `weights` as they are.
 pub fn weights_of(game_mode: maps::RuleMode, weights: [f32; SCORE_EVENTS]) -> [f32; SCORE_EVENTS] {
@@ -195,6 +202,7 @@ pub fn weights_of(game_mode: maps::RuleMode, weights: [f32; SCORE_EVENTS]) -> [f
         maps::RuleMode::Research => &RESEARCH_WEIGHTS,
         maps::RuleMode::ArtefactHunt => &ARTEFACT_HUNT_WEIGHTS,
         maps::RuleMode::FreezeTag => &FREEZE_TAG_WEIGHTS,
+        maps::RuleMode::CatchTheBattery => &CATCH_BATTERY_WEIGHTS,
         _ => &[],
     };
     for &(event, weight) in own {
@@ -720,6 +728,10 @@ pub const SRPX_PRIVATE_ROOM: u8 = 8;
 /// each of its three kits' [`Order`] ([`Order::nibbles`], a kit it lacks the default), the pockets
 /// the match's. Sent only when an order is not the default; none: every kit the game's own order.
 pub const SRPX_QUICK_KEYS: u8 = 9;
+/// The entry of a Catch the Battery map's options ([`maps::GameMode::CatchTheBattery`]): one byte,
+/// 1. It puts the free-for-all exe patch in its state of own sides without a kill target (its
+/// spawns, spawn history and voice for all; `catch-the-battery.md`, "Free for all's part").
+pub const SRPX_CATCH_BATTERY: u8 = 10;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
 pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 
@@ -1391,6 +1403,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
             }
             (SRPX_BLACKOUT, [1]) => block.replace(SrpBlock::Blackout).is_none(),
             (SRPX_FREEZE_TAG, [1]) => block.replace(SrpBlock::FreezeTag).is_none(),
+            (SRPX_CATCH_BATTERY, [1]) => block.replace(SrpBlock::CatchTheBattery).is_none(),
             (SRPX_FREE_FOR_ALL, &[low, high]) if (low, high) != (0, 0) => block
                 .replace(SrpBlock::FreeForAll {
                     kills_to_win: u16::from_le_bytes([low, high]),
@@ -1459,6 +1472,7 @@ fn write_srp_block(
         SrpBlock::Plain => {}
         SrpBlock::Blackout => entries.extend([SRPX_BLACKOUT, 1, 1]),
         SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
+        SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
         SrpBlock::FreeForAll { kills_to_win } => {
             entries.extend([SRPX_FREE_FOR_ALL, 2]);
             entries.extend(kills_to_win.to_le_bytes());
@@ -1498,6 +1512,8 @@ enum SrpBlock {
     Blackout,
     /// [`SRPX_FREE_FOR_ALL`].
     FreeForAll { kills_to_win: u16 },
+    /// [`SRPX_CATCH_BATTERY`].
+    CatchTheBattery,
 }
 
 impl SrpBlock {
@@ -1509,9 +1525,7 @@ impl SrpBlock {
             maps::GameMode::FreeForAll => Self::FreeForAll {
                 kills_to_win: u16::try_from(map.map().kills_to_win).unwrap_or(u16::MAX),
             },
-            // NOT DESIGNED: Catch the Battery's entry (its seconds to win for the hud, say) is the
-            // exe's design; until then its options have none.
-            maps::GameMode::CatchTheBattery => Self::Plain,
+            maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries
             | maps::GameMode::TeamDeathmatch

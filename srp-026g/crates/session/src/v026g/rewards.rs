@@ -1825,6 +1825,9 @@ pub fn history_record(
 ) -> Option<MatchRecord> {
     let result = judged.result;
     let research = result.mode == GameMode::Research;
+    // Catch the Battery counts its held-time marks in event 20 (`static_info::CATCH_BATTERY_WEIGHTS`):
+    // no battery is delivered.
+    let delivers = !matches!(result.mode, GameMode::Research | GameMode::CatchTheBattery);
     let decided = judged.winners.decided();
     let mut players: Vec<history::PlayerRecord> = Vec::new();
     // By line: its held time (Catch the Battery's), when the numbers can be used.
@@ -1870,10 +1873,10 @@ pub fn history_record(
                     melee_kills: count(event::MELEE_KILL),
                     // Research counts its captures where a battery
                     // mode counts a delivery's share (`event`).
-                    batteries: if research {
-                        0
-                    } else {
+                    batteries: if delivers {
                         count(event::PUT_VICTORY_ITEM_IN_CONTAINER)
+                    } else {
+                        0
                     },
                     capture_hundredths: if research {
                         count(event::RESEARCH_CAPTURE)

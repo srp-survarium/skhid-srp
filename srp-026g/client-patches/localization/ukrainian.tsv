@@ -4046,7 +4046,6 @@ st_srp_hud_artefact_hunt_carrying	Ви несете артефакт
 st_srp_hud_artefact_hunt_sudden_death	Раптова смерть
 st_srp_hud_blackout_intro	Блекаут: несіть батареї до пристрою своєї команди. Інтерфейс і маркери влучань приховані для занурення. Утримуйте Tab: боєзапас, здоров’я, чат; після смерті — вибір комплекту.
 st_srp_hud_blackout_start	Блекаут\nНесіть батареї до пристрою своєї команди.\nІнтерфейс і маркери влучань приховані. Утримуйте Tab, щоб побачити боєзапас і здоров’я.
-st_srp_hud_catch_battery_start	Злови батарею. Утримай батарею 2:00, щоб перемогти
 st_srp_hud_freeze_draw	Нічия
 st_srp_hud_freeze_frozen	Заморожений (%1$s)
 st_srp_hud_freeze_help	Заморозьте всіх суперників. Перемагає команда, що виграє 5 раундів. Стійте в межах 2 м від замороженого союзника 4 секунди, щоб розморозити його.
@@ -4589,6 +4588,7 @@ st_stamina_spending_speed_name	Витривалість
 st_start_chat_action	Чат
 st_start_match_welcome_message	Знайдіть батареї і доставте їх на базу!
 st_start_match_welcome_message_13	Полювання на артефакт. Доставте артефакт на базу своєї команди
+st_start_match_welcome_message_19	Злови батарею. Утримай батарею %1$s, щоб перемогти
 st_start_match_welcome_message_2	Знайдіть і захистіть місця зарядки батарей!
 st_start_match_welcome_message_3	Знищіть якомога більше супротивників!
 st_start_match_welcome_message_5	Знайдіть і захопіть дослідницькі установки!

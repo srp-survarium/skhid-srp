@@ -11,6 +11,7 @@ package survarium.controls
    import survarium.constants.Colors;
    import survarium.constants.SquadState;
    import survarium.constants.TeamSide;
+   import survarium.modes.CatchBatteryState;
    import survarium.modes.FrozenPlaces;
    
    public class PlayerListRenderer extends Button implements IListItemRenderer
@@ -110,6 +111,7 @@ package survarium.controls
                this.ui_score.text = _data.score;
             }
             this.showStats(!this.namesOnly);
+            this.showHeld(_data.held == undefined || this.namesOnly ? null : CatchBatteryState.clock(int(_data.held)));
             if(this.background)
             {
                if(_data.isLocal == true)
@@ -221,6 +223,40 @@ package survarium.controls
             this._nameWidth = this.ui_name.width;
          }
          this.ui_name.width = shown ? this._nameWidth : this.columnsRight() - this.ui_name.x;
+      }
+
+      // Catch the Battery's held time (PlayerList.held), m:ss in a column of the kills' look just
+      // left of them, the name ending before it; null hides it.
+      private var _heldText:TextField = null;
+
+      protected function showHeld(text:String) : void
+      {
+         if(text == null)
+         {
+            if(this._heldText != null)
+            {
+               this._heldText.visible = false;
+            }
+            return;
+         }
+         if(this._heldText == null)
+         {
+            var t:TextField = new TextField();
+            t.embedFonts = this.ui_kills.embedFonts;
+            t.defaultTextFormat = this.ui_kills.getTextFormat();
+            t.filters = this.ui_kills.filters;
+            t.selectable = t.mouseEnabled = false;
+            t.width = this.ui_kills.width;
+            t.height = this.ui_kills.height;
+            t.x = this.ui_kills.x - this.ui_kills.width;
+            t.y = this.ui_kills.y;
+            this.ui_kills.parent.addChild(t);
+            this._heldText = t;
+         }
+         this._heldText.text = text;
+         this._heldText.textColor = this.ui_kills.textColor;
+         this._heldText.visible = true;
+         this.ui_name.width = Math.min(this.ui_name.width,this._heldText.x - this.ui_name.x);
       }
 
       private function columnsRight() : Number
