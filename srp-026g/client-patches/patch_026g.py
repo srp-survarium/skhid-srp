@@ -3239,6 +3239,9 @@ INSTALLS[0xA54A0] = (ENTRY, "btDbvt compound ray walk: reserve room for 128 pend
 INSTALLS[0xA55EE] = (JUMP, "compound ray: initialize the local pointer array, then stock root push", None, None)
 INSTALLS[0xA5822] = (JUMP, "compound ray: release a replaced heap array after growth", None, None)
 INSTALLS[0xA58D0] = (JUMP, "compound ray: release a heap array before the original epilogue", None, None)
+INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes in the frame", None, None)
+INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
+INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
 
 # Patch 262 expands the triangle mesh node's two quantized bounds.
@@ -4696,9 +4699,9 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
-                    # The compound walk's final heap free displaces inc [gNumAlignedFree].
+                    # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
-                    expected_relocations = [0xA58D2] if va == 0xA58D0 else []
+                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
                     if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
                         sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT
