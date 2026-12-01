@@ -60,7 +60,8 @@ recorded before it play out otherwise and are refused (`simulation_changes.tsv` 
 A mouse turn changes the player's aim immediately. The world model follows
 small corrections over 50 ms. For a flick it can take up to 175 ms to reach
 the new heading. The draw and damage skeletons apply the same rotation about
-the feet after evaluating the active movement clip. The carried artefact
+the feet after evaluating the active movement clip, and both stand the body
+22 cm further forward, on that axis ([standing-turn.md](standing-turn.md)). The carried artefact
 follows the same hand. First-person look, movement, jumping and the 20 Hz
 simulation retain their existing timing.
 

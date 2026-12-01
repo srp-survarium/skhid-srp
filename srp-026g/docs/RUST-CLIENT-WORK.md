@@ -3,6 +3,37 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — the body on its turn axis, the planted step removed
+
+After revision 79 went live the owner and MASLENOK666 reported legs that do
+not follow the body when strafing with a moving camera. The planted-foot
+layer faded by the controller's velocity, which is the fall and slide
+velocity alone (0 on walkable ground at any speed), so it held the boots of
+every running player on the foot targets of his camera turns. It is removed: `standing_turn.rs` and `footwork.rs`
+are gone, the legs turn with the body, and a snapshot's turn record carries
+no foot transfer (the parser still reads revision 79's).
+
+The body is drawn and hit 22 cm further forward, on the capsule's axis
+(`observer_turn.rs`, `ON_AXIS`; measurements in
+[the note](notes/standing-turn.md)). The draw step now runs inside the
+ragdoll's bone hook, between the held artefact and the corpse capture, so a
+ragdoll starts from the pose that was on screen.
+
+- **Implemented, tested.** The patches crate's tests pass (722). Clippy
+  stops only on `hold_keys.rs:96` (`manual_is_multiple_of`), as on main.
+  `subtick-hits` passes. `check_world_roundtrip_026g.py`, run alone, passes
+  (a revision 79 foot transfer is read and saved back without it);
+  `ffa-native` stops before it in `check_late_join_026g.py`'s
+  `native_preparation`, as in every run of 2026-12-01 on main.
+  `check_ragdoll_026g.py`, `check_artefact_carry_026g.py` and
+  `check_weapon_pickup_026g.py` fail here exactly as they fail on revision
+  79's own tree (an unmapped read at mt_draw's 0x247716, another in
+  artefact_carry's site, and a HUD expectation): not this change's.
+- **Not played, not released.** The local build is
+  `private/local-clients-turn-pivot` (`survarium_skhid.turn-pivot.exe`).
+  To look at in the game: muzzle flashes and shells on other players'
+  guns, name tags, the first frames of a death, bodies against walls.
+
 ## 2026-12-01 — owner standing-turn playtest
 
 The owner watched the scripted second client in local Military Warehouses

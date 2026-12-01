@@ -22,11 +22,6 @@ handler = "on_load"
 order = -1
 
 [[hook]]
-site = "player_draw.bones"
-handler = "on_draw"
-order = 1
-
-[[hook]]
 site = "carry.damage_bones"
 handler = "on_damage"
 order = 1
