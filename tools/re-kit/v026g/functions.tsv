@@ -2601,5 +2601,20 @@ va	status	ref_021d	name
 0x000e8c10	verified		try_to_allocate_arenas(regions,managed,unmanaged,only_resources)
 0x000e8430	observed		allocate_arenas(regions,resource_regions,start_address,only_resources)
 0x000e9f60	verified		iterate_regions<regions_filler>
+0x00064ed0	reviewed	0x00047f8d	vostok::sound::ogg_encoded_sound_interface::decompress
+0x00065ea0	reviewed	0x000488a6	ogg_malloc_impl
+0x00065ec0	reviewed	0x000488bf	ogg_calloc_impl
+0x000660c0	reviewed	0x00048a31	vostok::sound::ogg_utils::decompress
+0x00074410	reviewed	0x000559db	bullet_alloc
+0x00074440	reviewed	0x000559fc	bullet_free
+0x00155fe0	reviewed		vostok::buffer_vector<vostok::render::requested_streamable_texture>::erase
+0x00156690	reviewed		vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase
+0x00402b60	reviewed		ov_pcm_seek
+0x004037c0	reviewed		ov_pcm_tell
+0x00156930	observed		vostok::render::find_requested_streamable_texture [descriptive]
+0x00156d10	reviewed		vostok::render::streaming_ready_texture::streaming_ready_texture
+0x0008a130	reviewed		btAlignedAllocDefault
+0x000684c9	reviewed		vorbis_staticbook_unpack
+0x0006cd6c	reviewed		res0_look
 0x000a58f0	reviewed		btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>
 0x000a2c30	reviewed		btCollisionWorld::objectQuerySingle::VolumeTester::Process
