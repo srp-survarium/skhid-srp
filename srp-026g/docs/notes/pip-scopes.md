@@ -651,3 +651,80 @@ the main menu movie. Not run in a game, no rig capture, no checks.
   cascades' cache kept, their cut: this view fits and draws its own cascades in the same stage),
   patch 215 (the first person's motion vectors, beside this patch's previous view per draw), patch
   234 (the scene's model culling). Look standing and moving in the rig before an exe goes out.
+
+## 14. Every scope with the weapon view (2026-12-01, exes `pip-main-2` to `pip-main-10` of the rig)
+
+The owner: "make sure they all look good in scopes, since the scopes were never designed (in 3d
+sense) for that". Looked at in the rig over the live revision 79 content (Fire Station, the
+garage; `--turn 0:0`), lens off and on, standing and strafing: the fifteen kits of round 4, the six
+rifles with an optic of their own, and every pair of a gun and a magnified shop optic (401 pairs of
+ten optics, one aimed picture each).
+
+**1. The lens follows the weapon view (PROVEN, fixed).** Since revision 74 the foreground draws what
+is held at its own projection (patch 161's lens in the draw command: 32.5 degrees through a scope,
+`weapon-view-settings.md`). The lens was placed with the world's projection: 2.2 times too small
+inside the real eyepiece (the PSO-1 0.146 of the half height), and the picture's reticle, drawn at the
+picture's world projection, twice too big.
+- The game's thread says what each draw it queues is (`pip_scopes::LensView`), and the weapon view
+  (`attachments/view.rs`, `on_view_submit`) writes that draw's lens into its command: the frame's
+  takes what is held as without the picture (its own lens, else the zoomed world's scale the game
+  gave the frame, which the lens replaces with the unzoomed one: the six rifles' own optics); the
+  picture's takes the same narrowed as the picture is, so the reticle has on the screen the size it
+  has today.
+- The lens is placed with the projection the foreground draws the optic with
+  (`attachments::held_projection`).
+- So a scope's size with the lens is the player's Weapon FOV in scopes: each optic as large as today's
+  scope (table below), larger at a smaller angle.
+
+**2. What stood in the picture (PROVEN, fixed).** At the lens's real size the picture's field is 2.6
+to 7 degrees each way, and showed what the 1.2 to 3 degrees of the earlier rounds did not.
+- The aimed model's body: its surfaces on the lit and G-buffer lists were kept with its reticle.
+  Now what is larger than its glass is left out (`second_view::outside_glass`: the reticle's lines
+  and the dot lie within the glass; the PSO-1's reticle lines are opaque geometry, so "no opaque
+  surface" was not the rule).
+- The optic's own coated glass (two rings, the rear and the front glass) and the dot a second time:
+  stage_forward::execute (0x1AB900) draws the first-person list too (it copies +0C4B8h..+0C4BCh at
+  0x1AB9B6 with the first-person projection), before execute_foreground, where alone the list was
+  filtered. It is now filtered at `gbuffer.models` as well.
+- The player's own fingers: his model (player +F290h: hands and body) is a world model, which the
+  game's scope hides (set_model_visible, 0x244BCF) and the lens leaves in the scene. The picture's
+  lists leave its surfaces out (`Keep::Only { hidden }`).
+
+**3. The optics' own geometry.** Each optic has one lens size on every gun (the fits put the eye at
+the optic's own place); the SKS draws at 22.8 degrees, so its optics are larger, as today.
+
+```
+optic              lens (of the half height)   pairs
+Leupold 3-7        0.710                       22
+1P69 Hyperon       0.676                       35
+ACOG TA31, TA01    0.648   (SKS 0.939)         65, 64
+ELCAN SpecterDR    0.875   (SKS 1.268)         59
+Leupold Mk4        0.828                       40
+PSO-1              0.662   (its own glass 0.319)   24
+PSO-1 old          0.701   (its own glass 0.438)   22
+PU 3.5x            0.425                       1
+aperture           0.492 to 0.713              69
+```
+
+- The two PSO-1s' own rear glass is 50 to 58 mm down a rubber eyecup. An optic whose own glass is
+  more than 25 mm behind the aimed model's (`OWN_GLASS_DEPTH`) takes the aimed model's glass as the
+  lens: in the eyecup's mouth, as large as today's scope. The eyecup's wall behind it is covered.
+  The author's pick: the owner has not seen it.
+- The six rifles with an optic of their own and no shop optic (SVD, VSS, VSK-94, Rem 700, SV-98,
+  VSSK): their aimed models have no lens glass the lens knows (no 60-triangle fan), so they are
+  today's scope with the option on, from the aim's first frame. Open: read their glass.
+- The ELCAN's aimed model (today's scope, lens off) has a notch in its right edge on the AKMN and the
+  SKS: the content's, seen in the lens-off pictures; not this patch's.
+
+**4. The exit pupil's shadow.** A strafe's sway takes the eye 0.03 to 0.13 glass radii off the axis:
+with the gain of 6 half the picture went dark at each step. The shadow now begins 0.1 of a radius off
+(`PUPIL_FREE`: an eye box). The author's pick.
+
+**5. Cost** (1080p, RTX 3060 Ti, the rig with other captures on the GPU; medians of the log's lines).
+Aimed, today's scope: render thread 4.0 ms, GPU 3.9 ms a frame. Aimed with the lens: the frame 4.9 and
+4.3 to 4.6, the picture 1.1 to 1.3 and 0.7 to 0.9 (768 and 1024 px: the lens is now that wide; 512
+only for the PU). So about 2 ms of the render thread and 1.3 ms of GPU over today's scope, while aimed.
+Not measured: outdoors with the sun's cascades, 1440p, a match.
+
+**Not looked at:** in a match by the owner; the sun's cascades (patches 230, 222) and patch 234
+against the second view beyond the pictures of the rig.
