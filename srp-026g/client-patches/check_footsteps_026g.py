@@ -8,7 +8,9 @@ player_equipment_sound_effect::on_player_sound_event (0x2A6470) run whole,
 in the original and in the patched exe, on a made-up effect, player, world
 core and event, on_foot_step (0x2A6520) and the three rustles (0x2A6580,
 0x2A6630, 0x2A66C0) stubbed to record their calls:
-1. a step past the core's newest played time (+18FC4h) plays in both;
+1. a step past the core's newest played time (+18FC4h) plays in both; in
+   the patched exe not when its foot played less than 250 ms before (two
+   clips of a blend, into or out of a sprint too, report one contact);
 2. a step at or before it (a re-simulation): the original drops it; the
    patched exe plays it when it is less than 250 ms before the played time
    and its foot played nothing in the 250 ms before it, so a copy of a step
@@ -177,19 +179,23 @@ def sprint_audio(built):
         node = run.read(node + 4)
     assert set(bindings) == {b"srp_movement_audio", b"srp_body_contacts"}
     binding = bindings[b"srp_movement_audio"]
-    for start, offset in ((1000, 2), (4000, 1)):
-        run.word(PLAYER + 0x324, start)
-        site(0x336A3D, 0x336A43, [(UC_X86_REG_EAX, PLAYER), (UC_X86_REG_ECX, 1)])
-        heard = []
-        for beat in range(12):
-            frame = offset + 6 * beat
-            time = start + round(frame * 1000 / 30)
-            calls = run.event(beat % 3, time, time - 50, effect=effect, binding=binding)
-            heard.extend((frame, which) for what, owner, which in calls if what == 'step' and owner == effect)
-            assert run.event(beat % 3, time, time, effect=effect, binding=binding) == []
-        assert heard == [(offset + 12 * i, (RIGHT, LEFT)[i % 2]) for i in range(6)], heard
+    # In a sprint #3019's markers (the movement channel's domains 0..2) are
+    # nothing; its clips' own contacts (srp_body_contacts) are the steps.
+    for domain in (0, 1, 2):
+        assert run.event(domain, 1000 + domain, 950, effect=effect, binding=binding) == []
+    body = bindings[b"srp_body_contacts"]
+    assert run.event(8, 1100, 1050, effect=effect, binding=body) == [("step", effect, RIGHT)]
+    # A blend into a sprint (the state a sprint's): the two clips' contacts of
+    # a foot less than 250 ms apart are one; out of it (a run's), the same.
+    step = lambda foot: [("step", effect, foot)]
+    assert run.event(0, 2000, 1950, effect=effect) == step(LEFT)
+    assert run.event(0, 2060, 2010, effect=effect) == []
+    assert run.event(1, 2100, 2050, effect=effect) == step(RIGHT)
+    assert run.event(0, 2249, 2200, effect=effect) == []
+    assert run.event(0, 2250, 2200, effect=effect) == step(LEFT)
     run.word(state + 0x24, 2)
-    assert run.event(0, 8000, 7950, effect=effect, binding=binding) == []
+    assert run.event(0, 2400, 2350, effect=effect) == []
+    assert run.event(0, 2500, 2450, effect=effect) == step(LEFT)
     selector, clips, handle, entry, name = (DATA + 0x22000 + 0x800*i for i in range(5))
     run.word(state + 0x18, selector)
     run.word(selector + 0x40, clips)
@@ -214,9 +220,13 @@ def sprint_audio(built):
         assert outputs() == expected, (channel, outputs(), expected)
     run.event(1, 12000, 11950, effect=effect)
     assert outputs() == (2, 2), "ordinary contact after scoped callbacks produces both outputs"
+    run.word(state + 0x24, 3)
+    run.event(7, 13000, 12950, effect=effect, binding=body)
+    assert outputs() == (3, 3), "a sprint clip's own contact in a sprint: its sound and its ground marks"
     site(0x2FF562, 0x2FF568, [(UC_X86_REG_EBP, item)])
     assert all(run.read(r) == 0 for r in bindings.values())  # native unsubscribe released both functors
-    print("ok sprint subscription lifecycle, 18-frame body, independent 24-frame rifle and pistol contacts, repeated events and weapon-specific left strafe")
+    print("ok movement channel subscription lifecycle, a sprint's steps on its clips' own contacts, one contact a foot"
+          " through a blend into and out of a sprint, weapon-specific left strafe and split sound and ground contacts")
 
 
 def main():

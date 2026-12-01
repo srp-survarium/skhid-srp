@@ -628,8 +628,7 @@ sound_proxy.construct_cone	0x5AB07	lohook	-	8	-	proxy=ESI:vostok::sound::sound_i
 sound_proxy.place_once	0x658D3	lohook	-	5	-	proxy=EBX:vostok::sound::sound_instance_proxy arguments=EBP:vostok::sound::play_once_arguments	emit_and_play_once has a new placed proxy, before putting its position in the proxy and posting its play. Replays mov edx,[ebx] / mov eax,[ebp+0Ch].
 sprint_audio.listen	0x29565D	lohook	-	6	-	item=EDI:survarium::step_item player=EBP:survarium::player	After subscribing the real equipment sound callback at 0x295658. The alternate no-op subscriber skips this site.
 sprint_audio.remove	0x2FF562	lohook	-	6	-	item=EBP:survarium::step_item	Weapon controller deactivation immediately before removing its player_sound_events subscription with the held item key.
-sprint_audio.begin	0x336A3D	lohook	-	6	-	player=EAX:survarium::player	Sprint state initialize has the player from state+1Ch and sets its sprint flag before returning.
-sprint_audio.beat	0x2A6470	callback	engine_player_sound_event	-	-	-	A member callback with the same ABI as on_player_sound_event. Installed on the dedicated sprint and left-strafe audio channels.
+sprint_audio.beat	0x2A6470	callback	engine_player_sound_event	-	-	-	A member callback with the same ABI as on_player_sound_event. Installed on the movement audio and body contact channels of the retimed run and crouch clips.
 memory.free_region	0xE9FE8	lohook	-	8	next@0xEA013	frame=ESP:vostok::free_region_frame	eligible MEM_FREE region, cursor already advanced: ECX size, EBP allocation granularity; next skips inserting this descriptor
 sound_proxy.construct_point	0x5A7ED	lohook	-	8	-	proxy=ESI:vostok::sound::sound_instance_proxy	Point proxy constructor, after writing sound type 0, before publishing the proxy. Replays movss [esi+88h],xmm0.
 step.contact_sound	0x248BA7	lohook	-	10	visuals@0x248BFC	-	Material has a sound, scratch reference is still null. Skip its acquisition and playback for a body-only contact.

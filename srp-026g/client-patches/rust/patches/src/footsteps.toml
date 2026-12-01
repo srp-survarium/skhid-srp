@@ -26,10 +26,6 @@ site = "sprint_audio.remove"
 handler = "on_sprint_remove"
 
 [[hook]]
-site = "sprint_audio.begin"
-handler = "on_sprint_begin"
-
-[[hook]]
 site = "sprint_audio.beat"
 handler = "on_sprint_beat"
 

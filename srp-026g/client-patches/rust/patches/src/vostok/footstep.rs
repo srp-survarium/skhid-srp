@@ -238,47 +238,6 @@ impl EventLine {
 
 const MOVEMENT_CHANNELS: [&[u8]; 2] = [b"srp_movement_audio\0", b"srp_body_contacts\0"];
 
-/// The three equally spaced knots on each unaltered 18-frame sprint pose.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum SprintMarker {
-    First,
-    Second,
-    Third,
-}
-
-impl SprintMarker {
-    fn parse(value: u8) -> Option<Self> {
-        match value {
-            0 => Some(Self::First),
-            1 => Some(Self::Second),
-            2 => Some(Self::Third),
-            _ => None,
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::First => Self::Second,
-            Self::Second => Self::Third,
-            Self::Third => Self::First,
-        }
-    }
-}
-
-/// A player's current body in a match place. A replacement kit can reuse that place.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct SprintActor {
-    pub place: u8,
-    body: StepSource,
-}
-
-/// # Safety
-/// The player lives for this callback.
-unsafe fn sprint_actor(player: raw::Player) -> SprintActor {
-    // SAFETY: the place is a byte in this live player.
-    SprintActor { place: unsafe { read(player.place()) }, body: StepSource(player.address()) }
-}
-
 /// The same owner and animated object as the native player_sound_events subscription.
 pub struct MovementSubscription<'t> {
     _thread: &'t super::Thread,
@@ -328,24 +287,14 @@ impl<'t> MovementSubscription<'t> {
             }
         }
     }
-
-    pub fn actor(&self) -> SprintActor {
-        // SAFETY: the subscription borrows its live player through the hook.
-        unsafe { sprint_actor(self.player) }
-    }
 }
 
-/// A real entry into the sprint logic state, on the player's simulation clock.
-pub fn sprint_start(ctx: &Context<'_>) -> Option<(SprintActor, SimTime)> {
-    // SAFETY: EAX is the sprinting player until initialize returns.
-    let player = unsafe { raw::site::sprint_audio_begin::player(ctx)? };
-    // SAFETY: both fields belong to this live player.
-    unsafe { Some((sprint_actor(player), SimTime(read(player.time())))) }
-}
-
-/// The native rifle and pistol sets both select the AK left-strafe clip.
+/// A contact of the movement channels. The native rifle and pistol sets both
+/// select the AK left-strafe clip.
 pub enum MovementCue {
-    Sprint(SprintMarker),
+    /// A sprint clip's own contact (its native one, `srp_body_contacts`) while
+    /// the state is a sprint's: sound, decal and particles.
+    Sprint(Foot),
     LeftStrafe,
     Audio(Foot),
     Body(Foot),
@@ -384,8 +333,7 @@ impl<'t> MovementEffect<'t> {
         let effect = self.effect?;
         let params = event.parameters()?;
         // SAFETY: both objects live through this synchronous callback. The native
-        // sound handler uses this player identity test. Ignore outgoing blends
-        // after leaving sprint, even if an old clip still signals a marker.
+        // sound handler uses this player identity test.
         unsafe {
             let player = effect.player()?;
             if read(params.object()) != player.address() {
@@ -393,7 +341,8 @@ impl<'t> MovementEffect<'t> {
             }
             let state = effect.logic()?.state()?;
             let cue = match (read(state.movement()), read(params.domain())) {
-                (3, domain @ 0..=2) => MovementCue::Sprint(SprintMarker::parse(domain)?),
+                (3, 7) => MovementCue::Sprint(Foot::Left),
+                (3, 8) => MovementCue::Sprint(Foot::Right),
                 (1..=4, 5) => MovementCue::Audio(Foot::Left),
                 (1..=4, 6) => MovementCue::Audio(Foot::Right),
                 (1..=4, 7) => MovementCue::Body(Foot::Left),
@@ -403,7 +352,7 @@ impl<'t> MovementEffect<'t> {
                 (2, 4) if !rifle_contacts(state) => MovementCue::LeftStrafe,
                 _ => return None,
             };
-            Some(MovementPulse { actor: sprint_actor(player), time: SimTime(read(params.time())),
+            Some(MovementPulse { body: StepSource(player.address()), time: SimTime(read(params.time())),
                 cue, thread: self.thread, effect })
         }
     }
@@ -411,7 +360,8 @@ impl<'t> MovementEffect<'t> {
 }
 
 pub struct MovementPulse<'t> {
-    pub actor: SprintActor,
+    /// The player whose body animates (the native event's object).
+    body: StepSource,
     pub time: SimTime,
     pub cue: MovementCue,
     pub thread: &'t super::Thread,
@@ -425,7 +375,7 @@ impl MovementPulse<'_> {
         // private parameters so other subscribers always see the original pulse.
         unsafe {
             let p = params.handle();
-            *p.object() = self.actor.body.0;
+            *p.object() = self.body.0;
             *p.time() = self.time.0;
             *p.domain() = foot.index() as u8;
             raw::engine_player_sound_event(Some(self.effect), Some(p));

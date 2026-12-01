@@ -86,23 +86,44 @@ The 0.26g client uses 46 tagged locomotion clips. The comparison in
 first-person audio tracks for the corresponding gait, direction and weapon family.
 The 0.26g rig shares its contact track between the two listening perspectives.
 First-person and observer material pairs still select their respective retail mixes.
-The retail third-person diagonal rifle sprint clips also contain markers at 1 and
-13. The shared 0.26g clock follows the first-person rifle track at 2 and 14.
-Simultaneous first- and third-person delivery on those diagonals has not been
-compared in a running retail match.
 
 Eight run and crouch clips change the sounding foot or contact frame. The rifle
 and pistol tables share the 0.26g left and left-fire run clips. Their right foot
 sounds at frame 2. A separate channel selects the left contact at frame 13 for
 the native rifle animation family or frame 14 for the pistol family. An unknown
-animation family retains the original frame 14. Six sprint
-clips carry a dedicated `srp_movement_audio` event channel. Their bones, other
-channels and 18-frame pose timing remain byte-identical to the mounted originals.
-Retail's 24-frame sprint audio loop has rifle contacts at frames 2 and 14,
-and pistol contacts at 1 and 13. The existing 0.26g clip supplies three markers
-spaced six animation frames apart. A per-player audio clock counts four such
-markers per sound loop. Over 72 frames the body completes four cycles and the
-sound completes three, following native playback speed through the markers.
+animation family retains the original frame 14.
+
+The six sprint clips (`ak` and `tt33`, forward and the two diagonals) carry
+#3019's `srp_movement_audio` markers (three, six frames apart) and their own
+contacts on `srp_body_contacts`: right 1, left 10 (9 for the pistol) of 18 frames,
+the stock ones. While sprinting a step sounds on those contacts, with its decal
+and particles (`MovementCue::Sprint`); the markers play nothing. Retail's 24-frame
+sprint sound loop (#3019, rev79: a clock counting four markers a sound loop) put
+three sound cycles on four strides, off the feet, and restarted at every sprint.
+
+Where the boots are down, from the clips' own curves with their root motion (the
+first moment, on a tenth-of-a-frame grid, at which a foot's ankle and toe bones
+are both within 1 cm of their lowest heights in the loop): left 8.5 (8.6 on
+`sprint_left`), right 17.9, in all six (their legs are the same). The ankle is
+within 1 cm at about 8.1 and 16; the foot stops sliding at 9 and 18
+(`anim_intervals` marks 9 and 0). So the stock contacts are 0.5 to 1.5 frames
+(17 to 50 ms at 30 frames a second) after the boot is down.
+
+The clips stay as rev79 has them: moving or removing a knot of a channel the
+player subscribes changes what a match computes. The animation tree ticks to each
+such event (0.10b `n_ary_tree::tick`) and sets the clip's time there, and the
+pose feeds the simulation. A replay of a recorded v79 match with the same exe
+and clips whose sprint and strafe event knots alone differed (the bones byte for
+byte) put a player 7.4 m off within 615 ticks; repacked identical clips, and a
+changed exe alone, 0.
+
+A blend between clips plays the outgoing and the incoming one together for 0.3 s
+and each reports its own contacts at its own phase. Two of one foot less than
+250 ms apart are one contact (`footsteps.rs`, the first heard). A replay of a
+recorded v79 match through a build that played the sprint's native contacts and
+dropped only a contact at the same time (the step log) had a same-foot pair 4 to
+123 ms apart after 13 of its 42 leaves of a sprint, and 15 more (2 to 240 ms)
+in run, walk and crouch states.
 
 The 14 edited clips keep their original left and right visual contacts on
 `srp_body_contacts`. A native contact from that channel selects the ground and
@@ -110,10 +131,10 @@ plays its decal and particles. The retail-timed audio contact uses the same grou
 lookup and plays only its sound. Each stream has its own duplicate guard.
 
 The held item registers the companion channels beside its normal sound
-subscription and unregisters them on deactivation. Entering sprint starts the clock. Equal or older
-marker times are ignored, including repeats during resimulation. The native
+subscription and unregisters them on deactivation. The native
 foot handler receives the contact and still selects ground, view and equipment.
-Changing the audio channel touches neither the damage bones nor serialized state.
+Changing the audio channel touches neither the damage bones nor serialized state, but
+the times of its knots are part of what a match computes (above).
 
 ## A sound from another room (`force_mono`)
 
