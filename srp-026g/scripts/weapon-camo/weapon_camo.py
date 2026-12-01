@@ -80,13 +80,13 @@ def config_value(buf, path):
 def mesh(buf):
     """(uv[n,2], triangles[m,3], bone[n] or None) of a converted_model: a vertex chunk (3) of `count`
     vertices whose last 8 bytes are the UV as two floats, then the 16-bit index chunk (4). A skinned
-    vertex (36 bytes) holds its one bone's number after the position."""
+    vertex (36 bytes) holds its one bone's number in the byte after the position."""
     kind, size, count = struct.unpack_from('<III', buf, 0)
     assert kind == 3 and (size - 4) % count == 0, 'no vertex chunk'
     stride = (size - 4) // count
     raw = np.frombuffer(buf, dtype=np.uint8, count=count * stride, offset=12).reshape(count, stride)
     uv = raw[:, stride - 8:].copy().view('<f4').reshape(count, 2).astype(np.float64)
-    bone = raw[:, 12:16].copy().view('<u4').reshape(count) if stride == 36 else None
+    bone = raw[:, 12].astype(np.int64) if stride == 36 else None
     at = 12 + count * stride
     kind, _, indices = struct.unpack_from('<III', buf, at)
     assert kind == 4 and indices % 3 == 0, 'no index chunk'

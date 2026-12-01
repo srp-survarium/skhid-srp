@@ -20,7 +20,7 @@ def mesh(quads, bones=None):
         n = len(verts)
         verts += [(u, v, bones[q] if bones else 0) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
         idx += [n, n + 1, n + 2, n, n + 2, n + 3]
-    body = b''.join(bytes(12) + struct.pack('<I', bone) + bytes(12) + struct.pack('<2f', u, v) for u, v, bone in verts)
+    body = b''.join(bytes(12) + bytes([bone]) + bytes(15) + struct.pack('<2f', u, v) for u, v, bone in verts)
     out = struct.pack('<III', 3, 4 + len(body), len(verts)) + body
     return out + struct.pack('<III', 4, 4 + 2 * len(idx), len(idx)) + struct.pack('<%dH' % len(idx), *idx)
 

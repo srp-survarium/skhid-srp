@@ -47,6 +47,10 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
 - **Where it shows.** Wherever a weapon model is built (weapon_cook): the lobby's character, the
   match (first and third person, one model), replays. The weapon shows plain for a moment and
   takes the camouflage when its bake lands (the lobby's decal editor does the same on armour).
+- **How many surfaces.** [srp] A weapon's first 16 (`MAX_SURFACES` of patch 44). Until 2026-12-01
+  its first 8: of the 0.69d0 bodies the AKMSU has 11 and the HK416, the SCAR-H and the Glock 17
+  9 each, and a surface past the eighth stayed plain whatever its mask said (the HK416's
+  magazine).
 - **Cost.** A bake per weapon surface the first time a camouflage is seen on that weapon (cached in
   `Documents/Survarium/streamed_textures/srpw1_*`, the 1 GiB baked-texture cache armour uses):
   two 2048² textures (diffuse and smoothness), about 5.5 MB on disk and in video memory; the
@@ -266,9 +270,8 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   decal), and armour as before.
 - The whole-gun masks (2026-12-01, `weapon-modules@20`, `weapons-069-camo@6`): software renders of
   every gun with the game's bake formula; not seen in a game.
-- The bake paints a weapon's first 8 surfaces (`MAX_SURFACES`; #973 makes it 16): of the bodies,
-  the AKMSU (11), the HK416, the SCAR-H and the Glock 17 (9 each) have more, and a surface past the
-  eighth stays plain whatever its mask says.
+- Sixteen surfaces a weapon (2026-12-01; eight before): emulated only. The four bodies with more
+  than eight (the AKMSU, the HK416, the SCAR-H, the Glock 17) to look at in a game.
 - The two-page window (arrows, places, the inventory's filter on a turn, the new texts): built,
   not seen in a game.
 - If the 4.0 tiling looks too big on a weapon, give it its own `data/camo_scale`.
