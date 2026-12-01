@@ -40,6 +40,14 @@ The linked hook passed `tools/check startup-memory`. The client crate passed
 Live play, the reported GTX 1650 / GE-DXVK renderer abort, and native
 Windows remain unverified. Local build only.
 
+After integration with `8625674cc`, client build `c5be76d44` reached network
+client creation on Wine 11.23 Staging and DXVK 3.1.1 with the same 512 MiB
+and 256 MiB pools. The client was still running when the 40-second check ended.
+Logs are in `private/wine-startup-20261201/merged-11.23-menu-q40rn3w0`.
+Both linked checks passed (`startup-memory` and `subtick-hits`). The combined
+crate passed 703 tests with 3 ignored. Clippy still reported the existing
+`hold_keys.rs:96` warning.
+
 ## 2026-12-01 — easing large observer turns after the two-client trial
 
 In match `19ef827e` the observer still saw large flicks snap with the first
