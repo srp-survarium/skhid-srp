@@ -30,6 +30,38 @@ Statuses distinguish implementation, host/native testing, real play and release.
   replication under packet loss are open measurements.
 - **Release status.** Local test builds only. The feature has its own pending
   simulation change and requires integration testing again if either PR moves.
+## 2026-12-01 — donor firing sounds and both factory-silenced SR-3Ms
+
+Both SR-3Ms now use the same factory-muzzle rule as the 9A-91, Vector, suppressed
+MP7s and VSKs. The compiled loadout table retained all 79,077 previously accepted
+combinations. The stock and premium inventory icons were rendered from their
+respective whole models and read back from their individual lobby atlas cells.
+
+All 103 weapon firing lists were compared with the donor game config. Running the
+local client executable's item cook in Unicorn with the packaged configs selected
+the expected shooter and observer sound events in 127 loadouts, including the eight
+factory silencers with a sight, a replacement muzzle, and after clearing the slot.
+Room-dependent playback, in-match listening and release are pending.
+
+## 2026-12-01 — SR-3M variants and replacement muzzle effects
+
+The standard SR-3M has its original shot mix and nine muzzle devices. The premium
+uses the Val shot mix and smoke. The two suppressed MP7s and both VSK-94s now
+switch shot mixes with the same item-cook hook as the 9A-91 and KRISS Vector.
+Unicorn exercised 28 loadouts with the packaged weapon configs and local client
+executable, reading the selected sound for both the shooter and observers.
+The mounted content audit covered 103 weapon configs, 54 muzzle devices and
+204 whole and bare model configurations. Live firing and release are pending.
+
+## 2026-11-30 — factory muzzle shot sounds
+
+Implemented in patch 161's attachment hooks. The item cook selects the first-person and observer
+shot on its private, relocated loadout config before publication. `tools/check attachments`
+exercised the native hook in Unicorn for the factory muzzle, an optic, a replacement device,
+removal, an ordinary weapon and an incomplete sound pair. A second Unicorn run loaded the
+edited weapon configs into the local test client. Both views selected the original mixes on
+the stock 9A-91 and Vector, the SR-3M/SR-2M and MP7 mixes with a replacement muzzle, and
+the Val mixes on both SR-3Ms. In-game listening and release are pending.
 
 ## 2026-11-30 — snapshot animation validation
 
