@@ -35,8 +35,11 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
   and one kit record: a scoped weapon's camouflage travels named in the kit's value.
 - **Shared cosmetics.** As for armour (PR 149): one camouflage item on any number of items,
   weapons and armour mixed, each with its own record; sold, it comes off all.
-- **Tiling.** `data/camo_scale` of the weapon config (4.0 for all, the stock bakes' value): the
-  camouflage repeats that many times across the weapon's texture. Per weapon, tunable in data.
+- **Tiling.** `data/camo_scale` of the weapon config (4.0 for all, the stock bakes' value). Since
+  weapon-decal-uv@8 a weapon's camouflage is projected from the model, one tile every 0.48 m /
+  `camo_scale` (12 cm at 4.0) on every part, running on across parts
+  ([scripts/weapon-decal-uv](../../scripts/weapon-decal-uv/README.md), "Camouflage projection");
+  before, it repeated `camo_scale` times across each texture. Per weapon, tunable in data.
 - **What a weapon takes of a camouflage.** Its colours and its finish (the `_smap`: how matt the
   paint is), not its relief. The camouflages were drawn for cloth: each one's `_nmap` is a weave,
   and a weapon baked with it looked woven (the owner, 2026-11-11: "for weapons we use skins from
@@ -61,7 +64,7 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
 
 ## Decals on shared material pixels
 
-Several distant faces of a weapon can use the same metal texture pixels. On the AK-12 this duplicated the Snufkin decal even with camouflage unequipped. The dual-UV content pack and client patch give each face its own place in a decal bake. The original material coordinates still determine the camouflage pattern, its mask and the relief. The local AK-12 comparison and pack generator are in [Weapon decal coordinates](../../scripts/weapon-decal-uv/README.md).
+Several distant faces of a weapon can use the same metal texture pixels. On the AK-12 this duplicated the Snufkin decal even with camouflage unequipped. The dual-UV content pack and client patch give each face its own place in a decal bake. The original material coordinates still determine the camouflage's mask and the relief; the pattern itself is projected from the model since @8. The local AK-12 comparison and pack generator are in [Weapon decal coordinates](../../scripts/weapon-decal-uv/README.md).
 
 ## The weapon's upgrade window (patches 32 and 45)
 
@@ -187,7 +190,8 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
 - `camouflage_decal_texture_type_baker_cook` bakes a camouflage into a surface's textures only
   when `<diffuse>_aoac.dds` loads beside its diffuse (0x12E8E9): c = lerp(diffuse, camo(uv ×
   scale), 1 − aoac.G); overlay(c, aoac.B); c × aoac.R (`bake_decal_composition.ps`). Without it
-  the surface stays plain, silently.
+  the surface stays plain, silently. [srp] A weapon (the pack weapon-decal-uv's tagged meshes)
+  takes camo(its bind-pose position projected) instead of camo(uv × scale) since @8.
 - The bake is three bakes a surface, one a texture type (d, n, s; a fourth, fresnel, has no
   camouflage layer), each with the camouflage layer's texture of its type: `<camo>`,
   `<camo>_nmap`, `<camo>_smap`. A type whose layer has no name takes the surface's own
