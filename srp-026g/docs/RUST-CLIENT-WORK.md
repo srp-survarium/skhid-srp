@@ -3,6 +3,34 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — third-person turns and bullet crossing poses
+
+- **Implemented on the 0.26g client.** The third-person skeleton and damage
+  skeleton share a 50 ms turn. The bullet query interpolates each hit shape
+  between two poses captured on the simulation thread. The world carries the
+  recent turn history for resync. [Implementation and crossing rules](notes/subtick_bullet_hits.md#rapid-third-person-turns-and-animated-hit-shapes-patch-266).
+- **Native-tested.** `tools/check subtick-hits` passed, including a planted
+  target moving into and out of a shot, the arc of a signed turn, body-part
+  identity and wall occlusion. The stock-fixture world round-trip passed all
+  combinations of turn, sights and Spring on fresh clients and resync.
+- **Played with stock clips.** Two local clients entered Military Warehouses
+  match `2e0b483c` and exercised turns, reversals, crouches, jumps and shots.
+  The server checker accepted all 8 recorded uploads and 10 local dumps. The
+  34,550 ms dump contains a signed turn in place 1. The ten dumps round-tripped
+  natively on two fresh kit configurations and over preceding worlds using
+  the map's free-for-all respawn context.
+- **Tested with the separate 0.69 movement branch** at `6e170e93e`. Two clients played the same input trial in match
+  `1a34da89` with the combined client and server. On the
+  same recorded jumping turn, original presentation moved the projected head
+  92.9° over 22 ms. The combined build's largest sampled change was 50.7°
+  over 27 ms. Across 138 matched draw and damage timestamps, the largest
+  head-centre difference was 0.0067 mm. All 23 timestamps shared with the
+  baseline had bit-identical root XYZ and horizontal facing. Between-sample
+  hitbox reconstruction has separate error. Full-roster frame cost and
+  replication under packet loss are open measurements.
+- **Release status.** Local test builds only. The feature has its own pending
+  simulation change and requires integration testing again if either PR moves.
+
 ## 2026-11-30 — snapshot animation validation
 
 The shared `world-frame` reader now skips fixed-width animation fields together

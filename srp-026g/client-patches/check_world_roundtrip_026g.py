@@ -23,7 +23,7 @@ over the bytes it owns in a recorded world:
   the guns its records name that this game has no copy of);
 - in each place's state, as base_player::deserialize reaches them:
   `pickup.load` (0x2DB4CF) at offset 2, patch 85's record, and `carry.load`
-  (0x2DBAB5) at its tail: the carry (32 bytes), optional second sights
+  (0x2DBAB5) at its tail: optional signed turns, the carry (32 bytes), optional second sights
   (11 bytes) and optional shared Spring sample (5 bytes). Then, as
   base_player::serialize does, each place's `pickup.save` (0x2DAF70) and
   `carry.save` (0x2DB47E), with the game's byte writer (0x1F3DE0).

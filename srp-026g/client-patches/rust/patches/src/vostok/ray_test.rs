@@ -334,7 +334,7 @@ impl<'t> RayTest<'t> {
             unsafe {
                 let Some(rigid) = player.hit_model().and_then(|model| model.body()) else { continue };
                 let Some(object) = rigid.object() else { continue };
-                let (Some(proxy), Some(shape)) = (object.broadphase(), object.root_shape()) else { continue };
+                let (Some(proxy), Some(shape)) = (object.broadphase(), object.root_shape().or_else(|| object.shape())) else { continue };
                 each(Body { player, rigid, object, proxy, shape, _thread: self.thread });
             }
         }
@@ -431,14 +431,17 @@ impl<'t> RayTest<'t> {
                 let start_to_end = turn(1.0).inverse();
                 let at = turn(crossed);
                 let centre: [f32; 4] = floats(world.origin());
-                let Some(first) = body.shape.compound().children() else { return false };
+                if read(body.shape.shape_type()) != 31 { return false }
+                let compound = body.shape.compound();
+                if read(compound.child_count()) as usize != end.count { return false }
+                let Some(first) = compound.children() else { return false };
                 let mut target = Aligned(raw::RayTargetStorage::zeroed());
                 let object = target.0.handle().object();
                 object.set_broadphase(Some(body.proxy));
                 object.set_user(body.object.user());
                 for i in 0..end.count {
                     let child = first.at(i);
-                    let shape = child.shape();
+                    let Some(shape) = child.shape() else { continue };
                     let a = start_to_end.then(start.parts[i]);
                     let b = end.parts[i];
                     let local = Pose::new(b.rotation.nlerp(a.rotation, crossed), b.position.lerp(a.position, crossed));
@@ -454,9 +457,9 @@ impl<'t> RayTest<'t> {
                     ]);
                     // A primitive callback tests this child's own odd-user filter.
                     // Give it a private object. Only the real game user escapes into the result.
-                    object.set_shape(shape);
+                    object.set_shape(Some(shape));
                     let cutoff = read(callback.fraction());
-                    raw::engine_ray_test_single(Some(from_t), Some(to_t), Some(object), shape, Some(transform), Some(callback));
+                    raw::engine_ray_test_single(Some(from_t), Some(to_t), Some(object), Some(shape), Some(transform), Some(callback));
                     if read(callback.fraction()) < cutoff {
                         *callback.part() = i as u32;
                     }
