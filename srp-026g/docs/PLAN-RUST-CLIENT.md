@@ -14,6 +14,11 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The 32-bit startup region filler now probes the upper reservation boundary.
+  Wine 11.23 reached recorded match simulation with the standard pools in a
+  local client build. [Startup memory](notes/startup_memory.md) and the work
+  log record the test scope.
+
 - Preserve current wire formats, deterministic gameplay and replay behavior
   during ports. Make intentional behavior changes separately.
 - Migrate P2P early, keeping it opt-in. Complete the match runtime before the

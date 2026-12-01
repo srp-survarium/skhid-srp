@@ -2121,3 +2121,6 @@ survarium::slot_value_frame	key_name	0x2C	u32	create_slot_value's local [esp+2Ch
 survarium::action_row	default_key	0x10	ptr<u8>	its default key's name ("kW"; 0 none), what set_default_controls 0x2078A0 gives bind_key for the row (0x2078F0)
 survarium::throw_grenade_state	idle_substate	0x134	ptr<survarium::animation_end_aware_state>	the middle of the three owned substates (constructor 0x33A062)
 survarium::grenade_animation_frame	scale	0x0	f32	grenade hands clip playback scale stored at 0x310388
+vostok::free_region_frame	base	0x2C	u32	VirtualQuery's BaseAddress in the region filler at E9FE8
+vostok::free_region_frame	minimum_low	0x54	u32	minimum eligible region size, low word (E9FAA)
+vostok::free_region_frame	minimum_high	0x58	u32	minimum eligible region size, high word (E9FA2)

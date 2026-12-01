@@ -1,76 +1,56 @@
 # Startup resource arenas on Wine
 
-The reported dialog, “Not enough memory to run Vostok Engine v1.0”, is
-shared by several budget checks and the final reservation-failure path.
-On this workstation, the pre-change client reproduces it under Wine 9.0
-in a `win32` prefix at **0xE9BA2**, after both allocation calls returned
-false. Skipping that check would leave the resource arena addresses null.
+The 0.26g client can report “Not enough memory to run Vostok Engine v1.0”
+when a fixed-address reservation fails. Physical RAM and page-file totals
+alone cannot diagnose this dialog. A separate Wine 11.8 player log reaches
+D3D11 renderer initialization and then aborts inside Wine's create_view.
+The startup traces here cover an earlier stage.
 
-The reference `../vostok/sources/vostok/core/sources/memory_win.cpp` is
-0.100b, not the exact 0.26g binary. Both the reference and 0.26g have a
-fragmentation-aware region enumerator; the engine already shrinks pools
-to fit reported free regions. It does not retry smaller requests when
-`VirtualAlloc` fails despite that enumeration. The outer fallback changes
-only the page-file budget, which need not lower the request on a machine
-with ample memory. The observed Wine 9 failure does not establish that
-fragmentation alone, or the largest region being 1.6 GiB, explains every
-player's failure.
+## Wine 11.23 WoW64
 
-## Executable change (not yet merged; its patch number is assigned when it lands)
+With the released revision 78, Wine 11.23 Staging reported a 2 GiB free
+region at 0x7fff0000. The game split it between its two resource pools.
+VirtualAlloc accepted the first reservation, then refused the adjacent
+second reservation ending at 0xffff0000. The engine freed the first
+reservation. Its page-file fallback selected the same upper boundary a
+second time, then took the fatal branch at 0xE9BA2. With the same 768 MiB
+resource minimum, a 2048 MiB maximum reproduced the dialog and 2047 MiB
+allowed startup. Those maximums were diagnostic inputs.
 
-The generated Rust lohook at **0xE9B96** handles the second allocation's
-result. On failure it reduces the combined resource request in 64 MiB
-steps, keeping the managed/unmanaged proportions and Windows reservation
-alignment, down to the parsed `-minimum_resources_memory_size` floor.
-The existing full-build default is 768 MiB. Each attempt uses the original
-allocator with `only_resources=true`; fixed arenas are never allocated
-twice. A successful attempt consumes the retry owner, preventing a later
-attempt from overwriting live reservations. Genuine exhaustion still
-reaches the original error path.
+Wine marks the range beginning at 0xfffe0000 blocked for large-address-aware
+WoW64 programs. The game's queried range overlaps it by 64 KiB.
+[Wine 11.23 virtual memory initialization](https://github.com/wine-mirror/wine/blob/wine-11.23/dlls/ntdll/unix/virtual.c#L3589-L3596)
 
-The first allocation and successful native fallback are unchanged. An
-explicit maximum stays an upper bound because retries only decrease the
-request. The existing native allocator may itself shrink requested pools
-to fit free regions; this patch does not change that behavior. The native
-page-file warning after a successful fallback is also unchanged.
+## Client change
 
-In that unmerged work, the safe policy and owner are `rust/patches/src/startup_memory.rs` and
-`vostok/memory.rs`. Bindings, frame fields and hook entry are generated from
-the usual tables; the existing `patches.code` arena block owns the code.
-No revision, content or simulation compatibility number changes.
+Patch 266 checks the candidate at 0xE9FE8, after the free-region iterator
+has advanced to the next range and before it records the descriptor.
+When a candidate ends at 0xffff0000 on a system with 64 KiB allocation
+granularity, the hook asks VirtualAlloc to reserve its last block without
+committing it. If that succeeds, it releases the reservation and reports
+the original size. Otherwise it removes that block from the candidate and
+applies the engine's minimum eligible-region size to the remainder.
+The native engine still calculates pool sizes, allocates the arenas, and
+handles genuine allocation failures. The probe runs during startup.
 
-## Native evidence
-
-Authority: stock 0.26g SHA-256
+Stock 0.26g SHA-256 is
 `ac33d9937015c2299bf62cc6b127cb308b48a3475b30fff2ddd65479ae3bf153`.
+The free-region filler is 0xE9F60. Its counting pass at 0xE9EA0 reserves
+descriptor capacity, so omitting a candidate during filling is safe.
+0xE8430 selects regions and allocates them. 0xE8C10 copies the resource
+descriptors back only after success. The outer allocator at 0xE9580 calls
+it first at 0xE9AAF and again at 0xE9B91 on the page-file fallback.
 
-| Address | Meaning and evidence |
-|---|---|
-| `0xE9580` | Outer startup allocator; two calls at E9AAF/E9B91, fatal at E9BA2 |
-| `0xE8DC0` | Resource budget calculation, including the command-line maximum |
-| `0xE8C10` | cdecl `try_to_allocate_arenas(fixed, managed, unmanaged, only_resources)`, AL boolean, caller pops 16 bytes |
-| `0xE8430` | Region enumeration and allocation; partial resource allocations freed on failure |
-| `0xE8C59` | `only_resources` skips the contiguous-allocation attempt; E8C8D passes it to the region allocator |
-| `0xE8C95..E8CA2` | Failed result returns without copying local resource descriptors to the caller |
-| `0xE8CA3..E8D15` | Success copies both 16-byte region descriptors back, preserving managed/unmanaged identity |
-| `0xE9B96` | Hook replaces `add esp,10h; test al,al`; arguments still on stack, floor at ESP+40h, granularity in EBP |
+`tools/check startup-memory` tests the linked hook in Unicorn against
+the stock filler, with accepted and refused reservations, a candidate
+reduced to exactly the minimum, a discarded candidate, unaffected ranges,
+and preservation of cursor, stack and SSE state. The private local runs
+are under `private/wine-startup-20261201`.
 
-The generated lohook's saved ESP is eight bytes below the game ESP (dispatch
-slot plus flags). The adapter accounts for that once at its boundary.
-Function and ABI findings are also recorded in `tools/re-kit/v026g/`.
+## Earlier Wine 9 experiment
 
-## Verification
-
-`check_startup_memory_026g.py` executes the linked Rust hook and generated
-NASM entry in Unicorn. It checks successful allocations bypass retries,
-decreasing aligned sizes, the explicit floor, genuine exhaustion, invalid
-boundary values, descriptor identity, stack cleanup, preserved registers
-and SSE state, and the original fatal guard. The allocation result is
-controlled at the engine-function boundary in this check.
-
-`scripts/startup-memory/check.py` separately exercises actual native
-allocation and Win32 APIs under Wine. It stops before video detection;
-success is **startup allocation tested**, not rendering, gameplay, Windows
-testing or release. Wine 9 here is Nixpkgs' Wine 9.0 build, not Ubuntu's
-package. The complete runtime matrix and exact hashes are recorded in the
-Rust client work log after the final run.
+A 32-bit Wine 9.0 prefix also reached 0xE9BA2 after both native allocation
+calls failed. An earlier experimental patch retried smaller resource
+budgets after the second failure. Its allocation-only evidence did not
+identify the address-space boundary in that prefix. Wine 9 compatibility
+remains unverified by the current change.

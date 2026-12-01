@@ -7900,3 +7900,11 @@ one-node trees, 43% on 31-node trees and 7% on 1,023-node trees. All 16
 batches per size and build had matching ordered callback hashes. The 67 live
 samples in this walker with the fired-bullet return address on their stack
 had at least 2,083,568 bytes of writable stack below ESP.
+
+## Wine WoW64 startup memory (patch 266, unreleased)
+
+The 0.26g region filler checks the last 64 KiB of a reported free range
+ending at 0xffff0000 before the arena allocator relies on it. Wine 11.23
+can reject reservations touching that block. The client can then use the
+rest of the range with its normal memory settings.
+[Allocation trace and regression check](../docs/notes/startup_memory.md)
