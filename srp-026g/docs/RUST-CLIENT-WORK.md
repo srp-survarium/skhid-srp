@@ -3,6 +3,19 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-01 — donor firing sounds and both factory-silenced SR-3Ms
+
+Both SR-3Ms now use the same factory-muzzle rule as the 9A-91, Vector, suppressed
+MP7s and VSKs. The compiled loadout table retained all 79,077 previously accepted
+combinations. The stock and premium inventory icons were rendered from their
+respective whole models and read back from their individual lobby atlas cells.
+
+All 103 weapon firing lists were compared with the donor game config. Running the
+local client executable's item cook in Unicorn with the packaged configs selected
+the expected shooter and observer sound events in 127 loadouts, including the eight
+factory silencers with a sight, a replacement muzzle, and after clearing the slot.
+Room-dependent playback, in-match listening and release are pending.
+
 ## 2026-12-01 — SR-3M variants and replacement muzzle effects
 
 The standard SR-3M has its original shot mix and nine muzzle devices. The premium

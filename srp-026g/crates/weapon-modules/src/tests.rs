@@ -1155,8 +1155,9 @@ fn the_shipped_table_factory_muzzles() {
     let premium = table.gun(DictId::new(336).unwrap()).unwrap();
     let muzzle_count = |gun: Gun<'_>| gun.fits().filter(|m| m.role() == Role::Fitted(Kind::Muzzle)).count();
     assert_eq!(muzzle_count(standard), 9, "standard SR-3M");
-    assert_eq!(muzzle_count(premium), 0, "premium SR-3M with its integrated silencer");
+    assert_eq!(muzzle_count(premium), 9, "premium SR-3M");
     for (id, model) in [
+        (309, "sr3m_suppressor"), (336, "sr3m_suppressor"),
         (303, "vsk_94_suppressor"), (2223, "defiance_hps4gsk_m16x1l_suppressor"),
         (2221, "hk_mp7_suppressor"), (2222, "hk_mp7_suppressor"),
         (305, "vsk_94_suppressor"), (2248, "vsk_94_camo_suppressor"),

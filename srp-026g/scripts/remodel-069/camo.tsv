@@ -55,12 +55,12 @@ weapons/assault/scar_h/scar_h_mag		weapons/remodel_069/scar_h/scar_h:scar_h_mag_
 weapons/assault/scar_h/scar_h_receiver		weapons/remodel_069/scar_h/scar_h:scar_h_receiver_s,weapons/remodel_069/scar_h/scar_h:scarh_i05x28_muzzlebrake_scar_h_receiver_s
 weapons/assault/scar_h/scar_h_sight		weapons/remodel_069/scar_h/scar_h:scar_h_sight_s,weapons/remodel_069/scar_h/scar_h:scarh_front_ironsight_on_scar_h_sight_s,weapons/remodel_069/scar_h/scar_h:scarh_rear_ironsight_on_scar_h_sight_s
 weapons/assault/scar_h/scar_h_stock		weapons/remodel_069/scar_h/scar_h:scar_h_stock_s
-weapons/assault/sr3m/sr3m		weapons/remodel_069/sr3m/sr3m_factory:sr3m_default_foregrip_sr3m_handguard_s,weapons/remodel_069/sr3m/sr3m_factory:sr3m_muzzlebrake_sr3m_s,weapons/remodel_069/sr3m/sr3m_factory:sr3m_s
-weapons/assault/sr3m/sr3m_camo		weapons/remodel_069/sr3m_premium/sr3m_premium_factory:sr3m_camo_default_foregrip_sr3m_handguard_s,weapons/remodel_069/sr3m_premium/sr3m_premium_factory:sr3m_s
-weapons/assault/sr3m/sr3m_mag		weapons/remodel_069/sr3m/sr3m_factory:sr3m_mag_s,weapons/remodel_069/val/val:sr3m_mag_s,weapons/remodel_069/vss/vss:sr3_mag_s
-weapons/assault/sr3m/sr3m_mag_camo		weapons/remodel_069/sr3m_premium/sr3m_premium_factory:sr3m_mag_s,weapons/remodel_069/vss_premium/vss_premium:sr3_mag_s
-weapons/assault/sr3m/sr3m_stock_camo		weapons/remodel_069/sr3m_premium/sr3m_premium_factory:val_stock_s
-weapons/assault/val/val_stock		weapons/remodel_069/sr3m/sr3m_factory:val_stock_s,weapons/remodel_069/val/val:val_stock_s
+weapons/assault/sr3m/sr3m		weapons/remodel_069/sr3m/sr3m_suppressed:sr3m_default_foregrip_sr3m_handguard_s,weapons/remodel_069/sr3m/sr3m_suppressed:sr3m_s
+weapons/assault/sr3m/sr3m_camo		weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed:sr3m_camo_default_foregrip_sr3m_handguard_s,weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed:sr3m_s
+weapons/assault/sr3m/sr3m_mag		weapons/remodel_069/sr3m/sr3m_suppressed:sr3m_mag_s,weapons/remodel_069/val/val:sr3m_mag_s,weapons/remodel_069/vss/vss:sr3_mag_s
+weapons/assault/sr3m/sr3m_mag_camo		weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed:sr3m_mag_s,weapons/remodel_069/vss_premium/vss_premium:sr3_mag_s
+weapons/assault/sr3m/sr3m_stock_camo		weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed:val_stock_s
+weapons/assault/val/val_stock		weapons/remodel_069/sr3m/sr3m_suppressed:val_stock_s,weapons/remodel_069/val/val:val_stock_s
 weapons/assault/valmet_rk62/valmet_rk62_grip		weapons/remodel_069/valmet/valmet:valmet_rk62_forend_valmetrk62_grip_s,weapons/remodel_069/valmet/valmet:valmetrk62_grip_s
 weapons/assault/valmet_rk62/valmet_rk62_mag		weapons/remodel_069/valmet/valmet:valmet_rk62_762x39_30_round_mag_valmetrk62_mag_s
 weapons/assault/valmet_rk62/valmet_rk62_reciever		weapons/remodel_069/valmet/valmet:valmet_rk62_muzzle_brake_valmetrk62_reciever_s,weapons/remodel_069/valmet/valmet:valmetrk62_reciever_s
@@ -81,7 +81,7 @@ weapons/assault/vz58/vz58_mag		weapons/remodel_069/vz58/vz58:vz58_mag_s
 weapons/assault/vz58/vz58_receiver		weapons/remodel_069/vz58/vz58:vz58_m14x1l_muzzlebrake_vz58_receiver_s,weapons/remodel_069/vz58/vz58:vz58_receiver_s,weapons/remodel_069/vz58/vz58:vz58_receivercover_vz58_receiver_s
 weapons/assault/vz58/vz58_stock		weapons/remodel_069/vz58/vz58:vz58_stock_s
 weapons/attach/suppressor/kriss_vector_supressor/kriss_vector_suppressor		weapons/remodel_069/kriss_vector/kriss_vector:defiance_hps4gsk_m16x1l_suppressor_kriss_vector_suppressor_s
-weapons/attach/suppressor/supressor_sr3m/supressor_sr3m		weapons/remodel_069/sr3m_premium/sr3m_premium_factory:sr3m_suppressor_supressor_sr3m_s
+weapons/attach/suppressor/supressor_sr3m/supressor_sr3m		weapons/remodel_069/sr3m/sr3m_suppressed:sr3m_suppressor_supressor_sr3m_s,weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed:sr3m_suppressor_supressor_sr3m_s
 weapons/dmr/sks/sks		weapons/remodel_069/sks/sks:sks_s
 weapons/dmr/sks/sks_camo		weapons/remodel_069/sks_premium/sks_premium:sks_s
 weapons/dmr/sks/sks_camo_st		weapons/remodel_069/sks_premium_2/sks_premium_2:sks_s

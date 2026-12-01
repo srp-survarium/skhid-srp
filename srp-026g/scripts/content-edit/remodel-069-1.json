@@ -437,13 +437,13 @@
    "file": "gameplay/items/weapons/wpn_sr3m.options",
    "path": "object/model",
    "from": "weapons/sr3m/sr3m",
-   "to": "weapons/remodel_069/sr3m/sr3m_factory"
+   "to": "weapons/remodel_069/sr3m/sr3m_suppressed"
   },
   {
    "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
    "path": "object/model",
    "from": "weapons/sr3m/sr3m",
-   "to": "weapons/remodel_069/sr3m_premium/sr3m_premium_factory"
+   "to": "weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed"
   },
   {
    "file": "gameplay/items/weapons/wpn_sv_98.options",

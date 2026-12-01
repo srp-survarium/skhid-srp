@@ -281,14 +281,14 @@ changes for them):
   content does not use it, and the client needs nothing else.
 - **Built-in suppressors.** The VSK-94 and its premium use the donor suppressor that matches
   their original meshes within 1.5 mm. Its rail takes the bracket for their clamp grips.
-  The 9A-91, KRISS Vector, both suppressed MP7s and both VSK-94s keep their factory
+  The 9A-91, KRISS Vector, both SR-3Ms, both suppressed MP7s and both VSK-94s keep their factory
   silencer with an empty muzzle slot, including when a grip or an optic is fitted. A fitted
-  muzzle replaces it. Only the premium SR-3M keeps its silencer in both bodies.
+  muzzle replaces it.
 - **Factory muzzle sounds.** A fitted device adds `data/srp_muzzle`. If its weapon declares
   `data/srp_muzzle_shot`, the item cook changes the first composite shot in both views before
-  publishing the private loadout config (0x2F1FD3). The unsuppressed 9A-91 and VSKs use the
-  SR-3M and SR-2M mixes. The Vector and MP7s use the MP7 pair. The standard SR-3M keeps
-  its original shots. The premium uses the Val pair in every loadout.
+  publishing the private loadout config (0x2F1FD3). All eight factory-silenced guns use their donor's suppressed mix by
+  default. Replacing the muzzle selects the donor's normal mix for both shooter and observers.
+  The firing lists and their source recordings are described in [Gun sounds](gun-sounds.md).
 - **A gun with a default optic.** The game draws that optic itself (the scope item
   `addons/rifle_scope_dict_id` names) at the body's `scope_point`, with nothing fitted and with
   only a device or a grip fitted alike, since no scope's frame is written then. So a default optic

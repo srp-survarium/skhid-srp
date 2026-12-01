@@ -46,9 +46,10 @@ AIM_069 = {'uzi', 'uzi_premium', 'uzi_premium_2'}
 # KRISS's Defiance 16 mm), or gives the item of that name none (0.69d0's "MP7 silencer" is a
 # camouflaged MP7 with a brake; the MP7's B&T can takes the brake's thread). Lost with revision 69.
 BUILT_IN = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor',
-            'mp7_silencer': 'bandt_mp7_lock_suppressor', 'sr3m_premium': 'sr3m_suppressor'}
+            'mp7_silencer': 'bandt_mp7_lock_suppressor',
+            'sr3m': 'sr3m_suppressor', 'sr3m_premium': 'sr3m_suppressor'}
 # The VSK variants retain the suppressor and grip rail identified on each donor mesh.
-FACTORY_MUZZLES = {w: m for w, m in BUILT_IN.items() if w != 'sr3m_premium'}
+FACTORY_MUZZLES = dict(BUILT_IN)
 FACTORY_MUZZLES.update(vsk_94='vsk_94_suppressor', vsk_94_premium='vsk_94_camo_suppressor')
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'sight-alignment'))
@@ -99,7 +100,9 @@ def main():
         model_path = f'weapons/remodel_069/{w}/{w}'
         # Mounted archives merge render directories. A retired surface from an older
         # body makes the renderer reject every material on the new one.
-        if w in ('sr3m', 'sr3m_premium', 'mp7_silencer', 'vsk_94', 'vsk_94_premium'):
+        if w in ('sr3m', 'sr3m_premium'):
+            model_path += '_suppressed'
+        elif w in ('mp7_silencer', 'vsk_94', 'vsk_94_premium'):
             model_path += '_factory'
         rows.append(f"{name}\t{r['cfg_name']}\t{live_model}\t{w}\t{model_path}")
         if w in guns:

@@ -46,9 +46,9 @@ Built 2026-11-20 (pack weapon-modules@1); not played.
   sniper rifles) the whole body has its sights folded and no part in a slot an optic takes, as 0.69d0
   draws a gun under one; the game draws that optic itself. The second `_optic` bodies and the scope
   variants' copies of 2026-11-07 are gone: a fitted scope is the table's.
-- The 9A-91, KRISS Vector, both suppressed MP7s and both VSK-94s set `replaceable_suppressor`
+- The 9A-91, KRISS Vector, both SR-3Ms, both suppressed MP7s and both VSK-94s set `replaceable_suppressor`
   to the factory muzzle. Their bare body omits it, and the modules table restores it whenever
-  the muzzle slot is empty. The premium SR-3M keeps its silencer in both bodies.
+  the muzzle slot is empty.
 - The SR-3M and VSK-94 variants and the suppressed MP7 use fresh whole and bare model paths.
   The renderer enumerates the mounted render directory. A brake left by an earlier patch
   alongside a replacement silencer causes it to reject the settings for the entire model.

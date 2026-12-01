@@ -1,17 +1,11 @@
 {
- "_about": "The premium SR-3M always uses the suppressed 9x39 shot. The other factory silencers use their original shots until a replacement muzzle selects the donor gun's plain sound family. Silencers and flash hiders use smoke. The standard MSBS and the two shotgun brakes use visible muzzle flashes.",
+ "_about": "Factory-silenced SR-3M inventory profiles and muzzle effects. Both SR-3Ms use smoke. Flash hiders suppress the flame, while normal guns and brakes show a muzzle flash.",
  "set_string": [
   {
-   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
-   "path": "states/fire/sounds/first_view[0][1]",
-   "from": "weapons/sr3m",
-   "to": "weapons/val"
-  },
-  {
-   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
-   "path": "states/fire/sounds/third_view[0][1]",
-   "from": "weapons/sr2m_m",
-   "to": "weapons/val_m"
+   "file": "gameplay/items/weapons/wpn_sr3m.options",
+   "path": "particles/shoot",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/9x39"
   },
   {
    "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
@@ -50,32 +44,24 @@
    "to": "fx/weapons/shotguns"
   }
  ],
- "add_value": [
+ "set": [
   {
-   "files": [
-    "gameplay/items/weapons/wpn_a9_91.options",
-    "gameplay/items/weapons/wpn_vsk_94.options",
-    "gameplay/items/weapons/wpn_vsk_94_premium.options"
-   ],
-   "table": "data",
-   "key": "srp_muzzle_shot",
-   "value": {
-    "first_view": "weapons/sr3m",
-    "third_view": "weapons/sr2m_m"
-   }
+   "file": "gameplay/items/weapons/wpn_sr3m.options",
+   "path": "ui_desc/icon[1]",
+   "from": 2,
+   "to": 6
   },
   {
-   "files": [
-    "gameplay/items/weapons/wpn_kriss_vector.options",
-    "gameplay/items/weapons/wpn_mp7_silencer.options",
-    "gameplay/items/weapons/wpn_mp7_silencer_special.options"
-   ],
-   "table": "data",
-   "key": "srp_muzzle_shot",
-   "value": {
-    "first_view": "weapons/mp7",
-    "third_view": "weapons/mp7_m"
-   }
+   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "ui_desc/icon[0]",
+   "from": 19,
+   "to": 20
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "ui_desc/icon[1]",
+   "from": 2,
+   "to": 6
   }
  ]
 }

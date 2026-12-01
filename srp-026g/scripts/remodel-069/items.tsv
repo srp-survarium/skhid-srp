@@ -72,8 +72,8 @@ soc_vepr	gameplay/items/weapons/wpn_soc_vepr.options	weapons/soc_vepr/soc_vepr	s
 socom16	gameplay/items/weapons/wpn_socom16.options	weapons/socom16/socom16	socom16	weapons/remodel_069/socom16/socom16
 spas_12	gameplay/items/weapons/wpn_spas_12.options	weapons/spas_12/spas_12	spas_12	weapons/remodel_069/spas_12/spas_12
 sr2m	gameplay/items/weapons/wpn_sr2m.options	weapons/sr2m/sr2m	sr2m	weapons/remodel_069/sr2m/sr2m
-sr3m	gameplay/items/weapons/wpn_sr3m.options	weapons/sr3m/sr3m	sr3m	weapons/remodel_069/sr3m/sr3m_factory
-sr3m_premium	gameplay/items/weapons/wpn_sr3m_premium.options	weapons/sr3m/sr3m	sr3m_premium	weapons/remodel_069/sr3m_premium/sr3m_premium_factory
+sr3m	gameplay/items/weapons/wpn_sr3m.options	weapons/sr3m/sr3m	sr3m	weapons/remodel_069/sr3m/sr3m_suppressed
+sr3m_premium	gameplay/items/weapons/wpn_sr3m_premium.options	weapons/sr3m/sr3m	sr3m_premium	weapons/remodel_069/sr3m_premium/sr3m_premium_suppressed
 sv_98	gameplay/items/weapons/wpn_sv_98.options	weapons/sv98/sv_98	sv_98	weapons/remodel_069/sv_98/sv_98
 svd	gameplay/items/weapons/wpn_svd.options	weapons/svd_riffle/svd	svd	weapons/remodel_069/svd/svd
 svu_a	gameplay/items/weapons/wpn_svu_a.options	weapons/sniper/svu_a/svu_a	svu_a	weapons/remodel_069/svu_a/svu_a
