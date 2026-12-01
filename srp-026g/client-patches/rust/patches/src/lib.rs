@@ -138,6 +138,7 @@ pub mod keyboard_layout;
 pub mod mouse_pitch;
 // patch 202: a line in the patches' log when the game cannot take the mouse
 pub mod mouse_acquire;
+pub mod raw_mouse;
 // patch 207: the lobby movie's srp_set_upgrade_value is the decal editor's 46 05
 pub mod upgrade_value;
 pub mod bake_cache;
