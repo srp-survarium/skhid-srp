@@ -824,6 +824,7 @@ version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
+ "catch-battery-rule",
  "quick-order",
  "second-sight",
  "survarium",

@@ -118,6 +118,11 @@ impl Rule {
         self.batteries
     }
 
+    /// Battery `battery`'s clock while it is in play.
+    pub fn touched(&self, battery: u8) -> Option<Time> {
+        (battery < self.batteries).then(|| self.touched[usize::from(battery)])
+    }
+
     /// `place`'s held time (none past the places).
     pub fn held(&self, place: usize) -> HeldMs {
         self.held.get(place).copied().unwrap_or(HeldMs::ZERO)

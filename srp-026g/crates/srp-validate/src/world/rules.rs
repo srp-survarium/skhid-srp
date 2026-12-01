@@ -948,6 +948,61 @@ pub enum ModeRule {
     /// (`artefact_hunt_rule::Rule::read_back`, the one definition of its
     /// bytes) with the map's parameters.
     ArtefactHunt(artefact_hunt_rule::Rule),
+    /// Mode 19: Catch the Battery's rule after exe patch 142's spawn history,
+    /// read by its own crate (`catch_battery_rule::Rule::read_back`) with
+    /// the map's limits, and its lying batteries' records.
+    CatchTheBattery(CatchTheBattery),
+}
+
+/// Catch the Battery's rule as a world has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CatchTheBattery {
+    history: SpawnHistory,
+    rule: catch_battery_rule::Rule,
+    lying: [Option<FreeBattery>; catch_battery_rule::MAX_BATTERIES],
+}
+
+impl CatchTheBattery {
+    /// Exe patch 142's spawn history, before the rule.
+    pub fn history(&self) -> &SpawnHistory {
+        &self.history
+    }
+
+    pub fn rule(&self) -> &catch_battery_rule::Rule {
+        &self.rule
+    }
+
+    /// By number, the batteries in play that lie in the world (the rest in
+    /// play are carried).
+    pub fn lying(&self) -> &[Option<FreeBattery>; catch_battery_rule::MAX_BATTERIES] {
+        &self.lying
+    }
+
+    /// The rule and its batteries from the end of `middle`: where the rule
+    /// starts, or the crate's refusal; a battery that is no lying one's
+    /// record (a container's, a cut one) is the shape's.
+    fn read_back(middle: &[u8], limits: catch_battery_rule::Limits) -> Result<(usize, Self), Reason> {
+        let back = catch_battery_rule::Rule::read_back(limits, middle)
+            .map_err(|error| Reason::CatchTheBatteryRule { error })?;
+        let shape = Reason::CatchTheBatteryRule { error: catch_battery_rule::WireError::Records };
+        let mut lying = [None; catch_battery_rule::MAX_BATTERIES];
+        let mut reader = Reader::new(back.records, 0);
+        for (number, slot) in lying.iter_mut().enumerate() {
+            if crate::bit(u32::from(back.mask), number as u32) {
+                match read_battery(&mut reader, number) {
+                    Ok(Battery::Free(free)) => *slot = Some(free),
+                    Ok(_) | Err(GatherFault::Shape) => return Err(shape),
+                    Err(GatherFault::Domain(reason)) => return Err(reason),
+                }
+            }
+        }
+        if !reader.is_done() {
+            return Err(shape);
+        }
+        let at = back.at.checked_sub(SpawnHistory::LEN).ok_or(shape)?;
+        let history = middle.get(at..back.at).and_then(SpawnHistory::read).ok_or(Reason::NoSpawnHistory)?;
+        Ok((at, Self { history, rule: back.rule, lying }))
+    }
 }
 
 /// A roster place in `kd_stats_rule`.
@@ -1062,6 +1117,20 @@ impl<'a> Rules<'a> {
                 ),
                 None => (None, None),
             },
+            // Its last field says where it starts, the spawn history before
+            // it: what does not read is the rule's own refusal.
+            mode::CATCH_THE_BATTERY => {
+                // The map's batteries (`batteries`); held time is bounded by
+                // play's length in the check after, the goal is srp's.
+                let limits = u32::try_from(context.batteries)
+                    .ok()
+                    .and_then(|batteries| catch_battery_rule::Limits::new(catch_battery_rule::Limits::MAX_SECONDS, batteries))
+                    .ok_or_else(|| refuse(Reason::NoCatchTheBatteryLimits))?;
+                match CatchTheBattery::read_back(middle, limits) {
+                    Ok((at, rule)) => (respawn_to(at), Some(ModeRule::CatchTheBattery(rule))),
+                    Err(reason) => return Err(refuse(reason)),
+                }
+            }
             // Its last byte says where it starts: no other split, so what
             // does not read is the rule's own refusal.
             mode::ARTEFACT_HUNT => {
@@ -1113,7 +1182,7 @@ impl<'a> Rules<'a> {
                 mode::RESEARCH => Reason::NoResearchRule,
                 mode::FREE_FOR_ALL => Reason::NoSpawnHistory,
                 mode::FREEZE_TAG => Reason::NoFreezeTagRule,
-                mode::ARTEFACT_HUNT => Reason::NoRespawnAndModeRule,
+                mode::ARTEFACT_HUNT | mode::CATCH_THE_BATTERY => Reason::NoRespawnAndModeRule,
                 _ => Reason::NoGatherRule,
             })
         })?;
@@ -1232,23 +1301,60 @@ pub fn rules(section: &Section, context: &Context) -> Result<(), Refusal> {
             Some(reason) => refuse(reason),
             None => Ok(()),
         },
-        ModeRule::FreeForAll(history) => {
-            let past = context.team_2_points.and_then(|points| {
-                history
-                    .points()
-                    .find(|(_, point)| point.index() >= points)
-                    .map(|(place, point)| (place, point, points))
-            });
-            match past {
-                Some((place, point, points)) => refuse(Reason::SpawnPointPast {
-                    place: place.index(),
-                    point: point.index(),
-                    points,
-                }),
-                None => Ok(()),
-            }
-        }
+        ModeRule::CatchTheBattery(ctb) => match catch_the_battery_fault(ctb, &read, places) {
+            Some(reason) => refuse(reason),
+            None => spawn_history_fault(ctb.history(), context, section.at),
+        },
+        ModeRule::FreeForAll(history) => spawn_history_fault(history, context, section.at),
     }
+}
+
+/// A spawn history naming a point past the map's team-2 group.
+fn spawn_history_fault(history: &SpawnHistory, context: &Context, at: usize) -> Result<(), Refusal> {
+    let past = context.team_2_points.and_then(|points| {
+        history
+            .points()
+            .find(|(_, point)| point.index() >= points)
+            .map(|(place, point)| (place, point, points))
+    });
+    match past {
+        Some((place, point, points)) => Err(Refusal::new(
+            Part::Rules,
+            at,
+            Reason::SpawnPointPast {
+                place: place.index(),
+                point: point.index(),
+                points,
+            },
+        )),
+        None => Ok(()),
+    }
+}
+
+/// What in Catch the Battery's rule its own bytes cannot say against the
+/// rest of the rules (`catch-the-battery.md`, "Wire"): batteries in play only
+/// in play (the rule's first step in play puts them in); held time only with
+/// batteries in play, none for a place past the match's and none longer than
+/// play has lasted; each battery's clock at the world's time or before it.
+fn catch_the_battery_fault(ctb: &CatchTheBattery, read: &Rules, places: usize) -> Option<Reason> {
+    let rule = ctb.rule();
+    let playing = matches!(read.timelimit().phase(), Phase::InProcess { .. });
+    if (rule.batteries() > 0 && !playing) || (rule.batteries() == 0 && rule.top().ms() > 0) {
+        return Some(Reason::CatchTheBatteryStage);
+    }
+    if (places..catch_battery_rule::PLACES).any(|place| rule.held(place).ms() > 0) {
+        return Some(Reason::CatchTheBatteryHeldPast { places });
+    }
+    let now = read.timelimit().current_time_ms();
+    let played = match read.timelimit().phase() {
+        Phase::InProcess { since_ms } => now.wrapping_sub(since_ms),
+        _ => 0,
+    };
+    if rule.top().ms() > played {
+        return Some(Reason::CatchTheBatteryHeld);
+    }
+    let past = (0..rule.batteries()).filter_map(|battery| rule.touched(battery)).any(|touched| now.wrapping_sub(touched.ms()) >= 1 << 31);
+    past.then_some(Reason::CatchTheBatteryTime)
 }
 
 /// What in Freeze Tag's rule its own bytes cannot say against the world's

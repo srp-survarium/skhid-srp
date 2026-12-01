@@ -14,7 +14,7 @@ pub struct Limits {
 
 impl Limits {
     /// The longest goal: an hour.
-    const MAX_SECONDS: u32 = 3600;
+    pub const MAX_SECONDS: u32 = 3600;
 
     /// `seconds_to_win` 1 to 3600, `victory_items_count` 1 to [`MAX_BATTERIES`].
     pub const fn new(seconds_to_win: u32, batteries: u32) -> Option<Limits> {

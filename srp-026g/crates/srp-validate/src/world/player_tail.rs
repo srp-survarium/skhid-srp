@@ -1139,7 +1139,7 @@ impl<'a> PlayerState<'a> {
         }
         self.no_effects()?;
         let kit = self.head.current_kit.get();
-        let registry = Registry::of(place, kit, inventory, &slots, &record, super::battery_records(context));
+        let registry = Registry::of(place, kit, inventory, &slots, &record, super::registry_batteries(context));
         let in_hands = self.in_hands(&registry, &slots)?;
         let owner = Owner {
             place,
