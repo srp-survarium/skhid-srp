@@ -24,9 +24,7 @@ patches: `scripts/content-edit/crouch-steps-1.json` (the sounds, #272, rev 27) a
   `anim_intervals` domain values (0 then 1; 1 then 0 for `aimed_backward*`, `aimed_left`,
   `aimed_right`). The bone tracks stay byte for byte; the idle and `_look` clips stay without it, as
   run's `_look` clips are. A crouched player now steps twice a 30-frame cycle, and each step plays
-  the crouch pair below (others 54, himself 57) at 40 %, as below. Those knots had most clips'
-  feet swapped; `movement-sounds-069d.json` moves them to where each boot comes down
-  (`room-acoustics.md`, "Movement contacts").
+  the crouch pair below (others 54, himself 57) at 40 %, as below.
 
 - **Request (the owner, 2026-10-21):** "when crouched player should still make sound, right now
   they don't at all, it should be lower volume (don't know by how much) but not 0".

@@ -1,190 +1,9 @@
 {
- "_about": "Each locomotion loop's step contacts where its boots come down, from the mounted 0.26g clips' own\ncurves (after crouch-steps-2); the retail 0.69d clips' only where those curves do not tell.",
+ "_about": "Read the mounted 0.26g locomotion clips (after crouch-steps-2) and the retail 0.69d clips.",
  "movement_sound_track": [
   {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/forward.b-spline",
-   "from": {
-    "frames": 30.0,
-    "knots": [
-     2.0,
-     17.0
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     15.6,
-     29.8
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/aimed_forward.b-spline",
-   "from": {
-    "frames": 30.0,
-    "knots": [
-     2.0,
-     17.0
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     15.6,
-     29.8
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/forward_left.b-spline",
-   "from": {
-    "frames": 30.0,
-    "knots": [
-     2.0,
-     17.0
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     0.3,
-     15.6
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/aimed_forward_left.b-spline",
-   "from": {
-    "frames": 30.0,
-    "knots": [
-     2.0,
-     17.0
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     0.3,
-     15.6
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/forward_right.b-spline",
-   "from": {
-    "frames": 30.0,
-    "knots": [
-     2.0,
-     17.0
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     14.8,
-     29.4
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/aimed_forward_right.b-spline",
-   "from": {
-    "frames": 30.0,
-    "knots": [
-     2.0,
-     17.0
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     14.8,
-     29.4
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/left.b-spline",
-   "from": {
-    "frames": 30.0,
-    "knots": [
-     2.0,
-     17.0
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     6.0,
-     17.8
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
    "file": "animations/single/weapons/ak/player/crouch/3rd_view/aimed_left.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/crouch/left.b-spline",
    "from": {
     "frames": 30.0,
     "knots": [
@@ -198,19 +17,20 @@
    },
    "to": {
     "frames": 30.0,
-    "channel": "player_sound_events",
     "knots": [
-     6.0,
-     17.8
+     2.0,
+     17.0
     ],
     "domains": [
-     1,
-     0
-    ]
+     5,
+     6
+    ],
+    "channel": "srp_movement_audio"
    }
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/run/left.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/left.b-spline",
    "from": {
     "frames": 24.0,
     "knots": [
@@ -224,19 +44,22 @@
    },
    "to": {
     "frames": 24.0,
-    "channel": "player_sound_events",
+    "channel": "srp_movement_audio",
     "knots": [
-     10.3,
-     22.6
+     2.0,
+     13.0,
+     14.0
     ],
     "domains": [
-     1,
-     0
+     6,
+     3,
+     4
     ]
    }
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_left.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/aimed_left.b-spline",
    "from": {
     "frames": 24.0,
     "knots": [
@@ -250,19 +73,20 @@
    },
    "to": {
     "frames": 24.0,
-    "channel": "player_sound_events",
     "knots": [
-     10.3,
-     22.6
+     2.0,
+     14.0
     ],
     "domains": [
-     1,
-     0
-    ]
+     6,
+     5
+    ],
+    "channel": "srp_movement_audio"
    }
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/run/left_fire.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/left_fire.b-spline",
    "from": {
     "frames": 24.0,
     "knots": [
@@ -276,19 +100,22 @@
    },
    "to": {
     "frames": 24.0,
-    "channel": "player_sound_events",
+    "channel": "srp_movement_audio",
     "knots": [
-     10.3,
-     22.6
+     2.0,
+     13.0,
+     14.0
     ],
     "domains": [
-     1,
-     0
+     6,
+     3,
+     4
     ]
    }
   },
   {
    "file": "animations/single/weapons/ak/player/crouch/3rd_view/aimed_right.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/crouch/right.b-spline",
    "from": {
     "frames": 30.0,
     "knots": [
@@ -302,123 +129,20 @@
    },
    "to": {
     "frames": 30.0,
-    "channel": "player_sound_events",
     "knots": [
      2.0,
      17.0
     ],
     "domains": [
-     0,
-     1
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/right.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
+     5,
+     6
     ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     6.2,
-     20.2
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_right.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     6.2,
-     20.2
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/right_fire.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     6.2,
-     20.2
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/backward.b-spline",
-   "from": {
-    "frames": 30.0,
-    "knots": [
-     2.0,
-     17.0
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     4.3,
-     18.2
-    ],
-    "domains": [
-     1,
-     0
-    ]
+    "channel": "srp_movement_audio"
    }
   },
   {
    "file": "animations/single/weapons/ak/player/crouch/3rd_view/aimed_backward.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/crouch/backward.b-spline",
    "from": {
     "frames": 30.0,
     "knots": [
@@ -432,123 +156,20 @@
    },
    "to": {
     "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     4.3,
-     18.2
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/backward.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.4,
-     15.9
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.4,
-     15.9
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/backward_fire.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.4,
-     15.9
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/backward_left.b-spline",
-   "from": {
-    "frames": 30.0,
     "knots": [
      2.0,
      17.0
     ],
     "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     4.1,
-     16.3
+     5,
+     6
     ],
-    "domains": [
-     1,
-     0
-    ]
+    "channel": "srp_movement_audio"
    }
   },
   {
    "file": "animations/single/weapons/ak/player/crouch/3rd_view/aimed_backward_left.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/crouch/backward_left.b-spline",
    "from": {
     "frames": 30.0,
     "knots": [
@@ -562,123 +183,20 @@
    },
    "to": {
     "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     4.1,
-     16.3
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.4,
-     15.8
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_left.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.4,
-     15.8
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left_fire.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.4,
-     15.8
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/crouch/3rd_view/backward_right.b-spline",
-   "from": {
-    "frames": 30.0,
     "knots": [
      2.0,
      17.0
     ],
     "domains": [
-     0,
-     1
-    ]
-   },
-   "to": {
-    "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     16.8,
-     29.9
+     5,
+     6
     ],
-    "domains": [
-     0,
-     1
-    ]
+    "channel": "srp_movement_audio"
    }
   },
   {
    "file": "animations/single/weapons/ak/player/crouch/3rd_view/aimed_backward_right.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/crouch/backward_right.b-spline",
    "from": {
     "frames": 30.0,
     "knots": [
@@ -692,97 +210,20 @@
    },
    "to": {
     "frames": 30.0,
-    "channel": "player_sound_events",
-    "knots": [
-     16.8,
-     29.9
-    ],
-    "domains": [
-     0,
-     1
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right.b-spline",
-   "from": {
-    "frames": 24.0,
     "knots": [
      2.0,
-     14.0
+     17.0
     ],
     "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.3,
-     15.9
+     5,
+     6
     ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_right.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.3,
-     15.9
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   }
-  },
-  {
-   "file": "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right_fire.b-spline",
-   "from": {
-    "frames": 24.0,
-    "knots": [
-     2.0,
-     14.0
-    ],
-    "domains": [
-     1,
-     0
-    ]
-   },
-   "to": {
-    "frames": 24.0,
-    "channel": "player_sound_events",
-    "knots": [
-     5.3,
-     15.9
-    ],
-    "domains": [
-     1,
-     0
-    ]
+    "channel": "srp_movement_audio"
    }
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/sprint_forward.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -796,19 +237,22 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "player_sound_events",
+    "channel": "srp_movement_audio",
     "knots": [
-     8.5,
-     17.9
+     2,
+     8,
+     14
     ],
     "domains": [
      0,
-     1
+     1,
+     2
     ]
    }
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/sprint_forward_left.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -822,19 +266,22 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "player_sound_events",
+    "channel": "srp_movement_audio",
     "knots": [
-     8.6,
-     17.9
+     2,
+     8,
+     14
     ],
     "domains": [
      0,
-     1
+     1,
+     2
     ]
    }
   },
   {
    "file": "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_right.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/sprint_forward_right.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -848,19 +295,22 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "player_sound_events",
+    "channel": "srp_movement_audio",
     "knots": [
-     8.5,
-     17.9
+     2,
+     8,
+     14
     ],
     "domains": [
      0,
-     1
+     1,
+     2
     ]
    }
   },
   {
    "file": "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/pistol/sprint_forward.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -874,19 +324,22 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "player_sound_events",
+    "channel": "srp_movement_audio",
     "knots": [
-     8.5,
-     17.9
+     1,
+     7,
+     13
     ],
     "domains": [
      0,
-     1
+     1,
+     2
     ]
    }
   },
   {
    "file": "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_left.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/pistol/sprint_forward_left.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -900,19 +353,22 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "player_sound_events",
+    "channel": "srp_movement_audio",
     "knots": [
-     8.6,
-     17.9
+     1,
+     7,
+     13
     ],
     "domains": [
      0,
-     1
+     1,
+     2
     ]
    }
   },
   {
    "file": "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_right.b-spline",
+   "donor": "animations/single/weapons/base/player/1st_view/run/pistol/sprint_forward_right.b-spline",
    "from": {
     "frames": 18.0,
     "knots": [
@@ -926,14 +382,16 @@
    },
    "to": {
     "frames": 18.0,
-    "channel": "player_sound_events",
+    "channel": "srp_movement_audio",
     "knots": [
-     8.5,
-     17.9
+     1,
+     7,
+     13
     ],
     "domains": [
      0,
-     1
+     1,
+     2
     ]
    }
   }
