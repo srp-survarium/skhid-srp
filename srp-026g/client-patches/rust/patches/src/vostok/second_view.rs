@@ -856,6 +856,9 @@ pub struct Scoped {
     pub aimed: Option<Result<ModelId, UnknownModel>>,
     /// The idle model: the optic in view.
     pub idle: Option<Result<ModelId, UnknownModel>>,
+    /// The eyes' own model (the player's +F290h: his hands and body), a world
+    /// model, which the game's scope hides (set_model_visible, 0x244BCF).
+    pub hands: Option<Owner>,
     /// The eyes' transform (the player's +44Ch, bone Item: where a shot starts
     /// and goes), the second view's camera: the frame's view may be another.
     pub eye: [f32; 16],
@@ -872,9 +875,11 @@ pub fn scoped(ctx: &Context<'_>) -> Option<Scoped> {
             return None;
         }
         let aimed = optics.aim_model().and_then(|m| m.render_instance().instance()).map(|m| ModelId::parse(m));
-        let eye = read16(raw::site::camera_zoom::player(ctx)?.eye());
+        let player = raw::site::camera_zoom::player(ctx)?;
+        let eye = read16(player.eye());
         let idle = optics.model().and_then(|m| m.render_instance().instance()).map(|m| ModelId::parse(m));
-        Some(Scoped { fov_factor: *optics.fov_factor(), weapon: weapon.address(), scope_view: *weapon.scope_view() != 0, aimed, idle, eye })
+        let hands = player.model().and_then(|m| m.render_instance().instance()).map(|m| Owner(m.address()));
+        Some(Scoped { fov_factor: *optics.fov_factor(), weapon: weapon.address(), scope_view: *weapon.scope_view() != 0, aimed, idle, hands, eye })
     }
 }
 
@@ -903,12 +908,18 @@ impl Frame<'_> {
     }
 }
 
+/// A model instance as the draw lists' surfaces name their owner (+3Ch):
+/// an address to compare, never read through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Owner(u32);
+
 /// Which of the frame's first-person surfaces stay: only `model`'s that
 /// are none of `except` ([`outside_glass`]: its lens surface and its body),
-/// or all but `model`'s.
+/// and no surface of the world model `hidden` either (the eyes' own hands,
+/// which stand between the eye and the optic's far end); or all but `model`'s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keep {
-    Only { model: ModelId, except: [Option<u32>; EXCEPT] },
+    Only { model: ModelId, except: [Option<u32>; EXCEPT], hidden: Option<Owner> },
     AllBut(ModelId),
 }
 
@@ -965,6 +976,11 @@ pub fn filter_foreground(ctx: &Context<'_>, at: Stage22, keep: Keep) -> Filtered
                 Keep::AllBut(_) => !ours,
             }
         };
+        // a world model's surface: all but the hidden model's
+        let world_stays = |surface: u32| match keep {
+            Keep::Only { hidden: Some(hidden), .. } => owner_of(surface) != hidden,
+            _ => true,
+        };
         let (first_word, end_word) = match at {
             Stage22::Forward => {
                 filtered.foreground = compact(view.foreground_first(), view.foreground_end(), stays);
@@ -972,7 +988,9 @@ pub fn filter_foreground(ctx: &Context<'_>, at: Stage22, keep: Keep) -> Filtered
             }
             Stage22::Gbuffer => {
                 // the other drawn list's first-person surfaces too (an optic's see-through glass is there)
-                filtered.foreground = compact(view.forward_first(), view.forward_end(), |surface| !first_person(surface) || stays(surface));
+                filtered.foreground = compact(view.forward_first(), view.forward_end(), |surface| {
+                    if first_person(surface) { stays(surface) } else { world_stays(surface) }
+                });
                 // and the first-person list here already: stage_forward::execute (0x1AB900) draws it
                 // too (it copies +0C4B8h..+0C4BCh at 0x1AB9B6, with the first-person projection),
                 // before execute_foreground: a reticle's dot and an optic's coated glass
@@ -984,7 +1002,7 @@ pub fn filter_foreground(ctx: &Context<'_>, at: Stage22, keep: Keep) -> Filtered
         let mut seen = 0;
         filtered.lit = compact(first_word, end_word, |surface| {
             if !first_person(surface) {
-                return true;
+                return world_stays(surface);
             }
             seen += 1;
             let owner = (surface as usize as *const u8).add(0x3C).cast::<u32>().read();
@@ -997,6 +1015,14 @@ pub fn filter_foreground(ctx: &Context<'_>, at: Stage22, keep: Keep) -> Filtered
         filtered.lit_first_person = seen;
         filtered
     }
+}
+
+/// The model instance a render_surface_instance belongs to (+3Ch).
+///
+/// # Safety
+/// `surface` is a live render_surface_instance.
+unsafe fn owner_of(surface: u32) -> Owner {
+    Owner(unsafe { (surface as usize as *const u8).add(0x3C).cast::<u32>().read() })
 }
 
 /// Whether a render_surface_instance belongs to a first-person model (its

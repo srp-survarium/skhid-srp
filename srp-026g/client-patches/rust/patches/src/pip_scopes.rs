@@ -23,7 +23,7 @@ use crate::vostok::log::{self, Piece};
 use crate::vostok::renderer::get_environment;
 use crate::hud_options;
 use crate::pip_lens;
-use crate::vostok::second_view::{self, invert_affine, DepthTarget, Disc, Frame, FrameWindow, Glass, LentExposure, GpuClock, Keep, Lens, MainView, Marks, ModelId, ReadError, Put, ScopeSite, ScopeWeapon, Scoped, SecondView, Stage, Stage22, Tested, UnknownModel, MOST_VERTICES, RING};
+use crate::vostok::second_view::{self, invert_affine, DepthTarget, Disc, Frame, FrameWindow, Glass, LentExposure, GpuClock, Keep, Lens, MainView, Marks, ModelId, Owner, ReadError, Put, ScopeSite, ScopeWeapon, Scoped, SecondView, Stage, Stage22, Tested, UnknownModel, MOST_VERTICES, RING};
 use crate::vostok::{
     trig, Context, Flow, Lock, NoExit, OrigRenderFlashUi, PipScopesOnPresentExit, PipScopesOnPreviousWorldExit, PipScopesOnScopeBodyExit,
     PipScopesOnScopeCulledBodyExit, PipScopesOnScopeOpticExit, PipScopesOnScopeShowExit, PipScopesOnScopeSwapExit, PipScopesOnUnmoveExit, Reg, Thread,
@@ -227,6 +227,10 @@ impl Note {
 
 /// The optic's idle model while the lens is drawn: the one in view.
 static IDLE: Lock<Option<ModelId>> = Lock::new(None);
+
+/// The eyes' own model while the lens is drawn: left out of the picture, as
+/// the game's scope hides it.
+static HANDS: Lock<Option<Owner>> = Lock::new(None);
 
 /// The lens is on: the setting (or the variable), and the view made for it.
 fn scopes_active(thread: &Thread, probe: Probe) -> bool {
@@ -462,15 +466,38 @@ struct Placed {
 /// of a radius off. 0: no shadow.
 const PUPIL_GAIN: f32 = 6.0;
 const PUPIL_SOFT: f32 = 0.35;
+/// The eye box: how far off the axis the eye may be, glass radii, before the
+/// shadow begins (an exit pupil of 6 mm around an eye's of 3 to 4 leaves
+/// more than a millimetre each way: a tenth of these glasses' radius). A
+/// strafe's sway is that much; without it half the picture went dark at each step.
+const PUPIL_FREE: f32 = 0.1;
+
+/// The clear field's shift for the eye `off` the axis (glass radii).
+fn pupil_shift(off: [f32; 2]) -> [f32; 2] {
+    let far = second_view::norm([off[0], off[1], 0.0]);
+    if far <= PUPIL_FREE {
+        return [0.0; 2];
+    }
+    off.map(|v| v * (far - PUPIL_FREE) / far * PUPIL_GAIN)
+}
 
 static LENS_DISC: Lock<Option<Placed>> = Lock::new(None);
+
+/// How far behind the aimed model's glass (away from the eye, m) an optic's
+/// own rear glass may stand and still be the lens. The optics' models were
+/// not made to be looked through: the two PSO-1s' glass is 50 to 58 mm down
+/// a rubber eyecup, a quarter of the frame's height from the eye the aim
+/// was made for; every other optic's is within 5 mm of the aimed one.
+/// Deeper than this, the lens stands where the aimed model has it, in the
+/// eyecup's mouth.
+const OWN_GLASS_DEPTH: f32 = 0.025;
 
 /// Where the lens's glass comes from, for an idle optic model.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum GlassOf {
     /// The idle model's own rear glass (in its space).
     Own(Glass),
-    /// It has none the lens finds: the aimed model's glass (in the idle model's space).
+    /// It has none the lens finds, or one too deep ([`OWN_GLASS_DEPTH`]): the aimed model's glass (in the idle model's space).
     Aimed(Glass),
     /// Neither read: today's scope for it.
     Unread,
@@ -796,6 +823,7 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
                     .send();
             }
             IDLE.with(thread, |idle| *idle = scoped.idle.and_then(Result::ok).filter(|_| aimed.is_some()));
+            HANDS.with(thread, |hands| *hands = scoped.hands);
             aimed
         }
     };
@@ -1167,8 +1195,8 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let aimed = AIMED.with(ctx.thread(), |aimed| *aimed);
     match (SECOND_PASS.load(Ordering::Relaxed), aimed) {
         (true, Some(aimed)) => {
-            let except = second_view::outside_glass(aimed);
-            let filtered = second_view::filter_foreground(ctx, Stage22::Forward, Keep::Only { model: aimed, except });
+            let (except, hidden) = (second_view::outside_glass(aimed), HANDS.with(ctx.thread(), |hands| *hands));
+            let filtered = second_view::filter_foreground(ctx, Stage22::Forward, Keep::Only { model: aimed, except, hidden });
             if SECOND_SEEN.load(Ordering::Relaxed) == 30 && LOG_ON.load(Ordering::Relaxed) {
                 for (name, model) in [("aimed", Some(aimed)), ("idle", IDLE.with(ctx.thread(), |idle| *idle))] {
                     let Some(model) = model else { continue };
@@ -1211,7 +1239,7 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 *seen = Some((aimed, frame));
                 frame
             });
-            let disc = disc.map(|placed| Placed { pupil: placed.eye.map(|v| v * PUPIL_GAIN), ..placed });
+            let disc = disc.map(|placed| Placed { pupil: pupil_shift(placed.eye), ..placed });
             if let Some(placed) = disc.filter(|_| frame % 30 == 0) {
                 Note::new("pip: the eye off the glass's axis (thousandths of its radius)").milli(placed.eye[0]).milli(placed.eye[1])
                     .text(", the exit pupil's shift").milli(placed.pupil[0]).milli(placed.pupil[1]).send();
@@ -1219,6 +1247,10 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
             LENS_DISC.with(thread, |kept| *kept = disc);
             if frame == 0 || frame == 30 {
                 log_surfaces(ctx, aimed, camera, disc);
+            }
+            // an aimed model without the lens's glass (the six rifles' own optics: other meshes) at once
+            if frame == 0 && second_view::glass_record(aimed).is_none() {
+                refuse(thread, aimed, "its model has no lens glass");
             }
             // its spheres are placed a frame or two after it enters the scene
             if disc.is_none() && frame >= 30 {
@@ -1303,8 +1335,8 @@ pub fn on_gbuffer(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 note.send();
             }
         }
-        let except = second_view::outside_glass(aimed);
-        let filtered = second_view::filter_foreground(ctx, Stage22::Gbuffer, Keep::Only { model: aimed, except });
+        let (except, hidden) = (second_view::outside_glass(aimed), HANDS.with(thread, |hands| *hands));
+        let filtered = second_view::filter_foreground(ctx, Stage22::Gbuffer, Keep::Only { model: aimed, except, hidden });
         if SECOND_SEEN.load(Ordering::Relaxed) == 30 {
             let mut note = Note::new("pip: second view's other drawn list ");
             note.dec(filtered.foreground.0).text(" -> ").dec(filtered.foreground.1).text(", G-buffer list ");
@@ -1582,7 +1614,7 @@ fn glass_of(thread: &Thread, aimed: ModelId, idle: ModelId, world: &[f32; 16], v
         }
         // said whatever the log switch: the lens falls back for this optic
         GlassOf::Aimed(g) => {
-            note.text(": no round glass of its own found, the lens is the aimed model's glass in its place: centre (mm)").point(g.centre).text(", radius (mm)").milli(g.radius);
+            note.text(": no round glass of its own near the eye, the lens is the aimed model's glass in its place: centre (mm)").point(g.centre).text(", radius (mm)").milli(g.radius);
             log::line(&note.pieces[..note.len]);
         }
         GlassOf::Unread => {}
@@ -1633,8 +1665,8 @@ fn find_glass(thread: &Thread, aimed: ModelId, idle: ModelId, world: &[f32; 16],
     }
     Note::new("pip:   the aimed glass in the optic's space (mm)").point(aimed_glass.centre).text(" radius").milli(aimed_glass.radius).text(", the eye").point(eye).send();
     Some(match best {
-        Some((_, glass)) => GlassOf::Own(glass),
-        None => GlassOf::Aimed(aimed_glass),
+        Some((t, glass)) if t >= -OWN_GLASS_DEPTH => GlassOf::Own(glass),
+        _ => GlassOf::Aimed(aimed_glass),
     })
 }
 
