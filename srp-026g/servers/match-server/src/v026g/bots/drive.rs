@@ -3795,11 +3795,11 @@ fn drive_tick_inner(
             bot.nav_log.push(super::nav_log::Kind::Jump, time, line);
             Some("riser")
         }
-        // [fix-move, owner-16 row 2] Neither the sprint nor a press it can make: its top is shut to this body's searches for
-        // at least 4 s and the route is planned again from here (a way round, or this riser again once the sprint is the body's),
+        // [fix-move, owner-16 row 2] Neither the sprint nor a press it can make: its top is shut to this body's searches until its
+        // next think and the route is planned again from here (a way round, or this riser again once the sprint is the body's),
         // as a sprint link the client refuses now is ([A386] `Walked::JumpRefused`); the refusal goes to the log.
         Some(RiserStep::Refused { top, line }) if by.is_none() && !bot.motor.carrying && bot.control.reacts() => {
-            let hold_ms = riser_refused_hold_ms(tuning);
+            let hold_ms = tuning.think.think_ms.1;
             let route_goal = bot.route.as_ref().map(|&(_, at)| at);
             bot.nav_log.push(super::nav_log::Kind::Route, time, line);
             bot.stuck.refused_jump(time, top, hold_ms);
@@ -4241,13 +4241,6 @@ impl RiserFace {
 const RELAY_REPEAT_MS: u32 = 5_000;
 /// Flat distance tolerance for matching a repeated `relaid_leg` endpoint, metres.
 const RELAY_REPEAT_M: f32 = 2.0;
-/// Minimum hold duration (ms) on a refused riser top so A* routes around instead of re-picking it every 500 ms.
-const RISER_REFUSED_HOLD_MS: u32 = 4_000;
-
-/// Hold duration for [`RiserStep::Refused`]: at least [`RISER_REFUSED_HOLD_MS`] (4 s).
-fn riser_refused_hold_ms(tuning: &Tuning) -> u32 {
-    tuning.think.think_ms.1.max(RISER_REFUSED_HOLD_MS)
-}
 
 /// Apply an in-place [`path::Route::relaid_leg`] result, refusing repeated relays on the same leg within
 /// [`RELAY_REPEAT_MS`] (both ends within [`RELAY_REPEAT_M`] flat) so `FailsAhead`/`FailsUnderBody` cuts or ends
@@ -7372,9 +7365,9 @@ mod tests {
     }
 
     /// Standable floor with `key::CROUCH` at a riser clears crouch and sprints over the riser;
-    /// crouch-only floor (`!can_stand`) stays crouched and refuses; `RiserStep::Refused` holds >= 4_000 ms.
+    /// crouch-only floor (`!can_stand`) stays crouched and refuses.
     #[test]
-    fn riser_gait_clears_crouch_on_standable_floor_and_holds_refused_for_4s() {
+    fn riser_gait_clears_crouch_on_standable_floor() {
         let tri = |a, b, c| mapdata::Triangle { v: [a, b, c], walker: mapdata::WalkerBehaviour::BySlope };
         // Ground slab across x in [0, 10], z in [0, 10], y = 0; low ceiling slab at y = 1.4 over x in [5, 10]
         // (stand height is ~1.8 m, crouch height is ~1.1 m -> x < 5 standable, x > 5 crouch-only).
@@ -7391,7 +7384,6 @@ mod tests {
         assert!(!grid.can_stand(low_node), "under low ceiling must be crouch-only");
 
         let tuning = crate::v026g::bots::tuning::Tuning::default();
-        assert!(riser_refused_hold_ms(&tuning) >= 4_000, "RiserStep::Refused must hold >= 4 s");
         let toward = -std::f32::consts::FRAC_PI_2;
         let run_case = |node: mapdata::NodeId| {
             let feet = grid.position(node);
