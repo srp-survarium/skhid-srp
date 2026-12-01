@@ -25,8 +25,11 @@ const NULL_RES_STAT_SIZE: u32 = 0x1000;
 /// and match creation and through the regression recordings: no access past those sizes). 0x13 is the most frequent
 /// class (one per render visual: about 1 000-2 000 in a PvP level, 7 190 in a PvE mission). Class 0x14's real object is
 /// 0x5D58 bytes and exe render code writes past +0x1000 of it (0x2004B95D0, in a render job the host never runs): it
-/// gets its full size in whole pages, of which only page 0 is touched (the others cost no memory). Any other class
-/// keeps one page.
+/// gets its full size in whole pages, of which only page 0 is touched (the others cost no memory). Class 0x3D (a
+/// particle system instance per emitter: 3 500-4 000 in a PvP level, more in play) gets 0x240 of its real 0x600: no
+/// exe code reaches past +0x240 of a 0x3D stand-in (PROVEN by guard runs, HOST_NULL_RES_GUARD=right with 0x3D at
+/// 0x240, over the recordings' level loads, creations and whole matches); 3-4 MB less per map. Any other class keeps
+/// one page.
 /// Every slot covers the fields the null path itself writes (refcount +0x1B0, base ctor +0x160..+0x200, add_model
 /// +0x210, placeable_item_set +0x218 on class 0x13).
 fn null_res_size(class: u32) -> usize {
@@ -36,7 +39,7 @@ fn null_res_size(class: u32) -> usize {
         0x13 => 0x3F0,  // static_render_model_instance: 0x3E8 + n * 0x1A8 (0x2004DAE68), the fixed part
         0x14 => 0x6000, // skeleton_render_model_instance: 0x5D58 + n * 0x1A8 (0x2004E48E7), whole pages
         0x18 => 0x3F0,  // user_render_model_instance: 0x3E8 (0x2004DC603)
-        0x3D => 0x600,  // particle_system_instance: 0x600 (0x2005D9D9B / 0x2005D9DDE)
+        0x3D => 0x240,  // particle_system_instance: real 0x600 (0x2005D9D9B / 0x2005D9DDE); its written part, see below
         0x7B => 0x230,  // camouflage_decal_baker: 0x228 (0x2004602E3)
         0x97 => 0x240,  // load_shadow_proxy_geometry: 0x238 (0x2004F4227)
         0x100 => 0x240, // single_sound: 0x238 (0x20063390E)
@@ -571,9 +574,13 @@ mod tests {
             assert!(n >= 0x230 && n.is_multiple_of(16), "class {class:#x}: {n:#x}");
         }
         // the real fixed sizes (allocation sites in the exe)
-        for (class, real) in [(0x6, 0x488), (0xD, 0x358), (0x13, 0x3E8), (0x14, 0x5D58), (0x18, 0x3E8), (0x3D, 0x600), (0x79, 0x350), (0x7B, 0x228), (0x97, 0x238), (0x100, 0x238), (0x101, 0x238), (0x102, 0x240)] {
+        for (class, real) in [(0x6, 0x488), (0xD, 0x358), (0x13, 0x3E8), (0x14, 0x5D58), (0x18, 0x3E8), (0x79, 0x350), (0x7B, 0x228), (0x97, 0x238), (0x100, 0x238), (0x101, 0x238), (0x102, 0x240)] {
             assert!(null_res_size(class) >= real, "class {class:#x}");
         }
+        // 0x3D: the written part the guard runs checked (real object 0x600), never less than the null path writes
+        assert_eq!(null_res_size(0x3D), 0x240);
+        assert_eq!(guard_default_size(0x3D), 0x240);
+        assert!(null_res_size(0x3D) >= GUARD_MIN);
         // the variable-length classes: their fixed parts, never smaller than the size the guard-page run checked
         assert_eq!([0x79, 0x101, 0x102].map(null_res_size), [0x350, 0x240, 0x240]);
         for class in [0x13, 0x79, 0x101, 0x102] {
