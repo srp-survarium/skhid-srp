@@ -7903,6 +7903,18 @@ batches per size and build had matching ordered callback hashes. The 67 live
 samples in this walker with the fired-bullet return address on their stack
 had at least 2,083,568 bytes of writable stack below ESP.
 
+## Weapon lab (patch 270, unreleased)
+
+In a match whose options carry srp's lab entry (tag 10, a test server's `SRP_WEAPON_LAB=on`),
+`weapon-lab.txt` in the game's folder is a table of weapon values. The game makes it from its
+game data at the first lab match, looks at it twice a second and takes a save that stood for
+two looks; it sends the table to the match server, holds the tables the server announces, and
+plays the saver's switch input (0x81) at its tick in every replay of it. Each gun's values as
+it was built are kept once and every version is applied from them: the fields its loaders set
+and the paces of its states (`fields_026g.tsv`). The version in force is in the world after the
+respawn rule's bytes, read by `srp-validate`. In any other match it reads no file, takes no
+message and writes nothing into a world. [The weapon lab](../docs/notes/weapon-lab.md)
+
 ## Room acoustics (patch 269, unreleased)
 
 The composite cook keeps the room tag on each item. Playback selects the emitter's
