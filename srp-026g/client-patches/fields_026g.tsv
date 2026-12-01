@@ -2176,7 +2176,7 @@ survarium::weapon_state	clip_scale	0x138	f32	reload, chamber and fire states: th
 survarium::weapon_state	show_scale	0x150	f32	show and hide states: the clip's time scale, len x 1/30 / show_time (0x30D85A, block +1Ch) or hide_time (0x30DE2A, +20h); read 0x30DF4C
 survarium::weapon_state	substate_scale	0x14C	f32	a tube reload's substate: start 0x254FE0 (reload_start_time, +14h), one round 0x30EEE0 (0x30EE40: len x 1/30 x the magazine +5E4h / reload_time), finish 0x30EFB0 (reload_end_time, +18h), stored by 0x310E90 (0x310F02); read 0x311095
 survarium::weapon_state	shotgun	0x0	obj<survarium::shotgun_reload_state>	itself as a tube reload: only when its vtable is SHOTGUN_RELOAD_STATE
-survarium::shotgun_reload_state	substates	0x130	ptr<survarium::weapon_state>	start (+130h), one round (+134h), finish (+138h), each an object pointer (the ctor 0x339931..0x33995B through 0x30D3B0)
+survarium::shotgun_reload_state	start	0x130	ptr<survarium::weapon_state>	the start substate; one round +134h, finish +138h, each an object pointer (the ctor 0x339931..0x33995B through 0x30D3B0)
 survarium::shotgun_reload_state	one_round	0x134	ptr<survarium::weapon_state>	the one-round substate
 survarium::shotgun_reload_state	finish	0x138	ptr<survarium::weapon_state>	the finish substate
 survarium::image	show_state	0xA14BEC	u32	weapon_core_show_state (RTTI; ctor 0x30D7F0)
