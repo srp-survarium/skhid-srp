@@ -14,6 +14,14 @@ planted-foot correction applies to grounded standing. Match simulation and
 damage poses remain at 20 Hz. Extra collision sampling was only evaluated
 offline.
 
+The branch was also played after integrating main at `2631c26e4`.
+Both clients in Military Warehouses match `33691ab9` reported SHA-256
+`61e3adb0e27207f919346dc017ff7b21d480d1245f9333b2e81acfd21dfc9075`.
+The server checker accepted all 9 uploaded worlds in that match and all 189
+in the owner's match. The integrated executable loaded and saved all 12
+local dumps with each of two fresh kit configurations and over earlier
+worlds. Three player states carried a settling foot transfer.
+
 ## 2026-12-01 — continuous knee bend for mid-step reversals
 
 The local 0.26 client transports each authored knee plane with the leg and
