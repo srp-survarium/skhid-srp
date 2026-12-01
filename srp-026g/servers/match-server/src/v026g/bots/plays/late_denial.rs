@@ -11,12 +11,11 @@
 
 use super::*;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
-use crate::v026g::bots::view;
 use crate::v026g::drive::key;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     ("reach_m", 2.0),
-    ("sneak_m", 20.0),
+    ("sneak_m", 5.0),
     ("use_every_s", 1.2),
     ("use_near_m", 1.6),
     ("tries", 4.0),
@@ -159,16 +158,9 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             if *tries >= num("tries") as u8 {
                 return Step::Failed("took nothing: empty or blocked");
             }
-            let mut intent = Intent::stay().crouched().looking(Look::use_box(at)).into_base();
-            let eye = view::still_eye(cx.me.feet, true);
-            if (at + Vec3::new(0.0, 1.0, 0.0) - eye).length() > num("use_near_m") {
-                intent = Intent::to(at, Pace::Sneak)
-                    .within(0.5)
-                    .crouched()
-                    .looking(Look::use_box(at))
-                    .into_base();
-            }
-            if cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
+            let (mut intent, in_reach) =
+                super::raid::container_steal_intent(cx, target, at, num("use_near_m"));
+            if in_reach && cx.now >= *last_use + (num("use_every_s") * 1000.0) as u32 {
                 *tries += 1;
                 *last_use = cx.now;
                 intent = intent.pressing(key::USE);
@@ -228,6 +220,11 @@ mod tests {
     #[test]
     fn steal_steps_in_to_use_near_m_with_into_base() {
         let mut s = Scenario::field(Mode::Batteries);
+        // Clear map container use_shapes to exercise the synthetic use_near_m fallback.
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(
+            crate::v026g::bots::tactics::tests::field_with(|_| {}),
+            1.0,
+        );
         let box_at = Vec3::new(68.0, 0.0, 30.0);
         s.bot(0, 0, box_at - Vec3::new(1.9, 0.0, 0.0));
         s.container_count(1, 2);
@@ -238,11 +235,72 @@ mod tests {
         };
         assert!(matches!(far.go, Go::To { at, .. } if at == box_at), "steps in at 1.9 m: {far:?}");
         assert!(far.objective, "step-in allows entering enemy base: {far:?}");
+        assert_eq!(far.press & key::USE, 0, "must not press USE while out of reach");
+        assert_eq!(state, State::Steal { tries: 0, last_use: 0 }, "must not burn tries out of reach");
         s.view.places[0].feet = box_at - Vec3::new(1.2, 0.0, 0.0);
         let Step::Continue(near) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
             panic!("{state:?}");
         };
         assert_eq!(near.go, Go::Stay, "stays put within use_near_m: {near:?}");
+        assert_ne!(near.press & key::USE, 0, "presses USE once in reach");
+        assert!(matches!(state, State::Steal { tries: 1, .. }), "{state:?}");
+    }
+
+    #[test]
+    fn approach_sneaks_within_five_metres_and_steal_guards_use_shapes() {
+        let mut s = Scenario::field(Mode::Batteries);
+        let box_at = Vec3::new(68.0, 0.0, 30.0);
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(
+            crate::v026g::bots::tactics::tests::field_with(|map| {
+                map.containers.push(mapdata::Container {
+                    position: box_at,
+                    team: 1,
+                    id: 1,
+                    use_shapes: vec![mapdata::Shape {
+                        kind: mapdata::ShapeKind::Box,
+                        center: box_at + Vec3::new(0.0, 1.0, 0.0),
+                        rotation: mapdata::Rotation::IDENTITY,
+                        half: Vec3::new(0.4, 0.5, 0.4),
+                    }],
+                });
+            }),
+            1.0,
+        );
+        s.container_count(1, 2);
+        let mut rng = Rng::new(1);
+
+        // Approach: 10 m does not sneak, 4 m sneaks.
+        s.bot(0, 0, box_at - Vec3::new(10.0, 0.0, 0.0));
+        let mut state = State::Approach;
+        let Step::Continue(far) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_ne!(far.pace, Pace::Sneak, "10 m from container must not sneak: {far:?}");
+        s.view.places[0].feet = box_at - Vec3::new(4.0, 0.0, 0.0);
+        let Step::Continue(near) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(near.pace, Pace::Sneak, "4 m from container sneaks: {near:?}");
+
+        // Steal with use_shapes: out of reach walks to stand without pressing USE; in reach presses USE.
+        s.view.places[0].feet = box_at - Vec3::new(2.5, 0.0, 0.0);
+        let mut state = State::Steal { tries: 0, last_use: 0 };
+        let Step::Continue(out_of_reach) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert!(matches!(out_of_reach.go, Go::To { .. }) && out_of_reach.objective);
+        assert_eq!(out_of_reach.press & key::USE, 0);
+        assert_eq!(state, State::Steal { tries: 0, last_use: 0 });
+
+        s.view.places[0].feet = box_at - Vec3::new(1.0, 0.0, 0.0);
+        let Step::Continue(in_reach) = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng) else {
+            panic!("{state:?}");
+        };
+        assert_eq!(in_reach.go, Go::Stay);
+        assert!(in_reach.crouch);
+        assert!(matches!(in_reach.look, Look::Use(_)));
+        assert_ne!(in_reach.press & key::USE, 0);
+        assert!(matches!(state, State::Steal { tries: 1, .. }), "{state:?}");
     }
 
     #[test]

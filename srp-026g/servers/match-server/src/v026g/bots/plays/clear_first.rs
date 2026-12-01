@@ -35,6 +35,10 @@ use crate::v026g::bots::threat::BATTERY_LINE_ID;
 use crate::v026g::bots::view::Place;
 use crate::v026g::drive::key;
 
+/// Maximum time a bot waits alone (`Wait::Alone`, with no active team Breach/Flank job on
+/// the holder) before walking on, ms.
+const ALONE_WAIT_MS: u32 = 5_000;
+
 /// The bot's state at a held battery ([`clear_first`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Clearing {
@@ -55,7 +59,8 @@ impl Clearing {
 /// What bounds a wait.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wait {
-    /// No team job on him (yet): at most `breach::DUE_MS` from the wait's start.
+    /// No team job on him (yet): at most `ALONE_WAIT_MS` from the wait's start, or until the
+    /// commander refuses a Breach on this holder.
     Alone,
     /// A team job on him runs (a Breach whose shooter he is, on his battery's line or his kill spot, or a Flank job on
     /// him): its own times end it.
@@ -145,7 +150,15 @@ pub fn clear_first(
     // walk in): a wait there stands in the zone's hit; the take's own forecast and give-up decide.
     let gated = cx.me.carrying.is_none()
         && !intent.zone_ok
-        && !matches!(kind, PlayKind::Heal | PlayKind::Retreat | PlayKind::Breach)
+        && !matches!(
+            kind,
+            PlayKind::Heal
+                | PlayKind::Retreat
+                | PlayKind::Breach
+                | PlayKind::Intercept
+                | PlayKind::Escort
+                | PlayKind::Trade
+        )
         && breach::role_in(&cx.team.breaches, cx.me.place).is_none();
     let on_job_for = |who: Place| {
         cx.team.threat.jobs.iter().any(|j| j.shooter == who && j.role_of(cx.me.place).is_some())
@@ -211,6 +224,12 @@ pub fn clear_first(
         // Released: the play walks on.
         return (intent, hold);
     };
+    let breach_refused = cx
+        .team
+        .threat
+        .battery_refused
+        .iter()
+        .any(|r| r.spot == line_id(key.1) && cx.now < r.until);
     let released = match (*wait, job_on) {
         (Wait::Alone, true) => {
             *wait = Wait::Job;
@@ -218,8 +237,11 @@ pub fn clear_first(
             None
         }
         (Wait::Job, false) => Some((tally::Event::Ended(End::JobEnded), "the team's job on him ended")),
-        (Wait::Alone, false) if cx.now >= since.saturating_add(breach::DUE_MS) => {
-            Some((tally::Event::TimedOut, "no team job on him within DUE_MS"))
+        (Wait::Alone, false) if breach_refused => {
+            Some((tally::Event::TimedOut, "commander refused a Breach on him"))
+        }
+        (Wait::Alone, false) if cx.now >= since.saturating_add(ALONE_WAIT_MS) => {
+            Some((tally::Event::TimedOut, "no team job on him within ALONE_WAIT_MS"))
         }
         _ => None,
     };
@@ -387,14 +409,14 @@ mod tests {
     const HIM: Vec3 = Vec3::new(27.0, 0.0, 12.0);
     const ME: Vec3 = Vec3::new(8.0, 0.0, 12.0);
 
-    /// The field with `solids`, a loose battery, the bot of team 0 on Intercept at `ME`, and a man of team 1 heard at
+    /// The field with `solids`, a loose battery, the bot of team 0 on GuardLead at `ME`, and a man of team 1 heard at
     /// `HIM` (2 m from the battery); both switches on.
     fn scene(solids: &[mapdata::Triangle]) -> Scenario {
         let mut s = Scenario::field(Mode::Batteries);
         s.tactics = Tactics::new(crate::v026g::bots::tactics::tests::field_with_solids(solids, |_| {}), 1.0);
         s.battery(BatteryState::Free(BATTERY));
         s.bot(0, 0, ME);
-        s.current = Some((PlayKind::Intercept, TargetRef::Place(1), s.view.clock));
+        s.current = Some((PlayKind::GuardLead, TargetRef::Place(1), s.view.clock));
         s.enemy(1, 1, HIM, Some(Source::Heard));
         s.tuning.take.clear_first = true;
         s
@@ -412,13 +434,13 @@ mod tests {
         Intent::to(at, Pace::Run)
     }
 
-    /// A walk in on a man heard by a loose battery does not walk in, whatever the play: it waits, sights up on him, and tells
+    /// A walk in on a man heard by a loose battery does not walk in for non-exempt plays: it waits, sights up on him, and tells
     /// the team of him (his spot, its sensing, the battery); dead, the play walks on. A walk away, a retreat and a carrier
     /// walk on; the switch off tells nobody.
     #[test]
     fn a_walk_in_on_a_man_heard_by_a_battery_waits_and_tells_the_team() {
         let walk_in = walk_to(BATTERY);
-        for kind in [PlayKind::Intercept, PlayKind::GuardLead, PlayKind::Collect, PlayKind::Escort, PlayKind::Roam] {
+        for kind in [PlayKind::GuardLead, PlayKind::Collect, PlayKind::Roam, PlayKind::Raid] {
             let s = scene(&[]);
             let mut memory = None;
             let (waiting, hold) = run(&s, kind, &mut memory, walk_in);
@@ -428,20 +450,20 @@ mod tests {
         }
         let mut s = scene(&[]);
         let mut memory = None;
-        run(&s, PlayKind::Intercept, &mut memory, walk_in);
+        run(&s, PlayKind::GuardLead, &mut memory, walk_in);
         s.view.places[1].alive = false;
-        assert_eq!(run(&s, PlayKind::Intercept, &mut memory, walk_in).0, walk_in, "dead: walks on");
+        assert_eq!(run(&s, PlayKind::GuardLead, &mut memory, walk_in).0, walk_in, "dead: walks on");
         assert_eq!(memory, None);
         let s = scene(&[]);
         let away = walk_to(Vec3::new(2.0, 0.0, 12.0));
-        assert_eq!(run(&s, PlayKind::Intercept, &mut None, away).0, away, "a walk away");
+        assert_eq!(run(&s, PlayKind::GuardLead, &mut None, away).0, away, "a walk away");
         assert_eq!(run(&s, PlayKind::Retreat, &mut None, walk_in).0, walk_in, "a retreat");
         let mut s = scene(&[]);
         s.view.places[0].carrying = Some(0);
         assert_eq!(run(&s, PlayKind::Collect, &mut None, walk_in).0, walk_in, "a carrier");
         let mut s = scene(&[]);
         s.tuning.take.clear_first = false;
-        assert_eq!(run(&s, PlayKind::Intercept, &mut None, walk_in), (walk_in, None), "off");
+        assert_eq!(run(&s, PlayKind::GuardLead, &mut None, walk_in), (walk_in, None), "off");
     }
 
     /// [row 8] A take holds off only for its own battery: a Collect of a loose battery no man is known by walks on though its
@@ -466,8 +488,8 @@ mod tests {
         assert_eq!(intent, walk, "its own battery is not held");
         assert_eq!(memory, None);
         assert_eq!(hold, Some(BatteryHold::new(1, HIM, s.view.clock, 0, BATTERY)), "the team hears of him");
-        // The same walk on another play (not a take) is held, as before.
-        let (intent, _) = run(&s, PlayKind::Intercept, &mut None, walk);
+        // The same walk on another non-exempt play (not a take) is held, as before.
+        let (intent, _) = run(&s, PlayKind::GuardLead, &mut None, walk);
         assert!(waits_on_him(&intent), "{intent:?}");
         // A take of his battery waits.
         let s = scene_on(0);
@@ -475,20 +497,20 @@ mod tests {
         assert!(waits_on_him(&intent), "{intent:?}");
     }
 
-    /// The bound, Breach's own: with no Breach on him a wait lasts `breach::DUE_MS`, then the play walks on and does not wait
-    /// for the same man again; while a Breach runs on him it waits past that, until the Breach ends.
+    /// With no Breach on him a wait lasts `ALONE_WAIT_MS` (5 s), then the play walks on and does not wait
+    /// for the same man again; while a Breach runs on him it waits past `breach::DUE_MS`, until the Breach ends.
     #[test]
-    fn a_wait_lasts_due_ms_alone_and_a_breach_on_him_while_it_runs() {
+    fn a_wait_lasts_alone_wait_ms_alone_and_a_breach_on_him_while_it_runs() {
         let walk_in = walk_to(BATTERY);
         let mut s = scene(&[]);
         let mut memory = None;
         run(&s, PlayKind::GuardLead, &mut memory, walk_in);
-        s.view.clock += breach::DUE_MS - 100;
+        s.view.clock += ALONE_WAIT_MS - 100;
         s.enemy(1, 1, HIM, Some(Source::Heard));
-        assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0), "within DUE_MS");
+        assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0), "within ALONE_WAIT_MS");
         s.view.clock += 200;
         s.enemy(1, 1, HIM, Some(Source::Heard));
-        assert_eq!(run(&s, PlayKind::GuardLead, &mut memory, walk_in).0, walk_in, "past DUE_MS: walks on");
+        assert_eq!(run(&s, PlayKind::GuardLead, &mut memory, walk_in).0, walk_in, "past ALONE_WAIT_MS: walks on");
         assert_eq!(memory, Some(Clearing::Released { battery: 0, who: 1 }));
         assert_eq!(run(&s, PlayKind::GuardLead, &mut memory, walk_in).0, walk_in, "not again for the same man");
         // A Breach on him: the wait goes past DUE_MS, and ends with it.
@@ -588,13 +610,13 @@ mod tests {
         let mut s = scene(&wall);
         assert!(s.tactics.sees(Ctx::standing_eye(HIM), s.cx(0).me.eye()), "he sees the bot where it stands");
         let mut memory = None;
-        let (going, _) = run(&s, PlayKind::Trade, &mut memory, walk_in);
+        let (going, _) = run(&s, PlayKind::GuardLead, &mut memory, walk_in);
         let Some(Clearing::Waiting { stand: Stand::To(stand), .. }) = memory else { panic!("no stand: {memory:?}") };
         assert!(matches!(going.go, Go::To { at, .. } if at == stand) && waits_on_him(&going), "{going:?}");
         assert!(stand.distance_xz(HIM) >= ME.distance_xz(HIM) - 0.01, "no nearer him: {stand:?}");
         s.bot(0, 0, stand);
         assert!(!s.tactics.sees(Ctx::standing_eye(HIM), s.cx(0).me.eye()), "out of his sight there");
-        let (there, _) = run(&s, PlayKind::Trade, &mut memory, walk_in);
+        let (there, _) = run(&s, PlayKind::GuardLead, &mut memory, walk_in);
         assert!(matches!(there.go, Go::Stay) && waits_on_him(&there), "{there:?}");
     }
 
@@ -628,13 +650,13 @@ mod tests {
         s.view.batteries[0] = BatteryState::Carried(Some(1));
         s.view.places[1].carrying = Some(0);
         let mut memory = None;
-        assert_eq!(run(&s, PlayKind::Intercept, &mut memory, walk_in).0, walk_in, "carrying: closed on");
+        assert_eq!(run(&s, PlayKind::GuardLead, &mut memory, walk_in).0, walk_in, "carrying: closed on");
         for after in [2_000, 4_000] {
             let mut s = scene(&[]);
             s.view.clock += after;
             s.enemy(1, 1, HIM, Some(Source::Heard));
             let mut memory = None;
-            assert!(waits_on_him(&run(&s, PlayKind::Intercept, &mut memory, walk_in).0), "{after} ms after the drop: held off");
+            assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0), "{after} ms after the drop: held off");
         }
     }
 
@@ -714,7 +736,7 @@ mod tests {
         assert_eq!(escort_out, walk_in, "Push::Commit escort is also exempt");
         // Non-member teammate still waits.
         s.bot(4, 0, ME);
-        let (outsider, _) = clear_first(&s.cx(4), PlayKind::Intercept, &mut None, &mut Rng::new(1), walk_in);
+        let (outsider, _) = clear_first(&s.cx(4), PlayKind::GuardLead, &mut None, &mut Rng::new(1), walk_in);
         assert!(matches!(outsider.go, Go::Stay) && waits_on_him(&outsider), "non-member still waits: {outsider:?}");
     }
 
@@ -738,5 +760,101 @@ mod tests {
         let (released, _) = run(&s, PlayKind::Collect, &mut memory, walk_in);
         assert_eq!(released, walk_in, "dead enemy must immediately release clear_first");
         assert_eq!(memory, None);
+    }
+
+    /// Urgent Alarm plays (`Intercept`, `Escort`, `Trade`) walk straight on without waiting,
+    /// while still reporting the held battery intel to the team.
+    #[test]
+    fn urgent_alarm_plays_are_not_gated_by_clear_first() {
+        let walk_in = walk_to(BATTERY);
+        for kind in [PlayKind::Intercept, PlayKind::Escort, PlayKind::Trade] {
+            let s = scene(&[]);
+            let mut memory = None;
+            let (out, hold) = run(&s, kind, &mut memory, walk_in);
+            assert_eq!(out, walk_in, "{kind:?} must not be gated by clear_first");
+            assert_eq!(memory, None, "{kind:?} must not enter Clearing::Waiting");
+            assert_eq!(
+                hold,
+                Some(BatteryHold::new(1, HIM, s.view.clock, 0, BATTERY)),
+                "{kind:?} still reports battery hold intel to team"
+            );
+        }
+    }
+
+    /// `Collect` still waits in full while a Breach runs (`Wait::Job`), but releases early in
+    /// `Wait::Alone` when the commander refused a Breach on this holder (`battery_refused`) or
+    /// once `ALONE_WAIT_MS` (5 s) elapses.
+    #[test]
+    fn collect_waits_for_active_job_and_releases_on_battery_refused_or_alone_wait_ms() {
+        use crate::v026g::bots::threat::BatteryRefused;
+        let walk_in = walk_to(BATTERY);
+
+        // 1. Active Breach on this holder -> Collect waits in Wait::Job past ALONE_WAIT_MS and DUE_MS.
+        let mut s = scene(&[]);
+        s.current = Some((PlayKind::Collect, TargetRef::Battery(0), s.view.clock));
+        let now = s.view.clock;
+        let crosser = |place, x| Crosser {
+            holder: Holder { place, since: now },
+            gather: Vec3::new(x, 0.0, 30.0),
+            cover: Vec3::new(x, 0.0, 20.0),
+        };
+        let job = Breach {
+            spot: line_id(1),
+            shooter: 1,
+            at: HIM,
+            objective: true,
+            since: now,
+            pinner: None,
+            crossers: [crosser(2, 20.0), crosser(4, 30.0)],
+            points_at_open: None,
+            phase: Phase::Gather { until: now + 30_000 },
+        };
+        s.team.breaches = std::sync::Arc::new(vec![job]);
+        let mut memory = None;
+        assert!(waits_on_him(&run(&s, PlayKind::Collect, &mut memory, walk_in).0));
+        assert!(matches!(memory, Some(Clearing::Waiting { wait: Wait::Job, .. })));
+        s.view.clock += breach::DUE_MS + 1_000;
+        s.enemy(1, 1, HIM, Some(Source::Heard));
+        assert!(
+            waits_on_him(&run(&s, PlayKind::Collect, &mut memory, walk_in).0),
+            "Collect keeps waiting in Wait::Job past ALONE_WAIT_MS and DUE_MS"
+        );
+
+        // 2. Commander refused a Breach on this holder -> Collect releases immediately from Wait::Alone.
+        let mut s = scene(&[]);
+        s.current = Some((PlayKind::Collect, TargetRef::Battery(0), s.view.clock));
+        let mut memory = None;
+        assert!(waits_on_him(&run(&s, PlayKind::Collect, &mut memory, walk_in).0));
+        assert!(matches!(memory, Some(Clearing::Waiting { wait: Wait::Alone, .. })));
+        let refused_until = s.view.clock + breach::DUE_MS;
+        s.team.threat = std::sync::Arc::new(crate::v026g::bots::threat::Picture {
+            battery_refused: vec![BatteryRefused {
+                spot: line_id(1),
+                at: HIM,
+                free: 1,
+                until: refused_until,
+            }],
+            ..Default::default()
+        });
+        let (released, _) = run(&s, PlayKind::Collect, &mut memory, walk_in);
+        assert_eq!(released, walk_in, "Collect must release immediately on active battery_refused");
+        assert_eq!(memory, Some(Clearing::Released { battery: 0, who: 1 }));
+
+        // 3. No Breach and no refusal -> Collect waits up to ALONE_WAIT_MS (5 s) and releases at 5 s.
+        let mut s = scene(&[]);
+        s.current = Some((PlayKind::Collect, TargetRef::Battery(0), s.view.clock));
+        let mut memory = None;
+        assert!(waits_on_him(&run(&s, PlayKind::Collect, &mut memory, walk_in).0));
+        s.view.clock += ALONE_WAIT_MS - 1;
+        s.enemy(1, 1, HIM, Some(Source::Heard));
+        assert!(
+            waits_on_him(&run(&s, PlayKind::Collect, &mut memory, walk_in).0),
+            "Collect still waits just before ALONE_WAIT_MS"
+        );
+        s.view.clock += 1;
+        s.enemy(1, 1, HIM, Some(Source::Heard));
+        let (released, _) = run(&s, PlayKind::Collect, &mut memory, walk_in);
+        assert_eq!(released, walk_in, "Collect releases at ALONE_WAIT_MS (5000 ms)");
+        assert_eq!(memory, Some(Clearing::Released { battery: 0, who: 1 }));
     }
 }

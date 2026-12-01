@@ -592,10 +592,11 @@ struct Group {
     second: Option<Second>,
 }
 
-/// The group of a push on `target` this tick: the dead out, a dead taker replaced by the escort nearest the target with health
-/// over `taker_health` (else by the second taker, on its own battery); or the push's turn home (a member carries), or its end
-/// (the target gone, no taker). A second taker whose battery is gone escorts again; the first's gone, the second's battery is
-/// the push's target.
+/// The group of a push on `target` this tick: the dead out, a dead or wounded (`<= taker_health`) taker replaced by the escort
+/// nearest the target with health over `taker_health` (keeping a live wounded taker if no healthy escort exists, else a dead
+/// taker replaced by the second taker on its own battery); or the push's turn home (a member carries), or its end (the target
+/// gone, no taker). A second taker whose battery is gone escorts again; the first's gone, the second's battery is the push's
+/// target.
 fn group(
     target: Target,
     taker: Place,
@@ -680,7 +681,8 @@ fn group(
         }
         (None, None) => return Err(end(End::TargetGone)),
     };
-    if p.bot(taker).is_some() {
+    let taker_alive = p.bot(taker).is_some();
+    if p.bot(taker).is_some_and(|b| b.health > rule.taker_health) {
         return Ok(Group { target, taker, escorts, second });
     }
     let next = escorts
@@ -690,10 +692,14 @@ fn group(
         .min_by(|a, b| a.at.distance_xz(target.at()).total_cmp(&b.at.distance_xz(target.at())))
         .map(|e| e.place);
     match (next, second) {
-        (Some(taker), second) => {
-            escorts.retain(|&e| e != taker);
-            Ok(Group { target, taker, escorts, second })
+        (Some(next), second) => {
+            escorts.retain(|&e| e != next);
+            if taker_alive {
+                escorts.push(taker);
+            }
+            Ok(Group { target, taker: next, escorts, second })
         }
+        (None, _) if taker_alive => Ok(Group { target, taker, escorts, second }),
         (None, Some(s)) => Ok(Group { target: s.target, taker: s.place, escorts, second: None }),
         (None, None) => Err(end(End::NoTaker)),
     }
@@ -1218,5 +1224,64 @@ mod tests {
         // At +7.0 s even during a wipe: still resting (doesn't bypass half cooldown).
         let too_early = Picture { enemies_dead_share: 0.50, ..picture(17_000, &bots, &targets) };
         assert!(matches!(resting.next(&too_early, &rule).0, Push::Resting { .. }));
+    }
+
+    #[test]
+    fn wounded_taker_hands_off_to_healthy_escort_or_stays_alive_when_none_healthy() {
+        let rule = PushRule::default();
+        let targets = [(THEIRS, 1)];
+
+        // 1. Wounded taker (health <= taker_health = 0.5) with healthy escorts:
+        //    nearest healthy escort (4) becomes taker, old wounded taker (5) moves into escorts.
+        let push = commit(THEIRS, 5, vec![3, 4]);
+        let bots = [
+            bot(3, 60.0),
+            bot(4, 70.0),
+            Member { health: 0.4, ..bot(5, 80.0) },
+        ];
+        let (after, events) = push.next(&picture(1_000, &bots, &targets), &rule);
+        assert!(events.is_empty(), "{events:?}");
+        assert_eq!(after.role(4), Some(Role::Taker(THEIRS)), "nearest healthy escort takes over: {after:?}");
+        assert_eq!(after.role(5), Some(Role::Escort { taker: 4 }), "live wounded old taker becomes escort: {after:?}");
+        assert_eq!(after.role(3), Some(Role::Escort { taker: 4 }));
+
+        // 2. Wounded taker with NO healthy escorts: keeps live wounded taker rather than aborting to NoTaker.
+        let push = commit(THEIRS, 5, vec![3]);
+        let all_wounded = [
+            Member { health: 0.3, ..bot(3, 70.0) },
+            Member { health: 0.4, ..bot(5, 80.0) },
+        ];
+        let (kept, events) = push.next(&picture(2_000, &all_wounded, &targets), &rule);
+        assert!(events.is_empty(), "must not abort to NoTaker while wounded taker is alive: {events:?}");
+        assert_eq!(kept.role(5), Some(Role::Taker(THEIRS)));
+        assert_eq!(kept.role(3), Some(Role::Escort { taker: 5 }));
+
+        // 3. Wounded taker with no healthy escorts and a second taker: still keeps live wounded taker and second.
+        let two = Target::Container { id: 1, at: Vec3::new(100.0, 0.0, 0.0), batteries: 2 };
+        let sec = Second { place: 4, target: two };
+        let push_with_second = Push::Commit {
+            target: two,
+            taker: 5,
+            escorts: vec![],
+            short_since: None,
+            second: Some(sec),
+        };
+        let bots_sec = [
+            bot(4, 75.0),
+            Member { health: 0.4, ..bot(5, 80.0) },
+        ];
+        let (kept_sec, events) = push_with_second.next(&picture(3_000, &bots_sec, &[(two, 1)]), &rule);
+        assert!(events.is_empty(), "{events:?}");
+        assert_eq!(
+            kept_sec,
+            Push::Commit { target: two, taker: 5, escorts: vec![], short_since: None, second: Some(sec) }
+        );
+
+        // 4. Actually dead taker with only wounded escort: ends with End::NoTaker.
+        let push = commit(THEIRS, 5, vec![3]);
+        let dead_taker = [Member { health: 0.3, ..bot(3, 70.0) }];
+        let (ended, events) = push.next(&picture(4_000, &dead_taker, &targets), &rule);
+        assert_eq!(events, vec![Event::Ended(End::NoTaker)]);
+        assert!(matches!(ended, Push::Resting { .. }));
     }
 }

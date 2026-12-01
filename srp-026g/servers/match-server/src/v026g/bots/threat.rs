@@ -2453,6 +2453,9 @@ pub struct Picture {
     /// [threat.concede] The held lines whose shooter's area the team has conceded or tried (`concede.rs`): the plays aimed
     /// into a conceded one are refused, or weighed down for the objective; a try on a tried one differs from its last.
     pub concede: super::concede::Offers,
+    /// [take.clear_first] Battery held lines whose Breach was refused by the commander so
+    /// waiting plays can release early instead of idling for the full wait window.
+    pub battery_refused: Vec<BatteryRefused>,
 }
 
 impl Picture {
@@ -3850,6 +3853,7 @@ mod tests {
             sniper_regions: Vec::new(),
             snipers: Vec::new(),
             concede: Default::default(),
+            battery_refused: Vec::new(),
         };
         assert!(matches!(picture.job_of(2), Some((_, Role::Flanker, l)) if l.id == 4));
         assert!(picture.job_of(3).is_none());
