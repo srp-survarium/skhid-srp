@@ -638,3 +638,16 @@ the map instead of at a wall.
 - The rig's intermittent startup crash (1 run in about 15) is main's patch 100: a null read in Wine's
   xaudio2_7 under v_get_voice_details (audio_device.code), reported to the coordinator, not fixed here.
 
+
+## 13. Brought up to main (2026-12-01)
+
+Main at 0d9f32ef0 (revision 79, 1098 commits since the branch point) merged in. Built: the exe and
+the main menu movie. Not run in a game, no rig capture, no checks.
+
+- The lens draw's saved depth-stencil state is main's `depth_stencil_state` handle (the getter's row
+  takes it, `engine_depth_stencil_state_release` lets it go). The settings list holds main's tank
+  option and this one (9). `ARENA_LIMIT` 0x320000: the arena is 0x3146cc with this patch.
+- Not looked at against the second view, each drawn after round 6: patch 230 and 222 (the sun
+  cascades' cache kept, their cut: this view fits and draws its own cascades in the same stage),
+  patch 215 (the first person's motion vectors, beside this patch's previous view per draw), patch
+  234 (the scene's model culling). Look standing and moving in the rig before an exe goes out.
