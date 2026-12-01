@@ -289,7 +289,7 @@ pub enum LobbyMode {
 
 impl LobbyMode {
     /// Every one.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Plain(GameMode::Batteries),
         Self::Plain(GameMode::TimedBatteries),
         Self::Plain(GameMode::TeamDeathmatch),
@@ -298,6 +298,7 @@ impl LobbyMode {
         Self::Plain(GameMode::Blackout),
         Self::Plain(GameMode::FreezeTag),
         Self::Plain(GameMode::ArtefactHunt),
+        Self::Plain(GameMode::CatchTheBattery),
         Self::Racket,
         Self::Cowboy(Variation::Colt),
         Self::Cowboy(Variation::WinchesterAndColt),
@@ -324,6 +325,7 @@ impl LobbyMode {
     /// its band, after Freeze Tag's 12 and Artifact Hunt's 13; Pistols' one, whatever its band (as
     /// Roulette's name is one: the owner, 2026-11-22, "roulette shouldn't show its level"), 18: 17
     /// is the unmerged Instagib twist's (branch `feat/ffa-instagib`), kept apart so neither moves.
+    /// Catch the Battery, a mode of its own, is 19 (its rules' number).
     pub const fn number(self) -> u8 {
         match self {
             Self::Plain(mode) => mode.lobby_number(),
@@ -362,6 +364,7 @@ impl LobbyMode {
             Self::Plain(GameMode::FreeForAll) => "st_srp_mode_free_for_all",
             Self::Plain(GameMode::FreezeTag) => "st_srp_mode_freeze_tag",
             Self::Plain(GameMode::ArtefactHunt) => "st_srp_mode_artefact_hunt",
+            Self::Plain(GameMode::CatchTheBattery) => "st_srp_mode_catch_the_battery",
             Self::Racket => "st_srp_mode_racket",
             Self::Cowboy(Variation::Colt) => "st_srp_mode_cowboy",
             Self::Cowboy(Variation::WinchesterAndColt) => "st_srp_mode_cowboy_winchester",

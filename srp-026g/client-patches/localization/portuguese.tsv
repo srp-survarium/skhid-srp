@@ -2549,6 +2549,8 @@ st_finish_match_mode_05_loser_message	Derrota. O time inimigo completou a pesqui
 st_finish_match_mode_05_winner_message	Vitória! Sua equipe concluiu a pesquisa de atividade anômala
 st_finish_match_mode_08_loser_message	Derrota. Você não tem o maior número de eliminações
 st_finish_match_mode_08_winner_message	Vitória! Você tem mais eliminações
+st_finish_match_mode_19_loser_message	Derrota. Alguém segurou a bateria por mais tempo que você
+st_finish_match_mode_19_winner_message	Vitória! Você segurou a bateria por mais tempo
 st_first_weapon_action	Arma 1
 st_fix	Concerto
 st_fn_fnc_description	Rifle de assalto belga, munição: 5.56x45. Desenvolvido pela FN Herstal nos anos 1970 e adotado pelo exército belga; versões licenciadas servem na Suécia e na Indonésia. Equipado com carregador de 30 balas. Possui modo de disparo único e automático.
@@ -2900,6 +2902,8 @@ st_mode_12_description	Congele todos os adversários. Vence a primeira equipe a 
 st_mode_12_name	Pique-Congela
 st_mode_13_description	Encontre o artefato "Brilho da Floresta" e leve-o para a sua base. Colete 5 artefatos para vencer.
 st_mode_13_name	Caça ao Artefato
+st_mode_19_description	Cada um por si. O tempo em que você carrega uma bateria conta e não se perde com a morte nem ao perder a bateria. Vence quem primeiro segurar uma bateria por 2:00 no total; se o tempo acabar, vence quem a segurou por mais tempo.
+st_mode_19_name	Pegue a bateria
 st_modification_screen_edit_decal_hint	Para alterar o tamanho e a posição de um decalque, clique nele
 st_modification_screen_hint	Arraste uma camuflagem ou um decalque de seu inventário para o slot de modificação do item
 st_modified	Melhorado
@@ -4042,6 +4046,7 @@ st_srp_hud_artefact_hunt_carrying	Você está com o artefato
 st_srp_hud_artefact_hunt_sudden_death	Morte súbita
 st_srp_hud_blackout_intro	Blackout: leve baterias ao dispositivo da sua equipe. HUD e indicadores de acerto ficam ocultos para mais imersão. Segure Tab para ver munição, vida e chat e, quando morto, escolher o kit.
 st_srp_hud_blackout_start	Blackout\nLeve baterias ao dispositivo da sua equipe.\nHUD e indicadores de acerto ficam ocultos. Segure Tab para ver munição e vida.
+st_srp_hud_catch_battery_start	Pegue a bateria. Segure uma bateria por 2:00 para vencer
 st_srp_hud_freeze_draw	Empate
 st_srp_hud_freeze_frozen	Congelado (%1$s)
 st_srp_hud_freeze_help	Congele todos os adversários. A primeira equipe a vencer 5 rodadas ganha. Fique a até 2 m de um aliado congelado por 4 segundos para descongelá-lo.
@@ -4232,6 +4237,7 @@ st_srp_microphone	Microfone
 st_srp_microphone_default	Padrão
 st_srp_mode_artefact_hunt	Caça ao Artefato
 st_srp_mode_blackout	Pegue a Bateria: blecaute
+st_srp_mode_catch_the_battery	Pegue a bateria
 st_srp_mode_chargers	Pegue a Bateria: carregadores
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)

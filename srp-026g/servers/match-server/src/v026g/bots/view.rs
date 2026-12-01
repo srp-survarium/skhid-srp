@@ -21,7 +21,7 @@
 use std::collections::VecDeque;
 
 use mapdata::{Vec3, World};
-use survarium::v026g::maps::RuleMode;
+use survarium::v026g::maps::{self, RuleMode};
 
 use super::body::{BodyTrack, Fix};
 use super::kin::Kinematics;
@@ -126,20 +126,15 @@ impl std::fmt::Display for Side {
 pub enum Sides {
     /// Two teams.
     Teams,
-    /// A free-for-all: every place on its own.
+    /// A free-for-all (or another mode of each for himself): every place on its own.
     Solo,
 }
 
 impl Sides {
     pub fn of(mode: RuleMode) -> Self {
-        match mode {
-            RuleMode::FreeForAll => Self::Solo,
-            RuleMode::Batteries
-            | RuleMode::TimedBatteries
-            | RuleMode::TeamDeathmatch
-            | RuleMode::Research
-            | RuleMode::FreezeTag => Self::Teams,
-            | RuleMode::ArtefactHunt => Self::Teams,
+        match mode.sides() {
+            maps::Sides::Own => Self::Solo,
+            maps::Sides::Teams => Self::Teams,
         }
     }
 
@@ -181,8 +176,12 @@ impl Mode {
     pub fn of(mode: RuleMode) -> Self {
         match mode {
             RuleMode::TimedBatteries => Self::TimedBatteries,
-            // A free-for-all plays as Team Deathmatch with no teammates.
-            RuleMode::TeamDeathmatch | RuleMode::FreeForAll | RuleMode::FreezeTag => Self::TeamDeathmatch,
+            // A free-for-all plays as Team Deathmatch with no teammates (Catch the Battery is
+            // never played with bots: `lobby_server::pvb::bot_maps`).
+            RuleMode::TeamDeathmatch
+            | RuleMode::FreeForAll
+            | RuleMode::FreezeTag
+            | RuleMode::CatchTheBattery => Self::TeamDeathmatch,
             RuleMode::Batteries | RuleMode::Research | RuleMode::ArtefactHunt => Self::Batteries,
         }
     }

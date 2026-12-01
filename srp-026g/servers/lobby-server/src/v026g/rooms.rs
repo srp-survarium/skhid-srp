@@ -2318,12 +2318,12 @@ impl Core<'_> {
             self.rooms.not_started(key, now);
             return;
         }
-        // A free-for-all (`docs/notes/ffa.md`) takes the room's members as
-        // a match of two teams does: no most players of its own (the room's
-        // size, 20 at the most). Each plays on his own, squads too: the two
-        // sides made below are only its seating (the match server gives
-        // each place a team of its own and no squad).
-        let free_for_all = played.mode() == maps::GameMode::FreeForAll;
+        // A free-for-all (`docs/notes/ffa.md`) and every mode of each for himself (Catch the
+        // Battery) takes the room's members as a match of two teams does: no most players of its
+        // own (the room's size, 20 at the most). Each plays on his own, squads too: the two
+        // sides made below are only its seating (the match server gives each place a team of
+        // its own and no squad).
+        let free_for_all = played.mode().sides() == maps::Sides::Own;
         let ready: Vec<Ready> = members
             .iter()
             .filter_map(|&account_id| self.room_ready(account_id))

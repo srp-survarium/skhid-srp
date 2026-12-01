@@ -488,6 +488,9 @@ Time limit {0}: more points wins.	Ліміт часу {0}: перамагае к
 Every player for himself.	Кожны сам за сябе.
 First to {0} kills wins.	Перамагае першы, хто набярэ {0} забойстваў.
 Time limit {0}: most kills wins.	Ліміт часу {0}: перамагае той, у каго больш за ўсё забойстваў.
+Carry a battery: your held time counts, through deaths and drops.	Нясіце батарэю: час утрымання залічваецца і захоўваецца пасля смерці і страты батарэі.
+First to hold a battery for {0} in all wins.	Перамагае першы, хто ўтрымае батарэю {0} агулам.
+Time limit {0}: the longest held time wins.	Ліміт часу {0}: перамагае той, хто даўжэй за ўсіх трымаў батарэю.
 Public rooms: each FFA card draws a version.	Публічныя пакоі: кожная картка FFA атрымлівае сваю версію.
 Private rooms: plain FFA only.	Прыватныя пакоі: толькі звычайны FFA.
 A lethal hit freezes you in place.	Смяротнае трапленне замарожвае на месцы.
@@ -1007,6 +1010,7 @@ Protective device: blackout	Ахоўная прылада: блэкаўт
 Free for all	Усе супраць усіх
 Freeze Tag	Замарозка
 Artifact Hunt	Паляванне на артэфакт
+Catch the Battery	Злаві батарэю
 FFA: Racket	FFA: Двіж
 FFA: Saloon	FFA: Салун
 FFA: Saloon (Winchester)	FFA: Салун (Вінчэстар)

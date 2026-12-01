@@ -1194,7 +1194,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
     for i in 0..23u32 {
         let free_for_all = i == 2;
         let winner = match i {
-            2 => Winner::MostKills,
+            2 => Winner::Solo,
             4 => Winner::Draw,
             _ if random(2) == 0 => Winner::FirstTeam,
             _ => Winner::SecondTeam,
@@ -1352,7 +1352,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                 && match winner {
                     Winner::FirstTeam => me.team == 0,
                     Winner::SecondTeam => me.team == 1,
-                    Winner::MostKills => Some(me.kills) == top_kills,
+                    Winner::Solo => Some(me.kills) == top_kills,
                     Winner::Draw | Winner::Unknown => false,
                 };
             player.line.outcome = match winner {
@@ -1384,7 +1384,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     Winner::FirstTeam => [5, 2 + random(3) as u16],
                     Winner::SecondTeam => [1 + random(4) as u16, 5],
                     Winner::Draw => [3, 3],
-                    Winner::MostKills | Winner::Unknown => [0, 0],
+                    Winner::Solo | Winner::Unknown => [0, 0],
                 },
             },
             players,
@@ -1489,7 +1489,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
             (mode, LobbyMode::Plain(mode))
         };
         let winner = if mode == GameMode::FreeForAll {
-            Winner::MostKills
+            Winner::Solo
         } else if i % 9 == 4 {
             Winner::Draw
         } else if random(5) < 3 {
@@ -1507,7 +1507,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                 let won = match winner {
                     Winner::FirstTeam => team == 0,
                     Winner::SecondTeam => team == 1,
-                    Winner::MostKills => seat == 0,
+                    Winner::Solo => seat == 0,
                     Winner::Draw | Winner::Unknown => false,
                 };
                 let (kills, deaths) = (random(20), 1 + random(12));
@@ -1559,7 +1559,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                         Winner::FirstTeam => [5, random(5) as u16],
                         Winner::SecondTeam => [random(5) as u16, 5],
                         Winner::Draw => [3, 3],
-                        Winner::MostKills | Winner::Unknown => [0, 0],
+                        Winner::Solo | Winner::Unknown => [0, 0],
                     },
                 },
                 players,

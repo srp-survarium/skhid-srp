@@ -2549,6 +2549,8 @@ st_finish_match_mode_05_loser_message	Tappio. Vihollisjoukkue sai anomaliatutkim
 st_finish_match_mode_05_winner_message	Voitto! Joukkueesi sai anomaliatutkimuksen valmiiksi
 st_finish_match_mode_08_loser_message	Tappio. Sinulla ei ole eniten tappoja
 st_finish_match_mode_08_winner_message	Voitto! Sinulla on eniten tappoja
+st_finish_match_mode_19_loser_message	Tappio. Joku piti akkua pidempään kuin sinä
+st_finish_match_mode_19_winner_message	Voitto! Pidit akkua pisimpään
 st_first_weapon_action	Ase 1
 st_fix	Korjaa
 st_fn_fnc_description	Belgialainen rynnäkkökivääri, kaliiperi 5.56x45. FN Herstalin 1970-luvun kehitystyö, Belgian armeijan käytössä. Lisenssiversioita Ruotsissa ja Indonesiassa. 30 patruunan lipas. Kerta- ja sarjatuli.
@@ -2900,6 +2902,8 @@ st_mode_12_description	Jäädytä kaikki vastustajat. Ensimmäinen 5 erää voit
 st_mode_12_name	Jäädytys
 st_mode_13_description	Etsi Metsän Hohde -artefakti ja vie se tukikohtaasi. Kerää 5 artefaktia voittaaksesi.
 st_mode_13_name	Artefaktijahti
+st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat akkua, lasketaan, ja se säilyy kuoleman ja akun menettämisen jälkeenkin. Ensimmäisenä yhteensä 2:00 akkua pitänyt voittaa; jos aika loppuu, voittaa se, joka piti akkua pisimpään.
+st_mode_19_name	Nappaa akku
 st_modification_screen_edit_decal_hint	Muuta merkin kokoa ja sijaintia klikkaamalla sen paikkaa
 st_modification_screen_hint	Vedä maastokuvio tai merkki tavaroistasi esineen muokkauspaikkaan
 st_modified	Muokattu
@@ -4042,6 +4046,7 @@ st_srp_hud_artefact_hunt_carrying	Kannat artefaktia
 st_srp_hud_artefact_hunt_sudden_death	Äkkikuolema
 st_srp_hud_blackout_intro	Blackout: tuo akkuja joukkueesi laitteelle. Käyttöliittymä ja osumamerkit on piilotettu eläytymisen vuoksi. Pidä Tab pohjassa: ammukset, terveys, chat; kuolleena varustesarjan valinta.
 st_srp_hud_blackout_start	Blackout\nTuo akkuja joukkueesi laitteelle.\nKäyttöliittymä ja osumamerkit on piilotettu. Pidä Tab pohjassa nähdäksesi ammukset ja terveyden.
+st_srp_hud_catch_battery_start	Nappaa akku. Pidä akkua 2:00 voittaaksesi
 st_srp_hud_freeze_draw	Tasapeli
 st_srp_hud_freeze_frozen	Jäässä (%1$s)
 st_srp_hud_freeze_help	Jäädytä kaikki vastustajat. Ensimmäinen 5 erää voittanut joukkue voittaa. Seiso 4 sekuntia enintään 2 metrin päässä jäätyneestä joukkuetoverista sulattaaksesi hänet.
@@ -4232,6 +4237,7 @@ st_srp_microphone	Mikrofoni
 st_srp_microphone_default	Oletus
 st_srp_mode_artefact_hunt	Artefaktijahti
 st_srp_mode_blackout	Suojalaite: sähkökatko
+st_srp_mode_catch_the_battery	Nappaa akku
 st_srp_mode_chargers	Suojalaite: laturit
 st_srp_mode_cowboy	FFA: Saluuna
 st_srp_mode_cowboy_winchester	FFA: Saluuna (Winchester)
