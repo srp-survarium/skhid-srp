@@ -7,6 +7,8 @@ Statuses distinguish implementation, host/native testing, real play and release.
 
 An 8v8 Rudnya game with 15 bots exercised the preview. Its trace selected two room tags absent from the map. The point-proxy constructor (0x5A7ED) now clears its cached room alongside HUD and cone construction. The trace reports selection before native distance and voice checks. The 14 edited clips keep body contacts on a visual-only channel and play retail audio independently. All seven imported layouts now copy the selected donor profile, including ambience class, path and fades. Profiles with the same echo and different ambience remain distinct. The earlier preview was played; the reviewed fixes are unreleased.
 
+On the tree integrated with main at `a9af48a66`, the native footsteps, room-acoustics (including nested gun layers), attachment, startup-memory and compound-ray-stack checks passed. The native contact fixture counted sound and visual branches separately on coincident, duplicate and ordinary events. Content editing and mapdata checks passed. All 123 environment records on the seven imported layouts matched complete donor profiles, with 80 ambient references resolving in the pinned pack. The patch crate passed 722 tests (three ignored); its Clippy check still flags the divisibility expression in `hold_keys.rs:96`, unchanged from main.
+
 ## 2026-12-01 — room coverage and independent movement audio
 
 Patch 269 now reads each converted recording's pan flag, queries the authored
