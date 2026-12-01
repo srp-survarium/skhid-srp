@@ -61,3 +61,266 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
 - A total of 2:00 held, or 2:00 in one hold.
 - A marker in the world over a lying battery for everyone, or the map alone.
 - Its share of the rooms' vote.
+
+## The exe
+
+A design, not code (2026-12-01). PROVEN = read in the 0.26g exe at the address given (original VAs,
+image base 0x10000); LIKELY = inferred, the missing step named. Nothing here was run, under Unicorn
+or in a game. The pure rules are to be a crate `catch-battery-rule` (as `artefact-hunt-rule`: one
+function from a state and an event to the new state, total over the events); the patch a module
+`catch_battery` of `client-patches/rust/patches` (rust_patches.md), the next free patch number.
+
+### What is whose
+
+| thing | owner | what the patch adds |
+|---|---|---|
+| waiting, the 20 s countdown, "in play", 15:00 | the native time rule (93) | nothing |
+| spawns, protection, the last two points | the respawn rule (91) and patch 142 | patch 142 runs for every match of own sides, not only one with a kill target (below) |
+| kills, deaths | the native kd rule (94) | nothing |
+| the batteries as objects: take, carry, the 5 % slow, the strike (patch 143), Drop, the drop at a death or a leave, their physics and records | the native `victory_item_core` (class 86), unchanged | nothing |
+| which batteries are in play, where one appears, the 60 s, each place's held time, the end | our rule (class 482), in the rules blob | everything |
+| the batteries' statistics (found, put, stolen, progress) | the native event manager | kept off: there is no battery rule of type 1 (below) |
+| the minimaps, the hud, the messages | the hud movie, told by the patch | the calls |
+
+### The batteries: native objects, owned by our rule
+
+**Who makes them** (PROVEN). Only the battery rules' cooks. The gather cook (class 88, static object
+at 0x2261B9C, registered 0x2F23A9, client vtable 0x9FD844) asks, in its `translate_query` 0x2F24A0,
+the map's project (class 40h) and `mode.parameters.victory_items_count` resources of class 56h (86)
+at `gameplay/victory_items/default.options` (0x2F2600..0x2F26CE): one request each, the count a
+config byte. Its results handler (slot 11, 0x2F2880, reached through 0x2F3C90 `jmp [vtable+2Ch]`)
+creates the rule (slot 9: the client's 0x206310 allocates 170h, runs the core constructor 0x313970
+and sets +168h to the game), reads the project's `server_objects.victory_item_spawners` into the
+rule (+148h, 0x2F2900..0x2F29E9) and lets it choose as many (slot 20, 0x313B40, by the rule's LCG
++140h), takes each battery (result i+1 at query+40Ch+2E0h x i; the object is the resource less 60h;
+battery+2ACh := the rule; pushed into the rule's items +110h..+114h, 0x2F2A0A..0x2F2AC3), then asks
+the project's `victory_items_containers` (class 57h) and finishes in that callback 0x2F2F50
+(containers into +130h, then the cook's size, `set_unmanaged_resource` 0xF0080 and
+`finish_query_impl` 0xF0D00 with 3, 1, 0: 0x2F3082..0x2F30EE). The match then registers the
+batteries (`set_game_world_core` 0x313F50: the core's registry +18B4Ch, from id 120, item+0Ch, +4,
++2C0h) and `on_match_ready` (slot 13, 0x314000) inserts battery i at chosen spawner i (vtable +9Ch).
+Nothing else in the exe makes a battery: mode 3's rule (89) uses the same cook and items.
+
+**Why the native gather rule (88) cannot simply be put in the mode's rules** (PROVEN):
+- the config lookups have no end check (`binary_config_value::operator[]` 0xF6B10): a project
+  without `victory_item_spawners` and `victory_items_containers` (Free for all's) reads garbage;
+- with fewer spawners than batteries `select_spawners` 0x313B40 reads before the vector's end
+  (0x313B8C..0x313B9D), and `on_match_ready` inserts at spawner i unchecked (0x314020..0x314037);
+- the statistics start the battery event manager for any rule of type 1
+  (`base_game_statistics_handler::start_match` 0x26D8D0, the loop 0x26D980..0x26D9AA), and the
+  manager's `start_match` 0x334900 searches the containers for team 0's and team 1's with no bound
+  (0x334920..0x33492E, 0x334960..0x33496E): a map without both crashes there;
+- its serialize writes every battery with no user (the mask 0x313D30..0x313D53), and a battery's
+  deserialize inserts a battery it reads that is not in the world (0x301709..0x301726): a battery
+  not yet in play would appear in a late joiner's game.
+
+So rule 88 would need a project of its own on every map (spawners, two containers kept out of
+reach) and hooks on its match-ready, its serialize and the statistics: the spec's "Free for all's
+own projects are not changed" rules it out, and it is no cheaper.
+
+**The design: our rule is a native gather rule object with our vtable.**
+- **The cook** (class 482, 1E2h): a static object as Research's and Artifact Hunt's (client_patch.md
+  3.50: `{+0 vtable, +8 class, +10h -1, +14h thread id, +18h 8, +20h the game}`, `register_cook`
+  0x102D10, at `game.query_base_resources` after patch 171's), its vtable a run-time copy of the
+  client gather cook's 0x9FD844 with three slots ours:
+  - slot 7 `translate_query` stays the native 0x2F24A0: it asks the project and
+    `victory_items_count` batteries (the mode's configs say 3, the most a match plays);
+  - slot 9 `create` (`ret 4`): as 0x206310, an allocation of 170h plus ours, the native constructor
+    0x313970 (ESI the object, the argument the query's: it seeds +140h from the options' +577B0h,
+    0x3139DD..0x3139E5), +168h the game; then +0 our rule vtable, +108h the TDM rule's interface
+    0xA15DF8 (its only slot `ret 1Ch` 0x316540, where the gather's `resolve_links` 0x313EA0 reads
+    the project's containers), +10Ch the type 7 (the base's type, written by 0x313900 at 0x31394F;
+    the game's types: 0 respawn, 1 gather, 2 time, 3 kd, 4 tdm, 5 Research, 6 Artifact Hunt);
+  - slot 10 `size`: ours;
+  - slot 11 the results: the battery part of 0x2F2880 (0x2F29EB..0x2F2AC3, without slot 20) and the
+    finish of 0x2F2F50 (0x2F3082..0x2F30EE). No project key is read.
+  A config the cook cannot parse (`seconds_to_win` and the others, below) stops the game, as
+  Artifact Hunt's. LIKELY class 482 is free (Artifact Hunt's scan, artefact_hunt.md); the run-time
+  guard (`cooks[482] != 0`: not registered) as Research's.
+- **The rule**: a run-time copy of the client gather rule vtable 0xA06AB4 (21 slots). Native, on the
+  native layout: slot 7 `on_event` 0x266830 (event 2 alone: a container's, never sent), 8 and 9
+  (`ret 8`), 10 0x313FD0 (each battery's `register_animations`), 12 (`ret 4`), 14 0x314070 (every
+  battery out of the world; LIKELY at the match's end: the rules loop at 0x2D5827..0x2D582E), 17
+  0x3140C0 (fills the hud state's battery list for the local team's spotted ones: no reader in mode
+  19, below), 18 0x314230 (+15Ch stays -1: false; read by nothing in the client, modes_maps.md
+  11), 19, 20. Ours:
+  - slot 11 `set_game_world_core`: the native 0x313F50 (the registration, +158h the core), then the
+    tick delegate at the end of the world's list 1 (core+18850h), as the time rule's 0x318050 and
+    Artifact Hunt's;
+  - slot 13 `on_match_ready`: 0x75AF0 (`ret 4`): no battery in the world before the start;
+  - slots 15 and 16: serialize and deserialize ("Wire").
+- **What a battery asks of its rule** (PROVEN, every read of battery+2ACh): +158h the core (the take
+  0x300B2E, the drop 0x300FE6, `set_spotted` 0x301C65), slot 7 with event 2 (only for a container,
+  0x300B93, 0x30106B), +130h the containers (only for a container id other than FFh, 0x3014E1,
+  0x3016AE). The native object has them all: the empty container vector, the core.
+- **Nothing else finds it**: a rule of type 1 is looked for by the statistics (0x26D982) and the world
+  icons (`update_player_icons` 0x23AA46) only (every `cmp dword [reg+10Ch],1` of the exe). So the
+  event manager never starts (+A38h stays 0 from its reset 0x3348A0, called by
+  `shared_statistics::clear` 0x2F4C20 between matches), the statistics section has no battery
+  records (its serialize and deserialize test it: 0x334DD0, 0x2F5C0B), as Team Deathmatch's, and
+  patch 92's hooks find no battery rule (`BatteryCarry::at_tick` returns None; its other sites are
+  inside the manager's).
+- **One guard** (PROVEN that it is needed): a take, a drop and a spot report to the statistics
+  (`set_spotted` 0x301C92, the take 0x300CC7, the drop 0x301123: handler slot 3, 0x26DAA0 ->
+  `shared_statistics::on_victory_item_event` 0x2F5570), which calls the manager's `on_event`
+  0x334AC0 (0x2F55E1), and that reads +A38h unchecked (0x334AEE..0x334B00). A hook at 0x2F5570's
+  entry (`56 8B 74 24 0C`, 5 bytes; EAX the statistics) leaves by its own `ret 0Ch` (0x2F55E8) when
+  the statistics' +3198h (the manager's rule) is 0. No mode test: a native battery mode always has
+  its rule then. It also keeps 0x2F5590's `m_team_victory_items[team]` (indexed by a free-for-all
+  side) out of reach, though types 0 and 1 (a container's) never happen here.
+
+### The match, step by step
+
+The rule's tick (list 1, after the time rule's; then the players' list 2: Artifact Hunt's "The order
+inside one step") reads the world and acts; nothing else of the patch changes the simulation.
+
+- **Start**: the first tick with the time rule in play (state 3, core+18FE4h) and no battery in play
+  puts `wanted` batteries in (below). A world loaded later has them in play already; a rollback to the
+  countdown has none.
+- **The carriers** (PROVEN): the battery's `initialize` (the take's start) sets the user's
+  `inventory+178h` (0x300B81); the drop clears it (0x300FE0); `can_use` refuses a player who carries
+  one (0x30071D). A place carries at a tick when its player (core+18458h, as 0x31416E..0x314187) is
+  alive (+33Ch), in the world (+33Fh) and `[[player+10Ch]+178h]` is set. Each such place's held time
+  gains the tick's dt (LIKELY ms: Artifact Hunt's tick has `(dt, time, step)`, dt unused there),
+  at most the target. Held time is a place's, never reset: kd's kills are kept at a leave and a
+  return too (`entered`/`left` 0x3239F0/0x323A00 only set `online`).
+- **Score**: each 10 s mark a place's held time crosses counts event 20 (put in, by ones) for the
+  place and its kit (+115h), through the statistics as patches 80 and 92 count; the server weighs it
+  5 in mode 19's static info. 12 marks to win: 60.
+- **How many** (`players_per_battery` 7): wanted = min(the items, max(1, ceil(players / 7))), players
+  the core's places in the match (+18FD8h, patch 142's count). While fewer are in play, one more is
+  inserted a tick, never taken out.
+- **Where**: the respawn rule's team-2 points (+190h, count +19Ch, 38h each, the position +8h, the
+  radius +34h: Free for all's, 20 m on every map), patch 142's own reads. The pool: points with no
+  living player inside their radius (and no other lying battery: a pick); none clear, every point. The
+  index: patch 142's integer mix of the options' seed, the time and the battery's number, modulo the
+  pool. Placed with the battery's own `insert` (vtable +9Ch, 0x300900: `set_transform`, physics in,
+  +2C8h 1, the last safe transform) at the point's position 0.3 m up (a pick: to be judged by look),
+  facing the point's yaw. Mode 3's tick inserts and re-inserts its batteries so in play (client_patch
+  §4, 0x3148A0); live since release.
+- **60 s** (`return_after_s` 60): each battery in play keeps the last tick it was carried or placed.
+  Carried (battery+8, the user, set): now. Lying for 60 s: `remove` (vtable +A0h, 0x300690) and
+  `insert` at a new point. That covers "fallen out of the level" (the battery itself goes back to
+  its last safe transform below y = -128, 0x3011E1..0x301226) and out of reach.
+- **The end** is derived, never stored: a place at the target, or the time rule's deadline (its +12Ch
+  start + +138h match time). From then nothing is counted, added or moved. The winners: the places
+  with the most held time, more than none; equal share. The server ends the match on a trusted world
+  that shows it, as `rules::ffa_finished` does with kills, or at the time limit; the first terminal
+  trusted world owns the results.
+- **Drops** are the game's (PROVEN): Drop is `process_quick_slots` 0x2D8E73 -> `drop_carried_item`
+  0x2FC810; a dead carrier's state leaves the carry (`carry::is_ready_to_be_deactivated` 0x338E90:
+  its user not alive); a leaver is taken out with `base_player::remove(1)`, which
+  calls his held object's slot 7 with 1 (0x2DA7ED..0x2DA7FD: the battery's `deactivate(drop)`
+  0x300F40). LIKELY each lays it at his feet as in modes 2 and 3 (the leave's place not read).
+
+### What a side of 4 to 23 or a map without containers meets in the battery's code
+
+- **Statistics**: off as above. `on_player_killed` 0x2F4EB0 has no battery test (its events are kill
+  kinds; it resets the manager only with a rule, 0x2F4E8A).
+- **Spotting**: `set_spotted` ORs `(team != 0) + 1` into +1A4h: every free-for-all side is bit 2.
+  The world icons over a lying battery are drawn only for the type-1 rule's batteries (0x23AA46,
+  0x23AAB1..0x23AAD0): none here, so a spotted battery shows nothing in the world. The minimap's
+  native battery objects are for modes 2 and 3 only (`update_minimap_objects` 0x2385D8..0x2385E0):
+  none in mode 19.
+- **Messages**: the take and the drop push a world event of kind 1 (0x300B4A, 0x301004); update_ui
+  sends it to `on_victory_item_put_take` 0x237720 (0x23B6A5..0x23B6E9), which says
+  `st_on_enemy_theft_item` / `st_bring_item_to_base` only for a container, and adds a feed line
+  (`root.add_log_message`, the battery's icon) when the event's player is on the viewer's team
+  (0x2377CC): in a free-for-all the viewer's own takes and drops alone. LIKELY harmless; left.
+- **Kill feed, kills, the strike**: team equality only (ffa.md "Why two sides are the limit").
+- **Minimap players**: `update_minimap_players` lists an enemy only while spotted (0x239505) and sets
+  `is_carrying_item` from `inventory+178h` (0x239521).
+- **Quests and bots**: srp's (the statistics have no battery events; no bots in this mode).
+
+### Always on the map
+
+- **Lying batteries**: the patch tells the hud movie their positions (`pos_x` = x, `pos_y` = -z, as
+  the native objects, 0x238B43..0x238BB9), and the movie draws them as its battery objects on the
+  corner minimap and the Tab map, as it does `update_objects`' "artifact" entries. No native minimap
+  code changes (the mode-2 branch would also send the bases).
+- **A carried one**: its carrier's dot, listed for everyone. The site `minimap.enemy_spotted`
+  (0x239505, patch 171's `on_enemy` order 2) gains a handler: a place whose player carries a battery,
+  in this mode, is shown (`shown@0x23951B`). The dot's `is_carrying_item` is the native one; patch
+  171 already tells `root.srp_show_carriers(false)` outside a hunt, so the mark is the battery's.
+- **No marker over the carrier**: nothing added; his head icon is the game's (an enemy's only while
+  spotted by the spot key, as in Free for all).
+
+### The hud and the messages (the calls; the movie is content)
+
+- `root.catch_battery_update(own, top, target, count, x0, y0, x1, y1, x2, y2)` (numbers, Invoke
+  type 5 as Artifact Hunt's `artefact_hunt_update`): the viewed place's held seconds (the hud state's
+  first byte, the network client's player), the most of any place, the target, the lying batteries.
+  Told at `player_icons.update_start` when it changed, and again after `hud.initialize_match`.
+- `root.catch_battery_held(s0 .. s19)` (uints): each place's held seconds, for the Tab list's ranking
+  and its rows.
+- Free for all's `set_ffa_progress` is told only in a match with a kill target (below); FfaProgress
+  already hides the team bars.
+- Welcome at `game_world_ui.welcome` (0x23B36A, after patch 142's order 1):
+  `st_start_match_welcome_message_19`, its number the target as m:ss. End at
+  `player_icons.update_start`, once, as patch 142's `step`: `st_finish_match_mode_19_winner_message`
+  to a viewed winner, `..._loser_message` to the others.
+- Mode 19 goes every "else" way of the exe's mode compares (ffa.md "The mode number 8").
+
+### Free for all's part (patch 142)
+
+Its state is a free-for-all's only with SRPX tag 3, the kill target (`kills_to_win_in`), and its
+selection runs only in that state (`on_select`): a team of 4 + place with the native selection
+would index past the point groups (0x3171DC). So the mode needs patch 142 for any match of own
+sides: a new SRPX entry `{10, 1, 1}` (this mode; free on main at writing) puts it in a free-for-all
+state without a goal. The spawns, the spawn history (`respawn.save`/`load`), the voice for all
+(patch 66, `free_for_all::running`) follow the state; the kill freeze (`kd_stats.event`), the
+progress and Free for all's messages only the goal. srp-validate's options check: tag 10 is a mode
+entry of own sides, as 3 is.
+
+### Wire
+
+The rules blob: the time rule (13 bytes), the respawn rule with the 40-byte spawn history (as Free
+for all's), **the rule**, the kd stats, the blackboard. The statistics: no battery records. The
+rule's bytes, little-endian, one definition in the crate for the game's serialize and srp-validate:
+
+| size | field | domain |
+|---|---|---|
+| u8 | `m_batteries`: in play | 0 before the start, then 1 to the items (the map's `victory_items_count`) |
+| u32 x `m_batteries` | `m_touched[i]`: the last step battery i was carried or placed | a time, at most the world's |
+| u32 x 20 | `m_held[place]`: held ms | at most `seconds_to_win` x 1000 |
+| u16 | `items_mask`: bit i, battery i lies (in play, no user, in the world) | no bit at or past `m_batteries` |
+| | each masked battery's `victory_item_core::serialize` (0x301470) | srp-validate's `read_battery`, its container FFh |
+
+- Read back: our deserialize reads the same, then each masked battery's deserialize (vtable +5Ch,
+  as 0x313E46..0x313E55: inserted if it was not), then takes out of the world any battery at or past
+  `m_batteries` that is in it (+2C8h, `remove`): a rollback to before an addition. A battery in play
+  and not masked is carried; the player's state restores that (its inventory names the battery's
+  registry id, 0x2FE3A6..0x2FE3F3; the battery's deserialize takes a carried one out of the world,
+  0x3016EF..0x301700), whichever section loads first.
+- srp-validate: `ModeRule::CatchBattery`, mode 19, named by the rule's type 7 in patch 87's
+  `world_context` (as 5 and 6); the batteries' registry ids 120.. (its `Registry`, with the map's
+  count for mode 19); and the one cross-check the format allows: a battery in play is either masked
+  or exactly one player's carried battery, one not in play neither.
+- Late joiners, resyncs and replays need nothing more: everything the tick reads is the world's.
+
+### Trade-offs
+
+- **Batteries added in mid-match** cost nothing over a count fixed at the start: before the start
+  none is in play either, so the reconcile at a load and the one insertion path are needed anyway;
+  the addition is the tick's `while in play < wanted`.
+- **Free for all's points** against points of the mode's own: the respawn rule has them at run time;
+  points of its own need a list per map in the projects (Free for all's would change) and a read.
+- **A marker over a lying battery in the world, for everyone**: one hook more (the icons' rule search
+  0x23AA46 takes type 7 too) and bit 2 set in each lying battery's mask (the native icon is drawn for
+  a battery the viewer's side spotted). The map alone costs nothing.
+- **2:00 in one hold** against a total: a second array (the current run, reset at a drop) and, at the
+  time limit, the longest run as the winner's measure; about as cheap.
+- **The native gather rule (88) as the batteries' owner** against our own: see above; dearer and it
+  needs projects of the mode's own.
+
+### Not proven
+
+- Class 482 free against the 32 cook registrations no scan decoded (the run-time guard covers it).
+- The results handler's finish: the argument shapes of `set_unmanaged_resource` 0xF0080 and
+  `finish_query_impl` 0xF0D00 read at 0x2F308D..0x2F30EE, not run.
+- Who calls the rule's +108h interface (`resolve_links`); with TDM's it reads nothing.
+- The tick's dt in ms; a leaver's battery at his feet; a battery inserted 0.3 m over a respawn point
+  settling on the floor in every game alike (mode 3's mid-match inserts are live); its use box on a
+  one-sided floor (client_patch.md 3.23's below-the-feet pickup applies).
+- The hud movie's look of `is_carrying_item` in game type 19; the feed lines of one's own takes.
+- Everything in a game.

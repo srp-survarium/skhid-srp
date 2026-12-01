@@ -7121,3 +7121,26 @@ va	name	location	role	basis
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EAX	first ready-texture entry to destroy	observed
 0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EDI	pointer to the past-last entry pointer	observed
+0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	ECX	the cook	observed
+0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	entry ESP+4	the query: +38h the results' count, +12Ch + 2E0h x i result i's resource (0 the project, then the batteries)	observed
+0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	entry ESP+8	the create's argument (pushed to slot 9, 0x2F28AE)	observed
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	ECX	the rule	observed
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	entry ESP+4	the event type (2 handled)	observed
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	entry ESP+8	the data: +0 the team, +4 0 put in, else taken out	observed
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	entry ESP+0Ch	the time	observed
+0x00314000	survarium::gather_victory_items_rule_core::on_match_ready [descriptive]	ECX	the rule	observed
+0x00314000	survarium::gather_victory_items_rule_core::on_match_ready [descriptive]	entry ESP+4	the time (unused)	observed
+0x00313ca0	survarium::gather_victory_items_rule_core::serialize	ECX	the rule	observed
+0x00313ca0	survarium::gather_victory_items_rule_core::serialize	entry ESP+4	the writer	observed
+0x00313dd0	survarium::gather_victory_items_rule_core::deserialize [descriptive]	ECX	the rule	observed
+0x00313dd0	survarium::gather_victory_items_rule_core::deserialize [descriptive]	entry ESP+4	the reader (+4 its cursor)	observed
+0x00313dd0	survarium::gather_victory_items_rule_core::deserialize [descriptive]	entry ESP+8	a dword passed on to each battery's deserialize	observed
+0x003140c0	survarium::gather_victory_items_rule_core::fill_match_hud_state [descriptive]	ECX	the rule	observed
+0x003140c0	survarium::gather_victory_items_rule_core::fill_match_hud_state [descriptive]	entry ESP+4	the hud state (game_world_ui+24h)	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	EAX	the shared statistics (the handler's +8)	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	DL	the place	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	entry ESP+4	the kit	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	entry ESP+8	the type: 0 put in, 1 taken from a container, 2 taken from the ground, 3 dropped (the take 0x300B20, the drop 0x300F40), 4 spotted (set_spotted 0x301C40)	observed
+0x002f5570	survarium::shared_statistics::on_victory_item_event	entry ESP+0Ch	the battery	observed
+0x00300900	survarium::victory_item_core::insert	ECX	the battery	observed
+0x00300900	survarium::victory_item_core::insert	entry ESP+4	the transform, a float4x4 (on_match_ready passes a spawner's +18h)	observed
