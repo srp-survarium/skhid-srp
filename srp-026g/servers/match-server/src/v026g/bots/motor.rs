@@ -3237,6 +3237,7 @@ impl Motor {
                 feet: pose.feet,
                 footing: pose.footing,
                 speed: pose.speed,
+                velocity: pose.velocity,
                 clock: self.clock,
             },
         );
@@ -10624,6 +10625,7 @@ mod tests {
             from: take_off,
             along: 0.2,
             step: 0.1,
+            still_on_top: 0,
         };
         motor.key_hold = Some(KeyHold { sector: 1, at: 10, held: 3 });
         motor.last_s = Some(4.5);
