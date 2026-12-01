@@ -2943,3 +2943,4 @@ va	name	source	ret_cleanup	result
 0x000a58f0	btDbvt::collideTV<btCollisionWorld::objectQuerySingle::VolumeTester>	manual	8	none, calls Process on overlapping leaves
 0x000a2c30	btCollisionWorld::objectQuerySingle::VolumeTester::Process	manual	0	none, queries one child of the compound shape
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	manual	0	EAX: first 148h-byte record whose texture at +114h matches, or end
+0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	manual	0	none, destroys the ready entries from begin up to end

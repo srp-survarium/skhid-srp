@@ -186,3 +186,25 @@ The registration path has a second quadratic case. In the 0.10b source, each mat
 The timing includes the measurement instructions. It covers the allocator calls themselves and excludes later use of the storage, cache effects and history destruction. Frame-time benefit would need a separate control/optimized comparison. In this replay a per-call stack is a modest physics optimization. Changing history storage ownership has a small direct allocation-time return despite its high traffic.
 
 Local capture inputs and analysis are in `private/frame-pass-rev78/` in the main checkout. The allocation capture is `runs/alloc-audit/srp_memory_profile.txt`. `alloc-study/` contains the checked-address counter probe, timed readout and corpus analysis. The corrected per-caller trace is in `alloc-owner/`, the allocator-wrapper trace in `alloc-deep/`, and the two timed runs in `alloc-timing/report.txt`.
+
+## Timing texture removal and Vorbis setup during replay loading and play
+
+The earlier queue counter's first 14.33 seconds after the collision-world checksum and before the first full resync contained 348 ready-queue removals and 26,699 successor moves. One 251-ms sampling interval contained 35 removals and 4,305 moves. During 39.73 seconds of warm play the same counter recorded 275 removals and 839 moves, with at most 120 moves in one interval. The 292-byte entries carry resource references that the copy and release paths update.
+
+A separate local revision 78 build of main `fa98325bb` timed four full calls with the allocation profiler off. Two replays used match 4424, serial drawing and a private Wine prefix. Each invocation preserved its inputs and calling convention, measured serialized TSC elapsed time, and updated per-routine totals and a maximum. Counters were read every 250 ms. The warm window is replay time 35–75 s. Dividing by presented frames describes the amount of work over that window. Audio may run on another thread, and elapsed time includes any preemption inside a call.
+
+| Measured work | First replay | Second replay |
+| --- | ---: | ---: |
+| Ready erasure, 348 calls after collision load until the first resync | 26.50 ms total | 43.33 ms total |
+| Longest single ready erasure in that interval | 3.59 ms | 3.71 ms |
+| Texture registration search over that interval | 1.14 ms across 10,914 calls | 1.08 ms across 10,578 calls |
+| Ready erasure during warm play | 0.0132 ms/displayed frame | 0.0183 ms/displayed frame |
+| Longest single ready erasure during warm play | 5.38 ms | 5.08 ms |
+| Vorbis codebook unpack during warm play | 0.0196 ms/displayed frame | 0.0171 ms/displayed frame |
+| Vorbis residue lookup setup during warm play | 0.00065 ms/displayed frame | 0.00060 ms/displayed frame |
+
+The slowest erasures occurred 71.3 and 70.6 seconds after the collision-world checksum, measured to within the 250-ms snapshot interval. These timers cover the full erase, including successor movement, reference count changes and destruction. The warm windows contained 1,574 and 1,598 displayed frames. The first timing replay shared a preceding resync with the control for 787 of 895 comparable ticks and matched all 787. The second matched all 895. The separate physics candidate and control matched all 895 in each comparison.
+
+A third diagnostic recorded each erase's successor count and timed the movement loop (0x1566AC through 0x1566F6) within the full erase. During the first 14.5 seconds of replay, 348 erases moved 16,177 successors. The loop took 21.93 of 24.01 ms. In warm play, 295 erases moved 1,086 successors and the loop took 14.58 of 14.72 ms. The longest early erase took 3.39 ms with only two successors. The three longest warm erases took 2.27, 2.21 and 2.08 ms with 15, five and four successors. All 895 common simulation hashes matched the control. The loop releases references and copy-constructs each successor. Queue length alone is a poor predictor of the slowest calls. A FIFO prototype should preserve release order and measure where destruction happens after the change. The texture registration search had a smaller measured cost on this map.
+
+Diagnostic build sources, readouts and the per-call samples are in the main checkout's `private/frame-pass-rev78/sweep-load-timing/`, `sweep-texture-phases/` and corresponding `runs/` folders.

@@ -7087,3 +7087,5 @@ va	name	location	role	basis
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	ECX	first streamable texture record	observed
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	EDI	past-last streamable texture record	observed
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	entry ESP+4	texture pointer to find	observed
+0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EAX	first ready-texture entry to destroy	observed
+0x00153730	vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)	EDI	pointer to the past-last entry pointer	observed
