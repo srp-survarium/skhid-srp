@@ -432,7 +432,7 @@ const REST_CACHE_MAX: usize = 1 << 18;
 thread_local! {
     /// [lip client rest cache] The rests made on this thread, by the grid (its address, floors, and its first and last floors' places,
     /// bit for bit: another grid at a freed one's address does not match) and the snapped x, z and top. [`clear_rests`] empties it
-    /// when a match's bots are made.
+    /// when the last bot match on this thread ends (`SearchMemory::drop`), not on every match start.
     #[allow(clippy::type_complexity)]
     static REST_CACHE: std::cell::RefCell<std::collections::HashMap<((usize, usize, [u32; 3], [u32; 3]), i32, i32, i32), Option<Vec3>>> =
         std::cell::RefCell::new(std::collections::HashMap::new());

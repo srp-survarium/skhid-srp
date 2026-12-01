@@ -443,6 +443,45 @@ fn stranded_leg(route: Route, feet: Vec3) -> Route {
     route.from_stand(feet)
 }
 
+/// Immediate `RouteEnd::Off` spin detector: if a route ends `Off` within this age at the same
+/// XZ spot (`OFF_SPIN_MOVED_M`) at least `OFF_SPIN_LIMIT` consecutive times, back off planning
+/// for one think interval so an unforeseen off-floor stand cannot spin A* at 20 Hz.
+const OFF_SPIN_AGE_MS: u32 = 150;
+const OFF_SPIN_MOVED_M: f32 = 0.25;
+const OFF_SPIN_LIMIT: u8 = 2;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct OffSpin(Option<(Vec3, u8)>);
+
+impl OffSpin {
+    pub(super) fn clear(&mut self) {
+        self.0 = None;
+    }
+
+    fn note_walk(&mut self, feet: Vec3, route_age_ms: u32) {
+        if let Some((origin, _)) = self.0
+            && (route_age_ms > OFF_SPIN_AGE_MS || origin.distance_xz(feet) > OFF_SPIN_MOVED_M)
+        {
+            self.0 = None;
+        }
+    }
+
+    fn record_off(&mut self, feet: Vec3, route_age_ms: u32) -> bool {
+        if route_age_ms > OFF_SPIN_AGE_MS {
+            self.0 = None;
+            return false;
+        }
+        let next = match self.0 {
+            Some((origin, count)) if origin.distance_xz(feet) <= OFF_SPIN_MOVED_M => {
+                (origin, count.saturating_add(1))
+            }
+            _ => (feet, 1),
+        };
+        self.0 = Some(next);
+        next.1 >= OFF_SPIN_LIMIT
+    }
+}
+
 /// One tick of a living bot (`me` with its base pitch): the reflex's look
 /// and trigger, the play's legs and stance, the presses.
 /// Where a bot at `feet` with no goal of its own walks out of the zone it
@@ -2238,6 +2277,10 @@ fn drive_tick_inner(
                 }
                 (found, _) => found,
             };
+            // Standing on no floor, or over the nearest floor by more than `OFF_ROUTE_HEIGHT_M`
+            // (a prop or pipe 1.5-2.5 m above the floor `locate` found): prepend `me.feet` so the
+            // drop leg off the edge stays on the route.
+            let needs_stand = here.is_none_or(|n| me.feet.y - tactics.world.grid.position(n).y > path::OFF_ROUTE_HEIGHT_M);
             if let Some(crossing::Found { goal, route, crossed, was_unshut }) = found {
                 // [#2081] The way keeps the clearance from the team's own traps, or there is none; a fallback search's way is held
                 // to its own reach (`traps::FALLBACK_REACH_M`).
@@ -2262,8 +2305,7 @@ fn drive_tick_inner(
                         _ => why::PLAIN,
                     };
                 }
-                let stranded = here.is_none();
-                let route = route.map(|route| if stranded { stranded_leg(route, me.feet) } else { route });
+                let route = route.map(|route| if needs_stand { stranded_leg(route, me.feet) } else { route });
                 bot.set_route(route.map(|route| (door_route(route, tuning, &tactics.world.grid), goal)), time);
                 if fallback {
                     traps::mark_fallback(bot, time);
@@ -2380,7 +2422,7 @@ fn drive_tick_inner(
                 let ends = start_floor.zip(path::goal_floor(grid, at));
                 // Already on the goal's floor (the nearest to a goal on none):
                 // as near as it gets, nothing to search. A stranded body is not on it yet.
-                let there = !stranded && ends.is_some_and(|(from, to)| from == to);
+                let there = !needs_stand && ends.is_some_and(|(from, to)| from == to);
                 // On a floor it may not walk on (in a fire it stepped
                 // into, a zone about to come on): out first, the way that
                 // leads on to the goal when it is out in time
@@ -2418,7 +2460,7 @@ fn drive_tick_inner(
                 }
                 let lane_plan = lane_set.map(|_| bot.features.lane.replan(at, aborted || shut || threat_ahead));
                 let lane_room = match (lane_set.as_ref(), lane_plan, ends) {
-                    (Some(set), Some(plan), Some(ends)) if !escaping && !there && !stranded => {
+                    (Some(set), Some(plan), Some(ends)) if !escaping && !there && !needs_stand => {
                         let start = grid.position(ends.0);
                         let open = |r: u32| tactics.region_allowed_from(r, time, side, objective, start) && filter.region_open(r);
                         let play = bot.assignment.as_ref().map(|a| a.kind);
@@ -2849,6 +2891,7 @@ fn drive_tick_inner(
                         {
                             bot.bench_route = why::PLAIN;
                         }
+                        let plain = if needs_stand { stranded_leg(plain, me.feet) } else { plain };
                         bot.set_route(Some((door_route(plain, tuning, &tactics.world.grid), at)), time);
                         bot.features.crossing.goal = None;
                     }
@@ -2881,6 +2924,7 @@ fn drive_tick_inner(
                         {
                             bot.bench_route = why::PLAIN;
                         }
+                        let partial = if needs_stand { stranded_leg(partial, me.feet) } else { partial };
                         bot.set_route(Some((door_route(partial, tuning, &tactics.world.grid), at)), time);
                         if within.is_some() {
                             traps::mark_fallback(bot, time);
@@ -2975,7 +3019,7 @@ fn drive_tick_inner(
                             why::PLAIN
                         };
                     }
-                    let route = route.map(|route| if stranded { stranded_leg(route, me.feet) } else { route });
+                    let route = route.map(|route| if needs_stand { stranded_leg(route, me.feet) } else { route });
                     bot.set_route(route.map(|route| (door_route(route, tuning, &tactics.world.grid), at)), time);
                     if fallback && bot.route.is_some() {
                         traps::mark_fallback(bot, time);
@@ -3270,7 +3314,9 @@ fn drive_tick_inner(
                     // Pressing against something while walking the route: counted, nothing is decided from it.
                     let counted = bot.contact.tick(time, walks_the_route && walked == Walked::OnTheWay, decision.keys, me.speed());
                     contact::contacts::count(counted, me.feet);
-                    if walked != Walked::OnTheWay {
+                    if walked == Walked::OnTheWay {
+                        bot.off_spin.note_walk(me.feet, time.saturating_sub(bot.route_set_ms));
+                    } else {
                         // Fallen off it: the spot it fell from (`Stuck::fell`).
                         if let Walked::Off(off) = walked
                             && off.is_infinite()
@@ -3366,6 +3412,20 @@ fn drive_tick_inner(
                                     hold_ms
                                 );
                             }
+                        }
+                        if matches!(walked, Walked::Off(_))
+                            && bot.off_spin.record_off(me.feet, time.saturating_sub(bot.route_set_ms))
+                        {
+                            let hold_ms = tuning.think.think_ms.1;
+                            bot.no_way = Some((at, time + hold_ms));
+                            log::debug!(
+                                "player {} at {} ms: repeated immediate RouteEnd::Off at {:?} for goal {:?}: holding no_way for {} ms",
+                                me.place,
+                                time,
+                                me.feet.to_array(),
+                                at.to_array(),
+                                hold_ms
+                            );
                         }
                         bot.end_route(
                             match walked {
@@ -7685,5 +7745,27 @@ mod carrier_tests {
         assert!(!crouch3);
         assert!(over3.fire);
         assert_eq!(over3.keys & key::AIM, 0);
+    }
+
+    #[test]
+    fn off_spin_backs_off_only_after_repeated_immediate_offs_at_same_spot() {
+        let mut spin = OffSpin::default();
+        let p = Vec3::new(10.0, 4.2, 10.0);
+        // 1st immediate Off stays instant.
+        assert!(!spin.record_off(p, 0));
+        // 2nd immediate Off within 0.25 m XZ triggers backoff.
+        assert!(spin.record_off(Vec3::new(10.1, 4.2, 10.0), 50));
+        // Moving > 0.25 m XZ resets to count 1.
+        assert!(!spin.record_off(Vec3::new(10.5, 4.2, 10.0), 50));
+        assert!(spin.record_off(Vec3::new(10.55, 4.2, 10.0), 100));
+        // Living > 150 ms clears the streak.
+        assert!(!spin.record_off(Vec3::new(10.55, 4.2, 10.0), OFF_SPIN_AGE_MS + 1));
+        assert!(!spin.record_off(Vec3::new(10.55, 4.2, 10.0), 0));
+        // Walking > 150 ms or > 0.25 m clears the streak.
+        spin.note_walk(Vec3::new(10.55, 4.2, 10.0), OFF_SPIN_AGE_MS + 1);
+        assert!(!spin.record_off(Vec3::new(10.55, 4.2, 10.0), 0));
+        // Non-Off route end (`clear`) resets.
+        spin.clear();
+        assert!(!spin.record_off(Vec3::new(10.55, 4.2, 10.0), 0));
     }
 }

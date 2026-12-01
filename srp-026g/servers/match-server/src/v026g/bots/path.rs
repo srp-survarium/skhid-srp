@@ -421,6 +421,8 @@ pub struct Route {
     /// [pull unknown] The search's floors of each unverified leg, start to end, with the kind of the link into each
     /// ([`UnverifiedLeg::floors`] is its range): what a failing leg is laid again from ([`Route::relaid_leg`]).
     leg_paths: Vec<(NodeId, LinkKind)>,
+    /// True when the route starts with a synthetic drop leg from a stranded stand (`Route::from_stand`).
+    stranded: bool,
 }
 
 /// What the planner knows of the drops of a route within a stretch, as to a sprint ([`Route::drop_record`]).
@@ -2462,6 +2464,7 @@ impl Route {
             lane_walks,
             unverified,
             leg_paths,
+            stranded,
             ..
         } = self;
         // A planned walk has its start at least (an escape's walk to an
@@ -2492,6 +2495,7 @@ impl Route {
         route.risers = risers;
         route.crouch_climbs = crouch_climbs;
         route.planned = planned;
+        route.stranded = stranded;
         route
     }
 
@@ -2539,6 +2543,7 @@ impl Route {
         route.planned = self.planned && mid.planned;
         route.leg_paths = self.leg_paths.iter().chain(&mid.leg_paths).copied().collect();
         route.unverified = self.spliced_legs(before, after, first_mid, first_after, mid);
+        route.stranded = if before > 0 { self.stranded } else { mid.stranded };
         route
     }
 
@@ -2619,7 +2624,13 @@ impl Route {
             walk_offs: Vec::new(),
             unverified: Vec::new(),
             leg_paths: Vec::new(),
+            stranded: false,
         }
+    }
+
+    /// Whether this route begins with a synthetic drop leg from a stranded stand ([`Route::from_stand`]).
+    pub fn is_stranded(&self) -> bool {
+        self.stranded
     }
 
     /// The route of a body that stands where the grid has no floor (on the top of an object): its own place
@@ -2648,6 +2659,7 @@ impl Route {
         // [pull unknown] The body's own place goes first: the unverified legs end one waypoint later.
         route.unverified = self.unverified.into_iter().map(|leg| UnverifiedLeg { to: leg.to + 1, ..leg }).collect();
         route.leg_paths = self.leg_paths;
+        route.stranded = true;
         unverified::carried_jump_stand(route.unverified.len());
         route
     }
@@ -2710,10 +2722,13 @@ impl Route {
 
     /// Where the floors behind the body at `s` on `segment` that count for it start: [`FALL_BACK_M`] back,
     /// not past the landing of the last drop at or before the segment's start (a waypoint a lip's
-    /// height or more under the one before it, reached by no jump).
+    /// height or more under the one before it, reached by no jump). On a stranded route ([`Self::from_stand`]),
+    /// the synthetic `k = 1` drop from `feet` to the landing floor is skipped so the body can walk along
+    /// segment 1 up to [`FALL_BACK_M`] to step off the prop edge, while real drops (`k >= 2`) stay bounded.
     fn fall_back_from(&self, segment: usize, s: f32) -> f32 {
         let back = s - FALL_BACK_M;
-        (1..=segment)
+        let first = if self.stranded { 2 } else { 1 };
+        (first..=segment)
             .rev()
             .find(|&k| self.points[k].jump.is_none() && self.points[k - 1].at.y - self.points[k].at.y >= mapdata::grid::LIP_DROP_M)
             .map_or(back, |k| back.max(self.along[k]))
@@ -4312,6 +4327,50 @@ mod tests {
         assert!(s < 0.01 && off < 0.01, "{s} {off}");
         let (_, off) = route.progress(Vec3::new(10.5, 0.0, 10.0));
         assert!(off < 1.0, "{off}");
+    }
+
+    #[test]
+    fn stranded_route_allows_walking_segment_one_but_keeps_real_drop_bounds() {
+        let wp = |x, y, z| Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false };
+        let base = Route::new(vec![
+            wp(10.0, 0.0, 10.0),
+            wp(14.0, 0.0, 10.0),
+            wp(16.0, -2.0, 10.0),
+            wp(20.0, -2.0, 10.0),
+        ]);
+        assert!(!base.is_stranded());
+        let stand = Vec3::new(10.0, 3.0, 10.0);
+        let mut stranded = base.from_stand(stand);
+        assert!(stranded.is_stranded());
+
+        // Walking 1.0 m along segment 1 at prop height (3.0 m) stays on the route so the bot can
+        // walk to the prop edge and drop down.
+        let (s, off) = stranded.progress(Vec3::new(11.0, 3.0, 10.0));
+        assert!(off < 0.05 && (s - 1.0).abs() < 0.05, "s={s} off={off}");
+
+        // Real drops at k >= 2 keep the [past_drop] bound intact: once on segment 3 (past the real
+        // 2.0 m drop into y = -2.0), a body still 2.0 m above the landing floor is off the route.
+        let (_, off_floor) = stranded.progress(Vec3::new(16.5, -2.0, 10.0));
+        assert!(off_floor < 0.05, "on landing floor: {off_floor}");
+        let (_, off_high_past_drop) = stranded.progress_readonly(Vec3::new(16.5, 0.0, 10.0));
+        assert!(off_high_past_drop.is_infinite(), "above real drop landing: {off_high_past_drop}");
+
+        // Non-stranded routes with a real drop at k = 1 still reject staying above the drop on segment 1:
+        // from segment 0, segment 1 is skipped (projecting only onto segment 0 with off ~ 0.9 m), and
+        // once on segment 1 it is infinitely off.
+        let mut non_stranded = Route::new(vec![
+            wp(10.0, 3.0, 10.0),
+            wp(10.1, 0.0, 10.0),
+            wp(14.0, 0.0, 10.0),
+        ]);
+        assert!(!non_stranded.is_stranded());
+        assert_eq!(non_stranded.fall_back_from(1, 1.0), non_stranded.along[1]);
+        let (s_seg0, off_seg0) = non_stranded.progress_readonly(Vec3::new(11.0, 3.0, 10.0));
+        assert!(s_seg0 < 0.2 && off_seg0 > 0.8, "segment 1 rejected from segment 0: s={s_seg0} off={off_seg0}");
+        let (_, off_landed) = non_stranded.progress(Vec3::new(10.5, 0.0, 10.0));
+        assert!(off_landed < 0.05);
+        let (_, off_non_stranded) = non_stranded.progress_readonly(Vec3::new(11.0, 3.0, 10.0));
+        assert!(off_non_stranded.is_infinite(), "non-stranded k=1 drop stays bounded: {off_non_stranded}");
     }
 
     #[test]

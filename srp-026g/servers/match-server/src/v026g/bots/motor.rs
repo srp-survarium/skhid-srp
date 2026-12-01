@@ -2603,7 +2603,9 @@ impl Motor {
         // steers on as with the rule off (the drop's own aim and the lip guard act at the edge); stepping back along the
         // route would be away from the edge it is to take.
         let reach = ahead.max(self.feel.look_ahead_m) + MIN_AHEAD_M;
-        if route.link_ahead(s, reach, mapdata::Body::client().step) {
+        if route.link_ahead(s, reach, mapdata::Body::client().step)
+            || (route.is_stranded() && feet.y - target.y >= mapdata::Body::client().step)
+        {
             #[cfg(test)]
             counts::unclear_link();
             return Aim::Unclear(target);
@@ -7764,6 +7766,33 @@ mod tests {
         let leap = Waypoint { jump: Some(Leap::Ledge), ..p(2.0, 6.0, 0.0) };
         let hop = Route::new(vec![p(0.0, 5.0, 0.0), leap]);
         assert!(hop.link_ahead(0.0, 2.5, 0.8));
+    }
+
+    #[test]
+    fn an_unclear_look_ahead_steers_forward_on_a_stranded_route() {
+        let p = |x, y, z| Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false };
+        let base = Route::new(vec![p(10.0, 0.0, 10.0), p(15.0, 0.0, 10.0), p(20.0, 0.0, 10.0)]);
+        let stand = Vec3::new(10.0, 4.2, 10.0);
+        let stranded = base.from_stand(stand);
+        let non_stranded = Route::new(stranded.points().to_vec());
+
+        // Past along[1] (0.0) while still 4.2 m over the floor and with no walkable straight line (`clear == false`).
+        let feet = Vec3::new(10.5, 4.2, 10.0);
+        let s = 0.5;
+        let feel = Feel { sway: 0.0, ..Feel::default() };
+        let reach = 0.8_f32.max(feel.look_ahead_m) + MIN_AHEAD_M;
+        assert!(!stranded.link_ahead(s, reach, mapdata::Body::client().step));
+
+        let motor = Motor::new(feel, &mut Rng::new(3));
+        match motor.aim_point(&stranded, s, feet, 0.8, &|_| false) {
+            Aim::Unclear(target) => assert!(target.x > feet.x, "steers forward off prop: {target:?}"),
+            other => panic!("expected Aim::Unclear on stranded route, got {other:?}"),
+        }
+        assert_eq!(
+            motor.aim_point(&non_stranded, s, feet, 0.8, &|_| false),
+            Aim::None,
+            "non-stranded route keeps existing behavior"
+        );
     }
 
     /// [fix-move S004] The Vector Laboratory team 0 spawn exit: a Walk link 1.1 m up a face (a riser, sprinted into). At the face

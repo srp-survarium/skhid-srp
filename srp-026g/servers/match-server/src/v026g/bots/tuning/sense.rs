@@ -194,18 +194,18 @@ pub struct CheatTuning {
     pub hearing: f32,
     /// The forgetting time instead of the sense's.
     pub forget_ms: u32,
-    /// With `SenseTuning::sight_refresh` on, an enemy that is not the target and was seen at a test stays seen
+    /// An enemy that is not the target and was seen at a test stays seen
     /// with no test, at the last tested place only (never his live one):
     /// what a player has of an enemy he saw a moment ago, in place of a
     /// look at every non-target at every tick. At most this long, ms on
     /// the information clock, and at most `SenseTuning::sight_untested_ms`
-    /// (validated: not above 450); **0 (off) by default**, 450 in the one bench setting that turns the
-    /// refresh on. It is the test that is the sampling
-    /// interval, not a human's memory: a hold shorter than the longest
-    /// think gap and a tick (450) blanks a visible enemy for the rest of
-    /// the gap (250 did: the camper's visible-but-no-target time rose); the
-    /// human release curve (250) belongs to the grace after a failed look.
-    /// The target is always looked at, never held.
+    /// (validated: not above 450); **450 by default**, `0` turns the hold off.
+    /// It is the test that is the sampling interval, not a human's memory:
+    /// a hold shorter than the longest think gap and a tick (450) blanks a
+    /// visible enemy for the rest of the gap (250 did: the camper's
+    /// visible-but-no-target time rose); the human release curve (250)
+    /// belongs to the grace after a failed look. The target is always looked
+    /// at, never held.
     pub sight_hold_ms: u32,
     /// ... and, when true, only until the bot's own next think and a tick,
     /// the test that comes next (`know::SightWindow::held_until`).
