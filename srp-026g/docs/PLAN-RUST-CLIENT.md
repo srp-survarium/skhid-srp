@@ -25,6 +25,13 @@ released. No release is authorized by this plan.
   bullet crossings on the existing simulation clock. Build and play evidence
   is in the December 1 [work log](RUST-CLIENT-WORK.md).
 
+- The owner accepted the standing turns on the 20 Hz match clock. Evaluate the
+  visible pose at draw time and test the hit pose at the bullet crossing time.
+  The extreme-turn trials exercise signed input through 360° and immediate
+  reversals. The local 0.26 client now evaluates planted feet, leg IK and hip
+  weight transfer on the same timeline. The December 1 work log records the
+  native replay measurements and the limits of between-tick hit reconstruction.
+
 - Preserve current wire formats, deterministic gameplay and replay behavior
   during ports. Make intentional behavior changes separately.
 - Retail movement audio follows its own authored cadence. Keep the 0.26g body
