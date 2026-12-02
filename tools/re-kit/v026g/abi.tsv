@@ -1220,7 +1220,7 @@ va	name	source	ret_cleanup	result
 0x002e0f60		auto	0	
 0x002e0fb0		auto	4	
 0x002e10b0	survarium::weapon_core::selected_animations	manual	8	
-0x002e1210	survarium::weapon_core::get_recoil_expression	manual	4	
+0x002e1210	survarium::weapon_core::get_recoil_expression	manual	4	EAX's expression: recoil_horiz (additive priority 2), recoil_vert (3), camerashake_v2 (5), none with a weight interpolator or a weight-driving lexeme, so binary_tree_animation_node 0x394BB0 gives each the instant one (vtable 0xA17130) and the mixer adds and drops them whole in one tick
 0x002e1560	survarium::weapon_core::get_recoil_animation_lexeme	manual	20	
 0x002e1730	survarium::weapon_core::update_dispersion	manual	4	
 0x002e17d0	survarium::weapon_core::load_magazine	manual	0	

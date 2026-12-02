@@ -3742,3 +3742,9 @@ va	status	ref_021d	name
 0x002d59a0	inferred-high		survarium::modifier_list::modifier_list [descriptive]
 0x002d59c0	inferred-medium		survarium::modifier_list::sort [descriptive]
 0x0023a9d0	inferred-high		survarium::game_world_ui::show_replay_ui
+0x003365d0	inferred-medium		survarium::player_logic_stand_sprint_state::movement_lexeme [descriptive]
+0x003368f0	inferred-medium		survarium::player_logic_stand_sprint_state::look_lexeme [descriptive]
+0x00335f10	inferred-medium		survarium::player_logic_stand_run_state::movement_lexeme [descriptive]
+0x003362a0	inferred-medium		survarium::player_logic_stand_run_state::look_expression [descriptive]
+0x00391a20	inferred-medium		vostok::animation::animation_player::compute_bone_matrix [descriptive]
+0x002fabb0	inferred-medium		survarium::weapon_user_animations_selector::create_logic_states [descriptive]
