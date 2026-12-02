@@ -5,8 +5,9 @@ A player asked to see in the lobby every bonus an item can roll, without the wik
 the modification (reroll) window, not on the item cards, behaving as 0.69d0's "possible upgrades"
 panel, "if we can make better one we should", "to suit our style more". Code, in
 `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)): `survarium/item/PossibleModifiers`
-(the panel), `ModificationRolls.kindsOf` / `steps`, `MessageRerollItem`, `MessageCraftItem`; the
-table: `servers/web-server` `item_tables::rolls` (`srp-item-tables`), `docs/data/rolls.tsv`.
+(the panel), `ModificationRolls.kindsOf` / `steps`, `MessageRerollItem`, `MessageCraftItem`; its
+tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-rolls`), made at the lobby's build
+(`movie.json` `derived`, `tools/actionscript/flash_tree.py`).
 
 ## What it shows
 
@@ -43,24 +44,33 @@ table: `servers/web-server` `item_tables::rolls` (`srp-item-tables`), `docs/data
   ([no-reliability-roll.md](no-reliability-roll.md)), less the kinds of its built-in
   (default) modifications ([items.md](items.md) §1). The same as the wiki's "can roll"
   (`modifiers::rolled_kinds`).
-- The strengths are `ModificationRolls.ROLLS` by property, from `modifications.tsv` (one source,
-  as the gold colour's).
+- The strengths are those of the kind's rows (`ui_desc.props_list`, as the cards print them),
+  the most common first; the last is the best (gold).
 - A kind the item already holds still shows: a reroll of that modifier may give its kind again
   (another strength).
 
-## One source of truth
+## Made of the data, at every build
 
-- The exe hands the movie no mask: `srp-item-tables` writes `docs/data/rolls.tsv` from a
-  server game data file with the rule above (`dict_id`, then `<property>:<icon>` a kind), with
-  `equipment.tsv` and `weapons.tsv`; the lobby is built with it (`movie.json` data, the class
-  `ItemRolls`).
-- `release/build-content --full` makes it again from the data it builds and stops when it
-  differs from the tree's (a content change that gives an item other kinds): commit the new one,
-  build again. The release's record writes it as the other tables.
+- The exe hands the movie no mask, so the lobby's build makes its tables of the game data it ships
+  with: `srp-lobby-rolls` reads the archives the game mounts with the files a build makes over
+  them, and writes `ItemRolls.tsv` (an item that rolls: its kinds) and `RollKinds.tsv` (a kind: its
+  property, its icon, its values), with the rule above (`lobby_rolls`, one function with the
+  server's rolls: `Modifications::rolling`). Nothing of it is in the tree or kept by hand.
+- `release/build-content`: after the packs and the edit lists, of the base with everything built
+  over it; the lobby's code is built again with the tables and put into its movie (what the packs
+  drew kept). A new item, a removed one, a mask, a kind or a value a pack or an edit list changes
+  is in the panel of that build. `tools/test-patch`: of the setup's game with the inputs over it
+  (seconds). A build without them (the checks' `tools/checks/movie.sh`) has empty tables: no panel.
+- An item without a row (none in the data, or it rolls nothing) shows no panel. A property's name
+  is the game's (`ui_properties`, handed by the exe); its place the cards' order (`BonusOrder`),
+  one the order lacks after them.
+- Not derived: the cards' gold for the best roll elsewhere in the lobby (`ModificationRolls.ROLLS`,
+  [max-bonus.md](max-bonus.md), held to the data by its test); the panel does not use it.
 
 ## Release
 
-- The lobby movie only (the content patch); no server or exe change.
+- The lobby movie (the content patch), and `srp-lobby-rolls`, which build-content builds and runs;
+  no server or exe change, no table to update by hand at a release.
 - Text: `st_srp_possible_modifiers` in the twelve dictionaries.
-- Not played yet: built and compiled only. The Ruffle harnesses were not run (the owner's rule:
-  checks at merge).
+- Played by the owner 2026-12-02 with the table kept in the tree (a test patch); the tables made
+  at the build: a test patch, not played yet.

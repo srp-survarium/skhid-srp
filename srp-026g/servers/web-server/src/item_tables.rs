@@ -8,13 +8,9 @@
 //! run it, and the release's record commits them
 //! (`srp-026g/docs/data/`), so each release's balance changes are a diff.
 //!
-//! And `rolls.tsv`, what each item can roll as the lobby reads it (its
-//! modification window: a property and an icon a kind), which the lobby
-//! movie is built with (`flash/lobby_menu/movie.json`).
-//!
 //! Tab-separated, a header row, a row per item keyed by its `items_dict`
-//! name (`rolls.tsv` by its `dict_id`); equipment by slot (the lobby's order),
-//! level and name, weapons by class, level and name.
+//! name; equipment by slot (the lobby's order), level and name, weapons by
+//! class, level and name.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -34,7 +30,6 @@ use crate::modifiers::{self, Group, number};
 /// The tables' file names.
 pub const EQUIPMENT: &str = "equipment.tsv";
 pub const WEAPONS: &str = "weapons.tsv";
-pub const ROLLS: &str = "rolls.tsv";
 
 /// An item's English name, without the premium mark (the table's own
 /// column says it).
@@ -265,26 +260,6 @@ pub fn weapons() -> Result<String, GameDataError> {
     ))
 }
 
-/// `rolls.tsv`, the lobby's (its modification window, `movie.json` data): what each
-/// item can roll, by `dict_id`, the kinds as `<property>:<icon>` in the game's order;
-/// items that roll nothing have no row.
-pub fn rolls() -> String {
-    let rows = Dictionary::shared()
-        .items
-        .iter()
-        .map(|item| (item.dict_id, modifiers::roll_icons(item.dict_id)))
-        .filter(|(_, kinds)| !kinds.is_empty())
-        .map(|(dict_id, kinds)| {
-            let kinds: Vec<String> = kinds
-                .iter()
-                .map(|(property, icon)| format!("{property}:{icon}"))
-                .collect();
-            vec![dict_id.to_string(), kinds.join(" ")]
-        })
-        .collect();
-    table(&["dict_id", "rolls"], rows)
-}
-
 /// Why the tables could not be written.
 #[derive(Debug)]
 pub enum Error {
@@ -381,7 +356,6 @@ pub fn update(dir: &Path) -> Result<Vec<String>, Error> {
     let tables = [
         (EQUIPMENT, equipment()),
         (WEAPONS, weapons().map_err(Error::Data)?),
-        (ROLLS, rolls()),
     ];
     fs::create_dir_all(dir).map_err(Error::Io)?;
     let mut report = Vec::new();
@@ -445,11 +419,7 @@ mod tests {
         let second = update(&dir).unwrap();
         assert_eq!(
             second,
-            [
-                "equipment.tsv: unchanged",
-                "weapons.tsv: unchanged",
-                "rolls.tsv: unchanged"
-            ]
+            ["equipment.tsv: unchanged", "weapons.tsv: unchanged"]
         );
         fs::remove_dir_all(&dir).unwrap();
     }

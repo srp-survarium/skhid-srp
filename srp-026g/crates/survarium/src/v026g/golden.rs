@@ -41,6 +41,17 @@ fn is_weapon(item: &Item) -> bool {
     WEAPON_CATEGORIES.contains(&item.category)
 }
 
+/// Whether `item` (of any dictionary) is a golden weapon: a copy (`like`) of a weapon.
+pub fn is_golden_weapon_item(item: &Item) -> bool {
+    item.like.is_some() && is_weapon(item)
+}
+
+/// The bonuses of `item` (of any dictionary) if it is a premium armour piece: a copy (`like`) of
+/// a piece, its `start`.
+pub fn armour_bonuses_of(item: &Item) -> Option<&[u32]> {
+    (item.like.is_some() && !is_weapon(item)).then_some(item.start.as_slice())
+}
+
 fn golden_named(name: &str) -> Option<&'static Item> {
     Dictionary::shared()
         .item_named(name)

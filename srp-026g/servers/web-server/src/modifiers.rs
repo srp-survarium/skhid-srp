@@ -536,14 +536,6 @@ pub(crate) fn can_roll(lang: Lang, dict_id: u16) -> Vec<String> {
         .collect()
 }
 
-/// The kinds `dict_id` can roll, each its property and icon: what the
-/// lobby's modification window shows of them (`rolls.tsv`).
-pub(crate) fn roll_icons(dict_id: u16) -> Vec<(u32, u32)> {
-    rolled_kinds(dict_id)
-        .map(|kind| (kind.property.id, kind.icon))
-        .collect()
-}
-
 /// What `dict_id` comes with (its `default_modifications`, but those that
 /// only change wear): each one with the property the lobby prints for it.
 pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {

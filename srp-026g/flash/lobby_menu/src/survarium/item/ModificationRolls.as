@@ -7,6 +7,7 @@ package survarium.item
    import survarium.data.ItemData;
    import survarium.data.BonusOrder;
    import survarium.data.ItemRolls;
+   import survarium.data.RollKinds;
    import survarium.data.ModificationValues;
    import survarium.data.PropertiesDescriptor;
 
@@ -177,58 +178,62 @@ package survarium.item
          return postfix ? postfix : "";
       }
 
-      // The kinds of modification an item can roll, [{prop_id, icon}], in the cards' order of
-      // properties (BonusOrder); [] for one that rolls nothing (docs/notes/possible-bonuses.md).
-      // ItemRolls is made by the build from docs/data/rolls.tsv, which srp-item-tables writes from
-      // the server's own rule (the wiki's "can roll").
+      // The kinds of modification an item can roll, [{kind, prop_id, icon, values}] (values: what
+      // it rolls as the cards print them, the weakest first), in the cards' order of properties
+      // (BonusOrder; a property it lacks after them, by kind); [] for an item that rolls nothing
+      // (docs/notes/possible-bonuses.md). ItemRolls and RollKinds are made by the build of the game
+      // data the movie ships with, by the server's rule (srp-lobby-rolls, movie.json `derived`):
+      // nothing here is kept by hand.
       public static function kindsOf(dictId:uint) : Array
       {
-         var cell:String = ItemRolls.rolls[String(dictId)];
+         var cell:String = ItemRolls.kinds[String(dictId)];
+         var rank:Object = {};
          var kinds:Array = [];
-         var row:Object;
+         var i:int;
          var kind:String;
-         var pair:Array;
-         for each(row in BonusOrder.lines)
+         var values:Array;
+         var text:String;
+         for(i = 0; i < BonusOrder.lines.length; i++)
          {
-            for each(kind in cell ? cell.split(" ") : [])
-            {
-               pair = kind.split(":");
-               if(uint(pair[0]) == uint(row.prop))
-               {
-                  kinds.push({
-                     prop_id:uint(pair[0]),
-                     icon:uint(pair[1])
-                  });
-               }
-            }
+            rank[BonusOrder.lines[i].prop] = i;
          }
+         for each(kind in cell ? cell.split(" ") : [])
+         {
+            values = [];
+            for each(text in String(RollKinds.values[kind]).split(" "))
+            {
+               values.push(Number(text));
+            }
+            kinds.push({
+               kind:int(kind),
+               prop_id:uint(RollKinds.prop[kind]),
+               icon:uint(RollKinds.icon[kind]),
+               values:values,
+               rank:(rank[uint(RollKinds.prop[kind])] !== undefined ? int(rank[uint(RollKinds.prop[kind])]) : BonusOrder.lines.length)
+            });
+         }
+         kinds.sortOn(["rank","kind"],Array.NUMERIC);
          return kinds;
       }
 
-      // The five values a property rolls on one line, weakest first: "+1 +2 +3 +4 +5%", each in its
-      // card colour (style: the best gold), `rolled` (NaN for none) white in brackets as rangeTip
-      // marks it. "" for a property that does not roll.
-      public static function steps(description:Object, propId:uint, rolled:Number) : String
+      // A kind's values on one line, weakest first: "+1 +2 +3 +4 +5%", each in its card colour (the
+      // best, the last, gold), `rolled` (NaN for none) white in brackets as rangeTip marks it.
+      public static function steps(description:Object, values:Array, rolled:Number) : String
       {
-         var rolls:Array = rollsOf(propId);
-         if(!rolls)
-         {
-            return "";
-         }
          var parts:Array = [];
          var marked:Boolean = false;
          var text:String;
-         for(var i:int = 0; i < rolls.length; i++)
+         for(var i:int = 0; i < values.length; i++)
          {
-            text = signed(description,rolls[i]) + (i == rolls.length - 1 ? postfixOf(description) : "");
-            if(!marked && Math.abs(rolls[i] - rolled) < EPSILON)
+            text = signed(description,values[i]) + (i == values.length - 1 ? postfixOf(description) : "");
+            if(!marked && Math.abs(values[i] - rolled) < EPSILON)
             {
                marked = true;
                parts.push(Util.styledChar("[" + text + "]","white"));
             }
             else
             {
-               parts.push(Util.styledChar(text,style(description,propId,rolls[i])));
+               parts.push(Util.styledChar(text,styleOf(description,values[i],i == values.length - 1)));
             }
          }
          return parts.join(" ");

@@ -14,7 +14,10 @@
 #      downloaded there; the stock resources.db ($SKHID_STOCK_DB, its sha256);
 #   2. builds what the manifest says (release/build_content.py): every movie
 #      of srp-026g/flash from source, the packs composed (vostok-port), the
-#      edit lists applied in order (content_edit.py), over the base;
+#      edit lists applied in order (content_edit.py), over the base; then a
+#      movie whose movie.json derives tables from the game data (the lobby's:
+#      what each item can roll) gets its code again, built with them as
+#      srp-lobby-rolls makes them of the base with what was built over it;
 #   3. compares each file it made with what players have (the stock db and
 #      every listed patch, mounted in order) and prints each one, why it is
 #      made (the rows) and whether players have it so already; a file a
@@ -33,8 +36,6 @@
 #      tables (srp-item-tables on the new server data) into <--out>/item-tables/,
 #      the tables of <tree>'s srp-026g/docs/data/ rewritten only where an
 #      item changed, each change said (the release's record commits them);
-#      their rolls.tsv (what the lobby shows each item can roll) must be the
-#      tree's, or it stops;
 #      with --site, the site's pages in <tree> too (release/build-site
 #      --with the new patch: the calculator, the maps, the wiki's icons; its
 #      built-from.tsv names exactly the list's patches and the new one), so
@@ -216,9 +217,10 @@ fi
 cache_patches
 took "the offered patches"
 bin=$(game_data_bin)
+rolls_bin=$(lobby_rolls_bin)
 tables_bin=''
 ((!full)) || tables_bin=$(item_tables_bin)
-took "the tools (srp-game-data$( ((!full)) || printf ', srp-item-tables'))"
+took "the tools (srp-game-data, srp-lobby-rolls$( ((!full)) || printf ', srp-item-tables'))"
 common=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
 tools=${SKHID_FLASH_TOOLS:-$common/private/actionscript/tools.json}
 mkdir -p "$out"
@@ -234,7 +236,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 args=(--stock "$SKHID_STOCK_DB" --patches "$PATCH_CACHE" --list "$PATCH_LIST" --bin "$bin"
-    --tree "$tree" --manifest "$manifest" --work "$work/build" --tools "$tools")
+    --tree "$tree" --manifest "$manifest" --work "$work/build" --tools "$tools" --derive-bin "$rolls_bin")
 args+=(--stock-sha256 "$STOCK_SHA")
 # srp-game-data built here is known to the cache by its sources (another checkout's build of them
 # reads the same), one named by SRP_GAME_DATA_BIN by its bytes.
@@ -371,9 +373,5 @@ tables=$("$tables_bin" "$out/$DATA_NAME" --dir "$out/item-tables" 2>&1) ||
 took "the item tables"
 say "the item tables ($out/item-tables, against $ITEM_TABLES_DIR of $tree):"
 say "  ${tables//$'\n'/$'\n'  }"
-# The lobby is built with the tree's rolls.tsv (movie.json data: what each item can roll); a patch
-# whose data rolls otherwise would show players another (docs/notes/possible-bonuses.md).
-cmp -s "$out/item-tables/rolls.tsv" "$tree/$ITEM_TABLES_DIR/rolls.tsv" ||
-    die "the lobby's $ITEM_TABLES_DIR/rolls.tsv is not this data's: put $out/item-tables/rolls.tsv in its place on main (a PR), then build again"
 if ((site)); then say "a preview of it all: SRP_GAME_DATA=$out/$DATA_NAME in $tree (scripts/wiki/README.md)"; fi
 say "next: release/release.sh --resources $out/$name"

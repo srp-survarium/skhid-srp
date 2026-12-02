@@ -79,7 +79,7 @@ package survarium.item
             row.validateNow();
             row.data = {
                icon:icons.getIcon(kind.icon),
-               label:description.prop_name + ": " + ModificationRolls.steps(description,kind.prop_id,held[kind.prop_id] !== undefined ? held[kind.prop_id] : NaN),
+               label:description.prop_name + ": " + ModificationRolls.steps(description,kind.values,held[kind.prop_id] !== undefined ? held[kind.prop_id] : NaN),
                propId:kind.prop_id
             };
             row.validateNow();

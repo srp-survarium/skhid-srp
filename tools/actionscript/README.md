@@ -77,6 +77,13 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   column's. The lobby reads `scripts/content-edit/modifications.tsv` so
   (`survarium.data.ModificationValues`): the movie and the game read one file. build-content
   keys the movie's cache by those tables too.
+- **Derived data.** What the movie shows of the game data it ships with (the lobby's: what each item
+  can roll, which only the server's rule over the built game data says) is `movie.json`'s `derived`,
+  `{"<package path>/<Class>": [<columns>]}`: `build --derived <folder>` writes each as `data` does,
+  of `<folder>/<Class>.tsv` (those columns); without `--derived`, empty (a build for a check).
+  release/build-content makes the folder after its packs and edit lists (`srp-lobby-rolls`) and
+  puts the code built with it into the movie (`recoded`, what the packs drew kept); tools/test-patch
+  of the setup's game.
 - The build checks what the movie needs to load: every ABC block parses, and
   every class a SymbolClass tag binds is defined, once.
 - `original` cuts the original movie (the one whose graphics the build keeps)
