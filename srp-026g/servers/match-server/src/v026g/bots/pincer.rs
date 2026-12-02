@@ -39,6 +39,10 @@ pub const SPEED_MPS: f32 = 3.07;
 /// The longest hold at a stage, ms: the p90 of a long leg's time error against its length over [`SPEED_MPS`] (bench v73 A,
 /// 10.6 s): a teammate not staged by then is late past what the walks' own spread explains.
 pub const HOLD_CAP_MS: u32 = 10_600;
+/// Tighter hold cap for coordinated double-swing plays (`Strike` / `Push`), ms.
+pub const SWING_HOLD_CAP_MS: u32 = 4_000;
+/// Minimum goal-bearing separation (degrees) for the zero-A* fast-path on `Strike`/`Push` double-swing.
+pub const SWING_APART_DEG: f32 = 30.0;
 /// Two enemies within this of each other are one fight, m (the lane draw's `away_m` and the lane test's cell).
 pub const CLUSTER_M: f32 = 15.0;
 /// A walker is at its stage this near it, m (the cloud hold's `HOLD_AT_M`).
@@ -49,15 +53,34 @@ pub const EYE_M: f32 = 1.6;
 const SIGHT_STEP_M: f32 = 1.0;
 
 /// The plays a pincer is for: those whose walkers walk to the objective itself against enemies (not the position plays, whose
-/// walkers each take their own spot round a target).
+/// walkers each take their own spot round a target), plus `Flank` and `CoverHuman` when executing active
+/// `TdmStrike::Commit` / `Push::Commit` double-swings ([`plays_objective`]).
 pub fn plays(kind: PlayKind) -> bool {
     matches!(
         kind,
-        PlayKind::Collect | PlayKind::Intercept | PlayKind::LateDenial | PlayKind::Trade | PlayKind::Breach | PlayKind::Raid
+        PlayKind::Collect
+            | PlayKind::Intercept
+            | PlayKind::LateDenial
+            | PlayKind::Trade
+            | PlayKind::Breach
+            | PlayKind::Raid
+            | PlayKind::Flank
+            | PlayKind::CoverHuman
     )
 }
 
-/// What a walk heads for, for "the same objective": the play's target, or its plain goal point.
+/// Whether `kind` executing `objective` enters pincer synchronization: restricts `Flank` to active
+/// `Objective::Strike` and `CoverHuman` to active `Objective::Push` so solo flanks/human cover do not spuriously hold.
+pub fn plays_objective(kind: PlayKind, objective: Option<Objective>) -> bool {
+    match kind {
+        PlayKind::Flank => matches!(objective, Some(Objective::Strike(_))),
+        PlayKind::CoverHuman => matches!(objective, Some(Objective::Push(_))),
+        _ => plays(kind),
+    }
+}
+
+/// What a walk heads for, for "the same objective": the play's target, an active coordinated swing (`Strike`/`Push`),
+/// or its plain goal point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Objective {
     Battery(usize),
@@ -66,6 +89,8 @@ pub enum Objective {
     Spawner(usize),
     Spot(u32),
     Enemy(Place),
+    Strike(Place),
+    Push(u32),
     /// A point's (or a target-less play's) goal.
     Point(Vec3),
 }
@@ -84,10 +109,28 @@ impl Objective {
         }
     }
 
+    /// Coordinated push swing identifier for `target`.
+    pub fn of_push(target: super::push::Target) -> Self {
+        match target {
+            super::push::Target::Container { id, .. } => Self::Push(u32::from(id)),
+            super::push::Target::Battery { index, .. } => Self::Push(0x1_0000 | index as u32),
+        }
+    }
+
+    /// Whether this objective uses synchronized double-swing fast-path and `SWING_HOLD_CAP_MS`.
+    pub fn is_swing(self) -> bool {
+        matches!(self, Self::Strike(_) | Self::Push(_))
+    }
+
+    /// Hold cap in milliseconds for this objective (`SWING_HOLD_CAP_MS` for `Strike`/`Push`).
+    pub fn cap_ms(self) -> u32 {
+        if self.is_swing() { SWING_HOLD_CAP_MS } else { HOLD_CAP_MS }
+    }
+
     /// Whether two walks head for one objective: one object; two enemies one fight (`near`); two points within `away_m`.
     pub fn same(self, other: Self, near: impl Fn(Place, Place) -> bool, away_m: f32) -> bool {
         match (self, other) {
-            (Self::Enemy(a), Self::Enemy(b)) => a == b || near(a, b),
+            (Self::Enemy(a), Self::Enemy(b)) | (Self::Strike(a), Self::Strike(b)) => a == b || near(a, b),
             (Self::Point(a), Self::Point(b)) => a.distance_xz(b) <= away_m,
             (a, b) => a == b,
         }
@@ -306,5 +349,34 @@ mod tests {
             open,
         );
         assert_eq!(asked[0], (EYE_M, EYE_M));
+    }
+
+    #[test]
+    fn swing_objectives_and_play_scoping_use_tighter_cap() {
+        use crate::v026g::bots::push::Target;
+        let same_enemy = |a: Place, b: Place| a == b || a + b == 19;
+        let strike_a = Objective::Strike(9);
+        assert!(strike_a.is_swing());
+        assert_eq!(strike_a.cap_ms(), SWING_HOLD_CAP_MS);
+        assert!(strike_a.same(Objective::Strike(10), same_enemy, 15.0));
+        assert!(!strike_a.same(Objective::Enemy(9), same_enemy, 15.0));
+
+        let push_box = Objective::of_push(Target::Container { id: 1, at: Vec3::ZERO, batteries: 2 });
+        let push_bat = Objective::of_push(Target::Battery { index: 1, at: Vec3::ZERO });
+        assert!(push_box.is_swing() && push_bat.is_swing());
+        assert_eq!(push_box.cap_ms(), SWING_HOLD_CAP_MS);
+        assert_ne!(push_box, push_bat);
+
+        assert!(!Objective::Battery(1).is_swing());
+        assert_eq!(Objective::Battery(1).cap_ms(), HOLD_CAP_MS);
+
+        // Flank only participates when inside an active Strike; CoverHuman only inside Push.
+        assert!(plays_objective(PlayKind::Flank, Some(Objective::Strike(9))));
+        assert!(!plays_objective(PlayKind::Flank, Some(Objective::Enemy(9))));
+        assert!(!plays_objective(PlayKind::Flank, None));
+        assert!(plays_objective(PlayKind::CoverHuman, Some(push_box)));
+        assert!(!plays_objective(PlayKind::CoverHuman, Some(Objective::Point(Vec3::ZERO))));
+        assert!(!plays_objective(PlayKind::CoverHuman, None));
+        assert!(plays_objective(PlayKind::Collect, Some(Objective::Battery(0))));
     }
 }

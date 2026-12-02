@@ -155,7 +155,7 @@ impl Default for PushRule {
             taker_health: 0.5,
             gather_m: 15.0,
             gather_s: 20.0,
-            short_s: 8.0,
+            short_s: 12.0,
             rest_s: 15.0,
             home_m: 6.0,
             second: Some(SecondTaker::default()),
@@ -546,15 +546,15 @@ impl Default for Breach {
     fn default() -> Self {
         Self {
             gather_s: 8.0,
-            walk_max_m: 40.0,
+            walk_max_m: 55.0,
             go_s: 6.0,
             hold_s: 10.0,
             trade_s: 5.0,
-            apart_min_m: 6.0,
-            apart_max_m: 12.0,
+            apart_min_m: 5.0,
+            apart_max_m: 28.0,
             bearing_min_deg: 30.0,
             cover_min_m: 8.0,
-            cover_max_m: 22.0,
+            cover_max_m: 24.0,
             gather_min_m: 5.0,
             gather_max_m: 15.0,
         }

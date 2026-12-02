@@ -146,7 +146,22 @@ pub enum State {
         turn_at: u32,
         until: u32,
     },
+    /// Active clearing position ahead/flanks during `Push::Commit` when taker is within 35 m of target.
+    PushClear {
+        spot: Vec3,
+        focus: Vec3,
+        repick_at: u32,
+        until: u32,
+    },
 }
+
+/// Tag separating `PushClear` `spots_kept` pools from other plays.
+pub const PUSH_CLEAR_SPOT_TAG: u32 = PlayKind::CoverHuman as u32 + 2_000;
+const PUSH_CLEAR_RANGE_M: f32 = 35.0;
+const PUSH_CLEAR_REPICK_MS: u32 = 2_500;
+const PUSH_CLEAR_DEFENDER_MS: u32 = 12_000;
+const PUSH_CLEAR_DEFENDER_M: f32 = 25.0;
+const PUSH_CLEAR_FOCUS_SHIFT_M: f32 = 6.0;
 
 /// A watched direction off his facing: behind, or a side.
 fn draw_watch(rng: &mut Rng) -> f32 {
@@ -161,17 +176,169 @@ fn draw_push_watch(rng: &mut Rng) -> f32 {
 /// Formation bearings off the push direction for escorts 0..3+ (forward flanks first, then rear flanks).
 const PUSH_ESCORT_ARCS_DEG: [f32; 4] = [45.0, -45.0, 110.0, -110.0];
 
-pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+fn forward_yaw_of(cx: &Ctx, him: &PlaceView, is_push_escort: bool) -> f32 {
+    if is_push_escort {
+        cx.team
+            .push
+            .target()
+            .map(crate::v026g::bots::push::Target::at)
+            .filter(|&at| at.distance_xz(him.feet) > 2.0)
+            .map_or(him.yaw, |at| kin::yaw_of([at.x - him.feet.x, at.z - him.feet.z]))
+    } else {
+        him.yaw
+    }
+}
+
+fn follow_state(cx: &Ctx, is_push_escort: bool, rng: &mut Rng, until: Option<u32>) -> State {
     let num = |name| cx.num(PlayKind::CoverHuman, name);
     let side = rng.range(num("side_min_deg"), num("side_max_deg"));
-    let is_push_escort = matches!(target, TargetRef::Place(place) if human(cx, place).is_none() && push_taker(cx, place).is_some());
     State::Follow {
         keep_m: rng.range(num("follow_min_m"), num("follow_max_m")),
         side_deg: if rng.unit() < 0.5 { -side } else { side },
         watch_deg: if is_push_escort { draw_push_watch(rng) } else { draw_watch(rng) },
         turn_at: cx.now + (rng.range(num("turn_min_s"), num("turn_max_s")) * 1000.0) as u32,
-        until: cx.now + (rng.range(num("cover_min_s"), num("cover_max_s")) * 1000.0) as u32,
+        until: until.unwrap_or_else(|| cx.now + (rng.range(num("cover_min_s"), num("cover_max_s")) * 1000.0) as u32),
     }
+}
+
+fn push_commit_info(cx: &Ctx) -> Option<(Vec3, bool, usize)> {
+    if !matches!(cx.team.push, crate::v026g::bots::push::Push::Commit { .. }) {
+        return None;
+    }
+    let target = cx.team.push.target()?;
+    let into_base = matches!(target, crate::v026g::bots::push::Target::Container { .. });
+    let escort_index = cx.team.push.escort_index(cx.me.place)?;
+    Some((target.at(), into_base, escort_index))
+}
+
+fn push_clear_focus(cx: &Ctx, target_at: Vec3, escort_index: usize) -> Vec3 {
+    let mut defenders: Vec<(Place, Vec3, u32)> = Vec::new();
+    for track in cx.memory.tracks() {
+        let (at, time) = if let Some(own) = track.own {
+            own
+        } else if !matches!(track.source, crate::v026g::bots::know::Source::Cheat(_)) {
+            (track.at, track.time)
+        } else {
+            continue;
+        };
+        if cx.now.saturating_sub(time) > PUSH_CLEAR_DEFENDER_MS
+            || at.distance_xz(target_at) > PUSH_CLEAR_DEFENDER_M
+            || !cx.view.place(track.who).is_some_and(|p| p.alive)
+        {
+            continue;
+        }
+        match defenders.iter_mut().find(|d| d.0 == track.who) {
+            Some(d) if d.2 < time => *d = (track.who, at, time),
+            Some(_) => {}
+            None => defenders.push((track.who, at, time)),
+        }
+    }
+    for line in &cx.team.threat.held {
+        if line.at.distance_xz(target_at) > PUSH_CLEAR_DEFENDER_M
+            || !cx.view.place(line.shooter).is_some_and(|p| p.alive)
+        {
+            continue;
+        }
+        let line_time = line.seen.unwrap_or(0);
+        match defenders.iter_mut().find(|d| d.0 == line.shooter) {
+            Some(d) if d.2 < line_time => *d = (line.shooter, line.at, line_time),
+            Some(_) => {}
+            None => defenders.push((line.shooter, line.at, line_time)),
+        }
+    }
+    if defenders.is_empty() {
+        return target_at;
+    }
+    defenders.sort_by(|a, b| {
+        a.1.distance_xz(target_at)
+            .total_cmp(&b.1.distance_xz(target_at))
+            .then(a.0.cmp(&b.0))
+    });
+    defenders[escort_index % defenders.len()].1
+}
+
+fn valid_clear_spot(cx: &Ctx, spot: Vec3, into_base: bool) -> bool {
+    if into_base {
+        cx.can_go_into_base(spot)
+    } else {
+        cx.tactics.fine_goal(spot, cx.now, cx.bot.side)
+            && !cx.tactics.in_spawn_area(spot, None)
+            && cx.can_go(spot)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_clear_spot(
+    cx: &Ctx,
+    him_feet: Vec3,
+    forward_yaw: f32,
+    escort_index: usize,
+    focus: Vec3,
+    into_base: bool,
+    group_m: f32,
+    now: u32,
+) -> Option<Vec3> {
+    use crate::v026g::bots::pincer::apart_deg;
+    use crate::v026g::bots::tactics::{SpotQuery, Tactics};
+    let key_side = if into_base { None } else { cx.bot.side };
+    let key = Tactics::spot_key(PUSH_CLEAR_SPOT_TAG, key_side, focus);
+    let pool = cx.tactics.spots_kept(key, now, 12_000, || {
+        let query = SpotQuery {
+            sight_to: Some(focus),
+            side: key_side,
+            samples: 24,
+            up_m: 0.0,
+            ..SpotQuery::ring(focus, 8.0, 20.0)
+        };
+        let mut rng = Rng::new(key ^ u64::from(now));
+        cx.tactics.spots(&query, now, 24, &mut rng).into_iter().map(|s| s.at).collect()
+    });
+    let arc_deg = PUSH_ESCORT_ARCS_DEG[escort_index % PUSH_ESCORT_ARCS_DEG.len()];
+    let desired_yaw = forward_yaw + arc_deg.to_radians();
+    pool.iter()
+        .copied()
+        .filter(|&spot| {
+            spot.distance_xz(him_feet) <= group_m
+                && valid_clear_spot(cx, spot, into_base)
+                && !cx.spot_taken(spot, super::goals::APART_M)
+        })
+        .min_by(|&a, &b| {
+            let yaw = |p: Vec3| kin::yaw_of([p.x - him_feet.x, p.z - him_feet.z]);
+            apart_deg(yaw(a), desired_yaw)
+                .total_cmp(&apart_deg(yaw(b), desired_yaw))
+                .then(a.distance_xz(focus).total_cmp(&b.distance_xz(focus)))
+        })
+}
+
+fn try_push_clear(cx: &Ctx, him: &PlaceView, until: u32) -> Option<State> {
+    let (target_at, into_base, escort_index) = push_commit_info(cx)?;
+    if him.feet.distance_xz(target_at) > PUSH_CLEAR_RANGE_M {
+        return None;
+    }
+    let group_m = cx.tuning.mods.push.map_or(25.0, |r| r.group_m);
+    let forward_yaw = forward_yaw_of(cx, him, true);
+    let focus = push_clear_focus(cx, target_at, escort_index);
+    let spot = push_clear_spot(cx, him.feet, forward_yaw, escort_index, focus, into_base, group_m, cx.now)?;
+    Some(State::PushClear {
+        spot,
+        focus,
+        repick_at: cx.now.saturating_add(PUSH_CLEAR_REPICK_MS),
+        until,
+    })
+}
+
+pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+    let num = |name| cx.num(PlayKind::CoverHuman, name);
+    let until = cx.now + (rng.range(num("cover_min_s"), num("cover_max_s")) * 1000.0) as u32;
+    let is_push_escort = matches!(target, TargetRef::Place(place) if human(cx, place).is_none() && push_taker(cx, place).is_some());
+    if is_push_escort
+        && let TargetRef::Place(place) = target
+        && let Some(him) = push_taker(cx, place)
+        && let Some(clear) = try_push_clear(cx, him, until)
+    {
+        return clear;
+    }
+    follow_state(cx, is_push_escort, rng, Some(until))
 }
 
 /// The ground point `m` from `from` along `yaw`.
@@ -181,7 +348,6 @@ fn along(from: Vec3, yaw: f32, m: f32) -> Vec3 {
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let num = |name| cx.num(PlayKind::CoverHuman, name);
     let TargetRef::Place(place) = target else {
         return Step::Failed("no human to cover");
     };
@@ -192,13 +358,79 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             None => return Step::Done("the human is gone, dead or back at base"),
         },
     };
+    if let State::Follow { until, .. } = *state
+        && is_push_escort
+        && let Some(clear) = try_push_clear(cx, him, until)
+    {
+        *state = clear;
+    }
+    if let State::PushClear { spot, focus, repick_at, until } = state {
+        if cx.now >= *until {
+            return Step::Done("covered him a while");
+        }
+        if !is_push_escort {
+            *state = follow_state(cx, false, rng, Some(*until));
+            return step_follow(state, him, false, cx, rng);
+        }
+        let Some((target_at, into_base, escort_index)) = push_commit_info(cx) else {
+            let until = *until;
+            *state = follow_state(cx, true, rng, Some(until));
+            return step_follow(state, him, true, cx, rng);
+        };
+        if him.feet.distance_xz(target_at) > PUSH_CLEAR_RANGE_M + 3.0 {
+            let until = *until;
+            *state = follow_state(cx, true, rng, Some(until));
+            return step_follow(state, him, true, cx, rng);
+        }
+        let group_m = cx.tuning.mods.push.map_or(25.0, |r| r.group_m);
+        let live_focus = push_clear_focus(cx, target_at, escort_index);
+        if cx.now >= *repick_at
+            || live_focus.distance_xz(*focus) > PUSH_CLEAR_FOCUS_SHIFT_M
+            || !valid_clear_spot(cx, *spot, into_base)
+            || spot.distance_xz(him.feet) > group_m
+        {
+            let forward_yaw = forward_yaw_of(cx, him, true);
+            match push_clear_spot(cx, him.feet, forward_yaw, escort_index, live_focus, into_base, group_m, cx.now) {
+                Some(next_spot) => {
+                    *spot = next_spot;
+                    *focus = live_focus;
+                    *repick_at = cx.now.saturating_add(PUSH_CLEAR_REPICK_MS);
+                }
+                None => {
+                    let until = *until;
+                    *state = follow_state(cx, true, rng, Some(until));
+                    return step_follow(state, him, true, cx, rng);
+                }
+            }
+        }
+        let d_spot = cx.me.feet.distance_xz(*spot);
+        let look = Look::At(*focus);
+        let mut intent = if d_spot <= 1.5 {
+            Intent::stay().looking(look)
+        } else {
+            let pace = if d_spot <= 14.0 { Pace::Walk } else { cx.pace_toward(*spot) };
+            Intent::to(*spot, pace).within(1.5).looking(look)
+        };
+        if into_base {
+            intent = intent.into_base();
+        }
+        return Step::Continue(intent);
+    }
+    step_follow(state, him, is_push_escort, cx, rng)
+}
+
+fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ctx, rng: &mut Rng) -> Step {
+    let num = |name| cx.num(PlayKind::CoverHuman, name);
     let State::Follow {
         keep_m,
         side_deg,
         watch_deg,
         turn_at,
         until,
-    } = state;
+    } = state
+    else {
+        unreachable!();
+    };
     if cx.now >= *until {
         return Step::Done("covered him a while");
     }
@@ -451,5 +683,62 @@ mod tests {
         // Watch looks forward/flanks (+x component > 0), not behind the taker.
         let Look::At(look2) = i2.look else { panic!("{i2:?}") };
         assert!(look2.x > s.view.places[2].feet.x, "forward/flank watch: {look2:?}");
+    }
+
+    #[test]
+    fn push_clear_splits_live_defenders_walks_slow_inside_14m_excludes_enemy_base_for_batteries_and_repicks() {
+        use crate::v026g::bots::push::{Push, Target};
+        let mut s = Scenario::field(Mode::Batteries);
+        let battery_at = Vec3::new(45.0, 0.0, 30.0);
+        s.bot(0, 0, Vec3::new(35.0, 0.0, 30.0));
+        s.bot(2, 0, Vec3::new(30.0, 0.0, 26.0));
+        s.bot(4, 0, Vec3::new(30.0, 0.0, 34.0));
+        // Two defenders within 25 m of target_at (`Track::own` <= 12 s and a HeldLine).
+        let def_a = Vec3::new(52.0, 0.0, 34.0);
+        let def_b = Vec3::new(56.0, 0.0, 26.0);
+        s.enemy(5, 1, def_a, Some(crate::v026g::bots::know::Source::Seen));
+        std::sync::Arc::make_mut(&mut s.team.threat).held.push(crate::v026g::bots::threat::HeldLine::for_test(
+            7,
+            7,
+            def_b,
+            &[def_b + Vec3::new(-10.0, 0.0, 0.0)],
+            Some(1),
+        ));
+        s.enemy(7, 1, def_b, None);
+        let target = Target::Battery { index: 0, at: battery_at };
+        s.team.push = Push::Commit {
+            target,
+            taker: 0,
+            escorts: vec![2, 4],
+            short_since: None,
+            second: None,
+        };
+        let mut rng = Rng::new(11);
+        let mut st2 = start(TargetRef::Place(0), &s.cx(2), &mut rng);
+        let mut st4 = start(TargetRef::Place(0), &s.cx(4), &mut rng);
+        let Step::Continue(i2) = step(&mut st2, TargetRef::Place(0), &s.cx(2), &mut rng) else {
+            panic!("escort 2 expected Continue");
+        };
+        let Step::Continue(i4) = step(&mut st4, TargetRef::Place(0), &s.cx(4), &mut rng) else {
+            panic!("escort 4 expected Continue");
+        };
+        assert!(!i2.objective && !i4.objective, "battery push excludes enemy base");
+        assert!(matches!(st2, State::PushClear { focus, .. } if focus == def_a));
+        assert!(matches!(st4, State::PushClear { focus, .. } if focus == def_b));
+        if let Go::To { at: g2, .. } = i2.go {
+            assert!(!s.tactics.in_spawn_area(g2, None), "battery clear spot excludes spawns: {g2:?}");
+            assert!(g2.distance_xz(Vec3::new(35.0, 0.0, 30.0)) <= 25.0);
+            if s.view.places[2].feet.distance_xz(g2) <= 14.0 {
+                assert_eq!(i2.pace, Pace::Walk, "within 14 m clears at Walk pace");
+            }
+        }
+        // Shifting def_a > 6 m (while keeping it closest defender) and advancing clock to repick_at triggers PushClear repick.
+        let State::PushClear { repick_at, focus: old_focus, .. } = st2 else { panic!("{st2:?}") };
+        assert_eq!(old_focus, def_a);
+        let shifted = Vec3::new(49.0, 0.0, 40.0);
+        s.view.clock = repick_at;
+        s.enemy(5, 1, shifted, Some(crate::v026g::bots::know::Source::Seen));
+        let _ = step(&mut st2, TargetRef::Place(0), &s.cx(2), &mut rng);
+        assert!(matches!(st2, State::PushClear { focus, .. } if focus == shifted), "repicked moved focus: {st2:?}");
     }
 }

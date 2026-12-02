@@ -412,6 +412,7 @@ pub fn plan(
     // `fine_goal` already excludes the enemy spawn area; `allow_own_spawn` permits
     // our own spawn area for cover/gather points during a spawn-exit breach.
     let fine = |p: Vec3| tactics.fine_goal(p, now, side) && (allow_own_spawn || !tactics.in_spawn_area(p, None));
+    let bearing = |p: Vec3| (p.z - line.at.z).atan2(p.x - line.at.x).to_degrees();
     let cover_tag =
         (COVER_SPOT_TAG ^ rules.cover_m.0.to_bits().rotate_left(7) ^ rules.cover_m.1.to_bits()) | 0x8000_0000;
     let key = Tactics::spot_key(cover_tag, side, line.at);
@@ -430,16 +431,22 @@ pub fn plan(
             .map(|s| s.at)
             .collect()
     });
-    let covers: Vec<Vec3> = raw_covers
-        .iter()
-        .copied()
-        .filter(|&p| out_of_lanes(p) && fine(p))
-        .collect();
+    let mut sector_counts = [0usize; 8];
+    let mut covers: Vec<Vec3> = Vec::with_capacity(24);
+    for &p in raw_covers.iter() {
+        if !out_of_lanes(p) || !fine(p) {
+            continue;
+        }
+        let sec = (((bearing(p) + 180.0) / 45.0).floor() as isize).rem_euclid(8) as usize;
+        if sector_counts[sec] < 3 {
+            sector_counts[sec] += 1;
+            covers.push(p);
+        }
+    }
     if covers.is_empty() {
         return Err(NoPlan::NoCover);
     }
     // The pairs the rules allow, by the crossers' walk (each to the nearer of the two in the order that walks less).
-    let bearing = |p: Vec3| (p.z - line.at.z).atan2(p.x - line.at.x).to_degrees();
     let apart_deg = |a: f32, b: f32| {
         let d = (a - b).abs() % 360.0;
         if d > 180.0 { 360.0 - d } else { d }
@@ -479,7 +486,7 @@ pub fn plan(
                 .spots(&query, now, 4, rng)
                 .into_iter()
                 .map(|s| s.at)
-                .filter(|&p| out_of_lanes(p) && fine(p) && p.distance_xz(line.at) > cover[k].distance_xz(line.at))
+                .filter(|&p| out_of_lanes(p) && fine(p) && p.distance_xz(line.at) >= cover[k].distance_xz(line.at) - 2.0)
                 .filter(|&p| {
                     let Some(goal) = super::path::goal_floor(&tactics.world.grid, p) else {
                         return false;
@@ -547,25 +554,29 @@ pub enum DueKind {
     Battery,
 }
 
+/// Backoff (ms) before retrying a transiently blocked `Due` spot (`NoCrossers` / `TooFar`).
+pub const DUE_RETRY_MS: u32 = 2_500;
+
 /// A held spot due a Breach until `until`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Due {
     pub spot: u32,
     pub until: u32,
+    pub next_try: u32,
     pub kind: DueKind,
 }
 
 impl Due {
     pub fn flank(spot: u32, until: u32) -> Self {
-        Self { spot, until, kind: DueKind::FlankFailed }
+        Self { spot, until, next_try: 0, kind: DueKind::FlankFailed }
     }
 
     pub fn spawn_exit(spot: u32, until: u32) -> Self {
-        Self { spot, until, kind: DueKind::SpawnExit }
+        Self { spot, until, next_try: 0, kind: DueKind::SpawnExit }
     }
 
     pub fn battery(spot: u32, until: u32) -> Self {
-        Self { spot, until, kind: DueKind::Battery }
+        Self { spot, until, next_try: 0, kind: DueKind::Battery }
     }
 }
 
@@ -736,7 +747,7 @@ pub fn tick(
     breaches.retain(|b| !b.phase.ended());
     // Due spots: still held and fresh.
     due.retain(|d| now < d.until && holds.iter().any(|l| l.id == d.spot));
-    if breaches.len() >= BREACHES_MAX || due.is_empty() {
+    if breaches.len() >= BREACHES_MAX || !due.iter().any(|d| d.next_try <= now) {
         return events;
     }
     let share = team.size.div_ceil(super::threat::JOB_SHARE);
@@ -750,6 +761,7 @@ pub fn tick(
     // Objective spots first (§13), then the oldest due.
     let mut order: Vec<(bool, Due)> = due
         .iter()
+        .filter(|d| d.next_try <= now)
         // [take.clear_first] A held line at a loose battery or covering our spawn exit is objective work.
         .filter_map(|d| {
             holds.iter().find(|l| l.id == d.spot).map(|l| {
@@ -764,6 +776,7 @@ pub fn tick(
         .collect();
     order.sort_by_key(|(objective, d)| (!*objective, d.until));
     let mut spent = Vec::new();
+    let mut retry = Vec::new();
     let mut planned_this_tick = false;
     for (objective, d) in order {
         if breaches.len() >= BREACHES_MAX {
@@ -799,7 +812,7 @@ pub fn tick(
         let pinning = replaced.and_then(|j| j.pinner).map(|h| h.place);
         free.sort_by(|a, b| (Some(a.place) == pinning).cmp(&(Some(b.place) == pinning)).then(a.feet.distance_xz(line.at).total_cmp(&b.feet.distance_xz(line.at))));
         if free.len() < CROSSERS {
-            spent.push(d.spot);
+            retry.push(d.spot);
             events.push(Event::NotOpened { spot: d.spot, why: NotOpened::NoCrossers });
             continue;
         }
@@ -815,7 +828,7 @@ pub fn tick(
         let with_pinner = with_pinner && (objective || taken + roles <= share);
         let feet = [free[0].feet, free[1].feet];
         if feet.iter().any(|f| f.distance_xz(line.at) > rules.walk_max_m + rules.cover_m.1 + rules.gather_m.1) {
-            spent.push(d.spot);
+            retry.push(d.spot);
             events.push(Event::NotOpened { spot: d.spot, why: NotOpened::Plan(NoPlan::TooFar) });
             continue;
         }
@@ -823,10 +836,14 @@ pub fn tick(
             continue;
         }
         planned_this_tick = true;
-        spent.push(d.spot);
         let plans = match plan(line, feet, spawn_exit) {
             Ok(plans) => plans,
             Err(why) => {
+                if why == NoPlan::TooFar {
+                    retry.push(d.spot);
+                } else {
+                    spent.push(d.spot);
+                }
                 events.push(Event::NotOpened { spot: d.spot, why: NotOpened::Plan(why) });
                 continue;
             }
@@ -838,9 +855,11 @@ pub fn tick(
             Vec3::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5)
         };
         if let Err(why) = may_try(line, from) {
+            spent.push(d.spot);
             events.push(Event::NotOpened { spot: d.spot, why });
             continue;
         }
+        spent.push(d.spot);
         // The Flank's pinner if it is free here, else the next nearest.
         let pinner = with_pinner.then(|| {
             let place = pinning.filter(|p| free[CROSSERS..].iter().any(|m| m.place == *p)).unwrap_or(free[CROSSERS].place);
@@ -856,6 +875,11 @@ pub fn tick(
         });
     }
     due.retain(|d| !spent.contains(&d.spot));
+    for d in due.iter_mut() {
+        if retry.contains(&d.spot) {
+            d.next_try = now.saturating_add(DUE_RETRY_MS);
+        }
+    }
     events
 }
 
@@ -1396,7 +1420,7 @@ mod tests {
         for p in plans {
             assert!(!held.covers(p.cover) && !held.covers(p.gather), "{p:?}");
             assert!((RULES.cover_m.0..=RULES.cover_m.1).contains(&p.cover.distance_xz(held.at)), "{p:?}");
-            assert!(p.gather.distance_xz(held.at) > p.cover.distance_xz(held.at), "{p:?}");
+            assert!(p.gather.distance_xz(held.at) >= p.cover.distance_xz(held.at) - 2.0, "{p:?}");
         }
         // Each walk is at least the straight line from the crosser.
         for (p, f) in plans.iter().zip(feet_of(&held)) {
@@ -1538,5 +1562,75 @@ mod tests {
         assert_eq!(plan_calls.get(), 2);
         assert_eq!(events2, vec![Event::NotOpened { spot: 5, why: NotOpened::Plan(NoPlan::NoCover) }]);
         assert!(due.is_empty());
+    }
+
+    #[test]
+    fn breach_geometry_supports_wide_crossfire_and_transient_due_retry() {
+        // Verify widened default BreachRules bounds.
+        let default_rules = crate::v026g::bots::tuning::Tuning::default()
+            .threat
+            .breach
+            .expect("breach on by default")
+            .rules();
+        assert_eq!(default_rules.apart_m, (5.0, 28.0));
+        assert_eq!(default_rules.cover_m, (8.0, 24.0));
+        assert_eq!(default_rules.walk_max_m, 55.0);
+
+        // Verify wide crossfire plan constraints on the soak field (avoiding 20 m spawn zones).
+        let tactics = Tactics::new(super::super::tactics::tests::field(), 1.0);
+        let mut rng = Rng::new(11);
+        let held_line = HeldLine::for_test(
+            1,
+            9,
+            Vec3::new(50.0, 0.0, 20.0),
+            &[Vec3::new(65.0, 0.0, 20.0)],
+            Some(0),
+        );
+        let feet = [Vec3::new(28.0, 0.0, 30.0), Vec3::new(45.0, 0.0, 35.0)];
+        let plans = plan(&tactics, &held_line, std::slice::from_ref(&held_line), feet, None, 0, &default_rules, false, &mut rng)
+            .expect("widened breach rules find wide crossfire plan on field");
+        let sep = plans[0].cover.distance_xz(plans[1].cover);
+        assert!((5.0..=28.0).contains(&sep), "sep={sep}");
+        for p in plans {
+            assert!((8.0..=24.0).contains(&p.cover.distance_xz(held_line.at)));
+            assert!(p.gather.distance_xz(held_line.at) >= p.cover.distance_xz(held_line.at) - 2.0);
+            assert!(p.walk_m <= 55.0);
+        }
+
+        // Verify Due::next_try sets 2_500 ms backoff on transient failures (NoCrossers / TooFar)
+        // and immediately spends static failures (Cap / NoCover).
+        let held = [line()];
+        let one = [mate(1, 20.0, 20.0, None)];
+        let two = [mate(1, 20.0, 20.0, None), mate(2, -20.0, 20.0, None)];
+        let mut breaches = Vec::new();
+        let mut due = vec![Due::flank(4, 20_000)];
+        let mut ok_plan = |_: &HeldLine, feet: [Vec3; CROSSERS], _: bool| {
+            Ok(feet.map(|f| Plan { gather: f, cover: f + Vec3::new(0.0, 0.0, 5.0), walk_m: 0.0 }))
+        };
+        let mut far_plan = |_: &HeldLine, _: [Vec3; CROSSERS], _: bool| Err(NoPlan::TooFar);
+        let ok = |_: &HeldLine, _: Vec3| Ok(());
+
+        let ev = tick(&mut breaches, &mut due, &held, &held, &team(&one, &[]), &ok, &mut ok_plan, 1_000, &default_rules);
+        assert_eq!(ev, vec![Event::NotOpened { spot: 4, why: NotOpened::NoCrossers }]);
+        assert_eq!(due.len(), 1);
+        assert_eq!(due[0].next_try, 1_000 + DUE_RETRY_MS);
+
+        // Before 1_000 + DUE_RETRY_MS: skipped cleanly (no repeated NotOpened even with 2 bots ready).
+        assert!(tick(&mut breaches, &mut due, &held, &held, &team(&two, &[]), &ok, &mut ok_plan, 2_000, &default_rules).is_empty());
+        // At 1_000 + DUE_RETRY_MS with TooFar: retries and sets another backoff.
+        let ev2 = tick(&mut breaches, &mut due, &held, &held, &team(&two, &[]), &ok, &mut far_plan, 3_500, &default_rules);
+        assert_eq!(ev2, vec![Event::NotOpened { spot: 4, why: NotOpened::Plan(NoPlan::TooFar) }]);
+        assert_eq!(due[0].next_try, 3_500 + DUE_RETRY_MS);
+        // Once next_try arrives and crossers + plan succeed: opens and consumes Due!
+        let ev3 = tick(&mut breaches, &mut due, &held, &held, &team(&two, &[]), &ok, &mut ok_plan, 6_000, &default_rules);
+        assert!(matches!(ev3[..], [Event::Opened { spot: 4, .. }]));
+        assert!(due.is_empty());
+
+        // Static NoCover spends Due immediately.
+        breaches.clear();
+        let mut due_static = vec![Due::flank(4, 20_000)];
+        let mut no_cover = |_: &HeldLine, _: [Vec3; CROSSERS], _: bool| Err(NoPlan::NoCover);
+        tick(&mut breaches, &mut due_static, &held, &held, &team(&two, &[]), &ok, &mut no_cover, 7_000, &default_rules);
+        assert!(due_static.is_empty());
     }
 }
