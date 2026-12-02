@@ -424,3 +424,5 @@ engine_get_clip_cursor	-	-	unsigned int engine_get_clip_cursor(void *rect)	dynam
 engine_get_client_rect	-	-	unsigned int engine_get_client_rect(void *window, void *rect)	dynamic
 engine_client_to_screen	-	-	unsigned int engine_client_to_screen(void *window, void *point)	dynamic
 engine_get_system_metrics	-	-	unsigned int engine_get_system_metrics(unsigned int which)	dynamic
+engine_create_window_ex_a	-	-	void *engine_create_window_ex_a(unsigned int ex_style, const char *class_name, const char *name, unsigned int style, unsigned int x, unsigned int y, unsigned int width, unsigned int height, void *parent, void *menu, void *instance, void *param)	dynamic
+engine_def_window_proc_a	-	-	unsigned int engine_def_window_proc_a(void *window, unsigned int message, unsigned int wparam, unsigned int lparam)	dynamic

@@ -1,17 +1,19 @@
-//! Patch 270: the mouse read from Windows' raw input
+//! Patch 271: the mouse read from Windows' raw input
 //! (docs/notes/raw-mouse.md).
 //!
-//! The engine's mouse is a DirectInput device, exclusive in a match. Windows
-//! gives the exclusive level to one window of the machine at a time and
-//! refuses every other ask; the engine answers a refusal by asking again at
-//! the next poll, with no input meanwhile, so a refused game has no mouse.
+//! The engine's mouse is a DirectInput device, exclusive wherever the game
+//! moves its own cursor. Windows gives the exclusive level to one window of
+//! the machine at a time and refuses every other ask; the engine answers a
+//! refusal by asking again at the next poll, with no input meanwhile, so a
+//! refused game has no mouse.
 //!
-//! With this patch the device is never asked for. The window gets the
-//! mouse's raw input (WM_INPUT), which no other program can hold; the poll
-//! hands the game what came since the poll before. Where the engine wanted
-//! the exclusive level (a match), the cursor is kept at the middle of the
-//! window while the game is in front, as DirectInput kept it still; in the
-//! menus it is free, and the game's own cursor follows it as before.
+//! With this patch the device is never asked for. The mouse's raw input,
+//! which no other program can hold, is posted to a window of the polling
+//! thread's own, and every poll takes all of it that has come: as fresh as
+//! the device's state was. Where the engine wanted the exclusive level, the
+//! cursor is kept at the middle of the game's window while it is in front,
+//! as DirectInput kept it still; elsewhere it is free, and the game's own
+//! cursor follows it as before.
 //!
 //! When Windows refuses raw input, the engine's DirectInput code runs as it
 //! did (patch 202's lines then say what the device answers).
@@ -20,11 +22,11 @@
 
 use crate::vostok::log::{Piece::*, line};
 use crate::vostok::mouse_device::Level;
-use crate::vostok::raw_mouse::{Asked, Buttons, FOCUS_LOST, INPUT, Message, Motion, Packet, Polled, Rect, Sample, User32, Window};
-use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread};
+use crate::vostok::raw_mouse::{Asked, Buttons, FOCUS_LOST, FocusLost, Inbox, Motion, Packet, Polled, Rect, Refused, Sample, User32, Window};
+use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread, ThreadBound};
 
-/// The messages `window.unhandled`'s entry calls [`on_message`] for.
-pub const MESSAGES: [u32; 2] = [FOCUS_LOST, INPUT];
+/// The message `window.unhandled`'s entry calls [`on_message`] for.
+pub const MESSAGES: [u32; 1] = [FOCUS_LOST];
 
 /// The mouse's input since the last poll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,23 +79,37 @@ pub enum Clip {
 
 impl Cursor {
     /// The cursor `wanted` in a rectangle (None: anywhere), `now` where the
-    /// system keeps it. The system is told only what it does not have: a
-    /// clip another program set after ours is left alone.
+    /// system keeps it. The system is told only what it does not have. A
+    /// cursor of ours is freed while the system still pins it (ours, or
+    /// what the screen's scale made of ours); a wider clip is another
+    /// program's, set since, and is left alone.
     pub fn then(self, wanted: Option<Rect>, now: impl FnOnce() -> Option<Rect>) -> (Cursor, Option<Clip>) {
         match (self, wanted) {
-            (_, Some(rect)) => (Cursor::Kept(rect), (now() != Some(rect)).then_some(Clip::To(rect))),
-            (Cursor::Kept(ours), None) => (Cursor::Free, (now() == Some(ours)).then_some(Clip::Off)),
+            (_, Some(rect)) => (Cursor::Kept(rect), (!now().is_some_and(|now| now.is(rect))).then_some(Clip::To(rect))),
+            (Cursor::Kept(_), None) => (Cursor::Free, now().is_some_and(Rect::pins).then_some(Clip::Off)),
             (Cursor::Free, None) => (Cursor::Free, None),
         }
     }
 }
 
+/// What the log last said of the game's window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Seen {
+    Never,
+    InFront,
+    Behind,
+}
+
 /// The mouse by raw input.
-#[derive(Clone, Copy)]
 struct Raw {
     user: User32,
+    /// Where its packets come, the polling thread's.
+    inbox: ThreadBound<Inbox>,
     pending: Pending,
     cursor: Cursor,
+    seen: Seen,
+    /// The packets taken so far, for the log.
+    packets: u32,
 }
 
 impl Raw {
@@ -110,17 +126,50 @@ impl Raw {
 
     /// The cursor where `level` wants it: at the window's middle for the
     /// exclusive one while the window is in front, else free. Says whether
-    /// the window is in front.
+    /// the window is in front, and writes a line when that changed: a mouse
+    /// that does nothing with another window in front is in the log.
     fn hold(&mut self, window: Window, level: Level) -> bool {
         let front = self.user.front() == Some(window);
+        let seen = if front { Seen::InFront } else { Seen::Behind };
+        if seen != self.seen {
+            self.seen = seen;
+            if front {
+                line(&[Text("raw_mouse: the game in front")]);
+            } else {
+                line(&[Text("raw_mouse: another window in front: no mouse input, "), Dec(self.packets), Text(" packets so far")]);
+            }
+        }
         let wanted = if front && level == Level::Exclusive { self.user.middle(window) } else { None };
         self.keep(wanted);
         front
     }
+
+    /// Takes the packets that have come into `pending`. False on another
+    /// thread than the inbox's, which cannot take them.
+    fn take(&mut self, thread: &Thread) -> bool {
+        let Some(inbox) = self.inbox.get(thread) else { return false };
+        let (mut pending, mut packets) = (self.pending, 0u32);
+        inbox.take(|packet| {
+            pending = pending.with(packet);
+            packets = packets.saturating_add(1);
+        });
+        if self.packets == 0 && packets != 0 {
+            line(&[Text("raw_mouse: the first packet of the mouse")]);
+        }
+        self.packets = self.packets.saturating_add(packets);
+        self.pending = pending;
+        true
+    }
+
+    /// Lets go of everything that has come: the movement, the wheel and
+    /// the buttons, as the device's state began anew at each Acquire.
+    fn forget(&mut self, thread: &Thread) {
+        self.take(thread);
+        self.pending = Pending::NONE;
+    }
 }
 
 /// Where the game's mouse input comes from.
-#[derive(Clone, Copy)]
 enum Source {
     /// Not asked yet: the first hook of the mouse asks.
     Untried,
@@ -132,15 +181,20 @@ enum Source {
 static MOUSE: Lock<Source> = Lock::new(Source::Untried);
 
 impl Source {
-    /// The raw mouse, asked for at the first call (`window` the mouse's).
-    fn device(&mut self, thread: &Thread, window: Window) -> Option<&mut Raw> {
+    /// The raw mouse, asked for at the first call: its inbox is the calling
+    /// thread's, the one the engine's mouse runs on.
+    fn device(&mut self, thread: &Thread) -> Option<&mut Raw> {
         if let Source::Untried = self {
-            *self = match User32::find(thread).map(|user| (user, user.register(window))) {
-                Some((user, Ok(()))) => {
-                    line(&[Text("raw_mouse: the mouse is read from WM_INPUT")]);
-                    Source::Raw(Raw { user, pending: Pending::NONE, cursor: Cursor::Free })
+            *self = match User32::find(thread).map(|user| (user, user.open(thread))) {
+                Some((user, Ok(inbox))) => {
+                    line(&[Text("raw_mouse: the mouse is read from raw input")]);
+                    Source::Raw(Raw { user, inbox, pending: Pending::NONE, cursor: Cursor::Free, seen: Seen::Never, packets: 0 })
                 }
-                Some((_, Err(error))) => {
+                Some((_, Err(Refused::Window(error)))) => {
+                    line(&[Text("raw_mouse: no window for raw input, error "), Dec(error), Text(": the mouse is DirectInput's")]);
+                    Source::DirectInput
+                }
+                Some((_, Err(Refused::Input(error)))) => {
                     line(&[Text("raw_mouse: RegisterRawInputDevices refused, error "), Dec(error), Text(": the mouse is DirectInput's")]);
                     Source::DirectInput
                 }
@@ -155,22 +209,33 @@ impl Source {
             Source::Untried | Source::DirectInput => None,
         }
     }
-}
 
-/// The poll: the input since the last one, none of it while another window
-/// is in front (a button's release goes to that window: none stays held).
-pub fn on_poll(ctx: &mut Context<'_>) -> Flow<RawMouseOnPollExit> {
-    let Some(poll) = Polled::at(ctx) else { return Flow::Continue };
-    let sample = MOUSE.with(ctx.thread(), |mouse| {
-        let device = mouse.device(ctx.thread(), poll.window)?;
-        if !device.hold(poll.window, poll.level) {
+    /// A poll of the raw mouse: what it hands the game. None when the mouse
+    /// is DirectInput's, which it also becomes when the poll runs on
+    /// another thread than the inbox's (the engine polls where it asks).
+    fn polled(&mut self, thread: &Thread, window: Window, level: Level) -> Option<Sample> {
+        let device = self.device(thread)?;
+        if !device.take(thread) {
+            device.keep(None);
+            line(&[Text("raw_mouse: polled on another thread than raw input was asked on: the mouse is DirectInput's")]);
+            *self = Source::DirectInput;
+            return None;
+        }
+        // a button's release goes to the window in front: none stays held
+        if !device.hold(window, level) {
             device.pending = Pending::NONE;
         }
         let (pending, sample) = device.pending.polled();
         device.pending = pending;
         Some(sample)
-    });
-    match sample {
+    }
+}
+
+/// The poll: the input since the last one, none of it while another window
+/// is in front.
+pub fn on_poll(ctx: &mut Context<'_>) -> Flow<RawMouseOnPollExit> {
+    let Some(poll) = Polled::at(ctx) else { return Flow::Continue };
+    match MOUSE.with(ctx.thread(), |mouse| mouse.polled(ctx.thread(), poll.window, poll.level)) {
         Some(sample) => {
             poll.read(sample);
             Flow::Exit(RawMouseOnPollExit::Read)
@@ -180,38 +245,40 @@ pub fn on_poll(ctx: &mut Context<'_>) -> Flow<RawMouseOnPollExit> {
 }
 
 /// set_exclusive: the cursor follows the new level at once (the game may
-/// place the cursor right after it frees it).
+/// place the cursor right after it frees it), and what came before it is
+/// let go, as the device's Unacquire and Acquire let it go.
 pub fn on_level(ctx: &mut Context<'_>) -> Flow<RawMouseOnLevelExit> {
     let Some(asked) = Asked::at_level(ctx) else { return Flow::Continue };
-    let ours = MOUSE.with(ctx.thread(), |mouse| mouse.device(ctx.thread(), asked.window).map(|device| device.hold(asked.window, asked.level)));
+    let ours = MOUSE.with(ctx.thread(), |mouse| {
+        let device = mouse.device(ctx.thread())?;
+        device.forget(ctx.thread());
+        device.hold(asked.window, asked.level);
+        Some(())
+    });
     if ours.is_some() { Flow::Exit(RawMouseOnLevelExit::Set) } else { Flow::Continue }
 }
 
-/// on_activate: no Acquire for a mouse that is raw input's.
+/// on_activate: no Acquire for a mouse that is raw input's; what came while
+/// the input was off is let go.
 pub fn on_activate(ctx: &mut Context<'_>) -> Flow<RawMouseOnActivateExit> {
-    let Some(asked) = Asked::at_activate(ctx) else { return Flow::Continue };
-    let ours = MOUSE.with(ctx.thread(), |mouse| mouse.device(ctx.thread(), asked.window).is_some());
-    if ours { Flow::Exit(RawMouseOnActivateExit::Active) } else { Flow::Continue }
+    if Asked::at_activate(ctx).is_none() {
+        return Flow::Continue;
+    }
+    let ours = MOUSE.with(ctx.thread(), |mouse| mouse.device(ctx.thread()).map(|device| device.forget(ctx.thread())));
+    if ours.is_some() { Flow::Exit(RawMouseOnActivateExit::Active) } else { Flow::Continue }
 }
 
-/// The window's WM_INPUT (a packet of the mouse) and WM_KILLFOCUS (the
-/// cursor freed before another window has the keyboard).
+/// The game's window's WM_KILLFOCUS, on the main thread: the cursor freed
+/// before another window has the keyboard, the buttons let go.
 pub fn on_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(message) = Message::at(ctx) else { return Flow::Continue };
-    MOUSE.with(ctx.thread(), |mouse| {
-        let Source::Raw(device) = mouse else { return };
-        match message {
-            Message::Input(input) => {
-                if let Some(packet) = input.packet(device.user) {
-                    device.pending = device.pending.with(packet);
-                }
-            }
-            Message::FocusLost => {
+    if FocusLost::at(ctx).is_some() {
+        MOUSE.with(ctx.thread(), |mouse| {
+            if let Source::Raw(device) = mouse {
                 device.keep(None);
                 device.pending = Pending::NONE;
             }
-        }
-    });
+        });
+    }
     Flow::Continue
 }
 
@@ -255,9 +322,12 @@ mod tests {
         assert_eq!(Cursor::Kept(middle).then(Some(middle), desktop), (Cursor::Kept(middle), Some(Clip::To(middle))));
         // the window moved
         assert_eq!(Cursor::Kept(middle).then(Some(other), || Some(middle)), (Cursor::Kept(other), Some(Clip::To(other))));
-        // freed: only a clip that is still ours is taken off
+        // freed: a pin is taken off, ours or what the screen's scale made of it
         assert_eq!(Cursor::Kept(middle).then(None, || Some(middle)), (Cursor::Free, Some(Clip::Off)));
-        assert_eq!(Cursor::Kept(middle).then(None, || Some(other)), (Cursor::Free, None));
+        assert_eq!(Cursor::Kept(middle).then(None, || Some(other)), (Cursor::Free, Some(Clip::Off)));
+        // another program's clip since, and no clip, are left
+        assert_eq!(Cursor::Kept(middle).then(None, || Some(Rect::of(0, 0, 800, 600))), (Cursor::Free, None));
+        assert_eq!(Cursor::Kept(middle).then(None, desktop), (Cursor::Free, None));
         assert_eq!(Cursor::Free.then(None, || panic!("a free cursor asks nothing")), (Cursor::Free, None));
     }
 }

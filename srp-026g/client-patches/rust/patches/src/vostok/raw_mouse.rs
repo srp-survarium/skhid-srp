@@ -1,4 +1,4 @@
-//! The mouse by Windows' raw input (patch 270, docs/notes/raw-mouse.md).
+//! The mouse by Windows' raw input (patch 271, docs/notes/raw-mouse.md).
 //!
 //! The engine's platform mouse (`vostok::input::platform::mouse`) is a
 //! DirectInput device it has to Acquire: `on_activate` (0x3B95B0) asks for
@@ -12,8 +12,11 @@
 //! - [`Polled`] (`mouse.poll`): the poll, which takes a [`Sample`] in place
 //!   of the device's state;
 //! - [`Asked`] (`mouse.level`, `mouse.activate`): the two asks for the device;
-//! - [`Message`] (`window.unhandled`): the window's WM_INPUT, a [`Packet`]
-//!   of the mouse, and its WM_KILLFOCUS;
+//! - [`FocusLost`] (`window.unhandled`): the game's window's WM_KILLFOCUS;
+//! - [`Inbox`]: a window of the polling thread's own that the mouse's raw
+//!   input is posted to, so that a poll takes every [`Packet`] that has
+//!   come, as a read of the device did (the game's window gets its messages
+//!   on the main thread, once a frame it draws);
 //! - [`User32`]: the system's side, raw input and the cursor's clip.
 
 use core::ffi::{CStr, c_void};
@@ -22,13 +25,13 @@ use core::num::NonZeroU32;
 use core::ptr::{NonNull, null};
 
 use super::mouse_device::Level;
-use super::{Context, Thread};
+use super::{Context, Thread, ThreadBound};
 use crate::raw;
 
 /// The window loses the keyboard focus (WM_KILLFOCUS).
 pub const FOCUS_LOST: u32 = 0x08;
-/// Raw input for the window (WM_INPUT).
-pub const INPUT: u32 = 0xFF;
+/// Raw input for a window (WM_INPUT).
+const INPUT: u32 = 0xFF;
 
 /// A window (an HWND): never 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,9 +58,33 @@ pub struct Rect {
 }
 
 impl Rect {
+    #[cfg(test)]
+    pub const fn of(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
+        Rect { left, top, right, bottom }
+    }
+
     /// The one pixel at (`x`, `y`).
     pub const fn pixel(x: i32, y: i32) -> Rect {
         Rect { left: x, top: y, right: x.wrapping_add(1), bottom: y.wrapping_add(1) }
+    }
+
+    /// Whether the system's `self` is the clip asked for as `asked`: every
+    /// edge within two pixels. Windows gives a program that does not scale
+    /// itself (the game) the screen in its own pixels, and a clip told in
+    /// them comes back rounded.
+    pub const fn is(self, asked: Rect) -> bool {
+        const fn near(a: i32, b: i32) -> bool {
+            a.wrapping_sub(b).unsigned_abs() <= 2
+        }
+        near(self.left, asked.left) && near(self.top, asked.top) && near(self.right, asked.right) && near(self.bottom, asked.bottom)
+    }
+
+    /// A clip that holds the cursor still: a few pixels each way, whatever
+    /// the screen's scale made of one. No program keeps the cursor so but
+    /// to pin it.
+    pub const fn pins(self) -> bool {
+        const FEW: u32 = 8;
+        self.right.wrapping_sub(self.left).unsigned_abs() <= FEW && self.bottom.wrapping_sub(self.top).unsigned_abs() <= FEW
     }
 }
 
@@ -161,6 +188,9 @@ pub struct Sample {
 pub struct User32 {
     register: NonNull<c_void>,
     data: NonNull<c_void>,
+    create_window: NonNull<c_void>,
+    peek: NonNull<c_void>,
+    default: NonNull<c_void>,
     foreground: NonNull<c_void>,
     client_rect: NonNull<c_void>,
     to_screen: NonNull<c_void>,
@@ -187,6 +217,9 @@ impl User32 {
         Some(User32 {
             register: export(c"RegisterRawInputDevices")?,
             data: export(c"GetRawInputData")?,
+            create_window: export(c"CreateWindowExA")?,
+            peek: export(c"PeekMessageW")?,
+            default: export(c"DefWindowProcA")?,
             foreground: export(c"GetForegroundWindow")?,
             client_rect: export(c"GetClientRect")?,
             to_screen: export(c"ClientToScreen")?,
@@ -196,10 +229,12 @@ impl User32 {
         })
     }
 
-    /// Asks for the mouse's raw input as WM_INPUT to `window` while it is
-    /// in front; the mouse's own messages and the cursor stay as they are.
-    /// The system's error number when it refuses.
-    pub fn register(self, window: Window) -> Result<(), u32> {
+    /// An [`Inbox`] of the calling thread's with the mouse's raw input
+    /// posted to it while a window of the game's process is in front (no
+    /// flags: the mouse's own messages and the cursor stay as they are).
+    /// SDL's recipe (`WIN_RawInputThread`): a window of the system's class
+    /// "Message" under HWND_MESSAGE, the mouse registered for it.
+    pub fn open(self, thread: &Thread) -> Result<ThreadBound<Inbox>, Refused> {
         // RAWINPUTDEVICE: the generic desktop page's mouse, no flags.
         #[repr(C)]
         struct Device {
@@ -208,13 +243,41 @@ impl User32 {
             flags: u32,
             target: *mut c_void,
         }
+        let message_only = -3isize as usize as *mut c_void; // HWND_MESSAGE
+        // SAFETY: CreateWindowExA of a system class by its NUL-terminated
+        // name, no title, style, place, menu, module or parameter: a
+        // window of the calling thread's, or null.
+        let window = unsafe {
+            raw::engine_create_window_ex_a(
+                self.create_window,
+                0,
+                c"Message".as_ptr().cast(),
+                null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                message_only,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            )
+        };
+        let Some(window) = Window::of(window as usize as u32) else {
+            // SAFETY: kernel32's import, the calling thread's last error.
+            return Err(Refused::Window(unsafe { (raw::engine_get_last_error)() }));
+        };
         let device = Device { page: 1, usage: 2, flags: 0, target: window.handle() };
         // SAFETY: RegisterRawInputDevices with one device of ours, read
         // during the call, and its size.
         let registered =
             unsafe { raw::engine_register_raw_input_devices(self.register, (&raw const device).cast(), 1, size_of::<Device>() as u32) };
-        // SAFETY: kernel32's import, the calling thread's last error.
-        if registered != 0 { Ok(()) } else { Err(unsafe { (raw::engine_get_last_error)() }) }
+        if registered == 0 {
+            // SAFETY: as above.
+            return Err(Refused::Input(unsafe { (raw::engine_get_last_error)() }));
+        }
+        Ok(ThreadBound::new(thread, Inbox { window, user: self, _thread: PhantomData }))
     }
 
     /// The window in front, if any.
@@ -277,6 +340,51 @@ impl User32 {
             // SAFETY: GetSystemMetrics takes a number and answers one.
             unsafe { (raw::engine_get_system_metrics(self.metrics, wide) as i32, raw::engine_get_system_metrics(self.metrics, high) as i32) }
         })
+    }
+}
+
+/// Why there is no [`Inbox`], with the system's error number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// CreateWindowExA made no window.
+    Window(u32),
+    /// RegisterRawInputDevices refused the mouse.
+    Input(u32),
+}
+
+/// A window that only gets messages (under HWND_MESSAGE), the mouse's raw
+/// input posted to it: its thread's alone (a [`ThreadBound`] keeps it), as
+/// a window's messages are. It lives as long as the game.
+pub struct Inbox {
+    window: Window,
+    user: User32,
+    /// Not `Send`: its thread's queue.
+    _thread: PhantomData<*mut ()>,
+}
+
+impl Inbox {
+    /// Takes every packet of the mouse that has come, the oldest first.
+    pub fn take(&self, mut each: impl FnMut(Packet)) {
+        const REMOVE: u32 = 1; // PM_REMOVE
+        // MSG: hwnd, message, wParam, lParam, time, pt.
+        let mut message = [0u32; 7];
+        loop {
+            // SAFETY: PeekMessageW writes the MSG it is given; this
+            // window's WM_INPUT alone is taken off its thread's queue (the
+            // caller's: `Inbox` is not `Send`).
+            let found = unsafe { raw::engine_peek_message_w(self.user.peek, message.as_mut_ptr().cast(), self.window.handle(), INPUT, INPUT, REMOVE) };
+            if found == 0 {
+                return;
+            }
+            let (wparam, lparam) = (message[2], message[3]);
+            let packet = self.user.packet(lparam);
+            // SAFETY: DefWindowProcA with the message as it was taken: the
+            // system frees a WM_INPUT's data there.
+            unsafe { raw::engine_def_window_proc_a(self.user.default, self.window.handle(), INPUT, wparam, lparam) };
+            if let Some(packet) = packet {
+                each(packet);
+            }
+        }
     }
 }
 
@@ -350,39 +458,16 @@ impl Asked {
     }
 }
 
-/// `window.unhandled`: a message the window procedure passes on.
+/// `window.unhandled` at a WM_KILLFOCUS: the game's window loses the
+/// keyboard, before another window has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Message {
-    /// WM_INPUT: raw input, by its handle.
-    Input(RawInput),
-    /// WM_KILLFOCUS.
-    FocusLost,
-}
+pub struct FocusLost;
 
-/// A WM_INPUT's handle (an HRAWINPUT), good for its message.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RawInput(u32);
-
-impl Message {
-    /// None for a message that is neither.
-    pub fn at(ctx: &Context<'_>) -> Option<Message> {
-        use raw::site::window_unhandled as site;
-        // SAFETY: the site is inside message_processor with its three
-        // registers pushed: EDI the message, the site's ESP its frame, on
-        // the window's thread; the lParam is a value, read once.
-        let (message, lparam) = unsafe { (site::message(ctx), *site::frame(ctx)?.lparam()) };
-        match message {
-            INPUT => Some(Message::Input(RawInput(lparam))),
-            FOCUS_LOST => Some(Message::FocusLost),
-            _ => None,
-        }
-    }
-}
-
-impl RawInput {
-    /// The mouse's packet; None for another device's input.
-    pub fn packet(self, user: User32) -> Option<Packet> {
-        user.packet(self.0)
+impl FocusLost {
+    /// None for another message.
+    pub fn at(ctx: &Context<'_>) -> Option<FocusLost> {
+        // SAFETY: the site is inside message_processor: EDI the message, a value.
+        (unsafe { raw::site::window_unhandled::message(ctx) } == FOCUS_LOST).then_some(FocusLost)
     }
 }
 
@@ -432,6 +517,18 @@ mod tests {
         let mut keyboard = input(0, 0, 0, 1, 1);
         keyboard[0] = 1; // RIM_TYPEKEYBOARD
         assert_eq!(Packet::of(&keyboard, no_screen), None);
+    }
+
+    #[test]
+    fn a_clip_is_ours_within_the_screens_rounding() {
+        let asked = Rect::pixel(960, 540);
+        assert!(asked.is(asked) && asked.pins());
+        // a screen at 150 %: the pixel told came back a pixel off and wider
+        assert!(Rect::of(959, 540, 962, 541).is(asked));
+        assert!(!Rect::pixel(950, 540).is(asked), "another place");
+        let desktop = Rect::of(0, 0, 2560, 1440);
+        assert!(!desktop.is(asked) && !desktop.pins());
+        assert!(Rect::of(2400, 1350, 2404, 1354).pins(), "a pixel on a screen scaled 350 %");
     }
 
     #[test]

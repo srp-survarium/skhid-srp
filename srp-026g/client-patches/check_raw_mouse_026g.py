@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 270 (raw_mouse): the mouse read from Windows' raw input, its
+"""Patch 271 (raw_mouse): the mouse read from Windows' raw input, its
 DirectInput device never acquired (docs/notes/raw-mouse.md).
 
     python check_raw_mouse_026g.py <original survarium.exe>
@@ -7,30 +7,40 @@ DirectInput device never acquired (docs/notes/raw-mouse.md).
 The platform mouse's poll (mouse::execute 0x3B9680), set_exclusive
 (0x3B9800) and on_activate (0x3B95B0) and the window procedure
 (message_processor 0x181E0) run whole in the patched exe, on a made-up mouse
-whose DirectInput device and whose user32 are stubs. kernel32's CreateFileA,
-WriteFile and CloseHandle (the patches' log) record the lines.
+whose DirectInput device and whose user32 are stubs: a message-only window
+with a queue of WM_INPUT, the window in front, the cursor's clip.
+kernel32's CreateFileA, WriteFile and CloseHandle (the patches' log) record
+the lines.
 
-With raw input (RegisterRawInputDevices taken):
-1. the first poll registers the mouse's raw input for the mouse's window,
-   once, says so, and hands the game a still mouse;
-2. WM_INPUT packets go to DefWindowProcA as in the original exe; the next
-   poll hands the game their sum and the buttons held, the one after it no
-   movement and the same buttons; the mouse's last state (+14h) is the poll
-   before, as execute keeps it;
+With raw input:
+1. the first poll makes a message-only window (class "Message" under
+   HWND_MESSAGE), registers the mouse's raw input for it, once, says so and
+   that the game is in front, and hands the game a still mouse;
+2. a poll takes every WM_INPUT of that window's queue (each passed to
+   DefWindowProcA) and hands the game the packets' sum and the buttons held,
+   the one after it no movement and the same buttons; the first packet is
+   said once; the mouse's last state (+14h) is the poll before, as execute
+   keeps it; a WM_INPUT of the game's own window passes as in the original;
 3. set_exclusive(1) with the game in front keeps the cursor at the middle of
-   the window's client area, returns 1 with the flag set; a poll tells the
-   system again only when the system no longer has that clip;
-4. WM_KILLFOCUS frees the cursor and lets go of the buttons; with another
-   window in front a poll hands the game nothing and keeps no cursor;
-5. set_exclusive(0) frees the cursor; a clip that is not ours is left alone;
-6. on_activate returns as the original's; in none of the above is the device
-   called (no Acquire, Unacquire, SetCooperativeLevel, GetDeviceState);
-7. every function returns as the original's (ESP, the lock free, EBX ESI EDI
+   the window's client area, returns 1 with the flag set, and lets go of the
+   packets that came before it; a poll tells the system again only when the
+   system no longer has that clip (a clip a scaled screen rounded is it);
+4. WM_KILLFOCUS frees the cursor (also one a scaled screen rounded) and lets
+   go of the buttons; with another window in front a poll says so once,
+   takes the packets and hands the game nothing, and keeps no cursor;
+5. in front again is said once; set_exclusive(0) frees the cursor; a wider
+   clip (another program's) is left alone;
+6. on_activate returns as the original's and lets go of what came before it;
+   in none of the above is the device called (no Acquire, Unacquire,
+   SetCooperativeLevel, GetDeviceState);
+7. a poll on another thread than raw input was asked on frees the cursor,
+   says so, and makes the original exe's device calls from then on;
+8. every function returns as the original's (ESP, the lock free, EBX ESI EDI
    EBP kept).
 
-Refused (RegisterRawInputDevices fails): one line with the system's error,
-then the poll, set_exclusive and on_activate make the original exe's device
-calls and leave its mouse state.
+Refused (no window made, or RegisterRawInputDevices fails): one line with
+the system's error, then the poll, set_exclusive and on_activate make the
+original exe's device calls and leave its mouse state.
 """
 import struct
 import sys
@@ -50,7 +60,8 @@ IMPORTS = {0x870118: ("GetCurrentThreadId", 0), 0x870048: ("CreateFileA", 7), 0x
 DEVICE_SLOTS = {0x1C: ("Acquire", 1), 0x20: ("Unacquire", 1), 0x24: ("GetDeviceState", 3),
                 0x34: ("SetCooperativeLevel", 3)}
 USER32_EXPORTS = {"RegisterRawInputDevices": 3, "GetRawInputData": 5, "GetForegroundWindow": 0, "GetClientRect": 2,
-                  "ClientToScreen": 2, "ClipCursor": 1, "GetClipCursor": 1, "GetSystemMetrics": 1}
+                  "ClientToScreen": 2, "ClipCursor": 1, "GetClipCursor": 1, "GetSystemMetrics": 1,
+                  "CreateWindowExA": 12, "PeekMessageW": 5, "DefWindowProcA": 4}
 DEVICE_CALLS = tuple(name for name, _ in DEVICE_SLOTS.values())
 
 WM_KILLFOCUS, WM_INPUT = 0x08, 0xFF
@@ -59,7 +70,10 @@ MOUSE, DEVICE, DEVICE_VTABLE = DATA, DATA + 0x1000, DATA + 0x2000
 STUBS = DATA + 0x10000
 RETURN = STUBS
 IMPORT_STUBS, DEVICE_STUBS, USER32_STUBS = STUBS + 0x100, STUBS + 0x400, STUBS + 0x800
-USER32, WINDOW, OTHER_WINDOW = 0x75000000, 0x00010042, 0x00020040
+USER32, WINDOW, OTHER_WINDOW, INBOX = 0x75000000, 0x00010042, 0x00020040, 0x00030077
+HWND_MESSAGE = 0xFFFFFFFD
+MADE = ("CreateWindowExA", 0, "Message", 0, 0, 0, 0, 0, 0, HWND_MESSAGE, 0, 0, 0)
+REGISTERED = ("RegisterRawInputDevices", (1, 2, 0, INBOX), 1, 12)
 STACK = 0x21000000
 KEPT = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ESI: 0x05050505, UC_X86_REG_EDI: 0x0E0E0E0E,
         UC_X86_REG_EBP: 0x0019FF00}
@@ -78,7 +92,7 @@ def packet(x=0, y=0, buttons=0, data=0, flags=0):
 
 
 class Run:
-    def __init__(self, data, registers=True):
+    def __init__(self, data, registers=True, windows=True):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -101,7 +115,8 @@ class Run:
         self.word(MOUSE + 0x24, WINDOW)
         self.word(MOUSE + 0x28, DEVICE)
         self.word(DEVICE, DEVICE_VTABLE)
-        self.registers, self.front, self.clip, self.inputs = registers, WINDOW, None, {}
+        self.registers, self.windows, self.front, self.clip = registers, windows, WINDOW, None
+        self.inputs, self.queue, self.thread = {}, [], 1
         self.calls, self.lines, self.polls = [], [], 0
 
     def stub_at(self, address, name, count):
@@ -129,7 +144,7 @@ class Run:
         args = [self.read(sp + 4 + 4 * i) for i in range(count)]
         result, record = 0, True
         if name == "GetCurrentThreadId":
-            result, record = 1, False
+            result, record = self.thread, False
         elif name == "CreateFileA":
             result, record = 0x1234, False
         elif name == "WriteFile":
@@ -144,6 +159,15 @@ class Run:
             result, record = (USER32 if self.string(args[0]).lower() == "user32.dll" else 0), False
         elif name == "GetProcAddress":
             result, record = (self.exports.get(self.string(args[1]), 0) if args[0] == USER32 else 0), False
+        elif name == "CreateWindowExA":
+            args[1] = self.string(args[1])
+            result = INBOX if self.windows else 0
+        elif name == "PeekMessageW":
+            assert args[1:] == [INBOX, WM_INPUT, WM_INPUT, 1], args
+            assert self.thread == 1, "the inbox's queue is its thread's"
+            result, record = int(bool(self.queue)), False
+            if self.queue:
+                emu.mem_write(args[0], struct.pack("<7I", INBOX, WM_INPUT, 0, self.queue.pop(0), 0, 0, 0))
         elif name == "RegisterRawInputDevices":
             page, usage, flags, target = struct.unpack("<HHII", emu.mem_read(args[0], 12))
             args = [(page, usage, flags, target), args[1], args[2]]
@@ -234,79 +258,104 @@ class Run:
         return self.call(MESSAGE_PROCESSOR, WINDOW, message, wparam, lparam)
 
     def input(self, handle, raw):
+        """A packet of the mouse posted to the inbox: the DefWindowProcA
+        call that takes it."""
         self.inputs[handle] = raw
-        return self.message(WM_INPUT, 0, handle)
+        self.queue.append(handle)
+        return ("DefWindowProcA", INBOX, WM_INPUT, 0, handle)
 
 
 def raw_input(original, built):
     old, new = Run(original), Run(built)
+    said = lambda text: ["srp: raw_mouse: " + text + "\r\n"]
 
     def none_of_the_device(calls):
         assert not [c for c in calls if c[0] in DEVICE_CALLS], calls
 
     calls, lines, state, _ = new.poll()
-    assert calls == [("RegisterRawInputDevices", (1, 2, 0, WINDOW), 1, 12)], calls
-    assert lines == ["srp: raw_mouse: the mouse is read from WM_INPUT\r\n"], lines
+    assert calls == [MADE, REGISTERED], calls
+    assert lines == said("the mouse is read from raw input") + said("the game in front"), lines
     assert state == (0, 0, 0, 0), state
-    print("ok 1. the first poll registers the mouse's raw input for its window and says so")
+    print("ok 1. the first poll makes a message-only window, registers the mouse's raw input for it and says so")
 
-    for handle, raw in ((0x501, packet(5, -3, buttons=0x1)), (0x502, packet(2, 1, buttons=0x400, data=120))):
-        assert new.input(handle, raw) == old.input(handle, raw) == (0xDEF, [("DefWindowProcA", WINDOW, WM_INPUT, 0, handle)], [])
+    taken = [new.input(0x501, packet(5, -3, buttons=0x1)), new.input(0x502, packet(2, 1, buttons=0x400, data=120))]
     before = new.now()
     calls, lines, state, last = new.poll()
-    assert (calls, lines, state, last) == ([], [], (7, -2, 120, 0x01), before), (calls, lines, state, last)
+    assert (calls, lines, state, last) == (taken, said("the first packet of the mouse"), (7, -2, 120, 0x01), before), (calls, lines, state)
     before = new.now()
     calls, lines, state, last = new.poll()
     assert (calls, lines, state, last) == ([], [], (0, 0, 0, 0x01), before), (calls, lines, state, last)
     new.input(0x503, packet(buttons=0x2 | 0x100))                # left up, the fifth down
-    assert new.poll()[2] == (0, 0, 0, 0x10)
+    assert new.poll()[1:3] == ([], (0, 0, 0, 0x10))
     new.input(0x504, packet(65535, 0, flags=1))                  # a pointer's place: nothing moved yet
     new.input(0x505, packet(32767, 65535, flags=1 | 2))          # then to the desktop's middle bottom
     assert new.poll()[2] == (DESKTOP[2] * 32767 // 65535 - 1920, DESKTOP[3] - 0, 0, 0x10), new.now()
-    print("ok 2. WM_INPUT goes on to DefWindowProcA; a poll hands the game the packets' sum and the buttons held")
+    new.inputs[0x5FF] = packet(1, 1)
+    passed_on = (0xDEF, [("DefWindowProcA", WINDOW, WM_INPUT, 0, 0x5FF)], [])
+    assert new.message(WM_INPUT, 0, 0x5FF) == old.message(WM_INPUT, 0, 0x5FF) == passed_on
+    print("ok 2. a poll takes the inbox's packets: their sum and the buttons held; the game's own window's WM_INPUT as the original")
 
+    stale = new.input(0x506, packet(40, 40, buttons=0x4))
     al, flag, calls, lines = new.set_exclusive(1)
-    assert (al, flag, calls, lines) == (1, 1, [("ClipCursor", MIDDLE_RECT)], []), (al, flag, calls, lines)
-    assert new.poll()[0] == [], "the clip is the system's already"
+    assert (al, flag, calls, lines) == (1, 1, [stale, ("ClipCursor", MIDDLE_RECT)], []), (al, flag, calls, lines)
+    assert new.poll()[::2] == ([], (0, 0, 0, 0)), "what came before the level is let go; the clip is the system's already"
+    new.clip = (MIDDLE[0] - 1, MIDDLE[1], MIDDLE[0] + 2, MIDDLE[1] + 1)   # a scaled screen's rounding of it
+    assert new.poll()[0] == [], "the system's clip is ours"
     new.clip = None                                              # the system dropped it
     assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)]
-    print("ok 3. set_exclusive(1) keeps the cursor at the window's middle; a poll tells the system again only when it lost it")
+    print("ok 3. set_exclusive(1) keeps the cursor at the window's middle and lets go of what came; a poll tells the system again only when it lost the clip")
 
-    new.input(0x506, packet(9, 9, buttons=0x1))
+    taken = [new.input(0x507, packet(9, 9, buttons=0x1))]
+    assert new.poll()[::2] == (taken, (9, 9, 0, 0x01))
     passed_on = (0xDEF, [("DefWindowProcA", WINDOW, WM_KILLFOCUS, 0, 0)], [])
     assert old.message(WM_KILLFOCUS) == passed_on
+    new.clip = (MIDDLE[0] - 1, MIDDLE[1], MIDDLE[0] + 2, MIDDLE[1] + 1)
     assert new.message(WM_KILLFOCUS) == (0xDEF, [("ClipCursor", None), passed_on[1][0]], [])
     assert new.message(WM_KILLFOCUS) == passed_on, "freed once: nothing more to free"
     assert new.clip is None
     new.front = OTHER_WINDOW
-    new.input(0x507, packet(4, 4, buttons=0x4))
+    taken = [new.input(0x508, packet(4, 4, buttons=0x4))]
     calls, lines, state, _ = new.poll()
-    assert (calls, lines, state) == ([], [], (0, 0, 0, 0)), (calls, state)
-    print("ok 4. WM_KILLFOCUS frees the cursor and the buttons; another window in front: a poll hands the game nothing")
+    assert (calls, lines, state) == (taken, said("another window in front: no mouse input, 8 packets so far"), (0, 0, 0, 0)), (calls, lines, state)
+    assert new.poll()[:3] == ([], [], (0, 0, 0, 0)), "said once"
+    print("ok 4. WM_KILLFOCUS frees the cursor and the buttons; another window in front: said once, a poll hands the game nothing")
 
     new.front = WINDOW
-    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)], "in front again, still exclusive"
+    calls, lines, _, _ = new.poll()
+    assert (calls, lines) == ([("ClipCursor", MIDDLE_RECT)], said("the game in front")), (calls, lines)
     al, flag, calls, lines = new.set_exclusive(0)
     assert (al, flag, calls, lines) == (1, 0, [("ClipCursor", None)], []), (al, flag, calls)
     new.set_exclusive(1)
-    new.clip = (1, 2, 3, 4)                                      # another program's clip since
-    assert new.set_exclusive(0)[2] == [], "a clip that is not ours is left"
-    assert new.clip == (1, 2, 3, 4)
-    print("ok 5. set_exclusive(0) frees the cursor; a clip that is not ours is left alone")
+    new.clip = (0, 0, 800, 600)                                  # another program's clip since
+    assert new.set_exclusive(0)[2] == [], "a clip that is not a pin is left"
+    assert new.clip == (0, 0, 800, 600)
+    print("ok 5. in front again is said once; set_exclusive(0) frees the cursor; another program's clip is left alone")
 
+    stale = new.input(0x509, packet(70, 70, buttons=0x1))
     eax, calls, lines = new.call(ON_ACTIVATE, ecx=MOUSE)
-    assert (calls, lines) == ([], []), calls
+    assert (calls, lines) == ([stale], []), calls
+    assert new.poll()[2] == (0, 0, 0, 0), "what came before on_activate is let go"
     for calls in (new.poll()[0], new.set_exclusive(1)[2], new.set_exclusive(0)[2]):
         none_of_the_device(calls)
-    print("ok 6. on_activate, set_exclusive and the poll never call the DirectInput device")
+    print("ok 6. on_activate lets go of what came; it, set_exclusive and the poll never call the DirectInput device")
+
+    old.set_exclusive(1, acquires=[0])
+    assert new.set_exclusive(1)[2] == [("ClipCursor", MIDDLE_RECT)]
+    new.thread, old.polls = 2, new.polls                         # the stub device's state is its poll's number
+    o, n = old.poll(reads=[0]), new.poll(reads=[0])
+    assert n[1] == said("polled on another thread than raw input was asked on: the mouse is DirectInput's"), n[1]
+    assert n[0] == [("ClipCursor", None)] + o[0] and o[0] == [("GetDeviceState", DEVICE, 0x14)], (o[0], n[0])
+    assert n[2] == o[2], "the mouse's state"
+    assert new.poll(reads=[0]) == old.poll(reads=[0]), "the device's from then on"
+    print("ok 7. a poll on another thread than the inbox's: the cursor freed, one line, the original exe's device calls")
 
 
-def refused(original, built):
-    old, new = Run(original, registers=False), Run(built, registers=False)
+def refused(original, built, line, **without):
+    old, new = Run(original, **without), Run(built, **without)
     lost, taken = 0x8007001E, 0
     o, n = old.poll(reads=[lost, 0], acquires=[taken]), new.poll(reads=[lost, 0], acquires=[taken])
-    assert n[1] == ["srp: raw_mouse: RegisterRawInputDevices refused, error 5: the mouse is DirectInput's\r\n"], n[1]
-    assert [c for c in n[0] if c[0] != "RegisterRawInputDevices"] == o[0], (o[0], n[0])
+    assert n[1] == ["srp: raw_mouse: " + line + ", error 5: the mouse is DirectInput's\r\n"], n[1]
+    assert [c for c in n[0] if c[0] not in ("CreateWindowExA", "RegisterRawInputDevices")] == o[0], (o[0], n[0])
     assert (n[2], n[3]) == (o[2], o[3]), "the mouse's state"
     o, n = old.set_exclusive(1, acquires=[taken]), new.set_exclusive(1, acquires=[taken])
     assert n[:3] == o[:3] and [c[0] for c in n[2]] == ["Unacquire", "SetCooperativeLevel", "Acquire"], (o, n)
@@ -314,7 +363,7 @@ def refused(original, built):
     assert n[1] == o[1] == [("Acquire", DEVICE)], (o, n)
     o, n = old.poll(reads=[0]), new.poll(reads=[0])
     assert n == o and n[0] == [("GetDeviceState", DEVICE, 0x14)], (o, n)
-    print("ok refused: one line with the system's error, then the original exe's device calls and mouse state")
+    print(f"ok refused ({line}): one line with the system's error, then the original exe's device calls and mouse state")
 
 
 def main():
@@ -324,7 +373,8 @@ def main():
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     raw_input(original, bytes(built))
-    refused(original, bytes(built))
+    refused(original, bytes(built), "RegisterRawInputDevices refused", registers=False)
+    refused(original, bytes(built), "no window for raw input", windows=False)
     print("ok every call returned as the original's (ESP, the mouse's lock free, EBX ESI EDI EBP kept)")
 
 

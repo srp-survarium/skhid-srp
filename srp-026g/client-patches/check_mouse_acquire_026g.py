@@ -12,7 +12,7 @@ functor's 0x11140 and 0x12640) is stubbed, each leaving a failed HRESULT's
 look in EAX. kernel32's CreateFileA, WriteFile and CloseHandle (the patches'
 log) record the lines; GetModuleHandleA and GetProcAddress give user32's
 GetForegroundWindow, a stub answering the window in front, and none of raw
-input's functions: patch 270 (raw_mouse) says so at the first poll and leaves
+input's functions: patch 271 (raw_mouse) says so at the first poll and leaves
 the mouse DirectInput's, which is what runs here.
 
 In every poll both exes make the same device and engine calls in the same
@@ -191,7 +191,7 @@ def line(text):
     return f"srp: mouse: {text}\r\n"
 
 
-# patch 270's line at the first poll of a user32 without raw input
+# patch 271's line at the first poll of a user32 without raw input
 NO_RAW_INPUT = "srp: raw_mouse: user32 lacks a function of raw input: the mouse is DirectInput's\r\n"
 
 
