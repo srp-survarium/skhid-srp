@@ -17,3 +17,9 @@ change (`item: column old -> new`).
 Tab-separated, a header row, a row per item keyed by its `items_dict` name;
 armour and isolation in hundredths as the lobby prints them, weights in kg,
 ranges in metres, damage and penetration out of 100.
+
+`rolls.tsv`: what each item can roll, for the lobby (`flash/lobby_menu/movie.json`
+data; the modification and upgrade windows, [possible-bonuses.md](../notes/possible-bonuses.md)):
+a row per item that rolls, by `dict_id`, each kind `<property>:<icon>`. The
+same tool writes it; `release/build-content --full` stops when its data rolls
+otherwise than the tree's table, as the lobby would show the old one.

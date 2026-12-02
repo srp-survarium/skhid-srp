@@ -5,11 +5,14 @@ package survarium.item
    import survarium.constants.PropertyDirection;
    import survarium.constants.QuickSlotSize;
    import survarium.data.ItemData;
+   import survarium.data.BonusOrder;
+   import survarium.data.ItemRolls;
    import survarium.data.ModificationValues;
    import survarium.data.PropertiesDescriptor;
 
    // A bonus at the best value its modifications roll shows gold, not green; the reroll window shows
-   // a bonus's range on hover (docs/notes/max-bonus.md).
+   // a bonus's range on hover (docs/notes/max-bonus.md) and what the item can roll
+   // (docs/notes/possible-bonuses.md).
    public class ModificationRolls
    {
 
@@ -159,10 +162,76 @@ package survarium.item
       // A value as the cards show it: "+5%", or "+8" with the property's postfix.
       public static function format(description:Object, value:Number) : String
       {
+         return signed(description,value) + postfixOf(description);
+      }
+
+      private static function signed(description:Object, value:Number) : String
+      {
          var add:Boolean = description.modifier_type == ModifierType.ADD;
-         var postfix:String = add ? description.postfix : "%";
-         var shown:Number = Math.round((add ? value : value * 100) * 100) / 100;
-         return (value >= 0 ? "+" : "") + shown + (postfix ? postfix : "");
+         return (value >= 0 ? "+" : "") + Math.round((add ? value : value * 100) * 100) / 100;
+      }
+
+      private static function postfixOf(description:Object) : String
+      {
+         var postfix:String = description.modifier_type == ModifierType.ADD ? description.postfix : "%";
+         return postfix ? postfix : "";
+      }
+
+      // The kinds of modification an item can roll, [{prop_id, icon}], in the cards' order of
+      // properties (BonusOrder); [] for one that rolls nothing (docs/notes/possible-bonuses.md).
+      // ItemRolls is made by the build from docs/data/rolls.tsv, which srp-item-tables writes from
+      // the server's own rule (the wiki's "can roll").
+      public static function kindsOf(dictId:uint) : Array
+      {
+         var cell:String = ItemRolls.rolls[String(dictId)];
+         var kinds:Array = [];
+         var row:Object;
+         var kind:String;
+         var pair:Array;
+         for each(row in BonusOrder.lines)
+         {
+            for each(kind in cell ? cell.split(" ") : [])
+            {
+               pair = kind.split(":");
+               if(uint(pair[0]) == uint(row.prop))
+               {
+                  kinds.push({
+                     prop_id:uint(pair[0]),
+                     icon:uint(pair[1])
+                  });
+               }
+            }
+         }
+         return kinds;
+      }
+
+      // The five values a property rolls on one line, weakest first: "+1 +2 +3 +4 +5%", each in its
+      // card colour (style: the best gold), `rolled` (NaN for none) white in brackets as rangeTip
+      // marks it. "" for a property that does not roll.
+      public static function steps(description:Object, propId:uint, rolled:Number) : String
+      {
+         var rolls:Array = rollsOf(propId);
+         if(!rolls)
+         {
+            return "";
+         }
+         var parts:Array = [];
+         var marked:Boolean = false;
+         var text:String;
+         for(var i:int = 0; i < rolls.length; i++)
+         {
+            text = signed(description,rolls[i]) + (i == rolls.length - 1 ? postfixOf(description) : "");
+            if(!marked && Math.abs(rolls[i] - rolled) < EPSILON)
+            {
+               marked = true;
+               parts.push(Util.styledChar("[" + text + "]","white"));
+            }
+            else
+            {
+               parts.push(Util.styledChar(text,style(description,propId,rolls[i])));
+            }
+         }
+         return parts.join(" ");
       }
 
       // A bonus line of the reroll or craft window (ModificatorListRenderer) shows the values its

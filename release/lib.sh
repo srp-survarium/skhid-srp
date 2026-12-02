@@ -342,7 +342,7 @@ check_data_bin() {
 }
 
 # Our srp-item-tables (the per-release item tables of a server game data
-# file, srp-026g/docs/data/: equipment.tsv, weapons.tsv):
+# file, srp-026g/docs/data/: equipment.tsv, weapons.tsv, rolls.tsv):
 # $SRP_ITEM_TABLES_BIN, else built from this checkout (at nice 10).
 item_tables_bin() {
     if [[ -n ${SRP_ITEM_TABLES_BIN:-} ]]; then
