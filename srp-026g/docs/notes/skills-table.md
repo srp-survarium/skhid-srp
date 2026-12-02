@@ -1,4 +1,3 @@
-| the texts | `{skills_table/<skill>/<rank>}` in `client-patches/localization` (the localization list's numbers) | a value, written in at the content build |
 # The skills table
 
 `srp-026g/crates/skills-table/skills.tsv` is the one source of the skills whose ranks travel packed
@@ -10,6 +9,7 @@ gives. Everything that reads or writes those ranks takes them from it; no copy i
 | exe patches and srp (Rust) | crate `skills-table`: `include_str!` and a `const` parser | `SKILLS`, `skill(id)`, `Rank<ID>` (a rank of skill `ID`: `parse` refuses past its ranks, `value`, `percent`) |
 | the skills tree (`gameplay/skills/skills_tree.options`) | each tree's edit list's `packed_skills` (`content_edit.py`, its `branch`) | each skill's `levels_amount` and its rank's step in each modifier it travels in, over the list's 0s |
 | the lobby | `movie.json` `data`: `survarium.data.SkillsTable` | `KitModifiers` parses the packed modifiers by it; `MatchEffects` shows its values |
+| the texts | `{skills_table/<skill>/<rank>}` in `client-patches/localization` (the localization list's numbers) | a value, written in at the content build |
 
 A mismatch stops a build, never a match: the Rust parser panics at compile time (a cell it cannot
 read, ids out of order, values not ranks + 1, a skill asked for that the table lacks, a flag skill
