@@ -674,7 +674,7 @@ function drawExplain(target, b, sim) {
   const steps = [
     [T("Bullet"), T("D, P = weapon × ammo, D falling with distance"),
       { in: `${state.dist} ${M}` + (b.pellets > 1 ? " · " + Tf("{n} pellets", { n: b.pellets }) : ""), ...DP(fired.D, fired.P) }],
-    [T("Wall"), T("P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)"),
+    [T("Wall"), T("P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)³)"),
       !b.wall ? { in: none, none: true, ...DP(b.D, b.P) } : stopped ? { in: T("stays in the wall") }
         : { in: `${wallName(wallOf()).toLowerCase()}, A ${hp(b.wall.A)}: × ${fx(b.wall.k, 2)}`, ...DP(b.D, b.P) }],
     onyx && [nm(onyx),

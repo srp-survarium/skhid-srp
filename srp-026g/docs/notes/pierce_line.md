@@ -10,7 +10,7 @@ kind, Buckshot and Slug (its players switch between them).
 - **The rule is the game's:** a bullet gets through a material when its penetration P is above the
   material's armour A (`try_pierce` stops it at P <= A; A = 0 lets every bullet through). No other
   threshold. The VSSK with 12.7x54 VPS (P 0.84) gets through stone.
-- **The value:** the material and the damage kept after it, `Concrete · 41%`: k = 1 - (A / P)^2 (exe
+- **The value:** the material and the damage kept after it, `Concrete · 55%`: k = 1 - (A / P)^3 (exe
   patch 175) against that material, 100 % at A = 0, rounded to a whole percent. Computed per
   weapon and round at the content build (P = bullet_pierce x k_arp, single precision).
 - **Weapon card only.** The ammo card keeps its own armour piercing stat, no Pierces row.
@@ -63,7 +63,7 @@ with `Concrete · 52%` beside it does not fit the card's line). The value `st_sr
   pierce first (`try_pierce` 0x32D960), the ricochet (`try_reflect` 0x32DE40) only when it fails.
 - `try_pierce`: A = the material's `physic/armor` (material +4Ch, `game_material::load_from_config`
   0x323A10). t = clamp((P - A) / A, 0, 1), 1 when A = 0; k = 1 - (1 - t)^2; with exe patch 175 (client_patch.md
-  3.96) k = 1 - (A / P)^2, 1 when A = 0. k <= 0 (P <= A) stops the
+  3.96) k = 1 - (A / P)^3 (the square until 2026-12-02), 1 when A = 0. k <= 0 (P <= A) stops the
   bullet; else its damage, P and speed are multiplied by k, its direction turned by a random angle up
   to the round's `pierce_dispersion_angle` x the material's `k_pierce_dispersion`. No thickness, no
   angle of incidence. PROVEN.

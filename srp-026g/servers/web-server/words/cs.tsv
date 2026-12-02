@@ -858,7 +858,7 @@ Bullet	Kulka
 D, P = weapon × ammo, D falling with distance	D, P = zbraň × náboj, D klesá se vzdáleností
 {n} pellets	{n} broků
 Wall	Zeď
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: kulka uvízne ve zdi · jinak D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)³)	P ≤ A: kulka uvízne ve zdi · jinak D, P × (1 − (A / P)³)
 stays in the wall	uvízne ve zdi
 each	každý
 rank	stupeň

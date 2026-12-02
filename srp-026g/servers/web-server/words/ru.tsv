@@ -858,7 +858,7 @@ Bullet	Пуля
 D, P = weapon × ammo, D falling with distance	D, P = оружие × патрон, D спадает с дистанцией
 {n} pellets	{n} дробин
 Wall	Стена
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: пуля застревает в стене · иначе D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)³)	P ≤ A: пуля застревает в стене · иначе D, P × (1 − (A / P)³)
 stays in the wall	застревает в стене
 each	каждый
 rank	ранг

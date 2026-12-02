@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 175 (PIERCE_WALLS): every wall costs a bullet something, k = 1 - (A / P)^2.
+"""Patch 175 (PIERCE_WALLS): every wall costs a bullet something, k = 1 - (A / P)^3.
 
 python check_pierce_walls_026g.py ORIGINAL
 
@@ -8,7 +8,7 @@ Runs the game's try_pierce (0x32D960) from its entry on a made-up bullet against
 to ground (A 20) and piercing from 0 up: a bullet the wall stops returns 0 (`ret 10h`) in both; one
 it lets through is run to just after the stores of its damage +70h and piercing +74h (0x32DAA6),
 both k times what they were, k the original's 1 - (1 - clamp((P - A) / A, 0, 1))^2 and the build's
-1 - (A / P)^2, in single precision as the game computes them.
+1 - (A / P)^3, in single precision as the game computes them.
 """
 import struct
 import sys
@@ -39,7 +39,7 @@ def k_built(p, a):
     if a == 0:
         return 1.0
     q = f32(a / p) if p else float('inf')
-    return f32(1 - f32(q * q))
+    return f32(1 - f32(f32(q * q) * q))
 
 
 class Game:
@@ -94,9 +94,9 @@ def main():
                     assert (damage, pierce) == (f32(k * f32(D)), f32(k * f32(p))), f'{what}: {damage}, {pierce} (k {k})'
     # The new rule: no wall but A = 0 is free; through brick and concrete at twice their armour and more.
     assert all(k_built(p, a) < 1 for a in WALLS if a for p in PIERCES if p)
-    assert k_original(0.46, 0.23) == 1.0 and abs(k_built(0.46, 0.23) - 0.75) < 1e-6
+    assert k_original(0.46, 0.23) == 1.0 and abs(k_built(0.46, 0.23) - 0.875) < 1e-6
     print(f'ok: try_pierce, {len(WALLS)} walls x {len(PIERCES)} piercings: the original\'s k = 1 - (1 - t)^2, '
-          'the build\'s 1 - (A / P)^2, the same bullets stopped')
+          'the build\'s 1 - (A / P)^3, the same bullets stopped')
 
 
 if __name__ == '__main__':
