@@ -5864,7 +5864,11 @@ impl Game {
                         // Loaded now, the game would have lost the first
                         // inputs after the snapshot from its rings. The
                         // world on its way is of an older generation than
-                        // the next 0xE5, and skipped once that is taken.
+                        // the next 0xE5. A stock game still loads it after
+                        // that 0xE5 if it comes first (the 0xE5 does not
+                        // store its generation, 0x27B570; 0xE8 takes one at
+                        // least as new as the last world, 0x27C006); patch
+                        // 277 skips it (match.md section 30).
                         peer.slow_loads += 1;
                         let why = if clock > load_by {
                             format!(

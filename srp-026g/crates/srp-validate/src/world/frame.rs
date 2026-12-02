@@ -1,5 +1,5 @@
 //! Semantic views over the shipped world-frame parser. Framing has one owner.
-use crate::carried::Carried;
+use crate::carried::{Carried, Receiver};
 use crate::{Part, Reason, Refusal};
 pub use world_frame::{PLAYER_STATE_CAP, SectionBytes as Section};
 
@@ -77,16 +77,21 @@ pub fn frame(body: &[u8], places: usize) -> Result<Frame<'_>, Refusal> {
 
 /// A world as a 0xE8 brings it (`body` from the mask on): the world, and
 /// the replay it carries after its effects if it carries one
-/// ([`crate::carried`]); `at` is the body's offset in the message's state,
-/// for a refusal of the replay.
-pub fn sent_frame(body: &[u8], places: usize, at: usize) -> Result<(Frame<'_>, Option<Carried<'_>>), Refusal> {
+/// ([`crate::carried`]) to the game `receiver`; `at` is the body's offset in
+/// the message's state, for a refusal of the replay.
+pub fn sent_frame(
+    body: &[u8],
+    places: usize,
+    at: usize,
+    receiver: Receiver,
+) -> Result<(Frame<'_>, Option<Carried<'_>>), Refusal> {
     let (native, rest) =
         world_frame::Frame::parse_front(body, world_frame::Places::of(places)).map_err(refusal)?;
     let world = body.get(..body.len().saturating_sub(rest.len())).unwrap_or_default();
     let carried = if rest.is_empty() {
         None
     } else {
-        Some(Carried::parse(rest, at.saturating_add(world.len()))?)
+        Some(Carried::parse(rest, at.saturating_add(world.len()), receiver)?)
     };
     Ok((Frame { body: world, native }, carried))
 }

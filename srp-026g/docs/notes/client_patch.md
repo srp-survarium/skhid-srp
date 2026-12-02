@@ -5810,6 +5810,8 @@ before the world. Then, for a raw world, the packet's reader ends at the world (
 the native load reads it to its end as before. A stale generation returns before the sites
 (0x27C02E).
 
+**A world older than the newest 0xE5 taken** (PROVEN in the code): `process_set_time_request` 0x27B570 takes an 0xE5 whose generation is 1 to 127 after +1F1C68h and does not store it; `process_dynamic_match_info` stores a world's generation (0x27C040) when it is at least +1F1C68h. So after a sync done again (g, then g + 1, 0xE5(g + 1) taken), world g, its parts still sent again, can complete and load, and g + 1's replay, fed before its own load, would then meet a history and a clock and be moved. Patch 277's lohook `set_time.generation` (0x27B59E, `mov al,[ebx+1F1C68h]`, before the test; EBX the client, DL the generation) keeps the newest generation taken (per client, from scratch when +1F1C68h is 0xFF, cleared at `match_recovery.close`), and at both world sites (order 1, before patch 87) a world older than it is skipped: the packet's reader read to its end, the handler's epilogue, no receipt (the server has moved on). Patch 87 is order 2 and hands the replay it parsed to patch 277 (`world_replay::feed`); a carried replay in a first world (no local player) or a carried leave of the local place (+1F1C44h) is refused by the parse.
+
 **Not proven:** that every handler behaves inside the 0xE8 handler as it does at the dispatch (they
 read only the reader and the client's match wrapper; not run); the unpack buffer's 0xF000 bytes
 bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).

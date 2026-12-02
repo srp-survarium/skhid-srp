@@ -72,6 +72,19 @@ impl Kind {
     }
 }
 
+/// The game a world goes to, as its tail is checked: a world's replay is
+/// only for a game that plays (srp never carries one in a first world: a
+/// 0xEA's handler reads the local player, 0x27C776, which a game has only
+/// once its world is loaded, and crashed on one, live 2026-10-14), and never
+/// holds its own leave (the handler closes the match at once, 0x27C736).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Receiver {
+    /// No world loaded yet (no local player).
+    FirstWorld,
+    /// It plays; `local` is its own place (`network_client` +1F1C44h).
+    Playing { local: u8 },
+}
+
 /// One carried message: its kind and its payload, checked as the dispatch
 /// checks the message's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,8 +102,8 @@ pub struct Carried<'a> {
 
 impl<'a> Carried<'a> {
     /// `tail`, the bytes after a world's effects, `at` their offset in the
-    /// state (for a refusal's).
-    pub fn parse(tail: &'a [u8], at: usize) -> Result<Carried<'a>, Refusal> {
+    /// state (for a refusal's), for the game `receiver`.
+    pub fn parse(tail: &'a [u8], at: usize, receiver: Receiver) -> Result<Carried<'a>, Refusal> {
         let refuse = |offset: usize, reason| Refusal::new(Part::Message(id::SNAPSHOT), offset, reason);
         let short = |offset| {
             refuse(
@@ -106,6 +119,10 @@ impl<'a> Carried<'a> {
             return Err(refuse(at, Reason::CarriedMagic));
         }
         let count = reader.u16().map_err(|s| short(s.at))?;
+        let local = match receiver {
+            Receiver::FirstWorld => return Err(refuse(at, Reason::CarriedInFirstWorld)),
+            Receiver::Playing { local } => local,
+        };
         let entries = reader.rest();
         for _ in 0..count {
             let start = reader.at();
@@ -116,6 +133,9 @@ impl<'a> Carried<'a> {
             messages::check(message, payload).map_err(|refusal| {
                 Refusal::new(refusal.part, refusal.offset.saturating_add(start).saturating_add(1), refusal.reason)
             })?;
+            if kind == Kind::Left && payload.get(1) == Some(&local) {
+                return Err(refuse(start, Reason::CarriedOwnLeave));
+            }
         }
         match reader.rest().len() {
             0 => Ok(Carried { entries, count }),
@@ -148,6 +168,8 @@ mod tests {
     use super::*;
     use std::vec::Vec;
 
+    const PLAYING: Receiver = Receiver::Playing { local: 5 };
+
     fn tail(entries: &[(u8, &[u8])]) -> Vec<u8> {
         let mut out = MAGIC.to_vec();
         out.extend((entries.len() as u16).to_le_bytes());
@@ -162,7 +184,7 @@ mod tests {
     fn a_tail_gives_its_messages_in_order() {
         let input = [7, 3, 0, 0x3c, 0, 0x3c, 1, 0, 0, 0];
         let bytes = tail(&[(id::PLAYER_ENTERED, &[9, 4]), (id::INPUT_RELAY, &input)]);
-        let carried = Carried::parse(&bytes, 100).unwrap();
+        let carried = Carried::parse(&bytes, 100, PLAYING).unwrap();
         let got: Vec<_> = carried.messages().collect();
         assert_eq!(
             got,
@@ -175,16 +197,29 @@ mod tests {
 
     #[test]
     fn a_tail_of_another_message_more_bytes_or_a_bad_place_is_refused() {
-        assert_eq!(Carried::parse(b"SRPX\0\0", 0).unwrap_err().reason, Reason::CarriedMagic);
+        assert_eq!(Carried::parse(b"SRPX\0\0", 0, PLAYING).unwrap_err().reason, Reason::CarriedMagic);
         let move_input = tail(&[(id::MOVE_INPUT, &[1, 2])]);
         assert_eq!(
-            Carried::parse(&move_input, 0).unwrap_err().reason,
+            Carried::parse(&move_input, 0, PLAYING).unwrap_err().reason,
             Reason::CarriedMessage { id: id::MOVE_INPUT }
         );
         let mut more = tail(&[]);
         more.push(0);
-        assert_eq!(Carried::parse(&more, 0).unwrap_err().reason, Reason::CarriedTrailing { len: 1 });
+        assert_eq!(Carried::parse(&more, 0, PLAYING).unwrap_err().reason, Reason::CarriedTrailing { len: 1 });
         let place = tail(&[(id::PLAYER_ENTERED, &[9, 20])]);
-        assert_eq!(Carried::parse(&place, 0).unwrap_err().reason, Reason::PlacePast { place: 20 });
+        assert_eq!(Carried::parse(&place, 0, PLAYING).unwrap_err().reason, Reason::PlacePast { place: 20 });
+    }
+
+    #[test]
+    fn a_first_world_carries_nothing_and_no_game_its_own_leave() {
+        let empty = tail(&[]);
+        assert_eq!(
+            Carried::parse(&empty, 0, Receiver::FirstWorld).unwrap_err().reason,
+            Reason::CarriedInFirstWorld
+        );
+        let own = tail(&[(id::PLAYER_LEFT, &[9, 5])]);
+        assert_eq!(Carried::parse(&own, 0, PLAYING).unwrap_err().reason, Reason::CarriedOwnLeave);
+        let other = tail(&[(id::PLAYER_LEFT, &[9, 4])]);
+        assert!(Carried::parse(&other, 0, PLAYING).is_ok());
     }
 }

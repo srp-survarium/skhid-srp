@@ -518,6 +518,10 @@ pub enum Reason {
     CarriedTrailing {
         len: usize,
     },
+    /// A carried replay in a world that is a game's first.
+    CarriedInFirstWorld,
+    /// A carried 0xEA of the receiving game's own place.
+    CarriedOwnLeave,
 
     // 0xE4's options.
     OptionsTooLarge {
@@ -951,6 +955,8 @@ impl fmt::Display for Reason {
                 write!(f, "a carried message {id:#04x}, none a replay is made of")
             }
             Reason::CarriedTrailing { len } => write!(f, "{len} bytes after the carried replay"),
+            Reason::CarriedInFirstWorld => f.write_str("a carried replay in a game's first world"),
+            Reason::CarriedOwnLeave => f.write_str("a carried leave of the game's own place"),
             Reason::OptionsTooLarge { len } => {
                 write!(f, "{len} bytes, over the client's 0x578a0")
             }

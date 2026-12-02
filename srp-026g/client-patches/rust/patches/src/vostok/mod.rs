@@ -191,7 +191,7 @@ pub use keyboard::{Dik, GameWorldButton, GameWorldKey, GameWorldKeys, KeyEvents,
 pub use hud_input::{CursorMovie, Hud, HudCall, HudView, MenuChange, MenuClose};
 pub use lobby::{Lobby, MuteChoice, Muted, NotConnected};
 pub use options::{MapId, OptionsRead, PLACES, Places};
-pub use world_load::WorldLoad;
+pub use world_load::{closing_client, SetTime, WorldLoad};
 pub use upgrades::{AttachedPairs, CookQuery, FlashUpgrade, PreviewApply, PreviewChange, Records};
 pub use rt::c_u32;
 pub use ui::{GameWorldUi, Movie, NameVisibility, DetachedTextInput};

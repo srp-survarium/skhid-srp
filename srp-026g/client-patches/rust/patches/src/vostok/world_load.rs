@@ -93,6 +93,32 @@ impl<'t> WorldLoad<'t> {
         self.thread
     }
 
+    /// The world's generation: the handler stored it at 0x27C040, before
+    /// either site.
+    pub fn generation(&self) -> u8 {
+        // SAFETY: a plain byte of the handler's client, on its thread.
+        unsafe { read(self.client.world_generation()) }
+    }
+
+    /// Which client this is (its address): a value to compare, never read
+    /// through.
+    pub fn client_key(&self) -> u32 {
+        self.client.address()
+    }
+
+    /// The game the world goes to, as a carried replay is checked
+    /// (`srp_validate::carried::Receiver`): no local player yet is a first
+    /// world; else its own place (+1F1C44h, as the 0xEA handler reads it).
+    pub fn receiver(&self) -> srp_validate::carried::Receiver {
+        use srp_validate::carried::Receiver;
+        if self.network_client().local_player().is_none() {
+            return Receiver::FirstWorld;
+        }
+        // SAFETY: a plain byte of the handler's client, on its thread.
+        let local = unsafe { read(self.client.local_index()) };
+        Receiver::Playing { local }
+    }
+
     /// A message the world carries (patch 277, `srp_validate::carried`),
     /// handed to its own handler as the dispatch hands it one that came
     /// (`network_client::on_match_packet_received` 0x27A300, its cases
@@ -103,27 +129,36 @@ impl<'t> WorldLoad<'t> {
         use srp_validate::carried::Kind;
         let mut room = raw::BufferReaderStorage::zeroed();
         let reader = room.handle();
-        let payload = message.payload;
-        // SAFETY: the reader is our room, alive for this call; it spans the
+        let begin = message.payload.as_ptr().cast_mut();
+        // SAFETY: the reader is our room, alive for this call. It spans the
         // payload, alive for the hook (the world's own bytes), which the
-        // handlers only read (cursor moves within begin..begin+size).
-        unsafe {
-            reader.set_begin(payload.as_ptr().cast_mut());
-            reader.set_cursor(payload.as_ptr().cast_mut());
-            reader.size().write(payload.len() as u32);
-        }
+        // handlers only read, the cursor within begin..begin+size.
+        unsafe { reader.set_begin(begin) };
+        // SAFETY: as above.
+        unsafe { reader.set_cursor(begin) };
+        // SAFETY: as above; a payload is at most 11 bytes.
+        unsafe { reader.size().write_volatile(message.payload.len() as u32) };
         let id = u32::from(message.kind.id());
-        // SAFETY: the client is the handler's, on its thread; each handler
-        // reads its message's fixed payload, whose length and place byte the
-        // parse checked as the dispatch's check does.
-        unsafe {
-            match message.kind {
-                Kind::Input | Kind::PreciseInput => {
-                    raw::engine_receive_player_input(Some(self.client), Some(reader), id)
-                }
-                Kind::ProfileInput => raw::engine_receive_profile_input(Some(reader), Some(self.client), id),
-                Kind::Entered => raw::engine_player_entered_match(Some(reader), Some(self.client)),
-                Kind::Left => raw::engine_player_left_match(Some(self.client), Some(reader)),
+        // Each handler takes the handler's client, on its thread, and its
+        // message's fixed payload, whose length and place byte the parse
+        // checked as the dispatch's check does.
+        match message.kind {
+            Kind::Input | Kind::PreciseInput => {
+                // SAFETY: as above (0xEB/0xEC, `receive_player_input`).
+                unsafe { raw::engine_receive_player_input(Some(self.client), Some(reader), id) }
+            }
+            Kind::ProfileInput => {
+                // SAFETY: as above (0xF3, `receive_profile_input`).
+                unsafe { raw::engine_receive_profile_input(Some(reader), Some(self.client), id) }
+            }
+            Kind::Entered => {
+                // SAFETY: as above (0xE9, `process_player_entered_match`).
+                unsafe { raw::engine_player_entered_match(Some(reader), Some(self.client)) }
+            }
+            Kind::Left => {
+                // SAFETY: as above (0xEA, `process_player_left_match`); never
+                // the game's own place and never in a first world (the parse).
+                unsafe { raw::engine_player_left_match(Some(self.client), Some(reader)) }
             }
         }
     }
@@ -134,20 +169,31 @@ impl<'t> WorldLoad<'t> {
     /// world's reader is the handler's own and goes with it.
     pub fn end_at_world(&self, len: usize) {
         let Source::Packet(reader) = self.source else { return };
-        // SAFETY: at_raw checked cursor..begin+size inside the packet; the
-        // new size is cursor + len, within it (len is at most the state's).
-        unsafe {
-            let begin = reader.begin() as usize;
-            let cursor = reader.cursor() as usize;
-            let size = cursor.saturating_sub(begin).saturating_add(len.min(self.state.len()));
-            reader.size().write(size as u32);
-        }
+        // SAFETY: at_raw checked cursor..begin+size inside the packet.
+        let (begin, cursor) = unsafe { (reader.begin() as usize, reader.cursor() as usize) };
+        let size = cursor.saturating_sub(begin).saturating_add(len.min(self.state.len()));
+        // SAFETY: the new size is cursor + len, within the packet (len is at
+        // most the state's, which ends at begin+size).
+        unsafe { reader.size().write_volatile(size as u32) };
+    }
+
+    /// Skip the world: not loaded, nothing told (the native handler's own
+    /// path for a world of an older generation, 0x27C02E, reads the
+    /// packet's reader to its end the same way).
+    pub fn skip(self) {
+        self.read_to_end();
     }
 
     /// Ignore the world without touching simulation state. Tell only the
     /// server that this recipient needs a new generation. The server waits
     /// for an actual load receipt, never just the transport acknowledgement.
     pub fn discard(self) {
+        self.read_to_end();
+        let connection = super::packet_recovery::Connection::of(self.client, self.thread);
+        if let Some(connection) = &connection { connection.rejected_current(); }
+    }
+
+    fn read_to_end(&self) {
         if let Source::Packet(reader) = self.source {
             // SAFETY: at_raw already checked this reader's allocation bounds.
             unsafe {
@@ -155,10 +201,37 @@ impl<'t> WorldLoad<'t> {
                 reader.set_cursor(end as *mut u8);
             }
         }
-        let connection = super::packet_recovery::Connection::of(self.client, self.thread);
-        if let Some(connection) = &connection { connection.rejected_current(); }
     }
+}
 
+/// An 0xE5 the game is about to test (`set_time.generation`, in
+/// `process_set_time_request` 0x27B570 before its generation test).
+pub struct SetTime {
+    /// Its client's address (a value to compare).
+    pub client: u32,
+    /// The 0xE5's generation.
+    pub generation: u8,
+    /// The generation of the newest world the game loaded (+1F1C68h): 0xFF
+    /// before its first (0x27AE9A).
+    pub loaded: u8,
+}
+
+impl SetTime {
+    pub fn at(ctx: &Context<'_>) -> Option<SetTime> {
+        use raw::site::set_time_generation as site;
+        // SAFETY: the site's EBX is the network client, DL the generation,
+        // on the game's thread for the hook.
+        let (client, generation) = unsafe { (site::client(ctx)?, site::generation(ctx) as u8) };
+        // SAFETY: a plain byte of that client.
+        let loaded = unsafe { read(client.world_generation()) };
+        Some(SetTime { client: client.address(), generation, loaded })
+    }
+}
+
+/// The client at `match_recovery.close` (a value to compare).
+pub fn closing_client(ctx: &Context<'_>) -> Option<u32> {
+    // SAFETY: the site's ECX is the network client, for the hook.
+    unsafe { raw::site::match_recovery_close::client(ctx) }.map(|client| client.address())
 }
 
 /// The `len` bytes at `at`; none for a null pointer.
