@@ -33,7 +33,8 @@ use catch_battery_rule::{
 
 use crate::vostok::artefact_hunt::{self as hunt, RuleCore, RuleQuery, RuleReader, RuleWriter};
 use crate::vostok::catch_battery::{
-    self as native, CatchWorld, Cook, CookResults, CtbCook, CtbRule, CtbTickRule, MAX_POINTS, RuleKey, SoloPoint,
+    self as native, Battery, CatchWorld, Cook, CookResults, CtbCook, CtbRule, CtbTickRule, MAX_POINTS, RuleKey,
+    SoloPoint,
 };
 use crate::vostok::config::ConfigTable;
 use crate::vostok::log::{self, Piece};
@@ -252,13 +253,19 @@ fn tick_of(world: &CatchWorld<'_>, rule: &CtbRule<'_>, state: &Rule, dt: u32, no
     });
     let mut batteries = [BatteryNow::Lying; MAX_BATTERIES];
     for (number, now) in batteries.iter_mut().enumerate().take(usize::from(state.batteries())) {
-        // A battery being taken is no lying one either: its return would move
-        // it from under the taker.
-        if rule.battery(number as u8).is_some_and(|battery| battery.held() || battery.being_taken()) {
+        if rule.battery(number as u8).is_some_and(|battery| battery_now(&battery) == BatteryNow::Held) {
             *now = BatteryNow::Held;
         }
     }
     Tick { now: Time::from_ms(now), dt, play, players: world.players_in(), carriers, batteries }
+}
+
+/// A battery as the rule counts it, the tick's and the hud's one test: held
+/// while someone carries it or is taking it. A battery being taken is no lying
+/// one: its return would move it from under the taker, and its clock is the
+/// step's (the hud would show it a whole return's time).
+fn battery_now(battery: &Battery<'_>) -> BatteryNow {
+    if battery.held() || battery.being_taken() { BatteryNow::Held } else { BatteryNow::Lying }
 }
 
 /// Battery `number` put at a point drawn among Free for all's: nobody living
@@ -407,7 +414,10 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(rule) = world.rule() {
         let mut count = 0;
         for number in 0..state.batteries() {
-            let Some(battery) = rule.battery(number).filter(|battery| !battery.held() && battery.inserted()) else {
+            // Lying as the rule counts it (a take in progress is not), in the world.
+            let Some(battery) =
+                rule.battery(number).filter(|battery| battery_now(battery) == BatteryNow::Lying && battery.inserted())
+            else {
                 continue;
             };
             let [x, _, z] = battery.position();

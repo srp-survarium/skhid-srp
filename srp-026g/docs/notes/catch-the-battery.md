@@ -289,13 +289,22 @@ inside one step") reads the world and acts; nothing else of the patch changes th
   | 0 | the viewed place's held seconds (the hud state's first byte, the network client's player) | 0..#2; 0 a viewer with no place |
   | 1 | the most held seconds of any place | #0..#2 |
   | 2 | the target, s (`seconds_to_win`) | 1..3600 |
-  | 3 | the lying batteries (in play, nobody's, in the world), by number | 0..3 |
+  | 3 | the lying batteries (in play, in the world, lying as the tick counts them: no user and no take in progress, `battery_now`), by number | 0..3 |
   | 4 | a return's whole length, ms (`return_after_s` x 1000) while the rule steps (in play, nobody at the target); else 0 | 0..3600000 |
   | 5 + 3i, 6 + 3i | lying battery i's x, -z | past #3: 0 |
   | 7 + 3i | ms until it returns at another point (`Rule::return_left` at the world's time, the last step's); 0 while #4 is 0 | 0..#4; past #3: 0 |
 
   Read only: the rule's state as the tick left it; nothing of the match, the rule's bytes or the
   world changes.
+  - **A take in progress** (its 0.5 s) is no lying battery: the tick holds it (its clock is each
+    step's), so until 2026-12-02 the hud, which then asked only for no user, showed it for those
+    frames with a whole 1:00 (the owner's match: "when you pick up the battery for a few frames you
+    see 1:00"). Its circle and its minimap mark go at the take's start.
+  - **A drop** (the Drop key, a death, a leave): the rule's tick (the world's list 1) counts the
+    battery held at the drop's step, before the players' list drops it, so its clock is that step's
+    and the first frame that lists it shows 1:00 (a step's 50 ms at most gone, rounded up); a leave
+    between steps the same, from the step before. (By the step order of "The match, step by
+    step"; not seen in a game.)
 - `root.catch_battery_held(s0 .. s19)` (uints): each place's held seconds, for the Tab list's ranking
   and its rows.
 - Free for all's `set_ffa_progress` is told only in a match with a kill target (below); FfaProgress
