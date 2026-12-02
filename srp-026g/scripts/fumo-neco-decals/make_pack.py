@@ -38,7 +38,7 @@ def main():
         items.append({'dict_id': dict_id, 'rc': rc, 'icon': icon, 'cutout': filename,
                       'names': {lang: table[key] for lang, table in names.items()}})
         cutouts[filename] = (HERE / 'cutouts' / filename).read_bytes()
-    cloth.build(args.out, None, cutouts, stock, items, 'fumo-neco-decals', '3',
+    cloth.build(args.out, None, cutouts, stock, items, 'fumo-neco-decals', '4',
                 'Bottled fumo (2672) and Neco-Arc (2675), give-only cloth decals',
                 ['Artwork credits and sources: srp-026g/scripts/fumo-neco-decals/README.md'])
 
