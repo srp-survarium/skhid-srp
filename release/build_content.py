@@ -66,13 +66,19 @@ LOBBY = 'lobby_menu'
 # either: {(game path, own path): reason}. The movement speeds (#2861, everyone +6 %): the loader
 # 0x2F0B00 reads each state of default, desired and minimal as a float when its type is 2 and
 # through cvtsi2ss otherwise (0x2F0B5C..0x2F0B6C, the same for the raw walk and sprint at 0x2F0C2E).
+# The regeneration delays (regeneration-1.json, 8 s -> 5.5 s): create_body_part 0x320400 reads each
+# pool's regeneration_timeout the same way (0x320452..0x32045E), and body_part::body_part 0x329E00
+# keeps floor(seconds x 1000) ms (0x329F34..0x329F66): 5.5 is 5500 ms.
 TYPE_CHANGES = {
-    ('gameplay/players/default.player', f'/player/movement_speed/{table}/{state}'):
-    'the movement speed loader 0x2F0B00 reads a float or an int (cvtsi2ss) alike'
-    for table in ('default', 'desired', 'minimal')
-    for state in ('walk_fwd', 'walk_side', 'walk_back', 'walk_aim_fwd', 'walk_aim_side', 'walk_aim_back',
-                  'crouch_fwd', 'crouch_side', 'crouch_back', 'crouch_aim_fwd', 'crouch_aim_side',
-                  'crouch_aim_back', 'sprint_fwd')
+    **{('gameplay/players/default.player', f'/player/movement_speed/{table}/{state}'):
+       'the movement speed loader 0x2F0B00 reads a float or an int (cvtsi2ss) alike'
+       for table in ('default', 'desired', 'minimal')
+       for state in ('walk_fwd', 'walk_side', 'walk_back', 'walk_aim_fwd', 'walk_aim_side', 'walk_aim_back',
+                     'crouch_fwd', 'crouch_side', 'crouch_back', 'crouch_aim_fwd', 'crouch_aim_side',
+                     'crouch_aim_back', 'sprint_fwd')},
+    **{('gameplay/hit_params/human_hit_params.options', f'/hit_params[:{part}]/regeneration_timeout'):
+       'create_body_part 0x320400 reads a float or an int (cvtsi2ss) alike, kept as whole ms'
+       for part in ('body', 'head', 'left_hand', 'right_hand', 'left_leg', 'right_leg', 'pain')},
 }
 
 # The value-type check's allowlist (content_type_check.py): a NEW key whose
@@ -613,6 +619,14 @@ class Drawn:
         return data, sha256(data)
 
 
+def made_digest(tree, movie_dir):
+    """The sha256 of the tables a tree's movie.json `made` makes of the repository's files
+    (flash_tree.made_tables: their scripts run, seconds), which its build compiles in."""
+    sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
+    import flash_tree
+    return sha256(json.dumps(flash_tree.made_tables(movie_dir), sort_keys=True).encode())
+
+
 def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache):
     """Every movie row's movie, built from its tree, in `world`; returns their Drawn."""
     stand_in = os.environ.get('SKHID_TEST_BUILD_MOVIE')
@@ -637,8 +651,9 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
         drawn.add(spec['movie'], name, movie_dir, archive_of[archive], sha_of[archive], donors)
         # The repository's tables movie.json's `data` makes classes of (flash_tree.data_sources).
         sources = files_digest(sorted(tree / path for path in spec.get('data', {}).values()))
-        key = Cache.key('movie', name, sha_of[archive], tree_digest(movie_dir), sources, sorted(donors.values()),
-                        programs, stand_in, sys.version)
+        made_tables = None if stand_in else made_digest(tree, movie_dir)
+        key = Cache.key('movie', name, sha_of[archive], tree_digest(movie_dir), sources, made_tables,
+                        sorted(donors.values()), programs, stand_in, sys.version)
         made = cache.get(key)
         if made:
             digest = made[0][spec['movie']]
@@ -675,8 +690,9 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
 
 def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache, derive_bin):
     """A movie whose movie.json derives tables from the game data (`derived`: the lobby's, what each
-    item can roll) built again with them, made by srp-lobby-rolls of the base with every gameplay/ file
-    built over it (the packs, the edit lists): what players' game will read. Its code then goes into
+    item can roll and the weapons' second sights) built again with them, made by srp-lobby-tables of
+    the base with every gameplay/ file built over it (the packs, the edit lists): what players' game
+    will read. Its code then goes into
     the movie as it is in `world` (with what the packs drew: flash_tree.py recoded). So whatever the
     manifest makes is what the movie shows, and nothing of it is kept by hand. Cached by the movie,
     its tree, the tables' bytes and the programs."""
@@ -693,7 +709,7 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
             continue
         if not derive_bin:
             raise Problem(f'{at}: movie {name} derives tables from the game data: --derive-bin must name '
-                          'srp-lobby-rolls')
+                          'srp-lobby-tables')
         sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
         import flash_tree
         spec = flash_tree.load(movie_dir)
@@ -704,14 +720,14 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
             (over / path).write_bytes(world.data(path))
         patches = [arg for archive in base[1:] for arg in ('--patch', archive)]
         run([derive_bin, '--db', base[0], *patches, '--dir', over, '--out', out],
-            f'the derived tables of movie {name} (srp-lobby-rolls)')
+            f'the derived tables of movie {name} (srp-lobby-tables)')
         shutil.rmtree(over)
         tables = files_digest(sorted(out.iterdir()))
         current = world.sha256(spec['movie'])
         key = Cache.key('movie with its derived tables', name, current, tree_digest(movie_dir), tables, programs,
                         sys.version)
         made = cache.get(key)
-        reason = f'movie {name}: its tables of the game data (srp-lobby-rolls)'
+        reason = f'movie {name}: its tables of the game data (srp-lobby-tables)'
         if made:
             world.put_cached(spec['movie'], made[0][spec['movie']], reason)
             print(f'  movie {name}: with its derived tables, as an earlier build of the same made it (the cache)')
@@ -1132,6 +1148,12 @@ def matching(known, pattern):
     return fnmatch.filter(known[bisect.bisect_left(known, head):bisect.bisect_left(known, head + '\U0010ffff')], pattern)
 
 
+def text_number_configs(known):
+    """What a localization list only reads: the gameplay configs, whose numbers fill the texts' numbers
+    of the game data (localization_026g.VALUE) of the keys they name."""
+    return [p for p in known if p.startswith('gameplay/') and p.endswith('.options')]
+
+
 def edit_paths(edits, known):
     """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match
     (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`)."""
@@ -1139,8 +1161,10 @@ def edit_paths(edits, known):
     paths = set()
     if 'localization' in edits:
         # The catalog compiler reads every existing dictionary, the UI mapping,
-        # and support files copied into newly registered language directories.
+        # and support files copied into newly registered language directories; and the configs of
+        # the texts' numbers.
         paths.update(p for p in known if p.startswith('localization/'))
+        paths.update(text_number_configs(known))
     if 'promote_rolled_defaults' in edits:
         # Computed from the data (content_edit.py promoted_defaults): the modifications, the item
         # dictionary and every equipment config; an item of the categories elsewhere stops the edit.

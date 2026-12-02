@@ -144,7 +144,7 @@ st_add_to_ignore	Ignorar
 st_add_to_squad_request	Se juntar ao esquadrão
 st_additional_max_weight_name	Limite de peso
 st_additive_quick_slot_size_modifier	Capacidade do bolso
-st_aek919k_description	Submetralhadora compacta russa, munição: 9x18 PM. Desenvolvida na Fábrica Mecânica de Kovrov nos anos 1990 para o Ministério do Interior e outras forças policiais. Equipada com carregador de 20 balas. Possui modo de disparo único e automático.
+st_aek919k_description	Submetralhadora compacta russa, munição: 9x18 PM. Desenvolvida na Fábrica Mecânica de Kovrov nos anos 1990 para o Ministério do Interior e outras forças policiais. Possui modo de disparo único e automático.
 st_aek919k_name	AEK-919K "Kashtan"
 st_aim_time_description	Velocidade de mira:
 st_aim_time_name	Resposta rápida
@@ -154,7 +154,7 @@ st_aiming_booster_name	Extrato de Leonurus
 st_aiming_speed_correction_perc_name	Tempo de mira
 st_ak12_description	Descrição ainda não disponível.
 st_ak12_name	AK-12
-st_ak12_premium_description	Rifle de assalto russo da nova geração Kalashnikov. Desenvolvido pela Izhmash no início dos anos 2010, com trilhos para miras e acessórios, coronha e controles reformulados. Equipado com carregador de 30 balas. Possui modo de disparo único, rajada e automático. Versão premium com camuflagem especial.
+st_ak12_premium_description	Rifle de assalto russo da nova geração Kalashnikov. Desenvolvido pela Izhmash no início dos anos 2010, com trilhos para miras e acessórios, coronha e controles reformulados. Possui modo de disparo único, rajada e automático. Versão premium com camuflagem especial.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Uma versão moderna da submetralhadora Kalashnikov. Ganhou uma boa reputação entre as forças armadas. Possui modo de disparo único e rajada. Munição: 5,45x39
 st_ak74m_name	AK-74M
@@ -210,7 +210,7 @@ st_ammo_545x39_7n22_description	Descrição ainda não disponível.
 st_ammo_545x39_7n22_name	5.45x39 7N22
 st_ammo_545x39_7n6m_description	Cartucho intermediário soviético de baixo impulso com núcleo de aço. O projétil leve tem alta velocidade inicial, o que garante uma trajetória plana. 
 st_ammo_545x39_7n6m_name	5.45x39 7N6M
-st_ammo_556x45_belt_description	Fita de 100 balas 5.56x45 para a FN Minimi. Ocupa duas bolsas de munição.
+st_ammo_556x45_belt_description	Fita de balas 5.56x45 para a FN Minimi. Ocupa duas bolsas de munição.
 st_ammo_556x45_belt_name	Fita 5.56x45
 st_ammo_556x45_description	Cartucho intermediário de rifle da OTAN, derivado do americano .223 Remington e padronizado pela OTAN em 1980. Projétil leve e rápido, com trajetória plana e pouco recuo.
 st_ammo_556x45_name	5.56x45
@@ -226,11 +226,11 @@ st_ammo_762x39_description	Cartucho 7.62x39 de 1943, considerado um dos três ca
 st_ammo_762x39_m_description	Descrição ainda não disponível.
 st_ammo_762x39_m_name	7.62x39 RPD
 st_ammo_762x39_name	7.62x39
-st_ammo_762x51_20_description	Cartuchos de rifle 7.62x51 em pacotes de 30, para o H&K G3SG/1.
-st_ammo_762x51_20_name	7.62x51, carregador de 30 balas
+st_ammo_762x51_20_description	Cartuchos de rifle 7.62x51 em pacotes, para o H&K G3SG/1.
+st_ammo_762x51_20_name	7.62x51, carregador
 st_ammo_762x51_M59_description	Versão perfurante do cartucho militar de rifle 7.62x51 M61. O projétil tem núcleo de aço encamisado.
 st_ammo_762x51_M59_name	7.62x51 M59
-st_ammo_762x51_belt_description	Cartucho de rifle da OTAN em fita de 100 para metralhadoras.
+st_ammo_762x51_belt_description	Cartucho de rifle da OTAN em fita para metralhadoras.
 st_ammo_762x51_belt_name	7.62x51, fita
 st_ammo_762x51_description	Popular cartucho militar com projétil totalmente encamisado. Projetado para armas de precisão e civis. 
 st_ammo_762x51_name	7.62x51
@@ -322,7 +322,7 @@ st_ban_reason_reallife_treating	Ameaças na vida real.
 st_ban_reason_teamkilling	Matando aliados.
 st_bandit_026_mask_desc	Balaclava de bandido do cancelado S.T.A.L.K.E.R. 2.
 st_bandit_026_mask_name	Balaclava de bandido
-st_base_bandages_description	Cura totalmente braços e pernas. Restaura 35% da saúde do corpo e da cabeça e alivia 35% da dor.
+st_base_bandages_description	Cura totalmente braços e pernas. Cura parcialmente o corpo e a cabeça e alivia a dor.
 st_base_bandages_name	Pacote de bandagens
 st_base_medkit_description	Kit de primeiros socorros básico. Não só neutraliza ferimentos críticos, como também faz o ferido se sentir melhor.
 st_base_medkit_name	Kit médico
@@ -407,7 +407,7 @@ st_bm_boots_2_desc	Botas de couro. Proporcionam uma boa proteção para as perna
 st_bm_boots_2_name	Ropers
 st_bm_boots_3_desc	Botas de Cowboy com tiras de ferro. As tiras são um incador de status entre todas as gangues do Mercado Negro.
 st_bm_boots_3_name	Choppers
-st_bm_gloves_1_desc	Luvas sem dedos de couro. Útil em brigas e quando for usar armas de fogo. Aumenta a velocidade de recarga em 2%
+st_bm_gloves_1_desc	Luvas sem dedos de couro. Útil em brigas e quando for usar armas de fogo.
 st_bm_gloves_1_name	Luvas de Motoqueiro
 st_bm_gloves_2_desc	Luvas reforçadas com espinhos de metal. Uteis para quando acabar suas balas e tiver que decidir a batalhar corpo a corpo.
 st_bm_gloves_2_name	Luvas com Espinhos
@@ -2350,7 +2350,7 @@ st_edge_helmet_6_name	Capacete do Peregrino
 st_edge_kd_ratio_descr	Você é vítima ou predador? Caçador ou presa? No mundo pós-apocalíptico, é cada um por si. Só os mais fortes sobrevivem.
 st_edge_kd_ratio_name	Seleção natural
 st_edge_kd_ratio_obj	Vença a partida com taxa de K/D de no mínimo
-st_edge_legs_1_desc	Calças feitas de pele de mutante, fornecem uma boa proteção contra anomalias e balas de pequeno calibre. Aumenta a velocidade de movimento em 3%
+st_edge_legs_1_desc	Calças feitas de pele de mutante, fornecem uma boa proteção contra anomalias e balas de pequeno calibre.
 st_edge_legs_1_name	Calças de Caçador
 st_edge_legs_2_desc	Descrição ainda não disponível.
 st_edge_legs_2_name	Calças de Perseguidor
@@ -2557,17 +2557,17 @@ st_finish_match_mode_19_loser_message	Derrota. Alguém segurou a bateria por mai
 st_finish_match_mode_19_winner_message	Vitória! Você segurou a bateria por mais tempo
 st_first_weapon_action	Arma 1
 st_fix	Concerto
-st_fn_fnc_description	Rifle de assalto belga, munição: 5.56x45. Desenvolvido pela FN Herstal nos anos 1970 e adotado pelo exército belga; versões licenciadas servem na Suécia e na Indonésia. Equipado com carregador de 30 balas. Possui modo de disparo único e automático.
+st_fn_fnc_description	Rifle de assalto belga, munição: 5.56x45. Desenvolvido pela FN Herstal nos anos 1970 e adotado pelo exército belga; versões licenciadas servem na Suécia e na Indonésia. Possui modo de disparo único e automático.
 st_fn_fnc_name	FN FNC
-st_fn_minimi_description	Metralhadora leve belga, munição: 5.56x45. Arma automática de esquadrão da FN Herstal dos anos 1970, usada pelos EUA como M249. Caixa de 100 balas. Disparo único e automático.
+st_fn_minimi_description	Metralhadora leve belga, munição: 5.56x45. Arma automática de esquadrão da FN Herstal dos anos 1970, usada pelos EUA como M249. Disparo único e automático.
 st_fn_minimi_name	FN Minimi
-st_fn_p90_description	Arma de defesa pessoal belga, munição: 5.7x28. Desenvolvida pela FN Herstal por volta de 1990 junto com seu próprio cartucho; um bullpup com carregador de 50 balas deitado sobre a arma. Usada por forças especiais e polícias de muitos países. Possui modo de disparo único e automático.
+st_fn_p90_description	Arma de defesa pessoal belga, munição: 5.7x28. Desenvolvida pela FN Herstal por volta de 1990 junto com seu próprio cartucho; um bullpup com carregador deitado sobre a arma. Usada por forças especiais e polícias de muitos países. Possui modo de disparo único e automático.
 st_fn_p90_name	FN P90
 st_fort401_foregrip_desc	Recuo -3.5%. Tempo de mira +1.2%.
 st_fort401_foregrip_name	Empunhadura padrão Fort-401
-st_fort_17_description	Pistola semiautomática ucraniana, munição: 9x18. Produzida desde 2004. Foi usada pelas tropas internas e por algumas unidades de forças especiais. Carregador de 12 balas. 
+st_fort_17_description	Pistola semiautomática ucraniana, munição: 9x18. Produzida desde 2004. Foi usada pelas tropas internas e por algumas unidades de forças especiais. 
 st_fort_17_name	Fort 17
-st_fort_401_description	Metralhadora leve ucraniana, munição: 7.62x51. Uma Negev fabricada sob licença em Vinnytsia, alimentada por uma caixa de 100 balas.
+st_fort_401_description	Metralhadora leve ucraniana, munição: 7.62x51. Uma Negev fabricada sob licença em Vinnytsia, alimentada por uma caixa.
 st_fort_401_name	Fort-401
 st_fov_option	Campo de visão
 st_freedom_026_boots_desc	Botas blindadas pesadas nas cores da Liberdade, usadas com armadura pesada.
@@ -2610,13 +2610,13 @@ st_hide_interface_action	Ocultar interface
 st_hide_quest_list	Esconder a janela de missões
 st_hide_spam_option	Desativar chat de voz
 st_hide_squad_list	Esconder a janela do esquadrão
-st_hk416_description	Rifle de assalto alemão, munição: 5.56x45. Evolução do projeto AR-15 feita pela Heckler & Koch, com pistão de gás de curso curto; lançado em meados dos anos 2000 e usado por forças especiais e pelos exércitos de vários países da OTAN. Este vem com mira holográfica EOTech 552. Carregador de 30 balas. Possui modo de disparo único e automático.
+st_hk416_description	Rifle de assalto alemão, munição: 5.56x45. Evolução do projeto AR-15 feita pela Heckler & Koch, com pistão de gás de curso curto; lançado em meados dos anos 2000 e usado por forças especiais e pelos exércitos de vários países da OTAN. Este vem com mira holográfica EOTech 552. Possui modo de disparo único e automático.
 st_hk416_name	H&K 416A5
-st_hk_mp7_description	Arma de defesa pessoal alemã, munição: 4.6x30. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho, feito para perfurar coletes balísticos; lançada em 2001 e usada pela Bundeswehr e por unidades especiais da polícia. Carregador de 20 balas. Possui modo de disparo único e automático.
+st_hk_mp7_description	Arma de defesa pessoal alemã, munição: 4.6x30. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho, feito para perfurar coletes balísticos; lançada em 2001 e usada pela Bundeswehr e por unidades especiais da polícia. Possui modo de disparo único e automático.
 st_hk_mp7_name	H&K MP7
-st_hk_mp7_silencer_description	Arma de defesa pessoal alemã, munição: 4.6x30, aqui na versão MP7A1 com supressor. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho perfurante e usada pela Bundeswehr e por unidades especiais da polícia. Carregador de 20 balas. Possui modo de disparo único e automático.
+st_hk_mp7_silencer_description	Arma de defesa pessoal alemã, munição: 4.6x30, aqui na versão MP7A1 com supressor. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho perfurante e usada pela Bundeswehr e por unidades especiais da polícia. Possui modo de disparo único e automático.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Arma de defesa pessoal alemã, munição: 4.6x30, aqui na versão MP7A1 com supressor. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho perfurante e usada pela Bundeswehr e por unidades especiais da polícia. Carregador de 20 balas. Possui modo de disparo único e automático. Versão premium com camuflagem especial.
+st_hk_mp7_silencer_special_description	Arma de defesa pessoal alemã, munição: 4.6x30, aqui na versão MP7A1 com supressor. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho perfurante e usada pela Bundeswehr e por unidades especiais da polícia. Possui modo de disparo único e automático. Versão premium com camuflagem especial.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Lenda"
 st_hold_artifact_action	Segurar artefato
 st_hour_short	h.
@@ -2725,14 +2725,14 @@ st_izh27_description	Descrição ainda não disponível.
 st_izh27_name	MP-27M Lancaster
 st_izh27_premium_2_description	Escopeta russa de canos sobrepostos, calibre 12. Fabricada pela Fábrica Mecânica de Izhevsk sob a marca Baikal, é uma das espingardas de dois canos de caça e tiro esportivo mais difundidas. Dois canos, um tiro cada. Dispara um cano por vez ou os dois de uma vez. Versão premium com camuflagem especial.
 st_izh27_premium_2_name	MP-27M "Raio"
-st_jackhammer_description	Escopeta automática americana, munição: 12/70. Bullpup com tambor rotativo de 10 cartuchos; dispara apenas no automático.
+st_jackhammer_description	Escopeta automática americana, munição: 12/70. Bullpup com tambor rotativo; dispara apenas no automático.
 st_jackhammer_name	Pancor Jackhammer
 st_jump_action	Pular
-st_kedr_description	Submetralhadora soviética, munição: 9x18 PM. Projetada por Yevgeny Dragunov no início dos anos 1970; a produção em série só começou nos anos 1990, para o Ministério do Interior russo e a polícia. Carregador de 30 balas. Possui modo de disparo único e automático.
+st_kedr_description	Submetralhadora soviética, munição: 9x18 PM. Projetada por Yevgeny Dragunov no início dos anos 1970; a produção em série só começou nos anos 1990, para o Ministério do Interior russo e a polícia. Possui modo de disparo único e automático.
 st_kedr_name	PP-91 "Kedr"
 st_kg_postfix	kg
 st_kick_clan_message	Você tem certeza que quer expulsar o jogador do Clã?
-st_kiparis_description	A submetralhadora 9x18 PM foi projetada em 1970, mas nunca foi produzida em massa. Foram mais utilizadas em 1990 quando surgiu a necessidade de submetralhadoras dentro das forças no Ministério no Interior na Rússia. Equipada com carregador de 30 balas.
+st_kiparis_description	A submetralhadora 9x18 PM foi projetada em 1970, mas nunca foi produzida em massa. Foram mais utilizadas em 1990 quando surgiu a necessidade de submetralhadoras dentro das forças no Ministério no Interior na Rússia.
 st_kiparis_name	OTs-02 Kiparis
 st_knowledge_skills_descr	Explorando o novo mundo, você aprenderá a lidar melhor com artefatos e anomalias.
 st_knowledge_skills_name	Conhecimento do mundo
@@ -2750,7 +2750,7 @@ st_knw_protecting_desc	Dentro de uma anomalia, você ganha proteção extra cont
 st_knw_protecting_name	Escudo da anomalia
 st_knw_synergy_desc	O poder dos artefatos cresce proporcionalmente à quantidade deles.
 st_knw_synergy_name	Sinergia
-st_kriss_vector_description	Submetralhadora americana, munição: .45 ACP. Lançada pela KRISS nos anos 2000; seu sistema de recuo move o ferrolho para baixo, o que impede o cano de subir. Esta vem com colimador Walther Competition II. Carregador de 30 balas. Possui modo de disparo único, em rajada e automático.
+st_kriss_vector_description	Submetralhadora americana, munição: .45 ACP. Lançada pela KRISS nos anos 2000; seu sistema de recuo move o ferrolho para baixo, o que impede o cano de subir. Esta vem com colimador Walther Competition II. Possui modo de disparo único, em rajada e automático.
 st_kriss_vector_name	KRISS Vector
 st_l85a2_description	Rifle de assalto bullpup britânico, munição: 5.56x45. O rifle padrão do Exército Britânico.
 st_l85a2_name	L85A2
@@ -2811,9 +2811,9 @@ st_login_menu_status_user_not_confirmed	Sua conta não foi verificada. Use o lin
 st_login_str	E-mail
 st_lost_modifier	Você perdeu a modificação
 st_loyalty_bonus_rep	Bônus de lealdade
-st_m4a1_description	Carabina americana, munição: 5.56x45. Versão encurtada e mais leve do rifle M16, adotada pelas forças armadas dos EUA nos anos 1990; a versão M4A1 dispara no automático e é usada por forças especiais. Carregador de 30 balas. Possui modo de disparo único e automático.
+st_m4a1_description	Carabina americana, munição: 5.56x45. Versão encurtada e mais leve do rifle M16, adotada pelas forças armadas dos EUA nos anos 1990; a versão M4A1 dispara no automático e é usada por forças especiais. Possui modo de disparo único e automático.
 st_m4a1_name	M4A1
-st_magnum_description	Um revólver de seis balas com calibre .357 Magnum. Foi criado em 1955. Alguns acreditam que é um dos melhores da sua classe. Destacado por sua suavidade e alta precisão.
+st_magnum_description	Um revólver de calibre .357 Magnum. Foi criado em 1955. Alguns acreditam que é um dos melhores da sua classe. Destacado por sua suavidade e alta precisão.
 st_magnum_name	Colt Python
 st_magpul_afg1_foregrip_desc	Recuo -3.5%. Tempo de mira +1.2%.
 st_magpul_afg1_foregrip_name	Empunhadura AFG-1
@@ -2821,7 +2821,7 @@ st_maintenance	A manutenção dos servidores está em andamento. O aplicativo se
 st_map	Mapa
 st_map_hint_13_1	Encontre o artefato Brilho da Floresta
 st_map_hint_13_2	Leve o "Brilho da Floresta" para a sua base
-st_map_hint_13_3	Colete 5 artefatos para vencer
+st_map_hint_13_3	Artefatos para vencer: {st_mode_13_description:mode/parameters/score}
 st_match_items_found	Encontrado
 st_match_making_level	Nível da partida
 st_match_rewards	Recompensa da partida
@@ -2877,7 +2877,7 @@ st_message_reroll_text	Desfazer a Árvore?
 st_messages_censor_option	Ativar censura nas mensagens
 st_messages_only_from_friends_option	Aceitar mensagens privadas apenas de amigos
 st_microphone_sensitivity_option	Sensibilidade do microfone
-st_military_medkit_description	Cura totalmente braços e pernas. Restaura 60% da vida do corpo e da cabeça e alivia 50% da dor.
+st_military_medkit_description	Cura totalmente braços e pernas. Cura parcialmente o corpo e a cabeça e alivia a dor.
 st_military_medkit_name	Kit médico militar
 st_minimap	Minimapa
 st_minimap_bottom	Minimapa inferior esquerdo
@@ -2902,9 +2902,9 @@ st_mode_05_description	Seu objetivo é tomar o controle das Unidades de Pesquisa
 st_mode_05_name	Captura de Ponto
 st_mode_08_description	Cada um por si. A partida termina quando alguém atinge a meta de eliminações ou o tempo acaba. Vence o soldado com mais eliminações.
 st_mode_08_name	Todos contra Todos
-st_mode_12_description	Congele todos os adversários. Vence a primeira equipe a ganhar 5 rodadas. Fique a até 2 m de um aliado congelado por 4 segundos para descongelá-lo.
+st_mode_12_description	Congele todos os adversários para vencer a rodada. Fique ao lado de um aliado congelado para descongelá-lo.
 st_mode_12_name	Pique-Congela
-st_mode_13_description	Encontre o artefato "Brilho da Floresta" e leve-o para a sua base. Colete 5 artefatos para vencer.
+st_mode_13_description	Encontre o artefato "Brilho da Floresta" e leve-o para a sua base. Artefatos para vencer: {mode/parameters/score}.
 st_mode_13_name	Caça ao Artefato
 st_mode_19_description	Cada um por si. O tempo em que você carrega uma bateria conta e não se perde com a morte nem ao perder a bateria. Vence quem primeiro segurar uma bateria por 2:00 no total; se o tempo acabar, vence quem a segurou por mais tempo.
 st_mode_19_name	FFA: Pegue a bateria
@@ -2921,7 +2921,7 @@ st_money_reward_premium	Bônus Premium
 st_money_reward_quest	Recompensa da missão
 st_monitor_ajust	Ajustes do monitor
 st_monitor_count_option	Monitor ativo
-st_mosin_description	Rifle de ferrolho. Foi adotado pelo Exército Imperial Russo. Muito utilizado durante a Primeira e Segunda Guerra Mundial. Equipado com um carregador de 5 balas. Munição: 7.62x54 mm
+st_mosin_description	Rifle de ferrolho. Foi adotado pelo Exército Imperial Russo. Muito utilizado durante a Primeira e Segunda Guerra Mundial. Equipado com um carregador fixo. Munição: 7.62x54 mm
 st_mosin_name	Carabina Mosin
 st_motion_blur_amount_options	Desfoque de movimento
 st_mouse_invertion_option	Inverter Mouse
@@ -2937,13 +2937,13 @@ st_movement_speed_description	Velocidade de movimento:
 st_movement_speed_name	Rápido
 st_movement_speed_when_aiming_description	Velocidade de movimento em quanto mira:
 st_movement_speed_when_aiming_name	Postura de combate
-st_mp153_description	Escopeta Semi-automática russa. Devido ao seu baixo preço e confiabilidade, a arma foi muito bem aceitada como rifle de esporte e caça. Equipado com um tubo de munição com 4 balas. Munição: 12x70
+st_mp153_description	Escopeta Semi-automática russa. Devido ao seu baixo preço e confiabilidade, a arma foi muito bem aceitada como rifle de esporte e caça. Equipado com um tubo de munição. Munição: 12x70
 st_mp153_name	MP-154 "Baikal"
 st_mp443_description	Pistola militar russa, munição: 9x19. Adotada em 2003 para substituir a Makarov.
 st_mp443_name	MP-443 Grach
 st_mp5a1_description	Submetralhadora alemã, munição: 9x19. Um clássico das polícias e forças especiais, com ferrolho retardado por roletes.
 st_mp5a1_name	H&K MP5
-st_msbs_carbine_description	Carabina modular polonesa, munição: 5.56x45. Desenvolvida nos anos 2010 pela Universidade Militar de Tecnologia de Varsóvia e pela Fabryka Broni de Radom; adotada pelo exército polonês como Grot. Esta vem com mira holográfica EOTech 552. Carregador de 30 balas. Possui modo de disparo único, em rajada e automático.
+st_msbs_carbine_description	Carabina modular polonesa, munição: 5.56x45. Desenvolvida nos anos 2010 pela Universidade Militar de Tecnologia de Varsóvia e pela Fabryka Broni de Radom; adotada pelo exército polonês como Grot. Esta vem com mira holográfica EOTech 552. Possui modo de disparo único, em rajada e automático.
 st_msbs_carbine_name	MSBS Radon
 st_multiplicative_breath_vibration_modifier	Balançar da mira
 st_multiplicative_chamber_a_round_time_modifier	Tempo da bala
@@ -3066,9 +3066,9 @@ st_muzzle_zenit_dtk4_m24x15_muzzlebrake_name	Freio de boca Zenit DTK-4, M24x1.5
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_description	
 st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Quebra-chamas Zenit DTK-4, M30x1
 st_my_place	Meu Rank
-st_neostead_description	Escopeta pump sul-africana, calibre 12. Projetada nos anos 1990 por Tony Neophytou no formato bullpup; tem dois tubos de munição acima do cano, e a telha é empurrada para a frente para acionar o mecanismo. Comporta 12 cartuchos. Apenas disparo único.
+st_neostead_description	Escopeta pump sul-africana, calibre 12. Projetada nos anos 1990 por Tony Neophytou no formato bullpup; tem dois tubos de munição acima do cano, e a telha é empurrada para a frente para acionar o mecanismo. Apenas disparo único.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Escopeta pump sul-africana, calibre 12. Projetada nos anos 1990 por Tony Neophytou no formato bullpup; tem dois tubos de munição acima do cano, e a telha é empurrada para a frente para acionar o mecanismo. Comporta 12 cartuchos. Apenas disparo único. Versão premium com camuflagem especial.
+st_neostead_premium_description	Escopeta pump sul-africana, calibre 12. Projetada nos anos 1990 por Tony Neophytou no formato bullpup; tem dois tubos de munição acima do cano, e a telha é empurrada para a frente para acionar o mecanismo. Apenas disparo único. Versão premium com camuflagem especial.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	X novos itens na loja:
 st_new_level_reached	Você atingiu um novo nível!
@@ -3103,7 +3103,7 @@ st_on_spawn_victory_item	A Bateria está carregada! Leve-a para sua Base.
 st_one_handed	Secundário
 st_online_store	Comprar ouro
 st_onyx_activation_hint	Ônix ativado! Por %s s, as balas que atingem você causam menos dano e perfuram menos a armadura.
-st_onyx_pickup_hint	Artefato Ônix. Reduz em 5% o dano e a penetração das balas que atingem o jogador.
+st_onyx_pickup_hint	Artefato Ônix. Reduz em {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}% o dano e a penetração das balas que atingem o jogador.
 st_open	Abrir
 st_options_2taa	2xTAA
 st_options_adjust_gamma	Gamma:
@@ -3138,7 +3138,7 @@ st_options_video	Gráficos
 st_options_voice	Voz:
 st_options_volume	Volume:
 st_other	Outro
-st_ots14_description	Rifle de assalto bullpup russo, munição: 9x39. Criado pelo TsKIB SOO nos anos 1990 com base na AKS-74U, para unidades especiais. Carregador de 20 balas. Disparo único e automático.
+st_ots14_description	Rifle de assalto bullpup russo, munição: 9x39. Criado pelo TsKIB SOO nos anos 1990 com base na AKS-74U, para unidades especiais. Disparo único e automático.
 st_ots14_name	OTs-14 "Groza"
 st_oust_commander	Mudar Comandante
 st_overweight_penalty_description	A influência do peso na velocidade de movimento:
@@ -3185,7 +3185,7 @@ st_physical_skills_name	Preparo físico
 st_picatinny_scope_medium_name	Ópticas / colimadores
 st_pickup_item	Pegar ({USE})
 st_ping_postfix	ms
-st_pkp_pecheneg_description	Metralhadora de uso geral russa, munição: 7.62x54R. Desenvolvida pelo TsNIITochMash com base na PKM e adotada em 2001; seu cano pesado com camisa de resfriamento forçado a ar permite rajadas longas sem trocar o cano. Alimentada por cinta de 100 balas. Possui modo de disparo único e automático.
+st_pkp_pecheneg_description	Metralhadora de uso geral russa, munição: 7.62x54R. Desenvolvida pelo TsNIITochMash com base na PKM e adotada em 2001; seu cano pesado com camisa de resfriamento forçado a ar permite rajadas longas sem trocar o cano. Alimentada por cinta. Possui modo de disparo único e automático.
 st_pkp_pecheneg_foregrip_desc	Recuo -3.5%. Tempo de mira +1.2%.
 st_pkp_pecheneg_foregrip_name	Empunhadura padrão da PKP
 st_pkp_pecheneg_name	PKP "Pecheneg"
@@ -3198,7 +3198,7 @@ st_player_level	NÍVEL
 st_player_not_found	Jogador não encontrado.
 st_player_skills_check_failed	Erro ao confirmar os pontos.
 st_players_list_filter_text	Filtrar por nome
-st_pm_description	Pistola Makarov. Projetada em 1948 para substituir a Tokarev. Foi adotada pelo exército e a policia russa. Equipada com um carregador de 8 balas. Munição: 9x18 PM
+st_pm_description	Pistola Makarov. Projetada em 1948 para substituir a Tokarev. Foi adotada pelo exército e a policia russa. Munição: 9x18 PM
 st_pm_name	PM
 st_pockets	Bolsos
 st_point	ponto
@@ -3207,7 +3207,7 @@ st_points_earned	Seu Nível
 st_post_process_options	Qualidade do pós-processamento
 st_pp2000_description	Descrição ainda não disponível.
 st_pp2000_name	PP-2000
-st_ppsh_description	Submetralhadora Shpagin, a lendária arma da vitória. Em alguns países foi usada até o fim dos anos 1980. Equipada com carregador de caixa de 35 balas.
+st_ppsh_description	Submetralhadora Shpagin, a lendária arma da vitória. Em alguns países foi usada até o fim dos anos 1980. Equipada com carregador de caixa.
 st_ppsh_name	PPSH-41
 st_premium	Premium
 st_premium_3_day	3 dias
@@ -3312,11 +3312,11 @@ st_regular_money	Prata
 st_reload_speed_description	Velocidade de recarga
 st_reload_speed_name	Recarga
 st_relocate	Realocar
-st_rem700_description	Rifle americano, munição: 7.62x51. Ganhou fama como rifle esportivo, de caça e de precisão. Carregador de 5 balas.
+st_rem700_description	Rifle americano, munição: 7.62x51. Ganhou fama como rifle esportivo, de caça e de precisão.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Rifle americano, munição: 7.62x51. Ganhou fama como rifle esportivo, de caça e de precisão. Carregador de 5 balas. Versão premium com camuflagem especial.
+st_rem700_premium_description	Rifle americano, munição: 7.62x51. Ganhou fama como rifle esportivo, de caça e de precisão. Versão premium com camuflagem especial.
 st_rem700_premium_name	Remingtom 700 "Executor"
-st_rem870_description	Escopeta ação de bomba Americana. Foi muito utilizada por policiais e caçadores. As modificações para caça incluem um tubo de munição com 4 balas. Munição: 12x70
+st_rem870_description	Escopeta ação de bomba Americana. Foi muito utilizada por policiais e caçadores. As modificações para caça incluem um tubo de munição. Munição: 12x70
 st_rem870_name	Remington 870
 st_remove	Remover
 st_remove_from_friends	Remover dos amigos
@@ -3492,7 +3492,7 @@ st_saiga_12_name	Saiga-12K
 st_saiga_12_premium_description	Escopeta semiautomática russa, calibre 12. Fabricada pela Izhmash com base no sistema Kalashnikov nos anos 1990, para caça e serviços de segurança; a versão S tem coronha dobrável. Equipada com carregador de caixa. Apenas disparo único.
 st_saiga_12_premium_name	Saiga-12S
 st_save_password_str	Salvar senha
-st_scar_h_description	Rifle de batalha belga, munição: 7.62x51. O SCAR pesado da FN Herstal, adotado pelas forças especiais dos EUA nos anos 2000. Carregador de 20 balas. Disparo único e automático.
+st_scar_h_description	Rifle de batalha belga, munição: 7.62x51. O SCAR pesado da FN Herstal, adotado pelas forças especiais dos EUA nos anos 2000. Disparo único e automático.
 st_scar_h_name	FN SCAR-H
 st_scav_back_1_desc	Recipiente caseiro para guardar artefatos, adaptado como mochila. Muito útil na hora de sair à caça de artefatos.
 st_scav_back_1_name	Mochila com recipiente
@@ -3500,9 +3500,9 @@ st_scav_boots_1_desc	Botas rústicas achadas num lixão ou tiradas de um cadáve
 st_scav_boots_1_name	Botas de Couro
 st_scav_boots_2_desc	Proteção hermética para as pernas ao andar sobre superfícies tóxicas. Com essas botas dá para chegar a áreas difíceis, onde a maioria dos sobreviventes não consegue entrar.
 st_scav_boots_2_name	Botas de Proteção química
-st_scav_boots_3_desc	Botas resistentes e impermeáveis, com biqueira de aço e forro térmico. Para um coletor, são um achado inestimável. Em clima severo, aumentam muito suas chances de sobrevivência. Aumentam a velocidade de movimento em 2%.
+st_scav_boots_3_desc	Botas resistentes e impermeáveis, com biqueira de aço e forro térmico. Para um coletor, são um achado inestimável. Em clima severo, aumentam muito suas chances de sobrevivência.
 st_scav_boots_3_name	Botas Militares
-st_scav_gloves_1_desc	Luvas simples sem dedos. Mantêm as mãos aquecidas e protegidas nas missões. Confortáveis: não é preciso tirá-las para pegar ou usar algo. Aumentam a velocidade de mira em 2%.
+st_scav_gloves_1_desc	Luvas simples sem dedos. Mantêm as mãos aquecidas e protegidas nas missões. Confortáveis: não é preciso tirá-las para pegar ou usar algo.
 st_scav_gloves_1_name	Luvas de Corte
 st_scav_gloves_2_desc	Luvas isolantes emborrachadas para trabalhar com materiais contaminados e anômalos. Item obrigatório para qualquer caçador de artefatos.
 st_scav_gloves_2_name	Luvas de Proteção química
@@ -3582,7 +3582,7 @@ st_scavengers_win_score_obj	Vença uma partida com baterias entregues:
 st_scavengers_win_x_games_descr	Vivemos num mundo cruel. O vencedor leva tudo, e o perdedor tem que se contentar com as sobras. Lembre-se: a equipe vencedora recebe a recompensa maior.
 st_scavengers_win_x_games_name	Gostinho de vitória
 st_scavengers_win_x_games_obj	Vença partidas:
-st_science_medkit_description	Cura totalmente braços, pernas, tronco e cabeça. Reduz a dor em 50%. Cura intoxicação e envenenamento por radiação.
+st_science_medkit_description	Cura totalmente braços, pernas, tronco e cabeça. Alivia a dor. Cura intoxicação e envenenamento por radiação.
 st_science_medkit_name	Kit Médico Científico
 st_scientists_faction	Instituto
 st_screenshot_action	Captura de tela
@@ -3659,11 +3659,11 @@ st_show_quests_progress_option	Mostrar missões durante a partida
 st_show_shop_action	Loja
 st_show_squad_list	Mostrar janela do esquadrão
 st_skills_already_rerolled	Habilidades já redefinadas
-st_sks_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo de 10 cartuchos.
+st_sks_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo.
 st_sks_name	SKS
-st_sks_premium_2_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo de 10 cartuchos. Versão premium com camuflagem especial.
+st_sks_premium_2_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo. Versão premium com camuflagem especial.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo de 10 cartuchos. Versão premium com camuflagem especial.
+st_sks_premium_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo. Versão premium com camuflagem especial.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Próximo
 st_slide1_text	Olá, Sobrevivente. Você teve sorte de sobreviver ao fim do mundo. Após semanas vagando, você finalmente conseguiu chegar a lugares que ainda não foram absorvidos pela Floresta.
@@ -3689,7 +3689,7 @@ st_snp_steady_grip_desc	Aumenta a precisão de tiro em movimento.
 st_snp_steady_grip_name	Pegada firme
 st_soc_ug_depository_name	Depósito
 st_soc_ug_station_name	Estação
-st_soc_vepr_description	Carabina semiautomática russa da família Vepr, munição: 7.62x39. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa da culatra reforçada da metralhadora RPK, como arma de caça e esportiva. Equipada com carregador de 10 cartuchos. Somente tiro a tiro.
+st_soc_vepr_description	Carabina semiautomática russa da família Vepr, munição: 7.62x39. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa da culatra reforçada da metralhadora RPK, como arma de caça e esportiva. Somente tiro a tiro.
 st_soc_vepr_name	SOK-94
 st_socom16_description	Descrição ainda não disponível.
 st_socom16_name	SOCOM 16
@@ -3708,7 +3708,7 @@ st_speed_booster_description	Bebida energética com cafeína e taurina. Revigora
 st_speed_booster_name	Energético Tornado
 st_spot_action	Marcar inimigos
 st_spring_activation_hint	Mola ativada! Você se move, mira e recupera energia mais rápido. Os tiros reduzem menos sua velocidade.
-st_spring_pickup_hint	Artefato Fonte. Aumenta a velocidade de movimento e de mira em 5%.
+st_spring_pickup_hint	Artefato Fonte. Aumenta a velocidade de movimento e de mira em {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
 st_sprint_action	Correr (Segurar)
 st_sprint_toggle_action	Correr
 st_squad	Esquadrão
@@ -3724,8 +3724,8 @@ st_srp_aim_movement	Movimento ao mirar
 st_srp_ammo069_23mm_r_desc	Cartucho de 23 mm carregado com chumbo, para a KS-23M. Causa alto dano contra alvos sem armadura.
 st_srp_ammo069_23mm_r_name	23x75R, chumbo
 st_srp_ammo_buckshot	Chumbo grosso
-st_srp_ammo_scar_ap_desc	Cartuchos perfurantes 7.62x51 para a FN SCAR-H. Cada bolsa de munição contém 30 cartuchos.
-st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H, pacote de 30 cartuchos
+st_srp_ammo_scar_ap_desc	Cartuchos perfurantes 7.62x51 para a FN SCAR-H.
+st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Balote
 st_srp_ammo_stats	Características da munição
 st_srp_artefact_501_description	Tempo de coleta de artefato:
@@ -3834,7 +3834,7 @@ st_srp_equipment029_edge_helmet_7_desc	Descrição ainda não disponível.
 st_srp_equipment029_edge_helmet_7_name	Capacete de Guerreiro
 st_srp_equipment029_edge_legs_0_desc	Descrição ainda não disponível.
 st_srp_equipment029_edge_legs_0_name	Calças de Pele de Animal
-st_srp_equipment029_edge_legs_1_desc	Calças de couro grosso de mutantes oferecem boa proteção contra anomalias e balas de pequeno calibre. Velocidade de movimento aumentada em 3%.
+st_srp_equipment029_edge_legs_1_desc	Calças de couro grosso de mutantes oferecem boa proteção contra anomalias e balas de pequeno calibre.
 st_srp_equipment029_edge_legs_1_name	Calças de Caçador
 st_srp_equipment029_edge_legs_4_desc	Descrição ainda não disponível.
 st_srp_equipment029_edge_legs_4_name	Calças "Leshy"
@@ -4053,8 +4053,8 @@ st_srp_hud_blackout_intro	Blackout: leve baterias ao dispositivo da sua equipe. 
 st_srp_hud_blackout_start	Blackout\nLeve baterias ao dispositivo da sua equipe.\nHUD e indicadores de acerto ficam ocultos. Segure Tab para ver munição e vida.
 st_srp_hud_freeze_draw	Empate
 st_srp_hud_freeze_frozen	Congelado (%1$s)
-st_srp_hud_freeze_help	Congele todos os adversários. A primeira equipe a vencer 5 rodadas ganha. Fique a até 2 m de um aliado congelado por 4 segundos para descongelá-lo.
-st_srp_hud_freeze_lose	Derrota — os adversários venceram cinco rodadas.
+st_srp_hud_freeze_help	Congele todos os adversários para vencer a rodada. Fique ao lado de um aliado congelado para descongelá-lo.
+st_srp_hud_freeze_lose	Derrota
 st_srp_hud_freeze_reveal_enemy	Último adversário revelado em %1$s s
 st_srp_hud_freeze_reveal_self	Você será revelado em %1$s s
 st_srp_hud_freeze_reveal_teammate	Seu último aliado será revelado em %1$s s
@@ -4065,9 +4065,9 @@ st_srp_hud_freeze_round_draw	Rodada empatada. Reiniciando em %1$s s.
 st_srp_hud_freeze_round_lose	Rodada perdida. Próxima rodada em %1$s s.
 st_srp_hud_freeze_round_win	Rodada vencida. Próxima rodada em %1$s s.
 st_srp_hud_freeze_standing	Em combate: sua equipe %1$s — adversários %2$s
-st_srp_hud_freeze_start	Pique-Congela\nUm acerto letal congela. Congele toda a equipe adversária para vencer a rodada.\nFique ao lado de um aliado congelado para descongelá-lo.\nVence a primeira equipe a ganhar 5 rodadas.
+st_srp_hud_freeze_start	Pique-Congela\nUm acerto letal congela. Congele toda a equipe adversária para vencer a rodada.\nFique ao lado de um aliado congelado para descongelá-lo.
 st_srp_hud_freeze_thawing	Descongelando aliado…
-st_srp_hud_freeze_win	Vitória — cinco rodadas vencidas.
+st_srp_hud_freeze_win	Vitória
 st_srp_hud_friend_not_sent	Pedido de amizade não enviado
 st_srp_hud_friend_sent	Pedido de amizade enviado
 st_srp_hud_mute_hide	Ocultar chat
@@ -4525,11 +4525,11 @@ st_srp_weapon069_famas_desc	Rifle de assalto bullpup francês, munição: 5.56x4
 st_srp_weapon069_famas_name	FAMAS
 st_srp_weapon069_g3sg1_desc	Rifle de atirador alemão, munição: 7.62x51. Possui modos de disparo único e rajada de três tiros.
 st_srp_weapon069_g3sg1_name	H&K G3SG/1
-st_srp_weapon069_ks_23m_desc	Carabina russa de ação de bomba, munição: 23x75R. Equipada com um carregador tubular de 4 cartuchos.
+st_srp_weapon069_ks_23m_desc	Carabina russa de ação de bomba, munição: 23x75R. Equipada com um carregador tubular.
 st_srp_weapon069_ks_23m_name	KS-23M
 st_srp_weapon069_mauser_m712_desc	Pistola automática alemã, munição: 7.62x25. Possui modo de disparo único e automático.
 st_srp_weapon069_mauser_m712_name	Mauser M.712
-st_srp_weapon069_ppsh_drum_desc	Submetralhadora Shpagin com carregador tambor de 71 balas, munição: 7.62x25. Possui modo de disparo único e automático.
+st_srp_weapon069_ppsh_drum_desc	Submetralhadora Shpagin com carregador tambor, munição: 7.62x25. Possui modo de disparo único e automático.
 st_srp_weapon069_ppsh_drum_name	PPSH-41 "Tambor"
 st_srp_weapon_aim_zoom	Zoom base da mira
 st_srp_weapon_chamber	Tempo de engatilhar
@@ -4663,7 +4663,7 @@ st_survival_notes_complete	Você terminou
 st_survival_skills_label	Sobrevivência
 st_sv_98_description	Descrição ainda não disponível.
 st_sv_98_name	SV-98
-st_svd_description	Rifle de precisão semiautomático Dragunov, munição: 7.62x54. Por muitos anos foi o principal rifle de precisão do exército da URSS. Carregador de 5 balas. 
+st_svd_description	Rifle de precisão semiautomático Dragunov, munição: 7.62x54. Por muitos anos foi o principal rifle de precisão do exército da URSS. 
 st_svd_name	SVD
 st_svu_a_description	Rifle de atirador bullpup russo, munição: 7.62x54R. Uma SVD encurtada para combate a curta distância, semiautomática.
 st_svu_a_name	SVU
@@ -4681,7 +4681,7 @@ st_to_all	Para todos
 st_top100	Top 100
 st_total	Total
 st_tournaments	Torneios
-st_toz122_description	Carabina raiada de repetição, munição: 7.62x51. Projetada especialmente para caça amadora e profissional. Carregador de 5 balas.
+st_toz122_description	Carabina raiada de repetição, munição: 7.62x51. Projetada especialmente para caça amadora e profissional.
 st_toz122_name	TOZ-122
 st_toz34_description	Escopeta de caça de canos sobrepostos, munição: 12x70. Uma das primeiras escopetas de caça fabricadas em série. Destaca-se pelo baixo peso e pelo ótimo agrupamento. 
 st_toz34_name	TOZ-34
@@ -4691,7 +4691,7 @@ st_trap_damage	Dano da armadilha
 st_treasure_map_advert	Use o Mapa do Tesouro para pegar mais itens.
 st_troy_modular_foregrip_desc	Recuo -3.5%. Tempo de mira +1.2%.
 st_troy_modular_foregrip_name	Empunhadura Modular Troy
-st_tt_description	Pistola Tula-Tokarev, adotada em 1933, munição: 7.62x25mm. Projetada nos anos 1930, tornou-se a primeira pistola semiautomática do exército da URSS. Carregador de 8 balas.
+st_tt_description	Pistola Tula-Tokarev, adotada em 1933, munição: 7.62x25mm. Projetada nos anos 1930, tornou-se a primeira pistola semiautomática do exército da URSS.
 st_tt_name	TT-33
 st_turn_down_action	
 st_turn_left_action	
@@ -4750,17 +4750,17 @@ st_uzi_premium_2_description	Submetralhadora, munição: 9x19. Projetada em 1954
 st_uzi_premium_2_name	UZI "Sombra"
 st_val_description	Descrição ainda não disponível.
 st_val_name	AS "Val"
-st_valmet_description	Rifle de assalto finlandês, munição: 7.62x39. Baseado no projeto Kalashnikov, foi fabricado pela Valmet e pela Sako e adotado pelas Forças de Defesa da Finlândia em 1962, o que lhe deu o nome. Conhecido pela precisão e confiabilidade em condições árticas. Equipado com carregador de 30 balas. Possui modo de disparo único e automático.
+st_valmet_description	Rifle de assalto finlandês, munição: 7.62x39. Baseado no projeto Kalashnikov, foi fabricado pela Valmet e pela Sako e adotado pelas Forças de Defesa da Finlândia em 1962, o que lhe deu o nome. Conhecido pela precisão e confiabilidade em condições árticas. Possui modo de disparo único e automático.
 st_valmet_name	Valmet Rk.62
-st_vepr_12_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Equipada com carregador de 8 cartuchos. Apenas disparo único.
+st_vepr_12_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Apenas disparo único.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Equipada com carregador de 8 cartuchos. Apenas disparo único. Versão Premium com camuflagem especial.
+st_vepr_12_premium_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Apenas disparo único. Versão Premium com camuflagem especial.
 st_vepr_12_premium_name	Vepr-12 "Molot"
 st_vepr_description	Descrição ainda não disponível.
 st_vepr_name	Vepr
-st_vepr_premium_description	Carabina russa da família Vepr, munição: 5.45x39. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK-74. Equipada com carregador de 30 balas. Possui modo de disparo único e automático. Versão Premium com camuflagem especial.
+st_vepr_premium_description	Carabina russa da família Vepr, munição: 5.45x39. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK-74. Possui modo de disparo único e automático. Versão Premium com camuflagem especial.
 st_vepr_premium_name	Vepr "Andarilho"
-st_vhs_2_description	Rifle de assalto bullpup croata, munição: 5.56x45. Fabricado pela HS Produkt, em serviço na Croácia desde os anos 2010. Carregador de 30 balas. Disparo único e automático.
+st_vhs_2_description	Rifle de assalto bullpup croata, munição: 5.56x45. Fabricado pela HS Produkt, em serviço na Croácia desde os anos 2010. Disparo único e automático.
 st_vhs_2_name	VHS-2
 st_victory	Vitória
 st_victory_screen_no_dropped_item	Você não encontrou nada no campo de batalha.
@@ -4771,18 +4771,18 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Chat de voz
 st_vsk94_description	Descrição ainda não disponível.
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Rifle de precisão russo, munição: 9x39. Desenvolvido pelo escritório KBP de Tula nos anos 1990 com base no 9A-91, com silenciador e coronha de precisão; feito para tiros silenciosos a curta e média distância. Equipado com carregador de 20 balas. Possui modo de disparo único e automático. Versão Premium com camuflagem especial.
+st_vsk94_premium_description	Rifle de precisão russo, munição: 9x39. Desenvolvido pelo escritório KBP de Tula nos anos 1990 com base no 9A-91, com silenciador e coronha de precisão; feito para tiros silenciosos a curta e média distância. Possui modo de disparo único e automático. Versão Premium com camuflagem especial.
 st_vsk94_premium_name	VSK-94 "Guardião"
 st_vss_bundle_descr	<white>Contém os seguintes itens:\n- VSS "Vintorez" melhorado.\n- 1000 balas de munição 9x39 SP-5.</white>\n
 st_vss_bundle_name	Pacote VSS "Vintorez"
 st_vss_description	Descrição ainda não disponível.
 st_vss_name	VSS "Vintorez"
-st_vssk_camo_description	Rifle de precisão russo de ferrolho, munição: 12.7x55. Desenvolvido pelo TsKIB SOO de Tula nos anos 2000 com um grande silenciador, para unidades especiais que precisam de tiros silenciosos contra alvos atrás de cobertura ou com colete balístico. Equipado com carregador de 5 balas. Apenas disparo único. Versão com camuflagem especial.
+st_vssk_camo_description	Rifle de precisão russo de ferrolho, munição: 12.7x55. Desenvolvido pelo TsKIB SOO de Tula nos anos 2000 com um grande silenciador, para unidades especiais que precisam de tiros silenciosos contra alvos atrás de cobertura ou com colete balístico. Apenas disparo único. Versão com camuflagem especial.
 st_vssk_camo_name	SV-1367 "Dusk"
 st_vssk_description	Descrição ainda não disponível.
 st_vssk_name	VSSK "Vychlop"
 st_vsync_option	Sincronização vertical
-st_vz58_description	Rifle de assalto tchecoslovaco, munição: 7.62x39. Projetado por Jiří Čermák e adotado em 1958; parece uma Kalashnikov, mas funciona com seu próprio pistão de curso curto e sistema de trancamento. A versão P tem coronha fixa de madeira. Equipado com carregador de 30 balas. Possui modo de disparo único e automático.
+st_vz58_description	Rifle de assalto tchecoslovaco, munição: 7.62x39. Projetado por Jiří Čermák e adotado em 1958; parece uma Kalashnikov, mas funciona com seu próprio pistão de curso curto e sistema de trancamento. A versão P tem coronha fixa de madeira. Possui modo de disparo único e automático.
 st_vz58_name	VZ. 58 P
 st_waiting_for_players	Esperando por jogadores:
 st_walther_competition2_collimator_desc	Colimador alemão de ponto vermelho fabricado pela Walther, criado originalmente para tiro esportivo. Seu corpo tubular abriga um ponto de mira iluminado.
@@ -4802,7 +4802,7 @@ st_weapon_switching	Aguarde a troca de arma
 st_wear	Aplicar
 st_weight_booster_description	Proteína com nutrientes essenciais para o crescimento muscular e o aumento da força. Porém, usá-la sem esforço físico é inútil.
 st_weight_booster_name	Proteína de Força Anômala
-st_winchester1894_description	Desenvolvido por um engenheiro americano em 1894, este rifle foi fabricado até 2006, o que o tornou um dos rifles de caça mais conhecidos e populares. Ação por alavanca, com carregador tubular de 6 balas.
+st_winchester1894_description	Desenvolvido por um engenheiro americano em 1894, este rifle foi fabricado até 2006, o que o tornou um dos rifles de caça mais conhecidos e populares. Ação por alavanca, com carregador tubular.
 st_winchester1894_name	Winchester 1894
 st_wrong_skill_points_count	Número errado de pontos de habilidade
 st_wrong_symbol_clan_string	O texto possui caracteres não válidos

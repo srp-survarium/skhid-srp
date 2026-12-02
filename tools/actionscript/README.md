@@ -77,11 +77,21 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   column's. The lobby reads `scripts/content-edit/modifications.tsv` so
   (`survarium.data.ModificationValues`): the movie and the game read one file. build-content
   keys the movie's cache by those tables too.
+- **Made data.** A table the movie needs that the repository's own files give (the lobby's muzzle
+  devices' and grips' slots and stats of `scripts/weapon-modules`, the golden copies and other forms
+  of `scripts/content-edit/items.tsv`) is not kept in the tree either: `movie.json`'s `made`,
+  `{"<package path>/<Class>": "<a script of the repository>"}`, runs `python3 -I <script> <Class>`
+  at every build, which prints the table as `tables/` has them. build-content keys the movie's cache
+  by what they print.
 - **Derived data.** What the movie shows of the game data it ships with (the lobby's: what each item
-  can roll, which only the server's rule over the built game data says) is `movie.json`'s `derived`,
-  `{"<package path>/<Class>": [<columns>]}`: `build --derived <folder>` writes each as `data` does,
-  of `<folder>/<Class>.tsv` (those columns); without `--derived`, empty (a build for a check).
-  release/build-content makes the folder after its packs and edit lists (`srp-lobby-rolls`) and
+  can roll, which only the server's rule over the built game data says; the weapons' second sights,
+  which the modules table the packs ship says) is `movie.json`'s `derived`,
+  `{"<package path>/<Class>": [<columns>]}` (a table as `data`'s) or
+  `{"<package path>/<Class>": {"<list>": ["<field>:<type>", ...]}}` (a table as `tables/`' with those
+  lists, each a constant even empty): `build --derived <folder>` writes each of
+  `<folder>/<Class>.tsv` (those columns); without `--derived`, empty (a build for a check, or a
+  harness's own folder).
+  release/build-content makes the folder after its packs and edit lists (`srp-lobby-tables`) and
   puts the code built with it into the movie (`recoded`, what the packs drew kept); tools/test-patch
   of the setup's game.
 - The build checks what the movie needs to load: every ABC block parses, and
