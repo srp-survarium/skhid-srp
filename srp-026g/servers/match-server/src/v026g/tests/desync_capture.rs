@@ -176,7 +176,7 @@ fn an_unanswered_capture_request_does_not_take_the_next_upload() {
     let asked = bench.clients[1].upload_requests;
     // Player 0 goes wrong: player 1 (the best link; the lowest place of
     // equal ones) is asked again, and player 0 is resynced. That split is
-    // captured too: the first healed and counted for nothing.
+    // captured too: only player 1 cools down from the first.
     let from = bench.clients[0].clock();
     bench.clients[0].sim.salt_from = Some((from, 9));
     assert!(bench.until(15_000, |bench| bench.game().resyncs(0) == 1));
