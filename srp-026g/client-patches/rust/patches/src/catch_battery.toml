@@ -79,6 +79,11 @@ handler = "on_tick"
 site = "statistics.victory_item_event"
 handler = "on_statistics"
 
+# no "bring the battery to your base" at one's own take: there are no bases
+[[hook]]
+site = "game_world_ui.bring_to_base"
+handler = "on_bring_to_base"
+
 # a carrier on everyone's minimap
 [[hook]]
 site = "minimap.enemy_spotted"

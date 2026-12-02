@@ -21,7 +21,7 @@
 //!   a take, a drop or a spot reports to them, and is not counted.
 //! - **The hud**: the held times, the lying batteries (`catch_battery_update`,
 //!   `catch_battery_held`), the start and end messages; a carrier on the
-//!   minimap for everyone.
+//!   minimap for everyone; no "bring the battery to your base" at a take.
 
 #![forbid(unsafe_code)]
 
@@ -40,7 +40,7 @@ use crate::vostok::log::{self, Piece};
 use crate::vostok::statistics::ScoreEvent;
 use crate::vostok::world::WorldKey;
 use crate::vostok::{
-    CatchBatteryOnContainersExit, CatchBatteryOnEnemyExit, CatchBatteryOnSpawnersExit, CatchBatteryOnStatisticsExit,
+    CatchBatteryOnBringToBaseExit, CatchBatteryOnContainersExit, CatchBatteryOnEnemyExit, CatchBatteryOnSpawnersExit, CatchBatteryOnStatisticsExit,
     Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, OrigCtbCookCreate, OrigCtbCookSize,
     OrigGatherRuleDeserialize, OrigGatherRuleMatchReady, OrigGatherRuleSelectSpawners, OrigGatherRuleSerialize,
     OrigGatherRuleSetCore, Thread,
@@ -321,6 +321,15 @@ pub fn on_statistics(ctx: &mut Context<'_>) -> Flow<CatchBatteryOnStatisticsExit
         Flow::Exit(CatchBatteryOnStatisticsExit::Quiet)
     } else {
         Flow::Continue
+    }
+}
+
+/// on_victory_item_put_take at the viewer's own take: the battery modes'
+/// "bring the battery to your base" is not shown, there are no bases.
+pub fn on_bring_to_base(ctx: &mut Context<'_>) -> Flow<CatchBatteryOnBringToBaseExit> {
+    match playing(ctx.thread()) {
+        Some(_) => Flow::Exit(CatchBatteryOnBringToBaseExit::Quiet),
+        None => Flow::Continue,
     }
 }
 

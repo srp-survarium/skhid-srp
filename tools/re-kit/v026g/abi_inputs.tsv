@@ -4700,6 +4700,10 @@ va	name	location	role	basis
 0x002375c0	survarium::game_world_ui::show_parametrized_message	entry ESP+8 low byte	the message's first parameter, a GFx uint (21h at update_ui's welcome 0x23B362)	observed
 0x002375c0	survarium::game_world_ui::show_parametrized_message	entry ESP+12 low byte	the message's second parameter, a GFx uint (14h at the welcome)	observed
 0x002375c0	survarium::game_world_ui::show_parametrized_message	entry ESP+16	the message's third parameter, a GFx uint (1770h, its time in ms, at the welcome)	observed
+0x00237720	survarium::game_world_ui::on_victory_item_put_take	entry ESP+4	the game_world_ui (its records [ui+1Ch], 45FCh each)	observed
+0x00237720	survarium::game_world_ui::on_victory_item_put_take	entry ESP+8 low byte	the event's player (the event's +1, a roster place): his record's team (+45ECh) against the viewer's (0x2377CC), the place against the viewer's player+114h (0x237860)	observed
+0x00237720	survarium::game_world_ui::on_victory_item_put_take	entry ESP+12 low byte	a take (1: kinds 1 and 2) or not (0: kinds 0 and 4), on_world_event's table 0x23B720	observed
+0x00237720	survarium::game_world_ui::on_victory_item_put_take	entry ESP+16 low byte	a container's event (1: kinds 0 and 1) or not (0: kinds 2 and 4)	observed
 0x002e58b0		EAX	the damage model's pools (its owner+108h; +8 the list's head, a pool's name at +80h, the next at +0)	observed
 0x002e58b0		ECX	pointer to the name (a char *)	observed
 0x00313350	survarium::artefact_base::effect	entry ESP+4	the artefact (artefact_base)	verified
@@ -4805,6 +4809,7 @@ va	name	location	role	basis
 0x0023b5f0	survarium::game_world_ui::on_world_event	EDI	the event (+18h its type: 0 a kill, 1, 2)	observed
 0x0023b5f0	survarium::game_world_ui::on_world_event	entry ESP+4	the hud	observed
 0x0023b5f0	survarium::game_world_ui::on_world_event	entry ESP+8	the event's frame is confirmed (setbe at 0x1FB695): the hud keeps its time (+2D8h)	observed
+0x0023b5f0	survarium::game_world_ui::on_world_event	EDI byte +0, type 1	a battery's event kind (victory_item_core::initialize 0x300C93, deactivate 0x3010F0): 0 put into a container (0x30107E), 1 taken out of one (0x300BA2), 2 taken from the ground (0x300BD6), 3 dropped on the ground (0x3010AC: the table 0x23B720 shows nothing), 4 none made; each to on_victory_item_put_take 0x237720 (0x23B6A5)	observed
 0x002971c0	survarium::first_person_game_effects_presenter::first_person_game_effects_presenter	EDI	this (game_world +1D98h; game_world +1D90h points to it)	observed
 0x002971c0	survarium::first_person_game_effects_presenter::first_person_game_effects_presenter	entry ESP+4	the game world (+0Ch, the sound presenter's +310h, the particle presenter's +474h)	observed
 0x002971c0	survarium::first_person_game_effects_presenter::first_person_game_effects_presenter	entry ESP+8	the hud presenter's +4h (+2A4h)	observed
@@ -6673,6 +6678,7 @@ va	name	location	role	basis
 0x003165d0	survarium::tdm_rule_core::on_player_left_match	entry ESP+8	the time	observed
 0x00267810	survarium::tdm_rule::set_game_world_core [descriptive]	ECX	the rule	observed
 0x00267810	survarium::tdm_rule::set_game_world_core [descriptive]	entry ESP+4	the world core	observed
+0x002677f0	survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]	ECX	the match_time_vi_spawn_rule (its +1E8h the game, whose +214h the game_world_ui)	observed
 0x00267820	survarium::tdm_rule::set_blackboard [descriptive]	ECX	the rule	observed
 0x00267820	survarium::tdm_rule::set_blackboard [descriptive]	entry ESP+4	the blackboard (core+188B0h, 0x2D58F0)	observed
 0x00316340	survarium::tdm_rule_core::serialize	ECX	the rule	observed

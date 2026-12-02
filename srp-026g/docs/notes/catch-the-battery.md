@@ -227,11 +227,18 @@ inside one step") reads the world and acts; nothing else of the patch changes th
   0x23AAB1..0x23AAD0): none here, so a spotted battery shows nothing in the world. The minimap's
   native battery objects are for modes 2 and 3 only (`update_minimap_objects` 0x2385D8..0x2385E0):
   none in mode 19.
-- **Messages**: the take and the drop push a world event of kind 1 (0x300B4A, 0x301004); update_ui
-  sends it to `on_victory_item_put_take` 0x237720 (0x23B6A5..0x23B6E9), which says
-  `st_on_enemy_theft_item` / `st_bring_item_to_base` only for a container, and adds a feed line
-  (`root.add_log_message`, the battery's icon) when the event's player is on the viewer's team
-  (0x2377CC): in a free-for-all the viewer's own takes and drops alone. LIKELY harmless; left.
+- **Messages** (PROVEN 2026-12-02, after the first match; the line before it here was wrong): a take
+  and a drop push a world event of type 1 (0x300B4A, 0x301004), its byte +0 the kind: 0 put into a
+  container (0x30107E), 1 taken out of one (0x300BA2), 2 taken from the ground (0x300BD6), 3 dropped
+  on the ground (0x3010AC); nothing makes a 4. update_ui's `on_world_event` 0x23B5F0 gives kinds 0, 1,
+  2 and 4 to `on_victory_item_put_take` 0x237720 (the table 0x23B720; kind 3 shows nothing) as (take,
+  container) (0, 1), (1, 1), (1, 0), (0, 0). That tells a player of another team than the event's
+  player `st_on_enemy_theft_item` at a take out of a container (0x2377E1); the event player's team a
+  feed line (`root.add_log_message`: action 3 a take, 5 a put-in; the battery's icon); and the taker
+  himself, at **any** take, `st_bring_item_to_base` (0x237860..0x237875, 3 s). In a free-for-all
+  without containers only kinds 2 and 3 happen: the taker sees the feed line of his own take and that
+  message, nobody else anything. Patch 270 leaves the message out (`game_world_ui.bring_to_base`,
+  "The implementation").
 - **Kill feed, kills, the strike**: team equality only (ffa.md "Why two sides are the limit").
 - **Minimap players**: `update_minimap_players` lists an enemy only while spotted (0x239505) and sets
   `is_carrying_item` from `inventory+178h` (0x239521).
@@ -365,6 +372,34 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
   - the minimap's handler is order 4 at `minimap.enemy_spotted`, after Freeze Tag's 3; the hud's
     order 7 at `player_icons.update_start`, 5 at `hud.initialize_match`, 3 at the welcome; Artifact
     Hunt's registration took order 0 at `game.query_base_resources`, ours 1.
+  - no "Bring the battery to your base!" (2026-12-02, the owner's first match: "ther should not be
+    bring the battery to your base message"): a lohook at 0x237866 (`game_world_ui.bring_to_base`,
+    the first push of that message's `show_parametrized_message`, inside `on_victory_item_put_take`)
+    leaves past the call (0x23787A, the stack as at the site) while our rule plays the match
+    (`playing`, as the minimap's handler); the feed line after it stays. Every other mode goes on
+    to the call. No message in its place (the owner's call).
+- **What the native battery code tells players in mode 19** (read 2026-12-02; besides the message
+  above, nothing changed):
+  - a take from the ground: the taker's own feed line (action 3, "took the battery", the battery's
+    icon); the others nothing (`on_victory_item_put_take`'s team test). Left: true in this mode.
+  - a container's take or put-in (kinds 1, 0): never (a battery's container, +1A8h, is set by a
+    container alone), so neither `st_on_enemy_theft_item`, the put-in feed line, nor the event
+    manager's delivery scores (events 6, 17, 18, 20 by it, 24, 26; it never starts).
+  - a drop (the Drop key, a death, a leave: kind 3): nothing shown (0x23B720's entry 3).
+  - `st_on_spawn_victory_item` ("The battery is charged! Deliver it to your base."): only
+    `match_time_vi_spawn_rule`'s (mode 3), its slot 21 0x2677F0, called by its tick at 0x31498F after
+    an insert; our rule is the gather rule's 21 slots and puts batteries with the battery's insert:
+    never.
+  - bases, a base lit while carrying, the battery spawns on the minimap: `update_minimap_objects`
+    modes 2 and 3 only (0x2385D8..0x2385E0); world icons over batteries: the type-1 rule's only.
+  - sounds: no announcer or voice line for batteries in the exe (no such sound name),
+    `set_parameterized_message` plays none; the battery's own sounds as in every mode. Left.
+  - score: a carrier's killer counts event 10, "carrier kill" (`generate_killed_event`
+    0x2DA1BD..0x2DA1DA: the victim's carried item, its slot +94h 0x246380 returns itself;
+    `on_player_killed` 0x2F4EB0), which the server weighs 5 in every mode but Research
+    (`CATCH_BATTERY_WEIGHTS` changes event 20 alone): a carrier's kill scores 15, not "Score and
+    pay"'s 10. Left: the owner's call, the server's weight.
+  - the statistics' take, drop and spot events: not counted (the guard above).
 - **Not done:** `check_catch_battery_026g.py`, the Unicorn check the patch's two vtable copies name
   (rust_patches.md: a slot's proof is its native dispatch check); it is for the release's checks.
 - **What only the first local match shows:** the cook's query finished from the results (the
@@ -372,7 +407,8 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
   countdown's end at a Free for all point and settling on the floor; the take, carry, strike, Drop
   and the drops at a death and a leave with no statistics event; the held time and the score on the
   Tab list; the returns after 60 s; the batteries' count growing with players; the carrier's dot
-  for everyone and the lying batteries on both maps; the start and end messages; a late joiner's and
+  for everyone and the lying batteries on both maps; the start and end messages, and no "bring the
+  battery to your base" at a take (built 2026-12-02, not yet played); a late joiner's and
   a resync's world (the trailer, the reconcile); patch 87 taking the worlds.
 
 ### Not proven

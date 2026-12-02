@@ -7911,7 +7911,9 @@ and containers are skipped for it and the query finished at the second), holds t
 them at Free for all's points, returns one left lying 60 s, counts each place's held time and an
 event 20 a 10 s held, and writes its state and the lying batteries' records after patch 142's spawn
 history. A battery's statistics event with no battery rule counts nothing. A carrier is on every
-minimap; the hud movie gets `root.catch_battery_update` and `root.catch_battery_held`. Patch 142 plays
+minimap; the hud movie gets `root.catch_battery_update` and `root.catch_battery_held`. A take does not
+tell its taker the battery modes' `st_bring_item_to_base` (`game_world_ui.bring_to_base`, 0x237866,
+skipped while the rule plays). Patch 142 plays
 the match's own sides by the options' tag 10. The design and what was built:
 [Catch the Battery](../docs/notes/catch-the-battery.md), "The exe".
 
