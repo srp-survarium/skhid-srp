@@ -92,6 +92,8 @@ pub struct RouteFilter {
     soft: Soft,
     /// The weight on a floor near an open side ([`Self::weighing_open_sides`], A269c), more than 1.
     open_sides: Option<f32>,
+    /// Once-failed match dead-link landings (`DeadLinks::failing_landings`), fed to runtime `LinkBias`.
+    failing: Option<Arc<[(f32, f32, f32)]>>,
 }
 
 /// What a filter's soft part does to the floors it keeps out.
@@ -162,6 +164,7 @@ impl std::fmt::Debug for RouteFilter {
             .field("threat", &self.threat.is_some())
             .field("soft", &self.soft)
             .field("open_sides", &self.open_sides)
+            .field("failing", &self.failing.as_ref().map_or(0, |f| f.len()))
             .finish()
     }
 }
@@ -187,6 +190,17 @@ impl RouteFilter {
     /// links' landings are lifted there.
     pub fn walks_opened(&self) -> Self {
         RouteFilter { walks: None, ..self.clone() }
+    }
+
+    /// Soft-penalises landings of once-failed match dead-links via runtime `LinkBias`.
+    pub fn biasing_failing(mut self, failing: Option<Arc<[(f32, f32, f32)]>>) -> Self {
+        self.failing = failing.filter(|f| !f.is_empty());
+        self
+    }
+
+    /// Once-failed landings passed to runtime `LinkBias` ([`Self::biasing_failing`]).
+    pub fn failing(&self) -> Option<Arc<[(f32, f32, f32)]>> {
+        self.failing.clone()
     }
 
     /// Keeps out the floors on `landings`, the landings of jumps and drops the
@@ -418,6 +432,10 @@ impl RouteFilter {
         }
         self.open_sides = match (self.open_sides, other.open_sides) {
             (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        };
+        self.failing = match (self.failing.take(), other.failing.clone()) {
+            (Some(a), Some(b)) => Some(a.iter().chain(b.iter()).copied().collect()),
             (a, b) => a.or(b),
         };
         if let Some(theirs) = other.soft_floors.clone() {

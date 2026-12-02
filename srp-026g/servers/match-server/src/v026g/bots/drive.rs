@@ -2508,7 +2508,9 @@ fn drive_tick_inner(
                 // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
                 // soft/dead walk steps with the dead links' landings, while keeping `GiveUp`-shut walk steps closed during their TTL.
                 let walks = bot.stuck.shut_walks(time);
-                let mut hard = hard_of(landings).shutting_walks(walks);
+                let mut hard = hard_of(landings)
+                    .shutting_walks(walks)
+                    .biasing_failing(bot.stuck.failing_landings());
                 let unshut = unshut_route_filter(bot, time, &hard, unshut_landings, hard_of);
                 let filter = traps::soften(
                     bot,
@@ -2771,7 +2773,10 @@ fn drive_tick_inner(
                 {
                     let narrow = traps::fallback_field(bot, grid);
                     let landings: Vec<stuck::Shut> = bot.stuck.shut_landings_from(time, me.feet, true).collect();
-                    let fb = traps::filter_within(bot, &narrow, landings, here).with_reach(body_reach(bot, me, time)).shutting_walks(bot.stuck.shut_walks(time));
+                    let fb = traps::filter_within(bot, &narrow, landings, here)
+                        .with_reach(body_reach(bot, me, time))
+                        .shutting_walks(bot.stuck.shut_walks(time))
+                        .biasing_failing(bot.stuck.failing_landings());
                     match tactics.start_route(from, to, time, side, objective, &fb, floors) {
                         Ok(Some(way)) => {
                             route = Some(way);
@@ -3440,6 +3445,15 @@ fn drive_tick_inner(
                                 })
                                 .map(|(_, point)| point.at);
                             bot.stuck.failed_jump(time, take_off, landing);
+                            if let Some(landing) = landing {
+                                let failed = super::dead_links::FailedLink {
+                                    kind: super::dead_links::FailedKind::Jump,
+                                    take_off,
+                                    landing,
+                                };
+                                let siblings = super::dead_links::ledge_siblings(&tactics.world.grid, &failed);
+                                bot.stuck.shut_jump_siblings(time, &siblings);
+                            }
                             // [unreached take-off] Given up from a floor that is not the take-off's, nor one the client's walk takes
                             // onto it (`stuck::Footing`): the walk onto it failed too, for this body.
                             if super::stuck::take_off_unreached(&tactics.world.grid, me.feet, take_off) {
@@ -5604,6 +5618,7 @@ fn guard_keys_at(
         .is_some_and(|(_, take_off)| (me.feet.y - take_off.y).abs() <= LINE_UP_LEVEL_M);
     if decision.keys & key::JUMP != 0
         || (bot.motor.lining_up() && !bot.motor.press_stops() && (straight || !at_take_off))
+        || bot.motor.press_tapping()
         || bot.motor.letting_go()
         || bot.motor.press_flight()
     {
@@ -5611,6 +5626,8 @@ fn guard_keys_at(
             "jump pressed"
         } else if bot.motor.press_flight() {
             "the forecast's press in its flight"
+        } else if bot.motor.press_tapping() {
+            "the forecast's placement tap"
         } else if bot.motor.lining_up() {
             "lining up"
         } else {
@@ -8297,5 +8314,23 @@ mod carrier_tests {
             !bot2.reflex.throwing_or_smoking(),
             "emergency grenade_threat must cancel unpressed Turning smoke throw"
         );
+    }
+
+    /// `CastKeys::Tap(_)` (`press_tapping()`) is exempt from the lip guard so `BACK`/`LEFT`/`RIGHT` placement
+    /// taps from rest toward a stored take-off rest are not braked.
+    #[test]
+    fn lip_guard_exempts_forecast_placement_taps() {
+        let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
+        let tactics = Tactics::new(world, 1.0);
+        let tuning = Tuning::default();
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.motor.feel.lip_guard_ticks = 2;
+        bot.motor.test_line_up();
+        let me = super::tests::on_the_slab(0.3, kin::yaw_of([1.0, 0.0]), 0.0);
+        bot.motor.test_press_tapping(key::BACK);
+        let mut decision = Decision { keys: key::BACK, ..Default::default() };
+        guard_keys(&mut bot, &mut decision, &me, &tactics, &tuning, 5_000);
+        assert_eq!(decision.keys, key::BACK, "placement tap must not be braked by lip guard");
+        assert_eq!(bot.bench_guard, 5, "placement tap must exit via the left/exempt branch");
     }
 }

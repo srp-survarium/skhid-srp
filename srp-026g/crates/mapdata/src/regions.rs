@@ -693,8 +693,8 @@ impl RouteSearch {
 impl RouteSearch {
     /// [CPU hot paths] [`Self::step`] by `hot`'s lookups and the open list `queue` ([`SlicedSearch::step_hot`]): the same
     /// stages, floors, order and answer. `hot` must be `grid`'s ([`crate::grid::HotIndex::hot_fits`]), and `queue` this
-    /// search's for its life. copy-of: `RouteSearch::step` (the copy guard: match-server `hot_paths.rs`), but for `shut`: the walk
-    /// steps shut to every stage's floors' search ([`ShutWalks`], [`SlicedSearch::step_hot`]), the same at every slice.
+    /// search's for its life. copy-of: `RouteSearch::step` (the copy guard: match-server `hot_paths.rs`), but for `shut`
+    /// ([`ShutWalks`]) and `bias` ([`crate::grid::LinkBias`]): with both `None`, identical step for step.
     #[allow(clippy::too_many_arguments)]
     pub fn step_hot(
         &mut self,
@@ -706,6 +706,7 @@ impl RouteSearch {
         region_ok: impl Fn(u32) -> bool,
         weight: impl Fn(NodeId) -> f32,
         shut: Option<&ShutWalks>,
+        bias: Option<&crate::grid::LinkBias<'_>>,
         iters: &mut usize,
     ) -> Option<(Search, Stage)> {
         loop {
@@ -713,7 +714,7 @@ impl RouteSearch {
                 return Some((Search::NoWay, self.stage));
             };
             let found = if self.stage == Stage::Whole {
-                search.step_hot(grid, hot, queue, &allowed, &weight, shut, iters)?
+                search.step_hot(grid, hot, queue, &allowed, &weight, shut, bias, iters)?
             } else {
                 let inside = &self.inside;
                 search.step_hot(
@@ -726,6 +727,7 @@ impl RouteSearch {
                     },
                     &weight,
                     shut,
+                    bias,
                     iters,
                 )?
             };
@@ -792,7 +794,7 @@ mod tests {
             let mut search = regions.start_route_search(&grid, from, to, |_| true, |_| true, usize::MAX).unwrap();
             let mut queue = crate::grid::HotOpen::hot_open_empty();
             let mut iters = usize::MAX;
-            search.step_hot(&regions, &grid, &hot, &mut queue, |_| true, |_| true, |_| 1.0, shut, &mut iters).unwrap().0
+            search.step_hot(&regions, &grid, &hot, &mut queue, |_| true, |_| true, |_| 1.0, shut, None, &mut iters).unwrap().0
         };
         let Search::Found(plain) = regions.route_search(&grid, a, b, |_| true, |_| true, usize::MAX).0 else {
             panic!("a way between the rooms");

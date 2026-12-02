@@ -891,6 +891,8 @@ pub struct Planning {
     exhausted: Option<Exhausted>,
     /// [held fail-fast] The walk steps shut to it, one way ([`mapdata::regions::ShutWalks`]): every slice and its pull keep off them.
     shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
+    /// Once-failed match dead-link landings (`DeadLinks::failing_landings`), passed to runtime `LinkBias` on every slice.
+    failing: Option<std::sync::Arc<[(f32, f32, f32)]>>,
     #[cfg(test)]
     us: f64,
     #[cfg(test)]
@@ -920,7 +922,7 @@ pub fn plan_start(
     shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
     iters: &mut usize,
 ) -> Result<Option<Route>, Planning> {
-    plan_start_keeping(grid, regions, hot, from, to, allowed, region_ok, reach, weight, shut, iters).0
+    plan_start_keeping(grid, regions, hot, from, to, allowed, region_ok, reach, weight, shut, None, iters).0
 }
 
 /// [`plan_start`], with its [`Exhausted`] when the search ended within this slice over the whole grid with no way. `shut`: the
@@ -938,9 +940,11 @@ pub fn plan_start_keeping(
     reach: mapdata::Reach,
     weight: Option<&dyn Fn(NodeId) -> f32>,
     shut: Option<std::sync::Arc<mapdata::regions::ShutWalks>>,
+    failing: Option<std::sync::Arc<[(f32, f32, f32)]>>,
     iters: &mut usize,
 ) -> (Result<Option<Route>, Planning>, Option<Exhausted>) {
     let shut = shut.filter(|shut| !shut.shut_walks_none());
+    let failing = failing.filter(|f| !f.is_empty());
     #[cfg(test)]
     let (started, started_cpu) = (std::time::Instant::now(), super::cpu_time::thread());
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
@@ -960,6 +964,7 @@ pub fn plan_start_keeping(
                 queue: mapdata::grid::HotOpen::hot_open_empty(),
                 exhausted: None,
                 shut,
+                failing,
                 #[cfg(test)]
                 us: started.elapsed().as_secs_f64() * 1e6,
                 #[cfg(test)]
@@ -1109,7 +1114,7 @@ pub fn way_exists(
                 let mut queue = mapdata::grid::HotOpen::hot_open_empty();
                 let mut iters = usize::MAX;
                 let (found, stage) = search
-                    .step_hot(regions, grid, hot, &mut queue, &allowed, region_ok, |_| 1.0, shut, &mut iters)
+                    .step_hot(regions, grid, hot, &mut queue, &allowed, region_ok, |_| 1.0, shut, None, &mut iters)
                     .expect("an unbounded search ends");
                 (found, stage, search.expanded() as u64)
             }
@@ -1258,9 +1263,10 @@ impl Planning {
         let (started, started_cpu) = (std::time::Instant::now(), super::cpu_time::thread());
         let allowed = self.tested.kept(&allowed);
         // The plain search keeps its own loop (no call through the weight).
+        let bias = mapdata::grid::LinkBias::link_bias_with_failing(self.failing.as_deref().unwrap_or(&[]));
         let ended = match weight {
-            Some(w) => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, w, self.shut.as_deref(), iters),
-            None => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, |_| 1.0, self.shut.as_deref(), iters),
+            Some(w) => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, w, self.shut.as_deref(), Some(&bias), iters),
+            None => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, |_| 1.0, self.shut.as_deref(), Some(&bias), iters),
         };
         #[cfg(test)]
         {

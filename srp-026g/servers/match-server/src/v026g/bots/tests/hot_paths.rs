@@ -185,7 +185,7 @@ fn hot_paths_route_search_on_real_maps() {
                 let found = loop {
                     let mut iters = 200;
                     let step = if hot_step {
-                        search.step_hot(&regions, grid, &hot, &mut queue, |_| true, |_| true, |_| 1.0, None, &mut iters)
+                        search.step_hot(&regions, grid, &hot, &mut queue, |_| true, |_| true, |_| 1.0, None, None, &mut iters)
                     } else {
                         search.step(&regions, grid, |_| true, |_| true, |_| 1.0, &mut iters)
                     };

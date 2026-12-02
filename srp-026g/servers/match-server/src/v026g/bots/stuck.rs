@@ -329,6 +329,9 @@ pub struct Stuck {
     made_links: Vec<super::dead_links::FailedLink>,
     /// The match's dead links, as last shared ([`Self::share_dead`]): shut to every search of this body, with its own.
     dead: Vec<Shut>,
+    /// The match's once-failed (`LinkState::Failing`) landings, as last shared ([`Self::share_failing_landings`]):
+    /// soft-penalised via runtime `LinkBias` so bots take clean detours before a second failure shuts the link.
+    failing_landings: Option<std::sync::Arc<[(f32, f32, f32)]>>,
     /// [jump loop] The landings of the jumps its motor gave up ([`Self::failed_jump`]), for the match: the motor keeps its
     /// tries at a link for the match (`motor::LinkTries`, A387) and begins them again only when a world shows this body up
     /// it ([`Self::link_made`]), so a route over one ends at once. The last resort keeps their dead links shut
@@ -1051,6 +1054,20 @@ impl Stuck {
         }
     }
 
+    /// Shuts the ledge siblings of a jump this bot just failed (`dead_links::ledge_siblings`) for [`JUMP_SHUT_MS`] on this
+    /// bot alone, without marking them spent or reporting them to the match: prevents bouncing 0.7 m sideways onto a parallel
+    /// jump on the same ledge while keeping [`Self::last_resort`] safety if no walk detour exists.
+    pub fn shut_jump_siblings(&mut self, time: u32, siblings: &[super::dead_links::FailedLink]) {
+        for sibling in siblings {
+            if !self.spent.iter().any(|&old| on_landing(old, sibling.landing)) {
+                self.shut(
+                    Shut { kind: ShutKind::JumpSibling, landing: sibling.landing, lasts: Lasts::Until(time + JUMP_SHUT_MS) },
+                    time,
+                );
+            }
+        }
+    }
+
     /// [unreached take-off] A jump of its route given up ([`Self::failed_jump`]) while the body stands under its take-off's floor
     /// ([`take_off_unreached`]): the walk onto the take-off failed with it, so the take-off's floor is shut to this body's
     /// searches for [`JUMP_SHUT_MS`] too, as the jump's landing is. This body's try only: nothing is told to the match's dead links
@@ -1116,7 +1133,8 @@ impl Stuck {
     pub fn link_made(&mut self, take_off: Vec3, landing: Vec3) -> bool {
         let link = super::dead_links::FailedLink { kind: FailedKind::Jump, take_off, landing };
         let before = (self.shut_landings.len(), self.failed_links.len());
-        self.shut_landings.retain(|shut| !(shut.kind == ShutKind::Jump && shut.covers(landing)));
+        self.shut_landings
+            .retain(|shut| !(matches!(shut.kind, ShutKind::Jump | ShutKind::JumpSibling) && shut.covers(landing)));
         self.spent.retain(|&old| !on_landing(old, landing));
         self.failed_links.retain(|failed| !failed.same(&link));
         if !self.made_links.iter().any(|made| made.same(&link)) {
@@ -1134,6 +1152,16 @@ impl Stuck {
     /// body keeps off them as off its own shut landings, for the match.
     pub fn share_dead(&mut self, dead: Vec<Shut>) {
         self.dead = dead;
+    }
+
+    /// The match's once-failed landings (`DeadLinks::failing_landings`): soft-penalised via runtime `LinkBias`.
+    pub fn share_failing_landings(&mut self, landings: std::sync::Arc<[(f32, f32, f32)]>) {
+        self.failing_landings = (!landings.is_empty()).then_some(landings);
+    }
+
+    /// Shared once-failed landings for this body's route filters.
+    pub fn failing_landings(&self) -> Option<std::sync::Arc<[(f32, f32, f32)]>> {
+        self.failing_landings.clone()
     }
 
     /// Whether a search of this body that finds no way at `time` proves the goal has none (`Bot::no_way_to`, which its
@@ -1155,7 +1183,7 @@ impl Stuck {
     pub fn no_way_is_proof(&self, time: u32) -> bool {
         let proof = !self
             .shut_landings(time)
-            .any(|shut| shut.kind == ShutKind::Drop || (shut.lasts == Lasts::Match && !self.is_spent(&shut)));
+            .any(|shut| matches!(shut.kind, ShutKind::Drop | ShutKind::JumpSibling) || (shut.lasts == Lasts::Match && !self.is_spent(&shut)));
         #[cfg(test)]
         if proof && self.shut_landings(time).any(|shut| shut.lasts == Lasts::Match && self.is_spent(&shut)) {
             super::dead_links::tally::count(super::dead_links::tally::PROOF_SPENT);
@@ -1191,7 +1219,9 @@ impl Stuck {
     /// ([`JUMP_SHUT_MS`]). The combined checks of 2026-11-23 (level_06 TDM, seed 3, traced): two bots in one pit, every
     /// search "no way", 80 routes ended "jump failed" within 500 ms of being given, one bot every 10-13 s for 120 s.
     pub fn last_resort(&self, landings: &[Shut]) -> Option<Vec<Shut>> {
-        let lifted = |shut: &Shut| shut.kind == ShutKind::Drop || (shut.lasts == Lasts::Match && !self.is_spent(shut));
+        let lifted = |shut: &Shut| {
+            matches!(shut.kind, ShutKind::Drop | ShutKind::JumpSibling) || (shut.lasts == Lasts::Match && !self.is_spent(shut))
+        };
         #[cfg(test)]
         if landings.iter().any(|shut| shut.lasts == Lasts::Match && self.is_spent(shut)) {
             super::dead_links::tally::count(super::dead_links::tally::KEPT_SPENT);
@@ -1340,6 +1370,9 @@ pub fn unstick_keys(recovery: Recovery, ledge: bool, escape: u32) -> u32 {
 pub enum ShutKind {
     /// A jump the motor gave up ([`Stuck::failed_jump`]).
     Jump,
+    /// A ledge sibling of a jump the motor just gave up ([`Stuck::shut_jump_siblings`]): shut for this bot's search
+    /// and lifted on [`Stuck::last_resort`] if no detour exists.
+    JumpSibling,
     /// A drop the body was held at the top of ([`Stuck::failed_drop`]).
     Drop,
     /// [A386] A sprint link the client refuses this body now ([`Stuck::refused_jump`]): shut as a jump given up, but not a
@@ -3251,5 +3284,45 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Shutting ledge siblings immediately on `failed_jump` shuts parallel jumps on the same ledge for this bot
+    /// for `JUMP_SHUT_MS` (without poisoning `failed_links` or `spent`), while `last_resort` lifts `JumpSibling`
+    /// if no walk detour exists (keeping the spent jump itself shut).
+    #[test]
+    fn failed_jump_shuts_ledge_siblings_locally_with_last_resort_safety() {
+        let mut stuck = Stuck::default();
+        let take_off = Vec3::new(9.9, 0.0, 5.0);
+        let landing = Vec3::new(10.4, 1.0, 5.0);
+        let sib_a = super::super::dead_links::FailedLink {
+            kind: FailedKind::Jump,
+            take_off: Vec3::new(9.9, 0.0, 5.7),
+            landing: Vec3::new(10.4, 1.0, 5.7),
+        };
+        let sib_b = super::super::dead_links::FailedLink {
+            kind: FailedKind::Jump,
+            take_off: Vec3::new(9.9, 0.0, 4.3),
+            landing: Vec3::new(10.4, 1.0, 4.3),
+        };
+        stuck.failed_jump(10_000, take_off, Some(landing));
+        stuck.shut_jump_siblings(10_000, &[sib_a, sib_b]);
+
+        // Only the failed jump itself is reported to the match's DeadLinks (siblings are local to this bot).
+        assert_eq!(stuck.tell_failed_links().len(), 1);
+        let active: Vec<Shut> = stuck.shut_landings(10_500).collect();
+        assert_eq!(active.len(), 3);
+        assert!(active.iter().any(|s| s.kind == ShutKind::Jump && s.covers(landing)));
+        assert!(active.iter().any(|s| s.kind == ShutKind::JumpSibling && s.covers(sib_a.landing)));
+        assert!(active.iter().any(|s| s.kind == ShutKind::JumpSibling && s.covers(sib_b.landing)));
+
+        // Last resort lifts `JumpSibling` so the bot is never trapped when no detour exists, while keeping spent `Jump` shut.
+        assert!(!stuck.no_way_is_proof(10_500), "must run last_resort before proving no_way");
+        let open = stuck.last_resort(&active).expect("last_resort must lift JumpSibling shuts");
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].kind, ShutKind::Jump);
+        assert!(open[0].covers(landing));
+
+        // Expires after JUMP_SHUT_MS.
+        assert!(stuck.shut_landings(10_000 + JUMP_SHUT_MS).next().is_none());
     }
 }

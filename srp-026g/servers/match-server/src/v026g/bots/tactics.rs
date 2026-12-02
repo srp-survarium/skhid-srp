@@ -2943,6 +2943,7 @@ impl Tactics {
             filter.reach(),
             weighs.then_some(&weight as &dyn Fn(NodeId) -> f32),
             filter.walks(),
+            filter.failing(),
             iters,
         );
         if let (Some(key), Some(exhausted)) = (key, exhausted) {
