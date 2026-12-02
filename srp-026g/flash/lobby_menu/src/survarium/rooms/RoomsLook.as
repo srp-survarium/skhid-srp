@@ -20,6 +20,7 @@ package survarium.rooms
     import scaleform.gfx.FocusManager;
     import scaleform.gfx.MouseEventEx;
     import survarium.constants.UiSound;
+    import survarium.data.Levels;
     import survarium.data.LobbyModes;
 
     // The rooms window's look, the game's: its colours, the maps' renders,
@@ -553,38 +554,30 @@ package survarium.rooms
             return small;
         }
 
-        // A row's name by its id in a list of MapRenders.
-        private static function renderName(list:Array, id:int):String
-        {
-            for each (var row:Object in list)
-            {
-                if (row.id == id)
-                    return row.name;
-            }
-            return null;
-        }
+        // A weather's word in a picture's name, by maps_dict's map_weather_id.
+        private static const WEATHER_WORD:Object = {"1": "day", "2": "rain", "3": "evn", "4": "night", "5": "prerain"};
 
-        // The library bitmap of a level's picture in a weather, as MapRenders says
-        // (tables/survarium/rooms/MapRenders.tsv, which the site's match
-        // lists are cut by too), its day one when that weather has none: the
-        // picture's tile (<picture>Tile, a third of its size; the picture is
-        // the loading screen's, decoded only while it shows it).
+        // The library bitmap of a level's picture in a weather (srp-026g/flash/data/levels.tsv, which
+        // the site's match lists are cut by too): <picture>_<weather>, its day one when that weather
+        // has none, else <picture> whatever the weather; `Level<level>` for a level without a row. The
+        // picture's tile (<picture>Tile, a third of its size; the picture is the loading screen's,
+        // decoded only while it shows it).
         private function renderClass(level:int, weather:int):Class
         {
-            var one:String = renderName(MapRenders.ONE, level);
-            if (one != null)
-                return getDefinitionByName(one + TILE) as Class;
-            var base:String = renderName(MapRenders.LIKE, level);
-            if (base == null)
-                base = "Level" + level;
-            try
+            var picture:String = Levels.picture[String(level)];
+            if (picture == null)
+                picture = "Level" + level;
+            for each (var name:String in [picture + "_" + WEATHER_WORD[String(weather)], picture + "_day"])
             {
-                return getDefinitionByName(base + "_" + renderName(MapRenders.WEATHERS, weather) + TILE) as Class;
+                try
+                {
+                    return getDefinitionByName(name + TILE) as Class;
+                }
+                catch (e:Error)
+                {
+                }
             }
-            catch (e:Error)
-            {
-            }
-            return getDefinitionByName(base + "_day" + TILE) as Class;
+            return getDefinitionByName(picture + TILE) as Class;
         }
 
         private static const TILE:String = "Tile";

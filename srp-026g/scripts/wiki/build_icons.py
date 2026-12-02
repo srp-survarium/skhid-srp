@@ -30,10 +30,10 @@ release makes them again from its own patches. Writes <out>/ anew:
   its colours;
 - maps/<level>_<weather>.webp: the picture the rooms draw a map with, small (128x72): the
   picture (the lobby's pictures/<name>.jpg or .png, its loading screen's) the lobby's table
-  tables/survarium/rooms/MapRenders.tsv names for the level
-  (match_making_params.map_id) and weather (map_weather_id), by the rule of the rooms' own
-  RoomsLook.renderClass, which reads the same table; one for every level and weather that has a
-  picture, so the site's match lists and the rooms cannot part;
+  srp-026g/flash/data/levels.tsv names for the level (match_making_params.map_id) and weather
+  (map_weather_id), by the rule of the rooms' own RoomsLook.renderClass, which reads the same
+  table; one for every level and weather that has a picture, so the site's match lists and the
+  rooms cannot part;
 - modes/<frame>.webp: each frame of the loading screen's mode icon, SrvGameModeIcons (a config's
   `ui.icon` n shows frame n + 1, LobbyGameLoad.setMode): the movie's own frames as FFDec exports
   them, srp's (the lobby modes' table, scripts/content-edit/lobby-modes.tsv: a row's `art` is the
@@ -236,36 +236,30 @@ def mode_square(image):
 
 # A map's picture in a match list: 16:9 as the rooms' cards, twice the 64x36 it is shown at.
 MAP_SIZE = (128, 72)
-# Levels are match_making_params.map_id, a byte's worth; none is above this.
-MAP_LEVELS = range(1, 128)
+# A weather's word in a picture's name, by map_weather_id (RoomsLook.WEATHER_WORD).
+WEATHER_WORDS = {1: "day", 2: "rain", 3: "evn", 4: "night", 5: "prerain"}
 
 
 def map_pictures(lobby):
-    """{(level, weather): picture} by the rooms' rule (RoomsLook.renderClass) over the lobby's
-    table MapRenders.tsv: ONE's picture whatever the weather; else LIKE's name, or `Level<level>`,
-    with the weather's word, its day one for a weather it has none of. The pictures are the lobby's
-    pictures/<name>.jpg or .png; a level with no picture is not there."""
-    _, table = read_table(lobby / "tables" / "survarium" / "rooms" / "MapRenders.tsv")
-    lists = {}
-    for name, key, value in table:
-        lists.setdefault(name, {})[int(key)] = value
-    weathers, like, one = lists["WEATHERS"], lists.get("LIKE", {}), lists.get("ONE", {})
+    """{(level, weather): picture} by the rooms' rule (RoomsLook.renderClass) over the table
+    srp-026g/flash/data/levels.tsv: a level's picture with the weather's word, its day one for a
+    weather it has none of, else the picture whatever the weather. The pictures are the lobby's
+    pictures/<name>.jpg or .png."""
+    header, rows = read_table(lobby.parent / "data" / "levels.tsv")
     exported = {path.stem: path for path in (lobby / "pictures").iterdir()
                 if path.suffix in (".jpg", ".png") and not path.name.endswith(".alpha.png")}
-    found = {}
-    for level in MAP_LEVELS:
-        for weather, word in weathers.items():
-            if level in one:
-                names = [one[level]]
-            else:
-                base = like.get(level, f"Level{level}")
-                names = [f"{base}_{word}", f"{base}_day"]
-            picture = next((exported[name] for name in names if name in exported), None)
-            if picture is not None:
-                found[level, weather] = picture
-    missing = sorted(name for name in one.values() if name not in exported)
+    found, missing = {}, []
+    for row in rows:
+        level, picture = int(row[header.index("level")]), row[header.index("picture")]
+        for weather, word in WEATHER_WORDS.items():
+            names = [f"{picture}_{word}", f"{picture}_day", picture]
+            at = next((exported[name] for name in names if name in exported), None)
+            if at is None:
+                missing.append(picture)
+                break
+            found[level, weather] = at
     if missing:
-        raise SystemExit(f"MapRenders.tsv names pictures the lobby's pictures/ has not: {', '.join(missing)}")
+        raise SystemExit(f"levels.tsv names pictures the lobby's pictures/ has not: {', '.join(sorted(set(missing)))}")
     return found
 
 

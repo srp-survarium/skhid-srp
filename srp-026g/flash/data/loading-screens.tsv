@@ -1,0 +1,46 @@
+# The loading screen's picture by a mode config's ui.loading_screen_id (docs/notes/maps-modes-table.md):
+# the lobby's pictures/<picture>. The lobby movie is built with this file (movie.json data,
+# survarium.data.LoadingScreens); release/build-content stops when a playable map's id has no row.
+id	picture
+0	Level1_day
+1	Level2_day
+2	Level3_day
+3	Level3_evn
+4	Level3_rain
+5	Level4_day
+6	Level1_rain
+7	Level1_evn
+8	Level2_rain
+9	Level2_evn
+10	Level4_rain
+11	Level4_evn
+12	Level5_day
+13	Level5_rain
+14	Level5_evn
+15	Level6_day
+16	Level6_rain
+17	Level6_evn
+18	Level7_day
+19	Level7_rain
+20	Level7_evn
+21	Level8_day
+22	Level8_rain
+23	Level8_evn
+24	Level8_night
+25	Level8_prerain
+26	Level9_day
+27	Level9_evn
+28	Level9_rain
+29	Level_v011e
+30	Level_v069d_rudnya
+31	Level_cs_mp_bath
+32	Level_cs_mp_military_1
+33	Level_cs_training_camp
+34	Level_cs_mp_rembasa
+35	Level_soc_ug_station
+36	Level_soc_ug_depository
+39	Level_cs_mp_firestation
+40	Level_v011e_chemical
+41	Level9_day
+42	Level9_evn
+43	Level9_rain

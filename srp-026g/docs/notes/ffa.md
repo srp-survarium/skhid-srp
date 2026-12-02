@@ -830,7 +830,7 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   - An open room's card on it is always FFA: Racket (its gun the room's, `racket::Gun::of_room`): the
     draw keeps Racket's share alone. A private room plays it plain, as every free-for-all there.
   - The vote shows it as any card: the pool the movie is sent lists every entry (#2756), and its
-    picture is Station's (`MapRenders.tsv` ONE 19, `Level_soc_ug_station`).
+    picture is Station's (`flash/data/levels.tsv`: 19 `Level_soc_ug_station`).
 - **Not in private rooms** (the owner, 2026-11-15: "we can also remove from private lobbies FFA:
   Saloon and FFA: Racket"; they were ticks of the create window from 2026-11-14, "they are not
   present in private room creations"): a private room's free-for-all card is always plain Free for

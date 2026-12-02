@@ -1520,6 +1520,94 @@ def walker_check(base, world, cache):
           'has what the battery rule reads')
 
 
+def menu_table(path):
+    """{first column's cell: {column: cell}} of a table the menus are built with."""
+    lines = [line.split('\t') for line in path.read_text(encoding='utf-8').splitlines()
+             if line and not line.startswith('#')]
+    return {line[0]: dict(zip(lines[0], line)) for line in lines[1:]}
+
+
+def config_text(buf, key):
+    """A config's value at `key` as a table's cell, None without it."""
+    ce = own_content_edit()
+    try:
+        return ce.cell_text(buf, ce.find(buf, key))
+    except KeyError:
+        return None
+
+
+def menu_check(tree, base, world, cache):
+    """Every playable map, as players will have it, has what the menus show it by
+    (srp-026g/docs/notes/maps-modes-table.md): its level a row of flash/data/levels.tsv (the rooms'
+    name and picture), its loading_screen_id one of loading-screens.tsv (the loading picture), its
+    project's project_name one of minimaps.tsv (the hud's minimap; without, the hud draws London's),
+    and each picture and bitmap named there is the movies'. A playable map is a maps_dict entry whose
+    config is of a mode of lobby-modes.tsv and whose project the data has, as srp plays it. A
+    project's project_name is cached by its path and bytes."""
+    flash = tree / 'srp-026g' / 'flash'
+    levels, loading = menu_table(flash / 'data' / 'levels.tsv'), menu_table(flash / 'data' / 'loading-screens.tsv')
+    minimaps = menu_table(flash / 'data' / 'minimaps.tsv')
+    modes = {row['mode'] for row in menu_table(edits_dir(tree) / 'lobby-modes.tsv').values() if not row['plays']}
+    pictures = {path.stem for path in (flash / 'lobby_menu' / 'pictures').iterdir()}
+    problems = [f'loading-screens.tsv: {id} names picture {row["picture"]}, which lobby_menu/pictures has not'
+                for id, row in loading.items() if row['picture'] not in pictures]
+    problems += [f'levels.tsv: level {level} names picture {row["picture"]}, which lobby_menu/pictures has not '
+                 f'({row["picture"]}_day or {row["picture"]})' for level, row in levels.items()
+                 if not {row['picture'] + '_day', row['picture']} & pictures]
+    problems += [f'minimaps.tsv: {key} names bitmap {row["bitmap"]}, which hud/src has not'
+                 for key, row in minimaps.items() if not (flash / 'hud' / 'src' / f'{row["bitmap"]}.as').is_file()]
+    ce = own_content_edit()
+    dictionary_path = 'gameplay/db_static_dictionaries'
+    configs = sorted(p for p in set(base.of) | set(world)
+                     if p.startswith('gameplay/game_modes/') and p.endswith('.options'))
+    small = {p: world.data(p) for p in [dictionary_path, *configs] if p in world}
+    small.update(base.game.get(base.archives, [p for p in [dictionary_path, *configs] if p not in small]))
+    dictionary = bytearray(small[dictionary_path])
+    projects, playable = set(base.of) | set(world), []
+    for at, entry in ce.resolve(dictionary, 'maps_dict[*]'):
+        name = ce.cell_text(dictionary, ce.find(dictionary, 'cfg_mode_name', entry))
+        config = 'gameplay/game_modes/' + name
+        if config not in small:
+            continue
+        buf = bytearray(small[config])
+        project = config_text(buf, 'mode/match_making_params/map_name')
+        if config_text(buf, 'mode/mode') not in modes or project is None \
+                or f'projects/{project}/client_project' not in projects:
+            continue
+        playable.append((config, config_text(buf, 'mode/match_making_params/map_id'),
+                         config_text(buf, 'mode/ui/loading_screen_id'), f'projects/{project}/client_project'))
+    key = Cache.key('the project names of projects', code_digest(config_text), sys.version)
+    earlier = (cache.get(key) or ({}, {}))[1]
+    paths = sorted({project for *_, project in playable})
+    digests, files = base.digests([p for p in paths if p not in world])
+    key_of = {p: f'{world.sha256(p) if p in world else digests[p]} {p}' for p in paths}
+    todo = [p for p in paths if key_of[p] not in earlier]
+    files.update(base.game.get(base.archives, [p for p in todo if p not in world and p not in files]))
+    files.update({p: world.data(p) for p in todo if p in world})
+    found = {key_of[p]: config_text(bytearray(files[p]), 'project_name') for p in todo}
+    names = {key_of[p]: found.get(key_of[p], earlier.get(key_of[p])) for p in paths}
+    if found:
+        cache.put(key, {}, names)
+    if not playable:
+        problems.append('no playable map in the data (maps_dict, gameplay/game_modes/, projects/)')
+    for config, level, screen, project in playable:
+        if level not in levels:
+            problems.append(f'{config}: level {level} has no row of flash/data/levels.tsv (the rooms would '
+                            'name it "Level N" and draw no picture)')
+        if screen not in loading:
+            problems.append(f'{config}: loading_screen_id {screen} has no row of flash/data/loading-screens.tsv '
+                            '(the loading screen would have no picture)')
+        if names[key_of[project]] not in minimaps:
+            problems.append(f'{config}: its project\'s project_name {names[key_of[project]]} has no row of '
+                            'flash/data/minimaps.tsv (the hud would draw London\'s minimap)')
+    if problems:
+        print()
+        for problem in problems:
+            print(f'MENUS: {problem}')
+        raise Problem(f'{len(problems)} playable map(s) or table row(s) the menus cannot show: no patch made')
+    print(f'menus: every one of {len(playable)} playable map(s) has its level, loading picture and minimap')
+
+
 # The longest project name (a mode config's match_making_params/map_name) the client loads: it cuts
 # a longer one to 31 characters, finds no project and crashes loading the map (create_game_objects
 # 0x22C11E, a null project config; Training Camp's v010b_cs_training_camp/day_teams, 2026-11-22).
@@ -1958,6 +2046,8 @@ def main():
                 walker_check(base_layers, world, cache)
             with timed('the project names'):
                 project_name_check(base_layers, world, cache)
+            with timed('the menus\' tables'):
+                menu_check(args.tree, base_layers, world, cache)
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
 

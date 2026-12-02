@@ -209,6 +209,9 @@ pub struct PvbRules {
     pub default_size: u8,
     /// The highest equipment level let in (the bots wear the player's).
     pub max_gear: u8,
+    /// The maps offered (`maps_dict` ids), the first the one the window shows first: each a
+    /// playable map (`tables::check`).
+    pub maps: Vec<MapId>,
 }
 
 impl RoomRules {
@@ -275,6 +278,7 @@ impl RoomRules {
                 sizes: bytes("pvb/sizes")?,
                 default_size: byte("pvb/default_size")?,
                 max_gear: byte("pvb/max_gear")?,
+                maps: bytes("pvb/maps")?.into_iter().map(|id| MapId::new(id.into())).collect(),
             },
         })
     }

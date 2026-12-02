@@ -15,7 +15,7 @@ the same 0.69d rules as Rudnya (v0.69) @4 (`rudnya-069d.md`), with no per-map tu
   pack of `private/content-packs` on 2026-11-22.
 - Names: `st_level_28_name` and `st_srp_map_vostok_v069`, the native name with " (v0.69)" in each of
   the twelve languages. The lobby draws level 28 with native Vostok's pictures
-  (`MapRenders.tsv`, `LIKE 28 Level3`) and its loading screen (2); the HUD draws native Vostok's
+  (`flash/data/levels.tsv`: 28 `Level3`) and its loading screen (2); the HUD draws native Vostok's
   minimap (the same layout). The loading theme is level_03's (`music-1`).
 - Blackout (551, `blackout/v069d_level_03_day_2.options`) and Free for All (552, its own project
   `v069d_level_03/day_8` at 73 of native Vostok's 75 Free for All spawns; `ffa.md`, "Maps") since

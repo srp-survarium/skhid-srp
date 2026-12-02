@@ -26,7 +26,7 @@ tuning.
   350 and 450.
 - Names: `st_level_30_name` and `st_srp_map_cologne_v069`, each key's native name (`st_level_08_name`,
   `st_srp_map_cologne`) with " (v0.69)" in each of the twelve languages. The lobby draws level 30 with
-  native Cologne's pictures (`MapRenders.tsv`, `LIKE 30 Level8`) and its loading screen (21); the HUD
+  native Cologne's pictures (`flash/data/levels.tsv`: 30 `Level8`) and its loading screen (21); the HUD
   draws native Cologne's minimap (the same layout). The loading theme is level_08's (`music-1`). The
   modes' rows are native Cologne's (`modes.tsv`: 150 tickets, 2 charging stations), and so is its `maps.tsv`
   row (spawn zone 3000 ms with no fade; no artefact search, as Cologne has no artefact containers).

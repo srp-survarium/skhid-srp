@@ -2,7 +2,7 @@
 //! each modification's (`ui_desc.icon`), each item group's (the shop's
 //! filter buttons), each quest's (`ui.icon`, the quest list's) and each
 //! faction's (the quest window's faction tab), and each map's picture as the
-//! rooms draw it (the lobby's table `MapRenders.tsv` names it: the rooms and
+//! rooms draw it (the table `flash/data/levels.tsv` names it: the rooms and
 //! the site read the one table), each mode's loading-screen icon, and the
 //! wiki index's tile pictures the other sets have too small, and each cell of
 //! the camouflage and decal atlases an item names. Built per release with the calculator

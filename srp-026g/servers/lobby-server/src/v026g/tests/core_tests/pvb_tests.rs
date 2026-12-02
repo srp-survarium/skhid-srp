@@ -11,7 +11,7 @@ use survarium::v026g::lobby::{PVB_CHOOSE_BASE, PVB_STATUS_START, pvb_choice_star
 use survarium::v026g::match_msgs::late_join::FIRST_REVISION;
 
 use super::*;
-use crate::v026g::pvb::{self, Config, MAPS, PLAY_REFUSED};
+use crate::v026g::pvb::{self, Config, PLAY_REFUSED};
 
 /// A lobby with the mode on, at most `max_matches` matches against bots,
 /// equipment level 5 at most (the default before 2026-10-26, which the
@@ -117,7 +117,7 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
         .iter()
         .map(|row| row.split(';').next().unwrap().parse().unwrap())
         .collect();
-    assert_eq!(listed, MAPS);
+    assert_eq!(listed, pvb::map_ids());
 
     let (ticket, team) = play_vs_bots(&mut world, alice, 8, MapId::new(61));
     assert_eq!(team, 0);
@@ -215,7 +215,7 @@ fn gear_6_is_refused_with_code_1_and_its_level() {
     let (header, maps) = status(&mut world, bob);
     assert_eq!(header, "B1;1;6;5;6.8.10;8;61;0;5");
     // The owner's 16 maps.
-    assert_eq!(maps.len(), MAPS.len());
+    assert_eq!(maps.len(), pvb::map_ids().len());
     assert_eq!(choose(&mut world, bob, 8, MapId::new(61)), "B2;no;1;6;5;0;5");
     assert!(world.core.pvb_holds.is_empty());
     world.ask(bob, request::play(1));
@@ -262,7 +262,7 @@ fn every_refusal_says_its_code() {
 fn the_sixth_bot_match_is_refused_with_code_7() {
     let mut world = world_with(5);
     let mut tickets = Vec::new();
-    for (n, &map_id) in MAPS.iter().enumerate().take(5) {
+    for (n, &map_id) in pvb::map_ids().iter().enumerate().take(5) {
         let player = world.connect(&format!("P{n}"));
         tickets.push(play_vs_bots(&mut world, player, 6, map_id).0);
     }

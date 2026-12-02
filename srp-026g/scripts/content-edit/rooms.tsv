@@ -19,6 +19,10 @@
 #   pvb/sizes[]              Player vs Bots: the team sizes offered
 #   pvb/default_size         the one the window shows first
 #   pvb/max_gear             the highest equipment level let in (the bots wear the player's)
+#   pvb/maps[]               the maps offered (maps_dict ids), the first the one the window shows first:
+#                            the owner's list of 2026-10-16, the day of each of the eight levels in
+#                            batteries (61 Rudnya to 103) and in Team Deathmatch (117 to 138); each
+#                            a playable map with its bots' map file (the server's bots play modes 2 to 4)
 key	value
 size_least	6
 size_most	10
@@ -49,3 +53,19 @@ pvb/sizes[1]	8
 pvb/sizes[2]	10
 pvb/default_size	8
 pvb/max_gear	15
+pvb/maps[0]	61
+pvb/maps[1]	67
+pvb/maps[2]	73
+pvb/maps[3]	79
+pvb/maps[4]	85
+pvb/maps[5]	91
+pvb/maps[6]	97
+pvb/maps[7]	103
+pvb/maps[8]	117
+pvb/maps[9]	120
+pvb/maps[10]	123
+pvb/maps[11]	126
+pvb/maps[12]	129
+pvb/maps[13]	132
+pvb/maps[14]	135
+pvb/maps[15]	138

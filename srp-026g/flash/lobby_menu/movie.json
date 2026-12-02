@@ -5,6 +5,8 @@
   "movie_sha256": "3ca94f2aa3d56da554e25c3ce24e3c5e6620368942fab728a90a2528c8b18a60",
   "data": {
     "survarium/data/ModificationValues": "srp-026g/scripts/content-edit/modifications.tsv",
-    "survarium/data/LobbyModes": "srp-026g/scripts/content-edit/lobby-modes.tsv"
+    "survarium/data/LobbyModes": "srp-026g/scripts/content-edit/lobby-modes.tsv",
+    "survarium/data/Levels": "srp-026g/flash/data/levels.tsv",
+    "survarium/data/LoadingScreens": "srp-026g/flash/data/loading-screens.tsv"
   }
 }

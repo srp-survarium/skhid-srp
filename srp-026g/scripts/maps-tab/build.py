@@ -23,9 +23,9 @@ plays them), and of each map
 - the anomalies (`anomaly`, `objects`): each `generic_anomaly_core`'s pool, timers,
   chance and cap, its `damage_zone`s' hits and their `collision_geometry` seen
   from above (docs/notes/maps_tab.md, "Anomalies");
-- the minimap and its frame: `flash_movies/hud.swf`, class
-  `survarium.controls.Minimap` (`_minimapProps` and its bitmap table), keyed by the
-  project's `project_name` as the HUD does;
+- the minimap and its frame: srp-026g/flash/data/minimaps.tsv, the table the hud is
+  built with, keyed by the project's `project_name` as the HUD does, its bitmap from
+  `flash_movies/hud.swf`;
 - the top-down render: srp-026g/scripts/damage-calc/assets/maps/ (maps.json
   and the webp in servers/web-server/damage/maps/), the one thing not read
   from the game. A map without a render fails the build: render it first
