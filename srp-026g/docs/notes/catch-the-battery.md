@@ -458,8 +458,14 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
     it 0 (`CATCH_BATTERY_WEIGHTS`, since 2026-12-02; until then a carrier's kill scored 15), so a
     carrier's kill is "Score and pay"'s 10.
   - the statistics' take, drop and spot events: not counted (the guard above).
-- **Not done:** `check_catch_battery_026g.py`, the Unicorn check the patch's two vtable copies name
-  (rust_patches.md: a slot's proof is its native dispatch check); it is for the release's checks.
+- **The Unicorn check** (`check_catch_battery_026g.py`, the `catch-battery-native` row, 2026-12-02):
+  each slot of ours reached through its native call site (slots 9 and 20 from the gather cook's
+  results 0x2F2880, 10 from its finish 0x2F308B, 11, 13, 15 and 16 from the core's and the snapshot's
+  rules loops), the registration, the two results sites, the tick (placing at the config's spawners,
+  holding, the score events, the 60 s returns), the hud's update, a rollback's read-back, and the
+  statistics', minimap's, take message's and welcome sites; the batteries are made-up objects whose
+  four methods the check answers. The game's own gather cook at the two sites, the statistics with a
+  battery rule and the sites after the match's scene is left run as in the original.
 - **What only the first local match shows:** the cook's query finished from the results (the
   loading screen ends, the rule exists, three batteries in its items); a battery appearing at the
   countdown's end at a Free for all point and settling on the floor; the take, carry, strike, Drop
@@ -479,8 +485,10 @@ Built on 2026-12-01: the arena links and an exe builds with it (`link_026g.py`, 
   is held for the return), but not traced.
 
 - Class 482 free against the 32 cook registrations no scan decoded (the run-time guard covers it).
-- The results handler's finish: the argument shapes of `set_unmanaged_resource` 0xF0080 and
-  `finish_query_impl` 0xF0D00 read at 0x2F308D..0x2F30EE, not run.
+- The results handler's finish: under Unicorn our site gives `set_unmanaged_resource` 0xF0080 and
+  `finish_query_impl` 0xF0D00 what the game's own finish (0x2F3082..0x2F30F3) gives them for the same
+  rule and query (both intercepted, not run); that the containers' query's +20h, which the game's
+  callback finishes, is the cook's query, the results' +20h our site finishes, is not proven.
 - Who calls the rule's +108h interface (`resolve_links`); with TDM's it reads nothing.
 - The tick's dt in ms; a leaver's battery at his feet; a battery inserted 0.3 m over a respawn point
   settling on the floor in every game alike (mode 3's mid-match inserts are live); its use box on a
