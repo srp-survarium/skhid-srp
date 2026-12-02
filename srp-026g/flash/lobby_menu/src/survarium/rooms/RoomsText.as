@@ -1,5 +1,6 @@
 package survarium.rooms
 {
+    import survarium.data.LobbyModes;
     import survarium.data.LocalizationData;
 
     // The texts the rooms show by a number of the server's (the maps, modes
@@ -18,24 +19,6 @@ package survarium.rooms
             "st_srp_map_cs_mp_darkvalley", "st_srp_map_cs_mp_atp", "st_srp_map_cs_mp_firestation", "st_srp_map_cs_mp_sport_center",
             "st_srp_map_school_v021", "st_srp_map_tarakanovsky_fort_v021", "st_srp_map_school_v069", "st_srp_map_vostok_v069", "st_srp_map_rudnya_v021",
             "st_srp_map_cologne_v069", "st_srp_map_chemical_plant_v021", "st_srp_map_london_v042"];
-        private static const MODES:Object = {
-            "2": "st_srp_mode_protective_device",
-            "3": "st_srp_mode_chargers",
-            "4": "st_srp_mode_team_deathmatch",
-            "5": "st_srp_mode_research",
-            "6": "st_srp_mode_blackout",
-            "8": "st_srp_mode_free_for_all",
-            "12": "st_srp_mode_freeze_tag",
-            "13": "st_srp_mode_artefact_hunt",
-            // A free-for-all's twist (docs/notes/ffa.md, "Twists"): no maps of its own, a card's mode.
-            "9": "st_srp_mode_racket",
-            "10": "st_srp_mode_cowboy",
-            "11": "st_srp_mode_cowboy_winchester",
-            "14": "st_srp_mode_roulette_low",
-            "15": "st_srp_mode_roulette_mid",
-            "16": "st_srp_mode_roulette_high",
-            "18": "st_srp_mode_pistols"
-        };
         // maps_dict's map_weather_id: 1 day, 2 rain, 3 evening, 4 night, 5 prerain.
         private static const WEATHER:Object = {
             "1": "st_srp_weather_day",
@@ -79,9 +62,10 @@ package survarium.rooms
             return key != null ? LocalizationData.getName(key) : "";
         }
 
+        // A lobby mode's name (scripts/content-edit/lobby-modes.tsv), "" for a mode without a row.
         public static function modeName(mode:int):String
         {
-            var key:String = MODES[String(mode)] as String;
+            var key:String = LobbyModes.name[String(mode)] as String;
             return key != null ? LocalizationData.getName(key) : "";
         }
 

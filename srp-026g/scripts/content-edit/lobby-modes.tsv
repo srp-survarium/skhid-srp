@@ -1,0 +1,30 @@
+# The modes the lobby shows (docs/notes/maps-modes-table.md): a row per number the server tells the
+# lobby a match, a room's card or a pool entry plays. A plain mode's number is its configs' `mode.mode`;
+# Blackout's (6, a variant of mode 2's rules) and a free-for-all twist's (no configs of its own) are
+# srp's. Written into gameplay/srp/lobby_modes.options (srp reads it from its game data and stops at
+# start when a mode it can send, or a playable map's, has no row); the lobby movie is built with this
+# file (movie.json data, survarium.data.LobbyModes); the site reads it too.
+# The rows' order is the rooms' create window's and the stats' (the protective device's three kinds
+# together, then Team Deathmatch, Research, Freeze Tag, Free for All, Artifact Hunt; the twists after).
+#   name     its name's key in the dictionaries (client-patches/localization)
+#   colour   a vote card's mode tag
+#   icon     the loading screen's mode icon (frame `icon` + 1 of SrvGameModeIcons): a plain mode's is
+#            its configs' `ui.icon` (modes.tsv's icon); a twist's its own, shown over the configs'
+#   art      the bitmap class of an icon the original movie has no frame of (srp's: frames 4 on)
+#   plays    a twist's: the mode whose maps and rules it plays
+mode	name	art	plays	colour	icon
+2	st_srp_mode_protective_device			0x5A8FB5	0
+3	st_srp_mode_chargers			0x5A8FB5	0
+6	st_srp_mode_blackout			0xE8EEF2	0
+4	st_srp_mode_team_deathmatch			0xB23A2A	2
+5	st_srp_mode_research			0x6E9A3C	1
+12	st_srp_mode_freeze_tag	GameModeIconFreezeTag		0x5A8FB5	4
+8	st_srp_mode_free_for_all	GameModeIconFreeForAll		0xD08A2E	5
+13	st_srp_mode_artefact_hunt	GameModeIconArtefactHunt		0x3CB4A8	3
+9	st_srp_mode_racket	GameModeIconRacket	8	0xC94FD6	6
+10	st_srp_mode_cowboy	GameModeIconSaloon	8	0xB07A3C	7
+11	st_srp_mode_cowboy_winchester	GameModeIconSaloonWinchester	8	0xB07A3C	8
+14	st_srp_mode_roulette_low	GameModeIconRoulette	8	0xE5C84A	9
+15	st_srp_mode_roulette_mid	GameModeIconRoulette	8	0xE5C84A	9
+16	st_srp_mode_roulette_high	GameModeIconRoulette	8	0xE5C84A	9
+18	st_srp_mode_pistols	GameModeIconPistols	8	0x8FA3BC	10

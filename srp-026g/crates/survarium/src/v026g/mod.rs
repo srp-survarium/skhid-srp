@@ -13,6 +13,7 @@ pub mod golden;
 pub mod item_params;
 pub mod keeper;
 pub mod loadouts;
+pub mod lobby_modes;
 pub mod localization;
 pub mod maps;
 pub mod modifications;

@@ -6,9 +6,9 @@ fn the_test_archive_is_0_26g_with_the_test_patches() {
     assert_eq!(data.origin, TEST_ORIGIN);
     // 0.26g's 508, the Bandit balaclava's config of patch 15, the English
     // and Ukrainian localizations, srp's own configs (SRP_TABLES and the
-    // shop's), Blackout's 24 (BLACKOUT_EDITS) and the free-for-alls' 24
+    // shop's, SRP_LISTS), Blackout's 24 (BLACKOUT_EDITS) and the free-for-alls' 24
     // (FREE_FOR_ALL_EDITS).
-    assert_eq!(data.len(), 511 + SRP_TABLES.len() + 1 + 24 + 24);
+    assert_eq!(data.len(), 511 + SRP_TABLES.len() + 1 + SRP_LISTS.len() + 24 + 24);
     assert!(data.file("localization/ukrainian/localization").is_some());
     assert!(
         data.file("gameplay/items/armour/mask/bandit_026.options")

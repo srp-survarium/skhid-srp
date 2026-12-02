@@ -89,7 +89,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
     Roulette's bands one): on the Modes board each with its matches, share and trend; under a map
     each with its weathers. The map + mode pairs take them as one. The match lists still name a
     match by its own mode. Modes come in the
-    create window's order (`RoomsCreate.as`'s `MODE_ORDER`, which a test reads: the protective
+    create window's order (`scripts/content-edit/lobby-modes.tsv`, which srp reads from its game data: the protective
     device's three kinds together, Blackout with them; then Team Deathmatch, Research, Freeze Tag,
     the free-for-all, Artifact Hunt; its variants plain first, then by their lobby numbers).
   - Modes: each mode as the lobby calls it with its matches, its share of all of them, its popularity's rank (`#`) and its trend, in that

@@ -86,7 +86,7 @@ shares changed, and a match of it arms the kits otherwise).
 - **The card:** "FFA: Pistols" (`st_srp_mode_pistols`, the game's own word of its shop filter
   `st_filter_pistol` in each language: Pistols, Пистолеты, Пістолети, Пісталеты, Pistolen,
   Pistolety, Pistole, Pisztolyok, Pistoolit, Pištolji, Pistolas; Croatian "Svatko za sebe:" as its
-  other twists), its tag gunmetal blue (`RoomsLook.MODE_COLOUR` 18).
+  other twists), its tag gunmetal blue (`lobby-modes.tsv` row 18).
 - **The loading screen's icon:** `SrvGameModeIcons` frame 11, `GameModeIconPistols`: two TT-33s
   crossed, the game's own lobby icon of the TT-33 in Racket's steel blue-grey with its dark outline
   (made from `wiki/icons/items/tt_33.webp`: mirrored and turned 35 degrees each way, crossed at the
