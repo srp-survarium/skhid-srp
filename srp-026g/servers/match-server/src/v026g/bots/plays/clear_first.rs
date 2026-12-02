@@ -120,6 +120,19 @@ fn end_of(cx: &Ctx, who: Place) -> End {
     }
 }
 
+/// `behind_late` threshold from which a solo wait (`Wait::Alone`) trims from `20 s` to `8 s`.
+const BEHIND_LATE_ALONE_THRESHOLD: f32 = 0.35;
+/// Trimmed `Wait::Alone` timeout when trailing late (`behind_late >= 0.35`), ms.
+const BEHIND_LATE_ALONE_MAX_MS: u32 = 8_000;
+
+fn alone_wait_ms(behind_late: f32) -> u32 {
+    if behind_late >= BEHIND_LATE_ALONE_THRESHOLD {
+        breach::DUE_MS.min(BEHIND_LATE_ALONE_MAX_MS)
+    } else {
+        breach::DUE_MS
+    }
+}
+
 /// The play `kind`'s `intent` at a held battery (see the module), with `memory` the bot's state across thinks; and the hold to
 /// tell the team of, if the bot knows a man by his spot at a loose battery. The intent as it was with `take.clear_first` off,
 /// no battery held so, a walk that does not bring the bot nearer him, a carrier, a heal, a retreat or a Breach's bot.
@@ -213,6 +226,7 @@ pub fn clear_first(
     };
     /// Maximum total wait time when a team job runs on the shooter ([`Wait::Job`]), ms: prevents 60+ s stalls.
     const JOB_WAIT_MAX_MS: u32 = breach::DUE_MS * 2;
+    let alone_ms = alone_wait_ms(cx.sig.behind_late());
     let released = match (*wait, job_on) {
         (Wait::Alone, true) => {
             *wait = Wait::Job;
@@ -223,8 +237,8 @@ pub fn clear_first(
         (Wait::Job, true) if cx.now >= since.saturating_add(JOB_WAIT_MAX_MS) => {
             Some((tally::Event::TimedOut, "the team's job on him exceeded max wait"))
         }
-        (Wait::Alone, false) if cx.now >= since.saturating_add(breach::DUE_MS) => {
-            Some((tally::Event::TimedOut, "no team job on him within DUE_MS"))
+        (Wait::Alone, false) if cx.now >= since.saturating_add(alone_ms) => {
+            Some((tally::Event::TimedOut, "no team job on him within Wait::Alone timeout"))
         }
         _ => None,
     };
@@ -751,5 +765,45 @@ mod tests {
         let (released, _) = run(&s, PlayKind::Collect, &mut memory, walk_in);
         assert_eq!(released, walk_in, "dead enemy must immediately release clear_first");
         assert_eq!(memory, None);
+    }
+
+    #[test]
+    fn behind_late_trims_solo_clear_first_wait_only_from_threshold() {
+        assert_eq!(alone_wait_ms(0.0), breach::DUE_MS);
+        assert_eq!(alone_wait_ms(0.349), breach::DUE_MS);
+        assert_eq!(alone_wait_ms(0.35), 8_000);
+        assert_eq!(alone_wait_ms(1.0), 8_000);
+
+        let walk_in = walk_to(BATTERY);
+        // Below 0.35 (`behind = 1/3`, `progress = 2/3` -> `behind_late ~ 0.296`): stays at 20 s (`DUE_MS`).
+        let mut s_low = scene(&[]);
+        s_low.view.time_left_s = 300.0;
+        s_low.view.total_s = 900.0; // progress = 2/3 -> (2/3) / 0.75 = 0.889
+        s_low.points(0, 1); // behind = 1/3 -> behind_late ~ 0.296 < 0.35
+        assert!(s_low.sig.behind_late() < 0.35);
+        let mut mem_low = None;
+        run(&s_low, PlayKind::Collect, &mut mem_low, walk_in);
+        s_low.view.clock += 8_000;
+        s_low.enemy(1, 1, HIM, Some(Source::Heard));
+        assert!(waits_on_him(&run(&s_low, PlayKind::Collect, &mut mem_low, walk_in).0), "below 0.35 stays waiting past 8 s");
+        s_low.view.clock += breach::DUE_MS - 8_000;
+        s_low.enemy(1, 1, HIM, Some(Source::Heard));
+        assert_eq!(run(&s_low, PlayKind::Collect, &mut mem_low, walk_in).0, walk_in, "below 0.35 releases at DUE_MS");
+
+        // At/above 0.35 (`behind = 2/3`, `progress = 2/3` -> `behind_late ~ 0.593 >= 0.35`): trims Wait::Alone to 8 s!
+        let mut s_high = scene(&[]);
+        s_high.view.time_left_s = 300.0;
+        s_high.view.total_s = 900.0;
+        s_high.points(0, 2);
+        assert!(s_high.sig.behind_late() >= 0.35);
+        let mut mem_high = None;
+        run(&s_high, PlayKind::Collect, &mut mem_high, walk_in);
+        s_high.view.clock += 7_900;
+        s_high.enemy(1, 1, HIM, Some(Source::Heard));
+        assert!(waits_on_him(&run(&s_high, PlayKind::Collect, &mut mem_high, walk_in).0), "still waiting before 8 s");
+        s_high.view.clock += 100;
+        s_high.enemy(1, 1, HIM, Some(Source::Heard));
+        assert_eq!(run(&s_high, PlayKind::Collect, &mut mem_high, walk_in).0, walk_in, "releases at 8 s when behind_late >= 0.35");
+        assert_eq!(mem_high, Some(Clearing::Released { battery: 0, who: 1 }));
     }
 }

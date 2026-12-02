@@ -172,6 +172,10 @@ impl PushRule {
     pub const LATE_REST_MIN_S: f32 = 5.0;
     /// Compressed late-clock floor for `gather_s`, seconds.
     pub const LATE_GATHER_MIN_S: f32 = 10.0;
+    /// Deficit-severity compression ratio at full `behind == 1.0` (`15.0 -> 8.0 s` on default `rest_s`).
+    pub const DEFICIT_REST_MIN_FACTOR: f32 = 8.0 / 15.0;
+    /// Deficit-severity compression ratio at full `behind == 1.0` (`20.0 -> 12.0 s` on default `gather_s`).
+    pub const DEFICIT_GATHER_MIN_FACTOR: f32 = 12.0 / 20.0;
     /// Fair HUD dead-enemy share (`MatchSignals::enemies_dead`, 3+ enemies on respawn) that cuts
     /// remaining `Push::Resting` cooldown in half while trailing.
     pub const WIPE_DEAD_SHARE: f32 = 0.35;
@@ -209,20 +213,61 @@ impl PushRule {
         }
     }
 
+    fn effective_scaled_s(
+        nominal: f32,
+        deficit_factor: f32,
+        late_min: f32,
+        behind: bool,
+        behind_share: f32,
+        time_left_s: f32,
+    ) -> f32 {
+        let b = if behind { behind_share.clamp(0.0, 1.0) } else { 0.0 };
+        let base = if b == 0.0 {
+            nominal
+        } else {
+            nominal * (1.0 - (1.0 - deficit_factor) * b)
+        };
+        let u = Self::late_urgency(behind, time_left_s);
+        let floor = base.min(late_min);
+        base - (base - floor) * u
+    }
+
     /// Effective rest cooldown, seconds: smoothly compresses `rest_s` (`15 -> 5 s`) when trailing
     /// with under 120 s left.
     pub fn effective_rest_s(&self, behind: bool, time_left_s: f32) -> f32 {
-        let u = Self::late_urgency(behind, time_left_s);
-        let floor = self.rest_s.min(Self::LATE_REST_MIN_S);
-        self.rest_s - (self.rest_s - floor) * u
+        self.effective_rest_s_for(behind, 0.0, time_left_s)
+    }
+
+    /// Effective rest cooldown, seconds, including symmetric deficit-severity compression
+    /// (`15 -> 8 s` across `behind_share` `0..1`, and down to `5 s` under 120 s left).
+    pub fn effective_rest_s_for(&self, behind: bool, behind_share: f32, time_left_s: f32) -> f32 {
+        Self::effective_scaled_s(
+            self.rest_s,
+            Self::DEFICIT_REST_MIN_FACTOR,
+            Self::LATE_REST_MIN_S,
+            behind,
+            behind_share,
+            time_left_s,
+        )
     }
 
     /// Effective gather timeout, seconds: smoothly compresses `gather_s` (`20 -> 10 s`) when
     /// trailing with under 120 s left.
     pub fn effective_gather_s(&self, behind: bool, time_left_s: f32) -> f32 {
-        let u = Self::late_urgency(behind, time_left_s);
-        let floor = self.gather_s.min(Self::LATE_GATHER_MIN_S);
-        self.gather_s - (self.gather_s - floor) * u
+        self.effective_gather_s_for(behind, 0.0, time_left_s)
+    }
+
+    /// Effective gather timeout, seconds, including symmetric deficit-severity compression
+    /// (`20 -> 12 s` across `behind_share` `0..1`, and down to `10 s` under 120 s left).
+    pub fn effective_gather_s_for(&self, behind: bool, behind_share: f32, time_left_s: f32) -> f32 {
+        Self::effective_scaled_s(
+            self.gather_s,
+            Self::DEFICIT_GATHER_MIN_FACTOR,
+            Self::LATE_GATHER_MIN_S,
+            behind,
+            behind_share,
+            time_left_s,
+        )
     }
 
     /// Effective minimum group size: drops `3 -> 2` while trailing inside the final 90 s.

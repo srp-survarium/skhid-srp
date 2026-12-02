@@ -3661,6 +3661,17 @@ fn presses_more(
     near < c.switch_near_m && near + c.switch_margin_m <= far
 }
 
+/// Scales the grenade roll cooldown by `[0%, -25%]` across `skill` `0.60 -> 0.75`
+/// (`high_skill_readiness`), preserving bit-identical baseline pacing for `skill <= 0.60`.
+pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
+    let readiness = super::signals::high_skill_readiness(skill);
+    if readiness == 0.0 {
+        base_ms
+    } else {
+        ((base_ms as f32) * (1.0 - 0.25 * readiness)).round() as u32
+    }
+}
+
 /// A point `m` metres from `from` along the yaw `bearing`.
 fn along(from: Vec3, bearing: f32, m: f32) -> Vec3 {
     let [fx, fz] = forward(bearing);
@@ -4066,6 +4077,16 @@ impl Reflex {
     #[cfg(test)]
     pub(super) fn tempo(&self) -> CombatTempo {
         self.tempo
+    }
+
+    #[cfg(test)]
+    pub(super) fn throw_order(&self) -> Option<(Vec3, u32)> {
+        self.throw_order
+    }
+
+    #[cfg(test)]
+    pub(super) fn next_grenade_roll(&self) -> u32 {
+        self.next_grenade_roll
     }
 
     /// [A393] The debug lines since the last think (the think logs them at debug level with the bot's place).
@@ -6299,7 +6320,7 @@ impl Reflex {
             // A roll with a place in range that the kit cannot throw: refused (counted once), and the next one waits as a
             // roll would have.
             self.refused_no_frag += 1;
-            self.next_grenade_roll = now + c.grenade_roll_ms;
+            self.next_grenade_roll = now.saturating_add(grenade_roll_cooldown_ms(c.grenade_roll_ms, skill));
             return;
         }
         self.grenade_stats.held_funnel[6] += u32::from(furthest == 6);
@@ -6311,7 +6332,7 @@ impl Reflex {
                 .then(a.0.distance_xz(me.feet).total_cmp(&b.0.distance_xz(me.feet)))
         };
         places.sort_by(order);
-        self.next_grenade_roll = now + c.grenade_roll_ms;
+        self.next_grenade_roll = now.saturating_add(grenade_roll_cooldown_ms(c.grenade_roll_ms, skill));
         self.grenade_stats.rolls += 1;
         for (_, source) in &places {
             self.grenade_stats.places[source.index()] += 1;
@@ -15979,5 +16000,40 @@ mod tests {
         // 6. Guard: expired last_fire (> 4_000 ms) or stale last_seen (> 3_500 ms) vetoes suppression!
         let (mut r_stale_seen, _) = prime_pin(None, &me);
         assert!(r_stale_seen.suppress_edge((&me, &view), 8_500, true, (&aim, Some(4_500), None, 0), &mut rng).is_none());
+    }
+
+    #[test]
+    fn grenade_roll_cooldown_scales_above_060_with_exact_060_identity() {
+        use super::super::threat::{HeldLine, Picture};
+        let aim = AimTuning::default();
+        assert_eq!(aim.combat.grenade_roll_ms, 4_000);
+        assert_eq!(grenade_roll_cooldown_ms(4_000, 0.3), 4_000);
+        assert_eq!(grenade_roll_cooldown_ms(4_000, 0.6), 4_000);
+        assert_eq!(grenade_roll_cooldown_ms(4_000, 0.675), 3_500);
+        assert_eq!(grenade_roll_cooldown_ms(4_000, 0.75), 3_000);
+        assert_eq!(grenade_roll_cooldown_ms(4_000, 0.90), 3_000);
+
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let view = view_of(vec![me.clone()]);
+        let spot = Vec3::new(0.0, 0.0, 22.0);
+        let mut team = TeamKnowledge::default();
+        team.threat = Arc::new(Picture {
+            held: vec![HeldLine::for_test(3, 9, spot, &[Vec3::new(40.0, 0.0, 22.0)], Some(900))],
+            ..Default::default()
+        });
+        let sit = Situation { team: Some(&team), ..Situation::of(&view) };
+        let memory = Memory::default();
+        let roll_at = |skill: f32, frags: Option<u16>| {
+            let mut r = Reflex::default();
+            r.set_frags_left(frags);
+            let mut rng = Rng::new(11);
+            r.grenade_roll(RollView { me: &me, sit: &sit, memory: &memory, now: 1_000 }, &aim, skill, &mut rng);
+            r.next_grenade_roll()
+        };
+        assert_eq!(roll_at(0.6, Some(1)), roll_at(0.3, Some(1)));
+        assert_eq!(roll_at(0.6, Some(1)), 5_000, "skill 0.6 keeps exact 4000 ms delay");
+        assert_eq!(roll_at(0.75, Some(1)), 4_000, "skill 0.75 cuts delay by 25% to 3000 ms");
+        assert_eq!(roll_at(0.6, Some(0)), 5_000, "no_frag roll preserves 4000 ms at 0.6");
+        assert_eq!(roll_at(0.75, Some(0)), 4_000, "no_frag roll scales -25% at 0.75");
     }
 }

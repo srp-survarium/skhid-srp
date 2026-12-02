@@ -170,8 +170,19 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         return;
     }
+    let team_size = cx
+        .view
+        .places
+        .iter()
+        .filter(|p| p.present && p.team == cx.me.team)
+        .count();
+    let max_slots = if (cx.sig.score_gap >= 3.0 && cx.sig.time_left_s > 60.0) || team_size <= 5 {
+        1
+    } else {
+        2
+    };
     let key = u32::from(ours.id) * 2;
-    for slot in [key, key + 1] {
+    for slot in [key, key + 1].into_iter().take(max_slots) {
         out.extend(cx.candidate(
             PlayKind::GuardLead,
             TargetRef::Container(ours.id),
@@ -543,13 +554,15 @@ mod tests {
 
     const OURS: Vec3 = Vec3::new(12.0, 0.0, 30.0);
 
-    /// Ahead 3 to 2 with 90 s left; bots 0, 2 and 4 of team 0 out in the
-    /// field.
+    /// Ahead 3 to 2 with 90 s left; 6 team-0 bots (8v8-scale team size, `team_size > 5`).
     fn scene() -> Scenario {
         let mut s = Scenario::field(Mode::Batteries);
         s.bot(0, 0, Vec3::new(30.0, 0.0, 35.0));
         s.bot(2, 0, Vec3::new(32.0, 0.0, 30.0));
         s.bot(4, 0, Vec3::new(34.0, 0.0, 36.0));
+        s.bot(6, 0, Vec3::new(2.0, 0.0, 4.0));
+        s.bot(8, 0, Vec3::new(4.0, 0.0, 4.0));
+        s.bot(10, 0, Vec3::new(6.0, 0.0, 4.0));
         s.time_left(90.0).points(3, 2);
         s
     }
@@ -1200,6 +1213,47 @@ mod tests {
                 }
                 other => panic!("seed {seed}: expected reachable guard spot, got {other:?}"),
             }
+        }
+    }
+
+    #[test]
+    fn guard_lead_caps_end_game_slots_on_comfortable_lead_and_small_teams() {
+        // 8v8-scale team (6+ present players):
+        // - +2 lead with > 60 s left: 2 slots
+        let mut s_two = scene();
+        s_two.time_left(90.0).points(4, 2);
+        assert_eq!(guards(&s_two, 0).len(), 2);
+
+        // - +3 comfortable lead with > 60 s left: capped to 1 slot (container never left unguarded).
+        let mut s_comfy = scene();
+        s_comfy.time_left(61.0).points(4, 1);
+        assert_eq!(guards(&s_comfy, 0).len(), 1);
+
+        // - +3 comfortable lead in final <= 60 s (8v8): allows 2 slots again.
+        let mut s_final = scene();
+        s_final.time_left(60.0).points(4, 1);
+        assert_eq!(guards(&s_final, 0).len(), 2);
+
+        // - Symmetric when team 1 leads by +3 with > 60 s left.
+        let mut s_t1 = Scenario::field(Mode::Batteries);
+        for (i, x) in [50.0, 52.0, 54.0, 72.0, 74.0, 76.0].into_iter().enumerate() {
+            s_t1.bot(i * 2, 1, Vec3::new(x, 0.0, 10.0));
+        }
+        s_t1.view.time_left_s = 90.0;
+        s_t1.view.points = [1, 4];
+        s_t1.sig = crate::v026g::bots::signals::MatchSignals::read(&s_t1.view, 1, 1e6, |_| false);
+        let mut t1_out = Vec::new();
+        candidates(&s_t1.cx(0), &mut t1_out);
+        assert_eq!(t1_out.len(), 1, "symmetric +3 cap for team 1");
+
+        // 4v4 / 5v5 small team (team_size <= 5): always capped to 1 end-game slot (even at +1 and <= 60 s).
+        for n in [4usize, 5usize] {
+            let mut s_small = Scenario::field(Mode::Batteries);
+            for i in 0..n {
+                s_small.bot(i * 2, 0, Vec3::new(28.0 + i as f32 * 2.0, 0.0, 30.0));
+            }
+            s_small.time_left(45.0).points(2, 1);
+            assert_eq!(guards(&s_small, 0).len(), 1, "team_size {n} <= 5 caps GuardLead to 1 slot");
         }
     }
 }

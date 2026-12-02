@@ -2291,6 +2291,23 @@ impl Job {
 /// before another: a flank takes 15-35 s (Flank's `give_up_s` is 35). GUESS.
 pub const JOB_MS: u32 = 45_000;
 pub const JOB_REST_MS: u32 = 20_000;
+
+/// Effective expiry timestamp for a `nominal_ms`-long cooldown ending at `until`: halves the
+/// nominal cooldown duration while `enemies_dead_share >= PushRule::WIPE_DEAD_SHARE`.
+pub fn wipe_effective_until(until: u32, nominal_ms: u32, enemies_dead_share: f32) -> u32 {
+    if enemies_dead_share >= super::tuning::PushRule::WIPE_DEAD_SHARE {
+        let half = ((nominal_ms as f32) * super::tuning::PushRule::WIPE_REST_FACTOR) as u32;
+        until.saturating_sub(nominal_ms).saturating_add(half).min(until)
+    } else {
+        until
+    }
+}
+
+/// Prunes expired `threat.rested` entries, halving the nominal [`JOB_REST_MS`] cooldown while
+/// `enemies_dead_share >= PushRule::WIPE_DEAD_SHARE`.
+pub fn retain_rested(rested: &mut Vec<(u32, u32)>, now: u32, enemies_dead_share: f32) {
+    rested.retain(|&(_, until)| now < wipe_effective_until(until, JOB_REST_MS, enemies_dead_share));
+}
 /// A role's bot that has not taken its play this long after the role was
 /// given lets it go (a cooldown, its health, a higher play), ms: the
 /// commander polls each second, so a few polls. GUESS.
@@ -4026,5 +4043,26 @@ mod tests {
 
         assert!(covered.floor(4) && covered.floor(5) && !covered.floor(6) && !covered.floor(99));
         assert_eq!(covered.regions(), &[2, 5]);
+    }
+
+    #[test]
+    fn enemy_wipe_window_halves_threat_rested_cooldown() {
+        let started = 10_000;
+        let nominal_until = started + JOB_REST_MS; // 30_000
+        assert_eq!(wipe_effective_until(nominal_until, JOB_REST_MS, 0.34), nominal_until);
+        assert_eq!(wipe_effective_until(nominal_until, JOB_REST_MS, 0.35), started + JOB_REST_MS / 2);
+        assert!(wipe_effective_until(5_000, JOB_REST_MS, 0.50) <= 5_000);
+
+        let mut rested_calm = vec![(7, nominal_until)];
+        retain_rested(&mut rested_calm, started + JOB_REST_MS / 2, 0.34);
+        assert_eq!(rested_calm, vec![(7, nominal_until)], "below 0.35 keeps full 20 s rest");
+
+        let mut rested_early = vec![(7, nominal_until)];
+        retain_rested(&mut rested_early, started + JOB_REST_MS / 2 - 1, 0.50);
+        assert_eq!(rested_early, vec![(7, nominal_until)], "before 10 s still rests");
+
+        let mut rested_wipe = vec![(7, nominal_until)];
+        retain_rested(&mut rested_wipe, started + JOB_REST_MS / 2, 0.35);
+        assert!(rested_wipe.is_empty(), "wipe window halves 20 s threat.rested to 10 s");
     }
 }
