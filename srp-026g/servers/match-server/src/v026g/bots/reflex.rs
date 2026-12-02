@@ -3330,6 +3330,9 @@ pub struct Reflex {
     /// under way.
     smoke_key: Option<u32>,
     smoke_throw: Option<SmokeThrowing>,
+    /// Cooldown after a pre-press smoke re-verification abort so `think` does not immediately restart
+    /// the same blocked smoke and stall the bot in a stop-abort loop.
+    smoke_abort_until: u32,
     /// [A208] A hold for a cloud under way.
     cloud_hold: Option<CloudHolding>,
     /// [A208] The crossing of the last hold that ended and when: a mate's cloud holds it there no second time.
@@ -4496,7 +4499,13 @@ impl Reflex {
     pub fn can_smoke(&self) -> bool {
         // [Gap 7] No throw with both hands broken (0x2E40EC), as of its last tick.
         let hands = self.last_tick.is_none_or(|now| !self.hands_broken(now));
-        hands && self.smoke_key.is_some() && self.smoke_throw.is_none() && self.throw.is_none() && self.cloud_hold.is_none()
+        let cooled = self.last_tick.is_none_or(|now| now >= self.smoke_abort_until);
+        hands
+            && cooled
+            && self.smoke_key.is_some()
+            && self.smoke_throw.is_none()
+            && self.throw.is_none()
+            && self.cloud_hold.is_none()
     }
 
     /// [A208 `smoke.wait_for_cloud`] Whether it holds for a cloud now.
@@ -4567,6 +4576,9 @@ impl Reflex {
     /// With `wait` (`smoke::CloudWait::of`, `smoke.wait_for_cloud`), after the launch it holds short of the plan's
     /// crossing until the cloud hides the line.
     pub fn start_smoke(&mut self, plan: super::smoke::SmokePlan, now: u32, wait: Option<super::smoke::CloudWait>) -> bool {
+        if now < self.smoke_abort_until {
+            return false;
+        }
         let Some(key) = self.smoke_key.filter(|_| self.can_smoke()) else {
             return false;
         };
@@ -4734,6 +4746,7 @@ impl Reflex {
                             t.plan.for_use
                         );
                         self.smoke_throw = None;
+                        self.smoke_abort_until = now.saturating_add(4_000);
                         self.smoke_notes.push(format!(
                             "gave up a smoke for {:?}: re-verified arc blocked or too close",
                             t.plan.for_use

@@ -211,9 +211,7 @@ fn reach(me: &PlaceView, enemy: &PlaceView, tuning: &SenseTuning) -> Result<(), 
     if distance > tuning.sight_m {
         return Err(Miss::Range);
     }
-    let clock = me.known_at.max(enemy.known_at).max(me.seen_at).max(enemy.seen_at);
-    let near = distance <= tuning.touch_m
-        || super::view::close_fix_contact(me, enemy, clock, tuning.touch_m).is_some();
+    let near = distance <= tuning.touch_m;
     if !(near || in_view(me.feet, me.yaw, enemy.feet, tuning.view_deg)) {
         return Err(Miss::Cone);
     }
@@ -386,8 +384,15 @@ pub fn sense_looks_through(
             continue;
         }
         if let Err(miss) = reach(me, enemy, tuning) {
-            looks.push((who, LookOutcome::Failed(miss)));
-            continue;
+            let smoke_contact = miss == Miss::Cone
+                && veil
+                    .thin_m()
+                    .and_then(|thin_m| super::view::close_fix_contact(me, enemy, view.clock, thin_m))
+                    .is_some();
+            if !smoke_contact {
+                looks.push((who, LookOutcome::Failed(miss)));
+                continue;
+            }
         }
         // [aimpoint] Seen when some part of him shows, not only the eyes
         // or the chest: legs on a stair, a head over a wall. An enemy in

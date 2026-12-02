@@ -252,16 +252,16 @@ pub struct PlaceView {
 }
 
 /// Maximum age of an authoritative world fix for point-blank smoke/collision drift recovery, ms.
-pub const CLOSE_FIX_MAX_AGE_MS: u32 = 2_500;
+pub const CLOSE_FIX_MAX_AGE_MS: u32 = 1_200;
 /// Maximum timestamp skew between two players' world fixes for [`close_fix_contact`], ms.
-const CLOSE_FIX_SKEW_MS: u32 = 1_500;
+const CLOSE_FIX_SKEW_MS: u32 = 1_000;
+/// Maximum physical chest-to-chest capsule contact separation (two standing capsules ~0.8 m diameter).
+const CLOSE_FIX_BODY_M: f32 = 1.25;
 
-/// Detects when two living enemies were colliding within `max_m` in their fresh authoritative world
-/// fixes (`fix_feet`), while dead-reckoning drifted them farther apart because of enemy-to-enemy
-/// body collision (which `BodyTrack` does not simulate between worlds). Returns their authoritative
-/// `(me_fix, enemy_fix)` feet only when at least one body reported `colliding_with_player` AND at
-/// least one drifted into/through the other rather than both backing apart (preserving smoke
-/// fairness when players walk past each other without colliding).
+/// Detects when two living enemies were physically colliding chest-to-chest (`<= min(max_m, 1.25 m)`)
+/// in their fresh authoritative world fixes (`fix_feet`), while dead-reckoning drifted them past
+/// `max_m` because of enemy-to-enemy body collision (which `BodyTrack` does not simulate between
+/// worlds). Intended strictly for smoke-vision fallback (`Miss::Smoke` / `PartsLook::Smoke`).
 pub fn close_fix_contact(
     me: &PlaceView,
     enemy: &PlaceView,
@@ -279,11 +279,11 @@ pub fn close_fix_contact(
         return None;
     }
     let fix_dist = (my_fix - their_fix).length();
-    if fix_dist > max_m {
+    if fix_dist > max_m.min(CLOSE_FIX_BODY_M) {
         return None;
     }
     let est_dist = (me.feet - enemy.feet).length();
-    if est_dist <= fix_dist {
+    if est_dist <= max_m {
         return None;
     }
     let delta = their_fix - my_fix;
