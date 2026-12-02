@@ -113,7 +113,10 @@ since the snapshot, and the world (0xE5 again and 0xE8) only once all of
 that is acked, its parts again every round trip + 50 ms (120 ms at least);
 a world not loaded 1.2 s after its snapshot goes again from a fresh one
 (three times at most); the answers to the client's own inputs wait for the
-load. match.md §30.
+load. match.md §30. A game with client patch 278 (bit 0x08 of its 0xD8) gets
+that replay inside its world's 0xE8, after the effects, which its own reader
+never reads past; its world then goes as soon as its 0xDB is in, a round trip
+sooner.
 
 ## Snapshots
 
@@ -336,6 +339,10 @@ once.
   reported its hash too. An answer to an own input (drop or move) waits from
   its first 0xE5 to its load; after it, it goes if the input is still in the
   game's history, else the sync is done again from a snapshot past it.
+  A game whose 0xD8 says `CARRIED_REPLAY` (0x08, client patch 278) gets no
+  replay messages and no gate: its world goes once its 0xDB is in, with the
+  replay after the effects in the same 0xE8 (`srp_validate::carried`, always
+  packed; one over the game's 0xF000-byte buffer goes as before).
 - **A newcomer wrong from its first report** (match.md §31): after 1 s of
   reports against the majority its world is asked for and saved (kind
   `joiner`), and it is started once more, once, with 30 s more to catch up.

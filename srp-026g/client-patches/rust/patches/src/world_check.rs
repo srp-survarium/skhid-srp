@@ -4,6 +4,7 @@
 //! counting the ones between).
 #![forbid(unsafe_code)]
 
+use srp_validate::carried::{Carried, Receiver};
 use srp_validate::{world, Part, Refusal, MAX_PLAYERS};
 
 use crate::vostok::breadcrumbs::{self, Crumb, Reading};
@@ -71,18 +72,23 @@ impl Match {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure { NoTime, NoMatch, Invalid(Refusal) }
 
+/// The world, and the replay it carries (patch 278) if it carries one.
+type Sent<'s> = (world::Frame<'s>, Option<Carried<'s>>);
+
 fn parse<'s>(state: &'s [u8], game: Option<Match>, hunt: Option<&artefact_hunt_rule::Params>,
-             catch: Option<catch_battery_rule::Limits>) -> Result<world::Frame<'s>, Failure> {
+             catch: Option<catch_battery_rule::Limits>, receiver: Receiver) -> Result<Sent<'s>, Failure> {
     let (time, body) = state.split_first_chunk::<4>().ok_or(Failure::NoTime)?;
     let context = game.ok_or(Failure::NoMatch)?.context(u32::from_le_bytes(*time), hunt, catch);
-    let frame = world::frame(body, context.places).map_err(Failure::Invalid)?;
+    // A resync's world may carry its replay after the effects (patch 278,
+    // `srp_validate::carried`): checked here with the world, fed by patch 278.
+    let (frame, replay) = world::sent_frame(body, context.places, time.len(), receiver).map_err(Failure::Invalid)?;
     world::validate_frame(&frame, &context).map_err(Failure::Invalid)?;
-    Ok(frame)
+    Ok((frame, replay))
 }
 
 pub fn verdict(state: &[u8], game: Option<Match>, hunt: Option<&artefact_hunt_rule::Params>,
-               catch: Option<catch_battery_rule::Limits>) -> Result<(), Failure> {
-    parse(state, game, hunt, catch).map(|_| ())
+               catch: Option<catch_battery_rule::Limits>, receiver: Receiver) -> Result<(), Failure> {
+    parse(state, game, hunt, catch, receiver).map(|_| ())
 }
 
 pub fn on_unpacked(ctx: &mut Context<'_>) -> Flow<WorldCheckOnUnpackedExit> {
@@ -106,7 +112,7 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
     let hunt = crate::artefact_hunt::params(thread);
     // Patch 270: Catch the Battery's with its rule's limits.
     let catch = crate::catch_battery::limits(thread);
-    let parsed = parse(load.state(), load.match_context(), hunt.as_ref(), catch);
+    let parsed = parse(load.state(), load.match_context(), hunt.as_ref(), catch, load.receiver());
     let state = load.state();
     breadcrumbs::record(load.thread(), Crumb::World {
         time: state.get(..4).map_or(0, |t| u32::from_le_bytes([t[0], t[1], t[2], t[3]])),
@@ -117,8 +123,12 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
     });
     breadcrumbs::reading(load.thread(), Reading::World);
     match parsed {
-        Ok(frame) => {
+        Ok((frame, replay)) => {
             crate::weapon_pickup::before_world_load(&load, frame.native());
+            // Patch 278: the replay the world carries, before its load.
+            if let Some(replay) = replay {
+                crate::world_replay::feed(&load, 4 + frame.body().len(), replay);
+            }
             true
         }
         Err(error) => {
@@ -164,9 +174,10 @@ mod tests {
     }
     #[test]
     fn missing_time_match_and_incomplete_sections_are_refused() {
+        const PLAYING: Receiver = Receiver::Playing { local: 0 };
         let game = Some(Match { game_mode: 4, batteries: 0, respawn_points: 3, team_2_points: 0 });
-        assert_eq!(verdict(&[1,2,3], game, None, None), Err(Failure::NoTime));
-        assert_eq!(verdict(&[0;20], None, None, None), Err(Failure::NoMatch));
-        assert!(matches!(verdict(&[0;20], game, None, None), Err(Failure::Invalid(_))));
+        assert_eq!(verdict(&[1,2,3], game, None, None, PLAYING), Err(Failure::NoTime));
+        assert_eq!(verdict(&[0;20], None, None, None, PLAYING), Err(Failure::NoMatch));
+        assert!(matches!(verdict(&[0;20], game, None, None, PLAYING), Err(Failure::Invalid(_))));
     }
 }
