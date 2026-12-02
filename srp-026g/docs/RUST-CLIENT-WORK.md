@@ -18,10 +18,22 @@ on the spawn tick and off after the shared press on the tagged rev80 build
 (arena SHA256 `9f261849f988addcf56c653a4945d49cc6189128153cee818a9e4e469bfdc03f`).
 The fixed build matches a fresh kit at spawn and has the tank on with 142000 ms
 left after 60 ticks. The default `check_world_roundtrip_026g.py` fixtures
-passed in 113 seconds and `tools/check tank-autostart` passed. The full
+passed in 113 seconds. All ten match dumps passed the same round trip with
+Firestation’s free-for-all rule context in 236 seconds. The private evidence
+folder includes the fixture and log. The tank and modifier native checks and
+742 patch crate tests passed (three ignored). Clippy reported the existing
+`manual_is_multiple_of` diagnostic in `hold_keys.rs:96`. The standalone
+weapon pickup HUD and carry fixtures failed at the same assertions or emulator
+reads on the tagged build and the fixed build. The full
 server corpus check returned 43408 passed, 4134 refused and 175 unchecked,
 with a byte-identical report on a separate tree without this fix (SHA256
 `579226ecd07eaed8df5d59edbfde4db877b15eda7e9860b050d7553e8cd7eef9`).
+The client and host validators agreed on all 26106 worlds in `world-drift`
+and their mutated copies (20 chunks).
+Of 96 affected repository checks, 88 passed. Alongside `world-check` and
+`patches-crate` above, six executable checks failed. Running `selftest`,
+`ffa-native`, `freeze-native`, `quick-slot-activity`, `key-prompts` and
+`hold-keys` on parent `a4274bb29` reproduced the same failures.
 The changed simulation has a pending replay boundary.
 The fixed build awaits a played match and release.
 
