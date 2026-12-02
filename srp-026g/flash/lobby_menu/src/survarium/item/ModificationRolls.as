@@ -5,11 +5,15 @@ package survarium.item
    import survarium.constants.PropertyDirection;
    import survarium.constants.QuickSlotSize;
    import survarium.data.ItemData;
+   import survarium.data.BonusOrder;
+   import survarium.data.ItemRolls;
+   import survarium.data.RollKinds;
    import survarium.data.ModificationValues;
    import survarium.data.PropertiesDescriptor;
 
    // A bonus at the best value its modifications roll shows gold, not green; the reroll window shows
-   // a bonus's range on hover (docs/notes/max-bonus.md).
+   // a bonus's range on hover (docs/notes/max-bonus.md) and what the item can roll
+   // (docs/notes/possible-bonuses.md).
    public class ModificationRolls
    {
 
@@ -159,10 +163,80 @@ package survarium.item
       // A value as the cards show it: "+5%", or "+8" with the property's postfix.
       public static function format(description:Object, value:Number) : String
       {
+         return signed(description,value) + postfixOf(description);
+      }
+
+      private static function signed(description:Object, value:Number) : String
+      {
          var add:Boolean = description.modifier_type == ModifierType.ADD;
-         var postfix:String = add ? description.postfix : "%";
-         var shown:Number = Math.round((add ? value : value * 100) * 100) / 100;
-         return (value >= 0 ? "+" : "") + shown + (postfix ? postfix : "");
+         return (value >= 0 ? "+" : "") + Math.round((add ? value : value * 100) * 100) / 100;
+      }
+
+      private static function postfixOf(description:Object) : String
+      {
+         var postfix:String = description.modifier_type == ModifierType.ADD ? description.postfix : "%";
+         return postfix ? postfix : "";
+      }
+
+      // The kinds of modification an item can roll, [{kind, prop_id, icon, values}] (values: what
+      // it rolls as the cards print them, the weakest first), in the cards' order of properties
+      // (BonusOrder; a property it lacks after them, by kind); [] for an item that rolls nothing
+      // (docs/notes/possible-bonuses.md). ItemRolls and RollKinds are made by the build of the game
+      // data the movie ships with, by the server's rule (srp-lobby-rolls, movie.json `derived`):
+      // nothing here is kept by hand.
+      public static function kindsOf(dictId:uint) : Array
+      {
+         var cell:String = ItemRolls.kinds[String(dictId)];
+         var rank:Object = {};
+         var kinds:Array = [];
+         var i:int;
+         var kind:String;
+         var values:Array;
+         var text:String;
+         for(i = 0; i < BonusOrder.lines.length; i++)
+         {
+            rank[BonusOrder.lines[i].prop] = i;
+         }
+         for each(kind in cell ? cell.split(" ") : [])
+         {
+            values = [];
+            for each(text in String(RollKinds.values[kind]).split(" "))
+            {
+               values.push(Number(text));
+            }
+            kinds.push({
+               kind:int(kind),
+               prop_id:uint(RollKinds.prop[kind]),
+               icon:uint(RollKinds.icon[kind]),
+               values:values,
+               rank:(rank[uint(RollKinds.prop[kind])] !== undefined ? int(rank[uint(RollKinds.prop[kind])]) : BonusOrder.lines.length)
+            });
+         }
+         kinds.sortOn(["rank","kind"],Array.NUMERIC);
+         return kinds;
+      }
+
+      // A kind's values on one line, weakest first: "+1 +2 +3 +4 +5%", each in its card colour (the
+      // best, the last, gold), `rolled` (NaN for none) white in brackets as rangeTip marks it.
+      public static function steps(description:Object, values:Array, rolled:Number) : String
+      {
+         var parts:Array = [];
+         var marked:Boolean = false;
+         var text:String;
+         for(var i:int = 0; i < values.length; i++)
+         {
+            text = signed(description,values[i]) + (i == values.length - 1 ? postfixOf(description) : "");
+            if(!marked && Math.abs(values[i] - rolled) < EPSILON)
+            {
+               marked = true;
+               parts.push(Util.styledChar("[" + text + "]","white"));
+            }
+            else
+            {
+               parts.push(Util.styledChar(text,styleOf(description,values[i],i == values.length - 1)));
+            }
+         }
+         return parts.join(" ");
       }
 
       // A bonus line of the reroll or craft window (ModificatorListRenderer) shows the values its

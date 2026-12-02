@@ -11,7 +11,9 @@ files that differ from what the setup's game mounts, in about a minute (a conten
                               run: when they differ from those of the newest earlier version
                               beside it, it is refused.
               <movie tree>    srp-026g/flash/<movie>: compiled (seconds), its code put into the
-                              setup's movie, whose graphics (the packs' icons) stay as they are
+                              setup's movie, whose graphics (the packs' icons) stay as they are;
+                              the tables movie.json derives from the game data (the lobby's: what
+                              each item can roll) made of the setup's game with the other inputs
               <file>=<path>   a file at <path> of resources.db, as it is; a .swf at flash_movies/
                               gives only its code, as a tree does
   --name    the patch's folder: <setup>/content-<name>-<n> (default: the first input's name)
@@ -203,6 +205,33 @@ def game_data_bin():
     return ROOT / 'srp-026g' / 'target' / 'release' / 'srp-game-data'
 
 
+def lobby_rolls_bin():
+    if os.environ.get('SRP_LOBBY_ROLLS_BIN'):
+        return Path(os.environ['SRP_LOBBY_ROLLS_BIN'])
+    run(['cargo', 'build', '--quiet', '--release', '-p', 'survarium', '--bin', 'srp-lobby-rolls'], cwd=ROOT / 'srp-026g')
+    return ROOT / 'srp-026g' / 'target' / 'release' / 'srp-lobby-rolls'
+
+
+def derived(tree, setup, files, work):
+    """The folder of a movie tree's derived tables (movie.json `derived`, flash_tree.derived_tables), made
+    of the game the setup mounts with the inputs' gameplay/ files over it, as release/build-content makes
+    them of what it builds (srp-lobby-rolls); None for a tree that has none."""
+    import flash_tree
+    if not flash_tree.load(tree).get('derived'):
+        return None
+    over, out = work / f'derived-files-{tree.name}', work / f'derived-{tree.name}'
+    over.mkdir()
+    for path, data in files.items():
+        if path.startswith('gameplay/'):
+            (over / path).parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(data, Path):
+                shutil.copyfile(data, over / path)
+            else:
+                (over / path).write_bytes(data)
+    run([lobby_rolls_bin(), *setup.layers, '--dir', over, '--out', out])
+    return out
+
+
 def setup_file(bin, setup, path, out):
     """The file the setup's game mounts at `path`, or None."""
     try:
@@ -219,6 +248,8 @@ def gather(inputs, setup, bin, work):
     files (against its earlier version beside it)."""
     import flash_tree
     files, from_packs = {}, {}
+    # the movie trees last: their derived tables are made of the game with the other inputs over it
+    inputs = sorted(inputs, key=lambda given: '=' not in given and (Path(given) / 'movie.json').is_file())
     for i, given in enumerate(inputs):
         if '=' in given:
             source, path = given.split('=', 1)
@@ -253,7 +284,8 @@ def gather(inputs, setup, bin, work):
                 (work / f'donor-{i}-{j}' / donor_spec['movie']).rename(originals / f'{digest}.swf')
             original = work / f'original-{i}' / spec['movie']
             tools = Path(os.environ.get('SKHID_FLASH_TOOLS') or main_checkout() / 'private' / 'actionscript' / 'tools.json')
-            built = flash_tree.build(tree, original, tools, originals=originals)
+            built = flash_tree.build(tree, original, tools, originals=originals,
+                                     derived=derived(tree, setup, files, work))
             current = setup_file(bin, setup, spec['movie'], work / f'current-{i}')
             donor_tags = flash_tree.donors(tree, original.read_bytes(), originals)
             files[spec['movie']] = code_into(current, built, tree, donor_tags) if current else built
