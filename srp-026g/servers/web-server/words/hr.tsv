@@ -1052,3 +1052,10 @@ Shown name (empty: from the user name)	Prikazano ime (prazno: iz imena za prijav
 User name the player will sign in with	Ime za prijavu kojim će se igrač prijavljivati
 expired {0} UTC	isteklo {0} UTC
 until {0} UTC	do {0} UTC
+Recovery delay	Odgoda oporavka
+Kick time	Trajanje trzaja
+Climb limit	Granica dizanja
+First shot	Prvi hitac
+First shot after	Prvi hitac nakon
+Aimed	Pri ciljanju
+Crouched	U čučnju

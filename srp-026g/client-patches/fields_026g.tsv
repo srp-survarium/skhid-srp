@@ -2157,3 +2157,12 @@ vostok::free_region_frame	base	0x2C	u32	VirtualQuery's BaseAddress in the region
 vostok::free_region_frame	minimum_low	0x54	u32	minimum eligible region size, low word (E9FAA)
 vostok::free_region_frame	minimum_high	0x58	u32	minimum eligible region size, high word (E9FA2)
 survarium::weapon_animations_frame	stand_move	0x10	u32	weapon_core::selected_animations' (0x2E10B0) copy of the logic state's movement id (0x2E10DD, [state+24h]; player_logic_state movement): 0 stand_on_site, 2 stand_run, 3 stand_sprint, 4 stand_jump; read at 0x2E113F, its stand-state test of the recoil expression
+survarium::recoil_calculator	weapon	0x0	ptr<survarium::weapon>	its weapon (weapon_core::weapon_core 0x2DF2B6 stores the weapon at its own +468h; the shot reads the kicks through it, 0x331CA9)
+survarium::recoil_calculator	random	0x4	u32	m_random: the kicks' generator, seed * 8088405h + 1 a draw (0x331CD4..0x331CED); the weapon_core constructor's third argument at first (0x2DF2BC), serialized (0x331FF3)
+survarium::recoil_calculator	last_shot	0x8	u32	m_time_of_last_shot_in_ms, -1 for none since its reset (0x332140): the shot stores EAX (0x331C59), the tick does nothing for -1 (0x331A5F), the world has the floats only after a shot (0x332038)
+survarium::recoil_calculator	recoil	0xC	f32	m_recoil, three floats: side, top, shake (the tick 0x331AE4..0x331B08; weapon +474h, +478h, +47Ch: look_pitch 0x2E0F6C adds the top to the pitch)
+survarium::recoil_calculator	speed	0x18	f32	m_recoil_speed, three floats, a second (the shot's end 0x331FDB; the tick's controller 0x331B7A)
+survarium::recoil_calculator	error	0x30	f32	its pid controller's m_error, three floats (the controller object at +24h, its +0Ch: 0x332290); 0 at a shot (0x331C6E)
+survarium::recoil_calculator	integral	0x3C	f32	the controller's integral, three floats (the controller's +18h: 0x33220F); 0 at a shot (0x331C9C)
+survarium::recoil_tick_frame	now	0x4	u32	recoil_calculator's tick (0x331A50) entry first stack argument: the time now (weapon_core::tick's, pushed at 0x2E0A0C)
+survarium::weapon	recoil_parameters	0x430	f32	its recoil's parameters as 0x331840 loads them, fourteen floats: min/max left, right (over 21.48), top (over 63.735), shake, shake_time_scale, recoil_power, the three compensation gains (copied into the controller, 0x2DF2FC), 60 / rounds_per_minute

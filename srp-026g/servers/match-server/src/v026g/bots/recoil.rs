@@ -2,8 +2,14 @@
 //! for each bot's own weapon, to know where the bot's view is while it
 //! fires and to turn so that the view, kick and all, stays on its aim.
 //!
+//! The rule is the `recoil` crate's, the one the client runs (exe patch
+//! 274, `docs/notes/recoil.md`): a shot's kick arrives whole over the shot
+//! interval, and the way back (the config's PID gains) starts once the
+//! weapon could have fired again and a delay more, so a held trigger
+//! climbs shot by shot.
+//!
 //! Read in the 0.26g client (`survarium.exe` build 2777; tags as in the
-//! notes):
+//! notes), and unchanged by the patch:
 //! - **The kick moves the view**, and the bullet with it: the view's pitch
 //!   is `clamp(m_look_pitch + recoil.y, -1, 1)` (0x2E0F60); the camera and
 //!   the bullet take one matrix (0x1F3480 to 0x2422B0; `instant_fire`
@@ -16,38 +22,22 @@
 //!   view between the base pitch and the kick. PROVEN, and seen in three
 //!   recorded matches (the base pitch above the turns' sum while firing,
 //!   never by more than the downward turns).
-//! - **A shot** (0x331C50): `y += T (1 - max(y, 0)^p)` and `x += (R - L)
-//!   (1 - |x|^p)`, with `T`, `R`, `L` uniform in the weapon's config ranges
-//!   (degrees, `T / 63.735`, `R` and `L / 21.48`: [`TOP_DEG_PER_UNIT`],
-//!   [`SIDE_DEG_PER_UNIT`]), `p` its `recoil_power`, each times
-//!   `max(0, 1 + recoil_modifier)` (0 for the bots' kit), clamped to ±1.
-//!   The kick does not jump: the shot sets a speed that takes it to the
-//!   new value over the shot interval `60 / rounds_per_minute` (0x331F82).
-//!   PROVEN.
-//! - **The weapon's tick** (0x331A50) moves the kick at that speed until
-//!   the interval since the last shot is over, and for the rest of the
-//!   tick a PID controller (0x3321E0, the config's gains: Kp 5, Ki 10 or
-//!   15, Kd 0) pulls it back to 0, undershooting a little; a shot zeroes
-//!   the controller's error and integral. The weapon ticks before the
-//!   tick's shot (0x2DAAD1 before 0x2DAADB), so the controller also runs
-//!   inside a burst. PROVEN.
-//! - Aiming down the sights and crouching change none of it (0x331A50 and
-//!   0x331C50 read neither). PROVEN. Taking the weapon in hand (0x2E2C21)
-//!   and a reload (0x310E52) reset it (0x332140). PROVEN; when in the
-//!   reload it happens is not traced (the bot resets as it starts one).
+//! - The weapon ticks before the tick's shot (0x2DAAD1 before 0x2DAADB).
+//!   PROVEN. Taking the weapon in hand (0x2E2C21) and a reload (0x310E52)
+//!   reset the kick (0x332140). PROVEN; when in the reload it happens is
+//!   not traced (the bot resets as it starts one).
 //!
 //! What the module assumes:
 //! - The bot predicts with each range's middle; the client draws from the
 //!   weapon's own generator (seeded with the player's time as he takes the
 //!   weapon, 0x2E2C1E), which the server does not rebuild.
+//! - The bots' kit changes no kick (its recoil modifier is 0), and their
+//!   weapons' configs have none of the recoil's new keys ([`KICKS`]).
 //! - An automatic weapon fires at the tick its trigger goes down and every
 //!   shot interval after while it is held, each shot in the tick its time
 //!   falls in; a one-round weapon at the tick of the press ([`Cadence`];
 //!   LIKELY: the fire state reads `rounds_per_minute` at 0x30B336, the shot
 //!   is the fire clip's own event).
-//! - Within a tick: the weapon's update, then the input's turn, then the
-//!   tick's shots. The update before the shots is PROVEN; where the turn
-//!   falls against them is not traced.
 //! - The pitch's unit: the bots take it for a radian. The client's is 60°
 //!   up and 67.5° down. The first-person view is bone `Item`
 //!   (`computed_head_transform` 0x2DA4B0; `update_camera` hands it to
@@ -72,6 +62,7 @@
 //!   traced. Its middle is 0 for every bot weapon. `recoil_vert` takes the
 //!   sway only (0x2E3900), no kick. The shake (`camerashake`) is not kept.
 
+use recoil::{Aim, Draws, Fired, GameTime, Gains, Posture, Range, Shot, Tuning, Weapon};
 use survarium::v026g::match_msgs::TICK_MS;
 
 /// The config's degrees of vertical kick in a unit of pitch: the console
@@ -191,20 +182,46 @@ pub fn kick_of(item: &str) -> &'static Kick {
     KICKS.iter().find(|k| k.item == item).unwrap_or(&KICKS[0])
 }
 
-/// One weapon's kick as the client keeps it (0x331FF0's fields).
+/// The bots' game: no kit to change a kick.
+struct Bots;
+
+impl recoil::Game for Bots {
+    fn pow(&self, base: f32, exponent: f32) -> f32 {
+        base.powf(exponent)
+    }
+
+    fn modified(&self, kick: f32) -> f32 {
+        kick
+    }
+}
+
+impl Kick {
+    /// The client's rule for this weapon, a shot kicking `top` up and
+    /// `side` across (pitch units) whatever its draws.
+    fn rule(&self, top: f32, side: f32) -> Weapon {
+        let only = |value| Range { min: value, max: value };
+        let (proportional, integral, derivative) = self.gains;
+        Weapon {
+            kick: recoil::Kick {
+                left: only(0.0),
+                right: only(side),
+                top: only(top),
+                shake: only(0.0),
+                power: self.power,
+                gains: Gains { proportional, integral, derivative },
+                interval_s: self.interval_s(),
+            },
+            tuning: Tuning::STOCK,
+        }
+    }
+}
+
+/// One weapon's kick as the client keeps it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Recoil {
     kick: &'static Kick,
-    /// The side and the vertical kick, pitch units.
-    at: [f32; 2],
-    /// Their speeds, a second.
-    speed: [f32; 2],
-    /// The controller's last error and its integral.
-    error: [f32; 2],
-    integral: [f32; 2],
-    /// The last shot, ms; none since the weapon was taken in hand or
-    /// reset.
-    last_shot: Option<f32>,
+    /// None since the weapon was taken in hand or reset.
+    fired: Option<Fired>,
     /// The last weapon tick, ms.
     ticked: Option<u32>,
 }
@@ -218,15 +235,7 @@ impl Default for Recoil {
 impl Recoil {
     /// The weapon of `kick` just taken in hand.
     pub fn new(kick: &'static Kick) -> Self {
-        Self {
-            kick,
-            at: [0.0; 2],
-            speed: [0.0; 2],
-            error: [0.0; 2],
-            integral: [0.0; 2],
-            last_shot: None,
-            ticked: None,
-        }
+        Self { kick, fired: None, ticked: None }
     }
 
     pub fn kick(&self) -> &'static Kick {
@@ -236,25 +245,22 @@ impl Recoil {
     /// The vertical kick: the view is the base pitch plus this (pitch
     /// units).
     pub fn y(&self) -> f32 {
-        self.at[1]
+        self.fired.map_or(0.0, |fired| fired.at[1])
     }
 
     /// The side kick.
     pub fn x(&self) -> f32 {
-        self.at[0]
+        self.fired.map_or(0.0, |fired| fired.at[0])
     }
 
     /// The view's pitch over the base pitch `base`.
     pub fn view(&self, base: f32) -> f32 {
-        (base + self.at[1]).clamp(-1.0, 1.0)
+        (base + self.y()).clamp(-1.0, 1.0)
     }
 
     /// A reload: all back to 0, as no shot fired (0x332140).
     pub fn reset(&mut self) {
-        *self = Self {
-            ticked: self.ticked,
-            ..Self::new(self.kick)
-        };
+        self.fired = None;
     }
 
     /// The weapon's ticks up to `now`, ms, one every [`TICK_MS`] from the
@@ -264,53 +270,28 @@ impl Recoil {
             self.ticked = Some(now);
             return;
         };
+        let rule = self.kick.rule(0.0, 0.0);
         while t < now {
             let next = (t + TICK_MS).min(now);
-            self.step(t, next);
+            if let Some(fired) = &mut self.fired {
+                fired.tick(&rule, GameTime(t), GameTime(next));
+            }
             t = next;
         }
         self.ticked = Some(t);
     }
 
-    /// One weapon tick from `from` to `to`, ms: at the shot's speed until
-    /// its interval is over, the controller for the rest.
-    fn step(&mut self, from: u32, to: u32) {
-        let dt = (to - from) as f32 / 1000.0;
-        let interval_ms = self.kick.interval_s() * 1000.0;
-        let ramp = self.last_shot.map_or(0.0, |shot| {
-            ((shot + interval_ms - from as f32) / 1000.0).clamp(0.0, dt)
-        });
-        let rest = dt - ramp;
-        let (kp, ki, kd) = self.kick.gains;
-        for i in 0..2 {
-            self.at[i] += self.speed[i] * ramp;
-            if rest > 0.0 {
-                let e = self.at[i];
-                self.integral[i] += e * rest;
-                let de = (e - self.error[i]) / rest;
-                self.error[i] = e;
-                self.speed[i] = -(kp * e + ki * self.integral[i] + kd * de);
-                self.at[i] += self.speed[i] * rest;
-            }
-            self.at[i] = self.at[i].clamp(-1.0, 1.0);
-        }
-    }
-
     /// A shot at `at_ms` kicking `top` up and `side` across (pitch units,
-    /// [`Kick::top`] and [`Kick::side`]): the kick heads for its new value
-    /// over the shot interval.
+    /// [`Kick::top`] and [`Kick::side`]).
     pub fn shot(&mut self, at_ms: f32, top: f32, side: f32) {
-        self.last_shot = Some(at_ms);
-        self.error = [0.0; 2];
-        self.integral = [0.0; 2];
-        let p = self.kick.power;
-        let [x, y] = self.at;
-        let to = [
-            (x + side * (1.0 - x.abs().powf(p))).clamp(-1.0, 1.0),
-            (y + top * (1.0 - y.max(0.0).powf(p))).clamp(-1.0, 1.0),
-        ];
-        let interval = self.kick.interval_s();
-        self.speed = [(to[0] - x) / interval, (to[1] - y) / interval];
+        let shot = Shot {
+            at: GameTime(at_ms as u32),
+            ticked: self.ticked.map(GameTime),
+            draws: Draws::MIDDLE,
+            aim: Aim::Hip,
+            posture: Posture::Standing,
+        };
+        self.fired = Some(recoil::shot(self.fired, &self.kick.rule(top, side), &shot, &Bots));
     }
 
     /// [`Self::shot`] with the middle of each range, as the bot predicts.
@@ -322,12 +303,7 @@ impl Recoil {
     /// A pitch turn `d`: the part of it the kick takes (the base pitch
     /// moves by `d` and this).
     pub fn turn(&mut self, d: f32) -> f32 {
-        if self.last_shot.is_none() || d >= 0.0 || self.at[1] <= 0.0 {
-            return 0.0;
-        }
-        let taken = (-d).min(self.at[1]);
-        self.at[1] -= taken;
-        taken
+        self.fired.as_mut().map_or(0.0, |fired| fired.turned(d) - d)
     }
 }
 
@@ -389,93 +365,23 @@ mod tests {
         assert_eq!(kick_of("pkm").item, "ak_74m");
     }
 
-    /// The burst of the research's simulation of the client's code
-    /// (`player_bots_behaviour.md` §5): AK-74M, 12 shots with the middles,
-    /// the first on a tick, no turn; the view's rise in the config's
-    /// degrees (units × 63.735) at 100 ... 1100 ms, then 200, 400 and
-    /// 700 ms after the trigger is let go.
     #[test]
-    fn an_ak_74m_burst_rises_and_comes_back_as_the_clients_code_does() {
+    fn a_held_trigger_climbs_and_the_kick_comes_back_after_it() {
         let mut recoil = Recoil::new(kick_of("ak_74m"));
         let mut cadence = Cadence::default();
         let interval_ms = recoil.kick().interval_s() * 1000.0;
-        let mut shots = 0;
         let mut rise = Vec::new();
-        for now in (0..=1_800).step_by(50) {
+        for now in (0..=3_000).step_by(50) {
             recoil.update(now);
-            rise.push((now, recoil.y() * TOP_DEG_PER_UNIT));
-            let mut fired = Vec::new();
-            cadence.tick(now, now <= 1_100, true, interval_ms, |t| fired.push(t));
-            for t in fired {
-                recoil.mean_shot(t);
-                shots += 1;
-            }
+            rise.push(recoil.y());
+            cadence.tick(now, now <= 1_100, true, interval_ms, |t| recoil.mean_shot(t));
         }
-        assert_eq!(shots, 12);
-        let table = [
-            (100, 1.8),
-            (200, 3.2),
-            (300, 4.1),
-            (500, 4.4),
-            (700, 5.7),
-            (900, 7.5),
-            (1_100, 7.3),
-            (1_300, 1.5),
-            (1_500, -0.9),
-            (1_800, -1.4),
-        ];
-        for (at, want) in table {
-            let got = rise.iter().find(|(t, _)| *t == at).unwrap().1;
-            assert!((got - want).abs() <= 0.05, "{at} ms: {got} against {want}");
-        }
-    }
-
-    #[test]
-    fn the_controller_halves_the_kick_in_a_tenth_and_undershoots() {
-        // From a kick of 1 with no shot under way: by hand, 1 - 0.05 (5 +
-        // 10 × 0.05) = 0.725, then 0.725 - 0.05 (5 × 0.725 + 10 × 0.08625)
-        // = 0.5006.
-        let mut recoil = Recoil::new(kick_of("ak_74u"));
-        recoil.update(0);
-        recoil.at[1] = 1.0;
-        recoil.update(50);
-        assert!((recoil.y() - 0.725).abs() < 1e-5, "{}", recoil.y());
-        recoil.update(100);
-        assert!((recoil.y() - 0.500_6).abs() < 1e-4, "{}", recoil.y());
-        // Below 0 by 19 % (Ki 10) and 25 % (Ki 15) at most, then back.
-        for (item, under) in [("ak_74u", -0.194), ("uzi", -0.246)] {
-            let mut recoil = Recoil::new(kick_of(item));
-            recoil.update(0);
-            recoil.at[1] = 1.0;
-            let mut lowest: f32 = 1.0;
-            for now in (50..=3_000).step_by(50) {
-                recoil.update(now);
-                lowest = lowest.min(recoil.y());
-            }
-            assert!((lowest - under).abs() < 2e-3, "{item}: {lowest}");
-            assert!(recoil.y().abs() < 0.02, "{item}: {}", recoil.y());
-        }
-    }
-
-    #[test]
-    fn a_bolt_action_kicks_over_its_shot_interval_and_comes_back_below() {
-        // The Mosin: 3° over 375 ms, back by ~0.3 s later, then 0.74° under.
-        let mut recoil = Recoil::new(kick_of("mosin_nagant"));
-        recoil.update(0);
-        recoil.mean_shot(0.0);
-        let mut rise = Vec::new();
-        for now in (50..=1_000).step_by(50) {
-            recoil.update(now);
-            rise.push(recoil.y() * TOP_DEG_PER_UNIT);
-        }
-        // 3° / 375 ms: 0.4° a tick.
-        assert!((rise[0] - 0.4).abs() < 1e-3 && (rise[6] - 2.8).abs() < 1e-3);
-        // At 0 between 600 and 650 ms.
-        assert!(rise[11] > 0.0 && rise[12] < 0.0, "{rise:?}");
-        let lowest = rise.iter().copied().fold(f32::INFINITY, f32::min);
-        assert!((lowest + 0.74).abs() < 0.01, "{lowest}");
-        // No side kick at all.
-        assert_eq!(recoil.x(), 0.0);
+        // 12 shots of 1.9 config degrees, each a little less than the last,
+        // the last (at 1015 ms) in by 1150 ms
+        let top = rise[1_150 / 50] * TOP_DEG_PER_UNIT;
+        assert!((15.0..12.0 * 1.9).contains(&top), "{top}");
+        assert!(rise[..=1_150 / 50].windows(2).all(|pair| pair[1] >= pair[0]), "{rise:?}");
+        assert!(rise.last().unwrap().abs() * TOP_DEG_PER_UNIT < 0.5, "{rise:?}");
     }
 
     #[test]
@@ -483,9 +389,11 @@ mod tests {
         let mut recoil = Recoil::new(kick_of("ak_74u"));
         recoil.update(0);
         // No shot since the weapon was taken in hand: nothing is taken.
-        recoil.at[1] = 0.05;
         assert_eq!(recoil.turn(-0.02), 0.0);
-        recoil.mean_shot(0.0);
+        // A kick of 0.05, arrived.
+        recoil.shot(0.0, 0.05, 0.0);
+        recoil.update(100);
+        assert!((recoil.y() - 0.05).abs() < 1e-6, "{}", recoil.y());
         let mut base = 0.1;
         let view = recoil.view(base);
         // Down 0.02: all of it off the kick, the base stays.
@@ -502,7 +410,7 @@ mod tests {
         assert_eq!(recoil.turn(0.05), 0.0);
         assert_eq!(recoil.turn(-0.05), 0.0);
         // A reload: no kick and no shot.
-        recoil.at[1] = 0.04;
+        recoil.shot(100.0, 0.04, 0.0);
         recoil.reset();
         assert_eq!((recoil.y(), recoil.turn(-0.01)), (0.0, 0.0));
     }

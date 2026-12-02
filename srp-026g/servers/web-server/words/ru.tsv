@@ -1052,3 +1052,10 @@ Shown name (empty: from the user name)	Отображаемое имя (пуст
 User name the player will sign in with	Имя, с которым игрок будет входить
 expired {0} UTC	истёк {0} UTC
 until {0} UTC	до {0} UTC
+Recovery delay	Задержка восстановления
+Kick time	Время толчка
+Climb limit	Предел подъёма
+First shot	Первый выстрел
+First shot after	Первый выстрел через
+Aimed	Прицельно
+Crouched	В приседе

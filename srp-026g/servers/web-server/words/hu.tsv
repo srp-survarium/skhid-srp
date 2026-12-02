@@ -1052,3 +1052,10 @@ Shown name (empty: from the user name)	Megjelenített név (üres: a bejelentkez
 User name the player will sign in with	A bejelentkezési név, amellyel a játékos belép
 expired {0} UTC	lejárt {0} UTC
 until {0} UTC	eddig: {0} UTC
+Recovery delay	Visszaállás késleltetése
+Kick time	Rúgás ideje
+Climb limit	Emelkedés határa
+First shot	Első lövés
+First shot after	Első lövés ennyi után
+Aimed	Célozva
+Crouched	Guggolva
