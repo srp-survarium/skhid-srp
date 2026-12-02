@@ -148,12 +148,29 @@ float4 main(v2p i) : SV_Target
     {
         float t = (k + jitter) / SAMPLES;
         float a = turn + k * 2.3999632;   // the golden angle
-        float2 way = float2(cos(a), -sin(a)) * (reach * t);
-        float3 q = point_at((floor((centre + way * per_metre) * size) + 0.5) * texel);
+        float2 direction = float2(cos(a), -sin(a));
+        float2 tap = (floor((centre + direction * (reach * t) * per_metre) * size) + 0.5) * texel;
+        float3 q = point_at(tap);
         float3 v = q - p;
         float d2 = dot(v, v);
         float facing = saturate(dot(v, n) * rsqrt(max(d2, 1e-8)) - 0.25);
-        sum += max(1 + falloff * d2, 0) * facing;
+        float occlusion = max(1 + falloff * d2, 0) * facing;
+
+        // A foreground depth sample alone gives a rail the same weight as a wall.
+        // Probe the apparent blocker on two perpendicular rays beyond the sample.
+        // Their footprint grows with its separation from the receiving surface.
+        float gap = p.z - q.z;
+        [branch] if (occlusion > 0 && gap > 0)
+        {
+            float2 side = float2(-direction.y, direction.x);
+            float2 extent = 0.5 * gap * per_metre;
+            float2 lo = 0.5 * texel, hi = 1 - lo;
+            float z1 = depth_at(clamp(tap + (direction + side) * extent, lo, hi));
+            float z2 = depth_at(clamp(tap + (direction - side) * extent, lo, hi));
+            // A return to receiver depth reveals the background through the gap.
+            occlusion *= 1 - saturate((max(z1, z2) - q.z) / gap);
+        }
+        sum += occlusion;
     }
     // 0.69d: the sum of 8 over 6.
     float ao = pow(1 - min(sum / (SAMPLES * 0.75), 1), 4 * ao_parameters.x);

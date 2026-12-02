@@ -40,7 +40,7 @@ json.dump({
     "id": "ao-contact",
     "version": version,
     "target_build": "0.26g",
-    "description": "0.69d's contact ambient occlusion for 0.26g, its angle test on the surface's shape (the normal from depth), drawn by exe patch 240 (ao_contact) instead of 0.26g's "
+    "description": "0.69d's contact ambient occlusion for 0.26g, its angle test on the surface normal from depth and a thickness check for foreground silhouettes, drawn by exe patch 240 (ao_contact) instead of 0.26g's "
                    "screen-space programs on every map whose ao_radius is 0 or more: shaders/sm_4_0/ssao_contact.ps "
                    "(8 samples, technique 2, quality 1) and ssao_contact_hq.ps (16 samples, technique 3, quality 2 and 3), "
                    "both of skhid-srp srp-026g/shaders/sm_4_0/ssao_contact.ps (sha256 " + source + ", fxc 9.29.952.3111 "
