@@ -3534,7 +3534,8 @@ A received line is given to `chat_handler::add_message` (0x208AD0, stdcall: the 
 channel, the body, the name, the tag; `ret 14h`) by `process_incoming_text_message` at
 0x26B916; the patch calls `match_keys_chat` there, which with the option on, in a match (the
 handler's +0Dh, `set_mode`'s flag) and on a channel the hud shows (3 clan, 5 match, 6 and 7 the
-teams, 8 squad, 9) returns as add_message does without it; any other line goes to add_message.
+teams, 8 squad, 9, 10 srp's room: its last lines at the match's start) returns as add_message
+does without it; any other line goes to add_message.
 Kept: the server's lines (0, 2), the general and private channels (1, 4: in a match
 add_message gives them to the lobby's movie), the player's own lines (the local echo, another
 call), and every line in the lobby.
@@ -3569,7 +3570,7 @@ picks kit 3 for a 3 pressed or tapped in the frame of the death); the variable: 
 registers back, one `cc_bool` "g_private_messages_in_game" at the list's head over two calls,
 found by the game's lookup (0xEB7C0) and set and cleared by the game's execute (0xEB980) as a
 `user.cfg` line; the chat: every channel with the option off and on, in and out of a match,
-dropped exactly for 3 and 5 to 9 on, in a match, else given to add_message with the site's
+dropped exactly for 3 and 5 to 10 on, in a match, else given to add_message with the site's
 arguments, the stack and ebx, esi, edi, ebp as before. **Not run in a game.**
 
 ### 62. One key hides the interface, in a match and in the lobby (the next release's revision)

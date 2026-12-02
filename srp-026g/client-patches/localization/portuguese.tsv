@@ -4365,12 +4365,10 @@ st_srp_rooms_join_why_5	Manutenção do servidor em breve: sem novas entradas.
 st_srp_rooms_join_why_6	A partida está acabando: você jogará a próxima.
 st_srp_rooms_join_why_7	Esta partida atingiu o limite de jogadores. Você entrará na próxima partida.
 st_srp_rooms_join_why_8	A partida não pode receber jogadores agora. Você entrará na próxima partida.
-st_srp_rooms_joined_room	%1$s entrou na sala
 st_srp_rooms_late_hint	Quem entrar agora verá a sala e depois irá para a partida.
 st_srp_rooms_leave	Sair
 st_srp_rooms_leave_queue	Sair da fila
 st_srp_rooms_leave_room	Sair da sala
-st_srp_rooms_left_room	%1$s saiu da sala
 st_srp_rooms_level	Nível
 st_srp_rooms_map	Mapa
 st_srp_rooms_map_by_vote	Mapa escolhido por votação
