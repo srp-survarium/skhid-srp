@@ -1464,7 +1464,11 @@ DEATH_CAMERA_EXITS_EXPECTED = sorted([(0xE9, WARMUP_LOOK_VA), (0xE9, WARMUP_LOOK
 # EAX 0 with "Lock vertical sensitivity" ticked (the stock step, h / w 16:9's
 # 0.5625, 0xA2D79C), EAX 1 and XMM1 the vertical sensitivity unticked (its
 # radians a count the yaw's); without the arena the call is skipped, locked.
-DEATH_CAMERA_PITCH = 0x184
+DEATH_CAMERA_PITCH = 0x19C
+# death_look's way to the original while the main menu is shown: warmup_look's
+# .original, the original's first four instructions (WARMUP_LOOK_HOOK's ten
+# bytes' instructions) and the jump back past them.
+WARMUP_LOOK_ORIGINAL = 0x1C
 DEATH_PITCH_ENTRY = "mouse_pitch_on_death_pitch"   # the generated entry of mouse.death_pitch
 
 # The order of the archive reads (patch 33, README; client_patch.md section
@@ -4424,6 +4428,15 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      f"patch_026g.py puts them (assembled with -DCAVE={death_va:#x} -DSTATE={death_state:#x} "
                      f"-DLOOK={WARMUP_LOOK_VA:#x} -DLOOK_STATE={look_state:#x} "
                      f"-DDRAG_END={WARMUP_LIMITS_VA + WARMUP_DRAG_END_OFFSET:#x}?)")
+        look_original = warmup_look[WARMUP_LOOK_ORIGINAL:WARMUP_LOOK_ORIGINAL + 15]
+        back = WARMUP_LOOK_HOOK[0] + len(WARMUP_LOOK_HOOK[1])
+        # push ebx / push esi / mov esi,ecx (NASM's 89 CE for the hook's 8B F1) / mov ecx,[esi+4B70h]
+        if look_original[:10] != bytes.fromhex("535689ce8b8e704b0000") or look_original[10] != 0xE9 \
+                or (WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL + 15 + struct.unpack_from("<i", look_original, 11)[0]) & 0xFFFFFFFF != back \
+                or death_camera.count(b"\x0f\x85" + struct.pack(
+                    "<i", WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL - (death_va + death_camera.index(b"\x0f\x85") + 6))) != 1:
+            sys.exit("death_camera_026g.section.bin: its way to the original while the main menu is shown is not "
+                     f"warmup_look's .original (+{WARMUP_LOOK_ORIGINAL:#x}: the original's start, then {back:#x})")
         if FOV_LOD_STATE_OFFSET + FOV_LOD_STATE_SIZE > DEATH_CAMERA_STATE_OFFSET \
                 or DEATH_CAMERA_STATE_OFFSET + DEATH_CAMERA_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the death camera's state is not between the FOV LOD scale's and the page's end")

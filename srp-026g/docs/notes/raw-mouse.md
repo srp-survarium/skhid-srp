@@ -115,6 +115,12 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
     front changes (an Alt-Tab), and WM_KILLFOCUS frees ours before another window has the
     keyboard (the Start menu's opening, which keeps clips). A clip told in a poll during which
     another window came in front is taken back at once.
+  - The buttons are let go at WM_KILLFOCUS and at WM_SETFOCUS (message_processor passes both
+    to DefWindowProcA, its table's 0x18444), as the device's state began anew at each Acquire:
+    a focus can leave and come back with no other window in front that a poll would see
+    (another Wayland window under Wine's Wayland driver: no "another window in front" line).
+    Whether Wine's Wayland driver sends either message for a keyboard focus that another
+    Wayland window took is not known.
   - Windows cuts a clip to its screen (a window partly off it), and a scaled screen (the game does
     not scale itself) rounds it: the patch keeps what the system made of its clip (GetClipCursor
     right after ClipCursor) when it is what ClipCursor could make of it (not empty, inside the
@@ -150,6 +156,10 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
       that made it;
     - `raw_mouse: the system lost the clip: told again`: a poll found the system without the
       clip it holds as ours (Windows or Wine dropped it);
+    - `raw_mouse: the buttons held with a match's cursor shown 0x000000<bits>`: the buttons a
+      poll hands the game, at each change while the cursor is confined (bit 0 the left, 1 the
+      right, 2 the middle, 3 and 4 the fourth and fifth): a click, a drag of the camera, or a
+      button held that is not;
     - `raw_mouse: the game put the cursor at <x>,<y>`: mouse_helper::set_cursor_position
       (0x29A680, the exe's one SetCursorPos; hook `cursor.set`, after patch 275's mapping): the
       centring of `show_cursor` when the hud's cursor comes, the end of a drag of the warmup or

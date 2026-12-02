@@ -12,7 +12,8 @@
 //! - [`Polled`] (`mouse.poll`): the poll, which takes a [`Sample`] in place
 //!   of the device's state;
 //! - [`Asked`] (`mouse.level`, `mouse.activate`): the two asks for the device;
-//! - [`FocusLost`] (`window.unhandled`): the game's window's WM_KILLFOCUS;
+//! - [`Focus`] (`window.unhandled`): the game's window's WM_KILLFOCUS and
+//!   WM_SETFOCUS;
 //! - [`Inbox`]: a window of the polling thread's own that the mouse's raw
 //!   input is posted to, so that a poll takes every [`Packet`] that has
 //!   come, as a read of the device did (the game's window gets its messages
@@ -30,6 +31,8 @@ use crate::raw;
 
 /// The window loses the keyboard focus (WM_KILLFOCUS).
 pub const FOCUS_LOST: u32 = 0x08;
+/// The window gets the keyboard focus (WM_SETFOCUS).
+pub const FOCUS_GAINED: u32 = 0x07;
 /// Raw input for a window (WM_INPUT).
 const INPUT: u32 = 0xFF;
 
@@ -105,6 +108,11 @@ impl Buttons {
     #[cfg(test)]
     pub const fn of(bits: u8) -> Buttons {
         Buttons(bits)
+    }
+
+    /// One bit a button held.
+    pub const fn bits(self) -> u8 {
+        self.0
     }
 
     /// These with `pressed` held and `released` not.
@@ -534,16 +542,25 @@ impl MatchView {
     }
 }
 
-/// `window.unhandled` at a WM_KILLFOCUS: the game's window loses the
-/// keyboard, before another window has it.
+/// `window.unhandled` at a change of the game's window's keyboard focus:
+/// WM_KILLFOCUS before another window has the keyboard, WM_SETFOCUS when
+/// the window has it again (message_processor passes both to
+/// DefWindowProcA, its table's 0x18444).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FocusLost;
+pub enum Focus {
+    Lost,
+    Gained,
+}
 
-impl FocusLost {
+impl Focus {
     /// None for another message.
-    pub fn at(ctx: &Context<'_>) -> Option<FocusLost> {
+    pub fn at(ctx: &Context<'_>) -> Option<Focus> {
         // SAFETY: the site is inside message_processor: EDI the message, a value.
-        (unsafe { raw::site::window_unhandled::message(ctx) } == FOCUS_LOST).then_some(FocusLost)
+        match unsafe { raw::site::window_unhandled::message(ctx) } {
+            FOCUS_LOST => Some(Focus::Lost),
+            FOCUS_GAINED => Some(Focus::Gained),
+            _ => None,
+        }
     }
 }
 

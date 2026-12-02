@@ -26,13 +26,13 @@ use crate::vostok::display::CursorSet;
 use crate::vostok::log::{Piece, Piece::*, line};
 use crate::vostok::mouse_device::Level;
 use crate::vostok::raw_mouse::{
-    Asked, Buttons, FOCUS_LOST, FocusLost, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused, Sample, User32,
+    Asked, Buttons, FOCUS_GAINED, FOCUS_LOST, Focus, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused, Sample, User32,
     Window,
 };
 use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread, ThreadBound};
 
 /// The message `window.unhandled`'s entry calls [`on_message`] for.
-pub const MESSAGES: [u32; 1] = [FOCUS_LOST];
+pub const MESSAGES: [u32; 2] = [FOCUS_LOST, FOCUS_GAINED];
 
 /// The mouse's input since the last poll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,6 +149,8 @@ struct Raw {
     packets: u32,
     /// Where the cursor was last wanted with the game in front, for the log.
     wanted: Option<Wanted>,
+    /// The buttons the last poll handed the game, for the log.
+    handed: Buttons,
     /// The cursor's lines written so far (at most [`NOTES`] a run).
     notes: u32,
 }
@@ -316,6 +318,7 @@ impl Source {
                         seen: Seen::Never,
                         packets: 0,
                         wanted: None,
+                        handed: Buttons::NONE,
                         notes: 0,
                     })
                 }
@@ -360,6 +363,11 @@ impl Source {
         }
         let (pending, sample) = device.pending.polled();
         device.pending = pending;
+        // a button held while a match's cursor is shown is a click or a drag of the camera
+        if sample.held != device.handed && device.wanted == Some(Wanted::Confined) {
+            device.note(&[Text("raw_mouse: the buttons held with a match's cursor shown "), Hex(sample.held.bits().into())]);
+        }
+        device.handed = sample.held;
         Some(sample)
     }
 }
@@ -414,13 +422,19 @@ pub fn on_cursor_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The game's window's WM_KILLFOCUS, on the main thread: the cursor freed
-/// before another window has the keyboard, the buttons let go.
+/// The game's window's WM_KILLFOCUS and WM_SETFOCUS, on the main thread.
+/// At a loss the cursor is freed before another window has the keyboard; at
+/// both the buttons are let go: a release can go to another window, and a
+/// focus can leave and come back with no other window in front that a poll
+/// would see (another program's window under Wine's Wayland driver), as the
+/// device's state began anew at each Acquire.
 pub fn on_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if FocusLost::at(ctx).is_some() {
+    if let Some(focus) = Focus::at(ctx) {
         MOUSE.with(ctx.thread(), |mouse| {
             if let Source::Raw(device) = mouse {
-                device.keep(None);
+                if focus == Focus::Lost {
+                    device.keep(None);
+                }
                 device.pending = Pending::NONE;
             }
         });

@@ -67,7 +67,10 @@ With raw input:
    refused is asked again at the next poll (the pin still held is not taken
    for the client area's), confined to pinned refused keeps the client
    area's clip ours and WM_KILLFOCUS still frees it;
-11. at most 40 of the cursor's lines a run, then one saying so;
+11. at most 40 of the cursor's lines a run, then one saying so; WM_SETFOCUS
+   (passed on as in the original) and WM_KILLFOCUS let go of the buttons,
+   and the buttons a poll hands the game while a match's cursor is shown
+   are in the log at each change;
 12. every function returns as the original's (ESP, the lock free, EBX ESI EDI
    EBP kept).
 
@@ -100,7 +103,7 @@ USER32_EXPORTS = {"RegisterRawInputDevices": 3, "GetRawInputData": 5, "GetForegr
                   "CreateWindowExA": 12, "PeekMessageW": 5, "DefWindowProcA": 4, "GetWindowThreadProcessId": 2}
 DEVICE_CALLS = tuple(name for name, _ in DEVICE_SLOTS.values())
 
-WM_KILLFOCUS, WM_INPUT = 0x08, 0xFF
+WM_SETFOCUS, WM_KILLFOCUS, WM_INPUT = 0x07, 0x08, 0xFF
 DATA = 0x30000000
 MOUSE, DEVICE, DEVICE_VTABLE = DATA, DATA + 0x1000, DATA + 0x2000
 HELPER, HELPER_LINK, OUTPUT_WINDOW, OUT = DATA + 0x3000, DATA + 0x3100, DATA + 0x4000, DATA + 0x5000
@@ -136,7 +139,8 @@ def cut(rect, scaled):
 ACCESS_DENIED = 5
 # the cursor's lines: where it is wanted, a clip told again, the game putting it
 NOTE = tuple("srp: raw_mouse: " + start for start in
-             ("the cursor ", "the system lost the clip", "the game put the cursor", "no more lines of the cursor"))
+             ("the cursor ", "the system lost the clip", "the game put the cursor", "no more lines of the cursor",
+              "the buttons held"))
 
 
 def packet(x=0, y=0, buttons=0, data=0, flags=0):
@@ -544,6 +548,25 @@ def cursor_lines(built):
                              "the system lost the clip: told again"), new.notes
     print("ok 9. the log says where the cursor is wanted at each change and why, a clip told again, and where the game puts it")
 
+    new.notes = []
+    new.show(hud=1)
+    new.poll()                                                   # confined: a match's cursor shown
+    new.input(0x601, packet(1, 1, buttons=0x1))                  # left down
+    assert new.poll()[2][3] == 0x01
+    passed_on = (0xDEF, [("DefWindowProcA", WINDOW, WM_SETFOCUS, 0, 0)], [])
+    assert new.message(WM_SETFOCUS) == passed_on, "passed on as the original's"
+    assert new.poll()[2][3] == 0x00, "the focus back: the buttons begin anew"
+    new.input(0x602, packet(buttons=0x40))                       # the fourth down
+    new.poll()
+    new.message(WM_KILLFOCUS)
+    assert new.poll()[2][3] == 0x00, "the focus lost: let go"
+    assert new.notes == said("the buttons held with a match's cursor shown 0x00000001",
+                             "the buttons held with a match's cursor shown 0x00000000",
+                             "the buttons held with a match's cursor shown 0x00000008",
+                             "the buttons held with a match's cursor shown 0x00000000"), new.notes
+    new.notes = []
+    print("ok 9b. WM_SETFOCUS and WM_KILLFOCUS let go of the buttons; the buttons handed while a match's cursor is shown are in the log")
+
     new.show(hud=0)
     assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)]
     new.refuse = True                                            # pinned -> confined refused: asked again
@@ -559,12 +582,12 @@ def cursor_lines(built):
     new.refuse = False
     print("ok 10. a clip the system refused leaves the state as it was: asked again at the next poll, and the clip it kept is still freed")
 
-    for _ in range(30):                                          # a flicker: the lines stop at 40 a run
+    for _ in range(30):                                          # a flicker: the lines stop at 40 a run (9 cleared above)
         new.show(hud=1)
         new.poll()
         new.show(hud=0)
         new.poll()
-    assert len(new.notes) + 1 == 41 and new.notes[-1] == said("no more lines of the cursor this run")[0], len(new.notes)
+    assert len(new.notes) + 1 + 4 + 4 == 41 and new.notes[-1] == said("no more lines of the cursor this run")[0], len(new.notes)
     print("ok 11. at most 40 of the cursor's lines a run")
 
 
