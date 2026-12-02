@@ -9,7 +9,8 @@ table or the masks. Every file of the source pack that the bundle makes with oth
 replaced; a file the bundle makes that the pack lacks is added, unless a pack of
 release/content.tsv has it with the same bytes (pack from-bundle leaves out what players have).
 The modules table stays the pack's (a quick port's holds its guns alone; a change to the table is
-make_pack.sh's), as do the camouflage masks (made after the port). Writes <packs>/weapon-modules-<m>
+make_pack.sh's), as do the camouflage masks (made after the port; ../weapon-camo/make_packs.sh
+passes new masks alone as the bundle). Writes <packs>/weapon-modules-<m>
 (refused if it is there; the files that stay are hard links to the source's) with the source's
 record of the port beside it, and prints its pack.json sha256 for release/content.tsv.
 """

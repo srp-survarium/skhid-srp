@@ -1034,6 +1034,7 @@ Coats of arms and emblems	Герби та емблеми
 Sold by the factions	Продають фракції
 Badges	Значки
 Drops	Випадають
+Original drops	Випадають: оригінальні
 Given	Видаються
 Each faction sells its own for silver.	Кожна фракція продає свої за срібло.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Продаються за срібло: значок фракції продає ця фракція зі звання, яке він називає, інші — усі торговці.
@@ -1052,3 +1053,10 @@ Shown name (empty: from the user name)	Показане ім'я (порожнє:
 User name the player will sign in with	Ім'я, з яким гравець входитиме
 expired {0} UTC	сплив {0} UTC
 until {0} UTC	до {0} UTC
+Recovery delay	Затримка відновлення
+Kick time	Час поштовху
+Climb limit	Межа підйому
+First shot	Перший постріл
+First shot after	Перший постріл через
+Aimed	Прицільно
+Crouched	Присівши

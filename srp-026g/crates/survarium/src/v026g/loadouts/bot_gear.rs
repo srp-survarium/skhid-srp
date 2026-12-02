@@ -297,20 +297,63 @@ pub fn weapon_facts(dict_id: u16) -> Option<WeaponFacts> {
     })
 }
 
-/// The numbers at each (section, `/` between its levels, and key) of the
-/// weapon `dict_id`'s config; none where the game data has none.
-pub fn weapon_numbers(dict_id: u16, keys: &[(&str, &str)]) -> Vec<Option<f32>> {
-    let config = Dictionary::shared().item(dict_id).and_then(|item| {
-        ConfigValue::parse(super::super::game_data::shared().file(&item.cfg_name)?).ok()
-    });
-    keys.iter()
-        .map(|(section, key)| {
-            let section = section
-                .split('/')
-                .try_fold(config.as_ref()?, |value, level| value.get(level))?;
-            section.get(key)?.as_f32()
+/// The recoil rule of the weapon `dict_id` as the client runs it (exe patch
+/// 274: the game's own keys of its config's `recoil` block and the new ones;
+/// new keys that are no values are none, as in the client); none for an item
+/// that is no weapon or whose config lacks one of the game's own keys.
+pub fn weapon_recoil(dict_id: u16) -> Option<recoil::Weapon> {
+    weapon_recoil_over(dict_id, |_, _| None)
+}
+
+/// [`weapon_recoil`] with the number `over` gives for a (section, key) of
+/// the config in place of the config's (a weapon lab table's values,
+/// `docs/notes/weapon-lab.md`, "Bots").
+pub fn weapon_recoil_over(
+    dict_id: u16,
+    over: impl Fn(&str, &str) -> Option<f32>,
+) -> Option<recoil::Weapon> {
+    let item = Dictionary::shared().item(dict_id)?;
+    let config =
+        ConfigValue::parse(super::super::game_data::shared().file(&item.cfg_name)?).ok()?;
+    let table = config.get("recoil")?;
+    let number =
+        |key: &str| over("recoil", key).or_else(|| table.get(key).and_then(ConfigValue::as_f32));
+    let range = |axis: &str| {
+        Some(recoil::Range {
+            min: number(&format!("min_{axis}_recoil"))?,
+            max: number(&format!("max_{axis}_recoil"))?,
         })
-        .collect()
+    };
+    let kick = recoil::Kick::loaded(recoil::Config {
+        left: range("left")?,
+        right: range("right")?,
+        top: range("top")?,
+        shake: range("shake")?,
+        power: number("recoil_power")?,
+        gains: recoil::Gains {
+            proportional: number("compensation_proportional_gain")?,
+            integral: number("compensation_integral_gain")?,
+            derivative: number("compensation_derivational_gain")?,
+        },
+        rounds_per_minute: over("parameters", "rounds_per_minute")
+            .or_else(|| config.get("parameters")?.get("rounds_per_minute")?.as_f32())?,
+    });
+    // a key that is there and no number is no value
+    let key = |key: &str| {
+        over("recoil", key)
+            .or_else(|| table.get(key).map(|value| value.as_f32().unwrap_or(f32::NAN)))
+    };
+    let tuning = recoil::Tuning::parse(recoil::Keys {
+        compensation_delay: key("compensation_delay"),
+        recoil_limit: key("recoil_limit"),
+        first_shot_recoil_scale: key("first_shot_recoil_scale"),
+        first_shot_reset_time: key("first_shot_reset_time"),
+        aimed_recoil_scale: key("aimed_recoil_scale"),
+        crouch_recoil_scale: key("crouch_recoil_scale"),
+        kick_time: key("kick_time"),
+    })
+    .unwrap_or(recoil::Tuning::STOCK);
+    Some(recoil::Weapon { kick, tuning })
 }
 
 /// What is wrong with a kit a bot would wear, by the rules a kit is held

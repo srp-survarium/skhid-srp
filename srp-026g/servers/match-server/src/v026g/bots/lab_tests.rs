@@ -8,6 +8,7 @@ use weapon_lab::wire::{Place, SaveId};
 use weapon_lab::{Entry, Stat, Table, Version, WeaponId};
 
 use super::guns::gun;
+use super::recoil::kick_of;
 use super::trace::Trace;
 use super::tuning::Tuning;
 use super::view::Clock;
@@ -39,17 +40,18 @@ fn clock(clock: u32) -> Clock {
     }
 }
 
-/// The Uzi at 900 a minute, 10 rounds, a 4 s reload, switched at `at`.
-fn lab(at: u32) -> Lab {
-    let uzi = WeaponId::new(Dictionary::shared().item_named("uzi").unwrap().dict_id).unwrap();
+/// A table of (weapon item, value, number) entries.
+pub(super) fn table(entries: &[(&str, Stat, f32)]) -> Table {
     let mut table = Table::EMPTY;
-    for (stat, value) in [
-        (Stat::Rpm, 900.0),
-        (Stat::Magazine, 10.0),
-        (Stat::Reload, 4.0),
-    ] {
-        table.insert(Entry::new(uzi, stat, value).unwrap()).unwrap();
+    for &(name, stat, value) in entries {
+        let weapon = WeaponId::new(Dictionary::shared().item_named(name).unwrap().dict_id).unwrap();
+        table.insert(Entry::new(weapon, stat, value).unwrap()).unwrap();
     }
+    table
+}
+
+/// A lab whose version 1, `table`, is switched to at `at`.
+fn lab_of(table: Table, at: u32) -> Lab {
     let mut lab = Lab::default();
     let saver = Place::new(1).unwrap();
     lab.step(
@@ -62,6 +64,18 @@ fn lab(at: u32) -> Lab {
     );
     lab.step(Event::Switched { place: saver, at }, Places::default());
     lab
+}
+
+/// The Uzi at 900 a minute, 10 rounds, a 4 s reload, switched at `at`.
+fn lab(at: u32) -> Lab {
+    lab_of(
+        table(&[
+            ("uzi", Stat::Rpm, 900.0),
+            ("uzi", Stat::Magazine, 10.0),
+            ("uzi", Stat::Reload, 4.0),
+        ]),
+        at,
+    )
 }
 
 #[test]
@@ -81,7 +95,7 @@ fn a_lab_bot_fires_by_the_values_in_force_at_the_tick_it_plays() {
         (held.rpm, held.magazine, held.reload_ms(0, 32)),
         (600, 32, uzi.reload_ms(0, 32))
     );
-    assert_eq!(held.kick.item, "uzi");
+    assert_eq!(held.kick(), kick_of("uzi"));
     assert_eq!(
         (
             bot.reflex.hands().primary.rounds,
@@ -99,7 +113,7 @@ fn a_lab_bot_fires_by_the_values_in_force_at_the_tick_it_plays() {
         (held.rpm, held.magazine, held.reload_ms(0, 10)),
         (900, 10, 4_000)
     );
-    assert_eq!((held.kick.rpm, held.kick.interval_s()), (900, 60.0 / 900.0));
+    assert_eq!(held.kick().interval_s(), 60.0 / 900.0);
     assert_eq!(
         (
             bot.reflex.hands().primary.rounds,
