@@ -60,4 +60,5 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
 - **Proven** in the code and under Unicorn (`check_raw_mouse_026g.py`: the poll, set_exclusive,
   on_activate and the window procedure whole, the device and user32 stubbed: no device call, the
   packets' sum and buttons in the mouse's state, the clip told and freed as above, the refused
-  case making the original's device calls). **Not run in a game.**
+  case making the original's device calls). **Played** under Wine 11.8 (Wayland driver, fullscreen) by the
+  owner on 2026-12-02: the lobby, a match and switching windows as before. **Not run on Windows.**
