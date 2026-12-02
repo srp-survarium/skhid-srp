@@ -50,6 +50,9 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
         late_ms: 0,
         known_at: 0,
         quiet_steps: 0.0,
+        capsule_crouched: false,
+        fix_feet: None,
+        colliding_with_player: false,
     };
     // Proved at 10 s.
     let proved = [(goal + Vec3::new(0.5, 0.0, 0.0), 10_000 + NO_WAY_KEEP_MS)];

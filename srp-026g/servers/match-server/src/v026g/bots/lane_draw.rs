@@ -1549,6 +1549,9 @@ mod tests {
             late_ms: 0,
             known_at: 0,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         };
         let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
         let tactics = Tactics::new(world, 1.0);

@@ -720,7 +720,7 @@ pub(super) fn drive_tick(
 /// the next tick's steady word is the event that flips to the run. Not with the sights or the trigger (the look is the fight's),
 /// nor a turn over the encoder's [`super::encode::MAX_TURN`].
 fn steady_creep(bot: &mut Bot, decision: Decision, time: u32) -> Decision {
-    if decision.keys & (key::AIM | key::FIRE) != 0 {
+    if decision.keys & (key::AIM | key::FIRE) != 0 || bot.reflex.throwing_or_smoking() {
         return decision;
     }
     let held = |bit| f32::from(u8::from(decision.keys & bit != 0));
@@ -1547,6 +1547,7 @@ fn drive_tick_inner(
     // The view's pitch is the game's unit; the geometry below reckons in elevations (`pitch.rs`).
     let me = &PlaceView {
         pitch: Pitch::view(me.pitch, kick).elevation(),
+        capsule_crouched: me.capsule_crouched || bot.hurt.leg_damage.at(time) == super::legs::LegGate::Stand,
         ..me.clone()
     };
     // [stale intent] An intent made for a play before the one it has now goes nowhere: no search, no walk for the old goal
@@ -1591,8 +1592,10 @@ fn drive_tick_inner(
         bot.jump_followed(time, Some(me.feet), "went on");
     }
     // Getting unstuck overrides the rest: the keys for a few ticks, the
-    // jump on the first.
+    // jump on the first. Cancel any unpressed frag/smoke throw so the bot
+    // does not turn back into the stuck obstacle once unstick finishes.
     if let Some(decision) = unstick_replay_at(bot, me, here, tactics, tuning, time, route_prog) {
+        bot.reflex.cancel_unpressed_throw("unstick");
         return decision;
     }
     // [S5] The mode is this tick's walk's: none until the walk sets it.
@@ -1731,7 +1734,7 @@ fn drive_tick_inner(
         (_, _, view_schedule::Take::Course) if ask.look => view_schedule::counts::add(view_schedule::counts::HELD),
         _ => {}
     }
-    let aim = match take {
+    let mut aim = match take {
         view_schedule::Take::Look => aim,
         view_schedule::Take::Course => {
             bot.motor.track = None;
@@ -1833,6 +1836,12 @@ fn drive_tick_inner(
             bot.carrier_keep.ticks += 1;
             bot.carrier_keep.began += u32::from(!bot.carrier_keeping);
             if tactics.fine_goal(to, time, bot.side) {
+                if bot.reflex.cancel_unpressed_throw("carrier_strike") {
+                    aim = None;
+                    over.look_at = None;
+                    bot.motor.track = None;
+                    bot.motor.turn_time = None;
+                }
                 intent.go = Go::To {
                     at: to,
                     within_m: AVOID_ARRIVE_M,
@@ -1883,6 +1892,12 @@ fn drive_tick_inner(
             bot.traced.push(line);
         }
         if let grenade_threat::Action::Go(to) = action {
+            if bot.reflex.cancel_unpressed_throw("grenade_threat") {
+                aim = None;
+                over.look_at = None;
+                bot.motor.track = None;
+                bot.motor.turn_time = None;
+            }
             intent.go = Go::To {
                 at: to,
                 within_m: AVOID_ARRIVE_M,
@@ -3674,7 +3689,13 @@ fn drive_tick_inner(
     {
         let away = apart::key_away(me, view, tuning.spacing.apart_m.get());
         if away.key != 0 {
-            let held_off = tight || intent.hold != 0 || over.strafe != 0 || over.fire || using || decision.keys & (key::LEFT | key::RIGHT) != 0;
+            let held_off = tight
+                || intent.hold != 0
+                || over.strafe != 0
+                || over.fire
+                || using
+                || bot.reflex.throwing_or_smoking()
+                || decision.keys & (key::LEFT | key::RIGHT) != 0;
             if jump_line && !held_off {
                 motor::straight_jumps::add(motor::straight_jumps::Slot::ApartAdded);
             }
@@ -6625,10 +6646,13 @@ mod tests {
             late_ms: 0,
             known_at: 0,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         }
     }
 
-    fn slab() -> Arc<World> {
+    pub(super) fn slab() -> Arc<World> {
         let solids = crate::v026g::bots::body::tests::floor(50.0, 30.0, 56.0, 36.0, 2.0);
         crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {})
     }
@@ -8153,5 +8177,125 @@ mod carrier_tests {
             .filter(|(_, line)| line.contains("walk-off") && line.contains("landed"))
             .collect();
         assert!(!walk_off_logs.is_empty(), "off-route walk-off completion must drain WalkOff log line");
+    }
+
+    #[test]
+    fn active_throw_suppresses_apart_nudge_and_emergency_threat_cancels_unpressed_throw() {
+        use crate::v026g::bots::live_grenades::{LiveGrenade, Phase, Whose};
+
+        let world = super::tests::slab();
+        let tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+
+        // Start a smoke throw in Turning phase while a teammate stands 0.4 m to the side:
+        // active throw must suppress non-emergency `apart::key_away` sideways nudges.
+        let mut bot = Bot::new(1, 0, 0, None, &tuning);
+        bot.reflex.set_smoke_key(Some(key::QUICK[3]));
+        let target = Vec3::new(30.0, 0.0, 42.0);
+        let smoke_plan = super::smoke::SmokePlan {
+            at: target,
+            aim: super::smoke::SmokeAim { yaw: 0.0, pitch: 0.25, rest: target },
+            for_use: super::smoke::SmokeUse::CrossLane,
+            covers_m: 6.0,
+            line: super::smoke::SmokeLine { eye: target, target, crossing: target },
+            placed_by: super::smoke::PlacedBy::Between,
+        };
+        assert!(bot.reflex.start_smoke(smoke_plan, 2_000, None));
+
+        let me = PlaceView {
+            feet: Vec3::new(30.0, 0.0, 30.0),
+            yaw: 0.0,
+            velocity: [0.0, 0.0],
+            ..super::tests::on_the_slab(30.0, 0.0, 0.0)
+        };
+        let close_mate = PlaceView {
+            place: 2,
+            team: 0,
+            feet: Vec3::new(30.4, 0.0, 30.0),
+            ..me.clone()
+        };
+        let view = MatchView {
+            clock: 2_050,
+            mode: super::view::Mode::Batteries,
+            time_left_s: 600.0,
+            total_s: 600.0,
+            points: [0, 0],
+            places: vec![me.clone(), close_mate],
+            batteries: Vec::new(),
+            marks: Vec::new(),
+            containers: Vec::new(),
+            sounds: Vec::new(),
+            deaths: Vec::new(),
+            world_time: 2_050,
+            can_respawn: [true, true],
+            next_battery: None,
+            grenades: Vec::new(),
+            smoke: super::smoke::Clouds::default(),
+        };
+        let mut searching = Searching::default();
+        let mut press = body::PressMatch::default();
+        let mut lanes = lane_draw::TeamLanes::default();
+        let mut route_prog = RouteProgressCache::default();
+        let decision = drive_tick_inner(
+            &mut bot,
+            &me,
+            &view,
+            &tactics,
+            &tuning,
+            2_050,
+            &mut searching,
+            &mut press,
+            &mut lanes,
+            &threat::Picture::default(),
+            &mut route_prog,
+        );
+        assert_eq!(
+            decision.keys & (key::LEFT | key::RIGHT | key::FORWARD | key::BACK),
+            0,
+            "apart::key_away must not nudge thrower sideways during active throw: keys={:#x}",
+            decision.keys
+        );
+
+        // Emergency live grenade right at the bot's feet cancels the unpressed Turning throw once noticed.
+        let mut bot2 = Bot::new(1, 0, 0, None, &tuning);
+        bot2.reflex.set_smoke_key(Some(key::QUICK[3]));
+        assert!(bot2.reflex.start_smoke(smoke_plan, 2_000, None));
+        let mut threat_view = view.clone();
+        threat_view.grenades.push(LiveGrenade {
+            by: 9,
+            team: 1,
+            press: 500,
+            phase: Phase::Flying {
+                launched: 1_400,
+                lands: 1_900,
+                rest: me.feet + Vec3::new(0.5, 0.1, 0.5),
+            },
+            grenade: *super::arc::Grenade::bots(),
+            whose: Whose::Bot,
+        });
+        for t in (2_050..=2_800).step_by(50) {
+            threat_view.clock = t;
+            threat_view.world_time = t;
+            let _ = drive_tick_inner(
+                &mut bot2,
+                &me,
+                &threat_view,
+                &tactics,
+                &tuning,
+                t,
+                &mut searching,
+                &mut press,
+                &mut lanes,
+                &threat::Picture::default(),
+                &mut route_prog,
+            );
+            if !bot2.reflex.throwing_or_smoking() {
+                break;
+            }
+        }
+        assert!(
+            !bot2.reflex.throwing_or_smoking(),
+            "emergency grenade_threat must cancel unpressed Turning smoke throw"
+        );
     }
 }

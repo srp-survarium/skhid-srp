@@ -273,6 +273,9 @@ mod tests {
             late_ms: 0,
             known_at: 0,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         };
         let mut band = |late: u32| {
             body.late_ms = late;

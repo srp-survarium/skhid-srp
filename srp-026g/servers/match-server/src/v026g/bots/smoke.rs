@@ -321,22 +321,21 @@ impl Cloud {
         self.inside_formed(a, b, at, Forming::OfShape)
     }
 
-    /// [`Self::inside_m`] under the forming rule `forming`.
-    pub fn inside_formed(&self, a: Vec3, b: Vec3, at: MatchMs, forming: Forming) -> f32 {
-        let Some(r) = self.radius_formed(at, forming).filter(|r| *r > 0.0) else {
-            return 0.0;
-        };
+    /// Parameter interval `[t0, t1] ⊆ [0, 1]` of the line `a -> b` inside this cloud at `at`
+    /// under `forming`, or `None` when the line does not cross it.
+    fn inside_interval(&self, a: Vec3, b: Vec3, at: MatchMs, forming: Forming) -> Option<(f32, f32)> {
+        let r = self.radius_formed(at, forming).filter(|r| *r > 0.0)?;
         let d = b - a;
         let length = d.length();
         if !length.is_finite() || length <= 0.0 {
-            return 0.0;
+            return None;
         }
         // The part of the line (0..1) within the cloud's height.
         let (bottom, top) = self.span();
         let (mut t0, mut t1) = (0.0f32, 1.0f32);
         if d.y.abs() < 1e-6 {
             if a.y < bottom || a.y > top {
-                return 0.0;
+                return None;
             }
         } else {
             let (ta, tb) = ((bottom - a.y) / d.y, (top - a.y) / d.y);
@@ -344,7 +343,7 @@ impl Cloud {
             t1 = t1.min(ta.max(tb));
         }
         if t0 >= t1 {
-            return 0.0;
+            return None;
         }
         // And within its radius across the ground: |(a - c) + t d| <= r on x, z.
         let (px, pz) = (a.x - self.centre.x, a.z - self.centre.z);
@@ -353,16 +352,24 @@ impl Cloud {
         let qc = px * px + pz * pz - r * r;
         if qa < 1e-9 {
             // A vertical line: inside wholly or not at all.
-            return if qc <= 0.0 { (t1 - t0) * length } else { 0.0 };
+            return (qc <= 0.0).then_some((t0, t1));
         }
         let disc = qb * qb - 4.0 * qa * qc;
         if disc <= 0.0 {
-            return 0.0;
+            return None;
         }
         let root = disc.sqrt();
         let (c0, c1) = ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa));
         let (t0, t1) = (t0.max(c0), t1.min(c1));
-        if t0 >= t1 { 0.0 } else { (t1 - t0) * length }
+        (t0 < t1).then_some((t0, t1))
+    }
+
+    /// [`Self::inside_m`] under the forming rule `forming`.
+    pub fn inside_formed(&self, a: Vec3, b: Vec3, at: MatchMs, forming: Forming) -> f32 {
+        let Some((t0, t1)) = self.inside_interval(a, b, at, forming) else {
+            return 0.0;
+        };
+        (t1 - t0) * (b - a).length()
     }
 }
 
@@ -453,22 +460,90 @@ pub enum Veil<'a> {
     },
 }
 
+/// Total length of the segment `a -> b` covered by the 1D union of `[t0, t1]` intervals across
+/// `clouds` (optionally excluding `except`), metres. Uses a stack buffer for up to 16 clouds
+/// (zero heap allocation in normal matches) and guarantees the result never exceeds `a.distance(b)`
+/// even when multiple smoke clouds overlap.
+fn union_inside_m(
+    clouds: &[Cloud],
+    a: Vec3,
+    b: Vec3,
+    at: MatchMs,
+    forming: Forming,
+    except: Option<CloudKey>,
+) -> f32 {
+    let len = (b - a).length();
+    if !len.is_finite() || len <= 0.0 {
+        return 0.0;
+    }
+    let mut stack = [(0.0f32, 0.0f32); 16];
+    let mut count = 0usize;
+    let mut overflow: Option<Vec<(f32, f32)>> = None;
+    for cloud in clouds {
+        if except.is_some_and(|key| cloud.key() == key) {
+            continue;
+        }
+        let Some(span) = cloud.inside_interval(a, b, at, forming) else {
+            continue;
+        };
+        if let Some(vec) = &mut overflow {
+            vec.push(span);
+        } else if count < stack.len() {
+            stack[count] = span;
+            count += 1;
+        } else {
+            let mut vec = Vec::with_capacity(stack.len() * 2);
+            vec.extend_from_slice(&stack);
+            vec.push(span);
+            overflow = Some(vec);
+        }
+    }
+    let spans: &mut [(f32, f32)] = match &mut overflow {
+        Some(vec) => vec.as_mut_slice(),
+        None => &mut stack[..count],
+    };
+    if spans.is_empty() {
+        return 0.0;
+    }
+    if spans.len() == 1 {
+        return (spans[0].1 - spans[0].0) * len;
+    }
+    // Insertion sort on the small interval slice by start parameter `t0`.
+    for i in 1..spans.len() {
+        let mut j = i;
+        while j > 0 && spans[j].0 < spans[j - 1].0 {
+            spans.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+    let mut covered = 0.0f32;
+    let (mut cur0, mut cur1) = spans[0];
+    for &(t0, t1) in &spans[1..] {
+        if t0 <= cur1 {
+            cur1 = cur1.max(t1);
+        } else {
+            covered += cur1 - cur0;
+            cur0 = t0;
+            cur1 = t1;
+        }
+    }
+    covered += cur1 - cur0;
+    covered * len
+}
+
 impl Veil<'_> {
-    /// Whether smoke hides `b` from `a`: the line runs through one cloud for `thin_m` or more, or through
-    /// several for that much in all. No ray is cast.
+    /// Whether smoke hides `b` from `a`: the 1D union of the line's intervals inside active clouds
+    /// exceeds `thin_m` (never double-counting overlapping clouds, so `a.distance(b) <= thin_m` is
+    /// always visible). No ray is cast.
     pub fn hides(&self, a: Vec3, b: Vec3) -> bool {
         match *self {
             Veil::Clear => false,
             Veil::Smoke { clouds, at, thin_m, forming } => {
-                let mut inside = 0.0;
-                for cloud in clouds {
-                    inside += cloud.inside_formed(a, b, at, forming);
-                    // Strictly more, as Valve's `IsLineBlockedBySmoke`.
-                    if inside > thin_m {
-                        return true;
-                    }
+                if (b - a).length() <= thin_m {
+                    return false;
                 }
-                false
+                // Strictly more, as Valve's `IsLineBlockedBySmoke`.
+                union_inside_m(clouds, a, b, at, forming, None) > thin_m
             }
         }
     }
@@ -478,13 +553,19 @@ impl Veil<'_> {
         match *self {
             Veil::Clear => false,
             Veil::Smoke { clouds, at, thin_m, forming } => {
-                let inside: f32 = clouds
-                    .iter()
-                    .filter(|cloud| cloud.key() != except)
-                    .map(|cloud| cloud.inside_formed(a, b, at, forming))
-                    .sum();
-                inside > thin_m
+                if (b - a).length() <= thin_m {
+                    return false;
+                }
+                union_inside_m(clouds, a, b, at, forming, Some(except)) > thin_m
             }
+        }
+    }
+
+    /// The `thin_m` threshold when smoke is active, or `None` for [`Veil::Clear`].
+    pub fn thin_m(&self) -> Option<f32> {
+        match *self {
+            Veil::Clear => None,
+            Veil::Smoke { thin_m, .. } => Some(thin_m),
         }
     }
 
@@ -1057,27 +1138,49 @@ pub struct Reach<'a> {
     pub thrower: super::arc::Thrower,
 }
 
+/// Minimum horizontal clearance from the thrower's feet for a planned or re-verified smoke landing
+/// when the intended target itself is not within this distance, metres.
+pub const SMOKE_MIN_CLEAR_M: f32 = SMOKE_ON_MIN_CLEAR_M;
+/// Maximum horizontal distance between a planned smoke's landing and its intended screen point,
+/// rejecting arcs that bounce off a wall/doorframe near the thrower and land far short, metres.
+pub const SMOKE_PLAN_MAX_ERR_M: f32 = SMOKE_ON_MAX_ERR_M;
+
+/// Whether a smoke landing at `rest` for an intended screen point `intended` thrown from `feet`
+/// stayed clear of near-thrower obstacles and did not fall far short of `intended`.
+/// Deliberate close self-feet defensive targets (`intended` within [`SMOKE_MIN_CLEAR_M`] of
+/// `feet`) are allowed to land close to `feet` as long as they land near `intended`.
+pub fn smoke_landing_ok(feet: Vec3, intended: Vec3, rest: Vec3) -> bool {
+    let clear_ok = rest.distance_xz(feet) >= SMOKE_MIN_CLEAR_M
+        || intended.distance_xz(feet) < SMOKE_MIN_CLEAR_M;
+    let err_ok = rest.distance_xz(intended) <= SMOKE_PLAN_MAX_ERR_M;
+    clear_ok && err_ok
+}
+
 impl Reach<'_> {
     /// The floor under `point`, if there is one within [`FLOOR_BELOW_M`].
-    fn floor(&self, point: Vec3) -> Option<Vec3> {
+    pub(super) fn floor(&self, point: Vec3) -> Option<Vec3> {
         floor_under(self.mesh, point).map(|y| Vec3::new(point.x, y, point.z))
     }
 
     /// The throw at `at`: the flat arc's pitch for its distance and drop, flown against the bullet mesh
     /// (`arc::Flight::landing`: the first contact and the rest the client's flight comes to); its rest on the floor there. None when no
-    /// pitch reaches, the flight meets nothing in its time, or the rest has no floor under it.
+    /// pitch reaches, the flight meets nothing in its time, hand-release or early flight clips nearby geometry, or the rest has no floor under it.
     pub fn aim(&self, at: Vec3) -> Option<SmokeAim> {
         let (yaw, release) = self.thrower.aim(at);
         let pitch =
             self.grenade.flight.pitch_for_after(release.distance_xz(at), release.y - at.y, self.thrower.launch_ms)?;
-        let landing = super::arc::Flight::thrown_by(self.grenade.flight, &self.thrower, yaw, pitch)
-            .landing(&super::arc::Mesh(self.mesh))?;
+        let flight = super::arc::Flight::thrown_by(self.grenade.flight, &self.thrower, yaw, pitch);
+        let mesh = super::arc::Mesh(self.mesh);
+        let landing = flight.landing(&mesh)?;
+        if !flight.clear_throw(self.thrower.eye(), &landing.contact, &mesh) {
+            return None;
+        }
         let rest = self.floor(landing.rest + Vec3::new(0.0, 0.5, 0.0))?;
         Some(SmokeAim { yaw, pitch, rest })
     }
 
     /// The smoke a cloud of this grenade at full radius on `floor` puts on the line from `a` to `b`, metres.
-    fn smoke_on_line(&self, floor: Vec3, a: Vec3, b: Vec3) -> f32 {
+    pub(super) fn smoke_on_line(&self, floor: Vec3, a: Vec3, b: Vec3) -> f32 {
         let cloud = Cloud {
             by: 0,
             team: 0,
@@ -1112,6 +1215,9 @@ pub fn smoke_between(
         let floor = reach.floor(on_line)?;
         // Judged where the arc rests, not where it was aimed.
         let aim = reach.aim(floor)?;
+        if !smoke_landing_ok(reach.thrower.feet, floor, aim.rest) {
+            return None;
+        }
         let covers_m = reach.smoke_on_line(aim.rest, threat_eye, chest);
         (covers_m > thin_m + PLAN_MARGIN_M).then_some(SmokePlan {
             at: aim.rest,
@@ -1161,6 +1267,9 @@ pub fn smoke_mid_line(
             let on_line = threat_eye + (chest - threat_eye) * t;
             let floor = reach.floor(on_line)?;
             let aim = reach.aim(floor)?;
+            if !smoke_landing_ok(reach.thrower.feet, floor, aim.rest) {
+                return None;
+            }
             let covers_m = reach.smoke_on_line(aim.rest, threat_eye, chest);
             if covers_m <= thin_m + PLAN_MARGIN_M {
                 return None;
@@ -1205,6 +1314,9 @@ pub fn smoke_near_shooter(
             let on_line = threat_eye + (chest - threat_eye) * (m as f32 / length).min(1.0);
             let floor = reach.floor(on_line)?;
             let aim = reach.aim(floor)?;
+            if !smoke_landing_ok(reach.thrower.feet, floor, aim.rest) {
+                return None;
+            }
             let off = aim.rest.distance_xz(threat_eye);
             if off < min_m {
                 return None;
@@ -1256,6 +1368,9 @@ pub fn smoke_best_cover(
             let on_line = threat_eye + (chest - threat_eye) * t;
             let floor = reach.floor(on_line)?;
             let aim = reach.aim(floor)?;
+            if !smoke_landing_ok(reach.thrower.feet, floor, aim.rest) {
+                return None;
+            }
             let covers_m = reach.smoke_on_line(aim.rest, threat_eye, chest);
             if covers_m <= thin_m + PLAN_MARGIN_M {
                 return None;
@@ -2545,6 +2660,9 @@ mod scenarios {
             late_ms: 0,
             known_at: 0,
             quiet_steps: 0.0,
+            capsule_crouched: false,
+            fix_feet: None,
+            colliding_with_player: false,
         }
     }
 
@@ -3099,5 +3217,60 @@ mod scenarios {
             None
         );
         assert!(last_assault_fast_probes() <= 3);
+    }
+
+    #[test]
+    fn overlapping_smoke_clouds_union_intervals_and_never_blind_within_thin_m() {
+        let mk = |at: Vec3, by: Place| {
+            SmokeThrow {
+                by,
+                team: 0,
+                press: MatchMs(1_000),
+                keys: 0,
+                release: None,
+                grenade: SmokeGrenade::RDG_M,
+            }
+            .cloud_at(at, |_| None)
+        };
+        let tuning = SmokeTuning::default();
+        assert!((tuning.thin_m.get() - 2.0).abs() < 1e-3);
+        let c1 = mk(Vec3::ZERO, 0);
+        let c2 = mk(Vec3::new(0.4, 0.0, 0.0), 1);
+        let c3 = mk(Vec3::new(-0.4, 0.0, 0.0), 2);
+        let full = c1.pours.0 + Forming::of(&tuning).ms(&c1.shape) + 100;
+        let clouds = Clouds::new(vec![c1, c2, c3]);
+        let veil = clouds.veil(full, &tuning);
+
+        // Two players standing 1.2 m and 1.9 m apart inside 3 overlapping clouds remain visible
+        // because the 1D interval union never exceeds the segment length (<= thin_m = 2.0 m).
+        assert!(!veil.hides(Vec3::new(-0.6, 1.6, 0.0), Vec3::new(0.6, 1.6, 0.0)));
+        assert!(!veil.hides(Vec3::new(-0.95, 1.6, 0.0), Vec3::new(0.95, 1.6, 0.0)));
+        // Beyond thin_m inside the clouds: hidden.
+        assert!(veil.hides(Vec3::new(-1.25, 1.6, 0.0), Vec3::new(1.25, 1.6, 0.0)));
+
+        // Excluding one cloud still leaves two overlapping clouds: hides_except also uses 1D union.
+        assert!(!veil.hides_except(Vec3::new(-0.75, 1.6, 0.0), Vec3::new(0.75, 1.6, 0.0), c1.key()));
+        assert!(veil.hides_except(Vec3::new(-1.25, 1.6, 0.0), Vec3::new(1.25, 1.6, 0.0), c1.key()));
+
+        // Partial overlap where raw per-cloud sum > thin_m (1.0 + 1.6 = 2.6 m) but true 1D union
+        // is [0.0, 1.6] = 1.6 m <= thin_m -> visible!
+        let ca = mk(Vec3::new(-7.0, 0.0, 0.0), 0); // covers x in [-15.0, +1.0] -> 1.0 m of [0, 3]
+        let cb = mk(Vec3::new(-6.4, 0.0, 0.0), 1); // covers x in [-14.4, +1.6] -> 1.6 m of [0, 3]
+        let partial_clouds = Clouds::new(vec![ca, cb]);
+        let partial = partial_clouds.veil(full, &tuning);
+        assert!(!partial.hides(Vec3::new(0.0, 1.6, 0.0), Vec3::new(3.0, 1.6, 0.0)));
+    }
+
+    #[test]
+    fn smoke_landing_ok_rejects_near_wall_bounce_but_allows_deliberate_close_smoke() {
+        let feet = Vec3::ZERO;
+        // Planned corridor smoke 12 m ahead bounced off a wall 1.8 m away: rejected.
+        assert!(!smoke_landing_ok(feet, Vec3::new(0.0, 0.0, 12.0), Vec3::new(0.0, 0.0, 1.8)));
+        // Planned smoke 15 m ahead stopped 4 m away (11 m short of target): rejected.
+        assert!(!smoke_landing_ok(feet, Vec3::new(0.0, 0.0, 15.0), Vec3::new(0.0, 0.0, 4.0)));
+        // Normal corridor smoke landing near target: accepted.
+        assert!(smoke_landing_ok(feet, Vec3::new(0.0, 0.0, 14.0), Vec3::new(0.0, 0.0, 13.5)));
+        // Deliberate self-feet defensive smoke (target itself < 2.5 m from thrower): accepted.
+        assert!(smoke_landing_ok(feet, Vec3::new(0.0, 0.0, 1.2), Vec3::new(0.0, 0.0, 1.4)));
     }
 }

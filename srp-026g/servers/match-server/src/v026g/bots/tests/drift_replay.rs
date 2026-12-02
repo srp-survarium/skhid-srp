@@ -485,6 +485,9 @@ fn drift_on_a_real_match() {
                                 late_ms: 0,
                                 known_at: e.time,
                                 quiet_steps: 0.0,
+                                capsule_crouched: false,
+                                fix_feet: None,
+                                colliding_with_player: false,
                             };
                             let client = e.client.is_some().then(|| (e.clone(), copy.level()));
                             let rel = super::super::kin::wrap(turn.0 - e.yaw);
@@ -554,6 +557,9 @@ fn drift_on_a_real_match() {
                     late_ms: 0,
                     known_at: e.time,
                     quiet_steps: 0.0,
+                    capsule_crouched: false,
+                    fix_feet: None,
+                    colliding_with_player: false,
                 };
                 let client = e.client.is_some().then(|| (e.clone(), track.level()));
                 let rel = super::super::kin::wrap(turn.0 - e.yaw);
