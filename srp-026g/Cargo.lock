@@ -990,6 +990,9 @@ version = "0.1.0"
 [[package]]
 name = "weapon-lab"
 version = "0.1.0"
+dependencies = [
+ "recoil",
+]
 
 [[package]]
 name = "weapon-modules"

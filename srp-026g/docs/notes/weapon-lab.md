@@ -79,7 +79,9 @@ All of a weapon's match values, by their `weapon-stats.tsv` names:
 - spread: `spread`, `shot_spread`, `max_spread`, `spread_growth`, `aim_speed`, `hip_spread`,
   `aim_spread`, `reload_spread`;
 - recoil: `recoil`, `top_min`, `top_max`, `left_min`, `left_max`, `right_min`, `right_max`,
-  `pid_p`, `pid_i`, `pid_d`, `shake_min`, `shake_max`, `shake_time`;
+  `pid_p`, `pid_i`, `pid_d`, `shake_min`, `shake_max`, `shake_time`, and patch 274's (`recoil.md`):
+  `recoil_delay`, `kick_time`, `recoil_limit`, `first_shot`, `first_shot_after`, `aimed_recoil`,
+  `crouch_recoil`;
 - sway: `sway_h`, `sway_v`, `sway_period`.
 
 Each value has a range (a closed set of names, each a number in its own bounds; `magazine` a
@@ -89,6 +91,12 @@ chambering from zero: guns that chamber nothing have 0). The bounds are `Stat::d
 A value equal to the game data's (to the bit) is no override: the template, read back, is the
 game data. Numbers are plain decimals (sign, digits, point, digits); the game writes the
 shortest that reads back to the same bits.
+
+Patch 274's seven recoil values need not be in a weapon's config. A weapon without one has the
+recoil rule's own value (`Stat::unsaid`: delay 0.05 s, limit 63.735, first shot 1 after 0.3 s,
+aimed and crouched 1), and the template writes that. `kick_time` unsaid is the shot interval: the
+template writes 60 / the game data's `rpm`, and while the file leaves that number as it is the
+kick's time follows the fire rate in force; any other number is the kick's time whatever the rate.
 
 Not in the lab, and why:
 
