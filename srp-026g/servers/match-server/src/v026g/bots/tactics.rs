@@ -176,9 +176,6 @@ const LETHAL_HIT_PS: f32 = 1.0;
 const LETHAL_RIM_M: f32 = 0.85;
 /// Horizontal search radius (m) above a fixed lethal floor to catch drop-off links landing inside it.
 const LETHAL_DROP_REACH_M: f32 = 1.5;
-/// Modest A* edge-cost multiplier on [`TacticsBase::near_lethal_zone`] floors: prefers a safe detour
-/// around a lethal rim without ever severing a narrow safe bridge when it is the only route.
-const LETHAL_RIM_WEIGHT: f32 = 2.5;
 
 /// What one map's tactics hold for one hazard margin: the same for every
 /// match on the map, so matches share it ([`Tactics::of`]). Read-only once
@@ -1601,11 +1598,6 @@ impl TacticsBase {
             .is_some_and(|bits| bits >> (node % 64) & 1 == 1)
     }
 
-    /// Whether the map has any floors flagged in [`Self::near_lethal_zone`].
-    fn has_near_lethal_zones(&self) -> bool {
-        !self.near_lethal_zone.is_empty()
-    }
-
     /// [`Tactics::near_lethal_zone`].
     fn near_lethal_zone(&self, node: NodeId) -> bool {
         self.near_lethal_zone
@@ -2926,17 +2918,8 @@ impl Tactics {
         }
         let grid = &self.world.grid;
         let at = grid.position(start);
-        let filter_weighs = filter.weighs();
-        let lethal_weighs = self.base.has_near_lethal_zones();
-        let weighs = filter_weighs || lethal_weighs;
-        let weight = |node| {
-            let base = if filter_weighs { filter.weight(grid, node) } else { 1.0 };
-            if lethal_weighs && self.base.near_lethal_zone(node) {
-                base * LETHAL_RIM_WEIGHT
-            } else {
-                base
-            }
-        };
+        let weighs = filter.weighs();
+        let weight = |node| filter.weight(grid, node);
         let legs = self.band_legs(start, goal);
         let allowed = |node| self.route_floor_open(node, time, side, objective, at, filter, &legs);
         let region_ok = |region| self.route_region_open(region, time, side, objective, at, filter, &legs);
@@ -3045,16 +3028,7 @@ impl Tactics {
         }
         let grid = &self.world.grid;
         let at = grid.position(start);
-        let filter_weighs = filter.weighs();
-        let lethal_weighs = self.base.has_near_lethal_zones();
-        let weight = |node| {
-            let base = if filter_weighs { filter.weight(grid, node) } else { 1.0 };
-            if lethal_weighs && self.base.near_lethal_zone(node) {
-                base * LETHAL_RIM_WEIGHT
-            } else {
-                base
-            }
-        };
+        let weight = |node| filter.weight(grid, node);
         let legs = self.band_legs(start, goal);
         let ended = planning.resume(
             grid,
@@ -4300,6 +4274,8 @@ impl Tactics {
                     "in_pocket"
                 } else if !past_fixed_ok {
                     "dry_island"
+                } else if self.near_lethal_zone(node) {
+                    "near_lethal_zone"
                 } else if !self.allowed(node, time, query.side, false) {
                     "not_allowed"
                 } else if at.y > query.around.y + STOREY_FROM_M
@@ -4362,6 +4338,7 @@ impl Tactics {
                     || !self.walkable(node)
                     || grid.in_pocket(node)
                     || !past_fixed_ok
+                    || self.near_lethal_zone(node)
                     || !self.allowed(node, time, query.side, false)
                 {
                     continue;
@@ -7366,31 +7343,33 @@ pub(super) mod tests {
         assert!(tactics.near_lethal_zone(deck_lip), "elevated lip dropping into lethal zone must be flagged");
     }
 
-    /// CE-1 (b): A* prefers a safe detour over `near_lethal_zone` rim floors, yet still crosses a narrow bridge
-    /// flagged `near_lethal_zone` when it is the only route.
+    /// CE-1 (b): `Tactics::spots()` excludes `near_lethal_zone` rim floors while routes still traverse a
+    /// narrow sole bridge flagged `near_lethal_zone` (keeping A* unweighted with zero CPU overhead).
     #[test]
-    fn route_avoids_lethal_rim_when_detour_exists_and_crosses_sole_bridge() {
-        // (1) Open ground with a fixed lethal zone at x = 28..32, z = 18..22 (margin 0.5 -> refused z = 17.5..22.5,
-        //     near_lethal_zone rim out to z = 23.35). Route along z = 22.9 should bow north past the lethal rim.
+    fn spots_excludes_near_lethal_zone_while_routes_cross_sole_bridge() {
         let open_world = field_with(|map| {
             map.zones.push(box_zone("fire_dead_damage", Vec3::new(30.0, 0.0, 20.0), Vec3::new(2.0, 1.0, 2.0), 2.0));
         });
         let open_tactics = Tactics::new(open_world.clone(), 0.5);
-        let grid = &open_world.grid;
-        let from = grid.locate(Vec3::new(24.0, 0.0, 22.9), 0.4).unwrap();
-        let to = grid.locate(Vec3::new(36.0, 0.0, 22.9), 0.4).unwrap();
-        let route = open_tactics
-            .route_nodes(from, to, 0, Some(0), false, &RouteFilter::open())
-            .expect("detour route found");
-        let mid_on_rim = (0..=(route.length() * 4.0) as u32).any(|i| {
-            let p = route.point_at(i as f32 * 0.25);
-            (28.0..=32.0).contains(&p.x)
-                && grid.locate(p, 0.3).is_some_and(|n| open_tactics.near_lethal_zone(n))
-        });
-        assert!(!mid_on_rim, "A* should detour clear of the lethal rim when open ground exists beside it");
+        let mut rng = Rng::new(7);
+        let spots = open_tactics.spots(
+            &SpotQuery {
+                samples: 120,
+                side: Some(0),
+                ..SpotQuery::ring(Vec3::new(30.0, 0.0, 20.0), 1.5, 8.0)
+            },
+            0,
+            20,
+            &mut rng,
+        );
+        assert!(!spots.is_empty(), "safe spots outside lethal rim must be returned");
+        assert!(
+            spots.iter().all(|s| !open_tactics.near_lethal_zone(s.node)),
+            "Tactics::spots() must never return near_lethal_zone rim floors"
+        );
 
-        // (2) Narrow bridge (x = 18..26, z = 19.5..20.5) as the ONLY link between two platforms, flanked by a fixed lethal zone
-        //     so every floor on the bridge is `near_lethal_zone`. A* must still route across the bridge.
+        // Narrow bridge (x = 18..26, z = 19.5..20.5) as the ONLY link between two platforms, flanked by a fixed lethal zone
+        // so every floor on the bridge is `near_lethal_zone`. A* must still route across the bridge.
         let mut bridge_tris = Vec::new();
         bridge_tris.extend(floor(0.0, 10.0, 18.0, 30.0, 0.0));
         bridge_tris.extend(floor(18.0, 19.5, 26.0, 20.5, 0.0));
