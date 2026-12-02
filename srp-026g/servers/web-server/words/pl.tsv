@@ -488,6 +488,9 @@ Time limit {0}: more points wins.	Limit czasu {0}: wygrywa więcej punktów.
 Every player for himself.	Każdy na każdego.
 First to {0} kills wins.	Wygrywa pierwszy, kto zdobędzie {0} zabójstw.
 Time limit {0}: most kills wins.	Limit czasu {0}: wygrywa najwięcej zabójstw.
+Carry a battery: your held time counts, through deaths and drops.	Noś baterię: czas jej trzymania się liczy i nie przepada po śmierci ani po utracie baterii.
+First to hold a battery for {0} in all wins.	Wygrywa pierwszy, kto utrzyma baterię łącznie przez {0}.
+Time limit {0}: the longest held time wins.	Limit czasu {0}: wygrywa najdłuższy czas z baterią.
 Public rooms: each FFA card draws a version.	Pokoje publiczne: każda karta FFA losuje wariant.
 Private rooms: plain FFA only.	Pokoje prywatne: tylko zwykłe FFA.
 A lethal hit freezes you in place.	Śmiertelne trafienie zamraża cię w miejscu.
@@ -1005,6 +1008,7 @@ Protective device: blackout	Urządzenie ochronne: blackout
 Free for all	Każdy na każdego
 Freeze Tag	Zamrażanie
 Artifact Hunt	Poszukiwanie artefaktów
+FFA: Catch the Battery	FFA: Złap baterię
 FFA: Racket	FFA: Raban
 FFA: Saloon	FFA: Saloon
 FFA: Saloon (Winchester)	FFA: Saloon (Winchester)
@@ -1033,6 +1037,7 @@ Sold by the factions	Sprzedawane przez frakcje
 Badges	Odznaki
 Drops	Dropy
 Original drops	Dropy: oryginalne
+Original premium	Premium: oryginalne
 Given	Przyznawane
 Each faction sells its own for silver.	Każda frakcja sprzedaje własne za srebro.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Sprzedawane za srebro: odznakę frakcji sprzedaje ta frakcja od rangi, którą nazywa, pozostałe każdy handlarz.

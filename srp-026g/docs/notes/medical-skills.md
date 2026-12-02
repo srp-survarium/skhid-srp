@@ -62,12 +62,15 @@ data, not in code; Rations keep their -2 s.
 - **Metabolism**: 3 ranks of 0.5 s (was 4 of 1 s); a saved fourth rank comes back.
 - **Every player** regenerates sooner and faster, in the data (`regeneration-1.json`):
   `regeneration_timeout` 5.5 s (was 8; a float now, which the game's reader 0x320458 takes as it
-  takes the int), body, head, arms and legs 5 % of their maximum a second (were 3 %; pain keeps
+  takes the int), body, head, arms and legs 6.25 % of their maximum a second (were 3 %; pain keeps
   10 %).
 - **The regeneration bonuses** (`modifications.tsv` 1090-1094, the gear's three slots and the
-  Rations' built-in 1094): +25/+40/+50/+60/+75 % (were +5..+15 %).
-- **What it gives**: no bonuses, the body back to its 50 % in 10 s, 5.5 s after a hit; Metabolism 3,
-  three +75 % pieces and the Rations (speed x4) and Full Recovery: 0 to 100 % in 5 s, 2 s after a
+  Rations' built-in 1094): +12.5/+20/+25/+30/+37.5 % (were +5..+15 %). One bonus drives every
+  pool's speed, pain's too (body_part::regenerate's modifier 2, 0x32A4E2).
+- **What it gives** (the owner, later: pain "no bonuses should be 10s, bonuses 4s", "body parts
+  from 16s to 8s", one shared bonus): no bonuses, the body back to its 50 % in 8 s (16.7 s before)
+  and pain 0 to 100 % in 10 s, 5.5 s after a hit; Metabolism 3, three +37.5 % pieces and the
+  Rations (speed x2.5) and Full Recovery: the body 0 to 100 % in 6.4 s and pain in 4 s, 2 s after a
   hit.
 - A simulation change: the `next` row of `simulation_changes.tsv`.
 

@@ -393,6 +393,7 @@ impl MatchFacts {
                 supplies: None,
                 // No game of before exe patch 165 counted by weapon.
                 weapons: Vec::new(),
+                held: None,
             })
             .collect();
         Some(MatchResult {

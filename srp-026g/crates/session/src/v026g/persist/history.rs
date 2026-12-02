@@ -463,8 +463,9 @@ pub enum Winner {
     Draw,
     /// No trusted snapshot said.
     Unknown,
-    /// A free-for-all: no team wins it, its lines say who did.
-    MostKills,
+    /// A mode of each for himself (a free-for-all, Catch the Battery): no team wins it, its lines
+    /// say who did. Kept as `most_kills`, its name from when the free-for-all was the only one.
+    Solo,
 }
 
 impl Winner {
@@ -484,7 +485,7 @@ impl Winner {
             Self::SecondTeam => "team1",
             Self::Draw => "draw",
             Self::Unknown => "unknown",
-            Self::MostKills => "most_kills",
+            Self::Solo => "most_kills",
         }
     }
 
@@ -494,7 +495,7 @@ impl Winner {
             "team1" => Self::SecondTeam,
             "draw" => Self::Draw,
             "unknown" => Self::Unknown,
-            "most_kills" => Self::MostKills,
+            "most_kills" => Self::Solo,
             _ => return None,
         })
     }
@@ -3693,7 +3694,7 @@ mod tests {
         let mut ffa = record(PUBLIC, 300);
         // A twist of it, kept as the lobby calls it.
         ffa.info.mode = LobbyMode::Racket;
-        ffa.info.winner = Winner::MostKills;
+        ffa.info.winner = Winner::Solo;
         ffa.players[0].line.outcome = Outcome::Lost;
         ffa.players[1].line.outcome = Outcome::Won;
         repository.record_match(&ffa).unwrap();
@@ -3706,7 +3707,7 @@ mod tests {
         let day = history.player_days(10, 0).unwrap()[0].1;
         assert_eq!((day.matches, day.wins, day.losses), (3, 0, 2));
         let (summary, players) = history.game_match(3).unwrap().unwrap();
-        assert_eq!(summary.info.winner, Winner::MostKills);
+        assert_eq!(summary.info.winner, Winner::Solo);
         assert_eq!(summary.info.mode, LobbyMode::Racket);
         assert_eq!(players[1].line.outcome, Outcome::Won);
     }

@@ -2553,6 +2553,8 @@ st_finish_match_mode_05_loser_message	Porażka. Drużyna przeciwnika ukończyła
 st_finish_match_mode_05_winner_message	Zwycięstwo! Twoja drużyna ukończyła badanie anomalii
 st_finish_match_mode_08_loser_message	Porażka. Nie masz najwięcej zabójstw
 st_finish_match_mode_08_winner_message	Zwycięstwo! Masz najwięcej zabójstw
+st_finish_match_mode_19_loser_message	Porażka. Nie masz najdłuższego czasu z baterią
+st_finish_match_mode_19_winner_message	Zwycięstwo! Masz najdłuższy czas z baterią
 st_first_weapon_action	Broń 1
 st_fix	Napraw
 st_fn_fnc_description	Belgijski karabinek automatyczny, amunicja: 5,56x45. Opracowany przez FN Herstal w latach 70. i przyjęty przez armię belgijską; wersje licencyjne służą w Szwecji i Indonezji. Wyposażony w 30-nabojowy magazynek. Posiada tryb ognia pojedynczego i ciągłego.
@@ -2904,6 +2906,8 @@ st_mode_12_description	Zamroź wszystkich przeciwników. Wygrywa drużyna, któr
 st_mode_12_name	Zamrażanie
 st_mode_13_description	Odnajdź artefakt "Leśny Blask" i dostarcz go do swojej bazy. Zbierz 5 artefaktów, aby wygrać.
 st_mode_13_name	Poszukiwanie artefaktów
+st_mode_19_description	Każdy walczy sam za siebie. Czas, przez który niesiesz baterię, się liczy i nie przepada po śmierci ani po utracie baterii. Wygrywa ten, kto pierwszy utrzyma baterię łącznie przez 2:00; gdy skończy się czas, wygrywa ten, kto trzymał ją najdłużej.
+st_mode_19_name	FFA: Złap baterię
 st_modification_screen_edit_decal_hint	Aby zmienić rozmiar i pozycję naszywki, kliknij na jej okno
 st_modification_screen_hint	Przeciągnij kamuflaż lub naszywkę z ekwipunku do okna ulepszenia przedmiotu
 st_modified	Zmodyfikowano
@@ -4237,6 +4241,7 @@ st_srp_microphone	Mikrofon
 st_srp_microphone_default	Domyślny
 st_srp_mode_artefact_hunt	Poszukiwanie artefaktów
 st_srp_mode_blackout	Urządzenie ochronne: blackout
+st_srp_mode_catch_the_battery	FFA: Złap baterię
 st_srp_mode_chargers	Urządzenie ochronne: ładowarki
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
@@ -4589,6 +4594,7 @@ st_stamina_spending_speed_name	Wytrzymałość
 st_start_chat_action	Czat
 st_start_match_welcome_message	Odnajdź baterie i dostarcz je do swojej bazy!
 st_start_match_welcome_message_13	Polowanie na artefakt. Dostarcz artefakt do bazy swojej drużyny
+st_start_match_welcome_message_19	FFA: Złap baterię. Utrzymaj baterię przez %1$s, aby wygrać
 st_start_match_welcome_message_2	Odnajdź i obroń stacje ładowania baterii!
 st_start_match_welcome_message_3	Zabij jak najwięcej przeciwników!
 st_start_match_welcome_message_5	Znajdź i przejmij stanowiska badawcze!

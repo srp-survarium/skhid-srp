@@ -1,0 +1,10 @@
+# Patch 277: a static buffer's bytes go into the geometry pool's chunk with
+# one UpdateSubresource, not a copy of the whole chunk there and back with a
+# wait for the GPU (pool_upload.rs). Only the decisions: the site, the handler.
+name = "pool_upload"
+patch = 277
+
+# allocate_range's commit, before its copy of the bytes into the chunk
+[[hook]]
+site = "pool_upload.commit"
+handler = "on_commit"

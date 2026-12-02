@@ -85,8 +85,9 @@ Edits (edits.json):
                     a new key of the named table in each file, in its place by name CRC: a bool,
                     an int, a float (a number with a point), a text, a vector (a list of 2-4
                     numbers: a float2..float4, as a position), or an object (a named table of
-                    those); a file that has the key already is refused
-  "remove_item":    [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
+                    those); a file that has the key already is refused. With "vectors": true, a
+                    list of any other kind is an indexed table (of tables, say), as append_entry's
+  "remove_item":   [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
                                                        numbers (an item's `default_modifications`) or of
                                                        strings (a weapon's `death` animations); the
                                                        later items move down in place, the count drops by 1
@@ -2990,8 +2991,11 @@ def main():
         grown.setdefault(e['file'], {}).setdefault('/' + e['table'], 0)
         grown[e['file']]['/' + e['table']] += 1
     for e in edits.get('add_value', []):
+        # "vectors": the value as append_entry's (a list an indexed table, a list of 2 to 4
+        # numbers a native vector): a table holding a list of tables.
+        value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
         for p in e['files']:
-            add_value(buf(p), e['table'], e['key'], e['value'])
+            add_value(buf(p), e['table'], e['key'], value)
             table = '/' + e['table'] if e['table'] else ''
             added.setdefault(p, []).append('%s/%s' % (table, e['key']))
             grown.setdefault(p, {}).setdefault(table, 0)
