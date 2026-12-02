@@ -91,6 +91,7 @@ pub use pierce::{Armor, Crossing, DamageShare, FaceArmor, Load, Pierce};
 /// system (`malloc_trim`): it otherwise keeps blocks of a few MB for reuse.
 pub fn free_search_memory() {
     grid::free_scratches();
+    grid::controlled::free_pull_walks();
     regions::free_marks();
     trim_freed_memory();
 }
@@ -114,7 +115,7 @@ pub fn trim_freed_memory() {
 /// The bytes of the arrays this thread keeps between its searches
 /// ([`free_search_memory`]).
 pub fn search_memory_bytes() -> usize {
-    grid::scratch_bytes() + regions::marks_bytes()
+    grid::scratch_bytes() + grid::controlled::pull_walks_bytes() + regions::marks_bytes()
 }
 pub use math::{PhysicsPoint, Rotation, Transform, Vec3};
 pub use project::{

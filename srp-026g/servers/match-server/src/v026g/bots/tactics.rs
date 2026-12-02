@@ -168,6 +168,14 @@ const REGION_STEP_M: f32 = 2.0;
 /// real maps the rays toward a container's use box stop on its faces (0.00
 /// from the box, 2026-10-16 bench); this is for rounding.
 const BODY_HIT_M: f32 = 0.1;
+/// Fixed damage-zone rate (health/s; full health is 1.0) at or above which a zone kills fast enough
+/// to warrant rim avoidance and extra lip-guard drop safety margin (`fire_dead_damage`, `death_damage_zone`, fatal pits).
+const LETHAL_HIT_PS: f32 = 1.0;
+/// Extra horizontal rim margin (m) around a fixed lethal damage zone's refused boundary
+/// flagged in [`TacticsBase::near_lethal_zone`].
+const LETHAL_RIM_M: f32 = 0.85;
+/// Horizontal search radius (m) above a fixed lethal floor to catch drop-off links landing inside it.
+const LETHAL_DROP_REACH_M: f32 = 1.5;
 
 /// What one map's tactics hold for one hazard margin: the same for every
 /// match on the map, so matches share it ([`Tactics::of`]). Read-only once
@@ -194,6 +202,10 @@ pub struct TacticsBase {
     /// zone off). A goal on any other floor (a roof one only drops from, a
     /// shelf's top past the jump) has no way from where bots are.
     walkable: Vec<u64>,
+    /// Per floor, a bit: within [`LETHAL_RIM_M`] of a fixed lethal damage zone (`rate_per_s >= 1.0`)
+    /// or with an adjacent drop-off landing inside one; empty when the map has no fixed lethal zones.
+    /// Derived from `world` and `hazards` in both [`Self::build`] and [`Self::read`] (not serialized in `.srptactics`).
+    near_lethal_zone: Vec<u64>,
     /// The map's walker-mesh walls for the reckoning's jump arc ([`super::body::walker_walls`]), built with the base, once for
     /// the map, off the match loop (the map store's thread) and shared by its matches. Built by each match's tracker at its
     /// first use before, inside a match tick: the first world or the first decided tick paid it, 0.17-0.32 s on Rudnya and
@@ -1204,6 +1216,7 @@ impl TacticsBase {
         let spawn_areas = labels.iter().map(|&label| label as u8).collect();
         drop(labels);
         let walkable = walkable_from_spawns(&world);
+        let near_lethal_zone = near_lethal_zones(&world, &hazards);
         let progress = progress::Progress::build(&world.grid, &regions, &world.map.spawns);
         let walker_walls = super::body::walker_walls(&world);
         let contract = objective_contract(&world);
@@ -1217,6 +1230,7 @@ impl TacticsBase {
             regions,
             hot,
             walkable,
+            near_lethal_zone,
             progress,
             exit_fields: ExitFields::default(),
             walk_parts: WalkParts::default(),
@@ -1481,16 +1495,19 @@ impl TacticsBase {
                 let walker_walls = super::body::walker_walls(&world);
                 let contract = objective_contract(&world);
                 let hot = mapdata::grid::HotIndex::for_grid(&world.grid);
+                let hazards = Hazards::with_marks(zones, Arc::new(marks), marking);
+                let near_lethal_zone = near_lethal_zones(&world, &hazards);
                 let mut base = Self {
                     walker_walls,
                     contract,
                     world,
-                    hazards: Hazards::with_marks(zones, Arc::new(marks), marking),
+                    hazards,
                     exits,
                     spawn_areas,
                     regions,
                     hot,
                     walkable,
+                    near_lethal_zone,
                     progress,
                     exit_fields: ExitFields::default(),
                     walk_parts: WalkParts::default(),
@@ -1521,6 +1538,7 @@ impl TacticsBase {
             + self.regions.memory_bytes()
             + self.hot.hot_bytes()
             + self.walkable.len() * 8
+            + self.near_lethal_zone.len() * 8
             + self.walk_parts.part.len() * 4
             + self
                 .exits
@@ -1576,6 +1594,13 @@ impl TacticsBase {
     /// [`Tactics::walkable`].
     fn walkable(&self, node: NodeId) -> bool {
         self.walkable
+            .get(node as usize / 64)
+            .is_some_and(|bits| bits >> (node % 64) & 1 == 1)
+    }
+
+    /// [`Tactics::near_lethal_zone`].
+    fn near_lethal_zone(&self, node: NodeId) -> bool {
+        self.near_lethal_zone
             .get(node as usize / 64)
             .is_some_and(|bits| bits >> (node % 64) & 1 == 1)
     }
@@ -1768,6 +1793,12 @@ impl Tactics {
     /// way.
     pub fn walkable(&self, node: NodeId) -> bool {
         self.base.walkable(node)
+    }
+
+    /// Whether `node` lies within [`LETHAL_RIM_M`] of a fixed lethal damage zone (`rate_per_s >= 1.0`)
+    /// or on a rim/drop-off landing inside one. O(1) bitset lookup.
+    pub fn near_lethal_zone(&self, node: NodeId) -> bool {
+        self.base.near_lethal_zone(node)
     }
 
     /// Whether a walk from a spawn gets to `node` over floors no zone that
@@ -2887,6 +2918,7 @@ impl Tactics {
         }
         let grid = &self.world.grid;
         let at = grid.position(start);
+        let weighs = filter.weighs();
         let weight = |node| filter.weight(grid, node);
         let legs = self.band_legs(start, goal);
         let allowed = |node| self.route_floor_open(node, time, side, objective, at, filter, &legs);
@@ -2909,7 +2941,7 @@ impl Tactics {
             allowed,
             region_ok,
             filter.reach(),
-            filter.weighs().then_some(&weight as &dyn Fn(NodeId) -> f32),
+            weighs.then_some(&weight as &dyn Fn(NodeId) -> f32),
             filter.walks(),
             iters,
         );
@@ -4201,6 +4233,7 @@ impl Tactics {
     #[cfg(test)]
     pub fn spots_samples(&self, query: &SpotQuery, time: u32, rng: &mut Rng) -> Vec<SpotSample> {
         let grid = &self.world.grid;
+        let past_fixed = self.past_fixed_regions();
         let mut fails: Vec<SpotSample> = Vec::new();
         let mut by_walk: Option<Arc<WalkUp>> = None;
         for _ in 0..query.samples {
@@ -4229,10 +4262,20 @@ impl Tactics {
             for node in nodes {
                 let at = grid.position(node);
                 let d = at.distance_xz(query.around);
+                let region = self.base.regions.of(node) as usize;
+                let past_fixed_ok = past_fixed
+                    .get(region / 64)
+                    .is_some_and(|bits| bits >> (region % 64) & 1 == 1);
                 let stage = if d < query.min_m || d > query.max_m {
                     "off_ring"
                 } else if !self.walkable(node) {
                     "not_walkable"
+                } else if grid.in_pocket(node) {
+                    "in_pocket"
+                } else if !past_fixed_ok {
+                    "dry_island"
+                } else if self.near_lethal_zone(node) {
+                    "near_lethal_zone"
                 } else if !self.allowed(node, time, query.side, false) {
                     "not_allowed"
                 } else if at.y > query.around.y + STOREY_FROM_M
@@ -4258,6 +4301,7 @@ impl Tactics {
         #[cfg(test)]
         super::bench_work::add(super::bench_work::Work::Spots, 1);
         let grid = &self.world.grid;
+        let past_fixed = self.past_fixed_regions();
         let mut found: Vec<Spot> = Vec::new();
         for _ in 0..query.samples {
             let angle = rng.range(0.0, std::f32::consts::TAU);
@@ -4285,9 +4329,16 @@ impl Tactics {
             for node in nodes {
                 let at = grid.position(node);
                 let d = at.distance_xz(query.around);
+                let region = self.base.regions.of(node) as usize;
+                let past_fixed_ok = past_fixed
+                    .get(region / 64)
+                    .is_some_and(|bits| bits >> (region % 64) & 1 == 1);
                 if d < query.min_m
                     || d > query.max_m
                     || !self.walkable(node)
+                    || grid.in_pocket(node)
+                    || !past_fixed_ok
+                    || self.near_lethal_zone(node)
                     || !self.allowed(node, time, query.side, false)
                 {
                     continue;
@@ -4983,6 +5034,95 @@ fn walk_from_spawns(world: &World, of: impl Fn(&mapdata::Spawn) -> bool) -> Vec<
         }
     }
     bits
+}
+
+/// Builds the per-floor [`TacticsBase::near_lethal_zone`] bitset: floors within [`LETHAL_RIM_M`] of a fixed
+/// lethal damage zone (`rate_per_s >= LETHAL_HIT_PS`) or on a lip/drop-off landing inside one.
+/// Returns an empty `Vec` when no floor is marked so maps without fixed lethal zones pay zero overhead.
+fn near_lethal_zones(world: &World, hazards: &Hazards) -> Vec<u64> {
+    let anomalies = super::anomalies::Anomalies::new(&world.map, 0);
+    let lethal: Vec<&super::hazards::Hazard> = hazards
+        .zones
+        .iter()
+        .filter(|zone| {
+            let switches = match anomalies.control(zone.zone) {
+                super::anomalies::Control::Static => false,
+                super::anomalies::Control::Timer => true,
+                super::anomalies::Control::Energy { threshold, per_second } => {
+                    threshold > per_second * super::hazards::ENERGY_REACH_S
+                }
+            };
+            !switches
+                && zone
+                    .damage
+                    .as_ref()
+                    .is_some_and(|damage| damage.rate_per_s() >= LETHAL_HIT_PS)
+        })
+        .collect();
+    if lethal.is_empty() {
+        return Vec::new();
+    }
+    let grid = &world.grid;
+    let words = grid.len().div_ceil(64);
+    let mut near = vec![0u64; words];
+    let mut lethal_bits = vec![0u64; words];
+    let mut lethal_nodes: Vec<NodeId> = Vec::new();
+    let (top, heights) = super::hazards::standing_heights(grid);
+    let body = grid.body();
+    let inside_reach = hazards.margin.max(body.radius);
+    let rim_reach = inside_reach + LETHAL_RIM_M;
+    for hazard in lethal {
+        for shape in &world.map.zones[hazard.zone].shapes {
+            let bounds @ (lo, hi) = shape.bounds();
+            let area = [lo.x - rim_reach, lo.z - rim_reach, hi.x + rim_reach, hi.z + rim_reach];
+            for node in grid.floors_in(area) {
+                let feet = grid.position(node);
+                if !super::hazards::near_floor(shape, bounds, feet, top, &heights, rim_reach) {
+                    continue;
+                }
+                let (word, bit) = (node as usize / 64, 1u64 << (node % 64));
+                near[word] |= bit;
+                if lethal_bits[word] & bit == 0
+                    && (super::hazards::near_floor(shape, bounds, feet, top, &heights, inside_reach)
+                        || super::hazards::capsule_touches(shape, feet, body.radius, body.stand_height))
+                {
+                    lethal_bits[word] |= bit;
+                    lethal_nodes.push(node);
+                }
+            }
+        }
+    }
+    for &b in &lethal_nodes {
+        let pb = grid.position(b);
+        let area = [
+            pb.x - LETHAL_DROP_REACH_M,
+            pb.z - LETHAL_DROP_REACH_M,
+            pb.x + LETHAL_DROP_REACH_M,
+            pb.z + LETHAL_DROP_REACH_M,
+        ];
+        for a in grid.floors_in(area) {
+            let (word, bit) = (a as usize / 64, 1u64 << (a % 64));
+            if near[word] & bit != 0 {
+                continue;
+            }
+            let pa = grid.position(a);
+            if pa.y - pb.y < mapdata::grid::LIP_DROP_M {
+                continue;
+            }
+            let lip_over = pa.distance_xz(pb) <= LETHAL_RIM_M && (grid.is_lip(a) || grid.near_lip(a));
+            let drops_in = !lip_over
+                && grid.links(a).any(|(to, kind)| {
+                    to == b && matches!(kind, mapdata::LinkKind::Drop | mapdata::LinkKind::GapDrop)
+                });
+            if lip_over || drops_in {
+                near[word] |= bit;
+            }
+        }
+    }
+    if near.iter().all(|&w| w == 0) {
+        return Vec::new();
+    }
+    near
 }
 
 fn centroid(points: &[Vec3]) -> Option<Vec3> {
@@ -7090,6 +7230,176 @@ pub(super) mod tests {
         assert!(deferred_ran);
         assert_eq!(populated.as_slice(), &[Vec3::new(99.0, 0.0, 10.0)]);
         assert_eq!(tactics.spot_lists_len(), SPOTS_KEPT_COLD_CAP_PER_TICK + 1);
+    }
+
+    /// CD-1: `Tactics::spots()` must skip one-way pockets (`in_pocket`) and fixed-zone dry islands (`!past_fixed_zones`),
+    /// while still returning normal open-ground spots.
+    #[test]
+    fn spots_excludes_pockets_and_dry_islands() {
+        // 1. Sunken one-way pit at x = 20..26, z = 20..26, y = -1.2 surrounded by main floor at y = 0.0:
+        //    1.2 m is over standing jump (in_pocket == true) yet within sprint-exit height (walkable == true).
+        let mut triangles = Vec::new();
+        triangles.extend(floor(0.0, 0.0, 20.0, 40.0, 0.0));
+        triangles.extend(floor(26.0, 0.0, 60.0, 40.0, 0.0));
+        triangles.extend(floor(20.0, 0.0, 26.0, 20.0, 0.0));
+        triangles.extend(floor(20.0, 26.0, 26.0, 40.0, 0.0));
+        triangles.extend(floor(20.0, 20.0, 26.0, 26.0, -1.2));
+        let spawn = |team: i32, x: f32, z: f32| Spawn {
+            position: Vec3::new(x, 0.0, z),
+            rotation: Vec3::ZERO,
+            team,
+            priority: 0,
+            point_id: 0,
+            layer: "default".into(),
+        };
+        let spawns = vec![spawn(0, 5.0, 10.0), spawn(1, 55.0, 10.0)];
+        let spawn_pts: Vec<Vec3> = spawns.iter().map(|s| s.position).collect();
+        let body = mapdata::Body { erosion: mapdata::Erosion::Exact, drop_flight_mps: 3.71, ..mapdata::Body::default() };
+        let grid = WalkGrid::build_kept(&triangles, [0.0, 0.0, 60.0, 40.0], 0.25, body, &[], &spawn_pts);
+        let sight = RayTree::build(&triangles);
+        let mut map = MapData { spawns, ..MapData::default() };
+        // 2. Dry island at x = 38..44, z = 28..34 ringed on all four sides by fixed damage zones.
+        for (x, z, hx, hz) in [
+            (36.1, 31.0, 1.1, 5.0),
+            (45.9, 31.0, 1.1, 5.0),
+            (41.0, 35.9, 6.0, 1.1),
+            (41.0, 26.1, 6.0, 1.1),
+        ] {
+            map.zones.push(box_zone("ring", Vec3::new(x, 0.0, z), Vec3::new(hx, 3.0, hz), 0.2));
+        }
+        let world = Arc::new(World::assemble(map, grid.into(), sight.into()));
+        let tactics = Tactics::new(world.clone(), 1.0);
+        let grid = &world.grid;
+
+        let pit_node = grid.locate(Vec3::new(23.0, -1.2, 23.0), 0.5).expect("pit floor");
+        assert!(tactics.walkable(pit_node), "pit is reachable by dropping in");
+        assert!(grid.in_pocket(pit_node), "pit is a one-way pocket");
+
+        let island_node = grid.locate(Vec3::new(41.0, 0.0, 31.0), 0.5).expect("island floor");
+        assert!(tactics.walkable(island_node), "island is walkable ignoring zones");
+        assert!(tactics.allowed(island_node, 0, Some(0), false), "island itself is dry");
+        assert!(!tactics.past_fixed_zones(island_node), "island is cut off behind fixed zones");
+
+        let mut rng = Rng::new(7);
+        let pit_spots = tactics.spots(
+            &SpotQuery { samples: 80, side: Some(0), ..SpotQuery::ring(Vec3::new(23.0, -1.2, 23.0), 0.0, 2.5) },
+            0,
+            8,
+            &mut rng,
+        );
+        assert!(
+            pit_spots.iter().all(|s| !grid.in_pocket(s.node)),
+            "spots() must never return in_pocket floors: {pit_spots:?}"
+        );
+
+        let island_spots = tactics.spots(
+            &SpotQuery { samples: 80, side: Some(0), ..SpotQuery::ring(Vec3::new(41.0, 0.0, 31.0), 0.0, 2.5) },
+            0,
+            8,
+            &mut rng,
+        );
+        assert!(
+            island_spots.is_empty(),
+            "spots() must never return fixed-zone dry islands: {island_spots:?}"
+        );
+
+        let open_spots = tactics.spots(
+            &SpotQuery { samples: 40, side: Some(0), ..SpotQuery::ring(Vec3::new(12.0, 0.0, 12.0), 1.0, 5.0) },
+            0,
+            4,
+            &mut rng,
+        );
+        assert!(!open_spots.is_empty(), "normal open ground still yields spots");
+    }
+
+    /// CE-1 (a): Floors adjacent to a fixed lethal damage zone (`rate_per_s >= 1.0`) and drop-off lips above it
+    /// are flagged `near_lethal_zone`, while non-lethal radiation (`rate_per_s < 1.0`) is not.
+    #[test]
+    fn near_lethal_zone_flags_lethal_rim_and_drops_but_not_mild_radiation() {
+        // Elevated deck at y = 2.5 next to a fixed lethal pit at x = 30..34, z = 20..24.
+        let deck = floor(26.0, 19.0, 30.25, 25.0, 2.5);
+        let world = field_with_solids(&deck, |map| {
+            map.zones.push(box_zone("death_damage_zone", Vec3::new(32.0, 0.0, 22.0), Vec3::new(2.0, 1.0, 2.0), 1.6));
+            map.zones.push(box_zone("mild_radiation", Vec3::new(52.0, 0.0, 22.0), Vec3::new(2.0, 1.0, 2.0), 0.2));
+        });
+        let tactics = Tactics::new(world.clone(), 0.5);
+        let grid = &world.grid;
+
+        // Adjacent ground floor just outside lethal zone's 0.5 m margin (x = 34.0 + 0.5 + 0.5 = 35.0): flagged.
+        let lethal_rim = grid.locate(Vec3::new(35.0, 0.0, 22.0), 0.4).expect("lethal rim floor");
+        assert!(tactics.allowed(lethal_rim, 0, Some(0), false), "rim floor itself is walkable");
+        assert!(tactics.near_lethal_zone(lethal_rim), "floor within LETHAL_RIM_M of lethal zone must be flagged");
+
+        // Ground floor well clear of the lethal zone: not flagged.
+        let far_safe = grid.locate(Vec3::new(38.0, 0.0, 22.0), 0.4).expect("far floor");
+        assert!(!tactics.near_lethal_zone(far_safe), "floor outside LETHAL_RIM_M must not be flagged");
+
+        // Ground floor adjacent to non-lethal radiation (0.2/s < 1.0): not flagged.
+        let mild_rim = grid.locate(Vec3::new(55.0, 0.0, 22.0), 0.4).expect("mild rim floor");
+        assert!(!tactics.near_lethal_zone(mild_rim), "non-lethal radiation (< 1.0/s) must not flag near_lethal_zone");
+
+        // Elevated deck lip overlooking the lethal pit (2.5 m drop into the lethal zone): flagged.
+        let deck_lip = grid.locate(Vec3::new(30.0, 2.5, 22.0), 0.4).expect("deck lip floor");
+        assert!(tactics.near_lethal_zone(deck_lip), "elevated lip dropping into lethal zone must be flagged");
+    }
+
+    /// CE-1 (b): `Tactics::spots()` excludes `near_lethal_zone` rim floors while routes still traverse a
+    /// narrow sole bridge flagged `near_lethal_zone` (keeping A* unweighted with zero CPU overhead).
+    #[test]
+    fn spots_excludes_near_lethal_zone_while_routes_cross_sole_bridge() {
+        let open_world = field_with(|map| {
+            map.zones.push(box_zone("fire_dead_damage", Vec3::new(30.0, 0.0, 20.0), Vec3::new(2.0, 1.0, 2.0), 2.0));
+        });
+        let open_tactics = Tactics::new(open_world.clone(), 0.5);
+        let mut rng = Rng::new(7);
+        let spots = open_tactics.spots(
+            &SpotQuery {
+                samples: 120,
+                side: Some(0),
+                ..SpotQuery::ring(Vec3::new(30.0, 0.0, 20.0), 1.5, 8.0)
+            },
+            0,
+            20,
+            &mut rng,
+        );
+        assert!(!spots.is_empty(), "safe spots outside lethal rim must be returned");
+        assert!(
+            spots.iter().all(|s| !open_tactics.near_lethal_zone(s.node)),
+            "Tactics::spots() must never return near_lethal_zone rim floors"
+        );
+
+        // Narrow bridge (x = 18..26, z = 19.5..20.5) as the ONLY link between two platforms, flanked by a fixed lethal zone
+        // so every floor on the bridge is `near_lethal_zone`. A* must still route across the bridge.
+        let mut bridge_tris = Vec::new();
+        bridge_tris.extend(floor(0.0, 10.0, 18.0, 30.0, 0.0));
+        bridge_tris.extend(floor(18.0, 19.5, 26.0, 20.5, 0.0));
+        bridge_tris.extend(floor(26.0, 10.0, 56.0, 30.0, 0.0));
+        let spawn = |team: i32, x: f32, z: f32| Spawn {
+            position: Vec3::new(x, 0.0, z),
+            rotation: Vec3::ZERO,
+            team,
+            priority: 0,
+            point_id: 0,
+            layer: "default".into(),
+        };
+        let bgrid = WalkGrid::build(&bridge_tris, [0.0, 10.0, 56.0, 30.0], 0.25, mapdata::Body::default());
+        let bsight = RayTree::build(&bridge_tris);
+        let bmap = MapData {
+            spawns: vec![spawn(0, 4.0, 20.0), spawn(1, 52.0, 20.0)],
+            zones: vec![box_zone("bridge_fire", Vec3::new(22.0, 0.0, 17.8), Vec3::new(4.0, 1.0, 1.0), 2.0)],
+            ..MapData::default()
+        };
+        let bridge_world = Arc::new(World::assemble(bmap, bgrid.into(), bsight.into()));
+        let bridge_tactics = Tactics::new(bridge_world.clone(), 0.5);
+        let bridge_mid = bridge_world.grid.locate(Vec3::new(22.0, 0.0, 20.0), 0.3).expect("bridge mid");
+        assert!(bridge_tactics.allowed(bridge_mid, 0, Some(0), false), "bridge itself stays open");
+        assert!(bridge_tactics.near_lethal_zone(bridge_mid), "bridge is flagged near_lethal_zone");
+        let bfrom = bridge_world.grid.locate(Vec3::new(10.0, 0.0, 20.0), 0.4).unwrap();
+        let bto = bridge_world.grid.locate(Vec3::new(30.0, 0.0, 20.0), 0.4).unwrap();
+        assert!(
+            bridge_tactics.route_nodes(bfrom, bto, 0, Some(0), false, &RouteFilter::open()).is_some(),
+            "sole bridge flagged near_lethal_zone must remain traversable"
+        );
     }
 
 }

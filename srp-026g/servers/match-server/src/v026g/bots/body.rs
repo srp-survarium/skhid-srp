@@ -2641,7 +2641,7 @@ impl BodyTrack {
                     inputs.push(client_body::Input { keys: 0, yaw: wrap(yaw) });
                 }
                 inputs.reverse();
-                client_body::ClientBody::from_saved(saved, &inputs, ck)
+                client_body::ClientBody::from_saved_with_bonuses(saved, &inputs, ck, self.speed_bonuses)
             }
             None => put_down(grid, feet, wrap(fix.yaw), level, legs_broken),
         };
@@ -2827,7 +2827,7 @@ fn advance_move(
     let client_walker = client_walks(&at, role, grid);
     let lattice_steps = match client_walker {
         Some(grid) => {
-            client_steps(&mut at, legs_broken, level, grid, steps, role);
+            client_steps(&mut at, legs_broken, level, bonuses, grid, steps, role);
             0
         }
         None => steps,
@@ -3214,7 +3214,7 @@ fn client_walks<'g>(at: &Estimate, role: Role, grid: Option<&'g WalkGrid>) -> Op
 /// The feet. A body without one yet is put down at the feet ([`client_body::ClientBody::placed`]). The rest of the estimate is read off
 /// it: the feet, the last step's move, the floor `locate` names, a fall ([`CLIENT_FALLING_MS`]), and for the press forecast (S4) its
 /// controller as the kept one and its move as the blend.
-fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, grid: &WalkGrid, steps: u32, role: Role) {
+fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, bonuses: SpeedBonuses, grid: &WalkGrid, steps: u32, role: Role) {
     // [bot CPU] Enable exact bit-for-bit sweep memoization for Reckoning, Press, and Forecast steps
     // (nested holds are reference-counted in `sweep_memo::On`): Reckoning's `k = 0` hits right after
     // `lip_guard`, and the six sprint `press_forecast` variants share their identical prefix sweeps.
@@ -3242,7 +3242,7 @@ fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, grid: &WalkGri
             creep_steps::step(if step == 1 { at.step_creep } else { at.creep });
         }
         before = body.feet();
-        last = Some(body.tick(&walker, ck, now));
+        last = Some(body.tick_with_bonuses(&walker, ck, bonuses, now));
     }
     let Some(t) = last else { return };
     at.feet = t.feet;
@@ -5772,7 +5772,7 @@ pub(super) mod tests {
         let flown = |before: f32| {
             let mut at = Estimate { velocity: [before, 0.0], keys: sprint, client_due: Some(ClientPress::of(sprint)), ..rest };
             let t = tick(&at, sprint);
-            client_steps(&mut at, t.legs_broken, 1.0, &grid, 1, Role::Reckoning);
+            client_steps(&mut at, t.legs_broken, 1.0, SpeedBonuses::default(), &grid, 1, Role::Reckoning);
             assert!(at.client.is_some_and(|c| c.flying()), "{before} m/s: the press is flown");
             for _ in 0..30 {
                 at = advance(at, tick(&at, key::FORWARD), &kin, 1.0, Some(&grid), None, Role::Reckoning, false);
@@ -5930,9 +5930,9 @@ pub(super) mod tests {
         let _ = mapdata::controller::sweep_memo::take_counts();
         let mut a = start;
         let mut b = start;
-        client_steps(&mut a, false, 1.0, &grid, 1, Role::Reckoning);
+        client_steps(&mut a, false, 1.0, SpeedBonuses::default(), &grid, 1, Role::Reckoning);
         let after_first = mapdata::controller::sweep_memo::counts();
-        client_steps(&mut b, false, 1.0, &grid, 1, Role::Reckoning);
+        client_steps(&mut b, false, 1.0, SpeedBonuses::default(), &grid, 1, Role::Reckoning);
         let after_second = mapdata::controller::sweep_memo::counts();
         assert_eq!(a.feet.to_array().map(f32::to_bits), b.feet.to_array().map(f32::to_bits));
         assert!(
@@ -6060,5 +6060,30 @@ pub(super) mod tests {
         assert!(body.is_none(), "standing jump resume_jump returns Err(Unported)");
         assert!(arc.is_some(), "failed resume_jump must preserve *arc fallback");
         assert!(due.is_none());
+    }
+
+    #[test]
+    fn client_body_tracks_aim_speed_bonuses_in_decided_and_from_saved() {
+        let triangles = floor(0.0, 0.0, 30.0, 10.0, 0.0).to_vec();
+        let grid = WalkGrid::build(&triangles, [0.0, 0.0, 30.0, 10.0], 0.25, Body::default()).with_client_walker(&triangles);
+        let kin = Kinematics::default();
+        let start = Vec3::new(3.0, 0.0, 5.0);
+        let yaw = -std::f32::consts::FRAC_PI_2; // facing +x
+        let keys = key::FORWARD | key::AIM;
+        let run = |bonuses: SpeedBonuses| {
+            let mut track = BodyTrack::default();
+            track.set_speed_bonuses(bonuses);
+            track.fixed(Fix { keys, ..fix(0, start, yaw) }, &kin, Some(&grid));
+            for t in (50..=1_000).step_by(50) {
+                track.decided(t, keys, (0.0, 0.0), 0.0, &kin, Some(&grid));
+            }
+            let est = *track.estimate().unwrap();
+            (est.feet.x - start.x, est.velocity[0])
+        };
+        let (dx_zero, v_zero) = run(SpeedBonuses::default());
+        let (dx_bonus, v_bonus) = run(SpeedBonuses { aim_sum: 0.12, ..SpeedBonuses::default() });
+        assert!((v_zero - 3.18).abs() < 0.05, "steady zero-bonus aimed speed {v_zero}");
+        assert!((v_bonus - 3.18 * 1.12).abs() < 0.05, "steady +0.12 aimed speed {v_bonus}");
+        assert!(dx_bonus > dx_zero + 0.30, "aim_sum +0.12 should travel farther: {dx_bonus:.3} vs {dx_zero:.3}");
     }
 }
