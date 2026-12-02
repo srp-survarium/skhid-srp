@@ -129,6 +129,7 @@ package
    import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
    import survarium.item.ModificationRolls;
+   import survarium.item.PossibleModifiers;
    import survarium.managers.SubsystemManager;
    import survarium.messages.MessageAnnounce;
    import survarium.messages.MessageApply;
@@ -508,6 +509,8 @@ package
          super.addChild(this._stageLayer);
          PopUpManager.layer = this._transients;
          Transient.layer = this._transients;
+         // The possible modifiers beside the modification and upgrade windows: above the inventory, as the cards.
+         PossibleModifiers.layer = this._cards;
       }
 
       // _stageLayer stays the root's last child, whatever is added or moved to the top later.

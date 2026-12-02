@@ -110,6 +110,10 @@ package survarium.messages
       {
          // closed under the pointer (Enter, Esc): its card goes with it
          dispatchEvent(new Event(HIDE_CARD,true));
+         if(this._possible)
+         {
+            this._possible.dispose();
+         }
          this.itemRenderer.data = null;
          super.cleanUp();
       }
@@ -185,7 +189,6 @@ package survarium.messages
             if(!this._possible)
             {
                this._possible = new PossibleModifiers();
-               addChild(this._possible);
             }
             this._possible.item = _data;
             modifiers = _data.modifiers as Array;
@@ -209,9 +212,9 @@ package survarium.messages
             }
             this.modifiersList.addEventListener(IndexEvent.INDEX_CHANGE,this.checkAcceptButton);
             this.modifiersList.addEventListener(MouseEvent.MOUSE_OVER,this.onModifierOver);
-            this.modifiersList.addEventListener(MouseEvent.ROLL_OUT,this.onModifiersOut);
+            this.modifiersList.addEventListener(MouseEvent.ROLL_OUT,this.onListOut);
             this.modifiersList2.addEventListener(MouseEvent.MOUSE_OVER,this.onModifierOver);
-            this.modifiersList2.addEventListener(MouseEvent.ROLL_OUT,this.onOfferOut);
+            this.modifiersList2.addEventListener(MouseEvent.ROLL_OUT,this.onListOut);
             this.modifiersList2.addEventListener(IndexEvent.INDEX_CHANGE,this.checkAcceptButton);
             this.setChooseReollOptionState(false);
          }
@@ -345,19 +348,10 @@ package survarium.messages
       }
 
       // What the item can roll (PossibleModifiers, docs/notes/possible-bonuses.md), right of the
-      // window: while one of the item's modifiers is hovered, that one's kind selected, and while
-      // the three are offered, beside them, the kind of the one hovered or else of the one changed.
+      // window for as long as it is open (opening it is the ask, the owner 2026-12-02), beside the
+      // item's modifiers, and while the three are offered beside them. The kind of the row hovered
+      // (the item's or an offer) is selected, else that of the modifier being changed.
       private var _possible:PossibleModifiers;
-
-      private function showPossible(list:DisplayObject) : void
-      {
-         if(list == null)
-         {
-            this._possible.hide();
-            return;
-         }
-         this._possible.show(this.background.x + this.background.width,list.getBounds(this).top,this.background.y + this.background.height);
-      }
 
       // The kind of the modifier being changed (the item's row selected), or none.
       private function selectChanged() : void
@@ -377,32 +371,18 @@ package survarium.messages
          return at as ModificatorListRenderer;
       }
 
-      // A row of either list hovered: its kind selected; one of the item's own shows the panel.
+      // A row of either list hovered: its kind selected.
       private function onModifierOver(e:MouseEvent) : void
       {
          var row:ModificatorListRenderer = rowOf(e.target);
-         if(row == null || row.data == null)
+         if(row != null && row.data != null)
          {
-            return;
-         }
-         this._possible.select(row.data.propId);
-         if(e.currentTarget == this.modifiersList && this.rerollContainer.visible)
-         {
-            this.showPossible(this.modifiersList);
+            this._possible.select(row.data.propId);
          }
       }
 
-      // The item's modifiers left: the panel goes, but while the three are offered.
-      private function onModifiersOut(e:MouseEvent) : void
-      {
-         if(this.rerollContainer.visible)
-         {
-            this.showPossible(null);
-         }
-      }
-
-      // The three left: the changed one's kind selected again.
-      private function onOfferOut(e:MouseEvent) : void
+      // A list left: the changed one's kind selected again.
+      private function onListOut(e:MouseEvent) : void
       {
          this.selectChanged();
       }
@@ -455,9 +435,8 @@ package survarium.messages
          btnCancel.y = btnAccept.y;
          btnAccept.label = LocalizationData.getName(!choosing ? "btn_reroll_change_label" : "btn_reroll_choose_label");
          btnClose.enabled = !choosing;
-         // While the three are offered, the possible modifiers stay beside them, the changed one's
-         // kind selected (0.69's).
-         this.showPossible(choosing ? this.modifiersList2 : null);
+         // The possible modifiers beside the list shown, the changed one's kind selected.
+         this._possible.show(this.background,choosing ? this.modifiersList2 : this.modifiersList);
          this.selectChanged();
       }
       

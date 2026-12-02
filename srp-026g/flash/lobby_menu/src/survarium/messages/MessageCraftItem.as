@@ -160,6 +160,10 @@ package survarium.messages
       
       override protected function cleanUp(event:Event = null) : void
       {
+         if(this._possible)
+         {
+            this._possible.dispose();
+         }
          super.cleanUp();
       }
       
@@ -217,7 +221,6 @@ package survarium.messages
             if(!this._possible)
             {
                this._possible = new PossibleModifiers();
-               addChild(this._possible);
             }
             this.dragItemSlot1.addEventListener(MouseEvent.ROLL_OVER,this.onPossibleOver);
             this.dragItemSlot3.addEventListener(MouseEvent.ROLL_OVER,this.onPossibleOver);
@@ -558,7 +561,7 @@ package survarium.messages
          var added:Object = slot == this.dragItemSlot3 && this.newModiferRenderer.visible ? this.newModiferRenderer.data : null;
          this._possible.item = slot.data;
          this._possible.select(added && added.props && added.props.length ? added.props[0].prop_id : undefined);
-         this._possible.show(this.background.x + this.background.width,slot.getBounds(this).top,this.background.y + this.background.height);
+         this._possible.show(this.background,slot);
       }
 
       private function onPossibleOut(e:MouseEvent) : void

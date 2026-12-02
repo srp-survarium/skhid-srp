@@ -10,7 +10,9 @@ table: `servers/web-server` `item_tables::rolls` (`srp-item-tables`), `docs/data
 
 ## What it shows
 
-- A panel right of the window: the item card's frame and section heading ("Possible modifiers",
+- A panel right of the window (left of it when the screen has no room), drawn above every window
+  as the item card beside it is (the cards' layer: the inventory window hid it, the owner
+  2026-12-02): the item card's frame and section heading ("Possible modifiers",
   `st_srp_possible_modifiers`), then a row a kind of modification the item can roll, the
   window's own modifier rows (`SrvModifierLabeledRendererSlectable`: font, colours, icon size,
   spacing as its lists).
@@ -24,13 +26,14 @@ table: `servers/web-server` `item_tables::rolls` (`srp-item-tables`), `docs/data
 
 ## When
 
-- **Modification window:** while one of the item's modifiers is hovered (that one's kind
-  selected); while the three offers are shown, all the time, beside them (the hovered offer's
-  kind selected, else the kind being changed). After a choice or Cancel the brackets follow the
-  item's modifiers.
+- **Modification window:** for as long as it is open (opening it is the ask, the owner
+  2026-12-02), beside the item's modifiers, and while the three offers are shown beside them.
+  The kind of the row hovered (the item's or an offer) is selected, else the kind being changed.
+  After a choice or Cancel the brackets follow the item's modifiers.
 - **Upgrade window:** while the item being upgraded (its main slot) is hovered, and after the
   upgrade while the upgraded item is hovered, the new modification's kind selected.
-- Otherwise it takes no room. The item cards are unchanged (the owner: they carry enough).
+- Otherwise the upgrade window's takes no room. The item cards are unchanged (the owner: they
+  carry enough).
 - The panel takes no mouse: it shows, it is not clicked.
 
 ## What "can roll" is

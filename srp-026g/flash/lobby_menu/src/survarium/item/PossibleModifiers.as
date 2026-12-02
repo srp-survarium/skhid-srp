@@ -1,7 +1,12 @@
 package survarium.item
 {
+   import flash.display.DisplayObject;
+   import flash.display.DisplayObjectContainer;
    import flash.display.MovieClip;
    import flash.display.Sprite;
+   import flash.events.Event;
+   import flash.geom.Point;
+   import flash.geom.Rectangle;
    import survarium.buttons.ModificatorListRenderer;
    import survarium.controls.ItemInfoRenderer;
    import survarium.data.IconContainer;
@@ -13,12 +18,17 @@ package survarium.item
    // as the weight tooltip takes them) over the windows' own modifier rows, a row a kind the item
    // can roll: its icon, its name and its five values (the best gold, the item's own white in
    // brackets). The kind of the modifier hovered or offered is selected (select). No mouse: it
-   // shows, it takes nothing.
+   // shows, it takes nothing. Drawn in the item cards' layer, above every window (the inventory's
+   // too), as the item card beside the window is.
    public class PossibleModifiers extends Sprite
    {
 
-      // The card's skin, made with the window so its timeline has filled it when the panel shows
-      // (native timelines fill nested fields on their first frame: WeightTipRenderer).
+      // The layer it is drawn in: LobbyMenu's item cards' (_cards), above every window.
+      public static var layer:DisplayObjectContainer;
+
+      // The card's skin until its timeline has filled it (native timelines fill nested fields on
+      // their first frames; a hidden one's were never filled in the game: so the panel waits at alpha
+      // 0, never hidden, until it takes the skin's parts; WeightTipRenderer waits so too).
       private var _skin:ItemInfoRenderer;
 
       private var _background:MovieClip;
@@ -29,17 +39,21 @@ package survarium.item
 
       private var _rows:Array = [];
 
+      // Where it is shown: {window, top} (show), null while hidden.
+      private var _at:Object;
+
       // The space above and below the heading's text, as the weight tooltip's.
       private static const GAP:Number = 3;
 
       public function PossibleModifiers()
       {
          super();
-         visible = false;
+         alpha = 0;
          mouseEnabled = mouseChildren = false;
          this._skin = ItemInfoRenderer.warningSkin();
-         this._skin.visible = false;
          addChild(this._skin);
+         layer.addChild(this);
+         addEventListener(Event.ENTER_FRAME,this.takeSkin);
       }
 
       // The item ({dictId, modifiers}) whose kinds the rows show; none for null or an item that
@@ -71,10 +85,7 @@ package survarium.item
             row.validateNow();
             this._rows.push(row);
          }
-         if(this._rows.length == 0)
-         {
-            visible = false;
-         }
+         this.place();
       }
 
       // The values of the item's own modifications by property (not its defaults', not defects).
@@ -107,47 +118,81 @@ package survarium.item
          }
       }
 
-      // Shown with its left edge at x, as high as `top` but its bottom not below `bottom` (in its
-      // parent's units); nothing for an item that rolls nothing.
-      public function show(x:Number, top:Number, bottom:Number) : void
+      // Shown right of `window` (left of it when the screen has no room there), as high as `top`'s
+      // top but its bottom not below the window's; nothing for an item that rolls nothing.
+      public function show(window:DisplayObject, top:DisplayObject) : void
       {
-         if(this._rows.length == 0 || !this.layOut())
-         {
-            visible = false;
-            return;
-         }
-         this.x = x;
-         this.y = Math.max(0,Math.min(top,bottom - this._background.height));
-         visible = true;
+         this._at = {
+            window:window,
+            top:top
+         };
+         this.place();
       }
 
       public function hide() : void
       {
-         visible = false;
+         this._at = null;
+         this.place();
       }
 
-      // The card's frame, body and heading around the rows, as the weight tooltip lays its out;
-      // false while the skin's timeline has not filled it yet.
-      private function layOut() : Boolean
+      // Gone with its window.
+      public function dispose() : void
+      {
+         removeEventListener(Event.ENTER_FRAME,this.takeSkin);
+         if(parent)
+         {
+            parent.removeChild(this);
+         }
+      }
+
+      // The card's frame, body and heading, once the skin's timeline has filled them.
+      private function takeSkin(e:Event) : void
+      {
+         if(this._skin.background == null || this._skin.topBlackContainer == null || this._skin.criticalSeparator == null || this._skin.criticalSeparator.textField == null)
+         {
+            return;
+         }
+         removeEventListener(Event.ENTER_FRAME,this.takeSkin);
+         this._background = this._skin.background;
+         this._body = this._skin.topBlackContainer;
+         this._heading = this._skin.criticalSeparator;
+         addChildAt(this._background,0);
+         addChildAt(this._body,1);
+         addChildAt(this._heading,2);
+         removeChild(this._skin);
+         this._skin = null;
+         // The card hides its defects' separator (ItemInfoRenderer.configUI); here it is the heading.
+         this._heading.visible = true;
+         this._heading.textField.text = LocalizationData.getName("st_srp_possible_modifiers");
+         alpha = 1;
+         this.place();
+      }
+
+      // Laid out and placed where show put it, or hidden; while it waits for the skin it stays
+      // as it is (alpha 0).
+      private function place() : void
       {
          if(this._skin != null)
          {
-            if(this._skin.background == null || this._skin.topBlackContainer == null || this._skin.criticalSeparator == null || this._skin.criticalSeparator.textField == null)
-            {
-               return false;
-            }
-            this._background = this._skin.background;
-            this._body = this._skin.topBlackContainer;
-            this._heading = this._skin.criticalSeparator;
-            addChildAt(this._background,0);
-            addChildAt(this._body,1);
-            addChildAt(this._heading,2);
-            removeChild(this._skin);
-            this._skin = null;
-            // The card hides its defects' separator (ItemInfoRenderer.configUI); here it is the heading.
-            this._heading.visible = true;
-            this._heading.textField.text = LocalizationData.getName("st_srp_possible_modifiers");
+            return;
          }
+         visible = this._at != null && this._rows.length > 0;
+         if(!visible)
+         {
+            return;
+         }
+         this.layOut();
+         var bounds:Rectangle = this._at.window.getBounds(layer);
+         var right:Number = layer.globalToLocal(new Point(layer.stage.stageWidth,0)).x;
+         var w:Number = this._background.width;
+         this.x = bounds.right + 3 + w <= right ? bounds.right + 3 : bounds.left - 3 - w;
+         this.y = Math.max(bounds.top,Math.min(this._at.top.getBounds(layer).top,bounds.bottom - this._background.height));
+         layer.addChild(this);
+      }
+
+      // The card's frame, body and heading around the rows, as the weight tooltip lays its out.
+      private function layOut() : void
+      {
          var w:Number = this._heading.width + 12;
          this._heading.y = 2 + GAP - this._heading.textField.y;
          var y:Number = 2 + GAP + this._heading.textField.textHeight + 4 + GAP;
@@ -166,7 +211,6 @@ package survarium.item
          this._body.width = this._background.width - 4;
          this._body.height = this._background.height - 4;
          this._heading.x = (this._background.width - this._heading.width) / 2;
-         return true;
       }
    }
 }
