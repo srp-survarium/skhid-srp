@@ -349,7 +349,8 @@ pub fn relations(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal
             }
             *count = 1;
         }
-        let without = (0..in_play).any(|number| rule.lying()[number].is_none() && carriers[number] == 0);
+        let without = (0..in_play)
+            .any(|number| rule.lying().get(number).is_some_and(Option::is_none) && carriers.get(number) == Some(&0));
         if without {
             return relation(Part::Rules, rules_at, "a battery in play neither lying nor carried", Place::FIRST);
         }

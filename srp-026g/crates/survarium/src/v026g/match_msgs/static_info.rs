@@ -735,8 +735,8 @@ pub const SRPX_PRIVATE_ROOM: u8 = 8;
 /// each of its three kits' [`Order`] ([`Order::nibbles`], a kit it lacks the default), the pockets
 /// the match's. Sent only when an order is not the default; none: every kit the game's own order.
 pub const SRPX_QUICK_KEYS: u8 = 9;
-/// The entry of a Catch the Battery map's options ([`maps::GameMode::CatchTheBattery`]): one byte,
-/// 1. It puts the free-for-all exe patch in its state of own sides without a kill target (its
+/// The entry of a Catch the Battery map's options ([`maps::GameMode::CatchTheBattery`]): one byte
+/// of 1, which puts the free-for-all exe patch in its state of own sides without a kill target (its
 /// spawns, spawn history and voice for all; `catch-the-battery.md`, "Free for all's part").
 pub const SRPX_CATCH_BATTERY: u8 = 10;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
