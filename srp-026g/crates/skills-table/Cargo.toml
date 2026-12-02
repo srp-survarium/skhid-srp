@@ -1,0 +1,7 @@
+[package]
+name = "skills-table"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true

@@ -1,6 +1,7 @@
 package survarium.player
 {
    import survarium.constants.PlayerModifier;
+   import survarium.data.SkillsTable;
 
    // The selected kit's own 68 player modifier floats, by index (survarium.constants.PlayerModifier):
    // what the exe sends with root.set_kit_modifiers before each weight callback
@@ -35,8 +36,7 @@ package survarium.player
       private var _resistanceRank:int;
 
       // The technical tree's digits in modifier 47, as technical_skills::FIELDS: [skill, ranks].
-      private static const TECHNICAL:Array = [[401,3],[402,3],[403,2],[404,2],[411,3],[412,1],[413,2],[414,2],
-         [422,1],[423,1],[431,3],[432,1],[433,2],[441,3],[442,1],[443,1],[444,1]];
+      private static const TECHNICAL:Array = packedIn(PlayerModifier.TECHNICAL_RANKS);
 
       // The technical skills' ranks by id; none when float 47 is no tree's.
       private var _technical:Object = {};
@@ -76,16 +76,16 @@ package survarium.player
          _sharpEyeRank = combo >> 12 & 3;
       }
 
-      // As technical_skills::Skills::parse: a whole number of -LOW..LOW, LOW the product of the first
-      // sixteen digits' radices; a negative one has Bear Trap (its rank takes LOW away); the rest
-      // is a mixed-radix number; Tank Pocket and Tank Depth never both.
+      // As technical_skills::Skills::parse: a whole number of -LOW..LOW, LOW the product of the digits'
+      // radices but the last's; a negative one has the last (Bear Trap: its rank takes LOW away); the
+      // rest is a mixed-radix number; Tank Pocket and Tank Depth never both.
       private function parseTechnical(value:Number) : void
       {
          var low:Number = 1;
          for(var i:int = 0; i < TECHNICAL.length - 1; i++) low *= TECHNICAL[i][1] + 1;
          if(!(value >= -low && value < low) || value != Math.floor(value)) return;
          var ranks:Object = {};
-         ranks[444] = value < 0 ? 1 : 0;
+         ranks[TECHNICAL[TECHNICAL.length - 1][0]] = value < 0 ? 1 : 0;
          var rest:Number = value < 0 ? value + low : value;
          for(i = 0; i < TECHNICAL.length - 1; i++)
          {
@@ -100,6 +100,34 @@ package survarium.player
       public function technicalRank(skill:int) : int
       {
          return int(_technical[skill]);
+      }
+
+      // What a technical skill gives at its rank in this kit.
+      public function technicalValue(skill:int) : Number
+      {
+         return value(skill,technicalRank(skill));
+      }
+
+      // The skills table (crates/skills-table/skills.tsv, movie.json data): what `skill` gives at `rank`.
+      public static function value(skill:int, rank:int) : Number
+      {
+         return Number(String(SkillsTable.values[skill]).split(",")[rank]);
+      }
+
+      // [skill, ranks] of the skills the table packs in `modifier`, in id order: a mixed-radix
+      // modifier's digits.
+      private static function packedIn(modifier:int) : Array
+      {
+         var out:Array = [];
+         for(var skill:String in SkillsTable.packed)
+         {
+            if(int(SkillsTable.packed[skill]) == modifier) out.push([int(skill),int(SkillsTable.ranks[skill])]);
+         }
+         out.sort(function(a:Array, b:Array):int
+         {
+            return a[0] - b[0];
+         });
+         return out;
       }
 
       // A packed float: an exact integer of `width` bits, else null.

@@ -1,44 +1,19 @@
 //! The technical tree's skills (docs/notes/technical-skills.md): the fourth skills tab, its
 //! skills packed in kit modifier 47 (`spot_enemy_traps`, which the exe never reads and
 //! no config sets), parsed once here for exe patch 180 and srp alike. Pure Rust, no game
-//! bindings: each skill's numbers live here and nowhere else.
+//! bindings. Their ranks, digits and values by rank are the skills table's
+//! (`crates/skills-table/skills.tsv`); the rest of each skill's numbers live here and nowhere else.
 #![cfg_attr(not(test), no_std)]
 
 pub mod dead_mans_switch;
 pub mod smoke;
 pub mod throw_back;
 
+pub use skills_table::Rank;
+use skills_table::SKILLS;
+
 /// Kit modifier 47, `spot_enemy_traps`: the packed ranks.
 pub const MODIFIER: usize = 47;
-
-/// The ranks of a skill of `MOST` ranks, 0..=MOST.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Rank<const MOST: u8>(u8);
-
-impl<const MOST: u8> Rank<MOST> {
-    fn parse(bits: u32) -> Option<Self> {
-        let rank = u8::try_from(bits).ok()?;
-        (rank <= MOST).then_some(Self(rank))
-    }
-
-    pub fn get(self) -> u8 {
-        self.0
-    }
-}
-
-impl Rank<2> {
-    /// `table[rank]`.
-    fn pick(self, table: [f32; 3]) -> f32 {
-        table[usize::from(self.0)]
-    }
-}
-
-impl Rank<3> {
-    /// `table[rank]`.
-    fn pick(self, table: [f32; 4]) -> f32 {
-        table[usize::from(self.0)]
-    }
-}
 
 /// A pocket stack a skill makes take more of a pocket ([`Skills::stack_units`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,18 +37,18 @@ pub enum TankHarness {
     #[default]
     None,
     /// Tank Pocket (413): +1 pocket a rank.
-    Pocket(Rank<2>),
+    Pocket(Rank<413>),
     /// Tank Depth (414): +1 to every pocket's size a rank.
-    Depth(Rank<2>),
+    Depth(Rank<414>),
 }
 
 impl TankHarness {
-    /// From the two skills' digits; both at once is no tree's (they exclude each other).
-    fn parse(pocket: u32, depth: u32) -> Option<Self> {
-        Some(match (Rank::parse(pocket)?, Rank::parse(depth)?) {
-            (Rank(0), Rank(0)) => Self::None,
-            (pocket, Rank(0)) => Self::Pocket(pocket),
-            (Rank(0), depth) => Self::Depth(depth),
+    /// From the two skills' ranks; both at once is no tree's (they exclude each other).
+    fn parse(pocket: Rank<413>, depth: Rank<414>) -> Option<Self> {
+        Some(match (pocket.get(), depth.get()) {
+            (0, 0) => Self::None,
+            (_, 0) => Self::Pocket(pocket),
+            (0, _) => Self::Depth(depth),
             _ => return None,
         })
     }
@@ -81,8 +56,8 @@ impl TankHarness {
     fn ranks(self) -> (u8, u8) {
         match self {
             Self::None => (0, 0),
-            Self::Pocket(rank) => (rank.0, 0),
-            Self::Depth(rank) => (0, rank.0),
+            Self::Pocket(rank) => (rank.get(), 0),
+            Self::Depth(rank) => (0, rank.get()),
         }
     }
 
@@ -100,17 +75,33 @@ pub struct Field {
     pub ranks: u8,
 }
 
-/// Every skill's digit, in this order: modifier 47 is a mixed-radix number, the digit of skill n
-/// worth [`weight`]`(n)` (`technical-skills-1.json` adds that much a rank).
-#[rustfmt::skip]
-pub const FIELDS: [Field; 17] = [
-    Field { skill: 401, ranks: 3 }, Field { skill: 402, ranks: 3 }, Field { skill: 403, ranks: 2 },
-    Field { skill: 404, ranks: 2 }, Field { skill: 411, ranks: 3 }, Field { skill: 412, ranks: 1 },
-    Field { skill: 413, ranks: 2 }, Field { skill: 414, ranks: 2 }, Field { skill: 422, ranks: 1 },
-    Field { skill: 423, ranks: 1 }, Field { skill: 431, ranks: 3 }, Field { skill: 432, ranks: 1 },
-    Field { skill: 433, ranks: 2 }, Field { skill: 441, ranks: 3 }, Field { skill: 442, ranks: 1 },
-    Field { skill: 443, ranks: 1 }, Field { skill: 444, ranks: 1 },
-];
+/// Every skill's digit, in this order (the table's skills of modifier 47, in id order): modifier 47
+/// is a mixed-radix number, the digit of skill n worth [`weight`]`(n)` (content_edit.py's
+/// packed_skills writes that much a rank into the tree).
+pub const FIELDS: [Field; skills_table::packed_in(MODIFIER)] = {
+    let mut out = [Field { skill: 0, ranks: 0 }; skills_table::packed_in(MODIFIER)];
+    let (mut i, mut n) = (0, 0);
+    while i < SKILLS.len() {
+        if SKILLS[i].modifier == MODIFIER {
+            out[n] = Field { skill: SKILLS[i].id, ranks: SKILLS[i].ranks };
+            n += 1;
+        }
+        i += 1;
+    }
+    out
+};
+
+/// The digit of `skill` (its index in [`FIELDS`]; none: a build error where it is asked).
+pub const fn digit(skill: u16) -> usize {
+    let mut n = 0;
+    while n < FIELDS.len() {
+        if FIELDS[n].skill == skill {
+            return n;
+        }
+        n += 1;
+    }
+    panic!("no digit of modifier 47 is this skill's")
+}
 
 /// What one rank of `FIELDS[n]` adds to modifier 47, but the last (Bear Trap), whose rank takes
 /// [`LOW`] away: a balanced top digit, so that the values span -LOW..LOW, under 2^24 either way.
@@ -127,14 +118,18 @@ pub const fn weight(n: usize) -> u32 {
 /// The weight of the last digit, and the bound of the others' sum: every integer of -LOW..LOW is
 /// exact in an f32.
 pub const LOW: u32 = weight(FIELDS.len() - 1);
-const _: () = assert!(LOW <= 1 << 24 && FIELDS[FIELDS.len() - 1].ranks == 1);
+const _: () = assert!(LOW <= 1 << 24 && FIELDS[FIELDS.len() - 1].ranks == 1 && FIELDS[FIELDS.len() - 1].skill == 444);
 
-/// Rearm (433): how long a trap that was shot stays sprung, in milliseconds, by rank.
-const REARM_MS: [u32; 2] = [30_000, 20_000];
+/// The rank of `SKILL` in the digits below the top one (`low`).
+fn rank<const SKILL: u16>(low: u32) -> Option<Rank<SKILL>> {
+    let n = const { digit(SKILL) };
+    Rank::parse(low / weight(n) % (u32::from(FIELDS[n].ranks) + 1))
+}
 
-/// Oxygen Rush (442): how long its speed lasts, in milliseconds, and the speed it adds.
+/// Oxygen Rush (442): how long its speed lasts, in milliseconds, and the movement speed's factor
+/// while it does (the table's value of its one rank).
 pub const OXYGEN_RUSH_MS: u32 = 20_000;
-pub const OXYGEN_RUSH_SPEED: f32 = 0.10;
+pub const OXYGEN_RUSH_SPEED: f32 = skills_table::skill(442).values()[1];
 /// Oxygen Rush (442): this many milliseconds of a tank's use without a break start it.
 pub const OXYGEN_RUSH_USE_MS: u16 = 20_000;
 
@@ -262,7 +257,7 @@ impl OxygenRush {
     pub fn speed(self) -> f32 {
         match self {
             Self::Off => 1.0,
-            Self::On { .. } => 1.0 + OXYGEN_RUSH_SPEED,
+            Self::On { .. } => OXYGEN_RUSH_SPEED,
         }
     }
 }
@@ -270,22 +265,29 @@ impl OxygenRush {
 /// A kit's technical skills.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Skills {
-    dexterous_hands: Rank<3>,
-    dense_smoke: Rank<3>,
-    steady_breath: Rank<2>,
-    blast_drill: Rank<2>,
-    sapper: Rank<3>,
+    dexterous_hands: Rank<401>,
+    dense_smoke: Rank<402>,
+    steady_breath: Rank<403>,
+    blast_drill: Rank<404>,
+    sapper: Rank<411>,
     sharp_ears: bool,
     tank_harness: TankHarness,
     return_to_sender: bool,
     trophy_trap: bool,
-    deep_breaths: Rank<3>,
+    deep_breaths: Rank<431>,
     dead_mans_switch: bool,
-    rearm: Rank<2>,
-    toxic_smoke: Rank<3>,
+    rearm: Rank<433>,
+    toxic_smoke: Rank<441>,
     oxygen_rush: bool,
     scavenger: bool,
     bear_trap: bool,
+}
+
+/// Whether a skill of one rank (a build error for one of more) is taken, of the digits below the
+/// top one (`low`).
+fn flag<const SKILL: u16>(low: u32) -> Option<bool> {
+    const { assert!(Rank::<SKILL>::MOST == 1, "a technical skill kept as a flag has one rank") };
+    rank::<SKILL>(low).map(|rank| rank.get() != 0)
 }
 
 impl Skills {
@@ -298,93 +300,92 @@ impl Skills {
         }
         let bear_trap = value < 0.0;
         let low = (value as i32 + if bear_trap { LOW as i32 } else { 0 }) as u32;
-        let field = |n: usize| low / weight(n) % (u32::from(FIELDS[n].ranks) + 1);
-        let flag = |n: usize| field(n) != 0;
         Some(Self {
-            dexterous_hands: Rank::parse(field(0))?,
-            dense_smoke: Rank::parse(field(1))?,
-            steady_breath: Rank::parse(field(2))?,
-            blast_drill: Rank::parse(field(3))?,
-            sapper: Rank::parse(field(4))?,
-            sharp_ears: flag(5),
-            tank_harness: TankHarness::parse(field(6), field(7))?,
-            return_to_sender: flag(8),
-            trophy_trap: flag(9),
-            deep_breaths: Rank::parse(field(10))?,
-            dead_mans_switch: flag(11),
-            rearm: Rank::parse(field(12))?,
-            toxic_smoke: Rank::parse(field(13))?,
-            oxygen_rush: flag(14),
-            scavenger: flag(15),
+            dexterous_hands: rank(low)?,
+            dense_smoke: rank(low)?,
+            steady_breath: rank(low)?,
+            blast_drill: rank(low)?,
+            sapper: rank(low)?,
+            sharp_ears: flag::<412>(low)?,
+            tank_harness: TankHarness::parse(rank(low)?, rank(low)?)?,
+            return_to_sender: flag::<422>(low)?,
+            trophy_trap: flag::<423>(low)?,
+            deep_breaths: rank(low)?,
+            dead_mans_switch: flag::<432>(low)?,
+            rearm: rank(low)?,
+            toxic_smoke: rank(low)?,
+            oxygen_rush: flag::<442>(low)?,
+            scavenger: flag::<443>(low)?,
             bear_trap,
         })
     }
 
     /// The packed value of these skills (the tree's sum for them).
     pub fn pack(self) -> f32 {
+        let (pocket, depth) = self.tank_harness.ranks();
         let ranks = [
-            self.dexterous_hands.0,
-            self.dense_smoke.0,
-            self.steady_breath.0,
-            self.blast_drill.0,
-            self.sapper.0,
-            u8::from(self.sharp_ears),
-            self.tank_harness.ranks().0,
-            self.tank_harness.ranks().1,
-            u8::from(self.return_to_sender),
-            u8::from(self.trophy_trap),
-            self.deep_breaths.0,
-            u8::from(self.dead_mans_switch),
-            self.rearm.0,
-            self.toxic_smoke.0,
-            u8::from(self.oxygen_rush),
-            u8::from(self.scavenger),
+            (401, self.dexterous_hands.get()),
+            (402, self.dense_smoke.get()),
+            (403, self.steady_breath.get()),
+            (404, self.blast_drill.get()),
+            (411, self.sapper.get()),
+            (412, u8::from(self.sharp_ears)),
+            (413, pocket),
+            (414, depth),
+            (422, u8::from(self.return_to_sender)),
+            (423, u8::from(self.trophy_trap)),
+            (431, self.deep_breaths.get()),
+            (432, u8::from(self.dead_mans_switch)),
+            (433, self.rearm.get()),
+            (441, self.toxic_smoke.get()),
+            (442, u8::from(self.oxygen_rush)),
+            (443, u8::from(self.scavenger)),
         ];
-        let low = (0..FIELDS.len() - 1).zip(ranks).map(|(n, r)| u32::from(r) * weight(n)).sum::<u32>();
+        let low = ranks.iter().map(|&(skill, rank)| u32::from(rank) * weight(digit(skill))).sum::<u32>();
         (low as i32 - if self.bear_trap { LOW as i32 } else { 0 }) as f32
     }
 
     /// Dexterous Hands (401): the battery's take animation plays this many times as fast.
     pub fn battery_take_speed(self) -> f32 {
-        self.dexterous_hands.pick([1.0, 1.1, 1.2, 1.3])
+        self.dexterous_hands.value()
     }
 
-    /// Dexterous Hands (401): the milliseconds passed at an ammo crate count as this many (x (10 +
-    /// rank) / 10, whole numbers: the same in every game), so its 3 s take 2728/2500/2308 ms.
+    /// Dexterous Hands (401): the milliseconds passed at an ammo crate count as this many (x its
+    /// speed, in whole numbers: the same in every game), so its 3 s take 2728/2500/2308 ms.
     pub fn crate_ms(self, elapsed: u32) -> u32 {
-        match u32::from(self.dexterous_hands.0) {
+        match self.dexterous_hands.get() {
             0 => elapsed,
-            rank => elapsed.saturating_mul(10 + rank) / 10,
+            _ => elapsed.saturating_mul(self.dexterous_hands.percent()) / 100,
         }
     }
 
     /// Dense Smoke (402): a thrown smoke's cloud lasts this many times as long.
     pub fn smoke_duration(self) -> f32 {
-        self.dense_smoke.pick([1.0, 1.1, 1.2, 1.3])
+        self.dense_smoke.value()
     }
 
     /// Steady Breath (403): the weapon's sway while an oxygen tank is on, times this.
     pub fn tank_sway(self) -> f32 {
-        self.steady_breath.pick([1.0, 0.9, 0.8])
+        self.steady_breath.value()
     }
 
     /// Blast Drill (404): damage from its own or a teammate's grenade, times this.
     pub fn friendly_blast(self) -> f32 {
-        self.blast_drill.pick([1.0, 0.75, 0.5])
+        self.blast_drill.value()
     }
 
     /// Sapper (411): a trap's disarming runs this many times as fast.
     pub fn disarm_speed(self) -> f32 {
-        self.sapper.pick([1.0, 1.15, 1.3, 1.45])
+        self.sapper.value()
     }
 
     /// Sapper (411): a disarming of `ms` milliseconds, as fast as [`Self::disarm_speed`] says, in
-    /// whole milliseconds (x 20 / (20 + 3 x rank): 32-bit integers, the same in every game; the arena
-    /// has no 64-bit division).
+    /// whole milliseconds (x 100 / its speed in hundredths: 32-bit integers, the same in every game;
+    /// the arena has no 64-bit division).
     pub fn disarm_ms(self, ms: u32) -> u32 {
-        match u32::from(self.sapper.0) {
+        match self.sapper.get() {
             0 => ms,
-            rank => ms.saturating_mul(20) / (20 + 3 * rank),
+            _ => ms.saturating_mul(100) / self.sapper.percent(),
         }
     }
 
@@ -410,7 +411,7 @@ impl Skills {
 
     /// Deep Breaths (431): the sprint's stamina cost while an oxygen tank is on, times this.
     pub fn tank_sprint_cost(self) -> f32 {
-        self.deep_breaths.pick([1.0, 0.8, 0.7, 0.6])
+        self.deep_breaths.value()
     }
 
     /// Dead Man's Switch (432): after death the throw key drops a smoke where the body fell.
@@ -418,16 +419,17 @@ impl Skills {
         self.dead_mans_switch
     }
 
-    /// Rearm (433): a trap of this player's that was shot opens again this many milliseconds later.
+    /// Rearm (433): a trap of this player's that was shot opens again this many milliseconds later
+    /// (the table's seconds).
     pub fn rearm_ms(self) -> Option<u32> {
-        match self.rearm.0 {
+        match self.rearm.get() {
             0 => None,
-            rank => Some(REARM_MS[usize::from(rank) - 1]),
+            _ => Some((self.rearm.value() * 1000.0) as u32),
         }
     }
 
     /// Toxic Smoke (441): its rank (0 none), the damage a second its smoke does to enemies.
-    pub fn toxic_smoke(self) -> Rank<3> {
+    pub fn toxic_smoke(self) -> Rank<441> {
         self.toxic_smoke
     }
 
@@ -453,7 +455,7 @@ impl Skills {
     /// "so you could take 3 traps").
     pub fn stack_units(self, stack: Stack) -> StackUnits {
         match stack {
-            Stack::Grenades if self.toxic_smoke.0 > 0 => StackUnits::OneAndHalf,
+            Stack::Grenades if self.toxic_smoke.get() > 0 => StackUnits::OneAndHalf,
             Stack::Traps if self.bear_trap => StackUnits::OneAndHalf,
             _ => StackUnits::Own,
         }
@@ -605,7 +607,7 @@ mod tests {
         // The first millisecond that counts as the crate's 3000.
         let done = |rank: u8| (0..=3_000).find(|&ms| hands(rank).crate_ms(ms) >= 3_000).unwrap();
         assert_eq!([done(0), done(1), done(2), done(3)], [3_000, 2_728, 2_500, 2_308]);
-        assert_eq!(hands(3).crate_ms(u32::MAX), u32::MAX / 10);
+        assert_eq!(hands(3).crate_ms(u32::MAX), u32::MAX / 100);
     }
 
     #[test]

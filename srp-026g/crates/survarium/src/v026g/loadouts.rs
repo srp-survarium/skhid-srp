@@ -1419,7 +1419,7 @@ mod tests {
         // The first pocket past the player's own: only Tank Pocket opens it.
         let pocket = usize::from(POCKET_SLOTS[item_params::player().pocket_slots_count as usize]);
         let mut harness = [0.0; skills::MODIFIERS];
-        harness[technical_skills::MODIFIER] = technical_skills::weight(6) as f32; // Tank Pocket
+        harness[technical_skills::MODIFIER] = technical_skills::weight(technical_skills::digit(413)) as f32; // Tank Pocket
         let none = [0.0; skills::MODIFIERS];
         let mut slots: [Option<(u16, u32)>; 23] = [None; 23];
         slots[pocket] = Some((medicine, 1));
@@ -1496,7 +1496,7 @@ mod tests {
             let kept = KitLayout::new(&[], &modifiers, false).kept(&slots);
             (kept[smokes].map(|(_, units)| units), kept[traps].map(|(_, units)| units))
         };
-        let (toxic, bear) = (technical_skills::weight(13) as f32, -(technical_skills::LOW as f32));
+        let (toxic, bear) = (technical_skills::weight(technical_skills::digit(441)) as f32, -(technical_skills::LOW as f32));
         assert_eq!(kit(0.0, 4), (Some(4), Some(4)));
         assert_eq!(kit(toxic, 4), (Some(2), Some(4)));
         assert_eq!(kit(bear, 4), (Some(4), Some(2)));
@@ -1536,7 +1536,7 @@ mod tests {
         // Items by index: 0 the trap stack, 1 the grenades.
         let dict_of = |index: u16| [trap, grenade].get(usize::from(index)).copied();
         let mut skill = [0.0; skills::MODIFIERS];
-        skill[technical_skills::MODIFIER] = technical_skills::weight(9) as f32;
+        skill[technical_skills::MODIFIER] = technical_skills::weight(technical_skills::digit(423)) as f32;
         let mut grenades: [Option<(u16, u16)>; 23] = [None; 23];
         grenades[13] = Some((1, 2));
         assert_eq!(trophy_pocket(&grenades, &skill, 3, dict_of), Some(14));

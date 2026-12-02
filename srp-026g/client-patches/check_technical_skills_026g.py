@@ -35,29 +35,29 @@ item configs), Scavenger, Trophy Trap and the tank's save/load are checked by th
 in a game, not here.
 Usage: python check_technical_skills_026g.py ORIGINAL_EXE
 """
+import importlib.util
 import struct
 import sys
+from pathlib import Path
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM1
 import patch_026g as base
 from check_artefacts_026g import PLAYER, STACK, KITS
 from check_medical_skills_026g import MedicalGame, bits, close
 
+HERE = Path(__file__).resolve().parent
 RANKS = 47                    # spot_enemy_traps: the packed technical ranks
 TANK_VTABLE = 0xA1C874        # oxygen_tank's
 GRENADE_SET_VTABLE = 0xA0B56C
 TRAP_SET_VTABLE = 0xA044D4
 
 
-# Modifier 47 is a mixed-radix number, a digit per skill (technical_skills::FIELDS: id, ranks).
-FIELDS = [(401, 3), (402, 3), (403, 2), (404, 2), (411, 3), (412, 1), (413, 2), (414, 2), (422, 1), (423, 1),
-          (431, 3), (432, 1), (433, 2), (441, 3), (442, 1), (443, 1), (444, 1)]
-WEIGHTS = {}
-_weight = 1
-for _skill, _ranks in FIELDS[:-1]:
-    WEIGHTS[_skill] = _weight
-    _weight *= _ranks + 1
-WEIGHTS[444] = -_weight  # the last digit counts down: values within -LOW..LOW (technical_skills::LOW)
+# Modifier 47 is a mixed-radix number, a digit per skill: each one's step as packed_skills writes it
+# from the skills table (crates/skills-table/skills.tsv).
+_spec = importlib.util.spec_from_file_location('content_edit', HERE.parent / 'scripts/content-edit/content_edit.py')
+content_edit = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(content_edit)
+WEIGHTS = content_edit.packed_steps(content_edit.skills_table(HERE.parent / 'crates/skills-table/skills.tsv'), RANKS)
 
 
 def rank(skill, value):

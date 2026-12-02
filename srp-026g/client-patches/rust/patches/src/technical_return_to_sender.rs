@@ -107,7 +107,7 @@ pub fn on_input_end(handler: &mut InputHandler<'_>, thread: &Thread) {
 mod tests {
     use super::*;
 
-    const SKILL: f32 = technical_skills::weight(8) as f32;
+    const SKILL: f32 = technical_skills::weight(technical_skills::digit(422)) as f32;
 
     #[test]
     fn a_press_on_a_grenade_is_sent_once_and_held() {
