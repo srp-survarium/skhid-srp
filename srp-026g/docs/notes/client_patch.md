@@ -5619,3 +5619,118 @@ magazine runs dry, loads one round and stops; unaimed it fills the magazine.
   all 80h; `process_first_person_mode` whole in the build over a made-up local player whose gun's state
   is 0xA1C0B8 or a magazine reload's: the sequences above, registers and stack kept. `cargo test`:
   `shell_reload_aim::tests`. **Not played.**
+
+### 3.126 Borderless fullscreen (written 2026-12-02, README patch 274; the rules: `borderless.md`) — PROVEN in the code, the engine's render output, cursor and window-size code run with Unicorn in both exes; built, not run on Windows, not played
+
+Players: Alt+Tab out of the exclusive fullscreen loses the mouse, leaves the taskbar over the game, breaks
+stream capture; a window is slower and uneven. The owner: borderless fullscreen with a flip-model swap
+chain. With `srp_borderless on` at the start, the fullscreen is a popup over its monitor and the swap chain
+the flip model; without it nothing changes.
+
+- **The swap chain** (PROVEN). One, made by `initialize_swap_chain` (0x3CF6C0) from the constructor
+  (0x3CF5F3) with the desc at +90h: the size `select_resolution` (0x3CF920) takes from the window
+  (GetClientRect windowed, GetWindowRect fullscreen), Format R8G8B8A8_UNORM (1Ch, 0x3CF574), RefreshRate 0/0,
+  SampleDesc 1/0 (0x3CF5CD), BufferUsage RENDER_TARGET_OUTPUT (20h, 0x3CF588), BufferCount 1 (0x3CF57E),
+  OutputWindow, Windowed 1 (0x3CF5E3), SwapEffect DISCARD (0x3CF5DD), Flags 0 (0x3CF5ED);
+  `IDXGIFactory::CreateSwapChain` (+28h of the render device's factory +128h, the device +17Ch) at
+  0x3CF6FC into +CCh, a second identical call and the assert 0x3CF765 on a failure. Then
+  `MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER)` (0x3CF781) and `(window,
+  DXGI_MWA_NO_WINDOW_CHANGES)` (0x3CF79E) on the same factory, ShowWindow, `update_targets` (0x3CFEF0:
+  GetBuffer(0) 0x3CFF24, CreateRenderTargetView without a desc 0x3CFFB7, the buffer released). Its size
+  changes only in `resize` (0x3CFB30, from `set_size`'s two calls 0x3CF9ED, 0x3CFA39): +D4h, +D0h and the
+  depth target released, `ResizeBuffers(+B8h, the width, the height, +A0h, 0)` (0x3CFCFB; the flags a
+  pushed 0, 0x3CFCE3), `apply_fullscreen_state`, `update_targets`.
+- **Alt+Enter** (PROVEN in the code; DXGI's rule from its documentation). The second association replaces
+  the first; with DXGI_MWA_NO_WINDOW_CHANGES DXGI does not watch the window's messages, so it sees no
+  Alt+Enter: the engine never had DXGI's Alt+Enter. The flip swap chain is made with that factory before
+  those calls (the hook's exit is 0x3CF766, the first of them). The window procedure handles no Alt+Enter
+  either (message_processor 0x181E0, its table 0x184AC/0x184C0: WM_DESTROY, WM_ACTIVATE 0x1827A, WM_CLOSE,
+  WM_GETMINMAXINFO; WM_SYSCOMMAND SC_KEYMENU with no key swallowed 0x183B0; WM_INPUTLANGCHANGE*,
+  WM_DRAWCLIPBOARD/WM_CHANGECBCHAIN; no WM_SIZE, no WM_DISPLAYCHANGE).
+- **The exclusive fullscreen's states** (PROVEN). +EDh windowed, +EFh "the swap chain in the state the
+  output wants". `show` (0x3CF600, once, `renderer::render` 0x13DB11) and `apply_fullscreen_state`
+  (0x3CFDB0, from resize after it cleared +EFh, with 1: even without the focus) call
+  `SetFullscreenState(+EDh == 0, fullscreen_output())` and set +EFh after a success; `fullscreen_output`
+  (0x3CFAF0) is the render device's outputs (+184h..+188h) at r_monitor_index (options +D0h), 0 for a
+  windowed output. `goto_fullscreen` (0x3CFE20, each engine tick through game vtable +30h) does the same
+  while +EFh is 0 and the window has the focus and is not iconic. `minimize` (0x3CFE80, the deactivation)
+  clears +EFh for a fullscreen output and minimizes the window (SW_FORCEMINIMIZE) after
+  `SetFullscreenState(FALSE, the output)` succeeds. `present` (0x3CF7F0) with +EFh 1 asks
+  GetFullscreenState (0x3CF832) and, the window without the focus and the swap chain not in the output's
+  mode, clears +EFh and minimizes the window (SW_MINIMIZE 0x3CF8C5). With +EFh kept 1 and minimize and
+  that check skipped, nothing of it runs: goto_fullscreen returns at its first test.
+- **The window** (PROVEN). Made with WS_CAPTION|WS_SYSMENU (new_window 0x184F0). At the start
+  `render_output_window_cook::translate_query` (0x138030) places it: fullscreen at 0,0 at r_resolution
+  (SetWindowPos HWND_TOP, flags 0, 0x13818C), windowed centred on the primary monitor (AdjustWindowRect).
+  `render_output_window::set_size` (0x119AB0) returns before `res_render_output::set_size` when the size and
+  the mode are its own (0x119AD9..0x119AFA), which they are right after the constructor read them from that
+  window (0x119939): at a start the engine's set_size places nothing, and the fullscreen is show's
+  SetFullscreenState alone. Settings' Apply (end_render_options_changing 0x1181CF) reaches
+  `res_render_output::set_size` (0x3CF980): to fullscreen its style +E0h 0 when it was windowed, then
+  SetWindowPos(HWND_TOPMOST, 0, 0, the size, SWP_SHOWWINDOW|SWP_FRAMECHANGED) (0x3CFA20); to a window its
+  style +DCh (WS_CAPTION|WS_SYSMENU) when it was fullscreen, centred on the primary monitor's
+  SM_CXSCREEN/SM_CYSCREEN (render device +1A8h, +1ACh, 0x3BA83E) at the client size (AdjustWindowRectEx,
+  SetWindowPos HWND_TOP 0x3CFAD8). So the patch places the popup in `show` (the start) and in set_size's
+  fullscreen branch (Settings), and the window's size never feeds the back buffer back: nothing handles
+  WM_SIZE, and resize takes the window's size only for a size of 0.
+- **The window's size and the cursor in the game** (PROVEN). The engine treats the client as the back
+  buffer: `mouse_helper::get_cursor_position` (0x25E4B0, its vtable 0x9FC8D4, RTTI mouse_helper) is
+  GetCursorPos less `window_origin` (0x29A6F0: the window's GetWindowRect corner and the caption height for
+  a windowed output window, +114h; 0,0 for a fullscreen one) clamped to the output window's size (+108h,
+  +10Ch, r_resolution); `set_cursor_position` (0x29A680, from game_world_input 0x25D146 and the lobby
+  camera's drag 0x283DE8) adds the same and tail-jumps to SetCursorPos. The window's client size is
+  engine_world's (0x18D60, its engine_user::engine vtable 0x9DB880 slot +1Ch, GetClientRect as two floats):
+  the mouse's aspect in the input builder (0x2402E9, 0x2413B6: height over width), the cursor put at the
+  client's centre (0x23A94F), the lobby camera's turn per pixel (0x27ABA8, 0x283E0C) and two log lines
+  (0x240F5C, 0x241E30). A window over the monitor with the back buffer at r_resolution breaks that only
+  through these three functions, so the resolution stays the player's and they are mapped while the
+  window covers its monitor: the system cursor's point scaled from the monitor to the back buffer (from
+  pixel centre to pixel centre), the game's point the other way inside the monitor, the client size the
+  back buffer's. The stock fullscreen's 0,0 origin is the desktop's: on a monitor not at the desktop's
+  origin the stock exclusive menu cursor is off by the monitor's position (a stock defect, unchanged);
+  the borderless mapping takes the monitor's corner.
+- **What the flip model forbids, against the engine** (PROVEN in the code; the rules from DXGI's
+  documentation). A multisampled back buffer: SampleDesc 1. An _SRGB back buffer: R8G8B8A8_UNORM, and the
+  render target view takes the buffer's format. More than buffer 0: the engine takes only buffer 0, at its
+  creation and after ResizeBuffers (Direct3D 11 gives the current back buffer as buffer 0). ResizeBuffers
+  with other flags: the engine pushes 0, so ALLOW_TEARING is written into that argument
+  (`render_output.resize_buffers`); its buffer count is the desc's, 2. A flip-model Present unbinds the back
+  buffer from the pipeline (IDXGISwapChain::Present's remarks): the render backend caches its bound
+  targets (+298Ch..+2998h, the depth +299Ch) and binds them in `flush` (0x3C8CB0, OMSetRenderTargets only
+  when a changed byte +71h..+75h is set); `reset_render_targets` (0x139310) at the frame's start flags slot
+  0 only when the view differs, so a frame that ends and starts on the back buffer (the menus, the loading
+  screens) would draw unbound: after each flip Present the slot's byte is set, and the next flush binds the
+  same views again. A back buffer read after Present: none (it is RENDER_TARGET_OUTPUT only; patch 152 reads
+  it before Present). Its scaling: the legacy CreateSwapChain is DXGI_SCALING_STRETCH.
+- **The patch** (`rust/patches/src/borderless.rs`, `borderless.toml`, `src/vostok/display.rs`; patch 83
+  registers `srp_borderless`, reads it with the Renderer at the start and answers the Settings, its running
+  value this run's). One state, `Display` (Unread, Exclusive, Borderless { chain, window }), one `step`.
+  Twelve lohooks, all acting only in a borderless run: `render_output.create_swap_chain` (0x3CF6DB) makes
+  the flip swap chain (two buffers, FLIP_DISCARD, ALLOW_TEARING when IDXGIFactory5::CheckFeatureSupport
+  says so) through the engine's factory and device into +CCh and exits to 0x3CF766; refused, the desc is
+  put back and the engine makes its own; not under DXVK (`hud_options::dxvk_loaded`) or for a start in a
+  window. `render_output.show` and `render_output.fullscreen_size` (0x3CF9F2) place the popup (WS_POPUP,
+  WS_VISIBLE kept; SetWindowPos HWND_TOP over GetMonitorInfoA's rcMonitor of the fullscreen output's
+  HMONITOR from IDXGIOutput::GetDesc, else SM_CXSCREEN x SM_CYSCREEN at 0,0) and exit past the engine's
+  SetFullscreenState / topmost window; `render_output.apply_state` sets +EFh and returns; `minimize` and
+  `present_check` (0x3CF7F6) return / skip to the sync interval; `windowed_size` (0x3CFA2F) notes the
+  window; `resize_buffers` (0x3CFCF3) the flags; `swap_present` (0x3CF905) presents the flip swap chain
+  itself (DXGI_PRESENT_ALLOW_TEARING at sync interval 0), marks the backend's slot 0 changed and exits to
+  0x3CF910 with the HRESULT; `cursor.read` (0x25E4EA), `cursor.set` (0x29A680), `engine.client_size`
+  (0x18D60) map while the window covers its monitor. `srp_patches.log`: `borderless: on`, the swap chain
+  made (or why the engine's), each placement (the monitor, its rectangle, the picture's size), `a window
+  again`.
+- **What changes:** the window, the swap chain and the cursor of a player who ticks Borderless. No
+  simulation change: no row in `simulation_changes.tsv`. The mouse device (DirectInput, draft #3041's
+  sites 0x3B96CC, 0x3B9821, 0x3B95C6, 0x18444) is untouched.
+- **Checked:** `check_borderless_026g.py` (Unicorn; `tools/check borderless`): the cases in its docstring,
+  all passing on the build of this change. `cargo test` of `borderless::tests` (the mapping, the state, the
+  flags) written, not run here.
+- **Not proven, needs a Windows run:** that Windows' DXGI takes FLIP_DISCARD through the legacy
+  CreateSwapChain for this window and device and stretches a smaller back buffer to it; that the swap chain
+  reaches independent flip (DXGI's presentation mode, PresentMon) and tears with vsync off; that the
+  shell's taskbar goes under the popup at each activation (its full-screen window rule; patch 83's
+  MarkFullscreenWindow is not called in this mode); Alt+Tab with the mouse, stream capture, a second
+  monitor, a scaled (DPI) monitor; the frame rate and pacing against the window and the exclusive
+  fullscreen; AMD's Vulkan driver under DXVK with a popup that is not topmost (DXGI's rule takes it).
+  **Not played.**

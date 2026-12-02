@@ -3766,6 +3766,7 @@ st_srp_ban_reason_racism	Racism or Nazism.
 st_srp_ban_reason_teamkilling	Killing teammates.
 st_srp_ban_reason_threats	Real-life threats.
 st_srp_blast_protection	Explosion damage
+st_srp_borderless_option	Borderless
 st_srp_crosshair_dynamic	Dynamic crosshair
 st_srp_crosshair_hidden	Hidden crosshair
 st_srp_crosshair_static	Static crosshair

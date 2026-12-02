@@ -240,8 +240,13 @@ logs (`survarium_skhid_d3d11.log`, `_dxgi.log` beside the exe) would tell, none 
 - The swap chain: one buffer, DISCARD (bit-block transfer), windowed, fullscreen by
   SetFullscreenState. Windowed on Windows 10 the desktop compositor copies each frame; Windows 11
   turns such swap chains into flip model itself ("Optimizations for windowed games"). A flip-model
-  swap chain of our own (FLIP_DISCARD, two buffers, tearing allowed) would be an exe change tested on
-  Windows, and would raise DXVK's frame latency to 2: not done.
+  swap chain of our own (FLIP_DISCARD, two buffers, tearing allowed) is made only for the opt-in
+  borderless fullscreen with Windows' own DXGI (`borderless.md`, patch 274); under DXVK it would raise
+  the frame latency to 2, so DXVK keeps the engine's one buffer.
+- At the start in fullscreen the engine's set_size places nothing: render_output_window::set_size
+  (0x119AB0) returns before res_render_output::set_size when the size and the mode are those the
+  constructor just read from the window, which translate_query placed at 0,0 at r_resolution
+  (0x13818C, not topmost); the fullscreen is show's SetFullscreenState alone (`client_patch.md` 3.126).
 
 ## The files
 

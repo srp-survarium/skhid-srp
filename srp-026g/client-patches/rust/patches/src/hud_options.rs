@@ -8,8 +8,8 @@
 //!
 //! - on_configs_loaded before user.cfg (`configs.start`, after patch 79):
 //!   the console variables `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`
-//!   and `srp_dxvk`, and the Gameplay tab's `srp_tank_autostart` (patch 252 reads
-//!   it), saved in user.cfg, off by default, the hit marker list's
+//!   and `srp_dxvk`, the Graphics tab's `srp_borderless` (patch 274's), and the
+//!   Gameplay tab's `srp_tank_autostart` (patch 252 reads it), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
 //!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
 //!   and the Vulkan options' `srp_dxvk_low_latency`,
@@ -34,7 +34,8 @@
 //! - the process's start (`memory.allocate_arenas`, the engine's first
 //!   memory set-up, before the VRAM check's Direct3DCreate9 0xE9C3F and the
 //!   render device; every Direct3D DLL is a delayed import, so none has run
-//!   yet): the renderer is chosen ([`step`]). With Vulkan/DXVK picked in
+//!   yet): `srp_borderless` handed to patch 274 (this run's fullscreen) and
+//!   the renderer chosen ([`step`]). With Vulkan/DXVK picked in
 //!   user.cfg, the four DLLs it loads in `dxvk\`, no marker left and a Vulkan 1.4
 //!   device, DXVK's DLLs are loaded from `dxvk\` by their full paths, after
 //!   the marker `dxvk.pending` is written and `DXVK_CONFIG` set from the
@@ -147,6 +148,11 @@ pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_sr
 /// reads it from user.cfg itself (before the console exists), and turns it
 /// off after a failed DXVK start ([`step`]).
 pub static DXVK: Setting = Setting::new(c"srp_dxvk", c"st_srp_renderer_option");
+
+/// The Graphics tab's "Borderless" by Fullscreen: the next start reads it from
+/// user.cfg with the Renderer, and patch 274 makes that run's fullscreen a
+/// borderless window (docs/notes/borderless.md).
+pub static BORDERLESS: Setting = Setting::new(c"srp_borderless", c"st_srp_borderless_option");
 
 // The Vulkan options under it (docs/notes/dxvk-option.md, "Vulkan options"):
 // the next start with DXVK gives them to it ([`VulkanOptions`]).
@@ -996,6 +1002,11 @@ fn renderer(thread: &Thread) -> Renderer {
     RENDERER.with(thread, |state| *state)
 }
 
+/// DXVK's DLLs were loaded at this process's start.
+pub fn dxvk_loaded(thread: &Thread) -> bool {
+    matches!(renderer(thread), Renderer::Dxvk(_))
+}
+
 /// `event` through [`step`], its action done; an action that finds something
 /// (the Vulkan look) goes on with it.
 fn drive(thread: &Thread, event: Event) {
@@ -1087,8 +1098,8 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 8] =
-    [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART];
+pub static SETTINGS: [&Setting; 9] = [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE,
+                                      &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1174,7 +1185,9 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let choice = with_user_cfg(thread, Choice::of_user_cfg).unwrap_or(Choice::DirectX);
+    let (choice, borderless) = with_user_cfg(thread, |text| (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text)))
+        .unwrap_or((Choice::DirectX, false));
+    crate::borderless::start(thread, borderless);
     let files = DXVK_DLLS.iter().all(|dll| exists_beside_exe(thread, dll.file));
     let marker = file_exists(thread, DXVK_MARKER);
     drive(thread, Event::Started { choice, files, marker });
@@ -1232,7 +1245,9 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         let saved = DIGITS[usize::from(setting.on(thread))];
         // the renderer this process runs ("1": DXVK loaded at its start), or the option's value it runs
         let running = if core::ptr::eq(setting, &DXVK) {
-            Some(DIGITS[usize::from(matches!(renderer(thread), Renderer::Dxvk(_)))])
+            Some(DIGITS[usize::from(dxvk_loaded(thread))])
+        } else if core::ptr::eq(setting, &BORDERLESS) {
+            Some(DIGITS[usize::from(crate::borderless::runs_borderless(thread))])
         } else {
             VulkanOptions::running(thread).shown(setting.name)
         };
