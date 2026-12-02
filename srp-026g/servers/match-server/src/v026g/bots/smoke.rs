@@ -1162,13 +1162,10 @@ impl Reach<'_> {
         floor_under(self.mesh, point).map(|y| Vec3::new(point.x, y, point.z))
     }
 
-    /// The throw at `at`: the flat arc's pitch for its distance and drop, flown against the bullet mesh
-    /// (`arc::Flight::landing`: the first contact and the rest the client's flight comes to); its rest on the floor there. None when no
-    /// pitch reaches, the flight meets nothing in its time, hand-release or early flight clips nearby geometry, or the rest has no floor under it.
-    pub fn aim(&self, at: Vec3) -> Option<SmokeAim> {
-        let (yaw, release) = self.thrower.aim(at);
-        let pitch =
-            self.grenade.flight.pitch_for_after(release.distance_xz(at), release.y - at.y, self.thrower.launch_ms)?;
+    /// Re-verifies an already-planned `(yaw, pitch)` from `self.thrower` against the bullet mesh:
+    /// checks landing, hand-release / early-flight clearance (`clear_throw`), and floor under rest.
+    /// Used at smoke pin-pull so a valid planned arc is never re-aimed at its own rolled `rest`.
+    pub fn check_aim(&self, yaw: f32, pitch: f32) -> Option<SmokeAim> {
         let flight = super::arc::Flight::thrown_by(self.grenade.flight, &self.thrower, yaw, pitch);
         let mesh = super::arc::Mesh(self.mesh);
         let landing = flight.landing(&mesh)?;
@@ -1177,6 +1174,16 @@ impl Reach<'_> {
         }
         let rest = self.floor(landing.rest + Vec3::new(0.0, 0.5, 0.0))?;
         Some(SmokeAim { yaw, pitch, rest })
+    }
+
+    /// The throw at `at`: the flat arc's pitch for its distance and drop, flown against the bullet mesh
+    /// (`arc::Flight::landing`: the first contact and the rest the client's flight comes to); its rest on the floor there. None when no
+    /// pitch reaches, the flight meets nothing in its time, hand-release or early flight clips nearby geometry, or the rest has no floor under it.
+    pub fn aim(&self, at: Vec3) -> Option<SmokeAim> {
+        let (yaw, release) = self.thrower.aim(at);
+        let pitch =
+            self.grenade.flight.pitch_for_after(release.distance_xz(at), release.y - at.y, self.thrower.launch_ms)?;
+        self.check_aim(yaw, pitch)
     }
 
     /// The smoke a cloud of this grenade at full radius on `floor` puts on the line from `a` to `b`, metres.

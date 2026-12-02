@@ -4624,9 +4624,11 @@ impl Reflex {
     }
 
     /// Re-verifies a planned smoke throw from `me`'s settled feet and actual crouch height just
-    /// before pulling the pin, bounded to at most 3 `Reach::aim` probes: `plan.at` first, then up
-    /// to 2 small shifts along `plan.line` if the direct probe clips or bounces short. Rejects
-    /// blocked arcs and near-thrower wall bounces (`smoke_landing_ok`).
+    /// before pulling the pin: first re-flies the planned `(yaw, pitch)` directly (avoiding
+    /// roll-compounding from re-aiming at `plan.at` which is the rolled `rest`), then falls back to
+    /// up to 3 bounded `Reach::aim` probes (`plan.at`, then ±1.5 m along `plan.line`) only if the
+    /// planned arc now clips or bounces short after coasting. Rejects blocked arcs and near-thrower
+    /// wall bounces (`smoke_landing_ok`).
     fn reverify_smoke_aim(
         mesh: &mapdata::RayTree,
         me: &PlaceView,
@@ -4642,6 +4644,11 @@ impl Reflex {
                 launch_ms: arc::launch_after_ms(hold_ms),
             },
         };
+        if let Some(aim) = reach.check_aim(plan.aim.yaw, plan.aim.pitch)
+            && super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
+        {
+            return Some(aim);
+        }
         if let Some(aim) = reach.aim(plan.at)
             && super::smoke::smoke_landing_ok(me.feet, plan.at, aim.rest)
         {
@@ -6925,13 +6932,12 @@ impl Reflex {
                     return None;
                 }
             }
-            None if me.speed() <= THROW_SETTLE_MPS
-                && off_by(
-                    me,
-                    throw_point(eye, bearing_to(me, throw.at, throw.hold_ms) + throw.pick.dyaw(), pitch, eye.distance_xz(throw.at)),
-                    throw.error,
-                )
-                    <= c.grenade_within_deg.to_radians() =>
+            None if off_by(
+                me,
+                throw_point(eye, bearing_to(me, throw.at, throw.hold_ms) + throw.pick.dyaw(), pitch, eye.distance_xz(throw.at)),
+                throw.error,
+            )
+                <= c.grenade_within_deg.to_radians() =>
             {
                 // The trace again at the press, from where it stands now.
                 if let Err(why) = weigh(true, throw.pick) {
@@ -7061,7 +7067,7 @@ impl Reflex {
             error: throw.error,
             turn_time_s: Some(settle_s * 0.5),
             keys,
-            legs: Some(Legs {
+            legs: (throw.pressed.is_some() || throw.stand).then_some(Legs {
                 at: me.feet,
                 within_m: 1.0,
                 run: false,
@@ -16385,24 +16391,59 @@ mod tests {
             step: None,
         };
 
-        // 1. Pre-pin braking: moving at 2.0 m/s emits LegsWhy::Throwing and waits before pressing GRENADE.
-        let mut me_moving = PlaceView {
+        // 1. Pre-pin frag turning does NOT claim LegsWhy::Throwing (which would drop bot.route and
+        //    kill sprint before pressing); once GRENADE is pressed, LegsWhy::Throwing brakes to launch.
+        let me_turning = PlaceView {
             velocity: [0.0, 2.0],
             pitch,
-            ..body(0, 0, Vec3::ZERO, yaw)
+            ..body(0, 0, Vec3::ZERO, yaw + 1.0)
         };
-        let view = view_of(vec![me_moving.clone()]);
+        let view = view_of(vec![me_turning.clone()]);
         let mut r = Reflex::default();
         r.throw = Some(base_throw);
-        let ov_moving = r.throwing(base_throw, &me_moving, &view, &Memory::default(), 1_050, &c, 0.1, 0.5).expect("braking");
-        assert_eq!(ov_moving.keys & key::GRENADE, 0, "must settle speed before pulling pin");
-        assert!(ov_moving.legs.is_some_and(|l| l.why == LegsWhy::Throwing));
+        let ov_turning = r.throwing(base_throw, &me_turning, &view, &Memory::default(), 1_050, &c, 0.1, 0.5).expect("turning");
+        assert_eq!(ov_turning.keys & key::GRENADE, 0, "still turning toward target");
+        assert!(ov_turning.legs.is_none(), "pre-press frag turning must not drop route via LegsWhy::Throwing");
 
-        // Once settled, GRENADE is pressed.
-        me_moving.velocity = [0.0, 0.0];
+        let me_aligned = PlaceView { yaw, ..me_turning };
+        let view_aligned = view_of(vec![me_aligned.clone()]);
         let th_next = r.throw.expect("throw still active");
-        let ov_still = r.throwing(th_next, &me_moving, &view, &Memory::default(), 1_100, &c, 0.1, 0.5).expect("press");
-        assert_ne!(ov_still.keys & key::GRENADE, 0, "settled throw pulls pin");
+        let ov_press = r.throwing(th_next, &me_aligned, &view_aligned, &Memory::default(), 1_100, &c, 0.1, 0.5).expect("press");
+        assert_ne!(ov_press.keys & key::GRENADE, 0, "aligned frag throw pulls pin");
+        assert!(ov_press.legs.is_some_and(|l| l.why == LegsWhy::Throwing), "pressed frag throw brakes to launch");
+
+        // 1b. Smoke re-verification re-flies the planned (yaw, pitch) directly so a long flat-ground
+        //     roll (where plan.at = aim.rest lies metres past first contact) never compounds roll
+        //     and aborts a valid smoke.
+        let open_world = floor_and(&[]);
+        let reach = super::super::smoke::Reach {
+            mesh: &open_world.sight,
+            grenade: *super::super::smoke::SmokeGrenade::of_game_data(),
+            thrower: arc::Thrower {
+                feet: Vec3::ZERO,
+                crouched: false,
+                launch_ms: arc::launch_after_ms(c.smoke_hold_ms),
+            },
+        };
+        let floor_aim = Vec3::new(0.0, 0.0, 14.0);
+        let planned_aim = reach.aim(floor_aim).expect("planned open smoke");
+        let rolled_plan = SmokePlan {
+            at: planned_aim.rest,
+            aim: planned_aim,
+            for_use: SmokeUse::CrossLane,
+            covers_m: 8.0,
+            line: SmokeLine {
+                eye: Vec3::new(0.0, 1.6, 25.0),
+                target: Vec3::new(0.0, 1.3, 14.0),
+                crossing: floor_aim,
+            },
+            placed_by: PlacedBy::MidLine,
+        };
+        let still_me = body(0, 0, Vec3::ZERO, planned_aim.yaw);
+        let reverified = Reflex::reverify_smoke_aim(&open_world.sight, &still_me, &rolled_plan, c.smoke_hold_ms)
+            .expect("planned (yaw, pitch) must pass reverify directly without roll-compounding");
+        assert!((reverified.yaw - planned_aim.yaw).abs() < 1e-5);
+        assert!((reverified.pitch - planned_aim.pitch).abs() < 1e-5);
 
         // 2. Actual capsule crouch height (even with keys == 0) uses crouched 1.29 m release point.
         let capsule_crouched = PlaceView {
