@@ -153,3 +153,5 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
   `GameModeIconCatchTheBattery.png`), in the other mode icons' look: the battery's own texture
   (`quest_electrobox/electrobox.dds`, by the mesh's texture coordinates), the faces lit by their turn
   (top, long side, end), the cuts and wells at 45 %, a 1.5 px navy outline (`catch-the-battery.md`).
+- **Catch the Battery's hud row:** the website's marker as a bitmap (`--hud-marker`,
+  `flash/hud/bitmaps/CatchBatteryIcon.png`, 44 x 36 shown at half), in each lying battery's circle.
