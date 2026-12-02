@@ -8,17 +8,15 @@ use artefact_carry::{Artefact, ArtefactId, ContainerIndex, Refused};
 use artefact_carry::carry::QuickSlot;
 
 
+use super::config::ConfigValue;
+use super::drug::Effect;
 use super::hook::Thread;
 use super::world::{read};
+use crate::item_hotkeys::ItemKey;
 use crate::raw;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContainerSpace { Missing, Full, Available }
-
-/// An item's dictionary id (items_dict: its entry's u16 at +0; the id the
-/// lobby and the server name it by, scripts/content-edit/items.tsv).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DictId(pub u16);
 
 /// Whether a press of an item's quick key would use it now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +28,8 @@ pub enum Readiness {
 
 /// The class of an item, where a patch tells classes apart: an artefact (an
 /// artefact container's), a medicine (medkit's vtable: every drug), an oxygen
-/// pack (oxygen_tank's vtable, whatever its dictionary id), or another.
+/// pack (oxygen_tank's vtable), a grenade (a grenade set's vtable, what G
+/// throws), or another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemClass {
     /// Ready: passive (state 3) with no cooldown left, what artefact_base::action
@@ -38,19 +37,22 @@ pub enum ItemClass {
     /// count for its holder (patch 109: a copy past them never fires).
     Artefact(Readiness),
     /// Ready: not active (+2B0h) and, a stack, not empty: what medkit::action
-    /// (0x33D700) uses.
-    Medicine(Readiness),
+    /// (0x33D700) uses. Its effect from its data/influences.
+    Medicine(Readiness, Effect),
     /// Ready: off (+268h) with air left (+26Ch), what a press of its key
     /// (oxygen_tank::action 0x33E3A0, a toggle) switches on.
     OxygenTank(Readiness),
+    Grenade,
     Other,
 }
 
-/// What a quick slot holds: its item's dictionary id and class.
+/// What a quick slot holds: its item's class and the key its data names
+/// (its config's `srp_hotkey`, an action name; none without one, or for a
+/// name of no item key).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuickItem {
-    pub id: DictId,
     pub class: ItemClass,
+    pub key: Option<ItemKey>,
 }
 
 /// Where a quick slot's item is: one of the 23 fixed slots, or an artefact
@@ -220,9 +222,9 @@ impl<'t> Inventory<'t> {
             QuickPlace::Container(index) => self.containers()?.entry(index)?,
         };
         // SAFETY: a slot of this live inventory, its item alive while the slot
-        // holds it, its vtable its own, its dictionary entry the game's (static
-        // data); a container's item is an artefact, a medkit's or an oxygen
-        // tank's fields read only after its vtable says it is one.
+        // holds it, its vtable its own, its dictionary entry and its config the
+        // game's (static data); a container's item is an artefact, a medkit's or
+        // an oxygen tank's fields read only after its vtable says it is one.
         unsafe {
             let item = entry.item()?;
             let dictionary = item.entry()?;
@@ -232,16 +234,24 @@ impl<'t> Inventory<'t> {
                     && !super::artefact_skills::uncounted(artefact)))
             } else {
                 match read(item.vtable()) {
-                    raw::image::MEDKIT_VTABLE => ItemClass::Medicine(ready(
-                        read(item.medkit().active()) == 0 && (read(dictionary.stack()) == 0 || read(item.count()) > 0))),
+                    raw::image::MEDKIT_VTABLE => ItemClass::Medicine(
+                        ready(read(item.medkit().active()) == 0
+                            && (read(dictionary.stack()) == 0 || read(item.count()) > 0)),
+                        super::drug::effect(item.medkit()),
+                    ),
                     raw::image::OXYGEN_TANK_VTABLE => {
                         let tank = item.oxygen_tank();
                         ItemClass::OxygenTank(ready(read(tank.active()) == 0 && read(tank.amount()) > 0))
                     }
+                    raw::image::GRENADE_SET_VTABLE | raw::image::GRENADE_SET_CORE_VTABLE => ItemClass::Grenade,
                     _ => ItemClass::Other,
                 }
             };
-            Some(QuickItem { id: DictId(read(dictionary.dict_id())), class })
+            let key = dictionary.config().and_then(|config| config.root()).and_then(|root| {
+                let hotkey = ConfigValue::read(root).ok()?.table().ok()?.get(c"srp_hotkey").ok()??;
+                ItemKey::named(hotkey.text().ok()?)
+            });
+            Some(QuickItem { class, key })
         }
     }
 

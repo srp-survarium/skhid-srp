@@ -1,0 +1,18 @@
+{
+ "_about": "The key of an item type (exe patch 149, docs/notes/item-hotkeys.md): srp_hotkey at the root of an item's config names the action a press of which uses it (its name in user.cfg, `bind use_onyx kF5`). The keys of the 13 items the patch had by dictionary id: Onyx 76, Spring 74, Lifebone 54, bandages 66, Medikit 67, Military 390, Black Market 1196, Science 391 medkits, antitoxin 82, painkiller 65, RGD-5 5, RDG-M 219, trap 68 (their items_dict cfg_name). A new item takes a key with a row here, two items may share one; the oxygen packs, Next artifact and Next medkit go by class and effect, not by this key.",
+ "add_value": [
+ {"files": ["gameplay/items/artefacts/artefact_onyx.options"], "table": "", "key": "srp_hotkey", "value": "use_onyx"},
+ {"files": ["gameplay/items/artefacts/artefact_spring.options"], "table": "", "key": "srp_hotkey", "value": "use_spring"},
+ {"files": ["gameplay/items/artefacts/artefact_lifebone.options"], "table": "", "key": "srp_hotkey", "value": "use_lifebone"},
+ {"files": ["gameplay/items/medicines/bandages.options"], "table": "", "key": "srp_hotkey", "value": "use_bandages"},
+ {"files": ["gameplay/items/medicines/medkit.options"], "table": "", "key": "srp_hotkey", "value": "use_medkit"},
+ {"files": ["gameplay/items/medicines/military_medkit.options"], "table": "", "key": "srp_hotkey", "value": "use_military_medkit"},
+ {"files": ["gameplay/items/medicines/blackmarket_medkit.options"], "table": "", "key": "srp_hotkey", "value": "use_blackmarket_medkit"},
+ {"files": ["gameplay/items/medicines/science_medkit.options"], "table": "", "key": "srp_hotkey", "value": "use_science_medkit"},
+ {"files": ["gameplay/items/drugs/antitoxin.options"], "table": "", "key": "srp_hotkey", "value": "use_antitoxin"},
+ {"files": ["gameplay/items/drugs/painkiller.options"], "table": "", "key": "srp_hotkey", "value": "use_painkiller"},
+ {"files": ["gameplay/items/weapons/rgd-5.options"], "table": "", "key": "srp_hotkey", "value": "use_rgd5"},
+ {"files": ["gameplay/items/weapons/smoke_grenade.options"], "table": "", "key": "srp_hotkey", "value": "use_rdgm"},
+ {"files": ["gameplay/items/devices/blackmarket_trap.options"], "table": "", "key": "srp_hotkey", "value": "use_trap"}
+ ]
+}

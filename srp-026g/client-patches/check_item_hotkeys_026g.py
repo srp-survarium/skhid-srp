@@ -35,14 +35,16 @@ harnesses. The game's own code runs:
   look) on a made-up handler whose game world's network client's local
   player holds a kit (pockets, gear, artefact containers: the game's own
   quick_slot_to_inventory_slot 0x2FE7F0 orders them; an oxygen pack has the
-  game's oxygen_tank vtable 0xA1C874). For each of the fourteen type keys,
+  game's oxygen_tank vtable 0xA1C874; an item of a type key has a config,
+  its dictionary entry's, whose srp_hotkey names the key; a drug has its
+  data/influences). For each of the fourteen type keys,
   each kit, each event (down, held, up, held from before) the build's mask
   for that key is the original's for the quick-use key (39h + n) of the
   first quick slot holding its item, and the original's mask with nothing
   pressed when no quick slot of the six does; the group keys (the next
   artefact, the next medkit) on three kits of ready and busy items (a
-  medicine active or a used-up stack, the antitoxin and the painkiller no
-  medkit; an artefact active, cooling, or a fifth copy past the 4 of its
+  medicine active or a used-up stack, the antitoxin (it heals infection
+  alone) and the painkiller (it heals nothing) no medkit; an artefact active, cooling, or a fifth copy past the 4 of its
   kind that count) are the quick key of the first
   quick slot a press would use, nothing when none; two keys at once are both
   quick keys; with H (patch 78's carry key) held the build's masks for the
@@ -50,6 +52,7 @@ harnesses. The game's own code runs:
 """
 import struct
 import sys
+import zlib
 
 from unicorn import UC_PROT_ALL
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBP, UC_X86_REG_ESI, \
@@ -84,8 +87,10 @@ WORLD = 0x26000000                                  # the made-up game world and
 GW, GAMEOBJ, CLIENT, PLAYER = (WORLD + 0x100 * i for i in range(4))
 INVENTORY, CONTAINERS = WORLD + 0x400, WORLD + 0x600  # the containers their own allocation, past the inventory's 188h
 ITEMS, VTABLE, RET0 = WORLD + 0x1000, WORLD + 0x800, WORLD + 0x900
+CONFIGS = WORLD + 0xA000                            # the items' configs, 200h each
 HELD = 0x2A8
-# (name, id, item's dict id) as item_hotkeys.rs has them
+# (name, id, a made-up item's dict id): the item's config says the key's name (srp_hotkey at its root,
+# as scripts/content-edit/item-hotkeys-1.json gives the real items theirs); the dict id only labels it
 OXYGEN, OXYGEN_VTABLE = "an oxygen pack", 0xA1C874       # any item of oxygen_tank's class (its ctor 0x33E029)
 KEYS = (("use_onyx", 0x4A, 76), ("use_spring", 0x4B, 74), ("use_lifebone", 0x4C, 54),
         ("use_bandages", 0x4D, 66), ("use_medkit", 0x4E, 67), ("use_military_medkit", 0x4F, 390),
@@ -96,6 +101,8 @@ GROUPS = (("use_next_artefact", 0x58), ("use_next_medkit", 0x59))   # a group's 
 # patch 206's row after them: the second sight's switch, kinds 5, default kY (the exe's name 0x9FDCC8)
 SCOPE_NEXT = ("scope_next", 0x5A, 0x9FDCC8)
 MEDKIT_VTABLE = 0xA1C79C                            # every drug's (medkit's ctor 0x33CAE6)
+POOLS = {82: ("infection",), 65: ()}                # what a drug heals: the antitoxin infection alone, the
+                                                    # painkiller nothing (it protects); the others the body
 ONYX_VT, SPRING_VT = WORLD + 0xA00, WORLD + 0xB00    # made-up artefact vtables: +80h their kind's enable_active
 # Group kits: (slot or "c" for the next container, dict id, vtable, {offset: (struct format, value)}), then
 # the quick ordinal (0-based) each group key must press, None for none. A medicine: +2B0h active, its
@@ -182,6 +189,23 @@ class Game(blackout.Run):
             self.word(at + 0x25C, entry)
             self.word(at + 0x250, INVENTORY)
             emu.mem_write(entry, struct.pack("<H", dict_id))
+            hotkey = next((name for name, _, item in KEYS if item == dict_id), None)
+            if hotkey is not None:                     # its entry's config (+114h), the root at +108h
+                holder = CONFIGS + 0x200 * (n - 1)
+                root, child, names, text = holder + 0x110, holder + 0x128, holder + 0x140, holder + 0x160
+                self.word(entry + 0x114, holder)
+                self.word(holder + 0x108, root)
+                emu.mem_write(names, b"\0srp_hotkey\0")
+                emu.mem_write(text, hotkey.encode() + b"\0")
+                emu.mem_write(root, struct.pack("<QQIHH", child, names, 0, 3, 1))
+                emu.mem_write(child, struct.pack("<QQIHH", text, names + 1, zlib.crc32(b"srp_hotkey"), 5,
+                                                 len(hotkey) + 1))
+            if vtable == MEDKIT_VTABLE:                # its data/influences: +280h the records, +288h their count
+                pools = POOLS.get(dict_id, ("body",))
+                for i, pool in enumerate(pools):
+                    emu.mem_write(at + 0x300 + 0x14 * i, pool.encode().ljust(16, b"\0") + struct.pack("<f", 1.0))
+                self.word(at + 0x280, at + 0x300)
+                emu.mem_write(at + 0x288, bytes([len(pools)]))
             for offset, (form, value) in fields.items():
                 emu.mem_write(entry - offset if offset < 0 else at + offset, struct.pack("<" + form, value))
             return at
