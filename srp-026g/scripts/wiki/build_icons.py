@@ -36,9 +36,10 @@ release makes them again from its own patches. Writes <out>/ anew:
   picture, so the site's match lists and the rooms cannot part;
 - modes/<frame>.webp: each frame of the loading screen's mode icon, SrvGameModeIcons (a config's
   `ui.icon` n shows frame n + 1, LobbyGameLoad.setMode): the movie's own frames as FFDec exports
-  them, srp's (SrvGameModeIcons.as: a frame constant and the bitmap class `art` gives it) from the
-  lobby's bitmaps/<class>.png, the ones the movie is built with; and modes/twist-<lobby mode>.webp,
-  the frame SrvGameModeIcons.forTwist shows for a free-for-all's twist (its lobby mode number),
+  them, srp's (the lobby modes' table, scripts/content-edit/lobby-modes.tsv: a row's `art` is the
+  bitmap class of frame `icon` + 1) from the lobby's bitmaps/<class>.png, the ones the movie is
+  built with; and modes/twist-<lobby mode>.webp, the frame SrvGameModeIcons.forTwist shows for a
+  free-for-all's twist (its lobby mode number: its row's `icon` + 1),
   in their colours;
 - tiles/: the pictures of the wiki index's tiles that the sets above have too small for a tile
   (about 196x116 CSS pixels): tiles/maps.webp and tiles/maps@2x.webp, level 1's day picture
@@ -190,6 +191,12 @@ def quest_icons(swf_path, ffdec, tmp):
     return found
 
 
+def lobby_modes():
+    """The rows of scripts/content-edit/lobby-modes.tsv, each {column: cell}."""
+    header, rows = read_table(Path(__file__).resolve().parents[1] / "content-edit" / "lobby-modes.tsv")
+    return [dict(zip(header, row)) for row in rows]
+
+
 # The loading screen's mode icon (LobbyGameLoad: modeIcon.gotoAndStop(ui.icon + 1)), and the side
 # in pixels each frame is written at.
 MODE_ICONS = "SrvGameModeIcons"
@@ -199,21 +206,13 @@ MODE_SIDE = 64
 def mode_icons(swf_path, ffdec, lobby, tmp):
     """({frame: picture}, {twist lobby mode: frame}) of SrvGameModeIcons: the movie's own frames
     (FFDec's export of the sprite; srp's frames show frame 1 with its art hidden) and srp's, each
-    the bitmap class its `art` gives for its constant, from the lobby's bitmaps; the twists' frames
-    by forTwist's cases (`case 9: return RACKET - 1;`: lobby mode 9 shows frame RACKET)."""
-    source = (lobby / "src" / f"{MODE_ICONS}.as").read_text(encoding="utf-8")
-    frames = {name: int(value) for name, value in re.findall(r"public static const (\w+):int = (\d+);", source)}
-    own = {frames[name]: cls for name, cls in re.findall(r"case (\w+):\s*return new (\w+)\(\);", source)}
-    body = source.split("function forTwist", 1)[1].split("\n      }\n", 1)[0]
-    twists, cases = {}, []
-    for case, returned in re.findall(r"case (\d+):|return (\w+) - 1;", body):
-        if case:
-            cases.append(int(case))
-        elif returned:
-            twists.update((number, frames[returned]) for number in cases)
-            cases = []
+    the bitmap class of the lobby modes' rows' `art` at frame `icon` + 1, from the lobby's bitmaps;
+    a twist's (a row with `plays`) its row's frame, as forTwist shows it."""
+    rows = lobby_modes()
+    own = {int(row["icon"]) + 1: row["art"] for row in rows if row["art"]}
+    twists = {int(row["mode"]): int(row["icon"]) + 1 for row in rows if row["plays"]}
     if not own or not twists:
-        raise SystemExit(f"{MODE_ICONS}.as: no frames of srp's or no twists read")
+        raise SystemExit("lobby-modes.tsv: no frames of srp's or no twists read")
     _, tags = swf.split(swf_path.read_bytes())
     ids = {name: cid for cid, name in swf.symbol_classes(tags)}
     if MODE_ICONS not in ids:
