@@ -368,13 +368,16 @@ impl<'a> LinkBias<'a> {
         let mut non_flat = low;
         match kind {
             LinkKind::Walk => {
-                if dy_up >= 0.40 || hot.hot_riser(grid, u, v).is_some() {
-                    extra += 4.0;
+                // Ordinary walkable stair steps (`dy_up = 0.40..0.55 m`) are the easy walk detour
+                // bots should take instead of jumping ledges; only actual sprint/lift risers carry
+                // a small bias so multi-step staircases never become pricier than a single ledge jump.
+                if hot.hot_riser(grid, u, v).is_some() {
+                    extra += 1.5;
                     non_flat = true;
                 }
             }
             LinkKind::Jump => {
-                extra += if dy_up > grid.body.max_jump { 8.0 } else { 5.0 };
+                extra += if dy_up > grid.body.max_jump { 12.0 } else { 6.0 };
                 non_flat = true;
             }
             LinkKind::GapJump => {
@@ -384,7 +387,7 @@ impl<'a> LinkBias<'a> {
                         gap::Takeoff::Sprint(_) | gap::Takeoff::SprintHeld(_) | gap::Takeoff::Climb
                     )
                 });
-                extra += if sprint_like { 10.0 } else { 6.0 };
+                extra += if dy_up > grid.body.max_jump || sprint_like { 12.0 } else { 6.0 };
                 non_flat = true;
             }
             LinkKind::Drop => {
@@ -915,25 +918,26 @@ mod tests {
         let forced_jump = run_hot_search(&grid_no_ramp, nf, nt, Some(&live)).expect("must take jump when no detour exists");
         assert!(forced_jump.kinds.contains(&LinkKind::Jump));
 
-        // 3. Steep +0.50 m Walk step-up vs gentle walk detour:
-        // Direct path steps straight from y=0.0 to y=0.50 at x=6 (dy >= 0.40 -> +4.0 m);
-        // side detour at z=3.5..5.5 climbs two gentle 0.25 m steps (dy < 0.40 -> 0 extra).
-        let mut step_tris = Vec::new();
-        step_tris.extend(quad(0.0, 0.0, 6.0, 6.0, 0.0));
-        step_tris.extend(quad(6.0, 0.0, 12.0, 3.0, 0.50)); // steep +0.50 m step on z=0..3
-        step_tris.extend(quad(6.0, 3.0, 8.0, 6.0, 0.25)); // intermediate +0.25 m step on z=3..6
-        step_tris.extend(quad(8.0, 3.0, 12.0, 6.0, 0.50));
-        let grid_step = WalkGrid::build(&step_tris, [0.0, 0.0, 12.0, 6.0], 0.25, Body::client());
+        // 3. Normal multi-step staircase (`Walk` steps with dy ~ 0.40 m) vs 1.15 m high-rise ledge jump:
+        //    Ordinary stair steps pay 0 extra while a > max_jump ledge jump pays +12 m, so LinkBias
+        //    takes the stairs instead of hopping up the 1.15 m ledge.
+        let mut stair_tris = Vec::new();
+        stair_tris.extend(quad(0.0, 0.0, 6.0, 8.0, 0.0));
+        stair_tris.extend(quad(6.0, 0.0, 12.0, 4.0, 1.15)); // 1.15 m ledge on z=0..4
+        stair_tris.extend(quad(6.0, 4.0, 7.5, 8.0, 0.40));  // stair step 1 (+0.40 m)
+        stair_tris.extend(quad(7.5, 4.0, 9.0, 8.0, 0.80));  // stair step 2 (+0.40 m)
+        stair_tris.extend(quad(9.0, 4.0, 12.0, 8.0, 1.15)); // top landing (+0.35 m)
+        let grid_step = WalkGrid::build(&stair_tris, [0.0, 0.0, 12.0, 8.0], 0.25, Body::client());
         let sf = grid_step.locate(Vec3::new(4.5, 0.0, 1.5), 0.5).unwrap();
-        let st = grid_step.locate(Vec3::new(9.5, 0.50, 1.5), 0.5).unwrap();
+        let st = grid_step.locate(Vec3::new(10.5, 1.15, 1.5), 0.5).unwrap();
         let step_biased = run_hot_search(&grid_step, sf, st, Some(&live)).unwrap();
-        let took_steep = step_biased
-            .nodes
-            .windows(2)
-            .any(|w| grid_step.height[w[1] as usize] - grid_step.height[w[0] as usize] >= 0.40);
-        assert!(!took_steep, "LinkBias must take gentle step detour instead of >= 0.40 m step-up");
+        assert!(
+            !step_biased.kinds.contains(&LinkKind::Jump) && !step_biased.kinds.contains(&LinkKind::GapJump),
+            "LinkBias must take nearby staircase instead of > max_jump ledge jump: {:?}",
+            step_biased.kinds
+        );
 
-        // 4. GapJump (+6/+10 m) and 1-failure failing_landings (+20 m) penalty verification:
+        // 4. GapJump (+6/+12 m) and 1-failure failing_landings (+20 m) penalty verification:
         // Two platforms separated by a 1.5 m gap (x = 8.0..9.5) with a flat bridge at z = 9.0..13.0.
         let mut gap_tris = Vec::new();
         gap_tris.extend(quad(0.0, 0.0, 8.0, 13.0, 0.0));
@@ -948,7 +952,7 @@ mod tests {
             .map(|(u, v, _)| (u, v))
             .expect("a GapJump across the 1.5 m gap");
         let base_extra = live.link_bias_extra(&grid_gap, &hot_gap, ga, gb, LinkKind::GapJump);
-        assert!(base_extra == 6.0 || base_extra == 10.0, "expected 6.0 or 10.0 GapJump bias, got {base_extra}");
+        assert!(base_extra == 6.0 || base_extra == 12.0, "expected 6.0 or 12.0 GapJump bias, got {base_extra}");
         let landing = grid_gap.position(gb);
         let failing = [(landing.x, landing.y, landing.z)];
         let fail_bias = LinkBias::link_bias_with_failing(&failing);
@@ -967,7 +971,7 @@ mod tests {
             detour_path.kinds
         );
 
-        // Also verify sprint-takeoff GapJump (+10 m) beats a <= 8 m flat walk detour across a 2.5 m gap.
+        // Also verify sprint-takeoff GapJump (+12 m) beats a <= 8 m flat walk detour across a 2.5 m gap.
         let mut sprint_gap_tris = Vec::new();
         sprint_gap_tris.extend(quad(0.0, 0.0, 8.0, 8.0, 0.0));
         sprint_gap_tris.extend(quad(10.5, 0.0, 18.5, 8.0, 0.0));
@@ -985,7 +989,7 @@ mod tests {
             })
             .map(|(u, v, _)| (u, v))
         {
-            assert!((live.link_bias_extra(&grid_sg, &hot_sg, sa, sb, LinkKind::GapJump) - 10.0).abs() < 1e-4);
+            assert!((live.link_bias_extra(&grid_sg, &hot_sg, sa, sb, LinkKind::GapJump) - 12.0).abs() < 1e-4);
         }
         let sg_from = grid_sg.locate(Vec3::new(6.0, 0.0, 2.0), 0.5).unwrap();
         let sg_to = grid_sg.locate(Vec3::new(12.5, 0.0, 2.0), 0.5).unwrap();
