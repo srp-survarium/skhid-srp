@@ -109,7 +109,10 @@ def edited(tree, paths):
             ce = build_content.own_content_edit()
             read = ce.stats_paths(ce.stats_category(name), known)
         else:
-            read = build_content.edit_paths(json.loads((folder / name).read_text(encoding='utf-8')), known)
+            edits = json.loads((folder / name).read_text(encoding='utf-8'))
+            read = build_content.edit_paths(edits, known)
+            if 'localization' in edits:     # the configs of the texts' numbers: read, not laid on
+                read = set(read) - set(build_content.text_number_configs(known))
         for path in set(read) & set(paths):
             found.setdefault(path, []).append(name)
     return found

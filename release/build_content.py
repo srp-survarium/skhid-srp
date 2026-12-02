@@ -1071,6 +1071,12 @@ def matching(known, pattern):
     return fnmatch.filter(known[bisect.bisect_left(known, head):bisect.bisect_left(known, head + '\U0010ffff')], pattern)
 
 
+def text_number_configs(known):
+    """What a localization list only reads: the gameplay configs, whose numbers fill the texts' numbers
+    of the game data (localization_026g.VALUE) of the keys they name."""
+    return [p for p in known if p.startswith('gameplay/') and p.endswith('.options')]
+
+
 def edit_paths(edits, known):
     """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match
     (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`)."""
@@ -1078,8 +1084,10 @@ def edit_paths(edits, known):
     paths = set()
     if 'localization' in edits:
         # The catalog compiler reads every existing dictionary, the UI mapping,
-        # and support files copied into newly registered language directories.
+        # and support files copied into newly registered language directories; and the configs of
+        # the texts' numbers.
         paths.update(p for p in known if p.startswith('localization/'))
+        paths.update(text_number_configs(known))
     if 'promote_rolled_defaults' in edits:
         # Computed from the data (content_edit.py promoted_defaults): the modifications, the item
         # dictionary and every equipment config; an item of the categories elsewhere stops the edit.
