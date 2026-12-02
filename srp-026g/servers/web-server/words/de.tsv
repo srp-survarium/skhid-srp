@@ -858,7 +858,7 @@ Bullet	Kugel
 D, P = weapon × ammo, D falling with distance	D, P = Waffe × Patrone, D sinkt mit der Entfernung
 {n} pellets	{n} Schrotkugeln
 Wall	Wand
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)³)	P ≤ A: Die Kugel bleibt in der Wand · sonst D, P × (1 − (A / P)³)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: Die Kugel bleibt in der Wand · sonst D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	bleibt in der Wand
 each	je
 rank	Rang
