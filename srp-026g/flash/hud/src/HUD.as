@@ -263,10 +263,10 @@ package
       private var _ffaProgress:FfaProgress = new FfaProgress();
 
       // Catch the Battery (mode 19, docs/notes/catch-the-battery.md "The hud and the messages"): a
-      // free-for-all's Tab list and chat, ranked by held time (catch_battery_held); in the top bar
-      // Team Deathmatch's two bars, full at the target: the viewed player's held time (blue) and the
-      // leader's (red), each as m:ss; the lying batteries on both minimaps, a carrier's dot in the
-      // battery's look. All of it from the last root.catch_battery_update (_catch).
+      // free-for-all's Tab list and chat, ranked by held time (catch_battery_held), and its top bar: the
+      // match timer alone (FfaProgress; the owner, 2026-12-02: "there should be no count on top"); the
+      // lying batteries on both minimaps, a carrier's dot in the battery's look, from the last
+      // root.catch_battery_update (_catch).
       protected const GAME_MODE_CATCH_BATTERY:uint = 19;
 
       protected var _catch:CatchBatteryState = null;
@@ -1934,6 +1934,7 @@ package
          if(type == this.GAME_MODE_CATCH_BATTERY)
          {
             this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
+            this._ffaProgress.show(this.progress_indicator);
             this.minimap.catchBattery = this.tabMinimap.catchBattery = true;
             this.drawCatchBattery();
             return;
@@ -2411,7 +2412,7 @@ package
             this.progress_indicator.team1Progress.text = String(team1);
             this.progress_indicator.team2Progress.text = String(team2);
          }
-         else if(this._gameType == this.GAME_MODE_FREE_FOR_ALL)
+         else if(this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == this.GAME_MODE_CATCH_BATTERY)
          {
             // Native progress refreshes must keep the team counters hidden.
             this._ffaProgress.draw();
@@ -2420,11 +2421,6 @@ package
          {
             // the update's (own team first, sudden death's last players)
             this.drawHuntBars();
-         }
-         else if(this._gameType == this.GAME_MODE_CATCH_BATTERY)
-         {
-            // the update's held times, not the teams'
-            this.drawCatchBattery();
          }
          else
          {
@@ -2541,29 +2537,14 @@ package
          this.player_list.players.held = held;
       }
 
-      // The bars and the minimaps from _catch; the bars empty before the first update.
+      // The minimaps' lying batteries from _catch.
       private function drawCatchBattery() : void
       {
          if(this._gameType != this.GAME_MODE_CATCH_BATTERY)
          {
             return;
          }
-         var bar:SrvMatchProgress = this.progress_indicator;
          var state:CatchBatteryState = this._catch;
-         if(bar.team_1_score)
-         {
-            var target:int = state == null ? 1 : state.target;
-            var own:int = state == null ? 0 : state.own;
-            var top:int = state == null ? 0 : state.top;
-            bar.team1Progress.visible = bar.team_1_score.visible = true;
-            bar.team2Progress.visible = bar.team_2_score.visible = true;
-            bar.team1LastPlayers.visible = bar.team2LastPlayers.visible = false;
-            bar.team_1_score.maximum = bar.team_2_score.maximum = target;
-            bar.team_1_score.value = own;
-            bar.team_2_score.value = top;
-            bar.team1Progress.text = CatchBatteryState.clock(own);
-            bar.team2Progress.text = CatchBatteryState.clock(top);
-         }
          var batteries:Array = state == null ? [] : state.batteries;
          this.minimap.setCatchBattery(batteries);
          this.tabMinimap.setCatchBattery(batteries);

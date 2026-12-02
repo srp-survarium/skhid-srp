@@ -39,11 +39,11 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   - A carried one is its carrier's dot, shown as a battery.
   - No marker over the carrier in the world through walls. *(pick: the owner's rule for Artifact
     Hunt's carrier, 2026-11-26: "which is wh and is not interesting gameplay".)*
-- **The hud:** under the match timer the player's own held time, the leader's, and the 2:00 they
-  run to. At the start "Catch the Battery. Hold a battery for 2:00 to win"; at the end victory to
+- **The hud:** the match timer alone on top, as Free for all's (the owner, 2026-12-02: "there should
+  be no count on top"); the held times are on the Tab list. At the start "Catch the Battery. Hold a battery for 2:00 to win"; at the end victory to
   the winner, defeat to the others. *(pick)*
 - **Tab list and results:** one ranking, as Free for all's, by held time, then kills, score, fewer
-  deaths, roster place; each row shows its held time. *(pick)*
+  deaths, roster place; each row shows its held time in the score column's place. *(pick)*
 - **Score and pay:** a kill is Free for all's 10; holding pays 5 for each 10 s held (60 for a
   whole win). Pay and rating as Free for all's, the winner by held time. *(pick)*
 - **Where it is played:** the rooms' pool and vote as a mode of its own, private rooms too; not
@@ -476,13 +476,13 @@ or played:
   playable ids of the create window's 512. Applied once over the players' files of revision 79: no
   unexpected difference.
 - **The hud movie:** `root.catch_battery_update(own, top, target, count, x0, y0, ...)`, parsed once
-  (`CatchBatteryState`; a call outside its domains is refused): in the top bar Team Deathmatch's two
-  bars, full at the target, the viewed player's held time (blue) and the leader's (red), each m:ss
-  (the target is the bars' end, not written); the lying batteries on the corner minimap and the Tab map
+  (`CatchBatteryState`; a call outside its domains is refused): the top bar is the match timer alone
+  (`FfaProgress`, as Free for all's; the update's own, top and target are parsed and not drawn); the
+  lying batteries on the corner minimap and the Tab map
   as the battery modes' own objects ("artifact", `Minimap.setCatchBattery`).
   `root.catch_battery_held(s0..s19)`: the Tab list one ranking as Free for all's, held time first
-  (`PlayerList.held`, `byStanding`), each row's held time in a column made left of the kills
-  (`PlayerListRenderer.showHeld`). In game type 19 every carrier's dot (`is_carrying_item`) is the
+  (`PlayerList.held`, `byStanding`), each row's held time, m:ss, in the score
+  column instead of the score (`PlayerListRenderer`). In game type 19 every carrier's dot (`is_carrying_item`) is the
   carrier's (`player_carry`), whatever his side; the chat has no team tab. The start line and the end
   messages are the exe's (the dictionary's keys above), not the movie's.
 - **The lobby movie:** `GameMode.CATCH_THE_BATTERY`, the create window's last mode, its card name and
