@@ -3663,8 +3663,6 @@ va	name	location	role	basis
 0x00379320	vostok::network::match_client::set_connection_ports	stack+20	second low16-bit port capture	inferred
 0x00379480	vostok::network::enqueue_impl	entry ESP+4	implementation-pointer slot	observed
 0x00379480	vostok::network::enqueue_impl	entry ESP+8	source packet	observed
-0x00379640	vostok::network::match_client::enqueue	stack+4	match client receiver	inferred
-0x00379640	vostok::network::match_client::enqueue	stack+8	queued value retained in command field34 and passed to queue helper	inferred
 0x00379760	vostok::network::match_client::send_queued_packets	stack+4	match client receiver	inferred
 0x00379760	vostok::network::match_client::send_queued_packets	stack+8	32-bit send argument copied into callback capture; exact role unverified	inferred
 0x003798b0	vostok::network::match_client::send_heart_beat	ECX	match-client receiver	observed
@@ -3677,7 +3675,6 @@ va	name	location	role	basis
 0x00379f20	vostok::network::match_client::on_disconnect	ECX	match-client receiver	observed
 0x00379f20	vostok::network::match_client::on_disconnect	entry ESP+4	forwarded disconnect event	observed
 0x0037a0e0	vostok::network::match_client::new_packet	EAX	match-client receiver	observed
-0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	channel value forwarded to initialization	observed
 0x0037a140	vostok::network::match_client::stats	EAX	match-client receiver	observed
 0x003860f0	vostok::network::match_client_impl::clone_packet	ECX	implementation receiver	observed
 0x003860f0	vostok::network::match_client_impl::clone_packet	EAX	source packet	observed

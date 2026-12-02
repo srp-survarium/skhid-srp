@@ -884,21 +884,22 @@ pub fn craft(
 /// closed Keeper and the open one, `docs/notes/visor-switch.md`). The item
 /// keeps everything (its id, condition, modifications, upgrades, reroll,
 /// places in the kits); each kit wearing it takes off, to the inventory,
-/// what the new form covers (the closed Keeper the mask). `queued`: the
-/// account waits for a match, which plays the kits as they are. The new
-/// form's dict id, or why it is refused, for the log.
+/// what the new form covers (the closed Keeper the mask). `busy`: the
+/// account waits for or plays a match, which plays the kits as they are: a
+/// worn item is not switched then. The new form's dict id, or why it is
+/// refused, for the log.
 pub fn switch_form(
     account: &mut Account,
     dictionary: &Dictionary,
     item_id: u32,
-    queued: bool,
+    busy: bool,
 ) -> Result<u16, &'static str> {
     let item = account.item(item_id).ok_or("no such item")?;
     let form = dictionary
         .other_form(item.dict_id)
         .ok_or("the item has no other form")?;
-    if queued && account.kits.iter().any(|kit| kit.slot_of(item_id).is_some()) {
-        return Err("an equipped item while waiting for a match");
+    if busy && account.kits.iter().any(|kit| kit.slot_of(item_id).is_some()) {
+        return Err("an equipped item while waiting for or playing a match");
     }
     account.item_mut(item_id).expect("the item was found above").dict_id = form;
     bump_kits_wearing(account, item_id);
