@@ -66,13 +66,19 @@ LOBBY = 'lobby_menu'
 # either: {(game path, own path): reason}. The movement speeds (#2861, everyone +6 %): the loader
 # 0x2F0B00 reads each state of default, desired and minimal as a float when its type is 2 and
 # through cvtsi2ss otherwise (0x2F0B5C..0x2F0B6C, the same for the raw walk and sprint at 0x2F0C2E).
+# The regeneration delays (regeneration-1.json, 8 s -> 5.5 s): create_body_part 0x320400 reads each
+# pool's regeneration_timeout the same way (0x320452..0x32045E), and body_part::body_part 0x329E00
+# keeps floor(seconds x 1000) ms (0x329F34..0x329F66): 5.5 is 5500 ms.
 TYPE_CHANGES = {
-    ('gameplay/players/default.player', f'/player/movement_speed/{table}/{state}'):
-    'the movement speed loader 0x2F0B00 reads a float or an int (cvtsi2ss) alike'
-    for table in ('default', 'desired', 'minimal')
-    for state in ('walk_fwd', 'walk_side', 'walk_back', 'walk_aim_fwd', 'walk_aim_side', 'walk_aim_back',
-                  'crouch_fwd', 'crouch_side', 'crouch_back', 'crouch_aim_fwd', 'crouch_aim_side',
-                  'crouch_aim_back', 'sprint_fwd')
+    **{('gameplay/players/default.player', f'/player/movement_speed/{table}/{state}'):
+       'the movement speed loader 0x2F0B00 reads a float or an int (cvtsi2ss) alike'
+       for table in ('default', 'desired', 'minimal')
+       for state in ('walk_fwd', 'walk_side', 'walk_back', 'walk_aim_fwd', 'walk_aim_side', 'walk_aim_back',
+                     'crouch_fwd', 'crouch_side', 'crouch_back', 'crouch_aim_fwd', 'crouch_aim_side',
+                     'crouch_aim_back', 'sprint_fwd')},
+    **{('gameplay/hit_params/human_hit_params.options', f'/hit_params[:{part}]/regeneration_timeout'):
+       'create_body_part 0x320400 reads a float or an int (cvtsi2ss) alike, kept as whole ms'
+       for part in ('body', 'head', 'left_hand', 'right_hand', 'left_leg', 'right_leg', 'pain')},
 }
 
 # The value-type check's allowlist (content_type_check.py): a NEW key whose
