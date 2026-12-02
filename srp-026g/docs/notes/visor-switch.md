@@ -16,6 +16,10 @@ The owner's rules (2026-12-02) for the "Keeper" helmet (`edge_helmet_5`, 202) an
 - **Stats:** both forms have the native helmet's armour, weight, level, price and modification
   pool (`armor.tsv`); the closed form also protects the face with the helmet's armour
   (`hit_params.face`, the `brain` values), as the native helmets with a built-in mask do.
+- **Modifying:** the closed form's right-click offers what the open one's does (Modification,
+  Upgrade, Craft, Sell) and its windows work the same: the same modification pool to reroll from,
+  the same upgrades fitting it, wherever the game data names the open form (a list of items an
+  upgrade fits, a craft's items) the closed one is named too.
 - **Getting it:** the shop sells only the open form; the closed one exists only by closing a
   Keeper the account owns. Selling either form pays the Keeper's price.
 - **Where:** the lobby only, between matches. Not in a match: a match plays the form the kit
