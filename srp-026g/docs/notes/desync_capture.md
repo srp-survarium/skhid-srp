@@ -64,7 +64,20 @@ ticks; a world over a slot cannot be: each is kept whole, and a newer one takes 
   less the least lag of its last 20 reports (`ReportLags`). The requests go when each game, if its
   offset is that, handles them in the middle of the same tick (`aim_tick`); with no such tick within
   a second, both go at once.
-- **How often.** Once a split, 4 a match, 20 s apart.
+- **How often.** Once a split, one capture at a time, with no limit a match. A split heals by
+  itself when the games agree again with no game resynced (`Captures::resynced`, called as
+  `check_hashes` resyncs one); the games outside its largest side (its minority) then cool down for
+  15 s (`HEALED_COOLDOWN`): a split whose minority holds one of them is not captured, and if it
+  heals too, the cool-down starts again. A split's end is not known when it is asked for, so a
+  split of a cooling game that goes on to a resync is not captured either. Other games' splits are
+  not held back.
+
+  Until 2026-12-02 every split counted, 4 a match, 20 s apart: on rev80 (2026-12-02, 09:44 to
+  18:24 UTC) 113 captures went mostly to splits that healed, and 154 of the 210 resyncs (105 of
+  their 145 splits) had none. The same matches again, their splits rebuilt from the match log (the
+  old rule gives the 113 captures taken): 250 captures, 206 of the 210 resyncs (141 splits) with
+  one. The cool-down misses one resync, the other three came while a capture was on its way. The
+  most captures in a match: 46, of a game resynced 44 times.
 - **It only looks.** Both requests are `Wanted::Look(WrongWorld::Capture)`: the worlds that come are
   checked as every upload is (a refused one is dumped `unloadable`, as before) and then only saved:
   no vote, no hash report, no candidate, no world anyone starts from. No game that another request
@@ -78,6 +91,8 @@ ticks; a world over a slot cannot be: each is kept whole, and a newer one takes 
   (the server keeps one request a game, `asked`): a world of the present, checked as any, so no
   resync waits; the capture is then written with the other side's world alone. As the earlier
   split capture and the world of a game out of step (`ask_wrong_world`).
+- **A resync only tells it.** `check_hashes` tells the capture that it resynced a game (the split
+  did not heal by itself); nothing of the capture is read back there.
 - **No shared tick, no capture.** Stock clients on opposite hash phases never report the same tick
   (`check_hash_phases`): no split is seen by the reports, and nothing is asked.
 - **Written** a second after the request once both worlds came (the longer links' reports of the
