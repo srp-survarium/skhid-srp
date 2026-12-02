@@ -3,7 +3,7 @@
 ../../docs/notes/battery-hit.md "Kill feed").
 
 usage: python3 -I make_battery_icon.py --model <converted_model> [--out <folder>] [--svg <file>]
-                                       [--texture <electrobox.dds> --mode-icon <file>]
+                                       [--texture <electrobox.dds> --mode-icon <file>] [--hud-marker <file>]
 
 --model      0.26g's battery mesh, models/weapons/electrobox.skinned_model/render/electrobox_s/converted_model
              (`vostok-port extract`, or scripts/battery-hit/extract.sh's folder; sha256 checked)
@@ -14,6 +14,8 @@ usage: python3 -I make_battery_icon.py --model <converted_model> [--out <folder>
              item/electrobox's; sha256 checked)
 --mode-icon  Catch the Battery's mode icon, srp-026g/flash/lobby_menu/bitmaps/GameModeIconCatchTheBattery.png
              (the lobby's SrvGameModeIcons frame 12; the wiki's modes/12.webp is made from it)
+--hud-marker the website's marker as a bitmap, srp-026g/flash/hud/bitmaps/CatchBatteryIcon.png (the hud's
+             Catch the Battery row draws it in each lying battery's circle, CatchBatteryRow)
 
 CombatLogBatteryIcon.png is drawn as the weapon icons are (frames of the hud's sprite 698): a white
 silhouette, its details cut out of it, a black shadow at 40 % one pixel right and two down. The
@@ -59,6 +61,7 @@ MODE_LIGHT = (0.6, 1.0, 0.8)     # a face's light by its normal (x, y, z): the e
 MODE_EXPOSURE = 1.25             # the texture's brightness at light 1
 MODE_CUT = 0.45                  # the drawing's cuts: the texture at 45 %
 MODE_OUTLINE = 1.5, (4, 7, 13)   # px, colour: the other mode icons' navy outline
+HUD_MARKER_WIDTH = 44            # the hud's marker: 22 px wide in the circle, drawn at twice that
 # At `ss` times the size: the silhouette thickened (ss + 1) / 2ss px a side (the handles' tubes are
 # thin), the cut between two faces (ss - 1) / ss px wide.
 # The mesh's box (metres): its rim's top 0.235 high, open in x -0.226 to 0.228, z -0.115 to 0.122,
@@ -237,6 +240,20 @@ def battery(vertices, triangles):
     return reduce(drawing(vertices, triangles, SS)[1])
 
 
+def marker_bitmap(model):
+    """The website's marker as a bitmap, HUD_MARKER_WIDTH wide, cut to what it draws: the same drawing at
+    SVG_SS times, its silhouette in black at 85 %, its white over it, reduced."""
+    silhouette, white = drawing(*mesh(model), SVG_SS)
+    rows, cols = np.nonzero(silhouette)
+    silhouette = silhouette[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+    white = white[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+    alpha = np.where(white, 1, silhouette * 0.85)
+    rgba = np.dstack([white, white, white, alpha]) * 255
+    big = Image.fromarray(np.round(rgba).astype(np.uint8), 'RGBA')
+    small = big.resize((HUD_MARKER_WIDTH, round(big.height * HUD_MARKER_WIDTH / big.width)), Image.LANCZOS)
+    return small.crop(small.getbbox())
+
+
 def marker(model):
     """The battery as an SVG (the website's map marker): the bitmap's drawing, no burst, as vector
     outlines traced at SVG_SS times: the white over its silhouette in the black of the page's
@@ -375,12 +392,15 @@ def main():
     parser.add_argument('--svg', type=Path)
     parser.add_argument('--texture', type=Path)
     parser.add_argument('--mode-icon', type=Path)
+    parser.add_argument('--hud-marker', type=Path)
     args = parser.parse_args()
-    if not (args.out or args.svg or args.mode_icon):
-        parser.error('--out, --svg, --mode-icon or more')
+    if not (args.out or args.svg or args.mode_icon or args.hud_marker):
+        parser.error('--out, --svg, --mode-icon, --hud-marker or more')
     if bool(args.texture) != bool(args.mode_icon):
         parser.error('--mode-icon is drawn with --texture')
     model = battery_model(args.model)
+    if args.hud_marker:
+        marker_bitmap(model).save(args.hud_marker, optimize=True)
     if args.mode_icon:
         checked(args.texture, TEXTURE_SHA256, "the battery's texture (quest_electrobox/electrobox.dds)")
         mode_icon(model, Image.open(args.texture)).save(args.mode_icon, optimize=True)

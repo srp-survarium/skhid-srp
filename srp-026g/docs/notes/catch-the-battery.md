@@ -587,8 +587,11 @@ or played:
     indicator as Research's and Artifact Hunt's: `HUD.topRow`, `followTopRow`), each lying battery
     (`CatchBatteryRow`), side by side at Research's units' spacing: Artifact Hunt's circle
     (`ArtefactHuntLook.drawPip`, shared with its row: grey, the ring in the artefact's light as far
-    round as the return's time left of #4), the minimaps' battery (`ArtifactArrow`) in it, the time
-    left under it, m:ss (`ResearchUnits.timeText`, the caption's font). Counted down every frame
+    round as the return's time left of #4), in it the website's battery marker (`CatchBatteryIcon`,
+    `make_battery_icon.py --hud-marker`: the kill feed's battery, no burst, black silhouette and white
+    faces; the owner, 2026-12-02, of the minimaps' `ArtifactArrow` there: "should be the same one on
+    the website", "and should be centered"), 22 x 18 centred on the circle by its drawn bounds (all
+    within 12.2 of the centre, the circle's radius 14), the time left under it, m:ss (`ResearchUnits.timeText`, the caption's font). Counted down every frame
     from the last update (`CatchBatteryState.leftAt`). While #4 is 0 (before play, once decided)
     the circles stay, without ring or time.
   - A carried battery is not in the row: Artifact Hunt's carried artefact is its carrier's team's

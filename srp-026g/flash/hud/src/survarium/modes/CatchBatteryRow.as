@@ -1,16 +1,16 @@
 package survarium.modes
 {
+   import flash.display.Bitmap;
    import flash.display.DisplayObject;
    import flash.display.Shape;
    import flash.display.Sprite;
-   import flash.geom.Rectangle;
    import flash.text.TextField;
    import survarium.controls.ResearchUnits;
    import survarium.controls.TopRow;
 
    // Catch the Battery (mode 19): the lying batteries under the match time, where Artifact Hunt has
    // its artefact and in its look (ArtefactHuntLook.drawPip), side by side as Research's units: a
-   // grey circle, the minimaps' battery in it, a ring as far round as the time left before the
+   // grey circle, the website's battery in it, a ring as far round as the time left before the
    // battery appears at another point, that time under it. A carried battery is not in the row (no
    // team to colour it; the minimaps show its carrier). Drawn from the last update (draw) and the
    // time since it came (tick, every frame).
@@ -94,15 +94,15 @@ package survarium.modes
          }
       }
 
-      // The minimaps' battery (the battery modes' "artifact", ArtifactArrow), fitted in a circle.
+      // The website's battery marker (CatchBatteryIcon: drawn at twice its size, cut to what it
+      // draws), shown at its size, centred on the circle's centre: 22 x 18, every point of it within
+      // 12.2 of the centre, clear of the ring at RADIUS 14.
       protected static function battery() : DisplayObject
       {
-         var icon:DisplayObject = new ArtifactArrow();
-         var box:Rectangle = icon.getBounds(icon);
-         var k:Number = 1.4 * ArtefactHuntLook.RADIUS / Math.max(1,box.width,box.height);
-         icon.scaleX = icon.scaleY = k;
-         icon.x = -(box.x + box.width / 2) * k;
-         icon.y = -(box.y + box.height / 2) * k;
+         var icon:Bitmap = new Bitmap(new CatchBatteryIcon(),"auto",true);
+         icon.scaleX = icon.scaleY = 0.5;
+         icon.x = -icon.width / 2;
+         icon.y = -icon.height / 2;
          return icon;
       }
 
