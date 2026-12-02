@@ -1034,6 +1034,7 @@ Coats of arms and emblems	Brasões e emblemas
 Sold by the factions	Vendidas pelas facções
 Badges	Insígnias
 Drops	Drops
+Original drops	Drops originais
 Given	Concedidos
 Each faction sells its own for silver.	Cada facção vende as suas por prata.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Vendidas por prata: a insígnia de uma facção por essa facção a partir da patente que ela nomeia, as outras por todo comerciante.
@@ -1052,3 +1053,10 @@ Shown name (empty: from the user name)	Nome mostrado (vazio: do nome de usuário
 User name the player will sign in with	Nome de usuário com que o jogador vai entrar
 expired {0} UTC	expirou {0} UTC
 until {0} UTC	até {0} UTC
+Recovery delay	Atraso da recuperação
+Kick time	Tempo do coice
+Climb limit	Limite de subida
+First shot	Primeiro tiro
+First shot after	Primeiro tiro após
+Aimed	Mirando
+Crouched	Agachado

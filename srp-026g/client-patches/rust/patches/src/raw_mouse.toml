@@ -1,0 +1,25 @@
+# Patch 271: the mouse read from Windows' raw input, its DirectInput device
+# never acquired (raw_mouse.rs, vostok/raw_mouse.rs; docs/notes/raw-mouse.md).
+name = "raw_mouse"
+patch = 271
+
+# mouse::execute before its read of the device: the poll's state is ours
+[[hook]]
+site = "mouse.poll"
+handler = "on_poll"
+
+# mouse::set_exclusive before it asks DirectInput for the level
+[[hook]]
+site = "mouse.level"
+handler = "on_level"
+
+# mouse::on_activate before its Acquire
+[[hook]]
+site = "mouse.activate"
+handler = "on_activate"
+
+# the window procedure's WM_KILLFOCUS, on its way to DefWindowProc
+[[hook]]
+site = "window.unhandled"
+handler = "on_message"
+only = { message = "MESSAGES" }

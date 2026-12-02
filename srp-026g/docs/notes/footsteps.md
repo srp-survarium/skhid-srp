@@ -41,13 +41,18 @@ have; the rule it removed is the one this patch relaxes.
 One lohook at the test (`player_sound.step_guard`, 0x2A6485, 14 bytes), Rust `footsteps`:
 
 - a rustle, another object's event, feet not read: the game's own test, unchanged;
-- a step past `maximum_time` plays once per effect, foot and timestamp, even if both clips send it;
+- a step past `maximum_time` plays unless its foot of the same effect played less than 250 ms
+  before it: then it is that contact again, from the body and the HUD clips at one time, or from
+  a blend's outgoing and incoming clips (into or out of a sprint, a change of direction), which
+  both report their own for 0.3 s (`room-acoustics.md`, "Movement contacts"). An earlier time is
+  a match clock started again and plays. Through rev79 only the same time was dropped;
 - a step at or before it (a re-simulation): plays when it is less than 250 ms before
   `maximum_time` and the same foot of the same effect played nothing in the 250 ms before it;
   otherwise it is the step already played, its time moved by the correction, or an old step of a
-  long re-simulated window (a resync), and is dropped. A foot steps once a cycle (600 ms at the
-  quickest, the sprint clips), so 250 ms keeps every real step and drops the copies, and a
-  window of any length plays at most each foot's newest step, never a burst in one frame.
+  long re-simulated window (a resync), and is dropped. A foot steps once a cycle (about 515 ms
+  at the quickest measured, the sprint clips' 18 frames played faster than 30 a second), so 250 ms
+  keeps every real step and drops the copies, and a window of any length plays at most each
+  foot's newest step, never a burst in one frame.
 - The newest played time per foot is kept for 128 effects (three player objects a player); a
   new effect takes a free slot, else the oldest. An effect not remembered plays its step.
 - Distinct first-pass contacts still play when an effect address is reused and its match clock restarts.

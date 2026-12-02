@@ -1034,6 +1034,7 @@ Coats of arms and emblems	Vaakunat ja tunnukset
 Sold by the factions	Ryhmittymien myymät
 Badges	Kunniamerkit
 Drops	Pudotukset
+Original drops	Alkuperäiset pudotukset
 Given	Annetut
 Each faction sells its own for silver.	Kukin ryhmittymä myy omiaan hopealla.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Myydään hopealla: ryhmittymän merkkiä se ryhmittymä nimessä olevasta arvosta alkaen, muita jokainen kauppias.
@@ -1052,3 +1053,10 @@ Shown name (empty: from the user name)	Näkyvä nimi (tyhjä: kirjautumisnimest�
 User name the player will sign in with	Kirjautumisnimi, jolla pelaaja kirjautuu
 expired {0} UTC	vanhentunut {0} UTC
 until {0} UTC	{0} UTC asti
+Recovery delay	Palautumisen viive
+Kick time	Potkun kesto
+Climb limit	Nousun raja
+First shot	Ensimmäinen laukaus
+First shot after	Ensimmäinen laukaus tauon jälkeen
+Aimed	Tähdäten
+Crouched	Kyykyssä

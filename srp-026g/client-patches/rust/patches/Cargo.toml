@@ -37,6 +37,8 @@ technical-skills = { path = "../../../crates/technical-skills" }
 quick-order = { path = "../../../crates/quick-order" }
 # patch 171: Artifact Hunt's rules, the state the world carries (srp-validate reads the same)
 artefact-hunt-rule = { path = "../../../crates/artefact-hunt-rule" }
+# patch 274: the recoil's rule, which the match server's bots run too
+recoil = { path = "../../../crates/recoil" }
 # patch 206: the second sight's switch, the machine and the world's record srp-validate reads too
 second-sight = { path = "../../../crates/second-sight" }
 # the weapon lab: its values, file, messages and world record, which srp speaks too
