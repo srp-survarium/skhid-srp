@@ -118,9 +118,12 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   - Windows cuts a clip to its screen (a window partly off it), and a scaled screen (the game does
     not scale itself) rounds it: the patch keeps what the system made of its clip (GetClipCursor
     right after ClipCursor) when it is what ClipCursor could make of it (not empty, inside the
-    rectangle asked give or take 8 pixels an edge), else it asks again at the next poll (a
-    refused or at once replaced clip). The system's clip is the patch's while it is that within
-    two pixels an edge; another clip is another program's and is left alone.
+    rectangle asked give or take 8 pixels an edge), else it asks again at the next poll (an at
+    once replaced clip). A ClipCursor that fails leaves the system's clip and the patch's state
+    as they were: pinned to confined refused is asked again (the pin is not taken for the
+    client area's), confined to pinned refused keeps the client area's clip ours, still freed
+    later. The system's clip is the patch's while it is that within two pixels an edge; another
+    clip is another program's and is left alone.
 - **Another window in front:** raw input stops by itself for another program's window (no input
   sink); the poll takes what comes, hands the game nothing and lets go of the buttons (their
   release goes to the other window).
@@ -139,6 +142,20 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
     packets so far`, each time which it is changes (a start has the launcher in front first);
   - `raw_mouse: the first packet of the mouse`, once a run. The game in front with no such line:
     raw input does not come (another module of the process registered the mouse for itself).
+  - the cursor's lines, at most 40 a run (then `raw_mouse: no more lines of the cursor this
+    run`), so that a flicker cannot flood the log:
+    - `raw_mouse: the cursor free (the non-exclusive level)`, `... pinned at the middle (world
+      active <0|1>, hud cursor <0|1>, menu <0|1>)` and `... confined to the window (...)`, each
+      time where it is wanted with the game in front changes, with the three bytes of the game
+      that made it;
+    - `raw_mouse: the system lost the clip: told again`: a poll found the system without the
+      clip it holds as ours (Windows or Wine dropped it);
+    - `raw_mouse: the game put the cursor at <x>,<y>`: mouse_helper::set_cursor_position
+      (0x29A680, the exe's one SetCursorPos; hook `cursor.set`, after patch 275's mapping): the
+      centring of `show_cursor` when the hud's cursor comes, the end of a drag of the warmup or
+      death camera (patches 31 and 46, `drag_end`: back where the drag began), the lobby
+      camera's. With the pinned and confined lines it tells a pointer flung by the patch's pin
+      from one put back by the game.
 - **Not changed:** the keyboard (DirectInput, non-exclusive, never refused this way), the
   gamepad, the sensitivity and pitch options (patch 112), the cursor's hiding.
 - **Proven** in the code and under Unicorn (`check_raw_mouse_026g.py`: the poll, set_exclusive,

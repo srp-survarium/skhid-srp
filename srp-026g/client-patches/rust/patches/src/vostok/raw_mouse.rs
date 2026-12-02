@@ -340,10 +340,11 @@ impl User32 {
     }
 
     /// Keeps the cursor in `rect`, or anywhere (None).
-    pub fn confine(self, rect: Option<Rect>) {
+    /// False when the system refused it.
+    pub fn confine(self, rect: Option<Rect>) -> bool {
         let rect = rect.as_ref().map_or(null(), |rect| (rect as *const Rect).cast());
         // SAFETY: ClipCursor reads the RECT during the call, or takes null.
-        unsafe { raw::engine_clip_cursor(self.clip, rect) };
+        unsafe { raw::engine_clip_cursor(self.clip, rect) != 0 }
     }
 
     /// The mouse's packet of a WM_INPUT; None for another device's.
@@ -494,7 +495,19 @@ pub enum MatchCursor {
     Shown,
 }
 
-impl MatchCursor {
+/// What the game says of a match's cursor: the three bytes [`MatchCursor`]
+/// is made of, read once (the patches' log names them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchView {
+    /// The game world the active scene (world +D4h).
+    pub active: bool,
+    /// The hud's cursor shown (hud +2DCh).
+    pub hud: bool,
+    /// The main menu shown (+44h).
+    pub menu: bool,
+}
+
+impl MatchView {
     /// The game's now. The one reader of the system's cursor is
     /// `mouse_helper::get_cursor_position` (0x25E4B0, the exe's only call
     /// of GetCursorPos), from the game world's `on_mouse_move` (0x25D0E0).
@@ -504,17 +517,20 @@ impl MatchCursor {
     /// every move while the menu is shown over the world (+44h). Either
     /// counts while the game world is the active scene (+D4h): the lobby's
     /// and the login's cursors move by the mouse's counts (0x26D090).
-    pub fn now(_: &Thread) -> MatchCursor {
+    pub fn now(_: &Thread) -> MatchView {
         let game = raw::image::game();
         // SAFETY: the game is a static object of the image (all 0 before
         // game::game: nothing shown), its world, hud and menu inside it;
         // bytes the game's logic thread writes, the caller's (the mouse's
         // poll and set_exclusive run there).
-        let shown = unsafe {
+        unsafe {
             let world = game.world();
-            *world.active() != 0 && (*world.ui().cursor_shown() != 0 || *game.options().shown() != 0)
-        };
-        if shown { MatchCursor::Shown } else { MatchCursor::Hidden }
+            MatchView { active: *world.active() != 0, hud: *world.ui().cursor_shown() != 0, menu: *game.options().shown() != 0 }
+        }
+    }
+
+    pub fn cursor(self) -> MatchCursor {
+        if self.active && (self.hud || self.menu) { MatchCursor::Shown } else { MatchCursor::Hidden }
     }
 }
 

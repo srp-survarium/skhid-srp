@@ -22,10 +22,12 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::log::{Piece::*, line};
+use crate::vostok::display::CursorSet;
+use crate::vostok::log::{Piece, Piece::*, line};
 use crate::vostok::mouse_device::Level;
 use crate::vostok::raw_mouse::{
-    Asked, Buttons, FOCUS_LOST, FocusLost, Inbox, MatchCursor, Motion, Packet, Polled, Rect, Refused, Sample, User32, Window,
+    Asked, Buttons, FOCUS_LOST, FocusLost, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused, Sample, User32,
+    Window,
 };
 use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread, ThreadBound};
 
@@ -145,26 +147,77 @@ struct Raw {
     seen: Seen,
     /// The packets taken so far, for the log.
     packets: u32,
+    /// Where the cursor was last wanted with the game in front, for the log.
+    wanted: Option<Wanted>,
+    /// The cursor's lines written so far (at most [`NOTES`] a run).
+    notes: u32,
 }
 
+/// The most lines a run writes of where the cursor is wanted, of a clip
+/// told again and of the game putting the cursor: a flicker cannot flood the
+/// log, and a report's first minutes are in it.
+const NOTES: u32 = 40;
+
 impl Raw {
+    /// One of the cursor's lines, while the run has some left.
+    fn note(&mut self, pieces: &[Piece<'_>]) {
+        if self.notes < NOTES {
+            self.notes += 1;
+            line(pieces);
+            if self.notes == NOTES {
+                line(&[Text("raw_mouse: no more lines of the cursor this run")]);
+            }
+        }
+    }
+
+    /// The system told what `wanted` asks. A clip the system refused leaves
+    /// it and the state as they were (asked again at the next poll); a clip
+    /// told is ours only when it is what the system could make of it.
     fn keep(&mut self, wanted: Option<Rect>) {
         let user = self.user;
-        match self.cursor.then(wanted, || user.clip()) {
-            Some(Clip::To(asked)) => {
-                user.confine(Some(asked));
-                // ours only when it is what the system could make of it (a
-                // refused or at once replaced clip is asked again next poll)
-                self.cursor = match user.clip() {
+        let was = self.cursor;
+        self.cursor = match was.then(wanted, || user.clip()) {
+            Some(Clip::To(asked)) if user.confine(Some(asked)) => {
+                if let Cursor::Kept { asked: before, .. } = was
+                    && before == asked
+                {
+                    self.note(&[Text("raw_mouse: the system lost the clip: told again")]);
+                }
+                match user.clip() {
                     Some(held) if held.made_of(asked) => Cursor::Kept { asked, held },
                     _ => Cursor::Free,
-                };
+                }
             }
-            Some(Clip::Off) => user.confine(None),
-            None => {}
+            Some(Clip::Off) if user.confine(None) => Cursor::Free,
+            Some(Clip::To(_) | Clip::Off) => was,
+            None if wanted.is_none() => Cursor::Free,
+            None => was,
+        };
+    }
+
+    /// A line when where the cursor is wanted changed, with what made it.
+    fn tell(&mut self, wanted: Wanted, view: Option<MatchView>) {
+        if self.wanted == Some(wanted) {
+            return;
         }
-        if wanted.is_none() {
-            self.cursor = Cursor::Free;
+        self.wanted = Some(wanted);
+        let what = match wanted {
+            Wanted::Free => "raw_mouse: the cursor free (the non-exclusive level)",
+            Wanted::Pinned => "raw_mouse: the cursor pinned at the middle",
+            Wanted::Confined => "raw_mouse: the cursor confined to the window",
+        };
+        match view {
+            Some(view) => self.note(&[
+                Text(what),
+                Text(" (world active "),
+                Dec(view.active.into()),
+                Text(", hud cursor "),
+                Dec(view.hud.into()),
+                Text(", menu "),
+                Dec(view.menu.into()),
+                Text(")"),
+            ]),
+            None => self.note(&[Text(what)]),
         }
     }
 
@@ -189,7 +242,14 @@ impl Raw {
         if !front {
             return false;
         }
-        let wanted = match Wanted::of(level, || MatchCursor::now(thread)) {
+        let mut view = None;
+        let want = Wanted::of(level, || {
+            let now = MatchView::now(thread);
+            view = Some(now);
+            now.cursor()
+        });
+        self.tell(want, view);
+        let wanted = match want {
             Wanted::Free => None,
             Wanted::Pinned => self.user.middle(window),
             Wanted::Confined => self.user.client(window),
@@ -248,7 +308,16 @@ impl Source {
             *self = match User32::find(thread).map(|user| (user, user.open(thread, window))) {
                 Some((user, Ok(inbox))) => {
                     line(&[Text("raw_mouse: the mouse is read from raw input")]);
-                    Source::Raw(Raw { user, inbox, pending: Pending::NONE, cursor: Cursor::Free, seen: Seen::Never, packets: 0 })
+                    Source::Raw(Raw {
+                        user,
+                        inbox,
+                        pending: Pending::NONE,
+                        cursor: Cursor::Free,
+                        seen: Seen::Never,
+                        packets: 0,
+                        wanted: None,
+                        notes: 0,
+                    })
                 }
                 Some((_, Err(Refused::Window(error)))) => {
                     line(&[Text("raw_mouse: no window for raw input, error "), Dec(error), Text(": the mouse is DirectInput's")]);
@@ -328,6 +397,21 @@ pub fn on_activate(ctx: &mut Context<'_>) -> Flow<RawMouseOnActivateExit> {
     let Some(asked) = Asked::at_activate(ctx) else { return Flow::Continue };
     let ours = MOUSE.with(ctx.thread(), |mouse| mouse.device(ctx.thread(), asked.window).map(|device| device.forget(ctx.thread())));
     if ours.is_some() { Flow::Exit(RawMouseOnActivateExit::Active) } else { Flow::Continue }
+}
+
+/// mouse_helper::set_cursor_position (0x29A680): the game puts the system's
+/// cursor (show_cursor's centring, a drag's end, the lobby camera's), in
+/// the cursor's lines of the log.
+pub fn on_cursor_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(point) = CursorSet::at(ctx).map(|set| set.point()) else { return Flow::Continue };
+    MOUSE.with(ctx.thread(), |mouse| {
+        if let Source::Raw(device) = mouse {
+            // the point in the window, its corner 0,0 (past it: the game's own clamp)
+            let at = |v: i32| v.clamp(0, i32::MAX) as u32;
+            device.note(&[Text("raw_mouse: the game put the cursor at "), Dec(at(point.x)), Text(","), Dec(at(point.y))]);
+        }
+    });
+    Flow::Continue
 }
 
 /// The game's window's WM_KILLFOCUS, on the main thread: the cursor freed

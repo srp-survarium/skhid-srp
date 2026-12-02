@@ -23,3 +23,10 @@ handler = "on_activate"
 site = "window.unhandled"
 handler = "on_message"
 only = { message = "MESSAGES" }
+
+# mouse_helper::set_cursor_position: the game putting the system's cursor, in
+# the log's cursor lines (after patch 275's mapping of the point)
+[[hook]]
+site = "cursor.set"
+handler = "on_cursor_set"
+order = 1
