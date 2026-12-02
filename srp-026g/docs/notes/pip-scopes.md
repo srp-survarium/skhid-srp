@@ -711,20 +711,37 @@ aperture           0.492 to 0.713              69
   lens: in the eyecup's mouth, as large as today's scope. The eyecup's wall behind it is covered.
   The author's pick: the owner has not seen it.
 - The six rifles with an optic of their own and no shop optic (SVD, VSS, VSK-94, Rem 700, SV-98,
-  VSSK): their aimed models have no lens glass the lens knows (no 60-triangle fan), so they are
-  today's scope with the option on, from the aim's first frame. Open: read their glass.
+  VSSK; 0.26g's models) had no lens: their aimed models' glass is no 60-triangle fan. The glass is
+  now found by its shape (`second_view::glass_mesh`: one flat round of triangles, a fan about a
+  centre or a round cut from its rim; of several the largest, a 0.69 optic's dot being a small fan
+  too): the PSO-1's fan of 8, the Rem 700's round of 16, the SV-98's and VSSK's of 12. They draw at
+  the world's zoomed projection as today, so their lens is today's size: 0.90 to 0.94 (the PSO-1,
+  the aimed model's glass: its own is deep), 1.06 (Rem 700), 0.97 (SV-98, VSSK).
+  - The Rem 700's, SV-98's and VSSK's aimed models are a body and a glass, the reticle in the body:
+    a model with nothing within its glass keeps its body in the picture.
+  - An aimed model with no such glass is today's scope from the aim's first frame (it was the
+    thirtieth).
 - The ELCAN's aimed model (today's scope, lens off) has a notch in its right edge on the AKMN and the
   SKS: the content's, seen in the lens-off pictures; not this patch's.
 
 **4. The exit pupil's shadow.** A strafe's sway takes the eye 0.03 to 0.13 glass radii off the axis:
 with the gain of 6 half the picture went dark at each step. The shadow now begins 0.1 of a radius off
-(`PUPIL_FREE`: an eye box). The author's pick.
+(`PUPIL_FREE`: an eye box). And it is the eye's move off its place of rest on the glass, a follower of
+150 ms (`EyeRest`), not its place: the six rifles' own optics are not made to be looked along (aimed,
+the eye stands 5 degrees off the SVD's PSO-1's axis, 0.65 of its glass's radius, and the whole
+picture was dark; at 500 ms it stayed dark a second after each aim). So a steady aim is clear
+whatever the optic's skew, a strafe shows little, and the gun coming up to the eye darkens the
+picture for about a third of a second (0.3 s into an aim the PU's, the aperture's and the SVD's own
+were still dark in the rig: `aim0`). The author's picks: the owner has not seen them.
 
 **5. Cost** (1080p, RTX 3060 Ti, the rig with other captures on the GPU; medians of the log's lines).
 Aimed, today's scope: render thread 4.0 ms, GPU 3.9 ms a frame. Aimed with the lens: the frame 4.9 and
 4.3 to 4.6, the picture 1.1 to 1.3 and 0.7 to 0.9 (768 and 1024 px: the lens is now that wide; 512
 only for the PU). So about 2 ms of the render thread and 1.3 ms of GPU over today's scope, while aimed.
 Not measured: outdoors with the sun's cascades, 1440p, a match.
+
+**One picture of the 401 pairs was black** (ACOG TA01 on the A-545, its log as every other's); three
+more runs of the pair were right. Not found.
 
 **Not looked at:** in a match by the owner; the sun's cascades (patches 230, 222) and patch 234
 against the second view beyond the pictures of the rig.
