@@ -2641,3 +2641,7 @@ va	status	ref_021d	name
 0x000a2c30	reviewed		btCollisionWorld::objectQuerySingle::VolumeTester::Process
 0x00156a80	observed		vostok::render::find_streamable_texture_info [descriptive]
 0x00153730	reviewed		vostok::buffer_vector<vostok::render::streaming_ready_texture>::destroy(iterator, iterator const&)
+0x00339900	reviewed	0x001f86b6	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state
+0x00339de0	verified		survarium::weapon_core_shotgun_reload_state::finish_reload_predicate
+0x00339ea0	verified		survarium::weapon_core_shotgun_reload_state::round_in_and_firing [descriptive]
+0x00339ee0	verified		survarium::weapon_core_shotgun_reload_state::round_in_and_aiming [descriptive]

@@ -248,5 +248,7 @@ pub mod replay_controls;
 // patch 259: quiet steps, the boots' roll: a walker's step sounds farther from each listener
 pub mod quiet_steps;
 pub mod startup_memory;
+// patch 272: an aim held since a round-by-round reload began does not end it
+pub mod shell_reload_aim;
 // patch 273: the recoil animations stay on in a sprint and a jump (no one-frame eye jump)
 pub mod sprint_recoil;
