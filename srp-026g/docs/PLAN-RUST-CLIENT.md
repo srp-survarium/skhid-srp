@@ -14,6 +14,10 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- Freeze Tag now resumes a frozen animation at the thaw tick across rollback
+  and snapshot load. The native lifecycle regression and the recorded split
+  are documented in the December 2 [work log](RUST-CLIENT-WORK.md).
+
 - The 32-bit startup region filler now probes the upper reservation boundary.
   Wine 11.23 played five complete server recordings across two maps with the
   standard pools in a local client build. [Startup memory](notes/startup_memory.md) and the work

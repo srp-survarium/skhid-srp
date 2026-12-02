@@ -3,6 +3,46 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-02 — Freeze Tag thaw after rollback
+
+The two exact 300250 ms worlds from match `0x1c3e7172` differ only in place
+5's movement speed and animation. The preceding upload shows a rescue 550 ms
+from completion. The native snapshot restore resets the animation's clock
+origin, whereas playing through the freeze leaves it at the last animation
+tick. The thaw now shifts the clock and node timers together before play
+resumes. [Capture and native paths](notes/freeze-tag.md#thaw-after-rollback-december-2-2026).
+
+The headless `freeze-native` regression failed on the parent with clock and
+event times `[50, 20, 19]` and `[3950, 3920, 3919]` for equivalent poses.
+The patched executable produced `[4000, 3970, 3969]` on both paths and passed
+the native Freeze Tag suite. Offscreen replays from two recorded worlds
+confirmed the thaw at 300200. Rewinding across it reproduced both live speed
+values bit for bit on the old build. The fixed build kept the majority speed
+at all three rollback depths. The pending simulation boundary includes the thaw.
+
+The replay converter now takes its offset from the server's clock-start note.
+All six sampled recordings converted again with corrected offsets. Their
+first-key-frame-only replay files matched the previous files byte for byte.
+In this match the correction was 318 ms. The two compared clients acknowledged
+the input 72 and 186 ms after its timestamp. At 231550 the divergent
+client kept a previous aim input and acknowledged none of eight copies of
+the new input before its rollback window closed. The dense-input splits in
+other modes remain open.
+
+The earlier rescue at 112100 also diverged under rollback in the old
+client at the reported resync tick, 112200. The fixed client retained its
+original speed. There is no pair of live worlds for a bit comparison there.
+Player 10's later split at 302800 coincided with a second acknowledgment
+gap over one second.
+
+The final tree passed 90 of 97 selected repository checks, including the
+six affected server/session crates, `freeze-native` and `world-drift`.
+The seven existing failures were `world-check` (4134 refused, 175 unchecked),
+`patches-crate` (Clippy in hold_keys.rs), `selftest`, `ffa-native`,
+`quick-slot-activity`, `key-prompts` and `hold-keys`. Tested in native
+regressions and offscreen recorded encounters. A fresh multiplayer
+playtest and live release are outstanding.
+
 ## 2026-12-02 — Firestation tank resync on a replayed kit change
 
 Match `0x81c232` resynced place 3 at 314650 and 670850 ms. The two
