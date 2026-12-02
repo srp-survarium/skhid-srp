@@ -33,7 +33,8 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   seed among those with no player within 20 m (any point when none is clear). The first at the
   countdown's end. *(pick: no points of its own to place on every map.)*
 - **A battery nobody takes for 60 s** (fallen out of the level, out of reach) appears again at
-  another point. *(pick; Artifact Hunt's time for a dropped artefact.)*
+  another point. The owner, 2026-12-02: "if the battery is not picked up by anyone in 1 minute it
+  respawns at another location".
 - **Always on the map:** every battery, lying or carried, is on the corner minimap and on the Tab
   list's map of every player, all match long.
   - A carried one is its carrier's dot, shown as a battery.
