@@ -216,7 +216,9 @@ fn cover(thread: &Thread, output: &Output<'_>) {
         return;
     };
     let placed = output.cover(thread, rect);
-    drive(thread, Event::Covered(covers));
+    if placed {
+        drive(thread, Event::Covered(covers));
+    }
     let [lsign, left] = signed(rect.left);
     let [tsign, top] = signed(rect.top);
     line(&[Text("borderless: the window covers "),

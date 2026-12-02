@@ -5681,7 +5681,7 @@ the flip model; without it nothing changes.
   camera's drag 0x283DE8) adds the same and tail-jumps to SetCursorPos. The window's client size is
   engine_world's (0x18D60, its engine_user::engine vtable 0x9DB880 slot +1Ch, GetClientRect as two floats):
   the mouse's aspect in the input builder (0x2402E9, 0x2413B6: height over width), the cursor put at the
-  client's centre (0x23A94F), the lobby camera's turn per pixel (0x27ABA8, 0x283E0C) and two log lines
+  client's centre (0x23A94F), the lobby camera's turn per pixel (0x27ABA8, 0x283E0C), camera_director::apply (0x243476) and two log lines
   (0x240F5C, 0x241E30). A window over the monitor with the back buffer at r_resolution breaks that only
   through these three functions, so the resolution stays the player's and they are mapped while the
   window covers its monitor: the system cursor's point scaled from the monitor to the back buffer (from
