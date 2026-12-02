@@ -134,6 +134,18 @@ pub(super) unsafe fn oxygen_rush_on(player: raw::Player, item: raw::Item) -> boo
     }
 }
 
+/// End the outgoing kit's tank use while the engine still owns its linked
+/// tick node, inventory holder and modifiers.
+pub fn stop_kit_tank(player: &super::world::Player<'_>) {
+    // SAFETY: the player owns its live kit for the hook.
+    let Some(tank) = (unsafe { tank_of(player.this) }) else { return };
+    // SAFETY: tank_of checked the oxygen tank vtable.
+    if unsafe { read(tank.active()) } != 0 {
+        // SAFETY: the active tank is registered and its holder is live before removal.
+        unsafe { raw::engine_oxygen_tank_set_active(Some(tank), 0) };
+    }
+}
+
 /// Whether `player`'s oxygen tank is switched on now (its saved m_active).
 ///
 /// # Safety

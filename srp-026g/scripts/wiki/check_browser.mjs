@@ -469,8 +469,10 @@ try {
   assert.ok((await evaluate("document.querySelector('.sim-setup .gmrow[data-key=\"stance\"] .glabel').textContent")).startsWith('Положення'));
   await evaluate("document.querySelector('.sim-setup').scrollIntoView()");
   await screenshot('simulators-mobile-uk');
-  // At 360 px a tap opens a card inside the screen; a tap elsewhere closes it.
-  const cards = await evaluate("document.querySelectorAll('.sim-setup[data-side=\"0\"] .glabel.fxhint').length");
+  // At 360 px a tap opens a card inside the screen; a tap elsewhere closes it:
+  // the setup's rows and the custom gun's fields.
+  await evaluate("document.querySelector('.sim-setup[data-side=\"0\"] .sim-custom').open = true");
+  const cards =await evaluate("document.querySelectorAll('.sim-setup[data-side=\"0\"] .glabel.fxhint').length");
   assert.ok(cards >= 5, `a card per skill and modification (${cards})`);
   for (let i = 0; i < cards; i++) {
     const label = `document.querySelectorAll('.sim-setup[data-side="0"] .glabel.fxhint')[${i}]`;

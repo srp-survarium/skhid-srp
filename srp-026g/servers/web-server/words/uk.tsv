@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	збоку, куля ві�
 custom	власна
 Up	Вгору
 Side	Убік
-Rate	Темп
-Power	Степінь
 Camera wobble	Хитання камери
 Gun kick	Поштовх зброї
 Custom gun	Власна зброя
@@ -1053,10 +1051,41 @@ Shown name (empty: from the user name)	Показане ім'я (порожнє:
 User name the player will sign in with	Ім'я, з яким гравець входитиме
 expired {0} UTC	сплив {0} UTC
 until {0} UTC	до {0} UTC
-Recovery delay	Затримка відновлення
 Kick time	Час поштовху
 Climb limit	Межа підйому
 First shot	Перший постріл
 First shot after	Перший постріл через
 Aimed	Прицільно
 Crouched	Присівши
+Way back	Повернення
+Taper	Згасання
+Delay	Затримка
+Pull	Тяга
+Build-up	Накопичення
+Brake	Гальмо
+shot interval	інтервал пострілів
+offset	відхилення
+speed back	швидкість повернення
+kick	поштовх
+climb	підйом
+default	типово
+Shots the gun fires in a minute.	Скільки пострілів зброя робить за хвилину.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Наскільки один постріл підкидає камеру вгору. Кожен постріл бере випадкове значення між min і max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Кожен постріл ще штовхає камеру ліворуч і праворуч на випадкову величину, і вона зсувається на різницю. Однакові діапазони: трусить без зносу; більше праворуч: зносить праворуч.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Наскільки кожен постріл нахиляє камеру вгору, у градусах; кулі летять разом із нею. Від'ємне: вниз.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Наскільки кожен постріл нахиляє камеру праворуч, у градусах; кулі летять разом із нею. Від'ємне: ліворуч.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Як довго постріли зберігають повний поштовх, поки камера лізе вгору; убік так само. Більше: зброя й далі сильно задирається; менше: поштовх рано слабне.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	На півдорозі до межі підйому: Згасання 1 лишає половину поштовху, Згасання 2 — три чверті, Згасання 0,5 — менше третини.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Коли камера піднялася так високо, постріли перестають її підкидати, а біля цієї межі ледь штовхають (див. Згасання). Менше: зброя раніше перестає задиратися.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	За скільки один поштовх досягає повної висоти. 0: миттєвий ривок; більше: плавніший поштовх.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Поштовх першого пострілу: після паузи, перезаряджання або коли щойно дістав зброю. 2 — удвічі сильніше, 0,5 — удвічі слабше.
+Stop firing this long and the next shot counts as a first shot again.	Не стріляй стільки часу — і наступний постріл знову рахується першим.
+Kick while aiming down the sights. 0.5 = half the kick.	Поштовх, коли цілишся через приціл. 0,5 — удвічі слабше.
+Kick while crouching, still or moving. 0.5 = half the kick.	Поштовх присівши, на місці чи в русі. 0,5 — удвічі слабше.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Скільки камера тримається вгорі після того, як перестав стріляти, перш ніж почне повертатися; відлік — з моменту, коли зброя вже могла б вистрілити знову.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Як швидко камера повертається вниз. Більше: швидше, але якщо занадто — трусить.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Додаткова тяга, що росте, поки камера тримається вгорі. Більше: різкіше повертає і може опустити нижче, ніж ти цілився.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Лиши 0, як у всієї зброї гри. Більше — камера одразу смикається назад і розгойдується.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Наскільки зброя відскакує до тебе під час пострілу, коли цілишся. Це лише картинка: кулі не зміщуються.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Наскільки приціл зброї підскакує вгору під час пострілу, коли цілишся, у градусах (від'ємне: вниз). Це лише картинка: кулі не зміщуються.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Наскільки приціл зброї зсувається праворуч під час пострілу, коли цілишся, у градусах (від'ємне: ліворуч). Це лише картинка: кулі не зміщуються.

@@ -673,8 +673,6 @@ from the side, the bullet from the eye along the view	oldalról: a lövedék a s
 custom	saját
 Up	Fel
 Side	Oldalra
-Rate	Tempó
-Power	Kitevő
 Camera wobble	Kameraremegés
 Gun kick	Fegyverrúgás
 Custom gun	Saját fegyver
@@ -1053,10 +1051,41 @@ Shown name (empty: from the user name)	Megjelenített név (üres: a bejelentkez
 User name the player will sign in with	A bejelentkezési név, amellyel a játékos belép
 expired {0} UTC	lejárt {0} UTC
 until {0} UTC	eddig: {0} UTC
-Recovery delay	Visszaállás késleltetése
 Kick time	Rúgás ideje
 Climb limit	Emelkedés határa
 First shot	Első lövés
 First shot after	Első lövés ennyi után
 Aimed	Célozva
 Crouched	Guggolva
+Way back	Visszatérés
+Taper	Lecsengés
+Delay	Késleltetés
+Pull	Húzás
+Build-up	Felhalmozás
+Brake	Fék
+shot interval	lövésköz
+offset	eltérés
+speed back	visszatérés sebessége
+kick	rúgás
+climb	emelkedés
+default	alapból
+Shots the gun fires in a minute.	Hány lövést ad le a fegyver percenként.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Mennyire dobja fel egy lövés a nézetet. Minden lövés véletlen értéket kap min és max között.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Minden lövés balra és jobbra is meglöki a nézetet véletlenszerűen, és a nézet a különbséggel mozdul. Egyforma tartományok: remeg, de nem sodródik; nagyobb jobb: jobbra sodródik.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Mennyire dönti fel a kamerát minden lövés, fokban; a golyók vele mennek. Negatív: le.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Mennyire dönti jobbra a kamerát minden lövés, fokban; a golyók vele mennek. Negatív: balra.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Meddig tartják meg a lövések a teljes rúgást, ahogy a nézet emelkedik; oldalra ugyanígy. Több: a fegyver tovább erősen emelkedik; kevesebb: a rúgás korán elhal.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Az emelkedés határáig félúton: Lecsengés 1 mellett a rúgás fele marad, 2 mellett háromnegyede, 0,5 mellett kevesebb mint harmada.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Ha a nézet ilyen magasra ért, a lövések már nem dobják feljebb, a határ közelében alig rúgnak (lásd Lecsengés). Kevesebb: a fegyver hamarabb abbahagyja az emelkedést.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Mennyi idő alatt ér fel egy rúgás a teljes magasságra. 0: azonnali rántás; hosszabb: lágyabb lökés.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Az első lövés rúgása: szünet, újratöltés vagy a fegyver elővétele után. 2 = dupla rúgás, 0,5 = fele.
+Stop firing this long and the next shot counts as a first shot again.	Ennyi ideig ne lőj, és a következő lövés újra elsőnek számít.
+Kick while aiming down the sights. 0.5 = half the kick.	Rúgás, amikor az irányzékon át célzol. 0,5 = fele akkora rúgás.
+Kick while crouching, still or moving. 0.5 = half the kick.	Rúgás guggolva, helyben vagy mozgás közben. 0,5 = fele akkora rúgás.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Mennyi ideig marad fent a nézet, miután abbahagyod a lövést, mielőtt elindulna vissza; attól számítva, amikor a fegyver már újra lőhetne.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Milyen gyorsan jön vissza le a nézet. Több: gyorsabban, de túl sok és remegni kezd.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Plusz húzás, ami nő, minél tovább van fent a nézet. Több: erősebben rántja vissza, és lejjebb bukhat, mint ahová céloztál.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Hagyd 0-n, mint a játék minden fegyverén. Több: a nézet azonnal visszaránt és kileng.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Mennyit ugrik feléd a fegyver lövéskor, célzás közben. Csak a kép: a golyók nem mozdulnak.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Mennyit ugrik fel az irányzék lövéskor, célzás közben, fokban (negatív: le). Csak a kép: a golyók nem mozdulnak.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Mennyit ugrik jobbra az irányzék lövéskor, célzás közben, fokban (negatív: balra). Csak a kép: a golyók nem mozdulnak.

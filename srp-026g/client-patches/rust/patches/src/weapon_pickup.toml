@@ -36,6 +36,7 @@ handler = "on_load"
 [[hook]]
 site = "pickup.remove"
 handler = "on_remove"
+order = 0
 
 # the crate: its checks and its use see the own loadout; the borrowed
 # reserve is refilled for free

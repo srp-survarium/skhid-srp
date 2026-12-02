@@ -4366,12 +4366,10 @@ st_srp_rooms_join_why_5	Održavanje poslužitelja uskoro počinje: nema novih ul
 st_srp_rooms_join_why_6	Borba završava: igrat ćete sljedeću.
 st_srp_rooms_join_why_7	Borba je dosegnula ograničenje broja igrača. Pridružit ćete se sljedećoj.
 st_srp_rooms_join_why_8	Borba sada ne prima igrače. Pridružit ćete se sljedećoj.
-st_srp_rooms_joined_room	%1$s ulazi u sobu
 st_srp_rooms_late_hint	Tko se sada pridruži, vidi sobu, a zatim ulazi u borbu.
 st_srp_rooms_leave	Napusti
 st_srp_rooms_leave_queue	Odustani
 st_srp_rooms_leave_room	Izađi
-st_srp_rooms_left_room	%1$s napušta sobu
 st_srp_rooms_level	Razina
 st_srp_rooms_map	Karta
 st_srp_rooms_map_by_vote	Karta se bira glasovanjem
