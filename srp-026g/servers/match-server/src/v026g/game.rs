@@ -4969,6 +4969,7 @@ impl Game {
                 "Match {:#x}: player {index} is out of sync{wrong}; resyncing it",
                 self.id
             );
+            self.captures.resynced();
             // Its wrong world first, to look at: asked for ahead of its
             // 0xE5, it is the world it played in.
             self.ask_wrong_world(index, now);
