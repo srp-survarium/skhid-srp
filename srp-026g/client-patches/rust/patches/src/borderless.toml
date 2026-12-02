@@ -54,6 +54,7 @@ handler = "on_cursor_read"
 [[hook]]
 site = "cursor.set"
 handler = "on_cursor_set"
+order = 0                           # before raw_mouse's line of it
 
 [[hook]]
 site = "engine.client_size"

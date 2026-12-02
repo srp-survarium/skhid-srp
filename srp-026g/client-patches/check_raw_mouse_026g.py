@@ -59,7 +59,19 @@ With raw input:
    told once, what the system made of it is ours, and WM_KILLFOCUS frees it;
 8. a poll on another thread than raw input was asked on frees the cursor,
    says so, and makes the original exe's device calls from then on;
-9. every function returns as the original's (ESP, the lock free, EBX ESI EDI
+9. the log's cursor lines (kept apart from the other lines above): where
+   the cursor is wanted at each change with the game's three bytes, a clip
+   the system lost and told again, where the game puts the cursor
+   (set_cursor_position, hook cursor.set);
+10. a ClipCursor that fails leaves the state as it was: pinned to confined
+   refused is asked again at the next poll (the pin still held is not taken
+   for the client area's), confined to pinned refused keeps the client
+   area's clip ours and WM_KILLFOCUS still frees it;
+11. at most 40 of the cursor's lines a run, then one saying so; WM_SETFOCUS
+   (passed on as in the original) and WM_KILLFOCUS let go of the buttons,
+   and the buttons a poll hands the game while a match's cursor is shown
+   are in the log at each change;
+12. every function returns as the original's (ESP, the lock free, EBX ESI EDI
    EBP kept).
 
 Refused (no window made, RegisterRawInputDevices fails, or the game on one
@@ -91,7 +103,7 @@ USER32_EXPORTS = {"RegisterRawInputDevices": 3, "GetRawInputData": 5, "GetForegr
                   "CreateWindowExA": 12, "PeekMessageW": 5, "DefWindowProcA": 4, "GetWindowThreadProcessId": 2}
 DEVICE_CALLS = tuple(name for name, _ in DEVICE_SLOTS.values())
 
-WM_KILLFOCUS, WM_INPUT = 0x08, 0xFF
+WM_SETFOCUS, WM_KILLFOCUS, WM_INPUT = 0x07, 0x08, 0xFF
 DATA = 0x30000000
 MOUSE, DEVICE, DEVICE_VTABLE = DATA, DATA + 0x1000, DATA + 0x2000
 HELPER, HELPER_LINK, OUTPUT_WINDOW, OUT = DATA + 0x3000, DATA + 0x3100, DATA + 0x4000, DATA + 0x5000
@@ -125,6 +137,10 @@ def cut(rect, scaled):
     right, bottom = min(rect[2], DESKTOP[2]), min(rect[3], DESKTOP[3])
     return (left - 1, top, right + 1, bottom + 1) if scaled else (left, top, right, bottom)
 ACCESS_DENIED = 5
+# the cursor's lines: where it is wanted, a clip told again, the game putting it
+NOTE = tuple("srp: raw_mouse: " + start for start in
+             ("the cursor ", "the system lost the clip", "the game put the cursor", "no more lines of the cursor",
+              "the buttons held"))
 
 
 def packet(x=0, y=0, buttons=0, data=0, flags=0):
@@ -165,6 +181,7 @@ class Run:
         # the polling thread is 1; the game's window is the main thread's, the same with one core
         self.inputs, self.queue, self.thread, self.main = {}, [], 1, 5 if cores > 1 else 1
         self.calls, self.lines, self.polls = [], [], 0
+        self.notes = []                  # the cursor's lines of the log, kept apart from the others
 
     def stub_at(self, address, name, count):
         self.stubs[address] = (name, count)
@@ -238,11 +255,12 @@ class Run:
             result, record = 1, False
         elif name == "ClipCursor":
             asked = self.rect(args[0]) if args[0] else None
-            if not self.refuse:
+            refused = self.refuse and asked is not None          # a clip refused, its release not
+            if not refused:
                 self.clip = asked and cut(asked, self.scaled)
             args = [asked]
             self.move(0, 0)
-            result = 1
+            result = 0 if refused else 1
         elif name == "GetCursorPos":
             emu.mem_write(args[0], struct.pack("<ii", *self.cursor))
             result, record = 1, False
@@ -311,7 +329,9 @@ class Run:
             assert self.emu.reg_read(reg) == value, hex(reg)
         assert self.read(MOUSE + 0x30) == 0, "the mouse's lock released"
         assert not self.reads and not self.acquires, (self.reads, self.acquires)
-        return self.emu.reg_read(UC_X86_REG_EAX), self.calls, self.lines
+        notes = [line for line in self.lines if line.startswith(NOTE)]
+        self.notes += notes
+        return self.emu.reg_read(UC_X86_REG_EAX), self.calls, [line for line in self.lines if line not in notes]
 
     def poll(self, **device):
         """One mouse::execute: its calls, its lines, the mouse's state
@@ -507,6 +527,70 @@ def raw_input(original, built):
     print("ok 8. a poll on another thread than the inbox's: the cursor freed, one line, the original exe's device calls")
 
 
+def cursor_lines(built):
+    """The cursor's lines of the log, and a clip the system refused."""
+    new = Run(built)
+    said = lambda *texts: ["srp: raw_mouse: " + text + "\r\n" for text in texts]
+    new.poll()
+    assert new.notes == said("the cursor free (the non-exclusive level)"), new.notes
+    new.notes = []                                               # (the first of the run's 40 lines)
+    new.set_exclusive(1)
+    new.show(hud=1)
+    new.poll()
+    new.game_cursor((CLIENT[0] // 2, CLIENT[1] // 2))
+    new.message(WM_KILLFOCUS)
+    new.poll()
+    new.clip = None                                              # the system dropped it
+    new.poll()
+    assert new.notes == said("the cursor pinned at the middle (world active 0, hud cursor 0, menu 0)",
+                             "the cursor confined to the window (world active 1, hud cursor 1, menu 0)",
+                             f"the game put the cursor at {CLIENT[0] // 2},{CLIENT[1] // 2}",
+                             "the system lost the clip: told again"), new.notes
+    print("ok 9. the log says where the cursor is wanted at each change and why, a clip told again, and where the game puts it")
+
+    new.notes = []
+    new.show(hud=1)
+    new.poll()                                                   # confined: a match's cursor shown
+    new.input(0x601, packet(1, 1, buttons=0x1))                  # left down
+    assert new.poll()[2][3] == 0x01
+    passed_on = (0xDEF, [("DefWindowProcA", WINDOW, WM_SETFOCUS, 0, 0)], [])
+    assert new.message(WM_SETFOCUS) == passed_on, "passed on as the original's"
+    assert new.poll()[2][3] == 0x00, "the focus back: the buttons begin anew"
+    new.input(0x602, packet(buttons=0x40))                       # the fourth down
+    new.poll()
+    new.message(WM_KILLFOCUS)
+    assert new.poll()[2][3] == 0x00, "the focus lost: let go"
+    assert new.notes == said("the buttons held with a match's cursor shown 0x00000001",
+                             "the buttons held with a match's cursor shown 0x00000000",
+                             "the buttons held with a match's cursor shown 0x00000008",
+                             "the buttons held with a match's cursor shown 0x00000000"), new.notes
+    new.notes = []
+    print("ok 9b. WM_SETFOCUS and WM_KILLFOCUS let go of the buttons; the buttons handed while a match's cursor is shown are in the log")
+
+    new.show(hud=0)
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)]
+    new.refuse = True                                            # pinned -> confined refused: asked again
+    new.show(hud=1)
+    assert new.poll()[0] == [("ClipCursor", CLIENT_RECT)] and new.clip == MIDDLE_RECT
+    assert new.poll()[0] == [("ClipCursor", CLIENT_RECT)], "not taken for ours: asked again"
+    new.refuse = False
+    assert new.poll()[0] == [("ClipCursor", CLIENT_RECT)] and new.poll()[0] == []
+    new.refuse = True                                            # confined -> pinned refused: the clip stays ours
+    new.show(hud=0)
+    assert new.poll()[0] == [("ClipCursor", MIDDLE_RECT)] and new.clip == CLIENT_RECT
+    assert new.message(WM_KILLFOCUS)[1][0] == ("ClipCursor", None) and new.clip is None, "still freed"
+    new.refuse = False
+    print("ok 10. a clip the system refused leaves the state as it was: asked again at the next poll, and the clip it kept is still freed")
+
+    for _ in range(30):                                          # a flicker: the lines stop at 40 a run (9 cleared above)
+        new.show(hud=1)
+        new.poll()
+        new.show(hud=0)
+        new.poll()
+    assert len(new.notes) + 1 + 4 + 4 == 41 and new.notes[-1] == said("no more lines of the cursor this run")[0], len(new.notes)
+    print("ok 11. at most 40 of the cursor's lines a run")
+
+
 def refused(original, built, line, **without):
     old, new = Run(original, **without), Run(built, **without)
     lost, taken = 0x8007001E, 0
@@ -530,6 +614,7 @@ def main():
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     raw_input(original, bytes(built))
+    cursor_lines(bytes(built))
     refused(original, bytes(built), "RegisterRawInputDevices refused, error 5", registers=False)
     refused(original, bytes(built), "no window for raw input, error 5", windows=False)
     refused(original, bytes(built), "the game on one core polls on its window's thread", cores=1)
