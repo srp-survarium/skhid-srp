@@ -6,12 +6,13 @@ switches ON perch: on
 switches ON sense: use_ray_m=1.8 bush_notice=0.5 grass_notice=0.1
 switches ON take: clear_first
 switches ON tdm: gap_full_tickets=5
+switches ON threat: cue_merge_m=10 lane_goal_weight=0.4 replan_on_cue
 switches ON traps: enabled
 switches ON unstick: blind_stop_ms=4500 home_gate_max_ms=90000 home_no_way_ms=20000 progress_ms=6000 shut_pocket_kill_ms=10000 suicide_after_ms=60000
 switches OFF cheats: batteries
 switches OFF grid: capsule_steps give_back_in_cell jump_window_cut keep_last_resorts landing_walk_on
 switches OFF mods: raid_replan risk_alive.invert
-switches OFF threat: cue_merge_m lane_goal_weight no_lone_m replan_on_cue spot_follows_m
+switches OFF threat: no_lone_m spot_follows_m
 switch values calibration: source=PR #1089 (A243's skill-1 sweep and per-class ladders, weighed to the live shots, 2026-11-02; tiers pooled, the sweep made non-increasing) and A267(a) (fx-fights, 2026-11-02: per-type skill-1 points down to factor 0.40 and lines at skill 0 / 0.5 / 1, the same settings and estimator; MGs and pistols on forced kits)
 switch values kit: frags=support_and_camper medkit=military smoke=radio_place
 switch values mods: comeback={"drop_confidence":0.44999998807907104,"enemy_m":20.0,"fade_s":20.0,"group_m"... push={"behind_by":1.0,"gather_m":15.0,"gather_s":20.0,"group_m":25.0,"home_m":6.0,... raid_approach={"bearings":8,"death_m":20.0,"enemy_m":30.0,"known_s":20.0,"lane_m":12.0,"ris... raid_regroup={"call_m":50.0,"mate_m":12.0,"stage_m":40.0,"wait_s":10.0}

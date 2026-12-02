@@ -1382,6 +1382,10 @@ pub struct CombatTempo {
     pub mate_fighting_same: bool,
     /// True while the current target is a `HeldLine` shooter in a post-frag flush window.
     pub target_flushed: bool,
+    /// True while the current target has an active fair [`super::know::VulnerableCue`].
+    pub target_vulnerable: bool,
+    /// Enemy player pinned by this bot while teammates flank/push (O(1) role cue for `suppress_edge`).
+    pub pinning_target: Option<Place>,
     /// `MatchSignals::behind_late()` in `[0.0, 1.0]`.
     pub behind_late: f32,
     /// Remaining match time in seconds (from HUD).
@@ -1391,6 +1395,8 @@ pub struct CombatTempo {
 /// Fast cover dwell during a committed push/strike or paired duel on the same target: halves the
 /// passive `(1000, 2000) ms` hide to `(450, 900) ms` while keeping `repeek_min_deg = 15°`.
 const URGENT_HIDE_WAIT_MS: (u32, u32) = (450, 900);
+/// Very short cover dwell when pressing a fair enemy vulnerability cue (`Reload`/`Use`/`PinPull`/`Switch`).
+const VULN_HIDE_WAIT_MS: (u32, u32) = (200, 450);
 /// Paired urgency finish pressure bounds (when global `worth.push_m` is `0.0`).
 const PAIRED_FINISH_BEHIND_LATE: f32 = 0.4;
 const PAIRED_FINISH_MATE_M: f32 = 20.0;
@@ -1402,7 +1408,12 @@ const PAIRED_FINISH_HELD_KILLS: usize = 2;
 const PAIRED_FINISH_HELD_NEAR_M: f32 = 8.0;
 
 fn hide_wait_range(c: &CombatTuning, tempo: CombatTempo) -> (u32, u32) {
-    if tempo.in_push_commit || tempo.mate_fighting_same || tempo.target_flushed {
+    if tempo.target_vulnerable {
+        (
+            c.hide_wait_ms.0.min(VULN_HIDE_WAIT_MS.0),
+            c.hide_wait_ms.1.min(VULN_HIDE_WAIT_MS.1),
+        )
+    } else if tempo.in_push_commit || tempo.mate_fighting_same || tempo.target_flushed {
         (
             c.hide_wait_ms.0.min(URGENT_HIDE_WAIT_MS.0),
             c.hide_wait_ms.1.min(URGENT_HIDE_WAIT_MS.1),
@@ -1486,6 +1497,8 @@ pub enum LegsWhy {
     /// Play 20: standing still from the press to the launch, for the throw
     /// leaves from where the thrower is then.
     Throwing,
+    /// Play 20: bounded lateral step-out out of cover before throwing a frag.
+    ThrowStep,
     /// A smoke throw: standing still from the turn to the launch, as [`Self::Throwing`]; with `smoke.throw_keeps_route`
     /// the route stays for the walk on after it.
     ThrowingSmoke,
@@ -1803,6 +1816,7 @@ struct Push {
     toward: Vec3,
     from: u32,
     until: u32,
+    run: bool,
     why: LegsWhy,
 }
 
@@ -1938,6 +1952,13 @@ fn nearest_xz(a: Vec3, b: Vec3, at: Vec3) -> f32 {
     Vec3::new(a.x + s * dx, at.y, a.z + s * dz).distance_xz(at)
 }
 
+/// Bounded lateral step-out out of cover before pulling the grenade pin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ThrowStep {
+    at: Vec3,
+    deadline: u32,
+}
+
 /// A grenade being thrown (play 20).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Throw {
@@ -1964,6 +1985,10 @@ struct Throw {
     spot: Option<u32>,
     /// Whether `at` passed `tactics.fine_goal` when the throw started (gates `LegsWhy::AfterGrenade` push).
     push_safe: bool,
+    /// Stand-to-throw recovery: strip `key::CROUCH` before pressing and while throwing (`1.29 -> 1.73 m`).
+    stand: bool,
+    /// Optional lateral step-out waypoint walked before pressing `key::GRENADE`.
+    step: Option<ThrowStep>,
 }
 
 /// [smoke] A smoke being thrown with its quick-use key (`smoke::SmokePlan`): from the decision, the view turned to the
@@ -2134,6 +2159,8 @@ enum PlaceSource {
     Heard,
     /// A held threat spot (`grenade_at_held`): where the team sensed the shooter that killed its bots, lately.
     Spot,
+    /// Explicit squad frag execute ordered by Push / TdmStrike / Breach (`Reflex::throw_first_at`).
+    Order,
 }
 
 impl PlaceSource {
@@ -2143,7 +2170,7 @@ impl PlaceSource {
             Self::Camp => 1,
             Self::Lost => 2,
             Self::Heard => 3,
-            Self::Spot => 4,
+            Self::Spot | Self::Order => 4,
         }
     }
 
@@ -2413,6 +2440,16 @@ fn planned_thrower(me: &PlaceView, hold_ms: u32) -> arc::Thrower {
     arc::Thrower { feet: me.feet, crouched: me.crouched(), launch_ms: arc::launch_after_ms(hold_ms) }
 }
 
+/// Real frag tap reach from `me` over `target_y`, at least `c.grenade_m.1`.
+fn frag_max_reach(me: &PlaceView, target_y: f32, c: &CombatTuning) -> f32 {
+    let thrower =
+        arc::Thrower { feet: me.feet, crouched: me.crouched(), launch_ms: arc::launch_after_ms(0) };
+    thrower
+        .max_range(arc::Grenade::bots(), target_y.min(thrower.release_y()))
+        .unwrap_or(c.grenade_m.1)
+        .max(c.grenade_m.1)
+}
+
 /// [play 20] The yaw and pitch of the view that throws at `at`: the yaw whose line from the release point meets the
 /// place, and the pitch whose flight from there comes down at it ([`arc::Thrower::pitch_for`], the flat arc), none when
 /// no pitch does.
@@ -2523,23 +2560,43 @@ fn weigh_view(
     ground: &dyn arc::Ground,
     off_m: Option<f32>,
 ) -> Result<(), Refuse> {
+    const WALL_BANK_CONTACT_M: f32 = 7.0;
+    const WALL_BANK_REST_M: f32 = 8.5;
     let by = planned_thrower(me, hold_ms);
     let flight = arc::Flight::thrown(&by, yaw + error.0, pitch + error.1);
     let contact = flight.first_contact(ground, flight.max_s).ok_or(Refuse::Nowhere)?;
-    // A first contact in the thrower's blast is that whatever the rest (the nearer of the two counts): the flight to
-    // the rest is not flown for it.
-    if (me.chest() - contact.point).length() < c.grenade_land_m {
+    let contact_m = (me.chest() - contact.point).length();
+    // Decouple wall-bank initial contact clearance (>= 7.0 m) from floor/ledge contacts, while
+    // keeping the final rest clearance outside RGD-5 `half_health_m` (>= 8.5 m).
+    let pre_land_min_m = if contact.is_wall() {
+        WALL_BANK_CONTACT_M.min(c.grenade_land_m)
+    } else {
+        c.grenade_land_m
+    };
+    if contact_m < pre_land_min_m {
         return Err(Refuse::Thrower);
     }
     let landing = flight.landing_at(contact, ground);
-    let thrower = landing.thrower_distance(me.chest());
-    // The thrower's own blast first: a wall or a ceiling within it is that
-    // (17 of the 19 places a smoke refused for "a steep wall" were).
-    if thrower < c.grenade_land_m {
-        return Err(Refuse::Thrower);
-    }
-    if landing.contact.is_wall() && thrower < c.grenade_wall_m {
-        return Err(Refuse::Wall);
+    let rest_m = (me.chest() - landing.rest).length();
+    let glancing_bank =
+        landing.contact.is_wall() && landing.rest.distance_xz(contact.point) >= 1.5 && rest_m >= contact_m;
+    if glancing_bank {
+        if rest_m < WALL_BANK_REST_M.min(c.grenade_land_m) {
+            return Err(Refuse::Thrower);
+        }
+        if c.grenade_wall_m > c.grenade_land_m && rest_m < c.grenade_wall_m {
+            return Err(Refuse::Wall);
+        }
+    } else {
+        let thrower = landing.thrower_distance(me.chest());
+        // The thrower's own blast first: a wall or a ceiling within it is that
+        // (17 of the 19 places a smoke refused for "a steep wall" were).
+        if thrower < c.grenade_land_m {
+            return Err(Refuse::Thrower);
+        }
+        if landing.contact.is_wall() && thrower < c.grenade_wall_m {
+            return Err(Refuse::Wall);
+        }
     }
     if off_m.is_some_and(|off_m| landing.contact.point.distance_xz(at) > off_m) {
         return Err(Refuse::Off);
@@ -3315,6 +3372,15 @@ pub struct Reflex {
     /// [A391] Until when a Breach's go asked this crosser to throw first: its grenade roll is not paced meanwhile, so the
     /// A170 held-spot throw (`grenade_at_held`) goes at the go, not at the next paced roll ([`Reflex::throw_first`]).
     breach_throw_until: Option<u32>,
+    /// Explicit frag execute target and deadline set by [`Reflex::throw_first_at`].
+    throw_order: Option<(Vec3, u32)>,
+    /// Fair match-tempo & role cues copied from [`Situation::tempo`] at `think_with`.
+    tempo: CombatTempo,
+    /// `suppress_edge` state per `(enemy_place, last_seen_at)` episode (`<= 2` short bursts).
+    suppress_episode: Option<(Place, u32)>,
+    suppress_bursts: u8,
+    suppress_burst: Option<(u32, u32)>,
+    suppress_next_at: u32,
     /// [A393, fix-move] The enemy the think picked for the sights up ([`Reflex::set_sights_up`]); none: none at the last corner.
     sights_up_pick: Option<SightsUp>,
     /// [fix-move] Why the sights-up aim yields this tick ([`Reflex::set_sights_yield`]); none: it does not.
@@ -3976,6 +4042,32 @@ impl Reflex {
         self.breach_throw_until = Some(until);
     }
 
+    /// Squad frag execute order at `at` until `until`: bypasses roll lockout and selects `PlaceSource::Order` (`chance = 1.0`).
+    pub fn throw_first_at(&mut self, at: Vec3, until: u32) {
+        self.breach_throw_until = Some(until);
+        self.throw_order = Some((at, until));
+    }
+
+    /// Whether this bot has an active frag execute order/throw or recently threw a frag within `recent_ms` of `now`.
+    pub fn has_active_frag_execute(&self, now: u32, recent_ms: u32) -> bool {
+        self.throw.is_some()
+            || self.throw_order.is_some_and(|(_, until)| now < until)
+            || self.breach_throw_until.is_some_and(|until| now < until)
+            || self.last_throw.is_some_and(|t| now.saturating_sub(t) <= recent_ms)
+    }
+
+    /// Recent enemy place this reflex directly fired on within `within_ms` of `now`.
+    pub fn last_fire_target(&self, now: u32, within_ms: u32) -> Option<Place> {
+        self.last_fire
+            .filter(|&(_, at)| now.saturating_sub(at) <= within_ms)
+            .map(|(who, _)| who)
+    }
+
+    #[cfg(test)]
+    pub(super) fn tempo(&self) -> CombatTempo {
+        self.tempo
+    }
+
     /// [A393] The debug lines since the last think (the think logs them at debug level with the bot's place).
     pub fn take_debug_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.debug_notes)
@@ -4152,6 +4244,7 @@ impl Reflex {
     ) {
         let c = &aim.combat;
         self.new_life(me);
+        self.tempo = sit.tempo;
         let health_drop = self
             .health
             .is_some_and(|before| me.health <= before - c.hit_drop);
@@ -5302,7 +5395,9 @@ impl Reflex {
             .retain(|camp| camp.last + c.held_memory_ms >= now);
     }
 
-    /// Play 5: a reload or switch sensed in a duel: at him.
+    /// Play 5 + fair audio/visual vulnerability rush (`SoundKind::Reload | Switch | PinPull | Use` and
+    /// `TeamKnowledge::vulnerable` cues): at a vulnerable enemy within fair audible/visual range,
+    /// sprinting beyond `8 m` and never into a `kills >= 2` `HeldLine`.
     fn punish(
         &mut self,
         me: &PlaceView,
@@ -5312,15 +5407,59 @@ impl Reflex {
         c: &CombatTuning,
         rng: &mut Rng,
     ) {
+        use super::know::{VULN_HEARD_MAX_M, VULN_SEEN_MAX_M, VulnerableKind};
+        const PUNISH_HEALTH_MIN: f32 = 0.45;
+        const PUNISH_HELD_NEAR_M: f32 = 8.0;
+        const PUNISH_HELD_KILLS: usize = 2;
+
+        let in_duel = now < self.duel_until;
+        let can_rush_off_duel = !in_duel
+            && !self.dry()
+            && me.health >= PUNISH_HEALTH_MIN
+            && !super::objective_actor::is_actor(me)
+            && self.push.is_none_or(|p| now >= p.until);
+        let dangerous_held = |who: Place, at: Vec3| {
+            sit.team.is_some_and(|team| {
+                team.threat.held.iter().any(|l| {
+                    l.kills >= PUNISH_HELD_KILLS
+                        && (l.shooter == who
+                            || l.covers(at)
+                            || l.at.distance_xz(at) <= PUNISH_HELD_NEAR_M)
+                })
+            })
+        };
+
         let view = sit.view;
         let weighed = self.punished_until;
         for sound in &view.sounds {
-            if !matches!(sound.kind, SoundKind::Reload | SoundKind::Switch) || sound.time <= weighed
-            {
+            let vuln_kind = match sound.kind {
+                SoundKind::Reload => Some(VulnerableKind::Reload),
+                SoundKind::Switch => Some(VulnerableKind::Switch),
+                SoundKind::PinPull => Some(VulnerableKind::PinPull),
+                SoundKind::Use => Some(VulnerableKind::Use),
+                _ => None,
+            };
+            let Some(kind) = vuln_kind else {
+                continue;
+            };
+            if sound.time <= weighed {
                 continue;
             }
             self.punished_until = self.punished_until.max(sound.time);
-            if sound.time + c.punish_window_ms < now || now >= self.duel_until {
+            let window_ms = if in_duel {
+                match kind {
+                    VulnerableKind::Reload | VulnerableKind::Switch => c.punish_window_ms,
+                    VulnerableKind::PinPull | VulnerableKind::Use => {
+                        c.punish_window_ms.max(kind.window_ms())
+                    }
+                }
+            } else {
+                kind.window_ms()
+            };
+            if sound.time + window_ms < now {
+                continue;
+            }
+            if !in_duel && !can_rush_off_duel {
                 continue;
             }
             let Some(enemy) = view.place(sound.from) else {
@@ -5332,23 +5471,72 @@ impl Reflex {
             let Some(track) = memory.tracks().iter().find(|t| t.who == sound.from) else {
                 continue;
             };
+            if !track.source.own() || now.saturating_sub(track.time) > super::worth::SENSED_WITHIN_MS {
+                continue;
+            }
             let d = sound.at.distance_xz(me.feet);
             let d3 = (sound.at - me.feet).length();
-            let seen = memory.seen(sound.from, now, view.clock).is_some() && d <= c.punish_m;
+            let seen_limit = if in_duel { c.punish_m } else { VULN_SEEN_MAX_M };
+            let seen = memory.seen(sound.from, now, view.clock).is_some() && d <= seen_limit;
+            let heard_cull = match sound.kind {
+                SoundKind::Use => c.punish_heard_m.min(VULN_HEARD_MAX_M),
+                _ => c.punish_heard_m.min(super::sense::RELOAD_CULL_M),
+            };
             let heard = track.source == Source::Heard
                 && track.time + 300 >= sound.time
-                && d3 <= c.punish_heard_m.min(super::sense::RELOAD_CULL_M);
+                && d3 <= heard_cull;
+            let push_at = track.own.map_or(track.at, |(at, _)| at);
+            if !in_duel && push_at.distance_xz(me.feet) > VULN_SEEN_MAX_M {
+                continue;
+            }
+            if (!in_duel || d > super::sense::RELOAD_CULL_M) && dangerous_held(sound.from, push_at) {
+                continue;
+            }
+            let chance_ok = if in_duel {
+                rng.unit() < c.punish_chance
+            } else {
+                true
+            };
             if (seen || heard)
-                && sit.tactics.is_none_or(|t| t.fine_goal(track.at, now, sit.side))
-                && rng.unit() < c.punish_chance
+                && sit.tactics.is_none_or(|t| t.fine_goal(push_at, now, sit.side))
+                && chance_ok
             {
                 self.push = Some(Push {
-                    toward: track.at,
+                    toward: push_at,
                     from: now,
                     until: now + c.punish_ms,
+                    run: !in_duel,
                     why: LegsWhy::Punish,
                 });
                 // Out of cover at once: the window is now.
+                self.cover = Cover::Open;
+                return;
+            }
+        }
+        // Fair teammate callout vulnerability cues (`TeamKnowledge::vulnerable`, ready after `callout_ms`).
+        if (in_duel || can_rush_off_duel)
+            && self.push.is_none_or(|p| now >= p.until)
+            && let Some(team) = sit.team
+            && let Some(cue) = team.nearest_vulnerable(me.feet, now, VULN_SEEN_MAX_M)
+            && view.place(cue.who).is_some_and(|e| e.team != me.team && e.alive)
+            && let Some(track) = memory.tracks().iter().find(|t| {
+                t.who == cue.who
+                    && t.source.own()
+                    && now.saturating_sub(t.time) <= super::worth::SENSED_WITHIN_MS
+            })
+        {
+            let push_at = track.own.map_or(track.at, |(at, _)| at);
+            if push_at.distance_xz(me.feet) <= VULN_SEEN_MAX_M
+                && !dangerous_held(cue.who, push_at)
+                && sit.tactics.is_none_or(|t| t.fine_goal(push_at, now, sit.side))
+            {
+                self.push = Some(Push {
+                    toward: push_at,
+                    from: now,
+                    until: cue.until.min(now + c.punish_ms),
+                    run: !in_duel,
+                    why: LegsWhy::Punish,
+                });
                 self.cover = Cover::Open;
             }
         }
@@ -5446,6 +5634,7 @@ impl Reflex {
             toward: at,
             from: now,
             until,
+            run: false,
             why: LegsWhy::Finish(victim),
         });
         self.worth_stats.pushes += 1;
@@ -5570,7 +5759,11 @@ impl Reflex {
         if let Some(spot) = tactics.spots(&query, now, 1, rng).first() {
             self.last_peek = Some(me.feet);
             let wait_ms = if repeek {
-                let (lo, hi) = hide_wait_range(c, sit.tempo);
+                let mut tempo = sit.tempo;
+                if me.health < 0.45 || self.dry() {
+                    tempo.target_vulnerable = false;
+                }
+                let (lo, hi) = hide_wait_range(c, tempo);
                 rng.range(lo as f32, hi as f32) as u32
             } else {
                 still_wait(rng)
@@ -5919,13 +6112,28 @@ impl Reflex {
                 throw.at.x, throw.at.y, throw.at.z
             ));
         }
+        let ordered = self.throw_order.filter(|&(_, until)| now < until);
+        if ordered.is_none() {
+            self.throw_order = None;
+        }
+        let target_throw_ok = self.target.is_some_and(|target_who| {
+            !self.hit_since(now.saturating_sub(1_000))
+                && memory
+                    .seen(target_who, now, view.clock)
+                    .is_some_and(|t| t.at().distance_xz(me.feet) >= 12.0)
+                && (ordered.is_some()
+                    || team.is_some_and(|team| team.threat.held.iter().any(|l| l.shooter == target_who)))
+        });
         let busy = if self.throw.is_some() {
             Some(0)
-        } else if self.target.is_some() {
+        } else if self.target.is_some() && !target_throw_ok {
             Some(1)
         } else if self.thrown >= c.grenades {
             Some(2)
-        } else if now < self.next_grenade_roll && !self.breach_throw_until.is_some_and(|until| now < until) {
+        } else if now < self.next_grenade_roll
+            && !self.breach_throw_until.is_some_and(|until| now < until)
+            && ordered.is_none()
+        {
             Some(3)
         } else {
             None
@@ -6023,16 +6231,7 @@ impl Reflex {
                     continue;
                 }
                 furthest = furthest.max(2);
-                // The frag's real reach from the thrower's eye over the spot's ground, not the 27 m of the other places:
-                // a tap's (the earliest launch, the longest flight; the throw's own hold is weighed at its roll).
-                let reach = {
-                    let thrower =
-                        arc::Thrower { feet: me.feet, crouched: me.crouched(), launch_ms: arc::launch_after_ms(0) };
-                    thrower
-                        .max_range(arc::Grenade::bots(), line.at.y.min(thrower.release_y()))
-                        .unwrap_or(c.grenade_m.1)
-                        .max(c.grenade_m.1)
-                };
+                let reach = frag_max_reach(me, line.at.y, c);
                 if !(c.grenade_m.0..=reach).contains(&line.at.distance_xz(me.feet)) {
                     continue;
                 }
@@ -6079,6 +6278,19 @@ impl Reflex {
                 self.grenade_stats.held_funnel[stage] += 1;
             }
         }
+        if let Some((order_at, _)) = ordered {
+            let reach = frag_max_reach(me, order_at.y, c);
+            if (c.grenade_m.0..=reach).contains(&order_at.distance_xz(me.feet))
+                && !friend_near(order_at)
+                && !claimed(order_at)
+                && !places
+                    .iter()
+                    .any(|(at, src)| *src == PlaceSource::Spot && at.distance_xz(order_at) <= c.camp_m)
+            {
+                places.retain(|(at, src)| !src.is_track() || at.distance_xz(order_at) > c.camp_m);
+                places.push((order_at, PlaceSource::Order));
+            }
+        }
         self.grenade_stats.claimed += dropped;
         if places.is_empty() {
             return;
@@ -6091,10 +6303,11 @@ impl Reflex {
             return;
         }
         self.grenade_stats.held_funnel[6] += u32::from(furthest == 6);
-        // A held spot first, then the nearest.
+        // Explicit squad orders first, then held spots, then the nearest.
         let order = |a: &(Vec3, PlaceSource), b: &(Vec3, PlaceSource)| {
-            (a.1 != PlaceSource::Spot)
-                .cmp(&(b.1 != PlaceSource::Spot))
+            (a.1 != PlaceSource::Order)
+                .cmp(&(b.1 != PlaceSource::Order))
+                .then((a.1 != PlaceSource::Spot).cmp(&(b.1 != PlaceSource::Spot)))
                 .then(a.0.distance_xz(me.feet).total_cmp(&b.0.distance_xz(me.feet)))
         };
         places.sort_by(order);
@@ -6107,6 +6320,7 @@ impl Reflex {
             return;
         };
         let chance = match lead {
+            PlaceSource::Order => 1.0,
             // [fix-team 5 T7] Times the skill's share: no new draw (the roll below is the one there was).
             PlaceSource::Spot => c.grenade_at_held * self.held_frag_share.0,
             source if source.is_track() => c.grenade_track_chance,
@@ -6132,7 +6346,7 @@ impl Reflex {
         error: (f32, f32),
         hold_ms: u32,
     ) {
-        let RollView { me, sit, now, .. } = *look;
+        let RollView { me, sit, .. } = *look;
         let view = sit.view;
         let mesh = self.sight.ground();
         let spots: Vec<Vec3> = places.iter().map(|(at, _)| *at).collect();
@@ -6151,32 +6365,116 @@ impl Reflex {
         });
         match picked {
             Ok((at, pick)) => {
-                self.throw_claim = Some(at);
-                let source = places
-                    .iter()
-                    .find(|(place, _)| *place == at)
-                    .map_or(PlaceSource::Held, |(_, source)| *source);
-                self.throw = Some(Throw {
-                    at,
-                    started: now,
-                    hold_ms,
-                    pressed: None,
-                    error,
-                    released: false,
-                    pitch: None,
-                    pick,
-                    source,
-                    spot: self
-                        .spot_shooters
-                        .iter()
-                        .find(|(spot, ..)| *spot == at)
-                        .filter(|_| source == PlaceSource::Spot)
-                        .map(|(.., id)| *id),
-                    push_safe: look.sit.tactics.is_none_or(|t| t.fine_goal(at, now, look.sit.side)),
-                });
+                self.begin_throw(look, at, pick, places, error, hold_ms, false, None);
+            }
+            Err((at, Refuse::Thrower)) => {
+                if let Some((stand, step)) = self.recover_throw(look, c, at, error, hold_ms, mesh.as_deref()) {
+                    self.begin_throw(look, at, ArcPick::Flat, places, error, hold_ms, stand, step);
+                } else {
+                    self.hold_back(at, Refuse::Thrower);
+                }
             }
             Err((at, why)) => self.hold_back(at, why),
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn begin_throw(
+        &mut self,
+        look: &RollView,
+        at: Vec3,
+        pick: ArcPick,
+        places: &[(Vec3, PlaceSource)],
+        error: (f32, f32),
+        hold_ms: u32,
+        stand: bool,
+        step: Option<ThrowStep>,
+    ) {
+        self.throw_claim = Some(at);
+        let source = places
+            .iter()
+            .find(|(place, _)| *place == at)
+            .map_or(PlaceSource::Held, |(_, source)| *source);
+        self.throw = Some(Throw {
+            at,
+            started: look.now,
+            hold_ms,
+            pressed: None,
+            error,
+            released: false,
+            pitch: None,
+            pick,
+            source,
+            spot: self
+                .spot_shooters
+                .iter()
+                .find(|(spot, ..)| *spot == at)
+                .filter(|_| source == PlaceSource::Spot)
+                .map(|(.., id)| *id),
+            push_safe: look.sit.tactics.is_none_or(|t| t.fine_goal(at, look.now, look.sit.side)),
+            stand,
+            step,
+        });
+    }
+
+    /// Bounded stand-to-throw and lateral `±1.1 m` step-out recovery (`<= 2` extra `weigh_throw` arc checks total)
+    /// when a frag was refused with [`Refuse::Thrower`]. Pre-filters offsets with zero BVH rays via `grid.locate && fine_goal`.
+    fn recover_throw(
+        &self,
+        look: &RollView,
+        c: &CombatTuning,
+        at: Vec3,
+        error: (f32, f32),
+        hold_ms: u32,
+        mesh: Option<&mapdata::RayTree>,
+    ) -> Option<(bool, Option<ThrowStep>)> {
+        const STEP_OUT_M: f32 = 1.1;
+        const STEP_TIMEOUT_MS: u32 = 1_200;
+        const MAX_EXTRA_CHECKS: u32 = 2;
+
+        let RollView { me, sit, now, .. } = *look;
+        let view = sit.view;
+        let mut checks_left = MAX_EXTRA_CHECKS;
+
+        over_ground(mesh, at.y, |ground| {
+            if me.crouched() && checks_left > 0 {
+                checks_left -= 1;
+                let standing = PlaceView { keys: me.keys & !key::CROUCH, ..me.clone() };
+                if weigh_throw(&standing, view, at, error, c, hold_ms, true, ground).is_ok() {
+                    return Some((true, None));
+                }
+            }
+            let tactics = sit.tactics?;
+            let dx = at.x - me.feet.x;
+            let dz = at.z - me.feet.z;
+            let len = dx.hypot(dz);
+            if len < 1e-3 || checks_left == 0 {
+                return None;
+            }
+            let perp = Vec3::new(-dz / len, 0.0, dx / len);
+            for sign in [1.0_f32, -1.0] {
+                if checks_left == 0 {
+                    break;
+                }
+                let raw = me.feet + perp * (STEP_OUT_M * sign);
+                let Some(node) = tactics.world.grid.locate(raw, 1.0) else {
+                    continue;
+                };
+                let pos = tactics.world.grid.position(node);
+                if !tactics.fine_goal(pos, now, sit.side) || tactics.in_spawn_area(pos, None) {
+                    continue;
+                }
+                checks_left -= 1;
+                let stepped = PlaceView { feet: pos, keys: me.keys & !key::CROUCH, ..me.clone() };
+                if weigh_throw(&stepped, view, at, error, c, hold_ms, true, ground).is_ok() {
+                    return Some((
+                        true,
+                        Some(ThrowStep { at: pos, deadline: now.saturating_add(STEP_TIMEOUT_MS) }),
+                    ));
+                }
+            }
+            None
+        })
     }
 
     /// Where this bot's own senses had the enemy `who` staying (for at least `camp_ms`), if they had.
@@ -6337,8 +6635,15 @@ impl Reflex {
         // launched at the pitch of the walk after it: 1.1 m short in a
         // smoke).
         // [A260] A pressed throw that can no longer be taken back keeps its last pitch too.
+        let thrower_view_storage;
+        let thrower_me = if throw.stand && me.crouched() && throw.pressed.is_none() {
+            thrower_view_storage = PlaceView { keys: me.keys & !key::CROUCH, ..me.clone() };
+            &thrower_view_storage
+        } else {
+            me
+        };
         let committed = throw.pressed.is_some();
-        let mut pitch = match (throw_view_of(me, throw.at, c, throw.hold_ms, throw.pick), throw.pitch) {
+        let mut pitch = match (throw_view_of(thrower_me, throw.at, c, throw.hold_ms, throw.pick), throw.pitch) {
             (Some((_, pitch)), _) => pitch,
             (None, Some(last)) if throw.released || committed => last,
             (None, _) => {
@@ -6347,24 +6652,59 @@ impl Reflex {
             }
         };
         throw.pitch = Some(pitch);
+        if throw.pressed.is_none()
+            && let Some(step) = throw.step
+        {
+            if me.feet.distance_xz(step.at) <= 0.45 {
+                throw.step = None;
+            } else if now >= step.deadline {
+                self.throw = None;
+                return None;
+            } else {
+                let eye = me.eye();
+                self.throw = Some(throw);
+                return Some(Override {
+                    look_at: Some(throw_point(eye, bearing_to(thrower_me, throw.at, throw.hold_ms) + throw.pick.dyaw(), pitch, eye.distance_xz(throw.at))),
+                    error: throw.error,
+                    turn_time_s: Some(settle_s * 0.5),
+                    keys: 0,
+                    legs: Some(Legs {
+                        at: step.at,
+                        within_m: 0.35,
+                        run: false,
+                        crouch: false,
+                        why: LegsWhy::ThrowStep,
+                    }),
+                    band_m: self.band,
+                    ..Override::default()
+                });
+            }
+        }
         let mesh = self.sight.ground();
         let weigh = |mates: bool, pick: ArcPick| {
             over_ground(mesh.as_deref(), throw.at.y, |ground| match pick {
-                ArcPick::Flat => weigh_throw(me, view, throw.at, throw.error, c, throw.hold_ms, mates, ground),
-                ArcPick::Pitch { .. } | ArcPick::Yawed { .. } | ArcPick::Away { .. } => throw_view_of(me, throw.at, c, throw.hold_ms, pick)
+                ArcPick::Flat => weigh_throw(thrower_me, view, throw.at, throw.error, c, throw.hold_ms, mates, ground),
+                ArcPick::Pitch { .. } | ArcPick::Yawed { .. } | ArcPick::Away { .. } => throw_view_of(thrower_me, throw.at, c, throw.hold_ms, pick)
                     .ok_or(Refuse::Reach)
                     .and_then(|v| {
                         let off_m = match pick {
                             ArcPick::Away { .. } => None,
                             _ => Some(c.grenade_search_off_m),
                         };
-                        weigh_view(me, view, throw.at, v, throw.error, c, throw.hold_ms, mates, ground, off_m)
+                        weigh_view(thrower_me, view, throw.at, v, throw.error, c, throw.hold_ms, mates, ground, off_m)
                     }),
             })
         };
         let eye = me.eye();
         let mut keys = 0;
         match throw.pressed {
+            None if throw.stand && me.crouched() => {
+                if now >= throw.started + c.grenade_give_up_ms {
+                    self.grenade_stats.timeouts[usize::from(self.target.is_some())][throw.pick.kind()] += 1;
+                    self.throw = None;
+                    return None;
+                }
+            }
             None if off_by(
                 me,
                 throw_point(eye, bearing_to(me, throw.at, throw.hold_ms) + throw.pick.dyaw(), pitch, eye.distance_xz(throw.at)),
@@ -6408,6 +6748,7 @@ impl Reflex {
                     // Let go: thrown. The fuse runs from the press. Then
                     // in, after it goes off.
                     throw.released = true;
+                    self.throw_order = None;
                     let blast = pressed + fuse;
                     if !matches!(throw.pick, ArcPick::Away { .. }) {
                         self.flushed_frag = Some((throw.spot, throw.at, blast));
@@ -6424,7 +6765,7 @@ impl Reflex {
                     let from = blast + c.grenade_push_after_ms;
                     if !throw.push_safe
                         || throw.source.is_track()
-                        || throw.source == PlaceSource::Spot
+                        || matches!(throw.source, PlaceSource::Spot | PlaceSource::Order)
                     {
                         self.grenade_stats.pushes_skipped += 1;
                     } else {
@@ -6432,6 +6773,7 @@ impl Reflex {
                             toward: throw.at,
                             from,
                             until: from + c.grenade_push_ms.1.saturating_sub(c.grenade_push_ms.0),
+                            run: false,
                             why: LegsWhy::AfterGrenade,
                         });
                     }
@@ -6496,11 +6838,11 @@ impl Reflex {
             error: throw.error,
             turn_time_s: Some(settle_s * 0.5),
             keys,
-            legs: throw.pressed.map(|_| Legs {
+            legs: (throw.pressed.is_some() || throw.stand).then_some(Legs {
                 at: me.feet,
                 within_m: 1.0,
                 run: false,
-                crouch: me.crouched(),
+                crouch: if throw.stand { false } else { me.crouched() },
                 why: LegsWhy::Throwing,
             }),
             band_m: self.band,
@@ -7040,7 +7382,7 @@ impl Reflex {
     }
 
     /// The legs the reflex takes this tick, if any.
-    fn legs(&mut self, now: u32) -> Option<Legs> {
+    fn legs(&mut self, me_feet: Vec3, now: u32) -> Option<Legs> {
         if self.push.is_some_and(|p| now >= p.until) {
             self.push = None;
         }
@@ -7069,7 +7411,7 @@ impl Reflex {
             return Some(Legs {
                 at: push.toward,
                 within_m: 3.0,
-                run: false,
+                run: push.run && push.toward.distance_xz(me_feet) > 8.0,
                 crouch: false,
                 why: push.why,
             });
@@ -7319,7 +7661,7 @@ impl Reflex {
         // The aim-in counts from the first tick of an unbroken press of the
         // aim (the input reaches the game within `aim_in_margin_ms`).
         let aim_since = self.aim_since.take();
-        let legs = self.legs(now);
+        let legs = self.legs(me.feet, now);
         let settle_s = mix(aim.settle_s, skill).max(0.05);
         // [A243] The gun's class takes its own factors on the aim's angles.
         let class = c.fire.class_of(self.hands().held().gun);
@@ -7451,6 +7793,9 @@ impl Reflex {
                 return Override { keys: reload & !key::AIM, legs, ..Override::default() };
             }
             if let Some(over) = self.fire_through((me, view), now, fire_allowed, (aim, skill), (legs, reload, carry), rng) {
+                return over;
+            }
+            if let Some(over) = self.suppress_edge((me, view), now, fire_allowed, (aim, aim_since, legs, reload), rng) {
                 return over;
             }
             self.held_ms = 0;
@@ -8047,6 +8392,121 @@ impl Reflex {
             look_at: Some(at),
             fire,
             keys,
+            legs,
+            band_m: self.band,
+            ..Override::default()
+        })
+    }
+
+    /// True "Fix & Flank" Pinner suppression (`0` extra raycasts): while `pinning_target` matches
+    /// the cached `last_seen_edge` within `3_500 ms` and `last_fire` within `4_000 ms`, fires at
+    /// most 2 short bursts (`150..=250 ms` on, `900..=1_150 ms` apart) while holding `key::AIM`
+    /// onto that exact cached peek edge. Guarded by ammo reserve, `Veil::hides` (0 rays), and
+    /// `friends::blocking` (0 rays).
+    #[allow(clippy::too_many_arguments)]
+    fn suppress_edge(
+        &mut self,
+        (me, view): (&PlaceView, &MatchView),
+        now: u32,
+        fire_allowed: bool,
+        (aim, aim_since, legs, reload): (&AimTuning, Option<u32>, Option<Legs>, u32),
+        rng: &mut Rng,
+    ) -> Option<Override> {
+        const SEEN_WINDOW_MS: u32 = 3_500;
+        const FIRE_WINDOW_MS: u32 = 4_000;
+        const MAX_BURSTS: u8 = 2;
+
+        if now < self.busy_until
+            || (reload & !key::AIM) != 0
+            || !fire_allowed
+            || self.dry()
+            || self.smoke_lost
+        {
+            return None;
+        }
+        let who = self.tempo.pinning_target?;
+        let (seen_who, edge, seen_at) = self.sight.last_seen_edge(now, SEEN_WINDOW_MS)?;
+        if seen_who != who {
+            return None;
+        }
+        self.last_fire
+            .filter(|&(shot_who, shot_at)| shot_who == who && now.saturating_sub(shot_at) <= FIRE_WINDOW_MS)?;
+
+        let c = &aim.combat;
+        let held = *self.hands().held();
+        let gun = held.gun;
+        let class = c.fire.class_of(gun);
+        if !matches!(class, WeaponClass::Rifle | WeaponClass::Smg | WeaponClass::MachineGun)
+            || matches!(gun.handling, Handling::Bolt | Handling::Barrels)
+        {
+            return None;
+        }
+        if held.rounds <= (gun.magazine / 3).max(4) {
+            return None;
+        }
+        let distance = edge.distance_xz(me.feet);
+        let ceiling_m = self.target_ceiling_m(aim);
+        if distance > c.fire_range_m(gun, ceiling_m) {
+            return None;
+        }
+        if view.smoke.veil(view.clock, &self.smoke_tuning).hides(me.eye(), edge) {
+            return None;
+        }
+
+        let effective_aim_since = aim_since.unwrap_or(now);
+        let aimed_in = now >= self.aim_from(effective_aim_since, c) + gun.aim_ms + c.aim_in_margin_ms;
+        let lines = Self::fire_lines(me, view, (edge, (0.0, 0.0), 0.0), now, &aim.friends);
+        if super::friends::blocking(
+            me,
+            view,
+            &lines.0,
+            distance,
+            aim.friends.spread(gun, super::friends::Sights::of(aimed_in, me.keys, self.strafe_fire)),
+            lines.1,
+            &aim.friends,
+        )
+        .is_some()
+        {
+            return None;
+        }
+
+        if self.suppress_episode != Some((who, seen_at)) {
+            self.suppress_episode = Some((who, seen_at));
+            self.suppress_bursts = 0;
+            self.suppress_burst = None;
+            self.suppress_next_at = now;
+        }
+        if self.suppress_burst.is_some_and(|(_, end)| now >= end) {
+            self.suppress_burst = None;
+        }
+        if self.suppress_burst.is_none() && (self.suppress_bursts >= MAX_BURSTS || now < self.suppress_next_at) {
+            return None;
+        }
+
+        self.aim_since = Some(effective_aim_since);
+        let on_edge = off_by(me, edge, (0.0, 0.0)) <= aim.fire_within_deg.to_radians();
+        let mut fire = false;
+        if on_edge {
+            if self.suppress_burst.is_none() {
+                let dur = 150 + (((me.place as u32).wrapping_mul(73) ^ seen_at ^ u32::from(self.suppress_bursts)) % 101);
+                let gap = 900 + (((me.place as u32).wrapping_mul(131) ^ seen_at) % 251);
+                self.suppress_burst = Some((now, now.saturating_add(dur)));
+                self.suppress_bursts += 1;
+                self.suppress_next_at = now.saturating_add(gap);
+            }
+            if self.suppress_burst.is_some_and(|(_, end)| now < end) {
+                let pause_before = self.pause_until;
+                fire = self.trigger(true, fire_allowed, now, c, distance, rng);
+                self.pause_until = pause_before;
+                if fire {
+                    self.burst_fired(now);
+                }
+            }
+        }
+        Some(Override {
+            look_at: Some(edge),
+            fire,
+            keys: reload | key::AIM,
             legs,
             band_m: self.band,
             ..Override::default()
@@ -11314,6 +11774,8 @@ mod tests {
             source: PlaceSource::Heard,
             spot: None,
             push_safe: true,
+            stand: false,
+            step: None,
         };
         let on = combat_off();
         let mut reflex = Reflex::default();
@@ -14417,6 +14879,8 @@ mod tests {
             source: PlaceSource::Spot,
             spot: None,
             push_safe: true,
+            stand: false,
+            step: None,
         };
         r.throw = Some(throw);
         assert!(r.throwing(throw, &me, &view, &memory, 1_000, &aim.combat, 0.5).is_none());
@@ -14487,7 +14951,7 @@ mod tests {
             wait_ms: 2_000,
             repeek: true,
         };
-        let en_route = r.legs(1_200).expect("en route legs");
+        let en_route = r.legs(Vec3::ZERO, 1_200).expect("en route legs");
         assert!(en_route.run);
         assert_eq!(en_route.within_m, 0.8);
         assert_eq!(en_route.why, LegsWhy::BreakSight);
@@ -14501,7 +14965,7 @@ mod tests {
             wait_ms: 2_000,
             repeek: true,
         };
-        let arrived = r.legs(1_600).expect("arrived legs");
+        let arrived = r.legs(Vec3::ZERO, 1_600).expect("arrived legs");
         assert!(!arrived.run);
         assert_eq!(arrived.within_m, 1.2);
         assert_eq!(arrived.why, LegsWhy::BreakSight);
@@ -14987,6 +15451,8 @@ mod tests {
             source: PlaceSource::Spot,
             spot: Some(42),
             push_safe: true,
+            stand: false,
+            step: None,
         };
 
         // Fresh damage before press cancels throw.
@@ -15167,6 +15633,8 @@ mod tests {
             source: PlaceSource::Spot,
             spot: None,
             push_safe: true,
+            stand: false,
+            step: None,
         });
         assert_eq!(r.keys_sent(1_000, key::GRENADE), key::GRENADE);
         assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
@@ -15226,5 +15694,290 @@ mod tests {
         let pick = weigh_place(&me, &view, place, (0.0, 0.0), &tuned, HOLD_MS, &wall)
             .expect("12-trace budget must still probe yawed arcs");
         assert!(matches!(pick, ArcPick::Yawed { .. }), "expected Yawed pick, got {pick:?}");
+    }
+
+    #[test]
+    fn throw_first_at_relaxes_far_combat_block_and_respects_hit_or_close_guards() {
+        let mut aim = AimTuning::default();
+        aim.combat.grenade_chance = 0.0;
+        aim.combat.grenade_track_chance = 0.0;
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let far_at = Vec3::new(0.0, 0.0, 16.0);
+        let close_at = Vec3::new(0.0, 0.0, 9.5);
+        let far_enemy = body(1, 1, far_at, std::f32::consts::PI);
+        let close_enemy = body(1, 1, close_at, std::f32::consts::PI);
+
+        // 1. Live seen enemy >= 12 m away + throw_first_at order + no recent hit -> starts PlaceSource::Order throw!
+        let mut r = Reflex { target: Some(1), ..Default::default() };
+        r.throw_first_at(far_at, 8_000);
+        let mut mem_far = Memory::default();
+        sense(&mut mem_far, &[percept(1, far_at, 1_400, Source::Seen)], 1_400);
+        sense(&mut mem_far, &[percept(1, far_at, 1_800, Source::Seen)], 1_800);
+        let mut view_far = view_of(vec![me.clone(), far_enemy]);
+        view_far.clock = 1_800;
+        let sit_far = Situation::of(&view_far);
+        r.think_with(&me, &sit_far, &mem_far, 1_800, &aim, 0.5, &mut Rng::new(7));
+        assert_eq!(r.target, Some(1), "far enemy remains active combat target");
+        assert_eq!(r.throw.map(|t| (t.at, t.source)), Some((far_at, PlaceSource::Order)));
+        assert!(r.has_active_frag_execute(1_800, aim.combat.grenade_claim_ms));
+
+        // 2. Taking damage within the last 1_000 ms vetoes throwing under fire even with throw_first_at.
+        let mut r_hit = Reflex { target: Some(1), hit_at: Some(1_500), ..Default::default() };
+        r_hit.throw_first_at(far_at, 8_000);
+        r_hit.think_with(&me, &sit_far, &mem_far, 1_800, &aim, 0.5, &mut Rng::new(7));
+        assert!(r_hit.throw.is_none(), "recent damage (< 1 s) must block throw even with throw_first_at");
+
+        // 3. Close target (< 12 m) vetoes throwing during active combat.
+        let mut r_close = Reflex { target: Some(1), ..Default::default() };
+        r_close.throw_first_at(close_at, 8_000);
+        let mut mem_close = Memory::default();
+        sense(&mut mem_close, &[percept(1, close_at, 1_400, Source::Seen)], 1_400);
+        sense(&mut mem_close, &[percept(1, close_at, 1_800, Source::Seen)], 1_800);
+        let mut view_close = view_of(vec![me, close_enemy]);
+        view_close.clock = 1_800;
+        r_close.think_with(&body(0, 0, Vec3::ZERO, 0.0), &Situation::of(&view_close), &mem_close, 1_800, &aim, 0.5, &mut Rng::new(7));
+        assert!(r_close.throw.is_none(), "active fight < 12 m must block throw");
+    }
+
+    #[test]
+    fn recover_throw_stands_from_crouch_and_steps_out_laterally_plus_wall_bank() {
+        let mut aim = AimTuning::default();
+        aim.combat.grenade_chance = 0.0;
+        let enemy_at = Vec3::new(0.0, 0.0, 18.0);
+        let view = view_of(vec![body(0, 0, Vec3::ZERO, 0.0)]);
+        let sit = Situation::of(&view);
+
+        // 1. Parapet at z = 0.45 (height 1.68 m): all 12 crouched traces (1.29 m release) clip lip (Refuse::Thrower),
+        //    standing release (1.73 m) clears over it -> recover_throw returns stand = true, step = None,
+        //    and throwing() emits LegsWhy::Throwing with crouch = false BEFORE key::GRENADE!
+        use crate::v026g::bots::tuning::SmokeTuning;
+        let low_wall = {
+            let (a, b) = (Vec3::new(-3.0, 0.0, 0.45), Vec3::new(3.0, 0.0, 0.45));
+            let (c, d) = (Vec3::new(3.0, 1.68, 0.45), Vec3::new(-3.0, 1.68, 0.45));
+            floor_and(&[[a, b, c], [a, c, d], [c, b, a], [d, c, a]])
+        };
+        let crouched = PlaceView { keys: key::CROUCH, ..body(0, 0, Vec3::ZERO, 0.0) };
+        assert!(crouched.crouched());
+        let mut r = Reflex::default();
+        r.throw_first_at(enemy_at, 5_000);
+        let mut init_mem = Memory::default();
+        r.look_through(&crouched, &view, &low_wall, &mut init_mem, &SenseTuning::default(), &SmokeTuning::default(), 950);
+        r.think_with(&crouched, &sit, &Memory::default(), 1_000, &aim, 0.5, &mut Rng::new(7));
+        let th = r.throw.expect("stand-to-throw recovery should begin throw");
+        assert!(th.stand && th.step.is_none());
+        let ov = r.throwing(th, &crouched, &view, &Memory::default(), 1_050, &aim.combat, 0.1).expect("standing override");
+        assert_eq!(ov.keys & key::GRENADE, 0, "must stand before pressing GRENADE");
+        assert!(ov.legs.is_some_and(|l| l.why == LegsWhy::Throwing && !l.crouch));
+
+        // 2. Cover pillar at x in [27.2, 28.8], z = 30.8, height = 3.5 m on open field Tactics:
+        //    all 12 yaw/pitch traces from x = 28.0 hit it, so recover_throw picks a ±1.1 m lateral step-out (<= 2 checks)
+        //    and throwing() drives LegsWhy::ThrowStep before aiming/pressing!
+        let field = super::super::tactics::tests::field();
+        let field_me = body(0, 0, Vec3::new(28.0, 0.0, 30.0), 0.0);
+        let field_target = Vec3::new(28.0, 0.0, 48.0);
+        let shifted_pillar = {
+            let (a, b) = (Vec3::new(27.2, 0.0, 30.8), Vec3::new(28.8, 0.0, 30.8));
+            let (c, d) = (Vec3::new(28.8, 3.5, 30.8), Vec3::new(27.2, 3.5, 30.8));
+            floor_and(&[[a, b, c], [a, c, d], [c, b, a], [d, c, a]])
+        };
+        let pillar_world = Arc::new(mapdata::World {
+            map: field.map.clone(),
+            grid: field.grid.clone(),
+            sight: shifted_pillar.sight.clone(),
+        });
+        let base_tactics = super::super::tactics::Tactics::new(pillar_world.clone(), 1.0);
+        let f_view = view_of(vec![field_me.clone()]);
+        let f_sit = Situation { tactics: Some(&base_tactics), side: Some(0), ..Situation::of(&f_view) };
+        let mut r2 = Reflex::default();
+        r2.throw_first_at(field_target, 5_000);
+        let mut init_mem2 = Memory::default();
+        r2.look_through(&field_me, &f_view, &pillar_world, &mut init_mem2, &SenseTuning::default(), &SmokeTuning::default(), 950);
+        r2.think_with(&field_me, &f_sit, &Memory::default(), 1_000, &aim, 0.5, &mut Rng::new(7));
+        let th2 = r2.throw.expect("lateral ±1.1 m step-out should recover past narrow pillar");
+        let step = th2.step.expect("ThrowStep must be scheduled");
+        assert!((step.at.x - field_me.feet.x).abs() >= 0.8);
+        assert_eq!(step.deadline, 1_000 + 1_200);
+        let ov2 = r2.throwing(th2, &field_me, &f_view, &Memory::default(), 1_050, &aim.combat, 0.1).expect("step override");
+        assert!(ov2.legs.is_some_and(|l| l.why == LegsWhy::ThrowStep && !l.crouch));
+
+        // 3. Wall-bank clearance decoupling: glancing wall bank with contact ~8.2 m (< 10 m grenade_land_m, >= 7.0 m)
+        //    and final rest >= 8.5 m passes weigh_view, whereas head-on wall blocking rest < 8.5 m refuses with Refuse::Wall!
+        let angled_wall = {
+            let (a, b) = (Vec3::new(-0.02, 0.0, 7.0), Vec3::new(0.28, 0.0, 10.5));
+            let (c, d) = (Vec3::new(0.28, 5.0, 10.5), Vec3::new(-0.02, 5.0, 7.0));
+            floor_and(&[[a, b, c], [a, c, d], [c, b, a], [d, c, a]])
+        };
+        let me_bank = body(0, 0, Vec3::ZERO, 0.0);
+        let bank_target = Vec3::new(0.0, 0.0, 14.0);
+        let bank_v = throw_view_of(&me_bank, bank_target, &aim.combat, HOLD_MS, ArcPick::Flat).expect("bank view");
+        let bank_landing = arc::Flight::thrown(&planned_thrower(&me_bank, HOLD_MS), bank_v.0, bank_v.1)
+            .landing(&arc::Mesh(&angled_wall.sight))
+            .expect("bank lands");
+        assert!(bank_landing.contact.is_wall(), "angled wall must deflect throw: {bank_landing:?}");
+        assert!(me_bank.feet.distance_xz(bank_landing.contact.point) >= 7.0, "{bank_landing:?}");
+        assert!(me_bank.feet.distance_xz(bank_landing.rest) >= 8.5, "{bank_landing:?}");
+        assert!(
+            weigh_view(&me_bank, &view, bank_target, bank_v, (0.0, 0.0), &aim.combat, HOLD_MS, false, &arc::Mesh(&angled_wall.sight), None).is_ok(),
+            "glancing >= 7.0 m contact with >= 8.5 m final rest must pass"
+        );
+        // Head-on flat wall at z = 7.5: bounces back / stops near wall (rest < 8.5 m) -> Refuse::Thrower.
+        let near_headon = floor_and(&wall_at(7.5));
+        let straight_target = Vec3::new(0.0, 0.0, 15.0);
+        let straight_v = throw_view_of(&body(0, 0, Vec3::ZERO, 0.0), straight_target, &aim.combat, HOLD_MS, ArcPick::Flat).unwrap();
+        assert_eq!(
+            weigh_view(&body(0, 0, Vec3::ZERO, 0.0), &view, straight_target, straight_v, (0.0, 0.0), &aim.combat, HOLD_MS, false, &arc::Mesh(&near_headon.sight), None),
+            Err(Refuse::Thrower)
+        );
+        // Steep wall beyond grenade_land_m (10 m) still refuses with Refuse::Wall when grenade_wall_m > grenade_land_m.
+        let steep_wall = floor_and(&wall_at(10.8));
+        let c_wall = CombatTuning { grenade_wall_m: 12.0, ..aim.combat };
+        assert_eq!(
+            weigh_view(&body(0, 0, Vec3::ZERO, 0.0), &view, straight_target, straight_v, (0.0, 0.0), &c_wall, HOLD_MS, false, &arc::Mesh(&steep_wall.sight), None),
+            Err(Refuse::Wall)
+        );
+    }
+
+    #[test]
+    fn vulnerable_cue_cuts_hide_wait_and_pushes_off_duel_blocking_held_lines() {
+        let c = CombatTuning::default();
+        // Hide wait drops to (200, 450) when target_vulnerable, keeping safe defaults otherwise.
+        assert_eq!(
+            hide_wait_range(&c, CombatTempo { target_vulnerable: true, ..Default::default() }),
+            (200, 450)
+        );
+        // Low health (< 0.45) or dry weapon must veto fast vulnerable re-peek inside break_sight.
+        let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+        let low_hp = PlaceView { health: 0.35, ..body(0, 0, Vec3::new(34.0, 0.0, 35.0), 0.0) };
+        let enemy = body(1, 1, Vec3::new(48.0, 0.0, 35.0), 0.0);
+        let view = view_of(vec![low_hp.clone(), enemy]);
+        let mut memory = Memory::default();
+        sense(&mut memory, &[percept(1, Vec3::new(48.0, 0.0, 35.0), 2_000, Source::Seen)], 2_000);
+        let sit = Situation {
+            tactics: Some(&tactics),
+            side: Some(0),
+            tempo: CombatTempo { target_vulnerable: true, ..Default::default() },
+            ..Situation::of(&view)
+        };
+        let mut r_low = Reflex { duel_until: 5_000, target: Some(1), ..Default::default() };
+        if r_low.break_sight(&low_hp, &sit, &memory, 2_000, false, true, c.hide_m, &c, &mut Rng::new(7)) == Sought::Began
+            && let Cover::Hiding { wait_ms, .. } = r_low.cover
+        {
+            assert!(wait_ms >= 1_000, "low health must keep full hide_wait_ms: {wait_ms}");
+        }
+
+        // Off-duel push (`duel_until == 0`) on fresh Heard PinPull <= 9 m sets run: true & LegsWhy::Punish!
+        let me = body(0, 0, Vec3::ZERO, 0.0);
+        let near_at = Vec3::new(0.0, 0.0, 8.5);
+        let mut v_pin = view_of(vec![me.clone(), body(1, 1, near_at, 0.0)]);
+        v_pin.sounds.push(Sound { from: 1, kind: SoundKind::PinPull, at: near_at, time: 1_400, reach_m: None });
+        let mut mem_pin = Memory::default();
+        sense(&mut mem_pin, &[percept(1, near_at, 1_400, Source::Heard)], 1_400);
+        let mut r = Reflex::default();
+        r.punish(&me, &Situation::of(&v_pin), &mem_pin, 1_450, &c, &mut Rng::new(1));
+        assert!(r.push.is_some_and(|p| p.why == LegsWhy::Punish && p.run));
+        // Over 8 m away: `legs()` marks run: true; within 8 m slows to Walk (`run: false`).
+        assert!(r.legs(Vec3::ZERO, 1_500).is_some_and(|l| l.why == LegsWhy::Punish && l.run));
+        assert!(r.legs(Vec3::new(0.0, 0.0, 4.0), 1_500).is_some_and(|l| l.why == LegsWhy::Punish && !l.run));
+
+        // Enemy holding a proven kills >= 2 HeldLine blocks off-duel rush!
+        let mut team = TeamKnowledge::default();
+        let mut held = super::super::threat::HeldLine::for_test(4, 1, near_at, &[Vec3::ZERO], Some(1_400));
+        held.kills = 2;
+        team.threat = std::sync::Arc::new(super::super::threat::Picture { held: vec![held], ..Default::default() });
+        let sit_held = Situation { team: Some(&team), ..Situation::of(&v_pin) };
+        let mut r_held = Reflex::default();
+        r_held.punish(&me, &sit_held, &mem_pin, 1_450, &c, &mut Rng::new(1));
+        assert!(r_held.push.is_none(), "must never blindly rush into kills >= 2 HeldLine");
+    }
+
+    #[test]
+    fn suppress_edge_fires_two_bounded_bursts_onto_cached_edge_and_enforces_guards() {
+        use crate::v026g::bots::tuning::SmokeTuning;
+        let open = floor_and(&[]);
+        let blocked = floor_and(&wall_at(10.0));
+        let mut me = body(0, 0, Vec3::ZERO, 0.0);
+        let enemy_at = Vec3::new(0.0, 0.0, 20.0);
+        let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
+        let aim = AimTuning::default();
+        let mut rng = Rng::new(3);
+
+        // Prime cached `last_seen_edge` via open sight, then step behind solid wall.
+        let prime_pin = |arms: Option<&'static Arms>, me_view: &PlaceView| {
+            let mut mem = Memory::default();
+            let mut r = Reflex::armed(arms);
+            r.target = Some(1);
+            r.tempo.pinning_target = Some(1);
+            r.last_fire = Some((1, 4_900));
+            r.aim_since = Some(4_500);
+            r.look_through(me_view, &view, &open, &mut mem, &SenseTuning::default(), &SmokeTuning::default(), 4_800);
+            r.look_through(me_view, &view, &blocked, &mut mem, &SenseTuning::default(), &SmokeTuning::default(), 4_950);
+            (r, mem)
+        };
+
+        // 1. Fires at most 2 short bursts (150..=250 ms) spaced 900..=1_150 ms apart while holding key::AIM on cached edge.
+        let (mut r, mem) = prime_pin(None, &me);
+        let mut burst_ticks = 0u32;
+        let mut burst_windows = 0u32;
+        let mut prev_firing = false;
+        let mut seen_edge = None;
+        for t in (5_000..=7_500).step_by(50) {
+            let ov = r.tick(&me, &view, &mem, t, true, &aim, 0.5, &mut rng);
+            if let Some(look_at) = ov.look_at {
+                let expected = r.sight.last_seen_edge(t, 3_500).map(|(_, edge, _)| edge);
+                if let Some(exp) = expected {
+                    seen_edge = Some(exp);
+                }
+                if ov.fire {
+                    assert_eq!(ov.look_at, seen_edge, "suppress_edge must aim strictly at cached edge");
+                    assert_ne!(ov.keys & key::AIM, 0, "must hold key::AIM during suppression");
+                    burst_ticks += 1;
+                    if !prev_firing {
+                        burst_windows += 1;
+                    }
+                    me.pitch = Pitch::of_elevation((look_at.y - me.eye().y).atan2(me.feet.distance_xz(look_at))).units();
+                }
+            }
+            prev_firing = ov.fire;
+        }
+        assert_eq!(burst_windows, 2, "must fire at most 2 bounded bursts per episode");
+        assert!((6..=12).contains(&burst_ticks), "two 150..=250 ms bursts @ 50 ms = ~6..12 ticks, got {burst_ticks}");
+
+        // 2. Guard: smoke Veil between shooter and cached edge vetoes suppression!
+        let (mut r_smoked, _) = prime_pin(None, &me);
+        let mut smoked_view = view.clone();
+        smoked_view.clock = 5_000;
+        smoked_view.smoke = super::super::smoke::Clouds::new(vec![super::super::smoke::Cloud {
+            by: 2,
+            team: 0,
+            placed: super::super::smoke::Placed::Arc,
+            centre: Vec3::new(0.0, 0.0, 10.0),
+            thrown: super::super::smoke::MatchMs(0),
+            pours: super::super::smoke::MatchMs(1_000),
+            shape: super::super::smoke::SmokeGrenade::RDG_M.cloud,
+        }]);
+        assert!(r_smoked.suppress_edge((&me, &smoked_view), 5_000, true, (&aim, Some(4_500), None, 0), &mut rng).is_none());
+
+        // 3. Guard: teammate in line of fire (friends::blocking) vetoes suppression!
+        let (mut r_friend, _) = prime_pin(None, &me);
+        let mate_in_line = body(2, 0, Vec3::new(0.0, 0.0, 8.0), 0.0);
+        let friend_view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0), mate_in_line]);
+        assert!(r_friend.suppress_edge((&me, &friend_view), 5_000, true, (&aim, Some(4_500), None, 0), &mut rng).is_none());
+
+        // 4. Guard: low ammo <= (mag / 3).max(4) vetoes suppression!
+        let (mut r_low_ammo, _) = prime_pin(None, &me);
+        r_low_ammo.hands().held_mut().rounds = 4;
+        assert!(r_low_ammo.suppress_edge((&me, &view), 5_000, true, (&aim, Some(4_500), None, 0), &mut rng).is_none());
+
+        // 5. Guard: bolt-action / shotgun / pistol classes veto suppression!
+        for item in ["mp_153", "sv_98"] {
+            let gun = guns::gun(item).expect("gun exists");
+            let arms: &'static Arms = Box::leak(Box::new(Arms { primary: (gun, gun.magazine), pistol: None, reserve: 32 }));
+            let (mut r_class, _) = prime_pin(Some(arms), &me);
+            assert!(r_class.suppress_edge((&me, &view), 5_000, true, (&aim, Some(4_500), None, 0), &mut rng).is_none(), "{item} must veto suppress_edge");
+        }
+
+        // 6. Guard: expired last_fire (> 4_000 ms) or stale last_seen (> 3_500 ms) vetoes suppression!
+        let (mut r_stale_seen, _) = prime_pin(None, &me);
+        assert!(r_stale_seen.suppress_edge((&me, &view), 8_500, true, (&aim, Some(4_500), None, 0), &mut rng).is_none());
     }
 }

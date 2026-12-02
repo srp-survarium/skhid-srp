@@ -20,8 +20,8 @@ pub(super) struct TeamState {
     pub(super) suspended: Vec<team::Suspended>,
 }
 
-/// [A391] A Breach that went: its spot and its bots.
-type BreachGo = (u32, [Option<Place>; 3]);
+/// [A391] A Breach that went: its spot, target position, and its bots.
+type BreachGo = (u32, Vec3, [Option<Place>; 3]);
 
 /// [threat.breach] The team's Breaches at its commander tick (`breach.rs`): the due spots (its Flanks' failures) tried, the
 /// running ones stepped; a Flank job a Breach takes over ends (`JobEnd::Breached`); with the spot memory on
@@ -44,6 +44,7 @@ fn breach_tick(
     areas: &[Vec3],
     objective: objective::ObjectiveMap,
     side: Option<i32>,
+    flushed_zones: [(Vec3, u32, u32); 4],
     notes: &mut Vec<Note>,
 ) -> Vec<BreachGo> {
     let mut went = Vec::new();
@@ -61,7 +62,7 @@ fn breach_tick(
         planned
     };
     let points = objective.has_homes().then(|| [view.points[usize::from(team & 1)], view.points[usize::from(1 - (team & 1))]]);
-    let breach_team = breach::Team { mates, size: view.team(team).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight };
+    let breach_team = breach::Team { mates, size: view.team(team).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
     let events = breach::tick(&mut threat.breaches, &mut threat.breach_due, holds, held, &breach_team, &may_try, &mut plan, now, rules);
     for event in events {
         #[cfg(test)]
@@ -72,9 +73,9 @@ fn breach_tick(
             // [take.clear_first] A battery's line refused: it rests (the caller, which knows the bots free).
             breach::Event::NotOpened { spot, .. } if spot >= threat::BATTERY_LINE_ID => threat.battery_refused_now.push(spot),
             // [A391] The go: its bots, for the throw first.
-            breach::Event::Stepped { spot, step: breach::Step::Went { .. }, bots, .. } => {
+            breach::Event::Stepped { spot, at, step: breach::Step::Went { .. }, bots, .. } => {
                 threat.breach_counts.went += 1;
-                went.push((spot, bots));
+                went.push((spot, at, bots));
             }
             // A Flank job on its spot ends: the Breach is the try now. [take.clear_first] A Breach on a battery's held line
             // takes over its shooter's Flank job (one job a shooter: the Breach replaces it, its bots its crossers first).
@@ -528,8 +529,9 @@ fn threat_tick(
             }
             let holds_b: Vec<threat::HeldLine> = holds.iter().chain(&battery_lines).cloned().collect();
             let held_b: Vec<threat::HeldLine> = held.iter().chain(&battery_lines).cloned().collect();
+            let flushed_zones = state.knowledge.flushed_zones;
             let went =
-                breach_tick(tactics, threat, team, view, now, tuning, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, side, notes);
+                breach_tick(tactics, threat, team, view, now, tuning, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, side, flushed_zones, notes);
             // [take.clear_first] The battery lines refused this tick rest until what they were refused for changes.
             for spot in std::mem::take(&mut threat.battery_refused_now) {
                 if let Some(line) = battery_lines.iter().find(|l| l.id == spot) {
@@ -540,8 +542,18 @@ fn threat_tick(
             }
             // [A391] At ANY Breach Gather -> Go transition, the first alive non-carrying crosser
             // with a frag (preferring confirmed kit frags > 0, else kit unread) throws first.
-            for (spot, holders) in went {
-                if let Some(place) = assign_breach_throw_first(bots, view, holders, now.saturating_add(rules.go_ms)) {
+            for (spot, spot_at, holders) in went {
+                let target_at = holds_b.iter().find(|l| l.id == spot).map_or(spot_at, |l| l.at);
+                if let Some(place) = assign_breach_throw_first(
+                    bots,
+                    view,
+                    holders,
+                    target_at,
+                    &state.knowledge,
+                    &tuning.aim.combat,
+                    now,
+                    now.saturating_add(rules.go_ms),
+                ) {
                     threat.breach_counts.throws_asked += 1;
                     log::debug!("team {team} at {now} ms: Breach on spot {spot} went: player {place} throws first");
                 }
@@ -1372,6 +1384,11 @@ impl Bots {
                 .flatten()
                 .filter(|b| b.team == team && b.entered.is_some())
                 .count();
+            let target_flushed = state
+                .knowledge
+                .push
+                .target()
+                .is_some_and(|t| target_flushed_for(&state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
             let picture = super::push::Picture {
                 now,
                 behind: view.objective().has_homes() && home.is_some() && rule.behind(state.signals.score_gap),
@@ -1383,6 +1400,7 @@ impl Bots {
                 home: home.unwrap_or(Vec3::new(0.0, 0.0, 0.0)),
                 targets: &targets,
                 target_weakness: &target_weak_sides,
+                target_flushed,
                 escape,
                 enemies: &alive_enemies,
             };
@@ -1394,14 +1412,14 @@ impl Bots {
                 notes.push(Note { place: usize::MAX, time: now, text: format!("team {team}: {}", event.line(&before, &next, &picture)) });
             }
             let committed_now = match (&before, &next) {
-                (super::push::Push::Gather { .. }, super::push::Push::Commit { target, escorts, .. }) => {
-                    Some((*target, escorts.clone()))
+                (super::push::Push::Gather { .. }, super::push::Push::Commit { taker, target, escorts, .. }) => {
+                    Some((*taker, *target, escorts.clone()))
                 }
                 _ => None,
             };
             state.knowledge.push = next;
-            if let Some((target, escorts)) = committed_now {
-                trigger_push_commit_frag(&mut self.bots, view, team, target, &escorts, &tuning.aim.combat, now);
+            if let Some((taker, target, escorts)) = committed_now {
+                trigger_push_commit_frag(&mut self.bots, view, team, target, &escorts, Some(taker), &state.knowledge, &tuning.aim.combat, now);
             }
         }
         // Coordinated TDM strike (`tdm.strike`): breaks passive TDM holds when trailing with respawns left.
@@ -1523,6 +1541,11 @@ impl Bots {
                         None => {}
                     }
                 }
+                let target_flushed = team_state
+                    .knowledge
+                    .tdm_strike
+                    .target()
+                    .is_some_and(|t| target_flushed_for(&team_state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
                 let picture = super::tdm_strike::Picture {
                     now,
                     tdm_can_respawn,
@@ -1530,17 +1553,28 @@ impl Bots {
                     time_left_s,
                     bots: &strike_bots,
                     targets: &targets,
+                    target_flushed,
                     known_enemies: &known_enemies,
                     kills: &kills,
                     losses: &losses,
                 };
                 let state = &mut self.teams[usize::from(team)];
                 let before = std::mem::take(&mut state.knowledge.tdm_strike);
-                let (next, event) = before.next(&picture, &rule);
+                let (next, event) = before.clone().next(&picture, &rule);
                 if let Some(ev) = event {
                     log::debug!("commander: team {team} tdm_strike at {now} ms: {ev:?} (gap={ticket_gap:.1}, left={time_left_s:.0}s)");
                 }
+                let committed_now = match (&before, &next) {
+                    (
+                        super::tdm_strike::TdmStrike::Gather { .. },
+                        super::tdm_strike::TdmStrike::Commit { target, members, .. },
+                    ) => Some((*target, members.clone())),
+                    _ => None,
+                };
                 state.knowledge.tdm_strike = next;
+                if let Some((target, members)) = committed_now {
+                    trigger_strike_commit_frag(&mut self.bots, view, team, target, &members, &state.knowledge, &tuning.aim.combat, now);
+                }
             }
         }
         {
@@ -2397,26 +2431,15 @@ const PUSH_FRAG_TARGET_M: f32 = 15.0;
 /// Duration of the `throw_first` window granted to one Push escort on `Gather -> Commit`, ms.
 const PUSH_FRAG_WINDOW_MS: u32 = 6_000;
 
-/// Assigns `throw_first(until)` to the first eligible Breach crosser on `Gather -> Go`: alive,
-/// not carrying, and carrying a frag (preferring confirmed `frags_left() > 0` before unread kits).
-fn assign_breach_throw_first(
-    bots: &mut [Option<Bot>],
-    view: &MatchView,
-    holders: [Option<Place>; 3],
-    until: u32,
-) -> Option<Place> {
-    let crossers = &holders[..breach::CROSSERS];
-    let pick = bots
-        .iter()
-        .flatten()
-        .filter(|b| crossers.contains(&Some(b.place)))
-        .filter(|b| view.place(b.place).is_some_and(|p| p.alive && p.carrying.is_none()))
-        .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
-        .min_by_key(|b| (u8::from(b.reflex.frags_left().is_none()), b.place))
-        .map(|b| b.place)?;
-    let bot = bots.iter_mut().flatten().find(|b| b.place == pick)?;
-    bot.reflex.throw_first(until);
-    Some(pick)
+/// Whether a zone within `radius_m` of `at` is currently in a post-frag flush window (`flushed_zones`
+/// or an active `HeldLine` flush window).
+fn target_flushed_for(knowledge: &TeamKnowledge, at: Vec3, radius_m: f32, now: u32) -> bool {
+    knowledge.zone_flushed(at, now, radius_m)
+        || knowledge
+            .threat
+            .held
+            .iter()
+            .any(|l| l.at.distance_xz(at) <= radius_m && l.is_flushed(now))
 }
 
 /// Updates team suspension state when an assignment finishes, changes, or interrupts a `Commit::Held` play.
@@ -2439,20 +2462,9 @@ fn update_suspended(
     }
 }
 
-/// On `Push::Gather -> Push::Commit`, triggers `throw_first` for ONE Push escort carrying a frag
-/// when a team-sensed enemy (`Track::own` within [`PUSH_FRAG_SENSED_MS`]) is within
-/// [`PUSH_FRAG_TARGET_M`] of `target.at()` and within `combat.grenade_m` of that escort.
-/// All existing `reflex.rs` blast/TK/recheck/claim guards still govern the actual throw.
-fn trigger_push_commit_frag(
-    bots: &mut [Option<Bot>],
-    view: &MatchView,
-    team: u8,
-    target: super::push::Target,
-    escorts: &[Place],
-    combat: &super::reflex::CombatTuning,
-    now: u32,
-) -> Option<Place> {
-    let target_at = target.at();
+/// Collects latest fair team-sensed defender positions (`Track::own` within [`PUSH_FRAG_SENSED_MS`])
+/// within [`PUSH_FRAG_TARGET_M`] of `target_at`.
+fn sensed_defenders_near(bots: &[Option<Bot>], team: u8, target_at: Vec3, now: u32) -> Vec<Vec3> {
     let mut defenders: Vec<(Place, Vec3, u32)> = Vec::new();
     for bot in bots.iter().flatten().filter(|b| b.team == team) {
         for t in bot.memory.tracks() {
@@ -2469,36 +2481,203 @@ fn trigger_push_commit_frag(
             }
         }
     }
-    let near_target: Vec<Vec3> = defenders
+    defenders
         .into_iter()
         .filter(|&(_, at, _)| at.distance_xz(target_at) <= PUSH_FRAG_TARGET_M)
         .map(|(_, at, _)| at)
+        .collect()
+}
+
+/// Token gate: true when any bot in the squad token already owns an active or recent frag execute,
+/// preventing 2-3 teammates from wasting frags on the same corner.
+fn token_frag_active(
+    bots: &[Option<Bot>],
+    team: u8,
+    mut in_token: impl FnMut(Place) -> bool,
+    now: u32,
+    recent_ms: u32,
+) -> bool {
+    bots.iter()
+        .flatten()
+        .any(|b| b.team == team && in_token(b.place) && b.reflex.has_active_frag_execute(now, recent_ms))
+}
+
+/// Whether `at` already lies within a teammate's active frag throw claim (`grenade_claim_m`).
+fn zone_frag_claimed(knowledge: &TeamKnowledge, at: Vec3, combat: &super::reflex::CombatTuning, now: u32) -> bool {
+    combat.grenade_claim_m > 0.0
+        && knowledge
+            .throws_of_others(usize::MAX, now, combat.grenade_claim_ms)
+            .any(|c| c.at.distance_xz(at) < combat.grenade_claim_m)
+}
+
+/// Shared token-gated frag execute picker for `Push::Commit` and `TdmStrike::Commit`.
+#[allow(clippy::too_many_arguments)]
+fn pick_squad_frag_thrower(
+    bots: &mut [Option<Bot>],
+    view: &MatchView,
+    team: u8,
+    candidates: &[Place],
+    extra_token_member: Option<Place>,
+    target_at: Vec3,
+    prefer_after: Option<Place>,
+    knowledge: &TeamKnowledge,
+    combat: &super::reflex::CombatTuning,
+    now: u32,
+) -> Option<(Place, Vec3)> {
+    if token_frag_active(
+        bots,
+        team,
+        |p| candidates.contains(&p) || extra_token_member == Some(p),
+        now,
+        combat.grenade_claim_ms,
+    ) {
+        return None;
+    }
+    let near_target: Vec<Vec3> = sensed_defenders_near(bots, team, target_at, now)
+        .into_iter()
+        .filter(|&at| !zone_frag_claimed(knowledge, at, combat, now))
         .collect();
     if near_target.is_empty() {
         return None;
     }
-    let pick = bots
+    let (pick, defender_at) = bots
         .iter()
         .flatten()
-        .filter(|b| b.team == team && escorts.contains(&b.place))
+        .filter(|b| b.team == team && candidates.contains(&b.place))
         .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
         .filter_map(|b| {
             let p = view.place(b.place).filter(|p| p.alive && p.carrying.is_none())?;
-            let in_range = near_target
+            let defender_at = near_target
                 .iter()
-                .any(|&at| (combat.grenade_m.0..=combat.grenade_m.1).contains(&at.distance_xz(p.feet)));
-            in_range.then(|| {
-                let unknown_kit = u8::from(b.reflex.frags_left().is_none());
-                (unknown_kit, p.feet.distance_xz(target_at), b.place)
-            })
+                .copied()
+                .filter(|&at| (combat.grenade_m.0..=combat.grenade_m.1).contains(&at.distance_xz(p.feet)))
+                .min_by(|a, c| a.distance_xz(target_at).total_cmp(&c.distance_xz(target_at)))?;
+            let unknown_kit = u8::from(b.reflex.frags_left().is_none());
+            let single_frag = u8::from(b.reflex.frags_left().is_none_or(|f| f < 2));
+            let defer_pinner = u8::from(prefer_after == Some(b.place));
+            Some(((unknown_kit, defer_pinner, single_frag, p.feet.distance_xz(target_at), b.place), defender_at))
         })
-        .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)))
-        .map(|(_, _, place)| place)?;
+        .min_by(|(a, _), (b, _)| {
+            a.0.cmp(&b.0)
+                .then(a.1.cmp(&b.1))
+                .then(a.2.cmp(&b.2))
+                .then(a.3.total_cmp(&b.3))
+                .then(a.4.cmp(&b.4))
+        })
+        .map(|(k, at)| (k.4, at))?;
     let bot = bots.iter_mut().flatten().find(|b| b.place == pick)?;
-    bot.reflex.throw_first(now.saturating_add(PUSH_FRAG_WINDOW_MS));
+    bot.reflex.throw_first_at(defender_at, now.saturating_add(PUSH_FRAG_WINDOW_MS));
+    Some((pick, defender_at))
+}
+
+/// Assigns token-gated `throw_first_at(spot_at, until)` to the first eligible Breach crosser on
+/// `Gather -> Go`: alive, not carrying, carrying a frag (preferring confirmed `frags_left() > 0`
+/// and 2-frag carriers before unread kits), unless this Breach token or zone already owns an active
+/// frag execute.
+#[allow(clippy::too_many_arguments)]
+fn assign_breach_throw_first(
+    bots: &mut [Option<Bot>],
+    view: &MatchView,
+    holders: [Option<Place>; 3],
+    spot_at: Vec3,
+    knowledge: &TeamKnowledge,
+    combat: &super::reflex::CombatTuning,
+    now: u32,
+    until: u32,
+) -> Option<Place> {
+    let team = holders
+        .iter()
+        .flatten()
+        .find_map(|&place| bots.iter().flatten().find(|b| b.place == place).map(|b| b.team))?;
+    if token_frag_active(bots, team, |p| holders.contains(&Some(p)), now, combat.grenade_claim_ms)
+        || zone_frag_claimed(knowledge, spot_at, combat, now)
+    {
+        return None;
+    }
+    let crossers = &holders[..breach::CROSSERS];
+    let pick = bots
+        .iter()
+        .flatten()
+        .filter(|b| crossers.contains(&Some(b.place)))
+        .filter(|b| view.place(b.place).is_some_and(|p| p.alive && p.carrying.is_none()))
+        .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
+        .min_by_key(|b| (u8::from(b.reflex.frags_left().is_none()), u8::from(b.reflex.frags_left().is_none_or(|f| f < 2)), b.place))
+        .map(|b| b.place)?;
+    let bot = bots.iter_mut().flatten().find(|b| b.place == pick)?;
+    bot.reflex.throw_first_at(spot_at, until);
+    Some(pick)
+}
+
+/// On `Push::Gather -> Push::Commit`, triggers token-gated `throw_first_at` for ONE Push escort
+/// carrying a frag when a team-sensed enemy (`Track::own` within [`PUSH_FRAG_SENSED_MS`]) is
+/// within [`PUSH_FRAG_TARGET_M`] of `target.at()` and within `combat.grenade_m` of that escort.
+#[allow(clippy::too_many_arguments)]
+fn trigger_push_commit_frag(
+    bots: &mut [Option<Bot>],
+    view: &MatchView,
+    team: u8,
+    target: super::push::Target,
+    escorts: &[Place],
+    taker: Option<Place>,
+    knowledge: &TeamKnowledge,
+    combat: &super::reflex::CombatTuning,
+    now: u32,
+) -> Option<Place> {
+    let (pick, defender_at) = pick_squad_frag_thrower(
+        bots,
+        view,
+        team,
+        escorts,
+        taker,
+        target.at(),
+        None,
+        knowledge,
+        combat,
+        now,
+    )?;
     log::debug!(
-        "team {team} at {now} ms: Push::Commit on {:?}: escort {pick} throws first at team-sensed defender near target",
-        target
+        "team {team} at {now} ms: Push::Commit on {:?}: escort {pick} throws first at defender ({:.1}, {:.1}, {:.1})",
+        target,
+        defender_at.x,
+        defender_at.y,
+        defender_at.z
+    );
+    Some(pick)
+}
+
+/// On `TdmStrike::Gather -> TdmStrike::Commit`, triggers token-gated `throw_first_at` for ONE Strike
+/// member carrying a frag when a team-sensed enemy (`Track::own` within [`PUSH_FRAG_SENSED_MS`])
+/// is within [`PUSH_FRAG_TARGET_M`] of `target.at()` and within `combat.grenade_m` of that thrower,
+/// preferring non-slot-0 flankers/support before slot 0 (`Pinner`).
+#[allow(clippy::too_many_arguments)]
+fn trigger_strike_commit_frag(
+    bots: &mut [Option<Bot>],
+    view: &MatchView,
+    team: u8,
+    target: super::tdm_strike::StrikeTarget,
+    members: &[Place],
+    knowledge: &TeamKnowledge,
+    combat: &super::reflex::CombatTuning,
+    now: u32,
+) -> Option<Place> {
+    let (pick, defender_at) = pick_squad_frag_thrower(
+        bots,
+        view,
+        team,
+        members,
+        None,
+        target.at(),
+        members.first().copied(),
+        knowledge,
+        combat,
+        now,
+    )?;
+    log::debug!(
+        "team {team} at {now} ms: TdmStrike::Commit on {:?}: member {pick} throws first at defender ({:.1}, {:.1}, {:.1})",
+        target,
+        defender_at.x,
+        defender_at.y,
+        defender_at.z
     );
     Some(pick)
 }
@@ -2637,12 +2816,24 @@ mod tests {
                 place_view(2, 0, Vec3::new(14.0, 0.0, 0.0)),
             ],
         );
-        // Pinner (slot 2) is excluded; crosser 0 is empty -> crosser 1 gets throw_first.
-        let picked = assign_breach_throw_first(&mut bots, &view, [Some(0), Some(1), Some(2)], 9_000);
+        let spot_at = Vec3::new(30.0, 0.0, 0.0);
+        let knowledge = TeamKnowledge::default();
+        // Pinner (slot 2) is excluded; crosser 0 is empty -> crosser 1 gets throw_first_at.
+        let picked = assign_breach_throw_first(&mut bots, &view, [Some(0), Some(1), Some(2)], spot_at, &knowledge, &tuning.aim.combat, 5_000, 9_000);
         assert_eq!(picked, Some(1));
-        // If both crossers are out of frags, nobody gets throw_first.
+        // Token gate: calling again while crosser 1 holds an active frag execute returns None even if crosser 0 gains frags.
+        bots[0].as_mut().unwrap().reflex.set_frags_left(Some(1));
+        assert_eq!(
+            assign_breach_throw_first(&mut bots, &view, [Some(0), Some(1), Some(2)], spot_at, &knowledge, &tuning.aim.combat, 5_000, 9_000),
+            None
+        );
+        // After window expires (no throw in flight / claim expired) and both crossers empty, nobody gets throw_first.
         bots[1].as_mut().unwrap().reflex.set_frags_left(Some(0));
-        assert_eq!(assign_breach_throw_first(&mut bots, &view, [Some(0), Some(1), Some(2)], 9_000), None);
+        bots[0].as_mut().unwrap().reflex.set_frags_left(Some(0));
+        assert_eq!(
+            assign_breach_throw_first(&mut bots, &view, [Some(0), Some(1), Some(2)], spot_at, &knowledge, &tuning.aim.combat, 12_000, 16_000),
+            None
+        );
     }
 
     #[test]
@@ -2681,12 +2872,73 @@ mod tests {
                 place_view(2, 0, target_at - Vec3::new(15.0, 0.0, 0.0)),
             ],
         );
-        // Only ONE escort with a frag within grenade_m triggers throw_first (escort 1 is empty -> escort 2 picked).
-        let picked = trigger_push_commit_frag(&mut bots, &view, 0, target, &[1, 2], &tuning.aim.combat, 10_000);
+        let knowledge = TeamKnowledge::default();
+        // Only ONE escort with a frag within grenade_m triggers throw_first_at (escort 1 is empty -> escort 2 picked).
+        let picked = trigger_push_commit_frag(&mut bots, &view, 0, target, &[1, 2], Some(0), &knowledge, &tuning.aim.combat, 10_000);
         assert_eq!(picked, Some(2));
+        // Token gate: calling again while escort 2 holds active execute does not double-assign another escort.
+        bots[1].as_mut().unwrap().reflex.set_frags_left(Some(1));
+        assert_eq!(
+            trigger_push_commit_frag(&mut bots, &view, 0, target, &[1, 2], Some(0), &knowledge, &tuning.aim.combat, 10_500),
+            None
+        );
         // Stale track (> 10 s old) does not trigger.
-        let stale = trigger_push_commit_frag(&mut bots, &view, 0, target, &[1, 2], &tuning.aim.combat, 20_000);
+        let stale = trigger_push_commit_frag(&mut bots, &view, 0, target, &[1, 2], Some(0), &knowledge, &tuning.aim.combat, 20_000);
         assert_eq!(stale, None);
+    }
+
+    #[test]
+    fn strike_commit_triggers_single_token_gated_frag_preferring_non_pinner() {
+        use crate::v026g::bots::know::{Percept, Source};
+        use crate::v026g::bots::tdm_strike::StrikeTarget;
+        let tuning = Tuning::default();
+        let target_at = Vec3::new(60.0, 0.0, 30.0);
+        let target = StrikeTarget::Cluster { enemy: 5, at: target_at };
+        let mut pinner = Bot::new(1, 0, 0, None, &tuning);
+        let mut flanker_a = Bot::new(2, 1, 0, None, &tuning);
+        let mut flanker_b = Bot::new(3, 2, 0, None, &tuning);
+        pinner.reflex.set_frags_left(Some(2));
+        flanker_a.reflex.set_frags_left(Some(1));
+        flanker_b.reflex.set_frags_left(Some(1));
+        pinner.memory.update(
+            &[Percept {
+                who: 5,
+                at: target_at + Vec3::new(3.0, 0.0, 0.0),
+                time: 8_000,
+                source: Source::Seen,
+                error_m: 0.5,
+                busy: false,
+            }],
+            8_000,
+            |_| 0,
+            3_000,
+            20_000,
+        );
+        let mut bots = vec![Some(pinner), Some(flanker_a), Some(flanker_b)];
+        let view = match_view(
+            10_000,
+            vec![
+                place_view(0, 0, target_at - Vec3::new(12.0, 0.0, 0.0)),
+                place_view(1, 0, target_at - Vec3::new(15.0, 0.0, 0.0)),
+                place_view(2, 0, target_at - Vec3::new(18.0, 0.0, 0.0)),
+            ],
+        );
+        let mut knowledge = TeamKnowledge::default();
+        // Prefers flanker over slot 0 (Pinner) when flanker has a frag in range.
+        let picked = trigger_strike_commit_frag(&mut bots, &view, 0, target, &[0, 1, 2], &knowledge, &tuning.aim.combat, 10_000);
+        assert_eq!(picked, Some(1));
+        assert!(bots[1].as_ref().unwrap().reflex.has_active_frag_execute(10_000, 6_000));
+        // Second call in same window is blocked by token gate (max 1 active frag execute per Strike token).
+        assert_eq!(
+            trigger_strike_commit_frag(&mut bots, &view, 0, target, &[0, 1, 2], &knowledge, &tuning.aim.combat, 10_500),
+            None
+        );
+        // Team grenade claim also blocks a new Strike execute near the same corner.
+        knowledge.claim_throw(9, target_at + Vec3::new(2.0, 0.0, 0.0), 17_000);
+        assert_eq!(
+            trigger_strike_commit_frag(&mut bots, &view, 0, target, &[0, 1, 2], &knowledge, &tuning.aim.combat, 17_500),
+            None
+        );
     }
 
     #[test]

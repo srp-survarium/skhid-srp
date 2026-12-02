@@ -164,6 +164,8 @@ pub enum SoundKind {
     Switch,
     Use,
     Jump,
+    /// A grenade pin pull (`Pocketed::Frag` or `Pocketed::Smoke`).
+    PinPull,
     /// A bear trap went off under a body (`Tracker::snap`): the sound is the
     /// body's, heard at the loudness of its steps.
     Trap,
@@ -1301,6 +1303,7 @@ impl Tracker {
             };
             match thrown {
                 Some((Pocketed::Frag, grenade, whose)) => {
+                    heard(SoundKind::PinPull);
                     match whose {
                         Whose::Human => {
                             self.throws.frag += 1;
@@ -1329,6 +1332,7 @@ impl Tracker {
                     });
                 }
                 Some((Pocketed::Smoke, _, _)) => {
+                    heard(SoundKind::PinPull);
                     self.throws.smoke += 1;
                     state.last_throw = Some(time);
                     self.smoke_counts.thrown[usize::from(state.team & 1)] += 1;
@@ -3369,5 +3373,39 @@ mod tests {
         assert!(tracker.clouds()[0].centre.z > 3.0 && tracker.clouds()[0].centre.y.abs() < 0.1, "{:?}", tracker.clouds()[0]);
         assert_eq!(tracker.smoke_counts().clouds, [0, 1]);
         assert_eq!(tracker.smoke_counts().dropped, [0, 0]);
+    }
+
+    #[test]
+    fn pin_pull_sound_emits_once_for_frag_and_smoke_quick_keys() {
+        use super::super::live_grenades::Pockets;
+        let kin = Kinematics::default();
+        let pockets = Pockets::new([
+            Some((Pocketed::Frag, 1)),
+            Some((Pocketed::Smoke, 1)),
+            None,
+            None,
+            None,
+            None,
+        ]);
+        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        tracker.entered(1, true);
+        tracker.fixed(1, fix(500, Vec3::new(5.0, 0.0, 5.0)), Some(1.0), &kin, None);
+        tracker.set_throws(vec![Throws::Unknown, Throws::Human(pockets.into())]);
+
+        let clock = Clock { clock: 1_100, time_left_s: 600.0, total_s: 900.0, playing: true };
+        tracker.input(1, 1_000, key::QUICK[0], (0.0, 0.0), 0.0, &kin, None);
+        let v1 = tracker.view(&clock, &kin, None);
+        let pins_after_frag: Vec<_> = v1.sounds.iter().filter(|s| s.kind == SoundKind::PinPull && s.from == 1).collect();
+        assert_eq!(pins_after_frag.len(), 1);
+        assert_eq!(pins_after_frag[0].time, 1_000);
+
+        // Smoke pull emits PinPull cleanly too.
+        tracker.input(1, 2_000, 0, (0.0, 0.0), 0.0, &kin, None);
+        tracker.input(1, 3_000, key::QUICK[1], (0.0, 0.0), 0.0, &kin, None);
+        let clock2 = Clock { clock: 3_100, ..clock };
+        let v2 = tracker.view(&clock2, &kin, None);
+        let pins_total: Vec<_> = v2.sounds.iter().filter(|s| s.kind == SoundKind::PinPull && s.from == 1).collect();
+        assert_eq!(pins_total.len(), 2);
+        assert_eq!(pins_total[1].time, 3_000);
     }
 }

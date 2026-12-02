@@ -603,6 +603,8 @@ pub struct Team<'a> {
     pub points: Option<[u32; 2]>,
     /// Its bots in a fight now ([`IN_FIGHT_MS`]): none is made a crosser.
     pub in_fight: &'a [Place],
+    /// Fixed 4-slot post-frag flush zones `(at, from_ms, until_ms)` from [`super::know::TeamKnowledge::flushed_zones`].
+    pub flushed_zones: [(Vec3, u32, u32); 4],
 }
 
 /// A bot is in a fight while its reflex has a target, and this long after a bullet hit it, ms: a crosser picked in a fight died
@@ -725,7 +727,8 @@ pub fn tick(
             None if spot_line.is_some() => Shooter::Holds,
             None => Shooter::Unheld,
         };
-        let flushed = spot_line.is_some_and(|l| l.is_flushed(now));
+        let flushed = spot_line.is_some_and(|l| l.is_flushed(now))
+            || super::know::zone_flushed_in(&team.flushed_zones, b.at, now, super::threat::AREA_M);
         let objective_worse = match (b.points_at_open, team.points) {
             (Some([ours, theirs]), Some([ours_now, theirs_now])) => theirs_now > theirs || ours_now < ours,
             _ => false,
@@ -1197,7 +1200,7 @@ mod tests {
     }
 
     fn team<'a>(mates: &'a [Mate], kills: &'a [Kill]) -> Team<'a> {
-        Team { mates, size: 12, objective_areas: &[], flank_jobs: &[], kills, points: None, in_fight: &[] }
+        Team { mates, size: 12, objective_areas: &[], flank_jobs: &[], kills, points: None, in_fight: &[], flushed_zones: Default::default() }
     }
 
     fn mate(place: Place, x: f32, z: f32, playing: Option<(Role, u32)>) -> Mate {
@@ -1277,7 +1280,7 @@ mod tests {
         let held = [line.clone(), HeldLine::for_test(7, 9, Vec3::new(0.0, 0.0, 30.0), &[Vec3::new(0.0, 0.0, 60.0)], Some(0))];
         let flank = [Job::for_test(4, 9, 0, Some(Holder { place: 1, since: 0 }), Some(Holder { place: 3, since: 0 }))];
         let mates = [mate(1, 20.0, 20.0, Some((Role::Flanker, 4))), mate(2, -20.0, 20.0, None), mate(3, 25.0, 0.0, Some((Role::Pinner, 4)))];
-        let team = Team { mates: &mates, size: 12, objective_areas: &[], flank_jobs: &flank, kills: &[], points: None, in_fight: &[] };
+        let team = Team { mates: &mates, size: 12, objective_areas: &[], flank_jobs: &flank, kills: &[], points: None, in_fight: &[], flushed_zones: Default::default() };
         let mut plan = |_: &HeldLine, feet: [Vec3; CROSSERS], _: bool| Ok(feet.map(|f| Plan { gather: f, cover: f, walk_m: 0.0 }));
         let ok = |_: &HeldLine, _: Vec3| Ok(());
         // His kill spot 7's own due line: blocked by the Flank on spot 4 (one job a shooter).
@@ -1336,7 +1339,7 @@ mod tests {
         let run = |mates: &[Mate], size, may: &MayTry, plan: &mut Planner| {
             let mut breaches = Vec::new();
             let mut due = vec![Due::flank(4, 20_000)];
-            let team = Team { mates, size, objective_areas: &[], flank_jobs: &[], kills: &[], points: None, in_fight: &[] };
+            let team = Team { mates, size, objective_areas: &[], flank_jobs: &[], kills: &[], points: None, in_fight: &[], flushed_zones: Default::default() };
             tick(&mut breaches, &mut due, &held, &held, &team, may, plan, 1_000, &RULES)
         };
         assert_eq!(run(&one, 12, &ok, &mut plan), vec![Event::NotOpened { spot: 4, why: NotOpened::NoCrossers }]);
@@ -1365,7 +1368,7 @@ mod tests {
             Ok(feet.map(|f| Plan { gather: f, cover: f, walk_m: 0.0 }))
         };
         let ok = |_: &HeldLine, _: Vec3| Ok(());
-        let team = Team { mates: &trapped, size: 3, objective_areas: &[], flank_jobs: &[], kills: &[], points: None, in_fight: &[] };
+        let team = Team { mates: &trapped, size: 3, objective_areas: &[], flank_jobs: &[], kills: &[], points: None, in_fight: &[], flushed_zones: Default::default() };
         let mut breaches = Vec::new();
         let mut due = vec![Due::spawn_exit(4, 20_000)];
         let events = tick(&mut breaches, &mut due, &held, &held, &team, &ok, &mut plan, 1_000, &RULES);

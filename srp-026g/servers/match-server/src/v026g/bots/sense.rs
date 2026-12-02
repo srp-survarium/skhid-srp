@@ -66,7 +66,7 @@ fn sound_range(kind: SoundKind, base: f32, hearing: f32) -> f32 {
     let range = hearing * base;
     match kind {
         SoundKind::Sprint | SoundKind::Jump | SoundKind::Trap => range.min(STEP_CULL_M),
-        SoundKind::Reload | SoundKind::Switch => range.min(RELOAD_CULL_M),
+        SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull => range.min(RELOAD_CULL_M),
         _ => range,
     }
 }
@@ -389,7 +389,7 @@ pub fn sense_looks_through(
         let base = match sound.kind {
             SoundKind::Shot => tuning.shot_m,
             SoundKind::Sprint | SoundKind::Jump => tuning.sprint_m,
-            SoundKind::Reload | SoundKind::Switch => tuning.reload_m,
+            SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull => tuning.reload_m,
             SoundKind::Use => tuning.use_m,
             SoundKind::Trap => tuning.step_m,
         };
@@ -1799,9 +1799,23 @@ mod tests {
     }
 
     #[test]
-    fn switch_sound_is_capped_by_reload_cull_under_game_ranges() {
-        let range = sound_range(SoundKind::Switch, 50.0, 2.0);
-        assert_eq!(range, RELOAD_CULL_M);
+    fn switch_and_pin_pull_sounds_are_capped_at_reload_cull_range() {
+        assert_eq!(sound_range(SoundKind::Switch, 50.0, 2.0), RELOAD_CULL_M);
+        assert_eq!(sound_range(SoundKind::PinPull, 50.0, 2.0), RELOAD_CULL_M);
+        assert_eq!(RELOAD_CULL_M, 9.0);
+
+        // PinPull behind `me` is heard at 8.5 m and strictly silent past 9.0 m (even with huge cheat/tuning).
+        let me = place(0, 0, Vec3::ZERO, 0.0);
+        let tuning = SenseTuning { reload_m: 30.0, ..SenseTuning::default() };
+        let cheats = CheatTuning { hearing: 2.0, ..CheatTuning::default() };
+        let empty = RayTree::build(&[]);
+        for (dist, expect) in [(8.5_f32, true), (9.5_f32, false)] {
+            let enemy = place(1, 1, Vec3::new(0.0, 0.0, -dist), 0.0);
+            let sound = Sound { from: 1, kind: SoundKind::PinPull, at: enemy.feet, time: 100, reach_m: Some(30.0) };
+            let v = view(vec![me.clone(), enemy], vec![sound]);
+            let heard = !sense(&me, &v, &empty, &tuning, &cheats, 0, &[1], &mut RayBudget::new(100), &mut Rng::new(1)).is_empty();
+            assert_eq!(heard, expect, "dist={dist}");
+        }
     }
 
     #[test]

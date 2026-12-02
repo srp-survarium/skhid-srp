@@ -109,6 +109,8 @@ pub struct Picture<'a> {
     /// Recent enemy deaths (our kills) and friendly deaths (our losses): `(at, time_ms)`.
     pub kills: &'a [(Vec3, u32)],
     pub losses: &'a [(Vec3, u32)],
+    /// Whether a friendly post-frag flush window is active near the strike target.
+    pub target_flushed: bool,
 }
 
 impl Picture<'_> {
@@ -426,7 +428,8 @@ impl TdmStrike {
                     .filter_map(|&place| pic.bot(place))
                     .filter(|b| b.at.distance_xz(gather_at) <= rule.gather_m && !b.in_enemy_sight)
                     .count();
-                if ready >= min_group && conf >= rule.start_confidence {
+                let flushed_go = pic.target_flushed && ready >= 1 && conf >= rule.drop_confidence;
+                if (ready >= min_group && conf >= rule.start_confidence) || flushed_go {
                     let event = Event::Committed {
                         target,
                         members: members.clone(),
@@ -516,6 +519,7 @@ mod tests {
             known_enemies,
             kills: &[],
             losses: &[],
+            target_flushed: false,
         }
     }
 
@@ -739,5 +743,35 @@ mod tests {
         let (st_rest, ev_abort) = st_short.next(&p_abort, &rule);
         assert_eq!(ev_abort, Some(Event::Ended { reason: AbortReason::LowConfidence }));
         assert!(matches!(st_rest, TdmStrike::Resting { .. }));
+    }
+
+    #[test]
+    fn target_flushed_commits_gather_early_within_drop_confidence() {
+        let rule = TdmStrikeTuning::default();
+        let targets = [(held_target(), gather_spot())];
+        // 2 striker members vs 4 defenders (confidence 0.50 >= 0.45 drop, < 0.75 start) and only 1 gathered.
+        let one_ready = [bot(0, 28.0, 50.0), bot(1, 5.0, 5.0)];
+        let four_enemies = [
+            (10, Vec3::new(50.0, 0.0, 50.0)),
+            (11, Vec3::new(52.0, 0.0, 48.0)),
+            (12, Vec3::new(48.0, 0.0, 52.0)),
+            (13, Vec3::new(51.0, 0.0, 53.0)),
+        ];
+        let gather = TdmStrike::Gather {
+            target: held_target(),
+            members: vec![0, 1],
+            gather_at: gather_spot(),
+            since: 10_000,
+        };
+        let (stay, _) = gather.clone().next(&pic(11_000, true, -3.0, 280.0, &one_ready, &targets, &four_enemies), &rule);
+        assert!(matches!(stay, TdmStrike::Gather { .. }), "unflushed stays in Gather: {stay:?}");
+
+        let flushed_pic = Picture {
+            target_flushed: true,
+            ..pic(11_000, true, -3.0, 280.0, &one_ready, &targets, &four_enemies)
+        };
+        let (commit, ev) = gather.next(&flushed_pic, &rule);
+        assert!(matches!(commit, TdmStrike::Commit { .. }), "flushed target commits early with 1 ready: {commit:?}");
+        assert!(matches!(ev, Some(Event::Committed { ready: 1, .. })));
     }
 }

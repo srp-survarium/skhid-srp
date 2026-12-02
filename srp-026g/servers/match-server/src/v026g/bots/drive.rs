@@ -6017,7 +6017,7 @@ fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_h
         || over.keys & key::AIM != 0
         || has_target
         || view_held
-        || over.legs.is_some_and(|l| matches!(l.why, LegsWhy::Throwing | LegsWhy::ThrowingSmoke))
+        || over.legs.is_some_and(|l| matches!(l.why, LegsWhy::Throwing | LegsWhy::ThrowStep | LegsWhy::ThrowingSmoke))
         || matches!(look, Look::Use(_))
 }
 

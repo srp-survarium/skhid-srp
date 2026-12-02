@@ -494,7 +494,8 @@ fn step_cover(state: &mut State, cx: &Ctx) -> Step {
         }
         return Step::Continue(Intent::stay().looking(look));
     }
-    let pace = if d > rules.walk_m.get() { Pace::Run } else { Pace::Walk };
+    let rush = cx.vulnerable_near(cx.known_place(*enemy).unwrap_or(*spot));
+    let pace = if d > rules.walk_m.get() || rush { Pace::Run } else { Pace::Walk };
     Step::Continue(Intent::to(*spot, pace).within(reach * 0.7).looking(look))
 }
 
@@ -576,7 +577,14 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             if d <= num("reach_m") {
                 return Step::Continue(Intent::stay().looking(look));
             }
-            let pace = if d > num("walk_m") { Pace::Cruise } else { Pace::Walk };
+            let rush = cx.vulnerable_near(look_at) || cx.flushed_near(look_at);
+            let pace = if rush {
+                Pace::Run
+            } else if d > num("walk_m") {
+                Pace::Cruise
+            } else {
+                Pace::Walk
+            };
             return Step::Continue(
                 Intent::to(*spot, pace)
                     .within(num("reach_m") * 0.7)
@@ -600,7 +608,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
     if d <= num("reach_m") {
         return Step::Continue(Intent::stay().looking(look));
     }
-    let pace = if d > num("walk_m") {
+    let rush = cx.vulnerable_near(killer.unwrap_or(body));
+    let pace = if d > num("walk_m") || rush {
         Pace::Run
     } else {
         Pace::Walk
@@ -916,5 +925,69 @@ mod tests {
         s.view.clock = repick_at;
         let _ = step(&mut st, TargetRef::Point(offgrid_anchor), &s.cx(0), &mut rng);
         assert!(matches!(st, State::StrikeCommit { target_at: t, repick_at: next, .. } if t == drifted && next > repick_at));
+    }
+
+    #[test]
+    fn trade_and_strike_commit_upgrade_pace_to_run_when_vulnerable_or_flushed_near() {
+        use crate::v026g::bots::know::{VulnerableCue, VulnerableKind};
+        use crate::v026g::bots::tdm_strike::{StrikeTarget, TdmStrike};
+        let mut s = widowed(500);
+        let me_at = Vec3::new(28.0, 0.0, 35.0);
+        // Short trade step (8 m <= walk_m): walks normally, runs once killer is vulnerable <= 14 m.
+        let spot = me_at + Vec3::new(7.0, 0.0, 0.0);
+        s.enemy(1, 1, spot + Vec3::new(3.0, 0.0, 0.0), Some(Source::Heard));
+        let mut rng = Rng::new(4);
+        let mut st = State::Trade { until: s.view.clock + 4_000, from: Some(spot) };
+        let Step::Continue(walk_i) = step(&mut st, TargetRef::Point(SPOT), &s.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(walk_i.pace, Pace::Walk);
+        let now = s.view.clock;
+        s.team.note_vulnerable(
+            VulnerableCue {
+                who: 1,
+                at: spot + Vec3::new(3.0, 0.0, 0.0),
+                kind: VulnerableKind::Reload,
+                ready_at: now,
+                until: now + 2_500,
+            },
+            now,
+        );
+        let Step::Continue(run_i) = step(&mut st, TargetRef::Point(SPOT), &s.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(run_i.pace, Pace::Run);
+
+        // StrikeCommit runs inside walk_m on flushed_zones post-blast too.
+        let mut s2 = Scenario::field(Mode::TeamDeathmatch);
+        s2.tuning.tdm.strike = Some(crate::v026g::bots::tuning::TdmStrikeTuning::default());
+        s2.bot(0, 0, me_at);
+        let him = me_at + Vec3::new(10.0, 0.0, 0.0);
+        s2.enemy(1, 1, him, Some(Source::Seen));
+        s2.team.tdm_strike = TdmStrike::Commit {
+            target: StrikeTarget::Cluster { enemy: 1, at: him },
+            anchor: him,
+            members: vec![0, 2],
+            since: s2.view.clock,
+            short_since: None,
+        };
+        let spot_short = me_at + Vec3::new(6.0, 0.0, 0.0);
+        let mut st_strike = State::StrikeCommit {
+            enemy: 1,
+            spot: spot_short,
+            target_at: him,
+            repick_at: s2.view.clock + 5_000,
+            until: s2.view.clock + 10_000,
+        };
+        let Step::Continue(base_s) = step(&mut st_strike, TargetRef::Point(him), &s2.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(base_s.pace, Pace::Walk);
+        let blast = s2.view.clock - 500;
+        s2.team.note_flushed_zone(him, blast);
+        let Step::Continue(flush_s) = step(&mut st_strike, TargetRef::Point(him), &s2.cx(0), &mut rng) else {
+            panic!("expected Continue");
+        };
+        assert_eq!(flush_s.pace, Pace::Run);
     }
 }

@@ -702,10 +702,10 @@ impl Default for ThreatTuning {
             concede: Some(Concede::default()),
             breach: Some(Breach::default()),
             spot_follows_m: None,
-            lane_goal_weight: None,
+            lane_goal_weight: Some(0.4),
             no_lone_m: None,
-            cue_merge_m: None,
-            replan_on_cue: false,
+            cue_merge_m: Some(10.0),
+            replan_on_cue: true,
         }
     }
 }
@@ -929,5 +929,27 @@ impl Check for ThinkTuning {
         )?;
         check(self.commander_ms >= 50, "think.commander_ms")?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_1453_subset_defaults_enabled_while_risky_switches_stay_off() {
+        let on = ThreatTuning::default();
+        assert_eq!(on.cue_merge_m, Some(10.0));
+        assert_eq!(on.lane_goal_weight, Some(0.4));
+        assert!(on.replan_on_cue);
+        assert_eq!(on.spot_follows_m, None);
+        assert_eq!(on.no_lone_m, None);
+
+        let off = Tuning::all_off().threat;
+        assert_eq!(off.cue_merge_m, None);
+        assert_eq!(off.lane_goal_weight, None);
+        assert!(!off.replan_on_cue);
+        assert_eq!(off.spot_follows_m, None);
+        assert_eq!(off.no_lone_m, None);
     }
 }

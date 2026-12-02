@@ -93,6 +93,9 @@
   },
   "threat": {
     "breach": null,
+    "cue_merge_m": null,
+    "lane_goal_weight": null,
+    "replan_on_cue": false,
     "support": null,
     "support_attackers": null,
     "concede": null,
