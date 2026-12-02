@@ -32,7 +32,7 @@ fn after_one_poll(team0: Tuning, team1: Tuning) -> (Bots, u32) {
     let spots = [(10.0, 30.0), (14.0, 30.0), (70.0, 30.0), (72.0, 34.0)];
     for (place, (x, z)) in spots.into_iter().enumerate() {
         bots.entered(place, true, 0);
-        let fix = Fix { fall: None, controller: None, gates: None, jump: None,
+        let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             time: 1_000,
             alive: true,
             inserted: 100,
@@ -231,7 +231,7 @@ fn grenade_probe(throws: impl Fn() -> crate::v026g::bots::live_grenades::Throws)
     use crate::v026g::drive::key;
     let (mut bots, mut now) = after_one_poll(Tuning::default(), Tuning::default());
     bots.set_throws((0..4).map(|_| throws()).collect());
-    let fix = |time: u32, feet: Vec3, keys: u32| Fix { fall: None, controller: None, gates: None, jump: None,
+    let fix = |time: u32, feet: Vec3, keys: u32| Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
         time,
         alive: true,
         inserted: 100,
@@ -370,7 +370,7 @@ fn facing_bots(team0: Tuning, team1: Tuning, seed: u32) -> Bots {
     for (place, (x, z)) in spots.into_iter().enumerate() {
         bots.entered(place, true, 0);
         let yaw = yaw_of([if teams[place] == 0 { 1.0 } else { -1.0 }, 0.0]);
-        let fix = Fix { fall: None, controller: None, gates: None, jump: None,
+        let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
             time: 1_000,
             alive: true,
             inserted: 100,

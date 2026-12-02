@@ -295,13 +295,13 @@ impl Walkers {
             .iter()
             .map(|profile| survarium::v026g::bot_skills::profile_movement_level(profile, 0))
             .collect();
-        // [A331] The first kit's computed speed factor for each weapon in hands, until a world names the kit in use.
-        let speed_candidates: Vec<Option<Vec<f32>>> = formed
+        // [A331] The first kit's computed speed factor for each weapon in hands (and empty hands), until a world names the kit in use.
+        let kit_speeds: Vec<Option<survarium::v026g::bot_skills::KitSpeeds>> = formed
             .profiles
             .iter()
-            .map(|profile| survarium::v026g::bot_skills::profile_movement_candidates(profile, 0))
+            .map(|profile| survarium::v026g::bot_skills::profile_kit_speeds(profile, 0))
             .collect();
-        let speed_kits = speed_candidates.iter().map(|c| c.as_ref().map(|_| (0u8, None))).collect();
+        let speed_kits = kit_speeds.iter().map(|s| s.as_ref().map(|_| (0u8, None))).collect();
         Some(Self {
             bots: Bots::new_with(
                 id,
@@ -353,9 +353,10 @@ impl Walkers {
                 walkers.bots.set_quiet_steps(place, kit_quiet_steps(profile, 0));
             }
             walkers.bots.set_speed_levels(&speed_levels);
-            for (place, candidates) in speed_candidates.into_iter().enumerate() {
-                if let Some(candidates) = candidates {
-                    walkers.bots.set_speed_candidates(place, candidates);
+            for (place, speeds) in kit_speeds.into_iter().enumerate() {
+                if let Some(speeds) = speeds {
+                    walkers.bots.set_speed_candidates(place, speeds.candidates());
+                    walkers.bots.set_none_speed_level(place, Some(speeds.none));
                 }
             }
             // Play 17: the routes humans took (a private table; without it
@@ -973,6 +974,7 @@ impl Game {
                     };
                     portable.map(|portable| crate::v026g::bots::jump_arc::WorldJump::of(portable.selector()))
                 },
+                carrying: Some(world.carried.is_some()),
             };
             let health = motion
                 .damage
@@ -1043,7 +1045,10 @@ impl Game {
                     .find(|block| usize::from(block.place) == place)
                     .and_then(|block| block.animation)
                     .and_then(crate::v026g::bots::clip_tree::AnimEvents::read)
-                    .and_then(|events| crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, None));
+                    .and_then(|events| {
+                        let clip_s = crate::v026g::bots::guns::world_reload_clip_s(&world.supplies, &world.guns);
+                        crate::v026g::bots::guns::ReloadClip::of(&events, snapshot.time, clip_s)
+                    });
                 walkers.bots.world_reload(place, snapshot.time, clip);
             }
             let notes = walkers.bots.fixed(place, fix, health);
@@ -1212,6 +1217,7 @@ impl Game {
                     None => speeds.candidates(),
                 };
                 walkers.bots.set_speed_candidates(place, candidates);
+                walkers.bots.set_none_speed_level(place, Some(speeds.none));
             }
             // [Gap 6] A new weapon in hands (the kit in use, the hands slot, a gun picked into it): the kind every bot takes the
             // body for and the reach its shots are heard at. A picked gun (client patch 85) is its recipe's: the donor's

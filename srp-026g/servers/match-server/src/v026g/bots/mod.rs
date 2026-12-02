@@ -1532,6 +1532,11 @@ impl Bots {
         self.tracker.set_speed_candidates(place, candidates);
     }
 
+    /// `place`'s active kit empty-hands speed factor (`KitSpeeds::none`; [`BodyTrack::set_none_speed_level`]).
+    pub fn set_none_speed_level(&mut self, place: Place, level: Option<f32>) {
+        self.tracker.set_none_speed_level(place, level);
+    }
+
     /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of `place`'s active kit.
     pub fn set_speed_bonuses(&mut self, place: Place, bonuses: kin::SpeedBonuses) {
         self.tracker.set_speed_bonuses(place, bonuses);
@@ -2447,7 +2452,7 @@ impl Bots {
         let rows = self.jump_test.as_mut().map(jump_test::JumpTest::take_fresh).unwrap_or_default();
         let mut notes = Vec::new();
         for row in rows {
-            let fix = Fix { fall: None, controller: None, gates: None, jump: None,
+            let fix = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
                 time: row.time,
                 alive: row.alive,
                 inserted: row.inserted,
@@ -4267,6 +4272,7 @@ mod live_vision_tests {
             controller: None,
             gates: None,
             jump: None,
+            carrying: None,
         }
     }
 

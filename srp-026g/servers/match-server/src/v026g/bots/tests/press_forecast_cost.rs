@@ -51,6 +51,7 @@ fn press_forecast_cost_on_a_real_map() {
         controller: None,
         gates: None,
         jump: None,
+        carrying: None,
         time: 0,
         alive: true,
         inserted: 0,
