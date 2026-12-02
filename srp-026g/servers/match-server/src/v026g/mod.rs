@@ -154,6 +154,8 @@ pub mod sur_convert;
 /// Voice chat: the team push-to-talk relay beside the match server
 /// (`docs/notes/voice-chat.md`).
 pub mod voice;
+/// The weapon lab of a match (`SRP_WEAPON_LAB`): its tables and the change under way.
+pub mod weapon_lab;
 
 #[cfg(test)]
 mod tests;

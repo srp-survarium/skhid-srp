@@ -62,6 +62,7 @@ itself takes changes only through pull requests.
    own (never the players' server's), and `SRP_MIN_PATCH_REVISION` at least
    the number of the newest patch its game data is made of (srp does not
    start with less: `DEPLOY.md`).
+   `SRP_WEAPON_LAB=on` makes every match a weapon lab match (`docs/notes/weapon-lab.md`).
    The `download/` folder is the one thing in there the server reads, and
    the server in the container is not root: give the folder mode 755 and a
    ZIP in it mode 644. A folder only root can read gives no error at the

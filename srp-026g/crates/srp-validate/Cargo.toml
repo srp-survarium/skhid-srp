@@ -17,6 +17,8 @@ quick-order = { path = "../quick-order" }
 artefact-carry = { path = "../artefact-carry" }
 # Client patch 206's second sights: the record after the carry snapshot.
 second-sight = { path = "../second-sight" }
+# the weapon lab's 0xE4 messages, vetted at the dispatch (`messages::check`)
+weapon-lab = { path = "../weapon-lab" }
 # Artifact Hunt's rule (mode 13): the one definition of its bytes (`Rule::read_back`).
 artefact-hunt-rule = { path = "../artefact-hunt-rule" }
 

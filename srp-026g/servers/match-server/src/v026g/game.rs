@@ -137,6 +137,7 @@ mod driven;
 mod late_join;
 mod live;
 mod start;
+mod lab;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile};
 
@@ -719,6 +720,8 @@ struct Peer {
     /// The parts of its client reports logged so far (client patch 126,
     /// `Carrier::key`): each once, however often the client resends it.
     reports_heard: BTreeSet<(u8, u8, u8)>,
+    /// Its weapon lab saves, gathered from their carriers (a lab match only).
+    lab_saves: weapon_lab::wire::Saves,
     executable: super::executable::Receiver,
     /// Its game's resource check (`resource_checks`): offered, asked, logged.
     checks: super::resource_checks::Check,
@@ -1030,6 +1033,8 @@ pub(crate) struct Game {
     /// respawns a live player in the chosen kit where it stands. At most as
     /// many lives more than its deaths: [`PlayerResult::kit_changes`].
     kit_changes: Vec<u16>,
+    /// A weapon lab match's tables and change (`SRP_WEAPON_LAB`); none in any other.
+    pub(crate) lab: Option<super::weapon_lab::Lab>,
     /// By place: whether a game of it loading long is left behind
     /// (`late_join::LOADING_GRACE`).
     load_waits: Vec<late_join::LoadWait>,
@@ -1113,6 +1118,8 @@ impl Game {
             best_streaks: vec![0; players],
             kill_pairs: kill_cap::Pairs::default(),
             kit_changes: vec![0; players],
+            lab: (formed.weapon_lab == survarium::v026g::match_msgs::static_info::WeaponLab::On)
+                .then(super::weapon_lab::Lab::default),
             load_waits: vec![late_join::LoadWait::First; players],
             ending: None,
             finished_at: None,
@@ -1428,6 +1435,7 @@ impl Game {
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
             reports_heard: BTreeSet::new(),
+            lab_saves: weapon_lab::wire::Saves::default(),
             executable: super::executable::Receiver::default(),
             checks: super::resource_checks::Check::default(),
             code: super::executable::Blocks::default(),
@@ -1709,6 +1717,7 @@ impl Game {
             || self.accept_executable(index, id, payload, now)
             || self.accept_report(index, id, payload)
             || self.accept_prepared(index, id, payload)
+            || self.accept_weapon_lab(index, id, payload)
         {
             return;
         }
@@ -1758,6 +1767,7 @@ impl Game {
                     // The client set its own generation to 0xFF with it.
                     peer.generation = Generation::AT_READY;
                     log::info!("Match {:#x}: player {index} has loaded", self.id);
+                    self.lab_heard(index, true);
                     if self.loaded_behind(index, now) {
                         return;
                     }
@@ -3824,6 +3834,8 @@ impl Game {
             return;
         }
         let clock = self.clock(now);
+        // The weapon lab's switch: discarded unless it is the one awaited.
+        let lab_allowed = self.lab_input_allowed(index, value);
         let late_inputs = self.settings.late_inputs;
         let reach = self.late_relay_reach(index);
         let Some(peer) = self.peers[index].as_mut() else {
@@ -3851,14 +3863,12 @@ impl Game {
         let mut relayed_time = time;
         let behind = estimated_lag(peer, now).map_or(0, |lag| lag.max(0) as u32);
         forget_placed(&mut peer.placed_profiles, clock);
-        match place(
-            late_inputs,
-            clock,
-            time,
-            &peer.placed_profiles,
-            clock.saturating_sub(behind),
-            reach,
-        ) {
+        let placing = if lab_allowed {
+            place(late_inputs, clock, time, &peer.placed_profiles, clock.saturating_sub(behind), reach)
+        } else {
+            Placing::Discard
+        };
+        match placing {
             Placing::Keep => {}
             Placing::Discard => {
                 if peer.discarded.len() == MISSED_KEPT {
@@ -3889,6 +3899,7 @@ impl Game {
         if matches!(ProfileInput::parse(value), ProfileInput::Kit(_)) {
             self.note_kit_choice(index, relayed_time);
         }
+        self.lab_switched(index, value, relayed_time);
         let what = Relayed::Profile {
             tick: relayed_tick,
             value,
@@ -5015,6 +5026,7 @@ impl Game {
             self.id,
             input_summary(peer)
         );
+        self.lab_heard(index, false);
         if !was_in {
             return;
         }

@@ -609,6 +609,8 @@ pub struct Client {
     /// What a correct server never causes.
     pub faults: Vec<String>,
     pub executable_replies: Vec<srp_validate::executable::Reply>,
+    /// The weapon lab's messages it was sent (`weapon_lab::wire::Message`).
+    pub lab: Vec<weapon_lab::wire::Message>,
     /// The resource checks' requests it was sent (`srp_validate::checks`).
     pub check_requests: Vec<Vec<u8>>,
     /// Leaves the game drops (tick, player): sent before it played the
@@ -716,6 +718,7 @@ impl Client {
             skipped: Vec::new(),
             faults: Vec::new(),
             executable_replies: Vec::new(),
+            lab: Vec::new(),
             check_requests: Vec::new(),
             dropped_leaves: Vec::new(),
             auto_prepare: true,
@@ -1138,6 +1141,13 @@ impl Client {
         if id == id::STATIC_INFO && payload.starts_with(&srp_validate::checks::REQUEST_MAGIC) {
             if srp_validate::checks::Request::parse(payload).is_some() { self.check_requests.push(payload.to_vec()); }
             else { self.faults.push("invalid resource check request".into()); }
+            return;
+        }
+        if id == id::STATIC_INFO && payload.starts_with(&weapon_lab::wire::MAGIC) {
+            match weapon_lab::wire::Message::decode(payload) {
+                Some((_, message)) => self.lab.push(message),
+                None => self.faults.push("invalid weapon lab message".into()),
+            }
             return;
         }
         if id == id::STATIC_INFO && payload.starts_with(&srp_validate::executable::REPLY_MAGIC) {

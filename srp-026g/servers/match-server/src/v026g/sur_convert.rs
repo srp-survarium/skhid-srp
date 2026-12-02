@@ -285,6 +285,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         match_level: 1,
         score_weights: static_info::score_weights(map.map().mode.rules()),
         privacy: static_info::Privacy::Public,
+        weapon_lab: static_info::WeaponLab::Off,
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
         .map_err(|error| format!("the options: {error}"))?;
@@ -734,6 +735,8 @@ impl Gather {
                         continue;
                     };
                     if whole.starts_with(&srp_validate::executable::REPLY_MAGIC) { continue; }
+                    // A lab match is never recorded; one would not play out with its values.
+                    if whole.starts_with(&weapon_lab::wire::MAGIC) { continue; }
                     let clock = (i64::from(record.at_ms) - self.offset).max(0) as u32;
                     if let Ok(prepare) = late_join::Prepare::decode(&whole, dictionary) {
                         let first = self.prepared.entry(prepare.proposal.place).or_insert(clock);
@@ -1518,6 +1521,7 @@ mod tests {
             match_level: 1,
             score_weights: [0.0; SCORE_EVENTS],
             privacy: static_info::Privacy::Public,
+            weapon_lab: static_info::WeaponLab::Off,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         let mut records = vec![
@@ -1965,6 +1969,7 @@ mod tests {
             match_level: 1,
             score_weights: [0.0; SCORE_EVENTS],
             privacy: static_info::Privacy::Public,
+            weapon_lab: static_info::WeaponLab::Off,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         for place in 0..3u8 {

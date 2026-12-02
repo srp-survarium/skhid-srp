@@ -38,6 +38,8 @@ recoil = { path = "../../crates/recoil" }
 weapon-pickup = { path = "../../crates/weapon-pickup" }
 # Client patch 180's throw-back command (Return to Sender), checked against the kits' skills.
 technical-skills = { path = "../../crates/technical-skills" }
+# The weapon lab (`v026g::weapon_lab`): its values, messages and switch, as the games speak them.
+weapon-lab = { path = "../../crates/weapon-lab" }
 
 # The replay conversion thread runs at nice 19 (`v026g::replay`).
 [target.'cfg(target_os = "linux")'.dependencies]
