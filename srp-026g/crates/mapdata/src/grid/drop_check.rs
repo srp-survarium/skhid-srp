@@ -105,13 +105,9 @@ const MIN_BLOCK_SWEEP_M: f32 = 0.5;
 /// [`MIN_BLOCK_SWEEP_M`], at most 1.5 m), meets a face the walk does not stand on: one steeper than the walk's slope limit, or
 /// one facing down.
 pub(super) fn walk_line_blocked(world: &Collision, s: &Settings, body: &super::Body, from: Vec3, to: Vec3) -> bool {
-    walk_line_blocked_to(world, s, body, from, to, body.crouch_height)
-}
-
-fn walk_line_blocked_to(world: &Collision, s: &Settings, body: &super::Body, from: Vec3, to: Vec3, high: f32) -> bool {
     const MARGIN_M: f32 = 0.04;
     let start = out_of_walls(world, from);
-    let low = s.step_height;
+    let (low, high) = (s.step_height, body.crouch_height);
     let flat_way = Vec3::new(to.x - start.x, 0.0, to.z - start.z);
     let len = flat_way.x.hypot(flat_way.z);
     if len < 1e-3 || high - low <= 2.0 * MARGIN_M {
@@ -930,6 +926,16 @@ impl WalkGrid {
         if clears_top(&walks, b) {
             return Verdict::Keep;
         }
+        let crouched = STARTS.map(|off| rest(Stance::Crouched, CROUCH_MPS, off, to));
+        // [blocked walk-offs] When every standing line is NoMove (boxed in at standing height), duck cleanly if a steady
+        // crouched walk-off lands on `b`'s top (overhead bar/beam/tree root); otherwise preserve baseline `no_client_way`
+        // (crouch-height sweep only — never standing-height Blocked) so steep-slope/doorway exits stay connected.
+        if walks.iter().all(|w| *w == DropWalk::NoMove) {
+            if clears_top(&crouched, b) {
+                return Verdict::Pressed(b, Takeoff::WalkOffCrouched, Share::UNFLOWN);
+            }
+            return if self.no_client_way(world, s, &walks, a, from, to) { Verdict::Blocked } else { Verdict::Keep };
+        }
         let standing_clear = walks.iter().filter(|w| stopped(w)).count() <= 1;
         // [D2] A walk line that overshoots the link's own landing (a ledge) and comes to rest deeper than the harmless fall under
         // the take-off ([`super::Body::max_drop`]) is re-aimed there only when no other client way takes the body down within it
@@ -967,10 +973,9 @@ impl WalkGrid {
         // [A389] No cut on the walk alone (a link is cut only where no client action takes the body down there): a walk line's own landing on a floor lower down, then the crouched walk-off, then the jumps off the edge.
         // [D2] Within the harmless fall.
         let lower = |feet: Vec3| self.rest_floor(feet).filter(|&g| g != a && self.position(g).y < from.y - self.body.step && within_fall(g));
-        // If standing could not drop cleanly (e.g. an overhead beam, railing top bar, or chest-height tree root) but a steady
-        // crouched walk-off lands on the link's own top, prefer WalkOffCrouched directly over a stop-blend release.
-        let crouched = STARTS.map(|off| rest(Stance::Crouched, CROUCH_MPS, off, to));
-        if clears_top(&crouched, b) {
+        // If standing was blocked by an overhead beam, railing top bar, or chest-height tree root (!standing_clear)
+        // and a steady crouched walk-off lands on the link's own top, prefer WalkOffCrouched over stop-blend release.
+        if !standing_clear && clears_top(&crouched, b) {
             return Verdict::Pressed(b, Takeoff::WalkOffCrouched, Share::UNFLOWN);
         }
         // [A1b] The walk-off at release: on the link's own landing before a walk line's landing elsewhere (the shallow ledge a
@@ -995,6 +1000,9 @@ impl WalkGrid {
         // [taught presses] The crouched walk-off and the jumps off the edge are other key scripts than the standing walk-off: the
         // link carries the one that takes the body down (before, it was stored as a standing walk-off, and kept as the plain
         // Drop link where it came down on the link's own top).
+        if clears_top(&crouched, b) {
+            return Verdict::Pressed(b, Takeoff::WalkOffCrouched, Share::UNFLOWN);
+        }
         if let Some(g) = match crouched[0] {
             DropWalk::LandsAt(feet, _) => lower(feet),
             _ => None,
@@ -1012,19 +1020,15 @@ impl WalkGrid {
         }
         // [D2] No way down within the harmless fall: the walk's own deep landing, at its true depth (re-aimed where walking at it
         // arrives, else taught), as before.
-        // [blocked walk-offs] No client way tried goes down; where a wall or a ceiling stands on every line (crouched or standing
-        // height), or every standing line stayed on top (Held/NoMove with at least one Held) while crouched/release/jump all
-        // failed, the link is Blocked (a walk-off is then removed, not kept as one no way lands from). When every standing line
-        // was NoMove and neither wall sweep hit (a start boxed in by its placing with an open drop), keep as before.
+        // [blocked walk-offs] No client way tried goes down; where a wall or a ceiling no gait passes stands on every line, or
+        // every standing line stayed on top (Held/NoMove with at least one Held) while crouched/release/jump all failed,
+        // the link is Blocked (a walk-off is then removed, not kept as one no way lands from). Unsettled stays Cut.
         deep.map_or_else(
             || {
                 if self.lines_blocked(world, s, from, to)
-                    || self.lines_blocked_standing(world, s, from, to)
                     || (walks.iter().all(stopped) && walks.contains(&DropWalk::Held))
                 {
                     Verdict::Blocked
-                } else if walks.iter().all(|w| *w == DropWalk::NoMove) {
-                    Verdict::Keep
                 } else {
                     Verdict::Cut
                 }
@@ -1033,19 +1037,22 @@ impl WalkGrid {
         )
     }
 
+    /// [blocked walk-offs] Whether no client way goes down a walk-off from `a` (at `from`) toward `to`, its standing walk lines
+    /// `walks` (the [`STARTS`] lines): no line's body moves ([`DropWalk::NoMove`]), a wall or a ceiling no gait passes stands on
+    /// every line ([`walk_line_blocked`]), and no jump off the edge lands ([`Self::jumped_down`]).
+    fn no_client_way(&self, world: &Collision, s: &Settings, walks: &[DropWalk; 3], a: u32, from: Vec3, to: Vec3) -> bool {
+        let len = flat(from, to).max(1e-3);
+        walks.iter().all(|w| *w == DropWalk::NoMove)
+            && self.lines_blocked(world, s, from, to)
+            && self.jumped_down(world, s, a, from, ((to.x - from.x) / len, (to.z - from.z) / len)).is_none()
+    }
+
     /// [blocked walk-offs] Whether a wall or a ceiling no gait passes stands on every [`STARTS`] line from `from` toward `to`
     /// ([`walk_line_blocked`]).
     fn lines_blocked(&self, world: &Collision, s: &Settings, from: Vec3, to: Vec3) -> bool {
         let len = flat(from, to).max(1e-3);
         let side = Vec3::new(-(to.z - from.z) / len, 0.0, (to.x - from.x) / len);
         STARTS.iter().all(|&off| walk_line_blocked(world, s, &self.body, from + side * off, to + side * off))
-    }
-
-    /// Whether a wall or a ceiling at standing height stands on every [`STARTS`] line from `from` toward `to`.
-    fn lines_blocked_standing(&self, world: &Collision, s: &Settings, from: Vec3, to: Vec3) -> bool {
-        let len = flat(from, to).max(1e-3);
-        let side = Vec3::new(-(to.z - from.z) / len, 0.0, (to.x - from.x) / len);
-        STARTS.iter().all(|&off| walk_line_blocked_to(world, s, &self.body, from + side * off, to + side * off, self.body.stand_height))
     }
 
     /// [blocked walk-offs] The walk-offs of this grid as it stands (its Drop links and walk-off GapDrops) whose landing pass verdict
