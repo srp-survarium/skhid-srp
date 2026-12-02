@@ -23,7 +23,7 @@
 
 use super::context::Context;
 use super::hook::Thread;
-use super::world::read;
+use super::world::{Player, read};
 use crate::raw;
 
 /// The channel's name, as the content writes it.
@@ -386,6 +386,27 @@ impl<'c, 't> ClipPick<'c, 't> {
     /// The pick the game's code goes on with.
     pub fn choose(self, clip: ReloadClip) {
         self.ctx.set_reg(self.register, clip.bit());
+    }
+}
+
+impl Player<'_> {
+    /// The gun in its hands is in a round-by-round reload (the pump and bolt
+    /// guns' state 306, weapon_core_shotgun_reload_state): the reload that a
+    /// fire or aim bit in the input ends once a round is in (its one_round ->
+    /// finish transition, 0x339DE0).
+    pub fn reloading_round_by_round(&self) -> bool {
+        // SAFETY: the live player's held object (+128h), 0 for none.
+        let Some(held) = (unsafe { self.this.held_item() }) else { return false };
+        // SAFETY: an item's vtable, its first dword.
+        let class = unsafe { read(held.vtable()) };
+        if class != raw::image::WEAPON_VTABLE && class != raw::image::WEAPON_CORE_VTABLE {
+            return false;
+        }
+        // SAFETY: a weapon (its vtable says so): the state it is in (+330h),
+        // its state machine's current one, alive with the weapon.
+        let Some(state) = (unsafe { held.weapon().state() }) else { return false };
+        // SAFETY: a state's vtable, its first dword.
+        unsafe { read(state.vtable()) == raw::image::SHOTGUN_RELOAD_STATE_VTABLE }
     }
 }
 
