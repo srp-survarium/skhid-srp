@@ -798,12 +798,15 @@ def single(v):
 def pierce_kept(pierce, armor):
     """What a wall of material `armor` leaves of a bullet of piercing `pierce` (its damage, speed and
     piercing are all multiplied by it; 0 or less stops it), as survarium::bullet::try_pierce 0x32D960
-    computes it with exe patch 175, in single precision: 1 - (A / P)^2, 1 when A is 0. No thickness
+    computes it with exe patch 175, in single precision: 1 - q^3 (2 - q), q = A / P, 1 when A is 0. No thickness
     and no angle: every wall of the material alike. Asked only of a bullet the wall lets through."""
     if armor == 0:
         return 1.0
     q = single(armor / pierce)
-    return single(1 - single(q * q))
+    if q >= 1:
+        return single(1 - q)
+    t = single(single(1 - q) + 1)
+    return single(1 - single(single(single(t * q) * q) * q))
 
 
 def pierce_lines(read, paths, spec):
