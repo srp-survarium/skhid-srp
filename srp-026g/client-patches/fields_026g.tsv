@@ -2156,3 +2156,4 @@ vostok::physics::bt_collision_object	root_shape	0xD4	ptr<vostok::physics::bt_col
 vostok::free_region_frame	base	0x2C	u32	VirtualQuery's BaseAddress in the region filler at E9FE8
 vostok::free_region_frame	minimum_low	0x54	u32	minimum eligible region size, low word (E9FAA)
 vostok::free_region_frame	minimum_high	0x58	u32	minimum eligible region size, high word (E9FA2)
+survarium::weapon_animations_frame	stand_move	0x10	u32	weapon_core::selected_animations' (0x2E10B0) copy of the logic state's movement id (0x2E10DD, [state+24h]; player_logic_state movement): 0 stand_on_site, 2 stand_run, 3 stand_sprint, 4 stand_jump; read at 0x2E113F, its stand-state test of the recoil expression

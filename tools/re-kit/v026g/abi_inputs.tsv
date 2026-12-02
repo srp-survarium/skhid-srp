@@ -7127,3 +7127,6 @@ va	name	location	role	basis
 0x00339de0	survarium::weapon_core_shotgun_reload_state::finish_reload_predicate	ECX	the state (thiscall, the fsm's bound predicate)	observed
 0x00339ea0	survarium::weapon_core_shotgun_reload_state::round_in_and_firing [descriptive]	ECX	the state (0x339E45; also the start->finish predicate)	observed
 0x00339ee0	survarium::weapon_core_shotgun_reload_state::round_in_and_aiming [descriptive]	EAX	the state (mov eax,edi at 0x339E50)	observed
+0x002e10b0	survarium::weapon_core::selected_animations	ESP+10h at 0x2E113F	the logic state's movement id (copied at 0x2E10DD): the stand state's 3 (sprint) and 4 (jump) skip get_recoil_expression 0x2E1210, crouch (EBX 1) and the other stand movements take it	observed
+0x00391a20	vostok::animation::animation_player::compute_bone_matrix	EAX	the animation player (player+750h; its mixing tree at +0E100h: +10h the animation states, B0h each, +20h their count)	observed
+0x00391a20	vostok::animation::animation_player::compute_bone_matrix	EDX	the bone's index (computed_head_transform: bone "Item")	inferred
