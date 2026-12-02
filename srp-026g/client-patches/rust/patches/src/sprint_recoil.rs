@@ -11,6 +11,8 @@
 //! jumped by that in one frame at every sprint press and release. Neither
 //! state can fire (fire_pred 0x2E3CB0 refuses a jump and a sprint's
 //! transition), so keeping them adds no recoil kick there.
+//! The three clips have no event channel and no root motion, so they move
+//! nobody; a tree in a sprint or jump holds them as a tree leaving one did.
 #![forbid(unsafe_code)]
 
 use crate::vostok::weapon_animations::StandMove;
