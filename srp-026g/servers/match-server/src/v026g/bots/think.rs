@@ -905,7 +905,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         grenade,
         thrower: super::arc::Thrower {
             feet: me.feet,
-            crouched: me.crouched() || bot.hurt.leg_damage.at(now) == super::legs::LegGate::Stand,
+            crouched: me.throw_crouched() || bot.hurt.leg_damage.at(now) == super::legs::LegGate::Stand,
             launch_ms: super::arc::launch_after_ms(hold_ms),
         },
     };

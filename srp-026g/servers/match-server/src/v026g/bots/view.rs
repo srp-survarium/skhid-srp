@@ -296,6 +296,14 @@ pub fn close_fix_contact(
 
 impl PlaceView {
     pub fn crouched(&self) -> bool {
+        self.keys & key::CROUCH != 0
+    }
+
+    /// Actual stance for grenade/smoke release height: crouched when either the crouch key is
+    /// held or the body's capsule / broken-legs state forces crouch. Kept separate from
+    /// [`Self::crouched`] so friendly-fire height checks and standing-stance checks keep using
+    /// the key stance.
+    pub fn throw_crouched(&self) -> bool {
         self.keys & key::CROUCH != 0 || self.capsule_crouched
     }
 

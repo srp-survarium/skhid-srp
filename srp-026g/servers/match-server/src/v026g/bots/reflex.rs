@@ -2437,13 +2437,13 @@ impl GrenadeStats {
 /// [play 20] `me` as the thrower of a throw it plans: its feet and stance now, its grenade leaving the hand after the
 /// throw's own hold, drawn at its roll (`grenade_hold`, [`arc::launch_after_ms`]).
 fn planned_thrower(me: &PlaceView, hold_ms: u32) -> arc::Thrower {
-    arc::Thrower { feet: me.feet, crouched: me.crouched(), launch_ms: arc::launch_after_ms(hold_ms) }
+    arc::Thrower { feet: me.feet, crouched: me.throw_crouched(), launch_ms: arc::launch_after_ms(hold_ms) }
 }
 
 /// Real frag tap reach from `me` over `target_y`, at least `c.grenade_m.1`.
 fn frag_max_reach(me: &PlaceView, target_y: f32, c: &CombatTuning) -> f32 {
     let thrower =
-        arc::Thrower { feet: me.feet, crouched: me.crouched(), launch_ms: arc::launch_after_ms(0) };
+        arc::Thrower { feet: me.feet, crouched: me.throw_crouched(), launch_ms: arc::launch_after_ms(0) };
     thrower
         .max_range(arc::Grenade::bots(), target_y.min(thrower.release_y()))
         .unwrap_or(c.grenade_m.1)
@@ -4626,7 +4626,7 @@ impl Reflex {
             grenade: *super::smoke::SmokeGrenade::of_game_data(),
             thrower: arc::Thrower {
                 feet: me.feet,
-                crouched: me.crouched(),
+                crouched: me.throw_crouched(),
                 launch_ms: arc::launch_after_ms(hold_ms),
             },
         };
@@ -6621,7 +6621,7 @@ impl Reflex {
                     .locate(me.feet, 1.5)
                     .is_none_or(|node| tactics.world.grid.can_stand(node))
             });
-            if me.crouched() && can_stand_here && checks_left > 0 {
+            if me.crouched() && !me.capsule_crouched && can_stand_here && checks_left > 0 {
                 checks_left -= 1;
                 let standing = me.as_standing();
                 if weigh_throw(&standing, view, at, error, c, hold_ms, true, ground).is_ok() {
@@ -16397,7 +16397,8 @@ mod tests {
             capsule_crouched: true,
             ..body(0, 0, Vec3::ZERO, 0.0)
         };
-        assert!(capsule_crouched.crouched());
+        assert!(!capsule_crouched.crouched());
+        assert!(capsule_crouched.throw_crouched());
         assert!((planned_thrower(&capsule_crouched, HOLD_MS).release_y() - arc::RELEASE_UP_M.1).abs() < 1e-4);
 
         // 3. Emergency cancel: cancels Turning frag/smoke throws, never cancels pressed/held throws.
