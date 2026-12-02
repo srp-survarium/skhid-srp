@@ -119,7 +119,7 @@ impl<'t> WorldLoad<'t> {
         Receiver::Playing { local }
     }
 
-    /// A message the world carries (patch 277, `srp_validate::carried`),
+    /// A message the world carries (patch 278, `srp_validate::carried`),
     /// handed to its own handler as the dispatch hands it one that came
     /// (`network_client::on_match_packet_received` 0x27A300, its cases
     /// 0xE9, 0xEA, 0xEB/0xEC and 0xF3): a reader at its payload, the client.

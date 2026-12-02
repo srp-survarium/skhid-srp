@@ -12,6 +12,7 @@ uses = ["artefact_carry"]
 [[hook]]
 site = "game.query_base_resources"
 handler = "on_register"
+order = 0
 
 # the cook: a copy of the client tdm cook's vtable, create and size ours
 [[vtable]]

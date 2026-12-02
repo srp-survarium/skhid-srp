@@ -1,4 +1,4 @@
-# Patch 277: a resync's world carries its replay (srp_validate::carried, match.md section 30):
+# Patch 278: a resync's world carries its replay (srp_validate::carried, match.md section 30):
 # the others' inputs and the roster changes after the world's time, after its effects in the
 # same 0xE8. Patch 87 parses them with the world and hands them to world_replay::feed, which
 # gives each carried message to its own handler before the load. And no world older than the
@@ -6,7 +6,7 @@
 # older world's parts could still complete during the newer one's way. The game says it takes
 # carried replays in its 0xD8 (CARRIED_REPLAY, late_join_026g.asm's connect_capability).
 name = "world_replay"
-patch = 277
+patch = 278
 uses = ["world_check"]
 
 # process_set_time_request before its generation test: the newest 0xE5 taken

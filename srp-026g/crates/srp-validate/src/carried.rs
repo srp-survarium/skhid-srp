@@ -4,9 +4,9 @@
 //!
 //! The game reads a world from its front and stops after the effects
 //! (`game_state_history_item::deserialize` 0x324D80 never looks at the
-//! reader's end), so a game without patch 277 loads such a world as it is
+//! reader's end), so a game without patch 278 loads such a world as it is
 //! and never sees the rest; srp sends one only to a game that says
-//! [`crate::messages::CARRIED_REPLAY`] in its 0xD8. Patch 277 hands each
+//! [`crate::messages::CARRIED_REPLAY`] in its 0xD8. Patch 278 hands each
 //! message to its own native handler before the load, as if it had come
 //! just before the world: the input lists and events outlive the load (mode
 //! 1), and the load's catch-up plays them. One message, so the world never

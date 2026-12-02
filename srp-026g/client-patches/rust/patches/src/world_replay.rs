@@ -1,4 +1,4 @@
-//! Patch 277: a resync's world carries its replay (`srp_validate::carried`,
+//! Patch 278: a resync's world carries its replay (`srp_validate::carried`,
 //! match.md section 30), and no world older than the newest 0xE5 taken loads.
 //!
 //! - **The replay.** Patch 87 parses the world and the replay it carries,

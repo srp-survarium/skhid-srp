@@ -19,7 +19,7 @@ pub const PREPARED_SIZE: usize = 20;
 /// 0x02 more (0x82/0x83), and with the exact-tick upload requests
 /// (`srp_validate::messages::EXACT_WORLDS`, patch 211) 0x04 more (0x86/0x87),
 /// and with a resync's replay carried in its world
-/// (`srp_validate::messages::CARRIED_REPLAY`, patch 277) 0x08 more (0x8E/0x8F).
+/// (`srp_validate::messages::CARRIED_REPLAY`, patch 278) 0x08 more (0x8E/0x8F).
 /// The low bit enables debug logging in either dialect.
 /// The stock writer sends 0 or 0xff: testing bit 7 alone is insufficient.
 /// Released snapshot-upload patches do not support this dialect.

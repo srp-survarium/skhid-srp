@@ -113,7 +113,7 @@ impl UploadRequest {
 pub const EXACT_WORLDS: u8 = 0x04;
 
 /// The bit of 0xD8's debug byte by which a game says it takes a resync's
-/// replay inside its world (patch 277, [`crate::carried`]).
+/// replay inside its world (patch 278, [`crate::carried`]).
 pub const CARRIED_REPLAY: u8 = 0x08;
 
 /// Bit 30 of an input's actions: the second sight's switch key
@@ -495,8 +495,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // Entries `{tag, len, bytes}`, each tag once: the whole map id's
         // `{4, 2, id}` (over a byte, its low byte the options' byte),
         // Blackout's `{2, 1, 1}`, Freeze Tag's `{6, 1, 1}` or a
-        // free-for-all's `{3, 2, kills to win}` (a u16, never 0), which only
-        // a roster of own sides has, the faces' `{5, roster, a face a place}`
+        // free-for-all's `{3, 2, kills to win}` (a u16, never 0) or Catch the
+        // Battery's `{10, 1, 1}`, one of which a roster of own sides has, the faces' `{5, roster, a face a place}`
         // (not every one face 0; a face the game's data does not list is
         // drawn as face 0), and after Blackout's or Freeze Tag's entry the
         // notices' `{7, roster, 0 or 1 a place}`, and a private room's
@@ -527,6 +527,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                 [3, 2, low, high, ..] => {
                     own_sides && (*low, *high) != (0, 0) && !core::mem::replace(&mut mode, true)
                 }
+                // Catch the Battery's: own sides, no kill target.
+                [10, 1, 1, ..] => own_sides && !core::mem::replace(&mut mode, true),
                 [5, len, entry @ ..] if *len == roster => {
                     entry
                         .get(..usize::from(roster))

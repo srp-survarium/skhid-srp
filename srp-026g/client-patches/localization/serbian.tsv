@@ -2553,6 +2553,8 @@ st_finish_match_mode_05_loser_message	Poraz. Neprijateljski tim je završio istr
 st_finish_match_mode_05_winner_message	Pobeda! Vaš tim je završio istraživanje anomalne aktivnosti.
 st_finish_match_mode_08_loser_message	Poraz. Nemate najviše ubistava
 st_finish_match_mode_08_winner_message	Pobeda! Imate najviše ubistava
+st_finish_match_mode_19_loser_message	Poraz. Neko je držao bateriju duže od vas
+st_finish_match_mode_19_winner_message	Pobeda! Najduže ste držali bateriju
 st_first_weapon_action	Oružje 1
 st_fix	Popravi
 st_fn_fnc_description	Belgijska jurišna puška kalibra 5,56x45, razvijena u FN Herstalu sedamdesetih. Usvojila ju je belgijska vojska, a licencne verzije koriste Švedska i Indonezija. Okvir prima 30 metaka. Pojedinačna i automatska paljba.
@@ -2904,6 +2906,8 @@ st_mode_12_description	Zamrzni sve protivnike. Pobeđuje prvi tim koji dobije 5 
 st_mode_12_name	Zamrzavanje
 st_mode_13_description	Pronađite artefakt "Sjaj Šume" i donesite ga u svoju bazu. Sakupite 5 artefakata da biste pobedili.
 st_mode_13_name	Lov na artefakt
+st_mode_19_description	Svako se bori za sebe. Vreme dok nosite bateriju se računa i ostaje i posle smrti i gubitka baterije. Pobeđuje onaj ko prvi zadrži bateriju ukupno 2:00; kada istekne vreme, pobeđuje onaj ko ju je najduže držao.
+st_mode_19_name	FFA: Uhvati bateriju
 st_modification_screen_edit_decal_hint	Kliknite na mesto oznake da promenite njenu veličinu i položaj.
 st_modification_screen_hint	Prevucite kamuflažu ili oznaku iz inventara na mesto za izmenu predmeta.
 st_modified	Izmenjeno
@@ -4213,12 +4217,12 @@ st_srp_medical_323_description	Dok analgetik deluje, smanjenje zaustavne moći n
 st_srp_medical_323_name	Nepokolebljiv
 st_srp_medical_324_description	Kada protivotrov počne da deluje, vraćena izdržljivost:
 st_srp_medical_324_name	Drugi dah
-st_srp_medical_331_description	Zamenjuje mesto za sekundarno oružje dodatnim džepom za zalihe.
-st_srp_medical_331_name	Džep za zalihe
 st_srp_medical_332_description	Dodatak maksimalnom zdravlju ruku i nogu (ne podiže prag bola):
 st_srp_medical_332_name	Jake kosti
 st_srp_medical_333_description	Dok protivotrov deluje, dodatak brzini punjenja:
 st_srp_medical_333_name	Koncentracija
+st_srp_medical_334_description	Obnavljanje zdravlja ga vraća u potpunosti, a ne samo delimično.
+st_srp_medical_334_name	Potpuni oporavak
 st_srp_medical_342_description	Smanjenje štete koju nanose saveznici:
 st_srp_medical_342_name	Braća po oružju
 st_srp_medical_seconds	 s
@@ -4237,6 +4241,7 @@ st_srp_microphone	Mikrofon
 st_srp_microphone_default	Podrazumevani
 st_srp_mode_artefact_hunt	Lov na artefakt
 st_srp_mode_blackout	Zaštitni uređaj: zamračenje
+st_srp_mode_catch_the_battery	FFA: Uhvati bateriju
 st_srp_mode_chargers	Zaštitni uređaj: punjači
 st_srp_mode_cowboy	FFA: Salun
 st_srp_mode_cowboy_winchester	FFA: Salun (Winchester)
@@ -4588,6 +4593,7 @@ st_stamina_spending_speed_name	Izdržljivost
 st_start_chat_action	Ćaskanje
 st_start_match_welcome_message	Pronađite baterije i donesite ih u svoju bazu!
 st_start_match_welcome_message_13	Lov na artefakt. Donesi artefakt u bazu svog tima
+st_start_match_welcome_message_19	FFA: Uhvati bateriju. Zadrži bateriju %1$s za pobedu
 st_start_match_welcome_message_2	Pronađite i zaštitite stanice za punjenje baterija!
 st_start_match_welcome_message_3	Eliminišite što više neprijatelja!
 st_start_match_welcome_message_5	Pronađite i zauzmite istraživačke uređaje!

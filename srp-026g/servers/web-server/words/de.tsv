@@ -488,6 +488,9 @@ Time limit {0}: more points wins.	Zeitlimit {0}: mehr Punkte gewinnt.
 Every player for himself.	Jeder gegen jeden.
 First to {0} kills wins.	Wer zuerst {0} Kills hat, gewinnt.
 Time limit {0}: most kills wins.	Zeitlimit {0}: die meisten Kills gewinnen.
+Carry a battery: your held time counts, through deaths and drops.	Trage eine Batterie: Die gehaltene Zeit zählt und bleibt nach Tod und Verlust der Batterie erhalten.
+First to hold a battery for {0} in all wins.	Wer zuerst insgesamt {0} eine Batterie hält, gewinnt.
+Time limit {0}: the longest held time wins.	Zeitlimit {0}: die längste gehaltene Zeit gewinnt.
 Public rooms: each FFA card draws a version.	Öffentliche Räume: jede FFA-Karte zieht eine Variante.
 Private rooms: plain FFA only.	Private Räume: nur normales FFA.
 A lethal hit freezes you in place.	Ein tödlicher Treffer friert dich an Ort und Stelle ein.
@@ -858,7 +861,7 @@ Bullet	Kugel
 D, P = weapon × ammo, D falling with distance	D, P = Waffe × Patrone, D sinkt mit der Entfernung
 {n} pellets	{n} Schrotkugeln
 Wall	Wand
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: Die Kugel bleibt in der Wand · sonst D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: Die Kugel bleibt in der Wand · sonst D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	bleibt in der Wand
 each	je
 rank	Rang
@@ -1005,6 +1008,7 @@ Protective device: blackout	Schutzeinrichtung: Blackout
 Free for all	Jeder gegen jeden
 Freeze Tag	Fang den Frost
 Artifact Hunt	Artefaktsuche
+FFA: Catch the Battery	FFA: Fang die Batterie
 FFA: Racket	FFA: Radau
 FFA: Saloon	FFA: Saloon
 FFA: Saloon (Winchester)	FFA: Saloon (Winchester)

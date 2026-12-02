@@ -140,6 +140,7 @@ vtable	slot	va	class	base	basis
 0x00a16084	0x3c	0x00316f10	survarium::player_respawn_rule_core	survarium::game_match_rule_base	observed: the rules' serialize slot (game_world_core::serialize's loop 0x2D2671..0x2D2686; its asserts name it, 0xA15EB4)
 0x00a16084	0x40	0x00316fc0	survarium::player_respawn_rule_core	survarium::game_match_rule_base	observed: the rules' deserialize slot (game_world_core::deserialize's loop 0x2D2B20..0x2D2B5D); reads what +3Ch writes
 0x00a06e8c	0x44	0x00267b10	survarium::timelimit_rule	survarium::game_match_rule_base	observed: called for each rule by game_world_core::fill_match_hud_state (0x2D36D4); the core's vtable 0xA06E2C holds a `ret 8` (0x15A4B0) there
+0x00a06c04	0x54	0x002677f0	survarium::match_time_vi_spawn_rule	survarium::match_time_vi_spawn_rule	observed: RTTI 0xA4CA34 at 0xA06C00 (.?AVmatch_time_vi_spawn_rule); slot 21, called by the rule's tick at 0x31498F after a battery's insert (vtable +9Ch)
 0x00a177d4	0x44	0x00323980	survarium::kd_stats_rule	survarium::game_match_rule_base	observed: the same slot (0xA17818); the vtable set by the constructor 0x3237A4
 0x00a1f258	0x10	0x003570a0	vostok::physics::bt_static_rigid_body	vostok::physics::base_physics_object	observed: RTTI (the locator at -4 names vostok::physics::bt_static_rigid_body); get_triangle_material (the 0.21d PDB's ?get_triangle_material@bt_static_rigid_body@physics@vostok@@UBEGH_N@Z; step_manager::on_step calls it at 0x248B75 with the hit's triangle index and compound flag, as 0.10b's source)
 0x00a1f258	0x14	0x00356d00	vostok::physics::bt_static_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_walker_behaviour (the same triangle's high two bits)
@@ -243,6 +244,14 @@ vtable	slot	va	class	base	basis
 0x009e1f98	0x0	0x00063d00	vostok::sound::composite_sound	vostok::sound::sound_emitter	observed: the composite's resource vtable, written by its constructor (0x63CCF); slot 0 its deleting destructor
 0x009e1f98	0x1c	0x001f17b0	vostok::sound::composite_sound	vostok::sound::sound_emitter	observed: slot +1Ch its propagator emitter, `lea eax,[ecx+108h]` (a folded getter, 0 for 0): what a composite's emit asks each item's sound for (0x63E18), so an item may be a composite
 0x009e1fc0	0x0	0x00063d60	vostok::sound::composite_sound	vostok::sound::sound_propagator_emitter	observed: the composite's propagator emitter (at +108h, written at 0x63CD5); slot 0 emit_sound_propagators, called for an item at 0x63E7F with the same proxy and the start delay summed: a nested composite's play (run in check_composite_nesting_026g.py)
+0x00a13dbc	0x58	0x00301470	survarium::victory_item_core	survarium::victory_item_core	observed: serialize, called by the gather rule's serialize (0x313D94) and the inventory's for a carried one (0x2FE3F3)
+0x00a13dbc	0x5c	0x00301660	survarium::victory_item_core	survarium::victory_item_core	observed: deserialize (the gather rule's 0x313E55)
+0x00a13dbc	0x9c	0x00300900	survarium::victory_item_core	survarium::victory_item_core	observed: insert(transform), called by on_match_ready (0x314037), mode 3's tick and the drop (0x300E93)
+0x00a13dbc	0xa0	0x00300690	survarium::victory_item_core	survarium::victory_item_core	observed: remove, called by remove_items (0x31408F) and the take (0x300D0E)
+0x00a042ac	0x58	0x00301470	survarium::victory_item	survarium::victory_item_core	observed: the client's battery keeps the core's serialize
+0x00a042ac	0x5c	0x00301660	survarium::victory_item	survarium::victory_item_core	observed: the client's battery keeps the core's deserialize
+0x00a042ac	0x9c	0x00246680	survarium::victory_item	survarium::victory_item_core	observed: the client's insert: the core's, then its model into the scene
+0x00a042ac	0xa0	0x002466e0	survarium::victory_item	survarium::victory_item_core	observed: the client's remove: the core's, then its models out of the scene
 0x009fc6d4	0x0	0x0025e4b0	survarium::mouse_helper	survarium::base_mouse_helper	observed: the vtable's one slot (its RTTI 0xA4667C, mouse_helper); the system cursor's point in the output window
 0x009db680	0x1c	0x00018d60	vostok::engine::engine_world	vostok::engine_user::engine	observed: engine_world's engine_user::engine vtable (its RTTI 0xA37A94 at offset 4); the game's engine pointer (game+5348h) calls it for the window's client size (0x2402BE, 0x24138B, 0x23A94F, 0x27ABA8, 0x283E0C, 0x243476)
 0x00a03ccc	0x8	0x0023dcb0	survarium::base_game_scene	survarium::base_game_scene	observed: the vtable base_game_scene's constructor 0x23DAA0 writes; a tick that asks the mouse level again after a fullscreen change
@@ -252,3 +261,10 @@ vtable	slot	va	class	base	basis
 0x009fc588	0xc	0x0025d0e0	survarium::game_world	vostok::input::handler	observed: on_mouse_move of the game world's handler (priority 7): the system's cursor (mouse_helper 0x25E4B0) is the hud's pointer; also called by game_options::on_mouse_move 0x201840 through a dynamic_cast of the scene
 0x009fd450	0xc	0x002017a0	survarium::game_options	vostok::input::handler	observed: the Esc menu's on_mouse_move (priority 5): the scene's handler's move, then its movies' pointer at game world +8Ch, +90h
 0x00a0039c	0xc	0x0026d090	survarium::login_menu	vostok::input::handler	observed: its RTTI 0xA47840 at offset ECh (+10h is 0x21E9A0, the priority: mov eax,64h); the login menu's on_mouse_move, the lobby menu's function: its cursor moves by the mouse's counts while the output window is fullscreen (+114h 0), else reads the system's (its helper +14h slot 0)
+0x00a10aac	0x1c	0x002dac00	survarium::base_player	survarium::base_player	observed: the primary vtable (its locator at 0xA10AA8 names survarium::base_player, offset 0); initialize: m_is_alive +33Ch 1 (0x2DAC24), the life's spawn time +328h (0x2DAC43), the input +32Ch/+330h 0 (0x2DAC8D, 0x2DAC99); player::initialize calls it (0x1F259F)
+0x00a10aac	0x24	0x002da790	survarium::base_player	survarium::base_player	observed: remove; game_world_core::deserialize calls it on a place's current kit with the kit-changed byte (0x2D2A68)
+0x00a10aac	0x38	0x002daf60	survarium::base_player	survarium::base_player	observed: serialize
+0x00a10aac	0x3c	0x002db490	survarium::base_player	survarium::base_player	observed: deserialize; game_world_core::deserialize calls it on the saved kit's player only (0x2D2AA0): a kit the load switches away from is removed, not restored
+0x00a10aac	0x44	0x002d86e0	survarium::base_player	survarium::base_player	observed: apply_new_input; player::apply_new_input calls it (0x1F372C)
+0x00a10aac	0x48	0x002daa60	survarium::base_player	survarium::base_player	observed: tick
+0x00a10aac	0x4c	0x002d77c0	survarium::base_player	survarium::base_player	observed: on_player_death

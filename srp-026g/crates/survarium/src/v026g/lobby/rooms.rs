@@ -1226,8 +1226,8 @@ fn members_names(key: u32, members: &[ListMember]) -> Vec<String> {
 /// (`bots` 1: [`PoolEntry::bots`]). The entries `offered` (1) first, the maps
 /// a private room's pool may hold, which the create window lists: an entry's
 /// index is the bit a pool names it by ([`bits_start`]). Then the maps only
-/// an open room's card shows (`shown`, `offered` 0: a free-for-all played
-/// with a twist only), their indices after the offered ones, a bit of none:
+/// an open room's card shows (`shown`, `offered` 0: the Catch the Battery
+/// maps a free-for-all card may draw), their indices after the offered ones, a bit of none:
 /// the movie names and draws every card, room and match by this list, and
 /// a card on a map not in it was empty (Military Warehouses, 2026-11-27).
 /// A movie of before reads the first seven fields, and lists the shown ones

@@ -512,7 +512,7 @@ impl ServerMessage {
     }
 
     /// A resync's 0xE8 payload whose world carries its replay
-    /// (`srp_validate::carried`, client patch 277): the state is the
+    /// (`srp_validate::carried`, client patch 278): the state is the
     /// world's time and body, then the tail of `replay`'s messages, always
     /// packed (the client's unpack buffer is the one bound of it). `None`
     /// when the state is over [`COMPRESSED_SNAPSHOT_BUFFER`] or a message

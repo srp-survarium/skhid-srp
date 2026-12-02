@@ -43,6 +43,7 @@ pub mod vostok;
 pub mod ragdoll;
 pub mod blackout;
 pub mod artefact_hunt;
+pub mod catch_battery;
 pub mod round_countdown;
 mod artefact_carry;
 pub mod suicide_key;
@@ -88,7 +89,7 @@ pub mod scaleform_temp_target;
 pub mod capture;
 pub mod map_names;
 pub mod world_check;
-// patch 277: a resync's world carries its replay
+// patch 278: a resync's world carries its replay
 pub mod world_replay;
 pub mod weapon_kit;
 pub mod music;
@@ -150,6 +151,7 @@ pub mod deserialize_guards;
 pub mod effect_presenters;
 pub mod scaleform_staging;
 pub mod effect_ready;
+pub mod pool_upload;
 pub mod particle_room;
 
 pub mod message_check;

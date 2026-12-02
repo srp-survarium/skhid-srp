@@ -1167,7 +1167,7 @@ fn winner(winner: Winner) -> Value {
         Winner::SecondTeam => json!(1),
         Winner::Draw => json!("draw"),
         // No winning team: its lines' outcomes say who won.
-        Winner::MostKills => json!("free_for_all"),
+        Winner::Solo => json!("free_for_all"),
         Winner::Unknown => Value::Null,
     }
 }

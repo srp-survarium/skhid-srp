@@ -301,6 +301,7 @@ engine_device_child_get_device	ID3D11DeviceChild+0xc	-	void engine_device_child_
 engine_device_create_texture2d	ID3D11Device+0x14	-	unsigned int engine_device_create_texture2d(struct d3d_device *device, const void *desc, const void *initial, struct hw_resource **texture)	com	
 engine_context_copy_resource	ID3D11DeviceContext+0xbc	-	void engine_context_copy_resource(struct immediate_context *context, struct hw_resource *destination, struct hw_resource *source)	com	
 engine_context_map	ID3D11DeviceContext+0x38	-	unsigned int engine_context_map(struct immediate_context *context, struct hw_resource *resource, unsigned int subresource, unsigned int map_type, unsigned int flags, void *mapped)	com	
+engine_context_update_subresource	ID3D11DeviceContext+0xc0	-	void engine_context_update_subresource(struct immediate_context *context, struct hw_resource *resource, unsigned int subresource, const void *box, const void *data, unsigned int row_pitch, unsigned int depth_pitch)	com	
 engine_d3d_resource_release	IUnknown+0x8	-	unsigned int engine_d3d_resource_release(struct hw_resource *resource)	com	
 engine_d3d_device_release	IUnknown+0x8	-	unsigned int engine_d3d_device_release(struct d3d_device *device)	com	
 engine_on_step	0x248ad0	ECX:step_manager EAX:position ESP+4:direction ESP+8:material ESP+12:view	void engine_on_step(struct step_manager *manager, const float *position, const float *direction, unsigned int foot_material, unsigned int view)	thunk	
@@ -419,6 +420,22 @@ engine_action_push	0x242580	ECX:ring EDX:event	void engine_action_push(struct ac
 engine_dependent_actions	0x240170	ESP+4:receiver ESP+8:mapped ESP+12:state	void engine_dependent_actions(struct player_input_handler *handler, unsigned int action, unsigned int state)	stdcall	
 engine_player_sound_event	0x2a6470	ECX:player_equipment_sound_effect ESP+4:animation_callback_params	unsigned int engine_player_sound_event(struct player_equipment_sound_effect *effect, struct animation_callback_params *event)	thiscall	effect: MovementEffect, event: AnimationEvent -> u32
 engine_pose_damage	0x2da5b0	ECX:player ESP+4:requester	unsigned int engine_pose_damage(struct player *player, const void *requester)	thiscall
+engine_register_ctb_cook	0x102d10	EDI:cook	void engine_register_ctb_cook(struct ctb_cook *cook)	thunk	
+engine_gather_rule_core	0x313970	ESI:rule ESP+4:query	struct ctb_rule *engine_gather_rule_core(void *rule, struct rule_query *query)	thunk	
+engine_ctb_cook_create	0x206310	ECX:cook ESP+4:query	unsigned int engine_ctb_cook_create(struct ctb_cook *cook, struct rule_query *query)	thiscall	cook: CtbCook, query: RuleQuery -> u32
+engine_ctb_cook_size	0x206300	ECX:cook	unsigned int engine_ctb_cook_size(struct ctb_cook *cook)	thiscall	cook: CtbCook -> u32
+engine_gather_rule_set_core	0x313f50	ECX:rule ESP+4:core	void engine_gather_rule_set_core(struct ctb_rule *rule, struct core_world *core)	thiscall	rule: CtbRule, core: RuleCore ->
+engine_gather_rule_match_ready	0x314000	ECX:rule ESP+4:time	void engine_gather_rule_match_ready(struct ctb_rule *rule, unsigned int time)	thiscall	rule: CtbRule, time: u32 ->
+engine_gather_rule_serialize	0x313ca0	ECX:rule ESP+4:writer	void engine_gather_rule_serialize(struct ctb_rule *rule, struct buffer_writer *writer)	thiscall	rule: CtbRule, writer: RuleWriter ->
+engine_gather_rule_deserialize	0x313dd0	ECX:rule ESP+4:reader ESP+8:dword	void engine_gather_rule_deserialize(struct ctb_rule *rule, struct buffer_reader *reader, unsigned int dword)	thiscall	rule: CtbRule, reader: RuleReader, dword: u32 ->
+engine_gather_rule_select_spawners	0x313b40	ECX:rule ESP+4:count	void engine_gather_rule_select_spawners(struct ctb_rule *rule, unsigned int count)	thiscall	rule: CtbRule, count: u32 ->
+engine_ctb_tick	0x317f10	ECX:object ESP+4:dt ESP+8:time ESP+12:step	void engine_ctb_tick(struct ctb_rule *rule, unsigned int dt, unsigned int time, unsigned int step)	thiscall	rule: CtbTickRule, dt: u32, time: u32, step: u32 ->
+engine_battery_insert	survarium::victory_item_core+0x9c	ECX:battery ESP+4:transform	void engine_battery_insert(struct victory_item_core *battery, const float *transform)	virtual	
+engine_battery_remove	survarium::victory_item_core+0xa0	ECX:battery	void engine_battery_remove(struct victory_item_core *battery)	virtual	
+engine_create_rotation	0x0725e0	ESI:matrix EDI:angles	float *engine_create_rotation(float *matrix, const float *angles)	thunk	
+engine_battery_serialize	survarium::victory_item_core+0x58	ECX:battery ESP+4:writer ESP+8:context	void engine_battery_serialize(struct victory_item_core *battery, struct buffer_writer *writer, unsigned int context)	virtual	
+engine_battery_deserialize	survarium::victory_item_core+0x5c	ECX:battery ESP+4:reader ESP+8:context ESP+12:dword	void engine_battery_deserialize(struct victory_item_core *battery, struct buffer_reader *reader, unsigned int context, unsigned int dword)	virtual	
+engine_set_rule_resource	0x0f0080	EDX:query ESP+4:resource ESP+8:allocator ESP+12:size	void engine_set_rule_resource(struct query_result_for_cook *query, struct ctb_rule *resource, void *allocator, unsigned int size)	thunk	
 engine_register_raw_input_devices	-	-	unsigned int engine_register_raw_input_devices(const void *devices, unsigned int count, unsigned int size)	dynamic
 engine_get_raw_input_data	-	-	unsigned int engine_get_raw_input_data(void *input, unsigned int command, void *data, unsigned int *size, unsigned int header)	dynamic
 engine_clip_cursor	-	-	unsigned int engine_clip_cursor(const void *rect)	dynamic

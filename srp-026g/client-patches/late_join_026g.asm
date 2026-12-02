@@ -27,7 +27,7 @@ times 128-($-$$) db 0xcc
 ; D8's stock debug flag is 00 or FF. Normalize it before advertising the
 ; experimental dialect, so debug clients send 8F and ordinary clients 8E: world receipts
 ; (02), patch 211's upload requests for a tick (04, srp_validate::messages::EXACT_WORLDS)
-; and patch 277's replay carried in a resync's world (08, CARRIED_REPLAY).
+; and patch 278's replay carried in a resync's world (08, CARRIED_REPLAY).
 connect_capability:
     and bl, 1
     or bl, 0x8e

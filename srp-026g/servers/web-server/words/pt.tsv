@@ -488,6 +488,9 @@ Time limit {0}: more points wins.	Limite de tempo {0}: vence quem tiver mais pon
 Every player for himself.	Cada um por si.
 First to {0} kills wins.	Vence o primeiro a fazer {0} abates.
 Time limit {0}: most kills wins.	Limite de tempo {0}: vence quem tiver mais abates.
+Carry a battery: your held time counts, through deaths and drops.	Carregue uma bateria: o tempo com ela conta e não se perde com a morte nem ao perder a bateria.
+First to hold a battery for {0} in all wins.	Vence quem primeiro segurar uma bateria por {0} no total.
+Time limit {0}: the longest held time wins.	Limite de tempo {0}: vence o maior tempo com a bateria.
 Public rooms: each FFA card draws a version.	Salas públicas: cada carta de FFA sorteia uma versão.
 Private rooms: plain FFA only.	Salas privadas: só FFA normal.
 A lethal hit freezes you in place.	Um golpe letal congela você no lugar.
@@ -858,7 +861,7 @@ Bullet	Bala
 D, P = weapon × ammo, D falling with distance	D, P = arma × munição, D caindo com a distância
 {n} pellets	{n} bagos
 Wall	Parede
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: a bala fica na parede · senão D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: a bala fica na parede · senão D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	fica na parede
 each	cada
 rank	rank
@@ -1005,6 +1008,7 @@ Protective device: blackout	Pegue a Bateria: blecaute
 Free for all	Todos contra Todos
 Freeze Tag	Pique-Congela
 Artifact Hunt	Caça ao Artefato
+FFA: Catch the Battery	FFA: Pegue a bateria
 FFA: Racket	FFA: Bagunça
 FFA: Saloon	FFA: Saloon
 FFA: Saloon (Winchester)	FFA: Saloon (Winchester)
