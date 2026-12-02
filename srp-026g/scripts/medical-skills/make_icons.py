@@ -3,7 +3,7 @@
 (scripts/technical-skills/make_icons.py, whose functions this uses): the item's lobby render filling
 the 77x77 square, a white badge in its bottom-right corner. Each painkiller skill shows the
 painkiller, each antitoxin skill the antitoxin, its badge telling them apart; Additional Medicine
-shows medkits and a field dressing.
+shows medkits and a field dressing, Full Recovery three Rations stacked.
 
     python3 -I make_icons.py --ammo <LobbyMenu_AmmoIcons.png> --donor <dir> --out srp-026g/flash/lobby_menu/bitmaps
 
@@ -30,6 +30,7 @@ AMMO = {
     'medikit': (0, 1276, 171, 1354),      # the Medikit [15, 1], orange
     'blue': (342, 1367, 513, 1445),       # military_medkit [16, 3]
     'bandage': (171, 97, 342, 168),       # bandages [2, 2], the field dressing
+    'rations': (342, 823, 513, 897),      # boosters/regeneration_booster.options [10, 3], the Rations
 }
 
 
@@ -81,6 +82,8 @@ def main():
         333: tech.badge(antitoxin(), tech.stopwatch),        # Concentration: reload speed
         # Additional Medicine: two medkits fanned, a field dressing in front (the owner's pick, 2026-11-22)
         322: pile((item['blue'], 54, 26, 30, 18), (item['medikit'], 54, 50, 30, -18), (item['bandage'], 46, 38, 54, 0)),
+        # Full Recovery: three Rations stacked, as their booster heals to full (the owner, 2026-12-02)
+        334: pile((item['rations'], 46, 27, 27, -10), (item['rations'], 46, 38, 38, 0), (item['rations'], 46, 50, 50, 10)),
     }
     for skill, icon in icons.items():
         icon.save(os.path.join(args.out, f'MedicalSkill069{skill}.png'))

@@ -4213,12 +4213,12 @@ st_srp_medical_323_description	Com o analgésico ativo, redução do poder de pa
 st_srp_medical_323_name	Inabalável
 st_srp_medical_324_description	Quando a antitoxina faz efeito, estamina restaurada:
 st_srp_medical_324_name	Segundo Fôlego
-st_srp_medical_331_description	Substitui o espaço da arma secundária por um bolso extra de suprimentos.
-st_srp_medical_331_name	Bolso Extra
 st_srp_medical_332_description	Bônus na vida máxima de braços e pernas (não aumenta o limite de dor):
 st_srp_medical_332_name	Ossos Fortes
 st_srp_medical_333_description	Com a antitoxina ativa, bônus na velocidade de recarga:
 st_srp_medical_333_name	Concentração
+st_srp_medical_334_description	A regeneração de vida restaura a vida por completo, não só em parte.
+st_srp_medical_334_name	Recuperação Total
 st_srp_medical_342_description	Redução do dano recebido de aliados:
 st_srp_medical_342_name	Irmãos de Guerra
 st_srp_medical_seconds	 s

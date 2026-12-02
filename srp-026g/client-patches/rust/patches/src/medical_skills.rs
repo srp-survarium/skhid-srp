@@ -95,11 +95,10 @@ impl Field {
 /// and Brothers in Arms its three as the one-rank unlock it is now).
 const PAINKILLER: Field = Field::new(0, 3, 3);
 const BANDAGING: Field = Field::new(3, 3, 2);
-const METABOLISM: Field = Field::new(6, 3, 4);
+const METABOLISM: Field = Field::new(6, 3, 3);
 const TRAINING: Field = Field::new(9, 3, 3);
 const ADRENALIN: Field = Field::new(12, 3, 3);
 const MEDICINE: Field = Field::new(15, 1, 1);
-const SUPPLY: Field = Field::new(16, 1, 1);
 const BONES: Field = Field::new(17, 3, 5);
 /// Medic left the tree (it returns in another one): its bit stays decoded.
 const MEDIC: Field = Field::new(20, 1, 1);
@@ -138,7 +137,6 @@ pub struct Skills {
     training: u8,
     adrenalin: u8,
     medicine: bool,
-    supply: bool,
     bones: u8,
     medic: bool,
     brothers: bool,
@@ -162,7 +160,6 @@ impl Skills {
             training: TRAINING.rank(medical)?,
             adrenalin: ADRENALIN.rank(medical)?,
             medicine: MEDICINE.unlock(medical)?,
-            supply: SUPPLY.unlock(medical)?,
             bones: BONES.rank(medical)?,
             medic: MEDIC.unlock(medical)?,
             brothers: BROTHERS.unlock(medical)?,
@@ -195,8 +192,10 @@ impl Skills {
         native + f32::from(self.painkiller) * 1500.0
     }
 
+    /// Metabolism: the delay after a hit before a pool regenerates, 0.5 s
+    /// sooner a rank (the owner, 2026-12-02).
     pub fn regeneration_delay_ms(self, native: u32) -> u32 {
-        native.saturating_sub(u32::from(self.metabolism) * 1000)
+        native.saturating_sub(u32::from(self.metabolism) * 500)
     }
 
     pub fn movement_speed(self, native: f32, health: f32) -> f32 {
@@ -410,7 +409,7 @@ mod tests {
     #[test]
     fn ranks_are_exact_and_invalid_profiles_are_refused() {
         // (shift, most) of modifier 43's ranked fields, then modifier 45's.
-        for (shift, most) in [(0, 3), (3, 2), (6, 4), (9, 3), (12, 3), (17, 5), (21, 1)] {
+        for (shift, most) in [(0, 3), (3, 2), (6, 3), (9, 3), (12, 3), (17, 5), (21, 1)] {
             for rank in 0..=most {
                 assert!(Skills::parse(medical(&[(rank, shift)]), 0.0).is_some());
             }
@@ -434,7 +433,7 @@ mod tests {
         for invalid in [-1.0, 0.5, f32::NAN, f32::INFINITY, 16384.0] {
             assert!(Skills::parse(0.0, invalid).is_none());
         }
-        let ranks = medical(&[(3, 0), (2, 3), (4, 6), (3, 9), (3, 12), (1, 15), (1, 16), (5, 17), (1, 21)]);
+        let ranks = medical(&[(3, 0), (2, 3), (3, 6), (3, 9), (3, 12), (1, 15), (5, 17), (1, 21)]);
         // The tree's full set: Numb Legs 2, Unflinching 4, Concentration 3,
         // Second Wind 3 and Sharp Eye 3, 2 + 4 x 16 + 3 x 128 + 3 x 1024 + 3 x 4096.
         let full = Skills::parse(ranks, 15810.0).unwrap();
@@ -449,7 +448,7 @@ mod tests {
         let s = Skills {
             painkiller: 3,
             bandaging: 2,
-            metabolism: 4,
+            metabolism: 3,
             adrenalin: 3,
             bones: 5,
             brothers: true,
@@ -465,8 +464,9 @@ mod tests {
         assert_eq!(Skills::default().pain_coefficient(0.9), 0.9);
         assert_eq!(s.pain_duration_ms(10_000.0), 14_500.0);
         assert!((s.use_time(1000.0) - 900.0).abs() < 0.001);
-        assert_eq!(s.regeneration_delay_ms(8_000), 4_000);
-        assert_eq!(s.regeneration_delay_ms(3_000), 0);
+        assert_eq!(s.regeneration_delay_ms(5_500), 4_000);
+        assert_eq!(s.regeneration_delay_ms(1_000), 0);
+        assert_eq!(Skills::default().regeneration_delay_ms(5_500), 5_500);
         assert_eq!(s.movement_speed(4.0, 0.3), 4.0);
         assert!((s.movement_speed(4.0, 0.299) - 4.6).abs() < 0.00001);
         assert!((s.movement_speed(4.0, 0.199) - 4.6).abs() < 0.00001);
@@ -479,7 +479,7 @@ mod tests {
     #[test]
     fn regeneration_starts_sooner_and_goes_to_full_health() {
         // The booster: -2 s, +100 % of the limit; a Metabolism is
-        // already in the pool's delay (8 s - 2.5 s).
+        // already in the pool's delay (5.5 s - 1.5 s).
         let booster = Regeneration::parse(-2.0, 1.0).unwrap();
         assert_eq!(booster.apply(0.03, 8_000, 0.5), (6_000, 1.0));
         assert_eq!(booster.apply(0.03, 5_500, 0.2), (3_500, 1.0));

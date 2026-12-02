@@ -4213,12 +4213,12 @@ st_srp_medical_323_description	Solange ein Schmerzmittel wirkt, Verringerung der
 st_srp_medical_323_name	Standhaft
 st_srp_medical_324_description	Wenn ein Gegengift zu wirken beginnt, wiederhergestellte Energie:
 st_srp_medical_324_name	Zweiter Atem
-st_srp_medical_331_description	Ersetzt den Platz für die Sekundärwaffe durch eine zusätzliche Vorratstasche.
-st_srp_medical_331_name	Vorratstasche
 st_srp_medical_332_description	Bonus auf die maximale Gesundheit von Armen und Beinen (erhöht nicht die Schmerzgrenze):
 st_srp_medical_332_name	Starke Knochen
 st_srp_medical_333_description	Solange ein Gegengift wirkt, Bonus auf die Nachladegeschwindigkeit:
 st_srp_medical_333_name	Konzentration
+st_srp_medical_334_description	Die Gesundheitsregeneration stellt die Gesundheit vollständig wieder her, nicht nur teilweise.
+st_srp_medical_334_name	Volle Erholung
 st_srp_medical_342_description	Verringerung des durch Verbündete erlittenen Schadens:
 st_srp_medical_342_name	Waffenbrüder
 st_srp_medical_seconds	 s

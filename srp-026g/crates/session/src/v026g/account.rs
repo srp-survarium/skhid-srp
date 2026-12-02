@@ -17,8 +17,7 @@ use survarium::v026g::golden;
 use survarium::v026g::item_params;
 use survarium::v026g::loadouts::{self, AMMO_SLOTS, KitLayout, Loadout, POCKET_SLOTS};
 pub use survarium::v026g::loadouts::{
-    ARTIFACT_CONTAINER, DEEP_POCKETS, KitPerks, KitPockets, PerkSlot, PocketRole, SUPPLY_POCKET,
-    SlotPerk,
+    ARTIFACT_CONTAINER, DEEP_POCKETS, KitPerks, KitPockets, PerkSlot, PocketRole, SlotPerk,
 };
 use survarium::v026g::lobby::{FULL_CONDITION, limits};
 use survarium::v026g::quests::FACTIONS;
@@ -713,8 +712,8 @@ impl Account {
     /// The account's skills become `skills` (of `tree`). The kits carry the
     /// skills' modifiers, so each gets a new revision, and every kit and
     /// preset is held to its layout with them ([`KitLayout::followed`]): the
-    /// pocket Deep Pockets or Supply Pocket opened, Additional Medicine's
-    /// extra medicine, a second weapon beside Deep Pockets or Supply Pocket,
+    /// pocket Deep Pockets opened, Additional Medicine's
+    /// extra medicine, a second weapon beside Deep Pockets,
     /// a second double-handed one without Terminator. A slot names units of
     /// the inventory's stack, so nothing leaves the inventory. A full pocket
     /// stays full: a skill that makes it larger fills it, as far as the
@@ -834,7 +833,7 @@ impl Account {
     }
 
     /// The kit at `kit_index` takes or declines `perk`'s slot (the lobby's click, `presets.md`):
-    /// Artifact Container's container or the pocket it was; Deep Pockets' or Supply Pocket's
+    /// Artifact Container's container or the pocket it was; Deep Pockets'
     /// pocket or the second weapon slot. What the slot that goes held (the pocket's item, the
     /// second weapon) comes off the kit and stays owned ([`KitLayout::kept`]). Whether the kit
     /// changed (a new revision). `tree` is the skills tree (`SkillsTree::shared`).
@@ -1564,10 +1563,10 @@ mod tests {
         #[rustfmt::skip]
         let rows: [Row; 14] = [
             (301, 3, 3, 1, 2, &[]), (302, 2, 0, 3, 1, &[]), (303, 2, 7, 1, 3, &[]),
-            (311, 4, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
-            (321, 3, 7, 2, 3, &[]), (322, 1, 17, 3, 5, &[331]), (323, 4, 12, 1, 4, &[]),
-            (324, 3, 7, 4, 3, &[]), (331, 1, 17, 2, 5, &[322]), (332, 5, 12, 2, 4, &[]),
-            (333, 3, 12, 4, 4, &[]), (342, 1, 0, 2, 1, &[]),
+            (311, 3, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
+            (321, 3, 7, 2, 3, &[]), (322, 1, 17, 3, 5, &[334]), (323, 4, 12, 1, 4, &[]),
+            (324, 3, 7, 4, 3, &[]), (332, 5, 12, 2, 4, &[]), (333, 3, 12, 4, 4, &[]),
+            (334, 1, 17, 2, 5, &[322]), (342, 1, 0, 2, 1, &[]),
         ];
         let skills = rows
             .iter()
@@ -1590,8 +1589,8 @@ mod tests {
     }
 
     /// Saved medical skills of the old trees (five-rank Fast Bandaging,
-    /// Metabolism and Brothers in Arms, Medic, Take Cover, both tier-5
-    /// unlocks): the points taken back
+    /// Metabolism and Brothers in Arms, Medic, Take Cover, Supply Pocket
+    /// beside Additional Medicine): the points taken back
     /// are the account's to spend again, and its kits are sent again.
     #[test]
     fn a_changed_tree_refunds_saved_skills() {
@@ -1628,15 +1627,15 @@ mod tests {
             [
                 (301, 3),
                 (302, 2),
-                (311, 4),
+                (311, 3),
                 (312, 3),
                 (321, 3),
-                (331, 1),
+                (322, 1),
                 (332, 5),
                 (342, 1)
             ]
         );
-        assert_eq!(spent(&account), 22);
+        assert_eq!(spent(&account), 21);
         assert_eq!(tree.validate(account.level(), &account.skills), Ok(()));
         assert!(
             account
@@ -1711,7 +1710,7 @@ mod tests {
 
     /// Deep Pockets' slot (the owner, 2026-11-22): taken, a pocket more and no second weapon;
     /// declined, the second weapon slot again and the pocket gone. What the slot that goes held
-    /// comes off the kit and stays owned. Supply Pocket is the same perk.
+    /// comes off the kit and stays owned.
     #[test]
     fn a_kit_makes_the_extra_pocket_a_weapon_slot_and_back() {
         use survarium::v026g::skills::slot_modifier::{DISABLE_SECOND_WEAPON, POCKET_SLOTS};
