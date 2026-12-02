@@ -470,6 +470,27 @@ enum Flight {
     Roster(ServerMessage),
 }
 
+/// How a resync's replay (the others' inputs and the roster changes after
+/// its world's time) reaches a game that plays (match.md section 30).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReplayCarrier {
+    /// As messages, after its 0xDB; its world goes once they are acked
+    /// (`send_replay`, the gate of `resync_timed`).
+    Messages,
+    /// Inside its world, after the effects (client patch 278,
+    /// `srp_validate::carried`): the world goes once its 0xDB is in, with
+    /// no round trip for the replay's acks; the game feeds the replay to
+    /// its handlers before the load.
+    World,
+}
+
+/// A resync's world with its replay in it (`Game::carried_world`): the
+/// 0xE8 payload, and how many messages it carries.
+struct Carrying {
+    payload: Vec<u8>,
+    messages: usize,
+}
+
 /// What kind of message a resynced client's world waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GateKind {
@@ -953,6 +974,8 @@ struct Peer {
     /// (patch 211, `srp_validate::messages::EXACT_WORLDS`): the desync
     /// capture asks it for the split's own tick.
     exact_worlds: bool,
+    /// How its resyncs' replays reach it (patch 278, its 0xD8).
+    replay_carrier: ReplayCarrier,
     resources_loaded: bool,
     installed_roster: usize,
     preparing: Option<LoadingProfile>,
@@ -1650,6 +1673,7 @@ impl Game {
             next_ping: now,
             patched: false,
             exact_worlds: false,
+            replay_carrier: ReplayCarrier::Messages,
             resources_loaded: false,
             installed_roster: 0,
             preparing: None,
@@ -1755,6 +1779,13 @@ impl Game {
     pub(super) fn enable_exact_worlds(&mut self, index: usize) {
         if let Some(peer) = self.peers.get_mut(index).and_then(Option::as_mut) {
             peer.exact_worlds = true;
+        }
+    }
+
+    /// The game at `index` takes a resync's replay inside its world.
+    pub(super) fn enable_carried_replay(&mut self, index: usize) {
+        if let Some(peer) = self.peers.get_mut(index).and_then(Option::as_mut) {
+            peer.replay_carrier = ReplayCarrier::World;
         }
     }
 
@@ -3239,15 +3270,25 @@ impl Game {
     /// A replay lost, or not acked in [`REPLAY_ACK_WAIT`], has the sync
     /// done again, [`REPLAY_REDONE`] times at most; then the world goes
     /// all the same.
+    ///
+    /// A game that takes its replay inside its world
+    /// ([`ReplayCarrier::World`]) is sent no replay and no gate holds its
+    /// world: it goes as soon as a snapshot does, with the others' inputs
+    /// and the roster changes after it carried (`carried_world`), a round
+    /// trip sooner. One the game's buffer cannot hold goes as before.
     fn resync_timed(&mut self, index: usize, time: u32, since: Instant, now: Instant) {
         let clock = self.clock(now);
         let id = self.id;
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
-        let Some((replayed_for, _)) = peer.replayed else {
-            self.send_replay(index, time, now);
-            return;
+        let (replayed_for, carried) = match (peer.replayed, peer.replay_carrier) {
+            (Some((replayed_for, _)), _) => (replayed_for, false),
+            (None, ReplayCarrier::World) => (time, true),
+            (None, ReplayCarrier::Messages) => {
+                self.send_replay(index, time, now);
+                return;
+            }
         };
         // Looked at every RESYNC_GATE_EVERY at most; each look is one O(1)
         // test per entry not acked yet.
@@ -3333,6 +3374,14 @@ impl Game {
             return;
         };
         if let Some(snapshot) = snapshot {
+            if carried {
+                match self.carried_world(index, &snapshot) {
+                    Some(carrying) => self.send_sync_with(index, snapshot, false, Some(carrying), now),
+                    // Over the game's buffer: the replay goes as messages.
+                    None => self.send_replay(index, time, now),
+                }
+                return;
+            }
             // The replay, every roster change and every relay up to the
             // world's time are in the game's lists first: one older than
             // the world that came after it would be moved by the game
@@ -3420,12 +3469,52 @@ impl Game {
     ///
     /// A client resynced while it plays had the inputs and the roster
     /// changes since the snapshot before (`send_replay`), all acked: it
-    /// gets the 0xE5 once more and the world.
+    /// gets the 0xE5 once more and the world. Or they are in its world
+    /// (`carrying`, `carried_world`).
     fn send_sync(&mut self, index: usize, snapshot: Snapshot, entering: bool, now: Instant) {
+        self.send_sync_with(index, snapshot, entering, None, now);
+    }
+
+    /// The others' inputs and the roster changes after `snapshot`, for the
+    /// client at `index` resynced while it plays, carried in its world
+    /// (client patch 278, `srp_validate::carried`): what `send_replay`
+    /// sends it as messages, in tick order. `None` when the state would
+    /// not fit the game's buffer.
+    fn carried_world(&self, index: usize, snapshot: &Snapshot) -> Option<Carrying> {
+        let mut replay: Vec<(u32, ServerMessage)> = self
+            .inputs
+            .iter()
+            .filter(|(at, from, _)| *at > snapshot.time && *from != index)
+            .map(|(at, from, what)| (*at, relay(*from, what)))
+            .collect();
+        replay.extend(self.roster_since(index, snapshot.time));
+        replay.sort_by_key(|(at, _)| *at);
+        let messages: Vec<ServerMessage> = replay.into_iter().map(|(_, message)| message).collect();
+        let generation = self.peers[index].as_ref()?.generation.0;
+        let payload = ServerMessage::carrying_snapshot_payload(
+            generation,
+            snapshot.time,
+            &snapshot.body,
+            &messages,
+        )?;
+        Some(Carrying {
+            payload,
+            messages: messages.len(),
+        })
+    }
+
+    fn send_sync_with(
+        &mut self,
+        index: usize,
+        snapshot: Snapshot,
+        entering: bool,
+        carrying: Option<Carrying>,
+        now: Instant,
+    ) {
         let clock = self.clock(now);
         let resync_from = self.peers[index].as_ref().and_then(|peer| peer.resync_from);
         // A client in a resync has had its replay (`send_replay`), and the
-        // relays since as they came.
+        // relays since as they came; or has it in its world.
         let replay: Vec<ServerMessage> = if resync_from.is_some() {
             Vec::new()
         } else {
@@ -3496,10 +3585,13 @@ impl Game {
         // What was held for a sync before this one is in the replay.
         peer.held.clear();
         let generation = peer.generation.0;
-        let world = if self.settings.compress_state {
-            ServerMessage::packed_snapshot(generation, snapshot.time, &snapshot.body)
-        } else {
-            ServerMessage::snapshot(generation, snapshot.time, &snapshot.body)
+        let carried = carrying.as_ref().map(|carrying| carrying.messages);
+        let payload = match carrying {
+            Some(carrying) => carrying.payload,
+            None if self.settings.compress_state => {
+                ServerMessage::packed_snapshot(generation, snapshot.time, &snapshot.body).payload()
+            }
+            None => ServerMessage::snapshot(generation, snapshot.time, &snapshot.body).payload(),
         };
         // A game with no world yet stands still until it has one: its
         // first is kept on its way for longer than the client table's
@@ -3528,17 +3620,21 @@ impl Game {
                 }
             }
         }
-        let payload = world.payload();
         // A world a game that plays waits for: its parts lost go again
         // sooner than 0xE8's 500 ms (`RESYNC_WORLD_RESEND_MIN`).
         let resend = resync_from.is_some().then(|| resend_pace(peer));
         let Some(serial) = send_world(peer, &payload, lifetime, resend) else {
             return;
         };
-        let replayed = match (resync_from, peer.replayed) {
-            (Some(since), Some((_, at))) => format!(
+        let replayed = match (resync_from, peer.replayed, carried) {
+            (Some(since), Some((_, at)), _) => format!(
                 "its replay went {} ms after its first 0xE5, the world {} ms after it",
                 at.saturating_duration_since(since).as_millis(),
+                now.saturating_duration_since(since).as_millis()
+            ),
+            (Some(since), None, Some(messages)) => format!(
+                "its world with its replay of {messages} messages in it went {} ms after its \
+                 first 0xE5",
                 now.saturating_duration_since(since).as_millis()
             ),
             _ => format!(
@@ -6203,7 +6299,11 @@ impl Game {
                         // Loaded now, the game would have lost the first
                         // inputs after the snapshot from its rings. The
                         // world on its way is of an older generation than
-                        // the next 0xE5, and skipped once that is taken.
+                        // the next 0xE5. A stock game still loads it after
+                        // that 0xE5 if it comes first (the 0xE5 does not
+                        // store its generation, 0x27B570; 0xE8 takes one at
+                        // least as new as the last world, 0x27C006); patch
+                        // 278 skips it (match.md section 30).
                         peer.slow_loads += 1;
                         let why = if clock > load_by {
                             format!(
