@@ -941,11 +941,12 @@ mod tests {
     /// head or beside the body misses.
     #[test]
     fn a_shot_at_the_chest_hits_the_torso_and_one_at_the_head_the_head() {
-        // From the front the rifle arms are in the way (the left forearm lies across the chest at 0.24 m
-        // ahead of the position): the first shape is an arm. From behind the back boxes are first.
+        // From the front the rifle arms are in the way (the left forearm lies across the chest at 0.46 m
+        // ahead of the position after rev-80 observer_turn::ON_AXIS +0.22 m): the first shape is an arm.
+        // From behind the back boxes are first.
         let (t, param) = from_the_front(10.0, 1.22, 0.0, false).expect("the chest");
         assert!(matches!(param.part(), Part::Arm | Part::Torso));
-        assert!(t > 9.5 && t < 10.5);
+        assert!(t > 9.3 && t < 10.3, "front hit distance {t}");
         let back = ray_at_body(
             Vec3::ZERO,
             FACING_Z,
@@ -999,15 +1000,17 @@ mod tests {
         assert_eq!(head.part(), Part::Head);
     }
 
-    /// The body turns with its yaw: the bladed torso lies about 0.2 m behind the position, so it is nearer to a
-    /// shooter behind it than to one in front.
+    /// The body turns with its yaw: facing the shooter exposes the front chest (nearer after rev-80
+    /// `ON_AXIS` +0.22 m), while facing away exposes the back.
     #[test]
     fn the_body_faces_its_yaw() {
         let dir = Vec3::new(0.0, 0.0, -1.0);
         let eye = Vec3::new(0.0, 1.3, 10.0);
         let faces_the_shooter = ray_at_body(Vec3::ZERO, [0.0, 1.0], false, true, eye, dir, 100.0).unwrap();
         let back_to_the_shooter = ray_at_body(Vec3::ZERO, [0.0, -1.0], false, true, eye, dir, 100.0).unwrap();
-        assert!(faces_the_shooter.0 > back_to_the_shooter.0 + 0.1, "{faces_the_shooter:?} {back_to_the_shooter:?}");
+        assert_eq!(faces_the_shooter.1, HitParam::Front, "{faces_the_shooter:?}");
+        assert_eq!(back_to_the_shooter.1, HitParam::Back, "{back_to_the_shooter:?}");
+        assert!(faces_the_shooter.0 < back_to_the_shooter.0, "{faces_the_shooter:?} {back_to_the_shooter:?}");
         // Facing +x, side on to the shooter: still a body.
         assert!(ray_at_body(Vec3::ZERO, [1.0, 0.0], false, true, eye, dir, 100.0).is_some());
     }

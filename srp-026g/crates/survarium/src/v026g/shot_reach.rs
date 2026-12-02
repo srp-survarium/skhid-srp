@@ -55,10 +55,11 @@ pub struct Layer {
 }
 
 impl Layer {
-    /// Whether the layer is one of a map's environment sounds (`weapons/environments/<level>/...`:
-    /// the 0.29a3 weapons carry Rudnya's, and no other level's exists).
+    /// Whether the layer is one of a map's environment sounds (`weapons/environments/<level>/...`
+    /// or `v069d/weapons/environments/<level>/...`).
     pub fn is_environment(&self) -> bool {
         self.collection.starts_with("weapons/environments/")
+            || self.collection.starts_with("v069d/weapons/environments/")
     }
 
     /// How far the layer is heard: the smaller of its own distance and its cull; `None` when the
@@ -92,35 +93,66 @@ pub fn layers(options: &[u8], read: Read) -> Result<Vec<Layer>, String> {
         })
         .collect();
     let mut out = Vec::new();
+    let mut visited = Vec::new();
     for composite in composites {
-        let path = format!("sounds/composite/{composite}.composite_sound");
-        let Some(bytes) = read(&path)? else {
-            continue;
-        };
-        let parsed = ConfigValue::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
-        let items = parsed
-            .get("composite_sound")
-            .and_then(|c| c.get("sound_items"))
-            .map(ConfigValue::children)
-            .unwrap_or_default();
-        for layer in items {
-            if layer.get("enabled").and_then(ConfigValue::as_bool) != Some(true) {
-                continue;
-            }
-            let (Some(file), Some(max)) = (
-                layer.get("filename").and_then(ConfigValue::as_str),
-                layer.get("max_distance").and_then(ConfigValue::as_f32),
-            ) else {
-                continue;
-            };
-            out.push(Layer {
-                collection: file.to_owned(),
-                max_m: max,
-                cull: cull_of(file, read)?,
-            });
-        }
+        walk_composite(&composite, None, &mut visited, read, &mut out)?;
     }
     Ok(out)
+}
+
+/// Recursively collects enabled layers from `composite`, descending into nested `COMPOSITE` (257)
+/// room-tagged items (rev-79/80 `gun-sounds-069d@3`) with cycle protection.
+fn walk_composite(
+    composite: &str,
+    parent_max: Option<f32>,
+    visited: &mut Vec<String>,
+    read: Read,
+    out: &mut Vec<Layer>,
+) -> Result<(), String> {
+    if visited.iter().any(|v| v == composite) {
+        return Ok(());
+    }
+    visited.push(composite.to_owned());
+    let path = format!("sounds/composite/{composite}.composite_sound");
+    let Some(bytes) = read(&path)? else {
+        visited.pop();
+        return Ok(());
+    };
+    let parsed = ConfigValue::parse(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    let items = parsed
+        .get("composite_sound")
+        .and_then(|c| c.get("sound_items"))
+        .map(ConfigValue::children)
+        .unwrap_or_default();
+    for layer in items {
+        if layer.get("enabled").and_then(ConfigValue::as_bool) != Some(true) {
+            continue;
+        }
+        let Some(file) = layer.get("filename").and_then(ConfigValue::as_str) else {
+            continue;
+        };
+        let layer_max = layer.get("max_distance").and_then(ConfigValue::as_f32);
+        let eff_max = match (parent_max, layer_max) {
+            (Some(p), Some(m)) => Some(p.min(m)),
+            (Some(p), None) => Some(p),
+            (None, Some(m)) => Some(m),
+            (None, None) => None,
+        };
+        if layer.get("resource_type").and_then(ConfigValue::as_i32) == Some(COMPOSITE) {
+            walk_composite(file, eff_max, visited, read, out)?;
+            continue;
+        }
+        let Some(max) = eff_max else {
+            continue;
+        };
+        out.push(Layer {
+            collection: file.to_owned(),
+            max_m: max,
+            cull: cull_of(file, read)?,
+        });
+    }
+    visited.pop();
+    Ok(())
 }
 
 /// How far a shot of `layers` is heard.
@@ -411,5 +443,43 @@ mod tests {
             ("wpn_d".to_owned(), Some(Reach { general_m: 21.0, with_environment_m: 240.0 })),
         ];
         assert_eq!(rows(&weapons), "wpn_a\t55.5\nwpn_b\t150\nwpn_d\t21\t240\n");
+    }
+
+    #[test]
+    fn nested_composite_layers_are_walked_recursively() {
+        let nested_root = named(vec![(
+            "composite_sound",
+            named(vec![(
+                "sound_items",
+                ConfigValue::Indexed(vec![
+                    named(vec![
+                        ("enabled", ConfigValue::Boolean(true)),
+                        ("resource_type", ConfigValue::Integer(COMPOSITE)),
+                        ("filename", string("v069d/weapons/room_outdoor")),
+                        ("max_distance", ConfigValue::Float(120.0)),
+                    ]),
+                    named(vec![
+                        ("enabled", ConfigValue::Boolean(false)),
+                        ("resource_type", ConfigValue::Integer(COMPOSITE)),
+                        ("filename", string("v069d/weapons/disabled_room")),
+                        ("max_distance", ConfigValue::Float(500.0)),
+                    ]),
+                ]),
+            )]),
+        )])
+        .to_bytes()
+        .unwrap();
+        let files = files(&[
+            ("sounds/composite/v069d/w_m.composite_sound", nested_root),
+            (
+                "sounds/composite/v069d/weapons/room_outdoor.composite_sound",
+                composite(&[("v069d/shot_col", true, 200)]),
+            ),
+            ("sounds/collections/v069d/shot_col.sound_collection", collection("v069d/shot_a")),
+            ("sounds/single/v069d/shot_a.raw_options", raw_options("v069d_far")),
+            ("sounds/spl/v069d_far.spl", spl(&[(0.0, 1.0), (150.0, 0.0)])),
+        ]);
+        // Parent composite caps max_distance to 120 m even though child is 200 m and preset culls at 150 m.
+        assert_eq!(reach_in(&weapon("v069d/w_m"), &files), Some(120.0));
     }
 }
