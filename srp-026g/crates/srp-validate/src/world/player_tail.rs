@@ -1139,7 +1139,7 @@ impl<'a> PlayerState<'a> {
         }
         self.no_effects()?;
         let kit = self.head.current_kit.get();
-        let registry = Registry::of(place, kit, inventory, &slots, &record, super::battery_records(context));
+        let registry = Registry::of(place, kit, inventory, &slots, &record, super::registry_batteries(context));
         let in_hands = self.in_hands(&registry, &slots)?;
         let owner = Owner {
             place,
@@ -1650,6 +1650,7 @@ mod tests {
             inventory: None,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
         }
     }
 
@@ -2084,6 +2085,7 @@ mod tests {
         let context = Context {
             inventory: Some(&inventory),
             dict_ids: None,
+            catch_the_battery: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
         };
@@ -2170,6 +2172,7 @@ mod tests {
         };
         let context = Context {
             inventory: Some(&inventory),
+            catch_the_battery: None,
             dict_ids: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
@@ -2481,6 +2484,7 @@ mod tests {
             let kits: [[&[Item]; crate::KITS]; 1] = [[&[], &[], &[]]];
             let inventory = Inventory { kits: &kits, body_parts: BODY_PARTS };
             let context = Context {
+            catch_the_battery: None,
                 inventory: Some(&inventory),
                 dict_ids: None,
                 artefact_hunt: None,

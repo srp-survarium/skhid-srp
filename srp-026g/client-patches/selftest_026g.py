@@ -1593,8 +1593,9 @@ def test_death_camera(original, image, before):
     identity = struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
     limits = [round(math.degrees(a), 4) for a in (yaw_max, yaw_min, pitch_up, pitch_down)] == [70, -70, 60, -40]
     pitch_slot = death_va + P.DEATH_CAMERA_PITCH
+    original = P.WARMUP_LOOK_VA + P.WARMUP_LOOK_ORIGINAL
     parts = ((0, data_at, ["call [eax+0x30]", f"call [dword {pitch_slot:#x}]", f"call {drag_end:#x}"], ["ret 0x10"],
-              {P.WARMUP_LOOK_VA}, {0xA74AEC, 0x1F1D9D3, 0xA2D79C, pitch_slot, state, state + 4}
+              {P.WARMUP_LOOK_VA, original}, {0xA74AEC, 0x1F1D9D3, 0xA2D79C, pitch_slot, state, state + 4}
               | {death_va + data_at + 4 * i for i in range(6)}),
              (P.DEATH_VIEW_OFFSET, len(code), None, ["ret 0x8"], {P.DEATH_UPDATE_VA, P.DEATH_THIRD_VA},
               {state, state + 4}))
@@ -1604,6 +1605,12 @@ def test_death_camera(original, image, before):
         and code[P.DEATH_CAMERA_PITCH:P.DEATH_CAMERA_PITCH + 4] == bytes(4) and P.ARENA_VA <= pitch_entry < P.ARENA_VA + P.ARENA_LIMIT \
         and code[identity_at:identity_at + 64] == identity \
         and set(code[data_at + 24:identity_at] + code[identity_at + 64:P.DEATH_VIEW_OFFSET]) <= {0xCC}
+    # After the kits' test, the main menu's: the game's +5838h (game_options +57F4h, its +44h) shown goes
+    # to warmup_look's .original, the one branch there.
+    look = [text for _, _, text in ndisasm(code[:data_at], death_va)]
+    good &= look[1].startswith("jz ") and look[2:7] == ["mov eax,[ecx-0x15c]", "test eax,eax", look[1],
+                                                        "cmp byte [eax+0x5838],0x0", f"jnz near {original:#x}"] \
+        and sum(branch_target(t) == original for t in look) == 1
     for begin, end, calls, rets, exits, absolute in parts:
         listing = ndisasm(code[begin:end], death_va + begin)
         starts = {address for address, _, _ in listing}
@@ -1624,7 +1631,9 @@ def test_death_camera(original, image, before):
           and P.DEATH_CAMERA_STATE_OFFSET + P.DEATH_CAMERA_STATE_SIZE <= P.LATE_JOIN_STATE_SIZE
           and abs(step_value - math.pi / 180 * 0.1) < 1e-9 and abs(aspect - 0.95492965) < 1e-7,
           f"the code at {death_va:#x} (.srpc) is death_camera_026g.section.bin ({len(code)} bytes): death_look "
-          f"begins with warmup_look's test of the kits, leaves to warmup_look ({P.WARMUP_LOOK_VA:#x}) alone, "
+          f"begins with warmup_look's test of the kits, then the main menu's (the game's +5838h: game_options "
+          f"+57F4h, +44h), shown going to warmup_look's .original ({original:#x}), and leaves to that and "
+          f"warmup_look ({P.WARMUP_LOOK_VA:#x}) alone, "
           "calls the hud's pointer (vtable+30h), patch 112's pitch entry through its dword (the build's, in .srpx) "
           "and the end of a drag (not the window's size), keeps the "
           f"drag in warmup_look's state ({look_state:#x}) and the turn at {state:#x} (the late join's page "

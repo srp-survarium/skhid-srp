@@ -8,6 +8,7 @@ members = [
   "crates/mapdata-srchash",
   "crates/research-rule",
   "crates/artefact-hunt-rule",
+  "crates/catch-battery-rule",
   "crates/resources-db",
   "crates/session",
   "crates/artefact-carry",
@@ -89,6 +90,7 @@ log = "0.4"
 binary-config-parser = { path = "crates/binary-config-parser" }
 resources-db = { path = "crates/resources-db" }
 artefact-hunt-rule = { path = "crates/artefact-hunt-rule" }
+catch-battery-rule = { path = "crates/catch-battery-rule" }
 ban-reason = { path = "crates/ban-reason" }
 sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }

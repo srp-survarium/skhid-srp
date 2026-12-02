@@ -249,6 +249,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/quiet_steps.rs`, `src/quiet_steps.toml`, `src/vostok/step.rs` (`StepSound`) | Patch 259: quiet steps, the boots' roll 1410-1414 (`../docs/notes/footsteps.md`, "Quiet steps"): at `step.sound` (0x248BEC, on_step before emit_and_play_once's position is pushed) a walker's point step sound plays on the line from this game's listener through the step, 1 / (1 - q) times as far (q his kit's `srp_quiet_steps_modifier`, patch 229), so every listener hears it 1 - q as far; sound only |
 | `rust/patches/src/shell_reload_aim.rs`, `src/shell_reload_aim.toml`, `src/vostok/reload.rs` (`Player::reloading_round_by_round`), `check_shell_reload_aim_026g.py` | Patch 272: an aim held since a round-by-round reload began does not end it (`../docs/notes/client_patch.md` 3.125): the pump and bolt guns' reload (weapon_core_shotgun_reload_state, vtable 0xA1C0B8) ends once a round is in when the input aims (0x339DE0, 0x339EE0), and an aim held or toggled on when the magazine ran dry still aims, so it loaded one round. At `input_builder.end` (order 2) the player's own game takes bit 80h out of its input while his gun is in that reload and the aim has been on since the reload's first input; let go and pressed again, it ends the reload as before. No simulation change. Checked with `check_shell_reload_aim_026g.py` (Unicorn); not played |
 | `rust/patches/src/borderless.rs`, `src/borderless.toml`, `src/vostok/display.rs`, `src/hud_options.rs` (`BORDERLESS`), `../flash/main_menu/src/SrpBorderless.as`, `check_borderless_026g.py` | Patch 275: borderless fullscreen (`../docs/notes/borderless.md`, `../docs/notes/client_patch.md` 3.126): with the Graphics tab's "Borderless" (`srp_borderless`, read with the Renderer at the start) the fullscreen is a popup over the fullscreen output's monitor, not topmost, with no SetFullscreenState: show (0x3CF600) and set_size's fullscreen branch place it, apply_fullscreen_state, minimize and present's fullscreen check ask DXGI nothing. A start in fullscreen with Windows' DXGI makes a flip-model swap chain (two buffers, FLIP_DISCARD, ALLOW_TEARING where the factory has it; refused: the engine's own), its ResizeBuffers given the flag, its Present DXGI_PRESENT_ALLOW_TEARING at sync interval 0 and the backend's targets bound again after. The back buffer keeps r_resolution: the cursor (0x25E4B0, 0x29A680) and the window's client size (0x18D60) are the back buffer's while the window covers its monitor. Off: the engine's own. No simulation change. Checked with `check_borderless_026g.py` (Unicorn); not run on Windows, not played |
+| `rust/patches/src/switch_form.rs`, `src/switch_form.toml`, `src/vostok/lobby_call.rs` (`LobbyInventory::switch_form`), `src/vostok/lobby.rs` (`sending`), `engine_026g.tsv` (`engine_new_packet`, `engine_enqueue`) | Patch 276: the lobby movie's `srp_switch_form(item)` (the Keeper helmet's Close visor / Open visor, `../docs/notes/visor-switch.md`) becomes srp's lobby request `46 0B <u32 item>` (`../docs/notes/client_patch.md` 3.127): a second lohook on `lobby.callback` (0x28C2C0, after patch 207's, orders 1 and 2) takes that method and, for one whole-number argument that is an item of the inventory while the lobby connection is up, begins the request on the lobby client's match client (lc+8, match_client::new_packet 0x37A0E0 with 46h), writes `0B` and the item by the game's field writers (0x1F3DE0, 0x1F48A0) and queues it (match_client::enqueue 0x379640). The server swaps the item's form and sends the account; the client's inventory is not touched. Nothing a match computes. Built, no check yet, not played |
+| `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
@@ -295,10 +297,10 @@ release's. The "Result" row is the build of the revision named in it.
 | `kill_feed_026g.asm`, `check_kill_feed_026g.py` | Patch 67: the kill feed's wall, ricochet and pain flags (the arena's block `kill_feed.code`): the kill event's byte +5 from the bullet's pierces and the victim's pools, passed to the hud movie as `penetration_icon`, `ricochet_icon` and `pain_icon`; its check runs the event, the hud's handler and the row from the game's sites on made-up victims, bullets and descriptions, with the game's own part lookup (needs Unicorn) |
 | `check_fall_gravity_026g.py` | Patch 72: free fall takes gravity for the step's dt (`FALL_GRAVITY`, two sites rewritten in place in step_down, 0x7E6E6 and 0x7E720): a tick the world steps in parts (each precise input) no longer gives a falling player a whole tick of speed at every part; its check runs step_down's free fall on a made-up controller: whole ticks bit for bit the original's, a tick in 2, 5 or 2 uneven parts one tick of gravity in all (needs Unicorn) |
 | `check_step_parts_026g.py` | Patches 166 and 168: patch 166, a part of a tick moves a body at rest (`STEP_PARTS`, one branch of updateAction, 0x7B76B): updateAction and player_step under Unicorn on open ground, whole ticks and moving bodies bit for bit the original's, a body from rest at the sum of its parts' displacements under one cut, a burst's cuts, 50 cuts a second and 1 ms parts, never ahead of whole ticks; a body asked nothing untouched. Patch 168: every part of a walking body made however short, a body from rest at whole ticks' place under every cut, a body creeping under 63 mm/s at rest in parts as in ticks; the speed store kept in a part and written by the step that ends a tick, the registers, stack and x87 stack as the original's. See "A part of a tick moves a body at rest (patch 166)" and "A part of a tick: its least walk and the speed read from it (patch 168)". |
-| `rust/patches/src/hit_marker_walls.rs`, `src/hit_marker_walls.toml`, `src/vostok/hit_marker.rs`, `check_hit_marker_walls_026g.py` | Patch 167: no white hit marker for a hit through a wall (`../docs/notes/hit-marker-walls.md`): three lohooks, check_collision once try_pierce let a bullet through (`bullet.pierced`, 0x32D88A: a round through a surface whose material's armor is not 0 is noted by its id and fire time; glass, foliage, cloth and paper have 0), player::generate_hit_event's store of the shooter's collector (`damage_collector.hit`, 0x1F3D76: the shooter's mark, walled or clear) and draw_damage_collector once it took its copy (`damage_collector.draw`, 0x238272: no invoke while the collector shows a walled hit); the kill's marker is another call, left as it is; its check runs the three sites in both exes on made-up bullets, players and a hud (needs Unicorn) |
+| `rust/patches/src/hit_marker_walls.rs`, `src/hit_marker_walls.toml`, `src/vostok/hit_marker.rs`, `check_hit_marker_walls_026g.py` | Patch 167: no white hit marker for a hit through a wall (`../docs/notes/hit-marker-walls.md`): three lohooks, check_collision once try_pierce let a bullet through (`bullet.pierced`, 0x32D88A: a round through a surface whose material's armor is not 0 is noted by its id; glass, foliage, cloth and paper have 0), player::generate_hit_event's store of the shooter's collector (`damage_collector.hit`, 0x1F3D76: the shooter's mark, walled or clear) and draw_damage_collector once it took its copy (`damage_collector.draw`, 0x238272: no invoke while the collector shows a walled hit); the kill's marker is another call, left as it is; its check runs the three sites in both exes on made-up bullets, players and a hud (needs Unicorn) |
 | `rust/patches/src/kill_cross.rs`, `src/kill_cross.toml`, `src/vostok/world_event.rs`, `check_hit_marker_walls_026g.py` | Patch 191: a kill first simulated in a re-simulation keeps its kill marker (`../docs/notes/kill-marker.md`): one lohook (`sites_026g.tsv` `kill_cross.walked`, in on_kill_cross_event 0x233770) lets only a kill (world event type 0) move the kill marker walk's last time (game_world+564h); its check walks event lists as a world load leaves them through the game's walker in the patched exe beside the original (needs Unicorn) |
 | `check_pierce_distance_026g.py` | Patch 173: a bullet's armour penetration does not fall with distance (`PIERCE_DISTANCE`, update_bullet_position's store of the piercing, 0x32F174): update_bullet_position in a level's bounds for five weapon/round floors, damage bit for bit the original's, piercing kept where the original lowers it (needs Unicorn) |
-| `check_pierce_walls_026g.py` | Patch 175: every wall costs a bullet something (`PIERCE_WALLS`, try_pierce's k in place, 0x32D99E): try_pierce against static geometry for nine walls by fourteen piercings, the original's k = 1 - (1 - clamp((P - A) / A, 0, 1))^2 and the build's 1 - (A / P)^2, damage and piercing x k, the same bullets stopped (needs Unicorn) |
+| `check_pierce_walls_026g.py` | Patch 175: every wall costs a bullet something (`PIERCE_WALLS`, try_pierce's k in place, 0x32D99E): try_pierce against static geometry for nine walls by fourteen piercings, the original's k = 1 - (1 - clamp((P - A) / A, 0, 1))^2 and the build's 1 - q^3 (2 - q), q = A / P, damage and piercing x k, the same bullets stopped (needs Unicorn) |
 | `rust/patches/src/tick_parts.rs`, `src/tick_parts.toml`, `src/vostok/controller.rs` (`Step`, `IdleTest`, `SpeedMeasure`) | Patch 168: a part of a tick walks, and says a player's speed, as a whole tick does (`../docs/notes/fall_damage.md`, "A part of a tick: its least walk and the speed read from it"): two lohooks, can_skeep_player_step's least walk asked of a part at its tick's worth (`controller.idle_walk`, 0x7C823: a part's walk squared over (dt / 0.05) squared, so no part of a walking body is skipped) and assign_physics_transform's store of m_linear_horizontal_speed skipped unless the step ends a tick (`player.speed_measured`, 0x2D9541: a jump begun in a cut tick reads what an uncut one reads); whole ticks bit for bit; a simulation change (`../docs/notes/client_patch.md` section 3.93); checked by `check_step_parts_026g.py` |
 | `rust/patches/src/forward_effects.rs`, `src/forward_effects.toml`, `src/vostok/effect_compile.rs` (`CompileBegin`, `Switches0d`, `send_tile_uv`), `check_forward_effects_026g.py` | Patch 169: the forward effects draw as 0.44a5's (`../docs/notes/client_patch.md` section 3.91): three lohooks in two effect compiles, forward_default's and particle_lighting's pushes for compile_begin (`forward.compile_begin` 0x1D910D, `particle_lighting.compile_begin` 0x1DB34B: the shader configuration's byte 0Dh, CONFIG_USE_OLTA for a DXT1 transparency map, CONFIG_USE_DISPLACEMENT for tiled maps, CONFIG_USE_FUZZINESS for the distortion of the emissive map alone) and forward_default's solid_color_specular, before its constant_tile_uv block (`forward.tile_uv` 0x1D964D: a tiled material's four factors as a float4, which stands: a set_constant keeps a name's first value); stage_lights' constructor and particle pass (`stage_lights.constructed` 0x19015D, `stage_lights.particle_probe` 0x19834B: probe_diffuse_mult registered and set); rendering only; the programs come with content pack forward-effects; its check runs both compiles in both exes on made-up materials (needs Unicorn) |
 | `rust/patches/src/parallax_uv.rs`, `src/parallax_uv.toml`, `src/vostok/effect_compile.rs` (`GstageParallax`) | Patch 183: the g-buffer's parallax constants as 0.44a5 sets them (`../docs/notes/client_patch.md` section 3.100): one lohook in effect_gstage_default_materials::compile's parallax block (`gstage.parallax` 0x1DFF85, before t_height_map's set_texture), `parallax_uv_scrolling_factors` and `parallax_uv_scale_factors` from the material's own fields by set_constant<float2> (0x1D9740, a new engine_026g.tsv row); rendering only; the programs come with the London packs |
@@ -3534,7 +3536,8 @@ A received line is given to `chat_handler::add_message` (0x208AD0, stdcall: the 
 channel, the body, the name, the tag; `ret 14h`) by `process_incoming_text_message` at
 0x26B916; the patch calls `match_keys_chat` there, which with the option on, in a match (the
 handler's +0Dh, `set_mode`'s flag) and on a channel the hud shows (3 clan, 5 match, 6 and 7 the
-teams, 8 squad, 9) returns as add_message does without it; any other line goes to add_message.
+teams, 8 squad, 9, 10 srp's room: its last lines at the match's start) returns as add_message
+does without it; any other line goes to add_message.
 Kept: the server's lines (0, 2), the general and private channels (1, 4: in a match
 add_message gives them to the lobby's movie), the player's own lines (the local echo, another
 call), and every line in the lobby.
@@ -3569,7 +3572,7 @@ picks kit 3 for a 3 pressed or tapped in the frame of the death); the variable: 
 registers back, one `cc_bool` "g_private_messages_in_game" at the list's head over two calls,
 found by the game's lookup (0xEB7C0) and set and cleared by the game's execute (0xEB980) as a
 `user.cfg` line; the chat: every channel with the option off and on, in and out of a match,
-dropped exactly for 3 and 5 to 9 on, in a match, else given to add_message with the site's
+dropped exactly for 3 and 5 to 10 on, in a match, else given to add_message with the site's
 arguments, the stack and ebx, esi, edi, ebp as before. **Not run in a game.**
 
 ### 62. One key hides the interface, in a match and in the lobby (the next release's revision)
@@ -6943,10 +6946,12 @@ A wall of armour A let a bullet of piercing P through with its damage, piercing 
 (1 - clamp((P - A) / A, 0, 1))^2: 1 from P = 2A on, so with patch 173 (piercing kept at every range) a
 strong round went through brick (0.20) and concrete (0.23) for nothing at any distance. The owner,
 2026-11-21: a bit more wall cost; of the rules weighed, the softer. `PIERCE_WALLS` (try_pierce
-0x32D960, 49 bytes in place at 0x32D99E) makes it k = 1 - (A / P)^2: A = 0 still lets a bullet through
+0x32D960, 49 bytes in place at 0x32D99E) makes it k = 1 - q^3 (2 - q), q = A / P (1 - q^2 until the owner, 2026-12-02,
+found walls too punishing: brick kept 56 / 81 / 94 %, concrete 41 / 75 / 93 %; this is above the square and never above
+the original at any P / A): A = 0 still lets a bullet through
 whole, P <= A still stops it, which walls a bullet gets through is unchanged, a body hit is untouched.
-Brick at P 0.3 / 0.46 / 0.84 keeps 56 / 81 / 94 % (before 75 / 100 / 100 %), concrete 41 / 75 / 93 %
-(before 52 / 100 / 100 %). A simulation change. The damage calculator and the weapon card's Pierces
+Brick at P 0.3 / 0.46 / 0.84 keeps 60 / 87 / 98 % (the original 75 / 100 / 100 %), concrete 44 / 81 / 96 %
+(the original 52 / 100 / 100 %). A simulation change. The damage calculator and the weapon card's Pierces
 percent follow it. The code: `../docs/notes/client_patch.md` section 3.96. Checked with
 `check_pierce_walls_026g.py` (Unicorn; `tools/check pierce-walls`). Not run in a game.
 
@@ -7927,6 +7932,24 @@ batches per size and build had matching ordered callback hashes. The 67 live
 samples in this walker with the fired-bullet return address on their stack
 had at least 2,083,568 bytes of writable stack below ESP.
 
+## Catch the Battery (patch 270, unreleased)
+
+Mode 19: rule class 482, a native gather rule object of type 7 whose cook is a copy of the client
+gather cook's (its own query makes the map's `victory_items_count` batteries; the project's spawners
+and containers are skipped for it and the query finished at the second), holds the batteries, puts
+them at the map's battery search spawners its config lists (`mode.catch_battery.spawners`, as the
+native spawner puts its battery: `engine_create_rotation` 0x725E0 of the spawned item's rotation,
+then its position), else at Free for all's points, returns one left lying 60 s at another point,
+counts each place's held time and an
+event 20 a 10 s held, and writes its state and the lying batteries' records after patch 142's spawn
+history. A battery's statistics event with no battery rule counts nothing. A carrier is on every
+minimap; the hud movie gets `root.catch_battery_update` (with each lying battery's ms until it returns,
+at a change of its whole seconds and every 60 frames) and `root.catch_battery_held`. A take does not
+tell its taker the battery modes' `st_bring_item_to_base` (`game_world_ui.bring_to_base`, 0x237866,
+skipped while the rule plays). Patch 142 plays
+the match's own sides by the options' tag 10. The design and what was built:
+[Catch the Battery](../docs/notes/catch-the-battery.md), "The exe".
+
 ## Room acoustics (patch 269, unreleased)
 
 The composite cook keeps the room tag on each item. Playback selects the emitter's
@@ -7975,3 +7998,33 @@ window. With Windows' own DXGI its swap chain is the flip model (FLIP_DISCARD, t
 with vsync off); under DXVK, or refused, the engine's own. The back buffer keeps the chosen resolution,
 stretched over the monitor. Borderless unticked, nothing changes. No simulation change
 ([3.126](../docs/notes/client_patch.md), `../docs/notes/borderless.md`).
+
+## An item's form switched from the lobby movie (patch 276, unreleased)
+
+The Keeper helmet's Close visor / Open visor in the lobby (`../docs/notes/visor-switch.md`) calls
+`srp_switch_form(item)`. Patch 276 takes that call at the start of lobby_menu::scaleform_callback,
+after patch 207 on the same site, and sends the lobby srp's own request `46 0B <u32 item>`, written
+as the game's lobby senders write theirs (new_packet, the field writers, enqueue). The server swaps
+the item's form and sends the account back; the patch changes nothing in the client's inventory.
+
+Nothing is sent unless the call has exactly one whole-number argument, the item is in the account's
+inventory and the lobby connection is up (a line in the patches' log). Nothing a match computes.
+Built, no check yet, not played. The addresses: `../docs/notes/client_patch.md` 3.127.
+
+## A buffer's bytes into the geometry pool (patch 277, unreleased)
+
+Every static vertex and index buffer lives in a range of a chunk of the render's geometry pools
+(patch 164's section). To put a new buffer's bytes there, hw_buffer_pool_chunk::allocate_range
+(0x3D3D60) copied the whole chunk, 4 MiB of vertices or 1 MiB of indices, into the pool's staging
+buffer, mapped that for writing, which waits until the GPU has done everything queued before it,
+wrote the bytes at the range and copied the whole chunk back. A model's surfaces make about two
+such buffers each (the match load: 3 138 for 1 523 surfaces), each waiting for the GPU on the thread
+that cooks the model; a player who joins a match brings his kit's models.
+
+Patch 277 puts the bytes in with one UpdateSubresource of the chunk's buffer over the range (a
+buffer of usage DEFAULT, no staging, no wait), at the same place, under the pool's lock, and marks
+the chunk changed as the game did. The pools, their ranges and what is drawn are the same; nothing
+a match computes. Measured headless (the owner's match 605e0fba replayed, a local timing diagnostic
+not shipped): the match load's 320 render_model_cook::finish_model_creation calls took 1720 ms, 1190 ms of
+it the pool's copies; with the patch 490 ms, the copies 5 ms. The addresses:
+`../docs/notes/client_patch.md` 3.128.

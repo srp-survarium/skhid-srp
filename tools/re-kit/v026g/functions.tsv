@@ -3552,16 +3552,6 @@ va	status	ref_021d	name
 0x003cf260	reviewed		sun_shadow_map_size [descriptive]
 0x003cfaf0	reviewed		vostok::render::res_render_output::fullscreen_output
 0x003cfdb0	reviewed		vostok::render::res_render_output::apply_fullscreen_state
-0x003cfe20	reviewed		vostok::render::res_render_output::goto_fullscreen
-0x003cfe80	reviewed	0x00274fc2	vostok::render::res_render_output::minimize
-0x003e36a1	reviewed		get_install_location (InstallLocation of an uninstall key, HKCU then HKLM)
 0x00402b60	reviewed		ov_pcm_seek
 0x004037c0	reviewed		ov_pcm_tell
-0x0042111a	observed		WinMainCRTStartup
-0x00429f20	reviewed		_chkstk
-0x00504720	reviewed		Scaleform::MemoryHeap::CreateRootHeapMH
-0x00504bc0	reviewed		Scaleform::MemoryHeapMH::CreateHeap
-0x00504c30	reviewed		Scaleform::MemoryHeapMH::GetTotalFootprint
-0x00504c90	reviewed		Scaleform::MemoryHeapMH::GetTotalUsedSpace
-0x005057f0	reviewed		Scaleform::System::Init
-0x00532490	reviewed		Scaleform::HeapMH::RootMH::CreateHeap
+0x003a6cb0	observed		vostok::animation::mixing::shift_animation_node_time

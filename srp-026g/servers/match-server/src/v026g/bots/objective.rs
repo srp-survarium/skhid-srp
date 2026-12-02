@@ -63,7 +63,11 @@ impl Mode {
             RuleMode::Batteries => Ok(Self::Batteries),
             RuleMode::TimedBatteries => Ok(Self::TimedBatteries),
             RuleMode::TeamDeathmatch => Ok(Self::TeamDeathmatch),
-            RuleMode::Research | RuleMode::FreeForAll | RuleMode::FreezeTag | RuleMode::ArtefactHunt => {
+            RuleMode::Research
+            | RuleMode::FreeForAll
+            | RuleMode::FreezeTag
+            | RuleMode::ArtefactHunt
+            | RuleMode::CatchTheBattery => {
                 Err(Unsupported(rules.number()))
             }
         }

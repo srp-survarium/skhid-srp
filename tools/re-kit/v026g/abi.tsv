@@ -3118,11 +3118,7 @@ va	name	source	ret_cleanup	result
 0x00845a40		auto	0	
 0x00846f40		auto	0	
 0x0084b1c0		auto	0	
-0x00011140	boost::function_base::clear	manual	0	void
-0x00013660	vostok::engine::engine_world::engine_world	manual	16	EAX: the engine_world. Registers the arenas engine (64 KiB), render (render_allocator, default 224 MiB, a value under 224 raised to 224; 0x13A86..0x13AF4), network, sound and, with an editor, 320 MiB more, then memory::allocate_region 0xE1120 (0x13BF0)
-0x00013ca0	vostok::engine::engine_world::tick	manual	0	none; once a frame from the main loop (0.10b engine_world::run): g_debug_single_thread's resources tick, resources::dispatch_callbacks (0x13CE0), the render world's +2C8h and +2C4h ticks between more dispatches, logic_tick (0x1A030) when single-core; apc's wait loops dispatch without it
-0x00013da0	vostok::engine::engine_world::command_line_editor	manual	0	AL the byte at 0x225FD56 (zero-initialised .data, no writer in the image)
-0x000141b0	vostok::command_line::key::is_set_as_number<unsigned int>	manual	4	AL: 1 when the key is on the command line as a number (its float truncated, fistp in round-toward-zero, written to the u32 at entry ESP+4), 0 when not (the u32 untouched: callers store their default there first)
+0x00237720	survarium::game_world_ui::on_victory_item_put_take	manual	16	none: tells the hud of a battery's world event (type 1): first update_minimap_objects 0x238530; to a player of another team than the viewer's (0x2377CC) st_on_enemy_theft_item at a take out of a container (0x2377E1); to the viewer's team the feed line (root.add_log_message 0x237BE2: action_id 3 a take, 5 a put-in, 4 kind 4; who_name, the battery's object_icon) and to the viewer at his own take, from the ground or a container, st_bring_item_to_base (0x237866, show_parametrized_message 21h, 14h, 3000 ms)
 0x00014730	vostok::resources::store_first_unmanaged_resource	manual	0	
 0x000176d0	boost::function1<void,vostok::resources::queries_result &>::assign_to<bind_t<void(*)(queries_result &,void *),list2<arg<1>,value<void *> > > >	manual	8	
 0x000181e0	message_processor	manual	16	EAX: the message's result (most cases tail-jump to DefWindowProc, [0AEFF1Ch])
@@ -3735,60 +3731,8 @@ va	name	source	ret_cleanup	result
 0x002f4800	survarium::respawn_point_core::is_clear_for_team	manual	8	AL: 1 when no player of the team is nearer than the point's ally radius (+30h) and no other player nearer than its enemy radius (+34h)
 0x002f4b40	survarium::shared_statistics::shared_statistics	manual	0	EAX the statistics
 0x002f4c20	survarium::shared_statistics::clear	manual	0	
-0x002f4eb0	survarium::shared_statistics::on_player_killed	manual	40	
-0x002f5450	survarium::shared_statistics::on_player_damaged	manual	16	
-0x002f5500	survarium::shared_statistics::on_player_weapon_firing	manual	8	
-0x002f55f0	survarium::shared_statistics::on_artefact_taken	manual	4	
-0x002f5d40	survarium::shared_statistics::notify_listener	manual	12	
-0x002f7660	survarium::player_profile::apply_kit_parameter	manual	0	XMM0: base parameter with selected kit skills then equipped-item modifiers; descriptive RE name
 0x002f7bb0	survarium::profile_kit_record::profile_kit_record	manual	0	EAX = the record; its 68 lists empty (0x2D59A0 each, +1ACh..), its 68 floats (+9Ch) zero
-0x002f7c50	survarium::player_profile::construct_body	manual	0	EAX: this; constructs the 45FCh profile body including three kits and 69 inline item descriptors; descriptive label
-0x002f8080	survarium::resupply_zone_core::can_use	manual	4	AL (EAX 0 or 1): 1 when team permits and inventory can resupply
-0x002f80c0	survarium::resupply_zone_core::use_hint	manual	4	EAX: localization key
-0x002f8120	survarium::resupply_zone_core::update_use	manual	12	AL: interaction still running
-0x002f81a0	survarium::resupply_zone_core::finish_use	manual	4	not used by caller
-0x002f8570	survarium::usable_object::use_initialize	manual	8	none; the user (stack+4) appended to the object's users (+30h head, +34h tail, +28h count; the user's +28h its next), the user's +4 the object, +8 the start time (stack+8); vtable +3Ch of artefact containers and the other usables but victory items (0x31CC40)
-0x002f85b0	survarium::usable_object::use_finalize	manual	4	none; the user (stack+4): +4 and +8 0, its points and progress (+24h) 0, unlinked from the object's users (0x2F8620); vtable +40h; called when use_execute ends a use (0x2D86D4) and by player::on_player_death (0x1F290C)
-0x002f8720	survarium::simple_game_project::on_inserted	manual	0	void; simple_game_project's vtable+0Ch (0xA0A064, also 0xA133F0 and 0xA163B8): each +1Ch..+20h entry (20h bytes) given to its +18h's vtable+0
-0x002f8850	survarium::static_collision::insert	manual	4	void; static_collision's vtable+0 (0xA029A8): its body into the physics world
-0x002f8970	survarium::static_collision::remove	manual	4	void; vtable+4: its body (+4Ch) out of the physics world, freed, +4Ch 0
-0x002f8bb0	survarium::collision_geometry::cast_to_collision_geometry	manual	0	EAX: ECX - 4, the collision_geometry whose collision::game_object ECX is
-0x002fa050	survarium::victory_item_core_cook::process_loading_victory_item_core	manual	16	none; its requests in a buffer_vector on its stack with room for 20 (esp+8Ch..12Ch at 0x2FA05D/0x2FA071): the user animations, the skeleton, per states[] entry 2 animations and 4 user animations; patch 143 gives it room for 64
-0x002fa400	survarium::victory_item_core_cook::on_animations_loaded [descriptive]	manual	4	the cook's queries callback: three 6-clip arrays (take, carry, put; each 4 player clips then 2 battery clips, query order) at ESP+58h, +40h, +28h, then initialize_logic (call 0x2FA7E4, ESI the battery kept)
-0x002fb8a0	survarium::weapon_user_animations_selector::~weapon_user_animations_selector	manual	4	no result used
-0x002fbf90	survarium::base_player::look_time_factor_calculator	manual	24	ST0 = min((look_pitch + 1) * 0.5 (0x927A44), 0.99999 (0xA2D9D8)) * entry ESP+4 (clip length); look_pitch: [ECX+128h]'s vtable +8 (weapon_core::look_pitch 0x2E0F60). Drives the look clips; the first-person camera is bone Item (computed_head_transform 0x2DA4B0, Item's parent is Root), turned only by on_site_camera_look: +67.5 deg at time 0, 0 at the middle, -60.0 deg at the end, linear on each side (decoded from 0.26g's clip, 2026-10-29; again 2026-11-05: animations/single/weapons/ak/player/stand/3rd_view/on_site/on_site_camera_look, 36 frames, Item's x angle a clamped cubic B-spline, controls 1.17801 .. 0 .. -1.04711 evenly spaced on each half: exactly linear): 60 deg of view per pitch unit up, 67.5 down. The on_site idle/aimed/reload look clips the same; run/aimed_* within 1 % (66.8/60.7); grenade_idle_look not linear (41.7 deg at a quarter)
-0x002fc620	survarium::inventory::set_item	manual	4	no result; [esp+4] points at the item pointer (inventory_item*: a weapon's active+10h); its reference added first, the old one's released (0x0E0210 at 0), then the new one's vtable+28h set_owner(inventory, slot); a null item faults (use remove_item)
-0x002fc680	survarium::inventory::remove_item	manual	0	no result; the slot item's vtable+34h, then +28h set_owner(0, 17h), the slot cleared, its reference released (0x0E0210 at 0), +184h set (patch 85 moves a cooked gun's ammunition with it)
-0x002fc6e0	survarium::inventory::update_weight	manual	0	AL: 1 when it summed (only while +184h is set): +180h := the sum over the 23 slots of the item's +218h (kg a piece) x its count (+260h, u16, when its entry +25Ch has +22Ah set) plus a weapon's loaded ammo
-0x002fca50	survarium::inventory::on_holder_death	manual	0	none; +178h set: +174h vfn +4 (0); then each of the 23 slots' item vfn +20h (degrade_per_death); removes nothing: artefacts stay in their containers
-0x002fdc10	survarium::inventory::resupply_from_profile	manual	12	not used by caller; inventory argument only reads slots 10C..168 and writes weight_dirty 184; other-item callbacks use real item owners (slots table 925FD8); check_weapon_pickup.py verifies borrowed slot view
-0x002fdf50	survarium::inventory::check_resupply	manual	8	EAX: 0 available; 1 storage empty; 2 full; inventory argument only reads slot pointers; check_weapon_pickup.py verifies temporary original-loadout view and balanced weapon refs
-0x002fe7f0	survarium::inventory::quick_slot_to_inventory_slot	manual	8	EAX: encoded slot ((external array - inventory - 0x10c) SAR 2) + container ordinal, or fixed slot; 23 when absent
-0x002febc0	survarium::portable_interactive_object_core::portable_interactive_object_core	manual	4	EAX: destination
-0x002febc0	survarium::weapon_controller_core::construct	manual	4	Observed descriptive label: writes vtable A1386C; core weapon cook 30AAD4 stores the result at weapon+278
-0x002fec10	survarium::portable_interactive_object_core::selected_user_animations	manual	4	EAX: output expression pair address
-0x002fee50	survarium::weapon_controller_core::set_user	manual	4	A1386C slot 0; core weapon set_user tail 2E2A24; all reachable returns pop 4
-0x002ff4a0	survarium::weapon_controller_core::deactivate	manual	4	A1386C and A04C34 slot 0Ch; weapon deactivate tail 2E2EF8; all reachable returns pop 4
-0x002ff930	survarium::weapon_controller_core::serialize	manual	8	A1386C slot 14h, from weapon_core::serialize 2E3382 ([weapon+278h]): legs IK (if 1F1D9EFh) + 2FBBB0 (u32 seed, byte, fsm) + 3309B0 (8 x 12 bytes)
-0x002ff970	survarium::weapon_controller_core::deserialize	manual	12	A1386C slot 18h; the fsm's state from the reader's own list (38CCF0)
-0x002ffc40	survarium::inventory_item::degrade_per_death	manual	0	none; not a stack (config +22Ah 0): condition (+260h, f32) -= min(+234h, condition) in SSE, so a denormal is zeroed under DAZ/FTZ
-0x002ffc80	survarium::inventory_item::degrade_per_use	manual	0	none; as degrade_per_death with +238h
-0x002ffce0	survarium::stack_item::resupply_from_profile_slot	manual	8	none; a stack (dictionary entry +22Ah set) grows to the kit slot's count, taking the difference from the stock; a grenade set's vtable+40h (0xA14824), called by resupply_from_profile at 0x2FDEE0: never to the pocket size; descriptive label
-0x002fffd0	survarium::inventory_item::register_in_game_world	manual	4	ECX item; stack+4 core world written to +248h
-0x00300040		manual	0	EAX: 0 (xor eax,eax / ret: one body for many virtuals that return nothing, e.g. cast_to_collision_geometry and cast_to_usable of the classes that are no such thing)
-0x00300690	survarium::victory_item_core::deactivate_physics [descriptive]	manual	0	none; when its body is in the physics world (+2C8h set): the main vtable +B0h (0x301DB0, the body +2A8h out of the world), the user's hook, +2C8h 0; the main vtable +A0h, called by picked_up_by_player 0x300D0E: a carried battery has no body in the physics world, so no ray meets it
-0x00300710	survarium::victory_item_core::can_use	manual	4	AL (EAX 0 or 1): the battery can be taken by the user
-0x00301240	survarium::victory_item_core::tick [descriptive]	manual	0	ECX the battery: fsm::tick(+168h), then its user animations' tick (0x2FB980); the main vtable's +2Ch (0xA13DE8)
-0x003018c0	survarium::victory_item_core::is_carrying [descriptive]	manual	0	AL: the current state's kind [[+178h]+20h] is 3 (carry); the main vtable's +64h (0xA13E20)
-0x00301920	survarium::victory_item_core::initialize_logic	manual	20	
-0x00301b30	survarium::victory_item_core::is_user_switching [descriptive]	manual	0	EAX: 1 when the user [+8] has a next held item (+12Ch) other than its held (+128h) and its +33Ch set; ECX the battery. initialize_logic binds it as carry -> put's predicate (0x301ABD)
-0x00301cb0	survarium::victory_item_core::activate_physics	manual	0	none; the battery's dynamic body (+2A8h, made by create_dynamic_rigid_body 0x357100) into the physics world (vtable+2Ch) with group 0A18h, mask 418h: bullets (10h/48h) hit it, the foot IK's level rays (24h/2) do not
-0x00301db0	survarium::victory_item_core::remove_physics_body [descriptive]	manual	0	none; the physics world's (+1B0h) vtable +38h with the body +2A8h and 1 (activate_physics 0x301CB0 adds it through +2Ch); the main vtable +B0h
-0x00303450	boost::detail::function::function_invoker0<bool (__cdecl*)(void),bool>::invoke [descriptive]	manual	0	jmp [buffer]: the stored function is entered with the buffer's address still at entry ESP+4 (cdecl, the fsm pops it, 0x38CA7C); the invoker of the functor vtable 0xA13CAC (manager 0x303420)
-0x00303890	survarium::grenade_core::load	manual	4	none; the body: capsule r 0.05 h 0.1 (0x7A390 type 3), 0x357100 with mass 0.3, friction 0.5, restitution 0, into +18Ch; its btRigidBody (+14h) m_ccdMotionThreshold (+104h) 0.03 and m_ccdSweptSphereRadius (+100h) 0.01 (patch 105: 0.04)
-0x00303c10	survarium::grenade_core::throw_grenade	manual	8	none; sets the body's transform, adds it to the physics world (vtable +2Ch) as group 818h mask 8, its linear velocity, a zero angular velocity
-0x00303d50	survarium::grenade_core::remove_from_physics	manual	0	none; while in the world (+148h): the contact callback (+128h) out (physics vtable +74h), the body out (+38h), +148h := 0; the fuse (+14Ch) and the tick node untouched
-0x00304370	survarium::hit_type	manual	0	EAX: the hit_type_enum of the name, its index in the names at 0x9257E0 (0 ranged, 1 blunt, 2 slash, 3 explosive, 4 toxic, 5 radiation, 6 fire, 7 shock; 0.21d's table 0x73E7A0 the same); no bound: a name not there reads past the table
+0x002677f0	survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]	manual	0	none: show_parametrized_message 0x2375C0 of st_on_spawn_victory_item (21h, 14h, 6000 ms) on the ui [ECX+1E8h]+214h; slot 21 (+54h) of match_time_vi_spawn_rule's vtable 0xA06C04, called by its tick at 0x31498F after a battery's insert; the gather rule's vtable 0xA06AB4 has 21 slots, no slot 21
 0x00304e20	survarium::booby_trap_core::insert_collision	manual	0	void; collision_sensor::insert, usable_object::insert and the hittable's insert into the physics world when defuse_by_hit != 8
 0x00304f00	survarium::booby_trap_core::remove	manual	0	void; out of the world (0x2D2DB0 with +19Ch), switch_to_state(0), m_action_time -1; m_state_timer untouched: defuse_completed 0x305138 clears it before
 0x00305070	survarium::booby_trap_core::can_use	manual	4	AL: the trap can be used by the user
@@ -4074,52 +4018,44 @@ va	name	source	ret_cleanup	result
 0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	manual	0	EAX: first record whose +110h texture matches, or end
 0x00156a80	vostok::render::find_streamable_texture_info [descriptive]	manual	0	EAX: first 148h-byte record whose texture at +114h matches, or end
 0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	manual	0	EAX: destination after copying the path, retaining the references and copying the remaining fields
-0x001eede0	survarium::game_world::change_local_input [descriptive]	manual	12	the local player's input given to game_world_core::change_input 0x1FAB50 (0x1EEE0F) of the world's core (its world +1F8h): the same path a relayed input takes; game_world::tick 0x1F7923 its one caller (observed)
-0x0023a200	survarium::game_world_ui::update_quick_slot	manual	4	
-0x0023a380	survarium::game_world_ui::clear_quick_slot	manual	4	none; draws quick cell [esp+4] empty: zero item info to 0x239CC0 (the movie's slot object) and root.<0xA038E0>, as update_quick_slot does for an empty slot, without writing the cell's cache (+1B5Ch + cell x 8); its one call: the hud's reset loop 0x23B5C1 (all six, then the caches zeroed at 0x23B5D7)
-0x0023a660	survarium::game_world_ui::set_replay_position [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C16
-0x0023a6c0	survarium::game_world_ui::set_replay_play_state [descriptive]	manual	0	none used by replay_network_client::tick at 0x218C27
-0x0023a9d0	survarium::game_world_ui::show_replay_ui	manual	4	
 0x0023da80	survarium::base_game_scene::exclusive_mouse [descriptive]	manual	0	AL: 1 when the output window is fullscreen (game +53B0h, its +114h 0), else 0: the mouse level the scene asks for (vtable +2Ch; base_game_scene's and lobby_menu's; game_world's is 0x372420, always 1)
 0x0023dcb0	survarium::base_game_scene::tick [descriptive]	manual	0	none; when the output window's +115h is set (the fullscreen changed) clears it and gives the scene's level (vtable +2Ch) to the platform mouse's set_exclusive again (0x23DD35)
-0x00242580	survarium::player_input_handler::events_push_back	manual	0	
-0x00242640	survarium::player_input_handler::events_find	manual	0	EAX: the out iterator (entry ESP+4) with the index of the first event of that action from the first iterator on, the second's index when none; cdecl, the caller pops (add esp,18h at 0x2424AC)
 0x0025e4b0	survarium::mouse_helper::get_cursor_position [descriptive]	manual	8	none; GetCursorPos less the window's origin (0x29A6F0) and, for a windowed output window, the caption height (SM_CYCAPTION), clamped to the output window's size (+108h, +10Ch), into its two arguments
 0x0029a680	survarium::mouse_helper::set_cursor_position [descriptive]	manual	8	SetCursorPos's (a tail jump, 0x29A6E3) for its point plus the window's origin (0x29A6F0) and, windowed, the caption height
 0x0029a6f0	survarium::mouse_helper::window_origin [descriptive]	manual	0	EAX = ESI, the POINT it fills: GetWindowRect's corner of the output window ([[EAX+4]]+110h) when it is windowed (+114h), else 0,0
-0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	manual	4	EAX: callback_return_type 0, ret 4 at 0x2A6500
-0x002aefc0	survarium::scaleform_render_command_queue_impl::PushThreadCommand	manual	4	void (tail-jumps through engine vtable slot 0; game::execute_scaleform_command returns with ret 4 at 0x1E9BD1)
-0x002e41d0	survarium::weapon_core::set_ammo_slots	manual	20	
+0x002f2230	survarium::gather_victory_items_rule_cook::load_spawner [descriptive]	manual	8	none: the spawner from its project entry: +0 position, +0Ch rotation, +58h priority; +18h the battery's transform, with spawned_item (0xF6C00 at 0x2F229A) create_rotation 0x725E0 of its rotation then its position (create_translation 0x573C0, multiply_affine 0xEE700: the rotation first), else the spawner's own rotation and position with a fixed lift (0xA2DABC) between
+0x002f24a0	survarium::gather_victory_items_rule_cook::translate_query [descriptive]	manual	4	none: one query of the map's project (class 40h, mode.match_making_params.map_name) and mode.parameters.victory_items_count (a config byte) requests of class 56h at gameplay/victory_items/default.options (0x2F2600..0x2F26CE), its callback 0x2F3C90 (jmp [cook vtable+2Ch], slot 11); the client gather cook's slot 7 (0x9FD844)
+0x002f2880	survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]	manual	8	none: creates the rule (cook slot 9), reads the project's server_objects.victory_item_spawners (no end check: a project without the key reads garbage), chooses that many (rule slot 20 0x313B40), takes each battery (result i+1 at query+40Ch+2E0h x i, the object the resource less 60h, its +2ACh the rule, pushed into rule+110h), then asks the project's victory_items_containers (class 57h) with the callback 0x2F2F50
+0x002f2f50	survarium::gather_victory_items_rule_cook::on_containers_loaded [descriptive]	manual	12	none: the containers into rule+130h, then the cook's size (slot 10), set_unmanaged_resource 0xF0080 and finish_query_impl 0xF0D00 (3, 1, 0): the rule's query done (0x2F3082..0x2F30EE)
+0x00206310	survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]	manual	4	EAX the rule: 170h bytes, the core constructor 0x313970, +168h the cook's +20h (the game), vtable 0xA06AB4, +108h 0xA06B0C; the client gather cook's slot 9
+0x00313a50	survarium::gather_victory_items_rule_core::on_event [descriptive]	manual	12	none: event 2 alone (a battery put into or taken out of a container) while +15Ch is -1: m_team_points[team] (+144h) up or down, the statistics' points and winner, the completion time (+15Ch, the time + 3000) when a team has every battery
+0x00313b40	survarium::gather_victory_items_rule_core::select_spawners [descriptive]	manual	4	none: draws the stack's count of spawners from +148h into +120h with the LCG +140h; reads before the vector's end with fewer spawners than asked (0x313B8C..0x313B9D); rule slot 20, called by the cook's 0x2F29FB
+0x00313ca0	survarium::gather_victory_items_rule_core::serialize	manual	4	none: m_spawner_random.seed() u32, m_team_points[0..1] u8, items_mask u16 (bit i: battery i with no user, +8 0), each such battery's serialize (vtable +58h, writer and 0), each container's 0x31CE40; rule slot 15
+0x00313dd0	survarium::gather_victory_items_rule_core::deserialize [descriptive]	manual	8	none: reads what 0x313CA0 writes; each masked battery's deserialize (vtable +5Ch: reader, 0, the dword), which puts a battery that is not in the world into it (0x301709..0x301726); rule slot 16
+0x00313fd0	survarium::gather_victory_items_rule_core::register_items_animations [descriptive]	manual	4	none: each battery's vtable +20h (register_animations 0x3018E0) with the argument; rule slot 10
+0x00314000	survarium::gather_victory_items_rule_core::on_match_ready [descriptive]	manual	4	none: battery i inserted (vtable +9Ch) at chosen spawner i's transform (+18h), unchecked; each container's 0x2F8300; rule slot 13, called by the rules loop 0x2D5930..0x2D5938 with [+191B4h]
+0x00314070	survarium::gather_victory_items_rule_core::remove_items [descriptive]	manual	0	none: each battery's remove (vtable +A0h), each container's 0x2F83C0; rule slot 14, called by the rules loop 0x2D5827..0x2D582E
+0x003140c0	survarium::gather_victory_items_rule_core::fill_match_hud_state [descriptive]	manual	8	none: hud state +90h/+92h the team points, +13Ch/+148h the containers' positions, +154h + 12 x k the lying batteries spotted by the viewer's side ((team != 0) + 1 in +1A4h, no state +178h), their count +1CCh, +20Ch 0; rule slot 17
+0x00314230	survarium::gather_victory_items_rule_core::rule_completed [descriptive]	manual	4	AL 1 when +15Ch is not -1 and at most the time; rule slot 18
+0x002f5570	survarium::shared_statistics::on_victory_item_event	manual	12	none: type 0 m_team_victory_items[team]+1 (+31D8h, indexed by the player's team), type 1 the other team's -1, then the event manager's on_event 0x334AC0 (0x2F55E1), which reads the manager's rule (+3198h of the statistics, the manager's +A38h) unchecked
+0x003348a0	survarium::victory_item_event_manager::clear [descriptive]	manual	4	none: every record zeroed, +A38h (the battery rule) and +A3Ch 0; called by shared_statistics::clear 0x2F4C20 and finish_match 0x2F4E9A
+0x00300900	survarium::victory_item_core::insert	manual	4	none: set_transform (vtable +A4h) to the matrix, the usable object in (0x2F8300), the body in (+4Ch's +20h), +2C8h 1, the last safe transform (+1C4h) the new one; battery vtable +9Ch
+0x00301140	survarium::victory_item_core::update_from_body [descriptive]	manual	12	none: while in the world (+2C8h), +204h from the body's transform; below y -128 (+238h against 0xA2DB04) the last safe transform (+1C4h) again (0x3011E1..0x301226)
+0x00313970	survarium::gather_victory_items_rule_core::gather_victory_items_rule_core	manual	4	EAX: this (the rule)
+0x00206300	survarium::gather_victory_items_rule_cook::client_rule_size [descriptive]	manual	0	EAX: 170h, the client gather rule's size
+0x00246680	survarium::victory_item::insert [descriptive]	manual	4	none: victory_item_core::insert 0x300900, then the battery's model into the scene (0x2466CC)
+0x002466e0	survarium::victory_item::remove [descriptive]	manual	0	none: victory_item_core's remove 0x300690, then the battery's models out of the scene
+0x00301470	survarium::victory_item_core::serialize	manual	8	none: m_spotted_mask, the user's place or FFh, the container's id or FFh, then a carried one's state or a lying one's transforms, velocities, deactivation time, activation and users
+0x00301660	survarium::victory_item_core::deserialize	manual	12	none: reads what 0x301470 writes; a battery with no user and no container is put into the world when it is not (0x301709..0x301726), one with either taken out (0x3016EF..0x301700)
 0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	manual	20	EAX: the state (the first argument); vtable 0xA1C0B8 (0x339923); the substate fsm at +140h, its transitions start->finish 0x339EA0, start->one_round 0x372420 (true), one_round->finish 0x339DE0
 0x00339de0	survarium::weapon_core_shotgun_reload_state::finish_reload_predicate	manual	0	AL: 1 when the magazine is full (weapon +5E5h == +5E4h), the retained stack (+538h, a stack by its entry +22Ah) has count 0 (+260h), or 0x339EA0 or 0x339EE0; else 0
 0x00339ea0	survarium::weapon_core_shotgun_reload_state::round_in_and_firing [descriptive]	manual	0	EAX: 1 when the weapon (+120h) holds a round (+5E5h + (chambered +5F1h != 0)) and its user's (+8) input actions (+330h) have bit 5 (fire, 20h)
 0x00339ee0	survarium::weapon_core_shotgun_reload_state::round_in_and_aiming [descriptive]	manual	0	EAX: 1 when the weapon (+120h) holds a round (+5E5h + (chambered +5F1h != 0)) and its user's (+8) input actions (+330h) have bit 7 (aim, 80h: wpn_aim held or wpn_aim_toggle on)
-0x003d3c70	vostok::render::hw_buffer_pool_chunk::hw_buffer_pool_chunk [descriptive]	manual	4	EAX: the receiver (ESI)
-0x003d40d0	vostok::render::hw_buffer_pool::hw_buffer_pool [descriptive]	manual	12	EAX: the receiver (EDI)
-0x003d43a0	vostok::render::hw_buffer_pool::used_memory [descriptive]	manual	0	EAX: the bytes of every chunk's taken ranges (last - first + 1 each; untyped_buffer's "No enough memory" line prints it as the first figure)
-0x003dd990	vostok::resources::pinned_ptr_const<unsigned char>::pinned_ptr_const [descriptive]	manual	4	EAX: the pinned pointer it filled {+0 the resource, a reference of its own; +4 its bytes, the node [resource+0D4h] + 34h, the node's pin count +2Ch one more; +8 their count, [resource+5Ch]}; a 0 resource gives {0, 0, 0}
-0x003de820	vostok::render::res_xs_hw<vostok::render::vs_data>::create_hw_shader	manual	4	EAX = the HRESULT of ID3D11Device::CreateVertexShader
-0x003df370	vostok::render::parse_shader_resources	manual	16	void (0x3DF27C uses no result)
-0x003e2ea0	vostok::render::state_descriptor::set_alpha_blend	manual	12	
-0x003e36a1	get_install_location (InstallLocation of an uninstall key, HKCU then HKLM)	manual	0	AL: 1 when found (cdecl, the caller pops 8)
-0x003fa240	vostok::network_core::udp_match_connection::try_parse_single_message	manual	0	AL accepted; constructs/appends 1Ch message_data to output vector and advances reader; false does not append
-0x003fdf30	vostok::network_core::udp_match_connection::instant_disconnect	manual	4	none; the connection's state +154h := 3, every seq 0FFh, the trackers and both channel trees reset, then a tail call of the disconnect callback +0B0h with the reason, when one is set (0x3FDFD7..0x3FDFF3)
 0x00402b60	ov_pcm_seek	manual	0	EAX: seek status
 0x004037c0	ov_pcm_tell	manual	0	EDX:EAX: PCM sample at +50h or OV_EINVAL if state at +58h is below OPENED
-0x00420789		manual	0	EAX: ECX + 8
-0x00426ae1	setlocale	manual	0	EAX: the locale's name, or 0 (MSVC CRT setlocale: SEH frame 0x42DA08, category above 5 refused with errno 22)
-0x00429f20	_chkstk	manual	0	ESP lowered by EAX, each 4 KiB page of it touched from the top down (the CRT's _alloca_probe; `mov eax,<frame>` / `call 0x429F20` in a prologue: 1754 of them, 6 above 256 KiB)
-0x00504c30	Scaleform::MemoryHeapMH::GetTotalFootprint	manual	0	EAX: its engine's +98h (not a debug heap's, flags 1000h) and every child's, under the heap's lock
-0x00504c90	Scaleform::MemoryHeapMH::GetTotalUsedSpace	manual	0	EAX: its engine's +9Ch and every child's, under the heap's lock
-0x00505ca0	Scaleform::RefCountImpl::AddRef	manual	0	void; InterlockedExchangeAdd(this+4, 1)
-0x00505cb0	Scaleform::RefCountImpl::Release	manual	0	void; InterlockedExchangeAdd(this+4, -1), at 0 its vtable+0 (scalar deleting destructor) with 1
-0x00511600	Scaleform::GFx::Movie::Invoke	manual	16	AL: invoked
-0x005298c0	Scaleform::Render::FilterPrimitive::SetCacheResults	manual	12	void; writes the state (+18h), takes up to two of the results (AddRef) into +1Ch/+20h and lets the old ones go (Release), 0 for the rest
-0x005725f0	Scaleform::Render::DrawableImageContext::ExecuteNextCapture	manual	4	void; the context's vtable+4: the inner render Context's NextCapture (0x50F920) when context+18h is set
-0x00572660	Scaleform::Render::DrawableImageContext::OnNextCapture	manual	4	void; ContextCaptureNotify's vtable+4 (RTHandle::NextCapture 0x50FEC0's call eax at 0x5100CB), render thread
-0x005726b0	Scaleform::Render::DrawableImageContext::AddCaptureNotify	manual	4	void; appends the queue to the context's list under the context's lock (+24h)
-0x005726f0	Scaleform::Render::DrawableImageContext::RemoveCaptureNotify	manual	4	void; unlinks the queue under the context's lock (+24h) and zeroes its links; a queue already unlinked (next 0) is left as is
-0x005ed1e0	Scaleform::Render::DICommandQueue::~DICommandQueue	manual	0	void; writes its count 2, removes itself from its context (0x5ED1F4), releases the context, frees its commands, writes its count 0
-0x005ee080	Scaleform::Render::DICommandQueue::OnNextCapture	manual	4	void; AddRef, updateCPUModifiedImagesRT (takes the queue's lock +44h), ExecuteNextCapture, Release
-0x0079d360	Scaleform::GFx::AS3::AvmTextField::OnCharEvent	manual	8	AL: allow character insertion; false ignores character. Source AS3_AvmTextField.cpp: unguarded GetAS3Obj()->WillTrigger(textInput, false)
-0x007c6a20	Scaleform::GFx::AS3ValueObjectInterface::SetMember	manual	16	AL: set; slot 5 (+14h) of the AS3 object interface vtable 0x8FC288 (the AS3 movie root writes it at 0x7AB0CB), its profiler scope "ObjectInterface::SetMember" (0x8CF12C, 0x7C6A36); the lobby's upgrades to Flash call it through the vtable (0x2882D8)
+0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	cdecl	0	void; visits operands of the animation root and shifts its active event times, without ticking it (0x3916C3..0x3916D2)
+0x002c6640	math::half2::add [descriptive]	manual	0	EAX = ESI, the sum written there; each half added by 0x0F67B0 (integer half arithmetic, no float conversion)
+0x000f67b0	math::half::add [descriptive]	manual	0	AX = the half sum of EDX and entry ESP+4
+0x001fcb00	survarium::player_input_times::allocate_node [descriptive]	manual	0	EAX node (links zeroed; the caller writes the time at +8); a full pool first evicts the oldest node (0x2D48B0), so the duplicate test of change_input (0x1FAB66..0x1FAC4E, a time match only) forgets the oldest times
+0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	manual	0	EAX: the staging buffer's mapped bytes (pData of the D3D11_MAPPED_SUBRESOURCE on its stack)
+0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	manual	0	none

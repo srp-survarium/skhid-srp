@@ -18,14 +18,22 @@ use serde::{Deserialize, Serialize};
 
 use super::know::TeamKnowledge;
 
-/// The game's regeneration: a pool mends this long after its last hit, ms (the pools'
-/// `regeneration_timeout`, 8 s for all).
-const REGEN_TIMEOUT_MS: u32 = 8_000;
-/// Body mends 0.03 a second, up to half of the pool.
-const BODY_REGEN_PER_S: f32 = 0.03;
+/// Fallback body regeneration timeout (ms) and speed (share/s) when `damage::human()` lacks a body part.
+const FALLBACK_REGEN_TIMEOUT_MS: u32 = 8_000;
+const FALLBACK_BODY_REGEN_PER_S: f32 = 0.03;
 const BODY_REGEN_CAP: f32 = 0.5;
 /// The hits of a wound kept, at most.
 const HITS_KEPT: usize = 32;
+
+/// Body pool's `(regeneration_timeout_ms, regeneration_speed_per_s)` read from the active game data
+/// (`survarium::v026g::damage::human().part("body")`), matching live regeneration patches automatically.
+fn body_regen_params() -> (u32, f32) {
+    survarium::v026g::damage::human()
+        .part("body")
+        .map_or((FALLBACK_REGEN_TIMEOUT_MS, FALLBACK_BODY_REGEN_PER_S), |part| {
+            ((part.regeneration_timeout * 1000.0).round() as u32, part.regeneration_speed)
+        })
+}
 
 /// The numbers of the target's worth and of the finishing push (`CombatTuning::worth`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,10 +65,10 @@ impl WorthTuning {
     }
 }
 
-/// What a pool has mended `since_ms` after its last hit, by the game's rule: nothing for the timeout, then
+/// What a pool has mended `since_ms` after its last hit, by the game's rule: nothing for `timeout_ms`, then
 /// `per_s` a second down to `floor`.
-fn mended(missing: f32, since_ms: u32, per_s: f32, floor: f32) -> f32 {
-    let mending_s = since_ms.saturating_sub(REGEN_TIMEOUT_MS) as f32 / 1000.0;
+fn mended(missing: f32, since_ms: u32, timeout_ms: u32, per_s: f32, floor: f32) -> f32 {
+    let mending_s = since_ms.saturating_sub(timeout_ms) as f32 / 1000.0;
     (missing - per_s * mending_s).max(floor.min(missing))
 }
 
@@ -93,17 +101,18 @@ impl Wound {
     /// How hurt he is at `now` as `asker` knows it, `[0, 1]`: the shares of the hits it knows, each mended as the game
     /// mends a body pool since the hit before it.
     fn hurt(&self, now: u32, asker: Place, told_ms: u32) -> f32 {
+        let (timeout_ms, per_s) = body_regen_params();
         let mut missing = 0.0_f32;
         let mut last: Option<u32> = None;
         for h in self.known(now, asker, told_ms) {
             if let Some(last) = last {
-                missing = mended(missing, h.at.saturating_sub(last), BODY_REGEN_PER_S, 1.0 - BODY_REGEN_CAP);
+                missing = mended(missing, h.at.saturating_sub(last), timeout_ms, per_s, 1.0 - BODY_REGEN_CAP);
             }
             missing = (missing + h.share).min(1.0);
             last = Some(h.at);
         }
         last.map_or(0.0, |last| {
-            mended(missing, now.saturating_sub(last), BODY_REGEN_PER_S, 1.0 - BODY_REGEN_CAP).clamp(0.0, 1.0)
+            mended(missing, now.saturating_sub(last), timeout_ms, per_s, 1.0 - BODY_REGEN_CAP).clamp(0.0, 1.0)
         })
     }
 }

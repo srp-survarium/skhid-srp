@@ -12,7 +12,8 @@
 //!
 //! It only looks. Its requests go to games no other request waits on, it
 //! is never a vote, a candidate or a world anyone starts from, and the
-//! resync of a game out of step goes as it would without it.
+//! resync of a game out of step goes as it would without it (a resync
+//! only tells it that its split did not heal, `Captures::resynced`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,11 +24,11 @@ use super::*;
 use crate::v026g::world_diff::{self, WorldDiff};
 use crate::v026g::world_validation::{self, Roster};
 
-/// Captures in a match at most ...
-const CAPTURES_PER_MATCH: u32 = 4;
-/// ... and this long apart: a game that splits and comes back again and
-/// again would take them all in its first minute.
-const CAPTURE_GAP: Duration = Duration::from_secs(20);
+/// A game whose split healed by itself starts no capture for this long: a
+/// game that splits and comes back again and again would be captured each
+/// time. (Until 2026-12-02 every split counted, 4 a match, 20 s apart: they
+/// went mostly to splits that healed, and most resyncs had none.)
+const HEALED_COOLDOWN: Duration = Duration::from_secs(15);
 /// A split's worlds are asked for within this of its first disagreeing
 /// report, or not at all: a world asked for later is past the split by
 /// more than its cause.
@@ -73,16 +74,20 @@ impl ReportLags {
 }
 
 /// Where the games are in their agreement, as their reports show it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Episode {
     /// They agree; a disagreement at a tick after `after` starts a split.
     Agreeing { after: u32 },
     /// They disagree from `first` (the first tick whose reports were seen
     /// to differ), seen at `seen`; the worlds are still to be asked for.
     Unasked { first: u32, seen: Instant },
-    /// They disagree from `first`, and the worlds were asked for or could
-    /// not be: nothing more until they agree again.
-    Handled { first: u32 },
+    /// They disagree from `first`, its worlds asked for or not, and no game
+    /// was resynced: if they agree again, the split healed by itself, and
+    /// the games of `minority` (the places outside its largest side) cool
+    /// down.
+    Split { first: u32, minority: Vec<usize> },
+    /// They disagree from `first`, and a game was resynced.
+    Resynced { first: u32 },
 }
 
 /// What a disagreeing report means for the capture.
@@ -114,33 +119,53 @@ impl Episode {
                 if now.saturating_duration_since(seen) < ASK_REACH {
                     Disagreement::Ask { first }
                 } else {
-                    *self = Episode::Handled { first };
+                    *self = Episode::Split {
+                        first,
+                        minority: Vec::new(),
+                    };
                     Disagreement::Missed { first }
                 }
             }
-            Episode::Agreeing { .. } | Episode::Handled { .. } => Disagreement::Nothing,
+            Episode::Agreeing { .. } | Episode::Split { .. } | Episode::Resynced { .. } => {
+                Disagreement::Nothing
+            }
         }
     }
 
-    /// Every game in the simulation reported the same for `tick`.
-    fn agree(&mut self, tick: u32) {
-        match *self {
+    /// Every game in the simulation reported the same for `tick`: the
+    /// minority of a split that healed by itself, if one did.
+    fn agree(&mut self, tick: u32) -> Option<Vec<usize>> {
+        let first = match *self {
             Episode::Agreeing { after } => {
                 *self = Episode::Agreeing {
                     after: after.max(tick),
-                }
+                };
+                return None;
             }
-            Episode::Unasked { first, .. } | Episode::Handled { first } if tick > first => {
-                *self = Episode::Agreeing { after: tick }
-            }
-            Episode::Unasked { .. } | Episode::Handled { .. } => {}
+            Episode::Unasked { first, .. }
+            | Episode::Split { first, .. }
+            | Episode::Resynced { first } => first,
+        };
+        if tick <= first {
+            return None;
+        }
+        match std::mem::replace(self, Episode::Agreeing { after: tick }) {
+            Episode::Split { minority, .. } => Some(minority),
+            Episode::Agreeing { .. } | Episode::Unasked { .. } | Episode::Resynced { .. } => None,
         }
     }
 
     /// Its worlds were asked for, or will not be.
-    fn handled(&mut self) {
+    fn handled(&mut self, minority: Vec<usize>) {
         if let Episode::Unasked { first, .. } = *self {
-            *self = Episode::Handled { first };
+            *self = Episode::Split { first, minority };
+        }
+    }
+
+    /// A game was resynced.
+    fn resynced(&mut self) {
+        if let Episode::Split { first, .. } = *self {
+            *self = Episode::Resynced { first };
         }
     }
 }
@@ -203,12 +228,13 @@ struct Pending {
     asked: Instant,
 }
 
-/// The match's captures: its episode, the one on its way, how many.
+/// The match's captures: its episode, the one on its way, how many, and
+/// when each game's split last healed by itself.
 pub(super) struct Captures {
     episode: Episode,
     pending: Option<Pending>,
     taken: u32,
-    last: Option<Instant>,
+    healed: HashMap<usize, Instant>,
 }
 
 impl Default for Captures {
@@ -217,8 +243,29 @@ impl Default for Captures {
             episode: Episode::Agreeing { after: 0 },
             pending: None,
             taken: 0,
-            last: None,
+            healed: HashMap::new(),
         }
+    }
+}
+
+impl Captures {
+    /// A game is resynced: its split did not heal by itself.
+    pub(super) fn resynced(&mut self) {
+        self.episode.resynced();
+    }
+
+    /// The games agree at `tick`.
+    fn agree(&mut self, tick: u32, now: Instant) {
+        for place in self.episode.agree(tick).into_iter().flatten() {
+            self.healed.insert(place, now);
+        }
+    }
+
+    /// The game at `place` split and came back within [`HEALED_COOLDOWN`].
+    fn cooling(&self, place: usize, now: Instant) -> bool {
+        self.healed
+            .get(&place)
+            .is_some_and(|at| now.saturating_duration_since(*at) < HEALED_COOLDOWN)
     }
 }
 
@@ -237,7 +284,7 @@ impl Game {
         let differ = crcs.any(|crc| Some(*crc) != first_crc);
         if !differ {
             if reports.len() >= self.live().max(2) {
-                self.captures.episode.agree(time);
+                self.captures.agree(time, now);
             }
             return;
         }
@@ -255,20 +302,23 @@ impl Game {
     /// Ask a game of each of the two largest sides at `time` for its world,
     /// the best linked of each, timed for one tick.
     fn ask_capture(&mut self, first: u32, time: u32, now: Instant) {
-        let limited = self.captures.taken >= CAPTURES_PER_MATCH
-            || self.captures.pending.is_some()
-            || self
-                .captures
-                .last
-                .is_some_and(|at| now.saturating_duration_since(at) < CAPTURE_GAP);
-        if limited {
-            self.captures.episode.handled();
-            return;
-        }
         let Some(reports) = self.hashes.get(&time) else {
             return;
         };
         let groups = groups_of(reports);
+        let minority: Vec<usize> = groups
+            .iter()
+            .skip(1)
+            .flat_map(|group| group.places.iter().copied())
+            .collect();
+        if self.captures.pending.is_some()
+            || minority
+                .iter()
+                .any(|place| self.captures.cooling(*place, now))
+        {
+            self.captures.episode.handled(minority);
+            return;
+        }
         let askable = |index: usize| {
             !self.is_bot(index)
                 && !self.waiting_entry(index)
@@ -358,8 +408,7 @@ impl Game {
             pending.number
         );
         self.captures.pending = Some(pending);
-        self.captures.last = Some(now);
-        self.captures.episode.handled();
+        self.captures.episode.handled(minority);
         for (index, at) in [a, b].into_iter().zip(times) {
             if let Some(peer) = self.peers[index].as_mut() {
                 peer.ask_at = Some((at, Wanted::Look(WrongWorld::Capture(wanted))));
@@ -735,12 +784,19 @@ mod tests {
             episode.disagree(1_050, at(100)),
             Disagreement::Ask { first: 1_000 }
         );
-        episode.handled();
+        episode.handled(vec![2]);
         assert_eq!(episode.disagree(1_100, at(150)), Disagreement::Nothing);
         // A report of a tick before the split that agrees ends nothing.
-        episode.agree(950);
-        assert_eq!(episode, Episode::Handled { first: 1_000 });
-        episode.agree(5_000);
+        assert_eq!(episode.agree(950), None);
+        assert_eq!(
+            episode,
+            Episode::Split {
+                first: 1_000,
+                minority: vec![2]
+            }
+        );
+        // It healed by itself: its minority is named.
+        assert_eq!(episode.agree(5_000), Some(vec![2]));
         assert_eq!(episode, Episode::Agreeing { after: 5_000 });
         // A late report of a tick of the old split starts nothing.
         assert_eq!(episode.disagree(4_000, at(5_000)), Disagreement::Nothing);
@@ -754,6 +810,27 @@ mod tests {
             Disagreement::Missed { first: 5_050 }
         );
         assert_eq!(episode.disagree(5_150, at(5_650)), Disagreement::Nothing);
+    }
+
+    #[test]
+    fn a_game_whose_split_healed_by_itself_cools_down_and_a_resynced_one_does_not() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut captures = Captures::default();
+        // Player 2's split heals by itself: it cools down, player 3 does not.
+        captures.episode.disagree(1_000, at(0));
+        captures.episode.handled(vec![2]);
+        captures.agree(1_050, at(500));
+        assert!(captures.cooling(2, at(15_000)));
+        assert!(!captures.cooling(2, at(15_500)));
+        assert!(!captures.cooling(3, at(1_000)));
+        // Player 3's split leads to a resync: no cool-down.
+        captures.episode.disagree(20_000, at(19_500));
+        captures.episode.handled(vec![3]);
+        captures.resynced();
+        assert_eq!(captures.episode, Episode::Resynced { first: 20_000 });
+        captures.agree(24_000, at(23_500));
+        assert!(!captures.cooling(3, at(24_000)));
     }
 
     #[test]

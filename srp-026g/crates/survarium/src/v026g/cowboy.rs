@@ -30,7 +30,7 @@ const SECOND: (u8, u8) = (10, 11);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Variation {
     /// The Winchester in weapon 1's slot and the Colt in weapon 2's; a kit that carries one weapon
-    /// (`disable_second_weapon`: Deep Pockets, Supply Pocket) the Winchester alone. A clip for
+    /// (`disable_second_weapon`: Deep Pockets) the Winchester alone. A clip for
     /// every ammo bag of the kit, as Racket gives its AK-12's, the Winchester's first.
     WinchesterAndColt,
     /// The Colt alone in weapon 1's slot, with its category's rounds.

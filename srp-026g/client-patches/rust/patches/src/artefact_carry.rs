@@ -179,6 +179,15 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Initialization cleared native input. Even an identical (object, kit,
+/// spawn time) starts here again when the spawn is replayed.
+pub fn on_spawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(key) = native::player(ctx, native::PlayerSite::Spawn).and_then(|player| player.carry_key()) {
+        OWNERS.with(ctx.thread(), |owners| owners.0[key.index] = None);
+    }
+    Flow::Continue
+}
+
 pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let object = native::constructed(ctx);
     OWNERS.with(ctx.thread(), |owners| {

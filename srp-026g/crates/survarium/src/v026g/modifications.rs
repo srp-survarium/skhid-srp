@@ -80,7 +80,7 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 
 use super::dictionary::Dictionary;
 use super::drops::Rng;
-use super::game_data::{GameData, GameDataError};
+use super::game_data::{GameDataError, GameFiles};
 use super::item_params::item_params;
 use super::prices::GOLD_IN_SILVER;
 use super::scopes::SCOPE_SLOT;
@@ -446,8 +446,8 @@ pub fn all_item_mods() -> &'static [ItemMods] {
 
 /// A row for each item of `dictionary` whose config (in `data`) lets it
 /// take anything, by `dict_id`.
-pub fn derive_item_mods(
-    data: &GameData,
+pub fn derive_item_mods<F: GameFiles + ?Sized>(
+    data: &F,
     dictionary: &Dictionary,
 ) -> Result<Vec<ItemMods>, GameDataError> {
     let mut rows = Vec::new();
@@ -730,15 +730,22 @@ impl Modifications {
             return Vec::new();
         };
         let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
-        let taken = self.kinds_of(held.iter().chain(defaults).copied());
-        self.modifications
-            .iter()
-            .filter(|row| {
-                row.rolls()
-                    && item.modifications & (1 << row.kind) != 0
-                    && taken & (1 << row.kind) == 0
-            })
+        self.rolling(item, held.iter().chain(defaults).copied())
             .collect()
+    }
+
+    /// The rule of [`Self::candidates`] for the item `item` that holds `held`
+    /// (its own modifications and its defaults): every roll's, and the
+    /// lobby's ([`lobby_rolls`]).
+    fn rolling<'a>(
+        &'a self,
+        item: &ItemMods,
+        held: impl IntoIterator<Item = u32>,
+    ) -> impl Iterator<Item = &'a Modification> + 'a {
+        let (takes, taken) = (item.modifications, self.kinds_of(held));
+        self.modifications.iter().filter(move |row| {
+            row.rolls() && takes & (1 << row.kind) != 0 && taken & (1 << row.kind) == 0
+        })
     }
 
     /// One more modification for `dict_id`, which holds `held`: by drop
@@ -870,6 +877,84 @@ impl Modifications {
         }
         bonuses
     }
+}
+
+/// The lobby's tables of what each item can roll
+/// (`docs/notes/possible-bonuses.md`), derived from `files` with the
+/// server's rule ([`Modifications::candidates`] of an item that holds
+/// nothing), as the lobby's build takes them (`flash/lobby_menu/movie.json`,
+/// `derived`), each `(file name, tab-separated text)`:
+///
+/// - `ItemRolls.tsv`: a row an item that rolls anything, its `dict_id` and
+///   its kinds (`type_mask`), in the kinds' order;
+/// - `RollKinds.tsv`: a row a kind an item rolls, the property its line
+///   shows, its icon (`ui_desc.icon`) and the values it rolls as the cards
+///   print them (`ui_desc.props_list`), the most common (the weakest) first.
+///
+/// An item, a kind, a mask or a value the data changes is the lobby's at its
+/// next build: nothing of it is kept by hand.
+pub fn lobby_rolls<F: GameFiles + ?Sized>(
+    files: &F,
+) -> Result<[(&'static str, String); 2], GameDataError> {
+    let file = |path: &str| {
+        files
+            .file(path)
+            .ok_or_else(|| GameDataError(format!("no {path}")))
+    };
+    let parsed = |what: &str, cause: ConfigError| GameDataError(format!("{what}: {}", cause.0));
+    let dictionary = Dictionary::parse(file(super::dictionary::PATH)?)
+        .map_err(|cause| parsed(super::dictionary::PATH, cause))?;
+    let table = Modifications::parse(
+        file(MODIFICATIONS_PATH)?,
+        file(CRAFT_PATH)?,
+        file(REROLL_PATH)?,
+    )
+    .map_err(|cause| parsed(MODIFICATIONS_PATH, cause))?;
+    let params = super::item_params::derive(files, &dictionary)?;
+    let mut items = String::from("dict_id\tkinds\n");
+    let mut rolled: u64 = 0;
+    for item in derive_item_mods(files, &dictionary)? {
+        let defaults = params
+            .iter()
+            .find(|row| row.dict_id == item.dict_id)
+            .map_or(&[][..], |row| row.default_modifications);
+        let kinds = table
+            .rolling(&item, defaults.iter().copied())
+            .fold(0_u64, |kinds, row| kinds | 1 << row.kind);
+        if kinds == 0 {
+            continue;
+        }
+        rolled |= kinds;
+        let kinds: Vec<String> = (0..64)
+            .filter(|kind| kinds & 1 << kind != 0)
+            .map(|kind| kind.to_string())
+            .collect();
+        items.push_str(&format!("{}\t{}\n", item.dict_id, kinds.join(" ")));
+    }
+    let mut kinds = String::from("kind\tprop\ticon\tvalues\n");
+    for kind in (0..64_u8).filter(|kind| rolled & 1 << kind != 0) {
+        let mut rows: Vec<&Modification> = table
+            .modifications
+            .iter()
+            .filter(|row| row.kind == kind && row.rolls())
+            .collect();
+        rows.sort_by(|a, b| b.drop_weight.total_cmp(&a.drop_weight).then(a.id.cmp(&b.id)));
+        let shown = rows[0].shown;
+        if let Some(other) = rows.iter().find(|row| row.shown.property != shown.property) {
+            return Err(GameDataError(format!(
+                "modifications {} and {} roll one kind ({kind}) but show the properties {} and {}",
+                rows[0].id, other.id, shown.property, other.shown.property
+            )));
+        }
+        let values: Vec<String> = rows.iter().map(|row| row.shown.value.to_string()).collect();
+        kinds.push_str(&format!(
+            "{kind}\t{}\t{}\t{}\n",
+            shown.property,
+            shown.icon,
+            values.join(" ")
+        ));
+    }
+    Ok([("ItemRolls.tsv", items), ("RollKinds.tsv", kinds)])
 }
 
 #[cfg(test)]

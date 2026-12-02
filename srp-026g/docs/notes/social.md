@@ -675,20 +675,44 @@ one", "there should be to the right of [General Chat] [Room Chat]" (the rules:
   a new tab and a new ask, a match's results too (`RoomsWindow.matchOver`:
   the lines of the match did not come). `LobbyChat.get_styled_text`
   (`roomLine`) colours a channel-10 line as the general chat does ("White";
-  the exe gives channel 10 no colour) and the room's own lines (no sender)
-  "Blue", their English words in the player's language (`RoomsText.notice`).
+  the exe gives channel 10 no colour).
 - **srp's lobby:** `4C` on channel 10 goes to the sender's room (the
   `channel_id` is not read): an `A2` line of sender type 5, its account, name
   and clan tag, channel 10, to every other member whose movie asked and who is
   in no match, but those who ignore the sender. The flood allowance is the
   other channels'. A line from a player in no room reaches nobody. The room
-  keeps its last 20 lines (`session::v026g::rooms::CHAT_KEPT`), given to the
-  asker (but an ignored sender's) before the answer; they go with the room.
-- **The room's own lines:** `<name> joined the room` / `<name> left the room`,
-  an `A2` of sender type 5, id 0, an empty name, no tag, channel 10, said on
-  the tick after the change whatever made it, kept with the other lines (no
-  join for a player alone in its room). The empty name is the queue chat's
-  (§9.7), which ran on the players' server so.
+  keeps the last 20 lines said in it and the last 20 of its matches' all-chat,
+  each apart (`session::v026g::rooms::Said`), given to the asker (but an
+  ignored sender's) before the answer; they go with the room.
+- **A match's all-chat:** a `4C` on channel 5 from a player of its room's
+  match goes to its match as before and is also kept in the room's chat as a
+  channel-10 line of its own (sent at once to the members in the lobby whose
+  movie asked), so the tab shows it after the match. Team channels (6, 7) are
+  not kept, nor another match's (a member's against bots).
+- **At a match's start:** srp's hud (`RoomHistory.as`) sends `4C` channel 10
+  `#room-chat:<token>` once its match chat has tabs (a new token after
+  `reset`, a new match), again with the same token 2 s later while not
+  answered, 3 times at most. A `4C` on channel 10 is parsed as this ask
+  (`room_chat::HistoryAsk`) before the flood allowance and the admin's
+  mute. From a player in a match, an ask is answered and
+  anything else dropped (a match's chat has no tab that sends on 10); from
+  the lobby, an ask (a retry come after its match) is dropped and anything
+  else is a room line. The lobby answers a player of its room's match, once a
+  token (a retry: none; a new hud after a reconnect: again,
+  `Running::room_histories`), with the room's last 10 lines as kept but an
+  ignored sender's and this match's own all-chat (`Said::InMatch` carries the
+  match), `A2` channel 10 as above, then every ask with `A2` channel 10 from
+  "System" (sender id 0) `#room-chat:<token>:done`. Each ask is logged at
+  INFO (`hud asks`, `asked for its room's last lines`). In a match the exe
+  gives channel 10 to the hud's movie (`add_message` gives the lobby's only 1
+  and 4 then, `client_patch.md` §3.53); the hud consumes the ask's local echo
+  and "System" lines starting with `#`, and puts any other line in every match
+  tab (`GameChat.addRoomLine`) only until its "done", so a retry's answer is
+  never shown twice. Patch 58's "Hide chat in match" drops channel 10 in a
+  match too (since 2026-11-06): the hud is then given nothing and stops after
+  its 3 asks.
+- **No lines of the room's own** (since 2026-11-06): who joined or left is not
+  said.
 - **Not checked in the game.**
 
 ## Correction (2026-10-12): the order of an accepted squad invite

@@ -27,6 +27,7 @@ package survarium.rooms
             "8": "st_srp_mode_free_for_all",
             "12": "st_srp_mode_freeze_tag",
             "13": "st_srp_mode_artefact_hunt",
+            "19": "st_srp_mode_catch_the_battery",
             // A free-for-all's twist (docs/notes/ffa.md, "Twists"): no maps of its own, a card's mode.
             "9": "st_srp_mode_racket",
             "10": "st_srp_mode_cowboy",
@@ -59,12 +60,6 @@ package survarium.rooms
             "4": "st_srp_rooms_join_why_4", "5": "st_srp_rooms_join_why_5", "6": "st_srp_rooms_join_why_6",
             "7": "st_srp_rooms_join_why_7", "8": "st_srp_rooms_join_why_8"
         };
-        // The room's own lines in its chat: the server says them in English
-        // after the player's name.
-        private static const NOTICES:Array = [
-            [" joined the room", "st_srp_rooms_joined_room"],
-            [" left the room", "st_srp_rooms_left_room"]
-        ];
 
         // A level's name's key (the Matches window and the bot match menu
         // too), null for a level without one.
@@ -103,20 +98,6 @@ package survarium.rooms
         {
             var key:String = JOIN_WHY[String(why)] as String;
             return key != null ? LocalizationData.getName(key) : "";
-        }
-
-        // A room's own line in its chat in the game's language; any other
-        // text as it is.
-        public static function notice(text:String):String
-        {
-            for (var i:int = 0; i < NOTICES.length; i++)
-            {
-                var words:String = NOTICES[i][0];
-                var at:int = text.length - words.length;
-                if (at > 0 && text.substr(at) == words)
-                    return LocalizationData.format(NOTICES[i][1], text.substr(0, at));
-            }
-            return text;
         }
 
         public static function clock(secs:int):String

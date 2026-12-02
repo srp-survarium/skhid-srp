@@ -174,17 +174,18 @@ fn an_unanswered_capture_request_does_not_take_the_next_upload() {
     assert!(!bench.game().capture_awaits(1));
     bench.clients[1].no_uploads = false;
     let asked = bench.clients[1].upload_requests;
-    // Player 0 goes wrong: its resync's source is player 1 (the best link;
-    // the lowest place of equal ones). No capture: within 20 s of the last.
+    // Player 0 goes wrong: player 1 (the best link; the lowest place of
+    // equal ones) is asked again, and player 0 is resynced. That split is
+    // captured too: only player 1 cools down from the first.
     let from = bench.clients[0].clock();
     bench.clients[0].sim.salt_from = Some((from, 9));
     assert!(bench.until(15_000, |bench| bench.game().resyncs(0) == 1));
     assert!(bench.until(5_000, |bench| bench.clients[1].upload_requests > asked));
     bench.run(2_000);
-    assert_eq!(bench.game().captures_taken(), 1);
+    assert_eq!(bench.game().captures_taken(), 2);
     let found = captures(&dir);
     let _ = std::fs::remove_dir_all(&dir);
-    let [(_, files)] = &found[..] else {
+    let Some((_, files)) = found.iter().find(|(folder, _)| folder.contains("_c1_")) else {
         panic!("{found:?}");
     };
     assert!(

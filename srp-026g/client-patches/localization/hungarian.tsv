@@ -2342,6 +2342,7 @@ st_edge_helmet_3_desc	A leírás még nem érhető el.
 st_edge_helmet_3_name	Felfedezőkalap
 st_edge_helmet_4_desc	A leírás még nem érhető el.
 st_edge_helmet_4_name	Mestercsuklya
+st_edge_helmet_5_closed_name	Őrzősisak (zárt)
 st_edge_helmet_5_desc	A leírás még nem érhető el.
 st_edge_helmet_5_name	Őrzősisak
 st_edge_helmet_6_desc	A leírás még nem érhető el.
@@ -2552,6 +2553,8 @@ st_finish_match_mode_05_loser_message	Vereség. Az ellenség befejezte az anomá
 st_finish_match_mode_05_winner_message	Győzelem! A csapatod befejezte az anomáliák kutatását
 st_finish_match_mode_08_loser_message	Vereség. Nem neked van a legtöbb ölésed
 st_finish_match_mode_08_winner_message	Győzelem! Neked van a legtöbb ölésed
+st_finish_match_mode_19_loser_message	Vereség. Valaki tovább tartotta az akkumulátort nálad
+st_finish_match_mode_19_winner_message	Győzelem! Te tartottad a legtovább az akkumulátort
 st_first_weapon_action	1. fegyver
 st_fix	Javítás
 st_fn_fnc_description	Belga gépkarabély, 5.56x45 lőszerrel. Az FN Herstal fejlesztette az 1970-es években, a belga hadsereg rendszeresítette. Licencelt változatai Svédországban és Indonéziában szolgálnak. 30 lőszeres tár, egyes és sorozatlövés.
@@ -2903,6 +2906,8 @@ st_mode_12_description	Fagyaszd meg az összes ellenfelet. Az első 5 kört megn
 st_mode_12_name	Fagyasztó fogó
 st_mode_13_description	Keresd meg az "Erdő Ragyogása" artefaktumot, és vidd a bázisodra. Gyűjts össze 5 artefaktumot a győzelemhez.
 st_mode_13_name	Artefaktumvadászat
+st_mode_19_description	Mindenki magáért harcol. Az idő, amíg akkumulátort viszel, számít, és halál vagy az akkumulátor elvesztése után is megmarad. Az nyer, aki elsőként összesen 2:00-ig tart akkumulátort; ha lejár az idő, az nyer, aki a legtovább tartotta.
+st_mode_19_name	FFA: Kapd el az akkumulátort
 st_modification_screen_edit_decal_hint	A matrica méretéhez és helyéhez kattints a rekeszére
 st_modification_screen_hint	Húzd az álcázást vagy matricát a leltárból a tárgy módosítási rekeszébe
 st_modified	Módosítva
@@ -4212,12 +4217,12 @@ st_srp_medical_323_description	Fájdalomcsillapító hatása alatt az ellensége
 st_srp_medical_323_name	Rendíthetetlen
 st_srp_medical_324_description	Amikor az antitoxin hatni kezd, visszanyert állóképesség:
 st_srp_medical_324_name	Második szél
-st_srp_medical_331_description	A másodlagos fegyver helyét egy további felszerelészsebre cseréli.
-st_srp_medical_331_name	Felszerelészseb
 st_srp_medical_332_description	A karok és lábak maximális életerejének bónusza (a fájdalomküszöböt nem növeli):
 st_srp_medical_332_name	Erős csontok
 st_srp_medical_333_description	Antitoxin hatása alatt az újratöltési sebesség bónusza:
 st_srp_medical_333_name	Összpontosítás
+st_srp_medical_334_description	Az életerő regenerálódása teljesen visszatölti, nem csak részben.
+st_srp_medical_334_name	Teljes felépülés
 st_srp_medical_342_description	A szövetségesektől kapott sebzés csökkenése:
 st_srp_medical_342_name	Fegyvertársak
 st_srp_medical_seconds	 mp
@@ -4236,6 +4241,7 @@ st_srp_microphone	Mikrofon
 st_srp_microphone_default	Alapértelmezett
 st_srp_mode_artefact_hunt	Artefaktumvadászat
 st_srp_mode_blackout	Védelmi berendezés: áramszünet
+st_srp_mode_catch_the_battery	FFA: Kapd el az akkumulátort
 st_srp_mode_chargers	Védelmi berendezés: töltők
 st_srp_mode_cowboy	FFA: Saloon
 st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
@@ -4264,6 +4270,7 @@ st_srp_pierce_stone	Kő
 st_srp_pierce_tinplate	Bádog
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	Osztagban
+st_srp_possible_modifiers	Lehetséges bónuszok
 st_srp_pvb_at_limit	Már elindult a megengedett legtöbb botmeccs, próbáld újra egy perc múlva
 st_srp_pvb_at_limit_count	Már elindult a megengedett legtöbb botmeccs (%1$s/%2$s), próbáld újra egy perc múlva
 st_srp_pvb_busy	%1$s (foglalt)
@@ -4365,12 +4372,10 @@ st_srp_rooms_join_why_5	Hamarosan szerverkarbantartás. Már nem lehet csatlakoz
 st_srp_rooms_join_why_6	A meccs véget ér. A következőben játszhatsz.
 st_srp_rooms_join_why_7	A meccs elérte a játékoskorlátot. A következőhöz csatlakozhatsz.
 st_srp_rooms_join_why_8	A meccs most nem tud játékosokat fogadni. A következőhöz csatlakozhatsz.
-st_srp_rooms_joined_room	%1$s belépett a szobába
 st_srp_rooms_late_hint	Az új belépők előbb a szobát látják, majd belépnek a meccsbe.
 st_srp_rooms_leave	Kilépés
 st_srp_rooms_leave_queue	Kilépés
 st_srp_rooms_leave_room	Kilépés
-st_srp_rooms_left_room	%1$s kilépett a szobából
 st_srp_rooms_level	Szint
 st_srp_rooms_map	Pálya
 st_srp_rooms_map_by_vote	A pályát szavazás dönti el
@@ -4497,6 +4502,8 @@ st_srp_unit_mps	%1$s m/s
 st_srp_unit_percent	%1$s%
 st_srp_unit_seconds	%1$ss
 st_srp_unit_times	%1$sx
+st_srp_visor_close	Rostély le
+st_srp_visor_open	Rostély fel
 st_srp_vulkan_dedicated_gpu	Dedikált GPU előnyben
 st_srp_vulkan_dedicated_gpu_hint	Laptopokon az erősebb videokártyát választja.\n+ Jobb teljesítmény laptopokon\n- Több akkut fogyaszt
 st_srp_vulkan_frame_limit	FPS-korlát
@@ -4587,6 +4594,7 @@ st_stamina_spending_speed_name	Állóképesség
 st_start_chat_action	Chat
 st_start_match_welcome_message	Keress akkumulátorokat, és vidd őket a bázisodra!
 st_start_match_welcome_message_13	Artefaktumvadászat. Vidd az artefaktumot a csapatod bázisára
+st_start_match_welcome_message_19	FFA: Kapd el az akkumulátort. Tarts akkumulátort %1$s-ig a győzelemhez
 st_start_match_welcome_message_2	Keresd meg és védd az akkumulátortöltő állomásokat!
 st_start_match_welcome_message_3	Iktass ki minél több ellenséget!
 st_start_match_welcome_message_5	Keresd meg és foglald el a kutatóegységeket!

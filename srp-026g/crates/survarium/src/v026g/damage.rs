@@ -471,20 +471,22 @@ pub fn derive_armour(
 }
 
 /// What a wall of armour `resistance` keeps of a bullet of piercing `power`
-/// (its damage, piercing and speed are each times it): `1 − (resistance /
-/// power)²`, 0 when that is 0 or less (`power <= resistance`: the bullet
+/// (its damage, piercing and speed are each times it): `1 − q³ (2 − q)` where
+/// `q = resistance / power < 1`, 0 when `power <= resistance` (the bullet
 /// stops); a wall of resistance 0 keeps all, also for a power of 0. Client
-/// patch 175 (`PIERCE_WALLS`, try_pierce 0x32D99E: `divss xmm2,xmm1` /
-/// `mulss xmm2,xmm2` / `subss xmm0,xmm2` with xmm0 1.0, xmm1 P, xmm2 A, and
-/// `test ah,44h` / `jnp` for A = 0; `client-patches/patch_026g.py`
-/// `PIERCE_WALLS`, `docs/notes/client_patch.md` 3.96): PROVEN. The stock rule
-/// it replaced, which a blast still keeps, is [`blast_wall_share`].
+/// patch 175 (`PIERCE_WALLS`, `client-patches/patch_026g.py`,
+/// `docs/notes/client_patch.md` 3.96): PROVEN. The stock rule it replaced,
+/// which a blast still keeps, is [`blast_wall_share`].
 pub fn wall_share(power: f32, resistance: f32) -> f32 {
     if resistance == 0.0 {
         return 1.0;
     }
     let q = resistance / power;
-    (1.0 - q * q).max(0.0)
+    if q < 1.0 {
+        1.0 - q * q * q * (2.0 - q)
+    } else {
+        0.0
+    }
 }
 
 /// What a wall keeps of a blast of power `power` (its `splash_pierce`):
@@ -863,14 +865,14 @@ mod tests {
         assert_eq!(blast_wall_share(0.15, 0.0), 1.0);
     }
 
-    /// Patch 175's bullet rule, `1 − (A / P)²`, with its README's figures: brick (0.20) at P 0.3 / 0.46 / 0.84
-    /// keeps 56 / 81 / 94 %, concrete (0.23) 41 / 75 / 93 %; armour 0 keeps all (P 0 too); P <= A stops (P 0
+    /// Patch 175's bullet rule, `1 − q³ (2 − q)` (`q = A / P`), with its figures: brick (0.20) at P 0.3 / 0.46 / 0.84
+    /// keeps 60 / 87 / 98 %, concrete (0.23) 44 / 81 / 96 %; armour 0 keeps all (P 0 too); P <= A stops (P 0
     /// against a wall too). The blast rule is the stock one: at P 0.46 brick and concrete keep all of a blast.
     #[test]
     fn a_wall_costs_a_bullet_its_armour_over_its_piercing_squared() {
         let pct = |p: f32, a: f32| (wall_share(p, a) * 100.0).round();
-        assert_eq!([pct(0.3, 0.2), pct(0.46, 0.2), pct(0.84, 0.2)], [56.0, 81.0, 94.0]);
-        assert_eq!([pct(0.3, 0.23), pct(0.46, 0.23), pct(0.84, 0.23)], [41.0, 75.0, 93.0]);
+        assert_eq!([pct(0.3, 0.2), pct(0.46, 0.2), pct(0.84, 0.2)], [60.0, 87.0, 98.0]);
+        assert_eq!([pct(0.3, 0.23), pct(0.46, 0.23), pct(0.84, 0.23)], [44.0, 81.0, 96.0]);
         assert_eq!(wall_share(0.3, 0.0), 1.0);
         assert_eq!(wall_share(0.0, 0.0), 1.0);
         assert_eq!(wall_share(0.2, 0.2), 0.0);

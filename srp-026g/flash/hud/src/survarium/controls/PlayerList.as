@@ -37,6 +37,10 @@ package survarium.controls
       // Other modes keep each team in its own column.
       private var _ranked:Boolean = false;
 
+      // Catch the Battery (HUD.catch_battery_held): each place's held seconds, by the row's id (its
+      // place), which rank before the kills and show in each row (`held`, m:ss); null another mode.
+      private var _held:Array = null;
+
       // Freeze Tag (HUD.freeze_tag_rows): a frozen place's row (its id the place) has his name in the
       // ice blue (PlayerListRenderer).
       private var _frozen:FrozenPlaces = FrozenPlaces.NONE;
@@ -146,12 +150,43 @@ package survarium.controls
          }
       }
 
-      // The ranking's order, the results screen's (the server's, docs/notes/ffa.md): kills, then the
-      // score (the row's `rank` carries the score the game counts; it sends no `score`), highest
-      // first; then deaths, fewest first; then the player's place in the match (the row's id).
+      public function get held() : Array
+      {
+         return this._held;
+      }
+
+      // A change gives each row its held time and lays the players out again.
+      public function set held(seconds:Array) : void
+      {
+         _held = seconds;
+         if(this._players)
+         {
+            this.giveHeld(this._players);
+            this.splitTeams();
+            this.populateTeams();
+         }
+      }
+
+      // Each of `rows` its place's held seconds (undefined without them: another mode).
+      private function giveHeld(rows:Array) : void
+      {
+         for each(var row:Object in rows)
+         {
+            row.held = this._held != null && int(row.id) < this._held.length ? this._held[int(row.id)] : undefined;
+         }
+      }
+
+      // The ranking's order, the results screen's (the server's, docs/notes/ffa.md,
+      // catch-the-battery.md): Catch the Battery's held time (none in a free-for-all), then kills,
+      // then the score (the row's `rank` carries the score the game counts; it sends no `score`),
+      // highest first; then deaths, fewest first; then the player's place in the match (the row's id).
       public static function byStanding(a:Object, b:Object) : int
       {
-         var order:int = compare(Number(b.kills),Number(a.kills));
+         var order:int = compare(heldOf(b),heldOf(a));
+         if(order == 0)
+         {
+            order = compare(Number(b.kills),Number(a.kills));
+         }
          if(order == 0)
          {
             order = compare(Number(b.score),Number(a.score));
@@ -218,6 +253,11 @@ package survarium.controls
          return clan == "" ? 1 : (clan.toUpperCase() == "BOT" ? 2 : 0);
       }
       
+      private static function heldOf(row:Object) : Number
+      {
+         return row.held == undefined ? 0 : Number(row.held);
+      }
+
       private static function compare(a:*, b:*) : int
       {
          return a < b ? -1 : (a > b ? 1 : 0);
@@ -288,6 +328,7 @@ package survarium.controls
       {
          trace("HUD_PL::addPlayersList!");
          _players = players;
+         this.giveHeld(this._players);
          var playerSquad:int = -1;
          for(var t:uint = 0; t < this._players.length; t++)
          {

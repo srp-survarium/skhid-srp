@@ -95,6 +95,7 @@ decals_2_5/ren	1
 decals_2_6/ren	10
 decals_2_7/edge	1
 decals_2_8/edge	10
+edge_helmet_5_closed/not_sold	the closed Keeper: made by closing an open one in the lobby (docs/notes/visor-switch.md)
 decals_num_0001/not_sold	Number 1: given by account id, never sold
 decals_num_0002/not_sold	Number 2: given by account id, never sold
 decals_num_0003/not_sold	Number 3: given by account id, never sold

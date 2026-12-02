@@ -59,13 +59,13 @@ function bulletAt(w, a, distance, wall = null) {
   const v = speedAt(v0, drag, distance);
   const u = vFull === vLow ? (distance <= r0 ? 1 : 0) : clamp((v - vLow) / (vFull - vLow), 0, 1);
   let D = Dmin + (Dmax - Dmin) * u, P = Pmax;
-  // A wall (try_pierce 0x32D960, exe patch 175): k = 1 − (A / P)², 1 when A = 0;
+  // A wall (try_pierce 0x32D960, exe patch 175): k = 1 − q³ (2 − q), q = A / P, 1 when A = 0;
   // k ≤ 0 (P ≤ A) stops the bullet. Damage, penetration and speed × k;
   // at the target the slower bullet's damage falls off again, never back up
   // (update_bullet_position 0x32EE90: D = min(D, its value at that speed)).
   let through = null;
   if (wall != null) {
-    const k = wall > 0 ? 1 - (wall / P) ** 2 : 1, vk = k * v;
+    const k = wall > 0 ? (q => q >= 1 ? 1 - q : 1 - q ** 3 * (2 - q))(wall / P) : 1, vk = k * v;
     const uk = vFull === vLow ? (k < 1 ? 0 : u) : clamp((vk - vLow) / (vFull - vLow), 0, 1);
     through = { A: wall, k, v: vk, u: uk, D, P };
     D = k > 0 ? Math.min(k * D, Dmin + (Dmax - Dmin) * uk) : 0;
@@ -468,6 +468,9 @@ const RULES = (() => {
         const s = (DATA.skills || {})[key];
         kit[key] = s ? clamp((pick.skills || {})[key] || 0, 0, s.ranks) * s.step : 0;
       }
+      // A skill with the regeneration modifiers (Full Recovery's limit), a rank's worth each rank.
+      for (const [key, s] of Object.entries(DATA.skills || {}))
+        for (const [k, v] of Object.entries(s.regeneration || {})) kit[k] += clamp((pick.skills || {})[key] || 0, 0, s.ranks) * v;
       return kit;
     },
     // One pool's regeneration, as body_part::regenerate (0x32A4B0) runs it:
@@ -1284,7 +1287,7 @@ function drawExplain(target, b, sim) {
   const steps = [
     [T("Bullet"), T("D, P = weapon × ammo, D falling with distance"),
       { in: `${state.dist} ${M}` + (b.pellets > 1 ? " · " + Tf("{n} pellets", { n: b.pellets }) : ""), ...DP(fired.D, fired.P) }],
-    [T("Wall"), T("P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)"),
+    [T("Wall"), T("P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P"),
       !b.wall ? { in: none, none: true, ...DP(b.D, b.P) } : stopped ? { in: T("stays in the wall") }
         : { in: `${wallName(wallOf()).toLowerCase()}, A ${hp(b.wall.A)}: × ${fx(b.wall.k, 2)}`, ...DP(b.D, b.P) }],
     onyx && [nm(onyx),
@@ -1358,10 +1361,10 @@ function fillHealPick() {
     const src = DATA.mod_icons && DATA.mod_icons[rec.gear.icon], name = loc(rec.gear, "label");
     for (const [slot, label] of SLOTS.filter(([slot]) => rec.gear.slots.includes(slot)))
       panel.append(RULES.stepsRow(src ? el("img", { class: "gico", src, alt: "" }) : el("span", { class: "gico" }), `${name}, ${label.toLowerCase()}`,
-        rec.gear.grades.map(g => [g.id, `+${Math.round(g.value * 100)}%`]), pick.gear, slot, redraw));
+        rec.gear.grades.map(g => [g.id, `+${+(g.value * 100).toFixed(1)}%`]), pick.gear, slot, redraw));
   }
   pick.skills = pick.skills || {};
-  for (const [key, sign, unit] of [["metabolism", "−", ` ${Tc("unit", "s")}`], ["strong_bones", "+"], ["medical_training", "+"], ["take_cover", "+"], ["fast_bandaging", "−"]]) {
+  for (const [key, sign, unit] of [["metabolism", "−", ` ${Tc("unit", "s")}`], ["strong_bones", "+"], ["medical_training", "+"], ["take_cover", "+"], ["fast_bandaging", "−"], ["full_recovery", "+"]]) {
     const row = RULES.skillRow(key, sign, unit, pick.skills, redraw);
     if (row) panel.append(row);
   }

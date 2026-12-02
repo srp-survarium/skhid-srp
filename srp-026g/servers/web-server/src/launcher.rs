@@ -429,6 +429,7 @@ pub(crate) fn lobby_mode_name(lang: Lang, mode: LobbyMode) -> String {
         LobbyMode::Plain(GameMode::FreeForAll) => lang.t("Free for all"),
         LobbyMode::Plain(GameMode::FreezeTag) => lang.t("Freeze Tag"),
         LobbyMode::Plain(GameMode::ArtefactHunt) => lang.t("Artifact Hunt"),
+        LobbyMode::Plain(GameMode::CatchTheBattery) => lang.t("FFA: Catch the Battery"),
         LobbyMode::Racket => lang.t("FFA: Racket"),
         LobbyMode::Cowboy(Variation::Colt) => lang.t("FFA: Saloon"),
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => lang.t("FFA: Saloon (Winchester)"),
@@ -508,9 +509,9 @@ fn matches(lang: Lang, live: &[LiveMatch]) -> String {
             escape(&format!("{map} · {mode}")),
             escape(&map),
             escape(&mode),
-            // A free-for-all has no two sides: its players in all.
+            // A mode of each for himself has no two sides: its players in all.
             if maps::map_mode(each.map_id)
-                .is_some_and(|map| map.mode == maps::GameMode::FreeForAll)
+                .is_some_and(|map| map.mode.sides() == maps::Sides::Own)
             {
                 (each.players[0] + each.players[1]).to_string()
             } else {

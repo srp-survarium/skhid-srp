@@ -43,6 +43,7 @@ pub mod vostok;
 pub mod ragdoll;
 pub mod blackout;
 pub mod artefact_hunt;
+pub mod catch_battery;
 pub mod round_countdown;
 mod artefact_carry;
 pub mod suicide_key;
@@ -148,6 +149,7 @@ pub mod deserialize_guards;
 pub mod effect_presenters;
 pub mod scaleform_staging;
 pub mod effect_ready;
+pub mod pool_upload;
 pub mod particle_room;
 
 pub mod message_check;
@@ -257,3 +259,5 @@ pub mod sprint_recoil;
 pub mod recoil;
 // patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
 pub mod borderless;
+// patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
+pub mod switch_form;
