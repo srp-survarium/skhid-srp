@@ -82,7 +82,7 @@ pub const FIELDS: [Field; skills_table::packed_in(MODIFIER)] = {
     let mut out = [Field { skill: 0, ranks: 0 }; skills_table::packed_in(MODIFIER)];
     let (mut i, mut n) = (0, 0);
     while i < SKILLS.len() {
-        if SKILLS[i].modifier == MODIFIER {
+        if SKILLS[i].field(MODIFIER).is_some() {
             out[n] = Field { skill: SKILLS[i].id, ranks: SKILLS[i].ranks };
             n += 1;
         }

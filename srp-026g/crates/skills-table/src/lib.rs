@@ -18,13 +18,51 @@ pub struct Skill {
     pub id: u16,
     /// Its `levels_amount`: its ranks are 0..=ranks.
     pub ranks: u8,
-    /// The kit modifier (an index of the 68) its ranks travel in.
-    pub modifier: usize,
+    /// Where its ranks travel: one place, or two (Cascade's Medic bit in 43).
+    packed: [Option<Packing>; 2],
     /// What it gives at each rank, 0..=ranks; none, its code says.
     values: Option<[f32; MOST_RANKS as usize + 1]>,
 }
 
+/// A place a skill's ranks travel in: a kit modifier (an index of the 68) and its field there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Packing {
+    pub modifier: usize,
+    pub field: Field,
+}
+
+/// A skill's field in its modifier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    /// A digit of a mixed-radix modifier (47): the skills in id order, each of radix ranks + 1.
+    Digit,
+    /// Bits `first`.. of a bit-field modifier, `width` of them.
+    Bits { first: u8, width: u8 },
+}
+
 impl Skill {
+    /// Its field in `modifier`, if its ranks travel there.
+    pub const fn field(&self, modifier: usize) -> Option<Field> {
+        let mut i = 0;
+        while i < self.packed.len() {
+            if let Some(packing) = self.packed[i]
+                && packing.modifier == modifier
+            {
+                return Some(packing.field);
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// Its bits in a bit-field `modifier`: (first, width) (none: a build error where it is asked).
+    pub const fn bits(&self, modifier: usize) -> (u32, u32) {
+        match self.field(modifier) {
+            Some(Field::Bits { first, width }) => (first as u32, width as u32),
+            _ => panic!("skills.tsv: the skill has no bits in that modifier"),
+        }
+    }
+
     /// What it gives at each rank (a skill without values: a build error where it is asked).
     pub const fn values(&self) -> [f32; MOST_RANKS as usize + 1] {
         match self.values {
@@ -53,7 +91,7 @@ pub const fn skill(id: u16) -> Skill {
 pub const fn packed_in(modifier: usize) -> usize {
     let (mut i, mut n) = (0, 0);
     while i < SKILLS.len() {
-        if SKILLS[i].modifier == modifier {
+        if SKILLS[i].field(modifier).is_some() {
             n += 1;
         }
         i += 1;
@@ -135,6 +173,69 @@ const fn reads(start: usize, end: usize, text: &str) -> bool {
         i += 1;
     }
     true
+}
+
+/// The places of a `packed` cell: `<modifier>` (a digit of 47) or `<modifier>:<first bit>[..<last bit>]`,
+/// a space between two.
+const fn packings(start: usize, end: usize, ranks: u8) -> [Option<Packing>; 2] {
+    let mut out = [None; 2];
+    let (mut n, mut from, mut at) = (0, start, start);
+    while at <= end {
+        if at == end || BYTES[at] == b' ' {
+            if n == 2 {
+                panic!("skills.tsv: a skill packed in more than two places");
+            }
+            out[n] = Some(packing(from, at, ranks));
+            n += 1;
+            from = at + 1;
+        }
+        at += 1;
+    }
+    out
+}
+
+const fn packing(start: usize, end: usize, ranks: u8) -> Packing {
+    let mut colon = start;
+    while colon < end && BYTES[colon] != b':' {
+        colon += 1;
+    }
+    let modifier = whole(start, colon) as usize;
+    if modifier >= 68 {
+        panic!("skills.tsv: a modifier past the 68");
+    }
+    if colon == end {
+        if modifier != 47 {
+            panic!("skills.tsv: a digit is of modifier 47 only; another's field is its bits");
+        }
+        return Packing { modifier, field: Field::Digit };
+    }
+    let mut dots = colon + 1;
+    while dots < end && BYTES[dots] != b'.' {
+        dots += 1;
+    }
+    let first = whole(colon + 1, dots);
+    let last = if dots == end {
+        first
+    } else if dots + 1 < end && BYTES[dots + 1] == b'.' {
+        whole(dots + 2, end)
+    } else {
+        panic!("skills.tsv: bits are <first>..<last>")
+    };
+    if modifier == 47 || last < first || last >= 24 || (ranks as u32) >= 1 << (last - first + 1) {
+        panic!("skills.tsv: bits past 23, backwards, too few for the ranks, or of the mixed-radix 47");
+    }
+    Packing { modifier, field: Field::Bits { first: first as u8, width: (last - first + 1) as u8 } }
+}
+
+/// Whether two skills' bits overlap.
+const fn overlap(a: Option<Packing>, b: Option<Packing>) -> bool {
+    match (a, b) {
+        (
+            Some(Packing { modifier: m, field: Field::Bits { first: f, width: w } }),
+            Some(Packing { modifier: n, field: Field::Bits { first: g, width: v } }),
+        ) => m == n && f < g + v && g < f + w,
+        _ => false,
+    }
 }
 
 /// The four cells of a line, each (start, end).
@@ -229,30 +330,38 @@ const fn parse() -> [Skill; rows()] {
     if !reads(start, end, HEADER) {
         panic!("skills.tsv: the header is not skill, ranks, packed, values");
     }
-    let mut out = [Skill { id: 0, ranks: 0, modifier: 0, values: None }; rows()];
+    let mut out = [Skill { id: 0, ranks: 0, packed: [None; 2], values: None }; rows()];
     let mut n = 0;
     while let Some((start, line_end)) = next_line(end + 1) {
         end = line_end;
         let [id, ranks, packed, values_cell] = cells(start, end);
         let id = whole(id.0, id.1);
         let ranks = whole(ranks.0, ranks.1);
-        let modifier = whole(packed.0, packed.1) as usize;
         if id > u16::MAX as u32 || (n > 0 && id <= out[n - 1].id as u32) {
             panic!("skills.tsv: the ids are not in order, or one is twice");
         }
         if ranks == 0 || ranks > MOST_RANKS as u32 {
             panic!("skills.tsv: a skill of no ranks or more than MOST_RANKS");
         }
-        if modifier >= 68 {
-            panic!("skills.tsv: a modifier past the 68");
-        }
         out[n] = Skill {
             id: id as u16,
             ranks: ranks as u8,
-            modifier,
+            packed: packings(packed.0, packed.1, ranks as u8),
             values: values(values_cell.0, values_cell.1, ranks as u8),
         };
         n += 1;
+    }
+    // No two skills' bits share a bit.
+    let mut i = 0;
+    while i < out.len() * 2 {
+        let mut j = i + 2 - i % 2;
+        while j < out.len() * 2 {
+            if overlap(out[i / 2].packed[i % 2], out[j / 2].packed[j % 2]) {
+                panic!("skills.tsv: two skills' bits overlap");
+            }
+            j += 1;
+        }
+        i += 1;
     }
     out
 }

@@ -69,7 +69,7 @@
       "unique_key": "id",
       "value": {
         "id": 502,
-        "levels_amount": 5,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 0
         },
@@ -124,19 +124,19 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 1
+            "artefact_power_modifier": 0
           },
           {
-            "artefact_power_modifier": 1
+            "artefact_power_modifier": 0
           },
           {
-            "artefact_power_modifier": 1
+            "artefact_power_modifier": 0
           },
           {
-            "artefact_power_modifier": 1
+            "artefact_power_modifier": 0
           },
           {
-            "artefact_power_modifier": 1
+            "artefact_power_modifier": 0
           }
         ]
       }
@@ -227,7 +227,7 @@
       "unique_key": "id",
       "value": {
         "id": 513,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 5
         },
@@ -242,7 +242,7 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 4096
+            "artefact_power_modifier": 0
           }
         ]
       }
@@ -254,7 +254,7 @@
       "unique_key": "id",
       "value": {
         "id": 521,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 10
         },
@@ -269,7 +269,7 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 8
+            "artefact_power_modifier": 0
           }
         ]
       }
@@ -379,7 +379,7 @@
       "unique_key": "id",
       "value": {
         "id": 531,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 15
         },
@@ -394,7 +394,7 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 32
+            "artefact_power_modifier": 0
           }
         ]
       }
@@ -406,7 +406,7 @@
       "unique_key": "id",
       "value": {
         "id": 532,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 15
         },
@@ -421,7 +421,7 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 64
+            "artefact_power_modifier": 0
           }
         ]
       }
@@ -433,7 +433,7 @@
       "unique_key": "id",
       "value": {
         "id": 533,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 15
         },
@@ -448,7 +448,7 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 128
+            "artefact_power_modifier": 0
           }
         ]
       }
@@ -460,7 +460,7 @@
       "unique_key": "id",
       "value": {
         "id": 541,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 17,
           "antiskills": [
@@ -478,7 +478,7 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 16
+            "artefact_power_modifier": 0
           }
         ]
       }
@@ -490,7 +490,7 @@
       "unique_key": "id",
       "value": {
         "id": 542,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 17,
           "antiskills": [
@@ -508,8 +508,8 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 256,
-            "armored_trap_modifier": 1048576
+            "artefact_power_modifier": 0,
+            "armored_trap_modifier": 0
           }
         ]
       }
@@ -521,7 +521,7 @@
       "unique_key": "id",
       "value": {
         "id": 534,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 15
         },
@@ -536,10 +536,17 @@
         },
         "modifiers": [
           {
-            "artefact_power_modifier": 16384
+            "artefact_power_modifier": 0
           }
         ]
       }
+    }
+  ],
+  "packed_skills": [
+    {
+      "file": "gameplay/skills/skills_tree.options",
+      "table": "../../crates/skills-table/skills.tsv",
+      "branch": 5
     }
   ]
 }

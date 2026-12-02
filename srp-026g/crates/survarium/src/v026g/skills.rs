@@ -92,8 +92,8 @@ pub mod slot_modifier {
     /// `armored_trap`: the medical skills' ranks, packed as an exact
     /// integer below 2^24 (`docs/notes/medical-skills.md`).
     pub const MEDICAL_RANKS: usize = 43;
-    /// The bit of [`MEDICAL_RANKS`] that is Additional Medicine (322).
-    pub const ADDITIONAL_MEDICINE_BIT: u32 = 15;
+    /// The bit of [`MEDICAL_RANKS`] that is Additional Medicine (322): the skills table's.
+    pub const ADDITIONAL_MEDICINE_BIT: u32 = skills_table::skill(322).bits(MEDICAL_RANKS).0;
     pub const DISABLE_SECOND_WEAPON: usize = 64;
 }
 

@@ -7,7 +7,7 @@ gives. Everything that reads or writes those ranks takes them from it; no copy i
 | Reader | How | What it takes |
 |---|---|---|
 | exe patches and srp (Rust) | crate `skills-table`: `include_str!` and a `const` parser | `SKILLS`, `skill(id)`, `Rank<ID>` (a rank of skill `ID`: `parse` refuses past its ranks, `value`, `percent`) |
-| the skills tree (`gameplay/skills/skills_tree.options`) | edit lists' `packed_skills` (`content_edit.py`) | each skill's `levels_amount` and its rank's step in its modifier, over the list's 0s |
+| the skills tree (`gameplay/skills/skills_tree.options`) | each tree's edit list's `packed_skills` (`content_edit.py`, its `branch`) | each skill's `levels_amount` and its rank's step in each modifier it travels in, over the list's 0s |
 | the lobby | `movie.json` `data`: `survarium.data.SkillsTable` | `KitModifiers` parses the packed modifiers by it; `MatchEffects` shows its values |
 
 A mismatch stops a build, never a match: the Rust parser panics at compile time (a cell it cannot
@@ -21,9 +21,16 @@ cache of an edit list keys the table too.
 
 - `skill`: the tree's id, rows in id order.
 - `ranks`: its `levels_amount`, 1 to 5.
-- `packed`: the modifier (an index of the 68). 47, the technical tree's, is a mixed-radix number:
-  a digit a skill in id order, of radix ranks + 1, the last (Bear Trap, one rank) negative
-  ([technical-skills.md](technical-skills.md)).
+- `packed`: where its ranks travel, the modifier (an index of the 68) and the field. `47`: a digit
+  of the technical tree's 47, a mixed-radix number, a digit a skill in id order, of radix ranks +
+  1, the last (Bear Trap, one rank) negative ([technical-skills.md](technical-skills.md)).
+  `<modifier>:<first>..<last>` (or `:<bit>`): bits of a bit-field modifier, the medical tree's 43
+  and 45 ([medical-skills.md](medical-skills.md)) and the artefact tree's 40
+  ([artefact-skills.md](artefact-skills.md)); a field may be wider than its ranks need (the
+  five-rank fields kept three bits). Two places, a space between: Cascade (542) also sets Medic,
+  43 bit 20. The parser refuses bits that overlap or are too few for the ranks. Bits no row has
+  are the code's: 45 bits 2..3 (Take Cover, out of the tree) and srp's 40 bits 9..11 and 13 (the
+  Keeper draw, a late joiner's mark).
 - `values`: what the skill gives at rank 0, 1, ... (ranks + 1 numbers, as Rust reads the same text
   as an f32), or `-`. Integer arithmetic takes them in hundredths (`Rank::percent`).
 

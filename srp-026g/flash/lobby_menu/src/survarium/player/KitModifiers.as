@@ -14,9 +14,9 @@ package survarium.player
       private var _values:Array;
 
       // The medical skills' ranks a medicine card needs (docs/notes/medical-skills.md): from the
-      // packed float 43 Potent Painkiller (bits 0..2) and Fast Bandaging (3..5); from float 45 Numb
-      // Legs (0..1), Take Cover (2..3, no longer in the tree), Unflinching (4..6), Concentration
-      // (7..9), Second Wind (10..11) and Sharp Eye (12..13).
+      // packed float 43 Potent Painkiller and Fast Bandaging; from float 45 Numb Legs, Take Cover (no
+      // longer in the tree: TAKE_COVER), Unflinching, Concentration, Second Wind and Sharp Eye; each
+      // at its bits of the skills table.
       private var _painkillerRank:int;
 
       private var _bandagingRank:int;
@@ -31,8 +31,7 @@ package survarium.player
 
       private var _sharpEyeRank:int;
 
-      // Resistance's rank (skill 502), bits 0..2 of the packed float 40
-      // (docs/notes/artefact-skills.md, Transport).
+      // Resistance's rank (skill 502), of the packed float 40 (docs/notes/artefact-skills.md, Transport).
       private var _resistanceRank:int;
 
       // The technical tree's digits in modifier 47, as technical_skills::FIELDS: [skill, ranks].
@@ -45,10 +44,13 @@ package survarium.player
       {
          _values = values;
          parseTechnical(values[PlayerModifier.TECHNICAL_RANKS]);
-         // As the exe's artefact Skills::parse: float 40 an exact integer below 2^14, Resistance
-         // (bits 0..2) at most 5 and Keeper's draw (9..11) at most 6, otherwise no artefact skill.
-         var artefact:Object = packed(values[PlayerModifier.ARTEFACT_RANKS],14);
-         if(artefact != null && (int(artefact) & 7) <= 5 && (int(artefact) >> 9 & 7) <= 6) _resistanceRank = int(artefact) & 7;
+         // As the exe's artefact Skills::parse: float 40 an exact integer below 2^15, Resistance at
+         // most its ranks and Keeper's draw (srp's bits 9..11) at most 6, otherwise no artefact skill.
+         var artefact:Object = packed(values[PlayerModifier.ARTEFACT_RANKS],15);
+         if(artefact != null && valid(int(artefact),PlayerModifier.ARTEFACT_RANKS,[]) && (int(artefact) >> 9 & 7) <= 6)
+         {
+            _resistanceRank = rank(int(artefact),field(502,PlayerModifier.ARTEFACT_RANKS));
+         }
          // As the exe's medical_skills: float 43 an exact integer below 2^24 and float 45 one below
          // 2^14, each rank field at most its skill's ranks, otherwise no medical skill at all.
          var medical:Object = packed(values[PlayerModifier.MEDICAL_RANKS],24);
@@ -56,24 +58,55 @@ package survarium.player
          if(medical == null || comboField == null) return;
          var bits:int = int(medical);
          var combo:int = int(comboField);
-         // [first bit, width, most ranks]: Potent Painkiller, Fast Bandaging, Metabolism, Medical
-         // Training, Adrenalin, Strong Bones, Brothers in Arms; then Numb Legs, Take Cover, Unflinching,
-         // Concentration, Second Wind, Sharp Eye.
-         for each(var field:Array in [[0,3,3],[3,3,2],[6,3,4],[9,3,3],[12,3,3],[17,3,5],[21,3,1]])
+         if(!valid(bits,PlayerModifier.MEDICAL_RANKS,[]) || !valid(combo,PlayerModifier.COMBO_RANKS,[TAKE_COVER])) return;
+         _painkillerRank = rank(bits,field(301,PlayerModifier.MEDICAL_RANKS));
+         _bandagingRank = rank(bits,field(302,PlayerModifier.MEDICAL_RANKS));
+         _numbLegsRank = rank(combo,field(303,PlayerModifier.COMBO_RANKS));
+         _takeCoverRank = rank(combo,TAKE_COVER);
+         _unflinchingRank = rank(combo,field(323,PlayerModifier.COMBO_RANKS));
+         _concentrationRank = rank(combo,field(333,PlayerModifier.COMBO_RANKS));
+         _sharpEyeRank = rank(combo,field(314,PlayerModifier.COMBO_RANKS));
+      }
+
+      // Take Cover's field in float 45, which the skills table no longer has (it left the tree): [first
+      // bit, width, most ranks].
+      private static const TAKE_COVER:Array = [2,2,2];
+
+      // [first bit, width, most ranks] of `skill`'s field in the bit-field `modifier`, as the skills
+      // table (crates/skills-table/skills.tsv) has it ("43:0..2", "40:8 43:20"); null if none.
+      private static function field(skill:int, modifier:int) : Array
+      {
+         if(SkillsTable.packed[skill] == undefined) return null;
+         for each(var place:String in String(SkillsTable.packed[skill]).split(" "))
          {
-            if((bits >> field[0] & (1 << field[1]) - 1) > field[2]) return;
+            var parts:Array = place.split(":");
+            if(int(parts[0]) != modifier || parts.length != 2) continue;
+            var range:Array = String(parts[1]).split("..");
+            var first:int = int(range[0]);
+            return [first,int(range[range.length - 1]) - first + 1,int(SkillsTable.ranks[skill])];
          }
-         for each(field in [[0,2,2],[2,2,2],[4,3,4],[7,3,3],[10,2,3],[12,2,3]])
+         return null;
+      }
+
+      private static function rank(value:int, field:Array) : int
+      {
+         return value >> field[0] & (1 << field[1]) - 1;
+      }
+
+      // Whether every field of `modifier` (the table's skills there and `more`) is within its ranks.
+      private static function valid(value:int, modifier:int, more:Array) : Boolean
+      {
+         var fields:Array = more.concat();
+         for(var skill:String in SkillsTable.packed)
          {
-            if((combo >> field[0] & (1 << field[1]) - 1) > field[2]) return;
+            var at:Array = field(int(skill),modifier);
+            if(at != null) fields.push(at);
          }
-         _painkillerRank = bits & 7;
-         _bandagingRank = bits >> 3 & 7;
-         _numbLegsRank = combo & 3;
-         _takeCoverRank = combo >> 2 & 3;
-         _unflinchingRank = combo >> 4 & 7;
-         _concentrationRank = combo >> 7 & 7;
-         _sharpEyeRank = combo >> 12 & 3;
+         for each(var f:Array in fields)
+         {
+            if(rank(value,f) > f[2]) return false;
+         }
+         return true;
       }
 
       // As technical_skills::Skills::parse: a whole number of -LOW..LOW, LOW the product of the digits'

@@ -166,13 +166,13 @@ package survarium.player
             skillLine(lines,"st_srp_medicine_sprint_stamina",1 - _kit.numbLegsRank * 0.2,false);
             skillLine(lines,"st_srp_medicine_hit_slow",1 - _kit.unflinchingRank * 0.1,false);
          }
-         // While an antitoxin is active: Concentration, the reload's speed +10/+15/+20 % added to
-         // modifier 13's own (the four reload states' get_weapon_lexeme, medical::reload); Sharp
-         // Eye, the sight's aim time -5/-10/-15 % added to modifier 49's (medical::aim_start / _end).
+         // While an antitoxin is active: Concentration, the reload's speed its value (skills.tsv)
+         // added to modifier 13's own (the four reload states' get_weapon_lexeme, medical::reload);
+         // Sharp Eye, the sight's aim time its value taken off modifier 49's (medical::aim_start / _end).
          if(antitoxin(item))
          {
-            skillLine(lines,"st_srp_medicine_reload_speed",1 + RELOAD_BONUS[_kit.concentrationRank],true);
-            skillLine(lines,"st_srp_medicine_aim_time",1 - AIM_BONUS[_kit.sharpEyeRank],false);
+            skillLine(lines,"st_srp_medicine_reload_speed",1 + KitModifiers.value(333,_kit.concentrationRank),true);
+            skillLine(lines,"st_srp_medicine_aim_time",1 - KitModifiers.value(314,_kit.sharpEyeRank),false);
          }
          // Take Cover: each heal tick's amount x (1 + 0.1 x rank) while crouched (medkit::tick
          // 0x33D948, after Medical Training's S57), on a medicine that heals.
@@ -308,10 +308,6 @@ package survarium.player
 
       // A medicine card's healing lines: infection, arms and legs, body and head, pain.
       private static const HEALING:Array = [13,135,136,137];
-
-      private static const RELOAD_BONUS:Array = [0,0.1,0.15,0.2];
-
-      private static const AIM_BONUS:Array = [0,0.05,0.1,0.15];
 
       // An antitoxin's card: its infection cure (13) and no other healing above 0, as the exe's
       // medical::antitoxin (a drug that heals the infection pool and nothing else).

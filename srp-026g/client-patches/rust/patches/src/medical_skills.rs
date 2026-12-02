@@ -81,6 +81,12 @@ impl Field {
     const fn new(shift: u32, bits: u32, most: u8) -> Self {
         Self { shift, bits, most }
     }
+    /// Skill `id`'s field in `modifier`, as the skills table has it (crates/skills-table/skills.tsv).
+    const fn of(id: u16, modifier: usize) -> Self {
+        let skill = skills_table::skill(id);
+        let (shift, bits) = skill.bits(modifier);
+        Self { shift, bits, most: skill.ranks }
+    }
     fn rank(&self, packed: u32) -> Option<u8> {
         let rank = ((packed >> self.shift) & ((1 << self.bits) - 1)) as u8;
         (rank <= self.most).then_some(rank)
@@ -90,37 +96,36 @@ impl Field {
     }
 }
 
-/// Modifier 43's layout, unchanged since the tree shipped (the five-rank
-/// fields kept three bits when their skills went down to two or three ranks,
-/// and Brothers in Arms its three as the one-rank unlock it is now).
-const PAINKILLER: Field = Field::new(0, 3, 3);
-const BANDAGING: Field = Field::new(3, 3, 2);
-const METABOLISM: Field = Field::new(6, 3, 4);
-const TRAINING: Field = Field::new(9, 3, 3);
-const ADRENALIN: Field = Field::new(12, 3, 3);
-const MEDICINE: Field = Field::new(15, 1, 1);
-const SUPPLY: Field = Field::new(16, 1, 1);
-const BONES: Field = Field::new(17, 3, 5);
-/// Medic left the tree (it returns in another one): its bit stays decoded.
-const MEDIC: Field = Field::new(20, 1, 1);
-const BROTHERS: Field = Field::new(21, 3, 1);
-/// Modifier 45: Numb Legs and Take Cover two bits each, Unflinching and
-/// Concentration three each, Second Wind and Sharp Eye two; every combination
-/// below 16384. Take Cover left the tree (2026-11-19, to be rethought): its
-/// field stays decoded.
-const NUMB_LEGS: Field = Field::new(0, 2, 2);
+/// Modifier 43 (`armored_trap`): the medical tree's ranks, and Medic (Cascade's).
+const MEDICAL: usize = 43;
+/// Modifier 45 (`can_defuse_traps`): the combo skills' ranks.
+const COMBO: usize = 45;
+const PAINKILLER: Field = Field::of(301, MEDICAL);
+const BANDAGING: Field = Field::of(302, MEDICAL);
+const METABOLISM: Field = Field::of(311, MEDICAL);
+const TRAINING: Field = Field::of(312, MEDICAL);
+const ADRENALIN: Field = Field::of(321, MEDICAL);
+const MEDICINE: Field = Field::of(322, MEDICAL);
+const SUPPLY: Field = Field::of(331, MEDICAL);
+const BONES: Field = Field::of(332, MEDICAL);
+/// Medic left the tree: Cascade (542) sets its bit.
+const MEDIC: Field = Field::of(542, MEDICAL);
+const BROTHERS: Field = Field::of(342, MEDICAL);
+const NUMB_LEGS: Field = Field::of(303, COMBO);
+/// Take Cover left the tree (2026-11-19, to be rethought), so the table has no row for it: its
+/// field (bits 2..3, two ranks) stays decoded.
 const TAKE_COVER: Field = Field::new(2, 2, 2);
-const UNFLINCHING: Field = Field::new(4, 3, 4);
-const CONCENTRATION: Field = Field::new(7, 3, 3);
-const SECOND_WIND: Field = Field::new(10, 2, 3);
-const SHARP_EYE: Field = Field::new(12, 2, 3);
+const UNFLINCHING: Field = Field::of(323, COMBO);
+const CONCENTRATION: Field = Field::of(333, COMBO);
+const SECOND_WIND: Field = Field::of(324, COMBO);
+const SHARP_EYE: Field = Field::of(314, COMBO);
 
 /// Concentration: reload speed added while an antitoxin is active, by rank.
-const RELOAD_BONUS: [f32; 4] = [0.0, 0.10, 0.15, 0.20];
+const RELOAD_BONUS: [f32; 6] = skills_table::skill(333).values();
 /// Second Wind: energy given as an antitoxin's active time begins, by rank.
-const ENERGY: [f32; 4] = [0.0, 20.0, 30.0, 40.0];
+const ENERGY: [f32; 6] = skills_table::skill(324).values();
 /// Sharp Eye: aim time taken off while an antitoxin is active, by rank.
-const AIM_BONUS: [f32; 4] = [0.0, 0.05, 0.10, 0.15];
+const AIM_BONUS: [f32; 6] = skills_table::skill(314).values();
 
 /// A packed modifier: an exact integer of `bits` bits, nothing else.
 fn packed(value: f32, bits: u32) -> Option<u32> {

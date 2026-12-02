@@ -872,6 +872,7 @@ dependencies = [
  "second-sight",
  "serde",
  "serde_json",
+ "skills-table",
  "srp-validate",
  "technical-skills",
  "udp-transport",
