@@ -5,14 +5,18 @@ lets health regenerate to full and starts it 2 s sooner, while it is in a pocket
 
 ## The rules
 
-- Stock regeneration (`gameplay/hit_params/human_hit_params.options`, per pool): body and head
-  0.03/s up to 50 %, arms and legs 0.03/s up to 20 %, pain 0.1/s up to 100 %; each starts 8 s
+- Regeneration (`gameplay/hit_params/human_hit_params.options`, per pool): body and head
+  0.05/s up to 50 %, arms and legs 0.05/s up to 20 %, pain 0.1/s up to 100 %; each starts 5.5 s
   (`regeneration_timeout`) after the pool's last hit. Other pools do not regenerate (rate 0).
-- Before: built-in modification 1094, regeneration speed +15 % (kit modifier 2). Kept.
+  Stock: 0.03/s and 8 s, until 2026-12-02 (`regeneration-1.json`, `medical-skills.md`).
+- Before: built-in modification 1094, regeneration speed +15 % (kit modifier 2). Kept; since
+  2026-12-02 1094 is +75 % (the gear's regeneration 1090-1094 +25..+75 %).
 - Added: delay -2 s and limit +100 %, so every regenerating pool goes to full (at most 100 %).
-- Metabolism (skill 311, -0.5 s a rank) stays where it was (the pool's delay, at the player's
-  construction); the booster's seconds come after it: 8 s, with Metabolism 5 ranks 5.5 s, with
-  the booster 6 s and 3.5 s. Never below 0.
+- Metabolism (skill 311, -0.5 s a rank, 3 ranks) stays where it was (the pool's delay, at the
+  player's construction); the booster's seconds come after it: 5.5 s, with Metabolism 3 ranks 4 s,
+  with the booster 3.5 s and 2 s. Never below 0.
+- Full Recovery (medical skill 334) gives the same limit +100 % (modifier 9 through the skills'
+  sum); with the booster too it stays at full.
 - Two would add up (a second booster, a future item of the kind): the limit stays at most 100 %.
 - The card shows them as built-in bonuses, as the other boosters' (the owner): "Regeneration
   delay: -2s" and "Regeneration limit: +100%" under "Regeneration: +15%" (UI properties 171 and

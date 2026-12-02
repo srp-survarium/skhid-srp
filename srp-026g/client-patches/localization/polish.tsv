@@ -4213,12 +4213,12 @@ st_srp_medical_323_description	Gdy działa środek przeciwbólowy, zmniejszenie 
 st_srp_medical_323_name	Niewzruszony
 st_srp_medical_324_description	Gdy antytoksyna zaczyna działać, przywrócona energia:
 st_srp_medical_324_name	Drugi oddech
-st_srp_medical_331_description	Zastępuje miejsce na broń dodatkową dodatkową kieszenią na zapasy.
-st_srp_medical_331_name	Kieszeń na zapasy
 st_srp_medical_332_description	Premia do maksymalnego zdrowia rąk i nóg (nie zwiększa progu bólu):
 st_srp_medical_332_name	Mocne kości
 st_srp_medical_333_description	Gdy działa antytoksyna, premia do szybkości przeładowania:
 st_srp_medical_333_name	Koncentracja
+st_srp_medical_334_description	Regeneracja zdrowia przywraca je w pełni, a nie tylko częściowo.
+st_srp_medical_334_name	Pełna regeneracja
 st_srp_medical_342_description	Zmniejszenie obrażeń otrzymywanych od sojuszników:
 st_srp_medical_342_name	Braterstwo broni
 st_srp_medical_seconds	 s
