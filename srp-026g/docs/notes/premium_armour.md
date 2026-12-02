@@ -5,7 +5,7 @@ The owner's rule of 2026-10-22: give the premium armour the golden weapons' trea
 `survarium::v026g::golden`, `session::v026g::items_rules`, `Account::add_item` (owned pieces got
 their bonuses once in 2026-10); the data:
 `scripts/content-edit/armor.tsv` (rarity 0, no experience or reputation cell), `items.tsv` (`like`,
-`start`); the lobby: `ItemDictId.PREMIUM_ARMOUR*`,
+`start`); the lobby: `ItemCopies` (made of `items.tsv` at its build),
 `ItemFactory` (`isGolden`, `plainOf`, `startingModifiers`, `BONUS_UI`).
 
 **The bonuses' values** (the owner's of 2026-11-08, "a general update to those types of bonuses"):

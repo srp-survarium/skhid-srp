@@ -245,8 +245,8 @@ covers the branch).
 of `release/content.tsv`'s edits): one row an optic, `{sight: dict id, fov: [fov_factor,
 near_plane_factor]}`, the DeltaPoint Pro (2112) 0.8 / 0.5 and the RSA-S (2116) 0.5 / 0.5, each the
 optic item's own config's (`shop_scope_leupold_deltapoint`, `shop_scope_hensoldt_rsas`).
-`scripts/weapon-modules/sight_views.py` makes it from the optics the lobby's SecondSights offers (that
-table is the pack record's: second_sights.py) and `sight_factors.tsv`, which `--live <the configs>`
+`scripts/weapon-modules/sight_views.py` makes it from the optics the listed weapon-modules pack's record
+gives a gun as its second sight and `sight_factors.tsv`, which `--live <the configs>`
 takes from the scope items' configs; `--check` is tools/checks.tsv's `second-sights-zoom`.
 
 ### Not settled

@@ -6,7 +6,7 @@ the modification (reroll) window, not on the item cards, behaving as 0.69d0's "p
 panel, "if we can make better one we should", "to suit our style more". Code, in
 `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)): `survarium/item/PossibleModifiers`
 (the panel), `ModificationRolls.kindsOf` / `steps`, `MessageRerollItem`, `MessageCraftItem`; its
-tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-rolls`), made at the lobby's build
+tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), made at the lobby's build
 (`movie.json` `derived`, `tools/actionscript/flash_tree.py`).
 
 ## What it shows
@@ -52,7 +52,7 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-rolls`), made
 ## Made of the data, at every build
 
 - The exe hands the movie no mask, so the lobby's build makes its tables of the game data it ships
-  with: `srp-lobby-rolls` reads the archives the game mounts with the files a build makes over
+  with: `srp-lobby-tables` reads the archives the game mounts with the files a build makes over
   them, and writes `ItemRolls.tsv` (an item that rolls: its kinds) and `RollKinds.tsv` (a kind: its
   property, its icon, its values), with the rule above (`lobby_rolls`, one function with the
   server's rolls: `Modifications::rolling`). Nothing of it is in the tree or kept by hand.
@@ -69,7 +69,7 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-rolls`), made
 
 ## Release
 
-- The lobby movie (the content patch), and `srp-lobby-rolls`, which build-content builds and runs;
+- The lobby movie (the content patch), and `srp-lobby-tables`, which build-content builds and runs;
   no server or exe change, no table to update by hand at a release.
 - Text: `st_srp_possible_modifiers` in the twelve dictionaries.
 - Played by the owner 2026-12-02 with the table kept in the tree (a test patch); the tables made

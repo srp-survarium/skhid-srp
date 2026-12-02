@@ -52,7 +52,6 @@ package survarium.controls
    import survarium.constants.InventoryTab;
    import survarium.constants.KeyCode;
    import survarium.constants.ItemCategory;
-   import survarium.constants.ItemDictId;
    import survarium.constants.ItemCondition;
    import survarium.constants.ItemDefaults;
    import survarium.constants.ItemPlace;
@@ -2108,15 +2107,15 @@ package survarium.controls
          dispatchEvent(new Event(Events.CRAFFT_ITEM));
       }
       
-      // The menu entry of an item with another form (ItemDictId.FORMS): a base item closes, its
+      // The menu entry of an item with another form (ItemCopies' forms): a base item closes, its
       // form opens; null for any other item.
       private static function formLabel(dictId:int) : String
       {
-         if(ItemDictId.FORMS.indexOf(dictId) != -1)
+         if(ItemFactory.isOtherForm(dictId))
          {
             return "st_srp_visor_open";
          }
-         return ItemDictId.FORMS_BASE.indexOf(dictId) != -1 ? "st_srp_visor_close" : null;
+         return ItemFactory.hasOtherForm(dictId) ? "st_srp_visor_close" : null;
       }
 
       // The menu's Close visor / Open visor: the owned item the menu was opened on, switched to its

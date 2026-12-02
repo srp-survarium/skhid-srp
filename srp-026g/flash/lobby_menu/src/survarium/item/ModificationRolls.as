@@ -182,7 +182,7 @@ package survarium.item
       // it rolls as the cards print them, the weakest first), in the cards' order of properties
       // (BonusOrder; a property it lacks after them, by kind); [] for an item that rolls nothing
       // (docs/notes/possible-bonuses.md). ItemRolls and RollKinds are made by the build of the game
-      // data the movie ships with, by the server's rule (srp-lobby-rolls, movie.json `derived`):
+      // data the movie ships with, by the server's rule (srp-lobby-tables, movie.json `derived`):
       // nothing here is kept by hand.
       public static function kindsOf(dictId:uint) : Array
       {

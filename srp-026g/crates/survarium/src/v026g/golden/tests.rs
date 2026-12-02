@@ -165,60 +165,6 @@ fn the_premium_armour_is_the_plain_piece_with_two_premium_bonuses() {
     }
 }
 
-/// The lobby's lists (`ItemDictId`'s golden weapons and premium armour, the
-/// packs' `Equipment029` and `Equipment046`), for the gold background and
-/// name, the craft window's donors and the bonuses of a shop entry, are
-/// items.tsv's copies.
-#[test]
-fn the_lobby_knows_the_golden_items_of_the_table() {
-    let source =
-        include_str!("../../../../../flash/lobby_menu/src/survarium/constants/ItemDictId.as");
-    // `<row>, // <name>` a line, up to the list's `];`.
-    let rows = |list: &str| -> Vec<String> {
-        let start = source
-            .find(&format!("{list}:Array = ["))
-            .unwrap_or_else(|| panic!("the lobby's {list}"));
-        let rows = &source[start..];
-        let rows = &rows[rows.find('\n').unwrap() + 1..rows.find("\n      ];").unwrap()];
-        rows.lines()
-            .map(|line| line.split_once("//").expect("a name for each row").0)
-            .map(|row| row.trim().trim_end_matches(',').trim().to_owned())
-            .collect()
-    };
-    let numbers = |row: &str| -> Vec<u32> {
-        row.split(|c: char| !c.is_ascii_digit())
-            .filter(|n| !n.is_empty())
-            .map(|n| n.parse().unwrap())
-            .collect()
-    };
-    let id = |row: &String| row.parse::<u16>().unwrap();
-    let mut lobby: Vec<(u16, u16, Vec<u32>)> = Vec::new();
-    for (golden, plain) in rows("GOLDEN_WEAPONS").iter().zip(rows("GOLDEN_PLAIN")) {
-        lobby.push((id(golden), id(&plain), vec![SILVER_BONUS]));
-    }
-    let plain = rows("PREMIUM_ARMOUR_PLAIN");
-    for ((armour, plain), bonuses) in rows("PREMIUM_ARMOUR")
-        .iter()
-        .zip(&plain)
-        .zip(rows("PREMIUM_ARMOUR_BONUSES"))
-    {
-        lobby.push((id(armour), id(plain), numbers(&bonuses)));
-    }
-    for pack in [
-        include_str!("../../../../../flash/lobby_menu/src/survarium/constants/Equipment029.as"),
-        include_str!("../../../../../flash/lobby_menu/src/survarium/constants/Equipment046.as"),
-    ] {
-        for row in pack.lines().filter(|line| line.trim().starts_with("[")) {
-            let [golden, plain, bonuses @ ..] = &numbers(row)[..] else {
-                panic!("{row}")
-            };
-            lobby.push((*golden as u16, *plain as u16, bonuses.to_vec()));
-        }
-    }
-    lobby.sort();
-    assert_eq!(lobby, copies_of_the_table());
-}
-
 #[test]
 fn a_golden_item_takes_its_plain_item_as_its_donor() {
     assert_eq!(
@@ -410,7 +356,6 @@ fn the_lobby_shows_the_bonuses_of_the_data() {
             row.trim().trim_end_matches(',').trim().to_owned()
         })
         .collect();
-    assert!(source.contains(&format!("const SILVER_BONUS:int = {SILVER_BONUS};")));
     let modifications = game_data::config(
         game_data::shared(),
         "gameplay/items/modifications/modifications.options",
