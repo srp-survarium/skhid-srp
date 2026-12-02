@@ -252,3 +252,19 @@ vtable	slot	va	class	base	basis
 0x00a042ac	0x5c	0x00301660	survarium::victory_item	survarium::victory_item_core	observed: the client's battery keeps the core's deserialize
 0x00a042ac	0x9c	0x00246680	survarium::victory_item	survarium::victory_item_core	observed: the client's insert: the core's, then its model into the scene
 0x00a042ac	0xa0	0x002466e0	survarium::victory_item	survarium::victory_item_core	observed: the client's remove: the core's, then its models out of the scene
+0x009fc6d4	0x0	0x0025e4b0	survarium::mouse_helper	survarium::base_mouse_helper	observed: the vtable's one slot (its RTTI 0xA4667C, mouse_helper); the system cursor's point in the output window
+0x009db680	0x1c	0x00018d60	vostok::engine::engine_world	vostok::engine_user::engine	observed: engine_world's engine_user::engine vtable (its RTTI 0xA37A94 at offset 4); the game's engine pointer (game+5348h) calls it for the window's client size (0x2402BE, 0x24138B, 0x23A94F, 0x27ABA8, 0x283E0C, 0x243476)
+0x00a03ccc	0x8	0x0023dcb0	survarium::base_game_scene	survarium::base_game_scene	observed: the vtable base_game_scene's constructor 0x23DAA0 writes; a tick that asks the mouse level again after a fullscreen change
+0x00a03ccc	0x2c	0x0023da80	survarium::base_game_scene	survarium::base_game_scene	observed: the mouse level the scene asks for (exclusive when fullscreen), given to set_exclusive 0x3B9800 at on_activate
+0x009ffe74	0x2c	0x0023da80	survarium::lobby_menu	survarium::base_game_scene	observed: the mouse level, lobby_menu::on_activate 0x21D381 -> set_exclusive (mouse vtable +8)
+0x009fc4f4	0x2c	0x00372420	survarium::game_world	survarium::base_game_scene	observed: the mouse level, always exclusive (mov al,1); game_world::on_activate 0x1F9504 -> set_exclusive; nothing else in a match changes it (show_cursor, game_options::activate do not)
+0x009fc588	0xc	0x0025d0e0	survarium::game_world	vostok::input::handler	observed: on_mouse_move of the game world's handler (priority 7): the system's cursor (mouse_helper 0x25E4B0) is the hud's pointer; also called by game_options::on_mouse_move 0x201840 through a dynamic_cast of the scene
+0x009fd450	0xc	0x002017a0	survarium::game_options	vostok::input::handler	observed: the Esc menu's on_mouse_move (priority 5): the scene's handler's move, then its movies' pointer at game world +8Ch, +90h
+0x00a0039c	0xc	0x0026d090	survarium::login_menu	vostok::input::handler	observed: its RTTI 0xA47840 at offset ECh (+10h is 0x21E9A0, the priority: mov eax,64h); the login menu's on_mouse_move, the lobby menu's function: its cursor moves by the mouse's counts while the output window is fullscreen (+114h 0), else reads the system's (its helper +14h slot 0)
+0x00a10aac	0x1c	0x002dac00	survarium::base_player	survarium::base_player	observed: the primary vtable (its locator at 0xA10AA8 names survarium::base_player, offset 0); initialize: m_is_alive +33Ch 1 (0x2DAC24), the life's spawn time +328h (0x2DAC43), the input +32Ch/+330h 0 (0x2DAC8D, 0x2DAC99); player::initialize calls it (0x1F259F)
+0x00a10aac	0x24	0x002da790	survarium::base_player	survarium::base_player	observed: remove; game_world_core::deserialize calls it on a place's current kit with the kit-changed byte (0x2D2A68)
+0x00a10aac	0x38	0x002daf60	survarium::base_player	survarium::base_player	observed: serialize
+0x00a10aac	0x3c	0x002db490	survarium::base_player	survarium::base_player	observed: deserialize; game_world_core::deserialize calls it on the saved kit's player only (0x2D2AA0): a kit the load switches away from is removed, not restored
+0x00a10aac	0x44	0x002d86e0	survarium::base_player	survarium::base_player	observed: apply_new_input; player::apply_new_input calls it (0x1F372C)
+0x00a10aac	0x48	0x002daa60	survarium::base_player	survarium::base_player	observed: tick
+0x00a10aac	0x4c	0x002d77c0	survarium::base_player	survarium::base_player	observed: on_player_death

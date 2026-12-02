@@ -432,7 +432,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   play, the camera is theirs, and a client that builds an input anyway would move.
 - **The patch drops every input in the simulation** while `Rule::frozen()` (`Round::Countdown`).
   PROVEN, `base_player::apply_new_input` 0x2D86E0 (each player's node, at his input's time): an
-  input the same as the stored one (+330h the mask, +32Ch the rotation's two halves) or of a dead
+  input with the stored mask (+330h) and no turn (both its halves 0.0) or of a dead
   player leaves at once (0x2D86F5, 0x2D8741 to the common epilogue 0x2D8A06) and nothing of the
   player changes; so an input not applied is the native "nothing new". The site is patch 78's
   `carry.input` (0x2D86E0, the entry, before its early returns), whose handler already asks this

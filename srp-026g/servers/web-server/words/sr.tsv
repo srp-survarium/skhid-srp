@@ -676,8 +676,6 @@ from the side, the bullet from the eye along the view	sa strane: metak od oka du
 custom	sopstveno
 Up	Gore
 Side	U stranu
-Rate	Tempo
-Power	Stepen
 Camera wobble	Njihanje kamere
 Gun kick	Trzaj oružja
 Custom gun	Sopstveno oružje
@@ -863,7 +861,7 @@ Bullet	Metak
 D, P = weapon × ammo, D falling with distance	D, P = oružje × municija, D opada s udaljenošću
 {n} pellets	{n} sačmi
 Wall	Zid
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: metak ostaje u zidu · inače D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: metak ostaje u zidu · inače D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	ostaje u zidu
 each	svaki
 rank	rang
@@ -1038,6 +1036,7 @@ Coats of arms and emblems	Grbovi i amblemi
 Sold by the factions	Prodaju frakcije
 Badges	Bedževi
 Drops	Dropovi
+Original drops	Originalni dropovi
 Given	Dodeljuju se
 Each faction sells its own for silver.	Svaka frakcija prodaje svoje za srebro.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Prodaju se za srebro: bedž frakcije prodaje ta frakcija od čina koji nosi u imenu, ostale svaki trgovac.
@@ -1056,3 +1055,41 @@ Shown name (empty: from the user name)	Prikazano ime (prazno: iz imena za prijav
 User name the player will sign in with	Ime za prijavu kojim će se igrač prijavljivati
 expired {0} UTC	isteklo {0} UTC
 until {0} UTC	do {0} UTC
+Kick time	Trajanje trzaja
+Climb limit	Granica dizanja
+First shot	Prvi hitac
+First shot after	Prvi hitac posle
+Aimed	Pri nišanjenju
+Crouched	U čučnju
+Way back	Povratak
+Taper	Slabljenje
+Delay	Kašnjenje
+Pull	Povlačenje
+Build-up	Nagomilavanje
+Brake	Kočnica
+shot interval	razmak hitaca
+offset	odmak
+speed back	brzina povratka
+kick	trzaj
+climb	dizanje
+default	podrazumevano
+Shots the gun fires in a minute.	Koliko metaka oružje ispali u minuti.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Koliko jedan hitac podigne pogled. Svaki hitac uzme nasumičnu vrednost između min i max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Svaki hitac gurne pogled i ulevo i udesno za nasumičan iznos, a pogled se pomeri za razliku. Jednaki opsezi: trese se bez zanošenja; veće desno: zanosi udesno.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Koliko svaki hitac nagne kameru nagore, u stepenima; meci idu s njom. Negativno: nadole.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Koliko svaki hitac nagne kameru udesno, u stepenima; meci idu s njom. Negativno: ulevo.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Koliko dugo hici zadržavaju pun trzaj dok se pogled diže; u stranu isto. Više: oružje se i dalje jako diže; manje: trzaj rano slabi.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Na pola puta do granice dizanja: Slabljenje 1 ostavlja pola trzaja, Slabljenje 2 tri četvrtine, Slabljenje 0,5 manje od trećine.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Kad se pogled digne ovoliko, hici ga više ne podižu, a blizu te granice jedva trzaju (vidi Slabljenje). Manje: oružje ranije prestaje da se diže.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Koliko treba da jedan trzaj dođe do pune visine. 0: trenutni trzaj; duže: mekši potisak.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Trzaj prvog hica: posle pauze, punjenja ili vađenja oružja. 2 = dupli trzaj, 0,5 = pola.
+Stop firing this long and the next shot counts as a first shot again.	Prestani da pucaš ovoliko dugo i sledeći hitac se opet računa kao prvi.
+Kick while aiming down the sights. 0.5 = half the kick.	Trzaj kad nišaniš kroz nišan. 0,5 = pola trzaja.
+Kick while crouching, still or moving. 0.5 = half the kick.	Trzaj u čučnju, u mestu ili u hodu. 0,5 = pola trzaja.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Koliko pogled ostaje gore pošto prestaneš da pucaš, pre nego što počne da se vraća; broji se od trenutka kad bi oružje već moglo opet da opali.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Koliko brzo se pogled vraća dole. Više: brže, ali previše i počne da se trese.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Dodatno povlačenje koje raste što duže pogled stoji gore. Više: jače ga vrati i može da padne ispod mesta na koje si nišanio.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Ostavi 0, kao kod svakog oružja u igri. Više: pogled odmah trzne nazad i ljulja se.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Koliko oružje pri hicu odskoči ka tebi dok nišaniš. Samo slika: meci se ne pomeraju.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu poskoči nagore dok nišaniš, u stepenima (negativno: nadole). Samo slika: meci se ne pomeraju.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu skoči udesno dok nišaniš, u stepenima (negativno: ulevo). Samo slika: meci se ne pomeraju.

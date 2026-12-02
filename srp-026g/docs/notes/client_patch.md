@@ -1006,7 +1006,7 @@ The owner's request: the armour camouflages on the regular weapons, painted wher
 - **Why weapons stay plain** (PROVEN). Only three places make a camouflage_decal_cook_parameters (`type_to_int<P*>` 0x119590 has three producers): the profile's visual for the character's seven parts (0x204560: `parameters/camo_available` and `data/camouflage` of the part's merged config, then 0x129830 asks for a class-6Ch bake per flagged part), the lobby's decal editor (0x2641A0, one part of a model on screen, callback 0x2648E0) and skeleton_model_instance_cook's bake (0x1268C0), dead: the variant type it tests is never set. weapon_cook (0x24A920 → 0x24ACF0) queries `object/model` as class 10h with no user data and asks for no bake. The weapon's merged config (0x30A880 → 0x2F14C0) holds its upgrades as for armour.
 - **What a bake needs** (PROVEN). The baker (0x12D1D0) takes surface `[P+794h]` of `get_all_surfaces([P+790h])` (0x159700) and its gbuffer material's textures; the camouflage layer is P+520h/+5ACh/+6C4h (diffuse, `_nmap`, `_smap`; fresnel never), its scale P+798h (4.0, [0x9E4EB4]); the `<diffuse>_aoac` layer must load or the type is refused, silently (0x12E8E9). The baked files are `user_data/streamed_textures/<P+7A4h><d|n|f|s>.dds`. P+7A0h is 1 in the editor only.
 - **A camouflage's data** (PROVEN). The camouflage item's modification is a type-3 modifier at path `data` (`camouflage`, `<texture>`); 0x2F1430 finds the path in the host config or drops the modifier: a weapon config needs a `data` table (the data patch adds one).
-- **The patch** (`WEAPON_CAMO_HOOK`, `weapon_camo_026g.asm` in `.srpw` at 0xA42A000, 739 bytes since patch 47, which looks up and fills what is painted: section 3.44): at 0x24B0D2 (the model loaded, `[esp+20h]`, the merged config `[esp+3Ch]`) `call weapon_ready`, which asks for the editor's bake for each surface (at most 8) with the weapon's camouflage, `data/camo_scale` or 4.0, the name `srpw1_` and 16 hex digits that the Rust patch weapon_camo writes through `call [bake_name]` (entry `weapon_camo.bake_name`; the FNV-1a 64 of the model, surface, scale and the layers that have a texture (an empty layer's matrix is never written: not read); until 2026-11-12 `srpw1_<camouflage>_<object/model>_<surface>` and the decals' parts, too long for a Windows path under a long Documents folder: a player's crash), the game's allocator and no parent query; `bake_done` (through boost's bind invoker 0x127700, manager 0x9ED148) releases the render instance (0x11540) and frees P (0x1539D0), as 0x2648E0. Details: README patch 44.
+- **The patch** (`WEAPON_CAMO_HOOK`, `weapon_camo_026g.asm` in `.srpw` at 0xA42A000, 739 bytes since patch 47, which looks up and fills what is painted: section 3.44): at 0x24B0D2 (the model loaded, `[esp+20h]`, the merged config `[esp+3Ch]`) `call weapon_ready`, which asks for the editor's bake for each surface (at most 16, `MAX_SURFACES`; 8 until 0.69d0's bodies: the AKMSU's has 11, the HK416's, the SCAR-H's and the Glock 17's 9, and a surface past the eighth stayed plain) with the weapon's camouflage, `data/camo_scale` or 4.0, the name `srpw1_` and 16 hex digits that the Rust patch weapon_camo writes through `call [bake_name]` (entry `weapon_camo.bake_name`; the FNV-1a 64 of the model, surface, scale and the layers that have a texture (an empty layer's matrix is never written: not read); until 2026-11-12 `srpw1_<camouflage>_<object/model>_<surface>` and the decals' parts, too long for a Windows path under a long Documents folder: a player's crash), the game's allocator and no parent query; `bake_done` (through boost's bind invoker 0x127700, manager 0x9ED148) releases the render instance (0x11540) and frees P (0x1539D0), as 0x2648E0. Details: README patch 44.
 - **Checked:** selftest check 44; `check_weapon_camo_026g.py`. In a game (2026-10-20, local): an AK-12 and an Uzi with the City camouflage in slot 2 baked their three textures and showed them in the lobby. **Not seen:** a match, a replay; the cost of many bakes at a match's start.
 - **The camouflage's relief left out** (2026-11-11; the owner: "for weapons we use skins from equipment and it has this \"cloth\" pattern", "can it be removed?"; the rule: `weapon-camo.md`) — PROVEN in the code and the shader, the site run with Unicorn; not run in a game.
   - **Where the weave was** (PROVEN). Every camouflage has three textures (`<camo>`, `_nmap`, `_smap`); the `_nmap` is a cloth weave (a twill in the premium ones, whose colours are flat). The bake's shader (`bake_decal_composition.ps`, a permutation with `t_camouflage_normal`) adds it to the surface's normal as a detail and keeps it by the `_aoac` mask, when `camouflage_texture_use_flags.y` > 0; otherwise the surface's normal passes through.
@@ -1633,7 +1633,7 @@ A player's asks (board T29): number keys for the kit choice before a respawn (mi
 - **The patch, the kits' first second** (`MATCH_KEYS_POLL_SLOT`, SLOT at 0x9FC59C, `ret 4` 0x75AF0 -> `match_keys_poll`): the slot runs after each poll, before its keys are handed out, and moves `kit_keys` (match_keys.state) by the cursor (+2E0h) and GetTickCount (its import 0x870090, as bake_cache's): hidden CLOSED (`kit_keys_since` cleared); shown, from CLOSED OPENING with the time now in `kit_keys_since` (the kits came after the last poll: a key of this one may have gone down before them); from OPENING OPEN once now - since (unsigned, over the wrap) is `KIT_KEYS_DELAY` (1 s) or more, else OPENING; from OPEN OPEN. The owner's rule (2026-10-25, after the first version, which opened at the next poll): a player still pressing 3 to heal just after the death presses on the kits before seeing them, so the keys pick nothing for 300 ms after the kits appear; 1 s since 2026-11-18 (a key pressed by accident still changed the kit). `match_keys_keyboard` picks only in OPEN (and with the cursor still shown). OPEN comes at a later poll than the one that saw the kits, so a key pressed in their frame is OPENING's; a key pressed in their first second (less a frame: a press is taken at the poll that hands it out) is OPENING's; held, either makes no kind 1 until let go and pressed again. The same holds for the kits before the start. Nothing else changes: the keys go on to the game as before (1/2/3 the quick slots in play). The pointer in .rdata is the vtable's, under a base relocation already (the exe is never rebased).
 - **The option** (PROVEN). The gameplay options (`options_tab::options_tab` 0x262300, tab 0) make option 4 at 0x262454: `options_item_bool` (vtable 0xA06744) named "g_private_messages_in_game" (0xA064FC, in the exe there alone), labelled `st_private_messages_in_game_option`. `options_item_base::options_item_base` (0x260E90) looks its command up by name (0xEB7C0, the list 0x1F1D66C) and logs a warning when there is none: there is none, so the option has no value and nothing reads it; `main_menu.swf`'s timeline greys its checkbox (`_no_in_batle.enabled = false`, as the other social options, which are dead the same way: g_invite_from_friends, g_friends_signin_notification, g_messages_only_from_friends, g_hide_spam). The options are made by `game_options::on_resources_ready` (from `game_options::initialize` 0x1FFC10, called at 0x1EAC7C after the base resources).
 - **The patch, the option's variable** (`MATCH_KEYS_HOOKS[1]`, CALLEE at 0x1F6845, `call 0x233810` -> `call match_keys_hud`): `game::game` (0x1E9070) makes the game world (0x1F67B0 at 0x1E90A3) before `query_base_resources` (0x1E9B4C) queries `startup.cfg` and `user.cfg`, which `on_configs_loaded` (0x1EA210) runs: `load_cc_script` (0x1EC380) twice, `user.cfg` with filter 1 and mask 2 (`console_commands::execute` 0xEB980 runs a line for a command whose +18h is the filter, or any for filter 2, and whose +14h has a bit of the mask; `startup.cfg`'s mask is 1, so a kind-2 variable such as `minimap_position` cannot be set from it). `match_keys_hud` calls the hud's constructor with the game world (eax) and the hud as the site did, then once (a byte of its own) `engine_cc_bool(object, 0xA064FC, &hide_chat, 1, 2)`: `cc_value<bool>::cc_value` (0x1DDB0, eax the 48h-byte object: +0Ch the list's next, +10h the name, +14h the kind 2, +18h 1, +1Ch 1, +1Dh saved 1, +40h the value's address; the new list head), then the vtable cc_bool 0x9E7C4C, as the hud's own `show_quests_progress` (0x2339C9..0x2339F2, which also gives the dtor to atexit; ours is never destroyed, the arena's memory lasting the process). The options' lookup then finds it; `user.cfg` keeps it (`g_private_messages_in_game on|off`; an older game ignores the line). The main menu enables the checkbox where its timeline makes it (`settingsTabs_15`'s `__setProp__no_in_batle`, run for every new instance) and in `Settings.create_content`; `client-patches/localization/*.tsv` labels it "Hide chat in match".
-- **The patch, the lines** (`MATCH_KEYS_HOOKS[2]`, CALLEE at 0x26B916, `call 0x208AD0` -> `call match_keys_chat`): `process_incoming_text_message` (0x26B6F0, message 0xA2) gives every line it shows to `chat_handler::add_message` (0x208AD0; stdcall: the handler, the channel, the body, the name, the tag; `ret 14h`). `chat_handler::set_mode` (0x209430) sets the handler's movie (+14h) and +0Dh: 1 with the hud (the game world's `on_activate`, 0x1F93C5), 0 with the lobby's (0x21D34F); add_message gives channels 1 and 4 to the lobby's movie while +0Dh is set. `match_keys_chat`: option on, +0Dh set and channel 3 or 5..9 -> `ret 14h` (eax not kept: add_message's own eax is garbage, the caller's next call `add_to_recent_list` 0x209330 takes the name and edi); else `jmp 0x208AD0`. The server relays a line to everyone but its sender (`relay`, `**id != from`), and the sender's own line is shown by the local echo (`messaging_client` 0x26ADF4, another call): it stays.
+- **The patch, the lines** (`MATCH_KEYS_HOOKS[2]`, CALLEE at 0x26B916, `call 0x208AD0` -> `call match_keys_chat`): `process_incoming_text_message` (0x26B6F0, message 0xA2) gives every line it shows to `chat_handler::add_message` (0x208AD0; stdcall: the handler, the channel, the body, the name, the tag; `ret 14h`). `chat_handler::set_mode` (0x209430) sets the handler's movie (+14h) and +0Dh: 1 with the hud (the game world's `on_activate`, 0x1F93C5), 0 with the lobby's (0x21D34F); add_message gives channels 1 and 4 to the lobby's movie while +0Dh is set. `match_keys_chat`: option on, +0Dh set and channel 3 or 5..10 (10: the room's last lines the hud asks for at the match's start, `room_chat.rs`; since 2026-11-06) -> `ret 14h` (eax not kept: add_message's own eax is garbage, the caller's next call `add_to_recent_list` 0x209330 takes the name and edi); else `jmp 0x208AD0`. The server relays a line to everyone but its sender (`relay`, `**id != from`), and the sender's own line is shown by the local echo (`messaging_client` 0x26ADF4, another call): it stays.
 - **What changes:** in a match, keys 1, 2 and 3 pick kit 1, 2 and 3 on the kit screen (the key also reaches the player's handler as before, which a dead player's game does not send); with "Hide chat in match" checked, no other player's line appears in the match chat. No simulation change.
 - **Checked:** `selftest_026g.py` check 58 and the call shapes; `check_match_keys_026g.py` (Unicorn): the poll's ten cases (999 and 1000 ms, over GetTickCount's wrap too), 216 key cases (each state of `kit_keys`), 64 input-tick runs of the game's own tick and keyboard process (keys 1 to 4, GetTickCount from 1000 and from before its wrap: pressed 100 and 950 ms after the kits appear, none; 1050 ms after, a pick; pressed at 100 ms and held into OPEN, none until let go and pressed again; held into the kits; pressed in their frame; in play; a respawn and a death), the variable's four, 40 chat cases (README patch 58). **Not run:** a game: that `vostok::input` gives the game world's handler the keys on the death screen (the cursor's, LIKELY: the handler answers 0 and the mouse's handler 1 there), the movie's tab change in Scaleform, the checkbox in the menu and its value saved, the lines hidden.
 
@@ -2292,7 +2292,7 @@ The owner, 2026-11-21: "white hit crosses are not seen when shot through walls (
 - **The kill marker** (PROVEN). 0x23CF20, from the kill event (0x2337D9), invokes `crosshair_enemy_hit(1.0 [0xA2D818], 200, true)` (0x23D02D); the movie draws a kill call the same with All and Kill marker only (#2022). No hook in it.
 - **What a bullet went through** (PROVEN). check_collision (0x32D4E0) casts the ray, takes the object's hit receiver (0x32D70D; 0 for the level and props), gives a back face of the level to process_back_face_piercing alone (0x32D72F), and otherwise the triangle's material to bullet +4Ch (0x32D87B) and calls try_pierce (0x32D960, EAX the receiver). A pierce is AL 1 (0x32D886, then `mov ebp,2`). The bullet keeps no list of them: +84h counts pierces and ricochets, +88h ricochets (section 3.55). try_pierce reads the material's armor at its +4Ch (0x32D980) and lets every bullet through armor 0 for nothing (k = 1, 0x32D99E; section 3.96): in the live game.materials glass, glass_car, foliage, cloth, plastic and paper; glass_hard has 0.10.
 - **The patch** (Rust `hit_marker_walls`, three lohooks of `sites_026g.tsv`):
-  - `bullet.pierced` 0x32D88A (`BD 02 00 00 00`, mov ebp,2; only the pierce's way reaches it): a bullet of ranged ammo (+40h, its +4Ch) through no receiver (ESI 0) and a material whose armor (+4Ch's +4Ch, f32; `ucomiss`'s 0: -0 too, not NaN) is not 0 is noted by its id (+4) and fire time (+5Ch), the last 128 kept;
+  - `bullet.pierced` 0x32D88A (`BD 02 00 00 00`, mov ebp,2; only the pierce's way reaches it): a bullet of ranged ammo (+40h, its +4Ch) through no receiver (ESI 0) and a material whose armor (+4Ch's +4Ch, f32; `ucomiss`'s 0: -0 too, not NaN) is not 0 is noted by its id (+4, the manager's count of bullets fired), the last 128 kept;
   - `damage_collector.hit` 0x1F3D76 (`F3 0F 11 46 08`, the clamped fraction's store; both clamp ways land on it): the shooter's mark (indexed by the 2nd argument, the site's ESP+18h) is walled (the collector ESI, its victim and time) when the bullet (EBP) was noted and no clear hit of the shooter is pending its draw, else a pending clear hit;
   - `damage_collector.draw` 0x238272 (`F3 0F 10 46 08`, movss xmm0,[esi+8], after draw_damage_collector took its copy, before the 0 test; nothing branches into it): a walled mark of what the collector (ESI) shows exits `quiet` at 0x2383A4, the epilogue a 0 fraction goes to, past the invoke; a pending clear hit of that collector is drawn and no longer pending. The copy is taken as in the original, so the next change is seen alike (a clear hit on a victim after a hidden one on another, the same damage as before, is drawn).
 - **What changes:** the white marker of a hit through a wall. The marks are this game's alone; the collector, the bullets and every world are as they were: nothing a match computes changes (no `simulation_changes.tsv` row, no world format change).
@@ -2372,6 +2372,7 @@ The owner, 2026-11-21, after patch 173 (section 3.94) kept a bullet's piercing a
 - **The registers at 0x32D99E** (PROVEN): xmm0 = 1.0 ([0xA70884], read only), xmm1 = P, xmm2 = A, xmm3 = 0, AH = the flags of `ucomiss A, 0` (lahf, 0x32D988); `test ah,44h` / `jnp` takes A = 0 (ZF without PF). After the store xmm1 and xmm2 are not read before they are written (0x32DA8A, 0x32DAA6) or a call; xmm3 must stay 0 (0x32DA79 on the static-geometry path); try_pierce's one caller (check_collision 0x32D881) reads AL only.
 - **The patch** (`PIERCE_WALLS`, in place, 49 bytes at 0x32D99E): `test ah,44h` / `jnp 0x32D9CF` (A = 0: the store with xmm0 = 1.0, so k = 1, also for P = 0, which would be 0/0) / `divss xmm2,xmm1` / `mulss xmm2,xmm2` / `subss xmm0,xmm2` and four 8-byte nops, the store at 0x32D9CF kept. P <= A gives k <= 0 (P = 0 gives -inf): stopped as before. The only branches into the range were its own (the whole `.text` read); no base relocation under it.
 - **What changes:** every wall of armour above 0 takes a part of a bullet's damage, piercing and speed at any piercing: brick at P 0.3 / 0.46 / 0.84 keeps 56 / 81 / 94 % (before 75 / 100 / 100 %), concrete 41 / 75 / 93 % (before 52 / 100 / 100 %). Which walls a bullet gets through is unchanged (P > A), and a body (k = Dmin / D, 0x32DA5F) is untouched. The world format is unchanged. A simulation change (`simulation_changes.tsv` `next` row). The damage calculator (`scripts/damage-calc/engine.js`, the site's copy) and the weapon card's Pierces percent (`content_edit.py` `pierce_kept`, `pierce_line.md`) follow it.
+- **Softer, 2026-12-02** (the owner: "shooting through a wall should be less punishing right now, since we made it more punishing recently"; then, of the curves above the square: "not higher than original"): k = 1 - q^3 (2 - q), q = A / P: the square plus q^2 (1 - q)^2, so never below it, and never above the original's k at any P / A (checked from 1 to 5 by 0.0001), below 1 for every wall of armour above 0. By P / A 1.1 / 1.25 / 1.5 / 2 / 3 / 4 it keeps 18 / 39 / 60 / 81 / 94 / 97 % (the square 17 / 36 / 56 / 75 / 89 / 94, the original 19 / 44 / 75 / 100 / 100 / 100). The formula holds for q < 1 only (q >= 2 would give k >= 1), so q >= 1 goes first to k = 1 - q <= 0, the stop as before (P = 0's infinite q too). The same 49 bytes: `divss xmm2,xmm1` (q) / `comiss xmm2,xmm0` / `jae` the stop / `movaps xmm1,xmm0` / `subss xmm1,xmm2` / `addss xmm1,xmm0` (2 - q) / `mulss xmm1,xmm2` three times / `subss xmm0,xmm1` / `jmp` the store; the stop `subss xmm0,xmm2`, a 2-byte nop. xmm1 is dead after the store as xmm2 is. A simulation change (the `next` row).
 - **Checked:** `check_pierce_walls_026g.py` (Unicorn; `tools/check pierce-walls`): try_pierce from its entry against static geometry, nine walls (A 0 to 20) by fourteen piercings (0 to 2): the original's k and the build's as the formulas in single precision, damage and piercing x k, the same bullets stopped. **Not run:** a game.
 
 ### 3.97 A capture run: the camera at a script's poses, each pose's picture, then the end (written 2026-11-21, README patch 176, the next release's revision; the rules: `capture.md`) — PROVEN in the code (apply_camera read; the camera's place and matrices resource-porter's camera hook's); RUN in a game (Fire Station from `-match_replay=` of `srp-map-sur`'s replay, headless)
@@ -5565,3 +5566,223 @@ through `vostok::resources::query_mount_archive`. The exe with 62 files beside i
 - **Players:** the release's list (`release/patches.tsv`) has 56 patches; the 63rd would have ended every
   game at its start. Nothing a match computes changes.
 - **Checked:** the exe builds with the eleven bytes changed. **Not run:** `selftest`, a game.
+
+### 3.125 An aim held since a round-by-round reload began does not end it (written 2026-12-02, README patch 272) — PROVEN in the code, the reader and the builder run with Unicorn in both exes; built, not played
+
+The owner, 2026-12-02, from play: a gun that reloads round by round, aimed with the hold key when its
+magazine runs dry, loads one round and stops; unaimed it fills the magazine.
+
+- **The reload** (PROVEN). The pump and bolt guns' reload (state type 306) is
+  `weapon_core_shotgun_reload_state` (constructor 0x339900, its one vtable 0xA1C0B8, written at
+  0x339923; state id 4, the base constructor's argument): an fsm of three substates, start, one_round
+  (a round at each cycle clip's end, `reload_one_round` 0x2E1A00) and finish, whose transitions the
+  constructor adds: start -> finish when 0x339EA0, start -> one_round always (0x372420), one_round ->
+  finish when 0x339DE0. `ai::fsm::tick` (0x38CA20) asks a state's transitions at a tick its state is
+  ready (vtable +18h): start and one_round are when their clip has ended (the flag +12Dh, 0x24A3F0),
+  finish always (0x372420).
+- **What ends it** (PROVEN). 0x339DE0 is true when the magazine is full (+5E5h == +5E4h), the stack is
+  empty (the retained ammunition +538h, a stack by its entry +22Ah, count +260h 0), or 0x339EA0 or
+  0x339EE0: the gun holds a round (+5E5h + chambered +5F1h != 0) and the user's (+8) input actions
+  (+330h, the applied input) have fire (bit 5, 20h; 0x339EC1) or aim (bit 7, 80h; 0x339F01). 0.10b's
+  `finish_reload_predicate` has only the fire target; 0.26g added the aim. The bit is a level: a
+  player aiming when the magazine runs dry (the auto reload, +5F5h) still aims at the first round's
+  end, and the reload ends with one round; pressing reload while aiming ends it at its first cycle
+  clip's end the same way. A fire held into the reload ends it at the start clip's end (unchanged).
+- **The hold key and the toggle are one bit** (PROVEN). `process_first_person_mode` (0x241250) sets
+  80h when `action_present` (0x242460) finds wpn_aim (28h, mouse2, a held key: an event of the frame)
+  or wpn_aim_toggle (29h, mouse3, kind 1: its press toggles it in the handler's held actions +2A8h,
+  0x240050, read as state 2), 0x241F36..0x241F53. The held set loses 29h only to another press, to the
+  dependent rules at a held action's event (0x240170: the table 0xA746E0, 14 rows of {action, state,
+  dropped}: aim 28h, jump, wpn_1, wpn_2, melee and the wheel drop 29h; reload 27h is not there) and to
+  0x242B90 (the handler cleared, from 0x26D5BF): a toggle on when the magazine runs dry stops the
+  reload after one round as the held key does. So "without the hold button" in the report is a gun
+  not aimed.
+- **Other readers of the aim bit** (code read): the user's animation selector, `is_going_to_aim`
+  (0x2FC2A0, the weapon's can-aim 0x2E3AA0 false in a reload, state id 4) and the sprint predicates
+  0x2FBCE0, 0x2FBD50 (through 0x2FBC90 and the weapon's 0x2E3A10: state id 3 or 8 only, so not in a
+  reload). No other load of a player's +330h in the exe is
+  followed by a test of 80h or a shift by 7.
+- **The patch** (`rust/patches/src/shell_reload_aim.rs`, `shell_reload_aim.toml`): at
+  `input_builder.end` (0x2421B0), the chain's last (order 2), it reads the handler's local player
+  (alive, +33Ch), his held object (+128h, a weapon by its vtable 0xA04174 or 0xA11094), its state
+  (+330h) and that state's vtable (`fields_026g.tsv`'s `weapon_state.vtable`, `image.shotgun_reload_state_vtable`;
+  `vostok::reload`, `Player::reloading_round_by_round`). States: no reload; a reload whose every input
+  so far aimed (the aim was on before it): bit 80h taken out of the input; a reload with an input that
+  did not aim: the input as built. So an aim held or toggled into the reload never ends it; let go
+  (or toggled off) and pressed (or toggled on) again it ends it as before; once the reload is over a
+  held aim aims again (the gun goes to idle, then to aim at the next input).
+- **What changes:** only the bit the player's own game sends. No new bit, no simulation change: no row
+  in `simulation_changes.tsv`; other games, the server, bots and replays play the relayed input. Nothing
+  else reads the bit in a reload (the readers above), so nothing else of the reload changes.
+- **Checked:** `check_shell_reload_aim_026g.py` (Unicorn; `tools/check shell-reload-aim`): the
+  original's 0x339DE0 on a made-up gun (aim or fire with a round in: true; aim with none, neither:
+  false; full, empty stack: true); the original's builder: wpn_aim held, pressed and wpn_aim_toggle on
+  all 80h; `process_first_person_mode` whole in the build over a made-up local player whose gun's state
+  is 0xA1C0B8 or a magazine reload's: the sequences above, registers and stack kept. `cargo test`:
+  `shell_reload_aim::tests`. **Not played.**
+
+### 3.126 Borderless fullscreen (written 2026-12-02, README patch 275; the rules: `borderless.md`) — PROVEN in the code, the engine's render output, cursor and window-size code run with Unicorn in both exes; built, not run on Windows, not played
+
+Players: Alt+Tab out of the exclusive fullscreen loses the mouse, leaves the taskbar over the game, breaks
+stream capture; a window is slower and uneven. The owner: borderless fullscreen with a flip-model swap
+chain. With `srp_borderless on` at the start, the fullscreen is a popup over its monitor and the swap chain
+the flip model; without it nothing changes.
+
+- **The swap chain** (PROVEN). One, made by `initialize_swap_chain` (0x3CF6C0) from the constructor
+  (0x3CF5F3) with the desc at +90h: the size `select_resolution` (0x3CF920) takes from the window
+  (GetClientRect windowed, GetWindowRect fullscreen), Format R8G8B8A8_UNORM (1Ch, 0x3CF574), RefreshRate 0/0,
+  SampleDesc 1/0 (0x3CF5CD), BufferUsage RENDER_TARGET_OUTPUT (20h, 0x3CF588), BufferCount 1 (0x3CF57E),
+  OutputWindow, Windowed 1 (0x3CF5E3), SwapEffect DISCARD (0x3CF5DD), Flags 0 (0x3CF5ED);
+  `IDXGIFactory::CreateSwapChain` (+28h of the render device's factory +128h, the device +17Ch) at
+  0x3CF6FC into +CCh, a second identical call and the assert 0x3CF765 on a failure. Then
+  `MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER)` (0x3CF781) and `(window,
+  DXGI_MWA_NO_WINDOW_CHANGES)` (0x3CF79E) on the same factory, ShowWindow, `update_targets` (0x3CFEF0:
+  GetBuffer(0) 0x3CFF24, CreateRenderTargetView without a desc 0x3CFFB7, the buffer released). Its size
+  changes only in `resize` (0x3CFB30, from `set_size`'s two calls 0x3CF9ED, 0x3CFA39): +D4h, +D0h and the
+  depth target released, `ResizeBuffers(+B8h, the width, the height, +A0h, 0)` (0x3CFCFB; the flags a
+  pushed 0, 0x3CFCE3), `apply_fullscreen_state`, `update_targets`.
+- **Alt+Enter** (PROVEN in the code; DXGI's rule from its documentation). The second association replaces
+  the first; with DXGI_MWA_NO_WINDOW_CHANGES DXGI does not watch the window's messages, so it sees no
+  Alt+Enter: the engine never had DXGI's Alt+Enter. The flip swap chain is made with that factory before
+  those calls (the hook's exit is 0x3CF766, the first of them). The window procedure handles no Alt+Enter
+  either (message_processor 0x181E0, its table 0x184AC/0x184C0: WM_DESTROY, WM_ACTIVATE 0x1827A, WM_CLOSE,
+  WM_GETMINMAXINFO; WM_SYSCOMMAND SC_KEYMENU with no key swallowed 0x183B0; WM_INPUTLANGCHANGE*,
+  WM_DRAWCLIPBOARD/WM_CHANGECBCHAIN; no WM_SIZE, no WM_DISPLAYCHANGE).
+- **The exclusive fullscreen's states** (PROVEN). +EDh windowed, +EFh "the swap chain in the state the
+  output wants". `show` (0x3CF600, once, `renderer::render` 0x13DB11) and `apply_fullscreen_state`
+  (0x3CFDB0, from resize after it cleared +EFh, with 1: even without the focus) call
+  `SetFullscreenState(+EDh == 0, fullscreen_output())` and set +EFh after a success; `fullscreen_output`
+  (0x3CFAF0) is the render device's outputs (+184h..+188h) at r_monitor_index (options +D0h), 0 for a
+  windowed output. `goto_fullscreen` (0x3CFE20, each engine tick through game vtable +30h) does the same
+  while +EFh is 0 and the window has the focus and is not iconic. `minimize` (0x3CFE80, the deactivation)
+  clears +EFh for a fullscreen output and minimizes the window (SW_FORCEMINIMIZE) after
+  `SetFullscreenState(FALSE, the output)` succeeds. `present` (0x3CF7F0) with +EFh 1 asks
+  GetFullscreenState (0x3CF832) and, the window without the focus and the swap chain not in the output's
+  mode, clears +EFh and minimizes the window (SW_MINIMIZE 0x3CF8C5). With +EFh kept 1 and minimize and
+  that check skipped, nothing of it runs: goto_fullscreen returns at its first test.
+- **The window** (PROVEN). Made with WS_CAPTION|WS_SYSMENU (new_window 0x184F0). At the start
+  `render_output_window_cook::translate_query` (0x138030) places it: fullscreen at 0,0 at r_resolution
+  (SetWindowPos HWND_TOP, flags 0, 0x13818C), windowed centred on the primary monitor (AdjustWindowRect).
+  `render_output_window::set_size` (0x119AB0) returns before `res_render_output::set_size` when the size and
+  the mode are its own (0x119AD9..0x119AFA), which they are right after the constructor read them from that
+  window (0x119939): at a start the engine's set_size places nothing, and the fullscreen is show's
+  SetFullscreenState alone. Settings' Apply (end_render_options_changing 0x1181CF) reaches
+  `res_render_output::set_size` (0x3CF980): to fullscreen its style +E0h 0 when it was windowed, then
+  SetWindowPos(HWND_TOPMOST, 0, 0, the size, SWP_SHOWWINDOW|SWP_FRAMECHANGED) (0x3CFA20); to a window its
+  style +DCh (WS_CAPTION|WS_SYSMENU) when it was fullscreen, centred on the primary monitor's
+  SM_CXSCREEN/SM_CYSCREEN (render device +1A8h, +1ACh, 0x3BA83E) at the client size (AdjustWindowRectEx,
+  SetWindowPos HWND_TOP 0x3CFAD8). So the patch places the popup in `show` (the start) and in set_size's
+  fullscreen branch (Settings), and the window's size never feeds the back buffer back: nothing handles
+  WM_SIZE, and resize takes the window's size only for a size of 0.
+- **The window's size and the cursor in the game** (PROVEN). The engine treats the client as the back
+  buffer: `mouse_helper::get_cursor_position` (0x25E4B0, its vtable 0x9FC6D4, RTTI mouse_helper) is
+  GetCursorPos less `window_origin` (0x29A6F0: the window's GetWindowRect corner and the caption height for
+  a windowed output window, +114h; 0,0 for a fullscreen one) clamped to the output window's size (+108h,
+  +10Ch, r_resolution); `set_cursor_position` (0x29A680, from game_world_input 0x25D146 and the lobby
+  camera's drag 0x283DE8) adds the same and tail-jumps to SetCursorPos. The window's client size is
+  engine_world's (0x18D60, its engine_user::engine vtable 0x9DB680 slot +1Ch, GetClientRect as two floats):
+  the mouse's aspect in the input builder (0x2402E9, 0x2413B6: height over width), the cursor put at the
+  client's centre (0x23A94F), the lobby camera's turn per pixel (0x27ABA8, 0x283E0C), camera_director::apply (0x243476) and two log lines
+  (0x240F5C, 0x241E30). A window over the monitor with the back buffer at r_resolution breaks that only
+  through these three functions, so the resolution stays the player's and they are mapped while the
+  window covers its monitor: the system cursor's point scaled from the monitor to the back buffer (from
+  pixel centre to pixel centre), the game's point the other way inside the monitor, the client size the
+  back buffer's. The stock fullscreen's 0,0 origin is the desktop's: on a monitor not at the desktop's
+  origin the stock exclusive menu cursor is off by the monitor's position (a stock defect, unchanged);
+  the borderless mapping takes the monitor's corner.
+- **What the flip model forbids, against the engine** (PROVEN in the code; the rules from DXGI's
+  documentation). A multisampled back buffer: SampleDesc 1. An _SRGB back buffer: R8G8B8A8_UNORM, and the
+  render target view takes the buffer's format. More than buffer 0: the engine takes only buffer 0, at its
+  creation and after ResizeBuffers (Direct3D 11 gives the current back buffer as buffer 0). ResizeBuffers
+  with other flags: the engine pushes 0, so ALLOW_TEARING is written into that argument
+  (`render_output.resize_buffers`); its buffer count is the desc's, 2. A flip-model Present unbinds the back
+  buffer from the pipeline (IDXGISwapChain::Present's remarks): the render backend caches its bound
+  targets (+298Ch..+2998h, the depth +299Ch) and binds them in `flush` (0x3C8CB0, OMSetRenderTargets only
+  when a changed byte +71h..+75h is set); `reset_render_targets` (0x139310) at the frame's start flags slot
+  0 only when the view differs, so a frame that ends and starts on the back buffer (the menus, the loading
+  screens) would draw unbound: after each flip Present the slot's byte is set, and the next flush binds the
+  same views again. A back buffer read after Present: none (it is RENDER_TARGET_OUTPUT only; patch 152 reads
+  it before Present). Its scaling: the legacy CreateSwapChain is DXGI_SCALING_STRETCH.
+- **The patch** (`rust/patches/src/borderless.rs`, `borderless.toml`, `src/vostok/display.rs`; patch 83
+  registers `srp_borderless`, reads it with the Renderer at the start and answers the Settings, its running
+  value this run's). One state, `Display` (Unread, Exclusive, Borderless { chain, window }), one `step`.
+  Twelve lohooks, all acting only in a borderless run: `render_output.create_swap_chain` (0x3CF6DB) makes
+  the flip swap chain (two buffers, FLIP_DISCARD, ALLOW_TEARING when IDXGIFactory5::CheckFeatureSupport
+  says so) through the engine's factory and device into +CCh and exits to 0x3CF766; refused, the desc is
+  put back and the engine makes its own; not under DXVK (`hud_options::dxvk_loaded`) or for a start in a
+  window. `render_output.show` and `render_output.fullscreen_size` (0x3CF9F2) place the popup (WS_POPUP,
+  WS_VISIBLE kept; SetWindowPos HWND_TOP over GetMonitorInfoA's rcMonitor of the fullscreen output's
+  HMONITOR from IDXGIOutput::GetDesc, else SM_CXSCREEN x SM_CYSCREEN at 0,0) and exit past the engine's
+  SetFullscreenState / topmost window; `render_output.apply_state` sets +EFh and returns; `minimize` and
+  `present_check` (0x3CF7F6) return / skip to the sync interval; `windowed_size` (0x3CFA2F) notes the
+  window; `resize_buffers` (0x3CFCF3) the flags; `swap_present` (0x3CF905) presents the flip swap chain
+  itself (DXGI_PRESENT_ALLOW_TEARING at sync interval 0), marks the backend's slot 0 changed and exits to
+  0x3CF910 with the HRESULT; `cursor.read` (0x25E4EA), `cursor.set` (0x29A680), `engine.client_size`
+  (0x18D60) map while the window covers its monitor. `srp_patches.log`: `borderless: on`, the swap chain
+  made (or why the engine's), each placement (the monitor, its rectangle, the picture's size), `a window
+  again`.
+- **What changes:** the window, the swap chain and the cursor of a player who ticks Borderless. No
+  simulation change: no row in `simulation_changes.tsv`. The mouse device (DirectInput, draft #3041's
+  sites 0x3B96CC, 0x3B9821, 0x3B95C6, 0x18444) is untouched.
+- **Checked:** `check_borderless_026g.py` (Unicorn; `tools/check borderless`): the cases in its docstring,
+  all passing on the build of this change. `cargo test` of `borderless::tests` (the mapping, the state, the
+  flags) written, not run here.
+- **Not proven, needs a Windows run:** that Windows' DXGI takes FLIP_DISCARD through the legacy
+  CreateSwapChain for this window and device and stretches a smaller back buffer to it; that the swap chain
+  reaches independent flip (DXGI's presentation mode, PresentMon) and tears with vsync off; that the
+  shell's taskbar goes under the popup at each activation (its full-screen window rule; patch 83's
+  MarkFullscreenWindow is not called in this mode); Alt+Tab with the mouse, stream capture, a second
+  monitor, a scaled (DPI) monitor; the frame rate and pacing against the window and the exclusive
+  fullscreen; AMD's Vulkan driver under DXVK with a popup that is not topmost (DXGI's rule takes it).
+  **Not played.**
+
+### 3.127 An item's form switched from the lobby movie: `46 0B` (written 2026-12-02, README patch 276; the rules: `visor-switch.md`) — read in the code; built, no check run, not played
+
+The item menu's Close visor / Open visor (the "Keeper" helmet, `edge_helmet_5` 202 and its closed
+form 1820) calls `ExternalInterface.call("srp_switch_form", item)` with the item's id. The exe makes
+it srp's lobby request **`46 0B <u32 item>`**, a sub of the inventory family the stock client never
+sends (its subs stop at `0A`, items.md). The server checks the item is the account's and one of a
+pair the game data names, swaps its dict id, applies the covering rule to every kit and sends the
+account, as after patch 207's `46 05`: the patch itself changes nothing in the client's inventory.
+
+**The site** is patch 207's `lobby.callback` (3.111), as a lohook chain: 207 first (order 1), 276
+second (order 2); each takes its own method (EAX 1, the `done` exit) and passes every other call on.
+The call is parsed there: exactly one argument (the frame's count), a whole number a u32 holds (a
+GFx uint, an int not below 0 or a Number, as 207 reads them), an item of the account's inventory
+(lc+1EA978h..+1EA97Ch, as find_item_by_id), and the lobby connection up (lc+1E55C8h's connection,
+its state 0 or 4, as every messaging sender checks first, 0x28C1B6..0x28C1D6). Else nothing is sent
+and the patches' refusal log says why.
+
+**How a lobby request is written** (read in send_apply_decal 0x270950, messaging_client::find_players
+0x26B660 and patch 30's drop_upgrade, which writes `46 02` by hand the same way):
+
+- the lobby client's match client is at **lc+8** (`lea ebp,[ebx+8]`, 0x270959; find_players
+  `add eax,8`, 0x26B66F): a `vostok::network::match_client`, its +1E55C0h the link slot
+  (lc+1E55C8h), its +0 the packet pool;
+- **match_client::new_packet 0x37A0E0** (EAX the match client, ESP+4 the message's id: `push 46h`
+  0x27095C, `push 4Eh` 0x26B691; `ret 4`; EAX the packet) takes a 2C0h-byte packet from the pool
+  with the id; without a connection it begins one all the same (0x37A12A), so the patch checks the
+  connection first, as the messaging senders do;
+- the fields are appended to the packet's buffer (packet+2A8h is its `buffer_writer`, whose +14h,
+  packet+2BCh, is the mutable_buffer {.., bytes +4, capacity +8, count +0Ch}): send_apply_decal
+  resizes it (mutable_buffer::resize 0x7AB30) and stores at the old count; the patch calls the
+  game's own field writers w<unsigned char> 0x1F3DE0 and w<unsigned int> 0x1F48A0 (engine library
+  rows already, 0.5), which do the same (0x1F3E78..0x1F3E95, 0x1F4938..0x1F4955);
+- **match_client::enqueue 0x379640** (ESP+4 the match client, ESP+8 the packet: `push edi / push
+  ebp` at 0x270A0E; `ret 8`) queues it on the link.
+
+New engine rows `engine_new_packet` and `engine_enqueue`; a new field `survarium::lobby_client`
+`transport` (+8, `obj<vostok::network::match_client>`); re-kit: observed abi_inputs rows for
+0x37A0E0's ESP+4 and 0x379640's two slots (the earlier ones were inferred). On the wire: `46 0B`
+and the item id, little-endian: 6 bytes. Nothing a match computes. **Not played**; no Unicorn check
+yet.
+
+### 3.128 A buffer's bytes go into the geometry pool without a wait for the GPU (written 2026-12-02, README patch 277) — PROVEN in the code; built, run headless in a replay; not played, not run on Windows
+
+- **Where a model's load spent its time** (measured: a local timing diagnostic, not shipped, the owner's match 605e0fba replayed headless under Wine and DXVK): render_model_cook::finish_model_creation (0x125060, the callback of query_materail_effects) spent 99 % of its time in the surfaces' loads (its vtable+4 call at 0x12548D), none worth naming in the material, the lods (0x1249C0), set_children or finish_query_impl. Of the loads, 70 % was hw_buffer_pool::allocate (0x3D43E0), all of that but the search in allocate_range's commit: the match load's 3 138 allocations, 1190 ms of 1720.
+- **The commit** (PROVEN): allocate_range (0x3D3D60) pushes the range {chunk, first, last} (0x3D3E43), takes the pool's lock (0x110B0 at 0x3D3E55) and calls 0x3D4010 (EDI the chunk, ESI the pool's staging buffer, the pool's +2078h, a chunk's bytes, usage STAGING): GetDesc (+28h) of both, CopyResource (immediate context +0BCh) of the chunk's whole buffer (+0C00Ch) into the staging buffer, Map (+38h, D3D11_MAP_WRITE), which waits for that copy and so for everything queued before it; EAX the mapped bytes. The memcpy (0x3D3E7E) writes the buffer's bytes at the range's first byte, then 0x3D4080 sets the chunk's changed word (+0C01Ch, xchg 1; hw_buffer_pool::sync 0x3D4590 clears it, from renderer::sync_pools 0x13DFC0 and from 0x1A40AB; besides sync only hw_buffer_pool::changed 0x3D4560 reads it, in sync_pools), unmaps (+3Ch) and copies the staging buffer back into the whole chunk (CopyResource). The lock is let go past it (the count decremented at 0x3D3E97, the owner cleared at 0x3D3EA1). Both functions have that one caller.
+- **The chunk's buffer** (PROVEN): its constructor (0x3D3C70) makes it with CreateBuffer (device +0Ch) of ByteWidth the chunk's bytes, Usage 0 (DEFAULT), BindFlags 1 or 2 (vertices, indices), no CPU access, no misc flags: a buffer UpdateSubresource can write a part of.
+- **The patch** (`pool_upload`, `rust/patches/src/pool_upload.rs`, `vostok/memory.rs` `upload_range`): one lohook, `pool_upload.commit` at 0x3D3E5A (`mov esi,[esp+0C040h]`, 7 bytes, after the lock is taken; EBP the range, EBX the chunk, ESP allocate_range's frame: the bytes at +0C038h, their count at +0C03Ch): UpdateSubresource (context +0C0h, new row `engine_context_update_subresource`) of the chunk's buffer, subresource 0, the box {first, 0, 0, first + count, 1, 1}, the bytes; the chunk's changed word 1; exit `written` 0x3D3E8B, where the game lets the lock go, the registers as at the site. With no device or chunk buffer it takes the game's copy. The same thread and context as the game's copy, under the same lock.
+- **New rows:** fields hw_buffer_pool_chunk `buffer` (+0C00Ch) and `changed` (+0C01Ch), pool_commit_frame `data` (+0C038h) and `bytes` (+0C03Ch); engine `engine_context_update_subresource`; re-kit 0x3D4010 `hw_buffer_pool_chunk::map_staging` and 0x3D4080 `unmap_staging` (descriptive names) with their abi rows.
+- **What changes:** no wait for the GPU, no 2 x 4 MiB of copies on the GPU for each buffer; the chunk holds the same bytes. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+- **Measured** (headless, Wine 11.8 staging with DXVK, the same replay to 40 s of its match, the timing diagnostic): the match load's 320 finish_model_creation calls 1720 ms before, 490 ms after; the pool's commits 1190 ms before, 5 ms after (3 138 allocations). A player joining a match mid-way not measured yet. Not run on Windows, where a Map of a staging buffer waits for the driver's queue the same way.

@@ -111,11 +111,17 @@ A side's **custom gun** (the panel under its setup) is its weapon with any of
 those values the visitor's own: the recoil numbers by the config's keys, and
 each motion's peak, which scales the weapon's own curve or, where it has none,
 a standard one (to its peak in the pass's first fifth, back by its end). The
-same weapon in both slots compares it with its custom gun.
+same weapon in both slots compares it with its custom gun. Each field's name (with its unit) opens a
+card, as a setup row's does: what the player sees change and which way is more, and where the value
+enters the rule its formula (MathML, named by the fields' own labels, set smaller to fit the card); the
+top kick's numbers and the climb limit show their degrees of view (60 / 63.735 a number). Fields of a
+kind start a row of their own (a min and its max one cell); a row's columns are as wide as its longest
+name, which never breaks its line.
 
-`recoil.js` models the native shot, ramp and recovery operations at 50 ms ticks,
-matching the research reference in `match-server/.../bots/recoil.rs`. Weapon
-parameters all come from the dataset. The fixed animation normalization factors
+`recoil.js` models the recoil as exe patch 274 runs it (the `recoil` crate,
+`docs/notes/recoil.md`) at 50 ms ticks: every kick whole, the recovery after the
+trigger is let go, and a weapon's own values where its config has them (a custom
+gun has a field for each). Weapon parameters all come from the dataset. The fixed animation normalization factors
 63.735 / 21.48 come from the executable. Random samples use a repeatable xorshift
 seed, not the native generator. This is a recoil model, not a bullet-impact
 prediction: no mouse compensation or confirmed horizontal screen projection. Next shot, reset and timeline

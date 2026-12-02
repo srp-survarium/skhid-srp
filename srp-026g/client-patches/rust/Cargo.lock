@@ -28,6 +28,7 @@ dependencies = [
  "catch-battery-rule",
  "quick-order",
  "ragdoll",
+ "recoil",
  "second-sight",
  "sign-in-cipher",
  "srp-validate",
@@ -45,6 +46,10 @@ version = "0.1.0"
 
 [[package]]
 name = "ragdoll"
+version = "0.1.0"
+
+[[package]]
+name = "recoil"
 version = "0.1.0"
 
 [[package]]

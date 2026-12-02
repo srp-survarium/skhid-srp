@@ -676,8 +676,6 @@ from the side, the bullet from the eye along the view	von der Seite: die Kugel v
 custom	eigene
 Up	Hoch
 Side	Seitlich
-Rate	Rate
-Power	Potenz
 Camera wobble	Kamerawackeln
 Gun kick	Waffenstoß
 Custom gun	Eigene Waffe
@@ -863,7 +861,7 @@ Bullet	Kugel
 D, P = weapon × ammo, D falling with distance	D, P = Waffe × Patrone, D sinkt mit der Entfernung
 {n} pellets	{n} Schrotkugeln
 Wall	Wand
-P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)	P ≤ A: Die Kugel bleibt in der Wand · sonst D, P × (1 − (A / P)²)
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: Die Kugel bleibt in der Wand · sonst D, P × (1 − q³ (2 − q)), q = A / P
 stays in the wall	bleibt in der Wand
 each	je
 rank	Rang
@@ -1038,6 +1036,7 @@ Coats of arms and emblems	Wappen und Embleme
 Sold by the factions	Von den Fraktionen verkauft
 Badges	Abzeichen
 Drops	Drops
+Original drops	Originale Drops
 Given	Vergeben
 Each faction sells its own for silver.	Jede Fraktion verkauft ihre eigenen für Silber.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Für Silber verkauft: das Abzeichen einer Fraktion von dieser Fraktion ab dem Rang, den es nennt, die übrigen von jedem Händler.
@@ -1056,3 +1055,41 @@ Shown name (empty: from the user name)	Angezeigter Name (leer: aus dem Anmeldena
 User name the player will sign in with	Anmeldename, mit dem sich der Spieler anmeldet
 expired {0} UTC	verfallen {0} UTC
 until {0} UTC	bis {0} UTC
+Kick time	Stoßdauer
+Climb limit	Anstiegsgrenze
+First shot	Erster Schuss
+First shot after	Erster Schuss nach
+Aimed	Anvisiert
+Crouched	Hockend
+Way back	Rückkehr
+Taper	Abklingen
+Delay	Verzögerung
+Pull	Zug
+Build-up	Aufbau
+Brake	Bremse
+shot interval	Schussabstand
+offset	Abweichung
+speed back	Rückkehrtempo
+kick	Stoß
+climb	Anstieg
+default	Standard
+Shots the gun fires in a minute.	Schüsse, die die Waffe pro Minute abgibt.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Wie weit ein Schuss deine Sicht nach oben drückt. Jeder Schuss nimmt einen Zufallswert zwischen min und max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Jeder Schuss drückt die Sicht auch zufällig nach links und rechts, und sie wandert um den Unterschied. Gleiche Bereiche: sie zittert, ohne abzudriften; mehr rechts: sie driftet nach rechts.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Wie weit jeder Schuss die Kamera nach oben kippt, in Grad; die Kugeln gehen mit. Negativ: nach unten.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Wie weit jeder Schuss die Kamera nach rechts kippt, in Grad; die Kugeln gehen mit. Negativ: nach links.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Wie lange Schüsse ihren vollen Stoß behalten, während die Sicht steigt; seitlich genauso. Höher: die Waffe zieht weiter kräftig hoch; niedriger: der Stoß lässt früh nach.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Auf halbem Weg zur Anstiegsgrenze: Abklingen 1 lässt den halben Stoß, Abklingen 2 drei Viertel, Abklingen 0,5 weniger als ein Drittel.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Ist die Sicht so hoch gestiegen, drücken Schüsse sie nicht weiter hoch, und kurz davor stoßen sie kaum noch (siehe Abklingen). Niedriger: die Waffe hört früher auf zu steigen.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Wie lange ein Stoß braucht, bis er ganz oben ist. 0: ein sofortiger Ruck; länger: ein weicherer Stoß.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Stoß eines ersten Schusses: nach einer Pause, nach dem Nachladen oder nach dem Ziehen der Waffe. 2 = doppelt so stark, 0,5 = halb so stark.
+Stop firing this long and the next shot counts as a first shot again.	Hör so lange auf zu schießen, und der nächste Schuss zählt wieder als erster.
+Kick while aiming down the sights. 0.5 = half the kick.	Stoß beim Zielen über die Visierung. 0,5 = halb so stark.
+Kick while crouching, still or moving. 0.5 = half the kick.	Stoß in der Hocke, stehend oder gehend. 0,5 = halb so stark.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Wie lange die Sicht oben bleibt, nachdem du aufhörst zu schießen, bevor sie zurückkommt; gezählt ab dem Moment, ab dem die Waffe wieder feuern könnte.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Wie schnell die Sicht wieder runterkommt. Höher: schneller, aber viel zu hoch und sie zittert.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Zusätzlicher Zug, der wächst, je länger die Sicht oben bleibt. Höher: sie schnellt härter zurück und kann unter deinen Zielpunkt sacken.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Lass es bei 0, wie bei jeder Waffe im Spiel. Höher: die Sicht ruckt sofort zurück und schaukelt.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Wie weit die Waffe beim Schuss zu dir zurückspringt, beim Zielen. Nur das Bild: die Kugeln bewegen sich nicht.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Wie weit die Visierung beim Schuss nach oben springt, beim Zielen, in Grad (negativ: nach unten). Nur das Bild: die Kugeln bewegen sich nicht.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Wie weit die Visierung beim Schuss nach rechts springt, beim Zielen, in Grad (negativ: nach links). Nur das Bild: die Kugeln bewegen sich nicht.

@@ -1072,7 +1072,8 @@ def matching(known, pattern):
 
 
 def edit_paths(edits, known):
-    """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match."""
+    """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match
+    (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`)."""
     known = sorted(known)
     paths = set()
     if 'localization' in edits:
@@ -1084,10 +1085,17 @@ def edit_paths(edits, known):
         # dictionary and every equipment config; an item of the categories elsewhere stops the edit.
         paths.update({'gameplay/items/modifications/modifications.options', 'gameplay/db_static_dictionaries'})
         paths.update(p for p in known if p.startswith('gameplay/items/armour/'))
-    for entries in edits.values():
+    for kind, entries in edits.items():
         if not isinstance(entries, list):
             continue
         for entry in entries:
+            if kind == 'rotate_clip':
+                # Its `files` is one glob or a list of them; each clip is read with its bone names.
+                globs = [entry['files']] if isinstance(entry['files'], str) else entry['files']
+                clips = [p for g in globs for p in matching(known, g) if p.endswith('.b-spline')]
+                paths.update(clips)
+                paths.update(p.removesuffix('.b-spline') + '.bones_names' for p in clips)
+                continue
             if 'file' in entry:
                 paths.add(entry['file'])
             if isinstance(entry.get('files'), list):      # add_value: the game paths themselves

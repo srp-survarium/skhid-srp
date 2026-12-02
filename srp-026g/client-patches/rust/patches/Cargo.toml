@@ -39,5 +39,7 @@ quick-order = { path = "../../../crates/quick-order" }
 artefact-hunt-rule = { path = "../../../crates/artefact-hunt-rule" }
 # patch 270: Catch the Battery's rule, the state the world carries (srp-validate reads the same)
 catch-battery-rule = { path = "../../../crates/catch-battery-rule" }
+# patch 274: the recoil's rule, which the match server's bots run too
+recoil = { path = "../../../crates/recoil" }
 # patch 206: the second sight's switch, the machine and the world's record srp-validate reads too
 second-sight = { path = "../../../crates/second-sight" }

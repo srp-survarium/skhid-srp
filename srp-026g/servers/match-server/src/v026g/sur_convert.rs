@@ -307,17 +307,24 @@ fn header(records: &[Record]) -> Option<serde_json::Value> {
         .and_then(|r| serde_json::from_slice(&r.bytes).ok())
 }
 
-/// recording ms less match ms: the median over every note with both.
+/// Recording time less match time at the instant the server started the clock.
 fn clock_offset(records: &[Record]) -> Option<i64> {
-    let mut offsets: Vec<i64> = records
-        .iter()
-        .filter(|r| r.kind == NOTE)
-        .filter_map(|r| {
-            let note: serde_json::Value = serde_json::from_slice(&r.bytes).ok()?;
-            let match_ms = note.get("match_ms")?.as_u64()?;
-            Some(i64::from(r.at_ms) - match_ms as i64)
-        })
-        .collect();
+    let mut offsets = Vec::new();
+    for record in records.iter().filter(|r| r.kind == NOTE) {
+        let Ok(note) = serde_json::from_slice::<serde_json::Value>(&record.bytes) else {
+            continue;
+        };
+        let Some(time) = note["match_ms"].as_u64().and_then(|ms| i64::try_from(ms).ok()) else {
+            continue;
+        };
+        let offset = i64::from(record.at_ms) - time;
+        if note["note"] == "clock" {
+            return Some(offset);
+        }
+        // Older or incomplete recordings: use the former estimate. Roster
+        // changes can name a future tick when they are scheduled.
+        offsets.push(offset);
+    }
     offsets.sort_unstable();
     offsets.get(offsets.len() / 2).copied()
 }
@@ -1724,6 +1731,18 @@ mod tests {
         let (_, report) = convert(&records, b"config", Settings::default()).unwrap();
         assert_eq!(report.inputs, 3);
         assert_eq!(report.unparsed, 3);
+    }
+
+    #[test]
+    fn scheduled_entries_do_not_shift_the_recorded_match_clock() {
+        let entries = [
+            note(3100, r#"{"note":"entered","match_ms":2100}"#),
+            note(4100, r#"{"note":"entered","match_ms":3100}"#),
+        ];
+        assert_eq!(clock_offset(&entries), Some(1000));
+        let mut records = entries.to_vec();
+        records.push(note(1350, r#"{"note":"clock","match_ms":50}"#));
+        assert_eq!(clock_offset(&records), Some(1300));
     }
 
     #[test]

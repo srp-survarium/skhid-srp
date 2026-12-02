@@ -1,0 +1,635 @@
+//! The mouse by Windows' raw input (patch 271, docs/notes/raw-mouse.md).
+//!
+//! The engine's platform mouse (`vostok::input::platform::mouse`) is a
+//! DirectInput device it has to Acquire: `on_activate` (0x3B95B0) asks for
+//! it, `set_exclusive` (0x3B9800) asks again at the level a scene wants,
+//! `execute` (0x3B9680, the poll) reads its state and asks again when the
+//! device was lost. The exclusive level is one window's at a time on the
+//! whole machine, and a refused Acquire leaves every poll without input.
+//!
+//! Here are the same three places and the window procedure, for a mouse
+//! that is never acquired:
+//! - [`Polled`] (`mouse.poll`): the poll, which takes a [`Sample`] in place
+//!   of the device's state;
+//! - [`Asked`] (`mouse.level`, `mouse.activate`): the two asks for the device;
+//! - [`Focus`] (`window.unhandled`): the game's window's WM_KILLFOCUS and
+//!   WM_SETFOCUS;
+//! - [`Inbox`]: a window of the polling thread's own that the mouse's raw
+//!   input is posted to, so that a poll takes every [`Packet`] that has
+//!   come, as a read of the device did (the game's window gets its messages
+//!   on the main thread, once a frame it draws);
+//! - [`User32`]: the system's side, raw input and the cursor's clip.
+
+use core::ffi::{CStr, c_void};
+use core::marker::PhantomData;
+use core::num::NonZeroU32;
+use core::ptr::{NonNull, null};
+
+use super::mouse_device::Level;
+use super::{Context, Thread, ThreadBound, ThreadId};
+use crate::raw;
+
+/// The window loses the keyboard focus (WM_KILLFOCUS).
+pub const FOCUS_LOST: u32 = 0x08;
+/// The window gets the keyboard focus (WM_SETFOCUS).
+pub const FOCUS_GAINED: u32 = 0x07;
+/// Raw input for a window (WM_INPUT).
+const INPUT: u32 = 0xFF;
+
+/// A window (an HWND): never 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window(NonZeroU32);
+
+impl Window {
+    fn of(raw: u32) -> Option<Window> {
+        NonZeroU32::new(raw).map(Window)
+    }
+
+    fn handle(self) -> *mut c_void {
+        self.0.get() as usize as *mut c_void
+    }
+}
+
+/// A rectangle of the screen, in its pixels (a RECT).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+impl Rect {
+    #[cfg(test)]
+    pub const fn of(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
+        Rect { left, top, right, bottom }
+    }
+
+    /// The one pixel at (`x`, `y`).
+    pub const fn pixel(x: i32, y: i32) -> Rect {
+        Rect { left: x, top: y, right: x.wrapping_add(1), bottom: y.wrapping_add(1) }
+    }
+
+    /// Whether the system's `self` is the clip asked for as `asked`: every
+    /// edge within two pixels. Windows gives a program that does not scale
+    /// itself (the game) the screen in its own pixels, and a clip told in
+    /// them comes back rounded.
+    pub const fn is(self, asked: Rect) -> bool {
+        const fn near(a: i32, b: i32) -> bool {
+            a.wrapping_sub(b).unsigned_abs() <= 2
+        }
+        near(self.left, asked.left) && near(self.top, asked.top) && near(self.right, asked.right) && near(self.bottom, asked.bottom)
+    }
+
+    /// Whether the system's `self` is what ClipCursor could make of `asked`:
+    /// not empty and inside it (cut to the screen), give or take what a
+    /// scaled screen's rounding moves an edge (a few pixels at 350 %).
+    pub const fn made_of(self, asked: Rect) -> bool {
+        const FEW: i32 = 8;
+        self.left < self.right
+            && self.top < self.bottom
+            && self.left >= asked.left.saturating_sub(FEW)
+            && self.top >= asked.top.saturating_sub(FEW)
+            && self.right <= asked.right.saturating_add(FEW)
+            && self.bottom <= asked.bottom.saturating_add(FEW)
+    }
+}
+
+/// The mouse's buttons: bit n its (n + 1)th, left, right, middle and two
+/// more, the order of DirectInput's and of the engine's own state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Buttons(u8);
+
+impl Buttons {
+    pub const NONE: Buttons = Buttons(0);
+
+    /// The button of each bit of `bits`.
+    #[cfg(test)]
+    pub const fn of(bits: u8) -> Buttons {
+        Buttons(bits)
+    }
+
+    /// One bit a button held.
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// These with `pressed` held and `released` not.
+    pub const fn after(self, pressed: Buttons, released: Buttons) -> Buttons {
+        Buttons((self.0 | pressed.0) & !released.0)
+    }
+
+    /// RAWMOUSE's button flags: a pair of bits a button, down then up.
+    fn of_flags(flags: u16) -> (Buttons, Buttons) {
+        let (mut pressed, mut released) = (0u8, 0u8);
+        for button in 0..5 {
+            pressed |= ((flags >> (2 * button) & 1) as u8) << button;
+            released |= ((flags >> (2 * button + 1) & 1) as u8) << button;
+        }
+        (Buttons(pressed), Buttons(released))
+    }
+}
+
+/// How far a packet says the mouse went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Motion {
+    /// By this many of its counts, right and towards the player.
+    By { x: i32, y: i32 },
+    /// To this pixel of the screen: a pointer that knows where it is (a
+    /// remote desktop's, a tablet's), not how far it went.
+    To { x: i32, y: i32 },
+}
+
+/// One packet of the mouse (a RAWMOUSE), parsed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Packet {
+    pub motion: Motion,
+    pub pressed: Buttons,
+    pub released: Buttons,
+    /// The wheel's turn, 120 a notch, positive away from the player.
+    pub wheel: i32,
+}
+
+/// RAWINPUT's size for a mouse: its header (16) and a RAWMOUSE (24).
+const PACKET_SIZE: usize = 40;
+
+impl Packet {
+    /// The packet of a RAWINPUT's bytes; None when it is not a mouse's.
+    /// `screen` is the size in pixels a pointer's place is a 65535th of:
+    /// the whole desktop's (true) or the first monitor's.
+    fn of(bytes: &[u8; PACKET_SIZE], screen: impl FnOnce(bool) -> (i32, i32)) -> Option<Packet> {
+        const MOUSE: u32 = 0; // RIM_TYPEMOUSE
+        const ABSOLUTE: u16 = 1; // MOUSE_MOVE_ABSOLUTE
+        const DESKTOP: u16 = 2; // MOUSE_VIRTUAL_DESKTOP
+        const WHEEL: u16 = 0x400; // RI_MOUSE_WHEEL
+        let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+        let long = |at: usize| i32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+        if long(0) as u32 != MOUSE {
+            return None;
+        }
+        // RAWMOUSE at 16: usFlags, a pad, usButtonFlags, usButtonData,
+        // ulRawButtons, lLastX, lLastY, ulExtraInformation.
+        let (flags, buttons, data, x, y) = (word(16), word(20), word(22), long(28), long(32));
+        let motion = if flags & ABSOLUTE != 0 {
+            let (wide, high) = screen(flags & DESKTOP != 0);
+            // both at most 65535: the product is a u32 (the arena has no 64-bit division)
+            let pixel = |place: i32, size: i32| (place.clamp(0, 65535) as u32 * size.clamp(0, 65535) as u32 / 65535) as i32;
+            Motion::To { x: pixel(x, wide), y: pixel(y, high) }
+        } else {
+            Motion::By { x, y }
+        };
+        let (pressed, released) = Buttons::of_flags(buttons);
+        let wheel = if buttons & WHEEL != 0 { i32::from(data as i16) } else { 0 };
+        Some(Packet { motion, pressed, released, wheel })
+    }
+}
+
+/// What a poll hands the game: the mouse's movement and wheel since the
+/// poll before, and the buttons held now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sample {
+    pub x: i32,
+    pub y: i32,
+    pub wheel: i32,
+    pub held: Buttons,
+}
+
+/// user32's functions for raw input and the cursor, found once. The game
+/// imports none of them.
+#[derive(Clone, Copy)]
+pub struct User32 {
+    register: NonNull<c_void>,
+    data: NonNull<c_void>,
+    create_window: NonNull<c_void>,
+    window_thread: NonNull<c_void>,
+    peek: NonNull<c_void>,
+    default: NonNull<c_void>,
+    foreground: NonNull<c_void>,
+    client_rect: NonNull<c_void>,
+    to_screen: NonNull<c_void>,
+    clip: NonNull<c_void>,
+    get_clip: NonNull<c_void>,
+    metrics: NonNull<c_void>,
+}
+
+// SAFETY: addresses of user32's exports, the same for every thread of the
+// process and good for its life (user32 is the game's window's, never
+// unloaded); each is called with its own arguments only.
+unsafe impl Send for User32 {}
+
+impl User32 {
+    /// None when user32 lacks one of them (no Windows since XP does).
+    pub fn find(_: &Thread) -> Option<User32> {
+        // SAFETY: kernel32's imports through the exe's slots with
+        // NUL-terminated names; a module's handle or null.
+        let user32 = NonNull::new(unsafe { (raw::engine_get_module_handle_a)(c"user32.dll".as_ptr().cast()) })?;
+        let export = |name: &CStr| {
+            // SAFETY: as above: an export's address or null.
+            NonNull::new(unsafe { (raw::engine_get_proc_address)(user32.as_ptr(), name.as_ptr().cast()) })
+        };
+        Some(User32 {
+            register: export(c"RegisterRawInputDevices")?,
+            data: export(c"GetRawInputData")?,
+            create_window: export(c"CreateWindowExA")?,
+            window_thread: export(c"GetWindowThreadProcessId")?,
+            peek: export(c"PeekMessageW")?,
+            default: export(c"DefWindowProcA")?,
+            foreground: export(c"GetForegroundWindow")?,
+            client_rect: export(c"GetClientRect")?,
+            to_screen: export(c"ClientToScreen")?,
+            clip: export(c"ClipCursor")?,
+            get_clip: export(c"GetClipCursor")?,
+            metrics: export(c"GetSystemMetrics")?,
+        })
+    }
+
+    /// An [`Inbox`] of the calling thread's with the mouse's raw input
+    /// posted to it while a window of the game's process is in front (no
+    /// flags: the mouse's own messages and the cursor stay as they are).
+    /// SDL's recipe (`WIN_RawInputThread`): a window of the system's class
+    /// "Message" under HWND_MESSAGE, the mouse registered for it.
+    ///
+    /// Not on the thread of `game`, the game's window (the game on one
+    /// core polls there): that thread's pump takes the messages of every
+    /// window of its own (`process_messages` 0x18AC0, PeekMessageA with no
+    /// window), the inbox's packets among them, before a poll could.
+    pub fn open(self, thread: &Thread, game: Window) -> Result<ThreadBound<Inbox>, Refused> {
+        // SAFETY: GetWindowThreadProcessId with no place for the process:
+        // the window's thread, 0 for no window.
+        let pump = unsafe { raw::engine_get_window_thread_process_id(self.window_thread, game.handle(), core::ptr::null_mut()) };
+        if pump == ThreadId::current(thread).id() {
+            return Err(Refused::Pumped);
+        }
+        // RAWINPUTDEVICE: the generic desktop page's mouse, no flags.
+        #[repr(C)]
+        struct Device {
+            page: u16,
+            usage: u16,
+            flags: u32,
+            target: *mut c_void,
+        }
+        let message_only = -3isize as usize as *mut c_void; // HWND_MESSAGE
+        // SAFETY: CreateWindowExA of a system class by its NUL-terminated
+        // name, no title, style, place, menu, module or parameter: a
+        // window of the calling thread's, or null.
+        let window = unsafe {
+            raw::engine_create_window_ex_a(
+                self.create_window,
+                0,
+                c"Message".as_ptr().cast(),
+                null(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                message_only,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            )
+        };
+        let Some(window) = Window::of(window as usize as u32) else {
+            // SAFETY: kernel32's import, the calling thread's last error.
+            return Err(Refused::Window(unsafe { (raw::engine_get_last_error)() }));
+        };
+        let device = Device { page: 1, usage: 2, flags: 0, target: window.handle() };
+        // SAFETY: RegisterRawInputDevices with one device of ours, read
+        // during the call, and its size.
+        let registered =
+            unsafe { raw::engine_register_raw_input_devices(self.register, (&raw const device).cast(), 1, size_of::<Device>() as u32) };
+        if registered == 0 {
+            // SAFETY: as above.
+            return Err(Refused::Input(unsafe { (raw::engine_get_last_error)() }));
+        }
+        Ok(ThreadBound::new(thread, Inbox { window, user: self, _thread: PhantomData }))
+    }
+
+    /// The window in front, if any.
+    pub fn front(self) -> Option<Window> {
+        // SAFETY: GetForegroundWindow takes nothing; a handle or null.
+        Window::of(unsafe { raw::engine_get_foreground_window(self.foreground) } as usize as u32)
+    }
+
+    /// The pixel of the screen at the middle of `window`'s client area;
+    /// None for a window with none (minimized, gone).
+    pub fn middle(self, window: Window) -> Option<Rect> {
+        let Rect { left, top, right, bottom } = self.client(window)?;
+        let half = |from: i32, to: i32| from.wrapping_add(to.wrapping_sub(from) / 2);
+        Some(Rect::pixel(half(left, right), half(top, bottom)))
+    }
+
+    /// `window`'s client area on the screen; None for a window with none
+    /// (minimized, gone).
+    pub fn client(self, window: Window) -> Option<Rect> {
+        let mut client = Rect { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: GetClientRect writes the RECT it is given.
+        if unsafe { raw::engine_get_client_rect(self.client_rect, window.handle(), (&raw mut client).cast()) } == 0 {
+            return None;
+        }
+        if client.right <= 0 || client.bottom <= 0 {
+            return None;
+        }
+        let mut corner = [0i32; 2];
+        // SAFETY: ClientToScreen reads and writes the POINT it is given.
+        if unsafe { raw::engine_client_to_screen(self.to_screen, window.handle(), corner.as_mut_ptr().cast()) } == 0 {
+            return None;
+        }
+        let [left, top] = corner;
+        Some(Rect { left, top, right: left.wrapping_add(client.right), bottom: top.wrapping_add(client.bottom) })
+    }
+
+    /// Where the cursor is kept now (the whole desktop when nowhere).
+    pub fn clip(self) -> Option<Rect> {
+        let mut rect = Rect { left: 0, top: 0, right: 0, bottom: 0 };
+        // SAFETY: GetClipCursor writes the RECT it is given.
+        (unsafe { raw::engine_get_clip_cursor(self.get_clip, (&raw mut rect).cast()) } != 0).then_some(rect)
+    }
+
+    /// Keeps the cursor in `rect`, or anywhere (None).
+    /// False when the system refused it.
+    pub fn confine(self, rect: Option<Rect>) -> bool {
+        let rect = rect.as_ref().map_or(null(), |rect| (rect as *const Rect).cast());
+        // SAFETY: ClipCursor reads the RECT during the call, or takes null.
+        unsafe { raw::engine_clip_cursor(self.clip, rect) != 0 }
+    }
+
+    /// The mouse's packet of a WM_INPUT; None for another device's.
+    fn packet(self, input: u32) -> Option<Packet> {
+        const INPUT: u32 = 1 << 28 | 3; // RID_INPUT
+        const HEADER: u32 = 16; // RAWINPUTHEADER
+        let mut bytes = [0u8; PACKET_SIZE];
+        let mut size = PACKET_SIZE as u32;
+        // SAFETY: GetRawInputData copies the input of the message's handle
+        // into `bytes`, at most `size` of them; a larger one (no mouse's)
+        // is refused.
+        let copied = unsafe {
+            raw::engine_get_raw_input_data(self.data, input as usize as *mut c_void, INPUT, bytes.as_mut_ptr().cast(), &mut size, HEADER)
+        };
+        if copied != PACKET_SIZE as u32 {
+            return None;
+        }
+        Packet::of(&bytes, |desktop| {
+            // SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN; SM_CXSCREEN, SM_CYSCREEN.
+            let (wide, high) = if desktop { (78, 79) } else { (0, 1) };
+            // SAFETY: GetSystemMetrics takes a number and answers one.
+            unsafe { (raw::engine_get_system_metrics(self.metrics, wide) as i32, raw::engine_get_system_metrics(self.metrics, high) as i32) }
+        })
+    }
+}
+
+/// Why there is no [`Inbox`], with the system's error number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// CreateWindowExA made no window.
+    Window(u32),
+    /// RegisterRawInputDevices refused the mouse.
+    Input(u32),
+    /// The calling thread pumps the game's window's messages.
+    Pumped,
+}
+
+/// A window that only gets messages (under HWND_MESSAGE), the mouse's raw
+/// input posted to it: its thread's alone (a [`ThreadBound`] keeps it), as
+/// a window's messages are. It lives as long as the game.
+pub struct Inbox {
+    window: Window,
+    user: User32,
+    /// Not `Send`: its thread's queue.
+    _thread: PhantomData<*mut ()>,
+}
+
+impl Inbox {
+    /// Takes every packet of the mouse that has come, the oldest first.
+    pub fn take(&self, mut each: impl FnMut(Packet)) {
+        const REMOVE: u32 = 1; // PM_REMOVE
+        // MSG: hwnd, message, wParam, lParam, time, pt.
+        let mut message = [0u32; 7];
+        loop {
+            // SAFETY: PeekMessageW writes the MSG it is given; this
+            // window's WM_INPUT alone is taken off its thread's queue (the
+            // caller's: `Inbox` is not `Send`).
+            let found = unsafe { raw::engine_peek_message_w(self.user.peek, message.as_mut_ptr().cast(), self.window.handle(), INPUT, INPUT, REMOVE) };
+            if found == 0 {
+                return;
+            }
+            let (wparam, lparam) = (message[2], message[3]);
+            let packet = self.user.packet(lparam);
+            // SAFETY: DefWindowProcA with the message as it was taken: the
+            // system frees a WM_INPUT's data there.
+            unsafe { raw::engine_def_window_proc_a(self.user.default, self.window.handle(), INPUT, wparam, lparam) };
+            if let Some(packet) = packet {
+                each(packet);
+            }
+        }
+    }
+}
+
+/// The platform mouse of a site inside one of its functions.
+fn platform(mouse: raw::Mouse) -> Option<(Window, Level)> {
+    // SAFETY: the mouse of the running function (its lock held by it); the
+    // vtable is read to check it is the platform mouse before the rest.
+    let (window, exclusive) = unsafe {
+        if *mouse.vtable() != raw::image::MOUSE_VTABLE {
+            return None;
+        }
+        (*mouse.window(), *mouse.exclusive())
+    };
+    Some((Window::of(window)?, if exclusive != 0 { Level::Exclusive } else { Level::NonExclusive }))
+}
+
+/// `mouse.poll`: `mouse::execute` before its read of the device.
+pub struct Polled<'c> {
+    pub window: Window,
+    pub level: Level,
+    state: raw::DeviceState,
+    site: PhantomData<&'c ()>,
+}
+
+impl<'c> Polled<'c> {
+    pub fn at(ctx: &'c Context<'_>) -> Option<Polled<'c>> {
+        use raw::site::mouse_poll as site;
+        // SAFETY: the site is inside execute: ESI its mouse, the site's
+        // ESP its frame, both alive for the hook.
+        let (mouse, state) = unsafe { (site::mouse(ctx)?, site::frame(ctx)?.state()) };
+        let (window, level) = platform(mouse)?;
+        Some(Polled { window, level, state, site: PhantomData })
+    }
+
+    /// The device's state is `sample`: what the site's `read` exit copies
+    /// into the mouse, every byte of it written.
+    pub fn read(self, sample: Sample) {
+        let held = |button: u32| if sample.held.0 >> button & 1 != 0 { 0x80u32 << (8 * (button % 4)) } else { 0 };
+        // SAFETY: the frame's DIMOUSESTATE2, execute's local for the read
+        // (at): this hook's thread alone, the function still running.
+        unsafe {
+            *self.state.x() = sample.x;
+            *self.state.y() = sample.y;
+            *self.state.wheel() = sample.wheel;
+            *self.state.buttons() = held(0) | held(1) | held(2) | held(3);
+            *self.state.more_buttons() = held(4);
+        }
+    }
+}
+
+/// `mouse.level` and `mouse.activate`: the engine about to ask DirectInput
+/// for the device, at the level its flag says.
+pub struct Asked {
+    pub window: Window,
+    pub level: Level,
+}
+
+impl Asked {
+    /// At `mouse.level`: set_exclusive with its flag kept.
+    pub fn at_level(ctx: &Context<'_>) -> Option<Asked> {
+        // SAFETY: the site is inside set_exclusive: ESI its mouse.
+        let (window, level) = platform(unsafe { raw::site::mouse_level::mouse(ctx) }?)?;
+        Some(Asked { window, level })
+    }
+
+    /// At `mouse.activate`: on_activate.
+    pub fn at_activate(ctx: &Context<'_>) -> Option<Asked> {
+        // SAFETY: the site is inside on_activate: ECX its mouse.
+        let (window, level) = platform(unsafe { raw::site::mouse_activate::mouse(ctx) }?)?;
+        Some(Asked { window, level })
+    }
+}
+
+/// Whether a match draws a cursor of its own where the system's is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchCursor {
+    Hidden,
+    Shown,
+}
+
+/// What the game says of a match's cursor: the three bytes [`MatchCursor`]
+/// is made of, read once (the patches' log names them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchView {
+    /// The game world the active scene (world +D4h).
+    pub active: bool,
+    /// The hud's cursor shown (hud +2DCh).
+    pub hud: bool,
+    /// The main menu shown (+44h).
+    pub menu: bool,
+}
+
+impl MatchView {
+    /// The game's now. The one reader of the system's cursor is
+    /// `mouse_helper::get_cursor_position` (0x25E4B0, the exe's only call
+    /// of GetCursorPos), from the game world's `on_mouse_move` (0x25D0E0).
+    /// That takes a move while the hud's cursor is shown (`show_cursor`
+    /// 0x23A930, hud +2DCh: the kits, patch 86's Tab list, the replay
+    /// controls), and the main menu's `on_mouse_move` (0x2017A0) gives it
+    /// every move while the menu is shown over the world (+44h). Either
+    /// counts while the game world is the active scene (+D4h): the lobby's
+    /// and the login's cursors move by the mouse's counts (0x26D090).
+    pub fn now(_: &Thread) -> MatchView {
+        let game = raw::image::game();
+        // SAFETY: the game is a static object of the image (all 0 before
+        // game::game: nothing shown), its world, hud and menu inside it;
+        // bytes the game's logic thread writes, the caller's (the mouse's
+        // poll and set_exclusive run there).
+        unsafe {
+            let world = game.world();
+            MatchView { active: *world.active() != 0, hud: *world.ui().cursor_shown() != 0, menu: *game.options().shown() != 0 }
+        }
+    }
+
+    pub fn cursor(self) -> MatchCursor {
+        if self.active && (self.hud || self.menu) { MatchCursor::Shown } else { MatchCursor::Hidden }
+    }
+}
+
+/// `window.unhandled` at a change of the game's window's keyboard focus:
+/// WM_KILLFOCUS before another window has the keyboard, WM_SETFOCUS when
+/// the window has it again (message_processor passes both to
+/// DefWindowProcA, its table's 0x18444).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Focus {
+    Lost,
+    Gained,
+}
+
+impl Focus {
+    /// None for another message.
+    pub fn at(ctx: &Context<'_>) -> Option<Focus> {
+        // SAFETY: the site is inside message_processor: EDI the message, a value.
+        match unsafe { raw::site::window_unhandled::message(ctx) } {
+            FOCUS_LOST => Some(Focus::Lost),
+            FOCUS_GAINED => Some(Focus::Gained),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A RAWINPUT of a mouse: its flags, button flags and data, lLastX, lLastY.
+    fn input(flags: u16, buttons: u16, data: u16, x: i32, y: i32) -> [u8; PACKET_SIZE] {
+        let mut bytes = [0u8; PACKET_SIZE];
+        bytes[4..8].copy_from_slice(&(PACKET_SIZE as u32).to_le_bytes());
+        bytes[16..18].copy_from_slice(&flags.to_le_bytes());
+        bytes[20..22].copy_from_slice(&buttons.to_le_bytes());
+        bytes[22..24].copy_from_slice(&data.to_le_bytes());
+        bytes[28..32].copy_from_slice(&x.to_le_bytes());
+        bytes[32..36].copy_from_slice(&y.to_le_bytes());
+        bytes
+    }
+
+    fn no_screen(_: bool) -> (i32, i32) {
+        panic!("a relative packet asks for no screen")
+    }
+
+    #[test]
+    fn a_packet_is_its_motion_buttons_and_wheel() {
+        // left down, right up, the wheel a notch towards the player
+        let packet = Packet::of(&input(0, 0x1 | 0x8 | 0x400, (-120i16) as u16, -3, 7), no_screen).unwrap();
+        assert_eq!(packet.motion, Motion::By { x: -3, y: 7 });
+        assert_eq!((packet.pressed, packet.released), (Buttons::of(0b00001), Buttons::of(0b00010)));
+        assert_eq!(packet.wheel, -120);
+        // the fifth button down; button data without the wheel's flag is not a turn
+        let packet = Packet::of(&input(0, 0x100, 120, 0, 0), no_screen).unwrap();
+        assert_eq!((packet.pressed, packet.wheel), (Buttons::of(0b10000), 0));
+    }
+
+    #[test]
+    fn a_pointers_place_is_a_pixel_of_its_screen() {
+        let screen = |desktop: bool| if desktop { (3840, 1080) } else { (1920, 1080) };
+        let packet = Packet::of(&input(1, 0, 0, 65535, 32767), screen).unwrap();
+        assert_eq!(packet.motion, Motion::To { x: 1920, y: 539 });
+        let packet = Packet::of(&input(1 | 2, 0, 0, 65535, 0), screen).unwrap();
+        assert_eq!(packet.motion, Motion::To { x: 3840, y: 0 });
+    }
+
+    #[test]
+    fn another_devices_input_is_no_packet() {
+        let mut keyboard = input(0, 0, 0, 1, 1);
+        keyboard[0] = 1; // RIM_TYPEKEYBOARD
+        assert_eq!(Packet::of(&keyboard, no_screen), None);
+    }
+
+    #[test]
+    fn a_clip_is_ours_within_the_screens_rounding() {
+        let held = Rect::of(100, 50, 2020, 1130);
+        assert!(held.is(held));
+        assert!(Rect::of(99, 50, 2021, 1131).is(held), "a pixel off");
+        assert!(!Rect::of(110, 50, 2030, 1130).is(held), "another place");
+        assert!(!Rect::of(0, 0, 2560, 1440).is(held), "the desktop");
+        // what ClipCursor could make of a clip: cut to the screen, rounded
+        assert!(Rect::of(700, 50, 2560, 1130).made_of(Rect::of(700, 50, 2620, 1130)));
+        assert!(Rect::of(2400, 1350, 2404, 1354).made_of(Rect::pixel(2400, 1350)), "a pixel on a screen scaled 350 %");
+        assert!(!Rect::of(0, 0, 2560, 1440).made_of(Rect::pixel(1060, 590)), "refused: the desktop");
+        assert!(!Rect::of(0, 0, 800, 600).made_of(held), "another program's");
+    }
+
+    #[test]
+    fn buttons_hold_until_released() {
+        let held = Buttons::NONE.after(Buttons::of(0b101), Buttons::NONE);
+        assert_eq!(held, Buttons::of(0b101));
+        assert_eq!(held.after(Buttons::of(0b010), Buttons::of(0b001)), Buttons::of(0b110));
+    }
+}

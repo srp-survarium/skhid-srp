@@ -300,6 +300,10 @@ pub(super) struct Running {
     /// The server's bots play in it (against bots, or a room's with bots):
     /// one of `pvb::Config::max_matches`.
     pub server_bots: bool,
+    /// Each account's hud's last ask for its room's last lines, its token
+    /// (`room_chat`): a retry (the same token) is given none, so never the
+    /// lines twice; a new hud (a reconnect) is given them again.
+    pub room_histories: std::collections::HashMap<u32, String>,
 }
 
 /// The side a place of a match plays on, as the match itself has it (the
@@ -1369,6 +1373,7 @@ impl Core<'_> {
                             .collect(),
                         predicted_at: None,
                         server_bots: !bot_teams.is_empty(),
+                        room_histories: Default::default(),
                     },
                 );
                 true

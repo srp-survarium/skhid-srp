@@ -833,3 +833,64 @@ saved worlds unless tagged.
   lobby as from a lost connection. Not played.
 - While every game a joiner could take a world from had its last world refused, the match takes
   no joiner (`Closed::NoWorld`, a room's `J;-1;8`), until an upload passes.
+
+## 38. A disagreement on a relay the game missed is acted on at once (added 2026-12-02)
+
+`game.rs`: `RelayMiss`, `check_in_flight`, `judge_missed`, `final_majority`, `check_hashes`.
+
+**Why.** Of the live desync captures of 2026-12-02 (rev80) whose first difference is another
+player's look or move, the splitting game's world lacked exactly the input of that tick the others
+had: the difference in yaw and look pitch equals that input's rotation (the head's last input in
+both worlds). The match recordings show why: in 7 of 10 the game's line carried nothing from the
+server for 0.4 to 1.7 s (its own inputs and hash reports came every 50 ms, its acks named one
+server datagram the whole time) or lost every copy of the relay until past its history; in 2 its
+logic thread stalled (no hash report for 420 to 480 ms while its network thread acked the relays);
+in one nothing came either way for 1.2 s. Such a game never gets the input, or gets it past its
+history and plays it at a tick of its own (section 5.1): the disagreement does not heal. The
+server knew (the relay dropped unacked, `Peer::missed`), but used it only in ties, and resynced
+the game as any other: its first wrong tick judged 2.5 s late (`hash_settle_ms`), and wrong for
+1 s of match time more (`divergence_confirm_ms`), about 3.5 s after the tick.
+
+**The rule.** `RelayMiss` is what the transport tells of a game's relays since its last world, and
+the verdict it leads to: `None`; `Unheard` (one was lost, no relay sent since has been acked; the
+window of ticks it may show at, and its first report against a final majority in it, if one
+came); `Heard` (one was lost or moved, and the line has carried a relay since; the window);
+`Wrong` (out of step from a tick, its line carrying). The window runs from the earliest missed tick
+of a run to 1 s (`MISSED_RECENT_MS`) past its latest; a miss past it starts a new one. One
+transition function (`RelayMiss::next`) takes what `check_in_flight` settles (lost, moved, the
+latest first send acked), a report against a final majority, and a clear (an agreement past the
+verdict, a resync; a new world sets `None` too).
+
+- A report is judged for it when it comes (`Game::hash`): if more than half of the games in the
+  simulation named one CRC for its tick (final: no report still to come can turn it), each game
+  that named another and whose window holds the tick gets the report. When a window grows, the
+  reports already in for its new ticks are judged once (their majority may have come before the
+  loss was known). Never judged so: a tick up to `hashes_unjudged_until` or while `installing`
+  (the games differ by a new place then), one at or before the game's last world or its last
+  agreement.
+- `check_hashes` resyncs a game in `Wrong` with no settle and no confirm wait. The verdict is its
+  own state and never goes through `note_report`: the settled judgement of older ticks, where the
+  game was right, neither clears it nor logs an agreement while an interval or a clock correction
+  holds the resync. Those hold it as they hold any resync, and `agrees_now` looks past the
+  verdict's tick: a game whose newer report agrees is not resynced ("disagreed at T ms after a relay
+  it missed, but its hash at t ms matches the majority's; resync skipped"). The resync's log line
+  ends "(a relay it missed); resyncing it".
+- Its cost: for each report, one pass over its tick's reports (a majority vote, no allocation) and
+  a window check per reporter; when a window grows, the same for each tick new to it (20 at most).
+  Nothing on a poll that brought no report.
+
+**A missed relay alone is not enough.** Of the 192 times a game in the simulation missed relays
+(lost, or acked past its history) in the recorded matches, 91 were followed within 1.5 s by a
+report against the majority, 101 by none: the ack was lost and not the relay, the input changed
+nothing, or the game dropped no input it needed. Resyncing on the miss alone would have cost those
+101 games a resync each for nothing; waiting for a final wrong report costs nothing.
+
+**Offline, the matches of 2026-12-02 with a recording** (9 matches, 129 of the day's 210 resyncs;
+the match log and the recordings, every datagram's acks rebuilt): 69 resyncs had a relay the game
+missed within 1 s before its first wrong tick. 52 of them would have come earlier, by 2.66 s on
+average (median 2.85 s, 0.2 to 3.4 s); 12 were held by the resync interval or a clock correction
+and would be held the same; in 4 the line carried nothing again until the resync (or never); one
+had no majority at its first wrong tick. No resync would have been added: no disagreement that
+healed by itself had a missed relay before it that `agrees_now` would not have caught. The 81
+resyncs of matches with no recording here are of the same kinds (the late joiners, the bad
+lines). Not run in a match.

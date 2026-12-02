@@ -1049,6 +1049,9 @@ st_character_decals_4_7_name	Zastava Litve
 st_character_decals_4_82_name	Neco-Arc
 st_character_decals_4_83_name	ENA — Portret koji govori
 st_character_decals_4_84_name	Horo — Crvena jabuka
+st_character_decals_4_85_name	Initial D
+st_character_decals_4_86_name	Gold Ship
+st_character_decals_4_87_name	Agnes Tachyon
 st_character_decals_4_8_name	Zastava Estonije
 st_character_decals_4_9_name	Zastava Moldavije
 st_character_decals_5_10_name	Grb Gruzije
@@ -2339,6 +2342,7 @@ st_edge_helmet_3_desc	Opis još nije dostupan.
 st_edge_helmet_3_name	Istraživački šešir
 st_edge_helmet_4_desc	Opis još nije dostupan.
 st_edge_helmet_4_name	Majstorova kapuljača
+st_edge_helmet_5_closed_name	Kaciga „Čuvar” (zatvorena)
 st_edge_helmet_5_desc	Opis još nije dostupan.
 st_edge_helmet_5_name	Kaciga „Čuvar”
 st_edge_helmet_6_desc	Opis još nije dostupan.
@@ -3770,6 +3774,7 @@ st_srp_ban_reason_racism	Rasizam ili nacizam.
 st_srp_ban_reason_teamkilling	Ubijanje suigrača.
 st_srp_ban_reason_threats	Prijetnje u stvarnom životu.
 st_srp_blast_protection	Šteta od eksplozija
+st_srp_borderless_option	Bez okvira
 st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriveni nišan
 st_srp_crosshair_static	Statični nišan
@@ -4212,12 +4217,12 @@ st_srp_medical_323_description	Dok analgetik djeluje, smanjenje zaustavne moći 
 st_srp_medical_323_name	Nepokolebljiv
 st_srp_medical_324_description	Kad antitoksin počne djelovati, vraćena izdržljivost:
 st_srp_medical_324_name	Drugi dah
-st_srp_medical_331_description	Zamjenjuje mjesto za sporedno oružje dodatnim džepom za zalihe.
-st_srp_medical_331_name	Džep za zalihe
 st_srp_medical_332_description	Bonus najvećem zdravlju ruku i nogu (ne povećava prag boli):
 st_srp_medical_332_name	Čvrste kosti
 st_srp_medical_333_description	Dok antitoksin djeluje, bonus brzini punjenja:
 st_srp_medical_333_name	Koncentracija
+st_srp_medical_334_description	Obnova zdravlja vraća ga u potpunosti, a ne samo djelomično.
+st_srp_medical_334_name	Potpuni oporavak
 st_srp_medical_342_description	Smanjenje štete primljene od saveznika:
 st_srp_medical_342_name	Braća po oružju
 st_srp_medical_seconds	 s
@@ -4366,12 +4371,10 @@ st_srp_rooms_join_why_5	Održavanje poslužitelja uskoro počinje: nema novih ul
 st_srp_rooms_join_why_6	Borba završava: igrat ćete sljedeću.
 st_srp_rooms_join_why_7	Borba je dosegnula ograničenje broja igrača. Pridružit ćete se sljedećoj.
 st_srp_rooms_join_why_8	Borba sada ne prima igrače. Pridružit ćete se sljedećoj.
-st_srp_rooms_joined_room	%1$s ulazi u sobu
 st_srp_rooms_late_hint	Tko se sada pridruži, vidi sobu, a zatim ulazi u borbu.
 st_srp_rooms_leave	Napusti
 st_srp_rooms_leave_queue	Odustani
 st_srp_rooms_leave_room	Izađi
-st_srp_rooms_left_room	%1$s napušta sobu
 st_srp_rooms_level	Razina
 st_srp_rooms_map	Karta
 st_srp_rooms_map_by_vote	Karta se bira glasovanjem
@@ -4498,6 +4501,8 @@ st_srp_unit_mps	%1$s m/s
 st_srp_unit_percent	%1$s%
 st_srp_unit_seconds	%1$ss
 st_srp_unit_times	%1$sx
+st_srp_visor_close	Spusti vizir
+st_srp_visor_open	Podigni vizir
 st_srp_vulkan_dedicated_gpu	Prednost zasebnoj grafičkoj kartici
 st_srp_vulkan_dedicated_gpu_hint	Na prijenosnicima bira snažniju grafičku karticu.\n+ Bolje performanse na prijenosnicima\n- Veća potrošnja baterije
 st_srp_vulkan_frame_limit	Ograničenje broja sličica

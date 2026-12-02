@@ -1220,7 +1220,7 @@ va	name	source	ret_cleanup	result
 0x002e0f60		auto	0	
 0x002e0fb0		auto	4	
 0x002e10b0	survarium::weapon_core::selected_animations	manual	8	
-0x002e1210	survarium::weapon_core::get_recoil_expression	manual	4	
+0x002e1210	survarium::weapon_core::get_recoil_expression	manual	4	EAX's expression: recoil_horiz (additive priority 2), recoil_vert (3), camerashake_v2 (5), none with a weight interpolator or a weight-driving lexeme, so binary_tree_animation_node 0x394BB0 gives each the instant one (vtable 0xA17130) and the mixer adds and drops them whole in one tick
 0x002e1560	survarium::weapon_core::get_recoil_animation_lexeme	manual	20	
 0x002e1730	survarium::weapon_core::update_dispersion	manual	4	
 0x002e17d0	survarium::weapon_core::load_magazine	manual	0	
@@ -2976,9 +2976,25 @@ va	name	source	ret_cleanup	result
 0x00300900	survarium::victory_item_core::insert	manual	4	none: set_transform (vtable +A4h) to the matrix, the usable object in (0x2F8300), the body in (+4Ch's +20h), +2C8h 1, the last safe transform (+1C4h) the new one; battery vtable +9Ch
 0x00301140	survarium::victory_item_core::update_from_body [descriptive]	manual	12	none: while in the world (+2C8h), +204h from the body's transform; below y -128 (+238h against 0xA2DB04) the last safe transform (+1C4h) again (0x3011E1..0x301226)
 0x00313970	survarium::gather_victory_items_rule_core::gather_victory_items_rule_core	manual	4	EAX: this (the rule)
-0x00206310	survarium::gather_victory_items_rule_cook::create_client_rule [descriptive]	manual	4	EAX: the rule
 0x00206300	survarium::gather_victory_items_rule_cook::client_rule_size [descriptive]	manual	0	EAX: 170h, the client gather rule's size
 0x00246680	survarium::victory_item::insert [descriptive]	manual	4	none: victory_item_core::insert 0x300900, then the battery's model into the scene (0x2466CC)
 0x002466e0	survarium::victory_item::remove [descriptive]	manual	0	none: victory_item_core's remove 0x300690, then the battery's models out of the scene
 0x00301470	survarium::victory_item_core::serialize	manual	8	none: m_spotted_mask, the user's place or FFh, the container's id or FFh, then a carried one's state or a lying one's transforms, velocities, deactivation time, activation and users
 0x00301660	survarium::victory_item_core::deserialize	manual	12	none: reads what 0x301470 writes; a battery with no user and no container is put into the world when it is not (0x301709..0x301726), one with either taken out (0x3016EF..0x301700)
+0x00339900	survarium::weapon_core_shotgun_reload_state::weapon_core_shotgun_reload_state	manual	20	EAX: the state (the first argument); vtable 0xA1C0B8 (0x339923); the substate fsm at +140h, its transitions start->finish 0x339EA0, start->one_round 0x372420 (true), one_round->finish 0x339DE0
+0x00339de0	survarium::weapon_core_shotgun_reload_state::finish_reload_predicate	manual	0	AL: 1 when the magazine is full (weapon +5E5h == +5E4h), the retained stack (+538h, a stack by its entry +22Ah) has count 0 (+260h), or 0x339EA0 or 0x339EE0; else 0
+0x00339ea0	survarium::weapon_core_shotgun_reload_state::round_in_and_firing [descriptive]	manual	0	EAX: 1 when the weapon (+120h) holds a round (+5E5h + (chambered +5F1h != 0)) and its user's (+8) input actions (+330h) have bit 5 (fire, 20h)
+0x00339ee0	survarium::weapon_core_shotgun_reload_state::round_in_and_aiming [descriptive]	manual	0	EAX: 1 when the weapon (+120h) holds a round (+5E5h + (chambered +5F1h != 0)) and its user's (+8) input actions (+330h) have bit 7 (aim, 80h: wpn_aim held or wpn_aim_toggle on)
+0x0003a9b0	vostok::math::pow	manual	0	ST0: the first float argument to the power of the second (fld both, then the CRT's _CIpow 0x8260F0); cdecl. The recoil's shot calls it three times (0x331D8C, 0x331E7B, 0x331F30)
+0x00018d60	vostok::engine::engine_world::get_window_client_size [descriptive]	manual	4	EAX its argument, where it writes the client width and height of the window [ECX+2E4h] (GetClientRect) as two floats; the constant at 0xA2D75C for both when GetClientRect fails
+0x0025e4b0	survarium::mouse_helper::get_cursor_position [descriptive]	manual	8	none; GetCursorPos less the window's origin (0x29A6F0) and, for a windowed output window, the caption height (SM_CYCAPTION), clamped to the output window's size (+108h, +10Ch), into its two arguments
+0x0029a680	survarium::mouse_helper::set_cursor_position [descriptive]	manual	8	SetCursorPos's (a tail jump, 0x29A6E3) for its point plus the window's origin (0x29A6F0) and, windowed, the caption height
+0x0029a6f0	survarium::mouse_helper::window_origin [descriptive]	manual	0	EAX = ESI, the POINT it fills: GetWindowRect's corner of the output window ([[EAX+4]]+110h) when it is windowed (+114h), else 0,0
+0x0023da80	survarium::base_game_scene::exclusive_mouse [descriptive]	manual	0	AL: 1 when the output window is fullscreen (game +53B0h, its +114h 0), else 0: the mouse level the scene asks for (vtable +2Ch; base_game_scene's and lobby_menu's; game_world's is 0x372420, always 1)
+0x0023dcb0	survarium::base_game_scene::tick [descriptive]	manual	0	none; when the output window's +115h is set (the fullscreen changed) clears it and gives the scene's level (vtable +2Ch) to the platform mouse's set_exclusive again (0x23DD35)
+0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	cdecl	0	void; visits operands of the animation root and shifts its active event times, without ticking it (0x3916C3..0x3916D2)
+0x002c6640	math::half2::add [descriptive]	manual	0	EAX = ESI, the sum written there; each half added by 0x0F67B0 (integer half arithmetic, no float conversion)
+0x000f67b0	math::half::add [descriptive]	manual	0	AX = the half sum of EDX and entry ESP+4
+0x001fcb00	survarium::player_input_times::allocate_node [descriptive]	manual	0	EAX node (links zeroed; the caller writes the time at +8); a full pool first evicts the oldest node (0x2D48B0), so the duplicate test of change_input (0x1FAB66..0x1FAC4E, a time match only) forgets the oldest times
+0x003d4010	vostok::render::hw_buffer_pool_chunk::map_staging [descriptive]	manual	0	EAX: the staging buffer's mapped bytes (pData of the D3D11_MAPPED_SUBRESOURCE on its stack)
+0x003d4080	vostok::render::hw_buffer_pool_chunk::unmap_staging [descriptive]	manual	0	none

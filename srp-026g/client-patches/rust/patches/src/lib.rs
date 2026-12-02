@@ -139,6 +139,7 @@ pub mod keyboard_layout;
 pub mod mouse_pitch;
 // patch 202: a line in the patches' log when the game cannot take the mouse
 pub mod mouse_acquire;
+pub mod raw_mouse;
 // patch 207: the lobby movie's srp_set_upgrade_value is the decal editor's 46 05
 pub mod upgrade_value;
 pub mod bake_cache;
@@ -148,6 +149,7 @@ pub mod deserialize_guards;
 pub mod effect_presenters;
 pub mod scaleform_staging;
 pub mod effect_ready;
+pub mod pool_upload;
 pub mod particle_room;
 
 pub mod message_check;
@@ -249,3 +251,13 @@ pub mod replay_controls;
 // patch 259: quiet steps, the boots' roll: a walker's step sounds farther from each listener
 pub mod quiet_steps;
 pub mod startup_memory;
+// patch 272: an aim held since a round-by-round reload began does not end it
+pub mod shell_reload_aim;
+// patch 273: the recoil animations stay on in a sprint and a jump (no one-frame eye jump)
+pub mod sprint_recoil;
+// patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
+pub mod recoil;
+// patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
+pub mod borderless;
+// patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
+pub mod switch_form;

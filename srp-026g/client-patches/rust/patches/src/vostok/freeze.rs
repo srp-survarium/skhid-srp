@@ -3,6 +3,7 @@
 use super::round_countdown::Play;
 use super::statistics::{Score, ScoreEvent};
 use super::world::{floats, read};
+use super::types::GameTime;
 use super::{Context, Thread};
 use crate::raw;
 use ragdoll::math::Vec3;
@@ -228,6 +229,31 @@ pub fn freeze_spawn_in_play(ctx: &Context<'_>) {
     }
 }
 
+/// Resume the frozen pose at the thaw tick, as a snapshot load would. The
+/// native skip_time_if_needed shifts the same tree and nodes at 0x3916B9.
+///
+/// # Safety
+/// The rule owns this live player's simulation tree for the thaw. Shifting a
+/// node adjusts its clocks in place and never changes the list or runs events.
+unsafe fn resume_animation(player: raw::Player, time: GameTime) {
+    // SAFETY: the live player owns its current tree, if it has one.
+    let Some(tree) = (unsafe { player.animation_tree() }) else { return };
+    // SAFETY: the tree lives throughout this transition.
+    let elapsed = time.since(GameTime(unsafe { read(tree.actual_time()) }));
+    if elapsed == 0 { return }
+    // SAFETY: the rule has exclusive use of the simulation tree here.
+    unsafe { tree.actual_time().write(time.0) };
+    // SAFETY: the tree owns this null-terminated list of active animations.
+    let mut next = unsafe { tree.first_animation() };
+    while let Some(node) = next {
+        // SAFETY: node belongs to this tree. The native visitor shifts its
+        // transitions and active event clocks without ticking the animation.
+        unsafe { raw::engine_shift_animation_node_time(Some(node), elapsed) };
+        // SAFETY: the native visitor preserves node and its successor.
+        next = unsafe { node.next_animation() };
+    }
+}
+
 pub struct World<'t> {
     core: raw::CoreWorld,
     time: u32,
@@ -316,6 +342,7 @@ impl<'t> World<'t> {
         // SAFETY: this transition owns this native player. Reset health as
         // base_player::spawn does, preserving kit, ammo and world insertion.
         unsafe {
+            resume_animation(player, GameTime(self.time));
             let damage = player.damage_model().expect("an inserted player's damage model");
             raw::engine_freeze_reset_health(Some(damage), self.time);
             player.pending_death().write(0);

@@ -263,11 +263,43 @@ class Run(ffa.Run):
                 if movie == hide.HUD_MOVIE and name.startswith("root.freeze_tag_")]
 
 
+def thaw_after_rollback(r):
+    # The same frozen pose, first kept since the hit, then restored from a
+    # later snapshot. Native deserialize_state rebases every active time.
+    tree = CAMERA_STACK + 0x30000
+    nodes = [tree + 0x100, tree + 0x200]
+    states = [tree + 0x300, tree + 0x400]
+    def thaw(anchor):
+        r.start()
+        r.lethal(0)
+        r.tick(50)
+        r.word(ffa.player(0) + 0xE850, tree)
+        r.word(tree + 4, nodes[0])
+        r.word(tree + 0x2C, anchor)
+        for i, (node, state) in enumerate(zip(nodes, states)):
+            r.word(node + 0x34, nodes[1] if i == 0 else 0)
+            r.word(node + 0x24, state)
+            # One active event channel per node, holding its start time.
+            r.word(state + 0x80, anchor - 30 - i)
+            r.word(state + 0x84, 1)
+        for time in range(100, 4050, 50):
+            r.tick(time)
+        assert r.thaws[-1][1] == 4000
+        clocks = [r.read(tree + 0x2C)] + [r.read(state + 0x80) for state in states]
+        r.word(ffa.player(0) + 0xE850, 0)
+        return clocks
+
+    kept, restored = thaw(50), thaw(3950)
+    assert kept == restored == [4000, 3970, 3969], (kept, restored)
+    print("ok a frozen animation and its active event times resume identically after rollback")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     patched, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
                             open(base.late_join_bin(), "rb").read())
     r = Run(bytes(patched))
+    thaw_after_rollback(r)
     r.start(PLAIN)
     plain = r.serialize()
     r.lethal(0)
@@ -603,7 +635,14 @@ def main():
             assert r.stopped == ffa.RETURN
             ys.append(struct.unpack("<f", r.emu.mem_read(recoil + 0x10, 4))[0])
         return ys
+    # This historical comparison is for the stock spring. Revision 80
+    # replaced its entry with the Rust recoil rule; its own check covers it.
+    spring = 0x331A50
+    patched_entry = bytes(r.emu.mem_read(spring, 8))
+    offset = base.file_offset(spring)
+    r.emu.mem_write(spring, original[offset:offset + 8])
     stepped, kept = kick_after(147000 - 52250), kick_after(50)
+    r.emu.mem_write(spring, patched_entry)
     assert all(y == -1.0 for y in stepped[:20]), stepped[:20]
     assert all(abs(y) < 0.03 for y in kept) and abs(kept[5]) < 0.01, kept
     print("ok the game's recoil spring: one step of the freeze pins the kick at -1 (1 s and more), a kept clock "

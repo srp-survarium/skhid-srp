@@ -9,6 +9,37 @@ release that made it what it is now.
 
 ---
 
+## 2 Dec, 09:44 — Game update 80 (update required)
+
+<!-- Revision 80 (026g-rev80), released 2026-12-02 09:44 UTC. -->
+
+### English
+
+* Recoil doesn't stop climbing after ~8th shot.
+* Fixed multiple animation issues from the previous release.
+* Improved camo on weapons.
+* Fixed multiple bugs causing mouse capture issues.
+* Added new **Borderless** option in settings. This fixes multiple Alt+Tab issues.
+* Added permanent **FFA-only** room.
+
+### Українська
+
+* Віддача більше не перестає зростати після ~8-го пострілу.
+* Виправлено кілька проблем з анімаціями з попереднього релізу.
+* Покращено камуфляж на зброї.
+* Виправлено кілька помилок, що спричиняли проблеми із захопленням миші.
+* Додано нову опцію **Без рамки** в налаштуваннях. Вона виправляє кілька проблем з Alt+Tab.
+* Додано постійну кімнату **FFA-only**.
+
+### Русский
+
+* Отдача больше не перестаёт расти после ~8-го выстрела.
+* Исправлено несколько проблем с анимациями из предыдущего релиза.
+* Улучшен камуфляж на оружии.
+* Исправлено несколько ошибок, вызывавших проблемы с захватом мыши.
+* Добавлена новая опция **Без рамки** в настройках. Она исправляет несколько проблем с Alt+Tab.
+* Добавлена постоянная комната **FFA-only**.
+
 ## 1 Dec, 11:24 — TODO: the owner's words (update required)
 
 <!-- Revision 79 (026g-rev79), released 2026-12-01 11:24 UTC. To be worded for players; what it shipped: -->
