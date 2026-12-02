@@ -31,6 +31,7 @@ handler = "on_booster_linked"
 [[hook]]
 site = "srp.spawn_emptied"
 handler = "on_spawn_emptied"
+order = 0
 
 [[hook]]
 site = "srp.load_emptied"

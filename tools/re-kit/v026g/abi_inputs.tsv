@@ -3502,8 +3502,8 @@ va	name	location	role	basis
 0x0033e2c0	survarium::oxygen_tank::~oxygen_tank	ECX	oxygenreceiver	inferred
 0x0033e3a0	survarium::oxygen_tank::action	ECX	oxygenreceiver	inferred
 0x0033e3a0	survarium::oxygen_tank::action	stack+4	pressedboolean	inferred
-0x0033e400	survarium::oxygen_tank::set_active	EDI	oxygenreceiver	inferred
-0x0033e400	survarium::oxygen_tank::set_active	AL	activeboolean	inferred
+0x0033e400	survarium::oxygen_tank::set_active	EDI	oxygen tank, from ECX at 0x33E3BB	observed
+0x0033e400	survarium::oxygen_tank::set_active	AL	new active flag at 0x33E3B8, consumed at 0x33E403	observed
 0x0033e5d0	survarium::oxygen_tank::tick	ECX	wholeoxygenreceiver	inferred
 0x0033e5d0	survarium::oxygen_tank::tick	stack+4	elapsedmilliseconds	inferred
 0x0033e6f0	survarium::oxygen_tank::reduce_damage	ECX	oxygenreceiver	inferred
