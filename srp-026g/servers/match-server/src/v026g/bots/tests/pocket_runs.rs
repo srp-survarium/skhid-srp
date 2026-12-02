@@ -169,7 +169,7 @@ fn a_hurt_bot_spends_no_try_on_a_pit() {
     let (mut state, mut route) = (None, None);
     let mut tick = |time: u32, may_jump: bool| {
         escape::tick(
-            &mut state, &mut route, grid, &board, 0, 0, feet, goal, time, may_jump, mapdata::Reach::FULL,
+            &mut state, &mut route, grid, &board, 0, 0, feet, goal, time, may_jump, true, mapdata::Reach::FULL,
         )
         .events
     };
@@ -212,6 +212,7 @@ fn a_bot_given_up_in_a_pit_gives_up_once_as_its_goal_moves() {
             goal,
             k * 500,
             true,
+            true,
             mapdata::Reach::FULL,
         );
         gave_up += out
@@ -248,18 +249,43 @@ fn zero_exit_pocket_is_debounced_for_brief_drop_brushes() {
     let (mut state, mut route) = (None, None);
     // Brush the pit for 1.0 s then step back out: zero GaveUp events.
     for t in [0, 500, 1_000] {
-        let out = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, t, true, mapdata::Reach::FULL);
+        let out = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, t, true, true, mapdata::Reach::FULL);
         assert!(out.events.is_empty(), "must be debounced at {t} ms: {:?}", out.events);
         assert!(board.trapped(0).is_none(), "board.trapped must stay unset during debounce at {t} ms");
     }
-    let left = escape::tick(&mut state, &mut route, grid, &board, 0, 0, out_of_pit, out_of_pit, 1_200, true, mapdata::Reach::FULL);
+    let left = escape::tick(&mut state, &mut route, grid, &board, 0, 0, out_of_pit, out_of_pit, 1_200, true, true, mapdata::Reach::FULL);
     assert!(left.events.is_empty());
     assert!(board.trapped(0).is_none());
     // Staying in the 0-exit pit for >= 1.5 s emits GaveUp.
-    let _ = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, 2_000, true, mapdata::Reach::FULL);
-    let fired = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, 3_500, true, mapdata::Reach::FULL);
+    let _ = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, 2_000, true, true, mapdata::Reach::FULL);
+    let fired = escape::tick(&mut state, &mut route, grid, &board, 0, 0, in_pit, out_of_pit, 3_500, true, true, mapdata::Reach::FULL);
     assert_eq!(fired.events, vec![escape::Event::GaveUp]);
     assert!(board.trapped(0).is_some_and(|t| t.gave_up));
+}
+
+/// Chemical Plant b4 (`region 1814`): a grounded bot standing `0.69 m` below a pocket floor (outside
+/// `FEET_UNDER_FLOOR_M = 0.1`, inside `locate(..., 1.5)`) must still engage `escape`; mid-air (`grounded = false`)
+/// at the same depth must NOT snap to a rim or floor above it.
+#[test]
+fn grounded_bot_069m_below_pocket_floor_still_engages_escape() {
+    let world = pit(0.9);
+    let grid = &world.grid;
+    let board = escape::Board::default();
+    let under_pit_floor = Vec3::new(32.0, -0.9 - 0.69, 20.0);
+    let goal = Vec3::new(55.0, 0.0, 32.0);
+    assert!(grid.locate_within(under_pit_floor, 1.5, 0.1).is_none());
+    assert!(grid.locate(under_pit_floor, 1.5).is_some_and(|n| grid.pocket_of(n).is_some()));
+
+    // Mid-air (`grounded = false`): does not snap to the floor 0.69 m above.
+    let (mut air_state, mut air_route) = (None, None);
+    let air_out = escape::tick(&mut air_state, &mut air_route, grid, &board, 0, 0, under_pit_floor, goal, 1_000, true, false, mapdata::Reach::FULL);
+    assert!(air_out.goal.is_none() && air_state.is_none() && air_out.events.is_empty());
+
+    // Grounded (`grounded = true`): falls back to `locate(feet, 1.5)` and engages escape.
+    let (mut gnd_state, mut gnd_route) = (None, None);
+    let gnd_out = escape::tick(&mut gnd_state, &mut gnd_route, grid, &board, 0, 0, under_pit_floor, goal, 1_000, true, true, mapdata::Reach::FULL);
+    assert!(gnd_out.goal.is_some() && gnd_state.is_some(), "grounded bot 0.69 m below pocket floor must engage escape");
+    assert!(matches!(gnd_out.events[..], [escape::Event::Try(_, 1)]), "{:?}", gnd_out.events);
 }
 
 /// A way out is known once the team got out by one (`Board::learn`):

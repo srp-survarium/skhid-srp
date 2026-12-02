@@ -1867,18 +1867,18 @@ impl Bots {
                 continue;
             };
             // [fix-team 2] A held play an interrupter took is suspended; a suspension lasts while the bot's play is the
-            // interrupter's, and ends with the play resumed or another taken.
-            {
-                let suspended = &mut self.teams[usize::from(team)].suspended;
-                if assignment.reason != team::INTERRUPT_REASON {
-                    suspended.retain(|s| s.place != place);
-                } else if changed
-                    && !suspended.iter().any(|s| s.place == place)
-                    && let Some(old) = bot.assignment.as_ref().filter(|a| team::held_kind(a.kind, a.target))
-                {
-                    suspended.push(team::Suspended { place, kind: old.kind, target: old.target, at: now });
-                }
-            }
+            // interrupter's, and ends with the play resumed or another taken. Check `was_held` from `commits` rather than
+            // `team::held_kind` so all `Commit::Held` plays (including `tdm_strike` and `pincer`) suspend cleanly.
+            let was_held = commits.iter().any(|&(p, c)| p == place && c == team::Commit::Held);
+            update_suspended(
+                &mut self.teams[usize::from(team)].suspended,
+                place,
+                &assignment,
+                changed,
+                was_held,
+                bot.assignment.as_ref(),
+                now,
+            );
             if !changed {
                 bot.assignment = Some(assignment);
                 continue;
@@ -2419,6 +2419,26 @@ fn assign_breach_throw_first(
     Some(pick)
 }
 
+/// Updates team suspension state when an assignment finishes, changes, or interrupts a `Commit::Held` play.
+fn update_suspended(
+    suspended: &mut Vec<team::Suspended>,
+    place: Place,
+    assignment: &Assignment,
+    changed: bool,
+    was_held: bool,
+    old: Option<&Assignment>,
+    now: u32,
+) {
+    if assignment.reason != team::INTERRUPT_REASON {
+        suspended.retain(|s| s.place != place);
+    } else if changed
+        && !suspended.iter().any(|s| s.place == place)
+        && let Some(old) = old.filter(|_| was_held)
+    {
+        suspended.push(team::Suspended { place, kind: old.kind, target: old.target, at: now });
+    }
+}
+
 /// On `Push::Gather -> Push::Commit`, triggers `throw_first` for ONE Push escort carrying a frag
 /// when a team-sensed enemy (`Track::own` within [`PUSH_FRAG_SENSED_MS`]) is within
 /// [`PUSH_FRAG_TARGET_M`] of `target.at()` and within `combat.grenade_m` of that escort.
@@ -2721,5 +2741,57 @@ mod tests {
         // Escorting someone other than the push taker returns None.
         let other = assign_of(PlayKind::CoverHuman, TargetRef::Place(9));
         assert_eq!(push_commit(true, role, &other), None);
+    }
+
+    #[test]
+    fn tdm_strike_held_play_records_suspension_when_interrupted_by_retreat() {
+        // `Trade(TargetRef::Point(_))` is not in `team::held_kind`, yet `tdm.strike` grants it `Commit::Held`.
+        // Verify the suspension filter accepts any interrupted `Commit::Held` play while keeping `Retreat` running.
+        let strike_point = TargetRef::Point(Vec3::new(-44.99, 20.94, -18.79));
+        assert!(!team::held_kind(PlayKind::Trade, strike_point));
+
+        let old = Assignment {
+            kind: PlayKind::Trade,
+            target: strike_point,
+            slot: None,
+            score: 0.7,
+            since: 100,
+            reason: "running strike",
+        };
+        let strike_cand = cand(PlayKind::Trade, strike_point, Rank::Objective, 0.7);
+        let retreat_cand = cand(PlayKind::Retreat, TargetRef::None, Rank::Fight, 0.88);
+        let decisions = team::assign(
+            vec![team::Asking {
+                place: 0,
+                candidates: vec![strike_cand.clone(), retreat_cand.clone()],
+                current: Some(&old),
+                commit: team::Commit::Held,
+            }],
+            1_000,
+        );
+        assert_eq!(decisions[0].assignment.kind, PlayKind::Retreat);
+        assert_eq!(decisions[0].assignment.reason, team::INTERRUPT_REASON);
+
+        let mut suspended = Vec::new();
+        update_suspended(&mut suspended, 0, &decisions[0].assignment, decisions[0].changed, true, Some(&old), 1_000);
+        assert_eq!(
+            suspended,
+            vec![team::Suspended { place: 0, kind: PlayKind::Trade, target: strike_point, at: 1_000 }]
+        );
+
+        // Next poll with `Commit::Resumes`: `Retreat` (`survival`) stays active instead of flip-flopping back to `Trade`.
+        let next = team::assign(
+            vec![team::Asking {
+                place: 0,
+                candidates: vec![strike_cand, retreat_cand],
+                current: Some(&decisions[0].assignment),
+                commit: team::Commit::Resumes { kind: PlayKind::Trade, target: strike_point },
+            }],
+            1_500,
+        );
+        assert!(!next[0].changed);
+        assert_eq!(next[0].assignment.kind, PlayKind::Retreat);
+        update_suspended(&mut suspended, 0, &next[0].assignment, next[0].changed, false, Some(&decisions[0].assignment), 1_500);
+        assert_eq!(suspended.len(), 1, "active Retreat must keep suspended strike intact");
     }
 }

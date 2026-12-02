@@ -211,6 +211,8 @@ pub fn clear_first(
         // Released: the play walks on.
         return (intent, hold);
     };
+    /// Maximum total wait time when a team job runs on the shooter ([`Wait::Job`]), ms: prevents 60+ s stalls.
+    const JOB_WAIT_MAX_MS: u32 = breach::DUE_MS * 2;
     let released = match (*wait, job_on) {
         (Wait::Alone, true) => {
             *wait = Wait::Job;
@@ -218,6 +220,9 @@ pub fn clear_first(
             None
         }
         (Wait::Job, false) => Some((tally::Event::Ended(End::JobEnded), "the team's job on him ended")),
+        (Wait::Job, true) if cx.now >= since.saturating_add(JOB_WAIT_MAX_MS) => {
+            Some((tally::Event::TimedOut, "the team's job on him exceeded max wait"))
+        }
         (Wait::Alone, false) if cx.now >= since.saturating_add(breach::DUE_MS) => {
             Some((tally::Event::TimedOut, "no team job on him within DUE_MS"))
         }
@@ -528,6 +533,14 @@ mod tests {
         s.enemy(1, 1, HIM, Some(Source::Heard));
         assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0), "a Flank on him runs: still waiting");
         assert!(matches!(memory, Some(Clearing::Waiting { wait: Wait::Job, .. })), "{memory:?}");
+        // Wait::Job itself is bounded by JOB_WAIT_MAX_MS (`2 * breach::DUE_MS`) so long jobs cannot freeze bots forever.
+        s.view.clock = now + breach::DUE_MS * 2 - 100;
+        s.enemy(1, 1, HIM, Some(Source::Heard));
+        assert!(waits_on_him(&run(&s, PlayKind::GuardLead, &mut memory, walk_in).0), "still waiting just before max cap");
+        s.view.clock = now + breach::DUE_MS * 2;
+        s.enemy(1, 1, HIM, Some(Source::Heard));
+        assert_eq!(run(&s, PlayKind::GuardLead, &mut memory, walk_in).0, walk_in, "Wait::Job timed out at max cap");
+        assert_eq!(memory, Some(Clearing::Released { battery: 0, who: 1 }));
     }
 
     /// A bot assigned as the Flanker or Pinner of a team threat job on the man holding the battery must not be gated by

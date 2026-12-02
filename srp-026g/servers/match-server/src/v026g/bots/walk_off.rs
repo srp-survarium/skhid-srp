@@ -165,9 +165,14 @@ pub fn step(state: WalkOff, input: Input) -> (WalkOff, Effect) {
             _ => step(WalkOff::Idle, input),
         },
         WalkOff::LetGo { link, since, from, along, step, still_on_top } => {
-            // A walked-off drop lets go once down already: still is enough; a release lets go on the top and must come down.
+            // A walked-off drop lets go once down already: still is enough; a release lets go on the top and must actually
+            // descend meaningfully toward `link.landing.y` (at least `max(ARRIVE_HEIGHT_M, 0.45 * drop_h)`) so gentle
+            // upper-slope dips while still above the edge do not finish as `End::Overshot` on the top ledge.
             let lower = match link.let_go {
-                LetGo::At(_) => input.feet.y < from.y - ARRIVE_HEIGHT_M,
+                LetGo::At(_) => {
+                    let drop_h = (from.y - link.landing.y).max(0.0);
+                    input.feet.y < from.y - ARRIVE_HEIGHT_M.max(drop_h * 0.45)
+                }
                 LetGo::Standing => true,
             };
             let still_ground = input.footing == Footing::Ground && input.speed < STILL_MS;
@@ -442,5 +447,51 @@ mod tests {
         // Past take-off (`along = 0.05 >= 0.0`) and under `left_take_off`: triggers LetGo!
         let (s, e) = step(s, mk(0.05, 1.0, 3));
         assert!(matches!(s, WalkOff::LetGo { .. }) && e.let_go, "past take-off below left_take_off must let go");
+    }
+
+    /// A gentle upper-slope dip (e.g. `0.34 m` down on a `3.72 m` release drop) must not prematurely end `LetGo::At` as
+    /// `Overshot` while still near the top ledge; it times out if stuck on top, and ends `Landed` once down at the landing.
+    #[test]
+    fn release_upper_slope_dip_does_not_falsely_overshoot() {
+        let drop = WalkOffRelease {
+            take_off: Vec3::new(-48.49, 24.63, -2.79),
+            landing: Vec3::new(-48.79, 20.91, -3.38),
+            let_go: LetGo::At(0.0),
+            crouched: false,
+            line: DropLine::ToLanding,
+        };
+        let mk = |along: Option<f32>, feet: Vec3, speed: f32, clock: u32| Input {
+            on_leg: along.map(|a| (drop, a)),
+            standing: true,
+            feet,
+            footing: Footing::Ground,
+            speed,
+            velocity: [-speed, 0.0],
+            clock,
+        };
+        let top = drop.take_off;
+        let (mut s, e) = step(WalkOff::Idle, mk(Some(0.01), top, 2.0, 0));
+        assert!(matches!(s, WalkOff::LetGo { .. }) && e.let_go);
+
+        // Stand `0.34 m` lower on the upper slope (still `3.38 m` above landing): counts as `still_on_top`, not `Overshot`!
+        let upper_dip = Vec3::new(-48.60, 24.29, -3.00);
+        for t in 1..=RELEASE_STILL_ON_TOP_TICKS as u32 {
+            let (next, ev) = step(s, mk(None, upper_dip, 0.0, t));
+            s = next;
+            if t < RELEASE_STILL_ON_TOP_TICKS as u32 {
+                assert!(ev.ended.is_none());
+            } else {
+                let ended = ev.ended.expect("still_on_top times out cleanly");
+                assert!(matches!(ended.end, End::TimedOut(_)), "must not falsely report Overshot: {ended:?}");
+            }
+        }
+
+        // Falling past the upper dip all the way down to `link.landing` still finishes `Landed`.
+        let (s2, _) = step(WalkOff::Idle, mk(Some(0.01), top, 2.0, 0));
+        let (s2, ev_dip) = step(s2, mk(None, upper_dip, 0.0, 1));
+        assert!(ev_dip.ended.is_none());
+        let (s2, ev_land) = step(s2, mk(None, drop.landing, 0.05, 5));
+        assert_eq!(s2, WalkOff::Done { link: drop });
+        assert!(matches!(ev_land.ended, Some(Ended { end: End::Landed(_), .. })));
     }
 }

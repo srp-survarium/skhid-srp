@@ -316,8 +316,8 @@ pub struct Stuck {
     shut_landings: Vec<Shut>,
     /// [held fail-fast] The spots its walk was held at and failed fast ([`Self::held_walk`]): (where, last time, times).
     held_spots: Vec<(Vec3, u32, u32)>,
-    /// [held fail-fast] The walk steps it was held at, shut to its searches one way (from, to, till when, ms; [`Self::held_walk`]).
-    walk_shuts: Vec<(mapdata::NodeId, mapdata::NodeId, u32)>,
+    /// [held fail-fast] The walk steps it was held at, shut to its searches one way ([`WalkShut`], [`Self::held_walk`], [`Self::shut_walk_on_give_up`]).
+    walk_shuts: Vec<WalkShut>,
     /// [held fail-fast] The match's dead walks' steps, as last shared ([`Self::share_dead_walks`]).
     dead_walks: Vec<(mapdata::NodeId, mapdata::NodeId)>,
     /// [bench, team hits] When its walk was last failed fast ([`Self::held_walk`]): the bench's team-hit lines only.
@@ -343,6 +343,22 @@ pub struct Stuck {
     fall_lock_until: u32,
     /// The progress watch's window ([`Self::no_progress`]).
     progress: Option<ProgressWindow>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WalkShutKind {
+    /// Failed fast by `held_walk`: reopened by `unshut` if it is the only way.
+    HeldFast,
+    /// Blocked on geometry at `Recovery::GiveUp`: stays closed for its TTL (`WALK_SHUT_MS`).
+    GiveUp,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct WalkShut {
+    from: mapdata::NodeId,
+    to: mapdata::NodeId,
+    until: u32,
+    kind: WalkShutKind,
 }
 
 /// The window of the reckoned watch: its first world's time and feet, how far the bot's keys meant to move the body since, the
@@ -754,11 +770,11 @@ impl Stuck {
         if times > HELD_FAST_TRIES {
             return None;
         }
-        self.walk_shuts.retain(|&(_, _, until)| until > time);
+        self.walk_shuts.retain(|shut| shut.until > time);
         for &(from, to) in steps {
-            match self.walk_shuts.iter_mut().find(|(a, b, _)| (*a, *b) == (from, to)) {
-                Some(shut) => shut.2 = time + WALK_SHUT_MS,
-                None => self.walk_shuts.push((from, to, time + WALK_SHUT_MS)),
+            match self.walk_shuts.iter_mut().find(|s| (s.from, s.to) == (from, to)) {
+                Some(shut) => shut.until = shut.until.max(time + WALK_SHUT_MS),
+                None => self.walk_shuts.push(WalkShut { from, to, until: time + WALK_SHUT_MS, kind: WalkShutKind::HeldFast }),
             }
         }
         if let Some(told) = told {
@@ -775,7 +791,7 @@ impl Stuck {
     /// `time`, and the match's dead walks shared to it: the bench's team-hit lines only.
     #[cfg(test)]
     pub(crate) fn walk_fail_state(&self, time: u32) -> (Option<u32>, usize, usize) {
-        let own = self.walk_shuts.iter().filter(|&&(_, _, until)| until > time).count();
+        let own = self.walk_shuts.iter().filter(|s| s.until > time).count();
         (self.last_fast, own, self.dead_walks.len())
     }
 
@@ -785,12 +801,37 @@ impl Stuck {
         self.dead_walks = steps;
     }
 
-    /// [held fail-fast] The walk steps every search of this body keeps off at `time`, one way: its own ([`Self::held_walk`]) and the
-    /// match's dead walks ([`Self::share_dead_walks`]). None when none is: the search as it was.
+    /// [held fail-fast] The walk steps every search of this body keeps off at `time`, one way: its own ([`Self::held_walk`],
+    /// [`Self::shut_walk_on_give_up`]) and the match's dead walks ([`Self::share_dead_walks`]). None when none is: the search as it was.
     pub fn shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
-        let own = self.walk_shuts.iter().filter(|&&(_, _, until)| until > time).map(|&(a, b, _)| (a, b));
+        let own = self.walk_shuts.iter().filter(|s| s.until > time).map(|s| (s.from, s.to));
         let all: Vec<_> = own.chain(self.dead_walks.iter().copied()).collect();
         (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
+    }
+
+    /// Active walk steps shut by [`Self::shut_walk_on_give_up`] at `time`: kept shut even in `unshut` fallback searches.
+    pub fn give_up_shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
+        let give_up: Vec<_> = self
+            .walk_shuts
+            .iter()
+            .filter(|s| s.until > time && s.kind == WalkShutKind::GiveUp)
+            .map(|s| (s.from, s.to))
+            .collect();
+        (!give_up.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(give_up)))
+    }
+
+    /// Whether any active walk shut at `time` is reopenable in a last-resort `unshut` search (`HeldFast` or team `dead_walks`
+    /// not superseded by an active `GiveUp` shut).
+    pub fn has_reopenable_walks(&self, time: u32) -> bool {
+        let is_give_up = |a: mapdata::NodeId, b: mapdata::NodeId| {
+            self.walk_shuts
+                .iter()
+                .any(|s| s.until > time && s.kind == WalkShutKind::GiveUp && (s.from, s.to) == (a, b))
+        };
+        self.walk_shuts
+            .iter()
+            .any(|s| s.until > time && s.kind == WalkShutKind::HeldFast)
+            || self.dead_walks.iter().any(|&(a, b)| !is_give_up(a, b))
     }
 
     /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
@@ -823,10 +864,18 @@ impl Stuck {
         {
             return false;
         }
-        self.walk_shuts.retain(|&(_, _, until)| until > time);
-        match self.walk_shuts.iter_mut().find(|(a, b, _)| (*a, *b) == (from.node, next.node)) {
-            Some(shut) => shut.2 = time + WALK_SHUT_MS,
-            None => self.walk_shuts.push((from.node, next.node, time + WALK_SHUT_MS)),
+        self.walk_shuts.retain(|s| s.until > time);
+        match self.walk_shuts.iter_mut().find(|s| (s.from, s.to) == (from.node, next.node)) {
+            Some(shut) => {
+                shut.until = time + WALK_SHUT_MS;
+                shut.kind = WalkShutKind::GiveUp;
+            }
+            None => self.walk_shuts.push(WalkShut {
+                from: from.node,
+                to: next.node,
+                until: time + WALK_SHUT_MS,
+                kind: WalkShutKind::GiveUp,
+            }),
         }
         true
     }
@@ -866,12 +915,12 @@ impl Stuck {
         let passed: Vec<(mapdata::NodeId, mapdata::NodeId)> = self
             .walk_shuts
             .iter()
-            .map(|w| (w.0, w.1))
+            .map(|w| (w.from, w.to))
             .chain(self.dead_walks.iter().copied())
             .filter(|&step| crossed(step))
             .collect();
         for &(a, b) in &passed {
-            self.walk_shuts.retain(|w| (w.0, w.1) != (a, b));
+            self.walk_shuts.retain(|w| (w.from, w.to) != (a, b));
             let link = super::dead_links::FailedLink { kind: super::dead_links::FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) };
             if !self.made_links.iter().any(|made| made.same(&link)) {
                 self.made_links.push(link);
@@ -904,31 +953,42 @@ impl Stuck {
         }
     }
 
-    /// Marks `at` for a failed jump or drop link ([`Self::failed_jump`], [`Self::failed_drop`]): avoided as a fall spot,
-    /// transitioning an unmarked spot to `Mark::Marked(None)` so link failures alone never trigger [`Self::hopeless`],
-    /// while preserving any existing `Mark::Marked(Some(caught))` catches accumulated at the spot (so a same-tick
-    /// `walking_in` + `failed_drop` or repeated `failed_jump`s in a pit cannot wipe the ladder progress).
-    fn mark_failed_link(&mut self, time: u32, at: Vec3) {
+    /// Marks `at` for a failed jump or drop link ([`Self::failed_jump`], [`Self::failed_drop`]): avoided as a fall spot
+    /// without inflating [`Spot::times`]. Never erases pre-existing `Mark::Unmarked` catches (`first`, `times`) into
+    /// `Mark::Marked(None)` — preserves them in `Mark::Marked(Some(Caught))` so earlier ladder catches still count
+    /// toward [`Self::hopeless`] — while transitioning same-tick first-catch `failed_drop`s to `Mark::Marked(None)`
+    /// so link failures alone never trigger [`Self::hopeless`].
+    fn mark_failed_link(&mut self, time: u32, at: Vec3, same_tick_first_drop: bool) {
         self.told.push((at, true));
         self.spots.retain(|spot| spot.last + SPOT_KEPT_MS > time);
         match self.spots.iter_mut().find(|spot| near(spot.at, at)) {
             Some(spot) => {
                 spot.last = time;
-                spot.times += 1;
-                if matches!(spot.mark, Mark::Unmarked) {
-                    spot.mark = Mark::Marked(None);
-                } else if let Mark::Marked(Some(caught)) = spot.mark {
-                    log::trace!(
-                        "stuck: failed link at ({:.2}, {:.2}, {:.2}) preserving {} caught ticks since {}",
-                        at.x, at.y, at.z, caught.times, caught.first
-                    );
+                match spot.mark {
+                    Mark::Unmarked if same_tick_first_drop && spot.times == 1 && spot.first == time => {
+                        spot.mark = Mark::Marked(None);
+                    }
+                    Mark::Unmarked => {
+                        spot.mark = Mark::Marked(Some(Caught { first: spot.first, times: spot.times }));
+                        log::trace!(
+                            "stuck: failed link at ({:.2}, {:.2}, {:.2}) preserving {} unmarked catches since {}",
+                            at.x, at.y, at.z, spot.times, spot.first
+                        );
+                    }
+                    Mark::Marked(Some(caught)) => {
+                        log::trace!(
+                            "stuck: failed link at ({:.2}, {:.2}, {:.2}) preserving {} caught ticks since {}",
+                            at.x, at.y, at.z, caught.times, caught.first
+                        );
+                    }
+                    Mark::Marked(None) => {}
                 }
             }
             None => self.spots.push(Spot {
                 at,
                 first: time,
                 last: time,
-                times: 1,
+                times: 0,
                 mark: Mark::Marked(None),
             }),
         }
@@ -981,7 +1041,7 @@ impl Stuck {
     /// will not make that jump again before then, and a search that found
     /// no other way was handed the same route every tick.
     pub fn failed_jump(&mut self, time: u32, at: Vec3, landing: Option<Vec3>) {
-        self.mark_failed_link(time, at);
+        self.mark_failed_link(time, at, false);
         if let Some(landing) = landing {
             self.shut(Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Until(time + JUMP_SHUT_MS) }, time);
             self.failed_links.push(super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing });
@@ -1019,7 +1079,7 @@ impl Stuck {
     /// `taken`: the drop its route went down (its take-off and landing waypoints), told to the match as a link it failed
     /// (`dead_links.rs`); the others beside it are shut for this body only.
     pub fn failed_drop(&mut self, time: u32, at: Vec3, landings: &[Vec3], kept_ms: u32, taken: Option<(Vec3, Vec3)>) {
-        self.mark_failed_link(time, at);
+        self.mark_failed_link(time, at, true);
         for &landing in landings {
             self.shut(Shut { kind: ShutKind::Drop, landing, lasts: Lasts::Until(time + kept_ms) }, time);
         }
@@ -3140,6 +3200,56 @@ mod tests {
         // Genuine geometry `by_keys` give-up with no close enemy and hit quiet >= 2 s: shuts locally only (never DeadLinks).
         assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(7_000)));
         assert!(st.shut_walks(10_000).is_some());
+        assert!(st.give_up_shut_walks(10_000).is_some());
+        assert!(!st.has_reopenable_walks(10_000), "give-up walk shuts must not be marked reopenable");
         assert!(st.tell_failed_links().is_empty(), "give-up walk shut must remain local and not poison DeadLinks");
+
+        // A subsequent `held_walk` on the same GiveUp step does NOT downgrade GiveUp to HeldFast.
+        assert!(st.held_walk(10_500, feet, &[(a, b)], None).is_some());
+        assert!(st.give_up_shut_walks(10_500).is_some());
+        assert!(!st.has_reopenable_walks(10_500));
+
+        // A `held_walk` on another step makes `has_reopenable_walks` true while keeping `(a, b)` in `give_up_shut_walks`.
+        let other = (b, a);
+        assert!(st.held_walk(10_500, feet, &[other], None).is_some());
+        assert!(st.has_reopenable_walks(10_500));
+        assert!(st.give_up_shut_walks(10_500).is_some());
+    }
+
+    /// Vector Laboratory b5 (`608bc6fb`): an earlier `Unmarked` stuck catch (`873400`) followed later by a
+    /// nearby `failed_jump` (`910600`) must preserve the catch count/start time without inflating `Spot::times`
+    /// or erasing the spot back to `Mark::Marked(None)`.
+    #[test]
+    fn failed_jump_after_unmarked_catch_preserves_catch_and_reaches_hopeless() {
+        let spot = Vec3::new(61.6, 20.7, -22.3);
+        let take_off = Vec3::new(60.8, 20.8, -20.8);
+        let landing = Vec3::new(61.5, 21.8, -18.8);
+        let catch = |stuck: &mut Stuck, at: u32| {
+            assert_eq!(walk(stuck, at, spot, None), None);
+            walk(stuck, at + 1_600, spot, None).expect("caught")
+        };
+
+        let mut stuck = Stuck::default();
+        assert_eq!(catch(&mut stuck, 871_800), Recovery::BackOff);
+        stuck.failed_jump(910_600, take_off, Some(landing));
+
+        let word = stuck.spot_at(spot).expect("spot exists");
+        assert_eq!(word.times, 1, "failed_jump must not inflate Spot::times");
+        assert_eq!(word.mark, Mark::Marked(Some(Caught { first: 873_400, times: 1 })));
+
+        // Catch 2 gives Sidestep (not premature GiveUp) and increments Caught to 2.
+        assert_eq!(catch(&mut stuck, 913_050), Recovery::Sidestep);
+        for k in 2..HOPELESS_TIMES {
+            let at = 913_050 + (k - 1) * 3_000;
+            assert_eq!(catch(&mut stuck, at), Recovery::GiveUp);
+            if k + 1 < HOPELESS_TIMES {
+                assert_eq!(stuck.hopeless(at + 1_600, 0), None);
+            } else {
+                assert_eq!(
+                    stuck.hopeless(at + 1_600, 0),
+                    Some(Hopeless { since: 873_400, why: HopelessWhy::Ladder(spot) })
+                );
+            }
+        }
     }
 }

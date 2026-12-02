@@ -411,6 +411,7 @@ pub fn tick(
     goal: Vec3,
     time: u32,
     may_jump: bool,
+    grounded: bool,
     reach: mapdata::Reach,
 ) -> Out {
     #[cfg(test)]
@@ -421,7 +422,7 @@ pub fn tick(
         };
     }
     step(
-        escape, route, grid, board, place, team, feet, goal, time, may_jump, reach,
+        escape, route, grid, board, place, team, feet, goal, time, may_jump, grounded, reach,
     )
     .counted()
 }
@@ -438,13 +439,17 @@ fn step(
     goal: Vec3,
     time: u32,
     may_jump: bool,
+    grounded: bool,
     reach: mapdata::Reach,
 ) -> Out {
     let mut events = Vec::new();
-    // The floor the feet are on or over, never one over them: the reckoned body in a jump's air (`kin.jump_arc`) has its feet over
-    // the pit's floor and under the rim's, and the nearest floor (`locate` looks 1 m up) was the rim's: the jump counted as out,
-    // and the escape began again at every try.
-    let node = grid.locate_within(feet, 1.5, FEET_UNDER_FLOOR_M);
+    // The floor the feet are on or over, never one over them while mid-air: the reckoned body in a jump's air (`kin.jump_arc`)
+    // has its feet over the pit's floor and under the rim's, and the nearest floor (`locate` looks 1 m up) was the rim's: the jump
+    // counted as out, and the escape began again at every try. When grounded, fall back to `locate` so a bot sitting 0.1-1.5 m
+    // under an isolated pocket floor still engages escape instead of freezing.
+    let node = grid
+        .locate_within(feet, 1.5, FEET_UNDER_FLOOR_M)
+        .or_else(|| grounded.then(|| grid.locate(feet, 1.5)).flatten());
     let pocket = node.and_then(|node| grid.pocket_of(node));
     // Its goal is in the same pocket: nothing to get out of.
     let goal_in =

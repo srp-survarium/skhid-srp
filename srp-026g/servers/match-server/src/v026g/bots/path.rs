@@ -3263,6 +3263,13 @@ impl Route {
         self
     }
 
+    /// This route with these walk-offs at release (the tests').
+    #[cfg(test)]
+    pub fn with_walk_offs(mut self, walk_offs: Vec<WalkOffRelease>) -> Self {
+        self.walk_offs = walk_offs;
+        self
+    }
+
     /// Whether waypoint `k` is reached by a sprint jump (the planner's label, [`Leap::SprintLedge`]).
     pub fn sprint_ledge(&self, k: usize) -> bool {
         self.points[k].jump == Some(Leap::SprintLedge)
