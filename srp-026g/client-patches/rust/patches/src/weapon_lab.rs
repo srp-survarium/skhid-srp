@@ -21,6 +21,7 @@ use weapon_lab::text::{self, Sink};
 use weapon_lab::wire::{self, Answer, Message, Serial};
 use weapon_lab::{Stat, Table, Version, WeaponId};
 
+use crate::recoil;
 use crate::vostok::console::{self, Line};
 use crate::vostok::deserialize::MagazineBound;
 use crate::vostok::files::{self, File, Find, FindData, Path, ReadRefusal};
@@ -28,11 +29,12 @@ use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::match_message::LabMessage;
 use crate::vostok::packet_recovery::Connection;
 use crate::vostok::parse::Reader;
+use crate::vostok::second_sight;
 use crate::vostok::technical_dead_man::FrameEnd;
 use crate::vostok::weapon_lab::{self as native, Core, Dictionary, Gun, PlaceTick};
 use crate::vostok::{self, Context, Flow, GameCell, Lock, NoExit, OptionsRead, Thread};
 
-use apply::{Change, apply};
+use apply::{Change, Values, apply};
 use bases::{Data, base};
 use guns::Guns;
 use lab::{Action, Event, Lab, Save};
@@ -115,30 +117,28 @@ fn changes<'a>(table: &'a Table, data: &'a native::Weapon<'_>, weapon: WeaponId)
     }
 }
 
-/// Brings `gun` to `version` (`table` its table): its baseline first when it is new; `fit`, a
-/// magazine holding more than its size now holds its size (a switch's tick).
+/// Brings `gun` to `version` (`table` its table): its baseline first when it is new (its own
+/// values and the recoil tuning patch 274 made it with); `fit`, a magazine holding more than its
+/// size now holds its size (a switch's tick).
 fn bring(thread: &Thread, gun: &Gun<'_>, version: Version, table: &Table, fit: bool) {
+    let id = gun.id();
+    if GUNS.with(thread, |guns| guns.get_mut(id).is_none())
+        && let (Some(own), Some(weapon)) = (gun.read(), gun.dict_id())
+    {
+        let built = Values { gun: own, tuning: recoil::tuning(thread, id) };
+        // A gun with no room is left as it was built.
+        let _ = GUNS.with(thread, |guns| guns.add(id, weapon, built).is_ok());
+    }
     let written = GUNS.with(thread, |guns| {
-        let known = match guns.get_mut(gun.id()) {
-            Some(known) => known,
-            None => {
-                let (Some(built), Some(weapon)) = (gun.read(), gun.dict_id()) else { return None };
-                match guns.add(gun.id(), weapon, built) {
-                    Ok(known) => known,
-                    Err(guns::Full) => return None,
-                }
-            }
-        };
-        if known.holds == version {
-            return Some(None);
-        }
+        let known = guns.get_mut(id).filter(|known| known.holds != version)?;
         known.holds = version;
         let weapon = WeaponId::new(known.weapon.0)?;
         let data = gun.weapon()?;
-        Some(Some(apply(&known.built, changes(table, &data, weapon))))
+        Some(apply(&known.built, changes(table, &data, weapon)))
     });
-    if let Some(Some(values)) = written {
-        gun.write(&values);
+    if let Some(values) = written {
+        gun.write(&values.gun);
+        recoil::tune(thread, id, values.tuning);
     }
     if fit {
         gun.fit_loaded();
@@ -174,7 +174,7 @@ pub fn on_bound(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// A gun destroyed: its address may be another's next.
 pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(gun) = native::destroyed(ctx) {
+    if let Some(gun) = second_sight::destroyed(ctx) {
         GUNS.with(ctx.thread(), |guns| guns.remove(gun));
     }
     Flow::Continue

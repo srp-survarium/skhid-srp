@@ -8,7 +8,8 @@
 //! (`compensation_delay`, `recoil_limit`, `first_shot_recoil_scale`,
 //! `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale`,
 //! `kick_time`): read once when the weapon is made, kept until it is
-//! destroyed. What a world saves of the recoil is what it was.
+//! destroyed or the weapon lab (patch 270) tunes it ([`tune`]). What a
+//! world saves of the recoil is what it was.
 
 #![forbid(unsafe_code)]
 
@@ -19,10 +20,13 @@ use crate::vostok::recoil::{self as game, Shooting, Ticking};
 use crate::vostok::second_sight::{self, WeaponId};
 use crate::vostok::{Context, Flow, Lock, NoExit, RecoilOnShotExit, RecoilOnTickExit, Thread};
 
-/// The weapons alive whose config tunes its recoil: a match's are at most
-/// its places' kits' two weapon slots (120), the lobby's and the previews'
-/// a few more.
-const WEAPONS: usize = 256;
+/// The weapons alive at once whose tuning is not the stock one. Every game
+/// must have room for each of its match's: a weapon left without its
+/// tuning in one game and not in another plays otherwise. A match's
+/// weapons are at most its registry's 255 and the picked copies a gun is
+/// swapped for (the weapon lab's room, 320), all of them tuned when the
+/// lab changes every kind; a game's lobby and previews add a few.
+const WEAPONS: usize = 512;
 
 struct Table {
     tuned: [Option<(WeaponId, Tuning)>; WEAPONS],
@@ -37,9 +41,10 @@ impl Table {
         self.tuned.iter().flatten().find(|(tuned, _)| *tuned == weapon).map_or(Tuning::STOCK, |(_, tuning)| *tuning)
     }
 
-    /// `weapon` is made with `tuning` (a weapon made anew at an address is
-    /// nothing of the one before it). False when it is tuned and has no room.
-    fn made(&mut self, weapon: WeaponId, tuning: Tuning) -> bool {
+    /// `weapon`'s tuning from now on, whatever it had (a weapon made anew
+    /// at an address is nothing of the one before it). False when it is
+    /// not the stock one and has no room: the weapon has the stock one.
+    fn set(&mut self, weapon: WeaponId, tuning: Tuning) -> bool {
         self.gone(weapon);
         if tuning == Tuning::STOCK {
             return true;
@@ -62,8 +67,29 @@ impl Table {
 
 static TUNED: Lock<Table> = Lock::new(Table::NEW);
 
+/// `weapon` has `tuning` from its next shot and tick until it is destroyed
+/// or tuned again: its config's when it is made, the weapon lab's (patch
+/// 270) at a switch.
+pub fn tune(thread: &Thread, weapon: WeaponId, tuning: Tuning) {
+    let said = TUNED.with(thread, |table| {
+        let room = table.set(weapon, tuning);
+        let first = !room && !table.full;
+        table.full |= !room;
+        first
+    });
+    if said {
+        log::line(&[Piece::Text("recoil: no room for another weapon with its own recoil values; it has none of them")]);
+    }
+}
+
+/// `weapon`'s tuning now: what its config made it, or what the weapon lab
+/// set since.
+pub fn tuning(thread: &Thread, weapon: WeaponId) -> Tuning {
+    TUNED.with(thread, |table| table.tuning(weapon))
+}
+
 fn rule(thread: &Thread, weapon: WeaponId, kick: ::recoil::Kick) -> Weapon {
-    Weapon { kick, tuning: TUNED.with(thread, |table| table.tuning(weapon)) }
+    Weapon { kick, tuning: tuning(thread, weapon) }
 }
 
 /// weapon_core::weapon_core, its recoil loaded: the weapon's own values.
@@ -74,18 +100,9 @@ pub fn on_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Piece::Text(" is no value; the weapon has none of the recoil's new keys")]);
         Tuning::STOCK
     });
-    let said = TUNED.with(ctx.thread(), |table| {
-        let room = table.made(weapon, tuning);
-        let first = !room && !table.full;
-        table.full |= !room;
-        first
-    });
-    if said {
-        log::line(&[Piece::Text("recoil: no room for another weapon with its own recoil values; it has none of them")]);
-    }
+    tune(ctx.thread(), weapon, tuning);
     Flow::Continue
 }
-
 /// ~weapon_core.
 pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(weapon) = second_sight::destroyed(ctx) {
@@ -124,13 +141,13 @@ mod tests {
         let mut table = Table::NEW;
         let (first, second) = (WeaponId::numbered(1), WeaponId::numbered(2));
         let tuned = Tuning { delay_ms: 120, ..Tuning::STOCK };
-        assert!(table.made(first, tuned));
-        assert!(table.made(second, Tuning::STOCK));
+        assert!(table.set(first, tuned));
+        assert!(table.set(second, Tuning::STOCK));
         assert_eq!((table.tuning(first), table.tuning(second)), (tuned, Tuning::STOCK));
         // made anew at the same address with a stock config
-        assert!(table.made(first, Tuning::STOCK));
+        assert!(table.set(first, Tuning::STOCK));
         assert_eq!(table.tuning(first), Tuning::STOCK);
-        assert!(table.made(second, tuned));
+        assert!(table.set(second, tuned));
         table.gone(second);
         assert_eq!(table.tuning(second), Tuning::STOCK);
     }

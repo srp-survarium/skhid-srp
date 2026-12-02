@@ -10,6 +10,7 @@ use technical_skills::dead_mans_switch::Tick;
 use super::config::{ConfigTable, ConfigValue};
 use super::context::Context;
 use super::hook::Thread;
+use super::second_sight::WeaponId;
 use super::world::{floats, read, write_floats};
 use crate::raw;
 
@@ -70,17 +71,6 @@ pub enum Idle {
 
 /// The most rounds a double barrel's magazine may hold.
 pub const DOUBLE_MAGAZINE: u8 = 2;
-
-/// A gun by its address: compared, never read through.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GunId(u32);
-
-impl GunId {
-    #[cfg(test)]
-    pub const fn numbered(number: u32) -> Self {
-        Self(number)
-    }
-}
 
 /// A weapon's items dictionary id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,8 +135,8 @@ unsafe fn tube(tube: raw::ShotgunReloadState) -> Option<[raw::WeaponState; 3]> {
 }
 
 impl<'t> Gun<'t> {
-    pub fn id(&self) -> GunId {
-        GunId(self.weapon.address())
+    pub fn id(&self) -> WeaponId {
+        WeaponId(self.weapon.address())
     }
 
     /// Its weapon's dictionary id.
@@ -227,8 +217,8 @@ impl<'t> Gun<'t> {
         }
     }
 
-    /// Writes `built` into the gun, the copies the game keeps of a value with it: the PID's gains,
-    /// the item's modifier 4. Its inventory weighs itself again, and its user's movement list is
+    /// Writes `built` into the gun, the copy the game keeps of a value with it: the item's
+    /// modifier 4. Its inventory weighs itself again, and its user's movement list is
     /// sorted again at its next read (a node's value changed in place). A state the gun does not
     /// have is not written.
     pub fn write(&self, built: &Built) {
@@ -240,8 +230,6 @@ impl<'t> Gun<'t> {
             *w.melee_damage() = built.melee;
             write_floats(w.dispersion(), built.dispersion);
             write_floats(w.recoil_parameters(), built.recoil);
-            let [.., p, i, d] = built.recoil;
-            write_floats(w.pid_gains(), [p, i, d]);
             *w.shot_interval() = built.shot_interval;
             *w.aim_time() = built.aim_time;
             *w.own_fov_factor() = built.fov_factor;
@@ -365,12 +353,6 @@ pub fn loaded<'t>(ctx: &'t Context<'_>) -> Option<Core<'t>> {
     Some(Core { core, thread: ctx.thread() })
 }
 
-/// A gun being destroyed (`sights.destroyed`).
-pub fn destroyed(ctx: &Context<'_>) -> Option<GunId> {
-    // SAFETY: the site's frame: the weapon at its destructor's entry, as an address only.
-    unsafe { Some(GunId(read(raw::site::sights_destroyed::frame(ctx)?.weapon()))) }
-}
-
 /// A place's tick (`technical.place_tick`, every game, every replay of a tick): its core, and
 /// whether its kit-choice list holds a profile input of `value` that this tick takes.
 pub struct PlaceTick<'t> {
@@ -423,8 +405,8 @@ pub struct Dictionary<'t> {
     _thread: &'t Thread,
 }
 
-/// A bound on the entries walked (the dictionary holds a few hundred).
-const MOST_ENTRIES: usize = 65536;
+/// A bound on the entries walked: an id is a u16 (the dictionary holds a few hundred).
+const MOST_ENTRIES: usize = u16::MAX as usize;
 
 impl<'t> Dictionary<'t> {
     /// # Safety

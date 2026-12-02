@@ -23,7 +23,9 @@ pub fn base(weapon: &Weapon<'_>, stat: Stat) -> Option<f32> {
         Stat::HipSpread | Stat::AimSpread => own.or(Some(1.0)),
         // dictionary_item_params::load 0x2C8420: a modifier it has not is 0.
         Stat::Movement => own.or(Some(0.0)),
-        _ => own,
+        // Patch 274's keys: the rule's own when a config has none (a kick's time, the shot
+        // interval of the game data's fire rate).
+        _ => own.or_else(|| stat.unsaid(weapon.number("parameters", "rounds_per_minute")?)),
     }
 }
 
