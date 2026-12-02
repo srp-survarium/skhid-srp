@@ -173,6 +173,14 @@ Edits (edits.json):
                     whose corners are `faces` (each three points of the vertices file, in model space,
                     within 0.0005 and in the file's order): indices and face_data lose them, the
                     vertices stay; a face not exactly one triangle is refused
+  "packed_skills": [{"file", "table", "modifiers"}]
+                    the skills table (`table`, relative to the edit list: crates/skills-table/skills.tsv)
+                    into the skills tree `file`: each of its skills packed in one of `modifiers` gets its
+                    `levels_amount` and, in each of its levels, its modifier's step (what a rank adds:
+                    the digit's weight of a mixed-radix modifier, 47); the list writes 0 there and
+                    nothing else does. A skill whose levels or description rows (ranks + 1; none for
+                    one rank) are not its ranks, or a skill of the tree that writes the modifier and
+                    is not the table's, is refused
   "files_from_repo": [{"source", "output", "sha256"}]
                     a new animations/ resource from a file of this repo (`source`, relative to
                     the edit list), its bytes pinned by `sha256`; a `.b-spline` must parse as a
@@ -670,6 +678,77 @@ def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
     records.append(value_record(buf, 0, '', as_table(value, vectors)))
     REC.pack_into(buf, off, append_array(buf, records), name, crc, kind, count + 1)
     return count
+
+
+# The kit modifiers the skills table packs ranks into: their keys in the skills tree.
+PACKED_KEYS = {47: 'spot_enemy_traps_modifier'}
+
+
+def skills_table(path):
+    """{skill: (ranks, modifier, values)} of the skills table (crates/skills-table/skills.tsv), in id
+    order; the crate skills-table reads the same file as it compiles."""
+    with open(path, encoding='utf-8') as f:
+        lines = [l.split('\t') for l in f.read().splitlines() if l and not l.startswith('#')]
+    if lines[0] != ['skill', 'ranks', 'packed', 'values']:
+        raise ValueError('%s: the header is skill, ranks, packed, values' % path)
+    out = {}
+    for skill, ranks, packed, values in lines[1:]:
+        if out and int(skill) <= max(out):
+            raise ValueError('%s: %s: the ids are not in order' % (path, skill))
+        out[int(skill)] = (int(ranks), int(packed), None if values == '-' else [float(v) for v in values.split(',')])
+    return out
+
+
+def packed_steps(table, modifier):
+    """{skill: what one of its ranks adds to `modifier`}. 47 is a mixed-radix number, a digit a skill in
+    id order of radix ranks + 1, the last one's negative (technical_skills::weight)."""
+    if modifier != 47:
+        raise ValueError('modifier %d: no packing the table knows' % modifier)
+    skills = [(skill, ranks) for skill, (ranks, m, _) in table.items() if m == modifier]
+    steps, weight = {}, 1
+    for skill, ranks in skills:
+        steps[skill] = weight
+        weight *= ranks + 1
+    last, ranks = skills[-1]
+    if ranks != 1:
+        raise ValueError('modifier 47: its last digit (%d) is negative, a skill of one rank' % last)
+    steps[last] = -steps[last]
+    return steps
+
+
+def packed_skills(buf, table, modifiers):
+    """The table's ranks and steps of `modifiers` written into the skills tree `buf` over the edit list's
+    0s: [walk paths written]."""
+    entries = {int(cell_text(buf, child(buf, e, 'id'))): (i, e)
+               for i, e in enumerate(children(buf, find(buf, 'skills_tree')))}
+    written = []
+    for modifier in modifiers:
+        key, steps = PACKED_KEYS[modifier], packed_steps(table, modifier)
+        for skill, (i, entry) in entries.items():
+            levels = child(buf, entry, 'modifiers')
+            if skill not in steps and levels is not None and any(child(buf, l, key) for l in children(buf, levels)):
+                raise ValueError('skill %d: %s, but the skills table packs no such skill there' % (skill, key))
+        for skill, step in steps.items():
+            if skill not in entries:
+                raise ValueError('skill %d of the skills table: not in the tree' % skill)
+            i, entry = entries[skill]
+            ranks = table[skill][0]
+            levels = children(buf, child(buf, entry, 'modifiers'))
+            # a skill of one rank has no rows of its rank's texts (the stock's own do not)
+            texts = resolve(buf, 'ui/skill_descriptions', entry)
+            rows = len(children(buf, texts[0][1])) if texts else 2
+            if len(levels) != ranks or rows != ranks + 1:
+                raise ValueError('skill %d: %d levels and %d description rows, for %d ranks'
+                                 % (skill, len(levels), rows, ranks))
+            targets = [('levels_amount', child(buf, entry, 'levels_amount'), ranks)] + \
+                [('modifiers[%d]/%s' % (n, key), child(buf, level, key), step) for n, level in enumerate(levels)]
+            for path, off, value in targets:
+                if off is None or cell_text(buf, off) not in ('0', '-0'):
+                    raise ValueError('skill %d: %s, the table writes it over a 0 of the edit list' % (skill, path))
+                write_cell(buf, off, str(value))
+                written.append('/skills_tree[%d]/%s' % (i, path))
+            print('packed skill %d: %d ranks, %+d a rank in modifier %d' % (skill, ranks, step, modifier))
+    return written
 
 
 def items_of(buf, path):
@@ -3010,6 +3089,9 @@ def main():
         grown.setdefault(e['file'], {}).setdefault(table, 0)
         grown[e['file']][table] += 1
         print('item %s += %s' % (table, json.dumps(e['value'], ensure_ascii=False)))
+    for e in edits.get('packed_skills', []):
+        table = skills_table(Path(edits_file).resolve().parent / e['table'])
+        allowed.setdefault(e['file'], set()).update(packed_skills(buf(e['file']), table, e['modifiers']))
     removed = {}
     before_removals = {}  # includes newly copied tables and appended items
     for e in edits.get('remove_item', []):

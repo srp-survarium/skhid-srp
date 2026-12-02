@@ -25,8 +25,10 @@ victim (made-up memory, the game's own code around the sites):
 A constructed match, not a played one. Usage:
     python check_technical_smoke_026g.py ORIGINAL_EXE
 """
+import importlib.util
 import struct
 import sys
+from pathlib import Path
 
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
@@ -39,7 +41,14 @@ DATA = 0x30000000
 STACK = hide.STACK + 0x8000
 GRENADE_VTABLE, GRENADE_SET_VTABLE = 0xA046A0, 0xA0B56C
 QUERY, RELEASE, HIT, W_U8, W_U32 = 0xE5B60, 0xE0210, 0x2D9AE0, 0x1F3DE0, 0x1F48A0
-TOXIC, DENSE = 995328, 4  # a rank of Toxic Smoke (441), of Dense Smoke (402) in modifier 47
+# A rank of Toxic Smoke (441), of Dense Smoke (402) in modifier 47: their steps as packed_skills writes
+# them from the skills table (crates/skills-table/skills.tsv).
+_root = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location('content_edit', _root / 'scripts/content-edit/content_edit.py')
+_content_edit = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_content_edit)
+_STEPS = _content_edit.packed_steps(_content_edit.skills_table(_root / 'crates/skills-table/skills.tsv'), 47)
+TOXIC, DENSE = _STEPS[441], _STEPS[402]
 
 
 def f32(value):

@@ -31,21 +31,17 @@ pub const ABOVE: f32 = 5.0;
 /// A player's eyes above its feet, metres: what is inside the cloud (the gas zones hit the face).
 pub const EYE_HEIGHT: f32 = 1.6;
 
-/// Toxic Smoke's damage a second to an enemy's face, by rank (the stock gas zones: 0.07 to 0.25;
-/// fruit cloud level 1 is 0.07): 0.05, 0.06, 0.07 (the owner, 2026-11-21).
-/// The face's health is 1.
-const TOXIC_RATE: [f32; 4] = [0.0, 0.05, 0.06, 0.07];
-
 impl Skills {
-    /// Dense Smoke (402): how much longer its cloud lasts, ms: its rank's tenth of a puff's life
-    /// ((smoke_duration - 1) x 29 s, in whole ms).
+    /// Dense Smoke (402): how much longer its cloud lasts, ms: (smoke_duration - 1) x a puff's life,
+    /// in whole ms.
     pub fn smoke_extra_ms(self) -> u32 {
-        u32::from(self.dense_smoke.get()) * (PARTICLE_LIFE_MS / 10)
+        self.dense_smoke.percent().saturating_sub(100) * (PARTICLE_LIFE_MS / 100)
     }
 
-    /// Toxic Smoke (441): its smoke's toxic damage a second to an enemy's face (0 without it).
+    /// Toxic Smoke (441): its smoke's toxic damage a second to an enemy's face (0 without it; the
+    /// stock gas zones: 0.07 to 0.25, fruit cloud level 1 0.07; the face's health is 1).
     pub fn toxic_rate(self) -> f32 {
-        self.toxic_smoke.pick(TOXIC_RATE)
+        self.toxic_smoke.value()
     }
 }
 

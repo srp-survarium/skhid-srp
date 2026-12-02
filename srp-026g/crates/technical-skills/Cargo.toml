@@ -8,3 +8,4 @@ workspace = true
 
 [dependencies]
 weapon-pickup = { path = "../weapon-pickup" }
+skills-table = { path = "../skills-table" }

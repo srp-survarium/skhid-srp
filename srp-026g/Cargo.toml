@@ -12,6 +12,7 @@ members = [
   "crates/weapon-pickup",
   "crates/second-sight",
   "crates/recoil",
+  "crates/skills-table",
   "crates/technical-skills",
   "crates/quick-order",
   "crates/ragdoll",

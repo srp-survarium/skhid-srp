@@ -193,29 +193,27 @@ package survarium.player
       {
          var lines:Array = [];
          if(_kit == null) return lines;
-         var rank:Function = _kit.technicalRank;
+         var value:Function = _kit.technicalValue;
          if(smoke(item))
          {
-            skillLine(lines,"st_srp_technical_smoke_duration",1 + 0.1 * rank(402),true);
-            var toxic:Number = [0,5,6,7][rank(441)];
+            skillLine(lines,"st_srp_technical_smoke_duration",value(402),true);
+            // The face's health a second (its health is 1), in %.
+            var toxic:Number = value(441) * 100;
             if(toxic > 0) lines.push({name:LocalizationData.getName("st_srp_technical_toxic_damage"),before:0,after:toxic,
                higherIsBetter:true,postfix:LocalizationData.getName("st_srp_technical_per_second")});
          }
          else if(item.category == ItemCategory.GRENADES)
          {
-            skillLine(lines,"st_srp_technical_friendly_blast",1 - 0.25 * rank(404),false);
+            skillLine(lines,"st_srp_technical_friendly_blast",value(404),false);
          }
          if(item.category == ItemCategory.BOOBY_TRAPS)
          {
-            skillLine(lines,"st_srp_technical_disarm_speed",1 + 0.15 * rank(411),true);
-            var rearm:int = [0,30,20][rank(433)];
+            skillLine(lines,"st_srp_technical_disarm_speed",value(411),true);
+            var rearm:Number = value(433);
             if(rearm > 0) lines.push({name:LocalizationData.getName("st_srp_technical_rearm"),before:0,after:rearm,
                higherIsBetter:false,postfix:LocalizationData.getName("st_srp_medical_seconds")});
          }
-         if(tank(item))
-         {
-            if(rank(442) > 0) skillLine(lines,"st_srp_technical_oxygen_rush",1.1,true);
-         }
+         if(tank(item)) skillLine(lines,"st_srp_technical_oxygen_rush",value(442),true);
          return lines;
       }
 
@@ -229,8 +227,8 @@ package survarium.player
       // kind show it ({icon, prop_id, value}; the card puts them among its own in BonusOrder): the pockets or the pocket size Tank Pocket or Tank
       // Depth adds to a kit that wears it (1031 "Item slots", icon 3, prop 10; 1171 pocket size,
       // icon 17, prop 117); Steady Breath's sway (the boosters' "Sight sway", icon 39, prop 125)
-      // and dispersion (1070's accuracy, icon 7, prop 101), -10 % a rank; Deep Breaths' sprint
-      // energy (1160's "Energy costs", icon 16, prop 116), -20/-30/-40 %; Tank Container's
+      // and dispersion (1070's accuracy, icon 7, prop 101) and Deep Breaths' sprint energy (1160's
+      // "Energy costs", icon 16, prop 116), each its factor less 1 (skills.tsv); Tank Container's
       // artefact container (1040's "Artifact slots", icon 4, prop 9).
       public static function tankBonuses(item:Object) : Array
       {
@@ -240,16 +238,23 @@ package survarium.player
          var size:int = LocalPlayerProfile.technicalRank(414);
          if(pockets > 0) bonuses.push({icon:3,prop_id:10,value:pockets});
          if(size > 0) bonuses.push({icon:17,prop_id:117,value:size});
-         var steady:int = LocalPlayerProfile.technicalRank(403);
-         if(steady > 0)
+         var steady:Number = bonus(403);
+         if(steady != 0)
          {
-            bonuses.push({icon:39,prop_id:125,value:-0.1 * steady});
-            bonuses.push({icon:7,prop_id:101,value:-0.1 * steady});
+            bonuses.push({icon:39,prop_id:125,value:steady});
+            bonuses.push({icon:7,prop_id:101,value:steady});
          }
-         var deep:int = LocalPlayerProfile.technicalRank(431);
-         if(deep > 0) bonuses.push({icon:16,prop_id:116,value:[0,-0.2,-0.3,-0.4][deep]});
+         var deep:Number = bonus(431);
+         if(deep != 0) bonuses.push({icon:16,prop_id:116,value:deep});
          if(PlayerInfo.tankContainer) bonuses.push({icon:4,prop_id:9,value:1});
          return bonuses;
+      }
+
+      // A technical skill's factor at the kit's rank, less 1, as a bonus reads (rounded off its
+      // binary tail: 0.9 - 1 is -0.1).
+      private static function bonus(skill:int) : Number
+      {
+         return Math.round((KitModifiers.value(skill,LocalPlayerProfile.technicalRank(skill)) - 1) * 1000000) / 1000000;
       }
 
       // An oxygen tank: a piece with an oxygen capacity (prop 11).

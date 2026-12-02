@@ -92,23 +92,17 @@ skill never changes what a shot does).
 ## The ranks: modifier 47
 
 Every skill travels packed in kit modifier 47, `spot_enemy_traps`: a mixed-radix number, a digit
-of 0..=ranks per skill, each rank adding its digit's weight (the product of the radices before
-it; `technical_skills::weight`), but Bear Trap's, the last, which takes `LOW` (15,925,248, the
-others' bound) away: every sum lies in -LOW..LOW, each an exact f32 (the tree has 31.8 million
-builds, more than 2^24 non-negative integers hold). The `technical-skills` crate
-(`crates/technical-skills`) parses it once for exe patch 180 and srp; each skill's numbers are
-there and nowhere else. A value that is not a whole number below the bound, or holds both of the
-pair, is no skill at all. Tank Container (445) has no digit: one more one-rank digit would double
-the builds past what the f32 holds, and the exe has nothing to do for it (its data is the
-container, below).
-
-| Order (weight) | Skill (ranks) |
-|---|---|
-| 1, 4, 16, 48 | 401 (3), 402 (3), 403 (2), 404 (2) |
-| 144, 576, 1152, 3456 | 411 (3), 412, 413 (2), 414 (2) |
-| 10368, 20736, 41472, 165888 | 422, 423, 431 (3), 432 |
-| 331776, 995328 | 433 (2), 441 (3) |
-| 3981312, 7962624, -15925248 | 442, 443, 444 |
+of 0..=ranks per skill in id order, each rank adding its digit's weight (the product of the radices
+before it; `technical_skills::weight`), but Bear Trap's, the last, which takes `LOW` (15,925,248,
+the others' bound) away: every sum lies in -LOW..LOW, each an exact f32 (the tree has 31.8 million
+builds, more than 2^24 non-negative integers hold). The skills' ranks and their values by rank are
+the skills table's (`crates/skills-table/skills.tsv`, [skills-table.md](skills-table.md)): the
+`technical-skills` crate (`crates/technical-skills`) parses 47 by it once for exe patch 180 and srp,
+the edit list's `packed_skills` writes each skill's `levels_amount` and weight into the tree from it
+(and prints them), the lobby's `KitModifiers` reads it. A value that is not a whole number below
+the bound, or holds both of the pair, is no skill at all. Tank Container (445) has no digit: one
+more one-rank digit would double the builds past what the f32 holds, and the exe has nothing to do
+for it (its data is the container, below).
 
 Slot 47's evidence (2026-11-08, the exact 0.26g exe, read statically): no call of the modifier
 getter 0x2D5AE0 or its wrappers passes 47 (the getter is read at 44, 46 and 48 around it:

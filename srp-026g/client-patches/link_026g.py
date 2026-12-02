@@ -308,7 +308,7 @@ def crate_files(manifest):
             target = (cargo.parent / dep).resolve()
             if (target / "Cargo.toml").is_file():
                 todo.append(target / "Cargo.toml")
-    for included in re.findall(r'include!\("([^"]+)"\)', "".join(
+    for included in re.findall(r'include(?:_str|_bytes)?!\("([^"]+)"\)', "".join(
             p.read_text() for p in out if p.suffix == ".rs")):
         for p in out:
             candidate = (p.parent / included).resolve()

@@ -1,5 +1,5 @@
 {
-  "_about": "Technical tree (the owner, 2026-11-08 and 2026-11-15; docs/notes/technical-skills.md): the fourth tab (Technical skills), thresholds 0/5/10/15/20, eighteen skills, 27 points (Tank Pocket (413) or Tank Depth (414), an either/or pair in row II). Every skill travels packed in the unused native modifier 47 (spot_enemy_traps), one value a rank at its bit, which exe patch 180 and srp parse: 401 bit 0..1, 402 bit 2..3, 403 bit 4..5, 404 bit 6..7, 411 bit 8..9, 412 bit 10, 413 bit 11, 414 bit 12, 444 bit 13, 422 bit 14, 423 bit 15, 431 bit 16..17, 432 bit 18, 433 bit 19, 441 bit 20..21, 442 bit 22, 443 bit 23. Tank Container (445, row V) has no bit: its data is the container (artefact_slots +1, as 522), which srp leaves out of the block of a kit that wears no oxygen tank. Names and descriptions are st_srp_technical_* in client-patches/localization.",
+  "_about": "Technical tree (docs/notes/technical-skills.md): the fourth tab (Technical skills), rows at 0/4/8/12/16 points, eighteen skills, 31 points (Tank Pocket (413) or Tank Depth (414), an either/or pair in row II). Every skill but Tank Container travels packed in the unused native modifier 47 (spot_enemy_traps), which exe patch 180 and srp parse: its ranks, its place in 47 and its values are the skills table's (crates/skills-table/skills.tsv; docs/notes/skills-table.md), and packed_skills writes each one's levels_amount and its rank's step over this list's 0s. Tank Container (445, row V) is not packed: its data is the container (artefact_slots +1, as 522), which srp leaves out of the block of a kit that wears no oxygen tank. Names and descriptions are st_srp_technical_* in client-patches/localization.",
   "append_entry": [
     {
       "file": "gameplay/skills/skills_tree.options",
@@ -8,7 +8,7 @@
       "unique_key": "id",
       "value": {
         "id": 401,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 0
         },
@@ -51,13 +51,13 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 1
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 1
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 1
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -69,7 +69,7 @@
       "unique_key": "id",
       "value": {
         "id": 402,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 0
         },
@@ -112,13 +112,13 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 4
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 4
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 4
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -130,7 +130,7 @@
       "unique_key": "id",
       "value": {
         "id": 403,
-        "levels_amount": 2,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 0
         },
@@ -167,10 +167,10 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 16
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 16
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -182,7 +182,7 @@
       "unique_key": "id",
       "value": {
         "id": 404,
-        "levels_amount": 2,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 0
         },
@@ -219,10 +219,10 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 48
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 48
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -234,7 +234,7 @@
       "unique_key": "id",
       "value": {
         "id": 411,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 4
         },
@@ -277,13 +277,13 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 144
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 144
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 144
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -295,7 +295,7 @@
       "unique_key": "id",
       "value": {
         "id": 412,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 4
         },
@@ -310,7 +310,7 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 576
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -322,7 +322,7 @@
       "unique_key": "id",
       "value": {
         "id": 413,
-        "levels_amount": 2,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 4,
           "antiskills": [
@@ -361,10 +361,10 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 1152
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 1152
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -376,7 +376,7 @@
       "unique_key": "id",
       "value": {
         "id": 414,
-        "levels_amount": 2,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 4,
           "antiskills": [
@@ -415,10 +415,10 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 3456
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 3456
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -430,7 +430,7 @@
       "unique_key": "id",
       "value": {
         "id": 422,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 8
         },
@@ -445,7 +445,7 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 10368
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -457,7 +457,7 @@
       "unique_key": "id",
       "value": {
         "id": 423,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 8
         },
@@ -472,7 +472,7 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 20736
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -484,7 +484,7 @@
       "unique_key": "id",
       "value": {
         "id": 431,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 8
         },
@@ -527,13 +527,13 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 41472
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 41472
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 41472
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -545,7 +545,7 @@
       "unique_key": "id",
       "value": {
         "id": 432,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 12
         },
@@ -560,7 +560,7 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 165888
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -572,7 +572,7 @@
       "unique_key": "id",
       "value": {
         "id": 433,
-        "levels_amount": 2,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 12
         },
@@ -608,10 +608,10 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 331776
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 331776
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -623,7 +623,7 @@
       "unique_key": "id",
       "value": {
         "id": 441,
-        "levels_amount": 3,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 16
         },
@@ -666,13 +666,13 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 995328
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 995328
+            "spot_enemy_traps_modifier": 0
           },
           {
-            "spot_enemy_traps_modifier": 995328
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -684,7 +684,7 @@
       "unique_key": "id",
       "value": {
         "id": 442,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 12
         },
@@ -699,7 +699,7 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 3981312
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -711,7 +711,7 @@
       "unique_key": "id",
       "value": {
         "id": 443,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 16
         },
@@ -726,7 +726,7 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": 7962624
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -738,7 +738,7 @@
       "unique_key": "id",
       "value": {
         "id": 444,
-        "levels_amount": 1,
+        "levels_amount": 0,
         "preconditions": {
           "branch_points": 16
         },
@@ -753,7 +753,7 @@
         },
         "modifiers": [
           {
-            "spot_enemy_traps_modifier": -15925248
+            "spot_enemy_traps_modifier": 0
           }
         ]
       }
@@ -784,6 +784,15 @@
           }
         ]
       }
+    }
+  ],
+  "packed_skills": [
+    {
+      "file": "gameplay/skills/skills_tree.options",
+      "table": "../../crates/skills-table/skills.tsv",
+      "modifiers": [
+        47
+      ]
     }
   ]
 }
