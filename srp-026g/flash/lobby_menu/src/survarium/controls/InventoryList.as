@@ -27,6 +27,7 @@ package survarium.controls
    import scaleform.clik.events.ListEvent;
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
+   import survarium.data.BonusOrder;
    import survarium.data.Relocation;
    import survarium.Util;
    import survarium.constants.ItemRank;
@@ -228,33 +229,6 @@ package survarium.controls
       // SEARCH_KINDS' words as the search compares them (made once)
       private static var _kindForms:Array;
 
-      // A "+" word names a bonus by the card's text of it (the property's name, in the game's
-      // language) or by these English words, whatever the game's language (owner 2026-11-06: the
-      // words players use): [the property id (gameplay/static_game_parameters ui_properties), its
-      // words: the one players type first, then its English name and others]. Every property a
-      // modification has. The tip lists the first word of each row some item has (listSearchWords;
-      // ties in this order, the most searched first).
-      private static const SEARCH_BONUSES:Array = [
-         [20,"ammo bags pouches ammunition"],[10,"slot item slots device"],
-         [117,"pocket capacity pockets"],[9,"artifact artefact container"],[15,"weight"],
-         [104,"stamina regeneration regen energy"],[102,"aim aiming speed"],[115,"recoil weapon"],
-         [114,"reload speed"],[118,"reload speed"],[6,"armor armour protection"],
-         [103,"regen regeneration health"],[127,"xp experience received exp"],
-         [126,"silver received money"],[105,"movement speed move"],[106,"carry weight limit"],
-         [1,"damage dmg"],[3,"penetration armor armour piercing"],[4,"rpm rate fire firerate"],
-         [2,"spread dispersion accuracy"],[101,"hip dispersion spread accuracy"],
-         [24,"range distance"],[8,"isolation insulation"],[109,"anomaly damage"],
-         [11,"oxygen capacity air"],[12,"healing"],[13,"disinfect"],[17,"pain threshold"],
-         [107,"pain threshold"],[18,"duration"],[19,"activation"],[23,"explosion radius"],
-         [113,"explosion radius"],[112,"device damage"],[108,"collection time"],
-         [110,"use speed"],[111,"success probability chance"],[116,"energy costs stamina"],
-         [119,"chambering time bolt"],[123,"reliability jam"],[124,"respawn time"],
-         [125,"sway sight breath"],[128,"rep scavengers reputation"],
-         [129,"rep black market reputation"],[130,"rep renaissance army reputation"],
-         [131,"rep fringe settlers reputation"],[171,"delay regeneration regen"],
-         [172,"limit regeneration regen"],[173,"recharge artifact artefact time"],
-         [175,"knockback melee stock"]];
-      
       private static const MATCH_WORD:int = 350;
       
       private static const MATCH_PART:int = 300;
@@ -2944,9 +2918,9 @@ package survarium.controls
 
       // The tip's lists from the list's own items (owner 2026-11-06: "many return nothing and as
       // such should not be mentioned"; "bonuses should be sorted by type"): a word for each bonus
-      // some shop or inventory item has (bonusLines; its SEARCH_BONUSES row's first word, once), by
+      // some shop or inventory item has (bonusLines; its BonusOrder row's first word, once), by
       // the group of the first item group (SuperCategory: the shop's tab order) whose items have
-      // it, in the table's order within a group; and each kind some item is (its SEARCH_KINDS row's
+      // it, in BonusOrder's order within a group; and each kind some item is (its SEARCH_KINDS row's
       // first word), in the table's order. Sets, not counts: an item listed twice (the shop's, once
       // a seller) changes nothing. Made when the items come (setupShopItems, setupInventoryData),
       // not as the player types. A bonus or kind no item has still matches; it is not listed.
@@ -2954,10 +2928,10 @@ package survarium.controls
       {
          var wordOf:Object = {};
          var order:Array = [];
-         for each(var row:Array in SEARCH_BONUSES)
+         for each(var row:Object in BonusOrder.lines)
          {
-            var first:String = String(row[1]).split(" ")[0];
-            wordOf[row[0]] = first;
+            var first:String = bonusWords(row)[0];
+            wordOf[row.prop] = first;
             if(order.indexOf(first) == -1)
             {
                order.push(first);
@@ -3162,8 +3136,17 @@ package survarium.controls
          return ids;
       }
 
+      // A BonusOrder row's English words, small letters: its `words` (the one players type first),
+      // then its name's. A "+" word names a bonus by these, whatever the game's language (owner
+      // 2026-11-06: the words players use), and the tip lists the first; every property a card
+      // shows has a row, so a new one is in the search with no edit here.
+      private static function bonusWords(row:Object) : Array
+      {
+         return String(row.words + " " + row.name).toLowerCase().match(/[a-z]+/g);
+      }
+
       // The bonuses a word names: the properties (by id, a set) whose card name (in the game's
-      // language) or English words (SEARCH_BONUSES) have a word starting with it.
+      // language) or English words (bonusWords) have a word starting with it.
       private static function searchBonuses(word:String) : Object
       {
          var texts:Object = {};
@@ -3172,9 +3155,9 @@ package survarium.controls
          {
             texts[description.prop_id] = description.prop_name != null ? String(description.prop_name) : "";
          }
-         for each(var row:Array in SEARCH_BONUSES)
+         for each(var row:Object in BonusOrder.lines)
          {
-            texts[row[0]] = (texts[row[0]] != null ? texts[row[0]] + " " : "") + row[1];
+            texts[row.prop] = (texts[row.prop] != null ? texts[row.prop] + " " : "") + bonusWords(row).join(" ");
          }
          var ids:Object = {};
          for(var id:String in texts)

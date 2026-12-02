@@ -216,6 +216,7 @@ fn guessed_context(mask: u32) -> Context<'static> {
         inventory: None,
         dict_ids: None,
         artefact_hunt: None,
+        catch_the_battery: None,
     }
 }
 

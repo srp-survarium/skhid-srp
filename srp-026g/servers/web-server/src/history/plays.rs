@@ -107,7 +107,7 @@ impl Tally {
             Winner::SecondTeam => self.wins[1] += played.matches,
             Winner::Draw => self.draws += played.matches,
             Winner::Unknown => self.unknown += played.matches,
-            Winner::MostKills => self.solo += played.matches,
+            Winner::Solo => self.solo += played.matches,
         }
     }
 
@@ -264,14 +264,15 @@ fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
     }
 }
 
-/// Whether a mode is a free-for-all, plain or with a twist.
+/// Whether a mode is a free-for-all's version: plain, with a twist, or Catch the Battery.
 fn is_free_for_all(mode: KeptMode) -> bool {
-    matches!(mode, KeptMode::Known(lobby) if lobby.mode() == GameMode::FreeForAll)
+    matches!(mode, KeptMode::Known(lobby) if lobby.is_free_for_all_version())
 }
 
 /// A match's mode as the boards count it: its own, but every free-for-all
-/// (plain, the Racket, the Saloon, the Roulette, the Pistols) one, the free-for-all (the
-/// owner, 2026-11-26: all of them one Free for all, each version under it).
+/// (plain, the Racket, the Saloon, the Roulette, the Pistols, Catch the Battery) one, the
+/// free-for-all (the owner, 2026-11-26: all of them one Free for all, each version under it;
+/// 2026-12-02: "it should be ffa: catch the battery").
 /// The match lists still name a match by its own.
 fn counted_as(mode: KeptMode) -> KeptMode {
     if is_free_for_all(mode) {
@@ -293,9 +294,9 @@ fn version_of(mode: KeptMode) -> KeptMode {
 /// The modes in the order the rooms' create window lists them
 /// (`RoomsCreate.as`, `MODE_ORDER`; a test holds the two together): the
 /// protective device's three kinds together, then Team Deathmatch, Research,
-/// Freeze Tag, the free-for-all and Artifact Hunt (the owner, 2026-11-26:
+/// Freeze Tag, the free-for-all, Artifact Hunt and Catch the Battery (the owner, 2026-11-26:
 /// "Blackout next to the other Protective Device").
-const MODE_ORDER: [GameMode; 8] = [
+const MODE_ORDER: [GameMode; 9] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
     GameMode::Blackout,
@@ -304,6 +305,7 @@ const MODE_ORDER: [GameMode; 8] = [
     GameMode::FreezeTag,
     GameMode::FreeForAll,
     GameMode::ArtefactHunt,
+    GameMode::CatchTheBattery,
 ];
 
 /// Where a mode stands in the boards' lists: its mode's place in
@@ -349,7 +351,7 @@ fn map_fields(face: Option<&MapMode>, lang: Lang) -> Value {
 
 /// Whether a match had sides: not a free-for-all (nor any of its twists).
 fn team_match(mode: KeptMode, winner: Winner) -> bool {
-    !is_free_for_all(mode) && winner != Winner::MostKills
+    !is_free_for_all(mode) && winner != Winner::Solo
 }
 
 /// The weathers of a map's matches in `ids`' tallies (each its map id), day,
@@ -673,7 +675,7 @@ mod tests {
                 played(rain.id, tdm, Winner::Draw, 2),
                 played(port_day.id, tdm, Winner::SecondTeam, 1),
                 played(port_rain.id, tdm, Winner::FirstTeam, 1),
-                played(free.id, LobbyMode::Racket, Winner::MostKills, 5),
+                played(free.id, LobbyMode::Racket, Winner::Solo, 5),
             ],
             steps: Vec::new(),
         };
@@ -811,11 +813,11 @@ mod tests {
         let tdm = maps::playable().find(|map| map.mode == GameMode::TeamDeathmatch && map.level == free.level);
         let plain = LobbyMode::Plain(GameMode::FreeForAll);
         let mut played_list = vec![
-            played(free.id, plain, Winner::MostKills, 2),
-            played(free.id, LobbyMode::Roulette(Band::Low), Winner::MostKills, 1),
-            played(free.id, LobbyMode::Roulette(Band::High), Winner::MostKills, 3),
-            played(free.id, LobbyMode::Racket, Winner::MostKills, 1),
-            played(free.id, LobbyMode::Pistols, Winner::MostKills, 1),
+            played(free.id, plain, Winner::Solo, 2),
+            played(free.id, LobbyMode::Roulette(Band::Low), Winner::Solo, 1),
+            played(free.id, LobbyMode::Roulette(Band::High), Winner::Solo, 3),
+            played(free.id, LobbyMode::Racket, Winner::Solo, 1),
+            played(free.id, LobbyMode::Pistols, Winner::Solo, 1),
         ];
         if let Some(tdm) = tdm {
             played_list.push(played(tdm.id, LobbyMode::Plain(GameMode::TeamDeathmatch), Winner::FirstTeam, 1));
@@ -948,7 +950,15 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["Free for all", "FFA: Racket", "FFA: Saloon", "FFA: Saloon (Winchester)", "FFA: Roulette", "FFA: Pistols"]
+            [
+                "Free for all",
+                "FFA: Racket",
+                "FFA: Saloon",
+                "FFA: Saloon (Winchester)",
+                "FFA: Roulette",
+                "FFA: Pistols",
+                "FFA: Catch the Battery"
+            ]
         );
     }
 

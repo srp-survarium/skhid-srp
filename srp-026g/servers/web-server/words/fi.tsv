@@ -488,6 +488,9 @@ Time limit {0}: more points wins.	Aikaraja {0}: enemmän pisteitä voittaa.
 Every player for himself.	Jokainen omillaan.
 First to {0} kills wins.	Ensimmäinen, jolla on {0} tappoa, voittaa.
 Time limit {0}: most kills wins.	Aikaraja {0}: eniten tappoja voittaa.
+Carry a battery: your held time counts, through deaths and drops.	Kanna akkua: pitoaika lasketaan, ja se säilyy kuoleman ja akun menettämisen jälkeenkin.
+First to hold a battery for {0} in all wins.	Ensimmäisenä yhteensä {0} akkua pitänyt voittaa.
+Time limit {0}: the longest held time wins.	Aikaraja {0}: pisin pitoaika voittaa.
 Public rooms: each FFA card draws a version.	Julkiset huoneet: jokainen FFA-kortti arpoo muunnelman.
 Private rooms: plain FFA only.	Yksityiset huoneet: vain tavallinen FFA.
 A lethal hit freezes you in place.	Kuolettava osuma jäädyttää sinut paikallesi.
@@ -1005,6 +1008,7 @@ Protective device: blackout	Suojalaite: sähkökatko
 Free for all	Kaikki kaikkia vastaan
 Freeze Tag	Jäädytys
 Artifact Hunt	Artefaktijahti
+FFA: Catch the Battery	FFA: Nappaa akku
 FFA: Racket	FFA: Meteli
 FFA: Saloon	FFA: Saluuna
 FFA: Saloon (Winchester)	FFA: Saluuna (Winchester)
@@ -1033,6 +1037,7 @@ Sold by the factions	Ryhmittymien myymät
 Badges	Kunniamerkit
 Drops	Pudotukset
 Original drops	Alkuperäiset pudotukset
+Original premium	Alkuperäiset premium
 Given	Annetut
 Each faction sells its own for silver.	Kukin ryhmittymä myy omiaan hopealla.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Myydään hopealla: ryhmittymän merkkiä se ryhmittymä nimessä olevasta arvosta alkaen, muita jokainen kauppias.

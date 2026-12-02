@@ -116,6 +116,7 @@ mod artefact_hunt_cap;
 /// A player's battery events pay at most N times per kind, N the map's
 /// batteries (the owner's rule against farming them).
 mod battery_cap;
+mod catch_battery_cap;
 mod client_report;
 mod resource_checks;
 mod executable;

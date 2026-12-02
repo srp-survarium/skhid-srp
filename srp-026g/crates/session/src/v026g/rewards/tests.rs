@@ -62,6 +62,7 @@ fn player(place: u8, team: u8, name: &str, statistics: PlayerStatistics) -> Play
         pay_statistics: None,
         supplies: None,
         weapons: Vec::new(),
+        held: None,
     }
 }
 
@@ -3555,6 +3556,13 @@ fn a_drop_card_on_a_pve_match_rolls_at_the_drop_cap() {
     assert!(pvp_above > 10, "{pvp_above} PvP cards above {top}");
 }
 
+/// [`solo_columns`] of rows that held no battery, as a free-for-all's.
+fn ffa_columns(rows: &mut Vec<ResultRow>) {
+    let mut ranked: Vec<(ResultRow, HeldMs)> = rows.drain(..).map(|row| (row, HeldMs::ZERO)).collect();
+    solo_columns(&mut ranked);
+    rows.extend(ranked.into_iter().map(|(row, _)| row));
+}
+
 fn ffa_row(player_id: u32, score: u16, kills: u16, deaths: u16) -> ResultRow {
     ResultRow {
         name: format!("p{player_id}"),
@@ -4305,7 +4313,7 @@ fn a_free_for_alls_history_keeps_its_winners_by_kills() {
         .settle(&ffa_result(players), &store, &terms(), &mut Rng::new(1))
         .unwrap();
     let record = &history_of(&results)[0];
-    assert_eq!(record.info.winner, history::Winner::MostKills);
+    assert_eq!(record.info.winner, history::Winner::Solo);
     // Each its own side: placed among everyone, by kills (a tie: the roster's order).
     let places: Vec<u8> = record.players.iter().map(|player| player.line.place).collect();
     assert_eq!(places, [3, 1, 4, 2]);

@@ -2553,6 +2553,8 @@ st_finish_match_mode_05_loser_message	Поразка. Команда супро�
 st_finish_match_mode_05_winner_message	Перемога! Ваша команда завершила дослідження аномальної активності
 st_finish_match_mode_08_loser_message	Поразка. Найбільше вбивств не у вас
 st_finish_match_mode_08_winner_message	Перемога! У вас найбільше вбивств
+st_finish_match_mode_19_loser_message	Поразка. Хтось тримав батарею довше за вас
+st_finish_match_mode_19_winner_message	Перемога! Ви найдовше тримали батарею
 st_first_weapon_action	Зброя 1
 st_fix	Полагодити
 st_fn_fnc_description	Бельгійська штурмова гвинтівка під боєприпас 5.56х45. Розроблена FN Herstal у 70-х роках для бельгійської армії; ліцензійні версії служать у Швеції та Індонезії. Магазин на 30 набоїв. Вогонь: одиничний і автоматичний.
@@ -2904,6 +2906,8 @@ st_mode_12_description	Заморозьте всіх суперників. Пе�
 st_mode_12_name	Заморожування
 st_mode_13_description	Знайдіть артефакт "Сяйво Лісу" і принесіть його на базу. Зберіть 5 артефактів, щоб перемогти.
 st_mode_13_name	Полювання на артефакт
+st_mode_19_description	Кожен сам за себе. Час, поки ви несете батарею, зараховується і не зникає після смерті та втрати батареї. Перемагає перший, хто протримає батарею 2:00 загалом; якщо час спливе, перемагає той, хто тримав її найдовше.
+st_mode_19_name	FFA: Злови батарею
 st_modification_screen_edit_decal_hint	Щоб змінити розмір і положення нашивки, натисніть на її слот
 st_modification_screen_hint	Перетягніть камуфляж або нашивку з вашого інвентарю у відповідний слот модифікації предмета
 st_modified	Модифіковано
@@ -4213,12 +4217,12 @@ st_srp_medical_323_description	Поки діє знеболювальне, зм�
 st_srp_medical_323_name	Непохитний
 st_srp_medical_324_description	Коли антитоксин починає діяти, відновлення енергії:
 st_srp_medical_324_name	Друге дихання
-st_srp_medical_331_description	Замінює комірку додаткової зброї додатковою кишенею для припасів.
-st_srp_medical_331_name	Кишеня для припасів
 st_srp_medical_332_description	Бонус до максимального здоров'я рук і ніг (больовий поріг не підвищує):
 st_srp_medical_332_name	Міцні кістки
 st_srp_medical_333_description	Поки діє антитоксин, бонус до швидкості перезарядки:
 st_srp_medical_333_name	Зосередженість
+st_srp_medical_334_description	Регенерація здоров'я відновлює його повністю, а не лише частково.
+st_srp_medical_334_name	Повне відновлення
 st_srp_medical_342_description	Зменшення шкоди, отримуваної від союзників:
 st_srp_medical_342_name	Брати по зброї
 st_srp_medical_seconds	 s
@@ -4237,6 +4241,7 @@ st_srp_microphone	Мікрофон
 st_srp_microphone_default	За замовчуванням
 st_srp_mode_artefact_hunt	Полювання на артефакт
 st_srp_mode_blackout	Захисний пристрій: блекаут
+st_srp_mode_catch_the_battery	FFA: Злови батарею
 st_srp_mode_chargers	Захисний пристрій: зарядники
 st_srp_mode_cowboy	FFA: Салун
 st_srp_mode_cowboy_winchester	FFA: Салун (Вінчестер)
@@ -4589,6 +4594,7 @@ st_stamina_spending_speed_name	Витривалість
 st_start_chat_action	Чат
 st_start_match_welcome_message	Знайдіть батареї і доставте їх на базу!
 st_start_match_welcome_message_13	Полювання на артефакт. Доставте артефакт на базу своєї команди
+st_start_match_welcome_message_19	FFA: Злови батарею. Утримай батарею %1$s, щоб перемогти
 st_start_match_welcome_message_2	Знайдіть і захистіть місця зарядки батарей!
 st_start_match_welcome_message_3	Знищіть якомога більше супротивників!
 st_start_match_welcome_message_5	Знайдіть і захопіть дослідницькі установки!

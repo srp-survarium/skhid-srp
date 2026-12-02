@@ -174,14 +174,16 @@ TYPES["BatteryState"] = {
 # path never taken), and what the game passes them: a query, a kill's data
 # (none for a match's start), the core, the world's writer and reader, the
 # hud state.
-for _view in ("HuntCook", "HuntRule"):
+# Patch 270's (vostok::catch_battery) the same way.
+for _view in ("HuntCook", "HuntRule", "CtbCook", "CtbRule"):
     TYPES[_view] = {
         "raw": f"Option<{_view}>", "fallible": True,
         "build": f"{_view}::from_raw(&thread, {{a}})",
         "orig_type": f"&mut {_view}", "orig_raw": "Some({n}.raw())",
         "pass": "&mut {n}", "null": "{a}",
     }
-for _view, _kind in (("RuleQuery", "RuleQuery"), ("TickRule", "HuntRule"), ("RuleEvent", "KillEvent"), ("RuleCore", "CoreWorld"),
+for _view, _kind in (("RuleQuery", "RuleQuery"), ("TickRule", "HuntRule"), ("CtbTickRule", "CtbRule"),
+                     ("RuleEvent", "KillEvent"), ("RuleCore", "CoreWorld"),
                      ("RuleWriter", "BufferWriter"), ("RuleReader", "BufferReader"), ("HudState", "MatchHudState")):
     TYPES[_view] = {
         "raw": f"Option<{_kind}>",

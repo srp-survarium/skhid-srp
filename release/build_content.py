@@ -690,15 +690,13 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
     the movie as it is in `world` (with what the packs drew: flash_tree.py recoded). So whatever the
     manifest makes is what the movie shows, and nothing of it is kept by hand. Cached by the movie,
     its tree, the tables' bytes and the programs."""
-    sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
-    import flash_tree
     stand_in = os.environ.get('SKHID_TEST_BUILD_MOVIE')
     programs = files_digest(sorted((tree / 'tools' / 'actionscript').glob('*.py'))
                             + [tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py']
                             + [Path(p) for p in (tools,) if p])
     for kind, name, _, _, at in rows:
         movie_dir = tree / 'srp-026g' / 'flash' / name
-        if kind != 'movie' or not flash_tree.load(movie_dir).get('derived'):
+        if kind != 'movie' or not json.loads((movie_dir / 'movie.json').read_text()).get('derived'):
             continue
         if stand_in:
             print(f'  movie {name}: its derived tables not made (SKHID_TEST_BUILD_MOVIE)')
@@ -706,6 +704,8 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
         if not derive_bin:
             raise Problem(f'{at}: movie {name} derives tables from the game data: --derive-bin must name '
                           'srp-lobby-tables')
+        sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
+        import flash_tree
         spec = flash_tree.load(movie_dir)
         over, out = work / 'derived' / name / 'files', work / 'derived' / name / 'tables'
         over.mkdir(parents=True)

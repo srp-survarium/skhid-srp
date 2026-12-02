@@ -40,7 +40,7 @@ holds one, the Keeper of the Sun's too (`modifications.tsv`). The +5 % below is 
 - **The other choice** (the owner may switch to it): keep only +5 % experience (1240, the bonus all
   four share, as the silver one all golden weapons share), the reputation bonus goes; rank 1, two
   craft places. It changes the patch (1250 / 1260 removed, not granted), the pieces' `start` in `items.tsv`
-  and the lobby's `PREMIUM_ARMOUR_BONUSES`; the one-time grant would then give 1240 only.
+  (the lobby's `ItemCopies` follows); the one-time grant would then give 1240 only.
 - **Upgradable as the plain piece:** same item level, so the same craft and reroll prices and
   chances; the premium bonuses reroll as any modification (a failed craft takes none, owner
   2026-10-23, `craft-menu.md`); gone, it does not come back (drop weight 0).

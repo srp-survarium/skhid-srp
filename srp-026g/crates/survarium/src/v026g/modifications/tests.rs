@@ -1035,7 +1035,7 @@ fn lobby_bonus_order() -> Vec<u32> {
     let table =
         include_str!("../../../../../flash/lobby_menu/tables/survarium/data/BonusOrder.tsv");
     let mut lines = table.lines().filter(|line| !line.starts_with('#'));
-    assert_eq!(lines.next(), Some("list\tprop:int\tname:String"));
+    assert_eq!(lines.next(), Some("list\tprop:int\tname:String\twords:String"));
     let props: Vec<u32> = lines
         .map(|line| line.split('\t').nth(1).unwrap().parse().unwrap())
         .collect();

@@ -2553,6 +2553,8 @@ st_finish_match_mode_05_loser_message	Poraz. Neprijateljska ekipa dovršila je i
 st_finish_match_mode_05_winner_message	Pobjeda! Vaša je ekipa dovršila istraživanje anomalne aktivnosti
 st_finish_match_mode_08_loser_message	Poraz. Nemate najviše ubojstava
 st_finish_match_mode_08_winner_message	Pobjeda! Imate najviše ubojstava
+st_finish_match_mode_19_loser_message	Poraz. Netko je držao bateriju dulje od vas
+st_finish_match_mode_19_winner_message	Pobjeda! Najdulje ste držali bateriju
 st_first_weapon_action	Oružje 1
 st_fix	Popravi
 st_fn_fnc_description	Belgijska jurišna puška, streljivo: 5.56x45. Razvio ju je FN Herstal 1970-ih, a usvojila belgijska vojska. Licencne inačice koriste se u Švedskoj i Indoneziji. Ima spremnik za 30 metaka. Omogućuje pojedinačnu i automatsku paljbu.
@@ -2904,6 +2906,8 @@ st_mode_12_description	Zamrzni sve protivnike. Pobjeđuje prvi tim koji osvoji 5
 st_mode_12_name	Zamrzavanje
 st_mode_13_description	Pronađite artefakt "Sjaj Šume" i dostavite ga u svoju bazu. Prikupite 5 artefakata za pobjedu.
 st_mode_13_name	Lov na artefakt
+st_mode_19_description	Svaki se vojnik bori za sebe. Vrijeme dok nosite bateriju se broji i ostaje i nakon smrti i gubitka baterije. Pobjeđuje onaj tko prvi zadrži bateriju ukupno 2:00; kad istekne vrijeme, pobjeđuje onaj tko ju je najdulje držao.
+st_mode_19_name	Svatko za sebe: Uhvati bateriju
 st_modification_screen_edit_decal_hint	Za promjenu veličine i položaja oznake kliknite na njezino mjesto
 st_modification_screen_hint	Povucite kamuflažu ili oznaku iz inventara na mjesto za modifikaciju predmeta
 st_modified	Modificirano
@@ -4213,12 +4217,12 @@ st_srp_medical_323_description	Dok analgetik djeluje, smanjenje zaustavne moći 
 st_srp_medical_323_name	Nepokolebljiv
 st_srp_medical_324_description	Kad antitoksin počne djelovati, vraćena izdržljivost:
 st_srp_medical_324_name	Drugi dah
-st_srp_medical_331_description	Zamjenjuje mjesto za sporedno oružje dodatnim džepom za zalihe.
-st_srp_medical_331_name	Džep za zalihe
 st_srp_medical_332_description	Bonus najvećem zdravlju ruku i nogu (ne povećava prag boli):
 st_srp_medical_332_name	Čvrste kosti
 st_srp_medical_333_description	Dok antitoksin djeluje, bonus brzini punjenja:
 st_srp_medical_333_name	Koncentracija
+st_srp_medical_334_description	Obnova zdravlja vraća ga u potpunosti, a ne samo djelomično.
+st_srp_medical_334_name	Potpuni oporavak
 st_srp_medical_342_description	Smanjenje štete primljene od saveznika:
 st_srp_medical_342_name	Braća po oružju
 st_srp_medical_seconds	 s
@@ -4237,6 +4241,7 @@ st_srp_microphone	Mikrofon
 st_srp_microphone_default	Zadano
 st_srp_mode_artefact_hunt	Lov na artefakt
 st_srp_mode_blackout	Zaštitni uređaj: zamračenje
+st_srp_mode_catch_the_battery	Svatko za sebe: Uhvati bateriju
 st_srp_mode_chargers	Zaštitni uređaj: punjači
 st_srp_mode_cowboy	Svatko za sebe: Saloon
 st_srp_mode_cowboy_winchester	Svatko za sebe: Saloon (Winchester)
@@ -4589,6 +4594,7 @@ st_stamina_spending_speed_name	Izdržljivost
 st_start_chat_action	Razgovor
 st_start_match_welcome_message	Pronađite baterije i dostavite ih u svoju bazu!
 st_start_match_welcome_message_13	Lov na artefakt. Donesi artefakt u bazu svog tima
+st_start_match_welcome_message_19	Svatko za sebe: Uhvati bateriju. Zadrži bateriju %1$s za pobjedu
 st_start_match_welcome_message_2	Pronađite i zaštitite postaje za punjenje baterija!
 st_start_match_welcome_message_3	Eliminirajte što više neprijatelja!
 st_start_match_welcome_message_5	Pronađite i zauzmite istraživačke uređaje!

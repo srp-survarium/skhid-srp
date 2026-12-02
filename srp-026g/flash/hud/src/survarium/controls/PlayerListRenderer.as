@@ -11,6 +11,7 @@ package survarium.controls
    import survarium.constants.Colors;
    import survarium.constants.SquadState;
    import survarium.constants.TeamSide;
+   import survarium.modes.CatchBatteryState;
    import survarium.modes.FrozenPlaces;
    
    public class PlayerListRenderer extends Button implements IListItemRenderer
@@ -104,7 +105,9 @@ package survarium.controls
             }
             this.ui_kills.text = _data.kills;
             this.ui_deaths.text = _data.deaths;
-            this.ui_rank.text = _data.rank;
+            // The Tab row's points column is ui_rank (the hud's row has no ui_score). Catch the Battery
+            // (PlayerList.held): the held time, m:ss, in its place.
+            this.ui_rank.text = _data.held == undefined ? _data.rank : CatchBatteryState.clock(int(_data.held));
             if(this.ui_score)
             {
                this.ui_score.text = _data.score;

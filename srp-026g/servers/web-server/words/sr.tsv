@@ -488,6 +488,9 @@ Time limit {0}: more points wins.	Vremensko ograničenje {0}: pobeđuje više po
 Every player for himself.	Svako za sebe.
 First to {0} kills wins.	Pobeđuje prvi sa {0} ubistava.
 Time limit {0}: most kills wins.	Vremensko ograničenje {0}: pobeđuje najviše ubistava.
+Carry a battery: your held time counts, through deaths and drops.	Nosite bateriju: vreme držanja se računa i ostaje posle smrti i gubitka baterije.
+First to hold a battery for {0} in all wins.	Pobeđuje prvi ko zadrži bateriju ukupno {0}.
+Time limit {0}: the longest held time wins.	Vremensko ograničenje {0}: pobeđuje najduže vreme sa baterijom.
 Public rooms: each FFA card draws a version.	Javne sobe: svaka FFA karta izvlači varijantu.
 Private rooms: plain FFA only.	Privatne sobe: samo obični FFA.
 A lethal hit freezes you in place.	Smrtonosni pogodak te zamrzava na mestu.
@@ -1005,6 +1008,7 @@ Protective device: blackout	Zaštitni uređaj: zamračenje
 Free for all	Svako protiv svakoga
 Freeze Tag	Zamrzavanje
 Artifact Hunt	Lov na artefakt
+FFA: Catch the Battery	FFA: Uhvati bateriju
 FFA: Racket	FFA: Galama
 FFA: Saloon	FFA: Salun
 FFA: Saloon (Winchester)	FFA: Salun (Winchester)
@@ -1033,6 +1037,7 @@ Sold by the factions	Prodaju frakcije
 Badges	Bedževi
 Drops	Dropovi
 Original drops	Originalni dropovi
+Original premium	Originalni premijum
 Given	Dodeljuju se
 Each faction sells its own for silver.	Svaka frakcija prodaje svoje za srebro.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Prodaju se za srebro: bedž frakcije prodaje ta frakcija od čina koji nosi u imenu, ostale svaki trgovac.
