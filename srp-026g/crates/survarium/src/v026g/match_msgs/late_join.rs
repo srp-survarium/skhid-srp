@@ -17,7 +17,9 @@ const PREPARE_HEADER: usize = 14;
 pub const PREPARED_SIZE: usize = 20;
 /// D8's debug byte is 0x80/0x81 for dialect 1; with world load receipts
 /// 0x02 more (0x82/0x83), and with the exact-tick upload requests
-/// (`srp_validate::messages::EXACT_WORLDS`, patch 211) 0x04 more (0x86/0x87).
+/// (`srp_validate::messages::EXACT_WORLDS`, patch 211) 0x04 more (0x86/0x87),
+/// and with a resync's replay carried in its world
+/// (`srp_validate::messages::CARRIED_REPLAY`, patch 277) 0x08 more (0x8E/0x8F).
 /// The low bit enables debug logging in either dialect.
 /// The stock writer sends 0 or 0xff: testing bit 7 alone is insufficient.
 /// Released snapshot-upload patches do not support this dialect.
@@ -36,7 +38,7 @@ pub fn spoken_by(revision: u8) -> bool {
 }
 
 pub fn has_connect_capability(debug: u8) -> bool {
-    debug & !0x07 == CONNECT_CAPABILITY
+    debug & !0x0F == CONNECT_CAPABILITY
 }
 
 /// Whether a game of the dialect sends load receipts (0x02).
@@ -48,6 +50,12 @@ pub fn has_world_receipts(debug: u8) -> bool {
 /// (`srp_validate::messages::EXACT_WORLDS`).
 pub fn has_exact_worlds(debug: u8) -> bool {
     has_connect_capability(debug) && debug & srp_validate::messages::EXACT_WORLDS != 0
+}
+
+/// Whether a game of the dialect takes a resync's replay inside its world
+/// (`srp_validate::messages::CARRIED_REPLAY`, `srp_validate::carried`).
+pub fn has_carried_replay(debug: u8) -> bool {
+    has_connect_capability(debug) && debug & srp_validate::messages::CARRIED_REPLAY != 0
 }
 
 /// Binds an acknowledgement to one match and one immutable profile proposal.

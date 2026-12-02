@@ -72,7 +72,9 @@ fn parse<'s>(state: &'s [u8], game: Option<Match>, hunt: Option<&artefact_hunt_r
     -> Result<world::Frame<'s>, Failure> {
     let (time, body) = state.split_first_chunk::<4>().ok_or(Failure::NoTime)?;
     let context = game.ok_or(Failure::NoMatch)?.context(u32::from_le_bytes(*time), hunt);
-    let frame = world::frame(body, context.places).map_err(Failure::Invalid)?;
+    // A resync's world may carry its replay after the effects (patch 277,
+    // `srp_validate::carried`): checked here with the world, fed in by patch 277.
+    let (frame, _replay) = world::sent_frame(body, context.places, time.len()).map_err(Failure::Invalid)?;
     world::validate_frame(&frame, &context).map_err(Failure::Invalid)?;
     Ok(frame)
 }

@@ -112,6 +112,10 @@ impl UploadRequest {
 /// world receipts' 0x02 ([`crate::recovery::CONNECT_CAPABILITY`]).
 pub const EXACT_WORLDS: u8 = 0x04;
 
+/// The bit of 0xD8's debug byte by which a game says it takes a resync's
+/// replay inside its world (patch 277, [`crate::carried`]).
+pub const CARRIED_REPLAY: u8 = 0x08;
+
 /// Bit 30 of an input's actions: the second sight's switch key
 /// (`scope_next`, client patch 206), on its press only. With bit 29 (client
 /// patches 78 and 85's command marker) and bit 31 (the native per-input flag)

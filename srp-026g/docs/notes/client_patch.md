@@ -5775,3 +5775,41 @@ New engine rows `engine_new_packet` and `engine_enqueue`; a new field `survarium
 0x37A0E0's ESP+4 and 0x379640's two slots (the earlier ones were inferred). On the wire: `46 0B`
 and the item id, little-endian: 6 bytes. Nothing a match computes. **Not played**; no Unicorn check
 yet.
+
+### 3.128 A resync's world carries its replay (written 2026-12-02, README patch 277; the rules: match.md section 30) — read in the code; built, no check run, not played
+
+**Why.** A resync's replay went as messages and the world only once they were acked (a round trip):
+a relay that came after the load would be moved (match.md 5.1), and the match's messages are not
+ordered (transport.md 4: ordering is the receiver's per-id table, and no match id has it). One 0xE8
+that holds both cannot come in halves.
+
+**What the game reads of a world** (PROVEN, 2026-12-02): `process_dynamic_match_info` 0x27BFF0 hands
+the world to `0x2D0B70` through a reader: the packet's (raw, 0x27C109) or one built over its unpack
+buffer from ESI and EDX (0x27C0D0..0x27C0D6). `game_state_history_item::deserialize` 0x324D80 reads
+the time, the mask, the player blocks and the six u16-prefixed sections from the cursor and returns
+(`ret 8`, 0x325140) without reading the reader's begin or size: bytes after the effects are never
+read. The dispatcher's reader is the message's own (`on_match_packet_received` 0x27A300, `[ebp+0Ch]`);
+past the handler only the journal (off, patch 14) re-reads it (0x27A710).
+
+**The tail** (`srp_validate::carried`): after the effects, "SRPR", a u16 count, then each message's id
+(0xE9, 0xEA, 0xEB, 0xEC or 0xF3) and its payload of the id's fixed length. Patch 87 parses it with the
+world (`world::sent_frame`): the world is what `world_frame::Frame::parse_front` walks, the rest must
+be that tail, whole, and each payload passes the dispatch's check (`messages::check`). A game says it
+takes one in its 0xD8: `late_join_026g.asm`'s connect_capability writes 0x8E/0x8F (0x08,
+`messages::CARRIED_REPLAY`).
+
+**Patch 277** (`world_replay.rs`): lohooks at `world_load.unpacked` and `world_load.raw`, order 2
+after patch 87's order 1 (a refused world ends the chain). For each message, a reader of ours at its
+payload (`BufferReaderStorage`) goes to the handler the dispatch's case would call (re-kit,
+engine_026g.tsv): `receive_player_input` 0x27C280 (EDI the client; the reader, the id; `ret 8`),
+`receive_profile_input` 0x27C980 (EAX the reader; the client, the id; `ret 8`; new re-kit rows),
+`process_player_entered_match` 0x27C5F0 (EDI the reader; the client; `ret 4`) and
+`process_player_left_match` 0x27C690 (ESI the client; the reader; `ret 4`). Each reads its tick
+against the match wrapper's clock (+191B8h, set by this sync's 0xE5) as a relay that came just
+before the world. Then, for a raw world, the packet's reader ends at the world (`end_at_world`), so
+the native load reads it to its end as before. A stale generation returns before the sites
+(0x27C02E).
+
+**Not proven:** that every handler behaves inside the 0xE8 handler as it does at the dispatch (they
+read only the reader and the client's match wrapper; not run); the unpack buffer's 0xF000 bytes
+bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).

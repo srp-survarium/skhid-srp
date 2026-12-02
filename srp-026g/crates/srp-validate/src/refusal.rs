@@ -507,6 +507,17 @@ pub enum Reason {
     UploadRequestForm {
         first: u8,
     },
+    /// A 0xE8's bytes after the world that do not start with
+    /// `carried::MAGIC`.
+    CarriedMagic,
+    /// A carried message of an id a replay is not made of.
+    CarriedMessage {
+        id: u8,
+    },
+    /// Bytes after a carried replay's last message.
+    CarriedTrailing {
+        len: usize,
+    },
 
     // 0xE4's options.
     OptionsTooLarge {
@@ -935,6 +946,11 @@ impl fmt::Display for Reason {
             Reason::UploadRequestForm { first } => {
                 write!(f, "an upload request of form {first:#04x}, not 1")
             }
+            Reason::CarriedMagic => f.write_str("bytes after the world that are no carried replay"),
+            Reason::CarriedMessage { id } => {
+                write!(f, "a carried message {id:#04x}, none a replay is made of")
+            }
+            Reason::CarriedTrailing { len } => write!(f, "{len} bytes after the carried replay"),
             Reason::OptionsTooLarge { len } => {
                 write!(f, "{len} bytes, over the client's 0x578a0")
             }

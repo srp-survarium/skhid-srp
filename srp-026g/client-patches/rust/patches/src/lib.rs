@@ -88,6 +88,8 @@ pub mod scaleform_temp_target;
 pub mod capture;
 pub mod map_names;
 pub mod world_check;
+// patch 277: a resync's world carries its replay
+pub mod world_replay;
 pub mod weapon_kit;
 pub mod music;
 pub mod room_acoustics;

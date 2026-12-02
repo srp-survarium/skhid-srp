@@ -45,7 +45,7 @@ mod rules;
 mod statistics;
 mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
-pub use frame::{Block, Frame, PLAYER_STATE_CAP, Section, frame};
+pub use frame::{Block, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
 pub use rules::{
     Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
     PlaceList, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed, Timelimit,

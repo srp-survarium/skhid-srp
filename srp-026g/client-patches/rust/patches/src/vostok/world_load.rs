@@ -93,6 +93,57 @@ impl<'t> WorldLoad<'t> {
         self.thread
     }
 
+    /// A message the world carries (patch 277, `srp_validate::carried`),
+    /// handed to its own handler as the dispatch hands it one that came
+    /// (`network_client::on_match_packet_received` 0x27A300, its cases
+    /// 0xE9, 0xEA, 0xEB/0xEC and 0xF3): a reader at its payload, the client.
+    /// The handler reads it against the clock this sync's 0xE5 set, as a
+    /// relay that came just before the world.
+    pub fn feed(&self, message: srp_validate::carried::Message<'_>) {
+        use srp_validate::carried::Kind;
+        let mut room = raw::BufferReaderStorage::zeroed();
+        let reader = room.handle();
+        let payload = message.payload;
+        // SAFETY: the reader is our room, alive for this call; it spans the
+        // payload, alive for the hook (the world's own bytes), which the
+        // handlers only read (cursor moves within begin..begin+size).
+        unsafe {
+            reader.set_begin(payload.as_ptr().cast_mut());
+            reader.set_cursor(payload.as_ptr().cast_mut());
+            reader.size().write(payload.len() as u32);
+        }
+        let id = u32::from(message.kind.id());
+        // SAFETY: the client is the handler's, on its thread; each handler
+        // reads its message's fixed payload, whose length and place byte the
+        // parse checked as the dispatch's check does.
+        unsafe {
+            match message.kind {
+                Kind::Input | Kind::PreciseInput => {
+                    raw::engine_receive_player_input(Some(self.client), Some(reader), id)
+                }
+                Kind::ProfileInput => raw::engine_receive_profile_input(Some(reader), Some(self.client), id),
+                Kind::Entered => raw::engine_player_entered_match(Some(reader), Some(self.client)),
+                Kind::Left => raw::engine_player_left_match(Some(self.client), Some(reader)),
+            }
+        }
+    }
+
+    /// The world's own bytes end after `len` (its time and body): the
+    /// packet's reader is made to end there, so the native load reads it to
+    /// its end as it reads a world with nothing after it. The unpacked
+    /// world's reader is the handler's own and goes with it.
+    pub fn end_at_world(&self, len: usize) {
+        let Source::Packet(reader) = self.source else { return };
+        // SAFETY: at_raw checked cursor..begin+size inside the packet; the
+        // new size is cursor + len, within it (len is at most the state's).
+        unsafe {
+            let begin = reader.begin() as usize;
+            let cursor = reader.cursor() as usize;
+            let size = cursor.saturating_sub(begin).saturating_add(len.min(self.state.len()));
+            reader.size().write(size as u32);
+        }
+    }
+
     /// Ignore the world without touching simulation state. Tell only the
     /// server that this recipient needs a new generation. The server waits
     /// for an actual load receipt, never just the transport acknowledgement.

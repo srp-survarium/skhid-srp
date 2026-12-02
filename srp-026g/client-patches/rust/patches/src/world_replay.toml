@@ -1,0 +1,18 @@
+# Patch 277: a resync's world carries its replay (srp_validate::carried, match.md section 30):
+# the others' inputs and the roster changes after the world's time, after its effects in the
+# same 0xE8. Once patch 87 has taken the world, each carried message goes to its own handler,
+# as if it had come just before the world, and the native load reads the world alone. The
+# game says it takes them in its 0xD8 (CARRIED_REPLAY, late_join_026g.asm's connect_capability).
+name = "world_replay"
+patch = 277
+uses = ["world_check"]
+
+[[hook]]
+site = "world_load.unpacked"
+handler = "on_unpacked"
+order = 2
+
+[[hook]]
+site = "world_load.raw"
+handler = "on_raw"
+order = 2
