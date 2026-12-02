@@ -43,7 +43,7 @@ def main():
                         '/Fo', windows(dxbc), windows(SOURCE)], check=True)
         blob = stock[:header] + dxbc.read_bytes()
     pack = {
-        'format_version': 1, 'id': 'temporal-aa', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'temporal-aa', 'version': '2', 'target_build': '0.26g',
         'description': 'Default 2xTAA resolve, built by srp-026g/shaders/taa_pack.py. Blob SHA-256 '
                        + hashlib.sha256(blob).hexdigest(),
         'base_db_sha256': STOCK_DB,

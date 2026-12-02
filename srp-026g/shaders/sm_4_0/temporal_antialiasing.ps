@@ -34,7 +34,10 @@ void restrict_depth_pair(float depth, float2 sides, float3 centre,
                          inout float3 a, inout float3 b)
 {
     float2 dz = abs(sides - depth);
-    float tolerance = 0.01 * abs(depth) + 2 * min(dz.x, dz.y);
+    // On a slope the neighbours bracket the centre. Across a thin gap both
+    // are closer; their distance from the background cannot estimate its slope.
+    bool brackets = (sides.x < depth) != (sides.y < depth);
+    float tolerance = 0.01 * abs(depth) + (brackets ? 2 * min(dz.x, dz.y) : 0);
     if (dz.x > tolerance) a = centre;
     if (dz.y > tolerance) b = centre;
 }
